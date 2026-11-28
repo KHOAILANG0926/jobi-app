@@ -96,9 +96,12 @@ export function verdicts({ files, reviews, reviewComments, comments, labels, dep
 }
 
 export const stats = { calls: 0 } // 한 실행의 GitHub API 호출 수(읽기·쓰기 모두) — 실행 끝에 한 줄로 남겨 전후 비교에 쓴다
-const ghFetch = async (token, path, accept = 'application/vnd.github+json') => {
+// GitHub 응답이 멈춰도 한 요청이 Node 기본 약 300초를 잡고 있지 않게 한다(#946 B3-1: 잠금 조회 응답 정지 시 PR 1건당 923초 대기 — 병합 봇은 한 번에 한 실행뿐이라 다른 PR 병합도 함께 밀렸다).
+// 시간이 지나면 요청이 오류로 끝나 기존 재시도(mergeLockDecision)·보류(종료 코드 4) 경로가 그대로 이어진다 — 새 장치 없음.
+export const GH_TIMEOUT_MS = 30_000
+export const ghFetch = async (token, path, accept = 'application/vnd.github+json', timeoutMs = GH_TIMEOUT_MS) => {
   stats.calls++
-  const r = await fetch(`https://api.github.com/${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: accept } })
+  const r = await fetch(`https://api.github.com/${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: accept }, signal: AbortSignal.timeout(timeoutMs) })
   if (!r.ok) throw new Error(`GET ${path} → ${r.status}`)
   return accept.includes('raw') ? r.text() : r.json()
 }
@@ -161,7 +164,7 @@ export async function publish(appTok, repo, num, sha, name, v, readTok = appTok,
       : { ...base, status: 'completed', conclusion: v.state === 'blocked' ? 'action_required' : 'failure' }
   const mine = known.id ? { id: known.id } : await findMine(appTok, repo, sha, name)
   stats.calls++
-  const r = await fetch(`https://api.github.com/repos/${repo}/check-runs${mine ? `/${mine.id}` : ''}`, { method: mine ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${appTok}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  const r = await fetch(`https://api.github.com/repos/${repo}/check-runs${mine ? `/${mine.id}` : ''}`, { method: mine ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${appTok}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(GH_TIMEOUT_MS) })
   if (!r.ok) throw new Error(`${name} 검사 올리기 실패 ${r.status} ${(await r.text()).slice(0, 200)}`)
   try { known.id = (await r.json())?.id ?? known.id } catch { /* 응답 본문이 없어도 게시는 성공 — 다음 게시 때 다시 찾음 */ }
   return 'ok'

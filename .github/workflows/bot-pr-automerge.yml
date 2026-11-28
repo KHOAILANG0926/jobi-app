@@ -46,6 +46,8 @@ jobs:
         (github.event.comment.user.login == 'claude[bot]' &&
          startsWith(github.event.comment.body, '<!-- claude-fallback-review -->')))))
     runs-on: ubuntu-latest
+    # #946 B3-1: 병합 봇은 한 번에 한 실행뿐(concurrency, 취소 안 함)이라 응답이 멈춘 실행이 다른 PR 병합을 계속 막지 않게 한다. 정상 실행은 중앙값 약 30초·최대 약 1분(11-20 이후 43건).
+    timeout-minutes: 25
     steps:
       # Never check out the candidate PR: only trusted master supplies executable code.
       - uses: actions/checkout@v4
