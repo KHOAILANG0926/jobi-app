@@ -486,7 +486,7 @@ if (BASE && jobId) {
 
             // ── 신뢰 정보 칸 보호·공개 후 중요 정보 변경 재검사(대표 2026-11-28 V1·V2): 같은 공고에서 정상 수정은 공개 유지, 중요 정보 변경은 검사 대기, 기존 검사기가 통과시키면 다시 공개 ──
             try {
-              const own = (body) => call('PATCH', `/rest/v1/local_jobs?id=eq.${appJobId}`, { token: et, headers: { prefer: 'return=representation' }, body })
+              const own = (body) => call('PATCH', `/rest/v1/local_jobs?id=eq.${appJobId}`, { token: et, headers: { prefer: 'return=minimal' }, body })
               const now = () => call('GET', `/rest/v1/local_jobs?select=active,ocr_check,company_verified,hire_count,company_founded_year,description&id=eq.${appJobId}`, { token: SERVICE }).then((r) => r.json?.[0])
               const before = await now()
               const t1 = await own({ company_verified: true, hire_count: 99, company_founded_year: 1999 })
