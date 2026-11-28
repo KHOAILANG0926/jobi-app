@@ -24,6 +24,8 @@ function inspectCards(selector) {
     // 카드 썸네일(사용량 정리): 우리 저장소 job-images 그림은 카드 칸(≤96px)에 작은 사본 주소(/storage/v1/render/image/…)로 받는다 — 원본 주소가 그대로 쓰이면
     // 변환 후보가 빠졌거나(회귀) 변환이 실패해 원본으로 넘어간 것이다.
     fullSizeStorageLogos: [...document.querySelectorAll('.jc__logo')].filter((img) => (img.getAttribute('src') || '').includes('/storage/v1/object/public/job-images/')).map((img) => img.getAttribute('src')),
+    // AI 그림 표시(2026-11-28 대표): 'AI' 칸은 우리 업종 사진(jc__logo--photo) 바로 뒤에만 있어야 한다 — 기업이 올린 사진·로고 뒤에 붙으면 실제 사진을 AI로 표시한 것.
+    strayAiBadges: [...document.querySelectorAll('.jc .ai-badge, .home-card-wrap .ai-badge')].filter((b) => !(b.previousElementSibling?.classList.contains('jc__logo--photo'))).length,
     brokenLogos: [...document.querySelectorAll('.jc__logo')].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.getAttribute('src')),
   }
 }
@@ -32,6 +34,7 @@ function problems(result) {
   if (result.nestedAnchorCount) errors.push('Nested anchor tags')
   if (result.duplicateHrefs.length) errors.push('Duplicate cards: ' + result.duplicateHrefs.join(', '))
   if (result.unstyledPhotos?.length) errors.push('Industry picture without photo styling: ' + result.unstyledPhotos.join(', '))
+  if (result.strayAiBadges) errors.push('AI badge not directly after a managed photo: ' + result.strayAiBadges)
   if (result.brokenLogos?.length) errors.push('Broken card pictures: ' + result.brokenLogos.join(', '))
   if (result.fullSizeStorageLogos?.length) errors.push('Card picture uses the full-size original instead of the small copy: ' + result.fullSizeStorageLogos.join(', '))
   if (!result.totalCards) errors.push('No job cards rendered')
@@ -57,6 +60,8 @@ try {
       ['managed picture with photo styling', FIXTURE_BASE + section('home-featured', ['1']) + '<img class="jc__logo jc__logo--photo" src="/images/industry/khac.jpg">', true],
       ['card picture uses small copy', section('home-featured', ['1']) + '<img class="jc__logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" data-small="1">', true],
       ['card picture uses full-size original', section('home-featured', ['1']) + '<img class="jc__logo" src="http://fixture.test/storage/v1/object/public/job-images/kda/a.png">', false],
+      ['ai badge after managed photo', FIXTURE_BASE + section('home-featured', ['1']) + '<div class="jc"><img class="jc__logo jc__logo--photo" src="/images/industry/khac.jpg"><span class="ai-badge">AI</span></div>', true],
+      ['ai badge after real company picture', FIXTURE_BASE + section('home-featured', ['1']) + '<div class="jc"><img class="jc__logo" src="/real-company.png"><span class="ai-badge">AI</span></div>', false],
       ['broken card picture', section('home-featured', ['1']) + '<img class="jc__logo" src="data:image/png;base64,AAAA">', false],
     ]) {
       await page.setContent(html)
