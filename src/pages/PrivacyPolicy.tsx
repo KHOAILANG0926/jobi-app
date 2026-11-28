@@ -48,7 +48,7 @@ export function PrivacyPolicy() {
       <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '1.5rem 0 0.5rem' }}>6. Quyền của người dùng</h2>
       <ul style={{ paddingLeft: '1.5rem' }}>
         <li>Truy cập và chỉnh sửa thông tin cá nhân trong phần Hồ sơ.</li>
-        <li>Yêu cầu xóa tài khoản và toàn bộ dữ liệu liên quan.</li>
+        <li>Yêu cầu xóa tài khoản và toàn bộ dữ liệu liên quan: <a href="/xoa-tai-khoan" style={{ color: '#e53935' }}>cách gửi yêu cầu xóa tài khoản</a>.</li>
         <li>Từ chối nhận email thông báo bằng cách hủy đăng ký trong email.</li>
       </ul>
 

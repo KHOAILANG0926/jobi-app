@@ -39,6 +39,7 @@ export default function MenuScreen() {
       <Row to="/cong-dong" icon={<MessageSquare size={20} aria-hidden />}>Cộng đồng Việc gần Bạn</Row>
       <Row href="/ho-tro" icon={<Phone size={20} aria-hidden />}>Hỗ trợ</Row>
       <Row href="/dieu-khoan" icon={<FileText size={20} aria-hidden />}>Điều khoản · Chính sách bảo mật</Row>
+      <Row href="/xoa-tai-khoan" icon={<FileText size={20} aria-hidden />}>Xóa tài khoản và dữ liệu</Row>
       <h2 className="app-menu__group">Dành cho nhà tuyển dụng</h2>
       <Row to="/biz" icon={<Briefcase size={20} aria-hidden />}>Đăng tin tuyển dụng · Quản lý tin</Row>
     </div>
