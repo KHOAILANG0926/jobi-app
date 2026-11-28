@@ -483,6 +483,29 @@ if (BASE && jobId) {
             const i1 = await call('POST', '/rest/v1/interviews', { token: et, body: body({ datetime: new Date(Date.now() + 3 * 86400_000).toISOString(), location: 'KCN Yên Phong', notes: 'e2e', status: 'pending' }) })
             const seen = await Promise.all(['applications', 'message_threads', 'interviews'].map((t) => call('GET', `/rest/v1/${t}?select=job_id&job_id=eq.${appJobId}&seeker_id=eq.${C.id}`, { token: et })))
             rec('P2', '검사기가 공개한 그 공고에서 지원 → 대화 → 면접이 같은 (공고, 구직자)로 이어지고 기업이 모두 봄', a1.status === 201 && t1.status === 201 && m1.status === 201 && i1.status === 201 && seen.every((r) => r.json?.length === 1), `지원 ${a1.status} 대화 ${t1.status} 메시지 ${m1.status} 면접 ${i1.status} / 기업이 본 줄 ${seen.map((r) => r.json?.length).join(',')}`)
+
+            // ── 신뢰 정보 칸 보호·공개 후 중요 정보 변경 재검사(대표 2026-11-28 V1·V2): 같은 공고에서 정상 수정은 공개 유지, 중요 정보 변경은 검사 대기, 기존 검사기가 통과시키면 다시 공개 ──
+            try {
+              const own = (body) => call('PATCH', `/rest/v1/local_jobs?id=eq.${appJobId}`, { token: et, headers: { prefer: 'return=representation' }, body })
+              const now = () => call('GET', `/rest/v1/local_jobs?select=active,ocr_check,company_verified,hire_count,company_founded_year,description&id=eq.${appJobId}`, { token: SERVICE }).then((r) => r.json?.[0])
+              const before = await now()
+              const t1 = await own({ company_verified: true, hire_count: 99, company_founded_year: 1999 })
+              const t = await now()
+              rec('Q1', '고용주가 직접 수정해도 신뢰 정보 칸(인증 표시·채용 수·설립 연도)은 바뀌지 않음', t1.status < 300 && t?.company_verified === before?.company_verified && t?.hire_count === before?.hire_count && t?.company_founded_year === before?.company_founded_year, `수정 ${t1.status} ${t1.code}`)
+              const reg3 = await call('POST', '/rest/v1/rpc/ingest_job', { token: et, body: { p: { channel: 'employer', employer_id: users.employer.id, source_text: `E2E Trust Co ${RUN}\nTuyen nhan vien\nKCN Yen Phong, Bac Ninh\nLH 0912345678`, company: `E2E Trust Co ${RUN}`, title: `Trust ${RUN}`, description: 'Phuc vu', location: 'KCN Yen Phong, Bac Ninh', employer_phone: '0912345678', company_verified: true, hire_count: 5, occupation_code: '5', occupation_evidence: 'Tuyen nhan vien' } } })
+              const r3 = reg3.status === 200 ? await call('GET', `/rest/v1/local_jobs?select=company_verified,hire_count&id=eq.${reg3.json}`, { token: SERVICE }).then((r) => r.json?.[0]) : null
+              rec('Q2', '등록 입구로 신뢰 정보 칸 값을 넣어도 저장되지 않음(고용주 등록)', reg3.status === 200 && r3?.company_verified === false && r3?.hire_count === null, `등록 ${reg3.status} ${reg3.code}`)
+              const e1 = await own({ num_hires: '7', description: `${before?.description ?? ''} Bo sung mo ta.` })
+              const e1s = await now()
+              rec('Q3', '정상 수정(모집 인원·설명 문장)은 공개 유지', e1.status < 300 && e1s?.active === true, `수정 ${e1.status} active ${e1s?.active}`)
+              const e2 = await own({ employer_phone: '0987654321' })
+              const e2s = await now()
+              rec('Q4', '공개 후 연락처를 바꾸면 검사 대기(inspect_hold)로 — 지금 내용의 검사 통과 전까지 비공개', e2.status < 300 && e2s?.active === false && e2s?.ocr_check?.inspect_hold === true, `수정 ${e2.status} active ${e2s?.active}`)
+              sql(`update public.local_jobs j set ocr_check = coalesce(ocr_check, '{}'::jsonb) || jsonb_build_object('screen_audit', jsonb_build_object('content_hash', public.job_inspect_content_hash(j), 'findings', '[]'::jsonb)) where id = ${appJobId}`)
+              const insp2 = spawnSync('node', ['--experimental-strip-types', '--import', './scripts/ts-extensionless-register.mjs', 'scripts/ops/job-inspect.mjs'], { encoding: 'utf8', env: { ...process.env, SUPABASE_DB_URL: DB, GH_TOKEN: '', REPO: '' }, timeout: 180_000 })
+              const e3s = await now()
+              rec('Q5', '기존 검사기가 지금 내용으로 통과시키면 다시 공개(검사 대기 → 공개)', insp2.status === 0 && e3s?.active === true, `종료 ${insp2.status} active ${e3s?.active}`)
+            } catch (e) { rec('Q0', '신뢰 정보·공개 후 변경 시험', false, e.message.slice(0, 200)) }
           }
         } catch (e) { rec('P0', '실제 검사기 경로', false, e.message.slice(0, 200)) }
       }
