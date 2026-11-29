@@ -35,11 +35,11 @@ asked = 0
 const job3 = precheckJob({ company: 'Công ty TNHH Hojeong Vina', location: 'Bắc Ninh', addresses: ['KCN Yên Phong, Bắc Ninh'] })!
 const r3 = await resolveAutoLocation(job3, deps(async () => ({ places: [place('hj2', 'Hojeong Vina', 'KCN Yên Phong, Bắc Ninh', 21.22, 106.0)] })))
 assert(asked === 1 && r3.kind !== 'unresolved' && String((r3 as { source?: string }).source).includes('hj2'), 'other park → own Google search, own place: ' + JSON.stringify((r3 as { source?: string }).source))
-// 같은 공단 열쇠에 남의 지점 결과가 저장돼 있어도 판정(pickCompanyPlace)이 다시 막는다: 공단이 다른 후보는 고르지 않음
+// Lee 2026-11-23: 같은 검색 글자로 저장된 Google 결과는 같은 이름 1곳이면 번지·공단 일치로 다시 거르지 않고 그대로 쓴다(같은 이름이 여럿일 때만 좁힘)
 store.set(googleCacheKeys('Hojeong Vina', 'KCN Quế Võ 2, Bắc Ninh')[0], { places: [place('x', 'Hojeong Vina', 'KCN Yên Phong, Bắc Ninh')] })
 asked = 0
 const r4 = await resolveAutoLocation(precheckJob({ company: 'Hojeong Vina', location: 'Bắc Ninh', addresses: ['KCN Quế Võ 2, Bắc Ninh'] })!, deps(async () => ({ places: [] })))
-assert(!String((r4 as { source?: string }).source ?? "").includes('Google x'), 'cached other-park place never linked: ' + JSON.stringify((r4 as { source?: string }).source))
+assert(String((r4 as { source?: string }).source ?? "").includes('Google x') && asked === 0, 'cached single same-name Google place is reused as is: ' + JSON.stringify((r4 as { source?: string }).source))
 
 // 이미 저장된 결과(예전과 같은 열쇠)는 그대로 쓴다 — 위치 확인·로고·업종 모두
 store.clear(); asked = 0

@@ -45,6 +45,10 @@ def probe(client, company: str, precheck=None) -> int:
     print("(공고·보류 줄은 바꾸지 않음 — 위치 결과 보관과 API 사용량 기록은 기존 위치 확인과 같이 남음)")
     print(f"보류 상태 {meta.get('status')} · 사유 {meta.get('reason')} · 확인 횟수 {meta.get('attempts')} → 지금 위치 확인: "
           f"{'확정 좌표 확보 가능' if verdict.get('findable') else '찾지 못함'} · 종류 {str(verdict.get('kind') or '-')[:20]} · 사유 {reason}")
+    # 이름은 맞는데 번지·공단이 어긋나 따르지 않은 Google 장소(공개 장소 이름·주소만) — 원인 확인용, 판정은 바꾸지 않음
+    trace = verdict.get("trace") if isinstance(verdict.get("trace"), dict) else {}
+    for c in [str(x)[:200] for x in (trace.get("google_candidates") or []) if isinstance(x, str)][:3]:
+        print(f"   따르지 않은 Google 후보: {c}")
     if reason in g.HOOK_UNAVAILABLE:
         return 3
     return 0

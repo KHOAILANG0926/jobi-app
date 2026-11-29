@@ -147,5 +147,9 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.deepEqual(locationTraceReasons({ kind: 'unresolved', evidence: 'Số 1 Lô A, KCN X, Bắc Ninh\nCông ty ABC\nquery k=1 (주소창 글자)\ngoogle:quota' }), ['google:quota'], '주소·회사·주소창은 걸러 내고 코드만')
   assert.deepEqual(locationTraceReasons({ kind: 'exact', source: 'Google' }), [], '찾은 경우는 이유 없음')
   assert.deepEqual(locationTraceReasons({ kind: 'unresolved' }), [])
+  const { locationTraceCandidates } = await import('./_lib/auto-location-runtime.mjs')
+  assert.deepEqual(locationTraceCandidates({ kind: 'unresolved', evidence: 'google:park_mismatch\ngoogle:candidates Foo Co | 1 Road, Park X ; Foo 2 | 2 Road' }), ['Foo Co | 1 Road, Park X', 'Foo 2 | 2 Road'], '따르지 않은 Google 후보의 이름·주소')
+  assert.deepEqual(locationTraceCandidates({ kind: 'unresolved', evidence: 'google:no_core_name' }), [])
+  assert.deepEqual(locationTraceCandidates({ kind: 'exact', evidence: 'google:candidates A | B' }), [])
   console.log('precheck trace: confirmed_memory·site_memory는 외부 시도 0, 기억 없으면 Google 시도 기록, 근거는 한 단어, 못 찾은 이유는 코드만')
 }

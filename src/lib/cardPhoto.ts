@@ -75,6 +75,7 @@ const MANAGED: ManagedImage[] = MANIFEST.images
 const NEUTRAL_PHOTO = '/images/industry/khac.jpg'
 const HOTEL_WORDS = /khách\s*sạn|hotel|resort|homestay/iu
 const PHO_WORDS = /(?<!\p{L})(?:phở|bún|miến|cháo|mỳ\s*cay|mì\s*cay)(?!\p{L})/iu
+const FACTORY_WORDS = /(?<!\p{L})(?:nhà\s*máy|công\s*xưởng|nhà\s*xưởng|xưởng\s*sản\s*xuất)(?!\p{L})/iu
 const WAREHOUSE_WORDS = /(?<!\p{L})(?:kho|kho\s*(?:bãi|vận|hàng)|logistics?|warehouse)(?!\p{L})/iu
 /** 근무환경 낱말(기존 낱말표 그대로 — 식당 종류·카페·판매 가게 종류·공장 이름·공단·호텔). 모르면 null. */
 /** 상위 환경: 전자·플라스틱 공장 사진이 없으면 일반 공장 사진을 ① 다음 단계로 쓴다. 고깃집·훠궈·쌀국수집은 음식 종류가 다르므로(Lee 2026-11-02 "한국 고깃집에 중국 연회장 사진 금지") 일반 식당 사진으로 대신하지 않고 기존 종류별 사진(legacy)으로 간다. */
@@ -87,12 +88,13 @@ export function photoEnvironment(text: string | null | undefined, head?: string 
   if (CAFE_WORDS.test(t) && !RESTAURANT_WORDS.test(t)) return 'cafe'
   if (PHO_WORDS.test(t)) return 'nha_hang_pho'
   if (RESTAURANT_WORDS.test(t)) return 'nha_hang'
-  const shop = shopKindOf(t)
-  if (shop && SHOP_PHOTOS.has(shop)) return shop as PhotoEnv
+  // 공장 판정이 가게 낱말보다 먼저(핸드폰 부품 '공장'이 핸드폰 매장으로 읽히던 문제): 가게 종류 낱말(điện thoại·điện máy)은 공장 글에도 나온다.
   const factory = factoryPhotos(head ?? t)
   if (factory?.[0] === '07-dientu') return 'nha_may_dien_tu'
   if (factory?.[0] === '07-nhua-ep') return 'nha_may_nhua'
-  if (mentionsIndustrialPark(t) || factory) return 'nha_may'
+  if (mentionsIndustrialPark(t) || factory || FACTORY_WORDS.test(head ?? '')) return 'nha_may'
+  const shop = shopKindOf(t)
+  if (shop && SHOP_PHOTOS.has(shop)) return shop as PhotoEnv
   if (WAREHOUSE_WORDS.test(t)) return 'kho_hang'
   if (HOTEL_WORDS.test(t)) return 'khach_san'
   return null
@@ -153,6 +155,9 @@ export function photoCategory(job: PhotoJob): string | null | undefined {
   const cats = [...new Set((job.roleCodes ?? []).filter((c) => c !== '5').map((c) => categoryForOccupation(c)).filter((c): c is string => !!c))]
   if (cats.length <= 1) return job.category
   const text = `${job.company ?? ''} ${job.title ?? ''} ${job.description ?? ''}`
+  // 직무 중심: 대표 직무의 업종에 그 직무(+근무환경)에 맞는 사진이 목록에 있으면 그 업종 그대로(가전 매장 배송 직무 → 배송 업종의 가전 배송 사진). 없을 때만 아래 근무환경 업종.
+  const own = categoryForOccupation(job.primaryRoleCode)
+  if (own && managedCandidates(MANIFEST, own, job.primaryRoleCode, photoEnvironment(text, `${job.company ?? ''} ${job.title ?? ''}`))?.list.length) return own
   if (shopKindOf(text)) return 'quan_ly_ban_hang'
   if (NUONG_WORDS.test(text) || LAU_WORDS.test(text) || RESTAURANT_WORDS.test(text) || CAFE_WORDS.test(text)) return 'am_thuc_do_uong'
   if (factoryPhotos(`${job.company ?? ''} ${job.title ?? ''}`)) return 'san_xuat_xay_dung'
