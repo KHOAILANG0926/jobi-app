@@ -1,0 +1,90 @@
+[
+  {
+    "device": "iphone",
+    "name": "map",
+    "path": "/app/ban-do",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 664,
+    "wide": [],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "brands",
+    "path": "/app/danh-sach/thuong-hieu",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 3440,
+    "wide": [],
+    "smallText": 33,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "home",
+    "path": "/app/",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 3191,
+    "wide": [],
+    "smallText": 25,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "detail",
+    "path": "/app/viec-lam/sb-6337",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 3080,
+    "wide": [],
+    "smallText": 7,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "map",
+    "path": "/app/ban-do",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 740,
+    "wide": [],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "brands",
+    "path": "/app/danh-sach/thuong-hieu",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 3699,
+    "wide": [],
+    "smallText": 33,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "home",
+    "path": "/app/",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 3345,
+    "wide": [],
+    "smallText": 25,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "detail",
+    "path": "/app/viec-lam/sb-6337",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 3027,
+    "wide": [],
+    "smallText": 7,
+    "errors": []
+  }
+]
