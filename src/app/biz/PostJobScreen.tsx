@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
@@ -6,18 +6,19 @@ import { ALL_CATEGORIES, CATEGORY_LABELS } from '../../data/categories'
 import { JOB_DURATION_OPTIONS } from '../../data/jobDuration'
 import { SUBCATEGORY_LABELS } from '../../data/subcategories'
 import { VN_PROVINCES } from '../../data/vnProvinces'
-import { VN_WARDS_BY_PROVINCE } from '../../data/vnWards'
 import { shrinkImage } from '../../lib/imageResize'
 import { EMPTY_CONDITIONS, type JobConditions } from '../../lib/jobConditions'
 import { publishedNotice } from '../../lib/jobPolicyWrite'
 import { BENEFIT_TAG_OPTIONS, normalizeVnPhone } from '../../lib/postJobForm'
-import { addDays, buildJobFields, emptyPostForm, uploadJobPhotos, validatePostForm, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit'
+import { addDays, buildJobFields, emptyPostForm, saveJobPin, uploadJobPhotos, validatePostForm, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit'
 import type { JobCategory } from '../../types/job'
 import { WizardBar, WizardHeader, WizardProgress } from '../ui/WizardShell'
 import '../wizard.css'
 import BizGate from './BizGate'
-import { clampStep, FIELD_STEP, POST_STEP_COUNT, POST_STEPS, stepGate } from './postSteps'
+import { findRegionCenter } from '../../lib/jobCoords'
+import { clampStep, cleanPin, districtsOf, FIELD_STEP, POST_STEP_COUNT, POST_STEPS, stepGate, wardsFor, type PinPoint } from './postSteps'
 
+const PinPickerMap = lazy(() => import('../ui/PinPickerMap'))
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const APPLY_METHODS = ['Ứng tuyển online', 'Nhắn Zalo', 'Email', 'Gọi điện', 'Đến trực tiếp']
 const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
@@ -49,7 +50,9 @@ function PostJob({ userId }: { userId: string }) {
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([])
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [done, setDone] = useState<{ id: string; published: boolean } | null>(null)
+  const [done, setDone] = useState<{ id: string; published: boolean; pinFailed: boolean } | null>(null)
+  const [district, setDistrict] = useState('')
+  const [pin, setPin] = useState<PinPoint | null>(null)
   const [step, setStep] = useState(1)
   const [focusField, setFocusField] = useState<PostFieldKey | null>(null)
   const [draftAt, setDraftAt] = useState<string | null>(null)
@@ -67,7 +70,10 @@ function PostJob({ userId }: { userId: string }) {
   const set = <K extends keyof PostForm>(k: K, v: PostForm[K]) => setForm((f) => ({ ...f, [k]: v }))
   const toggleIn = (k: 'workDays' | 'benefitTags' | 'applyMethods', v: string) => setForm((f) => ({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] }))
   const subOptions = SUBCATEGORY_LABELS[form.category]
-  const wards = useMemo(() => (form.province ? VN_WARDS_BY_PROVINCE[form.province] ?? [] : []), [form.province])
+  const districts = useMemo(() => districtsOf(form.province), [form.province])
+  const wards = useMemo(() => wardsFor(form.province, district), [form.province, district])
+  // 지도는 보는 중심만 정한다(핀 아님): 동·성 이름으로 찾은 중심, 없으면 기본 중심. 핀은 작성자가 지도에서 직접 누른 곳만.
+  const mapCenter = useMemo(() => findRegionCenter([form.ward, form.province].filter(Boolean).join(', ')) ?? { lat: 21.1861, lng: 106.0763 }, [form.ward, form.province])
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const goTo = (field: PostFieldKey) => {
@@ -109,7 +115,10 @@ function PostJob({ userId }: { userId: string }) {
       const job = await addPostedJob({ ...fields, applicationDeadline: deadline, employerId: userId })
       photos.forEach((p) => URL.revokeObjectURL(p.url))
       setPhotos([])
-      setDone({ id: job.id, published: job.active === true })
+      // 작성자 핀은 기존 DB 쓰기 함수(set_job_pinned_location → poster_pin)로만 저장한다. 실패해도 공고는 유지하고 안내만 한다.
+      const picked = cleanPin(pin)
+      const pinFailed = picked ? !(await saveJobPin(job.id, null, checked.composed.location, picked)) : false
+      setDone({ id: job.id, published: job.active === true, pinFailed })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi. Vui lòng thử lại.')
     } finally { setSubmitting(false) }
@@ -119,6 +128,7 @@ function PostJob({ userId }: { userId: string }) {
     return (
       <div className="app-page" data-testid="app-pj-done"><header className="app-pagebar"><h1 className="app-pagebar__title">Đăng tin thành công!</h1></header>
         <div className="app-pj__done"><p>{publishedNotice(done.published)}</p>
+          {done.pinFailed && <p role="status">Chưa lưu được vị trí trên bản đồ. Bạn có thể chọn lại ở trang quản lý tin.</p>}
           <Link className="app-btn app-btn--primary app-btn--block" to={`/viec-lam/${done.id}`}>Xem tin đã đăng</Link>
           <Link className="app-btn app-btn--block" to="/biz/quan-ly-tin">Quản lý tin</Link></div></div>
     )
@@ -194,7 +204,10 @@ function PostJob({ userId }: { userId: string }) {
           <Section id="app-pj-s3" title="3. Nơi làm việc">
             <Field label="Tên công ty / đơn vị" req><input id="app-pj-company" value={form.company} onChange={(e) => set('company', e.target.value)} autoComplete="organization" /></Field>
             <Field label="Tỉnh / Thành phố" req>
-              <select aria-label="Tỉnh / Thành phố" value={form.province} onChange={(e) => setForm((f) => ({ ...f, province: e.target.value, ward: '' }))}><option value="">-- Tỉnh / Thành phố --</option>{VN_PROVINCES.map((p) => <option key={p}>{p}</option>)}</select>
+              <select aria-label="Tỉnh / Thành phố" value={form.province} onChange={(e) => { setDistrict(''); setForm((f) => ({ ...f, province: e.target.value, ward: '' })) }}><option value="">-- Tỉnh / Thành phố --</option>{VN_PROVINCES.map((p) => <option key={p}>{p}</option>)}</select>
+            </Field>
+            <Field label="Quận / Huyện / Thị xã">
+              <select aria-label="Quận / Huyện / Thị xã" value={district} disabled={!form.province || !districts.length} onChange={(e) => { setDistrict(e.target.value); set('ward', '') }}><option value="">-- Quận / Huyện (tuỳ chọn) --</option>{districts.map((d) => <option key={d}>{d}</option>)}</select>
             </Field>
             <Field label="Phường / Xã" req>
               <select aria-label="Phường / Xã" value={form.ward} disabled={!form.province} onChange={(e) => set('ward', e.target.value)}><option value="">-- Phường / Xã --</option>{wards.map((w) => <option key={w}>{w}</option>)}</select>
@@ -202,6 +215,12 @@ function PostJob({ userId }: { userId: string }) {
             <Field label="Địa chỉ cụ thể" req>
               <input id="app-pj-street" value={form.street} onChange={(e) => set('street', e.target.value)} placeholder="Số nhà, đường" aria-label="Số nhà, đường" />
               <input value={form.park} onChange={(e) => set('park', e.target.value)} placeholder="Khu công nghiệp / nhà máy (tuỳ chọn)" aria-label="Khu công nghiệp, nhà máy" />
+            </Field>
+            <Field label="Vị trí trên bản đồ (tuỳ chọn)">
+              <div className="app-pj__map" data-testid="app-pj-map">
+                <p className="app-pj__map-hint">{pin ? `Đã chọn: ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : 'Bấm vào bản đồ để chọn đúng nơi làm việc'}{pin && <> <button type="button" className="app-pj__map-reset" onClick={() => setPin(null)}>Đặt lại</button></>}</p>
+                <Suspense fallback={<p className="app-pj__map-hint">Đang tải bản đồ…</p>}><PinPickerMap value={pin} center={mapCenter} onChange={setPin} /></Suspense>
+              </div>
             </Field>
           </Section>
         )}

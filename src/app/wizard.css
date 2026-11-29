@@ -58,3 +58,9 @@
 .app-wz__done-icon { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: #e6f7ee; color: #12805c; }
 .app-wz__done h2 { margin: 6px 0 0; font-size: 22px; font-weight: 800; }
 .app-wz__done p { margin: 0; font-size: 14px; color: #6b7280; line-height: 1.5; }
+
+/* 공고 등록 3단계 지도 핀(작성자가 직접 누른 곳만) */
+.app-wz .app-pj__map { display: flex; flex-direction: column; gap: 8px; }
+.app-wz .app-pj__map-hint { margin: 0; font-size: 12.5px; color: #6b7280; }
+.app-wz .app-pj__map-reset { border: 0; background: none; padding: 0; color: #d32f2f; font-weight: 600; font-size: 12.5px; }
+.app-wz .app-pj__map-box { width: 100%; border-radius: 12px; overflow: hidden; }

@@ -1,3 +1,5 @@
+import { VN_DISTRICTS_BY_PROVINCE, VN_WARDS_BY_DISTRICT } from '../../data/vnDistricts'
+import { VN_WARDS_BY_PROVINCE } from '../../data/vnWards'
 import { validatePostForm, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit'
 
 // 공고 등록 6단계(V3 시안 d13)의 단계 이름·칸 배치·'다음 단계로 갈 수 있는가' 규칙 — 화면과 분리한 순수 함수.
@@ -35,4 +37,27 @@ export function stepGate(form: PostForm, step: number): StepGate {
   const checked = validatePostForm(patchLaterSteps(form, step), false)
   if (checked.ok) return { ok: true }
   return { ok: false, message: checked.message, field: checked.field, step: FIELD_STEP[checked.field] }
+}
+
+// ── 근무지역 3단계(성/시 → 구/군(옛 군·구 생활권) → 동·사)와 지도 핀 — 화면과 분리한 순수 함수.
+// 자료는 기존 웹 지역 목록(vnProvinces·vnWards·vnDistricts)을 그대로 쓴다. 구/군은 좁혀 고르는 중간 단계일 뿐 저장 칸은 늘리지 않는다(주소는 기존 composeLocation).
+export const districtsOf = (province: string): string[] => (province ? VN_DISTRICTS_BY_PROVINCE[province] ?? [] : [])
+
+/** 구/군을 골랐으면 그 구/군의 동·사만, 안 골랐으면 그 성/시의 동·사 전체. 구/군 이름이 목록에 없으면 전체로 되돌린다. */
+export function wardsFor(province: string, district: string): string[] {
+  if (!province) return []
+  const all = VN_WARDS_BY_PROVINCE[province] ?? []
+  if (!district) return all
+  return VN_WARDS_BY_DISTRICT[province]?.[district] ?? all
+}
+
+export type PinPoint = { lat: number; lng: number }
+/** 베트남 영토(섬 포함)를 넉넉히 덮는 범위 — 이 밖의 좌표는 핀으로 저장하지 않는다. */
+const VN_BOX = { latMin: 8, latMax: 24, lngMin: 102, lngMax: 118 }
+
+/** 작성자가 지도에서 직접 고른 좌표만 통과시킨다(숫자가 아니거나 베트남 밖이면 null). 어떤 좌표도 대신 만들지 않는다. */
+export function cleanPin(pin: PinPoint | null | undefined): PinPoint | null {
+  if (!pin || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) return null
+  if (pin.lat < VN_BOX.latMin || pin.lat > VN_BOX.latMax || pin.lng < VN_BOX.lngMin || pin.lng > VN_BOX.lngMax) return null
+  return { lat: pin.lat, lng: pin.lng }
 }

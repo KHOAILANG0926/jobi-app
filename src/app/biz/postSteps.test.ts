@@ -1,5 +1,5 @@
 import { emptyPostForm, validatePostForm, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit.ts'
-import { clampStep, FIELD_STEP, patchLaterSteps, POST_STEP_COUNT, POST_STEPS, stepGate } from './postSteps.ts'
+import { clampStep, cleanPin, districtsOf, FIELD_STEP, patchLaterSteps, POST_STEP_COUNT, POST_STEPS, stepGate, wardsFor } from './postSteps.ts'
 
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
 const blocked = (form: PostForm, step: number) => { const g = stepGate(form, step); return g.ok ? 'ok' : `${g.field}@${g.step}` }
@@ -61,3 +61,19 @@ eq(patchLaterSteps(s1, 6).work, '', '6단계에서는 아무것도 바꾸지 않
 
 eq([clampStep(0), clampStep(1), clampStep(6), clampStep(7), clampStep(Number.NaN)], [1, 1, 6, 6, 1], '단계 번호 범위')
 console.log('app postSteps: 6단계 이름·단계별 필수 칸 검사 통과')
+
+// 근무지역 3단계(성/시 → 구/군 → 동·사)와 지도 핀 순수 함수
+const prov = 'Thành phố Bắc Ninh'
+eq(districtsOf('').length, 0, '성 없으면 구/군 없음')
+eq(districtsOf(prov).length > 0, true, '성이 있으면 구/군 목록')
+const allWards = wardsFor(prov, '')
+eq(allWards.length > 0, true, '구/군 안 고르면 성 전체 동·사')
+const d0 = districtsOf(prov)[0]
+const some = wardsFor(prov, d0)
+eq(some.length > 0 && some.every((w) => allWards.includes(w)), true, '구/군을 고르면 그 구/군의 동·사(성 전체의 부분집합)')
+eq(wardsFor(prov, '없는 구').length, allWards.length, '모르는 구/군 이름이면 성 전체로')
+eq(wardsFor('', d0).length, 0, '성 없으면 동·사 없음')
+eq(cleanPin(null), null, '핀 없음')
+eq(cleanPin({ lat: 21.2, lng: 106.07 }), { lat: 21.2, lng: 106.07 }, '베트남 안 좌표 통과')
+eq(cleanPin({ lat: NaN, lng: 106 }), null, 'NaN 거절')
+eq(cleanPin({ lat: 37.5, lng: 127 }), null, '베트남 밖 좌표 거절')

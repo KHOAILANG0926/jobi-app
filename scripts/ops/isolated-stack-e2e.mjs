@@ -442,6 +442,11 @@ if (BASE && jobId) {
       await nextStep(3)
       await page.locator('#app-pj-company').fill('E2E App Co')
       await page.getByLabel('Tỉnh / Thành phố').selectOption({ index: 1 })
+      // 3단계 지역: 구/군(옛 군·구)을 고르면 동·사 목록이 그 구/군 것으로 좁혀지고, 지도 칸(핀은 작성자가 누른 곳만 — 안 눌렀으면 핀 없음)이 같은 3단계 화면에 있다
+      const wardCountAll = await page.getByLabel('Phường / Xã').locator('option').count()
+      await page.getByLabel('Quận / Huyện / Thị xã').selectOption({ index: 1 })
+      const wardCountNarrow = await page.getByLabel('Phường / Xã').locator('option').count()
+      rec('J1b', '앱 공고 등록 3단계: 구/군을 고르면 동·사 목록이 그 구/군 것으로 좁혀지고 지도 칸이 있음', wardCountNarrow > 1 && wardCountNarrow <= wardCountAll && await page.locator('[data-testid="app-pj-map"]').isVisible())
       await page.getByLabel('Phường / Xã').selectOption({ index: 1 })
       await page.locator('#app-pj-street').fill('12 Nguyễn Văn Cừ')
       await nextStep(4)
