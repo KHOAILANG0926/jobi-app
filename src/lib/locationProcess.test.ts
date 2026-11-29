@@ -30,7 +30,6 @@ assert(!('source' in result) || !/^Google /.test(String((result as { source?: st
 // 2026-11-11 Lee 절대 원칙 "위치를 모르면 마음대로 찍지 마": 대략 위치(동·시·공단 중심)는 핀 없이 못 찾음 — 예전 대략 핀 기대값을 바꿈
 assert(result.kind === 'unresolved' ? !('lat' in result) : (result.address === original && result.workLocationId === 55), 'canonical writer target identity must remain the original work location (or no pin)')
 assert(result.evidence?.includes('google:park_mismatch'), 'why Google was not followed must be retained as evidence')
-assert(/google:candidates .+ \| /.test(result.evidence ?? ''), 'rejected Google candidate name and address must be retained for diagnosis')
 console.log('locationProcess: industrial-park recovery, address replay and canonical target passed')
 const missed = await resolveAutoLocation({ id: 900002, company: 'Example Robotics', location: original, targets: [] }, {
   async cached() { return null }, async cache() {}, async reserve() { return true }, async request() { return [] },

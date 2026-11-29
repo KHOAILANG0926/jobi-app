@@ -75,14 +75,6 @@ export function canonicalVerdictKind(state) {
 
 /** 수집 첫 단계 위치 확인(Lee 2026-11-06). 지도와 같은 resolveAutoLocation·같은 저장 결과(research_artifacts)를 쓴다 —
  * 등록 뒤 위치 찾기(location-hook)는 같은 질문을 저장 결과로 다시 쓰므로 호출이 늘지 않는다. DB에 공고·위치를 쓰지 않는다. */
-/** 이름은 맞지만 번지·공단이 어긋나 따르지 않은 Google 장소의 이름·주소(공개 장소 정보, 최대 3곳·200자) — 단건 프로브 원인 확인용.
- *  못 찾은 이유 코드(locationTraceReasons)와 따로 두어 그쪽의 '코드만' 규칙은 그대로다. 판정 기준은 바꾸지 않는다. */
-export function locationTraceCandidates(found) {
-  if (found?.kind !== 'unresolved' || typeof found.evidence !== 'string') return []
-  const line = found.evidence.split('\n').map((l) => l.trim()).find((l) => l.startsWith('google:candidates '))
-  return line ? line.slice('google:candidates '.length).split(' ; ').map((x) => x.slice(0, 200)).filter(Boolean).slice(0, 3) : []
-}
-
 /** 못 찾은 이유 코드만(예: vietmap:no_verified_match, google:not_configured). 주소·회사·키·응답은 걸러 내고 '단계:이유' 꼴만 남긴다 —
  *  'none + 외부 시도 0'이 저장된 결과 재사용인지·단계를 건너뛴 것인지(키 없음 등) 로그로 가르려는 용도(Lee 2026-11-27 #1086 운영 실증). */
 export function locationTraceReasons(found) {
@@ -150,7 +142,7 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // location: 확인에 쓴 위치 글자(원문에서 읽은 주소 + 지역). 수집기는 이 글자를 공고 위치로 저장한다(주소를 따로 읽지 않음).
   // 찾은 매장이 하나뿐이어도(첫 매장은 못 찾고 다른 매장만 찾음) 그 매장 주소를 공고 위치로 쓴다.
   return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...who,
-    trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result) } }
+    trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result) } }
 }
 
 /** 위치를 사업장 기억으로 찾은 공고(Google을 다시 부르지 않음, Lee 2026-11-26)는 자기 검색 결과가 없다 —
