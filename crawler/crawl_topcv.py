@@ -507,6 +507,10 @@ def resolve_work_locations(
     return resolved, had_transient_failure
 
 CATEGORY_URLS = [
+    # ── 박닌·박장 목록 우선(Lee 2026-11-29): 이 두 주소는 지역 목록이 아니라 전국 목록을 돌려줘서(실행 46242143810·46242156524 — 첫 5건이 TP.HCM·Hà Nội·Nghệ An 등)
+    #    아래 REGION_WORDS_BY_LIST로 카드의 지역이 박닌·박장인 것만 남긴다. 합쳐진 Bắc Ninh 지역 한 곳으로 본다(vn_provinces_lookup.py).
+    "https://vieclam24h.vn/viec-lam-bac-ninh.html",
+    "https://vieclam24h.vn/viec-lam-bac-giang.html",
     # ── 생활밀착형 10개 ──────────────────────────
     "https://vieclam24h.vn/viec-lam-khach-san-nha-hang-du-lich-o5.html",   # 식당·카페·호텔
     "https://vieclam24h.vn/viec-lam-nha-may-o7.html",                       # 공장·생산
@@ -526,7 +530,6 @@ CATEGORY_URLS = [
     "https://vieclam24h.vn/viec-lam-ho-chi-minh.html",
     "https://vieclam24h.vn/viec-lam-dong-nai.html",
     "https://vieclam24h.vn/viec-lam-ha-noi.html",
-    "https://vieclam24h.vn/viec-lam-bac-ninh.html",
     # 2026-09-23 사용자 지시로 추가 — 실제 접근 가능 확인됨(curl 200, 페이지
     # 구조가 viec-lam-bac-ninh.html과 동일 패턴). 2025-07-01 행정구역 개편으로
     # Bắc Giang은 Bắc Ninh에 통합됐지만(vn_provinces_lookup.py 실측 확인),
@@ -534,7 +537,6 @@ CATEGORY_URLS = [
     # 추가로 잡아낼 수 있다 — 수집 후 resolved_province가 두 URL 결과 모두
     # 동일하게 "Thành phố Bắc Ninh"로 정규화되므로 검색에서는 하나의 지역으로
     # 합쳐진다.
-    "https://vieclam24h.vn/viec-lam-bac-giang.html",
     "https://vieclam24h.vn/viec-lam-hai-phong.html",
     "https://vieclam24h.vn/viec-lam-da-nang.html",
     "https://vieclam24h.vn/viec-lam-can-tho.html",
@@ -1641,6 +1643,30 @@ def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str]
     return selected
 
 
+REGION_WORDS_BY_LIST = {
+    "https://vieclam24h.vn/viec-lam-bac-ninh.html": ("Bắc Ninh", "Bắc Giang"),
+    "https://vieclam24h.vn/viec-lam-bac-giang.html": ("Bắc Ninh", "Bắc Giang"),
+}
+
+
+def region_cards(url: str, raw: list[dict]) -> list[dict]:
+    """지역 목록 주소는 카드의 지역(location)이 그 지역인 것만 남긴다 — 목록 화면이 전국 공고를 섞어 돌려주기 때문(2026-11-29).
+    REGION_WORDS_BY_LIST에 없는 목록은 그대로. 지역이 카드에 안 보이는 글은 지역 확인이 안 되므로 지역 목록에서는 뺀다."""
+    words = REGION_WORDS_BY_LIST.get(url)
+    if not words:
+        return raw
+    return [j for j in raw if any(w in (j.get("location") or "") for w in words)]
+
+
+def location_histogram(raw: list[dict]) -> str:
+    """목록 카드의 지역 분포(지역 이름 개수만) — 지역 목록이 실제로 그 지역을 돌려주는지 로그로 보기 위함."""
+    counts: dict[str, int] = {}
+    for j in raw:
+        key = (j.get("location") or "(지역 없음)")[:40]
+        counts[key] = counts.get(key, 0) + 1
+    return ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])[:8])
+
+
 async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new_only: bool = False, category_urls: list[str] | None = None) -> list[dict]:
     """target_count가 주어지면 전역 TARGET_COUNT 대신 그 값으로 이번 실행의
     수집 상한을 대체한다 — 2026-09-06 사용자 지시로 추가(--sample-limit
@@ -1680,8 +1706,14 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
             elif len(all_raw) >= fetch_ceiling:
                 break
             raw = await crawl_category(page, cat_url)
+            page_empty = not raw  # 지역 거르기 전 기준 — 지역 일치 0건을 목록 접근 실패(listing_failure)로 세지 않는다
+            if cat_url in REGION_WORDS_BY_LIST:
+                before = len(raw)
+                print(f"    목록 지역 분포: {location_histogram(raw)}")
+                raw = region_cards(cat_url, raw)
+                print(f"    지역 목록 일치: {len(raw)}/{before}개")
             pages_opened += 1
-            pages_empty += 0 if raw else 1
+            pages_empty += 1 if page_empty else 0
             for j in raw:
                 if j["href"] not in seen_hrefs:
                     seen_hrefs.add(j["href"])

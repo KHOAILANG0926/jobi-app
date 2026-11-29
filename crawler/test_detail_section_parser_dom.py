@@ -507,7 +507,7 @@ def test_only_category_url_walks_only_that_list():
         yield object()
     async def fake_category(page, url):
         seen.append(url)
-        return [{"href": url + "#job", "title": "T " + url, "company": "C"}]
+        return [{"href": url + "#job", "title": "T " + url, "company": "C", "location": "Bắc Ninh"}]
     async def fake_process(page, href, listing_hint=None):
         return {"title": "T", "active": True, "source_url": href}
     saved = (c.browser_page, c.crawl_category, c.process_job_url)
@@ -522,6 +522,33 @@ def test_only_category_url_walks_only_that_list():
         assert seen == [c.CATEGORY_URLS[0]], seen
     finally:
         c.browser_page, c.crawl_category, c.process_job_url = saved
+
+
+def test_region_cards_keep_only_that_region():
+    """Lee 2026-11-29: 박닌·박장 목록 주소가 전국 공고를 섞어 돌려줘(실행 46242143810) 카드 지역이 박닌·박장인 것만 남긴다. 다른 목록은 그대로."""
+    import crawl_topcv as c
+    cards = [{"href": "a", "location": "Bắc Ninh"}, {"href": "b", "location": "Hà Nội, Bắc Giang"}, {"href": "c", "location": "TP.HCM"}, {"href": "d", "location": ""}]
+    kept = c.region_cards("https://vieclam24h.vn/viec-lam-bac-ninh.html", cards)
+    assert [j["href"] for j in kept] == ["a", "b"], kept
+    assert c.region_cards("https://vieclam24h.vn/viec-lam-nha-may-o7.html", cards) == cards  # 지역 목록이 아닌 곳은 거르지 않는다
+    assert c.CATEGORY_URLS[:2] == ["https://vieclam24h.vn/viec-lam-bac-ninh.html", "https://vieclam24h.vn/viec-lam-bac-giang.html"], "박닌·박장 목록이 앞"
+    # 지역 목록에서 지역 일치가 0건이어도 목록 접근 실패(listing_failure)로 세지 않고 다음 목록으로 이어진다
+    import asyncio, contextlib
+    @contextlib.asynccontextmanager
+    async def fake_page():
+        yield object()
+    async def fake_category(page, url):
+        return [{"href": url + "#job", "title": "T " + url, "company": "C", "location": "TP.HCM"}]
+    async def fake_process(page, href, listing_hint=None):
+        return {"title": "T", "active": True, "source_url": href}
+    saved = (c.browser_page, c.crawl_category, c.process_job_url)
+    c.browser_page, c.crawl_category, c.process_job_url = fake_page, fake_category, fake_process
+    try:
+        jobs = asyncio.run(c.crawl_vieclam24h(target_count=1))
+        assert len(jobs) == 1 and "viec-lam-bac" not in jobs[0]["source_url"], jobs
+    finally:
+        c.browser_page, c.crawl_category, c.process_job_url = saved
+    assert "Bắc Ninh 2" in c.location_histogram([{"location": "Bắc Ninh"}, {"location": "Bắc Ninh"}, {"location": ""}])
 
 
 def main() -> int:
@@ -560,6 +587,9 @@ def main() -> int:
     test_only_category_url_walks_only_that_list()
     print("✅ test_only_category_url_walks_only_that_list")
     tests.append(test_only_category_url_walks_only_that_list)
+    test_region_cards_keep_only_that_region()
+    print("✅ test_region_cards_keep_only_that_region")
+    tests.append(test_region_cards_keep_only_that_region)
     print(f"\n결과: {len(tests)}/{len(tests)} real DOM section parser tests passed")
     return 0
 
