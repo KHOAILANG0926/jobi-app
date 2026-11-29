@@ -14,6 +14,7 @@ const ListScreen = lazy(() => import('./screens/ListScreen'))
 const MenuScreen = lazy(() => import('./screens/MenuScreen'))
 const SearchScreen = lazy(() => import('./screens/SearchScreen'))
 const DetailScreen = lazy(() => import('./detail/DetailScreen'))
+const BrandDetailScreen = lazy(() => import('./brand/BrandDetailScreen'))
 const MapScreen = lazy(() => import('./map/MapScreen'))
 const MeScreen = lazy(() => import('./account/MeScreen'))
 const CommunityScreen = lazy(() => import('./community/CommunityScreen'))
@@ -45,7 +46,8 @@ export default function AppRoot() {
               <Route path="/danh-sach/:preset" element={<ListScreen />} />
               <Route path="/tim-kiem" element={<SearchScreen />} />
               <Route path="/ban-do" element={<MapScreen />} />
-              <Route path="/menu" element={<MenuScreen />} />
+              <Route path="/thuong-hieu/:key" element={<BrandDetailScreen />} />
+              <Route path="/menu"element={<MenuScreen />} />
               <Route path="/cong-dong" element={<CommunityScreen />} />
               <Route path="/cong-dong/:id" element={<PostScreen />} />
               <Route path="/biz" element={<BizHomeScreen />} />
