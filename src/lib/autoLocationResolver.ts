@@ -273,7 +273,7 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
       const gText = googleSearchText(job.company, address)
       // 검색 글자가 완전히 같으면 저장된 결과를 다시 쓴다(googleCacheKeys 한 곳).
       const hits = googlePlaceHits(await ask(googleCacheKeys(job.company, address), () => deps.google!(gText), 'google'))
-      const pick = pickCompanyPlace(job.company, address, hits)
+      const pick = pickCompanyPlace(job.company, address, hits, { googleSingle: true })
       if (!pick.hit) reason(`google:${pick.reason}`)
       const hit = pick.hit ? hits.find((h) => h.id === pick.hit!.id) : null
       if (hit) {
