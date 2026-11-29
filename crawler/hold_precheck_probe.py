@@ -31,8 +31,9 @@ def pick_one(rows: list[dict], company: str) -> dict | None:
 def probe(client, company: str, precheck=None) -> int:
     """종료 코드: 0 = 확인함(찾음·못 찾음 모두 정상 결과), 2 = 대상이 정확히 한 줄이 아님, 3 = 위치 서버에 닿지 못함."""
     precheck = precheck or g.PRECHECK
+    # 단건 확인은 끝난 줄(registered·rejected)도 볼 수 있다 — 재확인이 종결한 이유(보류 줄의 reason)를 읽으려는 용도. 전체 모드는 그대로 보류 중인 줄만.
     rows = (client.table("research_artifacts").select("name,payload,meta").eq("kind", g.HOLD_KIND)
-            .in_("meta->>status", list(HOLD_STATES)).execute().data) or []
+            .in_("meta->>status", list(HOLD_STATES) + ["rejected", "registered"]).execute().data) or []
     row = pick_one(rows, company)
     if row is None:
         print(f"대상 보류 줄이 정확히 1개가 아님(후보 {len(rows)}개 중 일치 0 또는 2 이상) — 확인하지 않음")
