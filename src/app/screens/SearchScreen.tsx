@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Menu, Search, X } from 'lucide-react'
 import { CATEGORY_LABELS } from '../../data/categories'
 import type { JobCategory } from '../../types/job'
+import { fetchPopularSearchTerms, recordSearchTerm } from '../data/popularSearch'
 import { useAppJobs } from '../data/useAppData'
 import { useAppFilters } from '../filters/AppFilters'
 import { applyAppFilters } from '../filters/applyFilters'
@@ -11,7 +12,7 @@ import { useFilterSheets } from '../ui/useFilterSheets'
 import JobList from './JobList'
 
 // 검색 화면(V3): ← + 입력창 / 비어 있으면 "Từ khóa phổ biến" / 입력하면 결과(공통 목록 + 필터 칩 줄).
-// 인기 검색어 집계는 아직 없어, 지금 올라와 있는 실제 공고의 업종 이름을 공고 수 순으로 보여 준다(없는 키워드를 지어내지 않는다).
+// 인기 검색어 = 익명 검색어 집계(DB top_search_terms). 집계가 비어 있으면 실제 공고의 업종 이름을 공고 수 순으로 대신 보여 준다(없는 키워드를 지어내지 않는다).
 export default function SearchScreen() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
@@ -21,13 +22,21 @@ export default function SearchScreen() {
   const loading = jobsLoading || !areasReady
   const { filters } = useAppFilters()
   const sheets = useFilterSheets(jobs)
+  const [popular, setPopular] = useState<string[]>([])
+  useEffect(() => {
+    let alive = true
+    fetchPopularSearchTerms(8).then((t) => { if (alive) setPopular(t) })
+    return () => { alive = false }
+  }, [])
+  // 집계(최근 7일·최소 횟수 이상)가 있으면 그것을, 비어 있으면 업종 이름(공고 수 순) 대체 표시를 유지한다 — 가짜 인기어를 만들지 않는다.
   const keywords = useMemo(() => {
+    if (popular.length > 0) return popular
     const counts = new Map<JobCategory, number>()
     for (const j of jobs) counts.set(j.category, (counts.get(j.category) ?? 0) + 1)
     return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([c]) => CATEGORY_LABELS[c])
-  }, [jobs])
+  }, [popular, jobs])
   const results = useMemo(() => (q.trim() ? applyAppFilters(jobs, { ...filters, query: q }, areas) : []), [jobs, filters, areas, q])
-  const submit = (value: string) => { const v = value.trim(); setDraft(v); setParams(v ? { q: v } : {}, { replace: true }) }
+  const submit = (value: string) => { const v = value.trim(); setDraft(v); setParams(v ? { q: v } : {}, { replace: true }); if (v) void recordSearchTerm(v) }
   return (
     <div className="app-page" data-testid="app-search">
       <header className="app-pagebar">
