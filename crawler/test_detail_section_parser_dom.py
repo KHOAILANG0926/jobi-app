@@ -417,6 +417,9 @@ def test_fetch_job_detail_uses_only_phone_written_in_job_body():
         # 본문 칸(Mô tả công việc)에 고용주가 적은 번호 → 그 번호
         "body": (detail(["Phục vụ khách", "Liên hệ: 0987 654 321 (Chị Hoa)"]),
                  "description_text", "0987654321"),
+        # 번호가 " - "로 이어져 있고 유선이 앞서도(같은 모양의 가짜 값) 본문 번호를 읽는다 — 첫 번호가 화면 번호 칸에 쓰인다
+        "body_list": (detail(["Liên hệ: 023.912.34567 - 091.234.5678 - 0922.333.444"]),
+                      "description_text", "02391234567"),
         # 본문에 번호 없음 → 숨긴 번호·고객센터 번호 모두 안 씀
         "none": (detail(["Phục vụ khách"]), "no_button_phone_in_page", ""),
         # 제목 칸을 못 찾아 화면 전체 글로 대신한 경우 → 그 안의 번호(고객센터 등)는 안 씀
