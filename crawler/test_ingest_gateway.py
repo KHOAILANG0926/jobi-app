@@ -928,7 +928,34 @@ def run_retry_only_one():
     print("retry_held only: 지정한 1줄만 처리, 나머지·모호한 지정은 그대로 통과")
 
 
+def run_branch_failure_isolated():
+    """한 지점 등록이 예외로 실패해도 나머지 지점은 계속 등록(지점별 격리)."""
+    class Flaky(Client):
+        def rpc(self, name, params):
+            if params["p"].get("location") == "B":
+                raise RuntimeError("db 5xx")
+            return super().rpc(name, params)
+
+    saved = g.store_facebook_images
+    g.store_facebook_images = lambda client, job: None
+    try:
+        c = Flaky()
+        assert g.ingest_branches(c, {"title": "t", "company": "c", "location": "A"}, ["A", "B", "C"]) == 77
+        assert [p["p"]["location"] for _, p in c.calls] == ["A", "C"], "B 실패 뒤에도 C 등록"
+        c2 = Flaky()
+        assert g.ingest_branches(c2, {"title": "t", "company": "c", "location": "B"}, ["B", "C"]) == 77, "첫 지점이 실패해도 다음 지점 번호"
+        try:
+            g.ingest_branches(Flaky(), {"title": "t", "company": "c"}, ["B"])
+            raise AssertionError("전부 실패하면 예외")
+        except RuntimeError:
+            pass
+    finally:
+        g.store_facebook_images = saved
+    print("ingest_branches: 지점 실패 격리")
+
+
 if __name__ == "__main__":
+    run_branch_failure_isolated()
     run()
     run_hold()
     run_poster_hold()

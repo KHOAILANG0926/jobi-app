@@ -1,4 +1,16 @@
-# HANDOFF — 2026-11-28 밤 (Claude) · 앱 출시 준비·이미지 자동 등록·기업 지원 차단 완료, 크롤링 후보 0
+# HANDOFF — 2026-11-29 (Claude) · 이슈 #1268 P-BRANCH 크롤러 중복·격리
+## 현재 작업
+- 이슈 #1268: 크롤러 사전 중복이 위치를 보지 않는 문제와 ingest_branches 지점 실패 격리.
+## 변경 내용
+- pin_guard에 location_identity·same_location 추가(기존 정규화 재사용). TopCV 목록 중복·by_key·match_existing_row와 Facebook filter_new_jobs가 위치까지 보고 같은 공고를 판정(위치 미상·지역만이면 예전 동작). ingest_branches는 지점별 try/except, 전부 실패하면 예외 유지.
+## 테스트 결과
+- 회귀 시험 3곳 추가(코드만). 이 실행에서는 시험·sandbox-run 실행 권한이 거부되어 실행하지 못함 — CI 결과 확인 필요.
+## 발견된 문제
+- TopCV·Facebook 목록 단계는 주소가 지역 수준이라 같은 지역 내 다른 지점은 상세 단계의 ingest 쪽 (원문+branch_location) 판정에 의존.
+## 다음 결정사항
+- CI 통과 확인 후 병합. 이전 스냅샷(11-28 밤)은 git 이력에서 되살린다.
+
+## (이전 스냅샷 — 참고)
 ## 1. 현재 상태
 - 11-28(Claude): 앱 /app 운영 E2E 확인(#1031 (2)~(5) 닫음: 기업 로그인→/app/biz·탭 4개·구직자 차단·웹/앱 지도 일치 시험·한국 일자리 칸·상세 하단 고정 바) / 웹 휴대폰 가로 넘침 #1208(+ 운영 검사 #1209) / 격리 스택 U0 간헐 실패 원인 제거 #1201 / 기업 계정 구직 지원 차단 #1202(운영 적용·production_check 통과) / 위치 못 찾은 이유 구분 #1210.
 - 이미지: 시스템 개발 종료. `scripts/images/register-images.mjs`(CSV 또는 `<직무>_<환경>_번호` 파일 이름) + `image-register.yml`(ZIP 주소 입력 → 등록 → 기존 게시 단계 이미지 모드로 PR → 필수 검사 → 봇 병합 → 30분 배정). 중립 기본 이미지·AI 표시(#1198) 적용. 신규 사진 묶음 실제 유입 실증만 남음.
