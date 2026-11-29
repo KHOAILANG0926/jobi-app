@@ -133,6 +133,7 @@ function PostJob({ userId }: { userId: string }) {
       <WizardHeader title="Đăng tin" step={step} total={POST_STEP_COUNT} onBack={back} />
       <WizardProgress step={step} total={POST_STEP_COUNT} label={POST_STEPS[step - 1]} />
       <form className="app-form app-pj" onSubmit={submit} noValidate>
+        {notice && <p className="app-cv__hint" role="status" data-testid="app-pj-notice">{notice}</p>}
         {error && <p className="app-form__error" role="alert" id="app-pj-error">{error}</p>}
         {step === 1 && draftAt && <p className="app-cv__hint" data-testid="app-pj-draft">Có bản lưu tạm lúc {draftAt}. <button type="button" className="app-link-btn" onClick={loadDraft}>Mở lại</button> · <button type="button" className="app-link-btn" onClick={dropDraft}>Xoá</button></p>}
 
@@ -159,9 +160,8 @@ function PostJob({ userId }: { userId: string }) {
         {step === 2 && (
           <Section id="app-pj-s2" title="2. Điều kiện làm việc">
             <Field label="Lương" req>
-              <div className="app-pj__pair"><input id="app-pj-salary" inputMode="decimal" disabled={form.salaryNegotiable} value={form.salaryAmount} onChange={(e) => set('salaryAmount', e.target.value)} placeholder="Ví dụ: 8.000.000" aria-label="Mức lương" />
-                <select aria-label="Đơn vị lương" value={form.salaryUnit} disabled={form.salaryNegotiable} onChange={(e) => set('salaryUnit', e.target.value as PostForm['salaryUnit'])}><option value="hour">/ giờ</option><option value="day">/ ngày</option><option value="month">/ tháng</option></select></div>
-              <Check checked={form.salaryNegotiable} onChange={(v) => set('salaryNegotiable', v)}>Thỏa thuận</Check>
+              <Chips label="Hình thức trả lương" value={form.salaryNegotiable ? 'negotiable' : form.salaryUnit} onPick={(v) => setForm((f) => (v === 'negotiable' ? { ...f, salaryNegotiable: true } : { ...f, salaryNegotiable: false, salaryUnit: v as PostForm['salaryUnit'] }))} options={[{ v: 'hour', t: 'Theo giờ' }, { v: 'day', t: 'Theo ngày' }, { v: 'month', t: 'Theo tháng' }, { v: 'negotiable', t: 'Thỏa thuận' }]} />
+              <input id="app-pj-salary" inputMode="decimal" disabled={form.salaryNegotiable} value={form.salaryAmount} onChange={(e) => set('salaryAmount', e.target.value)} placeholder="Ví dụ: 8.000.000" aria-label="Mức lương" />
               <Check checked={form.salaryIncludesOvertime} onChange={(v) => set('salaryIncludesOvertime', v)}>Đã gồm tăng ca</Check>
               <input value={form.allowance} onChange={(e) => set('allowance', e.target.value)} placeholder="Phụ cấp · Thưởng (tuỳ chọn)" aria-label="Phụ cấp, thưởng" />
               <input value={form.payMethod} onChange={(e) => set('payMethod', e.target.value)} placeholder="Trả lương: hình thức, kỳ lương (tuỳ chọn)" aria-label="Trả lương" />
@@ -243,7 +243,6 @@ function PostJob({ userId }: { userId: string }) {
               <input type="file" accept="image/*" multiple disabled={photos.length >= MAX_PHOTOS} onChange={onPhotos} />
               {photos.length > 0 && <div className="app-com__previews">{photos.map((p, i) => <span key={p.url}><img src={p.url} alt="" /><button type="button" aria-label="Xoá ảnh" onClick={() => { URL.revokeObjectURL(p.url); setPhotos((ps) => ps.filter((_, j) => j !== i)) }}><X size={14} aria-hidden /></button></span>)}</div>}
             </Field>
-            {notice && <p className="app-cv__hint" role="status">{notice}</p>}
           </Section>
         )}
 
@@ -256,6 +255,7 @@ function PostJob({ userId }: { userId: string }) {
           ) : (
             <>
               {step > 1 && <button key="back" type="button" className="app-btn app-btn--ghost" onClick={back}>Quay lại</button>}
+              <button key="draft" type="button" className="app-btn app-btn--ghost" onClick={saveDraft}>Lưu tạm</button>
               <button key="next" type="button" className="app-btn app-btn--primary" onClick={next}>Tiếp tục</button>
             </>
           )}

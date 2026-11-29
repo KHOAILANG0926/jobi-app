@@ -22,7 +22,7 @@ export default function MeScreen() {
   const applied = useAppliedJobIds()
   const saved = useSavedJobIds()
   const viewed = loadViewHistory().length
-  const cvSaved = hasSavedCv()
+  const cvSaved = hasSavedCv(user?.id) || hasSavedCv()
   const onLogout = async () => { await logout(); navigate('/', { replace: true }) }
   const initial = (user?.name || user?.email || '?').trim().charAt(0).toUpperCase()
   return (
