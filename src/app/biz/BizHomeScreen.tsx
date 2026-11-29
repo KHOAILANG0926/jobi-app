@@ -1,37 +1,41 @@
 import { Link } from 'react-router-dom'
-import { ChevronRight, ClipboardList, PlusCircle, Users } from 'lucide-react'
-import { useAuth } from '../../context/AuthContext'
+import { ChevronRight, Menu as MenuIcon } from 'lucide-react'
 import { APPLICATION_STATUS_META } from '../../lib/applicationsStorage'
 import BizGate from './BizGate'
-import { recentApplications } from './bizView'
+import { applicantSummary, recentApplications, STATUS_TONE } from './bizView'
 import { useBizData } from './useBizData'
+import '../v3b.css'
 
 const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('vi-VN') }
 
+// 기업 홈(V3 시안 d12_1): 큰 제목 · 통계 카드 3개 · 등록 버튼 · 새 지원자. 숫자의 뜻은 예전 그대로(내 공고 수 · 검토 대기 지원 · 전체 지원 — 웹 기업 대시보드와 같은 lib).
+// 예전의 「Quản lý」 두 줄(공고 관리·지원자)은 아래 탭과 「Xem tất cả」가 같은 화면으로 이어져 시안에 맞춰 뺐다.
 function Home({ userId }: { userId: string }) {
-  const { user } = useAuth()
   const data = useBizData(userId)
   const recent = recentApplications(data.applications, 5)
   return (
     <div className="app-page" data-testid="app-biz-home">
-      <header className="app-pagebar"><h1 className="app-pagebar__title">Nhà tuyển dụng</h1></header>
-      <p className="app-biz__hello">Xin chào, <strong>{user?.name || 'bạn'}</strong></p>
-      <section className="app-biz__stats" aria-label="Thống kê nhanh">
-        <div><b>{data.jobsLoading ? '–' : data.jobs.length}</b><span>Tin đang đăng</span></div>
-        <div><b>{data.applications.length}</b><span>Tổng ứng viên</span></div>
-        <div className="app-biz__stat--alert"><b>{data.pending.length}</b><span>Chờ xét duyệt</span></div>
+      <header className="app-pagebar" style={{ paddingLeft: 16 }}>
+        <h1 className="app-pagebar__title" style={{ paddingLeft: 0 }}>Việc gần Bạn · Doanh nghiệp</h1>
+        <Link className="app-icon-btn" to="/menu" aria-label="Menu"><MenuIcon size={24} aria-hidden /></Link>
+      </header>
+      <div className="app-v3-h1">Bảng điều khiển nhà tuyển dụng</div>
+      <section className="app-v3-dash" aria-label="Thống kê nhanh">
+        <div><span>Tin đang đăng</span><b>{data.jobsLoading ? '–' : data.jobs.length}</b></div>
+        <div><span>Chờ xét duyệt</span><b>{data.pending.length}</b></div>
+        <div><span>Tổng ứng viên</span><b>{data.applications.length}</b></div>
       </section>
-      <div className="app-biz__cta"><Link className="app-btn app-btn--primary app-btn--block" to="/biz/dang-tin"><PlusCircle size={18} aria-hidden />Đăng tin mới</Link></div>
-      <h2 className="app-menu__group">Ứng viên mới</h2>
+      <Link className="app-v3-cta app-v3-cta--lg" to="/biz/dang-tin">+ Đăng tin tuyển dụng</Link>
+      <div className="app-v3-sec" style={{ paddingTop: 6 }}><h2>Ứng viên mới</h2><Link to="/biz/quan-ly-tin?tab=ung-vien">Xem tất cả <ChevronRight size={14} aria-hidden /></Link></div>
       {recent.length === 0 ? <p className="app-state">{data.jobs.length === 0 ? 'Đăng tin để nhận ứng viên.' : 'Chưa có ứng viên nào.'}</p> : (
-        <ul className="app-applist">{recent.map((a) => (
-          <li key={a.id ?? a.appliedAt} className="app-appcard"><Link to="/biz/quan-ly-tin?tab=ung-vien" className="app-appcard__main"><strong>{a.seekerName ?? 'Ẩn danh'}</strong><span>{a.jobTitle}</span><small>{fmt(a.appliedAt)}</small></Link>
-            <div className="app-appcard__side"><span className={'app-astatus app-astatus--' + a.status}>{APPLICATION_STATUS_META[a.status]?.labelVi ?? a.status}</span></div></li>
-        ))}</ul>
+        <div>{recent.map((a) => (
+          <Link key={a.id ?? a.appliedAt} to="/biz/quan-ly-tin?tab=ung-vien" className="app-v3-apc">
+            <span className="app-v3-av app-v3-av--sm" aria-hidden>{(a.seekerName ?? '?').trim().charAt(0).toUpperCase()}</span>
+            <span className="app-v3-apc__main"><div>{a.seekerName ?? 'Ẩn danh'}</div><div>{a.jobTitle}</div><div>{applicantSummary(a.cvSnapshot) || `Nộp ngày ${fmt(a.appliedAt)}`}</div></span>
+            <span className={'app-st app-st--' + STATUS_TONE[a.status]} style={{ alignSelf: 'flex-start' }}>{APPLICATION_STATUS_META[a.status]?.labelVi ?? a.status}</span>
+          </Link>
+        ))}</div>
       )}
-      <h2 className="app-menu__group">Quản lý</h2>
-      <Link className="app-menu__row" to="/biz/quan-ly-tin"><span className="app-menu__icon"><ClipboardList size={20} aria-hidden /></span><span>Tin tuyển dụng của tôi</span><ChevronRight size={18} aria-hidden /></Link>
-      <Link className="app-menu__row" to="/biz/quan-ly-tin?tab=ung-vien"><span className="app-menu__icon"><Users size={20} aria-hidden /></span><span>Ứng viên{data.pending.length > 0 ? ` (${data.pending.length} chờ)` : ''}</span><ChevronRight size={18} aria-hidden /></Link>
     </div>
   )
 }

@@ -15,7 +15,7 @@ import { appApplyButton } from '../data/applyAction'
 
 // 앱 공고 카드(V3 시안). 값은 모두 웹 카드와 같은 lib 함수에서 만든다: 대표 이미지 순서(브랜드 로고 → 공고 사진 → 웹사이트 아이콘 → 업종 사진),
 // 회사·지점·제목 정리, 급여 한 줄(단위 색 + 금액), 확인된 조건 배지. 가짜 값은 채우지 않는다 — 없으면 그 줄을 숨긴다.
-function Thumb({ job }: { job: Job }) {
+export function Thumb({ job }: { job: Job }) {
   const brands = useBrandsOptional()
   const url = jobRepresentativeImageUrl(job, brands)
   const photo = jobPhotoUrl(job)
