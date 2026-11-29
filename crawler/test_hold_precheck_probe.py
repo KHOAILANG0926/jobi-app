@@ -82,6 +82,23 @@ def test_hook_unavailable_is_distinct():
     assert code == 3 and writes == []
 
 
+def test_probe_all_reads_every_hold_without_writes_or_secrets():
+    rows = [ROW, {"name": "n2", "payload": {"company": "CTY B", "source_text": "bí mật 0911111111"}, "meta": {"status": "held", "reason": "quota", "attempts": 0}}]
+    verdicts = iter([
+        {"findable": True, "kind": "exact", "reason": "single", "location": "KCN X, Bắc Ninh",
+         "trace": {"source": "google", "reasons": [], "google_place": {"name": "Foster Electric", "address": "KCN Quế Võ"}}},
+        {"findable": False, "kind": "unresolved", "reason": "not_found", "trace": {"source": "none", "reasons": ["google:no_core_name"]}},
+    ])
+    buf = io.StringIO()
+    client = Client(rows)
+    with redirect_stdout(buf):
+        code = p.probe_all(client, precheck=lambda payload: next(verdicts))
+    out = buf.getvalue()
+    assert code == 0 and client.writes == [], (code, client.writes)
+    assert "보류 2건 중 지금 찾음 1건" in out and "Foster Electric" in out and "google:no_core_name" in out
+    assert "0912345678" not in out and "0911111111" not in out and "bí mật" not in out
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

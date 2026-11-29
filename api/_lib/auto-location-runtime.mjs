@@ -94,6 +94,14 @@ export function locationTraceSource(found, confirmedMemory = false) {
   return found?.kind && found.kind !== 'unresolved' ? 'other' : 'none'
 }
 
+/** Google 회사 이름 검색으로 채택한 장소의 공개 이름·주소(진단용, 보류함 재판정에서 원문과 대조). 다른 출처·근거 없으면 null. */
+export function locationTracePlace(found) {
+  if (!/^google/i.test(String(found?.source ?? '')) || typeof found?.evidence !== 'string') return null
+  const pick = (label) => found.evidence.split('\n').map((l) => l.trim()).find((l) => l.includes(label))?.split(label)[1]?.trim().slice(0, 160) || ''
+  const name = pick('trên Google:'), address = pick('Địa chỉ Google:')
+  return name || address ? { name, address } : null
+}
+
 export async function precheckLocation(db, request, input, goong = null, google = null) {
   // 회사 이름 규정(Lee 2026-11-07): 회사 이름이 없으면 수집하지 않는다(포스터 글자까지 본 뒤). 수수료 받는 소개소도 수집하지 않는다.
   const company = precheckCompany(input)
@@ -142,7 +150,7 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // location: 확인에 쓴 위치 글자(원문에서 읽은 주소 + 지역). 수집기는 이 글자를 공고 위치로 저장한다(주소를 따로 읽지 않음).
   // 찾은 매장이 하나뿐이어도(첫 매장은 못 찾고 다른 매장만 찾음) 그 매장 주소를 공고 위치로 쓴다.
   return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...who,
-    trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result) } }
+    trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 
 /** 위치를 사업장 기억으로 찾은 공고(Google을 다시 부르지 않음, Lee 2026-11-26)는 자기 검색 결과가 없다 —
