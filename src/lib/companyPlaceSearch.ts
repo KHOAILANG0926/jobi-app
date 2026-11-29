@@ -82,8 +82,11 @@ function numberedStreet(address: string): string {
 /** 핵심 이름이 같은 후보 1곳. 여럿이면 원문 거리 이름이 주소에 있는 것만 남겨 1곳일 때만.
  *  다른 지점·다른 회사를 잘못 확정하지 않게(#560, Lee "잘못된 위치 확정은 0건"): 원문이 번지 주소인데 후보 주소에 그 거리가 없거나,
  *  원문 공단과 후보 주소의 공단이 다르면 고르지 않는다(보류). */
-export function pickCompanyPlace(company: string, address: string, hits: PlaceHit[]): { hit: PlaceHit | null; reason: string } {
+export function pickCompanyPlace(company: string, address: string, hits: PlaceHit[], { googleSingle = false }: { googleSingle?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
   const named = hits.filter((h) => h.id && sameCoreName(company, h.name))
+  // Lee 2026-11-23: Google이 찾은 회사·사업장은 추가 검증 없이 채택 — 같은 이름이 1곳이면 번지·공단 일치로 다시 거르지 않는다(원래 성 안은 resolveMain이 본다).
+  // 같은 이름이 여럿일 때만 아래 거리·번지·공단 좁히기를 쓴다('같은 이름 1곳' 조건). VietMap·Goong 등 다른 공급자는 예전 판정 그대로(#560·#616).
+  if (googleSingle && named.length === 1) return { hit: named[0]!, reason: 'single_core_name' }
   const numbered = numberedStreet(address)
   const has = (h: PlaceHit, words: string) => ` ${normalizePlaceText(h.address)} `.includes(` ${words} `)
   // 공단: 공단 표(industrialPark — 로마 숫자·순번 구분)에 있으면 표의 공단끼리 비교, 표에 없으면 원문 공단 이름 글자로(Codex #616).

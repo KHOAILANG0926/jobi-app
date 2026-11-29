@@ -273,7 +273,7 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
       const gText = googleSearchText(job.company, address)
       // 검색 글자가 완전히 같으면 저장된 결과를 다시 쓴다(googleCacheKeys 한 곳).
       const hits = googlePlaceHits(await ask(googleCacheKeys(job.company, address), () => deps.google!(gText), 'google'))
-      const pick = pickCompanyPlace(job.company, address, hits)
+      const pick = pickCompanyPlace(job.company, address, hits, { googleSingle: true })
       if (!pick.hit) {
         reason(`google:${pick.reason}`)
         // 이름은 맞는데 번지·공단이 어긋나 따르지 않은 Google 장소는 이름·주소(공개 장소 정보)를 근거에 남긴다 — 판정 기준은 그대로, 원인 확인용.
