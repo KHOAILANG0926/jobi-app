@@ -12,6 +12,7 @@ import { ocrCheckUpdateSql, imageFetchPermanent } from './ocr-check-write.mjs'
 import { fillSalary } from './salary-fill.mjs'
 import { readImageAI, READER_ID } from './ai-reader.mjs'
 import { afterCutoff } from '../ops/auto-cutoff.mjs'
+import { ocrGate } from './ai-reader-calibration.mjs'
 
 const { SUPABASE_DB_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env
 if (!SUPABASE_DB_URL || !SUPABASE_URL) { console.error('SUPABASE_DB_URL / SUPABASE_URL 필요'); process.exit(1) }
@@ -54,6 +55,9 @@ const { rows } = await client.query(`
          ])::text)))
   order by id limit 500`)
 console.log(`OCR 대상 ${rows.length}건`)
+// AI 호출 관문: 대상 0건이면 호출 0회, 있으면 판독 직전에 교정 1회(실패하면 판독 안 함 — 아무것도 쓰지 않으므로 보류 공고는 그대로). 뒤 단계는 !cancelled()라 계속 진행.
+const gate = await ocrGate(rows)
+if (gate !== 'go') { await client.end(); process.exit(gate === 'none' ? 0 : 1) }
 
 const dir = mkdtempSync(join(tmpdir(), 'ocr-'))
 let ok = 0, held = 0, failed = 0
