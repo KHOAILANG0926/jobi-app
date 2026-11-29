@@ -1,0 +1,38 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>앱 V3 시안 대조 Preview</title>
+<style>body{margin:0;font:15px/1.6 system-ui,-apple-system,"Noto Sans KR",sans-serif;background:#f3f4f6;color:#111827}
+header{background:#fff;border-bottom:1px solid #e5e7eb;padding:20px 16px;position:sticky;top:0;z-index:5}
+h1{font-size:19px;margin:0 0 6px}.warn{background:#fff7e6;border:1px solid #f5d79e;border-radius:10px;padding:10px 12px;font-size:13.5px;margin-top:8px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}nav a{font-size:12.5px;padding:4px 10px;border:1px solid #d1d5db;border-radius:999px;color:#111827;text-decoration:none;background:#fff}
+main{max-width:1500px;margin:0 auto;padding:16px}section{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:14px 16px;margin-bottom:18px}
+h2{font-size:17px;margin:0 0 4px}.meta{font-size:12.5px;color:#6b7280;margin-bottom:8px}.meta a{color:#c62828}
+.img{overflow-x:auto;border:1px solid #e5e7eb;border-radius:10px;background:#f3f4f6}.img img{display:block;height:auto;max-width:none;width:min(3000px,2400px)}
+ul{margin:10px 0 0;padding-left:20px;font-size:13.5px}li{margin:3px 0}.foot{font-size:13px;color:#4b5563;padding:0 4px 30px}</style></head><body>
+<header><h1>앱 V3 시안 ↔ 수정된 실제 앱 나란히 비교 <span style="font-size:12px;color:#c62828">(대표 확인용 · 확정 아님)</span></h1>
+<div>왼쪽이 확정 V3 시안, 오른쪽이 수정된 실제 앱(390px 폭)입니다. 원본: <a href="app-v3.html">app-v3.html</a></div>
+<div class="warn">이 화면은 자동 검사 통과나 캡처가 있다는 것만으로 "일치"를 인정하지 않습니다. 대표님이 직접 보고 승인하시기 전에는 앱 디자인 완료로 처리하지 않습니다. 로그인이 필요한 화면은 가짜 로그인 응답으로 만든 캡처 이미지입니다.</div><nav>
+<a href="#01-home">홈</a>
+<a href="#02-search">검색</a>
+<a href="#03-list">공고 목록</a>
+<a href="#04-detail">공고 상세</a>
+<a href="#05-menu">전체 메뉴</a>
+<a href="#06-community">커뮤니티</a>
+<a href="#07-brands">브랜드 채용관</a>
+<a href="#08-me">마이 · 지원 내역</a>
+<a href="#09-cv">CV 작성 (3단계)</a>
+<a href="#10-biz">기업 홈 · 공고 관리 · 기업 정보</a>
+<a href="#11-post-a">공고 등록 1~3단계</a>
+<a href="#12-post-b">공고 등록 4~6단계</a>
+</nav></header><main>
+<section id="01-home"><h2>홈</h2><div class="meta">공개 · 실제 데이터 · 실제 화면 열기: <a href="/app/" target="_blank" rel="noopener">/app/</a></div><div class="img"><img src="01-home.jpg" alt="홈: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>홈 지도 미리보기: 확대·축소·지도/위성 버튼을 숨기고 위치 버튼을 알약 "Gần tôi"로 바꿈(A).</li><li>"Khu vực nổi bật"(인기 지역) 섹션은 대표가 승인한 신규 기능이라 유지 — V3 홈에 위치·모양 정의가 없어 대표 확인 필요.</li><li>지도 타일은 이 환경에서 막혀 실제 지도 모양은 확인하지 못함(실기기 확인 필요).</li></ul></section>
+<section id="02-search"><h2>검색</h2><div class="meta">공개 · 실제 화면 열기: <a href="/app/tim-kiem" target="_blank" rel="noopener">/app/tim-kiem</a></div><div class="img"><img src="02-search.jpg" alt="검색: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>인기 검색어 칩을 V3 모양(회색 채움·테두리 없음)으로 바꿈. 집계가 쌓이기 전에는 업종 이름이 대신 보임(가짜 인기어를 만들지 않는 기존 규칙).</li></ul></section>
+<section id="03-list"><h2>공고 목록</h2><div class="meta">공개 · 실제 데이터 · 실제 화면 열기: <a href="/app/danh-sach/tuyen-gap" target="_blank" rel="noopener">/app/danh-sach/tuyen-gap</a></div><div class="img"><img src="03-list.jpg" alt="공고 목록: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>건수 줄의 "Hôm nay" 표시는 시안 전용 문구라 실제 데이터에는 없음.</li></ul></section>
+<section id="04-detail"><h2>공고 상세</h2><div class="meta">공개 · 실제 데이터 · 실제 화면 열기: <a href="/app/viec-lam/sb-6337" target="_blank" rel="noopener">/app/viec-lam/sb-6337</a></div><div class="img"><img src="04-detail.jpg" alt="공고 상세: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>위쪽 탭(Điều kiện·Mô tả)을 없애고 시안처럼 연속 스크롤, 상단바에 북마크+공유 추가(A).</li><li>근무지: 컨트롤 없는 소형 지도 + "Chỉ đường · Google Maps" 줄. 확대 버튼 "Phóng to"는 기존 기능이라 유지.</li></ul></section>
+<section id="05-menu"><h2>전체 메뉴</h2><div class="meta">공개 · 실제 화면 열기: <a href="/app/menu" target="_blank" rel="noopener">/app/menu</a></div><div class="img"><img src="05-menu.jpg" alt="전체 메뉴: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>아이콘 5곳을 시안 종류로 맞춤. "Xóa tài khoản và dữ liệu"는 Google Play 요구 항목이라 유지.</li></ul></section>
+<section id="06-community"><h2>커뮤니티</h2><div class="meta">공개 · 실제 데이터 · 실제 화면 열기: <a href="/app/cong-dong" target="_blank" rel="noopener">/app/cong-dong</a></div><div class="img"><img src="06-community.jpg" alt="커뮤니티: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>상단바·원형 카테고리 줄·평평한 피드·플로팅 "Đăng bài"로 맞춤(A).</li><li>시안의 "Phỏng vấn"·"Tìm bạn" 분류는 기존 글 분류에 없어 만들지 않음(분류 4개: 전체·질문·꿀팁·평가).</li></ul></section>
+<section id="07-brands"><h2>브랜드 채용관</h2><div class="meta">공개 · 실제 화면 열기: <a href="/app/danh-sach/thuong-hieu" target="_blank" rel="noopener">/app/danh-sach/thuong-hieu</a></div><div class="img"><img src="07-brands.jpg" alt="브랜드 채용관: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>브랜드 로고는 이 환경에서 외부 아이콘 서비스가 막혀 확인하지 못함(실기기 확인 필요).</li></ul></section>
+<section id="08-me"><h2>마이 · 지원 내역</h2><div class="meta">로그인 필요(가짜 로그인 응답으로 캡처) · 실제 화면 열기: <a href="/app/ho-so" target="_blank" rel="noopener">/app/ho-so</a></div><div class="img"><img src="08-me.jpg" alt="마이 · 지원 내역: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>마이: ← 바·프로필 행·"Chỉnh sửa"·CV 안내 박스·그룹 배치를 시안대로(B). "Hoạt động" 그룹은 기존 항목(알림·면접·추천)을 잃지 않으려고 시안보다 김.</li><li>지원 내역: 빈 상태만 확인(데이터가 있는 상태의 칩·카드·이력은 코드·시험으로만 확인, 화면 캡처 없음).</li></ul></section>
+<section id="09-cv"><h2>CV 작성 (3단계)</h2><div class="meta">로그인 필요 · 실제 화면 열기: <a href="/app/ho-so/cv" target="_blank" rel="noopener">/app/ho-so/cv</a></div><div class="img"><img src="09-cv.jpg" alt="CV 작성 (3단계): V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>3단계 마법사(진행 막대·Bước 라벨·하단 고정 버튼·완료 화면)로 변경(C). 필수 * 표시는 이름·전화·도시에만 달았고 새 검증은 넣지 않음(필수로 막을지는 대표 결정).</li></ul></section>
+<section id="10-biz"><h2>기업 홈 · 공고 관리 · 기업 정보</h2><div class="meta">로그인 필요(기업 계정) · 실제 화면 열기: <a href="/app/biz" target="_blank" rel="noopener">/app/biz</a></div><div class="img"><img src="10-biz.jpg" alt="기업 홈 · 공고 관리 · 기업 정보: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>홈·관리·정보를 시안 구성으로 변경(B).</li><li>공고 관리: 시안에 없는 4번째 탭 "Ứng viên"을 유지(기존 지원자 기능 진입 + 기존 E2E 보호). 카드 버튼은 앱에 기능이 없는 "Sửa/Đóng tin" 대신 "Xem tin/Xoá tin".</li><li>기업 정보: "Thông tin công ty·Địa chỉ làm việc đã lưu·Người liên hệ đã lưu·Làm poster tuyển dụng" 줄은 연결할 기존 화면이 없어 만들지 않음.</li></ul></section>
+<section id="11-post-a"><h2>공고 등록 1~3단계</h2><div class="meta">로그인 필요(기업 계정) · 실제 화면 열기: <a href="/app/biz/dang-tin" target="_blank" rel="noopener">/app/biz/dang-tin</a></div><div class="img"><img src="11-post-a.jpg" alt="공고 등록 1~3단계: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>6단계 마법사·진행 막대·알약 칩·하단 고정 바로 변경(C).</li><li>3단계: 시안의 "시/군·구/동" 세 단계 선택과 지도 핀은 기존 폼에 군·구 칸·핀 칸이 없어 추가하지 않음.</li><li>2단계: 급여 단위·요일 칩 일부는 기존 입력(select)을 유지.</li></ul></section>
+<section id="12-post-b"><h2>공고 등록 4~6단계</h2><div class="meta">로그인 필요(기업 계정) · 실제 화면 열기: <a href="/app/biz/dang-tin" target="_blank" rel="noopener">/app/biz/dang-tin</a></div><div class="img"><img src="12-post-b.jpg" alt="공고 등록 4~6단계: V3 시안(왼쪽)과 수정된 실제 앱(오른쪽)" loading="lazy"></div><ul><li>"Lưu tạm"은 시안대로 6단계에서만 보임(1~5단계에서는 임시 저장 버튼이 없음 — 불편하면 알려 주세요).</li></ul></section>
+<p class="foot">확인하지 못한 것: 지도 타일(VietMap)·브랜드 로고 외부 이미지(이 환경에서 막힘), 데이터가 있는 지원 내역 화면. 실제 폰에서 보시고 어색한 점을 알려 주세요.</p></main></body></html>
