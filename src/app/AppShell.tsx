@@ -8,12 +8,14 @@ export default function AppShell() {
   const inbox = useMatch('/ho-so/tin-nhan') ?? useMatch('/biz/tin-nhan')
   const [params] = useSearchParams()
   const conv = !!inbox && (params.has('job') || params.has('thread'))
+  // CV 작성(3단계)·공고 등록(6단계)은 하단에 단계 버튼 바가 있어 하단 탭을 숨긴다(V3 시안 d11·d13).
+  const wizard = !!(useMatch('/ho-so/cv') ?? useMatch('/biz/dang-tin'))
   return (
-    <div className={'app-shell' + (detail ? ' app-shell--detail' : '') + (conv ? ' app-shell--conv' : '')}>
+    <div className={'app-shell' + (detail ? ' app-shell--detail' : '') + (conv ? ' app-shell--conv' : '') + (wizard ? ' app-shell--wizard' : '')}>
       <main className="app-screen">
         <Outlet />
       </main>
-      {!detail && !conv && <TabBar />}
+      {!detail && !conv && !wizard && <TabBar />}
     </div>
   )
 }
