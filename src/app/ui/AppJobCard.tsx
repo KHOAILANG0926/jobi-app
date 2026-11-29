@@ -5,7 +5,8 @@ import { useBrandsOptional } from '../../context/BrandsContext'
 import { jobPhotoUrl } from '../../lib/cardPhoto'
 import { AiPhotoBadge } from '../../lib/AiPhotoBadge'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
-import { cardThumbnailUrl, jobRepresentativeImageUrl } from '../../lib/companyLogo'
+import { brandLogoFor } from '../../lib/brandLogo'
+import { cardThumbnailUrl, companySiteLogoUrl, jobRepresentativeImageUrl } from '../../lib/companyLogo'
 import { conditionBadges } from '../../lib/jobConditions'
 import { formatDistanceLabel } from '../../lib/jobCoords'
 import { cardSalary, PAY_LABELS } from '../../lib/mainJobCards'
@@ -22,8 +23,10 @@ export function Thumb({ job }: { job: Job }) {
   const photo = jobPhotoUrl(job)
   const [failed, setFailed] = useState<string[]>([])
   const src = [cardThumbnailUrl(url), url, photo].find((u): u is string => !!u && !failed.includes(u))
+  // 로고·사이트 아이콘은 사진처럼 꽉 채워 자르면 잘려 보인다 — 이 둘이면 표시를 붙여 CSS가 자르지 않고 전체를 보여 준다(추천 카드).
+  const isLogo = !!src && (src === brandLogoFor(job, brands) || src === companySiteLogoUrl(job.companyDomain))
   return (
-    <div className="app-card__thumb">
+    <div className={'app-card__thumb' + (isLogo ? ' app-card__thumb--logo' : '')}>
       {src
         ? <><img src={src} alt="" loading="lazy" onError={() => setFailed((f) => [...f, src])} />{src === photo && <AiPhotoBadge url={src} variant="corner" />}</>
         : <span className="app-card__thumb-text">{job.company?.trim().slice(0, 2) || 'VL'}</span>}
