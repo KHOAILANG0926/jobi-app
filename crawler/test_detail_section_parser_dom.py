@@ -478,6 +478,79 @@ def test_record_phone_only_from_screen_visible_sources():
     assert c.screen_phone({"detailPhone": "0987654321", "phoneProbe": "description_text"}) == "0987654321"
 
 
+def test_details_file_phone_reaches_the_save_payload():
+    """Lee 2026-11-29 B(실제 저장 경로): details.json 한 건 → build_job_record(job_from_detail과 같은 처리) → 등록 입구 payload.
+    시험 수집이 읽은 번호가 저장 경로에서 사라지지 않는지(번호는 같은 모양의 가짜 값). 숨긴 자료 번호는 payload에도 빈칸."""
+    import crawl_topcv as c
+    import ingest_gateway as g
+    def detail(phone, probe):
+        return {"deadline": None, "hasApplyButton": True, "expiredBanner": False, "detailTitle": "Nhân viên gia công cơ khí", "detailCompany": "Công ty TNHH ABC",
+                "detailLocationLabel": "Bắc Ninh", "detailSalary": "10 - 12 triệu", "detailEducation": "", "detailExperience": "", "detailWorkType": "",
+                "detailHeadcount": "", "detailWorkHoursFreeText": "", "detailWorkDaysFreeText": "", "detailEmployerLat": None, "detailEmployerLng": None,
+                "detailEmployerContactAddress": "", "httpStatus": 200, "fetchOk": True, "fetchError": None, "detailPhone": phone, "phoneProbe": probe,
+                "sections": {"Địa điểm làm việc": "KCN Quế Võ, Bắc Ninh", "Mô tả công việc": "Gia công cơ khí", "Yêu cầu công việc": "Liên hệ: " + phone, "Quyền lợi": "Lương tháng 13"}}
+    for phone, probe, want in (("0912345678", "description_text", "0912345678"), ("02391234567", "revealed", "02391234567"),
+                               ("0922333444", "page_data", ""), ("", "no_button", "")):
+        job = c.build_job_record("https://vieclam24h.vn/x/y-c1p1id1.html", detail(phone, probe))
+        payload = g.build_payload(job)
+        insert_payload = {k: v for k, v in job.items() if not k.startswith("_")}  # upsert_job_record가 신규 공고에 쓰는 것과 같은 규칙
+        assert job.get("employer_phone") == want and payload.get("employer_phone") == want and insert_payload.get("employer_phone") == want, (probe, job.get("employer_phone"), payload.get("employer_phone"))
+
+
+def test_only_category_url_walks_only_that_list():
+    """Lee 2026-11-29 A: --only-category-url은 CATEGORY_URLS 중 한 곳만 훑는다(기본은 앞쪽 목록부터 필요한 만큼). 박닌·박장 목록은 뒤쪽이라 하루 20건 안에서는 안 읽혔다."""
+    import asyncio, contextlib
+    import crawl_topcv as c
+    seen = []
+    @contextlib.asynccontextmanager
+    async def fake_page():
+        yield object()
+    async def fake_category(page, url):
+        seen.append(url)
+        return [{"href": url + "#job", "title": "T " + url, "company": "C", "location": "Bắc Ninh"}]
+    async def fake_process(page, href, listing_hint=None):
+        return {"title": "T", "active": True, "source_url": href}
+    saved = (c.browser_page, c.crawl_category, c.process_job_url)
+    c.browser_page, c.crawl_category, c.process_job_url = fake_page, fake_category, fake_process
+    try:
+        bac_ninh = "https://vieclam24h.vn/viec-lam-bac-ninh.html"
+        assert bac_ninh in c.CATEGORY_URLS
+        asyncio.run(c.crawl_vieclam24h(target_count=1, category_urls=[bac_ninh]))
+        assert seen == [bac_ninh], seen
+        seen.clear()
+        asyncio.run(c.crawl_vieclam24h(target_count=1))
+        assert seen == [c.CATEGORY_URLS[0]], seen
+    finally:
+        c.browser_page, c.crawl_category, c.process_job_url = saved
+
+
+def test_region_cards_keep_only_that_region():
+    """Lee 2026-11-29: 박닌·박장 목록 주소가 전국 공고를 섞어 돌려줘(실행 46242143810) 카드 지역이 박닌·박장인 것만 남긴다. 다른 목록은 그대로."""
+    import crawl_topcv as c
+    cards = [{"href": "a", "location": "Bắc Ninh"}, {"href": "b", "location": "Hà Nội, Bắc Giang"}, {"href": "c", "location": "TP.HCM"}, {"href": "d", "location": ""}]
+    kept = c.region_cards("https://vieclam24h.vn/viec-lam-bac-ninh.html", cards)
+    assert [j["href"] for j in kept] == ["a", "b"], kept
+    assert c.region_cards("https://vieclam24h.vn/viec-lam-nha-may-o7.html", cards) == cards  # 지역 목록이 아닌 곳은 거르지 않는다
+    assert c.CATEGORY_URLS[:2] == ["https://vieclam24h.vn/viec-lam-bac-ninh.html", "https://vieclam24h.vn/viec-lam-bac-giang.html"], "박닌·박장 목록이 앞"
+    # 지역 목록에서 지역 일치가 0건이어도 목록 접근 실패(listing_failure)로 세지 않고 다음 목록으로 이어진다
+    import asyncio, contextlib
+    @contextlib.asynccontextmanager
+    async def fake_page():
+        yield object()
+    async def fake_category(page, url):
+        return [{"href": url + "#job", "title": "T " + url, "company": "C", "location": "TP.HCM"}]
+    async def fake_process(page, href, listing_hint=None):
+        return {"title": "T", "active": True, "source_url": href}
+    saved = (c.browser_page, c.crawl_category, c.process_job_url)
+    c.browser_page, c.crawl_category, c.process_job_url = fake_page, fake_category, fake_process
+    try:
+        jobs = asyncio.run(c.crawl_vieclam24h(target_count=1))
+        assert len(jobs) == 1 and "viec-lam-bac" not in jobs[0]["source_url"], jobs
+    finally:
+        c.browser_page, c.crawl_category, c.process_job_url = saved
+    assert "Bắc Ninh 2" in c.location_histogram([{"location": "Bắc Ninh"}, {"location": "Bắc Ninh"}, {"location": ""}])
+
+
 def main() -> int:
     tests = [
         test_p_ul_p_mixed_preserves_all_sentences_in_dom_order,
@@ -508,6 +581,15 @@ def main() -> int:
     test_record_phone_only_from_screen_visible_sources()
     print("✅ test_record_phone_only_from_screen_visible_sources")
     tests.append(test_record_phone_only_from_screen_visible_sources)
+    test_details_file_phone_reaches_the_save_payload()
+    print("✅ test_details_file_phone_reaches_the_save_payload")
+    tests.append(test_details_file_phone_reaches_the_save_payload)
+    test_only_category_url_walks_only_that_list()
+    print("✅ test_only_category_url_walks_only_that_list")
+    tests.append(test_only_category_url_walks_only_that_list)
+    test_region_cards_keep_only_that_region()
+    print("✅ test_region_cards_keep_only_that_region")
+    tests.append(test_region_cards_keep_only_that_region)
     print(f"\n결과: {len(tests)}/{len(tests)} real DOM section parser tests passed")
     return 0
 

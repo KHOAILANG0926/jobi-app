@@ -507,6 +507,10 @@ def resolve_work_locations(
     return resolved, had_transient_failure
 
 CATEGORY_URLS = [
+    # ── 박닌·박장 목록 우선(Lee 2026-11-29): 이 두 주소는 지역 목록이 아니라 전국 목록을 돌려줘서(실행 46242143810·46242156524 — 첫 5건이 TP.HCM·Hà Nội·Nghệ An 등)
+    #    아래 REGION_WORDS_BY_LIST로 카드의 지역이 박닌·박장인 것만 남긴다. 합쳐진 Bắc Ninh 지역 한 곳으로 본다(vn_provinces_lookup.py).
+    "https://vieclam24h.vn/viec-lam-bac-ninh.html",
+    "https://vieclam24h.vn/viec-lam-bac-giang.html",
     # ── 생활밀착형 10개 ──────────────────────────
     "https://vieclam24h.vn/viec-lam-khach-san-nha-hang-du-lich-o5.html",   # 식당·카페·호텔
     "https://vieclam24h.vn/viec-lam-nha-may-o7.html",                       # 공장·생산
@@ -526,7 +530,6 @@ CATEGORY_URLS = [
     "https://vieclam24h.vn/viec-lam-ho-chi-minh.html",
     "https://vieclam24h.vn/viec-lam-dong-nai.html",
     "https://vieclam24h.vn/viec-lam-ha-noi.html",
-    "https://vieclam24h.vn/viec-lam-bac-ninh.html",
     # 2026-09-23 사용자 지시로 추가 — 실제 접근 가능 확인됨(curl 200, 페이지
     # 구조가 viec-lam-bac-ninh.html과 동일 패턴). 2025-07-01 행정구역 개편으로
     # Bắc Giang은 Bắc Ninh에 통합됐지만(vn_provinces_lookup.py 실측 확인),
@@ -534,7 +537,6 @@ CATEGORY_URLS = [
     # 추가로 잡아낼 수 있다 — 수집 후 resolved_province가 두 URL 결과 모두
     # 동일하게 "Thành phố Bắc Ninh"로 정규화되므로 검색에서는 하나의 지역으로
     # 합쳐진다.
-    "https://vieclam24h.vn/viec-lam-bac-giang.html",
     "https://vieclam24h.vn/viec-lam-hai-phong.html",
     "https://vieclam24h.vn/viec-lam-da-nang.html",
     "https://vieclam24h.vn/viec-lam-can-tho.html",
@@ -1641,7 +1643,31 @@ def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str]
     return selected
 
 
-async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new_only: bool = False) -> list[dict]:
+REGION_WORDS_BY_LIST = {
+    "https://vieclam24h.vn/viec-lam-bac-ninh.html": ("Bắc Ninh", "Bắc Giang"),
+    "https://vieclam24h.vn/viec-lam-bac-giang.html": ("Bắc Ninh", "Bắc Giang"),
+}
+
+
+def region_cards(url: str, raw: list[dict]) -> list[dict]:
+    """지역 목록 주소는 카드의 지역(location)이 그 지역인 것만 남긴다 — 목록 화면이 전국 공고를 섞어 돌려주기 때문(2026-11-29).
+    REGION_WORDS_BY_LIST에 없는 목록은 그대로. 지역이 카드에 안 보이는 글은 지역 확인이 안 되므로 지역 목록에서는 뺀다."""
+    words = REGION_WORDS_BY_LIST.get(url)
+    if not words:
+        return raw
+    return [j for j in raw if any(w in (j.get("location") or "") for w in words)]
+
+
+def location_histogram(raw: list[dict]) -> str:
+    """목록 카드의 지역 분포(지역 이름 개수만) — 지역 목록이 실제로 그 지역을 돌려주는지 로그로 보기 위함."""
+    counts: dict[str, int] = {}
+    for j in raw:
+        key = (j.get("location") or "(지역 없음)")[:40]
+        counts[key] = counts.get(key, 0) + 1
+    return ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])[:8])
+
+
+async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new_only: bool = False, category_urls: list[str] | None = None) -> list[dict]:
     """target_count가 주어지면 전역 TARGET_COUNT 대신 그 값으로 이번 실행의
     수집 상한을 대체한다 — 2026-09-06 사용자 지시로 추가(--sample-limit
     CLI 옵션이 이 값을 넘겨준다. 과거 실수로 --confirm-full-crawl 없이
@@ -1671,7 +1697,8 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
         seen_hrefs = set()
         pages_opened = pages_empty = 0
 
-        for cat_url in CATEGORY_URLS:
+        # category_urls(--only-category-url): 기존 목록 중 한 곳만 훑는다 — 하루 20건 안에서는 앞쪽 목록만 닿아 박닌·박장 목록(CATEGORY_URLS 뒤쪽)은 한 번도 안 읽혔다.
+        for cat_url in (category_urls or CATEGORY_URLS):
             if new_only:
                 new_so_far = sum(1 for j in all_raw if j["href"] not in existing_hrefs)
                 if new_so_far >= limit:
@@ -1679,8 +1706,14 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
             elif len(all_raw) >= fetch_ceiling:
                 break
             raw = await crawl_category(page, cat_url)
+            page_empty = not raw  # 지역 거르기 전 기준 — 지역 일치 0건을 목록 접근 실패(listing_failure)로 세지 않는다
+            if cat_url in REGION_WORDS_BY_LIST:
+                before = len(raw)
+                print(f"    목록 지역 분포: {location_histogram(raw)}")
+                raw = region_cards(cat_url, raw)
+                print(f"    지역 목록 일치: {len(raw)}/{before}개")
             pages_opened += 1
-            pages_empty += 0 if raw else 1
+            pages_empty += 1 if page_empty else 0
             for j in raw:
                 if j["href"] not in seen_hrefs:
                     seen_hrefs.add(j["href"])
@@ -3035,14 +3068,14 @@ async def process_urls_verify_write(urls: list[str], details: list[dict] | None 
     return manifest
 
 
-async def main(sample_limit: int | None = None, sample_offset: int = 0, new_only: bool = False, site: str = "vieclam24h"):
+async def main(sample_limit: int | None = None, sample_offset: int = 0, new_only: bool = False, site: str = "vieclam24h", only_category_url: str = ""):
     print(f"🚀 {site} 크롤링 시작")
     print("─" * 50)
 
     if site == "vietnamworks":
         jobs = await crawl_vietnamworks(target_count=sample_limit, new_only=new_only)
     else:
-        jobs = await crawl_vieclam24h(target_count=sample_limit, offset=sample_offset, new_only=new_only)
+        jobs = await crawl_vieclam24h(target_count=sample_limit, offset=sample_offset, new_only=new_only, category_urls=[only_category_url] if only_category_url else None)
     print(f"\n📊 수집 완료: {len(jobs)}개")
     save_to_json(jobs, filename=f"jobs_output_{site}.json")
     save_to_supabase(jobs, source=site)
@@ -3126,6 +3159,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
              "공고를 처리하기 위한 용도 — 음수는 허용하지 않는다.",
     )
     parser.add_argument(
+        "--only-category-url", type=str, default="",
+        help="--confirm-full-crawl(vieclam24h)에서 CATEGORY_URLS에 있는 목록 한 곳만 훑는다(지역 목록 시험용, 새 주소는 못 넣음).",
+    )
+    parser.add_argument(
         "--new-only", action="store_true",
         help="전체 크롤(--confirm-full-crawl)에서 이미 DB에 있는 source_url은 상세 수집·주소 처리·"
              "업데이트를 전혀 하지 않고 즉시 건너뛰고, --sample-limit(목표 신규 건수)에 도달하는 즉시 "
@@ -3204,6 +3241,12 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
             "--site vietnamworks는 --sample-offset을 아직 지원하지 않습니다(이번이 첫 크롤이라 기존 "
             "공고가 0건 — 건너뛸 상위 후보 자체가 없습니다). 중단합니다."
         )
+
+    if args.only_category_url:
+        if not args.confirm_full_crawl or args.site != "vieclam24h":
+            raise SystemExit("--only-category-url은 --confirm-full-crawl(vieclam24h) 표본 수집에서만 쓸 수 있습니다. 중단합니다.")
+        if args.only_category_url not in CATEGORY_URLS:
+            raise SystemExit("--only-category-url은 CATEGORY_URLS에 이미 있는 목록 주소만 받습니다. 중단합니다.")
 
     # 전체 수집 확인을 다른 실행 모드에 섞어도 승인으로 취급하지 않는다.
     # 여러 대상 모드를 지정했을 때 기존 우선순위로 하나가 조용히 실행되는 것도 차단한다.
@@ -3316,7 +3359,7 @@ if __name__ == "__main__":
     elif mode == "full_crawl":
         if args.save_details_to:
             DETAILS_SINK = []
-        asyncio.run(main(sample_limit=args.sample_limit, sample_offset=args.sample_offset, new_only=args.new_only, site=args.site))
+        asyncio.run(main(sample_limit=args.sample_limit, sample_offset=args.sample_offset, new_only=args.new_only, site=args.site, only_category_url=args.only_category_url))
         if args.save_details_to:
             # 같은 실행이 받은 상세 결과 그대로(사이트 다시 접속 없음) — 저장(save)·검증 저장(verify-save)이 읽는 형식과 같다(load_details_file).
             with open(args.save_details_to, "w", encoding="utf-8") as f:
