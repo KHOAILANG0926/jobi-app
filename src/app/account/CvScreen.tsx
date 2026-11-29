@@ -34,7 +34,7 @@ export default function CvScreen() {
     if (!userId) { setPhotoPath(null); setData(loadCv()); return }
     setData(createEmptyCv()); setPhotoPath(null)
     loadHydratedAccountCv(userId)
-      .then((remote) => { if (!cancelled && remote) { setData(remote.cv); setPhotoPath(remote.photoPath) } })
+      .then((remote) => { if (!cancelled && remote) { const base = createEmptyCv(); const r = remote.cv; setData({ ...base, ...r, experiences: Array.isArray(r.experiences) && r.experiences.length ? r.experiences : base.experiences, education: Array.isArray(r.education) && r.education.length ? r.education : base.education, skillTags: Array.isArray(r.skillTags) ? r.skillTags : [], references: Array.isArray(r.references) ? r.references : [] }); setPhotoPath(remote.photoPath) } })
       .catch(() => { if (!cancelled) setError('Không tải được CV từ tài khoản. Dữ liệu trên thiết bị vẫn được giữ nguyên.') })
     return () => { cancelled = true }
   }, [userId, authLoading])
