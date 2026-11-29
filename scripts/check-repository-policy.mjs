@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { isApprovedMigration, MANIFEST_PATH } from './approved-migrations.mjs'
 import { STRICT_PATHS } from './decision-approval-gate.mjs'
 import { resolveBase as prResolveBase } from './ci/effective-base.mjs'
+import { loadRegistry, registryProblems, policyTestProblems, affectedPolicies, policyNotice } from './ci/policy-registry.mjs'
 export { effectiveBase } from './ci/effective-base.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -144,6 +145,12 @@ export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
     if (SOURCE_EXPOSURE.test(executable) && /\b(?:href|window\.open|location\.assign|source_url|sourceUrl)\b/.test(executable))
       errors.push(path + ': 경쟁 채용사이트 원문 URL을 브라우저로 노출할 위험 — 별도 보안 점검 필요')
   }
+  // 정책 색인(policy/repository-policies.json): 정책 → 코드·시험·결정 이력·작업 큐를 잇는다. 색인이 깨지면(연결 파일 삭제·문서 절 이름 변경·정상 아닌데 이슈 없음)
+  // 그리고 판정 규칙(guarded 코드)을 회귀 시험 없이 고치면 막는다. 관련 정책 안내는 CLI가 자동으로 낸다(확인 누락 보완).
+  if (options.registry) {
+    errors.push(...registryProblems(options.registry, options.registryDeps))
+    errors.push(...policyTestProblems(options.registry, paths))
+  }
   if (body.includes('[정책 위반 허용]')) errors.push('PR 설명만으로 규정 우회 불가')
   return errors
 }
@@ -212,7 +219,14 @@ if (process.argv[1]?.endsWith('/check-repository-policy.mjs')) {
     leeDate: (d) => { const docs = ['CLAUDE.md', '.claude/RULES_CORE.md', 'AGENTS.md']; try { for (const f of readdirSync('docs/decisions/ko')) docs.push(`docs/decisions/ko/${f}`) } catch { /* 없음 */ }
       for (const f of docs) { try { if (new RegExp(`Lee\\s*${d}`).test(readFileSync(f, 'utf8'))) return f } catch { /* 없음 */ } } return null },
   }
-  const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve })
+  let registry = null
+  try { registry = loadRegistry() } catch (e) { console.error('::error::정책 색인(policy/repository-policies.json)을 읽지 못함: ' + e.message); process.exit(1) }
+  const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve, registry })
+  const notice = policyNotice(affectedPolicies(registry, files))
+  if (notice) {
+    console.log(notice)
+    if (process.env.GITHUB_STEP_SUMMARY) { try { writeFileSync(process.env.GITHUB_STEP_SUMMARY, notice + '\n', { flag: 'a' }) } catch { /* 요약 실패는 검사 결과가 아니다 */ } }
+  }
   errors.forEach(error => console.error('::error::' + error))
   if (errors.length) process.exit(1)
   console.log('Repository policy gate: ' + files.length + ' modified files checked')
