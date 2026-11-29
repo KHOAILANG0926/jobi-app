@@ -1,6 +1,6 @@
 -- 인기 검색어 실제 집계(이슈 #1225). 익명 집계 표 + 쓰기 함수 1개 + 읽기 함수 1개. 사용자·IP·기기 식별 정보는 어디에도 저장하지 않는다.
 -- 표는 RLS를 켜고 정책을 두지 않으며 권한을 모두 회수한다 — 클라이언트는 아래 두 함수로만 접근한다.
--- 이 파일은 supabase/migrations/ 로 옮겨 적용하는 사람 세션 대상이다(게시 단계가 migrations/ 를 거절).
+-- 이 파일은 운영 DB에 migrations-apply 경로로 적용된다(DB 구조 변경 — 대표 Approve 대상).
 create table if not exists public.search_term_daily (
   term text not null check (char_length(term) between 2 and 40),
   day  date not null,
