@@ -29,7 +29,7 @@ function RecCard({ job }: { job: Job }) {
   const parts = cardCompanyParts(job.company, shortArea(job.location))
   return (
     <Link to={`/viec-lam/${job.id}`} className="app-rec__item">
-      <span className="app-rec__img"><Thumb job={job} /></span>
+      <span className="app-rec__img"><Thumb job={job} minIconPx={48} /></span>
       <span className="app-rec__company">{tidyCompany(parts.name)}</span>
       <strong className="app-rec__title">{tidyTitle(cardTitle(job.title, job.company))}</strong>
       {parts.place && <span className="app-rec__place">{parts.place}</span>}
