@@ -36,7 +36,12 @@ def probe(client, company: str, precheck=None) -> int:
             .in_("meta->>status", list(HOLD_STATES) + ["rejected", "registered"]).execute().data) or []
     row = pick_one(rows, company)
     if row is None:
-        print(f"대상 보류 줄이 정확히 1개가 아님(후보 {len(rows)}개 중 일치 0 또는 2 이상) — 확인하지 않음")
+        key = company.strip().lower()
+        same = [r for r in rows if str((r.get("payload") or {}).get("company") or "").strip().lower() == key]
+        print(f"대상 보류 줄이 정확히 1개가 아님(후보 {len(rows)}개 중 일치 {len(same)}개) — 확인하지 않음")
+        for r in same:  # 같은 회사 이름 줄이 여럿이면 상태·사유·보류일만(공고 내용 없음)
+            m = r.get("meta") or {}
+            print(f"   일치 줄: 상태 {m.get('status')} · 사유 {str(m.get('reason'))[:80]} · 확인 {m.get('attempts')}·{m.get('checks')}회 · 보류일 {str(m.get('held_at') or '-')[:10]} · 등록 공고 {m.get('job_id') or '-'}")
         return 2
     payload = dict(row.get("payload") or {})
     payload["_recheck"] = True  # 저장된 결과를 다시 쓰지 않고 새로 묻는다(보류함 재확인과 같은 방식)
