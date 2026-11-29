@@ -42,3 +42,8 @@
 .app-com__meta { margin-top: 8px; gap: 14px; color: #9ca3af; }
 .app-com__badge, .app-com__badge--tip, .app-com__badge--question { background: #f3f4f6; color: #4b5563; font-size: 11.5px; font-weight: 400; padding: 2px 10px; }
 .app-com__fab { position: fixed; right: 16px; bottom: calc(var(--app-tabbar-h) + env(safe-area-inset-bottom, 0px) + 16px); z-index: 6; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 26px; padding: 13px 18px; background: #e53935; color: #fff; font: inherit; font-weight: 700; font-size: 14px; box-shadow: 0 4px 14px rgba(229, 57, 53, .45); cursor: pointer; }
+
+/* 지도 화면의 내 위치(대표 시안 C, 2026-11-29): 파란 원 안의 흰 화살표. 앱 지도 화면에만 적용(웹·map.css 복사본은 그대로).
+   내 위치(파랑)만 바꾸고, 위치를 못 얻어 지역 중심을 쓰는 회색 기준점은 기존 점을 유지한다. 방향 센서 값(--app-heading, map/heading.ts)만큼 화살표가 돈다(부채꼴은 없다). */
+.app-mapscreen .hme-map__origin[style*="37, 99, 235"] { width: 34px; height: 34px; border-width: 3px; box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
+.app-mapscreen .hme-map__origin[style*="37, 99, 235"]::after { content: ""; position: absolute; inset: 0; background: #fff; clip-path: polygon(50% 20%, 74% 74%, 50% 62%, 26% 74%); transform: rotate(var(--app-heading, 0deg)); transition: transform .12s linear; }

@@ -18,6 +18,7 @@ import FilterRail from '../ui/FilterRail'
 import { shortProvince } from '../ui/RegionSheet'
 import { useFilterSheets } from '../ui/useFilterSheets'
 import { fitViewport, useMapData } from './useMapData'
+import { requestHeadingPermission, startHeading } from './heading'
 
 // 지도 탭(V3): 지도 전체 화면 + 위에 검색(지역)·필터 칩, 아래에 선택 카드와 목록 시트. 지도 부품·핀 계산은 웹 지도와 같다(HomeMapCanvas·mapSearch).
 // 지도·핀·기능은 웹 지도 그대로 — 핀은 확정 좌표만, 위치를 모르는 공고는 핀이 없고 목록에서만 보인다.
@@ -43,7 +44,10 @@ export default function MapScreen() {
 
   const onViewportChange = useCallback((v: HomeMapViewport) => { if (v.bounds) setBounds(v.bounds) }, [])
   const onSelect = useCallback((id: string, point?: MapPoint) => { setSelectedId(id); setSelectedPoint(point ?? null) }, [])
-  const useMyLocation = () => { setRadiusActive(true); if (origin.status === 'ready') setRecenter((n) => n + 1); else request() }
+  const rootRef = useRef<HTMLDivElement>(null)
+  // 내 위치 화살표가 휴대폰 방향을 따라 돈다(CSS 변수 --app-heading). 센서가 없으면 값이 안 들어와 화살표는 위쪽 고정.
+  useEffect(() => startHeading((deg) => { rootRef.current?.style.setProperty('--app-heading', `${deg.toFixed(1)}deg`) }), [])
+  const useMyLocation = () => { void requestHeadingPermission(); setRadiusActive(true); if (origin.status === 'ready') setRecenter((n) => n + 1); else request() }
   // 위치가 막 도착하면 그 자리로 지도를 옮긴다.
   const originKey = userPoint ? `${userPoint.lat},${userPoint.lng}` : ''
   useEffect(() => { if (originKey) setRecenter((n) => n + 1) }, [originKey])
@@ -60,7 +64,7 @@ export default function MapScreen() {
   const mapOrigin = userPoint && validPoint(userPoint) ? userPoint : (initialViewport.current ?? fitted).center
 
   return (
-    <div className="app-mapscreen" data-testid="app-map" data-pins={data.markers.length}>
+    <div className="app-mapscreen" ref={rootRef} data-testid="app-map" data-pins={data.markers.length}>
       <div className="app-mapscreen__canvas">
         <Suspense fallback={<p className="app-map-note app-map-note--center" role="status">Đang tải bản đồ…</p>}>
           <HomeMapCanvas origin={mapOrigin} originIsUser={!!userPoint} radiusKm={filters.radiusKm} radiusActive={radiusActive && !!userPoint} recenterRequest={recenter}
