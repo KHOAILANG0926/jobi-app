@@ -126,3 +126,9 @@ assert(!sameCoreName('Nhà hàng Thanh Phệ', 'Nhà Hàng Thanh Thảo'), 'diff
 assert(sameCoreName('Anh ngữ Regal Edu Vân Dương', 'Regal Edu Vân Dương'), 'language school head word removed')
 assert(sameCoreName('Nhà hàng Hoa Sen Thành phố Bắc Ninh', 'Nhà hàng Hoa Sen'), 'thành phố phrase still ignored')
 console.log('companyPlaceSearch: Thanh 이름·어학원 앞머리 통과')
+
+// 2026-11-29 위치 보류 공고(Foster): 업종 낱말 'Điện Tử'가 이름 앞에 붙은 공고 이름 ↔ 지도의 짧은/영문 이름. 다른 회사는 그대로 다르다.
+assert(sameCoreName('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', 'Foster Bắc Ninh'), 'điện tử head word ignored (Foster)')
+assert(sameCoreName('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', 'Foster Electric (Vietnam) Co., Ltd'), 'English map name with same core')
+assert(!sameCoreName('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', 'Công ty TNHH Điện Tử Fostex'), 'different company stays different')
+console.log('companyPlaceSearch: Điện Tử 앞머리 통과')

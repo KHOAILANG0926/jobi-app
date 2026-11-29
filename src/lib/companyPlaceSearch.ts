@@ -22,7 +22,7 @@ export function coreName(name: string, { keepShopHead = false } = {}): string {
   return tokens.join('')
 }
 // 업종 일반어·지역 이름(이름의 '핵심'이 아님). 너무 많이 빼면 다른 회사와 같아지므로 짧게 둔다.
-const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|khach san|thuong hieu|bar|thanh pho)(?= )/g
+const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|dien tu|khach san|thuong hieu|bar|thanh pho)(?= )/g
 // 이름 맨 앞에 붙은 가게 종류·소개소 낱말(shopKinds 한 곳): "Siêu Thị Mẹ Bầu & Em Bé Con Cưng" ↔ "CON CƯNG"(2026-11-11). 앞머리만 뗀다(이름 중간 낱말은 이름의 일부).
 const SHOP_HEAD = new RegExp(`^ (?:(?:${NAME_HEAD_WORDS.map((w) => normalizePlaceText(w)).filter(Boolean).join('|')}) )+`)
 // 'thanh'·'pho'는 낱말 하나로 빼지 않는다 — 'Thanh'은 사람 이름(Nhà hàng Thanh Phệ, 2026-11-11). '시'는 'thanh pho' 묶음으로만 뺀다(GENERIC_HEAD).
