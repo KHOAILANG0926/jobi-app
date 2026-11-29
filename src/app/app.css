@@ -535,3 +535,10 @@ body {
 .app-me__stats b { font-size: 20px; }
 .app-me__stats span { font-size: 11.5px; color: var(--app-muted); }
 .app-cv__save .app-btn + .app-btn { margin-top: 8px; }
+
+/* 지원자 메모(#1226): 기업만 보는 비공개 메모 — 기존 지원자 줄 아래 한 블록 */
+.app-bizapp__note { margin-top: 6px; }
+.app-bizapp__notetext { margin: 4px 0 0; padding: 8px 10px; background: #f8fafc; border-left: 3px solid #cbd5e1; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+.app-bizapp__noteedit { display: grid; gap: 6px; margin-top: 6px; }
+.app-bizapp__noteedit textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; resize: vertical; }
+.app-bizapp__noteedit > div { display: flex; gap: 12px; align-items: center; }

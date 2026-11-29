@@ -484,6 +484,22 @@ if (BASE && jobId) {
             const seen = await Promise.all(['applications', 'message_threads', 'interviews'].map((t) => call('GET', `/rest/v1/${t}?select=job_id&job_id=eq.${appJobId}&seeker_id=eq.${C.id}`, { token: et })))
             rec('P2', '검사기가 공개한 그 공고에서 지원 → 대화 → 면접이 같은 (공고, 구직자)로 이어지고 기업이 모두 봄', a1.status === 201 && t1.status === 201 && m1.status === 201 && i1.status === 201 && seen.every((r) => r.json?.length === 1), `지원 ${a1.status} 대화 ${t1.status} 메시지 ${m1.status} 면접 ${i1.status} / 기업이 본 줄 ${seen.map((r) => r.json?.length).join(',')}`)
 
+            // ── 지원자 메모(#1226): 같은 지원서에서 기업 본인만 저장·조회, 구직자(지원자 본인)·비로그인은 못 봄·못 씀, 1001자 거절
+            try {
+              const aid = await call('GET', `/rest/v1/applications?select=id&job_id=eq.${appJobId}&seeker_id=eq.${C.id}`, { token: SERVICE }).then((r) => r.json?.[0]?.id)
+              const nUrl = `/rest/v1/application_notes?select=note&application_id=eq.${aid}`
+              const n1 = await call('POST', '/rest/v1/application_notes', { token: et, headers: { prefer: 'return=minimal' }, body: { application_id: aid, note: 'E2E memo' } })
+              const n1r = await call('GET', nUrl, { token: et })
+              rec('R1', '기업이 자기 공고 지원서에 메모를 저장하고 다시 읽음', !!aid && n1.status === 201 && n1r.json?.[0]?.note === 'E2E memo', `저장 ${n1.status} 조회 ${n1r.json?.[0]?.note}`)
+              const sSee = await call('GET', nUrl, { token: ct })
+              const sWrite = await call('POST', '/rest/v1/application_notes', { token: ct, headers: { prefer: 'return=minimal' }, body: { application_id: aid, note: 'seeker note' } })
+              const aSee = await call('GET', '/rest/v1/application_notes?select=note')
+              rec('R2', '지원자 본인(구직자)·비로그인은 메모를 볼 수도 쓸 수도 없음', sSee.status === 200 && sSee.json?.length === 0 && sWrite.status >= 400 && aSee.status >= 400, `구직자 조회 ${sSee.status}/${sSee.json?.length} 쓰기 ${sWrite.status} 비로그인 ${aSee.status}`)
+              const tooLong = await call('PATCH', `/rest/v1/application_notes?application_id=eq.${aid}`, { token: et, headers: { prefer: 'return=minimal' }, body: { note: 'x'.repeat(1001) } })
+              const kept = await call('GET', nUrl, { token: et })
+              rec('R3', '1001자 메모는 거절되고 기존 메모는 그대로', tooLong.status >= 400 && kept.json?.[0]?.note === 'E2E memo', `수정 ${tooLong.status} 기존 ${kept.json?.[0]?.note}`)
+            } catch (e) { rec('R0', '지원자 메모 시험', false, e.message.slice(0, 200)) }
+
             // ── 신뢰 정보 칸 보호·공개 후 중요 정보 변경 재검사(대표 2026-11-28 V1·V2): 같은 공고에서 정상 수정은 공개 유지, 중요 정보 변경은 검사 대기, 기존 검사기가 통과시키면 다시 공개 ──
             try {
               const own = (body) => call('PATCH', `/rest/v1/local_jobs?id=eq.${appJobId}`, { token: et, headers: { prefer: 'return=minimal' }, body })

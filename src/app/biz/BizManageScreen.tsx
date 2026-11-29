@@ -8,6 +8,7 @@ import { APPLICATION_STATUS_META, updateApplicationStatus, type ApplicationStatu
 import type { CvData } from '../../lib/cvStorage'
 import type { Job } from '../../types/job'
 import { loadEmployerInterviews, subscribeInterviews, type InterviewSlot } from '../../lib/interviewStorage'
+import { checkNote, deleteNote, loadNotes, NOTE_MAX, saveNote } from './applicantNotes'
 import BizGate from './BizGate'
 import { filterByJob, SELECTABLE_STATUSES } from './bizView'
 import { useBizData } from './useBizData'
@@ -52,6 +53,10 @@ function Manage({ userId }: { userId: string }) {
   const [error, setError] = useState('')
   const [cvOpen, setCvOpen] = useState<string | null>(null)
   const [scheduleFor, setScheduleFor] = useState<JobApplication | null>(null)
+  const [notes, setNotes] = useState<Map<string, string>>(new Map())
+  const [noteOpen, setNoteOpen] = useState<string | null>(null)
+  const [noteDraft, setNoteDraft] = useState('')
+  const [noteBusy, setNoteBusy] = useState(false)
   const [interviews, setInterviews] = useState<Map<string, InterviewSlot>>(new Map())
   useEffect(() => {
     const sync = () => { loadEmployerInterviews(userId).then((list) => setInterviews(new Map(list.map((x) => [`${x.jobId}:${x.seekerId}`, x])))).catch(() => {}) }
@@ -72,6 +77,26 @@ function Manage({ userId }: { userId: string }) {
     setError('')
     if (!a.id || !(await updateApplicationStatus(a.id, status))) setError('Không thể cập nhật trạng thái ứng tuyển. Vui lòng thử lại.')
     data.reloadApplications()
+  }
+
+  const appIds = data.applications.map((a) => a.id).filter((x): x is string => !!x).join(',')
+  useEffect(() => { let off = false; loadNotes(appIds ? appIds.split(',') : []).then((m) => { if (!off) setNotes(m) }); return () => { off = true } }, [appIds])
+  const openNote = (id: string) => { setError(''); if (noteOpen === id) { setNoteOpen(null); return } setNoteOpen(id); setNoteDraft(notes.get(id) ?? '') }
+  const saveNoteFor = async (id: string) => {
+    const c = checkNote(noteDraft)
+    if (!c.ok) { setError(c.reason === 'empty' ? 'Ghi chú đang trống. Nhập nội dung hoặc bấm Xoá ghi chú.' : `Ghi chú tối đa ${NOTE_MAX} ký tự.`); return }
+    setNoteBusy(true); setError('')
+    const ok = await saveNote(id, c.note)
+    setNoteBusy(false)
+    if (!ok) { setError('Không thể lưu ghi chú. Vui lòng thử lại.'); return }
+    setNotes((m) => new Map(m).set(id, c.note)); setNoteOpen(null)
+  }
+  const removeNote = async (id: string) => {
+    setNoteBusy(true); setError('')
+    const ok = !notes.has(id) || await deleteNote(id)
+    setNoteBusy(false)
+    if (!ok) { setError('Không thể xoá ghi chú. Vui lòng thử lại.'); return }
+    setNotes((m) => { const n = new Map(m); n.delete(id); return n }); setNoteOpen(null)
   }
 
   const shown = filterByJob(data.applications, filterJobId)
@@ -144,6 +169,22 @@ function Manage({ userId }: { userId: string }) {
                         ? <p className="app-bizapp__slot">🗓 {new Date(slot.datetime).toLocaleDateString('vi-VN', { day: 'numeric', month: 'short' })} {new Date(slot.datetime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</p>
                         : <button type="button" className="app-link-btn app-bizapp__sched" onClick={() => setScheduleFor(a)}>🗓 Hẹn phỏng vấn</button>
                     })()}
+                    {a.id && (
+                      <div className="app-bizapp__note">
+                        <button type="button" className="app-link-btn" aria-expanded={noteOpen === a.id} onClick={() => openNote(a.id!)} data-testid="app-biz-note-toggle">📝 {notes.has(a.id) ? 'Sửa ghi chú' : 'Ghi chú'}</button>
+                        {notes.has(a.id) && noteOpen !== a.id && <p className="app-bizapp__notetext" data-testid="app-biz-note-text">{notes.get(a.id)}</p>}
+                        {noteOpen === a.id && (
+                          <div className="app-bizapp__noteedit">
+                            <textarea value={noteDraft} maxLength={NOTE_MAX + 200} rows={3} onChange={(e) => setNoteDraft(e.target.value)} aria-label={`Ghi chú về ${a.seekerName ?? 'ứng viên'} (chỉ bạn nhìn thấy)`} placeholder="Ghi chú riêng (ứng viên không nhìn thấy)" />
+                            <small>{noteDraft.trim().length}/{NOTE_MAX}</small>
+                            <div>
+                              <button type="button" className="app-btn app-btn--primary" disabled={noteBusy} onClick={() => saveNoteFor(a.id!)}>Lưu</button>
+                              {notes.has(a.id) && <button type="button" className="app-link-btn" disabled={noteBusy} onClick={() => removeNote(a.id!)}>Xoá ghi chú</button>}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {cvOpen === key && <CvPanel app={a} />}
                   </li>
                 )
