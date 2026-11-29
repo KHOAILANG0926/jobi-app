@@ -1481,7 +1481,8 @@ def retry_held_cli() -> int:
         print("  ⚠️  Supabase 서버 설정 없음 — 보류함을 확인하지 않음")
         return 1
     ingest_gateway._HOLDS_RETRIED = True
-    counts = ingest_gateway.retry_held(supabase)
+    only = os.getenv("HOLD_ONLY", "").strip()
+    counts = ingest_gateway.retry_held(supabase, only=only) if only else ingest_gateway.retry_held(supabase)  # HOLD_ONLY가 있으면 그 회사 1줄만(Lee 2026-11-29)
     if not any(counts.values()):
         print("  ℹ️  다시 확인할 때가 된 보류 공고 없음")
     return 0

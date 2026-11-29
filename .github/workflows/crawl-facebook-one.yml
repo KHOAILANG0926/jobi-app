@@ -30,6 +30,10 @@ on:
         description: 'save일 때만: 미리 보기 실행 번호(run id)'
         required: false
         default: ''
+      hold_company:
+        description: 'retry_held일 때만(선택): 보류함 회사 이름(정확히 일치) — 다시 볼 때가 된 그 한 줄만 처리, 비우면 기존대로 최대 5건'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -60,6 +64,7 @@ jobs:
       GROUP: ${{ inputs.group }}
       POST_KEY: ${{ inputs.post_key }}
       DRYRUN_RUN_ID: ${{ inputs.dryrun_run_id }}
+      HOLD_ONLY: ${{ inputs.hold_company }}
     steps:
       - uses: actions/checkout@v4
       - name: 입력·키 확인

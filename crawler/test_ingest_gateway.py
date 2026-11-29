@@ -902,6 +902,32 @@ def run_trace_line():
     print("trace line: 근거·외부 호출 시도만, 주소·회사 없음, 옛 응답 호환 통과")
 
 
+def run_retry_only_one():
+    """Lee 2026-11-29 단건 승인: only(회사 이름 정확히 일치)면 다시 볼 때가 된 그 한 줄만 같은 경로로 처리하고 다른 줄은 그대로(상태·확인 횟수 불변)."""
+    import copy
+    g._HOLDS_RETRIED = False
+    c = HoldClient()
+    def seed(name, company, url):
+        c.rows[name] = {"name": name, "payload": {"title": "t", "company": company, "location": "Bắc Ninh", "source": "facebook", "source_url": url, "source_text": "Tuyển"},
+                        "meta": {"status": "unfound", "reason": "not_found", "attempts": 1, "checks": 1, "next_at": "2000-01-01T00:00:00+00:00"}}
+    seed("a", "SIÊU THỊ ĐIỆN MÁY MEDIAMART", "https://example.invalid/a")
+    seed("b", "Cty B", "https://example.invalid/b")
+    seed("c", "Cty C", "https://example.invalid/c")
+    other_before = copy.deepcopy({k: c.rows[k] for k in ("b", "c")})
+    asked = []
+    g.PRECHECK = lambda j: (asked.append(j["company"]), {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"})[1]
+    out = g.retry_held(c, only="  siêu thị điện máy mediamart ")
+    assert out["registered"] == 1 and asked == ["SIÊU THỊ ĐIỆN MÁY MEDIAMART"], (out, asked)
+    assert c.rows["a"]["meta"]["status"] == "registered" and {k: c.rows[k] for k in ("b", "c")} == other_before, "다른 줄은 바뀌지 않음"
+    # 같은 회사 이름 줄이 2개거나 0개면 아무것도 하지 않는다
+    seed("d", "Cty B", "https://example.invalid/d")
+    calls = len(c.calls)
+    asked.clear()
+    for who in ("cty b", "없는 회사"):
+        assert g.retry_held(c, only=who) == {"registered": 0, "unfound": 0, "rejected": 0, "held": 0, "expired": 0, "review": 0} and not asked and len(c.calls) == calls, who
+    print("retry_held only: 지정한 1줄만 처리, 나머지·모호한 지정은 그대로 통과")
+
+
 if __name__ == "__main__":
     run()
     run_hold()
@@ -916,3 +942,4 @@ if __name__ == "__main__":
     run_site_rows_kept_in_hold()
     run_past_deadline_kept_not_registered()
     run_trace_line()
+    run_retry_only_one()
