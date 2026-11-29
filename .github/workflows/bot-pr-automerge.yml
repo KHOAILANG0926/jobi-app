@@ -236,6 +236,13 @@ jobs:
             fi
             if merge_out=$(gh api -X PUT "repos/$REPO/pulls/$num/merge" -f merge_method=squash -f sha="$sha" -f commit_title="$title (#$num)" 2>&1); then
               echo "::notice::PR #$num github-actions[bot] 병합 성공"
+              # 봇(GITHUB_TOKEN) 병합은 PR 본문의 'Closes #N'로 이슈를 닫지 못한다(실측: #1219 병합 뒤 #1218이 열린 채 남음) —
+              # 큐가 시작한 이슈(ai-task-running)만 여기서 닫아 `ai-task-running`이 남아 큐가 멈추지 않게 한다(#1172의 지시를 실제로 효과 있게).
+              for iss in $(gh api "repos/$REPO/pulls/$num" --jq .body | grep -oE '^Closes #[0-9]+' | grep -oE '[0-9]+'); do
+                if [ "$(gh api "repos/$REPO/issues/$iss" --jq '[.labels[].name]|any(.=="ai-task-running")' 2>/dev/null)" = true ]; then
+                  gh api -X PATCH "repos/$REPO/issues/$iss" -f state=closed -f state_reason=completed >/dev/null && echo "::notice::PR #$num 병합 → 큐 이슈 #$iss 종료" || echo "::warning::PR #$num 병합 뒤 큐 이슈 #$iss 종료 실패"
+                fi
+              done
               if jq -e '.[] | select(.filename|startswith("supabase/migrations/"))' files.json >/dev/null; then
                 # GITHUB_TOKEN 병합으로는 master push 기반 migration 워크플로가 시작되지 않는다 → 여기서 시작만 한다.
                 # 'migration 성공 뒤에만 운영 배포'는 vercel-deploy.yml의 S3-5 단계(scripts/ci/wait-migration-before-deploy.sh) 한 곳이 지킨다
