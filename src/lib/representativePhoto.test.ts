@@ -20,7 +20,10 @@ const guard = make({ category: 'dich_vu', code: '540', company: 'Công ty Cổ p
 // 식당 복수 직무(서빙·주문·주방·잡일) → 대표 직무(서빙)의 업종 = 음식 → 식당 그림. 청소 직무는 검색에는 남는다(jobRoles.test).
 eq(photoCategory(yagami), 'am_thuc_do_uong', '6337 representative role decides the photo group')
 eq(jobPhotoUrl(yagami), '/images/industry/ordering_noodle_restaurant/ordering_noodle_restaurant_001.webp', '6337 card = noodle-restaurant ordering picture (role 5131 + env pho)')
-eq(detailLook(photoCategory(yagami), 6337, null, 'MỲ CAY YAGAMI', 'MỲ CAY YAGAMI ' + D6337, null, yagami.primaryRoleCode).photo.startsWith('/images/industry/ordering_noodle_restaurant/'), true, '6337 detail = same picture set as the card')
+// 카드·상세 ④는 저장된 고정 배정 번호를 같이 쓰므로 같은 사진이다(배정 전 계산값은 목록에 같은 직무·환경 사진이 여럿이면 갈릴 수 있어 이 시험은 배정된 경우로 확인한다).
+for (const assigned of ['ordering_noodle_restaurant_001', 'serving_pho_001']) {
+  eq(detailLook(photoCategory(yagami), 6337, null, 'MỲ CAY YAGAMI', 'MỲ CAY YAGAMI ' + D6337, null, yagami.primaryRoleCode, assigned).photo, jobPhotoUrl({ ...yagami, representativeImageId: assigned }), '6337 detail = same picture as the card when assigned (' + assigned + ')')
+}
 // 가전 마트의 배송·운전·판매 복수 직무 → 직무들을 포괄하는 근무환경(가전 매장).
 eq(photoCategory(mediamart), 'quan_ly_ban_hang', '5994 environment covers delivery+sales roles')
 eq(jobPhotoUrl(mediamart), '/images/industry/ban_hang_dien_may.jpg', '5994 card = electronics store')
@@ -33,7 +36,7 @@ eq(detailLook('dich_vu', 1, null, 'x', 'x', null, '9112').photo, '/images/indust
 eq(managedPhoto('dich_vu', '5141', 1)?.startsWith('/images/template/04'), true, 'hairdresser → salon photo')
 // 목록에 없는 업종은 기존 선택 그대로(음식·판매·공장 등 27건 회귀 없음).
 eq(managedPhoto('khac', '5131', 1), undefined, 'groups not in the list use the existing selection')
-eq(managedPhoto('am_thuc_do_uong', '5131', 1, 'nha_hang_nuong'), undefined, 'BBQ restaurant keeps its own legacy photo (no generic restaurant picture)')
+eq(managedPhoto('am_thuc_do_uong', '5131', 1, 'nha_hang_nuong'), '/images/industry/serving_bbq_restaurant/serving_bbq_restaurant_001.webp', 'BBQ restaurant serving role uses its own BBQ picture (registered 2026-11-29; no generic restaurant picture)')
 eq(managedPhoto('am_thuc_do_uong', '5131', 1, 'cafe')?.includes('ordering_cafe'), true, 'cafe ordering picture')
 eq(photoCategory({ category: 'am_thuc_do_uong', occupationCode: '5131', roleCodes: ['5131', '9402'] }), 'am_thuc_do_uong', 'same-group multi-role unchanged')
 eq(photoCategory({ category: 'am_thuc_do_uong', occupationCode: '5', roleCodes: ['5'] }), 'am_thuc_do_uong', "code '5' unchanged")
