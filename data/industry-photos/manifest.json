@@ -914,6 +914,90 @@
       "kind": "ai",
       "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
       "sha256": "08e2eea8cd4837a01e422b13ee60743386b7f5444d31e1873632ec7f57049353"
+    },
+    {
+      "id": "cashier_restaurant_002",
+      "file": "/images/industry/cashier_restaurant/cashier_restaurant_002.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5230"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 cashier·환경 restaurant)",
+      "sha256": "bf873796e40a51607c920eea782f9baf2cdd276f374acee5acd328c593ac3498"
+    },
+    {
+      "id": "cashier_restaurant_003",
+      "file": "/images/industry/cashier_restaurant/cashier_restaurant_003.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5230"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 cashier·환경 restaurant)",
+      "sha256": "a8f408783099c264285adb0b4dd7e7b221a137531cd7124c14df209d11e42ada"
+    },
+    {
+      "id": "cashier_restaurant_004",
+      "file": "/images/industry/cashier_restaurant/cashier_restaurant_004.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5230"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 cashier·환경 restaurant)",
+      "sha256": "a9aa6142ba751443de0661c0aa013ae8df1df871824abf98a8880092b47a83d1"
+    },
+    {
+      "id": "cashier_restaurant_005",
+      "file": "/images/industry/cashier_restaurant/cashier_restaurant_005.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5230"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 cashier·환경 restaurant)",
+      "sha256": "7c71964ec10ed4cd5c6b4f2ed9968efea484e8f1b06fe17a746b73fc8ab757bf"
+    },
+    {
+      "id": "cashier_restaurant_006",
+      "file": "/images/industry/cashier_restaurant/cashier_restaurant_006.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5230"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 cashier·환경 restaurant)",
+      "sha256": "63d201706caf405189c4a3b832189a6f19af746a110e8edb8d97cabb37595a2b"
+    },
+    {
+      "id": "cashier_restaurant_007",
+      "file": "/images/industry/cashier_restaurant/cashier_restaurant_007.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5230"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 cashier·환경 restaurant)",
+      "sha256": "f3a3fa539dfc485829d2b9415965ff1676c4129d7778e5047814fa4c09890ddd"
+    },
+    {
+      "id": "cashier_restaurant_008",
+      "file": "/images/industry/cashier_restaurant/cashier_restaurant_008.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5230"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 cashier·환경 restaurant)",
+      "sha256": "11d8a7c4e7bd7596de159da61f139d4039939a98e2d43018ea583f4bcce9f58b"
     }
   ]
 }
