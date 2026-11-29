@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-11-29 20:26 (VN)**
-- 기준 커밋: `512bd9a` (feat(assign-image): 대표 이미지 배정 dry-run·사진 공급 필요 업종/환경 기록 (기존 고정 배정 재사용) (#1250))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46267373979
+- 생성 시각: **2026-11-29 21:51 (VN)**
+- 기준 커밋: `184d871` (ocr: 처리 대상 0건이면 판독자 교정 시험의 불필요한 AI 호출 제거 (#1251))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46275067035
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -46,19 +46,22 @@
 | 항목 | 결과 |
 |---|---|
 | 타입 검사 `tsc --noEmit` | ✅ 통과 |
-| 테스트 `npm test` | ✅ 163/163 파일 통과 |
+| 테스트 `npm test` | ✅ 164/164 파일 통과 |
 | 빌드 `npm run build` | ✅ 통과 |
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `512bd9a` · 상태 **success** · 2026-11-29 20:26 (VN)
-- master 최신 커밋과 ✅ 같음
+- 마지막 Production 배포: `d164bd4` · 상태 **success** · 2026-11-29 21:51 (VN)
+- master 최신 커밋과 ⚠️ 다름 (아직 배포 안 됐거나 다른 브랜치에서 배포됨)
 - 사이트 응답 https://viecganban.vn/ : **200**
 
 ## 3. 최근 병합된 PR
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1251 | 2026-11-29 21:50 (VN) | `184d871` | ocr: 처리 대상 0건이면 판독자 교정 시험의 불필요한 AI 호출 제거 |
+| #1253 | 2026-11-29 21:49 (VN) | `d164bd4` | fix(location): 회사 이름 비교가 업종 낱말 'Điện Tử'를 이름 앞머리로 무시 — 위치 보류 공고(Foster)가 지도 이름과 못 맞던 것 (#701) |
+| #1252 | 2026-11-29 21:18 (VN) | `1c28b1a` | feat(crawl): Chợ Tốt 읽기 시험에 박닌·박장 본문 연락처 확인 단계 추가 (저장 없음) (#701) |
 | #1250 | 2026-11-29 20:24 (VN) | `512bd9a` | feat(assign-image): 대표 이미지 배정 dry-run·사진 공급 필요 업종/환경 기록 (기존 고정 배정 재사용) |
 | #1248 | 2026-11-29 19:48 (VN) | `f04762e` | feat(app): 홈 추천 섹션 2열×3행 카드(공고 1개·로고/사진 칸 2:1)·오른쪽으로 넘김 (#1031) |
 | #1249 | 2026-11-29 19:39 (VN) | `40a6e49` | feat(crawl): 시험 수집이 목록에 없는 같은 사이트 검색 키워드도 받음 — 지역 거르기 동일 (#701) |
@@ -66,9 +69,6 @@
 | #1246 | 2026-11-29 17:33 (VN) | `fd9ecaa` | fix(address): 모집지역 라벨 꼬리만 다른 같은 주소 줄을 한 곳으로 읽음 — 위치 확인이 같은 공장을 5곳으로 묻던 것 (#701) |
 | #1241 | 2026-11-29 17:13 (VN) | `18a17c6` | feat(app): 앱 화면을 확정 V3 시안에 맞춤 — 대표 Preview 확인 전 Draft (#1031) |
 | #1245 | 2026-11-29 17:01 (VN) | `c8121f6` | fix(crawl): 모집지역 라벨 속 'Thành phố'를 거리로 오인해 같은 공장이 2지점으로 갈라지던 것 (#701) |
-| #1244 | 2026-11-29 16:44 (VN) | `02d9a79` | fix(crawl): 박닌·박장 검색 주소 두 곳을 목록 앞에 추가 — 검색 기반 시험 (#701) |
-| #1243 | 2026-11-29 16:31 (VN) | `49cb34d` | feat(images): 일반 식당 서빙 10장·면집 서빙 2장 등록 |
-| #1242 | 2026-11-29 15:33 (VN) | `20fe0cb` | fix(crawl): 박닌·박장 목록이 전국 공고를 돌려줘 카드 지역으로 거르고 정기 수집 목록 앞에 둠 (#701) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
@@ -105,16 +105,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-11-29 21:20 (VN) | location_candidate.approve | job 7009 |
+| 2026-11-29 21:20 (VN) | location_candidate.add | job 7009 |
+| 2026-11-29 20:27 (VN) | location_candidate.approve | job 7006 |
+| 2026-11-29 20:27 (VN) | location_candidate.add | job 7006 |
 | 2026-11-29 19:50 (VN) | location_candidate.approve | job 7003 |
 | 2026-11-29 19:50 (VN) | location_candidate.add | job 7003 |
 | 2026-11-29 19:41 (VN) | location_candidate.approve | job 7000 |
 | 2026-11-29 19:41 (VN) | location_candidate.add | job 7000 |
 | 2026-11-29 18:04 (VN) | location_candidate.approve | job 6997 |
 | 2026-11-29 18:04 (VN) | location_candidate.add | job 6997 |
-| 2026-11-29 17:36 (VN) | location_candidate.approve | job 6993 |
-| 2026-11-29 17:36 (VN) | location_candidate.add | job 6993 |
-| 2026-11-29 17:20 (VN) | location_candidate.approve | job 6991 |
-| 2026-11-29 17:20 (VN) | location_candidate.add | job 6991 |
 
 ## 8. 검증 장치 변경 이력
 
