@@ -48,7 +48,7 @@ function Manage({ userId }: { userId: string }) {
   const tab = params.get('tab') === 'ung-vien' ? 'ung-vien' : 'tin'
   const filterJobId = params.get('job') ?? 'all'
   const sParam = params.get('s')
-  const bucket: JobBucket = sParam === 'cho' ? 'pending' : sParam === 'dong' ? 'closed' : 'live'
+  const pickedBucket: JobBucket | null = sParam === 'live' ? 'live' : sParam === 'cho' ? 'pending' : sParam === 'dong' ? 'closed' : null
   const navigate = useNavigate()
   const { deleteJob, updateJob } = useJobs()
   const data = useBizData(userId)
@@ -66,7 +66,7 @@ function Manage({ userId }: { userId: string }) {
     sync()
     return subscribeInterviews(sync)
   }, [userId])
-  const setView = (t: 'tin' | 'ung-vien', job?: string, b?: JobBucket) => setParams(() => { const n = new URLSearchParams(); if (t === 'ung-vien') n.set('tab', 'ung-vien'); if (job) n.set('job', job); if (t === 'tin' && b && b !== 'live') n.set('s', b === 'pending' ? 'cho' : 'dong'); return n }, { replace: true })
+  const setView = (t: 'tin' | 'ung-vien', job?: string, b?: JobBucket) => setParams(() => { const n = new URLSearchParams(); if (t === 'ung-vien') n.set('tab', 'ung-vien'); if (job) n.set('job', job); if (t === 'tin' && b) n.set('s', b === 'live' ? 'live' : b === 'pending' ? 'cho' : 'dong'); return n }, { replace: true })
 
   const toggleUrgent = async (job: Job) => {
     setError('')
@@ -105,6 +105,8 @@ function Manage({ userId }: { userId: string }) {
   const shown = filterByJob(data.applications, filterJobId)
   const inBucket = (b: JobBucket) => data.jobs.filter((j) => jobBucket(j) === b)
   const counts = { live: inBucket('live').length, pending: inBucket('pending').length, closed: inBucket('closed').length }
+  // 탭을 직접 고르지 않았으면 공개 중인 공고가 없을 때(방금 등록해 검사 대기인 공고만 있는 경우 등) 비어 있지 않은 탭으로 연다.
+  const bucket: JobBucket = pickedBucket ?? (counts.live > 0 ? 'live' : counts.pending > 0 ? 'pending' : counts.closed > 0 ? 'closed' : 'live')
   const BUCKET_TABS: { key: JobBucket; label: string; show: boolean }[] = [
     { key: 'live', label: 'Đang đăng', show: true }, { key: 'pending', label: 'Chờ duyệt', show: true }, { key: 'closed', label: 'Đã đóng', show: true },
   ]
