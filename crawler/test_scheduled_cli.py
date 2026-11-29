@@ -31,6 +31,9 @@ FUNCTIONS = [node for node in TREE.body
              if isinstance(node, ast.FunctionDef)
              and node.name in {"build_arg_parser", "resolve_cli_mode"}]
 assert len(FUNCTIONS) == 2
+# --only-category-url 검사가 읽는 목록 상수(CATEGORY_URLS)도 같은 소스에서 그대로 가져온다
+CONSTANTS = [node for node in TREE.body if isinstance(node, ast.Assign) and any(getattr(t, 'id', '') == 'CATEGORY_URLS' for t in node.targets)]
+assert len(CONSTANTS) == 1
 ENTRYPOINTS = [node for node in TREE.body if isinstance(node, ast.If)
               and ast.unparse(node.test) == "__name__ == '__main__'"]
 assert len(ENTRYPOINTS) == 1
@@ -38,7 +41,7 @@ assert len(ENTRYPOINTS) == 1
 
 def pure_namespace():
     namespace = {"argparse": argparse}
-    exec(compile(ast.Module(body=FUNCTIONS, type_ignores=[]),
+    exec(compile(ast.Module(body=CONSTANTS + FUNCTIONS, type_ignores=[]),
                  str(SOURCE), "exec"), namespace)
     return namespace
 
@@ -85,14 +88,24 @@ class CliEntrypointTests(unittest.TestCase):
     def test_explicit_manual_full_crawl_dispatches_only_stub(self):
         self.assertEqual(enter_cli(["--confirm-full-crawl"]), [
             ("main", (), {"sample_limit": None, "sample_offset": 0,
-                          "new_only": False, "site": "vieclam24h"})])
+                          "new_only": False, "site": "vieclam24h", "only_category_url": ""})])
 
     def test_manual_sample_options_reach_handler(self):
         self.assertEqual(enter_cli([
             "--confirm-full-crawl", "--sample-limit", "5",
             "--new-only", "--site", "vietnamworks",
         ]), [("main", (), {"sample_limit": 5, "sample_offset": 0,
-                          "new_only": True, "site": "vietnamworks"})])
+                          "new_only": True, "site": "vietnamworks", "only_category_url": ""})])
+
+    def test_only_category_url_option(self):
+        url = "https://vieclam24h.vn/viec-lam-bac-ninh.html"
+        self.assertEqual(enter_cli(["--confirm-full-crawl", "--sample-limit", "3", "--only-category-url", url]),
+                         [("main", (), {"sample_limit": 3, "sample_offset": 0, "new_only": False, "site": "vieclam24h", "only_category_url": url})])
+        for bad in (["--only-category-url", url],  # 전체 수집 확인 없이는 안 됨
+                    ["--confirm-full-crawl", "--only-category-url", "https://vieclam24h.vn/viec-lam-khong-co.html"],  # 목록에 없는 주소
+                    ["--confirm-full-crawl", "--site", "vietnamworks", "--only-category-url", url]):
+            with self.assertRaises(SystemExit):
+                enter_cli(bad)
 
     def test_invalid_arguments_rejected_before_dispatch(self):
         cases = [
@@ -164,7 +177,8 @@ class ScheduledCallerTests(unittest.TestCase):
         commands = [line.strip()[5:] for line in source.splitlines()
                     if line.strip().startswith("run: python crawler/crawl_topcv.py")]
         self.assertEqual(len(commands), 1)  # VPS 수집(저장 없음, DB 열쇠 없음) 명령은 하나(#881)
-        command = shlex.split(commands[0].replace('"$SAMPLE_LIMIT"', "3").replace('"$SAMPLE_OFFSET"', "10"))
+        command = shlex.split(commands[0].replace('"$SAMPLE_LIMIT"', "3").replace('"$SAMPLE_OFFSET"', "10")
+                              .replace(' ${ONLY_LIST_URL:+--only-category-url "$ONLY_LIST_URL"}', ""))  # 지역 목록 시험 입력이 비면 이 조각은 사라진다
         self.assertEqual(command[:2], ["python", "crawler/crawl_topcv.py"])
         self.assertEqual(mode_for(command[2:]), "full_crawl")
         self.assertEqual(enter_cli(command[2:])[0][0], "main")
