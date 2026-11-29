@@ -140,7 +140,7 @@ jobs:
           ONLY_URL: ${{ inputs.only_url }}
         run: |
           echo "$ONLY_URL" | grep -Eq '^https://vieclam24h\.vn/[A-Za-z0-9._~/-]+\.html$' || { echo "::error::only_url은 https://vieclam24h.vn/….html 주소 1건"; exit 1; }
-          python crawler/crawl_topcv.py --dry-run-urls "$ONLY_URL" > only_url.log
+          python crawler/crawl_topcv.py --dry-run-urls "$ONLY_URL" --save-details-to only_url_details.json > only_url.log
           python3 - <<'PY'
           import json, re, sys
           sys.path.insert(0, 'crawler')
@@ -153,8 +153,13 @@ jobs:
               phone = j.get('employer_phone') or ''
               print(f"단건 결과 | 제목 {j.get('title')} | 회사 {j.get('company') or '없음'} | 지역 {j.get('location') or '없음'} | 급여 {j.get('salary') or '없음'}")
               print(f"연락처 | 화면 번호 칸 {'있음' if phone else '없음'} · 8자리 이상 {'예' if has_enough_contact(phone, j.get('contact_zalo')) else '아니오'} | 유선 {'예' if re.match(r'02', phone) else '아니오'}")
-              found = extract_phones(str(j.get('description') or ''))  # 본문에서 읽힌 번호 개수만(번호는 출력 안 함)
-              print(f"본문 번호 개수 | 휴대폰 {sum(1 for x in found if not x.startswith('02'))} · 유선 {sum(1 for x in found if x.startswith('02'))}")
+          # Block 1·2: 받은 상세의 칸별 글자 수와 읽힌 번호 개수(휴대폰·유선) — 번호는 출력하지 않는다(details 파일은 보관하지 않음)
+          for it in json.load(open('only_url_details.json', encoding='utf-8')):
+              d = it['detail']
+              print(f"원문 확보 | 폴백 {'예' if d.get('sectionsFallback') else '아니오'} | 판정 {d.get('phoneProbe')}")
+              for name, body in (d.get('sections') or {}).items():
+                  nums = extract_phones(str(body))
+                  print(f"  칸 {name} | {len(str(body))}자 | 휴대폰 {sum(1 for x in nums if not x.startswith('02'))} · 유선 {sum(1 for x in nums if x.startswith('02'))}")
           PY
 
       - name: 상세 결과 보관(30일, 비공개)
