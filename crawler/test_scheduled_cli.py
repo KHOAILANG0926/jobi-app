@@ -225,8 +225,13 @@ class ScheduledCallerTests(unittest.TestCase):
             # Lee 2026-11-26 「웹 정상화 종료 전 신규 공개 금지 … 정기 DB 저장만 일시 중단」: 정기 저장 잡은 꺼 둔다(수집·원문 보관은 그대로).
             "if: false && github.event_name == 'schedule'",
             "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.verify_save_run_id != ''"])
-        # 상세 결과는 수집이 받은 것을 그대로 남긴다(다시 접속하는 단계 없음, 2026-11-26)
-        self.assertNotIn("--dry-run-urls", crawl)
+        # 상세 결과는 수집이 받은 것을 그대로 남긴다(다시 접속하는 단계 없음, 2026-11-26). 정기·목록 수집 단계에는 --dry-run-urls가 없다.
+        # 예외 하나(Lee 2026-11-29 연락처 읽기 시험): 수동 only_url 입력이 있을 때만 도는 단건 단계 — 저장·보관·정기 자리 판정 없음.
+        self.assertEqual(crawl.count("crawl_topcv.py --dry-run-urls"), 1)  # 실행 명령 기준(입력 설명·단계 이름의 글자는 제외)
+        only_url_step = [st for st in crawl.split("\n      - ") if "crawl_topcv.py --dry-run-urls" in st][0]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.dry_run && inputs.only_url != ''", only_url_step)
+        self.assertNotIn("--confirm-write", only_url_step)
+        self.assertNotIn("secrets.", only_url_step)
         self.assertIn("--save-details-to details.json", crawl)
         # 정기 저장: 같은 실행의 상세만 받아(사이트 접속 없음) 정기 저장 경로로, 열쇠는 저장 단계 하나에만
         self.assertIn("    needs: crawl\n", sched)
