@@ -462,8 +462,11 @@ if (BASE && jobId) {
       const pub = await call('GET', `/rest/v1/local_jobs?select=id&title=eq.${encodeURIComponent(APP_TITLE)}`)
       rec('J3', '앱에서 등록한 새 공고도 검사 전에는 비로그인에게 안 보임(웹과 같은 공개 규칙)', pub.status === 200 && (pub.json ?? []).length === 0)
       await page.goto(`${BASE}/app/biz/quan-ly-tin`, { waitUntil: 'domcontentloaded' })
-      const inApp = await page.locator('[data-testid="app-biz-job"]', { hasText: APP_TITLE }).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
-      rec('J4', '앱 관리 화면(Quản lý tin)에 방금 등록한 공고가 보임', inApp)
+      // V3 관리 화면은 상태 탭(Đang đăng·Chờ duyệt·Đã đóng)으로 나뉜다. 방금 등록한 공고는 검사 전이라 "Chờ duyệt" 탭에 있다 — 그 탭을 누른 뒤 같은 공고가 보이는지 본다.
+      const tabClicked = await page.getByRole('tab', { name: /Chờ duyệt/ }).click({ timeout: 30_000 }).then(() => true, () => false)
+      const inAppRow = await page.locator('[data-testid="app-biz-job"]', { hasText: APP_TITLE }).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+      const inApp = tabClicked && inAppRow
+      rec('J4', '앱 관리 화면(Quản lý tin)의 Chờ duyệt 탭에 방금 등록한 같은 공고가 보임', inApp, `탭 선택 ${tabClicked} / 공고 표시 ${inAppRow}`)
       await page.goto(`${BASE}/bang-dieu-khien`, { waitUntil: 'domcontentloaded' })
       const inWeb = await page.waitForFunction((t) => document.body.innerText.includes(t), APP_TITLE, { timeout: 30_000 }).then(() => true, () => false)
       rec('J5', '웹 기업 관리 화면(/bang-dieu-khien)에도 같은 공고가 보임(앱 등록 → 웹 확인)', inWeb)
