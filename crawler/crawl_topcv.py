@@ -1641,7 +1641,7 @@ def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str]
     return selected
 
 
-async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new_only: bool = False) -> list[dict]:
+async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new_only: bool = False, category_urls: list[str] | None = None) -> list[dict]:
     """target_count가 주어지면 전역 TARGET_COUNT 대신 그 값으로 이번 실행의
     수집 상한을 대체한다 — 2026-09-06 사용자 지시로 추가(--sample-limit
     CLI 옵션이 이 값을 넘겨준다. 과거 실수로 --confirm-full-crawl 없이
@@ -1671,7 +1671,8 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
         seen_hrefs = set()
         pages_opened = pages_empty = 0
 
-        for cat_url in CATEGORY_URLS:
+        # category_urls(--only-category-url): 기존 목록 중 한 곳만 훑는다 — 하루 20건 안에서는 앞쪽 목록만 닿아 박닌·박장 목록(CATEGORY_URLS 뒤쪽)은 한 번도 안 읽혔다.
+        for cat_url in (category_urls or CATEGORY_URLS):
             if new_only:
                 new_so_far = sum(1 for j in all_raw if j["href"] not in existing_hrefs)
                 if new_so_far >= limit:
@@ -3035,14 +3036,14 @@ async def process_urls_verify_write(urls: list[str], details: list[dict] | None 
     return manifest
 
 
-async def main(sample_limit: int | None = None, sample_offset: int = 0, new_only: bool = False, site: str = "vieclam24h"):
+async def main(sample_limit: int | None = None, sample_offset: int = 0, new_only: bool = False, site: str = "vieclam24h", only_category_url: str = ""):
     print(f"🚀 {site} 크롤링 시작")
     print("─" * 50)
 
     if site == "vietnamworks":
         jobs = await crawl_vietnamworks(target_count=sample_limit, new_only=new_only)
     else:
-        jobs = await crawl_vieclam24h(target_count=sample_limit, offset=sample_offset, new_only=new_only)
+        jobs = await crawl_vieclam24h(target_count=sample_limit, offset=sample_offset, new_only=new_only, category_urls=[only_category_url] if only_category_url else None)
     print(f"\n📊 수집 완료: {len(jobs)}개")
     save_to_json(jobs, filename=f"jobs_output_{site}.json")
     save_to_supabase(jobs, source=site)
@@ -3126,6 +3127,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
              "공고를 처리하기 위한 용도 — 음수는 허용하지 않는다.",
     )
     parser.add_argument(
+        "--only-category-url", type=str, default="",
+        help="--confirm-full-crawl(vieclam24h)에서 CATEGORY_URLS에 있는 목록 한 곳만 훑는다(지역 목록 시험용, 새 주소는 못 넣음).",
+    )
+    parser.add_argument(
         "--new-only", action="store_true",
         help="전체 크롤(--confirm-full-crawl)에서 이미 DB에 있는 source_url은 상세 수집·주소 처리·"
              "업데이트를 전혀 하지 않고 즉시 건너뛰고, --sample-limit(목표 신규 건수)에 도달하는 즉시 "
@@ -3204,6 +3209,12 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
             "--site vietnamworks는 --sample-offset을 아직 지원하지 않습니다(이번이 첫 크롤이라 기존 "
             "공고가 0건 — 건너뛸 상위 후보 자체가 없습니다). 중단합니다."
         )
+
+    if args.only_category_url:
+        if not args.confirm_full_crawl or args.site != "vieclam24h":
+            raise SystemExit("--only-category-url은 --confirm-full-crawl(vieclam24h) 표본 수집에서만 쓸 수 있습니다. 중단합니다.")
+        if args.only_category_url not in CATEGORY_URLS:
+            raise SystemExit("--only-category-url은 CATEGORY_URLS에 이미 있는 목록 주소만 받습니다. 중단합니다.")
 
     # 전체 수집 확인을 다른 실행 모드에 섞어도 승인으로 취급하지 않는다.
     # 여러 대상 모드를 지정했을 때 기존 우선순위로 하나가 조용히 실행되는 것도 차단한다.
@@ -3316,7 +3327,7 @@ if __name__ == "__main__":
     elif mode == "full_crawl":
         if args.save_details_to:
             DETAILS_SINK = []
-        asyncio.run(main(sample_limit=args.sample_limit, sample_offset=args.sample_offset, new_only=args.new_only, site=args.site))
+        asyncio.run(main(sample_limit=args.sample_limit, sample_offset=args.sample_offset, new_only=args.new_only, site=args.site, only_category_url=args.only_category_url))
         if args.save_details_to:
             # 같은 실행이 받은 상세 결과 그대로(사이트 다시 접속 없음) — 저장(save)·검증 저장(verify-save)이 읽는 형식과 같다(load_details_file).
             with open(args.save_details_to, "w", encoding="utf-8") as f:
