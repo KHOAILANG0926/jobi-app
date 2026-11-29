@@ -112,6 +112,12 @@ body {
 /* 브랜드 */
 .app-brands { display: flex; gap: 10px; overflow-x: auto; padding: 0 var(--app-gutter); scrollbar-width: none; }
 .app-brands::-webkit-scrollbar { display: none; }
+.app-section__head h2 svg { vertical-align: -2px; color: var(--app-accent, #e8590c); }
+.app-hot { list-style: none; margin: 0; padding: 0 var(--app-gutter); display: flex; flex-direction: column; gap: 8px; }
+.app-hot a { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--app-line, #e5e7eb); border-radius: 12px; color: inherit; text-decoration: none; }
+.app-hot b { min-width: 20px; font-size: 15px; }
+.app-hot span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.app-hot small { color: var(--app-muted); font-size: 13px; }
 .app-brand { flex: none; width: 98px; height: 112px; border: 1px solid #e8ebf0; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px; text-align: center; color: var(--app-text); text-decoration: none; }
 .app-brand__logo { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; overflow: hidden; background: var(--app-soft); }
 .app-brand__logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
