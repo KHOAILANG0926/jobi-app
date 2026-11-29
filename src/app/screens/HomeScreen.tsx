@@ -100,7 +100,7 @@ export default function HomeScreen() {
             {brandTiles.map((b) => {
               const logo = brandImageUrl(b)
               return (
-                <Link key={b.id} to={`/danh-sach/thuong-hieu?brand=${encodeURIComponent(b.linkTo)}`} className="app-brand">
+                <Link key={b.id} to={`/thuong-hieu/${encodeURIComponent(b.linkTo)}`} className="app-brand">
                   <span className="app-brand__logo" style={logo ? undefined : { background: b.color }}>{logo ? <img src={logo} alt="" loading="lazy" /> : b.initial}</span>
                   <span className="app-brand__name">{b.name}</span><small>{b.count} tin</small>
                 </Link>

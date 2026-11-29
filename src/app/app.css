@@ -122,6 +122,10 @@ body {
 .app-brand__logo { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; overflow: hidden; background: var(--app-soft); }
 .app-brand__logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
 .app-brand__name { font-size: 11.5px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-brandhead { display: flex; align-items: center; gap: 14px; padding: 16px var(--app-gutter); background: #fff; }
+.app-brandhead__logo { width: 64px; height: 64px; flex: none; }
+.app-brandhead__name { margin: 0; font-size: 18px; font-weight: 700; }
+.app-brandhead__cat { margin: 2px 0 0; font-size: 13px; color: var(--app-muted); }
 .app-brand small { font-size: 10.5px; color: var(--app-muted); }
 
 /* 공고 카드 */

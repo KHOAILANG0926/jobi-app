@@ -99,6 +99,11 @@ for (const v of VIEWPORTS) {
     await page.locator('[data-testid="app-tabbar"]').first().waitFor({ state: 'visible', timeout: 30_000 })
     await noHorizontalOverflow(page)
   }, v.name)) })
+  // 브랜드 상세(#1223): 없는 브랜드 키여도 같은 화면 틀(app-brand)이 열리고 '찾을 수 없음' 안내가 나온다(운영 브랜드 데이터에 의존하지 않음)
+  results.push({ device: v.name, ...(await checkPage(context, '/app/thuong-hieu/smoke-check', async (page) => {
+    await page.locator('[data-testid="app-brand"]').first().waitFor({ state: 'visible', timeout: 30_000 })
+    await noHorizontalOverflow(page)
+  }, v.name)) })
   if (job) {
     results.push({ device: v.name, ...(await checkPage(context, `/app/viec-lam/sb-${job.id}`, async (page) => {
       // data-job-id는 공고가 실제로 열렸을 때만 붙는다(없는 공고 안내 화면과 구분)
