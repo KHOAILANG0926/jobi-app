@@ -7,7 +7,7 @@ import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
 import { hasProvince } from './addressReader'
-import { companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
+import { companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys, sameCoreName } from './companyPlaceSearch'
 import { distanceMeters } from './locationCandidateMatch'
 
 export interface ResolverJob { id: number; company: string; location: string; targets: {address: string; workLocationId: number | null}[] }
@@ -274,7 +274,14 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
       // 검색 글자가 완전히 같으면 저장된 결과를 다시 쓴다(googleCacheKeys 한 곳).
       const hits = googlePlaceHits(await ask(googleCacheKeys(job.company, address), () => deps.google!(gText), 'google'))
       const pick = pickCompanyPlace(job.company, address, hits, { googleSingle: true })
-      if (!pick.hit) reason(`google:${pick.reason}`)
+      if (!pick.hit) {
+        reason(`google:${pick.reason}`)
+        // 이름은 맞는데 번지·공단이 어긋나 따르지 않은 Google 장소는 이름·주소(공개 장소 정보)를 근거에 남긴다 — 판정 기준은 그대로, 원인 확인용.
+        if (pick.reason === 'park_mismatch' || pick.reason === 'street_mismatch') {
+          const named = hits.filter((h) => sameCoreName(job.company, h.name)).slice(0, 3)
+          reason(`google:candidates ${named.map((h) => `${h.name} | ${h.address}`.slice(0, 200)).join(' ; ')}`)
+        }
+      }
       const hit = pick.hit ? hits.find((h) => h.id === pick.hit!.id) : null
       if (hit) {
         // Lee 2026-11-23: Google이 찾은 회사·사업장 위치는 의심·추가 검증 없이 확정 좌표. 원래 성 밖(동명 다른 회사)은 resolveMain의 기존 검사가 거른다.
