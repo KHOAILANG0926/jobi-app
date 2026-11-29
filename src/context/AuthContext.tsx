@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { supabase } from '../lib/supabase'
+import { syncAccountCvOnLogin } from '../lib/cvAccountSync'
 
 export type UserRole = 'seeker' | 'employer'
 
@@ -74,6 +75,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => subscription.unsubscribe()
   }, [])
+
+  // 새 기기에서 로그인해도 계정 CV가 이 기기 칸에 채워지게 한다(규칙·실패 시 무변경은 lib/cvAccountSync.syncAccountCvOnLogin).
+  const seekerId = user?.role === 'seeker' ? user.id : undefined
+  useEffect(() => {
+    if (seekerId) void syncAccountCvOnLogin(seekerId)
+  }, [seekerId])
 
   const login = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
