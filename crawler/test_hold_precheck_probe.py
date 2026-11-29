@@ -96,6 +96,7 @@ def test_probe_all_reads_every_hold_without_writes_or_secrets():
     out = buf.getvalue()
     assert code == 0 and client.writes == [], (code, client.writes)
     assert "보류 2건 중 지금 찾음 1건" in out and "Foster Electric" in out and "google:no_core_name" in out
+    assert "연락처 10자리" in out
     assert "0912345678" not in out and "0911111111" not in out and "bí mật" not in out
 
 
