@@ -54,13 +54,40 @@ def probe(client, company: str, precheck=None) -> int:
     return 0
 
 
+def probe_all(client, precheck=None) -> int:
+    """보류함 전체 재판정(Lee 2026-11-29): HOLD_COMPANY가 '*'이면 보류 줄 전부를 같은 읽기 전용 경로로 묻는다(공고·보류 줄·위치 확정 상태는 바꾸지 않음).
+    한 줄에 번호·이전 보류 사유→지금 결과·출처 한 단어·사유 코드만. Google이 채택된 줄만 채택 장소(공개 이름·주소)와 원문 주소를 대조용으로 덧붙인다."""
+    precheck = precheck or g.PRECHECK
+    rows = (client.table("research_artifacts").select("name,payload,meta").eq("kind", g.HOLD_KIND)
+            .in_("meta->>status", list(HOLD_STATES)).execute().data) or []
+    found = 0
+    unavailable = 0
+    for i, row in enumerate(rows, 1):
+        payload = dict(row.get("payload") or {})
+        payload["_recheck"] = True
+        verdict = precheck(payload) or {}
+        reason = str(verdict.get("reason") or "-")[:60]
+        meta = row.get("meta") or {}
+        trace = verdict.get("trace") if isinstance(verdict.get("trace"), dict) else {}
+        codes = ",".join(str(x) for x in (trace.get("reasons") or []) if isinstance(x, str))[:160]
+        print(f"[{i}/{len(rows)}] 이전 {meta.get('status')}/{meta.get('reason')} → {'찾음' if verdict.get('findable') else '못 찾음'} · {str(verdict.get('kind') or '-')[:20]} · 출처 {trace.get('source') or '-'} · 사유 {reason} {codes}".rstrip())
+        place = trace.get("google_place") if isinstance(trace.get("google_place"), dict) else None
+        if verdict.get("findable") and place:
+            print(f"    회사 {str(payload.get('company') or '')[:80]} | Google 장소 {str(place.get('name') or '')[:100]} / {str(place.get('address') or '')[:160]} | 원문 주소 {str(verdict.get('location') or '')[:160]}")
+        found += bool(verdict.get("findable"))
+        unavailable += reason in g.HOOK_UNAVAILABLE
+    print(f"== 보류 {len(rows)}건 중 지금 찾음 {found}건 · 위치 서버 불가 {unavailable}건")
+    return 3 if unavailable else 0
+
+
 def main() -> int:
     url, key, company = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_SERVICE_ROLE_KEY", ""), os.getenv("HOLD_COMPANY", "")
     if not (url and key and company.strip()):
         print("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY·HOLD_COMPANY 필요")
         return 1
     from supabase import create_client
-    return probe(create_client(url, key), company)
+    client = create_client(url, key)
+    return probe_all(client) if company.strip() == "*" else probe(client, company)
 
 
 if __name__ == "__main__":
