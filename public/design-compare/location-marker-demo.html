@@ -1,30 +1,19 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>내 위치 표시 시연 2 (데모 전용)</title>
-<style>
-body{margin:0;font:14px/1.5 system-ui,"Noto Sans KR",sans-serif;background:#f3f4f6;color:#111827;padding:16px}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>내 위치 표시 시안 (데모 전용)</title><style>body{margin:0;font:14px/1.5 system-ui,"Noto Sans KR",sans-serif;background:#f3f4f6;color:#111827;padding:16px}
 h1{font-size:17px;margin:0 0 4px}p{margin:0 0 12px;color:#6b7280;font-size:13px}
-.row{display:flex;gap:14px;flex-wrap:wrap}
-.card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:10px;width:390px;max-width:100%}
-.card h2{font-size:14px;margin:0 0 6px}.card small{display:block;color:#6b7280;margin-top:6px;font-size:12px}
-.map{position:relative;width:390px;max-width:100%;height:400px;overflow:hidden;border-radius:10px;background:url(map-bg.jpg) center/cover}
-.pin{position:absolute;left:150px;top:190px}
+.row{display:flex;gap:18px;flex-wrap:wrap}.card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:10px;width:390px;max-width:100%}
+.card h2{font-size:15px;margin:0 0 6px}.card small{display:block;color:#6b7280;margin-top:6px;font-size:12px}
+.phone{position:relative;width:390px;max-width:100%;height:666px;overflow:hidden;border-radius:10px;background:url(map-full.jpg) center/cover}
+.at{position:absolute;transform:translate(-50%,-50%)}
 .job{position:absolute;width:26px;height:34px;background:#e53935;border-radius:50% 50% 50% 0;transform:translate(-50%,-100%) rotate(-45deg);border:2px solid #b71c1c}
 .job::after{content:"";position:absolute;left:7px;top:7px;width:8px;height:8px;border-radius:50%;background:#fff}
-.cur{position:absolute;left:150px;top:190px;transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:#2563eb;border:2px solid #fff}
-.label{position:absolute;white-space:nowrap;background:#fff;color:#1d4ed8;font-weight:700;font-size:12px;padding:4px 10px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.3);transform:translateX(-50%)}
-</style></head><body>
-<h1>내 위치 표시 시연 2 <span style="font-size:12px;color:#c62828">(데모 전용 · 확정 아님)</span></h1>
-<p>모양이 서로 다른 4가지입니다. 빨간 핀은 공고, 파란 표시가 "내 위치"입니다.</p><div class="row"><div class="card"><h2>A — 서 있는 사람 (원 없이 사람 모양 전체)</h2><div class="map"><div class="job" style="left:230px;top:150px"></div><div class="job" style="left:300px;top:260px"></div><div class="pin" style="transform:translate(-50%,-100%)"><svg width="46" height="78" viewBox="0 0 46 78" style="filter:drop-shadow(0 3px 3px rgba(0,0,0,.35))">
-<ellipse cx="23" cy="72" rx="15" ry="5" fill="rgba(0,0,0,.25)"/>
-<circle cx="23" cy="13" r="10" fill="#2563eb" stroke="#fff" stroke-width="3"/>
-<path d="M9 66V38c0-8 6-13 14-13s14 5 14 13v28h-9V48h-2v18z" fill="#2563eb" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div></div><small>사람 실루엣만 서 있음, 바닥 그림자</small></div><div class="card"><h2>B — 파란 핀 + 말풍선</h2><div class="map"><div class="job" style="left:230px;top:150px"></div><div class="job" style="left:300px;top:260px"></div><div class="label" style="left:150px;top:96px">Bạn đang ở đây</div>
-<div class="pin" style="transform:translate(-50%,-100%)"><svg width="46" height="60" viewBox="0 0 46 60" style="filter:drop-shadow(0 3px 4px rgba(0,0,0,.4))">
-<path d="M23 58C23 58 3 37 3 22a20 20 0 0 1 40 0c0 15-20 36-20 36z" fill="#2563eb" stroke="#fff" stroke-width="3"/>
-<circle cx="23" cy="17" r="5.5" fill="#fff"/><path d="M12 33c0-6 5-10 11-10s11 4 11 10z" fill="#fff"/></svg></div></div><small>공고(빨강)와 같은 핀 모양이지만 파랑·사람, "Bạn đang ở đây" 라벨</small></div><div class="card"><h2>C — 방향 화살표 + 시야 부채꼴</h2><div class="map"><div class="job" style="left:230px;top:150px"></div><div class="job" style="left:300px;top:260px"></div><div class="pin" style="transform:translate(-50%,-50%)"><svg width="120" height="120" viewBox="0 0 120 120" style="margin:-0px">
-<defs><radialGradient id="g" cx="50%" cy="100%" r="100%"><stop offset="0" stop-color="#2563eb" stop-opacity=".55"/><stop offset="1" stop-color="#2563eb" stop-opacity="0"/></radialGradient></defs>
-<path d="M60 60 L22 4 A64 64 0 0 1 98 4 Z" fill="url(#g)"/>
-<circle cx="60" cy="60" r="19" fill="#fff" filter="drop-shadow(0 2px 4px rgba(0,0,0,.4))"/>
-<circle cx="60" cy="60" r="15" fill="#2563eb"/>
-<path d="M60 49 L69 70 L60 65 L51 70 Z" fill="#fff"/></svg></div></div><small>내비게이션처럼 바라보는 방향이 보임</small></div><div class="card"><h2>D — 반경 원 + 라벨</h2><div class="map"><div class="job" style="left:230px;top:150px"></div><div class="job" style="left:300px;top:260px"></div><div class="pin" style="transform:translate(-50%,-50%)"><svg width="150" height="150" viewBox="0 0 150 150">
-<circle cx="75" cy="75" r="70" fill="rgba(37,99,235,.14)" stroke="rgba(37,99,235,.5)" stroke-width="2" stroke-dasharray="5 4"/>
-<circle cx="75" cy="75" r="12" fill="#2563eb" stroke="#fff" stroke-width="5" filter="drop-shadow(0 2px 4px rgba(0,0,0,.4))"/></svg></div>
-<div class="label" style="left:150px;top:268px;background:#2563eb;color:#fff">Vị trí của tôi</div></div><small>내 주변 범위(점선 원)와 "Vị trí của tôi" 라벨</small></div></div></body></html>
+.label{position:absolute;white-space:nowrap;background:#2563eb;color:#fff;font-weight:700;font-size:12px;padding:4px 10px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.3);transform:translateX(-50%)}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.15);opacity:0}}
+.ring{animation:pulse 2.2s ease-out infinite;transform-origin:center}</style></head><body><h1>내 위치 표시 시안 <span style="font-size:12px;color:#c62828">(데모 전용 · 확정 아님)</span></h1><p>C와 D는 서로 다른 별개 시안입니다. 실제 지도 화면 위에 올린 모형이고, 빨간 핀은 공고입니다.</p><div class="row"><div class="card"><h2>시안 C — 방향 화살표</h2><div class="phone"><div class="job" style="left:250px;top:250px"></div><div class="job" style="left:300px;top:410px"></div><div class="job" style="left:110px;top:470px"></div><div class="job" style="left:200px;top:520px"></div><div class="at" style="left:150px;top:340px"><svg width="130" height="130" viewBox="0 0 130 130">
+<defs><radialGradient id="gc" cx="50%" cy="100%" r="100%"><stop offset="0" stop-color="#2563eb" stop-opacity=".6"/><stop offset="1" stop-color="#2563eb" stop-opacity="0"/></radialGradient></defs>
+<path d="M65 65 L25 4 A72 72 0 0 1 105 4 Z" fill="url(#gc)"/>
+<circle cx="65" cy="65" r="19" fill="#fff" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))"/><circle cx="65" cy="65" r="15" fill="#2563eb"/>
+<path d="M65 54 L74 75 L65 70 L56 75 Z" fill="#fff"/></svg></div></div><small>파란 원 안의 화살표 + 앞쪽 시야 부채꼴. 바라보는 방향을 알려 주는 내비게이션 느낌. 라벨·범위 원 없음.</small></div><div class="card"><h2>시안 D — 범위 원 + 라벨</h2><div class="phone"><div class="job" style="left:250px;top:250px"></div><div class="job" style="left:300px;top:410px"></div><div class="job" style="left:110px;top:470px"></div><div class="job" style="left:200px;top:520px"></div><div class="at" style="left:150px;top:340px"><svg width="170" height="170" viewBox="0 0 170 170">
+<circle cx="85" cy="85" r="78" fill="rgba(37,99,235,.12)" stroke="rgba(37,99,235,.55)" stroke-width="2" stroke-dasharray="5 4"/>
+<circle class="ring" cx="85" cy="85" r="40" fill="rgba(37,99,235,.25)"/>
+<circle cx="85" cy="85" r="12" fill="#2563eb" stroke="#fff" stroke-width="5" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))"/></svg></div>
+<div class="label" style="left:150px;top:432px">Vị trí của tôi</div></div><small>파란 점 + 퍼지는 링 + 내 주변 점선 범위 원 + "Vị trí của tôi" 라벨. 방향 표시 없음.</small></div></div></body></html>
