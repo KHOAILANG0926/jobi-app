@@ -531,6 +531,11 @@ def test_region_cards_keep_only_that_region():
     kept = c.region_cards("https://vieclam24h.vn/viec-lam-bac-ninh.html", cards)
     assert [j["href"] for j in kept] == ["a", "b"], kept
     assert c.region_cards("https://vieclam24h.vn/viec-lam-nha-may-o7.html", cards) == cards  # 지역 목록이 아닌 곳은 거르지 않는다
+    # 시험 수집의 새 검색어(목록에 없는 같은 사이트 검색 주소)도 같은 지역 거르기, 브랜드 검색(목록에 있음)은 그대로
+    test_search = "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=C%C3%B4ng+nh%C3%A2n+B%E1%BA%AFc+Ninh"
+    assert [j["href"] for j in c.region_cards(test_search, cards)] == ["a", "b"]
+    brand = "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=WinMart"
+    assert brand in c.CATEGORY_URLS and c.region_cards(brand, cards) == cards
     assert all(u in c.REGION_WORDS_BY_LIST for u in c.CATEGORY_URLS[:4]), "박닌·박장 검색·목록 4곳이 앞(모두 지역 거르기를 거침)"
     assert len(c.REGION_WORDS_BY_LIST) == 4 and all(u in c.CATEGORY_URLS for u in c.REGION_WORDS_BY_LIST)
     # 지역 목록에서 지역 일치가 0건이어도 목록 접근 실패(listing_failure)로 세지 않고 다음 목록으로 이어진다

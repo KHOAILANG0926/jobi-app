@@ -32,15 +32,15 @@ FUNCTIONS = [node for node in TREE.body
              and node.name in {"build_arg_parser", "resolve_cli_mode"}]
 assert len(FUNCTIONS) == 2
 # --only-category-url 검사가 읽는 목록 상수(CATEGORY_URLS)도 같은 소스에서 그대로 가져온다
-CONSTANTS = [node for node in TREE.body if isinstance(node, ast.Assign) and any(getattr(t, 'id', '') == 'CATEGORY_URLS' for t in node.targets)]
-assert len(CONSTANTS) == 1
+CONSTANTS = [node for node in TREE.body if isinstance(node, ast.Assign) and any(getattr(t, 'id', '') in ('CATEGORY_URLS', 'SEARCH_URL_RE') for t in node.targets)]
+assert len(CONSTANTS) == 2
 ENTRYPOINTS = [node for node in TREE.body if isinstance(node, ast.If)
               and ast.unparse(node.test) == "__name__ == '__main__'"]
 assert len(ENTRYPOINTS) == 1
 
 
 def pure_namespace():
-    namespace = {"argparse": argparse}
+    namespace = {"argparse": argparse, "re": re}
     exec(compile(ast.Module(body=CONSTANTS + FUNCTIONS, type_ignores=[]),
                  str(SOURCE), "exec"), namespace)
     return namespace
@@ -101,8 +101,13 @@ class CliEntrypointTests(unittest.TestCase):
         url = "https://vieclam24h.vn/viec-lam-bac-ninh.html"
         self.assertEqual(enter_cli(["--confirm-full-crawl", "--sample-limit", "3", "--only-category-url", url]),
                          [("main", (), {"sample_limit": 3, "sample_offset": 0, "new_only": False, "site": "vieclam24h", "only_category_url": url})])
+        # 시험 수집: 같은 사이트 검색 주소는 목록에 없는 키워드도 받는다(주소 모양이 맞을 때만)
+        search = "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=C%C3%B4ng+nh%C3%A2n+B%E1%BA%AFc+Ninh"
+        self.assertEqual(enter_cli(["--confirm-full-crawl", "--sample-limit", "5", "--only-category-url", search])[0][2]["only_category_url"], search)
         for bad in (["--only-category-url", url],  # 전체 수집 확인 없이는 안 됨
                     ["--confirm-full-crawl", "--only-category-url", "https://vieclam24h.vn/viec-lam-khong-co.html"],  # 목록에 없는 주소
+                    ["--confirm-full-crawl", "--only-category-url", "https://example.com/tim-kiem-viec-lam-nhanh?q=x"],  # 다른 사이트 검색 주소
+                    ["--confirm-full-crawl", "--only-category-url", "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=x&other=1"],  # 주소 모양이 다름
                     ["--confirm-full-crawl", "--site", "vietnamworks", "--only-category-url", url]):
             with self.assertRaises(SystemExit):
                 enter_cli(bad)
