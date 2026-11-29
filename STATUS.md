@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-11-29 10:58 (VN)**
-- 기준 커밋: `52dd9d5` (fix(ci): 봇 병합 뒤 큐 이슈(ai-task-running) 직접 종료 (#1172 후속) (#1220))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46222646549
+- 생성 시각: **2026-11-29 20:26 (VN)**
+- 기준 커밋: `512bd9a` (feat(assign-image): 대표 이미지 배정 dry-run·사진 공급 필요 업종/환경 기록 (기존 고정 배정 재사용) (#1250))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46267373979
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -46,12 +46,12 @@
 | 항목 | 결과 |
 |---|---|
 | 타입 검사 `tsc --noEmit` | ✅ 통과 |
-| 테스트 `npm test` | ✅ 153/153 파일 통과 |
+| 테스트 `npm test` | ✅ 163/163 파일 통과 |
 | 빌드 `npm run build` | ✅ 통과 |
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `52dd9d5` · 상태 **success** · 2026-11-29 10:28 (VN)
+- 마지막 Production 배포: `512bd9a` · 상태 **success** · 2026-11-29 20:26 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -59,16 +59,16 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
-| #1220 | 2026-11-29 10:27 (VN) | `52dd9d5` | fix(ci): 봇 병합 뒤 큐 이슈(ai-task-running) 직접 종료 (#1172 후속) |
-| #1219 | 2026-11-28 23:21 (VN) | `9225700` | fix(ops): read-write-boundary-check 기대 트리거 목록 정정(11→10) (#1218) |
-| #1177 | 2026-11-28 22:59 (VN) | `9d864ad` | perf(storage): 카드 썸네일 작은 사본 + 새 업로드 오래 캐시 (사용량 정리, Draft) |
-| #1217 | 2026-11-28 22:53 (VN) | `47f45a5` | feat(play): 계정·데이터 삭제 요청 공개 페이지 (Google Play 요구, #1031) |
-| #1172 | 2026-11-28 22:51 (VN) | `73b8b9a` | fix(ops): 큐 작업 PR이 병합되면 이슈가 닫히게 Closes 한 줄 지시 (#1145 후속) |
-| #1216 | 2026-11-28 22:34 (VN) | `d04204f` | fix(alert): 미병합 작업 목록이 compare 조회 실패 브랜치를 조용히 빼지 않게 (#946 S1-ALERT-1) |
-| #1215 | 2026-11-28 22:23 (VN) | `bd01fad` | fix(ci): GitHub 응답 정지 시 병합 봇이 PR당 923초·전체 병합을 붙잡지 않게 요청 시간 제한 (#946 B3-1) |
-| #1214 | 2026-11-28 22:10 (VN) | `bb2feb0` | docs(handoff): #1171 A단계 종결·대표 결정 3건 반영 |
-| #1213 | 2026-11-28 21:56 (VN) | `bc8c6cc` | fix(db): 관리자 전용 표시 칸 보호·공개 후 연락 정보 변경 재검사 (기존 공개 검사 재사용) |
-| #1212 | 2026-11-28 21:56 (VN) | `394e3c4` | ops(sql): 운영 DB 쓰기·권한 경계 읽기 전용 확인 SQL (ops-run-sql 1회, 개수만 출력) |
+| #1250 | 2026-11-29 20:24 (VN) | `512bd9a` | feat(assign-image): 대표 이미지 배정 dry-run·사진 공급 필요 업종/환경 기록 (기존 고정 배정 재사용) |
+| #1248 | 2026-11-29 19:48 (VN) | `f04762e` | feat(app): 홈 추천 섹션 2열×3행 카드(공고 1개·로고/사진 칸 2:1)·오른쪽으로 넘김 (#1031) |
+| #1249 | 2026-11-29 19:39 (VN) | `40a6e49` | feat(crawl): 시험 수집이 목록에 없는 같은 사이트 검색 키워드도 받음 — 지역 거르기 동일 (#701) |
+| #1247 | 2026-11-29 17:57 (VN) | `5dc61d0` | fix(park): 'Khu đô thị & Dịch vụ VSIP Bắc Ninh'를 공단 이름으로 읽음 — 위치 확인이 공단 방식을 건너뛰던 것 (#701) |
+| #1246 | 2026-11-29 17:33 (VN) | `fd9ecaa` | fix(address): 모집지역 라벨 꼬리만 다른 같은 주소 줄을 한 곳으로 읽음 — 위치 확인이 같은 공장을 5곳으로 묻던 것 (#701) |
+| #1241 | 2026-11-29 17:13 (VN) | `18a17c6` | feat(app): 앱 화면을 확정 V3 시안에 맞춤 — 대표 Preview 확인 전 Draft (#1031) |
+| #1245 | 2026-11-29 17:01 (VN) | `c8121f6` | fix(crawl): 모집지역 라벨 속 'Thành phố'를 거리로 오인해 같은 공장이 2지점으로 갈라지던 것 (#701) |
+| #1244 | 2026-11-29 16:44 (VN) | `02d9a79` | fix(crawl): 박닌·박장 검색 주소 두 곳을 목록 앞에 추가 — 검색 기반 시험 (#701) |
+| #1243 | 2026-11-29 16:31 (VN) | `49cb34d` | feat(images): 일반 식당 서빙 10장·면집 서빙 2장 등록 |
+| #1242 | 2026-11-29 15:33 (VN) | `20fe0cb` | fix(crawl): 박닌·박장 목록이 전국 공고를 돌려줘 카드 지역으로 거르고 정기 수집 목록 앞에 둠 (#701) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
@@ -96,6 +96,7 @@
 
 | 날짜 | 호출 | 마지막 갱신 |
 |---|---|---|
+| 2026-11-29 | 2 | 2026-11-29 15:21 (VN) |
 | 2026-11-27 | 1 | 2026-11-27 22:49 (VN) |
 | 2026-11-26 | 1 | 2026-11-26 07:19 (VN) |
 - 이번 STATUS 재확인에 쓴 VietMap 호출: 0회 (앱 서버 카운터와 별도)
@@ -104,16 +105,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
-| 2026-11-29 10:29 (VN) | location_candidate.approve | job 6932 |
-| 2026-11-29 10:29 (VN) | location_candidate.add | job 6932 |
-| 2026-11-28 23:22 (VN) | location_candidate.approve | job 6928 |
-| 2026-11-28 23:22 (VN) | location_candidate.add | job 6928 |
-| 2026-11-28 23:01 (VN) | location_candidate.approve | job 6925 |
-| 2026-11-28 23:01 (VN) | location_candidate.add | job 6925 |
-| 2026-11-28 22:56 (VN) | location_candidate.approve | job 6923 |
-| 2026-11-28 22:56 (VN) | location_candidate.add | job 6923 |
-| 2026-11-28 22:52 (VN) | location_candidate.approve | job 6920 |
-| 2026-11-28 22:52 (VN) | location_candidate.add | job 6920 |
+| 2026-11-29 19:50 (VN) | location_candidate.approve | job 7003 |
+| 2026-11-29 19:50 (VN) | location_candidate.add | job 7003 |
+| 2026-11-29 19:41 (VN) | location_candidate.approve | job 7000 |
+| 2026-11-29 19:41 (VN) | location_candidate.add | job 7000 |
+| 2026-11-29 18:04 (VN) | location_candidate.approve | job 6997 |
+| 2026-11-29 18:04 (VN) | location_candidate.add | job 6997 |
+| 2026-11-29 17:36 (VN) | location_candidate.approve | job 6993 |
+| 2026-11-29 17:36 (VN) | location_candidate.add | job 6993 |
+| 2026-11-29 17:20 (VN) | location_candidate.approve | job 6991 |
+| 2026-11-29 17:20 (VN) | location_candidate.add | job 6991 |
 
 ## 8. 검증 장치 변경 이력
 
