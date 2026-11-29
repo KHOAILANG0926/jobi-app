@@ -57,6 +57,11 @@
     "appliances": "ban_hang_dien_may",
     "electronics": "nha_may_dien_tu",
     "plastics": "nha_may_nhua",
-    "warehouse": "kho_hang"
+    "warehouse": "kho_hang",
+    "bun_cha": "nha_hang_pho",
+    "bbq_restaurant": "nha_hang_nuong",
+    "hotpot": "nha_hang_lau",
+    "fast_food": "nha_hang",
+    "korean_restaurant": "nha_hang"
   }
 }
