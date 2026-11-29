@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { isApprovedMigration, MANIFEST_PATH } from './approved-migrations.mjs'
 import { STRICT_PATHS } from './decision-approval-gate.mjs'
 import { resolveBase as prResolveBase } from './ci/effective-base.mjs'
-import { loadRegistry, registryProblems, policyTestProblems, affectedPolicies, policyNotice } from './ci/policy-registry.mjs'
+import { loadRegistry, registryProblems, policyTestProblems, affectedPolicies, policyNotice, REGISTRY_PATH } from './ci/policy-registry.mjs'
 export { effectiveBase } from './ci/effective-base.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -220,9 +220,14 @@ if (process.argv[1]?.endsWith('/check-repository-policy.mjs')) {
       for (const f of docs) { try { if (new RegExp(`Lee\\s*${d}`).test(readFileSync(f, 'utf8'))) return f } catch { /* 없음 */ } } return null },
   }
   let registry = null
-  try { registry = loadRegistry() } catch (e) { console.error('::error::정책 색인(policy/repository-policies.json)을 읽지 못함: ' + e.message); process.exit(1) }
+  try { registry = loadRegistry() } catch (e) {
+    // 색인이 아직 없는 저장소(예: 이 검사를 흉내 내는 시험용 저장소)는 건너뛰되, 기준에 있던 색인을 지우거나 못 읽게 만든 PR은 막는다.
+    let onBase = false
+    try { execFileSync('git', ['cat-file', '-e', `${base}:${REGISTRY_PATH}`], { stdio: 'ignore' }); onBase = true } catch { /* 기준에도 없음 */ }
+    if (onBase || e.code !== 'ENOENT') { console.error('::error::정책 색인(' + REGISTRY_PATH + ')을 읽지 못함: ' + e.message); process.exit(1) }
+  }
   const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve, registry })
-  const notice = policyNotice(affectedPolicies(registry, files))
+  const notice = registry ? policyNotice(affectedPolicies(registry, files)) : ''
   if (notice) {
     console.log(notice)
     if (process.env.GITHUB_STEP_SUMMARY) { try { writeFileSync(process.env.GITHUB_STEP_SUMMARY, notice + '\n', { flag: 'a' }) } catch { /* 요약 실패는 검사 결과가 아니다 */ } }
