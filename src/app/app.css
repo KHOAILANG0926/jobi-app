@@ -91,15 +91,22 @@ body {
 .app-kr > svg { color: var(--app-primary); flex: none; }
 
 /* 추천 캐러셀(카드당 3건) */
-.app-rec { display: flex; gap: 10px; overflow-x: auto; padding: 0 var(--app-gutter); scroll-snap-type: x mandatory; scrollbar-width: none; }
+.app-rec { display: flex; gap: 10px; overflow-x: auto; padding: 0 var(--app-gutter); scroll-padding-inline: var(--app-gutter); scroll-snap-type: x mandatory; scrollbar-width: none; }
 .app-rec::-webkit-scrollbar { display: none; }
-.app-rec__card { flex: none; width: calc(100% - 2 * var(--app-gutter) - 8px); max-width: 360px; scroll-snap-align: start; border: 1.5px solid var(--app-tint-line); border-radius: 20px; padding: 6px 16px; background: linear-gradient(180deg, #fff, #fff7f6); }
-.app-rec__item { display: flex; flex-direction: column; gap: 3px; padding: 11px 0; border-bottom: 1px solid #f6e0de; color: var(--app-text); text-decoration: none; min-width: 0; }
-.app-rec__card .app-rec__item:last-child { border-bottom: 0; }
-.app-rec__company { font-size: 12px; color: var(--app-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.app-rec__title { font-size: 15px; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* 추천 카드 제목 2줄까지(한 줄 말줄임은 긴 제목을 지나치게 잘랐음, 대표 2026-11-29 독립 검토) */
+.app-rec__page { flex: none; width: 100%; scroll-snap-align: start; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+.app-rec__item { display: flex; flex-direction: column; gap: 3px; padding: 9px; border: 1px solid #e8ebf0; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .05); color: var(--app-text); text-decoration: none; min-width: 0; }
+.app-rec__img { display: block; margin-bottom: 4px; }
+.app-rec__img .app-card__thumb { width: 100%; height: auto; aspect-ratio: 2 / 1; border-radius: 10px; }
+.app-rec__img .app-card__thumb--logo { background: #f6f7f9; }
+.app-rec__img .app-card__thumb--logo img { width: auto; height: auto; max-width: 62%; max-height: 62%; object-fit: contain; }
+.app-rec__place { font-size: 11.5px; color: var(--app-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-rec__count { color: var(--app-muted); font-weight: 600; }
+.app-rec__company { font-size: 11.5px; color: var(--app-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-rec__title { font-size: 13px; min-height: 2.6em; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* 추천 카드 제목 2줄까지(한 줄 말줄임은 긴 제목을 지나치게 잘랐음, 대표 2026-11-29 독립 검토) */
 .app-rec__salary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.app-rec__salary--note { font-size: 13px; color: var(--app-muted); }
+.app-rec__item .app-pay-amount { font-size: 12.5px; }
+.app-rec__item .app-pay-tag { font-size: 10px; padding: 0 4px; }
+.app-rec__salary--note { font-size: 11.5px; color: var(--app-muted); }
 .app-dots { display: flex; gap: 5px; justify-content: center; padding: 12px 0 2px; }
 .app-dots i { width: 6px; height: 6px; border-radius: 3px; background: #d4d8de; }
 .app-dots i.app-on { width: 18px; background: var(--app-primary); }
