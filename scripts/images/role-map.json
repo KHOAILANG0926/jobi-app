@@ -48,6 +48,12 @@
     ],
     "beverage_preparation": [
       "5132"
+    ],
+    "security": [
+      "540"
+    ],
+    "sales": [
+      "5223"
     ]
   },
   "environments": {
@@ -62,6 +68,12 @@
     "bbq_restaurant": "nha_hang_nuong",
     "hotpot": "nha_hang_lau",
     "fast_food": "nha_hang",
-    "korean_restaurant": "nha_hang"
+    "korean_restaurant": "nha_hang",
+    "factory": "nha_may",
+    "phone_store": "ban_hang_dien_thoai",
+    "furniture_store": "ban_hang_noi_that",
+    "fashion_store": "ban_hang_thoi_trang",
+    "convenience_store": "ban_hang_tien_loi",
+    "hotel": "khach_san"
   }
 }
