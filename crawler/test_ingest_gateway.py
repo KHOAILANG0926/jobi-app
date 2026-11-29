@@ -928,6 +928,32 @@ def run_retry_only_one():
     print("retry_held only: 지정한 1줄만 처리, 나머지·모호한 지정은 그대로 통과")
 
 
+def run_company_unconfirmed_not_terminal():
+    """정책 복구(Lee 2026-11-29 전수 대조): 회사 이름 미확정 보류는 위치 못 찾음처럼 2번 만에 종결(rejected)하지 않고 기간(UNFOUND_MAX_DAYS)까지 보류로 둔다."""
+    g._HOLDS_RETRIED = False
+    c = HoldClient()
+    c.rows["m"] = {"name": "m", "payload": {"title": "t", "company": "Cty M", "location": "Bắc Ninh", "source": "facebook", "source_url": "https://example.invalid/m", "source_text": "Tuyển"},
+                   "meta": {"status": "unfound", "reason": "company_unconfirmed", "attempts": 2, "checks": 1, "held_at": g._now(), "next_at": "2000-01-01T00:00:00+00:00"}}
+    def still(j):
+        raise g.LocationNotFound("location_precheck_failed: company_unconfirmed (회사: Cty M, disagree)")
+    orig = g._ingest_new
+    g._ingest_new = lambda client, payload, *a, **k: still(payload)
+    try:
+        for _ in range(3):  # 확인 횟수가 한도(2)를 넘어도 종결하지 않는다
+            c.rows["m"]["meta"]["next_at"] = "2000-01-01T00:00:00+00:00"
+            g._HOLDS_RETRIED = False
+            g.retry_held(c)
+            assert c.rows["m"]["meta"]["status"] == "unfound" and c.rows["m"]["meta"]["reason"] == "company_unconfirmed", c.rows["m"]["meta"]
+        # 위치 못 찾음은 예전처럼 한도 뒤 종결
+        c.rows["m"]["meta"].update({"reason": "not_found", "checks": 1, "next_at": "2000-01-01T00:00:00+00:00"})
+        g._ingest_new = lambda client, payload, *a, **k: (_ for _ in ()).throw(g.LocationNotFound("location_precheck_failed: not_found"))
+        g.retry_held(c)
+        assert c.rows["m"]["meta"]["status"] == "rejected", c.rows["m"]["meta"]
+    finally:
+        g._ingest_new = orig
+    print("company_unconfirmed 보류: 한도로 종결하지 않음, 위치 못 찾음은 기존대로 통과")
+
+
 if __name__ == "__main__":
     run()
     run_hold()
@@ -943,3 +969,4 @@ if __name__ == "__main__":
     run_past_deadline_kept_not_registered()
     run_trace_line()
     run_retry_only_one()
+    run_company_unconfirmed_not_terminal()

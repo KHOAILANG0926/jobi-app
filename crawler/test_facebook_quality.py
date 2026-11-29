@@ -317,6 +317,19 @@ def test_required_fields_block_truncated_and_accept_full() -> None:
     assert_true("구직자 홍보글" in missing_required(seeker), "seeker blocked at save too")
 
 
+def test_zalo_only_contact_is_kept_in_db_columns() -> None:
+    """정책 복구(Lee 2026-11-29 전수 대조): 전화 없이 Zalo만 적힌 글은 contact_zalo로 DB 입구에 실려 연락처가 사라지지 않는다(공개 기준 8자리)."""
+    from crawl_facebook import FB_DB_COLUMNS
+    text = "Cần tuyển 2 bạn phục vụ quán cafe khu Kinh Bắc, lương 7 triệu/tháng, ca sáng. Liên hệ Zalo 84912345678"
+    job = parse_post({"text": text, "location": "Bắc Ninh"})
+    assert_true(not job.get("employer_phone"), "no phone number in text")
+    assert_equal(job.get("contact_zalo"), "84912345678", "explicit Zalo is stored in contact_zalo")
+    assert_true("contact_zalo" in FB_DB_COLUMNS, "contact_zalo is sent to the DB entrance")
+    assert_equal(missing_required(job), [], "Zalo-only post passes the contact check")
+    plain = parse_post({"text": PM_JOB_TEXT, "location": "Bắc Ninh"})
+    assert_true(not plain.get("contact_zalo") or plain.get("contact_zalo") in PM_JOB_TEXT.replace(" ", ""), "contact_zalo only holds a Zalo written in the post")
+
+
 def test_author_ellipsis_allowed_only_when_screen_confirmed() -> None:
     text = "Cần tuyển 2 bạn phục vụ quán cafe, lương 7 triệu/tháng, Zalo 0988000111. Ai cần việc thì vô đây nào …"
     job = parse_post({"text": text, "location": "Bắc Ninh"})
