@@ -120,6 +120,9 @@ export function approvedFramePaths(baselineSource) {
   return [...String(baselineSource ?? '').matchAll(/"path":\s*"([^"]+)"/g)].map((m) => m[1])
 }
 export const frameApproved = (path, framePaths) => framePaths.includes(path)
+// ⑫ 앱 화면 디자인(대표 2026-11-29): 앱 화면(`src/app/**`의 .tsx·.css)을 바꾼 PR은 대표가 실제 Preview 화면을 직접 확인하고 현재 커밋에 Approve해야 병합된다 — 자동 검사 통과만으로 시안 일치를 인정하지 않는다(CLAUDE.md 「앱 디자인 변경과 완료 판정」).
+//    기존 판정 경로(같은 Approve 리뷰·같은 댓글·같은 봇 병합 보류)를 그대로 쓴다. 시험 파일·데이터/훅(.ts)은 화면 모양이 아니라 대상이 아니다.
+export const APP_DESIGN = (path) => /^src\/app\/.+\.(?:tsx|css)$/.test(path) && !/\.test\.[a-z]+$/.test(path)
 // ⑥ 위험도 판단 불가(S4, Lee 2026-11-15 "위험도를 명확히 판단할 수 없는 변경은 자동 보류"): 위 ①~⑤에 걸리지 않으면서
 //    아래 '일반으로 확인된 곳'에도 없는 파일은 고위험으로 올려 Lee 승인 대상으로 둔다(새 최상위 폴더·배포/빌드 설정·서버 접속 파일 등).
 //    일반 = 평소 작업(화면·서버 함수·수집기·운영 스크립트·규칙 데이터·시험·문서·DB migration — 파괴적 migration·STRICT 경로는 검사가 따로 막음).
@@ -326,6 +329,7 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
   const names = [...new Set(files.flatMap((f) => [f.filename ?? f, f.previous_filename].filter(Boolean)))]
   const decision = names.filter(PROTECTED)
   const frame = names.filter((f) => !PROTECTED(f) && frameApproved(f, framePaths))
+  const appDesign = names.filter((f) => !PROTECTED(f) && !frameApproved(f, framePaths) && !GATE_CODE(f) && APP_DESIGN(f))
   // status-*.yml(STATUS 검증 장치)은 '안전 줄' 예외(⑨)를 적용하지 않는다 — 주석·공백만 바꿔도 대표 승인 대상(정책 검사가 승인 대기를 더는 보지 않으므로 여기가 유일한 승인 판정, S1 독립 검토 지적).
   const generalWf = new Map(files.filter((f) => typeof f === 'object' && !STATUS_WORKFLOW_PATH.test(f.filename) && !STRICT_PATHS.some((re) => re.test(f.filename)) && !workflowSafeChange(f) && /^\.github\/workflows\//.test(f.filename)).map((f) => [f.filename, workflowGeneralChange(f, wfContents[f.filename])]))
   const safeWf = new Set([...files.filter((f) => typeof f === 'object' && !STATUS_WORKFLOW_PATH.test(f.filename) && workflowSafeChange(f)).map((f) => f.filename), ...[...generalWf].filter(([, v]) => v === 'safe').map(([k]) => k)])
@@ -337,14 +341,14 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
   const labeled = labels.includes(NEEDS_LEE_LABEL)
   const depRisk = dependencyRisks({ files, ...depFiles })
   // 경로만으로 이미 고위험인 파일(결정 문서·화면 틀·검사 장치)은 내용 검사를 겹치지 않는다
-  const content = contentRisks(files.filter((f) => { const n = f.filename ?? f; return !PROTECTED(n) && !frameApproved(n, framePaths) && (!GATE_CODE(n) || safeWf.has(n)) && !STRICT_PATHS.some((re) => re.test(n)) }))
+  const content = contentRisks(files.filter((f) => { const n = f.filename ?? f; return !PROTECTED(n) && !frameApproved(n, framePaths) && !APP_DESIGN(n) && (!GATE_CODE(n) || safeWf.has(n)) && !STRICT_PATHS.some((re) => re.test(n)) }))
   const unreadable = content.filter((c) => c.endsWith('(판단 불가)')), realContent = content.filter((c) => !c.endsWith('(판단 불가)'))
   const depUnread = depRisk.filter((c) => c.endsWith('(판단 불가)')), depReal = depRisk.filter((c) => !c.endsWith('(판단 불가)'))
   // 정보 조회 실패(Lee 2026-11-23): 변경 내용·파일 목록·워크플로/의존성 내용을 받지 못한 것은 위험 판정이 아니라 조회 오류다 — 대표 승인을 요청하지 않고 자동 재확인·병합 보류로 처리한다.
   // 다른 승인 사유가 이미 있으면 그대로 대표 승인(조회 실패는 따로 표시만).
   const empty = files.length === 0
   const lookup = [...unreadable, ...depUnread, ...wfUnknown, ...(empty ? ['(변경 파일 목록 비어 있음)'] : [])]
-  const manualTouched = [...decision, ...frame, ...gate, ...strict, ...depReal, ...realContent, ...unknown]
+  const manualTouched = [...decision, ...frame, ...appDesign, ...gate, ...strict, ...depReal, ...realContent, ...unknown]
   const touched = [...manualTouched, ...lookup]
   if (!touched.length && !labeled) return { required: false, approved: true, touched, reasons: [], risk: 'normal' }
   const ok = leeApprovedAt(reviews, sha, author)
@@ -352,8 +356,8 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
     if (!ok && Number(headAgeMinutes) > RETRY_LIMIT_MINUTES) return { required: true, approved: false, touched, reasons: [`판정 불가(정보 조회 실패가 ${RETRY_LIMIT_MINUTES}분 재확인 뒤에도 계속됨)`], changed: names, leeApproved: false, risk: 'unknown' }
     return { required: true, approved: ok, retry: !ok, touched, reasons: ['정보 조회 실패(자동 재확인)'], changed: names, leeApproved: ok, risk: 'unknown' }
   }
-  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
-  return { required: true, approved: ok, touched, reasons, changed: names, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || gate.length || strict.length || depReal.length || realContent.length || labeled ? 'high' : 'unknown' }
+  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
+  return { required: true, approved: ok, touched, reasons, changed: names, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || labeled ? 'high' : 'unknown' }
 }
 
 export const REQUEST_MARKER = '<!-- decision-approval-request -->'
