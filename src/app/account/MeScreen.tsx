@@ -3,9 +3,8 @@ import { Bell, Briefcase, CalendarDays, ChevronLeft, ChevronRight, FileText, Men
 import type { ReactNode } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useNotifications } from '../../context/NotificationContext'
-import { hasSavedCv } from '../../lib/cvCompleteness'
 import { loadViewHistory } from '../../lib/viewHistoryStorage'
-import { useAppliedJobIds, useSavedJobIds } from '../data/useAppData'
+import { useAppliedJobIds, useCvSaved, useSavedJobIds } from '../data/useAppData'
 import '../v3b.css'
 
 function Row({ to, href, icon, children }: { to?: string; href?: string; icon: ReactNode; children: ReactNode }) {
@@ -22,7 +21,7 @@ export default function MeScreen() {
   const applied = useAppliedJobIds()
   const saved = useSavedJobIds()
   const viewed = loadViewHistory().length
-  const cvSaved = hasSavedCv(user?.id) || hasSavedCv()
+  const cvSaved = useCvSaved(user?.id)
   const onLogout = async () => { await logout(); navigate('/', { replace: true }) }
   const initial = (user?.name || user?.email || '?').trim().charAt(0).toUpperCase()
   return (
