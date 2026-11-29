@@ -509,6 +509,9 @@ def resolve_work_locations(
 CATEGORY_URLS = [
     # ── 박닌·박장 목록 우선(Lee 2026-11-29): 이 두 주소는 지역 목록이 아니라 전국 목록을 돌려줘서(실행 46242143810·46242156524 — 첫 5건이 TP.HCM·Hà Nội·Nghệ An 등)
     #    아래 REGION_WORDS_BY_LIST로 카드의 지역이 박닌·박장인 것만 남긴다. 합쳐진 Bắc Ninh 지역 한 곳으로 본다(vn_provinces_lookup.py).
+    # 검색 기반(Lee 2026-11-29 시험): 검색창 주소(브랜드 검색과 같은 /tim-kiem-viec-lam-nhanh?q=)에 지역 이름을 넣어 박닌·박장 공고가 더 많이 나오게 한다 — 같은 카드 지역 거르기(REGION_WORDS_BY_LIST)를 거친다.
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Ninh",
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Giang",
     "https://vieclam24h.vn/viec-lam-bac-ninh.html",
     "https://vieclam24h.vn/viec-lam-bac-giang.html",
     # ── 생활밀착형 10개 ──────────────────────────
@@ -1644,6 +1647,8 @@ def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str]
 
 
 REGION_WORDS_BY_LIST = {
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Ninh": ("Bắc Ninh", "Bắc Giang"),
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Giang": ("Bắc Ninh", "Bắc Giang"),
     "https://vieclam24h.vn/viec-lam-bac-ninh.html": ("Bắc Ninh", "Bắc Giang"),
     "https://vieclam24h.vn/viec-lam-bac-giang.html": ("Bắc Ninh", "Bắc Giang"),
 }

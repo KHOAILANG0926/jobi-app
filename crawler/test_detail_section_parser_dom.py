@@ -531,7 +531,8 @@ def test_region_cards_keep_only_that_region():
     kept = c.region_cards("https://vieclam24h.vn/viec-lam-bac-ninh.html", cards)
     assert [j["href"] for j in kept] == ["a", "b"], kept
     assert c.region_cards("https://vieclam24h.vn/viec-lam-nha-may-o7.html", cards) == cards  # 지역 목록이 아닌 곳은 거르지 않는다
-    assert c.CATEGORY_URLS[:2] == ["https://vieclam24h.vn/viec-lam-bac-ninh.html", "https://vieclam24h.vn/viec-lam-bac-giang.html"], "박닌·박장 목록이 앞"
+    assert all(u in c.REGION_WORDS_BY_LIST for u in c.CATEGORY_URLS[:4]), "박닌·박장 검색·목록 4곳이 앞(모두 지역 거르기를 거침)"
+    assert len(c.REGION_WORDS_BY_LIST) == 4 and all(u in c.CATEGORY_URLS for u in c.REGION_WORDS_BY_LIST)
     # 지역 목록에서 지역 일치가 0건이어도 목록 접근 실패(listing_failure)로 세지 않고 다음 목록으로 이어진다
     import asyncio, contextlib
     @contextlib.asynccontextmanager
