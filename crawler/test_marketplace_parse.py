@@ -1,0 +1,133 @@
+"""marketplace_parse 시험 — 저장해 둔 픽스처(번호는 가짜)로, 네트워크·DB 없음. 이슈 #1227."""
+import json
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import ingest_gateway  # noqa: E402
+import marketplace_parse as m  # noqa: E402
+
+FIX = HERE / "fixtures"
+
+
+def fx(name: str) -> str:
+    return (FIX / name).read_text(encoding="utf-8")
+
+
+def muaban_rec(name: str, ad_id: str) -> dict:
+    return m.normalize_muaban(m.parse_muaban_detail(fx(name), ad_id))
+
+
+def chotot_rec(name: str) -> dict:
+    return m.normalize_chotot(m.parse_chotot_detail(fx(name)))
+
+
+class ListParseTest(unittest.TestCase):
+    def test_muaban_list_dedupes_ids(self):
+        ads = m.parse_muaban_list(fx("muaban_list.html"))
+        self.assertEqual([str(a["id"]) for a in ads], ["1001", "1002"])
+
+    def test_muaban_list_falls_back_to_links(self):
+        ads = m.parse_muaban_list('<a href="/viec-lam/x-id77">a</a><a href="/viec-lam/x-id77">b</a>')
+        self.assertEqual([a["id"] for a in ads], ["77"])
+
+    def test_chotot_list_skips_ads_without_id_and_bad_json(self):
+        ads = m.parse_chotot_list(fx("chotot_list.json"))
+        self.assertEqual([a["list_id"] for a in ads], [5001, 5002])
+        self.assertEqual(m.parse_chotot_list("<html>"), [])
+
+    def test_detail_uses_ad_of_url_id_only(self):
+        self.assertEqual(m.parse_muaban_detail(fx("muaban_detail_ok.html"), "1001")["title"], "Tuyển công nhân may")
+        self.assertIsNone(m.parse_muaban_detail(fx("muaban_detail_ok.html"), "5"))
+
+
+class NormalCaseTest(unittest.TestCase):
+    def test_muaban_normal(self):
+        rec = muaban_rec("muaban_detail_ok.html", "1001")
+        self.assertEqual((rec["company"], rec["address"]), ("Công ty TNHH Mẫu Một", "KCN Quế Võ, Bắc Ninh"))
+        self.assertEqual(m.route_job(rec), (m.ROUTE_INGEST, ""))
+        job = m.to_ingest_job(rec)
+        self.assertEqual(job["employer_phone"], "0912000111")
+        self.assertEqual(job["work_locations"], [{"raw_address": "KCN Quế Võ, Bắc Ninh"}])
+        self.assertNotIn("_company_from_text", job)
+        self.assertIn("8 - 10 triệu", job["source_text"])  # 급여는 읽지 않고 원문 근거에만
+        self.assertEqual(ingest_gateway.build_payload(job)["channel"], "crawler_muaban")
+
+    def test_chotot_normal(self):
+        rec = chotot_rec("chotot_detail_ok.json")
+        self.assertEqual(rec["address"], "Số 1 đường Mẫu, Phường Đông Ngàn, Thị xã Từ Sơn, Bắc Ninh")
+        self.assertEqual(m.route_job(rec), (m.ROUTE_INGEST, ""))
+        payload = ingest_gateway.build_payload(m.to_ingest_job(rec))
+        self.assertEqual((payload["channel"], payload["employer_phone"]), ("crawler_chotot", "0912000111"))
+
+
+class NoContactTest(unittest.TestCase):
+    def test_masked_login_phone_is_not_used(self):
+        for rec in (muaban_rec("muaban_detail_no_contact.html", "1003"), chotot_rec("chotot_detail_no_contact.json")):
+            self.assertEqual(m.body_contact(rec), "")
+            self.assertEqual(m.route_job(rec), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_CONTACT))
+            job = m.to_ingest_job(rec)
+            self.assertIsNone(job["employer_phone"])
+            self.assertNotIn("***", json.dumps(job, ensure_ascii=False))  # 가려진 번호를 채우지 않음
+
+    def test_hold_review_reuses_existing_hold_path(self):
+        rec = chotot_rec("chotot_detail_no_contact.json")
+        saved = []
+
+        class Client:
+            def table(self, *_a):
+                raise AssertionError("시험은 DB를 쓰지 않는다")
+
+        orig = ingest_gateway.hold_job
+        ingest_gateway.hold_job = lambda c, job, reason, status="held": saved.append((job["source_id"], reason, status))
+        try:
+            route, reason = m.route_job(rec)
+            ingest_gateway.hold_job(Client(), m.to_ingest_job(rec), reason, ingest_gateway.REVIEW_STATUS)
+        finally:
+            ingest_gateway.hold_job = orig
+        self.assertEqual(saved, [("5002", "no_contact", "review")])
+
+
+class NoAddressTest(unittest.TestCase):
+    def test_no_address_leaves_location_to_server_reader(self):
+        for rec in (muaban_rec("muaban_detail_no_address.html", "1002"), chotot_rec("chotot_detail_no_address.json")):
+            self.assertEqual(rec["address"], "")
+            self.assertEqual(m.route_job(rec), (m.ROUTE_INGEST, ""))
+            job = m.to_ingest_job(rec)
+            self.assertNotIn("work_locations", job)
+            self.assertNotIn("location", job)
+
+    def test_no_company_goes_to_company_reader(self):
+        job = m.to_ingest_job(muaban_rec("muaban_detail_no_address.html", "1002"))
+        self.assertEqual(job["company"], "")
+        self.assertIs(job["_company_from_text"], True)
+        self.assertEqual(ingest_gateway.precheck_input(job)["company"], "")
+
+
+class DedupeTest(unittest.TestCase):
+    def test_same_id_and_address_is_duplicate_even_if_format_differs(self):
+        a = muaban_rec("muaban_detail_ok.html", "1001")
+        b = {**a, "address": "kcn que vo,  bac ninh"}
+        self.assertEqual(m.dedup_key(a), m.dedup_key(b))
+        self.assertEqual(len(m.dedupe([a, b, dict(a)])), 1)
+
+    def test_same_post_other_branch_is_not_duplicate(self):
+        a = muaban_rec("muaban_detail_ok.html", "1001")
+        b = {**a, "address": "KCN Tiên Sơn, Bắc Ninh"}
+        self.assertEqual(len(m.dedupe([a, b])), 2)
+
+    def test_same_address_other_source_id_is_not_duplicate(self):
+        a = muaban_rec("muaban_detail_ok.html", "1001")
+        self.assertNotEqual(m.dedup_key(a), m.dedup_key({**a, "source_id": "1002"}))
+        self.assertNotEqual(m.dedup_key(a), m.dedup_key({**a, "source": m.CHOTOT}))
+
+    def test_missing_id_or_title_is_held(self):
+        rec = chotot_rec("chotot_detail_ok.json")
+        self.assertEqual(m.route_job({**rec, "source_id": ""}), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_SOURCE_ID))
+
+
+if __name__ == "__main__":
+    unittest.main()

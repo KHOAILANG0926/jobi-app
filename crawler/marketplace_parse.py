@@ -1,0 +1,210 @@
+"""Muaban·Chợ Tốt 목록·상세 파싱 → 공통 칸 정규화 → 등록 입구 job 변환 → 중복 키 (이슈 #1227).
+
+순수 함수만 있다: 네트워크·DB·로그인 없음. 정기 실행·저장은 하지 않는다(수집 재개는 #1173 Draft 유지).
+읽기 시험(muaban_probe.py·chotot_probe.py, 2026-11-27) 기록을 따른다:
+  - Muaban: 목록·상세 모두 __NEXT_DATA__ 안의 공고 객체(id·title·address·body·contact).
+  - Chợ Tốt: 공개 gateway JSON(list_id·subject·body·company_name·ward/area/region).
+  - 두 곳 모두 전화번호는 로그인해야 보인다 → 연락처 칸(phone·contact)은 읽지 않는다. 가려진 번호를 추정해 채우지 않는다.
+    연락처는 고용주가 본문에 직접 적은 휴대폰 번호(기존 extract_phones, 화면에 보이는 번호)만 쓴다.
+    없으면 '연락처 없음' → 기존 규칙(CLAUDE.md 수집 소스 규칙 1)대로 비공개 보류함(review)으로 보낸다(route_job).
+  - 회사 이름은 사이트 회사 칸만 쓴다. 없으면 비워 두고 `_company_from_text`로 서버의 회사 이름 읽기(companyReader 한 곳)에 맡긴다.
+  - 급여는 읽지 않는다(salaryReader 한 곳) — 사이트 급여 글자는 원문 근거(source_text)에만 그대로 넣는다.
+  - 주소는 사이트 주소 칸만 work_locations.raw_address로 넘긴다. 없으면 비워 두고 서버가 원문에서 읽는다(addressReader 한 곳).
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from job_quality import ascii_key, extract_phones, normalize_whitespace
+from source_fields import source_fields
+
+MUABAN = "muaban"
+CHOTOT = "chotot"
+ROUTE_INGEST = "ingest"
+ROUTE_HOLD_REVIEW = "hold_review"
+HOLD_NO_CONTACT = "no_contact"
+HOLD_NO_SOURCE_ID = "no_source_id"
+
+MUABAN_BASE = "https://muaban.net"
+CHOTOT_BASE = "https://www.vieclamtot.com"
+_DETAIL_LINK = re.compile(r'href="(/[a-z0-9\-/]*viec-lam[a-z0-9\-/]*-id\d+)"', re.I)
+
+
+# ---------- 읽기(파싱) ----------
+
+def next_data(html: str):
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html or "", re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(1))
+    except json.JSONDecodeError:
+        return None
+
+
+def _find_objects(o, match, out: list, depth: int = 0) -> None:
+    if depth > 12 or o is None:
+        return
+    if isinstance(o, dict):
+        if match(o):
+            out.append(o)
+            return
+        for v in o.values():
+            _find_objects(v, match, out, depth + 1)
+    elif isinstance(o, list):
+        for v in o:
+            _find_objects(v, match, out, depth + 1)
+
+
+def _is_muaban_ad(o: dict) -> bool:
+    return "id" in o and ("title" in o or "subject" in o) and any(k in o for k in ("price", "address", "location", "url"))
+
+
+def parse_muaban_list(html: str) -> list[dict]:
+    """목록 화면 → 공고 객체들(id 중복 제거, 나온 순서). __NEXT_DATA__에 공고가 없으면 상세 링크만으로 id·url을 돌려준다."""
+    ads: list[dict] = []
+    nd = next_data(html)
+    if nd:
+        _find_objects(nd, _is_muaban_ad, ads)
+    seen: set[str] = set()
+    out: list[dict] = []
+    for a in ads:
+        ad_id = str(a.get("id"))
+        if ad_id not in seen:
+            seen.add(ad_id)
+            out.append(a)
+    if not out:
+        for m in _DETAIL_LINK.finditer(html or ""):
+            ad_id = re.search(r"-id(\d+)$", m.group(1)).group(1)
+            if ad_id not in seen:
+                seen.add(ad_id)
+                out.append({"id": ad_id, "url": m.group(1)})
+    return out
+
+
+def parse_muaban_detail(html: str, ad_id: str) -> dict | None:
+    """상세 화면에서 주소 끝 -id 번호와 같은 공고 객체만 쓴다(추천·옆 공고를 이 공고로 오인하지 않음). 못 찾으면 None."""
+    nd = next_data(html)
+    ads: list[dict] = []
+    if nd:
+        _find_objects(nd, _is_muaban_ad, ads)
+    return next((a for a in ads if str(a.get("id")) == str(ad_id)), None)
+
+
+def parse_chotot_list(body: str) -> list[dict]:
+    """공개 gateway 목록 JSON → ads. JSON이 아니거나 모양이 다르면 빈 목록."""
+    try:
+        ads = json.loads(body).get("ads")
+    except (json.JSONDecodeError, AttributeError):
+        return []
+    return [a for a in (ads or []) if isinstance(a, dict) and a.get("list_id")]
+
+
+def parse_chotot_detail(body: str) -> dict | None:
+    try:
+        d = json.loads(body)
+    except json.JSONDecodeError:
+        return None
+    ad = d.get("ad") if isinstance(d, dict) else None
+    ad = ad if isinstance(ad, dict) else d
+    return ad if isinstance(ad, dict) and ad.get("list_id") else None
+
+
+# ---------- 정규화(공통 칸) ----------
+
+def _text(*values: object) -> str:
+    for v in values:
+        s = normalize_whitespace(v)
+        if s:
+            return s
+    return ""
+
+
+def normalize_muaban(ad: dict) -> dict:
+    ad_id = str(ad.get("id") or "").strip()
+    url = str(ad.get("url") or "")
+    if url.startswith("/"):
+        url = MUABAN_BASE + url
+    return {
+        "source": MUABAN,
+        "source_id": ad_id,
+        "source_url": url or None,
+        "title": _text(ad.get("title"), ad.get("subject")),
+        "company": _text(ad.get("company_name"), ad.get("shop_name")),
+        "salary_text": _text(ad.get("price") if isinstance(ad.get("price"), str) else ""),
+        "address": _text(ad.get("address"), ad.get("location") if isinstance(ad.get("location"), str) else ""),
+        "body": str(ad.get("body") or ad.get("description") or "").strip(),
+    }
+
+
+def normalize_chotot(ad: dict) -> dict:
+    list_id = str(ad.get("list_id") or "").strip()
+    parts = [ad.get("detail_address") or ad.get("address"), ad.get("ward_name"), ad.get("area_name"), ad.get("region_name")]
+    return {
+        "source": CHOTOT,
+        "source_id": list_id,
+        "source_url": f"{CHOTOT_BASE}/{list_id}.htm" if list_id else None,
+        "title": _text(ad.get("subject")),
+        "company": _text(ad.get("company_name")),
+        "salary_text": _text(ad.get("salary_text"), ad.get("price_string")),
+        "address": ", ".join(p for p in (_text(x) for x in parts) if p),
+        "body": str(ad.get("body") or "").strip(),
+    }
+
+
+def body_contact(rec: dict) -> str:
+    """고용주가 본문에 직접 적은 휴대폰 번호(첫 번째). 로그인 칸(phone·contact)은 읽지 않는다. 없으면 ''."""
+    phones = extract_phones(rec.get("body") or "")
+    return phones[0] if phones else ""
+
+
+# ---------- 등록 입구 변환·중복 키 ----------
+
+def dedup_key(rec: dict) -> tuple[str, str]:
+    """같은 공고 판정 키 = (원문 식별자, 정규화 주소) 쌍(CLAUDE.md 「지점별 독립 공고」). 식별자만으로 같은 공고로 보지 않는다."""
+    return (f"{rec.get('source')}:{rec.get('source_id')}", ascii_key(rec.get("address")))
+
+
+def to_ingest_job(rec: dict) -> dict:
+    """ingest_gateway.ingest_job에 넘길 job. DB 저장은 하지 않는다(호출하는 쪽이 정함)."""
+    extras = [rec.get("company"), rec.get("salary_text"), rec.get("address")]
+    job = {
+        "title": rec["title"],
+        "company": rec.get("company") or "",
+        "description": rec.get("body") or "",
+        "source": rec["source"],
+        "source_id": rec["source_id"],
+        "source_url": rec.get("source_url"),
+        "origin": "crawler",
+        "employer_phone": body_contact(rec) or None,
+        **source_fields(rec["title"], rec.get("body"), extras),
+    }
+    if not rec.get("company"):
+        job["_company_from_text"] = True
+    if rec.get("address"):
+        job["location"] = rec["address"]
+        job["work_locations"] = [{"raw_address": rec["address"]}]
+    return job
+
+
+def route_job(rec: dict) -> tuple[str, str]:
+    """('ingest', '') 또는 ('hold_review', 사유). 연락처 없음은 부적합이 아니라 공개 불가 사유 → 영구 제외하지 않고 보류함에 비공개 보존.
+    제목·식별자가 없으면 같은 공고 판정이 안 되므로 등록하지 않고 보류한다."""
+    if not rec.get("source_id") or not rec.get("title"):
+        return ROUTE_HOLD_REVIEW, HOLD_NO_SOURCE_ID
+    if not body_contact(rec):
+        return ROUTE_HOLD_REVIEW, HOLD_NO_CONTACT
+    return ROUTE_INGEST, ""
+
+
+def dedupe(records: list[dict]) -> list[dict]:
+    """같은 (원문 식별자, 정규화 주소) 쌍은 첫 줄만. 같은 글의 다른 지점은 서로 다른 공고로 남긴다."""
+    seen: set = set()
+    out = []
+    for r in records:
+        k = dedup_key(r)
+        if k not in seen:
+            seen.add(k)
+            out.append(r)
+    return out
