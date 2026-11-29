@@ -10,7 +10,6 @@ alter table public.application_notes enable row level security;
 revoke all on public.application_notes from public, anon, authenticated;
 grant select, insert, update, delete on public.application_notes to authenticated;
 
-drop policy if exists application_notes_employer on public.application_notes;
 create policy application_notes_employer on public.application_notes for all to authenticated
   using (exists (select 1 from public.applications a where a.id = application_notes.application_id and a.employer_id = auth.uid()))
   with check (exists (select 1 from public.applications a where a.id = application_notes.application_id and a.employer_id = auth.uid()));
@@ -20,6 +19,5 @@ create or replace function public.application_notes_touch() returns trigger
 language plpgsql set search_path = pg_catalog as $$
 begin new.updated_at := now(); return new; end $$;
 revoke all on function public.application_notes_touch() from public, anon, authenticated;
-drop trigger if exists trg_application_notes_touch on public.application_notes;
 create trigger trg_application_notes_touch before insert or update on public.application_notes
   for each row execute function public.application_notes_touch();
