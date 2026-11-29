@@ -1654,10 +1654,24 @@ REGION_WORDS_BY_LIST = {
 }
 
 
+# 시험 수집(Lee 2026-11-29 "검색어·조건을 바꿔가며"): 같은 사이트 검색 주소(브랜드 검색과 같은 형식)이면 목록에 없는 키워드도 --only-category-url로 받는다.
+# 이 시험 검색은 박닌·박장 공고를 찾는 것이라 같은 지역 거르기(기본 지역 단어)를 거친다. CATEGORY_URLS에 이미 있는 검색(브랜드 검색 등)은 그대로.
+SEARCH_URL_RE = re.compile(r"^https://vieclam24h\.vn/tim-kiem-viec-lam-nhanh\?q=[A-Za-z0-9%+._-]{1,160}$")
+DEFAULT_REGION_WORDS = ("Bắc Ninh", "Bắc Giang")
+
+
+def region_words_for(url: str) -> tuple[str, ...] | None:
+    if url in REGION_WORDS_BY_LIST:
+        return REGION_WORDS_BY_LIST[url]
+    if url not in CATEGORY_URLS and SEARCH_URL_RE.match(url or ""):
+        return DEFAULT_REGION_WORDS
+    return None
+
+
 def region_cards(url: str, raw: list[dict]) -> list[dict]:
     """지역 목록 주소는 카드의 지역(location)이 그 지역인 것만 남긴다 — 목록 화면이 전국 공고를 섞어 돌려주기 때문(2026-11-29).
-    REGION_WORDS_BY_LIST에 없는 목록은 그대로. 지역이 카드에 안 보이는 글은 지역 확인이 안 되므로 지역 목록에서는 뺀다."""
-    words = REGION_WORDS_BY_LIST.get(url)
+    지역 단어가 없는 목록은 그대로. 지역이 카드에 안 보이는 글은 지역 확인이 안 되므로 지역 목록에서는 뺀다."""
+    words = region_words_for(url)
     if not words:
         return raw
     return [j for j in raw if any(w in (j.get("location") or "") for w in words)]
@@ -1712,7 +1726,7 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
                 break
             raw = await crawl_category(page, cat_url)
             page_empty = not raw  # 지역 거르기 전 기준 — 지역 일치 0건을 목록 접근 실패(listing_failure)로 세지 않는다
-            if cat_url in REGION_WORDS_BY_LIST:
+            if region_words_for(cat_url):
                 before = len(raw)
                 print(f"    목록 지역 분포: {location_histogram(raw)}")
                 raw = region_cards(cat_url, raw)
@@ -3250,8 +3264,8 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
     if args.only_category_url:
         if not args.confirm_full_crawl or args.site != "vieclam24h":
             raise SystemExit("--only-category-url은 --confirm-full-crawl(vieclam24h) 표본 수집에서만 쓸 수 있습니다. 중단합니다.")
-        if args.only_category_url not in CATEGORY_URLS:
-            raise SystemExit("--only-category-url은 CATEGORY_URLS에 이미 있는 목록 주소만 받습니다. 중단합니다.")
+        if args.only_category_url not in CATEGORY_URLS and not SEARCH_URL_RE.match(args.only_category_url):
+            raise SystemExit("--only-category-url은 CATEGORY_URLS에 이미 있는 목록 주소 또는 vieclam24h 검색 주소(tim-kiem-viec-lam-nhanh?q=…)만 받습니다. 중단합니다.")
 
     # 전체 수집 확인을 다른 실행 모드에 섞어도 승인으로 취급하지 않는다.
     # 여러 대상 모드를 지정했을 때 기존 우선순위로 하나가 조용히 실행되는 것도 차단한다.
