@@ -1508,6 +1508,21 @@ def test_group_candidates_by_core_location_plain_address_region_suffix() -> None
     assert_equal(representative["text"], "45 Trần Mai Ninh, Tân Bình, TP.HCM", "tied specificity -> shorter (no trailing tag) variant wins as tie-break")
 
 
+def test_group_candidates_merges_when_region_tag_contains_thanh_pho() -> None:
+    """Lee 2026-11-29 실제 공고(vieclam24h 박닌 검색 시험, 같은 VSIP 공장에 모집지역 라벨만 5개): 라벨 하나가 "Thành phố Bắc Giang"을
+    품고 있어 낱말 "phố"(거리)로 오인돼 그 후보만 따로 한 그룹이 됐고 공고가 같은 공장 2곳으로 갈라졌다. "Thành phố"는 도시 이름이지 거리가 아니다.
+    진짜 거리 "Phố Huế"는 그대로 신호로 본다."""
+    base = "Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh"
+    candidates = [
+        {"text": base + ", Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)", "region_prefix": "Bắc Ninh"},
+        {"text": base + ", Phường Cầu Giấy (Quận Cầu Giấy, Hà Nội cũ)", "region_prefix": "Hà Nội"},
+        {"text": base + ", Phường Bắc Giang (Thành phố Bắc Giang | Huyện Yên Dũng, Bắc Giang cũ)", "region_prefix": "Bắc Ninh"},
+    ]
+    assert_equal(len(_group_candidates_by_core_location(candidates)), 1, "same factory with only recruitment-region tags must be 1 group")
+    assert_equal(_segment_has_specific_place_signal("Phường Bắc Giang (Thành phố Bắc Giang | Huyện Yên Dũng"), False, "thành phố is a city, not a street")
+    assert_equal(_segment_has_specific_place_signal("Phố Huế"), True, "a real street name is still a signal")
+
+
 def test_group_candidates_by_core_location_does_not_merge_different_places() -> None:
     """서로 다른 시설명, 서로 다른 번지, 또는 같은 KCN 안의 서로 다른
     lot·도로·공장은 절대 하나로 묶이면 안 된다 — 우연히 같은 거리/단지 이름을
@@ -2207,6 +2222,7 @@ def main() -> int:
         test_strip_recruitment_region_suffix_kcn_real_case,
         test_group_candidates_by_core_location_kcn_facility_dedup,
         test_group_candidates_by_core_location_plain_address_region_suffix,
+        test_group_candidates_merges_when_region_tag_contains_thanh_pho,
         test_group_candidates_by_core_location_does_not_merge_different_places,
         test_segment_has_specific_place_signal_ignores_digits_inside_brand_names,
         test_strip_recruitment_region_suffix_never_collapses_pure_region_only_text_to_shared_filler,

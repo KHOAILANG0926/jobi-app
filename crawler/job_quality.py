@@ -616,7 +616,7 @@ CRAWLER_VERSION = "2026-09-03.address-pipeline-v1"
 _SPECIFIC_PLACE_SIGNAL_RE = re.compile(
     r"\d"
     r"|\bkcn\b|\bccn\b|\bkhu công nghiệp\b|\bcụm công nghiệp\b|\bcụm\s+cn\b"
-    r"|\bđường\b|\bphố\b|\bngõ\b|\bhẻm\b|\bngách\b"
+    r"|\bđường\b|(?<!thành )\bphố\b|\bngõ\b|\bhẻm\b|\bngách\b"
     r"|\btòa nhà\b|\bplaza\b|\btower\b|\bbuilding\b|\bcao ốc\b"
     r"|\blô\b|\bkhu đô thị\b|\bkđt\b|\btrung tâm\b|\bcenter\b",
     re.IGNORECASE,
