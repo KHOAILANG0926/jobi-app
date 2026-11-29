@@ -544,8 +544,3 @@ body {
 .app-bizapp__noteedit { display: grid; gap: 6px; margin-top: 6px; }
 .app-bizapp__noteedit textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; resize: vertical; }
 .app-bizapp__noteedit > div { display: flex; gap: 12px; align-items: center; }
-
-/* 지도 화면의 내 위치(대표 시안 C, 2026-11-29): 파란 원 안의 흰 화살표. 앱 지도 화면에만 적용(웹·map.css 복사본은 그대로).
-   내 위치(파랑)만 바꾸고, 위치를 못 얻어 지역 중심을 쓰는 회색 기준점은 기존 점을 유지한다. 방향 센서는 쓰지 않아 부채꼴은 없다. */
-.app-mapscreen .hme-map__origin[style*="37, 99, 235"] { width: 34px; height: 34px; border-width: 3px; box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
-.app-mapscreen .hme-map__origin[style*="37, 99, 235"]::after { content: ""; position: absolute; inset: 0; background: #fff; clip-path: polygon(50% 20%, 74% 74%, 50% 62%, 26% 74%); }
