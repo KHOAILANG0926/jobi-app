@@ -1,0 +1,114 @@
+[
+  {
+    "device": "iphone",
+    "name": "compare",
+    "path": "/design-compare/",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 721,
+    "wide": [
+      "div.absolute.z-[999999999] 7px",
+      "svg 7px"
+    ],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "home",
+    "path": "/app/",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 721,
+    "wide": [
+      "div.absolute.z-[999999999] 7px",
+      "svg 7px"
+    ],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "map",
+    "path": "/app/ban-do",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 721,
+    "wide": [
+      "div.absolute.z-[999999999] 7px",
+      "svg 7px"
+    ],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "brands",
+    "path": "/app/danh-sach/thuong-hieu",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 721,
+    "wide": [
+      "div.absolute.z-[999999999] 7px",
+      "svg 7px"
+    ],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "compare",
+    "path": "/design-compare/",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 740,
+    "wide": [
+      "div.absolute.z-[999999999] 7px",
+      "svg 7px"
+    ],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "home",
+    "path": "/app/",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 740,
+    "wide": [
+      "div.absolute.z-[999999999] 7px",
+      "svg 7px"
+    ],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "map",
+    "path": "/app/ban-do",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 740,
+    "wide": [
+      "div.absolute.z-[999999999] 7px",
+      "svg 7px"
+    ],
+    "smallText": 0,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "brands",
+    "path": "/app/danh-sach/thuong-hieu",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 740,
+    "wide": [
+      "div.absolute.z-[999999999] 7px",
+      "svg 7px"
+    ],
+    "smallText": 0,
+    "errors": []
+  }
+]
