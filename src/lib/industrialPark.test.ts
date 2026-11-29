@@ -86,4 +86,7 @@ assert(id('KCN YÊN PHONG', 'Xã Tam Đa, Huyện Yên Phong') === undefined && 
 assert(id('Nhà máy Quế Võ III, Bắc Ninh') === 'que-vo-3' && id('ADTEK – Nhà máy Quế Võ 3 (Bắc Ninh)') === 'que-vo-3', 'Nhà máy Quế Võ III = KCN Quế Võ III')
 assert(id('Nhà máy Samsung, Yên Phong') === undefined && id('Nhà máy sản xuất linh kiện, Bắc Ninh') === undefined, 'factory named after a company is not a park')
 
+assert(id('Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh') === 'vsip-bac-ninh' && id('Khu đô thị và Dịch vụ VSIP Bắc Ninh, Từ Sơn') === 'vsip-bac-ninh', '"Khu đô thị & Dịch vụ VSIP Bắc Ninh" (공고 사이트의 VSIP 단지 이름, 2026-11-29) = VSIP Bắc Ninh')
+assert(id('Khu đô thị & Dịch vụ ABC, phường Từ Sơn, Bắc Ninh') === undefined && id('Khu đô thị & Dịch vụ, phường Từ Sơn, Bắc Ninh') === undefined, '표에 없는 이름의 도시구역은 공단이 아니다')
+
 console.log('industrialPark.test.ts: all assertions passed')
