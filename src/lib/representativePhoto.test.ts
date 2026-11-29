@@ -1,4 +1,4 @@
-import { photoCategory, jobPhotoUrl, industryPhotoUrl, managedPhoto, managedPhotoKind, isAiPhoto, photoEnvironment } from './cardPhoto.ts'
+import { assignManagedId, photoManifestData, jobPhotoInputs, photoCategory, jobPhotoUrl, industryPhotoUrl, managedPhoto, managedPhotoKind, isAiPhoto, photoEnvironment } from './cardPhoto.ts'
 import { detailLook } from './albamonTemplate.ts'
 import { jobRoleInfo } from './jobRoles.ts'
 import { rowToJob } from './jobRows.ts'
@@ -25,8 +25,8 @@ for (const assigned of ['ordering_noodle_restaurant_001', 'serving_pho_001']) {
   eq(detailLook(photoCategory(yagami), 6337, null, 'MỲ CAY YAGAMI', 'MỲ CAY YAGAMI ' + D6337, null, yagami.primaryRoleCode, assigned).photo, jobPhotoUrl({ ...yagami, representativeImageId: assigned }), '6337 detail = same picture as the card when assigned (' + assigned + ')')
 }
 // 가전 마트의 배송·운전·판매 복수 직무 → 직무들을 포괄하는 근무환경(가전 매장).
-eq(photoCategory(mediamart), 'quan_ly_ban_hang', '5994 environment covers delivery+sales roles')
-eq(jobPhotoUrl(mediamart), '/images/industry/ban_hang_dien_may.jpg', '5994 card = electronics store')
+eq(photoCategory(mediamart), 'lai_xe_giao_hang', '5994 role-first: delivery group has an appliance-delivery picture for the primary role + environment')
+eq(jobPhotoUrl(mediamart), '/images/industry/delivery_appliances/delivery_appliances_001.webp', '5994 card = appliance delivery picture')
 // 단일 직무 경비원 → 경비 직무 사진이 아직 없으므로 서비스 업종의 미용실·청소기 사진을 쓰지 않고 기본 사진.
 eq(jobPhotoUrl(guard), '/images/industry/khac.jpg', '5368 guard: no salon, no vacuum')
 eq(detailLook(photoCategory(guard), 5368, null, 'x', 'x', null, guard.primaryRoleCode).photo, '/images/industry/khac.jpg', '5368 detail same as card')
@@ -67,4 +67,13 @@ const stored = rowToJob({ id: 9001, title: 'Tuyển bảo vệ', company: 'Công
 eq(stored.representativeImageId, 'dich_vu-salon-002', 'rowToJob maps representative_image_id')
 eq(jobPhotoUrl(stored), '/images/template/04b-dich-vu.jpg', 'stored assignment wins over the computed pick')
 eq(rowToJob({ id: 9002, title: 't', company: 'c', category: 'dich_vu', occupation_code: '540', description: 'd' }).representativeImageId, undefined, 'null column = not assigned')
+// 고정 배정기도 같은 입력(jobPhotoInputs)을 쓰므로 5994 유형은 이제 배정 후보가 있다(이미 배정된 공고는 assignedId가 그대로 이긴다).
+const mi = jobPhotoInputs(mediamart)
+eq(assignManagedId(photoManifestData, new Map(), mi.category, mi.roleCode, mi.env), 'delivery_appliances_001', 'assigner finds the appliance delivery picture')
+// 일반 사례: 직무 중심 — 복수 직무 매장 공고라도 대표 직무·환경에 맞는 사진이 목록에 없으면 기존처럼 근무환경 업종(매장).
+eq(photoCategory({ category: 'lai_xe_giao_hang', company: 'Siêu thị điện máy X', title: 'Tuyển nhân viên', description: 'bán hàng, lái xe', occupationCode: '8322', roleCodes: ['8322', '5223'], primaryRoleCode: '8322' }), 'quan_ly_ban_hang', 'no photo for the primary role → environment group')
+// 공장 판정이 가게 낱말보다 먼저: 공장 글의 가게 종류 낱말(điện thoại)이 매장 환경으로 읽히지 않는다. 매장 글은 그대로 매장.
+eq(photoEnvironment('Tuyển công nhân lắp ráp phụ kiện điện thoại KCN Yên Phong', 'Công ty TNHH phụ kiện điện thoại KCN Yên Phong'), 'nha_may', 'phone-parts factory in an industrial park is a factory')
+eq(photoEnvironment('Tuyển công nhân linh kiện điện thoại', 'Nhà máy linh kiện điện thoại ABC'), 'nha_may', 'factory word in the name beats the shop word')
+eq(photoEnvironment('Cửa hàng điện thoại Hoàng Hà tuyển nhân viên', 'Cửa hàng điện thoại Hoàng Hà'), 'ban_hang_dien_thoai', 'phone store stays a store')
 console.log('representativePhoto: role-first selection checks passed')
