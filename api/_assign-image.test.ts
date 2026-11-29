@@ -49,4 +49,13 @@ eq(rows.slice(0, 4).map((r) => r.representative_image_id), ['g-guard-001', 'g-gu
 rows.push(guard(6))
 await assignRepresentativeImages(client, { manifest: more, log: quiet })
 eq(rows[5].representative_image_id, 'g-guard-000', 'new job takes the least used (newly added) image')
-console.log('assign-image: sequential, fixed and add-safe assignment checks passed')
+// dry-run: 쓰기 없이 배정 예정·후보 없는 곳만 알려 준다(대표 2026-11-29). 실제 배정과 같은 계산이어야 한다.
+const dryRows = [guard(11), guard(12), other(13)]
+const dryClient = fakeClient(dryRows)
+const dry = await assignRepresentativeImages(dryClient, { manifest, log: quiet, dryRun: true })
+eq(dryClient.updates, [], 'dry-run never writes')
+eq(dryRows.map((r) => r.representative_image_id), [null, null, null], 'dry-run leaves ids empty')
+eq([dry.planned, dry.noCandidate, dry.shortage], [2, 1, { 'van_phong/-': 1 }], 'dry-run counts and shortage by category/env')
+const real = await assignRepresentativeImages(fakeClient([guard(21), guard(22), other(23)]), { manifest, log: quiet })
+eq(real.assigned, dry.planned, 'dry-run plan equals what a real run assigns')
+console.log('assign-image: sequential, fixed, add-safe and dry-run assignment checks passed')

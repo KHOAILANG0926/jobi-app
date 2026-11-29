@@ -7,14 +7,17 @@ import { jobRoleInfo } from '../../src/lib/jobRoles.ts'
 import { stripSourceTags } from '../../src/lib/sourceTag.ts'
 import { autoScope } from '../ops/auto-cutoff.mjs'
 
-export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData } = {}) {
+// dryRun(대표 2026-11-29 "운영 DB 변경 전 dry-run"): 쓰기 없이 같은 계산으로 배정 예정·이미지별 사용 수·후보 없는 업종/환경(= 사진 공급이 필요한 곳)만 기록한다.
+// 켜는 법: 옵션 dryRun 또는 환경 변수 ASSIGN_DRY_RUN=1. 평소 실행(쓰기)은 그대로다.
+export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData, dryRun = process.env.ASSIGN_DRY_RUN === '1' } = {}) {
   const usage = new Map((await client.query('select representative_image_id as id, count(*)::int as n from public.local_jobs where representative_image_id is not null group by 1')).rows.map((r) => [r.id, Number(r.n)]))
   const { rows } = await client.query(`
     select id, title, company, category, subcategory, occupation_code, description
     from public.local_jobs
     where representative_image_id is null and not admin_hidden and ${autoScope()}
     order by id`)
-  let set = 0, noCandidate = 0, missed = 0
+  let set = 0, noCandidate = 0, missed = 0, planned = 0
+  const shortage = new Map() // 후보가 없는 '업종/환경' → 공고 수(사진을 더 넣어야 하는 곳)
   for (const j of rows) {
     // 화면(jobRows.parseDescription)과 같은 설명 — 출처 표시 글자만 뗀다(jobRows는 브라우저 연결을 끌어와 Node 도구가 못 쓴다).
     const raw = j.description ?? ''
@@ -22,12 +25,27 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     const info = jobRoleInfo({ description, occupationCode: j.occupation_code || undefined })
     const input = jobPhotoInputs({ category: j.category, subcategory: j.subcategory, company: j.company, title: j.title, description, occupationCode: j.occupation_code || undefined, ...info })
     const id = assignManagedId(manifest, usage, input.category, input.roleCode, input.env)
-    if (!id) { noCandidate++; continue }
+    if (!id) {
+      noCandidate++
+      const key = `${input.category ?? '-'}/${input.env ?? '-'}`
+      shortage.set(key, (shortage.get(key) ?? 0) + 1)
+      continue
+    }
+    if (dryRun) { usage.set(id, (usage.get(id) ?? 0) + 1); planned++; log(`[dry-run] #${j.id} 배정 예정: ${id}`); continue }
     // 이미 다른 실행이 정했으면(null 아님) 덮어쓰지 않는다.
     const w = await client.query('update public.local_jobs set representative_image_id = $2 where id = $1 and representative_image_id is null', [j.id, id])
     if (w.rowCount) { usage.set(id, (usage.get(id) ?? 0) + 1); set++; log(`#${j.id} 대표 이미지 배정: ${id}`) } else missed++
   }
+  const shortageText = [...shortage].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}건`).join(', ')
+  if (dryRun) {
+    const perImage = [...usage].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join(', ')
+    log(`[dry-run] 대표 이미지 배정: 대상 ${rows.length}건 · 배정 예정 ${planned}건 · 배정할 이미지 없음 ${noCandidate}건 (쓰기 없음)`)
+    log(`[dry-run] 배정 뒤 이미지별 사용 수: ${perImage || '없음'}`)
+    log(`[dry-run] 사진 공급이 필요한 곳(업종/환경): ${shortageText || '없음'}`)
+    return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage) }
+  }
   log(`대표 이미지 배정: 대상 ${rows.length}건 · 배정 ${set}건 · 배정할 이미지 없음 ${noCandidate}건 · 이미 정해져 건너뜀 ${missed}건`)
+  if (shortageText) log(`배정할 이미지가 없는 곳(업종/환경): ${shortageText}`)
   return { targets: rows.length, assigned: set }
 }
 
