@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useState, lazy, Suspense } from 'react'
+import { Fragment, useEffect, useMemo, lazy, Suspense } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bookmark, BookmarkCheck, ChevronLeft, MapPin, MessageCircle, Phone, Bus, BedDouble, Utensils, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing } from 'lucide-react'
+import { Bookmark, BookmarkCheck, ChevronLeft, MapPin, MessageCircle, Phone, Share2, Bus, BedDouble, Utensils, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing } from 'lucide-react'
 import { useBrandsOptional } from '../../context/BrandsContext'
 import { useJobs } from '../../context/JobsContext'
 import { jobPhotoUrl } from '../../lib/cardPhoto'
@@ -21,6 +21,9 @@ import DetailRich from './DetailRich'
 // 지도 부품은 웹 것을 그대로 쓴다(허용 목록). 지도 라이브러리가 커서 상세 지도 구역이 보일 때 처음 불러온다.
 const JobVietMap = lazy(() => import('../../components/JobVietMap'))
 const BENEFIT_ICONS = { bus: Bus, dorm: BedDouble, meal: Utensils, attendance: CalendarCheck, housing: House, fuel: Fuel, performance: ChartNoAxesColumnIncreasing } as const
+
+// 시안 d5: 길찾기 줄은 'Chỉ đường · Google Maps' (기존 길찾기 링크·주소 단계는 그대로, 표시 글자만 맞춘다)
+const dirLabel = (label: string) => (label.trim() === 'Chỉ đường' ? 'Chỉ đường · Google Maps' : label)
 
 function Row({ row }: { row: DetailRow }) {
   return (
@@ -51,7 +54,6 @@ export default function DetailScreen() {
   const apply = useAppApply()
   const job = jobs.find((j) => j.id === id)
   const model = useMemo(() => (job ? buildDetailModel(job) : null), [job])
-  const [tab, setTab] = useState<string>('conditions')
   useEffect(() => { if (job) recordJobView(job.id) }, [job])
   useEffect(() => { window.scrollTo(0, 0) }, [id])
 
@@ -78,13 +80,15 @@ export default function DetailScreen() {
   const extraImages = (job.images ?? []).map(jobImagePublicUrl).filter((u): u is string => !!u)
   const hasConditions = model.conditionColumns.flat().length > 0 // PC 전용 행을 뺀 휴대폰 행 기준(웹도 휴대폰에서 그 행만으로 판단)
   const showDescription = model.sections.length > 0 || extraImages.length > 0
-  const go = (key: string, sectionId: string) => { setTab(key); document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  // 시안 d5: 위쪽 공유 아이콘 — 기기 공유창(Web Share)이 있으면 그것을, 없으면 주소 복사
+  const share = () => { const url = window.location.href; if (navigator.share) { void navigator.share({ title: job.title, url }).catch(() => {}) } else { void navigator.clipboard?.writeText(url) } }
 
   return (
     <div className="app-page app-detail" data-testid="app-detail" data-job-id={job.id}>
       <header className="app-pagebar">
         <button type="button" className="app-icon-btn" aria-label="Quay lại" onClick={() => navigate(-1)}><ChevronLeft size={24} aria-hidden /></button>
         <h1 className="app-pagebar__title">Chi tiết việc làm</h1>
+        <button type="button" className="app-icon-btn" aria-label="Chia sẻ tin" onClick={share}><Share2 size={20} aria-hidden /></button>
         <button type="button" className="app-icon-btn" aria-label={isSaved ? 'Bỏ lưu tin' : 'Lưu tin'} aria-pressed={isSaved} onClick={() => saved.toggle(job.id)}>{isSaved ? <BookmarkCheck size={22} aria-hidden /> : <Bookmark size={22} aria-hidden />}</button>
       </header>
 
@@ -114,10 +118,6 @@ export default function DetailScreen() {
         <p className="app-dcard__meta">{model.address && <span><MapPin size={13} aria-hidden />{model.address}</span>}<span>Ngày đăng: {model.posted} · Hạn nộp: {model.deadline}</span></p>
       </section>
 
-      <nav className="app-dtabs" aria-label="Các phần của tin tuyển dụng">
-        {model.tabs.filter((t) => t.key !== 'description' || showDescription).map((t) => <button key={t.key} type="button" className={tab === t.key ? 'app-on' : ''} aria-current={tab === t.key ? 'true' : undefined} onClick={() => go(t.key, t.sectionId)}>{t.label}</button>)}
-      </nav>
-
       {hasConditions && (
         <section id="app-sec-conditions" className="app-dsec"><h2>{JOB_SECTION_LABELS.conditions}</h2>
           <dl className="app-box app-info">{model.conditionColumns.flat().map((r) => <Row key={r.key} row={r} />)}</dl>
@@ -130,27 +130,27 @@ export default function DetailScreen() {
       )}
 
       <section id="app-sec-location" className="app-dsec"><h2>{JOB_SECTION_LABELS.location}</h2>
-        {addresses.map((addr, i) => (
-          <div className="app-addr" key={i}><MapPin size={15} aria-hidden /><span>{addr}</span><button type="button" onClick={() => { void navigator.clipboard?.writeText(addr) }}>Sao chép</button></div>
-        ))}
         <div className="app-box app-map-box">
+          {addresses.map((addr, i) => (
+            <div className="app-addr" key={i}><MapPin size={15} aria-hidden /><span>{addr}</span><button type="button" onClick={() => { void navigator.clipboard?.writeText(addr) }}>Sao chép</button></div>
+          ))}
           {mapLocations.source === 'pending' && !hasMapPoints
             ? <p className="app-map-note" role="status">Đang xác minh khu vực theo địa chỉ trong tin gốc.</p>
             : hasMapPoints && (
               <>
+                <p className={'app-map-note' + (displayPoints.some((p) => p.kind === 'exact' && p.precise) ? ' app-map-note--ok' : '')}>{mapPointAccuracyNote(displayPoints)}</p>
                 <Suspense fallback={<p className="app-map-note" role="status">Đang tải bản đồ…</p>}>
                   <JobVietMap lat={displayPoints[0].lat} lng={displayPoints[0].lng} title={job.title} zoom={mapLocations.zoom} height={240}
                     markers={displayPoints.map((p) => ({ ...p, jobId: job.id, label: `${p.label || job.title} · ${LOCATION_LABELS[p.kind === 'exact' && !p.precise ? 'area' : p.kind ?? 'area']}` }))}
                     directions={mapDirections} />
                 </Suspense>
-                <p className="app-map-note">{mapPointAccuracyNote(displayPoints)}</p>
               </>
             )}
-          {plan.tier === 'approved' && <div className="app-map-links">{plan.links.map((l) => <a key={l.href} className="app-map-dir" href={l.href} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}</div>}
-          {plan.tier === 'gate' && <div className="app-map-links"><a className="app-map-dir" href={plan.link.href} target="_blank" rel="noopener noreferrer">{plan.link.label} ↗</a>{plan.note && <p className="app-map-note">{plan.note}</p>}</div>}
+          {plan.tier === 'approved' && <div className="app-map-links">{plan.links.map((l) => <a key={l.href} className="app-map-dir" href={l.href} target="_blank" rel="noopener noreferrer"><span><MapPin size={15} aria-hidden />{dirLabel(l.label)}</span><span className="app-map-dir__go" aria-hidden>↗</span></a>)}</div>}
+          {plan.tier === 'gate' && <div className="app-map-links"><a className="app-map-dir" href={plan.link.href} target="_blank" rel="noopener noreferrer"><span><MapPin size={15} aria-hidden />{dirLabel(plan.link.label)}</span><span className="app-map-dir__go" aria-hidden>↗</span></a>{plan.note && <p className="app-map-note">{plan.note}</p>}</div>}
           {plan.tier === 'address' && (
             <div className="app-map-links">
-              {plan.links.map((l) => <a key={l.href} className="app-map-dir" href={l.href} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}
+              {plan.links.map((l) => <a key={l.href} className="app-map-dir" href={l.href} target="_blank" rel="noopener noreferrer"><span><MapPin size={15} aria-hidden />{dirLabel(l.label)}</span><span className="app-map-dir__go" aria-hidden>↗</span></a>)}
               {plan.call && !(contact.phone || contact.zalo) && <a className="app-map-dir" href={plan.call.href}>{DIRECTIONS_LABEL.call}</a>}
               <p className="app-map-note">{plan.note}</p>
             </div>

@@ -22,10 +22,10 @@ export default function HotAreas({ jobs, loading }: { jobs: Job[]; loading: bool
       {!loading && !resolving && hot.length === 0 && <p className="app-state">Chưa có khu vực nào có đủ vị trí đã xác minh. Hãy chọn khu vực để xem việc làm.</p>}
       {hot.length > 0 && (
         <ol className="app-hot">
-          {hot.map((a, i) => (
+          {hot.map((a) => (
             <li key={a.key}>
               <Link to="/danh-sach/khu-vuc" onClick={() => patch({ province: a.province, wards: a.ward ? [a.ward] : [] })}>
-                <b>{i + 1}</b><span>{a.label}</span><small>{a.count} tin</small>
+                <span>{a.label}</span><small>{a.count} tin</small>
               </Link>
             </li>
           ))}

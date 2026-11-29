@@ -19,6 +19,7 @@ import AppTopBar from '../ui/AppTopBar'
 import FilterRail from '../ui/FilterRail'
 import { useFilterSheets } from '../ui/useFilterSheets'
 import MiniMap from '../map/MiniMap'
+import { tidyCompany, tidySalary, tidyTitle } from '../ui/cardClean'
 import HotAreas from './HotAreas'
 
 // 메인 홈(V3 최종, 지도 B안). 순서: 상단바 → 한국 일자리 → 추천 → 지도(추천 바로 아래) → 바로가기 5개 → 필터 칩 → 브랜드 → 최신 목록.
@@ -28,10 +29,10 @@ function RecSummary({ job }: { job: Job }) {
   const parts = cardCompanyParts(job.company, shortArea(job.location))
   return (
     <Link to={`/viec-lam/${job.id}`} className="app-rec__item">
-      <span className="app-rec__company">{parts.name}{parts.place ? ` · ${parts.place}` : ''}</span>
-      <strong className="app-rec__title">{cardTitle(job.title, job.company)}</strong>
+      <span className="app-rec__company">{tidyCompany(parts.name)}{parts.place ? ` · ${parts.place}` : ''}</span>
+      <strong className="app-rec__title">{tidyTitle(cardTitle(job.title, job.company))}</strong>
       {salary && !salary.lines
-        ? <span className="app-rec__salary">{(salary.kind ?? 'other') !== 'other' && <span className="app-pay-tag">{PAY_LABELS[salary.kind ?? 'other']}</span>}<span className="app-pay-amount">{salary.text}</span></span>
+        ? <span className="app-rec__salary">{(salary.kind ?? 'other') !== 'other' && <span className="app-pay-tag">{PAY_LABELS[salary.kind ?? 'other']}</span>}<span className="app-pay-amount">{tidySalary(salary.text)}</span></span>
         : <span className="app-rec__salary app-rec__salary--note">{salary?.lines ? 'Lương theo vị trí — xem chi tiết' : 'Xem trong tin tuyển dụng'}</span>}
     </Link>
   )
