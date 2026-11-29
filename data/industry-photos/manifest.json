@@ -770,6 +770,150 @@
       "kind": "ai",
       "origin": "AI 생성 그림 — 전달 이미지 묶음(serving_pho, 직무 serving·환경 pho)",
       "sha256": "3e9dc82a91bc689c4fb13d8eef290410c88e21d190f942ad6fe45daad8545475"
+    },
+    {
+      "id": "serving_pho_003",
+      "file": "/images/industry/serving_pho/serving_pho_003.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang_pho",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(pho, 직무 serving·환경 pho)",
+      "sha256": "87b59095d3ce714eaec0232518018dc5b0642d3a82a616930a37fe878202fb0f"
+    },
+    {
+      "id": "serving_pho_004",
+      "file": "/images/industry/serving_pho/serving_pho_004.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang_pho",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(pho, 직무 serving·환경 pho)",
+      "sha256": "5c75b7bb8254240232ae2b963ae06395c24186757c173a2ff2df7e7c6ed4fcaa"
+    },
+    {
+      "id": "serving_restaurant_004",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_004.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "32e83f916d3d568b7a6c7a00cb1fe59164677c483badcd91ec720208f33f6fc5"
+    },
+    {
+      "id": "serving_restaurant_005",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_005.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "e8f2d194bad3a5aa90a7d679206c1085ca63daec928d74d201809d427a82b675"
+    },
+    {
+      "id": "serving_restaurant_006",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_006.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "894c6724b0db03fa2d52ca2028fc19a5becf269fef582d372a3331962f6487f0"
+    },
+    {
+      "id": "serving_restaurant_007",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_007.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "7e7d8d8f57fca9084a4acf811dc0978bc0ac30f211cd08021a10f4af45cf4844"
+    },
+    {
+      "id": "serving_restaurant_008",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_008.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "f231dd750fd72305abc459bd0df2b1c52fb8500e1f86281015f87b9b81fac971"
+    },
+    {
+      "id": "serving_restaurant_009",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_009.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "ff691f96191b6ec0cac048b32a71fed2afdb24092722fd5396094fcfc9da7b7f"
+    },
+    {
+      "id": "serving_restaurant_010",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_010.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "85396f7c8ec7c8a6a66032e4d961fb33d53502c7a3a8750d5be1f43334b7bf4e"
+    },
+    {
+      "id": "serving_restaurant_011",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_011.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "b4e0aa3866e769d7df72ffc9ec2254077a044de4eaa0d292a39df52655020adb"
+    },
+    {
+      "id": "serving_restaurant_012",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_012.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "ae16ffd8ad7613c0ab468d6a6eb76d4b7a14ba8a89f9e403a5436b8e0bd75d64"
+    },
+    {
+      "id": "serving_restaurant_013",
+      "file": "/images/industry/serving_restaurant/serving_restaurant_013.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "5131"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 serving·환경 restaurant)",
+      "sha256": "08e2eea8cd4837a01e422b13ee60743386b7f5444d31e1873632ec7f57049353"
     }
   ]
 }
