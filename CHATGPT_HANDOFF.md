@@ -1,12 +1,13 @@
-# HANDOFF — 2026-11-29 (Claude) · 이슈 #1223 앱 브랜드 상세 화면
+# HANDOFF — 2026-11-29 (Claude) · 이슈 #1225 인기 검색어 실제 집계
 ## 1. 현재 작업
-- 이슈 #1223: `/app`에서 브랜드를 누르면 열리는 브랜드 상세 화면(로고·이름·업종, 그 브랜드의 공개 공고 목록·건수, 공고 → 기존 앱 상세, 0건이면 빈 상태 안내). 앱 전용(`src/app/`), DB 변경 없음.
+- 이슈 #1225: 앱 검색 진입 화면의 '인기 검색어'를 업종 이름 대체에서 익명 검색어 집계(최근 7일·최소 5회)로 교체. 집계가 비면 기존 업종 이름 대체 유지.
+- (직전, 병합됨) 이슈 #1223 앱 브랜드 상세 화면(#1228) — 앱 전용, DB 변경 없음.
 ## 2. 변경 내용
-- 새 `src/app/brand/brandDetailModel.ts`(주소 키로 브랜드 찾기 + `jobMatchesBrand`로 공고·건수 계산), `BrandDetailScreen.tsx`(화면, 로고는 `brandImageUrl` 한 곳, 공고는 기존 `AppJobCard`), 시험 `brandDetailModel.test.ts`(가짜 브랜드·공고 픽스처).
-- `AppRoot.tsx`에 `/thuong-hieu/:key` 경로, `HomeScreen.tsx` 브랜드 칸이 새 화면으로 이동(「Xem tất cả」는 기존 목록 유지), `app.css`에 브랜드 머리 줄 스타일 4줄.
+- 앱: 새 `src/app/data/searchTermNormalize.ts`(정규화·1차 제외), `popularSearch.ts`(DB 함수 `record_search_term`·`top_search_terms` 호출, 실패는 조용히 무시), 시험 `popularSearch.test.ts`. `SearchScreen.tsx`가 검색 실행 때 기록하고 집계가 있으면 그것을 표시.
+- DB 초안: `supabase/pending/20261129000000_search_term_counts.sql`(표 2개 RLS·직접 접근 차단, 쓰기 함수 1회 +1·검색어 일 200·전체 일 20000 상한, 금지어·전화·이메일 형태 제외, 읽기 함수), 시험 `supabase/tests/search_term_counts.{local,_production_check}.sql`·`.pglite.test.mjs`.
 ## 3. 테스트 결과
-- 미실행: 이 실행에서는 샌드박스 스크립트(작업 폴더 밖)와 `npx tsc`·`node` 실행 권한이 거절되어 tsc·test·build를 하나도 돌리지 못했다. 통과로 보고하지 않는다 — 게시 단계·PR 필수 검사 결과가 기준.
+- 미실행: 샌드박스 스크립트(`/home/runner/work/_temp/trusted/...`)가 작업 폴더 밖이라 권한 거절 — tsc·test·build와 PGlite 시험(패키지 미설치) 모두 돌리지 못했다. 통과로 보고하지 않는다 — PR 필수 검사 결과가 기준.
 ## 4. 발견된 문제
-- `scripts/ops/app-smoke.mjs`(검사 스크립트)에 새 화면 연결과 `supabase/tests` 격리 스택 시험은 게시 단계가 거절하는 경로라 이번에 못 고쳤다. 사람 세션에서 `/app/thuong-hieu/<키>` 검사 추가 필요.
+- `supabase/migrations/`는 게시 단계가 거절하는 경로라 migration 파일을 못 만들었다. SQL은 `supabase/pending/`에 있고, 사람 세션에서 같은 이름으로 `migrations/`에 옮겨야 DB 변경이 적용된다(그 전에는 앱이 빈 집계로 보고 업종 이름 대체를 보여 준다). 격리 실제 스택 E2E(`supabase/tests/*.mjs`)·`app-smoke` 연결도 못 했다.
 ## 5. 다음 결정사항
-- 위 app-smoke 연결을 사람 세션(또는 Lee 승인)에서 할지 결정. 필수 규칙: CLAUDE.md·.claude/RULES_CORE.md 먼저, 운영 DB 직접 접근 금지, 승인된 화면 틀 변경 금지.
+- 대표(Lee) Approve + 사람 세션이 pending SQL을 migrations로 옮기고 PGlite·production_check를 돌릴지 결정(DB 구조 변경이라 Approve 대상). 필수 규칙: CLAUDE.md·.claude/RULES_CORE.md 먼저, 운영 DB 직접 접근 금지, 승인된 화면 틀 변경 금지.
