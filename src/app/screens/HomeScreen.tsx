@@ -19,6 +19,7 @@ import AppTopBar from '../ui/AppTopBar'
 import FilterRail from '../ui/FilterRail'
 import { useFilterSheets } from '../ui/useFilterSheets'
 import MiniMap from '../map/MiniMap'
+import HotAreas from './HotAreas'
 
 // 메인 홈(V3 최종, 지도 B안). 순서: 상단바 → 한국 일자리 → 추천 → 지도(추천 바로 아래) → 바로가기 5개 → 필터 칩 → 브랜드 → 최신 목록.
 // 급구 가로 섹션은 두지 않는다(대표 결정 2026-11-25). 모든 값은 기존 lib 함수·실제 공고에서 만든다.
@@ -91,6 +92,7 @@ export default function HomeScreen() {
         {SHORTCUTS.map(({ to, label, icon: Icon }) => <Link key={to} to={to}><span className="app-shortcuts__icon"><Icon size={24} aria-hidden /></span>{label}</Link>)}
       </nav>
       <FilterRail onOpen={sheets.openFilter} />
+      <HotAreas jobs={jobs} loading={jobsLoading} />
       {brandTiles.length > 0 && (
         <section className="app-section" aria-label="Thương hiệu tuyển dụng">
           <div className="app-section__head"><h2>Thương hiệu tuyển dụng</h2><Link to="/danh-sach/thuong-hieu">Xem tất cả<ChevronRight size={14} aria-hidden /></Link></div>
