@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from vieclam24h_login_probe import challenge_marker, classify_login_state, compare_rows, digits_summary, has_contact, id_kind, step_stop_marker
+from vieclam24h_login_probe import challenge_marker, classify_login_state, compare_rows, digits_summary, has_contact, id_kind, new_marker, step_stop_marker, STEP_STOP_MARKERS
 
 
 def eq(a, b, m):
@@ -31,4 +31,6 @@ eq(step_stop_marker("Nhập mật khẩu Đăng nhập"), "", "password step con
 eq(id_kind(" a@b.com\n"), "email", "email with pasted whitespace")
 eq(id_kind("0912 345 678"), "phone", "phone id")
 eq(id_kind("user name"), "other", "other id")
+eq(new_marker("điều khoản thông tin không chính xác", "điều khoản thông tin không chính xác nhập mật khẩu", STEP_STOP_MARKERS), "", "text already there is not a new stop")
+eq(new_marker("vui lòng nhập email", "email không chính xác", STEP_STOP_MARKERS), "không chính xác", "new error after step stops")
 print("vieclam24h_login_probe: login state / number redaction / before-after compare passed")

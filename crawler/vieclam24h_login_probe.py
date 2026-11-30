@@ -90,6 +90,19 @@ def compare_rows(before: dict, after: dict) -> dict:
     }
 
 
+async def dialog_text(page) -> str:
+    try:
+        return (await page.evaluate("() => [...document.querySelectorAll('[role=dialog], .modal')].map(d => d.innerText).join(' ')") or "").lower()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def new_marker(before: str, after: str, markers: tuple[str, ...]) -> str:
+    """단계 뒤 로그인 창에 새로 나타난 멈춤 낱말만(처음부터 있던 약관 글 등은 제외)."""
+    b, a = (before or "").lower(), (after or "").lower()
+    return next((m for m in markers if m in a and m not in b), "")
+
+
 async def dialog_hint(page, user: str, password: str) -> str:
     """멈춘 화면의 안내 글(로그인 창 안 글자만, 입력한 아이디·비밀번호는 ***로 가림, 160자)."""
     try:
@@ -129,36 +142,43 @@ async def login(page, user: str, password: str) -> str:
             await method.click(timeout=5000)
             await page.wait_for_timeout(2000)
     # 정상 로그인의 화면 전환: (이메일/아이디 입력 → Tiếp tục → 비밀번호 입력 → 로그인). 단계마다 화면을 보고 다음 입력으로 간다(최대 4단계).
-    # 인증 코드·OTP·캡차를 요구하는 화면이 나오면 우회하지 않고 멈춘다.
+    # 입력·버튼·안내 글은 로그인 창 안에서만 찾는다 — 창 밖 머리 줄 검색칸(type=text)에 아이디가 들어가거나, 페이지 다른 곳 글자를 오류로 읽지 않게(6차 실행 46483331911).
+    # 인증 코드·OTP·캡차를 요구하는 화면이 새로 나오면 우회하지 않고 멈춘다.
+    dlg = page.locator("[role=dialog], .modal").filter(has=page.locator("input")).last
     id_done = False
     for _ in range(4):
-        pw = page.locator("input[type=password]:visible").first
+        pw = dlg.locator("input[type=password]:visible").first
         if await pw.count():
+            before = await dialog_text(page)
             await pw.fill(password)
-            submit = page.get_by_role("button", name=re.compile(r"^(đăng nhập|tiếp tục|xác nhận)$", re.I)).first
+            submit = dlg.get_by_role("button", name=re.compile(r"^(đăng nhập|tiếp tục|xác nhận)$", re.I)).first
             if await submit.count():
                 await submit.click(timeout=5000)
             else:
-                await page.keyboard.press("Enter")
+                await pw.press("Enter")
             await page.wait_for_timeout(4500)
-            body = await page_text(page)
-            if challenge_marker(body):
-                return f"challenge:{challenge_marker(body)}"
-            state = classify_login_state(body)
-            return "ok" if state == "logged_in" else f"not_logged_in:{state}"
-        idf = page.locator("input[type=email]:visible, input[type=tel]:visible, input[type=text]:visible").first
+            new_mark = new_marker(before, await dialog_text(page), CHALLENGE_MARKERS)
+            if new_mark:
+                return f"challenge:{new_mark} | 화면: {await dialog_hint(page, user, password)}"
+            state = classify_login_state(await page_text(page))
+            return "ok" if state == "logged_in" else f"not_logged_in:{state} | 화면: {await dialog_hint(page, user, password)}"
+        idf = dlg.locator("input[type=email]:visible, input[type=tel]:visible, input[type=text]:visible").first
         if await idf.count() and not id_done:
+            before = await dialog_text(page)
             await idf.fill(user)
             id_done = True
-            nxt = page.get_by_role("button", name=re.compile(r"tiếp tục", re.I)).first
+            nxt = dlg.get_by_role("button", name=re.compile(r"tiếp tục", re.I)).first
             if await nxt.count():
                 await nxt.click(timeout=5000)
             else:
-                await page.keyboard.press("Enter")
-            await page.wait_for_timeout(3500)
-            body = await page_text(page)
-            if step_stop_marker(body):
-                return f"challenge:{step_stop_marker(body)} | 화면: {await dialog_hint(page, user, password)}"
+                await idf.press("Enter")
+            try:
+                await dlg.locator("input[type=password]").first.wait_for(state="visible", timeout=8000)
+            except Exception:  # noqa: BLE001 — 비밀번호 칸이 안 나오면 아래에서 새 안내 글을 본다
+                pass
+            new_mark = new_marker(before, await dialog_text(page), STEP_STOP_MARKERS)
+            if new_mark:
+                return f"challenge:{new_mark} | 화면: {await dialog_hint(page, user, password)}"
             continue
         break
     fields = await page.evaluate("""() => [...document.querySelectorAll('input')].filter(e => e.offsetParent !== null).map(e => e.type + (e.placeholder ? '(' + e.placeholder.slice(0, 20) + ')' : '')).slice(0, 6)""")
