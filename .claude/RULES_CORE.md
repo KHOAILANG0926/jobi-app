@@ -66,4 +66,4 @@
 - 회사 이름(11-07): src/lib/companyReader.ts 한 곳 → 글에 없으면 포스터 → 그래도 없으면 수집 안 함. 소개소는 그 이름 + 원래 '채용 형태' 칸(recruitment_type='agency') 한 칸에만 표시(같은 내용 칸 새로 만들지 않음), 수수료 소개소는 수집 안 함. 소개소끼리 중복 판정은 실제 근무 공장·공단(agency_workplace_key)까지 비교.
 
 ## 확정 정책 색인(Lee 11-29)
-- 정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions. `policy/repository-policies.json`이 정책 ID → 코드·시험·결정 이력·작업 큐 이슈를 잇는 색인(복사 아님). 새 확정 정책은 같은 PR에서 색인에 한 줄, 상태가 정상이 아니면 큐 이슈 필수·검증 없이 정상 금지. guarded 판정 코드는 회귀 시험과 같은 PR. 안내: `node scripts/ci/policy-context.mjs`.
+- 정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions. `policy/repository-policies.json`이 정책 ID → 코드·시험·결정 이력·큐 이슈를 잇는 색인(복사 아님, 새 확정 정책·새 `##` 절은 같은 PR에서 색인에 한 줄). 정상이 아니면 큐 이슈 필수·회귀 시험 변경 없이 정상 금지. 판정 코드(guarded)는 회귀 시험과 같은 PR, 위치·회사·연락처·보류·직업분류·급여 판정 코드는 PR 설명에 `- 정책 확인: P-ID — 확인한 내용`(검사가 붙여 넣을 글을 알려 줌). 안내: `node scripts/ci/policy-context.mjs`(작업 큐 착수에도 자동).
