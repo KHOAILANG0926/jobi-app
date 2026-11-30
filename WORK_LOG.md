@@ -1,3 +1,8 @@
+## 2026-11-30 밤 — #1171 블록화 규격서를 확정 결정에 맞춤(Claude)
+- 요청(Lee 11-30 후속 지시): blocks.md와 기존 합의의 불일치 수정, B0·구조 지문 확인 경로 조사, 크롤링 완료 여부 확인.
+- 변경: `docs/architecture/blocks.md`(06 FK 표기를 확정 결정대로 3표 재검토·알림 CASCADE 비대상, 소유 원칙 절 추가, B단계를 '확정 실행 항목이 아님·착수 조건 충족 시 개별 검토'로 정정), HANDOFF.
+- 검증 [직접 확인]: 문서 변경만. ops-run-sql 최근 12회에 schema-catalog-read 없음(마지막 지문 11-26), ops-run-sql·isolated-stack은 Lee 계정 수동 실행 전용(코드의 actor 조건).
+- 남은 문제: B0(Supabase 백업/PITR 확인)·구조 지문 재확인은 대표 조치. 크롤링 개선은 #1173(Draft)·#1306 열려 있어 미완료 — 보호 경로 변경 없음.
 ## 2026-11-30 — #1171 블록화 착수: 규격서·지도 타입·한국 경계(Claude)
 - 요청(Lee 11-30): 12블록 관리 규격서, 지도 타입 역방향 의존 제거, 한국 경계 정리, 읽기 전용 기준선. 크롤링 보호 경로는 변경 금지.
 - 변경: `docs/architecture/blocks.md` 신규, `src/types/homeMap.ts` 신규(MapPoint·HomeMapViewport), `HomeMapTypes.ts` 재수출, `mapR1.ts` import, `layers.test.ts` KNOWN 1건 삭제, `koreaJobFormat.koreaMapView`+시험, `KoreaJobDetail.tsx`가 jobCoords 대신 사용. 이전 HANDOFF 상단(#1268 P-BRANCH 크롤러 중복·격리 스냅샷)은 git 이력에 있다.
@@ -46,10 +51,4 @@
 - 변경: #1124 병합(자리 판정 crawl-slot.sh·조회 실패 닫힌 방향) / #1086 병합(54871b3, migrations-apply 45912997269·deploy-verify 45913293940 성공) / #1129(검증 저장 제목 분리)·#1130(위치 기억 운영 실증 조회) 대표 Approve 대기 / #1119 브랜치에 원문 전부 대조 시험 추가 / #1086 충돌 해소.
 - 검증 [직접 확인]: 보충 호출 2번은 서로 다른 자리(위치 0·10), 동시 호출은 진행 중 실행을 보고 건너뜀 / 검증 저장 45912439934(저장 2·숨김)·45913548456(저장 0) 공개 0 / 오늘 수집이 자리마다 한 번 더 돈 것은 병합 전 실행 제목에 위치가 없던 일회성.
 - 남은 것: #1130 실행(대표)·#1129 Approve·다음 예약 제목 확인(#1071)·Chợ Tốt/Muaban 수집기 없음(새 설계 필요)·지점별 8건 조회(대표).
-
-## 2026-11-26 — 우리 사업장 위치 기억(Claude): 같은 공장을 Google에 다시 묻지 않기
-- 요청(Lee 11-26 "진행하자"): Google로 확정된 위치도 회사 위치 기억으로 재사용, 성조·띄어쓰기·지역 꼬리만 다른 주소도 같은 사업장으로.
-- 변경: migration 20261126090000_location_site_memory(public.location_site_memory, 확정 줄만 읽기·same_site_address 재사용) / autoLocationResolver ⓪(기억 → Google·VietMap·Goong, 300m 넘게 어긋나면 안 씀, 원래 출처 유지) / auto-location-runtime siteMemory·로고 찾기 장소 번호 재사용 / CLAUDE.md 「공고 위치 확인 프로세스」5번 ①-2·RULES_CORE.
-- 검증 [직접 확인]: 로컬 PostgreSQL 16에서 CI 순서(fixture→reference→setup→migration→local→production_check→전후 대조 '변화 없음'), siteMemory.test·_logo-lookup.test·autoLocationResolver·googleQuotaCache·locationPrecheck·api 위치 시험, tsc.
-- 남은 것: 11-10 이전 Google 줄 출처 표시 정정(데이터 전환, dry-run 뒤 Lee 확인).
 
