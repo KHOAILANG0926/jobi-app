@@ -17,7 +17,13 @@ CHALLENGE_MARKERS = ("captcha", "mã otp", "nhập mã xác", "tài khoản bị
 LOGGED_OUT_MARKERS = ("đăng ký/đăng nhập", "đăng nhập/đăng ký")
 STATE_DIR = Path(os.environ.get("VIECLAM24H_STATE_DIR", str(Path.home() / "jobi-crawler-state" / "vieclam24h")))
 STATE_FILE = STATE_DIR / "storage_state.json"
-LIST_URL = "https://vieclam24h.vn/viec-lam-bac-ninh.html"
+# 기존 정기 수집이 쓰는 박닌·박장 목록 주소(CATEGORY_URLS·REGION_WORDS_BY_LIST와 같은 값) — 한 곳이 전국 공고를 돌려주면(#1242) 다음 주소로.
+LIST_URLS = (
+    "https://vieclam24h.vn/viec-lam-bac-ninh.html",
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Ninh",
+    "https://vieclam24h.vn/viec-lam-bac-giang.html",
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Giang",
+)
 MAX_CANDIDATES = 12  # 비로그인 확인을 이 수까지만(무한 훑기 없음)
 
 
@@ -94,14 +100,21 @@ async def login(page, user: str, password: str) -> str:
 
 
 async def run(limit: int) -> int:
-    from crawl_topcv import browser_page, crawl_category, fetch_job_detail, region_cards
+    from crawl_topcv import browser_page, crawl_category, fetch_job_detail, location_histogram, region_cards
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     user, password = os.environ.get("VIECLAM24H_ID", ""), os.environ.get("VIECLAM24H_PW", "")
     rows: list[dict] = []
     urls: list[str] = []
     async with browser_page() as page:
-        cards = region_cards(LIST_URL, await crawl_category(page, LIST_URL))
-        candidates = [c["href"] for c in cards][:MAX_CANDIDATES]
+        candidates: list[str] = []
+        for list_url in LIST_URLS:
+            raw = await crawl_category(page, list_url)
+            cards = region_cards(list_url, raw)
+            print(f"목록 {list_url.rsplit('/', 1)[-1][:40]}: 카드 {len(raw)}개 중 박닌·박장 {len(cards)}개 | 지역 분포: {location_histogram(raw)}")
+            candidates += [c["href"] for c in cards if c["href"] not in candidates]
+            if len(candidates) >= MAX_CANDIDATES:
+                break
+        candidates = candidates[:MAX_CANDIDATES]
         if not candidates:
             print("::error::목록에서 박닌·박장 공고를 받지 못함(차단 화면이면 우회하지 않음)")
             return 4
