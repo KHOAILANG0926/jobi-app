@@ -12,21 +12,23 @@ import re
 import sys
 from pathlib import Path
 
-CHALLENGE_MARKERS = ("captcha", "recaptcha", "mã otp", "nhập mã xác", "xác thực", "xác minh", "tài khoản bị khóa", "tạm khóa", "đăng nhập thất bại", "sai mật khẩu")
+# 로그인 직후 화면에서만 본다(일반 화면의 '인증' 배지 같은 낱말은 넣지 않음) — 보이면 우회하지 않고 멈춘다.
+CHALLENGE_MARKERS = ("captcha", "mã otp", "nhập mã xác", "tài khoản bị khóa", "tạm khóa", "đăng nhập thất bại", "sai mật khẩu", "không chính xác")
 LOGGED_OUT_MARKERS = ("đăng ký/đăng nhập", "đăng nhập/đăng ký")
 STATE_DIR = Path(os.environ.get("VIECLAM24H_STATE_DIR", str(Path.home() / "jobi-crawler-state" / "vieclam24h")))
 STATE_FILE = STATE_DIR / "storage_state.json"
 LIST_URL = "https://vieclam24h.vn/viec-lam-bac-ninh.html"
 
 
-def classify_login_state(body_text: str, has_password_field: bool = False) -> str:
-    """logged_in / logged_out / challenge — 화면 글자로만 가른다(번호·계정 값은 보지 않음)."""
+def classify_login_state(body_text: str) -> str:
+    """logged_in / logged_out — 화면 머리의 'Đăng ký/Đăng nhập'가 보이면 로그아웃 상태(번호·계정 값은 보지 않음)."""
     b = (body_text or "").lower()
-    if any(m in b for m in CHALLENGE_MARKERS) and has_password_field is False and "đăng nhập" not in b[:200]:
-        return "challenge"
-    if any(m in b for m in LOGGED_OUT_MARKERS):
-        return "logged_out"
-    return "logged_in"
+    return "logged_out" if any(m in b for m in LOGGED_OUT_MARKERS) else "logged_in"
+
+
+def challenge_marker(body_text: str) -> str:
+    b = (body_text or "").lower()
+    return next((m for m in CHALLENGE_MARKERS if m in b), "")
 
 
 def digits_summary(phone: str) -> str:
@@ -64,11 +66,10 @@ async def login(page, user: str, password: str) -> str:
     await pw.fill(password)
     await page.keyboard.press("Enter")
     await page.wait_for_timeout(4000)
-    body = (await page.locator("body").inner_text(timeout=5000)).lower()
-    for m in CHALLENGE_MARKERS:
-        if m in body:
-            return f"challenge:{m}"
-    return "ok"
+    body = await page.locator("body").inner_text(timeout=5000)
+    if challenge_marker(body):
+        return f"challenge:{challenge_marker(body)}"
+    return "ok" if classify_login_state(body) == "logged_in" else "still_logged_out"
 
 
 async def run(limit: int) -> int:
@@ -80,6 +81,9 @@ async def run(limit: int) -> int:
     async with browser_page() as page:
         cards = region_cards(LIST_URL, await crawl_category(page, LIST_URL))
         urls = [c["href"] for c in cards][:limit]
+        if not urls:
+            print("::error::목록에서 박닌·박장 공고를 받지 못함(차단 화면이면 우회하지 않음)")
+            return 4
         print(f"대상 {len(urls)}건(박닌·박장 목록 앞쪽, 비로그인 화면 기준)")
         for u in urls:
             d = await fetch_job_detail(page, u)
@@ -95,6 +99,7 @@ async def run(limit: int) -> int:
                 print("::error::로그인 단계에서 멈춤 — 우회하지 않음, 사람 확인 전 재실행 금지")
                 return 3
             await page.context.storage_state(path=str(STATE_FILE))
+            STATE_FILE.chmod(0o600)  # 세션은 이 실행기 계정만 읽는다
             state = "new"
         print(f"세션: {state}(저장 파일 {'있음' if STATE_FILE.exists() else '없음'})")
     async with browser_page(storage_state=str(STATE_FILE)) as page:
@@ -103,7 +108,8 @@ async def run(limit: int) -> int:
         ls = classify_login_state(await page.locator("body").inner_text(timeout=5000))
         print(f"세션 재사용 후 상태: {ls}")
         if ls != "logged_in":
-            print("::error::저장 세션으로 로그인 상태가 아님 — 세션 파일 삭제 없이 멈춤(사람 확인)")
+            print("::error::저장 세션이 만료됨(session_expired) — 세션 파일을 지우고 멈춤, 다음 실행이 새로 로그인(캡차·OTP면 그때 멈춤)")
+            STATE_FILE.unlink(missing_ok=True)
             return 3
         for i, u in enumerate(urls):
             d = await fetch_job_detail(page, u)
