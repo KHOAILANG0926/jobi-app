@@ -100,6 +100,19 @@ def test_probe_all_reads_every_hold_without_writes_or_secrets():
     assert "0912345678" not in out and "0911111111" not in out and "bí mật" not in out
 
 
+def test_list_closed_prints_only_reason_matches_without_secrets_or_writes():
+    rows = [{"name": "a", "payload": {"company": "CTY A", "source_text": "bí mật 0912345678"}, "meta": {"status": "rejected", "reason": "company_unconfirmed", "attempts": 3, "checks": 2, "held_at": "2026-11-10T00:00:00+00:00"}},
+            {"name": "b", "payload": {"company": "CTY B"}, "meta": {"status": "rejected", "reason": "not_found", "attempts": 1}}]
+    buf = io.StringIO()
+    client = Client(rows)
+    with redirect_stdout(buf):
+        code = p.list_closed(client)
+    out = buf.getvalue()
+    assert code == 0 and client.writes == [], (code, client.writes)
+    assert "CTY A" in out and "CTY B" not in out and "2건 중 사유 company_unconfirmed 1건" in out, out
+    assert "0912345678" not in out and "bí mật" not in out
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

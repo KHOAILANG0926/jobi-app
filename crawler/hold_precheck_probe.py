@@ -91,6 +91,19 @@ def probe_all(client, precheck=None) -> int:
     return 3 if unavailable else 0
 
 
+def list_closed(client, reason: str = "company_unconfirmed") -> int:
+    """종결(rejected)된 보류 줄 중 사유가 reason인 줄의 목록만 읽는다(Lee 2026-11-30 #1271 복구 대상 확인 — 기존 읽기 전용 프로브 경로, 위치 확인·외부 호출 없음).
+    회사·보류일·확인 횟수·등록 공고 번호만 출력하고 전화·원문은 출력하지 않는다. 줄은 바꾸지 않는다."""
+    rows = (client.table("research_artifacts").select("name,payload,meta").eq("kind", g.HOLD_KIND)
+            .in_("meta->>status", ["rejected"]).execute().data) or []
+    hit = [r for r in rows if str((r.get("meta") or {}).get("reason") or "").startswith(reason)]
+    for i, r in enumerate(hit, 1):
+        m = r.get("meta") or {}
+        print(f"[{i}/{len(hit)}] 종결 {m.get('reason')} · 회사 {str((r.get('payload') or {}).get('company') or '')[:80]} · 보류일 {str(m.get('held_at') or '-')[:10]} · 확인 {m.get('attempts')}·{m.get('checks')}회 · 등록 공고 {m.get('job_id') or '-'}")
+    print(f"== 종결(rejected) 보류 {len(rows)}건 중 사유 {reason} {len(hit)}건")
+    return 0
+
+
 def main() -> int:
     url, key, company = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_SERVICE_ROLE_KEY", ""), os.getenv("HOLD_COMPANY", "")
     if not (url and key and company.strip()):
@@ -98,6 +111,8 @@ def main() -> int:
         return 1
     from supabase import create_client
     client = create_client(url, key)
+    if company.strip() == "*rejected":
+        return list_closed(client)
     return probe_all(client) if company.strip() == "*" else probe(client, company)
 
 
