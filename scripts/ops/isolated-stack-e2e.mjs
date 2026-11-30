@@ -853,6 +853,46 @@ if (BASE && jobId) {
       const seen = await ep.locator('[data-testid="app-biz-applicant"]').first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
       rec('AP4', '기업이 앱 지원자 탭(Ứng viên)에서 접수된 지원을 봄', seen)
       await ep.screenshot({ path: `${SHOTS}/app-biz-applicants.png` })
+      // AP4b(#1276): 기업이 앱 화면에서 지원자와의 대화에 답장 → 구직자 앱 화면에 그 메시지가 보임(I6~I10은 API만 본 단계). 대화는 위 연결 시험(chain 구직자·고정 공고)에서 만든 것.
+      try {
+        const threadId = sql(`select id from public.message_threads where job_id = ${jobId} and seeker_id = '${users.chain.id}' and employer_id = '${users.employer.id}' limit 1`)
+        const reply = `biz-reply-${RUN}`
+        await ep.goto(`${BASE}/app/biz/tin-nhan?thread=${threadId}`, { waitUntil: 'domcontentloaded' })
+        const rbox = ep.getByLabel('Tin nhắn')
+        await rbox.waitFor({ state: 'visible', timeout: 30_000 })
+        await rbox.fill(reply)
+        await ep.getByRole('button', { name: 'Gửi' }).click()
+        const mine = await ep.locator('.app-conv__bubble--me p', { hasText: reply }).first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false)
+        const saved = Number(sql(`select count(*) from public.messages where thread_id = '${threadId}' and from_role = 'employer' and body = '${reply}'`))
+        await ep.screenshot({ path: `${SHOTS}/app-biz-reply.png` })
+        const sctx = await browser.newContext({ viewport: { width: 390, height: 844 } }); await prepare(sctx)
+        const sp = await sctx.newPage()
+        await loginApp(sp, users.chain)
+        await sp.goto(`${BASE}/app/ho-so/tin-nhan?job=sb-${jobId}`, { waitUntil: 'domcontentloaded' })
+        const seekerSees = await sp.locator('.app-conv__bubble:not(.app-conv__bubble--me) p', { hasText: reply }).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+        await sp.screenshot({ path: `${SHOTS}/app-seeker-sees-reply.png` })
+        await sctx.close()
+        rec('AP4b', '기업이 앱 대화 화면에서 답장 → DB에 1줄 저장 → 구직자 앱 대화 화면에 그 답장이 상대 말풍선으로 보임', !!threadId && mine && saved === 1 && seekerSees, `기업 화면 ${mine} / 저장 ${saved}줄 / 구직자 화면 ${seekerSees}`)
+      } catch (e) { rec('AP4b', '기업 앱 답장 → 구직자 앱 화면', false, e.message.split('\n')[0]) }
+      // AP4c(#1276): 기업이 앱 지원자 탭에서 '면접 잡기'(Hẹn phỏng vấn 시트)로 면접을 등록(I11~I15는 API만 본 단계). 방금 지원한 uiseeker 한 명을 대상으로 한다.
+      try {
+        const nm = sql(`select seeker_name from public.applications where job_id = ${jobId} and seeker_id = '${users.uiseeker.id}' limit 1`)
+        const ivCount = () => Number(sql(`select count(*) from public.interviews where job_id = ${jobId} and seeker_id = '${users.uiseeker.id}' and employer_id = '${users.employer.id}'`))
+        const ivBefore = ivCount()
+        await ep.goto(`${BASE}/app/biz/quan-ly-tin?tab=ung-vien`, { waitUntil: 'domcontentloaded' })
+        const row = nm ? ep.locator('[data-testid="app-biz-applicant"]', { hasText: nm }).first() : ep.locator('[data-testid="app-biz-applicant"]').first()
+        await row.getByRole('button', { name: /Hẹn phỏng vấn/ }).click({ timeout: 30_000 })
+        await ep.locator('[data-testid="app-interview-form"]').waitFor({ state: 'visible', timeout: 20_000 })
+        const day = new Date(Date.now() + 3 * 86400_000).toISOString().split('T')[0]
+        await ep.getByLabel('Ngày').fill(day)
+        await ep.getByRole('button', { name: 'Xác nhận lịch' }).click()
+        const ok = await ep.getByText('Đã đặt lịch phỏng vấn thành công!').waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+        const ivAfter = ivCount()
+        await ep.screenshot({ path: `${SHOTS}/app-biz-interview.png` })
+        await ep.goto(`${BASE}/app/biz/quan-ly-tin?tab=ung-vien`, { waitUntil: 'domcontentloaded' })
+        const slot = await ep.locator('[data-testid="app-biz-applicant"]', { hasText: nm ?? '' }).first().locator('.app-bizapp__slot').waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+        rec('AP4c', '기업이 앱 지원자 탭에서 면접 시트로 일정 등록 → 성공 안내 → DB에 1줄 → 다시 열면 지원자 줄에 일정 표시', ok && ivBefore === 0 && ivAfter === 1 && slot, `성공 안내 ${ok} / 면접 ${ivBefore}→${ivAfter}줄 / 일정 표시 ${slot}`)
+      } catch (e) { rec('AP4c', '기업 앱 면접 잡기 화면', false, e.message.split('\n')[0]) }
       await ep.goto(`${BASE}/app/viec-lam/sb-${jobId}`, { waitUntil: 'domcontentloaded' })
       await ep.getByRole('button', { name: /Ứng tuyển ngay/ }).first().click().catch(() => {})
       const before = Number(sql(`select count(*) from public.applications where job_id = ${jobId} and seeker_id = '${users.employer.id}'`))
