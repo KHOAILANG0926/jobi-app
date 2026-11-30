@@ -87,6 +87,16 @@ def test_unfound_row_prints_public_google_place_only():
     assert "0912345678" not in out
 
 
+def test_unfound_row_prints_original_address_used_for_province_check():
+    """성 밖 판정이 원문 주소의 성 때문인지 가릴 수 있게, 위치 확인에 쓴 원문 주소(공고 본문·전화 제외)를 함께 찍는다."""
+    verdict = {"findable": False, "kind": "unresolved", "reason": "not_found", "location": "KCN X, Bắc Giang",
+               "trace": {"source": "none", "reasons": ["administrative_boundary:mismatch"], "google_place": {"name": "Foster Electric", "address": "VSIP, Bắc Ninh"}}}
+    code, out, writes, _ = run_probe([ROW], "CTY A", verdict)
+    assert code == 0 and writes == []
+    assert "위치 확인에 쓴 원문 주소: KCN X, Bắc Giang" in out
+    assert "0912345678" not in out and "bí mật" not in out
+
+
 def test_hook_unavailable_is_distinct():
     code, out, writes, _ = run_probe([ROW], "CTY A", {"findable": False, "reason": "precheck_unavailable"})
     assert code == 3 and writes == []
