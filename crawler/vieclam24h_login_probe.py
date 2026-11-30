@@ -18,12 +18,27 @@ LOGGED_OUT_MARKERS = ("đăng ký/đăng nhập", "đăng nhập/đăng ký")
 STATE_DIR = Path(os.environ.get("VIECLAM24H_STATE_DIR", str(Path.home() / "jobi-crawler-state" / "vieclam24h")))
 STATE_FILE = STATE_DIR / "storage_state.json"
 LIST_URL = "https://vieclam24h.vn/viec-lam-bac-ninh.html"
+MAX_CANDIDATES = 12  # 비로그인 확인을 이 수까지만(무한 훑기 없음)
 
 
-def classify_login_state(body_text: str) -> str:
-    """logged_in / logged_out — 화면 머리의 'Đăng ký/Đăng nhập'가 보이면 로그아웃 상태(번호·계정 값은 보지 않음)."""
-    b = (body_text or "").lower()
-    return "logged_out" if any(m in b for m in LOGGED_OUT_MARKERS) else "logged_in"
+# 로그인 성공은 '로그아웃 칸이 없다'만으로 보지 않는다 — 서버 오류·403·빈 화면도 로그아웃 칸이 없기 때문(GPT 검토 #1297). 계정 메뉴 같은 명시 증거가 있어야 한다.
+LOGGED_IN_MARKERS = ("đăng xuất", "quản lý hồ sơ", "hồ sơ của tôi", "tài khoản của tôi")
+MIN_PAGE_CHARS = 500
+
+
+def classify_login_state(page_text: str) -> str:
+    """logged_in(명시 증거 있음) / logged_out('Đăng ký/Đăng nhập' 보임) / unknown(증거 없음·짧은 화면·오류 화면) — unknown은 성공이 아니다.
+    page_text는 숨은 메뉴까지 담도록 textContent로 읽은 글자."""
+    b = (page_text or "").lower()
+    if len(b.strip()) < MIN_PAGE_CHARS or "403 forbidden" in b:
+        return "unknown"
+    if any(m in b for m in LOGGED_OUT_MARKERS):
+        return "logged_out"
+    return "logged_in" if any(m in b for m in LOGGED_IN_MARKERS) else "unknown"
+
+
+async def page_text(page) -> str:
+    return await page.evaluate("() => document.body ? document.body.textContent || '' : ''")
 
 
 def challenge_marker(body_text: str) -> str:
@@ -35,6 +50,11 @@ def digits_summary(phone: str) -> str:
     """번호 자체는 남기지 않고 자리 수 종류만."""
     n = len(re.sub(r"\D", "", phone or ""))
     return "none" if n == 0 else ("8plus" if n >= 8 else "short")
+
+
+def has_contact(detail: dict) -> bool:
+    """비로그인 상세에 번호(자리 수 있음)가 이미 보이면 로그인 전후 비교 대상이 아니다."""
+    return digits_summary(detail.get("detailPhone", "")) != "none"
 
 
 def compare_rows(before: dict, after: dict) -> dict:
@@ -66,10 +86,11 @@ async def login(page, user: str, password: str) -> str:
     await pw.fill(password)
     await page.keyboard.press("Enter")
     await page.wait_for_timeout(4000)
-    body = await page.locator("body").inner_text(timeout=5000)
+    body = await page_text(page)
     if challenge_marker(body):
         return f"challenge:{challenge_marker(body)}"
-    return "ok" if classify_login_state(body) == "logged_in" else "still_logged_out"
+    state = classify_login_state(body)
+    return "ok" if state == "logged_in" else f"not_logged_in:{state}"
 
 
 async def run(limit: int) -> int:
@@ -80,14 +101,26 @@ async def run(limit: int) -> int:
     urls: list[str] = []
     async with browser_page() as page:
         cards = region_cards(LIST_URL, await crawl_category(page, LIST_URL))
-        urls = [c["href"] for c in cards][:limit]
-        if not urls:
+        candidates = [c["href"] for c in cards][:MAX_CANDIDATES]
+        if not candidates:
             print("::error::목록에서 박닌·박장 공고를 받지 못함(차단 화면이면 우회하지 않음)")
             return 4
-        print(f"대상 {len(urls)}건(박닌·박장 목록 앞쪽, 비로그인 화면 기준)")
-        for u in urls:
+        # 비로그인 상세에서 연락처(번호)가 없는 공고만 골라 같은 주소를 로그인 뒤에 다시 본다 — 부족하면 실제 수량만 보고한다.
+        seen_with_phone = 0
+        for u in candidates:
+            if len(urls) >= limit:
+                break
             d = await fetch_job_detail(page, u)
-            rows.append({"phoneProbe": d.get("phoneProbe", ""), "detailPhone": d.get("detailPhone", "")})
+            if has_contact(d):
+                seen_with_phone += 1
+                continue
+            urls.append(u)
+            rows.append({"phoneProbe": d.get("phoneProbe", ""), "detailPhone": ""})
+        print(f"비로그인 확인 {len(urls) + seen_with_phone}건 중 연락처 없음 {len(urls)}건(목표 {limit}건, 연락처 있는 공고 {seen_with_phone}건 제외)")
+        if len(urls) < limit:
+            print(f"::notice::연락처 없는 공고가 목표보다 적음 — 실제 {len(urls)}건만 비교")
+        if not urls:
+            return 4
         if not user or not password:
             print("::warning::VIECLAM24H_ID/PW 없음 — 로그인 단계 건너뜀(비로그인 결과만)")
             return 0
@@ -105,7 +138,7 @@ async def run(limit: int) -> int:
     async with browser_page(storage_state=str(STATE_FILE)) as page:
         await page.goto("https://vieclam24h.vn/", wait_until="domcontentloaded", timeout=45000)
         await page.wait_for_timeout(3000)
-        ls = classify_login_state(await page.locator("body").inner_text(timeout=5000))
+        ls = classify_login_state(await page_text(page))
         print(f"세션 재사용 후 상태: {ls}")
         if ls != "logged_in":
             print("::error::저장 세션이 만료됨(session_expired) — 세션 파일을 지우고 멈춤, 다음 실행이 새로 로그인(캡차·OTP면 그때 멈춤)")

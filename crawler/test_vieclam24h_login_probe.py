@@ -2,15 +2,20 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from vieclam24h_login_probe import challenge_marker, classify_login_state, compare_rows, digits_summary
+from vieclam24h_login_probe import challenge_marker, classify_login_state, compare_rows, digits_summary, has_contact
 
 
 def eq(a, b, m):
     assert a == b, f"{m}: {a!r} != {b!r}"
 
 
-eq(classify_login_state("Việc làm Đăng ký/Đăng nhập Tìm việc"), "logged_out", "logged out header")
-eq(classify_login_state("Việc làm Xin chào Nguyễn Văn A Quản lý hồ sơ"), "logged_in", "logged in header")
+LONG = " nội dung tìm việc " * 40
+eq(classify_login_state("Việc làm Đăng ký/Đăng nhập Tìm việc" + LONG), "logged_out", "logged out header")
+eq(classify_login_state("Xin chào Nguyễn Văn A Quản lý hồ sơ Đăng xuất" + LONG), "logged_in", "account menu evidence")
+eq(classify_login_state("Việc làm Tìm việc" + LONG), "unknown", "no evidence is not logged in")
+eq(classify_login_state("403 Forbidden"), "unknown", "403 page")
+eq(classify_login_state(""), "unknown", "empty page")
+eq(classify_login_state("Đăng xuất"), "unknown", "short page is not trusted")
 eq(challenge_marker("Vui lòng nhập mã OTP để xác thực"), "mã otp", "otp wall")
 eq(challenge_marker("Nhà tuyển dụng đã xác thực Tuyển gấp"), "", "verified badge is not a challenge")
 eq(challenge_marker("Mật khẩu không chính xác"), "không chính xác", "wrong password stops")
@@ -19,4 +24,6 @@ eq(digits_summary(""), "none", "digits none")
 c = compare_rows({"phoneProbe": "no_button", "detailPhone": ""}, {"phoneProbe": "revealed", "detailPhone": "0912345678"})
 eq(c["new_contact_after_login"], True, "new contact after login")
 assert "0912345678" not in str(c), "number must not appear in report"
+eq(has_contact({"detailPhone": "0912345678"}), True, "contact already visible logged out -> excluded")
+eq(has_contact({"detailPhone": ""}), False, "no contact -> compared")
 print("vieclam24h_login_probe: login state / number redaction / before-after compare passed")
