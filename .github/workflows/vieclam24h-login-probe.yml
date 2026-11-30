@@ -13,9 +13,15 @@ on:
         type: string
         required: true
         default: '3'
+      otp_relay:
+        description: '이메일 OTP를 대표가 직접 입력(Lee 2026-11-30): 켜면 OTP 발송 뒤 5분간 "Vieclam24h OTP 입력" 워크플로 실행을 기다린다'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
+  actions: read   # 대표 OTP 입력 워크플로의 암호화 보관 파일 받기(vieclam24h-otp-submit.yml, 출처 확인 뒤)
 
 concurrency:
   group: crawl-vieclam24h   # 같은 실행기·같은 사이트 — crawl.yml과 동시에 돌지 않게
@@ -56,4 +62,6 @@ jobs:
           PROBE_LIMIT: ${{ inputs.sample_limit }}
           VIECLAM24H_ID: ${{ secrets.VIECLAM24H_ID }}
           VIECLAM24H_PW: ${{ secrets.VIECLAM24H_PW }}
+          OTP_RELAY: ${{ inputs.otp_relay && '1' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}   # 읽기 전용(actions: read) — OTP 보관 파일 받기만
         run: python crawler/vieclam24h_login_probe.py

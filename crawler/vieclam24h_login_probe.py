@@ -116,6 +116,85 @@ async def dialog_hint(page, user: str, password: str) -> str:
     return t[:160]
 
 
+# ── 대표 직접 OTP 입력(Lee 2026-11-30 "VPS에서 내가 이메일 OTP를 직접 입력할 수 있는 안전한 인증 환경") ──────────────
+# 이메일 로그인은 메일로 받은 OTP가 필요하다. 이 저장소는 공개라 OTP를 글자 그대로 남기면 누구나 볼 수 있으므로:
+#  대표가 'Vieclam24h OTP 입력' 워크플로(GitHub 서버, ops-keys, 대표 계정·master만)에 OTP를 넣으면 그 실행이 OTP를 계정 비밀번호로
+#  암호화해 하루 보관 파일로 남기고, 이 시험(VPS)이 그 파일만 받아 같은 비밀번호로 풀어 로그인 창에 넣는다(로그·화면에 OTP 없음).
+#  받을 실행은 같은 저장소·그 워크플로 파일·master·수동 실행·성공·대표 계정·OTP 발송 뒤에 만든 것만(verify-artifact-run.sh와 같은 조건 + 실행한 사람).
+OTP_WORKFLOW = ".github/workflows/vieclam24h-otp-submit.yml"
+OTP_OWNER = "KHOAILANG0926"
+OTP_WAIT_SECONDS = 285  # 사이트 OTP 유효 시간(4분 53초) 안
+
+
+def otp_run_ok(run: dict, repo: str, sent_at: str) -> bool:
+    """OTP 보관 파일을 받아도 되는 실행인지(출처 확인)."""
+    return (run.get("path") == OTP_WORKFLOW and run.get("head_branch") == "master" and run.get("event") == "workflow_dispatch"
+            and run.get("status") == "completed" and run.get("conclusion") == "success"
+            and (run.get("repository") or {}).get("full_name") == repo and (run.get("head_repository") or {}).get("full_name") == repo
+            and (run.get("actor") or {}).get("login") == OTP_OWNER and (run.get("created_at") or "") >= sent_at)
+
+
+def _gh(url: str, token: str, raw: bool = False):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = r.read()
+    return data if raw else json.loads(data)
+
+
+def decrypt_otp(cipher_b64: bytes, password: str) -> str:
+    import subprocess
+    out = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-a", "-A", "-pass", "env:OTP_PASS"],
+                         input=cipher_b64, capture_output=True, env={"OTP_PASS": password, "PATH": os.environ.get("PATH", "")}, check=True)
+    otp = out.stdout.decode().strip()
+    if not re.fullmatch(r"\d{4,8}", otp):
+        raise ValueError("OTP 모양 아님")
+    return otp
+
+
+async def wait_for_otp(sent_at: str, password: str) -> str:
+    """대표가 OTP 입력 워크플로를 실행할 때까지 기다렸다가 암호화된 OTP를 받아 푼다. 없으면 ''."""
+    import io
+    import time
+    import zipfile
+    token, repo = os.environ.get("GITHUB_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
+    if not token or not repo:
+        return ""
+    print(f"::notice::OTP 발송됨 — 메일로 받은 OTP를 'Vieclam24h OTP 입력' 워크플로에 넣어 실행하세요({OTP_WAIT_SECONDS // 60}분 안).")
+    deadline = time.time() + OTP_WAIT_SECONDS
+    while time.time() < deadline:
+        await asyncio.sleep(8)
+        try:
+            runs = _gh(f"https://api.github.com/repos/{repo}/actions/workflows/{OTP_WORKFLOW.rsplit('/', 1)[-1]}/runs?per_page=5&event=workflow_dispatch", token)
+            for run in runs.get("workflow_runs", []):
+                if not otp_run_ok(run, repo, sent_at):
+                    continue
+                arts = _gh(f"https://api.github.com/repos/{repo}/actions/runs/{run['id']}/artifacts", token).get("artifacts", [])
+                art = next((a for a in arts if a.get("name") == "vieclam24h-otp" and not a.get("expired")), None)
+                if not art:
+                    continue
+                z = zipfile.ZipFile(io.BytesIO(_gh(art["archive_download_url"], token, raw=True)))
+                print(f"OTP 보관 파일 받음(실행 {run['id']}, 출처 확인 통과)")
+                return decrypt_otp(z.read("otp.enc"), password)
+        except Exception as exc:  # noqa: BLE001 — 조회 실패는 다음 차례에 다시
+            print(f"  OTP 대기 중 조회 실패: {type(exc).__name__}")
+    return ""
+
+
+async def enter_otp(page, otp: str) -> None:
+    """OTP 칸(한 칸 또는 한 글자씩 여러 칸)에 입력하고 확인 버튼이 있으면 누른다."""
+    boxes = page.locator("input:visible:not([type=password]):not([placeholder*='vị trí' i])")
+    cand = page.locator("input[autocomplete='one-time-code']:visible, input[maxlength='1']:visible, input[maxlength='6']:visible, input[type=tel]:visible, input[type=number]:visible").first
+    target = cand if await cand.count() else boxes.last
+    await target.click(timeout=5000)
+    await page.keyboard.type(otp, delay=150)
+    await page.wait_for_timeout(1500)
+    btn = page.locator("button:visible", has_text=re.compile(r"^\s*(xác nhận|xác thực|đăng nhập|tiếp tục)\s*$", re.I)).first
+    if await btn.count() and await btn.is_enabled():
+        await btn.click(timeout=5000)
+    await page.wait_for_timeout(5000)
+
+
 async def login(page, user: str, password: str) -> str:
     user = (user or "").strip()
     kind = id_kind(user)
@@ -183,7 +262,20 @@ async def login(page, user: str, password: str) -> str:
                 trace.append("비밀번호 칸 나옴")
             except Exception:  # noqa: BLE001 — 비밀번호 칸이 안 나오면 아래에서 새 안내 글을 본다
                 pass
-            new_mark = new_marker(before, await dialog_text(page), STEP_STOP_MARKERS)
+            after = await dialog_text(page)
+            new_mark = new_marker(before, after, STEP_STOP_MARKERS)
+            if new_mark and "otp" in after and os.environ.get("OTP_RELAY") == "1":
+                # 정상 이메일 로그인 절차의 OTP 단계 — 대표가 직접 받은 OTP를 넣는다(우회 아님). 받지 못하면 멈춘다.
+                from datetime import datetime, timedelta, timezone
+                sent_at = (datetime.now(timezone.utc) - timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                trace.append("OTP 화면")
+                otp = await wait_for_otp(sent_at, password)
+                if not otp:
+                    return "challenge:otp_timeout(대표 OTP 입력 없음)"
+                await enter_otp(page, otp)
+                trace.append("OTP 입력")
+                state = classify_login_state(await page_text(page))
+                return "ok" if state == "logged_in" else f"not_logged_in:{state} | 단계 {' → '.join(trace)} | 화면: {await dialog_hint(page, user, password)}"
             if new_mark:
                 return f"challenge:{new_mark} | 화면: {await dialog_hint(page, user, password)}"
             continue
