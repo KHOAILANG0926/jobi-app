@@ -1,3 +1,4 @@
+// 2026-11-30: JobDetail.tsx·index.css — Lee "이메일 지원 기능"(#1294): 기존 연락 박스(PC)·하단 연락 바 안에 Gửi email 버튼 하나만 추가(원문 이메일이 있을 때만, Zalo 버튼과 같은 칸·크기, 색만 구분). 상단 카드·4칸 구성·순서·간격 변경 없음, 전화·Zalo·내부 지원 유지. 이 기준값 두 개만 이번 변경으로 갱신.
 // 2026-11-28: index.css — 웹 휴대폰(≤640px)만: /cong-dong 목록 표(table-layout: fixed)·/ho-so 이력서 칸(격자 최소 폭 0, 미리보기만 안에서 가로 스크롤) 옆으로 밀림 고침(운영 화면 점검에서 가로 659·477px 확인). PC 규칙·승인된 공고 카드·상세 틀 변경 없음.
 // 2026-11-28: JobDetail.tsx — Lee "AI 생성 이미지에 Ảnh minh họa (AI) 표시 적용": ④ 머리 그림(.jd2-desc-visual) 안에 AI 그림일 때만 작은 반투명 문구 칸 하나(AiPhotoBadge) 추가. 칸·순서·치수·간격 변경 없음(절대 위치, 실제 기업 사진에는 없음).
 // 2026-11-27: JobDetail.tsx — Lee "고정 이미지 배정 마무리 지시"(#1182 적용 뒤): ④ 그림 선택에 고정 배정 번호(representativeImageId) 한 인자만 더 넘김. 틀·칸·CSS·문구 변경 없음.
@@ -117,12 +118,12 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "0ce9c766b5e8632b3b17084b7d8e625b0a43057ec8eefcdf5968a7872ee051a6",
+    "sha256": "a4b2e2892df378a63bc1b45a0dd3cb25be9ef5fb7091192cb34fb5ec08b0ab86",
     "restore": []
   },
   {
     "path": "src/index.css",
-    "sha256": "2b028cd74db4a70ec9cc752b9305950303451af268377acf8c3af137f42df65d",
+    "sha256": "a810ef706cfda2d2493fd8ddce0c8c78adcbfa4140876dee8106b5bfc149433e",
     "restore": []
   },
   {

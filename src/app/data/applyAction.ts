@@ -1,4 +1,5 @@
 import { resolveApplyAction, zaloMeUrl, type ApplyAction } from '../../lib/jobUtils'
+import { emailApplyUrl, recruitingEmailOf } from '../../lib/emailApply'
 import type { Job } from '../../types/job'
 
 /** 카드·지도 카드·상세 하단 바가 모두 쓰는 지원 버튼 판정 1개 — 기존 resolveApplyAction(웹 목록·상세와 같은 기준)을 그대로 따른다.
@@ -6,13 +7,15 @@ import type { Job } from '../../types/job'
  *  원본 채용사이트로 보내는 동작은 어떤 경우에도 만들지 않는다. */
 export interface AppApplyButton { kind: ApplyAction; label: string; href?: string }
 
-export function appApplyButton(job: Partial<Pick<Job, 'employerId' | 'employerPhone' | 'zalo'>>): AppApplyButton {
-  const kind = resolveApplyAction(job as Pick<Job, 'employerId' | 'employerPhone' | 'zalo'>)
+export function appApplyButton(job: Partial<Pick<Job, 'employerId' | 'employerPhone' | 'zalo' | 'description' | 'title' | 'company'>>): AppApplyButton {
+  const kind = resolveApplyAction(job as Pick<Job, 'employerId' | 'employerPhone' | 'zalo' | 'description'>)
   if (kind === 'internal') return { kind, label: 'Ứng tuyển' }
   if (kind === 'contact') {
     const phone = job.employerPhone?.trim()
     if (phone) return { kind, label: 'Gọi', href: `tel:${phone.replace(/\s/g, '')}` }
     const zalo = job.zalo?.trim()
+    const email = zalo ? undefined : recruitingEmailOf(job.description)
+    if (email) return { kind, label: 'Gửi email', href: emailApplyUrl(email, job.title ?? '', job.company) }
     return { kind, label: 'Zalo', href: zaloMeUrl(zalo ?? '') }
   }
   return { kind: 'none', label: '' }

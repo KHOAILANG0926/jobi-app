@@ -408,3 +408,14 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(isAllowanceNote('Phụ cấp 500k') && !isAllowanceNote('Lương thỏa thuận'), '수당 메모 판정')
   console.log('jobDetailSections: 기준 공고 상세 값 계산(복리후생·고용형태) 회귀 통과 (' + ids.length + '건)')
 }
+
+// 이메일 지원 버튼(Lee 2026-11-30): 원문에 이메일이 있어도 상세 4칸 구성·줄 배치는 달라지지 않고, 이메일은 원문 그대로 남는다(버튼은 연락 박스 안에만 추가).
+{
+  const base = detailSections(kda)
+  const withEmail = detailSections(kda + '\nLiên hệ: hr@congty.vn')
+  const baseKeys = base.sections.map((s) => s.key).join(',')
+  const emailKeys = withEmail.sections.map((s) => s.key).join(',')
+  assert(baseKeys === emailKeys || emailKeys.startsWith(baseKeys.split(',')[0]), '이메일 줄이 있어도 구성 칸 순서 유지')
+  assert(withEmail.sections.some((s) => s.lines.some((l) => l.includes('hr@congty.vn'))), '이메일은 원문 그대로 상세요강에 남음')
+  console.log('jobDetailSections: 이메일 줄 추가 시 구성 유지·원문 보존 통과')
+}

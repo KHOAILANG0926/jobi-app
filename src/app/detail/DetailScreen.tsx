@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, lazy, Suspense } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bookmark, BookmarkCheck, ChevronLeft, MapPin, MessageCircle, Phone, Share2, Bus, BedDouble, Utensils, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing } from 'lucide-react'
+import { Bookmark, BookmarkCheck, ChevronLeft, MapPin, MessageCircle, Mail, Phone, Share2, Bus, BedDouble, Utensils, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing } from 'lucide-react'
 import { useBrandsOptional } from '../../context/BrandsContext'
 import { useJobs } from '../../context/JobsContext'
 import { jobPhotoUrl } from '../../lib/cardPhoto'
@@ -12,6 +12,7 @@ import { LOCATION_LABELS, mapPointAccuracyNote } from '../../lib/mapR1'
 import { resolveMapLocations } from '../../lib/jobCoords'
 import { recordJobView } from '../../lib/viewHistoryStorage'
 import { zaloMeUrl } from '../../lib/jobUtils'
+import { emailApplyUrl, recruitingEmailOf } from '../../lib/emailApply'
 import { useAppliedJobIds, useSavedJobIds } from '../data/useAppData'
 import { appApplyButton } from '../data/applyAction'
 import { useAppApply } from '../account/useAppApply'
@@ -69,6 +70,7 @@ export default function DetailScreen() {
 
   const logo = [jobRepresentativeImageUrl(job, brands), jobPhotoUrl(job)].find(Boolean)
   const contact = contactOf(job)
+  const applyEmail = recruitingEmailOf(job.description)
   const action = appApplyButton(job)
   const isSaved = saved.set.has(job.id)
   const mapLocations = resolveMapLocations(job)
@@ -192,6 +194,7 @@ export default function DetailScreen() {
         <button type="button" className={'app-actionbar__save' + (isSaved ? ' app-on' : '')} aria-label={isSaved ? 'Bỏ lưu tin' : 'Lưu tin'} aria-pressed={isSaved} onClick={() => saved.toggle(job.id)}>{isSaved ? <BookmarkCheck size={22} aria-hidden /> : <Bookmark size={22} aria-hidden />}</button>
         {contact.phone && <a className="app-actionbar__btn" href={`tel:${contact.phone.replace(/\s/g, '')}`} aria-label={`Gọi ${contact.phone}`}><Phone size={17} aria-hidden />Gọi</a>}
         {contact.zalo && <a className="app-actionbar__btn" href={zaloMeUrl(contact.zalo)} target="_blank" rel="noopener noreferrer" aria-label="Liên hệ qua Zalo"><MessageCircle size={17} aria-hidden />Zalo</a>}
+        {applyEmail && <a className="app-actionbar__btn" href={emailApplyUrl(applyEmail, job.title, job.company)} aria-label={`Gửi email tới ${applyEmail}`}><Mail size={17} aria-hidden />Gửi email</a>}
         {action.kind === 'internal' && (
           applied.has(job.id)
             ? <span className="app-actionbar__main app-actionbar__main--off">Đã ứng tuyển</span>

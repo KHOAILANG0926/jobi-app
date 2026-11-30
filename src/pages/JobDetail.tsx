@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Compo
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   MapPin, Timer, Award, GraduationCap, Users, Clock, Calendar, Briefcase, Building2,
-  Bookmark, BookmarkCheck, Phone, MessageCircle, ChevronLeft, Bus, BedDouble, Utensils, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing,
+  Bookmark, BookmarkCheck, Phone, MessageCircle, Mail, ChevronLeft, Bus, BedDouble, Utensils, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing,
 } from 'lucide-react'
 import { CompanyReviews } from '../components/CompanyReviews'
 import type { JobVietMapProps } from '../components/JobVietMap'
@@ -52,6 +52,7 @@ import '../components/template/AlbamonTemplate.css'
 
 // 근무조건 칸이 'Xem thêm'으로 접힐 때 전체 내용을 보여 줄 상세요강 소제목.
 import { activeBenefitText as activeBenefitTextOf, benefitFlags, conditionSalaryLines as conditionSalaryLinesOf, employmentText as employmentTextOf, isAllowanceNote as isAllowanceNoteOf } from '../lib/jobDetailDerive'
+import { emailApplyUrl, recruitingEmailOf } from '../lib/emailApply'
 import { usesAlbamonLayout, albamonConditionLines, albamonCompose, sourceAgeValue } from '../lib/jobQuyenLoi'
 
 const CONDITION_DETAIL_KEY: Record<string, DetailTextKey> = {
@@ -345,7 +346,8 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
     : applyAction === 'contact' ? 'Xem cách liên hệ' : 'Chưa có thông tin liên hệ'
   const applyDisabled = canApplyInternally ? (applied || applying) : applyAction === 'none'
   // 연락처가 있으면(Gọi/Zalo) 별도 지원·'연락 방법' 버튼과 안내 박스를 두지 않는다 — 내부 지원(기업 계정 공고)이거나 연락처가 아예 없을 때만 지원 영역을 그린다.
-  const hasContact = !!(contactOf(job).phone || contactOf(job).zalo)
+  const applyEmail = recruitingEmailOf(job.description)
+  const hasContact = !!(contactOf(job).phone || contactOf(job).zalo || applyEmail)
   const showApply = canApplyInternally || !hasContact
 
   const catLabel = CATEGORY_LABELS[job.category] ?? job.category
@@ -626,6 +628,12 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
               <a href={zaloMeUrl(contact.zalo)} target="_blank" rel="noopener noreferrer" className="jd2-aside-contact__zalo" title="Liên hệ qua Zalo" aria-label="Liên hệ qua Zalo">
                 <MessageCircle size={17} strokeWidth={2} />
                 <span className="jd2-contact-action-label">Zalo</span>
+              </a>
+            )}
+            {applyEmail && (
+              <a href={emailApplyUrl(applyEmail, job.title, job.company)} className="jd2-aside-contact__zalo jd2-contact-email" title={`Gửi email tới ${applyEmail}`} aria-label={`Gửi email tới ${applyEmail}`}>
+                <Mail size={17} strokeWidth={2} />
+                <span className="jd2-contact-action-label">Gửi email</span>
               </a>
             )}
           </div>
@@ -1127,6 +1135,12 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
             <a href={zaloMeUrl(contact.zalo)} target="_blank" rel="noopener noreferrer" className="jd2-mobile-cta__zalo">
               <MessageCircle size={18} strokeWidth={2} />
               Zalo
+            </a>
+          )}
+          {applyEmail && (
+            <a href={emailApplyUrl(applyEmail, job.title, job.company)} className="jd2-mobile-cta__zalo jd2-contact-email" aria-label={`Gửi email tới ${applyEmail}`}>
+              <Mail size={17} strokeWidth={2} />
+              Gửi email
             </a>
           )}
           {showApply && (
