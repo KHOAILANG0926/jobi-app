@@ -82,6 +82,19 @@ def compare_rows(before: dict, after: dict) -> dict:
     }
 
 
+async def dialog_hint(page, user: str, password: str) -> str:
+    """멈춘 화면의 안내 글(로그인 창 안 글자만, 입력한 아이디·비밀번호는 ***로 가림, 160자)."""
+    try:
+        t = await page.evaluate("() => { const d = document.querySelector('[role=dialog], .modal'); return d ? d.innerText : '' }")
+    except Exception:  # noqa: BLE001
+        return "(읽기 실패)"
+    t = re.sub(r"\s+", " ", t or "")
+    for secret in (user, password):
+        if secret:
+            t = t.replace(secret, "***")
+    return t[:160]
+
+
 async def login(page, user: str, password: str) -> str:
     """로그인 창을 열어 아이디·비밀번호만 넣는다. 캡차·OTP·인증 요구가 보이면 우회하지 않고 멈춘다. 반환: ok / no_password_form:<방법들> / challenge:<종류>."""
     await page.goto("https://vieclam24h.vn/", wait_until="domcontentloaded", timeout=45000)
@@ -133,7 +146,7 @@ async def login(page, user: str, password: str) -> str:
             await page.wait_for_timeout(3500)
             body = await page_text(page)
             if step_stop_marker(body):
-                return f"challenge:{step_stop_marker(body)}"
+                return f"challenge:{step_stop_marker(body)} | 화면: {await dialog_hint(page, user, password)}"
             continue
         break
     fields = await page.evaluate("""() => [...document.querySelectorAll('input')].filter(e => e.offsetParent !== null).map(e => e.type + (e.placeholder ? '(' + e.placeholder.slice(0, 20) + ')' : '')).slice(0, 6)""")
