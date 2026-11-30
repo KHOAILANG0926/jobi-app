@@ -538,6 +538,17 @@ _WORK_LOCATION_SHUTTLE_RE = re.compile(r"^xe\s+đưa\s+đón\b", re.IGNORECASE)
 _WORK_LOCATION_REGION_PREFIX_RE = re.compile(r"^[^\d:]{2,25}:\s*")
 
 
+# 같은 주소가 모집지역 라벨마다 한 줄씩 나열될 때(vieclam24h "Bắc Ninh:Số 1, … VSIP …, Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)" /
+# "Lạng Sơn:… , Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)" …, 2026-11-29 Foster 실증) 줄마다 끝에 그 라벨의 "읍·면·동 (구·군, 옛 성 cũ)" 꼬리가 붙는다.
+# 서버의 원문 주소 읽기(src/lib/addressReader.ts OLD_ADMIN_TAIL·withoutLabelTail)와 같은 기준 — 합쳐진 한 곳의 주소에 다른 성 꼬리가 남지 않게 한다.
+_LABEL_TAIL_RE = re.compile(r",\s*[^,()]*\([^()]*\bcũ\)\s*$", re.IGNORECASE)
+
+
+def without_label_tail(text: object) -> str:
+    """주소 끝의 모집지역 라벨 꼬리 ", 읍·면·동 (구·군, 옛 성 cũ)" 하나를 뗀다. 꼬리가 없으면 그대로. 합쳐진 근무구역에만 쓴다(줄 하나뿐인 주소의 실제 동 이름은 그대로 둔다)."""
+    return _LABEL_TAIL_RE.sub("", str(text or "")).strip()
+
+
 def split_work_locations(
     raw_section_text: object, max_locations: int = 10, *, with_region: bool = False
 ) -> list[str] | list[dict]:

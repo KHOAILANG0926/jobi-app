@@ -1090,6 +1090,24 @@ def run_decisions_1130():
     print("2026-11-30 결정: 소개소 AI 확인 제외·종결 줄 숨김 복구·최초 판정 횟수 제외 통과")
 
 
+def run_label_tail_cleaned_for_held_rows():
+    """2026-11-30 Foster Electric 운영 입력: 보류함에 저장된 근무지 줄 raw_address 끝에 다른 모집지역 꼬리(Lạng Sơn cũ)가 남아 서버 원래 성 판정이 실패했다.
+    같은 길(_work_addresses·_ingest_new)로 꼬리를 떼고, 줄 하나뿐인 주소(모집지역도 하나)는 그대로 둔다. 저장된 값만 본다 — 원문 재파싱·직접 덮어쓰기 없음."""
+    core = "Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh"
+    tailed = core + ", Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"
+    merged = {"work_locations": [{"raw_address": tailed, "matched_recruitment_regions": ["Bắc Ninh", "Hà Nội", "Lạng Sơn"]}]}
+    assert g._work_addresses(merged) == [core], g._work_addresses(merged)
+    assert g.precheck_input(merged)["addresses"] == [core]
+    by_job_regions = {"recruitment_regions": ["Bắc Ninh", "Hà Nội", "Lạng Sơn"], "work_locations": [{"raw_address": tailed}]}
+    assert g._work_addresses(by_job_regions) == [core]
+    single_addr = "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)"
+    single = {"recruitment_regions": ["Hà Nội"], "work_locations": [{"raw_address": single_addr}]}
+    assert g._work_addresses(single) == [single_addr], "a single-region address keeps its real old-district name"
+    g.clean_label_tails(merged)
+    assert merged["work_locations"][0]["raw_address"] == core and merged["work_locations"][0]["matched_recruitment_regions"], merged
+    print("ingest_gateway: 합쳐진 근무지 줄의 다른 모집지역 꼬리를 보류함 재처리에서도 뗌")
+
+
 if __name__ == "__main__":
     run_branch_failure_isolated()
     run()
@@ -1108,3 +1126,4 @@ if __name__ == "__main__":
     run_retry_only_one()
     run_company_unconfirmed_not_terminal()
     run_decisions_1130()
+    run_label_tail_cleaned_for_held_rows()

@@ -108,8 +108,45 @@ RETRY_ERROR_LIMIT = 5
 REVIEW_RECHECK: dict = {}  # 출처 이름("facebook" 등, 공고 글머리 [source:이름]) → 함수(payload) → (payload, 아직 보류 사유 | None, 명백한 부적합 여부)
 
 
+def _label_merged_row(job: dict, row: dict) -> bool:
+    """이 근무지 줄이 '같은 주소가 모집지역 라벨마다 나열된 것을 한 곳으로 합친' 줄인가 — 합쳐질 때 줄에 남는 모집지역 목록(matched_recruitment_regions)이 둘 이상이거나,
+    근무지 줄이 하나뿐인데 공고 모집지역이 둘 이상이면 그렇다. 이미 보류함에 저장된 줄도 같은 값으로 가린다(원문 재파싱 없이 저장된 값만 본다)."""
+    regions = row.get("matched_recruitment_regions")
+    if isinstance(regions, list) and len(regions) > 1:
+        return True
+    rows = [w for w in (job.get("work_locations") or []) if isinstance(w, dict)]
+    job_regions = job.get("recruitment_regions")
+    return len(rows) == 1 and isinstance(job_regions, list) and len(job_regions) > 1
+
+
+def _row_address(job: dict, row: dict) -> str:
+    """근무지 줄의 원문 주소. 합쳐진 줄이면 끝에 남은 다른 모집지역의 라벨 꼬리("…, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)")를 뗀다 —
+    새 공고와 보류함에 저장돼 있던 공고가 같은 길을 지나 위치 확인(서버)과 저장되는 근무지 원문이 같은 주소를 보게 한다. 줄 하나뿐인 주소의 실제 동 이름은 그대로(job_quality.without_label_tail)."""
+    raw = str(row.get("raw_address") or "").strip()
+    if raw and _label_merged_row(job, row):
+        from job_quality import without_label_tail
+        return without_label_tail(raw) or raw
+    return raw
+
+
+def clean_label_tails(job: dict) -> dict:
+    """job의 근무지 줄 원문 주소를 _row_address 기준으로 정리해 저장 값에도 반영한다(보류함에서 다시 오는 공고용)."""
+    rows = job.get("work_locations")
+    if not isinstance(rows, list):
+        return job
+    out = []
+    for w in rows:
+        if isinstance(w, dict):
+            core = _row_address(job, w)
+            if core and core != str(w.get("raw_address") or "").strip():
+                w = {**w, "raw_address": core, **({"normalized_address": core.lower()} if w.get("normalized_address") else {})}
+        out.append(w)
+    job["work_locations"] = out
+    return job
+
+
 def _work_addresses(job: dict) -> list[str]:
-    return [a for a in (str(w.get("raw_address") or "").strip() for w in (job.get("work_locations") or []) if isinstance(w, dict)) if a]
+    return [a for a in (_row_address(job, w) for w in (job.get("work_locations") or []) if isinstance(w, dict)) if a]
 
 
 def precheck_input(job: dict) -> dict:
@@ -584,6 +621,7 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
 
 
 def _ingest_new(client, job: dict, work_location_rows: list[dict] | None = None) -> int:
+    clean_label_tails(job)  # 보류함에서 다시 오는 공고도 같은 길 — 합쳐진 줄의 다른 모집지역 꼬리를 위치 확인·저장 전에 뗀다
     verdict = require_location(job)
     stores = branch_stores(verdict, str(job.get("location") or ""))
     if stores and not _work_addresses(job):
