@@ -539,22 +539,26 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
     입구가 (원문 + 지점 위치 식별자 `branch_location`)의 쌍으로 같은 공고를 판정하므로 형제 지점은 서로 중복·갱신 대상이 아니다.
     각 공고의 근무지 줄은 그 지점 하나뿐이다. 첫 지점의 공고 번호를 돌려준다."""
     first_id = None
-    failures: list[tuple[str, Exception]] = []
+    failures: list[tuple[dict, Exception]] = []
     for address in stores:
-        # 지점별 격리: 한 지점 실패(예외)가 나머지 지점 등록을 막지 않는다. 실패는 모아 두었다가 마지막에 알린다.
+        # 지점별 격리: 한 지점 실패(예외)가 나머지 지점 등록을 막지 않는다.
+        sibling = {**job, "location": address, "work_locations": [{"raw_address": address}], "branch_location": address}
         try:
-            sibling = {**job, "location": address, "work_locations": [{"raw_address": address}], "branch_location": address}
             store_facebook_images(client, sibling)
             job_id = _call_gateway(client, sibling)
         except Exception as exc:  # noqa: BLE001
-            failures.append((address, exc))
+            failures.append((sibling, exc))
             print(f"  ⚠️  지점 등록 실패(나머지 지점은 계속): {address} — {type(exc).__name__}: {exc}")
             continue
         first_id = job_id if first_id is None else first_id
     if failures and first_id is None:
-        raise failures[0][1]  # 전부 실패하면 예전처럼 호출자가 공고 오류로 기록·다음 실행에서 재시도
+        raise failures[0][1]  # 전부 실패하면 예전처럼 호출자가 공고 오류로 기록(본 글로 표시하지 않음) — 다음 수집에서 다시 읽는다
+    # 일부만 실패: 글은 처리 완료로 세므로(수집기가 본 글로 기록) 실패한 지점은 지점별 보류 줄(_hold_name에 branch_location)로 남겨 다음 수집 실행의
+    # 보류함 다시 확인(retry_held)이 같은 입구로 등록하게 한다. 보관 실패(HoldStoreError)는 올려 이 글을 본 글로 표시하지 않는다.
+    for sibling, exc in failures:
+        hold_job(client, sibling, f"branch_register_failed: {type(exc).__name__}"[:80], "held")
     if failures:
-        print(f"  ⚠️  지점 {len(failures)}곳 실패, {len(stores) - len(failures)}곳 등록 — 실패 지점은 다음 수집에서 다시 시도")
+        print(f"  ⚠️  지점 {len(failures)}곳 실패 → 보류함에 보관({len(stores) - len(failures)}곳 등록) — 다음 수집 때 보류함 다시 확인이 등록")
     return int(first_id)
 
 

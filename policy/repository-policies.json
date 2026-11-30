@@ -123,9 +123,8 @@
         "crawler/test_*"
       ],
       "guarded": [],
-      "status": "부분",
-      "issue": 1268,
-      "gap": "크롤러 사전 중복 걸러내기가 위치를 보지 않음·한 지점 등록 실패가 같은 글의 다른 지점을 막음(DB 쪽 판정은 정상)"
+      "status": "정상",
+      "issue": null
     },
     {
       "id": "P-COMPANY",
