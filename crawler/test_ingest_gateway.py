@@ -935,6 +935,20 @@ def run_retry_only_one():
     print("retry_held only: 지정한 1줄만 처리, 나머지·모호한 지정은 그대로 통과")
 
 
+def run_retry_only_ignores_due_time():
+    """Lee 2026-11-30 Foster 단건 승인: 회사를 지정한 단건 실행은 '다음 확인 날짜'가 아직 안 됐어도 그 한 줄을 처리한다(7일 일정은 자동 재확인용).
+    자동 재확인(only 없음)은 예전처럼 다시 볼 때가 된 줄만 본다."""
+    g._HOLDS_RETRIED = False
+    c = HoldClient()
+    c.rows["f"] = {"name": "f", "payload": {"title": "t", "company": "Cty Foster", "location": "Bắc Ninh", "source": "facebook", "source_url": "https://example.invalid/f", "source_text": "Tuyển"},
+                   "meta": {"status": "unfound", "reason": "not_found", "attempts": 0, "checks": 0, "next_at": "2999-01-01T00:00:00+00:00"}}
+    g.PRECHECK = lambda j: {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"}
+    assert g.retry_held(c)["registered"] == 0 and c.rows["f"]["meta"]["status"] == "unfound", "자동 재확인은 아직 때가 안 된 줄을 건드리지 않음"
+    out = g.retry_held(c, only="cty foster")
+    assert out["registered"] == 1 and c.rows["f"]["meta"]["status"] == "registered", (out, c.rows["f"]["meta"])
+    print("retry_held only: 다음 확인 날짜가 안 됐어도 지정한 한 줄은 처리, 자동 재확인은 그대로")
+
+
 def run_branch_failure_isolated():
     """한 지점 등록이 예외로 실패해도 나머지 지점은 계속 등록하고(지점별 격리), 실패한 지점은 지점별 보류 줄로 남겨 다음 보류함 다시 확인이 등록한다."""
     class FlakyHold(HoldClient):
@@ -1135,6 +1149,7 @@ if __name__ == "__main__":
     run_past_deadline_kept_not_registered()
     run_trace_line()
     run_retry_only_one()
+    run_retry_only_ignores_due_time()
     run_company_unconfirmed_not_terminal()
     run_decisions_1130()
     run_label_tail_cleaned_for_held_rows()
