@@ -247,3 +247,18 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
   assert(!bad.ok && /Phan Chu Trinh/.test(bad.detail!), '다른 주소면 빠짐으로 잡음')
   console.log('jobInspect.test.ts: 근무지 이름표 줄(<성·시>:주소) 검사 통과')
 }
+
+// 2026-11-30 Lee 결정(F4/#973-1): khac 업종도 직업 코드가 있으면 검사표 실패가 아니라 정보 표시. 코드가 없으면 그대로 실패.
+{
+  const base = { id: 40, description: 'Công việc\nLái xe giao hàng', pin: 'area', active: true }
+  const occ = (o: object) => inspectJob({ ...base, ...o }).items.find((i) => i.key === 'occupation')!
+  const khacCoded = occ({ category: 'khac', occupation_code: '8322' })
+  assert(khacCoded.ok && /khac/.test(khacCoded.detail ?? ''), 'khac + 코드 있음은 실패가 아니라 정보 표시: ' + JSON.stringify(khacCoded))
+  assert(occ({ category: 'other', occupation_code: '8322' }).ok, 'other + 코드 있음도 실패 아님')
+  const khacNoCode = occ({ category: 'khac', occupation_code: null })
+  assert(!khacNoCode.ok && khacNoCode.detail === '직업 코드 없음', '코드가 없으면 그대로 실패')
+  const normal = occ({ category: 'lai_xe_giao_hang', occupation_code: '8322' })
+  assert(normal.ok && normal.detail === undefined, '일반 업종은 그대로 통과')
+  assert(!occ({ category: 'lai_xe_giao_hang', occupation_code: '' }).ok, '일반 업종 + 코드 없음은 실패')
+  console.log('jobInspect.test.ts: khac 업종 정보 표시(F4) 통과')
+}
