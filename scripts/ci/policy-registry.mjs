@@ -105,8 +105,10 @@ export function newSectionProblems(reg, claudePatch = '') {
     `새 규정 절 '${h}': 정책이면 policy/repository-policies.json에 정책 한 줄(코드·시험·결정 이력)을, 정책이 아닌 절차·보고 절이면 exempt_sections에 이름을 같은 PR에서 더해야 함(신규 확정 정책이 색인에서 빠지지 않게)`)
 }
 
-/** 색인 상태 변경 방지: 정상이 아니던 정책을 정상으로 바꾸려면 그 정책의 회귀 시험이 같은 PR에서 바뀌어야 하고(구현 증거), 정책을 색인에서 빼려면 규정 문서도 같은 PR에서 바뀌어야 한다. */
-export function registryTransitionProblems(base, head, files) {
+/** 색인 상태 변경 방지: 정상이 아니던 정책을 정상으로 바꾸려면 구현·검증 증거가 있어야 한다 — ① 그 정책의 회귀 시험이 같은 PR에서 추가·변경되거나
+ *  ② PR 설명에 `- 정책 확인된 구현: ` 대신 `- 정책 검증: P-ID — #N` 줄이 있고 #N이 병합된 PR이며 그 PR이 이 정책의 회귀 시험 파일을 바꿨다(mergedFiles(N)).
+ *  정책을 색인에서 빼려면 규정 문서도 같은 PR에서 바뀌어야 한다. */
+export function registryTransitionProblems(base, head, files, { body = '', mergedFiles = () => [] } = {}) {
   const errors = []
   const headById = new Map((head.policies ?? []).map((p) => [p.id, p]))
   for (const b of base?.policies ?? []) {
@@ -116,8 +118,10 @@ export function registryTransitionProblems(base, head, files) {
       continue
     }
     if (b.status !== '정상' && h.status === '정상') {
-      const hasTest = files.some((f) => (h.tests ?? []).some((x) => hit(x, f)))
-      if (!hasTest) errors.push(`정책 색인 ${b.id}: ${b.status} → 정상으로 바꾸려면 그 정책의 회귀 시험(${(h.tests ?? []).join(' · ')}) 중 하나가 같은 PR에서 추가·변경돼야 함(구현·검증 증거 없이 정상으로 바꾸지 않는다)`)
+      const inThisPr = files.some((f) => (h.tests ?? []).some((x) => hit(x, f)))
+      const m = new RegExp(`^\\s*-\\s*정책 검증:\\s*${h.id}\\s*—\\s*#(\\d+)`, 'm').exec(body)
+      const viaMerged = m ? mergedFiles(Number(m[1])).some((f) => (h.tests ?? []).some((x) => hit(x, f))) : false
+      if (!inThisPr && !viaMerged) errors.push(`정책 색인 ${b.id}: ${b.status} → 정상으로 바꾸려면 그 정책의 회귀 시험(${(h.tests ?? []).join(' · ')}) 중 하나가 같은 PR에서 바뀌거나, PR 설명에 \`- 정책 검증: ${b.id} — #병합된PR번호\`(그 PR이 이 정책의 시험을 바꾼 병합 PR)가 있어야 함(구현·검증 증거 없이 정상으로 바꾸지 않는다)`)
     }
   }
   return errors

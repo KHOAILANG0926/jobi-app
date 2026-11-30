@@ -55,6 +55,11 @@ const dropB = { policies: [baseReg.policies[0]] }
 assert.ok(registryTransitionProblems(baseReg, dropB, ['policy/repository-policies.json']).length === 1, '정책을 조용히 지우면 차단')
 assert.deepEqual(registryTransitionProblems(baseReg, dropB, ['policy/repository-policies.json', 'CLAUDE.md']), [], '규정 문서 변경과 함께면 통과')
 assert.deepEqual(registryTransitionProblems(null, up, []), [], '기준에 색인이 없으면 비교 대상 없음')
+// 병합된 PR이 그 정책의 시험을 바꿨다는 증거(정책 검증 줄)로도 정상으로 바꿀 수 있다
+const merged = (n) => (n === 77 ? ['crawler/test_x.py', 'crawler/x.py'] : n === 78 ? ['README.md'] : [])
+assert.deepEqual(registryTransitionProblems(baseReg, up, ['policy/repository-policies.json'], { body: '- 정책 검증: P-A — #77 병합된 구현·시험', mergedFiles: merged }), [], '병합 PR이 시험을 바꿨다는 증거면 통과')
+assert.ok(registryTransitionProblems(baseReg, up, ['policy/repository-policies.json'], { body: '- 정책 검증: P-A — #78 문서만', mergedFiles: merged }).length === 1, '시험을 안 바꾼 병합 PR은 증거가 아님')
+assert.ok(registryTransitionProblems(baseReg, up, ['policy/repository-policies.json'], { body: '- 정책 검증: P-A — #999', mergedFiles: merged }).length === 1, '없는 PR 번호는 증거가 아님')
 
 // 작업 지시 글에서 정책 찾기(착수 경로 자동 제공)
 assert.deepEqual(policiesForText(reg, '이슈 [정책] P-BRANCH 크롤러').map((p) => p.id), ['P-BRANCH'])

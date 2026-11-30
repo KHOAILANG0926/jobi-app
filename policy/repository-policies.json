@@ -162,7 +162,7 @@
       "guarded": [],
       "status": "부분",
       "issue": 1268,
-      "gap": "크롤러 사전 중복 걸러내기가 위치를 보지 않음·한 지점 등록 실패가 같은 글의 다른 지점을 막음(DB 쪽 판정은 정상)",
+      "gap": "크롤러 사전 중복·지점 등록 실패 격리는 병합됨(1274). 남은 것: Facebook에서 한 지점만 실패하면 그 글이 '본 글'로 기록돼 실패 지점이 다음 수집에서 다시 읽히지 않음(로그 문구 '다음 수집에서 다시 시도'는 TopCV 경로에만 해당)",
       "keywords": [
         "지점",
         "branch",
@@ -284,9 +284,8 @@
         "crawler/test_job_error_isolation.py"
       ],
       "guarded": [],
-      "status": "부분",
-      "issue": 1269,
-      "gap": "Facebook은 구현·시험됨, TopCV(Vieclam24h)는 정책 판정 review 공고를 보류함에 보존하지 않고 버림",
+      "status": "정상",
+      "issue": null,
       "keywords": [
         "연락처 미기재",
         "review 보류"

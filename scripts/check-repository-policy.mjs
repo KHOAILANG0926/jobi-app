@@ -134,7 +134,7 @@ export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
     errors.push(...policyTestProblems(registry, paths))
     errors.push(...policyConfirmProblems(registry, paths, body))
     errors.push(...newSectionProblems(registry, patches['CLAUDE.md'] ?? ''))
-    if (options.baseRegistry) errors.push(...registryTransitionProblems(options.baseRegistry, registry, paths))
+    if (options.baseRegistry) errors.push(...registryTransitionProblems(options.baseRegistry, registry, paths, { body, mergedFiles: options.mergedFiles }))
     if (options.workflowText !== undefined) errors.push(...testsWiredProblems(registry, { workflowText: options.workflowText }))
   }
   if (body.includes('[정책 위반 허용]')) errors.push('PR 설명만으로 규정 우회 불가')
@@ -216,7 +216,9 @@ if (process.argv[1]?.endsWith('/check-repository-policy.mjs')) {
   try { baseRegistry = JSON.parse(execFileSync('git', ['show', `${base}:${REGISTRY_PATH}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) } catch { /* 기준에 색인이 아직 없음 */ }
   let workflowText = ''
   try { workflowText = readdirSync('.github/workflows').map((f) => readFileSync(`.github/workflows/${f}`, 'utf8')).join('\n') } catch { /* 워크플로 없는 저장소(시험용) */ }
-  const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve, registry, baseRegistry, workflowText: registry && workflowText ? workflowText : undefined })
+  // 병합된 PR이 바꾼 파일: 제목 끝 (#번호)로 기준 이전 병합 커밋을 찾는다(squash 병합 기준, 기록이 없으면 빈 목록 = 증거 없음)
+  const mergedFiles = (n) => { try { return execFileSync('git', ['log', base, '--fixed-strings', `--grep=(#${n})`, '--format=', '--name-only'], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }).split('\n').filter(Boolean) } catch { return [] } }
+  const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve, registry, baseRegistry, mergedFiles, workflowText: registry && workflowText ? workflowText : undefined })
   const notice = registry ? policyNotice(affectedPolicies(registry, files)) : ''
   if (notice) {
     console.log(notice)
