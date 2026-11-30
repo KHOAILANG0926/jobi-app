@@ -2,7 +2,7 @@ name: Vieclam24h 로그인 연락처 확인 시험(저장·공개 없음)
 
 # Lee 2026-11-30 승인: 비로그인에서 연락처가 없던 박닌 공고 3~5건을 로그인 전후로 비교해 '전화번호 보기' 버튼의 존재·표시 여부와 세션 유지 가능 여부를 확인한다.
 # 수동 실행만(master). 정기 수집·DB 저장·공개는 바꾸지 않는다 — DB 열쇠 없음, 번호·비밀번호는 로그에 남기지 않는다.
-# 계정은 이 시험 전용 비밀값(VIECLAM24H_ID·VIECLAM24H_PW)을 이 워크플로에서만 읽는다(다른 워크플로에 연결하지 않음).
+# 계정은 이 시험 전용 비밀값(VIECLAM24H_ID·VIECLAM24H_PW)을 ops-keys 환경(master만)에 두고 이 워크플로에서만 읽는다(다른 워크플로에 연결하지 않음).
 # 기존 VPS 실행기(crawl.yml과 같음)·기존 상세 읽기(#896·#910)·Facebook 세션 관리와 같은 방식(상태 폴더 ~/jobi-crawler-state/vieclam24h, 위험 화면이면 즉시 멈춤).
 # 금지: 캡차·OTP·인증 우회, 지원서 제출(지원 버튼을 누르지 않음), 접근 제한 우회.
 on:
@@ -24,6 +24,7 @@ concurrency:
 jobs:
   probe:
     if: github.ref == 'refs/heads/master'
+    environment: ops-keys   # 비밀값은 master만 쓰는 ops-keys 환경에 둔다(열쇠·PR 코드 분리 규칙 R8)
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
     defaults:
