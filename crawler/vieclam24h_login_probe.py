@@ -47,6 +47,15 @@ async def page_text(page) -> str:
     return await page.evaluate("() => document.body ? document.body.textContent || '' : ''")
 
 
+STEP_STOP_MARKERS = ("nhập mã", "mã xác", "gửi mã", "mã otp", "captcha", "không chính xác", "không tồn tại", "chưa đăng ký")
+
+
+def step_stop_marker(body_text: str) -> str:
+    """아이디 입력 뒤 화면에 인증 코드·캡차 요구나 계정 오류가 나오면 그 낱말(우회하지 않고 멈춘다)."""
+    b = (body_text or "").lower()
+    return next((m for m in STEP_STOP_MARKERS if m in b), "")
+
+
 def challenge_marker(body_text: str) -> str:
     b = (body_text or "").lower()
     return next((m for m in CHALLENGE_MARKERS if m in b), "")
@@ -94,21 +103,43 @@ async def login(page, user: str, password: str) -> str:
         if await email_opt.count():
             await email_opt.click(timeout=5000)
             await page.wait_for_timeout(2000)
-    pw = page.locator("input[type=password]:visible").first
-    if not await pw.count():
-        btns = await page.evaluate("""() => [...document.querySelectorAll('[role=dialog] button, [role=dialog] a, .modal button, .modal a')]
-          .map(e => (e.innerText || e.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ')).filter(t => t && t.length < 40).slice(0, 10)""")
-        return "no_password_form:" + " | ".join(btns)
-    idf = page.locator("input[type=email]:visible, input[type=tel]:visible, input[type=text]:visible").first
-    await idf.fill(user)
-    await pw.fill(password)
-    await page.keyboard.press("Enter")
-    await page.wait_for_timeout(4000)
-    body = await page_text(page)
-    if challenge_marker(body):
-        return f"challenge:{challenge_marker(body)}"
-    state = classify_login_state(body)
-    return "ok" if state == "logged_in" else f"not_logged_in:{state}"
+    # 정상 로그인의 화면 전환: (이메일/아이디 입력 → Tiếp tục → 비밀번호 입력 → 로그인). 단계마다 화면을 보고 다음 입력으로 간다(최대 4단계).
+    # 인증 코드·OTP·캡차를 요구하는 화면이 나오면 우회하지 않고 멈춘다.
+    id_done = False
+    for _ in range(4):
+        pw = page.locator("input[type=password]:visible").first
+        if await pw.count():
+            await pw.fill(password)
+            submit = page.get_by_role("button", name=re.compile(r"^(đăng nhập|tiếp tục|xác nhận)$", re.I)).first
+            if await submit.count():
+                await submit.click(timeout=5000)
+            else:
+                await page.keyboard.press("Enter")
+            await page.wait_for_timeout(4500)
+            body = await page_text(page)
+            if challenge_marker(body):
+                return f"challenge:{challenge_marker(body)}"
+            state = classify_login_state(body)
+            return "ok" if state == "logged_in" else f"not_logged_in:{state}"
+        idf = page.locator("input[type=email]:visible, input[type=tel]:visible, input[type=text]:visible").first
+        if await idf.count() and not id_done:
+            await idf.fill(user)
+            id_done = True
+            nxt = page.get_by_role("button", name=re.compile(r"tiếp tục", re.I)).first
+            if await nxt.count():
+                await nxt.click(timeout=5000)
+            else:
+                await page.keyboard.press("Enter")
+            await page.wait_for_timeout(3500)
+            body = await page_text(page)
+            if step_stop_marker(body):
+                return f"challenge:{step_stop_marker(body)}"
+            continue
+        break
+    fields = await page.evaluate("""() => [...document.querySelectorAll('input')].filter(e => e.offsetParent !== null).map(e => e.type + (e.placeholder ? '(' + e.placeholder.slice(0, 20) + ')' : '')).slice(0, 6)""")
+    btns = await page.evaluate("""() => [...document.querySelectorAll('[role=dialog] button, [role=dialog] a, .modal button, .modal a')]
+      .map(e => (e.innerText || e.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ')).filter(t => t && t.length < 40).slice(0, 10)""")
+    return "no_password_form:" + " | ".join(btns) + " || 입력칸 " + ", ".join(fields)
 
 
 async def run(limit: int) -> int:
