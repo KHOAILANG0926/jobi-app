@@ -281,7 +281,8 @@
       ],
       "tests": [
         "crawler/test_facebook_quality.py",
-        "crawler/test_job_error_isolation.py"
+        "crawler/test_job_error_isolation.py",
+        "crawler/test_job_posting_policy.py"
       ],
       "guarded": [],
       "status": "정상",
