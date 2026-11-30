@@ -1238,7 +1238,8 @@ def parse_post(post: dict) -> dict:
     location = post["location"]
 
     phone = extract_phone(text)
-    zalo = extract_zalo(text) or phone  # Zalo 미표기 시 전화번호 공유
+    explicit_zalo = extract_zalo(text)  # 글에 적힌 Zalo만 contact_zalo로 저장(전화번호로 채우지 않음)
+    zalo = explicit_zalo or phone  # Zalo 미표기 시 전화번호 공유
     # Lee 2026-10-29(#5063 원인): 그룹 지역은 글에 그 이름이 있을 때만 쓴다. 그룹 이름만으로
     # 지역을 채우면 지도가 원문에 없는 성 중심에 핀을 찍는다. 글에 위치가 없으면 빈칸(관리자 위치 확정).
     # 원문 주소는 여기서 읽지 않는다(Lee 2026-11-07): 위치 확인 서버가 원문(source_text)에서 읽어 "주소, 지역"으로 돌려준다.
@@ -1257,6 +1258,7 @@ def parse_post(post: dict) -> dict:
         "location": region,
         "employer_phone": phone,
         "zalo": zalo,
+        "contact_zalo": explicit_zalo,  # DB 입구 칸(local_jobs.contact_zalo) — 전화 없이 Zalo만 있는 글의 연락처가 사라지지 않게(연락처 정책: 공개 기준 8자리)
         "description": f"[source:facebook] {text}",
         **source_fields("", text),  # 원문 근거 칸: 게시글 전문 그대로(요약·가공 없음)
         "category": category,
@@ -1402,6 +1404,7 @@ FB_DB_COLUMNS = {
     "company_founded_year",
     "company_verified",
     "contact_name",
+    "contact_zalo",
     "description",
     "education",
     "employer_id",

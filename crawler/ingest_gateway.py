@@ -87,6 +87,9 @@ JOB_ONLY_DEFERRED_REASONS = {"poster_read_failed", "company_ai_unavailable"}
 UNFOUND_REASONS = {"approximate_only", "not_found", "outside_original_province", "no_location_text", "company_unconfirmed"}
 UNFOUND_RECHECK_DAYS = 7
 UNFOUND_MAX_CHECKS = 2
+# 위치가 아니라 회사 이름을 확정하지 못한 보류(company_unconfirmed): 같은 글·같은 판독을 다시 해도 증거가 달라지지 않으므로 '2번 확인 뒤 종결'로 끝내지 않는다 —
+# 명백한 부적합만 종결한다(CLAUDE.md 연락처·수집 소스 규칙 1, Lee 2026-11-22)는 규정에 맞춰 UNFOUND_MAX_DAYS까지 7일마다 보류로 두고, 기간이 지나면 expired(줄은 남김).
+OPEN_ENDED_UNFOUND_REASONS = {"company_unconfirmed"}
 HOLD_KIND = "location-hold"  # 비공개 저장소(research_artifacts, RLS 공개 차단)
 HOLD_RETRY_PER_RUN = 5
 HOLD_MAX_DAYS = 14  # held(한도 초과)·review(판단 보류)
@@ -477,7 +480,7 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
                 meta["reason"] = _reason_of(exc)
                 checks = int(meta.get("checks") or 0) + 1
                 meta["checks"] = checks
-                if meta["reason"] in UNFOUND_REASONS and checks < UNFOUND_MAX_CHECKS:
+                if meta["reason"] in UNFOUND_REASONS and (checks < UNFOUND_MAX_CHECKS or meta["reason"] in OPEN_ENDED_UNFOUND_REASONS):
                     meta["status"], meta["next_at"] = "unfound", _after(UNFOUND_RECHECK_DAYS)
                 else:
                     meta["status"] = "rejected"

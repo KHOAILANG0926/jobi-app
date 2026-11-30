@@ -390,6 +390,7 @@ Claude Code·Cursor·Codex 모두 적용한다(`.cursor/rules/project-rules.mdc`
 - 2026-11-01 Lee 예외(#5247 Wallace): 가게(음식·카페·판매·서비스) 공고에서 실제 업무가 미기재여도 업종이 확인되면 공식 최상위 코드 5 "Nhân viên dịch vụ và bán hàng"으로 분류해 공개한다. 업종 확인은 ① 업체 이름(또는 업체 이름이 든 원문 줄)의 가게 낱말 ② 인터넷 검색 인용문에 같은 업체 이름+공고 번지·도로가 함께 있을 때만 ③ Google 위치 결과 업체 종류(Lee 2026-11-08): 위치 확인이 저장해 둔 Google 결과에서 같은 이름 1곳·원래 성 안 장소의 종류(대표 종류 우선)가 음식·판매·서비스이면 그 업종. 순서는 ① → ③ → ②: Google이 장소를 알면(가게가 아니라고 나와도) AI 인터넷 검색을 하지 않고, Google 결과가 없거나 장소 종류가 없는 예전 저장분일 때만 ②. 새 Google 검색은 하지 않는다(같은 Text Search Pro 등급, 추가 요금 없음). 모두 아니면 기존대로 보류. 근거(occupation_evidence)는 원문 속 업체 이름, 검색 출처는 ocr_check.business_type. 업무 칸에는 "Công việc cụ thể: chưa ghi…" 대신 원문 가게 낱말로 "Nhân viên cửa hàng/quán/nhà hàng" 한 줄. 구현: src/lib/businessType.ts, scripts/ocr/business-type.mjs.
 - 2026-11-08 Lee "공고 적은 지금 다시 판정": AI 칸·복리후생 판정을 Haiku로 바꾸면서 기존 공고도 한 번 다시 판정한다(job-ocr-check.yml 수동 실행 all_jobs, ai-classify·business-type 두 단계). 이 한 번만 「기존 공고는 자동 작업이 건드리지 않는다」의 예외이며, 평소 자동 실행은 그대로 기준 시각 이후만.
 - khac/기타, 금지 문구 없음, OCR 성공은 업무 확인을 대신하지 않는다. 위 예외 외에 실제 업무를 특정할 수 없으면 미분류·active=false로 보류하고 이유를 보고한다.
+- 2026-11-30 Lee 결정(F4/#973-1): khac도 R8 근거(코드+원문 근거)가 있으면 공개 유지, 검사표의 khac 실패 표시는 정보 표시로만 — DB 게이트는 그대로.
 - 관리자·수집·OCR 모두 같은 DB 공개 게이트를 거친다. 분류 누락/무효 코드/원문 근거 누락은 비공개 유지. 코드와 원문 일부가 있다는 것만으로 의미까지 검증됐다고 보고하지 않는다.
 - 강제 장치: DB 트리거 trg_zzzz_occupation_publication·R8 + 실제 공고 시험 supabase/tests/occupation_publication.pglite.test.mjs (새 공고 사례는 이 파일에 추가).
 
