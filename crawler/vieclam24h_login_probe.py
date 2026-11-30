@@ -144,14 +144,17 @@ async def login(page, user: str, password: str) -> str:
     # 정상 로그인의 화면 전환: (이메일/아이디 입력 → Tiếp tục → 비밀번호 입력 → 로그인). 단계마다 화면을 보고 다음 입력으로 간다(최대 4단계).
     # 입력·버튼·안내 글은 로그인 창 안에서만 찾는다 — 창 밖 머리 줄 검색칸(type=text)에 아이디가 들어가거나, 페이지 다른 곳 글자를 오류로 읽지 않게(6차 실행 46483331911).
     # 인증 코드·OTP·캡차를 요구하는 화면이 새로 나오면 우회하지 않고 멈춘다.
-    dlg = page.locator("[role=dialog], .modal").filter(has=page.locator("input")).last
+    # 7차 실행 46484845052: 창 요소가 [role=dialog]·.modal로 잡히지 않아 아이디 칸을 못 찾음 — 입력칸은 창의 안내 글(placeholder: 'Nhập email của bạn' 등)로 찾는다.
+    id_hint = "điện thoại" if kind == "phone" else "email"
+    trace: list[str] = []
     id_done = False
     for _ in range(4):
-        pw = dlg.locator("input[type=password]:visible").first
+        pw = page.locator("input[type=password]:visible").first
         if await pw.count():
             before = await dialog_text(page)
             await pw.fill(password)
-            submit = dlg.get_by_role("button", name=re.compile(r"^(đăng nhập|tiếp tục|xác nhận)$", re.I)).first
+            trace.append("비밀번호 입력")
+            submit = page.locator("button:visible", has_text=re.compile(r"^\s*(đăng nhập|tiếp tục|xác nhận)\s*$", re.I)).first
             if await submit.count():
                 await submit.click(timeout=5000)
             else:
@@ -161,19 +164,23 @@ async def login(page, user: str, password: str) -> str:
             if new_mark:
                 return f"challenge:{new_mark} | 화면: {await dialog_hint(page, user, password)}"
             state = classify_login_state(await page_text(page))
-            return "ok" if state == "logged_in" else f"not_logged_in:{state} | 화면: {await dialog_hint(page, user, password)}"
-        idf = dlg.locator("input[type=email]:visible, input[type=tel]:visible, input[type=text]:visible").first
+            return "ok" if state == "logged_in" else f"not_logged_in:{state} | 단계 {' → '.join(trace)} | 화면: {await dialog_hint(page, user, password)}"
+        idf = page.locator(f"input[placeholder*='{id_hint}' i]:visible").first
         if await idf.count() and not id_done:
             before = await dialog_text(page)
             await idf.fill(user)
             id_done = True
-            nxt = dlg.get_by_role("button", name=re.compile(r"tiếp tục", re.I)).first
+            trace.append("아이디 입력")
+            nxt = page.locator("button:visible", has_text=re.compile(r"tiếp tục", re.I)).first
             if await nxt.count():
                 await nxt.click(timeout=5000)
+                trace.append("Tiếp tục 누름")
             else:
                 await idf.press("Enter")
+                trace.append("Enter")
             try:
-                await dlg.locator("input[type=password]").first.wait_for(state="visible", timeout=8000)
+                await page.locator("input[type=password]").first.wait_for(state="visible", timeout=8000)
+                trace.append("비밀번호 칸 나옴")
             except Exception:  # noqa: BLE001 — 비밀번호 칸이 안 나오면 아래에서 새 안내 글을 본다
                 pass
             new_mark = new_marker(before, await dialog_text(page), STEP_STOP_MARKERS)
@@ -184,7 +191,7 @@ async def login(page, user: str, password: str) -> str:
     fields = await page.evaluate("""() => [...document.querySelectorAll('input')].filter(e => e.offsetParent !== null).map(e => e.type + (e.placeholder ? '(' + e.placeholder.slice(0, 20) + ')' : '')).slice(0, 6)""")
     btns = await page.evaluate("""() => [...document.querySelectorAll('[role=dialog] button, [role=dialog] a, .modal button, .modal a')]
       .map(e => (e.innerText || e.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ')).filter(t => t && t.length < 40).slice(0, 10)""")
-    return "no_password_form:" + " | ".join(btns) + " || 입력칸 " + ", ".join(fields)
+    return "no_password_form:" + " | ".join(btns) + " || 입력칸 " + ", ".join(fields) + " || 단계 " + (" → ".join(trace) or "없음")
 
 
 async def run(limit: int) -> int:
