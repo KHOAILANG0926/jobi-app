@@ -35,3 +35,12 @@ console.log('administrative oracle: post-2025 "X cũ" addresses use the old prov
  assert.deepEqual(unconfirmedLocationJobs([pend[0]],confirmed),[])
 }
 console.log('administrative oracle: unconfirmed-location public jobs are reported, not failed')
+
+// 2026-11-30 Lee A안: 지역 목록(성 여러 곳, "cũ" 없음)은 적힌 성 모두가 원래 성 후보 — 위치 확인 서버와 같은 originalProvincesFor
+{
+ const multi=[{id:80,location:'Bắc Ninh,Hà Nội,Lạng Sơn, +1'}]
+ const rowM=(lat,lng)=>[location(91,80,'Bắc Ninh,Hà Nội,Lạng Sơn, +1',lat,lng)]
+ assert.deepEqual(administrativeBoundaryIssues(multi,rowM(21.1100,106.0500)),[],'적힌 성 중 하나(Bắc Ninh) 안의 점은 통과')
+ assert.ok(administrativeBoundaryIssues(multi,rowM(10.7626,106.6602)).some(i=>i.reason==='outside_original_administrative_boundary'),'적힌 성 모두 밖의 점은 실패')
+}
+console.log('administrative oracle: multi-province region lists accept a point inside any named province')
