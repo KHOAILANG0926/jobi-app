@@ -79,13 +79,22 @@ def test_requires_exactly_one_match():
 
 def test_unfound_row_prints_public_google_place_only():
     """Google이 장소를 찾았지만 원래 성 밖이라 따르지 않은 줄 — 공개 장소 이름·주소만 찍고 원문·연락처는 찍지 않는다."""
-    verdict = {"findable": False, "kind": "unresolved", "reason": "not_found", "location": "KCN X, Bắc Giang",
+    verdict = {"findable": False, "kind": "unresolved", "reason": "not_found",
                "trace": {"source": "none", "reasons": ["administrative_boundary:mismatch"], "google_place": {"name": "Foster Electric", "address": "KCN Quế Võ, Bắc Ninh"}}}
     code, out, writes, _ = run_probe([ROW], "CTY A", verdict)
     assert code == 0 and writes == []
     assert "따르지 않은 Google 장소: Foster Electric / KCN Quế Võ, Bắc Ninh" in out
-    assert "위치 확인에 쓴 원문 주소: KCN X, Bắc Giang" in out
     assert "0912345678" not in out
+
+
+def test_unfound_row_prints_original_address_used_for_province_check():
+    """성 밖 판정이 원문 주소의 성 때문인지 가릴 수 있게, 위치 확인에 쓴 원문 주소(공고 본문·전화 제외)를 함께 찍는다."""
+    verdict = {"findable": False, "kind": "unresolved", "reason": "not_found", "location": "KCN X, Bắc Giang",
+               "trace": {"source": "none", "reasons": ["administrative_boundary:mismatch"], "google_place": {"name": "Foster Electric", "address": "VSIP, Bắc Ninh"}}}
+    code, out, writes, _ = run_probe([ROW], "CTY A", verdict)
+    assert code == 0 and writes == []
+    assert "위치 확인에 쓴 원문 주소: KCN X, Bắc Giang" in out
+    assert "0912345678" not in out and "bí mật" not in out
 
 
 def test_hook_unavailable_is_distinct():
