@@ -2,7 +2,7 @@ import type { Job } from '../types/job'
 import { jobCategories } from './jobRoles.ts'
 import { matchesFilters, type HomeMapFilterState, type MapJobPoint } from './homeMapFilters'
 import { calcDistanceKm, resolveMapLocations } from './jobCoords'
-import type { HomeMapViewport } from '../components/home/map/HomeMapTypes'
+import type { HomeMapViewport } from '../types/homeMap'
 
 export const VIEWPORT_KEY = 'vgb:map-r1:viewport'
 // Camera only: Hanoi city centre, never a workplace or a distance origin.
