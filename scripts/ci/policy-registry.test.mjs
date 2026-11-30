@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { loadRegistry, registryProblems, affectedPolicies, policyTestProblems, policyNotice, REGISTRY_PATH } from './policy-registry.mjs'
+import { loadRegistry, registryProblems, affectedPolicies, policyTestProblems, policyNotice, policyConfirmProblems, testsWiredProblems, newSectionProblems, registryTransitionProblems, policiesForText } from './policy-registry.mjs'
+import { readdirSync } from 'node:fs'
 
 const reg = loadRegistry()
 // 실제 색인은 무결하다(연결 파일·CLAUDE.md 절·작업 큐 이슈가 모두 실제)
@@ -27,4 +28,41 @@ assert.deepEqual(policyTestProblems(reg, ['crawler/ingest_gateway.py', 'crawler/
 assert.deepEqual(policyTestProblems(reg, ['README.md', 'docs/plans/x.md', '.github/workflows/crawl.yml', 'crawler/crawl_topcv.py', 'crawler/crawl_facebook.py', 'crawler/hold_precheck_probe.py', 'src/app/Home.tsx']), [], '정상 개발·일반 크롤링·정기 수집 변경은 막지 않는다')
 assert.ok(policyTestProblems(reg, ['src/lib/companyPlaceSearch.ts']).some((e) => e.includes('P-LOC-PRIORITY')), '위치 판정 변경은 위치 시험 필요')
 assert.deepEqual(policyTestProblems(reg, ['crawler/job_quality.py', 'crawler/test_address_pipeline_integration.py']), [], 'crawler/test_* 패턴: 크롤러 시험을 함께 바꾸면 통과')
+
+// 실제 정책 확인(목록 표시와 다름): confirm 정책의 판정 코드를 고치면 PR 설명에 `정책 확인:` 줄이 있어야 하고, 안내문에 붙여 넣을 글이 들어 있다
+const need = policyConfirmProblems(reg, ['crawler/ingest_gateway.py', 'crawler/test_ingest_gateway.py'], '')
+assert.ok(need.length >= 1 && need[0].includes('- 정책 확인: P-') && need[0].includes('crawler/ingest_gateway.py'), '확인 줄 누락은 붙여 넣을 글과 함께 알림')
+assert.deepEqual(policyConfirmProblems(reg, ['crawler/ingest_gateway.py'], '- 정책 확인: P-LOC-FIRST — 보류 종결 규칙만 고침, 위치 첫 단계 그대로\n- 정책 확인: P-HOLD-LIFECYCLE — company_unconfirmed 종결 조건만 바꿈'), [], '줄이 있으면 통과')
+assert.ok(policyConfirmProblems(reg, ['crawler/ingest_gateway.py'], '- 정책 확인: P-LOC-FIRST — 짧음').length >= 1, '내용 없는 한마디는 인정하지 않음(8자 이상 설명)')
+assert.deepEqual(policyConfirmProblems(reg, ['README.md', 'crawler/crawl_topcv.py', 'src/pages/JobDetail.tsx', 'scripts/decision-approval-gate.mjs'], ''), [], 'confirm이 아닌 정책(화면 틀·승인 판정)·일반 크롤링은 줄을 요구하지 않음')
+
+// 색인에 연결된 시험이 실제 CI에서 도는지(실제 색인은 모두 연결됨, 안 도는 시험은 잡힘)
+const wf = readdirSync('.github/workflows').map((f) => readFileSync(`.github/workflows/${f}`, 'utf8')).join('\n')
+assert.deepEqual(testsWiredProblems(reg, { workflowText: wf }), [], '실제 색인의 시험은 모두 워크플로에서 실행됨')
+assert.ok(testsWiredProblems({ policies: [{ id: 'P-X', tests: ['crawler/test_never_wired_123.py', 'src/lib/a.test.ts', 'crawler/test_*'] }] }, { workflowText: wf }).length === 1, '워크플로에 없는 시험만 잡고 src 시험·와일드카드는 통과')
+
+// 신규 확정 정책의 색인 누락 방지
+assert.deepEqual(newSectionProblems(reg, '+## 위치 확인 우선순위 — 새 문구\n+일반 줄\n'), [], '색인된 절은 통과')
+assert.ok(newSectionProblems(reg, '+## 새 확정 정책 — MANDATORY (Lee 2026-12-01)\n').length === 1, '새 절은 색인이나 제외 목록에 한 줄이 필요')
+assert.deepEqual(newSectionProblems(reg, ' ## 기존 절\n-## 지운 절\n'), [], '기존·삭제 줄은 대상 아님')
+
+// 상태 변경 방지: 정상 아닌 정책을 정상으로 바꾸려면 회귀 시험 변경, 색인에서 빼려면 규정 문서 변경
+const baseReg = { policies: [{ id: 'P-A', status: '부분', tests: ['crawler/test_x.py'] }, { id: 'P-B', status: '정상', tests: [] }] }
+const up = { policies: [{ id: 'P-A', status: '정상', tests: ['crawler/test_x.py'] }, { id: 'P-B', status: '정상', tests: [] }] }
+assert.ok(registryTransitionProblems(baseReg, up, ['policy/repository-policies.json']).length === 1, '시험 변경 없이 정상으로 바꾸면 차단')
+assert.deepEqual(registryTransitionProblems(baseReg, up, ['policy/repository-policies.json', 'crawler/test_x.py']), [], '회귀 시험을 함께 바꾸면 통과')
+const dropB = { policies: [baseReg.policies[0]] }
+assert.ok(registryTransitionProblems(baseReg, dropB, ['policy/repository-policies.json']).length === 1, '정책을 조용히 지우면 차단')
+assert.deepEqual(registryTransitionProblems(baseReg, dropB, ['policy/repository-policies.json', 'CLAUDE.md']), [], '규정 문서 변경과 함께면 통과')
+assert.deepEqual(registryTransitionProblems(null, up, []), [], '기준에 색인이 없으면 비교 대상 없음')
+
+// 작업 지시 글에서 정책 찾기(착수 경로 자동 제공)
+assert.deepEqual(policiesForText(reg, '이슈 [정책] P-BRANCH 크롤러').map((p) => p.id), ['P-BRANCH'])
+assert.ok(policiesForText(reg, 'company_unconfirmed 줄이 종결됨').some((p) => p.id === 'P-COMPANY'), '키워드로도 찾음')
+assert.deepEqual(policiesForText(reg, '버튼 색 바꾸기'), [], '관계없는 글은 정책 없음')
+
+// 파일별 회귀 시험(옮긴 하드코딩 규칙): 좌표·카드·한국 화면은 각자 시험이 필요하다
+assert.ok(policyTestProblems(reg, ['src/lib/jobCoords.ts']).length === 1 && policyTestProblems(reg, ['src/lib/jobCoords.ts', 'src/lib/jobCoords.test.ts']).length === 0, '좌표 변경은 좌표 시험')
+assert.ok(policyTestProblems(reg, ['src/components/JobCard.tsx']).length === 1 && policyTestProblems(reg, ['src/components/JobCard.tsx', 'scripts/test-job-card-layout.mjs']).length === 0, '카드 변경은 레이아웃 시험')
+assert.ok(policyTestProblems(reg, ['src/pages/KoreaJobDetail.tsx']).length === 1 && policyTestProblems(reg, ['src/pages/KoreaJobDetail.tsx', 'src/lib/koreaJobFormat.test.ts']).length === 0, '한국 화면 변경은 한국 시험')
 console.log('policy-registry: 색인 무결성·매핑·차단·비차단 시험 통과')

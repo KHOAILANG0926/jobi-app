@@ -10,8 +10,14 @@ export function loadRegistry(read = (p) => readFileSync(p, 'utf8')) {
   return JSON.parse(read(REGISTRY_PATH))
 }
 
-// 끝이 '/'이면 폴더, 끝이 '*'이면 그 앞 글자로 시작하는 파일 전부(예: crawler/test_*), 그 밖에는 정확한 경로
-const hit = (pattern, file) => (pattern.endsWith('*') ? file.startsWith(pattern.slice(0, -1)) : pattern.endsWith('/') ? file.startsWith(pattern) : file === pattern)
+// 끝이 '/'이면 폴더, '*'가 있으면 그 자리 아무 글자(예: crawler/test_*, src/lib/korea*.test.ts), 그 밖에는 정확한 경로
+const hit = (pattern, file) => {
+  if (pattern.includes('*')) return new RegExp('^' + pattern.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(file)
+  return pattern.endsWith('/') ? file.startsWith(pattern) : file === pattern
+}
+/** guarded 항목은 파일 이름 글자 또는 {path, tests}(그 파일만의 회귀 시험 목록). */
+const guardedPath = (g) => (typeof g === 'string' ? g : g.path)
+const guardedTests = (p, g) => (typeof g === 'string' || !g.tests ? p.tests ?? [] : g.tests)
 
 /** 색인 자체의 무결성: 연결된 파일이 실제 있고, 정책 문서 절이 실제 있고, 정상이 아니면 작업 큐 이슈가 있다. */
 export function registryProblems(reg, { exists = existsSync, headings = (doc) => readFileSync(doc, 'utf8').split('\n').filter((l) => l.startsWith('## ')) } = {}) {
@@ -31,9 +37,9 @@ export function registryProblems(reg, { exists = existsSync, headings = (doc) =>
     }
     let heads = []
     try { heads = headings(p.doc) } catch { errors.push(`${at}: 정책 문서 ${p.doc}를 읽지 못함`) }
-    if (heads.length && !heads.some((h) => h.slice(3).trim().startsWith(p.section))) errors.push(`${at}: ${p.doc}에 '${p.section}'로 시작하는 절이 없음(문서가 단일 원본 — 절 이름이 바뀌면 색인도 같은 PR에서 고침)`)
-    for (const f of [...(p.code ?? []), ...(p.tests ?? [])]) if (!f.endsWith('*') && !exists(f)) errors.push(`${at}: 연결된 파일이 없음 — ${f}(옮기거나 지웠다면 색인을 같은 PR에서 고침)`)
-    for (const f of p.guarded ?? []) if (!(p.code ?? []).includes(f)) errors.push(`${at}: guarded ${f}는 code에도 있어야 함`)
+    for (const sec of [p.section, ...(p.also_sections ?? [])]) if (heads.length && !heads.some((h) => h.slice(3).trim().startsWith(sec))) errors.push(`${at}: ${p.doc}에 '${sec}'로 시작하는 절이 없음(문서가 단일 원본 — 절 이름이 바뀌면 색인도 같은 PR에서 고침)`)
+    for (const f of [...(p.code ?? []), ...(p.tests ?? [])]) if (!f.includes('*') && !exists(f)) errors.push(`${at}: 연결된 파일이 없음 — ${f}(옮기거나 지웠다면 색인을 같은 PR에서 고침)`)
+    for (const g of p.guarded ?? []) if (!(p.code ?? []).includes(guardedPath(g))) errors.push(`${at}: guarded ${guardedPath(g)}는 code에도 있어야 함`)
     if ((p.guarded ?? []).length && !(p.tests ?? []).length) errors.push(`${at}: guarded 파일이 있으면 회귀 시험(tests)이 있어야 함`)
   }
   return errors
@@ -49,16 +55,80 @@ export function affectedPolicies(reg, files) {
   return out
 }
 
-/** 실제 정책 위반 차단: 판정 규칙(guarded 코드)을 고치면서 그 정책의 회귀 시험은 하나도 안 바꾼 PR. */
+/** 실제 정책 위반 차단: 판정 규칙(guarded 코드)을 고치면서 그 파일의 회귀 시험은 하나도 안 바꾼 PR. */
 export function policyTestProblems(reg, files) {
   const errors = []
   for (const p of reg.policies ?? []) {
-    const touched = files.filter((f) => (p.guarded ?? []).some((x) => hit(x, f)))
-    if (!touched.length) continue
-    if (files.some((f) => (p.tests ?? []).some((x) => hit(x, f)))) continue
-    errors.push(`정책 ${p.id}(${p.doc}「${p.section}」): ${touched.join(', ')} 변경은 회귀 시험(${(p.tests ?? []).join(' · ')}) 중 하나가 같은 PR에서 바뀌어야 함 — 사례를 시험에 추가한 뒤 고친다`)
+    for (const g of p.guarded ?? []) {
+      const path = guardedPath(g)
+      const touched = files.filter((f) => hit(path, f))
+      if (!touched.length) continue
+      const tests = guardedTests(p, g)
+      if (files.some((f) => tests.some((x) => hit(x, f)))) continue
+      errors.push(`정책 ${p.id}(${p.doc}「${p.section}」): ${touched.join(', ')} 변경은 회귀 시험(${tests.join(' · ')}) 중 하나가 같은 PR에서 바뀌어야 함 — 사례를 시험에 추가한 뒤 고친다`)
+    }
   }
   return errors
+}
+
+/** 실제 정책 확인(목록 표시와 다름): 판정 코드(guarded)를 고친 PR은 닿은 정책마다 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다.
+ *  줄이 없으면 붙여 넣을 글을 만들어 알려 준다(자동 보완). 판정 코드를 안 건드린 PR(문서·화면·일반 크롤링)에는 요구하지 않는다. */
+export function policyConfirmProblems(reg, files, body = '') {
+  const errors = []
+  for (const p of reg.policies ?? []) {
+    if (!p.confirm) continue
+    const touched = files.filter((f) => (p.guarded ?? []).some((g) => hit(guardedPath(g), f)))
+    if (!touched.length) continue
+    const re = new RegExp(`^\\s*-\\s*정책 확인:\\s*${p.id}\\b.{8,}`, 'm')
+    if (!re.test(body)) errors.push(`정책 확인 누락: ${p.id}(${p.doc}「${p.section}」, ${p.decisions.join('·')}) — ${touched.join(', ')}가 이 정책의 판정 코드입니다. PR 설명에 한 줄을 적으세요 → \`- 정책 확인: ${p.id} — <이 변경이 ${p.title.split(' — ')[0]}를 어떻게 지키는지/영향 없는 이유>\``)
+  }
+  return errors
+}
+
+/** 색인에 연결된 회귀 시험이 실제로 CI에서 도는지(정적): src·api *.test.ts는 run-tests.mjs 전체 실행, supabase/tests는 이름 규칙 실행, 그 밖(crawler·scripts)은 워크플로에 이름이 있어야 한다. */
+export function testsWiredProblems(reg, { workflowText }) {
+  const errors = []
+  for (const p of reg.policies ?? []) for (const t of p.tests ?? []) {
+    if (t.includes('*')) continue
+    if (/^(?:src|api)\/.+\.test\.ts$/.test(t) || /^supabase\/tests\//.test(t)) continue
+    const base = t.split('/').pop()
+    if (!workflowText.includes(base)) errors.push(`정책 색인 ${p.id}: 연결된 회귀 시험 ${t}가 어떤 워크플로에서도 실행되지 않음 — 시험이 안 도는데 정책이 지켜진다고 볼 수 없다(워크플로에 연결하거나 색인에서 뺀다)`)
+  }
+  return errors
+}
+
+/** 신규 확정 정책의 색인 누락 방지: CLAUDE.md에 새 '## 절'이 생기면 색인(section) 또는 exempt_sections(정책이 아닌 절차·보고 절)에 있어야 한다. */
+export function newSectionProblems(reg, claudePatch = '') {
+  const added = claudePatch.split('\n').filter((l) => l.startsWith('+## ')).map((l) => l.slice(4).trim())
+  const known = [...(reg.policies ?? []).flatMap((p) => [p.section, ...(p.also_sections ?? [])]), ...(reg.exempt_sections ?? [])]
+  return added.filter((h) => !known.some((k) => h.startsWith(k))).map((h) =>
+    `새 규정 절 '${h}': 정책이면 policy/repository-policies.json에 정책 한 줄(코드·시험·결정 이력)을, 정책이 아닌 절차·보고 절이면 exempt_sections에 이름을 같은 PR에서 더해야 함(신규 확정 정책이 색인에서 빠지지 않게)`)
+}
+
+/** 색인 상태 변경 방지: 정상이 아니던 정책을 정상으로 바꾸려면 그 정책의 회귀 시험이 같은 PR에서 바뀌어야 하고(구현 증거), 정책을 색인에서 빼려면 규정 문서도 같은 PR에서 바뀌어야 한다. */
+export function registryTransitionProblems(base, head, files) {
+  const errors = []
+  const headById = new Map((head.policies ?? []).map((p) => [p.id, p]))
+  for (const b of base?.policies ?? []) {
+    const h = headById.get(b.id)
+    if (!h) {
+      if (!files.some((f) => /^(?:CLAUDE\.md|AGENTS\.md|docs\/decisions\/)/.test(f))) errors.push(`정책 색인 ${b.id}: 색인에서 뺄 때는 규정 문서(CLAUDE.md·AGENTS.md·docs/decisions)의 변경이 같은 PR에 있어야 함(정책을 조용히 지우지 않는다)`)
+      continue
+    }
+    if (b.status !== '정상' && h.status === '정상') {
+      const hasTest = files.some((f) => (h.tests ?? []).some((x) => hit(x, f)))
+      if (!hasTest) errors.push(`정책 색인 ${b.id}: ${b.status} → 정상으로 바꾸려면 그 정책의 회귀 시험(${(h.tests ?? []).join(' · ')}) 중 하나가 같은 PR에서 추가·변경돼야 함(구현·검증 증거 없이 정상으로 바꾸지 않는다)`)
+    }
+  }
+  return errors
+}
+
+/** 작업 지시 글에서 정책을 찾는다: 글에 적힌 정책 ID, 없으면 정책의 keywords가 들어 있는 것. */
+export function policiesForText(reg, text = '') {
+  const t = String(text)
+  const ids = new Set(t.match(/\bP-[A-Z0-9-]+\b/g) ?? [])
+  const lower = t.toLowerCase()
+  return (reg.policies ?? []).filter((p) => ids.has(p.id) || (p.keywords ?? []).some((k) => lower.includes(String(k).toLowerCase())))
 }
 
 /** 자동 제공(확인 누락 보완): 바뀐 파일과 관련된 정책·결정 이력·작업 큐를 사람이 읽는 글로. */
