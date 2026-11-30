@@ -84,6 +84,18 @@ async def login(page, user: str, password: str) -> str:
     await page.wait_for_timeout(2500)
     pw = page.locator("input[type=password]:visible").first
     if not await pw.count():
+        # 기본 창은 'Zalo OTP'(인증 코드 필요)라 누르지 않는다. 사이트가 보여 주는 '이메일로 로그인'(아이디·비밀번호) 방법만 고른다 — 접근 제한 우회가 아니라 일반 사용자와 같은 정규 로그인 방법.
+        email_opt = page.get_by_text(re.compile(r"đăng nhập bằng email", re.I)).first
+        if not await email_opt.count() or not await email_opt.is_visible():
+            other = page.get_by_text(re.compile(r"phương thức khác", re.I)).first
+            if await other.count():
+                await other.click(timeout=5000)
+                await page.wait_for_timeout(1500)
+        if await email_opt.count():
+            await email_opt.click(timeout=5000)
+            await page.wait_for_timeout(2000)
+    pw = page.locator("input[type=password]:visible").first
+    if not await pw.count():
         btns = await page.evaluate("""() => [...document.querySelectorAll('[role=dialog] button, [role=dialog] a, .modal button, .modal a')]
           .map(e => (e.innerText || e.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ')).filter(t => t && t.length < 40).slice(0, 10)""")
         return "no_password_form:" + " | ".join(btns)
