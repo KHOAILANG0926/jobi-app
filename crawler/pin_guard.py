@@ -42,6 +42,19 @@ def _key(a):
     return re.sub(r"[\W_]+", " ", s.lower()).strip()
 
 
+def location_identity(location) -> str:
+    """사전 중복 판정용 위치 식별자(정규화 주소). 비어 있으면 위치를 모르는 것."""
+    return _key(location)
+
+
+def same_location(a, b) -> bool:
+    """사전 중복 판정에서 두 위치가 같은 지점일 수 있는가(「지점별 독립 공고」: 원본 식별자만으로 같은 공고로 보지 않음).
+    한쪽이 비어 있거나(위치 미확인) 한쪽이 다른 쪽을 낱말 단위로 포함(지역만 vs 상세 주소)하면 같을 수 있음 — 기존 동작 유지.
+    둘 다 상세하고 서로 포함하지 않으면 다른 지점."""
+    ka, kb = _key(a), _key(b)
+    return not ka or not kb or ka == kb or _same(ka, kb)
+
+
 # 같은 매장 = 한 주소가 다른 주소를 낱말 단위로 통째로 포함(addressReader.sameStore와 같은 규칙).
 # 기존 줄은 지역을 덧붙여 저장돼("…, TP. Bắc Ninh, Bắc Ninh") 글자가 완전히 같지 않다(2026-11-11 5992·5994 같은 매장 핀 2개).
 def _same(a, b):

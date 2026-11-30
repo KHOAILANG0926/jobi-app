@@ -215,6 +215,17 @@ def test_order_consistency_and_miss_risk() -> None:
     assert_true(miss_risk(False, 0, 10).startswith("high"), "read only 10h on first run")
 
 
+def test_dedup_same_title_company_other_branch_kept() -> None:
+    row = {"title": "Tuyển phục vụ", "company": "Hikari", "location": "12 Nguyễn Trãi, Bắc Ninh", "description": "[source:facebook] A"}
+    same = {"title": "Tuyển phục vụ", "company": "Hikari", "location": "12 Nguyễn Trãi, Bắc Ninh", "description": "[source:facebook] B"}
+    other = {"title": "Tuyển phục vụ", "company": "Hikari", "location": "99 Lý Thái Tổ, Bắc Ninh", "description": "[source:facebook] C"}
+    region_only = {"title": "Tuyển phục vụ", "company": "Hikari", "location": "Bắc Ninh", "description": "[source:facebook] D"}
+    assert_equal(filter_new_jobs([same], [row]), [], "same branch is a duplicate")
+    assert_equal(filter_new_jobs([other], [row]), [other], "other branch with same title+company is kept")
+    assert_equal(filter_new_jobs([region_only], [row]), [], "unknown branch keeps the old duplicate rule")
+    assert_equal(len(filter_new_jobs([same, other], [])), 2, "in-run: two branches are both kept")
+
+
 def test_dedup_title_edit_and_cross_group_repost() -> None:
     original = parse_post({"text": PM_JOB_TEXT, "location": "Bắc Ninh"})
     existing = [{"title": original["title"], "company": original["company"], "description": original["description"]}]
@@ -401,6 +412,7 @@ def main() -> int:
         test_evaluate_post_pipeline_order_and_reasons,
         test_order_consistency_and_miss_risk,
         test_dedup_title_edit_and_cross_group_repost,
+        test_dedup_same_title_company_other_branch_kept,
         test_seen_state_backup_used_when_main_file_corrupt,
         test_db_dedup_survives_extraction_change_and_lost_state,
         test_db_dedup_after_description_rebuilt,

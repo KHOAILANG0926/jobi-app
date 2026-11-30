@@ -49,7 +49,7 @@ from job_quality import (
 from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS
-from pin_guard import _key as _address_key, location_text_decision, other_stores
+from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
 from job_criteria import deadline_passed, has_enough_contact, today_vn
 from supabase import create_client
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
@@ -1746,7 +1746,7 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
         seen_titles = set()
         unique_raw = []
         for j in all_raw:
-            key = canonical_job_key(j["title"], j.get("company", ""))
+            key = (*canonical_job_key(j["title"], j.get("company", "")), location_identity(j.get("location")))
             if key not in seen_titles:
                 seen_titles.add(key)
                 unique_raw.append(j)
@@ -2198,7 +2198,7 @@ async def crawl_vietnamworks(target_count: int | None = None, new_only: bool = F
         seen_titles = set()
         unique_raw = []
         for j in all_raw:
-            key = canonical_job_key(j["title"], j.get("company", ""))
+            key = (*canonical_job_key(j["title"], j.get("company", "")), location_identity(j.get("location")))
             if key not in seen_titles:
                 seen_titles.add(key)
                 unique_raw.append(j)
@@ -2512,8 +2512,13 @@ def load_existing_lookup_maps(source: str = "vieclam24h") -> tuple[dict, dict]:
         rows += [r for r in (supabase.table("local_jobs").select(columns).like("source_url", f"{origin}%").execute().data or [])
                  if r["id"] not in seen]
     by_source_url = {canonical_source_url(r["source_url"]): r for r in rows if r.get("source_url")}
-    by_key = {canonical_job_key(r.get("title", ""), r.get("company", "")): r for r in rows}
+    by_key = {existing_branch_key(r): r for r in rows}
     return by_source_url, by_key
+
+
+def existing_branch_key(row: dict) -> tuple:
+    """제목+회사+위치 식별자 — 같은 제목·회사의 다른 지점은 다른 공고(「지점별 독립 공고」)."""
+    return (*canonical_job_key(row.get("title", ""), row.get("company", "")), location_identity(row.get("location")))
 
 
 def match_existing_row(job: dict, by_source_url: dict, by_key: dict) -> dict | None:
@@ -2524,7 +2529,15 @@ def match_existing_row(job: dict, by_source_url: dict, by_key: dict) -> dict | N
     src = canonical_source_url(job.get("source_url"))
     if src and src in by_source_url:
         return by_source_url[src]
-    return by_key.get(canonical_job_key(job.get("title", ""), job.get("company", "")))
+    exact = by_key.get(existing_branch_key(job))
+    if exact is not None:
+        return exact
+    # 위치를 모르는 쪽(지역만·빈 값)과 예전 2칸 키는 위치가 같은 지점일 수 있을 때만 같은 공고로 본다.
+    base = canonical_job_key(job.get("title", ""), job.get("company", ""))
+    for key, row in by_key.items():
+        if tuple(key[:2]) == base and same_location(job.get("location"), (row or {}).get("location")):
+            return row
+    return None
 
 
 def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_write: bool = False, new_only: bool = False) -> dict:
@@ -3065,8 +3078,7 @@ async def process_urls_verify_write(urls: list[str], details: list[dict] | None 
                     # 만든 행을 lookup map에 즉시 반영한다.
                     if job.get("source_url"):
                         by_source_url[job["source_url"]] = {"id": result["id"], "origin": "crawler"}
-                    key = canonical_job_key(job.get("title", ""), job.get("company", ""))
-                    by_key[key] = {"id": result["id"], "origin": "crawler"}
+                    by_key[existing_branch_key(job)] = {"id": result["id"], "origin": "crawler", "location": job.get("location")}
             except VerifyWriteExistingMatchError as exc:
                 entry["status"] = "skipped_existing"
                 entry["detail"] = str(exc)

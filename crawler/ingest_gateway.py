@@ -539,11 +539,22 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
     입구가 (원문 + 지점 위치 식별자 `branch_location`)의 쌍으로 같은 공고를 판정하므로 형제 지점은 서로 중복·갱신 대상이 아니다.
     각 공고의 근무지 줄은 그 지점 하나뿐이다. 첫 지점의 공고 번호를 돌려준다."""
     first_id = None
+    failures: list[tuple[str, Exception]] = []
     for address in stores:
-        sibling = {**job, "location": address, "work_locations": [{"raw_address": address}], "branch_location": address}
-        store_facebook_images(client, sibling)
-        job_id = _call_gateway(client, sibling)
+        # 지점별 격리: 한 지점 실패(예외)가 나머지 지점 등록을 막지 않는다. 실패는 모아 두었다가 마지막에 알린다.
+        try:
+            sibling = {**job, "location": address, "work_locations": [{"raw_address": address}], "branch_location": address}
+            store_facebook_images(client, sibling)
+            job_id = _call_gateway(client, sibling)
+        except Exception as exc:  # noqa: BLE001
+            failures.append((address, exc))
+            print(f"  ⚠️  지점 등록 실패(나머지 지점은 계속): {address} — {type(exc).__name__}: {exc}")
+            continue
         first_id = job_id if first_id is None else first_id
+    if failures and first_id is None:
+        raise failures[0][1]  # 전부 실패하면 예전처럼 호출자가 공고 오류로 기록·다음 실행에서 재시도
+    if failures:
+        print(f"  ⚠️  지점 {len(failures)}곳 실패, {len(stores) - len(failures)}곳 등록 — 실패 지점은 다음 수집에서 다시 시도")
     return int(first_id)
 
 
