@@ -6,6 +6,8 @@ export const CRITERIA_VERSION = criteria.version
 export const REQUIRED_FIELDS = criteria.required_fields
 /** '연락처 있음' = 전화·Zalo의 숫자가 이 개수 이상(DB 공개 게이트 job_publish_gate_reason과 같은 기준). */
 export const MIN_CONTACT_DIGITS = criteria.contact.min_digits
+/** 원문에 적힌 이메일도 연락처(전체 채용공고 인정 기준, Lee 2026-11-30) — DB 공개 게이트 job_publish_gate_reason·crawler/job_criteria.py와 같은 식. 전화·Zalo 시험 기준과 별개. */
+export const CONTACT_EMAIL_REGEX = criteria.contact.email_regex
 /** 마감 당일은 열림, 오늘은 베트남 날짜(화면 todayVn·알림 RPC와 같은 기준). */
 export const DEADLINE_OPEN_THROUGH_DAY = criteria.deadline.open_through_deadline_day
 export const DEADLINE_TIMEZONE = criteria.deadline.timezone

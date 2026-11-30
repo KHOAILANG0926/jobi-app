@@ -12,6 +12,7 @@ from pathlib import Path
 
 CRITERIA = json.loads((Path(__file__).resolve().parents[1] / "policy/job-criteria.json").read_text("utf-8"))
 MIN_CONTACT_DIGITS = int(CRITERIA["contact"]["min_digits"])
+EMAIL_RE = re.compile(CRITERIA["contact"]["email_regex"], re.IGNORECASE)
 # 베트남은 일광절약이 없어 고정 오프셋이면 충분하다(tzdata 의존 없음).
 _VN = timezone(timedelta(hours=int(CRITERIA["deadline"]["utc_offset_hours"])))
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -35,3 +36,9 @@ def contact_digits(value: object) -> str:
 def has_enough_contact(*values: object) -> bool:
     """전화·Zalo 중 하나라도 숫자가 MIN_CONTACT_DIGITS(8)자리 이상이면 True — DB 공개 게이트와 같은 기준."""
     return any(len(contact_digits(v)) >= MIN_CONTACT_DIGITS for v in values)
+
+
+def has_email_contact(*texts: object) -> bool:
+    """원문(description·source_text)에 이메일 주소가 적혀 있으면 True — 전체 채용공고 연락처 인정 기준(DB 공개 게이트 job_publish_gate_reason과 같은 값).
+    연락처 확보 시험(전화·Zalo 8자리)의 판정에는 쓰지 않는다 — has_enough_contact는 그대로 전화·Zalo만 본다."""
+    return any(EMAIL_RE.search(str(t or "")) for t in texts)

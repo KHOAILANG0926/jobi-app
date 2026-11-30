@@ -64,6 +64,9 @@ export function contactRepeat(line: string, shown: string[]): boolean {
 // 검사기 독립성(R2 #753)상 policy JSON을 import하지 않고 값을 여기 둔다 — 같은 값인지는 jobCriteria.test.ts가 지킨다.
 export const INSPECT_CONTACT_DIGITS = 8
 export function enoughContact(value: unknown): boolean { return String(value ?? '').replace(/\D/g, '').length >= INSPECT_CONTACT_DIGITS }
+// 원문에 적힌 이메일 주소도 연락처(CLAUDE.md 공고 수집 소스 규칙 1, Lee 2026-11-30) — DB 공개 게이트·crawler/job_criteria.has_email_contact와 같은 식(policy/job-criteria.json contact.email_regex, jobCriteria.test.ts가 일치를 지킴).
+export const INSPECT_EMAIL_SOURCE = '[a-z0-9._%+-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}'
+export function hasEmailContact(...texts: unknown[]): boolean { const re = new RegExp(INSPECT_EMAIL_SOURCE, 'i'); return texts.some((t) => re.test(String(t ?? ''))) }
 
 export function hasPayAmount(line: string): boolean {
   const f = fold(line)

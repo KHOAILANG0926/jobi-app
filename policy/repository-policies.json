@@ -179,6 +179,7 @@
       "decisions": [
         "Lee 2026-11-07",
         "Lee 2026-11-17",
+        "Lee 2026-11-30",
         "결정 0007"
       ],
       "code": [
@@ -194,9 +195,8 @@
       "guarded": [
         "src/lib/companyReader.ts"
       ],
-      "status": "부분",
-      "issue": 1270,
-      "gap": "회사 이름 AI 3회 확인(company_unconfirmed)이 정책 문서에 없음, 결정 0007(2번째 줄은 지점만)과 companyBranch 표시 불일치 — 규정 문서 변경이라 대표 승인 필요",
+      "status": "정상",
+      "issue": null,
       "keywords": [
         "회사 이름",
         "company_unconfirmed",
@@ -213,7 +213,8 @@
       "section": "공고 수집 소스 규칙",
       "decisions": [
         "Lee 2026-11-09",
-        "Lee 2026-11-22"
+        "Lee 2026-11-22",
+        "Lee 2026-11-30"
       ],
       "code": [
         "crawler/ingest_gateway.py"
@@ -225,9 +226,8 @@
       "guarded": [
         "crawler/ingest_gateway.py"
       ],
-      "status": "부분",
-      "issue": 1271,
-      "gap": "이미 rejected로 종결된 company_unconfirmed 줄 복구(운영 데이터, 대표 승인), 보류 후 첫 확인이 한 번 적게 세어지는 문제는 정책 해석 확인 필요",
+      "status": "정상",
+      "issue": null,
       "keywords": [
         "보류",
         "rejected",
@@ -243,18 +243,23 @@
       "section": "공고 수집 소스 규칙",
       "decisions": [
         "Lee 2026-11-22",
-        "Lee 2026-11-29"
+        "Lee 2026-11-29",
+        "Lee 2026-11-30"
       ],
       "code": [
-        "crawler/job_quality.py",
-        "crawler/job_criteria.py",
+        "crawler/crawl_facebook.py",
         "crawler/crawl_topcv.py",
-        "crawler/crawl_facebook.py"
+        "crawler/job_criteria.py",
+        "crawler/job_quality.py",
+        "policy/job-criteria.json",
+        "supabase/migrations/20261130100000_publish_gate_email.sql"
       ],
       "tests": [
-        "crawler/test_job_quality.py",
+        "crawler/test_*",
         "crawler/test_facebook_quality.py",
-        "crawler/test_*"
+        "crawler/test_job_quality.py",
+        "src/lib/jobCriteria.test.ts",
+        "supabase/tests/publish_gate_email.local.sql"
       ],
       "guarded": [
         "crawler/job_quality.py"

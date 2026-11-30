@@ -8,7 +8,7 @@ from datetime import date
 
 import classifier
 from job_posting_policy import evaluate_job_posting_policy, has_excluded_money_role, crawler_policy_errors
-from job_criteria import has_enough_contact
+from job_criteria import has_email_contact, has_enough_contact
 
 
 # Pure mirror of crawl_category()'s in-browser line-parsing JS in
@@ -694,6 +694,7 @@ def has_application_path(
     *,
     source_page_valid: bool = True,
     has_apply_affordance: bool = True,
+    contact_text: object = "",
 ) -> bool:
     """True if a job seeker has at least one real way to act on this listing.
 
@@ -717,6 +718,8 @@ def has_application_path(
     """
     # 1-B(F3): '연락처 있음'은 숫자 8자리 이상(DB 공개 게이트와 같은 기준) — 값이 비어 있지 않다는 것만으로는 부족하다.
     if has_enough_contact(employer_phone, zalo):
+        return True
+    if has_email_contact(contact_text):  # 이메일도 연락처(CLAUDE.md 공고 수집 소스 규칙 1, DB 공개 게이트와 같은 기준)
         return True
     if not normalize_whitespace(source_url):
         return False

@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import unittest
 from job_posting_policy import evaluate_job_posting_policy, crawler_policy_errors, has_excluded_money_role
-from job_criteria import has_enough_contact
+from job_criteria import has_email_contact, has_enough_contact
 import job_quality
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,6 +84,7 @@ class PostingPolicyTests(unittest.TestCase):
         ns = {"crawler_policy_errors": crawler_policy_errors,
               "SEE_MORE_LABELS": ("See more",), "is_self_promotion": lambda text: False}
         ns["has_enough_contact"] = has_enough_contact  # 1-B(F3): missing_required가 쓰는 연락처 도우미
+        ns["has_email_contact"] = has_email_contact  # 원문 이메일도 연락처(Lee 2026-11-30): missing_required가 같은 기준으로 쓴다
         exec(compile(ast.Module(body=[fn], type_ignores=[]), "facebook-offline", "exec"), ns)
         for fixture in CASES:
             job = {**fixture["input"], "employer_phone": "synthetic", "location": "Synthetic"}

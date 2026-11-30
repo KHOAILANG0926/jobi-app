@@ -341,6 +341,16 @@ def test_zalo_only_contact_is_kept_in_db_columns() -> None:
     assert_true(not plain.get("contact_zalo") or plain.get("contact_zalo") in PM_JOB_TEXT.replace(" ", ""), "contact_zalo only holds a Zalo written in the post")
 
 
+def test_email_only_post_has_contact_for_publication() -> None:
+    """Lee 2026-11-30: 전화·Zalo가 없어도 원문에 이메일이 있으면 전체 공고 연락처 기준 충족(연락처 확보 시험 기준과 별개)."""
+    text = "Cần tuyển 2 bạn phục vụ quán cafe khu Kinh Bắc, lương 7 triệu/tháng, ca sáng. Gửi hồ sơ về tuyendung@quancafe.vn"
+    job = parse_post({"text": text, "location": "Bắc Ninh"})
+    assert_true(not job.get("employer_phone") and not job.get("contact_zalo"), "no phone or Zalo in text")
+    assert_true("연락처 없음" not in missing_required(job), "email counts as contact")
+    no_contact = parse_post({"text": "Cần tuyển 2 bạn phục vụ quán cafe khu Kinh Bắc, lương 7 triệu/tháng, ca sáng, ưu tiên nữ", "location": "Bắc Ninh"})
+    assert_true("연락처 없음" in missing_required(no_contact), "no contact at all is still missing")
+
+
 def test_author_ellipsis_allowed_only_when_screen_confirmed() -> None:
     text = "Cần tuyển 2 bạn phục vụ quán cafe, lương 7 triệu/tháng, Zalo 0988000111. Ai cần việc thì vô đây nào …"
     job = parse_post({"text": text, "location": "Bắc Ninh"})
@@ -420,6 +430,7 @@ def main() -> int:
         test_required_fields_block_truncated_and_accept_full,
         test_salary_and_company_from_real_posts,
         test_author_ellipsis_allowed_only_when_screen_confirmed,
+        test_email_only_post_has_contact_for_publication,
     ]
     for test in tests:
         test()

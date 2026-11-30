@@ -1276,6 +1276,18 @@ def test_contact_needs_enough_digits_like_the_db_gate() -> None:
     assert_equal(len(CRITERIA["required_fields"]), 9, "the confirmed nine required fields")
 
 
+def test_email_counts_as_public_contact_but_not_as_phone_zalo_test_criterion() -> None:
+    """Lee 2026-11-30: 전체 채용공고 연락처 인정 기준 = 전화·Zalo 8자리 또는 원문 이메일. 연락처 확보 시험의 기준(has_enough_contact)은 전화·Zalo 그대로."""
+    from job_criteria import has_email_contact, has_enough_contact
+    from job_quality import has_application_path
+    text = "Cần tuyển công nhân. Gửi hồ sơ về tuyendung@congty-abc.com.vn hoặc gọi sau"
+    assert has_email_contact(text) and has_email_contact("", "HR@Example.COM")
+    assert not has_email_contact("abc@", "@xyz.com", "email: không có", "a@b", None, "")
+    assert not has_enough_contact("tuyendung@congty-abc.com.vn", ""), "전화·Zalo 시험 기준은 이메일을 세지 않는다"
+    assert has_application_path("", "", "", source_page_valid=False, has_apply_affordance=False, contact_text=text)
+    assert not has_application_path("", "", "", source_page_valid=False, has_apply_affordance=False, contact_text="liên hệ trực tiếp")
+
+
 def main() -> int:
     tests = [
         test_classifier, test_quality_helpers, test_payload_validation,
@@ -1296,6 +1308,7 @@ def main() -> int:
         test_extract_phones_only_real_vietnam_mobile_numbers,
         test_deadline_day_is_open_like_the_screen_and_db,
         test_contact_needs_enough_digits_like_the_db_gate,
+        test_email_counts_as_public_contact_but_not_as_phone_zalo_test_criterion,
     ]
     for test in tests:
         test()
