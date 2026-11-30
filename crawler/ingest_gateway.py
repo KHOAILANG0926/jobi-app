@@ -108,8 +108,45 @@ RETRY_ERROR_LIMIT = 5
 REVIEW_RECHECK: dict = {}  # 출처 이름("facebook" 등, 공고 글머리 [source:이름]) → 함수(payload) → (payload, 아직 보류 사유 | None, 명백한 부적합 여부)
 
 
+def _label_merged_row(job: dict, row: dict) -> bool:
+    """이 근무지 줄이 '같은 주소가 모집지역 라벨마다 나열된 것을 한 곳으로 합친' 줄인가 — 합쳐질 때 줄에 남는 모집지역 목록(matched_recruitment_regions)이 둘 이상이거나,
+    근무지 줄이 하나뿐인데 공고 모집지역이 둘 이상이면 그렇다. 이미 보류함에 저장된 줄도 같은 값으로 가린다(원문 재파싱 없이 저장된 값만 본다)."""
+    regions = row.get("matched_recruitment_regions")
+    if isinstance(regions, list) and len(regions) > 1:
+        return True
+    rows = [w for w in (job.get("work_locations") or []) if isinstance(w, dict)]
+    job_regions = job.get("recruitment_regions")
+    return len(rows) == 1 and isinstance(job_regions, list) and len(job_regions) > 1
+
+
+def _row_address(job: dict, row: dict) -> str:
+    """근무지 줄의 원문 주소. 합쳐진 줄이면 끝에 남은 다른 모집지역의 라벨 꼬리("…, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)")를 뗀다 —
+    새 공고와 보류함에 저장돼 있던 공고가 같은 길을 지나 위치 확인(서버)과 저장되는 근무지 원문이 같은 주소를 보게 한다. 줄 하나뿐인 주소의 실제 동 이름은 그대로(job_quality.without_label_tail)."""
+    raw = str(row.get("raw_address") or "").strip()
+    if raw and _label_merged_row(job, row):
+        from job_quality import without_label_tail
+        return without_label_tail(raw) or raw
+    return raw
+
+
+def clean_label_tails(job: dict) -> dict:
+    """job의 근무지 줄 원문 주소를 _row_address 기준으로 정리해 저장 값에도 반영한다(보류함에서 다시 오는 공고용)."""
+    rows = job.get("work_locations")
+    if not isinstance(rows, list):
+        return job
+    out = []
+    for w in rows:
+        if isinstance(w, dict):
+            core = _row_address(job, w)
+            if core and core != str(w.get("raw_address") or "").strip():
+                w = {**w, "raw_address": core, **({"normalized_address": core.lower()} if w.get("normalized_address") else {})}
+        out.append(w)
+    job["work_locations"] = out
+    return job
+
+
 def _work_addresses(job: dict) -> list[str]:
-    return [a for a in (str(w.get("raw_address") or "").strip() for w in (job.get("work_locations") or []) if isinstance(w, dict)) if a]
+    return [a for a in (_row_address(job, w) for w in (job.get("work_locations") or []) if isinstance(w, dict)) if a]
 
 
 def precheck_input(job: dict) -> dict:
@@ -422,24 +459,28 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
     registered(등록됨 — 공개는 기존 공개 판정대로) / unfound(위치 못 찾음, 7일 뒤 다시) / rejected(2번 확인해도 못 찾음·수집 금지 사유·명백한 부적합 판정·오류 한도)
     / expired(기간 지남) / held(아직 한도 초과 — 이번 실행은 여기서 멈춤, 한도를 헛되이 쓰지 않게.
     포스터 판독 실패처럼 그 공고만의 문제는 보류로 두고 다음 공고를 계속 확인) / review(판단 보류 — 지금의 판정 코드로 다시 판정, 아직 못 정하면 하루 뒤 다시).
-    only(Lee 2026-11-29 단건 승인): 회사 이름이 정확히 같은(대소문자·앞뒤 공백만 무시) 다시 볼 때가 된 줄이 딱 하나일 때만 그 한 줄만 같은 경로로 처리한다 — 0개거나 2개 이상이면 아무것도 하지 않고, 다른 줄의 상태·확인 횟수는 바뀌지 않는다."""
+    only(Lee 2026-11-29 단건 승인, 11-30 다음 확인 날짜 무관): 회사 이름이 정확히 같은(대소문자·앞뒤 공백만 무시) 보류 줄이 딱 하나일 때만(다시 볼 때가 안 됐어도) 그 한 줄만 같은 경로로 처리한다 — 0개거나 2개 이상이면 아무것도 하지 않고, 다른 줄의 상태·확인 횟수는 바뀌지 않는다."""
     counts = {"registered": 0, "unfound": 0, "rejected": 0, "held": 0, "expired": 0, "review": 0}
     try:
+        # 자동 재확인은 다시 볼 때가 된 줄만(next_at < 지금). 회사를 지정한 단건 실행은 대표가 그 줄을 직접 지정한 것이라 다음 확인 날짜와 무관하게 처리한다(Lee 2026-11-30 Foster 단건 승인) — 같은 조회에 상한만 먼 미래로.
+        due_before = "9999-12-31T00:00:00+00:00" if only else _now()
         rows = (client.table("research_artifacts").select("name,payload,meta").eq("kind", HOLD_KIND)
-                .in_("meta->>status", ["held", "unfound", "rejected"] + ([REVIEW_STATUS] if REVIEW_RECHECK else [])).lt("meta->>next_at", _now())
+                .in_("meta->>status", ["held", "unfound"] + (["rejected", "expired"] if only else []) + ([REVIEW_STATUS] if REVIEW_RECHECK else [])).lt("meta->>next_at", due_before)
                 .order("meta->>next_at").limit(200 if only else max(limit * 10, 50)).execute().data) or []  # 다시 볼 때가 오래된 것부터 — 방금 미룬 공고는 뒤로
     except Exception:  # noqa: BLE001
         return counts
-    # 종결(rejected) 줄은 옛 규칙이 영구 종결한 회사 이름 미확정(company_unconfirmed)만 한 번 다시 평가한다(Lee 2026-11-30 #1271) — 다른 종결 사유·이미 복구한 줄은 다시 보지 않는다.
-    rows = [r for r in rows if (r.get("meta") or {}).get("status") != "rejected"
-            or (str((r.get("meta") or {}).get("reason") or "").startswith(tuple(OPEN_ENDED_UNFOUND_REASONS)) and not (r.get("meta") or {}).get("recovered_at"))]
+    # 종결(rejected)·만료(expired)된 company_unconfirmed 줄의 복구는 회사 이름을 지정한 한 줄 실행(only)에서만 한다(Lee 2026-11-30 #1271 — 다른 줄·일반 실행에는 영향 없음).
+    # 옛 규칙이 영구 종결한 줄이며 아직 공고가 없고 복구는 최대 2번까지만 시도한다.
+    rows = [r for r in rows if (r.get("meta") or {}).get("status") not in ("rejected", "expired")
+            or (only and str((r.get("meta") or {}).get("reason") or "").startswith(tuple(OPEN_ENDED_UNFOUND_REASONS))
+                and not (r.get("meta") or {}).get("job_id") and int((r.get("meta") or {}).get("recoveries") or 0) < 2)]
     if not only:
         rows = rows[:limit]
     if only:
         key = only.strip().lower()
         rows = [r for r in rows if str((r.get("payload") or {}).get("company") or "").strip().lower() == key]
         if len(rows) != 1:
-            print(f"  ℹ️  지정한 회사의 다시 볼 때가 된 보류 줄이 정확히 1개가 아님({len(rows)}개) — 아무것도 처리하지 않음")
+            print(f"  ℹ️  지정한 회사의 보류 줄이 정확히 1개가 아님({len(rows)}개) — 아무것도 처리하지 않음")
             return counts
     for row in rows:
         meta = dict(row.get("meta") or {})
@@ -447,16 +488,17 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
         meta["attempts"] = int(meta.get("attempts") or 0) + 1
         meta["retried_at"] = _now()
         held_at = str(meta.get("held_at") or "")
-        max_days = UNFOUND_MAX_DAYS if meta.get("status") == "unfound" else HOLD_MAX_DAYS
+        max_days = UNFOUND_MAX_DAYS if meta.get("status") in ("unfound", "rejected", "expired") else HOLD_MAX_DAYS  # 종결 줄 복구는 위치 못 찾음과 같은 30일 기준
         try:
             old = (datetime.now(timezone.utc) - datetime.fromisoformat(held_at)).days >= max_days if held_at else False
         except ValueError:
             old = False
         stop = False
         new_payload = None
-        recovering = meta.get("status") == "rejected"  # 옛 규칙의 영구 종결 줄 복구: 재평가하되 등록돼도 자동 공개하지 않는다(숨김 등록)
+        recovering = meta.get("status") in ("rejected", "expired")  # 옛 규칙의 영구 종결 줄 복구: 재평가하되 등록돼도 자동 공개하지 않는다(숨김 등록)
         if recovering:
             meta["recovered_at"] = _now()
+            meta["recoveries"] = int(meta.get("recoveries") or 0) + 1
         review = meta.get("status") == REVIEW_STATUS
         if old:
             meta["status"] = "expired"
@@ -584,6 +626,7 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
 
 
 def _ingest_new(client, job: dict, work_location_rows: list[dict] | None = None) -> int:
+    clean_label_tails(job)  # 보류함에서 다시 오는 공고도 같은 길 — 합쳐진 줄의 다른 모집지역 꼬리를 위치 확인·저장 전에 뗀다
     verdict = require_location(job)
     stores = branch_stores(verdict, str(job.get("location") or ""))
     if stores and not _work_addresses(job):

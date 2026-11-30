@@ -58,7 +58,9 @@ def probe(client, company: str, precheck=None) -> int:
     place = trace.get("google_place") if isinstance(trace.get("google_place"), dict) else None
     if place and not verdict.get("findable"):  # Google은 장소를 찾았지만 원래 성 밖 등으로 따르지 않은 경우(공개 장소 이름·주소만)
         print(f"   따르지 않은 Google 장소: {str(place.get('name') or '')[:100]} / {str(place.get('address') or '')[:160]}")
-        print(f"   위치 확인에 쓴 원문 주소: {str(verdict.get('location') or '')[:160]}")  # 성 밖 판정이 원문 주소의 성 때문인지 가리려는 용도(전화·원문 본문은 출력하지 않음)
+        print(f"   위치 확인에 쓴 원문 주소: {str(verdict.get('location') or '')[:160]}")
+        sent = [str(a)[:120] for a in (g.precheck_input(payload).get("addresses") or [])][:5]  # 서버가 매장(근무지)별로 성을 맞춰 본 주소 목록 — 성 밖 판정이 어느 주소 때문인지 가림(전화·원문 본문 제외)
+        print(f"   서버에 보낸 근무지 주소 {len(sent)}개: {' | '.join(sent) if sent else '(없음 — 지역 글자 하나로 확인)'}")  # 성 밖 판정이 원문 주소의 성 때문인지 가리려는 용도(전화·원문 본문은 출력하지 않음)
     if reason in g.HOOK_UNAVAILABLE:
         return 3
     return 0

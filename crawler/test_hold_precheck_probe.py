@@ -97,6 +97,18 @@ def test_unfound_row_prints_original_address_used_for_province_check():
     assert "0912345678" not in out and "bí mật" not in out
 
 
+def test_unfound_row_prints_sent_work_addresses_without_secrets():
+    """성 밖 판정이 어느 근무지 주소 때문인지 가릴 수 있게, 서버에 보낸 근무지 주소 목록(공개 주소 글자만)을 찍는다."""
+    row = {"name": "n9", "payload": {"company": "CTY A", "location": "Bắc Ninh,Hà Nội", "work_locations": [{"raw_address": "KCN X, Hà Nội"}], "source_text": "bí mật 0912345678"},
+           "meta": {"status": "unfound", "reason": "not_found", "attempts": 0}}
+    verdict = {"findable": False, "kind": "unresolved", "reason": "not_found", "location": "Bắc Ninh,Hà Nội",
+               "trace": {"source": "none", "reasons": ["administrative_boundary:mismatch"], "google_place": {"name": "Foster Electric", "address": "VSIP, Bắc Ninh"}}}
+    code, out, writes, _ = run_probe([row], "CTY A", verdict)
+    assert code == 0 and writes == []
+    assert "서버에 보낸 근무지 주소" in out
+    assert "0912345678" not in out and "bí mật" not in out
+
+
 def test_hook_unavailable_is_distinct():
     code, out, writes, _ = run_probe([ROW], "CTY A", {"findable": False, "reason": "precheck_unavailable"})
     assert code == 3 and writes == []
