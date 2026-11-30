@@ -1820,6 +1820,25 @@ def test_resolve_work_locations_dedupes_repeated_core_address_and_collects_match
         geocode._geocode_query_raw = original
 
 
+def test_resolve_work_locations_merged_label_variants_store_core_without_other_region_tail() -> None:
+    """2026-11-30 Foster Electric 운영 입력(vieclam24h): 같은 VSIP Bắc Ninh 주소가 모집지역 라벨마다 한 줄씩(Bắc Ninh/Hà Nội/Lạng Sơn 등) 나열되고 줄마다 그 라벨의
+    "읍·면·동 (구·군, 옛 성 cũ)" 꼬리가 붙는다. 합쳐진 한 곳의 raw_address에 다른 성 꼬리("Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)")가 남으면 서버의
+    원래 성 판정이 Bắc Ninh 주소를 Lạng Sơn으로 읽어 성 밖으로 떨어진다 → 꼬리를 뗀 같은 원문 앞부분이 저장돼야 한다. 줄 하나뿐인 주소의 동 이름은 그대로."""
+    original = geocode._geocode_query_raw
+    geocode._geocode_query_raw = lambda *a, **k: {"status": "no_results", "lat": None, "lng": None, "top": None}
+    try:
+        core = "Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh"
+        tails = ["Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)", "Phường Cầu Giấy (Quận Cầu Giấy, Hà Nội cũ)", "Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"]
+        candidates = [{"text": f"{core}, {t}", "region_prefix": r} for t, r in zip(tails, ["Bắc Ninh", "Hà Nội", "Lạng Sơn"])]
+        resolved, _ = resolve_work_locations(candidates)
+        assert_equal(len(resolved), 1, "three label variants of one address are one work location")
+        assert_equal(resolved[0]["raw_address"], core, "merged row keeps the shared original prefix, not one region's tail")
+        single, _ = resolve_work_locations([{"text": "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)", "region_prefix": "Hà Nội"}])
+        assert_equal(single[0]["raw_address"], "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)", "a single address keeps its real old-district name")
+    finally:
+        geocode._geocode_query_raw = original
+
+
 def test_resolve_work_locations_keeps_distinct_region_only_districts_as_separate_rows() -> None:
     """엔드투엔드 회귀(job_id=4500) — region_only 후보가 서로 다른 구·군이면
     resolve_work_locations()가 병합하지 않고 각각 별도 행으로 보존해야
@@ -2235,6 +2254,7 @@ def main() -> int:
         test_filter_new_only_candidates_returns_fewer_than_limit_when_not_enough_new,
         test_filter_new_only_candidates_all_existing_returns_empty,
         test_resolve_work_locations_dedupes_repeated_core_address_and_collects_matched_recruitment_regions,
+        test_resolve_work_locations_merged_label_variants_store_core_without_other_region_tail,
         test_resolve_work_locations_keeps_distinct_region_only_districts_as_separate_rows,
         test_resolve_work_locations_keeps_distinct_chain_stores_as_separate_rows,
         test_resolve_work_locations_geocodes_single_candidate_unstripped,
