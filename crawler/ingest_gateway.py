@@ -231,6 +231,10 @@ def confirm_company(job: dict, verdict: dict) -> dict:
     rule = str(verdict.get("company") or "").strip()
     if not rule or not _company_read_from_text(job):
         return verdict
+    if verdict.get("agency") is True:
+        # 소개소(도급사)는 소개소 이름을 회사로 쓰는 것이 확정 정책이다(CLAUDE.md 회사 이름 규정, Lee 2026-11-07) — AI가 원문의 다른 회사 이름을 말해도 그 이름으로 바꾸거나
+        # 등록을 막지 않는다. AI 확인은 등록의 무조건 필수 조건이 아니라, 소개소가 아닌 원문 이름에만 거는 보조 확인이다(Lee 2026-11-30).
+        return verdict
     text = "\n".join(x for x in (str(job.get("source_text") or ""), str(job.get("_poster_text") or "")) if x.strip())
     got = CONFIRM_COMPANY(rule, text)
     if not got:
@@ -422,10 +426,15 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
     counts = {"registered": 0, "unfound": 0, "rejected": 0, "held": 0, "expired": 0, "review": 0}
     try:
         rows = (client.table("research_artifacts").select("name,payload,meta").eq("kind", HOLD_KIND)
-                .in_("meta->>status", ["held", "unfound"] + ([REVIEW_STATUS] if REVIEW_RECHECK else [])).lt("meta->>next_at", _now())
-                .order("meta->>next_at").limit(200 if only else limit).execute().data) or []  # 다시 볼 때가 오래된 것부터 — 방금 미룬 공고는 뒤로
+                .in_("meta->>status", ["held", "unfound", "rejected"] + ([REVIEW_STATUS] if REVIEW_RECHECK else [])).lt("meta->>next_at", _now())
+                .order("meta->>next_at").limit(200 if only else max(limit * 10, 50)).execute().data) or []  # 다시 볼 때가 오래된 것부터 — 방금 미룬 공고는 뒤로
     except Exception:  # noqa: BLE001
         return counts
+    # 종결(rejected) 줄은 옛 규칙이 영구 종결한 회사 이름 미확정(company_unconfirmed)만 한 번 다시 평가한다(Lee 2026-11-30 #1271) — 다른 종결 사유·이미 복구한 줄은 다시 보지 않는다.
+    rows = [r for r in rows if (r.get("meta") or {}).get("status") != "rejected"
+            or (str((r.get("meta") or {}).get("reason") or "").startswith(tuple(OPEN_ENDED_UNFOUND_REASONS)) and not (r.get("meta") or {}).get("recovered_at"))]
+    if not only:
+        rows = rows[:limit]
     if only:
         key = only.strip().lower()
         rows = [r for r in rows if str((r.get("payload") or {}).get("company") or "").strip().lower() == key]
@@ -445,6 +454,9 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
             old = False
         stop = False
         new_payload = None
+        recovering = meta.get("status") == "rejected"  # 옛 규칙의 영구 종결 줄 복구: 재평가하되 등록돼도 자동 공개하지 않는다(숨김 등록)
+        if recovering:
+            meta["recovered_at"] = _now()
         review = meta.get("status") == REVIEW_STATUS
         if old:
             meta["status"] = "expired"
@@ -469,7 +481,13 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
                     if refresh:
                         payload["_recheck"] = True
                     meta.pop("refresh", None)
+                    if recovering:
+                        payload["active"] = False  # 입구는 active를 받는다 — 숨김 처리 전에도 공개되지 않게 비활성으로 등록
                     meta["job_id"] = _ingest_new(client, payload)
+                    if recovering:
+                        # 입구는 admin_hidden을 받지 않으므로 등록 뒤 따로 숨긴다(검증 저장과 같은 방식). 실패하면 예외로 올려 처리 완료로 세지 않는다.
+                        client.table("local_jobs").update({"admin_hidden": True, "active": False}).eq("id", meta["job_id"]).execute()
+                        meta["hidden_registered"] = True
                     meta["status"] = "registered"
             except LocationDeferred as exc:
                 meta["status"], meta["reason"], meta["next_at"] = "held", _reason_of(exc), _now()
@@ -478,7 +496,10 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
                 stop = meta["reason"] not in JOB_ONLY_DEFERRED_REASONS
             except LocationNotFound as exc:
                 meta["reason"] = _reason_of(exc)
-                checks = int(meta.get("checks") or 0) + 1
+                # 최초 미확정 판정(보류 상태 held·review에서 처음 내린 '못 찾음')은 재확인 횟수에 세지 않는다 — 그 뒤 최대 2번 다시 확인(Lee 2026-11-30, CLAUDE.md '7일 뒤 최대 2번').
+                # 처음부터 unfound로 보관된 줄은 보관 때가 최초 판정이라 첫 재확인부터 센다.
+                initial = before[0] in ("held", REVIEW_STATUS, "rejected")
+                checks = int(meta.get("checks") or 0) + (0 if initial else 1)
                 meta["checks"] = checks
                 if meta["reason"] in UNFOUND_REASONS and (checks < UNFOUND_MAX_CHECKS or meta["reason"] in OPEN_ENDED_UNFOUND_REASONS):
                     meta["status"], meta["next_at"] = "unfound", _after(UNFOUND_RECHECK_DAYS)

@@ -318,14 +318,21 @@ def run_hold():
     assert all(r["meta"].get("job_id") for r in c.rows.values() if r["meta"]["status"] == "registered")
     assert len(c.rows) == 4, "보류함 줄은 지우지 않는다"
 
-    # 7일 뒤: 다시 확인 — y는 이번엔 찾음 → 같은 입구로 등록, Cty 1은 두 번째도 못 찾음 → rejected(줄은 남음)
+    # 7일 뒤: 다시 확인 — y는 이번엔 찾음 → 같은 입구로 등록, Cty 1은 첫 재확인도 못 찾음 → 아직 unfound(최초 미확정 판정은 횟수에 세지 않고 이후 최대 2번, Lee 2026-11-30)
     for r in c.rows.values():
         if r["meta"]["status"] == "unfound":
             r["meta"]["next_at"] = "2000-01-01T00:00:00+00:00"
     g.PRECHECK = lambda j: {"findable": False, "reason": "not_found"} if j["company"] == "Cty 1" else {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"}
     out = g.retry_held(c)
-    assert out["registered"] == 1 and out["rejected"] == 1, out
+    assert out["registered"] == 1 and out["rejected"] == 0 and out["unfound"] == 1, out
     assert c.calls[-1][1]["p"]["company"] == "Cty Y" and len(c.rows) == 4
+    # 두 번째 재확인도 못 찾음 → rejected(줄은 남음)
+    for r in c.rows.values():
+        if r["meta"]["status"] == "unfound":
+            r["meta"]["next_at"] = "2000-01-01T00:00:00+00:00"
+    g._HOLDS_RETRIED = False
+    out2 = g.retry_held(c)
+    assert out2["rejected"] == 1 and out2["registered"] == 0, out2
     # 오류 기록 축적(Lee 2026-11-25): 같은 줄에 판정이 바뀐 이력이 남는다 — 원문 그대로 + 처음 사유 → 결과(등록 번호)
     y = c.rows[g._hold_name({"source_url": "https://example.invalid/y"})]
     assert y["meta"]["status"] == "registered" and y["meta"]["job_id"], y["meta"]
@@ -994,6 +1001,95 @@ def run_company_unconfirmed_not_terminal():
     print("company_unconfirmed 보류: 한도로 종결하지 않음, 위치 못 찾음은 기존대로 통과")
 
 
+def run_decisions_1130():
+    """대표 결정 2026-11-30 반영 시험: ① 소개소(도급사)는 AI 회사 이름 확인을 거치지 않는다 ② 종결된 company_unconfirmed 줄 복구는 숨김 등록 ③ 최초 미확정 판정은 횟수에서 제외."""
+    # ① 소개소는 AI가 다른 이름을 말해도 소개소 이름 그대로(확인 호출 자체를 하지 않음), 소개소가 아니면 기존대로 AI 확정이 필요
+    saved = g.CONFIRM_COMPANY
+    calls = []
+    g.CONFIRM_COMPANY = lambda rule, text: (calls.append(rule), {"name": "다른 회사", "agreed": False, "reason": "disagree"})[1]
+    try:
+        job = {"description": "[source:facebook] x", "source_text": "원문"}
+        v = g.confirm_company(dict(job), {"company": "CTY NHÂN LỰC A", "agency": True})
+        assert v["company"] == "CTY NHÂN LỰC A" and not calls, (v, calls)
+        try:
+            g.confirm_company(dict(job), {"company": "CTY B", "agency": False})
+            raise AssertionError("소개소가 아니면 AI가 동의하지 않을 때 보류")
+        except g.LocationNotFound as exc:
+            assert "company_unconfirmed" in str(exc) and calls == ["CTY B"]
+    finally:
+        g.CONFIRM_COMPANY = saved
+
+    # ② 종결된 company_unconfirmed 줄은 한 번 다시 평가되고, 등록돼도 비활성·숨김(자동 공개 안 함). 다른 종결 사유·다른 줄은 건드리지 않음
+    class RecoverClient(HoldClient):
+        def __init__(self):
+            super().__init__()
+            self.updates = []
+            self.hidden_ids = []
+
+        def table(self, name):
+            if name == "local_jobs":
+                outer = self
+
+                class L:
+                    def update(self, data):
+                        self.data = data
+                        return self
+
+                    def eq(self, k, v):
+                        outer.hidden_ids.append((v, self.data))
+                        return self
+
+                    def execute(self):
+                        return type("R", (), {"data": []})()
+                return L()
+            return super().table(name)
+
+    g._HOLDS_RETRIED = False
+    c = RecoverClient()
+    base = {"title": "t", "location": "Bắc Ninh", "source": "facebook", "source_text": "Tuyển"}
+    c.rows["m"] = {"name": "m", "payload": {**base, "company": "SIÊU THỊ M", "source_url": "https://example.invalid/m"},
+                   "meta": {"status": "rejected", "reason": "company_unconfirmed", "attempts": 3, "checks": 2, "next_at": "2000-01-01T00:00:00+00:00"}}
+    c.rows["x"] = {"name": "x", "payload": {**base, "company": "CTY X", "source_url": "https://example.invalid/x"},
+                   "meta": {"status": "rejected", "reason": "not_found", "attempts": 3, "checks": 2, "next_at": "2000-01-01T00:00:00+00:00"}}
+    asked = []
+    saved_pre = g.PRECHECK
+    g.PRECHECK = lambda j: (asked.append(j["company"]), {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"})[1]
+    try:
+        out = g.retry_held(c, only="siêu thị m")
+        assert out["registered"] == 1 and asked == ["SIÊU THỊ M"], (out, asked)
+        m = c.rows["m"]["meta"]
+        assert m["status"] == "registered" and m["hidden_registered"] is True and m["recovered_at"], m
+        job_id = m["job_id"]
+        assert (job_id, {"admin_hidden": True, "active": False}) in c.hidden_ids, "등록 뒤 숨김"
+        assert c.calls[-1][1]["p"]["active"] is False, "숨김 전에도 비활성으로 등록"
+        assert c.rows["x"]["meta"]["status"] == "rejected" and c.rows["x"]["meta"]["checks"] == 2, "다른 종결 줄은 그대로"
+        before_calls = len(c.calls)
+        g._HOLDS_RETRIED = False
+        g.retry_held(c)
+        assert len(c.calls) == before_calls, "복구한 줄·다른 종결 줄은 다시 보지 않음"
+    finally:
+        g.PRECHECK = saved_pre
+
+    # ③ held에서 처음 내린 '못 찾음'은 횟수에 세지 않는다: 이후 재확인 2번까지 unfound, 세 번째에 rejected
+    g._HOLDS_RETRIED = False
+    c3 = HoldClient()
+    c3.rows["h"] = {"name": "h", "payload": {**base, "company": "CTY H", "source_url": "https://example.invalid/h"},
+                    "meta": {"status": "held", "reason": "google_quota", "attempts": 0, "checks": 0, "next_at": "2000-01-01T00:00:00+00:00"}}
+    saved_pre = g.PRECHECK
+    g.PRECHECK = lambda j: {"findable": False, "reason": "not_found"}
+    try:
+        seen = []
+        for _ in range(4):
+            c3.rows["h"]["meta"]["next_at"] = "2000-01-01T00:00:00+00:00"
+            g._HOLDS_RETRIED = False
+            g.retry_held(c3)
+            seen.append((c3.rows["h"]["meta"]["status"], c3.rows["h"]["meta"]["checks"]))
+        assert seen == [("unfound", 0), ("unfound", 1), ("rejected", 2), ("rejected", 2)], seen
+    finally:
+        g.PRECHECK = saved_pre
+    print("2026-11-30 결정: 소개소 AI 확인 제외·종결 줄 숨김 복구·최초 판정 횟수 제외 통과")
+
+
 if __name__ == "__main__":
     run_branch_failure_isolated()
     run()
@@ -1011,3 +1107,4 @@ if __name__ == "__main__":
     run_trace_line()
     run_retry_only_one()
     run_company_unconfirmed_not_terminal()
+    run_decisions_1130()
