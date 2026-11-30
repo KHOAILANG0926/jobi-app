@@ -48,7 +48,7 @@ from job_quality import (
 )
 from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
-from ingest_gateway import ingest_job, retry_held_once
+from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS
 from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
 from job_criteria import deadline_passed, has_enough_contact, today_vn
 from supabase import create_client
@@ -2588,6 +2588,17 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
 
     policy_errors = crawler_policy_errors(job)
     if policy_errors:
+        if existing is None and any(e.startswith("posting policy skip: review/") for e in policy_errors) and not verify_write:
+            # 정책 review(판단 보류)는 부적합 근거가 아니다 — 영구 제외하지 않고 기존 보류함(review, 비공개)에 원문·출처·사유와 보관한다(CLAUDE.md 수집 소스 규칙 1).
+            # 보관 실패(HoldStoreError)는 그대로 올려 이 공고를 처리 완료로 세지 않는다(save_to_supabase가 오류로 기록). 명백한 제외(exclude)는 아래처럼 종결.
+            reason = policy_errors[0].split("posting policy skip: review/", 1)[-1][:200]
+            held_payload = {k: v for k, v in job.items() if not k.startswith("_")}
+            held_rows = _work_location_rpc_rows(job.get("_resolved_locations") or []) if job.get("_resolved_locations") else []
+            if held_rows:
+                held_payload["work_locations"] = held_rows
+            hold_job(supabase, held_payload, reason, REVIEW_STATUS)
+            print(f"    ⏸️  정책 review → 보류함 보관(비공개): {reason}")
+            return {"action": "policy_held", "id": None}
         print(f"    ⛔ 정책 수집 제외: {policy_errors}")
         return {"action": "policy_skipped", "id": existing.get("id") if existing else None}
     if existing is not None and deadline_passed(job.get("application_deadline"), TODAY):

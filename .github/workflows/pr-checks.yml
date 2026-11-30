@@ -34,6 +34,8 @@ jobs:
           # #648: 최신 PR 설명·커밋 작성자를 읽는다(읽기만)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-pr-ready.mjs
+      - name: 정책 색인 시험 (정책 → 코드·시험·결정 이력·작업 큐 연결 무결성, 판정 코드 변경은 회귀 시험 필수, 일반 개발은 비차단)
+        run: node scripts/ci/policy-registry.test.mjs
       - name: 정확한 migration 승인 회귀 검사
         run: node scripts/approved-migrations.test.mjs
       - name: 기존 규정 위반 변경 차단
