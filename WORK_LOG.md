@@ -1,3 +1,8 @@
+## 2026-11-30 밤(3) — #1171 블록 경계 2차: 급여 해석 분리·상대 시간 통합(Claude)
+- 요청(Lee 11-30): 12블록 실제 코드 전수 대조, 크롤링 보호 밖 개선 코드 즉시 수정·검사·병합.
+- 변경: `src/lib/salaryParse.ts`(recommendStorage에서 급여 해석·급여순 묶기 그대로 이동, recommendStorage는 다시 내보냄), homeMapFilters·jobSearch가 salaryParse 사용, `src/lib/timeAgo.ts`+시험(웹 Community·CommunityPostDetail·NotificationBell·앱 communityView 4벌 통합), lib-roles.md 재생성, blocks.md 반영.
+- 검증 [직접 확인]: tsc·build 통과, test:changed 168/168, salary-fill.test.mjs(옛 경로)·recommendStorage·homeMapFilters·jobSearchMenu·communityView·timeAgo·layers·boundary·mapParity 통과.
+- 남은 문제: 앱 `.tsx` 중복(`DetailRich.emphasize`)·저장소 직접 접근(PostJob 등 잠금·앱 화면)은 승인·잠금 해제 뒤.
 ## 2026-11-30 밤(2) — #1171 B0 확인 기록·운영 구조 대조(Claude)
 - 요청(Lee 11-30): 대표 확인 백업 결과와 ops-run-sql 2건을 기존 기준선과 대조, B0 충족 판정, #1307 확인.
 - 변경: `docs/architecture/blocks.md` 기준선 절에 B0 확인·판정 기록, HANDOFF 대기 줄 갱신(문서만).
@@ -44,10 +49,4 @@
 - 변경: #1146·#1150·#1152·#1153·#1154(Muaban 읽기 시험 — 기존 crawl-chotot-probe.yml에 source 선택, 차단 오판·공고 객체·contact 칸 보정), #1149(#921 직무 이름 중간 Full Time 유지·근무기간 Khác가 근무 형태를 가리지 않음), #1119 종료·#916 종료.
 - 검증 [직접 확인]: Muaban 실행 45949852814(목록 20건·상세 200·연락처 칸 없음)·Chợ Tốt 45946873966(전화 가려짐), 격리 시험 113개 통과, #921 운영 서버 글자 확인, #5342·#5437·#5368 공개 200·sitemap·검사표 문제 목록에 없음.
 - 남은 것: #1071 슬롯 10 판정(10:40 UTC), 고용주·구직자 계정, Facebook 계정 보안 확인, 정기 DB 저장 재개(정상화 뒤).
-
-## 2026-11-27 — 연락처 판정·슬롯 실증·위치 재사용 로그·#1119 분석(Claude)
-- 요청(Lee 11-27): ① vieclam24h 연락처 판정 대조 ② #1071 즉시 검증 ③ #1086 호출 횟수 확인 수단 ④ #1119 자동 재공개 관계 ⑤ 예약 지연 확인, Muaban·Chợ Tốt 조사, #701 갱신.
-- 변경: #1134(precheck trace·수집 로그 한 줄, crawler 시험의 details.json 생성 제거) / #1136(수집 요약 연락처·지원경로 판정 표기, 지연·자정·시간대 시험 42항목) / #701 현행본 갱신 — 대표 Approve 대기.
-- 검증 [직접 확인]: 수집 30건 모두 전화 없음·#6699·#6700 공개 404, 검증 저장은 연락처 있는 공고를 설계상 거부(필터 오류 아님·표기 결함만), 운영 슬롯 실증 45925174754 수집·45925195797 crawl skipped, 예약 지연 관측 최대 10h18m, #1119 재공개 경로 job-inspect.mjs 한 곳(수단 없음 → 보류 유지).
-- 남은 것: #1134·#1136 Approve·병합·배포, 예약 실행 제목 확인, #1086 운영 실증, 연락처 있는 공고 검증(수집원 필요), 대표 SQL 실행.
 
