@@ -73,3 +73,15 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(withinOriginalProvince(region, region, { lat: 21.8537, lng: 106.7615 }), 'Lạng Sơn point passes for a multi-province region list')
   assert(!withinOriginalProvince(region, region, { lat: 10.7626, lng: 106.6602 }), 'point outside the listed provinces still fails')
 }
+
+// 2026-11-30 Foster Electric 운영 입력(보류함 근무지 주소, 단건 프로브 run 46381417690): 새 성 "tỉnh Bắc Ninh"과 "(…, Lạng Sơn cũ)"가 한 줄에 섞여 "cũ" 한 곳(Lạng Sơn)만 원래 성으로 골라져
+// VSIP Bắc Ninh Google 장소가 성 밖으로 떨어졌다 → 적힌 성 모두를 후보로. El Gaucho(Bình Dương cũ + TP.HCM)의 기존 시험은 그대로 통과한다.
+{
+  const { withinOriginalProvince, originalProvincesFor } = await import('./administrativeArea.ts')
+  const addr = 'Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)'
+  const ctx = 'Bắc Ninh,Hà Nội,Lạng Sơn, +1'
+  assert(originalProvincesFor(addr, ctx).length === 2, 'new province + "cũ" old province on one line: both are candidates')
+  assert(withinOriginalProvince(addr, ctx, { lat: 21.1163, lng: 105.9692 }), 'VSIP Bắc Ninh Google place passes (inside the named Bắc Ninh)')
+  assert(withinOriginalProvince(addr, ctx, { lat: 21.8537, lng: 106.7615 }), 'point inside the "cũ" province passes')
+  assert(!withinOriginalProvince(addr, ctx, { lat: 10.7626, lng: 106.6602 }), 'point outside every named province still fails')
+}

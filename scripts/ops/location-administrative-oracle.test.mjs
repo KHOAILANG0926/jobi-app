@@ -44,3 +44,12 @@ console.log('administrative oracle: unconfirmed-location public jobs are reporte
  assert.ok(administrativeBoundaryIssues(multi,rowM(10.7626,106.6602)).some(i=>i.reason==='outside_original_administrative_boundary'),'적힌 성 모두 밖의 점은 실패')
 }
 console.log('administrative oracle: multi-province region lists accept a point inside any named province')
+
+// 2026-11-30 Foster Electric 운영 입력: 새 성 + "(… cũ)" 옛 성이 한 줄에 섞이면 적힌 성 모두가 후보(위치 확인 서버와 같은 originalProvincesFor)
+{
+ const mixed=[{id:81,location:'Bắc Ninh,Hà Nội,Lạng Sơn, +1'}]
+ const addr='Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)'
+ assert.deepEqual(administrativeBoundaryIssues(mixed,[location(92,81,addr,21.1163,105.9692)]),[],'VSIP Bắc Ninh 점은 적힌 성(Bắc Ninh) 안이라 통과')
+ assert.ok(administrativeBoundaryIssues(mixed,[location(92,81,addr,10.7626,106.6602)]).some(i=>i.reason==='outside_original_administrative_boundary'),'적힌 성 모두 밖의 점은 실패')
+}
+console.log('administrative oracle: new-province + "cũ" mixed addresses accept any named province')

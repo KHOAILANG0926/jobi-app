@@ -78,15 +78,16 @@ export function administrativeAreaForTarget(address:string,context:string):Admin
 export function withinOriginalProvince(address:string, context:string, point:{lat:number;lng:number}):boolean {
  return originalProvincesFor(address,context).some(province=>areaContains(province,point))
 }
-/** 원문이 성을 여러 곳 적었고(예: 지역 목록 "Bắc Ninh,Hà Nội,Lạng Sơn, +1") 어느 쪽인지 "cũ"로 가리지 않았으면, 적힌 성 모두가 '원래 성' 후보다(Lee 2026-11-30 A안 —
- *  Foster Electric VSIP Bắc Ninh: 성 하나로 못 가려 '모름 → 성 밖'으로 떨어지던 것). Google 장소가 적힌 성 중 하나 안이면 통과, 적힌 성 밖이면 기존대로 거절.
- *  성이 하나로 가려지면(시 이름·"cũ" 표시 포함) 예전과 똑같이 그 성 하나만 쓴다. 위치 확인 서버(withinOriginalProvince)와 운영 뒤 검사(location-administrative-oracle)가 같이 쓴다. */
+/** 원문이 성을 여러 곳 적었으면(지역 목록 "Bắc Ninh,Hà Nội,Lạng Sơn, +1", 새 성 + "(… X cũ)" 옛 성이 한 줄에 섞인 주소 포함) 적힌 성 모두가 '원래 성' 후보다(Lee 2026-11-30 A안 —
+ *  Foster Electric VSIP Bắc Ninh: 지역 목록이라 성 하나로 못 가려, 또 운영 주소 "…tỉnh Bắc Ninh, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"는 "cũ" 한 곳만 골라 Lạng Sơn으로 정해져 성 밖으로 떨어지던 것).
+ *  Google 장소가 적힌 성 중 하나 안이면 통과, 적힌 성 밖이면 기존대로 거절. 성이 하나만 적혔으면(시 이름 포함) 예전과 똑같이 그 성 하나만 쓴다.
+ *  위치 확인 서버(withinOriginalProvince)와 운영 뒤 검사(location-administrative-oracle)가 같이 쓴다. */
 export function originalProvincesFor(address:string, context:string):(typeof ORIGINAL_PROVINCES)[number][] {
+ const named=namedOriginalProvinces(address)
+ const list=named.length?named:namedOriginalProvinces(context)
+ if(list.length>1)return list
  const one=originalProvinceFor(address,context)
- if(one)return [one]
- const text=namedOriginalProvinces(address).length?address:context
- const named=namedOriginalProvinces(text)
- return named.length>1?named:[]
+ return one?[one]:[]
 }
 /** "원래 성 안" 검사의 성 고르기 한 곳 — 위치 확인 서버(withinOriginalProvince)와 운영 뒤 검사(location-administrative-oracle)가 같이 쓴다. */
 export function originalProvinceFor(address:string, context:string):(typeof ORIGINAL_PROVINCES)[number]|null {
