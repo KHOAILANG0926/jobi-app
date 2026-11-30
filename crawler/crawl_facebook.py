@@ -28,7 +28,7 @@ load_dotenv(Path(__file__).parent / ".env")
 from job_quality import ascii_key, extract_phone, has_excluded_money_terms
 from pin_guard import same_location
 from job_posting_policy import evaluate_job_posting_policy, crawler_policy_errors
-from job_criteria import has_enough_contact, today_vn
+from job_criteria import has_email_contact, has_enough_contact, today_vn
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from occupation_classifier import occupation_fields
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
@@ -1384,7 +1384,7 @@ def missing_required(job: dict) -> list[str]:
         problems.append("본문 잘림")
     if not (job.get("title") or "").strip():
         problems.append("제목 없음")
-    if not has_enough_contact(job.get("employer_phone"), job.get("zalo")):  # 숫자 8자리 이상(1-B F3, DB 공개 게이트와 같은 기준)
+    if not (has_enough_contact(job.get("employer_phone"), job.get("zalo")) or has_email_contact(job.get("description"), job.get("source_text"))):  # 전화·Zalo 숫자 8자리 이상 또는 원문 이메일(DB 공개 게이트와 같은 기준)
         problems.append("연락처 없음")
     # 지역 없음은 거르지 않는다(Lee 2026-10-29): 글에 위치가 없으면 핀 없이 관리자 위치 확정으로 넘긴다.
     if is_self_promotion(body):

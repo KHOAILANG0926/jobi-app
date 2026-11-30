@@ -7,17 +7,46 @@
     "open_through_deadline_day": true
   },
   "contact": {
-    "min_digits": 8
+    "min_digits": 8,
+    "email_regex": "[a-z0-9._%+-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}",
+    "note": "전체 채용공고(공개 게이트)의 연락처 인정 기준 = 전화·Zalo 숫자 min_digits자리 이상 또는 원문(description·source_text)에 적힌 이메일 주소(CLAUDE.md 공고 수집 소스 규칙 1, Lee 2026-11-30 확정). 연락처 확보 시험(수집처 조사)의 성공 기준은 별개로 전화·Zalo다."
   },
   "required_fields": [
-    { "key": "salary", "label": "급여" },
-    { "key": "hours", "label": "근무시간" },
-    { "key": "employment_type", "label": "고용형태" },
-    { "key": "occupation", "label": "업직종" },
-    { "key": "application_deadline", "label": "모집마감" },
-    { "key": "num_hires", "label": "모집인원" },
-    { "key": "address", "label": "주소" },
-    { "key": "duties", "label": "업무 내용" },
-    { "key": "contact", "label": "연락처" }
+    {
+      "key": "salary",
+      "label": "급여"
+    },
+    {
+      "key": "hours",
+      "label": "근무시간"
+    },
+    {
+      "key": "employment_type",
+      "label": "고용형태"
+    },
+    {
+      "key": "occupation",
+      "label": "업직종"
+    },
+    {
+      "key": "application_deadline",
+      "label": "모집마감"
+    },
+    {
+      "key": "num_hires",
+      "label": "모집인원"
+    },
+    {
+      "key": "address",
+      "label": "주소"
+    },
+    {
+      "key": "duties",
+      "label": "업무 내용"
+    },
+    {
+      "key": "contact",
+      "label": "연락처"
+    }
   ]
 }

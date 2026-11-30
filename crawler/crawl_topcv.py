@@ -50,7 +50,7 @@ from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS
 from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
-from job_criteria import deadline_passed, has_enough_contact, today_vn
+from job_criteria import deadline_passed, has_email_contact, has_enough_contact, today_vn
 from supabase import create_client
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -101,8 +101,8 @@ class VerifyWriteIsolationError(RuntimeError):
 
 def db_gate_has_contact(job: dict) -> bool:
     """DB 공개 차단 규칙(public.job_publish_gate_reason, migration 20261101190000)의 연락처 줄과 같은 기준:
-    전화 또는 Zalo 숫자가 8자리 이상이면 연락처 있음. 검증 저장 대상 고르기에만 쓴다(공개 판정은 DB가 한다)."""
-    return has_enough_contact(job.get("employer_phone"), job.get("contact_zalo"))
+    전화 또는 Zalo 숫자가 8자리 이상이거나 원문에 이메일 주소가 있으면 연락처 있음(Lee 2026-11-30). 검증 저장 대상 고르기에만 쓴다(공개 판정은 DB가 한다)."""
+    return has_enough_contact(job.get("employer_phone"), job.get("contact_zalo")) or has_email_contact(job.get("description"), job.get("source_text"))
 
 
 def _require_write_enabled() -> None:
@@ -1435,6 +1435,7 @@ def build_job_record(url: str, detail: dict, listing_hint: dict | None = None) -
         employer_phone_value, "", url,
         source_page_valid=(detail.get("httpStatus") in (200, None) and not detail.get("expiredBanner")),
         has_apply_affordance=bool(detail.get("hasApplyButton")),
+        contact_text=description,
     )
     # 2026-09-05 최종 제품 정책(사용자 지시, 2026-09-04 "모든 근무지 C1 검증
     # 필수" 정책을 대체): 공개 가능 = 유효한 지원 경로 + 근무지 또는 모집지역
