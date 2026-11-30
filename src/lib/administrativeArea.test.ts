@@ -45,7 +45,11 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(withinOriginalProvince(addr, 'TP.HCM', { lat: 11.05904, lng: 106.68454 }), 'old province marked cũ: Bình Dương point passes')
   assert(withinOriginalProvince(addr + ', TP.HCM', '', { lat: 11.05904, lng: 106.68454 }), 'new + old province in one line: cũ one decides')
   assert(!withinOriginalProvince(addr, 'TP.HCM', { lat: 21.1810, lng: 106.0705 }), 'old province marked cũ: Bắc Ninh point fails')
-  assert(!withinOriginalProvince('Bắc Ninh, Hà Nội', '', { lat: 21.1810, lng: 106.0705 }), 'two provinces without cũ stay unknown')
+  // 2026-11-30 Lee A안: 성이 둘 이상이고 "cũ" 표시가 없으면 예전에는 모름(→ 성 밖)이었으나, 적힌 성 중 하나 안의 점은 통과하고 적힌 성 밖의 점만 거절한다.
+  assert(withinOriginalProvince('Bắc Ninh, Hà Nội', '', { lat: 21.1810, lng: 106.0705 }), 'two provinces without cũ: point inside one named province passes')
+  assert(withinOriginalProvince('Bắc Ninh, Hà Nội', '', { lat: 21.0285, lng: 105.8542 }), 'two provinces without cũ: point inside the other named province passes')
+  assert(!withinOriginalProvince('Bắc Ninh, Hà Nội', '', { lat: 10.7626, lng: 106.6602 }), 'two provinces without cũ: point outside every named province fails')
+  assert(!withinOriginalProvince('Hồ Chí Minh', '', { lat: 21.1810, lng: 106.0705 }) && !withinOriginalProvince('', '', { lat: 21.1810, lng: 106.0705 }), 'single or no named province stays as before')
   assert(administrativeArea(addr) === null, 'city stage unchanged: unknown city boundary is still unknown')
 }
 
@@ -58,4 +62,14 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(withinOriginalProvince(a, 'TP.HCM', { lat: 10.80601, lng: 106.66420 }), 'TP.HCM written address: HCMC point passes')
   assert(withinOriginalProvince(b, 'TP.HCM', { lat: 10.76692, lng: 106.68754 }), 'TP.HCM cũ written address: HCMC point passes')
   assert(!withinOriginalProvince(b, 'TP.HCM', { lat: 21.1810, lng: 106.0705 }), 'TP.HCM address: Bắc Ninh point still fails')
+}
+
+// 2026-11-30 Foster Electric(VSIP Bắc Ninh, Từ Sơn): 원문은 번지 없이 지역 목록 "Bắc Ninh,Hà Nội,Lạng Sơn, +1" 하나 — Google 장소(21.1100,106.0500대 Bắc Ninh)가 적힌 성 중 하나 안이라 통과해야 한다.
+{
+  const { withinOriginalProvince, originalProvincesFor } = await import('./administrativeArea.ts')
+  const region = 'Bắc Ninh,Hà Nội,Lạng Sơn, +1'
+  assert(originalProvincesFor(region, '').length === 3, 'region list names three original provinces')
+  assert(withinOriginalProvince(region, region, { lat: 21.1100, lng: 106.0500 }), 'Bắc Ninh point passes for a multi-province region list')
+  assert(withinOriginalProvince(region, region, { lat: 21.8537, lng: 106.7615 }), 'Lạng Sơn point passes for a multi-province region list')
+  assert(!withinOriginalProvince(region, region, { lat: 10.7626, lng: 106.6602 }), 'point outside the listed provinces still fails')
 }

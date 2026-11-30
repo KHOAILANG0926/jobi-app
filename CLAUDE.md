@@ -440,6 +440,7 @@ Claude Code·Cursor·Codex 모두 적용한다(`.cursor/rules/project-rules.mdc`
 - Google이 못 찾은 경우: 결과 없음 / 업체가 아니라 지역만 / 같은 이름 후보 여럿(원문 거리로 못 좁힘) / 원래 성 밖(동명 다른 회사). 이때 VietMap → Goong 순으로 조회한다. 세 경로 모두 못 찾으면 핀을 찍지 않고 보류함(location-hold)·관리자 위치 확정 대기로 둔다(대략 위치로 대신하지 않는다).
 - 수집(Lee 2026-11-06 결정): Google도 위치를 모르는 공고는 처음부터 수집하지 않는다 → 「수집 첫 단계 = 위치 확인」 절(크롤러 자동 차단 구현).
 - 원래 성 경계는 단순화 자료라 경계선 2km 안은 성 안으로 본다(src/lib/administrativeArea.ts BOUNDARY_TOLERANCE_M, #5438 KCN Yên Phong mở rộng 사례).
+- 원문이 성을 여러 곳 적었고 "cũ"로 가리지 않았으면(지역 목록 "Bắc Ninh,Hà Nội,Lạng Sơn, +1" 등) 적힌 성 모두가 '원래 성' 후보다 — Google 장소가 그중 한 성 안이면 통과, 적힌 성 밖이면 기존대로 거절(Lee 2026-11-30 A안, Foster Electric VSIP Bắc Ninh 사례, src/lib/administrativeArea.ts originalProvincesFor 한 곳 — 위치 확인 서버와 운영 뒤 검사가 같이 씀). "cũ"가 1곳이면 그 옛 성만(11-18 El Gaucho)·성이 하나면 그 성만 쓰는 것은 그대로다.
 - 이미 올라간 공고는 자동 작업이 바꾸지 않는다 → 업체 검색 비교(business-search-compare, Google이 집은 곳의 이름·주소·좌표를 로그에 표시)로 Google 장소를 확인한 뒤 관리자 위치 확정(admin-location-confirm)으로 넣는다. 공고 번호 지정 데이터 수정·운영 SQL 금지.
 - 실패하면 이유(업체 없음·이름 불일치·지점 여럿·성 밖)를 위치 기록(evidence)에 남기고, 같은 이유가 반복되면 단계를 업그레이드한다. canonical writer·chưa xác minh 표시는 그대로 둔다.
 

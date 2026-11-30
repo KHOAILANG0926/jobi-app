@@ -70,4 +70,10 @@ assert.deepEqual(policiesForText(reg, '버튼 색 바꾸기'), [], '관계없는
 assert.ok(policyTestProblems(reg, ['src/lib/jobCoords.ts']).length === 1 && policyTestProblems(reg, ['src/lib/jobCoords.ts', 'src/lib/jobCoords.test.ts']).length === 0, '좌표 변경은 좌표 시험')
 assert.ok(policyTestProblems(reg, ['src/components/JobCard.tsx']).length === 1 && policyTestProblems(reg, ['src/components/JobCard.tsx', 'scripts/test-job-card-layout.mjs']).length === 0, '카드 변경은 레이아웃 시험')
 assert.ok(policyTestProblems(reg, ['src/pages/KoreaJobDetail.tsx']).length === 1 && policyTestProblems(reg, ['src/pages/KoreaJobDetail.tsx', 'src/lib/koreaJobFormat.test.ts']).length === 0, '한국 화면 변경은 한국 시험')
+
+// 결정 문서 색인: 모든 결정 문서는 정책의 `결정 NNNN` 또는 unindexed_decisions에 있고, 새 결정 문서는 색인 없이는 막힌다
+assert.deepEqual(registryProblems(reg).filter((e) => e.includes('결정 문서')), [], '실제 결정 문서는 모두 색인됨')
+assert.ok(registryProblems(reg, { decisionFiles: () => ['0001-기본틀.md', '0099-새결정.md'] }).some((e) => e.includes('0099-새결정.md')), '새 결정 문서는 색인 없이 막힘')
+assert.deepEqual(registryProblems({ ...reg, policies: [...reg.policies, { ...reg.policies[0], id: 'P-NEWDEC', decisions: ['결정 0099'] }] }, { decisionFiles: () => ['0099-새결정.md'] }).filter((e) => e.includes('결정 문서')), [], '정책에 결정 번호를 적으면 통과')
+assert.ok(reg.policies.length >= 30 && ['P-POLICY-INDEX', 'P-QUEUE', 'P-AI-TEAM', 'P-OWNERSHIP', 'P-APP-DESIGN', 'P-DB-DIRECT', 'P-KOREA-SPLIT'].every((id) => reg.policies.some((p) => p.id === id)), '웹·앱·관리자·데이터·자동화 정책도 색인에 있음')
 console.log('policy-registry: 색인 무결성·매핑·차단·비차단 시험 통과')
