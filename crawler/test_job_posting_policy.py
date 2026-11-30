@@ -46,13 +46,37 @@ class PostingPolicyTests(unittest.TestCase):
             if fixture["expected"] == "allow":
                 continue
             for existing in (None, {"id": 7, "active": True, "admin_hidden": False}):
+                held = []
                 ns = {"_require_write_enabled": lambda: None,
                       "match_existing_row": lambda *args, row=existing: row,
-                      "crawler_policy_errors": crawler_policy_errors}
+                      "crawler_policy_errors": crawler_policy_errors,
+                      "supabase": object(), "REVIEW_STATUS": "review",
+                      "hold_job": lambda client, job, reason, status="held": held.append((job, reason, status))}
                 exec(compile(ast.Module(body=[fn], type_ignores=[]), "upsert-offline", "exec"), ns)
                 result = ns["upsert_job_record"](fixture["input"], {}, {})
-                self.assertEqual(result["action"], "policy_skipped")
-                self.assertEqual(result["id"], 7 if existing else None)
+                if fixture["expected"] == "review" and existing is None:
+                    # 새 공고의 정책 review는 건너뛰지 않고 보류함(review)에 보관 — 명백한 exclude·기존 공고는 종전처럼 종결
+                    self.assertEqual(result["action"], "policy_held")
+                    self.assertEqual([(h[2], h[0]["title"]) for h in held], [("review", fixture["input"]["title"])])
+                    self.assertTrue(held[0][1])
+                else:
+                    self.assertEqual(result["action"], "policy_skipped")
+                    self.assertEqual(result["id"], 7 if existing else None)
+                    self.assertEqual(held, [])
+
+    def test_topcv_policy_review_hold_failure_is_not_swallowed(self):
+        tree = ast.parse((ROOT / "crawler/crawl_topcv.py").read_text("utf-8"))
+        fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "upsert_job_record")
+        review = next(f for f in CASES if f["expected"] == "review")
+
+        def failing_hold(*args, **kwargs):
+            raise RuntimeError("hold_store_failed")
+        ns = {"_require_write_enabled": lambda: None, "match_existing_row": lambda *a: None,
+              "crawler_policy_errors": crawler_policy_errors, "supabase": object(),
+              "REVIEW_STATUS": "review", "hold_job": failing_hold}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), "upsert-offline", "exec"), ns)
+        with self.assertRaises(RuntimeError):  # 보관 실패는 처리 완료로 세지 않고 올려 보낸다
+            ns["upsert_job_record"](review["input"], {}, {})
 
     def test_facebook_final_required_guard(self):
         tree = ast.parse((ROOT / "crawler/crawl_facebook.py").read_text("utf-8"))
