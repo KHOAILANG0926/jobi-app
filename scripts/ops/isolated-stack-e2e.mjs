@@ -568,7 +568,7 @@ if (BASE && jobId) {
   //    → 새 기기에서 모든 칸을 비워 저장 시도해도 서버 CV가 덮어써지지 않음(저장 거절) → 또 다른 새 기기로 다시 로그인해도 원래 내용. 서버 값은 서비스 키로 읽어 대조한다.
   {
     const S = users.cvs
-    const CV = { fullName: `E2E CV Sync ${RUN % 100000}`, phone: '0911222333', city: 'Bắc Ninh', headline: 'Nhan vien phuc vu', objective: `e2e cv sync ${RUN}` }
+    const CV = { fullName: `E2E CV Sync ${RUN % 100000}`, phone: '0911222333', email: `e2e-cv-${RUN % 100000}@example.com`, city: 'Bắc Ninh', headline: 'Nhan vien phuc vu', objective: `e2e cv sync ${RUN}` }
     const field = (page, label, tag = 'input') => page.locator('label.app-field', { hasText: label }).locator(tag).first()
     const serverCv = async () => (await call('GET', `/rest/v1/user_cvs?select=cv_data&user_id=eq.${S.id}`, { token: SERVICE })).json?.[0]?.cv_data
     const sameAsOriginal = (d) => !!d && Object.entries(CV).every(([k, v]) => d[k] === v)
@@ -600,7 +600,7 @@ if (BASE && jobId) {
       await A.page.goto(`${BASE}/app/ho-so/cv`, { waitUntil: 'domcontentloaded' })
       await A.page.locator('[data-testid="app-cv"]').waitFor({ state: 'visible', timeout: 30_000 })
       await A.page.waitForLoadState('networkidle').catch(() => {})
-      await field(A.page, 'Họ và tên').fill(CV.fullName); await field(A.page, 'Số điện thoại').fill(CV.phone); await field(A.page, 'Thành phố / tỉnh').fill(CV.city)
+      await field(A.page, 'Họ và tên').fill(CV.fullName); await field(A.page, 'Số điện thoại').fill(CV.phone); await field(A.page, 'Email').fill(CV.email); await field(A.page, 'Thành phố / tỉnh').fill(CV.city)
       await field(A.page, 'Vị trí mong muốn').fill(CV.headline); await field(A.page, 'Giới thiệu ngắn', 'textarea').fill(CV.objective)
       await A.page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
       await A.page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
@@ -619,7 +619,7 @@ if (BASE && jobId) {
       rec('CV3', '새 기기의 CV 화면에 저장한 이름·희망 직무가 입력 칸에 보임', formOk)
 
       // 새 기기에서 '빈 저장 시도': 칸을 모두 비우고 저장 → 거절(오류 안내), 서버 CV는 그대로
-      for (const [l, t] of [['Họ và tên', 'input'], ['Số điện thoại', 'input'], ['Thành phố / tỉnh', 'input'], ['Vị trí mong muốn', 'input'], ['Giới thiệu ngắn', 'textarea']]) await field(B.page, l, t).fill('')
+      for (const [l, t] of [['Họ và tên', 'input'], ['Số điện thoại', 'input'], ['Email', 'input'], ['Thành phố / tỉnh', 'input'], ['Vị trí mong muốn', 'input'], ['Giới thiệu ngắn', 'textarea']]) await field(B.page, l, t).fill('')
       await B.page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
       await B.page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
       const blocked = await B.page.locator('.app-form__error[role="alert"]', { hasText: 'Không lưu được CV' }).waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false)
