@@ -104,7 +104,8 @@ export function locationTraceSource(found, confirmedMemory = false) {
 
 /** Google 회사 이름 검색으로 채택한 장소의 공개 이름·주소(진단용, 보류함 재판정에서 원문과 대조). 다른 출처·근거 없으면 null. */
 export function locationTracePlace(found) {
-  if (!/^google/i.test(String(found?.source ?? '')) || typeof found?.evidence !== 'string') return null
+  // Google이 채택됐거나, Google 장소를 찾았지만 원래 성 밖이라 따르지 않은 못 찾음(administrative_boundary:mismatch)도 그 공개 장소 이름·주소를 남긴다(원인 확인용, 판정은 그대로).
+  if (!(/^google/i.test(String(found?.source ?? '')) || found?.kind === 'unresolved') || typeof found?.evidence !== 'string') return null
   const pick = (label) => found.evidence.split('\n').map((l) => l.trim()).find((l) => l.includes(label))?.split(label)[1]?.trim().slice(0, 160) || ''
   const name = pick('trên Google:'), address = pick('Địa chỉ Google:')
   return name || address ? { name, address } : null
