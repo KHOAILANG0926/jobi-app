@@ -1,8 +1,9 @@
 // 한국 공고 표시·저장 id 헬퍼 시험 (S8 #808) — 빈·잘못된 저장 id가 0번 공고로 읽히던 문제
 import {
-  formatKoreaSalary, koreaMapView, koreaJobDisplayLocation, koreaJobDisplayTitle,
+  formatKoreaSalary, koreaJobDisplayLocation, koreaJobDisplayTitle,
   koreaSavedId, parseKoreaSavedId,
 } from './koreaJobFormat.ts'
+import { koreaMapView } from './koreaJobFormat.ts'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 
 assert(parseKoreaSavedId('kr-123') === 123, 'kr-123 → 123')
@@ -36,4 +37,5 @@ assert(koreaMapView([wl(37.5665, 126.978), wl(35.1796, 129.0756)])?.zoom === 11,
 assert(koreaMapView([wl(21.03, 105.85)]) === null, '한국 영역 밖(베트남) 좌표는 버림')
 assert(koreaMapView([wl(Number.NaN, 126.9)]) === null, 'NaN 버림')
 assert(koreaMapView([wl(37.5, 127, 'Seoul')])?.points[0].precise === false, '근사 표시')
-console.log('koreaJobFormat: saved id/salary/title/location/map passed')
+console.log('koreaJobFormat: saved id/salary/title/location passed')
+console.log('koreaJobFormat: map view (#1171) passed')
