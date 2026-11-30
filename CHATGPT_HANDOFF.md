@@ -1,14 +1,14 @@
-# HANDOFF — 2026-11-29 (Claude) · 이슈 #1268 P-BRANCH 크롤러 중복·격리
+# HANDOFF — 2026-11-30 (Claude) · #1171 JOBI 블록화 착수
 ## 현재 작업
-- 이슈 #1268: 크롤러 사전 중복이 위치를 보지 않는 문제와 ingest_branches 지점 실패 격리.
-## 변경 내용
-- pin_guard에 location_identity·same_location 추가(기존 정규화 재사용). TopCV 목록 중복·by_key·match_existing_row와 Facebook filter_new_jobs가 위치까지 보고 같은 공고를 판정(위치 미상·지역만이면 예전 동작). ingest_branches는 지점별 try/except, 전부 실패하면 예외 유지.
-## 테스트 결과
-- 회귀 시험 3곳 추가(코드만). 이 실행에서는 시험·sandbox-run 실행 권한이 거부되어 실행하지 못함 — CI 결과 확인 필요.
-## 발견된 문제
-- TopCV·Facebook 목록 단계는 주소가 지역 수준이라 같은 지역 내 다른 지점은 상세 단계의 ingest 쪽 (원문+branch_location) 판정에 의존.
-## 다음 결정사항
-- CI 통과 확인 후 병합. 이전 스냅샷(11-28 밤)은 git 이력에서 되살린다.
+- #1171 블록화(12블록·4계층): 규격서 `docs/architecture/blocks.md` 등록, 지도 타입 역방향 의존 제거(`src/types/homeMap.ts`), 한국 상세 지도를 한국 영역(`koreaJobFormat.koreaMapView`)으로 분리(예전엔 베트남 전용 함수가 한국 좌표를 항상 버려 좌표 있는 공고 상세에서 오류 가능).
+- 크롤링 우선: #1296 병합(approval-gate가 블록화 PR의 `crawler/`·`scripts/ocr|ops/`·`supabase/migrations/`·`.github/workflows/`·공고 공통 쓰기 변경 차단). 해제 = #1171 `crawl-lock-released` 라벨 또는 현재 커밋 Lee Approve. 검증용 #1298·#1299·#1300은 병합하지 않고 종료(#1298 Approve 해제 시험은 대표 Approve 대기).
+## 다음 할 일 3개
+1. (실행 가능) 위 PR 병합·운영 검사 확인 뒤 #1171 체크리스트 갱신.
+2. (실행 가능) 크롤링과 충돌하지 않는 블록의 추가 개선 후보 확인(현재 코드 대조상 남은 후보 없음).
+3. (실행 가능) 크롤링 개선 완료 시 B단계 선행 항목(미사용 크롤러 CLI 삭제·판정 칸 쓰기 경로 정리) 착수 계획 재확인.
+- 대기: 대표 = #1298 Approve(해제 시험)·운영 구조 지문 재확인·B0 백업/PITR 확인. B단계(역할·읽기 뷰·키·FK)는 B0 전 착수 안 함.
+## 필수 규칙
+- CLAUDE.md 「지점별 독립 공고」「위치 확인 우선순위」「운영 DB 직접 접근 금지」 그대로. 블록화 PR 제목·본문에 #1171 명시, 강제 차단을 우회·해제하지 않는다.
 
 ## (이전 스냅샷 — 참고)
 ## 1. 현재 상태

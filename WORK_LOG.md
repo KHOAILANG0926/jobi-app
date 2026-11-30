@@ -1,3 +1,8 @@
+## 2026-11-30 — #1171 블록화 착수: 규격서·지도 타입·한국 경계(Claude)
+- 요청(Lee 11-30): 12블록 관리 규격서, 지도 타입 역방향 의존 제거, 한국 경계 정리, 읽기 전용 기준선. 크롤링 보호 경로는 변경 금지.
+- 변경: `docs/architecture/blocks.md` 신규, `src/types/homeMap.ts` 신규(MapPoint·HomeMapViewport), `HomeMapTypes.ts` 재수출, `mapR1.ts` import, `layers.test.ts` KNOWN 1건 삭제, `koreaJobFormat.koreaMapView`+시험, `KoreaJobDetail.tsx`가 jobCoords 대신 사용. 이전 HANDOFF 상단(#1268 P-BRANCH 크롤러 중복·격리 스냅샷)은 git 이력에 있다.
+- 검증 [직접 확인]: tsc, layers·boundary·mapParity·koreaJobFormat 시험 통과. #1296 병합 후 운영 approval-gate 차단·통과·비제한·해제 라벨 시험(#1298·#1299·#1300).
+- 남은 문제: #1298 Approve 해제 시험(대표), 운영 구조 지문·B0(대표), B단계는 크롤링 개선 완료 뒤.
 ## 2026-11-29 — #1171 A단계 설계 완료·B단계 착수 조건 기록(Claude)
 - 요청(Lee 11-29): 직접 UPDATE·migration 불일치 읽기 전용 판정, FK 재검토 기준, B단계 착수 조건 기록.
 - 변경: 코드·DB·권한·FK 변경 없음. #1171 댓글 3개(마감 보완·착수 조건·함수 본문 차이 반영)와 이 두 문서만.
@@ -47,21 +52,4 @@
 - 변경: migration 20261126090000_location_site_memory(public.location_site_memory, 확정 줄만 읽기·same_site_address 재사용) / autoLocationResolver ⓪(기억 → Google·VietMap·Goong, 300m 넘게 어긋나면 안 씀, 원래 출처 유지) / auto-location-runtime siteMemory·로고 찾기 장소 번호 재사용 / CLAUDE.md 「공고 위치 확인 프로세스」5번 ①-2·RULES_CORE.
 - 검증 [직접 확인]: 로컬 PostgreSQL 16에서 CI 순서(fixture→reference→setup→migration→local→production_check→전후 대조 '변화 없음'), siteMemory.test·_logo-lookup.test·autoLocationResolver·googleQuotaCache·locationPrecheck·api 위치 시험, tsc.
 - 남은 것: 11-10 이전 Google 줄 출처 표시 정정(데이터 전환, dry-run 뒤 Lee 확인).
-
-## 2026-11-26 밤 — #1110 실증 완료·#1071 A안·생성기/검사기 불일치 조사(Claude)
-- 요청(Lee 11-26): #1110 실증 완료 처리·HANDOFF/WORK_LOG/#701 갱신, 보관 단계 '30일' 정정, #1071 A안(정기 DB 저장 차단 유지), 생성기·검사기 판정 불일치 조사, #1119 안전한 운영 반영 방법 검토.
-- 변경: #1124 Draft(crawl-catchup.sh+시험, crawl.yml sample_offset 입력·이름 정정, deploy-verify 보충 단계) / HANDOFF·WORK_LOG / #701 현행본 댓글 갱신.
-- 검증 [직접 확인]: 예약 실행 45876190486 crawl 성공·save skipped·보관물 확인, crawl-catchup.test.sh 10항목·automerge-recovery·post-merge-chain·secret-isolation·tsc·build 통과, 저장소 원문 11개 재현 master 3줄→#1119 0줄.
-- 남은 것: #1124 Approve·병합 뒤 실제 호출 확인, Lee 조회 실행, #1119는 웹 정상화 뒤(공개 전환 일시 중단은 대표 결정), 11-27 확인용 예약 작업 삭제는 권한 거부로 남음.
-
-## 2026-11-26 저녁 — 크롤링 원문 보관 실증·검사표 원문 줄 빠짐(Claude)
-- 요청(Lee 11-26): #1110 실제 실행 검증, read-inspect-failures 결과 재사용, 원문 누락 12건 원인 묶어 해결(검사 기준 완화 금지·지점별 독립 공고·원문 보존), #701 체크리스트 갱신.
-- 변경: #1117(jobInspect 근무지 이름표 줄·job-inspect 같은 검사표 재알림 안 함) / #1118(read-source-lost-branches 조회) / #1119 Draft(jobDescriptionBuild가 inspectReading 기준으로도 빠짐 아닌 줄만 뺌, detail-fill RULE_FILES에 inspectReading) / 이 기록.
-- 검증 [직접 확인]: 수집 45852160573(재접속 없음·30일·save skipped), #1117 새 시험 수정 전 실패→후 통과·병합 뒤 #6512 해소·#237 반복 중단, #1119 원문 JSON 3건 재현 빠짐 3→0·npm test 144/144·tsc·build, #1118 폐기용 PostgreSQL 16 가짜 자료.
-- 남은 것: 예약 실행 확인(11-27), Lee 조회 실행, #1119 병합은 웹 정상화 뒤, #1071.
-
-## 2026-11-26 오후 — API 한도·직업분류 재판정·크롤링 정리(Claude)
-- 변경: #1091(봇 병합: 깨운 PR만·검사 먼저) / #1094(규칙 24개, ①③ 결정) / #1098(occupation-r8-apply가 공용 규칙 파일 변경에도 돌게 — 실행 45806011018: 9건 코드, 공개 상태 비교 통과) / #1099(같은 조회로 승인 전 대상 확정) / #1110(수집이 받은 상세 그대로 보관, 재접속 단계 제거, 원문 30일, 정기 DB 저장 일시 중단 — 승인 대기) / read-inspect-failures(이 PR).
-- 확인 [직접 확인]: 봇 실행당 대상 PR 15→1~2·한도 오류 0, S6 잠금 해제(#1092는 다른 창), vieclam24h 5건 모두 연락처 없음.
-- 남은 것: #1110 Approve, Facebook 계정(보류), 고용주·구직자 시험 계정, 검사 공통 실패 원인(조회 실행 뒤), #1071 A안은 정기 저장 재개 때.
 
