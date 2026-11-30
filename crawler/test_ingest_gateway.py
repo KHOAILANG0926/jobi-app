@@ -1057,6 +1057,7 @@ def run_decisions_1130():
     try:
         out = g.retry_held(c, only="siêu thị m")
         assert out["registered"] == 1 and asked == ["SIÊU THỊ M"], (out, asked)
+        assert c.rows["m"]["meta"]["recoveries"] == 1
         m = c.rows["m"]["meta"]
         assert m["status"] == "registered" and m["hidden_registered"] is True and m["recovered_at"], m
         job_id = m["job_id"]
@@ -1067,6 +1068,16 @@ def run_decisions_1130():
         g._HOLDS_RETRIED = False
         g.retry_held(c)
         assert len(c.calls) == before_calls, "복구한 줄·다른 종결 줄은 다시 보지 않음"
+        # 일반 실행(회사 지정 없음)은 종결·만료된 줄을 복구하지 않는다 — 복구는 회사를 지정한 한 줄 실행에서만
+        c.rows["e"] = {"name": "e", "payload": {**base, "company": "SIÊU THỊ E", "source_url": "https://example.invalid/e"},
+                       "meta": {"status": "expired", "reason": "company_unconfirmed", "attempts": 4, "checks": 1, "held_at": "2026-11-10T00:00:00+00:00", "next_at": "2000-01-01T00:00:00+00:00"}}
+        g._HOLDS_RETRIED = False
+        g.retry_held(c)
+        assert c.rows["e"]["meta"]["status"] == "expired" and len(c.calls) == before_calls, "일반 실행은 만료된 줄을 건드리지 않음"
+        # 14일이 지난 줄도 복구 때는 30일 기준(만료 규칙 실수로 복구가 만료로 끝나지 않게) — 지정 실행에서만 복구
+        g._HOLDS_RETRIED = False
+        out = g.retry_held(c, only="siêu thị e")
+        assert out["registered"] == 1 and c.rows["e"]["meta"]["status"] == "registered" and c.rows["e"]["meta"]["recoveries"] == 1 and c.rows["e"]["meta"]["hidden_registered"] is True, (out, c.rows["e"]["meta"])
     finally:
         g.PRECHECK = saved_pre
 

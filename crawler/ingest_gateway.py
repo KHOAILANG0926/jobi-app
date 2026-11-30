@@ -426,13 +426,15 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
     counts = {"registered": 0, "unfound": 0, "rejected": 0, "held": 0, "expired": 0, "review": 0}
     try:
         rows = (client.table("research_artifacts").select("name,payload,meta").eq("kind", HOLD_KIND)
-                .in_("meta->>status", ["held", "unfound", "rejected"] + ([REVIEW_STATUS] if REVIEW_RECHECK else [])).lt("meta->>next_at", _now())
+                .in_("meta->>status", ["held", "unfound"] + (["rejected", "expired"] if only else []) + ([REVIEW_STATUS] if REVIEW_RECHECK else [])).lt("meta->>next_at", _now())
                 .order("meta->>next_at").limit(200 if only else max(limit * 10, 50)).execute().data) or []  # 다시 볼 때가 오래된 것부터 — 방금 미룬 공고는 뒤로
     except Exception:  # noqa: BLE001
         return counts
-    # 종결(rejected) 줄은 옛 규칙이 영구 종결한 회사 이름 미확정(company_unconfirmed)만 한 번 다시 평가한다(Lee 2026-11-30 #1271) — 다른 종결 사유·이미 복구한 줄은 다시 보지 않는다.
-    rows = [r for r in rows if (r.get("meta") or {}).get("status") != "rejected"
-            or (str((r.get("meta") or {}).get("reason") or "").startswith(tuple(OPEN_ENDED_UNFOUND_REASONS)) and not (r.get("meta") or {}).get("recovered_at"))]
+    # 종결(rejected)·만료(expired)된 company_unconfirmed 줄의 복구는 회사 이름을 지정한 한 줄 실행(only)에서만 한다(Lee 2026-11-30 #1271 — 다른 줄·일반 실행에는 영향 없음).
+    # 옛 규칙이 영구 종결한 줄이며 아직 공고가 없고 복구는 최대 2번까지만 시도한다.
+    rows = [r for r in rows if (r.get("meta") or {}).get("status") not in ("rejected", "expired")
+            or (only and str((r.get("meta") or {}).get("reason") or "").startswith(tuple(OPEN_ENDED_UNFOUND_REASONS))
+                and not (r.get("meta") or {}).get("job_id") and int((r.get("meta") or {}).get("recoveries") or 0) < 2)]
     if not only:
         rows = rows[:limit]
     if only:
@@ -447,16 +449,17 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
         meta["attempts"] = int(meta.get("attempts") or 0) + 1
         meta["retried_at"] = _now()
         held_at = str(meta.get("held_at") or "")
-        max_days = UNFOUND_MAX_DAYS if meta.get("status") == "unfound" else HOLD_MAX_DAYS
+        max_days = UNFOUND_MAX_DAYS if meta.get("status") in ("unfound", "rejected", "expired") else HOLD_MAX_DAYS  # 종결 줄 복구는 위치 못 찾음과 같은 30일 기준
         try:
             old = (datetime.now(timezone.utc) - datetime.fromisoformat(held_at)).days >= max_days if held_at else False
         except ValueError:
             old = False
         stop = False
         new_payload = None
-        recovering = meta.get("status") == "rejected"  # 옛 규칙의 영구 종결 줄 복구: 재평가하되 등록돼도 자동 공개하지 않는다(숨김 등록)
+        recovering = meta.get("status") in ("rejected", "expired")  # 옛 규칙의 영구 종결 줄 복구: 재평가하되 등록돼도 자동 공개하지 않는다(숨김 등록)
         if recovering:
             meta["recovered_at"] = _now()
+            meta["recoveries"] = int(meta.get("recoveries") or 0) + 1
         review = meta.get("status") == REVIEW_STATUS
         if old:
             meta["status"] = "expired"
