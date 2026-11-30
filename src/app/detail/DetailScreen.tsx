@@ -188,7 +188,7 @@ export default function DetailScreen() {
         </section>
       )}
       <p className="app-warn">⚠️ Việc gần Bạn không thu phí. Cẩn thận nếu bị yêu cầu đặt cọc, mã OTP hoặc chuyển tiền.</p>
-      {action.kind === 'none' && !applyEmail && <p className="app-state" role="status">Tin này chưa có số điện thoại hay Zalo của nhà tuyển dụng. Nếu phần mô tả công việc có ghi cách liên hệ, vui lòng dùng thông tin đó.</p>}
+      {action.kind === 'none' && <p className="app-state" role="status">Tin này chưa có số điện thoại hay Zalo của nhà tuyển dụng. Nếu phần mô tả công việc có ghi cách liên hệ, vui lòng dùng thông tin đó.</p>}
 
       <div className="app-actionbar" data-testid="app-actionbar" data-action={action.kind}>
         <button type="button" className={'app-actionbar__save' + (isSaved ? ' app-on' : '')} aria-label={isSaved ? 'Bỏ lưu tin' : 'Lưu tin'} aria-pressed={isSaved} onClick={() => saved.toggle(job.id)}>{isSaved ? <BookmarkCheck size={22} aria-hidden /> : <Bookmark size={22} aria-hidden />}</button>
@@ -200,7 +200,7 @@ export default function DetailScreen() {
             ? <span className="app-actionbar__main app-actionbar__main--off">Đã ứng tuyển</span>
             : <button type="button" className="app-actionbar__main" onClick={() => apply.start(job)}>Ứng tuyển ngay</button>
         )}
-        {action.kind === 'none' && !contact.phone && !contact.zalo && !applyEmail && <span className="app-actionbar__main app-actionbar__main--off">Chưa có thông tin liên hệ</span>}
+        {action.kind === 'none' && !contact.phone && !contact.zalo && <span className="app-actionbar__main app-actionbar__main--off">Chưa có thông tin liên hệ</span>}
       </div>
       {apply.sheet}
     </div>

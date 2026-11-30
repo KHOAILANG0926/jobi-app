@@ -1,18 +1,11 @@
 import { CONTACT_EMAIL_REGEX } from './jobCriteria.mjs'
 
-// 이메일 지원(Lee 2026-11-30): 원문에 채용 이메일이 있으면 `Gửi email` 버튼이 구직자 기본 메일 앱을 mailto:로 연다.
+// 이메일 지원(Lee 2026-11-30): 원문(description·source_text)에 채용 이메일이 있으면 `Gửi email` 버튼이 구직자 기본 메일 앱을 mailto:로 연다.
 // 서버·API·발송 없음 — 수신자·제목·지원 문구만 채우고 이력서 첨부·발송은 구직자가 한다. 이메일 판정 정규식은 공개 게이트와 같은 단일 원천(policy/job-criteria.json).
-const EMAIL_RE = new RegExp(CONTACT_EMAIL_REGEX, 'i')
-// 사이트·플랫폼 자기 주소와 이미지·파일 이름 같은 가짜 이메일은 채용 연락처가 아니다.
-const NOT_RECRUITING = /@(?:[a-z0-9-]+\.)*(?:example\.com|sentry\.io)$|\.(?:png|jpe?g|gif|webp|svg)$/i
-
-export function recruitingEmailOf(text: string | null | undefined): string | undefined {
-  if (!text) return undefined
-  const re = new RegExp(EMAIL_RE.source, 'gi')
-  for (const m of text.matchAll(re)) {
-    const email = m[0].replace(/[.,;:]+$/, '')
-    if (!NOT_RECRUITING.test(email)) return email
-  }
+// 이메일 판정은 #1289 공통 기준(policy/job-criteria.json) 한 식만 쓴다 — 화면 전용 제외 규칙·별도 정규식 없음(DB 공개 게이트·크롤러·검사표와 같은 식).
+export function recruitingEmailOf(...texts: Array<string | null | undefined>): string | undefined {
+  const re = new RegExp(CONTACT_EMAIL_REGEX, 'i')
+  for (const t of texts) { const m = re.exec(t ?? ''); if (m) return m[0] }
   return undefined
 }
 

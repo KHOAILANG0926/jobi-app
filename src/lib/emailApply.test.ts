@@ -6,7 +6,7 @@ function testFindsEmail(): void {
   eq(recruitingEmailOf('Gửi CV về: Tuyendung.HR@congty.com.vn. Liên hệ'), 'Tuyendung.HR@congty.com.vn', 'email with trailing dot')
   eq(recruitingEmailOf('Không có email, SĐT 0900000000'), undefined, 'no email')
   eq(recruitingEmailOf(''), undefined, 'empty')
-  eq(recruitingEmailOf('logo@2x.png'), undefined, 'image name is not email')
+  eq(recruitingEmailOf('x', 'CV gửi hr@a.vn'), 'hr@a.vn', 'second text (source_text) handled the same as description')
 }
 
 function testMailto(): void {
