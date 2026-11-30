@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from vieclam24h_login_probe import challenge_marker, classify_login_state, compare_rows, digits_summary, has_contact
+from vieclam24h_login_probe import challenge_marker, classify_login_state, compare_rows, digits_summary, has_contact, step_stop_marker
 
 
 def eq(a, b, m):
@@ -26,4 +26,6 @@ eq(c["new_contact_after_login"], True, "new contact after login")
 assert "0912345678" not in str(c), "number must not appear in report"
 eq(has_contact({"detailPhone": "0912345678"}), True, "contact already visible logged out -> excluded")
 eq(has_contact({"detailPhone": ""}), False, "no contact -> compared")
+eq(step_stop_marker("Nhập mã xác thực đã gửi tới email"), "nhập mã", "otp step stops")
+eq(step_stop_marker("Nhập mật khẩu Đăng nhập"), "", "password step continues")
 print("vieclam24h_login_probe: login state / number redaction / before-after compare passed")
