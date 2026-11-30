@@ -54,7 +54,9 @@
 ## 읽기 전용 기준선(2026-11-30)
 - 저장소: `layers.test.ts`·`boundary.test.ts`·`mapParity.test.ts` 통과, `tsc --noEmit` 통과. 순환: 파일 수준 실행 순환 없음(`locationPrecheck`↔`autoLocationResolver`는 한쪽이 `import type`).
 - 공통 엔진 역할 분류: `docs/architecture/lib-roles.md`(생성 파일, `scripts/arch/lib-roles.mjs`).
-- DB: 운영 DB에는 연결하지 않는다. 저장소의 migration·함수 정의가 기준이고, 운영 구조 지문 재확인(`ops-run-sql` `schema-catalog-read`·`schema-function-lines-read`)과 B0(대표가 Supabase 대시보드에서 백업/PITR 확인)은 대표 조치 대기다. 마지막 운영 구조 지문은 11-26이고 그 뒤 `schema-catalog-read` 실행 기록은 없다(ops-run-sql 최근 12회 확인). B단계는 B0 전에 착수하지 않는다.
+- DB: 운영 DB에는 연결하지 않는다. 저장소의 migration·함수 정의가 기준이다.
+- B0 확인(2026-11-30, 대표 확인·Claude 대조): Supabase 일일 물리 백업 7개(11-23~29 UTC, 최신 11-29 22:18 UTC), PITR 미활성(유료 추가 기능 — 가입·설정 변경 없음), Storage 객체는 DB 백업에 포함되지 않음, 실제 복구 시험은 하지 않음. 운영 구조 지문 재확인 ops-run-sql run 46480258497(`schema-catalog-read`)·46480276904(`schema-function-lines-read`)를 최신 migration 격리 DB와 대조(isolated-stack-e2e run 46481223124): 11-28 대조의 시점 차이는 모두 해소, 남은 차이는 이미 알려진 잠재 위험(migration 밖 표 4개·본문이 다른 함수 10개·실행 권한이 운영에서 더 좁은 함수 2개)뿐이고 새 이탈 0건.
+- B0 판정: '백업/PITR 확인·구조 기준선 기록' 조건은 충족. 단 PITR이 없어 복구 지점은 최대 약 하루 전이고 복구 시험이 없어 백업 복구 가능성은 증명되지 않았다 — 데이터 행에 닿는 변경(예: FK 재검토)은 변경 직전 백업 시점 확인·데이터 무변경 설계·개별 대표 Approve를 추가로 요구한다. 코드만 바꾸는 항목과 되돌림 migration이 있는 권한·구조 변경은 기존 승인 절차로 충분하다.
 
 ## B단계 — 확정 실행 항목이 아니다(미착수)
 - 착수 조건(결정 7250377386): ① 웹·앱·데이터 영역의 독립 운영·담당자 인계 필요 ② 영역 결합으로 실제 장애·배포 충돌 ③ 권한·데이터 무결성의 실제 결함 — **하나 이상 충족해야 검토를 시작**하고, 현재 3개 모두 미충족(실제 결함 0건, 마감 보완 7250344307). 조건이 충족돼도 변경 PR별 영향·기존 동작 유지·검증·복구를 제시하고 대표 Approve 뒤에만 진행한다. 첫 선행 조건은 B0다.
