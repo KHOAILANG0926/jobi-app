@@ -1281,7 +1281,7 @@ def _source_fields_from_sections(title: str, company: str, sections: dict, extra
 
 
 @asynccontextmanager
-async def browser_page():
+async def browser_page(storage_state: str | None = None):
     """One shared browser/page setup — used by the category crawl, a single
     --process-url run, and --reprocess-ids alike, so none of them can drift
     from another in headers/viewport/stealth behavior."""
@@ -1294,6 +1294,7 @@ async def browser_page():
             viewport={"width": 1280, "height": 800},
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
             locale="vi-VN",
+            **({"storage_state": storage_state} if storage_state else {}),  # 로그인 시험(vieclam24h_login_probe)만 저장된 세션을 넘긴다 — 다른 실행은 그대로
         )
         await stealth_async(page)
         try:

@@ -59,6 +59,7 @@
 /.github/workflows/street-center-dryrun.yml                 @KHOAILANG0926
 /.github/workflows/unmerged-work-alert.yml                  @KHOAILANG0926
 /.github/workflows/vercel-deploy.yml                        @KHOAILANG0926
+/.github/workflows/vieclam24h-login-probe.yml              @KHOAILANG0926
 /.github/workflows/vps-clean-old-runner.yml                 @KHOAILANG0926
 /.github/workflows/vps-diag.yml                             @KHOAILANG0926
 /.github/workflows/vps-disk-report.yml                      @KHOAILANG0926
