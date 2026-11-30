@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions다(이 파일은 그 정책을 코드·시험·결정 이력에 잇는 색인일 뿐 규칙 본문을 복사하지 않는다). 새 확정 정책은 같은 PR에서 여기에 한 줄을 더한다. status가 정상이 아니면 issue(기존 작업 큐 이슈 번호)가 있어야 하고, 구현·검증 전에는 정상으로 바꾸지 않는다. guarded 파일을 고치면 tests 중 하나도 같은 PR에서 바뀌어야 한다(회귀 시험 없이 판정 규칙을 덧대는 수정 차단). confirm=true인 정책의 guarded 판정 코드를 고친 PR은 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다(목록 표시가 아니라 실제 확인 기록).",
+  "note": "정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions다(이 파일은 그 정책을 코드·시험·결정 이력에 잇는 색인일 뿐 규칙 본문을 복사하지 않는다). 새 확정 정책은 같은 PR에서 여기에 한 줄을 더한다. status가 정상이 아니면 issue(기존 작업 큐 이슈 번호)가 있어야 하고, 구현·검증 전에는 정상으로 바꾸지 않는다. guarded 파일을 고치면 tests 중 하나도 같은 PR에서 바뀌어야 한다(회귀 시험 없이 판정 규칙을 덧대는 수정 차단). confirm=true인 정책의 guarded 판정 코드를 고친 PR은 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다(목록 표시가 아니라 실제 확인 기록). docs/decisions/ko의 결정 문서는 정책의 decisions(`결정 NNNN`) 또는 unindexed_decisions(사유)에 있어야 한다(새 결정 문서가 색인에서 빠지지 않게). exempt_sections는 기계로 검증할 수 없는 행동·보고 지침 절이다.",
   "policies": [
     {
       "id": "P-LOC-ABSOLUTE",
@@ -42,7 +42,10 @@
         }
       ],
       "status": "정상",
-      "issue": null
+      "issue": null,
+      "also_sections": [
+        "영구 운영 원칙"
+      ]
     },
     {
       "id": "P-LOC-PRIORITY",
@@ -175,7 +178,8 @@
       "section": "수집 첫 단계 = 위치 확인",
       "decisions": [
         "Lee 2026-11-07",
-        "Lee 2026-11-17"
+        "Lee 2026-11-17",
+        "결정 0007"
       ],
       "code": [
         "src/lib/companyReader.ts",
@@ -343,7 +347,8 @@
       "section": "공고 등록 전 직업분류 확인",
       "decisions": [
         "Lee 2026-10-17",
-        "Lee 2026-11-01"
+        "Lee 2026-11-01",
+        "결정 0005"
       ],
       "code": [
         "crawler/occupation_classifier.py",
@@ -493,7 +498,8 @@
       "doc": "CLAUDE.md",
       "section": "운영 DB 직접 접근 금지",
       "decisions": [
-        "Lee 2026-10-27"
+        "Lee 2026-10-27",
+        "결정 0002"
       ],
       "code": [
         ".github/workflows/migrations-apply.yml"
@@ -632,7 +638,8 @@
       "doc": "CLAUDE.md",
       "section": "승인 대상 판정",
       "decisions": [
-        "Lee 2026-11-23"
+        "Lee 2026-11-23",
+        "결정 0003"
       ],
       "code": [
         "scripts/decision-approval-gate.mjs",
@@ -697,15 +704,183 @@
       "guarded": [],
       "status": "정상",
       "issue": null
+    },
+    {
+      "id": "P-POLICY-INDEX",
+      "title": "확정 정책 색인 — 정책 ID를 코드·시험·결정·큐에 연결, 시험·확인 없이 고치지 않기, 새 정책·새 결정 문서의 색인 편입",
+      "doc": "CLAUDE.md",
+      "section": "확정 정책 색인",
+      "decisions": [
+        "Lee 2026-11-29",
+        "Lee 2026-11-30"
+      ],
+      "code": [
+        "scripts/ci/policy-registry.mjs",
+        "scripts/ci/policy-context.mjs",
+        "scripts/check-repository-policy.mjs"
+      ],
+      "tests": [
+        "scripts/ci/policy-registry.test.mjs",
+        "scripts/check-pr-ready.test.mjs"
+      ],
+      "guarded": [
+        {
+          "path": "scripts/ci/policy-registry.mjs",
+          "tests": [
+            "scripts/ci/policy-registry.test.mjs"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "정책 색인",
+        "policy-registry",
+        "확정 정책"
+      ]
+    },
+    {
+      "id": "P-RULE-PROTECT",
+      "title": "기존 확정 규정 변경·축소·우회는 대표 사전 승인 — AI가 승인을 대신 기록하지 않음",
+      "doc": "CLAUDE.md",
+      "section": "기존 확정 규정 보호",
+      "decisions": [
+        "Lee 2026-11-23"
+      ],
+      "code": [
+        "scripts/check-repository-policy.mjs",
+        "scripts/decision-approval-gate.mjs"
+      ],
+      "tests": [
+        "scripts/check-pr-ready.test.mjs",
+        "scripts/decision-approval-gate.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-AUTONOMY",
+      "title": "자율 완주 — 수정→검증→Draft PR→필수 검사→Ready까지, 대표 확인은 DB 전환 dry-run·최종 Approve 두 시점뿐",
+      "doc": "CLAUDE.md",
+      "section": "자율 완주 및 승인 게이트 원칙",
+      "decisions": [
+        "Lee 2026-11-23"
+      ],
+      "code": [
+        "scripts/check-pr-ready.mjs",
+        "scripts/decision-approval-gate.mjs"
+      ],
+      "tests": [
+        "scripts/check-pr-ready.test.mjs",
+        "scripts/decision-approval-gate.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-QUEUE",
+      "title": "작업 큐 — ai-task 이슈 자동 착수·운영 검사 성공 뒤 다음 1건·대표 결정 대기 항목은 막지 않음",
+      "doc": "CLAUDE.md",
+      "section": "기능 그룹 단위 작업 운영",
+      "decisions": [
+        "Lee 2026-11-25",
+        "Lee 2026-11-27"
+      ],
+      "code": [
+        ".github/workflows/claude-auto.yml",
+        "scripts/ci/deploy-success-pickup.sh"
+      ],
+      "tests": [
+        "scripts/ci/automerge-recovery.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "ai-task",
+        "작업 큐",
+        "task-pickup"
+      ]
+    },
+    {
+      "id": "P-AI-TEAM",
+      "title": "AI 팀 운영 — Claude 개발·Codex 검사관(선택 의견)·결과 게시는 검증하는 게시 잡만, 병합 조건은 approval-gate 하나",
+      "doc": "CLAUDE.md",
+      "section": "AI 팀 운영",
+      "decisions": [
+        "Lee 2026-11-08",
+        "Lee 2026-11-21",
+        "결정 0001"
+      ],
+      "code": [
+        "scripts/ci/claude-publish.mjs",
+        ".github/workflows/claude-auto.yml",
+        "scripts/codex-review-gate.mjs"
+      ],
+      "tests": [
+        "scripts/ci/claude-publish.test.mjs",
+        "scripts/ci/bot-required-checks.test.mjs",
+        "scripts/codex-review-gate.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "Codex",
+        "claude-publish",
+        "게시 잡"
+      ]
+    },
+    {
+      "id": "P-OWNERSHIP",
+      "title": "웹·앱·크롤링 담당 영역과 공통 코드 수정 책임 — 공통 오류는 공통 코드에서 한 번만, 검사 범위는 변경 영향 기준",
+      "doc": "CLAUDE.md",
+      "section": "웹·앱·크롤링 담당 영역",
+      "decisions": [
+        "Lee 2026-11-26"
+      ],
+      "code": [
+        "scripts/ci/change-impact.mjs",
+        "docs/architecture/lib-roles.md"
+      ],
+      "tests": [
+        "scripts/ci/change-impact.test.mjs"
+      ],
+      "guarded": [
+        "scripts/ci/change-impact.mjs"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "change-impact",
+        "공통 코드"
+      ]
+    },
+    {
+      "id": "P-LEE-SOURCE",
+      "title": "Lee 제공 공고 출처·복수 직무 — Lee 확인 출처 인정, source_text 필수, 직무별 표시·합친 숫자 범위 금지",
+      "doc": "CLAUDE.md",
+      "section": "Lee 제공 공고·지원 결정 우선",
+      "decisions": [
+        "Lee 2026-10-28",
+        "결정 0006"
+      ],
+      "code": [
+        "supabase/migrations/20261028034009_lee_verified_sources.sql",
+        "src/lib/jobRolePresentation.ts"
+      ],
+      "tests": [
+        "supabase/tests/job_posting_rules.pglite.test.mjs",
+        "src/lib/jobRolePresentation.test.ts"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
     }
   ],
   "exempt_sections": [
-    "확정 정책 색인",
-    "기존 확정 규정 보호",
-    "자율 완주 및 승인 게이트 원칙",
-    "기능 그룹 단위 작업 운영",
-    "웹·앱·크롤링 담당 영역과 공통 코드 수정 책임",
-    "AI 팀 운영",
     "승인된 데모 운영 반영",
     "대화 중 파일 생성 금지",
     "진행 알림·화면 변경 프로세스",
@@ -714,10 +889,12 @@
     "우선 원칙",
     "보고 형식",
     "작업 기록",
-    "영구 운영 원칙",
     "필수 작업 상태 규칙",
     "작업 등급",
     "여러 작업 환경",
     "작업 브랜치·데모·Git 종료 게이트"
-  ]
+  ],
+  "unindexed_decisions": {
+    "0004": "제안 상태 — 대표 확정 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)"
+  }
 }

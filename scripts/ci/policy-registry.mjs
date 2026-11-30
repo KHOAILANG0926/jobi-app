@@ -1,7 +1,7 @@
 // 정책 색인(policy/repository-policies.json) 읽기·검사·변경 파일 매핑 — 기존 check-repository-policy(필수 checks)가 부르는 한 곳.
 // 정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions이고, 이 색인은 정책 → 코드·시험·결정 이력·작업 큐 이슈를 잇는다(규칙 본문 복사 없음).
 // 새 승인 게이트·새 필수 검사 이름·새 워크플로를 만들지 않는다.
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
 
 export const REGISTRY_PATH = 'policy/repository-policies.json'
 export const STATUSES = ['정상', '부분', '미구현', '훼손', '충돌']
@@ -20,7 +20,8 @@ const guardedPath = (g) => (typeof g === 'string' ? g : g.path)
 const guardedTests = (p, g) => (typeof g === 'string' || !g.tests ? p.tests ?? [] : g.tests)
 
 /** 색인 자체의 무결성: 연결된 파일이 실제 있고, 정책 문서 절이 실제 있고, 정상이 아니면 작업 큐 이슈가 있다. */
-export function registryProblems(reg, { exists = existsSync, headings = (doc) => readFileSync(doc, 'utf8').split('\n').filter((l) => l.startsWith('## ')) } = {}) {
+export function registryProblems(reg, { exists = existsSync, headings = (doc) => readFileSync(doc, 'utf8').split('\n').filter((l) => l.startsWith('## ')),
+  decisionFiles = () => { try { return readdirSync('docs/decisions/ko') } catch { return [] } } } = {}) {
   const errors = []
   const seen = new Set()
   for (const p of reg.policies ?? []) {
@@ -41,6 +42,12 @@ export function registryProblems(reg, { exists = existsSync, headings = (doc) =>
     for (const f of [...(p.code ?? []), ...(p.tests ?? [])]) if (!f.includes('*') && !exists(f)) errors.push(`${at}: 연결된 파일이 없음 — ${f}(옮기거나 지웠다면 색인을 같은 PR에서 고침)`)
     for (const g of p.guarded ?? []) if (!(p.code ?? []).includes(guardedPath(g))) errors.push(`${at}: guarded ${guardedPath(g)}는 code에도 있어야 함`)
     if ((p.guarded ?? []).length && !(p.tests ?? []).length) errors.push(`${at}: guarded 파일이 있으면 회귀 시험(tests)이 있어야 함`)
+  }
+  // 결정 문서(docs/decisions/ko/NNNN-*)는 정책의 decisions(`결정 NNNN`) 또는 unindexed_decisions(사유)에 있어야 한다 — 새 결정 문서가 색인에서 빠지지 않게
+  const refs = new Set((reg.policies ?? []).flatMap((p) => (p.decisions ?? []).map((x) => (/결정\s*(\d{4})/.exec(String(x)) ?? [])[1]).filter(Boolean)))
+  for (const f of decisionFiles()) {
+    const n = (/^(\d{4})-/.exec(f) ?? [])[1]
+    if (n && !refs.has(n) && !(reg.unindexed_decisions ?? {})[n]) errors.push(`결정 문서 ${f}: 어느 정책의 decisions(\`결정 ${n}\`)에도 unindexed_decisions(사유)에도 없음 — 새 결정은 같은 PR에서 정책 색인에 편입한다`)
   }
   return errors
 }
