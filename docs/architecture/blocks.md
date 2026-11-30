@@ -1,0 +1,57 @@
+# JOBI 12개 기능 블록 관리 규격서 (#1171 블록화)
+
+기준: #1171 최종 설계(댓글 7237415156)·확정 결정(7241197108)·사전 시안 V2(7258254525)·3차 협의 합의(12블록·4계층). 규칙은 CLAUDE.md·AGENTS.md가 원본이고 이 문서는 **어느 기능이 어느 파일·데이터·입구를 가지는지**만 적는다. 새 검사·승인 체계를 만들지 않는다 — 지키는 장치는 아래 「지키는 시험」 칸의 기존 시험·검사다.
+작성 2026-11-30. 규모는 그날 저장소 기준(`src/lib` 249·`api` 46·`crawler` 65·`supabase/migrations` 126·`supabase/tests` 183·`.github/workflows` 70). 블록 소속은 파일 이름·폴더 규칙으로 나눈 것이라 경계 파일은 해당 블록 표가 우선한다.
+
+## 4계층과 블록
+| 계층 | 블록 |
+|---|---|
+| 데이터 관리 | 03 공통 엔진 · 05 크롤링 · 06 데이터 저장공간 · 07 지도·위치 · 09 공고 처리·검증 |
+| 서비스 개발 | 01 웹 · 02 앱 · 04 서버 API · 08 검색·필터 · 10 회원·지원 |
+| 시스템 운영 | 11 자동화·운영 |
+| 사업 기능(계층 가로질러 연결) | 12 한국 일자리 |
+광고·마케팅(V2의 13)은 12블록 밖의 별도 업무 블록이라 이 규격서 범위가 아니다.
+
+## 의존 방향 규칙(기존 시험이 이미 지키는 것)
+- 화면(01·02)은 엔진·데이터 접근(03·07·08·09·10의 `src/lib`)을 가져온다. **엔진은 화면(`components`·`pages`·`app`)을 가져오지 않는다**(`src/archtest/layers.test.ts` R3, 2026-11-30 마지막 예외 해소).
+- 앱은 웹 화면 코드를 가져오지 않고 웹은 `src/app`을 가져오지 않는다(`src/app/boundary.test.ts`).
+- 서버 함수(`api/`)·Node 도구(`scripts/`)가 끌어오는 `src` 코드는 React·브라우저 전역을 만지지 않는다(`layers.test.ts` R1·R2).
+- 공고 INSERT는 `ingest_job` 한 곳, 위치 쓰기는 `location_private.write_location` 한 곳(DB가 강제). 새 입구를 만들지 않는다.
+- 한국(12)은 베트남 전용 공용 함수(`jobCoords`·`jobRows`·`jobUtils` 등)를 가져오지 않는다.
+
+## 블록별 규격
+**표기**: 읽기/쓰기 = 그 블록이 가진 권한. 지키는 시험 = 이 블록을 고칠 때 돌려야 하는 기존 시험.
+
+| # | 블록 | 담당 기능 | 파일(대표) | 데이터·입구 | 읽기 / 쓰기 | 주요 의존 | 지키는 시험 |
+|---|---|---|---|---|---|---|---|
+| 01 | 웹 화면 | 목록·상세·지도·고용주·관리자 화면 | `src/components`·`src/pages`·`src/context`·`src/App.tsx`·`src/entry-server.tsx` | 없음(표시만) | anon 읽기·`api/*` / 사용자 JWT+RLS 경유 10만 | 03·07·08·09·10 | `boundary.test.ts`·화면 검사 `app-screen` |
+| 02 | 앱 | 모바일 앱 화면 | `src/app`·`android`·`app.html`·`vite.app.config.mjs` | 없음 | 웹과 같은 lib 읽기 / 사용자 JWT 경유 10만 | 03·07·08·10 | `boundary.test.ts`·`mapParity.test.ts`·`app-smoke` |
+| 03 | 공통 엔진 | 급여·주소·회사·직업·위치 판독·계산 규칙 | `src/lib` 순수 엔진·`src/data`·`src/types`·`policy/`·`data/occupations/`·`config/auto-processing-cutoff.json` | 규칙·마스터 값(코드·JSON) | 읽기 전용(순수) / 없음 | 없음(다른 블록이 가져옴) | `layers.test.ts`·`jobCriteria.test.ts`·`api/_job-policy-db-sync.test.ts`·`docs/architecture/lib-roles.md` |
+| 04 | 서버 API | SSR·sitemap·위치 확인·지도 응답·관리자·Zalo·상태 | `api/*.js`·`api/_lib` | 없음(호출) | 서비스 키로 DB 읽기·관리자 쓰기 / `local_jobs` 판정 칸 UPDATE 1곳(`admin-users.js`, B단계 정리 대상) | 03·06·07·09 | `api/_*.test.ts`·`layers.test.ts` R1 |
+| 05 | 크롤링 | 원문 수집·위치 첫 단계 확인·등록 | `crawler/`·`crawl*.yml`·`policy/job-criteria.json` | 수집 상태·원문 | 원문 사이트 읽기 / `crawler/ingest_gateway.py` → `ingest_job`만 | 07(위치 확인 호출)·06 | `crawler/test_*.py`·`crawler-cli-tests.yml` |
+| 06 | 데이터 저장공간 | 표·함수·트리거·RLS | `supabase/migrations`·`supabase/tests`·`supabase/pending` | 공고·위치·원문·마스터·보류함(데이터), 계정·지원(서비스) | — / migration 경로만(운영 DB 직접 접근 금지) | 서비스 표 4곳이 `local_jobs` FK | `migration-postgres`·`*_production_check.sql` |
+| 07 | 지도·위치 | 위치 원본·기억·핀·길찾기 | `src/lib` `mapR1`·`autoLocationResolver`·`administrativeArea`·`jobCoords`·`jobArea*`·`goongLocate`·`companyPlaceSearch` 등 29개, `api/location-hook.js`·`api/map-locations.js`·`api/_lib/auto-location-runtime.mjs`, `src/types/homeMap.ts` | `job_work_locations`(원본)·`location_site_memory`·`admin_confirmed_location_memory`·`map_r1_*` | 공개 줄 읽기 / `write_location` 한 곳 | 03·06 | `mapParity.test.ts`·`api/_map-r1.test.ts`·`public-location-diff` |
+| 08 | 검색·필터 | 목록·지도 필터·검색·인기 검색어 | `src/lib` `homeMapFilters`·`homeMapSearch`·`jobListFilter`·`jobSearch`·`mainJobCards`·`jobQualityFilter` 등 11개, `src/app/filters`(얇은 껍데기)·`src/app/data/popularSearch.ts` | `search_term_counts`(RPC `record_search_term`·`top_search_terms`) | `local_jobs` 공개 읽기 / 검색어 집계 RPC만 | 03·07(좌표·지역 읽기) | `mapParity.test.ts`·`applyFilters.test.ts`·`popularSearch.test.ts` |
+| 09 | 공고 처리·검증 | 원문→칸 판정·검사표·공개 판정·이미지 배정 | `scripts/ocr`·`src/lib` 판정 파일(`jobInspect`·`salaryReader`·`companyReader`·`jobDescription*` 등)·DB 공개 게이트 | 판정 칸·`ocr_check`·검사 기록 | `local_jobs` 읽기 / **직접 UPDATE**(`scripts/ocr`·`scripts/ops`, B단계에서 함수 경유로 정리) | 03·06·07 | `job-ocr-check`·`occupation_publication.pglite.test.mjs` |
+| 10 | 회원·지원 | 계정·지원·대화·면접·알림·CV·커뮤니티 | `src/lib` `*Storage`·`applySubmit`·`emailApply`·`postJob*`, `AuthContext`, `src/app` `account`·`biz`·`inbox` | `account_roles`·`applications`·`message_threads`·`interviews`·`job_alert_*`·`application_notes` | 본인·상대 기업(RLS) / 사용자 JWT | 06(`local_jobs` FK)·03 | `employer-seeker-e2e`·`isolated-stack-e2e` |
+| 11 | 자동화·운영 | 검사·병합·배포·운영 검사·수동 운영 | `.github/workflows`·`scripts/ci`·`scripts/ops`·`scripts/status` | 없음(키 보유) | 전부 읽기 / 운영 SQL은 지정 경로만 | 전 블록 | `approval-checks.test.mjs`·`check-repository-policy.mjs` |
+| 12 | 한국 일자리 | 한국 공고 수집·표시(별도 사업 기능, 기존 JOBI 웹·앱 섹션) | `src/components/korea`·`src/pages/Korea*`·`src/lib/korea*`·`src/types/koreaJob.ts`·`korea-fb-*.yml` | `korea_*`·`ks_*`·`korea_jobs_public` 뷰(`kr-` 접두 식별자, `/viec-han-quoc`) | 공개 뷰 읽기 / 한국 전용 함수만 | 01·02 화면 슬롯(홈 섹션)만, 베트남 `local_jobs` 계열과 FK·함수 결합 없음 | `koreaJobFormat.test.ts` |
+
+## 두 블록이 만나는 지점(확인한 것)
+- **07↔08**: 만나는 곳은 `src/lib/mapR1.ts`의 `mapSearch`가 `homeMapFilters.matchesFilters`를 부르는 한 곳이다. 08은 07의 `jobCoords`·`jobArea*`를 읽기만 한다. 웹·앱이 같은 함수를 쓰고 `mapParity.test.ts`가 핀·목록 일치를 지킨다. 소유: `matchesFilters`는 08, `mapSearch`는 07.
+- **07→01(해소)**: `mapR1`이 화면 코드의 타입을 가져오던 마지막 예외를 `MapPoint`·`HomeMapViewport`를 `src/types/homeMap.ts`로 옮겨 없앴다(`HomeMapTypes.ts`가 재수출).
+- **12↔03**: 한국 상세는 더 이상 `jobCoords`를 쓰지 않고 `koreaJobFormat.koreaMapView`로 한국 좌표를 한국 영역 안에서 처리한다.
+- **웹/앱 필터**: `src/app/filters/applyFilters.ts`가 웹 lib 필터를 그대로 부르는 얇은 껍데기라 중복은 이미 없다 — 통합 작업 불필요.
+
+## 크롤링 우선 기간의 변경 제한(#1296이 approval-gate에서 강제)
+`crawler/`·`scripts/ocr/`·`scripts/ops/`·`supabase/migrations/`·`.github/workflows/`와 공고 등록·수정 공통 쓰기 함수는 블록화 PR이 바꾸지 않는다. 해제는 #1171의 `crawl-lock-released` 라벨 또는 현재 커밋의 대표 Approve뿐이다. 아래 B단계 항목은 모두 이 제한 해제 뒤로 둔다.
+
+## 읽기 전용 기준선(2026-11-30)
+- 저장소: `layers.test.ts`·`boundary.test.ts`·`mapParity.test.ts` 통과, `tsc --noEmit` 통과. 순환: 파일 수준 실행 순환 없음(`locationPrecheck`↔`autoLocationResolver`는 한쪽이 `import type`).
+- 공통 엔진 역할 분류: `docs/architecture/lib-roles.md`(생성 파일, `scripts/arch/lib-roles.mjs`).
+- DB: 운영 DB에는 연결하지 않는다. 저장소의 migration·함수 정의가 기준이고, 운영 구조 지문 재확인(`ops-run-sql` `schema-catalog-read`·`schema-function-lines-read`)과 B0(Supabase 백업·PITR 확인)은 대표 조치 대기. B단계(역할·읽기 뷰·키 재배치·FK)는 B0 전 착수하지 않는다.
+
+## B단계(미착수, 크롤링 우선 해제·B0 뒤 대표 Approve)
+1. 판정 칸 직접 UPDATE → 전용 함수 경유(04 `admin-users.js`·09 `scripts/ocr`·`scripts/ops`, DB 함수 필요).
+2. 역할 4개 신설 → 읽기 뷰(버전 이름) → 소비자별 키 전환 → 서비스 4표 FK 느슨화(한국 선례).
+3. 미사용 크롤러 CLI 삭제(`crawler/reclassify_*`·`regeocode_work_locations.py`, 크롤링 보호 경로라 해제 뒤).
