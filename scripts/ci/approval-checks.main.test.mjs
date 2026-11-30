@@ -10,7 +10,7 @@ const claudeOk = { user: { login: 'claude[bot]' }, body: `<!-- claude-fallback-r
 const leeOk = { user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: sha, submitted_at: later }
 const pr = (number, extra = {}) => ({ number, draft: false, state: 'open', base: { ref: 'master', sha: 'b'.repeat(40) }, head: { sha, repo: { full_name: repo } }, user: { login: 'viecganban-bot' }, labels: [], body, ...extra })
 
-function world({ prs, reviews, comments, existing = {}, failFiles = false, gate = null, issues = [], files = null, deployOk = null, compare = {}, mergeBase = null }) {
+function world({ prs, reviews, comments, existing = {}, failFiles = false, gate = null, issues = [], files = null, deployOk = null, compare = {}, mergeBase = null, crawlLabels = [], failCrawlRelease = false }) {
   const writes = [], runs = { ...existing }, compareCalls = [], contentRefs = [], calls = [], fileOrder = []
   const res = (data, status = 200) => ({ ok: status < 400, status, json: async () => data, text: async () => (typeof data === 'string' ? data : JSON.stringify(data)) })
   globalThis.fetch = async (url, init = {}) => {
@@ -19,6 +19,7 @@ function world({ prs, reviews, comments, existing = {}, failFiles = false, gate 
     if (method === 'GET') {
       let m
       if (/^repos\/[^/]+\/[^/]+\/pulls\?/.test(path)) return res(path.includes('page=1') ? prs : [])
+      if (/\/issues\/1171$/.test(path)) return failCrawlRelease ? res({}, 503) : res({ labels: crawlLabels.map(name => ({ name })) })
       if (/^repos\/[^/]+\/[^/]+\/issues\?state=open/.test(path)) return res(path.includes('page=1') ? issues : [])
       if (/actions\/workflows\/deploy-verify\.yml\/runs\?branch=master&status=success/.test(path)) return res({ workflow_runs: deployOk ? [{ head_sha: deployOk }] : [] })
       if ((m = path.match(/compare\/([0-9a-f]+)\.\.\.([0-9a-f]+)/))) { compareCalls.push(path); return res({ status: compare[m[1]] ?? 'diverged', ...(mergeBase ? { merge_base_commit: { sha: mergeBase } } : {}) }) }
@@ -393,3 +394,26 @@ console.log('approval-checks main: S1 B3 병합 직전 잠금 재확인 시험 �
   assert.ok(await reeval((k) => ({ ...k, externalId: 'ag1:' + '0'.repeat(40) })) >= 2, '지문이 다르면 재사용 안 함')
 }
 console.log('approval-checks main: 판정 재사용·이벤트 PR 우선·무효화 시험 통과')
+
+// #1171 full trusted check publication; release/relock must not reuse an old success.
+{
+  const crawlLabels = [], block = pr(301, { title: '블록화 #1171', body: '' })
+  const files = [{ filename: 'crawler/x.py', status: 'modified', patch: '+x' }]
+  const w = world({ prs: [block], reviews: {}, comments: {}, files, crawlLabels })
+  await main(['--repo', repo, '--all'], opts)
+  assert.equal(last(w.writes, 'approval-gate').state, 'failure')
+  crawlLabels.push('crawl-lock-released')
+  await main(['--repo', repo, '--all'], opts)
+  assert.equal(last(w.writes, 'approval-gate').state, 'success')
+  crawlLabels.length = 0
+  await main(['--repo', repo, '--all'], opts)
+  assert.equal(last(w.writes, 'approval-gate').state, 'failure')
+  const c = world({ prs: [pr(302, { title: 'fix(crawl): improve', body: '참고 #1171' })], reviews: {}, comments: {}, files, failCrawlRelease: true })
+  await main(['--repo', repo, '--pr', '302'], opts)
+  assert.equal(last(c.writes, 'approval-gate').state, 'success')
+  assert.ok(!c.calls.some(x => x.endsWith('/issues/1171')), 'crawl PR does not query the switch')
+  const b = world({ prs: [block], reviews: {}, comments: {}, files, failCrawlRelease: true })
+  await main(['--repo', repo, '--pr', '301'], opts)
+  assert.equal(last(b.writes, 'approval-gate').state, 'failure')
+}
+console.log('#1171 crawl priority: actual check publication/release regression passed')

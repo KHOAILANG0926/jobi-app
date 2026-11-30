@@ -13,6 +13,53 @@ import { createHash } from 'node:crypto'
 
 export const CHECK_APPROVAL = 'approval-gate'
 
+// #1171: temporary, asymmetric crawl priority. Existing approval rules still apply.
+// Explicit block scope wins; a crawl-scoped PR merely citing #1171 in its body
+// for coordination is not a block PR. Mixed/explicit block scope is protected.
+const BLOCK_SCOPE = /(?:#1171\b|\/issues\/1171\b|블록화|block[-_ ]?(?:refactor|modularization|modularisation|architecture|map))/i
+const CRAWL_SCOPE = /^(?:crawl(?:er|ing)?(?:[-_ ](?:task|fix|improvement))?$|(?:fix|feat|chore|test|perf|refactor)\(crawl(?:er|ing)?(?:[-_/][^)]*)?\):|크롤링(?:\s|:|$)|수집기(?:\s|:|$))/i
+const CRAWL_RESERVED_PATH = /^(?:crawler\/|scripts\/(?:ocr|ops)\/|supabase\/migrations\/|\.github\/workflows\/)/
+const COMMON_JOB_WRITERS = new Set([
+  'src/lib/jobPolicyWrite.ts', 'src/lib/postJobSubmit.ts', 'src/context/JobsContext.tsx',
+  'src/lib/adminOperations.ts', 'api/_lib/admin-users.js',
+  'src/pages/PostJob.tsx', 'src/pages/ManageGuestJob.tsx', 'src/app/biz/PostJobScreen.tsx',
+])
+export function isBlockPr({ title = '', body = '', labels = [] } = {}) {
+  const names = labels.map(l => typeof l === 'string' ? l : l.name ?? '')
+  if ([title, ...names].some(x => BLOCK_SCOPE.test(x ?? ''))) return true
+  if ([title, ...names].some(x => CRAWL_SCOPE.test(String(x ?? '').trim()))) return false
+  return BLOCK_SCOPE.test(body ?? '')
+}
+export function crawlReservedFiles(files = []) {
+  const result = new Set()
+  for (const f of files ?? []) {
+    const paths = [f.filename, f.previous_filename].filter(Boolean)
+    // Known writers are protected even when a change does not touch the actual
+    // write call. Also catch new/renamed or otherwise unlisted write call sites.
+    const patch = String(f.patch ?? '')
+    const writeSignal = /\bingest_job\b|\b(?:checkedLocalJobUpdate|checkedPublicJobInsert|checkedGuestJobUpdate|checkedAdminUnhide)\b/i.test(patch)
+      || (/\blocal_jobs\b/i.test(patch) && /\b(?:insert|update|upsert|delete)\b/i.test(patch))
+    for (const p of paths) if (CRAWL_RESERVED_PATH.test(p) || COMMON_JOB_WRITERS.has(p) || (writeSignal && /\.(?:[cm]?[jt]sx?|py|sql|sh)$/i.test(p))) result.add(p)
+  }
+  return [...result].sort()
+}
+export function crawlConflict({ files, title, body, labels, reviews, sha, author, crawlReleased = false }) {
+  if (!isBlockPr({ title, body, labels }) || crawlReleased || leeApprovedAt(reviews, sha, author)) return []
+  return crawlReservedFiles(files)
+}
+async function crawlRelease(token, repo) {
+  // Query only relevant PRs. No extra network request or dependency for crawling.
+  const issue = await ghFetch(token, `repos/${repo}/issues/1171`)
+  if (!Array.isArray(issue?.labels) || issue.pull_request) throw new Error('#1171 해제 라벨 조회 실패')
+  return issue.labels.some(l => l.name === 'crawl-lock-released')
+}
+async function crawlGateInput(token, repo, input) {
+  if (!crawlConflict(input).length) return input
+  // Read failure is closed only for the block PR that needs this switch.
+  try { return { ...input, crawlReleased: await crawlRelease(token, repo) } }
+  catch { return { ...input, crawlReleased: false } }
+}
+
 /**
  * 운영 배포 잠금(S6, #808 S2 설계 4절 ⑤): deploy-verify.yml이 실패하면 만드는 '운영 배포 검증 실패: <커밋 7자리>' 이슈가 열려 있는 동안
  * 일반 PR의 approval-gate를 'Lee 승인 필요'로 올린다(자동 병합 잠금). 새 장치가 아니라 기존 이슈를 잠금 표시로 쓴다.
@@ -70,6 +117,17 @@ export async function mergeLockCli(a, opts = {}) {
   if (!a.repo || !token || !a.sha || !a.reviews) { console.log('잠금 재확인 인자·토큰 없음 — 병합 보류(닫힌 실패)'); return 4 }
   let reviews
   try { reviews = JSON.parse(readFileSync(a.reviews, 'utf8')) } catch { console.log('리뷰 목록을 읽지 못함 — 병합 보류(닫힌 실패)'); return 4 }
+  // Existing trusted bot path: recheck the same conflict predicate immediately
+  // before merging, using the actual changed-file list and refreshed PR metadata.
+  if (a.files) {
+    let input
+    try {
+      input = { files: JSON.parse(readFileSync(a.files, 'utf8')), labels: JSON.parse(readFileSync(a['labels-file'], 'utf8')), body: readFileSync(a['body-file'], 'utf8'), title: a.title ?? '', reviews, sha: a.sha, author: a.author ?? '' }
+      if (!Array.isArray(input.files) || !Array.isArray(input.labels)) throw new Error('bad input')
+    } catch { console.log('PR 변경 파일/범위 조회 실패 — 병합 보류'); return 4 }
+    const conflicts = crawlConflict(await crawlGateInput(token, a.repo, input))
+    if (conflicts.length) { console.log(`#1171 크롤링 우선 잠금: ${conflicts.join(', ')} — 병합 차단`); return 3 }
+  }
   const compares = readCache(a.cache)
   const d = await mergeLockDecision({ token, repo: a.repo, sha: a.sha, author: a.author ?? '', reviews, compares, ...opts })
   if (a.cache) { try { writeFileSync(a.cache, JSON.stringify([...compares])) } catch { /* 기억 저장 실패는 판정에 영향 없음(다음 호출이 다시 compare) */ } }
@@ -78,7 +136,9 @@ export async function mergeLockCli(a, opts = {}) {
 }
 
 /** approval-gate 판정(순수 함수). state: success | pending(진행 중) | blocked(Lee 행동 필요) | failure */
-export function verdicts({ files, reviews, reviewComments, comments, labels, deps = {}, sha, headDate, body, author, repo, framePaths, locks = [], now = new Date() }) {
+export function verdicts({ files, reviews, reviewComments, comments, labels, deps = {}, sha, headDate, body, title = '', author, repo, framePaths, locks = [], crawlReleased = false, now = new Date() }) {
+  const conflicts = crawlConflict({ files, title, body, labels, reviews, sha, author, crawlReleased })
+  if (conflicts.length) return { approval: { state: 'failure', summary: `#1171 크롤링 우선 잠금: ${conflicts.join(', ')} — 블록화 PR 병합 차단. 해제 라벨 또는 최신 커밋 Lee Approve 필요` } }
   let approval
   try {
     const headAgeMinutes = headDate ? (now.getTime() - new Date(headDate).getTime()) / 60000 : undefined
@@ -147,7 +207,7 @@ async function collect(token, repo, num, framePaths, locks = []) {
     }
     deps = { ...deps, workflows }
   }
-  return { pr, input: { files, reviews, reviewComments, comments, labels, deps, sha, headDate: commit.commit.committer.date, body: pr.body ?? '', author: pr.user?.login ?? '', repo, framePaths, locks } }
+  return { pr, input: await crawlGateInput(token, repo, { files, reviews, reviewComments, comments, labels, deps, sha, headDate: commit.commit.committer.date, title: pr.title ?? '', body: pr.body ?? '', author: pr.user?.login ?? '', repo, framePaths, locks }) }
 }
 
 /** 이 앱이 이 커밋에 이미 올린 같은 이름 검사가 있으면 갱신, 없으면 만든다. 커밋이 그 사이 바뀌었으면(옛 커밋 판정) 올리지 않는다.
@@ -185,7 +245,7 @@ export async function findMine(appTok, repo, sha, name) {
 const sha256 = (x) => createHash('sha256').update(x).digest('hex')
 export const policyDigest = () => sha256(['../decision-approval-gate.mjs', './protected-paths.mjs', './approval-checks.mjs', '../test-desktop-baseline.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\0'))
 export const reviewsDigest = (reviews) => sha256(JSON.stringify((reviews ?? []).map((r) => [r.id, r.user?.login, r.state, r.commit_id, r.submitted_at])))
-export const prPart = (pr, reviews) => ({ number: pr.number, base: pr.base?.ref ?? '', author: pr.user?.login ?? '', labels: (pr.labels ?? []).map((l) => l.name).sort(), body: sha256(pr.body ?? ''), reviews: reviewsDigest(reviews) })
+export const prPart = (pr, reviews) => ({ number: pr.number, base: pr.base?.ref ?? '', author: pr.user?.login ?? '', labels: (pr.labels ?? []).map((l) => l.name).sort(), title: sha256(pr.title ?? ''), body: sha256(pr.body ?? ''), reviews: reviewsDigest(reviews) })
 export function verdictFingerprint({ policy, sha, locks = [], parts }) {
   return 'ag1:' + sha256(JSON.stringify([policy, sha, locks.map((l) => `${l.number}:${l.sha}`).sort(), [...parts].sort((x, y) => x.number - y.number)])).slice(0, 40)
 }
@@ -234,7 +294,7 @@ export async function main(argv, { getAppToken = checksAppToken, framePaths: fp,
     const known = {}
     const post = async (name, v) => { appTok ??= await getAppToken(); return publish(appTok, repo, nums[0], sha, name, v, readTok, known) }
     try {
-      if (!a['dry-run'] && !a['no-reuse'] && !hasEvent(sha)) {
+      if (!a['dry-run'] && !a['no-reuse'] && !hasEvent(sha) && !group.some(isBlockPr)) {
         // 정기·신호 실행: 이 커밋의 기존 판정이 근거한 입력 지문이 지금과 같으면 그 판정을 그대로 둔다(성공·승인 대기만 — 대기·실패는 다시 판정).
         // 이 확인이 실패하면(조회 오류 등) 재사용하지 않고 아래에서 다시 판정한다(닫힌 방향).
         try {
@@ -266,7 +326,7 @@ export async function main(argv, { getAppToken = checksAppToken, framePaths: fp,
       const approval = worse(first.approval, second.approval)
       // 두 번 모은 입력(지문 재료)이 같을 때만 지문을 남긴다 — 판정하는 사이 입력이 바뀌었으면 지문 없음 → 다음 실행이 다시 판정. 대기·실패 판정에는 지문을 붙이지 않는다.
       const fpOf = (x) => verdictFingerprint({ policy, sha, locks: x.locks, parts: x.parts })
-      if ((approval.state === 'success' || approval.state === 'blocked') && fpOf(first) === fpOf(second)) approval.externalId = fpOf(second)
+      if (!group.some(isBlockPr) && (approval.state === 'success' || approval.state === 'blocked') && fpOf(first) === fpOf(second)) approval.externalId = fpOf(second)
       console.log(`PR ${nums.map((n) => `#${n}`).join('·')} ${sha.slice(0, 7)}: ${CHECK_APPROVAL}=${approval.state}(${approval.summary})`)
       if (a['dry-run']) continue
       await post(CHECK_APPROVAL, approval)
