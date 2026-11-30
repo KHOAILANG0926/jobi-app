@@ -540,6 +540,18 @@ class ExistingLookupAfterDetailFill(unittest.TestCase):
         job = {"source_url": self.URL, "title": "Nhân viên phục vụ", "company": "Gusto Thai Restaurant"}
         self.assertIs(topcv.match_existing_row(job, by_source_url, by_key), rebuilt, "상세 정리 뒤에도 같은 원문 글은 기존 공고")
 
+    def test_same_title_company_other_branch_is_not_existing(self):
+        a, b = "12 Nguyễn Trãi, Bắc Ninh", "99 Lý Thái Tổ, Bắc Ninh"
+        rows = [{"id": 1, "title": "Nhân viên phục vụ", "company": "Hikari", "location": a, "description": "[source:vieclam24h] x"},
+                {"id": 2, "title": "Nhân viên phục vụ", "company": "Hikari", "location": b, "description": "[source:vieclam24h] x"}]
+        by_source_url, by_key = self._maps(rows)
+        self.assertEqual(len(by_key), 2, "같은 제목·회사의 두 지점이 한 칸으로 합쳐지지 않음")
+        job = {"title": "Nhân viên phục vụ", "company": "Hikari"}
+        self.assertEqual(topcv.match_existing_row({**job, "location": b}, by_source_url, by_key)["id"], 2)
+        self.assertEqual(topcv.match_existing_row({**job, "location": a}, by_source_url, by_key)["id"], 1)
+        self.assertIsNone(topcv.match_existing_row({**job, "location": "5 Trần Hưng Đạo, Bắc Ninh"}, by_source_url, by_key),
+                          "세 번째 지점은 기존 공고가 아님")
+
     def test_other_site_rows_stay_separate(self):
         fb = {"id": 1, "title": "Nhân viên phục vụ", "company": "Gusto Thai Restaurant",
               "description": "[source:facebook] x", "source_url": "https://www.facebook.com/groups/a/posts/1"}
