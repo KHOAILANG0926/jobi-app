@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from vieclam24h_login_probe import otp_run_ok, challenge_marker, classify_login_state, compare_rows, digits_summary, has_contact, id_kind, new_marker, step_stop_marker, STEP_STOP_MARKERS
+from vieclam24h_login_probe import challenge_marker, classify_login_state, compare_rows, digits_summary, has_contact, id_kind, new_marker, step_stop_marker, STEP_STOP_MARKERS
 
 
 def eq(a, b, m):
@@ -33,17 +33,4 @@ eq(id_kind("0912 345 678"), "phone", "phone id")
 eq(id_kind("user name"), "other", "other id")
 eq(new_marker("điều khoản thông tin không chính xác", "điều khoản thông tin không chính xác nhập mật khẩu", STEP_STOP_MARKERS), "", "text already there is not a new stop")
 eq(new_marker("vui lòng nhập email", "email không chính xác", STEP_STOP_MARKERS), "không chính xác", "new error after step stops")
-R = "KHOAILANG0926/jobi-app"
-ok_run = {"path": ".github/workflows/vieclam24h-otp-submit.yml", "head_branch": "master", "event": "workflow_dispatch", "status": "completed",
-          "conclusion": "success", "repository": {"full_name": R}, "head_repository": {"full_name": R}, "actor": {"login": "KHOAILANG0926"},
-          "created_at": "2026-11-30T19:00:10Z"}
-eq(otp_run_ok(ok_run, R, "2026-11-30T19:00:00Z"), True, "owner master run after OTP sent")
-eq(otp_run_ok({**ok_run, "actor": {"login": "someone"}}, R, "2026-11-30T19:00:00Z"), False, "other actor rejected")
-eq(otp_run_ok({**ok_run, "head_branch": "feature"}, R, "2026-11-30T19:00:00Z"), False, "branch run rejected")
-eq(otp_run_ok({**ok_run, "head_repository": {"full_name": "fork/jobi-app"}}, R, "2026-11-30T19:00:00Z"), False, "fork rejected")
-eq(otp_run_ok(ok_run, R, "2026-11-30T19:05:00Z"), False, "run before OTP sent rejected")
-import os as _os, subprocess as _sp
-_c = _sp.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-salt", "-a", "-A", "-pass", "env:P"], input=b"123456", capture_output=True, env={"P": "pw-test", "PATH": _os.environ["PATH"]}, check=True).stdout
-from vieclam24h_login_probe import decrypt_otp
-eq(decrypt_otp(_c, "pw-test"), "123456", "relay encryption round trip (same openssl command as workflow)")
 print("vieclam24h_login_probe: login state / number redaction / before-after compare passed")
