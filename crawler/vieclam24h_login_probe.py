@@ -61,6 +61,14 @@ def challenge_marker(body_text: str) -> str:
     return next((m for m in CHALLENGE_MARKERS if m in b), "")
 
 
+def id_kind(user: str) -> str:
+    """로그인 아이디 모양(값은 남기지 않음): email / phone / other. 비밀값을 붙여 넣을 때 따라온 앞뒤 공백·줄바꿈은 입력 전에 뗀다."""
+    u = (user or "").strip()
+    if re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", u, re.I):
+        return "email"
+    return "phone" if re.fullmatch(r"\+?[\d .-]{8,15}", u) else "other"
+
+
 def digits_summary(phone: str) -> str:
     """번호 자체는 남기지 않고 자리 수 종류만."""
     n = len(re.sub(r"\D", "", phone or ""))
@@ -96,6 +104,9 @@ async def dialog_hint(page, user: str, password: str) -> str:
 
 
 async def login(page, user: str, password: str) -> str:
+    user = (user or "").strip()
+    kind = id_kind(user)
+    print(f"아이디 모양: {kind}(길이 {len(user)})")
     """로그인 창을 열어 아이디·비밀번호만 넣는다. 캡차·OTP·인증 요구가 보이면 우회하지 않고 멈춘다. 반환: ok / no_password_form:<방법들> / challenge:<종류>."""
     await page.goto("https://vieclam24h.vn/", wait_until="domcontentloaded", timeout=45000)
     await page.wait_for_timeout(3000)
@@ -107,14 +118,15 @@ async def login(page, user: str, password: str) -> str:
     pw = page.locator("input[type=password]:visible").first
     if not await pw.count():
         # 기본 창은 'Zalo OTP'(인증 코드 필요)라 누르지 않는다. 사이트가 보여 주는 '이메일로 로그인'(아이디·비밀번호) 방법만 고른다 — 접근 제한 우회가 아니라 일반 사용자와 같은 정규 로그인 방법.
-        email_opt = page.get_by_text(re.compile(r"đăng nhập bằng email", re.I)).first
-        if not await email_opt.count() or not await email_opt.is_visible():
+        pattern = r"đăng nhập bằng số điện thoại" if kind == "phone" else r"đăng nhập bằng email"
+        method = page.get_by_text(re.compile(pattern, re.I)).first
+        if not await method.count() or not await method.is_visible():
             other = page.get_by_text(re.compile(r"phương thức khác", re.I)).first
             if await other.count():
                 await other.click(timeout=5000)
                 await page.wait_for_timeout(1500)
-        if await email_opt.count():
-            await email_opt.click(timeout=5000)
+        if await method.count():
+            await method.click(timeout=5000)
             await page.wait_for_timeout(2000)
     # 정상 로그인의 화면 전환: (이메일/아이디 입력 → Tiếp tục → 비밀번호 입력 → 로그인). 단계마다 화면을 보고 다음 입력으로 간다(최대 4단계).
     # 인증 코드·OTP·캡차를 요구하는 화면이 나오면 우회하지 않고 멈춘다.
