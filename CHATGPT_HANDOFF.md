@@ -2,6 +2,7 @@
 ## 현재 작업
 - #1171 블록화(12블록·4계층): 규격서 `docs/architecture/blocks.md` 등록, 지도 타입 역방향 의존 제거(`src/types/homeMap.ts`), 한국 상세 지도를 한국 영역(`koreaJobFormat.koreaMapView`)으로 분리(예전엔 베트남 전용 함수가 한국 좌표를 항상 버려 좌표 있는 공고 상세에서 오류 가능).
 - 크롤링 우선: #1296 병합(approval-gate가 블록화 PR의 `crawler/`·`scripts/ocr|ops/`·`supabase/migrations/`·`.github/workflows/`·공고 공통 쓰기 변경 차단). 해제 = #1171 `crawl-lock-released` 라벨 또는 현재 커밋 Lee Approve. 검증용 #1298·#1299·#1300은 병합하지 않고 종료(#1298 Approve 해제 시험은 대표 Approve 대기).
+- #1171 블록 경계 2차: 급여 해석을 `src/lib/salaryParse.ts`로 분리(08↔10), 상대 시간 4벌을 `src/lib/timeAgo.ts`로 통합. 남은 후보(앱 `.tsx`·잠금 경로)는 #1171 기록.
 ## 다음 할 일 3개
 1. (실행 가능) 크롤링 개선 완료 여부를 열린 크롤링 PR(#1173 Draft·#1306 등)과 운영 기록으로 확인 — 완료 전에는 보호 경로 변경·해제 없음.
 2. (실행 가능) 크롤링 완료가 확인되면 보호 경로 후보(미사용 크롤러 CLI 삭제·판정 칸 쓰기 정리 검토)를 #1171 범위·선행조건대로 기존 ai-task 큐로 올린다.

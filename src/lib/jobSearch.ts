@@ -2,7 +2,7 @@ import { JOB_DURATION_OPTIONS } from '../data/jobDuration'
 import { jobCategories } from './jobRoles.ts'
 import { jobMatchesRegion, type JobRegionId } from '../data/jobRegions'
 import { normalizeViText } from './jobCoords'
-import { groupJobsForSalarySort } from './recommendStorage'
+import { groupJobsForSalarySort } from './salaryParse'
 import type { Job, JobCategory } from '../types/job'
 
 /** Home.tsx의 `filtered` useMemo 본문을 그대로 뽑아낸 순수 함수 — 로직

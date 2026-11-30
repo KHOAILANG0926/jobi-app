@@ -15,18 +15,9 @@ import {
 } from '../lib/communityStorage'
 import type { JobCategory } from '../types/job'
 import { ReportButton } from '../components/ReportButton'
+import { timeAgo as sharedTimeAgo } from '../lib/timeAgo'
+const timeAgo = (iso: string) => sharedTimeAgo(iso, { dateStyle: 'long' }) // 상세는 7일 넘으면 연도까지(예전 동작 그대로)
 
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime()
-  const m = Math.floor(diff / 60_000)
-  if (m < 1) return 'Vừa xong'
-  if (m < 60) return `${m} phút trước`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h} giờ trước`
-  const d = Math.floor(h / 24)
-  if (d < 7) return `${d} ngày trước`
-  return new Date(iso).toLocaleDateString('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' })
-}
 
 function Stars({ rating }: { rating: number }) {
   return (

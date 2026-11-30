@@ -4,7 +4,7 @@
 import { calcDistanceKm, verifiedWorkLocationPoint } from './jobCoords'
 import { jobCategories } from './jobRoles.ts'
 import { matchesOccupationGroups } from './occupationGroups'
-import { parseSalaryInfo } from './recommendStorage'
+import { parseSalaryInfo } from './salaryParse'
 import type { Job, JobCategory } from '../types/job'
 
 export const RADIUS_MIN_KM = 0.1
