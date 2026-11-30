@@ -929,29 +929,43 @@ def run_retry_only_one():
 
 
 def run_branch_failure_isolated():
-    """한 지점 등록이 예외로 실패해도 나머지 지점은 계속 등록(지점별 격리)."""
-    class Flaky(Client):
+    """한 지점 등록이 예외로 실패해도 나머지 지점은 계속 등록하고(지점별 격리), 실패한 지점은 지점별 보류 줄로 남겨 다음 보류함 다시 확인이 등록한다."""
+    class FlakyHold(HoldClient):
+        healed = False
+
         def rpc(self, name, params):
-            if params["p"].get("location") == "B":
+            if params["p"].get("location") == "B" and not self.healed:
                 raise RuntimeError("db 5xx")
             return super().rpc(name, params)
 
-    saved = g.store_facebook_images
+    saved, saved_pre = g.store_facebook_images, g.PRECHECK
     g.store_facebook_images = lambda client, job: None
+    job = {"title": "t", "company": "c", "location": "A", "source": "facebook", "source_url": "https://example.invalid/p/1", "source_text": "Tuyển"}
     try:
-        c = Flaky()
-        assert g.ingest_branches(c, {"title": "t", "company": "c", "location": "A"}, ["A", "B", "C"]) == 77
-        assert [p["p"]["location"] for _, p in c.calls] == ["A", "C"], "B 실패 뒤에도 C 등록"
-        c2 = Flaky()
-        assert g.ingest_branches(c2, {"title": "t", "company": "c", "location": "B"}, ["B", "C"]) == 77, "첫 지점이 실패해도 다음 지점 번호"
+        c = FlakyHold()
+        first = g.ingest_branches(c, dict(job), ["A", "B", "C"])
+        assert first > 0 and [p["p"]["location"] for _, p in c.calls] == ["A", "C"], "B 실패 뒤에도 C 등록"
+        held = list(c.rows.values())
+        assert len(held) == 1 and held[0]["meta"]["status"] == "held" and held[0]["meta"]["reason"].startswith("branch_register_failed"), held
+        assert held[0]["payload"]["branch_location"] == "B" and held[0]["name"] == g._hold_name({**job, "branch_location": "B"}), "실패한 지점만 지점별 보류 줄"
+        # 다음 수집 실행: 보류함 다시 확인이 실패했던 지점을 같은 입구로 등록한다(글은 이미 본 글로 기록돼 다시 읽히지 않는다)
+        c.healed = True
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = lambda j: {"findable": True, "location": j.get("location")}
+        out = g.retry_held(c)
+        assert out["registered"] == 1 and [p["p"]["location"] for _, p in c.calls][-1] == "B" and held[0]["meta"]["status"] == "registered", (out, held[0]["meta"])
+        c2 = FlakyHold()
+        assert g.ingest_branches(c2, dict(job), ["B", "C"]) > 0, "첫 지점이 실패해도 다음 지점 번호"
+        assert len(c2.rows) == 1
+        c3 = FlakyHold()
         try:
-            g.ingest_branches(Flaky(), {"title": "t", "company": "c"}, ["B"])
+            g.ingest_branches(c3, dict(job), ["B"])
             raise AssertionError("전부 실패하면 예외")
         except RuntimeError:
-            pass
+            assert not c3.rows, "전부 실패는 보류로 돌리지 않고 호출자가 오류로 기록(본 글로 표시 안 함)"
     finally:
-        g.store_facebook_images = saved
-    print("ingest_branches: 지점 실패 격리")
+        g.store_facebook_images, g.PRECHECK = saved, saved_pre
+    print("ingest_branches: 지점 실패 격리 + 실패 지점 보류함 재등록")
 
 
 def run_company_unconfirmed_not_terminal():
