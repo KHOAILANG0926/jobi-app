@@ -82,3 +82,26 @@ console.log('approval-checks 승인 취소 신호 시험 통과')
   const src = readFileSync(new URL('./approval-checks.mjs', import.meta.url), 'utf8')
   assert.equal((src.match(/fetch\(`https:\/\/api\.github\.com/g) || []).length, (src.match(/signal: AbortSignal\.timeout/g) || []).length, 'GitHub로 나가는 모든 fetch에 시간 제한이 있음')
 }
+
+// #1171 asymmetric crawl priority: no changes to existing approval criteria for crawl PRs.
+{
+  const paths = ['crawler/crawl_topcv.py','scripts/ocr/x.mjs','scripts/ops/x.mjs','supabase/migrations/x.sql','.github/workflows/crawl.yml','src/lib/jobPolicyWrite.ts','src/context/JobsContext.tsx','api/_lib/admin-users.js']
+  for (const path of paths) {
+    const files = [f(path)]
+    assert.equal(v({ files, title: 'refactor: 블록화' }).approval.state, 'failure', path)
+    assert.equal(v({ files, labels: ['block-refactor'] }).approval.state, 'failure', path)
+    assert.equal(v({ files, body: 'Closes #1171' }).approval.state, 'failure', path)
+    assert.deepEqual(v({ files, title: 'fix(crawl): improve', body: '협업 기록 #1171 참고' }), v({ files }), 'crawl PR unchanged: ' + path)
+    assert.deepEqual(v({ files, title: '블록화', crawlReleased: true }), v({ files }), 'release removes only new lock')
+    assert.deepEqual(v({ files, title: '블록화', reviews: leeOk }), v({ files, reviews: leeOk }), 'owner approval removes only new lock')
+    assert.equal(v({ files, title: '블록화', reviews: [{...leeOk[0], commit_id: 'b'.repeat(40)}] }).approval.state, 'failure')
+  }
+  assert.equal(v({ files: [f('src/types/homeMap.ts')], title: '블록화 #1171' }).approval.state, 'success')
+  assert.equal(v({ files: [{ ...f('src/renamed.ts'), previous_filename: 'crawler/old.py', status: 'renamed' }], title: '블록화' }).approval.state, 'failure')
+  assert.equal(v({ files: [f('src/lib/newWriter.ts', "+client.rpc('ingest_job', p)")], title: '블록화' }).approval.state, 'failure')
+  assert.equal(v({ files: [f('src/lib/newWriter.ts', "+db.from('local_jobs').update(p)")], title: '블록화' }).approval.state, 'failure')
+  assert.equal(v({ files: [f('crawler/x.py')], title: 'fix(crawl): 블록화 #1171' }).approval.state, 'failure', 'explicit mixed scope is protected')
+  assert.equal(v({ files: [f('crawler/x.py')], title: '블록화', reviews: [{...leeOk[0], state: 'DISMISSED'}] }).approval.state, 'failure')
+  assert.equal(v({ files: [f('crawler/x.py')], title: '블록화', reviews: leeOk, author: 'KHOAILANG0926' }).approval.state, 'failure')
+}
+console.log('#1171 crawl priority gate: regression cases passed')
