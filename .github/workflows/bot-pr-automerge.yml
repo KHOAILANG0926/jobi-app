@@ -224,7 +224,7 @@ jobs:
             # 잠금이 있으면 이 커밋에 Lee 승인이 없는 PR은 병합하지 않는다. 조회 실패는 2회까지 다시 시도한 뒤 병합 보류(닫힌 실패)·오류 기록.
             # compare 기억(lock-cache.json)은 이 실행 안에서만 함께 쓴다 — 잠금 이슈·deploy-verify 성공 기록은 부를 때마다 새로 읽는다.
             lock_rc=0
-            GITHUB_TOKEN="$GH_TOKEN" node scripts/ci/approval-checks.mjs --merge-lock-check --repo "$REPO" --sha "$sha" --author "$author" --reviews reviews.json --cache lock-cache.json > lock.txt || lock_rc=$?
+            GITHUB_TOKEN="$GH_TOKEN" node scripts/ci/approval-checks.mjs --merge-lock-check --repo "$REPO" --sha "$sha" --author "$author" --reviews reviews.json --cache lock-cache.json --files files.json --title "${title:-}" --labels-file labels.json --body-file pr-body.txt > lock.txt || lock_rc=$?
             if [ "$lock_rc" = 3 ]; then
               echo "::notice::PR #$num $(cat lock.txt)"; continue
             elif [ "$lock_rc" != 0 ]; then
