@@ -459,11 +459,13 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
     registered(등록됨 — 공개는 기존 공개 판정대로) / unfound(위치 못 찾음, 7일 뒤 다시) / rejected(2번 확인해도 못 찾음·수집 금지 사유·명백한 부적합 판정·오류 한도)
     / expired(기간 지남) / held(아직 한도 초과 — 이번 실행은 여기서 멈춤, 한도를 헛되이 쓰지 않게.
     포스터 판독 실패처럼 그 공고만의 문제는 보류로 두고 다음 공고를 계속 확인) / review(판단 보류 — 지금의 판정 코드로 다시 판정, 아직 못 정하면 하루 뒤 다시).
-    only(Lee 2026-11-29 단건 승인): 회사 이름이 정확히 같은(대소문자·앞뒤 공백만 무시) 다시 볼 때가 된 줄이 딱 하나일 때만 그 한 줄만 같은 경로로 처리한다 — 0개거나 2개 이상이면 아무것도 하지 않고, 다른 줄의 상태·확인 횟수는 바뀌지 않는다."""
+    only(Lee 2026-11-29 단건 승인, 11-30 다음 확인 날짜 무관): 회사 이름이 정확히 같은(대소문자·앞뒤 공백만 무시) 보류 줄이 딱 하나일 때만(다시 볼 때가 안 됐어도) 그 한 줄만 같은 경로로 처리한다 — 0개거나 2개 이상이면 아무것도 하지 않고, 다른 줄의 상태·확인 횟수는 바뀌지 않는다."""
     counts = {"registered": 0, "unfound": 0, "rejected": 0, "held": 0, "expired": 0, "review": 0}
     try:
+        # 자동 재확인은 다시 볼 때가 된 줄만(next_at < 지금). 회사를 지정한 단건 실행은 대표가 그 줄을 직접 지정한 것이라 다음 확인 날짜와 무관하게 처리한다(Lee 2026-11-30 Foster 단건 승인) — 같은 조회에 상한만 먼 미래로.
+        due_before = "9999-12-31T00:00:00+00:00" if only else _now()
         rows = (client.table("research_artifacts").select("name,payload,meta").eq("kind", HOLD_KIND)
-                .in_("meta->>status", ["held", "unfound"] + (["rejected", "expired"] if only else []) + ([REVIEW_STATUS] if REVIEW_RECHECK else [])).lt("meta->>next_at", _now())
+                .in_("meta->>status", ["held", "unfound"] + (["rejected", "expired"] if only else []) + ([REVIEW_STATUS] if REVIEW_RECHECK else [])).lt("meta->>next_at", due_before)
                 .order("meta->>next_at").limit(200 if only else max(limit * 10, 50)).execute().data) or []  # 다시 볼 때가 오래된 것부터 — 방금 미룬 공고는 뒤로
     except Exception:  # noqa: BLE001
         return counts
@@ -478,7 +480,7 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
         key = only.strip().lower()
         rows = [r for r in rows if str((r.get("payload") or {}).get("company") or "").strip().lower() == key]
         if len(rows) != 1:
-            print(f"  ℹ️  지정한 회사의 다시 볼 때가 된 보류 줄이 정확히 1개가 아님({len(rows)}개) — 아무것도 처리하지 않음")
+            print(f"  ℹ️  지정한 회사의 보류 줄이 정확히 1개가 아님({len(rows)}개) — 아무것도 처리하지 않음")
             return counts
     for row in rows:
         meta = dict(row.get("meta") or {})
