@@ -949,6 +949,14 @@ def run_branch_failure_isolated():
             raise AssertionError("전부 실패하면 예외")
         except RuntimeError:
             pass
+        # 일부만 실패하면 호출자가 알 수 있게 실패 지점이 job에 남고, DB로는 보내지 않는다. 전부 성공하면 남지 않는다.
+        partial = {"title": "t", "company": "c", "location": "A"}
+        g.ingest_branches(Flaky(), partial, ["A", "B", "C"])
+        assert partial[g.BRANCH_FAILURES_KEY] == ["B"], partial
+        assert g.BRANCH_FAILURES_KEY not in g.build_payload(partial)
+        clean = {"title": "t", "company": "c", "location": "A"}
+        g.ingest_branches(Client(), clean, ["A", "C"])
+        assert g.BRANCH_FAILURES_KEY not in clean
     finally:
         g.store_facebook_images = saved
     print("ingest_branches: 지점 실패 격리")

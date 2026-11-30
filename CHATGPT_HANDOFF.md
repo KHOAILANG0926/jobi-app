@@ -1,14 +1,14 @@
-# HANDOFF — 2026-11-29 (Claude) · 이슈 #1268 P-BRANCH 크롤러 중복·격리
+# HANDOFF — 2026-11-30 (Claude) · 이슈 #1268 P-BRANCH 남은 부분(Facebook 일부 지점 실패)
 ## 현재 작업
-- 이슈 #1268: 크롤러 사전 중복이 위치를 보지 않는 문제와 ingest_branches 지점 실패 격리.
+- 이슈 #1268 잔여: Facebook에서 한 글의 일부 지점만 등록 실패하면 그 글이 '본 글'로 기록돼 실패 지점이 다시 읽히지 않던 것.
 ## 변경 내용
-- pin_guard에 location_identity·same_location 추가(기존 정규화 재사용). TopCV 목록 중복·by_key·match_existing_row와 Facebook filter_new_jobs가 위치까지 보고 같은 공고를 판정(위치 미상·지역만이면 예전 동작). ingest_branches는 지점별 try/except, 전부 실패하면 예외 유지.
+- ingest_gateway.ingest_branches가 일부 지점 실패 시 실패 주소를 job의 `_branch_failures` 칸에 남김(밑줄 칸이라 DB로 안 감, 로그 문구도 정정). source_fields.JobErrors.add_partial 추가(연속 오류로 세지 않음). crawl_facebook.save_to_supabase가 이를 보고 그 글을 실패로 남겨 '본 글'에서 뺌. 사전 중복(위치 쌍)·지점 격리는 이전 PR(1274)에서 병합됨.
 ## 테스트 결과
-- 회귀 시험 3곳 추가(코드만). 이 실행에서는 시험·sandbox-run 실행 권한이 거부되어 실행하지 못함 — CI 결과 확인 필요.
+- 회귀 시험 추가: crawler/test_ingest_gateway.py(일부 실패 표시·전부 성공 시 없음·payload 미포함), crawler/test_job_error_isolation.py(부분 실패 글은 '본 글' 제외). 이 실행에서는 시험·sandbox-run 실행이 권한으로 막혀 **미실행** — CI 확인 필요.
 ## 발견된 문제
-- TopCV·Facebook 목록 단계는 주소가 지역 수준이라 같은 지역 내 다른 지점은 상세 단계의 ingest 쪽 (원문+branch_location) 판정에 의존.
+- 재시도 때 이미 등록된 지점은 (원문+branch_location) 중복 판정에 의존. TopCV 경로는 이번에 바꾸지 않음.
 ## 다음 결정사항
-- CI 통과 확인 후 병합. 이전 스냅샷(11-28 밤)은 git 이력에서 되살린다.
+- CI 통과 확인 후 병합. 이전 스냅샷(11-28 밤 상태)은 아래 참고 블록과 git 이력.
 
 ## (이전 스냅샷 — 참고)
 ## 1. 현재 상태

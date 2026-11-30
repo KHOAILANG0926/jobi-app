@@ -202,6 +202,21 @@ class FacebookDbRuleRejectionKept(unittest.TestCase):
         self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), set())
         self.assertEqual(self.seen["keys"], ["id:1", "id:2"], "보관에 성공했으니 처리 완료로 기록")
 
+    def test_partial_branch_failure_is_not_marked_seen(self):
+        """지점별 독립 공고(#1268): 한 글의 일부 지점만 실패하면 그 글을 '본 글'로 기록하지 않아 실패 지점이 다음 수집에서 다시 읽힌다.
+        나머지 지점 등록은 그대로이고, 같은 실행의 다른 글은 '본 글'로 기록된다."""
+        def fake_ingest(client, payload):
+            if payload["fb_post_key"] == "id:1":
+                payload[fb.ingest_gateway.BRANCH_FAILURES_KEY] = ["Chi nhánh B"]
+            return 900
+
+        with mock.patch.object(fb, "ingest_job", fake_ingest):
+            saved = self._collect(_FakeLedgerClient(), [_fb_post("id:1"), _fb_post("id:2")])
+        self.assertEqual(len(saved), 2, "등록된 지점·다른 글은 그대로 저장 집계")
+        self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:1"})
+        self.assertEqual(self.seen["keys"], ["id:2"], "일부 지점 실패 글은 '본 글'에서 빠짐")
+        self.assertEqual(source_fields.JOB_ERRORS._streak, 0, "DB 정상이므로 연속 오류로 세지 않음")
+
     def test_policy_exclusion_is_kept_as_rejected_too(self):
         client = _FakeLedgerClient(reject={"id:1": "job_posting_policy_excluded: exclude:dedicated_debt_collection@2026-10-12-v3"})
         self._collect(client, [_fb_post("id:1")])

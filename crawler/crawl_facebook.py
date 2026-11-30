@@ -1559,6 +1559,10 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
             REJECTIONS.add(code, f"{payload.get('title', '')[:50]} | 이유: {detail or '없음'}")
             continue
         JOB_ERRORS.ok()
+        failed_branches = payload.get(ingest_gateway.BRANCH_FAILURES_KEY)
+        if failed_branches:
+            # 한 글의 일부 지점만 등록됨 → 그 글을 '본 글'로 기록하지 않아 실패 지점이 다음 수집에서 다시 읽힌다(등록된 지점은 위치 쌍 중복으로 걸러짐).
+            JOB_ERRORS.add_partial(payload.get("title", ""), "지점 등록 실패: " + " | ".join(failed_branches), key=job.get("fb_post_key"))
         saved.append({"id": job_id, "title": payload.get("title")})
     print(f"  ✅ 저장: {len(saved)}/{len(new_jobs)}개")
     REJECTIONS.report()

@@ -196,6 +196,12 @@ class JobErrors:
         if self._streak >= self.LIMIT:
             raise RuntimeError(f"연속 {self._streak}건 오류 — 공고 문제가 아니라 DB·서버 문제로 보고 멈춤") from exc
 
+    def add_partial(self, label: str, reason: str, key: str | None = None) -> None:
+        """일부 지점만 실패(나머지는 등록됨): DB는 정상이므로 연속 오류로 세지 않는다. 그 글은 실패로 남아
+        '본 글'에서 빠지고(다음 실행에서 실패 지점을 다시 읽음) 실행 결과는 실패로 끝난다."""
+        self.failed.append((key, label[:140], reason[:200]))
+        print(f"    ❌ 일부 지점 실패 — 그 글은 다음 실행에서 다시: {label[:60]!r} — {reason[:200]}")
+
     def failed_keys(self) -> set[str]:
         return {k for k, _, _ in self.failed if k}
 

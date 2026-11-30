@@ -534,12 +534,16 @@ def branch_stores(verdict: dict, checked_location: str) -> list[str]:
     return stores if len(stores) > 1 and stores[0] == checked_location else []
 
 
+BRANCH_FAILURES_KEY = "_branch_failures"  # ingest_branches가 일부 지점 실패를 job 딕셔너리에 남기는 칸(DB로 보내지 않음)
+
+
 def ingest_branches(client, job: dict, stores: list[str]) -> int:
     """지점별 독립 공고(Lee 2026-11-23 확정 「지점별 독립 공고」): 한 원문의 지점 A·B·C → 정식 입구(ingest_job)를 지점마다 한 번씩 불러 공고 3개.
     입구가 (원문 + 지점 위치 식별자 `branch_location`)의 쌍으로 같은 공고를 판정하므로 형제 지점은 서로 중복·갱신 대상이 아니다.
     각 공고의 근무지 줄은 그 지점 하나뿐이다. 첫 지점의 공고 번호를 돌려준다."""
     first_id = None
     failures: list[tuple[str, Exception]] = []
+    job.pop(BRANCH_FAILURES_KEY, None)
     for address in stores:
         # 지점별 격리: 한 지점 실패(예외)가 나머지 지점 등록을 막지 않는다. 실패는 모아 두었다가 마지막에 알린다.
         try:
@@ -554,7 +558,9 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
     if failures and first_id is None:
         raise failures[0][1]  # 전부 실패하면 예전처럼 호출자가 공고 오류로 기록·다음 실행에서 재시도
     if failures:
-        print(f"  ⚠️  지점 {len(failures)}곳 실패, {len(stores) - len(failures)}곳 등록 — 실패 지점은 다음 수집에서 다시 시도")
+        # 일부만 등록된 사실을 호출자에게 알린다 — 수집기가 그 글을 '본 글'로 기록하지 않아야 실패 지점이 다음 수집에서 다시 읽힌다.
+        job[BRANCH_FAILURES_KEY] = [address for address, _ in failures]
+        print(f"  ⚠️  지점 {len(failures)}곳 실패, {len(stores) - len(failures)}곳 등록 — 실패 지점은 수집기가 그 글을 '본 글'로 기록하지 않을 때 다음 수집에서 다시 시도")
     return int(first_id)
 
 
