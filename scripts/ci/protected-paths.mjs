@@ -67,6 +67,7 @@ export const OWNER_PATHS = [
   '/.github/workflows/unmerged-work-alert.yml',
   '/.github/workflows/vercel-deploy.yml',
   '/.github/workflows/vieclam24h-login-probe.yml',
+  '/.github/workflows/vieclam24h-otp-submit.yml',
   '/.github/workflows/vps-clean-old-runner.yml',
   '/.github/workflows/vps-diag.yml',
   '/.github/workflows/vps-disk-report.yml',
