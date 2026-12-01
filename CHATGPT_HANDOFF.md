@@ -4,6 +4,7 @@
 - 크롤링 우선: #1296 병합(approval-gate가 블록화 PR의 `crawler/`·`scripts/ocr|ops/`·`supabase/migrations/`·`.github/workflows/`·공고 공통 쓰기 변경 차단). 해제 = #1171 `crawl-lock-released` 라벨 또는 현재 커밋 Lee Approve. 검증용 #1298·#1299·#1300은 병합하지 않고 종료(#1298 Approve 해제 시험은 대표 Approve 대기).
 - #1171 블록 경계 2차: 급여 해석을 `src/lib/salaryParse.ts`로 분리(08↔10), 상대 시간 4벌을 `src/lib/timeAgo.ts`로 통합. 남은 후보(앱 `.tsx`·잠금 경로)는 #1171 기록.
 - #1171 상세요강 강조 로직(웹·앱 `DetailRich.emphasize`)을 `lib/detailRich.richEmphasis` 하나로 통합 — 화면 HTML 동일(18개 경우 대조), 앱 화면 파일이라 대표 Preview Approve 대상.
+- #1171 구조적 완료 작업: 12블록 소유·허용 방향·연결 계약·쓰기 입구를 `src/archtest/blocks.ts`+`blocks.test.ts`로 강제, `run-tests.mjs --block=NN`, 문의·지원자 메모 쓰기를 10 데이터 모듈로. 블록별 C1~C7 판정은 #1171.
 ## 다음 할 일 3개
 1. (실행 가능) 크롤링 개선 완료 여부를 열린 크롤링 PR(#1173 Draft·#1306 등)과 운영 기록으로 확인 — 완료 전에는 보호 경로 변경·해제 없음.
 2. (실행 가능) 크롤링 완료가 확인되면 보호 경로 후보(미사용 크롤러 CLI 삭제·판정 칸 쓰기 정리 검토)를 #1171 범위·선행조건대로 기존 ai-task 큐로 올린다.

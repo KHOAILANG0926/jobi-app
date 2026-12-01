@@ -1,0 +1,108 @@
+// 12개 기능 블록의 파일 소유 목록(#1171, docs/architecture/blocks.md의 블록 표를 기계가 읽는 형태로 둔 것).
+// 경로 하나는 정확히 한 블록에 속한다(위에서부터 처음 맞는 규칙). blocks.test.ts가 ① 모든 소스 파일이 블록을 갖는지
+// ② 블록 사이 가져오기가 허용된 방향인지 ③ 다른 블록을 가져올 때 그 블록이 공개한 모듈(연결 계약)만 쓰는지를 검사한다.
+// 앱↔웹 화면 경계는 src/app/boundary.test.ts, 계층(엔진이 화면을 가져오지 않음)은 layers.test.ts가 그대로 맡는다 — 여기는 그 위의 블록 단위만 본다.
+export type BlockId = '01' | '02' | '03' | '04' | '05' | '06' | '07' | '08' | '09' | '10' | '11' | '12'
+
+export const BLOCK_NAMES: Record<BlockId, string> = {
+  '01': '웹 화면', '02': '앱', '03': '공통 엔진', '04': '서버 API', '05': '크롤링', '06': '데이터 저장공간',
+  '07': '지도·위치', '08': '검색·필터', '09': '공고 처리·검증', '10': '회원·지원', '11': '자동화·운영', '12': '한국 일자리',
+}
+
+const lib = (names: string[]) => names.map((n) => `src/lib/${n}`)
+const LIB_07 = lib(['addressLocate', 'addressParse', 'administrativeArea', 'autoLocationResolver', 'chototAutoLocate', 'companyPlaceSearch', 'directionsPlan', 'fitPins', 'geoapify', 'goongLocate', 'industrialPark', 'jobArea', 'jobAreaWards', 'jobCoords', 'locationCandidateMatch', 'locationLevel', 'locationPrecheck', 'locationReviewClue', 'logoLookup', 'mapPlace', 'mapPushPin', 'mapR1', 'nearbyFacilities', 'parkLocate', 'shortArea', 'userLocation', 'vietmapErrors', 'wardArea', 'wardLocate'])
+const LIB_08 = lib(['homeDiscovery', 'homeMapFilters', 'homeMapSearch', 'jobListFilter', 'jobSearch', 'jobSuggestions', 'jobsListView', 'mainJobCards', 'regionKeywords', 'representativeSearchPages', 'salaryParse'])
+const LIB_09 = lib(['adminJobDraft', 'businessType', 'inspectReading', 'jobDescriptionExtract', 'jobInspect', 'jobRepair', 'screenAudit'])
+const LIB_10 = lib(['accountCvStorage', 'adminOperations', 'applicationNotesStorage', 'accountMigrationStorage', 'accountProfileStorage', 'accountRoles', 'applicationsStorage', 'applySubmit', 'authStorage', 'communityStorage', 'cvAccountSync', 'cvCompleteness', 'cvPdf', 'cvStorage', 'interviewSchedule', 'interviewStorage', 'jobAlerts', 'jobPolicyWrite', 'messagesStorage', 'notificationsStorage', 'ownRowSave', 'postJobForm', 'postJobPreview', 'postJobSubmit', 'recommendStorage', 'reviewsStorage', 'supportInquiries', 'viewHistoryStorage'])
+
+const stem = (p: string) => p.replace(/\.(?:d\.)?(?:[cm]?[jt]sx?)$/, '').replace(/\.(?:test|fixtures?)$/, '')
+const inList = (list: string[], p: string) => list.includes(stem(p))
+
+/** 경로 → 블록. 소스가 아닌 파일·블록 밖 경로는 null. */
+export function blockOf(p: string): BlockId | null {
+  if (/^src\/(?:components\/korea\/|pages\/Korea[^/]*$|lib\/korea[^/]*$|types\/koreaJob\.ts$)/.test(p)) return '12'
+  if (p.startsWith('src/app/') || p === 'app.html' || p === 'vite.app.config.mjs') return '02'
+  if (/^api\/(?:location-hook|map-locations)\.js$/.test(p) || p === 'api/_lib/auto-location-runtime.mjs' || p === 'src/types/homeMap.ts' || inList(LIB_07, p)) return '07'
+  if (inList(LIB_08, p)) return '08'
+  if (p.startsWith('scripts/ocr/') || inList(LIB_09, p)) return '09'
+  if (inList(LIB_10, p)) return '10'
+  if (/^src\/(?:components|pages|context)\//.test(p) || /^src\/(?:App|main|entry-server)\.tsx$/.test(p) || /^src\/[^/]+\.css$/.test(p)) return '01'
+  if (p.startsWith('api/')) return '04'
+  if (p.startsWith('crawler/')) return '05'
+  if (p.startsWith('supabase/')) return '06'
+  if (p.startsWith('scripts/') || p.startsWith('ops/') || p.startsWith('.github/')) return '11'
+  if (p === 'src/vite-env.d.ts') return '01'
+  if (/^src\/(?:lib|data|types|archtest)\//.test(p) || p.startsWith('policy/') || p.startsWith('data/occupations/') || p.startsWith('config/')) return '03'
+  return null
+}
+
+// ---- 블록 사이 가져오기 규칙 -------------------------------------------------------------------------------
+// 키 블록이 가져와도 되는 다른 블록. 여기 없는 방향은 실패한다(같은 블록 안은 자유).
+export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
+  '01': ['03', '07', '08', '09', '10', '12'],
+  '02': ['01', '03', '07', '08', '10'], // 02→01은 boundary.test가 허용한 로그인·데이터 맥락과 공유 지도 부품만
+  '03': ['07'], // 공통 판독이 주소·좌표 해석을 씀. 화면·회원·검색·처리·한국은 가져오지 않는다
+  '04': ['03', '07'],
+  '05': [],
+  '06': [],
+  '07': ['03', '08'],
+  '08': ['03', '07'],
+  '09': ['03', '07', '10', '11'],
+  '10': ['03', '07', '08'],
+  '11': ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '12'], // 검사·운영 도구는 모든 블록을 읽는다
+  '12': ['01', '03'],
+}
+
+// 연결 계약: 이 방향은 아래 모듈만 쓸 수 있다(그 블록이 공개한 입구). 새 입구가 필요하면 이 표와 blocks.md를 같은 PR에서 고친다.
+export const CONTRACTS: Record<string, { targets: string[]; why: string }> = {
+  '07>08': { targets: ['src/lib/homeMapFilters.ts'], why: '지도 범위 검색(mapR1.mapSearch)이 목록과 같은 조건(matchesFilters)을 쓴다 — 웹·앱 일치 시험(mapParity)이 보호' },
+  '10>08': { targets: ['src/lib/salaryParse.ts'], why: '추천 점수가 급여 해석(parseExplicitHourlyRange)을 쓴다' },
+  '09>11': { targets: ['scripts/ops/auto-cutoff.mjs'], why: '자동 처리 기준 시각(config/auto-processing-cutoff.json) 읽기 한 곳' },
+  '09>10': { targets: ['src/lib/recommendStorage.ts'], why: '알려진 빚 — scripts/ocr/salary-fill.mjs가 옛 경로로 급여 해석을 가져옴. 해소: 크롤링 보호 해제 뒤 src/lib/salaryParse.ts를 직접 가져오고 이 줄과 09→10 허용을 지운다 — #1171' },
+  '12>01': { targets: ['src/context/AuthContext.tsx', 'src/components/JobLocationMap.tsx'], why: '한국은 로그인 맥락과 공용 지도 부품만 공유(CLAUDE.md 「한국 일자리 모듈 분리」)' },
+  '12>03': { targets: ['src/lib/storage.ts', 'src/lib/supabase.ts'], why: '한국은 저장 도구·DB 클라이언트만 공유 — 베트남 전용 공용 함수(jobCoords·jobRows·jobUtils 등)는 쓰지 않는다' },
+}
+
+export interface BlockViolation { kind: 'unmapped' | 'direction' | 'contract'; from: string; to?: string; detail: string }
+
+/** files: 저장소 경로 → 소스. 시험·자료(fixture) 파일은 블록 규칙 대상이 아니다(소유만 본다). */
+export function blockViolations(files: Map<string, string>, isSource: (p: string) => boolean, imports: (src: string) => string[], resolve: (files: Map<string, string>, from: string, spec: string) => string | null): BlockViolation[] {
+  const out: BlockViolation[] = []
+  for (const [p, src] of files) {
+    if (!isSource(p)) continue
+    const a = blockOf(p)
+    if (!a) { out.push({ kind: 'unmapped', from: p, detail: '어느 블록에도 속하지 않음 — blocks.ts에 소유 블록을 적는다' }); continue }
+    if (/\.test\.|\.fixtures?\.|fixture/.test(p)) continue
+    for (const spec of imports(src)) {
+      const t = resolve(files, p, spec)
+      if (!t) continue
+      const b = blockOf(t)
+      if (!b || b === a) continue
+      if (!ALLOWED_DEPS[a].includes(b)) { out.push({ kind: 'direction', from: p, to: t, detail: `${a} ${BLOCK_NAMES[a]} → ${b} ${BLOCK_NAMES[b]}는 허용되지 않은 방향` }); continue }
+      const c = CONTRACTS[`${a}>${b}`]
+      if (c && !c.targets.includes(t)) out.push({ kind: 'contract', from: p, to: t, detail: `${a}→${b} 연결 계약 밖의 모듈(허용: ${c.targets.join(', ')})` })
+    }
+  }
+  return out
+}
+
+/** 블록 하나만 확인할 때 돌릴 시험: 그 블록이 소유한 시험 + 그 블록 파일을 직접 가져오는 시험. */
+export function testsForBlock(block: BlockId, files: Map<string, string>, tests: string[], imports: (src: string) => string[], resolve: (files: Map<string, string>, from: string, spec: string) => string | null): string[] {
+  return tests.filter((t) => blockOf(t) === block || imports(files.get(t) ?? '').some((s) => { const r = resolve(files, t, s); return !!r && blockOf(r) === block }))
+}
+
+// ---- 데이터 쓰기 입구(C2) ---------------------------------------------------------------------------------
+// 브라우저 코드(src)에서 표에 직접 쓰는 호출(.from(표).insert/update/upsert/delete)과 파일 저장소 올리기·지우기는
+// 회원·지원(10)의 데이터 모듈에서만 한다. DB 함수 호출(rpc)은 서버가 정한 단일 입구라 허용(공고 등록 입구·위치 쓰기 입구·관리자 함수 모두 rpc).
+// 지금 남은 예외는 크롤링 보호 대상인 공고 쓰기 경로 두 곳뿐이다 — 보호 해제 뒤 이 표에서 지운다.
+export const WRITE_OWNER_BLOCKS: BlockId[] = ['10']
+export const KNOWN_DIRECT_WRITERS: Record<string, string> = {
+  'src/context/JobsContext.tsx': '고용주 공고 내리기가 공고 표를 직접 고침. 해소: 크롤링 보호 해제 뒤 공고 쓰기 공통 함수(jobPolicyWrite) 경유 — #1171',
+  'src/pages/AdminDashboard.tsx': '관리자 공고 등록의 사진 올리기. 해소: 크롤링 보호 해제 뒤 공고 등록 데이터 모듈(postJobSubmit)의 올리기 함수 경유 — #1171',
+}
+const WRITE_CALL = /\.from\(\s*['"][\w-]+['"]\s*\)[\s\S]{0,160}?\.(?:insert|update|upsert|delete)\(|\.storage\s*\.from\(\s*['"][\w-]+['"]\s*\)[\s\S]{0,120}?\.(?:upload|remove)\(/
+// 주석만 있는 줄(//·/*·* 로 시작)만 뺀다. importGraph.stripComments는 'image/*' 같은 문자열을 주석 시작으로 읽어 뒤 코드를 지울 수 있어 여기서는 쓰지 않는다.
+const dropCommentLines = (src: string) => src.split('\n').filter((l) => !/^\s*(?:\/\/|\/\*|\*)/.test(l)).join('\n')
+export function directWriters(files: Map<string, string>): string[] {
+  return [...files].filter(([p, s]) => p.startsWith('src/') && /\.(?:[cm]?[jt]sx?)$/.test(p) && !/\.test\.|fixture/.test(p) && WRITE_CALL.test(dropCommentLines(s))).map(([p]) => p).sort()
+}

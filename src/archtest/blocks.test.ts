@@ -1,0 +1,103 @@
+// 12개 기능 블록 경계 시험(#1171): 소유 목록·허용 방향·연결 계약(src/archtest/blocks.ts)을 실제 import 그래프로 검사한다.
+// layers.test(계층)·boundary.test(앱↔웹)와 같은 가져오기 도구(importGraph.ts)를 쓴다. 타입만 가져오는 것은 실행 코드가 아니라 제외.
+import { blockOf, blockViolations, directWriters, testsForBlock, ALLOWED_DEPS, CONTRACTS, KNOWN_DIRECT_WRITERS, WRITE_OWNER_BLOCKS, type BlockId } from './blocks'
+import { isSource, resolveImport, valueImports, type Files } from './importGraph'
+
+function assert(c: unknown, m: string): asserts c { if (!c) throw new Error('FAIL: ' + m) }
+const fx = (e: Record<string, string>): Files => new Map(Object.entries(e))
+const check = (f: Files) => blockViolations(f, isSource, valueImports, resolveImport)
+
+// ---- 자체 시험: 검사기가 위반을 실제로 잡고 정상은 통과시키는지 ----------------------------------------------
+{
+  // 정상: 화면→엔진, 검색→좌표, 지도→목록 조건(계약), 한국→로그인 맥락(계약)
+  const ok = fx({
+    'src/components/A.tsx': "import { f } from '../lib/jobRows'\n",
+    'src/lib/jobRows.ts': 'export const f = 1',
+    'src/lib/jobSearch.ts': "import { c } from './jobCoords'\nexport const s = c",
+    'src/lib/jobCoords.ts': 'export const c = 1',
+    'src/lib/mapR1.ts': "import { matchesFilters } from './homeMapFilters'\nexport const m = matchesFilters",
+    'src/lib/homeMapFilters.ts': 'export const matchesFilters = 1',
+    'src/pages/KoreaJobs.tsx': "import { useAuth } from '../context/AuthContext'\nexport const k = useAuth",
+    'src/context/AuthContext.tsx': 'export const useAuth = 1',
+  })
+  assert(check(ok).length === 0, '정상 가져오기는 통과: ' + JSON.stringify(check(ok)))
+  // 한국이 베트남 전용 함수를 가져오면 실패(계약 밖)
+  const kr = check(fx({ 'src/pages/KoreaJobDetail.tsx': "import { resolveMapLocations } from '../lib/jobCoords'\n", 'src/lib/jobCoords.ts': 'export const resolveMapLocations = 1' }))
+  assert(kr.some((v) => v.kind === 'direction' && v.to === 'src/lib/jobCoords.ts'), '한국 → 지도·위치(베트남) 직접 의존은 실패')
+  const kr2 = check(fx({ 'src/lib/koreaJobsApi.ts': "import { x } from './jobUtils'\n", 'src/lib/jobUtils.ts': 'export const x = 1' }))
+  assert(kr2.some((v) => v.kind === 'contract' && v.to === 'src/lib/jobUtils.ts'), '한국 → 공통 엔진은 저장·DB 클라이언트만(jobUtils 실패)')
+  // 검색이 회원 저장소를 가져오면 실패(#1314에서 없앤 의존이 되살아나는 것)
+  const s10 = check(fx({ 'src/lib/jobSearch.ts': "import { g } from './recommendStorage'\n", 'src/lib/recommendStorage.ts': 'export const g = 1' }))
+  assert(s10.some((v) => v.kind === 'direction'), '검색·필터 → 회원·지원은 실패')
+  // 지도가 목록 조건 외의 검색 모듈을 가져오면 계약 위반
+  const c78 = check(fx({ 'src/lib/mapR1.ts': "import { s } from './jobSearch'\n", 'src/lib/jobSearch.ts': 'export const s = 1' }))
+  assert(c78.some((v) => v.kind === 'contract'), '07→08은 homeMapFilters만')
+  // 공통 엔진이 처리·검증을 가져오면 실패
+  const e09 = check(fx({ 'src/lib/jobRows.ts': "import { r } from './jobRepair'\n", 'src/lib/jobRepair.ts': 'export const r = 1' }))
+  assert(e09.some((v) => v.kind === 'direction'), '공통 엔진 → 처리·검증은 실패')
+  // 블록 없는 소스는 실패
+  assert(check(fx({ 'stray/x.ts': 'export {}' })).some((v) => v.kind === 'unmapped'), '소유 블록이 없는 소스는 실패')
+  assert(blockOf('src/lib/brandNew.ts') === '03' && blockOf('src/app/X.tsx') === '02' && blockOf('src/components/korea/K.tsx') === '12', '소유 규칙')
+  // 타입만 가져오는 것은 실행 코드가 아니라 통과
+  assert(check(fx({ 'src/pages/KoreaJobs.tsx': "import type { Job } from '../lib/jobCoords'\n", 'src/lib/jobCoords.ts': 'export type Job = 1' })).length === 0, '타입 가져오기는 제외')
+  // 블록별 시험 고르기
+  const tf = fx({ 'src/lib/jobSearch.test.ts': "import { s } from './jobSearch'\n", 'src/lib/jobSearch.ts': 'export const s = 1', 'src/lib/jobCoords.test.ts': "import { c } from './jobCoords'\n", 'src/lib/jobCoords.ts': 'export const c = 1' })
+  const picked = testsForBlock('08', tf, ['src/lib/jobSearch.test.ts', 'src/lib/jobCoords.test.ts'], valueImports, resolveImport)
+  assert(picked.length === 1 && picked[0] === 'src/lib/jobSearch.test.ts', '블록 08 시험만 고름: ' + picked.join(','))
+}
+
+// 데이터 쓰기 입구 자체 시험: 화면이 표에 직접 쓰면 잡고, 데이터 모듈·DB 함수 호출은 통과
+{
+  const w = directWriters(fx({
+    'src/pages/X.tsx': "await supabase.from('support_inquiries').insert({ a: 1 })",
+    'src/lib/applicationsStorage.ts': "await supabase.from('applications').update({ s: 1 }).eq('id', 1)",
+    'src/app/Y.ts': "await supabase.rpc('record_search_term', { p_term: t })",
+    'src/components/Z.tsx': "await supabase.storage.from('job-images').upload(path, file)",
+    'src/components/C.tsx': "// supabase.from('x').delete() 설명 주석",
+  }))
+  assert(JSON.stringify(w) === JSON.stringify(['src/components/Z.tsx', 'src/lib/applicationsStorage.ts', 'src/pages/X.tsx']), '직접 쓰기 찾기: ' + w.join(','))
+}
+
+// ---- 표 자체 점검 --------------------------------------------------------------------------------------------
+for (const [k, c] of Object.entries(CONTRACTS)) {
+  const [a, b] = k.split('>') as [BlockId, BlockId]
+  assert(ALLOWED_DEPS[a]?.includes(b), `계약 ${k}는 허용 방향이어야 함`)
+  assert(c.targets.length > 0 && c.why.length > 8, `계약 ${k}: 대상과 이유가 있어야 함`)
+}
+
+// ---- 실제 저장소 ----------------------------------------------------------------------------------------------
+// node:fs는 tsconfig(src)에 Node 타입이 없어 layers.test.ts와 같은 방식으로 불러온다.
+type Fs = {
+  readFileSync(p: URL, enc: string): string
+  readdirSync(p: URL, o: { withFileTypes: true }): Array<{ name: string; isDirectory(): boolean }>
+  existsSync(p: URL): boolean
+}
+const fsModule = 'node:fs'
+const fs = (await import(/* @vite-ignore */ fsModule)) as Fs
+const root = new URL('../../', import.meta.url)
+const files: Files = new Map()
+const walk = (rel: string) => {
+  for (const e of fs.readdirSync(new URL(rel + '/', root), { withFileTypes: true })) {
+    if (e.name === 'node_modules' || e.name.startsWith('.')) continue
+    const p = rel + '/' + e.name
+    if (e.isDirectory()) walk(p)
+    else files.set(p, isSource(p) ? fs.readFileSync(new URL(p, root), 'utf8') : '')
+  }
+}
+for (const d of ['src', 'api', 'scripts', 'ops']) if (fs.existsSync(new URL(d + '/', root))) walk(d)
+assert(files.has('src/archtest/blocks.ts') && files.has('src/app/main.tsx'), '저장소 파일을 읽지 못함')
+const real = check(files)
+assert(real.length === 0, '블록 경계 위반 — 의존을 고치거나, 정말 필요한 연결이면 src/archtest/blocks.ts의 허용 방향·계약과 docs/architecture/blocks.md를 같은 PR에서 고친다:\n  ' + real.map((v) => `[${v.kind}] ${v.from}${v.to ? ' → ' + v.to : ''}: ${v.detail}`).join('\n  '))
+// 알려진 빚(09→10)이 해소되면 계약에서 지우게
+const debt = [...files].some(([p, s]) => blockOf(p) === '09' && /recommendStorage/.test(s))
+assert(debt === ALLOWED_DEPS['09'].includes('10'), '09→10 알려진 빚이 해소되면 ALLOWED_DEPS·CONTRACTS의 09→10을 지운다')
+// C2: 표 직접 쓰기는 쓰기 소유 블록(10)의 데이터 모듈에서만(알려진 예외는 해소 조건과 함께)
+const writers = directWriters(files)
+const strayWriters = writers.filter((p) => !WRITE_OWNER_BLOCKS.includes(blockOf(p)!) && !(p in KNOWN_DIRECT_WRITERS))
+assert(strayWriters.length === 0, '표 직접 쓰기는 회원·지원(10) 데이터 모듈에서만 — 데이터 모듈 함수로 옮긴다:\n  ' + strayWriters.join('\n  '))
+const staleKnown = Object.keys(KNOWN_DIRECT_WRITERS).filter((p) => !writers.includes(p))
+assert(staleKnown.length === 0, '해소된 직접 쓰기 예외는 KNOWN_DIRECT_WRITERS에서 지운다: ' + staleKnown.join(', '))
+for (const [p, why] of Object.entries(KNOWN_DIRECT_WRITERS)) assert(/해소:/.test(why) && /#\d+/.test(why), `KNOWN_DIRECT_WRITERS ${p}: 해소 조건과 추적 번호 필요`)
+const counts: Record<string, number> = {}
+for (const p of files.keys()) if (isSource(p)) { const b = blockOf(p)!; counts[b] = (counts[b] ?? 0) + 1 }
+console.log('blocks.test.ts: 소유·방향·계약·쓰기 입구 통과 ' + Object.entries(counts).sort().map(([b, n]) => `${b}:${n}`).join(' '))
