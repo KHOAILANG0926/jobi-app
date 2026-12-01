@@ -14,6 +14,12 @@ function fakeClient(rows: Row[]) {
         return { rows: [...counts].map(([id, n]) => ({ id, n })) }
       }
       if (sql.includes('select id, title')) return { rows: rows.filter((r) => !r.representative_image_id) }
+      if (sql.includes('public.job_judgment_write')) {   // 기계 배정 칸 쓰기 입구(#1171 B단계) — 비어 있을 때만(only_if_no_image)
+        const p = JSON.parse(String(params[1])) as { representative_image_id: string; only_if_no_image: boolean }
+        const row = rows.find((r) => r.id === params[0] && (!p.only_if_no_image || !r.representative_image_id))
+        if (!row) return { rows: [{ n: 0 }] }
+        row.representative_image_id = p.representative_image_id; updates.push([row.id, row.representative_image_id]); return { rows: [{ n: 1 }] }
+      }
       if (sql.includes('update public.local_jobs')) {
         const row = rows.find((r) => r.id === params[0] && !r.representative_image_id)
         if (!row) return { rowCount: 0, rows: [] }

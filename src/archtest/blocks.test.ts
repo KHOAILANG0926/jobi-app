@@ -1,6 +1,7 @@
 // 12개 기능 블록 경계 시험(#1171): 소유 목록·허용 방향·연결 계약(src/archtest/blocks.ts)을 실제 import 그래프로 검사한다.
 // layers.test(계층)·boundary.test(앱↔웹)와 같은 가져오기 도구(importGraph.ts)를 쓴다. 타입만 가져오는 것은 실행 코드가 아니라 제외.
 import { apiCalls, blockOf, blockViolations, directWriters, testsForBlock, ALLOWED_DEPS, APP_DIRECT_API_CALLS, CONTRACTS, KNOWN_DIRECT_WRITERS, WRITE_OWNER_BLOCKS, type BlockId } from './blocks'
+import { serverJobWriters, KNOWN_SERVER_JOB_WRITERS, SERVER_JOB_WRITE_ENTRIES, SERVER_JOB_WRITE_TOOLING } from './blocks'
 import { isSource, resolveImport, valueImports, type Files } from './importGraph'
 
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error('FAIL: ' + m) }
@@ -58,6 +59,22 @@ const check = (f: Files) => blockViolations(f, isSource, valueImports, resolveIm
   assert(JSON.stringify(w) === JSON.stringify(['src/components/Z.tsx', 'src/lib/applicationsStorage.ts', 'src/pages/X.tsx']), '직접 쓰기 찾기: ' + w.join(','))
 }
 
+// 서버·도구 공고 표 쓰기 찾기 자체 시험(#1171 B단계): 직접 SQL·클라이언트 쓰기는 잡고, DB 입구 호출·읽기·주석·시험 파일은 통과
+{
+  const w = serverJobWriters(fx({
+    'scripts/ops/a.mjs': "await c.query(`update public.local_jobs set ocr_check = $2 where id = $1`)",
+    'scripts/ocr/b.mjs': "await c.query('select public.job_judgment_write($1, $2::jsonb)', [id, p])",
+    'api/_lib/c.js': "await db.from('local_jobs').update({ x: 1 }).eq('id', 1)",
+    'crawler/d.py': 'supabase.table("local_jobs").update({"admin_hidden": True}).eq("id", 1).execute()',
+    'crawler/e.py': '# supabase.table("local_jobs").update(...) 설명 주석\nsupabase.table("local_jobs").select("id").execute()',
+    'scripts/ocr/f.test.mjs': "await c.query('update public.local_jobs set a = 1')",
+    'crawler/test_g.py': 'supabase.table("local_jobs").delete().execute()',
+    'scripts/ops/h.mjs': "const r = await db.from('local_jobs').select('id'); createHash('md5').update(x)",
+    'src/lib/i.ts': "await c.query('update public.local_jobs set a = 1')",
+  }))
+  assert(JSON.stringify(w) === JSON.stringify(['api/_lib/c.js', 'crawler/d.py', 'scripts/ops/a.mjs']), '서버 직접 쓰기 찾기: ' + w.join(','))
+}
+
 // 서버 함수 호출 찾기 자체 시험
 {
   const calls = apiCalls(fx({ 'src/lib/a.ts': "fetch('/api/admin?action=users')", 'src/app/b.ts': 'fetch(`/api/zalo-token`)', 'api/x.js': "fetch('/api/nope')" }))
@@ -101,6 +118,16 @@ assert(strayWriters.length === 0, '표 직접 쓰기는 회원·지원(10) 데�
 const staleKnown = Object.keys(KNOWN_DIRECT_WRITERS).filter((p) => !writers.includes(p))
 assert(staleKnown.length === 0, '해소된 직접 쓰기 예외는 KNOWN_DIRECT_WRITERS에서 지운다: ' + staleKnown.join(', '))
 for (const [p, why] of Object.entries(KNOWN_DIRECT_WRITERS)) assert(/해소:/.test(why) && /#\d+/.test(why), `KNOWN_DIRECT_WRITERS ${p}: 해소 조건과 추적 번호 필요`)
+// C2(서버·도구, #1171 B단계): 공고 표는 DB 입구(ingest_job·job_judgment_write)로만 — 입구 문장·시험 도구·알려진 빚 목록 밖의 직접 쓰기는 막는다
+for (const d of ['crawler']) if (fs.existsSync(new URL(d + '/', root))) walk(d)
+const serverFiles: Files = new Map([...files].map(([p, t]) => [p, t || (/\.(?:py|sh|sql)$/.test(p) ? fs.readFileSync(new URL(p, root), 'utf8') : t)]))   // 걷기는 import 그래프용이라 .py·.sh·.sql 내용을 읽지 않음
+const serverWriters = serverJobWriters(serverFiles)
+const listed = { ...SERVER_JOB_WRITE_ENTRIES, ...SERVER_JOB_WRITE_TOOLING, ...KNOWN_SERVER_JOB_WRITERS }
+const strayServer = serverWriters.filter((p) => !(p in listed))
+assert(strayServer.length === 0, '서버·도구가 공고 표에 직접 씀 — 내용 칸은 public.ingest_job, 판정 칸은 public.job_judgment_write로:\n  ' + strayServer.join('\n  '))
+const staleServer = Object.keys(listed).filter((p) => !serverWriters.includes(p))
+assert(staleServer.length === 0, '직접 쓰기가 없어진 파일은 서버 쓰기 목록에서 지운다: ' + staleServer.join(', '))
+for (const [p, why] of Object.entries(KNOWN_SERVER_JOB_WRITERS)) assert(/해소:/.test(why) && /#\d+/.test(why), `KNOWN_SERVER_JOB_WRITERS ${p}: 해소 조건과 추적 번호 필요`)
 // C6: 브라우저 코드가 부르는 서버 함수는 실제로 있어야 하고, 앱(02)은 목록에 없는 서버 함수를 직접 부르지 않는다
 const calls = apiCalls(files)
 const missingApi = calls.filter((c) => !files.has(`api/${c.route}.js`))

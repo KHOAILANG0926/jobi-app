@@ -1,4 +1,4 @@
-# HANDOFF — 2026-11-30 (Claude) · #1171 JOBI 블록화 착수
+# HANDOFF — 2026-12-01 (Claude) · #1171 JOBI 블록화 B단계
 ## 현재 작업
 - #1171 블록화(12블록·4계층): 규격서 `docs/architecture/blocks.md` 등록, 지도 타입 역방향 의존 제거(`src/types/homeMap.ts`), 한국 상세 지도를 한국 영역(`koreaJobFormat.koreaMapView`)으로 분리(예전엔 베트남 전용 함수가 한국 좌표를 항상 버려 좌표 있는 공고 상세에서 오류 가능).
 - 크롤링 우선: #1296 병합(approval-gate가 블록화 PR의 `crawler/`·`scripts/ocr|ops/`·`supabase/migrations/`·`.github/workflows/`·공고 공통 쓰기 변경 차단). 해제 = #1171 `crawl-lock-released` 라벨 또는 현재 커밋 Lee Approve. 검증용 #1298·#1299·#1300은 병합하지 않고 종료(#1298 Approve 해제 시험은 대표 Approve 대기).
@@ -7,6 +7,7 @@
 - #1171 구조적 완료 작업: 12블록 소유·허용 방향·연결 계약·쓰기 입구를 `src/archtest/blocks.ts`+`blocks.test.ts`로 강제, `run-tests.mjs --block=NN`, 문의·지원자 메모 쓰기를 10 데이터 모듈로. 블록별 C1~C7 판정은 #1171.
 - #1171 01 웹 쓰기 입구: 공고 내리기·관리자 사진 올리기를 기존 공통 쓰기 함수로 — 브라우저 코드의 표 직접 쓰기 예외 0.
 - #1171 앱↔서버 API 호출 계약(blocks.test)·06 무비용 격리 복구 드릴(isolated-stack-e2e + scripts/ci/restore-drill.sh).
+- #1171 B단계(대표 12-01 지시): 판정 칸(ocr_check·ocr_text·admin_hidden·검사 공개 여부) 쓰기 입구 `public.job_judgment_write` migration(20261201100000) — 새 표·트리거·권한 완화 없음, service_role만. PR-B(#1323): 판정 기록 4곳·기계 배정 3곳(회사 코드·대표 사진·AI 복리후생)·수집기 숨김 2곳을 이 함수로, `blocks.test` 서버·도구 쓰기 입구 규칙(`serverJobWriters`), 안 쓰는 직접 쓰기 도구 삭제(옛 운영 SQL 4·reclassify_db·조사 SQL 2). 남은 직접 쓰기 = detail-fill(원문 없는 공고 상세요강 입구 결정)·admin-users(R7 결함, 대표 결정).
 ## 다음 할 일 3개
 1. (실행 가능) 크롤링 개선 완료 여부를 열린 크롤링 PR(#1173 Draft·#1306 등)과 운영 기록으로 확인 — 완료 전에는 보호 경로 변경·해제 없음.
 2. (실행 가능) 크롤링 완료가 확인되면 보호 경로 후보(미사용 크롤러 CLI 삭제·판정 칸 쓰기 정리 검토)를 #1171 범위·선행조건대로 기존 ai-task 큐로 올린다.

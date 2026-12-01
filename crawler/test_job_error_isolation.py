@@ -838,6 +838,18 @@ class _VerifyDb:
     def table(self, _name):
         return self.Q()
 
+    def rpc(self, name, params):  # 판정 칸 쓰기 입구(#1171 B단계): 검증 저장 숨김은 job_judgment_write로
+        db = self
+
+        class R:
+            def execute(self):
+                assert name == "job_judgment_write", name
+                if db.hide_fails:
+                    raise RuntimeError("DB 503")
+                db.hidden.append(params["p"])
+                return types.SimpleNamespace(data=1)
+        return R()
+
 
 def _v24_job(**kw):
     job = {"title": "Nhân viên phục vụ", "company": "CTY A", "location": "Hà Nội", "source_url": "https://vieclam24h.vn/a.html",

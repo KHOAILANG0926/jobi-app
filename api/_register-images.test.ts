@@ -64,6 +64,11 @@ try {
   const fake = { async query(sql: string, p: unknown[] = []) {
     if (sql.includes('group by 1')) return { rows: [] }
     if (sql.includes('select id, title')) return { rows: jobs.filter((j) => !j.representative_image_id) }
+    if (sql.includes('public.job_judgment_write')) {   // 기계 배정 칸 쓰기 입구(#1171 B단계) — 비어 있을 때만
+      const w = JSON.parse(String(p[1])) as { representative_image_id: string }
+      const t = jobs.find((x) => x.id === p[0] && !x.representative_image_id); if (!t) return { rows: [{ n: 0 }] }
+      t.representative_image_id = w.representative_image_id; upd.push([t.id, t.representative_image_id]); return { rows: [{ n: 1 }] }
+    }
     const j = jobs.find((x) => x.id === p[0] && !x.representative_image_id); if (!j) return { rowCount: 0, rows: [] }
     j.representative_image_id = String(p[1]); upd.push([j.id, j.representative_image_id]); return { rowCount: 1, rows: [] } } }
   await assignRepresentativeImages(fake, { manifest: newManifest, log: () => {} })
