@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-11-30 11:32 (VN)**
-- 기준 커밋: `0405d26` (fix(crawler): TopCV 정책 review 판정 공고를 보류함(review)에 보존 (#1269) (#1272))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46353795491
+- 생성 시각: **2026-12-01 11:45 (VN)**
+- 기준 커밋: `8a8ae27` (refactor(web): 공고 내리기·관리자 공고 사진 올리기를 기존 공통 쓰기 함수로 — 화면의 표 직접 쓰기 예외 0 (#1171) (#1319))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46577862656
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -46,12 +46,12 @@
 | 항목 | 결과 |
 |---|---|
 | 타입 검사 `tsc --noEmit` | ✅ 통과 |
-| 테스트 `npm test` | ✅ 166/166 파일 통과 |
+| 테스트 `npm test` | ✅ 170/170 파일 통과 |
 | 빌드 `npm run build` | ✅ 통과 |
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `0405d26` · 상태 **success** · 2026-11-30 11:24 (VN)
+- 마지막 Production 배포: `8a8ae27` · 상태 **success** · 2026-12-01 11:45 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -59,20 +59,20 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
-| #1272 | 2026-11-30 11:23 (VN) | `0405d26` | fix(crawler): TopCV 정책 review 판정 공고를 보류함(review)에 보존 (#1269) |
-| #1273 | 2026-11-30 11:18 (VN) | `f6ae0bc` | feat(policy): 확정 정책 색인 + 기존 checks에서 무결성·판정 코드 회귀 시험 강제 + 착수 시 자동 안내 (#701) |
-| #1279 | 2026-11-30 11:06 (VN) | `ff0bba1` | fix(ci): 재처리 큐 OCR 단계에 확장자 없는 import loader 추가 + 같은 결함 정적 시험 (#701) |
-| #1277 | 2026-11-30 10:07 (VN) | `96ac024` | test(e2e): 격리 스택에 기업 앱 대화 답장·면접 잡기 화면 단계 추가 (#1276) |
-| #1278 | 2026-11-30 09:45 (VN) | `9400e6c` | fix(inspect): khac 업종도 직업 코드가 있으면 검사표 실패가 아니라 정보 표시 (F4, #973) |
-| #1275 | 2026-11-30 07:23 (VN) | `d6a31dd` | test(e2e): 격리 스택에 새 기기 CV 동기화·앱 공고 핀 저장 검증 추가 (#1031) |
-| #1267 | 2026-11-30 06:52 (VN) | `77618f8` | fix(crawl): 정책 복구 1 — 회사 이름 미확정 보류의 영구 종결 방지·Facebook Zalo 단독 연락처 보존 (#701) |
-| #1263 | 2026-11-30 06:22 (VN) | `72afdb2` | fix(cv): 새 기기 로그인 시 계정 CV 동기화·빈 CV 덮어쓰기 방지 (#1031) |
-| #1264 | 2026-11-30 06:21 (VN) | `a636f16` | feat(app): 기업 공고 등록 근무지역 3단계·지도 핀 지정 (#1031) |
-| #1266 | 2026-11-30 00:11 (VN) | `a85a361` | ops(probe): 같은 회사 이름 줄이 여럿이면 상태·사유만 출력 (#701) |
+| #1319 | 2026-12-01 11:43 (VN) | `8a8ae27` | refactor(web): 공고 내리기·관리자 공고 사진 올리기를 기존 공통 쓰기 함수로 — 화면의 표 직접 쓰기 예외 0 (#1171) |
+| #1316 | 2026-12-01 10:06 (VN) | `25e95e5` | feat(arch): 12블록 소유·허용 방향·연결 계약·쓰기 입구를 시험으로 강제 + 블록 단위 시험 실행 (#1171) |
+| #1317 | 2026-12-01 09:47 (VN) | `c0b868e` | fix(crawl): 로그인 시험 OTP를 맨 먼저 발송·마감 시각 즉시 안내 |
+| #1315 | 2026-12-01 08:14 (VN) | `d6e7cac` | refactor(detail): 상세요강 강조 로직을 웹·앱 공통 richEmphasis로 통합 — 화면 그대로 (#1171) |
+| #1313 | 2026-12-01 07:29 (VN) | `852912c` | feat(crawl): Vieclam24h 이메일 OTP를 ops-keys 비밀값으로 전달 + 로그인 시험 연결 |
+| #1314 | 2026-12-01 06:38 (VN) | `ef0b51b` | refactor(lib): 블록 경계 2차 — 급여 해석을 추천 저장소에서 분리·상대 시간 4벌 통합 (#1171) |
+| #1312 | 2026-12-01 01:36 (VN) | `19ad900` | fix(crawl): 로그인 시험 아이디 칸을 안내 글로 찾기 |
+| #1311 | 2026-12-01 01:27 (VN) | `d8cab1d` | fix(crawl): 로그인 시험 입력·판정을 로그인 창 안으로 |
+| #1310 | 2026-12-01 01:23 (VN) | `59ced0f` | docs(arch): B0 확인 결과·운영 구조 대조를 blocks.md 기준선에 기록 (#1171) |
+| #1309 | 2026-12-01 01:19 (VN) | `273d54d` | fix(crawl): 로그인 시험 아이디 모양에 맞는 로그인 방법 |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
-- 공개 중: **30건** (전체 57건, 숨김·비활성 27건)
+- 공개 중: **30건** (전체 58건, 숨김·비활성 28건)
 - 출처별: 출처 없음 26 · muaban 2 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
@@ -105,16 +105,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
-| 2026-11-30 11:25 (VN) | location_candidate.approve | job 7072 |
-| 2026-11-30 11:25 (VN) | location_candidate.add | job 7072 |
-| 2026-11-30 11:19 (VN) | location_candidate.approve | job 7069 |
-| 2026-11-30 11:19 (VN) | location_candidate.add | job 7069 |
-| 2026-11-30 11:08 (VN) | location_candidate.approve | job 7067 |
-| 2026-11-30 11:08 (VN) | location_candidate.add | job 7067 |
-| 2026-11-30 10:09 (VN) | location_candidate.approve | job 7063 |
-| 2026-11-30 10:09 (VN) | location_candidate.add | job 7063 |
-| 2026-11-30 09:48 (VN) | location_candidate.approve | job 7061 |
-| 2026-11-30 09:48 (VN) | location_candidate.add | job 7061 |
+| 2026-12-01 10:13 (VN) | location_candidate.approve | job 7174 |
+| 2026-12-01 10:13 (VN) | location_candidate.add | job 7174 |
+| 2026-12-01 09:49 (VN) | location_candidate.approve | job 7171 |
+| 2026-12-01 09:49 (VN) | location_candidate.add | job 7171 |
+| 2026-12-01 08:17 (VN) | location_candidate.approve | job 7167 |
+| 2026-12-01 08:17 (VN) | location_candidate.add | job 7167 |
+| 2026-12-01 07:30 (VN) | location_candidate.approve | job 7165 |
+| 2026-12-01 07:30 (VN) | location_candidate.add | job 7165 |
+| 2026-12-01 06:46 (VN) | location_candidate.approve | job 7161 |
+| 2026-12-01 06:46 (VN) | location_candidate.add | job 7161 |
 
 ## 8. 검증 장치 변경 이력
 
