@@ -30,6 +30,13 @@ begin
   begin perform public.job_judgment_write(9302, '{"active":"yes"}'); raise exception '⑥ active 글자를 받음'; exception when check_violation then null; end;
   -- ⑦ 빈 요청은 0행·변경 없음, 없는 공고는 0행
   if public.job_judgment_write(9302, '{}') <> 0 or public.job_judgment_write(999999, '{"active":true}') <> 0 then raise exception '⑦ 빈 요청·없는 공고 처리 다름'; end if;
+  -- ⑩ 기계 배정 칸: 회사 코드·지점·AI 복리후생 판정과 기록을 한 문장으로, 대표 사진은 비어 있을 때만
+  perform public.job_judgment_write(9302, '{"company_id":7,"company_branch_id":8,"shuttle_bus":true,"merge":{"benefits_ai":{"hash":"h"}}}');
+  if (select company_id <> 7 or company_branch_id <> 8 or not shuttle_bus or ocr_check->'benefits_ai'->>'hash' <> 'h' from public.local_jobs where id = 9302) then raise exception '⑩ 기계 배정 칸 쓰기 실패'; end if;
+  if public.job_judgment_write(9302, '{"representative_image_id":"img-1","only_if_no_image":true}') <> 1
+     or public.job_judgment_write(9302, '{"representative_image_id":"img-2","only_if_no_image":true}') <> 0
+     or (select representative_image_id from public.local_jobs where id = 9302) <> 'img-1' then raise exception '⑩ 대표 사진 비어 있을 때만 쓰기 다름'; end if;
+  begin perform public.job_judgment_write(9302, '{"company_id":"7"}'); raise exception '⑩ 회사 코드 글자를 받음'; exception when check_violation then null; end;
   -- ⑨ 기존 공개 보호 트리거는 그대로 돈다: 수집 공고를 검사 기록 없이 공개하라고 해도 비공개 + inspect_hold
   insert into public.local_jobs (id, title, origin, active) values (9303, 'C', 'crawler', false);
   perform public.job_judgment_write(9303, '{"active":true}');
@@ -38,5 +45,5 @@ begin
   if has_function_privilege('anon', 'public.job_judgment_write(bigint, jsonb)', 'execute') or has_function_privilege('authenticated', 'public.job_judgment_write(bigint, jsonb)', 'execute')
      or not has_function_privilege('service_role', 'public.job_judgment_write(bigint, jsonb)', 'execute') then raise exception '⑧ 실행 권한 다름'; end if;
   delete from public.local_jobs where id in (9301, 9302, 9303);
-  raise notice 'job_judgment_write local test: 9개 경우 통과';
+  raise notice 'job_judgment_write local test: 10개 경우 통과';
 end $test$;
