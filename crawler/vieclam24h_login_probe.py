@@ -161,6 +161,11 @@ async def wait_for_otp(sent_at: str, password: str) -> str:
     token, repo = os.environ.get("GITHUB_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
     if not token or not repo:
         return ""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    until = now + timedelta(seconds=OTP_WAIT_SECONDS)
+    vn = timezone(timedelta(hours=7))
+    print(f"OTP 발송 {now.astimezone(vn):%H:%M:%S}(베트남) — 전달 실행 마감 {until.astimezone(vn):%H:%M:%S}(베트남)")
     print(f"::notice::OTP 발송됨 — 메일의 OTP를 Settings → Environments → ops-keys 비밀값 VIECLAM24H_OTP로 등록한 뒤 'Vieclam24h OTP 전달' 워크플로를 실행하세요({OTP_WAIT_SECONDS // 60}분 안).")
     deadline = time.time() + OTP_WAIT_SECONDS
     while time.time() < deadline:
@@ -293,7 +298,24 @@ async def run(limit: int) -> int:
     user, password = os.environ.get("VIECLAM24H_ID", ""), os.environ.get("VIECLAM24H_PW", "")
     rows: list[dict] = []
     urls: list[str] = []
-    async with browser_page() as page:
+    # 로그인(OTP)을 맨 먼저 한다 — 예전에는 비로그인 상세 3~5건을 먼저 읽어 OTP가 시작 몇 분 뒤에 발송돼 대표가 발송 시점을 알기 어려웠다
+    # (실행 46561838684: OTP 발송 ~02:34, 대기 끝 02:39:22, 대표 전달 실행 02:39:40 → 18초 늦음). 비로그인 비교는 세션 없는 새 브라우저로 따로.
+    if user and password:
+        async with browser_page() as page:
+            state = "reuse"
+            if not STATE_FILE.exists():
+                res = await login(page, user, password)
+                print(f"로그인 시도 결과: {res.split(':')[0]}" + (f" ({res.split(':', 1)[1]})" if ":" in res else ""))
+                if res != "ok":
+                    print("::error::로그인 단계에서 멈춤 — 우회하지 않음, 사람 확인 전 재실행 금지")
+                    return 3
+                await page.context.storage_state(path=str(STATE_FILE))
+                STATE_FILE.chmod(0o600)  # 세션은 이 실행기 계정만 읽는다
+                state = "new"
+            print(f"세션: {state}(저장 파일 {'있음' if STATE_FILE.exists() else '없음'})")
+    else:
+        print("::warning::VIECLAM24H_ID/PW 없음 — 로그인 단계 건너뜀(비로그인 결과만)")
+    async with browser_page() as page:  # 세션 없는 새 브라우저 = 비로그인 화면
         candidates: list[str] = []
         for list_url in LIST_URLS:
             raw = await crawl_category(page, list_url)
@@ -322,20 +344,8 @@ async def run(limit: int) -> int:
             print(f"::notice::연락처 없는 공고가 목표보다 적음 — 실제 {len(urls)}건만 비교")
         if not urls:
             return 4
-        if not user or not password:
-            print("::warning::VIECLAM24H_ID/PW 없음 — 로그인 단계 건너뜀(비로그인 결과만)")
-            return 0
-        state = "reuse"
-        if not STATE_FILE.exists():
-            res = await login(page, user, password)
-            print(f"로그인 시도 결과: {res.split(':')[0]}" + (f" ({res.split(':', 1)[1]})" if ":" in res else ""))
-            if res != "ok":
-                print("::error::로그인 단계에서 멈춤 — 우회하지 않음, 사람 확인 전 재실행 금지")
-                return 3
-            await page.context.storage_state(path=str(STATE_FILE))
-            STATE_FILE.chmod(0o600)  # 세션은 이 실행기 계정만 읽는다
-            state = "new"
-        print(f"세션: {state}(저장 파일 {'있음' if STATE_FILE.exists() else '없음'})")
+    if not user or not password:
+        return 0
     async with browser_page(storage_state=str(STATE_FILE)) as page:
         await page.goto("https://vieclam24h.vn/", wait_until="domcontentloaded", timeout=45000)
         await page.wait_for_timeout(3000)
@@ -353,5 +363,6 @@ async def run(limit: int) -> int:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)  # 로그가 실행 중에 바로 보이게(예전엔 끝날 때 한꺼번에 나와 'OTP 발송됨' 안내를 제때 못 봄)
     sys.path.insert(0, str(Path(__file__).parent))
     sys.exit(asyncio.run(run(max(3, min(5, int(os.environ.get("PROBE_LIMIT", "5")))))))
