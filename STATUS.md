@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-01 14:50 (VN)**
-- 기준 커밋: `bfd47c2` (refactor(db): 04·09 마지막 공고 표 직접 쓰기 정리 — detail-fill 입구 확장·관리자 복리후생 선택은 기록 후 검사 반영 (#1171) (#1324))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46601440265
+- 생성 시각: **2026-12-01 19:19 (VN)**
+- 기준 커밋: `f1935c2` (test(arch): 블록 시험 누락 보완 — REST 주소 직접 쓰기·수집기 가져오기 경계 (#1171) (#1328))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46644726972
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -51,14 +51,16 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `58e11af` · 상태 **success** · 2026-12-01 14:06 (VN)
-- master 최신 커밋과 ⚠️ 다름 (아직 배포 안 됐거나 다른 브랜치에서 배포됨)
+- 마지막 Production 배포: `f1935c2` · 상태 **success** · 2026-12-01 19:18 (VN)
+- master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
 ## 3. 최근 병합된 PR
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1328 | 2026-12-01 19:17 (VN) | `f1935c2` | test(arch): 블록 시험 누락 보완 — REST 주소 직접 쓰기·수집기 가져오기 경계 (#1171) |
+| #1325 | 2026-12-01 15:41 (VN) | `7e2b640` | fix(crawl): 정기 수집이 같은 공고를 반복 수집하지 않게(VPS 상태 파일, 기존 신규 거르기 재사용) |
 | #1324 | 2026-12-01 14:48 (VN) | `bfd47c2` | refactor(db): 04·09 마지막 공고 표 직접 쓰기 정리 — detail-fill 입구 확장·관리자 복리후생 선택은 기록 후 검사 반영 (#1171) |
 | #1323 | 2026-12-01 14:03 (VN) | `58e11af` | refactor(ops): 판정 기록 쓰기 4곳을 job_judgment_write로 + 서버·도구 공고 표 쓰기 입구 시험 (#1171) |
 | #1321 | 2026-12-01 13:21 (VN) | `99fd477` | fix(crawl): Vieclam24h OTP 보관 파일 받기 오류 수정 + 가짜 OTP 자체 점검 |
@@ -67,8 +69,6 @@
 | #1316 | 2026-12-01 10:06 (VN) | `25e95e5` | feat(arch): 12블록 소유·허용 방향·연결 계약·쓰기 입구를 시험으로 강제 + 블록 단위 시험 실행 (#1171) |
 | #1317 | 2026-12-01 09:47 (VN) | `c0b868e` | fix(crawl): 로그인 시험 OTP를 맨 먼저 발송·마감 시각 즉시 안내 |
 | #1315 | 2026-12-01 08:14 (VN) | `d6e7cac` | refactor(detail): 상세요강 강조 로직을 웹·앱 공통 richEmphasis로 통합 — 화면 그대로 (#1171) |
-| #1313 | 2026-12-01 07:29 (VN) | `852912c` | feat(crawl): Vieclam24h 이메일 OTP를 ops-keys 비밀값으로 전달 + 로그인 시험 연결 |
-| #1314 | 2026-12-01 06:38 (VN) | `ef0b51b` | refactor(lib): 블록 경계 2차 — 급여 해석을 추천 저장소에서 분리·상대 시간 4벌 통합 (#1171) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
@@ -105,16 +105,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-01 15:43 (VN) | location_candidate.approve | job 7194 |
+| 2026-12-01 15:43 (VN) | location_candidate.add | job 7194 |
+| 2026-12-01 14:52 (VN) | location_candidate.approve | job 7190 |
+| 2026-12-01 14:52 (VN) | location_candidate.add | job 7190 |
 | 2026-12-01 14:07 (VN) | location_candidate.approve | job 7186 |
 | 2026-12-01 14:07 (VN) | location_candidate.add | job 7186 |
 | 2026-12-01 13:22 (VN) | location_candidate.approve | job 7183 |
 | 2026-12-01 13:22 (VN) | location_candidate.add | job 7183 |
 | 2026-12-01 12:49 (VN) | location_candidate.approve | job 7180 |
 | 2026-12-01 12:49 (VN) | location_candidate.add | job 7180 |
-| 2026-12-01 11:46 (VN) | location_candidate.approve | job 7177 |
-| 2026-12-01 11:46 (VN) | location_candidate.add | job 7177 |
-| 2026-12-01 10:13 (VN) | location_candidate.approve | job 7174 |
-| 2026-12-01 10:13 (VN) | location_candidate.add | job 7174 |
 
 ## 8. 검증 장치 변경 이력
 
