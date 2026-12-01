@@ -1,0 +1,45 @@
+-- #1171 B단계(대표 지시 2026-12-01 「04·05·09·11 DB 쓰기 경로 통합」): 공고 판정 칸 쓰기 입구 한 곳.
+-- 공고 내용 칸은 기존 입구 public.ingest_job(update_fields)이 맡는다. 판정 칸(ocr_check·ocr_text·admin_hidden)과 검사 결과에 따른 공개 여부(active)는
+-- ingest_job이 설계상 받지 않으므로(20261029010000 ③) 서버 도구(검사·OCR·관리자 API·수집기)가 표를 직접 고쳐 왔다 — 그 직접 쓰기를 이 함수 하나로 모은다.
+-- 새 표·새 트리거·권한 완화·기존 데이터 변경 없음. 호출자 권한으로 실행(security invoker)하며 실행 권한은 서버 키(service_role)와 소유자만.
+-- 넘겨받은 칸만 SET에 넣는다(안 넘긴 칸을 자기 값으로 다시 쓰면 'update of 칸' 트리거가 쓸데없이 돌기 때문).
+--   p.merge  : ocr_check에 합칠 키들(객체)            p.remove : ocr_check에서 지울 키들(배열, 합치기 전에 지움)
+--   p.ocr_text / p.active / p.admin_hidden : 그 칸 값
+--   p.expect_content_hash : 공고 내용 해시(job_inspect_content_hash)가 같을 때만 고침(대조 중 내용이 바뀌면 0행)
+--   p.only_if_active      : 공개 중인 공고만 고침
+-- 돌려주는 값 = 고친 행 수(0 또는 1).
+create or replace function public.job_judgment_write(p_job bigint, p jsonb)
+returns integer
+language plpgsql security invoker set search_path = pg_catalog, public as $$
+declare
+  bad text;
+  sets text[] := '{}';
+  n integer;
+begin
+  if p is null or jsonb_typeof(p) <> 'object' then raise exception 'job_judgment_write: 객체가 필요함' using errcode = 'check_violation'; end if;
+  select string_agg(k, ', ') into bad from jsonb_object_keys(p) k
+   where k not in ('merge', 'remove', 'ocr_text', 'active', 'admin_hidden', 'expect_content_hash', 'only_if_active');
+  if bad is not null then raise exception 'job_judgment_write: 받지 않는 키 %', bad using errcode = 'check_violation'; end if;
+  if p ? 'merge' and jsonb_typeof(p->'merge') <> 'object' then raise exception 'job_judgment_write: merge는 객체' using errcode = 'check_violation'; end if;
+  if p ? 'remove' and jsonb_typeof(p->'remove') <> 'array' then raise exception 'job_judgment_write: remove는 배열' using errcode = 'check_violation'; end if;
+  if p ? 'active' and jsonb_typeof(p->'active') <> 'boolean' then raise exception 'job_judgment_write: active는 참/거짓' using errcode = 'check_violation'; end if;
+  if p ? 'admin_hidden' and jsonb_typeof(p->'admin_hidden') <> 'boolean' then raise exception 'job_judgment_write: admin_hidden은 참/거짓' using errcode = 'check_violation'; end if;
+
+  if p ? 'merge' or p ? 'remove' then
+    -- 지울 키만 있고 판정 기록이 아직 없으면(null) 그대로 둔다(예전 'ocr_check - 키'와 같음)
+    sets := array_append(sets, 'ocr_check = case when j.ocr_check is null and not ($2 ? ''merge'') then null else (coalesce(j.ocr_check, ''{}''::jsonb) - coalesce(array(select jsonb_array_elements_text($2->''remove'')), ''{}''::text[])) || coalesce($2->''merge'', ''{}''::jsonb) end'::text);
+  end if;
+  if p ? 'ocr_text' then sets := array_append(sets, 'ocr_text = $2->>''ocr_text'''::text); end if;
+  if p ? 'active' then sets := array_append(sets, 'active = ($2->>''active'')::boolean'::text); end if;
+  if p ? 'admin_hidden' then sets := array_append(sets, 'admin_hidden = ($2->>''admin_hidden'')::boolean'::text); end if;
+  if cardinality(sets) = 0 then return 0; end if;
+
+  execute format('update public.local_jobs j set %s where j.id = $1'
+                 ' and (not ($2 ? ''expect_content_hash'') or public.job_inspect_content_hash(j) = $2->>''expect_content_hash'')'
+                 ' and (not coalesce(($2->>''only_if_active'')::boolean, false) or j.active)', array_to_string(sets, ', '))
+    using p_job, p;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.job_judgment_write(bigint, jsonb) from public, anon, authenticated;
+grant execute on function public.job_judgment_write(bigint, jsonb) to service_role;

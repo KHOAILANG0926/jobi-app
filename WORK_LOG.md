@@ -3,6 +3,12 @@
 - 변경: `blocks.ts`·`blocks.test.ts`(브라우저 코드의 /api 호출은 실제 api 함수가 있어야, 앱은 목록에 없는 서버 함수 직접 호출 금지), `scripts/ci/restore-drill.sh`(격리 DB 덤프→새 DB 복원→구조 지문·행 수 대조), `isolated-stack-e2e.yml`에 드릴 단계·경로 조건, blocks.md.
 - 검증 [직접 확인]: blocks.test 통과(호출 5곳), 임시 위반 2종(앱 직접 호출·없는 함수) 검출, tsc. 드릴은 PR의 isolated-stack-e2e 실행으로 확인.
 - 남은 문제: 운영 데이터 복원(Supabase 백업)은 대표 결정, 04·09·11은 B단계 조건 유지.
+## 2026-12-01 Claude · #1171 B단계 판정 칸 쓰기 입구
+- 요청: 04·05·09·11 DB 쓰기 경로 통합(기존 DB 함수 우선, DB 변경은 격리 검증·승인 절차).
+- 변경: `supabase/migrations/20261201100000_job_judgment_write.sql`(판정 칸 단일 쓰기 함수) + setup/local/production_check 시험.
+- 검증: 폐기용 PG16에서 9개 경우 통과(합치기·지우기·null 유지·칸 값·공개 중만·내용 해시·거부·빈 요청·공개 보호 트리거 유지·권한).
+- 남은 문제: 적용 뒤 직접 쓰기 코드 전환(PR-B).
+
 ## 2026-12-01 — #1171 01 웹 쓰기 입구 마무리(Claude)
 - 요청(Lee 12-01): 크롤링 완료를 기다리지 말고 실제 충돌 파일만 보류하며 블록화 계속.
 - 변경: `JobsContext.deleteJob`을 `checkedLocalJobUpdate`로, `AdminDashboard` 공고 사진 올리기를 `uploadJobPhotos`로, `blocks.ts` `KNOWN_DIRECT_WRITERS` 비움, blocks.md 문구.
