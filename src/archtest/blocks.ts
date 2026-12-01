@@ -101,3 +101,17 @@ const dropCommentLines = (src: string) => src.split('\n').filter((l) => !/^\s*(?
 export function directWriters(files: Map<string, string>): string[] {
   return [...files].filter(([p, s]) => p.startsWith('src/') && /\.(?:[cm]?[jt]sx?)$/.test(p) && !/\.test\.|fixture/.test(p) && WRITE_CALL.test(dropCommentLines(s))).map(([p]) => p).sort()
 }
+
+// ---- 서버 함수 호출 계약(C6, 01·02·10 ↔ 04) ---------------------------------------------------------------
+// 브라우저 코드가 부르는 서버 함수 경로(/api/이름)는 실제 api/이름.js가 있어야 한다(없는 주소를 부르면 운영에서야 404).
+// 앱(02) 코드는 서버 함수를 직접 부르지 않고 공용 데이터 모듈·DB 함수(rpc)를 쓴다 — 새로 부르려면 이 목록에 경로와 이유를 적는다.
+export const APP_DIRECT_API_CALLS: Record<string, string> = {}
+const API_CALL = /['"`]\/api\/([A-Za-z0-9._-]+)/g
+export function apiCalls(files: Map<string, string>): Array<{ from: string; route: string }> {
+  const out: Array<{ from: string; route: string }> = []
+  for (const [p, s] of files) {
+    if (!p.startsWith('src/') || !/\.(?:[cm]?[jt]sx?)$/.test(p) || /\.test\.|fixture/.test(p)) continue
+    for (const m of s.matchAll(API_CALL)) out.push({ from: p, route: m[1] })
+  }
+  return out
+}
