@@ -1587,7 +1587,8 @@ async def process_job_url(page, url: str, listing_hint: dict | None = None) -> d
     지정된 URL 모두 이 함수 하나로 상세 수집 + build_job_record를 거친다."""
     detail = await fetch_job_detail(page, url)
     if DETAILS_SINK is not None:
-        DETAILS_SINK.append({"url": url, "detail": detail})
+        # listing_location: 목록 카드 근무지 — 이미 본 공고 상태 파일을 보관 자료(30일)로 다시 만들 수 있게(seen_keys_from_details)
+        DETAILS_SINK.append({"url": url, "detail": detail, "listing_location": (listing_hint or {}).get("location")})
     return await job_from_detail(url, detail, listing_hint)
 
 
@@ -1633,6 +1634,14 @@ def _select_sample_window(unique_raw: list[dict], offset: int, limit: int) -> li
 SEEN_DAYS = 14  # 이미 본 공고를 다시 수집하지 않는 기간 — 지나면 다시 상세 수집(마감·내용 갱신 반영)
 
 
+def candidate_key(card: dict, seen_file: str = "") -> str:
+    """이미 본 공고 열쇠 = 원문 주소 + 목록 카드의 근무지 표시(정규화). 같은 글에 근무지가 새로 붙으면 카드 표시가 바뀌어 다시 수집한다
+    (「지점별 독립 공고」 — 원본 식별자+위치). 상태 파일이 없으면 기존처럼 주소만."""
+    if not seen_file:
+        return card["href"]
+    return f"{card['href']}|{location_identity(card.get('location')) or ''}"
+
+
 def load_seen_hrefs(path: str, today: date | None = None) -> set[str]:
     """상태 파일(한 줄 = 'YYYY-MM-DD\t주소')에서 최근 SEEN_DAYS일 안에 본 주소만."""
     today = today or date.today()
@@ -1650,6 +1659,17 @@ def load_seen_hrefs(path: str, today: date | None = None) -> set[str]:
     return out
 
 
+def seen_keys_from_details(details: list[dict]) -> list[str]:
+    """GitHub 수집 보관 자료(details.json, 30일)에서 이미 본 공고 열쇠를 다시 만든다 — VPS 상태 파일을 잃었을 때 복구·대조용.
+    예전 보관분에는 근무지 칸이 없어 주소만 열쇠가 되므로 그 공고는 다시 수집된다(누락 아닌 쪽)."""
+    keys = []
+    for d in details or []:
+        href = canonical_source_url(d.get("url")) or d.get("url")
+        if href:
+            keys.append(candidate_key({"href": href, "location": d.get("listing_location")}, "on"))
+    return keys
+
+
 def remember_seen_hrefs(path: str, hrefs: list[str], today: date | None = None) -> None:
     """이번에 상세 수집할 주소를 오늘 날짜로 덧붙이고, 기간 지난 줄은 정리한다."""
     today = today or date.today()
@@ -1664,7 +1684,7 @@ def remember_seen_hrefs(path: str, hrefs: list[str], today: date | None = None) 
         f.writelines(f"{today.isoformat()}\t{h}\n" for h in hrefs if h)
 
 
-def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str], limit: int) -> list[dict]:
+def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str], limit: int, key=None) -> list[dict]:
     """--new-only 모드 전용 후보 선별 — candidates를 순서대로 보면서 이미
     DB에 있는 href(existing_hrefs에 있는 것)는 결과에서 완전히 제외한다
     (그 후보는 상세 페이지 수집·주소 처리·업데이트를 아예 하지 않고 즉시
@@ -1681,7 +1701,7 @@ def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str]
     비용(Geoapify 호출 등)을 치르지도 않아야 한다."""
     selected = []
     for c in candidates:
-        if c["href"] in existing_hrefs:
+        if (key(c) if key else c["href"]) in existing_hrefs:
             continue
         selected.append(c)
         if len(selected) >= limit:
@@ -1770,7 +1790,7 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
         # category_urls(--only-category-url): 기존 목록 중 한 곳만 훑는다 — 하루 20건 안에서는 앞쪽 목록만 닿아 박닌·박장 목록(CATEGORY_URLS 뒤쪽)은 한 번도 안 읽혔다.
         for cat_url in (category_urls or CATEGORY_URLS):
             if use_new:
-                new_so_far = sum(1 for j in all_raw if j["href"] not in existing_hrefs)
+                new_so_far = sum(1 for j in all_raw if candidate_key(j, seen_file) not in existing_hrefs)
                 if new_so_far >= limit:
                     break
             elif len(all_raw) >= fetch_ceiling:
@@ -1802,19 +1822,20 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
                 seen_titles.add(key)
                 unique_raw.append(j)
         if use_new:
-            unique_raw = _filter_new_only_candidates(unique_raw, existing_hrefs, limit)
+            unique_raw = _filter_new_only_candidates(unique_raw, existing_hrefs, limit, key=(lambda c: candidate_key(c, seen_file)))
         else:
             unique_raw = _select_sample_window(unique_raw, offset, limit)
-        if seen_file:
-            remember_seen_hrefs(seen_file, [j["href"] for j in unique_raw])
 
         # 각 공고: 상세 수집 -> 필수정보/주소 추출 -> 판정까지 build_job_record
         # 하나로 처리(신규 발견 여부와 무관 — 저장 단계에서만 신규/기존을 가른다).
         print(f"\n  📋 상세 페이지 수집 중 ({len(unique_raw)}개)...")
         jobs = []
         skipped = 0
+        done_hrefs: set[str] = set()
         for idx, j in enumerate(unique_raw):
             job = await process_job_url(page, j["href"], listing_hint=j)
+            if not job.get("_pipeline_failed"):
+                done_hrefs.add(j["href"])  # 상세를 받아 판정까지 끝난 공고(품질 스킵 포함)
 
             if job.get("_skip"):
                 skipped += 1
@@ -1831,6 +1852,9 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
             if (idx + 1) % 20 == 0:
                 print(f"    {idx + 1}/{len(unique_raw)}개 완료 (제외: {skipped}개)")
 
+        if seen_file:
+            # 상세 수집에 성공한 공고만 '본 공고'로 남긴다(수집 실패·중단된 공고는 다음 슬롯에서 다시 시도 — 누락 없음).
+            remember_seen_hrefs(seen_file, [candidate_key(c, seen_file) for c in unique_raw if c["href"] in done_hrefs])
         return jobs
 
 

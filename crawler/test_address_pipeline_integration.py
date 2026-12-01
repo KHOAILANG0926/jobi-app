@@ -26,7 +26,9 @@ from crawl_topcv import (
     _address_core,
     _compute_job_recruitment_regions,
     _filter_new_only_candidates,
+    candidate_key,
     load_seen_hrefs,
+    seen_keys_from_details,
     remember_seen_hrefs,
     _group_candidates_by_core_location,
     _haversine_km,
@@ -1736,22 +1738,37 @@ def test_filter_new_only_candidates_skips_existing_and_stops_exactly_at_target()
 
 
 def test_seen_hrefs_state_file_skips_recent_and_expires_old() -> None:
-    """DB 없는 정기 수집이 매일 같은 공고를 다시 상세 수집하던 문제(2026-11-28~12-01: 59건 중 고유 38건) — VPS 상태 파일로 최근 14일 본 주소를 거른다."""
+    """DB 없는 정기 수집이 매일 같은 공고를 다시 상세 수집하던 문제(2026-11-28~12-01: 59건 중 고유 38건) — VPS 상태 파일로 최근 14일 본 공고를 거른다.
+    열쇠 = 원문 주소 + 카드 근무지(같은 글에 근무지가 붙으면 다시 수집). 오전·오후 슬롯·목록 순서 변경·신규 공고에도 누락이 없어야 한다."""
     import tempfile
     from datetime import date as _d
     d = tempfile.mkdtemp()
     path = os.path.join(d, "seen.tsv")
+    U = lambda n, loc="Bắc Ninh": {"href": f"https://vieclam24h.vn/job-id{n}.html", "location": loc}
+    K = lambda c: candidate_key(c, path)
     assert load_seen_hrefs(path) == set(), "missing file -> nothing seen"
-    remember_seen_hrefs(path, ["https://vieclam24h.vn/a-id1.html", "https://vieclam24h.vn/b-id2.html"], today=_d(2026, 12, 1))
-    seen = load_seen_hrefs(path, today=_d(2026, 12, 2))
-    assert seen == {"https://vieclam24h.vn/a-id1.html", "https://vieclam24h.vn/b-id2.html"}, seen
-    cands = [{"href": "https://vieclam24h.vn/a-id1.html"}, {"href": "https://vieclam24h.vn/c-id3.html"}, {"href": "https://vieclam24h.vn/d-id4.html"}]
-    picked = _filter_new_only_candidates(cands, seen, limit=10)
-    assert [c["href"] for c in picked] == ["https://vieclam24h.vn/c-id3.html", "https://vieclam24h.vn/d-id4.html"], picked
+    # 오전 슬롯: 목록 앞에서 안 본 공고 3건
+    morning = _filter_new_only_candidates([U(1), U(2), U(3), U(4), U(5)], load_seen_hrefs(path, _d(2026, 12, 1)), limit=3, key=K)
+    assert [c["href"][-8:] for c in morning] == ["id1.html", "id2.html", "id3.html"], morning
+    remember_seen_hrefs(path, [K(c) for c in morning], today=_d(2026, 12, 1))
+    # 오후 슬롯: 목록 순서가 바뀌고 신규 공고(6)가 앞에 들어와도 아직 안 본 공고만, 누락 없이
+    afternoon = _filter_new_only_candidates([U(6), U(3), U(1), U(4), U(2), U(5)], load_seen_hrefs(path, _d(2026, 12, 1)), limit=3, key=K)
+    assert [c["href"][-8:] for c in afternoon] == ["id6.html", "id4.html", "id5.html"], afternoon
+    # 수집 실패(상세 못 받음)는 기록하지 않는다 → 다음 날 다시 후보(여기서는 5만 성공 기록)
+    remember_seen_hrefs(path, [K(U(6)), K(U(4))], today=_d(2026, 12, 1))
+    nxt = _filter_new_only_candidates([U(1), U(2), U(3), U(4), U(5), U(6)], load_seen_hrefs(path, _d(2026, 12, 2)), limit=10, key=K)
+    assert [c["href"][-8:] for c in nxt] == ["id5.html"], nxt
+    # 같은 글에 근무지가 새로 붙으면(카드 근무지 표시 변화) 다시 수집
+    assert K(U(1, "Bắc Ninh, Hà Nội")) not in load_seen_hrefs(path, _d(2026, 12, 2)), "new workplace on same posting is collected again"
+    # 14일 만료·정리
     assert load_seen_hrefs(path, today=_d(2026, 12, 16)) == set(), "entries older than 14 days are collected again"
-    remember_seen_hrefs(path, ["https://vieclam24h.vn/c-id3.html"], today=_d(2026, 12, 20))
+    remember_seen_hrefs(path, [K(U(9))], today=_d(2026, 12, 20))
     assert open(path, encoding="utf-8").read().count("\n") == 1, "expired lines are pruned when writing"
-    print("✅ seen hrefs state file: recent skipped, 14-day expiry, pruning")
+    # 보관 자료(details.json)로 상태 파일 열쇠 복구 — 근무지 칸 없는 예전 보관분은 주소만(다시 수집되는 쪽)
+    rebuilt = seen_keys_from_details([{"url": U(1)["href"], "detail": {}, "listing_location": "Bắc Ninh"}, {"url": U(2)["href"], "detail": {}}])
+    assert rebuilt[0] == K(U(1)), rebuilt
+    assert rebuilt[1] != K(U(2)), "old artifact without location -> not treated as seen (re-collected, never dropped)"
+    print("✅ seen state file: slots·order change·new posting·failure·new workplace·14-day expiry·rebuild from artifact")
 
 
 def test_filter_new_only_candidates_returns_fewer_than_limit_when_not_enough_new() -> None:
