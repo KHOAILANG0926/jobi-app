@@ -176,6 +176,9 @@ class CliEntrypointTests(unittest.TestCase):
                     self.assertEqual(legacy["main"](), 0)
 
 
+SAVE_IF = "github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.keep_for_save && inputs.sample_limit == '10' && (inputs.sample_offset == '0' || inputs.sample_offset == '10') && inputs.only_url == '' && inputs.only_list_url == '' && inputs.verify_save_run_id == '' && !inputs.publish_one)"
+
+
 class ScheduledCallerTests(unittest.TestCase):
     def test_actions_command_enters_full_mode(self):
         source = (ROOT / ".github/workflows/crawl.yml").read_text(encoding="utf-8")
@@ -219,7 +222,7 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertIn("-f keep_for_save=true", catchup)
         self.assertNotIn("verify_save_run_id", catchup)
         self.assertNotIn("publish_one", catchup)
-        self.assertIn("if: github.event_name == 'schedule'", wf)
+        self.assertIn("if: %s" % SAVE_IF, wf)
         # 수집 결과 요약은 연락처를 DB 게이트와 같은 8자리 기준(job_criteria 한 곳)으로 따로 보이고, 크롤러의 지원경로 판정을 '공개 판정'이라 부르지 않는다
         self.assertIn("from job_criteria import has_enough_contact", wf)
         self.assertNotIn("공개 판정 {j.get('active')}", wf)
@@ -242,7 +245,8 @@ class ScheduledCallerTests(unittest.TestCase):
             "if: " + slot_if,   # slot 잡(#1071: 오늘 자리 판정)
             "if: needs.slot.outputs.skip != 'true' && (" + slot_if + ")",   # crawl 잡: 자리가 이미 찼으면 건너뜀
             # Lee 2026-11-26 「웹 정상화 종료 전 신규 공개 금지 … 정기 DB 저장만 일시 중단」: 정기 저장 잡은 꺼 둔다(수집·원문 보관은 그대로).
-            "if: github.event_name == 'schedule'",
+            # 정기 저장은 그날 자리를 채운 수집(예약 또는 보충)을 따라간다 — 보충 실행도 같은 자리 조건(10건·위치 0/10·시험 입력 없음)일 때만
+            "if: " + SAVE_IF,
             "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.verify_save_run_id != ''"])
         # 상세 결과는 수집이 받은 것을 그대로 남긴다(다시 접속하는 단계 없음, 2026-11-26). 정기·목록 수집 단계에는 --dry-run-urls가 없다.
         # 예외 하나(Lee 2026-11-29 연락처 읽기 시험): 수동 only_url 입력이 있을 때만 도는 단건 단계 — 저장·보관·정기 자리 판정 없음.
