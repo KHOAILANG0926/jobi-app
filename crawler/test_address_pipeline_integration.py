@@ -26,6 +26,8 @@ from crawl_topcv import (
     _address_core,
     _compute_job_recruitment_regions,
     _filter_new_only_candidates,
+    load_seen_hrefs,
+    remember_seen_hrefs,
     _group_candidates_by_core_location,
     _haversine_km,
     _is_duplicate_location,
@@ -1733,6 +1735,25 @@ def test_filter_new_only_candidates_skips_existing_and_stops_exactly_at_target()
     assert_equal(result_hrefs & later_new_hrefs, set(), "target 도달 후의 새 후보는 결과에 포함되면 안 됨(정확히 멈춰야 함)")
 
 
+def test_seen_hrefs_state_file_skips_recent_and_expires_old() -> None:
+    """DB 없는 정기 수집이 매일 같은 공고를 다시 상세 수집하던 문제(2026-11-28~12-01: 59건 중 고유 38건) — VPS 상태 파일로 최근 14일 본 주소를 거른다."""
+    import tempfile
+    from datetime import date as _d
+    d = tempfile.mkdtemp()
+    path = os.path.join(d, "seen.tsv")
+    assert load_seen_hrefs(path) == set(), "missing file -> nothing seen"
+    remember_seen_hrefs(path, ["https://vieclam24h.vn/a-id1.html", "https://vieclam24h.vn/b-id2.html"], today=_d(2026, 12, 1))
+    seen = load_seen_hrefs(path, today=_d(2026, 12, 2))
+    assert seen == {"https://vieclam24h.vn/a-id1.html", "https://vieclam24h.vn/b-id2.html"}, seen
+    cands = [{"href": "https://vieclam24h.vn/a-id1.html"}, {"href": "https://vieclam24h.vn/c-id3.html"}, {"href": "https://vieclam24h.vn/d-id4.html"}]
+    picked = _filter_new_only_candidates(cands, seen, limit=10)
+    assert [c["href"] for c in picked] == ["https://vieclam24h.vn/c-id3.html", "https://vieclam24h.vn/d-id4.html"], picked
+    assert load_seen_hrefs(path, today=_d(2026, 12, 16)) == set(), "entries older than 14 days are collected again"
+    remember_seen_hrefs(path, ["https://vieclam24h.vn/c-id3.html"], today=_d(2026, 12, 20))
+    assert open(path, encoding="utf-8").read().count("\n") == 1, "expired lines are pruned when writing"
+    print("✅ seen hrefs state file: recent skipped, 14-day expiry, pruning")
+
+
 def test_filter_new_only_candidates_returns_fewer_than_limit_when_not_enough_new() -> None:
     """새 후보가 target보다 적으면(전부 이미 존재하거나 부족하면) 있는
     만큼만 반환하고 예외 없이 끝나야 한다."""
@@ -2211,6 +2232,7 @@ def test_write_guard_blocks_unconfirmed_writes() -> None:
 
 def main() -> int:
     tests = [
+        test_seen_hrefs_state_file_skips_recent_and_expires_old,
         test_region_text_matches,
         test_region_alias_2025_merger_binh_duong_to_ho_chi_minh,
         test_region_match_recognizes_known_sub_city,

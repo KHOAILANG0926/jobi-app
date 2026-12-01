@@ -1630,6 +1630,40 @@ def _select_sample_window(unique_raw: list[dict], offset: int, limit: int) -> li
     return unique_raw[offset:offset + limit]
 
 
+SEEN_DAYS = 14  # 이미 본 공고를 다시 수집하지 않는 기간 — 지나면 다시 상세 수집(마감·내용 갱신 반영)
+
+
+def load_seen_hrefs(path: str, today: date | None = None) -> set[str]:
+    """상태 파일(한 줄 = 'YYYY-MM-DD\t주소')에서 최근 SEEN_DAYS일 안에 본 주소만."""
+    today = today or date.today()
+    out: set[str] = set()
+    try:
+        for line in open(path, encoding="utf-8"):
+            d, _, href = line.rstrip("\n").partition("\t")
+            try:
+                if href and (today - date.fromisoformat(d)).days <= SEEN_DAYS:
+                    out.add(href)
+            except ValueError:
+                continue
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def remember_seen_hrefs(path: str, hrefs: list[str], today: date | None = None) -> None:
+    """이번에 상세 수집할 주소를 오늘 날짜로 덧붙이고, 기간 지난 줄은 정리한다."""
+    today = today or date.today()
+    keep = load_seen_hrefs(path, today)
+    try:
+        old = [l for l in open(path, encoding="utf-8") if l.rstrip("\n").partition("\t")[2] in keep]
+    except FileNotFoundError:
+        old = []
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.writelines(old)
+        f.writelines(f"{today.isoformat()}\t{h}\n" for h in hrefs if h)
+
+
 def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str], limit: int) -> list[dict]:
     """--new-only 모드 전용 후보 선별 — candidates를 순서대로 보면서 이미
     DB에 있는 href(existing_hrefs에 있는 것)는 결과에서 완전히 제외한다
@@ -1720,6 +1754,14 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
     limit = target_count if target_count is not None else TARGET_COUNT
     fetch_ceiling = offset + limit
     existing_hrefs = set(load_existing_lookup_maps()[0].keys()) if new_only else set()
+    # DB 없는 정기 수집(VPS, #1173 저장 중단 중)은 '이미 본 공고'를 DB에서 못 읽어 매일 같은 공고를 다시 상세 수집했다
+    # (2026-11-28~12-01 슬롯 7회 결과 59건 중 고유 38건, 21건이 두 번 수집). 기존 --new-only 거르기(_filter_new_only_candidates)를
+    # 그대로 쓰되, 이미 본 주소는 VPS 상태 파일(CRAWL_SEEN_FILE, Facebook 상태 폴더와 같은 ~/jobi-crawler-state 아래)에서 읽는다(최근 SEEN_DAYS일만).
+    seen_file = os.path.expanduser(os.environ.get("CRAWL_SEEN_FILE", "")) if supabase is None and not new_only else ""
+    if seen_file:
+        existing_hrefs = load_seen_hrefs(seen_file)
+        print(f"  이미 본 공고(최근 {SEEN_DAYS}일): {len(existing_hrefs)}건 — 상세 수집에서 뺌")
+    use_new = new_only or bool(seen_file)
     async with browser_page() as page:
         all_raw = []
         seen_hrefs = set()
@@ -1727,7 +1769,7 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
 
         # category_urls(--only-category-url): 기존 목록 중 한 곳만 훑는다 — 하루 20건 안에서는 앞쪽 목록만 닿아 박닌·박장 목록(CATEGORY_URLS 뒤쪽)은 한 번도 안 읽혔다.
         for cat_url in (category_urls or CATEGORY_URLS):
-            if new_only:
+            if use_new:
                 new_so_far = sum(1 for j in all_raw if j["href"] not in existing_hrefs)
                 if new_so_far >= limit:
                     break
@@ -1759,10 +1801,12 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
             if key not in seen_titles:
                 seen_titles.add(key)
                 unique_raw.append(j)
-        if new_only:
+        if use_new:
             unique_raw = _filter_new_only_candidates(unique_raw, existing_hrefs, limit)
         else:
             unique_raw = _select_sample_window(unique_raw, offset, limit)
+        if seen_file:
+            remember_seen_hrefs(seen_file, [j["href"] for j in unique_raw])
 
         # 각 공고: 상세 수집 -> 필수정보/주소 추출 -> 판정까지 build_job_record
         # 하나로 처리(신규 발견 여부와 무관 — 저장 단계에서만 신규/기존을 가른다).
