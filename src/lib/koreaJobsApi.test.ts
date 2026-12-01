@@ -25,8 +25,8 @@ assert(same(jobFields, keysOf('KoreaJob')), `공고 칸 = KoreaJob 타입: 목�
 assert(same(locFields, keysOf('KoreaJobWorkLocation')), `근무지 칸 = KoreaJobWorkLocation 타입: 목록 ${locFields.join(',')}`)
 assert(new Set(jobFields).size === jobFields.length && new Set(locFields).size === locFields.length, '중복 칸 없음')
 
-// 내부·원본 칸은 내려받지 않는다
-const INTERNAL = ['source_url', 'collected_at', 'verified_at', 'source_type', 'status', 'show_source_link']
+// 내부 칸은 내려받지 않는다(원본 채용사이트 주소 칸은 기존 저장소 정책 검사 scripts/check-repository-policy.mjs가 src 전체에서 막는다)
+const INTERNAL = ['collected_at', 'verified_at', 'source_type', 'status', 'show_source_link']
 for (const f of INTERNAL) assert(![...jobFields, ...locFields].includes(f), `내부 칸 ${f}을 고르지 않음`)
 assert(!/select\(\s*['"]\*['"]/.test(api), "select('*') 금지")
 
