@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { isApprovedMigration, MANIFEST_PATH } from './approved-migrations.mjs'
 import { STRICT_PATHS } from './decision-approval-gate.mjs'
 import { resolveBase as prResolveBase } from './ci/effective-base.mjs'
+import { loadRegistry, registryProblems, policyTestProblems, policyConfirmProblems, newSectionProblems, registryTransitionProblems, testsWiredProblems, affectedPolicies, policyNotice, REGISTRY_PATH } from './ci/policy-registry.mjs'
 export { effectiveBase } from './ci/effective-base.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -98,28 +99,8 @@ export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
       errors.push(path + ': 데이터 삭제·되돌리기 어려운 DB 변경은 Lee 판단 필요(결정 0002 예외)')
     if (SECRETS.some(re => re.test(path)))
       errors.push(path + ': 로컬 환경파일·비밀키 저장 금지')
-    if (path.startsWith('src/pages/KoreaJob') && path.includes('JobDetail') &&
-        !hasTest(/(?:korea|Korea).*test\./))
-      errors.push(path + ': 한국 전용 화면 변경은 분리 회귀 테스트 필수')
   }
-  if (changed.has('src/lib/jobDetailSections.ts') &&
-      !changed.has('src/lib/jobDetailSections.test.ts'))
-    errors.push('상세 분류 변경 시 기존 정답표 회귀 테스트 필수')
-  if (changed.has('src/lib/directionsPlan.ts') &&
-      !hasTest(/directionsPlan\.test\./))
-    errors.push('길찾기 변경 시 위치 정책 회귀 테스트 필수')
-  if (changed.has('src/lib/jobCoords.ts') &&
-      !hasTest(/jobCoords\.test\.|test-job-location-detail\.mjs/))
-    errors.push('좌표 변경 시 근무지 회귀 테스트 필수')
-  if (changed.has('src/pages/JobDetail.tsx') &&
-      !hasTest(/(?:jobDetailSections|jobCoords)\.test\.|scripts\/layout\/|scripts\/test-job-location-detail\.mjs/))
-    errors.push('상세 화면 변경 시 기준 공고 및 위치 회귀 테스트 필수')
-  if (hasTest(/^src\/(?:components\/JobCard|pages\/Home)\.tsx$/) &&
-      !hasTest(/test-job-card-layout\.mjs|test-jobcard-integrity\.mjs|scripts\/ops\/app-smoke\.mjs/))
-    errors.push('공고 카드·메인 변경 시 레이아웃 회귀 테스트 필수')
-  if (changed.has('src/components/JobVietMap.tsx') &&
-      !hasTest(/jobCoords\.test\.|test-job-location-detail\.mjs|map.*\.test\./i))
-    errors.push('지도 컴포넌트 변경 시 위치 회귀 테스트 필수')
+  // 경로 → 회귀 시험 규칙(상세 분류·길찾기·좌표·상세·카드·지도·한국 화면)은 정책 색인(policy/repository-policies.json)의 guarded 항목으로 옮겼다(같은 규칙을 두 곳에 두지 않음).
   // 11-07 Lee "읽기는 한 곳에서, 틀린 공고는 사례를 시험에 추가 → 함수 수정"(회사·주소·급여): 함수를 고치면 그 시험 파일에
   // 새 사례(eq 줄)가 더해져야 한다. 사례 없이 규칙만 덧대는 수정을 막는다(#666, #661 사례). 결정 자체의 변경 여부는 기계가 판단 못 함.
   for (const name of ['companyReader', 'addressReader', 'salaryReader']) {
@@ -143,6 +124,18 @@ export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
     const executable = added.split('\n').filter(line => !/^\+\s*(?:\/\/|\*|\/\*)/.test(line)).join('\n')
     if (SOURCE_EXPOSURE.test(executable) && /\b(?:href|window\.open|location\.assign|source_url|sourceUrl)\b/.test(executable))
       errors.push(path + ': 경쟁 채용사이트 원문 URL을 브라우저로 노출할 위험 — 별도 보안 점검 필요')
+  }
+  // 정책 색인(policy/repository-policies.json): 정책 → 코드·시험·결정 이력·작업 큐를 잇는다. 색인이 깨지면(연결 파일 삭제·문서 절 이름 변경·정상 아닌데 이슈 없음)
+  // 그리고 판정 규칙(guarded 코드)을 회귀 시험 없이 고치면 막는다. 관련 정책 안내는 CLI가 자동으로 낸다(확인 누락 보완).
+  let registry = options.registry
+  if (registry === undefined) { try { registry = loadRegistry() } catch { registry = null } }
+  if (registry) {
+    errors.push(...registryProblems(registry, options.registryDeps))
+    errors.push(...policyTestProblems(registry, paths))
+    errors.push(...policyConfirmProblems(registry, paths, body))
+    errors.push(...newSectionProblems(registry, patches['CLAUDE.md'] ?? ''))
+    if (options.baseRegistry) errors.push(...registryTransitionProblems(options.baseRegistry, registry, paths, { body, mergedFiles: options.mergedFiles }))
+    if (options.workflowText !== undefined) errors.push(...testsWiredProblems(registry, { workflowText: options.workflowText }))
   }
   if (body.includes('[정책 위반 허용]')) errors.push('PR 설명만으로 규정 우회 불가')
   return errors
@@ -212,7 +205,25 @@ if (process.argv[1]?.endsWith('/check-repository-policy.mjs')) {
     leeDate: (d) => { const docs = ['CLAUDE.md', '.claude/RULES_CORE.md', 'AGENTS.md']; try { for (const f of readdirSync('docs/decisions/ko')) docs.push(`docs/decisions/ko/${f}`) } catch { /* 없음 */ }
       for (const f of docs) { try { if (new RegExp(`Lee\\s*${d}`).test(readFileSync(f, 'utf8'))) return f } catch { /* 없음 */ } } return null },
   }
-  const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve })
+  let registry = null
+  try { registry = loadRegistry() } catch (e) {
+    // 색인이 아직 없는 저장소(예: 이 검사를 흉내 내는 시험용 저장소)는 건너뛰되, 기준에 있던 색인을 지우거나 못 읽게 만든 PR은 막는다.
+    let onBase = false
+    try { execFileSync('git', ['cat-file', '-e', `${base}:${REGISTRY_PATH}`], { stdio: 'ignore' }); onBase = true } catch { /* 기준에도 없음 */ }
+    if (onBase || e.code !== 'ENOENT') { console.error('::error::정책 색인(' + REGISTRY_PATH + ')을 읽지 못함: ' + e.message); process.exit(1) }
+  }
+  let baseRegistry = null
+  try { baseRegistry = JSON.parse(execFileSync('git', ['show', `${base}:${REGISTRY_PATH}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) } catch { /* 기준에 색인이 아직 없음 */ }
+  let workflowText = ''
+  try { workflowText = readdirSync('.github/workflows').map((f) => readFileSync(`.github/workflows/${f}`, 'utf8')).join('\n') } catch { /* 워크플로 없는 저장소(시험용) */ }
+  // 병합된 PR이 바꾼 파일: 제목 끝 (#번호)로 기준 이전 병합 커밋을 찾는다(squash 병합 기준, 기록이 없으면 빈 목록 = 증거 없음)
+  const mergedFiles = (n) => { try { return execFileSync('git', ['log', base, '--fixed-strings', `--grep=(#${n})`, '--format=', '--name-only'], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }).split('\n').filter(Boolean) } catch { return [] } }
+  const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve, registry, baseRegistry, mergedFiles, workflowText: registry && workflowText ? workflowText : undefined })
+  const notice = registry ? policyNotice(affectedPolicies(registry, files)) : ''
+  if (notice) {
+    console.log(notice)
+    if (process.env.GITHUB_STEP_SUMMARY) { try { writeFileSync(process.env.GITHUB_STEP_SUMMARY, notice + '\n', { flag: 'a' }) } catch { /* 요약 실패는 검사 결과가 아니다 */ } }
+  }
   errors.forEach(error => console.error('::error::' + error))
   if (errors.length) process.exit(1)
   console.log('Repository policy gate: ' + files.length + ' modified files checked')

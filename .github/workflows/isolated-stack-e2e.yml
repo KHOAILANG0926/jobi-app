@@ -13,6 +13,7 @@ on:
       - '.github/workflows/isolated-stack-e2e.yml'
       - 'scripts/ci/isolated-stack-setup.mjs'
       - 'scripts/ops/isolated-stack-e2e.mjs'
+      - 'scripts/ci/restore-drill.sh'
       - 'supabase/tests/baseline/**'
 permissions:
   contents: read
@@ -106,6 +107,9 @@ jobs:
           cat preview.log "$RUNNER_TEMP/preview-old.log" "$RUNNER_TEMP/proxy.log"; exit 1
       - name: 실제 로그인·PostgREST 권한·is_account_active·웹/앱 교차 E2E
         run: BASE_URL=http://localhost:4173 UPDATE_BASE=http://localhost:4180 SCREENSHOT_DIR=isolated-stack-proof node scripts/ops/isolated-stack-e2e.mjs
+      # 06 데이터 저장공간 무비용 격리 복구 드릴(#1171): 위 E2E가 남긴 가짜 데이터가 든 격리 DB를 덤프→새 DB로 복원→구조 지문·행 수 대조. 운영 DB·개인정보 없음.
+      - name: 격리 복구 드릴 (덤프 → 복원 → 구조·행 수 대조)
+        run: bash scripts/ci/restore-drill.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -114,5 +118,8 @@ jobs:
             isolated-stack-proof/
             compare.json
             lines.json
+            restore-drill.log
+            drill-counts.diff
+            drill-catalog.txt
           if-no-files-found: ignore
           retention-days: 14

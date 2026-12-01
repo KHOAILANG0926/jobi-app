@@ -38,7 +38,7 @@ const makeUser = async (key, role = 'seeker') => {
 
 // ── 1. 실제 인증(GoTrue) ──
 try {
-  const l = await makeUser('employer', 'employer'); await makeUser('employer2', 'employer'); await makeUser('seeker'); await makeUser('seeker2'); await makeUser('seeker3'); for (const k of ['chain', 'retry', 'upd']) await makeUser(k)
+  const l = await makeUser('employer', 'employer'); await makeUser('employer2', 'employer'); await makeUser('seeker'); await makeUser('seeker2'); await makeUser('seeker3'); for (const k of ['chain', 'retry', 'upd', 'cvs']) await makeUser(k)
   rec('A1', '실제 GoTrue 로그인(비밀번호) → 사용자 토큰', l.status === 200)
   const me = await call('GET', '/auth/v1/user', { token: users.seeker.token })
   rec('A2', '발급 토큰으로 사용자 조회', me.status === 200 && me.json?.email === users.seeker.email)
@@ -428,20 +428,32 @@ if (BASE && jobId) {
       await page.waitForFunction(() => Object.keys(localStorage).some((k) => /auth-token/.test(k)), null, { timeout: 30_000 })
       await page.goto(`${BASE}/app/biz/dang-tin`, { waitUntil: 'domcontentloaded' })
       await page.locator('[data-testid="app-pj"]').waitFor({ state: 'visible', timeout: 30_000 })
+      // 6단계 마법사(V3 d13): 단계마다 그 단계 칸을 채우고 '다음(Tiếp tục)'으로 넘어간다. 마지막 6단계의 'Đăng tin'이 기존 저장 입구를 부른다.
+      const nextStep = async (n) => { await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click(); await page.locator('[data-testid="app-wz-label"]', { hasText: 'Bước ' + n }).waitFor({ state: 'visible', timeout: 10_000 }) }
       await page.locator('#app-pj-title').fill(APP_TITLE)
       await page.getByLabel('Ngành nghề', { exact: true }).selectOption('am_thuc_do_uong')
       await page.getByLabel('Chi tiết ngành nghề').selectOption('phuc_vu_ban')
-      await page.locator('#app-pj-company').fill('E2E App Co')
       await page.getByRole('button', { name: 'Chính thức', exact: true }).click()
       await page.locator('#app-pj-hires').fill('5')
+      await nextStep(2)
       await page.locator('#app-pj-salary').fill('8000000')
       const pickTime = async (label, re) => { const sel = page.getByLabel(label); const v = await sel.evaluate((el, src) => { const r = new RegExp(src); const o = [...el.options].find((x) => r.test(x.value || x.text)); return o ? o.value || o.text : null }, re.source); await sel.selectOption(v) }
       await pickTime('Giờ bắt đầu', /^08/); await pickTime('Giờ kết thúc', /^17/)
-      await page.locator('#app-pj-deadline').fill(new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10))
+      await nextStep(3)
+      await page.locator('#app-pj-company').fill('E2E App Co')
       await page.getByLabel('Tỉnh / Thành phố').selectOption({ index: 1 })
+      // 3단계 지역: 구/군(옛 군·구)을 고르면 동·사 목록이 그 구/군 것으로 좁혀지고, 지도 칸(핀은 작성자가 누른 곳만 — 안 눌렀으면 핀 없음)이 같은 3단계 화면에 있다
+      const wardCountAll = await page.getByLabel('Phường / Xã').locator('option').count()
+      await page.getByLabel('Quận / Huyện / Thị xã').selectOption({ index: 1 })
+      const wardCountNarrow = await page.getByLabel('Phường / Xã').locator('option').count()
+      rec('J1b', '앱 공고 등록 3단계: 구/군을 고르면 동·사 목록이 그 구/군 것으로 좁혀지고 지도 칸이 있음', wardCountNarrow > 1 && wardCountNarrow <= wardCountAll && await page.locator('[data-testid="app-pj-map"]').isVisible())
       await page.getByLabel('Phường / Xã').selectOption({ index: 1 })
       await page.locator('#app-pj-street').fill('12 Nguyễn Văn Cừ')
+      await nextStep(4)
+      await page.locator('#app-pj-deadline').fill(new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10))
+      await nextStep(5)
       await page.locator('#app-pj-phone').fill('0912345678')
+      await nextStep(6)
       await page.locator('#app-pj-description').fill('Phục vụ bàn tại nhà hàng, làm theo ca')
       await page.getByRole('button', { name: 'Đăng tin', exact: true }).click()
       const ok = await page.locator('[data-testid="app-pj-done"]').waitFor({ state: 'visible', timeout: 45_000 }).then(() => true, () => false)
@@ -454,9 +466,33 @@ if (BASE && jobId) {
       rec('J2', '웹과 같은 DB 줄로 저장됨(작성 기업 소유, 기업 토큰으로 조회)', mine.json?.length === 1 && mine.json[0].employer_id === users.employer.id, `${mine.json?.length ?? 0}건`)
       const pub = await call('GET', `/rest/v1/local_jobs?select=id&title=eq.${encodeURIComponent(APP_TITLE)}`)
       rec('J3', '앱에서 등록한 새 공고도 검사 전에는 비로그인에게 안 보임(웹과 같은 공개 규칙)', pub.status === 200 && (pub.json ?? []).length === 0)
+      // ── 작업 핀 저장·표시 경로(#1264, API 수준 검증) ──
+      // 클릭 검증 못 함(명시): 격리 스택 빌드에는 VietMap 지도 열쇠(VITE_VIETMAP_TILEMAP_KEY)가 없어 PinPickerMap이 지도 대신 안내(app-pj-map-off)를 그린다 — 실제 지도 클릭으로 핀을 찍는 단계는 이 시험에서 못 한다.
+      // 그래서 앱 화면의 저장 호출(src/lib/postJobSubmit.saveJobPin)이 부르는 같은 RPC(set_job_pinned_location, p_token=null)를 기업 토큰으로 직접 불러, 위치 원본(job_work_locations)에 poster_pin으로 저장·읽힘을 확인한다.
+      // 별도 새 공고를 쓴다(아래 P1이 앱 등록 공고에 확정 위치를 따로 쓰기 때문). 이 공고도 검사 전이라 비공개 그대로여야 한다.
+      try {
+        const PIN = { lat: 21.2051, lng: 106.0123 }, PIN_ADDR = 'KCN Yen Phong, Bac Ninh'
+        const preg = await call('POST', '/rest/v1/rpc/ingest_job', { token: et, body: { p: { channel: 'employer', employer_id: users.employer.id, source_text: `E2E Pin Co ${RUN}\nTuyen nhan vien chay ban\n${PIN_ADDR}\nLH 0912345678`, company: `E2E Pin Co ${RUN}`, title: `Pin ${RUN}`, description: 'Phuc vu ban', location: PIN_ADDR, employer_phone: '0912345678', active: true, occupation_code: '5', occupation_evidence: 'Tuyen nhan vien chay ban' } } })
+        const pid = preg.json
+        const pre = await call('GET', `/rest/v1/job_work_locations?select=point_authority&job_id=eq.${pid}&point_authority=eq.poster_pin`, { token: et })
+        const saved = await call('POST', '/rest/v1/rpc/set_job_pinned_location', { token: et, body: { p_job_id: pid, p_token: null, p_address: PIN_ADDR, p_lat: PIN.lat, p_lng: PIN.lng } })
+        const own = await call('GET', `/rest/v1/job_work_locations?select=lat,lng,point_authority,location_verified&job_id=eq.${pid}&point_authority=eq.poster_pin`, { token: et })
+        const row = own.json?.[0]
+        rec('PIN1', '앱 핀 저장 RPC(기업 본인 토큰) → 위치 원본에 poster_pin 줄로 저장되고 같은 좌표로 읽힘 (지도 클릭은 검증 못 함, API 수준)', preg.status === 200 && Number.isInteger(pid) && (pre.json ?? []).length === 0 && saved.status === 200 && saved.json === true && own.json?.length === 1 && Math.abs(row.lat - PIN.lat) < 1e-6 && Math.abs(row.lng - PIN.lng) < 1e-6, `등록 ${preg.status} 저장 ${saved.status} ${saved.code} 줄 ${own.json?.length} ${row ? `${row.lat},${row.lng} ${row.point_authority} verified ${row.location_verified}` : ''}`)
+        const stillHidden = await call('GET', `/rest/v1/local_jobs?select=id&id=eq.${pid}`)
+        rec('PIN2', '핀을 저장해도 새 공고는 검사 전이라 비로그인에게 비공개 그대로(공개 규칙 약화 없음)', stillHidden.status === 200 && (stillHidden.json ?? []).length === 0)
+        const other = await call('POST', '/rest/v1/rpc/set_job_pinned_location', { token: (await call('POST', '/auth/v1/token?grant_type=password', { body: { email: users.employer2.email, password: PW } })).json?.access_token, body: { p_job_id: pid, p_token: null, p_address: PIN_ADDR, p_lat: 10.5, p_lng: 106.5 } })
+        const kept = await call('GET', `/rest/v1/job_work_locations?select=lat,lng&job_id=eq.${pid}&point_authority=eq.poster_pin`, { token: et })
+        rec('PIN3', '다른 기업은 남의 공고 핀을 바꿀 수 없고 기존 핀 좌표 그대로', other.status >= 400 && kept.json?.length === 1 && Math.abs(kept.json[0].lat - PIN.lat) < 1e-6, `다른 기업 ${other.status} ${other.code}`)
+        const anonPin = await call('GET', `/rest/v1/job_work_locations?select=lat,lng&job_id=eq.${pid}&point_authority=eq.poster_pin`)
+        observe('PIN4', '비로그인의 위치 원본 읽기(검사 전 공고의 핀)', `status ${anonPin.status} / 줄 ${Array.isArray(anonPin.json) ? anonPin.json.length : '?'} — 공개 화면 표시는 공고가 공개된 뒤의 경로라 이 시험에서 단언하지 않음`)
+      } catch (e) { rec('PIN0', '핀 저장 경로', false, e.message.slice(0, 200)) }
       await page.goto(`${BASE}/app/biz/quan-ly-tin`, { waitUntil: 'domcontentloaded' })
-      const inApp = await page.locator('[data-testid="app-biz-job"]', { hasText: APP_TITLE }).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
-      rec('J4', '앱 관리 화면(Quản lý tin)에 방금 등록한 공고가 보임', inApp)
+      // V3 관리 화면은 상태 탭(Đang đăng·Chờ duyệt·Đã đóng)으로 나뉜다. 방금 등록한 공고는 검사 전이라 "Chờ duyệt" 탭에 있다 — 그 탭을 누른 뒤 같은 공고가 보이는지 본다.
+      const tabClicked = await page.getByRole('tab', { name: /Chờ duyệt/ }).click({ timeout: 30_000 }).then(() => true, () => false)
+      const inAppRow = await page.locator('[data-testid="app-biz-job"]', { hasText: APP_TITLE }).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+      const inApp = tabClicked && inAppRow
+      rec('J4', '앱 관리 화면(Quản lý tin)의 Chờ duyệt 탭에 방금 등록한 같은 공고가 보임', inApp, `탭 선택 ${tabClicked} / 공고 표시 ${inAppRow}`)
       await page.goto(`${BASE}/bang-dieu-khien`, { waitUntil: 'domcontentloaded' })
       const inWeb = await page.waitForFunction((t) => document.body.innerText.includes(t), APP_TITLE, { timeout: 30_000 }).then(() => true, () => false)
       rec('J5', '웹 기업 관리 화면(/bang-dieu-khien)에도 같은 공고가 보임(앱 등록 → 웹 확인)', inWeb)
@@ -483,11 +519,121 @@ if (BASE && jobId) {
             const i1 = await call('POST', '/rest/v1/interviews', { token: et, body: body({ datetime: new Date(Date.now() + 3 * 86400_000).toISOString(), location: 'KCN Yên Phong', notes: 'e2e', status: 'pending' }) })
             const seen = await Promise.all(['applications', 'message_threads', 'interviews'].map((t) => call('GET', `/rest/v1/${t}?select=job_id&job_id=eq.${appJobId}&seeker_id=eq.${C.id}`, { token: et })))
             rec('P2', '검사기가 공개한 그 공고에서 지원 → 대화 → 면접이 같은 (공고, 구직자)로 이어지고 기업이 모두 봄', a1.status === 201 && t1.status === 201 && m1.status === 201 && i1.status === 201 && seen.every((r) => r.json?.length === 1), `지원 ${a1.status} 대화 ${t1.status} 메시지 ${m1.status} 면접 ${i1.status} / 기업이 본 줄 ${seen.map((r) => r.json?.length).join(',')}`)
+
+            // ── 지원자 메모(#1226): 같은 지원서에서 기업 본인만 저장·조회, 구직자(지원자 본인)·비로그인은 못 봄·못 씀, 1001자 거절
+            try {
+              const aid = await call('GET', `/rest/v1/applications?select=id&job_id=eq.${appJobId}&seeker_id=eq.${C.id}`, { token: SERVICE }).then((r) => r.json?.[0]?.id)
+              const nUrl = `/rest/v1/application_notes?select=note&application_id=eq.${aid}`
+              const n1 = await call('POST', '/rest/v1/application_notes', { token: et, headers: { prefer: 'return=minimal' }, body: { application_id: aid, note: 'E2E memo' } })
+              const n1r = await call('GET', nUrl, { token: et })
+              rec('R1', '기업이 자기 공고 지원서에 메모를 저장하고 다시 읽음', !!aid && n1.status === 201 && n1r.json?.[0]?.note === 'E2E memo', `저장 ${n1.status} 조회 ${n1r.json?.[0]?.note}`)
+              const sSee = await call('GET', nUrl, { token: ct })
+              const sWrite = await call('POST', '/rest/v1/application_notes', { token: ct, headers: { prefer: 'return=minimal' }, body: { application_id: aid, note: 'seeker note' } })
+              const aSee = await call('GET', '/rest/v1/application_notes?select=note')
+              rec('R2', '지원자 본인(구직자)·비로그인은 메모를 볼 수도 쓸 수도 없음', sSee.status === 200 && sSee.json?.length === 0 && sWrite.status >= 400 && aSee.status >= 400, `구직자 조회 ${sSee.status}/${sSee.json?.length} 쓰기 ${sWrite.status} 비로그인 ${aSee.status}`)
+              const tooLong = await call('PATCH', `/rest/v1/application_notes?application_id=eq.${aid}`, { token: et, headers: { prefer: 'return=minimal' }, body: { note: 'x'.repeat(1001) } })
+              const kept = await call('GET', nUrl, { token: et })
+              rec('R3', '1001자 메모는 거절되고 기존 메모는 그대로', tooLong.status >= 400 && kept.json?.[0]?.note === 'E2E memo', `수정 ${tooLong.status} 기존 ${kept.json?.[0]?.note}`)
+            } catch (e) { rec('R0', '지원자 메모 시험', false, e.message.slice(0, 200)) }
+
+            // ── 신뢰 정보 칸 보호·공개 후 중요 정보 변경 재검사(대표 2026-11-28 V1·V2): 같은 공고에서 정상 수정은 공개 유지, 중요 정보 변경은 검사 대기, 기존 검사기가 통과시키면 다시 공개 ──
+            try {
+              const own = (body) => call('PATCH', `/rest/v1/local_jobs?id=eq.${appJobId}`, { token: et, headers: { prefer: 'return=minimal' }, body })
+              const now = () => call('GET', `/rest/v1/local_jobs?select=active,ocr_check,company_verified,hire_count,company_founded_year,description&id=eq.${appJobId}`, { token: SERVICE }).then((r) => r.json?.[0])
+              const before = await now()
+              const t1 = await own({ company_verified: true, hire_count: 99, company_founded_year: 1999 })
+              const t = await now()
+              rec('Q1', '고용주가 직접 수정해도 신뢰 정보 칸(인증 표시·채용 수·설립 연도)은 바뀌지 않음', t1.status < 300 && t?.company_verified === before?.company_verified && t?.hire_count === before?.hire_count && t?.company_founded_year === before?.company_founded_year, `수정 ${t1.status} ${t1.code}`)
+              const reg3 = await call('POST', '/rest/v1/rpc/ingest_job', { token: et, body: { p: { channel: 'employer', employer_id: users.employer.id, source_text: `E2E Trust Co ${RUN}\nTuyen nhan vien\nKCN Yen Phong, Bac Ninh\nLH 0912345678`, company: `E2E Trust Co ${RUN}`, title: `Trust ${RUN}`, description: 'Phuc vu', location: 'KCN Yen Phong, Bac Ninh', employer_phone: '0912345678', company_verified: true, hire_count: 5, occupation_code: '5', occupation_evidence: 'Tuyen nhan vien' } } })
+              const r3 = reg3.status === 200 ? await call('GET', `/rest/v1/local_jobs?select=company_verified,hire_count&id=eq.${reg3.json}`, { token: SERVICE }).then((r) => r.json?.[0]) : null
+              rec('Q2', '등록 입구로 신뢰 정보 칸 값을 넣어도 저장되지 않음(고용주 등록)', reg3.status === 200 && r3?.company_verified === false && r3?.hire_count === null, `등록 ${reg3.status} ${reg3.code}`)
+              const e1 = await own({ num_hires: '7', description: `${before?.description ?? ''} Bo sung mo ta.` })
+              const e1s = await now()
+              rec('Q3', '정상 수정(모집 인원·설명 문장)은 공개 유지', e1.status < 300 && e1s?.active === true, `수정 ${e1.status} active ${e1s?.active}`)
+              const e2 = await own({ employer_phone: '0987654321' })
+              const e2s = await now()
+              rec('Q4', '공개 후 연락처를 바꾸면 검사 대기(inspect_hold)로 — 지금 내용의 검사 통과 전까지 비공개', e2.status < 300 && e2s?.active === false && e2s?.ocr_check?.inspect_hold === true, `수정 ${e2.status} active ${e2s?.active}`)
+              sql(`update public.local_jobs j set ocr_check = coalesce(ocr_check, '{}'::jsonb) || jsonb_build_object('screen_audit', jsonb_build_object('content_hash', public.job_inspect_content_hash(j), 'findings', '[]'::jsonb)) where id = ${appJobId}`)
+              const insp2 = spawnSync('node', ['--experimental-strip-types', '--import', './scripts/ts-extensionless-register.mjs', 'scripts/ops/job-inspect.mjs'], { encoding: 'utf8', env: { ...process.env, SUPABASE_DB_URL: DB, GH_TOKEN: '', REPO: '' }, timeout: 180_000 })
+              const e3s = await now()
+              rec('Q5', '기존 검사기가 지금 내용으로 통과시키면 다시 공개(검사 대기 → 공개)', insp2.status === 0 && e3s?.active === true, `종료 ${insp2.status} active ${e3s?.active}`)
+            } catch (e) { rec('Q0', '신뢰 정보·공개 후 변경 시험', false, e.message.slice(0, 200)) }
           }
         } catch (e) { rec('P0', '실제 검사기 경로', false, e.message.slice(0, 200)) }
       }
     } catch (e) { rec('J0', '앱 등록→웹 확인 교차', false, e.message.split('\n')[0]) }
     await context.close()
+  }
+  // ── 새 기기 CV 동기화(#1263, 실제 앱 화면): 구직자가 앱 CV 화면에서 저장 → 완전히 새 브라우저(빈 localStorage = 새 기기)로 같은 계정 로그인 → 마이·CV 화면에 저장한 CV가 보임
+  //    → 새 기기에서 모든 칸을 비워 저장 시도해도 서버 CV가 덮어써지지 않음(저장 거절) → 또 다른 새 기기로 다시 로그인해도 원래 내용. 서버 값은 서비스 키로 읽어 대조한다.
+  {
+    const S = users.cvs
+    const CV = { fullName: `E2E CV Sync ${RUN % 100000}`, phone: '0911222333', email: `e2e-cv-${RUN % 100000}@example.com`, city: 'Bắc Ninh', headline: 'Nhan vien phuc vu', objective: `e2e cv sync ${RUN}` }
+    const field = (page, label, tag = 'input') => page.locator('label.app-field', { hasText: label }).locator(tag).first()
+    const serverCv = async () => (await call('GET', `/rest/v1/user_cvs?select=cv_data&user_id=eq.${S.id}`, { token: SERVICE })).json?.[0]?.cv_data
+    const sameAsOriginal = (d) => !!d && Object.entries(CV).every(([k, v]) => d[k] === v)
+    const newDevice = async () => { // 완전히 새 브라우저 컨텍스트(저장된 것 없음)에서 같은 계정으로 로그인
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } }); await prepare(context)
+      const page = await context.newPage()
+      await page.goto(`${BASE}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await page.locator('input[type="email"]').fill(S.email)
+      await page.locator('input[type="password"]').fill(PW)
+      await page.locator('button[type="submit"]').click()
+      await page.waitForFunction(() => Object.keys(localStorage).some((k) => /auth-token/.test(k)), null, { timeout: 30_000 })
+      return { context, page }
+    }
+    const meCount = async (page) => { // 마이 탭 CV 칸: 숫자 1 + '미완성 CV' 안내 없음 (useCvSaved)
+      await page.goto(`${BASE}/app/ho-so`, { waitUntil: 'domcontentloaded' })
+      await page.locator('[data-testid="app-me-stats"]').waitFor({ state: 'visible', timeout: 30_000 })
+      const one = await page.waitForFunction(() => document.querySelector('[data-testid="app-me-stats"] a b')?.textContent?.trim() === '1', null, { timeout: 20_000 }).then(() => true, () => false)
+      return one && (await page.locator('[data-testid="app-me-cvnotice"]').count()) === 0
+    }
+    const cvFormHas = async (page) => {
+      await page.goto(`${BASE}/app/ho-so/cv`, { waitUntil: 'domcontentloaded' })
+      await page.locator('[data-testid="app-cv"]').waitFor({ state: 'visible', timeout: 30_000 })
+      return await page.waitForFunction(({ n, h }) => { const v = (t) => [...document.querySelectorAll('label.app-field')].find((l) => l.textContent.includes(t))?.querySelector('input')?.value; return v('Họ và tên') === n && v('Vị trí mong muốn') === h }, { n: CV.fullName, h: CV.headline }, { timeout: 20_000 }).then(() => true, () => false)
+    }
+    let A, B, C
+    try {
+      // 기기 A: 저장
+      A = await newDevice()
+      await A.page.goto(`${BASE}/app/ho-so/cv`, { waitUntil: 'domcontentloaded' })
+      await A.page.locator('[data-testid="app-cv"]').waitFor({ state: 'visible', timeout: 30_000 })
+      await A.page.waitForLoadState('networkidle').catch(() => {})
+      await field(A.page, 'Họ và tên').fill(CV.fullName); await field(A.page, 'Số điện thoại').fill(CV.phone); await field(A.page, 'Email').fill(CV.email); await field(A.page, 'Thành phố / tỉnh').fill(CV.city)
+      await field(A.page, 'Vị trí mong muốn').fill(CV.headline); await field(A.page, 'Giới thiệu ngắn', 'textarea').fill(CV.objective)
+      await A.page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
+      await A.page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
+      const done = await A.page.locator('[data-testid="app-cv-done"]').waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+      const first = await serverCv()
+      rec('CV1', '구직자가 앱 CV 화면에서 저장 → 서버(user_cvs)에 같은 내용이 저장됨', done && sameAsOriginal(first), `완료 화면 ${done} / 서버 이름 ${first?.fullName === CV.fullName}`)
+      await A.context.close(); A = null
+
+      // 기기 B(새 기기): 로그인만 했는데 마이·CV 화면에 저장한 CV가 보임
+      B = await newDevice()
+      const meOk = await meCount(B.page)
+      const local = await B.page.evaluate((n) => Object.keys(localStorage).some((k) => /vgb_cv_draft/.test(k) && (localStorage.getItem(k) ?? '').includes(n)), CV.fullName)
+      rec('CV2', '새 기기(빈 localStorage)에서 같은 계정 로그인 → 마이 화면 CV 칸 1·미완성 안내 없음, 기기 칸에 서버 CV가 채워짐(syncAccountCvOnLogin)', meOk && local, `마이 CV 칸 ${meOk} / 기기 칸 ${local}`)
+      const formOk = await cvFormHas(B.page)
+      await B.page.screenshot({ path: `${SHOTS}/app-cv-new-device.png` })
+      rec('CV3', '새 기기의 CV 화면에 저장한 이름·희망 직무가 입력 칸에 보임', formOk)
+
+      // 새 기기에서 '빈 저장 시도': 칸을 모두 비우고 저장 → 거절(오류 안내), 서버 CV는 그대로
+      for (const [l, t] of [['Họ và tên', 'input'], ['Số điện thoại', 'input'], ['Email', 'input'], ['Thành phố / tỉnh', 'input'], ['Vị trí mong muốn', 'input'], ['Giới thiệu ngắn', 'textarea']]) await field(B.page, l, t).fill('')
+      await B.page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
+      await B.page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
+      const blocked = await B.page.locator('.app-form__error[role="alert"]', { hasText: 'Không lưu được CV' }).waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false)
+      const doneBlank = await B.page.locator('[data-testid="app-cv-done"]').count()
+      const afterBlank = await serverCv()
+      rec('CV4', '새 기기에서 빈 CV 저장 시도는 거절되고 서버 CV는 원래 내용 그대로(데이터 손실 없음)', blocked && doneBlank === 0 && sameAsOriginal(afterBlank), `거절 안내 ${blocked} / 완료 화면 ${doneBlank} / 서버 원본 유지 ${sameAsOriginal(afterBlank)}`)
+      await B.context.close(); B = null
+
+      // 기기 C(또 다른 새 기기): 다시 로그인해도 원래 내용
+      C = await newDevice()
+      const meOk2 = await meCount(C.page), formOk2 = await cvFormHas(C.page), finalCv = await serverCv()
+      rec('CV5', '빈 저장 시도 뒤 또 다른 새 기기로 재로그인해도 마이·CV 화면과 서버 모두 원래 CV', meOk2 && formOk2 && sameAsOriginal(finalCv), `마이 ${meOk2} / CV 화면 ${formOk2} / 서버 ${sameAsOriginal(finalCv)}`)
+    } catch (e) { rec('CV0', '새 기기 CV 동기화', false, e.message.split('\n')[0]) }
+    for (const d of [A, B, C]) await d?.context.close().catch(() => {})
   }
   // ── 앱·웹 업데이트 뒤 호환(G): 새 빌드가 올라간 뒤에도 ① 옛 캐시 조각이 새 화면을 가리지 않고 ② 옛 모양·깨진 저장값이 있어도 화면이 죽지 않고 ③ 만료된 접근 토큰은 새로고침 토큰으로 조용히 이어진다 ──
   {
@@ -621,6 +767,9 @@ if (BASE && jobId) {
       await page.goto(`${UB}/app/`, { waitUntil: 'domcontentloaded' })   // 옛 버전 홈(메시지 화면 조각은 아직 안 받음)
       await page.locator('[data-testid="app-tabbar"]').first().waitFor({ state: 'visible', timeout: 30_000 })
       const oldHome = await mainScript()
+      // 홈이 지도 조각(HomeMapCanvas) 등 다른 지연 조각을 다 받은 뒤에 배포로 바꾼다 — 안 받은 조각이 배포 뒤에 요청되면 이 시험이 보려는 '메시지 화면 조각'이 아닌 다른 조각 오류가 끼어
+      // 옛 홈이 다시 그려지는 동안 탭 클릭이 30초 내내 못 눌리던 간헐 실패(U0, 같은 SHA에서 성공·실패가 섞임)의 원인이다. 시험 대상(안 받은 화면으로 이동)은 그대로다.
+      await page.waitForLoadState('networkidle')
       await sw('new')   // ← 배포: 같은 주소가 이제 새 빌드를 준다. 열려 있는 탭은 옛 코드 그대로.
       // (a) 옛 탭에서 아직 안 받은 화면(앱 메시지)으로 이동 — 옛 조각 파일이 새 배포에는 없다
       errors.length = 0
@@ -645,6 +794,7 @@ if (BASE && jobId) {
       await page.goto(`${UB}/app/`, { waitUntil: 'domcontentloaded' })
       await page.locator('[data-testid="app-tabbar"]').first().waitFor({ state: 'visible', timeout: 30_000 })
       const curScript = await mainScript()
+      await page.waitForLoadState('networkidle')   // 위와 같은 이유: 홈의 다른 지연 조각을 다 받은 뒤 다음 배포로 바꾼다
       await sw('next')
       errors.length = 0; diag.length = 0; navs = 0
       await page.locator('[data-testid="app-tabbar"] a[href$="/ho-so"]').first().click()
@@ -668,9 +818,169 @@ if (BASE && jobId) {
     } catch (e) { rec('U0', '구버전→신버전 업데이트', false, e.message.split('\n')[0]) }
     await context.close()
   }
+  // ── 앱 지원 버튼 실제 클릭(대표 2026-11-28 A): 구직자 로그인 → 앱 상세에서 지원 → DB 저장 → 다시 열면 '지원함' → 기업이 앱 지원자 탭에서 접수 확인 → 기업 계정은 지원 불가. 시험 데이터는 이 격리 스택에서만 만들고 아래 정리 단계(W)가 지운다. ──
+  {
+    const loginApp = async (page, u) => {
+      await page.goto(`${BASE}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await page.locator('input[type="email"]').fill(u.email)
+      await page.locator('input[type="password"]').fill(PW)
+      await page.locator('button[type="submit"]').click()
+      await page.waitForFunction(() => Object.keys(localStorage).some((k) => /auth-token/.test(k)), null, { timeout: 30_000 })
+    }
+    const countApps = (uid) => Number(sql(`select count(*) from public.applications where job_id = ${jobId} and seeker_id = '${uid}'`))
+    try {
+      await makeUser('uiseeker')
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }); await prepare(ctx)
+      const page = await ctx.newPage()
+      await loginApp(page, users.uiseeker)
+      await page.goto(`${BASE}/app/viec-lam/sb-${jobId}`, { waitUntil: 'domcontentloaded' })
+      await page.getByRole('button', { name: /Ứng tuyển ngay/ }).first().click()
+      await page.locator('[data-testid="app-apply"][data-phase="confirm"]').waitFor({ state: 'visible', timeout: 20_000 })
+      await page.getByRole('button', { name: 'Xác nhận ứng tuyển' }).click()
+      const done = await page.locator('[data-testid="app-apply"][data-phase="success"]').waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+      rec('AP1', '앱 지원 버튼 → 확인 시트 → 제출 성공(구직자 로그인)', done)
+      await page.screenshot({ path: `${SHOTS}/app-apply-success.png` })
+      rec('AP2', '지원이 DB에 정확히 1줄 저장됨(구직자·공고·기업 연결)', countApps(users.uiseeker.id) === 1, `${countApps(users.uiseeker.id)}줄`)
+      await page.goto(`${BASE}/app/viec-lam/sb-${jobId}`, { waitUntil: 'domcontentloaded' })
+      const applied = await page.locator('.app-actionbar__main--off', { hasText: 'Đã ứng tuyển' }).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+      rec('AP3', '다시 열면 지원 버튼이 "지원함"으로 바뀌어 중복 지원 단추가 없음', applied && (await page.getByRole('button', { name: /Ứng tuyển ngay/ }).count()) === 0)
+      await ctx.close()
+      const ectx = await browser.newContext({ viewport: { width: 390, height: 844 } }); await prepare(ectx)
+      const ep = await ectx.newPage()
+      await loginApp(ep, users.employer)
+      await ep.goto(`${BASE}/app/biz/quan-ly-tin`, { waitUntil: 'domcontentloaded' })
+      await ep.getByRole('tab', { name: /Ứng viên/ }).click()
+      const seen = await ep.locator('[data-testid="app-biz-applicant"]').first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+      rec('AP4', '기업이 앱 지원자 탭(Ứng viên)에서 접수된 지원을 봄', seen)
+      await ep.screenshot({ path: `${SHOTS}/app-biz-applicants.png` })
+      // AP4b(#1276): 기업이 앱 화면에서 지원자와의 대화에 답장 → 구직자 앱 화면에 그 메시지가 보임(I6~I10은 API만 본 단계). 대화는 위 연결 시험(chain 구직자·고정 공고)에서 만든 것.
+      try {
+        const threadId = sql(`select id from public.message_threads where job_id = ${jobId} and seeker_id = '${users.chain.id}' and employer_id = '${users.employer.id}' limit 1`)
+        const reply = `biz-reply-${RUN}`
+        await ep.goto(`${BASE}/app/biz/tin-nhan?thread=${threadId}`, { waitUntil: 'domcontentloaded' })
+        const rbox = ep.getByLabel('Tin nhắn')
+        await rbox.waitFor({ state: 'visible', timeout: 30_000 })
+        await rbox.fill(reply)
+        await ep.getByRole('button', { name: 'Gửi' }).click()
+        const mine = await ep.locator('.app-conv__bubble--me p', { hasText: reply }).first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false)
+        const saved = Number(sql(`select count(*) from public.messages where thread_id = '${threadId}' and from_role = 'employer' and body = '${reply}'`))
+        await ep.screenshot({ path: `${SHOTS}/app-biz-reply.png` })
+        const sctx = await browser.newContext({ viewport: { width: 390, height: 844 } }); await prepare(sctx)
+        const sp = await sctx.newPage()
+        await loginApp(sp, users.chain)
+        await sp.goto(`${BASE}/app/ho-so/tin-nhan?job=sb-${jobId}`, { waitUntil: 'domcontentloaded' })
+        const seekerSees = await sp.locator('.app-conv__bubble:not(.app-conv__bubble--me) p', { hasText: reply }).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+        await sp.screenshot({ path: `${SHOTS}/app-seeker-sees-reply.png` })
+        await sctx.close()
+        rec('AP4b', '기업이 앱 대화 화면에서 답장 → DB에 1줄 저장 → 구직자 앱 대화 화면에 그 답장이 상대 말풍선으로 보임', !!threadId && mine && saved === 1 && seekerSees, `기업 화면 ${mine} / 저장 ${saved}줄 / 구직자 화면 ${seekerSees}`)
+      } catch (e) { rec('AP4b', '기업 앱 답장 → 구직자 앱 화면', false, e.message.split('\n')[0]) }
+      // AP4c(#1276): 기업이 앱 지원자 탭에서 '면접 잡기'(Hẹn phỏng vấn 시트)로 면접을 등록(I11~I15는 API만 본 단계). 방금 지원한 uiseeker 한 명을 대상으로 한다.
+      try {
+        const nm = sql(`select seeker_name from public.applications where job_id = ${jobId} and seeker_id = '${users.uiseeker.id}' limit 1`)
+        const ivCount = () => Number(sql(`select count(*) from public.interviews where job_id = ${jobId} and seeker_id = '${users.uiseeker.id}' and employer_id = '${users.employer.id}'`))
+        const ivBefore = ivCount()
+        await ep.goto(`${BASE}/app/biz/quan-ly-tin?tab=ung-vien`, { waitUntil: 'domcontentloaded' })
+        const row = nm ? ep.locator('[data-testid="app-biz-applicant"]', { hasText: nm }).first() : ep.locator('[data-testid="app-biz-applicant"]').first()
+        await row.getByRole('button', { name: /Hẹn phỏng vấn/ }).click({ timeout: 30_000 })
+        await ep.locator('[data-testid="app-interview-form"]').waitFor({ state: 'visible', timeout: 20_000 })
+        const day = new Date(Date.now() + 3 * 86400_000).toISOString().split('T')[0]
+        await ep.getByLabel('Ngày').fill(day)
+        await ep.getByRole('button', { name: 'Xác nhận lịch' }).click()
+        const ok = await ep.getByText('Đã đặt lịch phỏng vấn thành công!').waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+        const ivAfter = ivCount()
+        await ep.screenshot({ path: `${SHOTS}/app-biz-interview.png` })
+        await ep.goto(`${BASE}/app/biz/quan-ly-tin?tab=ung-vien`, { waitUntil: 'domcontentloaded' })
+        const slot = await ep.locator('[data-testid="app-biz-applicant"]', { hasText: nm ?? '' }).first().locator('.app-bizapp__slot').waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false)
+        rec('AP4c', '기업이 앱 지원자 탭에서 면접 시트로 일정 등록 → 성공 안내 → DB에 1줄 → 다시 열면 지원자 줄에 일정 표시', ok && ivBefore === 0 && ivAfter === 1 && slot, `성공 안내 ${ok} / 면접 ${ivBefore}→${ivAfter}줄 / 일정 표시 ${slot}`)
+      } catch (e) { rec('AP4c', '기업 앱 면접 잡기 화면', false, e.message.split('\n')[0]) }
+      await ep.goto(`${BASE}/app/viec-lam/sb-${jobId}`, { waitUntil: 'domcontentloaded' })
+      await ep.getByRole('button', { name: /Ứng tuyển ngay/ }).first().click().catch(() => {})
+      const before = Number(sql(`select count(*) from public.applications where job_id = ${jobId} and seeker_id = '${users.employer.id}'`))
+      await ep.getByRole('button', { name: 'Xác nhận ứng tuyển' }).click({ timeout: 10_000 }).catch(() => {})
+      const errPhase = await ep.locator('[data-testid="app-apply"][data-phase="error"]').waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false)
+      const after = Number(sql(`select count(*) from public.applications where job_id = ${jobId} and seeker_id = '${users.employer.id}'`))
+      // 기업 계정의 지원은 거절된다(20261128060000_applications_insert_not_employer — applications_insert 정책의 기업 역할 거절 조건). 격리 스택은 저장소 migration 전체를 올리므로 이 migration이 적용된 상태다.
+      rec('AP5', '기업 계정은 앱에서 지원할 수 없음(오류 안내, 지원 줄 생기지 않음)', before === 0 && after === 0 && errPhase, `오류 ${errPhase} / 저장된 줄 ${after}`)
+      await ectx.close()
+    } catch (e) { rec('AP0', '앱 지원 클릭 흐름', false, e.message.split('\n')[0]) }
+  }
   rec('G1', '브라우저에서 운영 주소(Supabase·서비스)로 나간 요청 없음(전부 로컬로 바꿔 보내거나 막음)', !reachedProd(), `바깥 호스트 ${[...outside].join(',') || '없음'}`)
   await browser.close()
 } else observe('F', '웹·앱 화면 단계', 'BASE_URL 없음 또는 시험 공고 없음 — 건너뜀')
+
+// ── W. 시험 데이터 정리 경로(#1192, scripts/ops/e2e-cleanup.mjs)를 실제 GoTrue·Storage·PostgREST 스택에서 확인 ──
+// 운영 --full 실행이 쓸 순서 그대로: 저장소 경로 읽기·소유 검증 → 저장소 API 삭제(되풀이 안전) → cleanupSql(deleteUsers:false) → GoTrue 관리자 API로 계정 삭제 → 잔존 0(인증 내부 표 포함).
+// 같은 순서를 함수 하나(runSequence)로 두어 부분 실패 뒤 재실행(두 번째 호출)도 같은 코드로 시험한다.
+// 실제 이용자 역할(위에서 쓴 users.* 와 고정 공고 jobId)은 그대로여야 한다. 격리 스택 전용, 운영 접속 없음.
+try {
+  const { createClient } = await import('@supabase/supabase-js')
+  const { cleanupSql, storagePlanSql, removeStorageObjects, removeTestUsers } = await import('./e2e-cleanup.mjs')
+  const sb = createClient(API, SERVICE, { auth: { autoRefreshToken: false, persistSession: false } })
+  const m = RUN.toString(16).padStart(10, '0').slice(-10)
+  const mk = async (role) => {
+    const email = `vgb-e2e-${m}-${role}@example.invalid`
+    const c = await call('POST', '/auth/v1/admin/users', { token: SERVICE, body: { email, password: PW, email_confirm: true, user_metadata: { role }, app_metadata: { e2e_marker: m } } })
+    const l = await call('POST', '/auth/v1/token?grant_type=password', { body: { email, password: PW } })   // 세션·새로고침 토큰 생성
+    if (c.status !== 200 || l.status !== 200) throw new Error(`시험 계정 준비 실패(${role}): ${c.status}/${l.status}`)
+    return { id: c.json.id, token: l.json.access_token }
+  }
+  const kE = await mk('employer'), kS = await mk('seeker')
+  const fx = spawnSync('psql', [DB, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-v', `employer_id=${kE.id}`, '-f', 'supabase/tests/baseline/isolated_stack_fixture.sql'], { encoding: 'utf8' })
+  const kJob = Number(fx.stdout.split('\n').find((l) => /^\d+$/.test(l)))
+  sql(`alter table public.local_jobs disable trigger user; update public.local_jobs set company = 'VGB-E2E ${m}', images = '["k1-${m}.png"]'::jsonb where id = ${kJob}; alter table public.local_jobs enable trigger user;`)
+  const ap = await call('POST', '/rest/v1/applications', { token: kS.token, body: { job_id: kJob, seeker_id: kS.id, employer_id: kE.id, job_title: TITLE, company: 'VGB-E2E ' + m, seeker_name: 'E2E', seeker_phone: '0900000000' } })
+  const th = await call('POST', '/rest/v1/message_threads', { token: kS.token, headers: { prefer: 'return=representation' }, body: { job_id: kJob, seeker_id: kS.id, employer_id: kE.id, job_title: TITLE, company: 'VGB-E2E ' + m, seeker_name: 'E2E' } })
+  const kThread = th.json?.[0]?.id
+  const msg = kThread ? await call('POST', '/rest/v1/messages', { token: kS.token, body: { thread_id: kThread, from_role: 'seeker', body: 'e2e cleanup' } }) : { status: 0 }
+  const iv = await call('POST', '/rest/v1/interviews', { token: kE.token, body: { job_id: kJob, seeker_id: kS.id, employer_id: kE.id, job_title: TITLE, company: 'VGB-E2E ' + m, seeker_name: 'E2E', datetime: new Date(Date.now() + 86400000).toISOString(), location: 'x', notes: 'e2e', status: 'pending' } })
+  rec('W1', '시험 계정·공고·지원·대화·메시지·면접을 실제 스택(GoTrue·PostgREST)으로 준비', Number.isInteger(kJob) && ap.status === 201 && !!kThread && msg.status === 201 && iv.status === 201, `공고 ${kJob} 지원 ${ap.status} ${ap.code} ${ap.msg} / 대화 ${th.status} ${th.code} / 메시지 ${msg.status} / 면접 ${iv.status} ${iv.code}`)
+  // 저장소 파일(실제 Storage): 지원 시 CV 사진 스냅샷 경로·공고 사진
+  for (const b of ['cv-photos', 'job-images']) { const { error } = await sb.storage.createBucket(b, { public: b === 'job-images' }); if (error && !/exist/i.test(error.message)) throw new Error(`버킷 준비 실패 ${b}: ${error.message}`) }
+  const snapPath = `applications/${kJob}/${kS.id}/photo.png`
+  const up1 = await sb.storage.from('cv-photos').upload(snapPath, new Uint8Array([137, 80, 78, 71]), { contentType: 'image/png', upsert: true })
+  const up2 = await sb.storage.from('job-images').upload(`k1-${m}.png`, new Uint8Array([137, 80, 78, 71]), { contentType: 'image/png', upsert: true })
+  sql(`update public.applications set cv_photo_snapshot_path = '${snapPath}' where job_id = ${kJob} and seeker_id = '${kS.id}'`)
+  rec('W2', '시험 저장소 파일 2개를 실제 Storage에 올림(CV 스냅샷·공고 사진)', !up1.error && !up2.error, `${up1.error?.message ?? ''} ${up2.error?.message ?? ''}`.trim())
+  const authRows = (ids) => sql(`select (select count(*) from auth.identities where user_id in (${ids})) || '/' || (select count(*) from auth.sessions where user_id in (${ids})) || '/' || (select count(*) from auth.refresh_tokens where user_id::text in (${ids}))`)
+  const idList = [kE.id, kS.id].map((x) => `'${x}'`).join(',')
+  const before = authRows(idList)
+  rec('W3', '정리 전: 인증 내부 표(identities·sessions·refresh_tokens)에 시험 계정 행이 실제로 있음', before.split('/').every((n) => Number(n) > 0), before)
+  // 실제 이용자 역할: 보존돼야 하는 저장소 파일 1개와 전표 스냅샷(시험 계정·시험 공고 행 제외, 실제 역할의 모든 관련 표)
+  const realFile = `real-${m}.png`
+  await sb.storage.from('job-images').upload(realFile, new Uint8Array([137, 80, 78, 71]), { contentType: 'image/png', upsert: true })
+  const realSnap = () => sql(`select (select count(*) from auth.users where id in ('${users.employer.id}', '${users.seeker.id}')) || '/' || (select count(*) from public.local_jobs where id = ${jobId}) || '/' || (select count(*) from public.applications where id not in (select id from public.applications where job_id = ${kJob})) || '/' || (select count(*) from public.message_threads where job_id <> ${kJob}) || '/' || (select count(*) from public.interviews where job_id <> ${kJob}) || '/' || (select count(*) from public.messages where thread_id::text <> '${kThread ?? ''}') || '/' || (select count(*) from public.admin_audit_logs) || '/' || (select count(*) from public.job_alert_notifications) || '/' || (select count(*) from storage.objects where bucket_id = 'job-images' and name = '${realFile}') || '/' || (select count(*) from auth.identities where user_id in ('${users.employer.id}', '${users.seeker.id}')) || '/' || (select count(*) from auth.sessions where user_id in ('${users.employer.id}', '${users.seeker.id}'))`)
+  const realBefore = realSnap()
+  const runSequence = async () => {
+    const out = sql(storagePlanSql(m)).split('\n').filter(Boolean).map((l) => l.split('|'))
+    const rows = out.map(([bucket, name, ok]) => ({ bucket, name, ok: ok === 't' }))
+    console.log('저장소 계획(정리 전 기록):', JSON.stringify(rows.map((r) => `${r.bucket}/${r.name}`)))
+    await removeStorageObjects(sb, rows)
+    const cl = spawnSync('psql', [DB, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { input: cleanupSql(m, { deleteUsers: false }), encoding: 'utf8' })
+    if (cl.status !== 0) throw new Error('정리 SQL 실패: ' + (cl.stderr.match(/ERROR:.*/) || [''])[0])
+    return rows
+  }
+  const planRows = sql(storagePlanSql(m)).split('\n').filter(Boolean).map((l) => l.split('|')).map(([bucket, name, ok]) => ({ bucket, name, ok: ok === 't' }))
+  rec('W4', '정리 전 저장소 경로 계획이 시험 파일 2개만 가리키고 모두 소유 검증 통과(ok)', planRows.length === 2 && planRows.every((r) => r.ok) && planRows.some((r) => r.name === snapPath) && planRows.some((r) => r.name === `k1-${m}.png`), JSON.stringify(planRows.map((r) => `${r.bucket}/${r.name}:${r.ok}`)))
+  // W9 실제 스택에서 소유권 중단: 실제 이용자(users.seeker)가 시험 공고에 지원해 둔 상태면 정리 SQL은 중단·전체 취소되어야 한다(삭제 0건). 지원 행을 치우면 정상 정리.
+  const mixed = await call('POST', '/rest/v1/applications', { token: users.seeker.token, body: { job_id: kJob, seeker_id: users.seeker.id, employer_id: kE.id, job_title: TITLE, company: 'VGB-E2E ' + m, seeker_name: 'E2E', seeker_phone: '0900000000' } })
+  const countsNow = () => sql(`select (select count(*) from public.local_jobs where id = ${kJob}) || '/' || (select count(*) from public.applications where job_id = ${kJob}) || '/' || (select count(*) from public.message_threads where job_id = ${kJob}) || '/' || (select count(*) from public.interviews where job_id = ${kJob}) || '/' || (select count(*) from auth.users where id in (${idList}))`)
+  const beforeAbort = countsNow()
+  const abortRun = spawnSync('psql', [DB, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { input: cleanupSql(m, { deleteUsers: false }), encoding: 'utf8' })
+  rec('W9', '실제 이용자가 시험 공고에 지원해 둔 상태에서는 정리가 소유권 검사로 중단되고 아무것도 지워지지 않음(전체 취소)', mixed.status === 201 && abortRun.status !== 0 && /시험 계정이 아닌 이용자/.test(abortRun.stderr) && countsNow() === beforeAbort, `지원 ${mixed.status} / 중단 ${abortRun.status !== 0} / 개수 ${beforeAbort} → ${countsNow()}`)
+  sql(`delete from public.applications where seeker_id = '${users.seeker.id}' and job_id = ${kJob}`)
+  // 부분 실패 모사: 첫 호출에서 계정 삭제를 한 명만 하고 끝났다고 가정 → 같은 순서를 다시 호출해도 안전하게 끝나야 한다
+  const rows1 = await runSequence()
+  rec('W5', '저장소 파일 삭제 → 공개 데이터 정리 SQL(단일 트랜잭션, 계정 제외)이 오류 없이 끝남', rows1.length === 2, `파일 ${rows1.length}개`)
+  await sb.auth.admin.deleteUser(kE.id)   // 계정 삭제 도중 중단된 상태(고용주만 삭제)
+  const rows2 = await runSequence()       // 재실행: 계획은 비어 있고(이미 지움) SQL은 통과
+  await removeTestUsers(sb, [kE.id, kS.id])   // 이미 없는 계정은 건너뛰고 나머지를 삭제, 조회로 잔존 0 확인
+  const left = sql(`select (select count(*) from auth.users where id in (${idList})) || '/' || (select count(*) from public.local_jobs where id = ${kJob}) || '/' || (select count(*) from public.applications where job_id = ${kJob}) || '/' || (select count(*) from public.message_threads where job_id = ${kJob}) || '/' || (select count(*) from public.interviews where job_id = ${kJob}) || '/' || (select count(*) from public.messages where thread_id::text = '${kThread ?? ''}') || '/' || (select count(*) from storage.objects where (bucket_id = 'cv-photos' and name = '${snapPath}') or (bucket_id = 'job-images' and name = 'k1-${m}.png'))`)
+  rec('W6', '정리 뒤 계정·공고·지원·대화·면접·메시지·저장소 파일 잔존 0(부분 실패 뒤 재실행 포함, 재실행 계획 비어 있음)', left.split('/').every((n) => Number(n) === 0) && rows2.length === 0, `${left} / 재실행 계획 ${rows2.length}`)
+  rec('W7', '정리 뒤 인증 내부 표(identities·sessions·refresh_tokens)에도 시험 계정 행 0', authRows(idList).split('/').every((n) => Number(n) === 0), authRows(idList))
+  const realAfter = realSnap()
+  rec('W8', '실제 이용자 역할 데이터(계정·고정 공고·지원·대화·면접·메시지·감사 기록·알림·저장소 파일·인증 내부 표)는 그대로', realAfter === realBefore, `${realBefore} → ${realAfter}`)
+  await sb.storage.from('job-images').remove([realFile])
+} catch (e) { rec('W0', '시험 데이터 정리 경로(실제 스택)', false, String(e.message).split('\n')[0]) }
 
 const failed = results.filter((r) => r.pass === false)
 writeFileSync(`${SHOTS}/result.json`, JSON.stringify(results, null, 1))

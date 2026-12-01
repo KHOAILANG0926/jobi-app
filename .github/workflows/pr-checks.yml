@@ -34,6 +34,8 @@ jobs:
           # #648: 최신 PR 설명·커밋 작성자를 읽는다(읽기만)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-pr-ready.mjs
+      - name: 정책 색인 시험 (정책 → 코드·시험·결정 이력·작업 큐 연결 무결성, 판정 코드 변경은 회귀 시험 필수, 일반 개발은 비차단)
+        run: node scripts/ci/policy-registry.test.mjs
       - name: 정확한 migration 승인 회귀 검사
         run: node scripts/approved-migrations.test.mjs
       - name: 기존 규정 위반 변경 차단
@@ -46,6 +48,8 @@ jobs:
         run: node scripts/layout/brand-name-check.mjs
       - name: 결정 문서 Lee 승인 장치 자체 시험
         run: node scripts/decision-approval-gate.test.mjs
+      - name: 앱 화면 구조 점검 차단 시험(대표 2026-11-29)
+        run: node scripts/ops/app-structure.test.mjs
       - name: Lee 승인 판정 실제 호출 경로 시험(리뷰 여러 쪽·작성자 인자, S4-4)
         run: node scripts/decision-approval-callpath.test.mjs
       - name: 병합 조건 검사(approval-gate) 판정 시험(S4 8단계)
@@ -119,6 +123,8 @@ jobs:
         run: node scripts/ops/run-sql-plan.test.mjs
       - name: 공고 등록 전 로고 확인 검사 시험 (Lee 2026-11-03)
         run: node scripts/ops/logo-check.test.mjs
+      - name: 운영 검사 그림 요청 생략 판정 시험 (그림만 건너뛰고 지도·API·DB는 받음, 사용량 정리)
+        run: node scripts/ops/skip-images.test.mjs
       - name: 사진 처리 완료·미완료 판정 회귀
         run: |
           node scripts/ops/photo-process.test.mjs
@@ -153,7 +159,7 @@ jobs:
           python -I scripts/ops/test_vps_crawl_schedule_diag.py
           python crawler/test_job_posting_policy.py
           python crawler/test_job_quality.py
-          python -m py_compile crawler/job_posting_policy.py crawler/job_quality.py crawler/crawl_topcv.py crawler/crawl_facebook.py crawler/reclassify_db.py scripts/research/bn_apply_chotot_rest.py
+          python -m py_compile crawler/job_posting_policy.py crawler/job_quality.py crawler/crawl_topcv.py crawler/crawl_facebook.py scripts/research/bn_apply_chotot_rest.py
           python -m py_compile crawler/reprocess_queue.py crawler/finalize_reprocess_queue.py crawler/refresh_facebook_existing.py
           node --check src/lib/jobPostingPolicy.mjs
           node --check crawler/reclassify_node.mjs

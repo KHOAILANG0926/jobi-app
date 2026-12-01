@@ -1239,6 +1239,13 @@ def test_extract_phones_only_real_vietnam_mobile_numbers() -> None:
         assert extract_phones(bad) == [], bad
     for good in ("0987 654 321", "0901.234.567", "0388-123-456", "0566123456", "0777123456", "0812345678"):
         assert extract_phones(good) == [good.replace(" ", "").replace(".", "").replace("-", "")], good
+    # 실제 공고 정답지 회귀(Lee 2026-11-29, 번호는 같은 모양의 가짜 값): 점으로 나눈 휴대폰·11자리 유선이 " - "·"/"로 이어진 줄에서 모두 읽힌다.
+    # 예전엔 구분자를 먼저 지워 이웃한 번호가 한 덩어리가 되어 휴대폰까지 둘 다 버려졌고, 유선(02x…)은 아예 읽히지 않았다.
+    assert extract_phones("Liên hệ: 091.234.5678 - 023.912.34567 - 0922.333.444") == ["0912345678", "02391234567", "0922333444"]
+    assert extract_phones("0912 345 678 / 028.3456.7890") == ["0912345678", "02834567890"]
+    assert extract_phones("(Mr Nam) 024 3825 1234") == ["02438251234"]
+    for bad in ("02111111111", "0211111111", "0901234567890", "Lương 15.000.000 - 20.000.000"):
+        assert extract_phones(bad) == [], bad
 
 
 def test_deadline_day_is_open_like_the_screen_and_db() -> None:
@@ -1269,6 +1276,18 @@ def test_contact_needs_enough_digits_like_the_db_gate() -> None:
     assert_equal(len(CRITERIA["required_fields"]), 9, "the confirmed nine required fields")
 
 
+def test_email_counts_as_public_contact_but_not_as_phone_zalo_test_criterion() -> None:
+    """Lee 2026-11-30: 전체 채용공고 연락처 인정 기준 = 전화·Zalo 8자리 또는 원문 이메일. 연락처 확보 시험의 기준(has_enough_contact)은 전화·Zalo 그대로."""
+    from job_criteria import has_email_contact, has_enough_contact
+    from job_quality import has_application_path
+    text = "Cần tuyển công nhân. Gửi hồ sơ về tuyendung@congty-abc.com.vn hoặc gọi sau"
+    assert has_email_contact(text) and has_email_contact("", "HR@Example.COM")
+    assert not has_email_contact("abc@", "@xyz.com", "email: không có", "a@b", None, "")
+    assert not has_enough_contact("tuyendung@congty-abc.com.vn", ""), "전화·Zalo 시험 기준은 이메일을 세지 않는다"
+    assert has_application_path("", "", "", source_page_valid=False, has_apply_affordance=False, contact_text=text)
+    assert not has_application_path("", "", "", source_page_valid=False, has_apply_affordance=False, contact_text="liên hệ trực tiếp")
+
+
 def main() -> int:
     tests = [
         test_classifier, test_quality_helpers, test_payload_validation,
@@ -1289,6 +1308,7 @@ def main() -> int:
         test_extract_phones_only_real_vietnam_mobile_numbers,
         test_deadline_day_is_open_like_the_screen_and_db,
         test_contact_needs_enough_digits_like_the_db_gate,
+        test_email_counts_as_public_contact_but_not_as_phone_zalo_test_criterion,
     ]
     for test in tests:
         test()

@@ -1,0 +1,905 @@
+{
+  "version": 1,
+  "note": "정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions다(이 파일은 그 정책을 코드·시험·결정 이력에 잇는 색인일 뿐 규칙 본문을 복사하지 않는다). 새 확정 정책은 같은 PR에서 여기에 한 줄을 더한다. status가 정상이 아니면 issue(기존 작업 큐 이슈 번호)가 있어야 하고, 구현·검증 전에는 정상으로 바꾸지 않는다. guarded 파일을 고치면 tests 중 하나도 같은 PR에서 바뀌어야 한다(회귀 시험 없이 판정 규칙을 덧대는 수정 차단). confirm=true인 정책의 guarded 판정 코드를 고친 PR은 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다(목록 표시가 아니라 실제 확인 기록). docs/decisions/ko의 결정 문서는 정책의 decisions(`결정 NNNN`) 또는 unindexed_decisions(사유)에 있어야 한다(새 결정 문서가 색인에서 빠지지 않게). exempt_sections는 기계로 검증할 수 없는 행동·보고 지침 절이다.",
+  "policies": [
+    {
+      "id": "P-LOC-ABSOLUTE",
+      "title": "지도 위치 절대 원칙 — 확정 좌표에만 핀, 대략 위치로 빈 핀 금지",
+      "doc": "CLAUDE.md",
+      "section": "지도 위치 절대 원칙",
+      "decisions": [
+        "Lee 2026-11-11",
+        "Lee 2026-11-23"
+      ],
+      "code": [
+        "src/lib/autoLocationResolver.ts",
+        "src/lib/directionsPlan.ts",
+        "src/lib/jobCoords.ts"
+      ],
+      "tests": [
+        "api/auto-location-runtime.test.ts",
+        "scripts/test-job-location-detail.mjs",
+        "src/lib/autoLocationResolver.test.ts",
+        "src/lib/directionsPlan.test.ts",
+        "src/lib/jobCoords.test.ts",
+        "src/lib/locationProcess.test.ts",
+        "src/lib/siteMemory.test.ts"
+      ],
+      "guarded": [
+        "src/lib/autoLocationResolver.ts",
+        {
+          "path": "src/lib/directionsPlan.ts",
+          "tests": [
+            "src/lib/directionsPlan.test.ts"
+          ]
+        },
+        {
+          "path": "src/lib/jobCoords.ts",
+          "tests": [
+            "src/lib/jobCoords.test.ts",
+            "scripts/test-job-location-detail.mjs"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "also_sections": [
+        "영구 운영 원칙"
+      ]
+    },
+    {
+      "id": "P-LOC-PRIORITY",
+      "title": "위치 확인 우선순위 Google → VietMap → Goong, Google 같은 이름 1곳은 추가 검증 없이 채택",
+      "doc": "CLAUDE.md",
+      "section": "위치 확인 우선순위",
+      "decisions": [
+        "Lee 2026-11-23"
+      ],
+      "code": [
+        "src/lib/autoLocationResolver.ts",
+        "src/lib/companyPlaceSearch.ts",
+        "api/_lib/auto-location-runtime.mjs"
+      ],
+      "tests": [
+        "api/auto-location-runtime.test.ts",
+        "src/lib/autoLocationResolver.test.ts",
+        "src/lib/companyPlaceSearch.test.ts",
+        "src/lib/googleQuotaCache.test.ts",
+        "src/lib/locationProcess.test.ts",
+        "src/lib/siteMemory.test.ts"
+      ],
+      "guarded": [
+        "src/lib/autoLocationResolver.ts",
+        "src/lib/companyPlaceSearch.ts"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "Google 위치",
+        "VietMap",
+        "Goong",
+        "위치 확인 우선순위",
+        "park_mismatch",
+        "no_core_name"
+      ],
+      "also_sections": [
+        "위치 못 찾을 때 Google 지도"
+      ],
+      "confirm": true
+    },
+    {
+      "id": "P-LOC-FIRST",
+      "title": "수집 첫 단계 = 위치 확인, 못 찾으면 공개 목록에 넣지 않고 보류함 보관·재확인",
+      "doc": "CLAUDE.md",
+      "section": "수집 첫 단계 = 위치 확인",
+      "decisions": [
+        "Lee 2026-11-06",
+        "Lee 2026-11-09"
+      ],
+      "code": [
+        "crawler/ingest_gateway.py",
+        "api/_lib/auto-location-runtime.mjs"
+      ],
+      "tests": [
+        "crawler/test_ingest_gateway.py",
+        "crawler/test_*"
+      ],
+      "guarded": [
+        "crawler/ingest_gateway.py"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "location-hold",
+        "보류함",
+        "precheck",
+        "위치 확인 첫"
+      ],
+      "confirm": true
+    },
+    {
+      "id": "P-LOC-REUSE",
+      "title": "확정 위치·사업장 위치 기억 재사용, 외부 API 중복 호출 최소화",
+      "doc": "CLAUDE.md",
+      "section": "데이터 축적·재사용 원칙",
+      "decisions": [
+        "Lee 2026-11-26",
+        "Lee 2026-11-27"
+      ],
+      "code": [
+        "src/lib/autoLocationResolver.ts",
+        "api/_lib/auto-location-runtime.mjs"
+      ],
+      "tests": [
+        "api/auto-location-runtime.test.ts",
+        "src/lib/autoLocationResolver.test.ts",
+        "src/lib/googleQuotaCache.test.ts",
+        "src/lib/locationProcess.test.ts",
+        "src/lib/siteMemory.test.ts"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "also_sections": [
+        "공고 위치 확인 프로세스"
+      ]
+    },
+    {
+      "id": "P-BRANCH",
+      "title": "공고 단위 = (원문 글, 물리적 지점), 같은 공고 판정은 원본 식별자+위치 식별자 쌍",
+      "doc": "CLAUDE.md",
+      "section": "지점별 독립 공고",
+      "decisions": [
+        "Lee 2026-11-23"
+      ],
+      "code": [
+        "crawler/ingest_gateway.py",
+        "crawler/crawl_topcv.py",
+        "supabase/migrations/20261124000000_branch_job_identity.sql"
+      ],
+      "tests": [
+        "supabase/tests/branch_job_identity.pglite.test.mjs",
+        "crawler/test_ingest_gateway.py",
+        "crawler/test_*"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "지점",
+        "branch",
+        "같은 제목"
+      ]
+    },
+    {
+      "id": "P-COMPANY",
+      "title": "회사 이름 규정 — 원문 읽기 한 곳, 없으면 수집 안 함, 소개소는 소개소 이름·agency 표시",
+      "doc": "CLAUDE.md",
+      "section": "수집 첫 단계 = 위치 확인",
+      "decisions": [
+        "Lee 2026-11-07",
+        "Lee 2026-11-17",
+        "Lee 2026-11-30",
+        "결정 0007"
+      ],
+      "code": [
+        "src/lib/companyReader.ts",
+        "src/lib/locationPrecheck.ts",
+        "crawler/ingest_gateway.py"
+      ],
+      "tests": [
+        "src/lib/companyReader.test.ts",
+        "crawler/test_ingest_gateway.py",
+        "crawler/test_*"
+      ],
+      "guarded": [
+        "src/lib/companyReader.ts"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "회사 이름",
+        "company_unconfirmed",
+        "소개소",
+        "도급",
+        "agency"
+      ],
+      "confirm": true
+    },
+    {
+      "id": "P-HOLD-LIFECYCLE",
+      "title": "보류 수명주기 — 인식 실패는 보존, 명백한 부적합·위치 못 찾음 한도만 종결, 줄은 지우지 않음",
+      "doc": "CLAUDE.md",
+      "section": "공고 수집 소스 규칙",
+      "decisions": [
+        "Lee 2026-11-09",
+        "Lee 2026-11-22",
+        "Lee 2026-11-30"
+      ],
+      "code": [
+        "crawler/ingest_gateway.py"
+      ],
+      "tests": [
+        "crawler/test_ingest_gateway.py",
+        "crawler/test_*"
+      ],
+      "guarded": [
+        "crawler/ingest_gateway.py"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "보류",
+        "rejected",
+        "unfound",
+        "retry_held"
+      ],
+      "confirm": true
+    },
+    {
+      "id": "P-CONTACT",
+      "title": "공개 기준 연락처 = 전화·Zalo 숫자 8자리, 읽기 검증 4단계",
+      "doc": "CLAUDE.md",
+      "section": "공고 수집 소스 규칙",
+      "decisions": [
+        "Lee 2026-11-22",
+        "Lee 2026-11-29",
+        "Lee 2026-11-30"
+      ],
+      "code": [
+        "crawler/crawl_facebook.py",
+        "crawler/crawl_topcv.py",
+        "crawler/job_criteria.py",
+        "crawler/job_quality.py",
+        "policy/job-criteria.json",
+        "supabase/migrations/20261130100000_publish_gate_email.sql"
+      ],
+      "tests": [
+        "crawler/test_*",
+        "crawler/test_facebook_quality.py",
+        "crawler/test_job_quality.py",
+        "src/lib/jobCriteria.test.ts",
+        "supabase/tests/publish_gate_email.local.sql"
+      ],
+      "guarded": [
+        "crawler/job_quality.py"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "연락처",
+        "Zalo",
+        "extract_phones",
+        "8자리"
+      ],
+      "confirm": true
+    },
+    {
+      "id": "P-CONTACT-HOLD",
+      "title": "연락처 미기재·인식 실패 공고는 영구 제외하지 않고 보류함 review에 원문과 보존",
+      "doc": "CLAUDE.md",
+      "section": "공고 수집 소스 규칙",
+      "decisions": [
+        "Lee 2026-11-22"
+      ],
+      "code": [
+        "crawler/crawl_facebook.py",
+        "crawler/crawl_topcv.py",
+        "crawler/job_posting_policy.py"
+      ],
+      "tests": [
+        "crawler/test_facebook_quality.py",
+        "crawler/test_job_error_isolation.py",
+        "crawler/test_job_posting_policy.py"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "연락처 미기재",
+        "review 보류"
+      ]
+    },
+    {
+      "id": "P-SOURCE-ORDER",
+      "title": "수집 소스 순서 Muaban → Chợ Tốt → Facebook → Vieclam24h → TopCV",
+      "doc": "CLAUDE.md",
+      "section": "공고 수집 소스 규칙",
+      "decisions": [
+        "2026-10-07 사용자 지시"
+      ],
+      "code": [
+        "crawler/chotot_probe.py",
+        "crawler/muaban_probe.py"
+      ],
+      "tests": [
+        "crawler/test_marketplace_parse.py"
+      ],
+      "guarded": [],
+      "status": "부분",
+      "issue": 701,
+      "gap": "Muaban은 로그인 필요, Chợ Tốt는 현재 접근 환경·공개 연락처 기준에서 부적합으로 기록(2026-11-29 시험) — 저장 경로 없음, Facebook은 계정 정상화 대기",
+      "keywords": [
+        "Muaban",
+        "Chợ Tốt",
+        "수집 소스"
+      ]
+    },
+    {
+      "id": "P-ORIGIN-LINK",
+      "title": "경쟁 채용사이트 원문 URL을 브라우저로 노출하지 않음",
+      "doc": "CLAUDE.md",
+      "section": "원본 채용사이트 연결 금지",
+      "decisions": [
+        "2026-09-30 사용자 지시"
+      ],
+      "code": [
+        "scripts/check-repository-policy.mjs",
+        "supabase/migrations/20261116090000_local_jobs_reprivate_columns.sql"
+      ],
+      "tests": [
+        "supabase/tests/local_jobs_reprivate_columns.local.sql",
+        "scripts/check-pr-ready.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-OCCUPATION",
+      "title": "등록 전 직업분류 확인 — 공식 코드·원문 근거, 공단 공장·가게 예외",
+      "doc": "CLAUDE.md",
+      "section": "공고 등록 전 직업분류 확인",
+      "decisions": [
+        "Lee 2026-10-17",
+        "Lee 2026-11-01",
+        "결정 0005"
+      ],
+      "code": [
+        "crawler/occupation_classifier.py",
+        "src/lib/businessType.ts"
+      ],
+      "tests": [
+        "supabase/tests/occupation_publication.pglite.test.mjs",
+        "src/lib/businessType.test.ts"
+      ],
+      "guarded": [
+        "src/lib/businessType.ts"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "직업분류",
+        "occupation"
+      ],
+      "confirm": true
+    },
+    {
+      "id": "P-PUBLISH-GATE",
+      "title": "DB 공개 게이트 R2b·R8 — 연락처·분류·근거 누락은 비공개",
+      "doc": "CLAUDE.md",
+      "section": "공고 등록 전 직업분류 확인",
+      "decisions": [
+        "Lee 2026-10-17"
+      ],
+      "code": [
+        "supabase/migrations/20261101190000_db_publish_gate.sql"
+      ],
+      "tests": [
+        "supabase/tests/db_publish_gate.local.sql"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-SALARY-ROLES",
+      "title": "복수 직무 급여는 직무별로 표시하고 숫자를 합치지 않음",
+      "doc": "CLAUDE.md",
+      "section": "Lee 제공 공고·지원 결정 우선",
+      "decisions": [
+        "Lee 2026-10-28",
+        "Lee 2026-11-04"
+      ],
+      "code": [
+        "src/lib/jobRolePresentation.ts"
+      ],
+      "tests": [
+        "src/lib/jobRolePresentation.test.ts"
+      ],
+      "guarded": [
+        "src/lib/jobRolePresentation.ts"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "급여",
+        "직무별"
+      ],
+      "confirm": true
+    },
+    {
+      "id": "P-FRAME",
+      "title": "승인된 공고 카드·상세 틀 보존",
+      "doc": "CLAUDE.md",
+      "section": "승인된 공고 틀 보존",
+      "decisions": [
+        "2026-10-16 사용자 지시"
+      ],
+      "code": [
+        "src/pages/JobDetail.tsx",
+        "src/components/JobCard.tsx",
+        "src/pages/Home.tsx",
+        "src/components/JobVietMap.tsx"
+      ],
+      "tests": [
+        "scripts/test-job-card-layout.mjs",
+        "scripts/test-jobcard-integrity.mjs",
+        "scripts/ops/app-smoke.mjs",
+        "scripts/test-job-location-detail.mjs",
+        "src/lib/jobCoords.test.ts",
+        "src/lib/jobDetailSections.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/pages/JobDetail.tsx",
+          "tests": [
+            "src/lib/jobDetailSections.test.ts",
+            "src/lib/jobCoords.test.ts",
+            "scripts/layout/*",
+            "scripts/test-job-location-detail.mjs"
+          ]
+        },
+        {
+          "path": "src/components/JobCard.tsx",
+          "tests": [
+            "scripts/test-job-card-layout.mjs",
+            "scripts/test-jobcard-integrity.mjs",
+            "scripts/ops/app-smoke.mjs"
+          ]
+        },
+        {
+          "path": "src/pages/Home.tsx",
+          "tests": [
+            "scripts/test-job-card-layout.mjs",
+            "scripts/test-jobcard-integrity.mjs",
+            "scripts/ops/app-smoke.mjs"
+          ]
+        },
+        {
+          "path": "src/components/JobVietMap.tsx",
+          "tests": [
+            "src/lib/jobCoords.test.ts",
+            "scripts/test-job-location-detail.mjs",
+            "src/lib/map*.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "also_sections": [
+        "최신 상세 틀 디자인"
+      ]
+    },
+    {
+      "id": "P-DEPLOY",
+      "title": "배포 강제 DR1~DR7 — 운영 배포·화면 검사 통과 전 완료 금지",
+      "doc": "CLAUDE.md",
+      "section": "배포 강제 규칙 DR1~DR7",
+      "decisions": [
+        "2026-10-15 사용자 지시"
+      ],
+      "code": [
+        ".github/workflows/deploy-verify.yml"
+      ],
+      "tests": [],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-DB-DIRECT",
+      "title": "운영 DB 직접 접근 금지 — migration PR → 봇 병합 → 자동 적용만",
+      "doc": "CLAUDE.md",
+      "section": "운영 DB 직접 접근 금지",
+      "decisions": [
+        "Lee 2026-10-27",
+        "결정 0002"
+      ],
+      "code": [
+        ".github/workflows/migrations-apply.yml"
+      ],
+      "tests": [],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-DETAIL-LAYOUT",
+      "title": "공고 상세 구성 확정 — 4개 구분·필수 9개·상세요강 원문 그대로",
+      "doc": "CLAUDE.md",
+      "section": "공고 상세페이지 구성·공고 작성 체크리스트 최종 확정",
+      "decisions": [
+        "Lee 2026-10-30",
+        "Lee 2026-11-04"
+      ],
+      "code": [
+        "src/lib/jobDescriptionBuild.ts",
+        "src/lib/jobDetailSections.ts"
+      ],
+      "tests": [
+        "src/lib/jobDescriptionBuild.test.ts",
+        "src/lib/jobDetailSections.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/jobDetailSections.ts",
+          "tests": [
+            "src/lib/jobDetailSections.test.ts"
+          ]
+        },
+        "src/lib/jobDescriptionBuild.ts"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "상세페이지",
+        "상세요강"
+      ]
+    },
+    {
+      "id": "P-LOC-WRITER",
+      "title": "위치 원본 job_work_locations 한 곳 — 쓰기는 DB 함수만, 관리자 확정 보호",
+      "doc": "CLAUDE.md",
+      "section": "위치 원본·쓰기·시험 규칙",
+      "decisions": [
+        "Lee 2026-10-26"
+      ],
+      "code": [
+        "api/_lib/auto-location-runtime.mjs"
+      ],
+      "tests": [
+        "supabase/tests/location_approval_guard.pglite.test.mjs",
+        "supabase/tests/job_location_approvals.pglite.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-LOGO",
+      "title": "대표 이미지 순서 브랜드 로고 → 공고 사진 → 사이트 아이콘 → 업종 공용 사진, 공장은 브랜드 아님",
+      "doc": "CLAUDE.md",
+      "section": "공고 로고",
+      "decisions": [
+        "Lee 2026-11-03",
+        "Lee 2026-11-07"
+      ],
+      "code": [
+        "src/lib/brandLogo.ts",
+        "src/lib/companyLogo.ts",
+        "src/lib/cardPhoto.ts"
+      ],
+      "tests": [
+        "src/lib/brandLogo.test.ts",
+        "src/lib/companyLogo.test.ts",
+        "src/lib/representativePhoto.test.ts"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "로고",
+        "대표 이미지"
+      ]
+    },
+    {
+      "id": "P-PHOTO-VERIFY",
+      "title": "사진 처리 완료 판정 — 등록·CI 성공과 별개, 운영 상세 PC·모바일 실제 로딩 확인",
+      "doc": "CLAUDE.md",
+      "section": "사진 처리 완료 판정",
+      "decisions": [
+        "Lee 2026-11-05"
+      ],
+      "code": [
+        "scripts/ops/photo-process-verify.mjs"
+      ],
+      "tests": [
+        "scripts/check-pr-ready.test.mjs"
+      ],
+      "guarded": [],
+      "status": "부분",
+      "issue": 701,
+      "gap": "완료 주장 경로(ingest-sql·공고 JSON PR)에만 연결 — 모든 DB·API 등록 경로에 자동 이미지 저장·동기 차단은 없음(CLAUDE.md도 확대 보고 금지로 명시)"
+    },
+    {
+      "id": "P-APP-DESIGN",
+      "title": "앱 화면 변경은 대표의 Preview 확인·현재 커밋 Approve, 구조·정보·레이아웃 오류 자동 검사",
+      "doc": "CLAUDE.md",
+      "section": "앱 디자인 변경과 완료 판정",
+      "decisions": [
+        "Lee 2026-11-29"
+      ],
+      "code": [
+        "scripts/decision-approval-gate.mjs",
+        "scripts/ops/app-structure.mjs",
+        "scripts/ops/app-smoke.mjs"
+      ],
+      "tests": [
+        "scripts/decision-approval-gate.test.mjs",
+        "scripts/ops/app-structure.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "앱 화면",
+        "앱 디자인"
+      ]
+    },
+    {
+      "id": "P-APPROVAL-GATE",
+      "title": "자동 병합과 수동 Approve 구분 — 판정은 decision-approval-gate 한 곳",
+      "doc": "CLAUDE.md",
+      "section": "승인 대상 판정",
+      "decisions": [
+        "Lee 2026-11-23",
+        "결정 0003"
+      ],
+      "code": [
+        "scripts/decision-approval-gate.mjs",
+        "scripts/ci/protected-paths.mjs"
+      ],
+      "tests": [
+        "scripts/decision-approval-gate.test.mjs",
+        "scripts/check-approval-scope.test.mjs"
+      ],
+      "guarded": [
+        "scripts/decision-approval-gate.mjs"
+      ],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-KOREA-SPLIT",
+      "title": "한국 일자리 모듈 분리 — korea_ 전용 구조·한국 화면 분리 회귀 시험",
+      "doc": "CLAUDE.md",
+      "section": "한국 일자리 모듈 분리 규칙",
+      "decisions": [
+        "2026-10-01 사용자 지시"
+      ],
+      "code": [
+        "src/pages/KoreaJobDetail.tsx",
+        "src/lib/koreaJobFormat.ts"
+      ],
+      "tests": [
+        "src/lib/koreaJobFormat.test.ts",
+        "src/lib/korea*.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/pages/KoreaJobDetail.tsx",
+          "tests": [
+            "src/lib/korea*.test.ts",
+            "src/pages/*orea*.test.*"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "korea_",
+        "한국 일자리"
+      ]
+    },
+    {
+      "id": "P-STATUS-INTEGRITY",
+      "title": "STATUS 보고 위조 방지 — STATUS.md·scripts/status 직접 수정 금지, 보고에 근거 표시",
+      "doc": "CLAUDE.md",
+      "section": "보고 검증 규정",
+      "decisions": [
+        "2026-10-11 사용자 지시"
+      ],
+      "code": [
+        "scripts/check-repository-policy.mjs"
+      ],
+      "tests": [
+        "scripts/check-pr-ready.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-POLICY-INDEX",
+      "title": "확정 정책 색인 — 정책 ID를 코드·시험·결정·큐에 연결, 시험·확인 없이 고치지 않기, 새 정책·새 결정 문서의 색인 편입",
+      "doc": "CLAUDE.md",
+      "section": "확정 정책 색인",
+      "decisions": [
+        "Lee 2026-11-29",
+        "Lee 2026-11-30"
+      ],
+      "code": [
+        "scripts/ci/policy-registry.mjs",
+        "scripts/ci/policy-context.mjs",
+        "scripts/check-repository-policy.mjs"
+      ],
+      "tests": [
+        "scripts/ci/policy-registry.test.mjs",
+        "scripts/check-pr-ready.test.mjs"
+      ],
+      "guarded": [
+        {
+          "path": "scripts/ci/policy-registry.mjs",
+          "tests": [
+            "scripts/ci/policy-registry.test.mjs"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "정책 색인",
+        "policy-registry",
+        "확정 정책"
+      ]
+    },
+    {
+      "id": "P-RULE-PROTECT",
+      "title": "기존 확정 규정 변경·축소·우회는 대표 사전 승인 — AI가 승인을 대신 기록하지 않음",
+      "doc": "CLAUDE.md",
+      "section": "기존 확정 규정 보호",
+      "decisions": [
+        "Lee 2026-11-23"
+      ],
+      "code": [
+        "scripts/check-repository-policy.mjs",
+        "scripts/decision-approval-gate.mjs"
+      ],
+      "tests": [
+        "scripts/check-pr-ready.test.mjs",
+        "scripts/decision-approval-gate.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-AUTONOMY",
+      "title": "자율 완주 — 수정→검증→Draft PR→필수 검사→Ready까지, 대표 확인은 DB 전환 dry-run·최종 Approve 두 시점뿐",
+      "doc": "CLAUDE.md",
+      "section": "자율 완주 및 승인 게이트 원칙",
+      "decisions": [
+        "Lee 2026-11-23"
+      ],
+      "code": [
+        "scripts/check-pr-ready.mjs",
+        "scripts/decision-approval-gate.mjs"
+      ],
+      "tests": [
+        "scripts/check-pr-ready.test.mjs",
+        "scripts/decision-approval-gate.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    },
+    {
+      "id": "P-QUEUE",
+      "title": "작업 큐 — ai-task 이슈 자동 착수·운영 검사 성공 뒤 다음 1건·대표 결정 대기 항목은 막지 않음",
+      "doc": "CLAUDE.md",
+      "section": "기능 그룹 단위 작업 운영",
+      "decisions": [
+        "Lee 2026-11-25",
+        "Lee 2026-11-27"
+      ],
+      "code": [
+        ".github/workflows/claude-auto.yml",
+        "scripts/ci/deploy-success-pickup.sh"
+      ],
+      "tests": [
+        "scripts/ci/automerge-recovery.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "ai-task",
+        "작업 큐",
+        "task-pickup"
+      ]
+    },
+    {
+      "id": "P-AI-TEAM",
+      "title": "AI 팀 운영 — Claude 개발·Codex 검사관(선택 의견)·결과 게시는 검증하는 게시 잡만, 병합 조건은 approval-gate 하나",
+      "doc": "CLAUDE.md",
+      "section": "AI 팀 운영",
+      "decisions": [
+        "Lee 2026-11-08",
+        "Lee 2026-11-21",
+        "결정 0001"
+      ],
+      "code": [
+        "scripts/ci/claude-publish.mjs",
+        ".github/workflows/claude-auto.yml",
+        "scripts/codex-review-gate.mjs"
+      ],
+      "tests": [
+        "scripts/ci/claude-publish.test.mjs",
+        "scripts/ci/bot-required-checks.test.mjs",
+        "scripts/codex-review-gate.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "Codex",
+        "claude-publish",
+        "게시 잡"
+      ]
+    },
+    {
+      "id": "P-OWNERSHIP",
+      "title": "웹·앱·크롤링 담당 영역과 공통 코드 수정 책임 — 공통 오류는 공통 코드에서 한 번만, 검사 범위는 변경 영향 기준",
+      "doc": "CLAUDE.md",
+      "section": "웹·앱·크롤링 담당 영역",
+      "decisions": [
+        "Lee 2026-11-26"
+      ],
+      "code": [
+        "scripts/ci/change-impact.mjs",
+        "docs/architecture/lib-roles.md"
+      ],
+      "tests": [
+        "scripts/ci/change-impact.test.mjs"
+      ],
+      "guarded": [
+        "scripts/ci/change-impact.mjs"
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "change-impact",
+        "공통 코드"
+      ]
+    },
+    {
+      "id": "P-LEE-SOURCE",
+      "title": "Lee 제공 공고 출처·복수 직무 — Lee 확인 출처 인정, source_text 필수, 직무별 표시·합친 숫자 범위 금지",
+      "doc": "CLAUDE.md",
+      "section": "Lee 제공 공고·지원 결정 우선",
+      "decisions": [
+        "Lee 2026-10-28",
+        "결정 0006"
+      ],
+      "code": [
+        "supabase/migrations/20261028034009_lee_verified_sources.sql",
+        "src/lib/jobRolePresentation.ts"
+      ],
+      "tests": [
+        "supabase/tests/job_posting_rules.pglite.test.mjs",
+        "src/lib/jobRolePresentation.test.ts"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null
+    }
+  ],
+  "exempt_sections": [
+    "승인된 데모 운영 반영",
+    "대화 중 파일 생성 금지",
+    "진행 알림·화면 변경 프로세스",
+    "수평 전개 점검",
+    "규칙 우선순위·완료 조건·검증 반복 제한",
+    "우선 원칙",
+    "보고 형식",
+    "작업 기록",
+    "필수 작업 상태 규칙",
+    "작업 등급",
+    "여러 작업 환경",
+    "작업 브랜치·데모·Git 종료 게이트"
+  ],
+  "unindexed_decisions": {
+    "0004": "제안 상태 — 대표 확정 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)"
+  }
+}

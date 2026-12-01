@@ -25,7 +25,7 @@ export default function MiniMap({ jobs, areas }: { jobs: Job[]; areas: AppJobAre
             markers={data.markers} selectedId={null} initialViewport={viewport} cameraRequest={viewport}
             onSelect={() => navigate('/ban-do')} />
         </Suspense>
-        <Link to="/ban-do" className="app-minimap__veil" aria-label="Mở bản đồ việc làm"><span className="app-minimap__btn"><LocateFixed size={18} aria-hidden /></span></Link>
+        <Link to="/ban-do" className="app-minimap__veil" aria-label="Mở bản đồ việc làm"><span className="app-minimap__btn"><LocateFixed size={15} aria-hidden />Gần tôi</span></Link>
       </div>
     </section>
   )

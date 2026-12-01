@@ -26,8 +26,9 @@ except ImportError:
 load_dotenv(Path(__file__).parent / ".env")
 
 from job_quality import ascii_key, extract_phone, has_excluded_money_terms
+from pin_guard import same_location
 from job_posting_policy import evaluate_job_posting_policy, crawler_policy_errors
-from job_criteria import has_enough_contact, today_vn
+from job_criteria import has_email_contact, has_enough_contact, today_vn
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from occupation_classifier import occupation_fields
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
@@ -1237,7 +1238,8 @@ def parse_post(post: dict) -> dict:
     location = post["location"]
 
     phone = extract_phone(text)
-    zalo = extract_zalo(text) or phone  # Zalo 미표기 시 전화번호 공유
+    explicit_zalo = extract_zalo(text)  # 글에 적힌 Zalo만 contact_zalo로 저장(전화번호로 채우지 않음)
+    zalo = explicit_zalo or phone  # Zalo 미표기 시 전화번호 공유
     # Lee 2026-10-29(#5063 원인): 그룹 지역은 글에 그 이름이 있을 때만 쓴다. 그룹 이름만으로
     # 지역을 채우면 지도가 원문에 없는 성 중심에 핀을 찍는다. 글에 위치가 없으면 빈칸(관리자 위치 확정).
     # 원문 주소는 여기서 읽지 않는다(Lee 2026-11-07): 위치 확인 서버가 원문(source_text)에서 읽어 "주소, 지역"으로 돌려준다.
@@ -1256,6 +1258,7 @@ def parse_post(post: dict) -> dict:
         "location": region,
         "employer_phone": phone,
         "zalo": zalo,
+        "contact_zalo": explicit_zalo,  # DB 입구 칸(local_jobs.contact_zalo) — 전화 없이 Zalo만 있는 글의 연락처가 사라지지 않게(연락처 정책: 공개 기준 8자리)
         "description": f"[source:facebook] {text}",
         **source_fields("", text),  # 원문 근거 칸: 게시글 전문 그대로(요약·가공 없음)
         "category": category,
@@ -1313,21 +1316,36 @@ def body_tail_fingerprint(description: str) -> str | None:
 def filter_new_jobs(jobs: list[dict], existing_rows: list[dict]) -> list[dict]:
     """기존 facebook 행(title/company/description)과 겹치지 않는 공고만. 같은 실행 안의
     중복도 걸러낸다. 키: ① 제목+회사 ② 본문 지문 ③ 제목 뺀 본문 지문."""
-    seen_tc = {title_company_key(r) for r in existing_rows}
-    # 상세요강(description)은 등록 뒤 원문에서 다시 만들어지므로, 원문(source_text)이 있으면 그것으로도 지문을 만든다(#633).
-    bodies = [b for r in existing_rows for b in (r.get("description"), r.get("source_text")) if b]
-    seen_fp = {text_fingerprint(b) for b in bodies}
-    seen_tail = {body_tail_fingerprint(b) for b in bodies} - {None}
+    # 「지점별 독립 공고」: 키가 같아도 위치가 서로 다른 지점이면 같은 공고로 보지 않는다(pin_guard.same_location —
+    # 위치를 모르거나 지역만/상세 주소처럼 포함 관계면 예전처럼 같은 공고). 키마다 본 위치 목록을 쌓는다.
+    seen_tc: dict = {}
+    seen_fp: dict = {}
+    seen_tail: dict = {}
+
+    def seen(table: dict, key, location) -> bool:
+        return any(same_location(location, other) for other in table.get(key, ()))
+
+    for r in existing_rows:
+        loc = r.get("location")
+        seen_tc.setdefault(title_company_key(r), []).append(loc)
+        # 상세요강(description)은 등록 뒤 원문에서 다시 만들어지므로, 원문(source_text)이 있으면 그것으로도 지문을 만든다(#633).
+        for b in (r.get("description"), r.get("source_text")):
+            if b:
+                seen_fp.setdefault(text_fingerprint(b), []).append(loc)
+                t = body_tail_fingerprint(b)
+                if t:
+                    seen_tail.setdefault(t, []).append(loc)
     fresh = []
     for job in jobs:
         desc = job.get("description", "")
+        loc = job.get("branch_location") or job.get("location")
         tc, fp, tail = title_company_key(job), text_fingerprint(desc), body_tail_fingerprint(desc)
-        if tc in seen_tc or fp in seen_fp or (tail and tail in seen_tail):
+        if seen(seen_tc, tc, loc) or seen(seen_fp, fp, loc) or (tail and seen(seen_tail, tail, loc)):
             continue
-        seen_tc.add(tc)
-        seen_fp.add(fp)
+        seen_tc.setdefault(tc, []).append(loc)
+        seen_fp.setdefault(fp, []).append(loc)
         if tail:
-            seen_tail.add(tail)
+            seen_tail.setdefault(tail, []).append(loc)
         fresh.append(job)
     return fresh
 
@@ -1344,7 +1362,7 @@ def fetch_existing_facebook_rows(page_size: int = 1000) -> list[dict]:
     start = 0
     while True:
         res = supabase.table("local_jobs") \
-            .select("id,title,company,description,source_text,source_url") \
+            .select("id,title,company,location,description,source_text,source_url") \
             .eq("origin", "crawler") \
             .order("id") \
             .range(start, start + page_size - 1) \
@@ -1366,7 +1384,7 @@ def missing_required(job: dict) -> list[str]:
         problems.append("본문 잘림")
     if not (job.get("title") or "").strip():
         problems.append("제목 없음")
-    if not has_enough_contact(job.get("employer_phone"), job.get("zalo")):  # 숫자 8자리 이상(1-B F3, DB 공개 게이트와 같은 기준)
+    if not (has_enough_contact(job.get("employer_phone"), job.get("zalo")) or has_email_contact(job.get("description"), job.get("source_text"))):  # 전화·Zalo 숫자 8자리 이상 또는 원문 이메일(DB 공개 게이트와 같은 기준)
         problems.append("연락처 없음")
     # 지역 없음은 거르지 않는다(Lee 2026-10-29): 글에 위치가 없으면 핀 없이 관리자 위치 확정으로 넘긴다.
     if is_self_promotion(body):
@@ -1386,6 +1404,7 @@ FB_DB_COLUMNS = {
     "company_founded_year",
     "company_verified",
     "contact_name",
+    "contact_zalo",
     "description",
     "education",
     "employer_id",
@@ -1481,7 +1500,8 @@ def retry_held_cli() -> int:
         print("  ⚠️  Supabase 서버 설정 없음 — 보류함을 확인하지 않음")
         return 1
     ingest_gateway._HOLDS_RETRIED = True
-    counts = ingest_gateway.retry_held(supabase)
+    only = os.getenv("HOLD_ONLY", "").strip()
+    counts = ingest_gateway.retry_held(supabase, only=only) if only else ingest_gateway.retry_held(supabase)  # HOLD_ONLY가 있으면 그 회사 1줄만(Lee 2026-11-29)
     if not any(counts.values()):
         print("  ℹ️  다시 확인할 때가 된 보류 공고 없음")
     return 0

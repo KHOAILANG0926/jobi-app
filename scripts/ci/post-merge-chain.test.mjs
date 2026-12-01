@@ -63,7 +63,7 @@ const ctxOf = (ev, extra = {}) => ({ github: { event_name: ev, ref: 'refs/heads/
 /** sc: { origin: human-push|bot-merge|manual-hub|manual-dv|manual-pin|schedule, need, dv, dvList, noDv, history, extraPin, extraFailedDvRun(실패한 deploy-verify에서 파생된 실행 추가), overlap(대기 실행 교체), checkFails(앞의 n번 검사 시도가 실패), dvRaw(deploy-verify 실행 목록: 문자열=완료 결과 | {conclusion,status,old,sha}), eventDv(workflow_run 이벤트가 가리키는 목록 위치), noSince, apiFail, noEvent(완료 이벤트 없음), wr(A1 true/A2 false) } → { executed, attempts, failedRuns, pinCalls, dvCalls, errors } */
 export function simulate(W, sc) {
   const calls = { [PIN]: 0, [DV]: 0 }, queue = [], pins = [], dvRuns = []
-  const start = (wf, ev, token, extra = {}) => queue.push({ wf, ev, token, ctx: ctxOf(ev, { ...extra, steps: { need: { outputs: sc.need ?? {} } } }) })
+  const start = (wf, ev, token, extra = {}) => queue.push({ wf, ev, token, ctx: ctxOf(ev, { ...extra, steps: { need: { outputs: sc.need ?? {} }, head: { outputs: sc.stale ? { stale: '1' } : {} } } }) })
   const exec = (r) => Object.values(W[r.wf].jobs ?? {}).flatMap((job) => {
     const hits = (job.steps ?? []).filter((s) => typeof s.run === 'string').map((s) => ({ s, sites: dispatchSites(s.run, [PIN, DV, HUB]) })).filter((x) => x.sites.length)
     if (!hits.length || (job.if !== undefined && !evalExpr(job.if, r.ctx))) return []
@@ -178,6 +178,10 @@ export const SCENARIOS = [
   ['5e 다른 커밋의 deploy-verify 성공만 있음(SHA 섞임)', 'bot-merge', go1, 'success', 0, 1, { dvSha: 'c'.repeat(40) }],
   ['6a 예약 따라잡기 배포', 'schedule', go1, 'success', 1, 1],
   ['6b 예약 — 운영이 이미 같은 커밋(불필요한 추가 실행 없음)', 'schedule', { go: '0', same: '1' }, 'success', 0, 0, { wantDv: 0 }],
+  ['6c 연속 병합 — 앞 병합의 배포(이미 master 맨 위가 아님, 배포 있음)는 검사·핀 검사를 부르지 않음', 'bot-merge', go1, 'success', 0, 0, { stale: true, wantDv: 0 }],
+  ['6d 연속 병합 — 앞 병합의 배포(배포 생략)도 부르지 않음', 'bot-merge', go0, 'success', 0, 0, { stale: true, wantDv: 0 }],
+  ['6e 연속 병합 — 수동 dispatch·예약 따라잡기도 맨 위가 아니면 부르지 않음', 'manual-hub', go1, 'success', 0, 0, { stale: true, wantDv: 0 }],
+  ['6f 예약 따라잡기 — 맨 위가 아니면 부르지 않음', 'schedule', go1, 'success', 0, 0, { stale: true, wantDv: 0 }],
   ['7a 이전 핀 검사 failure → 다시 실행 통과', 'human-push', go1, 'success', 1, 0, { history: [H('failure')] }],
   ['7b 이전 핀 검사 cancelled → 다시 실행 통과', 'human-push', go1, 'success', 1, 0, { history: [H('cancelled')] }],
   ['7c 이전 핀 검사 skipped → 다시 실행 통과', 'human-push', go1, 'success', 1, 0, { history: [H('skipped')] }],
@@ -219,6 +223,7 @@ export const SCENARIOS = [
 ].map(([name, origin, need, dv, want, maxPin, more = {}]) => ({ name, sc: { origin, need, ...(Array.isArray(dv) ? (dv.some((x) => typeof x === 'object') ? { dvRaw: dv } : { dvList: dv }) : { dv }), ...more }, want, maxPin }))
 export function runSuite(W) {
   checkTargets(W); checkHub(W); runHubCases(W)
+  runHeadCases(W); runBackToBack(W)
   { // 최종 실패(2번 모두 실패)에는 Run ID·커밋 SHA·오류 원인이 로그와 요약에 남아야 한다
     const ctx = ctxOf('workflow_dispatch'); ctx.github.run_id = '4242'; const c = runCheck(W[PIN], ctx, 2)
     assert.equal(c.status, 1, '2번 모두 실패하면 단계는 실패여야 함'); assert.equal(c.attempts, 2, '시도는 정확히 2번')
@@ -305,6 +310,32 @@ export function runHubCases(W) {
   r = runHubStep(W, { failDispatch: true, failIssue: true }); assert.equal(r.status, 1, '호출 실패 + 이슈 기록도 실패: 그래도 exit 1')
 }
 
+
+// ---------- 연속 병합: 앞 커밋의 배포 실행은 검사를 부르지 않고, 맨 위 커밋의 실행만 deploy-verify 1개·핀 검사 1번을 만든다 ----------
+const headStep = (W) => hubSteps(W).find((s) => s.id === 'head')
+export function runHeadStep(W, { top, fail = false }) {
+  const step = headStep(W); assert.ok(step, "vercel-deploy에 'head'(master 맨 위 확인) 단계가 있어야 함")
+  const dir = mkdtempSync(join(tmpdir(), 'hub-head-')); mkdirSync(join(dir, 'bin')); writeFileSync(join(dir, 'out'), ''); writeFileSync(join(dir, 'sum'), '')
+  writeFileSync(join(dir, 'bin/gh'), `#!/bin/bash\n${fail ? 'exit 1' : `echo ${top}`}\n`); chmodSync(join(dir, 'bin/gh'), 0o755)
+  const r = spawnSync('bash', ['-e', '-c', interp(step.run, ctxOf('workflow_dispatch'))], { cwd: dir, env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: dir, GITHUB_SHA: SHA, GITHUB_OUTPUT: join(dir, 'out'), GITHUB_STEP_SUMMARY: join(dir, 'sum') }, encoding: 'utf8' })
+  return { status: r.status, stale: /^stale=1$/m.test(readFileSync(join(dir, 'out'), 'utf8')) }
+}
+export function runHeadCases(W) {
+  let r = runHeadStep(W, { top: SHA }); assert.equal(r.status, 0); assert.equal(r.stale, false, '이 커밋이 master 맨 위면 stale 아님')
+  r = runHeadStep(W, { top: 'b'.repeat(40) }); assert.equal(r.status, 0); assert.equal(r.stale, true, '더 새 커밋이 맨 위면 stale=1(검사 시작 생략)')
+  r = runHeadStep(W, { top: '', fail: true }); assert.equal(r.status, 0, '맨 위를 못 읽어도 단계는 실패하지 않음'); assert.equal(r.stale, false, '맨 위를 못 읽으면 예전처럼 부름(검사 누락 방지, 모호성은 핀 검사 gate가 거절)')
+  const st = hubSteps(W), h = st.findIndex((s) => s.id === 'head'), d = st.findIndex((s) => typeof s.run === 'string' && /gh workflow run deploy-verify\.yml/.test(s.run)), p = pinIdx(W)
+  assert.ok(h >= 0 && d > h && p > h, "head 단계는 deploy-verify 시작·핀 검사 시작 단계보다 앞에 있어야 함")
+}
+export function runBackToBack(W) { // 앞 병합(stale)과 뒤 병합(맨 위)의 실행을 합쳐 deploy-verify 후보 1개·핀 검사 1번만 남는지
+  for (const need of [go1, go0]) for (const wr of [true, false]) {
+    const older = simulate(W, { origin: 'bot-merge', need, stale: true, wr }), newer = simulate(W, { origin: 'bot-merge', need, wr })
+    assert.equal(older.dvCalls + newer.dvCalls, 1, `연속 병합(배포 ${need.go}): deploy-verify 시작이 ${older.dvCalls + newer.dvCalls}번(기대 1 — 후보 2개면 핀 검사가 구분 불가로 실패)`)
+    assert.equal(older.pinCalls + newer.pinCalls, 1, `연속 병합(배포 ${need.go}): 핀 검사 직접 호출 ${older.pinCalls + newer.pinCalls}번(기대 1)`)
+    assert.equal(older.executed, 0, '앞 병합의 실행은 핀 검사를 하지 않음'); assert.equal(newer.executed, 1, '맨 위 커밋의 실행이 핀 검사를 한 번 함')
+  }
+}
+
 // ---------- 결함 주입 ----------
 const clone = (o) => JSON.parse(JSON.stringify(o))
 const pinJob = (W) => Object.values(W[PIN].jobs)[0], gateOf = (W) => pinJob(W).steps.find((s) => s.id === 'gate')
@@ -343,6 +374,11 @@ export const MUTATIONS = [
   ['28 (P1) 허용 직전 재조회 제거', (W) => sub(W, '[ "${#arr2[@]}" -ne 1 ] || [ "${arr2[0]}" != "$dvid" ]', 'false')],
   ['29 (P1) 재조회가 후보 개수(정확히 1개)를 보지 않음', (W) => sub(W, '[ "${#arr2[@]}" -ne 1 ] || ', '')],
   ['30 (P1) 재조회가 고정한 Run ID와의 일치를 보지 않음', (W) => sub(W, ' || [ "${arr2[0]}" != "$dvid" ]', '')],
+  ['32 (연속 병합) deploy-verify 시작에서 맨 위 커밋 확인 제거', (W) => { const s = hubSteps(W).find((x) => typeof x.run === 'string' && /gh workflow run deploy-verify\.yml/.test(x.run)); assert.ok(s.if.includes("steps.head.outputs.stale != '1' && ")); s.if = s.if.replace("steps.head.outputs.stale != '1' && ", '') }],
+  ['33 (연속 병합) 핀 검사 시작에서 맨 위 커밋 확인 제거', (W) => { const s = hubSteps(W)[pinIdx(W)]; assert.ok(s.if.includes("steps.head.outputs.stale != '1' && ")); s.if = s.if.replace("steps.head.outputs.stale != '1' && ", '') }],
+  ['34 (연속 병합) 맨 위 확인이 항상 stale로 판정', (W) => { const s = headStep(W); assert.ok(s.run.includes('[ "$top" != "$GITHUB_SHA" ]')); s.run = s.run.replace('[ "$top" != "$GITHUB_SHA" ]', 'true') }],
+  ['35 (연속 병합) 맨 위를 못 읽으면 stale로 판정(검사 누락)', (W) => { const s = headStep(W); assert.ok(s.run.includes('[ -n "$top" ] && ')); s.run = s.run.replace('[ -n "$top" ] && ', '') }],
+  ['36 (연속 병합) head 단계 제거', (W) => { const st = hubSteps(W); st.splice(st.findIndex((x) => x.id === 'head'), 1) }],
   ['31 (P1) 재조회 실패를 기존 Run ID로 대체해 통과', (W) => sub(W, 'cands2=$(cands)', 'cands2=$(cands || echo "$dvid")')],
 ]
 const caught = (W, apply) => { const M = clone(W); apply(M); try { runSuite(M) } catch (e) { return String(e.message).split('\n')[0] } return null }

@@ -49,6 +49,7 @@ const FranchiseJobs = lazy(() => import('./pages/FranchiseJobs'))
 const ToolsHub = lazy(() => import('./pages/ToolsHub'))
 const ZaloCallback = lazy(() => import('./pages/ZaloCallback').then((module) => ({ default: module.ZaloCallback })))
 const InterviewTips = lazy(() => import('./pages/InterviewTips').then((module) => ({ default: module.InterviewTips })))
+const DeleteAccount = lazy(() => import('./pages/DeleteAccount').then((module) => ({ default: module.DeleteAccount })))
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy').then((module) => ({ default: module.PrivacyPolicy })))
 const TermsOfUse = lazy(() => import('./pages/TermsOfUse').then((module) => ({ default: module.TermsOfUse })))
 const SavedJobsPage = lazy(() => import('./pages/jobsMenu/SavedJobsPage'))
@@ -125,6 +126,7 @@ export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
                 <Route path="/zalo-callback" element={lazyRoute(<ZaloCallback />)} />
                 <Route path="/cau-hoi-phong-van" element={lazyRoute(<InterviewTips />)} />
                 <Route path="/chinh-sach-bao-mat" element={lazyRoute(<PrivacyPolicy />)} />
+                <Route path="/xoa-tai-khoan" element={lazyRoute(<DeleteAccount />)} />
                 <Route path="/dieu-khoan" element={lazyRoute(<TermsOfUse />)} />
                 <Route path="/chu-de/:slug" element={lazyRoute(<ThemeJobsPage />)} />
                 <Route path="/ho-tro" element={lazyRoute(<HelpCenterPage />)} />

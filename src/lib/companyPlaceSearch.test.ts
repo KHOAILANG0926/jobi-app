@@ -126,3 +126,22 @@ assert(!sameCoreName('Nhà hàng Thanh Phệ', 'Nhà Hàng Thanh Thảo'), 'diff
 assert(sameCoreName('Anh ngữ Regal Edu Vân Dương', 'Regal Edu Vân Dương'), 'language school head word removed')
 assert(sameCoreName('Nhà hàng Hoa Sen Thành phố Bắc Ninh', 'Nhà hàng Hoa Sen'), 'thành phố phrase still ignored')
 console.log('companyPlaceSearch: Thanh 이름·어학원 앞머리 통과')
+
+// 2026-11-29 위치 보류 공고(Foster): 업종 낱말 'Điện Tử'가 이름 앞에 붙은 공고 이름 ↔ 지도의 짧은/영문 이름. 다른 회사는 그대로 다르다.
+assert(sameCoreName('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', 'Foster Bắc Ninh'), 'điện tử head word ignored (Foster)')
+assert(sameCoreName('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', 'Foster Electric (Vietnam) Co., Ltd'), 'English map name with same core')
+assert(!sameCoreName('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', 'Công ty TNHH Điện Tử Fostex'), 'different company stays different')
+console.log('companyPlaceSearch: Điện Tử 앞머리 통과')
+
+// 2026-11-29 Lee 2026-11-23 정책 일치: Google은 같은 이름 1곳이면 번지·공단이 달라도 채택, VietMap·Goong 등은 예전 판정 그대로, 같은 이름이 여럿이면 Google도 좁힌다.
+{
+  const H = (id: string, name: string, address: string) => ({ id, name, address })
+  const one = [H('g1', 'Foster Electric', 'Khu công nghiệp Quế Võ, Bắc Ninh')]
+  const addr = 'Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh'
+  assert(pickCompanyPlace('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', addr, one, { googleSingle: true }).hit?.id === 'g1', 'google: single same-name place adopted despite other park')
+  assert(pickCompanyPlace('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', addr, one).hit === null, 'non-google providers keep park check')
+  const two = [H('g1', 'Foster Electric', 'KCN Quế Võ, Bắc Ninh'), H('g2', 'Foster Electric', 'KCN Yên Phong, Bắc Ninh')]
+  assert(pickCompanyPlace('Foster Electric', 'KCN Yên Phong, Bắc Ninh', two, { googleSingle: true }).hit?.id === 'g2', 'google: several same-name places still narrowed by park')
+  assert(pickCompanyPlace('Công ty Fostex', addr, one, { googleSingle: true }).hit === null, 'google: different company name still rejected')
+}
+console.log('companyPlaceSearch: Google 같은 이름 1곳 채택 통과')

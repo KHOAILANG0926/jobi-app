@@ -26,6 +26,10 @@ from crawl_topcv import (
     _address_core,
     _compute_job_recruitment_regions,
     _filter_new_only_candidates,
+    candidate_key,
+    load_seen_hrefs,
+    seen_keys_from_details,
+    remember_seen_hrefs,
     _group_candidates_by_core_location,
     _haversine_km,
     _is_duplicate_location,
@@ -1508,6 +1512,21 @@ def test_group_candidates_by_core_location_plain_address_region_suffix() -> None
     assert_equal(representative["text"], "45 Trần Mai Ninh, Tân Bình, TP.HCM", "tied specificity -> shorter (no trailing tag) variant wins as tie-break")
 
 
+def test_group_candidates_merges_when_region_tag_contains_thanh_pho() -> None:
+    """Lee 2026-11-29 실제 공고(vieclam24h 박닌 검색 시험, 같은 VSIP 공장에 모집지역 라벨만 5개): 라벨 하나가 "Thành phố Bắc Giang"을
+    품고 있어 낱말 "phố"(거리)로 오인돼 그 후보만 따로 한 그룹이 됐고 공고가 같은 공장 2곳으로 갈라졌다. "Thành phố"는 도시 이름이지 거리가 아니다.
+    진짜 거리 "Phố Huế"는 그대로 신호로 본다."""
+    base = "Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh"
+    candidates = [
+        {"text": base + ", Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)", "region_prefix": "Bắc Ninh"},
+        {"text": base + ", Phường Cầu Giấy (Quận Cầu Giấy, Hà Nội cũ)", "region_prefix": "Hà Nội"},
+        {"text": base + ", Phường Bắc Giang (Thành phố Bắc Giang | Huyện Yên Dũng, Bắc Giang cũ)", "region_prefix": "Bắc Ninh"},
+    ]
+    assert_equal(len(_group_candidates_by_core_location(candidates)), 1, "same factory with only recruitment-region tags must be 1 group")
+    assert_equal(_segment_has_specific_place_signal("Phường Bắc Giang (Thành phố Bắc Giang | Huyện Yên Dũng"), False, "thành phố is a city, not a street")
+    assert_equal(_segment_has_specific_place_signal("Phố Huế"), True, "a real street name is still a signal")
+
+
 def test_group_candidates_by_core_location_does_not_merge_different_places() -> None:
     """서로 다른 시설명, 서로 다른 번지, 또는 같은 KCN 안의 서로 다른
     lot·도로·공장은 절대 하나로 묶이면 안 된다 — 우연히 같은 거리/단지 이름을
@@ -1718,6 +1737,40 @@ def test_filter_new_only_candidates_skips_existing_and_stops_exactly_at_target()
     assert_equal(result_hrefs & later_new_hrefs, set(), "target 도달 후의 새 후보는 결과에 포함되면 안 됨(정확히 멈춰야 함)")
 
 
+def test_seen_hrefs_state_file_skips_recent_and_expires_old() -> None:
+    """DB 없는 정기 수집이 매일 같은 공고를 다시 상세 수집하던 문제(2026-11-28~12-01: 59건 중 고유 38건) — VPS 상태 파일로 최근 14일 본 공고를 거른다.
+    열쇠 = 원문 주소 + 카드 근무지(같은 글에 근무지가 붙으면 다시 수집). 오전·오후 슬롯·목록 순서 변경·신규 공고에도 누락이 없어야 한다."""
+    import tempfile
+    from datetime import date as _d
+    d = tempfile.mkdtemp()
+    path = os.path.join(d, "seen.tsv")
+    U = lambda n, loc="Bắc Ninh": {"href": f"https://vieclam24h.vn/job-id{n}.html", "location": loc}
+    K = lambda c: candidate_key(c, path)
+    assert load_seen_hrefs(path) == set(), "missing file -> nothing seen"
+    # 오전 슬롯: 목록 앞에서 안 본 공고 3건
+    morning = _filter_new_only_candidates([U(1), U(2), U(3), U(4), U(5)], load_seen_hrefs(path, _d(2026, 12, 1)), limit=3, key=K)
+    assert [c["href"][-8:] for c in morning] == ["id1.html", "id2.html", "id3.html"], morning
+    remember_seen_hrefs(path, [K(c) for c in morning], today=_d(2026, 12, 1))
+    # 오후 슬롯: 목록 순서가 바뀌고 신규 공고(6)가 앞에 들어와도 아직 안 본 공고만, 누락 없이
+    afternoon = _filter_new_only_candidates([U(6), U(3), U(1), U(4), U(2), U(5)], load_seen_hrefs(path, _d(2026, 12, 1)), limit=3, key=K)
+    assert [c["href"][-8:] for c in afternoon] == ["id6.html", "id4.html", "id5.html"], afternoon
+    # 수집 실패(상세 못 받음)는 기록하지 않는다 → 다음 날 다시 후보(여기서는 5만 성공 기록)
+    remember_seen_hrefs(path, [K(U(6)), K(U(4))], today=_d(2026, 12, 1))
+    nxt = _filter_new_only_candidates([U(1), U(2), U(3), U(4), U(5), U(6)], load_seen_hrefs(path, _d(2026, 12, 2)), limit=10, key=K)
+    assert [c["href"][-8:] for c in nxt] == ["id5.html"], nxt
+    # 같은 글에 근무지가 새로 붙으면(카드 근무지 표시 변화) 다시 수집
+    assert K(U(1, "Bắc Ninh, Hà Nội")) not in load_seen_hrefs(path, _d(2026, 12, 2)), "new workplace on same posting is collected again"
+    # 14일 만료·정리
+    assert load_seen_hrefs(path, today=_d(2026, 12, 16)) == set(), "entries older than 14 days are collected again"
+    remember_seen_hrefs(path, [K(U(9))], today=_d(2026, 12, 20))
+    assert open(path, encoding="utf-8").read().count("\n") == 1, "expired lines are pruned when writing"
+    # 보관 자료(details.json)로 상태 파일 열쇠 복구 — 근무지 칸 없는 예전 보관분은 주소만(다시 수집되는 쪽)
+    rebuilt = seen_keys_from_details([{"url": U(1)["href"], "detail": {}, "listing_location": "Bắc Ninh"}, {"url": U(2)["href"], "detail": {}}])
+    assert rebuilt[0] == K(U(1)), rebuilt
+    assert rebuilt[1] != K(U(2)), "old artifact without location -> not treated as seen (re-collected, never dropped)"
+    print("✅ seen state file: slots·order change·new posting·failure·new workplace·14-day expiry·rebuild from artifact")
+
+
 def test_filter_new_only_candidates_returns_fewer_than_limit_when_not_enough_new() -> None:
     """새 후보가 target보다 적으면(전부 이미 존재하거나 부족하면) 있는
     만큼만 반환하고 예외 없이 끝나야 한다."""
@@ -1801,6 +1854,25 @@ def test_resolve_work_locations_dedupes_repeated_core_address_and_collects_match
             "that got stripped from the 4 members' original text (2026-09-07 fix, first-seen order per member) — not just "
             "the coarse TP.HCM/Long An prefixes",
         )
+    finally:
+        geocode._geocode_query_raw = original
+
+
+def test_resolve_work_locations_merged_label_variants_store_core_without_other_region_tail() -> None:
+    """2026-11-30 Foster Electric 운영 입력(vieclam24h): 같은 VSIP Bắc Ninh 주소가 모집지역 라벨마다 한 줄씩(Bắc Ninh/Hà Nội/Lạng Sơn 등) 나열되고 줄마다 그 라벨의
+    "읍·면·동 (구·군, 옛 성 cũ)" 꼬리가 붙는다. 합쳐진 한 곳의 raw_address에 다른 성 꼬리("Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)")가 남으면 서버의
+    원래 성 판정이 Bắc Ninh 주소를 Lạng Sơn으로 읽어 성 밖으로 떨어진다 → 꼬리를 뗀 같은 원문 앞부분이 저장돼야 한다. 줄 하나뿐인 주소의 동 이름은 그대로."""
+    original = geocode._geocode_query_raw
+    geocode._geocode_query_raw = lambda *a, **k: {"status": "no_results", "lat": None, "lng": None, "top": None}
+    try:
+        core = "Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh"
+        tails = ["Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)", "Phường Cầu Giấy (Quận Cầu Giấy, Hà Nội cũ)", "Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"]
+        candidates = [{"text": f"{core}, {t}", "region_prefix": r} for t, r in zip(tails, ["Bắc Ninh", "Hà Nội", "Lạng Sơn"])]
+        resolved, _ = resolve_work_locations(candidates)
+        assert_equal(len(resolved), 1, "three label variants of one address are one work location")
+        assert_equal(resolved[0]["raw_address"], core, "merged row keeps the shared original prefix, not one region's tail")
+        single, _ = resolve_work_locations([{"text": "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)", "region_prefix": "Hà Nội"}])
+        assert_equal(single[0]["raw_address"], "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)", "a single address keeps its real old-district name")
     finally:
         geocode._geocode_query_raw = original
 
@@ -2177,6 +2249,7 @@ def test_write_guard_blocks_unconfirmed_writes() -> None:
 
 def main() -> int:
     tests = [
+        test_seen_hrefs_state_file_skips_recent_and_expires_old,
         test_region_text_matches,
         test_region_alias_2025_merger_binh_duong_to_ho_chi_minh,
         test_region_match_recognizes_known_sub_city,
@@ -2207,6 +2280,7 @@ def main() -> int:
         test_strip_recruitment_region_suffix_kcn_real_case,
         test_group_candidates_by_core_location_kcn_facility_dedup,
         test_group_candidates_by_core_location_plain_address_region_suffix,
+        test_group_candidates_merges_when_region_tag_contains_thanh_pho,
         test_group_candidates_by_core_location_does_not_merge_different_places,
         test_segment_has_specific_place_signal_ignores_digits_inside_brand_names,
         test_strip_recruitment_region_suffix_never_collapses_pure_region_only_text_to_shared_filler,
@@ -2219,6 +2293,7 @@ def main() -> int:
         test_filter_new_only_candidates_returns_fewer_than_limit_when_not_enough_new,
         test_filter_new_only_candidates_all_existing_returns_empty,
         test_resolve_work_locations_dedupes_repeated_core_address_and_collects_matched_recruitment_regions,
+        test_resolve_work_locations_merged_label_variants_store_core_without_other_region_tail,
         test_resolve_work_locations_keeps_distinct_region_only_districts_as_separate_rows,
         test_resolve_work_locations_keeps_distinct_chain_stores_as_separate_rows,
         test_resolve_work_locations_geocodes_single_candidate_unstripped,

@@ -68,3 +68,40 @@ console.log('approval-checks 문서·예약 시험 통과')
   assert.ok(live.includes(`workflows: ['${name}']`), 'approval-checks가 신호 워크플로 이름으로 workflow_run 대기'); assert.match(live, /workflow_run:[\s\S]*types: \[completed\]/)
   assert.ok(!/pull_request_review/.test(live), 'approval-checks.yml 자체에는 pull_request_review 없음(master 사본만 도는 트리거)') }
 console.log('approval-checks 승인 취소 신호 시험 통과')
+
+// #946 B3-1: GitHub 응답이 멈추면 정해진 시간 뒤 오류로 끝난다(예전: 응답 없는 서버를 약 300초 붙잡음). 멈춘 서버를 흉내 낸 가짜 fetch + 짧은 제한으로 시험.
+{ const real = globalThis.fetch
+  const keepAlive = setInterval(() => {}, 1000) // AbortSignal.timeout 타이머는 이벤트 루프를 붙잡지 않아, 가짜 fetch만 남으면 시험 프로세스가 먼저 끝난다(실제 fetch는 소켓이 붙잡음)
+  globalThis.fetch = (url, init) => new Promise((_, reject) => { init?.signal?.addEventListener('abort', () => reject(init.signal.reason)) }) // 응답을 영원히 안 주고, 중단 신호에만 반응
+  try {
+    const t0 = Date.now()
+    await assert.rejects(checks.ghFetch('t', 'repos/x/y/pulls/1', 'application/vnd.github+json', 80), (e) => e?.name === 'TimeoutError' || /time/i.test(String(e?.message)))
+    assert.ok(Date.now() - t0 < 5000, '제한 시간 안에 끝남')
+    assert.equal(checks.GH_TIMEOUT_MS, 30_000, '기본 제한 30초')
+  } finally { globalThis.fetch = real; clearInterval(keepAlive) }
+  const src = readFileSync(new URL('./approval-checks.mjs', import.meta.url), 'utf8')
+  assert.equal((src.match(/fetch\(`https:\/\/api\.github\.com/g) || []).length, (src.match(/signal: AbortSignal\.timeout/g) || []).length, 'GitHub로 나가는 모든 fetch에 시간 제한이 있음')
+}
+
+// #1171 asymmetric crawl priority: no changes to existing approval criteria for crawl PRs.
+{
+  const paths = ['crawler/crawl_topcv.py','scripts/ocr/x.mjs','scripts/ops/x.mjs','supabase/migrations/x.sql','.github/workflows/crawl.yml','src/lib/jobPolicyWrite.ts','src/context/JobsContext.tsx','api/_lib/admin-users.js']
+  for (const path of paths) {
+    const files = [f(path)]
+    assert.equal(v({ files, title: 'refactor: 블록화' }).approval.state, 'failure', path)
+    assert.equal(v({ files, labels: ['block-refactor'] }).approval.state, 'failure', path)
+    assert.equal(v({ files, body: 'Closes #1171' }).approval.state, 'failure', path)
+    assert.deepEqual(v({ files, title: 'fix(crawl): improve', body: '협업 기록 #1171 참고' }), v({ files }), 'crawl PR unchanged: ' + path)
+    assert.deepEqual(v({ files, title: '블록화', crawlReleased: true }), v({ files }), 'release removes only new lock')
+    assert.deepEqual(v({ files, title: '블록화', reviews: leeOk }), v({ files, reviews: leeOk }), 'owner approval removes only new lock')
+    assert.equal(v({ files, title: '블록화', reviews: [{...leeOk[0], commit_id: 'b'.repeat(40)}] }).approval.state, 'failure')
+  }
+  assert.equal(v({ files: [f('src/types/homeMap.ts')], title: '블록화 #1171' }).approval.state, 'success')
+  assert.equal(v({ files: [{ ...f('src/renamed.ts'), previous_filename: 'crawler/old.py', status: 'renamed' }], title: '블록화' }).approval.state, 'failure')
+  assert.equal(v({ files: [f('src/lib/newWriter.ts', "+client.rpc('ingest_job', p)")], title: '블록화' }).approval.state, 'failure')
+  assert.equal(v({ files: [f('src/lib/newWriter.ts', "+db.from('local_jobs').update(p)")], title: '블록화' }).approval.state, 'failure')
+  assert.equal(v({ files: [f('crawler/x.py')], title: 'fix(crawl): 블록화 #1171' }).approval.state, 'failure', 'explicit mixed scope is protected')
+  assert.equal(v({ files: [f('crawler/x.py')], title: '블록화', reviews: [{...leeOk[0], state: 'DISMISSED'}] }).approval.state, 'failure')
+  assert.equal(v({ files: [f('crawler/x.py')], title: '블록화', reviews: leeOk, author: 'KHOAILANG0926' }).approval.state, 'failure')
+}
+console.log('#1171 crawl priority gate: regression cases passed')

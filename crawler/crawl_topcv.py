@@ -45,12 +45,13 @@ from job_quality import (
     normalize_whitespace,
     split_work_locations,
     validate_job_payload,
+    without_label_tail,
 )
 from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
-from ingest_gateway import ingest_job, retry_held_once
-from pin_guard import _key as _address_key, location_text_decision, other_stores
-from job_criteria import deadline_passed, has_enough_contact, today_vn
+from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS
+from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
+from job_criteria import deadline_passed, has_email_contact, has_enough_contact, today_vn
 from supabase import create_client
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -101,8 +102,8 @@ class VerifyWriteIsolationError(RuntimeError):
 
 def db_gate_has_contact(job: dict) -> bool:
     """DB 공개 차단 규칙(public.job_publish_gate_reason, migration 20261101190000)의 연락처 줄과 같은 기준:
-    전화 또는 Zalo 숫자가 8자리 이상이면 연락처 있음. 검증 저장 대상 고르기에만 쓴다(공개 판정은 DB가 한다)."""
-    return has_enough_contact(job.get("employer_phone"), job.get("contact_zalo"))
+    전화 또는 Zalo 숫자가 8자리 이상이거나 원문에 이메일 주소가 있으면 연락처 있음(Lee 2026-11-30). 검증 저장 대상 고르기에만 쓴다(공개 판정은 DB가 한다)."""
+    return has_enough_contact(job.get("employer_phone"), job.get("contact_zalo")) or has_email_contact(job.get("description"), job.get("source_text"))
 
 
 def _require_write_enabled() -> None:
@@ -196,7 +197,7 @@ _MERGE_HOUSE_NUMBER_RE = re.compile(
 )
 _MERGE_STRONG_PLACE_SIGNAL_RE = re.compile(
     r"\bkcn\b|\bccn\b|\bkhu công nghiệp\b|\bcụm công nghiệp\b|\bcụm\s+cn\b"
-    r"|\bđường\b|\bphố\b|\bngõ\b|\bhẻm\b|\bngách\b"
+    r"|\bđường\b|(?<!thành )\bphố\b|\bngõ\b|\bhẻm\b|\bngách\b"
     r"|\btòa nhà\b|\bplaza\b|\btower\b|\bbuilding\b|\bcao ốc\b"
     r"|\blô\b|\bkhu đô thị\b|\bkđt\b",
     re.IGNORECASE,
@@ -394,6 +395,12 @@ def resolve_work_locations(
         members = group["members"]
         representative = _select_group_representative(members)
         text = representative["text"]
+        if len(members) > 1:
+            # 합쳐진 그룹(같은 주소가 모집지역 라벨마다 한 줄씩): 대표 원문에 남은 라벨 꼬리 "…, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"는 다른 모집지역의 것이라
+            # 원래 성 판정(Bắc Ninh 주소에 Lạng Sơn cũ)을 틀어 버린다 — 모든 멤버가 같은 앞부분을 가질 때만 꼬리를 뗀 원문 앞부분(번지·도로·성)을 쓴다(서버 원문 주소 읽기와 같은 기준).
+            cores = {without_label_tail(m["text"]) for m in members}
+            if len(cores) == 1:
+                text = cores.pop()
         region_prefix = representative.get("region_prefix")
         address_accuracy = classify_work_location_candidate(text)
         # 2026-09-05 사용자 지시(최종 제품 정책): 'undetermined'(장소 언급
@@ -507,6 +514,13 @@ def resolve_work_locations(
     return resolved, had_transient_failure
 
 CATEGORY_URLS = [
+    # ── 박닌·박장 목록 우선(Lee 2026-11-29): 이 두 주소는 지역 목록이 아니라 전국 목록을 돌려줘서(실행 46242143810·46242156524 — 첫 5건이 TP.HCM·Hà Nội·Nghệ An 등)
+    #    아래 REGION_WORDS_BY_LIST로 카드의 지역이 박닌·박장인 것만 남긴다. 합쳐진 Bắc Ninh 지역 한 곳으로 본다(vn_provinces_lookup.py).
+    # 검색 기반(Lee 2026-11-29 시험): 검색창 주소(브랜드 검색과 같은 /tim-kiem-viec-lam-nhanh?q=)에 지역 이름을 넣어 박닌·박장 공고가 더 많이 나오게 한다 — 같은 카드 지역 거르기(REGION_WORDS_BY_LIST)를 거친다.
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Ninh",
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Giang",
+    "https://vieclam24h.vn/viec-lam-bac-ninh.html",
+    "https://vieclam24h.vn/viec-lam-bac-giang.html",
     # ── 생활밀착형 10개 ──────────────────────────
     "https://vieclam24h.vn/viec-lam-khach-san-nha-hang-du-lich-o5.html",   # 식당·카페·호텔
     "https://vieclam24h.vn/viec-lam-nha-may-o7.html",                       # 공장·생산
@@ -526,7 +540,6 @@ CATEGORY_URLS = [
     "https://vieclam24h.vn/viec-lam-ho-chi-minh.html",
     "https://vieclam24h.vn/viec-lam-dong-nai.html",
     "https://vieclam24h.vn/viec-lam-ha-noi.html",
-    "https://vieclam24h.vn/viec-lam-bac-ninh.html",
     # 2026-09-23 사용자 지시로 추가 — 실제 접근 가능 확인됨(curl 200, 페이지
     # 구조가 viec-lam-bac-ninh.html과 동일 패턴). 2025-07-01 행정구역 개편으로
     # Bắc Giang은 Bắc Ninh에 통합됐지만(vn_provinces_lookup.py 실측 확인),
@@ -534,7 +547,6 @@ CATEGORY_URLS = [
     # 추가로 잡아낼 수 있다 — 수집 후 resolved_province가 두 URL 결과 모두
     # 동일하게 "Thành phố Bắc Ninh"로 정규화되므로 검색에서는 하나의 지역으로
     # 합쳐진다.
-    "https://vieclam24h.vn/viec-lam-bac-giang.html",
     "https://vieclam24h.vn/viec-lam-hai-phong.html",
     "https://vieclam24h.vn/viec-lam-da-nang.html",
     "https://vieclam24h.vn/viec-lam-can-tho.html",
@@ -1269,7 +1281,7 @@ def _source_fields_from_sections(title: str, company: str, sections: dict, extra
 
 
 @asynccontextmanager
-async def browser_page():
+async def browser_page(storage_state: str | None = None):
     """One shared browser/page setup — used by the category crawl, a single
     --process-url run, and --reprocess-ids alike, so none of them can drift
     from another in headers/viewport/stealth behavior."""
@@ -1282,6 +1294,7 @@ async def browser_page():
             viewport={"width": 1280, "height": 800},
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
             locale="vi-VN",
+            **({"storage_state": storage_state} if storage_state else {}),  # 로그인 시험(vieclam24h_login_probe)만 저장된 세션을 넘긴다 — 다른 실행은 그대로
         )
         await stealth_async(page)
         try:
@@ -1430,6 +1443,7 @@ def build_job_record(url: str, detail: dict, listing_hint: dict | None = None) -
         employer_phone_value, "", url,
         source_page_valid=(detail.get("httpStatus") in (200, None) and not detail.get("expiredBanner")),
         has_apply_affordance=bool(detail.get("hasApplyButton")),
+        contact_text=description,
     )
     # 2026-09-05 최종 제품 정책(사용자 지시, 2026-09-04 "모든 근무지 C1 검증
     # 필수" 정책을 대체): 공개 가능 = 유효한 지원 경로 + 근무지 또는 모집지역
@@ -1573,7 +1587,9 @@ async def process_job_url(page, url: str, listing_hint: dict | None = None) -> d
     지정된 URL 모두 이 함수 하나로 상세 수집 + build_job_record를 거친다."""
     detail = await fetch_job_detail(page, url)
     if DETAILS_SINK is not None:
-        DETAILS_SINK.append({"url": url, "detail": detail})
+        # listing_location: 목록 카드 근무지 — 이미 본 공고 상태 파일을 보관 자료(30일)로 다시 만들 수 있게(seen_keys_from_details)
+        loc = (listing_hint or {}).get("location")
+        DETAILS_SINK.append({"url": url, "detail": detail, **({"listing_location": loc} if loc else {})})
     return await job_from_detail(url, detail, listing_hint)
 
 
@@ -1616,7 +1632,60 @@ def _select_sample_window(unique_raw: list[dict], offset: int, limit: int) -> li
     return unique_raw[offset:offset + limit]
 
 
-def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str], limit: int) -> list[dict]:
+SEEN_DAYS = 14  # 이미 본 공고를 다시 수집하지 않는 기간 — 지나면 다시 상세 수집(마감·내용 갱신 반영)
+
+
+def candidate_key(card: dict, seen_file: str = "") -> str:
+    """이미 본 공고 열쇠 = 원문 주소 + 목록 카드의 근무지 표시(정규화). 같은 글에 근무지가 새로 붙으면 카드 표시가 바뀌어 다시 수집한다
+    (「지점별 독립 공고」 — 원본 식별자+위치). 상태 파일이 없으면 기존처럼 주소만."""
+    if not seen_file:
+        return card["href"]
+    return f"{card['href']}|{location_identity(card.get('location')) or ''}"
+
+
+def load_seen_hrefs(path: str, today: date | None = None) -> set[str]:
+    """상태 파일(한 줄 = 'YYYY-MM-DD\t주소')에서 최근 SEEN_DAYS일 안에 본 주소만."""
+    today = today or date.today()
+    out: set[str] = set()
+    try:
+        for line in open(path, encoding="utf-8"):
+            d, _, href = line.rstrip("\n").partition("\t")
+            try:
+                if href and (today - date.fromisoformat(d)).days <= SEEN_DAYS:
+                    out.add(href)
+            except ValueError:
+                continue
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def seen_keys_from_details(details: list[dict]) -> list[str]:
+    """GitHub 수집 보관 자료(details.json, 30일)에서 이미 본 공고 열쇠를 다시 만든다 — VPS 상태 파일을 잃었을 때 복구·대조용.
+    예전 보관분에는 근무지 칸이 없어 주소만 열쇠가 되므로 그 공고는 다시 수집된다(누락 아닌 쪽)."""
+    keys = []
+    for d in details or []:
+        href = canonical_source_url(d.get("url")) or d.get("url")
+        if href:
+            keys.append(candidate_key({"href": href, "location": d.get("listing_location")}, "on"))
+    return keys
+
+
+def remember_seen_hrefs(path: str, hrefs: list[str], today: date | None = None) -> None:
+    """이번에 상세 수집할 주소를 오늘 날짜로 덧붙이고, 기간 지난 줄은 정리한다."""
+    today = today or date.today()
+    keep = load_seen_hrefs(path, today)
+    try:
+        old = [l for l in open(path, encoding="utf-8") if l.rstrip("\n").partition("\t")[2] in keep]
+    except FileNotFoundError:
+        old = []
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.writelines(old)
+        f.writelines(f"{today.isoformat()}\t{h}\n" for h in hrefs if h)
+
+
+def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str], limit: int, key=None) -> list[dict]:
     """--new-only 모드 전용 후보 선별 — candidates를 순서대로 보면서 이미
     DB에 있는 href(existing_hrefs에 있는 것)는 결과에서 완전히 제외한다
     (그 후보는 상세 페이지 수집·주소 처리·업데이트를 아예 하지 않고 즉시
@@ -1633,7 +1702,7 @@ def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str]
     비용(Geoapify 호출 등)을 치르지도 않아야 한다."""
     selected = []
     for c in candidates:
-        if c["href"] in existing_hrefs:
+        if (key(c) if key else c["href"]) in existing_hrefs:
             continue
         selected.append(c)
         if len(selected) >= limit:
@@ -1641,7 +1710,47 @@ def _filter_new_only_candidates(candidates: list[dict], existing_hrefs: set[str]
     return selected
 
 
-async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new_only: bool = False) -> list[dict]:
+REGION_WORDS_BY_LIST = {
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Ninh": ("Bắc Ninh", "Bắc Giang"),
+    "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=B%E1%BA%AFc+Giang": ("Bắc Ninh", "Bắc Giang"),
+    "https://vieclam24h.vn/viec-lam-bac-ninh.html": ("Bắc Ninh", "Bắc Giang"),
+    "https://vieclam24h.vn/viec-lam-bac-giang.html": ("Bắc Ninh", "Bắc Giang"),
+}
+
+
+# 시험 수집(Lee 2026-11-29 "검색어·조건을 바꿔가며"): 같은 사이트 검색 주소(브랜드 검색과 같은 형식)이면 목록에 없는 키워드도 --only-category-url로 받는다.
+# 이 시험 검색은 박닌·박장 공고를 찾는 것이라 같은 지역 거르기(기본 지역 단어)를 거친다. CATEGORY_URLS에 이미 있는 검색(브랜드 검색 등)은 그대로.
+SEARCH_URL_RE = re.compile(r"^https://vieclam24h\.vn/tim-kiem-viec-lam-nhanh\?q=[A-Za-z0-9%+._-]{1,160}$")
+DEFAULT_REGION_WORDS = ("Bắc Ninh", "Bắc Giang")
+
+
+def region_words_for(url: str) -> tuple[str, ...] | None:
+    if url in REGION_WORDS_BY_LIST:
+        return REGION_WORDS_BY_LIST[url]
+    if url not in CATEGORY_URLS and SEARCH_URL_RE.match(url or ""):
+        return DEFAULT_REGION_WORDS
+    return None
+
+
+def region_cards(url: str, raw: list[dict]) -> list[dict]:
+    """지역 목록 주소는 카드의 지역(location)이 그 지역인 것만 남긴다 — 목록 화면이 전국 공고를 섞어 돌려주기 때문(2026-11-29).
+    지역 단어가 없는 목록은 그대로. 지역이 카드에 안 보이는 글은 지역 확인이 안 되므로 지역 목록에서는 뺀다."""
+    words = region_words_for(url)
+    if not words:
+        return raw
+    return [j for j in raw if any(w in (j.get("location") or "") for w in words)]
+
+
+def location_histogram(raw: list[dict]) -> str:
+    """목록 카드의 지역 분포(지역 이름 개수만) — 지역 목록이 실제로 그 지역을 돌려주는지 로그로 보기 위함."""
+    counts: dict[str, int] = {}
+    for j in raw:
+        key = (j.get("location") or "(지역 없음)")[:40]
+        counts[key] = counts.get(key, 0) + 1
+    return ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])[:8])
+
+
+async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new_only: bool = False, category_urls: list[str] | None = None) -> list[dict]:
     """target_count가 주어지면 전역 TARGET_COUNT 대신 그 값으로 이번 실행의
     수집 상한을 대체한다 — 2026-09-06 사용자 지시로 추가(--sample-limit
     CLI 옵션이 이 값을 넘겨준다. 과거 실수로 --confirm-full-crawl 없이
@@ -1666,21 +1775,36 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
     limit = target_count if target_count is not None else TARGET_COUNT
     fetch_ceiling = offset + limit
     existing_hrefs = set(load_existing_lookup_maps()[0].keys()) if new_only else set()
+    # DB 없는 정기 수집(VPS, #1173 저장 중단 중)은 '이미 본 공고'를 DB에서 못 읽어 매일 같은 공고를 다시 상세 수집했다
+    # (2026-11-28~12-01 슬롯 7회 결과 59건 중 고유 38건, 21건이 두 번 수집). 기존 --new-only 거르기(_filter_new_only_candidates)를
+    # 그대로 쓰되, 이미 본 주소는 VPS 상태 파일(CRAWL_SEEN_FILE, Facebook 상태 폴더와 같은 ~/jobi-crawler-state 아래)에서 읽는다(최근 SEEN_DAYS일만).
+    seen_file = os.path.expanduser(os.environ.get("CRAWL_SEEN_FILE", "")) if supabase is None and not new_only else ""
+    if seen_file:
+        existing_hrefs = load_seen_hrefs(seen_file)
+        print(f"  이미 본 공고(최근 {SEEN_DAYS}일): {len(existing_hrefs)}건 — 상세 수집에서 뺌")
+    use_new = new_only or bool(seen_file)
     async with browser_page() as page:
         all_raw = []
         seen_hrefs = set()
         pages_opened = pages_empty = 0
 
-        for cat_url in CATEGORY_URLS:
-            if new_only:
-                new_so_far = sum(1 for j in all_raw if j["href"] not in existing_hrefs)
+        # category_urls(--only-category-url): 기존 목록 중 한 곳만 훑는다 — 하루 20건 안에서는 앞쪽 목록만 닿아 박닌·박장 목록(CATEGORY_URLS 뒤쪽)은 한 번도 안 읽혔다.
+        for cat_url in (category_urls or CATEGORY_URLS):
+            if use_new:
+                new_so_far = sum(1 for j in all_raw if candidate_key(j, seen_file) not in existing_hrefs)
                 if new_so_far >= limit:
                     break
             elif len(all_raw) >= fetch_ceiling:
                 break
             raw = await crawl_category(page, cat_url)
+            page_empty = not raw  # 지역 거르기 전 기준 — 지역 일치 0건을 목록 접근 실패(listing_failure)로 세지 않는다
+            if region_words_for(cat_url):
+                before = len(raw)
+                print(f"    목록 지역 분포: {location_histogram(raw)}")
+                raw = region_cards(cat_url, raw)
+                print(f"    지역 목록 일치: {len(raw)}/{before}개")
             pages_opened += 1
-            pages_empty += 0 if raw else 1
+            pages_empty += 1 if page_empty else 0
             for j in raw:
                 if j["href"] not in seen_hrefs:
                     seen_hrefs.add(j["href"])
@@ -1694,12 +1818,12 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
         seen_titles = set()
         unique_raw = []
         for j in all_raw:
-            key = canonical_job_key(j["title"], j.get("company", ""))
+            key = (*canonical_job_key(j["title"], j.get("company", "")), location_identity(j.get("location")))
             if key not in seen_titles:
                 seen_titles.add(key)
                 unique_raw.append(j)
-        if new_only:
-            unique_raw = _filter_new_only_candidates(unique_raw, existing_hrefs, limit)
+        if use_new:
+            unique_raw = _filter_new_only_candidates(unique_raw, existing_hrefs, limit, key=(lambda c: candidate_key(c, seen_file)))
         else:
             unique_raw = _select_sample_window(unique_raw, offset, limit)
 
@@ -1708,8 +1832,11 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
         print(f"\n  📋 상세 페이지 수집 중 ({len(unique_raw)}개)...")
         jobs = []
         skipped = 0
+        done_hrefs: set[str] = set()
         for idx, j in enumerate(unique_raw):
             job = await process_job_url(page, j["href"], listing_hint=j)
+            if not job.get("_pipeline_failed"):
+                done_hrefs.add(j["href"])  # 상세를 받아 판정까지 끝난 공고(품질 스킵 포함)
 
             if job.get("_skip"):
                 skipped += 1
@@ -1726,6 +1853,9 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
             if (idx + 1) % 20 == 0:
                 print(f"    {idx + 1}/{len(unique_raw)}개 완료 (제외: {skipped}개)")
 
+        if seen_file:
+            # 상세 수집에 성공한 공고만 '본 공고'로 남긴다(수집 실패·중단된 공고는 다음 슬롯에서 다시 시도 — 누락 없음).
+            remember_seen_hrefs(seen_file, [candidate_key(c, seen_file) for c in unique_raw if c["href"] in done_hrefs])
         return jobs
 
 
@@ -2146,7 +2276,7 @@ async def crawl_vietnamworks(target_count: int | None = None, new_only: bool = F
         seen_titles = set()
         unique_raw = []
         for j in all_raw:
-            key = canonical_job_key(j["title"], j.get("company", ""))
+            key = (*canonical_job_key(j["title"], j.get("company", "")), location_identity(j.get("location")))
             if key not in seen_titles:
                 seen_titles.add(key)
                 unique_raw.append(j)
@@ -2460,8 +2590,13 @@ def load_existing_lookup_maps(source: str = "vieclam24h") -> tuple[dict, dict]:
         rows += [r for r in (supabase.table("local_jobs").select(columns).like("source_url", f"{origin}%").execute().data or [])
                  if r["id"] not in seen]
     by_source_url = {canonical_source_url(r["source_url"]): r for r in rows if r.get("source_url")}
-    by_key = {canonical_job_key(r.get("title", ""), r.get("company", "")): r for r in rows}
+    by_key = {existing_branch_key(r): r for r in rows}
     return by_source_url, by_key
+
+
+def existing_branch_key(row: dict) -> tuple:
+    """제목+회사+위치 식별자 — 같은 제목·회사의 다른 지점은 다른 공고(「지점별 독립 공고」)."""
+    return (*canonical_job_key(row.get("title", ""), row.get("company", "")), location_identity(row.get("location")))
 
 
 def match_existing_row(job: dict, by_source_url: dict, by_key: dict) -> dict | None:
@@ -2472,7 +2607,15 @@ def match_existing_row(job: dict, by_source_url: dict, by_key: dict) -> dict | N
     src = canonical_source_url(job.get("source_url"))
     if src and src in by_source_url:
         return by_source_url[src]
-    return by_key.get(canonical_job_key(job.get("title", ""), job.get("company", "")))
+    exact = by_key.get(existing_branch_key(job))
+    if exact is not None:
+        return exact
+    # 위치를 모르는 쪽(지역만·빈 값)과 예전 2칸 키는 위치가 같은 지점일 수 있을 때만 같은 공고로 본다.
+    base = canonical_job_key(job.get("title", ""), job.get("company", ""))
+    for key, row in by_key.items():
+        if tuple(key[:2]) == base and same_location(job.get("location"), (row or {}).get("location")):
+            return row
+    return None
 
 
 def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_write: bool = False, new_only: bool = False) -> dict:
@@ -2523,6 +2666,17 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
 
     policy_errors = crawler_policy_errors(job)
     if policy_errors:
+        if existing is None and any(e.startswith("posting policy skip: review/") for e in policy_errors) and not verify_write:
+            # 정책 review(판단 보류)는 부적합 근거가 아니다 — 영구 제외하지 않고 기존 보류함(review, 비공개)에 원문·출처·사유와 보관한다(CLAUDE.md 수집 소스 규칙 1).
+            # 보관 실패(HoldStoreError)는 그대로 올려 이 공고를 처리 완료로 세지 않는다(save_to_supabase가 오류로 기록). 명백한 제외(exclude)는 아래처럼 종결.
+            reason = policy_errors[0].split("posting policy skip: review/", 1)[-1][:200]
+            held_payload = {k: v for k, v in job.items() if not k.startswith("_")}
+            held_rows = _work_location_rpc_rows(job.get("_resolved_locations") or []) if job.get("_resolved_locations") else []
+            if held_rows:
+                held_payload["work_locations"] = held_rows
+            hold_job(supabase, held_payload, reason, REVIEW_STATUS)
+            print(f"    ⏸️  정책 review → 보류함 보관(비공개): {reason}")
+            return {"action": "policy_held", "id": None}
         print(f"    ⛔ 정책 수집 제외: {policy_errors}")
         return {"action": "policy_skipped", "id": existing.get("id") if existing else None}
     if existing is not None and deadline_passed(job.get("application_deadline"), TODAY):
@@ -2564,9 +2718,9 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
             print(f"    🚧 규칙 거부({code}): {job.get('title', '')[:60]!r} — 이 공고는 건너뜀 | 이유: {str(exc).split(':', 1)[-1].strip()[:160]}")
             return {"action": "rule_rejected", "id": None, "rule": code}
         if verify_write:
-            # 검증 저장 격리: 입구는 admin_hidden을 받지 않으므로 저장 직후 서버 키로 숨김(입구에서 이미 active=False).
+            # 검증 저장 격리: 입구는 admin_hidden을 받지 않으므로 저장 직후 서버 키로 숨김(입구에서 이미 active=False) — 판정 칸 쓰기 입구(#1171 B단계).
             try:
-                supabase.table("local_jobs").update({"admin_hidden": True}).eq("id", job_id).execute()
+                supabase.rpc("job_judgment_write", {"p_job": job_id, "p": {"admin_hidden": True}}).execute()
                 # DB가 계산한 값으로 다시 확인(숨김 실패·공개 가능이면 바로 멈춘다 — 위 연락처 확인과 같은 기준을 DB가 직접 판정).
                 row = (supabase.table("local_jobs").select("active,admin_hidden,publish_gate_reason").eq("id", job_id).execute().data or [{}])[0]
             except Exception as exc:  # noqa: BLE001 — 숨김·다시 읽기 실패는 모두 격리 실패로 멈춘다
@@ -3002,8 +3156,7 @@ async def process_urls_verify_write(urls: list[str], details: list[dict] | None 
                     # 만든 행을 lookup map에 즉시 반영한다.
                     if job.get("source_url"):
                         by_source_url[job["source_url"]] = {"id": result["id"], "origin": "crawler"}
-                    key = canonical_job_key(job.get("title", ""), job.get("company", ""))
-                    by_key[key] = {"id": result["id"], "origin": "crawler"}
+                    by_key[existing_branch_key(job)] = {"id": result["id"], "origin": "crawler", "location": job.get("location")}
             except VerifyWriteExistingMatchError as exc:
                 entry["status"] = "skipped_existing"
                 entry["detail"] = str(exc)
@@ -3035,14 +3188,14 @@ async def process_urls_verify_write(urls: list[str], details: list[dict] | None 
     return manifest
 
 
-async def main(sample_limit: int | None = None, sample_offset: int = 0, new_only: bool = False, site: str = "vieclam24h"):
+async def main(sample_limit: int | None = None, sample_offset: int = 0, new_only: bool = False, site: str = "vieclam24h", only_category_url: str = ""):
     print(f"🚀 {site} 크롤링 시작")
     print("─" * 50)
 
     if site == "vietnamworks":
         jobs = await crawl_vietnamworks(target_count=sample_limit, new_only=new_only)
     else:
-        jobs = await crawl_vieclam24h(target_count=sample_limit, offset=sample_offset, new_only=new_only)
+        jobs = await crawl_vieclam24h(target_count=sample_limit, offset=sample_offset, new_only=new_only, category_urls=[only_category_url] if only_category_url else None)
     print(f"\n📊 수집 완료: {len(jobs)}개")
     save_to_json(jobs, filename=f"jobs_output_{site}.json")
     save_to_supabase(jobs, source=site)
@@ -3126,6 +3279,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
              "공고를 처리하기 위한 용도 — 음수는 허용하지 않는다.",
     )
     parser.add_argument(
+        "--only-category-url", type=str, default="",
+        help="--confirm-full-crawl(vieclam24h)에서 CATEGORY_URLS에 있는 목록 한 곳만 훑는다(지역 목록 시험용, 새 주소는 못 넣음).",
+    )
+    parser.add_argument(
         "--new-only", action="store_true",
         help="전체 크롤(--confirm-full-crawl)에서 이미 DB에 있는 source_url은 상세 수집·주소 처리·"
              "업데이트를 전혀 하지 않고 즉시 건너뛰고, --sample-limit(목표 신규 건수)에 도달하는 즉시 "
@@ -3204,6 +3361,12 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
             "--site vietnamworks는 --sample-offset을 아직 지원하지 않습니다(이번이 첫 크롤이라 기존 "
             "공고가 0건 — 건너뛸 상위 후보 자체가 없습니다). 중단합니다."
         )
+
+    if args.only_category_url:
+        if not args.confirm_full_crawl or args.site != "vieclam24h":
+            raise SystemExit("--only-category-url은 --confirm-full-crawl(vieclam24h) 표본 수집에서만 쓸 수 있습니다. 중단합니다.")
+        if args.only_category_url not in CATEGORY_URLS and not SEARCH_URL_RE.match(args.only_category_url):
+            raise SystemExit("--only-category-url은 CATEGORY_URLS에 이미 있는 목록 주소 또는 vieclam24h 검색 주소(tim-kiem-viec-lam-nhanh?q=…)만 받습니다. 중단합니다.")
 
     # 전체 수집 확인을 다른 실행 모드에 섞어도 승인으로 취급하지 않는다.
     # 여러 대상 모드를 지정했을 때 기존 우선순위로 하나가 조용히 실행되는 것도 차단한다.
@@ -3316,7 +3479,7 @@ if __name__ == "__main__":
     elif mode == "full_crawl":
         if args.save_details_to:
             DETAILS_SINK = []
-        asyncio.run(main(sample_limit=args.sample_limit, sample_offset=args.sample_offset, new_only=args.new_only, site=args.site))
+        asyncio.run(main(sample_limit=args.sample_limit, sample_offset=args.sample_offset, new_only=args.new_only, site=args.site, only_category_url=args.only_category_url))
         if args.save_details_to:
             # 같은 실행이 받은 상세 결과 그대로(사이트 다시 접속 없음) — 저장(save)·검증 저장(verify-save)이 읽는 형식과 같다(load_details_file).
             with open(args.save_details_to, "w", encoding="utf-8") as f:

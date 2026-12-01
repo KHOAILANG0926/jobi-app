@@ -21,7 +21,7 @@ const KNOWN_NODE: Record<string, string> = {
   'src/components/home/SearchRadiusInput.tsx': '화면 부품을 Node에서 직접 그려 보는 시험용 도구(scripts/fixtures/search-radius-commit.tsx) — 화면 시험 도구라 React가 필요함. 해소: 시험 도구 폴더(scripts/fixtures)를 R2 대상에서 제외하는 분류 규칙(영구 예외가 아니라 분류 문제) — 진행표 #1070.',
 }
 // R3 예외: [가져오는 파일, 가져오는 대상]
-const KNOWN_LIB_TO_UI: Array<[string, string]> = [['src/lib/mapR1.ts', 'src/components/home/map/HomeMapTypes.ts']] // 해소: HomeMapViewport 타입을 src/types로 옮기고 컴포넌트가 재수출 — 진행표 #1070
+const KNOWN_LIB_TO_UI: Array<[string, string]> = [] // 해소됨(#1171): HomeMapViewport·MapPoint를 src/types/homeMap.ts로 옮기고 컴포넌트가 재수출
 
 // 허용 목록이 영구 우회로 굳지 않게: 모든 항목은 '해소:' 조건과 추적 번호(#숫자)를 가져야 한다(Lee 2026-11-26 J2).
 for (const [name, list] of [['KNOWN_API', KNOWN_API], ['KNOWN_NODE', KNOWN_NODE]] as const) {

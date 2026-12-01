@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useJobs } from '../../context/JobsContext'
+import { hasSavedCv } from '../../lib/cvCompleteness'
 import { loadApplications } from '../../lib/applicationsStorage'
 import { loadSavedJobIds, toggleSavedJobId } from '../../lib/storage'
 import type { Job } from '../../types/job'
@@ -63,4 +64,15 @@ export function useAppJobs() {
   const areas = useJobAreas(jobs, filters.province !== null)
   // 지역 판정 자료가 아직 로딩 중이면(지역 조건이 막 걸린 순간) 빈 판정으로 전부 걸러 내지 않도록 목록 화면이 areasReady를 본다.
   return { jobs, loading, jobsError, areas, areasReady: filters.province === null || areas.size > 0 || jobs.length === 0 }
+}
+
+/** 마이 탭 CV 칸: 이 기기 칸(계정·기기 공용)에 CV가 있는지. 로그인 뒤 계정 CV를 불러와 채우면(`cv-saved`) 바로 다시 읽는다. */
+export function useCvSaved(userId?: string): boolean {
+  const [saved, setSaved] = useState(() => hasSavedCv(userId) || hasSavedCv())
+  useEffect(() => {
+    const sync = () => setSaved(hasSavedCv(userId) || hasSavedCv())
+    sync()
+    return onEvent('cv-saved', sync)
+  }, [userId])
+  return saved
 }

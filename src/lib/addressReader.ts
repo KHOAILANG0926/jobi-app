@@ -61,8 +61,9 @@ export function readAddress(sourceText: string): string {
   const line = unlabeledLine(text)
   if (line) return line
   // 매장 줄이 2곳 이상이면(성 이름 없는 "CN 1: 152 …, Phường Kinh Bắc" 목록) 동 이름 조각을 이어 붙인 가짜 주소 대신 첫 매장 줄(Codex #697)
-  const stores = storeLines(text)
-  if (stores.length >= 2) return stores[0]
+  const { stores, labelMerged } = storeLinesOf(text)
+  // 모집지역 라벨만 다른 같은 주소 줄들이 한 곳으로 합쳐졌으면(stores 1곳) 그 합친 주소가 근무지 — 조각을 이어 붙인 가짜 주소로 내려가지 않는다.
+  if (stores.length >= 2 || (stores.length === 1 && labelMerged)) return stores[0]
   // ③ 조각: 동·구·도로·공단(FRAGMENT) + 가게 이름 바로 뒤 번지+거리("Cửa hàng Jollibee 393 Trần Hưng Đạo", #633 —
   //    거리 이름을 대문자로 알아봐야 해서 대소문자 무시인 FRAGMENT에는 못 넣고 같은 조각 목록에 앞에 둔다)
   const shopStreets = text.split('\n').flatMap((l) => {
@@ -93,15 +94,31 @@ function storeLine(raw: string): string {
   return PROVINCES.has(last) || UNIT_MARK.test(line) ? parts.join(', ') : ''
 }
 
-function storeLines(text: string): string[] {
-  const out: string[] = []
+// 같은 주소가 모집지역 라벨 꼬리만 달리 여러 줄 나열된 글(vieclam24h "Bắc Ninh:Số 1, … VSIP …, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)" 5줄, 2026-11-29 Foster 실증):
+// 꼬리 = 마지막 칸의 "읍·면·동 (구·군, 옛 성 cũ)". 같은 앞부분을 가진 줄이 2곳 이상일 때만 꼬리를 떼어 한 곳으로 본다 — 줄 하나뿐인 주소의 실제 동 이름은 그대로 둔다
+// (크롤러의 근무구역 병합 _strip_recruitment_region_suffix와 같은 기준: 병합될 때만 라벨을 뺀다).
+const OLD_ADMIN_TAIL = /,\s*[^,()]*\([^()]*\bcũ\)\s*$/iu
+const withoutLabelTail = (a: string) => a.replace(OLD_ADMIN_TAIL, '').trim()
+
+function storeLinesOf(text: string): { stores: string[]; labelMerged: boolean } {
+  const lines: string[] = []
   for (const raw of text.split('\n')) {
     const a = storeLine(raw)
-    const k = a && placeKey(a)
-    if (k && !out.some((x) => sameStore(placeKey(x), k))) out.push(a)
+    if (a) lines.push(a)
   }
-  return out
+  const out: string[] = []
+  let labelMerged = false
+  for (const a of lines) {
+    const core = withoutLabelTail(a)
+    const merged = core !== a && lines.some((b) => b !== a && placeKey(withoutLabelTail(b)) === placeKey(core))
+    if (merged) labelMerged = true
+    const use = merged ? core : a
+    const k = placeKey(use)
+    if (k && !out.some((x) => sameStore(placeKey(x), k))) out.push(use)
+  }
+  return { stores: out, labelMerged }
 }
+const storeLines = (text: string): string[] => storeLinesOf(text).stores
 
 /** 원문의 근무지 주소 목록(최대 5곳). 첫 번째는 readAddress와 같다. 주소가 없으면 []. */
 export function readAddresses(sourceText: string): string[] {

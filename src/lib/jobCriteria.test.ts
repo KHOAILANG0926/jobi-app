@@ -1,8 +1,8 @@
 // 1-B: 공고 기준 단일 원천(policy/job-criteria.json)과 그것을 읽는 쪽이 어긋나지 않는지.
-import { REQUIRED_FIELDS, MIN_CONTACT_DIGITS, DEADLINE_OPEN_THROUGH_DAY, DEADLINE_TIMEZONE } from './jobCriteria.mjs'
+import { REQUIRED_FIELDS, MIN_CONTACT_DIGITS, DEADLINE_OPEN_THROUGH_DAY, DEADLINE_TIMEZONE, CONTACT_EMAIL_REGEX } from './jobCriteria.mjs'
 import { isJobOpen, todayVn } from './jobDetailView.ts'
 import { inspectJob } from './jobInspect.ts'
-import { INSPECT_CONTACT_DIGITS, enoughContact } from './inspectReading.ts'
+import { INSPECT_CONTACT_DIGITS, enoughContact, INSPECT_EMAIL_SOURCE, hasEmailContact } from './inspectReading.ts'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 
 // 필수 9개 항목 = CLAUDE.md '공고 상세페이지 구성·공고 작성 체크리스트 최종 확정'(변경 금지). 이 목록을 바꾸려면 Lee 지시가 있어야 한다.
@@ -29,6 +29,15 @@ assert(enoughContact('0388 492 985') && enoughContact('Zalo: 0912.345.678') && !
   const full = inspectJob({ ...base, phones: ['0388492985'] } as never).items.find((i) => i.key === 'required_fields')
   assert(String(short?.detail).includes('연락처'), 'a 3-digit contact is reported missing: ' + short?.detail)
   assert(!String(full?.detail).includes('연락처'), 'a 10-digit phone is a contact: ' + full?.detail)
+}
+// Lee 2026-11-30: 전체 채용공고 연락처 기준에는 원문 이메일도 들어간다 — 검사표 식이 단일 원천(policy/job-criteria.json)·DB·Python과 같은 식이고, 전화·Zalo 시험 기준(enoughContact)은 이메일을 세지 않는다.
+assert(INSPECT_EMAIL_SOURCE === CONTACT_EMAIL_REGEX, 'inspector email regex equals the shared criteria')
+assert(hasEmailContact('', 'Gửi về tuyendung@congty-abc.com.vn') && !hasEmailContact('abc@', '@xyz.com', 'a@b', null), 'email contact detection')
+assert(!enoughContact('tuyendung@congty-abc.com.vn'), 'phone/Zalo test criterion ignores email')
+{
+  const base = { id: 2, title: 'x', company: 'y', addresses: [], salary: '', values: [], phones: [], source_text: 'x', postingFields: { reviewOnly: true } }
+  const mail = inspectJob({ ...base, description: 'Gửi hồ sơ tuyendung@congty-abc.com.vn' } as never).items.find((i) => i.key === 'required_fields')
+  assert(!String(mail?.detail).includes('연락처'), 'an email in the posting counts as a contact: ' + mail?.detail)
 }
 assert(DEADLINE_OPEN_THROUGH_DAY === true && DEADLINE_TIMEZONE === 'Asia/Ho_Chi_Minh', 'deadline day is open, in Vietnam time')
 assert(isJobOpen('2026-11-23', '2026-11-23') && !isJobOpen('2026-11-22', '2026-11-23') && isJobOpen(null, '2026-11-23'), 'screen helper follows the shared deadline rule')

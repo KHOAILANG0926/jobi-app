@@ -19,6 +19,6 @@
 
 ## 이미 실행이 끝난 1회용 스크립트(다시 실행하지 말 것)
 
-`bn_apply_*.py`, `bn_prepare_chotot_insert.py`, `bn_collect_*`, `bn_build_*`, `bn_poi_*`, `bn_overpass_fetch.mjs`, `cleanup_local_jobs_delete.sql`은
+`bn_apply_*.py`, `bn_collect_*`, `bn_build_*`, `bn_poi_*`, `bn_overpass_fetch.mjs`은(공고 표에 직접 쓰던 `bn_prepare_chotot_insert.py`·`cleanup_local_jobs_delete.sql`은 2026-12-01 #1171에서 삭제)
 2026-10-07 박닌 chotot 수집·반영 때 쓴 도구로, 로컬 `out/` 파일과 `crawler/.env` 키를 전제로 한다. 저장 원칙에 어긋나므로 **재실행 금지** —
 같은 일이 다시 필요하면 위 비공개 저장소 방식으로 새로 만든다(이 파일들을 고쳐 쓰지 말고 교체).

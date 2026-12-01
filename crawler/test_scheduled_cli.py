@@ -31,14 +31,17 @@ FUNCTIONS = [node for node in TREE.body
              if isinstance(node, ast.FunctionDef)
              and node.name in {"build_arg_parser", "resolve_cli_mode"}]
 assert len(FUNCTIONS) == 2
+# --only-category-url 검사가 읽는 목록 상수(CATEGORY_URLS)도 같은 소스에서 그대로 가져온다
+CONSTANTS = [node for node in TREE.body if isinstance(node, ast.Assign) and any(getattr(t, 'id', '') in ('CATEGORY_URLS', 'SEARCH_URL_RE') for t in node.targets)]
+assert len(CONSTANTS) == 2
 ENTRYPOINTS = [node for node in TREE.body if isinstance(node, ast.If)
               and ast.unparse(node.test) == "__name__ == '__main__'"]
 assert len(ENTRYPOINTS) == 1
 
 
 def pure_namespace():
-    namespace = {"argparse": argparse}
-    exec(compile(ast.Module(body=FUNCTIONS, type_ignores=[]),
+    namespace = {"argparse": argparse, "re": re}
+    exec(compile(ast.Module(body=CONSTANTS + FUNCTIONS, type_ignores=[]),
                  str(SOURCE), "exec"), namespace)
     return namespace
 
@@ -85,14 +88,29 @@ class CliEntrypointTests(unittest.TestCase):
     def test_explicit_manual_full_crawl_dispatches_only_stub(self):
         self.assertEqual(enter_cli(["--confirm-full-crawl"]), [
             ("main", (), {"sample_limit": None, "sample_offset": 0,
-                          "new_only": False, "site": "vieclam24h"})])
+                          "new_only": False, "site": "vieclam24h", "only_category_url": ""})])
 
     def test_manual_sample_options_reach_handler(self):
         self.assertEqual(enter_cli([
             "--confirm-full-crawl", "--sample-limit", "5",
             "--new-only", "--site", "vietnamworks",
         ]), [("main", (), {"sample_limit": 5, "sample_offset": 0,
-                          "new_only": True, "site": "vietnamworks"})])
+                          "new_only": True, "site": "vietnamworks", "only_category_url": ""})])
+
+    def test_only_category_url_option(self):
+        url = "https://vieclam24h.vn/viec-lam-bac-ninh.html"
+        self.assertEqual(enter_cli(["--confirm-full-crawl", "--sample-limit", "3", "--only-category-url", url]),
+                         [("main", (), {"sample_limit": 3, "sample_offset": 0, "new_only": False, "site": "vieclam24h", "only_category_url": url})])
+        # 시험 수집: 같은 사이트 검색 주소는 목록에 없는 키워드도 받는다(주소 모양이 맞을 때만)
+        search = "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=C%C3%B4ng+nh%C3%A2n+B%E1%BA%AFc+Ninh"
+        self.assertEqual(enter_cli(["--confirm-full-crawl", "--sample-limit", "5", "--only-category-url", search])[0][2]["only_category_url"], search)
+        for bad in (["--only-category-url", url],  # 전체 수집 확인 없이는 안 됨
+                    ["--confirm-full-crawl", "--only-category-url", "https://vieclam24h.vn/viec-lam-khong-co.html"],  # 목록에 없는 주소
+                    ["--confirm-full-crawl", "--only-category-url", "https://example.com/tim-kiem-viec-lam-nhanh?q=x"],  # 다른 사이트 검색 주소
+                    ["--confirm-full-crawl", "--only-category-url", "https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q=x&other=1"],  # 주소 모양이 다름
+                    ["--confirm-full-crawl", "--site", "vietnamworks", "--only-category-url", url]):
+            with self.assertRaises(SystemExit):
+                enter_cli(bad)
 
     def test_invalid_arguments_rejected_before_dispatch(self):
         cases = [
@@ -164,7 +182,8 @@ class ScheduledCallerTests(unittest.TestCase):
         commands = [line.strip()[5:] for line in source.splitlines()
                     if line.strip().startswith("run: python crawler/crawl_topcv.py")]
         self.assertEqual(len(commands), 1)  # VPS 수집(저장 없음, DB 열쇠 없음) 명령은 하나(#881)
-        command = shlex.split(commands[0].replace('"$SAMPLE_LIMIT"', "3").replace('"$SAMPLE_OFFSET"', "10"))
+        command = shlex.split(commands[0].replace('"$SAMPLE_LIMIT"', "3").replace('"$SAMPLE_OFFSET"', "10")
+                              .replace(' ${ONLY_LIST_URL:+--only-category-url "$ONLY_LIST_URL"}', ""))  # 지역 목록 시험 입력이 비면 이 조각은 사라진다
         self.assertEqual(command[:2], ["python", "crawler/crawl_topcv.py"])
         self.assertEqual(mode_for(command[2:]), "full_crawl")
         self.assertEqual(enter_cli(command[2:])[0][0], "main")
@@ -225,8 +244,13 @@ class ScheduledCallerTests(unittest.TestCase):
             # Lee 2026-11-26 「웹 정상화 종료 전 신규 공개 금지 … 정기 DB 저장만 일시 중단」: 정기 저장 잡은 꺼 둔다(수집·원문 보관은 그대로).
             "if: github.event_name == 'schedule'",
             "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.verify_save_run_id != ''"])
-        # 상세 결과는 수집이 받은 것을 그대로 남긴다(다시 접속하는 단계 없음, 2026-11-26)
-        self.assertNotIn("--dry-run-urls", crawl)
+        # 상세 결과는 수집이 받은 것을 그대로 남긴다(다시 접속하는 단계 없음, 2026-11-26). 정기·목록 수집 단계에는 --dry-run-urls가 없다.
+        # 예외 하나(Lee 2026-11-29 연락처 읽기 시험): 수동 only_url 입력이 있을 때만 도는 단건 단계 — 저장·보관·정기 자리 판정 없음.
+        self.assertEqual(crawl.count("crawl_topcv.py --dry-run-urls"), 1)  # 실행 명령 기준(입력 설명·단계 이름의 글자는 제외)
+        only_url_step = [st for st in crawl.split("\n      - ") if "crawl_topcv.py --dry-run-urls" in st][0]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.dry_run && inputs.only_url != ''", only_url_step)
+        self.assertNotIn("--confirm-write", only_url_step)
+        self.assertNotIn("secrets.", only_url_step)
         self.assertIn("--save-details-to details.json", crawl)
         # 정기 저장: 같은 실행의 상세만 받아(사이트 접속 없음) 정기 저장 경로로, 열쇠는 저장 단계 하나에만
         self.assertIn("    needs: crawl\n", sched)

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Banknote, Bus, BedDouble, CalendarCheck, CheckCircle2, ChefHat, ChevronRight, ChartNoAxesColumnIncreasing, ClipboardCheck, Clock, Fuel, Gift, House, Mail, MessageCircle, Package, Phone, Settings, ShieldCheck, Sparkles, Truck, Users, Utensils } from 'lucide-react'
 import type { DetailSection } from '../../lib/jobDetailSections'
-import { richLineIcon, richProcessSteps, type RichIcon } from '../../lib/detailRich'
+import { richEmphasis, richLineIcon, richProcessSteps, type RichIcon } from '../../lib/detailRich'
 import type { DetailBenefit } from './detailModel'
 
 // 상세 ④ 꾸민 본문(웹 DetailRich와 같은 규칙: lib/detailRich의 줄 아이콘·채용 절차·상여 알약). 글·숫자는 원문 그대로, 지어내지 않는다.
@@ -12,10 +12,9 @@ const ICONS: Record<RichIcon, typeof Settings> = {
 const BENEFIT_ICONS: Record<string, typeof Settings> = { bus: Bus, dorm: BedDouble, meal: Utensils, attendance: CalendarCheck, housing: House, fuel: Fuel, performance: ChartNoAxesColumnIncreasing }
 
 function emphasize(line: string): ReactNode {
-  const text = line.replace(/^\s*[-•*]\s+/, '')
-  const label = text.match(/^([^:：]{2,40})[:：]\s*(.+)$/u)
-  const money = (s: string) => s.split(/(\d[\d.,]*\s*(?:đ|đồng|vnđ|vnd|k|triệu|tr)\b\.?)/giu).map((p, i) => (i % 2 ? <span key={i} className="app-rich__o">{p}</span> : p))
-  return label ? <><span className="app-rich__b">{label[1]}:</span> {money(label[2])}</> : money(text)
+  const { label, segments } = richEmphasis(line) // 조각 나누기는 lib/detailRich 공통(#1171), 화면은 클래스만 입힌다
+  const money = segments.map((p, i) => (i % 2 ? <span key={i} className="app-rich__o">{p}</span> : p))
+  return label ? <><span className="app-rich__b">{label}:</span> {money}</> : money
 }
 
 export default function DetailRich({ periodLabel, salaryText, overtimeNote, pill, sections, benefits, insurance, phone }: {

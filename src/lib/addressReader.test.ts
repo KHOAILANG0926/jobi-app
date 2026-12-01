@@ -81,3 +81,19 @@ eq(readAddresses('Địa chỉ: 12 Trần Phú, Phường Từ Sơn, Bắc Ninh\
 eq(JSON.stringify(readLocationTexts(NOPROV, 'Bắc Ninh')), JSON.stringify(['152 Trần Hưng Đạo, Phường Kinh Bắc, Bắc Ninh', '148 Trần Phú, Phường Từ Sơn, Bắc Ninh']), 'stores without province get the group region')
 eq(readLocationTexts(NETCO_5599, 'Bắc Ninh')[0], readLocationText(NETCO_5599, 'Bắc Ninh'), 'first location text unchanged')
 console.log('addressReader: 매장 여러 곳(KRIK·MediaMart) 통과')
+
+// 2026-11-29 실제 공고(vieclam24h 박닌 검색 시험): 같은 공장 주소에 모집지역 라벨 꼬리만 다른 줄이 5개 — 서로 다른 매장 5곳으로 읽혀 위치 확인이 다른 성의 읍·면까지 5번 물었다.
+const LABELS = [
+  'Công Nhân Đứng Máy', 'Công Ty TNHH ABC (Bắc Ninh)', 'Địa điểm làm việc',
+  'Bắc Ninh:Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh, Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)',
+  'Hà Nội:Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh, Phường Cầu Giấy (Quận Cầu Giấy, Hà Nội cũ)',
+  'Lạng Sơn:Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)',
+  'Bắc Ninh:Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh, Phường Bắc Giang (Thành phố Bắc Giang | Huyện Yên Dũng, Bắc Giang cũ)',
+].join('\n')
+const CORE = 'Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh'
+eq(JSON.stringify(readAddresses(LABELS)), JSON.stringify([CORE]), '모집지역 라벨 꼬리만 다른 같은 주소는 한 곳(꼬리 뺀 주소)')
+eq(readAddress(LABELS), CORE, '첫 주소도 조각을 이은 가짜 주소가 아니라 합친 주소')
+// 서로 다른 주소의 실제 동 이름(옛 구 표기)은 그대로 둔다 — 라벨은 같은 앞부분 줄이 2곳 이상일 때만 뗀다
+const TWO = 'Địa điểm làm việc\nBình Dương:45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)\nTP.HCM:12 Lê Lợi, Phường Bến Nghé (Quận 1 cũ)'
+eq(JSON.stringify(readAddresses(TWO)), JSON.stringify(['45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)', '12 Lê Lợi, Phường Bến Nghé (Quận 1 cũ)']), '다른 주소의 동 이름은 그대로')
+console.log('addressReader: 모집지역 라벨만 다른 같은 주소 한 곳 통과')

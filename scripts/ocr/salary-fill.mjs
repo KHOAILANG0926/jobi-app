@@ -6,7 +6,7 @@
 //  - 'refresh' : 수집 공고는 읽는 규칙이 바뀌면 다시 읽어 맞춘다(상세 채우기 단계). 관리자·Lee 등록 공고는 사람이 쓴 값이라 빈 칸만 채운다.
 // 계산·추정 없음(원문·포스터 글자 그대로). 같은 값이면 쓰지 않는다.
 import { readSalary, MULTI_ROLE_SALARY } from '../../src/lib/salaryReader.ts'
-import { parseSalaryInfo } from '../../src/lib/recommendStorage.ts'
+import { parseSalaryInfo } from '../../src/lib/salaryParse.ts'
 
 export function planSalaryFill(job, posterText, mode) {
   if (!String(job.source_text ?? '').trim()) return null

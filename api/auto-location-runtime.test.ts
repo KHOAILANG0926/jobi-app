@@ -140,10 +140,31 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.equal(locationTraceSource({ source: 'admin_approved', kind: 'exact' }), 'confirmed_memory')
   assert.equal(locationTraceSource({ kind: 'unresolved' }), 'none')
   // 못 찾은 이유 코드만(주소·회사 걸러 냄) — 'none + 시도 0'이 결과 재사용인지 단계 건너뜀인지 가르는 근거
-  const { locationTraceReasons } = await import('./_lib/auto-location-runtime.mjs')
+  const { locationTraceReasons, locationTracePlace } = await import('./_lib/auto-location-runtime.mjs')
+  assert.deepEqual(locationTracePlace({ kind: 'exact', source: 'Google p1 (company)', evidence: '[Tự động] Tìm theo tên công ty trên Google: Foster Electric\nĐịa chỉ Google: KCN Quế Võ, Bắc Ninh\nĐịa chỉ trong tin: X' }), { name: 'Foster Electric', address: 'KCN Quế Võ, Bắc Ninh' }, 'Google 채택 장소의 공개 이름·주소만')
+  assert.equal(locationTracePlace({ kind: 'exact', source: 'VietMap x', evidence: 'Địa chỉ Google: a' }), null, 'Google 출처가 아니면 없음')
+  assert.deepEqual(locationTracePlace({ kind: 'unresolved', evidence: 'Tìm theo tên công ty trên Google: Foster Electric\nĐịa chỉ Google: KCN Quế Võ, Bắc Ninh\nadministrative_boundary:mismatch' }), { name: 'Foster Electric', address: 'KCN Quế Võ, Bắc Ninh' }, '원래 성 밖이라 따르지 않은 Google 장소도 공개 이름·주소를 남김')
+  assert.equal(locationTracePlace({ kind: 'unresolved', evidence: 'stores:none_found' }), null, 'Google 장소가 없으면 없음')
   assert.deepEqual(locationTraceReasons({ kind: 'unresolved', evidence: 'vietmap:no_verified_match\ngoong:no_verified_match\ngoogle:not_configured\ngoogle:no_verified_match' }), ['vietmap:no_verified_match', 'goong:no_verified_match', 'google:not_configured', 'google:no_verified_match'])
   assert.deepEqual(locationTraceReasons({ kind: 'unresolved', evidence: 'Số 1 Lô A, KCN X, Bắc Ninh\nCông ty ABC\nquery k=1 (주소창 글자)\ngoogle:quota' }), ['google:quota'], '주소·회사·주소창은 걸러 내고 코드만')
   assert.deepEqual(locationTraceReasons({ kind: 'exact', source: 'Google' }), [], '찾은 경우는 이유 없음')
   assert.deepEqual(locationTraceReasons({ kind: 'unresolved' }), [])
+  const { locationTraceCandidates } = await import('./_lib/auto-location-runtime.mjs')
+  assert.deepEqual(locationTraceCandidates({ kind: 'unresolved', evidence: 'google:park_mismatch\ngoogle:candidates Foo Co | 1 Road, Park X ; Foo 2 | 2 Road' }), ['Foo Co | 1 Road, Park X', 'Foo 2 | 2 Road'], '따르지 않은 Google 후보의 이름·주소')
+  assert.deepEqual(locationTraceCandidates({ kind: 'unresolved', evidence: 'google:no_core_name' }), [])
+  assert.deepEqual(locationTraceCandidates({ kind: 'exact', evidence: 'google:candidates A | B' }), [])
   console.log('precheck trace: confirmed_memory·site_memory는 외부 시도 0, 기억 없으면 Google 시도 기록, 근거는 한 단어, 못 찾은 이유는 코드만')
+}
+
+// 2026-11-30 Foster Electric 운영 입력(vieclam24h 합쳐진 근무구역): 서버 원래 성 판정(El Gaucho "cũ" 규칙)은 그대로 — 꼬리가 남은 주소는 성 밖(Lạng Sơn), 꼬리를 뗀 같은 주소는 통과.
+// 수집기가 합쳐진 줄의 다른 모집지역 꼬리를 떼서 보낸다(crawler/ingest_gateway._row_address·crawl_topcv.resolve_work_locations).
+{
+  const { precheckLocation } = await import('./_lib/auto-location-runtime.mjs')
+  const db: any = { rpc: async () => ({ data: null, error: null }), from: () => { const q: any = { select: () => q, eq: () => q, in: async () => ({ data: [], error: null }), maybeSingle: async () => ({ data: null, error: null }), upsert: async () => ({ error: null }) }; return q } }
+  const google = async () => ({ places: [{ id: 'p1', displayName: { text: 'Foster Electric' }, formattedAddress: 'Số 01, đường số 11, KCN đô thị và dịch vụ VSIP Bắc Ninh, Từ Sơn, Bắc Ninh', location: { latitude: 21.1163, longitude: 105.9692 }, types: ['establishment'], primaryType: 'establishment' }] })
+  const core = 'Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh'
+  const ask = (address: string) => precheckLocation(db, async () => null, { company: 'Công Ty TNHH Điện Tử Foster (Bắc Ninh)', location: 'Bắc Ninh,Hà Nội,Lạng Sơn, +1', addresses: [address], source_text: '' } as any, null, google as any)
+  assert.equal((await ask(core)).findable, true, 'core address (label tail removed) is inside Bắc Ninh')
+  assert.equal((await ask(`${core}, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)`)).findable, false, 'unchanged rule: a lone "cũ" old province decides, so the tailed address is outside')
+  console.log('precheck: merged label-variant address passes once the other region tail is removed')
 }

@@ -6,7 +6,7 @@
  */
 // 화면이 실제로 보여 주는 것(detailSections)과 그 소제목 낱말(headingOf)만 만드는 쪽에서 읽는다 — 검사 대상 자체이기 때문. 나머지 읽기는 검사기 전용(inspectReading, R2 #753).
 import { bare, detailSections, headingOf, type ShownAbove } from './jobDetailSections.ts'
-import { sourceLines, covers, sameLine, timeRanges, promoLike, contactRepeat, hasPayAmount, MEAL_WORDS, cardReadableSalary, enoughContact } from './inspectReading.ts'
+import { sourceLines, covers, sameLine, timeRanges, promoLike, contactRepeat, hasPayAmount, MEAL_WORDS, cardReadableSalary, enoughContact, hasEmailContact } from './inspectReading.ts'
 
 export interface InspectInput extends ShownAbove {
   id: number
@@ -78,7 +78,7 @@ export function inspectJob(j: InspectInput): InspectResult {
       ['급여', filled(j.salary)], ['근무시간', filled(p.hours)], ['고용형태', filled(p.employment_type)],
       ['업직종', filled(j.occupation_code) && filled(j.category)], ['모집마감', filled(p.application_deadline)],
       ['모집인원', filled(p.num_hires)], ['주소', (j.addresses ?? []).some(filled)],
-      ['업무 내용', (view.sections.find(s => s.key === '01')?.lines.length ?? 0) > 0], ['연락처', (j.phones ?? []).some(enoughContact)],
+      ['업무 내용', (view.sections.find(s => s.key === '01')?.lines.length ?? 0) > 0], ['연락처', (j.phones ?? []).some(enoughContact) || hasEmailContact(j.description, j.source_text)],
     ]
     const missing = mandatory.filter(([, ok]) => !ok).map(([name]) => name)
     add('required_fields', '필수 9개 항목', missing.length === 0, missing.length ? `누락: ${missing.join(', ')} — 원문에 없으면 확인 필요(추정 입력 금지)` : undefined)
@@ -127,8 +127,10 @@ export function inspectJob(j: InspectInput): InspectResult {
   })
   add('benefits', '복리후생 표시', !missed.length, missed.length ? '원문에 있는데 표시 안 됨: ' + missed.map((b) => b.label).join(', ') : undefined)
   // 8. 직업분류·업종 메뉴
-  const classified = !!j.occupation_code && !!j.category && !['khac', 'other'].includes(String(j.category))
-  add('occupation', '직업분류·업종 메뉴', classified, classified ? undefined : !j.occupation_code ? '직업 코드 없음' : '업종이 기타(khac)')
+  // 2026-11-30 Lee 결정(F4/#973-1): 업종이 khac여도 공식 직업 코드가 있으면(DB 공개 게이트 R8 근거) 실패가 아니라 정보 표시만 한다. 코드가 없으면 그대로 실패.
+  const khac = ['khac', 'other'].includes(String(j.category))
+  const classified = !!j.occupation_code && !!j.category
+  add('occupation', '직업분류·업종 메뉴', classified, classified ? (khac ? '업종 기타(khac) — 직업 코드 있음, 정보 표시(공개 유지)' : undefined) : !j.occupation_code ? '직업 코드 없음' : '업종 없음')
   // 9. 포스터 글자 대조
   if ((j.image_count ?? 0) > 0) add('ocr', '포스터 글자 대조', j.ocr_status === 'ok' || j.ocr_status === 'no_text', j.ocr_status ? `결과: ${j.ocr_status}` : '아직 안 읽음')
   // 9-1. 대표 사진·로고(Lee 2026-11-07): 출처 표시만 — 공개·연속 통과에는 영향 없음(INFO_ONLY)

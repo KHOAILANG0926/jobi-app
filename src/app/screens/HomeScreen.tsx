@@ -5,7 +5,6 @@ import { useBrandsOptional } from '../../context/BrandsContext'
 import { computeBrandCounts } from '../../data/brandDirectory'
 import { brandImageUrl } from '../../lib/brandLogo'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
-import { groupDiscoveryJobs } from '../../lib/homeDiscovery'
 import { computePreferredCategories, DEFAULT_JOB_SEARCH_PARAMS, filterAndSortJobs } from '../../lib/jobSearch'
 import { sortJobsForList } from '../../lib/jobListFilter'
 import { cardSalary, mainCardJobs, PAY_LABELS } from '../../lib/mainJobCards'
@@ -14,38 +13,43 @@ import type { Job } from '../../types/job'
 import { useAppliedJobIds, useAppJobs, useSavedJobIds } from '../data/useAppData'
 import { useAppFilters } from '../filters/AppFilters'
 import { applyAppFilters } from '../filters/applyFilters'
-import AppJobCard from '../ui/AppJobCard'
+import AppJobCard, { Thumb } from '../ui/AppJobCard'
 import AppTopBar from '../ui/AppTopBar'
 import FilterRail from '../ui/FilterRail'
 import { useFilterSheets } from '../ui/useFilterSheets'
 import MiniMap from '../map/MiniMap'
+import { tidyCompany, tidySalary, tidyTitle } from '../ui/cardClean'
+import HotAreas from './HotAreas'
+import { recPages } from './recPages'
 
 // 메인 홈(V3 최종, 지도 B안). 순서: 상단바 → 한국 일자리 → 추천 → 지도(추천 바로 아래) → 바로가기 5개 → 필터 칩 → 브랜드 → 최신 목록.
 // 급구 가로 섹션은 두지 않는다(대표 결정 2026-11-25). 모든 값은 기존 lib 함수·실제 공고에서 만든다.
-function RecSummary({ job }: { job: Job }) {
+function RecCard({ job }: { job: Job }) {
   const salary = cardSalary(job)
   const parts = cardCompanyParts(job.company, shortArea(job.location))
   return (
     <Link to={`/viec-lam/${job.id}`} className="app-rec__item">
-      <span className="app-rec__company">{parts.name}{parts.place ? ` · ${parts.place}` : ''}</span>
-      <strong className="app-rec__title">{cardTitle(job.title, job.company)}</strong>
+      <span className="app-rec__img"><Thumb job={job} minIconPx={48} /></span>
+      <span className="app-rec__company">{tidyCompany(parts.name)}</span>
+      <strong className="app-rec__title">{tidyTitle(cardTitle(job.title, job.company))}</strong>
+      {parts.place && <span className="app-rec__place">{parts.place}</span>}
       {salary && !salary.lines
-        ? <span className="app-rec__salary">{(salary.kind ?? 'other') !== 'other' && <span className="app-pay-tag">{PAY_LABELS[salary.kind ?? 'other']}</span>}<span className="app-pay-amount">{salary.text}</span></span>
-        : <span className="app-rec__salary app-rec__salary--note">{salary?.lines ? 'Lương theo vị trí — xem chi tiết' : 'Xem trong tin tuyển dụng'}</span>}
+        ? <span className="app-rec__salary">{(salary.kind ?? 'other') !== 'other' && <span className="app-pay-tag">{PAY_LABELS[salary.kind ?? 'other']}</span>}<span className="app-pay-amount">{tidySalary(salary.text)}</span></span>
+        : <span className="app-rec__salary app-rec__salary--note">{salary?.lines ? 'Theo vị trí — xem chi tiết' : 'Xem trong tin tuyển dụng'}</span>}
     </Link>
   )
 }
 
 function Recommended({ jobs }: { jobs: Job[] }) {
-  const pages = useMemo(() => groupDiscoveryJobs(jobs.slice(0, 6)), [jobs])
+  const pages = useMemo(() => recPages(jobs), [jobs])
   const track = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(0)
   if (!pages.length) return null
   return (
     <section className="app-section" aria-label="Gợi ý cho bạn">
-      <div className="app-section__head"><h2>Gợi ý cho bạn</h2><Link to="/danh-sach/goi-y">Xem tất cả<ChevronRight size={14} aria-hidden /></Link></div>
-      <div className="app-rec" ref={track} onScroll={() => { const el = track.current; if (el?.clientWidth) setActive(Math.round(el.scrollLeft / (el.clientWidth * 0.9))) }}>
-        {pages.map((page, i) => <div className="app-rec__card" key={page[0].id} role="group" aria-label={`Nhóm ${i + 1} / ${pages.length}`}>{page.map((j) => <RecSummary job={j} key={j.id} />)}</div>)}
+      <div className="app-section__head"><h2>Gợi ý cho bạn</h2><Link to="/danh-sach/goi-y">{pages.length > 1 && <span className="app-rec__count">{active + 1} / {pages.length} · </span>}Xem tất cả<ChevronRight size={14} aria-hidden /></Link></div>
+      <div className="app-rec" ref={track} onScroll={() => { const el = track.current; const w = (el?.firstElementChild as HTMLElement | null)?.offsetWidth; if (el && w) setActive(Math.min(pages.length - 1, Math.max(0, Math.round(el.scrollLeft / (w + 10))))) }}>
+        {pages.map((page, i) => <div className="app-rec__page" key={page[0].id} role="group" aria-label={`Nhóm ${i + 1} / ${pages.length}`}>{page.map((j) => <RecCard job={j} key={j.id} />)}</div>)}
       </div>
       {pages.length > 1 && <div className="app-dots" aria-hidden>{pages.map((p, i) => <i key={p[0].id} className={i === active ? 'app-on' : ''} />)}</div>}
     </section>
@@ -91,6 +95,7 @@ export default function HomeScreen() {
         {SHORTCUTS.map(({ to, label, icon: Icon }) => <Link key={to} to={to}><span className="app-shortcuts__icon"><Icon size={24} aria-hidden /></span>{label}</Link>)}
       </nav>
       <FilterRail onOpen={sheets.openFilter} />
+      <HotAreas jobs={jobs} loading={jobsLoading} />
       {brandTiles.length > 0 && (
         <section className="app-section" aria-label="Thương hiệu tuyển dụng">
           <div className="app-section__head"><h2>Thương hiệu tuyển dụng</h2><Link to="/danh-sach/thuong-hieu">Xem tất cả<ChevronRight size={14} aria-hidden /></Link></div>
@@ -98,7 +103,7 @@ export default function HomeScreen() {
             {brandTiles.map((b) => {
               const logo = brandImageUrl(b)
               return (
-                <Link key={b.id} to={`/danh-sach/thuong-hieu?brand=${encodeURIComponent(b.linkTo)}`} className="app-brand">
+                <Link key={b.id} to={`/thuong-hieu/${encodeURIComponent(b.linkTo)}`} className="app-brand">
                   <span className="app-brand__logo" style={logo ? undefined : { background: b.color }}>{logo ? <img src={logo} alt="" loading="lazy" /> : b.initial}</span>
                   <span className="app-brand__name">{b.name}</span><small>{b.count} tin</small>
                 </Link>

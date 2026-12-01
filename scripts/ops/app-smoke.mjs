@@ -8,6 +8,7 @@
 // 키는 쓰지 않는다: Supabase URL·anon 키는 사이트 번들에 이미 공개된 값(src/lib/supabase.ts)을 읽는다.
 import { chromium } from 'playwright'
 import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { appStructureProblems, collectSnapshot } from './app-structure.mjs'
 
 const BASE_URL = (process.env.BASE_URL || '').replace(/\/$/, '')
 if (!BASE_URL) { console.error('BASE_URL 필요'); process.exit(2) }
@@ -29,7 +30,7 @@ const VIEWPORTS = [
   { name: '모바일', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
 ]
 
-const shotName = (path) => (path === '/' ? 'home' : path === '/app/' ? 'app-home' : path.startsWith('/app/') ? 'app-detail' : 'detail')
+const shotName = (path) => (path === '/ho-so' ? 'cv' : path === '/cong-dong' ? 'community' : path === '/' ? 'home' : path === '/app/' ? 'app-home' : path.startsWith('/app/') ? 'app-detail' : 'detail')
 // 화면이 가로로 넘치면(칸 밀림·잘림) 실패 — 앱·웹 공통 기본 검사
 const noHorizontalOverflow = async (page) => {
   const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
@@ -45,6 +46,14 @@ async function checkPage(context, path, assertions, device) {
   const notes = []
   if (status >= 400 || status === 0) notes.push(`HTTP ${status}`)
   try { await assertions(page, notes) } catch (e) { notes.push(String(e.message || e).split('\n')[0]) }
+  // 앱 화면 구조·정보 표시·레이아웃 점검(대표 2026-11-29): 열린 앱 화면마다 머리 줄·하단 탭·본문·깨진 그림·삐져나온 칸을 본다. 시안과 같은 모양인지는 판정하지 않는다(대표 Preview 확인).
+  if (path.startsWith('/app/') && notes.length === 0) {
+    try {
+      await page.waitForTimeout(800)
+      const snap = await page.evaluate(collectSnapshot)
+      notes.push(...appStructureProblems(snap, { tabbar: !/\/(viec-lam|thuong-hieu)\//.test(path) }).map((m) => '구조: ' + m))
+    } catch (e) { notes.push('구조 점검 실패: ' + String(e.message || e).split('\n')[0]) }
+  }
   if (errors.length) notes.push(`페이지 오류: ${errors.slice(0, 3).join(' | ').slice(0, 300)}`)
   mkdirSync('app-smoke-screens', {recursive:true})
   await page.screenshot({path:`app-smoke-screens/${device === 'PC' ? 'pc' : 'mobile'}-${shotName(path)}.png`})
@@ -54,6 +63,16 @@ async function checkPage(context, path, assertions, device) {
 
 const results = []
 const browser = await chromium.launch()
+// 구조 점검 자체가 조용히 통과하지 않는지 먼저 확인한다: 일부러 망가뜨린 화면(머리 줄 없음·하단 탭 없음·삐져나온 칸·깨진 그림·채워지지 않은 글자)에서 문제를 못 찾으면 실패.
+{
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await p.setContent('<div class="app-shell"><main class="app-screen"><div style="width:600px">undefined</div><img src="data:image/png;base64,AAAA" width="40" height="40"></main></div>')
+  const found = appStructureProblems(await p.evaluate(collectSnapshot), { tabbar: true })
+  await p.close()
+  const want = ['머리 줄', '하단 탭', '본문이 거의', '가로로 넘침', '오른쪽 밖', '깨진 그림', '안 채워진']
+  const missing = want.filter((w) => !found.some((m) => m.includes(w)))
+  results.push({ device: '-', path: '구조 점검 자체 시험', ok: missing.length === 0, notes: missing.map((w) => '못 잡음: ' + w) })
+}
 let job = null
 try { job = await pickPublicJob() } catch (e) { results.push({ device: '-', path: 'DB', ok: false, notes: [String(e.message)] }) }
 for (const v of VIEWPORTS) {
@@ -83,9 +102,25 @@ for (const v of VIEWPORTS) {
     if (bytes.subarray(0, 5).toString() !== '%PDF-') throw new Error('내려받은 파일이 PDF가 아님')
     if (bytes.length < 5_000) throw new Error(`PDF가 너무 작음(${bytes.length}바이트)`)
   }, v.name)) })
+  // 웹 휴대폰 화면 가로 넘침(#1208, 2026-11-28): /cong-dong 목록 표와 /ho-so 이력서 만들기(미리보기 포함)가 화면보다 넓어 옆으로 밀리던 것의 재발 방지 — 운영에서 매 배포 확인.
+  if (v.name !== 'PC') {
+    results.push({ device: v.name, ...(await checkPage(context, '/cong-dong', async (page) => {
+      await page.locator('.community-table').first().waitFor({ state: 'visible', timeout: 30_000 })
+      await noHorizontalOverflow(page)
+    }, v.name)) })
+    results.push({ device: v.name, ...(await checkPage(context, '/ho-so', async (page) => {
+      await page.locator('.cv-builder__preview-wrap').first().waitFor({ state: 'attached', timeout: 30_000 })
+      await noHorizontalOverflow(page)
+    }, v.name)) })
+  }
   // 앱(/app): 같은 데이터가 앱 화면에서도 열려야 한다(웹과 독립 운영, 공통 데이터 규격 확인)
   results.push({ device: v.name, ...(await checkPage(context, '/app/', async (page) => {
     await page.locator('[data-testid="app-tabbar"]').first().waitFor({ state: 'visible', timeout: 30_000 })
+    await noHorizontalOverflow(page)
+  }, v.name)) })
+  // 브랜드 상세(#1223): 없는 브랜드 키여도 같은 화면 틀(app-brand)이 열리고 '찾을 수 없음' 안내가 나온다(운영 브랜드 데이터에 의존하지 않음)
+  results.push({ device: v.name, ...(await checkPage(context, '/app/thuong-hieu/smoke-check', async (page) => {
+    await page.locator('[data-testid="app-brand"]').first().waitFor({ state: 'visible', timeout: 30_000 })
     await noHorizontalOverflow(page)
   }, v.name)) })
   if (job) {
@@ -96,6 +131,15 @@ for (const v of VIEWPORTS) {
       if (!title) throw new Error('앱 상세 제목이 비어 있음')
       await noHorizontalOverflow(page)
     }, v.name)) })
+  }
+  // 앱 공개·로그인 전 화면(모바일): 같은 구조 점검을 적용한다(검사 자체가 조용히 통과하지 않는지는 위 selfTest가 지킨다)
+  if (v.name !== 'PC') {
+    for (const p of ['/app/tim-kiem', '/app/menu', '/app/cong-dong', '/app/danh-sach/moi-nhat', '/app/ho-so', '/app/biz']) {
+      results.push({ device: v.name, ...(await checkPage(context, p, async (page) => {
+        await page.locator('.app-shell').first().waitFor({ state: 'visible', timeout: 30_000 })
+        await page.locator('.app-screen [data-testid], .app-screen h1').first().waitFor({ state: 'visible', timeout: 30_000 })
+      }, v.name)) })
+    }
   }
   await context.close()
 }

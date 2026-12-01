@@ -15,6 +15,7 @@ import { AdminAuditLogs } from '../components/admin/AdminAuditLogs'
 import { AdminLocations } from '../components/admin/AdminLocations'
 import { listAdminJobs, listAdminUsers } from '../lib/adminOperations'
 import { CATEGORY_ICONS, CATEGORY_LABELS as CATEGORY_NAME_LABELS } from '../data/categories'
+import { uploadJobPhotos } from '../lib/postJobSubmit'
 
 type Tab = 'dashboard' | 'jobs' | 'users' | 'brands' | 'reports' | 'inquiries' | 'locations' | 'audit'
 const ADMIN_TABS: readonly Tab[] = ['dashboard', 'jobs', 'users', 'brands', 'reports', 'inquiries', 'locations', 'audit']
@@ -510,12 +511,11 @@ export default function AdminDashboard() {
                         onChange={async e => {
                           const file = e.target.files?.[0]
                           if (!file) return
-                          const ext = file.name.split('.').pop() ?? 'jpg'
-                          const filename = `job-upload-${Date.now()}.${ext}`
-                          const { error } = await supabase.storage.from('job-images').upload(filename, file, { contentType: file.type })
-                          if (error) { alert('업로드 실패: ' + error.message); return }
-                          const { data: { publicUrl } } = supabase.storage.from('job-images').getPublicUrl(filename)
-                          setJobForm(f => ({ ...f, imageUrl: publicUrl }))
+                          // 공고 사진 올리기는 공고 등록 데이터 모듈 한 곳(postJobSubmit.uploadJobPhotos, #1171 블록 경계)
+                          try {
+                            const { imageUrl } = await uploadJobPhotos([file])
+                            if (imageUrl) setJobForm(f => ({ ...f, imageUrl }))
+                          } catch (err) { alert('업로드 실패: ' + (err instanceof Error ? err.message : String(err))) }
                         }}
                       />
                     </label>

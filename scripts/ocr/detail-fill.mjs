@@ -35,7 +35,7 @@ const HASH = `md5(coalesce(description,'') || '|' || coalesce(source_text,'') ||
 let changed = 0, same = 0, failed = 0
 try {
   const { rows } = await client.query(`
-    select j.id, j.origin, j.title, j.company, j.contact_name, j.salary, j.salary_period, j.salary_min, j.salary_max, j.salary_currency, j.salary_negotiable, j.age_requirement, j.gender_requirement, j.education, j.preference, j.num_hires, j.language_requirement, j.required_documents, j.hours, j.work_days, j.shift_type, j.rotating_shifts, j.employer_phone, j.contact_zalo, j.location, j.description, j.source_text, j.images, j.ocr_check->'detail_fill'->>'block' as prev_block, j.ocr_check->'business_type'->>'duty' as duty_line,
+    select j.id, j.origin, j.title, j.company, j.contact_name, j.salary, j.salary_period, j.salary_min, j.salary_max, j.salary_currency, j.salary_negotiable, j.age_requirement, j.gender_requirement, j.education, j.preference, j.num_hires, j.language_requirement, j.required_documents, j.hours, j.work_days, j.shift_type, j.rotating_shifts, j.employer_phone, j.contact_zalo, j.location, j.description, j.source_text, j.images, j.ocr_check->'detail_fill'->>'block' as prev_block, j.ocr_check->'business_type'->>'duty' as duty_line, j.ocr_text as raw_ocr_text,
            case when j.ocr_check->>'reader' = 'ai-v1' then j.ocr_text end as ocr_text,
            coalesce((select array_agg(w.raw_address) from public.job_work_locations w where w.job_id = j.id), '{}') as addresses
     from public.local_jobs j
@@ -69,9 +69,9 @@ try {
         const rotatingNow = (shift ?? job.shift_type) === 'rotating'
         const count = rotatingNow && !job.rotating_shifts && wt.shiftType === 'rotating' && wt.rotatingShifts ? wt.rotatingShifts : null
         if (hours || shift || count) {
-          await client.query(`update public.local_jobs set hours = coalesce($2, hours), shift_type = coalesce($3, shift_type),
-              rotating_shifts = coalesce(rotating_shifts, $4) where id = $1`,
-            [job.id, hours, shift, count])
+          // 판정 칸 쓰기 입구(#1171 B단계 2차) — 정한 값만 넘긴다(교대 수는 위에서 빈칸일 때만 정함)
+          await client.query('select public.job_judgment_write($1, $2::jsonb)',
+            [job.id, JSON.stringify({ ...(hours ? { hours } : {}), ...(shift ? { shift_type: shift } : {}), ...(count ? { rotating_shifts: Number(count) } : {}) })])
           console.log(`#${job.id} 근무시간·교대(원문): ${hours ?? '-'} / ${shift ?? '-'} / ${count ?? '-'}`)
           if (hours) job.hours = hours
         }
@@ -112,13 +112,11 @@ try {
         if (r.stillMissing.length) console.log(`::warning::#${job.id} 붙인 뒤에도 빠진 줄 ${r.stillMissing.length} — 코드 수정 필요`)
       }
       const descChanged = next !== current
-      // hash는 바뀐 description 기준으로 DB에서 계산(다음 실행에서 같은 공고를 다시 처리하지 않도록). AI가 글을 다시 고치면 hash가 달라져 다시 만든다.
-      await client.query(
-        `update public.local_jobs set description = $2,
-           ocr_check = coalesce(ocr_check, '{}'::jsonb) || jsonb_build_object('detail_fill', $3::jsonb || jsonb_build_object('hash',
-             md5(coalesce($2,'') || '|' || coalesce(source_text,'') || '|' || coalesce(ocr_text,'') || '|' || ${DUTY} || '|${FILL_VERSION}')))
-         where id = $1`,
-        [job.id, next, JSON.stringify(record)])
+      // hash는 바뀐 description 기준(다음 실행에서 같은 공고를 다시 처리하지 않도록) — 위 HASH(대상 고르기)와 같은 식을 읽은 원문 값으로 계산한다.
+      // 판정 칸 쓰기 입구(#1171 B단계 2차): 글과 detail_fill 기록을 한 문장으로.
+      const fillHash = createHash('md5').update(`${next ?? ''}|${job.source_text ?? ''}|${job.raw_ocr_text ?? ''}|${job.duty_line ?? ''}|${FILL_VERSION}`).digest('hex')
+      await client.query('select public.job_judgment_write($1, $2::jsonb)',
+        [job.id, JSON.stringify({ description: next, merge: { detail_fill: { ...record, hash: fillHash } } })])
       if (descChanged) { changed++; console.log(`#${job.id} ${record.mode === 'rebuild' ? '원문에서 다시 만듦' : '빠진 줄 보충'} (새 종류 ${record.unclassified.length})`) } else same++
     } catch (e) {
       failed++

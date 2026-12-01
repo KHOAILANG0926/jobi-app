@@ -7,6 +7,7 @@
 import pg from 'pg'
 import { createHash } from 'node:crypto'
 import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, ruleConfirmedFlags } from '../../src/lib/aiClassifyGuard.ts'
+import { applyLeeBenefitPicks } from './lee-benefit-picks.mjs'
 import { autoScope } from '../ops/auto-cutoff.mjs'
 import { askJSON } from './ai-ask.mjs'
 
@@ -24,8 +25,11 @@ const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
 await client.connect()
 // 2026-11-02 Lee: 식비 수당도 식사 혜택으로 확인(lib/mealBenefit.ts). 규칙이 바뀌었으니 기준 시각 이후 공고는 한 번 다시 판정한다.
 const MEAL_RULE_VERSION = 'meal-allowance-20261103'
-let kinds = 0, benefits = 0, failed = 0
+let kinds = 0, benefits = 0, failed = 0, leePicks = 0
 try {
+  // 관리자가 고른 복리후생 반영(#1171 B단계 2차) — R7 때문에 관리자 API는 선택만 기록하고 이 작업(DB 소유자)이 반영한다(lee-benefit-picks.mjs)
+  const picked = await applyLeeBenefitPicks(client, { flags: FLAG })
+  leePicks = picked.applied; failed += picked.failed
   const known = new Set((await client.query('select line_key from public.detail_line_kinds')).rows.map((r) => r.line_key))
   const { rows } = await client.query(`
     select id, source_text, ocr_text, description, shuttle_bus, dormitory, meal_provided, benefit_tags,
@@ -62,15 +66,14 @@ try {
           await client.query(
             `insert into public.job_ai_suggestions(job_id, field, value, evidence, role, model, status)
              values ($1, $2, 'true'::jsonb, $3, $4, $5, $6)
-             on conflict (job_id, field, evidence) do update set model = excluded.model, status = excluded.status, created_at = now()`,
+             on conflict (job_id, field, evidence) do update set model = excluded.model, status = excluded.status, created_at = now()
+             where public.job_ai_suggestions.model <> 'lee'`,   -- 대표가 고른 줄은 AI가 덮어쓰지 않는다(detail_line_kinds와 같은 원칙)
             [job.id, b.code, b.evidence, roles.size >= 2 ? 'multi_role' : null, MODEL, applied ? 'applied_by_rule' : 'suggested'])
         }
-        const sets = flags.map((c) => `${FLAG[c]} = true`)
-        await client.query(
-          `update public.local_jobs set ${sets.length ? sets.join(', ') + ',' : ''}
-             ocr_check = coalesce(ocr_check, '{}'::jsonb) || jsonb_build_object('benefits_ai', jsonb_build_object('hash', $2::text, 'model', $3::text, 'found', $4::jsonb, 'applied', $5::jsonb, 'checked_at', now()))
-           where id = $1`,
-          [job.id, hash, MODEL, JSON.stringify(g.benefits), JSON.stringify(flags)])
+        // AI 복리후생 판정 칸과 판정 기록을 한 문장으로 — 판정 칸 쓰기 입구(#1171 B단계)
+        await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({
+          ...Object.fromEntries(flags.map((c) => [FLAG[c], true])),
+          merge: { benefits_ai: { hash, model: MODEL, found: g.benefits, applied: flags, checked_at: new Date().toISOString() } } })])
         benefits += g.benefits.length
       }
       console.log(`#${job.id} 칸 ${g.kinds.length}줄 · 복리후생 ${needBenefits ? g.benefits.map((b) => b.code).join(',') || '없음' : '(그대로)'}`)
@@ -82,4 +85,4 @@ try {
 } finally {
   await client.end()
 }
-console.log(`::notice::AI 판정 완료: 줄 칸 ${kinds} · 복리후생 ${benefits} · 실패 ${failed}`)
+console.log(`::notice::AI 판정 완료: 줄 칸 ${kinds} · 복리후생 ${benefits} · 관리자 선택 반영 ${leePicks} · 실패 ${failed}`)

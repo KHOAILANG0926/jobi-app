@@ -1,16 +1,17 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Flame, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ChevronLeft, Flame } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
-import { CATEGORY_LABELS } from '../../data/categories'
 import { loadApplicationCvPhoto } from '../../lib/accountCvStorage'
 import { APPLICATION_STATUS_META, updateApplicationStatus, type ApplicationStatus, type JobApplication } from '../../lib/applicationsStorage'
 import type { CvData } from '../../lib/cvStorage'
 import type { Job } from '../../types/job'
 import { loadEmployerInterviews, subscribeInterviews, type InterviewSlot } from '../../lib/interviewStorage'
+import { checkNote, deleteNote, loadNotes, NOTE_MAX, saveNote } from './applicantNotes'
 import BizGate from './BizGate'
-import { filterByJob, SELECTABLE_STATUSES } from './bizView'
+import { filterByJob, jobBucket, SELECTABLE_STATUSES, type JobBucket } from './bizView'
 import { useBizData } from './useBizData'
+import '../v3b.css'
 
 const InterviewSheet = lazy(() => import('./InterviewSheet'))
 const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('vi-VN') }
@@ -46,19 +47,26 @@ function Manage({ userId }: { userId: string }) {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'ung-vien' ? 'ung-vien' : 'tin'
   const filterJobId = params.get('job') ?? 'all'
+  const sParam = params.get('s')
+  const pickedBucket: JobBucket | null = sParam === 'live' ? 'live' : sParam === 'cho' ? 'pending' : sParam === 'dong' ? 'closed' : null
+  const navigate = useNavigate()
   const { deleteJob, updateJob } = useJobs()
   const data = useBizData(userId)
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [cvOpen, setCvOpen] = useState<string | null>(null)
   const [scheduleFor, setScheduleFor] = useState<JobApplication | null>(null)
+  const [notes, setNotes] = useState<Map<string, string>>(new Map())
+  const [noteOpen, setNoteOpen] = useState<string | null>(null)
+  const [noteDraft, setNoteDraft] = useState('')
+  const [noteBusy, setNoteBusy] = useState(false)
   const [interviews, setInterviews] = useState<Map<string, InterviewSlot>>(new Map())
   useEffect(() => {
     const sync = () => { loadEmployerInterviews(userId).then((list) => setInterviews(new Map(list.map((x) => [`${x.jobId}:${x.seekerId}`, x])))).catch(() => {}) }
     sync()
     return subscribeInterviews(sync)
   }, [userId])
-  const setView = (t: 'tin' | 'ung-vien', job?: string) => setParams(() => { const n = new URLSearchParams(); if (t === 'ung-vien') n.set('tab', 'ung-vien'); if (job) n.set('job', job); return n }, { replace: true })
+  const setView = (t: 'tin' | 'ung-vien', job?: string, b?: JobBucket) => setParams(() => { const n = new URLSearchParams(); if (t === 'ung-vien') n.set('tab', 'ung-vien'); if (job) n.set('job', job); if (t === 'tin' && b) n.set('s', b === 'live' ? 'live' : b === 'pending' ? 'cho' : 'dong'); return n }, { replace: true })
 
   const toggleUrgent = async (job: Job) => {
     setError('')
@@ -74,40 +82,73 @@ function Manage({ userId }: { userId: string }) {
     data.reloadApplications()
   }
 
+  const appIds = data.applications.map((a) => a.id).filter((x): x is string => !!x).join(',')
+  useEffect(() => { let off = false; loadNotes(appIds ? appIds.split(',') : []).then((m) => { if (!off) setNotes(m) }); return () => { off = true } }, [appIds])
+  const openNote = (id: string) => { setError(''); if (noteOpen === id) { setNoteOpen(null); return } setNoteOpen(id); setNoteDraft(notes.get(id) ?? '') }
+  const saveNoteFor = async (id: string) => {
+    const c = checkNote(noteDraft)
+    if (!c.ok) { setError(c.reason === 'empty' ? 'Ghi chú đang trống. Nhập nội dung hoặc bấm Xoá ghi chú.' : `Ghi chú tối đa ${NOTE_MAX} ký tự.`); return }
+    setNoteBusy(true); setError('')
+    const ok = await saveNote(id, c.note)
+    setNoteBusy(false)
+    if (!ok) { setError('Không thể lưu ghi chú. Vui lòng thử lại.'); return }
+    setNotes((m) => new Map(m).set(id, c.note)); setNoteOpen(null)
+  }
+  const removeNote = async (id: string) => {
+    setNoteBusy(true); setError('')
+    const ok = !notes.has(id) || await deleteNote(id)
+    setNoteBusy(false)
+    if (!ok) { setError('Không thể xoá ghi chú. Vui lòng thử lại.'); return }
+    setNotes((m) => { const n = new Map(m); n.delete(id); return n }); setNoteOpen(null)
+  }
+
   const shown = filterByJob(data.applications, filterJobId)
+  const inBucket = (b: JobBucket) => data.jobs.filter((j) => jobBucket(j) === b)
+  const counts = { live: inBucket('live').length, pending: inBucket('pending').length, closed: inBucket('closed').length }
+  // 탭을 직접 고르지 않았으면 공개 중인 공고가 없을 때(방금 등록해 검사 대기인 공고만 있는 경우 등) 비어 있지 않은 탭으로 연다.
+  const bucket: JobBucket = pickedBucket ?? (counts.live > 0 ? 'live' : counts.pending > 0 ? 'pending' : counts.closed > 0 ? 'closed' : 'live')
+  const BUCKET_TABS: { key: JobBucket; label: string; show: boolean }[] = [
+    { key: 'live', label: 'Đang đăng', show: true }, { key: 'pending', label: 'Chờ duyệt', show: true }, { key: 'closed', label: 'Đã đóng', show: true },
+  ]
+  const bucketJobs = inBucket(bucket)
   return (
     <div className="app-page" data-testid="app-biz-manage">
-      <header className="app-pagebar"><h1 className="app-pagebar__title">Quản lý tin</h1></header>
-      <div className="app-seg app-biz__seg" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'tin'} className={tab === 'tin' ? 'app-on' : ''} onClick={() => setView('tin')}>Tin tuyển dụng{data.jobs.length > 0 ? ` (${data.jobs.length})` : ''}</button>
-        <button type="button" role="tab" aria-selected={tab === 'ung-vien'} className={tab === 'ung-vien' ? 'app-on' : ''} onClick={() => setView('ung-vien')}>Ứng viên{data.pending.length > 0 ? ` (${data.pending.length} chờ)` : ''}</button>
+      <header className="app-pagebar"><button type="button" className="app-icon-btn" aria-label="Quay lại" onClick={() => navigate(-1)}><ChevronLeft size={24} aria-hidden /></button><h1 className="app-pagebar__title">Quản lý tin</h1></header>
+      <div className="app-v3-tabs" role="tablist">
+        {BUCKET_TABS.map((t) => (
+          <button key={t.key} type="button" role="tab" aria-selected={tab === 'tin' && bucket === t.key} onClick={() => setView('tin', undefined, t.key)}>{t.label}{counts[t.key] > 0 ? ` ${counts[t.key]}` : ''}</button>
+        ))}
+        <button type="button" role="tab" aria-selected={tab === 'ung-vien'} onClick={() => setView('ung-vien')}>Ứng viên{data.pending.length > 0 ? ` ${data.pending.length}` : ''}</button>
       </div>
       {error && <p className="app-form__error app-biz__err" role="alert">{error}</p>}
 
       {tab === 'tin' && (data.jobsLoading ? <p className="app-state" role="status">Đang tải…</p>
         : data.jobsError ? <div className="app-state" role="alert">Không thể tải danh sách tin đăng. <button type="button" className="app-link-btn" onClick={() => data.reloadJobs()}>Thử lại</button></div>
         : data.jobs.length === 0 ? <div className="app-state">Bạn chưa đăng tin nào.<br /><Link className="app-btn app-btn--primary app-biz__first" to="/biz/dang-tin">Đăng tin đầu tiên</Link></div>
+        : bucketJobs.length === 0 ? <p className="app-state">Không có tin nào ở mục này.</p>
         : (
-          <ul className="app-applist">
-            {data.jobs.map((job) => {
+          <ul style={{ margin: 0, padding: 0 }}>
+            {bucketJobs.map((job) => {
               const n = data.countsByJob[job.id] ?? 0
+              const tone = bucket === 'live' ? 'app-st--s3' : bucket === 'pending' ? 'app-st--s2' : 'app-st--closed'
+              const label = bucket === 'live' ? 'Đang đăng' : bucket === 'pending' ? 'Chờ duyệt' : 'Đã đóng'
               return (
-                <li key={job.id} className="app-bizjob" data-testid="app-biz-job">
-                  <Link to={`/viec-lam/${job.id}`} className="app-bizjob__main">
-                    {job.urgent && <span className="app-pill app-pill--urgent">Tuyển gấp</span>}
-                    <strong>{job.title}</strong>
-                    <span>{CATEGORY_LABELS[job.category]} · {job.location}</span>
-                    <small>Đăng {fmt(job.postedAt)} · Hạn {fmt(job.applicationDeadline)}</small>
-                    {job.adminHidden ? <small className="app-bizjob__warn">Bị quản trị viên ẩn</small> : job.active === false ? <small className="app-bizjob__warn">Chưa công khai</small> : null}
-                  </Link>
-                  <div className="app-bizjob__side">
-                    <button type="button" className="app-link-btn" onClick={() => setView('ung-vien', job.id)}><b>{n}</b> ứng viên</button>
-                    <div>
-                      <button type="button" className={'app-icon-btn' + (job.urgent ? ' app-on' : '')} aria-label={job.urgent ? 'Bỏ tuyển gấp' : 'Đánh dấu tuyển gấp'} aria-pressed={!!job.urgent} onClick={() => toggleUrgent(job)}><Flame size={20} aria-hidden /></button>
-                      <button type="button" className={'app-icon-btn' + (confirmId === job.id ? ' app-biz__danger' : '')} aria-label={confirmId === job.id ? 'Nhấn lần nữa để xác nhận xoá' : 'Xoá tin'} onClick={() => remove(job)}><Trash2 size={20} aria-hidden />{confirmId === job.id && <span className="app-biz__confirm">Xác nhận xoá?</span>}</button>
-                      {confirmId === job.id && <button type="button" className="app-link-btn" onClick={() => setConfirmId(null)}>Huỷ</button>}
-                    </div>
+                <li key={job.id} className="app-v3-jm" data-testid="app-biz-job">
+                  <div className="app-v3-jm__top">
+                    <Link to={`/viec-lam/${job.id}`} className="app-v3-jm__tt">{job.title}</Link>
+                    <span className={'app-st ' + tone} style={{ alignSelf: 'flex-start' }}>{label}</span>
                   </div>
+                  <div className="app-v3-jm__co">
+                    <span>{n > 0 ? `${n} ứng viên` : '—'}{job.applicationDeadline ? ` · Hạn ${fmt(job.applicationDeadline)}` : ''}</span>
+                    <button type="button" className="app-v3-jm__urgent" aria-pressed={!!job.urgent} aria-label={job.urgent ? 'Bỏ tuyển gấp' : 'Đánh dấu tuyển gấp'} onClick={() => toggleUrgent(job)}><Flame size={14} aria-hidden />Gấp</button>
+                  </div>
+                  {job.adminHidden ? <div className="app-v3-jm__warn">Bị quản trị viên ẩn</div> : job.active === false ? <div className="app-v3-jm__warn">Chưa công khai — đang chờ kiểm tra nội dung</div> : null}
+                  <div className="app-v3-jm__acts">
+                    <Link to={`/viec-lam/${job.id}`}>Xem tin</Link>
+                    <button type="button" onClick={() => setView('ung-vien', job.id)}>Ứng viên</button>
+                    <button type="button" className={confirmId === job.id ? 'app-biz__danger' : ''} onClick={() => remove(job)}>{confirmId === job.id ? 'Xác nhận xoá' : 'Xoá tin'}</button>
+                  </div>
+                  {confirmId === job.id && <div style={{ textAlign: 'right', marginTop: 6 }}><button type="button" className="app-link-btn" onClick={() => setConfirmId(null)}>Huỷ</button></div>}
                 </li>
               )
             })}
@@ -144,6 +185,22 @@ function Manage({ userId }: { userId: string }) {
                         ? <p className="app-bizapp__slot">🗓 {new Date(slot.datetime).toLocaleDateString('vi-VN', { day: 'numeric', month: 'short' })} {new Date(slot.datetime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</p>
                         : <button type="button" className="app-link-btn app-bizapp__sched" onClick={() => setScheduleFor(a)}>🗓 Hẹn phỏng vấn</button>
                     })()}
+                    {a.id && (
+                      <div className="app-bizapp__note">
+                        <button type="button" className="app-link-btn" aria-expanded={noteOpen === a.id} onClick={() => openNote(a.id!)} data-testid="app-biz-note-toggle">📝 {notes.has(a.id) ? 'Sửa ghi chú' : 'Ghi chú'}</button>
+                        {notes.has(a.id) && noteOpen !== a.id && <p className="app-bizapp__notetext" data-testid="app-biz-note-text">{notes.get(a.id)}</p>}
+                        {noteOpen === a.id && (
+                          <div className="app-bizapp__noteedit">
+                            <textarea value={noteDraft} maxLength={NOTE_MAX + 200} rows={3} onChange={(e) => setNoteDraft(e.target.value)} aria-label={`Ghi chú về ${a.seekerName ?? 'ứng viên'} (chỉ bạn nhìn thấy)`} placeholder="Ghi chú riêng (ứng viên không nhìn thấy)" />
+                            <small>{noteDraft.trim().length}/{NOTE_MAX}</small>
+                            <div>
+                              <button type="button" className="app-btn app-btn--primary" disabled={noteBusy} onClick={() => saveNoteFor(a.id!)}>Lưu</button>
+                              {notes.has(a.id) && <button type="button" className="app-link-btn" disabled={noteBusy} onClick={() => removeNote(a.id!)}>Xoá ghi chú</button>}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {cvOpen === key && <CvPanel app={a} />}
                   </li>
                 )

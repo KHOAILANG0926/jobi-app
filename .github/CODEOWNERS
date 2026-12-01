@@ -18,6 +18,7 @@
 /.github/workflows/bot-pr-automerge.yml                     @KHOAILANG0926
 /.github/workflows/brand-logo-watch.yml                     @KHOAILANG0926
 /.github/workflows/brand-logo.yml                           @KHOAILANG0926
+/.github/workflows/image-register.yml                         @KHOAILANG0926
 /.github/workflows/business-search-compare.yml              @KHOAILANG0926
 /.github/workflows/claude-auto.yml                          @KHOAILANG0926
 /.github/workflows/codex-wait-timer.yml                     @KHOAILANG0926
@@ -31,7 +32,9 @@
 /.github/workflows/demo-capture.yml                         @KHOAILANG0926
 /.github/workflows/deploy-verify.yml                        @KHOAILANG0926
 /.github/workflows/detail-read.yml                          @KHOAILANG0926
+/.github/workflows/employer-seeker-e2e.yml                   @KHOAILANG0926
 /.github/workflows/fetch-occupation-source.yml              @KHOAILANG0926
+/.github/workflows/hold-precheck-probe.yml                  @KHOAILANG0926
 /.github/workflows/job-ocr-check.yml                        @KHOAILANG0926
 /.github/workflows/job-repair-preview.yml                   @KHOAILANG0926
 /.github/workflows/job-rules-apply.yml                      @KHOAILANG0926
@@ -56,6 +59,8 @@
 /.github/workflows/street-center-dryrun.yml                 @KHOAILANG0926
 /.github/workflows/unmerged-work-alert.yml                  @KHOAILANG0926
 /.github/workflows/vercel-deploy.yml                        @KHOAILANG0926
+/.github/workflows/vieclam24h-login-probe.yml              @KHOAILANG0926
+/.github/workflows/vieclam24h-otp-submit.yml               @KHOAILANG0926
 /.github/workflows/vps-clean-old-runner.yml                 @KHOAILANG0926
 /.github/workflows/vps-diag.yml                             @KHOAILANG0926
 /.github/workflows/vps-disk-report.yml                      @KHOAILANG0926

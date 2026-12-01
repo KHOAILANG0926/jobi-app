@@ -318,14 +318,21 @@ def run_hold():
     assert all(r["meta"].get("job_id") for r in c.rows.values() if r["meta"]["status"] == "registered")
     assert len(c.rows) == 4, "보류함 줄은 지우지 않는다"
 
-    # 7일 뒤: 다시 확인 — y는 이번엔 찾음 → 같은 입구로 등록, Cty 1은 두 번째도 못 찾음 → rejected(줄은 남음)
+    # 7일 뒤: 다시 확인 — y는 이번엔 찾음 → 같은 입구로 등록, Cty 1은 첫 재확인도 못 찾음 → 아직 unfound(최초 미확정 판정은 횟수에 세지 않고 이후 최대 2번, Lee 2026-11-30)
     for r in c.rows.values():
         if r["meta"]["status"] == "unfound":
             r["meta"]["next_at"] = "2000-01-01T00:00:00+00:00"
     g.PRECHECK = lambda j: {"findable": False, "reason": "not_found"} if j["company"] == "Cty 1" else {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"}
     out = g.retry_held(c)
-    assert out["registered"] == 1 and out["rejected"] == 1, out
+    assert out["registered"] == 1 and out["rejected"] == 0 and out["unfound"] == 1, out
     assert c.calls[-1][1]["p"]["company"] == "Cty Y" and len(c.rows) == 4
+    # 두 번째 재확인도 못 찾음 → rejected(줄은 남음)
+    for r in c.rows.values():
+        if r["meta"]["status"] == "unfound":
+            r["meta"]["next_at"] = "2000-01-01T00:00:00+00:00"
+    g._HOLDS_RETRIED = False
+    out2 = g.retry_held(c)
+    assert out2["rejected"] == 1 and out2["registered"] == 0, out2
     # 오류 기록 축적(Lee 2026-11-25): 같은 줄에 판정이 바뀐 이력이 남는다 — 원문 그대로 + 처음 사유 → 결과(등록 번호)
     y = c.rows[g._hold_name({"source_url": "https://example.invalid/y"})]
     assert y["meta"]["status"] == "registered" and y["meta"]["job_id"], y["meta"]
@@ -902,7 +909,238 @@ def run_trace_line():
     print("trace line: 근거·외부 호출 시도만, 주소·회사 없음, 옛 응답 호환 통과")
 
 
+def run_retry_only_one():
+    """Lee 2026-11-29 단건 승인: only(회사 이름 정확히 일치)면 다시 볼 때가 된 그 한 줄만 같은 경로로 처리하고 다른 줄은 그대로(상태·확인 횟수 불변)."""
+    import copy
+    g._HOLDS_RETRIED = False
+    c = HoldClient()
+    def seed(name, company, url):
+        c.rows[name] = {"name": name, "payload": {"title": "t", "company": company, "location": "Bắc Ninh", "source": "facebook", "source_url": url, "source_text": "Tuyển"},
+                        "meta": {"status": "unfound", "reason": "not_found", "attempts": 1, "checks": 1, "next_at": "2000-01-01T00:00:00+00:00"}}
+    seed("a", "SIÊU THỊ ĐIỆN MÁY MEDIAMART", "https://example.invalid/a")
+    seed("b", "Cty B", "https://example.invalid/b")
+    seed("c", "Cty C", "https://example.invalid/c")
+    other_before = copy.deepcopy({k: c.rows[k] for k in ("b", "c")})
+    asked = []
+    g.PRECHECK = lambda j: (asked.append(j["company"]), {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"})[1]
+    out = g.retry_held(c, only="  siêu thị điện máy mediamart ")
+    assert out["registered"] == 1 and asked == ["SIÊU THỊ ĐIỆN MÁY MEDIAMART"], (out, asked)
+    assert c.rows["a"]["meta"]["status"] == "registered" and {k: c.rows[k] for k in ("b", "c")} == other_before, "다른 줄은 바뀌지 않음"
+    # 같은 회사 이름 줄이 2개거나 0개면 아무것도 하지 않는다
+    seed("d", "Cty B", "https://example.invalid/d")
+    calls = len(c.calls)
+    asked.clear()
+    for who in ("cty b", "없는 회사"):
+        assert g.retry_held(c, only=who) == {"registered": 0, "unfound": 0, "rejected": 0, "held": 0, "expired": 0, "review": 0} and not asked and len(c.calls) == calls, who
+    print("retry_held only: 지정한 1줄만 처리, 나머지·모호한 지정은 그대로 통과")
+
+
+def run_retry_only_ignores_due_time():
+    """Lee 2026-11-30 Foster 단건 승인: 회사를 지정한 단건 실행은 '다음 확인 날짜'가 아직 안 됐어도 그 한 줄을 처리한다(7일 일정은 자동 재확인용).
+    자동 재확인(only 없음)은 예전처럼 다시 볼 때가 된 줄만 본다."""
+    g._HOLDS_RETRIED = False
+    c = HoldClient()
+    c.rows["f"] = {"name": "f", "payload": {"title": "t", "company": "Cty Foster", "location": "Bắc Ninh", "source": "facebook", "source_url": "https://example.invalid/f", "source_text": "Tuyển"},
+                   "meta": {"status": "unfound", "reason": "not_found", "attempts": 0, "checks": 0, "next_at": "2999-01-01T00:00:00+00:00"}}
+    g.PRECHECK = lambda j: {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"}
+    assert g.retry_held(c)["registered"] == 0 and c.rows["f"]["meta"]["status"] == "unfound", "자동 재확인은 아직 때가 안 된 줄을 건드리지 않음"
+    out = g.retry_held(c, only="cty foster")
+    assert out["registered"] == 1 and c.rows["f"]["meta"]["status"] == "registered", (out, c.rows["f"]["meta"])
+    print("retry_held only: 다음 확인 날짜가 안 됐어도 지정한 한 줄은 처리, 자동 재확인은 그대로")
+
+
+def run_branch_failure_isolated():
+    """한 지점 등록이 예외로 실패해도 나머지 지점은 계속 등록하고(지점별 격리), 실패한 지점은 지점별 보류 줄로 남겨 다음 보류함 다시 확인이 등록한다."""
+    class FlakyHold(HoldClient):
+        healed = False
+
+        def rpc(self, name, params):
+            if params["p"].get("location") == "B" and not self.healed:
+                raise RuntimeError("db 5xx")
+            return super().rpc(name, params)
+
+    saved, saved_pre = g.store_facebook_images, g.PRECHECK
+    g.store_facebook_images = lambda client, job: None
+    job = {"title": "t", "company": "c", "location": "A", "source": "facebook", "source_url": "https://example.invalid/p/1", "source_text": "Tuyển"}
+    try:
+        c = FlakyHold()
+        first = g.ingest_branches(c, dict(job), ["A", "B", "C"])
+        assert first > 0 and [p["p"]["location"] for _, p in c.calls] == ["A", "C"], "B 실패 뒤에도 C 등록"
+        held = list(c.rows.values())
+        assert len(held) == 1 and held[0]["meta"]["status"] == "held" and held[0]["meta"]["reason"].startswith("branch_register_failed"), held
+        assert held[0]["payload"]["branch_location"] == "B" and held[0]["name"] == g._hold_name({**job, "branch_location": "B"}), "실패한 지점만 지점별 보류 줄"
+        # 다음 수집 실행: 보류함 다시 확인이 실패했던 지점을 같은 입구로 등록한다(글은 이미 본 글로 기록돼 다시 읽히지 않는다)
+        c.healed = True
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = lambda j: {"findable": True, "location": j.get("location")}
+        out = g.retry_held(c)
+        assert out["registered"] == 1 and [p["p"]["location"] for _, p in c.calls][-1] == "B" and held[0]["meta"]["status"] == "registered", (out, held[0]["meta"])
+        c2 = FlakyHold()
+        assert g.ingest_branches(c2, dict(job), ["B", "C"]) > 0, "첫 지점이 실패해도 다음 지점 번호"
+        assert len(c2.rows) == 1
+        c3 = FlakyHold()
+        try:
+            g.ingest_branches(c3, dict(job), ["B"])
+            raise AssertionError("전부 실패하면 예외")
+        except RuntimeError:
+            assert not c3.rows, "전부 실패는 보류로 돌리지 않고 호출자가 오류로 기록(본 글로 표시 안 함)"
+    finally:
+        g.store_facebook_images, g.PRECHECK = saved, saved_pre
+    print("ingest_branches: 지점 실패 격리 + 실패 지점 보류함 재등록")
+
+
+def run_company_unconfirmed_not_terminal():
+    """정책 복구(Lee 2026-11-29 전수 대조): 회사 이름 미확정 보류는 위치 못 찾음처럼 2번 만에 종결(rejected)하지 않고 기간(UNFOUND_MAX_DAYS)까지 보류로 둔다."""
+    g._HOLDS_RETRIED = False
+    c = HoldClient()
+    c.rows["m"] = {"name": "m", "payload": {"title": "t", "company": "Cty M", "location": "Bắc Ninh", "source": "facebook", "source_url": "https://example.invalid/m", "source_text": "Tuyển"},
+                   "meta": {"status": "unfound", "reason": "company_unconfirmed", "attempts": 2, "checks": 1, "held_at": g._now(), "next_at": "2000-01-01T00:00:00+00:00"}}
+    def still(j):
+        raise g.LocationNotFound("location_precheck_failed: company_unconfirmed (회사: Cty M, disagree)")
+    orig = g._ingest_new
+    g._ingest_new = lambda client, payload, *a, **k: still(payload)
+    try:
+        for _ in range(3):  # 확인 횟수가 한도(2)를 넘어도 종결하지 않는다
+            c.rows["m"]["meta"]["next_at"] = "2000-01-01T00:00:00+00:00"
+            g._HOLDS_RETRIED = False
+            g.retry_held(c)
+            assert c.rows["m"]["meta"]["status"] == "unfound" and c.rows["m"]["meta"]["reason"] == "company_unconfirmed", c.rows["m"]["meta"]
+        # 위치 못 찾음은 예전처럼 한도 뒤 종결
+        c.rows["m"]["meta"].update({"reason": "not_found", "checks": 1, "next_at": "2000-01-01T00:00:00+00:00"})
+        g._ingest_new = lambda client, payload, *a, **k: (_ for _ in ()).throw(g.LocationNotFound("location_precheck_failed: not_found"))
+        g.retry_held(c)
+        assert c.rows["m"]["meta"]["status"] == "rejected", c.rows["m"]["meta"]
+    finally:
+        g._ingest_new = orig
+    print("company_unconfirmed 보류: 한도로 종결하지 않음, 위치 못 찾음은 기존대로 통과")
+
+
+def run_decisions_1130():
+    """대표 결정 2026-11-30 반영 시험: ① 소개소(도급사)는 AI 회사 이름 확인을 거치지 않는다 ② 종결된 company_unconfirmed 줄 복구는 숨김 등록 ③ 최초 미확정 판정은 횟수에서 제외."""
+    # ① 소개소는 AI가 다른 이름을 말해도 소개소 이름 그대로(확인 호출 자체를 하지 않음), 소개소가 아니면 기존대로 AI 확정이 필요
+    saved = g.CONFIRM_COMPANY
+    calls = []
+    g.CONFIRM_COMPANY = lambda rule, text: (calls.append(rule), {"name": "다른 회사", "agreed": False, "reason": "disagree"})[1]
+    try:
+        job = {"description": "[source:facebook] x", "source_text": "원문"}
+        v = g.confirm_company(dict(job), {"company": "CTY NHÂN LỰC A", "agency": True})
+        assert v["company"] == "CTY NHÂN LỰC A" and not calls, (v, calls)
+        try:
+            g.confirm_company(dict(job), {"company": "CTY B", "agency": False})
+            raise AssertionError("소개소가 아니면 AI가 동의하지 않을 때 보류")
+        except g.LocationNotFound as exc:
+            assert "company_unconfirmed" in str(exc) and calls == ["CTY B"]
+    finally:
+        g.CONFIRM_COMPANY = saved
+
+    # ② 종결된 company_unconfirmed 줄은 한 번 다시 평가되고, 등록돼도 비활성·숨김(자동 공개 안 함). 다른 종결 사유·다른 줄은 건드리지 않음
+    class RecoverClient(HoldClient):
+        def __init__(self):
+            super().__init__()
+            self.updates = []
+            self.hidden_ids = []
+
+        def table(self, name):
+            if name == "local_jobs":
+                outer = self
+
+                class L:
+                    def update(self, data):
+                        self.data = data
+                        return self
+
+                    def eq(self, k, v):
+                        outer.hidden_ids.append((v, self.data))
+                        return self
+
+                    def execute(self):
+                        return type("R", (), {"data": []})()
+                return L()
+            return super().table(name)
+
+        def rpc(self, name, params):  # 판정 칸 쓰기 입구(#1171 B단계): 등록 뒤 숨김은 job_judgment_write로
+            if name == "job_judgment_write":
+                self.hidden_ids.append((params["p_job"], params["p"]))
+                return type("Q", (), {"execute": lambda _s: type("R", (), {"data": 1})()})()
+            return super().rpc(name, params)
+
+    g._HOLDS_RETRIED = False
+    c = RecoverClient()
+    base = {"title": "t", "location": "Bắc Ninh", "source": "facebook", "source_text": "Tuyển"}
+    c.rows["m"] = {"name": "m", "payload": {**base, "company": "SIÊU THỊ M", "source_url": "https://example.invalid/m"},
+                   "meta": {"status": "rejected", "reason": "company_unconfirmed", "attempts": 3, "checks": 2, "next_at": "2000-01-01T00:00:00+00:00"}}
+    c.rows["x"] = {"name": "x", "payload": {**base, "company": "CTY X", "source_url": "https://example.invalid/x"},
+                   "meta": {"status": "rejected", "reason": "not_found", "attempts": 3, "checks": 2, "next_at": "2000-01-01T00:00:00+00:00"}}
+    asked = []
+    saved_pre = g.PRECHECK
+    g.PRECHECK = lambda j: (asked.append(j["company"]), {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"})[1]
+    try:
+        out = g.retry_held(c, only="siêu thị m")
+        assert out["registered"] == 1 and asked == ["SIÊU THỊ M"], (out, asked)
+        assert c.rows["m"]["meta"]["recoveries"] == 1
+        m = c.rows["m"]["meta"]
+        assert m["status"] == "registered" and m["hidden_registered"] is True and m["recovered_at"], m
+        job_id = m["job_id"]
+        assert (job_id, {"admin_hidden": True, "active": False}) in c.hidden_ids, "등록 뒤 숨김"
+        assert c.calls[-1][1]["p"]["active"] is False, "숨김 전에도 비활성으로 등록"
+        assert c.rows["x"]["meta"]["status"] == "rejected" and c.rows["x"]["meta"]["checks"] == 2, "다른 종결 줄은 그대로"
+        before_calls = len(c.calls)
+        g._HOLDS_RETRIED = False
+        g.retry_held(c)
+        assert len(c.calls) == before_calls, "복구한 줄·다른 종결 줄은 다시 보지 않음"
+        # 일반 실행(회사 지정 없음)은 종결·만료된 줄을 복구하지 않는다 — 복구는 회사를 지정한 한 줄 실행에서만
+        c.rows["e"] = {"name": "e", "payload": {**base, "company": "SIÊU THỊ E", "source_url": "https://example.invalid/e"},
+                       "meta": {"status": "expired", "reason": "company_unconfirmed", "attempts": 4, "checks": 1, "held_at": "2026-11-10T00:00:00+00:00", "next_at": "2000-01-01T00:00:00+00:00"}}
+        g._HOLDS_RETRIED = False
+        g.retry_held(c)
+        assert c.rows["e"]["meta"]["status"] == "expired" and len(c.calls) == before_calls, "일반 실행은 만료된 줄을 건드리지 않음"
+        # 14일이 지난 줄도 복구 때는 30일 기준(만료 규칙 실수로 복구가 만료로 끝나지 않게) — 지정 실행에서만 복구
+        g._HOLDS_RETRIED = False
+        out = g.retry_held(c, only="siêu thị e")
+        assert out["registered"] == 1 and c.rows["e"]["meta"]["status"] == "registered" and c.rows["e"]["meta"]["recoveries"] == 1 and c.rows["e"]["meta"]["hidden_registered"] is True, (out, c.rows["e"]["meta"])
+    finally:
+        g.PRECHECK = saved_pre
+
+    # ③ held에서 처음 내린 '못 찾음'은 횟수에 세지 않는다: 이후 재확인 2번까지 unfound, 세 번째에 rejected
+    g._HOLDS_RETRIED = False
+    c3 = HoldClient()
+    c3.rows["h"] = {"name": "h", "payload": {**base, "company": "CTY H", "source_url": "https://example.invalid/h"},
+                    "meta": {"status": "held", "reason": "google_quota", "attempts": 0, "checks": 0, "next_at": "2000-01-01T00:00:00+00:00"}}
+    saved_pre = g.PRECHECK
+    g.PRECHECK = lambda j: {"findable": False, "reason": "not_found"}
+    try:
+        seen = []
+        for _ in range(4):
+            c3.rows["h"]["meta"]["next_at"] = "2000-01-01T00:00:00+00:00"
+            g._HOLDS_RETRIED = False
+            g.retry_held(c3)
+            seen.append((c3.rows["h"]["meta"]["status"], c3.rows["h"]["meta"]["checks"]))
+        assert seen == [("unfound", 0), ("unfound", 1), ("rejected", 2), ("rejected", 2)], seen
+    finally:
+        g.PRECHECK = saved_pre
+    print("2026-11-30 결정: 소개소 AI 확인 제외·종결 줄 숨김 복구·최초 판정 횟수 제외 통과")
+
+
+def run_label_tail_cleaned_for_held_rows():
+    """2026-11-30 Foster Electric 운영 입력: 보류함에 저장된 근무지 줄 raw_address 끝에 다른 모집지역 꼬리(Lạng Sơn cũ)가 남아 서버 원래 성 판정이 실패했다.
+    같은 길(_work_addresses·_ingest_new)로 꼬리를 떼고, 줄 하나뿐인 주소(모집지역도 하나)는 그대로 둔다. 저장된 값만 본다 — 원문 재파싱·직접 덮어쓰기 없음."""
+    core = "Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh"
+    tailed = core + ", Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"
+    merged = {"work_locations": [{"raw_address": tailed, "matched_recruitment_regions": ["Bắc Ninh", "Hà Nội", "Lạng Sơn"]}]}
+    assert g._work_addresses(merged) == [core], g._work_addresses(merged)
+    assert g.precheck_input(merged)["addresses"] == [core]
+    by_job_regions = {"recruitment_regions": ["Bắc Ninh", "Hà Nội", "Lạng Sơn"], "work_locations": [{"raw_address": tailed}]}
+    assert g._work_addresses(by_job_regions) == [core]
+    single_addr = "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)"
+    single = {"recruitment_regions": ["Hà Nội"], "work_locations": [{"raw_address": single_addr}]}
+    assert g._work_addresses(single) == [single_addr], "a single-region address keeps its real old-district name"
+    g.clean_label_tails(merged)
+    assert merged["work_locations"][0]["raw_address"] == core and merged["work_locations"][0]["matched_recruitment_regions"], merged
+    print("ingest_gateway: 합쳐진 근무지 줄의 다른 모집지역 꼬리를 보류함 재처리에서도 뗌")
+
+
 if __name__ == "__main__":
+    run_branch_failure_isolated()
     run()
     run_hold()
     run_poster_hold()
@@ -916,3 +1154,8 @@ if __name__ == "__main__":
     run_site_rows_kept_in_hold()
     run_past_deadline_kept_not_registered()
     run_trace_line()
+    run_retry_only_one()
+    run_retry_only_ignores_due_time()
+    run_company_unconfirmed_not_terminal()
+    run_decisions_1130()
+    run_label_tail_cleaned_for_held_rows()

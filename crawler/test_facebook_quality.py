@@ -215,6 +215,17 @@ def test_order_consistency_and_miss_risk() -> None:
     assert_true(miss_risk(False, 0, 10).startswith("high"), "read only 10h on first run")
 
 
+def test_dedup_same_title_company_other_branch_kept() -> None:
+    row = {"title": "Tuyển phục vụ", "company": "Hikari", "location": "12 Nguyễn Trãi, Bắc Ninh", "description": "[source:facebook] A"}
+    same = {"title": "Tuyển phục vụ", "company": "Hikari", "location": "12 Nguyễn Trãi, Bắc Ninh", "description": "[source:facebook] B"}
+    other = {"title": "Tuyển phục vụ", "company": "Hikari", "location": "99 Lý Thái Tổ, Bắc Ninh", "description": "[source:facebook] C"}
+    region_only = {"title": "Tuyển phục vụ", "company": "Hikari", "location": "Bắc Ninh", "description": "[source:facebook] D"}
+    assert_equal(filter_new_jobs([same], [row]), [], "same branch is a duplicate")
+    assert_equal(filter_new_jobs([other], [row]), [other], "other branch with same title+company is kept")
+    assert_equal(filter_new_jobs([region_only], [row]), [], "unknown branch keeps the old duplicate rule")
+    assert_equal(len(filter_new_jobs([same, other], [])), 2, "in-run: two branches are both kept")
+
+
 def test_dedup_title_edit_and_cross_group_repost() -> None:
     original = parse_post({"text": PM_JOB_TEXT, "location": "Bắc Ninh"})
     existing = [{"title": original["title"], "company": original["company"], "description": original["description"]}]
@@ -317,6 +328,29 @@ def test_required_fields_block_truncated_and_accept_full() -> None:
     assert_true("구직자 홍보글" in missing_required(seeker), "seeker blocked at save too")
 
 
+def test_zalo_only_contact_is_kept_in_db_columns() -> None:
+    """정책 복구(Lee 2026-11-29 전수 대조): 전화 없이 Zalo만 적힌 글은 contact_zalo로 DB 입구에 실려 연락처가 사라지지 않는다(공개 기준 8자리)."""
+    from crawl_facebook import FB_DB_COLUMNS
+    text = "Cần tuyển 2 bạn phục vụ quán cafe khu Kinh Bắc, lương 7 triệu/tháng, ca sáng. Liên hệ Zalo 84912345678"
+    job = parse_post({"text": text, "location": "Bắc Ninh"})
+    assert_true(not job.get("employer_phone"), "no phone number in text")
+    assert_equal(job.get("contact_zalo"), "84912345678", "explicit Zalo is stored in contact_zalo")
+    assert_true("contact_zalo" in FB_DB_COLUMNS, "contact_zalo is sent to the DB entrance")
+    assert_equal(missing_required(job), [], "Zalo-only post passes the contact check")
+    plain = parse_post({"text": PM_JOB_TEXT, "location": "Bắc Ninh"})
+    assert_true(not plain.get("contact_zalo") or plain.get("contact_zalo") in PM_JOB_TEXT.replace(" ", ""), "contact_zalo only holds a Zalo written in the post")
+
+
+def test_email_only_post_has_contact_for_publication() -> None:
+    """Lee 2026-11-30: 전화·Zalo가 없어도 원문에 이메일이 있으면 전체 공고 연락처 기준 충족(연락처 확보 시험 기준과 별개)."""
+    text = "Cần tuyển 2 bạn phục vụ quán cafe khu Kinh Bắc, lương 7 triệu/tháng, ca sáng. Gửi hồ sơ về tuyendung@quancafe.vn"
+    job = parse_post({"text": text, "location": "Bắc Ninh"})
+    assert_true(not job.get("employer_phone") and not job.get("contact_zalo"), "no phone or Zalo in text")
+    assert_true("연락처 없음" not in missing_required(job), "email counts as contact")
+    no_contact = parse_post({"text": "Cần tuyển 2 bạn phục vụ quán cafe khu Kinh Bắc, lương 7 triệu/tháng, ca sáng, ưu tiên nữ", "location": "Bắc Ninh"})
+    assert_true("연락처 없음" in missing_required(no_contact), "no contact at all is still missing")
+
+
 def test_author_ellipsis_allowed_only_when_screen_confirmed() -> None:
     text = "Cần tuyển 2 bạn phục vụ quán cafe, lương 7 triệu/tháng, Zalo 0988000111. Ai cần việc thì vô đây nào …"
     job = parse_post({"text": text, "location": "Bắc Ninh"})
@@ -388,6 +422,7 @@ def main() -> int:
         test_evaluate_post_pipeline_order_and_reasons,
         test_order_consistency_and_miss_risk,
         test_dedup_title_edit_and_cross_group_repost,
+        test_dedup_same_title_company_other_branch_kept,
         test_seen_state_backup_used_when_main_file_corrupt,
         test_db_dedup_survives_extraction_change_and_lost_state,
         test_db_dedup_after_description_rebuilt,
@@ -395,6 +430,7 @@ def main() -> int:
         test_required_fields_block_truncated_and_accept_full,
         test_salary_and_company_from_real_posts,
         test_author_ellipsis_allowed_only_when_screen_confirmed,
+        test_email_only_post_has_contact_for_publication,
     ]
     for test in tests:
         test()

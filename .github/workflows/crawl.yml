@@ -3,7 +3,7 @@ name: 채용공고 자동 크롤링
 
 # 제목에 목록 위치·건수를 남긴다 — 정기·보충 실행의 '오늘 자리' 판정(scripts/ci/crawl-slot.sh)이 이 제목을 읽는다(#1071).
 # 검증 저장 실행(verify_save_run_id)은 수집이 아니므로 다른 제목을 쓴다 — 11-26 검증 저장을 10건 입력으로 불러 '목록 위치 0 · 10건' 제목이 붙어 자리를 채운 것으로 보일 뻔함.
-run-name: ${{ inputs.verify_save_run_id && format('채용공고 자동 크롤링 · 검증 저장(수집 실행 {0})', inputs.verify_save_run_id) || format('채용공고 자동 크롤링 · 목록 위치 {0} · {1}건', inputs.sample_offset || (github.event.schedule == '23 8 * * *' && '10' || '0'), inputs.sample_limit || '10') }}
+run-name: ${{ inputs.verify_save_run_id && format('채용공고 자동 크롤링 · 검증 저장(수집 실행 {0})', inputs.verify_save_run_id) || inputs.only_url && '채용공고 자동 크롤링 · 단건 시험(저장 없음)' || inputs.only_list_url && '채용공고 자동 크롤링 · 지역 목록 시험(저장 없음)' || format('채용공고 자동 크롤링 · 목록 위치 {0} · {1}건', inputs.sample_offset || (github.event.schedule == '23 8 * * *' && '10' || '0'), inputs.sample_limit || '10') }}
 
 on:
   # Lee 2026-11-25: vieclam24h 정기 수집 재개 — 하루 20건(아침 목록 앞 10건 + 오후 그다음 10건).
@@ -25,6 +25,16 @@ on:
         default: '3'
       sample_offset:
         description: '목록 시작 위치(0=앞 10건, 10=그다음 10건) — 비우면 0. 정기 수집 보충(#1071)이 번갈아 넘긴다'
+        type: string
+        required: false
+        default: ''
+      only_url:
+        description: '연락처 읽기 시험(Lee 2026-11-29, 저장 없음): vieclam24h 상세 주소 1건만 기존 --dry-run-urls로 읽는다(목록·정기 자리·보관 없음). 비우면 기존 수집'
+        type: string
+        required: false
+        default: ''
+      only_list_url:
+        description: '지역 목록 시험(Lee 2026-11-29, 저장 없음): crawler의 CATEGORY_URLS에 있는 목록 주소 한 곳만(예: https://vieclam24h.vn/viec-lam-bac-ninh.html) 위 표본 수·위치로 수집한다. 정기 자리(목록 위치 0·10)로 세지 않는다. 비우면 기존 수집'
         type: string
         required: false
         default: ''
@@ -71,7 +81,7 @@ jobs:
           REPO: ${{ github.repository }}
           CRAWL_SLOT_ME: ${{ github.run_id }}
           OFFSET: ${{ inputs.sample_offset || (github.event.schedule == '23 8 * * *' && '10' || '0') }}
-          LIMIT: ${{ inputs.sample_limit || '10' }}
+          LIMIT: ${{ (inputs.only_url || inputs.only_list_url) && '1' || inputs.sample_limit || '10' }}
         run: bash scripts/ci/crawl-slot.sh gate "$OFFSET" "$LIMIT" >> "$GITHUB_OUTPUT"
 
   crawl:
@@ -121,13 +131,44 @@ jobs:
         run: echo "$SAMPLE_LIMIT" | grep -Eq '^([1-9]|10)$' || { echo "::error::sample_limit는 1~10"; exit 1; }
 
       - name: 수집(저장 없음 — DB 열쇠를 주지 않음)
-        if: github.event_name == 'schedule' || inputs.dry_run
+        if: github.event_name == 'schedule' || (inputs.dry_run && inputs.only_url == '')
         env:
           SAMPLE_LIMIT: ${{ inputs.sample_limit || '10' }}
           SAMPLE_OFFSET: ${{ inputs.sample_offset || (github.event.schedule == '23 8 * * *' && '10' || '0') }}
+          ONLY_LIST_URL: ${{ inputs.only_list_url }}
+          # 이미 본 공고 거르기(2026-12-01: 11-28~12-01 슬롯 7회 59건 중 21건이 다시 수집됨) — 정기·보충 수집만 VPS 상태 파일(지역 목록 시험은 안 씀)
+          CRAWL_SEEN_FILE: ${{ !inputs.only_list_url && '~/jobi-crawler-state/vieclam24h/seen_hrefs.tsv' || '' }}
         # 상세 결과(details.json)는 이 수집이 받은 것을 그대로 남긴다(2026-11-26 #701·#1071) — 예전에는 다음 단계가 같은 공고를
         # 사이트에 다시 접속해 받았고, 11-26 실행 45811184938에서 그 두 번째 접속이 출력 없이 58분 멈춰 잡 한도로 취소됐다.
-        run: python crawler/crawl_topcv.py --confirm-full-crawl --sample-limit "$SAMPLE_LIMIT" --sample-offset "$SAMPLE_OFFSET" --save-details-to details.json
+        run: python crawler/crawl_topcv.py --confirm-full-crawl --sample-limit "$SAMPLE_LIMIT" --sample-offset "$SAMPLE_OFFSET" --save-details-to details.json ${ONLY_LIST_URL:+--only-category-url "$ONLY_LIST_URL"}
+
+      - name: 단건 시험(기존 --dry-run-urls — DB 열쇠 없음·저장 없음, 번호는 출력하지 않음)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run && inputs.only_url != ''
+        env:
+          ONLY_URL: ${{ inputs.only_url }}
+        run: |
+          echo "$ONLY_URL" | grep -Eq '^https://vieclam24h\.vn/[A-Za-z0-9._~/-]+\.html$' || { echo "::error::only_url은 https://vieclam24h.vn/….html 주소 1건"; exit 1; }
+          python crawler/crawl_topcv.py --dry-run-urls "$ONLY_URL" --save-details-to only_url_details.json > only_url.log
+          python3 - <<'PY'
+          import json, re, sys
+          sys.path.insert(0, 'crawler')
+          from job_criteria import has_enough_contact
+          from job_quality import extract_phones
+          text = open('only_url.log', encoding='utf-8').read()
+          i = text.rindex('\n[\n') + 1  # 마지막의 보고 JSON(번호 포함) 앞까지만 로그로 보인다 — 번호는 출력하지 않음
+          print(text[:i])
+          for j in json.loads(text[i:]):
+              phone = j.get('employer_phone') or ''
+              print(f"단건 결과 | 제목 {j.get('title')} | 회사 {j.get('company') or '없음'} | 지역 {j.get('location') or '없음'} | 급여 {j.get('salary') or '없음'}")
+              print(f"연락처 | 화면 번호 칸 {'있음' if phone else '없음'} · 8자리 이상 {'예' if has_enough_contact(phone, j.get('contact_zalo')) else '아니오'} | 유선 {'예' if re.match(r'02', phone) else '아니오'}")
+          # Block 1·2: 받은 상세의 칸별 글자 수와 읽힌 번호 개수(휴대폰·유선) — 번호는 출력하지 않는다(details 파일은 보관하지 않음)
+          for it in json.load(open('only_url_details.json', encoding='utf-8')):
+              d = it['detail']
+              print(f"원문 확보 | 폴백 {'예' if d.get('sectionsFallback') else '아니오'} | 판정 {d.get('phoneProbe')}")
+              for name, body in (d.get('sections') or {}).items():
+                  nums = extract_phones(str(body))
+                  print(f"  칸 {name} | {len(str(body))}자 | 휴대폰 {sum(1 for x in nums if not x.startswith('02'))} · 유선 {sum(1 for x in nums if x.startswith('02'))}")
+          PY
 
       - name: 상세 결과 보관(30일, 비공개)
         if: github.event_name == 'schedule' || (inputs.dry_run && inputs.keep_for_save)

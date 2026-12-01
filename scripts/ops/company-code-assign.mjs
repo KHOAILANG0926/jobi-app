@@ -57,7 +57,7 @@ try {
     const { rows: br } = await client.query('select id from public.job_company_branches where company_id = $1 and branch = $2', [company.id, branch])
     const branchId = br[0].id
     if (Number(j.company_id) === Number(company.id) && Number(j.company_branch_id) === Number(branchId)) { stat.unchanged++; continue }
-    await client.query('update public.local_jobs set company_id = $2, company_branch_id = $3 where id = $1', [j.id, company.id, branchId])
+    await client.query('select public.job_judgment_write($1, $2::jsonb)', [j.id, JSON.stringify({ company_id: Number(company.id), company_branch_id: Number(branchId) })])   // 기계 배정 칸 쓰기 입구(#1171 B단계)
     stat.coded++
     out.push(`- sb-${j.id} → 회사 #${company.id} ${core || '(번호로 찾음)'} [${company.kind ?? '-'}] / 지점 "${branch || '-'}" | ${j.company ?? ''}`)
   }

@@ -10,20 +10,10 @@ import {
   type PostCategory,
 } from '../lib/communityStorage'
 import type { JobCategory } from '../types/job'
+import { timeAgo } from '../lib/timeAgo'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime()
-  const m = Math.floor(diff / 60_000)
-  if (m < 1) return 'Vừa xong'
-  if (m < 60) return `${m} phút trước`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h} giờ trước`
-  const d = Math.floor(h / 24)
-  if (d < 7) return `${d} ngày trước`
-  return new Date(iso).toLocaleDateString('vi-VN', { day: 'numeric', month: 'short' })
-}
 
 function Stars({ rating, interactive = false, onRate }: { rating: number; interactive?: boolean; onRate?: (r: number) => void }) {
   const [hover, setHover] = useState(0)

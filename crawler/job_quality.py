@@ -8,7 +8,7 @@ from datetime import date
 
 import classifier
 from job_posting_policy import evaluate_job_posting_policy, has_excluded_money_role, crawler_policy_errors
-from job_criteria import has_enough_contact
+from job_criteria import has_email_contact, has_enough_contact
 
 
 # Pure mirror of crawl_category()'s in-browser line-parsing JS in
@@ -213,12 +213,18 @@ def normalize_whitespace(value: object) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
+_SEP = r"[\s.\-]?"
+# 번호 하나 = 휴대폰(03·05·07·08·09 + 8자리) 또는 유선(02 + 지역 2~9 + 8자리, 11자리: 024·028·0236…). 숫자 사이에는 띄어쓰기·점·대시가 하나씩 올 수 있다.
+_PHONE_RE = re.compile(rf"(?<!\d)(0[35789](?:{_SEP}\d){{8}}|02[2-9](?:{_SEP}\d){{8}})(?![\s.\-]?\d)")
+
+
 def extract_phones(text: str) -> list[str]:
-    """원문 글의 휴대폰 번호들(띄어쓰기·점·대시 무시), 나온 순서대로.
+    """원문 글의 전화번호들(휴대폰·유선, 띄어쓰기·점·대시 무시), 나온 순서대로.
     Facebook 수집기에서 옮김(2026-11-18 — vieclam24h 연락처 버튼도 같은 읽기를 쓴다).
-    베트남 10자리 휴대폰은 03·05·07·08·09로 시작한다(2018 번호 전환 뒤) — 0111111111 같은 자리 채움 값은 번호가 아니다(#6255, Lee 2026-11-18)."""
-    cleaned = re.sub(r"[\s\.\-]", "", text or "")
-    return re.findall(r"(?<!\d)(0[35789][0-9]{8})(?!\d)", cleaned)
+    베트남 10자리 휴대폰은 03·05·07·08·09로 시작한다(2018 번호 전환 뒤) — 0111111111 같은 자리 채움 값은 번호가 아니다(#6255, Lee 2026-11-18).
+    유선(예: 023.636.56136)은 11자리 02x…라 예전엔 읽히지 않았다. 번호 사이 " - "·띄어쓰기를 먼저 지우면 이웃한 번호가 한 덩어리 숫자가 되어
+    둘 다 버려졌다 — 지금은 원문에서 번호 단위로 찾는다(Lee 2026-11-29)."""
+    return [re.sub(r"\D", "", m) for m in _PHONE_RE.findall(text or "")]
 
 
 def extract_phone(text: str) -> str:
@@ -532,6 +538,17 @@ _WORK_LOCATION_SHUTTLE_RE = re.compile(r"^xe\s+đưa\s+đón\b", re.IGNORECASE)
 _WORK_LOCATION_REGION_PREFIX_RE = re.compile(r"^[^\d:]{2,25}:\s*")
 
 
+# 같은 주소가 모집지역 라벨마다 한 줄씩 나열될 때(vieclam24h "Bắc Ninh:Số 1, … VSIP …, Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)" /
+# "Lạng Sơn:… , Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)" …, 2026-11-29 Foster 실증) 줄마다 끝에 그 라벨의 "읍·면·동 (구·군, 옛 성 cũ)" 꼬리가 붙는다.
+# 서버의 원문 주소 읽기(src/lib/addressReader.ts OLD_ADMIN_TAIL·withoutLabelTail)와 같은 기준 — 합쳐진 한 곳의 주소에 다른 성 꼬리가 남지 않게 한다.
+_LABEL_TAIL_RE = re.compile(r",\s*[^,()]*\([^()]*\bcũ\)\s*$", re.IGNORECASE)
+
+
+def without_label_tail(text: object) -> str:
+    """주소 끝의 모집지역 라벨 꼬리 ", 읍·면·동 (구·군, 옛 성 cũ)" 하나를 뗀다. 꼬리가 없으면 그대로. 합쳐진 근무구역에만 쓴다(줄 하나뿐인 주소의 실제 동 이름은 그대로 둔다)."""
+    return _LABEL_TAIL_RE.sub("", str(text or "")).strip()
+
+
 def split_work_locations(
     raw_section_text: object, max_locations: int = 10, *, with_region: bool = False
 ) -> list[str] | list[dict]:
@@ -610,7 +627,7 @@ CRAWLER_VERSION = "2026-09-03.address-pipeline-v1"
 _SPECIFIC_PLACE_SIGNAL_RE = re.compile(
     r"\d"
     r"|\bkcn\b|\bccn\b|\bkhu công nghiệp\b|\bcụm công nghiệp\b|\bcụm\s+cn\b"
-    r"|\bđường\b|\bphố\b|\bngõ\b|\bhẻm\b|\bngách\b"
+    r"|\bđường\b|(?<!thành )\bphố\b|\bngõ\b|\bhẻm\b|\bngách\b"
     r"|\btòa nhà\b|\bplaza\b|\btower\b|\bbuilding\b|\bcao ốc\b"
     r"|\blô\b|\bkhu đô thị\b|\bkđt\b|\btrung tâm\b|\bcenter\b",
     re.IGNORECASE,
@@ -677,6 +694,7 @@ def has_application_path(
     *,
     source_page_valid: bool = True,
     has_apply_affordance: bool = True,
+    contact_text: object = "",
 ) -> bool:
     """True if a job seeker has at least one real way to act on this listing.
 
@@ -700,6 +718,8 @@ def has_application_path(
     """
     # 1-B(F3): '연락처 있음'은 숫자 8자리 이상(DB 공개 게이트와 같은 기준) — 값이 비어 있지 않다는 것만으로는 부족하다.
     if has_enough_contact(employer_phone, zalo):
+        return True
+    if has_email_contact(contact_text):  # 이메일도 연락처(CLAUDE.md 공고 수집 소스 규칙 1, DB 공개 게이트와 같은 기준)
         return True
     if not normalize_whitespace(source_url):
         return False

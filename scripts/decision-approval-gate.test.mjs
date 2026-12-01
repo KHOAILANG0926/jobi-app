@@ -39,6 +39,21 @@ assert.equal(gate({ files: frame, comments: [lee(`LEE-DEMO-APPLY ${sha}\n\n_Gene
 const leeReview = [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: sha }]
 assert.equal(gate({ files: frame, reviews: leeReview }).approved, true, '화면 틀은 Lee GitHub 승인 리뷰로 통과')
 assert.equal(gate({ files: frame, comments: [lee(`LEE-DEMO-APPLY ${old}`)] }).approved, false, '옛 커밋 승인은 무효')
+// 앱 화면 디자인(대표 2026-11-29): src/app/**의 .tsx·.css 변경은 대표가 현재 커밋에 Approve해야 병합 — 기존 판정 경로 재사용. 시험 파일·데이터/훅(.ts)은 대상 아님.
+{
+  const appUi = [{ filename: 'src/app/screens/HomeScreen.tsx', patch: '+x' }]
+  const appCss = [{ filename: 'src/app/app.css', patch: '+x' }]
+  assert.equal(gate({ files: appUi }).approved, false, '앱 화면(.tsx) 변경은 대표 Approve 전 막힘')
+  assert.equal(gate({ files: appCss }).approved, false, '앱 스타일(.css) 변경은 대표 Approve 전 막힘')
+  assert.deepEqual(gate({ files: appUi }).reasons, ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'])
+  assert.equal(gate({ files: appUi, comments: [{ user: { login: 'claude[bot]' }, body: '<!-- claude-codex-reply --> 시안과 같습니다. 병합해도 됩니다.' }] }).approved, false, 'Claude·GPT 의견·자동 검사 통과로는 우회 불가')
+  assert.equal(gate({ files: appUi, reviews: leeReview }).approved, true, '대표의 현재 커밋 Approve 리뷰로 통과')
+  assert.equal(gate({ files: appUi, reviews: [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: old }] }).approved, false, '옛 커밋 승인은 무효')
+  assert.equal(gate({ files: [{ filename: 'src/app/data/popularSearch.ts', patch: '+x' }] }).approved, true, '앱 데이터·훅(.ts)은 화면 모양이 아니라 자동 진행')
+  assert.equal(gate({ files: [{ filename: 'src/app/biz/applicantNotes.test.ts', patch: '+x' }] }).approved, true, '앱 시험 파일은 자동 진행')
+  assert.equal(gate({ files: [{ filename: 'src/components/Foo.tsx', patch: '+x' }] }).approved, true, '웹 화면은 이 규칙의 대상이 아님(기존 규칙 그대로)')
+  assert.equal(gate({ files: [{ filename: 'src/other/x.tsx', previous_filename: 'src/app/screens/HomeScreen.tsx', patch: '+x' }] }).approved, false, '앱 화면 파일을 다른 곳으로 옮겨 우회 불가(옛 경로도 판정)')
+}
 assert.equal(gate({ files: frame, comments: [lee(`LEE-APPROVE ${sha}`)] }).approved, false, 'S3-2: LEE-APPROVE 댓글도 인정 안 함')
 assert.equal(gate({ files: doc, comments: [lee(`LEE-DEMO-APPLY ${sha}`)] }).approved, false, '결정 문서는 데모 적용 표시를 인정하지 않음')
 assert.equal(gate({ files: [{ filename: 'src/lib/jobCoords.ts', patch: '+x' }, { filename: 'scripts/ops/x.mjs', patch: '+x' }] }).approved, true, '틀이 아닌 파일만 바꾼 정상 PR은 영향 없음')

@@ -1,0 +1,47 @@
+name: Vieclam24h OTP 전달(비밀값, 대표 전용)
+
+# Lee 2026-11-30 + GPT 검토(#1313 P0): OTP를 공개 저장소의 실행 입력란에 넣지 않는다 — 이 워크플로에는 입력란이 없다.
+# OTP는 대표가 GitHub Settings → Environments → ops-keys 의 비밀값 VIECLAM24H_OTP 로 직접 등록한다(GitHub 비밀값 — 로그·이벤트에 원문 없음).
+# 이 실행은 그 비밀값을 계정 비밀번호(VIECLAM24H_PW)로 암호화한 파일만 하루 보관하고, 기다리던 VPS 로그인 시험(vieclam24h-login-probe.yml, otp_relay)이
+# 출처(이 파일·master·수동 실행·성공·대표 계정·OTP 발송 뒤 실행)를 확인한 뒤 받아 풀어 로그인 창에 1번만 넣는다(재시도 없음).
+# 원문 OTP는 이 실행의 로그·보관 파일·이벤트에 남지 않는다. 사용한 OTP는 사이트에서 1회용·약 5분 뒤 만료(재사용 불가), 보관 파일은 1일 뒤 자동 삭제.
+on:
+  workflow_dispatch:
+    inputs:
+      self_test:
+        description: '가짜 OTP 자체 점검(Lee 2026-12-01): 켜면 비밀값을 읽지 않고 고정 가짜 값(246813)만 암호화해 점검용 이름으로 보관'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vieclam24h-otp-submit
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    if: github.ref == 'refs/heads/master' && (github.actor == 'KHOAILANG0926' || inputs.self_test)
+    environment: ops-keys   # OTP·암호화 열쇠는 master만 쓰는 ops-keys 비밀값(열쇠·PR 코드 분리 규칙 R8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 비밀값 OTP 확인·암호화(원문은 출력하지 않음)
+        env:
+          VIECLAM24H_OTP: ${{ !inputs.self_test && secrets.VIECLAM24H_OTP || '' }}
+          VIECLAM24H_PW: ${{ secrets.VIECLAM24H_PW }}
+          SELF_TEST: ${{ inputs.self_test && '1' || '' }}
+        run: |
+          if [ "$SELF_TEST" = 1 ]; then otp=246813; else otp="$(printf '%s' "$VIECLAM24H_OTP" | tr -d '[:space:]')"; fi
+          printf '%s' "$otp" | grep -Eq '^[0-9]{4,8}$' || { echo "::error::ops-keys 비밀값 VIECLAM24H_OTP가 숫자 4~8자리가 아님(없거나 형식 오류)"; exit 1; }
+          test -n "$VIECLAM24H_PW" || { echo "::error::ops-keys에 VIECLAM24H_PW 없음"; exit 1; }
+          mkdir -p otp-out
+          printf '%s' "$otp" | OTP_PASS="$VIECLAM24H_PW" openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -a -A -pass env:OTP_PASS > otp-out/otp.enc
+          echo "OTP 암호화 파일 준비(원문 없음)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.self_test && 'vieclam24h-otp-test' || 'vieclam24h-otp' }}
+          path: otp-out/otp.enc
+          retention-days: 1

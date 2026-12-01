@@ -1,3 +1,8 @@
+// 2026-11-30: JobDetail.tsx·index.css — Lee "이메일 지원 기능"(#1294): 기존 연락 박스(PC)·하단 연락 바 안에 Gửi email 버튼 하나만 추가(원문 이메일이 있을 때만, Zalo 버튼과 같은 칸·크기, 색만 구분). 상단 카드·4칸 구성·순서·간격 변경 없음, 전화·Zalo·내부 지원 유지. 이 기준값 두 개만 이번 변경으로 갱신.
+// 2026-11-28: index.css — 웹 휴대폰(≤640px)만: /cong-dong 목록 표(table-layout: fixed)·/ho-so 이력서 칸(격자 최소 폭 0, 미리보기만 안에서 가로 스크롤) 옆으로 밀림 고침(운영 화면 점검에서 가로 659·477px 확인). PC 규칙·승인된 공고 카드·상세 틀 변경 없음.
+// 2026-11-28: JobDetail.tsx — Lee "AI 생성 이미지에 Ảnh minh họa (AI) 표시 적용": ④ 머리 그림(.jd2-desc-visual) 안에 AI 그림일 때만 작은 반투명 문구 칸 하나(AiPhotoBadge) 추가. 칸·순서·치수·간격 변경 없음(절대 위치, 실제 기업 사진에는 없음).
+// 2026-11-27: JobDetail.tsx — Lee "고정 이미지 배정 마무리 지시"(#1182 적용 뒤): ④ 그림 선택에 고정 배정 번호(representativeImageId) 한 인자만 더 넘김. 틀·칸·CSS·문구 변경 없음.
+// 2026-11-27: JobDetail.tsx — Lee "최소 수정 설계 승인"(직무 중심 대표 이미지, #1180): ④ 그림을 고르는 입력 두 곳만(photoCategory(job)·대표 직무 코드)을 카드와 같게 맞춤. 틀·칸·CSS·문구 변경 없음.
 // 2026-11-25: JobDetail.tsx — 구조 정리 4번(웹·앱 중복 업무 처리 정리, 대표 지시): 급여 줄 접기·수당 메모 판정·고용형태 글자·복리후생 7칸 켜짐 판정을 lib/jobDetailDerive.ts 한 곳으로(앱 상세와 공용). 화면 결과·틀·칸·CSS 변경 없음 — 마스터와 브랜치를 각각 빌드해 운영 공고 8건을 PC·모바일로 비교해 16/16 동일, 기준 공고 회귀 시험(jobDetailSections.test.ts) 추가. 대표 승인 요청 중(PR).
 // 2026-11-13: JobDetail.tsx — Lee "A3 적용 승인"(#740, R2 #728): 급여 칸 나누기를 conditionLines.salaryParts 한 곳으로(소수점 쉼표 8,5가 두 줄로 끊기던 것만 고침). 틀·칸·CSS 변경 없음.
 // 2026-11-11: JobDetail.tsx — Lee "사진 안 맞는다"·"3개 사진이 안 맞는데"·"덧대기": ④ 그림을 카드 사진과 같은 종류(cardPhoto 한 곳: 공장=회사 이름·제목만, 가게·식당=원문까지)로 고르게 글만 넘김. 틀·칸·CSS 변경 없음.
@@ -113,12 +118,12 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "bef5d54e3838ecd019e86ff6e637dd4580620c53e7116df15258117e54996d6b",
+    "sha256": "a4b2e2892df378a63bc1b45a0dd3cb25be9ef5fb7091192cb34fb5ec08b0ab86",
     "restore": []
   },
   {
     "path": "src/index.css",
-    "sha256": "9abb77521c0616bf185b79243efc85fe3836637915eadf43cb21c09e4ed85ed6",
+    "sha256": "a810ef706cfda2d2493fd8ddce0c8c78adcbfa4140876dee8106b5bfc149433e",
     "restore": []
   },
   {
