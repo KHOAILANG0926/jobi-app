@@ -3,6 +3,11 @@
 - 변경: `blocks.ts`·`blocks.test.ts`(브라우저 코드의 /api 호출은 실제 api 함수가 있어야, 앱은 목록에 없는 서버 함수 직접 호출 금지), `scripts/ci/restore-drill.sh`(격리 DB 덤프→새 DB 복원→구조 지문·행 수 대조), `isolated-stack-e2e.yml`에 드릴 단계·경로 조건, blocks.md.
 - 검증 [직접 확인]: blocks.test 통과(호출 5곳), 임시 위반 2종(앱 직접 호출·없는 함수) 검출, tsc. 드릴은 PR의 isolated-stack-e2e 실행으로 확인.
 - 남은 문제: 운영 데이터 복원(Supabase 백업)은 대표 결정, 04·09·11은 B단계 조건 유지.
+## 2026-12-01 Claude · #1171 B단계 2차(04·09 마지막 직접 쓰기)
+- 변경: migration 20261201120000(판정 칸 입구 칸 확장)+시험, detail-fill·admin-users·ai-classify(lee-benefit-picks.mjs), blocks.ts 알려진 직접 쓰기 0.
+- 검증: 폐기용 PG16 새 5개·기존 10개 경우, md5 JS=DB 확인, _admin-line-picks·_lee-benefit-picks 시험.
+- 남은 문제: 대표 Approve·운영 적용 뒤 #1171 최종 판정표.
+
 ## 2026-12-01 Claude · #1171 B단계 판정 칸 쓰기 전환 1차(PR-B)
 - 변경: business-type·job-repair·detail-read·job-inspect 보정 쓰기 → `job_judgment_write`, `blocks.ts`/`blocks.test.ts` 서버 쓰기 입구 규칙, 옛 운영 SQL 4개 삭제, PGlite 시험에 새 함수 적용.
 - 검증: blocks.test·tsc·test:changed 170/170, ocr_inspect_republish·ocr_check_merge PGlite 통과.
@@ -49,8 +54,3 @@
 - 변경: `docs/architecture/blocks.md` 신규, `src/types/homeMap.ts` 신규(MapPoint·HomeMapViewport), `HomeMapTypes.ts` 재수출, `mapR1.ts` import, `layers.test.ts` KNOWN 1건 삭제, `koreaJobFormat.koreaMapView`+시험, `KoreaJobDetail.tsx`가 jobCoords 대신 사용. 이전 HANDOFF 상단(#1268 P-BRANCH 크롤러 중복·격리 스냅샷)은 git 이력에 있다.
 - 검증 [직접 확인]: tsc, layers·boundary·mapParity·koreaJobFormat 시험 통과. #1296 병합 후 운영 approval-gate 차단·통과·비제한·해제 라벨 시험(#1298·#1299·#1300).
 - 남은 문제: #1298 Approve 해제 시험(대표), 운영 구조 지문·B0(대표), B단계는 크롤링 개선 완료 뒤.
-## 2026-11-29 — #1171 A단계 설계 완료·B단계 착수 조건 기록(Claude)
-- 요청(Lee 11-29): 직접 UPDATE·migration 불일치 읽기 전용 판정, FK 재검토 기준, B단계 착수 조건 기록.
-- 변경: 코드·DB·권한·FK 변경 없음. #1171 댓글 3개(마감 보완·착수 조건·함수 본문 차이 반영)와 이 두 문서만.
-- 검증 [직접 확인]: 운영 지문(11-26)·격리 대조 run 46115985352·저장소 migration 대조, 실제 결함 0건, 함수 본문 5건은 주석 차이.
-- 남은 문제: 운영 최신 구조 지문·함수 본문 5건은 대표의 `ops-run-sql` 2회 실행 뒤 대조.

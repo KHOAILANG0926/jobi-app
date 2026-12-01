@@ -122,10 +122,8 @@ export const SERVER_JOB_WRITE_TOOLING: Record<string, string> = {
   'scripts/generate-occupation-category.mjs': 'migration SQL 생성기(운영 직접 쓰기 없음)',
   'scripts/occupations/backfill_occupations.py': 'migration SQL 출력기(운영 직접 쓰기 없음)',
 }
-// ③ 남은 직접 쓰기(해소 조건과 추적 번호). 해소되면 지운다(시험이 지우게 강제).
+// ③ 남은 직접 쓰기(해소 조건과 추적 번호). 해소되면 지운다(시험이 지우게 강제). 2026-12-01 B단계 2차로 0곳 — 새로 생기면 여기 적지 말고 입구로 옮긴다.
 export const KNOWN_SERVER_JOB_WRITERS: Record<string, string> = {
-  'scripts/ocr/detail-fill.mjs': '근무시간·상세요강(내용)과 detail_fill 기록 — 원문 없는 직접 등록 공고도 고쳐 원문 필수인 ingest_job에 못 넣음. 해소: 원문 없는 공고의 상세요강 쓰기 입구 결정 뒤 (#1171)',
-  'api/_lib/admin-users.js': '관리자 복리후생 줄 고르기가 서버 키로 ocr_check를 씀 — DB 규칙 R7(판정 칸은 DB 소유자만)에 막히는 기존 결함, 해소: 대표 결정 뒤 (#1171)',
 }
 const SERVER_SQL_WRITE = /\b(?:update|insert\s+into|delete\s+from)\s+(?:public\.)?local_jobs\b/i
 const SERVER_CLIENT_WRITE = /\.(?:from|table)\(\s*['"]local_jobs['"]\s*\)(?:(?!\.(?:from|table|select)\(|;)[\s\S]){0,200}?\.(?:insert|update|upsert|delete)\(/
