@@ -19,6 +19,7 @@ docker exec "$db" pg_restore -U supabase_admin -d restore_drill /tmp/restore-dri
 rc=$?
 set -e
 echo "pg_restore 종료 코드 ${rc} · 경고/오류 줄 $(grep -ci 'error' restore-drill.log || true)개 (restore-drill.log)"
+grep -iE 'error' restore-drill.log | head -25 || true
 
 q -d postgres -At -c "$COUNTS" > drill-counts-src.txt
 q -d restore_drill -At -c "$COUNTS" > drill-counts-restored.txt
@@ -35,6 +36,15 @@ if node scripts/ops/schema-catalog-compare.mjs drill-catalog-src.txt drill-catal
   echo "구조 지문: 원본과 복원본 일치"; head -12 drill-catalog.txt
 else
   echo "::error::복구 드릴 — 구조 지문이 다름"; cat drill-catalog.txt; fail=1
+  # 차이 원인 확인용(판정에는 쓰지 않음): 확장·스키마 목록과 내용이 다른 제약의 정의를 원본·복원본 나란히
+  for d in postgres restore_drill; do
+    echo "--- [$d] 확장: $(q -d "$d" -At -c "select string_agg(extname||'@'||n.nspname||':'||extversion, ', ' order by extname) from pg_extension e join pg_namespace n on n.oid=e.extnamespace")"
+    echo "--- [$d] 스키마: $(q -d "$d" -At -c "select string_agg(nspname, ', ' order by nspname) from pg_namespace where nspname not like 'pg_%' and nspname<>'information_schema'")"
+    for c in $(grep -oE '\[constraints\] 내용 다름 \([0-9]+\): .*' drill-catalog.txt | sed -E 's/^[^:]+: //; s/, / /g'); do
+      t=${c%%.*}; n=${c#*.}
+      echo "--- [$d] 제약 $c: $(q -d "$d" -At -c "select convalidated||' '||pg_get_constraintdef(oid) from pg_constraint where conname='$n'")"
+    done
+  done
 fi
 q -d postgres -qc "drop database if exists restore_drill" || true
 { echo "## 무비용 격리 복구 드릴(#1171 06)"; echo "- pg_restore 종료 코드 ${rc}"; echo "- 표 $(wc -l < drill-counts-src.txt)개 행 수 $( [ $fail = 0 ] && echo 일치 || echo 불일치 )"; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
