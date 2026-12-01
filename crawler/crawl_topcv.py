@@ -2649,9 +2649,9 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
             print(f"    🚧 규칙 거부({code}): {job.get('title', '')[:60]!r} — 이 공고는 건너뜀 | 이유: {str(exc).split(':', 1)[-1].strip()[:160]}")
             return {"action": "rule_rejected", "id": None, "rule": code}
         if verify_write:
-            # 검증 저장 격리: 입구는 admin_hidden을 받지 않으므로 저장 직후 서버 키로 숨김(입구에서 이미 active=False).
+            # 검증 저장 격리: 입구는 admin_hidden을 받지 않으므로 저장 직후 서버 키로 숨김(입구에서 이미 active=False) — 판정 칸 쓰기 입구(#1171 B단계).
             try:
-                supabase.table("local_jobs").update({"admin_hidden": True}).eq("id", job_id).execute()
+                supabase.rpc("job_judgment_write", {"p_job": job_id, "p": {"admin_hidden": True}}).execute()
                 # DB가 계산한 값으로 다시 확인(숨김 실패·공개 가능이면 바로 멈춘다 — 위 연락처 확인과 같은 기준을 DB가 직접 판정).
                 row = (supabase.table("local_jobs").select("active,admin_hidden,publish_gate_reason").eq("id", job_id).execute().data or [{}])[0]
             except Exception as exc:  # noqa: BLE001 — 숨김·다시 읽기 실패는 모두 격리 실패로 멈춘다

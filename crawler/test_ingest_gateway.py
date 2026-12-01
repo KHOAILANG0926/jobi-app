@@ -1058,6 +1058,12 @@ def run_decisions_1130():
                 return L()
             return super().table(name)
 
+        def rpc(self, name, params):  # 판정 칸 쓰기 입구(#1171 B단계): 등록 뒤 숨김은 job_judgment_write로
+            if name == "job_judgment_write":
+                self.hidden_ids.append((params["p_job"], params["p"]))
+                return type("Q", (), {"execute": lambda _s: type("R", (), {"data": 1})()})()
+            return super().rpc(name, params)
+
     g._HOLDS_RETRIED = False
     c = RecoverClient()
     base = {"title": "t", "location": "Bắc Ninh", "source": "facebook", "source_text": "Tuyển"}

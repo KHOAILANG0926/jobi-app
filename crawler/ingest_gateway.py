@@ -528,7 +528,7 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
                     meta["job_id"] = _ingest_new(client, payload)
                     if recovering:
                         # 입구는 admin_hidden을 받지 않으므로 등록 뒤 따로 숨긴다(검증 저장과 같은 방식). 실패하면 예외로 올려 처리 완료로 세지 않는다.
-                        client.table("local_jobs").update({"admin_hidden": True, "active": False}).eq("id", meta["job_id"]).execute()
+                        client.rpc("job_judgment_write", {"p_job": meta["job_id"], "p": {"admin_hidden": True, "active": False}}).execute()  # 판정 칸 쓰기 입구(#1171 B단계)
                         meta["hidden_registered"] = True
                     meta["status"] = "registered"
             except LocationDeferred as exc:

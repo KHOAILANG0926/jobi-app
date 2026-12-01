@@ -88,4 +88,4 @@
 - 공고 표 쓰기 입구(C2, 서버·도구): 내용 칸 = `public.ingest_job`(update_fields), 판정 칸(`ocr_check`·`ocr_text`·`admin_hidden`·검사 결과에 따른 `active`) = `public.job_judgment_write`(20261201100000, 호출자 권한·서버 키만, 기존 R4·R7·공개 게이트 트리거 그대로). 행 기준 조건이 함께 필요한 공개 내림·올림 2문장(`ocr-check-write.mjs`·`job-inspect-write.mjs`)은 지정 입구 파일로 둔다. `blocks.test`가 `api/`·`scripts/`·`crawler/`의 직접 쓰기를 찾아 입구·시험 도구·알려진 빚(해소 조건 필수) 목록 밖이면 막는다(`src/archtest/blocks.ts` `serverJobWriters`).
 - 착수 조건(결정 7250377386): ① 웹·앱·데이터 영역의 독립 운영·담당자 인계 필요 ② 영역 결합으로 실제 장애·배포 충돌 ③ 권한·데이터 무결성의 실제 결함 — **하나 이상 충족해야 검토를 시작**하고, 현재 3개 모두 미충족(실제 결함 0건, 마감 보완 7250344307). 조건이 충족돼도 변경 PR별 영향·기존 동작 유지·검증·복구를 제시하고 대표 Approve 뒤에만 진행한다. 첫 선행 조건은 B0다.
 - 검토 대상 후보(실행 계획이 아님): 판정 칸 직접 UPDATE의 전용 함수 경유 정리(04·09), 역할 분리·읽기 뷰·키 재배치, 지원·대화·면접 3표 FK 재검토.
-- 보류 중인 정리 후보(B단계 아님): 미사용 크롤러 CLI(`crawler/reclassify_*`·`regeocode_work_locations.py`) 삭제 — 크롤링 보호 경로라 크롤링 개선 완료 뒤에만.
+- 보류 중인 정리 후보(B단계 아님): 미사용 크롤러 CLI(`crawler/reclassify_node.mjs`·`regeocode_work_locations.py`, `reclassify_db.py`는 2026-12-01 공고 표 직접 쓰기 정리로 삭제) 삭제 — 크롤링 보호 경로라 크롤링 개선 완료 뒤에만.

@@ -126,11 +126,6 @@ export const SERVER_JOB_WRITE_TOOLING: Record<string, string> = {
 export const KNOWN_SERVER_JOB_WRITERS: Record<string, string> = {
   'scripts/ocr/detail-fill.mjs': '근무시간·상세요강(내용)과 detail_fill 기록 — 원문 없는 직접 등록 공고도 고쳐 원문 필수인 ingest_job에 못 넣음. 해소: 원문 없는 공고의 상세요강 쓰기 입구 결정 뒤 (#1171)',
   'api/_lib/admin-users.js': '관리자 복리후생 줄 고르기가 서버 키로 ocr_check를 씀 — DB 규칙 R7(판정 칸은 DB 소유자만)에 막히는 기존 결함, 해소: 대표 결정 뒤 (#1171)',
-  'crawler/crawl_topcv.py': '검증 저장 뒤 숨김(admin_hidden) — 해소: job_judgment_write 호출로 (#1171, 수집기 PR 따로)',
-  'crawler/ingest_gateway.py': '보류함 복구 등록 뒤 숨김(admin_hidden·active) — 해소: job_judgment_write 호출로 (#1171, 수집기 PR 따로)',
-  'crawler/reclassify_db.py': '업종 칸 수동 재분류(예전 도구, 지금은 직업코드 트리거가 업종을 정함) — 해소: 삭제 또는 ingest_job (#1171)',
-  'scripts/research/bn_prepare_chotot_insert.py': '조사용 일회성 SQL 출력 — 해소: 삭제 검토 (#1171)',
-  'scripts/research/cleanup_local_jobs_delete.sql': '조사용 일회성 SQL — 해소: 삭제 검토 (#1171)',
 }
 const SERVER_SQL_WRITE = /\b(?:update|insert\s+into|delete\s+from)\s+(?:public\.)?local_jobs\b/i
 const SERVER_CLIENT_WRITE = /\.(?:from|table)\(\s*['"]local_jobs['"]\s*\)(?:(?!\.(?:from|table|select)\(|;)[\s\S]){0,200}?\.(?:insert|update|upsert|delete)\(/
