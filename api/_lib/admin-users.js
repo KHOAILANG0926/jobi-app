@@ -46,7 +46,6 @@ function runtimeDependencies(token) {
 
 const SECTION_CODES = ['01','02','03','04','05','06','07']
 const BENEFIT_CODES = ['shuttle_bus','dormitory','meal_provided','fuel','housing','attendance','productivity']
-const BENEFIT_LABELS = {fuel:'Xăng xe',housing:'Nhà ở',attendance:'Chuyên cần',productivity:'Năng suất'}
 const lineKey = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 
 async function handleLinePicks(req,res,adminClient) {
@@ -111,22 +110,18 @@ async function handleLinePicks(req,res,adminClient) {
   } else {
     const source=[job.source_text,job.ocr_text].filter(Boolean).join('\\n')
     if(!source.includes(line))return res.status(409).json({error:'Evidence not in original source'})
-    const changes={...job.ocr_check,lee_benefits:[
-      ...(job.ocr_check?.lee_benefits||[]).filter(x=>x.line!==line),
-      {line,code,decided_by:'lee'}]}
-    if(['shuttle_bus','dormitory','meal_provided'].includes(code))changes[code]=true
-    else changes.benefit_tags=[...new Set([...(job.benefit_tags||[]),BENEFIT_LABELS[code]])]
-    const update={ocr_check:changes}
-    if(code in BENEFIT_LABELS) update.benefit_tags=changes.benefit_tags
-    else update[code]=true
-    const {error:writeError}=await adminClient.from('local_jobs').update(update).eq('id',jobId)
+    // R7: 판정 칸(ocr_check)은 DB 소유자 계정만 쓴다 — 서버 키로 공고 표를 고치지 않고, 선택만 기존 기록 표(job_ai_suggestions)에 남긴다.
+    // 아래 검사 신호로 도는 ai-classify(DB 소유자)가 같은 선택을 공고에 반영한다(lee_benefits 기록·복리후생 칸, #1171 B단계 2차).
+    const {error:writeError}=await adminClient.from('job_ai_suggestions').upsert({
+      job_id:jobId,field:code,value:true,evidence:line,role:null,model:'lee',status:'suggested'
+    },{onConflict:'job_id,field,evidence'})
     if(writeError)throw writeError
   }
   // ocr_check/번호표 수정만으로는 local_jobs 입력 트리거가 작동하지 않으므로 검사 신호를 명시적으로 예약한다.
   const {error:queueError}=await adminClient.from('job_signal_queue')
     .upsert({workflow:'job-ocr-check.yml',requested_at:new Date().toISOString()},{onConflict:'workflow'})
   if(queueError)throw queueError
-  return res.status(200).json({ok:true,jobId,code,decided_by:'lee',rebuild_required:SECTION_CODES.includes(code)})
+  return res.status(200).json({ok:true,jobId,code,decided_by:'lee',rebuild_required:true})   // 칸 번호·복리후생 모두 검사 작업이 반영(#1171 B단계 2차)
 }
 
 export function createAdminUsersHandler(injectedDependencies) {
