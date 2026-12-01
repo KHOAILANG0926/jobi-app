@@ -167,7 +167,11 @@ export function JobsProvider({ children, initialJobs, initialJobsError }: JobsPr
 
   const deleteJob = useCallback(async (id: string) => {
     const rawId = id.replace(/^sb-/, '')
-    await supabase.from('local_jobs').update({ active: false }).eq('id', rawId)
+    // 공고 내리기도 공고 쓰기 공통 함수 한 곳으로(#1171 블록 경계: 화면은 표에 직접 쓰지 않는다). 예전처럼 실패해도 목록에서는 뺀다 — 오류는 기록.
+    try {
+      const { error } = await checkedLocalJobUpdate(supabase, rawId, { active: false })
+      if (error) console.error('deleteJob failed', error)
+    } catch (e) { console.error('deleteJob failed', e) }
     setJobs((prev) => prev.filter((j) => j.id !== id))
   }, [])
 

@@ -11,7 +11,7 @@ export const BLOCK_NAMES: Record<BlockId, string> = {
 
 const lib = (names: string[]) => names.map((n) => `src/lib/${n}`)
 const LIB_07 = lib(['addressLocate', 'addressParse', 'administrativeArea', 'autoLocationResolver', 'chototAutoLocate', 'companyPlaceSearch', 'directionsPlan', 'fitPins', 'geoapify', 'goongLocate', 'industrialPark', 'jobArea', 'jobAreaWards', 'jobCoords', 'locationCandidateMatch', 'locationLevel', 'locationPrecheck', 'locationReviewClue', 'logoLookup', 'mapPlace', 'mapPushPin', 'mapR1', 'nearbyFacilities', 'parkLocate', 'shortArea', 'userLocation', 'vietmapErrors', 'wardArea', 'wardLocate'])
-const LIB_08 = lib(['homeDiscovery', 'homeMapFilters', 'homeMapSearch', 'jobListFilter', 'jobSearch', 'jobSuggestions', 'jobsListView', 'mainJobCards', 'regionKeywords', 'representativeSearchPages', 'salaryParse'])
+const LIB_08 = lib(['homeDiscovery', 'homeMapFilters', 'homeMapSearch', 'jobListFilter', 'jobSearch', 'jobSuggestions', 'jobsListView', 'mainJobCards', 'regionKeywords', 'representativeSearchPages'])
 const LIB_09 = lib(['adminJobDraft', 'businessType', 'inspectReading', 'jobDescriptionExtract', 'jobInspect', 'jobRepair', 'screenAudit'])
 const LIB_10 = lib(['accountCvStorage', 'adminOperations', 'applicationNotesStorage', 'accountMigrationStorage', 'accountProfileStorage', 'accountRoles', 'applicationsStorage', 'applySubmit', 'authStorage', 'communityStorage', 'cvAccountSync', 'cvCompleteness', 'cvPdf', 'cvStorage', 'interviewSchedule', 'interviewStorage', 'jobAlerts', 'jobPolicyWrite', 'messagesStorage', 'notificationsStorage', 'ownRowSave', 'postJobForm', 'postJobPreview', 'postJobSubmit', 'recommendStorage', 'reviewsStorage', 'supportInquiries', 'viewHistoryStorage'])
 
@@ -47,8 +47,8 @@ export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
   '06': [],
   '07': ['03', '08'],
   '08': ['03', '07'],
-  '09': ['03', '07', '10', '11'],
-  '10': ['03', '07', '08'],
+  '09': ['03', '07', '11'],
+  '10': ['03', '07'],
   '11': ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '12'], // 검사·운영 도구는 모든 블록을 읽는다
   '12': ['01', '03'],
 }
@@ -56,9 +56,7 @@ export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
 // 연결 계약: 이 방향은 아래 모듈만 쓸 수 있다(그 블록이 공개한 입구). 새 입구가 필요하면 이 표와 blocks.md를 같은 PR에서 고친다.
 export const CONTRACTS: Record<string, { targets: string[]; why: string }> = {
   '07>08': { targets: ['src/lib/homeMapFilters.ts'], why: '지도 범위 검색(mapR1.mapSearch)이 목록과 같은 조건(matchesFilters)을 쓴다 — 웹·앱 일치 시험(mapParity)이 보호' },
-  '10>08': { targets: ['src/lib/salaryParse.ts'], why: '추천 점수가 급여 해석(parseExplicitHourlyRange)을 쓴다' },
   '09>11': { targets: ['scripts/ops/auto-cutoff.mjs'], why: '자동 처리 기준 시각(config/auto-processing-cutoff.json) 읽기 한 곳' },
-  '09>10': { targets: ['src/lib/recommendStorage.ts'], why: '알려진 빚 — scripts/ocr/salary-fill.mjs가 옛 경로로 급여 해석을 가져옴. 해소: 크롤링 보호 해제 뒤 src/lib/salaryParse.ts를 직접 가져오고 이 줄과 09→10 허용을 지운다 — #1171' },
   '12>01': { targets: ['src/context/AuthContext.tsx', 'src/components/JobLocationMap.tsx'], why: '한국은 로그인 맥락과 공용 지도 부품만 공유(CLAUDE.md 「한국 일자리 모듈 분리」)' },
   '12>03': { targets: ['src/lib/storage.ts', 'src/lib/supabase.ts'], why: '한국은 저장 도구·DB 클라이언트만 공유 — 베트남 전용 공용 함수(jobCoords·jobRows·jobUtils 등)는 쓰지 않는다' },
 }
@@ -94,12 +92,9 @@ export function testsForBlock(block: BlockId, files: Map<string, string>, tests:
 // ---- 데이터 쓰기 입구(C2) ---------------------------------------------------------------------------------
 // 브라우저 코드(src)에서 표에 직접 쓰는 호출(.from(표).insert/update/upsert/delete)과 파일 저장소 올리기·지우기는
 // 회원·지원(10)의 데이터 모듈에서만 한다. DB 함수 호출(rpc)은 서버가 정한 단일 입구라 허용(공고 등록 입구·위치 쓰기 입구·관리자 함수 모두 rpc).
-// 지금 남은 예외는 크롤링 보호 대상인 공고 쓰기 경로 두 곳뿐이다 — 보호 해제 뒤 이 표에서 지운다.
+// 예외 없음(#1171: 공고 내리기·관리자 공고 사진 올리기도 공통 쓰기 함수로 옮김). 새 예외는 해소 조건·추적 번호와 함께만 적는다.
 export const WRITE_OWNER_BLOCKS: BlockId[] = ['10']
-export const KNOWN_DIRECT_WRITERS: Record<string, string> = {
-  'src/context/JobsContext.tsx': '고용주 공고 내리기가 공고 표를 직접 고침. 해소: 크롤링 보호 해제 뒤 공고 쓰기 공통 함수(jobPolicyWrite) 경유 — #1171',
-  'src/pages/AdminDashboard.tsx': '관리자 공고 등록의 사진 올리기. 해소: 크롤링 보호 해제 뒤 공고 등록 데이터 모듈(postJobSubmit)의 올리기 함수 경유 — #1171',
-}
+export const KNOWN_DIRECT_WRITERS: Record<string, string> = {}
 const WRITE_CALL = /\.from\(\s*['"][\w-]+['"]\s*\)[\s\S]{0,160}?\.(?:insert|update|upsert|delete)\(|\.storage\s*\.from\(\s*['"][\w-]+['"]\s*\)[\s\S]{0,120}?\.(?:upload|remove)\(/
 // 주석만 있는 줄(//·/*·* 로 시작)만 뺀다. importGraph.stripComments는 'image/*' 같은 문자열을 주석 시작으로 읽어 뒤 코드를 지울 수 있어 여기서는 쓰지 않는다.
 const dropCommentLines = (src: string) => src.split('\n').filter((l) => !/^\s*(?:\/\/|\/\*|\*)/.test(l)).join('\n')

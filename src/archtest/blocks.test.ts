@@ -88,9 +88,6 @@ for (const d of ['src', 'api', 'scripts', 'ops']) if (fs.existsSync(new URL(d + 
 assert(files.has('src/archtest/blocks.ts') && files.has('src/app/main.tsx'), '저장소 파일을 읽지 못함')
 const real = check(files)
 assert(real.length === 0, '블록 경계 위반 — 의존을 고치거나, 정말 필요한 연결이면 src/archtest/blocks.ts의 허용 방향·계약과 docs/architecture/blocks.md를 같은 PR에서 고친다:\n  ' + real.map((v) => `[${v.kind}] ${v.from}${v.to ? ' → ' + v.to : ''}: ${v.detail}`).join('\n  '))
-// 알려진 빚(09→10)이 해소되면 계약에서 지우게
-const debt = [...files].some(([p, s]) => blockOf(p) === '09' && /recommendStorage/.test(s))
-assert(debt === ALLOWED_DEPS['09'].includes('10'), '09→10 알려진 빚이 해소되면 ALLOWED_DEPS·CONTRACTS의 09→10을 지운다')
 // C2: 표 직접 쓰기는 쓰기 소유 블록(10)의 데이터 모듈에서만(알려진 예외는 해소 조건과 함께)
 const writers = directWriters(files)
 const strayWriters = writers.filter((p) => !WRITE_OWNER_BLOCKS.includes(blockOf(p)!) && !(p in KNOWN_DIRECT_WRITERS))
