@@ -42,6 +42,8 @@ eq(otp_run_ok({**ok_run, "actor": {"login": "someone"}}, R, "2026-11-30T19:00:00
 eq(otp_run_ok({**ok_run, "head_branch": "feature"}, R, "2026-11-30T19:00:00Z"), False, "branch run rejected")
 eq(otp_run_ok({**ok_run, "head_repository": {"full_name": "fork/jobi-app"}}, R, "2026-11-30T19:00:00Z"), False, "fork rejected")
 eq(otp_run_ok(ok_run, R, "2026-11-30T19:05:00Z"), False, "run before OTP sent rejected")
+eq(otp_run_ok({**ok_run, "actor": {"login": "viecganban-bot"}}, R, "2026-11-30T19:00:00Z"), False, "bot run never accepted for real OTP")
+eq(otp_run_ok({**ok_run, "actor": {"login": "viecganban-bot"}}, R, "2026-11-30T19:00:00Z", test=True), True, "bot run accepted only for fake OTP self-test")
 import os as _os, subprocess as _sp
 _c = _sp.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-salt", "-a", "-A", "-pass", "env:P"], input=b"123456", capture_output=True, env={"P": "pw-test", "PATH": _os.environ["PATH"]}, check=True).stdout
 from vieclam24h_login_probe import decrypt_otp
@@ -49,7 +51,9 @@ eq(decrypt_otp(_c, "pw-test"), "123456", "relay encryption round trip (same open
 # GPT 검토 #1313 P0 회귀: OTP 전달 워크플로는 공개 실행 입력란을 갖지 않고 ops-keys 비밀값에서만 OTP를 읽는다.
 _wf_text = (Path(__file__).parent.parent / ".github/workflows/vieclam24h-otp-submit.yml").read_text(encoding="utf-8")
 _code = "\n".join(l for l in _wf_text.splitlines() if not l.lstrip().startswith("#"))
-eq("inputs" in _code or "GITHUB_EVENT_PATH" in _code, False, "relay workflow has no dispatch inputs and never reads event payload")
+import re as _re
+eq(_re.findall(r"inputs\.(\w+)", _code) and set(_re.findall(r"inputs\.(\w+)", _code)) <= {"self_test"}, True, "relay reads only the self_test switch, no OTP input")
+eq("type: string" in _code or "GITHUB_EVENT_PATH" in _code, False, "relay has no text input and never reads event payload")
 eq("secrets.VIECLAM24H_OTP" in _code, True, "relay reads OTP from ops-keys secret")
 eq("environment: ops-keys" in _code, True, "relay uses ops-keys environment")
 print("vieclam24h_login_probe: login state / number redaction / before-after compare passed")
