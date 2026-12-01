@@ -1,3 +1,8 @@
+## 2026-12-01 — #1171 블록 경계 강제(소유·방향·계약·쓰기 입구)·블록 단위 시험(Claude)
+- 요청(Lee 12-01): 완료 판정 정정, 12블록 C1~C7 구조적 완료 기준으로 재판정·실제 구조화.
+- 변경: `src/archtest/blocks.ts`(블록 소유 `blockOf`·`ALLOWED_DEPS`·`CONTRACTS`·쓰기 입구 규칙)+`blocks.test.ts`(자체 시험 포함), `scripts/run-tests.mjs --block=NN`, `src/lib/supportInquiries.ts`(웹 문의 화면 2곳 직접 쓰기 이전), `src/lib/applicationNotesStorage.ts`(앱 지원자 메모 직접 쓰기 이전 — 앱 화면 import는 그대로), blocks.md 인계 체크리스트.
+- 검증 [직접 확인]: blocks.test 통과(소유 누락 0·방향/계약 위반 0·쓰기 예외 2곳은 잠금 대상), 12블록 `--block` 실행 전부 통과, test:changed 169/169, tsc·build. 되돌리기 드릴(#1301·#1302·#1314·#1315): 코드 충돌 0·tsc 통과·기능 시험 통과, 경계 시험이 되살아난 옛 의존을 잡음.
+- 남은 문제: 공고 쓰기 경로 2곳·크롤링·처리·자동화 블록은 잠금 해제 뒤, DB 복구 시험 미실시.
 ## 2026-12-01 — #1171 상세요강 강조 로직 웹·앱 통합(Claude)
 - 요청(Lee 12-01): `DetailRich.emphasize` 중복 제거, 기존 화면 유지·공통 로직만 통합, 필수 검사 뒤 Preview 승인 링크.
 - 변경: `src/lib/detailRich.ts`에 `richEmphasis`(글머리 제거·이름표 분리·금액 조각) + 시험, `src/components/DetailRich.tsx`·`src/app/detail/DetailRich.tsx`는 클래스만 입혀 렌더(각자 jd2-rich·app-rich 그대로).
@@ -43,9 +48,3 @@
 - 변경: data/industry-photos/manifest.json(23건 추가 — id·role·environment·ai·sha256 보존) / public/images/industry/<직무_환경>/ 23장 / scripts/images/register-images.mjs(재사용 등록 스크립트, sha256 검증·중복 건너뜀) / src/lib/managedImages.test.ts.
 - 검증 [직접 확인]: 등록 23건·재실행 시 0건·23 건너뜀, ZIP 내·저장소 기존 그림과 해시 중복 0, tsc 0·npm test 148/148·build 통과. 사진 선택·화면 코드 무변경(group이 업종과 달라 선택에 안 쓰임).
 - 남은 것: 업종·직무 코드(roles) 연결은 #1180 3단계(대표 승인). 이 브랜치는 #1180(claude/role-image-2) 위에 쌓임 — #1179→#1180 병합 뒤 병합.
-## 2026-11-27 저녁 — 직무 중심 분류·대표 이미지 1·2단계(Claude)
-- 요청(Lee 11-27): 분류는 실제 모집 직무 기준·category 의미 유지, 복수 직무 검색·중복 표시 금지, 이미지 ①세부 직무+환경 ②세부 직무 ③직무군 ④중립, 이미지 목록(manifest)으로 직무 코드·환경·출처 관리, 고정 배정 전용 칸, AI 표시 시안.
-- 변경: #1179(jobRoles — roleCodes·대표 직무, 검색·필터·칩·지도 요약) 병합 / #1180(cardPhoto 선택 ①→④·managedPhoto, manifest v2, 무결성 시험, 깨진 그림 확인, JobDetail 잠금 해시) / #1182(representative_image_id migration+시험+production_check) — 대표 Approve 대기.
-- 검증 [직접 확인]: 공개 공고 30건 변경 전·후 비교 27건 그대로·3건 변경(6337·5994·5368), 운영 검색 4개 필터 결과·중복 없음, 로컬 PG16 migration·local·production_check 통과, 로컬 화면 PC·모바일 상세 ④ 그림 확인.
-- 남은 것: #1180·#1182 Approve, #1181을 v2 형식으로, 배정 단계·AI 표시·840장 등록(대표 승인·이미지 제작 후).
-

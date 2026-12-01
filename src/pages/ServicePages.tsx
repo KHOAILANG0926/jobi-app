@@ -12,8 +12,8 @@ import { JOB_DURATION_OPTIONS } from '../data/jobDuration'
 import { REGION_MACRO_TABS, jobMatchesRegion, type JobRegionId } from '../data/jobRegions'
 import { loadJobsViewMode, matchesDateRange, saveJobsViewMode, type DateRangeFilter, type JobsViewMode } from '../lib/jobsListView'
 import type { Job, JobCategory } from '../types/job'
-import { supabase } from '../lib/supabase'
 import './ServicePages.css'
+import { submitInquiry } from '../lib/supportInquiries'
 
 const shortDate = (iso?: string) => { if (!iso) return undefined; const d = new Date(iso); return Number.isNaN(d.getTime()) ? undefined : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) }
 
@@ -140,7 +140,7 @@ function AskForm() {
     if (contact.trim().length < 3) return setErr('Vui lòng nhập số điện thoại, Zalo hoặc email để chúng tôi trả lời.')
     if (message.trim().length < 5) return setErr('Vui lòng nhập nội dung câu hỏi (ít nhất 5 ký tự).')
     setErr(''); setState('sending')
-    const { error } = await supabase.from('support_inquiries').insert({ audience: who, category: cat, name: name.trim().slice(0, 100), contact: contact.trim().slice(0, 200), message: message.trim().slice(0, 4000) })
+    const { error } = await submitInquiry({ audience: who, category: cat, name, contact, message })
     if (error) { setState('error'); setErr('Gửi chưa được. Vui lòng thử lại sau.'); return }
     setState('done')
   }
