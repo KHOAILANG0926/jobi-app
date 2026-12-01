@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import urllib.request
 from pathlib import Path
 
 # 로그인 직후 화면에서만 본다(일반 화면의 '인증' 배지 같은 낱말은 넣지 않음) — 보이면 우회하지 않고 멈춘다.
@@ -148,6 +149,30 @@ def _gh(url: str, token: str, raw: bool = False):
     return data if raw else json.loads(data)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401 — 다시 보내지 않고 302를 그대로 돌려받는다
+        return None
+
+
+def download_artifact(archive_url: str, token: str) -> bytes:
+    """보관 파일 받기. GitHub는 302로 저장소(blob) 서명 주소를 돌려주는데, urllib가 따라가면 GitHub 열쇠(Authorization)까지
+    blob 저장소로 보내 거절된다(실행 #11 46580864479: 전달 #3 파일이 생긴 05:13:26부터 마감까지 HTTPError 11번).
+    그래서 첫 요청은 따라가지 않고 Location만 받은 뒤, 서명 주소는 열쇠 없이 받는다."""
+    import urllib.error
+    import urllib.request
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(archive_url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    try:
+        with opener.open(req, timeout=30) as r:  # 302가 아니면(드묾) 그대로 내용
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code not in (301, 302, 303, 307, 308) or not e.headers.get("Location"):
+            raise
+        location = e.headers["Location"]
+    with urllib.request.urlopen(urllib.request.Request(location), timeout=60) as r:  # 열쇠 없이(서명 주소)
+        return r.read()
+
+
 def decrypt_otp(cipher_b64: bytes, password: str) -> str:
     import subprocess
     out = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-a", "-A", "-pass", "env:OTP_PASS"],
@@ -184,11 +209,13 @@ async def wait_for_otp(sent_at: str, password: str, test: bool = False) -> str:
                 art = next((a for a in arts if a.get("name") == (TEST_ARTIFACT if test else "vieclam24h-otp") and not a.get("expired")), None)
                 if not art:
                     continue
-                z = zipfile.ZipFile(io.BytesIO(_gh(art["archive_download_url"], token, raw=True)))
+                z = zipfile.ZipFile(io.BytesIO(download_artifact(art["archive_download_url"], token)))
                 print(f"OTP 보관 파일 받음(실행 {run['id']}, 출처 확인 통과)")
                 return decrypt_otp(z.read("otp.enc"), password)
         except Exception as exc:  # noqa: BLE001 — 조회 실패는 다음 차례에 다시
-            print(f"  OTP 대기 중 조회 실패: {type(exc).__name__}")
+            code = getattr(exc, "code", "")
+            host = (getattr(exc, "url", "") or "").split("/")[2] if "://" in (getattr(exc, "url", "") or "") else ""
+            print(f"  OTP 대기 중 조회 실패: {type(exc).__name__} {code} {host}".rstrip())
     return ""
 
 

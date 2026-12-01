@@ -56,4 +56,21 @@ eq(_re.findall(r"inputs\.(\w+)", _code) and set(_re.findall(r"inputs\.(\w+)", _c
 eq("type: string" in _code or "GITHUB_EVENT_PATH" in _code, False, "relay has no text input and never reads event payload")
 eq("secrets.VIECLAM24H_OTP" in _code, True, "relay reads OTP from ops-keys secret")
 eq("environment: ops-keys" in _code, True, "relay uses ops-keys environment")
+# 실행 #11(46580864479) 회귀: 보관 파일 주소는 302로 blob 서명 주소를 돌려주고, blob 쪽은 GitHub 열쇠(Authorization)가 붙으면 거절한다.
+import http.server as _hs, threading as _th
+from vieclam24h_login_probe import download_artifact
+_os.environ["NO_PROXY"] = _os.environ["no_proxy"] = "127.0.0.1,localhost"
+class _H(_hs.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path == "/zip":
+            self.send_response(302); self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/blob?sig=x"); self.end_headers()
+        elif self.path.startswith("/blob"):
+            if self.headers.get("Authorization"):
+                self.send_response(400); self.end_headers(); self.wfile.write(b"auth not allowed")
+            else:
+                self.send_response(200); self.end_headers(); self.wfile.write(b"ZIPDATA")
+_srv = _hs.HTTPServer(("127.0.0.1", 0), _H); _th.Thread(target=_srv.serve_forever, daemon=True).start()
+eq(download_artifact(f"http://127.0.0.1:{_srv.server_port}/zip", "tok"), b"ZIPDATA", "artifact redirect followed without GitHub token")
+_srv.shutdown()
 print("vieclam24h_login_probe: login state / number redaction / before-after compare passed")
