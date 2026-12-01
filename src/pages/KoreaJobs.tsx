@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import KoreaJobCard from '../components/korea/KoreaJobCard'
 import { useAuth } from '../context/AuthContext'
 import { fetchKoreaJobs } from '../lib/koreaJobsApi'
+import { calcDistanceKm } from '../lib/jobCoords' // 검증용 위반(#1171 블록 경계 CI 차단 확인 — 병합 금지)
+export const __verifyBlockGuard = calcDistanceKm
 import { koreaSavedId } from '../lib/koreaJobFormat'
 import { loadSavedJobIds, toggleSavedJobId } from '../lib/storage'
 import type { KoreaJob } from '../types/koreaJob'
