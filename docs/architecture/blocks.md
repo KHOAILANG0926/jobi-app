@@ -63,7 +63,7 @@
 | 02 앱 | `src/app/**`·`app.html` | `--block=02`·`npm run test:app` + `app-screen` | 앱 화면 파일은 대표 Preview Approve 뒤 병합 | PR revert → `deploy-verify` |
 | 03 공통 엔진 | `src/lib` 판독·계산·`src/data`·`src/types`·`policy/` | `--block=03`(가져오는 블록 시험까지 함께 돈다) | 서비스 필수 CI 전체 통과 필수(결정 7241197108) | PR revert |
 | 04 서버 API | `api/**`(위치 API 제외) | `--block=04` | Vercel 함수 배포·`deploy-verify` | PR revert |
-| 05 크롤링 | `crawler/**`·수집 워크플로 | `crawler-cli-tests.yml` | VPS 예약 실행 | 크롤링 세션 소유 — 잠금 중 블록화 변경 없음 |
+| 05 크롤링 | `crawler/**`·수집 워크플로 | `crawler-cli-tests.yml`(등록 입구 계약: `crawler/test_ingest_gateway.py`·`api/_ingest-one-door-guard.test.ts`) | VPS 예약 실행 | PR revert → 다음 예약 회차부터 반영, 못 넣은 공고는 보류함(location-hold)·재처리 큐가 다시 확인. 크롤링 세션 소유 파일은 그 세션이 고친다 |
 | 06 데이터 | `supabase/**` | `migration-postgres`·`isolated-stack-e2e` | migration → 봇 병합 → `migrations-apply` | 되돌림 migration / 일일 백업(PITR 없음·복구 시험 미실시) |
 | 07 지도·위치 | 위치 lib·위치 API·`src/types/homeMap.ts` | `--block=07`·`mapParity`·`public-location-diff` | 봇 병합 → `deploy-verify`(지도 요약 대조) | PR revert, 위치 원본은 `write_location`만 |
 | 08 검색·필터 | 검색 lib | `--block=08` | 봇 병합 → `deploy-verify` | PR revert |
