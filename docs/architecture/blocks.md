@@ -36,7 +36,7 @@
 | 05 | 크롤링 | 원문 수집·위치 첫 단계 확인·등록 | `crawler/`·`crawl*.yml`·`policy/job-criteria.json` | 수집 상태·원문 | 원문 사이트 읽기 / `crawler/ingest_gateway.py` → `ingest_job`만 | 07(위치 확인 호출)·06 | `crawler/test_*.py`·`crawler-cli-tests.yml` |
 | 06 | 데이터 저장공간 | 표·함수·트리거·RLS | `supabase/migrations`·`supabase/tests`·`supabase/pending` | 공고·위치·원문·마스터·보류함(데이터), 계정·지원(서비스) | — / migration 경로만(운영 DB 직접 접근 금지) | 지원·대화·면접 3표가 `local_jobs`를 NO ACTION FK로 참조(재검토 대상 지정만, 제거 전제 아님) · `job_alert_notifications`는 CASCADE(비대상) | `migration-postgres`·`*_production_check.sql` |
 | 07 | 지도·위치 | 위치 원본·기억·핀·길찾기 | `src/lib` `mapR1`·`autoLocationResolver`·`administrativeArea`·`jobCoords`·`jobArea*`·`goongLocate`·`companyPlaceSearch` 등 29개, `api/location-hook.js`·`api/map-locations.js`·`api/_lib/auto-location-runtime.mjs`, `src/types/homeMap.ts` | `job_work_locations`(원본)·`location_site_memory`·`admin_confirmed_location_memory`·`map_r1_*` | 공개 줄 읽기 / `write_location` 한 곳 | 03·06 | `mapParity.test.ts`·`api/_map-r1.test.ts`·`public-location-diff` |
-| 08 | 검색·필터 | 목록·지도 필터·검색·인기 검색어 | `src/lib` `homeMapFilters`·`homeMapSearch`·`jobListFilter`·`jobSearch`·`mainJobCards`·`jobQualityFilter`·`salaryParse`(급여 해석·급여순 묶기) 등, `src/app/filters`(얇은 껍데기)·`src/app/data/popularSearch.ts` | `search_term_counts`(RPC `record_search_term`·`top_search_terms`) | `local_jobs` 공개 읽기 / 검색어 집계 RPC만 | 03·07(좌표·지역 읽기) | `mapParity.test.ts`·`applyFilters.test.ts`·`popularSearch.test.ts` |
+| 08 | 검색·필터 | 목록·지도 필터·검색·인기 검색어 | `src/lib` `homeMapFilters`·`homeMapSearch`·`jobListFilter`·`jobSearch`·`mainJobCards`·`jobQualityFilter`등, `src/app/filters`(얇은 껍데기)·`src/app/data/popularSearch.ts` | `search_term_counts`(RPC `record_search_term`·`top_search_terms`) | `local_jobs` 공개 읽기 / 검색어 집계 RPC만 | 03·07(좌표·지역 읽기) | `mapParity.test.ts`·`applyFilters.test.ts`·`popularSearch.test.ts` |
 | 09 | 공고 처리·검증 | 원문→칸 판정·검사표·공개 판정·이미지 배정 | `scripts/ocr`·`src/lib` 판정 파일(`jobInspect`·`salaryReader`·`companyReader`·`jobDescription*` 등)·DB 공개 게이트 | 판정 칸·`ocr_check`·검사 기록 | `local_jobs` 읽기 / **직접 UPDATE**(`scripts/ocr`·`scripts/ops`, B단계에서 함수 경유로 정리) | 03·06·07 | `job-ocr-check`·`occupation_publication.pglite.test.mjs` |
 | 10 | 회원·지원 | 계정·지원·대화·면접·알림·CV·커뮤니티 | `src/lib` `*Storage`·`applySubmit`·`emailApply`·`postJob*`, `AuthContext`, `src/app` `account`·`biz`·`inbox` | `account_roles`·`applications`·`message_threads`·`interviews`·`job_alert_*`·`application_notes` | 본인·상대 기업(RLS) / 사용자 JWT | 06(`local_jobs` FK)·03 | `employer-seeker-e2e`·`isolated-stack-e2e` |
 | 11 | 자동화·운영 | 검사·병합·배포·운영 검사·수동 운영 | `.github/workflows`·`scripts/ci`·`scripts/ops`·`scripts/status` | 없음(키 보유) | 전부 읽기 / 운영 SQL은 지정 경로만 | 전 블록 | `approval-checks.test.mjs`·`check-repository-policy.mjs` |
@@ -46,13 +46,13 @@
 - **07↔08**: 만나는 곳은 `src/lib/mapR1.ts`의 `mapSearch`가 `homeMapFilters.matchesFilters`를 부르는 한 곳이다. 08은 07의 `jobCoords`·`jobArea*`를 읽기만 한다. 웹·앱이 같은 함수를 쓰고 `mapParity.test.ts`가 핀·목록 일치를 지킨다. 소유: `matchesFilters`는 08, `mapSearch`는 07.
 - **07→01(해소)**: `mapR1`이 화면 코드의 타입을 가져오던 마지막 예외를 `MapPoint`·`HomeMapViewport`를 `src/types/homeMap.ts`로 옮겨 없앴다(`HomeMapTypes.ts`가 재수출).
 - **12↔03**: 한국 상세는 더 이상 `jobCoords`를 쓰지 않고 `koreaJobFormat.koreaMapView`로 한국 좌표를 한국 영역 안에서 처리한다.
-- **08↔10(해소)**: 검색·정렬이 쓰는 급여 해석이 추천 설정 저장소(`recommendStorage.ts`) 안에 있어 08이 10에 의존하던 것을 `src/lib/salaryParse.ts`로 옮겼다(`recommendStorage`는 옛 경로 호환을 위해 다시 내보냄 — 크롤링 보호 경로의 `scripts/ocr/salary-fill.mjs`는 그대로).
+- **08↔10(해소)**: 검색·정렬이 쓰는 급여 해석이 추천 설정 저장소(`recommendStorage.ts`) 안에 있어 08이 10에 의존하던 것을 `src/lib/salaryParse.ts`(03 공통 엔진 — 급여 판독은 결정 7241197108대로 공통 규격, 08·09·10이 함께 씀)로 옮겼다(`recommendStorage`는 옛 경로 호환을 위해 다시 내보냄 — 크롤링 보호 경로의 `scripts/ocr/salary-fill.mjs`는 그대로).
 - **01·02·10 중복(해소)**: 상대 시간 글자 함수가 웹 커뮤니티 목록·상세·웹 알림·앱 커뮤니티에 4벌 있던 것을 `src/lib/timeAgo.ts` 한 곳으로 합쳤다(화면별 차이 — 7일 뒤 날짜 전환·날짜 형식 — 는 선택값으로 유지, 화면 글자 불변).
 - **웹/앱 필터**: `src/app/filters/applyFilters.ts`가 웹 lib 필터를 그대로 부르는 얇은 껍데기라 중복은 이미 없다 — 통합 작업 불필요.
 
 ## 기계가 지키는 블록 경계(#1171 구조적 완료 작업)
 - **소유 목록(C1)**: `src/archtest/blocks.ts`의 `blockOf()`가 `src`·`api`·`scripts`·`ops`의 모든 소스 파일을 정확히 한 블록에 둔다(소유 없는 파일이 생기면 `blocks.test.ts` 실패). 위 표의 대표 파일은 설명이고, 판정 기준은 이 코드다.
-- **허용 방향·연결 계약(C4·C6)**: `ALLOWED_DEPS`(블록이 가져와도 되는 블록)와 `CONTRACTS`(그 방향에서 쓸 수 있는 공개 모듈)를 실제 import 그래프로 검사한다. 계약: 07→08은 `homeMapFilters`만, 10→08은 `salaryParse`만, 12→01은 `AuthContext`·`JobLocationMap`만, 12→03은 `storage`·`supabase`만, 09→11은 `auto-cutoff`만. 새 연결이 정말 필요하면 이 표와 이 문서를 같은 PR에서 고친다. 동시 작업 충돌은 기존 「확인한 기록」(같은 파일을 고치는 열린 PR 확인, `check-pr-ready.mjs`)과 크롤링 우선 잠금(#1296)이 맡는다.
+- **허용 방향·연결 계약(C4·C6)**: `ALLOWED_DEPS`(블록이 가져와도 되는 블록)와 `CONTRACTS`(그 방향에서 쓸 수 있는 공개 모듈)를 실제 import 그래프로 검사한다. 계약: 07→08은 `homeMapFilters`만, 12→01은 `AuthContext`·`JobLocationMap`만, 12→03은 `storage`·`supabase`만, 09→11은 `auto-cutoff`만. 새 연결이 정말 필요하면 이 표와 이 문서를 같은 PR에서 고친다. 동시 작업 충돌은 기존 「확인한 기록」(같은 파일을 고치는 열린 PR 확인, `check-pr-ready.mjs`)과 크롤링 우선 잠금(#1296)이 맡는다.
 - **데이터 쓰기 입구(C2)**: 브라우저 코드에서 표에 직접 쓰기·파일 저장소 올리기는 회원·지원(10) 데이터 모듈에서만 한다(DB 함수 rpc는 서버 단일 입구라 허용 — 공고 `ingest_job`, 위치 `write_location`을 부르는 관리자 함수 등). 예외 없음 — 공고 내리기(`JobsContext`)는 공고 쓰기 공통 함수 `checkedLocalJobUpdate`, 관리자 공고 사진(`AdminDashboard`)은 `postJobSubmit.uploadJobPhotos`를 쓴다.
 - **블록 하나만 시험(C3)**: `node --experimental-strip-types scripts/run-tests.mjs --block=07` — 그 블록 소유 시험 + 그 블록 파일을 가져오는 시험 + 경계·계층 시험. 05 크롤링(`crawler-cli-tests.yml`)·06 DB(`migration-postgres`)·11 자동화(`pr-checks.yml`의 검사 도구 시험)는 각 기존 워크플로가 독립 실행한다.
 
@@ -66,7 +66,7 @@
 | 05 크롤링 | `crawler/**`·수집 워크플로 | `crawler-cli-tests.yml` | VPS 예약 실행 | 크롤링 세션 소유 — 잠금 중 블록화 변경 없음 |
 | 06 데이터 | `supabase/**` | `migration-postgres`·`isolated-stack-e2e` | migration → 봇 병합 → `migrations-apply` | 되돌림 migration / 일일 백업(PITR 없음·복구 시험 미실시) |
 | 07 지도·위치 | 위치 lib·위치 API·`src/types/homeMap.ts` | `--block=07`·`mapParity`·`public-location-diff` | 봇 병합 → `deploy-verify`(지도 요약 대조) | PR revert, 위치 원본은 `write_location`만 |
-| 08 검색·필터 | 검색 lib·`salaryParse` | `--block=08` | 봇 병합 → `deploy-verify` | PR revert |
+| 08 검색·필터 | 검색 lib | `--block=08` | 봇 병합 → `deploy-verify` | PR revert |
 | 09 처리·검증 | 검사·수리 lib·`scripts/ocr` | `--block=09`·`job-ocr-check` | 봇 병합(잠금 경로는 해제 뒤) | PR revert |
 | 10 회원·지원 | 회원·지원 데이터 모듈(쓰기 입구) | `--block=10`·`employer-seeker-e2e` | 봇 병합 → `deploy-verify` | PR revert, 데이터는 RLS가 보호 |
 | 11 자동화·운영 | `scripts`(ocr 제외)·`.github` | `pr-checks` 검사 도구 시험·`approval-checks` 시험 | 승인 경계 변경은 대표 Approve | PR revert |

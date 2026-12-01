@@ -11,7 +11,7 @@ export const BLOCK_NAMES: Record<BlockId, string> = {
 
 const lib = (names: string[]) => names.map((n) => `src/lib/${n}`)
 const LIB_07 = lib(['addressLocate', 'addressParse', 'administrativeArea', 'autoLocationResolver', 'chototAutoLocate', 'companyPlaceSearch', 'directionsPlan', 'fitPins', 'geoapify', 'goongLocate', 'industrialPark', 'jobArea', 'jobAreaWards', 'jobCoords', 'locationCandidateMatch', 'locationLevel', 'locationPrecheck', 'locationReviewClue', 'logoLookup', 'mapPlace', 'mapPushPin', 'mapR1', 'nearbyFacilities', 'parkLocate', 'shortArea', 'userLocation', 'vietmapErrors', 'wardArea', 'wardLocate'])
-const LIB_08 = lib(['homeDiscovery', 'homeMapFilters', 'homeMapSearch', 'jobListFilter', 'jobSearch', 'jobSuggestions', 'jobsListView', 'mainJobCards', 'regionKeywords', 'representativeSearchPages', 'salaryParse'])
+const LIB_08 = lib(['homeDiscovery', 'homeMapFilters', 'homeMapSearch', 'jobListFilter', 'jobSearch', 'jobSuggestions', 'jobsListView', 'mainJobCards', 'regionKeywords', 'representativeSearchPages'])
 const LIB_09 = lib(['adminJobDraft', 'businessType', 'inspectReading', 'jobDescriptionExtract', 'jobInspect', 'jobRepair', 'screenAudit'])
 const LIB_10 = lib(['accountCvStorage', 'adminOperations', 'applicationNotesStorage', 'accountMigrationStorage', 'accountProfileStorage', 'accountRoles', 'applicationsStorage', 'applySubmit', 'authStorage', 'communityStorage', 'cvAccountSync', 'cvCompleteness', 'cvPdf', 'cvStorage', 'interviewSchedule', 'interviewStorage', 'jobAlerts', 'jobPolicyWrite', 'messagesStorage', 'notificationsStorage', 'ownRowSave', 'postJobForm', 'postJobPreview', 'postJobSubmit', 'recommendStorage', 'reviewsStorage', 'supportInquiries', 'viewHistoryStorage'])
 
@@ -47,8 +47,8 @@ export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
   '06': [],
   '07': ['03', '08'],
   '08': ['03', '07'],
-  '09': ['03', '07', '10', '11'],
-  '10': ['03', '07', '08'],
+  '09': ['03', '07', '11'],
+  '10': ['03', '07'],
   '11': ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '12'], // 검사·운영 도구는 모든 블록을 읽는다
   '12': ['01', '03'],
 }
@@ -56,9 +56,7 @@ export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
 // 연결 계약: 이 방향은 아래 모듈만 쓸 수 있다(그 블록이 공개한 입구). 새 입구가 필요하면 이 표와 blocks.md를 같은 PR에서 고친다.
 export const CONTRACTS: Record<string, { targets: string[]; why: string }> = {
   '07>08': { targets: ['src/lib/homeMapFilters.ts'], why: '지도 범위 검색(mapR1.mapSearch)이 목록과 같은 조건(matchesFilters)을 쓴다 — 웹·앱 일치 시험(mapParity)이 보호' },
-  '10>08': { targets: ['src/lib/salaryParse.ts'], why: '추천 점수가 급여 해석(parseExplicitHourlyRange)을 쓴다' },
   '09>11': { targets: ['scripts/ops/auto-cutoff.mjs'], why: '자동 처리 기준 시각(config/auto-processing-cutoff.json) 읽기 한 곳' },
-  '09>10': { targets: ['src/lib/recommendStorage.ts'], why: '알려진 빚 — scripts/ocr/salary-fill.mjs가 옛 경로로 급여 해석을 가져옴. 해소: 크롤링 보호 해제 뒤 src/lib/salaryParse.ts를 직접 가져오고 이 줄과 09→10 허용을 지운다 — #1171' },
   '12>01': { targets: ['src/context/AuthContext.tsx', 'src/components/JobLocationMap.tsx'], why: '한국은 로그인 맥락과 공용 지도 부품만 공유(CLAUDE.md 「한국 일자리 모듈 분리」)' },
   '12>03': { targets: ['src/lib/storage.ts', 'src/lib/supabase.ts'], why: '한국은 저장 도구·DB 클라이언트만 공유 — 베트남 전용 공용 함수(jobCoords·jobRows·jobUtils 등)는 쓰지 않는다' },
 }
