@@ -1,6 +1,6 @@
 // 12개 기능 블록 경계 시험(#1171): 소유 목록·허용 방향·연결 계약(src/archtest/blocks.ts)을 실제 import 그래프로 검사한다.
 // layers.test(계층)·boundary.test(앱↔웹)와 같은 가져오기 도구(importGraph.ts)를 쓴다. 타입만 가져오는 것은 실행 코드가 아니라 제외.
-import { blockOf, blockViolations, directWriters, testsForBlock, ALLOWED_DEPS, CONTRACTS, KNOWN_DIRECT_WRITERS, WRITE_OWNER_BLOCKS, type BlockId } from './blocks'
+import { apiCalls, blockOf, blockViolations, directWriters, testsForBlock, ALLOWED_DEPS, APP_DIRECT_API_CALLS, CONTRACTS, KNOWN_DIRECT_WRITERS, WRITE_OWNER_BLOCKS, type BlockId } from './blocks'
 import { isSource, resolveImport, valueImports, type Files } from './importGraph'
 
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error('FAIL: ' + m) }
@@ -58,6 +58,12 @@ const check = (f: Files) => blockViolations(f, isSource, valueImports, resolveIm
   assert(JSON.stringify(w) === JSON.stringify(['src/components/Z.tsx', 'src/lib/applicationsStorage.ts', 'src/pages/X.tsx']), '직접 쓰기 찾기: ' + w.join(','))
 }
 
+// 서버 함수 호출 찾기 자체 시험
+{
+  const calls = apiCalls(fx({ 'src/lib/a.ts': "fetch('/api/admin?action=users')", 'src/app/b.ts': 'fetch(`/api/zalo-token`)', 'api/x.js': "fetch('/api/nope')" }))
+  assert(JSON.stringify(calls) === JSON.stringify([{ from: 'src/lib/a.ts', route: 'admin' }, { from: 'src/app/b.ts', route: 'zalo-token' }]), '서버 함수 호출 찾기: ' + JSON.stringify(calls))
+}
+
 // ---- 표 자체 점검 --------------------------------------------------------------------------------------------
 for (const [k, c] of Object.entries(CONTRACTS)) {
   const [a, b] = k.split('>') as [BlockId, BlockId]
@@ -95,6 +101,12 @@ assert(strayWriters.length === 0, '표 직접 쓰기는 회원·지원(10) 데�
 const staleKnown = Object.keys(KNOWN_DIRECT_WRITERS).filter((p) => !writers.includes(p))
 assert(staleKnown.length === 0, '해소된 직접 쓰기 예외는 KNOWN_DIRECT_WRITERS에서 지운다: ' + staleKnown.join(', '))
 for (const [p, why] of Object.entries(KNOWN_DIRECT_WRITERS)) assert(/해소:/.test(why) && /#\d+/.test(why), `KNOWN_DIRECT_WRITERS ${p}: 해소 조건과 추적 번호 필요`)
+// C6: 브라우저 코드가 부르는 서버 함수는 실제로 있어야 하고, 앱(02)은 목록에 없는 서버 함수를 직접 부르지 않는다
+const calls = apiCalls(files)
+const missingApi = calls.filter((c) => !files.has(`api/${c.route}.js`))
+assert(missingApi.length === 0, '없는 서버 함수를 부름(api/이름.js 없음):\n  ' + missingApi.map((c) => `${c.from} → /api/${c.route}`).join('\n  '))
+const appCalls = calls.filter((c) => blockOf(c.from) === '02' && !(c.route in APP_DIRECT_API_CALLS))
+assert(appCalls.length === 0, '앱(02)이 서버 함수를 직접 부름 — 공용 데이터 모듈을 쓰거나 APP_DIRECT_API_CALLS에 경로·이유를 적는다:\n  ' + appCalls.map((c) => `${c.from} → /api/${c.route}`).join('\n  '))
 const counts: Record<string, number> = {}
 for (const p of files.keys()) if (isSource(p)) { const b = blockOf(p)!; counts[b] = (counts[b] ?? 0) + 1 }
-console.log('blocks.test.ts: 소유·방향·계약·쓰기 입구 통과 ' + Object.entries(counts).sort().map(([b, n]) => `${b}:${n}`).join(' '))
+console.log('blocks.test.ts: 소유·방향·계약·쓰기 입구·서버 함수 호출(' + calls.length + '곳) 통과 ' + Object.entries(counts).sort().map(([b, n]) => `${b}:${n}`).join(' '))
