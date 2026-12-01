@@ -53,7 +53,7 @@
 ## 기계가 지키는 블록 경계(#1171 구조적 완료 작업)
 - **소유 목록(C1)**: `src/archtest/blocks.ts`의 `blockOf()`가 `src`·`api`·`scripts`·`ops`의 모든 소스 파일을 정확히 한 블록에 둔다(소유 없는 파일이 생기면 `blocks.test.ts` 실패). 위 표의 대표 파일은 설명이고, 판정 기준은 이 코드다.
 - **허용 방향·연결 계약(C4·C6)**: `ALLOWED_DEPS`(블록이 가져와도 되는 블록)와 `CONTRACTS`(그 방향에서 쓸 수 있는 공개 모듈)를 실제 import 그래프로 검사한다. 계약: 07→08은 `homeMapFilters`만, 10→08은 `salaryParse`만, 12→01은 `AuthContext`·`JobLocationMap`만, 12→03은 `storage`·`supabase`만, 09→11은 `auto-cutoff`만. 새 연결이 정말 필요하면 이 표와 이 문서를 같은 PR에서 고친다. 동시 작업 충돌은 기존 「확인한 기록」(같은 파일을 고치는 열린 PR 확인, `check-pr-ready.mjs`)과 크롤링 우선 잠금(#1296)이 맡는다.
-- **데이터 쓰기 입구(C2)**: 브라우저 코드에서 표에 직접 쓰기·파일 저장소 올리기는 회원·지원(10) 데이터 모듈에서만 한다(DB 함수 rpc는 서버 단일 입구라 허용 — 공고 `ingest_job`, 위치 `write_location`을 부르는 관리자 함수 등). 남은 예외 2곳(`JobsContext` 공고 내리기, `AdminDashboard` 공고 사진 올리기)은 크롤링 보호 대상인 공고 쓰기 경로라 해제 뒤 정리(`KNOWN_DIRECT_WRITERS`, 해소 조건 포함).
+- **데이터 쓰기 입구(C2)**: 브라우저 코드에서 표에 직접 쓰기·파일 저장소 올리기는 회원·지원(10) 데이터 모듈에서만 한다(DB 함수 rpc는 서버 단일 입구라 허용 — 공고 `ingest_job`, 위치 `write_location`을 부르는 관리자 함수 등). 예외 없음 — 공고 내리기(`JobsContext`)는 공고 쓰기 공통 함수 `checkedLocalJobUpdate`, 관리자 공고 사진(`AdminDashboard`)은 `postJobSubmit.uploadJobPhotos`를 쓴다.
 - **블록 하나만 시험(C3)**: `node --experimental-strip-types scripts/run-tests.mjs --block=07` — 그 블록 소유 시험 + 그 블록 파일을 가져오는 시험 + 경계·계층 시험. 05 크롤링(`crawler-cli-tests.yml`)·06 DB(`migration-postgres`)·11 자동화(`pr-checks.yml`의 검사 도구 시험)는 각 기존 워크플로가 독립 실행한다.
 
 ## 블록별 인계 체크리스트(C7)

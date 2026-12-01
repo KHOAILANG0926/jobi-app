@@ -1,3 +1,8 @@
+## 2026-12-01 — #1171 01 웹 쓰기 입구 마무리(Claude)
+- 요청(Lee 12-01): 크롤링 완료를 기다리지 말고 실제 충돌 파일만 보류하며 블록화 계속.
+- 변경: `JobsContext.deleteJob`을 `checkedLocalJobUpdate`로, `AdminDashboard` 공고 사진 올리기를 `uploadJobPhotos`로, `blocks.ts` `KNOWN_DIRECT_WRITERS` 비움, blocks.md 문구.
+- 검증 [직접 확인]: 크롤링 세션 현재 파일(crawler/vieclam24h_login_probe 등)과 겹침 없음, tsc·build·test:changed·blocks.test 통과.
+- 남은 문제: 공고 쓰기 공통 함수 파일이라 #1296 잠금 — 대표 현재 커밋 Approve로 병합.
 ## 2026-12-01 — #1171 블록 경계 강제(소유·방향·계약·쓰기 입구)·블록 단위 시험(Claude)
 - 요청(Lee 12-01): 완료 판정 정정, 12블록 C1~C7 구조적 완료 기준으로 재판정·실제 구조화.
 - 변경: `src/archtest/blocks.ts`(블록 소유 `blockOf`·`ALLOWED_DEPS`·`CONTRACTS`·쓰기 입구 규칙)+`blocks.test.ts`(자체 시험 포함), `scripts/run-tests.mjs --block=NN`, `src/lib/supportInquiries.ts`(웹 문의 화면 2곳 직접 쓰기 이전), `src/lib/applicationNotesStorage.ts`(앱 지원자 메모 직접 쓰기 이전 — 앱 화면 import는 그대로), blocks.md 인계 체크리스트.
@@ -43,8 +48,3 @@
 - 변경: #1190·#1191 이미지 자동 등록, #1193·#1195·#1197·#1200 앱·지원 E2E, #1198 AI 표시, #1201 U0 원인 제거, #1202 기업 지원 차단(운영 적용), #1205 TWA 최소 버전, #1208·#1209 휴대폰 넘침, #1210 위치 사유 구분, #1171 A단계 설계 댓글.
 - 검증 [직접 확인]: 각 PR 필수 검사·deploy-verify 통과, 운영 E2E run 46111182212, AAB 서명 run 46122665160, 근무조건 필터 공개 공고 30건.
 - 남은 문제: 검증된 크롤링 후보 0, Google 승인 대기, 운영 권한 미확인 목록(대표 승인 읽기 전용 경로 필요). 상세 = #701 체크리스트 댓글.
-## 2026-11-27 밤 — 전달 이미지 ZIP 23장 이미지 목록 등록(Claude)
-- 요청(Lee 11-27): JOBI_images_all_2.zip을 #1180 이미지 관리(manifest)에 등록, 중복 제외, 이후 전달분도 같은 방식.
-- 변경: data/industry-photos/manifest.json(23건 추가 — id·role·environment·ai·sha256 보존) / public/images/industry/<직무_환경>/ 23장 / scripts/images/register-images.mjs(재사용 등록 스크립트, sha256 검증·중복 건너뜀) / src/lib/managedImages.test.ts.
-- 검증 [직접 확인]: 등록 23건·재실행 시 0건·23 건너뜀, ZIP 내·저장소 기존 그림과 해시 중복 0, tsc 0·npm test 148/148·build 통과. 사진 선택·화면 코드 무변경(group이 업종과 달라 선택에 안 쓰임).
-- 남은 것: 업종·직무 코드(roles) 연결은 #1180 3단계(대표 승인). 이 브랜치는 #1180(claude/role-image-2) 위에 쌓임 — #1179→#1180 병합 뒤 병합.

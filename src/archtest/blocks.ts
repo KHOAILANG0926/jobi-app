@@ -94,12 +94,9 @@ export function testsForBlock(block: BlockId, files: Map<string, string>, tests:
 // ---- 데이터 쓰기 입구(C2) ---------------------------------------------------------------------------------
 // 브라우저 코드(src)에서 표에 직접 쓰는 호출(.from(표).insert/update/upsert/delete)과 파일 저장소 올리기·지우기는
 // 회원·지원(10)의 데이터 모듈에서만 한다. DB 함수 호출(rpc)은 서버가 정한 단일 입구라 허용(공고 등록 입구·위치 쓰기 입구·관리자 함수 모두 rpc).
-// 지금 남은 예외는 크롤링 보호 대상인 공고 쓰기 경로 두 곳뿐이다 — 보호 해제 뒤 이 표에서 지운다.
+// 예외 없음(#1171: 공고 내리기·관리자 공고 사진 올리기도 공통 쓰기 함수로 옮김). 새 예외는 해소 조건·추적 번호와 함께만 적는다.
 export const WRITE_OWNER_BLOCKS: BlockId[] = ['10']
-export const KNOWN_DIRECT_WRITERS: Record<string, string> = {
-  'src/context/JobsContext.tsx': '고용주 공고 내리기가 공고 표를 직접 고침. 해소: 크롤링 보호 해제 뒤 공고 쓰기 공통 함수(jobPolicyWrite) 경유 — #1171',
-  'src/pages/AdminDashboard.tsx': '관리자 공고 등록의 사진 올리기. 해소: 크롤링 보호 해제 뒤 공고 등록 데이터 모듈(postJobSubmit)의 올리기 함수 경유 — #1171',
-}
+export const KNOWN_DIRECT_WRITERS: Record<string, string> = {}
 const WRITE_CALL = /\.from\(\s*['"][\w-]+['"]\s*\)[\s\S]{0,160}?\.(?:insert|update|upsert|delete)\(|\.storage\s*\.from\(\s*['"][\w-]+['"]\s*\)[\s\S]{0,120}?\.(?:upload|remove)\(/
 // 주석만 있는 줄(//·/*·* 로 시작)만 뺀다. importGraph.stripComments는 'image/*' 같은 문자열을 주석 시작으로 읽어 뒤 코드를 지울 수 있어 여기서는 쓰지 않는다.
 const dropCommentLines = (src: string) => src.split('\n').filter((l) => !/^\s*(?:\/\/|\/\*|\*)/.test(l)).join('\n')
