@@ -1588,7 +1588,8 @@ async def process_job_url(page, url: str, listing_hint: dict | None = None) -> d
     detail = await fetch_job_detail(page, url)
     if DETAILS_SINK is not None:
         # listing_location: 목록 카드 근무지 — 이미 본 공고 상태 파일을 보관 자료(30일)로 다시 만들 수 있게(seen_keys_from_details)
-        DETAILS_SINK.append({"url": url, "detail": detail, "listing_location": (listing_hint or {}).get("location")})
+        loc = (listing_hint or {}).get("location")
+        DETAILS_SINK.append({"url": url, "detail": detail, **({"listing_location": loc} if loc else {})})
     return await job_from_detail(url, detail, listing_hint)
 
 
