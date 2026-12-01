@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-01 11:45 (VN)**
-- 기준 커밋: `8a8ae27` (refactor(web): 공고 내리기·관리자 공고 사진 올리기를 기존 공통 쓰기 함수로 — 화면의 표 직접 쓰기 예외 0 (#1171) (#1319))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46577862656
+- 생성 시각: **2026-12-01 14:05 (VN)**
+- 기준 커밋: `58e11af` (refactor(ops): 판정 기록 쓰기 4곳을 job_judgment_write로 + 서버·도구 공고 표 쓰기 입구 시험 (#1171) (#1323))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46595350050
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -51,14 +51,17 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `8a8ae27` · 상태 **success** · 2026-12-01 11:45 (VN)
-- master 최신 커밋과 ✅ 같음
+- 마지막 Production 배포: `99fd477` · 상태 **success** · 2026-12-01 13:21 (VN)
+- master 최신 커밋과 ⚠️ 다름 (아직 배포 안 됐거나 다른 브랜치에서 배포됨)
 - 사이트 응답 https://viecganban.vn/ : **200**
 
 ## 3. 최근 병합된 PR
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1323 | 2026-12-01 14:03 (VN) | `58e11af` | refactor(ops): 판정 기록 쓰기 4곳을 job_judgment_write로 + 서버·도구 공고 표 쓰기 입구 시험 (#1171) |
+| #1321 | 2026-12-01 13:21 (VN) | `99fd477` | fix(crawl): Vieclam24h OTP 보관 파일 받기 오류 수정 + 가짜 OTP 자체 점검 |
+| #1320 | 2026-12-01 12:46 (VN) | `905fd15` | feat(arch): 앱↔서버 API 호출 계약 시험 + 06 무비용 격리 복구 드릴(isolated-stack-e2e) (#1171) |
 | #1319 | 2026-12-01 11:43 (VN) | `8a8ae27` | refactor(web): 공고 내리기·관리자 공고 사진 올리기를 기존 공통 쓰기 함수로 — 화면의 표 직접 쓰기 예외 0 (#1171) |
 | #1316 | 2026-12-01 10:06 (VN) | `25e95e5` | feat(arch): 12블록 소유·허용 방향·연결 계약·쓰기 입구를 시험으로 강제 + 블록 단위 시험 실행 (#1171) |
 | #1317 | 2026-12-01 09:47 (VN) | `c0b868e` | fix(crawl): 로그인 시험 OTP를 맨 먼저 발송·마감 시각 즉시 안내 |
@@ -66,9 +69,6 @@
 | #1313 | 2026-12-01 07:29 (VN) | `852912c` | feat(crawl): Vieclam24h 이메일 OTP를 ops-keys 비밀값으로 전달 + 로그인 시험 연결 |
 | #1314 | 2026-12-01 06:38 (VN) | `ef0b51b` | refactor(lib): 블록 경계 2차 — 급여 해석을 추천 저장소에서 분리·상대 시간 4벌 통합 (#1171) |
 | #1312 | 2026-12-01 01:36 (VN) | `19ad900` | fix(crawl): 로그인 시험 아이디 칸을 안내 글로 찾기 |
-| #1311 | 2026-12-01 01:27 (VN) | `d8cab1d` | fix(crawl): 로그인 시험 입력·판정을 로그인 창 안으로 |
-| #1310 | 2026-12-01 01:23 (VN) | `59ced0f` | docs(arch): B0 확인 결과·운영 구조 대조를 blocks.md 기준선에 기록 (#1171) |
-| #1309 | 2026-12-01 01:19 (VN) | `273d54d` | fix(crawl): 로그인 시험 아이디 모양에 맞는 로그인 방법 |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
@@ -105,16 +105,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-01 13:22 (VN) | location_candidate.approve | job 7183 |
+| 2026-12-01 13:22 (VN) | location_candidate.add | job 7183 |
+| 2026-12-01 12:49 (VN) | location_candidate.approve | job 7180 |
+| 2026-12-01 12:49 (VN) | location_candidate.add | job 7180 |
+| 2026-12-01 11:46 (VN) | location_candidate.approve | job 7177 |
+| 2026-12-01 11:46 (VN) | location_candidate.add | job 7177 |
 | 2026-12-01 10:13 (VN) | location_candidate.approve | job 7174 |
 | 2026-12-01 10:13 (VN) | location_candidate.add | job 7174 |
 | 2026-12-01 09:49 (VN) | location_candidate.approve | job 7171 |
 | 2026-12-01 09:49 (VN) | location_candidate.add | job 7171 |
-| 2026-12-01 08:17 (VN) | location_candidate.approve | job 7167 |
-| 2026-12-01 08:17 (VN) | location_candidate.add | job 7167 |
-| 2026-12-01 07:30 (VN) | location_candidate.approve | job 7165 |
-| 2026-12-01 07:30 (VN) | location_candidate.add | job 7165 |
-| 2026-12-01 06:46 (VN) | location_candidate.approve | job 7161 |
-| 2026-12-01 06:46 (VN) | location_candidate.add | job 7161 |
 
 ## 8. 검증 장치 변경 이력
 
