@@ -7,6 +7,12 @@ name: Vieclam24h OTP 전달(비밀값, 대표 전용)
 # 원문 OTP는 이 실행의 로그·보관 파일·이벤트에 남지 않는다. 사용한 OTP는 사이트에서 1회용·약 5분 뒤 만료(재사용 불가), 보관 파일은 1일 뒤 자동 삭제.
 on:
   workflow_dispatch:
+    inputs:
+      self_test:
+        description: '가짜 OTP 자체 점검(Lee 2026-12-01): 켜면 비밀값을 읽지 않고 고정 가짜 값(246813)만 암호화해 점검용 이름으로 보관'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -17,17 +23,18 @@ concurrency:
 
 jobs:
   relay:
-    if: github.ref == 'refs/heads/master' && github.actor == 'KHOAILANG0926'
+    if: github.ref == 'refs/heads/master' && (github.actor == 'KHOAILANG0926' || inputs.self_test)
     environment: ops-keys   # OTP·암호화 열쇠는 master만 쓰는 ops-keys 비밀값(열쇠·PR 코드 분리 규칙 R8)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: 비밀값 OTP 확인·암호화(원문은 출력하지 않음)
         env:
-          VIECLAM24H_OTP: ${{ secrets.VIECLAM24H_OTP }}
+          VIECLAM24H_OTP: ${{ !inputs.self_test && secrets.VIECLAM24H_OTP || '' }}
           VIECLAM24H_PW: ${{ secrets.VIECLAM24H_PW }}
+          SELF_TEST: ${{ inputs.self_test && '1' || '' }}
         run: |
-          otp="$(printf '%s' "$VIECLAM24H_OTP" | tr -d '[:space:]')"
+          if [ "$SELF_TEST" = 1 ]; then otp=246813; else otp="$(printf '%s' "$VIECLAM24H_OTP" | tr -d '[:space:]')"; fi
           printf '%s' "$otp" | grep -Eq '^[0-9]{4,8}$' || { echo "::error::ops-keys 비밀값 VIECLAM24H_OTP가 숫자 4~8자리가 아님(없거나 형식 오류)"; exit 1; }
           test -n "$VIECLAM24H_PW" || { echo "::error::ops-keys에 VIECLAM24H_PW 없음"; exit 1; }
           mkdir -p otp-out
@@ -35,6 +42,6 @@ jobs:
           echo "OTP 암호화 파일 준비(원문 없음)"
       - uses: actions/upload-artifact@v4
         with:
-          name: vieclam24h-otp
+          name: ${{ inputs.self_test && 'vieclam24h-otp-test' || 'vieclam24h-otp' }}
           path: otp-out/otp.enc
           retention-days: 1

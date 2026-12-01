@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import urllib.request
 from pathlib import Path
 
 # 로그인 직후 화면에서만 본다(일반 화면의 '인증' 배지 같은 낱말은 넣지 않음) — 보이면 우회하지 않고 멈춘다.
@@ -125,14 +126,19 @@ async def dialog_hint(page, user: str, password: str) -> str:
 OTP_WORKFLOW = ".github/workflows/vieclam24h-otp-submit.yml"
 OTP_OWNER = "KHOAILANG0926"
 OTP_WAIT_SECONDS = 285  # 사이트 OTP 유효 시간(4분 53초) 안
+# 가짜 OTP 자체 점검(Lee 2026-12-01 "실제 인증 전 가짜 OTP로 전달·수신·복호화·시간 제한까지 검증"): 사이트에 접속하지 않고,
+# 전달 워크플로가 비밀값 대신 이 고정 가짜 값을 암호화해 다른 이름의 보관 파일로 남긴다(실제 OTP 경로와 섞이지 않음).
+FAKE_OTP = "246813"
+TEST_ARTIFACT = "vieclam24h-otp-test"
+TEST_ACTORS = (OTP_OWNER, "viecganban-bot")
 
 
-def otp_run_ok(run: dict, repo: str, sent_at: str) -> bool:
-    """OTP 보관 파일을 받아도 되는 실행인지(출처 확인)."""
+def otp_run_ok(run: dict, repo: str, sent_at: str, test: bool = False) -> bool:
+    """OTP 보관 파일을 받아도 되는 실행인지(출처 확인). 실제 OTP는 대표 계정 실행만, 가짜 점검은 대표·봇 실행."""
     return (run.get("path") == OTP_WORKFLOW and run.get("head_branch") == "master" and run.get("event") == "workflow_dispatch"
             and run.get("status") == "completed" and run.get("conclusion") == "success"
             and (run.get("repository") or {}).get("full_name") == repo and (run.get("head_repository") or {}).get("full_name") == repo
-            and (run.get("actor") or {}).get("login") == OTP_OWNER and (run.get("created_at") or "") >= sent_at)
+            and (run.get("actor") or {}).get("login") in (TEST_ACTORS if test else (OTP_OWNER,)) and (run.get("created_at") or "") >= sent_at)
 
 
 def _gh(url: str, token: str, raw: bool = False):
@@ -141,6 +147,30 @@ def _gh(url: str, token: str, raw: bool = False):
     with urllib.request.urlopen(req, timeout=30) as r:
         data = r.read()
     return data if raw else json.loads(data)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401 — 다시 보내지 않고 302를 그대로 돌려받는다
+        return None
+
+
+def download_artifact(archive_url: str, token: str) -> bytes:
+    """보관 파일 받기. GitHub는 302로 저장소(blob) 서명 주소를 돌려주는데, urllib가 따라가면 GitHub 열쇠(Authorization)까지
+    blob 저장소로 보내 거절된다(실행 #11 46580864479: 전달 #3 파일이 생긴 05:13:26부터 마감까지 HTTPError 11번).
+    그래서 첫 요청은 따라가지 않고 Location만 받은 뒤, 서명 주소는 열쇠 없이 받는다."""
+    import urllib.error
+    import urllib.request
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(archive_url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    try:
+        with opener.open(req, timeout=30) as r:  # 302가 아니면(드묾) 그대로 내용
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code not in (301, 302, 303, 307, 308) or not e.headers.get("Location"):
+            raise
+        location = e.headers["Location"]
+    with urllib.request.urlopen(urllib.request.Request(location), timeout=60) as r:  # 열쇠 없이(서명 주소)
+        return r.read()
 
 
 def decrypt_otp(cipher_b64: bytes, password: str) -> str:
@@ -153,7 +183,7 @@ def decrypt_otp(cipher_b64: bytes, password: str) -> str:
     return otp
 
 
-async def wait_for_otp(sent_at: str, password: str) -> str:
+async def wait_for_otp(sent_at: str, password: str, test: bool = False) -> str:
     """대표가 OTP 입력 워크플로를 실행할 때까지 기다렸다가 암호화된 OTP를 받아 푼다. 없으면 ''."""
     import io
     import time
@@ -173,17 +203,19 @@ async def wait_for_otp(sent_at: str, password: str) -> str:
         try:
             runs = _gh(f"https://api.github.com/repos/{repo}/actions/workflows/{OTP_WORKFLOW.rsplit('/', 1)[-1]}/runs?per_page=5&event=workflow_dispatch", token)
             for run in runs.get("workflow_runs", []):
-                if not otp_run_ok(run, repo, sent_at):
+                if not otp_run_ok(run, repo, sent_at, test):
                     continue
                 arts = _gh(f"https://api.github.com/repos/{repo}/actions/runs/{run['id']}/artifacts", token).get("artifacts", [])
-                art = next((a for a in arts if a.get("name") == "vieclam24h-otp" and not a.get("expired")), None)
+                art = next((a for a in arts if a.get("name") == (TEST_ARTIFACT if test else "vieclam24h-otp") and not a.get("expired")), None)
                 if not art:
                     continue
-                z = zipfile.ZipFile(io.BytesIO(_gh(art["archive_download_url"], token, raw=True)))
+                z = zipfile.ZipFile(io.BytesIO(download_artifact(art["archive_download_url"], token)))
                 print(f"OTP 보관 파일 받음(실행 {run['id']}, 출처 확인 통과)")
                 return decrypt_otp(z.read("otp.enc"), password)
         except Exception as exc:  # noqa: BLE001 — 조회 실패는 다음 차례에 다시
-            print(f"  OTP 대기 중 조회 실패: {type(exc).__name__}")
+            code = getattr(exc, "code", "")
+            host = (getattr(exc, "url", "") or "").split("/")[2] if "://" in (getattr(exc, "url", "") or "") else ""
+            print(f"  OTP 대기 중 조회 실패: {type(exc).__name__} {code} {host}".rstrip())
     return ""
 
 
@@ -199,6 +231,35 @@ async def enter_otp(page, otp: str) -> None:
     if await btn.count() and await btn.is_enabled():
         await btn.click(timeout=5000)
     await page.wait_for_timeout(5000)
+
+
+FAKE_OTP_PAGE = """<html><body><div role="dialog"><p>Xác thực OTP</p>
+<input maxlength="1"><input maxlength="1"><input maxlength="1"><input maxlength="1"><input maxlength="1"><input maxlength="1">
+<button onclick="document.body.dataset.sent=[...document.querySelectorAll('input')].map(i=>i.value).join('')">Xác nhận</button></div>
+<script>document.querySelectorAll('input').forEach((el,i,all)=>el.addEventListener('input',()=>{if(el.value&&all[i+1])all[i+1].focus()}))</script></body></html>"""
+
+
+async def otp_self_test(password: str) -> int:
+    """가짜 OTP로 전달 → 받기(출처 확인) → 복호화 → 시간 제한 안 도착 → 입력칸에 넣기(사이트 대신 이 실행 안의 가짜 화면)를 점검. 실제 사이트·계정 접속 없음."""
+    import time
+    from datetime import datetime, timedelta, timezone
+    from crawl_topcv import browser_page
+    start = time.time()
+    sent_at = (datetime.now(timezone.utc) - timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    otp = await wait_for_otp(sent_at, password, test=True)
+    took = int(time.time() - start)
+    if not otp:
+        print(f"가짜 OTP 점검: 시간 제한({OTP_WAIT_SECONDS}초) 안에 전달 실행 없음 — 시간 초과 경로 확인(대기 {took}초)")
+        return 3
+    print(f"가짜 OTP 점검: 받기·출처 확인·복호화 {'일치' if otp == FAKE_OTP else '불일치'} (대기 {took}초, 제한 {OTP_WAIT_SECONDS}초)")
+    if otp != FAKE_OTP:
+        return 5
+    async with browser_page() as page:
+        await page.set_content(FAKE_OTP_PAGE)
+        await enter_otp(page, otp)
+        got = await page.evaluate("() => document.body.dataset.sent || [...document.querySelectorAll('input')].map(i=>i.value).join('')")
+    print(f"가짜 OTP 점검: 입력칸 6개에 넣기 {'일치' if got == FAKE_OTP else '불일치'}")
+    return 0 if got == FAKE_OTP else 5
 
 
 async def login(page, user: str, password: str) -> str:
@@ -296,6 +357,8 @@ async def run(limit: int) -> int:
     from crawl_topcv import browser_page, crawl_category, fetch_job_detail, location_histogram, region_cards
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     user, password = os.environ.get("VIECLAM24H_ID", ""), os.environ.get("VIECLAM24H_PW", "")
+    if os.environ.get("OTP_SELF_TEST") == "1":
+        return await otp_self_test(password)
     rows: list[dict] = []
     urls: list[str] = []
     # 로그인(OTP)을 맨 먼저 한다 — 예전에는 비로그인 상세 3~5건을 먼저 읽어 OTP가 시작 몇 분 뒤에 발송돼 대표가 발송 시점을 알기 어려웠다

@@ -13,6 +13,11 @@ on:
         type: string
         required: true
         default: '3'
+      otp_self_test:
+        description: '가짜 OTP 자체 점검(Lee 2026-12-01): 사이트 접속 없이 전달·받기·복호화·시간 제한·입력칸 넣기만 점검'
+        type: boolean
+        required: false
+        default: false
       otp_relay:
         description: '이메일 OTP 대표 입력(Lee 2026-11-30): 켜면 OTP 발송 뒤 약 5분간, 대표가 ops-keys 비밀값 VIECLAM24H_OTP를 등록하고 "Vieclam24h OTP 전달"을 실행하길 기다린다'
         type: boolean
@@ -63,5 +68,6 @@ jobs:
           VIECLAM24H_ID: ${{ secrets.VIECLAM24H_ID }}
           VIECLAM24H_PW: ${{ secrets.VIECLAM24H_PW }}
           OTP_RELAY: ${{ inputs.otp_relay && '1' || '' }}
+          OTP_SELF_TEST: ${{ inputs.otp_self_test && '1' || '' }}
           GITHUB_TOKEN: ${{ github.token }}   # 읽기 전용(actions: read) — OTP 보관 파일 받기만
         run: python crawler/vieclam24h_login_probe.py
