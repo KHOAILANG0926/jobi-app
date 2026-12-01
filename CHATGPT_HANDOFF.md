@@ -7,7 +7,7 @@
 - #1171 구조적 완료 작업: 12블록 소유·허용 방향·연결 계약·쓰기 입구를 `src/archtest/blocks.ts`+`blocks.test.ts`로 강제, `run-tests.mjs --block=NN`, 문의·지원자 메모 쓰기를 10 데이터 모듈로. 블록별 C1~C7 판정은 #1171.
 - #1171 01 웹 쓰기 입구: 공고 내리기·관리자 사진 올리기를 기존 공통 쓰기 함수로 — 브라우저 코드의 표 직접 쓰기 예외 0.
 - #1171 앱↔서버 API 호출 계약(blocks.test)·06 무비용 격리 복구 드릴(isolated-stack-e2e + scripts/ci/restore-drill.sh).
-- #1171 B단계(대표 12-01 지시): 판정 칸(ocr_check·ocr_text·admin_hidden·검사 공개 여부) 쓰기 입구 `public.job_judgment_write` migration(20261201100000) — 새 표·트리거·권한 완화 없음, service_role만. 적용 뒤 04·09·11·05의 표 직접 쓰기를 이 함수와 기존 `ingest_job`(내용 칸)으로 옮기는 PR-B.
+- #1171 B단계(대표 12-01 지시): 판정 칸(ocr_check·ocr_text·admin_hidden·검사 공개 여부) 쓰기 입구 `public.job_judgment_write` migration(20261201100000) — 새 표·트리거·권한 완화 없음, service_role만. PR-B: 판정 기록 4곳(business-type·job-repair·detail-read·job-inspect 보정)을 이 함수로, `blocks.test`에 서버·도구 쓰기 입구 규칙(`serverJobWriters`) 추가, 실행 불가 옛 운영 SQL 4개 삭제. 남은 직접 쓰기는 `KNOWN_SERVER_JOB_WRITERS`(ai-classify·detail-fill·assign-image·company-code-assign·admin-users R7 결함·수집기 3곳·조사 SQL 2곳).
 ## 다음 할 일 3개
 1. (실행 가능) 크롤링 개선 완료 여부를 열린 크롤링 PR(#1173 Draft·#1306 등)과 운영 기록으로 확인 — 완료 전에는 보호 경로 변경·해제 없음.
 2. (실행 가능) 크롤링 완료가 확인되면 보호 경로 후보(미사용 크롤러 CLI 삭제·판정 칸 쓰기 정리 검토)를 #1171 범위·선행조건대로 기존 ai-task 큐로 올린다.

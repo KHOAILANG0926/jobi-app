@@ -56,8 +56,7 @@ try {
           const w = await client.query('select public.ingest_job($1::jsonb) as job_id', [JSON.stringify(payload)])
           if (Number(w.rows[0]?.job_id) !== Number(job.id)) throw new Error('ingest_job returned wrong id')
         }
-        await client.query(`update public.local_jobs set ocr_check = coalesce(ocr_check,'{}'::jsonb) || jsonb_build_object('repair', $2::jsonb)
-          where id = $1`, [job.id, JSON.stringify(record)])
+        await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ merge: { repair: record } })])   // 판정 칸 쓰기 입구(#1171 B단계)
         fixed += g.proposals.length
       }
       console.log(`#${job.id} 제안 ${g.proposals.length} · 버림 ${g.rejected.length}`)

@@ -127,8 +127,9 @@ try {
           const pub = items.find((i) => i.key === 'public')
           pub.ok = false; pub.detail = '다른 공개 규정이 비공개 유지'
           r.ok = false
-          await client.query(`update public.local_jobs set ocr_check = jsonb_set(ocr_check, '{inspect}', $2::jsonb) || (case when $3::boolean then '{"inspect_hold": true}'::jsonb else '{}'::jsonb end) where id = $1`,
-            [job.id, JSON.stringify({ ...inspect, ok: false, items }), ['employer', 'legacy'].includes(job.origin) && !job.admin_hidden])
+          const holdAgain = ['employer', 'legacy'].includes(job.origin) && !job.admin_hidden
+          await client.query('select public.job_judgment_write($1, $2::jsonb)',   // 판정 칸 쓰기 입구(#1171 B단계)
+            [job.id, JSON.stringify({ merge: { inspect: { ...inspect, ok: false, items }, ...(holdAgain ? { inspect_hold: true } : {}) } })])
         }
       }
       await client.query('commit')

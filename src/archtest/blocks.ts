@@ -102,6 +102,47 @@ export function directWriters(files: Map<string, string>): string[] {
   return [...files].filter(([p, s]) => p.startsWith('src/') && /\.(?:[cm]?[jt]sx?)$/.test(p) && !/\.test\.|fixture/.test(p) && WRITE_CALL.test(dropCommentLines(s))).map(([p]) => p).sort()
 }
 
+// ---- 서버·도구의 공고 표 쓰기 입구(C2, 04·05·09·11 — #1171 B단계) ----------------------------------------------
+// 공고 표(local_jobs)는 DB 입구로만 쓴다: 내용 칸 = public.ingest_job, 판정 칸(ocr_check·ocr_text·admin_hidden·검사 공개 여부) = public.job_judgment_write.
+// 아래 세 목록 밖의 서버 코드가 표에 직접 UPDATE·INSERT·DELETE하면 시험이 막는다.
+// ① 입구 문장: 행 기준 조건이 함께 있어야 하는 공개 내림·올림 문장(R4·R7) — 한 파일에 모아 두고 회귀 시험(PGlite)이 실제 트리거와 함께 돌린다.
+export const SERVER_JOB_WRITE_ENTRIES: Record<string, string> = {
+  'scripts/ocr/ocr-check-write.mjs': 'OCR 대조 기록 + 불일치 보류(행의 사진·대조 칸 해시와 공개 중 여부를 같은 문장에서 읽음) — supabase/tests/ocr_check_merge·ocr_inspect_republish',
+  'scripts/ops/job-inspect-write.mjs': '검사표 공개 판정 기록(읽은 내용 지문·공개 상태·OCR 상태가 그대로일 때만) — supabase/tests/ocr_inspect_republish',
+}
+// ② 시험 도구·migration 생성기: 자기가 만든 시험 공고(격리 DB 또는 표지 붙은 비공개 공고)만 쓰거나, 운영에 직접 쓰지 않고 migration SQL을 만든다.
+export const SERVER_JOB_WRITE_TOOLING: Record<string, string> = {
+  'scripts/ci/bomunttl-postgres.sh': '폐기용 시험 DB',
+  'scripts/ops/isolated-stack-e2e.mjs': '격리 스택 시험 DB',
+  'scripts/ops/e2e-cleanup.mjs': '격리 스택 시험 공고 정리',
+  'scripts/e2e-admin-operations.mjs': '시험 공고(표지) 준비·정리',
+  'scripts/e2e-p0-foundation.mjs': '시험 공고(표지) 준비·정리',
+  'scripts/ops/admin-line-pick-e2e.mjs': '비공개 시험 공고 준비(관리자 줄 고르기 시험)',
+  'scripts/ops/admin-location-review-e2e.mjs': '비공개 시험 공고 준비·정리(관리자 위치 확인 시험)',
+  'scripts/generate-occupation-category.mjs': 'migration SQL 생성기(운영 직접 쓰기 없음)',
+  'scripts/occupations/backfill_occupations.py': 'migration SQL 출력기(운영 직접 쓰기 없음)',
+}
+// ③ 남은 직접 쓰기(해소 조건과 추적 번호). 해소되면 지운다(시험이 지우게 강제).
+export const KNOWN_SERVER_JOB_WRITERS: Record<string, string> = {
+  'scripts/ocr/ai-classify.mjs': '복리후생 칸(내용)과 benefits_ai 기록(판정)을 한 문장으로 씀 — 해소: 내용 칸은 ingest_job, 기록은 job_judgment_write로 한 트랜잭션에서 (#1171)',
+  'scripts/ocr/detail-fill.mjs': '근무시간·상세요강(내용)과 detail_fill 기록(행 원문으로 계산한 해시) — 해소: 내용 칸은 ingest_job, 기록은 job_judgment_write (#1171)',
+  'scripts/ocr/assign-image.mjs': '대표 사진 번호를 비어 있을 때만 씀 — 해소: 조건부 내용 쓰기를 ingest_job으로 (#1171)',
+  'scripts/ops/company-code-assign.mjs': '회사 코드·지점 번호(내용) — 해소: ingest_job update_fields로 (#1171)',
+  'api/_lib/admin-users.js': '관리자 복리후생 줄 고르기가 서버 키로 ocr_check를 씀 — DB 규칙 R7(판정 칸은 DB 소유자만)에 막히는 기존 결함, 해소: 대표 결정 뒤 (#1171)',
+  'crawler/crawl_topcv.py': '검증 저장 뒤 숨김(admin_hidden) — 해소: job_judgment_write 호출로 (#1171, 수집기 PR 따로)',
+  'crawler/ingest_gateway.py': '보류함 복구 등록 뒤 숨김(admin_hidden·active) — 해소: job_judgment_write 호출로 (#1171, 수집기 PR 따로)',
+  'crawler/reclassify_db.py': '업종 칸 수동 재분류(예전 도구, 지금은 직업코드 트리거가 업종을 정함) — 해소: 삭제 또는 ingest_job (#1171)',
+  'scripts/research/bn_prepare_chotot_insert.py': '조사용 일회성 SQL 출력 — 해소: 삭제 검토 (#1171)',
+  'scripts/research/cleanup_local_jobs_delete.sql': '조사용 일회성 SQL — 해소: 삭제 검토 (#1171)',
+}
+const SERVER_SQL_WRITE = /\b(?:update|insert\s+into|delete\s+from)\s+(?:public\.)?local_jobs\b/i
+const SERVER_CLIENT_WRITE = /\.(?:from|table)\(\s*['"]local_jobs['"]\s*\)(?:(?!\.(?:from|table|select)\(|;)[\s\S]){0,200}?\.(?:insert|update|upsert|delete)\(/
+const dropServerComments = (src: string) => src.split('\n').filter((l) => !/^\s*(?:\/\/|\/\*|\*|#|--)/.test(l)).join('\n')
+export function serverJobWriters(files: Map<string, string>): string[] {
+  return [...files].filter(([p]) => /^(?:api|scripts|crawler|ops)\//.test(p) && /\.(?:[cm]?[jt]s|py|sh|sql)$/.test(p) && !/\.test\.|(?:^|\/)test_|_test\.py$|fixture|\/tests?\//.test(p))
+    .filter(([, s]) => { const t = dropServerComments(s); return SERVER_SQL_WRITE.test(t) || SERVER_CLIENT_WRITE.test(t) }).map(([p]) => p).sort()
+}
+
 // ---- 서버 함수 호출 계약(C6, 01·02·10 ↔ 04) ---------------------------------------------------------------
 // 브라우저 코드가 부르는 서버 함수 경로(/api/이름)는 실제 api/이름.js가 있어야 한다(없는 주소를 부르면 운영에서야 404).
 // 앱(02) 코드는 서버 함수를 직접 부르지 않고 공용 데이터 모듈·DB 함수(rpc)를 쓴다 — 새로 부르려면 이 목록에 경로와 이유를 적는다.

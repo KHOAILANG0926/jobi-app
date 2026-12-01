@@ -28,6 +28,8 @@ create table public.local_jobs (id bigint primary key, origin text, title text d
   age_min int, age_max int, publish_gate_reason text, recruitment_regions jsonb, required_documents text, shuttle_bus boolean, dormitory boolean, meal_provided boolean, employment_type text, work_period text, application_deadline date,
   active boolean default true, admin_hidden boolean not null default false, ocr_check jsonb, urgent boolean, created_at timestamptz default now(), updated_at timestamptz default now());`)
 for (const f of ['20261101110000_job_inspect_content_hash.sql', '20261101170000_inspect_keep_public.sql', '20261113000000_inspect_gate_employer_legacy.sql']) await db.exec(read(`../migrations/${f}`))
+// 판정 칸 쓰기 입구(#1171 B단계) — 검사표가 다른 공개 규정에 막힌 뒤 기록을 고치는 쓰기가 이 함수를 부른다
+await db.exec('create role service_role nologin;\n' + read('../migrations/20261201100000_job_judgment_write.sql'))
 // 실제 DB 공개 게이트(연락처·근무지 없으면 크롤러 공고 공개 거부) — 함수·트리거 부분만(그 뒤는 규정 표 갱신이라 이 시험 표에 없음). 이 트리거는 거부할 때 inspect_hold를 남기지 않는다.
 await db.exec(read('../migrations/20261101190000_db_publish_gate.sql').split('-- 기존 공고에 계산값을')[0])
 

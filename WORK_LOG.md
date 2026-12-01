@@ -3,6 +3,11 @@
 - 변경: `blocks.ts`·`blocks.test.ts`(브라우저 코드의 /api 호출은 실제 api 함수가 있어야, 앱은 목록에 없는 서버 함수 직접 호출 금지), `scripts/ci/restore-drill.sh`(격리 DB 덤프→새 DB 복원→구조 지문·행 수 대조), `isolated-stack-e2e.yml`에 드릴 단계·경로 조건, blocks.md.
 - 검증 [직접 확인]: blocks.test 통과(호출 5곳), 임시 위반 2종(앱 직접 호출·없는 함수) 검출, tsc. 드릴은 PR의 isolated-stack-e2e 실행으로 확인.
 - 남은 문제: 운영 데이터 복원(Supabase 백업)은 대표 결정, 04·09·11은 B단계 조건 유지.
+## 2026-12-01 Claude · #1171 B단계 판정 칸 쓰기 전환 1차(PR-B)
+- 변경: business-type·job-repair·detail-read·job-inspect 보정 쓰기 → `job_judgment_write`, `blocks.ts`/`blocks.test.ts` 서버 쓰기 입구 규칙, 옛 운영 SQL 4개 삭제, PGlite 시험에 새 함수 적용.
+- 검증: blocks.test·tsc·test:changed 170/170, ocr_inspect_republish·ocr_check_merge PGlite 통과.
+- 남은 문제: 알려진 직접 쓰기 10곳, admin-users 복리후생 줄 고르기 R7 결함(대표 결정).
+
 ## 2026-12-01 Claude · #1171 B단계 판정 칸 쓰기 입구
 - 요청: 04·05·09·11 DB 쓰기 경로 통합(기존 DB 함수 우선, DB 변경은 격리 검증·승인 절차).
 - 변경: `supabase/migrations/20261201100000_job_judgment_write.sql`(판정 칸 단일 쓰기 함수) + setup/local/production_check 시험.
@@ -49,8 +54,3 @@
 - 변경: 코드·DB·권한·FK 변경 없음. #1171 댓글 3개(마감 보완·착수 조건·함수 본문 차이 반영)와 이 두 문서만.
 - 검증 [직접 확인]: 운영 지문(11-26)·격리 대조 run 46115985352·저장소 migration 대조, 실제 결함 0건, 함수 본문 5건은 주석 차이.
 - 남은 문제: 운영 최신 구조 지문·함수 본문 5건은 대표의 `ops-run-sql` 2회 실행 뒤 대조.
-## 2026-11-28 밤(추가) — 운영 설정 확인 마무리·#1172·#1177 병합(Claude)
-- 요청(Lee 11-28): Google 키 보안 검증 마무리, #1172 큐 종료·#1177 이미지 최적화 충돌 해결 후 병합·운영 검증.
-- 변경: #1172(Closes 지시 한 줄) 병합, #1177(카드 썸네일 작은 사본) master 병합 충돌(test-jobcard-integrity.mjs 두 검사 모두 유지) 해결·병합, `read-write-boundary-check.sql` 기대 트리거 11→10 정정.
-- 검증 [직접 확인]: 운영 번들 109개 Google 키 0건, business-search-compare 2건(run 46160905370·46160998861) 서버 키 오류 0, #1172·#1177 필수 검사·deploy-verify 통과.
-- 남은 문제: 대표 = Google Play 승인·#1173 결정·`jobi-ops` 확인. 외부 = 실제 공고 원문·수집원 후보·신규 사진·실제 기업 공고.

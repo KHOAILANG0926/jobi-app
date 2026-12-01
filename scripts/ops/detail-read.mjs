@@ -157,9 +157,9 @@ async function readJob(id) {
   if (CANDIDATES && !openError) {
     const rec = { content_hash: job.content_hash, ok: !findings.some((f) => f.sure), checked_at: new Date().toISOString(), base_url: BASE_URL,
       findings: findings.map(({ key, sure, device, detail }) => ({ key, sure, device, detail })) }
-    const w = await db.query(`update public.local_jobs set ocr_check = coalesce(ocr_check, '{}'::jsonb) || jsonb_build_object('screen_audit', $2::jsonb)
-      where id = $1 and public.job_inspect_content_hash(local_jobs) = $3`, [id, JSON.stringify(rec), job.content_hash])
-    if (w.rowCount !== 1) console.log(`sb-${id} 대조 중 공고 내용 변경: 다음 실행에서 다시`)
+    // 판정 칸 쓰기 입구(#1171 B단계) — 내용 지문이 읽을 때와 같을 때만 쓴다(돌려준 값 = 고친 행 수)
+    const w = await db.query('select public.job_judgment_write($1, $2::jsonb) as n', [id, JSON.stringify({ merge: { screen_audit: rec }, expect_content_hash: job.content_hash })])
+    if (w.rows[0]?.n !== 1) console.log(`sb-${id} 대조 중 공고 내용 변경: 다음 실행에서 다시`)
   }
   const sure = findings.filter((f) => f.sure).length
   console.log(`화면 대조 sb-${id}: ${sure ? `확정 오류 ${sure}` : '확정 오류 없음'}${findings.length - sure ? ` · 불명확 ${findings.length - sure}` : ''}`)
