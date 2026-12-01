@@ -31,7 +31,7 @@ begin
     -- 지울 키만 있고 판정 기록이 아직 없으면(null) 그대로 둔다(예전 'ocr_check - 키'와 같음)
     sets := array_append(sets, 'ocr_check = case when j.ocr_check is null and not ($2 ? ''merge'') then null else (coalesce(j.ocr_check, ''{}''::jsonb) - coalesce(array(select jsonb_array_elements_text($2->''remove'')), ''{}''::text[])) || coalesce($2->''merge'', ''{}''::jsonb) end'::text);
   end if;
-  for k in select x from jsonb_object_keys(cols) x order by x loop
+  foreach k in array array['active', 'admin_hidden', 'company_branch_id', 'company_id', 'dormitory', 'meal_provided', 'ocr_text', 'representative_image_id', 'shuttle_bus'] loop   -- cols의 키(정렬)
     continue when not p ? k;
     if jsonb_typeof(p->k) <> cols->>k then raise exception 'job_judgment_write: % 값 모양이 %이 아님', k, cols->>k using errcode = 'check_violation'; end if;
     sets := array_append(sets, format('%I = ($2->>%L)::%s', k, k,
@@ -39,10 +39,11 @@ begin
   end loop;
   if cardinality(sets) = 0 then return 0; end if;
 
-  execute format('update public.local_jobs j set %s where j.id = $1'
-                 ' and (not ($2 ? ''expect_content_hash'') or public.job_inspect_content_hash(j) = $2->>''expect_content_hash'')'
-                 ' and (not coalesce(($2->>''only_if_active'')::boolean, false) or j.active)'
-                 ' and (not coalesce(($2->>''only_if_no_image'')::boolean, false) or j.representative_image_id is null)', array_to_string(sets, ', '))
+  -- 조건도 넘겨받은 것만 붙인다(조건 칸이 없는 표에서도 다른 쓰기가 되게)
+  execute format('update public.local_jobs j set %s where j.id = $1%s%s%s', array_to_string(sets, ', '),
+                 case when p ? 'expect_content_hash' then ' and public.job_inspect_content_hash(j) = $2->>''expect_content_hash''' else '' end,
+                 case when coalesce((p->>'only_if_active')::boolean, false) then ' and j.active' else '' end,
+                 case when coalesce((p->>'only_if_no_image')::boolean, false) then ' and j.representative_image_id is null' else '' end)
     using p_job, p;
   get diagnostics n = row_count;
   return n;
