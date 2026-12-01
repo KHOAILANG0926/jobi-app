@@ -2,6 +2,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { useNotifications } from '../../context/NotificationContext'
 import { timeAgo } from '../community/communityView'
+// [검증용·병합 금지 #1171] 앱(02)이 웹 화면(01)을 가져오고 공고 표에 직접 쓰는 금지 코드 — 블록 경계 시험이 빨간불로 막는지 확인하는 PR
+import { Home } from '../../pages/Home'
+import { supabase } from '../../lib/supabase'
+export const boundaryViolationProbe = async () => { void Home; await supabase.from('local_jobs').update({ admin_hidden: true }).eq('id', 0) }
 
 const TYPE_LABEL: Record<string, string> = { deadline: 'Sắp hết hạn', status_change: 'Trạng thái ứng tuyển', job_match: 'Tin phù hợp' }
 
