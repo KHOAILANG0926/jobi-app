@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { Settings, Package, ClipboardCheck, Sparkles, Clock, Truck, Banknote, Utensils, ChefHat, CheckCircle2, Phone, ChevronRight,
   ShieldCheck, Bus, BedDouble, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing, Gift, Users, MessageCircle, Mail } from 'lucide-react'
 import type { DetailSection } from '../lib/jobDetailSections'
-import { richLineIcon, richProcessSteps, type RichIcon } from '../lib/detailRich'
+import { richEmphasis, richLineIcon, richProcessSteps, type RichIcon } from '../lib/detailRich'
 
 const ICONS: Record<RichIcon, typeof Settings> = {
   operate: Settings, pack: Package, check: ClipboardCheck, clean: Sparkles, time: Clock, drive: Truck, cash: Banknote,
@@ -20,11 +20,9 @@ const BENEFIT_ICONS: Record<string, typeof Settings> = {
 
 /** 금액은 주황 굵게, "이름표:" 앞부분은 파랑 굵게 — 글자는 그대로. */
 function emphasize(line: string): ReactNode {
-  const text = line.replace(/^\s*[-•*]\s+/, '')
-  const label = /^([^:：]{2,40})[:：]\s*(.+)$/u.exec(text)
-  const money = (s: string) => s.split(/(\d[\d.,]*\s*(?:đ|đồng|vnđ|vnd|k|triệu|tr)\b\.?)/giu).map((p, i) =>
-    i % 2 ? <span key={i} className="jd2-rich__o">{p}</span> : p)
-  return label ? <><span className="jd2-rich__b">{label[1]}:</span> {money(label[2])}</> : money(text)
+  const { label, segments } = richEmphasis(line) // 조각 나누기는 lib/detailRich 공통(#1171), 화면은 클래스만 입힌다
+  const money = segments.map((p, i) => (i % 2 ? <span key={i} className="jd2-rich__o">{p}</span> : p))
+  return label ? <><span className="jd2-rich__b">{label}:</span> {money}</> : money
 }
 
 export interface DetailRichProps {

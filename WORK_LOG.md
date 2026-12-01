@@ -1,3 +1,8 @@
+## 2026-12-01 — #1171 상세요강 강조 로직 웹·앱 통합(Claude)
+- 요청(Lee 12-01): `DetailRich.emphasize` 중복 제거, 기존 화면 유지·공통 로직만 통합, 필수 검사 뒤 Preview 승인 링크.
+- 변경: `src/lib/detailRich.ts`에 `richEmphasis`(글머리 제거·이름표 분리·금액 조각) + 시험, `src/components/DetailRich.tsx`·`src/app/detail/DetailRich.tsx`는 클래스만 입혀 렌더(각자 jd2-rich·app-rich 그대로).
+- 검증 [직접 확인]: 옛/새 렌더 HTML 18개 경우 동일, tsc·build, test:changed 168/168, detailRich·layers·boundary 시험 통과.
+- 남은 문제: 앱 화면 파일이라 대표 Preview 확인·현재 커밋 Approve 뒤 병합.
 ## 2026-11-30 밤(3) — #1171 블록 경계 2차: 급여 해석 분리·상대 시간 통합(Claude)
 - 요청(Lee 11-30): 12블록 실제 코드 전수 대조, 크롤링 보호 밖 개선 코드 즉시 수정·검사·병합.
 - 변경: `src/lib/salaryParse.ts`(recommendStorage에서 급여 해석·급여순 묶기 그대로 이동, recommendStorage는 다시 내보냄), homeMapFilters·jobSearch가 salaryParse 사용, `src/lib/timeAgo.ts`+시험(웹 Community·CommunityPostDetail·NotificationBell·앱 communityView 4벌 통합), lib-roles.md 재생성, blocks.md 반영.
@@ -43,10 +48,4 @@
 - 변경: #1179(jobRoles — roleCodes·대표 직무, 검색·필터·칩·지도 요약) 병합 / #1180(cardPhoto 선택 ①→④·managedPhoto, manifest v2, 무결성 시험, 깨진 그림 확인, JobDetail 잠금 해시) / #1182(representative_image_id migration+시험+production_check) — 대표 Approve 대기.
 - 검증 [직접 확인]: 공개 공고 30건 변경 전·후 비교 27건 그대로·3건 변경(6337·5994·5368), 운영 검색 4개 필터 결과·중복 없음, 로컬 PG16 migration·local·production_check 통과, 로컬 화면 PC·모바일 상세 ④ 그림 확인.
 - 남은 것: #1180·#1182 Approve, #1181을 v2 형식으로, 배정 단계·AI 표시·840장 등록(대표 승인·이미지 제작 후).
-
-## 2026-11-27 낮 — Muaban·Chợ Tốt 읽기 시험·#921·#886 안 A 대조(Claude)
-- 요청(Lee 11-27): Muaban 실제 읽기 시험, Chợ Tốt 병행, #921·#1071·#701 잔여, #886 안 A, #728 대조. 로그인 키 제공 안 함 확정.
-- 변경: #1146·#1150·#1152·#1153·#1154(Muaban 읽기 시험 — 기존 crawl-chotot-probe.yml에 source 선택, 차단 오판·공고 객체·contact 칸 보정), #1149(#921 직무 이름 중간 Full Time 유지·근무기간 Khác가 근무 형태를 가리지 않음), #1119 종료·#916 종료.
-- 검증 [직접 확인]: Muaban 실행 45949852814(목록 20건·상세 200·연락처 칸 없음)·Chợ Tốt 45946873966(전화 가려짐), 격리 시험 113개 통과, #921 운영 서버 글자 확인, #5342·#5437·#5368 공개 200·sitemap·검사표 문제 목록에 없음.
-- 남은 것: #1071 슬롯 10 판정(10:40 UTC), 고용주·구직자 계정, Facebook 계정 보안 확인, 정기 DB 저장 재개(정상화 뒤).
 
