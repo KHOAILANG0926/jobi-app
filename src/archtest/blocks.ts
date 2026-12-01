@@ -124,10 +124,7 @@ export const SERVER_JOB_WRITE_TOOLING: Record<string, string> = {
 }
 // ③ 남은 직접 쓰기(해소 조건과 추적 번호). 해소되면 지운다(시험이 지우게 강제).
 export const KNOWN_SERVER_JOB_WRITERS: Record<string, string> = {
-  'scripts/ocr/ai-classify.mjs': '복리후생 칸(내용)과 benefits_ai 기록(판정)을 한 문장으로 씀 — 해소: 내용 칸은 ingest_job, 기록은 job_judgment_write로 한 트랜잭션에서 (#1171)',
-  'scripts/ocr/detail-fill.mjs': '근무시간·상세요강(내용)과 detail_fill 기록(행 원문으로 계산한 해시) — 해소: 내용 칸은 ingest_job, 기록은 job_judgment_write (#1171)',
-  'scripts/ocr/assign-image.mjs': '대표 사진 번호를 비어 있을 때만 씀 — 해소: 조건부 내용 쓰기를 ingest_job으로 (#1171)',
-  'scripts/ops/company-code-assign.mjs': '회사 코드·지점 번호(내용) — 해소: ingest_job update_fields로 (#1171)',
+  'scripts/ocr/detail-fill.mjs': '근무시간·상세요강(내용)과 detail_fill 기록 — 원문 없는 직접 등록 공고도 고쳐 원문 필수인 ingest_job에 못 넣음. 해소: 원문 없는 공고의 상세요강 쓰기 입구 결정 뒤 (#1171)',
   'api/_lib/admin-users.js': '관리자 복리후생 줄 고르기가 서버 키로 ocr_check를 씀 — DB 규칙 R7(판정 칸은 DB 소유자만)에 막히는 기존 결함, 해소: 대표 결정 뒤 (#1171)',
   'crawler/crawl_topcv.py': '검증 저장 뒤 숨김(admin_hidden) — 해소: job_judgment_write 호출로 (#1171, 수집기 PR 따로)',
   'crawler/ingest_gateway.py': '보류함 복구 등록 뒤 숨김(admin_hidden·active) — 해소: job_judgment_write 호출로 (#1171, 수집기 PR 따로)',

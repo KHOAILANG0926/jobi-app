@@ -65,12 +65,10 @@ try {
              on conflict (job_id, field, evidence) do update set model = excluded.model, status = excluded.status, created_at = now()`,
             [job.id, b.code, b.evidence, roles.size >= 2 ? 'multi_role' : null, MODEL, applied ? 'applied_by_rule' : 'suggested'])
         }
-        const sets = flags.map((c) => `${FLAG[c]} = true`)
-        await client.query(
-          `update public.local_jobs set ${sets.length ? sets.join(', ') + ',' : ''}
-             ocr_check = coalesce(ocr_check, '{}'::jsonb) || jsonb_build_object('benefits_ai', jsonb_build_object('hash', $2::text, 'model', $3::text, 'found', $4::jsonb, 'applied', $5::jsonb, 'checked_at', now()))
-           where id = $1`,
-          [job.id, hash, MODEL, JSON.stringify(g.benefits), JSON.stringify(flags)])
+        // AI 복리후생 판정 칸과 판정 기록을 한 문장으로 — 판정 칸 쓰기 입구(#1171 B단계)
+        await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({
+          ...Object.fromEntries(flags.map((c) => [FLAG[c], true])),
+          merge: { benefits_ai: { hash, model: MODEL, found: g.benefits, applied: flags, checked_at: new Date().toISOString() } } })])
         benefits += g.benefits.length
       }
       console.log(`#${job.id} 칸 ${g.kinds.length}줄 · 복리후생 ${needBenefits ? g.benefits.map((b) => b.code).join(',') || '없음' : '(그대로)'}`)

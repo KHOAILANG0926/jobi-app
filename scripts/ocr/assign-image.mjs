@@ -33,8 +33,8 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     }
     if (dryRun) { usage.set(id, (usage.get(id) ?? 0) + 1); planned++; log(`[dry-run] #${j.id} 배정 예정: ${id}`); continue }
     // 이미 다른 실행이 정했으면(null 아님) 덮어쓰지 않는다.
-    const w = await client.query('update public.local_jobs set representative_image_id = $2 where id = $1 and representative_image_id is null', [j.id, id])
-    if (w.rowCount) { usage.set(id, (usage.get(id) ?? 0) + 1); set++; log(`#${j.id} 대표 이미지 배정: ${id}`) } else missed++
+    const w = await client.query('select public.job_judgment_write($1, $2::jsonb) as n', [j.id, JSON.stringify({ representative_image_id: id, only_if_no_image: true })])   // 기계 배정 칸 쓰기 입구(#1171 B단계)
+    if (w.rows[0]?.n) { usage.set(id, (usage.get(id) ?? 0) + 1); set++; log(`#${j.id} 대표 이미지 배정: ${id}`) } else missed++
   }
   const shortageText = [...shortage].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}건`).join(', ')
   if (dryRun) {
