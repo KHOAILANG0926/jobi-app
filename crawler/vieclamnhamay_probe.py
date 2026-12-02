@@ -1,0 +1,134 @@
+"""
+Việc Làm Nhà Máy(vieclamnhamay.vn) 현재 모집 공고 읽기 시험 — DB 저장 없음(Lee 2026-12-02 4번 수집원 실증, chotot_probe·muaban_probe 방식 그대로).
+
+확인할 것: VPS(베트남 IP)에서 로그인 없이 현재 모집 중 공고 상세에 전화번호·Zalo가 가림 없이 보이는가.
+대상: 보고된 4건(HYC 설비 직원·Johan CNC 작업자·Unilever 기계 조작원·SPANG 금형 작업자) + 박닌·박장 공고.
+요청은 최대 10번(첫 화면 1 + 목록 최대 2 + 상세 최대 7), 사이 2~4초. 차단 문구가 보이면 바로 멈춘다(우회 금지).
+출력은 요약만 — 번호는 끝 3자리만, 연락처 원문·로그인 정보 없음. 키 없음.
+"""
+
+import html as htmllib
+import random
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+BASE = "https://vieclamnhamay.vn"
+TARGET_WORDS = ("hyc", "johan", "unilever", "spang")
+REGION_WORDS = ("bac-ninh", "bac-giang", "bắc ninh", "bắc giang")
+WARN = re.compile(r"tạm khóa|bị khóa|vượt quá giới hạn|quá nhiều lượt|captcha|just a moment|access denied|cloudflare", re.I)
+PHONE = re.compile(r"(?<!\d)(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?!\d)")
+MASKED = re.compile(r"(?<!\d)0\d{2,4}[\s.\-]?(?:[x*•]{2,}|\.{3,})", re.I)
+DEADLINE = re.compile(r"(hạn nộp|hết hạn|ngày hết hạn|hạn chót)[^<\n]{0,40}", re.I)
+MAX_REQUESTS = 10
+_count = 0
+
+
+def get(url: str) -> tuple[int, str]:
+    global _count
+    _count += 1
+    if _count > MAX_REQUESTS:
+        return -1, "request cap"
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "vi-VN,vi;q=0.9"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")[:2000]
+    except Exception as e:  # noqa: BLE001 — 시험: 원인만 출력
+        return 0, f"{type(e).__name__}: {e}"
+
+
+def blocked(status: int, text: str) -> str:
+    if status in (403, 429, 503):
+        return str(status)
+    m = WARN.search(text[:5000])
+    return m.group(0) if m and "<a " not in text[:20000] else ""
+
+
+def visible_text(page: str) -> str:
+    page = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", page)
+    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"(?s)<[^>]+>", " ", page)))
+
+
+def links(page: str) -> list[str]:
+    out = []
+    for href in re.findall(r'href="([^"#]+)"', page):
+        u = urllib.parse.urljoin(BASE + "/", htmllib.unescape(href))
+        if urllib.parse.urlparse(u).netloc.endswith("vieclamnhamay.vn") and u not in out:
+            out.append(u)
+    return out
+
+
+def tail3(p: str) -> str:
+    d = re.sub(r"\D", "", p)
+    return "…" + d[-3:]
+
+
+def contact_summary(page: str) -> dict:
+    text = visible_text(page)
+    tel = sorted({tail3(t) for t in re.findall(r'href="tel:([^"]+)"', page)})
+    zalo = len(re.findall(r'href="https?://(?:zalo\.me|chat\.zalo\.me)/[^"]+"', page))
+    phones = sorted({tail3(p) for p in PHONE.findall(text)})
+    masked = len(MASKED.findall(text))
+    dl = DEADLINE.search(text)
+    title = re.search(r"(?is)<title>(.*?)</title>", page)
+    return {"title": (htmllib.unescape(title.group(1)).strip() if title else "")[:90], "phones": phones, "tel_links": tel,
+            "zalo_links": zalo, "masked": masked, "deadline": (dl.group(0)[:60] if dl else "표시 없음"),
+            "login_hint": bool(re.search(r"đăng nhập để (xem|liên hệ)|xem số điện thoại", text, re.I))}
+
+
+def pick_details(urls: list[str]) -> list[str]:
+    def score(u: str) -> int:
+        lu = u.lower()
+        return (2 if any(w in lu for w in TARGET_WORDS) else 0) + (1 if any(w in lu for w in REGION_WORDS) else 0)
+    detailish = [u for u in urls if re.search(r"/(viec-lam|tuyen-dung|job|tin)[^?]*[-/]\w*\d", u.lower())]
+    return sorted(detailish, key=score, reverse=True)
+
+
+def main() -> int:
+    status, home = get(BASE + "/")
+    print(f"== 첫 화면 {BASE}/ → HTTP {status}, {len(home)}자")
+    why = blocked(status, home)
+    if why or status != 200:
+        print(f"!! 접근 제한·실패({why or status}) — 우회하지 않고 멈춤")
+        return 2
+    urls = links(home)
+    for lst in [u for u in urls if any(w in u.lower() for w in ("bac-ninh", "bac-giang"))][:2]:
+        time.sleep(random.uniform(2, 4))
+        s, pg = get(lst)
+        print(f"== 목록 {lst} → HTTP {s}")
+        if blocked(s, pg):
+            print("!! 목록 접근 제한 — 멈춤")
+            return 2
+        urls += [u for u in links(pg) if u not in urls]
+    details = pick_details(urls)
+    print(f"== 상세 후보 {len(details)}개(대상 4건 이름·박닌·박장 우선)")
+    checked = exposed = 0
+    for u in details:
+        if _count >= MAX_REQUESTS:
+            break
+        time.sleep(random.uniform(2, 4))
+        s, pg = get(u)
+        if blocked(s, pg):
+            print(f"!! 상세 접근 제한({s}) — 멈춤")
+            break
+        if s != 200:
+            print(f"   {u} → HTTP {s}")
+            continue
+        c = contact_summary(pg)
+        checked += 1
+        open_contact = bool(c["phones"] or c["tel_links"] or c["zalo_links"]) and not c["masked"]
+        exposed += 1 if open_contact else 0
+        print(f"   [{checked}] {c['title']} | {u}\n       마감 {c['deadline']} | 본문 번호 {len(c['phones'])}개 {c['phones']} | tel 링크 {c['tel_links']} | "
+              f"Zalo 링크 {c['zalo_links']}개 | 가린 번호 {c['masked']}개 | 로그인 유도 {c['login_hint']} → {'가림 없이 노출' if open_contact else '노출 안 됨/가림'}")
+    print(f"== 요약: 상세 {checked}건 확인 | 가림 없이 연락처 노출 {exposed}건 | 요청 {_count}회")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
