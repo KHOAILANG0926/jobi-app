@@ -17,6 +17,10 @@ on:
         type: choice
         default: 'off'
         options: ['off', 'dry-run', 'apply']
+      assign_exclude:
+        description: '대표 이미지 배정에서 뺄 공고 번호(쉼표로 구분, 예: 4982) — assign_images를 고른 실행에서만 쓰며 기존 보호 공고를 지정한다(숫자·쉼표 외 입력은 실행이 멈춤)'
+        type: string
+        default: ''
   # 2026-11-01 Lee "공고 하나를 빨리": 공고를 저장하는 작업이 끝나면 30분을 기다리지 않고 바로 처리한다.
   # (30분 예약 실행은 놓친 공고를 위한 예비로 남긴다.)
   workflow_run:
@@ -166,6 +170,7 @@ jobs:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       AUTO_ALL_JOBS: '1'
       ASSIGN_DRY_RUN: ${{ inputs.assign_images == 'dry-run' && '1' || '' }}
+      ASSIGN_EXCLUDE: ${{ inputs.assign_exclude }}   # env로만 넘겨 스크립트가 숫자·쉼표만 받게 검사한다(셸에 직접 끼워 넣지 않음)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

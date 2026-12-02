@@ -1,4 +1,4 @@
-import { assignRepresentativeImages } from '../scripts/ocr/assign-image.mjs'
+import { assignRepresentativeImages, parseExclude } from '../scripts/ocr/assign-image.mjs'
 
 // 대표 이미지 고정 배정 실행기 시험(2026-11-27 Lee): 새 공고에 같은 단계 후보 중 가장 적게 쓰인 이미지를 순서대로 배정하고, 한 번 정해진 번호는 이미지가 추가돼도 바뀌지 않는다.
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
@@ -13,7 +13,7 @@ function fakeClient(rows: Row[]) {
         for (const r of rows) if (r.representative_image_id) counts.set(r.representative_image_id, (counts.get(r.representative_image_id) ?? 0) + 1)
         return { rows: [...counts].map(([id, n]) => ({ id, n })) }
       }
-      if (sql.includes('select id, title')) return { rows: rows.filter((r) => !r.representative_image_id) }
+      if (sql.includes('select id, title')) { const ex = ((params[0] as number[] | undefined) ?? []); return { rows: rows.filter((r) => !r.representative_image_id && !ex.includes(r.id)) } }
       if (sql.includes('public.job_judgment_write')) {   // 기계 배정 칸 쓰기 입구(#1171 B단계) — 비어 있을 때만(only_if_no_image)
         const p = JSON.parse(String(params[1])) as { representative_image_id: string; only_if_no_image: boolean }
         const row = rows.find((r) => r.id === params[0] && (!p.only_if_no_image || !r.representative_image_id))
@@ -70,4 +70,15 @@ eq(dryPhoto.ownPhoto, 1, 'dry-run counts targets that already have their own pho
 eq(dryLog.some((l) => l.includes('업종/환경/직무') && l.includes('van_phong/-/4110 1건')), true, 'dry-run shows shortage by category/env/role code')
 const real = await assignRepresentativeImages(fakeClient([guard(21), guard(22), other(23)]), { manifest, log: quiet })
 eq(real.assigned, dry.planned, 'dry-run plan equals what a real run assigns')
-console.log('assign-image: sequential, fixed, add-safe and dry-run assignment checks passed')
+// 제외 지정(대표 2026-12-02): 지정한 공고는 대상에서 빠지고(쓰기·예정 모두 없음) 나머지는 같은 규칙으로 배정된다. 번호는 코드가 아니라 실행 입력으로만 받는다.
+eq(parseExclude(''), [], 'empty exclude'); eq(parseExclude(' 4982 , 5157,4982 '), [4982, 5157], 'exclude list parsed and deduplicated')
+for (const bad of ['4982;drop', '4982,', 'abc', '49 82']) { let threw = false; try { parseExclude(bad) } catch { threw = true } eq(threw, true, 'bad exclude input stops the run: ' + bad) }
+const exRows = [guard(41), guard(42), guard(43)]
+const exClient = fakeClient(exRows)
+const exLog: string[] = []
+const exDry = await assignRepresentativeImages(exClient, { manifest, log: (l: string) => exLog.push(l), dryRun: true, exclude: [42] })
+eq([exDry.targets, exDry.planned], [2, 2], 'excluded job is not a target in dry-run')
+eq(exLog.some((l) => l.includes('제외 지정 1건') && l.includes('#42')), true, 'dry-run lists the excluded job numbers')
+await assignRepresentativeImages(exClient, { manifest, log: quiet, exclude: [42] })
+eq(exRows.map((r) => r.representative_image_id), ['g-guard-001', null, 'g-guard-002'], 'excluded job keeps an empty image id, others are assigned as usual')
+console.log('assign-image: sequential, fixed, add-safe, dry-run and exclude assignment checks passed')
