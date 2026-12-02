@@ -31,7 +31,7 @@ export default function BrandDetailScreen() {
       </header>
       {!model && (brandsLoading
         ? <p className="app-state" role="status">Đang tải…</p>
-        : <div className="app-state"><p>Không tìm thấy thương hiệu này.</p><Link className="app-btn app-btn--primary" to="/danh-sach/thuong-hieu">Xem thương hiệu khác</Link></div>)}
+        : <div className="app-state"><p>Không tìm thấy thương hiệu này.</p><Link className="app-btn app-btn--primary" to="/thuong-hieu">Xem thương hiệu khác</Link></div>)}
       {model && (
         <>
           <section className="app-brandhead" aria-label="Thông tin thương hiệu">

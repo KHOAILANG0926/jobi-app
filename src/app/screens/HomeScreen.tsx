@@ -98,7 +98,7 @@ export default function HomeScreen() {
       <HotAreas jobs={jobs} loading={jobsLoading} />
       {brandTiles.length > 0 && (
         <section className="app-section" aria-label="Thương hiệu tuyển dụng">
-          <div className="app-section__head"><h2>Thương hiệu tuyển dụng</h2><Link to="/danh-sach/thuong-hieu">Xem tất cả<ChevronRight size={14} aria-hidden /></Link></div>
+          <div className="app-section__head"><h2>Thương hiệu tuyển dụng</h2><Link to="/thuong-hieu">Xem tất cả<ChevronRight size={14} aria-hidden /></Link></div>
           <div className="app-brands">
             {brandTiles.map((b) => {
               const logo = brandImageUrl(b)
