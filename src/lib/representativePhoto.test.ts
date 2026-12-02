@@ -1,4 +1,5 @@
-import { assignManagedId, managedCandidates, photoManifestData, jobPhotoInputs, photoCategory, jobPhotoUrl, industryPhotoUrl, managedPhoto, managedPhotoKind, isAiPhoto, photoEnvironment } from './cardPhoto.ts'
+import { assignManagedId, photoManifestData, jobPhotoInputs, photoCategory, jobPhotoUrl, industryPhotoUrl, managedPhoto, managedPhotoKind, isAiPhoto, photoEnvironment } from './cardPhoto.ts'
+import { managedCandidates } from './cardPhoto.ts'   // 환경 일반(A-2) 시험용 — 기존 import 줄은 그대로 둠
 import { detailLook } from './albamonTemplate.ts'
 import { jobRoleInfo } from './jobRoles.ts'
 import { rowToJob } from './jobRows.ts'
@@ -97,4 +98,5 @@ eq(ids(managedCandidates(a2b, 'dich_vu', '4221', 'nha_hang')), ['am-general-rest
 // 고정 배정은 같은 단계 후보 중 가장 적게 쓰인 것, 이미 배정된 번호는 호출자가 건드리지 않는다
 eq(assignManagedId(a2b, new Map([['dv-general-cafe', 3]]), 'dich_vu', '4221', 'cafe'), 'dv-general-cafe', 'assignment uses the environment-general candidate')
 eq(assignManagedId(a2, new Map(), 'dich_vu', '4221', null), null, 'no candidate without environment → no assignment (neutral photo shown)')
-console.log('representativePhoto: role-first selection and environment-general (A-2) checks passed')
+console.log('representativePhoto: environment-general (A-2) checks passed')
+console.log('representativePhoto: role-first selection checks passed')
