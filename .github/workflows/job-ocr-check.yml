@@ -12,6 +12,11 @@ on:
         description: '기준 시각 이전 공고도 상세 채우기·AI 판정·업종을 한 번 다시 (Lee 2026-11-08·11-12, KDA 제외, 검사표는 읽기 전용)'
         type: boolean
         default: false
+      assign_images:
+        description: '대표 이미지 배정만 따로(대표 2026-12-02, 다른 단계는 안 돌림): dry-run = 대상·결과만 출력(쓰기 없음) / apply = 기준 시각 이전 공고 포함 비어 있는 공고에만 한 번 배정(이미 배정된 번호·공고 자체 사진·KDA 기준 틀은 안 바꿈, apply는 dry-run 결과를 대표가 승인한 뒤에만)'
+        type: choice
+        default: 'off'
+        options: ['off', 'dry-run', 'apply']
   # 2026-11-01 Lee "공고 하나를 빨리": 공고를 저장하는 작업이 끝나면 30분을 기다리지 않고 바로 처리한다.
   # (30분 예약 실행은 놓친 공고를 위한 예비로 남긴다.)
   workflow_run:
@@ -53,6 +58,7 @@ concurrency:
 
 jobs:
   ocr:
+    if: ${{ !inputs.assign_images || inputs.assign_images == 'off' }}   # assign_images를 고른 수동 실행에서는 아래 assign 잡만 돈다
     environment: ops-keys  # S4: 운영 열쇠는 master에서만 받는 환경(브랜치·PR 코드에는 안 줌)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -149,3 +155,22 @@ jobs:
           body="새 공고 처리(사진 글자·급여·상세 채우기·검사) 중 한 단계가 실패했습니다. 이미 공개된 공고는 그대로입니다. 실행 기록: $RUN_URL"
           num=$(gh issue list --repo "$REPO" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$num" ]; then gh issue comment "$num" --repo "$REPO" --body "$body"; else gh issue create --repo "$REPO" --title "$title" --body "$body"; fi
+  # 대표 이미지 일괄 배정(대표 2026-12-02 "기존 미배정 공고의 일괄 배정은 dry-run으로 대상과 결과를 확인하고 승인 요청"): 기존 배정 실행기(assign-image.mjs)를 그대로 부른다.
+  # AUTO_ALL_JOBS=1이라 기준 시각 이전 공고도 대상(KDA 기준 틀 제외), 쓰기는 기계 배정 입구(job_judgment_write, only_if_no_image)만 — 이미 배정된 번호는 안 바꾼다.
+  assign:
+    if: ${{ inputs.assign_images == 'dry-run' || inputs.assign_images == 'apply' }}
+    environment: ops-keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      AUTO_ALL_JOBS: '1'
+      ASSIGN_DRY_RUN: ${{ inputs.assign_images == 'dry-run' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save pg@8
+      - name: 대표 이미지 배정 (${{ inputs.assign_images }})
+        run: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/assign-image.mjs
