@@ -63,6 +63,8 @@ body {
 .app-searchbox input::-webkit-search-cancel-button, .app-searchbox input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
 .app-search-field { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; margin: 0 0 12px; border-radius: 14px; background: var(--app-soft); color: var(--app-muted); }
 .app-search-field input { flex: 1; border: 0; background: transparent; font: inherit; font-size: 15px; outline: none; color: var(--app-text); }
+/* 지역 시트 검색창 안 "Bản đồ" 링크(V3 '지역 검색 + 지도 버튼'): 시트를 닫고 앱 지도 화면으로 간다. */
+.app-search-field__map { flex: none; border: 0; background: transparent; padding: 6px 0 6px 8px; font: inherit; font-size: 13px; font-weight: 700; color: var(--app-primary); cursor: pointer; }
 
 /* 칩 */
 .app-chip-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px var(--app-gutter); scrollbar-width: none; }

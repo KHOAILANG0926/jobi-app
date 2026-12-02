@@ -8,7 +8,7 @@ export const SEEKER_TABS: readonly AppTab[] = [
   { key: 'recommend', label: 'Gợi ý', to: '/goi-y', icon: 'sparkles' },
   { key: 'map', label: 'Bản đồ', to: '/ban-do', icon: 'map' },
   { key: 'community', label: 'Cộng đồng', to: '/cong-dong', icon: 'community' },
-  { key: 'me', label: 'Của tôi', to: '/ho-so', icon: 'user' },
+  { key: 'me', label: 'Cá nhân', to: '/ho-so', icon: 'user' },   // V3 하단 탭 이름(대표 확정 5개의 이름) — 마이 화면 머리글은 V3도 "Của tôi"
 ]
 
 export const EMPLOYER_TABS: readonly AppTab[] = [
