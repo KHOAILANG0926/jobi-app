@@ -10,6 +10,7 @@ import { imageTool, parseLooseName, publishBundle, register } from '../scripts/i
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
 eq(parseLooseName('ordering_noodle_restaurant_7.PNG'), { role: 'ordering_noodle', environment: 'restaurant' }, '긴 직무 이름 우선')
 eq(parseLooseName('cooking-pho 3.jpg'), { role: 'cooking', environment: 'pho' }, '구분자 정리')
+eq(parseLooseName('general_cafe_3.png'), { role: 'general', environment: 'cafe' }, '환경 일반 이름(직무 미지정)')
 eq(parseLooseName('random_photo.png'), undefined, '모르는 이름')
 
 if (!imageTool()) { console.log('register-images: 이름 해석만 확인(ImageMagick 없는 환경 — 최적화·등록 시험 건너뜀)'); process.exit(0) }
@@ -74,5 +75,14 @@ try {
   await assignRepresentativeImages(fake, { manifest: newManifest, log: () => {} })
   if (upd.length !== 2 || !upd.every(([, id]) => id.startsWith('cooking_pho_')) || !upd.some(([, id]) => mine.some((i: { id: string }) => i.id === id))) throw new Error('방금 등록한 사진이 배정되지 않음 ' + JSON.stringify(upd))
   eq(jobs[2].representative_image_id, 'cooking_pho_001_old', '이미 배정된 공고는 그대로')
+  // 환경 일반 사진(직무 미지정, 대표 2026-12-02 A-2): 직무 없이 환경으로 업종을 정해 같은 방식으로 등록된다.
+  const src2 = mkdtempSync(join(tmpdir(), 'reg-src2-'))
+  try {
+    execFileSync(tool, ['-size', '2400x1600', 'gradient:green-yellow', join(src2, 'general_cafe_1.jpg')])
+    const g = register(src2, { root, ai: true })
+    eq(g.added.length, 1, '환경 일반 사진 1건 등록')
+    const gm = JSON.parse(readFileSync(join(root, 'data', 'industry-photos', 'manifest.json'), 'utf8')).images.find((i: { id: string }) => i.id === g.added[0])
+    eq([gm.env, gm.roles, gm.group], ['cafe', [], 'am_thuc_do_uong'], '환경 일반 사진: 직무 없음·환경 cafe·업종은 환경으로 정함')
+  } finally { rmSync(src2, { recursive: true, force: true }) }
 } finally { rmSync(root, { recursive: true, force: true }); rmSync(src, { recursive: true, force: true }) }
 console.log('register-images ok')
