@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { X } from 'lucide-react'
+import { ImagePlus, X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
 import { ALL_CATEGORIES, CATEGORY_LABELS } from '../../data/categories'
 import { JOB_DURATION_OPTIONS } from '../../data/jobDuration'
@@ -259,7 +259,11 @@ function PostJob({ userId }: { userId: string }) {
             <Field label="Môi trường làm việc"><textarea rows={2} value={form.environment} onChange={(e) => set('environment', e.target.value)} /></Field>
             <Field label="Quy trình tuyển dụng"><textarea rows={2} value={form.process} onChange={(e) => set('process', e.target.value)} /></Field>
             <Field label={`Ảnh (tối đa ${MAX_PHOTOS})`}>
-              <input type="file" accept="image/*" multiple disabled={photos.length >= MAX_PHOTOS} onChange={onPhotos} />
+              <label className={'app-upload' + (photos.length >= MAX_PHOTOS ? ' app-upload--off' : '')}>
+                <input type="file" accept="image/*" multiple disabled={photos.length >= MAX_PHOTOS} onChange={onPhotos} />
+                <ImagePlus size={26} aria-hidden />
+                <span>{photos.length >= MAX_PHOTOS ? `Đã đủ ${MAX_PHOTOS} ảnh` : 'Thêm ảnh'}</span>
+              </label>
               {photos.length > 0 && <div className="app-com__previews">{photos.map((p, i) => <span key={p.url}><img src={p.url} alt="" /><button type="button" aria-label="Xoá ảnh" onClick={() => { URL.revokeObjectURL(p.url); setPhotos((ps) => ps.filter((_, j) => j !== i)) }}><X size={14} aria-hidden /></button></span>)}</div>}
             </Field>
           </Section>

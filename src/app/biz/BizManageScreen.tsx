@@ -146,7 +146,7 @@ function Manage({ userId }: { userId: string }) {
                   <div className="app-v3-jm__acts">
                     <Link to={`/viec-lam/${job.id}`}>Xem tin</Link>
                     <button type="button" onClick={() => setView('ung-vien', job.id)}>Ứng viên</button>
-                    <button type="button" className={confirmId === job.id ? 'app-biz__danger' : ''} onClick={() => remove(job)}>{confirmId === job.id ? 'Xác nhận xoá' : 'Xoá tin'}</button>
+                    <button type="button" className={confirmId === job.id ? 'app-biz__danger' : ''} onClick={() => remove(job)}>{confirmId === job.id ? 'Xác nhận đóng' : 'Đóng tin'}</button>
                   </div>
                   {confirmId === job.id && <div style={{ textAlign: 'right', marginTop: 6 }}><button type="button" className="app-link-btn" onClick={() => setConfirmId(null)}>Huỷ</button></div>}
                 </li>

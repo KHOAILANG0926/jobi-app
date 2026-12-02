@@ -59,6 +59,8 @@ body {
 .app-pagebar__title { flex: 1; margin: 0; font-size: 18px; font-weight: 700; padding-left: 8px; }
 .app-searchbox { flex: 1; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px 0 14px; border-radius: 14px; background: var(--app-soft); color: var(--app-muted); min-width: 0; }
 .app-searchbox input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 15px; color: var(--app-text); outline: none; }
+/* type=search의 브라우저 기본 ✕를 숨긴다 — 직접 만든 ✕(Xóa từ khóa) 하나만 보이게(V3 검색창, 2026-12-02 운영 화면 대조에서 ✕ 2개 확인). */
+.app-searchbox input::-webkit-search-cancel-button, .app-searchbox input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
 .app-search-field { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; margin: 0 0 12px; border-radius: 14px; background: var(--app-soft); color: var(--app-muted); }
 .app-search-field input { flex: 1; border: 0; background: transparent; font: inherit; font-size: 15px; outline: none; color: var(--app-text); }
 
