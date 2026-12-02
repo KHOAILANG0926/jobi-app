@@ -67,7 +67,7 @@ try {
             `insert into public.job_ai_suggestions(job_id, field, value, evidence, role, model, status)
              values ($1, $2, 'true'::jsonb, $3, $4, $5, $6)
              on conflict (job_id, field, evidence) do update set model = excluded.model, status = excluded.status, created_at = now()
-             where public.job_ai_suggestions.model <> 'lee'`,   -- 대표가 고른 줄은 AI가 덮어쓰지 않는다(detail_line_kinds와 같은 원칙)
+             where public.job_ai_suggestions.model <> 'lee'`,   // 대표가 고른 줄은 AI가 덮어쓰지 않는다(detail_line_kinds와 같은 원칙)
             [job.id, b.code, b.evidence, roles.size >= 2 ? 'multi_role' : null, MODEL, applied ? 'applied_by_rule' : 'suggested'])
         }
         // AI 복리후생 판정 칸과 판정 기록을 한 문장으로 — 판정 칸 쓰기 입구(#1171 B단계)
