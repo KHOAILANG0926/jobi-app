@@ -64,3 +64,10 @@
 .app-wz .app-pj__map-hint { margin: 0; font-size: 12.5px; color: #6b7280; }
 .app-wz .app-pj__map-reset { border: 0; background: none; padding: 0; color: #d32f2f; font-weight: 600; font-size: 12.5px; }
 .app-wz .app-pj__map-box { width: 100%; border-radius: 12px; overflow: hidden; }
+
+/* 공고 등록 6단계 사진 칸(V3 d13: 점선 상자 + 아이콘 + 안내 글). 기본 파일 입력("Choose Files")은 화면 밖으로 두고 상자 전체를 누르게 한다. */
+.app-field .app-upload { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 96px; border: 1.5px dashed #c5cbd3; border-radius: 14px; background: #fff; color: #6b7280; font-size: 13px; font-weight: 400; cursor: pointer; }
+.app-field .app-upload input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.app-field .app-upload:focus-within { outline: 2px solid #e53935; outline-offset: 2px; }
+.app-field .app-upload--off { opacity: .6; cursor: not-allowed; }
+.app-field .app-upload--off input[type="file"] { cursor: not-allowed; }
