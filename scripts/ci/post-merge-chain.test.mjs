@@ -263,6 +263,7 @@ export const BOT_CASES = [
   ['정상: 맞는 세 검사만(scripts/ocr/**는 job-ocr-check에도 맞음)', ['scripts/ocr/a/b.mjs', 'src/pages/Home.tsx'], null, 0, ['job-rules-apply.yml', 'jobcard-integrity.yml', 'job-ocr-check.yml']],
   ['11-21 추가 대상: AI 판독기 파일 → ai-reader-calibration·job-ocr-check도 호출', ['scripts/ocr/ai-reader.mjs'], null, 0, ['job-rules-apply.yml', 'ai-reader-calibration.yml', 'job-ocr-check.yml']],
   ['11-21 추가 대상: 상세 채우기 코드 → job-ocr-check만', ['src/lib/jobDetailFill.ts'], null, 0, ['job-ocr-check.yml']],
+  ['신규 대표 이미지 등록(이미지 목록 변경) → job-ocr-check만: 미배정 공고 배정을 병합 직후 시작', ['data/industry-photos/manifest.json', 'public/images/industry/x/x_001.webp'], null, 0, ['job-ocr-check.yml']],
   ['무관 파일: 호출 없음', ['README.md'], null, 0, []],
   ['호출 실패: 오류 기록', ['crawler/occupation_classifier.py'], null, 1, /호출 실패/, { ghFail: 'occupation-r8-apply' }],
   ['push 없음', ['README.md'], () => 'name: x\non:\n  workflow_dispatch: {}\n', 1, /paths 목록 없음/],
