@@ -73,4 +73,29 @@ class _H(_hs.BaseHTTPRequestHandler):
 _srv = _hs.HTTPServer(("127.0.0.1", 0), _H); _th.Thread(target=_srv.serve_forever, daemon=True).start()
 eq(download_artifact(f"http://127.0.0.1:{_srv.server_port}/zip", "tok"), b"ZIPDATA", "artifact redirect followed without GitHub token")
 _srv.shutdown()
+# 실행 #15(46787869009) 회귀: OTP를 넣자마자 사이트가 스스로 제출해 화면이 넘어가면 다음 버튼 확인이
+# "Execution context was destroyed"로 끝났다 — 이것은 실패가 아니라 화면 전환이므로 enter_otp가 오류 없이 넘어가야 한다(브라우저 없는 가짜 화면).
+import asyncio as _aio
+from vieclam24h_login_probe import enter_otp, _navigated
+class _Loc:
+    def __init__(self, n=1, boom=False): self.n, self.boom = n, boom
+    @property
+    def first(self): return self
+    @property
+    def last(self): return self
+    async def count(self):
+        if self.boom: raise RuntimeError("Locator.count: Execution context was destroyed, most likely because of a navigation")
+        return self.n
+    async def click(self, timeout=0): pass
+    async def is_enabled(self): return True
+class _Kb:
+    async def type(self, text, delay=0): pass
+class _Page:
+    keyboard = _Kb()
+    def locator(self, sel, has_text=None): return _Loc(boom=sel.startswith("button"))
+    async def wait_for_timeout(self, ms): pass
+    async def wait_for_load_state(self, state, timeout=0): pass
+_aio.run(enter_otp(_Page(), "246813"))
+eq(_navigated(RuntimeError("Execution context was destroyed")), True, "navigation error recognised")
+eq(_navigated(RuntimeError("Timeout 5000ms exceeded")), False, "other errors still raise")
 print("vieclam24h_login_probe: login state / number redaction / before-after compare passed")
