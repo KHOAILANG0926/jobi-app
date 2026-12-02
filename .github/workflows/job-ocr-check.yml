@@ -36,6 +36,7 @@ on:
       - src/lib/logoLookup.ts
       - src/lib/companyPlaceSearch.ts
       - config/auto-processing-cutoff.json
+      - data/industry-photos/manifest.json   # 새 대표 이미지 등록(image-register) 병합 직후 — 이미지가 없어 미배정이던 공고에 고정 배정(assign-image.mjs)을 바로 시작한다(예약·다른 공고 변경을 기다리지 않음)
       - scripts/ops/job-inspect.mjs
       - scripts/ops/detail-read.mjs
       - scripts/ops/screen-collect.mjs

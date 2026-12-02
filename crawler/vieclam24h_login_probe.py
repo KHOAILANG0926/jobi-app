@@ -45,7 +45,14 @@ def classify_login_state(page_text: str) -> str:
 
 
 async def page_text(page) -> str:
-    return await page.evaluate("() => document.body ? document.body.textContent || '' : ''")
+    for _ in range(3):
+        try:
+            return await page.evaluate("() => document.body ? document.body.textContent || '' : ''")
+        except Exception as exc:  # noqa: BLE001 — 화면이 넘어가는 중이면 끝날 때까지 기다렸다 다시 읽는다
+            if not _navigated(exc):
+                raise
+            await _settle(page)
+    return ""
 
 
 STEP_STOP_MARKERS = ("nhập mã", "mã xác", "gửi mã", "mã otp", "captcha", "không chính xác", "không tồn tại", "chưa đăng ký")
@@ -219,18 +226,38 @@ async def wait_for_otp(sent_at: str, password: str, test: bool = False) -> str:
     return ""
 
 
+def _navigated(exc: Exception) -> bool:
+    """OTP를 넣자마자 사이트가 스스로 제출하고 화면을 바꾸면(실행 #15 46787869009) 옛 화면을 보던 호출이 이 오류로 끝난다 — 실패가 아니라 화면 전환."""
+    m = str(exc)
+    return "Execution context was destroyed" in m or "navigation" in m.lower() or "Target page, context or browser has been closed" in m
+
+
+async def _settle(page) -> None:
+    for state in ("load", "networkidle"):
+        try:
+            await page.wait_for_load_state(state, timeout=15000)
+        except Exception:  # noqa: BLE001 — 기다림 시간 초과는 그대로 다음 단계(판정)로
+            pass
+    await page.wait_for_timeout(2000)
+
+
 async def enter_otp(page, otp: str) -> None:
-    """OTP 칸(한 칸 또는 한 글자씩 여러 칸)에 입력하고 확인 버튼이 있으면 누른다."""
+    """OTP 칸(한 칸 또는 한 글자씩 여러 칸)에 입력하고, 사이트가 자동으로 넘어가지 않으면 확인 버튼을 누른다. 자동 화면 전환은 정상 흐름으로 기다린다."""
     boxes = page.locator("input:visible:not([type=password]):not([placeholder*='vị trí' i])")
     cand = page.locator("input[autocomplete='one-time-code']:visible, input[maxlength='1']:visible, input[maxlength='6']:visible, input[type=tel]:visible, input[type=number]:visible").first
     target = cand if await cand.count() else boxes.last
     await target.click(timeout=5000)
-    await page.keyboard.type(otp, delay=150)
-    await page.wait_for_timeout(1500)
-    btn = page.locator("button:visible", has_text=re.compile(r"^\s*(xác nhận|xác thực|đăng nhập|tiếp tục)\s*$", re.I)).first
-    if await btn.count() and await btn.is_enabled():
-        await btn.click(timeout=5000)
-    await page.wait_for_timeout(5000)
+    try:
+        await page.keyboard.type(otp, delay=150)
+        await page.wait_for_timeout(1500)
+        btn = page.locator("button:visible", has_text=re.compile(r"^\s*(xác nhận|xác thực|đăng nhập|tiếp tục)\s*$", re.I)).first
+        if await btn.count() and await btn.is_enabled():
+            await btn.click(timeout=5000)
+    except Exception as exc:  # noqa: BLE001
+        if not _navigated(exc):
+            raise
+        print("OTP 입력 뒤 사이트가 스스로 화면을 넘김(자동 제출)")
+    await _settle(page)
 
 
 FAKE_OTP_PAGE = """<html><body><div role="dialog"><p>Xác thực OTP</p>
@@ -259,7 +286,42 @@ async def otp_self_test(password: str) -> int:
         await enter_otp(page, otp)
         got = await page.evaluate("() => document.body.dataset.sent || [...document.querySelectorAll('input')].map(i=>i.value).join('')")
     print(f"가짜 OTP 점검: 입력칸 6개에 넣기 {'일치' if got == FAKE_OTP else '불일치'}")
-    return 0 if got == FAKE_OTP else 5
+    if got != FAKE_OTP:
+        return 5
+    nav = await fake_autonav_check(otp)
+    print(f"가짜 OTP 점검: 입력 뒤 자동 화면 전환·로그인 판정 {nav}")
+    return 0 if nav == "logged_in" else 5
+
+
+async def fake_autonav_check(otp: str) -> str:
+    """사이트처럼 6자리를 넣자마자 스스로 제출하고 다른 화면으로 넘어가는 가짜 화면(이 실행 안의 127.0.0.1)에서
+    enter_otp가 오류 없이 넘어가고, 넘어간 화면을 로그인 상태로 판정하는지(실행 #15 원인 회귀)."""
+    import http.server
+    import threading
+    from crawl_topcv import browser_page
+    home = "<html><body><header>Xin chào <a>Quản lý hồ sơ</a> <a>Đăng xuất</a></header>" + "<p>Việc làm Bắc Ninh</p>" * 60 + "</body></html>"
+    otp_page = FAKE_OTP_PAGE.replace("<script>", "<script>document.addEventListener('input',()=>{const v=[...document.querySelectorAll('input')].map(i=>i.value).join('');if(v.length===6)setTimeout(()=>location.href='/home',50)});")
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            body = (home if self.path.startswith("/home") else otp_page).encode()
+            self.send_response(200)
+            self.send_header("content-type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        async with browser_page() as page:
+            await page.goto(f"http://127.0.0.1:{srv.server_port}/otp", wait_until="load")
+            await enter_otp(page, otp)
+            return classify_login_state(await page_text(page))
+    finally:
+        srv.shutdown()
 
 
 async def login(page, user: str, password: str) -> str:
