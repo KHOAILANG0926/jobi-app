@@ -10,11 +10,12 @@
 - #1171 B단계(대표 12-01 지시): 판정 칸(ocr_check·ocr_text·admin_hidden·검사 공개 여부) 쓰기 입구 `public.job_judgment_write` migration(20261201100000) — 새 표·트리거·권한 완화 없음, service_role만. PR-B(#1323): 판정 기록 4곳·기계 배정 3곳(회사 코드·대표 사진·AI 복리후생)·수집기 숨김 2곳을 이 함수로, `blocks.test` 서버·도구 쓰기 입구 규칙(`serverJobWriters`), 안 쓰는 직접 쓰기 도구 삭제(옛 운영 SQL 4·reclassify_db·조사 SQL 2). 남은 직접 쓰기 = detail-fill(원문 없는 공고 상세요강 입구 결정)·admin-users(R7 결함, 대표 결정).
 - #1171 B단계 2차: 판정 칸 입구 확장(20261201120000: description·hours·shift_type·rotating_shifts·benefit_tags), detail-fill 전환, 관리자 복리후생 선택은 job_ai_suggestions 기록 → ai-classify(lee-benefit-picks.mjs) 반영(R7 그대로). 남은 서버·도구 직접 쓰기 = 워크플로가 실행하지 않는 수동·1회용 도구 2곳(reclassify_node.mjs·bn_apply_chotot_rest.py, 12-01 시험 보완으로 찾음, 크롤링 보호 경로라 코드 그대로).
 - #1171 수동 블록 단독 시험 `.github/workflows/block-test.yml`(Actions 화면 버튼, 블록 번호 선택, `run-tests.mjs --block=NN` 그대로). 필수 검사 아님.
+- 12-02(Claude, 앱 세션): #1327 병합·블록 02 단독 시험 초록불(run 46804180494). 30분 처리 파이프라인 조사 — 이미 즉시 구조(DB 신호 30초 디바운스+`workflow_run`+봇 병합 뒤 호출, 30분은 예비). `ai-classify.mjs:70` 문법 오류(#1324 유입, 12-01 07:48Z~)를 #1331로 수정·기존 정적 시험(`api/_workflow-ts-import-register.test.ts`)에 `node --check` 추가, 병합 직후 운영 실행 46818615017에서 AI 판정 단계 복구 확인. 승인 직후 병합 6분 대기→1분(승인·커밋 3분 안 approval-gate 대기만, 60분 상한·병합 직전 재검증 불변)과 이미지 목록(`manifest.json`) 변경 병합 직후 배정 시작(`job-ocr-check` push.paths)은 #1333(대표 Approve 대기). 2분 간격 에코 실행(전체 호출의 약 절반)은 파이프라인이 감시 칸 `active`를 쓰는 탓(`job-inspect-write.mjs:8`·`ocr-check-write.mjs:16`)이고 처리량 0·비용 0이라 제거하지 않음 — 제거하려면 DB 트리거 함수 본문 교체+파이프라인 DB 역할 확인(`ops-run-sql` 읽기)이 필요해 안전 근거 부족.
 ## 다음 할 일 3개
 1. (실행 가능) 앱 체크리스트 01~12(#1031 본문)에서 외부 조건이 풀린 항목만 이어서 처리 — 새 기업 공개 공고·사진 공급·Google 승인이 생기면 해당 행의 운영 실증·배정·Play 단계를 실행.
 2. (실행 가능) 크롤링은 별도 세션이 맡음 — 보호 경로 후보(미사용 크롤러 CLI 삭제·판정 칸 쓰기 정리)는 같은 파일 충돌이 실제로 있을 때만 순서 조정, 필요하면 #1171 범위·선행조건대로 기존 ai-task 큐로 올린다.
 3. (실행 가능) blocks.md가 확정 결정(7241197108·7250344307·7250377386)과 어긋나지 않게 유지.
-- 대기: 대표 = #1327 Approve(병합 뒤 Actions 「블록 단독 시험 (수동)」 블록 02 초록불 확인은 Claude) / 운영 앱 화면 확인(02)·사진 공급과 `all_jobs` 승인·`dich_vu` 카페 후보 규칙 결정(06)·Google 개발자 신원 확인(11, AAB 만료 12-12 07:47 UTC)·한국 앱 후속 화면 방향(12). 외부 = 실제 기업 공개 공고(08~10 운영 실증). B단계는 확정 실행 항목이 아니라 착수 조건 충족 시 개별 검토.
+- 대기: 대표 = #1333 Approve / 운영 앱 화면 확인(02)·사진 공급과 `all_jobs` 승인·`dich_vu` 카페 후보 규칙 결정(06)·Google 개발자 신원 확인(11, AAB 만료 12-12 07:47 UTC). 한국 일자리 신규 설계는 별도 세션, 크롤링은 크롤링 세션. 외부 = 실제 기업 공개 공고(08~10 운영 실증). B단계는 확정 실행 항목이 아니라 착수 조건 충족 시 개별 검토.
 ## 필수 규칙
 - CLAUDE.md 「지점별 독립 공고」「위치 확인 우선순위」「운영 DB 직접 접근 금지」 그대로. 블록화 PR 제목·본문에 #1171 명시, 강제 차단을 우회·해제하지 않는다.
 
