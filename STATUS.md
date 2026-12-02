@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-02 17:19 (VN)**
+- 생성 시각: **2026-12-03 01:34 (VN)**
 - 기준 커밋: `11e03a6` (ci(images): 대표 이미지 일괄 배정을 기존 수동 실행의 dry-run/apply로 + 직무 코드별 미배정 사유 로그 (#1031 06) (#1335))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46859727266
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46941428620
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -51,8 +51,8 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `85f074d` · 상태 **success** · 2026-12-02 16:45 (VN)
-- master 최신 커밋과 ⚠️ 다름 (아직 배포 안 됐거나 다른 브랜치에서 배포됨)
+- 마지막 Production 배포: `11e03a6` · 상태 **success** · 2026-12-02 17:19 (VN)
+- master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
 ## 3. 최근 병합된 PR
@@ -105,6 +105,8 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-02 17:20 (VN) | location_candidate.approve | job 7221 |
+| 2026-12-02 17:20 (VN) | location_candidate.add | job 7221 |
 | 2026-12-02 16:46 (VN) | location_candidate.approve | job 7217 |
 | 2026-12-02 16:46 (VN) | location_candidate.add | job 7217 |
 | 2026-12-02 15:10 (VN) | location_candidate.approve | job 7215 |
@@ -113,8 +115,6 @@
 | 2026-12-02 15:09 (VN) | location_candidate.add | job 7212 |
 | 2026-12-02 12:41 (VN) | location_candidate.approve | job 7208 |
 | 2026-12-02 12:41 (VN) | location_candidate.add | job 7208 |
-| 2026-12-02 11:16 (VN) | location_candidate.approve | job 7206 |
-| 2026-12-02 11:16 (VN) | location_candidate.add | job 7206 |
 
 ## 8. 검증 장치 변경 이력
 
