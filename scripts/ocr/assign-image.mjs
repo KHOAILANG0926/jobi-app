@@ -9,14 +9,24 @@ import { autoScope } from '../ops/auto-cutoff.mjs'
 
 // dryRun(대표 2026-11-29 "운영 DB 변경 전 dry-run"): 쓰기 없이 같은 계산으로 배정 예정·이미지별 사용 수·후보 없는 업종/환경(= 사진 공급이 필요한 곳)만 기록한다.
 // 켜는 법: 옵션 dryRun 또는 환경 변수 ASSIGN_DRY_RUN=1. 평소 실행(쓰기)은 그대로다.
-export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData, dryRun = process.env.ASSIGN_DRY_RUN === '1' } = {}) {
+/** 배정에서 뺄 공고 번호(대표 2026-12-02: 기존 보호 공고 지정). 수동 실행 입력(ASSIGN_EXCLUDE, 쉼표로 구분한 숫자)으로만 받는다 — 공고 번호를 코드에 적지 않는다. 숫자·쉼표 말고는 실행을 멈춘다. */
+export function parseExclude(text) {
+  const t = String(text ?? '').trim()
+  if (!t) return []
+  if (!/^\d{1,12}(\s*,\s*\d{1,12})*$/.test(t)) throw new Error('ASSIGN_EXCLUDE 형식 오류 — 공고 번호를 쉼표로만 적는다: ' + t.slice(0, 40))
+  return [...new Set(t.split(',').map((x) => Number(x.trim())))]
+}
+
+export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData, dryRun = process.env.ASSIGN_DRY_RUN === '1', exclude = parseExclude(process.env.ASSIGN_EXCLUDE) } = {}) {
   const usage = new Map((await client.query('select representative_image_id as id, count(*)::int as n from public.local_jobs where representative_image_id is not null group by 1')).rows.map((r) => [r.id, Number(r.n)]))
   const { rows } = await client.query(`
     select id, title, company, category, subcategory, occupation_code, description,
            (jsonb_typeof(images) = 'array' and jsonb_array_length(images) > 0) as has_photo   -- 공고 자체 사진 유무(화면은 자체 사진이 먼저라 업종 사진은 보이지 않음 — 건수 안내용, 배정 판단에는 안 씀)
     from public.local_jobs
     where representative_image_id is null and not admin_hidden and ${autoScope()}
-    order by id`)
+      and id <> all($1::bigint[])   -- 수동 실행 입력으로 지정한 제외 공고(없으면 빈 목록)
+    order by id`, [exclude])
+  if (exclude.length) log(`${dryRun ? '[dry-run] ' : ''}제외 지정 ${exclude.length}건(배정하지 않음): ${exclude.map((n) => '#' + n).join(', ')}`)
   let set = 0, noCandidate = 0, missed = 0, planned = 0
   const shortage = new Map() // 후보가 없는 '업종/환경' → 공고 수(사진을 더 넣어야 하는 곳)
   const shortageRole = new Map() // 같은 곳을 직무 코드까지 나눈 것(사진 후보는 직무 코드가 맞아야 해서, 원인이 업종·환경·직무 중 어디인지 로그만으로 가린다)
