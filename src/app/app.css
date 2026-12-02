@@ -237,9 +237,6 @@ body {
 .app-benefit[data-key="housing"].app-benefit--on .app-benefit__icon { color: #db2777; background: #fce7f3; }
 .app-benefit[data-key="fuel"].app-benefit--on .app-benefit__icon { color: #0891b2; background: #cffafe; }
 .app-benefit[data-key="performance"].app-benefit--on .app-benefit__icon { color: #ca8a04; background: #fef9c3; }
-.app-dtabs { display: flex; margin-top: 12px; border-bottom: 1px solid #e8ebf0; position: sticky; top: 58px; background: #fff; z-index: 4; }
-.app-dtabs button { flex: 1; padding: 13px 8px; border: 0; border-bottom: 3px solid transparent; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--app-muted); cursor: pointer; }
-.app-dtabs button.app-on { color: var(--app-text); border-color: var(--app-primary); }
 .app-dsec { scroll-margin-top: 112px; }
 .app-dsec > h2 { margin: 26px var(--app-gutter) 12px; font-size: 21px; font-weight: 700; }
 .app-info { margin-top: 0; margin-bottom: 0; padding: 6px 16px; }
