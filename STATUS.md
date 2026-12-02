@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-02 12:40 (VN)**
-- 기준 커밋: `60e7dae` (fix(ocr): ai-classify 문법 오류 수정 + 워크플로 실행 스크립트 문법 검사를 기존 정적 시험에 추가 (#1171) (#1331))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46818674517
+- 생성 시각: **2026-12-02 17:19 (VN)**
+- 기준 커밋: `11e03a6` (ci(images): 대표 이미지 일괄 배정을 기존 수동 실행의 dry-run/apply로 + 직무 코드별 미배정 사유 로그 (#1031 06) (#1335))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/46859727266
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -51,24 +51,24 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `60e7dae` · 상태 **success** · 2026-12-02 12:40 (VN)
-- master 최신 커밋과 ✅ 같음
+- 마지막 Production 배포: `85f074d` · 상태 **success** · 2026-12-02 16:45 (VN)
+- master 최신 커밋과 ⚠️ 다름 (아직 배포 안 됐거나 다른 브랜치에서 배포됨)
 - 사이트 응답 https://viecganban.vn/ : **200**
 
 ## 3. 최근 병합된 PR
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1335 | 2026-12-02 17:17 (VN) | `11e03a6` | ci(images): 대표 이미지 일괄 배정을 기존 수동 실행의 dry-run/apply로 + 직무 코드별 미배정 사유 로그 (#1031 06) |
+| #1334 | 2026-12-02 16:45 (VN) | `85f074d` | ops(vps): 보관 원문 연락처 집계(본문 전화·원문 이메일, 다시 수집 없음) |
+| #1333 | 2026-12-02 15:09 (VN) | `d952199` | ci: 승인 직후 병합 재확인 1분 단축 + 새 대표 이미지 등록 병합 직후 배정 시작 (#1171) |
+| #1332 | 2026-12-02 15:08 (VN) | `49e8004` | chore(crawl): 수집 요약에 원문 이메일 유무 표시(체크리스트 8) |
 | #1331 | 2026-12-02 12:38 (VN) | `60e7dae` | fix(ocr): ai-classify 문법 오류 수정 + 워크플로 실행 스크립트 문법 검사를 기존 정적 시험에 추가 (#1171) |
 | #1330 | 2026-12-02 11:14 (VN) | `b05e180` | fix(crawl): Vieclam24h OTP 입력 뒤 자동 화면 전환 처리 |
 | #1327 | 2026-12-02 10:39 (VN) | `29bff82` | ci: 블록 단독 시험을 Actions 화면 버튼으로 수동 실행 (#1171) |
 | #1329 | 2026-12-02 07:57 (VN) | `cdb520b` | ops(vps): 수집 상태 파일 저장·재사용·보관 자료 복구 대조(읽기 전용) |
 | #1328 | 2026-12-01 19:17 (VN) | `f1935c2` | test(arch): 블록 시험 누락 보완 — REST 주소 직접 쓰기·수집기 가져오기 경계 (#1171) |
 | #1325 | 2026-12-01 15:41 (VN) | `7e2b640` | fix(crawl): 정기 수집이 같은 공고를 반복 수집하지 않게(VPS 상태 파일, 기존 신규 거르기 재사용) |
-| #1324 | 2026-12-01 14:48 (VN) | `bfd47c2` | refactor(db): 04·09 마지막 공고 표 직접 쓰기 정리 — detail-fill 입구 확장·관리자 복리후생 선택은 기록 후 검사 반영 (#1171) |
-| #1323 | 2026-12-01 14:03 (VN) | `58e11af` | refactor(ops): 판정 기록 쓰기 4곳을 job_judgment_write로 + 서버·도구 공고 표 쓰기 입구 시험 (#1171) |
-| #1321 | 2026-12-01 13:21 (VN) | `99fd477` | fix(crawl): Vieclam24h OTP 보관 파일 받기 오류 수정 + 가짜 OTP 자체 점검 |
-| #1320 | 2026-12-01 12:46 (VN) | `905fd15` | feat(arch): 앱↔서버 API 호출 계약 시험 + 06 무비용 격리 복구 드릴(isolated-stack-e2e) (#1171) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
@@ -105,16 +105,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-02 16:46 (VN) | location_candidate.approve | job 7217 |
+| 2026-12-02 16:46 (VN) | location_candidate.add | job 7217 |
+| 2026-12-02 15:10 (VN) | location_candidate.approve | job 7215 |
+| 2026-12-02 15:10 (VN) | location_candidate.add | job 7215 |
+| 2026-12-02 15:09 (VN) | location_candidate.approve | job 7212 |
+| 2026-12-02 15:09 (VN) | location_candidate.add | job 7212 |
+| 2026-12-02 12:41 (VN) | location_candidate.approve | job 7208 |
+| 2026-12-02 12:41 (VN) | location_candidate.add | job 7208 |
 | 2026-12-02 11:16 (VN) | location_candidate.approve | job 7206 |
 | 2026-12-02 11:16 (VN) | location_candidate.add | job 7206 |
-| 2026-12-02 10:40 (VN) | location_candidate.approve | job 7202 |
-| 2026-12-02 10:40 (VN) | location_candidate.add | job 7202 |
-| 2026-12-02 07:59 (VN) | location_candidate.approve | job 7200 |
-| 2026-12-02 07:59 (VN) | location_candidate.add | job 7200 |
-| 2026-12-01 19:19 (VN) | location_candidate.approve | job 7197 |
-| 2026-12-01 19:19 (VN) | location_candidate.add | job 7197 |
-| 2026-12-01 15:43 (VN) | location_candidate.approve | job 7194 |
-| 2026-12-01 15:43 (VN) | location_candidate.add | job 7194 |
 
 ## 8. 검증 장치 변경 이력
 
