@@ -998,6 +998,66 @@
       "kind": "ai",
       "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 cashier·환경 restaurant)",
       "sha256": "11d8a7c4e7bd7596de159da61f139d4039939a98e2d43018ea583f4bcce9f58b"
+    },
+    {
+      "id": "dishwashing_restaurant_003",
+      "file": "/images/industry/dishwashing_restaurant/dishwashing_restaurant_003.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "9402"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 dishwashing·환경 restaurant)",
+      "sha256": "70fb3ffaf679309735b43ece5dc6f2d084d531403687d7117c3dd5e65fac45bc"
+    },
+    {
+      "id": "dishwashing_restaurant_004",
+      "file": "/images/industry/dishwashing_restaurant/dishwashing_restaurant_004.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "9402"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 dishwashing·환경 restaurant)",
+      "sha256": "3ccbd6f44985505846f6a452cc9afc62baaa3d20fcd8eff560adc8fcd5adad76"
+    },
+    {
+      "id": "kitchen_assistant_restaurant_002",
+      "file": "/images/industry/kitchen_assistant_restaurant/kitchen_assistant_restaurant_002.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "9402"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 kitchen_assistant·환경 restaurant)",
+      "sha256": "1dd4a020045f0ad115aea3225a9013ef077e97e39adaa4f72841f744de578527"
+    },
+    {
+      "id": "kitchen_assistant_restaurant_003",
+      "file": "/images/industry/kitchen_assistant_restaurant/kitchen_assistant_restaurant_003.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "9402"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 kitchen_assistant·환경 restaurant)",
+      "sha256": "028ab65b46a4d2754ec1b71b709ea4dafb4b4716c374832d8638502a08626771"
+    },
+    {
+      "id": "kitchen_assistant_restaurant_004",
+      "file": "/images/industry/kitchen_assistant_restaurant/kitchen_assistant_restaurant_004.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "9402"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(restaurant, 직무 kitchen_assistant·환경 restaurant)",
+      "sha256": "1e5c3ddc6c0281353aa675236c32de823c86f103e509995997d03e8a925c13d8"
     }
   ]
 }
