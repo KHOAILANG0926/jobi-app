@@ -125,7 +125,13 @@ const BEFORE_FALLBACK = process.env.AMR_BEFORE_FALLBACK_REF ? step(wf('bot-pr-au
   // 오래된 커밋이라도 Lee가 방금 이 커밋에 Approve했으면 반영 지연(몇 분)은 기다린다(#920·#925 수정 유지)
   const approvedNow = { ...stale, pr: { 996: { ...prData, reviews: [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: SHA, submitted_at: iso(2) }] } } }
   const c = exec(botNew, approvedNow)
-  assert.match(c.calls, /codex-wait-timer\.yml .*minutes=6/, '방금 승인: 6분 재확인 유지')
+  assert.match(c.calls, /codex-wait-timer\.yml .*minutes=1\b/, '방금 승인(기준 시각 3분 안): approval-gate 반영만 기다리므로 1분 뒤 재확인(#1327 실측 승인→판정 약 10초, 승인→병합 6분 45초였음)')
+  assert.doesNotMatch(c.calls, /minutes=6/, '방금 승인: 6분 대기 없음')
+  // 3분이 지나도 판정이 안 나오면 예전처럼 6분 간격으로 돌아간다(빠른 재확인은 승인당 최대 3번), 60분 상한은 그대로
+  const approved5 = { ...stale, pr: { 996: { ...prData, reviews: [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: SHA, submitted_at: iso(5) }] } } }
+  const c5 = exec(botNew, approved5)
+  assert.match(c5.calls, /codex-wait-timer\.yml .*minutes=6/, '승인 5분 뒤에도 판정 대기: 6분 재확인으로 복귀(#920·#925 경로 유지)')
+  assert.doesNotMatch(c5.calls, /minutes=1\b|MERGE/, '3분 지난 뒤: 빠른 재확인·병합 없음')
   // 실행 45293080396 재현: 판정 파일(recheck-since.jq)을 못 읽으면(PR 브랜치 워크플로 + master scripts) 기준 시각이 비었다 → 방금 승인한 PR을 '60분 초과 판정 불가'로 보류함
   //   수정 후: 조회 실패는 head 커밋 시각으로 대신(이 사례는 head 2분 → 재확인), 그것도 없으면 재확인(판정 불가로 보지 않음). 승인 판정·approval-gate 확인은 그대로.
   const noFile = (script) => script.replaceAll('scripts/ci/recheck-since.jq', 'scripts/ci/__missing__.jq')
@@ -134,14 +140,14 @@ const BEFORE_FALLBACK = process.env.AMR_BEFORE_FALLBACK_REF ? step(wf('bot-pr-au
     assert.match(old.calls, /comment #996 <!-- bot-merge-block:gate-timeout:/, '수정 전 재현: 판정 파일 없음 → 방금 승인한 PR을 판정 불가로 보류')
     assert.doesNotMatch(old.calls, /codex-wait-timer/); console.log(`  수정 전(${process.env.AMR_BEFORE_FALLBACK_REF}) 재현: 판정 파일 없음 → 방금 승인 PR 판정 불가 보류`) }
   const d = exec(noFile(botNew), justApproved)
-  assert.match(d.calls, /codex-wait-timer\.yml .*minutes=6/, '판정 파일 없음 → head 시각으로 대신해 6분 재확인')
+  assert.match(d.calls, /codex-wait-timer\.yml .*minutes=1\b/, '판정 파일 없음 → head 시각(2분)으로 대신하므로 승인 직후 규칙 1분 재확인')
   assert.doesNotMatch(d.calls, /comment #996/, '판정 파일 없음 → 판정 불가 보류 안 함')
   const e = exec(noFile(botNew), { ...justApproved, headDate: '' })
   assert.match(e.calls, /codex-wait-timer\.yml .*minutes=6/, '기준 시각 전혀 없음 → 조회 실패로 재확인')
   assert.doesNotMatch(e.calls, /comment #996|MERGE/, '기준 시각 없음 → 보류 기록·병합 없음(approval-gate pending)')
   const f = exec(noFile(botNew), { ...stale })
   assert.match(f.calls, /comment #996 <!-- bot-merge-block:gate-timeout:/, '판정 파일 없어도 head 3시간 → 60분 상한 그대로')
-  console.log('2 approval-gate 대기: 60분 안 재확인·60분 초과 중단(대표 판단)·방금 승인 재확인·기준 시각 조회 실패는 재확인 통과')
+  console.log('2 approval-gate 대기: 60분 안 재확인(승인 직후 3분은 1분·그 뒤 6분)·60분 초과 중단(대표 판단)·기준 시각 조회 실패는 재확인 통과')
 }
 
 // ── 3. 병합 거절 사유 분류(영구는 재시도 안 함) — 판정 파일 단위 시험은 bot-required-checks.test.mjs, 여기서는 재확인 기준 시각 파일
