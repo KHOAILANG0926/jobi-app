@@ -101,7 +101,7 @@ export function photoEnvironment(text: string | null | undefined, head?: string 
 }
 const roleMatches = (entry: ManagedImage, roleCode: string | null | undefined) =>
   !!roleCode && !!entry.roles?.some((r) => roleCode.startsWith(r) || r.startsWith(roleCode))
-/** 직무 중심 선택(2026-11-27 Lee 승인): ① 세부 직무 + 근무환경 → ② 세부 직무 일반 → ③ 상위 직무군(업종) 일반 → ④ 그 업종의 기본(legacy = 기존 선택, neutral = 중립 기본 사진).
+/** 직무 중심 선택(2026-11-27 Lee 승인): ① 세부 직무 + 근무환경 → ② 세부 직무 일반 → ③ 상위 직무군(업종) 일반 → (2026-12-02 A-2) 같은 근무환경의 '환경 일반' 사진 → 그 업종의 기본(legacy = 기존 선택, neutral = 중립 기본 사진).
  *  assignedId가 있으면(고정 배정) 그 이미지를 그대로 쓴다 — 이미지가 추가돼도 기존 배정은 바뀌지 않는다. 목록에 그 업종이 없으면 undefined(기존 선택 그대로).
  *  같은 단계에 사진이 여럿이면 seed(공고 번호)로 하나. */
 /** ①→③ 단계별 후보 목록(목록에 그 업종이 없으면 undefined, 후보가 하나도 없으면 빈 목록 + neutral 여부). 선택과 고정 배정이 같은 단계를 쓴다. */
@@ -116,8 +116,15 @@ export function managedCandidates(manifest: { images: ManagedImage[]; groups?: R
   if (tier1b.length) return { list: tier1b, neutral: false }
   const tier2 = byRole.filter((m) => !m.env)
   if (tier2.length) return { list: tier2, neutral: false }
-  const tier3 = group.filter((m) => !m.roles?.length)
+  // ③ 업종 일반(직무 미지정). 근무환경이 적힌 일반 사진은 같은 환경(또는 상위 환경)일 때만 — 다른 환경 공고에 섞이지 않게(2026-12-02, 환경 일반 사진 도입).
+  const tier3 = group.filter((m) => !m.roles?.length && (!m.env || m.env === env || m.env === parent))
   if (tier3.length) return { list: tier3, neutral: false }
+  // ④ 환경 일반(대표 2026-12-02 A-2안): 앞 단계가 모두 비고 공고의 근무환경이 특정된 경우에만, 업종·직무가 달라도 같은 근무환경의 '환경 일반'(직무 미지정) 사진을 쓴다.
+  //    직무가 정해진 사진은 후보가 아니다(직무가 맞지 않는 사진을 무조건 배정하지 않음). 업종·직무 분류와 이미 배정된 번호는 그대로.
+  if (env) {
+    const tier4 = manifest.images.filter((m) => !m.roles?.length && !!m.env && (m.env === env || m.env === parent))
+    if (tier4.length) return { list: tier4, neutral: false }
+  }
   return { list: [], neutral: (manifest.groups?.[String(category)]?.fallback ?? 'legacy') === 'neutral' }
 }
 export function selectManaged(manifest: { images: ManagedImage[]; groups?: Record<string, ManifestGroup> }, category: string | null | undefined, roleCode: string | null | undefined, seed: number, env?: PhotoEnv | null, assignedId?: string | null): string | undefined {

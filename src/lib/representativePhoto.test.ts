@@ -1,4 +1,4 @@
-import { assignManagedId, photoManifestData, jobPhotoInputs, photoCategory, jobPhotoUrl, industryPhotoUrl, managedPhoto, managedPhotoKind, isAiPhoto, photoEnvironment } from './cardPhoto.ts'
+import { assignManagedId, managedCandidates, photoManifestData, jobPhotoInputs, photoCategory, jobPhotoUrl, industryPhotoUrl, managedPhoto, managedPhotoKind, isAiPhoto, photoEnvironment } from './cardPhoto.ts'
 import { detailLook } from './albamonTemplate.ts'
 import { jobRoleInfo } from './jobRoles.ts'
 import { rowToJob } from './jobRows.ts'
@@ -76,4 +76,25 @@ eq(photoCategory({ category: 'lai_xe_giao_hang', company: 'Siêu thị điện m
 eq(photoEnvironment('Tuyển công nhân lắp ráp phụ kiện điện thoại KCN Yên Phong', 'Công ty TNHH phụ kiện điện thoại KCN Yên Phong'), 'nha_may', 'phone-parts factory in an industrial park is a factory')
 eq(photoEnvironment('Tuyển công nhân linh kiện điện thoại', 'Nhà máy linh kiện điện thoại ABC'), 'nha_may', 'factory word in the name beats the shop word')
 eq(photoEnvironment('Cửa hàng điện thoại Hoàng Hà tuyển nhân viên', 'Cửa hàng điện thoại Hoàng Hà'), 'ban_hang_dien_thoai', 'phone store stays a store')
-console.log('representativePhoto: role-first selection checks passed')
+// ── 환경 일반 사진(대표 2026-12-02 A-2): 직무가 맞지 않는 사진을 무조건 배정하지 않고, 앞 단계가 모두 비었을 때만 같은 근무환경의 '환경 일반'(직무 미지정) 사진을 쓴다.
+type T = Parameters<typeof managedCandidates>[0]
+const img = (id: string, group: string, roles: string[], env: string | null) => ({ id, file: '/' + id, group, roles, env, kind: 'ai' as const, origin: 'test' })
+const a2: T = { groups: { dich_vu: { fallback: 'neutral' as const } }, images: [
+  img('dv-clean-cafe', 'dich_vu', ['9112'], 'cafe'), img('am-barista-cafe', 'am_thuc_do_uong', ['5132'], 'cafe'),
+  img('am-general-cafe', 'am_thuc_do_uong', [], 'cafe'), img('am-general-resto', 'am_thuc_do_uong', [], 'nha_hang'), img('dv-salon', 'dich_vu', ['514'], null)] } as unknown as T
+const ids = (c: ReturnType<typeof managedCandidates>) => c === undefined ? undefined : c.list.map((m) => m.id)
+// 업종 dich_vu·직무 4221(여행 상담원으로 분류된 카페 공고) + 카페 환경: 직무가 정해진 사진(청소·바리스타)은 후보가 아니고 환경 일반만 후보
+eq(ids(managedCandidates(a2, 'dich_vu', '4221', 'cafe')), ['am-general-cafe'], 'A-2: cafe job with unmatched role gets only the cafe general photo')
+eq(ids(managedCandidates(a2, 'dich_vu', '4221', 'nha_hang')), ['am-general-resto'], 'A-2: same rule for another environment')
+eq(managedCandidates(a2, 'dich_vu', '4221', null), { list: [], neutral: true }, 'A-2 never applies without a specific environment')
+eq(managedCandidates(a2, 'dich_vu', '4221', 'ban_hang_dien_may'), { list: [], neutral: true }, 'A-2: no general photo for that environment → neutral photo as before')
+eq(ids(managedCandidates(a2, 'dich_vu', '9112', 'cafe')), ['dv-clean-cafe'], 'role+environment match still wins over the general photo')
+eq(managedCandidates(a2, 'khong_co_nhom', '4221', 'cafe'), undefined, 'category absent from the list keeps the old selection')
+// ③ 업종 일반은 같은 환경일 때만(다른 환경 공고에 섞이지 않음), 같은 업종 안의 환경 일반이 다른 업종의 것보다 먼저
+const a2b: T = { ...a2, images: [...(a2 as unknown as { images: unknown[] }).images, img('dv-general-cafe', 'dich_vu', [], 'cafe')] } as unknown as T
+eq(ids(managedCandidates(a2b, 'dich_vu', '4221', 'cafe')), ['dv-general-cafe'], 'same-group general photo for the same environment comes first')
+eq(ids(managedCandidates(a2b, 'dich_vu', '4221', 'nha_hang')), ['am-general-resto'], 'a general photo of another environment is not used (tier ③ respects the environment)')
+// 고정 배정은 같은 단계 후보 중 가장 적게 쓰인 것, 이미 배정된 번호는 호출자가 건드리지 않는다
+eq(assignManagedId(a2b, new Map([['dv-general-cafe', 3]]), 'dich_vu', '4221', 'cafe'), 'dv-general-cafe', 'assignment uses the environment-general candidate')
+eq(assignManagedId(a2, new Map(), 'dich_vu', '4221', null), null, 'no candidate without environment → no assignment (neutral photo shown)')
+console.log('representativePhoto: role-first selection and environment-general (A-2) checks passed')

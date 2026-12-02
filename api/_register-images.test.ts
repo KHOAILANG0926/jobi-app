@@ -10,6 +10,7 @@ import { imageTool, parseLooseName, publishBundle, register } from '../scripts/i
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
 eq(parseLooseName('ordering_noodle_restaurant_7.PNG'), { role: 'ordering_noodle', environment: 'restaurant' }, '긴 직무 이름 우선')
 eq(parseLooseName('cooking-pho 3.jpg'), { role: 'cooking', environment: 'pho' }, '구분자 정리')
+eq(parseLooseName('general_cafe_3.png'), { role: 'general', environment: 'cafe' }, '환경 일반 이름(직무 미지정)')
 eq(parseLooseName('random_photo.png'), undefined, '모르는 이름')
 
 if (!imageTool()) { console.log('register-images: 이름 해석만 확인(ImageMagick 없는 환경 — 최적화·등록 시험 건너뜀)'); process.exit(0) }
@@ -24,12 +25,13 @@ try {
   mk('cooking_pho_1.png', 'plasma:fractal') // 큰 그림 → 줄여서 등록
   cpSync(join(src, 'cooking_pho_1.png'), join(src, 'cooking_pho_2.png')) // 같은 그림 → 중복 건너뜀(번호 안 씀)
   mk('barista_cafe_1.jpg', 'gradient:red-blue')
+  mk('general_cafe_1.jpg', 'gradient:green-yellow') // 환경 일반 사진 → 직무 없이 환경으로 업종을 정해 등록
   mk('mystery_thing.png', 'xc:white') // 이름을 못 읽음 → 보고만
   const git = (...a: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' })
   git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'base')
   const base = git('rev-parse', 'HEAD').trim()
   const first = register(src, { root, ai: true })
-  eq(first.added.length, 2, '등록 2건')
+  eq(first.added.length, 3, '등록 3건')
   eq(first.skipped.length, 2, '중복 1 + 이름 불명 1')
   const m = JSON.parse(readFileSync(join(root, 'data', 'industry-photos', 'manifest.json'), 'utf8'))
   const mine = m.images.filter((i: { id: string }) => first.added.includes(i.id))
@@ -41,6 +43,8 @@ try {
   }
   const pho = mine.find((i: { id: string }) => i.id.startsWith('cooking_pho_'))
   eq([pho.env, pho.roles, pho.group], ['nha_hang_pho', ['5120'], 'am_thuc_do_uong'], '직무·환경·업종 분류')
+  const gen = mine.find((i: { id: string }) => i.id.startsWith('general_cafe_'))
+  eq([gen.env, gen.roles, gen.group], ['cafe', [], 'am_thuc_do_uong'], '환경 일반 사진: 직무 없음·환경으로 업종 분류')
   eq(register(src, { root, ai: true }).added, [], '다시 돌려도 새 등록 없음')
   eq(JSON.parse(readFileSync(join(root, 'data', 'industry-photos', 'manifest.json'), 'utf8')).images.length, m.images.length, '목록 그대로')
   // 게시 묶음 → 기존 게시 단계(이미지 모드) 검증: 바뀐 파일은 사진·목록뿐, 새 PR 본문은 필수 검사 형식, 트리 대조까지 통과해야 한다(시험 실행 — 게시 안 함).

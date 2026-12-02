@@ -125,7 +125,8 @@ export function register(srcDir, { dryRun = false, ai = false, root = ROOT } = {
     // 같은 그림이 다른 경로에 이미 있으면 중복(같은 경로에 같은 그림이 파일만 있고 목록에 없으면 목록에만 올린다).
     if ((knownHashes.get(hash) ?? onDisk.get(hash) ?? file) !== file) { skipped.push(`${r.id} (같은 그림이 이미 있음)`); continue }
     const codes = roleMap.roles[r.role], env = roleMap.environments[r.environment]
-    const group = codes && codes.map((c) => categoryOf(c)).find(Boolean)
+    // 환경 일반 사진(codes가 빈 목록): 업종은 직무 코드가 아니라 근무환경으로 정한다(role-map.json environment_groups)
+    const group = codes && (codes.length ? codes.map((c) => categoryOf(c)).find(Boolean) : roleMap.environment_groups?.[env])
     if (!codes || env === undefined || !group) { skipped.push(`${r.id} (role-map.json에 ${!codes ? 'role ' + r.role : env === undefined ? 'environment ' + r.environment : '업종'} 매핑 없음)`); continue }
     const dest = join(root, r.proposed_repo_path)
     if (existsSync(dest) && sha256(readFileSync(dest)) !== hash) throw new Error(`${r.id}: 다른 그림이 같은 경로에 있음 ${r.proposed_repo_path}`)
