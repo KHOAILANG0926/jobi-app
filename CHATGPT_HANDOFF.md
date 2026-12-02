@@ -1,7 +1,7 @@
 # HANDOFF — 2026-12-01 (Claude) · #1171 JOBI 블록화 B단계
 ## 현재 작업
 - #1171 블록화(12블록·4계층): 규격서 `docs/architecture/blocks.md` 등록, 지도 타입 역방향 의존 제거(`src/types/homeMap.ts`), 한국 상세 지도를 한국 영역(`koreaJobFormat.koreaMapView`)으로 분리(예전엔 베트남 전용 함수가 한국 좌표를 항상 버려 좌표 있는 공고 상세에서 오류 가능).
-- 크롤링 우선: #1296 병합(approval-gate가 블록화 PR의 `crawler/`·`scripts/ocr|ops/`·`supabase/migrations/`·`.github/workflows/`·공고 공통 쓰기 변경 차단). 해제 = #1171 `crawl-lock-released` 라벨 또는 현재 커밋 Lee Approve. 검증용 #1298·#1299·#1300은 병합하지 않고 종료(#1298 Approve 해제 시험은 대표 Approve 대기).
+- 크롤링 우선: #1296 병합(approval-gate가 블록화 PR의 `crawler/`·`scripts/ocr|ops/`·`supabase/migrations/`·`.github/workflows/`·공고 공통 쓰기 변경 차단). **해제됨**: 대표 12-02 지시로 #1171에 `crawl-lock-released` 라벨 추가(2026-12-02T01:18Z, 잠금 코드는 삭제·원복 없이 유지) — 해제 뒤 #1327 판정에 잠금 사유 없이 일반 승인 흐름(approval-gate: 워크플로 트리거 변경 → Lee Approve)만 남음 [직접 확인]. 검증용 #1298~#1300·#1326은 병합하지 않고 종료(#1326: `checks`가 앱→웹·공고 표 경계 위반을 막음 확인). 블록 경계·연결 계약·쓰기 입구 단일화는 그대로. 앱 개발 체크리스트 01~12 통합 진행표 = #1031 본문(12-02).
 - #1171 블록 경계 2차: 급여 해석을 `src/lib/salaryParse.ts`로 분리(08↔10), 상대 시간 4벌을 `src/lib/timeAgo.ts`로 통합. 남은 후보(앱 `.tsx`·잠금 경로)는 #1171 기록.
 - #1171 상세요강 강조 로직(웹·앱 `DetailRich.emphasize`)을 `lib/detailRich.richEmphasis` 하나로 통합 — 화면 HTML 동일(18개 경우 대조), 앱 화면 파일이라 대표 Preview Approve 대상.
 - #1171 구조적 완료 작업: 12블록 소유·허용 방향·연결 계약·쓰기 입구를 `src/archtest/blocks.ts`+`blocks.test.ts`로 강제, `run-tests.mjs --block=NN`, 문의·지원자 메모 쓰기를 10 데이터 모듈로. 블록별 C1~C7 판정은 #1171.
@@ -11,10 +11,10 @@
 - #1171 B단계 2차: 판정 칸 입구 확장(20261201120000: description·hours·shift_type·rotating_shifts·benefit_tags), detail-fill 전환, 관리자 복리후생 선택은 job_ai_suggestions 기록 → ai-classify(lee-benefit-picks.mjs) 반영(R7 그대로). 남은 서버·도구 직접 쓰기 = 워크플로가 실행하지 않는 수동·1회용 도구 2곳(reclassify_node.mjs·bn_apply_chotot_rest.py, 12-01 시험 보완으로 찾음, 크롤링 보호 경로라 코드 그대로).
 - #1171 수동 블록 단독 시험 `.github/workflows/block-test.yml`(Actions 화면 버튼, 블록 번호 선택, `run-tests.mjs --block=NN` 그대로). 필수 검사 아님.
 ## 다음 할 일 3개
-1. (실행 가능) 크롤링 개선 완료 여부를 열린 크롤링 PR(#1173 Draft·#1306 등)과 운영 기록으로 확인 — 완료 전에는 보호 경로 변경·해제 없음.
-2. (실행 가능) 크롤링 완료가 확인되면 보호 경로 후보(미사용 크롤러 CLI 삭제·판정 칸 쓰기 정리 검토)를 #1171 범위·선행조건대로 기존 ai-task 큐로 올린다.
+1. (실행 가능) 앱 체크리스트 01~12(#1031 본문)에서 외부 조건이 풀린 항목만 이어서 처리 — 새 기업 공개 공고·사진 공급·Google 승인이 생기면 해당 행의 운영 실증·배정·Play 단계를 실행.
+2. (실행 가능) 크롤링은 별도 세션이 맡음 — 보호 경로 후보(미사용 크롤러 CLI 삭제·판정 칸 쓰기 정리)는 같은 파일 충돌이 실제로 있을 때만 순서 조정, 필요하면 #1171 범위·선행조건대로 기존 ai-task 큐로 올린다.
 3. (실행 가능) blocks.md가 확정 결정(7241197108·7250344307·7250377386)과 어긋나지 않게 유지.
-- 대기: 크롤링 개선 완료 판정(대표, #1173 결정·진행 중 크롤링 PR). B0는 11-30 확인·구조 대조 완료(blocks.md 기준선 절 — PITR 없음·복구 시험 없음은 데이터 변경 때 추가 조건). B단계는 확정 실행 항목이 아니라 착수 조건(장애·보안·인계 필요) 충족 시 개별 검토.
+- 대기: 대표 = #1327 Approve(병합 뒤 Actions 「블록 단독 시험 (수동)」 블록 02 초록불 확인은 Claude) / 운영 앱 화면 확인(02)·사진 공급과 `all_jobs` 승인·`dich_vu` 카페 후보 규칙 결정(06)·Google 개발자 신원 확인(11, AAB 만료 12-12 07:47 UTC)·한국 앱 후속 화면 방향(12). 외부 = 실제 기업 공개 공고(08~10 운영 실증). B단계는 확정 실행 항목이 아니라 착수 조건 충족 시 개별 검토.
 ## 필수 규칙
 - CLAUDE.md 「지점별 독립 공고」「위치 확인 우선순위」「운영 DB 직접 접근 금지」 그대로. 블록화 PR 제목·본문에 #1171 명시, 강제 차단을 우회·해제하지 않는다.
 
