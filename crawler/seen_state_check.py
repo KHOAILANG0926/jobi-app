@@ -16,6 +16,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from crawl_topcv import load_seen_hrefs, seen_keys_from_details  # noqa: E402
+from job_criteria import has_email_contact  # noqa: E402 — 원문 이메일 공개 기준(#1289, DB 게이트와 같은 식)
+from job_quality import extract_phones  # noqa: E402
 from vieclam24h_login_probe import _gh, download_artifact  # noqa: E402 — 302 서명 주소는 열쇠 없이(#1321)
 
 STATE = os.path.expanduser("~/jobi-crawler-state/vieclam24h/seen_hrefs.tsv")
@@ -28,6 +30,24 @@ def crawl_run_ok(run: dict, repo: str) -> bool:
             and "목록 위치" in (run.get("display_title") or ""))
 
 
+def contact_summary(details: list[dict]) -> dict:
+    """보관된 원문(상세 칸 글)만으로 연락처 후보를 센다 — 다시 수집하지 않는다(Lee 2026-12-02). 주소·번호·이메일 원문은 내보내지 않고 회사 이름·건수만.
+    화면 번호 칸 기준(8자리, 숨긴 자료 번호 안 씀)은 기존 수집기 판정을 따르고, 여기서는 본문 속 전화·이메일 유무만 본다."""
+    out = {"total": 0, "body_phone": 0, "email": 0, "email_companies": []}
+    for d in details or []:
+        det = d.get("detail") or {}
+        if det.get("sectionsFallback"):
+            body = ""  # 화면 전체 글(사이트 고객센터 번호 포함)은 본문 연락처로 쓰지 않는 기존 기준
+        else:
+            body = "\n".join(str(v) for v in (det.get("sections") or {}).values())
+        out["total"] += 1
+        out["body_phone"] += 1 if (det.get("detailPhone") or extract_phones(body)) else 0
+        if has_email_contact(body):
+            out["email"] += 1
+            out["email_companies"].append((det.get("detailCompany") or "회사 칸 없음")[:60])
+    return out
+
+
 def main() -> int:
     token, repo = os.environ.get("GITHUB_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
     if not os.path.exists(STATE):
@@ -38,7 +58,10 @@ def main() -> int:
     print(f"저장: 상태 파일 줄 {len(lines)}개 | 날짜별 {dict(sorted(days.items()))} | 파일 권한·수정 시각 확인만(쓰기 없음)")
     seen = load_seen_hrefs(STATE)
     runs = _gh(f"https://api.github.com/repos/{repo}/actions/workflows/crawl.yml/runs?per_page=10&status=success", token).get("workflow_runs", [])
+    checked, ok_all = 0, True
     for run in runs:
+        if checked >= 2:  # 하루 두 자리(오전·오후) — 최근 수집 2회
+            break
         if not crawl_run_ok(run, repo):
             continue
         jobs = _gh(f"https://api.github.com/repos/{repo}/actions/runs/{run['id']}/jobs", token).get("jobs", [])
@@ -50,13 +73,18 @@ def main() -> int:
             print(f"실행 {run['id']}: 보관 자료 없음 — 다음 실행 확인")
             continue
         details = json.loads(zipfile.ZipFile(io.BytesIO(download_artifact(art["archive_download_url"], token))).read("details.json"))
+        checked += 1
+        cs = contact_summary(details)
+        print(f"원문 연락처(다시 수집 없음): 실행 {run['id']}({run['created_at']}) 원문 {cs['total']}건 | 본문·화면 전화 있음 {cs['body_phone']}건 | 원문 이메일 있음 {cs['email']}건"
+              + (f" | 이메일 회사: {'; '.join(cs['email_companies'])}" if cs['email_companies'] else ""))
         keys = seen_keys_from_details(details)
         with_loc = sum(1 for d in details if d.get("listing_location"))
         hit = sum(1 for k in keys if k in seen)
-        print(f"재사용·복구 대조: 실행 {run['id']}({run['created_at']}) 보관 자료 {len(details)}건(근무지 칸 {with_loc}건) → 열쇠 {len(keys)}개 중 상태 파일에 있음 {hit}개")
-        print("판정:", "일치 — 다음 수집에서 이 공고들을 다시 상세 수집하지 않음(재사용), 보관 자료로 같은 열쇠 복구 가능" if keys and hit == len(keys)
-              else "불일치 — 원인 확인 필요")
-        return 0 if keys and hit == len(keys) else 5
+        print(f"재사용·복구 대조: 실행 {run['id']} 보관 자료 {len(details)}건(근무지 칸 {with_loc}건) → 열쇠 {len(keys)}개 중 상태 파일에 있음 {hit}개")
+        ok_all = ok_all and bool(keys) and hit == len(keys)
+    if checked:
+        print("판정:", "일치 — 다음 수집에서 이 공고들을 다시 상세 수집하지 않음(재사용), 보관 자료로 같은 열쇠 복구 가능" if ok_all else "불일치 — 원인 확인 필요")
+        return 0 if ok_all else 5
     print("대조할 자리 수집 실행 없음")
     return 4
 

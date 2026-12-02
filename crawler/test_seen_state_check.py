@@ -30,4 +30,8 @@ assert open(state, encoding="utf-8").read() == before, "state file is never writ
 details.append({"url": "https://vieclam24h.vn/a-id9.html", "detail": {}, "listing_location": "Bắc Ninh"})
 buf = io.BytesIO(); zipfile.ZipFile(buf, "w").writestr("details.json", json.dumps(details)); blob = buf.getvalue()
 assert s.main() == 5, "missing key -> mismatch"
+cs = s.contact_summary([{"detail": {"sections": {"a": "Gửi CV hr@congty.vn"}, "detailCompany": "Cty A"}},
+                        {"detail": {"sections": {"a": "Liên hệ 0912 345 678"}}},
+                        {"detail": {"sections": {"a": "Hotline 1900 x hr@site.vn"}, "sectionsFallback": True}}])
+assert (cs["total"], cs["body_phone"], cs["email"], cs["email_companies"]) == (3, 1, 1, ["Cty A"]), cs
 print("seen_state_check: provenance, rebuild-vs-state match/mismatch, read-only passed")
