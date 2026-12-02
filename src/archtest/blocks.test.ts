@@ -2,6 +2,7 @@
 // layers.test(계층)·boundary.test(앱↔웹)와 같은 가져오기 도구(importGraph.ts)를 쓴다. 타입만 가져오는 것은 실행 코드가 아니라 제외.
 import { apiCalls, blockOf, blockViolations, directWriters, testsForBlock, ALLOWED_DEPS, APP_DIRECT_API_CALLS, CONTRACTS, KNOWN_DIRECT_WRITERS, WRITE_OWNER_BLOCKS, type BlockId } from './blocks'
 import { serverJobWriters, KNOWN_SERVER_JOB_WRITERS, SERVER_JOB_WRITE_ENTRIES, SERVER_JOB_WRITE_TOOLING } from './blocks'
+import { KNOWN_BLOCK_VIOLATIONS } from './blocks'
 import { isSource, resolveImport, valueImports, type Files } from './importGraph'
 
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error('FAIL: ' + m) }
@@ -75,6 +76,16 @@ const check = (f: Files) => blockViolations(f, isSource, valueImports, resolveIm
   assert(JSON.stringify(w) === JSON.stringify(['api/_lib/c.js', 'crawler/d.py', 'scripts/ops/a.mjs']), '서버 직접 쓰기 찾기: ' + w.join(','))
 }
 
+// REST 주소 직접 쓰기 찾기 자체 시험(2026-12-01 누락 보완): PATCH·POST·DELETE와 파이썬 post("local_jobs")는 잡고, 읽기·DB 함수 호출은 통과
+{
+  const w = serverJobWriters(fx({
+    'crawler/r1.mjs': "await fetch(`${U}/rest/v1/local_jobs?id=eq.${id}`, {\n    method: 'PATCH',\n    body })",
+    'scripts/research/r2.py': 'created = post("local_jobs", row)',
+    'scripts/ops/r3.mjs': "await fetch(db + '/rest/v1/local_jobs?select=id', { headers })\nawait fetch(db + '/rest/v1/rpc/category_for_occupation', { method: 'POST' })",
+  }))
+  assert(JSON.stringify(w) === JSON.stringify(['crawler/r1.mjs', 'scripts/research/r2.py']), 'REST 직접 쓰기 찾기: ' + w.join(','))
+}
+
 // 서버 함수 호출 찾기 자체 시험
 {
   const calls = apiCalls(fx({ 'src/lib/a.ts': "fetch('/api/admin?action=users')", 'src/app/b.ts': 'fetch(`/api/zalo-token`)', 'api/x.js': "fetch('/api/nope')" }))
@@ -128,6 +139,13 @@ assert(strayServer.length === 0, '서버·도구가 공고 표에 직접 씀 —
 const staleServer = Object.keys(listed).filter((p) => !serverWriters.includes(p))
 assert(staleServer.length === 0, '직접 쓰기가 없어진 파일은 서버 쓰기 목록에서 지운다: ' + staleServer.join(', '))
 for (const [p, why] of Object.entries(KNOWN_SERVER_JOB_WRITERS)) assert(/해소:/.test(why) && /#\d+/.test(why), `KNOWN_SERVER_JOB_WRITERS ${p}: 해소 조건과 추적 번호 필요`)
+// C1(수집기 가져오기, 2026-12-01 누락 보완): 위 경계 검사는 crawler/를 걷기 전에 돌아 수집기의 가져오기를 보지 않았다 — 걸은 뒤 수집기 파일만 다시 본다
+const crawlerViol = check(files).filter((v) => v.from.startsWith('crawler/'))
+const strayCrawler = crawlerViol.filter((v) => !(v.from in KNOWN_BLOCK_VIOLATIONS))
+assert(strayCrawler.length === 0, '수집기(05) 블록 경계 위반:\n  ' + strayCrawler.map((v) => `[${v.kind}] ${v.from}${v.to ? ' → ' + v.to : ''}: ${v.detail}`).join('\n  '))
+const staleViol = Object.keys(KNOWN_BLOCK_VIOLATIONS).filter((p) => !crawlerViol.some((v) => v.from === p))
+assert(staleViol.length === 0, '해소된 경계 예외는 KNOWN_BLOCK_VIOLATIONS에서 지운다: ' + staleViol.join(', '))
+for (const [p, why] of Object.entries(KNOWN_BLOCK_VIOLATIONS)) assert(/해소:/.test(why) && /#\d+/.test(why), `KNOWN_BLOCK_VIOLATIONS ${p}: 해소 조건과 추적 번호 필요`)
 // C6: 브라우저 코드가 부르는 서버 함수는 실제로 있어야 하고, 앱(02)은 목록에 없는 서버 함수를 직접 부르지 않는다
 const calls = apiCalls(files)
 const missingApi = calls.filter((c) => !files.has(`api/${c.route}.js`))

@@ -124,13 +124,23 @@ export const SERVER_JOB_WRITE_TOOLING: Record<string, string> = {
 }
 // ③ 남은 직접 쓰기(해소 조건과 추적 번호). 해소되면 지운다(시험이 지우게 강제). 2026-12-01 B단계 2차로 0곳 — 새로 생기면 여기 적지 말고 입구로 옮긴다.
 export const KNOWN_SERVER_JOB_WRITERS: Record<string, string> = {
+  // 2026-12-01 블록 연결 지도 스캔으로 찾음 — 예전 찾기가 REST 주소(rest/v1/local_jobs) 쓰기를 못 봤다. 크롤링 보호 경로·대표 지시로 코드는 그대로 둔다.
+  'crawler/reclassify_node.mjs': '워크플로가 실행하지 않는 수동 업종 재분류 도구(로컬 crawler/.env 전제, pr-checks는 문법 검사만)가 REST PATCH로 공고 표를 고침 — 해소: #1296 잠금 해제 뒤 삭제 (#1171)',
+  'scripts/research/bn_apply_chotot_rest.py': '2026-10-07 박닌 1회용 조사 도구(README 재실행 금지)가 REST POST로 공고 표에 넣음(지금은 등록 입구 트리거가 직접 넣기를 거부) — 해소: 삭제 검토 (#1171)',
 }
 const SERVER_SQL_WRITE = /\b(?:update|insert\s+into|delete\s+from)\s+(?:public\.)?local_jobs\b/i
+// REST 주소로 직접 쓰기: fetch('…/rest/v1/local_jobs…', { method: 'PATCH' }) 또는 파이썬 도우미 post("local_jobs", …)
+const SERVER_REST_WRITE = /rest\/v1\/local_jobs(?:(?!rest\/v1)[\s\S]){0,300}?method:\s*['"](?:PATCH|POST|DELETE)['"]|\b(?:post|patch|delete)\(\s*['"]local_jobs['"]/
 const SERVER_CLIENT_WRITE = /\.(?:from|table)\(\s*['"]local_jobs['"]\s*\)(?:(?!\.(?:from|table|select)\(|;)[\s\S]){0,200}?\.(?:insert|update|upsert|delete)\(/
 const dropServerComments = (src: string) => src.split('\n').filter((l) => !/^\s*(?:\/\/|\/\*|\*|#|--)/.test(l)).join('\n')
 export function serverJobWriters(files: Map<string, string>): string[] {
   return [...files].filter(([p]) => /^(?:api|scripts|crawler|ops)\//.test(p) && /\.(?:[cm]?[jt]s|py|sh|sql)$/.test(p) && !/\.test\.|(?:^|\/)test_|_test\.py$|fixture|\/tests?\//.test(p))
-    .filter(([, s]) => { const t = dropServerComments(s); return SERVER_SQL_WRITE.test(t) || SERVER_CLIENT_WRITE.test(t) }).map(([p]) => p).sort()
+    .filter(([, s]) => { const t = dropServerComments(s); return SERVER_SQL_WRITE.test(t) || SERVER_CLIENT_WRITE.test(t) || SERVER_REST_WRITE.test(t) }).map(([p]) => p).sort()
+}
+
+// 수집기(05)의 블록 경계 예외(해소 조건 필수). 위 경계 검사가 crawler/의 가져오기를 보지 않던 누락을 2026-12-01 블록 연결 지도 스캔으로 찾음.
+export const KNOWN_BLOCK_VIOLATIONS: Record<string, string> = {
+  'crawler/reclassify_node.mjs': '05 크롤링 → 03 공통 엔진(src/lib/jobPostingPolicy.mjs) 가져오기 — 워크플로 미사용 수동 도구, 크롤링 보호 경로라 코드는 그대로. 해소: #1296 잠금 해제 뒤 삭제 (#1171)',
 }
 
 // ---- 서버 함수 호출 계약(C6, 01·02·10 ↔ 04) ---------------------------------------------------------------

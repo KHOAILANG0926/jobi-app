@@ -8,7 +8,7 @@
 - #1171 01 웹 쓰기 입구: 공고 내리기·관리자 사진 올리기를 기존 공통 쓰기 함수로 — 브라우저 코드의 표 직접 쓰기 예외 0.
 - #1171 앱↔서버 API 호출 계약(blocks.test)·06 무비용 격리 복구 드릴(isolated-stack-e2e + scripts/ci/restore-drill.sh).
 - #1171 B단계(대표 12-01 지시): 판정 칸(ocr_check·ocr_text·admin_hidden·검사 공개 여부) 쓰기 입구 `public.job_judgment_write` migration(20261201100000) — 새 표·트리거·권한 완화 없음, service_role만. PR-B(#1323): 판정 기록 4곳·기계 배정 3곳(회사 코드·대표 사진·AI 복리후생)·수집기 숨김 2곳을 이 함수로, `blocks.test` 서버·도구 쓰기 입구 규칙(`serverJobWriters`), 안 쓰는 직접 쓰기 도구 삭제(옛 운영 SQL 4·reclassify_db·조사 SQL 2). 남은 직접 쓰기 = detail-fill(원문 없는 공고 상세요강 입구 결정)·admin-users(R7 결함, 대표 결정).
-- #1171 B단계 2차: 판정 칸 입구 확장(20261201120000: description·hours·shift_type·rotating_shifts·benefit_tags), detail-fill 전환, 관리자 복리후생 선택은 job_ai_suggestions 기록 → ai-classify(lee-benefit-picks.mjs) 반영(R7 그대로). 서버·도구 직접 쓰기 0곳.
+- #1171 B단계 2차: 판정 칸 입구 확장(20261201120000: description·hours·shift_type·rotating_shifts·benefit_tags), detail-fill 전환, 관리자 복리후생 선택은 job_ai_suggestions 기록 → ai-classify(lee-benefit-picks.mjs) 반영(R7 그대로). 남은 서버·도구 직접 쓰기 = 워크플로가 실행하지 않는 수동·1회용 도구 2곳(reclassify_node.mjs·bn_apply_chotot_rest.py, 12-01 시험 보완으로 찾음, 크롤링 보호 경로라 코드 그대로).
 - #1171 수동 블록 단독 시험 `.github/workflows/block-test.yml`(Actions 화면 버튼, 블록 번호 선택, `run-tests.mjs --block=NN` 그대로). 필수 검사 아님.
 ## 다음 할 일 3개
 1. (실행 가능) 크롤링 개선 완료 여부를 열린 크롤링 PR(#1173 Draft·#1306 등)과 운영 기록으로 확인 — 완료 전에는 보호 경로 변경·해제 없음.
