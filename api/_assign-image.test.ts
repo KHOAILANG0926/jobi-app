@@ -62,6 +62,12 @@ const dry = await assignRepresentativeImages(dryClient, { manifest, log: quiet, 
 eq(dryClient.updates, [], 'dry-run never writes')
 eq(dryRows.map((r) => r.representative_image_id), [null, null, null], 'dry-run leaves ids empty')
 eq([dry.planned, dry.noCandidate, dry.shortage], [2, 1, { 'van_phong/-': 1 }], 'dry-run counts and shortage by category/env')
+// 직무 코드까지 나눈 안내와 자체 사진 건수(대표 2026-12-02): 후보가 없는 이유가 업종·환경·직무 중 어디인지 로그로 가리고, 공고 자체 사진이 있는 공고는 화면에서 바뀌지 않음을 건수로 보인다.
+const dryLog: string[] = []
+const photoRows = [{ ...guard(31), has_photo: true } as Row & { has_photo: boolean }, { ...other(32), has_photo: false } as Row & { has_photo: boolean }]
+const dryPhoto = await assignRepresentativeImages(fakeClient(photoRows), { manifest, log: (l: string) => dryLog.push(l), dryRun: true })
+eq(dryPhoto.ownPhoto, 1, 'dry-run counts targets that already have their own photo')
+eq(dryLog.some((l) => l.includes('업종/환경/직무') && l.includes('van_phong/-/4110 1건')), true, 'dry-run shows shortage by category/env/role code')
 const real = await assignRepresentativeImages(fakeClient([guard(21), guard(22), other(23)]), { manifest, log: quiet })
 eq(real.assigned, dry.planned, 'dry-run plan equals what a real run assigns')
 console.log('assign-image: sequential, fixed, add-safe and dry-run assignment checks passed')

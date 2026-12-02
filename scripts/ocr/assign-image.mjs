@@ -12,12 +12,15 @@ import { autoScope } from '../ops/auto-cutoff.mjs'
 export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData, dryRun = process.env.ASSIGN_DRY_RUN === '1' } = {}) {
   const usage = new Map((await client.query('select representative_image_id as id, count(*)::int as n from public.local_jobs where representative_image_id is not null group by 1')).rows.map((r) => [r.id, Number(r.n)]))
   const { rows } = await client.query(`
-    select id, title, company, category, subcategory, occupation_code, description
+    select id, title, company, category, subcategory, occupation_code, description,
+           (jsonb_typeof(images) = 'array' and jsonb_array_length(images) > 0) as has_photo   -- 공고 자체 사진 유무(화면은 자체 사진이 먼저라 업종 사진은 보이지 않음 — 건수 안내용, 배정 판단에는 안 씀)
     from public.local_jobs
     where representative_image_id is null and not admin_hidden and ${autoScope()}
     order by id`)
   let set = 0, noCandidate = 0, missed = 0, planned = 0
   const shortage = new Map() // 후보가 없는 '업종/환경' → 공고 수(사진을 더 넣어야 하는 곳)
+  const shortageRole = new Map() // 같은 곳을 직무 코드까지 나눈 것(사진 후보는 직무 코드가 맞아야 해서, 원인이 업종·환경·직무 중 어디인지 로그만으로 가린다)
+  let ownPhoto = 0 // 대상 중 공고 자체 사진이 있는 공고(실제 기업 사진은 바뀌지 않는다)
   for (const j of rows) {
     // 화면(jobRows.parseDescription)과 같은 설명 — 출처 표시 글자만 뗀다(jobRows는 브라우저 연결을 끌어와 Node 도구가 못 쓴다).
     const raw = j.description ?? ''
@@ -25,10 +28,13 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     const info = jobRoleInfo({ description, occupationCode: j.occupation_code || undefined })
     const input = jobPhotoInputs({ category: j.category, subcategory: j.subcategory, company: j.company, title: j.title, description, occupationCode: j.occupation_code || undefined, ...info })
     const id = assignManagedId(manifest, usage, input.category, input.roleCode, input.env)
+    if (j.has_photo) ownPhoto++
     if (!id) {
       noCandidate++
       const key = `${input.category ?? '-'}/${input.env ?? '-'}`
       shortage.set(key, (shortage.get(key) ?? 0) + 1)
+      const roleKey = `${key}/${input.roleCode ?? '-'}`
+      shortageRole.set(roleKey, (shortageRole.get(roleKey) ?? 0) + 1)
       continue
     }
     if (dryRun) { usage.set(id, (usage.get(id) ?? 0) + 1); planned++; log(`[dry-run] #${j.id} 배정 예정: ${id}`); continue }
@@ -37,15 +43,19 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     if (w.rows[0]?.n) { usage.set(id, (usage.get(id) ?? 0) + 1); set++; log(`#${j.id} 대표 이미지 배정: ${id}`) } else missed++
   }
   const shortageText = [...shortage].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}건`).join(', ')
+  const shortageRoleText = [...shortageRole].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}건`).join(', ')
   if (dryRun) {
     const perImage = [...usage].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join(', ')
     log(`[dry-run] 대표 이미지 배정: 대상 ${rows.length}건 · 배정 예정 ${planned}건 · 배정할 이미지 없음 ${noCandidate}건 (쓰기 없음)`)
     log(`[dry-run] 배정 뒤 이미지별 사용 수: ${perImage || '없음'}`)
     log(`[dry-run] 사진 공급이 필요한 곳(업종/환경): ${shortageText || '없음'}`)
-    return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage) }
+    log(`[dry-run] 같은 곳을 직무 코드까지 나눈 것(업종/환경/직무): ${shortageRoleText || '없음'}`)
+    log(`[dry-run] 대상 중 공고 자체 사진이 있는 공고 ${ownPhoto}건(화면에는 자체 사진이 먼저라 바뀌지 않음) · 배정은 비어 있는 공고에만, 이미 배정된 번호는 안 바꿈`)
+    return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage), ownPhoto }
   }
   log(`대표 이미지 배정: 대상 ${rows.length}건 · 배정 ${set}건 · 배정할 이미지 없음 ${noCandidate}건 · 이미 정해져 건너뜀 ${missed}건`)
   if (shortageText) log(`배정할 이미지가 없는 곳(업종/환경): ${shortageText}`)
+  if (shortageRoleText) log(`같은 곳을 직무 코드까지 나눈 것(업종/환경/직무): ${shortageRoleText}`)
   return { targets: rows.length, assigned: set }
 }
 
