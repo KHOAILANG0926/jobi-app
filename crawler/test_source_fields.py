@@ -16,6 +16,9 @@ def test_contact_name_verbatim_or_none():
     assert extract_contact_name(t) == "Hùng" and "Hùng" in t
     t2 = "LH: NGOC ANH DUONG - 08.778.807.56"
     assert extract_contact_name(t2) == "NGOC ANH DUONG"
+    # 이름 뒤에 번호 없이 주소가 바로 붙은 원문(#872 CareerLink 실행 47058786103: '(Hường Số)'·'(Ngọc Đoan Lô)')
+    assert extract_contact_name("Tên liên hệ: Hường Số 9 đường Mẫu") == "Hường"
+    assert extract_contact_name("Tên liên hệ: Ngọc Đoan Lô 18 KCN Mẫu") == "Ngọc Đoan"
     assert extract_contact_name("Liên hệ Zalo 0912345678") is None
     assert extract_contact_name("Liên hệ ngay để biết thêm") is None
     assert extract_contact_name("Không có tên người liên hệ") is None
