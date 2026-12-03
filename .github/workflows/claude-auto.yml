@@ -98,6 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.repository.default_branch }}   # 기준(master) 사본만 — 이 잡은 열쇠가 있어 PR·브랜치 코드를 실행하지 않는다(check-secret-isolation R1)
           persist-credentials: false
       - name: 지시 이슈 1건 고르고 Claude 작업 시작
         run: |
