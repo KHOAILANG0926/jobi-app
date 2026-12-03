@@ -239,6 +239,12 @@ console.log('decision-approval-gate: decision/CODEOWNERS PRs need Lee approval a
   }
   // 삭제된 줄도 본다(권한 검사를 지우는 변경)
   assert.ok(contentRisks([mk('supabase/migrations/20261201000003_x.sql', '@@\n-drop policy "p" on t;')]).length, '삭제된 policy 줄도 위험')
+  // 덧대기 관리(결정 0008): 코드에 예외(공고 번호·id 비교)를 넣으면 대표 승인, 지우거나 일반 기능을 고치면 자동 병합 그대로(7번 — 정상 개선·공통 엔진 수정은 승인 대상 아님)
+  assert.ok(run([mk('crawler/x.py', '@@\n+    if job_id == 5438:')]).reasons.some((r) => r.includes('관리 영역 밖 예외 코드')), '코드 예외 추가 → 대표 승인')
+  assert.ok(run([mk('src/lib/x.ts', "@@\n+const SPECIAL = ['sb-5438']")]).required, 'sb-번호 상수 추가 → 대표 승인')
+  assert.equal(run([mk('src/lib/x.ts', '@@\n-if (job.id === 5438) return 1')]).required, false, '예외 제거는 자동 병합')
+  assert.equal(run([mk('src/lib/addressReader.ts', '@@\n-const a = readA(x)\n+const a = readA(x.trim())')]).required, false, '공통 엔진 수정은 자동 병합')
+  assert.equal(run([mk('src/lib/x.test.ts', '@@\n+assert(job.id === 5438)')]).required, false, '시험 파일의 번호는 대상 아님')
   // 같은 주소를 그대로 두고 옮기는 변경은 새 주소가 아님
   assert.deepEqual(contentRisks([mk('src/c.ts', '@@\n-fetch("https://api.old-vendor.io/v1")\n+fetch("https://api.old-vendor.io/v2")')]), [], '이전에도 쓰던 주소')
   // 정보 조회 실패(Lee 2026-11-23): 코드 파일 patch 없음·변경 파일 목록 비어 있음은 위험 판정이 아니라 조회 오류 → 병합 보류 + 자동 재확인(대표 승인 요청 아님, retry)
