@@ -22,13 +22,8 @@ TITLE_BADGE_LINES = {'Không cần CV', 'HOT', 'Tin ưu tiên'}
 # normalize_location()의 fallback("Hồ Chí Minh")으로 잘못 대체되는 버그가 있었음
 # (sb-4312에서 실제 발생 확인). 이 리스트가 바뀌면 jobRegions.ts와 crawl_topcv.py의
 # JS 버전(crawl_category() 내부)도 함께 갱신할 것.
-LISTING_CITY_KEYWORDS = [
-    'Hồ Chí Minh', 'Hà Nội', 'Hải Phòng', 'Quảng Ninh', 'Bắc Ninh', 'Bắc Giang',
-    'Hưng Yên', 'Thái Nguyên', 'Phú Thọ', 'Ninh Bình', 'Thanh Hóa', 'Nghệ An',
-    'Hà Tĩnh', 'Quảng Trị', 'Huế', 'Đà Nẵng', 'Quảng Ngãi', 'Gia Lai', 'Đắk Lắk',
-    'Khánh Hòa', 'Lâm Đồng', 'Đồng Nai', 'Tây Ninh', 'Long An', 'Đồng Tháp',
-    'An Giang', 'Vĩnh Long', 'Cần Thơ', 'Cà Mau',
-]
+# 값은 policy/province-names.json 한 곳(화면 administrativeArea.ts와 공유, #1380 C·#1388) — crawler/province_names.py가 읽는다.
+from province_names import LISTING_CITY_KEYWORDS, PROVINCE_COORDS, PROVINCE_ALIAS_PATTERNS
 
 
 def parse_listing_card_lines(lines: list[str]) -> dict[str, str | None]:
@@ -311,23 +306,7 @@ def extract_salary_from_text(*parts: object) -> str:
 # search bias center / bounding box for geocoding (geocode.REGION_BIAS_CENTERS,
 # _bbox_for_province). Never used as a map pin: approximate province/city
 # centers are not pins (CLAUDE.md 지도 위치 절대 원칙, Lee 2026-11-23; #1380 묶음 4).
-PROVINCE_COORDS: dict[str, tuple[float, float]] = {
-    'Hà Nội': (21.0285, 105.8542), 'Hải Phòng': (20.8449, 106.6881),
-    'Quảng Ninh': (20.9515, 107.0797), 'Bắc Ninh': (21.1861, 106.0763),
-    'Bắc Giang': (21.2731, 106.1946), 'Hưng Yên': (20.6567, 106.0511),
-    'Thái Nguyên': (21.5928, 105.8442), 'Phú Thọ': (21.4208, 105.2306),
-    'Ninh Bình': (20.2506, 105.9744), 'Thanh Hóa': (19.8067, 105.7852),
-    'Nghệ An': (18.6796, 105.6813), 'Hà Tĩnh': (18.3428, 105.9057),
-    'Quảng Trị': (16.7404, 107.1854), 'Huế': (16.4637, 107.5909),
-    'Đà Nẵng': (16.0471, 108.2068), 'Quảng Ngãi': (15.1214, 108.8044),
-    'Gia Lai': (13.9833, 108.0000), 'Đắk Lắk': (12.6667, 108.0500),
-    'Khánh Hòa': (12.2388, 109.1967), 'Lâm Đồng': (11.9404, 108.4583),
-    'Hồ Chí Minh': (10.7769, 106.7009), 'Đồng Nai': (10.9453, 106.8243),
-    'Tây Ninh': (11.3100, 106.0989), 'Long An': (10.5333, 106.4167),
-    'Đồng Tháp': (10.4938, 105.6881), 'An Giang': (10.3833, 105.4333),
-    'Vĩnh Long': (10.2537, 105.9722), 'Cần Thơ': (10.0452, 105.7469),
-    'Cà Mau': (9.1769, 105.1500),
-}
+# 좌표 표는 위 import(policy/province-names.json의 listing)로 받는다 — 성 목록과 같은 항목이라 어긋날 수 없다.
 
 # Common abbreviations that guess_all_provinces_from_text() should still
 # recognize even though they don't contain the full province name as a
@@ -348,36 +327,7 @@ PROVINCE_COORDS: dict[str, tuple[float, float]] = {
 # 인식시킬 뿐, 새로운 성·시를 만들어내지 않는다(2025년 성급 통합 여부가
 # 불분명한 지명은 추가하지 않음 — 예: "Bình Dương"는 이 목록에 아예 없어
 # 임의로 추가하지 않았다).
-_PROVINCE_ALIASES: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\btp\.?\s*hcm\b", re.IGNORECASE), 'Hồ Chí Minh'),
-    (re.compile(r"\bhcm\b", re.IGNORECASE), 'Hồ Chí Minh'),
-    (re.compile(r"\bho chi minh(?:\s*city)?\b", re.IGNORECASE), 'Hồ Chí Minh'),
-    (re.compile(r"\bhanoi\b", re.IGNORECASE), 'Hà Nội'),
-    (re.compile(r"\bhai phong\b", re.IGNORECASE), 'Hải Phòng'),
-    (re.compile(r"\bquang ninh\b", re.IGNORECASE), 'Quảng Ninh'),
-    (re.compile(r"\bbac ninh\b", re.IGNORECASE), 'Bắc Ninh'),
-    (re.compile(r"\bbac giang\b", re.IGNORECASE), 'Bắc Giang'),
-    (re.compile(r"\bhung yen\b", re.IGNORECASE), 'Hưng Yên'),
-    (re.compile(r"\bthai nguyen\b", re.IGNORECASE), 'Thái Nguyên'),
-    (re.compile(r"\bphu tho\b", re.IGNORECASE), 'Phú Thọ'),
-    (re.compile(r"\bninh binh\b", re.IGNORECASE), 'Ninh Bình'),
-    (re.compile(r"\bthanh hoa\b", re.IGNORECASE), 'Thanh Hóa'),
-    (re.compile(r"\bnghe an\b", re.IGNORECASE), 'Nghệ An'),
-    (re.compile(r"\bha tinh\b", re.IGNORECASE), 'Hà Tĩnh'),
-    (re.compile(r"\bquang tri\b", re.IGNORECASE), 'Quảng Trị'),
-    (re.compile(r"\bhue\b", re.IGNORECASE), 'Huế'),
-    (re.compile(r"\bda nang\b", re.IGNORECASE), 'Đà Nẵng'),
-    (re.compile(r"\bquang ngai\b", re.IGNORECASE), 'Quảng Ngãi'),
-    (re.compile(r"\bdak lak\b", re.IGNORECASE), 'Đắk Lắk'),
-    (re.compile(r"\bkhanh hoa\b", re.IGNORECASE), 'Khánh Hòa'),
-    (re.compile(r"\blam dong\b", re.IGNORECASE), 'Lâm Đồng'),
-    (re.compile(r"\bdong nai\b", re.IGNORECASE), 'Đồng Nai'),
-    (re.compile(r"\btay ninh\b", re.IGNORECASE), 'Tây Ninh'),
-    (re.compile(r"\bdong thap\b", re.IGNORECASE), 'Đồng Tháp'),
-    (re.compile(r"\bvinh long\b", re.IGNORECASE), 'Vĩnh Long'),
-    (re.compile(r"\bcan tho\b", re.IGNORECASE), 'Cần Thơ'),
-    (re.compile(r"\bca mau\b", re.IGNORECASE), 'Cà Mau'),
-]
+_PROVINCE_ALIASES: list[tuple[re.Pattern[str], str]] = PROVINCE_ALIAS_PATTERNS  # 정규식도 policy/province-names.json의 listing[].patterns
 
 
 def guess_province_from_text(text: object) -> str | None:

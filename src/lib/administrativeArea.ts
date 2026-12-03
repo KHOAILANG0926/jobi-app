@@ -3,6 +3,7 @@
 import { ADMINISTRATIVE_CITY_REPRESENTATIVES } from '../data/administrativeCityRepresentatives'
 import { ORIGINAL_PROVINCES } from '../data/originalProvinceBoundaries'
 import { normalizePlaceText } from './locationCandidateMatch'
+import { PROVINCE_ALIASES_BY_KEY } from './provinceNames.mjs'
 export interface AdministrativeArea {
  key:string; aliases:string[]; lat:number; lng:number
  geometry:{type:string;coordinates:unknown}; proofType?:string; parentKey?:string
@@ -38,7 +39,8 @@ export function areaContains(area:AdministrativeArea, point:{lat:number;lng:numb
  if(polygons.some(rings=>ringContains(rings[0],point.lat,point.lng)&&!rings.slice(1).some(r=>ringContains(r,point.lat,point.lng))))return true
  return polygons.some(rings=>nearRing(rings[0],point.lat,point.lng,BOUNDARY_TOLERANCE_M))
 }
-export const ADMINISTRATIVE_AREAS=ORIGINAL_PROVINCES
+// 성 별칭은 policy/province-names.json 한 곳(크롤러 job_quality.py와 공유, #1380 C·#1388)에서 받는다. 경계·대표점은 경계 자료 그대로.
+export const ADMINISTRATIVE_AREAS:typeof ORIGINAL_PROVINCES=ORIGINAL_PROVINCES.map(p=>({...p,aliases:PROVINCE_ALIASES_BY_KEY.get(p.key)??[]}))
 export function administrativeArea(text:string):AdministrativeArea|null {
  const normalized=' '+normalizePlaceText(text)+' '
  const matches=ADMINISTRATIVE_AREAS.filter(a=>a.aliases.some(alias=>normalized.includes(' '+alias+' ')))
@@ -91,7 +93,7 @@ export function originalProvincesFor(address:string, context:string):(typeof ORI
 /** "원래 성 안" 검사의 성 고르기 한 곳 — 위치 확인 서버(withinOriginalProvince)와 운영 뒤 검사(location-administrative-oracle)가 같이 쓴다. */
 export function originalProvinceFor(address:string, context:string):(typeof ORIGINAL_PROVINCES)[number]|null {
  const area=administrativeAreaForTarget(address,context)
- if(area)return (area.parentKey?ORIGINAL_PROVINCES.find(p=>p.key===area.parentKey):area)??null
+ if(area)return (area.parentKey?ADMINISTRATIVE_AREAS.find(p=>p.key===area.parentKey):area)??null
  return namedOriginalProvince(address)??namedOriginalProvince(context)
 }
 /** 성 경계 검사용으로만: 글에 적힌 원래 성 1곳. 2025 통합 뒤 주소는 새 성과 "(…, X cũ)" 옛 성을 함께 적는다
@@ -100,7 +102,7 @@ export function originalProvinceFor(address:string, context:string):(typeof ORIG
  *  (위 주석의 "시를 적어도 성 경계로" — 시 대표점 규칙은 바꾸지 않음). 두 성 이상이고 "cũ" 표시가 1곳이 아니면 모름. */
 function namedOriginalProvinces(text:string):(typeof ORIGINAL_PROVINCES)[number][] {
  const normalized=' '+normalizePlaceText(text)+' '
- return ORIGINAL_PROVINCES.filter(a=>a.aliases.some(alias=>normalized.includes(' '+alias+' ')))
+ return ADMINISTRATIVE_AREAS.filter(a=>a.aliases.some(alias=>normalized.includes(' '+alias+' ')))
 }
 function namedOriginalProvince(text:string):(typeof ORIGINAL_PROVINCES)[number]|null {
  const normalized=' '+normalizePlaceText(text)+' '
