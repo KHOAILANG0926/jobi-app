@@ -16,6 +16,8 @@ prior=$(gh api "repos/$REPO/actions/workflows/deploy-verify.yml/runs?head_sha=$S
 [ "$prior" = 0 ] || { say "커밋 ${SHA:0:7}의 운영 검사가 이미 ${prior}번 성공함 — 그때 이미 판단했으므로 부르지 않음"; exit 0; }
 head=$(gh api "repos/$REPO/commits/master" --jq .sha) || { say "master 맨 위 조회 실패 — 부르지 않음"; exit 0; }
 [ "$head" = "$SHA" ] || { say "master 맨 위(${head:0:7})가 이 커밋(${SHA:0:7})이 아님 — 뒤 커밋의 운영 검사가 판단"; exit 0; }
+# 전체 완료 판정(Lee 2026-12-04 「프로세스 통합 및 강제화」 E): 운영 검사가 이 커밋에서 성공했으므로, 체크리스트가 모두 끝난 작업 그룹만 여기서 닫는다(실행 가능·대기 항목이 남은 그룹은 그대로). 실패해도 다음 작업 호출은 막지 않는다.
+node scripts/ci/work-group.mjs complete --repo "$REPO" --ops-ok --sha "$SHA" --run "$RUN_ID" | sed 's/^/- 작업 그룹: /' >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
 if gh workflow run claude-auto.yml --repo "$REPO" --ref master -f pickup=true -f pickup_reason="운영 검사 성공 커밋 ${SHA:0:7} (deploy-verify 실행 $RUN_ID)"; then
   say "운영 검사 성공(${SHA:0:7}) → 작업 큐(task-pickup) 1회 호출"
 else

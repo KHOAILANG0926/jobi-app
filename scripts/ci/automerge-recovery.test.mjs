@@ -197,7 +197,7 @@ const pick = (fx, env) => exec(PICK, fx, { SHA, RUN_ID: '100', RUN_ATTEMPT: '1',
   const tp = ca.jobs['task-pickup']
   assert.match(tp.if, /github\.event_name == 'workflow_dispatch' && inputs\.pickup/, 'pickup 호출로 task-pickup 실행')
   assert.match(ca.jobs['claude-task'].if, /inputs\.task != ''/, 'pickup 호출만으로는 Claude 작업이 바로 돌지 않음(task-pickup이 이슈 글로 다시 부름)')
-  const script = tp.steps[0].run
+  const script = tp.steps.find((s) => s.run).run
   const issue = (number, labels, extra = {}) => ({ number, title: `이슈 ${number}`, body: '지시', state: 'open', pull_request: null, user: { login: 'KHOAILANG0926' }, labels: labels.map((name) => ({ name })), ...extra })
   const fx = { issues: [issue(940, ['ai-team', 'ai-task', 'ai-task-running']), issue(950, ['ai-team', 'ai-task']), issue(960, ['ai-team', 'ai-task', 'needs-lee']), issue(930, ['ai-task'], { state: 'closed' })] }
   const env = { OWNER: 'KHOAILANG0926', EVENT_ISSUE: '', PICKUP_REASON: '운영 검사 성공 커밋 ccccccc (deploy-verify 실행 100)' }
@@ -231,6 +231,20 @@ const pick = (fx, env) => exec(PICK, fx, { SHA, RUN_ID: '100', RUN_ATTEMPT: '1',
     const runsB2 = b2.calls.match(/workflow run claude-auto\.yml.*/g) || []
     assert.equal(runsB2.length, 1); assert.match(runsB2[0], /이슈 #900 /, '막히지 않은 것이 없으면 막힌 것 중 가장 오래된 #900')
     console.log('5b 작업 큐: 막히지 않은 이슈 우선, 없을 때만 막힌 이슈(Draft 준비)')
+  }
+  // 5c. 작업 그룹 판정(Lee 2026-12-04 「프로세스 통합 및 강제화」): 실행 가능 항목이 없는 그룹(대기만 남음)은 집지 않고 다음 후보를 집으며, 실행 가능 항목이 있는 그룹은 집는다. 판정기는 실제 scripts/ci/work-group.mjs.
+  {
+    const grp = (number, body) => issue(number, ['ai-task', 'work-group'], { title: `작업 그룹 ${number}`, body })
+    const fxC = { issues: [grp(970, '- [x] 구현\n- [ ] 승인 (대기: 대표 #1394)'), issue(980, ['ai-task']), grp(985, '- [ ] 아직 할 일')] }
+    const c1 = exec(script, fxC, env)
+    assert.equal(c1.status, 0, c1.stderr + c1.stdout)
+    const runsC1 = c1.calls.match(/workflow run claude-auto\.yml.*/g) || []
+    assert.equal(runsC1.length, 1); assert.match(runsC1[0], /이슈 #980 /, '대기만 남은 그룹 #970은 건너뛰고(코드 5) 다음 후보 #980을 집음 — 하나가 막혀도 큐 전체는 멈추지 않음')
+    writeFileSync(join(c1.dir, 'calls.log'), '')
+    const c2 = runShell(script, c1.dir, env)
+    const runsC2 = c2.calls.match(/workflow run claude-auto\.yml.*/g) || []
+    assert.equal(runsC2.length, 1); assert.match(runsC2[0], /이슈 #985 /, '실행 가능 항목이 있는 그룹은 집음(#970은 계속 건너뜀)')
+    console.log('5c 작업 큐: 대기만 남은 작업 그룹은 건너뛰고 실행 가능한 그룹·이슈를 집음')
   }
 }
 
