@@ -21,6 +21,11 @@
   <p>Hãy kiểm tra Wi‑Fi hoặc dữ liệu di động. Trang sẽ tự tải lại khi có mạng.</p>
   <button type="button" onclick="location.reload()">Thử lại</button>
 </main>
-<script>window.addEventListener('online', function () { location.reload() })</script>
+<script>
+// 연결이 돌아오면 다시 연다. 'online' 신호가 오기 전에 새로고침이 먼저 실패하거나 신호가 안 오는 기기가 있어, 3초마다 실제 응답도 확인한다.
+function back() { location.reload() }
+window.addEventListener('online', back)
+setInterval(function () { fetch('/sw.js', { cache: 'no-store' }).then(function (r) { if (r.ok) back() }).catch(function () {}) }, 3000)
+</script>
 </body>
 </html>

@@ -54,7 +54,7 @@ assert(online.body === 'NETWORK', '온라인이면 항상 네트워크 최신본
 
 // 3) 오프라인 화면·앱 입구·오류 경계 연결
 const off = read('public/offline.html')
-assert(/Không có kết nối mạng/.test(off) && /addEventListener\('online'/.test(off), '오프라인 화면: 안내문 + 연결되면 자동 새로고침')
+assert(/Không có kết nối mạng/.test(off) && /addEventListener\('online'/.test(off) && /setInterval/.test(off), '오프라인 화면: 안내문 + 연결되면 자동 새로고침(online 신호 + 주기 확인)')
 assert(!/src=["']https?:/.test(off) && !/href=["']https?:/.test(off), '오프라인 화면은 외부 자원 없이 자체 완결')
 assert(/serviceWorker\.register\('\/sw\.js'\)/.test(read('app.html')), '앱 입구(app.html)가 서비스 워커를 등록')
 const rootTsx = read('src/app/AppRoot.tsx')
