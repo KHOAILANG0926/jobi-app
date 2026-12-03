@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { analyzeCandidates, companyCollisions, migrationBrandSlugs, registrationSql } from './brand-candidates.mjs'
+import { pageTitle, locatorLinks, addressCount } from './brand-verify.mjs'
 import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, isLegacyBrandCategory, brandCategoryFamily, LEGACY_BRAND_CATEGORY_IDS, BRAND_INDUSTRY_LIST } from '../../src/data/brandIndustries.ts'
 
 const data = JSON.parse(readFileSync('data/brand-candidates.json', 'utf8'))
@@ -89,4 +90,9 @@ assert.match(sql, /'New ''Brand'''/, '따옴표 이스케이프')
 assert.match(sql, /\('new-brand', 'New Brand', true\)/, '첫 별칭이 대표')
 assert.doesNotMatch(sql, /apply_logo_to_jobs\s*=|set\s+apply_logo_to_jobs/i, '공고 이미지 적용 칸을 켜지 않음')
 assert.equal(registrationSql([]), '')
+
+// 5) 공식 사이트 확인 도구의 읽기 함수(네트워크 없이): 제목·매장 목록 링크·주소 개수. 한 사이트 실패가 전체를 멈추지 않는 구조는 brand-verify.mjs checkBrand의 try/catch.
+assert.equal(pageTitle('<html><title> Hệ thống\n Cửa hàng </title>'), 'Hệ thống Cửa hàng')
+assert.deepEqual(locatorLinks('<a href="/ve-chung-toi">Về</a><a href="/he-thong-cua-hang">Cửa hàng</a><a href="http://x.vn/store">no https</a>', 'https://a.vn/'), ['https://a.vn/he-thong-cua-hang'])
+assert.equal(addressCount('<li>12 Lê Lợi, Phường Bến Nghé, Quận 1</li><li>3 Hai Bà Trưng, Phường 6, Quận 3</li><li>3 Hai Bà Trưng, Phường 6, Quận 3</li>'), 2, '주소 줄 단위(같은 줄은 한 번만)')
 console.log('brand-candidates.test.mjs: 통과')
