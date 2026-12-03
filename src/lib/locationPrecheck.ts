@@ -4,7 +4,7 @@
 import { companyCore } from './jobIdentity'
 import type { LocationDecision, ResolverJob } from './autoLocationResolver'
 import { readLocationText, readLocationTexts } from './addressReader'
-import { readCompany, type CompanyRead } from './companyReader'
+import { readCompany, isPersonName, type CompanyRead } from './companyReader'
 
 // source_text: 원문 전체. 주소 칸(addresses)이 없으면 원문 주소는 이 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07).
 // 그때 location은 수집 그룹 지역(원문에 이름이 있을 때만)이고, 읽은 주소 + 지역이 위치 글자가 된다.
@@ -37,14 +37,16 @@ export function precheckVerdict(decision: LocationDecision): PrecheckVerdict {
   return { findable: false, kind, reason: 'not_found' }
 }
 
-const FALLBACK_COMPANY = /^nhà tuyển dụng facebook$/i
+// 사이트가 실제 회사 대신 붙인 자리 이름 — 회사 칸으로 쓰지 않고 원문 읽기로(못 읽으면 회사 이름 없음 → 수집 안 함, 다른 회사를 위해 뽑는 문구면 소개소).
+// "Nhà tuyển dụng Facebook"(Facebook 수집기 기본값), "<사이트>'s Client"(CareerLink 헤드헌팅 대행 공고, 실행 47109906414). 호칭+사람 이름(담당자)도 같은 길(companyReader.isPersonName).
+const FALLBACK_COMPANY = /^nhà tuyển dụng facebook$|['’]s client$/i
 /** 회사 이름(Lee 2026-11-07 규정): 사이트 회사 칸 → 원문 → 포스터 글자. 못 찾으면 name=''(→ 수집하지 않음). */
 export function precheckCompany(input: PrecheckInput): CompanyRead & { from: 'site' | 'text' | 'poster' | '' } {
   const site = typeof input?.company === 'string' ? input.company.trim().slice(0, 200) : ''
   const text = typeof input?.source_text === 'string' ? input.source_text.slice(0, 20000) : ''
   const poster = typeof input?.poster_text === 'string' ? input.poster_text.slice(0, 20000) : ''
   const fromText = text ? readCompany(text) : { name: '', agency: false, fee: false }
-  if (site && !FALLBACK_COMPANY.test(site)) return { ...fromText, name: site, from: 'site' }
+  if (site && !FALLBACK_COMPANY.test(site) && !isPersonName(site)) return { ...fromText, name: site, from: 'site' }
   if (fromText.name) return { ...fromText, from: 'text' }
   const fromPoster = poster ? readCompany(poster) : { name: '', agency: false, fee: false }
   if (fromPoster.name) return { ...fromPoster, fee: fromPoster.fee || fromText.fee, from: 'poster' }

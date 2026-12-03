@@ -323,7 +323,7 @@ export async function applyLogoLookup(db, jobId, googleKey, fetchImpl = fetch) {
   if (!job) return 'missing'
   // 한도 초과(quota)는 영구 결과가 아니다 — 다시 묻는다(Lee 2026-11-09). 그 밖의 결과는 한 번으로 끝.
   if (job.logo_lookup && job.logo_lookup.result !== 'quota') return 'done'
-  const { data: brandRows, error: be } = await db.from('job_brands').select('id,name,slug,category,domain,logo_url,initial,color,active,featured').eq('active', true)
+  const { data: brandRows, error: be } = await db.from('job_brands').select('id,name,slug,category,domain,logo_url,apply_logo_to_jobs,initial,color,active,featured').eq('active', true)
   const { data: aliasRows, error: ae } = await db.from('job_brand_aliases').select('brand_id,alias,is_primary').eq('active', true)
   if (be || ae) throw new Error('logo_storage_unavailable')
   const images = Array.isArray(job.images) ? job.images.map((x) => (typeof x === 'string' ? x : x?.url ?? x?.path ?? '')).filter(Boolean) : []

@@ -1,3 +1,8 @@
+## 2026-12-04 — 브랜드 채용관 확대 구현 준비: 공고 이미지 적용 칸·후보 점검 도구 (Claude, 앱 세션)
+- 요청(Lee 12-04): 설계 확정 9항 반영 — 27업종 기준, 일반 소매 규칙, 제한 업종 보류, 75개 후보 검증 준비, 기존 7분류·로고·공고 대표 이미지 보존, 공통 엔진 재사용, 디자인 불변, 구현 PR 준비.
+- 변경: migration `20261203130000_brand_apply_logo_to_jobs`(`job_brands.apply_logo_to_jobs`, 기존 domain 브랜드 true=표시 보존·새 브랜드 기본 false) + `brandLogo.usesLogoOnJobs` 한 곳(웹·앱·서버 로고 찾기·검사표 공통) + 공급 경로 select 3곳 + 관리자 읽기 전용 칸, `data/brand-candidates.json`(78건: 등록 18·후보 52·보류 26)·`scripts/ops/brand-candidates.mjs`(+시험, pr-checks.yml 한 줄), 설계 `docs/design/brand-hall-expansion.md` v2.
+- 검증 [직접 확인]: tsc, build, `npm test` 177/177, `brand-candidates.test.mjs`, 폐기용 PostgreSQL `check-postgres-migrations.sh`(적용 전 칸 없음 확인→UPDATE 8→local·production_check 통과, 공개 상태·위치 변화 없음).
+- 후속(Lee 12-04 27업종 목록 수신): migration `20261203140000_brand_industry`(`job_brands.industry`, 27개 값 CHECK·기존 브랜드는 기존 분류와 같은 값=재분류 0, category 허용 목록 불변) + `src/data/brandIndustries.ts`(번호·ID·화면 분류 한 곳) + 후보 96건 업종 배정·`brand-candidates.mjs` 업종 규칙(제한=은행·금융, 화면 분류 없는 20업종·유아용품은 보류, 그 외 후보 52건은 진행). 검증 [직접 확인]: tsc, brand-candidates.test.mjs, 폐기용 PostgreSQL migration 검사 2건 통과. 남은 것: 보류 업종의 화면 묶음 방식 대표 결정(#1384).
 ## 2026-12-04 — #1031 02 V3 시안↔운영 앱 최종 차이 정리 (Claude, 앱 세션)
 - 요청(Lee 12-04): 시안과 운영 화면을 글자·배치·간격·색까지 항목별 대조, 재사용으로 풀리는 것만 통합 PR 1·Preview 1·Approve 1회, DB·판정 기준 필요 항목은 구분, 완료된 운영 실증 반복 금지.
 - 변경: `TabBar.tsx` 개인 탭 Gợi ý 아이콘 Star(시안), `CvScreen.tsx` 사진 칸을 `.app-upload` 점선 상자로(시안, #1337 재사용), `app-v3-compare.mjs`에 요소별 계산 스타일 대조·`FAKE_SESSION`(로컬 가짜 로그인) 추가, 정리표 `docs/design/app-v3-final-diff.md`(재사용 2·대표 결정 5·신규 기능/DB 1묶음·표본 차이).

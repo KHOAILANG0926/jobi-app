@@ -14,12 +14,16 @@ export function brandImageUrl(brand: Pick<BrandDefinition, 'domain' | 'logoUrl'>
   return brand.domain ? brandIconUrl(brand.domain) : undefined
 }
 
+/** 공고 대표 이미지에 로고를 쓰는 브랜드인가 — 공식 사이트(domain)가 있고, 브랜드가 공고 이미지 적용을 끄지 않았을 때(Lee 2026-12-04:
+ *  새 브랜드는 기본 꺼짐이라 기존 공고의 이미지가 바뀌지 않는다. 값이 없으면 예전 동작 = 켜짐). 아래 두 함수와 needsLogoLookup이 같이 쓴다. */
+const usesLogoOnJobs = (b: BrandDefinition) => !!b.domain && b.applyLogoToJobs !== false
+
 export function brandLogoFor(job: Pick<Job, 'company' | 'title'>, brands: BrandDefinition[]): string | undefined {
-  const brand = brands.find((b) => b.domain && jobMatchesBrand(job as Job, b))
+  const brand = brands.find((b) => usesLogoOnJobs(b) && jobMatchesBrand(job as Job, b))
   return brand ? brandImageUrl(brand) : undefined
 }
 
 /** 공고와 맞는 브랜드(검사표용). */
 export function brandFor(job: Pick<Job, 'company' | 'title'>, brands: BrandDefinition[]): BrandDefinition | undefined {
-  return brands.find((b) => b.domain && jobMatchesBrand(job as Job, b))
+  return brands.find((b) => usesLogoOnJobs(b) && jobMatchesBrand(job as Job, b))
 }

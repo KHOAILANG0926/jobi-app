@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { exceptionRegistryProblems, exceptionsCovering } from './policy-registry.mjs'
 import { loadRegistry, registryProblems, affectedPolicies, policyTestProblems, policyNotice, policyConfirmProblems, testsWiredProblems, newSectionProblems, registryTransitionProblems, policiesForText } from './policy-registry.mjs'
 import { readdirSync } from 'node:fs'
 
@@ -76,4 +77,18 @@ assert.deepEqual(registryProblems(reg).filter((e) => e.includes('결정 문서')
 assert.ok(registryProblems(reg, { decisionFiles: () => ['0001-기본틀.md', '0099-새결정.md'] }).some((e) => e.includes('0099-새결정.md')), '새 결정 문서는 색인 없이 막힘')
 assert.deepEqual(registryProblems({ ...reg, policies: [...reg.policies, { ...reg.policies[0], id: 'P-NEWDEC', decisions: ['결정 0099'] }] }, { decisionFiles: () => ['0099-새결정.md'] }).filter((e) => e.includes('결정 문서')), [], '정책에 결정 번호를 적으면 통과')
 assert.ok(reg.policies.length >= 30 && ['P-POLICY-INDEX', 'P-QUEUE', 'P-AI-TEAM', 'P-OWNERSHIP', 'P-APP-DESIGN', 'P-DB-DIRECT', 'P-KOREA-SPLIT'].every((id) => reg.policies.some((p) => p.id === id)), '웹·앱·관리자·데이터·자동화 정책도 색인에 있음')
+// 덧대기 관리(결정 0008): 단일 관리 영역 = 색인의 exceptions 등록부. 등록번호·원인·적용 범위·삭제 조건·근거가 모두 있어야 함
+{ const ok = { id: 'EX-001', cause: '운영 공고 하나의 위치 오류를 임시로 막음', scope: ['src/lib/x.ts'], removal: '공통 판정 수정 병합 뒤 지움', basis: 'Lee 2026-12-03' }
+  const yes = () => true
+  assert.deepEqual(exceptionRegistryProblems({ exceptions: [ok] }, { exists: yes }), [], '완전한 등록은 통과')
+  assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, id: 'X-1' }] }, { exists: yes }).length, '번호 형식')
+  assert.ok(exceptionRegistryProblems({ exceptions: [ok, ok] }, { exists: yes }).some((e) => e.includes('중복')), '번호 중복')
+  assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, cause: '' }] }, { exists: yes }).some((e) => e.includes('원인')), '원인 없음')
+  assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, removal: '' }] }, { exists: yes }).some((e) => e.includes('삭제 조건')), '삭제 조건 없음')
+  assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, scope: [] }] }, { exists: yes }).some((e) => e.includes('적용 범위')), '적용 범위 없음')
+  assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, basis: '그냥' }] }, { exists: yes }).some((e) => e.includes('근거')), '근거 없음')
+  assert.ok(exceptionRegistryProblems({ exceptions: [ok] }, { exists: () => false }).some((e) => e.includes('적용 범위 파일이 없음')), '지운 코드의 등록은 남기지 않음')
+  assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/x.ts').length, 1, '적용 범위 안')
+  assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/y.ts').length, 0, '적용 범위 밖')
+  assert.deepEqual(exceptionRegistryProblems(reg), [], '실제 등록부 통과') }
 console.log('policy-registry: 색인 무결성·매핑·차단·비차단 시험 통과')

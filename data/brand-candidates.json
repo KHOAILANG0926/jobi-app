@@ -1,0 +1,1094 @@
+{
+ "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md 「27업종 확정」). industry = 27업종(src/data/brandIndustries.ts, 대표 2026-12-04), category = 지금 화면이 묶는 기존 7분류(등록할 수 있는 업종만, 값은 업종 목록의 displayCategory와 같아야 함). status: registered(운영 등록·기존 분류와 같은 업종, 재분류 없음) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). holdReason: category_pending(업종은 있으나 화면에 묶을 기존 분류가 없음 — 대표가 표시 방식을 정한 뒤 해제) / policy_restricted(기존 정책상 제한 업종) / no_matching_industry(27업종에 맞는 업종이 없음 — 임의로 끼워 넣지 않음). verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs",
+ "brands": [
+  {
+   "slug": "jollibee",
+   "name": "Jollibee",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Jollibee"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "mcdonalds",
+   "name": "McDonald's",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "McDonald's",
+    "McDonald"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "pizza-hut",
+   "name": "Pizza Hut",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Pizza Hut"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "americano-coffee",
+   "name": "Americano Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Americano Coffee"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "the-orange-coffee",
+   "name": "The Orange Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Orange Coffee"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "tamba-coffee",
+   "name": "Tamba Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Tamba Coffee"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "seven-coffee",
+   "name": "Seven Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Seven Coffee"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "trung-nguyen-e-coffee",
+   "name": "Trung Nguyên E-Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Trung Nguyên E Coffee",
+    "Trung Nguyên E-Coffee"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "breadtalk",
+   "name": "BreadTalk",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "Breadtalk"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "gs25",
+   "name": "GS25",
+   "industry": "convenience",
+   "category": "convenience",
+   "aliases": [
+    "GS25",
+    "Gs 25",
+    "GS 25"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "spx-express",
+   "name": "SPX Express",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Spx Express",
+    "SPX EXPRESS"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "xanh-sm-gsm",
+   "name": "Xanh SM (GSM)",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Xanh Và Thông Minh GSM"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "shopee",
+   "name": "Shopee",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Shopee"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "highlands-coffee",
+   "name": "Highlands Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Highlands Coffee"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "trung-nguyen-legend",
+   "name": "Trung Nguyên Legend",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Trung Nguyên Legend"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "wallace",
+   "name": "Wallace",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Wallace"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "joythai",
+   "name": "JoyThai",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Joy Thái",
+    "JoyThai"
+   ],
+   "status": "registered"
+  },
+  {
+   "slug": "netco-post",
+   "name": "NETCO POST",
+   "category": null,
+   "aliases": [],
+   "status": "registered",
+   "note": "운영 관리자 승인분 — 업종·별칭은 migration에 없어 운영 조회 뒤 채운다(미확인)"
+  },
+  {
+   "slug": "phuc-long",
+   "name": "Phúc Long",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Phúc Long",
+    "Phuc Long"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "the-coffee-house",
+   "name": "The Coffee House",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "The Coffee House"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "cong-ca-phe",
+   "name": "Cộng Cà Phê",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Cộng Cà Phê",
+    "Cong Caphe"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "starbucks",
+   "name": "Starbucks",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Starbucks"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "katinat",
+   "name": "Katinat",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Katinat"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "gong-cha",
+   "name": "Gong Cha",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Gong Cha",
+    "Gongcha"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "koi-the",
+   "name": "KOI Thé",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "KOI Thé",
+    "KOI The"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "tocotoco",
+   "name": "Tocotoco",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Tocotoco",
+    "Toco Toco"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "passio-coffee",
+   "name": "Passio Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Passio Coffee"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "phe-la",
+   "name": "Phê La",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Phê La"
+   ],
+   "priority": "P1",
+   "status": "candidate"
+  },
+  {
+   "slug": "kfc",
+   "name": "KFC",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "KFC"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "lotteria",
+   "name": "Lotteria",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Lotteria"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "burger-king",
+   "name": "Burger King",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Burger King"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "domino-s",
+   "name": "Domino's",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Domino's",
+    "Dominos",
+    "Domino Pizza"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "the-pizza-company",
+   "name": "The Pizza Company",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "The Pizza Company"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "texas-chicken",
+   "name": "Texas Chicken",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Texas Chicken"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "popeyes",
+   "name": "Popeyes",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Popeyes"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "circle-k",
+   "name": "Circle K",
+   "industry": "convenience",
+   "category": "convenience",
+   "aliases": [
+    "Circle K"
+   ],
+   "priority": "P3",
+   "status": "candidate"
+  },
+  {
+   "slug": "7-eleven",
+   "name": "7-Eleven",
+   "industry": "convenience",
+   "category": "convenience",
+   "aliases": [
+    "7-Eleven",
+    "7 Eleven"
+   ],
+   "priority": "P3",
+   "status": "candidate"
+  },
+  {
+   "slug": "familymart",
+   "name": "FamilyMart",
+   "industry": "convenience",
+   "category": "convenience",
+   "aliases": [
+    "FamilyMart",
+    "Family Mart"
+   ],
+   "priority": "P3",
+   "status": "candidate"
+  },
+  {
+   "slug": "ministop",
+   "name": "Ministop",
+   "industry": "convenience",
+   "category": "convenience",
+   "aliases": [
+    "Ministop"
+   ],
+   "priority": "P3",
+   "status": "candidate"
+  },
+  {
+   "slug": "b-s-mart",
+   "name": "B's Mart",
+   "industry": "convenience",
+   "category": "convenience",
+   "aliases": [
+    "B's Mart"
+   ],
+   "priority": "P3",
+   "status": "candidate"
+  },
+  {
+   "slug": "winmart",
+   "name": "WinMart",
+   "industry": "mart",
+   "category": null,
+   "aliases": [
+    "WinMart"
+   ],
+   "priority": "P3",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "bach-hoa-xanh",
+   "name": "Bách hóa XANH",
+   "industry": "mart",
+   "category": null,
+   "aliases": [
+    "Bách hóa XANH",
+    "Bach Hoa Xanh"
+   ],
+   "priority": "P3",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "co-opmart",
+   "name": "Co.opmart",
+   "industry": "mart",
+   "category": null,
+   "aliases": [
+    "Co.opmart",
+    "Coop Mart"
+   ],
+   "priority": "P3",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "co-op-food",
+   "name": "Co.op Food",
+   "industry": "mart",
+   "category": null,
+   "aliases": [
+    "Co.op Food"
+   ],
+   "priority": "P3",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "lotte-mart",
+   "name": "Lotte Mart",
+   "industry": "mart",
+   "category": null,
+   "aliases": [
+    "Lotte Mart"
+   ],
+   "priority": "P3",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "aeon",
+   "name": "AEON",
+   "industry": "mart",
+   "category": null,
+   "aliases": [
+    "AEON"
+   ],
+   "priority": "P3",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "mm-mega-market",
+   "name": "MM Mega Market",
+   "industry": "mart",
+   "category": null,
+   "aliases": [
+    "MM Mega Market"
+   ],
+   "priority": "P3",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "big-c",
+   "name": "Big C",
+   "industry": "mart",
+   "category": null,
+   "aliases": [
+    "Big C"
+   ],
+   "priority": "P3",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "gogi-house",
+   "name": "Gogi House",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Gogi House"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "kichi-kichi",
+   "name": "Kichi-Kichi",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Kichi-Kichi",
+    "Kichi Kichi"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "sumo-bbq",
+   "name": "Sumo BBQ",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Sumo BBQ"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "manwah",
+   "name": "Manwah",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Manwah"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "hotpot-story",
+   "name": "Hotpot Story",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Hotpot Story"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "pizza-4p-s",
+   "name": "Pizza 4P's",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Pizza 4P's",
+    "Pizza 4Ps"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "pho-24",
+   "name": "Phở 24",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Phở 24",
+    "Pho 24"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "mi-cay-sasin",
+   "name": "Mì Cay Sasin",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Mì Cay Sasin",
+    "Sasin"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "com-tam-cali",
+   "name": "Cơm Tấm Cali",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Cơm Tấm Cali"
+   ],
+   "priority": "P4",
+   "status": "candidate"
+  },
+  {
+   "slug": "tous-les-jours",
+   "name": "Tous Les Jours",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "Tous Les Jours"
+   ],
+   "priority": "P5",
+   "status": "candidate"
+  },
+  {
+   "slug": "paris-baguette",
+   "name": "Paris Baguette",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "Paris Baguette"
+   ],
+   "priority": "P5",
+   "status": "candidate"
+  },
+  {
+   "slug": "abc-bakery",
+   "name": "ABC Bakery",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "ABC Bakery"
+   ],
+   "priority": "P5",
+   "status": "candidate"
+  },
+  {
+   "slug": "kinh-do-bakery",
+   "name": "Kinh Đô Bakery",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "Kinh Đô Bakery"
+   ],
+   "priority": "P5",
+   "status": "candidate"
+  },
+  {
+   "slug": "baskin-robbins",
+   "name": "Baskin-Robbins",
+   "industry": "dessert",
+   "category": null,
+   "aliases": [
+    "Baskin-Robbins",
+    "Baskin Robbins"
+   ],
+   "priority": "P5",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "kem-trang-tien",
+   "name": "Kem Tràng Tiền",
+   "industry": "dessert",
+   "category": null,
+   "aliases": [
+    "Kem Tràng Tiền"
+   ],
+   "priority": "P5",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "mixue",
+   "name": "Mixue",
+   "industry": "dessert",
+   "category": null,
+   "aliases": [
+    "Mixue"
+   ],
+   "priority": "P5",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "dairy-queen",
+   "name": "Dairy Queen",
+   "industry": "dessert",
+   "category": null,
+   "aliases": [
+    "Dairy Queen"
+   ],
+   "priority": "P5",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "miniso",
+   "name": "Miniso",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Miniso"
+   ],
+   "priority": "P6",
+   "status": "candidate"
+  },
+  {
+   "slug": "daiso",
+   "name": "Daiso",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Daiso"
+   ],
+   "priority": "P6",
+   "status": "candidate"
+  },
+  {
+   "slug": "the-gioi-di-dong",
+   "name": "Thế Giới Di Động",
+   "industry": "electronics",
+   "category": null,
+   "aliases": [
+    "Thế Giới Di Động"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "dien-may-xanh",
+   "name": "Điện Máy Xanh",
+   "industry": "electronics",
+   "category": null,
+   "aliases": [
+    "Điện Máy Xanh"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "fpt-shop",
+   "name": "FPT Shop",
+   "industry": "electronics",
+   "category": null,
+   "aliases": [
+    "FPT Shop"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "nguyen-kim",
+   "name": "Nguyễn Kim",
+   "industry": "electronics",
+   "category": null,
+   "aliases": [
+    "Nguyễn Kim"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "mediamart",
+   "name": "MediaMart",
+   "industry": "electronics",
+   "category": null,
+   "aliases": [
+    "MediaMart",
+    "Media Mart"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "vua-nem",
+   "name": "Vua Nệm",
+   "industry": "furniture",
+   "category": null,
+   "aliases": [
+    "Vua Nệm"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "con-cung",
+   "name": "Con Cưng",
+   "industry": null,
+   "category": null,
+   "aliases": [
+    "Con Cưng"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "no_matching_industry"
+  },
+  {
+   "slug": "bibo-mart",
+   "name": "Bibo Mart",
+   "industry": null,
+   "category": null,
+   "aliases": [
+    "Bibo Mart"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "no_matching_industry"
+  },
+  {
+   "slug": "uniqlo",
+   "name": "Uniqlo",
+   "industry": "fashion",
+   "category": null,
+   "aliases": [
+    "Uniqlo"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "tokyolife",
+   "name": "TokyoLife",
+   "industry": "fashion",
+   "category": null,
+   "aliases": [
+    "TokyoLife",
+    "Tokyo Life"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "canifa",
+   "name": "Canifa",
+   "industry": "fashion",
+   "category": null,
+   "aliases": [
+    "Canifa"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "long-chau",
+   "name": "Long Châu",
+   "industry": "pharmacy",
+   "category": null,
+   "aliases": [
+    "Long Châu",
+    "Nhà thuốc Long Châu"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "pharmacity",
+   "name": "Pharmacity",
+   "industry": "pharmacy",
+   "category": null,
+   "aliases": [
+    "Pharmacity"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "an-khang",
+   "name": "An Khang",
+   "industry": "pharmacy",
+   "category": null,
+   "aliases": [
+    "Nhà thuốc An Khang"
+   ],
+   "priority": "P6",
+   "status": "held",
+   "holdReason": "category_pending"
+  },
+  {
+   "slug": "giao-hang-nhanh",
+   "name": "Giao Hàng Nhanh",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "Giao Hàng Nhanh",
+    "GHN Express"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "giao-hang-tiet-kiem",
+   "name": "Giao Hàng Tiết Kiệm",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "Giao Hàng Tiết Kiệm",
+    "GHTK"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "j-t-express",
+   "name": "J&T Express",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "J&T Express"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "viettel-post",
+   "name": "Viettel Post",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "Viettel Post"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "ninja-van",
+   "name": "Ninja Van",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "Ninja Van"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "best-express",
+   "name": "Best Express",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "Best Express"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "vnpost",
+   "name": "VNPost",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "VNPost"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "grab",
+   "name": "Grab",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Grab"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "be-group",
+   "name": "Be Group",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Be Group"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "gojek",
+   "name": "Gojek",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Gojek"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "lalamove",
+   "name": "Lalamove",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Lalamove"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "ahamove",
+   "name": "Ahamove",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Ahamove"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "coupang",
+   "name": "Coupang",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Coupang"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "lazada",
+   "name": "Lazada",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Lazada"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  },
+  {
+   "slug": "tiki",
+   "name": "Tiki",
+   "industry": "delivery",
+   "category": "delivery",
+   "aliases": [
+    "Tiki"
+   ],
+   "priority": "P7",
+   "status": "candidate"
+  }
+ ]
+}

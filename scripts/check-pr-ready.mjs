@@ -1,7 +1,9 @@
-import { readFileSync, readdirSync, appendFileSync, statSync } from 'node:fs'
+import { readFileSync, appendFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { changedPhotoPayloads } from './ops/photo-process-changed.mjs'
 import { photoProcessPrProblems } from './ops/photo-process-pr.mjs'
+import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, JOB_EXCEPTION } from './ci/policy-registry.mjs'
+export { JOB_EXCEPTION }
 
 /** 봇 수정 뒤 자동 검증 줄(claude-auto codex-response가 고친 커밋을 올린 뒤 tsc·시험·빌드를 돌려 적는 줄, #648). */
 export const BOT_PROOF_LABEL = '봇 수정 뒤 tsc / npm test / build (자동)'
@@ -192,7 +194,6 @@ export function scopeProblems(body, changed, exists = () => false) {
   return out
 }
 const NEW_CHECKER = (c) => c.status === 'added' && (/^\.github\/workflows\/.+\.ya?ml$/.test(c.filename) || (/^scripts\/(?:[^/]+\/)*[^/]*(?:check|audit|verify|guard|gate|inspect)[^/]*\.m?[jt]s$/.test(c.filename) && !/\.test\.m?[jt]s$/.test(c.filename)))
-const isTestOrData = (f) => /(?:^|\/)test_[^/]*\.py$|_test\.py$/.test(f) || /(?:\.test\.|\.fixtures?\.|\.fixture\.|\/tests?\/|\/fixtures?\/)/.test(f) || /\.(?:md|json|sql|ya?ml|txt|csv)$/.test(f)
 /** 지운 것/합친 것 칸을 실제 변경과 대조한다. */
 export function mergeLineProblems(body, changed) {
   const v = fieldOf(body, '지운 것\\/합친 것')
@@ -210,24 +211,25 @@ export function mergeLineProblems(body, changed) {
   } else if (deleted < 1) out.push('지운 것/합친 것: 지우거나 합쳤다고 적었지만 실제 변경에 삭제된 줄·파일이 없음(추가만 있음)')
   return out
 }
-/** 공고 번호·id 비교 같은 개별 예외를 코드에 더하는 줄(CLAUDE.md 우선 원칙 8: 공고 번호 예외 금지). 시험·자료·문서는 제외. */
-export const JOB_EXCEPTION = [/\b(?:job_?id|jobId|job\.id|\bid)\s*(?:===?|!==?)\s*['"]?(?:sb-)?\d{3,}\b/, /['"]sb-\d{3,}['"]/, /\b(?:case)\s+['"]?(?:sb-)?\d{4,}['"]?\s*:/]
-export function exceptionProblems(body, changed, resolveRef = () => false) {
+/** 공고 번호·id 비교 같은 개별 예외를 코드에 더하는 줄(CLAUDE.md 우선 원칙 8: 공고 번호 예외 금지). 시험·자료·문서는 제외.
+ *  덧대기 관리(결정 0008): 예외는 단일 관리 영역(정책 색인의 exceptions 등록부)에 등록번호·원인·적용 범위·삭제 조건·근거로 등록하고,
+ *  PR 본문 `- 예외 근거: EX-NNN`으로 그 번호를 적어야 한다(적용 범위가 바뀐 파일을 덮어야 함). 코드에 예외를 넣는 것 자체는 approval-gate가 대표 승인으로 판정한다. */
+export function exceptionProblems(body, changed, registry = null) {
   const hits = []
   for (const c of changed) {
-    if (isTestOrData(c.filename) || !/\.(?:[mc]?[jt]sx?|py)$/.test(c.filename) || !c.patch) continue
+    if (!exceptionCodeFile(c.filename) || !c.patch) continue
     for (const line of c.patch.split('\n')) {
       if (!line.startsWith('+') || line.startsWith('+++')) continue
-      const t = line.slice(1).trim()
-      if (/^(?:\/\/|\*|\/\*|#)/.test(t)) continue
-      if (JOB_EXCEPTION.some((re) => re.test(t))) { hits.push(`${c.filename}: ${t.slice(0, 80)}`); break }
+      if (isExceptionLine(line.slice(1).trim())) { hits.push({ file: c.filename, text: line.slice(1).trim() }); break }
     }
   }
   if (!hits.length) return []
-  const why = fieldOf(body, '예외 근거')
-  const refs = [...String(why ?? '').matchAll(/#(\d+)|결정\s*(\d{4})/g)]
-  if (refs.length && refs.some((m) => resolveRef(m[1] ? { issue: Number(m[1]) } : { decision: m[2] }))) return []
-  return [`공고 번호·id 예외를 코드에 더함(CLAUDE.md 우선 원칙 8) — 근거 없이는 차단: ${hits.slice(0, 3).join(' | ')}. 틀(공통 함수·이름 규칙)로 고치거나 본문에 \`- 예외 근거: #이슈 또는 결정 NNNN\`(실제 있는 기록)을 적는다`]
+  const ids = [...String(fieldOf(body, '예외 근거') ?? '').matchAll(/EX-\d{3}/g)].map((m) => m[0])
+  const regErrors = registry ? exceptionRegistryProblems(registry, { exists: () => true }) : ['예외 등록부(정책 색인)를 읽지 못함']
+  const uncovered = hits.filter((h) => !registry || !exceptionsCovering(registry, ids, h.file).length)
+  if (ids.length && !uncovered.length && !regErrors.length) return []
+  const where = (uncovered.length ? uncovered : hits).slice(0, 3).map((h) => `${h.file}: ${h.text.slice(0, 80)}`).join(' | ')
+  return [`예외 코드(공고 번호·id 비교)를 더함 — 결정 0008: 단일 관리 영역(policy/repository-policies.json exceptions)에 등록번호·원인·적용 범위·삭제 조건·근거로 등록하고 본문에 \`- 예외 근거: EX-NNN\`을 적어야 함(적용 범위가 이 파일을 덮어야 함): ${where}${regErrors.length ? ' / 등록부 오류: ' + regErrors.slice(0, 2).join('; ') : ''}`]
 }
 /** 같은 파일을 최근 14일 안에 '고침' 제목 PR이 3번 이상 바꿨으면 구조 변경 검토 대상으로 표시한다(차단 아님). */
 export function repeatedFiles(fixCounts, files) {
@@ -266,8 +268,9 @@ if (process.argv[1]?.endsWith('check-pr-ready.mjs')) {
     const stats = { fixCounts: {} }
     const required = recentPrsFor({ files, self: pr.number, api, stats })
     // R3: 변경 범위·지운 것/합친 것·공고 번호 예외 대조, 반복 수정 표시
-    const resolveRef = (r) => { try { if (r.issue) { api(`issues/${r.issue}`); return true } return readdirSync('docs/decisions/ko').some((f) => f.startsWith(r.decision + '-')) } catch { return false } }
-    errors.push(...scopeProblems(body, changed, (p) => { try { return statSync(p).isFile() } catch { return false } }), ...mergeLineProblems(body, changed), ...exceptionProblems(body, changed, resolveRef))
+    let registry = null
+    try { registry = loadRegistry() } catch { /* 못 읽으면 예외 근거를 인정하지 않음(닫힌 실패) */ }
+    errors.push(...scopeProblems(body, changed, (p) => { try { return statSync(p).isFile() } catch { return false } }), ...mergeLineProblems(body, changed), ...exceptionProblems(body, changed, registry))
     const repeated = repeatedFiles(stats.fixCounts, files)
     for (const r of repeated) console.log(`::warning::구조 변경 검토 필요: ${r.file}을(를) 최근 14일 '고침' PR ${r.count}건이 바꿨다 — 예외를 더하기 전에 방법을 바꾸는 안(무엇을 지우고 바꿀지·잃는 것)을 PR 댓글로 남긴다(CLAUDE.md 우선 원칙 8)`)
     if (repeated.length && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### 구조 변경 검토 필요\n${repeated.map((r) => `- ${r.file}: 최근 14일 고침 PR ${r.count}건`).join('\n')}\n`)
