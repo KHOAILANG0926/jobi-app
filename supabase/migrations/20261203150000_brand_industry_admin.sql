@@ -1,8 +1,9 @@
 -- 2026-12-04 Lee 지시: ① 유아용품을 28번째 독립 업종으로 추가 ② 관리자 화면에서 전체 업종을 직접 선택·관리(읽기 전용 표시에 그치지 않음).
--- 변경 두 가지(표·행·기존 분류 허용 목록은 그대로, 기존 브랜드 재분류 0건):
+-- 변경 세 가지(표·행·기존 분류 허용 목록은 그대로, 기존 브랜드 재분류 0건):
 --  1) job_brands_industry_check 허용 값에 'baby_products'(유아용품)를 더한다(27 → 28). 기존 값은 모두 유지.
 --  2) admin_upsert_brand에 p_industry(업종)를 더한다. 비우면 생성 때는 category와 같은 값, 수정 때는 기존 업종 유지.
 --     category(기존 7분류, NOT NULL·CHECK 그대로)는 화면이 업종별 '상위 묶음'(src/data/brandIndustries.ts family)을 넘긴다. 별칭 금지어·감사 기록·권한(관리자만)은 그대로.
+--  3) 예전 본문의 별칭 저장 문장이 변수 a와 열 이름 a가 겹쳐 'column reference "a" is ambiguous' 오류가 나던 것을 고친다(시험 DB에서 예전 함수로 재현, 별칭 열 이름만 alias_text로).
 begin;
 do $pre$
 begin
@@ -98,8 +99,8 @@ begin
 
   delete from public.job_brand_aliases where brand_id = result.id;
   insert into public.job_brand_aliases (brand_id, alias, is_primary)
-  select result.id, a, (ord = 1)
-  from unnest(p_aliases) with ordinality as t(a, ord);
+  select result.id, t.alias_text, (t.ord = 1)
+  from unnest(p_aliases) with ordinality as t(alias_text, ord);
 
   if p_clear_candidate_keys is not null then
     delete from public.job_brand_candidate_dismissals
