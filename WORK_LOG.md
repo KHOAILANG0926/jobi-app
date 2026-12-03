@@ -1,3 +1,8 @@
+## 2026-12-03 — 덧대기 방지 보완: 검출 확대·복제 차단·크롤러 직접 쓰기 차단·검토 필요 구분 (Claude, 크롤링 세션)
+- 요청(Lee 12-03): #1380 34건 검증 결과 기준 보완 6항 승인(파이썬·SQL 공고 번호 예외, 회사·직종·지역 예외, 엔진 복제, 크롤러 DB 직접 등록, 엔진 우회 점검, `.exec()` 오탐). 기존 blocks.test·policy-registry·check-pr-ready·approval-gate 재사용, 자동 판정 불가는 검토 필요로 구분.
+- 변경: `policy-registry.mjs` 검출기 한 곳 확장(파이썬·번호 목록·SQL·워크플로, `isNameExceptionLine` — 변수 이름 또는 정책 자료 성 별칭·회사 표지 값) / `check-pr-ready.mjs` `copyProblems`(6줄·240자 연속 복제 차단, 짧은 함수 본문 복제 검토)·`nameExceptionNotes`·`engineBypassNotes`(검토 필요 경고·요약) / `decision-approval-gate.mjs` 회사·직종·지역 값 비교 → 대표 확인, `.exec(`·`$eval(` 오탐 제거 / `blocks.ts` REST 직접 쓰기(requests·httpx·axios·method=) / 결정 0008 ko·en 강제 표·자동 판정 불가 범위, P-PATCH gap.
+- 검증 [직접 확인]: tsc, build, `npm test` 178/178, pr-checks 스크립트 시험 전부, 34건 재실행(차단·검토·통과표는 #1380 댓글), 최근 master 병합 60건 재생(새 검출 오탐 0, 실제 복제 1건 #1345).
+- 남은 문제: 일반 변수 글자 비교(`v === 'SAIGON RETRO'`)·정규식 안 회사 이름·이름 규칙 밖 별도 판독 함수는 자동 판정 불가(검토 의견 담당). 시험 브랜치 2개 삭제는 대표.
 ## 2026-12-04 — 브랜드 채용관 업종 선택 영역 확대 PR-A: 27업종 + 유아용품 후보 표시 데이터층 (Claude, 앱 세션)
 - 요청(Lee 12-04): 보류 20업종을 기존 채용관 업종 선택 영역에 추가, 디자인·레이아웃 유지, 공고 있는 업종만 자동 노출, PC웹·모바일웹·앱·관리자 동일 적용, 유아용품 추가 후보, #1384 기준 확대.
 - 변경: `src/data/brandIndustries.ts` = 업종 ID·vi 글자·표시 순서의 단일 원본(기존 7분류 맨 앞, 새 업종은 대표 번호 순, 유아용품 28번 후보) / `brandDirectory`(타입·글자·`groupBrandsByCategory`가 이 목록을 읽음) / `brandRows`·`BrandsContext`(화면 묶음 = `industry ?? category`) / 관리자 `AdminBrands`·`adminOperations`(DB category 허용 7개만 선택·저장, 새 업종 브랜드는 업종 글자 표시·수정은 DB 변경 뒤) / `data/brand-candidates.json`(보류 category_pending 24건 → candidate, 유아용품 2건, category = 업종의 상위 묶음 family) / `brand-candidates.mjs`(새 업종도 DB 구조 변경 없이 등록 준비, 유아용품 같은 proposed 업종만 DB 변경 승인 전 준비 아님).
@@ -46,7 +51,3 @@
 - 변경: `blocks.ts`·`blocks.test.ts`(브라우저 코드의 /api 호출은 실제 api 함수가 있어야, 앱은 목록에 없는 서버 함수 직접 호출 금지), `scripts/ci/restore-drill.sh`(격리 DB 덤프→새 DB 복원→구조 지문·행 수 대조), `isolated-stack-e2e.yml`에 드릴 단계·경로 조건, blocks.md.
 - 검증 [직접 확인]: blocks.test 통과(호출 5곳), 임시 위반 2종(앱 직접 호출·없는 함수) 검출, tsc. 드릴은 PR의 isolated-stack-e2e 실행으로 확인.
 - 남은 문제: 운영 데이터 복원(Supabase 백업)은 대표 결정, 04·09·11은 B단계 조건 유지.
-## 2026-12-01 Claude · #1171 B단계 2차(04·09 마지막 직접 쓰기)
-- 변경: migration 20261201120000(판정 칸 입구 칸 확장)+시험, detail-fill·admin-users·ai-classify(lee-benefit-picks.mjs), blocks.ts 알려진 직접 쓰기 0.
-- 검증: 폐기용 PG16 새 5개·기존 10개 경우, md5 JS=DB 확인, _admin-line-picks·_lee-benefit-picks 시험.
-- 남은 문제: 대표 Approve·운영 적용 뒤 #1171 최종 판정표.

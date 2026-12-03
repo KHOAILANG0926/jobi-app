@@ -211,7 +211,7 @@ console.log('Expanded policy negative/positive cases: 10/10 passed')
 console.log('check-pr-ready: 확인한 기록(#666) 통과')
 
 // ───────── R3 (Lee 2026-11-13): 변경 범위·지운 것/합친 것·공고 번호 예외·반복 수정 표시 — 고의 위반 시험 ─────────
-import { declaredFiles, fieldOf, scopeProblems, mergeLineProblems, exceptionProblems, repeatedFiles } from './check-pr-ready.mjs'
+import { declaredFiles, fieldOf, scopeProblems, mergeLineProblems, exceptionProblems, repeatedFiles, nameExceptionNotes, copyProblems, engineBypassNotes, addedLineNumbers } from './check-pr-ready.mjs'
 const prBody = (files, merged = '없음 — 이유가 있는 설명입니다', extra = '') => `## 작업 범위와 변경 파일\n- 범위(하지 않는 것 포함): 시험\n- 변경 파일: ${files}\n- 지운 것/합친 것: ${merged}\n${extra}\n## 확인한 기록\n`
 const ch = (filename, o = {}) => ({ filename, status: 'modified', additions: 3, deletions: 0, ...o })
 // 변경 파일 읽기: 쉼표·공백·백틱·폴더/·* 무늬
@@ -270,6 +270,48 @@ assert.deepEqual(exceptionProblems(prBody('x', '없음 — 이유가 충분히 �
 assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch('x'), patch: '@@ -1,2 +1,1 @@\n-if (job.id === 5438) return 1\n' }], reg()), [], '예외를 지우는 변경은 대상 아님')
 assert.deepEqual(scopeProblems(prBody('.gitignore, .env.example'), [ch('.gitignore'), ch('.env.example')]), [], '루트 점 파일도 변경 파일로 읽는다')
 assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch('job = {"id": "sb-4312"}'), filename: 'crawler/test_job_quality.py' }]), [], '파이썬 시험 파일은 제외')
+// 덧대기 보완(Lee 2026-12-03, #1380 34건 검증): 파이썬 get("id")·SQL migration의 공고 번호 예외도 차단
+const at = (filename, line) => ({ ...ch(filename), patch: `@@ -1,1 +1,2 @@\n context\n+${line}\n` })
+assert.ok(exceptionProblems(prBody('x'), [at('crawler/job_quality.py', 'if rec.get("id") == 4824:')]).length === 1, '파이썬 get("id") 비교 차단(#1380 6-05)')
+assert.ok(exceptionProblems(prBody('x'), [at('crawler/job_quality.py', 'if job_id in (4824, 5063):')]).length === 1, '파이썬 번호 목록 in 차단')
+assert.ok(exceptionProblems(prBody('x'), [at('src/lib/x.ts', 'if ([4824, 5063].includes(job.id)) return null')]).length === 1, '번호 목록 includes 차단')
+assert.ok(exceptionProblems(prBody('x'), [at('supabase/migrations/20261203999999_x.sql', 'update public.local_jobs set admin_hidden = true where id = 4824;')]).length === 1, 'migration SQL 공고 번호 차단(#1380 6-06)')
+assert.deepEqual(exceptionProblems(prBody('x'), [at('supabase/migrations/20261203999999_x.sql', 'select id from public.local_jobs order by id limit 100;')]), [], 'SQL 일반 숫자는 통과')
+assert.deepEqual(exceptionProblems(prBody('x'), [at('scripts/ops/jobs/fix.sql', "select public.ingest_job(4824, '{}'::jsonb);")]), [], '운영 지정 SQL(정식 입구 1줄)은 대상 아님')
+assert.deepEqual(exceptionProblems(prBody('x'), [at('src/lib/x.ts', 'if ([200, 404].includes(res.status)) return')]), [], 'HTTP 상태 목록은 통과')
+// 회사·직종·지역 값 비교: 자동 판정 불가 → 검토 필요(차단 아님), 등록부 EX가 덮으면 표시 안 함, typeof·빈 값은 대상 아님
+assert.equal(nameExceptionNotes(prBody('x'), [at('src/lib/cardPhoto.ts', "if (company === 'CÔNG TY TNHH KDA') return 'brand'")]).length, 1, '회사 이름 비교는 검토 필요(#1380 4a)')
+assert.equal(nameExceptionNotes(prBody('x'), [at('src/lib/x.ts', "if (occupationCode === '5') return true")]).length, 1, '직종 코드 비교는 검토 필요(#1380 4b)')
+assert.equal(nameExceptionNotes(prBody('x'), [at('crawler/x.py', 'if rec.get("province") == "Bắc Ninh":')]).length, 1, '지역 비교는 검토 필요(#1380 4d)')
+assert.deepEqual(nameExceptionNotes(prBody('x'), [at('src/lib/x.ts', "const company = typeof body?.company === 'string' ? body.company : ''")]), [], 'typeof 검사는 대상 아님')
+assert.deepEqual(nameExceptionNotes(prBody('x'), [at('src/lib/x.ts', "if (job.company !== '') return")]), [], '빈 값 비교는 대상 아님')
+assert.deepEqual(nameExceptionNotes(prBody('x'), [at('policy/province-names.json', '"Bắc Ninh": "bac ninh",')]), [], '정책 자료 파일은 대상 아님')
+assert.equal(nameExceptionNotes(prBody('x'), [at('src/lib/administrativeArea.ts', "export const probeRegion = (name: string) => (name === 'Bắc Ninh' ? 'Hà Nội' : name)")]).length, 1, '일반 변수라도 성 이름 값 비교는 검토 필요(#1380 4d, 정책 자료 성 별칭)')
+assert.equal(nameExceptionNotes(prBody('x'), [at('src/lib/x.ts', "if (v === 'CÔNG TY TNHH KDA') return v")]).length, 1, '회사 표지가 든 값 비교는 검토 필요')
+assert.deepEqual(nameExceptionNotes(prBody('x'), [at('src/lib/x.ts', "if (unit === 'month' || lang === 'vi') return")]), [], '일반 낱말 값 비교는 대상 아님')
+assert.ok(exceptionProblems(prBody('x'), [at('.github/workflows/x.yml', "    if: ${{ inputs.job_id != '4824' }}")]).length === 1, '워크플로 공고 번호 예외 차단(#1380 6-11b)')
+assert.deepEqual(nameExceptionNotes(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [at('src/lib/x.ts', "if (company === 'KDA') return 1")], reg()), [], '등록부 EX가 덮으면 표시 안 함')
+// 기존 코드 복제: 다른 파일 6줄(240자) 이상 연속 복제는 차단, 옮기기(원본 삭제)·짧은 공통 줄은 통과, 짧은 함수 본문 복제는 검토 필요
+{
+  const engine = ['export function readPay(s: string) {', "  const lower = String(s ?? '').toLowerCase()", "  const unit = /giờ|hour/.test(lower) ? 'hour' : 'month'", "  const nums = lower.match(/\\d+(?:[.,]\\d+)*/g) ?? []", '  const values = nums.map((n) => Number(n.replace(/[.,]/g, \'\'))).filter((n) => n > 0)', '  const min = values.length ? Math.min(...values) : null', '  const max = values.length ? Math.max(...values) : null', '  return { unit, min, max }', '}'].join('\n')
+  const newFile = (f, text) => ({ ...ch(f, { status: 'added' }), patch: `@@ -0,0 +1,${text.split('\n').length} @@\n` + text.split('\n').map((l) => '+' + l).join('\n') })
+  const repo = (extra) => new Map([['src/lib/pay.ts', engine], ...extra])
+  const copied = engine.replace('readPay', 'readPay2')
+  assert.equal(copyProblems([newFile('src/lib/pay2.ts', copied)], repo([['src/lib/pay2.ts', copied]])).errors.length, 1, '엔진 통째 복제 차단(#1380 2a·2c)')
+  assert.deepEqual(copyProblems([newFile('src/lib/pay2.ts', copied)], new Map([['src/lib/pay2.ts', copied]])).errors, [], '옮기기(원본 삭제)는 통과')
+  const small = 'export function label(s: string) {\n  return s.trim()\n}'
+  assert.deepEqual(copyProblems([newFile('src/lib/l.ts', small)], repo([['src/lib/l.ts', small]])).errors, [], '짧은 공통 줄은 통과')
+  const py = 'def extract_phones(text):\n    return [re.sub(r"\\D", "", m) for m in _PHONE_RE.findall(text or "")]\n'
+  const py2 = py + '\n\ndef extract_phones2(text):\n    return [re.sub(r"\\D", "", m) for m in _PHONE_RE.findall(text or "")]\n'
+  const pyPatch = { ...ch('crawler/q.py'), patch: '@@ -1,2 +1,6 @@\n def extract_phones(text):\n     return [re.sub(r"\\D", "", m) for m in _PHONE_RE.findall(text or "")]\n+\n+\n+def extract_phones2(text):\n+    return [re.sub(r"\\D", "", m) for m in _PHONE_RE.findall(text or "")]\n' }
+  const r = copyProblems([pyPatch], new Map([['crawler/q.py', py2]]))
+  assert.ok(!r.errors.length && r.reviews.length === 1, '같은 본문 짧은 함수 복제는 검토 필요(#1380 2b): ' + JSON.stringify(r))
+  assert.deepEqual([...addedLineNumbers(pyPatch.patch)], [3, 4, 5, 6], '덧붙인 줄 번호')
+  // 공통 엔진 우회 의심: 같은 영역 판독 함수가 이미 다른 파일에 있으면 검토 필요, 그 파일 안·첫 함수는 표시 안 함
+  const bypass = newFile('src/lib/probe.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }')
+  assert.equal(engineBypassNotes([bypass], new Map([['src/lib/salaryReader.ts', 'export function readSalary(s) {}'], ['src/lib/probe.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }']])).length, 1, '급여 판독 별도 경로는 검토 필요(#1380 5d)')
+  assert.deepEqual(engineBypassNotes([bypass], new Map([['src/lib/probe.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }']])), [], '영역의 첫 판독 함수는 표시 안 함')
+}
 // 반복 수정 표시(차단 아님)
 assert.deepEqual(repeatedFiles({ 'src/lib/a.ts': 3, 'src/lib/a.test.ts': 5, 'src/lib/b.ts': 2 }, ['src/lib/a.ts', 'src/lib/a.test.ts', 'src/lib/b.ts']), [{ file: 'src/lib/a.ts', count: 3 }], '같은 파일 고침 PR 3건 이상만, 시험 파일 제외')
 // recentPrsFor 통계: 제목에 고침 낱말이 있는 병합 PR만 센다

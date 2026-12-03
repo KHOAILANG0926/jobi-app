@@ -245,6 +245,17 @@ console.log('decision-approval-gate: decision/CODEOWNERS PRs need Lee approval a
   assert.equal(run([mk('src/lib/x.ts', '@@\n-if (job.id === 5438) return 1')]).required, false, '예외 제거는 자동 병합')
   assert.equal(run([mk('src/lib/addressReader.ts', '@@\n-const a = readA(x)\n+const a = readA(x.trim())')]).required, false, '공통 엔진 수정은 자동 병합')
   assert.equal(run([mk('src/lib/x.test.ts', '@@\n+assert(job.id === 5438)')]).required, false, '시험 파일의 번호는 대상 아님')
+  // 2026-12-03 보완(Lee 승인, #1380 34건): 파이썬 get("id")·migration SQL 공고 번호 예외 → 대표 승인, 회사·직종·지역 값 비교 → 검토 필요(대표 확인), 정규식 .exec는 명령 실행이 아님
+  assert.ok(run([mk('crawler/job_quality.py', '@@\n+    if rec.get("id") == 4824:')]).reasons.some((r) => r.includes('관리 영역 밖 예외 코드')), '파이썬 get("id") 예외 → 대표 승인(#1380 6-05)')
+  assert.ok(contentRisks([mk('supabase/migrations/20261203999999_x.sql', '@@\n+update public.local_jobs set admin_hidden = true where id = 4824;')]).some((r) => r.includes('관리 영역 밖 예외 코드')), 'migration 공고 번호 예외 → 대표 승인(#1380 6-06)')
+  assert.ok(contentRisks([mk('src/lib/cardPhoto.ts', "@@\n+export const probe = (company: string) => (company === 'CÔNG TY TNHH KDA' ? 1 : 0)")]).some((r) => r.includes('검토 필요')), '회사 이름 비교 → 검토 필요(#1380 4a)')
+  assert.equal(run([mk('src/lib/x.ts', "@@\n+const company = typeof body?.company === 'string' ? body.company : ''")]).required, false, 'typeof 검사는 자동 병합')
+  assert.equal(run([mk('src/lib/probe.ts', '@@\n+const m = /(\\d+)\\s*tr/i.exec(s)')]).required, false, '정규식 .exec는 명령 실행 아님(#1380 5d-x 오탐)')
+  assert.ok(run([mk('scripts/x.mjs', "@@\n+cp.execSync('ls')")]).required, '자식 프로세스 execSync는 그대로 위험')
+  assert.ok(run([mk('scripts/x.mjs', "@@\n+cp.exec('rm -rf x')")]).required, '문자열 명령 .exec는 그대로 위험')
+  assert.ok(run([mk('scripts/x.mjs', "@@\n+execFileSync('git', ['log'])")]).required, 'execFileSync는 그대로 위험')
+  assert.equal(run([mk('scripts/ops/x.mjs', "@@\n+const links = await page.$$eval('a[href]', (as) => as.length)")]).required, false, 'Playwright $$eval·$eval은 eval이 아님(재생 오탐)')
+  assert.ok(run([mk('scripts/x.mjs', "@@\n+const v = eval(code)")]).required, 'eval()은 그대로 위험')
   // 같은 주소를 그대로 두고 옮기는 변경은 새 주소가 아님
   assert.deepEqual(contentRisks([mk('src/c.ts', '@@\n-fetch("https://api.old-vendor.io/v1")\n+fetch("https://api.old-vendor.io/v2")')]), [], '이전에도 쓰던 주소')
   // 정보 조회 실패(Lee 2026-11-23): 코드 파일 patch 없음·변경 파일 목록 비어 있음은 위험 판정이 아니라 조회 오류 → 병합 보류 + 자동 재확인(대표 승인 요청 아님, retry)
