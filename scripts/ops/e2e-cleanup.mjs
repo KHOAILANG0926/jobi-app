@@ -16,10 +16,12 @@ export const SAFE_MARKER = /^[0-9a-f]{8,32}$/
 // 명시 표·열 목록(지운 순서). byJob = 시험 공고 id를 값으로 가진 칸, byUser = 시험 계정 id를 값으로 가진 칸.
 export const TABLES = {
   byJob: [
-    ['public.job_work_locations', 'job_id'], ['public.job_location_candidates', 'job_id'], ['public.job_ai_suggestions', 'job_id'],
+    ['public.job_location_candidates', 'job_id'], ['public.job_ai_suggestions', 'job_id'],
     ['public.job_alert_notifications', 'job_id'], ['public.job_reprocess_queue', 'job_id'], ['public.map_r1_location_jobs', 'job_id'],
     ['public.map_r1_search_history', 'job_id'], ['public.map_r1_unlocated', 'job_id'],
   ],
+  // 위치 원본(job_work_locations)은 DB 가드(location_private.guard_source_write)가 직접 삭제를 막고 공고 삭제의 연쇄 삭제만 허용한다 — 직접 지우지 않고 local_jobs 삭제에 맡긴다(#1370 운영 실증에서 직접 삭제가 막혀 잔존 발생). 점검에서는 '처리되는 열'로 센다.
+  cascadeJob: [['public.job_work_locations', 'job_id']],
   byUser: [
     ['public.job_alert_notifications', 'seeker_id'], ['public.job_alert_preferences', 'seeker_id'], ['public.job_alert_home_locations', 'seeker_id'],
     ['public.account_roles', 'user_id'], ['public.account_statuses', 'user_id'], ['public.user_profiles', 'user_id'], ['public.user_cvs', 'user_id'],
@@ -32,7 +34,7 @@ const HANDLED_PAIRS = [
   'public.message_threads.job_id', 'public.message_threads.seeker_id', 'public.message_threads.employer_id',
   'public.interviews.job_id', 'public.interviews.seeker_id', 'public.interviews.employer_id',
   'public.messages.thread_id', 'public.job_ingest_log.raw_id', 'public.job_ingest_raw.job_id', 'public.local_jobs.employer_id',
-  ...TABLES.byJob.map(([t, c]) => `${t}.${c}`), ...TABLES.byUser.map(([t, c]) => `${t}.${c}`),
+  ...TABLES.byJob.map(([t, c]) => `${t}.${c}`), ...TABLES.cascadeJob.map(([t, c]) => `${t}.${c}`), ...TABLES.byUser.map(([t, c]) => `${t}.${c}`),
 ]
 
 export function cleanupSql(marker, { maxJobs = 1, maxUsers = 2, deleteUsers = true } = {}) {
