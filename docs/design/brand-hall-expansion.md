@@ -1,0 +1,191 @@
+# 브랜드 채용관 확대 — 최종 설계안 (2026-12-03, 설계 전용)
+
+범위: 브랜드 표·별칭 표·공통 매칭·노출 함수·관리자 브랜드 관리·웹·앱 사용처만 조사. 코드·DB·V3 시안·웹/앱 디자인은 바꾸지 않는다. 크롤링·이미지 제작과 독립.
+근거 표기: **[직접 확인]** 이번에 코드·migration을 읽음 / **[기존 기록]** 문서·주석 인용 / **[미확인]** 확인하지 못함. 운영 DB의 현재 브랜드 행은 읽지 않았다(운영 DB 직접 접근 금지) — 아래 "현재 보유"는 migration으로 확인되는 범위다.
+
+## 0. 선행 확인 두 가지 (설계 가정)
+1. **「기존 28개 후보」 원본은 저장소·이 세션 기록에서 찾지 못했다 [미확인].** 그래서 §6 신규 목록은 (현재 보유 + 공개 체인 정보로 만든 초안) 한 장이며, 대표님 28개와 합치는 규칙을 §6-3에 고정했다(이름·slug 정규화 일치 = 중복, 28개에만 있으면 누락 추가). 28개 원본이 오면 §6-3 규칙대로 한 번 합치면 끝나고 §1~§5·§7~§9는 바뀌지 않는다.
+2. 초안 목록의 지점 수·공식 사이트는 **전부 미검증**이다. 등록 전에 기존 기준(공식 출처 지점 3곳 이상, 공고 업체명·주소 일치 — Lee 2026-11-01)으로 한 브랜드씩 확인한다.
+
+## 1. 현재 구조 (재사용 대상) [직접 확인]
+| 요소 | 위치 | 핵심 |
+|---|---|---|
+| 브랜드 표 | `public.job_brands` | `category`(CHECK 7값: fastfood·restaurant·cafe·bakery·convenience·retail·delivery), `domain`, `logo_url/_source_url/_sha256`(한 세트), `featured`, `active`, `verified_branches(≥3)`·`evidence_*`. 쓰기는 `admin_upsert_brand()`·migration 두 길뿐 |
+| 별칭 표 | `public.job_brand_aliases` | 브랜드당 `is_primary` 1개, 범용 단독 별칭 거부 목록(`gsm·sm·coffee·cafe·food·mart·group·express…`) |
+| 공고↔브랜드 연결 | `data/brandDirectory.jobMatchesBrand` | 별칭을 `normalizeViText`(성조·대소문자·공백 정규화)로 **회사명 또는 제목에 부분 일치**. 저장된 연결 칸은 없고 화면이 매번 계산 |
+| 건수·그룹 | `computeBrandCounts`(0건 제외)·`groupBrandsByCategory`(업종 순서표 1곳) | 웹 메가메뉴·`/franchise-jobs`·앱 격자·앱 홈 줄이 같은 함수 |
+| 브랜드 목록 공급 | `BrandsContext`(웹·앱·SSR)·`lib/brandRows.assembleBrands`(서버 로고 찾기도 공유) | |
+| 로고(브랜드 쪽) | `lib/brandLogo.brandImageUrl` | `logo_url`(공식 그림) → 없으면 `domain` 사이트 아이콘 |
+| 공고 대표 이미지 | `lib/companyLogo.jobRepresentativeImageUrl` | **브랜드 로고 → 공고 사진 → 회사 웹사이트 아이콘 → 업종 공용 사진(`cardPhoto.photoKind`)** |
+| 브랜드 후보 탐지 | `lib/brandCandidates.detectBrandCandidates` | 같은 회사 공고 2건↑, 음식·판매·배송 대분류만, 제조 대기업 제외 목록 |
+| 관리자 | `components/admin/AdminBrands.tsx` | 업종 선택지는 `BRAND_CATEGORY_LABELS` 그대로, 후보 승인·무시 |
+| 로고 그림 도구 | `brand-logo.yml`(discover/prepare), `brand-logo-watch.yml`, `scripts/ops/logo-check.mjs` | prepare는 `domain`이 있는 브랜드만 처리 |
+
+**설계에 걸리는 사실 두 가지 [직접 확인]**
+- (a) 공고 대표 이미지는 저장값이 아니라 **그릴 때마다 계산**한다. `brandLogoFor`는 `domain`이 있는 브랜드와 공고가 맞으면 무조건 1순위로 브랜드 로고를 쓴다 → **도메인이 있는 새 브랜드를 등록하는 순간, 그 브랜드와 맞는 기존 공고들의 대표 이미지(포스터·사진·업종 사진)가 로고로 바뀐다.** 대표님 기준 "기존 배정 이미지를 임의로 바꾸지 않는다"와 직접 부딪히는 지점이다(§5).
+- (b) 업종은 DB CHECK 한 곳과 `brandDirectory.ts`(타입·라벨·순서) 한 곳이 원본이고, 관리자 화면·웹·앱은 그 표를 읽을 뿐이다 → 업종 추가는 **표 한 곳을 늘리면 모든 화면이 따라가는 구조**다.
+
+## 2. 업종 분류표 (대표 업종 = 브랜드 주력 사업 1개)
+| ID | 라벨(표시) | 정의 | 상태 |
+|---|---|---|---|
+| fastfood | Fast food | 카운터 주문·빠른 제공·표준 메뉴(버거·치킨·피자) 중심 | 기존 |
+| restaurant | Nhà hàng | 착석 서비스·테이블 주문의 식사(구이·핫팟·아시아·서양식) | 기존 |
+| cafe | Cafe / Trà sữa | 음료(커피·차·밀크티)가 주력 | 기존 |
+| bakery | Bakery | 빵·제과 제조·판매가 주력 | 기존 |
+| **dessert** | Kem / Tráng miệng | 아이스크림·냉동/차가운 디저트가 주력 | **신규 값(DB CHECK 확장)** |
+| convenience | Cửa hàng tiện lợi | 소형 점포·장시간 영업·즉석식 + 소품목 | 기존 |
+| **mart** | Siêu thị / Mart | 식료품 풀라인(신선+생활)을 파는 슈퍼·대형할인점 | **신규 값** |
+| retail | Cửa hàng / Bán lẻ | 비식품 전문·종합 판매(전자·가구·의류·유아·생활) | 기존 |
+| delivery | Giao hàng / Dịch vụ | 물류·배송·이동 서비스 자체가 사업 | 기존 |
+| (슬롯) health_beauty | Sức khỏe / Làm đẹp | 약국·화장품 전문점 — **대표 승인 전에는 retail로 둔다** | 확장 슬롯(이번 범위 밖) |
+| (슬롯) leisure | Giải trí / Thể thao | 영화관·노래방·헬스 — **승인 전에는 만들지 않는다** | 확장 슬롯(이번 범위 밖) |
+
+- 이번 단계에서 실제로 늘리는 값은 **dessert·mart 2개**(대표님이 경계 항목으로 지정). 나머지 두 슬롯은 표에 자리만 적고 만들지 않는다. 공장·소개소·학원·호텔·금융은 브랜드가 아니다(기존 기준 유지).
+- 현재 보유 브랜드에 맞춰 업종을 줄이지 않는다 — 표는 시장 전체 기준이고 브랜드가 0건인 업종은 화면에 안 나온다(기존 `groupBrandsByCategory` 규칙).
+- **표시 순서**(기존 순서표 한 곳 확장): fastfood → restaurant → cafe → bakery → dessert → convenience → mart → retail → delivery.
+- **보조 분류**: `job_brands.secondary_category`(0~1개, 신규 칸, §9 D3). 쓰는 곳은 **검색·업종 칩 필터에 "함께 잡히기"뿐**이다. 건수 합산·메뉴 묶음·정렬·공고 대표 이미지는 대표 업종만 본다(이중 집계 방지).
+
+## 3. 판정 기준과 경계 사례
+### 3-1 대표 업종 판정 순서 (위에서 아래, 먼저 맞는 것)
+1. 물류·배송·이동 서비스가 사업 본체 → `delivery`.
+2. 손님이 물건을 사 가는 매장이면: 식료품 풀라인(신선+생활용품, 대형/중형 슈퍼) → `mart` / 소형·장시간·즉석식 위주 → `convenience` / 그 밖 상품 → `retail`.
+3. 그 자리에서 먹고 마시는 음식·음료면 **공식 자기소개(공식 사이트·공식 페이지의 업종 표기)가 우선**, 모호하면 아래 순서:
+   음료 주력 → `cafe` / 빵·제과 제조 주력 → `bakery` / 아이스크림·찬 디저트 주력 → `dessert` / 카운터 주문·표준 메뉴·테이크아웃 중심 → `fastfood` / 착석 서비스·테이블 주문 → `restaurant`.
+4. 근거가 둘로 갈리면 **공식 자기소개 문구 → 대표 메뉴 구성 → 주문 방식** 순으로 정하고, 정한 근거를 `evidence_note`에 적는다. 추정으로 정하지 않는다.
+5. 보조 분류는 **공식 소개가 두 업종을 모두 내세울 때만** 1개. 식사 메뉴를 곁들이는 정도는 보조가 아니다.
+
+### 3-2 경계 사례 (판정 결과 = 예시, 등록 시 §0-2 확인 전제)
+| 브랜드 | 대표 | 보조 | 이유 |
+|---|---|---|---|
+| Highlands Coffee | cafe | — | 식사·빵 메뉴가 있어도 음료 주력(기존 등록 그대로) |
+| Phúc Long | cafe | — | 차·커피 주력 |
+| Mixue | dessert | cafe | 아이스크림이 주력, 차 음료가 두 번째 축 |
+| Gong Cha / KOI Thé | cafe | — | 밀크티 주력(Cafe / Trà sữa 라벨 안) |
+| Paris Baguette / Tous Les Jours | bakery | cafe | 제과 제조 주력, 카페 좌석 병행 |
+| BreadTalk | bakery | — | 기존 |
+| Baskin-Robbins / Kem Tràng Tiền | dessert | — | 아이스크림 전문 |
+| KFC / Lotteria / Burger King | fastfood | — | 카운터 주문·표준 메뉴 |
+| Domino's | fastfood | — | 배달·포장 중심, 표준 메뉴 |
+| Pizza Hut | fastfood | restaurant | 기존 등록 유지. 착석 서비스가 있어 보조만 부여(재분류로 공개 화면을 바꾸지 않음) |
+| Pizza 4P's | restaurant | — | 착석 서비스, 자체 소개가 레스토랑 |
+| Gogi House / Kichi-Kichi / Sumo BBQ | restaurant | — | 구이·핫팟 착석 |
+| Circle K / GS25 / FamilyMart | convenience | — | 소형·장시간·즉석식 |
+| WinMart+ | convenience | — | 소형 동네 점포(상호 변형 주의, §4) |
+| WinMart / Co.opmart / Lotte Mart / MM Mega Market | mart | — | 식료품 풀라인 |
+| Bách hóa XANH | mart | — | 신선 식료품 풀라인(점포는 작아도 품목 기준) |
+| AEON | mart | retail | 식료품 + 복합 쇼핑몰 |
+| Thế Giới Di Động / Điện Máy Xanh / MediaMart | retail | — | 전자·가전 전문 |
+| Con Cưng / Bibo Mart | retail | — | 유아용품 전문(식료품 슈퍼 아님) |
+| Long Châu / Pharmacity | retail | — | 약국 슬롯 승인 전까지 retail(§2) |
+| Shopee | delivery | — | 기존 등록 유지(물류 거점 직무가 공고 중심) |
+| Xanh SM / Grab / Be | delivery | — | 이동 서비스 |
+| GHN / GHTK / J&T / Viettel Post | delivery | — | 택배·물류 |
+
+## 4. 연결 체계 유지와 안전 장치
+- **ID·별칭**: 기존 `job_brands.id`·`job_brand_aliases`·`jobMatchesBrand` 그대로. 새 연결 칸·새 매칭 함수를 만들지 않는다. 별칭이 늘 때 생기는 오탐(회사명·제목 **부분** 일치) 방지는 등록 때의 **규칙**으로 막는다:
+  - 별칭은 브랜드 고유어 또는 2토큰 이상. 4글자 이하(KFC·Be·CU·J&T)와 상호 변형이 많은 별칭(WinMart / WinMart+)은 **등록 전 충돌 표**를 만든다: 활성 공고 중 그 별칭에 맞는 회사명 목록을 뽑아 다른 회사가 섞였는지 확인 후 등록.
+  - 같은 모회사의 다른 브랜드는 **브랜드를 따로 등록**하고 별칭을 겹치지 않게 한다(Trung Nguyên Legend ↔ Trung Nguyên E-Coffee가 이미 그렇게 분리). 모회사 그룹 표는 만들지 않는다.
+  - 범용 단독 별칭 거부 목록(`admin_upsert_brand`)은 그대로 두고, 새 목록 항목(`mart`·`express`는 이미 있음)이 필요하면 별칭 추가가 아니라 브랜드명 전체로 등록한다.
+  - 한 공고가 두 브랜드에 맞으면 현재 코드는 목록 앞쪽 브랜드를 쓴다 → 등록 전 충돌 표에서 이런 경우가 0건이어야 등록한다.
+- **재사용 순서**: 후보 탐지(`detectBrandCandidates`)로 실제 우리 공고에 등장하는 체인을 먼저 승인(기존 승인 절차) → 없는 체인은 §6 목록에서 순차 등록.
+- 등록 기준은 그대로: 소비자가 아는 체인, 공식 출처 지점 3곳↑(`verified_branches`·`evidence_url`·`evidence_note`·`verified_on`), 공장·소개소 제외.
+
+## 5. 이미지 분리 규칙 (브랜드 로고 ≠ 공고 대표 이미지)
+- **브랜드 로고** = 브랜드 표(`logo_url` → `domain` 아이콘). 브랜드 격자·메가메뉴·홈 줄에만 쓴다.
+- **공고 대표 이미지** = 기존 `jobRepresentativeImageUrl` 순서와 `photoKind`(직종·근무환경 분류, 업종 공용 사진 폴백) **그대로**. 순서·폴백 규칙은 바꾸지 않는다.
+- **충돌 해소(§1-a)**: 기존 규칙상 도메인이 있는 브랜드는 공고 1순위가 된다. 확대 후에도 **기존에 배정돼 보이던 공고 이미지는 그대로**여야 하므로 아래를 기본안으로 한다.
+  - **기본안(D1)**: `job_brands.apply_logo_to_jobs`(신규 칸, boolean) — **기존 브랜드는 migration에서 현재 동작 그대로 true**, **새로 등록하는 브랜드는 false로 시작**. `brandLogoFor`·`brandFor`·`needsLogoLookup`이 `domain && apply_logo_to_jobs`일 때만 브랜드 로고를 공고에 쓴다. 새 브랜드를 공고 이미지에도 쓰려면 별도로 **영향 표(바뀌는 공고 수·공고 목록 전후 이미지)**를 보고하고 브랜드별로 켠다.
+  - 대안(코드 변경 최소, DB 칸 없음): 새 브랜드는 `domain` 없이 `logo_url`만 둔다(`brandImageUrl`은 `logo_url`을 쓰고 `brandLogoFor`는 `domain`이 필요해 공고 이미지는 안 바뀜). 단 지금 `brand-logo.yml prepare`는 `domain`이 있는 브랜드만 처리하고 검사표도 `domain`을 로고 등록의 신호로 쓰므로 도구 두 곳을 같이 고쳐야 하고, "도메인 없음 = 공고 이미지 영향 없음"이라는 암묵 규칙이 남는다. 그래서 기본안은 명시 칸이다.
+- 로고 확보는 기존 순서 그대로: 공식 사이트 → `brand-logo.yml discover/prepare`(작업자가 눈으로 확인) → migration. 못 찾아도 등록·공고를 멈추지 않는다(이니셜 + 브랜드 색).
+- 이미지 제작은 이 설계와 독립(이 설계는 파일을 만들지 않는다).
+
+## 6. 브랜드 목록
+### 6-1 현재 보유 (migration 기준 [직접 확인], 운영 행 수는 [미확인])
+Jollibee · McDonald's · Pizza Hut · Americano Coffee · The Orange Coffee · Tamba Coffee · Seven Coffee · Trung Nguyên E-Coffee · BreadTalk · GS25 · SPX Express · Xanh SM (GSM) · Shopee (2026-09 최초 13개) + Highlands Coffee · Trung Nguyên Legend · Wallace(2026-11-01) + JoyThai(2026-11-03) = **17개**. NETCO POST(로고 그림 migration이 존재를 전제)·관리자 화면 승인분은 운영에서 추가됐을 수 있어 업종값 **[미확인]** — 아래 매핑은 migration 확인분만 적고, 운영 행과의 대조는 §9 1단계 항목.
+
+### 6-2 기존 브랜드 재분류 매핑
+새 표(9값)에서 **기존 브랜드가 대표 업종이 바뀌는 건 0건**이다(공개 화면 불변). 바뀌는 것은 보조 분류 1건 부여와 신규 칸 값뿐이다.
+| 브랜드 | 현재 | 새 대표 | 보조(D3 시행 시) | 공고 이미지 적용(D1) |
+|---|---|---|---|---|
+| Jollibee | fastfood | fastfood | — | true(유지) |
+| McDonald's | fastfood | fastfood | — | true |
+| Pizza Hut | fastfood | fastfood | restaurant | 현재 domain 없음 → 영향 없음 |
+| Americano Coffee · The Orange Coffee · Tamba Coffee · Seven Coffee · Trung Nguyên E-Coffee | cafe | cafe | — | 현재 domain 없음 |
+| Highlands Coffee · Trung Nguyên Legend | cafe | cafe | — | true(domain 있음, 현재 동작 유지) |
+| Wallace | fastfood | fastfood | — | true |
+| BreadTalk | bakery | bakery | — | 현재 domain 없음 |
+| GS25 | convenience | convenience | — | 현재 domain 없음 |
+| SPX Express | delivery | delivery | — | 현재 domain 없음 |
+| Xanh SM (GSM) | delivery | delivery | — | true |
+| Shopee | delivery | delivery | — | true |
+| JoyThai | restaurant | restaurant | — | 현재 domain 있음 → true |
+※ "현재 domain 없음"은 migration 확인분 기준이며 운영에서 domain을 채웠다면 true로 옮긴다(D1은 **현재 동작 보존**이 목적이므로 `domain` 있는 행 = true를 일괄 규칙으로 쓴다).
+
+### 6-3 28개 후보 대조 규칙
+정규화 이름(`normalizeViText` + 공백·구두점 제거)이 같으면 중복, slug 충돌도 중복 → 한 줄로. 28개에만 있고 아래 초안에 없으면 업종·단계를 §3 기준으로 지정해 추가. 초안에만 있는 것은 "대표님 후보 아님"으로 표시만 하고 우선순위를 뒤로 둔다.
+
+### 6-4 신규 확보 대상 (초안, 전부 공식 출처 **[미검증]**, 지점 3곳↑ 확인 후 등록)
+단계 = §9의 업종별 순차 순서. "주의" = 별칭·경계 위험.
+| 단계 | 업종 | 브랜드(대표 업종 기준) | 주의 |
+|---|---|---|---|
+| P1 | cafe | Phúc Long · The Coffee House · Cộng Cà Phê · Starbucks · Katinat · Gong Cha · KOI Thé · Tocotoco · Passio · Phê La · Trung Nguyên 기타 | `Cộng`·`Phê`·`Passio` 단독 별칭 금지, `Gong Cha`/`Gongcha` 둘 다 별칭, `The Coffee House`는 일반 문구와 구분 |
+| P2 | fastfood | KFC · Lotteria · Burger King · Domino's · The Pizza Company · Texas Chicken · Popeyes · Jollibee(기존) | `KFC` 3글자 → 충돌 표, `Domino's`/`Dominos` 둘 다 |
+| P3 | convenience | Circle K · 7-Eleven · FamilyMart · Ministop · CU · B's Mart | `Circle K`는 기존 공고 주소줄에 이미 나옴 → 충돌 표, `7-Eleven`은 Seven Coffee와 별칭 분리 |
+| P3 | mart | WinMart · WinMart+(convenience) · Bách hóa XANH · Co.opmart · Co.op Food · Lotte Mart · AEON · MM Mega Market · Go!/Big C | `Win` 단독 금지, `mart` 단독은 기존 거부 목록 |
+| P4 | restaurant | Gogi House · Kichi-Kichi · Sumo BBQ · Manwah · Hotpot Story · Pizza 4P's · Phở 24 · Mì Cay Sasin · Cơm Tấm Cali · JoyThai(기존) | 모회사 Golden Gate의 여러 브랜드는 **각각 등록**, 이름에 `lẩu`·`nướng` 같은 일반어 단독 금지 |
+| P5 | bakery | Tous Les Jours · Paris Baguette · ABC Bakery · Kinh Đô Bakery · BreadTalk(기존) | `Bakery` 단독 금지 |
+| P5 | dessert | Baskin-Robbins · Kem Tràng Tiền · Mixue · Dairy Queen | `Kem` 단독 금지 |
+| P6 | retail | Thế Giới Di Động · Điện Máy Xanh · FPT Shop · Nguyễn Kim · MediaMart · Vua Nệm · Con Cưng · Bibo Mart · Uniqlo · Miniso · Daiso · TokyoLife · Canifa · Long Châu · Pharmacity · An Khang | `Điện Máy`·`Thế Giới`·`Con Cưng`은 일반어와 겹침 → 전체 이름만, 약국류는 §2 슬롯 승인 전 retail |
+| P7 | delivery | Giao Hàng Nhanh · Giao Hàng Tiết Kiệm · J&T Express · Viettel Post · Ninja Van · Best Express · VNPost · Grab · Be · Gojek · Lalamove · Ahamove · Coupang · Lazada · Tiki | `Express` 단독 금지, `Be`는 2글자 → 단독 별칭 불가(`Be Group` 등 2토큰), `GHN`·`GHTK` 약어는 충돌 표 |
+후보 합계는 초안 약 75개이며 대표님 28개와 합치면 §6-3 규칙으로 줄어든다. 공고가 한 건도 없는 브랜드는 기존 규칙으로 화면에 나오지 않으므로 **먼저 등록해도 보이지 않는다** — 그래서 P1~P7은 공고 유입이 많은 업종 순이고, 후보 탐지에서 올라온 체인이 §6 순서보다 항상 앞선다.
+
+## 7. 웹·앱·관리자 공통 적용 범위 [직접 확인한 사용처 전수]
+| 영역 | 파일 | 업종 확대 시 | 이미지 분리(D1) 시 |
+|---|---|---|---|
+| 업종 원본 | `data/brandDirectory.ts`(타입·라벨·순서) + DB CHECK | 값 2개 추가(한 곳) | — |
+| 웹 메가메뉴·모바일웹 | `LayoutDesktop.tsx`·`LayoutMobile.tsx` | 순서표를 따라 자동(컬럼 분배 함수가 그룹 수에 맞춤) | `brandImageUrl` 그대로 |
+| 웹 전체 목록 | `pages/FranchiseJobs.tsx` | 자동 | 현재 파일은 `domain` 아이콘만 직접 사용 → `brandImageUrl`로 통일(로고 그림 누락 불일치 정리, 동작 변경은 표시 로고뿐) |
+| 앱 격자·칩 | `app/brand/brandGridModel.ts`·`BrandGridScreen.tsx` | 업종 칩이 공고가 있는 업종만 자동 확장(디자인 변경 없음, 가로 스크롤) | `brandImageUrl` 그대로 |
+| 앱 홈 브랜드 줄·상세 | `HomeScreen.tsx`·`BrandDetailScreen.tsx` | 영향 없음 | 영향 없음 |
+| 공고 카드·상세 | `JobCard.tsx`·`pages/JobDetail.tsx`·`app/ui/AppJobCard.tsx`·`app/detail/DetailScreen.tsx` | 영향 없음 | `brandLogoFor`만 `apply_logo_to_jobs` 반영(공통 함수 1곳) |
+| 서버 로고 찾기 | `lib/logoLookup.ts`·`api/_lib/auto-location-runtime.mjs`(브랜드 select 열 목록) | 열 목록에 신규 칸 추가 | `needsLogoLookup` 판정에 같은 조건 |
+| 관리자 | `AdminBrands.tsx`·`lib/adminOperations.ts`·`admin_upsert_brand()` | 업종 선택지 자동(라벨 표), 보조 업종·공고 이미지 적용 칸 2개 입력 추가, 등록 전 **충돌 표**(§4) 표시 | 적용 칸 + 영향 건수 표시 |
+| 후보 탐지 | `lib/brandCandidates.ts` | 대상 `Job.category`는 지금 3개(음식·판매·배송) 유지 — leisure·health 슬롯 승인 때만 확장 | — |
+| 검사 | `brandGridModel.test.ts`·`brandCandidates.test.ts`·`supabase/tests/*brand*`·`logo-check.mjs` | 새 업종 정렬·그룹 시험, 별칭 충돌 시험 | 적용 칸 켜짐/꺼짐별 공고 이미지 시험 |
+**해당 없음**: 크롤러(공고 수집·등록 경로는 브랜드를 쓰지 않음 — 매칭은 화면 계산), SEO·sitemap(브랜드 URL 없음), 한국 일자리 모듈(분리 유지).
+
+## 8. 디자인 불변 원칙
+V3 시안·웹·앱 레이아웃은 바꾸지 않는다. 업종 칩·메뉴 그룹은 **기존 규칙(공고가 있는 업종만 표시)**으로 자동 늘어나며 새 화면·새 컴포넌트를 만들지 않는다. 앱 칩이 9개까지 늘면 기존 가로 스크롤 줄이 처리한다. 로고 모양은 기존 `brandImageUrl`·이니셜 대체 그대로.
+
+## 9. 대표 결정 항목과 단계별 실행 체크리스트
+### 결정 항목 (DB 구조·정책이라 시행 전 대표 승인 — 설계 자체는 이대로 진행 가능)
+- **D1** 새 칸 `apply_logo_to_jobs` — 새 브랜드가 기존 공고 이미지를 바꾸지 않게(§5, 권장). 대안: 도메인 없이 로고만 두는 방식(도구 2곳 수정).
+- **D2** 업종 값 `dessert`·`mart` 추가(CHECK 확장). 슬롯 2개(health_beauty·leisure)는 승인 전 미생성.
+- **D3** 보조 분류 칸 `secondary_category`(nullable). 쓰지 않으면 §2 보조 규칙은 문서 표기로만 남는다.
+
+### 체크리스트
+**1단계 — 기반(코드·DB, PR 1~2개, 대표 승인 필요: DB 구조)**
+- [ ] 운영 브랜드 행·업종값을 읽기 전용 공개 조회(기존 점검 경로)로 확인해 §6-1·§6-2와 대조(운영 DB 직접 접근 금지 — 승인된 읽기 경로만)
+- [ ] migration: CHECK에 `dessert`·`mart` 추가, `apply_logo_to_jobs`(기존 `domain` 있는 행 = true, 그 외 false), `secondary_category` 추가 + `supabase/tests/*_production_check.sql` + 폐기용 DB 시험 + dry-run 보고
+- [ ] `brandDirectory.ts` 라벨·순서 2개, `adminOperations`·`admin_upsert_brand`·`AdminBrands` 입력 칸, `brandRows` 열, `logoLookup`/`auto-location-runtime` select 열
+- [ ] `brandLogoFor`·`brandFor`·`needsLogoLookup`에 `apply_logo_to_jobs` 조건(공통 함수 1곳) + 시험(켜짐/꺼짐/기존 5개 브랜드 공고 이미지 전후 동일)
+- [ ] `FranchiseJobs.tsx` 로고 계산을 `brandImageUrl`로 통일
+- [ ] 필수 검사·approval-gate(DB 구조 = 수동 Approve) 통과 → 병합 → 운영 deploy-verify 확인
+**2단계 — 보조 분류·기존 브랜드(재분류 0건 확인)**
+- [ ] migration으로 Pizza Hut 보조 분류 등 §6-2 반영, 전후 브랜드 격자·메가메뉴 목록이 같은지 대조 기록
+**3단계 — 업종별 순차 등록(업종 1개 = 브랜드 묶음 PR 1개, P1 → P7)**
+브랜드 하나당 순서:
+- [ ] 후보 탐지로 실제 공고에 나온 체인인지 먼저 확인
+- [ ] 공식 출처 지점 3곳↑ 확인, `evidence_*` 기록
+- [ ] 별칭 설계 + **충돌 표**(활성 공고 매칭 회사 목록, 이중 매칭 0건)
+- [ ] 로고 그림: `brand-logo.yml discover → prepare`(눈으로 확인), `apply_logo_to_jobs=false`로 등록
+- [ ] 필수 검사 → 병합 → 운영 브랜드 격자에 건수 반영, **공고 카드 이미지가 등록 전후 같음** 대조
+- [ ] 공고 이미지에도 로고를 쓰려는 브랜드만: 영향 공고 수·전후 이미지 보고 → 대표 확인 → 그 브랜드만 true
+**4단계 — 마무리·지속**
+- [ ] 28개 후보 원본이 오면 §6-3 규칙으로 합쳐 §6-4 갱신
+- [ ] 슬롯 2개(health_beauty·leisure)는 대표 결정이 나올 때만 별도 설계
+- [ ] 로고 그림 월간 비교(`brand-logo-watch.yml`)가 새 브랜드까지 덮는지 확인
+**중단 조건**: 등록 전후로 기존 공고 대표 이미지가 바뀌는 것이 시험·대조에서 확인되면 즉시 중단하고 D1 설정을 점검한다. 한 공고가 두 브랜드에 이중 매칭되면 그 브랜드 등록을 보류한다.
+
+## 10. 이 설계가 확인하지 못한 것
+운영 브랜드 행·NETCO POST 등 관리자 승인분의 업종값, 대표님 28개 후보 원본, §6-4 브랜드의 공식 출처·지점 수, 우리 활성 공고에 각 별칭이 실제로 몇 건 맞는지(충돌 표는 3단계에서 만든다).
