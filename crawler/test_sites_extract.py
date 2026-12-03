@@ -48,4 +48,5 @@ assert re.search(x.RENDER_SITES[16][3], "https://glints.com/vn/opportunities/job
 assert x.selected("") == list(x.DEFAULT_ORDER) and x.selected(" 17,4") == [17, 4] and x.selected("99") == []
 assert sum(x.BUDGET.values()) == x.TOTAL_DETAILS == 20
 assert isinstance(x.installed_chromium(), str)
+assert x.payload("https://example.com/x-123456") == 1  # 모르는 주소는 열지 않음
 print("sites_extract: JSON-LD, contact block, ingest conversion, missing fields, budget passed")

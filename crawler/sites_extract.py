@@ -317,7 +317,34 @@ def selected(raw: str) -> list[int]:
 FETCHED = 0
 
 
+def payload(url: str) -> int:
+    """단건 등록 실증 준비(체크리스트 19): 지정한 공고 1건의 등록 입구 payload(to_ingest_job 결과)를 그대로 출력. 저장하지 않는다.
+    알려진 HTML 수집원 주소만 받는다(상세 1건 — 하루 상한에 셈)."""
+    host = urllib.parse.urlparse(url).netloc.removeprefix("www.")
+    num = next((n for n, (_, base, _l) in HTML_SITES.items() if urllib.parse.urlparse(base).netloc.removeprefix("www.") == host), None)
+    if num is None:
+        print(f"::error::알려진 수집원 주소가 아님: {host}")
+        return 1
+    st, pg = v.get(url)
+    if v.blocked(st, pg) or st != 200:
+        print(f"::error::상세 접근 실패·제한({v.blocked(st, pg) or st})")
+        return 1
+    rec = html_record(num, HTML_SITES[num][0], url, pg)
+    if not rec:
+        print("::error::공고 아님(JobPosting 없음)")
+        return 1
+    line, _ = report(num, rec, v.site_numbers(pg))
+    print(line)
+    job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
+    job.pop("source_url", None)  # 원본 채용사이트 주소는 화면·공개 자료에 쓰지 않음(CLAUDE.md) — 중복 판정용 식별자만 남김
+    print("== payload(등록 입구에 넘길 값, 저장 안 함)")
+    print(json.dumps({**job, "_hours": rec["_hours"], "_deadline": rec["_deadline"], "_quantity": rec["_quantity"]}, ensure_ascii=False, indent=1))
+    return 0
+
+
 def main(raw: str = "") -> int:
+    if raw.strip().startswith("payload"):
+        return payload(raw.strip()[7:].strip())
     for num in selected(raw):
         budget = min(BUDGET[num], TOTAL_DETAILS - FETCHED)
         if budget <= 0:
