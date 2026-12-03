@@ -1,0 +1,67 @@
+name: Play 심사 준비 (수동 — 심사용 계정 2개 준비·로그인 검증 / 앱→웹 광고 관찰)
+# #1031 11 (대표 2026-12-03). 기존 운영 E2E(employer-seeker-e2e)와 같은 방식을 쓰는 수동 실행만 한다. 공고를 만들거나 공개하지 않는다.
+# accounts: 심사용 구직자·기업 계정(이메일 vgb-review-*@example.invalid, app_metadata.play_review)을 관리자 계정 생성 경로로 준비하고 실제 앱 화면 로그인까지 확인한다.
+#           비밀번호는 대표가 ops-keys 환경 비밀값 PLAY_REVIEW_PASSWORD로 넣은 값(출력 안 함). 일회용 시험 계정 정리 절차(vgb-e2e-*)와 표식·이메일이 달라 그 정리가 이 계정을 지우지 않는다.
+# ads:      앱(/app/) 메뉴에서 열리는 웹 화면에 광고가 실제로 뜨는지 운영 화면에서 관찰한다(열쇠·로그인 없음, 읽기 전용).
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: 'accounts(심사용 계정) / ads(광고 관찰) / both'
+        required: true
+        default: both
+        type: choice
+        options: [accounts, ads, both]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-review-prep
+  cancel-in-progress: false
+
+jobs:
+  accounts:
+    if: ${{ inputs.step == 'accounts' || inputs.step == 'both' }}
+    environment: ops-keys  # S4: 운영 열쇠는 master에서만 받는 환경(브랜치·PR 코드에는 안 줌)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      PLAY_REVIEW_PASSWORD: ${{ secrets.PLAY_REVIEW_PASSWORD }}
+      E2E_BASE_URL: https://www.viecganban.vn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: 심사용 계정 준비·로그인 검증
+        run: node scripts/ops/play-review-accounts.mjs
+
+  ads:
+    if: ${{ inputs.step == 'ads' || inputs.step == 'both' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE_URL: https://www.viecganban.vn
+      SCREENSHOT_DIR: web-ad-probe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: 앱 메뉴→웹 화면 광고 관찰
+        run: node scripts/ops/web-ad-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-ad-probe
+          path: web-ad-probe/
+          if-no-files-found: ignore

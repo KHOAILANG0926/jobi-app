@@ -1,3 +1,8 @@
+## 2026-12-03 — #1031 08~10 운영 E2E·11 Play 준비 (Claude, 앱 세션)
+- 요청(Lee 12-03): 08~10 운영 실증을 기업 가입 없이 기존 E2E로, 11 남은 작업(심사용 계정·앱→웹 광고·데이터 보안·AAB 검증·체크리스트).
+- 변경: #1357(운영 일회용 E2E에 비공개 시험 공고 등록·비노출·지원 거부·승인된 정리) 병합. `play-review-prep.yml`+`scripts/ops/play-review-accounts.mjs`·`web-ad-probe.mjs`(수동, 공고 생성 없음)·시험, `android-twa-build.yml` AAB 검증 단계(구조·manifest·targetSdk≥36·서명), protected-paths·CODEOWNERS·pr-checks 연결.
+- 검증 [직접 확인]: 운영 E2E run 47056092564 전 단계 PASS·잔존 0 / 로컬 시험·secret-isolation·approval-scope 통과. 계정·광고 관찰·AAB 검증 단계는 병합 뒤 master 실행으로 확인.
+- 남은 문제: 대표가 ops-keys에 PLAY_REVIEW_PASSWORD 입력 필요, Google 신원 확인 대기.
 ## 2026-12-01 — #1171 앱↔API 호출 계약·06 무비용 격리 복구 드릴(Claude)
 - 요청(Lee 12-01): 02↔04 연결 계약의 실제 부족분만 보완, 06은 기존 서버·CI로 무비용 격리 복구 절차 확정(운영 DB 변경·개인정보 반출 금지).
 - 변경: `blocks.ts`·`blocks.test.ts`(브라우저 코드의 /api 호출은 실제 api 함수가 있어야, 앱은 목록에 없는 서버 함수 직접 호출 금지), `scripts/ci/restore-drill.sh`(격리 DB 덤프→새 DB 복원→구조 지문·행 수 대조), `isolated-stack-e2e.yml`에 드릴 단계·경로 조건, blocks.md.
@@ -44,13 +49,3 @@
 - 변경: `docs/architecture/blocks.md` 기준선 절에 B0 확인·판정 기록, HANDOFF 대기 줄 갱신(문서만).
 - 검증 [직접 확인]: run 46480258497·46480276904 입력이 각각 schema-catalog-read·schema-function-lines-read, 11-26 지문 대비 운영에만 0(추가·변경은 11-27~11-30 migration으로 설명), 격리 대조 run 46481223124에서 새 이탈 0. #1307 deploy-verify 통과.
 - 남은 문제: PITR 없음·복구 시험 없음(데이터 변경 때 추가 조건), 크롤링 개선 진행 중이라 보호 잠금 유지.
-## 2026-11-30 밤 — #1171 블록화 규격서를 확정 결정에 맞춤(Claude)
-- 요청(Lee 11-30 후속 지시): blocks.md와 기존 합의의 불일치 수정, B0·구조 지문 확인 경로 조사, 크롤링 완료 여부 확인.
-- 변경: `docs/architecture/blocks.md`(06 FK 표기를 확정 결정대로 3표 재검토·알림 CASCADE 비대상, 소유 원칙 절 추가, B단계를 '확정 실행 항목이 아님·착수 조건 충족 시 개별 검토'로 정정), HANDOFF.
-- 검증 [직접 확인]: 문서 변경만. ops-run-sql 최근 12회에 schema-catalog-read 없음(마지막 지문 11-26), ops-run-sql·isolated-stack은 Lee 계정 수동 실행 전용(코드의 actor 조건).
-- 남은 문제: B0(Supabase 백업/PITR 확인)·구조 지문 재확인은 대표 조치. 크롤링 개선은 #1173(Draft)·#1306 열려 있어 미완료 — 보호 경로 변경 없음.
-## 2026-11-30 — #1171 블록화 착수: 규격서·지도 타입·한국 경계(Claude)
-- 요청(Lee 11-30): 12블록 관리 규격서, 지도 타입 역방향 의존 제거, 한국 경계 정리, 읽기 전용 기준선. 크롤링 보호 경로는 변경 금지.
-- 변경: `docs/architecture/blocks.md` 신규, `src/types/homeMap.ts` 신규(MapPoint·HomeMapViewport), `HomeMapTypes.ts` 재수출, `mapR1.ts` import, `layers.test.ts` KNOWN 1건 삭제, `koreaJobFormat.koreaMapView`+시험, `KoreaJobDetail.tsx`가 jobCoords 대신 사용. 이전 HANDOFF 상단(#1268 P-BRANCH 크롤러 중복·격리 스냅샷)은 git 이력에 있다.
-- 검증 [직접 확인]: tsc, layers·boundary·mapParity·koreaJobFormat 시험 통과. #1296 병합 후 운영 approval-gate 차단·통과·비제한·해제 라벨 시험(#1298·#1299·#1300).
-- 남은 문제: #1298 Approve 해제 시험(대표), 운영 구조 지문·B0(대표), B단계는 크롤링 개선 완료 뒤.
