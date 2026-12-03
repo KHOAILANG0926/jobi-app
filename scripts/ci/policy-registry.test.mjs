@@ -34,6 +34,9 @@ const need = policyConfirmProblems(reg, ['crawler/ingest_gateway.py', 'crawler/t
 assert.ok(need.length >= 1 && need[0].includes('- 정책 확인: P-') && need[0].includes('crawler/ingest_gateway.py'), '확인 줄 누락은 붙여 넣을 글과 함께 알림')
 assert.deepEqual(policyConfirmProblems(reg, ['crawler/ingest_gateway.py'], '- 정책 확인: P-LOC-FIRST — 보류 종결 규칙만 고침, 위치 첫 단계 그대로\n- 정책 확인: P-HOLD-LIFECYCLE — company_unconfirmed 종결 조건만 바꿈'), [], '줄이 있으면 통과')
 assert.ok(policyConfirmProblems(reg, ['crawler/ingest_gateway.py'], '- 정책 확인: P-LOC-FIRST — 짧음').length >= 1, '내용 없는 한마디는 인정하지 않음(8자 이상 설명)')
+// 수집기 1차 판정(회사·연락처)도 판정 코드 — #1377이 수집기에 별도 회사 판정을 덧대고 확인·시험 요구 없이 병합된 것 재발 방지
+assert.ok(['P-COMPANY', 'P-CONTACT'].every((id) => policyConfirmProblems(reg, ['crawler/sites_extract.py', 'crawler/marketplace_parse.py'], '').some((e) => e.includes(id))), '수집기 회사·연락처 판정 변경은 정책 확인 줄 필요')
+assert.ok(policyTestProblems(reg, ['crawler/sites_extract.py']).length >= 1 && policyTestProblems(reg, ['src/lib/locationPrecheck.ts']).length >= 1, '수집기·precheck 회사 판정 변경은 회귀 시험을 같이 바꿔야 함')
 assert.deepEqual(policyConfirmProblems(reg, ['README.md', 'crawler/crawl_topcv.py', 'src/pages/JobDetail.tsx', 'scripts/decision-approval-gate.mjs'], ''), [], 'confirm이 아닌 정책(화면 틀·승인 판정)·일반 크롤링은 줄을 요구하지 않음')
 
 // 색인에 연결된 시험이 실제 CI에서 도는지(실제 색인은 모두 연결됨, 안 도는 시험은 잡힘)

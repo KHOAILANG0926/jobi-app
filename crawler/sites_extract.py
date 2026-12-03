@@ -117,10 +117,6 @@ def contact_text(text: str) -> str:
     return text[m.start():m.start() + 200] if m else ""
 
 
-# 실제 회사 대신 사이트가 붙인 자리 이름(2026-12-03 실행 47109906414: CareerLink 6건 중 4건 "CareerLink's Client", 연락처는 사이트 담당자)
-HIDDEN_COMPANY = re.compile(r"'s client\b|^khách hàng của\b|^công ty bảo mật\b|^confidential\b|^(?:nhà tuyển dụng|công ty) (?:giấu tên|ẩn danh)\b", re.I)
-
-
 def html_record(num: int, name: str, url: str, page: str) -> dict | None:
     """공고 페이지 = 공개 구조 자료 JobPosting이 있는 페이지. 이 사이트들의 실제 공고는 모두 JobPosting을 싣고(#1358 실행: 17건 중 공고 14건 전부),
     없던 페이지는 회사 소개·기사(Việc Làm Nhà Máy 회사 페이지, Timviec365 회사 페이지, CareerViet 기사)였다 → 공고로 세지 않음(None)."""
@@ -130,13 +126,12 @@ def html_record(num: int, name: str, url: str, page: str) -> dict | None:
     text = v.visible_text(page)
     org = jp.get("hiringOrganization")
     company = htmllib.unescape(str((org.get("name") if isinstance(org, dict) else str(org or "")) or "")).strip()
-    hidden = bool(HIDDEN_COMPANY.search(company))
     desc = strip_html(str(jp.get("description") or "")) or text[:4000]
     body = desc + ("\n" + contact_text(text) if contact_text(text) and contact_text(text) not in desc else "")
     title = str(jp.get("title") or "") or v.contact_summary(page)["title"]
     return {
         "source": f"site{num}", "source_id": re.sub(r"\W+", "-", urllib.parse.urlparse(url).path).strip("-")[-60:], "source_url": url,
-        "title": htmllib.unescape(title).strip(), "company": "" if hidden else company, "_hidden_company": hidden,
+        "title": htmllib.unescape(title).strip(), "company": company,
         "salary_text": _salary(jp), "address": _addr(jp), "body": body,
         "employment_type": site_employment(jp.get("employmentType")), "application_deadline": site_date(jp.get("validThrough")),
         "_hours": str(jp.get("workHours") or "") or label_value(HOURS, desc, text),

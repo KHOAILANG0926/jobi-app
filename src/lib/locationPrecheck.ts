@@ -37,7 +37,9 @@ export function precheckVerdict(decision: LocationDecision): PrecheckVerdict {
   return { findable: false, kind, reason: 'not_found' }
 }
 
-const FALLBACK_COMPANY = /^nhà tuyển dụng facebook$/i
+// 사이트가 실제 회사 대신 붙인 자리 이름 — 회사 칸으로 쓰지 않고 원문 읽기로(못 읽으면 회사 이름 없음 → 수집 안 함, 다른 회사를 위해 뽑는 문구면 소개소).
+// "Nhà tuyển dụng Facebook"(Facebook 수집기 기본값), "<사이트>'s Client"(CareerLink 헤드헌팅 대행 공고, 실행 47109906414).
+const FALLBACK_COMPANY = /^nhà tuyển dụng facebook$|['’]s client$/i
 /** 회사 이름(Lee 2026-11-07 규정): 사이트 회사 칸 → 원문 → 포스터 글자. 못 찾으면 name=''(→ 수집하지 않음). */
 export function precheckCompany(input: PrecheckInput): CompanyRead & { from: 'site' | 'text' | 'poster' | '' } {
   const site = typeof input?.company === 'string' ? input.company.trim().slice(0, 200) : ''

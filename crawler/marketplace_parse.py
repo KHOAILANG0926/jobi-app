@@ -25,7 +25,6 @@ ROUTE_INGEST = "ingest"
 ROUTE_HOLD_REVIEW = "hold_review"
 HOLD_NO_CONTACT = "no_contact"
 HOLD_NO_SOURCE_ID = "no_source_id"
-HOLD_HIDDEN_COMPANY = "hidden_company"  # 사이트가 실제 회사를 감춤("CareerLink's Client" 등) — 연락처도 사이트 담당자라 등록하지 않음
 
 MUABAN_BASE = "https://muaban.net"
 CHOTOT_BASE = "https://www.vieclamtot.com"
@@ -199,8 +198,6 @@ def route_job(rec: dict) -> tuple[str, str]:
     제목·식별자가 없으면 같은 공고 판정이 안 되므로 등록하지 않고 보류한다."""
     if not rec.get("source_id") or not rec.get("title"):
         return ROUTE_HOLD_REVIEW, HOLD_NO_SOURCE_ID
-    if rec.get("_hidden_company"):
-        return ROUTE_HOLD_REVIEW, HOLD_HIDDEN_COMPANY
     if not body_contact(rec):
         return ROUTE_HOLD_REVIEW, HOLD_NO_CONTACT
     return ROUTE_INGEST, ""

@@ -24,10 +24,9 @@ assert has_contact and "…300" in line and "0912" not in line and "입구 판�
 # 시간은 본문 문장('ca ngày 8h-17h')에만 있음 → 원문에는 있는데 못 읽은 것 = 추출 누락으로 나눠 표시
 assert "원문 없음 -" in line and "추출 누락 ['근무시간']" in line, line
 
-# 실제 회사를 감춘 공고("CareerLink's Client", 연락처는 사이트 담당자 — 실행 47109906414 CareerLink 4건)는 회사 비우고 보류(등록 안 함)
+# 회사 이름 판정은 수집기에서 하지 않음 — 사이트 회사 칸은 그대로 넘기고 공통 판정(locationPrecheck.precheckCompany)이 정함(#1377 중복 규칙 제거)
 hid = x.html_record(17, "CareerLink", "https://www.careerlink.vn/tim-viec-lam/ky-su/3700002", PAGE.replace("Công Ty TNHH Mẫu Việt Nam", "CareerLink&#39;s Client"))
-assert hid["company"] == "" and hid["_hidden_company"] and "입구 판정 hold_review(hidden_company)" in x.report(17, hid, set())[0], hid
-assert not x.HIDDEN_COMPANY.search("Công Ty TNHH Mẫu Việt Nam") and not rec["_hidden_company"]
+assert hid["company"] == "CareerLink's Client" and "_hidden_company" not in hid and not hasattr(x, "HIDDEN_COMPANY"), hid
 
 # 사이트 구조 칸(고용형태·마감)은 등록 입구 값으로 전달 — #1361 payload 실행에서 FULL_TIME·validThrough가 빠졌던 것
 import marketplace_parse as mp
