@@ -1,0 +1,170 @@
+// 작업 그룹 판정기·종료 훅 시험(Lee 2026-12-04 「프로세스 통합 및 강제화」 필수 실증 8가지).
+// 실제 판정기(scripts/ci/work-group.mjs)와 실제 Stop 훅(.claude/hooks/stop-gate.mjs)을 가짜 gh(네트워크·열쇠 없음)로 실행해 차단·자동 실행을 증명한다.
+// 사용: node scripts/ci/work-group.test.mjs
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, splitDecision } from './work-group.mjs'
+
+const ROOT = resolve(new URL('../..', import.meta.url).pathname)
+const R = 'o/r'
+
+// ── 순수 함수 ──
+const body = `
+- [x] 끝난 일
+- [ ] 지금 할 일
+- [ ] 승인 기다림 (대기: 대표 #7)
+- [ ] 외부 기다림 (대기: 외부)
+- [ ] 데이터 계속 확보 (지속)
+<!-- - [ ] 주석 안의 줄은 무시 -->
+`
+const items = parseChecklist(body)
+assert.equal(items.length, 5)
+let ev = evaluate(items)
+assert.deepEqual(ev.exec.map((i) => i.text), ['지금 할 일'])
+assert.equal(ev.waiting.length, 2)
+assert.equal(ev.ongoing.length, 1)
+ev = evaluate(items, { resolved: (n) => n === 7 })
+assert.equal(ev.exec.length, 2, '#7이 병합되면 그 대기 항목은 실행 가능으로 풀림(승인 뒤 자동 재개)')
+assert.equal(verdict(evaluate(parseChecklist('- [x] a\n- [x] b\n- [ ] c (지속)')), { total: 3, opsOk: false }), 'verify-pending', '모두 끝나도 운영 검증 전에는 완료 아님')
+assert.equal(verdict(evaluate(parseChecklist('- [x] a\n- [ ] c (지속)')), { total: 2, opsOk: true }), 'complete', '지속 업무는 완료 조건에 세지 않음')
+assert.equal(verdict(evaluate([]), { total: 0, opsOk: true }), 'continue', '체크리스트가 없으면 완료로 보지 않음')
+assert.deepEqual(linkedIssues('x\nCloses #5\n작업 그룹: #9\nRefs #5'), [5, 9])
+assert.match(tickMergedPr('- [ ] PR #12 병합\n- [ ] 다음 (대기: 병합 #12)', 12), /^- \[x\] PR #12 병합 — 병합됨\(자동 기록\)\n- \[ \] 다음 \(대기: 병합 #12\)$/, 'PR 자신을 가리키는 항목만 완료 표시')
+assert.equal(splitDecision({ number: 2, title: '아무 관계 없는 작업', body: '' }, [{ number: 1, title: '브랜드 채용관 로고 확보' }]).action, 'ok')
+
+// ── 가짜 gh ──
+const FAKE = String.raw`#!/usr/bin/env node
+const fs = require('fs'), dir = process.env.FAKE_DIR
+const st = JSON.parse(fs.readFileSync(dir + '/state.json', 'utf8'))
+const save = () => fs.writeFileSync(dir + '/state.json', JSON.stringify(st))
+const log = (l) => fs.appendFileSync(dir + '/calls.log', l + '\n')
+const a = process.argv.slice(2)
+if (a[0] !== 'api') process.exit(1)
+let method = 'GET', path = '', f = {}
+for (let i = 1; i < a.length; i++) { if (a[i] === '-X') method = a[++i]; else if (a[i] === '-f') { const [k, ...v] = a[++i].split('='); f[k] = v.join('=') } else path = a[i] }
+const [p, qs = ''] = path.split('?'), q = new URLSearchParams(qs)
+const out = (v) => process.stdout.write(JSON.stringify(v))
+const iss = (n) => st.issues.find((x) => x.number === Number(n))
+const shape = (i) => ({ ...i, labels: i.labels.map((name) => ({ name })) })
+let m
+if (method === 'GET') {
+  if (/^repos\/o\/r\/issues$/.test(p)) { const l = q.get('labels'); return out(st.issues.filter((i) => i.state === 'open' && i.labels.includes(l)).map(shape)) }
+  if ((m = p.match(/^repos\/o\/r\/issues\/(\d+)$/))) { const i = iss(m[1]); if (i) return out(shape(i)); const pr = st.prs[m[1]]; if (pr) return out({ ...pr, state: pr.merged ? 'closed' : 'open' }); process.exit(1) }
+  if (/^repos\/o\/r\/pulls$/.test(p)) return out(Object.values(st.prs).filter((x) => !x.merged).map((x) => ({ ...x, labels: (x.labels || []).map((name) => ({ name })) })))
+  if ((m = p.match(/^repos\/o\/r\/pulls\/(\d+)\/reviews$/))) return out(st.prs[m[1]].reviews || [])
+  if ((m = p.match(/^repos\/o\/r\/pulls\/(\d+)$/))) { if (!st.prs[m[1]]) process.exit(1); return out(st.prs[m[1]]) }
+  if ((m = p.match(/^repos\/o\/r\/commits\/(\w+)\/check-runs$/))) return out({ check_runs: st.checks[m[1]] || [] })
+  process.exit(1)
+}
+if ((m = p.match(/^repos\/o\/r\/issues\/(\d+)\/comments$/))) { iss(m[1]).comments = [...(iss(m[1]).comments || []), f.body]; save(); log('comment ' + m[1] + ' ' + f.body.slice(0, 60)); return out({}) }
+if ((m = p.match(/^repos\/o\/r\/issues\/(\d+)\/labels\/(.+)$/)) && method === 'DELETE') { const i = iss(m[1]); i.labels = i.labels.filter((x) => x !== m[2]); save(); log('unlabel ' + m[1] + ' ' + m[2]); return }
+if ((m = p.match(/^repos\/o\/r\/issues\/(\d+)\/labels$/))) { const i = iss(m[1]); i.labels.push(f['labels[]']); save(); log('label ' + m[1] + ' ' + f['labels[]']); return out({}) }
+if ((m = p.match(/^repos\/o\/r\/issues\/(\d+)$/)) && method === 'PATCH') { Object.assign(iss(m[1]), f); save(); log('patch ' + m[1] + ' ' + Object.keys(f)); return out({}) }
+log('unknown ' + method + ' ' + path); process.exit(1)
+`
+
+const dir = mkdtempSync(join(tmpdir(), 'wg-'))
+const fake = join(dir, 'gh')
+writeFileSync(fake, FAKE); chmodSync(fake, 0o755)
+const issue = (number, title, extra = {}) => ({ number, title, body: '', state: 'open', labels: [], ...extra })
+const setState = (s) => writeFileSync(join(dir, 'state.json'), JSON.stringify({ issues: [], prs: {}, checks: {}, ...s }))
+const getState = () => JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+const env = { ...process.env, WG_GH: fake, FAKE_DIR: dir, REPO: R, CLAUDE_PROJECT_DIR: ROOT }
+const wg = (...args) => spawnSync(process.execPath, [join(ROOT, 'scripts/ci/work-group.mjs'), ...args], { env, encoding: 'utf8' })
+const hook = (sid) => spawnSync(process.execPath, [join(ROOT, '.claude/hooks/stop-gate.mjs')], { env, encoding: 'utf8', input: JSON.stringify({ session_id: sid }) })
+const group = (n, bodyText, labels = ['work-group']) => issue(n, '브랜드 채용관 확대 로고 확보 통합', { body: bodyText, labels })
+
+// 1) 동일 목적 작업을 분할하는 경우 — 지목하면 기존 그룹에 통합, 같은 목적으로 보이면 따로 시작하지 않음
+setState({ issues: [group(10, '- [ ] 기존 항목'), issue(20, '추가 지시', { body: '작업 그룹: #10\n로고 더 확보', labels: ['ai-task'] }), issue(21, '브랜드 채용관 확대 로고 확보 후속 정리', { labels: ['ai-task'] }), issue(22, '브랜드 채용관 확대 로고 확보 별개 일', { body: '작업 그룹: 없음', labels: ['ai-task'] })] })
+let r = wg('pickable', '--issue', '20')
+assert.equal(r.status, 3, '지목된 새 이슈는 따로 시작하지 않고 그룹에 통합: ' + r.stdout + r.stderr)
+let s = getState()
+assert.match(s.issues.find((i) => i.number === 10).body, /#20 추가 지시 \(통합된 추가 지시\)/)
+assert.equal(s.issues.find((i) => i.number === 20).state, 'closed')
+assert.equal(wg('pickable', '--issue', '21').status, 4, '같은 목적으로 보이는 새 이슈는 시작 보류')
+assert.equal(s.issues.find((i) => i.number === 21).state, 'open')
+assert.equal(wg('pickable', '--issue', '22').status, 0, '`작업 그룹: 없음`이면 별개 작업')
+
+// 2) 실행 가능한 미완료 작업이 있는데 종료하는 경우 — 실제 Stop 훅이 막고, 3번 뒤에는 통과
+setState({ issues: [group(10, '- [x] 끝남\n- [ ] 남은 구현')] })
+const sid = 'wgtest' + process.pid
+for (const f of [join(tmpdir(), `jobi-stop-gate-${sid}.count`)]) if (existsSync(f)) rmSync(f)
+r = hook(sid)
+assert.equal(r.status, 2, '실행 가능 항목이 있으면 종료 차단: ' + r.stderr)
+assert.match(r.stderr, /남은 구현/)
+assert.equal(hook(sid).status, 2); assert.equal(hook(sid).status, 2)
+assert.equal(hook(sid).status, 0, '같은 세션에서 3번 막은 뒤에는 통과(무한 반복 방지)')
+rmSync(join(tmpdir(), `jobi-stop-gate-${sid}.count`), { force: true })
+setState({ issues: [group(10, '- [ ] x'), issue(30, '큐 대기 작업', { labels: ['ai-task'] })] })
+assert.match(wg('stop-gate').stdout, /열린 ai-task #30/, '큐가 아직 시작하지 않은 ai-task도 실행 가능 항목')
+setState({ issues: [issue(30, '시작됨', { labels: ['ai-task', 'ai-task-running'] }), issue(31, '대표 결정 대기', { labels: ['ai-task', 'needs-lee'] })] })
+assert.equal(wg('stop-gate').status, 0, '진행 중·대표 결정 대기 이슈는 막지 않음')
+
+// 3) 일부 작업이 승인 대기 상태 — 대기 항목만 남으면 종료 허용, 큐도 집지 않음. 하나가 막혀도 나머지 실행 가능 항목은 계속 요구
+setState({ issues: [group(10, '- [x] 구현\n- [ ] PR #50 병합 (대기: 대표 #50)')], prs: { 50: { number: 50, title: 'p', body: '작업 그룹: #10', merged: false, labels: [], head: { sha: 'aaa' } } } })
+r = wg('stop-gate'); assert.equal(r.status, 0, '승인 대기만 남으면 종료 허용: ' + r.stdout); assert.match(r.stdout, /\(대기\)/)
+assert.equal(wg('pickable', '--issue', '10').status, 5, '실행 가능 항목이 없는 그룹은 큐가 시작하지 않음')
+setState({ issues: [group(10, '- [ ] PR 승인 (대기: 대표 #50)\n- [ ] 독립 구현')], prs: { 50: { number: 50, title: 'p', body: '', merged: false, labels: [], head: { sha: 'aaa' } } } })
+r = wg('stop-gate'); assert.equal(r.status, 2, '한 항목이 막혀도 의존성 없는 항목이 있으면 종료 불가'); assert.match(r.stdout, /독립 구현/); assert.doesNotMatch(r.stdout.split('(대기)')[0], /PR 승인/)
+
+// 4) 승인 완료 후 별도 지시 없이 재개 — 봇 병합(승인 뒤) → 승인·병합 기록 + 다음 항목 풀림 + 큐 복귀
+setState({
+  issues: [group(10, '- [ ] PR #50 병합\n- [ ] 병합 뒤 후속 구현 (대기: 병합 #50)\n- [x] 설계', ['work-group', 'ai-task', 'ai-task-running'])],
+  prs: { 50: { number: 50, title: '구현 PR', body: '작업 그룹: #10', merged: true, labels: [], head: { sha: 'aaa' }, reviews: [{ state: 'APPROVED', user: { login: 'Lee' }, submitted_at: '2026-12-04T01:00:00Z' }] } },
+})
+r = wg('after-merge', '--pr', '50'); assert.equal(r.status, 0, r.stderr)
+s = getState(); const g = s.issues.find((i) => i.number === 10)
+assert.match(g.body, /- \[x\] PR #50 병합 — 병합됨\(자동 기록\)/, '병합된 PR 항목은 작업 상태에 완료로 기록')
+assert.ok(!g.labels.includes('ai-task-running'), '큐가 다시 집을 수 있게 시작 표시를 지움')
+assert.ok(g.labels.includes('ai-task'))
+assert.match(g.comments.at(-1), /승인·병합 기록: PR #50.*승인 Lee 2026-12-04T01:00:00Z/, '승인 대상·승인 내용 기록')
+assert.equal(wg('pickable', '--issue', '10').status, 0, '풀린 항목이 있으니 큐가 별도 지시 없이 이어서 시작')
+
+// 5) 검사 실패 → 수정 → 재검사 — 필수 검사가 실패한 PR은 실행 가능 항목, 고치면 해소, 대표 결정 대기면 제외
+setState({ issues: [group(10, '- [x] 구현')], prs: { 60: { number: 60, title: 'p', body: '작업 그룹: #10', merged: false, labels: [], head: { sha: 'bad' } } }, checks: { bad: [{ name: 'checks', conclusion: 'failure' }, { name: 'guard', conclusion: 'success' }] } })
+r = wg('stop-gate'); assert.equal(r.status, 2); assert.match(r.stdout, /PR #60 필수 검사 실패\(checks\)/)
+setState({ issues: [group(10, '- [x] 구현')], prs: { 60: { number: 60, title: 'p', body: '작업 그룹: #10', merged: false, labels: ['needs-lee'], head: { sha: 'bad' } } }, checks: { bad: [{ name: 'checks', conclusion: 'failure' }] } })
+assert.equal(wg('stop-gate').status, 0, '대표 결정 대기(needs-lee) PR의 실패는 막지 않음')
+setState({ issues: [group(10, '- [x] 구현')], prs: { 60: { number: 60, title: 'p', body: '작업 그룹: #10', merged: false, labels: [], head: { sha: 'fixed' } } }, checks: { fixed: [{ name: 'checks', conclusion: 'success' }] } })
+assert.equal(wg('stop-gate').status, 0, '수정 뒤 재검사가 통과하면 해소')
+
+// 6) PR이 병합됐지만 전체 작업이 미완료 — 그룹을 닫지 않음
+setState({ issues: [group(10, '- [ ] PR #50 병합\n- [ ] 남은 구현', ['work-group', 'ai-task-running'])], prs: { 50: { number: 50, title: 't', body: 'Closes #10', merged: true, labels: [], head: { sha: 'a' }, reviews: [] } } })
+wg('after-merge', '--pr', '50'); s = getState()
+assert.equal(s.issues[0].state, 'open', 'Closes #N이 있어도 체크리스트가 남은 그룹은 PR 병합으로 닫지 않음')
+assert.match(s.issues[0].comments.at(-1), /그룹 완료가 아니라서 이슈를 닫지 않았습니다/)
+// 체크리스트가 없는 단순 큐 이슈는 예전 동작 그대로 닫힘
+setState({ issues: [issue(12, '단순', { labels: ['ai-task', 'ai-task-running'] })], prs: { 51: { number: 51, title: 't', body: 'Closes #12', merged: true, labels: [], head: { sha: 'a' } } } })
+wg('after-merge', '--pr', '51'); assert.equal(getState().issues[0].state, 'closed')
+
+// 7) 운영 검증 실패(근거 없음) 상태에서 완료 처리 — 닫지 않음. 모든 항목이 끝났어도 병합 직후에는 '운영 검증 대기'
+setState({ issues: [group(10, '- [x] 구현\n- [x] PR #50 병합')], prs: { 50: { number: 50, title: 't', body: '작업 그룹: #10', merged: true, labels: [], head: { sha: 'a' }, reviews: [] } } })
+wg('after-merge', '--pr', '50'); s = getState()
+assert.equal(s.issues[0].state, 'open'); assert.match(s.issues[0].comments.at(-1), /운영 검증 대기/)
+r = wg('complete', '--sha', 'abcdef1234'); assert.equal(getState().issues[0].state, 'open', '운영 검증 성공 근거 없이는 닫지 않음: ' + r.stdout)
+setState({ issues: [group(10, '- [x] 구현\n- [ ] 남은 구현')] })
+wg('complete', '--ops-ok', '--sha', 'abcdef1234'); assert.equal(getState().issues[0].state, 'open', '운영 검증이 통과해도 실행 가능 항목이 남으면 닫지 않음')
+
+// 8) 전체 완료 조건 충족 — 운영 검증 성공 뒤에만 닫히고, 종료 훅은 통과
+setState({ issues: [group(10, '- [x] 구현\n- [x] 운영 검증\n- [ ] 데이터 계속 확보 (지속)')] })
+assert.equal(wg('stop-gate').status, 0, '실행 가능 항목 0건이면 정상 종료')
+r = wg('complete', '--ops-ok', '--sha', 'abcdef1234', '--run', '99'); s = getState()
+assert.equal(s.issues[0].state, 'closed', r.stdout + r.stderr); assert.match(s.issues[0].comments.at(-1), /전체 완료.*지속 업무 1건은 완료 조건이 아님.*abcdef1/)
+
+// 조회 실패는 막지 않음(열림 방향)
+r = spawnSync(process.execPath, [join(ROOT, 'scripts/ci/work-group.mjs'), 'stop-gate'], { env: { ...env, WG_GH: '/nonexistent/gh' }, encoding: 'utf8' })
+assert.equal(r.status, 0, '조회 실패는 종료를 막지 않음'); assert.match(r.stderr, /work-group stop-gate/)
+// ── 연결 확인: 판정기를 부르는 기존 장치 4곳이 실제로 이 파일을 쓰고 있다(연결이 빠지면 강제가 조용히 사라지므로 시험이 막는다) ──
+const read = (p) => readFileSync(join(ROOT, p), 'utf8')
+assert.match(read('.github/workflows/bot-pr-automerge.yml'), /node scripts\/ci\/work-group\.mjs after-merge --repo "\$REPO" --pr "\$num"/, '봇 병합이 작업 그룹 기록·큐 복귀를 부름')
+assert.doesNotMatch(read('.github/workflows/bot-pr-automerge.yml'), /grep -oE '\^Closes #\[0-9\]\+'/, '병합 PR의 Closes #N으로 체크리스트 남은 그룹을 닫는 예전 반복문은 지움')
+assert.match(read('scripts/ci/deploy-success-pickup.sh'), /work-group\.mjs complete --repo "\$REPO" --ops-ok/, '운영 검사 성공 뒤 전체 완료 판정')
+assert.match(read('.github/workflows/claude-auto.yml'), /work-group\.mjs pickable --repo "\$REPO" --issue "\$c"/, '작업 큐가 그룹 판정을 거침')
+const settings = JSON.parse(read('.claude/settings.json'))
+assert.ok(settings.hooks.Stop?.[0]?.hooks?.some((h) => /stop-gate\.mjs/.test(h.command)), 'Stop 훅이 종료 게이트를 부름')
+
+rmSync(dir, { recursive: true, force: true })
+console.log('work-group.test.mjs: 통과(필수 실증 8가지)')

@@ -73,3 +73,12 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(withinOriginalProvince(region, region, { lat: 21.8537, lng: 106.7615 }), 'Lạng Sơn point passes for a multi-province region list')
   assert(!withinOriginalProvince(region, region, { lat: 10.7626, lng: 106.6602 }), 'point outside the listed provinces still fails')
 }
+
+{
+  // #1380 C·#1388: 성 이름·별칭은 policy/province-names.json 한 곳 — 크롤러(job_quality.py)와 같은 파일을 읽고, 판정 결과는 그대로.
+  const { PROVINCE_ALIAS_ENTRIES } = await import('./provinceNames.mjs')
+  assert(ADMINISTRATIVE_AREAS.length === 63 && PROVINCE_ALIAS_ENTRIES.length === 63, 'still the 63 original provinces')
+  for (const a of ADMINISTRATIVE_AREAS) assert(a.aliases.length > 0 && JSON.stringify(a.aliases) === JSON.stringify(PROVINCE_ALIAS_ENTRIES.find((p) => p.key === a.key)?.aliases), a.key + ' aliases come from the shared policy file')
+  // 크롤러 29개 성이 이 63개 key 안에 드는지는 crawler/test_job_quality.py(test_province_names_single_source)가 같은 파일로 지킨다.
+  assert(administrativeArea('Quận 1, Hồ Chí Minh')?.key === 'province:ho chi minh' && administrativeArea('Phong Điền, Thừa Thiên Huế')?.key === 'province:thua thien hue', 'province names still resolve')
+}

@@ -195,22 +195,25 @@ assert(!calls.sections.some(s => s.key === '06'), 'no invented recruitment proce
 
 {
   // Lee 2026-10-30 "알바몬처럼"(먼저 sb-4828): 원문은 상세요강에 그대로, 급여 아래·복리후생에는 같은 원문 줄을 복사
-  const { albamonConditionLines, sourceAgeValue, ALBAMON_LAYOUT_JOB_IDS } = await import('./jobQuyenLoi.ts')
+  const { albamonConditionLines, sourceAgeValue } = await import('./jobQuyenLoi.ts')
   const d = detailSections('Thu nhập và phụ cấp\n- Hình thức trả lương: Theo tháng\n- Thưởng chuyên cần 300k\nPhúc lợi\n- Đóng BHXH đầy đủ\n- Có nhà ăn\nYêu cầu\n- Độ tuổi: 18 - 40 tuổi')
   const a = albamonConditionLines(d.sections)
   assert(a.salary.length === 2 && a.insurance[0] === 'Đóng BHXH đầy đủ', 'pay/bonus under salary, insurance in benefits')
   assert(d.sections.flatMap((s) => s.lines).some((l) => l.includes('Thưởng chuyên cần')), 'description keeps the original line (not removed)')
-  assert(sourceAgeValue(d.sections) === '18 - 40 tuổi' && ALBAMON_LAYOUT_JOB_IDS.has('sb-4828'), 'age value from source, pilot job only')
+  assert(sourceAgeValue(d.sections) === '18 - 40 tuổi', 'age value from source')
   // 2026-11-03 #5299 실제 원문: 급여 아래 작은 글씨 줄(상여·수당)과 복리후생(보험)이 나뉜다(상세 화면 급여 칸 스타일 수정의 회귀 시험).
   const v = albamonConditionLines(detailSections('Thu nhập và phụ cấp\n- Thu nhập: 8 – 12 triệu/tháng\n- Thưởng Lễ, Tết, lương tháng 13\nQUYỀN LỢI HẤP DẪN:\n- Thử việc hưởng 100% lương\n- Được đóng BHXH, ký HĐLĐ đầy đủ\n- Có phụ cấp ăn uống').sections)
   assert(v.salary.includes('Thưởng Lễ, Tết, lương tháng 13') && v.salary.includes('Có phụ cấp ăn uống') && v.insurance[0] === 'Được đóng BHXH, ký HĐLĐ đầy đủ', '#5299 salary sub lines and insurance')
 }
 {
   // 틀 2가지(Lee 2026-11-09): KDA 기준 공고만 기존 틀, 나머지(예전 Quyền lợi 3건 포함)는 모두 4칸 틀.
-  const { usesAlbamonLayout } = await import('./jobQuyenLoi.ts')
+  const { usesAlbamonLayout, BASELINE_FRAME_JOB_IDS } = await import('./jobQuyenLoi.ts')
   assert(usesAlbamonLayout('sb-4828') && usesAlbamonLayout('sb-5100') && usesAlbamonLayout('sb-9999'), 'new jobs use 4-section layout')
   assert(usesAlbamonLayout('sb-4878') && usesAlbamonLayout('sb-4879') && usesAlbamonLayout('sb-4982'), 'former Quyền lợi jobs now use 4-section layout')
   assert(!usesAlbamonLayout('sb-4824'), 'KDA baseline unchanged')
+  // #1380 D·#1388: 삭제된 4828 전용 목록을 지워도 틀 판정 결과는 그대로(기준 공고 1건만 기존 틀, 나머지 전부 4칸 틀).
+  assert(BASELINE_FRAME_JOB_IDS.size === 1 && BASELINE_FRAME_JOB_IDS.has('sb-4824'), 'only the KDA baseline keeps the old frame')
+  assert(!('ALBAMON_LAYOUT_JOB_IDS' in await import('./jobQuyenLoi.ts')), 'deleted-job-only layout list is gone')
 }
 {
   // 2026-10-30 관리자 미리 보기: 비공개 공고 행도 같은 변환(rowToJob)으로 상세 화면을 그린다.
