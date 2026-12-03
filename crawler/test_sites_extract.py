@@ -21,17 +21,32 @@ assert rec["salary_text"] == "8000000-10000000 VND MONTH" and rec["_deadline"] =
 assert "0912 345 300" in rec["body"] and rec["_jsonld"], rec["body"]
 line, has_contact = x.report(17, rec, set())
 assert has_contact and "…300" in line and "0912" not in line and "입구 판정 ingest" in line, line
-assert "원문에서 못 찾은 칸 ['근무시간']" in line, line  # 시간은 본문 문장 안에만 있고 이름표 줄이 없음 → 못 찾음으로 정직하게 표시
+# 시간은 본문 문장('ca ngày 8h-17h')에만 있음 → 원문에는 있는데 못 읽은 것 = 추출 누락으로 나눠 표시
+assert "원문 없음 -" in line and "추출 누락 ['근무시간']" in line, line
 
 # 사이트 대표 번호는 업체 연락처가 아님
 _, c2 = x.report(17, rec, {"…300"})
 assert not c2
 
-# JSON-LD 없으면 화면 글
-rec2 = x.html_record(8, "Timviec365", "https://timviec365.vn/a-p123456.html", "<title>Thợ hàn</title><p>Thời gian làm việc: 8h-17h</p>")
-assert not rec2["_jsonld"] and rec2["_hours"].startswith("8h-17h") and rec2["title"] == "Thợ hàn", rec2
+# JobPosting 없는 페이지(회사 소개·기사)는 공고가 아님 — #1358 실행의 Việc Làm Nhà Máy 회사 페이지·Timviec365 회사 페이지·CareerViet 기사
+assert x.html_record(4, "Việc Làm Nhà Máy", "https://vieclamnhamay.vn/cong-ty-tnhh-emc-vina-26100",
+                     "<title>Công Ty TNHH Emc Vina tuyển dụng 26100</title><p>Lương 8.000.000-10.000.000</p>") is None
 
+# 급여 범위를 전화번호로 읽지 않음(공통 job_quality 규칙) — #1358 실행의 '…000' 오판
+import vieclamnhamay_probe as v
+assert v.PHONE.findall("Lương 8.000.000-10.000.000 VNĐ") == [] and [v.tail3(p) for p in v.PHONE.findall("Liên hệ 0912.345.300")] == ["…300"]
+
+# 원문 없음 / 추출 누락 / 입구 뒤 확인
+r3 = {"body": "Mô tả: đứng máy. Mức lương: thỏa thuận", "company": "", "address": ""}
+assert x.missing_kind(r3, ["급여", "모집인원"]) == (["모집인원"], ["급여"])
+assert x.gateway_risk(r3) == ["회사 이름 원문 읽기 필요(못 읽으면 no_company)", "주소 없음 → 위치 확인 실패 시 보류(location-hold)"]
+
+import re
+assert re.search(x.RENDER_SITES[12][3], "https://careerviet.vn/vi/tim-viec-lam/nhan-vien-kho.35C1B2A3.html")
+assert not re.search(x.RENDER_SITES[12][3], "https://careerviet.vn/vi/talentcommunity/nghi-1-ngay-van-hoa.html")
+assert re.search(x.RENDER_SITES[16][3], "https://glints.com/vn/opportunities/jobs/cong-nhan/8a1b2c3d-4e5f-6789-abcd-ef0123456789")
 assert x.selected("") == list(x.DEFAULT_ORDER) and x.selected(" 17,4") == [17, 4] and x.selected("99") == []
 assert sum(x.BUDGET.values()) == x.TOTAL_DETAILS == 20
 assert isinstance(x.installed_chromium(), str)
+assert x.payload("https://example.com/x-123456") == 1  # 모르는 주소는 열지 않음
 print("sites_extract: JSON-LD, contact block, ingest conversion, missing fields, budget passed")

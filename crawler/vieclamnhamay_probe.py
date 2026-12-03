@@ -21,7 +21,7 @@ BASE = "https://vieclamnhamay.vn"
 TARGET_WORDS = ("hyc", "johan", "unilever", "spang")
 REGION_WORDS = ("bac-ninh", "bac-giang", "bắc ninh", "bắc giang")
 WARN = re.compile(r"tạm khóa|bị khóa|vượt quá giới hạn|quá nhiều lượt|captcha|just a moment|access denied|cloudflare", re.I)
-PHONE = re.compile(r"(?<!\d)(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?!\d)")
+from job_quality import _PHONE_RE as PHONE  # 전화 읽기는 공통 한 곳(job_quality.extract_phones와 같은 규칙) — 급여 범위(8.000.000-10.000.000)를 번호로 읽던 자체 규칙을 지움
 MASKED = re.compile(r"(?<!\d)0\d{2,4}[\s.\-]?(?:[x*•]{2,}|\.{3,})", re.I)
 DEADLINE = re.compile(r"(hạn nộp|hết hạn|ngày hết hạn|hạn chót)[^<\n]{0,40}", re.I)
 MAX_REQUESTS = 10

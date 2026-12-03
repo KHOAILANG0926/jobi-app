@@ -34,10 +34,24 @@ HTML_SITES = {  # 번호: (이름, 첫 화면, 박닌·박장 목록(없으면 �
     6: ("Hoteljob", "https://hoteljob.vn", "https://hoteljob.vn/tim-viec-tai-bac-giang-k19"),
     18: ("Ybox", "https://ybox.vn", ""),
 }
-RENDER_SITES = {12: ("CareerViet", "https://careerviet.vn"), 16: ("Glints", "https://glints.com/vn")}
+RENDER_SITES = {  # 번호: (이름, 첫 화면, 박닌 목록, 상세 주소 모양)
+    12: ("CareerViet", "https://careerviet.vn", "https://careerviet.vn/viec-lam/bac-ninh-l4-vi.html", r"/tim-viec-lam/[^/?#]+\.[0-9A-Fa-f]{6,}\.html"),
+    16: ("Glints", "https://glints.com/vn", "https://glints.com/vn/opportunities/jobs/explore?country=VN&locationName=B%E1%BA%AFc+Ninh",
+         r"/opportunities/jobs/[^/?#]+/[0-9a-f\-]{20,}"),
+}
 BUDGET = {17: 6, 4: 2, 8: 2, 2: 1, 6: 1, 18: 1, 3: 2, 1: 2, 12: 2, 16: 1}  # 합 20
 DEFAULT_ORDER = (17, 4, 8, 2, 6, 18, 3, 1, 12, 16)
 
+# 필수 칸 이름표가 원문에 있는지 — 있으면 '추출 누락'(우리 읽기 문제), 없으면 '원문 없음'(고용주가 안 적음)
+LABELS = {
+    "급여": r"lương|thu nhập|salary",
+    "근무시간": r"thời gian làm việc|giờ làm|ca làm|giờ hành chính|\d{1,2}\s*h\d{0,2}\s*[-–đến]+\s*\d{1,2}\s*h|\d{1,2}:\d{2}",
+    "고용형태": r"toàn thời gian|bán thời gian|full[\s-]?time|part[\s-]?time|thời vụ|chính thức",
+    "모집마감": r"hạn nộp|hết hạn|hạn chót|deadline",
+    "모집인원": r"số lượng|cần tuyển \d|tuyển \d+|\d+\s*(?:nam|nữ|người|bạn|vị trí)\b",
+    "주소": r"địa chỉ|kcn|khu công nghiệp|cụm công nghiệp|phường|xã|đường|huyện",
+    "연락처": r"liên hệ|zalo|hotline|sđt|điện thoại|số đt",
+}
 HOURS = re.compile(r"(?:thời gian làm việc|giờ làm việc|ca làm việc)\s*[:\-]?\s*([^\n]{3,80})", re.I)
 QUANTITY = re.compile(r"(?:số lượng(?: tuyển)?|cần tuyển)\s*[:\-]?\s*(\d{1,4})", re.I)
 DEADLINE = re.compile(r"(?:hạn nộp(?: hồ sơ)?|hết hạn|ngày hết hạn)\s*[:\-]?\s*([^\n]{3,40})", re.I)
@@ -101,8 +115,12 @@ def contact_text(text: str) -> str:
     return text[m.start():m.start() + 200] if m else ""
 
 
-def html_record(num: int, name: str, url: str, page: str) -> dict:
+def html_record(num: int, name: str, url: str, page: str) -> dict | None:
+    """공고 페이지 = 공개 구조 자료 JobPosting이 있는 페이지. 이 사이트들의 실제 공고는 모두 JobPosting을 싣고(#1358 실행: 17건 중 공고 14건 전부),
+    없던 페이지는 회사 소개·기사(Việc Làm Nhà Máy 회사 페이지, Timviec365 회사 페이지, CareerViet 기사)였다 → 공고로 세지 않음(None)."""
     jp = job_posting(page)
+    if not jp:
+        return None
     text = v.visible_text(page)
     org = jp.get("hiringOrganization")
     company = (org.get("name") if isinstance(org, dict) else str(org or "")) or ""
@@ -120,6 +138,23 @@ def html_record(num: int, name: str, url: str, page: str) -> dict:
     }
 
 
+def missing_kind(rec: dict, missing: list[str]) -> tuple[list[str], list[str]]:
+    """못 찾은 칸을 '원문 없음'과 '추출 누락'으로 나눔(본문·연락 줄에 그 칸 이름표가 있으면 추출 누락)."""
+    text = (rec.get("body") or "").lower()
+    lost = [m for m in missing if re.search(LABELS[m], text, re.I)]
+    return [m for m in missing if m not in lost], lost
+
+
+def gateway_risk(rec: dict) -> list[str]:
+    """등록 입구 뒤 단계(ingest_gateway)에서 막힐 사유 — 입구 판정 ingest는 연락처·식별자만 본 1차 판정이라 회사·위치는 여기서 표시."""
+    out = []
+    if not rec.get("company"):
+        out.append("회사 이름 원문 읽기 필요(못 읽으면 no_company)")
+    if not rec.get("address"):
+        out.append("주소 없음 → 위치 확인 실패 시 보류(location-hold)")
+    return out
+
+
 def market_record(rec: dict) -> dict:
     text = rec.get("body") or ""
     rec.update({"_hours": HOURS.search(text).group(1) if HOURS.search(text) else "", "_deadline": "", "_employment": "",
@@ -132,19 +167,25 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
     route, why = mp.route_job(rec)
     phones = sorted({v.tail3(p) for p in v.PHONE.findall(rec.get("body") or "")} - site)
+    route = mp.route_job(rec)[0]
     employment = job.get("employment_type") or rec["_employment"]
     missing = [label for label, val in (("급여", rec.get("salary_text")), ("근무시간", rec["_hours"]), ("고용형태", employment),
                                         ("모집마감", rec["_deadline"]), ("모집인원", rec["_quantity"]), ("주소", rec.get("address")),
-                                        ("업무내용", len(rec.get("body") or "") > 80), ("연락처", phones)) if not val]
+                                        ("연락처", phones)) if not val]
+    absent, lost = missing_kind(rec, missing)
+    risk = gateway_risk(rec) if route == mp.ROUTE_INGEST else []
     line = (f"   · [{num}] {rec['title'][:60]} | 회사 {rec.get('company')[:40] or '없음'} | 연락처 {phones or '없음'}"
             f"{' (' + job['contact_name'][:20] + ')' if job.get('contact_name') else ''} | 주소 {(rec.get('address') or '없음')[:60]}"
             f" | 급여 {(rec.get('salary_text') or '없음')[:30]} | 시간 {rec['_hours'][:30] or '없음'} | 형태 {employment or '없음'}"
             f" | 마감 {rec['_deadline'][:20] or '없음'} | 인원 {rec['_quantity'] or '없음'} | 구조자료 {'JSON-LD' if rec['_jsonld'] else '화면 글'}"
-            f" | 입구 판정 {route}{'(' + why + ')' if why else ''} | 원문에서 못 찾은 칸 {missing or '없음'}")
+            f" | 입구 판정 {route}{'(' + why + ')' if why else ''}{' — 입구 뒤 확인: ' + '; '.join(risk) if risk else ''}"
+            f" | 원문 없음 {absent or '-'} | 추출 누락 {lost or '-'}")
     return line, bool(phones)
 
 
 def run_html(num: int, budget: int) -> list[tuple[str, bool]]:
+    """상세는 budget번까지만 연다(공고 아님으로 뺀 페이지도 연 횟수에 셈 — 하루 상한은 실제로 연 상세 수 기준)."""
+    global FETCHED
     name, base, lst = HTML_SITES[num]
     v._count, v.MAX_REQUESTS = 0, budget + 2
     s, home = v.get(base + "/")
@@ -157,21 +198,32 @@ def run_html(num: int, budget: int) -> list[tuple[str, bool]]:
         s2, pg = v.get(lst)
         if v.blocked(s2, pg):
             raise RuntimeError(f"목록 접근 제한({s2})")
-        urls = v.links(pg, base) + [u for u in urls if u not in v.links(pg, base)]
+        listed = v.links(pg, base)
+        urls = listed + [u for u in urls if u not in listed]
     det = sp.detail_links(urls)
     if num == 18:
         det = [u for u in det if "/tuyen-dung/" in u]
-    out = []
+    return read_details(num, name, det[:budget], site, lambda u: v.get(u))
+
+
+def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> list[tuple[str, bool]]:
+    global FETCHED
+    out, skipped = [], []
     for u in det:
-        if len(out) >= budget or v._count >= v.MAX_REQUESTS:
-            break
         time.sleep(random.uniform(2, 4))
-        s3, pg = v.get(u)
-        if v.blocked(s3, pg):
-            out.append((f"   · [{num}] 상세 접근 제한({s3}) — 멈춤", False))
+        st, pg = fetch(u)
+        FETCHED += 1
+        if v.blocked(st, pg):
+            out.append((f"   · [{num}] 상세 접근 제한({st}) — 멈춤", False))
             break
-        if s3 == 200:
-            out.append(report(num, html_record(num, name, u, pg), site))
+        rec = html_record(num, name, u, pg) if st == 200 else None
+        if rec:
+            out.append(report(num, rec, site))
+        else:
+            skipped.append(u)
+    if skipped:
+        out.append((f"   · [{num}] 공고 아님(JobPosting 없음 — 회사·기사 페이지) {len(skipped)}건 제외: "
+                    + ", ".join(x.split('//', 1)[-1][:60] for x in skipped[:3]), False))
     return out
 
 
@@ -184,6 +236,8 @@ def run_muaban(budget: int) -> list[tuple[str, bool]]:
     for url in mb.detail_links(page)[:budget]:
         time.sleep(random.uniform(2, 4))
         s2, pg = mb.get(url)
+        global FETCHED
+        FETCHED += 1
         if mb.is_blocked(s2, pg):
             out.append(("   · [3] 상세 차단 — 멈춤", False))
             break
@@ -203,6 +257,8 @@ def run_chotot(budget: int) -> list[tuple[str, bool]]:
     for a in local[:budget]:
         time.sleep(random.uniform(2, 4))
         s2, b2 = ct.get(f"{ct.GATEWAY}/{a['list_id']}")
+        global FETCHED
+        FETCHED += 1
         ad = mp.parse_chotot_detail(b2) if s2 == 200 else None
         if ad:
             out.append(report(1, market_record(mp.normalize_chotot(ad)), set()))
@@ -223,8 +279,7 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
         from playwright.sync_api import sync_playwright
     except ImportError:
         raise RuntimeError("렌더링 도구 없음(이 실행 환경에 playwright 미설치) — 추출 기술 문제")
-    name, base = RENDER_SITES[num]
-    out = []
+    name, base, lst, pattern = RENDER_SITES[num]
     with sync_playwright() as p:
         try:
             b = p.chromium.launch()
@@ -233,26 +288,22 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
             if not exe:
                 raise
             b = p.chromium.launch(executable_path=exe)
-        pg = b.new_page(user_agent=v.UA, locale="vi-VN")
-        resp = pg.goto(base + "/", wait_until="networkidle", timeout=45000)
-        home = pg.content()
-        if v.blocked(resp.status if resp else 0, home) or (resp and resp.status != 200):
+        try:
+            pg = b.new_page(user_agent=v.UA, locale="vi-VN")
+
+            def fetch(u: str) -> tuple[int, str]:
+                r = pg.goto(u, wait_until="networkidle", timeout=45000)
+                return (r.status if r else 0), pg.content()
+
+            st, page = fetch(lst)
+            if v.blocked(st, page) or st != 200:
+                raise RuntimeError(f"목록 접근 제한·실패({v.blocked(st, page) or st})")
+            det = [u for u in v.links(page, base) if re.search(pattern, u)]
+            if not det:
+                return [(f"   · [{num}] 그린 목록 화면에서도 공고 링크 0 (화면 링크 {len(v.links(page, base))}개)", False)]
+            return read_details(num, name, det[:budget], set(), fetch)
+        finally:
             b.close()
-            raise RuntimeError(f"첫 화면 접근 제한·실패({resp.status if resp else '-'})")
-        site = v.site_numbers(home)
-        det = sp.detail_links(v.links(home, base))
-        if not det:
-            out.append((f"   · [{num}] 그린 화면에서도 상세 링크 0 (화면 링크 {len(v.links(home, base))}개)", False))
-        for u in det[:budget]:
-            time.sleep(random.uniform(2, 4))
-            r = pg.goto(u, wait_until="networkidle", timeout=45000)
-            html = pg.content()
-            if v.blocked(r.status if r else 0, html):
-                out.append((f"   · [{num}] 상세 접근 제한 — 멈춤", False))
-                break
-            out.append(report(num, html_record(num, name, u, html), site))
-        b.close()
-    return out
 
 
 NAMES = {**{k: x[0] for k, x in HTML_SITES.items()}, **{k: x[0] for k, x in RENDER_SITES.items()}, 3: "Muaban", 1: "Việc Làm Tốt (Chợ Tốt)"}
@@ -263,10 +314,39 @@ def selected(raw: str) -> list[int]:
     return [n for n in (nums or DEFAULT_ORDER) if n in BUDGET]
 
 
+FETCHED = 0
+
+
+def payload(url: str) -> int:
+    """단건 등록 실증 준비(체크리스트 19): 지정한 공고 1건의 등록 입구 payload(to_ingest_job 결과)를 그대로 출력. 저장하지 않는다.
+    알려진 HTML 수집원 주소만 받는다(상세 1건 — 하루 상한에 셈)."""
+    host = urllib.parse.urlparse(url).netloc.removeprefix("www.")
+    num = next((n for n, (_, base, _l) in HTML_SITES.items() if urllib.parse.urlparse(base).netloc.removeprefix("www.") == host), None)
+    if num is None:
+        print(f"::error::알려진 수집원 주소가 아님: {host}")
+        return 1
+    st, pg = v.get(url)
+    if v.blocked(st, pg) or st != 200:
+        print(f"::error::상세 접근 실패·제한({v.blocked(st, pg) or st})")
+        return 1
+    rec = html_record(num, HTML_SITES[num][0], url, pg)
+    if not rec:
+        print("::error::공고 아님(JobPosting 없음)")
+        return 1
+    line, _ = report(num, rec, v.site_numbers(pg))
+    print(line)
+    job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
+    job.pop("source_url", None)  # 원본 채용사이트 주소는 화면·공개 자료에 쓰지 않음(CLAUDE.md) — 중복 판정용 식별자만 남김
+    print("== payload(등록 입구에 넘길 값, 저장 안 함)")
+    print(json.dumps({**job, "_hours": rec["_hours"], "_deadline": rec["_deadline"], "_quantity": rec["_quantity"]}, ensure_ascii=False, indent=1))
+    return 0
+
+
 def main(raw: str = "") -> int:
-    left = TOTAL_DETAILS
+    if raw.strip().startswith("payload"):
+        return payload(raw.strip()[7:].strip())
     for num in selected(raw):
-        budget = min(BUDGET[num], left)
+        budget = min(BUDGET[num], TOTAL_DETAILS - FETCHED)
         if budget <= 0:
             print(f"== {num}. {NAMES[num]} | 건너뜀: 이번 실행 상세 상한 {TOTAL_DETAILS}건 도달")
             continue
@@ -277,8 +357,8 @@ def main(raw: str = "") -> int:
                 rows = run_render(num, budget)
             else:
                 rows = run_muaban(budget) if num == 3 else run_chotot(budget)
-            left -= len(rows)
-            print(f"== {num}. {NAMES[num]} | 추출 {len(rows)}건 | 업체 연락처 있음 {sum(1 for _, c in rows if c)}건")
+            got = sum(1 for line, _ in rows if " | 회사 " in line)
+            print(f"== {num}. {NAMES[num]} | 추출 공고 {got}건 | 업체 연락처 있음 {sum(1 for _, c in rows if c)}건 | 이번 실행 연 상세 누계 {FETCHED}/{TOTAL_DETAILS}")
             for line, _ in rows:
                 print(line)
         except Exception as exc:  # noqa: BLE001 — 한 곳이 실패해도 다음 곳 계속
