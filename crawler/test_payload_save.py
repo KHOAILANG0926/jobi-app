@@ -74,6 +74,8 @@ print("payload_save batch + seen_state passed")
 
 # 수집원 전체 합산 하루 상한(상태 파일 오늘 줄 수) + 새 수집원 몫
 from datetime import date
+assert seen_state.CAP_ENABLED is False and seen_state.daily_allowance("sites", 10, "/nonexistent") == seen_state.NO_CAP  # 시험 기간 해제(Lee 2026-12-03)
+seen_state.CAP_ENABLED = True  # 아래는 기능 자체 시험(정식 운영 때 다시 켬)
 d = Path(tempfile.mkdtemp())
 (d / "vieclam24h").mkdir(); (d / "sites").mkdir()
 t = date.today().isoformat()
@@ -104,5 +106,6 @@ ct.daily_allowance = functools.partial(seen_state.daily_allowance, state_dir=str
 ct.opened_today = functools.partial(seen_state.opened_today, str(d2))
 assert asyncio.run(ct.crawl_vieclam24h(target_count=10)) == []
 seen_state.STATE_DIR = _sd
+seen_state.CAP_ENABLED = False
 del os.environ["CRAWL_SEEN_FILE"]
 print("existing collector shares daily cap passed")

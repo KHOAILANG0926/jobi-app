@@ -427,8 +427,8 @@ def main(raw: str = "") -> int:
         m = re.search(r"share=(\d+)", raw)  # 몫을 그 실행만 바꿈(시험용, 전체 상한 20은 그대로)
         share = int(m.group(1)) if m else SITES_SHARE
         raw = re.sub(r"share=\d+", "", raw)
-        limit = seen_state.daily_allowance("sites", share)
-        print(f"== 오늘 연 상세: 전체 {seen_state.opened_today()}/{seen_state.DAILY_CAP} · 새 수집원 {seen_state.opened_today(only='sites')}/{share} → 이번 실행 최대 {limit}건")
+        limit = min(TOTAL_DETAILS, seen_state.daily_allowance("sites", share))  # 하루 상한 해제 중(시험 기간)에도 실행당 20건
+        print(f"== 하루 상한 {'적용' if seen_state.CAP_ENABLED else '해제(시험 기간)'} · 오늘 연 상세: 전체 {seen_state.opened_today()}/{seen_state.DAILY_CAP} · 새 수집원 {seen_state.opened_today(only='sites')}/{share} → 이번 실행 최대 {limit}건")
     order = selected(raw)
     if os.environ.get("CRAWL_SEEN_FILE") and len(order) > 1:  # 정기 운영: 날마다 시작 수집원을 돌려 앞 수집원이 몫을 독점하지 않게
         k = datetime.date.today().toordinal() % len(order)
