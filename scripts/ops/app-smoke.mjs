@@ -134,7 +134,7 @@ for (const v of VIEWPORTS) {
   }
   // 앱 공개·로그인 전 화면(모바일): 같은 구조 점검을 적용한다(검사 자체가 조용히 통과하지 않는지는 위 selfTest가 지킨다)
   if (v.name !== 'PC') {
-    for (const p of ['/app/tim-kiem', '/app/menu', '/app/cong-dong', '/app/danh-sach/moi-nhat', '/app/ho-so', '/app/biz']) {
+    for (const p of ['/app/tim-kiem', '/app/menu', '/app/cong-dong', '/app/danh-sach/moi-nhat', '/app/thuong-hieu', '/app/ho-so', '/app/biz']) {
       results.push({ device: v.name, ...(await checkPage(context, p, async (page) => {
         await page.locator('.app-shell').first().waitFor({ state: 'visible', timeout: 30_000 })
         await page.locator('.app-screen [data-testid], .app-screen h1').first().waitFor({ state: 'visible', timeout: 30_000 })
