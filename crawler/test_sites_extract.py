@@ -33,4 +33,5 @@ assert not rec2["_jsonld"] and rec2["_hours"].startswith("8h-17h") and rec2["tit
 
 assert x.selected("") == list(x.DEFAULT_ORDER) and x.selected(" 17,4") == [17, 4] and x.selected("99") == []
 assert sum(x.BUDGET.values()) == x.TOTAL_DETAILS == 20
+assert isinstance(x.installed_chromium(), str)
 print("sites_extract: JSON-LD, contact block, ingest conversion, missing fields, budget passed")

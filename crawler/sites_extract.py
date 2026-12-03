@@ -209,6 +209,14 @@ def run_chotot(budget: int) -> list[tuple[str, bool]]:
     return out
 
 
+def installed_chromium() -> str:
+    """실행기에 이미 받아 둔 크로미움 실행 파일(정기 수집이 받아 둔 것). 없으면 ''."""
+    import glob
+    import os
+    found = sorted(glob.glob(os.path.expanduser("~/.cache/ms-playwright/chromium*/chrome-*/chrome*")), reverse=True)
+    return next((f for f in found if os.path.isfile(f) and os.access(f, os.X_OK) and os.path.basename(f) in ("chrome", "headless_shell", "chrome-headless-shell")), "")
+
+
 def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
     """스크립트로 그리는 공개 화면을 브라우저로 그린 뒤 같은 방식으로 읽는다(로그인·우회 없음)."""
     try:
@@ -218,7 +226,13 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
     name, base = RENDER_SITES[num]
     out = []
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        try:
+            b = p.chromium.launch()
+        except Exception:  # noqa: BLE001 — 이 실행 환경의 playwright 판과 받아 둔 브라우저 판이 다를 때: 이미 받아 둔 크로미움을 그대로 씀(새로 받지 않음)
+            exe = installed_chromium()
+            if not exe:
+                raise
+            b = p.chromium.launch(executable_path=exe)
         pg = b.new_page(user_agent=v.UA, locale="vi-VN")
         resp = pg.goto(base + "/", wait_until="networkidle", timeout=45000)
         home = pg.content()
