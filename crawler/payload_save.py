@@ -54,14 +54,6 @@ def summary(job: dict) -> str:
 MAX_BATCH = 20  # 하루 상한(상세 20건)과 같음 — 한 실행이 그보다 많이 저장하지 않는다
 
 
-def _client():
-    url, key = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not (url and key):
-        return None
-    from supabase import create_client  # 열쇠가 있을 때만(확인 모드·시험은 불필요)
-    return create_client(url, key)
-
-
 def save_batch(items: list, *, confirm: bool, hidden: bool, client=None) -> int:
     """여러 건(sites_extract 추출 결과). 1차 판정 ingest는 공통 단계 뒤 등록 입구, hold_review(연락처 없음 등)는
     기존 보류함(review)에 원문 그대로 비공개 보존(CLAUDE.md 「공고 수집 소스 규칙」 1 — 영구 제외 아님). 한 건 실패는 그 건만 실패로 세고 계속."""
@@ -69,9 +61,8 @@ def save_batch(items: list, *, confirm: bool, hidden: bool, client=None) -> int:
         print(f"::error::한 번에 {MAX_BATCH}건까지(받은 {len(items)}건)")
         return 1
     if confirm:
-        client = client or _client()
         if client is None:
-            print("::error::저장 열쇠 없음(SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY)")
+            print("::error::저장할 DB 연결 없음")
             return 1
         import ingest_gateway
     counts = {"saved": 0, "held": 0, "skipped": 0, "failed": 0}
@@ -115,26 +106,31 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     with open(a.payload, encoding="utf-8") as f:
         payload = json.load(f)
-    if isinstance(payload, dict) and isinstance(payload.get("items"), list):
-        return save_batch(payload["items"], confirm=a.confirm_write, hidden=a.hidden)
-    if not isinstance(payload, dict):
-        print("::error::payload는 공고 1건(JSON 객체) 또는 {items: [...]}여야 함")
-        return 1
-    job, problems = prepare(payload, hidden=a.hidden)
-    print("준비:", summary(job))
-    if problems:
-        print("::error::저장하지 않음 — " + "; ".join(problems))
-        return 2
-    if not a.confirm_write:
-        print("확인만(저장 없음): 등록 입구 앞 단계 통과")
-        return 0
-    client = _client()
-    if client is None:
+    items = payload.get("items") if isinstance(payload, dict) and isinstance(payload.get("items"), list) else None
+    if items is not None and not a.confirm_write:
+        return save_batch(items, confirm=False, hidden=a.hidden)
+    if items is None:
+        if not isinstance(payload, dict):
+            print("::error::payload는 공고 1건(JSON 객체) 또는 {items: [...]}여야 함")
+            return 1
+        job, problems = prepare(payload, hidden=a.hidden)
+        print("준비:", summary(job))
+        if problems:
+            print("::error::저장하지 않음 — " + "; ".join(problems))
+            return 2
+        if not a.confirm_write:
+            print("확인만(저장 없음): 등록 입구 앞 단계 통과")
+            return 0
+    url, key = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not (url and key):
         print("::error::저장 열쇠 없음(SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY)")
         return 1
+    from supabase import create_client  # 열쇠가 있을 때만(확인 모드·시험은 불필요)
     import ingest_gateway
+    if items is not None:
+        return save_batch(items, confirm=True, hidden=a.hidden, client=create_client(url, key))
     try:
-        job_id = ingest_gateway.ingest_job(client, job)
+        job_id = ingest_gateway.ingest_job(create_client(url, key), job)
     except Exception as exc:  # noqa: BLE001 — 거부 이유(위치 확인 실패·마감·규칙 코드)를 그대로 보여 주고 실패로 끝낸다
         print(f"::error::등록 입구 거부·보류: {str(exc)[:300]}")
         return 3
