@@ -1,3 +1,8 @@
+## 2026-12-03 — 덧대기 관리 강제(결정 0008)·전수조사 #1380 묶음 1~4·크롤링 추출 정확도 수정 (Claude, 크롤링 세션)
+- 요청(Lee 12-03): 덧대기 관리 최종 확정 지시(경로·메타데이터·승인), #1380 묶음 순차 누적, 크롤링·블록화 병행.
+- 변경: #1381 결정 0008 + 정책 색인 `exceptions` 등록부·EX 번호 검사(check-pr-ready·policy-registry)·코드 예외 대표 승인(approval-gate) / #1382 성 중심 좌표 낡은 주석 정정+회귀 시험 / #1385 사이트 회사 칸 호칭+사람 이름(담당자)은 회사 아님(companyReader.isPersonName, precheckCompany).
+- 검증 [직접 확인]: 세 PR 필수 검사 통과·병합, deploy-verify 47126740327·47130844856 success(#1385는 아래 운영 검사 링크).
+- 남은 문제: #1380 C(성 목록 파이썬·TS 이중 관리, 모집지역 라벨 꼬리 2회 반복=방법 변경 대표 판단)·D(vieclam24h 로그인 시험 제거 — 고권한 환경·보호 경로라 대표 승인 필요). 저장 실행 2건·#1173 대표 대기.
 ## 2026-12-04 — 브랜드 채용관 확대 구현 준비: 공고 이미지 적용 칸·후보 점검 도구 (Claude, 앱 세션)
 - 요청(Lee 12-04): 설계 확정 9항 반영 — 27업종 기준, 일반 소매 규칙, 제한 업종 보류, 75개 후보 검증 준비, 기존 7분류·로고·공고 대표 이미지 보존, 공통 엔진 재사용, 디자인 불변, 구현 PR 준비.
 - 변경: migration `20261203130000_brand_apply_logo_to_jobs`(`job_brands.apply_logo_to_jobs`, 기존 domain 브랜드 true=표시 보존·새 브랜드 기본 false) + `brandLogo.usesLogoOnJobs` 한 곳(웹·앱·서버 로고 찾기·검사표 공통) + 공급 경로 select 3곳 + 관리자 읽기 전용 칸, `data/brand-candidates.json`(78건: 등록 18·후보 52·보류 26)·`scripts/ops/brand-candidates.mjs`(+시험, pr-checks.yml 한 줄), 설계 `docs/design/brand-hall-expansion.md` v2.
@@ -40,35 +45,3 @@
 - 변경: migration 20261201120000(판정 칸 입구 칸 확장)+시험, detail-fill·admin-users·ai-classify(lee-benefit-picks.mjs), blocks.ts 알려진 직접 쓰기 0.
 - 검증: 폐기용 PG16 새 5개·기존 10개 경우, md5 JS=DB 확인, _admin-line-picks·_lee-benefit-picks 시험.
 - 남은 문제: 대표 Approve·운영 적용 뒤 #1171 최종 판정표.
-
-## 2026-12-01 Claude · #1171 B단계 판정 칸 쓰기 전환 1차(PR-B)
-- 변경: business-type·job-repair·detail-read·job-inspect 보정 쓰기 → `job_judgment_write`, `blocks.ts`/`blocks.test.ts` 서버 쓰기 입구 규칙, 옛 운영 SQL 4개 삭제, PGlite 시험에 새 함수 적용.
-- 검증: blocks.test·tsc·test:changed 170/170, ocr_inspect_republish·ocr_check_merge PGlite 통과.
-- 남은 문제: 알려진 직접 쓰기 10곳, admin-users 복리후생 줄 고르기 R7 결함(대표 결정).
-
-## 2026-12-01 Claude · #1171 B단계 판정 칸 쓰기 입구
-- 요청: 04·05·09·11 DB 쓰기 경로 통합(기존 DB 함수 우선, DB 변경은 격리 검증·승인 절차).
-- 변경: `supabase/migrations/20261201100000_job_judgment_write.sql`(판정 칸 단일 쓰기 함수) + setup/local/production_check 시험.
-- 검증: 폐기용 PG16에서 9개 경우 통과(합치기·지우기·null 유지·칸 값·공개 중만·내용 해시·거부·빈 요청·공개 보호 트리거 유지·권한).
-- 남은 문제: 적용 뒤 직접 쓰기 코드 전환(PR-B).
-
-## 2026-12-01 — #1171 01 웹 쓰기 입구 마무리(Claude)
-- 요청(Lee 12-01): 크롤링 완료를 기다리지 말고 실제 충돌 파일만 보류하며 블록화 계속.
-- 변경: `JobsContext.deleteJob`을 `checkedLocalJobUpdate`로, `AdminDashboard` 공고 사진 올리기를 `uploadJobPhotos`로, `blocks.ts` `KNOWN_DIRECT_WRITERS` 비움, blocks.md 문구.
-- 검증 [직접 확인]: 크롤링 세션 현재 파일(crawler/vieclam24h_login_probe 등)과 겹침 없음, tsc·build·test:changed·blocks.test 통과.
-- 남은 문제: 공고 쓰기 공통 함수 파일이라 #1296 잠금 — 대표 현재 커밋 Approve로 병합.
-## 2026-12-01 — #1171 블록 경계 강제(소유·방향·계약·쓰기 입구)·블록 단위 시험(Claude)
-- 요청(Lee 12-01): 완료 판정 정정, 12블록 C1~C7 구조적 완료 기준으로 재판정·실제 구조화.
-- 변경: `src/archtest/blocks.ts`(블록 소유 `blockOf`·`ALLOWED_DEPS`·`CONTRACTS`·쓰기 입구 규칙)+`blocks.test.ts`(자체 시험 포함), `scripts/run-tests.mjs --block=NN`, `src/lib/supportInquiries.ts`(웹 문의 화면 2곳 직접 쓰기 이전), `src/lib/applicationNotesStorage.ts`(앱 지원자 메모 직접 쓰기 이전 — 앱 화면 import는 그대로), blocks.md 인계 체크리스트.
-- 검증 [직접 확인]: blocks.test 통과(소유 누락 0·방향/계약 위반 0·쓰기 예외 2곳은 잠금 대상), 12블록 `--block` 실행 전부 통과, test:changed 169/169, tsc·build. 되돌리기 드릴(#1301·#1302·#1314·#1315): 코드 충돌 0·tsc 통과·기능 시험 통과, 경계 시험이 되살아난 옛 의존을 잡음.
-- 남은 문제: 공고 쓰기 경로 2곳·크롤링·처리·자동화 블록은 잠금 해제 뒤, DB 복구 시험 미실시.
-## 2026-12-01 — #1171 상세요강 강조 로직 웹·앱 통합(Claude)
-- 요청(Lee 12-01): `DetailRich.emphasize` 중복 제거, 기존 화면 유지·공통 로직만 통합, 필수 검사 뒤 Preview 승인 링크.
-- 변경: `src/lib/detailRich.ts`에 `richEmphasis`(글머리 제거·이름표 분리·금액 조각) + 시험, `src/components/DetailRich.tsx`·`src/app/detail/DetailRich.tsx`는 클래스만 입혀 렌더(각자 jd2-rich·app-rich 그대로).
-- 검증 [직접 확인]: 옛/새 렌더 HTML 18개 경우 동일, tsc·build, test:changed 168/168, detailRich·layers·boundary 시험 통과.
-- 남은 문제: 앱 화면 파일이라 대표 Preview 확인·현재 커밋 Approve 뒤 병합.
-## 2026-11-30 밤(3) — #1171 블록 경계 2차: 급여 해석 분리·상대 시간 통합(Claude)
-- 요청(Lee 11-30): 12블록 실제 코드 전수 대조, 크롤링 보호 밖 개선 코드 즉시 수정·검사·병합.
-- 변경: `src/lib/salaryParse.ts`(recommendStorage에서 급여 해석·급여순 묶기 그대로 이동, recommendStorage는 다시 내보냄), homeMapFilters·jobSearch가 salaryParse 사용, `src/lib/timeAgo.ts`+시험(웹 Community·CommunityPostDetail·NotificationBell·앱 communityView 4벌 통합), lib-roles.md 재생성, blocks.md 반영.
-- 검증 [직접 확인]: tsc·build 통과, test:changed 168/168, salary-fill.test.mjs(옛 경로)·recommendStorage·homeMapFilters·jobSearchMenu·communityView·timeAgo·layers·boundary·mapParity 통과.
-- 남은 문제: 앱 `.tsx` 중복(`DetailRich.emphasize`)·저장소 직접 접근(PostJob 등 잠금·앱 화면)은 승인·잠금 해제 뒤.
