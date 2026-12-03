@@ -1,7 +1,8 @@
 // 브랜드 공식 사이트 확인(Lee 2026-12-04, 설계 docs/design/brand-hall-expansion.md §4) — 기존 `brand-logo.yml`의 discover와 같은 방식(공식 사이트를 직접 받아 봄)을 후보 목록 전체에 적용한다.
 // 하는 일: data/brand-candidates.json의 후보(status=candidate) 중 업종·slug로 고른 것마다 공식 도메인 후보를 받아 ① 응답·최종 주소 ② 페이지 제목에 브랜드 이름이 있는지 ③ 매장·지점 목록 링크 ④ 그 목록 안의 주소 개수(대략)를 기록한다.
 // 한 사이트가 안 열려도(접속 실패·차단·시간 초과) 그 줄만 '미확인'으로 적고 다음으로 넘어간다 — 전체를 멈추지 않는다. DB·운영 접속 없음, 데이터 파일은 바꾸지 않는다(결과는 로그·요약으로만, 등록 판단은 작업자가 증거를 보고 함).
-// 사용: node scripts/ops/brand-verify.mjs [--industry cafe|all] [--slugs a,b] [--out 파일.json]
+// --render: HTML에 주소가 없는(JS로 그리는) 매장 목록은 브라우저(playwright, 없으면 건너뜀)로 열어 화면 글자에서 다시 센다.
+// 사용: node scripts/ops/brand-verify.mjs [--industry cafe|all] [--slugs a,b] [--render] [--out 파일.json]
 import { readFileSync, writeFileSync } from 'node:fs'
 import { normalizeViText } from '../../src/lib/jobCoords.ts'
 
@@ -57,7 +58,27 @@ export function addressCount(html) {
   return set.size
 }
 
-async function checkBrand(b) {
+const LOCATOR_PATHS = ['/cua-hang', '/he-thong-cua-hang', '/stores', '/store-locator', '/he-thong', '/he-thong-cua-hang-va-nha-thuoc']
+let browserPromise = null
+async function renderBrowser() {
+  browserPromise ??= (async () => {
+    try { const { chromium } = await import('playwright'); return await chromium.launch() } catch (e) { console.log(`렌더링 불가(건너뜀): ${e?.message?.split('\n')[0] ?? e}`); return null }
+  })()
+  return browserPromise
+}
+/** 브라우저로 목록 페이지를 열어 화면에 보이는 글자에서 주소 줄을 센다. 실패하면 null. */
+async function renderCount(url) {
+  const browser = await renderBrowser()
+  if (!browser) return null
+  const page = await browser.newPage({ userAgent: UA })
+  try {
+    await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+    const text = await page.evaluate(() => document.body?.innerText ?? '')
+    return { n: addressCount(text), samples: addressSamples(text) }
+  } catch { return null } finally { await page.close().catch(() => {}) }
+}
+
+async function checkBrand(b, render = false) {
   const row = { slug: b.slug, name: b.name, industry: b.industry, tried: [], domain: null, title: null, nameMatch: false, locator: null, addresses: 0, samples: [], logos: [], result: '미확인', note: '' }
   const names = [b.name, ...(b.aliases ?? [])].map((x) => normalizeViText(x)).filter(Boolean)
   for (const d of b.domainCandidates ?? []) {
@@ -78,6 +99,14 @@ async function checkBrand(b) {
           const n = page.status < 400 ? addressCount(page.text) : 0
           if (n > best || !row.locator) { row.locator = link; best = Math.max(best, n); row.samples = addressSamples(page.text) }
         } catch { /* 목록 페이지가 안 열려도 다음 링크 */ }
+      }
+      if (render && best < 3 && row.nameMatch) {
+        const tries = [...new Set([...locatorLinks(home.text, home.url), ...LOCATOR_PATHS.map((p) => new URL(p, home.url).href)])].slice(0, 6)
+        for (const link of tries) {
+          const r = await renderCount(link)
+          if (r && r.n > best) { best = r.n; row.locator = link; row.samples = r.samples; row.rendered = true }
+          if (best >= 3) break
+        }
       }
       row.addresses = best
       row.result = row.nameMatch ? (best >= 3 ? '공식 확인·지점 3곳 이상(자동 집계)' : '공식 확인·지점 목록 미확인') : '열림·이름 불일치'
@@ -102,7 +131,7 @@ async function main(argv) {
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let b = queue.shift(); b; b = queue.shift()) {
       let r
-      try { r = await checkBrand(b) } catch (e) { r = { slug: b.slug, name: b.name, industry: b.industry, result: '미확인', note: String(e?.message ?? e).slice(0, 120) } }
+      try { r = await checkBrand(b, argv.includes('--render')) } catch (e) { r = { slug: b.slug, name: b.name, industry: b.industry, result: '미확인', note: String(e?.message ?? e).slice(0, 120) } }
       rows.push(r)
       console.log(`- ${r.industry}/${r.slug}: ${r.result}${r.domain ? ` — ${r.domain} 주소 ${r.addresses}개` : ` — ${r.note}`}${r.locator ? ` 목록 ${r.locator}` : ''}${r.title ? ` | ${r.title}` : ''}`)
     }
@@ -110,6 +139,7 @@ async function main(argv) {
   rows.sort((a, b) => (a.industry + a.slug).localeCompare(b.industry + b.slug))
   const out = arg('--out')
   if (out) writeFileSync(out, JSON.stringify(rows, null, 1) + '\n')
+  if (browserPromise) await (await browserPromise)?.close().catch(() => {})
   const okCount = rows.filter((r) => r.nameMatch).length
   console.log(`\n요약: 공식 사이트 확인 ${okCount} / 미확인·불일치 ${rows.length - okCount} (미확인은 다음 업종 진행을 막지 않음)`)
 }

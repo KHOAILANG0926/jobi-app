@@ -152,12 +152,16 @@ jobs:
         env:
           INDUSTRY: ${{ inputs.slug }}
         run: '[[ "$INDUSTRY" =~ ^[a-z0-9_-]+$ ]] || { echo "::error::slug 칸은 업종 id 또는 all"; exit 1; }'
+      - name: 브라우저 준비(JS로 그리는 매장 목록 확인용, 실패해도 계속)
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund || echo "::warning::npm ci 실패 — 렌더링 확인 건너뜀"
+          npx playwright install chromium || echo "::warning::브라우저 설치 실패 — 렌더링 확인 건너뜀"
       - name: 공식 사이트 확인(업종별, 한 곳이 안 열려도 계속)
         env:
           INDUSTRY: ${{ inputs.slug }}
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ops/brand-verify.mjs --industry "$INDUSTRY" --out "$RUNNER_TEMP/out/verify.json" | tee "$RUNNER_TEMP/out/verify.log"
+          node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ops/brand-verify.mjs --render --industry "$INDUSTRY" --out "$RUNNER_TEMP/out/verify.json" | tee "$RUNNER_TEMP/out/verify.log"
       - name: 공식 로고 받기(맞춤·흰 그림 제외)
         run: |
           command -v convert >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick librsvg2-bin >/dev/null; }
