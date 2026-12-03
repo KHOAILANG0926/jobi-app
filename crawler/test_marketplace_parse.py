@@ -138,6 +138,8 @@ class DedupeTest(unittest.TestCase):
     def test_missing_id_or_title_is_held(self):
         rec = chotot_rec("chotot_detail_ok.json")
         self.assertEqual(m.route_job({**rec, "source_id": ""}), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_SOURCE_ID))
+        # 사이트가 회사를 감춘 공고(연락처가 있어도 사이트 담당자) — 보류
+        self.assertEqual(m.route_job({**rec, "_hidden_company": True}), (m.ROUTE_HOLD_REVIEW, m.HOLD_HIDDEN_COMPANY))
 
 
 if __name__ == "__main__":
