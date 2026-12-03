@@ -817,19 +817,25 @@
     },
     {
       "id": "P-QUEUE",
-      "title": "작업 큐 — ai-task 이슈 자동 착수·운영 검사 성공 뒤 다음 1건·대표 결정 대기 항목은 막지 않음",
+      "title": "작업 큐 — ai-task 이슈 자동 착수·운영 검사 성공 뒤 다음 1건·대표 결정 대기 항목은 막지 않음 + 작업 그룹(work-group) 체크리스트·종료 훅·승인 뒤 자동 재개·운영 검증 뒤 전체 완료",
       "doc": "CLAUDE.md",
       "section": "기능 그룹 단위 작업 운영",
       "decisions": [
         "Lee 2026-11-25",
-        "Lee 2026-11-27"
+        "Lee 2026-11-27",
+        "Lee 2026-12-04"
       ],
       "code": [
         ".github/workflows/claude-auto.yml",
-        "scripts/ci/deploy-success-pickup.sh"
+        "scripts/ci/deploy-success-pickup.sh",
+        "scripts/ci/work-group.mjs",
+        ".claude/hooks/stop-gate.mjs",
+        ".claude/settings.json",
+        ".github/workflows/bot-pr-automerge.yml"
       ],
       "tests": [
-        "scripts/ci/automerge-recovery.test.mjs"
+        "scripts/ci/automerge-recovery.test.mjs",
+        "scripts/ci/work-group.test.mjs"
       ],
       "guarded": [],
       "status": "정상",
@@ -837,7 +843,10 @@
       "keywords": [
         "ai-task",
         "작업 큐",
-        "task-pickup"
+        "task-pickup",
+        "work-group",
+        "작업 그룹",
+        "종료 게이트"
       ]
     },
     {

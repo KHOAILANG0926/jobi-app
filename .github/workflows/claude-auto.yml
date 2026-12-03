@@ -88,6 +88,7 @@ jobs:
     permissions:
       actions: write   # claude-auto.yml 지시 실행 시작(workflow_dispatch)
       issues: write    # 시작 표시 라벨·안내 댓글
+      contents: read   # 작업 그룹 판정기(scripts/ci/work-group.mjs, master 사본)를 읽기 위한 체크아웃 — 쓰기 없음(Lee 2026-12-04 「프로세스 통합 및 강제화」)
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -95,6 +96,9 @@ jobs:
       EVENT_ISSUE: ${{ github.event.issue.number }}
       PICKUP_REASON: ${{ inputs.pickup_reason }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: 지시 이슈 1건 고르고 Claude 작업 시작
         run: |
           set -euo pipefail
@@ -103,9 +107,20 @@ jobs:
                  and (.user.login == $o or .user.login == "viecganban-bot" or .user.login == "claude[bot]" or .user.login == "github-actions[bot]");'
           n="${EVENT_ISSUE:-}"
           if [ -z "$n" ]; then
-            n=$(gh api "repos/$REPO/issues?labels=ai-task&state=open&sort=created&direction=asc&per_page=50" \
-                  --jq "$ready"' [.[] | select(ready("'"$OWNER"'"))] | sort_by([(any(.labels[]; .name == "needs-lee")), .number]) | .[0].number // empty')
+            cands=$(gh api "repos/$REPO/issues?labels=ai-task&state=open&sort=created&direction=asc&per_page=50" \
+                  --jq "$ready"' [.[] | select(ready("'"$OWNER"'"))] | sort_by([(any(.labels[]; .name == "needs-lee")), .number]) | .[].number')
+          else
+            cands="$n"
           fi
+          # 작업 그룹 판정(Lee 2026-12-04 「프로세스 통합 및 강제화」, scripts/ci/work-group.mjs): 실행 가능 항목이 없는 그룹(막힌 것만 남음)은 집지 않고(코드 5),
+          # `작업 그룹: #N`을 적은 새 이슈는 그 그룹 체크리스트에 통합하고(코드 3), 같은 목적으로 보이는 새 이슈는 보류한다(코드 4). 건너뛰고 다음 후보를 본다(하나가 막혀도 큐 전체는 멈추지 않음).
+          # 판정기를 못 돌리거나 조회가 실패하면(코드 0·1) 막지 않고 그대로 집는다(조회 실패는 위험 판정이 아님).
+          n=""
+          for c in $cands; do
+            rc=0; node scripts/ci/work-group.mjs pickable --repo "$REPO" --issue "$c" || rc=$?
+            case "$rc" in 3|4|5) echo "이슈 #$c: 작업 그룹 판정(코드 $rc)으로 시작하지 않음"; continue ;; esac
+            n="$c"; break
+          done
           [ -n "$n" ] || { echo "시작할 ai-task 이슈 없음"; exit 0; }
           gh api "repos/$REPO/issues/$n" > issue.json
           [ "$(jq -r --arg o "$OWNER" "$ready"' ready($o)' issue.json)" = "true" ] || { echo "이슈 #$n: 시작 조건 아님(닫힘·이미 시작·작성자)"; exit 0; }
