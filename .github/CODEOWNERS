@@ -50,6 +50,7 @@
 /.github/workflows/ops-insert-job.yml                       @KHOAILANG0926
 /.github/workflows/ops-publish-jobs.yml                     @KHOAILANG0926
 /.github/workflows/ops-run-sql.yml                          @KHOAILANG0926
+/.github/workflows/play-review-prep.yml                      @KHOAILANG0926
 /.github/workflows/pr-checks.yml                            @KHOAILANG0926
 /.github/workflows/refresh-facebook-existing.yml            @KHOAILANG0926
 /.github/workflows/review-signal.yml                        @KHOAILANG0926

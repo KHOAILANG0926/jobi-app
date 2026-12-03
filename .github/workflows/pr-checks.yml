@@ -123,6 +123,8 @@ jobs:
         run: node scripts/ops/run-sql-plan.test.mjs
       - name: 공고 등록 전 로고 확인 검사 시험 (Lee 2026-11-03)
         run: node scripts/ops/logo-check.test.mjs
+      - name: Play 심사 준비 스크립트 시험 (심사용 계정·광고 관찰, #1031 11)
+        run: node scripts/ops/play-review-prep.test.mjs
       - name: 운영 검사 그림 요청 생략 판정 시험 (그림만 건너뛰고 지도·API·DB는 받음, 사용량 정리)
         run: node scripts/ops/skip-images.test.mjs
       - name: 사진 처리 완료·미완료 판정 회귀
