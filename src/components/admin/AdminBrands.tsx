@@ -35,6 +35,8 @@ interface FormState {
   color: string
   active: boolean
   featured: boolean
+  /** 수정 중인 브랜드의 화면 업종(읽기 전용, 새 업종은 DB category와 다름) */
+  industryLabel?: string
   aliasesText: string
   clearCandidateKeys?: string[]
 }
@@ -92,6 +94,7 @@ export function AdminBrands() {
       color: b.color,
       active: b.active,
       featured: b.featured,
+      industryLabel: b.industry && b.industry !== b.category ? BRAND_CATEGORY_LABELS[b.industry as keyof typeof BRAND_CATEGORY_LABELS] : undefined,
       aliasesText: b.aliases.map((a) => a.alias).join(', '),
     })
   }
@@ -249,6 +252,7 @@ export function AdminBrands() {
               {INDUSTRY_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label></p>
+          {form.industryLabel && <p><small>Ngành hiển thị: <strong>{form.industryLabel}</strong> (không đổi ở đây)</small></p>}
           <p><label>Domain (favicon, optional): <input value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} /></label></p>
           <p><label>Chữ cái đại diện: <input value={form.initial} maxLength={2} onChange={(e) => setForm({ ...form, initial: e.target.value })} /></label></p>
           <p><label>Màu: <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} /></label></p>

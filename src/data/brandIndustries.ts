@@ -49,6 +49,7 @@ export interface BrandIndustry {
   legacy?: true
   family?: LegacyBrandCategoryId
   restriction?: 'policy_restricted'
+  proposed?: true
 }
 
 export const BRAND_INDUSTRY_LIST: readonly BrandIndustry[] = BRAND_INDUSTRIES
