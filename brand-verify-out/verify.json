@@ -1,0 +1,87 @@
+[
+ {
+  "slug": "dien-may-xanh",
+  "name": "Điện Máy Xanh",
+  "industry": "electronics",
+  "tried": [
+   "dienmayxanh.com: UND_ERR_CONNECT_TIMEOUT"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "fpt-shop",
+  "name": "FPT Shop",
+  "industry": "electronics",
+  "tried": [
+   "fptshop.com.vn: 403"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "mediamart",
+  "name": "MediaMart",
+  "industry": "electronics",
+  "tried": [
+   "mediamart.vn: 200"
+  ],
+  "domain": "mediamart.vn",
+  "title": "MediaMart - Hệ thống Siêu thị Điện máy hàng đầu Việt Nam",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "nguyen-kim",
+  "name": "Nguyễn Kim",
+  "industry": "electronics",
+  "tried": [
+   "nguyenkim.com: TypeError"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "the-gioi-di-dong",
+  "name": "Thế Giới Di Động",
+  "industry": "electronics",
+  "tried": [
+   "thegioididong.com: UND_ERR_CONNECT_TIMEOUT"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ }
+]
