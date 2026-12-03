@@ -1,0 +1,1451 @@
+[
+ {
+  "slug": "bibo-mart",
+  "name": "Bibo Mart",
+  "industry": "baby_products",
+  "tried": [
+   "bibomart.com.vn: 200"
+  ],
+  "domain": "bibomart.com.vn",
+  "title": "Bibo Mart - Hệ thống siêu thị Mẹ và Bé",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://bibomart.com.vn/images/favicon.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "con-cung",
+  "name": "Con Cưng",
+  "industry": "baby_products",
+  "tried": [
+   "concung.com: 200"
+  ],
+  "domain": "concung.com",
+  "title": "Con Cưng: Hệ thống cửa hàng Mẹ và Bé lớn nhất Việt Nam",
+  "nameMatch": true,
+  "locator": "https://play.google.com/store/apps/details?id=com.concung.ecapp",
+  "addresses": 3,
+  "samples": [
+   "Thành phố Hồ Chí Minh Vietnam",
+   "Thành phố Hồ Chí Minh\\nVietnam\"],\"+84 977 228 692\"]],null,null,[[null,\"Mua sắm mọi đồ dùn",
+   "Quận 7, TP. Hồ Chí Minh.\"],\"M_SERVICE JSC\",\"10.000.000+\",null,\"\",null,null,null,null"
+  ],
+  "logos": [
+   "https://concung.com/themes/desktop4.1/image/logo-concung.png",
+   "https://cdn1.concung.com/img/m/2025/09/1482_logo-1758701498.webp",
+   "https://cdn1.concung.com/img/m/2025/07/1458_logo-1753236832.webp",
+   "https://cdn1.concung.com/img/m/2025/07/1423_logo-1752478631.webp",
+   "https://cdn1.concung.com/img/m/2025/07/1476_logo-1753237163.webp",
+   "https://cdn1.concung.com/img/m/2025/03/1452_logo-1742539418.webp",
+   "https://cdn1.concung.com/img/m/2025/03/1453_logo-1741849339.webp",
+   "https://cdn1.concung.com/img/m/2025/04/1461_logo-1745813188.webp"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "kinh-do-bakery",
+  "name": "Kinh Đô Bakery",
+  "industry": "bakery",
+  "tried": [
+   "kinhdobakery.com.vn: 200"
+  ],
+  "domain": "kinhdobakery.com.vn",
+  "title": "Bánh Tết Kinh Đô 2026 | Hộp Quà Tết Chính Hãng",
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://pos.nvncdn.com/bfafb3-133431/store/20230720_mleucjWL.png?v=1689851096",
+   "https://kinhdobakery.com.vn/https&#x3A;&#x2F;&#x2F;pos.nvncdn.com&#x2F;bfafb3-133431&#x2F;store&#x2F;20230206_Ms5kMmYat9QKyxjv.png&#x3F;v&#x3D;1675676337"
+  ],
+  "result": "열림·이름 불일치",
+  "note": ""
+ },
+ {
+  "slug": "paris-baguette",
+  "name": "Paris Baguette",
+  "industry": "bakery",
+  "tried": [
+   "parisbaguette.com.vn: 200"
+  ],
+  "domain": "parisbaguette.com.vn",
+  "title": "Bakery Shop in Vietnam | Paris Baguette Vietnam",
+  "nameMatch": true,
+  "locator": "https://parisbaguette.com.vn/location/",
+  "addresses": 6,
+  "samples": [
+   "TP. Thủ Đức L1-03 Floor 1, Thiso Mall, 8-10 Mai Chi Tho Street, Thu Thiem W. Ho Chi",
+   "Q.7, #GF-57 101 Ton Dat Tien Street, Tan Phu W., D.7, #GF-57 Ho Chi Minh City Vietn",
+   "P.6, Q.3 82A Nguyen Thi Minh Khai, W.6, D.3 Ho Chi Minh City Viet Nam More info 1"
+  ],
+  "logos": [
+   "https://parisbaguette.com.vn/wp-content/uploads/2021/09/logo.png",
+   "https://parisbaguette.com.vn/wp-content/uploads/2021/09/footer-logo.png",
+   "https://parisbaguette.com.vn/wp-content/themes/paris-baguette/favicon.ico",
+   "https://parisbaguette.com.vn/wp-content/themes/paris-baguette/favicon.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "tous-les-jours",
+  "name": "Tous Les Jours",
+  "industry": "bakery",
+  "tried": [
+   "touslesjours.vn: ECONNREFUSED",
+   "tlj.vn: ECONNREFUSED"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "gong-cha",
+  "name": "Gong Cha",
+  "industry": "cafe",
+  "tried": [
+   "gongcha.com.vn: 200"
+  ],
+  "domain": "gongcha.com.vn",
+  "title": "Trang chủ - Gong Cha Vietnam",
+  "nameMatch": true,
+  "locator": "https://gongcha.com.vn/cua-hang/",
+  "addresses": 45,
+  "samples": [
+   "TP. Bình Dương Điện thoại: 02743803818 Giờ mở cửa: 09:00- 22:00 Gong Cha Thủ Dầu",
+   "Phường Chánh Nghĩa, TP.Thủ Dầu Một, Bình Dương Điện thoại: 027 4380 2344 Giờ mở cửa:",
+   "Phường Xuân Khánh, Thành phố Cần Thơ, Việt Nam Điện thoại: 029 2368 6568 Giờ mở cửa:"
+  ],
+  "logos": [
+   "https://gongcha.com.vn/wp-content/themes/theme/images/logo-footer.png",
+   "https://gongcha.com.vn/wp-content/themes/theme/favicon.ico"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "katinat",
+  "name": "Katinat",
+  "industry": "cafe",
+  "tried": [
+   "katinat.vn: 200"
+  ],
+  "domain": "katinat.vn",
+  "title": "Trang Chủ - KATINAT Coffee &amp; Tea House",
+  "nameMatch": true,
+  "locator": "https://katinat.vn/cua-hang-2/",
+  "addresses": 78,
+  "samples": [
+   "Thành phố Hải Phòng 024 7303 0993 Chỉ Đường KATINAT 05 Lê Lợi - Thừa Thiên Huế 5 Lê L",
+   "Phường 1, Đà Lạt, Lâm Đồng, Việt Nam 026 3730 0150 Chỉ Đường KATINAT Phùng Hưng 18",
+   "Quận 3 028 7309 1705 Chỉ Đường KATINAT Vinh 2 Trường Thi, khối 8, Trường Thi, Vin"
+  ],
+  "logos": [
+   "https://katinat.vn/wp-content/uploads/2023/12/cropped-Kat-Logo-fa-rgb-05__1_-removebg-preview.png",
+   "https://katinat.vn/wp-content/uploads/2024/04/Kat-Logo-fa-rgb-02-removebg-preview-300x104.png",
+   "https://katinat.vn/wp-content/uploads/2024/01/cropped-Kat-Logo-fa-rgb-05-32x32.png",
+   "https://katinat.vn/wp-content/uploads/2024/01/cropped-Kat-Logo-fa-rgb-05-192x192.png",
+   "https://katinat.vn/wp-content/uploads/2024/01/cropped-Kat-Logo-fa-rgb-05-180x180.png",
+   "https://katinat.vn/wp-content/uploads/2023/12/KAT_3D-LOGO-4-1024x1024.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "koi-the",
+  "name": "KOI Thé",
+  "industry": "cafe",
+  "tried": [
+   "koithe.com.vn: ENOTFOUND",
+   "koithe.com: 200"
+  ],
+  "domain": "koithe.com",
+  "title": "KOI Thé",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://koithe.com/images/index-lan-logo.svg",
+   "https://koithe.com/images/fav.png",
+   "https://koithe.com/images/html_share.jpg?n=0316"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "passio-coffee",
+  "name": "Passio Coffee",
+  "industry": "cafe",
+  "tried": [
+   "passio.vn: EAI_AGAIN"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "phe-la",
+  "name": "Phê La",
+  "industry": "cafe",
+  "tried": [
+   "phela.vn: 200"
+  ],
+  "domain": "phela.vn",
+  "title": "Phela",
+  "nameMatch": false,
+  "locator": "https://phela.vn/he-thong-cua-hang/",
+  "addresses": 157,
+  "samples": [
+   "Phường Long Xuyên, Tỉnh An Giang\">",
+   "Phường Long Xuyên, Tỉnh An Giang",
+   "Phường Thanh Khê, Đà Nẵng\">"
+  ],
+  "logos": [
+   "https://phela.vn/wp-content/uploads/2025/06/cropped-0-02-06-04d15c014b6c8bbe49941692f60a957bf65d7f7b1b37169564819407b23d60e9_ec49f8f5866ec0b.png",
+   "https://phela.vn/wp-content/uploads/2025/06/cropped-0-02-06-04d15c014b6c8bbe49941692f60a957bf65d7f7b1b37169564819407b23d60e9_ec49f8f5866ec0b-32x32.png",
+   "https://phela.vn/wp-content/uploads/2025/06/cropped-0-02-06-04d15c014b6c8bbe49941692f60a957bf65d7f7b1b37169564819407b23d60e9_ec49f8f5866ec0b-192x192.png",
+   "https://phela.vn/wp-content/uploads/2025/06/cropped-0-02-06-04d15c014b6c8bbe49941692f60a957bf65d7f7b1b37169564819407b23d60e9_ec49f8f5866ec0b-180x180.png"
+  ],
+  "result": "열림·이름 불일치",
+  "note": ""
+ },
+ {
+  "slug": "phuc-long",
+  "name": "Phúc Long",
+  "industry": "cafe",
+  "tried": [
+   "phuclong.com.vn: 200"
+  ],
+  "domain": "phuclong.com.vn",
+  "title": "Phúc Long Coffee &amp; Tea",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://phuclong.com.vn/static/icons/apple-icon-57x57.png",
+   "https://phuclong.com.vn/static/icons/apple-icon-60x60.png",
+   "https://phuclong.com.vn/static/icons/apple-icon-72x72.png",
+   "https://phuclong.com.vn/static/icons/apple-icon-76x76.png",
+   "https://phuclong.com.vn/static/icons/apple-icon-114x114.png",
+   "https://phuclong.com.vn/static/icons/apple-icon-120x120.png",
+   "https://phuclong.com.vn/static/icons/apple-icon-144x144.png",
+   "https://phuclong.com.vn/static/icons/apple-icon-152x152.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "the-coffee-house",
+  "name": "The Coffee House",
+  "industry": "cafe",
+  "tried": [
+   "thecoffeehouse.com: 200"
+  ],
+  "domain": "thecoffeehouse.com",
+  "title": "The Coffee House Delivery",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://thecoffeehouse.com/icon/tch-app-icon.png",
+   "https://thecoffeehouse.com/icon/tch-app-icon-192.png",
+   "https://minio.thecoffeehouse.com/image/admin/baner-home-web_510005.jpg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "7-eleven",
+  "name": "7-Eleven",
+  "industry": "convenience",
+  "tried": [
+   "7-eleven.vn: 200"
+  ],
+  "domain": "7-eleven.vn",
+  "title": "7-Eleven - Chuỗi cửa hàng tiện lợi và giao gấp (24 trên 7) - Trà Ito En Nhận Ngay Lượt Quay",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://7-eleven.vn/favicon.ico",
+   "https://7-eleven.vn/apple-icon.png",
+   "https://image-cdn.7-eleven.vn/resize?type=webp&width=1200&height=630&url=https%3A%2F%2Fcdn.7-eleven.vn%2Fproduction%2Fcampaign_attachment%2F238_1795066232_original.png%3F1795066232"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "b-s-mart",
+  "name": "B's Mart",
+  "industry": "convenience",
+  "tried": [
+   "bsmart.vn: 200"
+  ],
+  "domain": "bsmart.vn",
+  "title": "Luxury Bespoke Furniture",
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://bsmart.vn/wp-content/uploads/2023/04/LOGO-BSMART.trang-01-copy-e1682391971824.png",
+   "https://bsmart.vn/wp-content/uploads/2023/04/logo-vi-black.svg",
+   "https://bsmart.vn/wp-content/uploads/2025/10/LOGO-BSMART-02.png"
+  ],
+  "result": "열림·이름 불일치",
+  "note": ""
+ },
+ {
+  "slug": "ahamove",
+  "name": "Ahamove",
+  "industry": "delivery",
+  "tried": [
+   "ahamove.com: ECONNRESET"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "be-group",
+  "name": "Be Group",
+  "industry": "delivery",
+  "tried": [
+   "be.com.vn: 200"
+  ],
+  "domain": "be.com.vn",
+  "title": "Be &#8211; Tự hào là một công ty công nghệ Việt, Be mong muốn trở thành cầu nối giữa mọi khách hàng ",
+  "nameMatch": false,
+  "locator": "https://play.google.com/store/apps/details?id=xyz.be.customer",
+  "addresses": 4,
+  "samples": [
+   "Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh, Việt Nam",
+   "Thành phố Hồ Chí Minh 700000 Vietnam",
+   "Thành phố Hồ Chí Minh 700000\\nVietnam\"],\"+84 974 777 250\"]],null,null,[[null,\"Ứng dụng Be"
+  ],
+  "logos": [
+   "https://be.com.vn/wp-content/themes/beThemes/assets/images/favicon-2.png",
+   "https://imgmainsite.be.com.vn/2022/09/fd7cf16d-cropped-1a62122b-f2c5128a2029e477bd38-120x120.png",
+   "https://imgmainsite.be.com.vn/2022/09/fd7cf16d-cropped-1a62122b-f2c5128a2029e477bd38-250x250.png"
+  ],
+  "result": "열림·이름 불일치",
+  "note": ""
+ },
+ {
+  "slug": "coupang",
+  "name": "Coupang",
+  "industry": "delivery",
+  "tried": [
+   "coupang.com: 200"
+  ],
+  "domain": "www.coupang.com",
+  "title": "로켓배송으로 빠르게, 로켓와우 멤버십으로 할인과 무료 반품까지 | 쿠팡",
+  "nameMatch": true,
+  "locator": "https://shop.coupang.com/wellife/94008?source=brandstore_display_ads&amp;adType=DA&amp;eventId=b06H1j6xwZPPo53O",
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://image7.coupangcdn.com/image/coupang/common/logo_coupang_w350.png",
+   "https://assets.coupangcdn.com/front/front-web-next/_next/static/media/logo.f2c4ccb2.png",
+   "https://image7.coupangcdn.com/image/coupang/favicon/favicon.ico",
+   "https://image10.coupangcdn.com/image/mobile/v3/web_favicon.png",
+   "https://image10.coupangcdn.com/image/mobile/v3/img_fb_like.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "gojek",
+  "name": "Gojek",
+  "industry": "delivery",
+  "tried": [
+   "gojek.com/vi-vn/: 404"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "grab",
+  "name": "Grab",
+  "industry": "delivery",
+  "tried": [
+   "grab.com/vn/: 200"
+  ],
+  "domain": "www.grab.com",
+  "title": "Grab. Siêu Ứng Dụng Đa Dịch Vụ Hàng Đầu",
+  "nameMatch": true,
+  "locator": "https://www.grab.com/vn/locations/",
+  "addresses": 2,
+  "samples": [
+   "Phường Tân Hưng, Thành phố Hồ Chí Minh, Việt Nam.",
+   "TP. Hồ Chí Minh cấp lần đầu ngày 14 tháng 02 năm 2014"
+  ],
+  "logos": [
+   "https://www.grab.com/favicon.ico",
+   "https://www.grab.com/vn/wp-content/uploads/sites/11/2016/08/cropped-car_banner.jpg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "lalamove",
+  "name": "Lalamove",
+  "industry": "delivery",
+  "tried": [
+   "lalamove.com/vi-vn: 200"
+  ],
+  "domain": "www.lalamove.com",
+  "title": "Lalamove Vietnam | Nền tảng đặt xe Giao hàng và Di chuyển",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://www.lalamove.com/hubfs/Lalamove%20Website%202020/logo.svg",
+   "https://www.lalamove.com/hubfs/template/favicon.ico",
+   "https://www.lalamove.com/hubfs/Lalamove%20Website%202020/Vietnam_Site/Homepage/VN_image_home_mainBanner.jpg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "lazada",
+  "name": "Lazada",
+  "industry": "delivery",
+  "tried": [
+   "lazada.vn: 200"
+  ],
+  "domain": "www.lazada.vn",
+  "title": "Lazada Việt Nam | Mua Sắm Online, Giá Tốt Nhất Mỗi Ngày",
+  "nameMatch": true,
+  "locator": "https://my.lazada.vn/wishlist/index",
+  "addresses": 2,
+  "samples": [
+   "Phường Sài Gòn, Tp. Hồ Chí Minh, Việt Nam"
+  ],
+  "logos": [
+   "https://img.lazcdn.com/g/tps/images/ims-web/TB1T7K2d8Cw3KVjSZFuXXcAOpXa.png",
+   "https://www.lazada.vn/favicon.ico"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "tiki",
+  "name": "Tiki",
+  "industry": "delivery",
+  "tried": [
+   "tiki.vn: 200"
+  ],
+  "domain": "tiki.vn",
+  "title": "Tiki - Mua hàng online giá tốt, hàng chuẩn, ship nhanh",
+  "nameMatch": true,
+  "locator": "https://play.google.com/store/apps/details?id=vn.tiki.app.tikiandroid",
+  "addresses": 3,
+  "samples": [
+   "Thành phố Hồ Chí Minh Vietnam",
+   "Thành phố Hồ Chí Minh\\nVietnam\"],\"+84 862 613 681\"]],null,null,[[null,\"Chào mừng bạn đến",
+   "Phường Ngọc Khánh, Quận Ba Đình, Thành phố Hà Nội, Việt Nam.\\u003cbr\\u003e\\u003cbr\\u00"
+  ],
+  "logos": [
+   "https://salt.tikicdn.com/ts/upload/0e/07/78/ee828743c9afa9792cf20d75995e134e.png",
+   "https://salt.tikicdn.com/ts/upload/29/ca/02/e39713d1b90405fd0d39b8fac676bb0d.png",
+   "https://salt.tikicdn.com/ts/upload/9f/9b/d0/6ce302126e0a4d958a41d90fed1eb4f6.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "baskin-robbins",
+  "name": "Baskin-Robbins",
+  "industry": "dessert",
+  "tried": [
+   "baskinrobbins.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "dairy-queen",
+  "name": "Dairy Queen",
+  "industry": "dessert",
+  "tried": [
+   "dairyqueen.com.vn: 200"
+  ],
+  "domain": "dairyqueen.com.vn",
+  "title": "Dairy Queen",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://dairyqueen.com.vn/img/logo-dq.png",
+   "https://dairyqueen.com.vn/img/fav.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "kem-trang-tien",
+  "name": "Kem Tràng Tiền",
+  "industry": "dessert",
+  "tried": [
+   "kemtrangtien.com.vn: 200"
+  ],
+  "domain": "kemphoco.com.vn",
+  "title": "CÔNG TY CP DV TM TỔNG HỢP TRÀNG TIỀN",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://kemphoco.com.vn/upload/Trang%20Tien%20OA%20Logo-web-header_-1737127470.png",
+   "https://kemphoco.com.vn/upload/Trang%20Tien%20OA%20Logo-web_-1737127470.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "mixue",
+  "name": "Mixue",
+  "industry": "dessert",
+  "tried": [
+   "mixue.vn: ENOTFOUND",
+   "mixue.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "dien-may-xanh",
+  "name": "Điện Máy Xanh",
+  "industry": "electronics",
+  "tried": [
+   "dienmayxanh.com: 200"
+  ],
+  "domain": "www.dienmayxanh.com",
+  "title": "Siêu thị Điện máy XANH - Mua bán điện tử, điện lạnh, gia dụng",
+  "nameMatch": true,
+  "locator": "https://www.dienmayxanh.com/noi-quy-cua-hang",
+  "addresses": 7,
+  "samples": [
+   "Phường/Xã bên dưới",
+   "TP. Hồ Chí Minh, ngày 01 tháng 06 năm 2014",
+   "TP.HCM cấp ngày 02/01/2007. GPMXH: 21/GP-BTTTT do Bộ Thông Tin và Truyền Thông cấp"
+  ],
+  "logos": [
+   "https://cdnv2-tmdt.tgdd.vn/webmwg/production-fe/tmdt-dmx/public/static/icons/favicon.ico",
+   "https://cdnv2-tmdt.tgdd.vn/webmwg/production-fe/tmdt-dmx/public/static/images/thumbnail-dmx.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "fpt-shop",
+  "name": "FPT Shop",
+  "industry": "electronics",
+  "tried": [
+   "fptshop.com.vn: 200"
+  ],
+  "domain": "fptshop.com.vn",
+  "title": "Fptshop.com.vn | Điện thoại, Laptop, Điện máy, Gia dụng, Phụ kiện chính hãng, giá tốt",
+  "nameMatch": true,
+  "locator": "https://fptshop.com.vn/cua-hang",
+  "addresses": 32,
+  "samples": [
+   "TP. Hồ Chí Minh",
+   "P. 2, Q. 4, TP. Hồ Chí Minh",
+   "TP. Nha Trang, Tỉnh Khánh Hòa"
+  ],
+  "logos": [
+   "https://cdn2.fptshop.com.vn/unsafe/360x0/filters:format(webp):quality(75)/small/logo_main_bth_ab188048e6.png",
+   "https://cdn2.fptshop.com.vn/unsafe/360x0/filters:format(webp):quality(75)/acer_aspire_go_15_ag15_52p_bac_logo_ai_49355e095d.png",
+   "https://fptshop.com.vn/favicon.ico",
+   "https://cdn2.fptshop.com.vn/estore-v2/img/thumb.webp"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "mediamart",
+  "name": "MediaMart",
+  "industry": "electronics",
+  "tried": [
+   "mediamart.vn: 200"
+  ],
+  "domain": "mediamart.vn",
+  "title": "MediaMart - Hệ thống Siêu thị Điện máy hàng đầu Việt Nam",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "nguyen-kim",
+  "name": "Nguyễn Kim",
+  "industry": "electronics",
+  "tried": [
+   "nguyenkim.com: TypeError"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "the-gioi-di-dong",
+  "name": "Thế Giới Di Động",
+  "industry": "electronics",
+  "tried": [
+   "thegioididong.com: 200"
+  ],
+  "domain": "www.thegioididong.com",
+  "title": "Thegioididong.com - Điện thoại, Laptop, Phụ kiện, Đồng hồ chính hãng",
+  "nameMatch": true,
+  "locator": "https://www.thegioididong.com/noi-quy-cua-hang",
+  "addresses": 7,
+  "samples": [
+   "Phường/Xã bên dưới",
+   "TP. Hồ Chí Minh, ngày 01 tháng 06 năm 2014",
+   "TP.HCM cấp ngày 02/01/2007. GPMXH: 21/GP-BTTTT do Bộ Thông Tin và Truyền Thông cấp"
+  ],
+  "logos": [
+   "https://cdnv2-tmdt.tgdd.vn/webmwg/production-fe/tmdt-tgdd/public/static/images/logo-tgdd.png",
+   "https://cdnv2-tmdt.tgdd.vn/webmwg/production-fe/tmdt-tgdd/public/static/icons/favicon.ico",
+   "https://cdnv2-tmdt.tgdd.vn/webmwg/production-fe/tmdt-tgdd/public/static/images/thumbnail-tgdd.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "canifa",
+  "name": "Canifa",
+  "industry": "fashion",
+  "tried": [
+   "canifa.com: 200"
+  ],
+  "domain": "canifa.com",
+  "title": "CANIFA | Patterns of Life",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://canifa.com/favicon.ico",
+   "https://canifa.com/_nuxt/icons/icon_64x64.f54da3.png",
+   "https://canifa.com/_nuxt/icons/icon_512x512.f54da3.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "tokyolife",
+  "name": "TokyoLife",
+  "industry": "fashion",
+  "tried": [
+   "tokyolife.vn: 200"
+  ],
+  "domain": "tokyolife.vn",
+  "title": "TokyoLife - Thời trang thông minh nam, nữ, trẻ em cho mọi gia đình và hàng tiêu dùng Nhật Bản",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://tokyolife.vn/favicon.ico"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "uniqlo",
+  "name": "Uniqlo",
+  "industry": "fashion",
+  "tried": [
+   "uniqlo.com/vn/vi/: 403"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "burger-king",
+  "name": "Burger King",
+  "industry": "fastfood",
+  "tried": [
+   "burgerking.vn: 200"
+  ],
+  "domain": "www.burgerking.vn",
+  "title": "Burger King Vietnam",
+  "nameMatch": true,
+  "locator": "https://www.burgerking.vn/storepickup",
+  "addresses": 7,
+  "samples": [
+   "Quận/Huyện', now : 'Ngay bây giờ ( Càng nhanh càng tốt )', selectT",
+   "Quận', stateselect : 'Vui lòng chọn quận/huyện.', time : 'Thời gia",
+   "P.8, Qu\\u1eadn 10, H\\u1ed3 Ch\\u00ed Minh \",\"city\":\"2\",\"country\":\"VN\",\"sunday_status"
+  ],
+  "logos": [
+   "https://www.burgerking.vn/skin/frontend/bk2/default/images/BK_LOGO_ICON.png",
+   "https://www.burgerking.vn/media/favicon/default/BK_LOGO_ICON_1.png",
+   "https://www.burgerking.vn/media/seo-image/imgpsh_fullsize_anim.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "domino-s",
+  "name": "Domino's",
+  "industry": "fastfood",
+  "tried": [
+   "dominos.com.vn: ENOTFOUND",
+   "dominos.vn: 200"
+  ],
+  "domain": "dominos.vn",
+  "title": "Domino&#x27;s Pizza Việt Nam – Thương Hiệu Pizza Nổi Tiếng Thế Giới",
+  "nameMatch": true,
+  "locator": "https://dominos.vn/store-locations",
+  "addresses": 4,
+  "samples": [
+   "TP. Hồ Chí Minh, Hà Nội, Đồng Nai,... và tiếp tục mở rộng ra nhiều tỉnh thành trên",
+   "TP.HCM, Hà Nội, Biên Hòa, Bình Dương Và Hải Phòng Đang Tạm Ngưng Hoạt Động Theo Chỉ",
+   "Phường/Xã\",\"liststore\":\"Danh Sách Cửa Hàng\",\"notSelectStore\":\"Bạn Chưa Chọn Cửa Hàng\","
+  ],
+  "logos": [
+   "https://dominos.vn/img/logo/domino-horizontal-dark.svg",
+   "https://dominos.vn/img/logo/domino.svg",
+   "https://dominos.vn/favicon.ico"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "kfc",
+  "name": "KFC",
+  "industry": "fastfood",
+  "tried": [
+   "kfcvietnam.com.vn: 200"
+  ],
+  "domain": "kfcvietnam.com.vn",
+  "title": "Đặt Hàng Món Gà Rán KFC | KFC Việt Nam",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://kfcvietnam.com.vn/assets/images/favicon-32.ico"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "lotteria",
+  "name": "Lotteria",
+  "industry": "fastfood",
+  "tried": [
+   "lotteria.vn: 200"
+  ],
+  "domain": "www.lotteria.vn",
+  "title": "Lotteria Việt Nam",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://www.lotteria.vn/grs-static/images/favicon.ico",
+   "https://www.lotteria.vn/grs-static/icons/logo_192.png",
+   "https://www.lotteria.vn/grs-static/images/logo-t.png",
+   "https://www.lotteria.vn/grs-static/images/lotteria.jpg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "popeyes",
+  "name": "Popeyes",
+  "industry": "fastfood",
+  "tried": [
+   "popeyes.vn: 200"
+  ],
+  "domain": "popeyes.vn",
+  "title": "Popeyes Viet Nam",
+  "nameMatch": true,
+  "locator": "https://play.google.com/store/apps/details?id=com.popeyes&amp;hl=en",
+  "addresses": 2,
+  "samples": [
+   "Thành phố Hồ Chí Minh 70000 Vietnam",
+   "Thành phố Hồ Chí Minh 70000\\nVietnam\"],\"+84 354 267 028\"]],null,null,[[null,\"Popeyes là c"
+  ],
+  "logos": [
+   "https://popeyes.vn/assets/img/favicon.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "texas-chicken",
+  "name": "Texas Chicken",
+  "industry": "fastfood",
+  "tried": [
+   "texaschickenvn.com: 200"
+  ],
+  "domain": "texaschickenvn.com",
+  "title": "Xin đăng nhập để vào shop &ndash; TEXAS CHICKEN VIETNAM",
+  "nameMatch": true,
+  "locator": "https://www.haravan.com/?utm_campaign=poweredby&utm_medium=haravan&utm_source=onlinestore",
+  "addresses": 4,
+  "samples": [
+   "Phường 15, Quận 11\", \"addressLocality\": \"Hồ Chí Minh\", \"postalCode\": \"700000\", \"addres",
+   "Phường Phú Thọ, Thành phố Hồ Chí Minh.",
+   "Phường Phương Liệt, Thành phố Hà Nội."
+  ],
+  "logos": [
+   "https://cdn.hstatic.net/shared/logo/logo-1.svg",
+   "https://cdn.hstatic.net/themes/200000937899/1001509643/14/favicon.png?v=82"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "the-pizza-company",
+  "name": "The Pizza Company",
+  "industry": "fastfood",
+  "tried": [
+   "thepizzacompany.vn: 200"
+  ],
+  "domain": "thepizzacompany.vn",
+  "title": "Trang chủ | THE PIZZA COMPANY",
+  "nameMatch": true,
+  "locator": "https://thepizzacompany.vn/stores",
+  "addresses": 79,
+  "samples": [
+   "Thành phố/Tỉnh Chọn Phường/Xã Tìm kiếm TPC - Nguyễn Thái Học 105-95/9 và 107 Nguyễn Thái",
+   "Phường Cầu Ông Lãnh, Thành phố Hồ Chí Minh, Việt Nam Đặt giao hàng: 1900 6066 Giờ mở",
+   "Phường Nhiêu Lộc, Thành phố Hồ Chí Minh, Việt Nam Đặt giao hàng: 1900 6066 Giờ mở cử"
+  ],
+  "logos": [
+   "https://thepizzacompany.vn/_next/image?url=https%3A%2F%2Fapi.qsrvietnam.com%2Ffiles%2Fecom%2F0192fda4-ba1b-76ef-bb1a-64c043a8e4a4%2Fimages%2F455-Logo.png&w=2400&q=80",
+   "https://api.qsrvietnam.com/files/ecom/0192fda4-ba1b-76ef-bb1a-64c043a8e4a4/images/401-303-favicon_thepizzacompany_vn_64x64.png",
+   "https://thepizzacompany.vn/logo.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "best-express",
+  "name": "Best Express",
+  "industry": "logistics",
+  "tried": [
+   "best-inc.vn: 200"
+  ],
+  "domain": "www.best-inc.vn",
+  "title": "BEST Express",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://www.best-inc.vn/favicon.ico"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "giao-hang-nhanh",
+  "name": "Giao Hàng Nhanh",
+  "industry": "logistics",
+  "tried": [
+   "ghn.vn: 200"
+  ],
+  "domain": "ghn.vn",
+  "title": "Giao H&#224;ng Nhanh: Giao Si&#234;u Nhanh, Gi&#225; Si&#234;u Tốt &ndash; GHN.VN Giao Hàng Nhanh",
+  "nameMatch": true,
+  "locator": "https://play.google.com/store/apps/details?id=vn.ghn.app.giaohangnhanh",
+  "addresses": 4,
+  "samples": [
+   "Thành phố Hồ Chí Minh Vietnam",
+   "Thành phố Hồ Chí Minh\\nVietnam\"],\"+84 968 048 704\"]],null,null,[[null,\"GHN - Giao Hàng Nh",
+   "Quận 7, TP. Hồ Chí Minh.\"],\"M_SERVICE JSC\",\"10.000.000+\",null,\"\",null,null,null,null"
+  ],
+  "logos": [
+   "https://cdn.hstatic.net/themes/200000472237/1001423864/14/logo.png?v=2931",
+   "https://cdn.hstatic.net/files/200000472237/file/logo_set_ngang.png",
+   "https://cdn.hstatic.net/themes/200000472237/1001423864/14/favicon.png?v=2931"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "giao-hang-tiet-kiem",
+  "name": "Giao Hàng Tiết Kiệm",
+  "industry": "logistics",
+  "tried": [
+   "giaohangtietkiem.vn: 200"
+  ],
+  "domain": "ghtk.vn",
+  "title": "Trang chủ | GHTK - Nền tảng hậu cần chuyên nghiệp",
+  "nameMatch": true,
+  "locator": "https://ghtk.vn/tin-cho-nha-ban/33811-2/",
+  "addresses": 7,
+  "samples": [
+   "Phường Từ Liêm, Thành phố Hà Nội, Việt Nam",
+   "TP.HCM.\\u003c/span\\u003e\\u003c/li\\u003e\\u003c/p\\u003e\\u003cp\\u003e \\t\\u003cli style",
+   "Huyện xã\",\"operation_hubs\":\"Trung tâm vận hành\",\"branches\":\"Chi nhánh\",\"total_space\":"
+  ],
+  "logos": [
+   "https://ghtk.vn/assets/logo.svg",
+   "https://ghtk.vn/logo.png",
+   "https://ghtk.vn/assets/favicon.ico",
+   "https://cache.giaohangtietkiem.vn/d/4536eb5f74699d8e3d521885eda22818.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "j-t-express",
+  "name": "J&T Express",
+  "industry": "logistics",
+  "tried": [
+   "jtexpress.vn: UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "ninja-van",
+  "name": "Ninja Van",
+  "industry": "logistics",
+  "tried": [
+   "ninjavan.co/vi-vn: 200"
+  ],
+  "domain": "www.ninjavan.co",
+  "title": "Đối tác chuyển phát nhanh hàng đầu &amp; giải pháp logistics | Ninja Van Vietnam",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://www.ninjavan.co/static/034c14c2e65672047a44d34334741d94/1a84e/ninjavan-logo-white.webp",
+   "https://www.ninjavan.co/static/e2c4ace7ac52a230be1c977837df140b/d6158/logo-1.webp",
+   "https://www.ninjavan.co/static/41005af92d8587dacfb2e394865b8329/d6158/logo2.webp",
+   "https://www.ninjavan.co/static/48eec35afc8b6a258a4b9739023a0666/d6158/logo-3.webp",
+   "https://www.ninjavan.co/static/2376f61b2c610edc1bec9dd5fb72261a/d6158/logo-4.webp",
+   "https://www.ninjavan.co/static/a95ad9085978f0da5638791162c981ea/d6158/logo-5.webp",
+   "https://www.ninjavan.co/static/0c91d2951d37b20772108c42ed282609/d6158/logo-6.webp",
+   "https://www.ninjavan.co/static/f7e2db858f11b8dae82fdc8ba2e57a67/d6158/logo-7.webp"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "viettel-post",
+  "name": "Viettel Post",
+  "industry": "logistics",
+  "tried": [
+   "viettelpost.com.vn: 200"
+  ],
+  "domain": "viettelpost.com.vn",
+  "title": "",
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "열림·이름 불일치",
+  "note": ""
+ },
+ {
+  "slug": "vnpost",
+  "name": "VNPost",
+  "industry": "logistics",
+  "tried": [
+   "vnpost.vn: 200"
+  ],
+  "domain": "vnpost.vn",
+  "title": "Vietnam Post - Tổng công ty Bưu điện Việt Nam",
+  "nameMatch": true,
+  "locator": "https://play.google.com/store/apps/details?id=vn.vnpost.myvnp",
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://vnpost.vn/apps/frontend/images/header/logo-fuild.png",
+   "https://vnpost.vn/apps/frontend/images/footer/logo-footer.png",
+   "https://vietnampost.vn/uploads/storage/vnp/2025/02/25/9b7e6e0374839c70c579d942827cac32d8493f94.png",
+   "https://vietnampost.vn/uploads/storage/vnp/2025/02/25/f1a554e6cfe89c70a899afa678766c45c1e3dc1a.png",
+   "https://vietnampost.vn/uploads/storage/vnp/2025/02/25/f6a7273cc776ee147993656b6aee91b15bb33e44.png",
+   "https://vietnampost.vn/uploads/storage/vnp/2025/03/12/73540407f751446522e9046359300758af8a9289.png",
+   "https://vnpost.vn/apps/cores/images/favicon.ico"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "bach-hoa-xanh",
+  "name": "Bách hóa XANH",
+  "industry": "mart",
+  "tried": [
+   "bachhoaxanh.com: 200"
+  ],
+  "domain": "www.bachhoaxanh.com",
+  "title": "Cửa hàng Bách hoá XANH - Mua bán thực phẩm, sản phẩm gia đình",
+  "nameMatch": true,
+  "locator": "https://play.google.com/store/apps/details?id=com.bachhoaxanh&amp;referrer=utm_source%3Dfromwebbhxfooterandroid",
+  "addresses": 8,
+  "samples": [
+   "P.13, Q.Tân Bình, TP.HCM",
+   "Thành phố Hồ Chí Minh Vietnam",
+   "Thành phố Hồ Chí Minh\\nVietnam\"],\"+84 389 940 590\"]],null,null,[[null,\"Bách Hóa XANH chuỗ"
+  ],
+  "logos": [
+   "https://bhxcdn.vn/bhx/product-fe/cart/home/_next/public/static/images/logo-bhx-new.png",
+   "https://bhxcdn.vn/bhx/product-fe/cart/home/_next/public/static/icons/logo_instagram.jpg",
+   "https://bhxcdn.vn/bhx/product-fe/cart/home/_next/public/static/icons/logo_tiktok.jpg",
+   "https://bhxcdn.vn/bhx/product-fe/cart/home/_next/public/static/icons/logo_threads.jpg",
+   "https://bhxcdn.vn/bhx/product-fe/cart/home/_next/public/static/images/logo_mwg.png",
+   "https://bhxcdn.vn/bhx/product-fe/cart/home/_next/public/static/images/logo_tgdd.png",
+   "https://bhxcdn.vn/bhx/product-fe/cart/home/_next/public/static/images/logo_dmx.png",
+   "https://bhxcdn.vn/bhx/product-fe/cart/home/_next/public/static/images/logo_topzone.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "big-c",
+  "name": "Big C",
+  "industry": "mart",
+  "tried": [
+   "bigc.vn: ENOTFOUND",
+   "go-vietnam.vn: 200"
+  ],
+  "domain": "sieuthi-go.vn",
+  "title": "Siêu Thị Online GO! - Đi Chợ Online giao nhanh trong 1 Giờ",
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://cdn.go-vietnam.vn/files/images/store/new/go-an-lac.jpg"
+  ],
+  "result": "열림·이름 불일치",
+  "note": ""
+ },
+ {
+  "slug": "co-op-food",
+  "name": "Co.op Food",
+  "industry": "mart",
+  "tried": [
+   "cooopfood.vn: ENOTFOUND",
+   "saigoncoop.com.vn: ERR_SSL_TLSV1_UNRECOGNIZED_NAME"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "co-opmart",
+  "name": "Co.opmart",
+  "industry": "mart",
+  "tried": [
+   "co-opmart.vn: ERR_SSL_TLSV1_UNRECOGNIZED_NAME",
+   "saigoncoop.com.vn: ERR_SSL_TLSV1_UNRECOGNIZED_NAME"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "lotte-mart",
+  "name": "Lotte Mart",
+  "industry": "mart",
+  "tried": [
+   "lottemart.vn: 200"
+  ],
+  "domain": "www.lottemart.vn",
+  "title": "LOTTE Mart Viet Nam",
+  "nameMatch": true,
+  "locator": "https://play.google.com/store/apps/details?id=vn.ldcc.martonline",
+  "addresses": 4,
+  "samples": [
+   "Thành phố Hồ Chí Minh Vietnam",
+   "Thành phố Hồ Chí Minh\\nVietnam\"],\"+84 907 175 128\"]],null,null,[[null,\"Đi chợ Online với",
+   "TP.\\u003cbr\\u003e\\u003cbr\\u003eCùng nhiều sản phẩm \\u0026amp; dịch vụ khác giúp cuộ"
+  ],
+  "logos": [
+   "https://www.lottemart.vn/asset/images/logo-cnf.svg",
+   "https://cdn.lottemart.vn/media/favicon.ico",
+   "https://cdn.lottemart.vn/media/.thumbswysiwyg/review.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "winmart",
+  "name": "WinMart",
+  "industry": "mart",
+  "tried": [
+   "winmart.vn: 200"
+  ],
+  "domain": "winmart.vn",
+  "title": "Siêu thị WinMart - Tươi ngon thượng hạng!",
+  "nameMatch": true,
+  "locator": "https://winmart.vn/cua-hang",
+  "addresses": 3,
+  "samples": [
+   "Thành phố Hà Nội, Việt Nam Trụ sở chính: Công Ty Cổ Phần Dịch Vụ Thương Mại Tổng Hợp Wi",
+   "Phường Sài Gòn, Thành phố Hồ Chí Minh, Việt Nam. Địa chỉ giao dịch Tp.HCM: Công Ty C",
+   "Phường Sài Gòn, TP Hồ Chí Minh, Việt Nam undefined"
+  ],
+  "logos": [
+   "https://winmart.vn/static/icons/apple-icon-57x57.png",
+   "https://winmart.vn/static/icons/apple-icon-60x60.png",
+   "https://winmart.vn/static/icons/apple-icon-72x72.png",
+   "https://winmart.vn/static/icons/apple-icon-76x76.png",
+   "https://winmart.vn/static/icons/apple-icon-114x114.png",
+   "https://winmart.vn/static/icons/apple-icon-120x120.png",
+   "https://winmart.vn/static/icons/apple-icon-144x144.png",
+   "https://winmart.vn/static/icons/apple-icon-152x152.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "an-khang",
+  "name": "An Khang",
+  "industry": "pharmacy",
+  "tried": [
+   "nhathuocankhang.com: 200"
+  ],
+  "domain": "www.nhathuocankhang.com",
+  "title": "Nhà thuốc An Khang - Hệ thống bán lẻ thuốc chính hãng 100%",
+  "nameMatch": true,
+  "locator": "https://www.nhathuocankhang.com/he-thong-nha-thuoc",
+  "addresses": 4,
+  "samples": [
+   "TP.HCM cấp ngày 21/08/2017. Trụ sở chính: 128, Trần Quang Khải, P.Tân Định, TP.HCM.",
+   "TP.HCM. Địa chỉ liên hệ và gửi chứng từ: Lô T2-1.2, Đường D1, Đ. D1, P.Tăng Nhơn Ph",
+   "TP.Hồ Chí Minh. Email: cskh@nhathuocankhang.com. Chịu trách nhiệm nội dung: Huỳnh V"
+  ],
+  "logos": [
+   "https://cdnv2-tmdt.tgdd.vn/webmwg/production-fe/ankhang/public/static/icons/logo-noel.png",
+   "https://cdnv2.tgdd.vn/pim/cdn/images/202608/logo_transparent%202%20(1)%202161247.gif",
+   "https://www.nhathuocankhang.com/favicon.ico",
+   "https://www.nhathuocankhang.com/static/icons/logo_96x96.png",
+   "https://www.nhathuocankhang.com/static/icons/logo_192x192.png",
+   "https://www.nhathuocankhang.com/static/icons/logo_180x180.png",
+   "https://cdnv2.tgdd.vn/mwg-static/common/Banner/83/b8/83b849a44111a81a03e58b4894c9bb63.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "long-chau",
+  "name": "Long Châu",
+  "industry": "pharmacy",
+  "tried": [
+   "nhathuoclongchau.com.vn: 403"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "com-tam-cali",
+  "name": "Cơm Tấm Cali",
+  "industry": "restaurant",
+  "tried": [
+   "comtamcali.vn: ENOTFOUND",
+   "comtamcali.com: UND_ERR_CONNECT_TIMEOUT"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "gogi-house",
+  "name": "Gogi House",
+  "industry": "restaurant",
+  "tried": [
+   "gogihouse.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "hotpot-story",
+  "name": "Hotpot Story",
+  "industry": "restaurant",
+  "tried": [
+   "hotpotstory.com.vn: UND_ERR_CONNECT_TIMEOUT"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "kichi-kichi",
+  "name": "Kichi-Kichi",
+  "industry": "restaurant",
+  "tried": [
+   "kichikichi.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "manwah",
+  "name": "Manwah",
+  "industry": "restaurant",
+  "tried": [
+   "manwah.com.vn: 200"
+  ],
+  "domain": "manwah.com.vn",
+  "title": "Manwah | Taiwanese Hotpot",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://manwah.com.vn/images/logo/manwah.svg",
+   "https://manwah.com.vn/images/brand_logo/white/hotpot_ashima.svg",
+   "https://manwah.com.vn/images/brand_logo/white/hotpot_kichi.svg",
+   "https://manwah.com.vn/images/brand_logo/white/manwah-list.svg",
+   "https://manwah.com.vn/images/brand_logo/white/hotpot_hutong.svg",
+   "https://manwah.com.vn/images/brand_logo/white/hotpot_ktop.svg",
+   "https://manwah.com.vn/images/brand_logo/white/daoniuguo.svg",
+   "https://manwah.com.vn/images/brand_logo/white/bbq_sumo.svg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "mi-cay-sasin",
+  "name": "Mì Cay Sasin",
+  "industry": "restaurant",
+  "tried": [
+   "sasin.vn: 200"
+  ],
+  "domain": "sasin.vn",
+  "title": "Sasin - Mì Cay Hàn Quốc",
+  "nameMatch": true,
+  "locator": "https://sasin.vn/cua-hang",
+  "addresses": 1,
+  "samples": [
+   "Phường Cầu Ông Lãnh, Thành phố Hồ Chí Minh, Việt Nam"
+  ],
+  "logos": [
+   "https://sasin.vn/assets/icons/group-4235.svg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "pho-24",
+  "name": "Phở 24",
+  "industry": "restaurant",
+  "tried": [
+   "pho24.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "pizza-4p-s",
+  "name": "Pizza 4P's",
+  "industry": "restaurant",
+  "tried": [
+   "pizza4ps.com: 200"
+  ],
+  "domain": "pizza4ps.com",
+  "title": "Pizza 4P&#039;s | Delivering Wow, Sharing Happiness",
+  "nameMatch": true,
+  "locator": "https://pizza4ps.com/vn/location/",
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://pizza4ps.com/wp-content/themes/pizza4ps/assets/images/meta/favicon.png?timestamp=1796169555",
+   "https://pizza4ps.com/wp-content/themes/pizza4ps/assets/images/meta/og.png?timestamp=1796169555"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "sumo-bbq",
+  "name": "Sumo BBQ",
+  "industry": "restaurant",
+  "tried": [
+   "sumobbq.com.vn: 526"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "daiso",
+  "name": "Daiso",
+  "industry": "retail",
+  "tried": [
+   "daiso.vn: EAI_AGAIN"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "miniso",
+  "name": "Miniso",
+  "industry": "retail",
+  "tried": [
+   "miniso.vn: ENOTFOUND",
+   "minisovietnam.com: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ }
+]
