@@ -21,6 +21,7 @@ import MiniMap from '../map/MiniMap'
 import { tidyCompany, tidySalary, tidyTitle } from '../ui/cardClean'
 import HotAreas from './HotAreas'
 import { recPages } from './recPages'
+import { appWebHref } from '../webLink'
 
 // 메인 홈(V3 최종, 지도 B안). 순서: 상단바 → 한국 일자리 → 추천 → 지도(추천 바로 아래) → 바로가기 5개 → 필터 칩 → 브랜드 → 최신 목록.
 // 급구 가로 섹션은 두지 않는다(대표 결정 2026-11-25). 모든 값은 기존 lib 함수·실제 공고에서 만든다.
@@ -84,7 +85,7 @@ export default function HomeScreen() {
   return (
     <div className="app-page app-home" data-testid="app-home">
       <AppTopBar onRegion={sheets.openRegion} />
-      <a className="app-kr" href="/viec-han-quoc" aria-label="Việc làm tại Hàn Quốc">
+      <a className="app-kr" href={appWebHref('/viec-han-quoc')} aria-label="Việc làm tại Hàn Quốc">
         <span className="app-kr__photo" aria-hidden />
         <span className="app-kr__text"><small>Dành cho người Việt</small><strong>Việc làm tại Hàn Quốc</strong><span>Khám phá cơ hội việc làm tại Hàn Quốc</span></span>
         <ChevronRight size={22} aria-hidden />

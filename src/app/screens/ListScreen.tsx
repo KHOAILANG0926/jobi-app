@@ -19,6 +19,7 @@ import FilterRail from '../ui/FilterRail'
 import { useFilterSheets } from '../ui/useFilterSheets'
 import JobList from './JobList'
 import { isPresetId, PRESET_TITLES, SHORT_TERM_DURATIONS, type PresetId } from './presets'
+import { appWebHref } from '../webLink'
 
 // 공고 목록 화면 하나 — 프리셋(급구·지역별·단기·근처·맞춤·추천·저장·최근 본·브랜드)마다 맨 위 한 줄과 기본 조건만 다르고,
 // 필터 칩 줄·필터 시트·지역 시트·카드·지원 버튼 판정은 모두 공통 부품을 쓴다.
@@ -84,7 +85,7 @@ export default function ListScreen({ preset: fixed }: { preset?: PresetId }) {
   }
 
   let empty: React.ReactNode = <p className="app-state">Chưa có việc làm phù hợp với điều kiện hiện tại.</p>
-  if (base.needs === 'prefs') empty = <div className="app-state"><p>Bạn chưa thiết lập điều kiện việc làm phù hợp.</p>{user?.role === 'seeker' ? <Link className="app-btn app-btn--primary" to="/ho-so/dieu-kien">Thiết lập điều kiện</Link> : <a className="app-btn app-btn--primary" href="/viec-lam/phu-hop">Thiết lập điều kiện</a>}</div>
+  if (base.needs === 'prefs') empty = <div className="app-state"><p>Bạn chưa thiết lập điều kiện việc làm phù hợp.</p>{user?.role === 'seeker' ? <Link className="app-btn app-btn--primary" to="/ho-so/dieu-kien">Thiết lập điều kiện</Link> : <a className="app-btn app-btn--primary" href={appWebHref('/viec-lam/phu-hop')}>Thiết lập điều kiện</a>}</div>
   if (base.needs === 'signal') empty = <div className="app-state"><p>Chưa đủ thông tin để gợi ý. Hãy lưu hoặc ứng tuyển vài việc bạn quan tâm, hoặc thiết lập điều kiện phù hợp.</p><Link className="app-btn app-btn--primary" to="/danh-sach/phu-hop">Việc làm phù hợp</Link></div>
   if (base.needs === 'origin') {
     empty = (

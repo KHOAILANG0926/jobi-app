@@ -1,3 +1,8 @@
+## 2026-12-04 — #1031 11 앱→웹 광고 없음(B안)·스토어 이미지 (Claude, 앱 세션)
+- 요청(Lee 12-04): 앱에서 나가는 웹 화면은 광고 없이, 웹사이트 광고는 유지, 광고 스크립트·데이터 전송 차단 검증, 통합 PR 1·Preview 1·Approve 1회, 스토어 스크린샷·1024×500 이미지 병행.
+- 변경: `index.html` 광고 로더(앱 세션이면 AdSense 스크립트 미로드), `src/app/webLink.ts`+앱의 웹 링크 9곳(메뉴 6·홈 한국 배너·비밀번호 찾기·포스터·목록 조건 설정) `appWebHref`, `webLink.test.ts`, `web-ad-probe.mjs` 재작성(요청·스크립트·칸·쿠키+대조군), `play-store-assets.mjs`+워크플로 `store`.
+- 검증 [직접 확인]: 로컬 빌드+프리뷰에서 앱 링크 13화면 광고 흔적 0·일반 방문 대조군 3곳 광고 스크립트 유지, `npm test` 176/176, tsc.
+- 남은 문제: 운영 검증(`step=ads`)·스토어 이미지(`step=store`)는 병합·배포 뒤 실행, 대표 Approve 필요(앱 화면 .tsx).
 ## 2026-12-03 — #1031 08~10 운영 E2E·11 Play 준비 (Claude, 앱 세션)
 - 요청(Lee 12-03): 08~10 운영 실증을 기업 가입 없이 기존 E2E로, 11 남은 작업(심사용 계정·앱→웹 광고·데이터 보안·AAB 검증·체크리스트).
 - 변경: #1357(운영 일회용 E2E에 비공개 시험 공고 등록·비노출·지원 거부·승인된 정리) 병합. `play-review-prep.yml`+`scripts/ops/play-review-accounts.mjs`·`web-ad-probe.mjs`(수동, 공고 생성 없음)·시험, `android-twa-build.yml` AAB 검증 단계(구조·manifest·targetSdk≥36·서명), protected-paths·CODEOWNERS·pr-checks 연결.
@@ -44,8 +49,3 @@
 - 변경: `src/lib/salaryParse.ts`(recommendStorage에서 급여 해석·급여순 묶기 그대로 이동, recommendStorage는 다시 내보냄), homeMapFilters·jobSearch가 salaryParse 사용, `src/lib/timeAgo.ts`+시험(웹 Community·CommunityPostDetail·NotificationBell·앱 communityView 4벌 통합), lib-roles.md 재생성, blocks.md 반영.
 - 검증 [직접 확인]: tsc·build 통과, test:changed 168/168, salary-fill.test.mjs(옛 경로)·recommendStorage·homeMapFilters·jobSearchMenu·communityView·timeAgo·layers·boundary·mapParity 통과.
 - 남은 문제: 앱 `.tsx` 중복(`DetailRich.emphasize`)·저장소 직접 접근(PostJob 등 잠금·앱 화면)은 승인·잠금 해제 뒤.
-## 2026-11-30 밤(2) — #1171 B0 확인 기록·운영 구조 대조(Claude)
-- 요청(Lee 11-30): 대표 확인 백업 결과와 ops-run-sql 2건을 기존 기준선과 대조, B0 충족 판정, #1307 확인.
-- 변경: `docs/architecture/blocks.md` 기준선 절에 B0 확인·판정 기록, HANDOFF 대기 줄 갱신(문서만).
-- 검증 [직접 확인]: run 46480258497·46480276904 입력이 각각 schema-catalog-read·schema-function-lines-read, 11-26 지문 대비 운영에만 0(추가·변경은 11-27~11-30 migration으로 설명), 격리 대조 run 46481223124에서 새 이탈 0. #1307 deploy-verify 통과.
-- 남은 문제: PITR 없음·복구 시험 없음(데이터 변경 때 추가 조건), 크롤링 개선 진행 중이라 보호 잠금 유지.

@@ -4,6 +4,7 @@ import { ChevronLeft, Eye, EyeOff } from 'lucide-react'
 import { sanitizeInternalRedirect, useAuth, type UserRole } from '../../context/AuthContext'
 import { checkIsEmployer } from '../../lib/accountRoles'
 import { supabase } from '../../lib/supabase'
+import { appWebHref } from '../webLink'
 
 // 로그인·가입 — 웹과 같은 AuthContext(Supabase 인증)·같은 문구·같은 검사. 이동은 /app 안 경로만 허용(sanitizeInternalRedirect).
 function PasswordInput({ label, value, onChange, autoComplete, placeholder }: { label: string; value: string; onChange: (v: string) => void; autoComplete: string; placeholder?: string }) {
@@ -60,7 +61,7 @@ export function LoginScreen() {
         {error && <p className="app-form__error" role="alert">{error}</p>}
         <label className="app-field"><span>Email *</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="example@email.com" autoComplete="email" /></label>
         <PasswordInput label="Mật khẩu *" value={password} onChange={setPassword} autoComplete="current-password" placeholder="••••••••" />
-        <p className="app-form__aux"><a href="/quen-mat-khau">Quên mật khẩu?</a></p>
+        <p className="app-form__aux"><a href={appWebHref('/quen-mat-khau')}>Quên mật khẩu?</a></p>
         <button type="submit" className="app-btn app-btn--primary app-btn--block" disabled={busy}>{busy ? 'Đang đăng nhập...' : 'Đăng nhập'}</button>
         <p className="app-form__foot">Chưa có tài khoản? <Link to={'/dang-ky' + (redirect ? `?redirect=${encodeURIComponent(redirect)}` : '')}>Đăng ký</Link></p>
       </form>

@@ -17,6 +17,7 @@ import '../wizard.css'
 import BizGate from './BizGate'
 import { findRegionCenter } from '../../lib/jobCoords'
 import { clampStep, cleanPin, districtsOf, FIELD_STEP, POST_STEP_COUNT, POST_STEPS, stepGate, wardsFor, type PinPoint } from './postSteps'
+import { appWebHref } from '../webLink'
 
 const PinPickerMap = lazy(() => import('../ui/PinPickerMap'))
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
@@ -267,7 +268,7 @@ function PostJob({ userId }: { userId: string }) {
               <div className={'app-upload' + (photos.length >= MAX_PHOTOS ? ' app-upload--off' : '')}>
                 <input type="file" accept="image/*" multiple aria-label="Thêm ảnh" disabled={photos.length >= MAX_PHOTOS} onChange={onPhotos} />
                 <ImagePlus size={26} aria-hidden />
-                <span>{photos.length >= MAX_PHOTOS ? `Đã đủ ${MAX_PHOTOS} ảnh` : 'Thêm ảnh'} hoặc <a className="app-upload__poster" href="/lam-poster" target="_blank" rel="noopener">làm poster</a></span>
+                <span>{photos.length >= MAX_PHOTOS ? `Đã đủ ${MAX_PHOTOS} ảnh` : 'Thêm ảnh'} hoặc <a className="app-upload__poster" href={appWebHref('/lam-poster')} target="_blank" rel="noopener">làm poster</a></span>
               </div>
               {photos.length > 0 && <div className="app-com__previews">{photos.map((p, i) => <span key={p.url}><img src={p.url} alt="" /><button type="button" aria-label="Xoá ảnh" onClick={() => { URL.revokeObjectURL(p.url); setPhotos((ps) => ps.filter((_, j) => j !== i)) }}><X size={14} aria-hidden /></button></span>)}</div>}
             </Field>
