@@ -1,6 +1,6 @@
 import { checkedAdminUnhide } from './jobPolicyWrite'
 import { supabase } from './supabase'
-import type { LegacyBrandCategoryId } from '../data/brandIndustries'
+import { brandCategoryFamily, type BrandIndustryId, type LegacyBrandCategoryId } from '../data/brandIndustries'
 
 export type JobOrigin = 'crawler' | 'employer' | 'admin' | 'legacy'
 export type AccountStatus = 'active' | 'suspended'
@@ -200,7 +200,8 @@ export async function upsertBrand(input: {
   id?: number
   name: string
   slug: string
-  category: LegacyBrandCategoryId
+  /** 업종(28개 중 하나). DB category(기존 7분류)는 업종의 상위 묶음으로 자동 채운다. */
+  industry: BrandIndustryId
   domain?: string
   initial: string
   color: string
@@ -213,7 +214,8 @@ export async function upsertBrand(input: {
     p_id: input.id ?? null,
     p_name: input.name,
     p_slug: input.slug,
-    p_category: input.category,
+    p_category: brandCategoryFamily(input.industry),
+    p_industry: input.industry,
     p_domain: input.domain ?? '',
     p_initial: input.initial,
     p_color: input.color,

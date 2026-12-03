@@ -108,8 +108,7 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
   }
 
   const errorSlugs = new Set(errors.map((e) => e.split(':')[0]))
-  // 검토 중 후보 업종(proposed, 예: 유아용품)은 DB 업종 CHECK에 값이 없어 확정·승인된 DB 변경 전에는 등록 준비로 보지 않는다.
-  const ready = brands.filter((b) => b.status === 'verified' && !errorSlugs.has(b.slug) && !brandIndustryById(b.industry)?.proposed)
+  const ready = brands.filter((b) => b.status === 'verified' && !errorSlugs.has(b.slug))
   const counts = {}
   for (const b of brands) {
     const k = `${b.status}${b.holdReason ? `(${b.holdReason})` : ''}`

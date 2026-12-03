@@ -1,6 +1,6 @@
 // 브랜드 채용관 후보 점검 시험(Lee 2026-12-04). 실제 데이터 파일이 규칙을 지키는지와, 규칙이 실제 위반을 잡는지(음성 사례)를 함께 본다.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { analyzeCandidates, companyCollisions, migrationBrandSlugs, registrationSql } from './brand-candidates.mjs'
 import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, isLegacyBrandCategory, brandCategoryFamily, LEGACY_BRAND_CATEGORY_IDS, BRAND_INDUSTRY_LIST } from '../../src/data/brandIndustries.ts'
 
@@ -17,12 +17,11 @@ assert.ok(data.brands.some((b) => b.status === 'candidate'), '보류가 아닌 �
 for (const b of data.brands.filter((x) => x.status === 'held')) assert.ok(b.holdReason, `${b.slug} 보류 사유`)
 assert.equal(real.ready.length, 0, '확인(verified) 전에는 등록 준비 0건')
 
-// 1-1) 업종 목록: 대표 27업종(번호 1~27, 일반 식당에 전문 레스토랑 통합) + 검토 중 후보 유아용품(28) · DB 업종 check과 같은 값(27) · 기존 7분류는 같은 값(재분류 0).
-const confirmed = BRAND_INDUSTRY_LIST.filter((i) => !i.proposed)
-assert.equal(confirmed.length, 27, '확정 업종 27개')
-assert.deepEqual([...confirmed.map((i) => i.no)].sort((a, b) => a - b), Array.from({ length: 27 }, (_, n) => n + 1), '대표 목록 번호 1~27')
-assert.equal(new Set(BRAND_INDUSTRY_IDS).size, 28, '업종 ID 중복 없음(27 + 유아용품 후보)')
-assert.deepEqual(BRAND_INDUSTRY_LIST.filter((i) => i.proposed).map((i) => i.id), ['baby_products'], '확정 외 후보는 유아용품 1개')
+// 1-1) 업종 목록: 대표 27업종(번호 1~27, 일반 식당에 전문 레스토랑 통합) + 유아용품(28, 대표 2026-12-04 지시) · DB 업종 check과 같은 값 · 기존 7분류는 같은 값(재분류 0).
+assert.equal(BRAND_INDUSTRY_LIST.length, 28, '업종 28개')
+assert.deepEqual([...BRAND_INDUSTRY_LIST.map((i) => i.no)].sort((a, b) => a - b), Array.from({ length: 28 }, (_, n) => n + 1), '업종 번호 1~28')
+assert.equal(new Set(BRAND_INDUSTRY_IDS).size, 28, '업종 ID 중복 없음')
+assert.equal(BRAND_INDUSTRY_LIST.find((i) => i.no === 28)?.id, 'baby_products', '28번 = 유아용품')
 assert.deepEqual(BRAND_INDUSTRY_LIST.slice(0, 7).map((i) => i.id), ['fastfood', 'restaurant', 'cafe', 'bakery', 'convenience', 'retail', 'delivery'], '화면 순서: 기존 7분류가 그대로 맨 앞(새 업종은 그 뒤)')
 assert.deepEqual([...LEGACY_BRAND_CATEGORY_IDS], BRAND_INDUSTRY_LIST.slice(0, 7).map((i) => i.id), '기존 7분류 = DB category 허용 값')
 assert.deepEqual(BRAND_INDUSTRY_LIST.filter((i) => i.restriction).map((i) => i.id), ['finance'], '제한 업종 = 은행·금융(대출·신용 영업 직무 정책 제외, policy/job-posting-rules.json)')
@@ -31,8 +30,11 @@ assert.equal(isLegacyBrandCategory('pharmacy'), false)
 assert.equal(brandIndustryOf({ industry: null, category: 'cafe' }), 'cafe', '업종 칸이 비면 기존 분류와 같은 값')
 assert.equal(brandIndustryOf({ industry: 'pharmacy', category: 'retail' }), 'pharmacy', '새 업종은 업종이 화면 묶음')
 assert.equal(brandIndustryById('retail')?.ko, '일반 소매점')
-const migrationIndustryIds = [...readFileSync('supabase/migrations/20261203140000_brand_industry.sql', 'utf8').match(/industry in \(([\s\S]*?)\)\)/)[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
-assert.deepEqual([...migrationIndustryIds].sort(), confirmed.map((i) => i.id).sort(), 'DB 업종 check 값(현재 적용분) = 확정 27업종(유아용품은 승인된 DB 변경 뒤)')
+// 업종 CHECK 값은 그 CHECK를 마지막으로 정의한 migration(이름순)에서 읽는다 — 업종이 늘 때마다 이 시험이 목록과 대조한다.
+const industryMigrations = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort().filter((f) => /add constraint job_brands_industry_check/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')))
+const lastDef = readFileSync(`supabase/migrations/${industryMigrations.at(-1)}`, 'utf8').match(/add constraint job_brands_industry_check check \(industry is null or industry in \(([\s\S]*?)\)\)/)[1]
+const migrationIndustryIds = [...lastDef.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+assert.deepEqual([...migrationIndustryIds].sort(), [...BRAND_INDUSTRY_IDS].sort(), 'DB 업종 check 값 = 업종 목록(한 곳에서 맞춤)')
 assert.ok(real.counts.candidate > 0, '새 업종 후보도 보류 없이 진행')
 for (const i of BRAND_INDUSTRY_LIST) assert.ok(brandCategoryFamily(i.id) && LEGACY_BRAND_CATEGORY_IDS.includes(brandCategoryFamily(i.id)), `${i.id} DB 호환 상위 묶음(기존 7분류 값) 있음 — DB 구조 변경 없이 등록`)
 assert.equal(brandCategoryFamily('pharmacy'), 'retail')
@@ -78,7 +80,7 @@ const approved = analyzeCandidates({ ...base(), brands: [newInd] })
 assert.equal(approved.ready.length, 1, '새 업종도 DB 변경 없이 등록 준비(category = 상위 묶음)')
 assert.match(registrationSql(approved.ready), /'pharma-x', 'retail', 'pharmacy'/, '새 업종은 category 상위 묶음 + industry로 등록')
 const baby = { ...newInd, slug: 'baby-x', name: 'Baby X', industry: 'baby_products', aliases: ['Baby X'] }
-assert.equal(analyzeCandidates({ ...base(), brands: [baby] }).ready.length, 0, '검토 중 후보 업종(유아용품)은 DB 업종 CHECK에 값이 생기기 전 등록 준비 아님')
+assert.equal(analyzeCandidates({ ...base(), brands: [baby] }).ready.length, 1, '유아용품도 독립 업종으로 등록 준비')
 const ready = { slug: 'new-brand', name: "New 'Brand'", industry: 'cafe', category: 'cafe', aliases: ['New Brand', 'NewBrand'], color: '#112233', domain: 'newbrand.vn', status: 'verified',
   evidence: { url: 'https://newbrand.vn/', branches: 5, verifiedOn: '2026-12-04', note: '공식 지점 5곳' }, collisionCheckedOn: '2026-12-04' }
 assert.equal(analyzeCandidates({ ...base(), brands: [ready] }).ready.length, 1, '확인 끝난 브랜드는 등록 준비')

@@ -1,12 +1,11 @@
 /**
  * 브랜드 업종 목록 — 대표 2026-12-04 확정 27업종(번호 = 대표 목록 번호; 전문 레스토랑은 1번 일반 식당에 통합, 나머지는 합치거나 지우지 않음)
- * + 대표 지시(2026-12-04 6번)로 검토 중인 추가 독립 업종 후보 1개(유아용품, no 28).
+ * + 대표 지시(2026-12-04)로 추가한 독립 업종 유아용품(no 28 — DB 업종 CHECK 28개는 migration 20261203150000).
  * 이 배열이 브랜드 채용관 업종 선택 영역(웹 PC·모바일·앱·관리자)의 유일한 원본이다 — 배열 순서 = 화면 표시 순서
  * (기존 7분류 순서 그대로, 새 업종은 그 뒤에 대표 번호 순). 브랜드가 하나도 없는(= 공고가 없는) 업종은 기존 규칙대로 화면에 나오지 않는다(`groupBrandsByCategory`).
  *  - legacy: 기존 7분류(DB `job_brands.category`의 허용 값). 기존 브랜드는 업종 = 기존 분류(재분류 0건).
  *  - family: 새 업종의 DB 호환용 상위 묶음(= `job_brands.category`에 들어가는 기존 7분류 값, NOT NULL·CHECK 그대로라 DB 구조 변경 없이 등록). 화면에는 나오지 않고 화면 묶음은 업종(industry)이다.
  *  - restriction: 기존 정책상 제한 업종 — 등록 보류로만 관리하고 다른 업종 작업은 막지 않는다.
- *  - proposed: 대표 확정 27개가 아닌 검토 중 후보(DB 업종 허용 값에 아직 없음 — 승인된 migration 뒤 사용).
  * 이 파일은 데이터만 갖는다(화면 글자 vi = 기존 BRAND_CATEGORY_LABELS와 같은 한 곳에서 씀).
  */
 export const BRAND_INDUSTRIES = [
@@ -37,7 +36,7 @@ export const BRAND_INDUSTRIES = [
   { id: 'finance', no: 25, ko: '은행·금융', vi: 'Ngân hàng / Tài chính', family: 'delivery', restriction: 'policy_restricted' },
   { id: 'security', no: 26, ko: '보안·경비', vi: 'Bảo vệ / An ninh', family: 'delivery' },
   { id: 'dessert', no: 27, ko: '아이스크림·디저트', vi: 'Kem / Tráng miệng', family: 'cafe' },
-  { id: 'baby_products', no: 28, ko: '유아용품', vi: 'Mẹ và bé', family: 'retail', proposed: true },
+  { id: 'baby_products', no: 28, ko: '유아용품', vi: 'Mẹ và bé', family: 'retail' },
 ] as const
 
 export type BrandIndustryId = (typeof BRAND_INDUSTRIES)[number]['id']
@@ -50,7 +49,6 @@ export interface BrandIndustry {
   legacy?: true
   family?: LegacyBrandCategoryId
   restriction?: 'policy_restricted'
-  proposed?: true
 }
 
 export const BRAND_INDUSTRY_LIST: readonly BrandIndustry[] = BRAND_INDUSTRIES
