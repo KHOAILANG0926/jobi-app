@@ -3,7 +3,7 @@ import { activeBenefitText as activeBenefitTextOf, benefitFlags, type BenefitFla
 import { companyLine, detailTitle } from '../../lib/companyBranch'
 import { conditionItems, itemsCoveredBy, salaryParts } from '../../lib/conditionLines'
 import { balanceConditionColumns, detailSections, salaryAmounts, DETAIL_LABELS, sourceRecruitmentEligibility, type DetailSection, type DetailTextKey } from '../../lib/jobDetailSections'
-import { deadlineBadge, JOB_TABS, SALARY_BASIS_LABEL, contactOf, jobTags, salaryPeriodLabel, shiftLabel, weekendLabel } from '../../lib/jobDetailView'
+import { deadlineBadge, SALARY_BASIS_LABEL, contactOf, jobTags, salaryPeriodLabel, shiftLabel, weekendLabel } from '../../lib/jobDetailView'
 import { formatDeadlineVi } from '../../lib/jobUtils'
 import { RECRUITMENT_LABELS } from '../../lib/jobConditions'
 import { albamonCompose, albamonConditionLines, insuranceTags, sourceAgeValue, usesAlbamonLayout } from '../../lib/jobQuyenLoi'
@@ -35,7 +35,6 @@ export interface DetailModel {
   sections: DetailSection[]
   roleSections: RoleSection[]
   rich?: { periodLabel?: string; salaryText?: string; overtimeNote?: string; pill?: string; insurance: string[]; phone?: string }
-  tabs: { key: string; label: string; sectionId: string }[]
 }
 
 const nonEmpty = (v: string | null | undefined) => { const t = v?.trim(); return t ? t : undefined }
@@ -169,7 +168,6 @@ export function buildDetailModel(job: Job): DetailModel {
     sections: sectionsForView,
     roleSections: descriptionRoleGroups(sectionsForView),
     rich: compose ? { periodLabel, salaryText, overtimeNote: albamonLines.overtimeNote, pill: richPill(detail.sections.find((s) => s.key === '04')?.lines ?? [], salaryAmounts(job.salary), salaryAmounts), insurance: insuranceTags(albamonLines.insurance), phone: contact.phone } : undefined,
-    tabs: JOB_TABS.filter((t) => t.key !== 'company').map((t) => ({ key: t.key, label: t.label, sectionId: 'app-sec-' + t.sections[0] })),
   }
 }
 export type { DetailTextKey }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Check, Search } from 'lucide-react'
 import { VN_DISTRICTS_BY_PROVINCE, VN_WARDS_BY_DISTRICT } from '../../data/vnDistricts'
 import { VN_PROVINCES } from '../../data/vnProvinces'
@@ -13,6 +14,7 @@ export default function RegionSheet({ province, wards, onApply, onClose }: { pro
   const [prov, setProv] = useState<string | null>(province)
   const [picked, setPicked] = useState<string[]>(wards)
   const [q, setQ] = useState('')
+  const navigate = useNavigate()
   const provinces = useMemo(() => {
     const n = normalizeViText(q)
     return VN_PROVINCES.filter((p) => !n || normalizeViText(p).includes(n))
@@ -29,7 +31,7 @@ export default function RegionSheet({ province, wards, onApply, onClose }: { pro
   return (
     <BottomSheet title="Chọn khu vực làm việc" onClose={onClose}
       footer={<button type="button" className="app-btn app-btn--primary" onClick={() => { onApply(prov, picked); onClose() }}>{prov ? `Áp dụng${count ? ` (${count})` : ''}` : 'Xem tất cả khu vực'}</button>}>
-      <label className="app-search-field"><Search size={18} aria-hidden /><input type="search" placeholder="Nhập tên tỉnh, thành phố" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm tỉnh, thành phố" /></label>
+      <label className="app-search-field"><Search size={18} aria-hidden /><input type="search" placeholder="Nhập tên tỉnh, thành phố" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm tỉnh, thành phố" /><button type="button" className="app-search-field__map" onClick={() => { onClose(); navigate('/ban-do') }}>Bản đồ</button></label>
       <div className="app-chip-row app-chip-row--bleed" role="group" aria-label="Tỉnh / Thành phố">
         {provinces.map((p) => <button key={p} type="button" className={'app-chip' + (p === prov ? ' app-on' : '')} aria-pressed={p === prov} onClick={() => choose(p)}>{shortProvince(p)}</button>)}
       </div>

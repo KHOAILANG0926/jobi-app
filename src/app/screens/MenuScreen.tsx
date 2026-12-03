@@ -30,7 +30,7 @@ export default function MenuScreen() {
       <Row to="/danh-sach/phu-hop" icon={<Star size={20} aria-hidden />}>Việc phù hợp với bạn</Row>
       <Row to="/danh-sach/khu-vuc" icon={<MapPin size={20} aria-hidden />}>Việc làm theo khu vực</Row>
       <Row to="/ban-do" icon={<MapIcon size={20} aria-hidden />}>Bản đồ việc làm</Row>
-      <Row to="/danh-sach/thuong-hieu" icon={<Briefcase size={20} aria-hidden />}>Thương hiệu tuyển dụng</Row>
+      <Row to="/thuong-hieu" icon={<Briefcase size={20} aria-hidden />}>Thương hiệu tuyển dụng</Row>
       <Row href="/viec-han-quoc" icon={<House size={20} aria-hidden />}>Việc làm tại Hàn Quốc</Row>
       <h2 className="app-menu__group">Công cụ</h2>
       <Row href="/tinh-luong" icon={<ChartNoAxesColumnIncreasing size={20} aria-hidden />}>Tính lương Gross ↔ Net</Row>
