@@ -30,7 +30,7 @@ SITES = [  # (번호, 이름, 첫 화면) — #872 원본 번호·이름 그대�
 ]
 DEFAULT = (8, 10, 14, 16, 17, 18, 19, 20)
 PER_SITE = 6
-DETAIL = re.compile(r"/[a-z0-9\-]*[a-z][a-z0-9\-]*-?(?:[a-z]?\d{4,})(?:[./?-]|$)|/(?:job|jobs|viec-lam|tuyen-dung|tin-tuyen-dung)/[^/?#]*\d{4,}", re.I)
+DETAIL = re.compile(r"/[a-z0-9\-]*[a-z][a-z0-9\-]*-?(?:[a-z]?\d{4,})(?:[./?-]|$)|/[a-z][a-z0-9\-]*/[a-z0-9\-]*/?\d{5,}(?:[/?.]|$)|/(?:job|jobs|viec-lam|tuyen-dung|tin-tuyen-dung)/[^/?#]*\d{4,}", re.I)
 LIST_WORDS = ("bac-ninh", "bac-giang", "bắc ninh")
 ASSET = re.compile(r"\.(?:css|js|png|jpe?g|svg|gif|webp|ico|woff2?)(?:[?#]|$)|//(?:static|cdn|blob-[^./]+)\.|/_next/|/vendor/", re.I)
 JOB_PATH = re.compile(r"""["'](/[a-z0-9\-/]*(?:viec-lam|tuyen-dung|job|tin-tuyen-dung)[a-z0-9\-/._]{0,80})["']""", re.I)
@@ -83,7 +83,7 @@ def check(num: int, name: str, base: str) -> dict:
     det = detail_links(urls)
     res["candidates"] = len(det)
     if not det:  # 상세 링크 모양을 못 맞힐 때 고칠 근거: 같은 곳 링크 앞 5개(주소만)
-        plain = [u for u in urls if not ASSET.search(u)]
+        plain = sorted((u for u in urls if not ASSET.search(u)), key=lambda u: 0 if re.search(r"\d{4,}", u) else 1)  # 번호 붙은 주소 먼저
         res["lines"] = [f"      · 화면 링크 {len(plain)}개(그림·스크립트 뺌), 예: {u.split('//', 1)[-1][:90]}" for u in plain[:5]]
         res["lines"] += [f"      · 페이지 자료 속 공고 주소 모양: {p[:90]}" for p in job_paths(pages[-1])]
         return res

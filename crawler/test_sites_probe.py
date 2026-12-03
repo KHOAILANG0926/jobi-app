@@ -17,4 +17,5 @@ assert s.detail_links(["https://vieclam.net/_next/static/css/6fc6c309ce9c8225.cs
                        "https://123job.vn/vendor/app/build/assets/app-jobs-7a787436.js", "https://vieclam.net/viec-lam/cong-nhan-12345"]) == ["https://vieclam.net/viec-lam/cong-nhan-12345"]
 assert s.job_paths('{"url":"/viec-lam/cong-nhan-san-xuat-123456","logo":"/viec-lam/a.png"}') == ["/viec-lam/cong-nhan-san-xuat-123456"]
 assert v.links("<a href='/tim-viec/x-123456'>a</a>", "https://careerlink.vn") == ["https://careerlink.vn/tim-viec/x-123456"]
+assert s.detail_links(["https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/4123456", "https://www.careerlink.vn/viec-lam/san-xuat-van-hanh-san-xuat/23"]) == ["https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/4123456"]
 print("sites_probe: detail pick, foreign link exclusion, #872 numbering passed")
