@@ -18,6 +18,8 @@ import { appApplyButton } from '../data/applyAction'
 import { useAppApply } from '../account/useAppApply'
 import { buildDetailModel, DETAIL_LABELS, type DetailRow } from './detailModel'
 import DetailRich from './DetailRich'
+import DetailTabs from './DetailTabs'
+import type { JobSection } from '../../data/jobSchema'
 
 // 지도 부품은 웹 것을 그대로 쓴다(허용 목록). 지도 라이브러리가 커서 상세 지도 구역이 보일 때 처음 불러온다.
 const JobVietMap = lazy(() => import('../../components/JobVietMap'))
@@ -82,6 +84,7 @@ export default function DetailScreen() {
   const extraImages = (job.images ?? []).map(jobImagePublicUrl).filter((u): u is string => !!u)
   const hasConditions = model.conditionColumns.flat().length > 0 // PC 전용 행을 뺀 휴대폰 행 기준(웹도 휴대폰에서 그 행만으로 판단)
   const showDescription = model.sections.length > 0 || extraImages.length > 0
+  const presentSections: JobSection[] = [...(hasConditions ? ['conditions' as const] : []), ...(model.recruitRows.length > 0 ? ['recruit' as const] : []), 'location', ...(showDescription ? ['description' as const] : [])]
   // 시안 d5: 위쪽 공유 아이콘 — 기기 공유창(Web Share)이 있으면 그것을, 없으면 주소 복사
   const share = () => { const url = window.location.href; if (navigator.share) { void navigator.share({ title: job.title, url }).catch(() => {}) } else { void navigator.clipboard?.writeText(url) } }
 
@@ -119,6 +122,8 @@ export default function DetailScreen() {
         {model.tags.length > 0 && <p className="app-card__tags">{model.tags.map((t) => <span key={t} className="app-tag">{t}</span>)}</p>}
         <p className="app-dcard__meta">{model.address && <span><MapPin size={13} aria-hidden />{model.address}</span>}<span>Ngày đăng: {model.posted} · Hạn nộp: {model.deadline}</span></p>
       </section>
+
+      <DetailTabs present={presentSections} />
 
       {hasConditions && (
         <section id="app-sec-conditions" className="app-dsec"><h2>{JOB_SECTION_LABELS.conditions}</h2>
