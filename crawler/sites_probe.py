@@ -32,6 +32,17 @@ DEFAULT = (8, 10, 14, 16, 17, 18, 19, 20)
 PER_SITE = 6
 DETAIL = re.compile(r"/[a-z0-9\-]*[a-z][a-z0-9\-]*-?(?:[a-z]?\d{4,})(?:[./?-]|$)|/(?:job|jobs|viec-lam|tuyen-dung|tin-tuyen-dung)/[^/?#]*\d{4,}", re.I)
 LIST_WORDS = ("bac-ninh", "bac-giang", "bắc ninh")
+ASSET = re.compile(r"\.(?:css|js|png|jpe?g|svg|gif|webp|ico|woff2?)(?:[?#]|$)|//(?:static|cdn|blob-[^./]+)\.|/_next/|/vendor/", re.I)
+JOB_PATH = re.compile(r"""["'](/[a-z0-9\-/]*(?:viec-lam|tuyen-dung|job|tin-tuyen-dung)[a-z0-9\-/._]{0,80})["']""", re.I)
+
+
+def job_paths(page: str) -> list[str]:
+    """화면 링크(href)에 없어도 페이지 자료(JSON 등)에 든 공고 주소 모양 — 상세 링크 구조 진단용, 앞 5개."""
+    out = []
+    for m in JOB_PATH.findall(page):
+        if m not in out and not ASSET.search(m):
+            out.append(m)
+    return out[:5]
 
 
 def selected(raw: str) -> list[tuple[int, str, str]]:
@@ -40,7 +51,7 @@ def selected(raw: str) -> list[tuple[int, str, str]]:
 
 
 def detail_links(urls: list[str]) -> list[str]:
-    out = [u for u in urls if DETAIL.search(u) and not re.search(r"/(blog|cam-nang|news|tin-tuc|company|cong-ty|nha-tuyen-dung|employer)/", u, re.I)]
+    out = [u for u in urls if DETAIL.search(u) and not ASSET.search(u) and not re.search(r"/(blog|cam-nang|news|tin-tuc|company|cong-ty|nha-tuyen-dung|employer)/", u, re.I)]
     return sorted(out, key=lambda u: 0 if any(w in u.lower() for w in LIST_WORDS) else 1)
 
 
@@ -59,6 +70,7 @@ def check(num: int, name: str, base: str) -> dict:
     urls = v.links(home, base)
     res["spa"] = len(urls) < 15 and len(v.visible_text(home)) < 1500
     lst = next((u for u in urls if any(w in u.lower() for w in LIST_WORDS)), "")
+    pages = [home]
     if lst:
         time.sleep(random.uniform(2, 4))
         s2, pg = v.get(lst)
@@ -66,11 +78,14 @@ def check(num: int, name: str, base: str) -> dict:
         if v.blocked(s2, pg):
             res["stopped"] = f"목록 접근 제한({s2})"
             return res
+        pages.append(pg)
         urls += [u for u in v.links(pg, base) if u not in urls]
     det = detail_links(urls)
     res["candidates"] = len(det)
     if not det:  # 상세 링크 모양을 못 맞힐 때 고칠 근거: 같은 곳 링크 앞 5개(주소만)
-        res["lines"] = [f"      · 링크 예: {u.split('//', 1)[-1][:90]}" for u in urls[:5]]
+        plain = [u for u in urls if not ASSET.search(u)]
+        res["lines"] = [f"      · 화면 링크 {len(plain)}개(그림·스크립트 뺌), 예: {u.split('//', 1)[-1][:90]}" for u in plain[:5]]
+        res["lines"] += [f"      · 페이지 자료 속 공고 주소 모양: {p[:90]}" for p in job_paths(pages[-1])]
         return res
     lines = []
     for u in det:
