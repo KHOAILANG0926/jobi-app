@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { analyzeCandidates, parseCompanyTexts, companyCollisions, migrationBrandSlugs, registrationSql } from './brand-candidates.mjs'
+import { analyzeBrandRows } from './brand-hall-check.mjs'
 import { pageTitle, locatorLinks, addressCount, logoCandidates, addressSamples } from './brand-verify.mjs'
 import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, isLegacyBrandCategory, brandCategoryFamily, LEGACY_BRAND_CATEGORY_IDS, BRAND_INDUSTRY_LIST } from '../../src/data/brandIndustries.ts'
 
@@ -101,4 +102,14 @@ assert.deepEqual(logoCandidates('<img class="site-logo" src="/img/logo.svg"><img
 assert.deepEqual(addressSamples('<li>12 Lê Lợi, Phường Bến Nghé, Quận 1</li><li>3 Hai Bà Trưng, Phường 6, Quận 3</li>'), ['Phường Bến Nghé, Quận 1', 'Phường 6, Quận 3'], '주소 표본')
 assert.deepEqual(parseCompanyTexts('2026-12-04T01:00:00Z BRANDTXT|Starbucks Hà Nội\nnoise\n2026-12-04T01:00:01Z BRANDTXT|Starbucks Hà Nội\nBRANDTXT|ADTEK'), ['Starbucks Hà Nội', 'ADTEK'], '로그에서 글자 줄만, 중복 제거')
 assert.deepEqual(parseCompanyTexts('["A","B"]'), ['A', 'B'])
+// 6) 운영 브랜드 표 검사 규칙(순수 함수)
+const okB = [{ id: 1, slug: 'a-cafe', category: 'cafe', industry: 'cafe' }, { id: 2, slug: 'pharma-z', category: 'retail', industry: 'pharmacy' }, { id: 3, slug: 'old', category: 'bakery', industry: null }]
+const okA = [{ brand_id: 1, alias: 'A Cafe House' }, { brand_id: 2, alias: 'Pharma Zed' }, { brand_id: 3, alias: 'Old Bakery' }]
+assert.deepEqual(analyzeBrandRows(okB, okA), [], '정상 브랜드 표')
+assert.match(analyzeBrandRows([{ id: 4, slug: 'x', category: 'cafe', industry: 'pharmacy' }], [{ brand_id: 4, alias: 'Xyz Name' }]).join(), /상위 묶음\(retail\)과 다름/, '새 업종의 category는 상위 묶음')
+assert.match(analyzeBrandRows([{ id: 4, slug: 'x', category: 'pharmacy', industry: 'pharmacy' }], [{ brand_id: 4, alias: 'Xyz Name' }]).join(), /기존 7분류가 아님/, 'category는 기존 7분류만')
+assert.match(analyzeBrandRows([{ id: 4, slug: 'x', category: 'retail', industry: 'factory' }], [{ brand_id: 4, alias: 'Xyz Name' }]).join(), /업종 목록에 없음/, '업종 목록 밖')
+assert.match(analyzeBrandRows(okB, [...okA, { brand_id: 2, alias: 'A Cafe House Hà Nội' }]).join(), /이중 매칭/, '다른 브랜드 별칭 포함 관계')
+assert.match(analyzeBrandRows([{ id: 5, slug: 'dup', category: 'cafe', industry: 'cafe' }, { id: 6, slug: 'dup', category: 'cafe', industry: 'cafe' }], [{ brand_id: 5, alias: 'Dup One' }, { brand_id: 6, alias: 'Other Two' }]).join(), /slug 중복/)
+assert.match(analyzeBrandRows([{ id: 7, slug: 'noalias', category: 'cafe', industry: 'cafe' }], []).join(), /별칭 없음/)
 console.log('brand-candidates.test.mjs: 통과')
