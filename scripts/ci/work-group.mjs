@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 export const WAIT_KINDS = ['대표', '검사', '병합', '예약', '외부']
 const ITEM = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/
 const WAIT = new RegExp(`대기[:：]\\s*(${WAIT_KINDS.join('|')})(?:[^#\\n)]*#(\\d+))?`)
-const LINK = /(?:^|\n)\s*(?:Closes|Refs|작업 그룹[:：]?)\s*#(\d+)/gi
+const LINK = /(?:^|\n)\s*(?:[-*]\s+)?(?:Closes|Refs|작업 그룹[:：]?)\s*#(\d+)/gi
 
 /** 이슈 본문 체크리스트 → 항목들. HTML 주석 안의 줄은 무시. */
 export function parseChecklist(body = '') {
@@ -74,9 +74,9 @@ export function overlap(a, b) {
 /** 새 이슈를 큐가 따로 시작해도 되는지. integrate = 본문이 `작업 그룹: #G`로 지목 / block = 같은 목적으로 보이는 그룹이 있음(`작업 그룹: 없음`으로 풀 수 있음) / ok. */
 export function splitDecision(issue, groups) {
   const body = String(issue.body ?? '')
-  const named = body.match(/(?:^|\n)\s*작업 그룹[:：]?\s*#(\d+)/)
+  const named = body.match(/(?:^|\n)\s*(?:[-*]\s+)?작업 그룹[:：]?\s*#(\d+)/)
   if (named && Number(named[1]) !== issue.number) return { action: 'integrate', group: Number(named[1]) }
-  if (/(?:^|\n)\s*작업 그룹[:：]?\s*없음/.test(body)) return { action: 'ok' }
+  if (/(?:^|\n)\s*(?:[-*]\s+)?작업 그룹[:：]?\s*없음/.test(body)) return { action: 'ok' }
   for (const g of groups) {
     if (g.number === issue.number) continue
     const o = overlap(issue.title, g.title)
