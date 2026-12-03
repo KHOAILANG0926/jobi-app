@@ -1,6 +1,5 @@
 {
- "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md 「27업종 확정」). industry = 채용관 업종 선택 영역의 업종(src/data/brandIndustries.ts, 대표 2026-12-04 27업종 + 검토 중 후보 유아용품), category = DB job_brands.category(기존 7분류 — 기존 7분류 업종에서만 값이 있고 새 업종은 null). status: registered(운영 등록·기존 분류와 같은 업종, 재분류 없음) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). holdReason: policy_restricted(기존 정책상 제한 업종) / no_matching_industry(업종 목록에 맞는 업종이 없음 — 임의로 끼워 넣지 않음). 보류됐던 20개 새 업종은 기존 업종 선택 영역에 추가되어 candidate로 진행한다(공고가 있는 업종만 자동 노출). 새 업종 브랜드의 등록 migration(--sql)은 newIndustryRegistration=ready(DB category 칸 비움 허용 변경이 승인·적용된 뒤)일 때만 만든다. verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs",
- "newIndustryRegistration": "pending_db_approval",
+ "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md 「27업종 확정」). industry = 채용관 업종 선택 영역의 업종(src/data/brandIndustries.ts, 대표 2026-12-04 27업종 + 검토 중 후보 유아용품), category = DB job_brands.category(기존 7분류 — 기존 7분류 업종은 업종과 같은 값, 새 업종은 업종 목록의 family 값 = DB 호환용 상위 묶음이며 화면 묶음은 industry). status: registered(운영 등록·기존 분류와 같은 업종, 재분류 없음) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). holdReason: policy_restricted(기존 정책상 제한 업종) / no_matching_industry(업종 목록에 맞는 업종이 없음 — 임의로 끼워 넣지 않음). 보류됐던 20개 새 업종은 기존 업종 선택 영역에 추가되어 candidate로 진행한다(공고가 있는 업종만 자동 노출, DB 구조 변경 없음). 검토 중 후보 업종(유아용품)은 DB 업종 CHECK에 값이 없어 업종 확정·DB 변경 승인 전까지 등록 SQL을 만들지 않는다. verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs",
  "brands": [
   {
    "slug": "jollibee",
@@ -441,7 +440,7 @@
    "slug": "winmart",
    "name": "WinMart",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "WinMart"
    ],
@@ -452,7 +451,7 @@
    "slug": "bach-hoa-xanh",
    "name": "Bách hóa XANH",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Bách hóa XANH",
     "Bach Hoa Xanh"
@@ -464,7 +463,7 @@
    "slug": "co-opmart",
    "name": "Co.opmart",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Co.opmart",
     "Coop Mart"
@@ -476,7 +475,7 @@
    "slug": "co-op-food",
    "name": "Co.op Food",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Co.op Food"
    ],
@@ -487,7 +486,7 @@
    "slug": "lotte-mart",
    "name": "Lotte Mart",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Lotte Mart"
    ],
@@ -498,7 +497,7 @@
    "slug": "aeon",
    "name": "AEON",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "AEON"
    ],
@@ -509,7 +508,7 @@
    "slug": "mm-mega-market",
    "name": "MM Mega Market",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "MM Mega Market"
    ],
@@ -520,7 +519,7 @@
    "slug": "big-c",
    "name": "Big C",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Big C"
    ],
@@ -678,7 +677,7 @@
    "slug": "baskin-robbins",
    "name": "Baskin-Robbins",
    "industry": "dessert",
-   "category": null,
+   "category": "cafe",
    "aliases": [
     "Baskin-Robbins",
     "Baskin Robbins"
@@ -690,7 +689,7 @@
    "slug": "kem-trang-tien",
    "name": "Kem Tràng Tiền",
    "industry": "dessert",
-   "category": null,
+   "category": "cafe",
    "aliases": [
     "Kem Tràng Tiền"
    ],
@@ -701,7 +700,7 @@
    "slug": "mixue",
    "name": "Mixue",
    "industry": "dessert",
-   "category": null,
+   "category": "cafe",
    "aliases": [
     "Mixue"
    ],
@@ -712,7 +711,7 @@
    "slug": "dairy-queen",
    "name": "Dairy Queen",
    "industry": "dessert",
-   "category": null,
+   "category": "cafe",
    "aliases": [
     "Dairy Queen"
    ],
@@ -745,7 +744,7 @@
    "slug": "the-gioi-di-dong",
    "name": "Thế Giới Di Động",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Thế Giới Di Động"
    ],
@@ -756,7 +755,7 @@
    "slug": "dien-may-xanh",
    "name": "Điện Máy Xanh",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Điện Máy Xanh"
    ],
@@ -767,7 +766,7 @@
    "slug": "fpt-shop",
    "name": "FPT Shop",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "FPT Shop"
    ],
@@ -778,7 +777,7 @@
    "slug": "nguyen-kim",
    "name": "Nguyễn Kim",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Nguyễn Kim"
    ],
@@ -789,7 +788,7 @@
    "slug": "mediamart",
    "name": "MediaMart",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "MediaMart",
     "Media Mart"
@@ -801,7 +800,7 @@
    "slug": "vua-nem",
    "name": "Vua Nệm",
    "industry": "furniture",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Vua Nệm"
    ],
@@ -812,7 +811,7 @@
    "slug": "con-cung",
    "name": "Con Cưng",
    "industry": "baby_products",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Con Cưng"
    ],
@@ -823,7 +822,7 @@
    "slug": "bibo-mart",
    "name": "Bibo Mart",
    "industry": "baby_products",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Bibo Mart"
    ],
@@ -834,7 +833,7 @@
    "slug": "uniqlo",
    "name": "Uniqlo",
    "industry": "fashion",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Uniqlo"
    ],
@@ -845,7 +844,7 @@
    "slug": "tokyolife",
    "name": "TokyoLife",
    "industry": "fashion",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "TokyoLife",
     "Tokyo Life"
@@ -857,7 +856,7 @@
    "slug": "canifa",
    "name": "Canifa",
    "industry": "fashion",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Canifa"
    ],
@@ -868,7 +867,7 @@
    "slug": "long-chau",
    "name": "Long Châu",
    "industry": "pharmacy",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Long Châu",
     "Nhà thuốc Long Châu"
@@ -880,7 +879,7 @@
    "slug": "pharmacity",
    "name": "Pharmacity",
    "industry": "pharmacy",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Pharmacity"
    ],
@@ -891,7 +890,7 @@
    "slug": "an-khang",
    "name": "An Khang",
    "industry": "pharmacy",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Nhà thuốc An Khang"
    ],
@@ -902,7 +901,7 @@
    "slug": "giao-hang-nhanh",
    "name": "Giao Hàng Nhanh",
    "industry": "logistics",
-   "category": null,
+   "category": "delivery",
    "aliases": [
     "Giao Hàng Nhanh",
     "GHN Express"
@@ -914,7 +913,7 @@
    "slug": "giao-hang-tiet-kiem",
    "name": "Giao Hàng Tiết Kiệm",
    "industry": "logistics",
-   "category": null,
+   "category": "delivery",
    "aliases": [
     "Giao Hàng Tiết Kiệm",
     "GHTK"
@@ -926,7 +925,7 @@
    "slug": "j-t-express",
    "name": "J&T Express",
    "industry": "logistics",
-   "category": null,
+   "category": "delivery",
    "aliases": [
     "J&T Express"
    ],
@@ -937,7 +936,7 @@
    "slug": "viettel-post",
    "name": "Viettel Post",
    "industry": "logistics",
-   "category": null,
+   "category": "delivery",
    "aliases": [
     "Viettel Post"
    ],
@@ -948,7 +947,7 @@
    "slug": "ninja-van",
    "name": "Ninja Van",
    "industry": "logistics",
-   "category": null,
+   "category": "delivery",
    "aliases": [
     "Ninja Van"
    ],
@@ -959,7 +958,7 @@
    "slug": "best-express",
    "name": "Best Express",
    "industry": "logistics",
-   "category": null,
+   "category": "delivery",
    "aliases": [
     "Best Express"
    ],
@@ -970,7 +969,7 @@
    "slug": "vnpost",
    "name": "VNPost",
    "industry": "logistics",
-   "category": null,
+   "category": "delivery",
    "aliases": [
     "VNPost"
    ],

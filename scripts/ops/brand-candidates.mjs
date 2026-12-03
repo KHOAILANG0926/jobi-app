@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { normalizeViText } from '../../src/lib/jobCoords.ts'
-import { BRAND_INDUSTRIES, brandIndustryById, isLegacyBrandCategory } from '../../src/data/brandIndustries.ts'
+import { BRAND_INDUSTRIES, brandIndustryById, brandCategoryFamily } from '../../src/data/brandIndustries.ts'
 
 /** admin_upsert_brand가 단독 등록을 거부하는 범용 낱말(supabase/migrations/20260910120000_job_brands_master.sql denylist와 같다). */
 export const GENERIC_ALIASES = ['gsm', 'sm', 'coffee', 'cafe', 'food', 'mart', 'group', 'express', 'care', 'plus', 'tech', 'shop', 'store', 'vietnam', 'viet nam', 'jsc', 'tnhh', 'company', 'co', 'ltd', 'co ltd']
@@ -55,7 +55,7 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
     seenName.set(nameKey, b.slug)
     if (!STATUSES.includes(b.status)) errors.push(`${id}: status는 ${STATUSES.join('/')} 중 하나`)
 
-    // 업종(src/data/brandIndustries.ts)이 기준이다. category는 DB job_brands.category(기존 7분류)로, 기존 7분류 업종에서만 값이 있고 새 업종은 비워 둔다.
+    // 업종(src/data/brandIndustries.ts)이 기준이다. category는 DB job_brands.category(기존 7분류)로, 기존 7분류 업종은 업종과 같은 값, 새 업종은 업종 목록의 family(DB 호환용 상위 묶음)다.
     const ind = brandIndustryById(b.industry)
     if (b.industry != null && !ind) errors.push(`${id}: 업종 목록에 없는 업종 ${b.industry}`)
     if (b.status === 'registered') {
@@ -69,7 +69,7 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
     } else {
       if (!ind) errors.push(`${id}: ${b.status}는 업종(industry) 필요`)
       else if (ind.restriction) errors.push(`${id}: ${b.status}인데 제한 업종(${ind.ko}) — held(policy_restricted)로 둔다`)
-      else if (isLegacyBrandCategory(ind.id) ? b.category !== ind.id : b.category != null) errors.push(`${id}: category(${b.category ?? '없음'})는 기존 7분류 업종이면 업종과 같고 새 업종이면 비어야 함(${ind.id})`)
+      else if (b.category !== brandCategoryFamily(ind.id)) errors.push(`${id}: category(${b.category ?? '없음'})는 업종 ${ind.id}의 기존 7분류 값(${brandCategoryFamily(ind.id)})과 같아야 함`)
     }
 
     const aliases = Array.isArray(b.aliases) ? b.aliases : []
@@ -108,9 +108,8 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
   }
 
   const errorSlugs = new Set(errors.map((e) => e.split(':')[0]))
-  // 새 업종(DB category 칸이 비는 브랜드)은 그 DB 변경이 승인·적용된 뒤(newIndustryRegistration=ready)에만 등록 준비로 본다.
-  const newIndustryReady = data.newIndustryRegistration === 'ready'
-  const ready = brands.filter((b) => b.status === 'verified' && !errorSlugs.has(b.slug) && (isLegacyBrandCategory(b.industry) || newIndustryReady))
+  // 검토 중 후보 업종(proposed, 예: 유아용품)은 DB 업종 CHECK에 값이 없어 확정·승인된 DB 변경 전에는 등록 준비로 보지 않는다.
+  const ready = brands.filter((b) => b.status === 'verified' && !errorSlugs.has(b.slug) && !brandIndustryById(b.industry)?.proposed)
   const counts = {}
   for (const b of brands) {
     const k = `${b.status}${b.holdReason ? `(${b.holdReason})` : ''}`
@@ -150,7 +149,7 @@ export function registrationSql(entries) {
   const rows = entries.map((b) => {
     const initial = (b.initial ?? [...b.name.normalize('NFD').replace(/[̀-ͯ]/g, '')][0] ?? 'B').toUpperCase()
     const domain = b.domain ? `'${sq(b.domain)}'` : 'null'
-    return `  ('${sq(b.name)}', '${sq(b.slug)}', ${b.category ? `'${sq(b.category)}'` : 'null'}, '${sq(known.has(b.industry) ? b.industry : b.category)}', ${domain}, '${sq(initial)}', '${sq(b.color)}', true, false, ${b.evidence.branches},\n   '${sq(b.evidence.url)}',\n   '${sq(b.evidence.note ?? '')}', '${sq(b.evidence.verifiedOn)}')`
+    return `  ('${sq(b.name)}', '${sq(b.slug)}', '${sq(b.category)}', '${sq(known.has(b.industry) ? b.industry : b.category)}', ${domain}, '${sq(initial)}', '${sq(b.color)}', true, false, ${b.evidence.branches},\n   '${sq(b.evidence.url)}',\n   '${sq(b.evidence.note ?? '')}', '${sq(b.evidence.verifiedOn)}')`
   })
   const aliasRows = entries.flatMap((b) => b.aliases.map((a, i) => `  ('${sq(b.slug)}', '${sq(a)}', ${i === 0})`))
   return `-- 브랜드 채용관 확대 등록(자동 초안, 공식 출처 지점 3곳 이상 확인분만). apply_logo_to_jobs는 기본 false — 기존 공고 대표 이미지는 바뀌지 않는다.

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useJobs } from '../../context/JobsContext'
 import { useBrands } from '../../context/BrandsContext'
 import { BRAND_CATEGORY_LABELS } from '../../data/brandDirectory'
-import { BRAND_INDUSTRY_LIST, brandIndustryOf, isLegacyBrandCategory, type LegacyBrandCategoryId } from '../../data/brandIndustries'
+import { BRAND_INDUSTRY_LIST, brandIndustryOf, type LegacyBrandCategoryId } from '../../data/brandIndustries'
 import { detectBrandCandidates, type BrandCandidate } from '../../lib/brandCandidates'
 import {
   dismissBrandCandidate,
@@ -12,9 +12,8 @@ import {
   type AdminBrand,
 } from '../../lib/adminOperations'
 
-// 관리자 폼은 아직 DB category(기존 7분류)만 저장한다 — 새 업종 브랜드 등록은 승인된 DB 변경(category 칸 비움 허용) 뒤 같은 목록에 이어 붙인다.
+// 관리자 폼은 DB category(기존 7분류)만 저장한다. 새 업종 브랜드는 category에 상위 묶음(brandIndustries.family)이 들어가고 화면 업종은 industry 칸이다(등록 migration이 채움, 폼은 건드리지 않음).
 const CATEGORY_OPTIONS = BRAND_INDUSTRY_LIST.filter((i) => i.legacy).map((i) => [i.id as LegacyBrandCategoryId, i.vi] as const)
-const NOT_EDITABLE_MESSAGE = 'Thương hiệu thuộc ngành mới chưa sửa được từ màn hình này.'
 
 function slugify(name: string): string {
   return name
@@ -36,6 +35,8 @@ interface FormState {
   color: string
   active: boolean
   featured: boolean
+  /** 수정 중인 브랜드의 화면 업종(읽기 전용, 새 업종은 DB category와 다름) */
+  industryLabel?: string
   aliasesText: string
   clearCandidateKeys?: string[]
 }
@@ -83,17 +84,17 @@ export function AdminBrands() {
   }
 
   function openEditForm(b: AdminBrand) {
-    if (!isLegacyBrandCategory(b.category)) { setError(NOT_EDITABLE_MESSAGE); return }
     setForm({
       id: b.id,
       name: b.name,
       slug: b.slug,
-      category: b.category as LegacyBrandCategoryId,
+      category: b.category,
       domain: b.domain ?? '',
       initial: b.initial,
       color: b.color,
       active: b.active,
       featured: b.featured,
+      industryLabel: b.industry && b.industry !== b.category ? BRAND_CATEGORY_LABELS[b.industry as keyof typeof BRAND_CATEGORY_LABELS] : undefined,
       aliasesText: b.aliases.map((a) => a.alias).join(', '),
     })
   }
@@ -156,10 +157,9 @@ export function AdminBrands() {
   }
 
   async function toggleActive(b: AdminBrand) {
-    if (!isLegacyBrandCategory(b.category)) { setError(NOT_EDITABLE_MESSAGE); return }
     try {
       await upsertBrand({
-        id: b.id, name: b.name, slug: b.slug, category: b.category as LegacyBrandCategoryId, domain: b.domain ?? undefined,
+        id: b.id, name: b.name, slug: b.slug, category: b.category, domain: b.domain ?? undefined,
         initial: b.initial, color: b.color, active: !b.active, featured: b.featured,
         aliases: b.aliases.map((a) => a.alias),
       })
@@ -171,10 +171,9 @@ export function AdminBrands() {
   }
 
   async function toggleFeatured(b: AdminBrand) {
-    if (!isLegacyBrandCategory(b.category)) { setError(NOT_EDITABLE_MESSAGE); return }
     try {
       await upsertBrand({
-        id: b.id, name: b.name, slug: b.slug, category: b.category as LegacyBrandCategoryId, domain: b.domain ?? undefined,
+        id: b.id, name: b.name, slug: b.slug, category: b.category, domain: b.domain ?? undefined,
         initial: b.initial, color: b.color, active: b.active, featured: !b.featured,
         aliases: b.aliases.map((a) => a.alias),
       })
@@ -253,6 +252,7 @@ export function AdminBrands() {
               {CATEGORY_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label></p>
+          {form.industryLabel && <p><small>Ngành hiển thị: <strong>{form.industryLabel}</strong> (không đổi ở đây)</small></p>}
           <p><label>Domain (favicon, optional): <input value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} /></label></p>
           <p><label>Chữ cái đại diện: <input value={form.initial} maxLength={2} onChange={(e) => setForm({ ...form, initial: e.target.value })} /></label></p>
           <p><label>Màu: <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} /></label></p>

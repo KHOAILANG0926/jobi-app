@@ -19,8 +19,8 @@ const old = assembleBrands([mk(1, 'cafe'), mk(2, 'fastfood', 'fastfood'), mk(3, 
 assert.deepEqual(old.map((b) => b.category), ['cafe', 'fastfood', 'delivery'])
 assert.deepEqual(groupBrandsByCategory(withCount(old)).map((g) => g.id), ['fastfood', 'cafe', 'delivery'], '기존 7분류 표시 순서 보존')
 
-// 3) 새 업종 브랜드(category 비어 있고 industry만 있음)는 기존 업종 뒤에 같은 영역으로 묶이고, 브랜드가 없는 업종은 나오지 않는다.
-const mixed = assembleBrands([mk(1, 'cafe'), mk(4, null as never, 'pharmacy'), mk(5, null as never, 'mart'), mk(6, null as never, 'mart')], [al(1), al(4), al(5), al(6)]) as BrandDefinition[]
+// 3) 새 업종 브랜드(category = DB 호환 상위 묶음, 화면 업종 = industry)는 기존 업종 뒤에 같은 영역으로 묶이고, 브랜드가 없는 업종은 나오지 않는다.
+const mixed = assembleBrands([mk(1, 'cafe'), mk(4, 'retail', 'pharmacy'), mk(5, 'retail', 'mart'), mk(6, 'retail', 'mart')], [al(1), al(4), al(5), al(6)]) as BrandDefinition[]
 const groups = groupBrandsByCategory(withCount(mixed))
 assert.deepEqual(groups.map((g) => g.id), ['cafe', 'mart', 'pharmacy'], '새 업종은 기존 7분류 뒤, 대표 번호 순서')
 assert.equal(groups.find((g) => g.id === 'mart')?.brands.length, 2)

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { analyzeCandidates, companyCollisions, migrationBrandSlugs, registrationSql } from './brand-candidates.mjs'
-import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, isLegacyBrandCategory, LEGACY_BRAND_CATEGORY_IDS, BRAND_INDUSTRY_LIST } from '../../src/data/brandIndustries.ts'
+import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, isLegacyBrandCategory, brandCategoryFamily, LEGACY_BRAND_CATEGORY_IDS, BRAND_INDUSTRY_LIST } from '../../src/data/brandIndustries.ts'
 
 const data = JSON.parse(readFileSync('data/brand-candidates.json', 'utf8'))
 const { inserted, allText } = migrationBrandSlugs()
@@ -29,12 +29,15 @@ assert.deepEqual(BRAND_INDUSTRY_LIST.filter((i) => i.restriction).map((i) => i.i
 assert.equal(isLegacyBrandCategory('cafe'), true)
 assert.equal(isLegacyBrandCategory('pharmacy'), false)
 assert.equal(brandIndustryOf({ industry: null, category: 'cafe' }), 'cafe', '업종 칸이 비면 기존 분류와 같은 값')
-assert.equal(brandIndustryOf({ industry: 'pharmacy', category: null }), 'pharmacy')
+assert.equal(brandIndustryOf({ industry: 'pharmacy', category: 'retail' }), 'pharmacy', '새 업종은 업종이 화면 묶음')
 assert.equal(brandIndustryById('retail')?.ko, '일반 소매점')
 const migrationIndustryIds = [...readFileSync('supabase/migrations/20261203140000_brand_industry.sql', 'utf8').match(/industry in \(([\s\S]*?)\)\)/)[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
 assert.deepEqual([...migrationIndustryIds].sort(), confirmed.map((i) => i.id).sort(), 'DB 업종 check 값(현재 적용분) = 확정 27업종(유아용품은 승인된 DB 변경 뒤)')
 assert.ok(real.counts.candidate > 0, '새 업종 후보도 보류 없이 진행')
-assert.equal(data.newIndustryRegistration, 'pending_db_approval', '새 업종 등록은 DB 승인 전까지 대기')
+for (const i of BRAND_INDUSTRY_LIST) assert.ok(brandCategoryFamily(i.id) && LEGACY_BRAND_CATEGORY_IDS.includes(brandCategoryFamily(i.id)), `${i.id} DB 호환 상위 묶음(기존 7분류 값) 있음 — DB 구조 변경 없이 등록`)
+assert.equal(brandCategoryFamily('pharmacy'), 'retail')
+assert.equal(brandCategoryFamily('cafe'), 'cafe')
+assert.equal(brandCategoryFamily('nope'), null)
 for (const b of data.brands.filter((x) => x.status === 'registered' && x.industry)) assert.equal(b.industry, b.category, `${b.slug} 기존 브랜드 재분류 없음`)
 
 const base = () => ({ brands: [] })
@@ -48,15 +51,15 @@ assert.match(errs([mk(), mk({ slug: 'a-cafe', name: 'Other', aliases: ['Other Ca
 assert.match(errs([mk({ status: 'verified' })]), /evidence\.url/, 'verified는 공식 출처 필요')
 assert.match(errs([mk({ status: 'verified', evidence: { url: 'https://x.vn', branches: 2, verifiedOn: '2026-12-04' }, collisionCheckedOn: '2026-12-04', color: '#112233' })]), /지점 3곳/, '지점 3곳 미만 거부')
 assert.match(errs([mk({ status: 'verified', evidence: { url: 'https://x.vn', branches: 3, verifiedOn: '2026-12-04' }, color: '#112233' })]), /충돌 표 확인일/, '충돌 확인 없이 verified 불가')
-assert.match(errs([mk({ industry: 'mart', category: 'retail' })]), /새 업종이면 비어야/, '새 업종은 category를 비워 둠')
-assert.equal(errs([mk({ industry: 'mart', category: null })]), '', '새 업종 후보는 보류 없이 진행')
+assert.match(errs([mk({ industry: 'mart', category: 'cafe' })]), /기존 7분류 값\(retail\)/, '새 업종의 category는 업종 목록의 family')
+assert.equal(errs([mk({ industry: 'mart', category: 'retail' })]), '', '새 업종 후보는 보류 없이 진행')
 assert.match(errs([mk({ status: 'held', industry: null, category: null })]), /holdReason/, '보류는 사유 필요')
 assert.match(errs([mk({ industry: 'finance', category: null })]), /제한 업종/, '제한 업종은 후보로 올리지 않음')
 assert.equal(errs([mk({ industry: 'finance', category: null, status: 'held', holdReason: 'policy_restricted' })]), '', '제한 업종은 보류로 관리')
 assert.match(errs([mk({ industry: 'mart', category: null, status: 'held', holdReason: 'policy_restricted' })]), /제한 업종이 아님/, '제한 사유는 실제 제한 업종에만')
 assert.equal(errs([mk({ industry: null, category: null, status: 'held', holdReason: 'no_matching_industry' })]), '', '맞는 업종이 없으면 임의로 끼워 넣지 않고 보류')
 assert.match(errs([mk({ industry: 'factory' })]), /업종 목록에 없는 업종/, '업종 목록 밖의 업종 거부')
-assert.match(errs([mk({ industry: 'cafe', category: 'retail' })]), /업종과 같고/, '기존 7분류 업종은 category가 업종과 같아야 함')
+assert.match(errs([mk({ industry: 'cafe', category: 'retail' })]), /기존 7분류 값\(cafe\)/, '기존 7분류 업종은 category가 업종과 같아야 함')
 assert.match(errs([mk({ slug: 'old', name: 'Old', status: 'registered', industry: 'pharmacy', category: 'retail', aliases: ['Old'] })]), /재분류하지 않음/, '기존 브랜드는 재분류하지 않음')
 assert.match(errs([{ ...mk(), status: 'registered' }]), /^$|migration/, 'registered 확인은 migration 본문이 있을 때만')
 const warn = analyzeCandidates({ ...base(), brands: [mk({ aliases: ['KFC'] })] }).warnings.join()
@@ -69,12 +72,13 @@ assert.equal(c.overlaps.length, 1, '한 글이 두 브랜드에 맞으면 이중
 assert.equal(c.perAlias.find((p) => p.slug === 'x').count, 2)
 
 // 4) 등록 SQL 초안: 공고 이미지 적용 칸은 건드리지 않고(기본 false), 확인된 항목만 담는다.
-const newInd = { slug: 'pharma-x', name: 'Pharma X', industry: 'pharmacy', category: null, aliases: ['Pharma X'], color: '#112233', status: 'verified',
+const newInd = { slug: 'pharma-x', name: 'Pharma X', industry: 'pharmacy', category: 'retail', aliases: ['Pharma X'], color: '#112233', status: 'verified',
   evidence: { url: 'https://pharmax.vn/', branches: 5, verifiedOn: '2026-12-04' }, collisionCheckedOn: '2026-12-04' }
-assert.equal(analyzeCandidates({ ...base(), brands: [newInd] }).ready.length, 0, '새 업종은 DB 승인 전 등록 준비 아님')
-const approved = analyzeCandidates({ ...base(), newIndustryRegistration: 'ready', brands: [newInd] })
-assert.equal(approved.ready.length, 1, 'DB 변경 적용 뒤에는 등록 준비')
-assert.match(registrationSql(approved.ready), /'pharma-x', null, 'pharmacy'/, '새 업종은 category null + industry로 등록')
+const approved = analyzeCandidates({ ...base(), brands: [newInd] })
+assert.equal(approved.ready.length, 1, '새 업종도 DB 변경 없이 등록 준비(category = 상위 묶음)')
+assert.match(registrationSql(approved.ready), /'pharma-x', 'retail', 'pharmacy'/, '새 업종은 category 상위 묶음 + industry로 등록')
+const baby = { ...newInd, slug: 'baby-x', name: 'Baby X', industry: 'baby_products', aliases: ['Baby X'] }
+assert.equal(analyzeCandidates({ ...base(), brands: [baby] }).ready.length, 0, '검토 중 후보 업종(유아용품)은 DB 업종 CHECK에 값이 생기기 전 등록 준비 아님')
 const ready = { slug: 'new-brand', name: "New 'Brand'", industry: 'cafe', category: 'cafe', aliases: ['New Brand', 'NewBrand'], color: '#112233', domain: 'newbrand.vn', status: 'verified',
   evidence: { url: 'https://newbrand.vn/', branches: 5, verifiedOn: '2026-12-04', note: '공식 지점 5곳' }, collisionCheckedOn: '2026-12-04' }
 assert.equal(analyzeCandidates({ ...base(), brands: [ready] }).ready.length, 1, '확인 끝난 브랜드는 등록 준비')

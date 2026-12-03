@@ -156,8 +156,8 @@ export interface AdminBrand {
   id: number
   name: string
   slug: string
-  /** DB category 칸(기존 7분류 — 새 업종 브랜드는 비어 있을 수 있음, 승인된 DB 변경 뒤). 화면 업종은 industry ?? category */
-  category: LegacyBrandCategoryId | null
+  /** DB category 칸(기존 7분류 — 새 업종 브랜드는 상위 묶음 값). 화면 업종은 industry ?? category */
+  category: LegacyBrandCategoryId
   industry?: string | null
   domain: string | null
   /** 공고 대표 이미지에도 이 브랜드 로고를 쓰는지(읽기 전용 표시 — 켜는 것은 영향 공고 보고 뒤 migration으로, Lee 2026-12-04) */
