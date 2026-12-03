@@ -2,14 +2,18 @@
 // 새 시스템이 아니라 기존 규칙을 한 곳에서 확인하는 도구다: 별칭 규칙(`normalizeViText` 부분 일치 = 화면의 jobMatchesBrand와 같은 계산),
 // 범용 단독 별칭 거부 목록(`admin_upsert_brand`의 denylist), 등록 기준(공식 출처 지점 3곳 이상 — Lee 2026-11-01).
 // 하는 일: ① data/brand-candidates.json 구조·중복·별칭 충돌 점검 ② 공고 회사명 목록(--companies)과 대조해 이중 매칭 표 작성
-// ③ 확인이 끝난(verified) 브랜드만 등록 migration SQL 초안 생성(--sql). DB·운영 접속 없음, 파일을 바꾸지 않는다.
+// ③ 확인이 끝난(verified) 브랜드만 등록 migration SQL 초안 생성(--sql). 업종 판정은 27업종 목록(src/data/brandIndustries.ts) 한 곳. DB·운영 접속 없음, 파일을 바꾸지 않는다.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { normalizeViText } from '../../src/lib/jobCoords.ts'
+import { BRAND_INDUSTRIES, brandIndustryById } from '../../src/data/brandIndustries.ts'
 
 /** admin_upsert_brand가 단독 등록을 거부하는 범용 낱말(supabase/migrations/20260910120000_job_brands_master.sql denylist와 같다). */
 export const GENERIC_ALIASES = ['gsm', 'sm', 'coffee', 'cafe', 'food', 'mart', 'group', 'express', 'care', 'plus', 'tech', 'shop', 'store', 'vietnam', 'viet nam', 'jsc', 'tnhh', 'company', 'co', 'ltd', 'co ltd']
 const STATUSES = ['registered', 'candidate', 'verified', 'held']
+const HOLD_REASONS = ['category_pending', 'policy_restricted', 'no_matching_industry']
+/** 기존 7분류(DB job_brands.category check, 이 작업에서 바꾸지 않음). */
+const CATEGORIES = ['fastfood', 'restaurant', 'cafe', 'bakery', 'convenience', 'retail', 'delivery']
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const norm = (s) => normalizeViText(String(s ?? ''))
@@ -36,8 +40,6 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
   const errors = []
   const warnings = []
   const brands = data.brands ?? []
-  const allowed = new Set(data.allowedCategories ?? [])
-  const pending = data.pendingCategories ?? {}
   const seenSlug = new Map()
   const seenName = new Map()
   const aliasOwners = [] // { brand, alias(원문), key(정규화) }
@@ -53,15 +55,24 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
     seenName.set(nameKey, b.slug)
     if (!STATUSES.includes(b.status)) errors.push(`${id}: status는 ${STATUSES.join('/')} 중 하나`)
 
-    const categoryOk = b.category != null && allowed.has(b.category)
+    // 업종(27업종, src/data/brandIndustries.ts)이 기준이다. category는 지금 화면이 묶는 기존 7분류로, 업종의 displayCategory와 같아야 한다.
+    const ind = brandIndustryById(b.industry)
+    if (b.industry != null && !ind) errors.push(`${id}: 27업종에 없는 업종 ${b.industry}`)
     if (b.status === 'registered') {
-      if (b.category != null && !categoryOk) errors.push(`${id}: registered인데 허용되지 않는 업종 ${b.category}`)
+      if (b.industry != null && b.category != null && b.industry !== b.category) errors.push(`${id}: registered는 재분류하지 않음(업종 ${b.industry} ≠ 기존 분류 ${b.category})`)
+      if (b.category != null && !CATEGORIES.includes(b.category)) errors.push(`${id}: registered인데 허용되지 않는 기존 분류 ${b.category}`)
       if (migrationText != null && !migrationText.includes(`'${b.slug}'`)) errors.push(`${id}: registered인데 migration에 slug가 없음`)
     } else if (b.status === 'held') {
-      if (!b.holdReason) errors.push(`${id}: held는 holdReason 필요`)
-      if (b.holdReason === 'category_pending' && !categoryOk && !(b.category in pending) && !b.industryHint) errors.push(`${id}: category_pending인데 업종(${b.category})·industryHint 모두 없음`)
-    } else if (!categoryOk) {
-      errors.push(`${id}: ${b.status}인데 아직 없는 업종(${b.category ?? '없음'}) — held(category_pending)로 두고 업종 migration 뒤에 올린다`)
+      if (!HOLD_REASONS.includes(b.holdReason)) errors.push(`${id}: held는 holdReason(${HOLD_REASONS.join('/')}) 필요`)
+      else if (b.holdReason === 'no_matching_industry' && b.industry != null) errors.push(`${id}: no_matching_industry인데 업종(${b.industry})이 있음`)
+      else if (b.holdReason === 'category_pending' && (!ind || ind.displayCategory != null || ind.restriction)) errors.push(`${id}: category_pending은 화면 분류가 없는 업종이어야 함(${b.industry ?? '없음'})`)
+      else if (b.holdReason === 'policy_restricted' && !ind?.restriction) errors.push(`${id}: policy_restricted인데 제한 업종이 아님(${b.industry ?? '없음'})`)
+      if (b.category != null) errors.push(`${id}: held는 category를 비워 둠(화면 분류가 정해진 뒤 올린다)`)
+    } else {
+      if (!ind) errors.push(`${id}: ${b.status}는 업종(industry) 필요`)
+      else if (ind.restriction) errors.push(`${id}: ${b.status}인데 제한 업종(${ind.ko}) — held(policy_restricted)로 둔다`)
+      else if (ind.displayCategory == null) errors.push(`${id}: ${b.status}인데 아직 화면 분류가 없는 업종(${ind.ko}) — held(category_pending)로 두고 표시 방식 결정 뒤에 올린다`)
+      else if (b.category !== ind.displayCategory) errors.push(`${id}: category(${b.category ?? '없음'})가 업종 ${ind.id}의 화면 분류(${ind.displayCategory})와 다름`)
     }
 
     const aliases = Array.isArray(b.aliases) ? b.aliases : []
@@ -135,16 +146,17 @@ const sq = (s) => String(s).replace(/'/g, "''")
 
 /** verified 브랜드의 등록 migration 초안. apply_logo_to_jobs는 쓰지 않는다 = 기본 false(공고 대표 이미지는 그대로, 채용관에만 로고). */
 export function registrationSql(entries) {
+  const known = new Set(BRAND_INDUSTRIES.map((i) => i.id))
   if (!entries.length) return ''
   const rows = entries.map((b) => {
     const initial = (b.initial ?? [...b.name.normalize('NFD').replace(/[̀-ͯ]/g, '')][0] ?? 'B').toUpperCase()
     const domain = b.domain ? `'${sq(b.domain)}'` : 'null'
-    return `  ('${sq(b.name)}', '${sq(b.slug)}', '${sq(b.category)}', ${domain}, '${sq(initial)}', '${sq(b.color)}', true, false, ${b.evidence.branches},\n   '${sq(b.evidence.url)}',\n   '${sq(b.evidence.note ?? '')}', '${sq(b.evidence.verifiedOn)}')`
+    return `  ('${sq(b.name)}', '${sq(b.slug)}', '${sq(b.category)}', '${sq(known.has(b.industry) ? b.industry : b.category)}', ${domain}, '${sq(initial)}', '${sq(b.color)}', true, false, ${b.evidence.branches},\n   '${sq(b.evidence.url)}',\n   '${sq(b.evidence.note ?? '')}', '${sq(b.evidence.verifiedOn)}')`
   })
   const aliasRows = entries.flatMap((b) => b.aliases.map((a, i) => `  ('${sq(b.slug)}', '${sq(a)}', ${i === 0})`))
   return `-- 브랜드 채용관 확대 등록(자동 초안, 공식 출처 지점 3곳 이상 확인분만). apply_logo_to_jobs는 기본 false — 기존 공고 대표 이미지는 바뀌지 않는다.
 begin;
-insert into public.job_brands (name, slug, category, domain, initial, color, active, featured, verified_branches, evidence_url, evidence_note, verified_on) values
+insert into public.job_brands (name, slug, category, industry, domain, initial, color, active, featured, verified_branches, evidence_url, evidence_note, verified_on) values
 ${rows.join(',\n')}
 on conflict (slug) do nothing;
 

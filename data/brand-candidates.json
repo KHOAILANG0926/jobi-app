@@ -1,22 +1,10 @@
 {
- "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md §6·§9). status: registered(운영 등록) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs",
- "allowedCategories": [
-  "fastfood",
-  "restaurant",
-  "cafe",
-  "bakery",
-  "convenience",
-  "retail",
-  "delivery"
- ],
- "pendingCategories": {
-  "dessert": "category_pending",
-  "mart": "category_pending"
- },
+ "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md 「27업종 확정」). industry = 27업종(src/data/brandIndustries.ts, 대표 2026-12-04), category = 지금 화면이 묶는 기존 7분류(등록할 수 있는 업종만, 값은 업종 목록의 displayCategory와 같아야 함). status: registered(운영 등록·기존 분류와 같은 업종, 재분류 없음) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). holdReason: category_pending(업종은 있으나 화면에 묶을 기존 분류가 없음 — 대표가 표시 방식을 정한 뒤 해제) / policy_restricted(기존 정책상 제한 업종) / no_matching_industry(27업종에 맞는 업종이 없음 — 임의로 끼워 넣지 않음). verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs",
  "brands": [
   {
    "slug": "jollibee",
    "name": "Jollibee",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "Jollibee"
@@ -26,6 +14,7 @@
   {
    "slug": "mcdonalds",
    "name": "McDonald's",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "McDonald's",
@@ -36,6 +25,7 @@
   {
    "slug": "pizza-hut",
    "name": "Pizza Hut",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "Pizza Hut"
@@ -45,6 +35,7 @@
   {
    "slug": "americano-coffee",
    "name": "Americano Coffee",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Americano Coffee"
@@ -54,6 +45,7 @@
   {
    "slug": "the-orange-coffee",
    "name": "The Orange Coffee",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Orange Coffee"
@@ -63,6 +55,7 @@
   {
    "slug": "tamba-coffee",
    "name": "Tamba Coffee",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Tamba Coffee"
@@ -72,6 +65,7 @@
   {
    "slug": "seven-coffee",
    "name": "Seven Coffee",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Seven Coffee"
@@ -81,6 +75,7 @@
   {
    "slug": "trung-nguyen-e-coffee",
    "name": "Trung Nguyên E-Coffee",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Trung Nguyên E Coffee",
@@ -91,6 +86,7 @@
   {
    "slug": "breadtalk",
    "name": "BreadTalk",
+   "industry": "bakery",
    "category": "bakery",
    "aliases": [
     "Breadtalk"
@@ -100,6 +96,7 @@
   {
    "slug": "gs25",
    "name": "GS25",
+   "industry": "convenience",
    "category": "convenience",
    "aliases": [
     "GS25",
@@ -111,6 +108,7 @@
   {
    "slug": "spx-express",
    "name": "SPX Express",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Spx Express",
@@ -121,6 +119,7 @@
   {
    "slug": "xanh-sm-gsm",
    "name": "Xanh SM (GSM)",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Xanh Và Thông Minh GSM"
@@ -130,6 +129,7 @@
   {
    "slug": "shopee",
    "name": "Shopee",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Shopee"
@@ -139,6 +139,7 @@
   {
    "slug": "highlands-coffee",
    "name": "Highlands Coffee",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Highlands Coffee"
@@ -148,6 +149,7 @@
   {
    "slug": "trung-nguyen-legend",
    "name": "Trung Nguyên Legend",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Trung Nguyên Legend"
@@ -157,6 +159,7 @@
   {
    "slug": "wallace",
    "name": "Wallace",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "Wallace"
@@ -166,6 +169,7 @@
   {
    "slug": "joythai",
    "name": "JoyThai",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Joy Thái",
@@ -184,6 +188,7 @@
   {
    "slug": "phuc-long",
    "name": "Phúc Long",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Phúc Long",
@@ -195,6 +200,7 @@
   {
    "slug": "the-coffee-house",
    "name": "The Coffee House",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "The Coffee House"
@@ -205,6 +211,7 @@
   {
    "slug": "cong-ca-phe",
    "name": "Cộng Cà Phê",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Cộng Cà Phê",
@@ -216,6 +223,7 @@
   {
    "slug": "starbucks",
    "name": "Starbucks",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Starbucks"
@@ -226,6 +234,7 @@
   {
    "slug": "katinat",
    "name": "Katinat",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Katinat"
@@ -236,6 +245,7 @@
   {
    "slug": "gong-cha",
    "name": "Gong Cha",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Gong Cha",
@@ -247,6 +257,7 @@
   {
    "slug": "koi-the",
    "name": "KOI Thé",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "KOI Thé",
@@ -258,6 +269,7 @@
   {
    "slug": "tocotoco",
    "name": "Tocotoco",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Tocotoco",
@@ -269,6 +281,7 @@
   {
    "slug": "passio-coffee",
    "name": "Passio Coffee",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Passio Coffee"
@@ -279,6 +292,7 @@
   {
    "slug": "phe-la",
    "name": "Phê La",
+   "industry": "cafe",
    "category": "cafe",
    "aliases": [
     "Phê La"
@@ -289,6 +303,7 @@
   {
    "slug": "kfc",
    "name": "KFC",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "KFC"
@@ -299,6 +314,7 @@
   {
    "slug": "lotteria",
    "name": "Lotteria",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "Lotteria"
@@ -309,6 +325,7 @@
   {
    "slug": "burger-king",
    "name": "Burger King",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "Burger King"
@@ -319,6 +336,7 @@
   {
    "slug": "domino-s",
    "name": "Domino's",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "Domino's",
@@ -331,6 +349,7 @@
   {
    "slug": "the-pizza-company",
    "name": "The Pizza Company",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "The Pizza Company"
@@ -341,6 +360,7 @@
   {
    "slug": "texas-chicken",
    "name": "Texas Chicken",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "Texas Chicken"
@@ -351,6 +371,7 @@
   {
    "slug": "popeyes",
    "name": "Popeyes",
+   "industry": "fastfood",
    "category": "fastfood",
    "aliases": [
     "Popeyes"
@@ -361,6 +382,7 @@
   {
    "slug": "circle-k",
    "name": "Circle K",
+   "industry": "convenience",
    "category": "convenience",
    "aliases": [
     "Circle K"
@@ -371,6 +393,7 @@
   {
    "slug": "7-eleven",
    "name": "7-Eleven",
+   "industry": "convenience",
    "category": "convenience",
    "aliases": [
     "7-Eleven",
@@ -382,6 +405,7 @@
   {
    "slug": "familymart",
    "name": "FamilyMart",
+   "industry": "convenience",
    "category": "convenience",
    "aliases": [
     "FamilyMart",
@@ -393,6 +417,7 @@
   {
    "slug": "ministop",
    "name": "Ministop",
+   "industry": "convenience",
    "category": "convenience",
    "aliases": [
     "Ministop"
@@ -403,6 +428,7 @@
   {
    "slug": "b-s-mart",
    "name": "B's Mart",
+   "industry": "convenience",
    "category": "convenience",
    "aliases": [
     "B's Mart"
@@ -413,7 +439,8 @@
   {
    "slug": "winmart",
    "name": "WinMart",
-   "category": "mart",
+   "industry": "mart",
+   "category": null,
    "aliases": [
     "WinMart"
    ],
@@ -424,7 +451,8 @@
   {
    "slug": "bach-hoa-xanh",
    "name": "Bách hóa XANH",
-   "category": "mart",
+   "industry": "mart",
+   "category": null,
    "aliases": [
     "Bách hóa XANH",
     "Bach Hoa Xanh"
@@ -436,7 +464,8 @@
   {
    "slug": "co-opmart",
    "name": "Co.opmart",
-   "category": "mart",
+   "industry": "mart",
+   "category": null,
    "aliases": [
     "Co.opmart",
     "Coop Mart"
@@ -448,7 +477,8 @@
   {
    "slug": "co-op-food",
    "name": "Co.op Food",
-   "category": "mart",
+   "industry": "mart",
+   "category": null,
    "aliases": [
     "Co.op Food"
    ],
@@ -459,7 +489,8 @@
   {
    "slug": "lotte-mart",
    "name": "Lotte Mart",
-   "category": "mart",
+   "industry": "mart",
+   "category": null,
    "aliases": [
     "Lotte Mart"
    ],
@@ -470,7 +501,8 @@
   {
    "slug": "aeon",
    "name": "AEON",
-   "category": "mart",
+   "industry": "mart",
+   "category": null,
    "aliases": [
     "AEON"
    ],
@@ -481,7 +513,8 @@
   {
    "slug": "mm-mega-market",
    "name": "MM Mega Market",
-   "category": "mart",
+   "industry": "mart",
+   "category": null,
    "aliases": [
     "MM Mega Market"
    ],
@@ -492,7 +525,8 @@
   {
    "slug": "big-c",
    "name": "Big C",
-   "category": "mart",
+   "industry": "mart",
+   "category": null,
    "aliases": [
     "Big C"
    ],
@@ -503,6 +537,7 @@
   {
    "slug": "gogi-house",
    "name": "Gogi House",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Gogi House"
@@ -513,6 +548,7 @@
   {
    "slug": "kichi-kichi",
    "name": "Kichi-Kichi",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Kichi-Kichi",
@@ -524,6 +560,7 @@
   {
    "slug": "sumo-bbq",
    "name": "Sumo BBQ",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Sumo BBQ"
@@ -534,6 +571,7 @@
   {
    "slug": "manwah",
    "name": "Manwah",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Manwah"
@@ -544,6 +582,7 @@
   {
    "slug": "hotpot-story",
    "name": "Hotpot Story",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Hotpot Story"
@@ -554,6 +593,7 @@
   {
    "slug": "pizza-4p-s",
    "name": "Pizza 4P's",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Pizza 4P's",
@@ -565,6 +605,7 @@
   {
    "slug": "pho-24",
    "name": "Phở 24",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Phở 24",
@@ -576,6 +617,7 @@
   {
    "slug": "mi-cay-sasin",
    "name": "Mì Cay Sasin",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Mì Cay Sasin",
@@ -587,6 +629,7 @@
   {
    "slug": "com-tam-cali",
    "name": "Cơm Tấm Cali",
+   "industry": "restaurant",
    "category": "restaurant",
    "aliases": [
     "Cơm Tấm Cali"
@@ -597,6 +640,7 @@
   {
    "slug": "tous-les-jours",
    "name": "Tous Les Jours",
+   "industry": "bakery",
    "category": "bakery",
    "aliases": [
     "Tous Les Jours"
@@ -607,6 +651,7 @@
   {
    "slug": "paris-baguette",
    "name": "Paris Baguette",
+   "industry": "bakery",
    "category": "bakery",
    "aliases": [
     "Paris Baguette"
@@ -617,6 +662,7 @@
   {
    "slug": "abc-bakery",
    "name": "ABC Bakery",
+   "industry": "bakery",
    "category": "bakery",
    "aliases": [
     "ABC Bakery"
@@ -627,6 +673,7 @@
   {
    "slug": "kinh-do-bakery",
    "name": "Kinh Đô Bakery",
+   "industry": "bakery",
    "category": "bakery",
    "aliases": [
     "Kinh Đô Bakery"
@@ -637,7 +684,8 @@
   {
    "slug": "baskin-robbins",
    "name": "Baskin-Robbins",
-   "category": "dessert",
+   "industry": "dessert",
+   "category": null,
    "aliases": [
     "Baskin-Robbins",
     "Baskin Robbins"
@@ -649,7 +697,8 @@
   {
    "slug": "kem-trang-tien",
    "name": "Kem Tràng Tiền",
-   "category": "dessert",
+   "industry": "dessert",
+   "category": null,
    "aliases": [
     "Kem Tràng Tiền"
    ],
@@ -660,7 +709,8 @@
   {
    "slug": "mixue",
    "name": "Mixue",
-   "category": "dessert",
+   "industry": "dessert",
+   "category": null,
    "aliases": [
     "Mixue"
    ],
@@ -671,7 +721,8 @@
   {
    "slug": "dairy-queen",
    "name": "Dairy Queen",
-   "category": "dessert",
+   "industry": "dessert",
+   "category": null,
    "aliases": [
     "Dairy Queen"
    ],
@@ -682,6 +733,7 @@
   {
    "slug": "miniso",
    "name": "Miniso",
+   "industry": "retail",
    "category": "retail",
    "aliases": [
     "Miniso"
@@ -692,6 +744,7 @@
   {
    "slug": "daiso",
    "name": "Daiso",
+   "industry": "retail",
    "category": "retail",
    "aliases": [
     "Daiso"
@@ -702,54 +755,55 @@
   {
    "slug": "the-gioi-di-dong",
    "name": "Thế Giới Di Động",
+   "industry": "electronics",
    "category": null,
    "aliases": [
     "Thế Giới Di Động"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "phone_store"
+   "holdReason": "category_pending"
   },
   {
    "slug": "dien-may-xanh",
    "name": "Điện Máy Xanh",
+   "industry": "electronics",
    "category": null,
    "aliases": [
     "Điện Máy Xanh"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "appliances"
+   "holdReason": "category_pending"
   },
   {
    "slug": "fpt-shop",
    "name": "FPT Shop",
+   "industry": "electronics",
    "category": null,
    "aliases": [
     "FPT Shop"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "phone_store"
+   "holdReason": "category_pending"
   },
   {
    "slug": "nguyen-kim",
    "name": "Nguyễn Kim",
+   "industry": "electronics",
    "category": null,
    "aliases": [
     "Nguyễn Kim"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "appliances"
+   "holdReason": "category_pending"
   },
   {
    "slug": "mediamart",
    "name": "MediaMart",
+   "industry": "electronics",
    "category": null,
    "aliases": [
     "MediaMart",
@@ -757,60 +811,60 @@
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "appliances"
+   "holdReason": "category_pending"
   },
   {
    "slug": "vua-nem",
    "name": "Vua Nệm",
+   "industry": "furniture",
    "category": null,
    "aliases": [
     "Vua Nệm"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "furniture_store"
+   "holdReason": "category_pending"
   },
   {
    "slug": "con-cung",
    "name": "Con Cưng",
+   "industry": null,
    "category": null,
    "aliases": [
     "Con Cưng"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "baby_store"
+   "holdReason": "no_matching_industry"
   },
   {
    "slug": "bibo-mart",
    "name": "Bibo Mart",
+   "industry": null,
    "category": null,
    "aliases": [
     "Bibo Mart"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "baby_store"
+   "holdReason": "no_matching_industry"
   },
   {
    "slug": "uniqlo",
    "name": "Uniqlo",
+   "industry": "fashion",
    "category": null,
    "aliases": [
     "Uniqlo"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "fashion_store"
+   "holdReason": "category_pending"
   },
   {
    "slug": "tokyolife",
    "name": "TokyoLife",
+   "industry": "fashion",
    "category": null,
    "aliases": [
     "TokyoLife",
@@ -818,24 +872,24 @@
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "fashion_store"
+   "holdReason": "category_pending"
   },
   {
    "slug": "canifa",
    "name": "Canifa",
+   "industry": "fashion",
    "category": null,
    "aliases": [
     "Canifa"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "fashion_store"
+   "holdReason": "category_pending"
   },
   {
    "slug": "long-chau",
    "name": "Long Châu",
+   "industry": "pharmacy",
    "category": null,
    "aliases": [
     "Long Châu",
@@ -843,36 +897,36 @@
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "pharmacy"
+   "holdReason": "category_pending"
   },
   {
    "slug": "pharmacity",
    "name": "Pharmacity",
+   "industry": "pharmacy",
    "category": null,
    "aliases": [
     "Pharmacity"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "pharmacy"
+   "holdReason": "category_pending"
   },
   {
    "slug": "an-khang",
    "name": "An Khang",
+   "industry": "pharmacy",
    "category": null,
    "aliases": [
     "Nhà thuốc An Khang"
    ],
    "priority": "P6",
    "status": "held",
-   "holdReason": "category_pending",
-   "industryHint": "pharmacy"
+   "holdReason": "category_pending"
   },
   {
    "slug": "giao-hang-nhanh",
    "name": "Giao Hàng Nhanh",
+   "industry": "logistics",
    "category": "delivery",
    "aliases": [
     "Giao Hàng Nhanh",
@@ -884,6 +938,7 @@
   {
    "slug": "giao-hang-tiet-kiem",
    "name": "Giao Hàng Tiết Kiệm",
+   "industry": "logistics",
    "category": "delivery",
    "aliases": [
     "Giao Hàng Tiết Kiệm",
@@ -895,6 +950,7 @@
   {
    "slug": "j-t-express",
    "name": "J&T Express",
+   "industry": "logistics",
    "category": "delivery",
    "aliases": [
     "J&T Express"
@@ -905,6 +961,7 @@
   {
    "slug": "viettel-post",
    "name": "Viettel Post",
+   "industry": "logistics",
    "category": "delivery",
    "aliases": [
     "Viettel Post"
@@ -915,6 +972,7 @@
   {
    "slug": "ninja-van",
    "name": "Ninja Van",
+   "industry": "logistics",
    "category": "delivery",
    "aliases": [
     "Ninja Van"
@@ -925,6 +983,7 @@
   {
    "slug": "best-express",
    "name": "Best Express",
+   "industry": "logistics",
    "category": "delivery",
    "aliases": [
     "Best Express"
@@ -935,6 +994,7 @@
   {
    "slug": "vnpost",
    "name": "VNPost",
+   "industry": "logistics",
    "category": "delivery",
    "aliases": [
     "VNPost"
@@ -945,6 +1005,7 @@
   {
    "slug": "grab",
    "name": "Grab",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Grab"
@@ -955,6 +1016,7 @@
   {
    "slug": "be-group",
    "name": "Be Group",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Be Group"
@@ -965,6 +1027,7 @@
   {
    "slug": "gojek",
    "name": "Gojek",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Gojek"
@@ -975,6 +1038,7 @@
   {
    "slug": "lalamove",
    "name": "Lalamove",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Lalamove"
@@ -985,6 +1049,7 @@
   {
    "slug": "ahamove",
    "name": "Ahamove",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Ahamove"
@@ -995,6 +1060,7 @@
   {
    "slug": "coupang",
    "name": "Coupang",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Coupang"
@@ -1005,6 +1071,7 @@
   {
    "slug": "lazada",
    "name": "Lazada",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Lazada"
@@ -1015,6 +1082,7 @@
   {
    "slug": "tiki",
    "name": "Tiki",
+   "industry": "delivery",
    "category": "delivery",
    "aliases": [
     "Tiki"
