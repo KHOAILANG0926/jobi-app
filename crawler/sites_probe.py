@@ -1,8 +1,10 @@
 """
-수집원 후보 8곳 읽기 점검 — 대표 지정 20개 목록(#872 댓글 7361941744)의 8·10·14·16·17·18·19·20번. DB 저장 없음(Lee 2026-12-03).
+수집원 후보 읽기 점검 — 대표 지정 20개 목록(#872 댓글 7361941744) 중 전용 시험이 없는 곳. DB 저장 없음(Lee 2026-12-03).
+기본은 8·10·14·16·17·18·19·20번, PROBE_URLS에 번호를 쉼표로 주면 그 번호만(예: "2,6,7,11,12,15") — 워크플로 입력 칸을 새로 만들지 않고 기존 urls 칸을 씀.
 Việc Làm Nhà Máy 시험(vieclamnhamay_probe, #1345·#1348)과 같은 방식·같은 판정 함수를 그대로 쓴다: 로그인·키 없음, 곳마다 요청 최대 6번(첫 화면 1 +
 박닌·박장 목록 1 + 상세 4), 2~4초 간격, 차단 문구·403·429면 그 곳만 멈추고 다음 곳으로. 출력은 요약만(번호 끝 3자리, 사이트 첫 화면 번호=대표 번호로 제외).
 """
+import os
 import random
 import re
 import sys
@@ -11,18 +13,30 @@ import time
 import vieclamnhamay_probe as v
 
 SITES = [  # (번호, 이름, 첫 화면) — #872 원본 번호·이름 그대로
+    (2, "Vieclam.net", "https://vieclam.net"),
+    (6, "Hoteljob", "https://hoteljob.vn"),
+    (7, "123job", "https://123job.vn"),
     (8, "Timviec365", "https://timviec365.vn"),
     (10, "JobsGO", "https://jobsgo.vn"),
+    (11, "TopCV", "https://www.topcv.vn"),
+    (12, "CareerViet", "https://careerviet.vn"),
     (14, "JobStreet", "https://www.jobstreet.vn"),
+    (15, "Indeed Vietnam", "https://vn.indeed.com"),
     (16, "Glints", "https://glints.com/vn"),
     (17, "CareerLink", "https://www.careerlink.vn"),
     (18, "Ybox", "https://ybox.vn"),
     (19, "TopDev", "https://topdev.vn"),
     (20, "ITviec", "https://itviec.com"),
 ]
+DEFAULT = (8, 10, 14, 16, 17, 18, 19, 20)
 PER_SITE = 6
 DETAIL = re.compile(r"/[a-z0-9\-]*[a-z][a-z0-9\-]*-?(?:[a-z]?\d{4,})(?:[./?-]|$)|/(?:job|jobs|viec-lam|tuyen-dung|tin-tuyen-dung)/[^/?#]*\d{4,}", re.I)
 LIST_WORDS = ("bac-ninh", "bac-giang", "bắc ninh")
+
+
+def selected(raw: str) -> list[tuple[int, str, str]]:
+    nums = {int(x) for x in re.findall(r"\d+", raw or "")} or set(DEFAULT)
+    return [x for x in SITES if x[0] in nums]
 
 
 def detail_links(urls: list[str]) -> list[str]:
@@ -70,13 +84,13 @@ def check(num: int, name: str, base: str) -> dict:
         own = sorted((set(c["phones"]) | set(c["tel_links"])) - site)
         res["details"] += 1
         res["own"] += 1 if (own or c["zalo_links"]) and not c["masked"] else 0
-        lines.append(f"      - {c['title'][:70]} | 마감 {c['deadline'][:30]} | 업체 번호 {own} | Zalo {c['zalo_links']} | 가린 번호 {c['masked']} | 로그인 유도 {c['login_hint']}")
+        lines.append(f"      - {u.split('//', 1)[-1][:90]} | {c['title'][:70]} | 마감 {c['deadline'][:30]} | 업체 번호 {own} | Zalo {c['zalo_links']} | 가린 번호 {c['masked']} | 로그인 유도 {c['login_hint']}")
     res["lines"] = lines
     return res
 
 
 def main() -> int:
-    for num, name, base in SITES:
+    for num, name, base in selected(os.environ.get("PROBE_URLS", "")):
         try:
             r = check(num, name, base)
         except Exception as exc:  # noqa: BLE001 — 한 곳이 실패해도 다음 곳 계속
