@@ -37,3 +37,31 @@ def remember_seen_hrefs(path: str, hrefs: list[str], today: date | None = None) 
     with open(path, "w", encoding="utf-8") as f:
         f.writelines(old)
         f.writelines(f"{today.isoformat()}\t{h}\n" for h in hrefs if h)
+
+
+DAILY_CAP = 20  # 하루 상세 열람 상한 — 수집원 전체 합산(Lee 2026-12-03 "수집원 전체 합산 기준")
+STATE_DIR = "~/jobi-crawler-state"  # VPS 상태 폴더(수집원마다 <이름>/seen_hrefs.tsv — vieclam24h·sites)
+
+
+def opened_today(state_dir: str = STATE_DIR, today: date | None = None, only: str = "") -> int:
+    """오늘 날짜로 기록된 '본 공고' 줄 수 = 오늘 연 상세 수. 상태 파일 모든 수집원 합(only를 주면 그 폴더만).
+    새 장부를 만들지 않고 이미 쓰는 상태 파일을 그대로 센다."""
+    import glob
+    today = (today or date.today()).isoformat()
+    base = os.path.expanduser(state_dir)
+    paths = [os.path.join(base, only, "seen_hrefs.tsv")] if only else glob.glob(os.path.join(base, "*", "seen_hrefs.tsv"))
+    n = 0
+    for path in paths:
+        try:
+            n += sum(1 for line in open(path, encoding="utf-8") if line.startswith(today + "\t"))
+        except FileNotFoundError:
+            continue
+    return n
+
+
+def daily_allowance(group: str, share: int, state_dir: str = STATE_DIR, today: date | None = None) -> int:
+    """이 수집원 묶음이 오늘 더 열 수 있는 상세 수 = min(묶음 몫 - 묶음이 오늘 연 수, 전체 상한 - 전체가 오늘 연 수).
+    한 수집원 묶음이 하루 전체를 다 쓰지 못하게 몫(share)을 둔다."""
+    mine = opened_today(state_dir, today, only=group)
+    total = opened_today(state_dir, today)
+    return max(0, min(share - mine, DAILY_CAP - total))

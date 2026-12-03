@@ -371,7 +371,10 @@ def fresh(urls: list[str]) -> list[str]:
         return urls
     import seen_state
     seen = seen_state.load_seen_hrefs(path)
-    return [u for u in urls if u not in seen]
+    out = [u for u in urls if u not in seen]
+    if len(out) < len(urls):
+        print(f"   · 이미 본 공고 {len(urls) - len(out)}건 거름(최근 {seen_state.SEEN_DAYS}일 상태 파일)")
+    return out
 
 
 def remember(urls: list[str]) -> None:
@@ -410,13 +413,30 @@ def payload(url: str) -> int:
     return 0
 
 
+SITES_SHARE = 10  # 정기 운영 때 새 수집원 묶음의 하루 몫(전체 20건 중) — vieclam24h가 나머지. 대표 결정으로 바꿈(#1173)
+
+
 def main(raw: str = "") -> int:
     if raw.strip().startswith("payload"):
         return payload(raw.strip()[7:].strip())
-    for num in selected(raw):
-        budget = min(BUDGET[num], TOTAL_DETAILS - FETCHED)
+    limit = TOTAL_DETAILS
+    if raw.strip().startswith("seen"):  # 정기 운영 모드: 이미 본 공고 거르기 + 수집원 전체 합산 하루 상한(상태 파일)
+        import seen_state
+        os.environ.setdefault("CRAWL_SEEN_FILE", f"{seen_state.STATE_DIR}/sites/seen_hrefs.tsv")
+        raw = raw.strip()[4:]
+        m = re.search(r"share=(\d+)", raw)  # 몫을 그 실행만 바꿈(시험용, 전체 상한 20은 그대로)
+        share = int(m.group(1)) if m else SITES_SHARE
+        raw = re.sub(r"share=\d+", "", raw)
+        limit = seen_state.daily_allowance("sites", share)
+        print(f"== 오늘 연 상세: 전체 {seen_state.opened_today()}/{seen_state.DAILY_CAP} · 새 수집원 {seen_state.opened_today(only='sites')}/{share} → 이번 실행 최대 {limit}건")
+    order = selected(raw)
+    if os.environ.get("CRAWL_SEEN_FILE") and len(order) > 1:  # 정기 운영: 날마다 시작 수집원을 돌려 앞 수집원이 몫을 독점하지 않게
+        k = datetime.date.today().toordinal() % len(order)
+        order = order[k:] + order[:k]
+    for num in order:
+        budget = min(BUDGET[num], limit - FETCHED)
         if budget <= 0:
-            print(f"== {num}. {NAMES[num]} | 건너뜀: 이번 실행 상세 상한 {TOTAL_DETAILS}건 도달")
+            print(f"== {num}. {NAMES[num]} | 건너뜀: 상세 상한 {limit}건 도달")
             continue
         try:
             if num in HTML_SITES:
@@ -426,7 +446,7 @@ def main(raw: str = "") -> int:
             else:
                 rows = run_muaban(budget) if num == 3 else run_chotot(budget)
             got = sum(1 for line, _ in rows if " | 회사 " in line)
-            print(f"== {num}. {NAMES[num]} | 추출 공고 {got}건 | 업체 연락처 있음 {sum(1 for _, c in rows if c)}건 | 이번 실행 연 상세 누계 {FETCHED}/{TOTAL_DETAILS}")
+            print(f"== {num}. {NAMES[num]} | 추출 공고 {got}건 | 업체 연락처 있음 {sum(1 for _, c in rows if c)}건 | 이번 실행 연 상세 누계 {FETCHED}/{limit}")
             for line, _ in rows:
                 print(line)
         except Exception as exc:  # noqa: BLE001 — 한 곳이 실패해도 다음 곳 계속

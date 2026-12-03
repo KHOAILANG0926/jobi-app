@@ -71,3 +71,17 @@ assert x.fresh(["https://a/1", "https://a/3"]) == ["https://a/3"] and "https://a
 del os.environ["CRAWL_SEEN_FILE"]
 assert x.fresh(["https://a/1"]) == ["https://a/1"]  # 읽기 시험(상태 파일 없음)은 그대로
 print("payload_save batch + seen_state passed")
+
+# 수집원 전체 합산 하루 상한(상태 파일 오늘 줄 수) + 새 수집원 몫
+from datetime import date
+d = Path(tempfile.mkdtemp())
+(d / "vieclam24h").mkdir(); (d / "sites").mkdir()
+t = date.today().isoformat()
+(d / "vieclam24h" / "seen_hrefs.tsv").write_text("".join(f"{t}\thttps://v/{i}\n" for i in range(8)) + "2020-01-01\thttps://old\n", encoding="utf-8")
+(d / "sites" / "seen_hrefs.tsv").write_text("".join(f"{t}\thttps://s/{i}\n" for i in range(3)), encoding="utf-8")
+assert seen_state.opened_today(str(d)) == 11 and seen_state.opened_today(str(d), only="sites") == 3
+assert seen_state.daily_allowance("sites", 10, str(d)) == 7  # 몫 10-3
+assert seen_state.daily_allowance("sites", 14, str(d)) == 9  # 전체 20-11
+(d / "vieclam24h" / "seen_hrefs.tsv").write_text("".join(f"{t}\thttps://v/{i}\n" for i in range(20)), encoding="utf-8")
+assert seen_state.daily_allowance("sites", 10, str(d)) == 0  # 전체 상한 다 씀
+print("daily cap (all sources) passed")
