@@ -1,4 +1,4 @@
-name: 수집원 읽기 시험 — Chợ Tốt·Muaban·Việc Làm Nhà Máy·후보 8곳 (저장 없음)
+name: 수집원 읽기 시험 — Chợ Tốt·Muaban·Việc Làm Nhà Máy·후보 8곳 (읽기는 저장 없음, 단건 저장은 대표 승인 실행)
 
 # Lee 2026-11-06 "2번(Chợ Tốt) 먼저 하자": 수집기를 만들기 전에 VPS에서 로그인 없이
 # 박닌 목록·상세·전화번호를 읽을 수 있는지만 본다. DB 저장 없음, 키 사용 없음, 정기 실행 없음(수동만).
@@ -16,9 +16,20 @@ on:
         type: string
         required: false
         default: ''
+      save_run_id:
+        description: '단건 저장(Lee 2026-12-03 A안, 대표 승인 필요): urls="extract payload <공고 주소>"로 만든 실행 번호. 넣으면 VPS 접속 없이 GitHub 서버가 그 1건을 공통 등록 입구로 저장'
+        type: string
+        required: false
+        default: ''
+      publish:
+        description: '단건 저장 방식: 끄면 관리자 숨김 저장(체크리스트 19 저장 검증), 켜면 일반 등록(20, 공개 여부는 DB 공개 게이트)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
+  actions: read  # 단건 저장: 보관 결과를 만든 실행 확인·받기(verify-artifact-run.sh)
 
 concurrency:
   group: crawl-chotot-probe
@@ -27,6 +38,7 @@ concurrency:
 jobs:
   probe:
     # 베트남 IP(AZDIGI VPS)에서 실제 수집과 같은 조건으로 확인.
+    if: inputs.save_run_id == ''
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 25  # sites(8곳 × 최대 6요청)는 오래 걸릴 수 있음
     steps:
@@ -36,4 +48,55 @@ jobs:
         env:
           PROBE_SOURCE: ${{ inputs.source }}
           PROBE_URLS: ${{ inputs.urls }}
+          PAYLOAD_OUT: ${{ github.workspace }}/ingest_payload.json  # sites "extract payload <주소>"만 이 파일을 씀(등록 입구 값 1건)
         run: python3 -u "${PROBE_SOURCE}_probe.py"
+      - name: 단건 등록 입구 값 보관(payload 실행만, 저장은 아래 save 잡)
+        if: hashFiles('ingest_payload.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ingest-payload
+          path: ingest_payload.json
+          retention-days: 7
+
+  save:
+    # A안(Lee 2026-12-03): crawl.yml 검증 저장(#884 B안)과 같은 구조 — VPS는 읽기만(DB 열쇠 없음), 저장은 GitHub 서버에서 사이트 접속 없이.
+    # 공통 단계(업종·직업분류·공고 정책·연락처 기준) 뒤 기존 등록 입구 ingest_gateway.ingest_job 하나로(마감 보류·위치 확인 Google→VietMap→Goong·
+    # 회사 판정·DB 중복·공개 게이트 그대로). 1건만. 운영 DB 열쇠는 ops-keys 환경(master만)에서 이 단계에만.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.save_run_id != ''
+    environment: ops-keys
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 의존성 설치(브라우저 없음 — 사이트에 접속하지 않는다)
+        run: python -m pip install -r crawler/requirements.txt
+      - name: 보관 결과 출처 확인(master·같은 파일·성공 실행만)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.save_run_id }}
+        run: bash scripts/ci/verify-artifact-run.sh "$RUN_ID" .github/workflows/crawl-chotot-probe.yml workflow_dispatch
+      - name: 보관 결과 가져오기
+        uses: actions/download-artifact@v4
+        with:
+          name: ingest-payload
+          path: /tmp/payload
+          run-id: ${{ inputs.save_run_id }}
+          github-token: ${{ github.token }}
+      - name: 단건 저장(공통 등록 입구) — publish 끄면 숨김 저장
+        working-directory: crawler
+        env:
+          SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::GitHub Secrets에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }
+          if [ "$PUBLISH" = "true" ]; then
+            python payload_save.py /tmp/payload/ingest_payload.json --confirm-write
+          else
+            python payload_save.py /tmp/payload/ingest_payload.json --confirm-write --hidden
+          fi
