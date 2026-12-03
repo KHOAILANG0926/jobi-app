@@ -10,5 +10,7 @@ urls = ["https://jobsgo.vn/viec-lam/cong-nhan-san-xuat-123456.html", "https://jo
 d = s.detail_links(urls)
 assert d[0].endswith("654321.html") and "blog" not in " ".join(d) and "cong-ty" not in " ".join(d) and len(d) == 2, d
 assert v.links('<a href="/viec-lam/x-123456">a</a><a href="https://other.vn/y-123456">b</a>', "https://jobsgo.vn") == ["https://jobsgo.vn/viec-lam/x-123456"]
-assert [x[0] for x in s.SITES] == [8, 10, 14, 16, 17, 18, 19, 20]
+assert [x[0] for x in s.selected("")] == [8, 10, 14, 16, 17, 18, 19, 20]
+assert [x[0] for x in s.selected("2,6,7,11,12,15")] == [2, 6, 7, 11, 12, 15]
+assert [x[0] for x in s.SITES] == sorted(x[0] for x in s.SITES) and len({x[0] for x in s.SITES}) == len(s.SITES)
 print("sites_probe: detail pick, foreign link exclusion, #872 numbering passed")
