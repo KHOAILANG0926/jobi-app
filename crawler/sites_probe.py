@@ -1,6 +1,7 @@
 """
 수집원 후보 읽기 점검 — 대표 지정 20개 목록(#872 댓글 7361941744) 중 전용 시험이 없는 곳. DB 저장 없음(Lee 2026-12-03).
 기본은 8·10·14·16·17·18·19·20번, PROBE_URLS에 번호를 쉼표로 주면 그 번호만(예: "2,6,7,11,12,15") — 워크플로 입력 칸을 새로 만들지 않고 기존 urls 칸을 씀.
+PROBE_URLS가 "extract"로 시작하면 실제 공고 추출 시험(sites_extract.py)을 돈다(예: "extract" = 기본 10곳, "extract 17,4").
 Việc Làm Nhà Máy 시험(vieclamnhamay_probe, #1345·#1348)과 같은 방식·같은 판정 함수를 그대로 쓴다: 로그인·키 없음, 곳마다 요청 최대 6번(첫 화면 1 +
 박닌·박장 목록 1 + 상세 4), 2~4초 간격, 차단 문구·403·429면 그 곳만 멈추고 다음 곳으로. 출력은 요약만(번호 끝 3자리, 사이트 첫 화면 번호=대표 번호로 제외).
 """
@@ -124,7 +125,11 @@ def check(num: int, name: str, base: str) -> dict:
 
 
 def main() -> int:
-    for num, name, base in selected(os.environ.get("PROBE_URLS", "")):
+    raw = os.environ.get("PROBE_URLS", "")
+    if raw.strip().lower().startswith("extract"):  # 실제 공고 추출 시험(sites_extract) — 워크플로 입력 칸을 새로 만들지 않고 같은 칸에 "extract 17,4"
+        import sites_extract
+        return sites_extract.main(raw.strip()[7:])
+    for num, name, base in selected(raw):
         try:
             r = check(num, name, base)
         except Exception as exc:  # noqa: BLE001 — 한 곳이 실패해도 다음 곳 계속
