@@ -149,7 +149,9 @@ async function main() {
       await ctx.setOffline(false)
       const recovered = await tabbar(page).waitFor({ state: 'visible', timeout: 30000 }).then(() => true, () => false)
       const probs = recovered ? appStructureProblems(await page.evaluate(collectSnapshot), {}) : ['탭바 없음']
-      rec('오프라인', '연결 복구 → 자동으로 정상 화면(수동 조작 없음)', recovered && probs.length === 0, probs.join(' / '))
+      const where = recovered ? '' : ` · 주소 ${page.url().replace(base, '')} · 화면 글자 "${(await page.locator('body').innerText().catch(() => '')).slice(0, 60).replace(/\n/g, ' ')}"`
+      rec('오프라인', '연결 복구 → 자동으로 정상 화면(수동 조작 없음)', recovered && probs.length === 0, probs.join(' / ') + where)
+      if (!recovered) await page.screenshot({ path: `${outDir}/offline-recover-fail.png` })
       await ctx.close()
     }
 

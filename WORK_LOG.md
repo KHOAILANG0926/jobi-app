@@ -1,3 +1,7 @@
+## 2026-12-04 — #1031 11 운영 출시 전 점검 결과·오프라인 복구 보강 (Claude, 앱 세션)
+- 요청: 출시 전 점검 병합 뒤 운영 실행. 결과 [직접 확인]: `step=final` run 47076854315 26/27(속도·전환·로그인 유지·로그아웃 전부 통과, 오프라인→복구 1건 실패), `step=store` run 47076871682 스크린샷 7/7·홍보 이미지 통과.
+- 변경: `public/offline.html`이 'online' 신호가 없거나 빨리 실패해도 3초마다 실제 응답을 확인해 다시 열도록 보강, 점검 스크립트가 복구 실패 시 주소·화면 글자를 기록. 검증 [직접 확인]: 로컬 점검 23/23, resilience 시험 통과.
+- 남은 문제: 병합 뒤 `step=final` 재실행으로 운영 복구 확인.
 ## 2026-12-04 — #1031 11 Google Play 출시 전 최종 점검 (Claude, 앱 세션)
 - 요청(Lee 12-04): 속도·빈 화면, 로그인 유지·로그아웃, 오프라인 복구, 전화/Zalo/지도/뒤로 가기, 실기기 목록, 비공개 테스트 12명·14일 준비, 출시 후 오류 감지·복구 절차.
 - 변경: `public/offline.html`·`public/sw.js`(오프라인 주소 이동 → 안내 화면 HTTP 200), `app.html` 서비스 워커 등록, `src/app/AppErrorBoundary.tsx`+`chunkError.ts`+`AppRoot.tsx`(화면 조각 실패 시 빈 화면 대신 안내·다시 시도), `scripts/ops/app-resilience-check.mjs`+`play-review-prep.yml step=final`, `app-structure.mjs` 지도 상단 검색줄을 머리로 인식.
