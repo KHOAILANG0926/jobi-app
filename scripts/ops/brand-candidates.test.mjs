@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { analyzeCandidates, companyCollisions, migrationBrandSlugs, registrationSql } from './brand-candidates.mjs'
-import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, brandIndustryRegistrable } from '../../src/data/brandIndustries.ts'
+import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, isLegacyBrandCategory, LEGACY_BRAND_CATEGORY_IDS, BRAND_INDUSTRY_LIST } from '../../src/data/brandIndustries.ts'
 
 const data = JSON.parse(readFileSync('data/brand-candidates.json', 'utf8'))
 const { inserted, allText } = migrationBrandSlugs()
@@ -17,21 +17,24 @@ assert.ok(data.brands.some((b) => b.status === 'candidate'), '보류가 아닌 �
 for (const b of data.brands.filter((x) => x.status === 'held')) assert.ok(b.holdReason, `${b.slug} 보류 사유`)
 assert.equal(real.ready.length, 0, '확인(verified) 전에는 등록 준비 0건')
 
-// 1-1) 27업종 목록(대표 2026-12-04): 번호 1~27 · 일반 식당에 전문 레스토랑 통합 · DB 업종 check과 같은 값 · 기존 7분류는 같은 값(재분류 0).
-assert.equal(BRAND_INDUSTRIES.length, 27, '업종 27개')
-assert.deepEqual(BRAND_INDUSTRIES.map((i) => i.no), Array.from({ length: 27 }, (_, n) => n + 1), '대표 목록 번호 1~27 순서')
-assert.equal(new Set(BRAND_INDUSTRY_IDS).size, 27, '업종 ID 중복 없음')
-assert.deepEqual(BRAND_INDUSTRIES.slice(0, 7).map((i) => [i.id, i.displayCategory]), ['restaurant', 'fastfood', 'cafe', 'bakery', 'convenience', 'retail', 'delivery'].map((c) => [c, c]), '1~7번 = 기존 7분류와 같은 값')
-assert.deepEqual(BRAND_INDUSTRIES.filter((i) => i.displayCategory && i.no > 7).map((i) => i.id), ['logistics'], '화면 분류가 있는 새 업종은 택배·물류·창고(기존 delivery)뿐')
-assert.deepEqual(BRAND_INDUSTRIES.filter((i) => i.restriction).map((i) => i.id), ['finance'], '제한 업종 = 은행·금융(대출·신용 영업 직무 정책 제외, policy/job-posting-rules.json)')
-assert.equal(brandIndustryRegistrable('cafe'), true)
-assert.equal(brandIndustryRegistrable('finance'), false, '제한 업종은 등록 보류')
-assert.equal(brandIndustryRegistrable('pharmacy'), false, '화면 분류 없는 업종은 표시 방식 결정 전 보류')
+// 1-1) 업종 목록: 대표 27업종(번호 1~27, 일반 식당에 전문 레스토랑 통합) + 검토 중 후보 유아용품(28) · DB 업종 check과 같은 값(27) · 기존 7분류는 같은 값(재분류 0).
+const confirmed = BRAND_INDUSTRY_LIST.filter((i) => !i.proposed)
+assert.equal(confirmed.length, 27, '확정 업종 27개')
+assert.deepEqual([...confirmed.map((i) => i.no)].sort((a, b) => a - b), Array.from({ length: 27 }, (_, n) => n + 1), '대표 목록 번호 1~27')
+assert.equal(new Set(BRAND_INDUSTRY_IDS).size, 28, '업종 ID 중복 없음(27 + 유아용품 후보)')
+assert.deepEqual(BRAND_INDUSTRY_LIST.filter((i) => i.proposed).map((i) => i.id), ['baby_products'], '확정 외 후보는 유아용품 1개')
+assert.deepEqual(BRAND_INDUSTRY_LIST.slice(0, 7).map((i) => i.id), ['fastfood', 'restaurant', 'cafe', 'bakery', 'convenience', 'retail', 'delivery'], '화면 순서: 기존 7분류가 그대로 맨 앞(새 업종은 그 뒤)')
+assert.deepEqual([...LEGACY_BRAND_CATEGORY_IDS], BRAND_INDUSTRY_LIST.slice(0, 7).map((i) => i.id), '기존 7분류 = DB category 허용 값')
+assert.deepEqual(BRAND_INDUSTRY_LIST.filter((i) => i.restriction).map((i) => i.id), ['finance'], '제한 업종 = 은행·금융(대출·신용 영업 직무 정책 제외, policy/job-posting-rules.json)')
+assert.equal(isLegacyBrandCategory('cafe'), true)
+assert.equal(isLegacyBrandCategory('pharmacy'), false)
 assert.equal(brandIndustryOf({ industry: null, category: 'cafe' }), 'cafe', '업종 칸이 비면 기존 분류와 같은 값')
+assert.equal(brandIndustryOf({ industry: 'pharmacy', category: null }), 'pharmacy')
 assert.equal(brandIndustryById('retail')?.ko, '일반 소매점')
 const migrationIndustryIds = [...readFileSync('supabase/migrations/20261203140000_brand_industry.sql', 'utf8').match(/industry in \(([\s\S]*?)\)\)/)[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
-assert.deepEqual([...migrationIndustryIds].sort(), [...BRAND_INDUSTRY_IDS].sort(), 'DB 업종 check 값 = 업종 목록(한 곳에서 맞춤)')
-assert.ok(real.counts['held(category_pending)'] > 0 && real.counts.candidate > 0, '화면 분류 없는 업종은 보류, 나머지는 계속')
+assert.deepEqual([...migrationIndustryIds].sort(), confirmed.map((i) => i.id).sort(), 'DB 업종 check 값(현재 적용분) = 확정 27업종(유아용품은 승인된 DB 변경 뒤)')
+assert.ok(real.counts.candidate > 0, '새 업종 후보도 보류 없이 진행')
+assert.equal(data.newIndustryRegistration, 'pending_db_approval', '새 업종 등록은 DB 승인 전까지 대기')
 for (const b of data.brands.filter((x) => x.status === 'registered' && x.industry)) assert.equal(b.industry, b.category, `${b.slug} 기존 브랜드 재분류 없음`)
 
 const base = () => ({ brands: [] })
@@ -45,16 +48,15 @@ assert.match(errs([mk(), mk({ slug: 'a-cafe', name: 'Other', aliases: ['Other Ca
 assert.match(errs([mk({ status: 'verified' })]), /evidence\.url/, 'verified는 공식 출처 필요')
 assert.match(errs([mk({ status: 'verified', evidence: { url: 'https://x.vn', branches: 2, verifiedOn: '2026-12-04' }, collisionCheckedOn: '2026-12-04', color: '#112233' })]), /지점 3곳/, '지점 3곳 미만 거부')
 assert.match(errs([mk({ status: 'verified', evidence: { url: 'https://x.vn', branches: 3, verifiedOn: '2026-12-04' }, color: '#112233' })]), /충돌 표 확인일/, '충돌 확인 없이 verified 불가')
-assert.match(errs([mk({ industry: 'mart', category: null })]), /화면 분류가 없는 업종/, '화면 분류 없는 업종은 held로만')
-assert.equal(errs([mk({ industry: 'mart', category: null, status: 'held', holdReason: 'category_pending' })]), '', '업종 대기 보류는 허용')
+assert.match(errs([mk({ industry: 'mart', category: 'retail' })]), /새 업종이면 비어야/, '새 업종은 category를 비워 둠')
+assert.equal(errs([mk({ industry: 'mart', category: null })]), '', '새 업종 후보는 보류 없이 진행')
 assert.match(errs([mk({ status: 'held', industry: null, category: null })]), /holdReason/, '보류는 사유 필요')
 assert.match(errs([mk({ industry: 'finance', category: null })]), /제한 업종/, '제한 업종은 후보로 올리지 않음')
 assert.equal(errs([mk({ industry: 'finance', category: null, status: 'held', holdReason: 'policy_restricted' })]), '', '제한 업종은 보류로 관리')
 assert.match(errs([mk({ industry: 'mart', category: null, status: 'held', holdReason: 'policy_restricted' })]), /제한 업종이 아님/, '제한 사유는 실제 제한 업종에만')
 assert.equal(errs([mk({ industry: null, category: null, status: 'held', holdReason: 'no_matching_industry' })]), '', '맞는 업종이 없으면 임의로 끼워 넣지 않고 보류')
-assert.match(errs([mk({ industry: 'factory' })]), /27업종에 없는 업종/, '27업종 밖의 업종 거부')
-assert.match(errs([mk({ industry: 'logistics', category: 'retail' })]), /화면 분류\(delivery\)와 다름/, '업종의 화면 분류와 category가 어긋나면 거부')
-assert.equal(errs([mk({ slug: 'courier', name: 'Courier', industry: 'logistics', category: 'delivery', aliases: ['Courier Express VN'] })]), '', '택배·물류는 기존 delivery 묶음으로 등록 가능')
+assert.match(errs([mk({ industry: 'factory' })]), /업종 목록에 없는 업종/, '업종 목록 밖의 업종 거부')
+assert.match(errs([mk({ industry: 'cafe', category: 'retail' })]), /업종과 같고/, '기존 7분류 업종은 category가 업종과 같아야 함')
 assert.match(errs([mk({ slug: 'old', name: 'Old', status: 'registered', industry: 'pharmacy', category: 'retail', aliases: ['Old'] })]), /재분류하지 않음/, '기존 브랜드는 재분류하지 않음')
 assert.match(errs([{ ...mk(), status: 'registered' }]), /^$|migration/, 'registered 확인은 migration 본문이 있을 때만')
 const warn = analyzeCandidates({ ...base(), brands: [mk({ aliases: ['KFC'] })] }).warnings.join()
@@ -67,6 +69,12 @@ assert.equal(c.overlaps.length, 1, '한 글이 두 브랜드에 맞으면 이중
 assert.equal(c.perAlias.find((p) => p.slug === 'x').count, 2)
 
 // 4) 등록 SQL 초안: 공고 이미지 적용 칸은 건드리지 않고(기본 false), 확인된 항목만 담는다.
+const newInd = { slug: 'pharma-x', name: 'Pharma X', industry: 'pharmacy', category: null, aliases: ['Pharma X'], color: '#112233', status: 'verified',
+  evidence: { url: 'https://pharmax.vn/', branches: 5, verifiedOn: '2026-12-04' }, collisionCheckedOn: '2026-12-04' }
+assert.equal(analyzeCandidates({ ...base(), brands: [newInd] }).ready.length, 0, '새 업종은 DB 승인 전 등록 준비 아님')
+const approved = analyzeCandidates({ ...base(), newIndustryRegistration: 'ready', brands: [newInd] })
+assert.equal(approved.ready.length, 1, 'DB 변경 적용 뒤에는 등록 준비')
+assert.match(registrationSql(approved.ready), /'pharma-x', null, 'pharmacy'/, '새 업종은 category null + industry로 등록')
 const ready = { slug: 'new-brand', name: "New 'Brand'", industry: 'cafe', category: 'cafe', aliases: ['New Brand', 'NewBrand'], color: '#112233', domain: 'newbrand.vn', status: 'verified',
   evidence: { url: 'https://newbrand.vn/', branches: 5, verifiedOn: '2026-12-04', note: '공식 지점 5곳' }, collisionCheckedOn: '2026-12-04' }
 assert.equal(analyzeCandidates({ ...base(), brands: [ready] }).ready.length, 1, '확인 끝난 브랜드는 등록 준비')

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useJobs } from '../../context/JobsContext'
 import { useBrands } from '../../context/BrandsContext'
-import { BRAND_CATEGORY_LABELS, type BrandCategoryId } from '../../data/brandDirectory'
+import { BRAND_CATEGORY_LABELS } from '../../data/brandDirectory'
+import { BRAND_INDUSTRY_LIST, brandIndustryOf, isLegacyBrandCategory, type LegacyBrandCategoryId } from '../../data/brandIndustries'
 import { detectBrandCandidates, type BrandCandidate } from '../../lib/brandCandidates'
 import {
   dismissBrandCandidate,
@@ -11,7 +12,9 @@ import {
   type AdminBrand,
 } from '../../lib/adminOperations'
 
-const CATEGORY_OPTIONS = Object.entries(BRAND_CATEGORY_LABELS) as [BrandCategoryId, string][]
+// 관리자 폼은 아직 DB category(기존 7분류)만 저장한다 — 새 업종 브랜드 등록은 승인된 DB 변경(category 칸 비움 허용) 뒤 같은 목록에 이어 붙인다.
+const CATEGORY_OPTIONS = BRAND_INDUSTRY_LIST.filter((i) => i.legacy).map((i) => [i.id as LegacyBrandCategoryId, i.vi] as const)
+const NOT_EDITABLE_MESSAGE = 'Thương hiệu thuộc ngành mới chưa sửa được từ màn hình này.'
 
 function slugify(name: string): string {
   return name
@@ -27,7 +30,7 @@ interface FormState {
   id?: number
   name: string
   slug: string
-  category: BrandCategoryId
+  category: LegacyBrandCategoryId
   domain: string
   initial: string
   color: string
@@ -80,11 +83,12 @@ export function AdminBrands() {
   }
 
   function openEditForm(b: AdminBrand) {
+    if (!isLegacyBrandCategory(b.category)) { setError(NOT_EDITABLE_MESSAGE); return }
     setForm({
       id: b.id,
       name: b.name,
       slug: b.slug,
-      category: b.category,
+      category: b.category as LegacyBrandCategoryId,
       domain: b.domain ?? '',
       initial: b.initial,
       color: b.color,
@@ -152,9 +156,10 @@ export function AdminBrands() {
   }
 
   async function toggleActive(b: AdminBrand) {
+    if (!isLegacyBrandCategory(b.category)) { setError(NOT_EDITABLE_MESSAGE); return }
     try {
       await upsertBrand({
-        id: b.id, name: b.name, slug: b.slug, category: b.category, domain: b.domain ?? undefined,
+        id: b.id, name: b.name, slug: b.slug, category: b.category as LegacyBrandCategoryId, domain: b.domain ?? undefined,
         initial: b.initial, color: b.color, active: !b.active, featured: b.featured,
         aliases: b.aliases.map((a) => a.alias),
       })
@@ -166,9 +171,10 @@ export function AdminBrands() {
   }
 
   async function toggleFeatured(b: AdminBrand) {
+    if (!isLegacyBrandCategory(b.category)) { setError(NOT_EDITABLE_MESSAGE); return }
     try {
       await upsertBrand({
-        id: b.id, name: b.name, slug: b.slug, category: b.category, domain: b.domain ?? undefined,
+        id: b.id, name: b.name, slug: b.slug, category: b.category as LegacyBrandCategoryId, domain: b.domain ?? undefined,
         initial: b.initial, color: b.color, active: b.active, featured: !b.featured,
         aliases: b.aliases.map((a) => a.alias),
       })
@@ -196,7 +202,7 @@ export function AdminBrands() {
             {brands.map((b) => (
               <tr key={b.id}>
                 <td><strong>{b.name}</strong></td>
-                <td>{BRAND_CATEGORY_LABELS[b.category]}</td>
+                <td>{BRAND_CATEGORY_LABELS[brandIndustryOf(b) as keyof typeof BRAND_CATEGORY_LABELS] ?? '—'}</td>
                 <td><small>{b.aliases.map((a) => a.alias).join(', ')}</small></td>
                 <td>{b.active ? '✅' : '⛔'}</td>
                 <td>{b.featured ? '⭐' : '—'}</td>
@@ -243,7 +249,7 @@ export function AdminBrands() {
           <p><label>Tên: <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label></p>
           <p><label>Slug: <input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></label></p>
           <p><label>Ngành:{' '}
-            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as BrandCategoryId })}>
+            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as LegacyBrandCategoryId })}>
               {CATEGORY_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label></p>

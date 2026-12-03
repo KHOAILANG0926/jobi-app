@@ -1,6 +1,6 @@
 import { checkedAdminUnhide } from './jobPolicyWrite'
 import { supabase } from './supabase'
-import type { BrandCategoryId } from '../data/brandDirectory'
+import type { LegacyBrandCategoryId } from '../data/brandIndustries'
 
 export type JobOrigin = 'crawler' | 'employer' | 'admin' | 'legacy'
 export type AccountStatus = 'active' | 'suspended'
@@ -156,7 +156,9 @@ export interface AdminBrand {
   id: number
   name: string
   slug: string
-  category: BrandCategoryId
+  /** DB category 칸(기존 7분류 — 새 업종 브랜드는 비어 있을 수 있음, 승인된 DB 변경 뒤). 화면 업종은 industry ?? category */
+  category: LegacyBrandCategoryId | null
+  industry?: string | null
   domain: string | null
   /** 공고 대표 이미지에도 이 브랜드 로고를 쓰는지(읽기 전용 표시 — 켜는 것은 영향 공고 보고 뒤 migration으로, Lee 2026-12-04) */
   apply_logo_to_jobs?: boolean
@@ -172,7 +174,7 @@ export interface AdminBrand {
 export async function listAdminBrands(): Promise<AdminBrand[]> {
   const { data: brandRows, error } = await supabase
     .from('job_brands')
-    .select('id,name,slug,category,domain,apply_logo_to_jobs,initial,color,active,featured')
+    .select('id,name,slug,category,industry,domain,apply_logo_to_jobs,initial,color,active,featured')
     .order('name', { ascending: true })
   const brands = unwrap((brandRows ?? []) as Omit<AdminBrand, 'aliases'>[], error)
   if (brands.length === 0) return []
@@ -198,7 +200,7 @@ export async function upsertBrand(input: {
   id?: number
   name: string
   slug: string
-  category: BrandCategoryId
+  category: LegacyBrandCategoryId
   domain?: string
   initial: string
   color: string
@@ -221,7 +223,7 @@ export async function upsertBrand(input: {
     p_clear_candidate_keys: input.clearCandidateKeys ?? null,
   })
   if (error) throw new Error(error.message)
-  const row = data as { id: number; name: string; slug: string; category: BrandCategoryId; domain: string | null; initial: string; color: string; active: boolean; featured: boolean }
+  const row = data as { id: number; name: string; slug: string; category: LegacyBrandCategoryId; domain: string | null; initial: string; color: string; active: boolean; featured: boolean }
   return { ...row, aliases: input.aliases.map((alias, i) => ({ alias, isPrimary: i === 0 })) }
 }
 
