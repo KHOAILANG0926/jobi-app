@@ -9,7 +9,7 @@ import { VN_PROVINCES } from '../../data/vnProvinces'
 import { shrinkImage } from '../../lib/imageResize'
 import { EMPTY_CONDITIONS, type JobConditions } from '../../lib/jobConditions'
 import { publishedNotice } from '../../lib/jobPolicyWrite'
-import { BENEFIT_TAG_OPTIONS, normalizeVnPhone } from '../../lib/postJobForm'
+import { BENEFIT_TAG_OPTIONS, loadSavedPostContact, normalizeVnPhone, savePostContact } from '../../lib/postJobForm'
 import { addDays, buildJobFields, emptyPostForm, saveJobPin, uploadJobPhotos, validatePostForm, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit'
 import type { JobCategory } from '../../types/job'
 import { WizardBar, WizardHeader, WizardProgress } from '../ui/WizardShell'
@@ -57,6 +57,9 @@ function PostJob({ userId }: { userId: string }) {
   const [focusField, setFocusField] = useState<PostFieldKey | null>(null)
   const [draftAt, setDraftAt] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [saveContactOn, setSaveContactOn] = useState(true) // V3 5단계: "Lưu thông tin người liên hệ"가 처음부터 체크
+  // 웹 공고 등록과 같이, 전에 저장한 담당자가 있으면 비어 있는 칸에만 미리 채운다.
+  useEffect(() => { const c = loadSavedPostContact(); if (c) setForm((f) => ({ ...f, contactName: f.contactName || c.name, employerPhone: f.employerPhone || c.phone })) }, [])
   useEffect(() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d?.at) setDraftAt(d.at) } catch { /* 저장소를 못 쓰면 넘어간다 */ } }, [])
   const saveDraft = () => {
     const at = new Date().toLocaleString('vi-VN')
@@ -115,6 +118,7 @@ function PostJob({ userId }: { userId: string }) {
       const job = await addPostedJob({ ...fields, applicationDeadline: deadline, employerId: userId })
       photos.forEach((p) => URL.revokeObjectURL(p.url))
       setPhotos([])
+      if (saveContactOn) savePostContact({ name: form.contactName, phone: form.employerPhone })   // 공고가 올라간 뒤에만 저장(실패해도 공고는 그대로)
       // 작성자 핀은 기존 DB 쓰기 함수(set_job_pinned_location → poster_pin)로만 저장한다. 실패해도 공고는 유지하고 안내만 한다.
       const picked = cleanPin(pin)
       const pinFailed = picked ? !(await saveJobPin(job.id, null, checked.composed.location, picked)) : false
@@ -151,7 +155,7 @@ function PostJob({ userId }: { userId: string }) {
           <Section id="app-pj-s1" title="1. Nội dung tuyển dụng">
             <Field label="Tiêu đề" req><input id="app-pj-title" maxLength={40} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="VD: Tuyển 05 nhân viên phục vụ" /><small className="app-pj__count">{form.title.length}/40</small></Field>
             <Field label="Ngành nghề" req>
-              <select aria-label="Ngành nghề" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as JobCategory, subcategory: '' }))}>{ALL_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}</select>
+              <select aria-label="Ngành nghề" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as JobCategory, subcategory: '' }))}>{ALL_CATEGORIES.map((c) => <option key={c} value={c}>{c === 'khac' && form.category === 'khac' && !form.subcategory ? 'Chọn ngành nghề' : CATEGORY_LABELS[c]}</option>)}</select>   {/* V3: 아직 고르지 않았으면 "Khác"가 미리 골라진 것처럼 보이지 않고 안내(웹도 khac+세부 없음 = 미선택) */}
               {subOptions && <select aria-label="Chi tiết ngành nghề" value={form.subcategory} onChange={(e) => set('subcategory', e.target.value)}><option value="">-- Chọn chi tiết --</option>{Object.entries(subOptions).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
             </Field>
             <Field label="Hình thức làm việc" req>
@@ -249,6 +253,7 @@ function PostJob({ userId }: { userId: string }) {
             <Field label="Số điện thoại" req><input id="app-pj-phone" type="tel" value={form.employerPhone} onChange={(e) => set('employerPhone', e.target.value)} placeholder="0912 345 678" autoComplete="tel" aria-invalid={phoneBad} />{phoneBad && <small className="app-pj__bad">Số điện thoại chưa đúng định dạng.</small>}</Field>
             <Check checked={form.zaloSameAsPhone} onChange={(v) => set('zaloSameAsPhone', v)}>Zalo cùng số điện thoại</Check>
             {!form.zaloSameAsPhone && <Field label="Số Zalo"><input id="app-pj-zalo" type="tel" value={form.zalo} onChange={(e) => set('zalo', e.target.value)} /></Field>}
+            <Check checked={saveContactOn} onChange={setSaveContactOn}>Lưu thông tin người liên hệ</Check>
           </Section>
         )}
 
@@ -259,11 +264,11 @@ function PostJob({ userId }: { userId: string }) {
             <Field label="Môi trường làm việc"><textarea rows={2} value={form.environment} onChange={(e) => set('environment', e.target.value)} /></Field>
             <Field label="Quy trình tuyển dụng"><textarea rows={2} value={form.process} onChange={(e) => set('process', e.target.value)} /></Field>
             <Field label={`Ảnh (tối đa ${MAX_PHOTOS})`}>
-              <label className={'app-upload' + (photos.length >= MAX_PHOTOS ? ' app-upload--off' : '')}>
-                <input type="file" accept="image/*" multiple disabled={photos.length >= MAX_PHOTOS} onChange={onPhotos} />
+              <div className={'app-upload' + (photos.length >= MAX_PHOTOS ? ' app-upload--off' : '')}>
+                <input type="file" accept="image/*" multiple aria-label="Thêm ảnh" disabled={photos.length >= MAX_PHOTOS} onChange={onPhotos} />
                 <ImagePlus size={26} aria-hidden />
-                <span>{photos.length >= MAX_PHOTOS ? `Đã đủ ${MAX_PHOTOS} ảnh` : 'Thêm ảnh'}</span>
-              </label>
+                <span>{photos.length >= MAX_PHOTOS ? `Đã đủ ${MAX_PHOTOS} ảnh` : 'Thêm ảnh'} hoặc <a className="app-upload__poster" href="/lam-poster" target="_blank" rel="noopener">làm poster</a></span>
+              </div>
               {photos.length > 0 && <div className="app-com__previews">{photos.map((p, i) => <span key={p.url}><img src={p.url} alt="" /><button type="button" aria-label="Xoá ảnh" onClick={() => { URL.revokeObjectURL(p.url); setPhotos((ps) => ps.filter((_, j) => j !== i)) }}><X size={14} aria-hidden /></button></span>)}</div>}
             </Field>
           </Section>
