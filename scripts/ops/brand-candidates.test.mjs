@@ -42,7 +42,7 @@ for (const i of BRAND_INDUSTRY_LIST) assert.ok(brandCategoryFamily(i.id) && LEGA
 assert.equal(brandCategoryFamily('pharmacy'), 'retail')
 assert.equal(brandCategoryFamily('cafe'), 'cafe')
 assert.equal(brandCategoryFamily('nope'), null)
-for (const b of data.brands.filter((x) => x.status === 'registered' && x.industry)) assert.equal(b.industry, b.category, `${b.slug} 기존 브랜드 재분류 없음`)
+for (const b of data.brands.filter((x) => x.status === 'registered' && x.industry)) assert.equal(b.category, brandCategoryFamily(b.industry), `${b.slug} registered도 category는 업종의 상위 묶음`)
 
 const base = () => ({ brands: [] })
 const mk = (o) => ({ slug: 'a-cafe', name: 'A Cafe', industry: 'cafe', category: 'cafe', aliases: ['A Cafe House'], status: 'candidate', ...o })
@@ -64,7 +64,7 @@ assert.match(errs([mk({ industry: 'mart', category: null, status: 'held', holdRe
 assert.equal(errs([mk({ industry: null, category: null, status: 'held', holdReason: 'no_matching_industry' })]), '', '맞는 업종이 없으면 임의로 끼워 넣지 않고 보류')
 assert.match(errs([mk({ industry: 'factory' })]), /업종 목록에 없는 업종/, '업종 목록 밖의 업종 거부')
 assert.match(errs([mk({ industry: 'cafe', category: 'retail' })]), /기존 7분류 값\(cafe\)/, '기존 7분류 업종은 category가 업종과 같아야 함')
-assert.match(errs([mk({ slug: 'old', name: 'Old', status: 'registered', industry: 'pharmacy', category: 'retail', aliases: ['Old'] })]), /재분류하지 않음/, '기존 브랜드는 재분류하지 않음')
+assert.match(errs([mk({ slug: 'old', name: 'Old', status: 'registered', industry: 'cafe', category: 'retail', aliases: ['Old'] })]), /기존 7분류 값\(cafe\)/, 'registered도 상위 묶음 불일치는 거부')
 assert.match(errs([{ ...mk(), status: 'registered' }]), /^$|migration/, 'registered 확인은 migration 본문이 있을 때만')
 const warn = analyzeCandidates({ ...base(), brands: [mk({ aliases: ['KFC'] })] }).warnings.join()
 assert.match(warn, /짧은 별칭/, '짧은 별칭은 경고')

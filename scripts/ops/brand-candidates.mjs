@@ -59,8 +59,8 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
     const ind = brandIndustryById(b.industry)
     if (b.industry != null && !ind) errors.push(`${id}: 업종 목록에 없는 업종 ${b.industry}`)
     if (b.status === 'registered') {
-      if (b.industry != null && b.category != null && b.industry !== b.category) errors.push(`${id}: registered는 재분류하지 않음(업종 ${b.industry} ≠ 기존 분류 ${b.category})`)
       if (b.category != null && !CATEGORIES.includes(b.category)) errors.push(`${id}: registered인데 허용되지 않는 기존 분류 ${b.category}`)
+      else if (ind && b.category != null && b.category !== brandCategoryFamily(ind.id)) errors.push(`${id}: category(${b.category})는 업종 ${ind.id}의 기존 7분류 값(${brandCategoryFamily(ind.id)})과 같아야 함`)
       if (migrationText != null && !migrationText.includes(`'${b.slug}'`)) errors.push(`${id}: registered인데 migration에 slug가 없음`)
     } else if (b.status === 'held') {
       if (!HOLD_REASONS.includes(b.holdReason)) errors.push(`${id}: held는 holdReason(${HOLD_REASONS.join('/')}) 필요`)

@@ -236,7 +236,7 @@
     "Cong Caphe"
    ],
    "priority": "P1",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "congcaphe.com"
    ],
@@ -271,7 +271,7 @@
     "Starbucks"
    ],
    "priority": "P1",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "starbucks.vn"
    ],
@@ -372,7 +372,7 @@
     "Toco Toco"
    ],
    "priority": "P1",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "tocotocotea.com"
    ],
@@ -591,7 +591,7 @@
     "Circle K"
    ],
    "priority": "P3",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "circlek.com.vn"
    ],
@@ -647,7 +647,7 @@
     "Family Mart"
    ],
    "priority": "P3",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "famima.vn",
     "familymart.com.vn"
@@ -683,7 +683,7 @@
     "Ministop"
    ],
    "priority": "P3",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "ministop.vn"
    ],
@@ -840,7 +840,7 @@
     "AEON"
    ],
    "priority": "P3",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "aeon.com.vn",
     "aeonmall-vietnam.com.vn"
@@ -876,7 +876,7 @@
     "MM Mega Market"
    ],
    "priority": "P3",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "mmvietnam.com"
    ],
@@ -1155,7 +1155,7 @@
     "ABC Bakery"
    ],
    "priority": "P5",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "abcbakery.vn"
    ],
@@ -1374,8 +1374,11 @@
    ],
    "siteCheck": {
     "checkedOn": "2026-12-04",
-    "result": "미확인",
-    "note": "모든 도메인 후보 접속 실패"
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "fptshop.com.vn",
+    "addressesFound": 32,
+    "locator": "https://fptshop.com.vn/cua-hang",
+    "note": "자체 실행기(VPS) 렌더 확인에서만 열림(GitHub 실행기는 접속 불가). 지점 주소 32곳 확인. 로고 맞춤 환경이 자체 실행기에 없어 등록은 로고 확인 뒤"
    }
   },
   {
@@ -1427,7 +1430,7 @@
     "Vua Nệm"
    ],
    "priority": "P6",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "vuanem.com"
    ],
@@ -1582,7 +1585,7 @@
     "Pharmacity"
    ],
    "priority": "P6",
-   "status": "verified",
+   "status": "registered",
    "domainCandidates": [
     "pharmacity.vn"
    ],
