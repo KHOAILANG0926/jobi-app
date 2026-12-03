@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions다(이 파일은 그 정책을 코드·시험·결정 이력에 잇는 색인일 뿐 규칙 본문을 복사하지 않는다). 새 확정 정책은 같은 PR에서 여기에 한 줄을 더한다. status가 정상이 아니면 issue(기존 작업 큐 이슈 번호)가 있어야 하고, 구현·검증 전에는 정상으로 바꾸지 않는다. guarded 파일을 고치면 tests 중 하나도 같은 PR에서 바뀌어야 한다(회귀 시험 없이 판정 규칙을 덧대는 수정 차단). confirm=true인 정책의 guarded 판정 코드를 고친 PR은 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다(목록 표시가 아니라 실제 확인 기록). docs/decisions/ko의 결정 문서는 정책의 decisions(`결정 NNNN`) 또는 unindexed_decisions(사유)에 있어야 한다(새 결정 문서가 색인에서 빠지지 않게). exempt_sections는 기계로 검증할 수 없는 행동·보고 지침 절이다.",
+  "note": "정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions다(이 파일은 그 정책을 코드·시험·결정 이력에 잇는 색인일 뿐 규칙 본문을 복사하지 않는다). 새 확정 정책은 같은 PR에서 여기에 한 줄을 더한다. status가 정상이 아니면 issue(기존 작업 큐 이슈 번호)가 있어야 하고, 구현·검증 전에는 정상으로 바꾸지 않는다. guarded 파일을 고치면 tests 중 하나도 같은 PR에서 바뀌어야 한다(회귀 시험 없이 판정 규칙을 덧대는 수정 차단). confirm=true인 정책의 guarded 판정 코드를 고친 PR은 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다(목록 표시가 아니라 실제 확인 기록). docs/decisions/ko의 결정 문서는 정책의 decisions(`결정 NNNN`) 또는 unindexed_decisions(사유)에 있어야 한다(새 결정 문서가 색인에서 빠지지 않게). exempt_sections는 기계로 검증할 수 없는 행동·보고 지침 절이다. exceptions는 덧대기 관리(결정 0008)의 단일 관리 영역 = 예외·보정 등록부(id EX-NNN·cause·scope·removal·basis).",
   "policies": [
     {
       "id": "P-LOC-ABSOLUTE",
@@ -914,6 +914,36 @@
       "guarded": [],
       "status": "정상",
       "issue": null
+    },
+    {
+      "id": "P-PATCH",
+      "title": "덧대기 관리 — 예외·보정 코드는 단일 관리 영역(exceptions 등록부)·등록번호·원인·적용 범위·삭제 조건, 영역 밖 예외·강제 규정 변경은 대표 승인",
+      "doc": "docs/decisions/ko/0008-덧대기-관리.md",
+      "section": "결정",
+      "decisions": [
+        "결정 0008",
+        "Lee 2026-12-03"
+      ],
+      "code": [
+        "scripts/check-pr-ready.mjs",
+        "scripts/ci/policy-registry.mjs",
+        "scripts/decision-approval-gate.mjs"
+      ],
+      "tests": [
+        "scripts/check-pr-ready.test.mjs",
+        "scripts/ci/policy-registry.test.mjs",
+        "scripts/decision-approval-gate.test.mjs"
+      ],
+      "guarded": [],
+      "status": "부분",
+      "issue": 1380,
+      "gap": "신규 덧대기 강제는 구현·시험됨. 기존 덧대기 전수조사(A/B/C/D/U)와 C·D 정리가 #1380에서 순차 진행 중",
+      "keywords": [
+        "덧대기",
+        "예외 근거",
+        "EX-",
+        "예외 등록부"
+      ]
     }
   ],
   "exempt_sections": [
@@ -932,5 +962,6 @@
   ],
   "unindexed_decisions": {
     "0004": "제안 상태 — 대표 확정 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)"
-  }
+  },
+  "exceptions": []
 }
