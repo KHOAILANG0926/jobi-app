@@ -65,7 +65,8 @@ console.log('approval-checks 문서·예약 시험 통과')
   assert.match(sig, /permissions: \{\}/, '신호 워크플로는 권한 없음'); assert.ok(!/checkout|secrets\.|id-token|GITHUB_TOKEN/.test(sig), '신호 워크플로는 코드 받기·비밀값·토큰 없음')
   const name = readFileSync(new URL('../../.github/workflows/review-signal.yml', import.meta.url), 'utf8').match(/^name: (.+)$/m)[1].trim()
   const live = yml.replace(/^\s*#.*$/gm, '')
-  assert.ok(live.includes(`workflows: ['${name}']`), 'approval-checks가 신호 워크플로 이름으로 workflow_run 대기'); assert.match(live, /workflow_run:[\s\S]*types: \[completed\]/)
+  const prName = readFileSync(new URL('../../.github/workflows/pr-checks.yml', import.meta.url), 'utf8').match(/^name: (.+)$/m)[1].trim()
+  assert.ok(live.includes(`workflows: ['${name}', '${prName}']`), 'approval-checks가 신호 워크플로와 PR 검사 이름으로 workflow_run 대기(#1346: pull_request_target 시작 실패 보조 경로)'); assert.match(live, /workflow_run:[\s\S]*types: \[completed\]/)
   assert.ok(!/pull_request_review/.test(live), 'approval-checks.yml 자체에는 pull_request_review 없음(master 사본만 도는 트리거)') }
 console.log('approval-checks 승인 취소 신호 시험 통과')
 
