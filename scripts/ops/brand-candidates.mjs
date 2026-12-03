@@ -139,6 +139,15 @@ export function companyCollisions(data, texts, sample = 5) {
   return { perAlias, overlaps }
 }
 
+/** ops-run-sql 로그(`brand-company-names-read.sql` 결과)에서 'BRANDTXT|글자' 줄만 모은다(로그 줄 앞 시각 등은 버림). JSON 배열 파일도 그대로 받는다. */
+export function parseCompanyTexts(raw) {
+  const t = raw.trim()
+  if (t.startsWith('[')) return JSON.parse(t).map(String)
+  const out = new Set()
+  for (const line of raw.split(/\r?\n/)) { const i = line.indexOf('BRANDTXT|'); if (i >= 0) { const v = line.slice(i + 9).trim(); if (v) out.add(v) } }
+  return [...out]
+}
+
 const sq = (s) => String(s).replace(/'/g, "''")
 
 /** verified 브랜드의 등록 migration 초안. apply_logo_to_jobs는 쓰지 않는다 = 기본 false(공고 대표 이미지는 그대로, 채용관에만 로고). */
@@ -178,7 +187,7 @@ function main(argv) {
   let bad = r.errors.length > 0
   const companiesFile = arg('--companies')
   if (companiesFile) {
-    const texts = JSON.parse(readFileSync(companiesFile, 'utf8')).map(String)
+    const texts = parseCompanyTexts(readFileSync(companiesFile, 'utf8'))
     const c = companyCollisions(data, texts)
     console.log(`회사명·제목 ${texts.length}건과 대조: 별칭이 맞은 ${c.perAlias.length}건, 이중 매칭 ${c.overlaps.length}건`)
     for (const p of c.perAlias) console.log(`  ${p.slug} "${p.alias}" ${p.count}건 예) ${p.sample.join(' | ')}`)

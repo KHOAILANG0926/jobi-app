@@ -1,5 +1,5 @@
 {
- "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md 「27업종 확정」). industry = 채용관 업종 선택 영역의 업종(src/data/brandIndustries.ts, 대표 2026-12-04 27업종 + 유아용품), category = DB job_brands.category(기존 7분류 — 기존 7분류 업종은 업종과 같은 값, 새 업종은 업종 목록의 family 값 = DB 호환용 상위 묶음이며 화면 묶음은 industry). status: registered(운영 등록·기존 분류와 같은 업종, 재분류 없음) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). holdReason: policy_restricted(기존 정책상 제한 업종) / no_matching_industry(업종 목록에 맞는 업종이 없음 — 임의로 끼워 넣지 않음). 보류됐던 20개 새 업종은 기존 업종 선택 영역에 추가되어 candidate로 진행한다(공고가 있는 업종만 자동 노출, DB 구조 변경 없음). verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs",
+ "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md 「27업종 확정」). industry = 채용관 업종 선택 영역의 업종(src/data/brandIndustries.ts, 대표 2026-12-04 27업종 + 유아용품), category = DB job_brands.category(기존 7분류 — 기존 7분류 업종은 업종과 같은 값, 새 업종은 업종 목록의 family 값 = DB 호환용 상위 묶음이며 화면 묶음은 industry). status: registered(운영 등록·기존 분류와 같은 업종, 재분류 없음) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). holdReason: policy_restricted(기존 정책상 제한 업종) / no_matching_industry(업종 목록에 맞는 업종이 없음 — 임의로 끼워 넣지 않음). 보류됐던 20개 새 업종은 기존 업종 선택 영역에 추가되어 candidate로 진행한다(공고가 있는 업종만 자동 노출, DB 구조 변경 없음). verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs siteCheck = 공식 사이트 자동 확인 기록(brand-logo.yml mode=verify) — 증거가 아니다: 등록 판단은 작업자가 지점 목록을 직접 보고 evidence에 적는다('addressesFound'는 HTML의 주소 낱말 개수라 앱 링크·JS 목록에서 틀릴 수 있다). domainCandidates = 공식 도메인 후보(확인 전).",
  "brands": [
   {
    "slug": "jollibee",
@@ -195,7 +195,16 @@
     "Phuc Long"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "phuclong.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "phuclong.com.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "the-coffee-house",
@@ -206,7 +215,16 @@
     "The Coffee House"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "thecoffeehouse.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "thecoffeehouse.com",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "cong-ca-phe",
@@ -218,7 +236,17 @@
     "Cong Caphe"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "congcaphe.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "congcaphe.com",
+    "addressesFound": 52,
+    "locator": "https://congcaphe.com/stores"
+   }
   },
   {
    "slug": "starbucks",
@@ -229,7 +257,17 @@
     "Starbucks"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "starbucks.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "starbucks.vn",
+    "addressesFound": 109,
+    "locator": "https://starbucks.vn/store-locator/"
+   }
   },
   {
    "slug": "katinat",
@@ -240,7 +278,17 @@
     "Katinat"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "katinat.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "katinat.vn",
+    "addressesFound": 2,
+    "locator": "https://katinat.vn/cua-hang-2/"
+   }
   },
   {
    "slug": "gong-cha",
@@ -252,7 +300,17 @@
     "Gongcha"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "gongcha.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "gongcha.com.vn",
+    "addressesFound": 0,
+    "locator": "https://gongcha.com.vn/cua-hang/"
+   }
   },
   {
    "slug": "koi-the",
@@ -264,7 +322,17 @@
     "KOI The"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "koithe.com.vn",
+    "koithe.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "koithe.com",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "tocotoco",
@@ -276,7 +344,17 @@
     "Toco Toco"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "tocotocotea.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "tocotocotea.com",
+    "addressesFound": 48,
+    "locator": "https://tocotocotea.com/stores/"
+   }
   },
   {
    "slug": "passio-coffee",
@@ -287,7 +365,15 @@
     "Passio Coffee"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "passio.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "phe-la",
@@ -298,7 +384,17 @@
     "Phê La"
    ],
    "priority": "P1",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "phela.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "열림·이름 불일치",
+    "domain": "phela.vn",
+    "addressesFound": 157,
+    "locator": "https://phela.vn/he-thong-cua-hang/"
+   }
   },
   {
    "slug": "kfc",
@@ -309,7 +405,16 @@
     "KFC"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "kfcvietnam.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "kfcvietnam.com.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "lotteria",
@@ -320,7 +425,16 @@
     "Lotteria"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "lotteria.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "www.lotteria.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "burger-king",
@@ -331,7 +445,17 @@
     "Burger King"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "burgerking.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.burgerking.vn",
+    "addressesFound": 7,
+    "locator": "https://www.burgerking.vn/storepickup"
+   }
   },
   {
    "slug": "domino-s",
@@ -344,7 +468,16 @@
     "Domino Pizza"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "dominos.com.vn",
+    "dominos.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "the-pizza-company",
@@ -355,7 +488,16 @@
     "The Pizza Company"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "thepizzacompany.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "thepizzacompany.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "texas-chicken",
@@ -366,7 +508,18 @@
     "Texas Chicken"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "texaschickenvn.com",
+    "texaschicken.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "texaschickenvn.com",
+    "addressesFound": 4,
+    "locator": "https://www.haravan.com/?utm_campaign=poweredby&utm_medium=haravan&utm_source=onlin"
+   }
   },
   {
    "slug": "popeyes",
@@ -377,7 +530,15 @@
     "Popeyes"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "popeyes.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "circle-k",
@@ -388,7 +549,17 @@
     "Circle K"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "circlek.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.circlek.com.vn",
+    "addressesFound": 465,
+    "locator": "https://www.circlek.com.vn/vi/he-thong-circle-k/"
+   }
   },
   {
    "slug": "7-eleven",
@@ -400,7 +571,15 @@
     "7 Eleven"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "7-eleven.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "familymart",
@@ -412,7 +591,18 @@
     "Family Mart"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "famima.vn",
+    "familymart.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "famima.vn",
+    "addressesFound": 5,
+    "locator": "https://famima.vn/branches"
+   }
   },
   {
    "slug": "ministop",
@@ -423,7 +613,17 @@
     "Ministop"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "ministop.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "ministop.vn",
+    "addressesFound": 25,
+    "locator": "https://ministop.vn/vi/ms"
+   }
   },
   {
    "slug": "b-s-mart",
@@ -434,7 +634,16 @@
     "B's Mart"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "bsmart.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "열림·이름 불일치",
+    "domain": "bsmart.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "winmart",
@@ -445,7 +654,16 @@
     "WinMart"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "winmart.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "winmart.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "bach-hoa-xanh",
@@ -457,7 +675,15 @@
     "Bach Hoa Xanh"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "bachhoaxanh.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "co-opmart",
@@ -469,7 +695,16 @@
     "Coop Mart"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "co-opmart.vn",
+    "saigoncoop.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "co-op-food",
@@ -480,7 +715,16 @@
     "Co.op Food"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "cooopfood.vn",
+    "saigoncoop.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "lotte-mart",
@@ -491,7 +735,17 @@
     "Lotte Mart"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "lottemart.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.lottemart.vn",
+    "addressesFound": 3,
+    "locator": "https://play.google.com/store/apps/details?id=vn.ldcc.martonline"
+   }
   },
   {
    "slug": "aeon",
@@ -502,7 +756,18 @@
     "AEON"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "aeon.com.vn",
+    "aeonmall-vietnam.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.aeon.com.vn",
+    "addressesFound": 32,
+    "locator": "https://www.aeon.com.vn/he-thong-aeon-vietnam"
+   }
   },
   {
    "slug": "mm-mega-market",
@@ -513,7 +778,17 @@
     "MM Mega Market"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "mmvietnam.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "mmvietnam.com",
+    "addressesFound": 45,
+    "locator": "https://mmvietnam.com/danh-sach-he-thong/"
+   }
   },
   {
    "slug": "big-c",
@@ -524,7 +799,16 @@
     "Big C"
    ],
    "priority": "P3",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "bigc.vn",
+    "go-vietnam.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "gogi-house",
@@ -535,7 +819,15 @@
     "Gogi House"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "gogihouse.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "kichi-kichi",
@@ -547,7 +839,15 @@
     "Kichi Kichi"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "kichikichi.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "sumo-bbq",
@@ -558,7 +858,15 @@
     "Sumo BBQ"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "sumobbq.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "manwah",
@@ -569,7 +877,16 @@
     "Manwah"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "manwah.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "manwah.com.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "hotpot-story",
@@ -580,7 +897,15 @@
     "Hotpot Story"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "hotpotstory.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "pizza-4p-s",
@@ -592,7 +917,17 @@
     "Pizza 4Ps"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "pizza4ps.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "pizza4ps.com",
+    "addressesFound": 0,
+    "locator": "https://pizza4ps.com/vn/location/"
+   }
   },
   {
    "slug": "pho-24",
@@ -604,7 +939,15 @@
     "Pho 24"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "pho24.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "mi-cay-sasin",
@@ -616,7 +959,17 @@
     "Sasin"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "sasin.vn",
+    "micaysasin.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "sasin.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "com-tam-cali",
@@ -627,7 +980,18 @@
     "Cơm Tấm Cali"
    ],
    "priority": "P4",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "comtamcali.vn",
+    "comtamcali.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "comtamcali.com",
+    "addressesFound": 6,
+    "locator": "https://comtamcali.com/uu-dai/eat-1-get-1-free-tai-chi-nhanh-q6"
+   }
   },
   {
    "slug": "tous-les-jours",
@@ -638,7 +1002,16 @@
     "Tous Les Jours"
    ],
    "priority": "P5",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "touslesjours.vn",
+    "tlj.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "paris-baguette",
@@ -649,7 +1022,17 @@
     "Paris Baguette"
    ],
    "priority": "P5",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "parisbaguette.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "parisbaguette.com.vn",
+    "addressesFound": 0,
+    "locator": "https://parisbaguette.com.vn/location/"
+   }
   },
   {
    "slug": "abc-bakery",
@@ -660,7 +1043,17 @@
     "ABC Bakery"
    ],
    "priority": "P5",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "abcbakery.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "abcbakery.vn",
+    "addressesFound": 24,
+    "locator": "https://abcbakery.vn/He-Thong-Cua-Hang.html"
+   }
   },
   {
    "slug": "kinh-do-bakery",
@@ -671,7 +1064,17 @@
     "Kinh Đô Bakery"
    ],
    "priority": "P5",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "kinhdobakery.com.vn",
+    "kinhdo.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "열림·이름 불일치",
+    "domain": "kinhdobakery.com.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "baskin-robbins",
@@ -683,7 +1086,15 @@
     "Baskin Robbins"
    ],
    "priority": "P5",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "baskinrobbins.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "kem-trang-tien",
@@ -694,7 +1105,16 @@
     "Kem Tràng Tiền"
    ],
    "priority": "P5",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "kemtrangtien.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "kemphoco.com.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "mixue",
@@ -705,7 +1125,16 @@
     "Mixue"
    ],
    "priority": "P5",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "mixue.vn",
+    "mixue.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "dairy-queen",
@@ -716,7 +1145,16 @@
     "Dairy Queen"
    ],
    "priority": "P5",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "dairyqueen.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "dairyqueen.com.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "miniso",
@@ -727,7 +1165,16 @@
     "Miniso"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "miniso.vn",
+    "minisovietnam.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "daiso",
@@ -738,7 +1185,15 @@
     "Daiso"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "daiso.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "the-gioi-di-dong",
@@ -749,7 +1204,15 @@
     "Thế Giới Di Động"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "thegioididong.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "dien-may-xanh",
@@ -760,7 +1223,15 @@
     "Điện Máy Xanh"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "dienmayxanh.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "fpt-shop",
@@ -771,7 +1242,15 @@
     "FPT Shop"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "fptshop.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "nguyen-kim",
@@ -782,7 +1261,15 @@
     "Nguyễn Kim"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "nguyenkim.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "mediamart",
@@ -794,7 +1281,16 @@
     "Media Mart"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "mediamart.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "mediamart.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "vua-nem",
@@ -805,7 +1301,17 @@
     "Vua Nệm"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "vuanem.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "vuanem.com",
+    "addressesFound": 201,
+    "locator": "https://vuanem.com/stores"
+   }
   },
   {
    "slug": "con-cung",
@@ -816,7 +1322,15 @@
     "Con Cưng"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "concung.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "bibo-mart",
@@ -827,7 +1341,16 @@
     "Bibo Mart"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "bibomart.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "bibomart.com.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "uniqlo",
@@ -838,7 +1361,15 @@
     "Uniqlo"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "uniqlo.com/vn/vi/"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "tokyolife",
@@ -850,7 +1381,16 @@
     "Tokyo Life"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "tokyolife.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "tokyolife.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "canifa",
@@ -861,7 +1401,15 @@
     "Canifa"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "canifa.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "long-chau",
@@ -873,7 +1421,15 @@
     "Nhà thuốc Long Châu"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "nhathuoclongchau.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "pharmacity",
@@ -884,7 +1440,17 @@
     "Pharmacity"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "pharmacity.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.pharmacity.vn",
+    "addressesFound": 10,
+    "locator": "https://www.pharmacity.vn/he-thong-cua-hang"
+   }
   },
   {
    "slug": "an-khang",
@@ -895,7 +1461,15 @@
     "Nhà thuốc An Khang"
    ],
    "priority": "P6",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "nhathuocankhang.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "giao-hang-nhanh",
@@ -907,7 +1481,17 @@
     "GHN Express"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "ghn.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "ghn.vn",
+    "addressesFound": 3,
+    "locator": "https://play.google.com/store/apps/details?id=vn.ghn.app.giaohangnhanh"
+   }
   },
   {
    "slug": "giao-hang-tiet-kiem",
@@ -919,7 +1503,17 @@
     "GHTK"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "giaohangtietkiem.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "ghtk.vn",
+    "addressesFound": 7,
+    "locator": "https://ghtk.vn/tin-cho-nha-ban/33811-2/"
+   }
   },
   {
    "slug": "j-t-express",
@@ -930,7 +1524,15 @@
     "J&T Express"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "jtexpress.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "viettel-post",
@@ -941,7 +1543,16 @@
     "Viettel Post"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "viettelpost.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "열림·이름 불일치",
+    "domain": "viettelpost.com.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "ninja-van",
@@ -952,7 +1563,16 @@
     "Ninja Van"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "ninjavan.co/vi-vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "www.ninjavan.co",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "best-express",
@@ -963,7 +1583,17 @@
     "Best Express"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "best-inc.vn",
+    "bestexpress.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "www.best-inc.vn",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "vnpost",
@@ -974,7 +1604,17 @@
     "VNPost"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "vnpost.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "vnpost.vn",
+    "addressesFound": 0,
+    "locator": "https://play.google.com/store/apps/details?id=vn.vnpost.myvnp"
+   }
   },
   {
    "slug": "grab",
@@ -985,7 +1625,17 @@
     "Grab"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "grab.com/vn/"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "www.grab.com",
+    "addressesFound": 2,
+    "locator": "https://www.grab.com/vn/locations/"
+   }
   },
   {
    "slug": "be-group",
@@ -996,7 +1646,17 @@
     "Be Group"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "be.com.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "열림·이름 불일치",
+    "domain": "be.com.vn",
+    "addressesFound": 4,
+    "locator": "https://play.google.com/store/apps/details?id=xyz.be.customer"
+   }
   },
   {
    "slug": "gojek",
@@ -1007,7 +1667,15 @@
     "Gojek"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "gojek.com/vi-vn/"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "lalamove",
@@ -1018,7 +1686,16 @@
     "Lalamove"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "lalamove.com/vi-vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "www.lalamove.com",
+    "addressesFound": 0
+   }
   },
   {
    "slug": "ahamove",
@@ -1029,7 +1706,15 @@
     "Ahamove"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "ahamove.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "미확인",
+    "note": "모든 도메인 후보 접속 실패"
+   }
   },
   {
    "slug": "coupang",
@@ -1040,7 +1725,17 @@
     "Coupang"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "coupang.com"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "www.coupang.com",
+    "addressesFound": 0,
+    "locator": "https://shop.coupang.com/wellife/94008?source=brandstore_display_ads&amp;adType=DA&amp;eventId=gnT9xER"
+   }
   },
   {
    "slug": "lazada",
@@ -1051,7 +1746,17 @@
     "Lazada"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "lazada.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 목록 미확인",
+    "domain": "www.lazada.vn",
+    "addressesFound": 0,
+    "locator": "https://play.google.com/store/apps/details?id=com.lazada.android"
+   }
   },
   {
    "slug": "tiki",
@@ -1062,7 +1767,17 @@
     "Tiki"
    ],
    "priority": "P7",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "tiki.vn"
+   ],
+   "siteCheck": {
+    "checkedOn": "2026-12-04",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "tiki.vn",
+    "addressesFound": 3,
+    "locator": "https://play.google.com/store/apps/details?id=vn.tiki.app.tikiandroid"
+   }
   }
  ]
 }
