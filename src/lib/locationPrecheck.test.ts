@@ -40,6 +40,8 @@ assert(precheckCompany({ company: 'Nhà tuyển dụng Facebook', source_text: '
 // 채용사이트 헤드헌팅 대행 공고의 자리 이름(실행 47109906414 CareerLink 4건): 회사로 쓰지 않음 → 원문에 회사가 없으면 '' (수집 안 함), 있으면 원문 판정
 assert(precheckCompany({ company: "CareerLink's Client", source_text: 'Mô tả công việc: Vận hành máy CNC tại KCN VSIP Bắc Ninh.' }).name === '', "site placeholder client → no company")
 assert(precheckCompany({ company: 'CareerLink’s Client', source_text: 'CTY BÁNH KẸO HỮU NGHỊ – TUYỂN LIÊN TỤC' }).name === 'CTY BÁNH KẸO HỮU NGHỊ', 'site placeholder client → read text')
+assert(precheckCompany({ company: 'Chị Cindy', source_text: 'SAIGON RETRO CẦN TUYỂN 5 NỮ NHÂN VIÊN PHỤC VỤ BAR, QUẬN 1' }).name === 'SAIGON RETRO', 'site contact person → read text (2026-12-03 Vieclam.net)')
+assert(precheckCompany({ company: 'Chị Cindy', source_text: 'Cần tuyển nhân viên phục vụ' }).name === '', 'site contact person, no company in text → no company')
 assert(precheckCompany({ company: 'Công ty TNHH Client Việt Nam', source_text: '' }).name === 'Công ty TNHH Client Việt Nam', 'real name containing Client kept')
 assert(precheckCompany({ source_text: 'Nhà chị cần tuyển 3 phụ bếp' }).name === '', 'no company in text')
 const fromPoster = precheckCompany({ source_text: 'Tuyển gấp LĐPT', poster_text: 'CÔNG TY TNHH HOJEONG VINA\nTuyển công nhân' })

@@ -41,6 +41,7 @@ function ok(c: string): string {
   if (!v || v.length > MAX || /[!?]$/.test(v) || !hasNameWord(v) || /^(?:cong ty|cty)(?: (?:tnhh|cp|co phan))?$/.test(fold(v))) return '' // "Công ty"만은 이름이 아니다
   // "CÔNG TY MÌNH"(자기 회사를 부르는 말, #633): 성조 붙은 'mình'만 — 접기 전에 봐야 이름 "Công ty Minh Anh"를 살린다(Codex #663)
   if (/^(?:công ty|cty)\s+mình(?=\s|$)/iu.test(v)) return ''
+  if (isPersonName(v)) return '' // 호칭 + 사람 이름은 담당자(2026-12-03)
   return v
 }
 
@@ -48,6 +49,13 @@ function ok(c: string): string {
 const LABEL_LINE = /^(?:khu vực(?: làm việc)?|cửa hàng làm việc|gửi thông tin|cú pháp|địa điểm(?: làm việc)?|địa chỉ|vị trí(?: tuyển dụng)?|công việc|mô tả|yêu cầu|quyền lợi|thời gian|liên hệ)(?:\s*\([^)]*\))?\s*[:：]/iu
 const EMOJI = /[\u{1F000}-\u{1FAFF}☀-➿️‍]+/gu
 export const KIND = '(?:cửa hàng|quán|nhà hàng|shop|siêu thị|spa|tiệm|salon|trung tâm|khách sạn|hotel|xưởng)'
+/** 호칭 + 사람 이름("Chị Cindy", "Ms Hương")은 연락 담당자이지 회사 이름이 아니다(2026-12-03 Vieclam.net 회사 칸, 실행 47127143947).
+ *  'anh'·'em'은 상호(예: "Anh Đức")와 겹쳐 넣지 않는다. 가게 종류 낱말이 붙으면("Cô Ba Bakery"처럼 가게 낱말·영문 상호) 사람 이름으로 보지 않는다. */
+const PERSON = /^(?:chị|cô|chú|bà|ông|mr|mrs|ms|miss)\.?\s+\p{L}+(?:\s+\p{L}+){0,2}$/iu
+export function isPersonName(candidate: string): boolean {
+  const v = String(candidate ?? '').trim()
+  return PERSON.test(v) && !new RegExp(KIND, 'iu').test(v) && !/\b(?:bakery|coffee|cafe|tea|food|store|mart)\b/i.test(v)
+}
 const AGENCY = /nhan luc|cung ung|tuyen dung ho|xuat khau lao dong|viec lam|manpower|\bhr\b|headhunt/
 const WORKPLACE = /nha may|xuong|kcn|ccn|khu cong nghiep|cum cong nghiep|cong ty [a-z]/
 // 다른 회사를 위해 뽑는 문구(Lee 2026-11-07 5번 A): 이름에 인력 낱말이 없어도 소개소로 본다.

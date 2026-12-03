@@ -113,5 +113,11 @@ eq(ag3('VINAMILK', 'VINAMILK VIỆT NAM', 'CƠ HỘI VIỆC LÀM TẠI VINAMILK 
 eq(ag3('Nhà hàng Tâm Anh', 'Anh', 'Nhà hàng Tâm Anh tuyển phục vụ\nAnh chị liên hệ').reason, 'short_not_standalone', 'hold: standalone short word fails the name rule (ok)')
 eq(ag3('BAN MAI', 'AN', 'BAN MAI tuyển nhân viên').reason, 'ai_not_in_source', 'hold: AI text inside a word is not a match')
 eq(ag3('DOOKKI', 'DOOKKI', 'Có DOOKKI + JOB XỊN\nDOOKKI ĐANG TUYỂN:\n댓글\nAi đó'), { name: 'DOOKKI', agreed: true, reason: 'exact' }, 'agree: exact')
+// 2026-12-03 Vieclam.net(실행 47127143947): 사이트 회사 칸이 담당자 "Chị Cindy" — 호칭+사람 이름은 회사가 아니다, 제목의 상호를 읽는다
+eq(n('Chị Cindy'), '', 'honorific person name is not company')
+eq(n('Ms Hương'), '', 'Ms + name is not company')
+eq(n('SAIGON RETRO CẦN TUYỂN 5 NỮ NHÂN VIÊN PHỤC VỤ BAR, QUẬN 1\nLiên hệ Chị Cindy'), 'SAIGON RETRO', 'title shop name, not contact person')
+eq(n('Anh Đức Bakery tuyển nhân viên bán hàng'), 'Anh Đức Bakery', "'anh' shop name stays")
+eq(n('Cô Ba Bakery tuyển nhân viên'), 'Cô Ba Bakery', 'honorific + shop word stays a shop')
 if (fails.length) throw new Error('\n' + fails.join('\n'))
 console.log('companyReader: 옛 사례 · 2026-11-07 잘못 읽은 글 · 가게 이름 · 소개소/수수료 통과')
