@@ -14,6 +14,7 @@ DB 저장·공개 없음. 로그인·키·우회 없음(403·로봇 확인이면
 import datetime
 import html as htmllib
 import json
+import os
 import random
 import re
 import sys
@@ -372,9 +373,13 @@ def payload(url: str) -> int:
     line, _ = report(num, rec, v.site_numbers(pg))
     print(line)
     job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
-    job.pop("source_url", None)  # 원본 채용사이트 주소는 화면·공개 자료에 쓰지 않음(CLAUDE.md) — 중복 판정용 식별자만 남김
-    print("== payload(등록 입구에 넘길 값, 저장 안 함)")
-    print(json.dumps({**job, "_hours": rec["_hours"], "_deadline": rec["_deadline"], "_quantity": rec["_quantity"]}, ensure_ascii=False, indent=1))
+    out = os.environ.get("PAYLOAD_OUT", "")
+    if out:  # A안(Lee 2026-12-03): 등록 입구 값 1건을 실행 보관 결과로 — 저장은 GitHub 서버의 payload_save.py가(VPS에는 열쇠 없음)
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(job, f, ensure_ascii=False)  # source_url은 DB 중복 판정용으로만 남김(화면·공개 자료에 안 씀)
+    shown = {k: val for k, val in job.items() if k != "source_url"}  # 원본 채용사이트 주소는 로그에도 찍지 않음(CLAUDE.md)
+    print("== payload(등록 입구에 넘길 값, 여기서는 저장 안 함)")
+    print(json.dumps({**shown, "_hours": rec["_hours"], "_deadline": rec["_deadline"], "_quantity": rec["_quantity"]}, ensure_ascii=False, indent=1))
     return 0
 
 
