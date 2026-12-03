@@ -203,6 +203,7 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     """한 줄 요약 + 업체 연락처 여부. 연락처 = 본문·연락 줄의 번호에서 사이트 대표 번호를 뺀 것(끝 3자리)."""
     job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
     route, why = mp.route_job(rec)
+    COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
     phones = sorted({v.tail3(p) for p in v.PHONE.findall(rec.get("body") or "")} - site)
     route = mp.route_job(rec)[0]
     employment = job.get("employment_type") or ""  # 사이트 칸이 직종(예: 'Bếp')이면 고용형태가 아님 — 등록 입구에 넘어가는 값만 표시
@@ -240,16 +241,17 @@ def run_html(num: int, budget: int) -> list[tuple[str, bool]]:
     det = sp.detail_links(urls)
     if num == 18:
         det = [u for u in det if "/tuyen-dung/" in u]
-    return read_details(num, name, det[:budget], site, lambda u: v.get(u))
+    return read_details(num, name, fresh(det)[:budget], site, lambda u: v.get(u))
 
 
 def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> list[tuple[str, bool]]:
     global FETCHED
-    out, skipped = [], []
+    out, skipped, opened = [], [], []
     for u in det:
         time.sleep(random.uniform(2, 4))
         st, pg = fetch(u)
         FETCHED += 1
+        opened.append(u)
         if v.blocked(st, pg):
             out.append((f"   · [{num}] 상세 접근 제한({st}) — 멈춤", False))
             break
@@ -261,6 +263,7 @@ def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> 
     if skipped:
         out.append((f"   · [{num}] 공고 아님(JobPosting 없음 — 회사·기사 페이지) {len(skipped)}건 제외: "
                     + ", ".join(x.split('//', 1)[-1][:60] for x in skipped[:3]), False))
+    remember(opened)
     return out
 
 
@@ -270,7 +273,9 @@ def run_muaban(budget: int) -> list[tuple[str, bool]]:
     if mb.is_blocked(s, page):
         raise RuntimeError(f"목록 차단({s})")
     out = []
-    for url in mb.detail_links(page)[:budget]:
+    urls = fresh(mb.detail_links(page))[:budget]
+    remember(urls)
+    for url in urls:
         time.sleep(random.uniform(2, 4))
         s2, pg = mb.get(url)
         global FETCHED
@@ -291,7 +296,10 @@ def run_chotot(budget: int) -> list[tuple[str, bool]]:
     if s == 403 or ct.WARN.search(body[:3000]):
         raise RuntimeError(f"gateway 차단({s})")
     local = [a for a in mp.parse_chotot_list(body) if re.search(r"Bắc Ninh|Bắc Giang", f"{a.get('region_name', '')} {a.get('area_name', '')}")]
-    for a in local[:budget]:
+    keys = {f"{ct.GATEWAY}/{a['list_id']}": a for a in local}
+    local = [keys[k] for k in fresh(list(keys))[:budget]]
+    remember([f"{ct.GATEWAY}/{a['list_id']}" for a in local])
+    for a in local:
         time.sleep(random.uniform(2, 4))
         s2, b2 = ct.get(f"{ct.GATEWAY}/{a['list_id']}")
         global FETCHED
@@ -338,7 +346,7 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
             det = [u for u in v.links(page, base) if re.search(pattern, u)]
             if not det:
                 return [(f"   · [{num}] 그린 목록 화면에서도 공고 링크 0 (화면 링크 {len(v.links(page, base))}개)", False)]
-            return read_details(num, name, det[:budget], set(), fetch)
+            return read_details(num, name, fresh(det)[:budget], set(), fetch)
         finally:
             b.close()
 
@@ -352,6 +360,25 @@ def selected(raw: str) -> list[int]:
 
 
 FETCHED = 0
+COLLECTED: list[dict] = []
+
+
+def fresh(urls: list[str]) -> list[str]:
+    """이미 본 공고(VPS 상태 파일 CRAWL_SEEN_FILE, 최근 14일 — vieclam24h 정기 수집과 같은 seen_state)는 상세를 다시 열지 않는다.
+    상태 파일을 안 주면(읽기 시험) 그대로."""
+    path = os.path.expanduser(os.environ.get("CRAWL_SEEN_FILE", ""))
+    if not path:
+        return urls
+    import seen_state
+    seen = seen_state.load_seen_hrefs(path)
+    return [u for u in urls if u not in seen]
+
+
+def remember(urls: list[str]) -> None:
+    path = os.path.expanduser(os.environ.get("CRAWL_SEEN_FILE", ""))
+    if path and urls:
+        import seen_state
+        seen_state.remember_seen_hrefs(path, urls)
 
 
 def payload(url: str) -> int:
@@ -405,6 +432,11 @@ def main(raw: str = "") -> int:
         except Exception as exc:  # noqa: BLE001 — 한 곳이 실패해도 다음 곳 계속
             print(f"== {num}. {NAMES[num]} | 멈춤: {str(exc)[:160] or type(exc).__name__}")
         time.sleep(random.uniform(2, 4))
+    out = os.environ.get("PAYLOAD_OUT", "")
+    if out and COLLECTED:  # 여러 건 저장 준비(A안 save 잡이 받음): 등록 입구 값 + 1차 판정(ingest / hold_review 사유)
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump({"items": COLLECTED}, f, ensure_ascii=False)
+        print(f"== 저장 준비 {len(COLLECTED)}건(등록 {sum(1 for c in COLLECTED if c['route'] == mp.ROUTE_INGEST)}·보류 {sum(1 for c in COLLECTED if c['route'] != mp.ROUTE_INGEST)}) — 저장은 대표 승인 실행(save_run_id)")
     return 0
 
 

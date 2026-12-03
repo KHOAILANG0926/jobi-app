@@ -45,3 +45,29 @@ with contextlib.redirect_stdout(buf):
 saved = json.loads(out.read_text(encoding="utf-8"))
 assert saved["source_url"].endswith("/3700001") and "careerlink.vn/tim-viec-lam" not in buf.getvalue().split("== payload")[1], buf.getvalue()
 print("payload_save: common steps, no-save conditions, artifact file passed")
+
+# 여러 건(sites_extract 추출 결과): ingest → 입구, hold_review → 보류함 review, 한 건 실패는 그 건만
+import ingest_gateway as ig
+calls = {"ingest": [], "hold": []}
+ig.ingest_job = lambda c, j: calls["ingest"].append(j) or 101
+ig.hold_job = lambda c, j, r, st: calls["hold"].append((j["title"], r, st))
+items = [{"route": "ingest", "reason": "", "job": payload},
+         {"route": "hold_review", "reason": "no_contact", "job": {**payload, "title": "Không số", "employer_phone": None}},
+         {"route": "ingest", "reason": "", "job": {**payload, "employer_phone": None, "description": "x", "source_text": "x"}}]
+assert ps.save_batch(items, confirm=False, hidden=True) == 0 and calls == {"ingest": [], "hold": []}  # 확인만
+assert ps.save_batch(items, confirm=True, hidden=True, client=object()) == 0
+assert len(calls["ingest"]) == 1 and calls["ingest"][0]["admin_hidden"] is True, calls
+assert calls["hold"] == [("Không số", "no_contact", ig.REVIEW_STATUS)], calls
+ig.ingest_job = lambda c, j: (_ for _ in ()).throw(RuntimeError("location_precheck_failed: not_found"))
+assert ps.save_batch(items[:1], confirm=True, hidden=False, client=object()) == 3  # 입구 거부는 실패로 셈(보류함 보관은 입구가 함)
+assert ps.save_batch([items[0]] * 21, confirm=False, hidden=True) == 1  # 하루 상한 20건 넘게 한 번에 저장 안 함
+
+# 이미 본 공고 상태 파일(seen_state, vieclam24h 정기 수집과 같은 형식): 본 주소는 상세를 다시 열지 않음
+import seen_state
+st = Path(tempfile.mkdtemp()) / "seen.tsv"
+os.environ["CRAWL_SEEN_FILE"] = str(st)
+x.remember(["https://a/1", "https://a/2"])
+assert x.fresh(["https://a/1", "https://a/3"]) == ["https://a/3"] and "https://a/2" in seen_state.load_seen_hrefs(str(st))
+del os.environ["CRAWL_SEEN_FILE"]
+assert x.fresh(["https://a/1"]) == ["https://a/1"]  # 읽기 시험(상태 파일 없음)은 그대로
+print("payload_save batch + seen_state passed")
