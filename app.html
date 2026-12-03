@@ -13,5 +13,11 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/app/main.tsx"></script>
+    <script>
+      // 서비스 워커(/sw.js): 네트워크 없이 열면 오프라인 안내 화면(HTTP 200)을 보여 준다 — Android TWA 품질 기준(오프라인 200). 웹 입구(index.html)와 같은 파일.
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js') })
+      }
+    </script>
   </body>
 </html>

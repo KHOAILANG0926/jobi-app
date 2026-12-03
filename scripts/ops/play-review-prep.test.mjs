@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { REVIEW_ACCOUNTS, passwordProblem, MIN_PASSWORD_LENGTH } from './play-review-accounts.mjs'
 import { shotSpecProblems, featureHtml, FEATURE } from './play-store-assets.mjs'
+import { contactLinkProblems, FIRST_PAINT_BUDGET_MS } from './app-resilience-check.mjs'
 import { summarize, adTraces, AD_SELECTORS, AD_HOSTS } from './web-ad-probe.mjs'
 
 // 심사용 계정은 일회용 시험 계정 정리 절차(scripts/ops/e2e-cleanup.mjs: vgb-e2e-<표식>-* 이메일 + e2e_marker)와 겹치지 않는다
@@ -47,4 +48,14 @@ assert.equal(shotSpecProblems(300, 600).length, 1)
 assert.equal(shotSpecProblems(1000, 2200).length, 1)
 assert.deepEqual([FEATURE.w, FEATURE.h], [1024, 500])
 assert.match(featureHtml({ logoB64: 'AA', shotB64: 'BB' }), /width:1024px;height:500px/)
+// 출시 전 앱 점검: final 잡은 비밀번호만(운영 DB 열쇠 없음), 연락 링크 형식 판정
+const finalJob = wf.slice(wf.indexOf('\n  final:'), wf.indexOf('\n  ads:'))
+assert.ok(/environment: ops-keys/.test(finalJob) && /PLAY_REVIEW_PASSWORD/.test(finalJob) && !/SERVICE_ROLE/.test(finalJob), 'final 잡: ops-keys + 심사용 비밀번호만')
+assert.deepEqual(contactLinkProblems([{ kind: 'tel', href: 'tel:0912345678' }, { kind: 'zalo', href: 'https://zalo.me/0912345678', target: '_blank', rel: 'noopener noreferrer' }, { kind: 'map', href: 'https://www.google.com/maps/dir/?api=1&destination=1,2', target: '_blank', rel: 'noopener noreferrer' }]), [])
+assert.equal(contactLinkProblems([{ kind: 'tel', href: 'tel:abc' }]).length, 1, '전화 링크 형식 이상 차단')
+assert.equal(contactLinkProblems([{ kind: 'zalo', href: 'https://zalo.me/0912345678', target: null, rel: null }]).length, 1, 'Zalo 링크가 새 창이 아니면 차단')
+assert.equal(contactLinkProblems([{ kind: 'map', href: 'https://evil.example/maps/', target: '_blank', rel: 'noopener' }]).length, 1, '지도 링크는 Google 지도만')
+assert.ok(FIRST_PAINT_BUDGET_MS >= 1000)
+const resSrc = readFileSync(new URL('./app-resilience-check.mjs', import.meta.url), 'utf8')
+assert.ok(!/console\.log\([^)]*password/i.test(resSrc), '점검이 비밀번호를 출력하지 않음')
 console.log('play-review-prep 시험 통과')
