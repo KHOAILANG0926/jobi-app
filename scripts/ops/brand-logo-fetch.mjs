@@ -16,7 +16,7 @@ function convert(args) { return spawnSync('convert', args, { encoding: 'utf8', m
 /** 가장 많이 쓰인 '색이 있는' 픽셀을 대표 색으로(없으면 가장 어두운 쪽). */
 function dominantColor(png) {
   const r = convert([png, '-resize', '64x64', '-colors', '16', '-format', '%c', 'histogram:info:-'])
-  const px = [...(r.stdout ?? '').matchAll(/(\d+):\s*\((\d+),\s*(\d+),\s*(\d+)[^)]*\)/g)].map((m) => ({ n: +m[1], c: [+m[2], +m[3], +m[4]] }))
+  const px = [...(r.stdout ?? '').matchAll(/(\d+):\s*\([^)]*\)\s*#([0-9A-Fa-f]{6})/g)].map((m) => ({ n: +m[1], c: [0, 2, 4].map((i) => parseInt(m[2].slice(i, i + 2), 16)) }))
   const sat = (c) => Math.max(...c) - Math.min(...c)
   const colored = px.filter((p) => sat(p.c) > 40 && Math.max(...p.c) < 250).sort((a, b) => b.n - a.n)
   const pick = colored[0] ?? px.filter((p) => Math.max(...p.c) < 200).sort((a, b) => b.n - a.n)[0]

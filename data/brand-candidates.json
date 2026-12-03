@@ -236,7 +236,7 @@
     "Cong Caphe"
    ],
    "priority": "P1",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "congcaphe.com"
    ],
@@ -246,6 +246,20 @@
     "domain": "congcaphe.com",
     "addressesFound": 52,
     "locator": "https://congcaphe.com/stores"
+   },
+   "domain": "congcaphe.com",
+   "color": "#b51b21",
+   "initial": "C",
+   "evidence": {
+    "url": "https://congcaphe.com/stores",
+    "branches": 52,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 52줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://congcaphe.com/_next/static/images/logo-01194a7b394bd852bd787596e3127b1d.png",
+    "sha256": "fb71771651c94ed7c358afdd9bb576b6c081107ddbb50d59ffbf85ceee54cd5c"
    }
   },
   {
@@ -257,7 +271,7 @@
     "Starbucks"
    ],
    "priority": "P1",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "starbucks.vn"
    ],
@@ -267,6 +281,20 @@
     "domain": "starbucks.vn",
     "addressesFound": 109,
     "locator": "https://starbucks.vn/store-locator/"
+   },
+   "domain": "starbucks.vn",
+   "color": "#086646",
+   "initial": "S",
+   "evidence": {
+    "url": "https://starbucks.vn/store-locator/",
+    "branches": 109,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 109줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://starbucks.vn/media/jlrf0uhs/logo_tcm89-366_w1024_n.png",
+    "sha256": "2c8446a9cb01265129b5cb6c125508e83599679021d86c4924635c4d117a30e8"
    }
   },
   {
@@ -344,7 +372,7 @@
     "Toco Toco"
    ],
    "priority": "P1",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "tocotocotea.com"
    ],
@@ -354,6 +382,20 @@
     "domain": "tocotocotea.com",
     "addressesFound": 48,
     "locator": "https://tocotocotea.com/stores/"
+   },
+   "domain": "tocotocotea.com",
+   "color": "#ead6b1",
+   "initial": "T",
+   "evidence": {
+    "url": "https://tocotocotea.com/stores/",
+    "branches": 48,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 48줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://tocotocotea.com/wp-content/themes/tocotocotea/assets/images/ft_logo.png",
+    "sha256": "b9fc38914ab6780acdbed6205360fe813a0703073d9072d943d90008f3104e17"
    }
   },
   {
@@ -518,7 +560,7 @@
     "result": "공식 확인·지점 3곳 이상(자동 집계)",
     "domain": "texaschickenvn.com",
     "addressesFound": 4,
-    "locator": "https://www.haravan.com/?utm_campaign=poweredby&utm_medium=haravan&utm_source=onlin"
+    "locator": "https://www.haravan.com/?utm_campaign=poweredby&utm_medium=haravan&utm_source=onlinestore"
    }
   },
   {
@@ -549,7 +591,7 @@
     "Circle K"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "circlek.com.vn"
    ],
@@ -559,6 +601,20 @@
     "domain": "www.circlek.com.vn",
     "addressesFound": 465,
     "locator": "https://www.circlek.com.vn/vi/he-thong-circle-k/"
+   },
+   "domain": "circlek.com.vn",
+   "color": "#ef2930",
+   "initial": "C",
+   "evidence": {
+    "url": "https://www.circlek.com.vn/vi/he-thong-circle-k/",
+    "branches": 465,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 465줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://www.circlek.com.vn/wp-content/themes/circlek/images/img/logo-pc.svg",
+    "sha256": "2e42d4ff9a463d47f9f133b32b564a752e9c5a461d634d7f76770b0aa75084dc"
    }
   },
   {
@@ -591,7 +647,7 @@
     "Family Mart"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "famima.vn",
     "familymart.com.vn"
@@ -602,6 +658,20 @@
     "domain": "famima.vn",
     "addressesFound": 5,
     "locator": "https://famima.vn/branches"
+   },
+   "domain": "famima.vn",
+   "color": "#62afd1",
+   "initial": "F",
+   "evidence": {
+    "url": "https://famima.vn/branches",
+    "branches": 5,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 5줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://famima.vn/_next/image?url=%2FFrame.png&w=640&q=75",
+    "sha256": "e9222d70a547333ed04e64210baaf0ac473aebeb5705862e60ebf9d09f7aa6e5"
    }
   },
   {
@@ -613,7 +683,7 @@
     "Ministop"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "ministop.vn"
    ],
@@ -623,6 +693,20 @@
     "domain": "ministop.vn",
     "addressesFound": 25,
     "locator": "https://ministop.vn/vi/ms"
+   },
+   "domain": "ministop.vn",
+   "color": "#044b98",
+   "initial": "M",
+   "evidence": {
+    "url": "https://ministop.vn/vi/ms",
+    "branches": 25,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 25줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://ministop.vn/sites/default/files/logo.jpg",
+    "sha256": "8f5e3d62484c95618f39a665fe189931d4504d24fb04d7c98a4d1222b31e6f2d"
    }
   },
   {
@@ -756,7 +840,7 @@
     "AEON"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "aeon.com.vn",
     "aeonmall-vietnam.com.vn"
@@ -767,6 +851,20 @@
     "domain": "www.aeon.com.vn",
     "addressesFound": 32,
     "locator": "https://www.aeon.com.vn/he-thong-aeon-vietnam"
+   },
+   "domain": "aeon.com.vn",
+   "color": "#e529b3",
+   "initial": "A",
+   "evidence": {
+    "url": "https://www.aeon.com.vn/he-thong-aeon-vietnam",
+    "branches": 32,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 32줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://www.aeon.com.vn/wp-content/themes/aeon/images/logo_vi.svg",
+    "sha256": "dbf4ff41ca0d22af5c674021ef47c6f8706217101513d947b00e350f33a78c6b"
    }
   },
   {
@@ -778,7 +876,7 @@
     "MM Mega Market"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "mmvietnam.com"
    ],
@@ -788,6 +886,20 @@
     "domain": "mmvietnam.com",
     "addressesFound": 45,
     "locator": "https://mmvietnam.com/danh-sach-he-thong/"
+   },
+   "domain": "mmvietnam.com",
+   "color": "#0870af",
+   "initial": "M",
+   "evidence": {
+    "url": "https://mmvietnam.com/danh-sach-he-thong/",
+    "branches": 45,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 45줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://mmvietnam.com/wp-content/uploads/2020/12/logo.png",
+    "sha256": "e0ce175b9a5f3d8b036e711a9f1f8285be2e2546cc6000b9b8a93af593e1f931"
    }
   },
   {
@@ -1043,7 +1155,7 @@
     "ABC Bakery"
    ],
    "priority": "P5",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "abcbakery.vn"
    ],
@@ -1053,6 +1165,20 @@
     "domain": "abcbakery.vn",
     "addressesFound": 24,
     "locator": "https://abcbakery.vn/He-Thong-Cua-Hang.html"
+   },
+   "domain": "abcbakery.vn",
+   "color": "#5b0224",
+   "initial": "A",
+   "evidence": {
+    "url": "https://abcbakery.vn/He-Thong-Cua-Hang.html",
+    "branches": 24,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 24줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://abcbakery.vn/static/theme/31/abc.jpg",
+    "sha256": "46ce36b49620e14ab09fbd60e09ca8b5e5733002f9e03946c5a4baf4b1bdd59d"
    }
   },
   {
@@ -1301,7 +1427,7 @@
     "Vua Nệm"
    ],
    "priority": "P6",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "vuanem.com"
    ],
@@ -1311,6 +1437,20 @@
     "domain": "vuanem.com",
     "addressesFound": 201,
     "locator": "https://vuanem.com/stores"
+   },
+   "domain": "vuanem.com",
+   "color": "#602f60",
+   "initial": "V",
+   "evidence": {
+    "url": "https://vuanem.com/stores",
+    "branches": 201,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 201줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://vuanem.com/image/header/logo-xanh-vector.svg",
+    "sha256": "0eb5c7f733c5b9af2062a98dc1fb82db66ab85ffb89328c5e1f33ceb14731222"
    }
   },
   {
@@ -1328,8 +1468,10 @@
    ],
    "siteCheck": {
     "checkedOn": "2026-12-04",
-    "result": "미확인",
-    "note": "모든 도메인 후보 접속 실패"
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "concung.com",
+    "addressesFound": 3,
+    "locator": "https://play.google.com/store/apps/details?id=com.concung.ecapp"
    }
   },
   {
@@ -1440,7 +1582,7 @@
     "Pharmacity"
    ],
    "priority": "P6",
-   "status": "candidate",
+   "status": "verified",
    "domainCandidates": [
     "pharmacity.vn"
    ],
@@ -1450,6 +1592,20 @@
     "domain": "www.pharmacity.vn",
     "addressesFound": 10,
     "locator": "https://www.pharmacity.vn/he-thong-cua-hang"
+   },
+   "domain": "pharmacity.vn",
+   "color": "#1b51a3",
+   "initial": "P",
+   "evidence": {
+    "url": "https://www.pharmacity.vn/he-thong-cua-hang",
+    "branches": 10,
+    "verifiedOn": "2026-12-04",
+    "note": "공식 매장 목록 페이지(위 주소)에서 주소 10줄 확인 — brand-logo.yml verify 2026-12-04, 로고는 공식 사이트 그림"
+   },
+   "collisionCheckedOn": "2026-12-04",
+   "logo": {
+    "sourceUrl": "https://prod-cdn.pharmacity.io/e-com/images/static-website/20240706162028-0-pharmacity-logo.png",
+    "sha256": "637e00a6a4abb65d59db2ca10ad7f985508a0ffddc55e787919c29447f57b987"
    }
   },
   {
@@ -1754,8 +1910,8 @@
     "checkedOn": "2026-12-04",
     "result": "공식 확인·지점 목록 미확인",
     "domain": "www.lazada.vn",
-    "addressesFound": 0,
-    "locator": "https://play.google.com/store/apps/details?id=com.lazada.android"
+    "addressesFound": 2,
+    "locator": "https://my.lazada.vn/wishlist/index"
    }
   },
   {

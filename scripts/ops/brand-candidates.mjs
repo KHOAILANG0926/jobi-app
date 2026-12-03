@@ -89,6 +89,7 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
       if (!DATE_RE.test(ev.verifiedOn ?? '')) errors.push(`${id}: verified는 evidence.verifiedOn(YYYY-MM-DD) 필요`)
       if (!DATE_RE.test(b.collisionCheckedOn ?? '')) errors.push(`${id}: verified는 별칭 충돌 표 확인일(collisionCheckedOn) 필요`)
       if (!/^#[0-9a-fA-F]{6}$/.test(b.color ?? '')) errors.push(`${id}: verified는 color(#rrggbb) 필요`)
+      if (b.logo != null && (!/^https:\/\//.test(b.logo.sourceUrl ?? '') || !/^[0-9a-f]{64}$/.test(b.logo.sha256 ?? ''))) errors.push(`${id}: logo는 공식 그림 주소(https)와 원본 지문(sha256) 필요`)
     }
   }
 
@@ -157,12 +158,12 @@ export function registrationSql(entries) {
   const rows = entries.map((b) => {
     const initial = (b.initial ?? [...b.name.normalize('NFD').replace(/[̀-ͯ]/g, '')][0] ?? 'B').toUpperCase()
     const domain = b.domain ? `'${sq(b.domain)}'` : 'null'
-    return `  ('${sq(b.name)}', '${sq(b.slug)}', '${sq(b.category)}', '${sq(known.has(b.industry) ? b.industry : b.category)}', ${domain}, '${sq(initial)}', '${sq(b.color)}', true, false, ${b.evidence.branches},\n   '${sq(b.evidence.url)}',\n   '${sq(b.evidence.note ?? '')}', '${sq(b.evidence.verifiedOn)}')`
+    return `  ('${sq(b.name)}', '${sq(b.slug)}', '${sq(b.category)}', '${sq(known.has(b.industry) ? b.industry : b.category)}', ${domain}, '${sq(initial)}', '${sq(b.color)}', true, false, ${b.evidence.branches},\n   '${sq(b.evidence.url)}',\n   '${sq(b.evidence.note ?? '')}', '${sq(b.evidence.verifiedOn)}',\n   ${b.logo ? `'/brand-logos/${sq(b.slug)}.png', '${sq(b.logo.sourceUrl)}', '${sq(b.logo.sha256)}'` : 'null, null, null'})`
   })
   const aliasRows = entries.flatMap((b) => b.aliases.map((a, i) => `  ('${sq(b.slug)}', '${sq(a)}', ${i === 0})`))
   return `-- 브랜드 채용관 확대 등록(자동 초안, 공식 출처 지점 3곳 이상 확인분만). apply_logo_to_jobs는 기본 false — 기존 공고 대표 이미지는 바뀌지 않는다.
 begin;
-insert into public.job_brands (name, slug, category, industry, domain, initial, color, active, featured, verified_branches, evidence_url, evidence_note, verified_on) values
+insert into public.job_brands (name, slug, category, industry, domain, initial, color, active, featured, verified_branches, evidence_url, evidence_note, verified_on, logo_url, logo_source_url, logo_sha256) values
 ${rows.join(',\n')}
 on conflict (slug) do nothing;
 
@@ -193,9 +194,9 @@ function main(argv) {
     for (const p of c.perAlias) console.log(`  ${p.slug} "${p.alias}" ${p.count}건 예) ${p.sample.join(' | ')}`)
     for (const o of c.overlaps) { console.log(`::error::이중 매칭: "${o.text}" → ${o.brands.join(', ')}`); bad = true }
   }
-  const sqlFor = arg('--sql')
+  const sqlFor = argv.includes('--sql') ? (arg('--sql') ?? '') : undefined
   if (sqlFor !== undefined) {
-    const want = new Set(sqlFor.split(',').filter(Boolean))
+    const want = new Set(sqlFor.split(',').filter((x) => x && !x.startsWith('--')))
     const pick = r.ready.filter((b) => want.size === 0 || want.has(b.slug))
     const missing = [...want].filter((s) => !pick.some((b) => b.slug === s))
     if (missing.length) { console.log(`::error::등록 준비가 안 된 브랜드(verified·오류 없음 아님): ${missing.join(', ')}`); bad = true }
