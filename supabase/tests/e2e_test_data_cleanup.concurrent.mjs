@@ -42,6 +42,9 @@ try {
   const tE = uid(), tS = uid()
   user(tE, `vgb-e2e-${marker}-employer@example.invalid`, { role: 'employer', e2e_marker: marker }); user(tS, `vgb-e2e-${marker}-seeker@example.invalid`, { role: 'seeker', e2e_marker: marker })
   const tJob = newJob(`VGB-E2E ${marker}`); assert.ok(tJob > 0)
+  // 앱 등록 마법사의 작성자 핀(poster_pin) — 위치 원본 행은 정식 쓰기 함수로만 생기고, 지울 때는 공고 삭제의 연쇄 삭제만 허용된다(#1370 운영 실증에서 직접 삭제가 'use the canonical writer'로 막혀 잔존 발생)
+  c.admin(`select location_private.write_location(${tJob}, 'upsert', jsonb_build_object('address', 'KCN Yên Phong, Bắc Ninh', 'lat', 21.1861, 'lng', 106.0763, 'authority', 'poster_pin', 'evidence', jsonb_build_object('source', 'poster_pin', 'checkedAt', now())));`)
+  assert.equal(c.scalar(`select count(*) from public.job_work_locations where job_id = ${tJob}`), '1', '시험 공고에 작성자 핀 위치 행 1줄')
   raw(`insert into public.applications (job_id, seeker_id, employer_id) values (${tJob}, '${tS}', '${tE}');
     insert into public.message_threads (job_id, seeker_id, employer_id) values (${tJob}, '${tS}', '${tE}');
     insert into public.messages (thread_id, from_role, body) select id, 'seeker', 'e2e ${marker}' from public.message_threads where job_id = ${tJob};

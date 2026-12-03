@@ -110,7 +110,7 @@ async function main() {
           }
           if (sh.steps === 'cv') {   // CV 작성 마법사: 필수 칸을 채우고(저장하지 않음) 마지막 직전 단계까지 이동하며 글자 수집
             await page.getByLabel(/Họ và tên/).first().fill('V3 compare'); await page.getByLabel(/Số điện thoại/).first().fill('0912345678'); await page.getByLabel(/Thành phố/).first().fill('Bắc Ninh')
-            for (let i = 0; i < 3; i++) { await page.locator('form button[type="submit"]').first().click(); await page.waitForTimeout(500); text += '\n' + await pageText(page) }
+            for (let i = 0; i < 3; i++) { const ok = await page.locator('form button[type="submit"]').first().click({ timeout: 8000 }).then(() => true, () => false); if (!ok) { text += '\n' + await pageText(page); console.log(`NOTE d11 단계 ${i + 1}: 다음 버튼 없음 — 현재 화면 글자만 대조`); break } await page.waitForTimeout(500); text += '\n' + await pageText(page) }
           }
           if (sh.steps === 'post') {   // 등록 마법사: 단계별로 필수 칸을 채우며 6단계 글자 수집(제출하지 않음)
             const next = async (n) => { await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click(); await page.locator('[data-testid="app-wz-label"]', { hasText: 'Bước ' + n }).waitFor({ state: 'visible', timeout: 10000 }); text += '\n' + await pageText(page) }
