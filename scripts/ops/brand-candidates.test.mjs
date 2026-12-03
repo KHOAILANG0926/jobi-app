@@ -1,7 +1,7 @@
 // 브랜드 채용관 후보 점검 시험(Lee 2026-12-04). 실제 데이터 파일이 규칙을 지키는지와, 규칙이 실제 위반을 잡는지(음성 사례)를 함께 본다.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { analyzeCandidates, companyCollisions, migrationBrandSlugs, registrationSql } from './brand-candidates.mjs'
+import { analyzeCandidates, parseCompanyTexts, companyCollisions, migrationBrandSlugs, registrationSql } from './brand-candidates.mjs'
 import { pageTitle, locatorLinks, addressCount } from './brand-verify.mjs'
 import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, isLegacyBrandCategory, brandCategoryFamily, LEGACY_BRAND_CATEGORY_IDS, BRAND_INDUSTRY_LIST } from '../../src/data/brandIndustries.ts'
 
@@ -95,4 +95,6 @@ assert.equal(registrationSql([]), '')
 assert.equal(pageTitle('<html><title> Hệ thống\n Cửa hàng </title>'), 'Hệ thống Cửa hàng')
 assert.deepEqual(locatorLinks('<a href="/ve-chung-toi">Về</a><a href="/he-thong-cua-hang">Cửa hàng</a><a href="http://x.vn/store">no https</a>', 'https://a.vn/'), ['https://a.vn/he-thong-cua-hang'])
 assert.equal(addressCount('<li>12 Lê Lợi, Phường Bến Nghé, Quận 1</li><li>3 Hai Bà Trưng, Phường 6, Quận 3</li><li>3 Hai Bà Trưng, Phường 6, Quận 3</li>'), 2, '주소 줄 단위(같은 줄은 한 번만)')
+assert.deepEqual(parseCompanyTexts('2026-12-04T01:00:00Z BRANDTXT|Starbucks Hà Nội\nnoise\n2026-12-04T01:00:01Z BRANDTXT|Starbucks Hà Nội\nBRANDTXT|ADTEK'), ['Starbucks Hà Nội', 'ADTEK'], '로그에서 글자 줄만, 중복 제거')
+assert.deepEqual(parseCompanyTexts('["A","B"]'), ['A', 'B'])
 console.log('brand-candidates.test.mjs: 통과')
