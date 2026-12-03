@@ -1,3 +1,8 @@
+## 2026-12-04 — #1031 02 V3 시안↔운영 앱 최종 차이 정리 (Claude, 앱 세션)
+- 요청(Lee 12-04): 시안과 운영 화면을 글자·배치·간격·색까지 항목별 대조, 재사용으로 풀리는 것만 통합 PR 1·Preview 1·Approve 1회, DB·판정 기준 필요 항목은 구분, 완료된 운영 실증 반복 금지.
+- 변경: `TabBar.tsx` 개인 탭 Gợi ý 아이콘 Star(시안), `CvScreen.tsx` 사진 칸을 `.app-upload` 점선 상자로(시안, #1337 재사용), `app-v3-compare.mjs`에 요소별 계산 스타일 대조·`FAKE_SESSION`(로컬 가짜 로그인) 추가, 정리표 `docs/design/app-v3-final-diff.md`(재사용 2·대표 결정 5·신규 기능/DB 1묶음·표본 차이).
+- 검증 [직접 확인]: tsc, `npm run build`, `npm run test:app` 25/25, 로컬 프리뷰 나란히 대조(이력서 1단계·탭 바).
+- 남은 문제: 대표 Preview 확인·Approve, 대표 결정 5건(문서 ②).
 ## 2026-12-04 — #1031 01·03 운영 실증 결과와 일회용 정리 보강 (Claude, 앱 세션)
 - 요청: #1370 병합 뒤 운영 E2E·V3 대조 실행. 결과 [직접 확인] run 47085917154: 신규 기기 이력서 동기화 4건·마법사 비공개 제출 5건(지도 핀 poster_pin 1줄 포함)·노출 감시 전부 통과, 단 **정리 단계가 'location source: use the canonical writer'로 실패해 일회용 계정 2·공고 2가 비공개 상태로 잔존**(위치 원본 직접 삭제가 가드에 막힘).
 - 변경: `scripts/ops/e2e-cleanup.mjs` — 위치 원본은 직접 지우지 않고 공고 삭제의 연쇄 삭제에 맡김(가드가 허용하는 유일한 삭제 경로). `supabase/tests/e2e_test_data_cleanup.concurrent.mjs`에 작성자 핀 행 사례 추가(수정 전 같은 오류로 실패 재현 → 수정 후 통과). `app-v3-compare.mjs`는 CV 단계 버튼이 없으면 현재 화면만 대조(운영 d11 오류).

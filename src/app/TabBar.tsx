@@ -1,11 +1,11 @@
 import { NavLink, useLocation } from 'react-router-dom'
-import { Building2, ClipboardList, Home, Map as MapIcon, MessagesSquare, PlusSquare, Sparkles, User } from 'lucide-react'
+import { Building2, ClipboardList, Home, Map as MapIcon, MessagesSquare, PlusSquare, Star, User } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { tabsForPath, type AppTabIcon } from './tabs'
 
 const ICONS: Record<AppTabIcon, ReactElement> = {
   home: <Home size={22} aria-hidden />,
-  sparkles: <Sparkles size={22} aria-hidden />,
+  sparkles: <Star size={22} aria-hidden />,
   map: <MapIcon size={22} aria-hidden />,
   community: <MessagesSquare size={22} aria-hidden />,
   user: <User size={22} aria-hidden />,

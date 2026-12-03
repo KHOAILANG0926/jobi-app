@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check, Plus, Trash2, X } from 'lucide-react'
+import { Check, Plus, Trash2, User, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { loadHydratedAccountCv, saveAccountCvWithPhoto } from '../../lib/cvAccountSync'
 import { createEmptyCv, loadCv, saveCv, type CvData } from '../../lib/cvStorage'
@@ -116,11 +116,19 @@ export default function CvScreen() {
             <label className="app-field"><span>Ngày sinh</span><input type="date" value={data.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} /></label>
             <label className="app-field"><span>Giới thiệu ngắn ({data.objective.length}/{OBJECTIVE_MAX})</span><textarea rows={3} maxLength={OBJECTIVE_MAX} value={data.objective} placeholder="Giới thiệu vài dòng về bản thân..." onChange={(e) => set('objective', e.target.value.slice(0, OBJECTIVE_MAX))} /></label>
             <div className="app-field"><span>Ảnh đại diện</span>
-              <div className="app-cv__photo">
-                <span className="app-cv__photo-box">{data.profilePhotoDataUrl ? <img src={data.profilePhotoDataUrl} alt="" /> : 'Ảnh'}</span>
-                <div><label className="app-btn app-btn--ghost app-cv__file">Chọn ảnh<input type="file" accept="image/*" onChange={(e) => onPhoto(e.target.files)} /></label>
-                  {data.profilePhotoDataUrl && <button type="button" className="app-link-btn" onClick={() => set('profilePhotoDataUrl', null)}>Xoá ảnh</button>}</div>
-              </div>
+              {data.profilePhotoDataUrl ? (
+                <div className="app-cv__photo">
+                  <span className="app-cv__photo-box"><img src={data.profilePhotoDataUrl} alt="" /></span>
+                  <div><label className="app-btn app-btn--ghost app-cv__file">Đổi ảnh<input type="file" accept="image/*" onChange={(e) => onPhoto(e.target.files)} /></label>
+                    <button type="button" className="app-link-btn" onClick={() => set('profilePhotoDataUrl', null)}>Xoá ảnh</button></div>
+                </div>
+              ) : (
+                <div className="app-upload">
+                  <input type="file" accept="image/*" aria-label="Thêm ảnh" onChange={(e) => onPhoto(e.target.files)} />
+                  <User size={22} aria-hidden />
+                  <span>Thêm ảnh (không bắt buộc)</span>
+                </div>
+              )}
             </div>
           </section>
         )}
