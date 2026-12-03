@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { analyzeCandidates, parseCompanyTexts, companyCollisions, migrationBrandSlugs, registrationSql } from './brand-candidates.mjs'
-import { pageTitle, locatorLinks, addressCount } from './brand-verify.mjs'
+import { pageTitle, locatorLinks, addressCount, logoCandidates, addressSamples } from './brand-verify.mjs'
 import { BRAND_INDUSTRIES, BRAND_INDUSTRY_IDS, brandIndustryById, brandIndustryOf, isLegacyBrandCategory, brandCategoryFamily, LEGACY_BRAND_CATEGORY_IDS, BRAND_INDUSTRY_LIST } from '../../src/data/brandIndustries.ts'
 
 const data = JSON.parse(readFileSync('data/brand-candidates.json', 'utf8'))
@@ -97,6 +97,8 @@ assert.equal(registrationSql([]), '')
 assert.equal(pageTitle('<html><title> Hệ thống\n Cửa hàng </title>'), 'Hệ thống Cửa hàng')
 assert.deepEqual(locatorLinks('<a href="/ve-chung-toi">Về</a><a href="/he-thong-cua-hang">Cửa hàng</a><a href="http://x.vn/store">no https</a>', 'https://a.vn/'), ['https://a.vn/he-thong-cua-hang'])
 assert.equal(addressCount('<li>12 Lê Lợi, Phường Bến Nghé, Quận 1</li><li>3 Hai Bà Trưng, Phường 6, Quận 3</li><li>3 Hai Bà Trưng, Phường 6, Quận 3</li>'), 2, '주소 줄 단위(같은 줄은 한 번만)')
+assert.deepEqual(logoCandidates('<img class="site-logo" src="/img/logo.svg"><img src="/banner.jpg"><link rel="apple-touch-icon" href="/touch.png"><meta property="og:image" content="https://cdn.x.vn/og.png">', 'https://a.vn/'), ['https://a.vn/img/logo.svg', 'https://a.vn/touch.png', 'https://cdn.x.vn/og.png'], '로고 후보 순서: 로고 img → 아이콘 → og:image')
+assert.deepEqual(addressSamples('<li>12 Lê Lợi, Phường Bến Nghé, Quận 1</li><li>3 Hai Bà Trưng, Phường 6, Quận 3</li>'), ['Phường Bến Nghé, Quận 1', 'Phường 6, Quận 3'], '주소 표본')
 assert.deepEqual(parseCompanyTexts('2026-12-04T01:00:00Z BRANDTXT|Starbucks Hà Nội\nnoise\n2026-12-04T01:00:01Z BRANDTXT|Starbucks Hà Nội\nBRANDTXT|ADTEK'), ['Starbucks Hà Nội', 'ADTEK'], '로그에서 글자 줄만, 중복 제거')
 assert.deepEqual(parseCompanyTexts('["A","B"]'), ['A', 'B'])
 console.log('brand-candidates.test.mjs: 통과')

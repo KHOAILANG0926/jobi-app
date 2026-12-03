@@ -28,6 +28,29 @@ export function locatorLinks(html, base) {
   }
   return out
 }
+/** 홈 화면에서 로고 후보 주소(우선순위: 로고 이름이 든 img → apple-touch-icon → og:image). brand-logo.yml discover와 같은 방식. */
+export function logoCandidates(html, base) {
+  const seen = []
+  const add = (u) => { try { const x = new URL(u.trim().replace(/&amp;/g, '&'), base); if (x.protocol === 'https:' && !seen.includes(x.href)) seen.push(x.href) } catch { /* 잘못된 주소는 건너뜀 */ } }
+  for (const m of html.matchAll(/<img[^>]+>/gi)) {
+    if (!/logo/i.test(m[0])) continue
+    const src = m[0].match(/(?:data-src|src)\s*=\s*["']([^"']+)/i)
+    if (src && !/^data:/.test(src[1])) add(src[1])
+  }
+  for (const m of html.matchAll(/<link[^>]+rel=["'][^"']*(?:apple-touch-icon|icon)[^"']*["'][^>]*>/gi)) { const h = m[0].match(/href\s*=\s*["']([^"']+)/i); if (h) add(h[1]) }
+  for (const m of html.matchAll(/<meta[^>]+property=["']og:image["'][^>]*>/gi)) { const c = m[0].match(/content\s*=\s*["']([^"']+)/i); if (c) add(c[1]) }
+  return seen.slice(0, 8)
+}
+/** 매장 목록 페이지에서 주소처럼 보이는 줄 표본(증거 기록용, 태그 제거). */
+export function addressSamples(html, n = 3) {
+  const out = []
+  for (const m of html.matchAll(ADDR_RE)) {
+    const t = m[0].replace(/\s+/g, ' ').trim()
+    if (t.length > 12 && !out.includes(t)) out.push(t)
+    if (out.length >= n) break
+  }
+  return out
+}
 export function addressCount(html) {
   const set = new Set()
   for (const m of html.matchAll(ADDR_RE)) set.add(normalizeViText(m[0]).slice(0, 60))
@@ -35,7 +58,7 @@ export function addressCount(html) {
 }
 
 async function checkBrand(b) {
-  const row = { slug: b.slug, name: b.name, industry: b.industry, tried: [], domain: null, title: null, nameMatch: false, locator: null, addresses: 0, result: '미확인', note: '' }
+  const row = { slug: b.slug, name: b.name, industry: b.industry, tried: [], domain: null, title: null, nameMatch: false, locator: null, addresses: 0, samples: [], logos: [], result: '미확인', note: '' }
   const names = [b.name, ...(b.aliases ?? [])].map((x) => normalizeViText(x)).filter(Boolean)
   for (const d of b.domainCandidates ?? []) {
     const start = /^https?:\/\//.test(d) ? d : `https://${d}/`
@@ -47,12 +70,13 @@ async function checkBrand(b) {
       row.domain = new URL(home.url).host
       row.title = pageTitle(home.text).slice(0, 100)
       row.nameMatch = names.some((n) => hay.includes(n))
+      row.logos = logoCandidates(home.text, home.url)
       let best = 0
       for (const link of locatorLinks(home.text, home.url)) {
         try {
           const page = await get(link)
           const n = page.status < 400 ? addressCount(page.text) : 0
-          if (n > best || !row.locator) { row.locator = link; best = Math.max(best, n) }
+          if (n > best || !row.locator) { row.locator = link; best = Math.max(best, n); row.samples = addressSamples(page.text) }
         } catch { /* 목록 페이지가 안 열려도 다음 링크 */ }
       }
       row.addresses = best
