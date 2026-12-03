@@ -257,9 +257,17 @@ assert.ok(exceptionProblems(prBody('x'), [patch("switch (x) { case 5438: break }
 assert.deepEqual(exceptionProblems(prBody('x'), [patch("// job.id === 5438 은 예전 예외라 지움")]), [], '주석은 제외')
 assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch("if (job.id === 5438) return 1"), filename: 'src/lib/x.test.ts' }]), [], '시험 파일은 제외')
 assert.deepEqual(exceptionProblems(prBody('x'), [patch('const year = 2026')]), [], '일반 코드는 통과')
-const okRef = (r) => r.issue === 728
-assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: #99999'), [patch("if (job.id === 5438) return 1")], okRef).length === 1, '없는 이슈 번호는 근거가 아님')
-assert.deepEqual(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: #728 Lee 결정'), [patch("if (job.id === 5438) return 1")], okRef), [], '실제 있는 기록이면 통과')
+// 덧대기 관리(결정 0008): 근거는 단일 관리 영역(정책 색인 exceptions)의 등록번호. 등록 항목은 원인·적용 범위·삭제 조건·근거가 있어야 하고 적용 범위가 바뀐 파일을 덮어야 통과
+const EX = { id: 'EX-001', cause: '운영 공고 하나의 위치 오류를 임시로 막음', scope: ['src/lib/x.ts'], removal: '공통 위치 판정 수정 병합 뒤 지움', basis: '#728' }
+const reg = (e = EX) => ({ policies: [], exceptions: [e] })
+const exLine = patch("if (job.id === 5438) return 1")
+assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: #728 Lee 결정'), [exLine], reg()).length === 1, '이슈 번호만으로는 통과 못 함(등록번호 필요)')
+assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-002'), [exLine], reg()).length === 1, '등록 안 된 번호는 차단')
+assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [exLine], reg({ ...EX, scope: ['src/lib/y.ts'] })).length === 1, '적용 범위 밖 파일은 차단')
+assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [exLine], reg({ ...EX, removal: '' })).length === 1, '삭제 조건 없는 등록은 차단')
+assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [exLine], null).length === 1, '등록부를 못 읽으면 닫힌 실패')
+assert.deepEqual(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [exLine], reg()), [], '등록번호·원인·범위·삭제 조건·근거가 맞으면 통과')
+assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch('x'), patch: '@@ -1,2 +1,1 @@\n-if (job.id === 5438) return 1\n' }], reg()), [], '예외를 지우는 변경은 대상 아님')
 assert.deepEqual(scopeProblems(prBody('.gitignore, .env.example'), [ch('.gitignore'), ch('.env.example')]), [], '루트 점 파일도 변경 파일로 읽는다')
 assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch('job = {"id": "sb-4312"}'), filename: 'crawler/test_job_quality.py' }]), [], '파이썬 시험 파일은 제외')
 // 반복 수정 표시(차단 아님)

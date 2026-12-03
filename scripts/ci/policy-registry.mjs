@@ -43,6 +43,7 @@ export function registryProblems(reg, { exists = existsSync, headings = (doc) =>
     for (const g of p.guarded ?? []) if (!(p.code ?? []).includes(guardedPath(g))) errors.push(`${at}: guarded ${guardedPath(g)}는 code에도 있어야 함`)
     if ((p.guarded ?? []).length && !(p.tests ?? []).length) errors.push(`${at}: guarded 파일이 있으면 회귀 시험(tests)이 있어야 함`)
   }
+  errors.push(...exceptionRegistryProblems(reg, { exists }))
   // 결정 문서(docs/decisions/ko/NNNN-*)는 정책의 decisions(`결정 NNNN`) 또는 unindexed_decisions(사유)에 있어야 한다 — 새 결정 문서가 색인에서 빠지지 않게
   const refs = new Set((reg.policies ?? []).flatMap((p) => (p.decisions ?? []).map((x) => (/결정\s*(\d{4})/.exec(String(x)) ?? [])[1]).filter(Boolean)))
   for (const f of decisionFiles()) {
@@ -76,6 +77,38 @@ export function policyTestProblems(reg, files) {
     }
   }
   return errors
+}
+
+/** 덧대기 관리(결정 0008): 예외·보정 코드의 단일 관리 영역 = 이 색인의 exceptions 등록부. 항목마다 등록번호(EX-NNN)·원인·적용 범위(경로)·삭제 조건·근거 기록이 있어야 한다.
+ *  적용 범위 경로는 실제 있어야 하고(지운 코드의 등록은 같은 PR에서 지움), 근거는 #이슈·결정 NNNN·Lee 날짜 중 하나. */
+export const EXCEPTION_ID = /^EX-\d{3}$/
+const EXCEPTION_BASIS = /#\d+|결정\s*\d{4}|Lee\s*\d{4}-\d{2}-\d{2}/
+export function exceptionRegistryProblems(reg, { exists = existsSync } = {}) {
+  const errors = []
+  const seen = new Set()
+  const list = reg.exceptions ?? []
+  if (!Array.isArray(list)) return ['예외 등록부(exceptions)는 목록이어야 함']
+  for (const e of list) {
+    const at = `예외 등록부 ${e?.id ?? '(번호 없음)'}`
+    if (!EXCEPTION_ID.test(e?.id ?? '')) errors.push(`${at}: 등록번호 형식 오류(EX-숫자 3자리)`)
+    if (seen.has(e?.id)) errors.push(`${at}: 등록번호 중복`)
+    seen.add(e?.id)
+    for (const [k, label] of [['cause', '원인'], ['removal', '삭제 조건']]) if (String(e?.[k] ?? '').trim().length < 6) errors.push(`${at}: ${label}(${k}) 기록이 없거나 너무 짧음`)
+    if (!Array.isArray(e?.scope) || !e.scope.length) errors.push(`${at}: 적용 범위(scope) 경로가 없음`)
+    else for (const f of e.scope) if (!f.includes('*') && !f.endsWith('/') && !exists(f)) errors.push(`${at}: 적용 범위 파일이 없음 — ${f}(코드를 지웠으면 등록도 같은 PR에서 지움)`)
+    if (!EXCEPTION_BASIS.test(String(e?.basis ?? ''))) errors.push(`${at}: 근거(basis)에 #이슈·결정 NNNN·Lee 날짜가 없음`)
+  }
+  return errors
+}
+/** 예외 줄 검출(기존 R3 검출기, check-pr-ready·approval-gate가 같이 씀 — 한 곳): 공고 번호·id 비교·sb-번호 상수·case 번호. 시험·자료·문서·주석은 제외. */
+export const isTestOrData = (f) => /(?:^|\/)test_[^/]*\.py$|_test\.py$/.test(f) || /(?:\.test\.|\.fixtures?\.|\.fixture\.|\/tests?\/|\/fixtures?\/)/.test(f) || /\.(?:md|json|sql|ya?ml|txt|csv)$/.test(f)
+export const JOB_EXCEPTION = [/\b(?:job_?id|jobId|job\.id|\bid)\s*(?:===?|!==?)\s*['"]?(?:sb-)?\d{3,}\b/, /['"]sb-\d{3,}['"]/, /\b(?:case)\s+['"]?(?:sb-)?\d{4,}['"]?\s*:/]
+export const isExceptionLine = (t) => !/^(?:\/\/|\*|\/\*|#)/.test(t) && JOB_EXCEPTION.some((re) => re.test(t))
+export const exceptionCodeFile = (f) => !isTestOrData(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f)
+
+/** 파일에 적용되는 등록 예외(번호 목록 중 적용 범위가 그 파일을 덮는 것). */
+export function exceptionsCovering(reg, ids, file) {
+  return (reg?.exceptions ?? []).filter((e) => ids.includes(e.id) && (e.scope ?? []).some((s) => hit(s, file)))
 }
 
 /** 실제 정책 확인(목록 표시와 다름): 판정 코드(guarded)를 고친 PR은 닿은 정책마다 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다.
