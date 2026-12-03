@@ -85,3 +85,24 @@ assert seen_state.daily_allowance("sites", 14, str(d)) == 9  # 전체 20-11
 (d / "vieclam24h" / "seen_hrefs.tsv").write_text("".join(f"{t}\thttps://v/{i}\n" for i in range(20)), encoding="utf-8")
 assert seen_state.daily_allowance("sites", 10, str(d)) == 0  # 전체 상한 다 씀
 print("daily cap (all sources) passed")
+
+# 기존 수집기(vieclam24h crawl_topcv)도 같은 합산 상한: 오늘 전체 20건을 이미 열었으면 브라우저를 열지 않고 0건
+import asyncio
+import crawl_topcv as ct
+d2 = Path(tempfile.mkdtemp()); (d2 / "vieclam24h").mkdir(); (d2 / "sites").mkdir()
+(d2 / "sites" / "seen_hrefs.tsv").write_text("".join(f"{t}\thttps://s/{i}\n" for i in range(12)), encoding="utf-8")
+(d2 / "vieclam24h" / "seen_hrefs.tsv").write_text("".join(f"{t}\thttps://v/{i}\n" for i in range(8)), encoding="utf-8")
+os.environ["CRAWL_SEEN_FILE"] = str(d2 / "vieclam24h" / "seen_hrefs.tsv")
+_sd = seen_state.STATE_DIR
+seen_state.STATE_DIR = str(d2)
+ct.supabase = None
+def _no_browser():
+    raise AssertionError("상한을 다 쓴 날 브라우저를 열면 안 됨")
+ct.browser_page = _no_browser
+import functools
+ct.daily_allowance = functools.partial(seen_state.daily_allowance, state_dir=str(d2))
+ct.opened_today = functools.partial(seen_state.opened_today, str(d2))
+assert asyncio.run(ct.crawl_vieclam24h(target_count=10)) == []
+seen_state.STATE_DIR = _sd
+del os.environ["CRAWL_SEEN_FILE"]
+print("existing collector shares daily cap passed")
