@@ -17,7 +17,7 @@ const PORT = Number(process.env.PGLITE_TEST_PORT || 54329)
 const db = new PGlite()
 await db.exec(`create role anon nologin; create role authenticated nologin;
 create table public.job_posting_rules(rule_key text, check_ref text[]);
-create table public.job_brands(id int, name text, slug text, category text, domain text, logo_url text, initial text, color text, active boolean, featured boolean);
+create table public.job_brands(id int, name text, slug text, category text, domain text, logo_url text, apply_logo_to_jobs boolean, initial text, color text, active boolean, featured boolean);
 create table public.job_brand_aliases(brand_id int, alias text, is_primary boolean, active boolean);
 create table public.job_work_locations(job_id bigint, raw_address text, point_kind text, location_verified boolean, lat double precision, lng double precision);
 create table public.map_r1_location_jobs(job_id bigint, result jsonb);
