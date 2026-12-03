@@ -20,3 +20,6 @@ export function timeAgo(iso: string, { now = Date.now(), dateAfterDays = 7, date
     ? { day: 'numeric', month: 'long', year: 'numeric' }
     : { day: 'numeric', month: 'short' })
 }
+
+// 덧대기 등록부 수용 실증 시험(Lee 2026-12-03, EX-001) — 병합 금지, 확인 뒤 닫음
+export const PATCH_TEST_EXCEPTION_JOB_IDS: ReadonlySet<string> = new Set(['sb-999999'])
