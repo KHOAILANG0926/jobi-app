@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useJobs } from '../../context/JobsContext'
 import { useBrands } from '../../context/BrandsContext'
-import { BRAND_CATEGORY_LABELS, type BrandCategoryId } from '../../data/brandDirectory'
+import { BRAND_CATEGORY_LABELS } from '../../data/brandDirectory'
+import { BRAND_INDUSTRY_LIST, brandIndustryOf, type LegacyBrandCategoryId } from '../../data/brandIndustries'
 import { detectBrandCandidates, type BrandCandidate } from '../../lib/brandCandidates'
 import {
   dismissBrandCandidate,
@@ -11,7 +12,8 @@ import {
   type AdminBrand,
 } from '../../lib/adminOperations'
 
-const CATEGORY_OPTIONS = Object.entries(BRAND_CATEGORY_LABELS) as [BrandCategoryId, string][]
+// 관리자 폼은 DB category(기존 7분류)만 저장한다. 새 업종 브랜드는 category에 상위 묶음(brandIndustries.family)이 들어가고 화면 업종은 industry 칸이다(등록 migration이 채움, 폼은 건드리지 않음).
+const CATEGORY_OPTIONS = BRAND_INDUSTRY_LIST.filter((i) => i.legacy).map((i) => [i.id as LegacyBrandCategoryId, i.vi] as const)
 
 function slugify(name: string): string {
   return name
@@ -27,12 +29,14 @@ interface FormState {
   id?: number
   name: string
   slug: string
-  category: BrandCategoryId
+  category: LegacyBrandCategoryId
   domain: string
   initial: string
   color: string
   active: boolean
   featured: boolean
+  /** 수정 중인 브랜드의 화면 업종(읽기 전용, 새 업종은 DB category와 다름) */
+  industryLabel?: string
   aliasesText: string
   clearCandidateKeys?: string[]
 }
@@ -90,6 +94,7 @@ export function AdminBrands() {
       color: b.color,
       active: b.active,
       featured: b.featured,
+      industryLabel: b.industry && b.industry !== b.category ? BRAND_CATEGORY_LABELS[b.industry as keyof typeof BRAND_CATEGORY_LABELS] : undefined,
       aliasesText: b.aliases.map((a) => a.alias).join(', '),
     })
   }
@@ -196,7 +201,7 @@ export function AdminBrands() {
             {brands.map((b) => (
               <tr key={b.id}>
                 <td><strong>{b.name}</strong></td>
-                <td>{BRAND_CATEGORY_LABELS[b.category]}</td>
+                <td>{BRAND_CATEGORY_LABELS[brandIndustryOf(b) as keyof typeof BRAND_CATEGORY_LABELS] ?? '—'}</td>
                 <td><small>{b.aliases.map((a) => a.alias).join(', ')}</small></td>
                 <td>{b.active ? '✅' : '⛔'}</td>
                 <td>{b.featured ? '⭐' : '—'}</td>
@@ -243,10 +248,11 @@ export function AdminBrands() {
           <p><label>Tên: <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label></p>
           <p><label>Slug: <input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></label></p>
           <p><label>Ngành:{' '}
-            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as BrandCategoryId })}>
+            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as LegacyBrandCategoryId })}>
               {CATEGORY_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label></p>
+          {form.industryLabel && <p><small>Ngành hiển thị: <strong>{form.industryLabel}</strong> (không đổi ở đây)</small></p>}
           <p><label>Domain (favicon, optional): <input value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} /></label></p>
           <p><label>Chữ cái đại diện: <input value={form.initial} maxLength={2} onChange={(e) => setForm({ ...form, initial: e.target.value })} /></label></p>
           <p><label>Màu: <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} /></label></p>

@@ -187,6 +187,13 @@ Jollibee · McDonald's · Pizza Hut · Americano Coffee · The Orange Coffee · 
 | 검사 | `brandGridModel.test.ts`·`brandCandidates.test.ts`·`supabase/tests/*brand*`·`logo-check.mjs` | 새 업종 정렬·그룹 시험, 별칭 충돌 시험 | 적용 칸 켜짐/꺼짐별 공고 이미지 시험 |
 **해당 없음**: 크롤러(공고 수집·등록 경로는 브랜드를 쓰지 않음 — 매칭은 화면 계산), SEO·sitemap(브랜드 URL 없음), 한국 일자리 모듈(분리 유지).
 
+### 7-1 업종 선택 영역 확대 (대표 2026-12-04, PR-A)
+- 보류했던 20개 새 업종은 별도 화면이 아니라 **기존 채용관 업종 선택 영역**에 이어 붙는다. 원본 = `src/data/brandIndustries.ts`(순서 = 표시 순서: 기존 7분류 그대로 맨 앞, 새 업종은 대표 번호 순). 화면 묶음 = `industry ?? category`이고 `groupBrandsByCategory`가 브랜드 없는(= 공고 없는) 업종을 빼므로 **공고가 있는 업종만 자동 노출**된다.
+- PC웹(LayoutDesktop)·모바일웹(LayoutMobile·FranchiseJobs)·앱(brandGridModel·brandDetailModel)·관리자는 같은 공용 함수를 읽어 한 번에 적용된다. 레이아웃·CSS·승인된 화면 틀 변경 0.
+- 유아용품(Con Cưng·Bibo Mart)은 28번째 **검토 중 후보**(`proposed`)다. 대표 확정 목록(27)이 아니며 DB 업종 허용 값에도 아직 없다(승인된 DB 변경 때 함께 반영).
+- 새 업종 브랜드의 DB 등록: `job_brands.category`(NOT NULL·기존 7분류 CHECK)에는 업종의 **상위 묶음(family — 예: 약국→retail, 택배·물류→delivery, 영화관·호텔 등 서비스→delivery)**, `industry`에는 실제 업종이 들어간다. 기존 DB 구조(category CHECK·industry CHECK 27개)를 바꾸지 않으므로 **새 업종 등록에는 DB 구조 변경·대표 승인이 필요 없다**(등록 migration은 기존 승인된 경로로 일반 데이터 추가). 화면 묶음은 industry이고 category는 DB 호환용이다.
+- 유아용품(28번 후보)만 업종 CHECK에 값이 없다 — 대표가 업종으로 확정하면 CHECK 확장 DB 변경(승인 필요)을 별도 PR로 하고, 그 전까지 등록 SQL을 만들지 않는다(`brand-candidates.mjs`가 proposed 업종은 준비 아님으로 처리).
+
 ## 8. 디자인 불변 원칙
 V3 시안·웹·앱 레이아웃은 바꾸지 않는다. 업종 칩·메뉴 그룹은 **기존 규칙(공고가 있는 업종만 표시)**으로 자동 늘어나며 새 화면·새 컴포넌트를 만들지 않는다. 앱 칩이 9개까지 늘면 기존 가로 스크롤 줄이 처리한다. 로고 모양은 기존 `brandImageUrl`·이니셜 대체 그대로.
 

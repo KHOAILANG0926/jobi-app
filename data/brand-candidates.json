@@ -1,5 +1,5 @@
 {
- "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md 「27업종 확정」). industry = 27업종(src/data/brandIndustries.ts, 대표 2026-12-04), category = 지금 화면이 묶는 기존 7분류(등록할 수 있는 업종만, 값은 업종 목록의 displayCategory와 같아야 함). status: registered(운영 등록·기존 분류와 같은 업종, 재분류 없음) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). holdReason: category_pending(업종은 있으나 화면에 묶을 기존 분류가 없음 — 대표가 표시 방식을 정한 뒤 해제) / policy_restricted(기존 정책상 제한 업종) / no_matching_industry(27업종에 맞는 업종이 없음 — 임의로 끼워 넣지 않음). verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs",
+ "_doc": "브랜드 채용관 확대 후보·등록 현황(설계 docs/design/brand-hall-expansion.md 「27업종 확정」). industry = 채용관 업종 선택 영역의 업종(src/data/brandIndustries.ts, 대표 2026-12-04 27업종 + 검토 중 후보 유아용품), category = DB job_brands.category(기존 7분류 — 기존 7분류 업종은 업종과 같은 값, 새 업종은 업종 목록의 family 값 = DB 호환용 상위 묶음이며 화면 묶음은 industry). status: registered(운영 등록·기존 분류와 같은 업종, 재분류 없음) / candidate(공식 출처·지점·별칭 충돌 확인 전) / verified(확인 끝, 등록 대기) / held(등록 보류 — holdReason). holdReason: policy_restricted(기존 정책상 제한 업종) / no_matching_industry(업종 목록에 맞는 업종이 없음 — 임의로 끼워 넣지 않음). 보류됐던 20개 새 업종은 기존 업종 선택 영역에 추가되어 candidate로 진행한다(공고가 있는 업종만 자동 노출, DB 구조 변경 없음). 검토 중 후보 업종(유아용품)은 DB 업종 CHECK에 값이 없어 업종 확정·DB 변경 승인 전까지 등록 SQL을 만들지 않는다. verified는 evidence(url·branches≥3·verifiedOn)와 collisionCheckedOn이 있어야 한다. 점검: node scripts/ops/brand-candidates.mjs",
  "brands": [
   {
    "slug": "jollibee",
@@ -440,99 +440,91 @@
    "slug": "winmart",
    "name": "WinMart",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "WinMart"
    ],
    "priority": "P3",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "bach-hoa-xanh",
    "name": "Bách hóa XANH",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Bách hóa XANH",
     "Bach Hoa Xanh"
    ],
    "priority": "P3",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "co-opmart",
    "name": "Co.opmart",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Co.opmart",
     "Coop Mart"
    ],
    "priority": "P3",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "co-op-food",
    "name": "Co.op Food",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Co.op Food"
    ],
    "priority": "P3",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "lotte-mart",
    "name": "Lotte Mart",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Lotte Mart"
    ],
    "priority": "P3",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "aeon",
    "name": "AEON",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "AEON"
    ],
    "priority": "P3",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "mm-mega-market",
    "name": "MM Mega Market",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "MM Mega Market"
    ],
    "priority": "P3",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "big-c",
    "name": "Big C",
    "industry": "mart",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Big C"
    ],
    "priority": "P3",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "gogi-house",
@@ -685,50 +677,46 @@
    "slug": "baskin-robbins",
    "name": "Baskin-Robbins",
    "industry": "dessert",
-   "category": null,
+   "category": "cafe",
    "aliases": [
     "Baskin-Robbins",
     "Baskin Robbins"
    ],
    "priority": "P5",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "kem-trang-tien",
    "name": "Kem Tràng Tiền",
    "industry": "dessert",
-   "category": null,
+   "category": "cafe",
    "aliases": [
     "Kem Tràng Tiền"
    ],
    "priority": "P5",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "mixue",
    "name": "Mixue",
    "industry": "dessert",
-   "category": null,
+   "category": "cafe",
    "aliases": [
     "Mixue"
    ],
    "priority": "P5",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "dairy-queen",
    "name": "Dairy Queen",
    "industry": "dessert",
-   "category": null,
+   "category": "cafe",
    "aliases": [
     "Dairy Queen"
    ],
    "priority": "P5",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "miniso",
@@ -756,172 +744,158 @@
    "slug": "the-gioi-di-dong",
    "name": "Thế Giới Di Động",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Thế Giới Di Động"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "dien-may-xanh",
    "name": "Điện Máy Xanh",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Điện Máy Xanh"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "fpt-shop",
    "name": "FPT Shop",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "FPT Shop"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "nguyen-kim",
    "name": "Nguyễn Kim",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Nguyễn Kim"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "mediamart",
    "name": "MediaMart",
    "industry": "electronics",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "MediaMart",
     "Media Mart"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "vua-nem",
    "name": "Vua Nệm",
    "industry": "furniture",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Vua Nệm"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "con-cung",
    "name": "Con Cưng",
-   "industry": null,
-   "category": null,
+   "industry": "baby_products",
+   "category": "retail",
    "aliases": [
     "Con Cưng"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "no_matching_industry"
+   "status": "candidate"
   },
   {
    "slug": "bibo-mart",
    "name": "Bibo Mart",
-   "industry": null,
-   "category": null,
+   "industry": "baby_products",
+   "category": "retail",
    "aliases": [
     "Bibo Mart"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "no_matching_industry"
+   "status": "candidate"
   },
   {
    "slug": "uniqlo",
    "name": "Uniqlo",
    "industry": "fashion",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Uniqlo"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "tokyolife",
    "name": "TokyoLife",
    "industry": "fashion",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "TokyoLife",
     "Tokyo Life"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "canifa",
    "name": "Canifa",
    "industry": "fashion",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Canifa"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "long-chau",
    "name": "Long Châu",
    "industry": "pharmacy",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Long Châu",
     "Nhà thuốc Long Châu"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "pharmacity",
    "name": "Pharmacity",
    "industry": "pharmacy",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Pharmacity"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "an-khang",
    "name": "An Khang",
    "industry": "pharmacy",
-   "category": null,
+   "category": "retail",
    "aliases": [
     "Nhà thuốc An Khang"
    ],
    "priority": "P6",
-   "status": "held",
-   "holdReason": "category_pending"
+   "status": "candidate"
   },
   {
    "slug": "giao-hang-nhanh",

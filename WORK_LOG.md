@@ -1,3 +1,8 @@
+## 2026-12-04 — 브랜드 채용관 업종 선택 영역 확대 PR-A: 27업종 + 유아용품 후보 표시 데이터층 (Claude, 앱 세션)
+- 요청(Lee 12-04): 보류 20업종을 기존 채용관 업종 선택 영역에 추가, 디자인·레이아웃 유지, 공고 있는 업종만 자동 노출, PC웹·모바일웹·앱·관리자 동일 적용, 유아용품 추가 후보, #1384 기준 확대.
+- 변경: `src/data/brandIndustries.ts` = 업종 ID·vi 글자·표시 순서의 단일 원본(기존 7분류 맨 앞, 새 업종은 대표 번호 순, 유아용품 28번 후보) / `brandDirectory`(타입·글자·`groupBrandsByCategory`가 이 목록을 읽음) / `brandRows`·`BrandsContext`(화면 묶음 = `industry ?? category`) / 관리자 `AdminBrands`·`adminOperations`(DB category 허용 7개만 선택·저장, 새 업종 브랜드는 업종 글자 표시·수정은 DB 변경 뒤) / `data/brand-candidates.json`(보류 category_pending 24건 → candidate, 유아용품 2건, category = 업종의 상위 묶음 family) / `brand-candidates.mjs`(새 업종도 DB 구조 변경 없이 등록 준비, 유아용품 같은 proposed 업종만 DB 변경 승인 전 준비 아님).
+- 검증 [직접 확인]: tsc, build, `npm test` 178/178(새 `brandIndustryGrouping.test.ts` 포함), `brand-candidates.test.mjs`·점검 96건 오류 0. 화면 레이아웃·CSS 변경 0(데이터층만).
+- 남은 문제: 새 업종 등록은 DB 구조 변경 불필요(category=상위 묶음, industry=업종). 유아용품(28번)만 업종 CHECK 확장 승인 필요. 공식 사이트 검증은 GitHub Actions 경로(컨테이너에서 외부 접속 불가).
 ## 2026-12-03 — 덧대기 관리 강제(결정 0008)·전수조사 #1380 묶음 1~4·크롤링 추출 정확도 수정 (Claude, 크롤링 세션)
 - 요청(Lee 12-03): 덧대기 관리 최종 확정 지시(경로·메타데이터·승인), #1380 묶음 순차 누적, 크롤링·블록화 병행.
 - 변경: #1381 결정 0008 + 정책 색인 `exceptions` 등록부·EX 번호 검사(check-pr-ready·policy-registry)·코드 예외 대표 승인(approval-gate) / #1382 성 중심 좌표 낡은 주석 정정+회귀 시험 / #1385 사이트 회사 칸 호칭+사람 이름(담당자)은 회사 아님(companyReader.isPersonName, precheckCompany).

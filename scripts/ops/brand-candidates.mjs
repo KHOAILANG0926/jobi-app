@@ -2,16 +2,16 @@
 // 새 시스템이 아니라 기존 규칙을 한 곳에서 확인하는 도구다: 별칭 규칙(`normalizeViText` 부분 일치 = 화면의 jobMatchesBrand와 같은 계산),
 // 범용 단독 별칭 거부 목록(`admin_upsert_brand`의 denylist), 등록 기준(공식 출처 지점 3곳 이상 — Lee 2026-11-01).
 // 하는 일: ① data/brand-candidates.json 구조·중복·별칭 충돌 점검 ② 공고 회사명 목록(--companies)과 대조해 이중 매칭 표 작성
-// ③ 확인이 끝난(verified) 브랜드만 등록 migration SQL 초안 생성(--sql). 업종 판정은 27업종 목록(src/data/brandIndustries.ts) 한 곳. DB·운영 접속 없음, 파일을 바꾸지 않는다.
+// ③ 확인이 끝난(verified) 브랜드만 등록 migration SQL 초안 생성(--sql). 업종 판정은 업종 목록(src/data/brandIndustries.ts) 한 곳. DB·운영 접속 없음, 파일을 바꾸지 않는다.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { normalizeViText } from '../../src/lib/jobCoords.ts'
-import { BRAND_INDUSTRIES, brandIndustryById } from '../../src/data/brandIndustries.ts'
+import { BRAND_INDUSTRIES, brandIndustryById, brandCategoryFamily } from '../../src/data/brandIndustries.ts'
 
 /** admin_upsert_brand가 단독 등록을 거부하는 범용 낱말(supabase/migrations/20260910120000_job_brands_master.sql denylist와 같다). */
 export const GENERIC_ALIASES = ['gsm', 'sm', 'coffee', 'cafe', 'food', 'mart', 'group', 'express', 'care', 'plus', 'tech', 'shop', 'store', 'vietnam', 'viet nam', 'jsc', 'tnhh', 'company', 'co', 'ltd', 'co ltd']
 const STATUSES = ['registered', 'candidate', 'verified', 'held']
-const HOLD_REASONS = ['category_pending', 'policy_restricted', 'no_matching_industry']
+const HOLD_REASONS = ['policy_restricted', 'no_matching_industry']
 /** 기존 7분류(DB job_brands.category check, 이 작업에서 바꾸지 않음). */
 const CATEGORIES = ['fastfood', 'restaurant', 'cafe', 'bakery', 'convenience', 'retail', 'delivery']
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -55,9 +55,9 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
     seenName.set(nameKey, b.slug)
     if (!STATUSES.includes(b.status)) errors.push(`${id}: status는 ${STATUSES.join('/')} 중 하나`)
 
-    // 업종(27업종, src/data/brandIndustries.ts)이 기준이다. category는 지금 화면이 묶는 기존 7분류로, 업종의 displayCategory와 같아야 한다.
+    // 업종(src/data/brandIndustries.ts)이 기준이다. category는 DB job_brands.category(기존 7분류)로, 기존 7분류 업종은 업종과 같은 값, 새 업종은 업종 목록의 family(DB 호환용 상위 묶음)다.
     const ind = brandIndustryById(b.industry)
-    if (b.industry != null && !ind) errors.push(`${id}: 27업종에 없는 업종 ${b.industry}`)
+    if (b.industry != null && !ind) errors.push(`${id}: 업종 목록에 없는 업종 ${b.industry}`)
     if (b.status === 'registered') {
       if (b.industry != null && b.category != null && b.industry !== b.category) errors.push(`${id}: registered는 재분류하지 않음(업종 ${b.industry} ≠ 기존 분류 ${b.category})`)
       if (b.category != null && !CATEGORIES.includes(b.category)) errors.push(`${id}: registered인데 허용되지 않는 기존 분류 ${b.category}`)
@@ -65,14 +65,11 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
     } else if (b.status === 'held') {
       if (!HOLD_REASONS.includes(b.holdReason)) errors.push(`${id}: held는 holdReason(${HOLD_REASONS.join('/')}) 필요`)
       else if (b.holdReason === 'no_matching_industry' && b.industry != null) errors.push(`${id}: no_matching_industry인데 업종(${b.industry})이 있음`)
-      else if (b.holdReason === 'category_pending' && (!ind || ind.displayCategory != null || ind.restriction)) errors.push(`${id}: category_pending은 화면 분류가 없는 업종이어야 함(${b.industry ?? '없음'})`)
       else if (b.holdReason === 'policy_restricted' && !ind?.restriction) errors.push(`${id}: policy_restricted인데 제한 업종이 아님(${b.industry ?? '없음'})`)
-      if (b.category != null) errors.push(`${id}: held는 category를 비워 둠(화면 분류가 정해진 뒤 올린다)`)
     } else {
       if (!ind) errors.push(`${id}: ${b.status}는 업종(industry) 필요`)
       else if (ind.restriction) errors.push(`${id}: ${b.status}인데 제한 업종(${ind.ko}) — held(policy_restricted)로 둔다`)
-      else if (ind.displayCategory == null) errors.push(`${id}: ${b.status}인데 아직 화면 분류가 없는 업종(${ind.ko}) — held(category_pending)로 두고 표시 방식 결정 뒤에 올린다`)
-      else if (b.category !== ind.displayCategory) errors.push(`${id}: category(${b.category ?? '없음'})가 업종 ${ind.id}의 화면 분류(${ind.displayCategory})와 다름`)
+      else if (b.category !== brandCategoryFamily(ind.id)) errors.push(`${id}: category(${b.category ?? '없음'})는 업종 ${ind.id}의 기존 7분류 값(${brandCategoryFamily(ind.id)})과 같아야 함`)
     }
 
     const aliases = Array.isArray(b.aliases) ? b.aliases : []
@@ -111,7 +108,8 @@ export function analyzeCandidates(data, { insertedSlugs = null, migrationText = 
   }
 
   const errorSlugs = new Set(errors.map((e) => e.split(':')[0]))
-  const ready = brands.filter((b) => b.status === 'verified' && !errorSlugs.has(b.slug))
+  // 검토 중 후보 업종(proposed, 예: 유아용품)은 DB 업종 CHECK에 값이 없어 확정·승인된 DB 변경 전에는 등록 준비로 보지 않는다.
+  const ready = brands.filter((b) => b.status === 'verified' && !errorSlugs.has(b.slug) && !brandIndustryById(b.industry)?.proposed)
   const counts = {}
   for (const b of brands) {
     const k = `${b.status}${b.holdReason ? `(${b.holdReason})` : ''}`
