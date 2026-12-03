@@ -86,6 +86,9 @@ jobs:
       - name: 운영 주소 실제 화면 검사 (PC·모바일)
         if: steps.scope.outputs.dup != 'true'
         run: BASE_URL="$PROD_URL" node scripts/ops/app-smoke.mjs
+      - name: 브랜드 채용관 운영 데이터 규칙 확인(업종·상위 묶음·별칭 이중 매칭·로고 파일)
+        if: steps.scope.outputs.dup != 'true'
+        run: BASE_URL="$PROD_URL" node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ops/brand-hall-check.mjs
       - name: 직업코드 업종 메뉴 운영 직접 확인
         if: steps.scope.outputs.dup != 'true' && steps.scope.outputs.menu == 'true'
         env:

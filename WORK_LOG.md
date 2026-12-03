@@ -1,8 +1,8 @@
-## 2026-12-04 — 브랜드 채용관 업종 선택 영역 확대 PR-A: 27업종 + 유아용품 후보 표시 데이터층 (Claude, 앱 세션)
-- 요청(Lee 12-04): 보류 20업종을 기존 채용관 업종 선택 영역에 추가, 디자인·레이아웃 유지, 공고 있는 업종만 자동 노출, PC웹·모바일웹·앱·관리자 동일 적용, 유아용품 추가 후보, #1384 기준 확대.
-- 변경: `src/data/brandIndustries.ts` = 업종 ID·vi 글자·표시 순서의 단일 원본(기존 7분류 맨 앞, 새 업종은 대표 번호 순, 유아용품 28번 후보) / `brandDirectory`(타입·글자·`groupBrandsByCategory`가 이 목록을 읽음) / `brandRows`·`BrandsContext`(화면 묶음 = `industry ?? category`) / 관리자 `AdminBrands`·`adminOperations`(DB category 허용 7개만 선택·저장, 새 업종 브랜드는 업종 글자 표시·수정은 DB 변경 뒤) / `data/brand-candidates.json`(보류 category_pending 24건 → candidate, 유아용품 2건, category = 업종의 상위 묶음 family) / `brand-candidates.mjs`(새 업종도 DB 구조 변경 없이 등록 준비, 유아용품 같은 proposed 업종만 DB 변경 승인 전 준비 아님).
-- 검증 [직접 확인]: tsc, build, `npm test` 178/178(새 `brandIndustryGrouping.test.ts` 포함), `brand-candidates.test.mjs`·점검 96건 오류 0. 화면 레이아웃·CSS 변경 0(데이터층만).
-- 남은 문제: 새 업종 등록은 DB 구조 변경 불필요(category=상위 묶음, industry=업종). 유아용품(28번)만 업종 CHECK 확장 승인 필요. 공식 사이트 검증은 GitHub Actions 경로(컨테이너에서 외부 접속 불가).
+## 2026-12-04 — 브랜드 채용관 확대 통합 계획: 28업종·관리자·공식 정보 확인·1차 11개 등록·운영 검사 (Claude, 앱 세션)
+- 요청(Lee 12-04): 28개 업종 적용·관리자 등록/수정/분류·공식 정보·로고 확보·별칭 충돌 검증·순차 등록·공고 연결·대표 이미지 보호·PC웹/모바일웹/앱·자동화를 하나의 통합 계획·PR 하나로.
+- 변경: migration `20261203150000_brand_industry_admin`(업종 CHECK 28개·`admin_upsert_brand(+p_industry)`, 파괴적 문장 포함=대표 승인 기록 필요) + `20261203160000_brand_register_wave1`(1차 11개·로고 그림·별칭, `apply_logo_to_jobs=false`) / 관리자 `AdminBrands` 28업종 직접 선택 / `brand-logo.yml mode=verify`(공식 사이트·로고·별칭 충돌 읽기 전용 확인, VPS 선택) / `brand-hall-check.mjs`를 `deploy-verify.yml`에 연결.
+- 검증 [직접 확인]: 후보 96건 점검 오류 0, 공식 사이트 확인 GitHub·VPS 실행(46개 사이트 열림·11개 지점 3곳↑ 확인, 로고 눈 확인), 별칭 충돌 0, 폐기용 PostgreSQL migration 검사. 화면 레이아웃·CSS 변경 0.
+- 남은 문제: 후보 67개 중 공식 사이트 접속 불가·매장 목록 미확인분은 candidate 유지, FPT Shop은 VPS에 로고 맞춤 도구(ImageMagick) 필요.
 ## 2026-12-03 — 덧대기 관리 강제(결정 0008)·전수조사 #1380 묶음 1~4·크롤링 추출 정확도 수정 (Claude, 크롤링 세션)
 - 요청(Lee 12-03): 덧대기 관리 최종 확정 지시(경로·메타데이터·승인), #1380 묶음 순차 누적, 크롤링·블록화 병행.
 - 변경: #1381 결정 0008 + 정책 색인 `exceptions` 등록부·EX 번호 검사(check-pr-ready·policy-registry)·코드 예외 대표 승인(approval-gate) / #1382 성 중심 좌표 낡은 주석 정정+회귀 시험 / #1385 사이트 회사 칸 호칭+사람 이름(담당자)은 회사 아님(companyReader.isPersonName, precheckCompany).
@@ -46,7 +46,3 @@
 - 변경: `blocks.ts`·`blocks.test.ts`(브라우저 코드의 /api 호출은 실제 api 함수가 있어야, 앱은 목록에 없는 서버 함수 직접 호출 금지), `scripts/ci/restore-drill.sh`(격리 DB 덤프→새 DB 복원→구조 지문·행 수 대조), `isolated-stack-e2e.yml`에 드릴 단계·경로 조건, blocks.md.
 - 검증 [직접 확인]: blocks.test 통과(호출 5곳), 임시 위반 2종(앱 직접 호출·없는 함수) 검출, tsc. 드릴은 PR의 isolated-stack-e2e 실행으로 확인.
 - 남은 문제: 운영 데이터 복원(Supabase 백업)은 대표 결정, 04·09·11은 B단계 조건 유지.
-## 2026-12-01 Claude · #1171 B단계 2차(04·09 마지막 직접 쓰기)
-- 변경: migration 20261201120000(판정 칸 입구 칸 확장)+시험, detail-fill·admin-users·ai-classify(lee-benefit-picks.mjs), blocks.ts 알려진 직접 쓰기 0.
-- 검증: 폐기용 PG16 새 5개·기존 10개 경우, md5 JS=DB 확인, _admin-line-picks·_lee-benefit-picks 시험.
-- 남은 문제: 대표 Approve·운영 적용 뒤 #1171 최종 판정표.

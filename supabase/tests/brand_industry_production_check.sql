@@ -10,7 +10,7 @@ begin
   end if;
   select count(*) into mismatch from public.job_brands where industry is not null and industry <> category
      and industry not in ('mart','department_mall','fashion','cosmetics','electronics','furniture','books_stationery','pharmacy','logistics','cinema',
-       'hotel_resort','theme_park','fitness_sports','education','auto_service','beauty_salon','medical','finance','security','dessert');
+       'hotel_resort','theme_park','fitness_sports','education','auto_service','beauty_salon','medical','finance','security','dessert','baby_products');
   if mismatch <> 0 then raise exception 'brands with an industry unrelated to category: %', mismatch; end if;
   raise notice 'brand_industry production check passed';
 end $$;

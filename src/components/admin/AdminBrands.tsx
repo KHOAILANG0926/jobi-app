@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useJobs } from '../../context/JobsContext'
 import { useBrands } from '../../context/BrandsContext'
 import { BRAND_CATEGORY_LABELS } from '../../data/brandDirectory'
-import { BRAND_INDUSTRY_LIST, brandIndustryOf, type LegacyBrandCategoryId } from '../../data/brandIndustries'
+import { BRAND_INDUSTRY_LIST, brandIndustryOf, type BrandIndustryId } from '../../data/brandIndustries'
 import { detectBrandCandidates, type BrandCandidate } from '../../lib/brandCandidates'
 import {
   dismissBrandCandidate,
@@ -12,8 +12,8 @@ import {
   type AdminBrand,
 } from '../../lib/adminOperations'
 
-// 관리자 폼은 DB category(기존 7분류)만 저장한다. 새 업종 브랜드는 category에 상위 묶음(brandIndustries.family)이 들어가고 화면 업종은 industry 칸이다(등록 migration이 채움, 폼은 건드리지 않음).
-const CATEGORY_OPTIONS = BRAND_INDUSTRY_LIST.filter((i) => i.legacy).map((i) => [i.id as LegacyBrandCategoryId, i.vi] as const)
+// 업종 선택 목록 = 업종 목록(src/data/brandIndustries.ts) 전체 — 채용관 업종 선택 영역과 같은 한 곳. DB category(기존 7분류)는 저장할 때 업종의 상위 묶음으로 자동 채운다.
+const INDUSTRY_OPTIONS = BRAND_INDUSTRY_LIST.map((i) => [i.id, i.vi] as const)
 
 function slugify(name: string): string {
   return name
@@ -29,7 +29,7 @@ interface FormState {
   id?: number
   name: string
   slug: string
-  category: LegacyBrandCategoryId
+  industry: BrandIndustryId
   domain: string
   initial: string
   color: string
@@ -42,7 +42,7 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
-  name: '', slug: '', category: 'cafe', domain: '', initial: '', color: '#e53935',
+  name: '', slug: '', industry: 'cafe', domain: '', initial: '', color: '#e53935',
   active: true, featured: false, aliasesText: '',
 }
 
@@ -88,7 +88,7 @@ export function AdminBrands() {
       id: b.id,
       name: b.name,
       slug: b.slug,
-      category: b.category,
+      industry: brandIndustryOf(b) as BrandIndustryId,
       domain: b.domain ?? '',
       initial: b.initial,
       color: b.color,
@@ -103,7 +103,7 @@ export function AdminBrands() {
     setForm({
       name: candidate.companyName,
       slug: slugify(candidate.companyName),
-      category: 'cafe',
+      industry: 'cafe',
       domain: '',
       initial: candidate.companyName.trim().charAt(0).toUpperCase() || '?',
       color: '#e53935',
@@ -137,7 +137,7 @@ export function AdminBrands() {
         id: form.id,
         name: form.name.trim(),
         slug: form.slug.trim(),
-        category: form.category,
+        industry: form.industry,
         domain: form.domain.trim() || undefined,
         initial: form.initial.trim() || form.name.trim().charAt(0).toUpperCase(),
         color: form.color,
@@ -159,7 +159,7 @@ export function AdminBrands() {
   async function toggleActive(b: AdminBrand) {
     try {
       await upsertBrand({
-        id: b.id, name: b.name, slug: b.slug, category: b.category, domain: b.domain ?? undefined,
+        id: b.id, name: b.name, slug: b.slug, industry: brandIndustryOf(b) as BrandIndustryId, domain: b.domain ?? undefined,
         initial: b.initial, color: b.color, active: !b.active, featured: b.featured,
         aliases: b.aliases.map((a) => a.alias),
       })
@@ -173,7 +173,7 @@ export function AdminBrands() {
   async function toggleFeatured(b: AdminBrand) {
     try {
       await upsertBrand({
-        id: b.id, name: b.name, slug: b.slug, category: b.category, domain: b.domain ?? undefined,
+        id: b.id, name: b.name, slug: b.slug, industry: brandIndustryOf(b) as BrandIndustryId, domain: b.domain ?? undefined,
         initial: b.initial, color: b.color, active: b.active, featured: !b.featured,
         aliases: b.aliases.map((a) => a.alias),
       })
@@ -248,8 +248,8 @@ export function AdminBrands() {
           <p><label>Tên: <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label></p>
           <p><label>Slug: <input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></label></p>
           <p><label>Ngành:{' '}
-            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as LegacyBrandCategoryId })}>
-              {CATEGORY_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            <select value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value as BrandIndustryId })}>
+              {INDUSTRY_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label></p>
           {form.industryLabel && <p><small>Ngành hiển thị: <strong>{form.industryLabel}</strong> (không đổi ở đây)</small></p>}
