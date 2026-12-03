@@ -24,6 +24,16 @@ assert has_contact and "…300" in line and "0912" not in line and "입구 판�
 # 시간은 본문 문장('ca ngày 8h-17h')에만 있음 → 원문에는 있는데 못 읽은 것 = 추출 누락으로 나눠 표시
 assert "원문 없음 -" in line and "추출 누락 ['근무시간']" in line, line
 
+# 사이트 구조 칸(고용형태·마감)은 등록 입구 값으로 전달 — #1361 payload 실행에서 FULL_TIME·validThrough가 빠졌던 것
+import marketplace_parse as mp
+job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
+assert job["employment_type"] == "full_time" and job["application_deadline"] == "2026-12-31", job
+assert x.site_employment(["FULL_TIME", "PART_TIME"]) is None and x.site_employment("INTERN") is None and x.site_employment(["full_time"]) == "full_time"
+# 근무시간: 줄 나뉜 본문 먼저, 화면 글은 다음 소제목 앞에서 자름 — #1361 payload 실행의 '…Thứ Bảy TRÁCH NHIỆM CHÍNH: …'
+assert x.label_value(x.HOURS, "* Thời gian làm việc: Giờ hành chính từ Thứ Hai - Thứ Bảy\n* TRÁCH NHIỆM CHÍNH:", "") == "Giờ hành chính từ Thứ Hai - Thứ Bảy"
+assert x.label_value(x.HOURS, "", "Thời gian làm việc: Giờ hành chính từ Thứ Hai - Thứ Bảy TRÁCH NHIỆM CHÍNH: Lập kế hoạch") == "Giờ hành chính từ Thứ Hai - Thứ Bảy"
+assert x.label_value(x.HOURS, "", "Thời gian làm việc: Từ 8:00 đến 17:00 * Quyền lợi") == "Từ 8:00 đến 17:00"
+
 # 사이트 대표 번호는 업체 연락처가 아님
 _, c2 = x.report(17, rec, {"…300"})
 assert not c2

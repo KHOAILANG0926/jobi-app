@@ -185,6 +185,11 @@ def to_ingest_job(rec: dict) -> dict:
     if rec.get("address"):
         job["location"] = rec["address"]
         job["work_locations"] = [{"raw_address": rec["address"]}]
+    # 사이트 구조 칸(공개 JobPosting 등)에서 읽은 값만 — 추정하지 않는다. 고용형태는 사이트 칸이 글 낱말보다 먼저(source_fields 규칙과 같음).
+    if rec.get("employment_type"):
+        job["employment_type"] = rec["employment_type"]
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(rec.get("application_deadline") or "")):
+        job["application_deadline"] = rec["application_deadline"]  # 마감 지난 새 공고는 등록 입구가 보류(#973, ingest_gateway)
     return job
 
 

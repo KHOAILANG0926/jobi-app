@@ -107,6 +107,17 @@ class NoAddressTest(unittest.TestCase):
         self.assertEqual(ingest_gateway.precheck_input(job)["company"], "")
 
 
+class SiteFieldTest(unittest.TestCase):
+    def test_site_fields_pass_only_when_given_in_date_shape(self):
+        rec = muaban_rec("muaban_detail_ok.html", "1001")
+        job = m.to_ingest_job(rec)
+        self.assertNotIn("application_deadline", job)  # 사이트 칸이 없으면 만들지 않음
+        job = m.to_ingest_job({**rec, "application_deadline": "2026-12-10", "employment_type": "full_time"})
+        self.assertEqual((job["application_deadline"], job["employment_type"]), ("2026-12-10", "full_time"))
+        self.assertEqual(ingest_gateway.build_payload(job)["application_deadline"], "2026-12-10")
+        self.assertNotIn("application_deadline", m.to_ingest_job({**rec, "application_deadline": "Hạn: 10/12"}))
+
+
 class DedupeTest(unittest.TestCase):
     def test_same_id_and_address_is_duplicate_even_if_format_differs(self):
         a = muaban_rec("muaban_detail_ok.html", "1001")

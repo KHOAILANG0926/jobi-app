@@ -131,11 +131,32 @@ def html_record(num: int, name: str, url: str, page: str) -> dict | None:
         "source": f"site{num}", "source_id": re.sub(r"\W+", "-", urllib.parse.urlparse(url).path).strip("-")[-60:], "source_url": url,
         "title": htmllib.unescape(title).strip(), "company": htmllib.unescape(str(company)).strip(),
         "salary_text": _salary(jp), "address": _addr(jp), "body": body,
-        "_hours": str(jp.get("workHours") or "") or (HOURS.search(text).group(1) if HOURS.search(text) else ""),
-        "_deadline": str(jp.get("validThrough") or "")[:10] or (DEADLINE.search(text).group(1) if DEADLINE.search(text) else ""),
-        "_employment": str(jp.get("employmentType") or ""), "_quantity": (QUANTITY.search(text).group(1) if QUANTITY.search(text) else ""),
+        "employment_type": site_employment(jp.get("employmentType")), "application_deadline": str(jp.get("validThrough") or "")[:10],
+        "_hours": str(jp.get("workHours") or "") or label_value(HOURS, desc, text),
+        "_deadline": str(jp.get("validThrough") or "")[:10] or label_value(DEADLINE, desc, text),
+        "_employment": str(jp.get("employmentType") or ""), "_quantity": label_value(QUANTITY, desc, text),
         "_jsonld": bool(jp), "_text": text,
     }
+
+
+def label_value(rx: re.Pattern, desc: str, text: str) -> str:
+    """이름표 뒤 값. 줄이 나뉜 본문(공개 구조 자료 설명)을 먼저 보고, 없을 때만 화면 글 — 화면 글은 줄 구분이 없어
+    다음 소제목까지 붙어 나오므로(#1361 실행: '…Thứ Bảy TRÁCH NHIỆM CHÍNH: …') 글머리표·대문자 소제목 앞에서 자른다."""
+    m = rx.search(desc or "")
+    if m:
+        return m.group(1).strip()
+    m = rx.search(text or "")
+    return re.split(r"\s+[*•]\s|\s+[A-ZÀ-Ỹ]{2,}(?:\s+[A-ZÀ-Ỹ]{2,})+\s*:", m.group(1))[0].strip() if m else ""
+
+
+SITE_EMPLOYMENT = {"FULL_TIME": "full_time", "PART_TIME": "part_time"}
+
+
+def site_employment(value) -> str | None:
+    """사이트 구조 칸 employmentType이 한 종류(정규직·시간제)일 때만 DB 값으로. 여러 종류·그 밖(계약·인턴 등)은 None — 고르지 않는다."""
+    vals = value if isinstance(value, list) else [value]
+    kinds = {SITE_EMPLOYMENT.get(str(x or "").strip().upper()) for x in vals if x}
+    return next(iter(kinds)) if len(kinds) == 1 and None not in kinds else None
 
 
 def missing_kind(rec: dict, missing: list[str]) -> tuple[list[str], list[str]]:
