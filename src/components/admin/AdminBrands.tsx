@@ -191,7 +191,7 @@ export function AdminBrands() {
       </div>
       <div className="admin-table-wrap">
         <table className="admin-table">
-          <thead><tr><th>Tên</th><th>Ngành</th><th>Aliases</th><th>Active</th><th>Featured</th><th>Sửa</th></tr></thead>
+          <thead><tr><th>Tên</th><th>Ngành</th><th>Aliases</th><th>Active</th><th>Featured</th><th title="Logo cũng dùng làm ảnh đại diện của tin">Ảnh tin</th><th>Sửa</th></tr></thead>
           <tbody>
             {brands.map((b) => (
               <tr key={b.id}>
@@ -200,6 +200,7 @@ export function AdminBrands() {
                 <td><small>{b.aliases.map((a) => a.alias).join(', ')}</small></td>
                 <td>{b.active ? '✅' : '⛔'}</td>
                 <td>{b.featured ? '⭐' : '—'}</td>
+                <td>{b.domain && b.apply_logo_to_jobs !== false ? '✅' : '—'}</td>
                 <td className="admin-actions">
                   <button onClick={() => openEditForm(b)}>Sửa</button>
                   <button onClick={() => toggleActive(b)}>{b.active ? 'Ẩn' : 'Bật lại'}</button>

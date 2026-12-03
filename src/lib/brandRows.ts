@@ -22,6 +22,7 @@ export function assembleBrands(rows: Record<string, unknown>[], aliasRows: Recor
         linkTo: primary.alias,
         domain: (r.domain as string | null) ?? undefined,
         logoUrl: (r.logo_url as string | null) ?? undefined,
+        applyLogoToJobs: typeof r.apply_logo_to_jobs === 'boolean' ? r.apply_logo_to_jobs : undefined,
         initial: r.initial as string,
         color: r.color as string,
         featured: (r.featured as boolean) ?? false,

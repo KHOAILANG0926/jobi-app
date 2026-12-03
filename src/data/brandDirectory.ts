@@ -45,6 +45,9 @@ export interface BrandDefinition {
   domain?: string
   /** 브랜드 로고 그림(공식 사이트 로고를 정사각형 PNG로 맞춰 함께 배포, Lee 2026-11-07). 없으면 사이트 아이콘. */
   logoUrl?: string
+  /** 공고 대표 이미지에도 이 브랜드 로고를 쓸지(job_brands.apply_logo_to_jobs, Lee 2026-12-04 브랜드 채용관 확대 설계 §5).
+   *  false이면 채용관 격자·메뉴에서만 로고. 값이 없으면(칸이 없는 예전 응답) 예전 동작 = true. */
+  applyLogoToJobs?: boolean
   initial: string
   color: string
   /** 관리자가 /admin에서 직접 지정 — 예전처럼 공고 수 임계값으로 자동

@@ -1,9 +1,27 @@
-# 브랜드 채용관 확대 — 최종 설계안 (2026-12-03, 설계 전용)
+# 브랜드 채용관 확대 — 최종 설계안 (2026-12-03 설계 + 2026-12-04 보완·구현 반영)
 
 범위: 브랜드 표·별칭 표·공통 매칭·노출 함수·관리자 브랜드 관리·웹·앱 사용처만 조사. 코드·DB·V3 시안·웹/앱 디자인은 바꾸지 않는다. 크롤링·이미지 제작과 독립.
 근거 표기: **[직접 확인]** 이번에 코드·migration을 읽음 / **[기존 기록]** 문서·주석 인용 / **[미확인]** 확인하지 못함. 운영 DB의 현재 브랜드 행은 읽지 않았다(운영 DB 직접 접근 금지) — 아래 "현재 보유"는 migration으로 확인되는 범위다.
 
-## 0. 선행 확인 두 가지 (설계 가정)
+## v2 보완 — 확정 기준 9항 반영 (2026-12-04) — 아래 본문과 다르면 이 절이 이긴다
+| # | 확정 기준(대표) | 설계·구현 처리 |
+|---|---|---|
+| 1 | 28개 업종 후보에서 **일반 식당·전문 레스토랑만 통합 → 27개 업종**이 설계 기준, 나머지 업종은 임의 통합·삭제 금지 | 통합 업종 ID = 기존 `restaurant`. 27업종은 기존 7분류 **아래의 세부 업종**으로 두고 상위는 기존 7분류(아래 「27업종 반영 절차」) |
+| 2 | 일반 소매점은 **전문 판매 업종에 해당하지 않는 브랜드만** | `retail` = 일반 소매(Miniso·Daiso 등)만. 전문 판매(가전·휴대폰·가구·의류·유아·약국)는 업종이 생기기 전까지 `retail`에 **넣지 않고** 보류(`held`, `industryHint`) |
+| 3 | 기존 정책상 제한 업종은 **등록 보류**로 관리, 전체는 중단하지 않음 | 후보 데이터에 `status: held` + `holdReason`. 점검 도구는 보류를 오류로 보지 않고 나머지(후보 52건)는 그대로 진행. 공장·인력소개소는 기존 정책대로 브랜드 아님 |
+| 4 | 약 75개 후보: 공식 출처·기존 등록·지점 기준·별칭 충돌을 확인해 검증된 것부터 순차 등록 | `data/brand-candidates.json`(78건: 등록 18·후보 52·보류 26) + `scripts/ops/brand-candidates.mjs`(구조·중복·별칭 충돌·공고 회사명 이중 매칭 점검, **verified만** 등록 SQL 초안) + 시험 `brand-candidates.test.mjs`(`pr-checks.yml`) |
+| 5 | 기존 7분류의 브랜드 ID·별칭·공고 연결 보존, 새 분류 매핑이 불확실하면 기존 유지 | DB 업종 CHECK·기존 행·ID·별칭·연결 함수 변경 **없음**. 재분류 0건 |
+| 6 | 기존 브랜드 로고·공고 대표 이미지 표시 보존 | **구현됨**: `job_brands.apply_logo_to_jobs`(기존 `domain` 있는 행 = true, 그 외·새 브랜드 = false). 시험으로 "새 브랜드가 있어도 공고 이미지가 그대로" 고정 |
+| 7 | 기존 공통 엔진 재사용, PC웹·모바일웹·앱·관리자 동일 기준 | 판정은 `lib/brandLogo.usesLogoOnJobs` 한 곳 → `brandLogoFor`·`brandFor`(웹 카드·상세, 앱 카드·상세, 서버 로고 찾기 `needsLogoLookup`, 검사표 `job-inspect`)가 같이 씀. 공급 경로(`BrandsContext`·`auto-location-runtime`·`job-inspect`)의 select에 칸 추가 |
+| 8 | V3 시안·운영 화면 디자인 불변 | 화면 변경 없음. 관리자 브랜드 표에 읽기 전용 칸 1개(「Ảnh tin」)만 추가 |
+| 9 | 설계 보완 후 구현 PR 준비, DB 구조·정책 변경은 필수 승인 | 이 보완 + 구현 PR(DB 구조 변경 포함 → 대표 수동 Approve). 업종 CHECK 교체는 `DROP CONSTRAINT`라 `approved-migrations.json` 항목을 대표가 직접 기록하는 별도 PR |
+
+### 27업종 반영 절차 (구현의 유일한 외부 입력)
+- 28개 업종 후보 원본 목록은 저장소·docs·이슈·AI 토론방·이 세션 기록 어디에서도 찾지 못했다([직접 확인]: `docs`·`data`·`src` 검색, 이슈 조회, `room_read`). 업종 ID를 코드에 임의로 만들면 "나머지 업종을 임의로 통합·삭제하지 않는다"를 어길 수 있어 **업종 값 추가는 이 PR에 넣지 않았다**.
+- 이 PR로 구조는 끝나 있다(보류 관리·충돌 점검·로고 보존). 목록(슬러그 | 라벨 | 상위 기존 7분류 | 상태, 일반 식당·전문 레스토랑 통합 반영)이 오면 ① 업종 migration 1개(CHECK 값 추가 — 대표 승인 기록 필요) ② `brandDirectory.ts` 라벨·순서 한 곳 ③ `data/brand-candidates.json`에서 `held(category_pending)` → `candidate`로 한 번에 풀기. 기존 브랜드는 상위 7분류 그대로라 영향 없음.
+- 보조 분류 칸(D3)은 목록에 보조가 필요한 업종이 있을 때만 같은 업종 migration에 포함한다.
+
+## 0. 선행 확인 두 가지 (설계 가정, v2 이전 서술 — 28개는 브랜드가 아니라 업종 후보로 확정됨)
 1. **「기존 28개 후보」 원본은 저장소·이 세션 기록에서 찾지 못했다 [미확인].** 그래서 §6 신규 목록은 (현재 보유 + 공개 체인 정보로 만든 초안) 한 장이며, 대표님 28개와 합치는 규칙을 §6-3에 고정했다(이름·slug 정규화 일치 = 중복, 28개에만 있으면 누락 추가). 28개 원본이 오면 §6-3 규칙대로 한 번 합치면 끝나고 §1~§5·§7~§9는 바뀌지 않는다.
 2. 초안 목록의 지점 수·공식 사이트는 **전부 미검증**이다. 등록 전에 기존 기준(공식 출처 지점 3곳 이상, 공고 업체명·주소 일치 — Lee 2026-11-01)으로 한 브랜드씩 확인한다.
 
@@ -40,7 +58,7 @@
 | (슬롯) health_beauty | Sức khỏe / Làm đẹp | 약국·화장품 전문점 — **대표 승인 전에는 retail로 둔다** | 확장 슬롯(이번 범위 밖) |
 | (슬롯) leisure | Giải trí / Thể thao | 영화관·노래방·헬스 — **승인 전에는 만들지 않는다** | 확장 슬롯(이번 범위 밖) |
 
-- 이번 단계에서 실제로 늘리는 값은 **dessert·mart 2개**(대표님이 경계 항목으로 지정). 나머지 두 슬롯은 표에 자리만 적고 만들지 않는다. 공장·소개소·학원·호텔·금융은 브랜드가 아니다(기존 기준 유지).
+- (v2: 업종 추가는 27업종 목록 수신 뒤 한 번에 — 위 「27업종 반영 절차」.) 이전 초안의 **dessert·mart 2개**는 그 목록에 포함될 때 반영. 나머지 두 슬롯은 표에 자리만 적고 만들지 않는다. 공장·소개소·학원·호텔·금융은 브랜드가 아니다(기존 기준 유지).
 - 현재 보유 브랜드에 맞춰 업종을 줄이지 않는다 — 표는 시장 전체 기준이고 브랜드가 0건인 업종은 화면에 안 나온다(기존 `groupBrandsByCategory` 규칙).
 - **표시 순서**(기존 순서표 한 곳 확장): fastfood → restaurant → cafe → bakery → dessert → convenience → mart → retail → delivery.
 - **보조 분류**: `job_brands.secondary_category`(0~1개, 신규 칸, §9 D3). 쓰는 곳은 **검색·업종 칩 필터에 "함께 잡히기"뿐**이다. 건수 합산·메뉴 묶음·정렬·공고 대표 이미지는 대표 업종만 본다(이중 집계 방지).
@@ -121,10 +139,10 @@ Jollibee · McDonald's · Pizza Hut · Americano Coffee · The Orange Coffee · 
 | JoyThai | restaurant | restaurant | — | 현재 domain 있음 → true |
 ※ "현재 domain 없음"은 migration 확인분 기준이며 운영에서 domain을 채웠다면 true로 옮긴다(D1은 **현재 동작 보존**이 목적이므로 `domain` 있는 행 = true를 일괄 규칙으로 쓴다).
 
-### 6-3 28개 후보 대조 규칙
+### 6-3 27업종 목록 대조 규칙 (v2: 28개는 업종 후보)
 정규화 이름(`normalizeViText` + 공백·구두점 제거)이 같으면 중복, slug 충돌도 중복 → 한 줄로. 28개에만 있고 아래 초안에 없으면 업종·단계를 §3 기준으로 지정해 추가. 초안에만 있는 것은 "대표님 후보 아님"으로 표시만 하고 우선순위를 뒤로 둔다.
 
-### 6-4 신규 확보 대상 (초안, 전부 공식 출처 **[미검증]**, 지점 3곳↑ 확인 후 등록)
+### 6-4 신규 확보 대상 (v2: 원본은 `data/brand-candidates.json`, 전부 공식 출처 **[미검증]**, 지점 3곳↑ 확인 후 등록)
 단계 = §9의 업종별 순차 순서. "주의" = 별칭·경계 위험.
 | 단계 | 업종 | 브랜드(대표 업종 기준) | 주의 |
 |---|---|---|---|
@@ -137,7 +155,7 @@ Jollibee · McDonald's · Pizza Hut · Americano Coffee · The Orange Coffee · 
 | P5 | dessert | Baskin-Robbins · Kem Tràng Tiền · Mixue · Dairy Queen | `Kem` 단독 금지 |
 | P6 | retail | Thế Giới Di Động · Điện Máy Xanh · FPT Shop · Nguyễn Kim · MediaMart · Vua Nệm · Con Cưng · Bibo Mart · Uniqlo · Miniso · Daiso · TokyoLife · Canifa · Long Châu · Pharmacity · An Khang | `Điện Máy`·`Thế Giới`·`Con Cưng`은 일반어와 겹침 → 전체 이름만, 약국류는 §2 슬롯 승인 전 retail |
 | P7 | delivery | Giao Hàng Nhanh · Giao Hàng Tiết Kiệm · J&T Express · Viettel Post · Ninja Van · Best Express · VNPost · Grab · Be · Gojek · Lalamove · Ahamove · Coupang · Lazada · Tiki | `Express` 단독 금지, `Be`는 2글자 → 단독 별칭 불가(`Be Group` 등 2토큰), `GHN`·`GHTK` 약어는 충돌 표 |
-후보 합계는 초안 약 75개이며 대표님 28개와 합치면 §6-3 규칙으로 줄어든다. 공고가 한 건도 없는 브랜드는 기존 규칙으로 화면에 나오지 않으므로 **먼저 등록해도 보이지 않는다** — 그래서 P1~P7은 공고 유입이 많은 업종 순이고, 후보 탐지에서 올라온 체인이 §6 순서보다 항상 앞선다.
+후보 합계 78건(v2: 업종 대기 보류 26건 포함 — mart·dessert·전문 판매 14건. `retail` 줄의 전문 판매 브랜드는 retail에 넣지 않고 보류, 일반 소매는 Miniso·Daiso만). 공고가 한 건도 없는 브랜드는 기존 규칙으로 화면에 나오지 않으므로 **먼저 등록해도 보이지 않는다** — 그래서 P1~P7은 공고 유입이 많은 업종 순이고, 후보 탐지에서 올라온 체인이 §6 순서보다 항상 앞선다.
 
 ## 7. 웹·앱·관리자 공통 적용 범위 [직접 확인한 사용처 전수]
 | 영역 | 파일 | 업종 확대 시 | 이미지 분리(D1) 시 |
@@ -159,17 +177,17 @@ V3 시안·웹·앱 레이아웃은 바꾸지 않는다. 업종 칩·메뉴 그�
 
 ## 9. 대표 결정 항목과 단계별 실행 체크리스트
 ### 결정 항목 (DB 구조·정책이라 시행 전 대표 승인 — 설계 자체는 이대로 진행 가능)
-- **D1** 새 칸 `apply_logo_to_jobs` — 새 브랜드가 기존 공고 이미지를 바꾸지 않게(§5, 권장). 대안: 도메인 없이 로고만 두는 방식(도구 2곳 수정).
-- **D2** 업종 값 `dessert`·`mart` 추가(CHECK 확장). 슬롯 2개(health_beauty·leisure)는 승인 전 미생성.
-- **D3** 보조 분류 칸 `secondary_category`(nullable). 쓰지 않으면 §2 보조 규칙은 문서 표기로만 남는다.
+- **D1** 새 칸 `apply_logo_to_jobs` — **구현됨**(이 PR, 대표 Approve 대상 DB 구조 변경). 기존 `domain` 브랜드는 true로 현재 표시 보존.
+- **D2** 업종 값 추가(27업종) — 목록 수신 뒤 별도 migration(업종 CHECK 교체 = 대표 승인 기록 필요).
+- **D3** 보조 분류 칸 `secondary_category` — 27업종 목록에서 필요할 때만 같은 업종 migration에 포함.
 
 ### 체크리스트
 **1단계 — 기반(코드·DB, PR 1~2개, 대표 승인 필요: DB 구조)**
-- [ ] 운영 브랜드 행·업종값을 읽기 전용 공개 조회(기존 점검 경로)로 확인해 §6-1·§6-2와 대조(운영 DB 직접 접근 금지 — 승인된 읽기 경로만)
-- [ ] migration: CHECK에 `dessert`·`mart` 추가, `apply_logo_to_jobs`(기존 `domain` 있는 행 = true, 그 외 false), `secondary_category` 추가 + `supabase/tests/*_production_check.sql` + 폐기용 DB 시험 + dry-run 보고
-- [ ] `brandDirectory.ts` 라벨·순서 2개, `adminOperations`·`admin_upsert_brand`·`AdminBrands` 입력 칸, `brandRows` 열, `logoLookup`/`auto-location-runtime` select 열
-- [ ] `brandLogoFor`·`brandFor`·`needsLogoLookup`에 `apply_logo_to_jobs` 조건(공통 함수 1곳) + 시험(켜짐/꺼짐/기존 5개 브랜드 공고 이미지 전후 동일)
-- [ ] `FranchiseJobs.tsx` 로고 계산을 `brandImageUrl`로 통일
+- [ ] (운영 확인 대기) 운영 브랜드 행·업종값을 읽기 전용 공개 조회(기존 점검 경로)로 확인해 §6-1·§6-2와 대조(운영 DB 직접 접근 금지 — 승인된 읽기 경로만)
+- [x] migration `20261203130000_brand_apply_logo_to_jobs.sql`(이 PR): `apply_logo_to_jobs` 추가(기존 `domain` 있는 행 = true, 그 외 false) + 운영 점검 SQL·폐기용 DB 시험. 업종 CHECK·보조 분류 칸은 27업종 목록 뒤로 분리
+- [x] (이 PR) `brandRows`·`BrandsContext`·`auto-location-runtime`·`job-inspect` select에 칸 추가, 관리자 표 읽기 전용 칸(`adminOperations`·`AdminBrands`)
+- [x] (이 PR) `brandLogoFor`·`brandFor`·`needsLogoLookup`에 `apply_logo_to_jobs` 조건(공통 함수 1곳) + 시험(켜짐/꺼짐/기존 5개 브랜드 공고 이미지 전후 동일)
+- [ ] (v2: 표시 보존을 위해 이번에는 하지 않음 — 기존 `/franchise-jobs` 표시 그대로) `FranchiseJobs.tsx` 로고 계산을 `brandImageUrl`로 통일
 - [ ] 필수 검사·approval-gate(DB 구조 = 수동 Approve) 통과 → 병합 → 운영 deploy-verify 확인
 **2단계 — 보조 분류·기존 브랜드(재분류 0건 확인)**
 - [ ] migration으로 Pizza Hut 보조 분류 등 §6-2 반영, 전후 브랜드 격자·메가메뉴 목록이 같은지 대조 기록
@@ -182,7 +200,7 @@ V3 시안·웹·앱 레이아웃은 바꾸지 않는다. 업종 칩·메뉴 그�
 - [ ] 필수 검사 → 병합 → 운영 브랜드 격자에 건수 반영, **공고 카드 이미지가 등록 전후 같음** 대조
 - [ ] 공고 이미지에도 로고를 쓰려는 브랜드만: 영향 공고 수·전후 이미지 보고 → 대표 확인 → 그 브랜드만 true
 **4단계 — 마무리·지속**
-- [ ] 28개 후보 원본이 오면 §6-3 규칙으로 합쳐 §6-4 갱신
+- [ ] 27업종 목록이 오면 위 「27업종 반영 절차」대로 업종 migration + 보류 해제
 - [ ] 슬롯 2개(health_beauty·leisure)는 대표 결정이 나올 때만 별도 설계
 - [ ] 로고 그림 월간 비교(`brand-logo-watch.yml`)가 새 브랜드까지 덮는지 확인
 **중단 조건**: 등록 전후로 기존 공고 대표 이미지가 바뀌는 것이 시험·대조에서 확인되면 즉시 중단하고 D1 설정을 점검한다. 한 공고가 두 브랜드에 이중 매칭되면 그 브랜드 등록을 보류한다.
