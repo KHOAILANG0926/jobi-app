@@ -13,4 +13,8 @@ assert v.links('<a href="/viec-lam/x-123456">a</a><a href="https://other.vn/y-12
 assert [x[0] for x in s.selected("")] == [8, 10, 14, 16, 17, 18, 19, 20]
 assert [x[0] for x in s.selected("2,6,7,11,12,15")] == [2, 6, 7, 11, 12, 15]
 assert [x[0] for x in s.SITES] == sorted(x[0] for x in s.SITES) and len({x[0] for x in s.SITES}) == len(s.SITES)
+assert s.detail_links(["https://vieclam.net/_next/static/css/6fc6c309ce9c8225.css", "https://cdn.vieclam.net/orgs/thumb-logo/2026/08/05/309/d8.jpeg",
+                       "https://123job.vn/vendor/app/build/assets/app-jobs-7a787436.js", "https://vieclam.net/viec-lam/cong-nhan-12345"]) == ["https://vieclam.net/viec-lam/cong-nhan-12345"]
+assert s.job_paths('{"url":"/viec-lam/cong-nhan-san-xuat-123456","logo":"/viec-lam/a.png"}') == ["/viec-lam/cong-nhan-san-xuat-123456"]
+assert v.links("<a href='/tim-viec/x-123456'>a</a>", "https://careerlink.vn") == ["https://careerlink.vn/tim-viec/x-123456"]
 print("sites_probe: detail pick, foreign link exclusion, #872 numbering passed")
