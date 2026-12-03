@@ -11,6 +11,11 @@ on:
         type: choice
         options: [chotot, muaban, vieclamnhamay]
         default: chotot
+      urls:
+        description: 'vieclamnhamay만(선택): 직접 확인할 상세 주소(https://vieclamnhamay.vn/viec-lam/…), 쉼표로 구분 — 비우면 목록에서 고름'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -30,4 +35,5 @@ jobs:
         working-directory: crawler
         env:
           PROBE_SOURCE: ${{ inputs.source }}
+          PROBE_URLS: ${{ inputs.urls }}
         run: python3 -u "${PROBE_SOURCE}_probe.py"

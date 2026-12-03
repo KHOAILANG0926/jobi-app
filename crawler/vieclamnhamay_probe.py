@@ -90,6 +90,18 @@ def pick_details(urls: list[str]) -> list[str]:
     return sorted(detailish, key=score, reverse=True)
 
 
+def site_numbers(home: str) -> set[str]:
+    """사이트 첫 화면에 이미 있는 번호(머리·바닥 대표 번호) = 업체 연락처가 아님. 끝 3자리 표시 기준으로 비교."""
+    return set(contact_summary(home)["phones"]) | set(contact_summary(home)["tel_links"])
+
+
+def target_urls() -> list[str]:
+    """PROBE_URLS(쉼표·공백 구분)에 준 이 사이트 상세 주소만 — 대표가 지정한 공고를 직접 확인할 때."""
+    import os
+    raw = re.split(r"[\s,]+", os.environ.get("PROBE_URLS", "").strip())
+    return [u for u in raw if re.fullmatch(r"https://vieclamnhamay\.vn/viec-lam/[A-Za-z0-9\-]+", u)]
+
+
 def main() -> int:
     status, home = get(BASE + "/")
     print(f"== 첫 화면 {BASE}/ → HTTP {status}, {len(home)}자")
@@ -97,8 +109,11 @@ def main() -> int:
     if why or status != 200:
         print(f"!! 접근 제한·실패({why or status}) — 우회하지 않고 멈춤")
         return 2
+    site = site_numbers(home)
+    print(f"== 사이트 대표 번호(첫 화면에 있는 번호, 업체 연락처에서 뺌): {sorted(site) or '없음'}")
+    targets = target_urls()
     urls = links(home)
-    for lst in [u for u in urls if any(w in u.lower() for w in ("bac-ninh", "bac-giang"))][:2]:
+    for lst in [] if targets else [u for u in urls if any(w in u.lower() for w in ("bac-ninh", "bac-giang"))][:2]:
         time.sleep(random.uniform(2, 4))
         s, pg = get(lst)
         print(f"== 목록 {lst} → HTTP {s}")
@@ -106,7 +121,7 @@ def main() -> int:
             print("!! 목록 접근 제한 — 멈춤")
             return 2
         urls += [u for u in links(pg) if u not in urls]
-    details = pick_details(urls)
+    details = targets or pick_details(urls)
     print(f"== 상세 후보 {len(details)}개(대상 4건 이름·박닌·박장 우선)")
     checked = exposed = 0
     for u in details:
@@ -122,11 +137,12 @@ def main() -> int:
             continue
         c = contact_summary(pg)
         checked += 1
-        open_contact = bool(c["phones"] or c["tel_links"] or c["zalo_links"]) and not c["masked"]
+        own_phones = sorted((set(c["phones"]) | set(c["tel_links"])) - site)
+        open_contact = bool(own_phones or c["zalo_links"]) and not c["masked"]
         exposed += 1 if open_contact else 0
         print(f"   [{checked}] {c['title']} | {u}\n       마감 {c['deadline']} | 본문 번호 {len(c['phones'])}개 {c['phones']} | tel 링크 {c['tel_links']} | "
-              f"Zalo 링크 {c['zalo_links']}개 | 가린 번호 {c['masked']}개 | 로그인 유도 {c['login_hint']} → {'가림 없이 노출' if open_contact else '노출 안 됨/가림'}")
-    print(f"== 요약: 상세 {checked}건 확인 | 가림 없이 연락처 노출 {exposed}건 | 요청 {_count}회")
+              f"Zalo 링크 {c['zalo_links']}개 | 가린 번호 {c['masked']}개 | 로그인 유도 {c['login_hint']} | 사이트 대표 번호 뺀 업체 번호 {own_phones} → {'업체 연락처 가림 없이 노출' if open_contact else '업체 연락처 없음/가림'}")
+    print(f"== 요약: 상세 {checked}건 확인 | 업체 연락처(사이트 대표 번호 제외) 노출 {exposed}건 | 요청 {_count}회")
     return 0
 
 
