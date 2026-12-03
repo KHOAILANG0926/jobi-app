@@ -69,6 +69,9 @@ def check(num: int, name: str, base: str) -> dict:
         urls += [u for u in v.links(pg, base) if u not in urls]
     det = detail_links(urls)
     res["candidates"] = len(det)
+    if not det:  # 상세 링크 모양을 못 맞힐 때 고칠 근거: 같은 곳 링크 앞 5개(주소만)
+        res["lines"] = [f"      · 링크 예: {u.split('//', 1)[-1][:90]}" for u in urls[:5]]
+        return res
     lines = []
     for u in det:
         if v._count >= PER_SITE:
