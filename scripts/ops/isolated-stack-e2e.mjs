@@ -980,6 +980,38 @@ try {
   const realAfter = realSnap()
   rec('W8', '실제 이용자 역할 데이터(계정·고정 공고·지원·대화·면접·메시지·감사 기록·알림·저장소 파일·인증 내부 표)는 그대로', realAfter === realBefore, `${realBefore} → ${realAfter}`)
   await sb.storage.from('job-images').remove([realFile])
+  // W10 운영 비공개 시험(scripts/ops/employer-seeker-e2e.mjs)과 같은 경로: 시험 기업이 정식 입구(ingest_job)로 비공개 공고를 등록 → 같은 정리 절차로 삭제 → 잔존 0.
+  // 위 W1~W9는 고정 공고(SQL 준비)로 정리를 봤고, 여기서는 입구가 실제로 만드는 모든 행(원문·로그·트리거 결과)을 정리가 빠짐없이 지우는지(어긋나면 정리 SQL이 중단) 본다.
+  {
+    const m2 = (m[0] === 'a' ? 'b' : 'a') + m.slice(1)
+    const mk2 = async (role) => {
+      const email = `vgb-e2e-${m2}-${role}@example.invalid`
+      const c = await call('POST', '/auth/v1/admin/users', { token: SERVICE, body: { email, password: PW, email_confirm: true, user_metadata: { role, e2e_marker: m2 }, app_metadata: { e2e_marker: m2 } } })
+      const l = await call('POST', '/auth/v1/token?grant_type=password', { body: { email, password: PW } })
+      if (c.status !== 200 || l.status !== 200) throw new Error(`W10 시험 계정 준비 실패(${role}): ${c.status}/${l.status}`)
+      return { id: c.json.id, token: l.json.access_token }
+    }
+    const pE = await mk2('employer'), pS = await mk2('seeker')
+    const CO = `VGB-E2E ${m2}`, TT = `${CO} Nhan vien chay ban`
+    const preg = await call('POST', '/rest/v1/rpc/ingest_job', { token: pE.token, body: { p: { channel: 'employer', employer_id: pE.id, source_text: `${CO}\n${TT}\nTin thu nghiem noi bo, khong cong khai`, company: CO, title: TT, description: 'Tin thu nghiem noi bo, khong cong khai', active: false } } })
+    const pj = preg.json
+    rec('W10a', '시험 기업이 정식 입구(ingest_job)로 비공개 공고 등록(운영 시험과 같은 입력)', preg.status === 200 && Number.isInteger(pj), `status ${preg.status} ${preg.code ?? ''} ${preg.msg ?? ''}`.trim())
+    const anonSees = await call('GET', `/rest/v1/local_jobs?select=id&id=eq.${pj}`)
+    const seekerSees = await call('GET', `/rest/v1/local_jobs?select=id&id=eq.${pj}`, { token: pS.token })
+    const ownSees = await call('GET', `/rest/v1/local_jobs?select=id,active&id=eq.${pj}`, { token: pE.token })
+    rec('W10b', '비공개 공고는 비로그인·구직자에게 0건, 등록한 기업에게만 1건(active=false)', anonSees.json?.length === 0 && seekerSees.json?.length === 0 && ownSees.json?.length === 1 && ownSees.json[0].active === false, `비로그인 ${anonSees.json?.length} 구직자 ${seekerSees.json?.length} 기업 ${ownSees.json?.length} active ${ownSees.json?.[0]?.active}`)
+    const apTry = await call('POST', '/rest/v1/applications', { token: pS.token, body: { job_id: pj, seeker_id: pS.id, employer_id: pE.id, job_title: TT, company: CO, seeker_name: 'E2E', seeker_phone: '0900000000' } })
+    const thTry = await call('POST', '/rest/v1/message_threads', { token: pS.token, body: { job_id: pj, seeker_id: pS.id, employer_id: pE.id, job_title: TT, company: CO, seeker_name: 'E2E' } })
+    const made = sql(`select (select count(*) from public.applications where job_id = ${pj}) || '/' || (select count(*) from public.message_threads where job_id = ${pj})`)
+    rec('W10c', '구직자의 비공개 공고 지원·대화 시작은 거부되고 저장 행 0', apTry.status >= 400 && thTry.status >= 400 && made === '0/0', `${apTry.status}/${thTry.status} 행 ${made}`)
+    const realBefore10 = realSnap()
+    const out10 = sql(storagePlanSql(m2)).split('\n').filter(Boolean).map((l) => l.split('|')).map(([bucket, name, ok]) => ({ bucket, name, ok: ok === 't' }))
+    await removeStorageObjects(sb, out10)
+    const cl10 = spawnSync('psql', [DB, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { input: cleanupSql(m2, { maxJobs: 1, maxUsers: 2, deleteUsers: false }), encoding: 'utf8' })
+    await removeTestUsers(sb, [pE.id, pS.id])
+    const left10 = sql(`select (select count(*) from public.local_jobs where id = ${pj}) || '/' || (select count(*) from public.job_ingest_raw where job_id = ${pj}) || '/' || (select count(*) from auth.users where id in ('${pE.id}','${pS.id}')) || '/' || (select count(*) from public.account_roles where user_id in ('${pE.id}','${pS.id}'))`)
+    rec('W10d', '정식 입구로 만든 비공개 공고·원문·계정을 승인된 정리 절차가 빠짐없이 지움(공고·원문·계정·역할 잔존 0), 실제 이용자 데이터 그대로', cl10.status === 0 && left10 === '0/0/0/0' && realSnap() === realBefore10, `${cl10.status === 0 ? '' : (cl10.stderr.match(/ERROR:.*/) || [''])[0] + ' '}${left10}`)
+  }
 } catch (e) { rec('W0', '시험 데이터 정리 경로(실제 스택)', false, String(e.message).split('\n')[0]) }
 
 const failed = results.filter((r) => r.pass === false)

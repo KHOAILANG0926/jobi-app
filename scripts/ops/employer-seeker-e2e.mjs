@@ -1,10 +1,15 @@
 // 고용주·구직자 실제 로그인 시험(운영 화면, 일회용 시험 계정). 계정은 기존 Supabase 관리자 계정 생성 경로(auth.admin.createUser,
 // scripts/e2e-p0-foundation.mjs와 같은 방식)로 이 실행 안에서만 만들고 끝에 지운다 — 대표가 가입하거나 비밀번호를 저장할 필요가 없다.
 // 비밀값은 GitHub ops-keys 환경(SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY·SUPABASE_DB_URL)만 쓴다. 공고를 공개하지 않는다(신규 공개 금지 유지).
+// 비공개 시험 공고(#1031 08~10, 대표 2026-12-03): 시험 기업이 정식 입구(ingest_job, 앱 등록 제출과 같은 호출)로 비공개(active=false) 공고를 등록 → 공개 목록·구직자에게 안 보이고
+// 지원이 거부되는지 확인 → 기존 승인된 정리 절차(scripts/ops/e2e-cleanup.mjs: 저장소 계획 → 정리 SQL → 계정 삭제)로 지우고 잔존 0을 확인한다. 공개·지원·대화·면접 단계는 공고가 공개돼야만 가능해
+// (가짜 공고를 구직자에게 노출하지 않으려고) 여기서 하지 않고 격리 실제 스택 E2E가 같은 migration·정책으로 검증한다.
+import { cleanupSql, storagePlanSql, removeStorageObjects, removeTestUsers } from './e2e-cleanup.mjs'
 import pg from 'pg'
 import { chromium } from 'playwright'
 import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DB_URL } = process.env
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_DB_URL) {
@@ -12,6 +17,13 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_DB_URL) {
   process.exit(1)
 }
 const base = process.env.E2E_BASE_URL || 'https://www.viecganban.vn'
+const ANON = readFileSync(new URL('../../src/lib/supabase.ts', import.meta.url), 'utf8').match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/)?.[0]   // 사이트 번들에 이미 공개된 anon 키
+const rest = async (method, path, { token, body, headers } = {}) => {
+  const r = await fetch(`${SUPABASE_URL}${path}`, { method, headers: { apikey: ANON, Authorization: `Bearer ${token || ANON}`, 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
+  const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch { /* 본문이 JSON이 아님 */ }
+  return { status: r.status, json, text }
+}
+const login = async (u) => (await rest('POST', '/auth/v1/token?grant_type=password', { body: { email: u.email, password } })).json?.access_token
 const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } })
 const db = new pg.Client({ connectionString: SUPABASE_DB_URL, connectionTimeoutMillis: 15000 })
 const SWEEP_ONLY = process.argv.includes('--sweep')
@@ -24,7 +36,7 @@ const pass = (m) => { results.push(['PASS', m]); console.log('PASS:', m) }
 
 async function createUser(role) {
   const email = `vgb-e2e-${marker}-${role}@example.invalid`
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { role, name: `E2E ${role} ${marker}`, e2e_marker: marker } })
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { role, name: `E2E ${role} ${marker}`, e2e_marker: marker }, app_metadata: { e2e_marker: marker } })   // 정리 SQL은 가입자가 못 쓰는 app_metadata 표식을 본다
   if (error) throw error
   users.push({ id: data.user.id, email, role })
   return users[users.length - 1]
@@ -40,33 +52,45 @@ async function uiLogin(page, u) {
   if (!hasSession) throw Error(`${u.role}: 로그인 뒤 브라우저에 세션 없음`)
 }
 
-// 이전 실행이 강제 종료(취소·시간 초과·실행기 중단)돼 남긴 일회용 계정을 먼저 지운다. 이 실행기가 만든 계정만 지운다:
-// 이메일이 vgb-e2e-*@example.invalid 이고 가입 정보에 e2e_marker가 있는 계정(실제 회원 계정은 이 조건에 걸리지 않는다).
+// 승인된 정리 절차(scripts/ops/e2e-cleanup.mjs, #1192) 그대로: 저장소 경로 읽기·소유 검증 → 저장소 파일 삭제 → 정리 SQL(단일 트랜잭션, 계정 제외) → GoTrue 관리자 API로 계정 삭제 → 잔존 0 확인.
+// 새 삭제 문장은 없다. 어느 단계든 소유권·상한이 어긋나면 정리 SQL이 RAISE로 전체 취소(fail-closed)하고 이 실행은 실패로 끝난다.
+async function cleanupMarker(m, { maxJobs = 1 } = {}) {
+  const tx = new pg.Client({ connectionString: SUPABASE_DB_URL, connectionTimeoutMillis: 15000 })   // 실패 시 열린 트랜잭션이 남지 않게 정리 SQL 전용 연결
+  await tx.connect()
+  try {
+    const ids = (await tx.query("select id from auth.users where email like $1 and raw_app_meta_data->>'e2e_marker' = $2", [`vgb-e2e-${m}-%@example.invalid`, m])).rows.map((r) => r.id)
+    const plan = (await tx.query(storagePlanSql(m))).rows
+    await removeStorageObjects(admin, plan)
+    await tx.query(cleanupSql(m, { maxJobs, maxUsers: 2, deleteUsers: false }))
+    await removeTestUsers(admin, ids)
+    const left = await tx.query("select (select count(*) from public.local_jobs where company = $1 or company like $1 || ' %')::int as jobs, (select count(*) from auth.users where id = any($2::uuid[]))::int as users, (select count(*) from public.account_roles where user_id = any($2::uuid[]))::int as roles", [`VGB-E2E ${m}`, ids])
+    if (left.rows[0].jobs !== 0 || left.rows[0].users !== 0 || left.rows[0].roles !== 0) throw Error('잔존 시험 데이터 ' + JSON.stringify(left.rows[0]))
+    return { users: ids.length, storage: plan.length }
+  } catch (e) { await tx.query('rollback').catch(() => {}); throw e } finally { await tx.end().catch(() => {}) }
+}
+
+// 이전 실행이 강제 종료(취소·시간 초과·실행기 중단)돼 남긴 시험 데이터를 먼저 지운다. 이 실행기가 만든 것만 지운다:
+// 계정 = 이메일 vgb-e2e-*@example.invalid 이고 e2e_marker가 있는 것, 공고 = 회사 이름 'VGB-E2E <표식>' (실제 회원·공고는 이 조건에 걸리지 않는다).
 async function sweepLeftovers() {
-  const r = await db.query("select id, email from auth.users where email like 'vgb-e2e-%@example.invalid' and raw_user_meta_data ? 'e2e_marker'")
-  for (const row of r.rows) {
-    const { error } = await admin.auth.admin.deleteUser(row.id)
-    if (error) { console.error('SWEEP error:', row.email, error.message); process.exitCode = 1 }
-    else console.log('SWEEP: 남아 있던 시험 계정 삭제', row.email)
+  const rows = await db.query("select distinct m from (select substring(email from '^vgb-e2e-([0-9a-f]{8,32})-') as m from auth.users where email like 'vgb-e2e-%@example.invalid' and raw_user_meta_data ? 'e2e_marker' union all select substring(company from '^VGB-E2E ([0-9a-f]{8,32})( |$)') from public.local_jobs where company like 'VGB-E2E %') x where m is not null")
+  for (const { m } of rows.rows) {
+    try { const r = await cleanupMarker(m, { maxJobs: 5 }); console.log(`SWEEP: 남아 있던 시험 데이터 정리(표식 ${m}, 계정 ${r.users}·저장소 파일 ${r.storage})`) }
+    catch (e) { console.error('SWEEP error:', m, e.message); process.exitCode = 1 }
   }
-  const left = await db.query("select count(*)::int as n from auth.users where email like 'vgb-e2e-%@example.invalid' and raw_user_meta_data ? 'e2e_marker'")
-  if (left.rows[0].n !== 0) { console.error('CRITICAL: 잔존 시험 계정 삭제 확인 실패', left.rows[0].n); process.exitCode = 1 }
-  else console.log('PASS: 잔존 시험 계정 0건 확인')
+  const left = await db.query("select (select count(*) from auth.users where email like 'vgb-e2e-%@example.invalid' and raw_user_meta_data ? 'e2e_marker')::int as users, (select count(*) from public.local_jobs where company like 'VGB-E2E %')::int as jobs")
+  if (left.rows[0].users !== 0 || left.rows[0].jobs !== 0) { console.error('CRITICAL: 잔존 시험 데이터 삭제 확인 실패', JSON.stringify(left.rows[0])); process.exitCode = 1 }
+  else console.log('PASS: 잔존 시험 계정·공고 0건 확인')
 }
 let cleaned = false
 async function cleanup() {
   if (cleaned) return
   cleaned = true
   if (browser) await browser.close().catch(() => {})
-  for (const u of users) {
-    const { error } = await admin.auth.admin.deleteUser(u.id)
-    if (error) { console.error('CLEANUP user error:', u.role, error.message); process.exitCode = 1 }
-  }
-  if (users.length) {
-    const left = await db.query('select (select count(*) from auth.users where id = any($1::uuid[]))::int as au, (select count(*) from public.account_roles where user_id = any($1::uuid[]))::int as ar', [users.map((u) => u.id)]).catch(() => null)
-    if (left?.rows[0]?.au !== 0 || left?.rows[0]?.ar !== 0) { console.error('CRITICAL: 시험 계정 삭제 확인 실패', JSON.stringify(left?.rows[0])); process.exitCode = 1 }
-    else console.log('PASS: 시험 계정 2개와 역할 행 삭제 확인(auth.users·account_roles 0)')
-  }
+  if (!users.length) return
+  try {
+    const r = await cleanupMarker(marker)
+    console.log(`PASS: 시험 계정 ${r.users}개·시험 공고(비공개)·저장소 파일 ${r.storage}개를 승인된 정리 절차로 삭제하고 잔존 0 확인`)
+  } catch (e) { console.error('CRITICAL: 시험 데이터 정리 실패 —', e.message); process.exitCode = 1 }
 }
 // 실행 취소·종료 신호가 오면 계정부터 지우고 끝낸다(GitHub Actions 취소는 SIGINT→SIGTERM으로 온다).
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { console.error('신호', sig, '— 시험 계정 정리 후 종료'); await cleanup().catch(() => {}); await db.end().catch(() => {}); process.exit(1) })
@@ -82,6 +106,39 @@ try {
   const roleOf = Object.fromEntries(roles.rows.map((r) => [r.user_id, r.role]))
   if (roleOf[employer.id] !== 'employer' || roleOf[seeker.id] !== 'seeker') throw Error('account_roles 역할 불일치: ' + JSON.stringify(roleOf))
   pass('DB 역할 확인: 고용주=employer, 구직자=seeker(가입 시 역할 메타데이터 → 기존 트리거)')
+
+  // ── 비공개 시험 공고(#1031 08~10): 등록 → 비노출 확인 → 지원 거부 확인. 공개·지원 성공·대화·면접은 가짜 공고를 노출해야만 가능해 여기서 하지 않는다(격리 실제 스택 E2E가 검증). ──
+  const COMPANY = `VGB-E2E ${marker}`
+  const TITLE = `${COMPANY} Nhan vien chay ban`
+  const et = await login(employer), st = await login(seeker)
+  if (!et || !st) throw Error('시험 계정 로그인 토큰 발급 실패')
+  const reg = await rest('POST', '/rest/v1/rpc/ingest_job', { token: et, body: { p: { channel: 'employer', employer_id: employer.id, source_text: `${COMPANY}\n${TITLE}\nTin thu nghiem noi bo, khong cong khai`, company: COMPANY, title: TITLE, description: 'Tin thu nghiem noi bo, khong cong khai', active: false } } })
+  const jobId = reg.json
+  if (reg.status !== 200 || !Number.isInteger(jobId)) throw Error(`비공개 시험 공고 등록 실패 ${reg.status} ${reg.text.slice(0, 200)}`)
+  pass(`시험 기업이 정식 입구(ingest_job, 앱 등록 제출과 같은 호출)로 비공개(active=false) 공고 등록 — 회사 ${COMPANY}`)
+  const stateRow = async () => (await db.query('select active, admin_hidden, employer_id, company from public.local_jobs where id = $1', [jobId])).rows[0]
+  const sees = async () => ({
+    anon: (await rest('GET', `/rest/v1/local_jobs?select=id&id=eq.${jobId}`)).json?.length,
+    anonList: (await rest('GET', `/rest/v1/local_jobs?select=id&company=like.${encodeURIComponent(COMPANY + '*')}`)).json?.length,
+    seeker: (await rest('GET', `/rest/v1/local_jobs?select=id&id=eq.${jobId}`, { token: st })).json?.length,
+    employer: (await rest('GET', `/rest/v1/local_jobs?select=id&id=eq.${jobId}`, { token: et })).json?.length,
+  })
+  // 노출 감시: 시험 공고가 한 순간이라도 공개 상태이거나 구직자·비로그인에게 보이면 즉시 실패(finally의 정리가 곧바로 지운다)
+  const assertPrivate = async (when) => {
+    const r = await stateRow(), v = await sees()
+    if (r?.active !== false || v.anon !== 0 || v.anonList !== 0 || v.seeker !== 0) throw Error(`노출 감시 실패(${when}): active=${r?.active} 비로그인 ${v.anon}/${v.anonList} 구직자 ${v.seeker}`)
+    return v
+  }
+  const before = await assertPrivate('등록 직후')
+  const row0 = await stateRow()
+  if (row0.employer_id !== employer.id || row0.company !== COMPANY) throw Error('등록된 공고의 기업·회사 값이 시험 값과 다름 ' + JSON.stringify(row0))
+  if (before.employer !== 1) throw Error('등록한 기업이 자기 비공개 공고를 조회하지 못함')
+  pass('비공개 확인: 비로그인·구직자 조회 0건(공개 목록 포함), 등록한 기업만 자기 공고 조회 1건, active=false')
+  const attempt = await rest('POST', '/rest/v1/applications', { token: st, body: { job_id: jobId, seeker_id: seeker.id, employer_id: employer.id, job_title: TITLE, company: COMPANY, seeker_name: 'E2E', seeker_phone: '0900000000' } })
+  const thAttempt = await rest('POST', '/rest/v1/message_threads', { token: st, body: { job_id: jobId, seeker_id: seeker.id, employer_id: employer.id, job_title: TITLE, company: COMPANY, seeker_name: 'E2E' } })
+  const created = (await db.query('select (select count(*) from public.applications where job_id = $1)::int as a, (select count(*) from public.message_threads where job_id = $1)::int as t', [jobId])).rows[0]
+  if (attempt.status < 400 || thAttempt.status < 400 || created.a !== 0 || created.t !== 0) throw Error(`구직자가 비공개 공고에 지원·대화 시작에 성공함 ${attempt.status}/${thAttempt.status} 행 ${JSON.stringify(created)}`)
+  pass(`구직자의 비공개 공고 지원·대화 시작은 거부됨(HTTP ${attempt.status}/${thAttempt.status}, 저장 행 0)`)
 
   browser = await chromium.launch({ headless: true })
   for (const [u, protectedPath, label] of [[employer, '/bang-dieu-khien', '고용주 대시보드'], [seeker, '/ho-so', '구직자 프로필']]) {
@@ -192,12 +249,21 @@ try {
         if ((await tabCount(page)) !== 4) throw Error(`기업 탭 ${to}에서 탭이 4개가 아님`)
       }
       pass('앱 기업 탭 4개 모두 눌러서 이동·표시(관리·등록·기업정보·홈)')
+      await page.goto(base + '/app/biz/quan-ly-tin', { waitUntil: 'networkidle', timeout: 45000 })
+      await page.waitForFunction((t) => document.body.innerText.includes(t), COMPANY, { timeout: 30000 }).catch(() => {})
+      if (!(await page.innerText('body')).includes(COMPANY)) throw Error('기업 공고 관리 화면에 등록한 비공개 시험 공고가 보이지 않음')
+      await page.screenshot({ path: 'employer-seeker-e2e-app-manage.png' })
+      pass('기업 공고 관리 화면(/app/biz/quan-ly-tin)에 등록한 비공개 시험 공고가 보임')
     } else {
       await page.waitForURL((url) => url.pathname.replace(/\/$/, '') === '/app', { timeout: 30000 })
       if ((await tabCount(page)) !== 5) throw Error('구직자 로그인 뒤 탭이 5개가 아님')
       await page.goto(base + '/app/biz', { waitUntil: 'networkidle', timeout: 45000 })
       await page.locator('[data-testid="app-biz-denied"]').first().waitFor({ state: 'visible', timeout: 30000 })
       pass('앱 구직자 로그인 → 홈 · 기업 화면은 접근 거절 안내')
+      await page.goto(`${base}/app/viec-lam/sb-${jobId}`, { waitUntil: 'networkidle', timeout: 45000 })
+      await page.waitForTimeout(1500)
+      if ((await page.innerText('body')).includes(COMPANY)) throw Error('구직자 화면에 비공개 시험 공고가 보임(노출)')
+      pass('구직자 앱 상세 주소로 직접 열어도 비공개 시험 공고가 보이지 않음')
       const internal = await db.query('select id from public.local_jobs where active and not admin_hidden and employer_id is not null order by id desc limit 1')
       if (internal.rows[0]) {
         await page.goto(`${base}/app/viec-lam/sb-${internal.rows[0].id}`, { waitUntil: 'networkidle', timeout: 60000 })
@@ -209,7 +275,9 @@ try {
     if (errors.length) throw Error(`앱 ${u.role} 화면 스크립트 오류 ${errors[0]}`)
     await ctx.close()
   }
-  console.log('E2E PASS: 고용주·구직자 로그인·권한 화면 확인(공고 공개·지원 없음, 앱 /app 화면 포함)')
+  await assertPrivate('정리 직전')
+  pass('정리 직전 노출 감시 재확인: 시험 공고는 끝까지 비공개')
+  console.log('E2E PASS: 고용주·구직자 로그인·권한 화면 확인 + 비공개 시험 공고 등록·비노출·지원 거부(공고 공개·지원 성공 없음, 앱 /app 화면 포함)')
 } catch (e) {
   console.error('E2E FAIL:', e instanceof Error ? e.stack : String(e))
   process.exitCode = 1
