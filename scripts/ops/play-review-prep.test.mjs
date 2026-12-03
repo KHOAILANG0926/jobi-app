@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { REVIEW_ACCOUNTS, passwordProblem, MIN_PASSWORD_LENGTH } from './play-review-accounts.mjs'
 import { shotSpecProblems, featureHtml, FEATURE } from './play-store-assets.mjs'
+import { isLabelToken, compareTokens } from './app-v3-compare.mjs'
 import { contactLinkProblems, FIRST_PAINT_BUDGET_MS } from './app-resilience-check.mjs'
 import { summarize, adTraces, AD_SELECTORS, AD_HOSTS } from './web-ad-probe.mjs'
 
@@ -58,4 +59,12 @@ assert.equal(contactLinkProblems([{ kind: 'map', href: 'https://evil.example/map
 assert.ok(FIRST_PAINT_BUDGET_MS >= 1000)
 const resSrc = readFileSync(new URL('./app-resilience-check.mjs', import.meta.url), 'utf8')
 assert.ok(!/console\.log\([^)]*password/i.test(resSrc), '점검이 비밀번호를 출력하지 않음')
+// V3 시안 글자 대조: v3 잡은 비밀번호만, 글자 판정 함수
+const v3Job = wf.slice(wf.indexOf('\n  v3:'), wf.indexOf('\n  ads:'))
+assert.ok(/environment: ops-keys/.test(v3Job) && /PLAY_REVIEW_PASSWORD/.test(v3Job) && !/SERVICE_ROLE/.test(v3Job), 'v3 잡: ops-keys + 심사용 비밀번호만')
+assert.equal(isLabelToken('Ẩn tin trùng lặp'), true)
+assert.equal(isLabelToken('12.000.000đ'), false, '금액 같은 예시 값은 틀 글자가 아님')
+assert.equal(isLabelToken('x'), false)
+const cmp = compareTokens(['Tìm kiếm', 'Ẩn tin'], 'TÌM  KIẾM · việc làm')
+assert.deepEqual([cmp.found, cmp.missing], [['Tìm kiếm'], ['Ẩn tin']])
 console.log('play-review-prep 시험 통과')

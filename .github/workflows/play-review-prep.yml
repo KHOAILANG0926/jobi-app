@@ -6,15 +6,16 @@ name: Play 심사 준비 (수동 — 심사용 계정 2개 준비·로그인 검
 # store:    Google Play 등록용 실제 운영 앱 화면 스크린샷(1080×1920 JPEG)과 1024×500 홍보 이미지를 만들어 artifact로 올린다(열쇠·로그인 없음, 가짜 화면 없음, 자동 업로드 없음).
 # final:    출시 전 앱 점검(대표 2026-12-04) — 실제 운영 앱(/app)을 휴대폰 크기 브라우저로 열어 첫 표시 속도·탭 전환·빈 화면·뒤로 가기·화면 불러오기 실패 안내·오프라인 안내(HTTP 200)·연결 복구·전화/Zalo/지도 링크 형식을 보고,
 #           심사용 구직자 계정으로 로그인 유지(새로고침·앱 다시 열기)·로그아웃을 확인한다(읽기 전용, 공고 생성 없음, 비밀번호 출력 없음). 실제 기기에서만 되는 항목은 #1031 실기기 목록.
+# v3:       V3 확정 시안(docs/design/app-v3.html)의 화면 틀 글자가 운영 앱에 있는지 대조한다(심사용 계정 로그인 화면 포함, 읽기 전용, 값 저장·제출 없음, 모양 일치는 판정하지 않음 — 대표가 Preview·실기기로 확인).
 on:
   workflow_dispatch:
     inputs:
       step:
-        description: 'accounts(심사용 계정) / ads(앱→웹 광고 없음 검증) / store(스토어 스크린샷·1024×500 홍보 이미지) / final(출시 전 앱 점검: 속도·빈 화면·로그인 유지·오프라인 복구·전화/Zalo/지도 링크) / both(accounts+ads)'
+        description: 'accounts(심사용 계정) / ads(앱→웹 광고 없음 검증) / store(스토어 스크린샷·1024×500 홍보 이미지) / final(출시 전 앱 점검: 속도·빈 화면·로그인 유지·오프라인 복구·전화/Zalo/지도 링크) / v3(V3 확정 시안과 운영 앱 화면 글자 대조: 로그인 화면 포함) / both(accounts+ads)'
         required: true
         default: both
         type: choice
-        options: [accounts, ads, store, final, both]
+        options: [accounts, ads, store, final, v3, both]
 
 permissions:
   contents: read
@@ -69,6 +70,32 @@ jobs:
         with:
           name: app-resilience
           path: app-resilience/
+          if-no-files-found: ignore
+
+  v3:
+    if: ${{ inputs.step == 'v3' }}
+    environment: ops-keys  # 심사용 계정 비밀번호(PLAY_REVIEW_PASSWORD)만 받는다 — 운영 DB 열쇠는 주지 않음
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE_URL: https://www.viecganban.vn
+      OUT_DIR: app-v3-compare
+      PLAY_REVIEW_PASSWORD: ${{ secrets.PLAY_REVIEW_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: V3 시안 글자 대조
+        run: node scripts/ops/app-v3-compare.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-v3-compare
+          path: app-v3-compare/
           if-no-files-found: ignore
 
   ads:
