@@ -185,15 +185,38 @@
       "code": [
         "src/lib/companyReader.ts",
         "src/lib/locationPrecheck.ts",
-        "crawler/ingest_gateway.py"
+        "crawler/ingest_gateway.py",
+        "crawler/sites_extract.py",
+        "crawler/marketplace_parse.py"
       ],
       "tests": [
         "src/lib/companyReader.test.ts",
         "crawler/test_ingest_gateway.py",
-        "crawler/test_*"
+        "crawler/test_*",
+        "src/lib/locationPrecheck.test.ts",
+        "crawler/test_sites_extract.py",
+        "crawler/test_marketplace_parse.py"
       ],
       "guarded": [
-        "src/lib/companyReader.ts"
+        "src/lib/companyReader.ts",
+        {
+          "path": "src/lib/locationPrecheck.ts",
+          "tests": [
+            "src/lib/locationPrecheck.test.ts"
+          ]
+        },
+        {
+          "path": "crawler/sites_extract.py",
+          "tests": [
+            "crawler/test_sites_extract.py"
+          ]
+        },
+        {
+          "path": "crawler/marketplace_parse.py",
+          "tests": [
+            "crawler/test_marketplace_parse.py"
+          ]
+        }
       ],
       "status": "정상",
       "issue": null,
@@ -252,17 +275,25 @@
         "crawler/job_criteria.py",
         "crawler/job_quality.py",
         "policy/job-criteria.json",
-        "supabase/migrations/20261130100000_publish_gate_email.sql"
+        "supabase/migrations/20261130100000_publish_gate_email.sql",
+        "crawler/marketplace_parse.py"
       ],
       "tests": [
         "crawler/test_*",
         "crawler/test_facebook_quality.py",
         "crawler/test_job_quality.py",
         "src/lib/jobCriteria.test.ts",
-        "supabase/tests/publish_gate_email.local.sql"
+        "supabase/tests/publish_gate_email.local.sql",
+        "crawler/test_marketplace_parse.py"
       ],
       "guarded": [
-        "crawler/job_quality.py"
+        "crawler/job_quality.py",
+        {
+          "path": "crawler/marketplace_parse.py",
+          "tests": [
+            "crawler/test_marketplace_parse.py"
+          ]
+        }
       ],
       "status": "정상",
       "issue": null,
