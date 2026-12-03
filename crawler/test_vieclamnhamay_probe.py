@@ -13,4 +13,9 @@ assert masked["masked"] == 1 and masked["phones"] == [] and masked["login_hint"]
 urls = ["https://vieclamnhamay.vn/viec-lam/abc-123", "https://vieclamnhamay.vn/viec-lam/hyc-bac-ninh-456", "https://vieclamnhamay.vn/gioi-thieu"]
 assert p.pick_details(urls)[0].endswith("hyc-bac-ninh-456"), p.pick_details(urls)
 assert "gioi-thieu" not in " ".join(p.pick_details(urls))
+home = '<header><a href="tel:1900123330">Hotline 1900 123 330</a></header>'
+assert p.site_numbers(home) == {"…330"}, p.site_numbers(home)
+import os
+os.environ["PROBE_URLS"] = "https://vieclamnhamay.vn/viec-lam/252950-nhan-vien-co-dien, https://evil.example/x https://vieclamnhamay.vn/viec-lam/253149-nhan-vien-nang-ha-khuon"
+assert p.target_urls() == ["https://vieclamnhamay.vn/viec-lam/252950-nhan-vien-co-dien", "https://vieclamnhamay.vn/viec-lam/253149-nhan-vien-nang-ha-khuon"], p.target_urls()
 print("vieclamnhamay_probe: open/masked contact, deadline, detail ordering passed")
