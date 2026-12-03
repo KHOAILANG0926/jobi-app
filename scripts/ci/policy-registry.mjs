@@ -109,8 +109,8 @@ export const JOB_EXCEPTION = [
   new RegExp(`${ID_KEY}\\s*(?:===?|!==?)\\s*${NUM}`),
   /['"]sb-\d{3,}['"]/,
   /\b(?:case)\s+['"]?(?:sb-)?\d{4,}['"]?\s*:/,
-  new RegExp(`${ID_KEY}\\s+(?:not\\s+)?in\\s*[([{]\\s*${NUM}`),                       // 파이썬 id in (4824, …)
-  /[[(]\s*['"]?(?:sb-)?\d{4,}['"]?\s*(?:,\s*['"]?(?:sb-)?\d{4,}['"]?\s*)*[\])]\s*\.includes\(\s*[\w.?]*\b(?:id|jobId|job_id)\b/, // [4824, 5063].includes(job.id)
+  new RegExp(`${ID_KEY}\\s+(?:not\\s+)?in\\s*[([{]\\s*${NUM}`),                       // 파이썬 id in (번호, …)
+  /[[(]\s*['"]?(?:sb-)?\d{4,}['"]?\s*(?:,\s*['"]?(?:sb-)?\d{4,}['"]?\s*)*[\])]\s*\.includes\(\s*[\w.?]*\b(?:id|jobId|job_id)\b/, // [번호, 번호].includes(job.id)
 ]
 // SQL(migration): where id = 4824 / job_id in (4824, 5063). 표 이름·열 이름이 다른 숫자 비교(limit 100 등)는 보지 않는다.
 const SQL_JOB_EXCEPTION = [/\b(?:id|job_id)\s*(?:=|<>|!=)\s*'?(?:sb-)?\d{3,}\b/i, /\b(?:id|job_id)\s+(?:not\s+)?in\s*\(\s*'?(?:sb-)?\d{3,}/i]
