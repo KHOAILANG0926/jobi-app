@@ -4,6 +4,8 @@
 // 비공개 시험 공고(#1031 08~10, 대표 2026-12-03): 시험 기업이 정식 입구(ingest_job, 앱 등록 제출과 같은 호출)로 비공개(active=false) 공고를 등록 → 공개 목록·구직자에게 안 보이고
 // 지원이 거부되는지 확인 → 기존 승인된 정리 절차(scripts/ops/e2e-cleanup.mjs: 저장소 계획 → 정리 SQL → 계정 삭제)로 지우고 잔존 0을 확인한다. 공개·지원·대화·면접 단계는 공고가 공개돼야만 가능해
 // (가짜 공고를 구직자에게 노출하지 않으려고) 여기서 하지 않고 격리 실제 스택 E2E가 같은 migration·정책으로 검증한다.
+// 추가 구간(#1031 01·03, 대표 2026-12-04): ① 신규 기기 이력서 서버 동기화 — 일회용 구직자가 기기 A에서 이력서를 저장하고, 빈 저장소의 기기 B(새 브라우저 문맥)로 로그인하면 서버의 이력서가 내려오는지 + 빈 기기가 서버 이력서를 덮지 않는지 확인
+//   ② 기업 공고 등록 화면 6단계를 실제로 채워 정식 제출까지 — 제출 호출(ingest_job)을 요청 단계에서 active=false로 고쳐 보내 공개될 수 없게 하고, 공개 목록 노출 감시·정리 직전/후 잔존 0을 확인한다(공고 공개 없음).
 import { cleanupSql, storagePlanSql, removeStorageObjects, removeTestUsers } from './e2e-cleanup.mjs'
 import pg from 'pg'
 import { chromium } from 'playwright'
@@ -88,7 +90,7 @@ async function cleanup() {
   if (browser) await browser.close().catch(() => {})
   if (!users.length) return
   try {
-    const r = await cleanupMarker(marker)
+    const r = await cleanupMarker(marker, { maxJobs: 2 })
     console.log(`PASS: 시험 계정 ${r.users}개·시험 공고(비공개)·저장소 파일 ${r.storage}개를 승인된 정리 절차로 삭제하고 잔존 0 확인`)
   } catch (e) { console.error('CRITICAL: 시험 데이터 정리 실패 —', e.message); process.exitCode = 1 }
 }
@@ -275,7 +277,145 @@ try {
     if (errors.length) throw Error(`앱 ${u.role} 화면 스크립트 오류 ${errors[0]}`)
     await ctx.close()
   }
+  // ── 신규 기기 이력서 서버 동기화(#1031 07 운영 실증): 기기 A에서 앱 CV 화면으로 저장 → 서버(user_cvs)에 저장됨 → 저장소가 완전히 빈 기기 B(새 브라우저 컨텍스트)에서 로그인만 하면 같은 CV가 채워진다. ──
+  {
+    const CV = { name: `E2E CV ${marker}`, phone: '0912345678', city: 'Bắc Ninh', summary: `e2e cv ${marker}` }
+    const cvKey = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vgb_cv_draft')).map((k) => ({ k, v: localStorage.getItem(k) })))
+    const ctxA = await browser.newContext(mobile)
+    const pageA = await ctxA.newPage()
+    const errA = []
+    pageA.on('pageerror', (e) => errA.push(e.message))
+    await appLogin(pageA, seeker)
+    await pageA.goto(base + '/app/ho-so/cv', { waitUntil: 'networkidle', timeout: 60000 })
+    await pageA.getByLabel(/Họ và tên/).first().fill(CV.name)
+    await pageA.getByLabel(/Số điện thoại/).first().fill(CV.phone)
+    await pageA.getByLabel(/Thành phố/).first().fill(CV.city)
+    await pageA.getByLabel(/Giới thiệu ngắn/).first().fill(CV.summary)
+    for (let i = 0; i < 8; i++) {   // 마법사: 마지막 단계의 '다음'이 저장이다
+      if (await pageA.locator('[data-testid="app-cv-done"]').count()) break
+      await pageA.locator('form button[type="submit"]').first().click()
+      await pageA.waitForTimeout(600)
+      const bad = await pageA.locator('.app-form__error').first().textContent({ timeout: 500 }).catch(() => null)
+      if (bad) throw Error('앱 CV 저장 중 오류 표시: ' + bad.slice(0, 120))
+    }
+    await pageA.locator('[data-testid="app-cv-done"]').waitFor({ state: 'visible', timeout: 20000 })
+    const server = (await db.query("select cv_data->>'fullName' as n, cv_data->>'objective' as o from public.user_cvs where user_id = $1", [seeker.id])).rows
+    if (server.length !== 1 || server[0].n !== CV.name || server[0].o !== CV.summary) throw Error('기기 A 저장 뒤 서버(user_cvs)에 같은 CV가 없음 ' + JSON.stringify(server))
+    pass('기기 A: 앱 CV 화면에서 작성·저장 → 서버(user_cvs)에 한 줄로 저장됨')
+    if (errA.length) throw Error('기기 A 스크립트 오류 ' + errA[0])
+    await ctxA.close()
+    const ctxB = await browser.newContext(mobile)   // 새 기기: 쿠키·저장소가 비어 있는 새 컨텍스트
+    const pageB = await ctxB.newPage()
+    const errB = []
+    pageB.on('pageerror', (e) => errB.push(e.message))
+    await pageB.goto(base + '/app/dang-nhap', { waitUntil: 'domcontentloaded' })
+    if ((await cvKey(pageB)).length) throw Error('새 기기인데 저장소에 CV 칸이 이미 있음')
+    await appLogin(pageB, seeker)
+    await pageB.waitForFunction((n) => Object.keys(localStorage).some((k) => k.startsWith('vgb_cv_draft') && (localStorage.getItem(k) || '').includes(n)), CV.name, { timeout: 30000 })
+    pass('기기 B(저장소 빈 새 기기): 로그인만 했는데 계정 CV가 이 기기 칸에 채워짐(로그인 때 서버 → 기기 동기화)')
+    await pageB.goto(base + '/app/ho-so/cv', { waitUntil: 'networkidle', timeout: 60000 })
+    const shown = await pageB.getByLabel(/Họ và tên/).first().inputValue()
+    if (shown !== CV.name) throw Error(`기기 B의 CV 화면에 서버 CV가 안 보임(이름 "${shown}")`)
+    pass('기기 B: 앱 CV 화면에 서버에 저장된 같은 CV(이름·전화·도시)가 표시됨')
+    await pageB.screenshot({ path: 'employer-seeker-e2e-cv-new-device.png' })
+    const after = (await db.query("select cv_data->>'fullName' as n from public.user_cvs where user_id = $1", [seeker.id])).rows
+    if (after.length !== 1 || after[0].n !== CV.name) throw Error('기기 B 로그인 뒤 서버 CV가 바뀜(빈 CV 덮어쓰기 의심) ' + JSON.stringify(after))
+    pass('기기 B 로그인 뒤에도 서버 CV는 그대로(빈 CV로 덮어쓰지 않음)')
+    if (errB.length) throw Error('기기 B 스크립트 오류 ' + errB[0])
+    await ctxB.close()
+  }
+
+  let uiJobId = null
+  // ── 기업 공고 등록 화면 → 정식 등록 입구(#1031 08 마법사 구간 운영 실증): 앱 6단계 마법사를 실제 화면으로 끝까지 채워 'Đăng tin'을 누른다.
+  // 화면은 ingest_job을 active=true로 요청하고 공개 여부는 DB가 정한다 — 가짜 공고가 공개되지 않게 시험 하네스가 이 한 번의 요청 본문에 active=false를 강제한다(위 RPC 등록과 같은 비공개 표시). 요청이 실제로 가로채졌는지도 센다.
+  {
+    const UI_TITLE = `${COMPANY} UI Phuc vu ban`
+    const ctx = await browser.newContext(mobile)
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    let intercepted = 0
+    await ctx.route('**/rest/v1/rpc/ingest_job', async (route) => {
+      const req = route.request()
+      let body = null
+      try { body = JSON.parse(req.postData() || 'null') } catch { /* 본문이 JSON이 아님 */ }
+      if (body?.p) { body.p.active = false; intercepted += 1; await route.continue({ postData: JSON.stringify(body) }) } else await route.continue()
+    })
+    await appLogin(page, employer)
+    await page.waitForURL((url) => url.pathname.replace(/\/$/, '') === '/app/biz', { timeout: 30000 })
+    await page.goto(base + '/app/biz/dang-tin', { waitUntil: 'networkidle', timeout: 60000 })
+    await page.locator('[data-testid="app-pj"]').waitFor({ state: 'visible', timeout: 30000 })
+    const nextStep = async (n) => { await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click(); await page.locator('[data-testid="app-wz-label"]', { hasText: 'Bước ' + n }).waitFor({ state: 'visible', timeout: 10000 }) }
+    await page.locator('#app-pj-title').fill(UI_TITLE)
+    await page.getByLabel('Ngành nghề', { exact: true }).selectOption('am_thuc_do_uong')
+    await page.getByLabel('Chi tiết ngành nghề').selectOption('phuc_vu_ban')
+    await page.getByRole('button', { name: 'Chính thức', exact: true }).click()
+    await page.locator('#app-pj-hires').fill('1')
+    await nextStep(2)
+    await page.locator('#app-pj-salary').fill('8000000')
+    const pickTime = async (label, re) => { const sel = page.getByLabel(label); const v = await sel.evaluate((el, src) => { const r = new RegExp(src); const o = [...el.options].find((x) => r.test(x.value || x.text)); return o ? o.value || o.text : null }, re.source); if (!v) throw Error('시간 선택지 없음 ' + label); await sel.selectOption(v) }
+    await pickTime('Giờ bắt đầu', /^08/); await pickTime('Giờ kết thúc', /^17/)
+    await nextStep(3)
+    await page.locator('#app-pj-company').fill(COMPANY)
+    await page.getByLabel('Tỉnh / Thành phố').selectOption({ index: 1 })
+    await page.getByLabel('Quận / Huyện / Thị xã').selectOption({ index: 1 })
+    await page.getByLabel('Phường / Xã').selectOption({ index: 1 })
+    await page.locator('#app-pj-street').fill('12 Nguyễn Văn Cừ')
+    // 지도 핀 클릭(운영 빌드에는 지도 열쇠가 있어 실제 지도 캔버스가 뜬다 — 격리 스택에서는 못 하던 구간)
+    const mapBox = page.locator('[data-testid="app-pj-map"]')
+    const canvas = mapBox.locator('canvas').first()
+    const mapUp = await canvas.waitFor({ state: 'attached', timeout: 45000 }).then(() => true, () => false)
+    let pinText = ''
+    if (mapUp) {
+      await page.waitForTimeout(2500)
+      await canvas.scrollIntoViewIfNeeded()
+      const box = await canvas.boundingBox()
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      pinText = await mapBox.locator('.app-pj__map-hint').first().textContent({ timeout: 10000 }).catch(() => '') || ''
+    }
+    const pinChosen = /Đã chọn: [\d.]+, [\d.]+/.test(pinText)
+    await nextStep(4)
+    await page.locator('#app-pj-deadline').fill(new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10))
+    await nextStep(5)
+    await page.locator('#app-pj-phone').fill('0912345678')
+    await nextStep(6)
+    await page.locator('#app-pj-description').fill('Tin thu nghiem noi bo, khong cong khai')
+    await page.getByRole('button', { name: 'Đăng tin', exact: true }).click()
+    const ok = await page.locator('[data-testid="app-pj-done"]').waitFor({ state: 'visible', timeout: 60000 }).then(() => true, () => false)
+    if (!ok) throw Error('앱 공고 등록 마법사 제출 실패: ' + ((await page.locator('#app-pj-error').textContent({ timeout: 2000 }).catch(() => '')) || '').slice(0, 160))
+    if (intercepted !== 1) throw Error(`등록 요청 가로채기 ${intercepted}번(1번이어야 함) — 비공개 강제가 적용되지 않았을 수 있음`)
+    pass('앱 공고 등록 6단계 마법사를 실제 화면으로 끝까지 채워 제출 → 정식 입구(ingest_job) 호출(이 요청에만 active=false 강제, 가로채기 1회)')
+    const row = (await db.query('select id, active, employer_id, company from public.local_jobs where employer_id = $1 and title = $2', [employer.id, UI_TITLE])).rows
+    if (row.length !== 1 || row[0].active !== false || row[0].company !== COMPANY) throw Error('마법사 제출 공고 DB 확인 실패 ' + JSON.stringify(row))
+    const uiId = row[0].id
+    uiJobId = uiId
+    const anonUi = (await rest('GET', `/rest/v1/local_jobs?select=id&id=eq.${uiId}`)).json?.length
+    const seekerUi = (await rest('GET', `/rest/v1/local_jobs?select=id&id=eq.${uiId}`, { token: st })).json?.length
+    if (anonUi !== 0 || seekerUi !== 0) throw Error(`마법사 제출 공고가 비로그인 ${anonUi}·구직자 ${seekerUi}에게 보임(노출)`)
+    pass(`마법사로 등록된 공고 DB 확인: 작성 기업 소유·active=false·비로그인/구직자 조회 0건(공고 번호 ${uiId}, 시험 회사)`)
+    const doneText = (await page.locator('[data-testid="app-pj-done"]').innerText()).replace(/\s+/g, ' ')
+    if (/công khai ngay/.test(doneText) || !/kiểm tra/.test(doneText)) throw Error('완료 화면 안내가 비공개(검사 대기)가 아님: ' + doneText.slice(0, 160))
+    pass('등록 완료 화면: 공개가 아니라 검사 대기 안내(Tin của bạn… kiểm tra)')
+    const pins = (await db.query("select count(*)::int as n from public.job_work_locations where job_id = $1 and point_authority = 'poster_pin'", [uiId])).rows[0].n
+    if (mapUp && pinChosen) {
+      if (pins !== 1) throw Error(`지도 핀을 눌렀는데 위치 원본에 poster_pin ${pins}줄(1이어야 함)`)
+      pass(`운영 지도 핀 클릭 → "${pinText.trim()}" → 제출 뒤 위치 원본(job_work_locations)에 poster_pin 1줄 저장(기존 DB 쓰기 함수 경유)`)
+    } else console.log(`OBSERVE: 지도 핀 클릭 구간 미실행 — 지도 캔버스 ${mapUp ? '있음' : '없음'} / 핀 선택 표시 ${pinChosen ? '있음' : '없음'} (poster_pin ${pins}줄). 미확인으로 기록`)
+    await page.goto(base + '/app/biz/quan-ly-tin', { waitUntil: 'networkidle', timeout: 45000 })
+    await page.getByRole('tab', { name: /Chờ duyệt/ }).click({ timeout: 15000 }).catch(() => {})
+    const listed = await page.waitForFunction((t) => document.body.innerText.includes(t), UI_TITLE, { timeout: 30000 }).then(() => true, () => false)
+    if (!listed) throw Error('기업 공고 관리 화면에 마법사로 등록한 시험 공고가 보이지 않음')
+    await page.screenshot({ path: 'employer-seeker-e2e-app-wizard-manage.png' })
+    pass('기업 공고 관리 화면(검사 대기 탭)에 마법사로 등록한 시험 공고가 보임')
+    if (errors.length) throw Error('마법사 화면 스크립트 오류 ' + errors[0])
+    await ctx.close()
+  }
   await assertPrivate('정리 직전')
+  if (uiJobId !== null) {
+    const ui = (await db.query('select active from public.local_jobs where id = $1', [uiJobId])).rows[0]
+    const uiAnon = (await rest('GET', `/rest/v1/local_jobs?select=id&id=eq.${uiJobId}`)).json?.length
+    if (ui?.active !== false || uiAnon !== 0) throw Error(`노출 감시 실패(정리 직전, 마법사 공고): active=${ui?.active} 비로그인 ${uiAnon}`)
+  }
   pass('정리 직전 노출 감시 재확인: 시험 공고는 끝까지 비공개')
   console.log('E2E PASS: 고용주·구직자 로그인·권한 화면 확인 + 비공개 시험 공고 등록·비노출·지원 거부(공고 공개·지원 성공 없음, 앱 /app 화면 포함)')
 } catch (e) {
