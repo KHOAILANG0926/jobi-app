@@ -1,0 +1,14 @@
+"""sites_probe 시험(네트워크 없음): 상세 링크 고르기·다른 곳 링크 제외·목록 우선."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+import sites_probe as s
+import vieclamnhamay_probe as v
+
+urls = ["https://jobsgo.vn/viec-lam/cong-nhan-san-xuat-123456.html", "https://jobsgo.vn/blog/meo-12345", "https://jobsgo.vn/cong-ty/abc-12345",
+        "https://jobsgo.vn/viec-lam-bac-ninh/cong-nhan-bac-ninh-654321.html", "https://jobsgo.vn/gioi-thieu"]
+d = s.detail_links(urls)
+assert d[0].endswith("654321.html") and "blog" not in " ".join(d) and "cong-ty" not in " ".join(d) and len(d) == 2, d
+assert v.links('<a href="/viec-lam/x-123456">a</a><a href="https://other.vn/y-123456">b</a>', "https://jobsgo.vn") == ["https://jobsgo.vn/viec-lam/x-123456"]
+assert [x[0] for x in s.SITES] == [8, 10, 14, 16, 17, 18, 19, 20]
+print("sites_probe: detail pick, foreign link exclusion, #872 numbering passed")

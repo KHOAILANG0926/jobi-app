@@ -1,0 +1,94 @@
+"""
+수집원 후보 8곳 읽기 점검 — 대표 지정 20개 목록(#872 댓글 7361941744)의 8·10·14·16·17·18·19·20번. DB 저장 없음(Lee 2026-12-03).
+Việc Làm Nhà Máy 시험(vieclamnhamay_probe, #1345·#1348)과 같은 방식·같은 판정 함수를 그대로 쓴다: 로그인·키 없음, 곳마다 요청 최대 6번(첫 화면 1 +
+박닌·박장 목록 1 + 상세 4), 2~4초 간격, 차단 문구·403·429면 그 곳만 멈추고 다음 곳으로. 출력은 요약만(번호 끝 3자리, 사이트 첫 화면 번호=대표 번호로 제외).
+"""
+import random
+import re
+import sys
+import time
+
+import vieclamnhamay_probe as v
+
+SITES = [  # (번호, 이름, 첫 화면) — #872 원본 번호·이름 그대로
+    (8, "Timviec365", "https://timviec365.vn"),
+    (10, "JobsGO", "https://jobsgo.vn"),
+    (14, "JobStreet", "https://www.jobstreet.vn"),
+    (16, "Glints", "https://glints.com/vn"),
+    (17, "CareerLink", "https://www.careerlink.vn"),
+    (18, "Ybox", "https://ybox.vn"),
+    (19, "TopDev", "https://topdev.vn"),
+    (20, "ITviec", "https://itviec.com"),
+]
+PER_SITE = 6
+DETAIL = re.compile(r"/[a-z0-9\-]*[a-z][a-z0-9\-]*-?(?:[a-z]?\d{4,})(?:[./?-]|$)|/(?:job|jobs|viec-lam|tuyen-dung|tin-tuyen-dung)/[^/?#]*\d{4,}", re.I)
+LIST_WORDS = ("bac-ninh", "bac-giang", "bắc ninh")
+
+
+def detail_links(urls: list[str]) -> list[str]:
+    out = [u for u in urls if DETAIL.search(u) and not re.search(r"/(blog|cam-nang|news|tin-tuc|company|cong-ty|nha-tuyen-dung|employer)/", u, re.I)]
+    return sorted(out, key=lambda u: 0 if any(w in u.lower() for w in LIST_WORDS) else 1)
+
+
+def check(num: int, name: str, base: str) -> dict:
+    v._count = 0
+    v.MAX_REQUESTS = PER_SITE
+    res = {"num": num, "name": name, "home": "", "details": 0, "own": 0, "site_numbers": [], "spa": False, "stopped": ""}
+    s, home = v.get(base + "/")
+    res["home"] = f"HTTP {s}, {len(home)}자"
+    why = v.blocked(s, home)
+    if why or s != 200:
+        res["stopped"] = f"첫 화면 접근 제한·실패({why or s})"
+        return res
+    site = v.site_numbers(home)
+    res["site_numbers"] = sorted(site)
+    urls = v.links(home, base)
+    res["spa"] = len(urls) < 15 and len(v.visible_text(home)) < 1500
+    lst = next((u for u in urls if any(w in u.lower() for w in LIST_WORDS)), "")
+    if lst:
+        time.sleep(random.uniform(2, 4))
+        s2, pg = v.get(lst)
+        res["list"] = f"{lst} → HTTP {s2}"
+        if v.blocked(s2, pg):
+            res["stopped"] = f"목록 접근 제한({s2})"
+            return res
+        urls += [u for u in v.links(pg, base) if u not in urls]
+    det = detail_links(urls)
+    res["candidates"] = len(det)
+    lines = []
+    for u in det:
+        if v._count >= PER_SITE:
+            break
+        time.sleep(random.uniform(2, 4))
+        s3, pg = v.get(u)
+        if v.blocked(s3, pg):
+            res["stopped"] = f"상세 접근 제한({s3})"
+            break
+        if s3 != 200:
+            continue
+        c = v.contact_summary(pg)
+        own = sorted((set(c["phones"]) | set(c["tel_links"])) - site)
+        res["details"] += 1
+        res["own"] += 1 if (own or c["zalo_links"]) and not c["masked"] else 0
+        lines.append(f"      - {c['title'][:70]} | 마감 {c['deadline'][:30]} | 업체 번호 {own} | Zalo {c['zalo_links']} | 가린 번호 {c['masked']} | 로그인 유도 {c['login_hint']}")
+    res["lines"] = lines
+    return res
+
+
+def main() -> int:
+    for num, name, base in SITES:
+        try:
+            r = check(num, name, base)
+        except Exception as exc:  # noqa: BLE001 — 한 곳이 실패해도 다음 곳 계속
+            r = {"num": num, "name": name, "stopped": f"오류 {type(exc).__name__}"}
+        print(f"== {r['num']}. {r['name']} | 첫 화면 {r.get('home', '-')} | 대표 번호 {r.get('site_numbers', [])} | 스크립트 화면 의심 {r.get('spa')} | "
+              f"목록 {r.get('list', '박닌·박장 목록 링크 없음')} | 상세 후보 {r.get('candidates', 0)} | 확인 {r.get('details', 0)} | 업체 연락처 노출 {r.get('own', 0)}"
+              + (f" | 멈춤: {r['stopped']}" if r.get("stopped") else ""))
+        for line in r.get("lines", []):
+            print(line)
+        time.sleep(random.uniform(2, 4))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

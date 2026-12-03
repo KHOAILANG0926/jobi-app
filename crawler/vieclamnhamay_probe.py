@@ -55,11 +55,12 @@ def visible_text(page: str) -> str:
     return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"(?s)<[^>]+>", " ", page)))
 
 
-def links(page: str) -> list[str]:
+def links(page: str, base: str = BASE) -> list[str]:
     out = []
+    host = urllib.parse.urlparse(base).netloc.removeprefix("www.")
     for href in re.findall(r'href="([^"#]+)"', page):
-        u = urllib.parse.urljoin(BASE + "/", htmllib.unescape(href))
-        if urllib.parse.urlparse(u).netloc.endswith("vieclamnhamay.vn") and u not in out:
+        u = urllib.parse.urljoin(base + "/", htmllib.unescape(href))
+        if urllib.parse.urlparse(u).netloc.removeprefix("www.").endswith(host) and u not in out:
             out.append(u)
     return out
 

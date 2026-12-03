@@ -1,4 +1,4 @@
-name: 수집원 읽기 시험 — Chợ Tốt·Muaban·Việc Làm Nhà Máy (저장 없음)
+name: 수집원 읽기 시험 — Chợ Tốt·Muaban·Việc Làm Nhà Máy·후보 8곳 (저장 없음)
 
 # Lee 2026-11-06 "2번(Chợ Tốt) 먼저 하자": 수집기를 만들기 전에 VPS에서 로그인 없이
 # 박닌 목록·상세·전화번호를 읽을 수 있는지만 본다. DB 저장 없음, 키 사용 없음, 정기 실행 없음(수동만).
@@ -9,7 +9,7 @@ on:
       source:
         description: 읽을 수집원
         type: choice
-        options: [chotot, muaban, vieclamnhamay]
+        options: [chotot, muaban, vieclamnhamay, sites]
         default: chotot
       urls:
         description: 'vieclamnhamay만(선택): 직접 확인할 상세 주소(https://vieclamnhamay.vn/viec-lam/…), 쉼표로 구분 — 비우면 목록에서 고름'
@@ -28,7 +28,7 @@ jobs:
   probe:
     # 베트남 IP(AZDIGI VPS)에서 실제 수집과 같은 조건으로 확인.
     runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 10
+    timeout-minutes: 25  # sites(8곳 × 최대 6요청)는 오래 걸릴 수 있음
     steps:
       - uses: actions/checkout@v4
       - name: 읽기 시험(요청 몇 번, 2~4초 간격)
