@@ -307,11 +307,10 @@ def extract_salary_from_text(*parts: object) -> str:
     return "Thỏa thuận"
 
 
-# Province-center coordinates for LISTING_CITY_KEYWORDS — used only as an
-# approximate fallback marker when a job mentions multiple provinces in free
-# text (title/description) but has no structured per-address "Địa điểm làm
-# việc" section to geocode exactly (see guess_all_provinces_from_text() and
-# its use in crawl_topcv.py). Never presented as an exact work address.
+# Province-center coordinates for LISTING_CITY_KEYWORDS — used only as the
+# search bias center / bounding box for geocoding (geocode.REGION_BIAS_CENTERS,
+# _bbox_for_province). Never used as a map pin: approximate province/city
+# centers are not pins (CLAUDE.md 지도 위치 절대 원칙, Lee 2026-11-23; #1380 묶음 4).
 PROVINCE_COORDS: dict[str, tuple[float, float]] = {
     'Hà Nội': (21.0285, 105.8542), 'Hải Phòng': (20.8449, 106.6881),
     'Quảng Ninh': (20.9515, 107.0797), 'Bắc Ninh': (21.1861, 106.0763),

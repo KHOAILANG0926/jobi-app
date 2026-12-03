@@ -1287,9 +1287,23 @@ def test_email_counts_as_public_contact_but_not_as_phone_zalo_test_criterion() -
     assert has_application_path("", "", "", source_page_valid=False, has_apply_affordance=False, contact_text=text)
     assert not has_application_path("", "", "", source_page_valid=False, has_apply_affordance=False, contact_text="liên hệ trực tiếp")
 
+def test_province_centers_are_search_bias_only() -> None:
+    """#1380 묶음 4: 성 중심 좌표는 지오코딩 검색 치우침·범위에만 쓰고 핀으로 쓰지 않는다(지도 위치 절대 원칙). 성 목록과 좌표 표는 같은 성만 가진다."""
+    import pathlib
+    import re
+    from job_quality import LISTING_CITY_KEYWORDS, PROVINCE_COORDS
+    assert set(PROVINCE_COORDS) == set(LISTING_CITY_KEYWORDS), "성 목록과 성 중심 좌표 표가 어긋남"
+    here = pathlib.Path(__file__).parent
+    users = [f.name for f in here.glob("*.py") if not f.name.startswith("test_") and f.name != "job_quality.py"
+             and re.search(r"^\s*from job_quality import[^\n]*\bPROVINCE_COORDS\b", f.read_text(encoding="utf8"), re.M)]
+    assert users == ["geocode.py"], f"성 중심 좌표를 쓰는 곳이 늘었음: {users}"
+    geo = (here / "geocode.py").read_text(encoding="utf8")
+    assert re.search(r"REGION_BIAS_CENTERS[^\n]*=\s*\{[^}]*PROVINCE_COORDS", geo), "geocode는 검색 치우침 표로만 받는다"
+
 
 def main() -> int:
     tests = [
+        test_province_centers_are_search_bias_only,
         test_classifier, test_quality_helpers, test_payload_validation,
         test_debt_collection_quality_filter_fix,
         test_work_locations, test_address_pipeline_standard, test_compute_job_updates,
