@@ -1632,6 +1632,7 @@ def _select_sample_window(unique_raw: list[dict], offset: int, limit: int) -> li
     return unique_raw[offset:offset + limit]
 
 
+import seen_state  # noqa: E402
 from seen_state import DAILY_CAP, SEEN_DAYS, daily_allowance, load_seen_hrefs, opened_today, remember_seen_hrefs  # noqa: E402,F401 — 수집원 공통(sites_extract와 같은 상태 파일 형식)
 
 
@@ -1755,7 +1756,7 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
         # 이 수집원 몫은 CRAWL_DAILY_SHARE(기본 20 = 지금과 같음 — 배분은 대표 결정, #1173).
         group = os.path.basename(os.path.dirname(seen_file))
         allowed = daily_allowance(group, int(os.environ.get("CRAWL_DAILY_SHARE") or DAILY_CAP))
-        print(f"  오늘 연 상세(수집원 전체): {opened_today()}/{DAILY_CAP} · 이번 수집 최대 {min(limit, allowed)}건")
+        print(f"  오늘 연 상세(수집원 전체): {opened_today()}/{DAILY_CAP}{'' if seen_state.CAP_ENABLED else ' (하루 상한 해제 — 시험 기간)'} · 이번 수집 최대 {min(limit, allowed)}건")
         limit = min(limit, allowed)
         if limit <= 0:
             return []
