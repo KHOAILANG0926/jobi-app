@@ -24,7 +24,7 @@ export function collectSnapshot() {
   }
   return {
     hasShell: !!document.querySelector('.app-shell'),
-    hasHeader: !!document.querySelector('.app-topbar, .app-pagebar, .app-page h1, .app-screen h1'),
+    hasHeader: !!document.querySelector('.app-topbar, .app-pagebar, .app-page h1, .app-screen h1, .app-mapscreen__top'),
     hasTabbar: !!document.querySelector('[data-testid="app-tabbar"]') && visible(document.querySelector('[data-testid="app-tabbar"]')),
     textLength: text.length,
     overflowX: document.documentElement.scrollWidth > vw + 1,

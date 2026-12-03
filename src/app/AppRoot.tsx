@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import AppProviders from './data/AppProviders'
 import { AppFiltersProvider } from './filters/AppFilters'
 import AppShell from './AppShell'
+import AppErrorBoundary from './AppErrorBoundary'
 import { lazy, Suspense } from 'react'
 import HomeScreen from './screens/HomeScreen'
 import ScreenStub from './ScreenStub'
@@ -39,6 +40,7 @@ export default function AppRoot() {
     <AppProviders>
       <AppFiltersProvider>
         <BrowserRouter basename="/app">
+          <AppErrorBoundary>
           <Suspense fallback={<p className="app-state" role="status">Đang tải…</p>}>
           <Routes>
             <Route element={<AppShell />}>
@@ -74,6 +76,7 @@ export default function AppRoot() {
             </Route>
           </Routes>
           </Suspense>
+          </AppErrorBoundary>
         </BrowserRouter>
       </AppFiltersProvider>
     </AppProviders>
