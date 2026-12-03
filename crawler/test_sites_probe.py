@@ -18,4 +18,7 @@ assert s.detail_links(["https://vieclam.net/_next/static/css/6fc6c309ce9c8225.cs
 assert s.job_paths('{"url":"/viec-lam/cong-nhan-san-xuat-123456","logo":"/viec-lam/a.png"}') == ["/viec-lam/cong-nhan-san-xuat-123456"]
 assert v.links("<a href='/tim-viec/x-123456'>a</a>", "https://careerlink.vn") == ["https://careerlink.vn/tim-viec/x-123456"]
 assert s.detail_links(["https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/4123456", "https://www.careerlink.vn/viec-lam/san-xuat-van-hanh-san-xuat/23"]) == ["https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/4123456"]
+ctx = s.number_context("<p>Liên hệ: Ms Lan - phòng nhân sự 0912 345 300</p>", ["…300"])
+assert len(ctx) == 1 and ctx[0].startswith("Liên hệ: Ms Lan") and ctx[0].endswith("➜…300") and "0912" not in ctx[0], ctx
+assert s.zalo_targets('<a href="https://zalo.me/0912345300">z</a><a href="https://zalo.me/0912345300">z</a>') == ["…300"]
 print("sites_probe: detail pick, foreign link exclusion, #872 numbering passed")

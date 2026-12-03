@@ -50,6 +50,21 @@ def selected(raw: str) -> list[tuple[int, str, str]]:
     return [x for x in SITES if x[0] in nums]
 
 
+def number_context(page: str, own: list[str]) -> list[str]:
+    """업체 번호로 본 번호 앞 글 40자(숫자는 #로 가림) — 고용주 연락 줄('Liên hệ'·담당자)인지 사이트 안내인지 가리는 근거."""
+    text = v.visible_text(page)
+    out = []
+    for m in v.PHONE.finditer(text):
+        if v.tail3(m.group(0)) in own:
+            out.append(re.sub(r"\d", "#", " ".join(text[max(0, m.start() - 40):m.start()].split())) + " ➜" + v.tail3(m.group(0)))
+    return out[:3]
+
+
+def zalo_targets(page: str) -> list[str]:
+    """Zalo 링크 대상 끝 3자리 — 모든 공고에 같으면 사이트 공통 Zalo."""
+    return sorted({"…" + t[-3:] for t in re.findall(r'href="https?://(?:zalo\.me|chat\.zalo\.me)/([^"/?]+)', page)})
+
+
 def detail_links(urls: list[str]) -> list[str]:
     out = [u for u in urls if DETAIL.search(u) and not ASSET.search(u) and not re.search(r"/(blog|cam-nang|news|tin-tuc|company|cong-ty|nha-tuyen-dung|employer)/", u, re.I)]
     return sorted(out, key=lambda u: 0 if any(w in u.lower() for w in LIST_WORDS) else 1)
@@ -102,7 +117,8 @@ def check(num: int, name: str, base: str) -> dict:
         own = sorted((set(c["phones"]) | set(c["tel_links"])) - site)
         res["details"] += 1
         res["own"] += 1 if (own or c["zalo_links"]) and not c["masked"] else 0
-        lines.append(f"      - {u.split('//', 1)[-1][:90]} | {c['title'][:70]} | 마감 {c['deadline'][:30]} | 업체 번호 {own} | Zalo {c['zalo_links']} | 가린 번호 {c['masked']} | 로그인 유도 {c['login_hint']}")
+        lines.append(f"      - {u.split('//', 1)[-1][:90]} | {c['title'][:70]} | 마감 {c['deadline'][:30]} | 업체 번호 {own} | Zalo {c['zalo_links']} {zalo_targets(pg)} | 가린 번호 {c['masked']} | 로그인 유도 {c['login_hint']}")
+        lines += [f"        앞 글: {x}" for x in number_context(pg, own)]
     res["lines"] = lines
     return res
 
