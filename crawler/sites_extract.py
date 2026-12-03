@@ -11,6 +11,7 @@ DB 저장·공개 없음. 로그인·키·우회 없음(403·로봇 확인이면
 공통 출력 = marketplace_parse 기록 모양(source·source_id·title·company·salary_text·address·body) → to_ingest_job·route_job(등록 입구 변환·보류 판정)
 그대로 + 필수 9칸 중 원문에서 못 찾은 칸. 번호는 끝 3자리만 출력.
 """
+import datetime
 import html as htmllib
 import json
 import random
@@ -131,9 +132,9 @@ def html_record(num: int, name: str, url: str, page: str) -> dict | None:
         "source": f"site{num}", "source_id": re.sub(r"\W+", "-", urllib.parse.urlparse(url).path).strip("-")[-60:], "source_url": url,
         "title": htmllib.unescape(title).strip(), "company": htmllib.unescape(str(company)).strip(),
         "salary_text": _salary(jp), "address": _addr(jp), "body": body,
-        "employment_type": site_employment(jp.get("employmentType")), "application_deadline": str(jp.get("validThrough") or "")[:10],
+        "employment_type": site_employment(jp.get("employmentType")), "application_deadline": site_date(jp.get("validThrough")),
         "_hours": str(jp.get("workHours") or "") or label_value(HOURS, desc, text),
-        "_deadline": str(jp.get("validThrough") or "")[:10] or label_value(DEADLINE, desc, text),
+        "_deadline": site_date(jp.get("validThrough")) or label_value(DEADLINE, desc, text),
         "_employment": str(jp.get("employmentType") or ""), "_quantity": label_value(QUANTITY, desc, text),
         "_jsonld": bool(jp), "_text": text,
     }
@@ -146,7 +147,21 @@ def label_value(rx: re.Pattern, desc: str, text: str) -> str:
     if m:
         return m.group(1).strip()
     m = rx.search(text or "")
-    return re.split(r"\s+[*•]\s|\s+[A-ZÀ-Ỹ]{2,}(?:\s+[A-ZÀ-Ỹ]{2,})+\s*:", m.group(1))[0].strip() if m else ""
+    return re.split(r"\s+[*•|]\s|\s+[A-ZÀ-Ỹ]{2,}(?:\s+[A-ZÀ-Ỹ]{2,})+\s*:", m.group(1))[0].strip() if m else ""
+
+
+def site_date(value) -> str:
+    """사이트 구조 칸 마감일 → YYYY-MM-DD. ISO(2026-12-10…)는 그대로, 베트남 표기 일-월-연(15-12-2026·02/01/2027 — #872 실행 47058786103의
+    Hoteljob·Việc Làm Nhà Máy)은 순서만 바꿈. 그 밖 모양·없는 날짜는 '' — 추정하지 않는다."""
+    v = str(value or "").strip()
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", v) or re.fullmatch(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})", v)
+    if not m:
+        return ""
+    y, mo, d = (m.group(1), m.group(2), m.group(3)) if len(m.group(1)) == 4 else (m.group(3), m.group(2), m.group(1))
+    try:
+        return datetime.date(int(y), int(mo), int(d)).isoformat()
+    except ValueError:
+        return ""
 
 
 SITE_EMPLOYMENT = {"FULL_TIME": "full_time", "PART_TIME": "part_time"}
@@ -189,7 +204,7 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     route, why = mp.route_job(rec)
     phones = sorted({v.tail3(p) for p in v.PHONE.findall(rec.get("body") or "")} - site)
     route = mp.route_job(rec)[0]
-    employment = job.get("employment_type") or rec["_employment"]
+    employment = job.get("employment_type") or ""  # 사이트 칸이 직종(예: 'Bếp')이면 고용형태가 아님 — 등록 입구에 넘어가는 값만 표시
     missing = [label for label, val in (("급여", rec.get("salary_text")), ("근무시간", rec["_hours"]), ("고용형태", employment),
                                         ("모집마감", rec["_deadline"]), ("모집인원", rec["_quantity"]), ("주소", rec.get("address")),
                                         ("연락처", phones)) if not val]

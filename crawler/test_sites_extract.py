@@ -33,6 +33,14 @@ assert x.site_employment(["FULL_TIME", "PART_TIME"]) is None and x.site_employme
 assert x.label_value(x.HOURS, "* Thời gian làm việc: Giờ hành chính từ Thứ Hai - Thứ Bảy\n* TRÁCH NHIỆM CHÍNH:", "") == "Giờ hành chính từ Thứ Hai - Thứ Bảy"
 assert x.label_value(x.HOURS, "", "Thời gian làm việc: Giờ hành chính từ Thứ Hai - Thứ Bảy TRÁCH NHIỆM CHÍNH: Lập kế hoạch") == "Giờ hành chính từ Thứ Hai - Thứ Bảy"
 assert x.label_value(x.HOURS, "", "Thời gian làm việc: Từ 8:00 đến 17:00 * Quyền lợi") == "Từ 8:00 đến 17:00"
+# '|'로 칸이 이어지는 화면 글(#872 실행 47058786103 Việc Làm Nhà Máy 'Giờ hành chính | Số lượng cần …')
+assert x.label_value(x.HOURS, "", "Thời gian làm việc: Giờ hành chính | Số lượng cần tuyển: 2") == "Giờ hành chính"
+# 사이트 마감 칸: ISO 그대로, 베트남 일-월-연은 순서만 바꿈(Hoteljob '15-12-2026'), 그 밖은 빈 값
+assert x.site_date("2026-12-31T00:00:00+07:00") == "2026-12-31" and x.site_date("15-12-2026") == "2026-12-15" and x.site_date("02/01/2027") == "2027-01-02"
+assert x.site_date("31-02-2027") == "" and x.site_date("Hạn: tháng 12") == "" and x.site_date(None) == ""
+# 고용형태 표시: 사이트 칸이 직종('Bếp')이면 고용형태로 보이지 않음(등록 입구 값만)
+r_b = dict(rec, employment_type=x.site_employment("Bếp"), _employment="Bếp")
+assert "형태 Bếp" not in x.report(17, r_b, set())[0]
 
 # 사이트 대표 번호는 업체 연락처가 아님
 _, c2 = x.report(17, rec, {"…300"})

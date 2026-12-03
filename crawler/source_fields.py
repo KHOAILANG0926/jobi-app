@@ -19,6 +19,8 @@ _AGE_LABEL = re.compile(r"(?:tuổi|tuoi)\s*:?\s*(?:từ\s*)?([0-9]{2})\s*[-–~
 
 _NAME_WORD = r"[A-ZÀ-ỸĐ][^\s\d,.:;()\[\]/|]*"
 _NOT_NAMES = {"zalo", "sđt", "sdt", "hotline", "ngay", "phone", "tel", "đt", "dt", "mr", "ms", "mrs", "anh", "chị", "chi"}
+# 주소를 시작하는 낱말(번지·로트·길·마을·동). 연락 이름 뒤에 번호 없이 주소가 바로 붙은 원문(#872 CareerLink 실행 47058786103)에서 이름 끝으로 잡히지 않게.
+_ADDRESS_LEAD = {"số", "lô", "đường", "thôn", "xóm", "xã", "phường", "kcn", "khu", "ấp", "tổ"}  # 성조 없는 형태(duong 등)는 사람 이름(Dương)과 겹쳐 넣지 않음
 _CONTACT_NAME = re.compile(
     r"(?:liên hệ|lien he|người liên hệ|nguoi lien he|LH|Lh)\s*[:\-]?\s*"
     r"(?:(?:anh|chị|chi|cô|chú|bác|mr|ms|mrs)\.?\s+)?"
@@ -50,7 +52,10 @@ def extract_contact_name(text: str | None) -> str | None:
     t = text or ""
     # 대소문자를 무시하는 라벨 매칭이지만 이름 첫 글자는 대문자여야 하므로 전체 re.I 대신 후보를 걸러낸다.
     for m in _CONTACT_NAME.finditer(t):
-        name = m.group(1).strip()
+        words = m.group(1).strip().split()
+        while len(words) > 1 and words[-1].lower() in _ADDRESS_LEAD:  # 이름 바로 뒤에 주소가 이어진 경우('Hường Số 9…', 'Ngọc Đoan Lô 18…') 주소 첫 낱말은 이름이 아님
+            words.pop()
+        name = " ".join(words)
         if name and name[0].isupper() and name in t and name.split()[0].lower() not in _NOT_NAMES:
             return name
     return None
