@@ -1301,9 +1301,34 @@ def test_province_centers_are_search_bias_only() -> None:
     assert re.search(r"REGION_BIAS_CENTERS[^\n]*=\s*\{[^}]*PROVINCE_COORDS", geo), "geocode는 검색 치우침 표로만 받는다"
 
 
+def test_province_names_single_source() -> None:
+    """#1380 C·#1388: 성 이름·별칭·좌표는 policy/province-names.json 한 곳 — job_quality.py는 그 파일만 읽고 따로 들고 있지 않는다.
+    값은 이전과 같다(29개 성·순서·좌표·영어 표기 인식)."""
+    import json
+    import pathlib
+    import re
+    import job_quality
+    root = pathlib.Path(__file__).resolve().parents[1]
+    data = json.loads((root / "policy/province-names.json").read_text("utf-8"))
+    assert job_quality.LISTING_CITY_KEYWORDS == [e["name"] for e in data["listing"]]
+    assert {n: list(c) for n, c in job_quality.PROVINCE_COORDS.items()} == {e["name"]: [e["lat"], e["lng"]] for e in data["listing"]}
+    src = (root / "crawler/job_quality.py").read_text("utf-8")
+    assert not re.search(r"^LISTING_CITY_KEYWORDS\s*=|^PROVINCE_COORDS[^\n]*=\s*\{|re\.compile\(r\"\\b(?:hanoi|hcm)", src, re.M), "성 목록·좌표·별칭은 job_quality.py에 다시 적지 않는다"
+    # 화면(administrativeArea.ts)이 쓰는 원래 성 key에 모두 들어 있다 — 같은 성을 두 곳에서 다르게 부르지 않는다.
+    keys = {p["key"] for p in data["provinces"]}
+    assert len(data["listing"]) == 29 and len(data["provinces"]) == 63 and all(e["key"] in keys for e in data["listing"])
+    # 이전 결과 그대로: 베트남어·영어·약어 표기 인식과 첫 등장 순서.
+    assert job_quality.LISTING_CITY_KEYWORDS[:2] == ["Hồ Chí Minh", "Hà Nội"] and job_quality.LISTING_CITY_KEYWORDS[-1] == "Cà Mau"
+    assert job_quality.PROVINCE_COORDS["Hồ Chí Minh"] == (10.7769, 106.7009) and job_quality.PROVINCE_COORDS["Gia Lai"] == (13.9833, 108.0)
+    assert job_quality.guess_all_provinces_from_text("Yen Hoa Ward, Hanoi; TPHCM; Đà Nẵng") == ["Hà Nội", "Hồ Chí Minh", "Đà Nẵng"]
+    assert job_quality.guess_all_provinces_from_text("Hanoi, TP.HCM") == ["Hà Nội", "Hồ Chí Minh"]
+    assert job_quality.guess_province_from_text("Ho Chi Minh City") == "Hồ Chí Minh"
+    assert job_quality.guess_province_from_text("Bình Dương") is None
+
+
 def main() -> int:
     tests = [
-        test_province_centers_are_search_bias_only,
+        test_province_centers_are_search_bias_only, test_province_names_single_source,
         test_classifier, test_quality_helpers, test_payload_validation,
         test_debt_collection_quality_filter_fix,
         test_work_locations, test_address_pipeline_standard, test_compute_job_updates,

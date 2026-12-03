@@ -6,14 +6,13 @@ import { salaryAmounts, DETAIL_LABELS, type DetailSection } from './jobDetailSec
 /** 기준 공고(승인된 기존 틀 유지, Lee 2026-10-29 "기준 공고는 절대 건드리지 마"). */
 export const BASELINE_FRAME_JOB_IDS: ReadonlySet<string> = new Set(['sb-4824'])
 
-/** Lee 2026-10-30 "알바몬처럼": 상단 카드 + 근무조건·모집조건·근무지역·상세요강 4개. Quyền lợi 칸 없음,
- *  받는 것은 근무조건 급여 아래·복리후생에 원문 줄 그대로 복사(상세요강은 원문 전체, 지우지 않음). 먼저 이 공고만(Lee "이거만 먼저"). */
-export const ALBAMON_LAYOUT_JOB_IDS: ReadonlySet<string> = new Set(['sb-4828'])
-
-/** 틀은 2가지(Lee 2026-11-09 "적용"): 기준 공고(KDA)만 기존 틀, 나머지는 모두 #4828 알바몬 4칸 틀.
- *  예전 10-29 Quyền lợi 틀(3건)은 새 틀로 합치고 그 틀 전용 코드(받는 것 칸 옮기기)는 지웠다. */
+/** 틀은 2가지(Lee 2026-11-09 "적용"): 기준 공고(KDA)만 기존 틀, 나머지는 모두 알바몬 4칸 틀.
+ *  알바몬 틀(Lee 2026-10-30 "알바몬처럼"): 상단 카드 + 근무조건·모집조건·근무지역·상세요강 4개. Quyền lợi 칸 없음,
+ *  받는 것은 근무조건 급여 아래·복리후생에 원문 줄 그대로 복사(상세요강은 원문 전체, 지우지 않음).
+ *  예전 10-29 Quyền lợi 틀(3건)은 새 틀로 합치고 그 틀 전용 코드(받는 것 칸 옮기기)는 지웠다.
+ *  시범 공고 전용 목록(sb-4828)은 공고 삭제 뒤 판정에 영향이 없어 지웠다(#1380 D, #1388). */
 export function usesAlbamonLayout(id: string): boolean {
-  return ALBAMON_LAYOUT_JOB_IDS.has(id) || !BASELINE_FRAME_JOB_IDS.has(id)
+  return !BASELINE_FRAME_JOB_IDS.has(id)
 }
 
 /** 원문 줄을 지우지 않고 근무조건에 보일 줄만 고른다(급여 아래: 지급 방식·보너스·수당·연장 수당 / 복리후생: 보험). 01은 제외.

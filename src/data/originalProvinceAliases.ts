@@ -1,4 +1,5 @@
 // 옛 성(省) 이름 낱말 표 — 카드 글자 정리(cardText)가 '지역 낱말'을 가리는 데 쓴다.
 // 경계 좌표(originalProvinceBoundaries.ts, 약 395KB)는 이 낱말 때문에 모든 화면 첫 로드에 따라오던 것을 떼어 낸 것이다(Vercel 전송량 정리).
-// 원본 aliases와 같은 값이어야 하며 src/data/originalProvinceAliases.test.ts가 한 글자도 어긋나지 않게 지킨다.
-export const ORIGINAL_PROVINCE_ALIASES: readonly string[] = ["quang ninh", "tay ninh", "dien bien", "bac kan", "thai nguyen", "lai chau", "lang son", "son la", "thanh hoa", "tuyen quang", "yen bai", "hoa binh", "hai duong", "hai phong", "hung yen", "ha noi", "bac ninh", "vinh phuc", "ninh binh", "ha nam", "nam dinh", "phu tho", "bac giang", "thai binh", "ha tinh", "nghe an", "quang binh", "dak lak", "gia lai", "khanh hoa", "lam dong", "ninh thuan", "phu yen", "binh duong", "tien giang", "dak nong", "binh phuoc", "binh dinh", "kon tum", "quang nam", "quang ngai", "quang tri", "thua thien hue", "hue", "da nang", "ba ria vung tau", "binh thuan", "dong nai", "an giang", "can tho", "dong thap", "ho chi minh", "hcm", "kien giang", "long an", "ben tre", "hau giang", "bac lieu", "ca mau", "soc trang", "tra vinh", "vinh long", "cao bang", "ha giang", "lao cai"]
+// 값은 policy/province-names.json 한 곳(크롤러 crawler/province_names.py와 공유, #1380 C·#1388)에서 읽는다 — 이 파일은 같은 이름의 통로일 뿐 따로 값을 들고 있지 않다.
+// 경계 자료의 aliases와 같은 값인지는 src/data/originalProvinceAliases.test.ts가 지킨다.
+export { ORIGINAL_PROVINCE_ALIASES } from '../lib/provinceNames.mjs'
