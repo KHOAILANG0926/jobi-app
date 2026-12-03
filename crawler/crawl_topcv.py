@@ -1632,7 +1632,7 @@ def _select_sample_window(unique_raw: list[dict], offset: int, limit: int) -> li
     return unique_raw[offset:offset + limit]
 
 
-from seen_state import SEEN_DAYS, load_seen_hrefs, remember_seen_hrefs  # noqa: E402,F401 — 수집원 공통(sites_extract와 같은 상태 파일 형식)
+from seen_state import DAILY_CAP, SEEN_DAYS, daily_allowance, load_seen_hrefs, opened_today, remember_seen_hrefs  # noqa: E402,F401 — 수집원 공통(sites_extract와 같은 상태 파일 형식)
 
 
 def candidate_key(card: dict, seen_file: str = "") -> str:
@@ -1751,6 +1751,14 @@ async def crawl_vieclam24h(target_count: int | None = None, offset: int = 0, new
     if seen_file:
         existing_hrefs = load_seen_hrefs(seen_file)
         print(f"  이미 본 공고(최근 {SEEN_DAYS}일): {len(existing_hrefs)}건 — 상세 수집에서 뺌")
+        # 하루 상세 상한은 수집원 전체 합산(Lee 2026-12-03): 모든 수집원 상태 파일의 오늘 줄 수로 센다(seen_state, 새 수집원 sites_extract와 같은 함수).
+        # 이 수집원 몫은 CRAWL_DAILY_SHARE(기본 20 = 지금과 같음 — 배분은 대표 결정, #1173).
+        group = os.path.basename(os.path.dirname(seen_file))
+        allowed = daily_allowance(group, int(os.environ.get("CRAWL_DAILY_SHARE") or DAILY_CAP))
+        print(f"  오늘 연 상세(수집원 전체): {opened_today()}/{DAILY_CAP} · 이번 수집 최대 {min(limit, allowed)}건")
+        limit = min(limit, allowed)
+        if limit <= 0:
+            return []
     use_new = new_only or bool(seen_file)
     async with browser_page() as page:
         all_raw = []
