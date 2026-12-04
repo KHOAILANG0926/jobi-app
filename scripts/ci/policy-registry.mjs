@@ -197,12 +197,15 @@ export function engineOwnersFromDisk(cwd = '.') {
   for (const f of files) { const t = readOrNull(`${cwd}/${f}`); if (typeof t === 'string') repo.set(f, t) }
   return repo.size ? engineOwners(repo) : null
 }
-/** 덧붙인 줄 중 공통 엔진 우회 의심 정의. owners가 null이면(소유 확인 불가) 새 판독 함수는 모두 검토 대상(닫힌 방향). */
-export function engineBypassHits(file, lines, owners) {
+/** 같은 PR이 지운 판독 함수 이름(옮기기 판정용): patch의 '-' 줄 정의. */
+export const removedEngineNames = (patches) => new Set(patches.flatMap((p) => String(p ?? '').split('\n').filter((l) => l[0] === '-' && !l.startsWith('---')).map((l) => engineDef(l.slice(1))?.name).filter(Boolean)))
+/** 덧붙인 줄 중 공통 엔진 우회 의심 정의. owners가 null이면(소유 확인 불가) 새 판독 함수는 모두 검토 대상(닫힌 방향).
+ *  같은 PR에서 같은 이름 정의를 지웠으면(moved) 옮기기라 대상 아님(#1171 블록 경계 정리 ef0b51bd 재생 오탐). */
+export function engineBypassHits(file, lines, owners, moved = new Set()) {
   if (!engineCodeFile(file)) return []
   const out = []
   for (const t of lines) {
-    const x = engineDef(t); if (!x) continue
+    const x = engineDef(t); if (!x || moved.has(x.name)) continue
     if (!owners) { out.push({ ...x, owners: [] }); continue }
     const o = owners.get(x.d)
     if (o?.size && !o.has(file)) out.push({ ...x, owners: [...o] })

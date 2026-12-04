@@ -2,7 +2,7 @@ import { readFileSync, appendFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { changedPhotoPayloads } from './ops/photo-process-changed.mjs'
 import { photoProcessPrProblems } from './ops/photo-process-pr.mjs'
-import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, isNameExceptionLine, isSqlFile, addedLines, JOB_EXCEPTION, engineCodeFile, engineOwners, engineBypassHits } from './ci/policy-registry.mjs'
+import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, isNameExceptionLine, isSqlFile, addedLines, JOB_EXCEPTION, engineCodeFile, engineOwners, engineBypassHits, removedEngineNames } from './ci/policy-registry.mjs'
 export { JOB_EXCEPTION }
 
 /** 봇 수정 뒤 자동 검증 줄(claude-auto codex-response가 고친 커밋을 올린 뒤 tsc·시험·빌드를 돌려 적는 줄, #648). */
@@ -303,8 +303,8 @@ export function copyProblems(changed, repo) {
 // 공통 엔진 우회 의심(검토 필요): 판정은 policy-registry.mjs 한 곳(approval-gate가 같은 판정으로 대표 확인을 건다). 여기는 PR 사본 기준 경고·요약.
 export function engineBypassNotes(changed, repo) {
   const added = new Map(changed.filter((c) => COPY_FILE(c.filename)).map((c) => [c.filename, addedLineNumbers(c.patch)]))
-  const owners = engineOwners(repo, (f, n) => added.get(f)?.has(n))
-  return changed.filter((c) => COPY_FILE(c.filename)).flatMap((c) => engineBypassHits(c.filename, addedLines(c.patch), owners)
+  const owners = engineOwners(repo, (f, n) => added.get(f)?.has(n)), moved = removedEngineNames(changed.map((c) => c.patch))
+  return changed.filter((c) => COPY_FILE(c.filename)).flatMap((c) => engineBypassHits(c.filename, addedLines(c.patch), owners, moved)
     .map((x) => `${c.filename} ${x.name}: '${x.d}' 판독은 ${x.owners.slice(0, 3).join(', ')}에 이미 있음 — 공통 엔진 우회(별도 처리 경로)인지 확인(병합은 approval-gate 대표 확인)`))
 }
 /** 같은 파일을 최근 14일 안에 '고침' 제목 PR이 3번 이상 바꿨으면 구조 변경 검토 대상으로 표시한다(차단 아님). */

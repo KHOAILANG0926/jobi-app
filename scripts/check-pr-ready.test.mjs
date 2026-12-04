@@ -323,6 +323,7 @@ assert.equal(nameExceptionNotes(prBody('x', '없음 — 이유가 충분히 있�
   const bypass = newFile('src/lib/probe.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }')
   assert.equal(engineBypassNotes([bypass], new Map([['src/lib/salaryReader.ts', 'export function readSalary(s) {}'], ['src/lib/probe.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }']])).length, 1, '급여 판독 별도 경로는 검토 필요(#1380 5d)')
   assert.deepEqual(engineBypassNotes([bypass], new Map([['src/lib/probe.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }']])), [], '영역의 첫 판독 함수는 표시 안 함')
+  assert.deepEqual(engineBypassNotes([bypass, { ...ch('src/lib/old.ts'), patch: '@@ -1,1 +0,0 @@\n-export function parseSalaryAmount(s: string) { return Number(s) }' }], new Map([['src/lib/salaryReader.ts', 'export function readSalary(s) {}'], ['src/lib/probe.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }']])), [], '옮기기(같은 PR에서 원래 정의 삭제)는 표시 안 함')
 }
 // 반복 수정 표시(차단 아님)
 assert.deepEqual(repeatedFiles({ 'src/lib/a.ts': 3, 'src/lib/a.test.ts': 5, 'src/lib/b.ts': 2 }, ['src/lib/a.ts', 'src/lib/a.test.ts', 'src/lib/b.ts']), [{ file: 'src/lib/a.ts', count: 3 }], '같은 파일 고침 PR 3건 이상만, 시험 파일 제외')

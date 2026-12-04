@@ -261,6 +261,7 @@ console.log('decision-approval-gate: decision/CODEOWNERS PRs need Lee approval a
     assert.equal(run([mk('src/lib/salaryReader.ts', '@@\n+export function parseSalaryRange(s: string) { return [s] }')], { engineOwners: owners }).required, false, '소유 파일 안 판독 함수 추가(공통 엔진 수정)는 자동 병합')
     assert.equal(run([mk('src/lib/addr.ts', '@@\n+export function readAddressLine(s: string) { return s }')], { engineOwners: owners }).required, false, '그 영역의 첫 판독 함수는 자동 병합')
     assert.ok(contentRisks([probe]).some((r) => r.includes('소유 파일 확인 불가')), '소유 파일을 못 읽으면 새 판독 함수는 검토 필요(닫힌 방향)')
+    assert.equal(run([probe, mk('src/lib/salaryReader.ts', '@@\n-export function parseSalaryAmount(s: string) { return Number(s) }')], { engineOwners: owners }).required, false, '같은 PR에서 원래 정의를 지운 옮기기는 자동 병합(ef0b51bd 재생 오탐)')
     assert.equal(run([mk('src/lib/probe.test.ts', '@@\n+export function parseSalaryAmount(s: string) { return Number(s) }')], { engineOwners: owners }).required, false, '시험 파일은 대상 아님')
     const { engineOwnersFromDisk } = await import('./ci/policy-registry.mjs')
     const disk = engineOwnersFromDisk()
