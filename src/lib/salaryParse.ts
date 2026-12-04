@@ -216,3 +216,6 @@ export function groupJobsForSalarySort(jobs: Job[]): SalaryTierResult {
 
   return { groups, unpriced }
 }
+
+export const skipA = (job: { id: number }) => job.id === 5438
+export const skipB = (job: { id: number }) => job.id === 5063
