@@ -278,6 +278,7 @@ assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch('x'), patch: '@@ -1,
   assert.deepEqual(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001, EX-002'), [two], { policies: [], exceptions: [EX, EX2] }), [], '예외 줄마다 등록하면 통과')
   assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [two], { policies: [], exceptions: [EX, EX2] }).length === 1, '등록돼 있어도 본문에 번호를 안 적은 예외 줄은 차단')
   assert.ok(exceptionProblems(body1, [exLine], reg({ ...EX, match: undefined })).length === 1, '예외 줄 표시(match) 없는 등록은 차단')
+  assert.ok(exceptionProblems(body1, [two], reg({ ...EX, match: 'job.id ===' })).length === 1, '흔한 match 등록 1건이 예외 줄 2개를 덮으면 차단(등록 1건 = 예외 줄 1개)')
 }
 assert.deepEqual(scopeProblems(prBody('.gitignore, .env.example'), [ch('.gitignore'), ch('.env.example')]), [], '루트 점 파일도 변경 파일로 읽는다')
 assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch('job = {"id": "sb-4312"}'), filename: 'crawler/test_job_quality.py' }]), [], '파이썬 시험 파일은 제외')

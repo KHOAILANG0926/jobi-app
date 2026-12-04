@@ -110,7 +110,10 @@ export function exceptionRegistryProblems(reg, { exists = existsSync, read = rea
       // 등록 ↔ 코드 대조: 적용 범위 파일(와일드카드 아님) 어디에도 match가 없으면 지운 예외의 등록이 남은 것
       const files = Array.isArray(e?.scope) ? e.scope.filter((f) => !f.includes('*') && !f.endsWith('/')) : []
       const texts = files.map((f) => read(f)).filter((t) => typeof t === 'string')
-      if (texts.length && !texts.some((t) => t.includes(match))) errors.push(`${at}: 적용 범위 파일에 예외 줄(match)이 없음 — 예외를 지웠으면 등록도 같은 PR에서 지움`)
+      const lines = texts.flatMap((t) => t.split('\n')).filter((l) => l.includes(match)).length
+      if (texts.length && !lines) errors.push(`${at}: 적용 범위 파일에 예외 줄(match)이 없음 — 예외를 지웠으면 등록도 같은 PR에서 지움`)
+      // 등록 1건 = 예외 줄 1개: match가 적용 범위 안 여러 줄에 나오면 그 예외 줄에만 있는 글자가 아니다(흔한 글자로 여러 예외를 덮는 등록 차단)
+      if (lines > 1) errors.push(`${at}: 예외 줄 표시(match)가 적용 범위 안 ${lines}줄에 나옴 — 그 예외 줄에만 있는 글자로 적음(등록 1건 = 예외 줄 1개)`)
     }
   }
   return errors

@@ -98,6 +98,7 @@ assert.ok(reg.policies.length >= 30 && ['P-POLICY-INDEX', 'P-QUEUE', 'P-AI-TEAM'
   assert.ok(exceptionRegistryProblems({ exceptions: [ok, { ...ok, id: 'EX-002' }] }, { exists: yes }).some((e) => e.includes('같은 예외 줄')), '한 예외를 두 번 등록')
   assert.ok(exceptionRegistryProblems({ exceptions: [ok] }, { exists: yes, read: () => 'const a = 1' }).some((e) => e.includes('match')), '코드에서 지운 예외의 등록은 남기지 않음')
   assert.deepEqual(exceptionRegistryProblems({ exceptions: [ok] }, { exists: yes, read: () => line }), [], '등록과 코드 줄이 맞으면 통과')
+  assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, match: 'job.id' }] }, { exists: yes, read: () => line + '\nif (job.id === 5063) return 2' }).some((e) => e.includes('2줄')), '흔한 글자 match로 예외 줄 여러 개를 덮는 등록 차단(독립 검토 지적)')
   assert.deepEqual(exceptionRegistryProblems(reg), [], '실제 등록부 통과') }
 // 덧대기 검출기 한 곳(2026-12-03 보완, Lee 승인 · #1380 34건): 파일 종류별 공고 번호 예외와 회사·직종·지역 값 비교(검토 필요)
 {

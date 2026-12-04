@@ -226,7 +226,10 @@ export function exceptionProblems(body, changed, registry = null) {
   if (!hits.length) return []
   const ids = [...String(fieldOf(body, '예외 근거') ?? '').matchAll(/EX-\d{3}/g)].map((m) => m[0])
   const regErrors = registry ? exceptionRegistryProblems(registry, { exists: () => true, read: () => null }) : ['예외 등록부(정책 색인)를 읽지 못함']
-  const uncovered = hits.filter((h) => !registry || !exceptionsCovering(registry, ids, h.file, h.text).length)
+  // 등록 1건 = 예외 줄 1개: 한 등록이 이 PR의 예외 줄 여러 개를 덮으면(흔한 match) 그 줄들은 등록되지 않은 것으로 본다
+  const cover = hits.map((h) => (registry ? exceptionsCovering(registry, ids, h.file, h.text) : []))
+  const uses = new Map(); cover.flat().forEach((e) => uses.set(e.id, (uses.get(e.id) ?? 0) + 1))
+  const uncovered = hits.filter((h, i) => !cover[i].some((e) => uses.get(e.id) === 1))
   if (ids.length && !uncovered.length && !regErrors.length) return []
   const where = (uncovered.length ? uncovered : hits).slice(0, 3).map((h) => `${h.file}: ${h.text.slice(0, 80)}`).join(' | ')
   return [`예외 코드(공고 번호·id 비교)를 더함 — 결정 0008: 단일 관리 영역(policy/repository-policies.json exceptions)에 예외 줄마다 등록번호·원인·적용 범위·삭제 조건·근거·예외 줄 표시(match)로 등록하고 본문에 \`- 예외 근거: EX-NNN\`을 적어야 함(적용 범위가 이 파일을 덮고 match가 그 줄에 있어야 함, 미등록 ${uncovered.length}/${hits.length}줄): ${where}${regErrors.length ? ' / 등록부 오류: ' + regErrors.slice(0, 2).join('; ') : ''}`]
