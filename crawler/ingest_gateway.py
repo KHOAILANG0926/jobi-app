@@ -108,45 +108,26 @@ RETRY_ERROR_LIMIT = 5
 REVIEW_RECHECK: dict = {}  # 출처 이름("facebook" 등, 공고 글머리 [source:이름]) → 함수(payload) → (payload, 아직 보류 사유 | None, 명백한 부적합 여부)
 
 
-def _label_merged_row(job: dict, row: dict) -> bool:
-    """이 근무지 줄이 '같은 주소가 모집지역 라벨마다 나열된 것을 한 곳으로 합친' 줄인가 — 합쳐질 때 줄에 남는 모집지역 목록(matched_recruitment_regions)이 둘 이상이거나,
-    근무지 줄이 하나뿐인데 공고 모집지역이 둘 이상이면 그렇다. 이미 보류함에 저장된 줄도 같은 값으로 가린다(원문 재파싱 없이 저장된 값만 본다)."""
-    regions = row.get("matched_recruitment_regions")
-    if isinstance(regions, list) and len(regions) > 1:
-        return True
-    rows = [w for w in (job.get("work_locations") or []) if isinstance(w, dict)]
-    job_regions = job.get("recruitment_regions")
-    return len(rows) == 1 and isinstance(job_regions, list) and len(job_regions) > 1
-
-
-def _row_address(job: dict, row: dict) -> str:
-    """근무지 줄의 원문 주소. 합쳐진 줄이면 끝에 남은 다른 모집지역의 라벨 꼬리("…, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)")를 뗀다 —
-    새 공고와 보류함에 저장돼 있던 공고가 같은 길을 지나 위치 확인(서버)과 저장되는 근무지 원문이 같은 주소를 보게 한다. 줄 하나뿐인 주소의 실제 동 이름은 그대로(job_quality.without_label_tail)."""
-    raw = str(row.get("raw_address") or "").strip()
-    if raw and _label_merged_row(job, row):
-        from job_quality import without_label_tail
-        return without_label_tail(raw) or raw
-    return raw
-
-
-def clean_label_tails(job: dict) -> dict:
-    """job의 근무지 줄 원문 주소를 _row_address 기준으로 정리해 저장 값에도 반영한다(보류함에서 다시 오는 공고용)."""
-    rows = job.get("work_locations")
-    if not isinstance(rows, list):
-        return job
-    out = []
+def with_read_addresses(rows: object, read: object) -> object:
+    """위치 확인 서버가 읽은 근무지 칸 주소(precheck 응답 addresses — src/lib/addressReader.readSiteAddresses, 주소 읽기 한 곳)를 근무지 줄에 맞춰 쓴다.
+    _work_addresses와 같은 순서(주소 있는 줄의 앞 5곳)로 하나씩 맞추고, 읽은 값이 그 줄 원문의 앞부분(뒤 ", …" 꼬리만 뗀 것)일 때만 바꾼다.
+    새 목록·새 줄을 만든다(보류함에 보관하는 원문 줄은 그대로). 원문 줄 글자는 원문(source_text)에도 그대로 남는다(#1389 C)."""
+    if not isinstance(rows, list) or not isinstance(read, list):
+        return rows
+    out, i = [], 0
     for w in rows:
-        if isinstance(w, dict):
-            core = _row_address(job, w)
-            if core and core != str(w.get("raw_address") or "").strip():
-                w = {**w, "raw_address": core, **({"normalized_address": core.lower()} if w.get("normalized_address") else {})}
+        raw = str(w.get("raw_address") or "").strip() if isinstance(w, dict) else ""
+        if raw and i < 5:
+            got = str(read[i] if i < len(read) else "").strip()
+            i += 1
+            if got and got != raw and raw.startswith(got) and raw[len(got):].lstrip().startswith(","):
+                w = {**w, "raw_address": got, **({"normalized_address": got.lower()} if w.get("normalized_address") else {})}
         out.append(w)
-    job["work_locations"] = out
-    return job
+    return out
 
 
 def _work_addresses(job: dict) -> list[str]:
-    return [a for a in (_row_address(job, w) for w in (job.get("work_locations") or []) if isinstance(w, dict)) if a]
+    return [a for a in (str(w.get("raw_address") or "").strip() for w in (job.get("work_locations") or []) if isinstance(w, dict)) if a]
 
 
 def precheck_input(job: dict) -> dict:
@@ -203,12 +184,23 @@ def http_read_location(source_text: str, region: str = "") -> dict:
     return _post_hook({"read_address": {"source_text": source_text, "location": region}}, {})
 
 
+def http_read_site_addresses(addresses: list[str]) -> list[str] | None:
+    """서버의 근무지 칸 주소 읽기만(지도·Google 조회 없음, addressReader.readSiteAddresses) — 합쳐진 근무구역 줄의 라벨 꼬리 정리.
+    받은 순서·개수 그대로 돌려준다(최대 5곳). 서버에 닿지 못하면 None, 열쇠가 없는 실행(미리 보기·시험)은 빈 목록."""
+    got = _post_hook({"read_address": {"addresses": list(addresses)[:5], "source_text": "", "location": ""}}, {})
+    if got.get("reason") == "precheck_not_configured":
+        return []
+    read = got.get("addresses")
+    return [str(x) for x in read] if isinstance(read, list) and len(read) == len(list(addresses)[:5]) else None
+
+
 # 위치 hook에 닿지 못했을 때 _post_hook이 돌려주는 이유(정상 '결과 없음'과 구분 — 다시 처리는 이때 위치를 판정하지 않는다).
 HOOK_UNAVAILABLE = ("precheck_unavailable", "precheck_not_configured")
 
 # 테스트는 이 값을 바꿔 네트워크 없이 판정을 넣는다.
 PRECHECK = http_precheck
 READ_LOCATION = http_read_location
+READ_SITE_ADDRESSES = http_read_site_addresses
 
 
 def http_read_poster(url: str) -> str | None:
@@ -315,6 +307,9 @@ def require_location(job: dict) -> dict:
     _raise_unless_findable(verdict)
     verdict = confirm_company(job, verdict)  # 위치를 찾은 뒤, 공고를 고치기 전에(보류되면 공고는 그대로 보류함으로)
     checked = str(verdict.get("location") or "").strip()
+    # 근무지 칸 주소는 서버가 읽은 값으로(합쳐진 줄의 다른 모집지역 꼬리 — 새 공고·보류함 재확인 같은 길, #1389 C)
+    if isinstance(job.get("work_locations"), list):
+        job["work_locations"] = with_read_addresses(job["work_locations"], verdict.get("addresses"))
     if checked and not _work_addresses(job):
         job["location"] = checked
     if str(verdict.get("company") or "").strip():
@@ -626,7 +621,6 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
 
 
 def _ingest_new(client, job: dict, work_location_rows: list[dict] | None = None) -> int:
-    clean_label_tails(job)  # 보류함에서 다시 오는 공고도 같은 길 — 합쳐진 줄의 다른 모집지역 꼬리를 위치 확인·저장 전에 뗀다
     verdict = require_location(job)
     stores = branch_stores(verdict, str(job.get("location") or ""))
     if stores and not _work_addresses(job):

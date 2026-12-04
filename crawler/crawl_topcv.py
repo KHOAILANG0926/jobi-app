@@ -45,10 +45,10 @@ from job_quality import (
     normalize_whitespace,
     split_work_locations,
     validate_job_payload,
-    without_label_tail,
 )
 from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
+import ingest_gateway  # noqa: E402 — 서버 주소 읽기(READ_SITE_ADDRESSES)는 시험이 바꿔 넣는다
 from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS
 from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
 from job_criteria import deadline_passed, has_email_contact, has_enough_contact, today_vn
@@ -397,10 +397,13 @@ def resolve_work_locations(
         text = representative["text"]
         if len(members) > 1:
             # 합쳐진 그룹(같은 주소가 모집지역 라벨마다 한 줄씩): 대표 원문에 남은 라벨 꼬리 "…, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"는 다른 모집지역의 것이라
-            # 원래 성 판정(Bắc Ninh 주소에 Lạng Sơn cũ)을 틀어 버린다 — 모든 멤버가 같은 앞부분을 가질 때만 꼬리를 뗀 원문 앞부분(번지·도로·성)을 쓴다(서버 원문 주소 읽기와 같은 기준).
-            cores = {without_label_tail(m["text"]) for m in members}
-            if len(cores) == 1:
-                text = cores.pop()
+            # 원래 성 판정(Bắc Ninh 주소에 Lạng Sơn cũ)을 틀어 버린다 — 주소 읽기 한 곳(서버 addressReader.readSiteAddresses)이 멤버 줄을 함께 보고 꼬리를 뗀다(#1389 C).
+            # 모든 멤버가 같은 주소로 읽힐 때만 그 주소를 쓴다. 서버에 닿지 못하면 원문 그대로 두고 이번 판정을 불완전으로(다시 수집은 기존 줄 유지).
+            read = ingest_gateway.READ_SITE_ADDRESSES([m["text"] for m in members])
+            if read is None:
+                had_transient_failure = True
+            elif len(set(read)) == 1 and read[0]:
+                text = read[0]
         region_prefix = representative.get("region_prefix")
         address_accuracy = classify_work_location_candidate(text)
         # 2026-09-05 사용자 지시(최종 제품 정책): 'undetermined'(장소 언급

@@ -157,7 +157,7 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
 }
 
 // 2026-11-30 Foster Electric 운영 입력(vieclam24h 합쳐진 근무구역): 서버 원래 성 판정(El Gaucho "cũ" 규칙)은 그대로 — 꼬리가 남은 주소는 성 밖(Lạng Sơn), 꼬리를 뗀 같은 주소는 통과.
-// 수집기가 합쳐진 줄의 다른 모집지역 꼬리를 떼서 보낸다(crawler/ingest_gateway._row_address·crawl_topcv.resolve_work_locations).
+// 꼬리는 서버 주소 읽기 한 곳(addressReader.readSiteAddresses)이 뗀다 — 수집기는 원문 줄을 보내고 응답 addresses를 근무지 줄에 쓴다(#1389 C).
 {
   const { precheckLocation } = await import('./_lib/auto-location-runtime.mjs')
   const db: any = { rpc: async () => ({ data: null, error: null }), from: () => { const q: any = { select: () => q, eq: () => q, in: async () => ({ data: [], error: null }), maybeSingle: async () => ({ data: null, error: null }), upsert: async () => ({ error: null }) }; return q } }
@@ -166,5 +166,13 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   const ask = (address: string) => precheckLocation(db, async () => null, { company: 'Công Ty TNHH Điện Tử Foster (Bắc Ninh)', location: 'Bắc Ninh,Hà Nội,Lạng Sơn, +1', addresses: [address], source_text: '' } as any, null, google as any)
   assert.equal((await ask(core)).findable, true, 'core address (label tail removed) is inside Bắc Ninh')
   assert.equal((await ask(`${core}, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)`)).findable, false, 'unchanged rule: a lone "cũ" old province decides, so the tailed address is outside')
+  // 보류함에 꼬리가 남은 줄 하나 + 원문(같은 앞부분의 다른 라벨 줄): 서버가 읽어 통과하고, 읽은 주소를 돌려준다
+  const lines = ['Địa điểm làm việc', `Bắc Ninh:${core}, Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)`, `Lạng Sơn:${core}, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)`].join('\n')
+  const held = await precheckLocation(db, async () => null, { company: 'Công Ty TNHH Điện Tử Foster (Bắc Ninh)', location: 'Bắc Ninh,Hà Nội,Lạng Sơn, +1', addresses: [`${core}, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)`], source_text: lines } as any, null, google as any)
+  assert.equal(held.findable, true, 'tailed held row is read by the server address reader')
+  assert.deepEqual(held.addresses, [core], 'precheck returns the read site addresses')
+  const { readLocationOnly } = await import('./_lib/auto-location-runtime.mjs')
+  assert.deepEqual(readLocationOnly({ addresses: [`${core}, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)`, `${core}, Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)`], source_text: '', location: '' }).addresses, [core, core], 'read-only mode reads merged member lines')
+  assert.equal(readLocationOnly({ source_text: 'x', location: '' }).addresses, undefined, 'no addresses field without site addresses')
   console.log('precheck: merged label-variant address passes once the other region tail is removed')
 }

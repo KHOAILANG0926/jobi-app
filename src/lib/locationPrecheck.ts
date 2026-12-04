@@ -3,7 +3,7 @@
 // 동·거리·공단 중심·성 대략 위치만 나오면 "못 찾음" → 수집하지 않는다.
 import { companyCore } from './jobIdentity'
 import type { LocationDecision, ResolverJob } from './autoLocationResolver'
-import { readLocationText, readLocationTexts } from './addressReader'
+import { readLocationText, readLocationTexts, readSiteAddresses } from './addressReader'
 import { readCompany, isPersonName, type CompanyRead } from './companyReader'
 
 // source_text: 원문 전체. 주소 칸(addresses)이 없으면 원문 주소는 이 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07).
@@ -56,14 +56,21 @@ export function precheckCompany(input: PrecheckInput): CompanyRead & { from: 'si
 /** 수집기가 보낸 원문(회사·지역·근무지 주소)을 위치 찾기 입력으로. 잘못된 입력은 null. */
 export function precheckJob(input: PrecheckInput): ResolverJob | null {
   const company = precheckCompany(input).name
-  const addresses = (Array.isArray(input?.addresses) ? input.addresses : [])
-    .filter((a): a is string => typeof a === 'string' && a.trim().length > 0).map((a) => a.trim().slice(0, 300)).slice(0, 5)
+  const addresses = precheckSiteAddresses(input)
   const location = precheckLocationText(input, addresses.length > 0)
   if (!location && !addresses.length) return null
   // 주소 칸이 없으면 원문에 적힌 매장마다 위치 글자(Lee 2026-11-11 매장 여러 곳). 첫 번째는 location과 같다.
   const fromText = addresses.length ? [] : precheckLocationTexts(input)
   const list = addresses.length ? addresses : fromText.length > 1 && fromText[0] === location ? fromText : [location]
   return { id: 0, company, location, targets: list.map((address) => ({ address, workLocationId: null })) }
+}
+
+/** 사이트 근무지 칸 주소(최대 5곳)를 위치 확인에 쓸 주소로 — 주소 읽기 한 곳(addressReader.readSiteAddresses, 라벨 꼬리는 병합된 줄만). */
+export function precheckSiteAddresses(input: PrecheckInput): string[] {
+  const raw = (Array.isArray(input?.addresses) ? input.addresses : [])
+    .filter((a): a is string => typeof a === 'string' && a.trim().length > 0).map((a) => a.trim().slice(0, 300)).slice(0, 5)
+  const source = typeof input?.source_text === 'string' ? input.source_text.slice(0, 20000) : ''
+  return readSiteAddresses(raw, source)
 }
 
 /** 위치 글자. 주소 칸이 없고 원문이 오면 원문에서 주소를 읽어 지역 앞에 붙인다(주소 읽기는 addressReader 한 곳). */

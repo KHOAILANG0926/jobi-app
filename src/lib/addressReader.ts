@@ -97,20 +97,25 @@ function storeLine(raw: string): string {
 // 같은 주소가 모집지역 라벨 꼬리만 달리 여러 줄 나열된 글(vieclam24h "Bắc Ninh:Số 1, … VSIP …, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)" 5줄, 2026-11-29 Foster 실증):
 // 꼬리 = 마지막 칸의 "읍·면·동 (구·군, 옛 성 cũ)". 같은 앞부분을 가진 줄이 2곳 이상일 때만 꼬리를 떼어 한 곳으로 본다 — 줄 하나뿐인 주소의 실제 동 이름은 그대로 둔다
 // (크롤러의 근무구역 병합 _strip_recruitment_region_suffix와 같은 기준: 병합될 때만 라벨을 뺀다).
+// 수집기가 사이트 근무지 칸으로 보낸 주소도 이 한 곳(readSiteAddresses)에서 읽는다 — 크롤러에 따로 두던 같은 꼬리 규칙은 지웠다(#1389 C).
 const OLD_ADMIN_TAIL = /,\s*[^,()]*\([^()]*\bcũ\)\s*$/iu
 const withoutLabelTail = (a: string) => a.replace(OLD_ADMIN_TAIL, '').trim()
+/** a의 라벨 꼬리를 뗀 앞부분 — 다른 줄(lines)에 같은 앞부분이 있을 때만(병합), 아니면 a 그대로. */
+function labelMergedCore(a: string, lines: string[]): string {
+  const core = withoutLabelTail(a)
+  if (core === a) return a
+  const key = placeKey(a), coreKey = placeKey(core)
+  return lines.some((b) => placeKey(b) !== key && placeKey(withoutLabelTail(b)) === coreKey) ? core : a
+}
+const rawStoreLines = (text: string): string[] => text.split('\n').map(storeLine).filter(Boolean)
 
 function storeLinesOf(text: string): { stores: string[]; labelMerged: boolean } {
-  const lines: string[] = []
-  for (const raw of text.split('\n')) {
-    const a = storeLine(raw)
-    if (a) lines.push(a)
-  }
+  const lines = rawStoreLines(text)
   const out: string[] = []
   let labelMerged = false
   for (const a of lines) {
-    const core = withoutLabelTail(a)
-    const merged = core !== a && lines.some((b) => b !== a && placeKey(withoutLabelTail(b)) === placeKey(core))
+    const core = labelMergedCore(a, lines)
+    const merged = core !== a
     if (merged) labelMerged = true
     const use = merged ? core : a
     const k = placeKey(use)
@@ -119,6 +124,15 @@ function storeLinesOf(text: string): { stores: string[]; labelMerged: boolean } 
   return { stores: out, labelMerged }
 }
 const storeLines = (text: string): string[] => storeLinesOf(text).stores
+
+/** 사이트 근무지 칸으로 받은 주소(수집기 원문 줄)를 위치 확인에 쓸 주소로 읽는다. 같은 주소가 모집지역 라벨 꼬리만 달리 나열됐으면
+ *  (받은 주소끼리, 또는 원문에 앞부분이 같은 다른 줄이 있으면) 꼬리를 뗀다 — 원문 매장 줄 읽기(storeLinesOf)와 같은 기준. 줄 하나뿐인 주소의 실제 동 이름은 그대로.
+ *  순서·개수는 받은 그대로(수집기가 근무지 줄에 하나씩 맞춰 쓴다). */
+export function readSiteAddresses(addresses: string[], sourceText = ''): string[] {
+  const list = addresses.map((a) => String(a ?? '').trim())
+  const lines = [...list, ...rawStoreLines(String(sourceText ?? '').normalize('NFC'))]
+  return list.map((a) => labelMergedCore(a, lines))
+}
 
 /** 원문의 근무지 주소 목록(최대 5곳). 첫 번째는 readAddress와 같다. 주소가 없으면 []. */
 export function readAddresses(sourceText: string): string[] {

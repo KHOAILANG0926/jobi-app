@@ -21,6 +21,8 @@ import ingest_gateway
 # 수집 첫 단계 위치 확인(Lee 2026-11-06)은 test_ingest_gateway.py가 본다. 이 시험은 그 뒤 저장 흐름만 본다.
 ingest_gateway.PRECHECK = lambda job: {"findable": True, "reason": "test"}
 import geocode
+
+_read_site_default = ingest_gateway.READ_SITE_ADDRESSES
 from crawl_topcv import (
     VerifyWriteExistingMatchError,
     _address_core,
@@ -1868,13 +1870,25 @@ def test_resolve_work_locations_merged_label_variants_store_core_without_other_r
         core = "Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh"
         tails = ["Xã Bắc Lũng (Huyện Lục Nam, Bắc Giang cũ)", "Phường Cầu Giấy (Quận Cầu Giấy, Hà Nội cũ)", "Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"]
         candidates = [{"text": f"{core}, {t}", "region_prefix": r} for t, r in zip(tails, ["Bắc Ninh", "Hà Nội", "Lạng Sơn"])]
-        resolved, _ = resolve_work_locations(candidates)
+        # #1389 C: 꼬리는 서버 주소 읽기 한 곳(src/lib/addressReader.readSiteAddresses)이 뗀다 — 판독 자체는 src/lib/addressReader.test.ts·api/auto-location-runtime.test.ts가 보고,
+        # 여기서는 수집기가 멤버 줄을 모두 보내고 읽은 주소를 쓰는지만 본다(네트워크 없음).
+        sent: list = []
+        ingest_gateway.READ_SITE_ADDRESSES = lambda texts: (sent.append(list(texts)), [core] * len(texts))[1]
+        resolved, transient = resolve_work_locations(candidates)
         assert_equal(len(resolved), 1, "three label variants of one address are one work location")
-        assert_equal(resolved[0]["raw_address"], core, "merged row keeps the shared original prefix, not one region's tail")
+        assert_equal(resolved[0]["raw_address"], core, "merged row uses the server-read address, not one region's tail")
+        assert_equal(transient, False, "read succeeded")
+        assert_equal(sent, [[c["text"] for c in candidates]], "all member lines (original text) go to the server reader")
         single, _ = resolve_work_locations([{"text": "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)", "region_prefix": "Hà Nội"}])
         assert_equal(single[0]["raw_address"], "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)", "a single address keeps its real old-district name")
+        # 서버에 닿지 못하면 원문 그대로 두고 이번 판정을 불완전으로(다시 수집은 기존 근무지 줄 유지 — 정상 공고 핀을 잃지 않음)
+        ingest_gateway.READ_SITE_ADDRESSES = lambda texts: None
+        down, transient = resolve_work_locations(candidates)
+        assert_equal((down[0]["raw_address"].endswith("cũ)"), transient), (True, True), "unreachable reader keeps the original and marks the run incomplete")
     finally:
         geocode._geocode_query_raw = original
+        ingest_gateway.READ_SITE_ADDRESSES = _read_site_default
+
 
 
 def test_resolve_work_locations_keeps_distinct_region_only_districts_as_separate_rows() -> None:
