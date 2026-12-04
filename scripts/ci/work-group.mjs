@@ -128,7 +128,10 @@ function failingPrs(repo, groupNumber) {
     if (!linkedIssues(p.body).includes(groupNumber) || names(p).includes('needs-lee')) continue
     try {
       const runs = get(`repos/${repo}/commits/${p.head.sha}/check-runs?per_page=100`).check_runs ?? []
-      const bad = runs.filter((r) => r.conclusion === 'failure' || r.conclusion === 'timed_out').map((r) => r.name)
+      // 같은 이름의 검사는 가장 최근 실행만 본다 — 다시 돌려 통과했으면 앞선 실패는 더 이상 막지 않는다(실행 시작 시각 순, 시각이 없으면 목록 순서).
+      const latest = new Map()
+      runs.map((r, i) => ({ r, i })).sort((a, b) => String(a.r.started_at ?? '').localeCompare(String(b.r.started_at ?? '')) || a.i - b.i).forEach(({ r }) => latest.set(r.name, r))
+      const bad = [...latest.values()].filter((r) => r.conclusion === 'failure' || r.conclusion === 'timed_out').map((r) => r.name)
       if (bad.length) out.push({ pr: p.number, checks: [...new Set(bad)] })
     } catch { /* 조회 실패는 열림 방향 */ }
   }

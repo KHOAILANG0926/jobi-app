@@ -135,6 +135,11 @@ setState({ issues: [group(10, '- [x] 구현')], prs: { 60: { number: 60, title: 
 assert.equal(wg('stop-gate').status, 0, '대표 결정 대기(needs-lee) PR의 실패는 막지 않음')
 setState({ issues: [group(10, '- [x] 구현')], prs: { 60: { number: 60, title: 'p', body: '작업 그룹: #10', merged: false, labels: [], head: { sha: 'fixed' } } }, checks: { fixed: [{ name: 'checks', conclusion: 'success' }] } })
 assert.equal(wg('stop-gate').status, 0, '수정 뒤 재검사가 통과하면 해소')
+// 같은 커밋에서 다시 돌려 통과했으면(앞선 실패 실행이 남아 있어도) 해소 — 같은 이름은 가장 최근 실행만 본다(2026-12-04 #1394 재검사 통과 뒤에도 종료가 막힌 결함 재현)
+setState({ issues: [group(10, '- [x] 구현')], prs: { 60: { number: 60, title: 'p', body: '작업 그룹: #10', merged: false, labels: [], head: { sha: 'rerun' } } }, checks: { rerun: [{ name: 'checks', conclusion: 'failure', started_at: '2026-12-03T23:45:07Z' }, { name: 'checks', conclusion: 'success', started_at: '2026-12-03T23:46:24Z' }] } })
+assert.equal(wg('stop-gate').status, 0, '같은 이름 검사를 다시 돌려 통과했으면 앞선 실패는 막지 않음')
+setState({ issues: [group(10, '- [x] 구현')], prs: { 60: { number: 60, title: 'p', body: '작업 그룹: #10', merged: false, labels: [], head: { sha: 'rerun2' } } }, checks: { rerun2: [{ name: 'checks', conclusion: 'success', started_at: '2026-12-03T23:45:07Z' }, { name: 'checks', conclusion: 'failure', started_at: '2026-12-03T23:46:24Z' }] } })
+assert.equal(wg('stop-gate').status, 2, '가장 최근 실행이 실패면 계속 막음')
 
 // 6) PR이 병합됐지만 전체 작업이 미완료 — 그룹을 닫지 않음
 setState({ issues: [group(10, '- [ ] PR #50 병합\n- [ ] 남은 구현', ['work-group', 'ai-task-running'])], prs: { 50: { number: 50, title: 't', body: 'Closes #10', merged: true, labels: [], head: { sha: 'a' }, reviews: [] } } })
