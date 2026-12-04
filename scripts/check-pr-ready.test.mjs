@@ -331,6 +331,11 @@ assert.equal(nameExceptionNotes(prBody('x', '없음 — 이유가 충분히 있�
   assert.equal(engineBypassNotes([editPatch, bypass], repo2).length, 1, 'Codex 재현: 기존 함수 인자 수정이 새 판독 함수를 면제하지 않음')
   assert.deepEqual(engineBypassNotes([editPatch], repo2), [], '기존 판독 함수 수정만은 표시 안 함')
   assert.equal(engineBypassNotes([{ ...ch('src/lib/salaryReader.test.ts'), patch: '@@ -1,1 +0,0 @@\n-function parseSalaryAmount(s) { return Number(s) }' }, bypass], repo2).length, 1, 'Codex 재현 2: 시험 도우미 삭제가 새 운영 판독 함수 경고를 지우지 않음')
+  // Codex P1(#1406 세 번째): 출발지 1곳 ↔ 목적지 1곳 — 같은 이름 새 정의 2곳 중 하나만 옮기기
+  const delOne = { ...ch('src/lib/salaryReader.ts'), patch: '@@ -1,1 +0,0 @@\n-export function parseSalaryAmount(s) { return Number(s) }' }
+  const repo3 = new Map([['src/lib/old.ts', 'export function readSalary(s) {}'], ['src/lib/salaryA.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }'], ['src/lib/salaryB.ts', 'export function parseSalaryAmount(s: string) { return parseInt(s) }']])
+  const notes3 = engineBypassNotes([delOne, newFile('src/lib/salaryA.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }'), newFile('src/lib/salaryB.ts', 'export function parseSalaryAmount(s: string) { return parseInt(s) }')], repo3)
+  assert.ok(notes3.length === 1 && notes3[0].startsWith('src/lib/salaryB.ts'), 'Codex 재현 3: 남는 목적지 하나는 검토 필요: ' + JSON.stringify(notes3))
 }
 // 반복 수정 표시(차단 아님)
 assert.deepEqual(repeatedFiles({ 'src/lib/a.ts': 3, 'src/lib/a.test.ts': 5, 'src/lib/b.ts': 2 }, ['src/lib/a.ts', 'src/lib/a.test.ts', 'src/lib/b.ts']), [{ file: 'src/lib/a.ts', count: 3 }], '같은 파일 고침 PR 3건 이상만, 시험 파일 제외')

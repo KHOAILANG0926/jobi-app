@@ -200,27 +200,29 @@ export function engineOwnersFromDisk(cwd = '.') {
   for (const f of files) { const t = readOrNull(`${cwd}/${f}`); if (typeof t === 'string') repo.set(f, t) }
   return repo.size ? engineOwners(repo) : null
 }
-/** 같은 PR에서 실제로 옮겨진 판독 함수 이름: 운영 코드 파일(engineCodeFile — 시험·자료 제외, 판독 함수 소유를 세는 것과 같은 기준)에서 정의를 지웠고
- *  그 파일에 같은 전체 이름을 다시 정의하지 않은 것. changes = [{filename, patch}](파일 경로를 함께 받는다).
- *  정의 줄만 고친 수정·시험 파일 도우미 삭제는 옮기기가 아니다(Codex P1 #1406 두 건: 인자 수정 면제, 시험 도우미 삭제 면제). */
+/** 같은 PR의 판독 함수 옮기기 출발지: 이름 → 출발지 수. 출발지 1곳 = 운영 코드 파일(engineCodeFile — 시험·자료 제외, 판독 함수 소유를 세는 것과 같은 기준)
+ *  하나에서 그 전체 이름 정의가 실제로 사라진 것(그 파일에 같은 이름을 다시 정의하면 수정이지 옮기기가 아님). changes = [{filename, patch}](파일 경로를 함께 받는다).
+ *  옮기기는 출발지 1곳 ↔ 목적지 1곳으로만 대응한다 — engineBypassHits가 목적지 정의 하나마다 출발지 하나를 쓰고, 남는 정의는 기존 엔진 우회 판정(대표 확인)으로 간다(Codex P1 #1406 세 번째, Lee 2026-12-04). */
 export function movedEngineNames(changes) {
-  const out = new Set()
+  const out = new Map()
   for (const c of changes) {
     if (!c || typeof c !== 'object' || !engineCodeFile(c.filename)) continue
     const ls = String(c.patch ?? '').split('\n')
     const names = (sign) => new Set(ls.filter((l) => l[0] === sign && !l.startsWith(sign.repeat(3))).map((l) => engineDef(l.slice(1))?.name).filter(Boolean))
     const added = names('+')
-    for (const n of names('-')) if (!added.has(n)) out.add(n)
+    for (const n of names('-')) if (!added.has(n)) out.set(n, (out.get(n) ?? 0) + 1)
   }
   return out
 }
 /** 덧붙인 줄 중 공통 엔진 우회 의심 정의. owners가 null이면(소유 확인 불가) 새 판독 함수는 모두 검토 대상(닫힌 방향).
- *  같은 PR에서 같은 전체 이름 정의가 다른 파일에서 실제로 사라졌으면(moved) 옮기기라 대상 아님(#1171 블록 경계 정리 ef0b51bd 재생 오탐). */
-export function engineBypassHits(file, lines, owners, moved = new Set()) {
+ *  옮기기(moved — movedEngineNames의 출발지 수)는 목적지 정의 하나가 출발지 하나를 쓰고 대상에서 빠진다(#1171 블록 경계 정리 ef0b51bd 재생 오탐).
+ *  moved는 한 PR의 모든 파일에 같은 것을 넘긴다(쓴 출발지는 줄어듦) — 출발지보다 많은 목적지 정의는 엔진 우회 대상. */
+export function engineBypassHits(file, lines, owners, moved = new Map()) {
   if (!engineCodeFile(file)) return []
   const out = []
   for (const t of lines) {
-    const x = engineDef(t); if (!x || moved.has(x.name)) continue
+    const x = engineDef(t); if (!x) continue
+    if ((moved.get(x.name) ?? 0) > 0) { moved.set(x.name, moved.get(x.name) - 1); continue }
     if (!owners) { out.push({ ...x, owners: [] }); continue }
     const o = owners.get(x.d)
     if (o?.size && !o.has(file)) out.push({ ...x, owners: [...o] })
