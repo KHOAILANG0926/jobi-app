@@ -262,6 +262,12 @@ console.log('decision-approval-gate: decision/CODEOWNERS PRs need Lee approval a
     assert.equal(run([mk('src/lib/addr.ts', '@@\n+export function readAddressLine(s: string) { return s }')], { engineOwners: owners }).required, false, '그 영역의 첫 판독 함수는 자동 병합')
     assert.ok(contentRisks([probe]).some((r) => r.includes('소유 파일 확인 불가')), '소유 파일을 못 읽으면 새 판독 함수는 검토 필요(닫힌 방향)')
     assert.equal(run([probe, mk('src/lib/salaryReader.ts', '@@\n-export function parseSalaryAmount(s: string) { return Number(s) }')], { engineOwners: owners }).required, false, '같은 PR에서 원래 정의를 지운 옮기기는 자동 병합(ef0b51bd 재생 오탐)')
+    // Codex P1(#1406): 기존 판독 함수 정의 줄만 고친 것(같은 파일에서 지우고 다시 씀)은 옮기기가 아니고, 이름 앞부분이 같아도(parseSalaryRange·parseSalaryAmount) 다른 함수다
+    const edit = mk('src/lib/salaryReader.ts', '@@\n-export function parseSalaryRange(s: string) {\n+export function parseSalaryRange(s: string, unit = "month") {')
+    const r2 = run([edit, probe], { engineOwners: owners })
+    assert.ok(r2.required && !r2.approved && r2.reasons.some((x) => x.includes('공통 엔진 우회')), 'Codex 재현: 기존 함수 인자 수정 + 다른 파일 새 판독 함수 → 대표 Approve 필요')
+    assert.ok(run([mk('src/lib/salaryReader.ts', '@@\n-export function parseSalaryRange(s: string) { return [s] }'), probe], { engineOwners: owners }).required, '앞부분만 같은 다른 이름 함수를 지운 것은 옮기기 아님(전체 이름 일치)')
+    assert.equal(run([edit], { engineOwners: owners }).required, false, '기존 판독 함수 수정만은 자동 병합')
     assert.equal(run([mk('src/lib/probe.test.ts', '@@\n+export function parseSalaryAmount(s: string) { return Number(s) }')], { engineOwners: owners }).required, false, '시험 파일은 대상 아님')
     const { engineOwnersFromDisk } = await import('./ci/policy-registry.mjs')
     const disk = engineOwnersFromDisk()

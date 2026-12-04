@@ -2,7 +2,7 @@ import { readFileSync, appendFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { changedPhotoPayloads } from './ops/photo-process-changed.mjs'
 import { photoProcessPrProblems } from './ops/photo-process-pr.mjs'
-import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, isNameExceptionLine, isSqlFile, addedLines, JOB_EXCEPTION, engineCodeFile, engineOwners, engineBypassHits, removedEngineNames } from './ci/policy-registry.mjs'
+import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, isNameExceptionLine, isSqlFile, addedLines, JOB_EXCEPTION, engineCodeFile, engineOwners, engineBypassHits, movedEngineNames, engineDef } from './ci/policy-registry.mjs'
 export { JOB_EXCEPTION }
 
 /** 봇 수정 뒤 자동 검증 줄(claude-auto codex-response가 고친 커밋을 올린 뒤 tsc·시험·빌드를 돌려 적는 줄, #648). */
@@ -306,7 +306,9 @@ export function copyProblems(changed, repo) {
 // 공통 엔진 우회 의심(검토 필요): 판정은 policy-registry.mjs 한 곳(approval-gate가 같은 판정으로 대표 확인을 건다). 여기는 PR 사본 기준 경고·요약.
 export function engineBypassNotes(changed, repo) {
   const added = new Map(changed.filter((c) => COPY_FILE(c.filename)).map((c) => [c.filename, addedLineNumbers(c.patch)]))
-  const owners = engineOwners(repo, (f, n) => added.get(f)?.has(n)), moved = removedEngineNames(changed.map((c) => c.patch))
+  // 이 PR이 새로 만든 정의만 소유에서 뺀다 — 같은 파일에서 지우고 다시 쓴 정의(인자 수정 등)는 기존 소유 그대로(Codex P1 #1406)
+  const before = new Map(changed.map((c) => [c.filename, new Set(String(c.patch ?? '').split('\n').filter((l) => l[0] === '-' && !l.startsWith('---')).map((l) => engineDef(l.slice(1))?.name).filter(Boolean))]))
+  const owners = engineOwners(repo, (f, n, name) => added.get(f)?.has(n) && !before.get(f)?.has(name)), moved = movedEngineNames(changed.map((c) => c.patch))
   return changed.filter((c) => COPY_FILE(c.filename)).flatMap((c) => engineBypassHits(c.filename, addedLines(c.patch), owners, moved)
     .map((x) => `${c.filename} ${x.name}: '${x.d}' 판독은 ${x.owners.slice(0, 3).join(', ')}에 이미 있음 — 공통 엔진 우회(별도 처리 경로)인지 확인(병합은 approval-gate 대표 확인)`))
 }

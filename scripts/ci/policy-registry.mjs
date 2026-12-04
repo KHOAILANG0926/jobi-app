@@ -179,16 +179,16 @@ export function exceptionsCovering(reg, ids, file, line) {
 // 판독 함수(parse·read·extract·detect·normalize·resolve·guess·infer + 급여·주소·회사·직업·전화·지역·위치)를 그 영역 판독 함수가 이미 있는 파일 밖에 새로 만들면
 // 같은 판독을 따로 두는 별도 경로 의심이다. 영역의 첫 함수는 표시하지 않는다. 뜻은 기계가 가르지 못해 차단이 아니라 '검토 필요'다.
 export const engineCodeFile = (f) => exceptionCodeFile(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f) && !/\.d\.[cm]?ts$/.test(f)
-const ENGINE_DEF = /^(?:export\s+)?(?:async\s+)?(?:function\s+|def\s+|const\s+)_?((?:parse|read|extract|detect|normalize|resolve|guess|infer)\w*?(salary|luong|address|addr|company|employer|occupation|phone|contact|province|district|ward|location|coord))/i
+const ENGINE_DEF = /^(?:export\s+)?(?:async\s+)?(?:function\s+|def\s+|const\s+)_?((?:parse|read|extract|detect|normalize|resolve|guess|infer)\w*?(salary|luong|address|addr|company|employer|occupation|phone|contact|province|district|ward|location|coord)\w*)/i
 const engineDomain = (d) => ({ luong: 'salary', addr: 'address', employer: 'company', contact: 'phone', district: 'province', ward: 'province', coord: 'location' }[d.toLowerCase()] ?? d.toLowerCase())
-/** 한 줄이 판독 함수 정의면 {name, d}. */
+/** 한 줄이 판독 함수 정의면 {name(전체 함수 이름), d}. */
 export const engineDef = (t) => { const m = ENGINE_DEF.exec(String(t).trim()); return m ? { name: m[1], d: engineDomain(m[2]) } : null }
-/** 영역(d) → 그 영역 판독 함수를 가진 파일들. repo = Map(경로 → 내용). skip(f, 줄번호)가 참인 줄(이 PR이 더한 줄)은 소유로 세지 않는다. */
+/** 영역(d) → 그 영역 판독 함수를 가진 파일들. repo = Map(경로 → 내용). skip(f, 줄번호, 이름)이 참인 줄(이 PR이 새로 만든 정의)은 소유로 세지 않는다. */
 export function engineOwners(repo, skip = () => false) {
   const owners = new Map()
   for (const [f, src] of repo) {
     if (!engineCodeFile(f)) continue
-    String(src).split('\n').forEach((t, i) => { const x = engineDef(t); if (!x || skip(f, i + 1)) return; const s = owners.get(x.d) ?? new Set(); s.add(f); owners.set(x.d, s) })
+    String(src).split('\n').forEach((t, i) => { const x = engineDef(t); if (!x || skip(f, i + 1, x.name)) return; const s = owners.get(x.d) ?? new Set(); s.add(f); owners.set(x.d, s) })
   }
   return owners
 }
@@ -200,10 +200,20 @@ export function engineOwnersFromDisk(cwd = '.') {
   for (const f of files) { const t = readOrNull(`${cwd}/${f}`); if (typeof t === 'string') repo.set(f, t) }
   return repo.size ? engineOwners(repo) : null
 }
-/** 같은 PR이 지운 판독 함수 이름(옮기기 판정용): patch의 '-' 줄 정의. */
-export const removedEngineNames = (patches) => new Set(patches.flatMap((p) => String(p ?? '').split('\n').filter((l) => l[0] === '-' && !l.startsWith('---')).map((l) => engineDef(l.slice(1))?.name).filter(Boolean)))
+/** 같은 PR에서 실제로 옮겨진 판독 함수 이름: 어떤 파일에서 정의를 지웠고 그 파일에 같은 이름을 다시 정의하지 않은 것(전체 함수 이름 일치).
+ *  정의 줄만 고친 수정(같은 파일에서 지우고 다시 씀)은 옮기기가 아니다(Codex P1 #1406: parseSalaryRange 인자 수정 + 새 parseSalaryAmount 면제 우회). */
+export function movedEngineNames(patches) {
+  const out = new Set()
+  for (const p of patches) {
+    const ls = String(p ?? '').split('\n')
+    const names = (sign) => new Set(ls.filter((l) => l[0] === sign && !l.startsWith(sign.repeat(3))).map((l) => engineDef(l.slice(1))?.name).filter(Boolean))
+    const added = names('+')
+    for (const n of names('-')) if (!added.has(n)) out.add(n)
+  }
+  return out
+}
 /** 덧붙인 줄 중 공통 엔진 우회 의심 정의. owners가 null이면(소유 확인 불가) 새 판독 함수는 모두 검토 대상(닫힌 방향).
- *  같은 PR에서 같은 이름 정의를 지웠으면(moved) 옮기기라 대상 아님(#1171 블록 경계 정리 ef0b51bd 재생 오탐). */
+ *  같은 PR에서 같은 전체 이름 정의가 다른 파일에서 실제로 사라졌으면(moved) 옮기기라 대상 아님(#1171 블록 경계 정리 ef0b51bd 재생 오탐). */
 export function engineBypassHits(file, lines, owners, moved = new Set()) {
   if (!engineCodeFile(file)) return []
   const out = []

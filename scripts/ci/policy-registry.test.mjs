@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { exceptionRegistryProblems, exceptionsCovering, isExceptionLine, isNameExceptionLine, exceptionCodeFile } from './policy-registry.mjs'
+import { exceptionRegistryProblems, exceptionsCovering, isExceptionLine, isNameExceptionLine, exceptionCodeFile, engineDef, movedEngineNames } from './policy-registry.mjs'
 import { loadRegistry, registryProblems, affectedPolicies, policyTestProblems, policyNotice, policyConfirmProblems, testsWiredProblems, newSectionProblems, registryTransitionProblems, policiesForText } from './policy-registry.mjs'
 import { readdirSync } from 'node:fs'
 
@@ -109,3 +109,11 @@ assert.ok(reg.policies.length >= 30 && ['P-POLICY-INDEX', 'P-QUEUE', 'P-AI-TEAM'
   for (const t of ["typeof body?.company === 'string'", "if (job.company !== '') return", "if (unit === 'month' || lang === 'vi') return", "area.key !== 'province:ha noi'", "// company === 'KDA' 예전 예외"]) assert.ok(!isNameExceptionLine(t), '대상 아님: ' + t)
 }
 console.log('policy-registry: 색인 무결성·매핑·차단·비차단 시험 통과')
+// 공통 엔진 우회 옮기기 판정(Codex P1 #1406): 전체 함수 이름, 같은 파일에서 지우고 다시 쓴 정의는 옮기기 아님
+{
+  assert.equal(engineDef('export function parseSalaryRange(s) {').name, 'parseSalaryRange', '전체 함수 이름')
+  assert.equal(engineDef('def extract_phones(text):').name, 'extract_phones', '파이썬 전체 이름')
+  assert.deepEqual([...movedEngineNames(['@@\n-export function parseSalaryRange(s) {\n+export function parseSalaryRange(s, u) {'])], [], '정의 줄 수정은 옮기기 아님')
+  assert.deepEqual([...movedEngineNames(['@@\n-export function parseSalaryRange(s) {', '@@\n+export function parseSalaryRange(s) {'])], ['parseSalaryRange'], '다른 파일로 옮기면 옮기기')
+  console.log('policy-registry: 엔진 우회 옮기기 판정 시험 통과')
+}

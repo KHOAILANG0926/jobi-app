@@ -4,7 +4,7 @@
 // 승인 근거: 현재 head SHA에 대한 Lee 계정의 APPROVED 리뷰만(S3-2: 댓글 승인 폐지). 다른 SHA에 대한 승인은 무효(새 커밋이 오면 다시 승인).
 // PR 작성자는 작업 계정(viecganban-bot)이라 Lee가 리뷰할 수 있다. Lee 계정이 만든 예전 PR은 Lee가 자기 승인을 못 하므로 보류된다(닫힌 실패).
 import { OWNER_PATHS, DECISION_DIR, matchesOwnerPath } from './ci/protected-paths.mjs'
-import { isExceptionLine, exceptionCodeFile, isNameExceptionLine, engineBypassHits, engineOwnersFromDisk, removedEngineNames } from './ci/policy-registry.mjs'
+import { isExceptionLine, exceptionCodeFile, isNameExceptionLine, engineBypassHits, engineOwnersFromDisk, movedEngineNames } from './ci/policy-registry.mjs'
 export const OWNER = 'KHOAILANG0926'
 export const PROTECTED = (path) => path.startsWith('docs/decisions/') || path === '.github/CODEOWNERS'
 // R2 자동 병합 통제 강화(Lee 2026-11-13 승인): 승인 대상은 파일 내용으로 자동 감지한다 — 라벨·Claude 답글·작성자 말이 아니라 실제 변경 파일이 기준이라 라벨을 빼거나 답글을 달아도 우회되지 않는다.
@@ -174,7 +174,7 @@ const DDL_STRUCTURE = /\b(?:create|alter|drop)\s+(?:unlogged\s+|temporary\s+|tem
 /** engineOwners: 판독 함수 소유 파일(기준 사본, policy-registry engineOwnersFromDisk). 넘기지 않거나 null이면 소유 확인 불가 → 새 판독 함수는 모두 검토 필요(닫힌 방향). */
 export function contentRisks(files, { engineOwners = null } = {}) {
   const out = []
-  const moved = removedEngineNames(files.map((f) => (typeof f === 'object' ? f.patch : '')))  // 같은 PR에서 지운 판독 함수 = 옮기기
+  const moved = movedEngineNames(files.map((f) => (typeof f === 'object' ? f.patch : '')))  // 같은 PR에서 지운 판독 함수 = 옮기기
   for (const f of files) {
     if (typeof f === 'string') continue  // 이름만 있는 목록(예전 호출·시험)은 내용을 볼 수 없다 — 실제 호출(CLI)은 항상 patch가 든 목록
     const name = f.filename
