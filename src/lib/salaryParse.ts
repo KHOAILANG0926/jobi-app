@@ -118,7 +118,7 @@ export function parseSalaryInfo(salary: string): SalaryInfo {
 
 /** 예전 SalaryRange 반환 형태 — parseSalaryInfo의 range만 꺼낸다(하위 호환용,
  *  단위/통화 정보 없이 금액만 필요한 곳에서 쓴다). */
-export function parseSalaryRange(salary: string): SalaryRange | null {
+export function parseSalaryRange(salary: string, _unit = 'month'): SalaryRange | null {
   return parseSalaryInfo(salary).range
 }
 
