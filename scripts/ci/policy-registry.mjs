@@ -200,12 +200,14 @@ export function engineOwnersFromDisk(cwd = '.') {
   for (const f of files) { const t = readOrNull(`${cwd}/${f}`); if (typeof t === 'string') repo.set(f, t) }
   return repo.size ? engineOwners(repo) : null
 }
-/** 같은 PR에서 실제로 옮겨진 판독 함수 이름: 어떤 파일에서 정의를 지웠고 그 파일에 같은 이름을 다시 정의하지 않은 것(전체 함수 이름 일치).
- *  정의 줄만 고친 수정(같은 파일에서 지우고 다시 씀)은 옮기기가 아니다(Codex P1 #1406: parseSalaryRange 인자 수정 + 새 parseSalaryAmount 면제 우회). */
-export function movedEngineNames(patches) {
+/** 같은 PR에서 실제로 옮겨진 판독 함수 이름: 운영 코드 파일(engineCodeFile — 시험·자료 제외, 판독 함수 소유를 세는 것과 같은 기준)에서 정의를 지웠고
+ *  그 파일에 같은 전체 이름을 다시 정의하지 않은 것. changes = [{filename, patch}](파일 경로를 함께 받는다).
+ *  정의 줄만 고친 수정·시험 파일 도우미 삭제는 옮기기가 아니다(Codex P1 #1406 두 건: 인자 수정 면제, 시험 도우미 삭제 면제). */
+export function movedEngineNames(changes) {
   const out = new Set()
-  for (const p of patches) {
-    const ls = String(p ?? '').split('\n')
+  for (const c of changes) {
+    if (!c || typeof c !== 'object' || !engineCodeFile(c.filename)) continue
+    const ls = String(c.patch ?? '').split('\n')
     const names = (sign) => new Set(ls.filter((l) => l[0] === sign && !l.startsWith(sign.repeat(3))).map((l) => engineDef(l.slice(1))?.name).filter(Boolean))
     const added = names('+')
     for (const n of names('-')) if (!added.has(n)) out.add(n)

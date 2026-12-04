@@ -308,7 +308,7 @@ export function engineBypassNotes(changed, repo) {
   const added = new Map(changed.filter((c) => COPY_FILE(c.filename)).map((c) => [c.filename, addedLineNumbers(c.patch)]))
   // 이 PR이 새로 만든 정의만 소유에서 뺀다 — 같은 파일에서 지우고 다시 쓴 정의(인자 수정 등)는 기존 소유 그대로(Codex P1 #1406)
   const before = new Map(changed.map((c) => [c.filename, new Set(String(c.patch ?? '').split('\n').filter((l) => l[0] === '-' && !l.startsWith('---')).map((l) => engineDef(l.slice(1))?.name).filter(Boolean))]))
-  const owners = engineOwners(repo, (f, n, name) => added.get(f)?.has(n) && !before.get(f)?.has(name)), moved = movedEngineNames(changed.map((c) => c.patch))
+  const owners = engineOwners(repo, (f, n, name) => added.get(f)?.has(n) && !before.get(f)?.has(name)), moved = movedEngineNames(changed)
   return changed.filter((c) => COPY_FILE(c.filename)).flatMap((c) => engineBypassHits(c.filename, addedLines(c.patch), owners, moved)
     .map((x) => `${c.filename} ${x.name}: '${x.d}' 판독은 ${x.owners.slice(0, 3).join(', ')}에 이미 있음 — 공통 엔진 우회(별도 처리 경로)인지 확인(병합은 approval-gate 대표 확인)`))
 }

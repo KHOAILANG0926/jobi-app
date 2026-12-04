@@ -113,7 +113,10 @@ console.log('policy-registry: 색인 무결성·매핑·차단·비차단 시험
 {
   assert.equal(engineDef('export function parseSalaryRange(s) {').name, 'parseSalaryRange', '전체 함수 이름')
   assert.equal(engineDef('def extract_phones(text):').name, 'extract_phones', '파이썬 전체 이름')
-  assert.deepEqual([...movedEngineNames(['@@\n-export function parseSalaryRange(s) {\n+export function parseSalaryRange(s, u) {'])], [], '정의 줄 수정은 옮기기 아님')
-  assert.deepEqual([...movedEngineNames(['@@\n-export function parseSalaryRange(s) {', '@@\n+export function parseSalaryRange(s) {'])], ['parseSalaryRange'], '다른 파일로 옮기면 옮기기')
+  const P = (filename, patch) => ({ filename, patch })
+  assert.deepEqual([...movedEngineNames([P('src/lib/a.ts', '@@\n-export function parseSalaryRange(s) {\n+export function parseSalaryRange(s, u) {')])], [], '정의 줄 수정은 옮기기 아님')
+  assert.deepEqual([...movedEngineNames([P('src/lib/a.ts', '@@\n-export function parseSalaryRange(s) {'), P('src/lib/b.ts', '@@\n+export function parseSalaryRange(s) {')])], ['parseSalaryRange'], '다른 파일로 옮기면 옮기기')
+  assert.deepEqual([...movedEngineNames([P('src/lib/a.test.ts', '@@\n-function parseSalaryAmount(s) {'), P('crawler/test_q.py', '@@\n-def extract_phone(t):')])], [], '시험 파일 도우미 삭제는 옮기기 아님(Codex P1 #1406 두 번째)')
+  assert.deepEqual([...movedEngineNames(['@@\n-export function parseSalaryRange(s) {'])], [], '파일 경로 없는 patch는 옮기기로 인정하지 않음(닫힌 방향)')
   console.log('policy-registry: 엔진 우회 옮기기 판정 시험 통과')
 }

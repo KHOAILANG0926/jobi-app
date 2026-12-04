@@ -330,6 +330,7 @@ assert.equal(nameExceptionNotes(prBody('x', '없음 — 이유가 충분히 있�
   const repo2 = new Map([['src/lib/salaryReader.ts', 'export function parseSalaryRange(s, unit) {}'], ['src/lib/probe.ts', 'export function parseSalaryAmount(s: string) { return Number(s) }']])
   assert.equal(engineBypassNotes([editPatch, bypass], repo2).length, 1, 'Codex 재현: 기존 함수 인자 수정이 새 판독 함수를 면제하지 않음')
   assert.deepEqual(engineBypassNotes([editPatch], repo2), [], '기존 판독 함수 수정만은 표시 안 함')
+  assert.equal(engineBypassNotes([{ ...ch('src/lib/salaryReader.test.ts'), patch: '@@ -1,1 +0,0 @@\n-function parseSalaryAmount(s) { return Number(s) }' }, bypass], repo2).length, 1, 'Codex 재현 2: 시험 도우미 삭제가 새 운영 판독 함수 경고를 지우지 않음')
 }
 // 반복 수정 표시(차단 아님)
 assert.deepEqual(repeatedFiles({ 'src/lib/a.ts': 3, 'src/lib/a.test.ts': 5, 'src/lib/b.ts': 2 }, ['src/lib/a.ts', 'src/lib/a.test.ts', 'src/lib/b.ts']), [{ file: 'src/lib/a.ts', count: 3 }], '같은 파일 고침 PR 3건 이상만, 시험 파일 제외')

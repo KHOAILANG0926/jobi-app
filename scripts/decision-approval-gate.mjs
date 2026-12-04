@@ -174,7 +174,7 @@ const DDL_STRUCTURE = /\b(?:create|alter|drop)\s+(?:unlogged\s+|temporary\s+|tem
 /** engineOwners: 판독 함수 소유 파일(기준 사본, policy-registry engineOwnersFromDisk). 넘기지 않거나 null이면 소유 확인 불가 → 새 판독 함수는 모두 검토 필요(닫힌 방향). */
 export function contentRisks(files, { engineOwners = null } = {}) {
   const out = []
-  const moved = movedEngineNames(files.map((f) => (typeof f === 'object' ? f.patch : '')))  // 같은 PR에서 지운 판독 함수 = 옮기기
+  const moved = movedEngineNames(files)  // 같은 PR에서 운영 코드 파일의 판독 함수가 실제로 사라짐 = 옮기기
   for (const f of files) {
     if (typeof f === 'string') continue  // 이름만 있는 목록(예전 호출·시험)은 내용을 볼 수 없다 — 실제 호출(CLI)은 항상 patch가 든 목록
     const name = f.filename

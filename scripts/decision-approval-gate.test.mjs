@@ -268,6 +268,7 @@ console.log('decision-approval-gate: decision/CODEOWNERS PRs need Lee approval a
     assert.ok(r2.required && !r2.approved && r2.reasons.some((x) => x.includes('공통 엔진 우회')), 'Codex 재현: 기존 함수 인자 수정 + 다른 파일 새 판독 함수 → 대표 Approve 필요')
     assert.ok(run([mk('src/lib/salaryReader.ts', '@@\n-export function parseSalaryRange(s: string) { return [s] }'), probe], { engineOwners: owners }).required, '앞부분만 같은 다른 이름 함수를 지운 것은 옮기기 아님(전체 이름 일치)')
     assert.equal(run([edit], { engineOwners: owners }).required, false, '기존 판독 함수 수정만은 자동 병합')
+    assert.ok(run([mk('src/lib/salaryReader.test.ts', '@@\n-function parseSalaryAmount(s) { return Number(s) }'), probe], { engineOwners: owners }).required, 'Codex 재현 2: 시험 파일 도우미 삭제 + 같은 이름 새 운영 판독 함수 → 대표 Approve 필요')
     assert.equal(run([mk('src/lib/probe.test.ts', '@@\n+export function parseSalaryAmount(s: string) { return Number(s) }')], { engineOwners: owners }).required, false, '시험 파일은 대상 아님')
     const { engineOwnersFromDisk } = await import('./ci/policy-registry.mjs')
     const disk = engineOwnersFromDisk()
