@@ -86,7 +86,7 @@ const MONTHLY_UNIT_RE = /\/\s*tháng\b/
  * triệu"처럼 배율만 있고 지급 주기 표기가 전혀 없으면 period는 'unknown'이
  * 된다(금액이 크다고 월급으로, 작다고 시급으로 단정하지 않는다).
  */
-export function parseSalaryInfo(salary: string): SalaryInfo {
+export function parseSalaryInfo(salary: string, _locale = 'vi'): SalaryInfo {
   const lower = (salary || '').toLowerCase()
   const currency: SalaryCurrency = USD_RE.test(lower) ? 'USD' : 'VND'
   let period: SalaryPeriod = 'unknown'
@@ -214,5 +214,3 @@ export function groupJobsForSalarySort(jobs: Job[]): SalaryTierResult {
 
   return { groups, unpriced }
 }
-
-export const skipJob = (job: { id: number }) => job.id === 5438
