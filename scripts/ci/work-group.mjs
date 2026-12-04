@@ -7,13 +7,15 @@
 //   · complete   : 운영 검사 성공 뒤(deploy-success-pickup.sh) — 모든 항목이 끝난 그룹만 닫는다(E)
 // 작업 그룹 = 라벨 `work-group` 이슈 한 개. 본문 체크리스트(`- [ ]`/`- [x]`)가 작업 상태다. 항목 표기:
 //   (대기: 대표|검사|병합|예약|외부 [#번호])  막힌 항목 — 실행 가능 항목이 아니다. #번호가 있으면 그 PR이 병합(또는 이슈가 닫힘)되는 순간 자동으로 실행 가능이 된다(승인 뒤 재개).
+//                                            단 `(대기: 대표 #N)`은 그 PR #N의 대표 승인만 뜻하므로 #N이 병합되면 항목이 자동으로 완료 표시된다(병합이 곧 승인 완료 — 실행 가능으로 남겨 큐가 빈 일을 시작하지 않게).
+//   (대기: 운영)                             운영 검증 항목 — 운영 검사(deploy-verify)가 master 맨 위 커밋에서 성공하면 `complete`가 같은 실행에서 자동 완료 표시하고 닫는다(사람이 성공 뒤에 따로 체크하지 않아도 되고, 재실행도 필요 없다). 그 전에는 실행 가능 항목이 아니다.
 //   (지속)                                   데이터 확보 같은 지속 업무 — 시스템 개발 완료 조건에 세지 않는다(E).
 // 조회 실패는 위험 판정이 아니다: 종료를 막지 않고(열림 방향) 사유만 남긴다(CLAUDE.md 「승인 대상 판정」과 같은 원칙).
 import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-export const WAIT_KINDS = ['대표', '검사', '병합', '예약', '외부']
+export const WAIT_KINDS = ['대표', '검사', '병합', '예약', '외부', '운영']
 const ITEM = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/
 const WAIT = new RegExp(`대기[:：]\\s*(${WAIT_KINDS.join('|')})(?:[^#\\n)]*#(\\d+))?`)
 const LINK = /(?:^|\n)\s*(?:[-*]\s+)?(?:Closes|Refs|작업 그룹[:：]?)\s*#(\d+)/gi
@@ -33,10 +35,11 @@ export function parseChecklist(body = '') {
 
 /** resolved(ref) = 그 PR이 병합·이슈가 닫힘. 풀린 대기 항목은 실행 가능으로 본다. */
 export function evaluate(items, { resolved = () => false } = {}) {
-  const r = { exec: [], waiting: [], done: [], ongoing: [] }
+  const r = { exec: [], waiting: [], done: [], ongoing: [], ops: [] }
   for (const it of items) {
     if (it.ongoing) r.ongoing.push(it)
     else if (it.done) r.done.push(it)
+    else if (it.wait?.kind === '운영') r.ops.push(it)  // 운영 검사 성공이 채우는 항목 — 막힌 것도 실행 가능한 것도 아니다(운영 검증 단계 자체)
     else if (it.wait && !(it.wait.ref && resolved(it.wait.ref))) r.waiting.push(it)
     else r.exec.push(it)
   }
@@ -55,10 +58,25 @@ export function linkedIssues(body = '') {
   return [...new Set([...String(body).matchAll(LINK)].map((m) => Number(m[1])))]
 }
 
-/** PR 자신을 가리키는 미완료 항목(대기 표시 없음)은 병합되면 완료로 표시한다(작업 상태 기록). */
+/** PR 자신을 가리키는 미완료 항목은 병합되면 완료로 표시한다(작업 상태 기록). 대기 표시가 없는 항목 + `(대기: 대표 #PR)`(그 PR의 대표 승인 대기 — 병합이 곧 승인 완료)만.
+ *  `(대기: 병합|검사|외부|예약 #PR)`는 병합 뒤에 할 일이 남은 항목이라 표시하지 않고 실행 가능으로 풀린다(2026-12-04 #1384: 승인 대기 항목이 실행 가능으로 남아 큐가 할 일 없는 그룹을 다시 시작함). */
 export function tickMergedPr(body = '', pr) {
   const re = new RegExp(`#${pr}(?!\\d)`)
-  return String(body).split('\n').map((l) => (ITEM.test(l) && /\[ \]/.test(l) && re.test(l) && !WAIT.test(l) ? l.replace('[ ]', '[x]') + ' — 병합됨(자동 기록)' : l)).join('\n')
+  const approvalOnly = (l) => { const w = l.match(WAIT); return !w || (w[1] === '대표' && Number(w[2]) === pr) }
+  return String(body).split('\n').map((l) => (ITEM.test(l) && /\[ \]/.test(l) && re.test(l) && approvalOnly(l) ? l.replace('[ ]', '[x]') + ' — 병합됨(자동 기록)' : l)).join('\n')
+}
+
+/** 운영 검증 대기 항목(`(대기: 운영)`)을 운영 검사 성공 근거와 함께 완료로 표시한다. */
+export function tickOps(body = '', evidence) {
+  return String(body).split('\n').map((l) => { const m = l.match(ITEM); return m && m[1] === ' ' && /대기[:：]\s*운영/.test(l) ? l.replace('[ ]', '[x]') + ` — ${evidence}(자동 기록)` : l }).join('\n')
+}
+
+/** PR 본문의 그룹 연결(작업 그룹 소속 PR이 연결 줄을 빼먹지 않게 — 필수 검사 `checks`가 부른다). 열린 작업 그룹이 있는데 연결 줄(`작업 그룹: #N`·Closes/Refs #N)도 `작업 그룹: 없음`도 없으면 문제. */
+export function groupLinkProblems(body = '', openGroups = []) {
+  if (!openGroups.length) return []
+  if (linkedIssues(body).length || /(?:^|\n)\s*(?:[-*]\s+)?작업 그룹[:：]?\s*없음/.test(String(body))) return []
+  const list = openGroups.slice(0, 6).map((g) => `#${g.number} ${String(g.title).slice(0, 40)}`).join(' / ')
+  return [`작업 그룹 연결: 열린 작업 그룹(${list})이 있는데 PR 본문에 연결 줄이 없음 — 이 PR이 속한 그룹이면 \`- 작업 그룹: #N\`, 별개 작업이면 \`- 작업 그룹: 없음\` 한 줄을 본문에 적는다(소속 PR은 병합 때 그룹 기록·다음 항목 재개가 이 줄로 이어진다)`]
 }
 
 const STOP = new Set(['작업', '개선', '수정', '추가', '기능', '적용', '관련', '진행', '확인', '정리'])
@@ -145,6 +163,21 @@ export function groupState(repo, issue, mergedNow = null) {
   return { items, ev, failing, execCount: ev.exec.length + failing.length + (items.length === 0 ? 1 : 0) }
 }
 
+/** 이 이슈를 가리키는(Closes/Refs/작업 그룹) 열린 PR 번호들 — 이미 진행 중인 PR이 있으면 큐가 같은 이슈를 또 시작하지 않는다. 조회 실패는 열림 방향(없다고 본다). */
+function openPrsLinking(repo, number) {
+  try { return get(`repos/${repo}/pulls?state=open&per_page=100`).filter((p) => linkedIssues(p.body).includes(number)).map((p) => p.number) } catch { return [] }
+}
+
+/** master 맨 위 커밋의 운영 검사(deploy-verify)가 성공했는지. 맨 위 커밋의 성공은 그 앞 커밋(후속 커밋에 밀려 자기 운영 검사가 돌지 않은 병합 포함)까지 배포된 상태를 검증한 것이다.
+ *  조회 실패·성공 없음은 ok:false(닫지 않는 방향). */
+export function opsFromHead(repo) {
+  try {
+    const head = get(`repos/${repo}/commits/master`).sha
+    const runs = get(`repos/${repo}/actions/workflows/deploy-verify.yml/runs?head_sha=${head}&status=success&per_page=1`).workflow_runs ?? []
+    return runs.length ? { ok: true, sha: head, runId: String(runs[0].id) } : { ok: false, sha: head }
+  } catch { return { ok: false, sha: '' } }
+}
+
 const listOpen = (repo, label) => get(`repos/${repo}/issues?labels=${encodeURIComponent(label)}&state=open&per_page=100`).filter((i) => !i.pull_request)
 
 /** 세션 종료 판정: 실행 가능한 미완료 항목이 한 건이라도 있으면 막는다. */
@@ -183,9 +216,18 @@ export function pickable(repo, number) {
       call('POST', `repos/${repo}/issues/${number}/comments`, { body: `열린 작업 그룹 #${d.group}과 같은 목적으로 보여 따로 시작하지 않았습니다(공통 낱말 ${d.shared}개). 같은 작업이면 본문에 \`작업 그룹: #${d.group}\` 한 줄을 적고, 별개 작업이면 \`작업 그룹: 없음\` 한 줄을 적으세요.` })
       return { code: 4, why: `#${number}: 그룹 #${d.group}과 같은 목적으로 의심 — 시작 보류` }
     }
+    const prs = openPrsLinking(repo, number)
+    if (prs.length) return { code: 5, why: `#${number}: 이미 열린 PR ${prs.map((n) => '#' + n).join(', ')}가 이 이슈를 가리킴 — 같은 일을 또 시작하지 않음` }
     return { code: 0, why: `#${number}: 단독 작업` }
   }
+  const prs = openPrsLinking(repo, number)
+  if (prs.length) return { code: 5, why: `그룹 #${number}: 이미 열린 PR ${prs.map((n) => '#' + n).join(', ')}가 이 그룹을 가리킴 — 같은 일을 또 시작하지 않음` }
   const s = groupState(repo, issue)
+  // 실행 가능 항목도 막힌 항목도 없는데(운영 검증만 남음) 맨 위 커밋의 운영 검사가 이미 성공했으면 일을 시작하지 않고 그 자리에서 닫는다(후속 커밋에 밀려 완료 판정을 놓친 그룹을 큐가 다시 열지 않게)
+  if (s.execCount === 0 && s.ev.waiting.length === 0) {
+    const ops = opsFromHead(repo)
+    if (ops.ok) { const c = complete(repo, { opsOk: true, runId: ops.runId, sha: ops.sha }); if (c.closed.includes(number)) return { code: 5, why: `그룹 #${number}: 운영 검사 성공 근거(${ops.sha.slice(0, 7)})가 있어 전체 완료로 닫음` } }
+  }
   return s.execCount > 0 ? { code: 0, why: `그룹 #${number}: 실행 가능 ${s.execCount}건` } : { code: 5, why: `그룹 #${number}: 실행 가능 항목 없음(대기 ${s.ev.waiting.length}건)` }
 }
 
@@ -200,7 +242,7 @@ export function afterMerge(repo, pr) {
   } catch { /* 기록용 */ }
   for (const n of linkedIssues(p.body)) {
     const issue = get(`repos/${repo}/issues/${n}`)
-    if (issue.pull_request) continue
+    if (issue.pull_request || issue.state === 'closed') continue  // 이미 닫힌 이슈는 다시 기록·큐 복귀하지 않는다
     const labels = names(issue)
     const isGroup = labels.includes('work-group') || parseChecklist(issue.body).length > 0
     if (!isGroup) {
@@ -213,7 +255,7 @@ export function afterMerge(repo, pr) {
     const s = groupState(repo, { ...issue, body: newBody }, pr)
     const v = verdict(s.ev, { total: s.items.length, opsOk: false })
     const next = s.ev.exec.map((i) => `- ${i.text}`).join('\n') || '- 없음'
-    call('POST', `repos/${repo}/issues/${n}/comments`, { body: `승인·병합 기록: PR #${pr}(${p.title}) 병합 — 승인 ${approver}. 그룹 상태: 실행 가능 ${s.execCount} · 대기 ${s.ev.waiting.length} · 완료 ${s.ev.done.length}${v === 'verify-pending' ? ' · 모든 항목 완료, 운영 검증 대기(운영 검사 성공 뒤 자동 종료)' : ''}.\n다음 실행 가능:\n${next}\n(PR 병합은 그룹 완료가 아니라서 이슈를 닫지 않았습니다.)` })
+    call('POST', `repos/${repo}/issues/${n}/comments`, { body: `승인·병합 기록: PR #${pr}(${p.title}) 병합 — 승인 ${approver}. 그룹 상태: 실행 가능 ${s.execCount} · 대기 ${s.ev.waiting.length} · 완료 ${s.ev.done.length}${v === 'verify-pending' ? ` · 모든 항목 완료, 운영 검증 대기${s.ev.ops.length ? `(운영 항목 ${s.ev.ops.length}건)` : ''}(운영 검사 성공 뒤 같은 실행에서 자동 종료)` : ''}.\n다음 실행 가능:\n${next}\n(PR 병합은 그룹 완료가 아니라서 이슈를 닫지 않았습니다.)` })
     if (labels.includes('ai-task-running')) call('DELETE', `repos/${repo}/issues/${n}/labels/ai-task-running`)
     if (s.execCount > 0 && !labels.includes('ai-task')) call('POST', `repos/${repo}/issues/${n}/labels`, { labels: ['ai-task'] })
     report.push(`#${n} ${v} (실행 가능 ${s.execCount})`)
@@ -228,6 +270,8 @@ export function complete(repo, { opsOk, runId = '', sha = '' }) {
   for (const g of listOpen(repo, 'work-group')) {
     const s = groupState(repo, g)
     if (verdict(s.ev, { total: s.items.length, opsOk }) !== 'complete' || s.failing.length) continue
+    // 운영 검증 항목(`(대기: 운영)`)은 이 성공이 채운다 — 사람이 성공 뒤에 따로 체크하거나 운영 검사를 다시 돌릴 필요가 없다
+    if (s.ev.ops.length) call('PATCH', `repos/${repo}/issues/${g.number}`, { body: tickOps(g.body, `운영 검사 성공(${sha.slice(0, 7)}${runId ? `, 실행 ${runId}` : ''})`) })
     call('POST', `repos/${repo}/issues/${g.number}/comments`, { body: `전체 완료: 체크리스트 모든 항목 완료${s.ev.ongoing.length ? `(지속 업무 ${s.ev.ongoing.length}건은 완료 조건이 아님)` : ''} + 운영 검사 성공(${sha.slice(0, 7)}${runId ? `, 실행 ${runId}` : ''}).` })
     call('PATCH', `repos/${repo}/issues/${g.number}`, { state: 'closed', state_reason: 'completed' })
     closed.push(g.number)
@@ -254,7 +298,9 @@ if (isMain) {
     } else if (cmd === 'after-merge') {
       for (const l of afterMerge(repo, Number(opt('pr')))) console.log('::notice::작업 그룹 ' + l)
     } else if (cmd === 'complete') {
-      const r = complete(repo, { opsOk: rest.includes('--ops-ok'), runId: opt('run'), sha: opt('sha') ?? '' })
+      // --ops-ok = 지금 성공한 운영 검사(deploy-verify 마지막 단계) / --ops-from-head = master 맨 위 커밋의 운영 검사 성공 기록을 조회(작업 큐 예약 실행이 쓰는 안전망)
+      const head = rest.includes('--ops-from-head') ? opsFromHead(repo) : null
+      const r = head ? (head.ok ? complete(repo, { opsOk: true, runId: head.runId, sha: head.sha }) : { closed: [], why: '맨 위 커밋의 운영 검사 성공 기록 없음 — 닫지 않음' }) : complete(repo, { opsOk: rest.includes('--ops-ok'), runId: opt('run'), sha: opt('sha') ?? '' })
       console.log(r.closed.length ? `전체 완료로 닫은 그룹: ${r.closed.map((n) => '#' + n).join(', ')}` : (r.why ?? '닫을 그룹 없음'))
     } else { console.error('사용: work-group.mjs stop-gate|pickable|after-merge|complete'); process.exit(64) }
   } catch (e) {

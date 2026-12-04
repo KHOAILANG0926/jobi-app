@@ -188,6 +188,19 @@ const pick = (fx, env) => exec(PICK, fx, { SHA, RUN_ID: '100', RUN_ATTEMPT: '1',
   const err = pick({ masterHead: SHA, dvRuns: [], failPaths: ['deploy-verify.yml/runs'] })
   assert.doesNotMatch(err.calls, /claude-auto/, '조회 실패 → 부르지 않음(닫힌 방향)')
   assert.equal(err.status, 0, '조회 실패해도 운영 검사 결과(성공)는 바꾸지 않음')
+  // 4b. 전체 완료 판정은 다음 작업 호출 보호와 별개 — 운영 검사 성공 뒤 체크리스트가 다 채워진 그룹은 같은 커밋의 재실행·두 번째 성공에서도 닫는다
+  // (2026-12-04 #1384: 성공한 운영 검사가 지나간 뒤 마지막 항목을 채우면, 다음 master 커밋의 성공을 기다려야만 닫히던 결함). 단 이 커밋이 master 맨 위가 아니면 닫지 않는다.
+  const grp = { issues: [{ number: 970, title: '끝난 그룹', body: '- [x] 구현\n- [x] 시험', state: 'open', pull_request: null, user: { login: 'KHOAILANG0926' }, labels: [{ name: 'work-group' }] }] }
+  const doneRe = /comment #970 전체 완료/
+  assert.match(pick({ masterHead: SHA, dvRuns: [], ...grp }).calls, doneRe, '운영 검사 성공 → 끝난 그룹을 닫음')
+  const rerunDone = pick({ masterHead: SHA, dvRuns: [], ...grp }, { RUN_ATTEMPT: '2' })
+  assert.match(rerunDone.calls, doneRe, '재실행에서도 끝난 그룹을 닫음'); assert.doesNotMatch(rerunDone.calls, /claude-auto/, '재실행은 작업 큐를 다시 부르지 않음')
+  const dupDone = pick({ masterHead: SHA, dvRuns: [{ id: 99, head_sha: SHA, conclusion: 'success' }], ...grp })
+  assert.match(dupDone.calls, doneRe, '같은 커밋 두 번째 성공에서도 끝난 그룹을 닫음'); assert.doesNotMatch(dupDone.calls, /claude-auto/, '두 번째 성공은 작업 큐를 다시 부르지 않음')
+  assert.doesNotMatch(pick({ masterHead: 'e'.repeat(40), dvRuns: [], ...grp }).calls, doneRe, 'master 맨 위가 아닌 옛 커밋 성공으로는 닫지 않음')
+  assert.doesNotMatch(pick({ masterHead: SHA, dvRuns: [], failPaths: ['commits/master'], ...grp }).calls, doneRe, 'master 맨 위 조회 실패 → 닫지 않음(닫힌 방향)')
+  const openGrp = { issues: [{ ...grp.issues[0], body: '- [x] 구현\n- [ ] 남은 구현' }] }
+  assert.doesNotMatch(pick({ masterHead: SHA, dvRuns: [], ...openGrp }).calls, doneRe, '실행 가능한 항목이 남은 그룹은 닫지 않음')
   console.log('4 운영 검사 성공 → 작업 큐 1번 호출, 재실행·중복·옛 커밋·조회 실패는 호출 안 함 통과')
 }
 
@@ -197,7 +210,11 @@ const pick = (fx, env) => exec(PICK, fx, { SHA, RUN_ID: '100', RUN_ATTEMPT: '1',
   const tp = ca.jobs['task-pickup']
   assert.match(tp.if, /github\.event_name == 'workflow_dispatch' && inputs\.pickup/, 'pickup 호출로 task-pickup 실행')
   assert.match(ca.jobs['claude-task'].if, /inputs\.task != ''/, 'pickup 호출만으로는 Claude 작업이 바로 돌지 않음(task-pickup이 이슈 글로 다시 부름)')
-  const script = tp.steps.find((s) => s.run).run
+  const script = tp.steps.find((s) => s.run && /work-group\.mjs pickable/.test(s.run)).run
+  // 끝난 작업 그룹 닫기 안전망(2026-12-04): 같은 잡의 첫 실행 단계 — 후보를 고르기 전에 맨 위 커밋의 운영 검사 성공 기록으로 끝난 그룹을 닫고, 조회 실패여도 작업 시작 판정은 계속
+  const sweepAt = tp.steps.findIndex((s) => s.run && /work-group\.mjs complete --repo "\$REPO" --ops-from-head/.test(s.run))
+  assert.ok(sweepAt >= 0 && sweepAt < tp.steps.findIndex((s) => s.run && /work-group\.mjs pickable/.test(s.run)), '큐가 후보를 고르기 전에 끝난 그룹을 먼저 닫음')
+  assert.match(tp.steps[sweepAt].run, /\|\| true/, '안전망 실패가 작업 시작을 막지 않음')
   const issue = (number, labels, extra = {}) => ({ number, title: `이슈 ${number}`, body: '지시', state: 'open', pull_request: null, user: { login: 'KHOAILANG0926' }, labels: labels.map((name) => ({ name })), ...extra })
   const fx = { issues: [issue(940, ['ai-team', 'ai-task', 'ai-task-running']), issue(950, ['ai-team', 'ai-task']), issue(960, ['ai-team', 'ai-task', 'needs-lee']), issue(930, ['ai-task'], { state: 'closed' })] }
   const env = { OWNER: 'KHOAILANG0926', EVENT_ISSUE: '', PICKUP_REASON: '운영 검사 성공 커밋 ccccccc (deploy-verify 실행 100)' }
