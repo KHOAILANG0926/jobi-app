@@ -10,14 +10,18 @@
 # 필요한 환경: GH_TOKEN, REPO, SHA, RUN_ID, RUN_ATTEMPT, GITHUB_STEP_SUMMARY
 set -uo pipefail
 say() { echo "$1"; echo "- 다음 작업 연결: $1" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; }
+# 전체 완료 판정(Lee 2026-12-04 「프로세스 통합 및 강제화」 E)은 다음 작업 호출 보호(①②)보다 먼저 한다: 닫는 일은 여러 번 돌려도 같은 결과(이미 닫힌 그룹은 목록에 없음)라서, 같은 커밋의 재실행·두 번째 성공에서도 필요하다
+# — 운영 검사가 끝난 뒤 체크리스트가 다 채워진 그룹은 그 성공이 이미 지나간 뒤라 다음 master 커밋을 기다리면 닫히지 않기 때문이다(2026-12-04 #1384 실제 사례). 이 커밋이 지금 master 맨 위일 때만(③과 같은 기준: 옛 성공으로 지금 상태를 보증하지 않음).
+head=$(gh api "repos/$REPO/commits/master" --jq .sha) || { head=""; say "master 맨 위 조회 실패 — 전체 완료 판정·다음 작업 모두 건너뜀"; }
+if [ -n "$head" ] && [ "$head" = "$SHA" ]; then
+  node scripts/ci/work-group.mjs complete --repo "$REPO" --ops-ok --sha "$SHA" --run "$RUN_ID" | sed 's/^/- 작업 그룹: /' >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
+fi
 [ "${RUN_ATTEMPT:-1}" = 1 ] || { say "재실행(${RUN_ATTEMPT}회차)이라 부르지 않음(첫 실행이 이미 판단함)"; exit 0; }
 prior=$(gh api "repos/$REPO/actions/workflows/deploy-verify.yml/runs?head_sha=$SHA&status=success&per_page=100" --jq "[.workflow_runs[] | select(.id != $RUN_ID)] | length") \
   || { say "같은 커밋의 이전 성공 조회 실패 — 부르지 않음"; exit 0; }
 [ "$prior" = 0 ] || { say "커밋 ${SHA:0:7}의 운영 검사가 이미 ${prior}번 성공함 — 그때 이미 판단했으므로 부르지 않음"; exit 0; }
-head=$(gh api "repos/$REPO/commits/master" --jq .sha) || { say "master 맨 위 조회 실패 — 부르지 않음"; exit 0; }
+[ -n "$head" ] || exit 0
 [ "$head" = "$SHA" ] || { say "master 맨 위(${head:0:7})가 이 커밋(${SHA:0:7})이 아님 — 뒤 커밋의 운영 검사가 판단"; exit 0; }
-# 전체 완료 판정(Lee 2026-12-04 「프로세스 통합 및 강제화」 E): 운영 검사가 이 커밋에서 성공했으므로, 체크리스트가 모두 끝난 작업 그룹만 여기서 닫는다(실행 가능·대기 항목이 남은 그룹은 그대로). 실패해도 다음 작업 호출은 막지 않는다.
-node scripts/ci/work-group.mjs complete --repo "$REPO" --ops-ok --sha "$SHA" --run "$RUN_ID" | sed 's/^/- 작업 그룹: /' >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
 if gh workflow run claude-auto.yml --repo "$REPO" --ref master -f pickup=true -f pickup_reason="운영 검사 성공 커밋 ${SHA:0:7} (deploy-verify 실행 $RUN_ID)"; then
   say "운영 검사 성공(${SHA:0:7}) → 작업 큐(task-pickup) 1회 호출"
 else
