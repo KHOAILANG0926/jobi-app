@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, mkdirSync, symlinkSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { main, checkText, secretFinding, forbiddenPath, checkIssues, outgoingComment, mentionFinding, checkPrText, cleanDraft, stripComments, BOT, PUBLISH_NOTE, prRequest, parseArgs, checkPatchSummary, PROTECTED_PUBLISH_ALLOW , noPrIssueComment } from './claude-publish.mjs'
+import { main, checkText, secretFinding, forbiddenPath, checkIssues, outgoingComment, mentionFinding, checkPrText, cleanDraft, stripComments, BOT, PUBLISH_NOTE, prRequest, parseArgs, checkPatchSummary, PROTECTED_PUBLISH_ALLOW , noPrIssueComment, numstatFiles, logOnlyChange } from './claude-publish.mjs'
 
 const FAKE = 'fake-oauth-S4TEST-0123456789abcdef'
 process.env.KNOWN_SECRETS = `${FAKE}\nghs_FAKEFAKEFAKEFAKEFAKEFAKE00`
@@ -209,5 +209,16 @@ ok(checkPrText('제목', '| 봇 수정 뒤 tsc / npm test / build (자동) | 통
   ok(noPrIssueComment({}, 'unchanged', env) === null && noPrIssueComment({ issue: '' }, 'unchanged', env) === null, '이슈 번호가 없으면(수동 지시·crawl-guard) 아무것도 안 남김')
   ok(noPrIssueComment({ issue: '12;rm -rf /' }, 'unchanged', env) === null && noPrIssueComment({ issue: '1 2' }, 'unchanged', env) === null && noPrIssueComment({ issue: '-5' }, 'unchanged', env) === null, '숫자가 아닌 입력은 거절(주입 방지)')
   ok(!JSON.stringify(a).includes('Claude가 쓴'), '모델 출력은 담지 않는 고정 문구') }
+// 인계·작업 기록 문서만 바꾼 결과는 PR 없이 이슈 안내(2026-12-04 #1404·#1407 같은 할 일 없는 후속 PR 방지)
+{
+  const ns = (...f) => f.map((x) => `1\t0\t${x}\0`).join('')
+  ok(logOnlyChange(ns('CHATGPT_HANDOFF.md')) && logOnlyChange(ns('CHATGPT_HANDOFF.md', 'WORK_LOG.md')), '인계·작업 기록만 바뀌면 기록만 변경')
+  ok(!logOnlyChange(ns('CHATGPT_HANDOFF.md', 'src/a.ts')) && !logOnlyChange(ns('docs/x.md')) && !logOnlyChange(''), '코드·다른 문서가 하나라도 있거나 변경이 없으면 기록만 변경이 아님')
+  ok(!logOnlyChange('1\t0\t\0WORK_LOG.md\0src/a.ts\0'), '이름 바꿈으로 다른 파일이 되면 기록만 변경이 아님')
+  ok(JSON.stringify(numstatFiles(ns('a', 'b/c'))) === '["a","b/c"]', 'numstat 경로 읽기(공통)')
+  const env2 = { GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '5' }
+  const lo = noPrIssueComment({ issue: '1384' }, 'log-only', env2)
+  ok(lo && lo.number === 1384 && lo.body.includes('CHATGPT_HANDOFF.md') && lo.body.includes('PR을 만들지 않았습니다'), '기록만 바뀐 큐 작업 → 이슈에 고정 안내')
+}
 console.log = log
 console.log(`claude-publish: 최악의 Claude 결과물 시험 ${n}건 통과`)

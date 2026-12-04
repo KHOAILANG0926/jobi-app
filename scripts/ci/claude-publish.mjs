@@ -145,16 +145,27 @@ export function checkIssues(raw, known = []) {
 // public/images/industry/<폴더>/<이름>.webp(새 파일 추가만)일 때만 통과한다. 그 밖 경로·삭제·이름 바꿈·복사가 하나라도 있으면 거절, 크기 상한은 이미지 묶음용.
 // 비밀값 검사는 글자 줄(+로 시작)에만 적용돼 그림 바이트는 보지 않는다 — 그림 파일 이름·manifest.json 글자는 그대로 검사한다.
 export const IMAGE_PUBLISH_PATH = /^(?:data\/industry-photos\/manifest\.json|public\/images\/industry\/[a-z0-9_]{1,80}\/[a-z0-9_]{1,80}\.webp)$/
-export function checkPatchSummary({ numstat, summary, bytes, patchText, known = [], protectedMode = false, imageMode = false }) {
-  if (bytes > (imageMode ? LIMITS.imagePatchBytes : LIMITS.patchBytes)) return `patch가 너무 큼(${bytes}바이트)`
-  // -z 형식: "추가\t삭제\t경로\0", 이름 바꿈은 "추가\t삭제\t\0옛경로\0새경로\0"
-  const parts = numstat.split('\0'), files = []
+/** `git apply --numstat -z` 출력에서 바뀐 파일 경로들. -z 형식: "추가\t삭제\t경로\0", 이름 바꿈은 "추가\t삭제\t\0옛경로\0새경로\0". */
+export function numstatFiles(numstat) {
+  const parts = String(numstat).split('\0'), files = []
   for (let i = 0; i < parts.length; i++) {
     const m = parts[i].match(/^(\d+|-)\t(\d+|-)\t(.*)$/s)
     if (!m) continue
     if (m[3]) files.push(m[3])
     else { files.push(parts[i + 1] ?? '', parts[i + 2] ?? ''); i += 2 }
   }
+  return files
+}
+/** 인계·작업 기록 문서(CHATGPT_HANDOFF.md·WORK_LOG.md)만 바꾼 결과 — 실제 코드·설정·규정 변경이 없다는 뜻이라 큐가 시작한 이슈 작업은 PR을 만들지 않는다(CLAUDE.md: 두 문서는 실제 변경이 있었던 작업을 마칠 때만 갱신, 2026-12-04 #1384에서 상태 점검 기록만 담은 PR #1404·#1407이 연달아 생김). */
+export const LOG_ONLY_FILES = new Set(['CHATGPT_HANDOFF.md', 'WORK_LOG.md'])
+export function logOnlyChange(numstat) {
+  const files = numstatFiles(numstat)
+  return files.length > 0 && files.every((f) => LOG_ONLY_FILES.has(f))
+}
+
+export function checkPatchSummary({ numstat, summary, bytes, patchText, known = [], protectedMode = false, imageMode = false }) {
+  if (bytes > (imageMode ? LIMITS.imagePatchBytes : LIMITS.patchBytes)) return `patch가 너무 큼(${bytes}바이트)`
+  const parts = numstat.split('\0'), files = numstatFiles(numstat)
   if (files.length > LIMITS.patchFiles) return `바꾼 파일이 너무 많음(${files.length}개)`
   if (imageMode) {
     if (protectedMode) return '이미지 모드와 보호 모드는 함께 쓸 수 없음'
@@ -265,6 +276,8 @@ export function noPrIssueComment(a, reason, env = process.env) {
   const run = env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID ? ` 실행: ${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : ''
   const why = reason === 'unchanged'
     ? '바꾼 파일이 없어 PR을 만들지 않았습니다. 지시가 이미 반영됐거나 지시만으로는 고칠 것이 없다는 뜻입니다.'
+    : reason === 'log-only'
+    ? '인계·작업 기록 문서(CHATGPT_HANDOFF.md·WORK_LOG.md)만 바꾼 결과라 PR을 만들지 않았습니다. 실제 코드·설정·규정 변경이 없다는 뜻이며, 이미 끝난 일이거나 대표·검사·외부 대기라 지금 할 일이 없는 경우입니다.'
     : 'Claude의 수정이 상자 검사(타입·시험)를 통과하지 못해 PR을 만들지 않았습니다.'
   return { number: Number(a.issue), body: `<!-- claude-task-result -->\nClaude 작업 결과: ${why} 코드를 확인해 이미 해결됐으면 이슈를 닫고, 아니면 지시를 구체화한 뒤 \`ai-task-running\` 라벨을 지우세요(다시 집힙니다).${run}` }
 }
@@ -300,7 +313,7 @@ export async function main(argv) {
   else if (a.mode === 'pr') { const e = checkPrText((readDraft(a.out, 'pr-title.txt') ?? '').split('\n')[0], text, known); if (e) problems.push(e) }
   else { const e = checkText(a.mode, text, { headSha: a.headSha, known }); if (e) problems.push(`${textName}: ${e}`) }
   let issues = []
-  let patch = null, meta = null
+  let patch = null, meta = null, logOnly = false
   if (a.mode === 'codex' || a.mode === 'pr') {
     const raw = a.mode === 'codex' ? readDraft(a.out, 'issues.json') : null
     if (raw !== null) { const r = checkIssues(raw, known); if (r.error) problems.push(r.error); issues = r.items }
@@ -315,6 +328,7 @@ export async function main(argv) {
       const pf = join(mkdtempSync(join(tmpdir(), 'cp-')), 'p.diff'); writeFileSync(pf, patch)
       const numstat = git(a.workdir, ['apply', '--numstat', '-z', pf])
       const summary = git(a.workdir, ['apply', '--summary', pf])
+      logOnly = a.mode === 'pr' && /^\d+$/.test(String(a.issue ?? '')) && logOnlyChange(numstat)
       const e2 = checkPatchSummary({ numstat, summary, bytes: Buffer.byteLength(patch), patchText: patch, known, protectedMode: a.protected === true && a.mode === 'pr' && a.draft === true, imageMode: a.images === true && a.mode === 'pr' }); if (e2) problems.push(e2)
       if (!problems.length) {
         if (git(a.workdir, ['rev-parse', 'HEAD']).trim() !== a.headSha) problems.push('PR 사본이 검사한 커밋이 아님')
@@ -329,9 +343,9 @@ export async function main(argv) {
   if (problems.length) { for (const p of problems) console.log(`::error title=Claude 결과 거절::${p}`); return { ok: false, problems } }
   if (a.dryRun) { console.log(`검증 통과(시험 실행 — 게시 안 함): ${a.mode}`); return { ok: true, problems: [], dryRun: true } }
 
-  if (a.mode === 'pr' && (!patch.trim() || meta.result !== '통과')) {
-    console.log(patch.trim() ? '::warning::Claude 수정이 상자 검사를 통과하지 못해 PR을 만들지 않음' : '바꾼 파일 없음 — PR 안 만듦')
-    const note = noPrIssueComment(a, patch.trim() ? 'failed' : 'unchanged')
+  if (a.mode === 'pr' && (!patch.trim() || meta.result !== '통과' || logOnly)) {
+    console.log(logOnly ? '인계·작업 기록 문서만 바뀜 — PR 안 만듦' : patch.trim() ? '::warning::Claude 수정이 상자 검사를 통과하지 못해 PR을 만들지 않음' : '바꾼 파일 없음 — PR 안 만듦')
+    const note = noPrIssueComment(a, logOnly ? 'log-only' : patch.trim() ? 'failed' : 'unchanged')
     if (note) {
       try { await gh(await appToken(), 'POST', `repos/${a.repo}/issues/${note.number}/comments`, { body: note.body }) }
       catch (e) { console.log(`::warning::이슈 #${note.number}에 결과 안내를 남기지 못함(PR 게시 결과와 무관): ${String(e?.message ?? e).slice(0, 120)}`) }

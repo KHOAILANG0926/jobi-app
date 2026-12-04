@@ -210,7 +210,11 @@ const pick = (fx, env) => exec(PICK, fx, { SHA, RUN_ID: '100', RUN_ATTEMPT: '1',
   const tp = ca.jobs['task-pickup']
   assert.match(tp.if, /github\.event_name == 'workflow_dispatch' && inputs\.pickup/, 'pickup 호출로 task-pickup 실행')
   assert.match(ca.jobs['claude-task'].if, /inputs\.task != ''/, 'pickup 호출만으로는 Claude 작업이 바로 돌지 않음(task-pickup이 이슈 글로 다시 부름)')
-  const script = tp.steps.find((s) => s.run).run
+  const script = tp.steps.find((s) => s.run && /work-group\.mjs pickable/.test(s.run)).run
+  // 끝난 작업 그룹 닫기 안전망(2026-12-04): 같은 잡의 첫 실행 단계 — 후보를 고르기 전에 맨 위 커밋의 운영 검사 성공 기록으로 끝난 그룹을 닫고, 조회 실패여도 작업 시작 판정은 계속
+  const sweepAt = tp.steps.findIndex((s) => s.run && /work-group\.mjs complete --repo "\$REPO" --ops-from-head/.test(s.run))
+  assert.ok(sweepAt >= 0 && sweepAt < tp.steps.findIndex((s) => s.run && /work-group\.mjs pickable/.test(s.run)), '큐가 후보를 고르기 전에 끝난 그룹을 먼저 닫음')
+  assert.match(tp.steps[sweepAt].run, /\|\| true/, '안전망 실패가 작업 시작을 막지 않음')
   const issue = (number, labels, extra = {}) => ({ number, title: `이슈 ${number}`, body: '지시', state: 'open', pull_request: null, user: { login: 'KHOAILANG0926' }, labels: labels.map((name) => ({ name })), ...extra })
   const fx = { issues: [issue(940, ['ai-team', 'ai-task', 'ai-task-running']), issue(950, ['ai-team', 'ai-task']), issue(960, ['ai-team', 'ai-task', 'needs-lee']), issue(930, ['ai-task'], { state: 'closed' })] }
   const env = { OWNER: 'KHOAILANG0926', EVENT_ISSUE: '', PICKUP_REASON: '운영 검사 성공 커밋 ccccccc (deploy-verify 실행 100)' }

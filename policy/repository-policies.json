@@ -831,11 +831,15 @@
         "scripts/ci/work-group.mjs",
         ".claude/hooks/stop-gate.mjs",
         ".claude/settings.json",
-        ".github/workflows/bot-pr-automerge.yml"
+        ".github/workflows/bot-pr-automerge.yml",
+        "scripts/ci/claude-publish.mjs",
+        "scripts/check-pr-ready.mjs"
       ],
       "tests": [
         "scripts/ci/automerge-recovery.test.mjs",
-        "scripts/ci/work-group.test.mjs"
+        "scripts/ci/work-group.test.mjs",
+        "scripts/ci/claude-publish.test.mjs",
+        "scripts/check-pr-ready.test.mjs"
       ],
       "guarded": [],
       "status": "정상",

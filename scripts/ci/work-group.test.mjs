@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, splitDecision } from './work-group.mjs'
+import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, groupLinkProblems, splitDecision } from './work-group.mjs'
 
 const ROOT = resolve(new URL('../..', import.meta.url).pathname)
 const R = 'o/r'
@@ -38,6 +38,24 @@ assert.deepEqual(linkedIssues('- 작업 그룹: 없음'), [], '`없음`은 링�
 assert.equal(splitDecision({ number: 5, title: '추가 지시', body: '- 작업 그룹: #10' }, []).action, 'integrate', '목록 줄 `작업 그룹: #N`도 통합')
 assert.equal(splitDecision({ number: 5, title: '브랜드 채용관 확대 로고 확보', body: '- 작업 그룹: 없음' }, [{ number: 10, title: '브랜드 채용관 확대 로고 확보 통합', body: '- [ ] x' }]).action, 'ok', '목록 줄 `작업 그룹: 없음`도 별개 작업')
 assert.match(tickMergedPr('- [ ] PR #12 병합\n- [ ] 다음 (대기: 병합 #12)', 12), /^- \[x\] PR #12 병합 — 병합됨\(자동 기록\)\n- \[ \] 다음 \(대기: 병합 #12\)$/, 'PR 자신을 가리키는 항목만 완료 표시')
+// 승인 대기 항목은 그 PR의 병합이 곧 승인 완료 — 자동 완료 표시(실행 가능으로 남아 큐가 할 일 없는 그룹을 다시 시작하던 결함, 2026-12-04 #1384). 병합 뒤 할 일이 남은 대기(병합·검사·외부 #N)는 표시하지 않고 풀림.
+assert.match(tickMergedPr('- [ ] 대표 Approve (대기: 대표 #12)', 12), /^- \[x\] 대표 Approve \(대기: 대표 #12\) — 병합됨\(자동 기록\)$/, '대표 승인 대기는 그 PR 병합으로 완료')
+assert.equal(tickMergedPr('- [ ] 운영 화면 확인 (대기: 병합 #12)', 12), '- [ ] 운영 화면 확인 (대기: 병합 #12)', '병합 뒤 할 일이 남은 대기는 완료 표시하지 않음')
+assert.equal(tickMergedPr('- [ ] 다른 PR 승인 (대기: 대표 #13)', 12), '- [ ] 다른 PR 승인 (대기: 대표 #13)', '다른 PR의 승인 대기는 건드리지 않음')
+// 운영 검증 항목: 막힌 것도 실행 가능한 것도 아니며(운영 검사 성공이 채움), 성공 근거가 있어야 완료
+const opsItems = parseChecklist('- [x] 구현\n- [ ] 운영 검사(deploy-verify) 성공 확인 (대기: 운영)')
+ev = evaluate(opsItems)
+assert.deepEqual([ev.exec.length, ev.waiting.length, ev.ops.length], [0, 0, 1], '운영 항목은 실행 가능도 대기도 아님')
+assert.equal(verdict(ev, { total: 2, opsOk: false }), 'verify-pending'); assert.equal(verdict(ev, { total: 2, opsOk: true }), 'complete')
+assert.match(tickOps('- [ ] 운영 확인 (대기: 운영)\n- [ ] 다른 (대기: 외부)', '운영 검사 성공(abc1234)'), /^- \[x\] 운영 확인 \(대기: 운영\) — 운영 검사 성공\(abc1234\)\(자동 기록\)\n- \[ \] 다른 \(대기: 외부\)$/)
+// PR 본문 그룹 연결: 열린 그룹이 있는데 연결 줄도 `없음`도 없으면 문제, 있으면 통과, 그룹이 없으면 요구하지 않음
+const openGroups = [{ number: 10, title: '브랜드 채용관' }]
+assert.equal(groupLinkProblems('- 요청: x', openGroups).length, 1, '연결 줄 없음 → 문제')
+assert.match(groupLinkProblems('- 요청: x', openGroups)[0], /#10 .*작업 그룹: #N.*작업 그룹: 없음/, '붙여 넣을 글을 알려 줌')
+assert.deepEqual(groupLinkProblems('- 작업 그룹: #10', openGroups), [], '소속 선언')
+assert.deepEqual(groupLinkProblems('x\nCloses #77', openGroups), [], '단독 이슈 연결')
+assert.deepEqual(groupLinkProblems('- 작업 그룹: 없음', openGroups), [], '별개 작업 선언')
+assert.deepEqual(groupLinkProblems('- 요청: x', []), [], '열린 그룹이 없으면 요구하지 않음')
 assert.equal(splitDecision({ number: 2, title: '아무 관계 없는 작업', body: '' }, [{ number: 1, title: '브랜드 채용관 로고 확보' }]).action, 'ok')
 
 // ── 가짜 gh ──
@@ -62,6 +80,8 @@ if (method === 'GET') {
   if ((m = p.match(/^repos\/o\/r\/pulls\/(\d+)\/reviews$/))) return out(st.prs[m[1]].reviews || [])
   if ((m = p.match(/^repos\/o\/r\/pulls\/(\d+)$/))) { if (!st.prs[m[1]]) process.exit(1); return out(st.prs[m[1]]) }
   if ((m = p.match(/^repos\/o\/r\/commits\/(\w+)\/check-runs$/))) return out({ check_runs: st.checks[m[1]] || [] })
+  if (p === 'repos/o/r/commits/master') { if (st.masterHead === 'ERR') process.exit(1); return out({ sha: st.masterHead || 'head0' }) }
+  if (p === 'repos/o/r/actions/workflows/deploy-verify.yml/runs') return out({ workflow_runs: (st.dvRuns || []).filter((r) => r.head_sha === q.get('head_sha') && (!q.get('status') || r.conclusion === q.get('status'))) })
   process.exit(1)
 }
 if ((m = p.match(/^repos\/o\/r\/issues\/(\d+)\/comments$/))) { iss(m[1]).comments = [...(iss(m[1]).comments || []), f.body]; save(); log('comment ' + m[1] + ' ' + f.body.slice(0, 60)); return out({}) }
@@ -164,6 +184,51 @@ assert.equal(wg('stop-gate').status, 0, '실행 가능 항목 0건이면 정상 
 r = wg('complete', '--ops-ok', '--sha', 'abcdef1234', '--run', '99'); s = getState()
 assert.equal(s.issues[0].state, 'closed', r.stdout + r.stderr); assert.match(s.issues[0].comments.at(-1), /전체 완료.*지속 업무 1건은 완료 조건이 아님.*abcdef1/)
 
+// 9) 운영 검증 항목: 같은 운영 검사 실행 안에서 자동 완료·종료(재실행 불필요). 사람이 성공 뒤 체크하지 않는다.
+setState({ issues: [group(10, '- [x] 구현\n- [ ] 운영 검사 성공 확인 (대기: 운영)\n- [ ] 데이터 계속 확보 (지속)')] })
+assert.equal(wg('stop-gate').status, 0, '운영 검증만 남은 그룹은 종료를 막지 않음')
+r = wg('complete', '--sha', 'abcdef1234'); assert.equal(getState().issues[0].state, 'open', '성공 근거 없이는 운영 항목도 채우지 않음')
+assert.match(getState().issues[0].body, /- \[ \] 운영 검사/)
+r = wg('complete', '--ops-ok', '--sha', 'abcdef1234', '--run', '7'); s = getState()
+assert.equal(s.issues[0].state, 'closed', '운영 검사 성공 한 번으로 닫힘: ' + r.stdout + r.stderr)
+assert.match(s.issues[0].body, /- \[x\] 운영 검사 성공 확인 \(대기: 운영\) — 운영 검사 성공\(abcdef1, 실행 7\)\(자동 기록\)/, '채운 근거(커밋·실행)가 본문에 남음')
+setState({ issues: [group(10, '- [ ] 남은 구현\n- [ ] 운영 검사 성공 확인 (대기: 운영)')] })
+wg('complete', '--ops-ok', '--sha', 'abcdef1234'); assert.equal(getState().issues[0].state, 'open', '실행 가능 항목이 남으면 운영 성공이어도 닫지 않음'); assert.match(getState().issues[0].body, /- \[ \] 운영 검사/)
+
+// 10) 후속 커밋에 밀려 자기 운영 검사가 없는 병합 — master 맨 위 커밋의 운영 검사 성공 기록으로 판정(예약 안전망 `complete --ops-from-head`)
+const dvOk = (sha) => [{ head_sha: sha, conclusion: 'success', id: 4242 }]
+setState({ issues: [group(10, '- [x] 구현\n- [x] 운영 확인 직후 체크한 마지막 항목')], masterHead: 'headB', dvRuns: dvOk('headB') })
+r = wg('complete', '--ops-from-head'); s = getState()
+assert.equal(s.issues[0].state, 'closed', '맨 위 커밋(headB)의 운영 검사 성공으로 닫힘 — 병합 커밋 자신의 운영 검사가 없어도: ' + r.stdout + r.stderr)
+assert.match(s.issues[0].comments.at(-1), /headB.*실행 4242|운영 검사 성공\(headB, 실행 4242\)/)
+setState({ issues: [group(10, '- [x] 구현')], masterHead: 'headB', dvRuns: dvOk('옛커밋') })
+wg('complete', '--ops-from-head'); assert.equal(getState().issues[0].state, 'open', '맨 위 커밋의 성공 기록이 없으면(옛 커밋 성공뿐) 닫지 않음')
+setState({ issues: [group(10, '- [x] 구현')], masterHead: 'ERR', dvRuns: dvOk('headB') })
+wg('complete', '--ops-from-head'); assert.equal(getState().issues[0].state, 'open', '맨 위 커밋 조회 실패는 닫지 않는 방향')
+// 큐 시작 판정도 같은 근거를 쓴다: 운영 검증만 남은 그룹은 일을 시작하지 않고 그 자리에서 닫는다
+setState({ issues: [group(10, '- [x] 구현', ['work-group', 'ai-task'])], masterHead: 'headB', dvRuns: dvOk('headB') })
+r = wg('pickable', '--issue', '10'); assert.equal(r.status, 5, r.stdout); assert.equal(getState().issues[0].state, 'closed', '큐가 끝난 그룹을 다시 열지 않고 닫음'); assert.match(r.stdout, /전체 완료로 닫음/)
+setState({ issues: [group(10, '- [x] 구현', ['work-group', 'ai-task'])], masterHead: 'headB', dvRuns: [] })
+r = wg('pickable', '--issue', '10'); assert.equal(r.status, 5); assert.equal(getState().issues[0].state, 'open', '운영 검사 성공 기록이 없으면 닫지 않고 시작도 하지 않음')
+
+// 11) 승인 대기 항목: PR 병합이 곧 승인 완료 — 병합 기록 뒤 실행 가능 항목이 0이라 큐에 되돌리지 않음(#1407 같은 할 일 없는 후속 PR 방지)
+setState({ issues: [group(10, '- [x] 구현\n- [ ] 이 PR 대표 Approve (대기: 대표 #50)\n- [ ] 운영 검사 성공 확인 (대기: 운영)', ['work-group', 'ai-task-running'])], prs: { 50: { number: 50, title: 'p', body: '- 작업 그룹: #10', merged: true, labels: [], head: { sha: 'a' }, reviews: [{ state: 'APPROVED', user: { login: 'Lee' }, submitted_at: '2026-12-04T01:00:00Z' }] } } })
+wg('after-merge', '--pr', '50'); s = getState()
+assert.match(s.issues[0].body, /- \[x\] 이 PR 대표 Approve \(대기: 대표 #50\) — 병합됨\(자동 기록\)/)
+assert.ok(!s.issues[0].labels.includes('ai-task'), '실행 가능 항목이 없으면 큐에 되돌리지 않음(할 일 없는 후속 PR 방지)')
+assert.match(s.issues[0].comments.at(-1), /운영 검증 대기\(운영 항목 1건\)/)
+// 이미 닫힌 이슈를 가리키는 PR의 병합은 다시 기록·큐 복귀하지 않음
+setState({ issues: [group(10, '- [ ] x', ['work-group']).state === 'open' ? { ...group(10, '- [ ] x', ['work-group']), state: 'closed' } : null], prs: { 52: { number: 52, title: 't', body: 'Closes #10', merged: true, labels: [], head: { sha: 'a' } } } })
+wg('after-merge', '--pr', '52'); s = getState()
+assert.deepEqual([s.issues[0].comments?.length ?? 0, s.issues[0].labels.includes('ai-task')], [0, false], '닫힌 그룹은 병합 기록·큐 복귀 없음')
+
+// 12) 이미 진행 중인 PR이 있는 이슈는 큐가 또 시작하지 않음(같은 일을 두 번 시작해 후속 PR이 겹치던 문제, #1404·#1407)
+setState({ issues: [issue(40, '단독 작업', { labels: ['ai-task'] }), group(10, '- [ ] 구현', ['work-group', 'ai-task'])], prs: { 70: { number: 70, title: 'p', body: 'Closes #40', merged: false, labels: [], head: { sha: 'a' } }, 71: { number: 71, title: 'q', body: '- 작업 그룹: #10', merged: false, labels: [], head: { sha: 'b' } } } })
+r = wg('pickable', '--issue', '40'); assert.equal(r.status, 5); assert.match(r.stdout, /이미 열린 PR #70/)
+r = wg('pickable', '--issue', '10'); assert.equal(r.status, 5); assert.match(r.stdout, /이미 열린 PR #71/)
+setState({ issues: [issue(40, '단독 작업', { labels: ['ai-task'] })], prs: { 70: { number: 70, title: 'p', body: 'Closes #99', merged: false, labels: [], head: { sha: 'a' } } } })
+assert.equal(wg('pickable', '--issue', '40').status, 0, '다른 이슈를 가리키는 PR은 막지 않음')
+
 // 조회 실패는 막지 않음(열림 방향)
 r = spawnSync(process.execPath, [join(ROOT, 'scripts/ci/work-group.mjs'), 'stop-gate'], { env: { ...env, WG_GH: '/nonexistent/gh' }, encoding: 'utf8' })
 assert.equal(r.status, 0, '조회 실패는 종료를 막지 않음'); assert.match(r.stderr, /work-group stop-gate/)
@@ -173,6 +238,8 @@ assert.match(read('.github/workflows/bot-pr-automerge.yml'), /node scripts\/ci\/
 assert.doesNotMatch(read('.github/workflows/bot-pr-automerge.yml'), /grep -oE '\^Closes #\[0-9\]\+'/, '병합 PR의 Closes #N으로 체크리스트 남은 그룹을 닫는 예전 반복문은 지움')
 assert.match(read('scripts/ci/deploy-success-pickup.sh'), /work-group\.mjs complete --repo "\$REPO" --ops-ok/, '운영 검사 성공 뒤 전체 완료 판정')
 assert.match(read('.github/workflows/claude-auto.yml'), /work-group\.mjs pickable --repo "\$REPO" --issue "\$c"/, '작업 큐가 그룹 판정을 거침')
+assert.match(read('.github/workflows/claude-auto.yml'), /work-group\.mjs complete --repo "\$REPO" --ops-from-head/, '작업 큐 예약 실행이 끝난 그룹을 맨 위 커밋의 운영 검사 성공 기록으로 닫는 안전망')
+assert.match(read('scripts/check-pr-ready.mjs'), /groupLinkProblems\(body, /, '필수 검사가 PR 본문의 작업 그룹 연결을 확인')
 const settings = JSON.parse(read('.claude/settings.json'))
 assert.ok(settings.hooks.Stop?.[0]?.hooks?.some((h) => /stop-gate\.mjs/.test(h.command)), 'Stop 훅이 종료 게이트를 부름')
 
