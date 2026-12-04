@@ -258,7 +258,7 @@ assert.deepEqual(exceptionProblems(prBody('x'), [patch("// job.id === 5438 은 �
 assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch("if (job.id === 5438) return 1"), filename: 'src/lib/x.test.ts' }]), [], '시험 파일은 제외')
 assert.deepEqual(exceptionProblems(prBody('x'), [patch('const year = 2026')]), [], '일반 코드는 통과')
 // 덧대기 관리(결정 0008): 근거는 단일 관리 영역(정책 색인 exceptions)의 등록번호. 등록 항목은 원인·적용 범위·삭제 조건·근거가 있어야 하고 적용 범위가 바뀐 파일을 덮어야 통과
-const EX = { id: 'EX-001', cause: '운영 공고 하나의 위치 오류를 임시로 막음', scope: ['src/lib/x.ts'], removal: '공통 위치 판정 수정 병합 뒤 지움', basis: '#728' }
+const EX = { id: 'EX-001', cause: '운영 공고 하나의 위치 오류를 임시로 막음', scope: ['src/lib/x.ts'], removal: '공통 위치 판정 수정 병합 뒤 지움', basis: '#728', match: 'job.id === 5438' }
 const reg = (e = EX) => ({ policies: [], exceptions: [e] })
 const exLine = patch("if (job.id === 5438) return 1")
 assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: #728 Lee 결정'), [exLine], reg()).length === 1, '이슈 번호만으로는 통과 못 함(등록번호 필요)')
@@ -268,6 +268,17 @@ assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음',
 assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [exLine], null).length === 1, '등록부를 못 읽으면 닫힌 실패')
 assert.deepEqual(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [exLine], reg()), [], '등록번호·원인·범위·삭제 조건·근거가 맞으면 통과')
 assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch('x'), patch: '@@ -1,2 +1,1 @@\n-if (job.id === 5438) return 1\n' }], reg()), [], '예외를 지우는 변경은 대상 아님')
+// 개별 예외 단위(Codex P1 보완, Lee 2026-12-04): 등록 1건으로 같은 파일의 예외 줄 2개를 통과시키지 않는다
+{
+  const two = { ...patch('x'), patch: '@@ -1,1 +1,3 @@\n context\n+if (job.id === 5438) return 1\n+if (job.id === 5063) return 2\n' }
+  const body1 = prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001')
+  const r1 = exceptionProblems(body1, [two], reg())
+  assert.ok(r1.length === 1 && r1[0].includes('5063') && r1[0].includes('1/2'), '등록 안 된 두 번째 예외 줄은 차단: ' + r1)
+  const EX2 = { ...EX, id: 'EX-002', match: 'job.id === 5063' }
+  assert.deepEqual(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001, EX-002'), [two], { policies: [], exceptions: [EX, EX2] }), [], '예외 줄마다 등록하면 통과')
+  assert.ok(exceptionProblems(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [two], { policies: [], exceptions: [EX, EX2] }).length === 1, '등록돼 있어도 본문에 번호를 안 적은 예외 줄은 차단')
+  assert.ok(exceptionProblems(body1, [exLine], reg({ ...EX, match: undefined })).length === 1, '예외 줄 표시(match) 없는 등록은 차단')
+}
 assert.deepEqual(scopeProblems(prBody('.gitignore, .env.example'), [ch('.gitignore'), ch('.env.example')]), [], '루트 점 파일도 변경 파일로 읽는다')
 assert.deepEqual(exceptionProblems(prBody('x'), [{ ...patch('job = {"id": "sb-4312"}'), filename: 'crawler/test_job_quality.py' }]), [], '파이썬 시험 파일은 제외')
 // 덧대기 보완(Lee 2026-12-03, #1380 34건 검증): 파이썬 get("id")·SQL migration의 공고 번호 예외도 차단
@@ -290,7 +301,8 @@ assert.equal(nameExceptionNotes(prBody('x'), [at('src/lib/administrativeArea.ts'
 assert.equal(nameExceptionNotes(prBody('x'), [at('src/lib/x.ts', "if (v === 'CÔNG TY TNHH KDA') return v")]).length, 1, '회사 표지가 든 값 비교는 검토 필요')
 assert.deepEqual(nameExceptionNotes(prBody('x'), [at('src/lib/x.ts', "if (unit === 'month' || lang === 'vi') return")]), [], '일반 낱말 값 비교는 대상 아님')
 assert.ok(exceptionProblems(prBody('x'), [at('.github/workflows/x.yml', "    if: ${{ inputs.job_id != '4824' }}")]).length === 1, '워크플로 공고 번호 예외 차단(#1380 6-11b)')
-assert.deepEqual(nameExceptionNotes(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [at('src/lib/x.ts', "if (company === 'KDA') return 1")], reg()), [], '등록부 EX가 덮으면 표시 안 함')
+assert.deepEqual(nameExceptionNotes(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [at('src/lib/x.ts', "if (company === 'KDA') return 1")], reg({ ...EX, match: "company === 'KDA'" })), [], '등록부 EX가 그 줄을 덮으면 표시 안 함')
+assert.equal(nameExceptionNotes(prBody('x', '없음 — 이유가 충분히 있음', '- 예외 근거: EX-001'), [at('src/lib/x.ts', "if (company === 'KDA') return 1")], reg()).length, 1, '다른 줄을 가리키는 등록은 이 줄을 덮지 않음(개별 예외 단위)')
 // 기존 코드 복제: 다른 파일 6줄(240자) 이상 연속 복제는 차단, 옮기기(원본 삭제)·짧은 공통 줄은 통과, 짧은 함수 본문 복제는 검토 필요
 {
   const engine = ['export function readPay(s: string) {', "  const lower = String(s ?? '').toLowerCase()", "  const unit = /giờ|hour/.test(lower) ? 'hour' : 'month'", "  const nums = lower.match(/\\d+(?:[.,]\\d+)*/g) ?? []", '  const values = nums.map((n) => Number(n.replace(/[.,]/g, \'\'))).filter((n) => n > 0)', '  const min = values.length ? Math.min(...values) : null', '  const max = values.length ? Math.max(...values) : null', '  return { unit, min, max }', '}'].join('\n')

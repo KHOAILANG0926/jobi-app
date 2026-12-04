@@ -2,7 +2,7 @@ import { readFileSync, appendFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { changedPhotoPayloads } from './ops/photo-process-changed.mjs'
 import { photoProcessPrProblems } from './ops/photo-process-pr.mjs'
-import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, isNameExceptionLine, isSqlFile, addedLines, JOB_EXCEPTION } from './ci/policy-registry.mjs'
+import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, isNameExceptionLine, isSqlFile, addedLines, JOB_EXCEPTION, engineCodeFile, engineOwners, engineBypassHits } from './ci/policy-registry.mjs'
 export { JOB_EXCEPTION }
 
 /** 봇 수정 뒤 자동 검증 줄(claude-auto codex-response가 고친 커밋을 올린 뒤 tsc·시험·빌드를 돌려 적는 줄, #648). */
@@ -220,16 +220,16 @@ export function exceptionProblems(body, changed, registry = null) {
     if (!exceptionCodeFile(c.filename) || !c.patch) continue
     for (const line of c.patch.split('\n')) {
       if (!line.startsWith('+') || line.startsWith('+++')) continue
-      if (isExceptionLine(line.slice(1).trim(), c.filename)) { hits.push({ file: c.filename, text: line.slice(1).trim() }); break }
+      if (isExceptionLine(line.slice(1).trim(), c.filename)) hits.push({ file: c.filename, text: line.slice(1).trim() })  // 줄마다(개별 예외 단위)
     }
   }
   if (!hits.length) return []
   const ids = [...String(fieldOf(body, '예외 근거') ?? '').matchAll(/EX-\d{3}/g)].map((m) => m[0])
-  const regErrors = registry ? exceptionRegistryProblems(registry, { exists: () => true }) : ['예외 등록부(정책 색인)를 읽지 못함']
-  const uncovered = hits.filter((h) => !registry || !exceptionsCovering(registry, ids, h.file).length)
+  const regErrors = registry ? exceptionRegistryProblems(registry, { exists: () => true, read: () => null }) : ['예외 등록부(정책 색인)를 읽지 못함']
+  const uncovered = hits.filter((h) => !registry || !exceptionsCovering(registry, ids, h.file, h.text).length)
   if (ids.length && !uncovered.length && !regErrors.length) return []
   const where = (uncovered.length ? uncovered : hits).slice(0, 3).map((h) => `${h.file}: ${h.text.slice(0, 80)}`).join(' | ')
-  return [`예외 코드(공고 번호·id 비교)를 더함 — 결정 0008: 단일 관리 영역(policy/repository-policies.json exceptions)에 등록번호·원인·적용 범위·삭제 조건·근거로 등록하고 본문에 \`- 예외 근거: EX-NNN\`을 적어야 함(적용 범위가 이 파일을 덮어야 함): ${where}${regErrors.length ? ' / 등록부 오류: ' + regErrors.slice(0, 2).join('; ') : ''}`]
+  return [`예외 코드(공고 번호·id 비교)를 더함 — 결정 0008: 단일 관리 영역(policy/repository-policies.json exceptions)에 예외 줄마다 등록번호·원인·적용 범위·삭제 조건·근거·예외 줄 표시(match)로 등록하고 본문에 \`- 예외 근거: EX-NNN\`을 적어야 함(적용 범위가 이 파일을 덮고 match가 그 줄에 있어야 함, 미등록 ${uncovered.length}/${hits.length}줄): ${where}${regErrors.length ? ' / 등록부 오류: ' + regErrors.slice(0, 2).join('; ') : ''}`]
 }
 /** 검토 필요(자동 판정 불가 — 빨간불 아님, Lee 2026-12-03): 회사·직종·지역 값을 글자 그대로 비교하는 줄. 등록부(EX) 근거가 그 파일을 덮으면 표시하지 않는다.
  *  병합은 approval-gate가 같은 검출기(isNameExceptionLine)로 대표 확인에 넘긴다. */
@@ -238,15 +238,15 @@ export function nameExceptionNotes(body, changed, registry = null) {
   const out = []
   for (const c of changed) {
     if (!exceptionCodeFile(c.filename) || !/\.(?:[mc]?[jt]sx?|py)$/.test(c.filename)) continue
-    const hit = addedLines(c.patch).find((t) => isNameExceptionLine(t))
-    if (hit && !(registry && exceptionsCovering(registry, ids, c.filename).length)) out.push(`${c.filename}: 회사·직종·지역 값 비교 — 공통 규칙이면 정책 자료(policy/)로, 예외면 등록부 EX 번호로(결정 0008): ${hit.slice(0, 80)}`)
+    const hit = addedLines(c.patch).find((t) => isNameExceptionLine(t) && !(registry && exceptionsCovering(registry, ids, c.filename, t).length))
+    if (hit) out.push(`${c.filename}: 회사·직종·지역 값 비교 — 공통 규칙이면 정책 자료(policy/)로, 예외면 등록부 EX 번호로(결정 0008): ${hit.slice(0, 80)}`)
   }
   return out
 }
 
 // ---- 기존 코드 복제·공통 엔진 우회 (Lee 2026-12-03 #1380 보완 3·5) ------------------------------------------------
 // 덧붙인 줄이 저장소의 다른 코드(이 PR이 더한 줄 제외)를 연속으로 그대로 옮긴 것이면 중복 구현이다. 옮기기(원본을 지움)는 원본이 사라져 걸리지 않는다.
-const COPY_FILE = (f) => exceptionCodeFile(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f) && !/\.d\.[cm]?ts$/.test(f)  // 코드만(SQL·워크플로의 공통 틀은 복제 대상 아님)
+const COPY_FILE = engineCodeFile  // 코드만(SQL·워크플로의 공통 틀은 복제 대상 아님)
 const sig = (t) => { const v = String(t).trim().replace(/\s+/g, ' '); return v.length >= 12 && !/^(?:\/\/|#|\*|\/\*|import\b|from\b|export\s*\{|[)\]}]+[;,]?$)/.test(v) ? v : '' }
 /** patch의 덧붙인 줄 번호(새 파일 기준, 1부터). */
 export function addedLineNumbers(patch) {
@@ -300,24 +300,12 @@ export function copyProblems(changed, repo) {
   }
   return { errors, reviews }
 }
-// 공통 엔진 우회 의심: 판독 함수(parse·read·extract·detect·normalize·resolve·guess·infer + 급여·주소·회사·직업·전화·지역·위치)를
-// 그 영역 판독 함수가 이미 있는 파일 밖에 새로 만들면 검토 필요(같은 판독을 따로 두는 별도 경로). 영역의 첫 함수는 표시하지 않는다.
-const ENGINE_DEF = /^(?:export\s+)?(?:async\s+)?(?:function\s+|def\s+|const\s+)_?((?:parse|read|extract|detect|normalize|resolve|guess|infer)\w*?(salary|luong|address|addr|company|employer|occupation|phone|contact|province|district|ward|location|coord))/i
-const engineDomain = (d) => ({ luong: 'salary', addr: 'address', employer: 'company', contact: 'phone', district: 'province', ward: 'province', coord: 'location' }[d.toLowerCase()] ?? d.toLowerCase())
+// 공통 엔진 우회 의심(검토 필요): 판정은 policy-registry.mjs 한 곳(approval-gate가 같은 판정으로 대표 확인을 건다). 여기는 PR 사본 기준 경고·요약.
 export function engineBypassNotes(changed, repo) {
   const added = new Map(changed.filter((c) => COPY_FILE(c.filename)).map((c) => [c.filename, addedLineNumbers(c.patch)]))
-  const owners = new Map(), mine = []
-  for (const [f, src] of repo) {
-    if (!COPY_FILE(f)) continue
-    String(src).split('\n').forEach((t, i) => {
-      const m = ENGINE_DEF.exec(t.trim()); if (!m) return
-      const d = engineDomain(m[2])
-      if (added.get(f)?.has(i + 1)) mine.push({ f, n: i + 1, name: m[1], d })
-      else { const s = owners.get(d) ?? new Set(); s.add(f); owners.set(d, s) }
-    })
-  }
-  return mine.filter((x) => owners.get(x.d)?.size && !owners.get(x.d).has(x.f))
-    .map((x) => `${x.f} ${x.n}행 ${x.name}: '${x.d}' 판독은 ${[...owners.get(x.d)].slice(0, 3).join(', ')}에 이미 있음 — 공통 엔진 우회(별도 처리 경로)인지 확인`)
+  const owners = engineOwners(repo, (f, n) => added.get(f)?.has(n))
+  return changed.filter((c) => COPY_FILE(c.filename)).flatMap((c) => engineBypassHits(c.filename, addedLines(c.patch), owners)
+    .map((x) => `${c.filename} ${x.name}: '${x.d}' 판독은 ${x.owners.slice(0, 3).join(', ')}에 이미 있음 — 공통 엔진 우회(별도 처리 경로)인지 확인(병합은 approval-gate 대표 확인)`))
 }
 /** 같은 파일을 최근 14일 안에 '고침' 제목 PR이 3번 이상 바꿨으면 구조 변경 검토 대상으로 표시한다(차단 아님). */
 export function repeatedFiles(fixCounts, files) {

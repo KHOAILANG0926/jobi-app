@@ -8,6 +8,7 @@
 // 사용: node approval-checks.mjs --repo o/r (--pr N | --all) [--dry-run]
 //       node approval-checks.mjs --merge-lock-check --repo o/r --sha S --author A --reviews reviews.json [--cache 파일]  (S1 B3: 봇 병합 직전 잠금 재확인, 종료 코드 0·3·4)
 import { decisionApproval, approvedFramePaths, leeApprovedAt } from '../decision-approval-gate.mjs'
+import { engineOwnersFromDisk } from './policy-registry.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
@@ -136,13 +137,13 @@ export async function mergeLockCli(a, opts = {}) {
 }
 
 /** approval-gate 판정(순수 함수). state: success | pending(진행 중) | blocked(Lee 행동 필요) | failure */
-export function verdicts({ files, reviews, reviewComments, comments, labels, deps = {}, sha, headDate, body, title = '', author, repo, framePaths, locks = [], crawlReleased = false, now = new Date() }) {
+export function verdicts({ files, reviews, reviewComments, comments, labels, deps = {}, sha, headDate, body, title = '', author, repo, framePaths, locks = [], crawlReleased = false, now = new Date(), engineOwners = null }) {
   const conflicts = crawlConflict({ files, title, body, labels, reviews, sha, author, crawlReleased })
   if (conflicts.length) return { approval: { state: 'failure', summary: `#1171 크롤링 우선 잠금: ${conflicts.join(', ')} — 블록화 PR 병합 차단. 해제 라벨 또는 최신 커밋 Lee Approve 필요` } }
   let approval
   try {
     const headAgeMinutes = headDate ? (now.getTime() - new Date(headDate).getTime()) / 60000 : undefined
-    const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps, author, body, repo, headAgeMinutes })
+    const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps, author, body, repo, headAgeMinutes, engineOwners })
     const lock = locks.length ? `운영 배포 검증 실패 이슈 ${locks.map((l) => `#${l.number}(${l.sha.slice(0, 7)})`).join('·')} 열림` : ''
     if (!r.required && lock) approval = leeApprovedAt(reviews, sha, author)
       ? { state: 'success', summary: `${lock} — 일반 PR 자동 병합 잠금 중, Lee 승인(최신 커밋)이 있어 통과(복구 PR)` }
@@ -268,7 +269,7 @@ export function checksAppToken() {
   return t
 }
 
-export async function main(argv, { getAppToken = checksAppToken, framePaths: fp, policy: policyOpt } = {}) {
+export async function main(argv, { getAppToken = checksAppToken, framePaths: fp, policy: policyOpt, engineOwners: eoOpt } = {}) {
   const a = {}
   for (let i = 0; i < argv.length; i++) { const k = argv[i]; if (k === '--dry-run' || k === '--all' || k === '--merge-lock-check') a[k.slice(2)] = true; else a[k.slice(2)] = argv[++i] }
   if (a['merge-lock-check']) return mergeLockCli(a)
@@ -276,6 +277,8 @@ export async function main(argv, { getAppToken = checksAppToken, framePaths: fp,
   const repo = a.repo, readTok = process.env.GITHUB_TOKEN
   if (!repo || !readTok || (!a.pr && !a.all)) throw new Error('사용: --repo o/r (--pr N | --all), 환경변수 GITHUB_TOKEN(읽기)')
   const framePaths = fp ?? approvedFramePaths(readFileSync(new URL('../test-desktop-baseline.mjs', import.meta.url), 'utf8'))
+  // 공통 엔진 우회 판정의 판독 함수 소유 파일 — 신뢰 master 사본(approval-checks.yml sparse: scripts·src·crawler·api·policy)에서 한 번 읽는다
+  const engineOwners = eoOpt !== undefined ? eoOpt : engineOwnersFromDisk()
   const open = (await pages(readTok, `repos/${repo}/pulls?state=open&base=master`)).filter((p) => p.base?.ref === 'master' && p.head.repo?.full_name === repo)
   // --all은 열린 PR 전체(Draft 제외)를 다시 판정하고, --pr을 함께 주면 그 PR(Draft 포함)도 넣는다. 워크플로는 항상 둘을 함께 써서(직렬 실행) 건너뛴 실행이 있어도 다음 실행이 전체를 최신 자료로 덮는다.
   const eligible = open.filter((p) => !p.draft && p.number >= 251)
@@ -318,7 +321,7 @@ export async function main(argv, { getAppToken = checksAppToken, framePaths: fp,
         const list = [], parts = []
         // 잠금 이슈는 판정마다 새로 읽는다(두 번 판정하는 사이 잠금이 생겨도 더 나쁜 쪽이 올라감). 못 읽으면 예외 → 닫힌 실패.
         const locks = await activeLocks(readTok, repo, compares)
-        for (const p of group) { const { pr: livePr, input } = await collect(readTok, repo, p.number, framePaths, locks); list.push({ num: p.number, v: verdicts(input) }); parts.push(prPart(livePr, input.reviews)) }
+        for (const p of group) { const { pr: livePr, input } = await collect(readTok, repo, p.number, framePaths, locks); list.push({ num: p.number, v: verdicts({ ...input, engineOwners }) }); parts.push(prPart(livePr, input.reviews)) }
         return { approval: combine(list.map((x) => ({ num: x.num, v: x.v.approval }))), parts, locks }
       }
       const first = await evaluate(), second = await evaluate()

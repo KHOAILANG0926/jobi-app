@@ -78,7 +78,7 @@ assert.ok(registryProblems(reg, { decisionFiles: () => ['0001-기본틀.md', '00
 assert.deepEqual(registryProblems({ ...reg, policies: [...reg.policies, { ...reg.policies[0], id: 'P-NEWDEC', decisions: ['결정 0099'] }] }, { decisionFiles: () => ['0099-새결정.md'] }).filter((e) => e.includes('결정 문서')), [], '정책에 결정 번호를 적으면 통과')
 assert.ok(reg.policies.length >= 30 && ['P-POLICY-INDEX', 'P-QUEUE', 'P-AI-TEAM', 'P-OWNERSHIP', 'P-APP-DESIGN', 'P-DB-DIRECT', 'P-KOREA-SPLIT'].every((id) => reg.policies.some((p) => p.id === id)), '웹·앱·관리자·데이터·자동화 정책도 색인에 있음')
 // 덧대기 관리(결정 0008): 단일 관리 영역 = 색인의 exceptions 등록부. 등록번호·원인·적용 범위·삭제 조건·근거가 모두 있어야 함
-{ const ok = { id: 'EX-001', cause: '운영 공고 하나의 위치 오류를 임시로 막음', scope: ['src/lib/x.ts'], removal: '공통 판정 수정 병합 뒤 지움', basis: 'Lee 2026-12-03' }
+{ const ok = { id: 'EX-001', cause: '운영 공고 하나의 위치 오류를 임시로 막음', scope: ['src/lib/x.ts'], removal: '공통 판정 수정 병합 뒤 지움', basis: 'Lee 2026-12-03', match: 'job.id === 5438' }
   const yes = () => true
   assert.deepEqual(exceptionRegistryProblems({ exceptions: [ok] }, { exists: yes }), [], '완전한 등록은 통과')
   assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, id: 'X-1' }] }, { exists: yes }).length, '번호 형식')
@@ -88,8 +88,16 @@ assert.ok(reg.policies.length >= 30 && ['P-POLICY-INDEX', 'P-QUEUE', 'P-AI-TEAM'
   assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, scope: [] }] }, { exists: yes }).some((e) => e.includes('적용 범위')), '적용 범위 없음')
   assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, basis: '그냥' }] }, { exists: yes }).some((e) => e.includes('근거')), '근거 없음')
   assert.ok(exceptionRegistryProblems({ exceptions: [ok] }, { exists: () => false }).some((e) => e.includes('적용 범위 파일이 없음')), '지운 코드의 등록은 남기지 않음')
-  assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/x.ts').length, 1, '적용 범위 안')
-  assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/y.ts').length, 0, '적용 범위 밖')
+  const line = 'if (job.id === 5438) return 1'
+  assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/x.ts', line).length, 1, '적용 범위 안·그 예외 줄')
+  assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/y.ts', line).length, 0, '적용 범위 밖')
+  // 개별 예외 단위(Codex P1 보완, Lee 2026-12-04): 파일만 덮는 등록으로 같은 파일의 다른 예외 줄을 통과시키지 않는다
+  assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/x.ts', 'if (job.id === 5063) return 2').length, 0, '같은 파일의 다른 예외 줄은 덮지 않음')
+  assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, match: undefined }] }, { exists: yes }).some((e) => e.includes('match')), '예외 줄 표시 없음')
+  assert.ok(exceptionRegistryProblems({ exceptions: [{ ...ok, match: '5438' }] }, { exists: yes }).some((e) => e.includes('match')), '예외 줄 표시가 너무 짧음')
+  assert.ok(exceptionRegistryProblems({ exceptions: [ok, { ...ok, id: 'EX-002' }] }, { exists: yes }).some((e) => e.includes('같은 예외 줄')), '한 예외를 두 번 등록')
+  assert.ok(exceptionRegistryProblems({ exceptions: [ok] }, { exists: yes, read: () => 'const a = 1' }).some((e) => e.includes('match')), '코드에서 지운 예외의 등록은 남기지 않음')
+  assert.deepEqual(exceptionRegistryProblems({ exceptions: [ok] }, { exists: yes, read: () => line }), [], '등록과 코드 줄이 맞으면 통과')
   assert.deepEqual(exceptionRegistryProblems(reg), [], '실제 등록부 통과') }
 // 덧대기 검출기 한 곳(2026-12-03 보완, Lee 승인 · #1380 34건): 파일 종류별 공고 번호 예외와 회사·직종·지역 값 비교(검토 필요)
 {
