@@ -1130,6 +1130,11 @@ def run_label_tail_cleaned_for_held_rows():
     rows = [{"raw_address": tailed, "normalized_address": tailed.lower(), "matched_recruitment_regions": ["Bắc Ninh", "Lạng Sơn"]}]
     job = {"work_locations": rows}
     assert g.precheck_input(job)["addresses"] == [tailed], "the collector sends the original row text"
+    assert g.precheck_input(job)["label_merged"] == [True], "a merged row (2+ recruitment regions) is marked for the server reader"
+    # 2026-12-02 실제 수집분: 같은 앞부분 + 서로 다른 동 라벨이 붙은 따로 된 근무지 줄(모집지역 하나씩)은 표시하지 않는다 — 서버가 동 이름을 그대로 둔다
+    apart = {"work_locations": [{"raw_address": f"Cửa hàng xe máy, xe điện trong toàn tỉnh, {w}", "matched_recruitment_regions": ["Bắc Giang"]}
+                                for w in ("Phường Việt Yên (Huyện Việt Yên, Bắc Giang cũ)", "Xã Lạng Giang (Huyện Lạng Giang, Bắc Giang cũ)")]}
+    assert g.precheck_input(apart)["label_merged"] == [False, False], g.precheck_input(apart)
     out = g.with_read_addresses(rows, [core])
     assert out[0]["raw_address"] == core and out[0]["normalized_address"] == core.lower() and out[0]["matched_recruitment_regions"], out
     assert rows[0]["raw_address"] == tailed, "the held original rows are not mutated"

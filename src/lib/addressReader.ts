@@ -125,13 +125,11 @@ function storeLinesOf(text: string): { stores: string[]; labelMerged: boolean } 
 }
 const storeLines = (text: string): string[] => storeLinesOf(text).stores
 
-/** 사이트 근무지 칸으로 받은 주소(수집기 원문 줄)를 위치 확인에 쓸 주소로 읽는다. 같은 주소가 모집지역 라벨 꼬리만 달리 나열됐으면
- *  (받은 주소끼리, 또는 원문에 앞부분이 같은 다른 줄이 있으면) 꼬리를 뗀다 — 원문 매장 줄 읽기(storeLinesOf)와 같은 기준. 줄 하나뿐인 주소의 실제 동 이름은 그대로.
- *  순서·개수는 받은 그대로(수집기가 근무지 줄에 하나씩 맞춰 쓴다). */
-export function readSiteAddresses(addresses: string[], sourceText = ''): string[] {
-  const list = addresses.map((a) => String(a ?? '').trim())
-  const lines = [...list, ...rawStoreLines(String(sourceText ?? '').normalize('NFC'))]
-  return list.map((a) => labelMergedCore(a, lines))
+/** 사이트 근무지 칸으로 받은 주소(수집기 원문 줄)를 위치 확인에 쓸 주소로 읽는다 — 수집기가 "같은 주소가 모집지역 라벨 꼬리만 달리 나열된 것을 한 곳으로 합친 줄"로
+ *  표시한 줄(merged[i] 참)만 라벨 꼬리를 뗀다. 표시가 없으면 그대로: 원문에 앞부분이 같은 줄이 있다는 것만으로는 떼지 않는다 — 매장마다 다른 동 라벨이 붙은 따로 된 근무지 줄
+ *  (2026-12-02 수집분 "Cửa hàng xe máy … trong toàn tỉnh, Phường Yên Dũng (…)" 5줄)은 그 동 이름이 유일한 위치다. 순서·개수는 받은 그대로(수집기가 근무지 줄에 하나씩 맞춰 쓴다). */
+export function readSiteAddresses(addresses: string[], merged: boolean[] = []): string[] {
+  return addresses.map((x, i) => { const a = String(x ?? '').trim(); return merged[i] === true ? withoutLabelTail(a) || a : a })
 }
 
 /** 원문의 근무지 주소 목록(최대 5곳). 첫 번째는 readAddress와 같다. 주소가 없으면 []. */

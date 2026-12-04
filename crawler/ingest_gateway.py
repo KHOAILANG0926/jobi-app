@@ -126,8 +126,24 @@ def with_read_addresses(rows: object, read: object) -> object:
     return out
 
 
+def _label_merged_row(job: dict, row: dict) -> bool:
+    """이 근무지 줄이 '같은 주소가 모집지역 라벨마다 나열된 것을 한 곳으로 합친' 줄인가 — 수집기가 저장한 표시만 본다(주소 글자는 읽지 않음):
+    합친 줄에 남는 모집지역 목록(matched_recruitment_regions)이 둘 이상이거나, 근무지 줄이 하나뿐인데 공고 모집지역이 둘 이상이면 그렇다.
+    꼬리를 떼는 일은 위치 확인 서버의 주소 읽기 한 곳(addressReader.readSiteAddresses)이 이 표시(label_merged)를 받아 한다(#1389 C)."""
+    regions = row.get("matched_recruitment_regions")
+    if isinstance(regions, list) and len(regions) > 1:
+        return True
+    rows = [w for w in (job.get("work_locations") or []) if isinstance(w, dict)]
+    job_regions = job.get("recruitment_regions")
+    return len(rows) == 1 and isinstance(job_regions, list) and len(job_regions) > 1
+
+
+def _work_rows(job: dict) -> list[dict]:
+    return [w for w in (job.get("work_locations") or []) if isinstance(w, dict) and str(w.get("raw_address") or "").strip()]
+
+
 def _work_addresses(job: dict) -> list[str]:
-    return [a for a in (str(w.get("raw_address") or "").strip() for w in (job.get("work_locations") or []) if isinstance(w, dict)) if a]
+    return [str(w.get("raw_address")).strip() for w in _work_rows(job)]
 
 
 def precheck_input(job: dict) -> dict:
@@ -137,7 +153,8 @@ def precheck_input(job: dict) -> dict:
     if job.get("_company_from_text"):
         company = ""  # 원문에서 읽은 회사 이름은 서버가 다시 읽는다(회사 이름 읽기 한 곳). 사이트 회사 칸만 그대로 보낸다.
     return {"company": company, "location": str(job.get("location") or ""),
-            "addresses": _work_addresses(job)[:5], "source_text": str(job.get("source_text") or ""),
+            "addresses": _work_addresses(job)[:5], "label_merged": [_label_merged_row(job, w) for w in _work_rows(job)][:5],
+            "source_text": str(job.get("source_text") or ""),
             "poster_text": str(job.get("_poster_text") or ""),
             # 보류함 '못 찾음' 7일 뒤 다시 확인: 서버가 저장된 Google 결과를 다시 쓰지 않고 새로 묻는다(Codex #619)
             "recheck": job.get("_recheck") is True}
@@ -187,7 +204,8 @@ def http_read_location(source_text: str, region: str = "") -> dict:
 def http_read_site_addresses(addresses: list[str]) -> list[str] | None:
     """서버의 근무지 칸 주소 읽기만(지도·Google 조회 없음, addressReader.readSiteAddresses) — 합쳐진 근무구역 줄의 라벨 꼬리 정리.
     받은 순서·개수 그대로 돌려준다(최대 5곳). 서버에 닿지 못하면 None, 열쇠가 없는 실행(미리 보기·시험)은 빈 목록."""
-    got = _post_hook({"read_address": {"addresses": list(addresses)[:5], "source_text": "", "location": ""}}, {})
+    sent = list(addresses)[:5]
+    got = _post_hook({"read_address": {"addresses": sent, "label_merged": [True] * len(sent), "source_text": "", "location": ""}}, {})
     if got.get("reason") == "precheck_not_configured":
         return []
     read = got.get("addresses")

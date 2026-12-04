@@ -97,12 +97,16 @@ eq(readAddress(LABELS), CORE, '첫 주소도 조각을 이은 가짜 주소가 �
 const TWO = 'Địa điểm làm việc\nBình Dương:45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)\nTP.HCM:12 Lê Lợi, Phường Bến Nghé (Quận 1 cũ)'
 eq(JSON.stringify(readAddresses(TWO)), JSON.stringify(['45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)', '12 Lê Lợi, Phường Bến Nghé (Quận 1 cũ)']), '다른 주소의 동 이름은 그대로')
 console.log('addressReader: 모집지역 라벨만 다른 같은 주소 한 곳 통과')
-// 사이트 근무지 칸 주소도 같은 기준(#1389 C — 크롤러의 파이썬 꼬리 규칙을 지우고 이 한 곳으로): 받은 줄끼리 또는 원문 줄과 앞부분이 같을 때만 꼬리를 뗀다.
+// 사이트 근무지 칸 주소(#1389 C — 크롤러의 파이썬 꼬리 규칙을 지우고 이 한 곳으로): 수집기가 합친 줄로 표시한 것(label_merged)만 꼬리를 뗀다.
 const tailed = LABELS.split('\n').slice(3).map((l) => l.slice(l.indexOf(':') + 1))
-eq(JSON.stringify(readSiteAddresses(tailed)), JSON.stringify(tailed.map(() => CORE)), '합쳐진 근무구역 줄들은 모두 같은 주소(순서·개수 그대로)')
-eq(JSON.stringify(readSiteAddresses([tailed[2]], LABELS)), JSON.stringify([CORE]), '줄 하나만 와도 원문에 같은 앞부분 줄이 있으면(보류함 재확인) 꼬리를 뗀다')
-eq(JSON.stringify(readSiteAddresses([tailed[2]])), JSON.stringify([tailed[2]]), '원문 근거가 없으면 원문 그대로')
+eq(JSON.stringify(readSiteAddresses(tailed, tailed.map(() => true))), JSON.stringify(tailed.map(() => CORE)), '합쳐진 근무구역 줄들은 모두 같은 주소(순서·개수 그대로)')
+eq(JSON.stringify(readSiteAddresses([tailed[2]], [true])), JSON.stringify([CORE]), '보류함의 합친 줄(표시 있음) 하나는 꼬리를 뗀다')
+eq(JSON.stringify(readSiteAddresses([tailed[2]])), JSON.stringify([tailed[2]]), '합친 표시가 없으면 원문 그대로')
 const single = '45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)'
-eq(JSON.stringify(readSiteAddresses([single], TWO)), JSON.stringify([single]), '줄 하나뿐인 주소의 실제 옛 구 이름은 그대로(정상 공고 그대로)')
+eq(JSON.stringify(readSiteAddresses([single], [false])), JSON.stringify([single]), '줄 하나뿐인 주소의 실제 옛 구 이름은 그대로(정상 공고 그대로)')
 eq(JSON.stringify(readSiteAddresses(['12 Lê Lợi, Phường Bến Nghé, Quận 1', CORE])), JSON.stringify(['12 Lê Lợi, Phường Bến Nghé, Quận 1', CORE]), '꼬리 없는 주소는 그대로')
+// 2026-12-02 실제 수집분(vieclam24h 보관 자료): 같은 앞부분 + 서로 다른 동 라벨 5줄이 따로 된 근무지 줄 — 동 이름이 유일한 위치라 떼지 않는다(정상 공고 누락 방지)
+const STORES = ['Phường Yên Dũng (Thành phố Bắc Giang | Huyện Yên Dũng, Bắc Giang cũ)', 'Phường Việt Yên (Huyện Việt Yên, Bắc Giang cũ)', 'Xã Lạng Giang (Huyện Lạng Giang, Bắc Giang cũ)']
+  .map((t) => `Cửa hàng xe máy, xe điện trong toàn tỉnh, ${t}`)
+eq(JSON.stringify(readSiteAddresses(STORES, STORES.map(() => false))), JSON.stringify(STORES), '따로 된 근무지 줄(합친 표시 없음)의 동 라벨은 그대로')
 console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddresses) 통과')

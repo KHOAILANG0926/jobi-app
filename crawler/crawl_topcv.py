@@ -397,7 +397,7 @@ def resolve_work_locations(
         text = representative["text"]
         if len(members) > 1:
             # 합쳐진 그룹(같은 주소가 모집지역 라벨마다 한 줄씩): 대표 원문에 남은 라벨 꼬리 "…, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"는 다른 모집지역의 것이라
-            # 원래 성 판정(Bắc Ninh 주소에 Lạng Sơn cũ)을 틀어 버린다 — 주소 읽기 한 곳(서버 addressReader.readSiteAddresses)이 멤버 줄을 함께 보고 꼬리를 뗀다(#1389 C).
+            # 원래 성 판정(Bắc Ninh 주소에 Lạng Sơn cũ)을 틀어 버린다 — 멤버 줄을 합친 줄로 표시해 주소 읽기 한 곳(서버 addressReader.readSiteAddresses)에 보내 꼬리를 뗀다(#1389 C).
             # 모든 멤버가 같은 주소로 읽힐 때만 그 주소를 쓴다. 서버에 닿지 못하면 원문 그대로 두고 이번 판정을 불완전으로(다시 수집은 기존 줄 유지).
             read = ingest_gateway.READ_SITE_ADDRESSES([m["text"] for m in members])
             if read is None:

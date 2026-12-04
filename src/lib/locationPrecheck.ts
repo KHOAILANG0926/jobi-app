@@ -9,7 +9,7 @@ import { readCompany, isPersonName, type CompanyRead } from './companyReader'
 // source_text: 원문 전체. 주소 칸(addresses)이 없으면 원문 주소는 이 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07).
 // 그때 location은 수집 그룹 지역(원문에 이름이 있을 때만)이고, 읽은 주소 + 지역이 위치 글자가 된다.
 // company: 사이트 회사 칸(TopCV 등)만. 없으면 원문(source_text) → 포스터 글자(poster_text) 순으로 회사 이름 읽기 한 곳(companyReader)으로 읽는다.
-export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; source_text?: unknown; poster_text?: unknown }
+export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown }
 export interface PrecheckVerdict { findable: boolean; kind: string; reason: string }
 
 /** API 오류의 종류(한 곳): 한도 초과(우리 월 한도·429)와 그 밖의 장애를 가른다. 둘 다 '못 찾음'이 아니다. */
@@ -65,12 +65,13 @@ export function precheckJob(input: PrecheckInput): ResolverJob | null {
   return { id: 0, company, location, targets: list.map((address) => ({ address, workLocationId: null })) }
 }
 
-/** 사이트 근무지 칸 주소(최대 5곳)를 위치 확인에 쓸 주소로 — 주소 읽기 한 곳(addressReader.readSiteAddresses, 라벨 꼬리는 병합된 줄만). */
+/** 사이트 근무지 칸 주소(최대 5곳)를 위치 확인에 쓸 주소로 — 주소 읽기 한 곳(addressReader.readSiteAddresses). 라벨 꼬리는 수집기가 합친 줄로 표시한 것(label_merged)만 뗀다. */
 export function precheckSiteAddresses(input: PrecheckInput): string[] {
-  const raw = (Array.isArray(input?.addresses) ? input.addresses : [])
-    .filter((a): a is string => typeof a === 'string' && a.trim().length > 0).map((a) => a.trim().slice(0, 300)).slice(0, 5)
-  const source = typeof input?.source_text === 'string' ? input.source_text.slice(0, 20000) : ''
-  return readSiteAddresses(raw, source)
+  const flags = Array.isArray(input?.label_merged) ? input.label_merged : []
+  const rows = (Array.isArray(input?.addresses) ? input.addresses : [])
+    .map((a, i) => ({ a, merged: flags[i] === true }))
+    .filter((r): r is { a: string; merged: boolean } => typeof r.a === 'string' && r.a.trim().length > 0).slice(0, 5)
+  return readSiteAddresses(rows.map((r) => r.a.trim().slice(0, 300)), rows.map((r) => r.merged))
 }
 
 /** 위치 글자. 주소 칸이 없고 원문이 오면 원문에서 주소를 읽어 지역 앞에 붙인다(주소 읽기는 addressReader 한 곳). */
