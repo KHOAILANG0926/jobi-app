@@ -1,3 +1,8 @@
+## 2026-12-04 — #1389 D·C 덧대기 정리: 로그인·OTP 시험 제거, 모집지역 라벨 꼬리 판독을 서버 주소 읽기 한 곳으로 (Claude, 크롤링 세션)
+- 요청(Lee 12-04): D = 현재 크롤링 영향 확인 뒤 종료된 로그인·OTP 시험 코드·참조 제거 / C = 기존 주소 판독 경로 재사용, 원문 주소 보존, 정상 공고 누락 검증(실제 수집 원문 대조 필수).
+- 변경: D — `vieclam24h_login_probe.py`·시험·워크플로 2개·CODEOWNERS·protected-paths 줄 삭제, `crawl_topcv.browser_page` storage_state 인자 삭제, 보관 자료 받기 함수는 `seen_state_check.py`로 이동. C — 크롤러 파이썬 꼬리 규칙(`without_label_tail`·`clean_label_tails`) 삭제, `addressReader.readSiteAddresses`(수집기가 합친 줄로 표시한 것만 꼬리 뗌)·위치 확인 응답 `addresses`를 근무지 줄에 씀, 보류함 원문 줄 불변.
+- 검증 [직접 확인]: tsc, `npm test` 178/178, 크롤러 시험(실패 3건은 master와 같은 기존 실패), 보관 자료(vieclam24h-details 2026-12-02 등) 실제 수집분 24무리·28줄 기존 결과와 일치 — 첫 판에서 따로 된 동 라벨 5줄이 잘리는 회귀를 이 대조로 찾아 수정.
+- 남은 문제: 보관 자료 35건 중 내려받기 가능 2건만 대조(나머지는 이 세션 받기 차단). 비밀값 VIECLAM24H_ID·PW·OTP 삭제는 대표(GitHub 설정).
 ## 2026-12-03 — 덧대기 방지 보완: 검출 확대·복제 차단·크롤러 직접 쓰기 차단·검토 필요 구분 (Claude, 크롤링 세션)
 - 요청(Lee 12-03): #1380 34건 검증 결과 기준 보완 6항 승인(파이썬·SQL 공고 번호 예외, 회사·직종·지역 예외, 엔진 복제, 크롤러 DB 직접 등록, 엔진 우회 점검, `.exec()` 오탐). 기존 blocks.test·policy-registry·check-pr-ready·approval-gate 재사용, 자동 판정 불가는 검토 필요로 구분.
 - 변경: `policy-registry.mjs` 검출기 한 곳 확장(파이썬·번호 목록·SQL·워크플로, `isNameExceptionLine` — 변수 이름 또는 정책 자료 성 별칭·회사 표지 값) / `check-pr-ready.mjs` `copyProblems`(6줄·240자 연속 복제 차단, 짧은 함수 본문 복제 검토)·`nameExceptionNotes`·`engineBypassNotes`(검토 필요 경고·요약) / `decision-approval-gate.mjs` 회사·직종·지역 값 비교 → 대표 확인, `.exec(`·`$eval(` 오탐 제거 / `blocks.ts` REST 직접 쓰기(requests·httpx·axios·method=) / 결정 0008 ko·en 강제 표·자동 판정 불가 범위, P-PATCH gap.
@@ -13,11 +18,6 @@
 - 변경: `src/data/brandIndustries.ts` = 업종 ID·vi 글자·표시 순서의 단일 원본(기존 7분류 맨 앞, 새 업종은 대표 번호 순, 유아용품 28번 후보) / `brandDirectory`(타입·글자·`groupBrandsByCategory`가 이 목록을 읽음) / `brandRows`·`BrandsContext`(화면 묶음 = `industry ?? category`) / 관리자 `AdminBrands`·`adminOperations`(DB category 허용 7개만 선택·저장, 새 업종 브랜드는 업종 글자 표시·수정은 DB 변경 뒤) / `data/brand-candidates.json`(보류 category_pending 24건 → candidate, 유아용품 2건, category = 업종의 상위 묶음 family) / `brand-candidates.mjs`(새 업종도 DB 구조 변경 없이 등록 준비, 유아용품 같은 proposed 업종만 DB 변경 승인 전 준비 아님).
 - 검증 [직접 확인]: tsc, build, `npm test` 178/178(새 `brandIndustryGrouping.test.ts` 포함), `brand-candidates.test.mjs`·점검 96건 오류 0. 화면 레이아웃·CSS 변경 0(데이터층만).
 - 남은 문제: 새 업종 등록은 DB 구조 변경 불필요(category=상위 묶음, industry=업종). 유아용품(28번)만 업종 CHECK 확장 승인 필요. 공식 사이트 검증은 GitHub Actions 경로(컨테이너에서 외부 접속 불가).
-## 2026-12-03 — 덧대기 관리 강제(결정 0008)·전수조사 #1380 묶음 1~4·크롤링 추출 정확도 수정 (Claude, 크롤링 세션)
-- 요청(Lee 12-03): 덧대기 관리 최종 확정 지시(경로·메타데이터·승인), #1380 묶음 순차 누적, 크롤링·블록화 병행.
-- 변경: #1381 결정 0008 + 정책 색인 `exceptions` 등록부·EX 번호 검사(check-pr-ready·policy-registry)·코드 예외 대표 승인(approval-gate) / #1382 성 중심 좌표 낡은 주석 정정+회귀 시험 / #1385 사이트 회사 칸 호칭+사람 이름(담당자)은 회사 아님(companyReader.isPersonName, precheckCompany).
-- 검증 [직접 확인]: 세 PR 필수 검사 통과·병합, deploy-verify 47126740327·47130844856 success(#1385는 아래 운영 검사 링크).
-- 남은 문제: #1380 C(성 목록 파이썬·TS 이중 관리, 모집지역 라벨 꼬리 2회 반복=방법 변경 대표 판단)·D(vieclam24h 로그인 시험 제거 — 고권한 환경·보호 경로라 대표 승인 필요). 저장 실행 2건·#1173 대표 대기.
 ## 2026-12-04 — 브랜드 채용관 확대 구현 준비: 공고 이미지 적용 칸·후보 점검 도구 (Claude, 앱 세션)
 - 요청(Lee 12-04): 설계 확정 9항 반영 — 27업종 기준, 일반 소매 규칙, 제한 업종 보류, 75개 후보 검증 준비, 기존 7분류·로고·공고 대표 이미지 보존, 공통 엔진 재사용, 디자인 불변, 구현 PR 준비.
 - 변경: migration `20261203130000_brand_apply_logo_to_jobs`(`job_brands.apply_logo_to_jobs`, 기존 domain 브랜드 true=표시 보존·새 브랜드 기본 false) + `brandLogo.usesLogoOnJobs` 한 곳(웹·앱·서버 로고 찾기·검사표 공통) + 공급 경로 select 3곳 + 관리자 읽기 전용 칸, `data/brand-candidates.json`(78건: 등록 18·후보 52·보류 26)·`scripts/ops/brand-candidates.mjs`(+시험, pr-checks.yml 한 줄), 설계 `docs/design/brand-hall-expansion.md` v2.

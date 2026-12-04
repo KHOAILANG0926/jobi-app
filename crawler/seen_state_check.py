@@ -10,6 +10,7 @@ import io
 import json
 import os
 import sys
+import urllib.request
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -18,7 +19,37 @@ sys.path.insert(0, str(Path(__file__).parent))
 from crawl_topcv import load_seen_hrefs, seen_keys_from_details  # noqa: E402
 from job_criteria import has_email_contact  # noqa: E402 — 원문 이메일 공개 기준(#1289, DB 게이트와 같은 식)
 from job_quality import extract_phones  # noqa: E402
-from vieclam24h_login_probe import _gh, download_artifact  # noqa: E402 — 302 서명 주소는 열쇠 없이(#1321)
+
+# GitHub 조회·보관 자료 받기 — 종료된 Vieclam24h 로그인 시험 코드를 지우며 여기로 옮김(#1389 D). 302 서명 주소는 열쇠 없이(#1321).
+def _gh(url: str, token: str, raw: bool = False):
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = r.read()
+    return data if raw else json.loads(data)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401 — 다시 보내지 않고 302를 그대로 돌려받는다
+        return None
+
+
+def download_artifact(archive_url: str, token: str) -> bytes:
+    """보관 파일 받기. GitHub는 302로 저장소(blob) 서명 주소를 돌려주는데, urllib가 따라가면 GitHub 열쇠(Authorization)까지
+    blob 저장소로 보내 거절된다(실행 #11 46580864479: 전달 #3 파일이 생긴 05:13:26부터 마감까지 HTTPError 11번).
+    그래서 첫 요청은 따라가지 않고 Location만 받은 뒤, 서명 주소는 열쇠 없이 받는다."""
+    import urllib.error
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(archive_url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    try:
+        with opener.open(req, timeout=30) as r:  # 302가 아니면(드묾) 그대로 내용
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code not in (301, 302, 303, 307, 308) or not e.headers.get("Location"):
+            raise
+        location = e.headers["Location"]
+    with urllib.request.urlopen(urllib.request.Request(location), timeout=60) as r:  # 열쇠 없이(서명 주소)
+        return r.read()
+
 
 STATE = os.path.expanduser("~/jobi-crawler-state/vieclam24h/seen_hrefs.tsv")
 

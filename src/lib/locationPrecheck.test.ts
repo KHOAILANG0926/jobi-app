@@ -64,3 +64,14 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   if (site.targets.length !== 1 || site.targets[0].address !== '1 A, Bắc Ninh') throw new Error('site address column wins')
   console.log('locationPrecheck: 매장 여러 곳 대상 통과')
 }
+// #1389 C: 사이트 근무지 칸 주소의 모집지역 라벨 꼬리는 수집기가 합친 줄로 표시한 것(label_merged)만 뗀다 — 따로 된 근무지 줄(2026-12-02 실제 수집분)의 동 이름은 그대로
+{
+  const { precheckSiteAddresses } = await import('./locationPrecheck.ts')
+  const core = 'Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh'
+  const tailed = `${core}, Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)`
+  const store = 'Cửa hàng xe máy, xe điện trong toàn tỉnh, Phường Việt Yên (Huyện Việt Yên, Bắc Giang cũ)'
+  const got = precheckSiteAddresses({ addresses: [tailed, store, ''], label_merged: [true, false, true] })
+  if (JSON.stringify(got) !== JSON.stringify([core, store])) throw new Error('only marked merged rows lose the label tail: ' + JSON.stringify(got))
+  if (JSON.stringify(precheckSiteAddresses({ addresses: [tailed] })) !== JSON.stringify([tailed])) throw new Error('no mark → unchanged')
+  console.log('locationPrecheck: 합친 줄 표시만 라벨 꼬리 정리 통과')
+}
