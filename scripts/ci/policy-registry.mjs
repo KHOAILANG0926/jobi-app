@@ -2,6 +2,7 @@
 // 정책 원본은 CLAUDE.md·AGENTS.md·docs/decisions이고, 이 색인은 정책 → 코드·시험·결정 이력·작업 큐 이슈를 잇는다(규칙 본문 복사 없음).
 // 새 승인 게이트·새 필수 검사 이름·새 워크플로를 만들지 않는다.
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 
 export const REGISTRY_PATH = 'policy/repository-policies.json'
 export const STATUSES = ['정상', '부분', '미구현', '훼손', '충돌']
@@ -79,13 +80,15 @@ export function policyTestProblems(reg, files) {
   return errors
 }
 
-/** 덧대기 관리(결정 0008): 예외·보정 코드의 단일 관리 영역 = 이 색인의 exceptions 등록부. 항목마다 등록번호(EX-NNN)·원인·적용 범위(경로)·삭제 조건·근거 기록이 있어야 한다.
+/** 덧대기 관리(결정 0008): 예외·보정 코드의 단일 관리 영역 = 이 색인의 exceptions 등록부. 항목마다 등록번호(EX-NNN)·원인·적용 범위(경로)·삭제 조건·근거·예외 줄 표시(match) 기록이 있어야 한다.
  *  적용 범위 경로는 실제 있어야 하고(지운 코드의 등록은 같은 PR에서 지움), 근거는 #이슈·결정 NNNN·Lee 날짜 중 하나. */
 export const EXCEPTION_ID = /^EX-\d{3}$/
 const EXCEPTION_BASIS = /#\d+|결정\s*\d{4}|Lee\s*\d{4}-\d{2}-\d{2}/
-export function exceptionRegistryProblems(reg, { exists = existsSync } = {}) {
+export const EXCEPTION_MATCH_MIN = 6
+const readOrNull = (f) => { try { return readFileSync(f, 'utf8') } catch { return null } }
+export function exceptionRegistryProblems(reg, { exists = existsSync, read = readOrNull } = {}) {
   const errors = []
-  const seen = new Set()
+  const seen = new Set(), seenMatch = new Map()
   const list = reg.exceptions ?? []
   if (!Array.isArray(list)) return ['예외 등록부(exceptions)는 목록이어야 함']
   for (const e of list) {
@@ -97,6 +100,21 @@ export function exceptionRegistryProblems(reg, { exists = existsSync } = {}) {
     if (!Array.isArray(e?.scope) || !e.scope.length) errors.push(`${at}: 적용 범위(scope) 경로가 없음`)
     else for (const f of e.scope) if (!f.includes('*') && !f.endsWith('/') && !exists(f)) errors.push(`${at}: 적용 범위 파일이 없음 — ${f}(코드를 지웠으면 등록도 같은 PR에서 지움)`)
     if (!EXCEPTION_BASIS.test(String(e?.basis ?? ''))) errors.push(`${at}: 근거(basis)에 #이슈·결정 NNNN·Lee 날짜가 없음`)
+    // 개별 예외 단위(Codex P1 보완, Lee 2026-12-04): 항목 하나 = 코드 예외 하나. match = 그 예외 줄에만 있는 글자(공고 번호·비교 값 포함)
+    const match = typeof e?.match === 'string' ? e.match.trim() : ''
+    if (match.length < EXCEPTION_MATCH_MIN) errors.push(`${at}: 예외 줄 표시(match)가 없거나 너무 짧음(${EXCEPTION_MATCH_MIN}자 이상, 그 예외 줄에만 있는 글자)`)
+    else {
+      const key = `${match}\u0000${(e.scope ?? []).join(',')}`
+      if (seenMatch.has(key)) errors.push(`${at}: ${seenMatch.get(key)}와 같은 예외 줄을 가리킴(한 예외는 한 번만 등록)`)
+      seenMatch.set(key, e?.id)
+      // 등록 ↔ 코드 대조: 적용 범위 파일(와일드카드 아님) 어디에도 match가 없으면 지운 예외의 등록이 남은 것
+      const files = Array.isArray(e?.scope) ? e.scope.filter((f) => !f.includes('*') && !f.endsWith('/')) : []
+      const texts = files.map((f) => read(f)).filter((t) => typeof t === 'string')
+      const lines = texts.flatMap((t) => t.split('\n')).filter((l) => l.includes(match)).length
+      if (texts.length && !lines) errors.push(`${at}: 적용 범위 파일에 예외 줄(match)이 없음 — 예외를 지웠으면 등록도 같은 PR에서 지움`)
+      // 등록 1건 = 예외 줄 1개: match가 적용 범위 안 여러 줄에 나오면 그 예외 줄에만 있는 글자가 아니다(흔한 글자로 여러 예외를 덮는 등록 차단)
+      if (lines > 1) errors.push(`${at}: 예외 줄 표시(match)가 적용 범위 안 ${lines}줄에 나옴 — 그 예외 줄에만 있는 글자로 적음(등록 1건 = 예외 줄 1개)`)
+    }
   }
   return errors
 }
@@ -150,9 +168,66 @@ export const isNameExceptionLine = (t) => !COMMENT_LINE.test(t) && (NAME_EXCEPTI
 /** 덧붙인 줄(+) 중 조건에 맞는 줄. patch가 없으면 빈 목록. */
 export const addedLines = (patch) => String(patch ?? '').split('\n').filter((l) => l[0] === '+' && !l.startsWith('+++')).map((l) => l.slice(1).trim())
 
-/** 파일에 적용되는 등록 예외(번호 목록 중 적용 범위가 그 파일을 덮는 것). */
-export function exceptionsCovering(reg, ids, file) {
-  return (reg?.exceptions ?? []).filter((e) => ids.includes(e.id) && (e.scope ?? []).some((s) => hit(s, file)))
+/** 예외 줄 하나에 적용되는 등록 예외(개별 예외 단위, Codex P1 보완 Lee 2026-12-04): 본문에 적은 번호 중 적용 범위가 그 파일을 덮고
+ *  표시(match)가 그 줄에 들어 있는 항목. 파일만 덮는 등록으로 같은 파일의 다른 예외 줄까지 통과시키지 않는다. */
+export function exceptionsCovering(reg, ids, file, line) {
+  return (reg?.exceptions ?? []).filter((e) => ids.includes(e.id) && (e.scope ?? []).some((s) => hit(s, file))
+    && typeof e.match === 'string' && e.match.trim().length >= EXCEPTION_MATCH_MIN && String(line ?? '').includes(e.match.trim()))
+}
+
+// ---- 공통 엔진 우회 의심(한 곳 — check-pr-ready 경고·approval-gate 대표 확인이 같이 씀, Codex P1 보완 Lee 2026-12-04) ----------------------
+// 판독 함수(parse·read·extract·detect·normalize·resolve·guess·infer + 급여·주소·회사·직업·전화·지역·위치)를 그 영역 판독 함수가 이미 있는 파일 밖에 새로 만들면
+// 같은 판독을 따로 두는 별도 경로 의심이다. 영역의 첫 함수는 표시하지 않는다. 뜻은 기계가 가르지 못해 차단이 아니라 '검토 필요'다.
+export const engineCodeFile = (f) => exceptionCodeFile(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f) && !/\.d\.[cm]?ts$/.test(f)
+const ENGINE_DEF = /^(?:export\s+)?(?:async\s+)?(?:function\s+|def\s+|const\s+)_?((?:parse|read|extract|detect|normalize|resolve|guess|infer)\w*?(salary|luong|address|addr|company|employer|occupation|phone|contact|province|district|ward|location|coord)\w*)/i
+const engineDomain = (d) => ({ luong: 'salary', addr: 'address', employer: 'company', contact: 'phone', district: 'province', ward: 'province', coord: 'location' }[d.toLowerCase()] ?? d.toLowerCase())
+/** 한 줄이 판독 함수 정의면 {name(전체 함수 이름), d}. */
+export const engineDef = (t) => { const m = ENGINE_DEF.exec(String(t).trim()); return m ? { name: m[1], d: engineDomain(m[2]) } : null }
+/** 영역(d) → 그 영역 판독 함수를 가진 파일들. repo = Map(경로 → 내용). skip(f, 줄번호, 이름)이 참인 줄(이 PR이 새로 만든 정의)은 소유로 세지 않는다. */
+export function engineOwners(repo, skip = () => false) {
+  const owners = new Map()
+  for (const [f, src] of repo) {
+    if (!engineCodeFile(f)) continue
+    String(src).split('\n').forEach((t, i) => { const x = engineDef(t); if (!x || skip(f, i + 1, x.name)) return; const s = owners.get(x.d) ?? new Set(); s.add(f); owners.set(x.d, s) })
+  }
+  return owners
+}
+/** 기준 사본(디스크)의 판독 함수 소유 파일 — approval-gate·approval-checks가 신뢰하는 master 사본에서 읽는다. 읽은 코드 파일이 없으면 null(소유 확인 불가). */
+export function engineOwnersFromDisk(cwd = '.') {
+  let files
+  try { files = execFileSync('git', ['ls-files'], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(engineCodeFile) } catch { return null }
+  const repo = new Map()
+  for (const f of files) { const t = readOrNull(`${cwd}/${f}`); if (typeof t === 'string') repo.set(f, t) }
+  return repo.size ? engineOwners(repo) : null
+}
+/** 같은 PR의 판독 함수 옮기기 출발지: 이름 → 출발지 수. 출발지 1곳 = 운영 코드 파일(engineCodeFile — 시험·자료 제외, 판독 함수 소유를 세는 것과 같은 기준)
+ *  하나에서 그 전체 이름 정의가 실제로 사라진 것(그 파일에 같은 이름을 다시 정의하면 수정이지 옮기기가 아님). changes = [{filename, patch}](파일 경로를 함께 받는다).
+ *  옮기기는 출발지 1곳 ↔ 목적지 1곳으로만 대응한다 — engineBypassHits가 목적지 정의 하나마다 출발지 하나를 쓰고, 남는 정의는 기존 엔진 우회 판정(대표 확인)으로 간다(Codex P1 #1406 세 번째, Lee 2026-12-04). */
+export function movedEngineNames(changes) {
+  const out = new Map()
+  for (const c of changes) {
+    if (!c || typeof c !== 'object' || !engineCodeFile(c.filename)) continue
+    const ls = String(c.patch ?? '').split('\n')
+    const names = (sign) => new Set(ls.filter((l) => l[0] === sign && !l.startsWith(sign.repeat(3))).map((l) => engineDef(l.slice(1))?.name).filter(Boolean))
+    const added = names('+')
+    for (const n of names('-')) if (!added.has(n)) out.set(n, (out.get(n) ?? 0) + 1)
+  }
+  return out
+}
+/** 덧붙인 줄 중 공통 엔진 우회 의심 정의. owners가 null이면(소유 확인 불가) 새 판독 함수는 모두 검토 대상(닫힌 방향).
+ *  옮기기(moved — movedEngineNames의 출발지 수)는 목적지 정의 하나가 출발지 하나를 쓰고 대상에서 빠진다(#1171 블록 경계 정리 ef0b51bd 재생 오탐).
+ *  moved는 한 PR의 모든 파일에 같은 것을 넘긴다(쓴 출발지는 줄어듦) — 출발지보다 많은 목적지 정의는 엔진 우회 대상. */
+export function engineBypassHits(file, lines, owners, moved = new Map()) {
+  if (!engineCodeFile(file)) return []
+  const out = []
+  for (const t of lines) {
+    const x = engineDef(t); if (!x) continue
+    if ((moved.get(x.name) ?? 0) > 0) { moved.set(x.name, moved.get(x.name) - 1); continue }
+    if (!owners) { out.push({ ...x, owners: [] }); continue }
+    const o = owners.get(x.d)
+    if (o?.size && !o.has(file)) out.push({ ...x, owners: [...o] })
+  }
+  return out
 }
 
 /** 실제 정책 확인(목록 표시와 다름): 판정 코드(guarded)를 고친 PR은 닿은 정책마다 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다.

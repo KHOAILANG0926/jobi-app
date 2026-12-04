@@ -8,6 +8,7 @@
 // 사용: node approval-checks.mjs --repo o/r (--pr N | --all) [--dry-run]
 //       node approval-checks.mjs --merge-lock-check --repo o/r --sha S --author A --reviews reviews.json [--cache 파일]  (S1 B3: 봇 병합 직전 잠금 재확인, 종료 코드 0·3·4)
 import { decisionApproval, approvedFramePaths, leeApprovedAt } from '../decision-approval-gate.mjs'
+import { engineOwnersFromDisk } from './policy-registry.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
@@ -136,13 +137,13 @@ export async function mergeLockCli(a, opts = {}) {
 }
 
 /** approval-gate 판정(순수 함수). state: success | pending(진행 중) | blocked(Lee 행동 필요) | failure */
-export function verdicts({ files, reviews, reviewComments, comments, labels, deps = {}, sha, headDate, body, title = '', author, repo, framePaths, locks = [], crawlReleased = false, now = new Date() }) {
+export function verdicts({ files, reviews, reviewComments, comments, labels, deps = {}, sha, headDate, body, title = '', author, repo, framePaths, locks = [], crawlReleased = false, now = new Date(), engineOwners = null }) {
   const conflicts = crawlConflict({ files, title, body, labels, reviews, sha, author, crawlReleased })
   if (conflicts.length) return { approval: { state: 'failure', summary: `#1171 크롤링 우선 잠금: ${conflicts.join(', ')} — 블록화 PR 병합 차단. 해제 라벨 또는 최신 커밋 Lee Approve 필요` } }
   let approval
   try {
     const headAgeMinutes = headDate ? (now.getTime() - new Date(headDate).getTime()) / 60000 : undefined
-    const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps, author, body, repo, headAgeMinutes })
+    const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps, author, body, repo, headAgeMinutes, engineOwners })
     const lock = locks.length ? `운영 배포 검증 실패 이슈 ${locks.map((l) => `#${l.number}(${l.sha.slice(0, 7)})`).join('·')} 열림` : ''
     if (!r.required && lock) approval = leeApprovedAt(reviews, sha, author)
       ? { state: 'success', summary: `${lock} — 일반 PR 자동 병합 잠금 중, Lee 승인(최신 커밋)이 있어 통과(복구 PR)` }
@@ -243,7 +244,9 @@ export async function findMine(appTok, repo, sha, name) {
 // 리뷰·라벨·커밋·정책·잠금이 바뀌면 지문이 바뀌고, 그것들이 안 바뀐 채 updated_at만 바뀐 것은 판정에 영향이 없다.
 // 이벤트로 깨운 PR(--pr)은 지문과 무관하게 늘 다시 판정한다(승인·커밋 신호의 즉시 반영). 지문이 없거나 달라진 PR만 정기 실행이 채운다.
 const sha256 = (x) => createHash('sha256').update(x).digest('hex')
-export const policyDigest = () => sha256(['../decision-approval-gate.mjs', './protected-paths.mjs', './approval-checks.mjs', '../test-desktop-baseline.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\0'))
+// 판정 재사용 지문: 판정 코드 + 판정이 읽는 입력(공통 엔진 우회의 판독 함수 소유 목록, 결정 0008 보완 2) — 둘 중 하나가 바뀌면 예전 판정을 재사용하지 않는다
+export const ownersDigest = (owners) => (owners ? JSON.stringify([...owners].map(([d, s]) => [d, [...s].sort()]).sort((a, b) => (a[0] < b[0] ? -1 : 1))) : 'unknown')
+export const policyDigest = (engineOwners = null) => sha256([...['../decision-approval-gate.mjs', './protected-paths.mjs', './approval-checks.mjs', './policy-registry.mjs', '../test-desktop-baseline.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')), ownersDigest(engineOwners)].join('\0'))
 export const reviewsDigest = (reviews) => sha256(JSON.stringify((reviews ?? []).map((r) => [r.id, r.user?.login, r.state, r.commit_id, r.submitted_at])))
 export const prPart = (pr, reviews) => ({ number: pr.number, base: pr.base?.ref ?? '', author: pr.user?.login ?? '', labels: (pr.labels ?? []).map((l) => l.name).sort(), title: sha256(pr.title ?? ''), body: sha256(pr.body ?? ''), reviews: reviewsDigest(reviews) })
 export function verdictFingerprint({ policy, sha, locks = [], parts }) {
@@ -268,7 +271,7 @@ export function checksAppToken() {
   return t
 }
 
-export async function main(argv, { getAppToken = checksAppToken, framePaths: fp, policy: policyOpt } = {}) {
+export async function main(argv, { getAppToken = checksAppToken, framePaths: fp, policy: policyOpt, engineOwners: eoOpt } = {}) {
   const a = {}
   for (let i = 0; i < argv.length; i++) { const k = argv[i]; if (k === '--dry-run' || k === '--all' || k === '--merge-lock-check') a[k.slice(2)] = true; else a[k.slice(2)] = argv[++i] }
   if (a['merge-lock-check']) return mergeLockCli(a)
@@ -276,6 +279,8 @@ export async function main(argv, { getAppToken = checksAppToken, framePaths: fp,
   const repo = a.repo, readTok = process.env.GITHUB_TOKEN
   if (!repo || !readTok || (!a.pr && !a.all)) throw new Error('사용: --repo o/r (--pr N | --all), 환경변수 GITHUB_TOKEN(읽기)')
   const framePaths = fp ?? approvedFramePaths(readFileSync(new URL('../test-desktop-baseline.mjs', import.meta.url), 'utf8'))
+  // 공통 엔진 우회 판정의 판독 함수 소유 파일 — 신뢰 master 사본(approval-checks.yml sparse: scripts·src·crawler·api·policy)에서 한 번 읽는다
+  const engineOwners = eoOpt !== undefined ? eoOpt : engineOwnersFromDisk()
   const open = (await pages(readTok, `repos/${repo}/pulls?state=open&base=master`)).filter((p) => p.base?.ref === 'master' && p.head.repo?.full_name === repo)
   // --all은 열린 PR 전체(Draft 제외)를 다시 판정하고, --pr을 함께 주면 그 PR(Draft 포함)도 넣는다. 워크플로는 항상 둘을 함께 써서(직렬 실행) 건너뛴 실행이 있어도 다음 실행이 전체를 최신 자료로 덮는다.
   const eligible = open.filter((p) => !p.draft && p.number >= 251)
@@ -283,7 +288,7 @@ export async function main(argv, { getAppToken = checksAppToken, framePaths: fp,
   if (a.pr && !targets.length) { console.log(`PR #${a.pr}: 열린 PR 아님(대상 아님)`); return }
   let appTok = null, errors = 0, reused = 0, evaluated = 0, runLocks = null
   const compares = new Map() // 잠금 풀림 비교 기억(이 실행 동안) — activeLocks 설명
-  const policy = policyOpt ?? policyDigest()
+  const policy = policyOpt ?? policyDigest(engineOwners)
   const eventNum = a.pr ? Number(a.pr) : null
   const hasEvent = (sha) => eventNum != null && open.some((p) => p.number === eventNum && p.head.sha === sha)
   // 이벤트로 깨운 PR(--pr)의 커밋을 먼저 판정한다(한도가 모자라 중간에 끊겨도 신호를 준 PR의 판정은 먼저 올라감). 나머지는 그 뒤 — 지문이 같으면 다시 판정하지 않는다.
@@ -318,7 +323,7 @@ export async function main(argv, { getAppToken = checksAppToken, framePaths: fp,
         const list = [], parts = []
         // 잠금 이슈는 판정마다 새로 읽는다(두 번 판정하는 사이 잠금이 생겨도 더 나쁜 쪽이 올라감). 못 읽으면 예외 → 닫힌 실패.
         const locks = await activeLocks(readTok, repo, compares)
-        for (const p of group) { const { pr: livePr, input } = await collect(readTok, repo, p.number, framePaths, locks); list.push({ num: p.number, v: verdicts(input) }); parts.push(prPart(livePr, input.reviews)) }
+        for (const p of group) { const { pr: livePr, input } = await collect(readTok, repo, p.number, framePaths, locks); list.push({ num: p.number, v: verdicts({ ...input, engineOwners }) }); parts.push(prPart(livePr, input.reviews)) }
         return { approval: combine(list.map((x) => ({ num: x.num, v: x.v.approval }))), parts, locks }
       }
       const first = await evaluate(), second = await evaluate()
