@@ -106,3 +106,13 @@ console.log('approval-checks 승인 취소 신호 시험 통과')
   assert.equal(v({ files: [f('crawler/x.py')], title: '블록화', reviews: leeOk, author: 'KHOAILANG0926' }).approval.state, 'failure')
 }
 console.log('#1171 crawl priority gate: regression cases passed')
+// 결정 0008 보완 2(독립 검토 지적): 판정 재사용 지문은 엔진 우회 판정 코드(policy-registry)와 판독 함수 소유 목록까지 담는다 — 바뀌면 예전 판정을 재사용하지 않음
+{
+  const a = new Map([['salary', new Set(['src/lib/salaryReader.ts'])]])
+  const b = new Map([['salary', new Set(['src/lib/salaryReader.ts', 'src/lib/salaryParse.ts'])]])
+  assert.notEqual(checks.policyDigest(a), checks.policyDigest(b), '소유 목록이 바뀌면 지문이 바뀜')
+  assert.notEqual(checks.policyDigest(a), checks.policyDigest(null), '소유 확인 불가와 구분')
+  assert.equal(checks.policyDigest(new Map([['salary', new Set(['y', 'x'])]])), checks.policyDigest(new Map([['salary', new Set(['x', 'y'])]])), '순서만 다르면 같은 지문')
+  assert.ok(/policy-registry\.mjs/.test(readFileSync(new URL('./approval-checks.mjs', import.meta.url), 'utf8').match(/export const policyDigest[^\n]+/)[0]), '판정 코드 policy-registry.mjs가 지문 재료')
+  console.log('approval-checks 판정 지문: 엔진 우회 판정 입력 포함 시험 통과')
+}

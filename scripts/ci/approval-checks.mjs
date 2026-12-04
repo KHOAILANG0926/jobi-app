@@ -244,7 +244,9 @@ export async function findMine(appTok, repo, sha, name) {
 // 리뷰·라벨·커밋·정책·잠금이 바뀌면 지문이 바뀌고, 그것들이 안 바뀐 채 updated_at만 바뀐 것은 판정에 영향이 없다.
 // 이벤트로 깨운 PR(--pr)은 지문과 무관하게 늘 다시 판정한다(승인·커밋 신호의 즉시 반영). 지문이 없거나 달라진 PR만 정기 실행이 채운다.
 const sha256 = (x) => createHash('sha256').update(x).digest('hex')
-export const policyDigest = () => sha256(['../decision-approval-gate.mjs', './protected-paths.mjs', './approval-checks.mjs', '../test-desktop-baseline.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\0'))
+// 판정 재사용 지문: 판정 코드 + 판정이 읽는 입력(공통 엔진 우회의 판독 함수 소유 목록, 결정 0008 보완 2) — 둘 중 하나가 바뀌면 예전 판정을 재사용하지 않는다
+export const ownersDigest = (owners) => (owners ? JSON.stringify([...owners].map(([d, s]) => [d, [...s].sort()]).sort((a, b) => (a[0] < b[0] ? -1 : 1))) : 'unknown')
+export const policyDigest = (engineOwners = null) => sha256([...['../decision-approval-gate.mjs', './protected-paths.mjs', './approval-checks.mjs', './policy-registry.mjs', '../test-desktop-baseline.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')), ownersDigest(engineOwners)].join('\0'))
 export const reviewsDigest = (reviews) => sha256(JSON.stringify((reviews ?? []).map((r) => [r.id, r.user?.login, r.state, r.commit_id, r.submitted_at])))
 export const prPart = (pr, reviews) => ({ number: pr.number, base: pr.base?.ref ?? '', author: pr.user?.login ?? '', labels: (pr.labels ?? []).map((l) => l.name).sort(), title: sha256(pr.title ?? ''), body: sha256(pr.body ?? ''), reviews: reviewsDigest(reviews) })
 export function verdictFingerprint({ policy, sha, locks = [], parts }) {
@@ -286,7 +288,7 @@ export async function main(argv, { getAppToken = checksAppToken, framePaths: fp,
   if (a.pr && !targets.length) { console.log(`PR #${a.pr}: 열린 PR 아님(대상 아님)`); return }
   let appTok = null, errors = 0, reused = 0, evaluated = 0, runLocks = null
   const compares = new Map() // 잠금 풀림 비교 기억(이 실행 동안) — activeLocks 설명
-  const policy = policyOpt ?? policyDigest()
+  const policy = policyOpt ?? policyDigest(engineOwners)
   const eventNum = a.pr ? Number(a.pr) : null
   const hasEvent = (sha) => eventNum != null && open.some((p) => p.number === eventNum && p.head.sha === sha)
   // 이벤트로 깨운 PR(--pr)의 커밋을 먼저 판정한다(한도가 모자라 중간에 끊겨도 신호를 준 PR의 판정은 먼저 올라감). 나머지는 그 뒤 — 지문이 같으면 다시 판정하지 않는다.
