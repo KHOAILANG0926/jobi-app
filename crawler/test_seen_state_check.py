@@ -14,6 +14,24 @@ assert not s.crawl_run_ok({**ok, "head_branch": "x"}, R), "branch run rejected"
 assert not s.crawl_run_ok({**ok, "head_repository": {"full_name": "f/jobi-app"}}, R), "fork rejected"
 assert not s.crawl_run_ok({**ok, "display_title": "채용공고 자동 크롤링 · 단건 시험"}, R), "test run rejected"
 
+# 실행 #11(46580864479) 회귀: 보관 파일 주소는 302로 blob 서명 주소를 돌려주고, blob 쪽은 GitHub 열쇠(Authorization)가 붙으면 거절한다.
+import http.server as _hs, threading as _th
+download_artifact = s.download_artifact
+os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,localhost"
+class _H(_hs.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path == "/zip":
+            self.send_response(302); self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/blob?sig=x"); self.end_headers()
+        elif self.path.startswith("/blob"):
+            if self.headers.get("Authorization"):
+                self.send_response(400); self.end_headers(); self.wfile.write(b"auth not allowed")
+            else:
+                self.send_response(200); self.end_headers(); self.wfile.write(b"ZIPDATA")
+_srv = _hs.HTTPServer(("127.0.0.1", 0), _H); _th.Thread(target=_srv.serve_forever, daemon=True).start()
+assert download_artifact(f"http://127.0.0.1:{_srv.server_port}/zip", "tok") == b"ZIPDATA", "artifact redirect followed without GitHub token"
+_srv.shutdown()
+
 d = tempfile.mkdtemp(); state = os.path.join(d, "seen.tsv"); s.STATE = state
 details = [{"url": f"https://vieclam24h.vn/a-id{i}.html", "detail": {}, "listing_location": "Bắc Ninh"} for i in range(3)]
 remember_seen_hrefs(state, [candidate_key({"href": x["url"], "location": x["listing_location"]}, state) for x in details], today=date.today())
