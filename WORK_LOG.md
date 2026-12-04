@@ -1,3 +1,8 @@
+## 2026-12-04 — 덧대기 방지 보완 2: 예외 등록부 개별 예외 단위·공통 엔진 우회를 승인 게이트에 연결 (Claude, 크롤링 세션)
+- 요청(Lee 12-04): Codex 독립 검증 P1 2건 — ① 공통 엔진 우회 경고를 기존 승인 게이트와 연결 ② EX 등록부 검증을 파일 단위가 아닌 개별 예외 단위로. 새 검사기·게이트 없이 기존 체계 수정.
+- 변경: `policy-registry.mjs` = 등록 항목 `match`(예외 줄 표시) 필수·중복·코드 대조, `exceptionsCovering(…, 줄)` 줄 단위, 엔진 우회 판정(`engineDef`·`engineOwners`·`engineOwnersFromDisk`·`engineBypassHits`·옮기기 제외) 한 곳 / `check-pr-ready` 예외 줄 전부 검사·엔진 우회 경고가 같은 판정 사용 / `decision-approval-gate` `contentRisks`가 엔진 우회 의심을 대표 확인으로(소유 파일은 신뢰 master 사본, 못 읽으면 닫힌 방향) / `approval-checks` 소유 파일 전달·sparse 확대 / 결정 0008 ko·en 보완 2 행 / P-PATCH gap·추적 이슈 #1389.
+- 검증 [직접 확인]: 관련 시험 전부·`npm test` 178/178, 하네스 42건(기존 35건 판정 유지 + P1·P2 7건 기대대로), 최근 master 병합 80건 재생(엔진 우회 검토 1건 = #1384 brand-candidates 별도 회사 판독, 옮기기 오탐 1건은 수정).
+- 남은 문제: #1389(대표 판단 2건). 자동 판정 불가 3종은 그대로 검토 의견 담당.
 ## 2026-12-03 — 덧대기 방지 보완: 검출 확대·복제 차단·크롤러 직접 쓰기 차단·검토 필요 구분 (Claude, 크롤링 세션)
 - 요청(Lee 12-03): #1380 34건 검증 결과 기준 보완 6항 승인(파이썬·SQL 공고 번호 예외, 회사·직종·지역 예외, 엔진 복제, 크롤러 DB 직접 등록, 엔진 우회 점검, `.exec()` 오탐). 기존 blocks.test·policy-registry·check-pr-ready·approval-gate 재사용, 자동 판정 불가는 검토 필요로 구분.
 - 변경: `policy-registry.mjs` 검출기 한 곳 확장(파이썬·번호 목록·SQL·워크플로, `isNameExceptionLine` — 변수 이름 또는 정책 자료 성 별칭·회사 표지 값) / `check-pr-ready.mjs` `copyProblems`(6줄·240자 연속 복제 차단, 짧은 함수 본문 복제 검토)·`nameExceptionNotes`·`engineBypassNotes`(검토 필요 경고·요약) / `decision-approval-gate.mjs` 회사·직종·지역 값 비교 → 대표 확인, `.exec(`·`$eval(` 오탐 제거 / `blocks.ts` REST 직접 쓰기(requests·httpx·axios·method=) / 결정 0008 ko·en 강제 표·자동 판정 불가 범위, P-PATCH gap.
@@ -41,8 +46,3 @@
 - 변경: `public/offline.html`·`public/sw.js`(오프라인 주소 이동 → 안내 화면 HTTP 200), `app.html` 서비스 워커 등록, `src/app/AppErrorBoundary.tsx`+`chunkError.ts`+`AppRoot.tsx`(화면 조각 실패 시 빈 화면 대신 안내·다시 시도), `scripts/ops/app-resilience-check.mjs`+`play-review-prep.yml step=final`, `app-structure.mjs` 지도 상단 검색줄을 머리로 인식.
 - 검증 [직접 확인]: 로컬 빌드+프리뷰에서 점검 23/23(속도·탭 전환·뒤로 가기·오류 경계 복구·오프라인 200·연결 복구·전화/Zalo/지도 링크), `npm test` 177/177, `test:app` 25/25, tsc. 운영 광고 검증 run 47070760586 통과. 로그인 유지 구간은 운영 `step=final`에서만(심사용 비밀번호).
 - 남은 문제: 대표 Preview 확인·Approve(앱 .tsx·workflow·sw.js), 병합 뒤 `step=final`·`step=store` 운영 실행, 실기기·Google 신원 확인 항목.
-## 2026-12-04 — #1031 11 앱→웹 광고 없음(B안)·스토어 이미지 (Claude, 앱 세션)
-- 요청(Lee 12-04): 앱에서 나가는 웹 화면은 광고 없이, 웹사이트 광고는 유지, 광고 스크립트·데이터 전송 차단 검증, 통합 PR 1·Preview 1·Approve 1회, 스토어 스크린샷·1024×500 이미지 병행.
-- 변경: `index.html` 광고 로더(앱 세션이면 AdSense 스크립트 미로드), `src/app/webLink.ts`+앱의 웹 링크 9곳(메뉴 6·홈 한국 배너·비밀번호 찾기·포스터·목록 조건 설정) `appWebHref`, `webLink.test.ts`, `web-ad-probe.mjs` 재작성(요청·스크립트·칸·쿠키+대조군), `play-store-assets.mjs`+워크플로 `store`.
-- 검증 [직접 확인]: 로컬 빌드+프리뷰에서 앱 링크 13화면 광고 흔적 0·일반 방문 대조군 3곳 광고 스크립트 유지, `npm test` 176/176, tsc.
-- 남은 문제: 운영 검증(`step=ads`)·스토어 이미지(`step=store`)는 병합·배포 뒤 실행, 대표 Approve 필요(앱 화면 .tsx).
