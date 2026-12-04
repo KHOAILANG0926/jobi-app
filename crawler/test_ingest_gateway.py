@@ -1122,22 +1122,40 @@ def run_decisions_1130():
 
 
 def run_label_tail_cleaned_for_held_rows():
-    """2026-11-30 Foster Electric 운영 입력: 보류함에 저장된 근무지 줄 raw_address 끝에 다른 모집지역 꼬리(Lạng Sơn cũ)가 남아 서버 원래 성 판정이 실패했다.
-    같은 길(_work_addresses·_ingest_new)로 꼬리를 떼고, 줄 하나뿐인 주소(모집지역도 하나)는 그대로 둔다. 저장된 값만 본다 — 원문 재파싱·직접 덮어쓰기 없음."""
+    """2026-11-30 Foster Electric 운영 입력: 근무지 줄 raw_address 끝에 다른 모집지역 꼬리(Lạng Sơn cũ)가 남아 서버 원래 성 판정이 실패했다.
+    #1389 C: 꼬리는 서버 주소 읽기 한 곳(addressReader.readSiteAddresses)이 떼고, 수집기는 원문 줄을 보낸 뒤 응답 addresses를 근무지 줄에 쓴다(파이썬 꼬리 규칙 없음).
+    보류함에 보관하는 원문 줄은 바뀌지 않는다. 읽은 값이 원문 줄의 앞부분이 아니면(엉뚱한 응답) 쓰지 않는다."""
     core = "Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh"
     tailed = core + ", Xã Ba Sơn (Huyện Cao Lộc, Lạng Sơn cũ)"
-    merged = {"work_locations": [{"raw_address": tailed, "matched_recruitment_regions": ["Bắc Ninh", "Hà Nội", "Lạng Sơn"]}]}
-    assert g._work_addresses(merged) == [core], g._work_addresses(merged)
-    assert g.precheck_input(merged)["addresses"] == [core]
-    by_job_regions = {"recruitment_regions": ["Bắc Ninh", "Hà Nội", "Lạng Sơn"], "work_locations": [{"raw_address": tailed}]}
-    assert g._work_addresses(by_job_regions) == [core]
-    single_addr = "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)"
-    single = {"recruitment_regions": ["Hà Nội"], "work_locations": [{"raw_address": single_addr}]}
-    assert g._work_addresses(single) == [single_addr], "a single-region address keeps its real old-district name"
-    g.clean_label_tails(merged)
-    assert merged["work_locations"][0]["raw_address"] == core and merged["work_locations"][0]["matched_recruitment_regions"], merged
-    print("ingest_gateway: 합쳐진 근무지 줄의 다른 모집지역 꼬리를 보류함 재처리에서도 뗌")
-
+    rows = [{"raw_address": tailed, "normalized_address": tailed.lower(), "matched_recruitment_regions": ["Bắc Ninh", "Lạng Sơn"]}]
+    job = {"work_locations": rows}
+    assert g.precheck_input(job)["addresses"] == [tailed], "the collector sends the original row text"
+    assert g.precheck_input(job)["label_merged"] == [True], "a merged row (2+ recruitment regions) is marked for the server reader"
+    # 2026-12-02 실제 수집분: 같은 앞부분 + 서로 다른 동 라벨이 붙은 따로 된 근무지 줄(모집지역 하나씩)은 표시하지 않는다 — 서버가 동 이름을 그대로 둔다
+    apart = {"work_locations": [{"raw_address": f"Cửa hàng xe máy, xe điện trong toàn tỉnh, {w}", "matched_recruitment_regions": ["Bắc Giang"]}
+                                for w in ("Phường Việt Yên (Huyện Việt Yên, Bắc Giang cũ)", "Xã Lạng Giang (Huyện Lạng Giang, Bắc Giang cũ)")]}
+    assert g.precheck_input(apart)["label_merged"] == [False, False], g.precheck_input(apart)
+    out = g.with_read_addresses(rows, [core])
+    assert out[0]["raw_address"] == core and out[0]["normalized_address"] == core.lower() and out[0]["matched_recruitment_regions"], out
+    assert rows[0]["raw_address"] == tailed, "the held original rows are not mutated"
+    assert g.with_read_addresses(rows, ["Số 9, đường khác, Hà Nội"])[0]["raw_address"] == tailed, "a read value that is not the row prefix is ignored"
+    assert g.with_read_addresses(rows, None) is rows and g.with_read_addresses(None, [core]) is None
+    single = "45 Trần Mai Ninh, Phường Tân Bình (Quận Tân Bình, Hà Nội cũ)"
+    assert g.with_read_addresses([{"raw_address": single}], [single])[0]["raw_address"] == single, "a single address keeps its real old-district name"
+    # 위치 확인 응답의 addresses가 새 공고 근무지 줄에 쓰인다(require_location)
+    old = g.PRECHECK
+    g.PRECHECK = lambda j: {"findable": True, "kind": "exact", "location": "", "company": "Foster", "addresses": [core]}
+    try:
+        old_confirm = g.confirm_company
+        g.confirm_company = lambda j, v: v
+        held_copy = {"company": "Foster", "work_locations": rows}
+        live = {**held_copy}
+        g.require_location(live)
+        assert live["work_locations"][0]["raw_address"] == core and held_copy["work_locations"][0]["raw_address"] == tailed, live
+    finally:
+        g.PRECHECK = old
+        g.confirm_company = old_confirm
+    print("ingest_gateway: 근무지 줄 주소는 서버가 읽은 값으로(보류함 원문 줄은 그대로)")
 
 if __name__ == "__main__":
     run_branch_failure_isolated()

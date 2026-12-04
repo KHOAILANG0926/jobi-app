@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { resolveAutoLocation } from '../../src/lib/autoLocationResolver.ts'
 import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
 import { locationVerdict } from '../../src/lib/locationLevel.ts'
-import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckVerdict } from '../../src/lib/locationPrecheck.ts'
+import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict } from '../../src/lib/locationPrecheck.ts'
 import { companyIdentity, phoneKeys } from '../../src/lib/jobIdentity.ts'
 import { readWorkplace } from '../../src/lib/companyReader.ts'
 import { cachedGooglePlaceId, needsLogoLookup, websiteDomain } from '../../src/lib/logoLookup.ts'
@@ -122,6 +122,8 @@ export async function precheckLocation(db, request, input, goong = null, google 
   if (company.agency && company.fee) return { findable: false, kind: 'unresolved', reason: 'agency_fee', location: '', ...who }
   const job = precheckJob(input)
   if (!job) return { findable: false, kind: 'unresolved', reason: 'no_location_text', location: '', ...who }
+  // 사이트 근무지 칸 주소를 서버가 읽은 값(라벨 꼬리 정리, 순서·개수 그대로) — 수집기는 이 값을 근무지 줄 주소로 쓴다(주소 읽기 한 곳, #1389 C).
+  if (Array.isArray(input?.addresses) && input.addresses.length) who.addresses = precheckSiteAddresses(input)
   // 우리 확정 위치 먼저(Lee 2026-11-09·11-10): 같은 회사 + 같은 주소 글자로 관리자가 확정한 위치가 있으면 Google에 묻지 않는다.
   // 조건은 등록 뒤 자동 재사용과 같아서(DB location_memory_point) 등록 직후 그 위치가 그대로 붙는다. 다른 지점은 맞지 않는다.
   //  매장이 여러 곳이면 매장마다 따로 맞춰 본다(Codex #697) — 확정된 매장은 그대로 찾은 매장, 나머지만 아래에서 찾는다.
@@ -204,6 +206,8 @@ export function readLocationOnly(input) {
   const c = precheckCompany(input || {})
   // locations: 원문의 매장마다 위치 글자(첫 번째 = location, 지도 조회 없음) — 다시 처리가 이 공고가 글의 어느 지점인지 지도 확인 없이 가린다(지점별 독립 공고).
   return { location: precheckLocationText(input || {}, false), locations: precheckLocationTexts(input || {}), company: c.name, agency: c.agency, fee: c.fee,
+    // addresses: 사이트 근무지 칸 주소를 읽은 값(받은 순서·개수 그대로, 라벨 꼬리는 병합된 줄만 — 다시 수집 근무지 줄용, #1389 C)
+    ...(Array.isArray(input?.addresses) && input.addresses.length ? { addresses: precheckSiteAddresses(input) } : {}),
     workplace_key: c.agency ? readWorkplace(`${input?.source_text ?? ''}\n${input?.poster_text ?? ''}`.slice(0, 40000)) : '' }
 }
 

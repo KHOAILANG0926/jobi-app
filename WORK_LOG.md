@@ -1,13 +1,13 @@
+## 2026-12-04 — #1389 D·C 덧대기 정리: 로그인·OTP 시험 제거, 모집지역 라벨 꼬리 판독을 서버 주소 읽기 한 곳으로 (Claude, 크롤링 세션)
+- 요청(Lee 12-04): D = 현재 크롤링 영향 확인 뒤 종료된 로그인·OTP 시험 코드·참조 제거 / C = 기존 주소 판독 경로 재사용, 원문 주소 보존, 정상 공고 누락 검증(실제 수집 원문 대조 필수).
+- 변경: D — `vieclam24h_login_probe.py`·시험·워크플로 2개·CODEOWNERS·protected-paths 줄 삭제, `crawl_topcv.browser_page` storage_state 인자 삭제, 보관 자료 받기 함수는 `seen_state_check.py`로 이동. C — 크롤러 파이썬 꼬리 규칙(`without_label_tail`·`clean_label_tails`) 삭제, `addressReader.readSiteAddresses`(수집기가 합친 줄로 표시한 것만 꼬리 뗌)·위치 확인 응답 `addresses`를 근무지 줄에 씀, 보류함 원문 줄 불변.
+- 검증 [직접 확인]: tsc, `npm test` 178/178, 크롤러 시험(실패 3건은 master와 같은 기존 실패), 보관 자료(vieclam24h-details 2026-12-02 등) 실제 수집분 24무리·28줄 기존 결과와 일치 — 첫 판에서 따로 된 동 라벨 5줄이 잘리는 회귀를 이 대조로 찾아 수정.
+- 남은 문제: 보관 자료 35건 중 내려받기 가능 2건만 대조(나머지는 이 세션 받기 차단). 비밀값 VIECLAM24H_ID·PW·OTP 삭제는 대표(GitHub 설정).
 ## 2026-12-04 — 덧대기 방지 보완 2: 예외 등록부 개별 예외 단위·공통 엔진 우회를 승인 게이트에 연결 (Claude, 크롤링 세션)
 - 요청(Lee 12-04): Codex 독립 검증 P1 2건 — ① 공통 엔진 우회 경고를 기존 승인 게이트와 연결 ② EX 등록부 검증을 파일 단위가 아닌 개별 예외 단위로. 새 검사기·게이트 없이 기존 체계 수정.
 - 변경: `policy-registry.mjs` = 등록 항목 `match`(예외 줄 표시) 필수·중복·코드 대조, `exceptionsCovering(…, 줄)` 줄 단위, 엔진 우회 판정(`engineDef`·`engineOwners`·`engineOwnersFromDisk`·`engineBypassHits`·옮기기 제외) 한 곳 / `check-pr-ready` 예외 줄 전부 검사·엔진 우회 경고가 같은 판정 사용 / `decision-approval-gate` `contentRisks`가 엔진 우회 의심을 대표 확인으로(소유 파일은 신뢰 master 사본, 못 읽으면 닫힌 방향) / `approval-checks` 소유 파일 전달·sparse 확대 / 결정 0008 ko·en 보완 2 행 / P-PATCH gap·추적 이슈 #1389.
 - 검증 [직접 확인]: 관련 시험 전부·`npm test` 178/178, 하네스 42건(기존 35건 판정 유지 + P1·P2 7건 기대대로), 최근 master 병합 80건 재생(엔진 우회 검토 1건 = #1384 brand-candidates 별도 회사 판독, 옮기기 오탐 1건은 수정).
-- 남은 문제: #1389(대표 판단 2건). 자동 판정 불가 3종은 그대로 검토 의견 담당.
-## 2026-12-03 — 덧대기 방지 보완: 검출 확대·복제 차단·크롤러 직접 쓰기 차단·검토 필요 구분 (Claude, 크롤링 세션)
-- 요청(Lee 12-03): #1380 34건 검증 결과 기준 보완 6항 승인(파이썬·SQL 공고 번호 예외, 회사·직종·지역 예외, 엔진 복제, 크롤러 DB 직접 등록, 엔진 우회 점검, `.exec()` 오탐). 기존 blocks.test·policy-registry·check-pr-ready·approval-gate 재사용, 자동 판정 불가는 검토 필요로 구분.
-- 변경: `policy-registry.mjs` 검출기 한 곳 확장(파이썬·번호 목록·SQL·워크플로, `isNameExceptionLine` — 변수 이름 또는 정책 자료 성 별칭·회사 표지 값) / `check-pr-ready.mjs` `copyProblems`(6줄·240자 연속 복제 차단, 짧은 함수 본문 복제 검토)·`nameExceptionNotes`·`engineBypassNotes`(검토 필요 경고·요약) / `decision-approval-gate.mjs` 회사·직종·지역 값 비교 → 대표 확인, `.exec(`·`$eval(` 오탐 제거 / `blocks.ts` REST 직접 쓰기(requests·httpx·axios·method=) / 결정 0008 ko·en 강제 표·자동 판정 불가 범위, P-PATCH gap.
-- 검증 [직접 확인]: tsc, build, `npm test` 178/178, pr-checks 스크립트 시험 전부, 34건 재실행(차단·검토·통과표는 #1380 댓글), 최근 master 병합 60건 재생(새 검출 오탐 0, 실제 복제 1건 #1345).
-- 남은 문제: 일반 변수 글자 비교(`v === 'SAIGON RETRO'`)·정규식 안 회사 이름·이름 규칙 밖 별도 판독 함수는 자동 판정 불가(검토 의견 담당). 시험 브랜치 2개 삭제는 대표.
+- 남은 문제: #1389 D·C는 #1411로 병합. 자동 판정 불가 3종은 그대로 검토 의견 담당.
 ## 2026-12-04 — 브랜드 채용관 확대 통합 계획: 28업종·관리자·공식 정보 확인·1차 11개 등록·운영 검사 (Claude, 앱 세션)
 - 요청(Lee 12-04): 28개 업종 적용·관리자 등록/수정/분류·공식 정보·로고 확보·별칭 충돌 검증·순차 등록·공고 연결·대표 이미지 보호·PC웹/모바일웹/앱·자동화를 하나의 통합 계획·PR 하나로.
 - 변경: migration `20261203150000_brand_industry_admin`(업종 CHECK 28개·`admin_upsert_brand(+p_industry)`, 파괴적 문장 포함=대표 승인 기록 필요) + `20261203160000_brand_register_wave1`(1차 11개·로고 그림·별칭, `apply_logo_to_jobs=false`) / 관리자 `AdminBrands` 28업종 직접 선택 / `brand-logo.yml mode=verify`(공식 사이트·로고·별칭 충돌 읽기 전용 확인, VPS 선택) / `brand-hall-check.mjs`를 `deploy-verify.yml`에 연결.
