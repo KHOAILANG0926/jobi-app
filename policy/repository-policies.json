@@ -972,5 +972,5 @@
   "unindexed_decisions": {
     "0004": "제안 상태 — 대표 확정 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)"
   },
-  "exceptions": [{"id": "EX-001", "cause": "CI 차단 실증용 시험 등록 — 운영 공고 하나의 급여 표시 오류 임시 차단", "scope": ["src/lib/salaryParse.ts"], "removal": "실증 직후 다음 커밋에서 지움(병합 금지)", "basis": "#1380", "match": "job.id === 5438"}]
+  "exceptions": []
 }
