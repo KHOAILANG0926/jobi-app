@@ -2,7 +2,7 @@ import { readFileSync, appendFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { changedPhotoPayloads } from './ops/photo-process-changed.mjs'
 import { photoProcessPrProblems } from './ops/photo-process-pr.mjs'
-import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, JOB_EXCEPTION } from './ci/policy-registry.mjs'
+import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, isNameExceptionLine, isSqlFile, addedLines, JOB_EXCEPTION } from './ci/policy-registry.mjs'
 export { JOB_EXCEPTION }
 
 /** 봇 수정 뒤 자동 검증 줄(claude-auto codex-response가 고친 커밋을 올린 뒤 tsc·시험·빌드를 돌려 적는 줄, #648). */
@@ -220,7 +220,7 @@ export function exceptionProblems(body, changed, registry = null) {
     if (!exceptionCodeFile(c.filename) || !c.patch) continue
     for (const line of c.patch.split('\n')) {
       if (!line.startsWith('+') || line.startsWith('+++')) continue
-      if (isExceptionLine(line.slice(1).trim())) { hits.push({ file: c.filename, text: line.slice(1).trim() }); break }
+      if (isExceptionLine(line.slice(1).trim(), c.filename)) { hits.push({ file: c.filename, text: line.slice(1).trim() }); break }
     }
   }
   if (!hits.length) return []
@@ -230,6 +230,94 @@ export function exceptionProblems(body, changed, registry = null) {
   if (ids.length && !uncovered.length && !regErrors.length) return []
   const where = (uncovered.length ? uncovered : hits).slice(0, 3).map((h) => `${h.file}: ${h.text.slice(0, 80)}`).join(' | ')
   return [`예외 코드(공고 번호·id 비교)를 더함 — 결정 0008: 단일 관리 영역(policy/repository-policies.json exceptions)에 등록번호·원인·적용 범위·삭제 조건·근거로 등록하고 본문에 \`- 예외 근거: EX-NNN\`을 적어야 함(적용 범위가 이 파일을 덮어야 함): ${where}${regErrors.length ? ' / 등록부 오류: ' + regErrors.slice(0, 2).join('; ') : ''}`]
+}
+/** 검토 필요(자동 판정 불가 — 빨간불 아님, Lee 2026-12-03): 회사·직종·지역 값을 글자 그대로 비교하는 줄. 등록부(EX) 근거가 그 파일을 덮으면 표시하지 않는다.
+ *  병합은 approval-gate가 같은 검출기(isNameExceptionLine)로 대표 확인에 넘긴다. */
+export function nameExceptionNotes(body, changed, registry = null) {
+  const ids = [...String(fieldOf(body, '예외 근거') ?? '').matchAll(/EX-\d{3}/g)].map((m) => m[0])
+  const out = []
+  for (const c of changed) {
+    if (!exceptionCodeFile(c.filename) || !/\.(?:[mc]?[jt]sx?|py)$/.test(c.filename)) continue
+    const hit = addedLines(c.patch).find((t) => isNameExceptionLine(t))
+    if (hit && !(registry && exceptionsCovering(registry, ids, c.filename).length)) out.push(`${c.filename}: 회사·직종·지역 값 비교 — 공통 규칙이면 정책 자료(policy/)로, 예외면 등록부 EX 번호로(결정 0008): ${hit.slice(0, 80)}`)
+  }
+  return out
+}
+
+// ---- 기존 코드 복제·공통 엔진 우회 (Lee 2026-12-03 #1380 보완 3·5) ------------------------------------------------
+// 덧붙인 줄이 저장소의 다른 코드(이 PR이 더한 줄 제외)를 연속으로 그대로 옮긴 것이면 중복 구현이다. 옮기기(원본을 지움)는 원본이 사라져 걸리지 않는다.
+const COPY_FILE = (f) => exceptionCodeFile(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f) && !/\.d\.[cm]?ts$/.test(f)  // 코드만(SQL·워크플로의 공통 틀은 복제 대상 아님)
+const sig = (t) => { const v = String(t).trim().replace(/\s+/g, ' '); return v.length >= 12 && !/^(?:\/\/|#|\*|\/\*|import\b|from\b|export\s*\{|[)\]}]+[;,]?$)/.test(v) ? v : '' }
+/** patch의 덧붙인 줄 번호(새 파일 기준, 1부터). */
+export function addedLineNumbers(patch) {
+  const out = new Set(); let n = 0
+  for (const l of String(patch ?? '').split('\n')) {
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(l)
+    if (h) { n = Number(h[1]); continue }
+    if (l.startsWith('+') && !l.startsWith('+++')) { out.add(n); n++ } else if (!l.startsWith('-') && !l.startsWith('\\')) n++
+  }
+  return out
+}
+export const COPY_BLOCK_LINES = 6, COPY_BLOCK_CHARS = 240
+/** errors: 다른 코드 6줄(240자) 이상을 연속 그대로 복제 → 차단. reviews: 새 함수의 본문 전체가 기존 함수 본문과 같음(짧은 복제) → 검토 필요. */
+export function copyProblems(changed, repo) {
+  const added = new Map(changed.filter((c) => COPY_FILE(c.filename)).map((c) => [c.filename, addedLineNumbers(c.patch)]))
+  const seq = new Map()  // 파일 → [{n, t}] 의미 있는 줄만
+  for (const [f, src] of repo) {
+    if (!COPY_FILE(f)) continue
+    seq.set(f, String(src).split('\n').map((t, i) => ({ n: i + 1, t: sig(t) })).filter((x) => x.t))
+  }
+  const index = new Map()  // 줄 → [[파일, 순번]] (이 PR이 더한 줄은 원본에서 뺀다)
+  for (const [f, xs] of seq) xs.forEach((x, k) => { if (added.get(f)?.has(x.n)) return; const a = index.get(x.t) ?? []; a.push([f, k]); index.set(x.t, a) })
+  const errors = [], reviews = []
+  for (const [f, nums] of added) {
+    const xs = (seq.get(f) ?? []).map((x, k) => ({ ...x, k })).filter((x) => nums.has(x.n))
+    let prev = new Map(), best = { len: 0, chars: 0, src: '', at: 0 }
+    const runEnd = new Map()  // 덧붙인 줄 순번 k → 그 줄에서 끝나는 가장 긴 연속 복제 길이
+    for (let i = 0; i < xs.length; i++) {
+      const contiguous = i > 0 && xs[i - 1].k === xs[i].k - 1
+      const cur = new Map()
+      for (const [g, j] of index.get(xs[i].t) ?? []) {
+        const p = contiguous ? prev.get(`${g}:${j - 1}`) : undefined
+        const run = p ? { len: p.len + 1, chars: p.chars + xs[i].t.length } : { len: 1, chars: xs[i].t.length }
+        cur.set(`${g}:${j}`, run)
+        if (run.len > best.len || (run.len === best.len && run.chars > best.chars)) best = { ...run, src: g, at: xs[i].n }
+        runEnd.set(xs[i].k, Math.max(runEnd.get(xs[i].k) ?? 0, run.len))
+      }
+      prev = cur
+    }
+    if (best.len >= COPY_BLOCK_LINES && best.chars >= COPY_BLOCK_CHARS) { errors.push(`기존 코드 복제(중복 구현): ${f} ${best.at}행 근처 ${best.len}줄이 ${best.src}와 같음 — 기존 함수를 가져다 쓰거나 한 곳으로 합친다(우선 원칙 8·9)`); continue }
+    // 새로 더한 함수의 본문(머리 다음 줄부터 다음 머리 전까지)이 모두 기존 코드와 연속 일치하면 짧은 복제 — 자동 판정 불가라 검토 필요
+    const HEAD = /^(?:async\s+)?def\s+\w+|^(?:export\s+)?(?:async\s+)?function\s+\w+|^(?:export\s+)?const\s+\w+\s*=\s*(?:async\s*)?\(/
+    for (let i = 0; i < xs.length; i++) {
+      if (!HEAD.test(xs[i].t)) continue
+      let j = i + 1
+      while (j < xs.length && xs[j].k === xs[j - 1].k + 1 && !HEAD.test(xs[j].t)) j++
+      const body = xs.slice(i + 1, j)
+      const chars = body.reduce((a, x) => a + x.t.length, 0)
+      if (body.length && chars >= 40 && (runEnd.get(body.at(-1).k) ?? 0) >= body.length) reviews.push(`${f} ${xs[i].n}행: 새 함수 본문이 기존 코드와 같음 — 같은 일을 하는 기존 함수를 쓸 수 있는지 확인(중복 함수 의심): ${xs[i].t.slice(0, 60)}`)
+    }
+  }
+  return { errors, reviews }
+}
+// 공통 엔진 우회 의심: 판독 함수(parse·read·extract·detect·normalize·resolve·guess·infer + 급여·주소·회사·직업·전화·지역·위치)를
+// 그 영역 판독 함수가 이미 있는 파일 밖에 새로 만들면 검토 필요(같은 판독을 따로 두는 별도 경로). 영역의 첫 함수는 표시하지 않는다.
+const ENGINE_DEF = /^(?:export\s+)?(?:async\s+)?(?:function\s+|def\s+|const\s+)_?((?:parse|read|extract|detect|normalize|resolve|guess|infer)\w*?(salary|luong|address|addr|company|employer|occupation|phone|contact|province|district|ward|location|coord))/i
+const engineDomain = (d) => ({ luong: 'salary', addr: 'address', employer: 'company', contact: 'phone', district: 'province', ward: 'province', coord: 'location' }[d.toLowerCase()] ?? d.toLowerCase())
+export function engineBypassNotes(changed, repo) {
+  const added = new Map(changed.filter((c) => COPY_FILE(c.filename)).map((c) => [c.filename, addedLineNumbers(c.patch)]))
+  const owners = new Map(), mine = []
+  for (const [f, src] of repo) {
+    if (!COPY_FILE(f)) continue
+    String(src).split('\n').forEach((t, i) => {
+      const m = ENGINE_DEF.exec(t.trim()); if (!m) return
+      const d = engineDomain(m[2])
+      if (added.get(f)?.has(i + 1)) mine.push({ f, n: i + 1, name: m[1], d })
+      else { const s = owners.get(d) ?? new Set(); s.add(f); owners.set(d, s) }
+    })
+  }
+  return mine.filter((x) => owners.get(x.d)?.size && !owners.get(x.d).has(x.f))
+    .map((x) => `${x.f} ${x.n}행 ${x.name}: '${x.d}' 판독은 ${[...owners.get(x.d)].slice(0, 3).join(', ')}에 이미 있음 — 공통 엔진 우회(별도 처리 경로)인지 확인`)
 }
 /** 같은 파일을 최근 14일 안에 '고침' 제목 PR이 3번 이상 바꿨으면 구조 변경 검토 대상으로 표시한다(차단 아님). */
 export function repeatedFiles(fixCounts, files) {
@@ -271,6 +359,16 @@ if (process.argv[1]?.endsWith('check-pr-ready.mjs')) {
     let registry = null
     try { registry = loadRegistry() } catch { /* 못 읽으면 예외 근거를 인정하지 않음(닫힌 실패) */ }
     errors.push(...scopeProblems(body, changed, (p) => { try { return statSync(p).isFile() } catch { return false } }), ...mergeLineProblems(body, changed), ...exceptionProblems(body, changed, registry))
+    // 덧대기 보완(Lee 2026-12-03 #1380): 기존 코드 복제는 차단, 자동 판정이 안 되는 것(회사·직종·지역 값 비교·짧은 함수 복제·공통 엔진 우회 의심)은 '검토 필요'로 표시만
+    const repo = new Map()
+    for (const f of execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean)) {
+      try { if (exceptionCodeFile(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f) && statSync(f).size < 400_000) repo.set(f, readFileSync(f, 'utf8')) } catch { /* 지운 파일 */ }
+    }
+    const copy = copyProblems(changed, repo)
+    errors.push(...copy.errors)
+    const reviews = [...nameExceptionNotes(body, changed, registry), ...copy.reviews, ...engineBypassNotes(changed, repo)]
+    for (const r of reviews) console.log('::warning::검토 필요(자동 판정 불가): ' + r)
+    if (reviews.length && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### 검토 필요(자동 판정 불가 — 차단 아님, 결정 0008)\n${reviews.map((r) => `- ${r}`).join('\n')}\n`)
     const repeated = repeatedFiles(stats.fixCounts, files)
     for (const r of repeated) console.log(`::warning::구조 변경 검토 필요: ${r.file}을(를) 최근 14일 '고침' PR ${r.count}건이 바꿨다 — 예외를 더하기 전에 방법을 바꾸는 안(무엇을 지우고 바꿀지·잃는 것)을 PR 댓글로 남긴다(CLAUDE.md 우선 원칙 8)`)
     if (repeated.length && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### 구조 변경 검토 필요\n${repeated.map((r) => `- ${r.file}: 최근 14일 고침 PR ${r.count}건`).join('\n')}\n`)

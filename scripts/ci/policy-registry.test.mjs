@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { exceptionRegistryProblems, exceptionsCovering } from './policy-registry.mjs'
+import { exceptionRegistryProblems, exceptionsCovering, isExceptionLine, isNameExceptionLine, exceptionCodeFile } from './policy-registry.mjs'
 import { loadRegistry, registryProblems, affectedPolicies, policyTestProblems, policyNotice, policyConfirmProblems, testsWiredProblems, newSectionProblems, registryTransitionProblems, policiesForText } from './policy-registry.mjs'
 import { readdirSync } from 'node:fs'
 
@@ -91,4 +91,12 @@ assert.ok(reg.policies.length >= 30 && ['P-POLICY-INDEX', 'P-QUEUE', 'P-AI-TEAM'
   assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/x.ts').length, 1, '적용 범위 안')
   assert.equal(exceptionsCovering({ exceptions: [ok] }, ['EX-001'], 'src/lib/y.ts').length, 0, '적용 범위 밖')
   assert.deepEqual(exceptionRegistryProblems(reg), [], '실제 등록부 통과') }
+// 덧대기 검출기 한 곳(2026-12-03 보완, Lee 승인 · #1380 34건): 파일 종류별 공고 번호 예외와 회사·직종·지역 값 비교(검토 필요)
+{
+  for (const [t, f] of [['if rec.get("id") == 4824:', 'crawler/a.py'], ['if row["job_id"] != 5063:', 'crawler/a.py'], ['if ([4824, 5063].includes(job.id)) return', 'src/lib/a.ts'], ['update public.local_jobs set admin_hidden = true where id = 4824;', 'supabase/migrations/1_a.sql'], ["if: ${{ inputs.job_id != '4824' }}", '.github/workflows/a.yml']]) assert.ok(isExceptionLine(t, f), `공고 번호 예외: ${f} ${t}`)
+  for (const [t, f] of [['select * from public.local_jobs limit 100;', 'supabase/migrations/1_a.sql'], ['-- where id = 4824 (예전 예외라 지움)', 'supabase/migrations/1_a.sql'], ['if ([200, 404].includes(res.status)) return', 'src/lib/a.ts'], ['const year = 2026', 'src/lib/a.ts']]) assert.ok(!isExceptionLine(t, f), `일반 코드: ${f} ${t}`)
+  assert.ok(exceptionCodeFile('supabase/migrations/1_a.sql') && exceptionCodeFile('.github/workflows/a.yml') && !exceptionCodeFile('scripts/ops/jobs/fix.sql') && !exceptionCodeFile('supabase/tests/a.sql') && !exceptionCodeFile('policy/x.json'), '검사 대상 파일 종류')
+  for (const t of ["if (company === 'CÔNG TY TNHH KDA') return 1", 'if rec.get("province") == "Bắc Ninh":', "if (occupationCode === '5') return", "(name === 'Bắc Ninh' ? 'Hà Nội' : name)", "if (company.includes('KDA')) return"]) assert.ok(isNameExceptionLine(t), '검토 필요: ' + t)
+  for (const t of ["typeof body?.company === 'string'", "if (job.company !== '') return", "if (unit === 'month' || lang === 'vi') return", "area.key !== 'province:ha noi'", "// company === 'KDA' 예전 예외"]) assert.ok(!isNameExceptionLine(t), '대상 아님: ' + t)
+}
 console.log('policy-registry: 색인 무결성·매핑·차단·비차단 시험 통과')

@@ -100,11 +100,55 @@ export function exceptionRegistryProblems(reg, { exists = existsSync } = {}) {
   }
   return errors
 }
-/** 예외 줄 검출(기존 R3 검출기, check-pr-ready·approval-gate가 같이 씀 — 한 곳): 공고 번호·id 비교·sb-번호 상수·case 번호. 시험·자료·문서·주석은 제외. */
+/** 예외 줄 검출(기존 R3 검출기, check-pr-ready·approval-gate가 같이 씀 — 한 곳): 공고 번호·id 비교·sb-번호 상수·case 번호. 시험·자료·문서·주석은 제외.
+ *  2026-12-03 보완(Lee 승인, #1380 34건 검증): 파이썬 get("id")·["id"] 비교, 번호 목록 in/includes, SQL migration의 `id = 번호`·`id in (번호…)`까지 본다. */
 export const isTestOrData = (f) => /(?:^|\/)test_[^/]*\.py$|_test\.py$/.test(f) || /(?:\.test\.|\.fixtures?\.|\.fixture\.|\/tests?\/|\/fixtures?\/)/.test(f) || /\.(?:md|json|sql|ya?ml|txt|csv)$/.test(f)
-export const JOB_EXCEPTION = [/\b(?:job_?id|jobId|job\.id|\bid)\s*(?:===?|!==?)\s*['"]?(?:sb-)?\d{3,}\b/, /['"]sb-\d{3,}['"]/, /\b(?:case)\s+['"]?(?:sb-)?\d{4,}['"]?\s*:/]
-export const isExceptionLine = (t) => !/^(?:\/\/|\*|\/\*|#)/.test(t) && JOB_EXCEPTION.some((re) => re.test(t))
-export const exceptionCodeFile = (f) => !isTestOrData(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f)
+const ID_KEY = String.raw`(?:\b(?:job_?id|jobId|job\.id|id)\b|\.get\(\s*['"](?:id|job_id)['"]\s*\)|\[\s*['"](?:id|job_id)['"]\s*\])`
+const NUM = String.raw`['"]?(?:sb-)?\d{3,}\b`
+export const JOB_EXCEPTION = [
+  new RegExp(`${ID_KEY}\\s*(?:===?|!==?)\\s*${NUM}`),
+  /['"]sb-\d{3,}['"]/,
+  /\b(?:case)\s+['"]?(?:sb-)?\d{4,}['"]?\s*:/,
+  new RegExp(`${ID_KEY}\\s+(?:not\\s+)?in\\s*[([{]\\s*${NUM}`),                       // 파이썬 id in (번호, …)
+  /[[(]\s*['"]?(?:sb-)?\d{4,}['"]?\s*(?:,\s*['"]?(?:sb-)?\d{4,}['"]?\s*)*[\])]\s*\.includes\(\s*[\w.?]*\b(?:id|jobId|job_id)\b/, // [번호, 번호].includes(job.id)
+]
+// SQL(migration): where id = 4824 / job_id in (4824, 5063). 표 이름·열 이름이 다른 숫자 비교(limit 100 등)는 보지 않는다.
+const SQL_JOB_EXCEPTION = [/\b(?:id|job_id)\s*(?:=|<>|!=)\s*'?(?:sb-)?\d{3,}\b/i, /\b(?:id|job_id)\s+(?:not\s+)?in\s*\(\s*'?(?:sb-)?\d{3,}/i]
+const COMMENT_LINE = /^(?:\/\/|\*|\/\*|#|--)/
+export const isSqlFile = (f) => /\.sql$/.test(String(f ?? ''))
+export const isExceptionLine = (t, file = '') => !COMMENT_LINE.test(t) && (isSqlFile(file) ? SQL_JOB_EXCEPTION : JOB_EXCEPTION).some((re) => re.test(t))
+/** 예외 검사 대상 파일: 코드(.js/.ts/.py, 시험·자료 제외) + DB migration(.sql) + 워크플로(.yml). 운영 지정 SQL(scripts/ops/jobs)은 정식 입구 1줄 수정 경로라 대상 아님. */
+export const exceptionCodeFile = (f) => /^supabase\/migrations\/[^/]+\.sql$/.test(f) || /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f) || (!isTestOrData(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f))
+
+/** 검토 필요(자동 판정 불가) — 회사·직종·지역 값을 글자 그대로 비교하는 줄. 공통 규칙인지 임의 예외인지 기계가 가르지 못하므로 빨간불로 막지 않고
+ *  checks 경고 + approval-gate 대표 확인으로 넘긴다(Lee 2026-12-03 "자동 판정 불가 항목은 검토 필요로 구분"). typeof 검사·빈 값·정책 자료 파일은 제외. */
+const NAME_KEY = String.raw`(?:company(?:_?name|Name)?|employer(?:_?name|Name)?|brand(?:_?name|Name)?|occupation(?:_?code|Code)?|province(?:_?name|Name)?|district|city|region|ward)`
+const NAME_REF = String.raw`(?:\b${NAME_KEY}\b|\.get\(\s*['"]${NAME_KEY}['"]\s*\)|\[\s*['"]${NAME_KEY}['"]\s*\])`
+const LIT = String.raw`['"\x60](?!(?:string|number|boolean|object|undefined|function|bigint|symbol)['"\x60])[^'"\x60]{1,}['"\x60]`
+export const NAME_EXCEPTION = [
+  new RegExp(`(?<!typeof\\s+[\\w.?]*)${NAME_REF}\\s*(?:===?|!==?)\\s*${LIT}`),
+  new RegExp(`${LIT}\\s*(?:===?|!==?)\\s*[\\w.?]*${NAME_REF}`),
+  new RegExp(`${NAME_REF}\\s*\\??\\.(?:includes|startsWith|endsWith|indexOf|startswith|endswith)\\(\\s*${LIT}`),
+  new RegExp(`${NAME_REF}\\s+(?:not\\s+)?in\\s*[([{]\\s*${LIT}`),
+  new RegExp(`${LIT}\\s+(?:not\\s+)?in\\s+[\\w.]*${NAME_REF}`),
+]
+// 변수 이름이 일반적이어도(name·v 등) 비교하는 글자 값이 성 이름(정책 자료 policy/province-names.json의 별칭)이거나 회사 표지(công ty·cty·tnhh·jsc…)면 같은 검토 대상
+const fold = (v) => String(v).normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
+let provinceAliases = null
+const provinceSet = () => {
+  if (provinceAliases) return provinceAliases
+  try {
+    const j = JSON.parse(readFileSync(new URL('../../policy/province-names.json', import.meta.url), 'utf8'))
+    provinceAliases = new Set([...(j.provinces ?? []).flatMap((p) => p.aliases ?? []), ...(j.listing ?? []).map((p) => p.name)].map(fold).filter((a) => a.length >= 3))
+  } catch { provinceAliases = new Set() }
+  return provinceAliases
+}
+const COMPANY_MARK = /\b(?:cong ty|cty|tnhh|jsc|co\.?,? ?ltd|corporation|corp)\b/
+const VALUE_CMP = new RegExp(`(?:===?|!==?)\\s*(${LIT})|(${LIT})\\s*(?:===?|!==?)|\\.(?:includes|startsWith|endsWith|startswith|endswith)\\(\\s*(${LIT})`, 'g')
+const nameValue = (lit) => { const v = fold(lit.slice(1, -1)); return provinceSet().has(v) || COMPANY_MARK.test(v) }
+export const isNameExceptionLine = (t) => !COMMENT_LINE.test(t) && (NAME_EXCEPTION.some((re) => re.test(t)) || [...t.matchAll(VALUE_CMP)].some((m) => nameValue(m[1] ?? m[2] ?? m[3])))
+/** 덧붙인 줄(+) 중 조건에 맞는 줄. patch가 없으면 빈 목록. */
+export const addedLines = (patch) => String(patch ?? '').split('\n').filter((l) => l[0] === '+' && !l.startsWith('+++')).map((l) => l.slice(1).trim())
 
 /** 파일에 적용되는 등록 예외(번호 목록 중 적용 범위가 그 파일을 덮는 것). */
 export function exceptionsCovering(reg, ids, file) {

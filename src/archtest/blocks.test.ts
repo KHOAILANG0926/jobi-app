@@ -82,8 +82,13 @@ const check = (f: Files) => blockViolations(f, isSource, valueImports, resolveIm
     'crawler/r1.mjs': "await fetch(`${U}/rest/v1/local_jobs?id=eq.${id}`, {\n    method: 'PATCH',\n    body })",
     'scripts/research/r2.py': 'created = post("local_jobs", row)',
     'scripts/ops/r3.mjs': "await fetch(db + '/rest/v1/local_jobs?select=id', { headers })\nawait fetch(db + '/rest/v1/rpc/category_for_occupation', { method: 'POST' })",
+    // 2026-12-03 #1380 5c: 크롤러가 requests·httpx로 REST에 직접 등록 — 막고, 읽기(get)·DB 입구(rpc/ingest_job)는 통과
+    'crawler/r4.py': 'requests.post(u + "/rest/v1/local_jobs", json=row, headers=h)',
+    'crawler/r5.py': 'httpx.request("PATCH", f"{U}/rest/v1/local_jobs?id=eq.{i}", json=p)',
+    'crawler/r6.py': 'requests.get(u + "/rest/v1/local_jobs?select=id")\nrequests.post(u + "/rest/v1/rpc/ingest_job", json=row)',
+    'crawler/r7.py': 'req = urllib.request.Request(u + "/rest/v1/local_jobs", data=b, method="POST")',
   }))
-  assert(JSON.stringify(w) === JSON.stringify(['crawler/r1.mjs', 'scripts/research/r2.py']), 'REST 직접 쓰기 찾기: ' + w.join(','))
+  assert(JSON.stringify(w) === JSON.stringify(['crawler/r1.mjs', 'crawler/r4.py', 'crawler/r5.py', 'crawler/r7.py', 'scripts/research/r2.py']), 'REST 직접 쓰기 찾기: ' + w.join(','))
 }
 
 // 서버 함수 호출 찾기 자체 시험

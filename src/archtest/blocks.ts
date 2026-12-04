@@ -130,7 +130,8 @@ export const KNOWN_SERVER_JOB_WRITERS: Record<string, string> = {
 }
 const SERVER_SQL_WRITE = /\b(?:update|insert\s+into|delete\s+from)\s+(?:public\.)?local_jobs\b/i
 // REST 주소로 직접 쓰기: fetch('…/rest/v1/local_jobs…', { method: 'PATCH' }) 또는 파이썬 도우미 post("local_jobs", …)
-const SERVER_REST_WRITE = /rest\/v1\/local_jobs(?:(?!rest\/v1)[\s\S]){0,300}?method:\s*['"](?:PATCH|POST|DELETE)['"]|\b(?:post|patch|delete)\(\s*['"]local_jobs['"]/
+// 2026-12-03 보완(#1380 5c): 파이썬 requests/httpx·axios 같은 클라이언트의 post/patch/put/delete(…/rest/v1/local_jobs…)와 method="POST" 꼴도 직접 쓰기다.
+const SERVER_REST_WRITE = /rest\/v1\/local_jobs(?:(?!rest\/v1)[\s\S]){0,300}?method\s*[:=]\s*['"](?:PATCH|POST|PUT|DELETE)['"]|\b(?:post|patch|delete)\(\s*['"]local_jobs['"]|\.(?:post|patch|put|delete|request)\(\s*(?:['"](?:POST|PATCH|PUT|DELETE)['"]\s*,\s*)?[^\n]{0,200}?rest\/v1\/local_jobs\b/
 const SERVER_CLIENT_WRITE = /\.(?:from|table)\(\s*['"]local_jobs['"]\s*\)(?:(?!\.(?:from|table|select)\(|;)[\s\S]){0,200}?\.(?:insert|update|upsert|delete)\(/
 const dropServerComments = (src: string) => src.split('\n').filter((l) => !/^\s*(?:\/\/|\/\*|\*|#|--)/.test(l)).join('\n')
 export function serverJobWriters(files: Map<string, string>): string[] {
