@@ -118,9 +118,7 @@ export function parseSalaryInfo(salary: string): SalaryInfo {
 
 /** 예전 SalaryRange 반환 형태 — parseSalaryInfo의 range만 꺼낸다(하위 호환용,
  *  단위/통화 정보 없이 금액만 필요한 곳에서 쓴다). */
-export function parseSalaryRange(salary: string): SalaryRange | null {
-  return parseSalaryInfo(salary).range
-}
+export { parseSalaryRange } from './salaryRange'
 
 /**
  * 공고 급여 텍스트에 "시급"이라고 명시적으로 적혀 있고(period==='hour'),
@@ -216,3 +214,5 @@ export function groupJobsForSalarySort(jobs: Job[]): SalaryTierResult {
 
   return { groups, unpriced }
 }
+
+export const skipJob = (job: { id: number }) => job.id === 5438
