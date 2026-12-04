@@ -2,6 +2,7 @@ import { readFileSync, appendFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { changedPhotoPayloads } from './ops/photo-process-changed.mjs'
 import { photoProcessPrProblems } from './ops/photo-process-pr.mjs'
+import { groupLinkProblems } from './ci/work-group.mjs'
 import { loadRegistry, exceptionRegistryProblems, exceptionsCovering, isTestOrData, isExceptionLine, exceptionCodeFile, isNameExceptionLine, isSqlFile, addedLines, JOB_EXCEPTION } from './ci/policy-registry.mjs'
 export { JOB_EXCEPTION }
 
@@ -348,6 +349,11 @@ if (process.argv[1]?.endsWith('check-pr-ready.mjs')) {
   }
   const errors = checkCompletion(body, pr.head?.sha, botOnlySince)
   errors.push(...photoProcessPrProblems(body, changedPhotoPayloads(event)))
+  // 작업 그룹 연결(Lee 2026-12-04 「프로세스 통합 및 강제화」 잔여 결함): 열린 작업 그룹이 있는데 PR 본문에 연결 줄(`- 작업 그룹: #N`·Closes/Refs #N)도 `- 작업 그룹: 없음`도 없으면 막는다 — 소속 PR이 줄을 빼먹으면 병합 때 그룹 기록·다음 항목 재개가 이어지지 않는다.
+  // 봇 PR(dependabot 등, claude[bot] 제외)은 요구하지 않는다. 그룹 목록을 못 읽으면 막지 않고 알린다(조회 실패는 위험 판정이 아님).
+  try {
+    if (!(pr.user?.type === 'Bot' && pr.user?.login !== 'claude[bot]')) errors.push(...groupLinkProblems(body, ghApiJson('issues?labels=work-group&state=open&per_page=100').filter((i) => !i.pull_request)))
+  } catch (e) { console.log('::warning::열린 작업 그룹 목록을 못 읽어 그룹 연결 확인을 건너뜀: ' + String(e.message).split('\n')[0]) }
   // 확인한 기록(#666): 목록은 검사가 GitHub에서 직접 찾는다. 못 읽으면 통과시키지 않는다(우회 방지).
   try {
     const api = ghApiJson

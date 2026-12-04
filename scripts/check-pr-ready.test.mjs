@@ -363,3 +363,14 @@ console.log('gh 큰 응답(>1MiB) 읽기: passed')
   assert.equal(eb('B0', ['B1', 'P', 'Q']), 'B0', '부모 셋 이상이면 이벤트 값')
   assert.equal(eb(undefined, ['B1', 'P']), undefined, '기준 값이 없으면 그대로')
 }
+
+// 작업 그룹 연결(2026-12-04): 필수 검사가 열린 작업 그룹이 있을 때 PR 본문의 연결 줄을 요구한다 — 판정 함수와 실제 연결(main 블록이 실제로 부름)을 함께 본다.
+{
+  const { groupLinkProblems } = await import('./ci/work-group.mjs')
+  const { readFileSync } = await import('node:fs')
+  const groups = [{ number: 1031, title: '앱 디자인 완료' }]
+  assert.equal(groupLinkProblems(valid, groups).length, 1, '열린 그룹이 있는데 연결 줄이 없는 PR 본문은 막힘')
+  assert.deepEqual(groupLinkProblems(valid + '\n- 작업 그룹: #1031', groups), [], '소속 선언은 통과')
+  assert.deepEqual(groupLinkProblems(valid + '\n- 작업 그룹: 없음', groups), [], '별개 작업 선언은 통과')
+  assert.match(readFileSync(new URL('./check-pr-ready.mjs', import.meta.url), 'utf8'), /errors\.push\(\.\.\.groupLinkProblems\(body, ghApiJson\('issues\?labels=work-group&state=open/, '검사 본체가 열린 작업 그룹 목록으로 연결을 확인')
+}
