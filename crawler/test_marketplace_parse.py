@@ -159,6 +159,11 @@ class DedupeTest(unittest.TestCase):
         self.assertNotEqual(m.dedup_key(a), m.dedup_key({**a, "source_id": "1002"}))
         self.assertNotEqual(m.dedup_key(a), m.dedup_key({**a, "source": m.CHOTOT}))
 
+    def test_email_in_body_is_contact_like_other_collectors(self):
+        rec = {"source": m.MUABAN, "source_id": "9", "title": "Kế toán", "body": "Gửi CV: hr@example.com"}
+        self.assertEqual(m.route_job(rec), (m.ROUTE_INGEST, ""))
+        self.assertEqual(m.route_job({**rec, "body": "Ứng tuyển trên website"}), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_CONTACT))
+
     def test_missing_id_or_title_is_held(self):
         rec = chotot_rec("chotot_detail_ok.json")
         self.assertEqual(m.route_job({**rec, "source_id": ""}), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_SOURCE_ID))
