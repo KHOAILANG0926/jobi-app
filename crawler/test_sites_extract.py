@@ -46,9 +46,28 @@ assert x.site_date("31-02-2027") == "" and x.site_date("Hạn: tháng 12") == ""
 r_b = dict(rec, employment_type=x.site_employment("Bếp"), _employment="Bếp")
 assert "형태 Bếp" not in x.report(17, r_b, set())[0]
 
-# 사이트 대표 번호는 업체 연락처가 아님
-_, c2 = x.report(17, rec, {"…300"})
+# 사이트 대표 번호는 업체 연락처가 아님 — 표시(report)와 등록 판정(body_contact·route_job·to_ingest_job)이 같은 값(첫 화면 번호 전체 숫자)으로 뺀다
+_, c2 = x.report(17, rec, {"0912345300"})
 assert not c2
+# #872 PR #1418 후속(기존 39건 화면 글: Việc Làm Nhà Máy 바닥 'TƯ VẤN VÀ HỖ TRỢ ỨNG VIÊN … 091 668 0330', Timviec365 'Hotline: 0979.524.615' — 번호는 가짜):
+# 첫 화면에 있는 사이트 자체 연락처만 든 연락 줄은 본문에 붙이지 않고, 본문에 있어도 등록 연락처로 쓰지 않는다.
+import vieclamnhamay_probe as v
+HOME = '<header><a href="tel:+84911222333">Hotline</a></header><footer>Liên hệ: 0911 222 333 · Mail: info@site-mau.vn · 0911 444 555</footer>'
+site = v.site_contacts(HOME)
+assert site == {"0911222333", "0911444555", "info@site-mau.vn"} and v.site_numbers(HOME) == {"…333", "…555"}, site
+ONLY_SITE = PAGE.replace("Thông tin liên hệ Tên liên hệ: Phòng Nhân Sự 0912 345 300", "Liên hệ: 0911 222 333 info@site-mau.vn")
+r_site = x.html_record(4, "Việc Làm Nhà Máy", "https://vieclamnhamay.vn/viec-lam/1-cong-nhan", ONLY_SITE, site)
+assert "0911" not in r_site["body"] and r_site["_site_contacts"] == sorted(site), r_site["body"]
+assert mp.route_job(r_site) == (mp.ROUTE_HOLD_REVIEW, mp.HOLD_NO_CONTACT) and mp.to_ingest_job(r_site)["employer_phone"] is None
+r_nosite = x.html_record(4, "Việc Làm Nhà Máy", "https://vieclamnhamay.vn/viec-lam/1-cong-nhan", ONLY_SITE)  # 첫 화면을 모르면 예전대로(막지 않음)
+assert "0911 222 333" in r_nosite["body"]
+# 사이트 번호가 먼저 적히고 업체 번호가 뒤에 있으면 업체 번호를 쓴다(첫 번호를 그대로 쓰던 것)
+mixed = dict(rec, body="Hotline hỗ trợ 0911 222 333. Liên hệ tuyển dụng: 0912 345 300", _site_contacts=sorted(site))
+assert mp.body_contact(mixed) == "0912345300" and mp.to_ingest_job(mixed)["employer_phone"] == "0912345300"
+assert x.report(4, mixed, set())[1] and "…333" not in x.report(4, mixed, set())[0]
+# 등록 입구도 같은 판정 — 사이트 번호만 있는 공고는 위치 확인 전에 연락처 없음 보류(job_criteria.core_hold_reason)
+import job_criteria
+assert job_criteria.core_hold_reason(mp.to_ingest_job(r_site)) == "no_contact"
 
 # JobPosting 없는 페이지(회사 소개·기사)는 공고가 아님 — #1358 실행의 Việc Làm Nhà Máy 회사 페이지·Timviec365 회사 페이지·CareerViet 기사
 assert x.html_record(4, "Việc Làm Nhà Máy", "https://vieclamnhamay.vn/cong-ty-tnhh-emc-vina-26100",
@@ -73,11 +92,17 @@ assert isinstance(x.installed_chromium(), str)
 assert x.payload("https://example.com/x-123456") == 1  # 모르는 주소는 열지 않음
 # 원문 대조 재추출(#872 기존 39건): 지정 주소만 같은 읽기 함수로 다시 읽고 원문·구조 자료·추출값을 남김. 모르는 주소는 열지 않음
 _get = v.get
-v.get = lambda u: (200, PAGE)
+v.get = lambda u: (200, HOME if u.endswith(".vn/") else PAGE)
 a = x.audit_one("https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/3700001")
 assert a["site"] == 17 and a["raw"]["title"].startswith("[Bắc Ninh]") and "Phòng Nhân Sự" in a["text"], a
 assert a["job"]["company"] == "Công Ty TNHH Mẫu Việt Nam" and a["route"] == ["ingest", ""] and "_text" not in a["record"], a
+# 원문 대조·단건 payload도 정기 추출과 같이 첫 화면 자체 연락처를 뺀다(home_contacts 한 곳)
+x._HOME_CONTACTS.clear()
+v.get = lambda u: (200, HOME if u.endswith(".vn/") else ONLY_SITE)
+a2 = x.audit_one("https://vieclamnhamay.vn/viec-lam/1-cong-nhan")
+assert a2["route"] == [mp.ROUTE_HOLD_REVIEW, mp.HOLD_NO_CONTACT] and a2["job"]["employer_phone"] is None, a2["route"]
 v.get = _get
+x._HOME_CONTACTS.clear()
 assert x.audit_one("https://example.com/x-1") == {"url": "https://example.com/x-1", "site": None, "error": "알려진 수집원 주소가 아님"}
 # #872 Codex: 가린 번호는 연락처 집계에도 세지 않음(등록 판정과 같은 공통 추출), 차단된 사이트는 남은 주소를 읽지 않음, 번지에 성이 있어도 동·구 칸은 보존
 masked = {**rec, "body": "Điện thoại: 0972 000000"}

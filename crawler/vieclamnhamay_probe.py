@@ -21,6 +21,7 @@ BASE = "https://vieclamnhamay.vn"
 TARGET_WORDS = ("hyc", "johan", "unilever", "spang")
 REGION_WORDS = ("bac-ninh", "bac-giang", "bắc ninh", "bắc giang")
 WARN = re.compile(r"tạm khóa|bị khóa|vượt quá giới hạn|quá nhiều lượt|captcha|just a moment|access denied|cloudflare", re.I)
+from job_criteria import EMAIL_RE  # 이메일 연락처 기준은 공통 한 곳(DB 공개 게이트와 같은 모양)
 from job_quality import _PHONE_RE as PHONE, extract_phones  # 전화 읽기는 공통 한 곳(job_quality.extract_phones와 같은 규칙) — 급여 범위(8.000.000-10.000.000)를 번호로 읽던 자체 규칙을 지움
 MASKED = re.compile(r"(?<!\d)0\d{2,4}[\s.\-]?(?:[x*•]{2,}|\.{3,})", re.I)
 DEADLINE = re.compile(r"(hạn nộp|hết hạn|ngày hết hạn|hạn chót)[^<\n]{0,40}", re.I)
@@ -99,9 +100,18 @@ def pick_details(urls: list[str]) -> list[str]:
     return sorted(detailish, key=score, reverse=True)
 
 
+def site_contacts(home: str) -> set[str]:
+    """사이트 첫 화면에 이미 있는 연락처(머리·바닥의 대표·상담 번호와 이메일) = 업체 연락처가 아님. 번호는 공통 추출(extract_phones)과 같은 숫자 모양,
+    이메일은 소문자. 표시(끝 3자리)만이 아니라 등록 판정(marketplace_parse.body_contact·sites_extract.html_record 연락 줄)도 이 값을 뺀다
+    (#872 PR #1418 후속: 표시만 빼고 판정은 안 빼던 것)."""
+    tel = [re.sub(r"^84(?=\d{9,10}$)", "0", re.sub(r"\D", "", htmllib.unescape(t))) for t in re.findall(r'href="tel:([^"]+)"', home)]  # +84 → 0(본문 번호와 같은 모양)
+    text = visible_text(home)
+    return set(extract_phones(text)) | {t for t in tel if t} | {e.lower() for e in EMAIL_RE.findall(text)}
+
+
 def site_numbers(home: str) -> set[str]:
-    """사이트 첫 화면에 이미 있는 번호(머리·바닥 대표 번호) = 업체 연락처가 아님. 끝 3자리 표시 기준으로 비교."""
-    return set(contact_summary(home)["phones"]) | set(contact_summary(home)["tel_links"])
+    """site_contacts 번호의 끝 3자리 표시(진단 출력용)."""
+    return {tail3(p) for p in site_contacts(home) if "@" not in p}
 
 
 def target_urls() -> list[str]:

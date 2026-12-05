@@ -1,3 +1,8 @@
+## 2026-12-05 — #1418 후속: 통과 9건 연락처 대조·사이트 자체 연락처를 등록 판정에서도 제외 (Claude, 크롤링 세션)
+- 요청(Lee 12-05): 통과 9건 원문·추출 연락처 전수 대조, 채용 담당자·기업 대표번호·수집 사이트 번호·중개업체 구분, 모든 수집원 대표번호 오인 가능성 확인, 공통 엔진 수정, 39건 전후 검증·자동 검사.
+- 변경: vieclamnhamay_probe.site_contacts(첫 화면 번호·tel·이메일, site_numbers는 표시용), sites_extract.home_contacts·contact_text(사이트 연락처만 든 연락 줄 제외)·html_record/report/payload/render/audit 공통, marketplace_parse.body_contact(사이트 번호 제외), 정책 색인 P-CONTACT.
+- 검증 [직접 확인]: crawler 시험(환경 패키지 없는 3개 제외) 통과, 39건 화면 글 기준 전후 판정 동일(9/30).
+- 남은 문제: Việc Làm Nhà Máy 기업 대표번호 인정·CareerLink 상담원 번호 처리(대표 결정), LF 단건 저장(대표 실행).
 ## 2026-12-05 — 크롤링 공통 규정: 핵심 정보 사전 검사를 위치 확인·AI·등록 전 한 곳에서 (Claude, 크롤링 세션)
 - 요청(Lee 12-05, #872 댓글 7438323406): 신규·정기·시험 경로 같은 규정, 연락처·마감 등 핵심정보 우선 검사, 적합 공고만 상세·AI·위치·등록으로, 연락처 없으면 기존 보류, 실적 제외, 공통 엔진 재사용, 자동 검사로 강제, 39건 원본 검증.
 - 변경: job_criteria(has_contact·core_hold_reason), ingest_gateway(새 공고 마감→연락처 판정 뒤에만 위치 확인·등록, NoContact, retry_held 연락처 없으면 review), crawl_topcv(두 빌더 위치 조회 전 판정·수집 요약), crawl_facebook·marketplace_parse·payload_save 연락처 판정을 공통 함수로, source_fields no_contact 규칙 코드, 정책 색인 P-CONTACT-HOLD.
@@ -43,7 +48,3 @@
 - 변경: migration `20261203130000_brand_apply_logo_to_jobs`(`job_brands.apply_logo_to_jobs`, 기존 domain 브랜드 true=표시 보존·새 브랜드 기본 false) + `brandLogo.usesLogoOnJobs` 한 곳(웹·앱·서버 로고 찾기·검사표 공통) + 공급 경로 select 3곳 + 관리자 읽기 전용 칸, `data/brand-candidates.json`(78건: 등록 18·후보 52·보류 26)·`scripts/ops/brand-candidates.mjs`(+시험, pr-checks.yml 한 줄), 설계 `docs/design/brand-hall-expansion.md` v2.
 - 검증 [직접 확인]: tsc, build, `npm test` 177/177, `brand-candidates.test.mjs`, 폐기용 PostgreSQL `check-postgres-migrations.sh`(적용 전 칸 없음 확인→UPDATE 8→local·production_check 통과, 공개 상태·위치 변화 없음).
 - 후속(Lee 12-04 27업종 목록 수신): migration `20261203140000_brand_industry`(`job_brands.industry`, 27개 값 CHECK·기존 브랜드는 기존 분류와 같은 값=재분류 0, category 허용 목록 불변) + `src/data/brandIndustries.ts`(번호·ID·화면 분류 한 곳) + 후보 96건 업종 배정·`brand-candidates.mjs` 업종 규칙(제한=은행·금융, 화면 분류 없는 20업종·유아용품은 보류, 그 외 후보 52건은 진행). 검증 [직접 확인]: tsc, brand-candidates.test.mjs, 폐기용 PostgreSQL migration 검사 2건 통과. 남은 것: 보류 업종의 화면 묶음 방식 대표 결정(#1384).
-## 2026-12-04 — #1031 01·03 운영 실증 결과와 일회용 정리 보강 (Claude, 앱 세션)
-- 요청: #1370 병합 뒤 운영 E2E·V3 대조 실행. 결과 [직접 확인] run 47085917154: 신규 기기 이력서 동기화 4건·마법사 비공개 제출 5건(지도 핀 poster_pin 1줄 포함)·노출 감시 전부 통과, 단 **정리 단계가 'location source: use the canonical writer'로 실패해 일회용 계정 2·공고 2가 비공개 상태로 잔존**(위치 원본 직접 삭제가 가드에 막힘).
-- 변경: `scripts/ops/e2e-cleanup.mjs` — 위치 원본은 직접 지우지 않고 공고 삭제의 연쇄 삭제에 맡김(가드가 허용하는 유일한 삭제 경로). `supabase/tests/e2e_test_data_cleanup.concurrent.mjs`에 작성자 핀 행 사례 추가(수정 전 같은 오류로 실패 재현 → 수정 후 통과). `app-v3-compare.mjs`는 CV 단계 버튼이 없으면 현재 화면만 대조(운영 d11 오류).
-- 결과 [직접 확인]: #1372 병합 뒤 E2E 47087972177 success(잔존 0, 남은 2·2도 정리)·`step=v3` 47087977049 오류 0(13화면, 일치 5·차이 8). 남은 문제: 없음(대표 결정·Console·실기기 항목만).
