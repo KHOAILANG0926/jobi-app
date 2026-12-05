@@ -188,8 +188,11 @@ def normalize_chotot(ad: dict) -> dict:
 
 
 def body_contact(rec: dict) -> str:
-    """고용주가 본문에 직접 적은 휴대폰 번호(첫 번째). 로그인 칸(phone·contact)은 읽지 않는다. 없으면 ''."""
-    phones = extract_phones(rec.get("body") or "")
+    """고용주가 본문에 직접 적은 휴대폰 번호(첫 번째). 로그인 칸(phone·contact)은 읽지 않는다. 없으면 ''.
+    수집 사이트 자체 번호(첫 화면 머리·바닥의 대표·상담 번호, rec['_site_contacts'] — vieclamnhamay_probe.site_contacts)는 업체 연락처가 아니라 뺀다
+    (CLAUDE.md 원본 채용사이트 연결 금지 — 사이트 번호로 지원자를 보내지 않음). 이 값이 to_ingest_job의 employer_phone과 route_job 연락처 판정에 같이 쓰인다."""
+    site = set(rec.get("_site_contacts") or ())
+    phones = [p for p in extract_phones(rec.get("body") or "") if p not in site]
     return phones[0] if phones else ""
 
 

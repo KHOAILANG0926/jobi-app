@@ -25,6 +25,7 @@ import marketplace_parse as mp
 import sites_probe as sp
 import source_fields as sf
 import vieclamnhamay_probe as v
+from job_criteria import EMAIL_RE
 from job_quality import ascii_key, extract_phones, guess_province_from_text
 
 TOTAL_DETAILS = 20
@@ -132,13 +133,33 @@ def _salary(jp: dict) -> str:
     return " ".join(x for x in (amount, str(b.get("currency") or ""), str(val.get("unitText") or "")) if x and x != "None").strip()
 
 
-def contact_text(text: str) -> str:
-    """화면 글에서 연락 줄 묶음(‘Liên hệ’ 뒤 200자). 본문(description)에 연락처가 따로 빠진 사이트용 — 등록 입구가 본문 번호를 읽게."""
-    m = CONTACT_BLOCK.search(text)
-    return text[m.start():m.start() + 200] if m else ""
+def contact_text(text: str, site: set[str] | frozenset = frozenset()) -> str:
+    """화면 글에서 연락 줄 묶음(‘Liên hệ’ 뒤 200자). 본문(description)에 연락처가 따로 빠진 사이트용 — 등록 입구가 본문 번호를 읽게.
+    사이트 자체 연락처(site = vieclamnhamay_probe.site_contacts(첫 화면))만 든 묶음(머리·바닥 'Liên hệ: 사이트 번호')은 업체 연락처가 아니라 붙이지 않는다."""
+    for m in CONTACT_BLOCK.finditer(text):
+        block = text[m.start():m.start() + 200]
+        own = {p for p in extract_phones(block)} | {e.lower() for e in EMAIL_RE.findall(block)}
+        if not site or not own or own - set(site):
+            return block
+    return ""
 
 
-def html_record(num: int, name: str, url: str, page: str) -> dict | None:
+_HOME_CONTACTS: dict[str, set[str]] = {}
+
+
+def home_contacts(base: str, fetch) -> set[str]:
+    """수집 사이트 첫 화면의 자체 연락처(site_contacts) — 정기 추출(run_html)·브라우저 추출·단건 payload·원문 대조가 같은 값으로 빼게 한 곳.
+    실행 안에서 사이트마다 한 번만 연다. 첫 화면을 못 열면 빈 값(빼지 않음 — 막지 않고 판정은 공통 기준 그대로)."""
+    if base not in _HOME_CONTACTS:
+        try:
+            st, home = fetch(base + "/")
+        except Exception:  # noqa: BLE001 — 첫 화면 실패가 상세 읽기를 막지 않음
+            st, home = 0, ""
+        _HOME_CONTACTS[base] = v.site_contacts(home) if st == 200 and not v.blocked(st, home) else set()
+    return _HOME_CONTACTS[base]
+
+
+def html_record(num: int, name: str, url: str, page: str, site: set[str] | frozenset = frozenset()) -> dict | None:
     """공고 페이지 = 공개 구조 자료 JobPosting이 있는 페이지. 이 사이트들의 실제 공고는 모두 JobPosting을 싣고(#1358 실행: 17건 중 공고 14건 전부),
     없던 페이지는 회사 소개·기사(Việc Làm Nhà Máy 회사 페이지, Timviec365 회사 페이지, CareerViet 기사)였다 → 공고로 세지 않음(None)."""
     jp = job_posting(page)
@@ -148,7 +169,8 @@ def html_record(num: int, name: str, url: str, page: str) -> dict | None:
     org = jp.get("hiringOrganization")
     company = htmllib.unescape(str((org.get("name") if isinstance(org, dict) else str(org or "")) or "")).strip()
     desc = strip_html(str(jp.get("description") or "")) or text[:4000]
-    body = desc + ("\n" + contact_text(text) if contact_text(text) and contact_text(text) not in desc else "")
+    contact = contact_text(text, site)
+    body = desc + ("\n" + contact if contact and contact not in desc else "")
     title = str(jp.get("title") or "") or v.contact_summary(page)["title"]
     return {
         "source": f"site{num}", "source_id": re.sub(r"\W+", "-", urllib.parse.urlparse(url).path).strip("-")[-60:], "source_url": url,
@@ -158,7 +180,7 @@ def html_record(num: int, name: str, url: str, page: str) -> dict | None:
         "_hours": str(jp.get("workHours") or "") or label_value(HOURS, desc, text),
         "_deadline": site_date(jp.get("validThrough")) or label_value(DEADLINE, desc, text),
         "_employment": str(jp.get("employmentType") or ""), "_quantity": label_value(QUANTITY, desc, text),
-        "_jsonld": bool(jp), "_text": text,
+        "_jsonld": bool(jp), "_text": text, "_site_contacts": sorted(site),
     }
 
 
@@ -221,11 +243,12 @@ def market_record(rec: dict) -> dict:
 
 
 def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
-    """한 줄 요약 + 업체 연락처 여부. 연락처 = 본문·연락 줄의 번호에서 사이트 대표 번호를 뺀 것(끝 3자리)."""
-    job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
+    """한 줄 요약 + 업체 연락처 여부. 연락처 = 본문·연락 줄의 번호에서 사이트 자체 연락처(site_contacts)를 뺀 것 — 등록 판정(body_contact)과 같은 값."""
+    rec = {**rec, "_site_contacts": sorted(set(rec.get("_site_contacts") or ()) | set(site))}
+    job = mp.to_ingest_job(rec)
     route, why = mp.route_job(rec)
     COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
-    phones = sorted({v.tail3(p) for p in extract_phones(rec.get("body") or "")} - site)  # 공통 추출(가린 번호 000000 제외, 등록 판정과 같은 값)
+    phones = sorted({v.tail3(p) for p in extract_phones(rec.get("body") or "") if p not in rec["_site_contacts"]})  # 공통 추출(가린 번호 000000 제외, 등록 판정과 같은 값)
     route = mp.route_job(rec)[0]
     employment = job.get("employment_type") or ""  # 사이트 칸이 직종(예: 'Bếp')이면 고용형태가 아님 — 등록 입구에 넘어가는 값만 표시
     missing = [label for label, val in (("급여", rec.get("salary_text")), ("근무시간", rec["_hours"]), ("고용형태", employment),
@@ -250,7 +273,7 @@ def run_html(num: int, budget: int) -> list[tuple[str, bool]]:
     s, home = v.get(base + "/")
     if v.blocked(s, home) or s != 200:
         raise RuntimeError(f"첫 화면 접근 제한·실패({v.blocked(s, home) or s})")
-    site = v.site_numbers(home)
+    site = _HOME_CONTACTS.setdefault(base, v.site_contacts(home))
     urls = v.links(home, base)
     if lst:
         time.sleep(random.uniform(2, 4))
@@ -288,7 +311,7 @@ def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> 
         if v.blocked(st, pg):
             out.append((f"   · [{num}] 상세 접근 제한({st}) — 멈춤", False))
             break
-        rec = html_record(num, name, u, pg) if st == 200 else None
+        rec = html_record(num, name, u, pg, site) if st == 200 else None
         if rec:
             out.append(report(num, rec, site))
         else:
@@ -373,13 +396,14 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
                 r = pg.goto(u, wait_until="networkidle", timeout=45000)
                 return (r.status if r else 0), pg.content()
 
+            site = home_contacts(base, fetch)
             st, page = fetch(lst)
             if v.blocked(st, page) or st != 200:
                 raise RuntimeError(f"목록 접근 제한·실패({v.blocked(st, page) or st})")
             det = detail_urls([u for u in v.links(page, base) if re.search(pattern, u)])
             if not det:
                 return [(f"   · [{num}] 그린 목록 화면에서도 공고 링크 0 (화면 링크 {len(v.links(page, base))}개)", False)]
-            return read_details(num, name, fresh(det)[:budget], set(), fetch)
+            return read_details(num, name, fresh(det)[:budget], site, fetch)
         finally:
             b.close()
 
@@ -425,17 +449,18 @@ def payload(url: str) -> int:
     if num is None:
         print(f"::error::알려진 수집원 주소가 아님: {host}")
         return 1
+    site = home_contacts(HTML_SITES[num][1], v.get)
     st, pg = v.get(url)
     if v.blocked(st, pg) or st != 200:
         print(f"::error::상세 접근 실패·제한({v.blocked(st, pg) or st})")
         return 1
-    rec = html_record(num, HTML_SITES[num][0], url, pg)
+    rec = html_record(num, HTML_SITES[num][0], url, pg, site)
     if not rec:
         print("::error::공고 아님(JobPosting 없음)")
         return 1
-    line, _ = report(num, rec, v.site_numbers(pg))
+    line, _ = report(num, rec, site)
     print(line)
-    job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
+    job = mp.to_ingest_job(rec)
     out = os.environ.get("PAYLOAD_OUT", "")
     if out:  # A안(Lee 2026-12-03): 등록 입구 값 1건을 실행 보관 결과로 — 저장은 GitHub 서버의 payload_save.py가(VPS에는 열쇠 없음)
         with open(out, "w", encoding="utf-8") as f:
@@ -471,19 +496,21 @@ def audit_one(url: str, render_fetch=None) -> dict:
     elif num in RENDER_SITES or num in HTML_SITES:
         st, pg = (render_fetch or (lambda u: v.get(u)))(url) if num in RENDER_SITES else v.get(url)
         out.update(status=st, blocked=v.blocked(st, pg), raw=job_posting(pg) if st == 200 else {}, text=v.visible_text(pg)[:20000] if st == 200 else "")
-        rec = html_record(num, NAMES[num], url, pg) if st == 200 and not v.blocked(st, pg) else None
+        base = {**HTML_SITES, **RENDER_SITES}[num][1]
+        site = home_contacts(base, render_fetch or (lambda u: v.get(u))) if num in RENDER_SITES else home_contacts(base, v.get)
+        rec = html_record(num, NAMES[num], url, pg, site) if st == 200 and not v.blocked(st, pg) else None
     else:
         return {**out, "error": "알려진 수집원 주소가 아님"}
     if rec:
         out["record"] = {k: val for k, val in rec.items() if k != "_text"}
-        out["job"] = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
+        out["job"] = mp.to_ingest_job(rec)
         out["route"] = list(mp.route_job(rec))
     return out
 
 
 def audit(urls: list[str]) -> int:
     urls = urls[:AUDIT_MAX]
-    v._count, v.MAX_REQUESTS = 0, AUDIT_MAX + 2
+    v._count, v.MAX_REQUESTS = 0, AUDIT_MAX + 2 + len(HTML_SITES) + len(RENDER_SITES)  # 사이트마다 첫 화면 1번(자체 연락처 빼기, home_contacts)
     rows, render = [], [u for u in urls if urllib.parse.urlparse(u).netloc.removeprefix("www.") in {"careerviet.vn", "glints.com"}]
     fetch = None
     if render:

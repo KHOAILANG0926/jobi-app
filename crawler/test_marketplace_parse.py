@@ -173,6 +173,15 @@ class DedupeTest(unittest.TestCase):
             route = m.route_job(rec)[0]
             self.assertEqual(route == m.ROUTE_INGEST, job_criteria.core_hold_reason(m.to_ingest_job(rec)) is None, body)
 
+    def test_site_own_numbers_are_not_employer_contact(self):
+        # #872 PR #1418 후속: 수집 사이트 자체 번호(첫 화면 대표·상담 번호, _site_contacts)는 업체 연락처가 아니다 — 표시만 빼고 판정에는 쓰던 것(번호는 가짜)
+        rec = {"source": m.MUABAN, "source_id": "9", "title": "Công nhân", "body": "Hỗ trợ 0911 222 333", "_site_contacts": ["0911222333"]}
+        self.assertEqual((m.body_contact(rec), m.route_job(rec)), ("", (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_CONTACT)))
+        self.assertIsNone(m.to_ingest_job(rec)["employer_phone"])
+        rec["body"] += "\nTuyển dụng: 0912 345 678"
+        self.assertEqual((m.body_contact(rec), m.route_job(rec)[0]), ("0912345678", m.ROUTE_INGEST))
+        self.assertNotIn("_site_contacts", ingest_gateway.build_payload(m.to_ingest_job(rec)))  # 판정용 값은 DB로 가지 않음
+
     def test_missing_id_or_title_is_held(self):
         rec = chotot_rec("chotot_detail_ok.json")
         self.assertEqual(m.route_job({**rec, "source_id": ""}), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_SOURCE_ID))

@@ -276,7 +276,9 @@
         "crawler/job_quality.py",
         "policy/job-criteria.json",
         "supabase/migrations/20261130100000_publish_gate_email.sql",
-        "crawler/marketplace_parse.py"
+        "crawler/marketplace_parse.py",
+        "crawler/sites_extract.py",
+        "crawler/vieclamnhamay_probe.py"
       ],
       "tests": [
         "crawler/test_*",
@@ -284,7 +286,9 @@
         "crawler/test_job_quality.py",
         "src/lib/jobCriteria.test.ts",
         "supabase/tests/publish_gate_email.local.sql",
-        "crawler/test_marketplace_parse.py"
+        "crawler/test_marketplace_parse.py",
+        "crawler/test_sites_extract.py",
+        "crawler/test_vieclamnhamay_probe.py"
       ],
       "guarded": [
         "crawler/job_quality.py",
@@ -301,7 +305,8 @@
         "연락처",
         "Zalo",
         "extract_phones",
-        "8자리"
+        "8자리",
+        "사이트 대표번호"
       ],
       "confirm": true
     },
