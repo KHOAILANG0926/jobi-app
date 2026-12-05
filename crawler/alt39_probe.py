@@ -22,9 +22,11 @@ from job_quality import ascii_key
 SEP2 = r"(?:[.\-]\s?|\s)?"
 PHONE = re.compile(rf"(?<!\d)(0[35789](?:{SEP2}\d){{8}}|02[2-9](?:{SEP2}\d){{8}})(?![\s.\-]?\d)")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-SOCIAL = re.compile(r"facebook|zalo|youtube|tiktok|linkedin|instagram|twitter|google|apple|gstatic|cloudflare|schema\.org|w3\.org", re.I)
+SOCIAL = re.compile(r"online\.gov\.vn|dmca|facebook|zalo|youtube|tiktok|linkedin|instagram|twitter|google|apple|gstatic|cloudflare|schema\.org|w3\.org", re.I)
 PROFILE = re.compile(r"/(?:nha-tuyen-dung|cong-ty|viec-lam-cua|company|employer|ntd)/", re.I)
 stopped: set[str] = set()
+site_nums: dict[str, set] = {}
+render = None  # careerviet·glints: 기존 audit와 같은 받아 둔 크로미움
 
 
 def tail(p: str) -> str:
@@ -43,6 +45,29 @@ def fetch(url: str) -> tuple[int, str]:
         return -2, ""
     time.sleep(random.uniform(2, 4))
     s, page = v.get(url)
+    if v.blocked(s, page):
+        stopped.add(host)
+    return s, page
+
+
+def rfetch(url: str) -> tuple[int, str]:
+    global render
+    host = urllib.parse.urlparse(url).netloc.removeprefix("www.")
+    if host in stopped:
+        return -2, ""
+    if render is None:
+        from playwright.sync_api import sync_playwright
+        from sites_extract import installed_chromium
+        p = sync_playwright().start()
+        try:
+            b = p.chromium.launch()
+        except Exception:  # noqa: BLE001
+            b = p.chromium.launch(executable_path=installed_chromium())
+        render = b.new_page(user_agent=v.UA, locale="vi-VN")
+    time.sleep(random.uniform(2, 4))
+    v._count += 1
+    r = render.goto(url, wait_until="networkidle", timeout=45000)
+    s, page = (r.status if r else 0), render.content()
     if v.blocked(s, page):
         stopped.add(host)
     return s, page
@@ -72,7 +97,10 @@ def ext_sites(page: str, own_host: str) -> list[str]:
 def job(url: str) -> dict:
     host = urllib.parse.urlparse(url).netloc.removeprefix("www.")
     row = {"url": url, "host": host}
-    s, page = fetch(url)
+    if host not in site_nums:
+        hs, hp = fetch(f"https://{urllib.parse.urlparse(url).netloc}/")
+        site_nums[host] = set(contacts(v.visible_text(hp))["phones"]) if hs == 200 else set()
+    s, page = fetch(url) if host not in ("careerviet.vn", "glints.com") else rfetch(url)
     row["job_status"] = s
     if s != 200 or v.blocked(s, page):
         row["stop"] = v.blocked(s, page) or str(s)
@@ -89,14 +117,21 @@ def job(url: str) -> dict:
         lab = ascii_key(re.sub(r"<[^>]+>", " ", label))
         if urllib.parse.urlparse(u).netloc.removeprefix("www.") == host and PROFILE.search(u) and company and lab and lab == ascii_key(company):
             cands.append(u)
-    prof = next((c for c in cands if urllib.parse.urlparse(c).netloc.removeprefix("www.") == host and c != url), "")
+    words = [w for w in ascii_key(company).split() if w not in {"cong", "ty", "tnhh", "co", "phan", "cp", "mot", "thanh", "vien", "viet", "nam", "chuoi", "cua", "hang"}]
+    for href in re.findall(r"""href=["']([^"'#]+)["']""", page):
+        u = urllib.parse.urljoin(url, href)
+        slug = ascii_key(urllib.parse.urlparse(u).path.replace("-", " "))
+        if urllib.parse.urlparse(u).netloc.removeprefix("www.") == host and PROFILE.search(u) and words and all(w in slug for w in words[:2]):
+            cands.append(u)
+    prof = next((c for c in cands if urllib.parse.urlparse(c).netloc.removeprefix("www.") == host and c != url and urllib.parse.urlparse(c).path not in ("", "/")), "")
     row["profile"] = bool(prof)
     sites = [c for c in cands if urllib.parse.urlparse(c).netloc.removeprefix("www.") != host]
     if prof:
-        s2, p2 = fetch(prof)
+        s2, p2 = fetch(prof) if host not in ("careerviet.vn", "glints.com") else rfetch(prof)
         row["profile_status"] = s2
         if s2 == 200 and not v.blocked(s2, p2):
-            row["A1"] = contacts(v.visible_text(p2))
+            c1 = contacts(v.visible_text(p2))
+            row["A1"] = {**c1, "phones": [p for p in c1["phones"] if p not in site_nums.get(host, set())], "site_numbers_removed": sorted(site_nums.get(host, set()))}
             sites += ext_sites(p2, host)
     if sites:
         home = sites[0]
@@ -116,9 +151,16 @@ def job(url: str) -> dict:
     return row
 
 
+REGISTRIES = ["https://masothue.com/Search/?q={q}&type=auto", "https://thongtindoanhnghiep.co/tim-kiem?kwd={q}", "https://hsctvn.com/search?key={q}"]
+
+
 def registry(name: str) -> dict:
     row = {"query": name}
-    s, page = fetch("https://masothue.com/Search/?q=" + urllib.parse.quote(name) + "&type=auto")
+    url = next((r.format(q=urllib.parse.quote(name)) for r in REGISTRIES if urllib.parse.urlparse(r).netloc not in stopped), "")
+    if not url:
+        return {**row, "stop": "all registries blocked"}
+    row["registry"] = urllib.parse.urlparse(url).netloc
+    s, page = fetch(url)
     row["status"] = s
     if s != 200 or v.blocked(s, page):
         row["stop"] = v.blocked(s, page) or str(s)
@@ -126,9 +168,9 @@ def registry(name: str) -> dict:
     text = v.visible_text(page)
     m = re.search(r'(?is)<h1[^>]*>(.*?)</h1>', page)
     row["title"] = re.sub(r"<[^>]+>|\s+", " ", m.group(1)).strip()[:120] if m else ""
-    first = re.search(r"""href=["'](/\d{10}(?:-\d{3})?-[^"']+)["']""", page)
+    first = re.search(r"""href=["']((?:https?://[^"']+)?/\d{10}(?:-\d{3})?-[^"']+|[^"']*/[^"']*-\d{10}(?:-\d{3})?[^"']*)["']""", page)
     if first and "Mã số thuế" not in text[:3000]:
-        s2, p2 = fetch(urllib.parse.urljoin("https://masothue.com", first.group(1)))
+        s2, p2 = fetch(urllib.parse.urljoin(url, first.group(1)))
         row["detail_status"] = s2
         if s2 == 200:
             page, text = p2, v.visible_text(p2)
