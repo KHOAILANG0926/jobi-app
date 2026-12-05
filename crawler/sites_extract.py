@@ -25,6 +25,7 @@ import marketplace_parse as mp
 import sites_probe as sp
 import source_fields as sf
 import vieclamnhamay_probe as v
+from job_quality import ascii_key, guess_province_from_text
 
 TOTAL_DETAILS = 20
 
@@ -57,13 +58,13 @@ LABELS = {
 HOURS = re.compile(r"(?:thời gian làm việc|giờ làm việc|ca làm việc)\s*[:\-]?\s*([^\n]{3,80})", re.I)
 QUANTITY = re.compile(r"(?:số lượng(?: tuyển)?|cần tuyển)\s*[:\-]?\s*(\d{1,4})", re.I)
 DEADLINE = re.compile(r"(?:hạn nộp(?: hồ sơ)?|hết hạn|ngày hết hạn)\s*[:\-]?\s*([^\n]{3,40})", re.I)
-CONTACT_BLOCK = re.compile(r"(?:thông tin liên hệ|tên liên hệ|liên hệ)\s*[:\-]?", re.I)
+# 연락 줄 = 이름표가 붙은 연락 묶음만(정보·이름·담당자 칸, 'Liên hệ:' 또는 'Liên hệ' 바로 뒤 번호·Zalo). 맨 'Liên hệ' 낱말은 사이트 메뉴·바닥글
+# ('Liên hệ Hỏi đáp Rao vặt…' Hoteljob·'Liên hệ Đăng bài' Ybox·'Liên Hệ VIỆC LÀM THEO VỊ TRÍ' CareerViet)이나 문장('sẽ liên hệ lại bạn' Việc Làm Nhà Máy)이라
+# 본문에 붙이면 사이트 글이 공고 원문으로 들어간다(#872 기존 39건 대조, 재추출 47470361730·47470570246).
+CONTACT_BLOCK = re.compile(r"(?:thông tin liên hệ|tên liên hệ|người liên hệ)\s*[:\-]?|liên hệ\s*:|liên hệ(?=\s*(?:qua\s+)?(?:sđt|sdt|zalo|hotline|điện thoại|\+?\d))", re.I)
 
 
-def strip_html(s: str) -> str:
-    s = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</div>", "\n", s or "")
-    s = re.sub(r"<[^>]+>", " ", s)
-    return "\n".join(" ".join(x.split()) for x in htmllib.unescape(s).split("\n") if x.strip())
+strip_html = mp.strip_html  # HTML 글 → 줄 글(Muaban 본문과 같은 함수)
 
 
 def job_posting(page: str) -> dict:
@@ -87,15 +88,26 @@ def job_posting(page: str) -> dict:
 
 
 def _addr(jp: dict) -> str:
+    """사이트 근무지 칸(JobLocation.address). 번지 칸(streetAddress)에 이미 성 이름이 있으면 그 칸이 온전한 주소라 지역 칸을 붙이지 않는다 —
+    붙이면 같은 이름이 겹치거나('…Hà Nội, Hà Nội, Quận Hoàng Mai' CareerViet·'…TP.HCM, Phường 17, …' Vieclam.net) 사이트 지역 칸의 다른 성이 섞인다
+    ('…Huyện Mê Linh, Thành phố Hà Nội, …, Bắc Ninh, Bắc Ninh' Việc Làm Nhà Máy). 성 이름이 없을 때만 지역 칸을 순서대로(동·구 → 성) 붙이되 이미 있는 이름은 뺀다
+    (#872 기존 39건 대조). 줄바꿈은 한 칸 띄움으로. 값은 사이트 칸 글자 그대로 — 고치거나 추정하지 않는다."""
     locs = jp.get("jobLocation") or []
     locs = locs if isinstance(locs, list) else [locs]
     out = []
     for loc in locs:
         a = (loc or {}).get("address") if isinstance(loc, dict) else None
         if isinstance(a, dict):
-            s = ", ".join(str(a.get(k)).strip() for k in ("streetAddress", "addressLocality", "addressRegion") if a.get(k))
+            street = mp.normalize_whitespace(a.get("streetAddress"))
+            parts = [street] if street else []
+            if not (street and guess_province_from_text(street)):
+                for k in ("addressLocality", "addressRegion"):
+                    val = mp.normalize_whitespace(a.get(k))
+                    if val and ascii_key(val) not in {ascii_key(x) for x in ", ".join(parts).split(",")}:  # 같은 칸 이름만 뺌('KCN Quế Võ' 뒤 'Quế Võ'는 둠)
+                        parts.append(val)
+            s = ", ".join(parts)
         else:
-            s = str(a or "").strip()
+            s = mp.normalize_whitespace(a)
         if s and s not in out:
             out.append(s)
     return " | ".join(out)
@@ -171,7 +183,7 @@ SITE_EMPLOYMENT = {"FULL_TIME": "full_time", "PART_TIME": "part_time"}
 def site_employment(value) -> str | None:
     """사이트 구조 칸 employmentType이 한 종류(정규직·시간제)일 때만 DB 값으로. 여러 종류·그 밖(계약·인턴 등)은 None — 고르지 않는다."""
     vals = value if isinstance(value, list) else [value]
-    kinds = {SITE_EMPLOYMENT.get(str(x or "").strip().upper()) for x in vals if x}
+    kinds = {SITE_EMPLOYMENT.get(str(x or "").strip().strip('"\'').upper()) for x in vals if x}  # CareerViet은 값에 따옴표를 붙여 실음('"FULL_TIME"')
     return next(iter(kinds)) if len(kinds) == 1 and None not in kinds else None
 
 
@@ -238,10 +250,22 @@ def run_html(num: int, budget: int) -> list[tuple[str, bool]]:
             raise RuntimeError(f"목록 접근 제한({s2})")
         listed = v.links(pg, base)
         urls = listed + [u for u in urls if u not in listed]
-    det = sp.detail_links(urls)
+    det = detail_urls(sp.detail_links(urls))
     if num == 18:
         det = [u for u in det if "/tuyen-dung/" in u]
     return read_details(num, name, fresh(det)[:budget], site, lambda u: v.get(u))
+
+
+def detail_urls(urls: list[str]) -> list[str]:
+    """상세 주소에서 추적용 물음표 뒤(?utm…·traceInfo=…)와 # 뒤를 뗀다 — 이 사이트들의 공고 번호는 경로에 있어, 떼지 않으면 같은 공고가 열 때마다 다른
+    주소가 되어 '이미 본 공고'(상태 파일)를 지나 다시 새 공고로 잡힌다(Glints 같은 공고가 실행 47109906414·47111570996에 두 번, #872 39건 대조)."""
+    out = []
+    for u in urls:
+        p = urllib.parse.urlparse(u)
+        clean = urllib.parse.urlunparse(p._replace(query="", fragment=""))
+        if clean not in out:
+            out.append(clean)
+    return out
 
 
 def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> list[tuple[str, bool]]:
@@ -343,7 +367,7 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
             st, page = fetch(lst)
             if v.blocked(st, page) or st != 200:
                 raise RuntimeError(f"목록 접근 제한·실패({v.blocked(st, page) or st})")
-            det = [u for u in v.links(page, base) if re.search(pattern, u)]
+            det = detail_urls([u for u in v.links(page, base) if re.search(pattern, u)])
             if not det:
                 return [(f"   · [{num}] 그린 목록 화면에서도 공고 링크 0 (화면 링크 {len(v.links(page, base))}개)", False)]
             return read_details(num, name, fresh(det)[:budget], set(), fetch)

@@ -83,6 +83,8 @@ eq(n('Xin chào các bạn!\nGenz Coffee mở đợt tuyển dụng nhân sự t
 eq(n('Thông tin việc làm tại Bắc Giang\nHiện có nhu cầu tuyển công nhân sản xuất tại KCN Quang Châu và Vân Trung.'), '', '#633 "Hiện có nhu cầu" is not a name')
 eq(n('KHVATEC – DO NHA, QUẾ VÕ 1\n HỖ TRỢ LƯƠNG NGÀY, LƯƠNG TUẦN\n Công việc: Lắp ráp linh kiện điện thoại'), 'KHVATEC', '#633 one-word brand before dash')
 eq(n('COFFEE - MỘC\nTuyển nhân viên phục vụ'), 'COFFEE - MỘC', '#668 Codex: dash prefix rejected → keep whole first line')
+eq(n('Cty JMT QV2 vẫn liên tục tuyển full nam nữ\n14 - 18 triệu/tháng\nHuyện Quế Võ, Bắc Ninh'), 'Cty JMT QV2', '#872 adverbs before tuyển are not part of the name')
+eq(n('🔥 JOLLIBEE BẮC NINH TUYỂN DỤNG FULL-TIME 🔥\n8 - 10 triệu/tháng\n📍 Làm việc tại các cửa hàng ăn nhanh tại Bắc Ninh'), 'JOLLIBEE BẮC NINH', '#872 "các cửa hàng ăn nhanh" is a business description, not a name')
 eq(n('ĐỢT TUYỂN DỤNG NHÂN VIÊN TẠI JOLLIBEE TRẦN HƯNG ĐẠO TỚI ĐÂY\nDo nhu cầu kinh doanh, Cửa hàng Jollibee 393 Trần Hưng Đạo tuyển dụng nhân viên part time:'), 'Cửa hàng Jollibee', '#633 house number after shop name is address')
 eq(n('TRƯỜNG CHINH -- HẢI DƯƠNG CŨ\nTuyển nhân viên'), '', '#633 two-word street before dash is not a brand')
 // #633 2026-11-10 저장 실행 42779175427: 대괄호 안 업체 이름 / 'CÔNG TY MÌNH'(자기 회사를 부르는 말)

@@ -15,6 +15,9 @@ assert p.pick_details(urls)[0].endswith("hyc-bac-ninh-456"), p.pick_details(urls
 assert "gioi-thieu" not in " ".join(p.pick_details(urls))
 home = '<header><a href="tel:1900123330">Hotline 1900 123 330</a></header>'
 assert p.site_numbers(home) == {"…330"}, p.site_numbers(home)
+robot = '<nav><a href="/viec-lam">Việc làm</a></nav><p>Xác nhận bạn không phải robot</p>'
+assert p.blocked(200, robot) == "Xác nhận bạn không phải robot", p.blocked(200, robot)  # 메뉴 링크가 있어도 로봇 확인 화면은 차단(#872)
+assert p.blocked(200, open_page) == "", p.blocked(200, open_page)
 import os
 os.environ["PROBE_URLS"] = "https://vieclamnhamay.vn/viec-lam/252950-nhan-vien-co-dien, https://evil.example/x https://vieclamnhamay.vn/viec-lam/253149-nhan-vien-nang-ha-khuon"
 assert p.target_urls() == ["https://vieclamnhamay.vn/viec-lam/252950-nhan-vien-co-dien", "https://vieclamnhamay.vn/viec-lam/253149-nhan-vien-nang-ha-khuon"], p.target_urls()

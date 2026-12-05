@@ -43,9 +43,17 @@ def get(url: str) -> tuple[int, str]:
         return 0, f"{type(e).__name__}: {e}"
 
 
+# 로봇 확인 화면은 사이트 메뉴(링크)를 그대로 둔 채 본문만 바꿔 앞의 '링크 있으면 정상' 판정을 지난다 — CareerLink가 연속 열람 뒤 200으로
+# 'Xác nhận bạn không phải robot'만 보여 준 사례(#872 재추출 47470361730·47470570246). 이 문구는 위치와 링크에 상관없이 차단(그 곳은 멈춤, 우회 안 함).
+ROBOT_CHECK = re.compile(r"xác nhận bạn không phải (?:là )?robot|i['’]?m not a robot|verify you are human", re.I)
+
+
 def blocked(status: int, text: str) -> str:
     if status in (403, 429, 503):
         return str(status)
+    r = ROBOT_CHECK.search(text or "")
+    if r:
+        return r.group(0)
     m = WARN.search(text[:5000])
     return m.group(0) if m and "<a " not in text[:20000] else ""
 

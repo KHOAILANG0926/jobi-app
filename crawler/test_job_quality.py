@@ -1246,6 +1246,9 @@ def test_extract_phones_only_real_vietnam_mobile_numbers() -> None:
     assert extract_phones("(Mr Nam) 024 3825 1234") == ["02438251234"]
     for bad in ("02111111111", "0211111111", "0901234567890", "Lương 15.000.000 - 20.000.000"):
         assert extract_phones(bad) == [], bad
+    # 0으로 가린 화면 값(#872 기존 39건 재추출 47470570246, Việc Làm Nhà Máy 'Điện thoại: 0972 000000')은 번호가 아니다 — 가짜 연락처로 등록되지 않게
+    assert extract_phones("Người liên hệ: Ms Nguyệt Email: hr@t 000000000000 Điện thoại: 0972 000000") == []
+    assert extract_phones("0354 000000 / 0912 345 678") == ["0912345678"] and extract_phones("0912 300 000") == ["0912300000"]
 
 
 def test_deadline_day_is_open_like_the_screen_and_db() -> None:
