@@ -25,6 +25,7 @@ import marketplace_parse as mp
 import sites_probe as sp
 import source_fields as sf
 import vieclamnhamay_probe as v
+from job_quality import ascii_key, extract_phones, guess_province_from_text
 
 TOTAL_DETAILS = 20
 
@@ -57,13 +58,13 @@ LABELS = {
 HOURS = re.compile(r"(?:thời gian làm việc|giờ làm việc|ca làm việc)\s*[:\-]?\s*([^\n]{3,80})", re.I)
 QUANTITY = re.compile(r"(?:số lượng(?: tuyển)?|cần tuyển)\s*[:\-]?\s*(\d{1,4})", re.I)
 DEADLINE = re.compile(r"(?:hạn nộp(?: hồ sơ)?|hết hạn|ngày hết hạn)\s*[:\-]?\s*([^\n]{3,40})", re.I)
-CONTACT_BLOCK = re.compile(r"(?:thông tin liên hệ|tên liên hệ|liên hệ)\s*[:\-]?", re.I)
+# 연락 줄 = 이름표가 붙은 연락 묶음만(정보·이름·담당자 칸, 'Liên hệ:' 또는 'Liên hệ' 바로 뒤 번호·Zalo). 맨 'Liên hệ' 낱말은 사이트 메뉴·바닥글
+# ('Liên hệ Hỏi đáp Rao vặt…' Hoteljob·'Liên hệ Đăng bài' Ybox·'Liên Hệ VIỆC LÀM THEO VỊ TRÍ' CareerViet)이나 문장('sẽ liên hệ lại bạn' Việc Làm Nhà Máy)이라
+# 본문에 붙이면 사이트 글이 공고 원문으로 들어간다(#872 기존 39건 대조, 재추출 47470361730·47470570246).
+CONTACT_BLOCK = re.compile(r"(?:thông tin liên hệ|tên liên hệ|người liên hệ)\s*[:\-]?|liên hệ\s*:|liên hệ(?=\s*(?:qua\s+)?(?:sđt|sdt|zalo|hotline|điện thoại|\+?\d))", re.I)
 
 
-def strip_html(s: str) -> str:
-    s = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</div>", "\n", s or "")
-    s = re.sub(r"<[^>]+>", " ", s)
-    return "\n".join(" ".join(x.split()) for x in htmllib.unescape(s).split("\n") if x.strip())
+strip_html = mp.strip_html  # HTML 글 → 줄 글(Muaban 본문과 같은 함수)
 
 
 def job_posting(page: str) -> dict:
@@ -86,16 +87,36 @@ def job_posting(page: str) -> dict:
     return {}
 
 
+ADMIN_WORD = re.compile(r"^(?:quan|huyen|phuong|xa|thi xa|thi tran|tp|thanh pho|tinh)\s+")
+
+
 def _addr(jp: dict) -> str:
+    """사이트 근무지 칸(JobLocation.address). 번지 칸(streetAddress) 뒤에 지역 칸(동·구 → 성)을 순서대로 붙이되 이미 있는 이름은 뺀다
+    (행정 단위 낱말 Quận·Huyện·Phường… 차이만 있는 이름도 같은 이름 — '…Hoàng Mai, Hà Nội' 뒤 'Quận Hoàng Mai'·'Hà Nội'는 겹침, CareerViet·Vieclam.net).
+    번지 칸에 이미 성 이름이 있으면 성 이름인 지역 칸만 붙이지 않는다 — 사이트 지역 칸의 다른 성이 섞이므로
+    ('…Huyện Mê Linh, Thành phố Hà Nội' 뒤 'Bắc Ninh' Việc Làm Nhà Máy). 동·구 같은 다른 지역 칸은 그대로 붙인다('KCN Quế Võ, Bắc Ninh' 뒤 'Phương Liễu').
+    (#872 기존 39건 대조) 줄바꿈은 한 칸 띄움으로. 값은 사이트 칸 글자 그대로 — 고치거나 추정하지 않는다."""
+    def key(x: str) -> str:
+        return ADMIN_WORD.sub("", ascii_key(x).strip())
+
     locs = jp.get("jobLocation") or []
     locs = locs if isinstance(locs, list) else [locs]
     out = []
     for loc in locs:
         a = (loc or {}).get("address") if isinstance(loc, dict) else None
         if isinstance(a, dict):
-            s = ", ".join(str(a.get(k)).strip() for k in ("streetAddress", "addressLocality", "addressRegion") if a.get(k))
+            street = mp.normalize_whitespace(a.get("streetAddress"))
+            parts = [street] if street else []
+            has_province = bool(street and guess_province_from_text(street))
+            for k in ("addressLocality", "addressRegion"):
+                val = mp.normalize_whitespace(a.get(k))
+                if not val or (has_province and guess_province_from_text(val)):
+                    continue
+                if key(val) not in {key(x) for x in ", ".join(parts).split(",")}:  # 같은 칸 이름만 뺌('KCN Quế Võ' 뒤 'Quế Võ'는 둠)
+                    parts.append(val)
+            s = ", ".join(parts)
         else:
-            s = str(a or "").strip()
+            s = mp.normalize_whitespace(a)
         if s and s not in out:
             out.append(s)
     return " | ".join(out)
@@ -171,7 +192,7 @@ SITE_EMPLOYMENT = {"FULL_TIME": "full_time", "PART_TIME": "part_time"}
 def site_employment(value) -> str | None:
     """사이트 구조 칸 employmentType이 한 종류(정규직·시간제)일 때만 DB 값으로. 여러 종류·그 밖(계약·인턴 등)은 None — 고르지 않는다."""
     vals = value if isinstance(value, list) else [value]
-    kinds = {SITE_EMPLOYMENT.get(str(x or "").strip().upper()) for x in vals if x}
+    kinds = {SITE_EMPLOYMENT.get(str(x or "").strip().strip('"\'').upper()) for x in vals if x}  # CareerViet은 값에 따옴표를 붙여 실음('"FULL_TIME"')
     return next(iter(kinds)) if len(kinds) == 1 and None not in kinds else None
 
 
@@ -204,7 +225,7 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
     route, why = mp.route_job(rec)
     COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
-    phones = sorted({v.tail3(p) for p in v.PHONE.findall(rec.get("body") or "")} - site)
+    phones = sorted({v.tail3(p) for p in extract_phones(rec.get("body") or "")} - site)  # 공통 추출(가린 번호 000000 제외, 등록 판정과 같은 값)
     route = mp.route_job(rec)[0]
     employment = job.get("employment_type") or ""  # 사이트 칸이 직종(예: 'Bếp')이면 고용형태가 아님 — 등록 입구에 넘어가는 값만 표시
     missing = [label for label, val in (("급여", rec.get("salary_text")), ("근무시간", rec["_hours"]), ("고용형태", employment),
@@ -238,10 +259,22 @@ def run_html(num: int, budget: int) -> list[tuple[str, bool]]:
             raise RuntimeError(f"목록 접근 제한({s2})")
         listed = v.links(pg, base)
         urls = listed + [u for u in urls if u not in listed]
-    det = sp.detail_links(urls)
+    det = detail_urls(sp.detail_links(urls))
     if num == 18:
         det = [u for u in det if "/tuyen-dung/" in u]
     return read_details(num, name, fresh(det)[:budget], site, lambda u: v.get(u))
+
+
+def detail_urls(urls: list[str]) -> list[str]:
+    """상세 주소에서 추적용 물음표 뒤(?utm…·traceInfo=…)와 # 뒤를 뗀다 — 이 사이트들의 공고 번호는 경로에 있어, 떼지 않으면 같은 공고가 열 때마다 다른
+    주소가 되어 '이미 본 공고'(상태 파일)를 지나 다시 새 공고로 잡힌다(Glints 같은 공고가 실행 47109906414·47111570996에 두 번, #872 39건 대조)."""
+    out = []
+    for u in urls:
+        p = urllib.parse.urlparse(u)
+        clean = urllib.parse.urlunparse(p._replace(query="", fragment=""))
+        if clean not in out:
+            out.append(clean)
+    return out
 
 
 def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> list[tuple[str, bool]]:
@@ -343,7 +376,7 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
             st, page = fetch(lst)
             if v.blocked(st, page) or st != 200:
                 raise RuntimeError(f"목록 접근 제한·실패({v.blocked(st, page) or st})")
-            det = [u for u in v.links(page, base) if re.search(pattern, u)]
+            det = detail_urls([u for u in v.links(page, base) if re.search(pattern, u)])
             if not det:
                 return [(f"   · [{num}] 그린 목록 화면에서도 공고 링크 0 (화면 링크 {len(v.links(page, base))}개)", False)]
             return read_details(num, name, fresh(det)[:budget], set(), fetch)
@@ -413,12 +446,94 @@ def payload(url: str) -> int:
     return 0
 
 
+AUDIT_MAX = TOTAL_DETAILS  # 한 실행 상세 최대 20건(하루 상한과 같은 선)
+
+
+def audit_one(url: str, render_fetch=None) -> dict:
+    """원문 대조(#872 기존 39건, Lee 2026-12-05): 지정한 기존 공고 1건을 다시 읽어 원문(화면 글)·사이트 구조 자료·추출값을 그대로 남긴다.
+    새 공고 찾기·상태 파일 기록·저장 없음. 읽기 방법은 정기 추출과 같은 함수(html_record·marketplace_parse)."""
+    host = urllib.parse.urlparse(url).netloc.removeprefix("www.")
+    num = next((n for n, x in {**HTML_SITES, **RENDER_SITES}.items() if urllib.parse.urlparse(x[1]).netloc.removeprefix("www.") == host), None)
+    out: dict = {"url": url, "site": num}
+    if host == "muaban.net":
+        import muaban_probe as mb
+        st, pg = mb.get(url)
+        ad = mp.parse_muaban_detail(pg, mb.url_ad_id(url)) if st == 200 and not mb.is_blocked(st, pg) else None
+        rec = market_record(mp.normalize_muaban(ad)) if ad else None
+        out.update(status=st, raw=ad, text=v.visible_text(pg)[:20000] if st == 200 else "")
+    elif host == "vieclamtot.com":
+        import chotot_probe as ct
+        list_id = re.sub(r"\D", "", url.rsplit("/", 1)[-1])
+        st, body = ct.get(f"{ct.GATEWAY}/{list_id}")
+        ad = mp.parse_chotot_detail(body) if st == 200 else None
+        rec = market_record(mp.normalize_chotot(ad)) if ad else None
+        out.update(status=st, raw=ad)
+    elif num in RENDER_SITES or num in HTML_SITES:
+        st, pg = (render_fetch or (lambda u: v.get(u)))(url) if num in RENDER_SITES else v.get(url)
+        out.update(status=st, blocked=v.blocked(st, pg), raw=job_posting(pg) if st == 200 else {}, text=v.visible_text(pg)[:20000] if st == 200 else "")
+        rec = html_record(num, NAMES[num], url, pg) if st == 200 and not v.blocked(st, pg) else None
+    else:
+        return {**out, "error": "알려진 수집원 주소가 아님"}
+    if rec:
+        out["record"] = {k: val for k, val in rec.items() if k != "_text"}
+        out["job"] = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
+        out["route"] = list(mp.route_job(rec))
+    return out
+
+
+def audit(urls: list[str]) -> int:
+    urls = urls[:AUDIT_MAX]
+    v._count, v.MAX_REQUESTS = 0, AUDIT_MAX + 2
+    rows, render = [], [u for u in urls if urllib.parse.urlparse(u).netloc.removeprefix("www.") in {"careerviet.vn", "glints.com"}]
+    fetch = None
+    if render:
+        from playwright.sync_api import sync_playwright
+        p = sync_playwright().start()
+        try:
+            b = p.chromium.launch()
+        except Exception:  # noqa: BLE001 — run_render과 같이 받아 둔 크로미움 사용
+            b = p.chromium.launch(executable_path=installed_chromium())
+        page = b.new_page(user_agent=v.UA, locale="vi-VN")
+
+        def fetch(u: str) -> tuple[int, str]:
+            r = page.goto(u, wait_until="networkidle", timeout=45000)
+            return (r.status if r else 0), page.content()
+    try:
+        stopped: set[str] = set()  # 차단(403·429·로봇 확인)된 사이트는 남은 주소를 읽지 않는다(read_details와 같이 멈춤, 우회 안 함)
+        for u in urls:
+            host = urllib.parse.urlparse(u).netloc.removeprefix("www.")
+            if host in stopped:
+                rows.append({"url": u, "error": "같은 사이트 차단으로 읽지 않음"})
+                continue
+            time.sleep(random.uniform(2, 4))
+            try:
+                row = audit_one(u, fetch)
+                if row.get("blocked"):
+                    stopped.add(host)
+            except Exception as exc:  # noqa: BLE001 — 한 건 실패가 나머지를 막지 않음
+                row = {"url": u, "error": str(exc)[:200]}
+            rows.append(row)
+            print(f"   · [{row.get('site') or '-'}] 상태 {row.get('status')} | 추출 {'있음' if row.get('record') else '없음'} | {(row.get('record') or {}).get('title', row.get('error', ''))[:60]}")
+    finally:
+        if render:
+            b.close()
+            p.stop()
+    out = os.environ.get("PAYLOAD_OUT", "")
+    if out:  # 원문 대조 자료(저장 잡이 받아도 공고 모양이 아니라 저장되지 않음 — payload_save REQUIRED)
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump({"audit": rows}, f, ensure_ascii=False)
+    print(f"== 원문 대조 재추출 {len(rows)}건(추출 {sum(1 for r in rows if r.get('record'))}) — 저장·상태 기록 없음")
+    return 0
+
+
 SITES_SHARE = 10  # 정기 운영 때 새 수집원 묶음의 하루 몫(전체 20건 중) — vieclam24h가 나머지. 대표 결정으로 바꿈(#1173)
 
 
 def main(raw: str = "") -> int:
     if raw.strip().startswith("payload"):
         return payload(raw.strip()[7:].strip())
+    if raw.strip().startswith("audit"):  # 기존 공고 원문 대조(지정 주소만, 쉼표·공백 구분)
+        return audit([u for u in re.split(r"[\s,]+", raw.strip()[5:]) if u.startswith("http")])
     limit = TOTAL_DETAILS
     if raw.strip().startswith("seen"):  # 정기 운영 모드: 이미 본 공고 거르기 + 수집원 전체 합산 하루 상한(상태 파일)
         import seen_state

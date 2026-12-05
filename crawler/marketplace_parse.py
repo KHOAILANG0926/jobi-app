@@ -13,9 +13,11 @@
 """
 from __future__ import annotations
 
+import html as htmllib
 import json
 import re
 
+from job_criteria import has_email_contact
 from job_quality import ascii_key, extract_phones, normalize_whitespace
 from source_fields import source_fields
 
@@ -113,6 +115,24 @@ def parse_chotot_detail(body: str) -> dict | None:
 
 # ---------- 정규화(공통 칸) ----------
 
+def strip_html(s: str) -> str:
+    """HTML 글 → 줄 글(줄 나눔 태그는 줄바꿈, 그 밖 태그는 지움, 글자 참조는 풂, 빈 줄 뺌). 글자 내용은 바꾸지 않는다."""
+    s = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</div>", "\n", s or "")
+    s = re.sub(r"<[^>]+>", " ", s)
+    return "\n".join(" ".join(x.split()) for x in htmllib.unescape(s).split("\n") if x.strip())
+
+
+def _param(ad: dict, label: str) -> str:
+    """Muaban 상세 화면 '기본 정보' 칸(parameters: 이름표·값) — 화면에 보이는 사이트 구조 칸."""
+    for p in ad.get("parameters") or []:
+        if isinstance(p, dict) and normalize_whitespace(p.get("label")).lower() == label.lower():
+            return normalize_whitespace(p.get("value"))
+    return ""
+
+
+MUABAN_EMPLOYMENT = {"FULL_TIME": "full_time", "PART_TIME": "part_time"}
+
+
 def _text(*values: object) -> str:
     for v in values:
         s = normalize_whitespace(v)
@@ -122,20 +142,33 @@ def _text(*values: object) -> str:
 
 
 def normalize_muaban(ad: dict) -> dict:
+    """Muaban 공고 → 공통 칸. 사이트 구조 칸(#872 기존 39건 대조, 재추출 47470361730·47470570246에서 확인한 실제 칸):
+    - 회사: 화면 '기본 정보'의 'Tên công ty'. 개인이 올린 글은 이 칸에 올린 사람 이름(contact_name과 같음)이 들어가므로 그때는 비워 두고
+      서버의 회사 이름 읽기(companyReader)에 맡긴다. 예전에 읽던 company_name·shop_name 칸은 상세 자료에 없다.
+    - 급여: price_display('14 - 18 triệu/tháng', 화면 글자). price는 숫자(최댓값)라 급여 글자가 아니다.
+    - 고용형태: job_contract_type_name(FULL_TIME·PART_TIME, 화면 'Loại hình công việc') 한 종류일 때만.
+    - 본문: HTML(<br />)이라 줄 글로 바꿈 — 태그가 공고 원문(description·source_text)에 들어가지 않게."""
     ad_id = str(ad.get("id") or "").strip()
     url = str(ad.get("url") or "")
     if url.startswith("/"):
         url = MUABAN_BASE + url
-    return {
+    company = _param(ad, "Tên công ty") or _text(ad.get("company_name"), ad.get("shop_name"))
+    if company and ascii_key(company) == ascii_key(ad.get("contact_name")):
+        company = ""
+    rec = {
         "source": MUABAN,
         "source_id": ad_id,
         "source_url": url or None,
         "title": _text(ad.get("title"), ad.get("subject")),
-        "company": _text(ad.get("company_name"), ad.get("shop_name")),
-        "salary_text": _text(ad.get("price") if isinstance(ad.get("price"), str) else ""),
+        "company": company,
+        "salary_text": _text(ad.get("price_display"), ad.get("price") if isinstance(ad.get("price"), str) else ""),
         "address": _text(ad.get("address"), ad.get("location") if isinstance(ad.get("location"), str) else ""),
-        "body": str(ad.get("body") or ad.get("description") or "").strip(),
+        "body": strip_html(str(ad.get("body") or ad.get("description") or "")),
     }
+    employment = MUABAN_EMPLOYMENT.get(str(ad.get("job_contract_type_name") or "").strip().upper())
+    if employment:
+        rec["employment_type"] = employment
+    return rec
 
 
 def normalize_chotot(ad: dict) -> dict:
@@ -146,7 +179,8 @@ def normalize_chotot(ad: dict) -> dict:
         "source_id": list_id,
         "source_url": f"{CHOTOT_BASE}/{list_id}.htm" if list_id else None,
         "title": _text(ad.get("subject")),
-        "company": _text(ad.get("company_name")),
+        # 회사 칸은 고용주가 자유롭게 적는 칸이라 둘째 줄부터 본문을 이어 적은 글이 있다('Dragonjet\n- Làm ngồi, …', 재추출 47470361730) — 첫 줄만 회사 칸
+        "company": _text(*[x for x in str(ad.get("company_name") or "").split("\n") if x.strip()][:1]),
         "salary_text": _text(ad.get("salary_text"), ad.get("price_string")),
         "address": ", ".join(p for p in (_text(x) for x in parts) if p),
         "body": str(ad.get("body") or "").strip(),
@@ -198,7 +232,9 @@ def route_job(rec: dict) -> tuple[str, str]:
     제목·식별자가 없으면 같은 공고 판정이 안 되므로 등록하지 않고 보류한다."""
     if not rec.get("source_id") or not rec.get("title"):
         return ROUTE_HOLD_REVIEW, HOLD_NO_SOURCE_ID
-    if not body_contact(rec):
+    # 연락처 = 본문 휴대폰 또는 본문 이메일 — 다른 수집기(crawl_topcv·crawl_facebook)·DB 공개 게이트와 같은 기준(CLAUDE.md 수집 소스 규칙 1, Lee 2026-11-30).
+    # 이메일만 있던 공고가 보류함으로 빠지던 판정 오류(#872 기존 39건 대조, Phú Thái Group 공고)를 같은 공통 함수로 맞춘다.
+    if not body_contact(rec) and not has_email_contact(rec.get("body")):
         return ROUTE_HOLD_REVIEW, HOLD_NO_CONTACT
     return ROUTE_INGEST, ""
 

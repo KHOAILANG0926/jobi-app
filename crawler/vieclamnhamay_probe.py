@@ -21,7 +21,7 @@ BASE = "https://vieclamnhamay.vn"
 TARGET_WORDS = ("hyc", "johan", "unilever", "spang")
 REGION_WORDS = ("bac-ninh", "bac-giang", "bắc ninh", "bắc giang")
 WARN = re.compile(r"tạm khóa|bị khóa|vượt quá giới hạn|quá nhiều lượt|captcha|just a moment|access denied|cloudflare", re.I)
-from job_quality import _PHONE_RE as PHONE  # 전화 읽기는 공통 한 곳(job_quality.extract_phones와 같은 규칙) — 급여 범위(8.000.000-10.000.000)를 번호로 읽던 자체 규칙을 지움
+from job_quality import _PHONE_RE as PHONE, extract_phones  # 전화 읽기는 공통 한 곳(job_quality.extract_phones와 같은 규칙) — 급여 범위(8.000.000-10.000.000)를 번호로 읽던 자체 규칙을 지움
 MASKED = re.compile(r"(?<!\d)0\d{2,4}[\s.\-]?(?:[x*•]{2,}|\.{3,})", re.I)
 DEADLINE = re.compile(r"(hạn nộp|hết hạn|ngày hết hạn|hạn chót)[^<\n]{0,40}", re.I)
 MAX_REQUESTS = 10
@@ -43,9 +43,17 @@ def get(url: str) -> tuple[int, str]:
         return 0, f"{type(e).__name__}: {e}"
 
 
+# 로봇 확인 화면은 사이트 메뉴(링크)를 그대로 둔 채 본문만 바꿔 앞의 '링크 있으면 정상' 판정을 지난다 — CareerLink가 연속 열람 뒤 200으로
+# 'Xác nhận bạn không phải robot'만 보여 준 사례(#872 재추출 47470361730·47470570246). 이 문구는 위치와 링크에 상관없이 차단(그 곳은 멈춤, 우회 안 함).
+ROBOT_CHECK = re.compile(r"xác nhận bạn không phải (?:là )?robot|i['’]?m not a robot|verify you are human", re.I)
+
+
 def blocked(status: int, text: str) -> str:
     if status in (403, 429, 503):
         return str(status)
+    r = ROBOT_CHECK.search(text or "")
+    if r:
+        return r.group(0)
     m = WARN.search(text[:5000])
     return m.group(0) if m and "<a " not in text[:20000] else ""
 
@@ -74,7 +82,7 @@ def contact_summary(page: str) -> dict:
     text = visible_text(page)
     tel = sorted({tail3(t) for t in re.findall(r'href="tel:([^"]+)"', page)})
     zalo = len(re.findall(r'href="https?://(?:zalo\.me|chat\.zalo\.me)/[^"]+"', page))
-    phones = sorted({tail3(p) for p in PHONE.findall(text)})
+    phones = sorted({tail3(p) for p in extract_phones(text)})  # 공통 추출(가린 번호 000000 제외)
     masked = len(MASKED.findall(text))
     dl = DEADLINE.search(text)
     title = re.search(r"(?is)<title>(.*?)</title>", page)

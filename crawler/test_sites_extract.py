@@ -71,4 +71,28 @@ assert x.selected("") == list(x.DEFAULT_ORDER) and x.selected(" 17,4") == [17, 4
 assert sum(x.BUDGET.values()) == x.TOTAL_DETAILS == 20
 assert isinstance(x.installed_chromium(), str)
 assert x.payload("https://example.com/x-123456") == 1  # 모르는 주소는 열지 않음
+# 원문 대조 재추출(#872 기존 39건): 지정 주소만 같은 읽기 함수로 다시 읽고 원문·구조 자료·추출값을 남김. 모르는 주소는 열지 않음
+_get = v.get
+v.get = lambda u: (200, PAGE)
+a = x.audit_one("https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/3700001")
+assert a["site"] == 17 and a["raw"]["title"].startswith("[Bắc Ninh]") and "Phòng Nhân Sự" in a["text"], a
+assert a["job"]["company"] == "Công Ty TNHH Mẫu Việt Nam" and a["route"] == ["ingest", ""] and "_text" not in a["record"], a
+v.get = _get
+assert x.audit_one("https://example.com/x-1") == {"url": "https://example.com/x-1", "site": None, "error": "알려진 수집원 주소가 아님"}
+# #872 Codex: 가린 번호는 연락처 집계에도 세지 않음(등록 판정과 같은 공통 추출), 차단된 사이트는 남은 주소를 읽지 않음, 번지에 성이 있어도 동·구 칸은 보존
+masked = {**rec, "body": "Điện thoại: 0972 000000"}
+assert x.report(1, masked, set())[1] is False and x.mp.route_job(masked) == ("hold_review", "no_contact")
+assert v.contact_summary("<p>Điện thoại: 0972 000000</p>")["phones"] == []
+calls = []
+_ao = x.audit_one
+x.audit_one = lambda u, f=None: calls.append(u) or {"url": u, "site": 17, "status": 403, "blocked": "403"}
+_sleep = x.time.sleep
+x.time.sleep = lambda s: None
+x.audit(["https://www.careerlink.vn/a-1", "https://www.careerlink.vn/b-2", "https://vieclamnhamay.vn/c-3"])
+assert calls == ["https://www.careerlink.vn/a-1", "https://vieclamnhamay.vn/c-3"], calls
+x.audit_one, x.time.sleep = _ao, _sleep
+addr = lambda a: x._addr({"jobLocation": [{"address": a}]})
+assert addr({"streetAddress": "KCN Quế Võ, Bắc Ninh", "addressLocality": "Phương Liễu", "addressRegion": "Bắc Ninh"}) == "KCN Quế Võ, Bắc Ninh, Phương Liễu"
+assert addr({"streetAddress": "91 Lĩnh Nam, Mai Động, Hoàng Mai, Hà Nội", "addressLocality": "Quận Hoàng Mai", "addressRegion": "Hà Nội"}) == "91 Lĩnh Nam, Mai Động, Hoàng Mai, Hà Nội"
+assert addr({"streetAddress": "Km 9, Huyện Mê Linh, Thành phố Hà Nội", "addressRegion": "Bắc Ninh"}) == "Km 9, Huyện Mê Linh, Thành phố Hà Nội"
 print("sites_extract: JSON-LD, contact block, ingest conversion, missing fields, budget passed")

@@ -118,6 +118,30 @@ class SiteFieldTest(unittest.TestCase):
         self.assertNotIn("application_deadline", m.to_ingest_job({**rec, "application_deadline": "Hạn: 10/12"}))
 
 
+class MarketSiteFieldTest(unittest.TestCase):
+    """#872 기존 39건 대조: Muaban 화면 '기본 정보' 칸·HTML 본문, Chợ Tốt 회사 칸 여러 줄(값은 가짜)."""
+
+    def test_muaban_company_param_salary_display_html_body_and_contract(self):
+        ad = {"id": 9, "title": "Tuyển công nhân", "contact_name": "Chị Lan", "price": 18000000,
+              "price_display": "14 - 18 triệu/tháng", "job_contract_type_name": "FULL_TIME",
+              "parameters": [{"label": "Tên công ty", "value": "Công ty ABC"}],
+              "body": "Ca ngày<br />Ca đêm &amp; CN<br/><b>Liên hệ</b>"}
+        rec = m.normalize_muaban(ad)
+        self.assertEqual((rec["company"], rec["salary_text"], rec["employment_type"]),
+                         ("Công ty ABC", "14 - 18 triệu/tháng", "full_time"))
+        self.assertEqual(rec["body"], "Ca ngày\nCa đêm & CN\nLiên hệ")
+
+    def test_muaban_poster_name_in_company_field_is_not_company(self):
+        ad = {"id": 9, "title": "x", "contact_name": "Chị Lan", "parameters": [{"label": "Tên công ty", "value": "chị lan"}]}
+        rec = m.normalize_muaban(ad)
+        self.assertEqual(rec["company"], "")
+        self.assertNotIn("employment_type", rec)
+
+    def test_chotot_company_uses_first_line(self):
+        rec = m.normalize_chotot({"list_id": 1, "subject": "x", "company_name": "\nDragonjet\nKCN Quế Võ"})
+        self.assertEqual(rec["company"], "Dragonjet")
+
+
 class DedupeTest(unittest.TestCase):
     def test_same_id_and_address_is_duplicate_even_if_format_differs(self):
         a = muaban_rec("muaban_detail_ok.html", "1001")
@@ -134,6 +158,11 @@ class DedupeTest(unittest.TestCase):
         a = muaban_rec("muaban_detail_ok.html", "1001")
         self.assertNotEqual(m.dedup_key(a), m.dedup_key({**a, "source_id": "1002"}))
         self.assertNotEqual(m.dedup_key(a), m.dedup_key({**a, "source": m.CHOTOT}))
+
+    def test_email_in_body_is_contact_like_other_collectors(self):
+        rec = {"source": m.MUABAN, "source_id": "9", "title": "Kế toán", "body": "Gửi CV: hr@example.com"}
+        self.assertEqual(m.route_job(rec), (m.ROUTE_INGEST, ""))
+        self.assertEqual(m.route_job({**rec, "body": "Ứng tuyển trên website"}), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_CONTACT))
 
     def test_missing_id_or_title_is_held(self):
         rec = chotot_rec("chotot_detail_ok.json")

@@ -100,7 +100,7 @@ export function readCompany(text: string): CompanyRead {
       if (!/^(?:công ty|cty)\b/iu.test(l) || /^(?:công ty|cty)\s+(?:có|hỗ trợ|được|sẽ|luôn|cam kết)(?=\s|$)/iu.test(l)) continue
       // "CTY - FUSHAN THƯỞNG 14.000.000Đ", "CTY ChunQiu khu cn hoà phú": 상호 뒤 상여·급여·공단·장소 말은 뗀다(#560).
       const c = l.replace(/^((?:công ty|cty))\s*[-–:]\s*/iu, '$1 ')
-        .replace(/\s*[-–|]?\s*(?:đang\s+)?(?:cần tuyển|tuyển dụng|tuyển gấp|tuyển|tuyen)\b.*$/iu, '')
+        .replace(/\s*[-–|]?\s*(?:(?:đang|vẫn|liên tục|luôn|thường xuyên)\s+)*(?:cần tuyển|tuyển dụng|tuyển gấp|tuyển|tuyen)\b.*$/iu, '') // "Cty JMT QV2 vẫn liên tục tuyển …": 구인 앞 부사도 뗀다(#872 39건 Muaban)
         .replace(/\s*[-–]\s*(?:số|sn)?\s*\d.*$/iu, '')
         .replace(/\s+(?:thưởng|lương|thu nhập)\s*[:：]?\s*\d.*$/iu, '') // 금액이 바로 따라올 때만(“Công ty Lương thực …”은 이름, Codex #616)
         .replace(/\s+(?:khu cn|khu công nghiệp|cụm cn|cụm công nghiệp|kcn|ccn|tại|ở)(?=\s|$).*$/iu, '')
@@ -115,6 +115,8 @@ export function readCompany(text: string): CompanyRead {
       if (value !== undefined && !new RegExp(`^${KIND}\\s`, 'iu').test(value.trim())) continue
       const m = (value ?? l).match(new RegExp(`(${KIND})\\s+([^,.!?:\\n]{2,60})`, 'iu'))
       if (!m || NOT_NAME_START.test(m[2].trim()) || isAddressAfter((value ?? l).slice((m.index ?? 0) + m[1].length).trim())) continue
+      // "tại các cửa hàng ăn nhanh tại Bắc Ninh": 여러 가게를 묶어 부르는 말 뒤는 이름이 아니라 업종 설명(#872 39건 Muaban)
+      if (/(?:^|\s)(?:các|những|nhiều|chuỗi)\s*$/iu.test((value ?? l).slice(0, m.index ?? 0))) continue
       const c = m[2].replace(/\s*[-–]?\s*(?:đang\s+)?(?:cần tuyển|cần|tuyển dụng|tuyển|tìm|mới khai trương)(?=\s|[:：!–-]|$).*$/iu, '')
         .replace(/\s+khu vực(?=\s|$).*$/iu, '') // "cửa hàng WinMart+ khu vực Bắc Ninh": 뒤 지역 말은 이름이 아니다(②의 공단·장소 말 떼기와 같은 규칙, #633)
         .replace(/\s+\d{1,4}\p{L}?(?:\/\d+)*\s+\p{Lu}\p{Ll}*\s+\p{Lu}.*$/u, '') // "Jollibee 393 Trần Hưng Đạo": 상호 뒤 번지·거리는 주소(#633)
@@ -125,6 +127,7 @@ export function readCompany(text: string): CompanyRead {
       const m = l.match(/(?:việc làm|làm việc|tuyển dụng|cơ hội)\s+tại\s+([^,.!?\n]{2,60})/iu)
       if (!m) continue
       const c = m[1].replace(new RegExp(`^${KIND}\\s*[:：]\\s*`, 'iu'), '').replace(/\s*[-–]\s*.*$/u, '')
+      if (/^(?:các|những|nhiều|chuỗi)\s/iu.test(c)) continue // ③과 같은 규칙: 여러 가게를 묶어 부르는 말은 이름이 아니다
       if (ok(c)) return ok(c)
     }
     // ⑤ 제목 대시 뒤("TUYỂN NHÂN VIÊN PHỤC VỤ – TRUNG NGUYÊN LEGEND BẮC NINH", "BẢNG TIN TUYỂN DỤNG THÁNG 11 – HIGHLANDS COFFEE")
