@@ -48,19 +48,85 @@ print("payload_save: common steps, no-save conditions, artifact file passed")
 
 # 여러 건(sites_extract 추출 결과): ingest → 입구, hold_review → 보류함 review, 한 건 실패는 그 건만
 import ingest_gateway as ig
-calls = {"ingest": [], "hold": []}
+calls = {"ingest": [], "hold": [], "archive": []}
 ig.ingest_job = lambda c, j: calls["ingest"].append(j) or 101
 ig.hold_job = lambda c, j, r, st: calls["hold"].append((j["title"], r, st))
+_real_archive = ig.archive_source
+ig.archive_source = lambda c, j, ev: calls["archive"].append((j["title"], ev.get("outcome"), ev.get("job_id"))) or "n"
 items = [{"route": "ingest", "reason": "", "job": payload},
          {"route": "hold_review", "reason": "no_contact", "job": {**payload, "title": "Không số", "employer_phone": None}},
          {"route": "ingest", "reason": "", "job": {**payload, "employer_phone": None, "description": "x", "source_text": "x"}}]
-assert ps.save_batch(items, confirm=False, hidden=True) == 0 and calls == {"ingest": [], "hold": []}  # 확인만
+assert ps.save_batch(items, confirm=False, hidden=True) == 0 and calls == {"ingest": [], "hold": [], "archive": []}  # 확인만(보관도 없음)
 assert ps.save_batch(items, confirm=True, hidden=True, client=object()) == 0
 assert len(calls["ingest"]) == 1 and calls["ingest"][0]["admin_hidden"] is True, calls
 assert calls["hold"] == [("Không số", "no_contact", ig.REVIEW_STATUS)], calls
+# 등록·보류·저장 안 함 모두 원본 보관 + 처리 이력(저장 안 함도 버리지 않음 — Lee 2026-12-05)
+assert [c[1] for c in calls["archive"]] == ["ingested", "held", "skipped"] and calls["archive"][0][2] == 101, calls["archive"]
 ig.ingest_job = lambda c, j: (_ for _ in ()).throw(RuntimeError("location_precheck_failed: not_found"))
 assert ps.save_batch(items[:1], confirm=True, hidden=False, client=object()) == 3  # 입구 거부는 실패로 셈(보류함 보관은 입구가 함)
 assert ps.save_batch([items[0]] * 21, confirm=False, hidden=True) == 1  # 하루 상한 20건 넘게 한 번에 저장 안 함
+assert calls["archive"][-1][1] == "ingest_rejected", calls["archive"]  # 입구 거부도 이력에 남음
+ig.archive_source = lambda c, j, ev: (_ for _ in ()).throw(ig.SourceStoreError("source_store_failed"))
+ig.ingest_job = lambda c, j: 102
+assert ps.save_batch(items[:1], confirm=True, hidden=False, client=object()) == 3  # 원본 보관 실패는 실행 실패(숨기지 않음)
+
+# 원본 보관 자체(가짜 표): 처음은 원문 그대로 한 줄, 다시 오면 payload는 그대로 두고 이력만 더함, 글자가 바뀌면 바뀐 글자를 이력에 남김.
+# 보류함과 다른 종류(crawl-source)라 재확인 대기열이 읽지 않음. 같은 원문의 다른 지점은 다른 줄.
+ig.archive_source = _real_archive
+class _Q:
+    def __init__(self, db, op=None, row=None):
+        self.db, self.op, self.row, self.f = db, op, row, {}
+    def select(self, *_): self.op = "select"; return self
+    def eq(self, k, v): self.f[k] = v; return self
+    def limit(self, *_): return self
+    def update(self, row): self.op, self.row = "update", row; return self
+    def upsert(self, row, **_): self.op, self.row = "upsert", row; return self
+    def execute(self):
+        class R: data = None
+        r = R()
+        if self.op == "select":
+            r.data = [v for (k, n), v in self.db.items() if k == self.f["kind"] and n == self.f["name"]]
+        elif self.op == "update":
+            self.db[(self.f["kind"], self.f["name"])]["meta"] = self.row["meta"]
+        else:
+            self.db.setdefault((self.row["kind"], self.row["name"]), {"payload": self.row["payload"], "meta": self.row["meta"]})
+        return r
+class _C:
+    def __init__(self): self.db = {}
+    def table(self, name): assert name == "research_artifacts"; return _Q(self.db)
+cl = _C()
+src = {"source": "site4", "source_id": "9", "source_url": "https://example.invalid/j/9", "source_text": "Tuyển công nhân", "title": "T", "_tmp": 1}
+n = ig.archive_source(cl, src, {"stage": "collected", "route": "hold_review", "reason": "no_contact", "run_id": "1"})
+row = cl.db[(ig.SOURCE_KIND, n)]
+assert ig.SOURCE_KIND == "crawl-source" != ig.HOLD_KIND and row["payload"]["source_text"] == "Tuyển công nhân" and "_tmp" not in row["payload"]
+ig.archive_source(cl, src, {"stage": "save", "outcome": "skipped", "reason": "연락처 없음", "run_id": "2"})
+ig.archive_source(cl, {**src, "source_text": "Tuyển công nhân (sửa)"}, {"stage": "collected", "run_id": "3"})
+row = cl.db[(ig.SOURCE_KIND, n)]
+h = row["meta"]["history"]
+assert len(cl.db) == 1 and row["payload"]["source_text"] == "Tuyển công nhân" and [e.get("outcome") or e["stage"] for e in h] == ["collected", "skipped", "collected"], h
+assert "source_text" not in h[1] and h[2]["source_text"] == "Tuyển công nhân (sửa)" and h[0]["reason"] == "no_contact", h
+ig.archive_source(cl, {**src, "branch_location": "KCN Quế Võ"}, {"stage": "collected"})
+assert len(cl.db) == 2  # 다른 지점은 다른 줄
+class _Bad:
+    def table(self, _): raise RuntimeError("db down")
+try:
+    ig.archive_source(_Bad(), src, {"stage": "collected"}); raise AssertionError("보관 실패를 숨기면 안 됨")
+except ig.SourceStoreError:
+    pass
+# --archive-only: 판정·등록 없이 전부 보관, 원문 없는 줄은 실패로 셈, 로그에 원문·원본 주소 없음
+cl2 = _C()
+buf2 = io.StringIO()
+with contextlib.redirect_stdout(buf2):
+    assert ps.archive_only([{"route": "ingest", "job": src}, {"route": "hold_review", "reason": "x", "job": {**src, "source_id": "10", "source_url": "https://example.invalid/j/10"}}], client=cl2) == 0
+    assert ps.archive_only([{"route": "ingest", "job": {**src, "source_text": ""}}], client=cl2) == 3
+assert len(cl2.db) == 2 and "example.invalid" not in buf2.getvalue() and "Tuyển" not in buf2.getvalue(), buf2.getvalue()
+assert buf2.getvalue().count("보관 확인: site4:") == 2 and "15자" in buf2.getvalue(), buf2.getvalue()
+assert ig.source_stored(cl2, src) and not ig.source_stored(cl2, {**src, "source_text": "khác"}) and not ig.source_stored(_C(), src)
+assert ps._items_of(src) == [{"route": "ingest", "reason": "", "job": src}] and ps._items_of([1]) is None
+with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as h2:
+    json.dump({"items": []}, h2)
+assert ps.main([h2.name, "--archive-only"]) == 1  # 열쇠 없음
+print("source archive (crawl-source) passed")
 
 # 이미 본 공고 상태 파일(seen_state, vieclam24h 정기 수집과 같은 형식): 본 주소는 상세를 다시 열지 않음
 import seen_state

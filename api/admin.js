@@ -6,6 +6,7 @@ import { createAdminVietmapHandler } from './_lib/admin-vietmap.js'
 import { createAutoLocationHandler } from './_lib/admin-auto-location.js'
 import { createAdminLocationReviewHandler } from './_lib/admin-location-review.js'
 import { createAdminBusinessSearchHandler } from './_lib/admin-business-search.js'
+import { createAdminCrawlSourceHandler } from './_lib/admin-crawl-source.js'
 export const config = { maxDuration: 300 }
 const handlers = {
   users: createAdminUsersHandler(),
@@ -15,6 +16,7 @@ const handlers = {
   'auto-location': createAutoLocationHandler(),
   'location-review': createAdminLocationReviewHandler(),
   'business-search': createAdminBusinessSearchHandler(),
+  'crawl-source': createAdminCrawlSourceHandler(),
 }
 export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store')
