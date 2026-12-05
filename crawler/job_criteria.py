@@ -42,3 +42,23 @@ def has_email_contact(*texts: object) -> bool:
     """원문(description·source_text)에 이메일 주소가 적혀 있으면 True — 전체 채용공고 연락처 인정 기준(DB 공개 게이트 job_publish_gate_reason과 같은 값).
     연락처 확보 시험(전화·Zalo 8자리)의 판정에는 쓰지 않는다 — has_enough_contact는 그대로 전화·Zalo만 본다."""
     return any(EMAIL_RE.search(str(t or "")) for t in texts)
+
+
+def has_contact(job: dict) -> bool:
+    """공고 한 건의 공개 기준 연락처(전화·Zalo 숫자 8자리 이상 또는 원문 이메일) — DB 공개 게이트(job_publish_gate_reason)와 같은 기준 한 곳.
+    수집기마다 따로 적던 같은 식(crawl_topcv·crawl_facebook·marketplace_parse·payload_save)을 이 함수로 모은다. Zalo 칸 이름은 수집기마다 다르다(contact_zalo·zalo)."""
+    return (has_enough_contact(job.get("employer_phone"), job.get("contact_zalo"), job.get("zalo"))
+            or has_email_contact(job.get("description"), job.get("source_text")))
+
+
+def core_hold_reason(job: dict, today: str | None = None) -> str | None:
+    """핵심 정보 사전 검사(Lee 2026-12-05 「크롤링 공통 규정」) — 상세 원문을 받은 직후, 위치 확인(외부 지도·Google)·AI 판정·등록 준비 전에 보는 공통 순서 한 곳.
+    마감이 분명히 지남 → 'deadline_expired: 날짜'(#973), 공개 기준 연락처 없음 → 'no_contact'(CLAUDE.md 공고 수집 소스 규칙 1), 통과면 None.
+    회사 이름·근무지 글자는 위치 확인 서버가 외부 조회 전에 먼저 판정한다(no_company_text·no_location_text — 이 함수가 따로 읽지 않는다).
+    원문에 없는 선택 항목(급여·인원 등)은 여기서 필수로 만들지 않는다."""
+    deadline = str(job.get("application_deadline") or "")[:10]
+    if deadline_passed(deadline, today):
+        return f"deadline_expired: {deadline}"
+    if not has_contact(job):
+        return "no_contact"
+    return None

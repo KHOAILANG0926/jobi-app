@@ -2,10 +2,10 @@
 
 VPS(수집기, DB 열쇠 없음)가 만든 등록 입구 값 1건(sites_extract payload — marketplace_parse.to_ingest_job 모양)을
 GitHub 서버(ops-keys, 사이트 접속 없음)에서 기존 공통 단계만 거쳐 기존 등록 입구 하나로 보낸다(새 판정·별도 경로 없음):
-  ① 업종 분류(classifier — Facebook 수집기와 같은 함수) ② 공식 직업분류(occupation_fields, R8)
-  ③ 공고 정책(crawler_policy_errors — 사무·전문 영업 등 제외) ④ 연락처 공개 기준(has_enough_contact·has_email_contact)
-  ⑤ ingest_gateway.ingest_job — 마감 보류(#973)·위치 확인(Google→VietMap→Goong, 못 찾으면 보류함)·회사 판정·DB 중복·공개 게이트.
-③④에 걸리면 저장하지 않고 이유만 출력한다. 공개 여부는 DB 공개 게이트가 정한다.
+  ① 연락처 공개 기준(job_criteria.has_contact — 핵심 정보 먼저, Lee 2026-12-05: 없으면 분류·등록 없이 보류함 review에 원문 보관)
+  ② 업종 분류(classifier — Facebook 수집기와 같은 함수) ③ 공식 직업분류(occupation_fields, R8) ④ 공고 정책(crawler_policy_errors — 사무·전문 영업 등 제외)
+  ⑤ ingest_gateway.ingest_job — 마감 보류(#973)·연락처 보류·위치 확인(Google→VietMap→Goong, 못 찾으면 보류함)·회사 판정·DB 중복·공개 게이트.
+④에 걸리면 저장하지 않고 이유만 출력한다. 공개 여부는 DB 공개 게이트가 정한다.
 
 원본 보관(Lee 2026-12-05): 저장(--confirm-write)·보관(--archive-only) 모두 읽은 원본을 등록·보류·저장 안 함과 관계없이
 ingest_gateway.archive_source(비공개 research_artifacts, 종류 crawl-source)에 먼저 남기고 처리 결과를 이력으로 더한다. 보관 실패는 실행 실패.
@@ -24,7 +24,7 @@ import os
 import sys
 
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
-from job_criteria import has_email_contact, has_enough_contact
+from job_criteria import has_contact
 from job_posting_policy import crawler_policy_errors
 from occupation_classifier import occupation_fields
 
@@ -35,17 +35,18 @@ def prepare(payload: dict, *, hidden: bool = False) -> tuple[dict, list[str]]:
     """(입구에 보낼 공고, 저장하지 않을 이유 목록). 원문 칸은 바꾸지 않고 판정 칸만 더한다."""
     job = {k: v for k, v in payload.items() if not k.startswith("_")}
     problems = [f"{k} 없음" for k in REQUIRED if not str(job.get(k) or "").strip()]
+    job.setdefault("origin", "crawler")
+    job["active"] = True
+    job["admin_hidden"] = bool(hidden)
+    if not has_contact(job):
+        # 핵심 정보 사전 검사(Lee 2026-12-05): 연락처가 없으면 분류·정책 판정·등록으로 넘기지 않는다 — 부적합이 아니라 공개 불가라 보류함(review)에 원문 보관.
+        return job, problems + [NO_CONTACT]
     text = job.get("source_text") or job.get("description") or ""
     category = classify(job.get("title") or "", job.get("company") or "", text)
     sub = classify_subcategory(category, job.get("title") or "", job.get("company") or "", text)
     job["category"], job["subcategory"] = map_to_new_taxonomy(category, sub)
     job.update(occupation_fields(job))
-    job.setdefault("origin", "crawler")
-    job["active"] = True
-    job["admin_hidden"] = bool(hidden)
     problems += crawler_policy_errors(job)
-    if not (has_enough_contact(job.get("employer_phone"), job.get("contact_zalo")) or has_email_contact(job.get("description"), text)):
-        problems.append("연락처 없음(공개 기준 8자리·이메일)")
     return job, problems
 
 
@@ -55,6 +56,7 @@ def summary(job: dict) -> str:
             f" | 형태 {job.get('employment_type') or '없음'} | 숨김 {job.get('admin_hidden')}")
 
 
+NO_CONTACT = "no_contact"  # ingest_gateway.NO_CONTACT_REASON·marketplace_parse.HOLD_NO_CONTACT와 같은 사유 글자
 MAX_BATCH = 20  # 하루 상한(상세 20건)과 같음 — 한 실행이 그보다 많이 저장하지 않는다
 
 
@@ -140,11 +142,14 @@ def save_batch(items: list, *, confirm: bool, hidden: bool, client=None) -> int:
         if route == "ingest":
             ready, problems = prepare(job, hidden=hidden)
             print("준비:", summary(ready))
-            if problems:
+            if problems == [NO_CONTACT]:
+                route, reason = "hold_review", NO_CONTACT  # 아래 보류함 보관(review)으로 — 영구 제외 아님
+            elif problems:
                 print("  저장 안 함 — " + "; ".join(problems))
                 counts["skipped"] += 1
                 note(outcome="skipped", reason="; ".join(problems)[:500])
                 continue
+        if route == "ingest":
             if not confirm:
                 continue
             try:
@@ -212,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
     job, problems = prepare(payload, hidden=a.hidden)
     print("준비:", summary(job))
     if not a.confirm_write:
+        if problems == [NO_CONTACT]:
+            print("확인만(저장 없음): 연락처 없음 → 저장 실행 때 등록 없이 보류함(review)에 원문 보관")
+            return 0
         if problems:
             print("::error::저장하지 않음 — " + "; ".join(problems))
             return 2
@@ -222,6 +230,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     import ingest_gateway
     failures: list = []
+    if problems == [NO_CONTACT]:
+        try:
+            ingest_gateway.hold_job(client, job, NO_CONTACT, ingest_gateway.REVIEW_STATUS)
+        except Exception as exc:  # noqa: BLE001 — 보관 성공을 확인하지 못했으므로 실패(다음 실행에서 다시)
+            print(f"::error::보류함 저장 실패: {str(exc)[:200]}")
+            _archive(client, payload, failures, stage="save", route="hold_review", outcome="hold_failed", reason=str(exc)[:500])
+            return 3
+        print("::notice::연락처 없음 → 등록 없이 보류함(review)에 원문 보관 — 위치 확인·분류 안 함")
+        _archive(client, payload, failures, stage="save", route="hold_review", outcome="held", reason=NO_CONTACT)
+        return 0 if not failures else 3
     if problems:
         print("::error::저장하지 않음 — " + "; ".join(problems))
         _archive(client, payload, failures, stage="save", route="ingest", outcome="skipped", reason="; ".join(problems)[:500])

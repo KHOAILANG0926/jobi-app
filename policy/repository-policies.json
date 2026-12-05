@@ -307,28 +307,38 @@
     },
     {
       "id": "P-CONTACT-HOLD",
-      "title": "연락처 미기재·인식 실패 공고는 영구 제외하지 않고 보류함 review에 원문과 보존",
+      "title": "연락처 미기재·인식 실패 공고는 영구 제외하지 않고 보류함 review에 원문과 보존 — 모든 수집 경로(신규·정기·시험)는 핵심 정보 사전 검사(마감→연락처)를 위치 확인·AI·등록 전에",
       "doc": "CLAUDE.md",
       "section": "공고 수집 소스 규칙",
       "decisions": [
-        "Lee 2026-11-22"
+        "Lee 2026-11-22",
+        "Lee 2026-12-05 #872 댓글 7438323406"
       ],
       "code": [
         "crawler/crawl_facebook.py",
         "crawler/crawl_topcv.py",
-        "crawler/job_posting_policy.py"
+        "crawler/job_posting_policy.py",
+        "crawler/job_criteria.py",
+        "crawler/ingest_gateway.py",
+        "crawler/payload_save.py",
+        "crawler/marketplace_parse.py"
       ],
       "tests": [
         "crawler/test_facebook_quality.py",
         "crawler/test_job_error_isolation.py",
-        "crawler/test_job_posting_policy.py"
+        "crawler/test_job_posting_policy.py",
+        "crawler/test_ingest_gateway.py",
+        "crawler/test_payload_save.py",
+        "crawler/test_address_pipeline_integration.py"
       ],
       "guarded": [],
       "status": "정상",
       "issue": null,
       "keywords": [
         "연락처 미기재",
-        "review 보류"
+        "review 보류",
+        "핵심 정보 사전 검사",
+        "no_contact"
       ]
     },
     {

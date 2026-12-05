@@ -51,7 +51,7 @@ from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 import ingest_gateway  # noqa: E402 — 서버 주소 읽기(READ_SITE_ADDRESSES)는 시험이 바꿔 넣는다
 from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS
 from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
-from job_criteria import deadline_passed, has_email_contact, has_enough_contact, today_vn
+from job_criteria import core_hold_reason, deadline_passed, has_contact, today_vn
 from supabase import create_client
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -103,7 +103,7 @@ class VerifyWriteIsolationError(RuntimeError):
 def db_gate_has_contact(job: dict) -> bool:
     """DB 공개 차단 규칙(public.job_publish_gate_reason, migration 20261101190000)의 연락처 줄과 같은 기준:
     전화 또는 Zalo 숫자가 8자리 이상이거나 원문에 이메일 주소가 있으면 연락처 있음(Lee 2026-11-30). 검증 저장 대상 고르기에만 쓴다(공개 판정은 DB가 한다)."""
-    return has_enough_contact(job.get("employer_phone"), job.get("contact_zalo")) or has_email_contact(job.get("description"), job.get("source_text"))
+    return has_contact(job)
 
 
 def _require_write_enabled() -> None:
@@ -1436,11 +1436,23 @@ def build_job_record(url: str, detail: dict, listing_hint: dict | None = None) -
             "lng": detail["detailEmployerLng"],
             "contact_address": detail.get("detailEmployerContactAddress") or "",
         }
-    resolved_locations, had_transient_geocode_failure = resolve_work_locations(
-        work_locations, employer_coordinate=employer_coordinate,
-    )
     # 2026-08-09 첫 크롤러부터 빈칸 자리였다(전화 읽기를 만든 적 없음). 이제 화면에 보인 번호만(Lee 2026-11-18, screen_phone).
     employer_phone_value = screen_phone(detail)
+    src_fields = _source_fields_from_sections(
+        title, company, detail.get("sections", {}),
+        extras=(listing_hint.get("salary"), detail.get("detailExperience"), detail.get("detailEducation"),
+                detail.get("detailWorkType"), detail.get("detailHeadcount")))
+    # 핵심 정보 사전 검사(Lee 2026-12-05 「크롤링 공통 규정」): 상세 원문을 받은 직후 마감·연락처를 등록 입구와 같은 공통 기준(job_criteria)으로 먼저 보고,
+    # 걸리면 근무지 좌표 조회(외부 지도 API)를 하지 않는다 — 그 공고는 등록 입구가 원문과 함께 보류함에 남긴다(마감=rejected, 연락처 없음=review).
+    # 이번 실행에서 위치를 판정하지 않았으므로 기존 공고의 근무지 줄·공개 칸을 이번 결과로 바꾸지 않게 기존 보호(일시 실패 표시)를 그대로 쓴다.
+    core_hold = core_hold_reason({"application_deadline": deadline, "employer_phone": employer_phone_value,
+                                  "description": description, "source_text": src_fields.get("source_text")}, TODAY)
+    if core_hold:
+        resolved_locations, had_transient_geocode_failure = [], True
+    else:
+        resolved_locations, had_transient_geocode_failure = resolve_work_locations(
+            work_locations, employer_coordinate=employer_coordinate,
+        )
     has_app_path = has_application_path(
         employer_phone_value, "", url,
         source_page_valid=(detail.get("httpStatus") in (200, None) and not detail.get("expiredBanner")),
@@ -1505,10 +1517,7 @@ def build_job_record(url: str, detail: dict, listing_hint: dict | None = None) -
         "origin": "crawler",
         "admin_hidden": False,
         "image_url": None,  # 출처 사이트 로고는 저장하지 않음(2026-10-06)
-        **_source_fields_from_sections(
-            title, company, detail.get("sections", {}),
-            extras=(listing_hint.get("salary"), detail.get("detailExperience"), detail.get("detailEducation"),
-                    detail.get("detailWorkType"), detail.get("detailHeadcount"))),
+        **src_fields,
         "source_url": url,
         # local_jobs 실제 컬럼(migration 0015로 추가됨) — insert/update 양쪽
         # 경로에서 항상 함께 저장된다(과거엔 insert 경로에서 publish_gate_reason이
@@ -1528,6 +1537,7 @@ def build_job_record(url: str, detail: dict, listing_hint: dict | None = None) -
     # 저장되게 한다. "_job_recruitment_regions"(디버깅/JSON 덤프용,
     # "_"로 시작해 insert/update payload에서는 자동 제외됨)는 그대로 유지 —
     # 두 값은 항상 같은 내용이다.
+    job["_core_hold"] = core_hold  # 핵심 정보 사전 검사에 걸린 사유(없으면 None) — 위치 조회를 건너뛴 공고 표시(수집 요약의 유효 실적 구분)
     job["_job_recruitment_regions"] = job_recruitment_regions
     job.update(occupation_fields(job))  # 규칙 R8: 공식 직업코드 + 원문 근거(미분류면 None)
     job["recruitment_regions"] = job_recruitment_regions or None
@@ -2159,8 +2169,15 @@ def build_vietnamworks_job_record(url: str, detail: dict, listing_hint: dict | N
     )
     job_recruitment_regions = _compute_job_recruitment_regions(work_locations)
 
-    resolved_locations, had_transient_geocode_failure = resolve_work_locations(work_locations)
-    resolved_locations = _enforce_region_confirmed_before_success(resolved_locations)
+    src_fields = _source_fields_from_sections(title, company, sections, extras=(listing_hint.get("salary"), *(detail.get("locationLines") or [])))
+    # 핵심 정보 사전 검사(Lee 2026-12-05, build_job_record와 같은 공통 순서 job_criteria.core_hold_reason): 걸리면 좌표 조회를 하지 않는다.
+    core_hold = core_hold_reason({"application_deadline": deadline, "employer_phone": "", "description": description,
+                                  "source_text": src_fields.get("source_text")}, TODAY)
+    if core_hold:
+        resolved_locations, had_transient_geocode_failure = [], True
+    else:
+        resolved_locations, had_transient_geocode_failure = resolve_work_locations(work_locations)
+        resolved_locations = _enforce_region_confirmed_before_success(resolved_locations)
 
     has_app_path = has_application_path(
         "", "", url,
@@ -2189,7 +2206,7 @@ def build_vietnamworks_job_record(url: str, detail: dict, listing_hint: dict | N
         "origin": "crawler",
         "admin_hidden": False,
         "image_url": None,
-        **_source_fields_from_sections(title, company, sections, extras=(listing_hint.get("salary"), *(detail.get("locationLines") or []))),
+        **src_fields,
         "source_url": url,
         "publish_gate_reason": gate_reason,
         "crawler_version": CRAWLER_VERSION,
@@ -2206,6 +2223,7 @@ def build_vietnamworks_job_record(url: str, detail: dict, listing_hint: dict | N
         "hours": None,
         "work_days": None,
     }
+    job["_core_hold"] = core_hold  # 핵심 정보 사전 검사에 걸린 사유(없으면 None)
     job["_job_recruitment_regions"] = job_recruitment_regions
     job.update(occupation_fields(job))  # 규칙 R8: 공식 직업코드 + 원문 근거(미분류면 None)
     job["recruitment_regions"] = job_recruitment_regions or None
@@ -3189,6 +3207,18 @@ async def process_urls_verify_write(urls: list[str], details: list[dict] | None 
     return manifest
 
 
+def collect_tally(jobs: list[dict]) -> str:
+    """수집 실적 요약(Lee 2026-12-05): 유효 수집 = 핵심 정보 사전 검사(job_criteria.core_hold_reason)를 통과한 공고만 — 연락처 없는 공고는 실적에 넣지 않는다
+    (CLAUDE.md 공고 수집 소스 규칙 1 「수집 목표 건수는 연락처 있는 공고 기준」). 상세를 못 읽은 공고·품질 제외도 따로 보인다."""
+    failed = sum(1 for j in jobs if j.get("_pipeline_failed"))
+    skipped = sum(1 for j in jobs if not j.get("_pipeline_failed") and j.get("_skip"))
+    held = [j.get("_core_hold") for j in jobs if not j.get("_pipeline_failed") and not j.get("_skip") and j.get("_core_hold")]
+    no_contact = sum(1 for h in held if h == "no_contact")
+    valid = len(jobs) - failed - skipped - len(held)
+    return (f"유효 수집(연락처 있음) {valid}개 · 연락처 없음 {no_contact}개(보류함 대상, 실적 제외) · 마감 지남 {len(held) - no_contact}개"
+            f" · 품질 제외 {skipped}개 · 상세 실패 {failed}개")
+
+
 async def main(sample_limit: int | None = None, sample_offset: int = 0, new_only: bool = False, site: str = "vieclam24h", only_category_url: str = ""):
     print(f"🚀 {site} 크롤링 시작")
     print("─" * 50)
@@ -3197,7 +3227,7 @@ async def main(sample_limit: int | None = None, sample_offset: int = 0, new_only
         jobs = await crawl_vietnamworks(target_count=sample_limit, new_only=new_only)
     else:
         jobs = await crawl_vieclam24h(target_count=sample_limit, offset=sample_offset, new_only=new_only, category_urls=[only_category_url] if only_category_url else None)
-    print(f"\n📊 수집 완료: {len(jobs)}개")
+    print(f"\n📊 수집 완료: {len(jobs)}개 · {collect_tally(jobs)}")
     save_to_json(jobs, filename=f"jobs_output_{site}.json")
     save_to_supabase(jobs, source=site)
     if JOB_ERRORS.failed:  # 오류 공고가 있으면 실행 기록을 실패로 남긴다(다른 공고는 이미 저장됨)

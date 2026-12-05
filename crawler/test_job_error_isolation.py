@@ -1794,5 +1794,60 @@ class ApproximateCoordinatesNotSent(unittest.TestCase):
         self.assertIs(rows[0]["location_verified"], False)
 
 
+
+class CorePrecheckBeforeLocation(unittest.TestCase):
+    """크롤링 공통 규정(Lee 2026-12-05): vieclam24h·VietnamWorks 상세 원문을 받은 직후 핵심 정보 사전 검사(job_criteria.core_hold_reason)를 먼저 하고,
+    연락처 없음·마감 지남이면 근무지 좌표 조회(외부 지도 API)를 하지 않는다. 그 공고는 등록 입구가 보류함에 원문과 남긴다. 수집 요약은 연락처 있는 공고만 유효 실적."""
+
+    @staticmethod
+    def detail(phone="", probe="no_button", deadline=None, extra=""):
+        return {"deadline": deadline, "hasApplyButton": True, "expiredBanner": False, "detailTitle": "Nhân viên gia công cơ khí",
+                "detailCompany": "Công ty TNHH ABC", "detailLocationLabel": "Bắc Ninh", "detailSalary": "10 - 12 triệu", "detailEducation": "",
+                "detailExperience": "", "detailWorkType": "", "detailHeadcount": "", "detailWorkHoursFreeText": "", "detailWorkDaysFreeText": "",
+                "detailEmployerLat": None, "detailEmployerLng": None, "detailEmployerContactAddress": "", "httpStatus": 200, "fetchOk": True,
+                "fetchError": None, "detailPhone": phone, "phoneProbe": probe,
+                "sections": {"Địa điểm làm việc": "Lô A1 KCN Quế Võ, Bắc Ninh", "Mô tả công việc": "Gia công cơ khí" + extra, "Quyền lợi": "Lương tháng 13"}}
+
+    def build(self, fn, detail):
+        calls = []
+        with mock.patch.object(topcv, "resolve_work_locations", lambda *a, **k: (calls.append(a), ([], False))[1]):
+            job = fn("https://vieclam24h.vn/x/y-c1p1id1.html", detail)
+        return job, calls
+
+    def test_no_contact_skips_location_lookup(self):
+        job, calls = self.build(topcv.build_job_record, self.detail())
+        self.assertEqual(calls, [])
+        self.assertEqual(job["_core_hold"], "no_contact")
+        self.assertTrue(job["_had_transient_geocode_failure"])  # 기존 공고 다시 수집이면 근무지 줄·공개 칸을 이번 결과로 바꾸지 않음(기존 보호)
+        hidden_number, calls = self.build(topcv.build_job_record, self.detail("0922333444", "page_data"))  # 화면에 안 보인 번호는 연락처 아님
+        self.assertEqual(calls, [])
+        self.assertEqual(hidden_number["_core_hold"], "no_contact")
+
+    def test_contact_or_email_goes_on_to_location_lookup(self):
+        for d in (self.detail("0912345678", "revealed"), self.detail(extra=" — gửi CV: hr@example.com")):
+            job, calls = self.build(topcv.build_job_record, d)
+            self.assertEqual(len(calls), 1, d["phoneProbe"])
+            self.assertIsNone(job["_core_hold"])
+
+    def test_expired_deadline_skips_location_lookup(self):
+        job, calls = self.build(topcv.build_job_record, self.detail("0912345678", "revealed", deadline="2020-01-01"))
+        self.assertEqual(calls, [])
+        self.assertTrue(job["_core_hold"].startswith("deadline_expired"))
+
+    def test_vietnamworks_same_order(self):
+        d = {"fetchOk": True, "httpStatus": 200, "hasApplyButton": True, "expiredBanner": False, "deadline": None, "detailTitle": "Công nhân",
+             "detailCompany": "Công ty TNHH ABC", "locationLines": ["Bắc Ninh: Lô A1 KCN Quế Võ"], "sections": {"Mô tả công việc": "Đứng máy"}}
+        job, calls = self.build(topcv.build_vietnamworks_job_record, d)
+        self.assertEqual((calls, job["_core_hold"]), ([], "no_contact"))
+        d["sections"]["Mô tả công việc"] += " — email: hr@example.com"
+        job, calls = self.build(topcv.build_vietnamworks_job_record, d)
+        self.assertEqual((len(calls), job["_core_hold"]), (1, None))
+
+    def test_tally_counts_only_jobs_with_contact(self):
+        jobs = [{"_core_hold": None}, {"_core_hold": "no_contact"}, {"_core_hold": "no_contact"}, {"_core_hold": "deadline_expired: 2020-01-01"},
+                {"_skip": True}, {"_pipeline_failed": True}]
+        self.assertEqual(topcv.collect_tally(jobs), "유효 수집(연락처 있음) 1개 · 연락처 없음 2개(보류함 대상, 실적 제외) · 마감 지남 1개 · 품질 제외 1개 · 상세 실패 1개")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
