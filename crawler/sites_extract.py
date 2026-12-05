@@ -413,12 +413,87 @@ def payload(url: str) -> int:
     return 0
 
 
+AUDIT_MAX = TOTAL_DETAILS  # 한 실행 상세 최대 20건(하루 상한과 같은 선)
+
+
+def audit_one(url: str, render_fetch=None) -> dict:
+    """원문 대조(#872 기존 39건, Lee 2026-12-05): 지정한 기존 공고 1건을 다시 읽어 원문(화면 글)·사이트 구조 자료·추출값을 그대로 남긴다.
+    새 공고 찾기·상태 파일 기록·저장 없음. 읽기 방법은 정기 추출과 같은 함수(html_record·marketplace_parse)."""
+    host = urllib.parse.urlparse(url).netloc.removeprefix("www.")
+    num = next((n for n, x in {**HTML_SITES, **RENDER_SITES}.items() if urllib.parse.urlparse(x[1]).netloc.removeprefix("www.") == host), None)
+    out: dict = {"url": url, "site": num}
+    if host == "muaban.net":
+        import muaban_probe as mb
+        st, pg = mb.get(url)
+        ad = mp.parse_muaban_detail(pg, mb.url_ad_id(url)) if st == 200 and not mb.is_blocked(st, pg) else None
+        rec = market_record(mp.normalize_muaban(ad)) if ad else None
+        out.update(status=st, raw=ad, text=v.visible_text(pg)[:20000] if st == 200 else "")
+    elif host == "vieclamtot.com":
+        import chotot_probe as ct
+        list_id = re.sub(r"\D", "", url.rsplit("/", 1)[-1])
+        st, body = ct.get(f"{ct.GATEWAY}/{list_id}")
+        ad = mp.parse_chotot_detail(body) if st == 200 else None
+        rec = market_record(mp.normalize_chotot(ad)) if ad else None
+        out.update(status=st, raw=ad)
+    elif num in RENDER_SITES or num in HTML_SITES:
+        st, pg = (render_fetch or (lambda u: v.get(u)))(url) if num in RENDER_SITES else v.get(url)
+        out.update(status=st, blocked=v.blocked(st, pg), raw=job_posting(pg) if st == 200 else {}, text=v.visible_text(pg)[:20000] if st == 200 else "")
+        rec = html_record(num, NAMES[num], url, pg) if st == 200 and not v.blocked(st, pg) else None
+    else:
+        return {**out, "error": "알려진 수집원 주소가 아님"}
+    if rec:
+        out["record"] = {k: val for k, val in rec.items() if k != "_text"}
+        out["job"] = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
+        out["route"] = list(mp.route_job(rec))
+    return out
+
+
+def audit(urls: list[str]) -> int:
+    urls = urls[:AUDIT_MAX]
+    v._count, v.MAX_REQUESTS = 0, AUDIT_MAX + 2
+    rows, render = [], [u for u in urls if urllib.parse.urlparse(u).netloc.removeprefix("www.") in {"careerviet.vn", "glints.com"}]
+    fetch = None
+    if render:
+        from playwright.sync_api import sync_playwright
+        p = sync_playwright().start()
+        try:
+            b = p.chromium.launch()
+        except Exception:  # noqa: BLE001 — run_render과 같이 받아 둔 크로미움 사용
+            b = p.chromium.launch(executable_path=installed_chromium())
+        page = b.new_page(user_agent=v.UA, locale="vi-VN")
+
+        def fetch(u: str) -> tuple[int, str]:
+            r = page.goto(u, wait_until="networkidle", timeout=45000)
+            return (r.status if r else 0), page.content()
+    try:
+        for u in urls:
+            time.sleep(random.uniform(2, 4))
+            try:
+                row = audit_one(u, fetch)
+            except Exception as exc:  # noqa: BLE001 — 한 건 실패가 나머지를 막지 않음
+                row = {"url": u, "error": str(exc)[:200]}
+            rows.append(row)
+            print(f"   · [{row.get('site') or '-'}] 상태 {row.get('status')} | 추출 {'있음' if row.get('record') else '없음'} | {(row.get('record') or {}).get('title', row.get('error', ''))[:60]}")
+    finally:
+        if render:
+            b.close()
+            p.stop()
+    out = os.environ.get("PAYLOAD_OUT", "")
+    if out:  # 원문 대조 자료(저장 잡이 받아도 공고 모양이 아니라 저장되지 않음 — payload_save REQUIRED)
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump({"audit": rows}, f, ensure_ascii=False)
+    print(f"== 원문 대조 재추출 {len(rows)}건(추출 {sum(1 for r in rows if r.get('record'))}) — 저장·상태 기록 없음")
+    return 0
+
+
 SITES_SHARE = 10  # 정기 운영 때 새 수집원 묶음의 하루 몫(전체 20건 중) — vieclam24h가 나머지. 대표 결정으로 바꿈(#1173)
 
 
 def main(raw: str = "") -> int:
     if raw.strip().startswith("payload"):
         return payload(raw.strip()[7:].strip())
+    if raw.strip().startswith("audit"):  # 기존 공고 원문 대조(지정 주소만, 쉼표·공백 구분)
+        return audit([u for u in re.split(r"[\s,]+", raw.strip()[5:]) if u.startswith("http")])
     limit = TOTAL_DETAILS
     if raw.strip().startswith("seen"):  # 정기 운영 모드: 이미 본 공고 거르기 + 수집원 전체 합산 하루 상한(상태 파일)
         import seen_state

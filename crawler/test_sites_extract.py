@@ -71,4 +71,12 @@ assert x.selected("") == list(x.DEFAULT_ORDER) and x.selected(" 17,4") == [17, 4
 assert sum(x.BUDGET.values()) == x.TOTAL_DETAILS == 20
 assert isinstance(x.installed_chromium(), str)
 assert x.payload("https://example.com/x-123456") == 1  # 모르는 주소는 열지 않음
+# 원문 대조 재추출(#872 기존 39건): 지정 주소만 같은 읽기 함수로 다시 읽고 원문·구조 자료·추출값을 남김. 모르는 주소는 열지 않음
+_get = v.get
+v.get = lambda u: (200, PAGE)
+a = x.audit_one("https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/3700001")
+assert a["site"] == 17 and a["raw"]["title"].startswith("[Bắc Ninh]") and "Phòng Nhân Sự" in a["text"], a
+assert a["job"]["company"] == "Công Ty TNHH Mẫu Việt Nam" and a["route"] == ["ingest", ""] and "_text" not in a["record"], a
+v.get = _get
+assert x.audit_one("https://example.com/x-1") == {"url": "https://example.com/x-1", "site": None, "error": "알려진 수집원 주소가 아님"}
 print("sites_extract: JSON-LD, contact block, ingest conversion, missing fields, budget passed")
