@@ -1,3 +1,8 @@
+## 2026-12-05 — #872 기존 39건 원문 전수 대조·유형별 공통 수정 (Claude, 크롤링 세션)
+- 요청(Lee 12-05): 신규 크롤링 중단, 기존 39건 원문↔추출 전수 대조, 사이트별 개별 수정 없이 공통 엔진·기존 어댑터에서 근본 원인 수정, 등록 기준 완화 금지, #872 통합 기록.
+- 변경(#1415): sites_extract audit 모드·연락처 블록 이름표 형태·주소 중복 성 제거·고용형태 따옴표·상세 주소 query 중복 / marketplace_parse Muaban 칸·HTML 본문·Chợ Tốt 회사 첫 줄·보류 판정 이메일 인정 / job_quality 000000 가린 번호 / vieclamnhamay_probe 로봇 확인 / companyReader 부사·'các cửa hàng'.
+- 검증 [직접 확인]: 크롤러 시험·companyReader 등 TS 시험·tsc 통과, 필수 검사 전부 success, 수정 코드로 39건 재계산.
+- 남은 문제: CareerLink 3건·Hoteljob 2건 접근 제한(우회 안 함), LF 저장 대표 실행, 직업분류 판정 규칙(대표 결정), 기존 DB의 가린 번호 여부 조회.
 ## 2026-12-04 — #1389 D·C 덧대기 정리: 로그인·OTP 시험 제거, 모집지역 라벨 꼬리 판독을 서버 주소 읽기 한 곳으로 (Claude, 크롤링 세션)
 - 요청(Lee 12-04): D = 현재 크롤링 영향 확인 뒤 종료된 로그인·OTP 시험 코드·참조 제거 / C = 기존 주소 판독 경로 재사용, 원문 주소 보존, 정상 공고 누락 검증(실제 수집 원문 대조 필수).
 - 변경: D — `vieclam24h_login_probe.py`·시험·워크플로 2개·CODEOWNERS·protected-paths 줄 삭제, `crawl_topcv.browser_page` storage_state 인자 삭제, 보관 자료 받기 함수는 `seen_state_check.py`로 이동. C — 크롤러 파이썬 꼬리 규칙(`without_label_tail`·`clean_label_tails`) 삭제, `addressReader.readSiteAddresses`(수집기가 합친 줄로 표시한 것만 꼬리 뗌)·위치 확인 응답 `addresses`를 근무지 줄에 씀, 보류함 원문 줄 불변.
