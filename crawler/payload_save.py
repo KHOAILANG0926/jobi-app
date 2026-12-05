@@ -7,7 +7,11 @@ GitHub 서버(ops-keys, 사이트 접속 없음)에서 기존 공통 단계만 �
   ⑤ ingest_gateway.ingest_job — 마감 보류(#973)·위치 확인(Google→VietMap→Goong, 못 찾으면 보류함)·회사 판정·DB 중복·공개 게이트.
 ③④에 걸리면 저장하지 않고 이유만 출력한다. 공개 여부는 DB 공개 게이트가 정한다.
 
-사용: python payload_save.py <payload.json> [--confirm-write] [--hidden]
+원본 보관(Lee 2026-12-05): 저장(--confirm-write)·보관(--archive-only) 모두 읽은 원본을 등록·보류·저장 안 함과 관계없이
+ingest_gateway.archive_source(비공개 research_artifacts, 종류 crawl-source)에 먼저 남기고 처리 결과를 이력으로 더한다. 보관 실패는 실행 실패.
+
+사용: python payload_save.py <payload.json> [--confirm-write] [--hidden] | --archive-only
+  --archive-only: 판정·등록 없이 원본만 보관(수집 직후 — 임시 보관 결과 만료와 분리). 실행 번호는 SOURCE_RUN_ID.
   payload.json = 공고 1건(객체) 또는 {"items": [{route, reason, job}, …]}(sites_extract 추출 결과, 최대 20건 — ingest는 입구, 그 밖은 보류함 review)
   --confirm-write 없으면 ①~④ 결과만 출력(열쇠 불필요, 저장 없음).
   --hidden: 관리자 숨김으로 저장(체크리스트 19 저장 검증 — 공개 안 됨, 보류함 재확인 대기열도 건드리지 않음). 없으면 일반 등록(20).
@@ -54,6 +58,47 @@ def summary(job: dict) -> str:
 MAX_BATCH = 20  # 하루 상한(상세 20건)과 같음 — 한 실행이 그보다 많이 저장하지 않는다
 
 
+def _items_of(payload) -> list | None:
+    """{items:[…]}이면 그 목록, 공고 1건(객체)이면 ingest 1건 목록, 그 밖은 None."""
+    if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+        return payload["items"]
+    return [{"route": "ingest", "reason": "", "job": payload}] if isinstance(payload, dict) else None
+
+
+def _archive(client, job: dict, failures: list, **event) -> None:
+    """원본 보관 + 처리 이력 1줄. 실패는 failures에 세고 계속(실행은 실패로 끝남)."""
+    import ingest_gateway
+    try:
+        ingest_gateway.archive_source(client, job, {"run_id": os.getenv("SOURCE_RUN_ID", ""), **event})
+    except Exception as exc:  # noqa: BLE001
+        print(f"  ::error::원본 보관 실패: {str(exc)[:200]}")
+        failures.append(job.get("source_id"))
+
+
+def archive_only(items: list, *, client) -> int:
+    """판정·등록 없이 읽은 원본 전부를 보관한다(수집 직후·지난 실행 보관). 로그에는 원문·원본 주소를 찍지 않는다(공개 저장소)."""
+    failures: list = []
+    for it in items:
+        job = (it or {}).get("job") or {}
+        if not str(job.get("source_text") or "").strip():
+            print(f"  ::warning::원문 없음 — 보관 안 함: {str(job.get('source_id') or '')[:40]}")
+            failures.append(job.get("source_id"))
+            continue
+        before = len(failures)
+        _archive(client, job, failures, stage="collected", route=(it or {}).get("route"), reason=(it or {}).get("reason"))
+        if len(failures) == before:
+            import hashlib
+            import ingest_gateway
+            ok = ingest_gateway.source_stored(client, job)
+            # 대조용 줄(공개 로그): 수집원·원본 번호·글자 수·원문 해시 앞 12자만 — 원문·원본 주소는 찍지 않는다.
+            print(f"  보관 {'확인' if ok else '확인 실패'}: {job.get('source')}:{str(job.get('source_id') or '')[:40]}"
+                  f" · {len(str(job.get('source_text')))}자 · sha256 {hashlib.sha256(str(job.get('source_text')).encode('utf-8')).hexdigest()[:12]}")
+            if not ok:
+                failures.append(job.get("source_id"))
+    print(f"원본 보관: {len(items) - len(failures)}/{len(items)}건" + (f" · 실패 {len(failures)}" if failures else ""))
+    return 0 if not failures else 3
+
+
 def save_batch(items: list, *, confirm: bool, hidden: bool, client=None) -> int:
     """여러 건(sites_extract 추출 결과). 1차 판정 ingest는 공통 단계 뒤 등록 입구, hold_review(연락처 없음 등)는
     기존 보류함(review)에 원문 그대로 비공개 보존(CLAUDE.md 「공고 수집 소스 규칙」 1 — 영구 제외 아님). 한 건 실패는 그 건만 실패로 세고 계속."""
@@ -66,23 +111,29 @@ def save_batch(items: list, *, confirm: bool, hidden: bool, client=None) -> int:
             return 1
         import ingest_gateway
     counts = {"saved": 0, "held": 0, "skipped": 0, "failed": 0}
+    archive_failures: list = []
     for it in items:
         job, route, reason = (it or {}).get("job") or {}, (it or {}).get("route"), (it or {}).get("reason") or ""
+        note = (lambda **ev: _archive(client, job, archive_failures, stage="save", route=route, **ev)) if confirm else (lambda **ev: None)
         if route == "ingest":
             ready, problems = prepare(job, hidden=hidden)
             print("준비:", summary(ready))
             if problems:
                 print("  저장 안 함 — " + "; ".join(problems))
                 counts["skipped"] += 1
+                note(outcome="skipped", reason="; ".join(problems)[:500])
                 continue
             if not confirm:
                 continue
             try:
-                print(f"  ::notice::저장: 공고 {ingest_gateway.ingest_job(client, ready)} (숨김 {ready['admin_hidden']})")
+                job_id = ingest_gateway.ingest_job(client, ready)
+                print(f"  ::notice::저장: 공고 {job_id} (숨김 {ready['admin_hidden']})")
                 counts["saved"] += 1
+                note(outcome="ingested", job_id=job_id, hidden=ready["admin_hidden"])
             except Exception as exc:  # noqa: BLE001 — 위치 확인 실패·마감·규칙 거부는 입구가 보류함에 남김; 이유만 출력하고 다음 건
                 print(f"  등록 입구 거부·보류: {str(exc)[:200]}")
                 counts["failed"] += 1
+                note(outcome="ingest_rejected", reason=str(exc)[:500])
         else:
             print(f"보류(1차 판정 {route}: {reason}): {str(job.get('title', ''))[:60]}")
             if not confirm:
@@ -90,12 +141,25 @@ def save_batch(items: list, *, confirm: bool, hidden: bool, client=None) -> int:
             try:
                 ingest_gateway.hold_job(client, job, reason or "review", ingest_gateway.REVIEW_STATUS)
                 counts["held"] += 1
+                note(outcome="held", reason=reason or "review")
             except Exception as exc:  # noqa: BLE001
                 print(f"  보류함 저장 실패: {str(exc)[:200]}")
                 counts["failed"] += 1
+                note(outcome="hold_failed", reason=str(exc)[:500])
     print(f"요약: 저장 {counts['saved']} · 보류함 {counts['held']} · 저장 안 함 {counts['skipped']} · 실패 {counts['failed']}"
+          + (f" · 원본 보관 실패 {len(archive_failures)}" if archive_failures else "")
           + ("" if confirm else " (확인만, 저장 없음)"))
-    return 0 if counts["failed"] == 0 else 3
+    return 0 if counts["failed"] == 0 and not archive_failures else 3
+
+
+def _client():
+    """운영 저장 연결(열쇠가 있을 때만 — 확인 모드·시험은 불필요). 없으면 오류를 찍고 None."""
+    url, key = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not (url and key):
+        print("::error::저장 열쇠 없음(SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY)")
+        return None
+    from supabase import create_client
+    return create_client(url, key)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -103,40 +167,48 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("payload")
     ap.add_argument("--confirm-write", action="store_true")
     ap.add_argument("--hidden", action="store_true")
+    ap.add_argument("--archive-only", action="store_true")
     a = ap.parse_args(argv)
     with open(a.payload, encoding="utf-8") as f:
         payload = json.load(f)
-    items = payload.get("items") if isinstance(payload, dict) and isinstance(payload.get("items"), list) else None
-    if items is not None and not a.confirm_write:
-        return save_batch(items, confirm=False, hidden=a.hidden)
-    if items is None:
-        if not isinstance(payload, dict):
-            print("::error::payload는 공고 1건(JSON 객체) 또는 {items: [...]}여야 함")
-            return 1
-        job, problems = prepare(payload, hidden=a.hidden)
-        print("준비:", summary(job))
+    all_items = _items_of(payload)
+    if all_items is None:
+        print("::error::payload는 공고 1건(JSON 객체) 또는 {items: [...]}여야 함")
+        return 1
+    if a.archive_only:
+        client = _client()
+        return archive_only(all_items, client=client) if client else 1
+    if isinstance(payload.get("items"), list):  # 여러 건
+        if not a.confirm_write:
+            return save_batch(all_items, confirm=False, hidden=a.hidden)
+        client = _client()
+        return save_batch(all_items, confirm=True, hidden=a.hidden, client=client) if client else 1
+    job, problems = prepare(payload, hidden=a.hidden)
+    print("준비:", summary(job))
+    if not a.confirm_write:
         if problems:
             print("::error::저장하지 않음 — " + "; ".join(problems))
             return 2
-        if not a.confirm_write:
-            print("확인만(저장 없음): 등록 입구 앞 단계 통과")
-            return 0
-    url, key = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not (url and key):
-        print("::error::저장 열쇠 없음(SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY)")
+        print("확인만(저장 없음): 등록 입구 앞 단계 통과")
+        return 0
+    client = _client()
+    if not client:
         return 1
-    from supabase import create_client  # 열쇠가 있을 때만(확인 모드·시험은 불필요)
     import ingest_gateway
-    if items is not None:
-        return save_batch(items, confirm=True, hidden=a.hidden, client=create_client(url, key))
+    failures: list = []
+    if problems:
+        print("::error::저장하지 않음 — " + "; ".join(problems))
+        _archive(client, payload, failures, stage="save", route="ingest", outcome="skipped", reason="; ".join(problems)[:500])
+        return 2
     try:
-        job_id = ingest_gateway.ingest_job(create_client(url, key), job)
+        job_id = ingest_gateway.ingest_job(client, job)
     except Exception as exc:  # noqa: BLE001 — 거부 이유(위치 확인 실패·마감·규칙 코드)를 그대로 보여 주고 실패로 끝낸다
         print(f"::error::등록 입구 거부·보류: {str(exc)[:300]}")
+        _archive(client, payload, failures, stage="save", route="ingest", outcome="ingest_rejected", reason=str(exc)[:500])
         return 3
     print(f"::notice::등록 입구 저장 완료: 공고 {job_id} (숨김 {job['admin_hidden']}) — 공개 여부는 DB 공개 게이트 판정")
-    return 0
-
+    _archive(client, payload, failures, stage="save", route="ingest", outcome="ingested", job_id=job_id, hidden=job["admin_hidden"])
+    return 0 if not failures else 3
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -451,6 +451,58 @@ def hold_job(client, job: dict, reason: str, status: str = "held") -> None:
         raise HoldStoreError("hold_store_failed: 보류함 저장 실패 — 이 글은 본 글로 표시하지 않음") from exc
 
 
+# 수집 원본 보관(Lee 2026-12-05 「수집 원본 보존」): 수집기가 읽은 원문을 등록·보류·저장 안 함과 관계없이 같은 비공개 표(research_artifacts)에 한 줄로 둔다.
+# 보류함(location-hold)과 다른 종류라 재확인 대기열(retry_held)이 읽지 않는다 — 보관만, 다시 판정·등록하지 않음. 지우지 않음.
+# 줄 이름은 보류함과 같은 열쇠(_hold_name: 원문 주소+지점) — 같은 원문·같은 지점은 한 줄, 다른 지점은 다른 줄(「지점별 독립 공고」).
+SOURCE_KIND = "crawl-source"
+SOURCE_HISTORY_LIMIT = 50
+
+
+class SourceStoreError(RuntimeError):
+    """원본 보관 실패 — 실행을 실패로 끝내 원본이 서버에 없다는 것을 숨기지 않는다."""
+
+
+def _text_hash(job: dict) -> str:
+    return hashlib.sha256(str(job.get("source_text") or "").encode("utf-8")).hexdigest()
+
+
+def archive_source(client, job: dict, event: dict) -> str:
+    """원본 1건을 보관하고 처리 이력 한 줄(event: stage·route·outcome·reason·run_id·job_id 등)을 더한다. 줄 이름을 돌려준다.
+    처음 본 원본은 payload에 그대로(원문 칸 그대로, 판정 칸은 넣지 않음), 이미 있으면 payload는 처음 것을 두고 이력만 더한다.
+    다시 수집한 원문 글자가 처음과 다르면 그 글자를 이력 줄에 함께 남긴다(덮어쓰지 않음)."""
+    name = _hold_name(job)
+    digest = _text_hash(job)
+    entry = {"at": _now(), "text_sha256": digest, **{k: _json_safe(v) for k, v in event.items() if v not in (None, "")}}
+    try:
+        table = client.table("research_artifacts")
+        rows = table.select("payload,meta").eq("kind", SOURCE_KIND).eq("name", name).limit(1).execute().data or []
+        if rows:
+            meta = dict(rows[0].get("meta") or {})
+            if digest != meta.get("text_sha256"):
+                entry["source_text"] = job.get("source_text")
+            meta["history"] = (list(meta.get("history") or []) + [entry])[-SOURCE_HISTORY_LIMIT:]
+            meta["last_at"] = entry["at"]
+            table.update({"meta": meta}).eq("kind", SOURCE_KIND).eq("name", name).execute()
+        else:
+            payload = {k: _json_safe(v) for k, v in job.items() if not k.startswith("_") or k == "_company_from_text"}
+            meta = {"first_at": entry["at"], "last_at": entry["at"], "text_sha256": digest, "history": [entry]}
+            table.upsert({"kind": SOURCE_KIND, "name": name, "payload": payload, "meta": meta},
+                         on_conflict="kind,name", ignore_duplicates=True).execute()
+    except Exception as exc:  # noqa: BLE001
+        raise SourceStoreError("source_store_failed: 원본 보관 실패") from exc
+    return name
+
+
+def source_stored(client, job: dict) -> bool:
+    """보관 확인(다시 읽기): 그 줄이 있고, 지금 원문 글자(해시)가 처음 보관본이나 이력에 있는지."""
+    rows = (client.table("research_artifacts").select("payload,meta").eq("kind", SOURCE_KIND).eq("name", _hold_name(job))
+            .limit(1).execute().data or [])
+    if not rows:
+        return False
+    digest, meta = _text_hash(job), rows[0].get("meta") or {}
+    return digest == meta.get("text_sha256") or any(e.get("text_sha256") == digest for e in meta.get("history") or [])
+
+
 HOLD_HISTORY_LIMIT = 10
 
 

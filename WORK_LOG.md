@@ -1,3 +1,8 @@
+## 2026-12-05 — 수집 원본 보존: crawl-source 보관·수집 직후 보관 잡·관리자 조회 (Claude, 크롤링 세션)
+- 요청(Lee 12-05): 수집 원본 보존 문제만 — 기존 39건 원문·원본 주소·번호를 임시 파일 만료 전 보존, 수집 성공 즉시 서버 보존, 등록 결과와 무관하게 원본·처리 이력 유지, 임시 파일 만료와 분리, 관리자 조회, 39건 대조 목록. 신규 저장소·중복 엔진·신규 크롤링·#1173 재개 없음.
+- 변경: `ingest_gateway.archive_source`·`source_stored`(research_artifacts 종류 crawl-source, 줄 이름 = 보류함과 같은 열쇠), `payload_save` 저장 결과마다 이력·`--archive-only`, `crawl-chotot-probe.yml` archive 잡, `api/_lib/admin-crawl-source.js`(관리자 읽기 전용).
+- 검증 [직접 확인]: crawler/test_payload_save.py·test_ingest_gateway.py, api/_admin-crawl-source.test.ts, tsc, build 통과.
+- 남은 문제: 서버 보존은 PR 병합(대표 Approve) 뒤 archive_run_ids 실행으로만 — 12-10 만료 전. 관리자 화면(UI)은 화면 변경이라 대표 결정.
 ## 2026-12-05 — #872 기존 39건 원문 전수 대조·유형별 공통 수정 (Claude, 크롤링 세션)
 - 요청(Lee 12-05): 신규 크롤링 중단, 기존 39건 원문↔추출 전수 대조, 사이트별 개별 수정 없이 공통 엔진·기존 어댑터에서 근본 원인 수정, 등록 기준 완화 금지, #872 통합 기록.
 - 변경(#1415): sites_extract audit 모드·연락처 블록 이름표 형태·주소 중복 성 제거·고용형태 따옴표·상세 주소 query 중복 / marketplace_parse Muaban 칸·HTML 본문·Chợ Tốt 회사 첫 줄·보류 판정 이메일 인정 / job_quality 000000 가린 번호 / vieclamnhamay_probe 로봇 확인 / companyReader 부사·'các cửa hàng'.
