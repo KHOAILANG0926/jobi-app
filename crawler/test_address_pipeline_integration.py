@@ -941,6 +941,12 @@ class _FakeQuery:
         self._record["payload"] = payload
         return self
 
+    def upsert(self, payload, **_k):
+        # 보류함 보관(ingest_gateway.hold_job — research_artifacts) 기록용
+        self._record["op"] = "upsert"
+        self._record["payload"] = payload
+        return self
+
     def select(self, columns: str | None = None, *_a, **_k):
         # 실제 PostgREST처럼 요청한 컬럼만 돌려주기 위해 컬럼 목록을 기억해둔다
         # — select() 인자를 그냥 무시하면, 코드에서 컬럼을 select() 목록에서
@@ -1136,6 +1142,7 @@ def test_new_job_transient_geocode_failure_still_saves_work_locations() -> None:
     try:
         new_job = _make_rerun_job(
             source_url="https://vieclam24h.vn/xay-dung/ky-su-xay-dung-c31p73id200927806.html",
+            employer_phone="0912345678",  # 가짜 번호 — 핵심 정보 사전 검사(연락처, Lee 2026-12-05)를 통과해 이 시험이 보는 저장 경로까지 가게
             _had_transient_geocode_failure=True,
             _resolved_locations=[{
                 "raw_address": "Số 471 Tam Trinh, phường Hoàng Mai (Trụ sở công ty), Hoàng Mai",
@@ -1371,6 +1378,7 @@ def test_job_recruitment_regions_reaches_insert_payload_after_migration_0018() -
     try:
         new_job = _make_rerun_job(
             source_url="https://vieclam24h.vn/test-job-verify-only.html",
+            employer_phone="0912345678",  # 가짜 번호 — 핵심 정보 사전 검사(연락처, Lee 2026-12-05)를 통과해 저장 경로까지
             _job_recruitment_regions=["TP.HCM", "Long An"],
             recruitment_regions=["TP.HCM", "Long An"],
         )
@@ -2007,33 +2015,40 @@ def test_compute_job_recruitment_regions_survives_zero_work_location_rows() -> N
     )
 
 
-def test_verify_write_forces_active_false_admin_hidden_true_even_when_caller_tries_to_override() -> None:
-    """운영 적용 준비 회귀(2026-09-04, 사용자 지시 3/9번): verify_write=True일
-    때 upsert_job_record()가 INSERT payload의 active/admin_hidden/origin을
-    "마지막 단계"에서 강제로 덮어쓰는지 — 호출자가 job dict에 이미 정반대
-    값(active=True, admin_hidden=False)을 넣어 전달해도 절대 그 값이
-    실제 INSERT에 반영되지 않는지("호출자가 덮어쓸 수 없는지") 확인한다."""
+def test_verify_write_no_contact_job_is_held_not_inserted() -> None:
+    """Lee 2026-12-05 「크롤링 공통 규정」(시험 예외 금지): 검증 저장(verify_write)도 새 공고와 같은 핵심 정보 사전 검사를 거친다.
+    예전에는 검증 저장이 연락처 없는 공고만 골라 숨김으로 local_jobs에 넣었다(2026-09-04 시험 — 호출자가 공개 값을 넣어도 숨김 강제).
+    이제 연락처 없는 공고는 검증 저장이든 정기든 등록 입구가 등록 없이 보류함(review)에 원문을 남긴다 — insert가 한 번도 없고,
+    보류함 줄에는 숨김 표시를 넣지 않는다(다시 확인도 연락처가 없으면 등록하지 않음). 연락처 있는 공고는 예전처럼 검증 저장이 거부(VerifyWritePublishableError)."""
     original_supabase = crawl_topcv.supabase
-    # 저장 뒤 DB가 계산한 값 다시 읽기(#884)에 돌려줄 행 — 숨김·비공개·공개 차단(연락처 없음)
     fake = _FakeSupabase(select_result=[{"id": 12345, "active": False, "admin_hidden": True, "publish_gate_reason": "no_application_path"}])
     crawl_topcv.supabase = fake
     try:
-        # 호출자가 의도적으로 "공개" 값을 넣어 verify_write 강제를 무력화하려는
-        # 시나리오를 흉내낸다.
         job = _make_rerun_job(
             source_url="https://vieclam24h.vn/verify-write-override-attempt.html",
             active=True, admin_hidden=False, origin="crawler",
         )
         with crawl_topcv.enable_writes():
             result = crawl_topcv.upsert_job_record(job, by_source_url={}, by_key={}, verify_write=True)
-        assert_equal(result["action"], "inserted", "no existing match -> INSERT path")
-        assert_true(result.get("verify_write") is True, "result must clearly mark this as a verify-write save (사용자 지시 6번)")
+        assert_equal(result["action"], "rule_rejected", "no contact -> not registered (core precheck at the ingest gateway)")
+        assert_equal(result.get("rule"), "no_contact", "rule code must be no_contact")
         insert_calls = [c for c in fake.calls if c["kind"] == "table" and c.get("op") == "insert"]
-        assert_equal(len(insert_calls), 1, "exactly one insert() call")
-        payload = insert_calls[0]["payload"] or {}
-        assert_equal(payload.get("active"), False, "verify_write must force active=False in the actual INSERT payload, regardless of what the caller's job dict said")
-        assert_equal(payload.get("admin_hidden"), True, "verify_write must force admin_hidden=True in the actual INSERT payload, regardless of what the caller's job dict said")
-        assert_equal(payload.get("origin"), "crawler", "verify_write must force/confirm origin='crawler'")
+        assert_equal(len(insert_calls), 0, "no insert() for a no-contact job, even in verify_write")
+        assert_equal(fake.ingest_calls, [], "ingest_job RPC must not be called")
+        holds = [c for c in fake.calls if c.get("table_or_rpc") == "research_artifacts" and c.get("op") == "upsert"
+                 and (c["payload"] or {}).get("kind") == "location-hold"]
+        assert_equal(len(holds), 1, "exactly one hold row (review)")
+        assert_equal(holds[0]["payload"]["meta"]["status"], "review", "no contact -> review hold")
+        assert_equal(holds[0]["payload"]["meta"]["reason"], "no_contact", "hold reason no_contact")
+        assert_true("admin_hidden" not in holds[0]["payload"]["payload"], "hold row must not carry the hidden flag (same box as normal crawl)")
+        phone_job = _make_rerun_job(source_url="https://vieclam24h.vn/verify-write-phone.html", employer_phone="0912345678")
+        raised = False
+        try:
+            with crawl_topcv.enable_writes():
+                crawl_topcv.upsert_job_record(phone_job, by_source_url={}, by_key={}, verify_write=True)
+        except crawl_topcv.VerifyWritePublishableError:
+            raised = True
+        assert_true(raised, "a job with contact is still refused by verify_write (unchanged)")
     finally:
         crawl_topcv.supabase = original_supabase
 
@@ -2138,10 +2153,12 @@ def test_process_urls_verify_write_generates_manifest_with_created_ids() -> None
         ]
         manifest = asyncio.run(crawl_topcv.process_urls_verify_write(urls))
         statuses = {e["url"]: e["status"] for e in manifest["entries"]}
-        assert_equal(statuses[urls[0]], "created", "brand-new URL must be created")
+        # Lee 2026-12-05(시험 예외 금지): 연락처 없는 새 공고는 검증 저장도 등록하지 않고 보류함 — 규칙 거부(no_contact)로 기록
+        assert_equal(statuses[urls[0]], "rule_rejected", "brand-new no-contact URL is held, not created")
+        assert_equal({e["url"]: e["detail"] for e in manifest["entries"]}[urls[0]], "no_contact", "rule code recorded in the manifest")
         assert_equal(statuses[urls[1]], "skipped_existing", "URL matching an existing row must be skipped, never written")
         assert_equal(statuses[urls[2]], "failed", "a pipeline failure must be recorded as failed, not silently dropped, and must not abort the rest of the batch")
-        assert_equal(len(manifest["created_ids"]), 1, "created_ids must contain exactly the 1 successfully created id, not the skipped/failed ones")
+        assert_equal(len(manifest["created_ids"]), 0, "created_ids must contain only created ids — none here (no-contact held, existing skipped, failure failed)")
         assert_true(os.path.exists(manifest["manifest_path"]), "the manifest must actually be written to a JSON file on disk (so a partial-failure batch can still be cleaned up precisely)")
         with open(manifest["manifest_path"], encoding="utf-8") as f:
             on_disk = __import__("json").load(f)
@@ -2313,7 +2330,7 @@ def main() -> int:
         test_resolve_work_locations_geocodes_single_candidate_unstripped,
         test_work_location_rpc_rows_includes_matched_recruitment_regions,
         test_compute_job_recruitment_regions_survives_zero_work_location_rows,
-        test_verify_write_forces_active_false_admin_hidden_true_even_when_caller_tries_to_override,
+        test_verify_write_no_contact_job_is_held_not_inserted,
         test_verify_write_rejects_existing_match_without_writing,
         test_reprocess_jobs_has_no_verify_write_parameter,
         test_normal_crawl_path_never_references_verify_write,

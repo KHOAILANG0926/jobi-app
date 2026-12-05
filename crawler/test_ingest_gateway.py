@@ -7,6 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ingest_gateway as g  # noqa: E402
+# 시험용 가짜 연락처 — 아래 시험들은 핵심 정보 사전 검사(연락처, Lee 2026-12-05) 뒤의 위치·보류·등록 단계를 본다. 연락처 없는 경우는 run_core_precheck_gate가 따로 본다.
+TEST_PHONE = "0912345678"
 from source_fields import rule_code  # noqa: E402
 
 # 회사 이름 AI 확인(#872 R)은 아래 run_company_agreement에서 따로 본다. 다른 시험은 '규칙 이름 그대로 동의'로 둔다(네트워크·열쇠 없음).
@@ -27,7 +29,7 @@ class Client:
 
 
 def run():
-    job = {"title": "Công nhân", "company": "NEW TEAM ROBOTICS VIETNAM", "location": "Bắc Ninh",
+    job = {"employer_phone": TEST_PHONE, "title": "Công nhân", "company": "NEW TEAM ROBOTICS VIETNAM", "location": "Bắc Ninh",
            "work_locations": [{"raw_address": "NX 2-2, KCN Yên Phong (khu mở rộng), xã Yên Trung, Bắc Ninh"}, {"x": 1}, "bad"]}
     seen = []
     g.PRECHECK = lambda j: (seen.append(g.precheck_input(j)), {"findable": True, "reason": "google_company_place"})[1]
@@ -38,7 +40,7 @@ def run():
     assert c.calls[0][1]["p"]["location"] == "Bắc Ninh", "주소 칸이 있는 소스는 위치 글자를 바꾸지 않는다"
 
     # 2026-11-07 주소 읽기 한 곳: 주소 칸이 없는 소스(페이스북)는 원문을 보내고, 서버가 읽은 "주소, 지역"을 위치로 저장
-    fb = {"title": "Tài xế", "company": "NETCO POST", "location": "Bắc Ninh", "source_text": "📍 Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh"}
+    fb = {"employer_phone": TEST_PHONE, "title": "Tài xế", "company": "NETCO POST", "location": "Bắc Ninh", "source_text": "📍 Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh"}
     seen.clear()
     g.PRECHECK = lambda j: (seen.append(g.precheck_input(j)), {"findable": True, "location": "Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh, Bắc Ninh"})[1]
     c = Client()
@@ -47,7 +49,7 @@ def run():
     assert "work_locations" not in c.calls[0][1]["p"], "매장 한 곳이면 근무지 줄을 따로 넣지 않는다"
 
     # 2026-11-11 Lee 매장 여러 곳(KRIK): 서버가 읽은 매장마다 근무지 줄로 등록(새 공고만)
-    krik_src = {"title": "Bán hàng", "company": "KRIK", "location": "Bắc Ninh", "source_text": "Địa chỉ: 152 Trần Hưng Đạo - Kinh Bắc - Bắc Ninh\n148 Trần Phú - Từ Sơn - Bắc Ninh"}
+    krik_src = {"employer_phone": TEST_PHONE, "title": "Bán hàng", "company": "KRIK", "location": "Bắc Ninh", "source_text": "Địa chỉ: 152 Trần Hưng Đạo - Kinh Bắc - Bắc Ninh\n148 Trần Phú - Từ Sơn - Bắc Ninh"}
     krik = dict(krik_src)
     first, second = "152 Trần Hưng Đạo - Kinh Bắc - Bắc Ninh, Bắc Ninh", "148 Trần Phú, Từ Sơn, Bắc Ninh, Bắc Ninh"
     g.PRECHECK = lambda j: {"findable": True, "location": first, "stores": [first, second]}
@@ -67,7 +69,7 @@ def run():
     assert g.ingest_job(c, dict(krik_src)) == 77 and "work_locations" not in c.calls[0][1]["p"]
 
     # 2026-11-18 #916(#6255 El Gaucho): 수집기가 따로 쓰던 근무지 줄은 입구와 같은 트랜잭션으로 — 위치 확인 입력(주소)은 그대로, 위치 글자는 서버가 읽은 것
-    v24 = {"title": "Phục vụ", "company": "[Nhà Hàng El Gaucho] - Công Ty TNHH Cao Bồi Nam Mỹ", "location": "TP.HCM"}
+    v24 = {"employer_phone": TEST_PHONE, "title": "Phục vụ", "company": "[Nhà Hàng El Gaucho] - Công Ty TNHH Cao Bồi Nam Mỹ", "location": "TP.HCM"}
     rows = [{"raw_address": "Hikari Bình Dương, Phường Bình Dương (Thành phố Thủ Dầu Một | Thị xã Tân Uyên, Bình Dương cũ)", "lat": None, "lng": None}]
     seen.clear()
     g.PRECHECK = lambda j: (seen.append(g.precheck_input(j)), {"findable": True, "location": "Hikari Bình Dương, TP.HCM"})[1]
@@ -84,7 +86,7 @@ def run():
     g.PRECHECK = lambda j: {"findable": False, "reason": "approximate_only"}
     c = Client()
     try:
-        g.ingest_job(c, {"title": "Tuyển gấp", "company": "Cty ABC", "location": "Bắc Ninh"})
+        g.ingest_job(c, {"employer_phone": TEST_PHONE, "title": "Tuyển gấp", "company": "Cty ABC", "location": "Bắc Ninh"})
         raise AssertionError("못 찾으면 등록하면 안 됨")
     except g.LocationNotFound as exc:
         assert rule_code(exc) == "location_precheck_failed" and "approximate_only" in str(exc), exc
@@ -134,7 +136,7 @@ def run():
     g.DOWNLOAD_IMAGE = lambda url: (b"img-" + url.encode(), "image/jpeg")
     c = SClient()
     fb_images = ["https://scontent.fhan2-1.fna.fbcdn.net/v/a.jpg?x=1", "https://scontent.fhan2-1.fna.fbcdn.net/v/b.jpg"]
-    fbjob = {"title": "x", "company": "A", "location": "Bắc Ninh", "source_text": "t",
+    fbjob = {"employer_phone": TEST_PHONE, "title": "x", "company": "A", "location": "Bắc Ninh", "source_text": "t",
              "images": ["https://scontent.fhan2-1.fna.fbcdn.net/v/a.jpg?x=1", "https://scontent.fhan2-1.fna.fbcdn.net/v/b.jpg"]}
     assert g.ingest_job(c, fbjob) == 77
     sent = c.calls[0][1]["p"]
@@ -161,7 +163,7 @@ def run():
     g.PRECHECK = pre
     g.READ_POSTER = lambda url: "Công ty Nhân lực Minh Anh tuyển LĐPT KCN Quế Võ"
     c = SClient()
-    job = {"title": "x", "company": "Nhà tuyển dụng Facebook", "_company_from_text": True, "location": "", "source_text": "Tuyển gấp",
+    job = {"employer_phone": TEST_PHONE, "title": "x", "company": "Nhà tuyển dụng Facebook", "_company_from_text": True, "location": "", "source_text": "Tuyển gấp",
            "images": ["https://scontent.fhan2-1.fna.fbcdn.net/v/p.jpg"]}
     assert g.ingest_job(c, job) == 77
     assert calls[0]["company"] == "" and calls[1]["poster_text"].startswith("Công ty"), calls
@@ -261,7 +263,7 @@ def run_hold():
     g._HOLDS_RETRIED = False
     c = HoldClient()
     g.PRECHECK = lambda j: {"findable": False, "reason": "google_quota"}
-    jobs = [{"title": f"Công nhân {i}", "company": f"Cty {i}", "location": "Bắc Ninh", "source": "facebook",
+    jobs = [{"employer_phone": TEST_PHONE, "title": f"Công nhân {i}", "company": f"Cty {i}", "location": "Bắc Ninh", "source": "facebook",
              "source_url": f"https://example.invalid/p/{i}", "source_text": "Tuyển", "_poster_text": "x"} for i in range(3)]
     for job in jobs:
         try:
@@ -281,7 +283,7 @@ def run_hold():
     # '못 찾음'(Lee 2026-11-09): 공고 목록(입구)에는 넣지 않고 보류함에 비공개 보관(unfound), 7일 뒤 다시 확인
     g.PRECHECK = lambda j: {"findable": False, "reason": "approximate_only"}
     try:
-        g.ingest_job(c, {"title": "y", "company": "Cty Y", "location": "Bắc Ninh", "source_url": "https://example.invalid/y"})
+        g.ingest_job(c, {"employer_phone": TEST_PHONE, "title": "y", "company": "Cty Y", "location": "Bắc Ninh", "source_url": "https://example.invalid/y"})
         raise AssertionError
     except g.LocationDeferred:
         raise AssertionError("못 찾음은 한도 초과와 구분")
@@ -294,14 +296,14 @@ def run_hold():
     for reason in ("agency_fee", "no_company"):
         g.PRECHECK = lambda j, r=reason: {"findable": False, "reason": r}
         try:
-            g.ingest_job(c, {"title": reason, "company": "Z", "location": "Bắc Ninh", "source_url": f"https://example.invalid/{reason}"})
+            g.ingest_job(c, {"employer_phone": TEST_PHONE, "title": reason, "company": "Z", "location": "Bắc Ninh", "source_url": f"https://example.invalid/{reason}"})
         except g.LocationNotFound:
             pass
     assert len(c.rows) == 4
     # 이미 보류 중인 공고가 다시 수집돼도 재확인 일정을 되돌리지 않는다
     g.PRECHECK = lambda j: {"findable": False, "reason": "google_quota"}
     try:
-        g.ingest_job(c, {"title": "y", "company": "Cty Y", "location": "Bắc Ninh", "source_url": "https://example.invalid/y"})
+        g.ingest_job(c, {"employer_phone": TEST_PHONE, "title": "y", "company": "Cty Y", "location": "Bắc Ninh", "source_url": "https://example.invalid/y"})
     except g.LocationNotFound:
         pass
     assert c.rows[g._hold_name({"source_url": "https://example.invalid/y"})]["meta"]["status"] == "unfound"
@@ -320,7 +322,7 @@ def run_hold():
             return {"findable": False, "reason": "not_found"}
         return {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"}
     g.PRECHECK = pre
-    new_id = g.ingest_job(c, {"title": "Mới", "company": "Cty Mới", "location": "Bắc Ninh", "source_url": "https://example.invalid/new"})
+    new_id = g.ingest_job(c, {"employer_phone": TEST_PHONE, "title": "Mới", "company": "Cty Mới", "location": "Bắc Ninh", "source_url": "https://example.invalid/new"})
     status = sorted(r["meta"]["status"] for r in c.rows.values())
     assert status == ["registered", "registered", "unfound", "unfound"], status  # Cty 1: 한도 풀린 뒤 못 찾음 → 7일 뒤 다시(비공개)
     assert len(c.calls) == 3 and c.calls[-1][1]["p"]["title"] == "Mới" and new_id > 0, c.calls
@@ -360,7 +362,7 @@ def run_hold():
     g.PRECHECK = lambda j: {"findable": False, "reason": "precheck_unavailable"}
     c2 = HoldClient()
     try:
-        g.ingest_job(c2, {"title": "v", "company": "V", "location": "Hà Nội", "admin_hidden": True, "active": False})
+        g.ingest_job(c2, {"employer_phone": TEST_PHONE, "title": "v", "company": "V", "location": "Hà Nội", "admin_hidden": True, "active": False})
     except g.LocationDeferred:
         pass
     assert c2.rows == {}
@@ -369,7 +371,7 @@ def run_hold():
     c3 = HoldClient()
     g.PRECHECK = lambda j: {"findable": False, "reason": "not_found"}
     try:
-        g.ingest_job(c3, {"title": "w", "company": "W", "location": "Hà Nội", "admin_hidden": True, "active": False})
+        g.ingest_job(c3, {"employer_phone": TEST_PHONE, "title": "w", "company": "W", "location": "Hà Nội", "admin_hidden": True, "active": False})
     except g.LocationNotFound:
         pass
     assert g._HOLDS_RETRIED is False and c3.calls == []
@@ -383,7 +385,7 @@ def run_poster_hold():
     c = HoldClient()
     old = "2000-01-01T00:00:00+00:00"
     for i, name in enumerate(["poster", "ok", "ok2"]):
-        payload = {"title": name, "company": "" if name == "poster" else f"Cty {name}", "location": "Bắc Ninh",
+        payload = {"employer_phone": TEST_PHONE, "title": name, "company": "" if name == "poster" else f"Cty {name}", "location": "Bắc Ninh",
                    "source_url": f"https://example.invalid/{name}", "images": ["https://example.invalid/p.jpg"] if name == "poster" else []}
         c.rows[g._hold_name(payload)] = {"name": g._hold_name(payload), "payload": payload,
                                           "meta": {"status": "held", "reason": "google_quota", "held_at": g._now(), "attempts": 0,
@@ -403,7 +405,7 @@ def run_poster_hold():
     # 한도 초과는 여전히 첫 건에서 멈춘다
     c2 = HoldClient()
     for i in range(3):
-        payload = {"title": f"q{i}", "company": f"Cty q{i}", "location": "Bắc Ninh", "source_url": f"https://example.invalid/q{i}"}
+        payload = {"employer_phone": TEST_PHONE, "title": f"q{i}", "company": f"Cty q{i}", "location": "Bắc Ninh", "source_url": f"https://example.invalid/q{i}"}
         c2.rows[g._hold_name(payload)] = {"name": g._hold_name(payload), "payload": payload,
                                            "meta": {"status": "held", "reason": "google_quota", "held_at": g._now(), "attempts": 0, "next_at": old}}
     asked = []
@@ -416,7 +418,7 @@ def run_poster_hold():
 def run_hold_without_new_jobs():
     """Codex #619: 새 공고가 없는 수집 실행에서도 보류 공고를 다시 확인한다(수집 입구가 retry_held_once를 부름) — 실행마다 한 번만."""
     c = HoldClient()
-    payload = {"title": "h", "company": "Cty H", "location": "Bắc Ninh", "source_url": "https://example.invalid/h"}
+    payload = {"employer_phone": TEST_PHONE, "title": "h", "company": "Cty H", "location": "Bắc Ninh", "source_url": "https://example.invalid/h"}
     c.rows[g._hold_name(payload)] = {"name": g._hold_name(payload), "payload": payload,
                                       "meta": {"status": "held", "reason": "google_quota", "held_at": g._now(), "attempts": 0,
                                                "next_at": "2000-01-01T00:00:00+00:00"}}
@@ -438,7 +440,7 @@ def run_unfound_recheck_fresh():
     한도 초과(held) 다시 확인은 저장 결과를 그대로 써도 된다(recheck 없음)."""
     c = HoldClient()
     for name, status in (("u", "unfound"), ("q", "held")):
-        payload = {"title": name, "company": f"Cty {name}", "location": "Bắc Ninh", "source_url": f"https://example.invalid/{name}"}
+        payload = {"employer_phone": TEST_PHONE, "title": name, "company": f"Cty {name}", "location": "Bắc Ninh", "source_url": f"https://example.invalid/{name}"}
         c.rows[g._hold_name(payload)] = {"name": g._hold_name(payload), "payload": payload,
                                           "meta": {"status": status, "reason": "not_found", "held_at": g._now(), "attempts": 0,
                                                    "next_at": "2000-01-01T00:00:00+00:00"}}
@@ -449,7 +451,7 @@ def run_unfound_recheck_fresh():
     assert all("_recheck" not in r["payload"] for r in c.rows.values()), "보류함 원본은 그대로"
     # Codex #619 P2: '못 찾음' 다시 확인이 한도에 막혀 held가 돼도, 한도가 풀린 다음 확인은 여전히 새로 묻는다
     c2 = HoldClient()
-    payload = {"title": "r", "company": "Cty r", "location": "Bắc Ninh", "source_url": "https://example.invalid/r"}
+    payload = {"employer_phone": TEST_PHONE, "title": "r", "company": "Cty r", "location": "Bắc Ninh", "source_url": "https://example.invalid/r"}
     c2.rows[g._hold_name(payload)] = {"name": g._hold_name(payload), "payload": payload,
                                       "meta": {"status": "unfound", "reason": "not_found", "held_at": g._now(), "attempts": 0,
                                                "next_at": "2000-01-01T00:00:00+00:00"}}
@@ -471,7 +473,7 @@ def run_unfound_recheck_fresh():
     g._HOLDS_RETRIED = True
     g.PRECHECK = lambda j: {"findable": False, "reason": "google_quota"}
     try:
-        g.ingest_job(BrokenHold(), {"title": "b", "company": "Cty b", "location": "Bắc Ninh", "source_url": "https://example.invalid/b"})
+        g.ingest_job(BrokenHold(), {"employer_phone": TEST_PHONE, "title": "b", "company": "Cty b", "location": "Bắc Ninh", "source_url": "https://example.invalid/b"})
         raise AssertionError("must fail")
     except g.LocationNotFound:
         raise AssertionError("저장 실패를 거부로 넘기면 공고를 잃는다")
@@ -482,7 +484,7 @@ def run_unfound_recheck_fresh():
     for reason, err in (("google_quota", g.LocationDeferred), ("not_found", g.LocationNotFound)):
         g.PRECHECK = lambda j, r=reason: {"findable": False, "reason": r}
         try:
-            g.ingest_job(hc, {"title": reason, "company": "Cty t", "location": "Bắc Ninh", "source_url": f"https://example.invalid/t/{reason}"}, hold=False)
+            g.ingest_job(hc, {"employer_phone": TEST_PHONE, "title": reason, "company": "Cty t", "location": "Bắc Ninh", "source_url": f"https://example.invalid/t/{reason}"}, hold=False)
             raise AssertionError
         except err:
             pass
@@ -490,7 +492,7 @@ def run_unfound_recheck_fresh():
     for reason in ("provider_quota", "provider_failed"):
         g.PRECHECK = lambda j, r=reason: {"findable": False, "reason": r}
         try:
-            g.ingest_job(hc, {"title": reason, "company": "Cty t", "location": "Bắc Ninh", "source_url": f"https://example.invalid/t2/{reason}"}, hold=False)
+            g.ingest_job(hc, {"employer_phone": TEST_PHONE, "title": reason, "company": "Cty t", "location": "Bắc Ninh", "source_url": f"https://example.invalid/t2/{reason}"}, hold=False)
             raise AssertionError
         except g.LocationDeferred:
             pass
@@ -502,7 +504,7 @@ def run_company_agreement():
     """Lee 2026-11-17 #872 R: 원문에서 읽은 회사 이름은 규칙 + AI 3회 동의가 있어야 등록. 못 하면 기존 보류함 경로."""
     g._HOLDS_RETRIED = True  # 이 시험은 새 공고만 본다
     g.PRECHECK = lambda j: {"findable": True, "location": "Kinh Bắc, Bắc Ninh", "company": "JOY THÁI BẮC NINH"}
-    fb = {"title": "Phục vụ", "company": "Nhà tuyển dụng Facebook", "_company_from_text": True, "location": "",
+    fb = {"employer_phone": TEST_PHONE, "title": "Phục vụ", "company": "Nhà tuyển dụng Facebook", "_company_from_text": True, "location": "",
           "source_url": "https://example.invalid/joy", "description": "[source:facebook] JOY THÁI",
           "source_text": "JOY THÁI BẮC NINH TUYỂN DỤNG\nJOY THÁI – THAI CUISINE", "_poster_text": "POSTER"}
     asked = []
@@ -566,7 +568,7 @@ def run_company_agreement():
     called = []
     g.CONFIRM_COMPANY = lambda rule, text: called.append(rule)
     g.PRECHECK = lambda j: {"findable": True, "location": "Bắc Ninh", "company": "CTY TOPCV"}
-    assert g.ingest_job(HoldClient(), {"title": "x", "company": "CTY TOPCV", "location": "Bắc Ninh", "source_url": "https://example.invalid/t"}) > 0
+    assert g.ingest_job(HoldClient(), {"employer_phone": TEST_PHONE, "title": "x", "company": "CTY TOPCV", "location": "Bắc Ninh", "source_url": "https://example.invalid/t"}) > 0
     g.PRECHECK = lambda j: {"findable": True, "location": "Bắc Ninh"}
     assert g.ingest_job(HoldClient(), {**fb, "source_url": "https://example.invalid/n"}) > 0
     assert called == [], called
@@ -590,7 +592,7 @@ def run_review_hold():
     old = "2000-01-01T00:00:00+00:00"
     try:
         def tagged(name, **extra):
-            return {"title": name, "company": f"Cty {name}", "location": "Bắc Ninh", "description": "[source:facebook] Tuyển " + name,
+            return {"employer_phone": TEST_PHONE, "title": name, "company": f"Cty {name}", "location": "Bắc Ninh", "description": "[source:facebook] Tuyển " + name,
                     "source_url": f"https://example.invalid/{name}", **extra}
 
         # ① 보관: 비공개 보류함에 status review, 첫 재판정은 하루 뒤(같은 줄은 덮어쓰지 않음)
@@ -697,7 +699,7 @@ def run_retry_error_does_not_block_queue():
     old = "2000-01-01T00:00:00+00:00"
     c = _PoisonClient()
     for i, name in enumerate(["poison", "healthy"]):
-        payload = {"title": name, "company": f"Cty {name}", "location": "Bắc Ninh", "source_url": f"https://example.invalid/{name}"}
+        payload = {"employer_phone": TEST_PHONE, "title": name, "company": f"Cty {name}", "location": "Bắc Ninh", "source_url": f"https://example.invalid/{name}"}
         c.rows[g._hold_name(payload)] = {"name": g._hold_name(payload), "payload": payload,
                                           "meta": {"status": "held", "reason": "google_quota", "held_at": g._now(), "attempts": 0,
                                                    "next_at": f"2000-01-0{i + 1}T00:00:00+00:00"}}
@@ -727,7 +729,7 @@ def run_review_status_stored():
     다시 확인하는 재시도(retry_held)는 review 줄을 건드리지 않고, 입구(공고 목록)도 부르지 않는다."""
     g._HOLDS_RETRIED = False
     c = HoldClient()
-    job = {"title": "Tuyển gấp", "company": "Cty A", "location": "Bắc Ninh", "source_url": "https://example.invalid/r",
+    job = {"employer_phone": TEST_PHONE, "title": "Tuyển gấp", "company": "Cty A", "location": "Bắc Ninh", "source_url": "https://example.invalid/r",
            "source_text": "Tuyển gấp 5 bạn. Không có số", "description": "[source:facebook] Tuyển gấp 5 bạn"}
     g.hold_job(c, job, "연락처 없음", g.REVIEW_STATUS)
     (row,) = c.rows.values()
@@ -762,7 +764,7 @@ def run_db_rule_rejection_kept():
 
     g._HOLDS_RETRIED = True
     g.PRECHECK = lambda j: {"findable": True, "reason": "google_company_place", "location": "KCN Quế Võ, Bắc Ninh"}
-    job = {"title": "Công nhân may", "company": "CTY A", "location": "Bắc Ninh", "source": "facebook",
+    job = {"employer_phone": TEST_PHONE, "title": "Công nhân may", "company": "CTY A", "location": "Bắc Ninh", "source": "facebook",
            "source_url": "https://example.invalid/p/9", "source_text": "ORIGINAL TEXT 9", "description": "[source:facebook] ORIGINAL TEXT 9"}
     # 1) 근거 규칙 거부(R5): 예외는 그대로 올라가고(수집기가 거부로 센다), 보류함에 rejected로 남는다
     c = RejectClient("job_rule_R5: company \"CTY A\" 가 source_text에 같은 글자로 없음")
@@ -839,7 +841,7 @@ def run_site_rows_kept_in_hold():
     g._HOLDS_RETRIED = True
     g.PRECHECK = lambda j: {"findable": False, "reason": "not_found"}
     row_a = {"raw_address": "35/5 Nguyễn Trung Trực, Phường Bến Thành", "normalized_address": "a"}
-    job = {"title": "Kỹ thuật viên spa", "company": "Sol Group", "source": "vieclam24h",
+    job = {"employer_phone": TEST_PHONE, "title": "Kỹ thuật viên spa", "company": "Sol Group", "source": "vieclam24h",
            "source_url": "https://example.invalid/x.html", "source_text": "원문 그대로", "description": "[source:vieclam24h] x"}
     c = HoldClient()
     try:
@@ -867,7 +869,7 @@ def run_past_deadline_kept_not_registered():
     g._HOLDS_RETRIED = True
     asked = []
     g.PRECHECK = lambda j: asked.append(j) or {"findable": False, "reason": "not_found"}
-    job = {"title": "Công nhân", "company": "CTY B", "location": "Bắc Ninh", "source": "vieclam24h",
+    job = {"employer_phone": TEST_PHONE, "title": "Công nhân", "company": "CTY B", "location": "Bắc Ninh", "source": "vieclam24h",
            "source_url": "https://example.invalid/d/1", "source_text": "ORIGINAL 1", "description": "[source:vieclam24h] ORIGINAL 1"}
     from job_criteria import today_vn
     today = today_vn()
@@ -924,7 +926,7 @@ def run_retry_only_one():
     g._HOLDS_RETRIED = False
     c = HoldClient()
     def seed(name, company, url):
-        c.rows[name] = {"name": name, "payload": {"title": "t", "company": company, "location": "Bắc Ninh", "source": "facebook", "source_url": url, "source_text": "Tuyển"},
+        c.rows[name] = {"name": name, "payload": {"employer_phone": TEST_PHONE, "title": "t", "company": company, "location": "Bắc Ninh", "source": "facebook", "source_url": url, "source_text": "Tuyển"},
                         "meta": {"status": "unfound", "reason": "not_found", "attempts": 1, "checks": 1, "next_at": "2000-01-01T00:00:00+00:00"}}
     seed("a", "SIÊU THỊ ĐIỆN MÁY MEDIAMART", "https://example.invalid/a")
     seed("b", "Cty B", "https://example.invalid/b")
@@ -949,7 +951,7 @@ def run_retry_only_ignores_due_time():
     자동 재확인(only 없음)은 예전처럼 다시 볼 때가 된 줄만 본다."""
     g._HOLDS_RETRIED = False
     c = HoldClient()
-    c.rows["f"] = {"name": "f", "payload": {"title": "t", "company": "Cty Foster", "location": "Bắc Ninh", "source": "facebook", "source_url": "https://example.invalid/f", "source_text": "Tuyển"},
+    c.rows["f"] = {"name": "f", "payload": {"employer_phone": TEST_PHONE, "title": "t", "company": "Cty Foster", "location": "Bắc Ninh", "source": "facebook", "source_url": "https://example.invalid/f", "source_text": "Tuyển"},
                    "meta": {"status": "unfound", "reason": "not_found", "attempts": 0, "checks": 0, "next_at": "2999-01-01T00:00:00+00:00"}}
     g.PRECHECK = lambda j: {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"}
     assert g.retry_held(c)["registered"] == 0 and c.rows["f"]["meta"]["status"] == "unfound", "자동 재확인은 아직 때가 안 된 줄을 건드리지 않음"
@@ -970,7 +972,7 @@ def run_branch_failure_isolated():
 
     saved, saved_pre = g.store_facebook_images, g.PRECHECK
     g.store_facebook_images = lambda client, job: None
-    job = {"title": "t", "company": "c", "location": "A", "source": "facebook", "source_url": "https://example.invalid/p/1", "source_text": "Tuyển"}
+    job = {"employer_phone": TEST_PHONE, "title": "t", "company": "c", "location": "A", "source": "facebook", "source_url": "https://example.invalid/p/1", "source_text": "Tuyển"}
     try:
         c = FlakyHold()
         first = g.ingest_branches(c, dict(job), ["A", "B", "C"])
@@ -1002,7 +1004,7 @@ def run_company_unconfirmed_not_terminal():
     """정책 복구(Lee 2026-11-29 전수 대조): 회사 이름 미확정 보류는 위치 못 찾음처럼 2번 만에 종결(rejected)하지 않고 기간(UNFOUND_MAX_DAYS)까지 보류로 둔다."""
     g._HOLDS_RETRIED = False
     c = HoldClient()
-    c.rows["m"] = {"name": "m", "payload": {"title": "t", "company": "Cty M", "location": "Bắc Ninh", "source": "facebook", "source_url": "https://example.invalid/m", "source_text": "Tuyển"},
+    c.rows["m"] = {"name": "m", "payload": {"employer_phone": TEST_PHONE, "title": "t", "company": "Cty M", "location": "Bắc Ninh", "source": "facebook", "source_url": "https://example.invalid/m", "source_text": "Tuyển"},
                    "meta": {"status": "unfound", "reason": "company_unconfirmed", "attempts": 2, "checks": 1, "held_at": g._now(), "next_at": "2000-01-01T00:00:00+00:00"}}
     def still(j):
         raise g.LocationNotFound("location_precheck_failed: company_unconfirmed (회사: Cty M, disagree)")
@@ -1075,7 +1077,7 @@ def run_decisions_1130():
 
     g._HOLDS_RETRIED = False
     c = RecoverClient()
-    base = {"title": "t", "location": "Bắc Ninh", "source": "facebook", "source_text": "Tuyển"}
+    base = {"employer_phone": TEST_PHONE, "title": "t", "location": "Bắc Ninh", "source": "facebook", "source_text": "Tuyển"}
     c.rows["m"] = {"name": "m", "payload": {**base, "company": "SIÊU THỊ M", "source_url": "https://example.invalid/m"},
                    "meta": {"status": "rejected", "reason": "company_unconfirmed", "attempts": 3, "checks": 2, "next_at": "2000-01-01T00:00:00+00:00"}}
     c.rows["x"] = {"name": "x", "payload": {**base, "company": "CTY X", "source_url": "https://example.invalid/x"},
@@ -1183,7 +1185,7 @@ def run_ingest_outcomes_keep_source():
 
     g._HOLDS_RETRIED = True
     found = {"findable": True, "reason": "google_company_place", "location": "KCN Quế Võ, Bắc Ninh"}
-    base = {"title": "Công nhân", "company": "CTY B", "location": "Bắc Ninh", "source": "facebook",
+    base = {"employer_phone": TEST_PHONE, "title": "Công nhân", "company": "CTY B", "location": "Bắc Ninh", "source": "facebook",
             "source_url": "https://example.invalid/p/31", "source_text": "ORIGINAL 31"}
 
     def call(client, job, **kw):
@@ -1231,6 +1233,100 @@ def run_ingest_outcomes_keep_source():
     print("원본 보존: 등록·보류·유효성 실패·정책 거부·처리 오류·다시 수집 실패 모두 원문이 남음(중복 없음) 통과")
 
 
+
+def run_core_precheck_gate():
+    """크롤링 공통 규정(Lee 2026-12-05 #872 댓글 7438323406): 신규·정기·시험 모든 수집 경로의 새 공고는 등록 입구(ingest_job) 하나에서
+    핵심 정보 사전 검사(job_criteria.core_hold_reason — 마감 → 연락처)를 먼저 받고, 걸리면 위치 확인(Google·회사 이름 AI·포스터 판독)·등록으로 넘어가지 않는다.
+    연락처 없음은 부적합이 아니라 공개 불가 — 보류함(review)에 원문 보관(CLAUDE.md 공고 수집 소스 규칙 1). 검증 저장(숨김)도 예외 없음."""
+    import re
+    from pathlib import Path
+    from source_fields import rule_code
+    saved_pre = g.PRECHECK
+    asked = []
+    g.PRECHECK = lambda job: (asked.append(job.get("title")), {"findable": True, "reason": "test", "location": "KCN Quế Võ, Bắc Ninh"})[1]
+    g._HOLDS_RETRIED = True
+    base = {"title": "Công nhân", "company": "CTY B", "location": "Bắc Ninh", "source": "vieclam24h",
+            "source_url": "https://example.invalid/core/1", "source_text": "Tuyển công nhân, liên hệ phòng nhân sự", "description": "[source:vieclam24h] Tuyển"}
+    try:
+        # ① 연락처 없음 → 보류함 review(no_contact), 위치 확인·입구 호출 없음, 규칙 코드 no_contact
+        c = HoldClient()
+        try:
+            g.ingest_job(c, dict(base))
+            raise AssertionError("연락처 없는 새 공고가 등록됨")
+        except g.NoContact as exc:
+            assert rule_code(exc) == "no_contact", exc
+        assert asked == [] and c.calls == [], (asked, c.calls)
+        (row,) = c.rows.values()
+        assert row["meta"]["status"] == "review" and row["meta"]["reason"] == "no_contact" and row["payload"]["source_text"] == base["source_text"], row
+        # ② 검증 저장(숨김)도 같은 보류함(시험 예외 없음) — 숨김 표시는 보류 줄에 남기지 않는다
+        c = HoldClient()
+        try:
+            g.ingest_job(c, {**base, "admin_hidden": True, "active": False})
+            raise AssertionError("숨김 검증 저장이 연락처 없이 등록됨")
+        except g.NoContact:
+            pass
+        (row,) = c.rows.values()
+        assert row["meta"]["reason"] == "no_contact" and "admin_hidden" not in row["payload"] and c.calls == [] and asked == [], row
+        # ③ hold=False(보관하지 않는 호출)는 원본만 crawl-source에 남긴다
+        c = HoldClient()
+        try:
+            g.ingest_job(c, dict(base), hold=False)
+        except g.NoContact:
+            pass
+        assert c.rows == {} and len(c.sources) == 1 and asked == [] and c.calls == [], (c.rows, c.sources)
+        # ④ 순서: 마감 지남이 먼저(rejected), 연락처는 그 뒤
+        c = HoldClient()
+        try:
+            g.ingest_job(c, {**base, "application_deadline": "2020-01-01"})
+        except g.DeadlinePassed:
+            pass
+        (row,) = c.rows.values()
+        assert row["meta"]["status"] == "rejected" and row["meta"]["reason"].startswith("deadline_expired") and asked == [], row
+        # ⑤ 연락처 인정 기준(전화·Zalo 8자리 이상 또는 원문 이메일)이면 다음 단계(위치 확인 → 입구)로
+        for extra in ({"employer_phone": "0912 345 678"}, {"contact_zalo": "0912345678"}, {"zalo": "0912345678"},
+                      {"source_text": base["source_text"] + " email: hr@example.com"}):
+            c = HoldClient()
+            asked.clear()
+            assert g.ingest_job(c, {**base, **extra}) > 0 and asked == ["Công nhân"] and [n for n, _ in c.calls] == ["ingest_job"], extra
+        c = HoldClient()
+        asked.clear()
+        try:
+            g.ingest_job(c, {**base, "employer_phone": "1234567"})  # 7자리 — 공개 기준 미달
+        except g.NoContact:
+            pass
+        assert asked == [] and c.calls == [], "7자리는 연락처 아님"
+        # ⑥ 보류함 다시 확인도 같은 기준: 연락처 없는 held 줄은 위치 확인·등록 없이 review(no_contact)로
+        c = HoldClient()
+        c.rows["n"] = {"name": "n", "payload": dict(base), "meta": {"status": "held", "reason": "google_quota", "held_at": g._now(), "attempts": 0, "next_at": g._now()}}
+        g._HOLDS_RETRIED = False
+        asked.clear()
+        out = g.retry_held(c)
+        assert out["review"] == 1 and out["registered"] == 0 and asked == [] and c.calls == [], (out, asked)
+        assert c.rows["n"]["meta"]["status"] == "review" and c.rows["n"]["meta"]["reason"] == "no_contact", c.rows["n"]["meta"]
+        # ⑦ 기계 강제(모든 수집 경로): 새 공고 등록은 ingest_gateway.ingest_job 한 곳만 DB 입구를 부르고,
+        #    수집기는 연락처 판정을 공통 함수(job_criteria.has_contact·core_hold_reason)로만 한다 — 수집기별 따로 쓴 연락처 식이 다시 생기면 실패.
+        here = Path(__file__).resolve().parent
+        collectors = sorted(p for p in here.glob("*.py") if not p.name.startswith("test_"))
+        direct = [p.name for p in collectors if re.search(r"""rpc\(\s*["']ingest_job["']""", p.read_text("utf-8")) and p.name != "ingest_gateway.py"]
+        assert direct == [], f"등록 입구를 직접 부르는 수집 경로(핵심 정보 사전 검사 우회): {direct}"
+        inline = [p.name for p in collectors if p.name not in ("job_criteria.py", "job_quality.py", "seen_state_check.py")
+                  and re.search(r"\bhas_(?:enough|email)_contact\(", p.read_text("utf-8"))]
+        assert inline == [], f"공통 연락처 기준(job_criteria.has_contact) 대신 따로 쓴 연락처 판정: {inline}"
+        # vieclam24h·VietnamWorks 상세 처리: 핵심 정보 사전 검사가 근무지 좌표 조회(외부 지도 API)보다 먼저
+        topcv = (here / "crawl_topcv.py").read_text("utf-8")
+        for fn in ("def build_job_record(", "def build_vietnamworks_job_record("):
+            body = topcv[topcv.index(fn):]
+            body = body[:body.index("\ndef ", 1)]
+            assert "core_hold_reason(" in body and body.index("core_hold_reason(") < body.index("resolve_work_locations("), fn
+        # 수집원 공통 단건 등록(payload_save): 연락처 판정이 분류보다 먼저
+        ps = (here / "payload_save.py").read_text("utf-8")
+        prep = ps[ps.index("def prepare("):]
+        assert prep.index("has_contact(") < prep.index("classify("), "payload_save.prepare: 연락처 먼저"
+    finally:
+        g.PRECHECK = saved_pre
+        g._HOLDS_RETRIED = True
+    print("핵심 정보 사전 검사: 연락처 없음·마감 지남은 위치 확인·등록 전 보류(검증 저장 포함), 보류함 재확인도 같은 기준, 모든 수집 경로가 같은 입구·같은 판정 통과")
+
 if __name__ == "__main__":
     run_branch_failure_isolated()
     run()
@@ -1252,3 +1348,4 @@ if __name__ == "__main__":
     run_decisions_1130()
     run_label_tail_cleaned_for_held_rows()
     run_ingest_outcomes_keep_source()
+    run_core_precheck_gate()

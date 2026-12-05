@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-from job_criteria import deadline_passed
+from job_criteria import core_hold_reason, has_contact
 from source_fields import rule_code
 
 _CHANNELS = (("topcv", "crawler_topcv"), ("facebook", "crawler_facebook"), ("muaban", "crawler_muaban"), ("chotot", "crawler_chotot"),
@@ -67,6 +67,14 @@ class HoldStoreError(RuntimeError):
 
 class DeadlinePassed(RuntimeError):
     """마감일이 분명히 지난 새 공고(#973). 메시지의 규칙 코드(deadline_expired)가 rule_code()로 잡힌다 — 보류함(rejected)에 원문과 함께 남기고 등록하지 않는다."""
+
+
+class NoContact(RuntimeError):
+    """연락처(전화·Zalo 8자리 이상·원문 이메일)가 없는 새 공고(Lee 2026-12-05 「크롤링 공통 규정」, CLAUDE.md 공고 수집 소스 규칙 1).
+    부적합이 아니라 공개 불가 사유 — 보류함(review)에 원문·사유와 비공개로 남기고 위치 확인(Google·AI)·등록을 하지 않는다. 규칙 코드 no_contact."""
+
+
+NO_CONTACT_REASON = "no_contact"  # marketplace_parse.HOLD_NO_CONTACT와 같은 사유 글자(보류함에서 같은 사유로 보이게)
 
 
 class LocationDeferred(LocationNotFound):
@@ -617,6 +625,10 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
                         meta["status"], meta["reason"] = "held", "review_cleared"
                         if payload != (row.get("payload") or {}):
                             new_payload = dict(payload)  # 다시 판정이 고친 칸은 보류함 원본에도 반영(다음 확인이 낡은 읽기로 돌지 않게)
+                if register and not has_contact(payload):
+                    # 핵심 정보 사전 검사(Lee 2026-12-05): 다시 확인할 때도 연락처 없는 줄은 위치 확인·등록으로 넘기지 않는다(새 공고 입구와 같은 기준).
+                    # 부적합이 아니므로 종결하지 않고 판단 보류로 둔다(원문·사유 그대로, HOLD_MAX_DAYS 뒤 만료 — 줄은 남김).
+                    meta["status"], meta["reason"], meta["next_at"], register = REVIEW_STATUS, NO_CONTACT_REASON, _after(REVIEW_RECHECK_DAYS), False
                 if register:
                     # '못 찾음' 다시 확인은 Google에 새로 묻는다. 도중에 한도에 막혀 held가 돼도 새로 물어야 함은 남긴다(Codex #619 P2).
                     refresh = meta.get("status") == "unfound" or meta.get("refresh") is True
@@ -771,17 +783,26 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
         except Exception as exc:  # noqa: BLE001 — 실패하면 DB가 이번 원문 기록(job_ingest_raw)까지 되돌린다 → 원본만 보관하고 그대로 다시 올린다
             _archive_lost(client, job, exc, existing=True)
             raise
-    deadline = str(job.get("application_deadline") or "")[:10]
-    if deadline_passed(deadline):
+    held = {**job, "work_locations": work_location_rows} if work_location_rows and not job.get("work_locations") else job
+    core = core_hold_reason(job)
+    if core and core.startswith("deadline_expired"):
         # 마감이 분명히 지난 새 공고는 공개 대상이 아니다(#973, 수집원 공통) — 위치 확인(Google 한도)을 쓰기 전에 거르고 원문은 보류함에 남긴다.
-        # 마감일이 없거나 날짜 모양이 아니면 deadline_passed가 False — 임의로 빼지 않는다. 마감 당일은 열림(job_criteria).
+        # 마감일이 없거나 날짜 모양이 아니면 거르지 않는다 — 임의로 빼지 않는다. 마감 당일은 열림(job_criteria).
         if hold:
-            hold_job(client, {**job, "work_locations": work_location_rows} if work_location_rows and not job.get("work_locations") else job,
-                     f"deadline_expired: {deadline}", REJECTED_STATUS)
-        raise DeadlinePassed(f"deadline_expired: {deadline}")
+            hold_job(client, held, core, REJECTED_STATUS)
+        raise DeadlinePassed(core)
+    if core == NO_CONTACT_REASON:
+        # 핵심 정보 사전 검사(Lee 2026-12-05 「크롤링 공통 규정」, job_criteria.core_hold_reason 한 곳): 연락처가 없으면 위치 확인(Google·회사 이름 AI·포스터 판독)과
+        # 등록으로 넘기지 않는다 — 신규·정기·시험 모든 수집 경로가 이 입구 하나를 지나므로 경로마다 따로 두지 않는다. 검증 저장(숨김)도 예외 없음(hold_job이 원본만 보관).
+        # 부적합이 아니라 공개 불가 사유라 보류함(review)에 원문과 함께 남긴다(CLAUDE.md 공고 수집 소스 규칙 1). 보관 실패는 HoldStoreError로 올라간다.
+        if hold:
+            # 숨김 표시는 빼고 보관한다 — 검증 저장도 같은 보류함(시험 예외 없음). 연락처가 생기지 않는 한 다시 확인(retry_held)도 등록하지 않는다.
+            hold_job(client, {k: v for k, v in held.items() if k != "admin_hidden"}, NO_CONTACT_REASON, REVIEW_STATUS)
+        else:
+            _archive_lost(client, job, NoContact(NO_CONTACT_REASON))
+        raise NoContact(f"{NO_CONTACT_REASON}: 연락처(전화·Zalo 8자리 이상·원문 이메일) 없음 — 위치 확인·등록 안 함")
     if job.get("admin_hidden") is not True:  # 검증 저장은 대기열을 건드리지 않는다
         retry_held_once(client)
-    held = {**job, "work_locations": work_location_rows} if work_location_rows and not job.get("work_locations") else job
     try:
         return _ingest_new(client, job, work_location_rows)
     except LocationDeferred as exc:

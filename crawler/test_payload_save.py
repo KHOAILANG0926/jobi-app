@@ -19,8 +19,11 @@ assert job["category"] and "occupation_code" in job and "occupation_evidence" in
 assert job["source_url"].startswith("https://") and job["application_deadline"] == "2026-12-31" and job["employment_type"] == "full_time"
 assert ps.prepare(payload)[0]["admin_hidden"] is False
 
-# 저장하지 않는 경우: 연락처 없음 / 원본 식별 칸 없음 / 공고 정책 제외(금융 영업)
-assert any("연락처 없음" in p for p in ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy", "source_text": "Đứng máy"})[1])
+# 연락처 없음(Lee 2026-12-05 핵심 정보 먼저): 분류·정책 판정 없이 no_contact 하나 — 저장 실행은 등록 없이 보류함(review)에 원문 보관(영구 제외 아님)
+nc_job, nc_problems = ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy", "source_text": "Đứng máy"})
+assert nc_problems == [ps.NO_CONTACT] and "category" not in nc_job and "occupation_code" not in nc_job, (nc_problems, nc_job.get("category"))
+assert ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy — hr@example.com", "source_text": "Đứng máy"})[1] == []  # 원문 이메일도 연락처
+# 저장하지 않는 경우: 원본 식별 칸 없음 / 공고 정책 제외(금융 영업)
 assert "source_url 없음" in ps.prepare({**payload, "source_url": None})[1]
 loan = {**payload, "title": "Nhân viên tư vấn vay tiêu dùng", "description": "Tư vấn khoản vay tín chấp, thu hồi nợ", "company": "Công ty Tài chính Mẫu"}
 assert any(p.startswith("posting policy skip") for p in ps.prepare(loan)[1]), ps.prepare(loan)[1]
@@ -59,9 +62,10 @@ items = [{"route": "ingest", "reason": "", "job": payload},
 assert ps.save_batch(items, confirm=False, hidden=True) == 0 and calls == {"ingest": [], "hold": [], "archive": []}  # 확인만(보관도 없음)
 assert ps.save_batch(items, confirm=True, hidden=True, client=object()) == 0
 assert len(calls["ingest"]) == 1 and calls["ingest"][0]["admin_hidden"] is True, calls
-assert calls["hold"] == [("Không số", "no_contact", ig.REVIEW_STATUS)], calls
-# 등록·보류·저장 안 함 모두 원본 보관 + 처리 이력(저장 안 함도 버리지 않음 — Lee 2026-12-05)
-assert [c[1] for c in calls["archive"]] == ["ingested", "held", "skipped"] and calls["archive"][0][2] == 101, calls["archive"]
+# 1차 판정이 ingest여도 연락처가 없으면 등록 입구로 보내지 않고 보류함(review, no_contact) — 핵심 정보 사전 검사(Lee 2026-12-05)
+assert calls["hold"] == [("Không số", "no_contact", ig.REVIEW_STATUS), (payload["title"], "no_contact", ig.REVIEW_STATUS)], calls
+# 등록·보류 모두 원본 보관 + 처리 이력(Lee 2026-12-05)
+assert [c[1] for c in calls["archive"]] == ["ingested", "held", "held"] and calls["archive"][0][2] == 101, calls["archive"]
 ig.ingest_job = lambda c, j: (_ for _ in ()).throw(RuntimeError("location_precheck_failed: not_found"))
 assert ps.save_batch(items[:1], confirm=True, hidden=False, client=object()) == 3  # 입구 거부는 실패로 셈(보류함 보관은 입구가 함)
 assert ps.save_batch([items[0]] * 21, confirm=False, hidden=True) == 1  # 하루 상한 20건 넘게 한 번에 저장 안 함

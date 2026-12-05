@@ -17,7 +17,7 @@ import html as htmllib
 import json
 import re
 
-from job_criteria import has_email_contact
+from job_criteria import has_contact
 from job_quality import ascii_key, extract_phones, normalize_whitespace
 from source_fields import source_fields
 
@@ -234,7 +234,7 @@ def route_job(rec: dict) -> tuple[str, str]:
         return ROUTE_HOLD_REVIEW, HOLD_NO_SOURCE_ID
     # 연락처 = 본문 휴대폰 또는 본문 이메일 — 다른 수집기(crawl_topcv·crawl_facebook)·DB 공개 게이트와 같은 기준(CLAUDE.md 수집 소스 규칙 1, Lee 2026-11-30).
     # 이메일만 있던 공고가 보류함으로 빠지던 판정 오류(#872 기존 39건 대조, Phú Thái Group 공고)를 같은 공통 함수로 맞춘다.
-    if not body_contact(rec) and not has_email_contact(rec.get("body")):
+    if not has_contact({"employer_phone": body_contact(rec), "description": rec.get("body")}):  # to_ingest_job이 입구에 넘기는 연락처 칸과 같은 값
         return ROUTE_HOLD_REVIEW, HOLD_NO_CONTACT
     return ROUTE_INGEST, ""
 

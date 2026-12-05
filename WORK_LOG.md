@@ -1,3 +1,8 @@
+## 2026-12-05 — 크롤링 공통 규정: 핵심 정보 사전 검사를 위치 확인·AI·등록 전 한 곳에서 (Claude, 크롤링 세션)
+- 요청(Lee 12-05, #872 댓글 7438323406): 신규·정기·시험 경로 같은 규정, 연락처·마감 등 핵심정보 우선 검사, 적합 공고만 상세·AI·위치·등록으로, 연락처 없으면 기존 보류, 실적 제외, 공통 엔진 재사용, 자동 검사로 강제, 39건 원본 검증.
+- 변경: job_criteria(has_contact·core_hold_reason), ingest_gateway(새 공고 마감→연락처 판정 뒤에만 위치 확인·등록, NoContact, retry_held 연락처 없으면 review), crawl_topcv(두 빌더 위치 조회 전 판정·수집 요약), crawl_facebook·marketplace_parse·payload_save 연락처 판정을 공통 함수로, source_fields no_contact 규칙 코드, 정책 색인 P-CONTACT-HOLD.
+- 검증 [직접 확인]: 크롤러 시험 전부 통과, 39건 원문 30 no_contact·9 통과(#29 이메일만 = 기존 이메일 기준).
+- 남은 문제: 검증 저장(#884 B안)은 저장 0건이 됨 — 대표 결정. sites_extract의 본문 사이트 번호 판정은 미검증.
 ## 2026-12-05 — 원본 보존 후속: 원문 판·이력 접기·입구 유실 경로·수집 직후 보관·관리자 조회 실증 (Claude, 크롤링 세션)
 - 요청(Lee 12-05): 전체 크롤링 경로 원본 보존, 최초·변경 원문 유실 0, 같은 원문 중복 보관 방지, 등록 거부·실패 원본 보존, 관리자 실제 조회(2번 7-Eleven, 비관리자 차단), 신규 인증·화면 없음.
 - 변경: ingest_gateway(archive_source versions·_fold_event, _archive_lost, 숨김 검증 저장 보관), crawl_topcv(keep_source: 정책 제외·파이프라인 실패·상세 처리 실패·제외·마감 지난 기존 공고), payload_save(_archive_items_of: 상세·Facebook 미리 보기), crawl.yml·crawl-facebook-one archive 잡, crawl-chotot-probe admin-check 잡 + scripts/ops/crawl-source-admin-check.mjs.
@@ -42,22 +47,3 @@
 - 요청: #1370 병합 뒤 운영 E2E·V3 대조 실행. 결과 [직접 확인] run 47085917154: 신규 기기 이력서 동기화 4건·마법사 비공개 제출 5건(지도 핀 poster_pin 1줄 포함)·노출 감시 전부 통과, 단 **정리 단계가 'location source: use the canonical writer'로 실패해 일회용 계정 2·공고 2가 비공개 상태로 잔존**(위치 원본 직접 삭제가 가드에 막힘).
 - 변경: `scripts/ops/e2e-cleanup.mjs` — 위치 원본은 직접 지우지 않고 공고 삭제의 연쇄 삭제에 맡김(가드가 허용하는 유일한 삭제 경로). `supabase/tests/e2e_test_data_cleanup.concurrent.mjs`에 작성자 핀 행 사례 추가(수정 전 같은 오류로 실패 재현 → 수정 후 통과). `app-v3-compare.mjs`는 CV 단계 버튼이 없으면 현재 화면만 대조(운영 d11 오류).
 - 결과 [직접 확인]: #1372 병합 뒤 E2E 47087972177 success(잔존 0, 남은 2·2도 정리)·`step=v3` 47087977049 오류 0(13화면, 일치 5·차이 8). 남은 문제: 없음(대표 결정·Console·실기기 항목만).
-## 2026-12-04 — #1031 01·02·03 운영 실증 구간 추가: 신규 기기 이력서·마법사 등록·V3 글자 대조 (Claude, 앱 세션)
-- 요청(Lee 12-04): 클로드가 직접 할 수 있는 #1031 미완료(이력서 신규 기기 동기화·V3 시안 자동 대조·기업 등록 화면→정식 등록 비공개 시험·Play Console 자료) 마무리.
-- 변경: `scripts/ops/employer-seeker-e2e.mjs`에 ① 기기 A 저장→빈 기기 B 로그인 시 서버 CV 내려받기·덮어쓰기 없음 ② 앱 6단계 마법사 실제 제출(요청 한 건에 active=false 강제, 노출 감시, 지도 핀 poster_pin 확인, 정리) 구간 추가. `scripts/ops/app-v3-compare.mjs`(시안 틀 글자 ↔ 운영 앱 글자, 읽기 전용) + `play-review-prep.yml step=v3`.
-- 검증 [직접 확인]: 로컬 프리뷰로 V3 대조(비로그인 화면 9개: 일치 5·빠진 글자 4(예시 데이터·조건부·표기 차이·시안 미구현 칩)·오류 0), play-review-prep.test, tsc. 운영 실행은 병합 뒤.
-- 남은 문제: 병합 후 `employer-seeker-e2e.yml`·`play-review-prep.yml step=v3` 운영 실행 결과 확인.
-## 2026-12-04 — #1031 11 운영 출시 전 점검 결과·오프라인 복구 보강 (Claude, 앱 세션)
-- 요청: 출시 전 점검 병합 뒤 운영 실행. 결과 [직접 확인]: `step=final` run 47076854315 26/27(속도·전환·로그인 유지·로그아웃 전부 통과, 오프라인→복구 1건 실패), `step=store` run 47076871682 스크린샷 7/7·홍보 이미지 통과.
-- 변경: `public/offline.html`이 'online' 신호가 없거나 빨리 실패해도 3초마다 실제 응답을 확인해 다시 열도록 보강, 점검 스크립트가 복구 실패 시 주소·화면 글자를 기록. 검증 [직접 확인]: 로컬 점검 23/23, resilience 시험 통과.
-- 남은 문제: 병합 뒤 `step=final` 재실행으로 운영 복구 확인.
-## 2026-12-04 — #1031 11 Google Play 출시 전 최종 점검 (Claude, 앱 세션)
-- 요청(Lee 12-04): 속도·빈 화면, 로그인 유지·로그아웃, 오프라인 복구, 전화/Zalo/지도/뒤로 가기, 실기기 목록, 비공개 테스트 12명·14일 준비, 출시 후 오류 감지·복구 절차.
-- 변경: `public/offline.html`·`public/sw.js`(오프라인 주소 이동 → 안내 화면 HTTP 200), `app.html` 서비스 워커 등록, `src/app/AppErrorBoundary.tsx`+`chunkError.ts`+`AppRoot.tsx`(화면 조각 실패 시 빈 화면 대신 안내·다시 시도), `scripts/ops/app-resilience-check.mjs`+`play-review-prep.yml step=final`, `app-structure.mjs` 지도 상단 검색줄을 머리로 인식.
-- 검증 [직접 확인]: 로컬 빌드+프리뷰에서 점검 23/23(속도·탭 전환·뒤로 가기·오류 경계 복구·오프라인 200·연결 복구·전화/Zalo/지도 링크), `npm test` 177/177, `test:app` 25/25, tsc. 운영 광고 검증 run 47070760586 통과. 로그인 유지 구간은 운영 `step=final`에서만(심사용 비밀번호).
-- 남은 문제: 대표 Preview 확인·Approve(앱 .tsx·workflow·sw.js), 병합 뒤 `step=final`·`step=store` 운영 실행, 실기기·Google 신원 확인 항목.
-## 2026-12-04 — #1031 11 앱→웹 광고 없음(B안)·스토어 이미지 (Claude, 앱 세션)
-- 요청(Lee 12-04): 앱에서 나가는 웹 화면은 광고 없이, 웹사이트 광고는 유지, 광고 스크립트·데이터 전송 차단 검증, 통합 PR 1·Preview 1·Approve 1회, 스토어 스크린샷·1024×500 이미지 병행.
-- 변경: `index.html` 광고 로더(앱 세션이면 AdSense 스크립트 미로드), `src/app/webLink.ts`+앱의 웹 링크 9곳(메뉴 6·홈 한국 배너·비밀번호 찾기·포스터·목록 조건 설정) `appWebHref`, `webLink.test.ts`, `web-ad-probe.mjs` 재작성(요청·스크립트·칸·쿠키+대조군), `play-store-assets.mjs`+워크플로 `store`.
-- 검증 [직접 확인]: 로컬 빌드+프리뷰에서 앱 링크 13화면 광고 흔적 0·일반 방문 대조군 3곳 광고 스크립트 유지, `npm test` 176/176, tsc.
-- 남은 문제: 운영 검증(`step=ads`)·스토어 이미지(`step=store`)는 병합·배포 뒤 실행, 대표 Approve 필요(앱 화면 .tsx).
