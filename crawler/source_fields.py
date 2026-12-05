@@ -134,7 +134,7 @@ def source_fields(title: str | None, body: str | None, extras: tuple | list = ()
     }
 
 
-_RULE_RX = re.compile(r"(job_rule_R\d+|job_posting_policy_excluded|location_precheck_failed|location_precheck_held|deadline_expired|no_contact(?![A-Za-z_]))")
+_RULE_RX = re.compile(r"(job_rule_R\d+|job_posting_policy_excluded|location_precheck_failed|location_precheck_held|deadline_expired|existing_job|no_contact(?![A-Za-z_]))")
 
 
 def rule_code(err: BaseException | str) -> str | None:

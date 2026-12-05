@@ -3,6 +3,12 @@
  "body_scan_chars": 1500,
  "rules": [
   {
+   "code": "3122",
+   "name_vi": "Giám sát viên sản xuất",
+   "pattern": "\\b(truong nhom|to truong|truong ca|truong chuyen|giam sat|quan doc|leader)\\b[^\\n]{0,20}?\\b(dan nhan|dan tem|dong goi|dong kien|san xuat|lap rap|chuyen|xuong)\\b|\\bquan doc\\b",
+   "title_only": true
+  },
+  {
    "code": "82022",
    "name_vi": "Thợ lắp ráp thiết bị điện tử/linh kiện điện tử",
    "pattern": "(lam|lap rap|ghep|cam) linh kien( (dien tu|tai nghe|dien thoai|camera))?|linh kien (dien tu|tai nghe|dien thoai|camera)|lap rap (dien tu|bo mach)|bo mach dien tu"
