@@ -164,6 +164,15 @@ class DedupeTest(unittest.TestCase):
         self.assertEqual(m.route_job(rec), (m.ROUTE_INGEST, ""))
         self.assertEqual(m.route_job({**rec, "body": "Ứng tuyển trên website"}), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_CONTACT))
 
+    def test_route_uses_common_contact_check_same_as_gateway(self):
+        # Lee 2026-12-05 「크롤링 공통 규정」: 1차 판정과 등록 입구가 같은 공통 연락처 기준(job_criteria.has_contact)을 쓴다 —
+        # 1차 판정이 등록으로 보낸 공고를 입구가 연락처 없음으로 되돌리거나, 그 반대가 생기지 않게.
+        import job_criteria
+        for body in ("Liên hệ 0912 345 678", "Gửi CV: hr@example.com", "Ứng tuyển trên website", "Gọi 1234567"):
+            rec = {"source": m.MUABAN, "source_id": "9", "title": "Công nhân", "body": body}
+            route = m.route_job(rec)[0]
+            self.assertEqual(route == m.ROUTE_INGEST, job_criteria.core_hold_reason(m.to_ingest_job(rec)) is None, body)
+
     def test_missing_id_or_title_is_held(self):
         rec = chotot_rec("chotot_detail_ok.json")
         self.assertEqual(m.route_job({**rec, "source_id": ""}), (m.ROUTE_HOLD_REVIEW, m.HOLD_NO_SOURCE_ID))
