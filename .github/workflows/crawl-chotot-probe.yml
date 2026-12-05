@@ -26,6 +26,11 @@ on:
         type: string
         required: false
         default: ''
+      admin_check:
+        description: '원본 관리자 조회 실증(Lee 2026-12-05): "<줄 이름>:<원문 sha256>:<원본 주소 sha256>" — 기존 관리자·구직자 계정으로 운영 조회(읽기만, 로그에는 일치 여부만)'
+        type: string
+        required: false
+        default: ''
       publish:
         description: '단건 저장 방식: 끄면 관리자 숨김 저장(체크리스트 19 저장 검증), 켜면 일반 등록(20, 공개 여부는 DB 공개 게이트)'
         type: boolean
@@ -43,7 +48,7 @@ concurrency:
 jobs:
   probe:
     # 베트남 IP(AZDIGI VPS)에서 실제 수집과 같은 조건으로 확인.
-    if: inputs.save_run_id == '' && inputs.archive_run_ids == ''
+    if: inputs.save_run_id == '' && inputs.archive_run_ids == '' && inputs.admin_check == ''
     runs-on: [self-hosted, Linux, X64]
     outputs:
       payload: ${{ steps.keep.outputs.artifact-id }}
@@ -158,3 +163,28 @@ jobs:
           else
             python payload_save.py /tmp/payload/ingest_payload.json --confirm-write --hidden
           fi
+
+  admin-check:
+    # 수집 원본 관리자 조회 실증(Lee 2026-12-05): 운영 api/admin?action=crawl-source를 기존 관리자 인증으로 실제 조회 — 로그인 없음 401·구직자 403·관리자 200,
+    # 원문 전문·원본 주소가 기대 해시와 같은지. 기존 계정만(관리자 E2E 계정·Play 심사용 구직자), 새 인증·계정·화면 없음. 읽기만, DB 열쇠 없음.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.admin_check != ''
+    environment: ops-keys
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 관리자 원본 조회(로그에는 일치 여부·글자 수만)
+        env:
+          ADMIN_E2E_EMAIL: ${{ secrets.ADMIN_E2E_EMAIL }}
+          ADMIN_E2E_PASSWORD: ${{ secrets.ADMIN_E2E_PASSWORD }}
+          PLAY_REVIEW_PASSWORD: ${{ secrets.PLAY_REVIEW_PASSWORD }}
+          CHECK: ${{ inputs.admin_check }}
+        run: |
+          echo "$CHECK" | grep -Eq '^[0-9a-f]{64}:[0-9a-f]{64}:[0-9a-f]{64}$' || { echo "::error::admin_check 형식 오류(<64자>:<64자>:<64자>)"; exit 1; }
+          IFS=: read -r CHECK_NAME EXPECT_TEXT_SHA EXPECT_URL_SHA <<<"$CHECK"
+          CHECK_NAME="$CHECK_NAME" EXPECT_TEXT_SHA="$EXPECT_TEXT_SHA" EXPECT_URL_SHA="$EXPECT_URL_SHA" node scripts/ops/crawl-source-admin-check.mjs
