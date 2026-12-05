@@ -234,6 +234,7 @@ class ScheduledCallerTests(unittest.TestCase):
         # #884 B안: VPS 수집 잡(crawl)에는 열쇠·ops-keys가 없고, 열쇠는 GitHub 서버 저장 잡(save·verify-save)의 저장 단계에만
         crawl, rest = source.split("\n  save:\n", 1)
         sched, save = rest.split("\n  verify-save:\n", 1)
+        save = save.split("\n  archive:\n", 1)[0]  # 검증 저장 잡만(뒤의 원본 보관 잡은 아래에서 따로 본다)
         self.assertNotIn("secrets.", crawl)
         self.assertNotIn("environment: ops-keys", crawl)
         job_if = [l.strip() for l in source.splitlines() if l.startswith("    if:")]
@@ -243,7 +244,14 @@ class ScheduledCallerTests(unittest.TestCase):
             "if: needs.slot.outputs.skip != 'true' && (" + slot_if + ")",   # crawl 잡: 자리가 이미 찼으면 건너뜀
             # Lee 2026-11-26 「웹 정상화 종료 전 신규 공개 금지 … 정기 DB 저장만 일시 중단」: 정기 저장 잡은 꺼 둔다(수집·원문 보관은 그대로).
             "if: false && github.event_name == 'schedule'",
-            "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.verify_save_run_id != ''"])
+            "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.verify_save_run_id != ''",
+            # Lee 2026-12-05 「수집 원본 보존」: 수집이 남긴 상세 원본을 GitHub 서버가 비공개 보관만(판정·등록·사이트 접속 없음) — 열쇠는 이 잡에만
+            "if: needs.crawl.result == 'success' && needs.crawl.outputs.details != '' && github.ref == 'refs/heads/master'"])
+        archive = source.split("\n  archive:\n", 1)[1]
+        self.assertIn("needs: crawl", archive)
+        self.assertIn("--archive-only", archive)
+        self.assertNotIn("crawl_topcv.py", archive)  # 사이트에 다시 접속하지 않는다
+        self.assertNotIn("ANTHROPIC_API_KEY", archive)
         # 상세 결과는 수집이 받은 것을 그대로 남긴다(다시 접속하는 단계 없음, 2026-11-26). 정기·목록 수집 단계에는 --dry-run-urls가 없다.
         # 예외 하나(Lee 2026-11-29 연락처 읽기 시험): 수동 only_url 입력이 있을 때만 도는 단건 단계 — 저장·보관·정기 자리 판정 없음.
         self.assertEqual(crawl.count("crawl_topcv.py --dry-run-urls"), 1)  # 실행 명령 기준(입력 설명·단계 이름의 글자는 제외)
@@ -346,7 +354,13 @@ class ScheduledCallerTests(unittest.TestCase):
             self.assertIn(f"secrets.{k}", save, k)
         self.assertNotIn("secrets.FB_", save)
         self.assertNotIn("mode == 'run'", src)  # 시험 정상 실행(운영 DB 저장) 모드는 저장 시험 승인 뒤 따로(#881)
-        others = [b for b in steps if b not in (dry, save)]
+        # Lee 2026-12-05 「수집 원본 보존」: 미리 보기 결과의 원본 보관 단계 = DB 열쇠만(Facebook 쿠키·판독 열쇠 없음)
+        keep = step("원본 보관(판정·등록 없음)")
+        self.assertIn("secrets.SUPABASE_SERVICE_ROLE_KEY", keep)
+        self.assertIn("--archive-only", keep)
+        self.assertNotIn("secrets.FB_", keep)
+        self.assertNotIn("ANTHROPIC_API_KEY", keep)
+        others = [b for b in steps if b not in (dry, save, keep)]
         for b in others:
             self.assertNotRegex(b, r"secrets\.(?!GITHUB_TOKEN)", b.split("\n", 1)[0])
 
@@ -373,14 +387,14 @@ class ScheduledCallerTests(unittest.TestCase):
         reqs = (ROOT / "crawler/requirements.txt").read_text(encoding="utf-8")
         runs_on = [l.split(":", 1)[1].strip() for l in full.splitlines() if l.strip().startswith("runs-on:")]
         # Lee 2026-11-17 #872: GitHub 서버는 vieclam24h가 403으로 막음 → 기존 VPS 실행기에서 소량 시험(Facebook과 폴더 분리)
-        self.assertEqual(runs_on, ["ubuntu-22.04", "[self-hosted, Linux, X64]", "ubuntu-22.04", "ubuntu-22.04"])  # 자리 판정(slot, #1071, 열쇠 없음) · 수집 VPS · 정기 저장 · 검증 저장
+        self.assertEqual(runs_on, ["ubuntu-22.04", "[self-hosted, Linux, X64]", "ubuntu-22.04", "ubuntu-22.04", "ubuntu-22.04"])  # 자리 판정(slot, #1071, 열쇠 없음) · 수집 VPS · 정기 저장 · 검증 저장 · 원본 보관(2026-12-05)
         self.assertIn("path: vieclam24h-run", source)
         self.assertIn("working-directory: vieclam24h-run", source)
         self.assertNotIn("/tmp/", source)
         self.assertNotIn("CRAWLER_STATE_DIR", source)
         self.assertIn("SUPABASE_SERVICE_ROLE_KEY: ''", source)
         versions = re.findall(r"python-version:\s*'(\d+)\.(\d+)'", full)
-        self.assertEqual(len(versions), 3)
+        self.assertEqual(len(versions), 4)
         self.assertEqual(len(set(versions)), 1)
         self.assertGreaterEqual(tuple(map(int, versions[0])), (3, 12))
         self.assertIn("playwright==1.44.0", reqs)  # 판을 올리면 24.04 지원 여부를 다시 확인하고 이 시험도 고친다
