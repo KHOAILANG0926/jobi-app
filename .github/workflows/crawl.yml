@@ -97,6 +97,8 @@ jobs:
     # 설치는 Facebook 미리 보기와 같은 명령(실행기 계정에 관리자 권한 없음 → --with-deps 없이). 설치 가능 여부는 crawler-cli-tests.yml crawl-install이 ubuntu-22.04에서 확인.
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 60
+    outputs:
+      details: ${{ steps.keep_details.outputs.artifact-id }}
     defaults:
       run:
         working-directory: vieclam24h-run
@@ -171,6 +173,7 @@ jobs:
           PY
 
       - name: 상세 결과 보관(30일, 비공개)
+        id: keep_details
         if: github.event_name == 'schedule' || (inputs.dry_run && inputs.keep_for_save)
         uses: actions/upload-artifact@v4
         with:
@@ -207,6 +210,38 @@ jobs:
           d="$HOME/jobi-crawler-state/facebook"
           { [ -d "$d" ] && find "$d" -maxdepth 1 -type f -printf '%f %s %T@\n' | sort; } > fb-state-after.txt || true
           if cmp -s fb-state-before.txt fb-state-after.txt; then echo "Facebook 상태 폴더 변화 없음"; else echo "::error::Facebook 상태 폴더가 바뀜"; diff fb-state-before.txt fb-state-after.txt | cut -d' ' -f1-2; exit 1; fi
+
+  archive:
+    # 수집 원본 보관(Lee 2026-12-05 「수집 원본 보존」): 위 30일 임시 보관과 별개로, 받은 상세 원본 전부를 수집 직후 비공개 research_artifacts(crawl-source)에 보관한다.
+    # 저장(save, 일시 중단 중)과 무관 — 판정·등록·공개·사이트 접속 없음. VPS에는 DB 열쇠를 두지 않으므로 GitHub 서버(ops-keys, master)에서. 로그에 원문·원본 주소 없음.
+    needs: crawl
+    if: needs.crawl.result == 'success' && needs.crawl.outputs.details != '' && github.ref == 'refs/heads/master'
+    environment: ops-keys
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 의존성 설치(브라우저 없음 — 사이트에 접속하지 않는다)
+        run: python -m pip install -r crawler/requirements.txt
+      - name: 같은 실행의 상세 결과 가져오기
+        uses: actions/download-artifact@v4
+        with:
+          name: vieclam24h-details
+          path: /tmp/v24
+      - name: 원본 보관(판정·등록 없음)
+        working-directory: crawler
+        env:
+          SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SOURCE_RUN_ID: ${{ github.run_id }}
+        run: |
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::GitHub Secrets에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }
+          python payload_save.py /tmp/v24/details.json --archive-only
 
   save:
     # Lee 2026-11-25 정기 수집 저장: 같은 실행의 VPS 상세 결과만 받아(사이트 접속 없음) 정기 저장 경로(save_to_supabase)로 —

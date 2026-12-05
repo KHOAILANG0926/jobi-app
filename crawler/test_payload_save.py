@@ -104,7 +104,26 @@ ig.archive_source(cl, {**src, "source_text": "Tuyển công nhân (sửa)"}, {"s
 row = cl.db[(ig.SOURCE_KIND, n)]
 h = row["meta"]["history"]
 assert len(cl.db) == 1 and row["payload"]["source_text"] == "Tuyển công nhân" and [e.get("outcome") or e["stage"] for e in h] == ["collected", "skipped", "collected"], h
-assert "source_text" not in h[1] and h[2]["source_text"] == "Tuyển công nhân (sửa)" and h[0]["reason"] == "no_contact", h
+v = row["meta"]["versions"]
+assert all("source_text" not in e for e in h) and h[0]["reason"] == "no_contact", h  # 글자는 이력이 아니라 원문 판에만
+assert [x.get("source_text") for x in v] == [None, "Tuyển công nhân (sửa)"], v  # 최초 판 글자는 payload, 바뀐 판은 글자 한 번
+# 같은 바뀐 원문을 다시 수집해도 글자를 또 저장하지 않음(중복 보관 방지), 같은 사건 반복은 이력 한 줄로 접힘(횟수)
+for k in range(60):
+    ig.archive_source(cl, {**src, "source_text": "Tuyển công nhân (sửa)"}, {"stage": "collected", "run_id": "3"})
+row = cl.db[(ig.SOURCE_KIND, n)]
+assert len(row["meta"]["versions"]) == 2 and len(row["meta"]["history"]) == 3 and row["meta"]["history"][-1]["count"] == 61, row["meta"]
+# 이력이 한도(50)를 넘을 만큼 서로 다른 사건이 쌓여도 최초·바뀐 원문은 그대로(이력 한도와 무관), 첫 사건 줄도 남음
+for k in range(70):
+    ig.archive_source(cl, src if k % 2 else {**src, "source_text": "Tuyển công nhân (sửa)"}, {"stage": "save", "outcome": "skipped", "reason": f"r{k}"})
+ig.archive_source(cl, {**src, "source_text": "Tuyển công nhân (sửa 2)"}, {"stage": "collected"})
+row = cl.db[(ig.SOURCE_KIND, n)]
+h, v = row["meta"]["history"], row["meta"]["versions"]
+assert len(h) == ig.SOURCE_HISTORY_LIMIT and h[0]["reason"] == "no_contact" and row["payload"]["source_text"] == "Tuyển công nhân", h[0]
+assert [x.get("source_text") for x in v] == [None, "Tuyển công nhân (sửa)", "Tuyển công nhân (sửa 2)"], v
+assert ig.source_stored(cl, src) and ig.source_stored(cl, {**src, "source_text": "Tuyển công nhân (sửa)"}) and ig.source_stored(cl, {**src, "source_text": "Tuyển công nhân (sửa 2)"})
+# #1416 첫 판으로 보관된 줄(versions 없음, 바뀐 글자가 이력 속)도 판으로 읽고, 다음 보관 때 versions로 옮김(글자 유실 없음)
+old_meta = {"first_at": "t0", "text_sha256": ig._text_hash(src), "history": [{"at": "t1", "text_sha256": ig._text_hash({"source_text": "cũ 2"}), "source_text": "cũ 2"}]}
+assert [x.get("source_text") for x in ig._versions(old_meta)] == [None, "cũ 2"]
 ig.archive_source(cl, {**src, "branch_location": "KCN Quế Võ"}, {"stage": "collected"})
 assert len(cl.db) == 2  # 다른 지점은 다른 줄
 class _Bad:
@@ -126,6 +145,23 @@ assert ps._items_of(src) == [{"route": "ingest", "reason": "", "job": src}] and 
 with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as h2:
     json.dump({"items": []}, h2)
 assert ps.main([h2.name, "--archive-only"]) == 1  # 열쇠 없음
+# 수집 결과 세 형식을 같은 보관 목록으로(crawl.yml 상세·Facebook 미리 보기) — 수집기 쪽 변환은 저장 경로와 같은 함수(가짜 모듈로 대신)
+import types as _types
+_fake_topcv = _types.ModuleType("crawl_topcv")
+def _bjr(url, detail, hint):
+    if detail.get("bad"):
+        raise ValueError("bad")
+    return {"source": "vieclam24h", "source_url": url, "source_text": detail["text"], "_skip": True}
+_fake_topcv.build_job_record = _bjr
+_fake_fb = _types.ModuleType("crawl_facebook")
+_fake_fb.to_db_payload = lambda j: {"source": "facebook", "source_url": f"https://fb.invalid/{j['fb_post_key']}", "source_text": j["source_text"]}
+sys.modules["crawl_topcv"], sys.modules["crawl_facebook"] = _fake_topcv, _fake_fb
+v24 = ps._archive_items_of([{"url": "https://v/1", "detail": {"text": "A"}}, {"url": "https://v/2", "detail": {"bad": 1, "t": "Tuyển"}}])
+assert [i["job"]["source_text"] for i in v24] == ["A", json.dumps({"bad": 1, "t": "Tuyển"}, ensure_ascii=False)] and "_skip" not in v24[0]["job"], v24
+fbi = ps._archive_items_of({"jobs": [{"fb_post_key": "k1", "source_text": "B"}], "groups": []})
+assert fbi == [{"route": "facebook_dryrun", "reason": "", "job": {"source": "facebook", "source_url": "https://fb.invalid/k1", "source_text": "B"}}], fbi
+assert ps._archive_items_of({"items": [1]}) == [1] and ps._archive_items_of([1]) is None
+del sys.modules["crawl_topcv"], sys.modules["crawl_facebook"]
 print("source archive (crawl-source) passed")
 
 # 이미 본 공고 상태 파일(seen_state, vieclam24h 정기 수집과 같은 형식): 본 주소는 상세를 다시 열지 않음

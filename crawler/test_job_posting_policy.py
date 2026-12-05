@@ -46,8 +46,9 @@ class PostingPolicyTests(unittest.TestCase):
             if fixture["expected"] == "allow":
                 continue
             for existing in (None, {"id": 7, "active": True, "admin_hidden": False}):
-                held = []
+                held, kept = [], []
                 ns = {"_require_write_enabled": lambda: None,
+                      "keep_source": lambda job, **ev: kept.append(ev["outcome"]),
                       "match_existing_row": lambda *args, row=existing: row,
                       "crawler_policy_errors": crawler_policy_errors,
                       "supabase": object(), "REVIEW_STATUS": "review",
@@ -63,6 +64,7 @@ class PostingPolicyTests(unittest.TestCase):
                     self.assertEqual(result["action"], "policy_skipped")
                     self.assertEqual(result["id"], 7 if existing else None)
                     self.assertEqual(held, [])
+                    self.assertEqual(kept, ["policy_skipped"])  # 정책 제외도 원본은 보관(Lee 2026-12-05)
 
     def test_topcv_policy_review_hold_failure_is_not_swallowed(self):
         tree = ast.parse((ROOT / "crawler/crawl_topcv.py").read_text("utf-8"))

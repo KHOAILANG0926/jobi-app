@@ -11,6 +11,7 @@ playwright·supabase·dotenv·httpx·vietnam_provinces는 가짜 모듈로 바�
 """
 from __future__ import annotations
 
+import asyncio
 import sys
 import types
 import json
@@ -664,13 +665,31 @@ class TopcvRetryNextRun(unittest.TestCase):
         topcv.save_to_supabase(self._jobs())
         calls = []
         real = topcv.ingest_job
-        with mock.patch.object(topcv, "ingest_job", lambda *a, **k: calls.append(k) or real(*a, **k)), mock.patch.object(topcv, "TODAY", "2027-01-05"):
+        kept = []
+        with mock.patch.object(topcv, "ingest_job", lambda *a, **k: calls.append(k) or real(*a, **k)), mock.patch.object(topcv, "TODAY", "2027-01-05"), \
+                mock.patch.object(topcv, "keep_source", lambda job, **ev: kept.append((job["source_url"], ev["outcome"]))):
             jobs = self._jobs()
             for j in jobs:
                 j["salary"] = "9 triệu"  # 바뀐 칸이 있어도 갱신하지 않는다
             topcv.save_to_supabase(jobs)
         self.assertEqual(calls, [], "마감 지난 기존 공고는 입구를 부르지 않는다")
+        # 갱신하지 않은 이번 원문은 원본 보관에 남는다(Lee 2026-12-05 — 바뀐 원문 유실 0)
+        self.assertEqual(sorted(o for _, o in kept), ["expired_existing_untouched"] * 3)
         self.assertTrue(all(r["salary"] == "8 triệu" for r in self.rows.values()))
+
+    def test_save_details_keeps_source_of_failed_and_skipped(self):
+        """원본 보존(Lee 2026-12-05): 상세 처리 실패·제외로 입구에 가지 않는 공고도 받은 원본은 보관(임시 보관 파일 만료와 분리)."""
+        kept = []
+
+        async def fake_detail(url, detail):
+            if url.endswith("1"):
+                raise ValueError("bad detail")
+            return {"source": "vieclam24h", "source_url": url, "source_text": "x", "title": "t", "_skip": True, "_skip_reason": "office"}
+        with mock.patch.object(topcv, "job_from_detail", fake_detail), mock.patch.object(topcv, "save_to_supabase", lambda jobs: None), \
+                mock.patch.object(topcv, "keep_source", lambda job, **ev: kept.append((job["source_url"], ev["outcome"], job["source_text"]))):
+            asyncio.run(topcv.save_details([{"url": "https://a/1", "detail": {"t": "Tuyển"}}, {"url": "https://a/2", "detail": {}}]))
+        self.assertEqual([(u, o) for u, o, _ in kept], [("https://a/1", "detail_failed"), ("https://a/2", "skipped")])
+        self.assertIn("Tuyển", kept[0][2])  # 처리 전 실패는 받은 상세 그대로
 
     def test_failed_insert_retried_as_new_next_run(self):
         u2 = "https://vieclam24h.vn/job-2.html"

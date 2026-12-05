@@ -65,6 +65,28 @@ def _items_of(payload) -> list | None:
     return [{"route": "ingest", "reason": "", "job": payload}] if isinstance(payload, dict) else None
 
 
+def _archive_items_of(payload) -> list | None:
+    """원본 보관(--archive-only)이 받는 수집 결과 세 가지를 같은 목록 모양으로 — 수집기마다 따로 보관하는 코드를 두지 않는다.
+      ① sites_extract 결과({items}·공고 1건) ② vieclam24h 상세 결과([{url, detail}], crawl.yml) — 정기 저장과 같은 build_job_record로 원문 칸을 만든다
+      (처리 실패면 받은 상세 그대로) ③ Facebook 미리 보기({jobs}, crawl-facebook-one) — 저장 경로와 같은 to_db_payload(원문 주소 포함)."""
+    if isinstance(payload, list) and payload and all(isinstance(i, dict) and "url" in i and "detail" in i for i in payload):
+        import crawl_topcv
+        out = []
+        for i in payload:
+            try:
+                job = crawl_topcv.build_job_record(i["url"], i["detail"], None)
+                job = {k: v for k, v in job.items() if not k.startswith("_")}
+            except Exception as exc:  # noqa: BLE001 — 처리 실패도 받은 상세는 원본으로
+                job = {"source": "vieclam24h", "source_url": i["url"], "source_text": json.dumps(i["detail"], ensure_ascii=False, default=str)}
+                print(f"  ::warning::상세 처리 실패 — 받은 상세 그대로 보관: {type(exc).__name__}")
+            out.append({"route": "vieclam24h_detail", "reason": "", "job": job})
+        return out
+    if isinstance(payload, dict) and isinstance(payload.get("jobs"), list) and "items" not in payload:
+        import crawl_facebook
+        return [{"route": "facebook_dryrun", "reason": "", "job": crawl_facebook.to_db_payload(j)} for j in payload["jobs"] if isinstance(j, dict)]
+    return _items_of(payload)
+
+
 def _archive(client, job: dict, failures: list, **event) -> None:
     """원본 보관 + 처리 이력 1줄. 실패는 failures에 세고 계속(실행은 실패로 끝남)."""
     import ingest_gateway
@@ -171,13 +193,17 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     with open(a.payload, encoding="utf-8") as f:
         payload = json.load(f)
+    if a.archive_only:
+        archive_items = _archive_items_of(payload)
+        if archive_items is None:
+            print("::error::보관할 수집 결과 형식이 아님({items}·공고 1건·[{url, detail}]·{jobs})")
+            return 1
+        client = _client()
+        return archive_only(archive_items, client=client) if client else 1
     all_items = _items_of(payload)
     if all_items is None:
         print("::error::payload는 공고 1건(JSON 객체) 또는 {items: [...]}여야 함")
         return 1
-    if a.archive_only:
-        client = _client()
-        return archive_only(all_items, client=client) if client else 1
     if isinstance(payload.get("items"), list):  # 여러 건
         if not a.confirm_write:
             return save_batch(all_items, confirm=False, hidden=a.hidden)

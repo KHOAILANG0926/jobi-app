@@ -436,7 +436,9 @@ def hold_job(client, job: dict, reason: str, status: str = "held") -> None:
     review=하루 뒤 지금의 판정 코드로 다시 판정(판단 보류).
     이미 보류함에 있는 공고는 상태·횟수를 덮어쓰지 않는다(재수집이 재확인 일정을 되돌리지 않게). 저장 실패는 수집을 멈추지 않는다."""
     if job.get("admin_hidden") is True:
-        return  # 검증 저장(verify_write)은 보류하지 않는다 — 재시도가 숨김 처리를 건너뛰게 되므로
+        # 검증 저장(verify_write)은 보류하지 않는다 — 재시도가 숨김 처리를 건너뛰게 되므로. 원본만 보관(재처리 없음, 유실 방지).
+        archive_source(client, job, {"stage": "hold", "outcome": "not_held_hidden", "status": status, "reason": reason})
+        return
     # '_company_from_text'는 남긴다: 빠지면 다시 확인할 때 원문에서 읽은 이름이 사이트 회사 칸처럼 서버에 가서 서버의 회사 이름 읽기를 건너뛴다(#872, #892 대조).
     payload = {k: _json_safe(v) for k, v in job.items() if not k.startswith("_") or k == "_company_from_text"}
     meta = {"status": status, "reason": reason, "held_at": _now(), "attempts": 0,
@@ -455,7 +457,9 @@ def hold_job(client, job: dict, reason: str, status: str = "held") -> None:
 # 보류함(location-hold)과 다른 종류라 재확인 대기열(retry_held)이 읽지 않는다 — 보관만, 다시 판정·등록하지 않음. 지우지 않음.
 # 줄 이름은 보류함과 같은 열쇠(_hold_name: 원문 주소+지점) — 같은 원문·같은 지점은 한 줄, 다른 지점은 다른 줄(「지점별 독립 공고」).
 SOURCE_KIND = "crawl-source"
+# 처리 이력은 같은 사건이 이어지면 한 줄(횟수·마지막 시각)로 접는다. 원문 글자는 이력이 아니라 versions에 있어 이력 한도와 무관하게 지워지지 않는다.
 SOURCE_HISTORY_LIMIT = 50
+_EVENT_KEYS = ("stage", "route", "outcome", "reason", "job_id", "hidden", "text_sha256")
 
 
 class SourceStoreError(RuntimeError):
@@ -466,10 +470,34 @@ def _text_hash(job: dict) -> str:
     return hashlib.sha256(str(job.get("source_text") or "").encode("utf-8")).hexdigest()
 
 
+def _versions(meta: dict) -> list[dict]:
+    """원문 판(최초 + 바뀐 원문). 최초 원문 글자는 payload에 있으므로 첫 판은 해시만, 바뀐 판은 글자까지 한 번씩.
+    versions가 없던 예전 줄(#1416 첫 판)은 처음 해시와 이력 속 바뀐 글자에서 만든다."""
+    if isinstance(meta.get("versions"), list):
+        return list(meta["versions"])
+    out = [{"sha256": meta.get("text_sha256"), "at": meta.get("first_at")}] if meta.get("text_sha256") else []
+    for e in meta.get("history") or []:
+        if e.get("source_text") and all(v["sha256"] != e.get("text_sha256") for v in out):
+            out.append({"sha256": e.get("text_sha256"), "at": e.get("at"), "source_text": e["source_text"]})
+    return out
+
+
+def _fold_event(history: list, entry: dict) -> list:
+    """같은 사건(_EVENT_KEYS가 모두 같음)이 바로 앞 줄과 이어지면 그 줄의 횟수·마지막 시각만 갱신. 첫 줄은 한도와 무관하게 남긴다."""
+    history = [{k: v for k, v in e.items() if k != "source_text"} for e in history]  # 글자는 versions에만
+    last = history[-1] if history else None
+    if last and all(last.get(k) == entry.get(k) for k in _EVENT_KEYS):
+        last["count"] = int(last.get("count") or 1) + 1
+        last["last_at"] = entry["at"]
+        return history
+    history.append(entry)
+    return history if len(history) <= SOURCE_HISTORY_LIMIT else history[:1] + history[-(SOURCE_HISTORY_LIMIT - 1):]
+
+
 def archive_source(client, job: dict, event: dict) -> str:
     """원본 1건을 보관하고 처리 이력 한 줄(event: stage·route·outcome·reason·run_id·job_id 등)을 더한다. 줄 이름을 돌려준다.
-    처음 본 원본은 payload에 그대로(원문 칸 그대로, 판정 칸은 넣지 않음), 이미 있으면 payload는 처음 것을 두고 이력만 더한다.
-    다시 수집한 원문 글자가 처음과 다르면 그 글자를 이력 줄에 함께 남긴다(덮어쓰지 않음)."""
+    처음 본 원본은 payload에 그대로(원문 칸 그대로, 판정 칸은 넣지 않음, 덮어쓰지 않음). 다시 수집한 원문 글자가 지금까지의 어느 판과도
+    다르면 그 글자를 versions에 한 번만 더한다(같은 글자는 다시 저장하지 않음). 같은 사건 반복은 이력 한 줄로 접는다."""
     name = _hold_name(job)
     digest = _text_hash(job)
     entry = {"at": _now(), "text_sha256": digest, **{k: _json_safe(v) for k, v in event.items() if v not in (None, "")}}
@@ -478,14 +506,17 @@ def archive_source(client, job: dict, event: dict) -> str:
         rows = table.select("payload,meta").eq("kind", SOURCE_KIND).eq("name", name).limit(1).execute().data or []
         if rows:
             meta = dict(rows[0].get("meta") or {})
-            if digest != meta.get("text_sha256"):
-                entry["source_text"] = job.get("source_text")
-            meta["history"] = (list(meta.get("history") or []) + [entry])[-SOURCE_HISTORY_LIMIT:]
+            versions = _versions(meta)
+            if all(v.get("sha256") != digest for v in versions):
+                versions.append({"sha256": digest, "at": entry["at"], "source_text": job.get("source_text")})
+            meta["versions"] = versions
+            meta["history"] = _fold_event(list(meta.get("history") or []), entry)
             meta["last_at"] = entry["at"]
             table.update({"meta": meta}).eq("kind", SOURCE_KIND).eq("name", name).execute()
         else:
             payload = {k: _json_safe(v) for k, v in job.items() if not k.startswith("_") or k == "_company_from_text"}
-            meta = {"first_at": entry["at"], "last_at": entry["at"], "text_sha256": digest, "history": [entry]}
+            meta = {"first_at": entry["at"], "last_at": entry["at"], "text_sha256": digest,
+                    "versions": [{"sha256": digest, "at": entry["at"]}], "history": [entry]}
             table.upsert({"kind": SOURCE_KIND, "name": name, "payload": payload, "meta": meta},
                          on_conflict="kind,name", ignore_duplicates=True).execute()
     except Exception as exc:  # noqa: BLE001
@@ -494,13 +525,17 @@ def archive_source(client, job: dict, event: dict) -> str:
 
 
 def source_stored(client, job: dict) -> bool:
-    """보관 확인(다시 읽기): 그 줄이 있고, 지금 원문 글자(해시)가 처음 보관본이나 이력에 있는지."""
+    """보관 확인(다시 읽기): 그 줄이 있고, 지금 원문 글자(해시)가 원문 판(versions) 중 하나이며, 바뀐 판이면 글자도 들어 있는지."""
     rows = (client.table("research_artifacts").select("payload,meta").eq("kind", SOURCE_KIND).eq("name", _hold_name(job))
             .limit(1).execute().data or [])
     if not rows:
         return False
-    digest, meta = _text_hash(job), rows[0].get("meta") or {}
-    return digest == meta.get("text_sha256") or any(e.get("text_sha256") == digest for e in meta.get("history") or [])
+    digest, payload, meta = _text_hash(job), rows[0].get("payload") or {}, rows[0].get("meta") or {}
+    for i, v in enumerate(_versions(meta)):
+        if v.get("sha256") == digest:
+            text = payload.get("source_text") if i == 0 else v.get("source_text")
+            return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest() == digest
+    return False
 
 
 HOLD_HISTORY_LIMIT = 10
@@ -711,6 +746,17 @@ def _call_gateway(client, job: dict, *, job_id: int | None = None, update_fields
     return result.data
 
 
+def _archive_lost(client, job: dict, exc: BaseException, *, existing: bool = False) -> None:
+    """등록 입구가 예외로 끝났는데 보류함에도 남지 않는 원본(DB가 job_ingest_raw까지 되돌림)을 crawl-source에 보관한다.
+    보관까지 실패하면 SourceStoreError(규칙 코드 없음)로 바꿔 올린다 — 수집기가 그 글을 '처리 완료'로 표시하지 않아 다음 수집에서 다시 만난다."""
+    code = rule_code(exc) or _reason_of(exc)
+    try:
+        archive_source(client, job, {"stage": "ingest", "outcome": "refresh_failed" if existing else ("rejected" if code else "error"),
+                                     "reason": (code or f"{type(exc).__name__}: {exc}")[:300]})
+    except SourceStoreError as store_exc:
+        raise store_exc from exc
+
+
 def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: list[str] | None = None, hold: bool = True,
                work_location_rows: list[dict] | None = None) -> int:
     """입구를 불러 공고 번호를 돌려받는다(새 공고·같은 공고·다시 수집 모두 같은 함수).
@@ -720,7 +766,11 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
     hold=False는 보관하지 않고 거부만 한다(다음 수집 때 그 수집기가 다시 만남)."""
     existing = job_id is not None or update_fields is not None or job.get("job_id") is not None or job.get("refresh")
     if existing:
-        return _call_gateway(client, job, job_id=job_id, update_fields=update_fields)
+        try:
+            return _call_gateway(client, job, job_id=job_id, update_fields=update_fields)
+        except Exception as exc:  # noqa: BLE001 — 실패하면 DB가 이번 원문 기록(job_ingest_raw)까지 되돌린다 → 원본만 보관하고 그대로 다시 올린다
+            _archive_lost(client, job, exc, existing=True)
+            raise
     deadline = str(job.get("application_deadline") or "")[:10]
     if deadline_passed(deadline):
         # 마감이 분명히 지난 새 공고는 공개 대상이 아니다(#973, 수집원 공통) — 위치 확인(Google 한도)을 쓰기 전에 거르고 원문은 보류함에 남긴다.
@@ -737,10 +787,16 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
     except LocationDeferred as exc:
         if hold:
             hold_job(client, held, _reason_of(exc), "held")
+        else:
+            _archive_lost(client, job, exc)
         raise
     except LocationNotFound as exc:
         if hold and _reason_of(exc) in UNFOUND_REASONS:
             hold_job(client, held, _reason_of(exc), "unfound")  # 공고 목록에는 넣지 않고 비공개 보관(Lee 2026-11-09)
+        else:
+            _archive_lost(client, job, exc)  # 회사 이름 없음·포스터 판독 실패 등 보류하지 않는 위치 단계 거부
+        raise
+    except HoldStoreError:
         raise
     except Exception as exc:  # noqa: BLE001 — 규칙 코드가 있는 거부만 보관하고, 모든 예외는 그대로 다시 올린다
         code = rule_code(exc)
@@ -748,4 +804,6 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
             detail = str(exc).split(code, 1)[-1].strip(" :")[:150]
             # 보관에 실패하면 HoldStoreError(규칙 코드 없음)가 올라가 수집기가 그 글을 '처리 완료'로 표시하지 않는다 — 다음 수집에서 다시 처리.
             hold_job(client, job, (code + (": " + detail if detail else ""))[:200], REJECTED_STATUS)
+        else:
+            _archive_lost(client, job, exc)  # 입력 확인 실패(원문 없음 등)·규칙이 건너뜀·처리 오류 — DB가 원문 기록까지 되돌린 경우
         raise

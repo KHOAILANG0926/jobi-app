@@ -2639,6 +2639,7 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
 
     if job.get("_pipeline_failed"):
         print(f"    ❌ 파이프라인 실패[{job.get('_failure_stage')}]: {job.get('title', '')[:60]!r} — {job.get('_failure_reason')}")
+        keep_source(job, outcome="pipeline_failed", reason=f"{job.get('_failure_stage')}: {job.get('_failure_reason')}")
         if existing:
             print(f"       기존 id={existing['id']} 데이터는 그대로 둠(실패한 결과로 덮어쓰지 않음)")
             return {"action": "failed_existing_untouched", "id": existing["id"]}
@@ -2658,10 +2659,12 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
             print(f"    ⏸️  정책 review → 보류함 보관(비공개): {reason}")
             return {"action": "policy_held", "id": None}
         print(f"    ⛔ 정책 수집 제외: {policy_errors}")
+        keep_source(job, outcome="policy_skipped", reason="; ".join(policy_errors))
         return {"action": "policy_skipped", "id": existing.get("id") if existing else None}
     if existing is not None and deadline_passed(job.get("application_deadline"), TODAY):
         # 마감 지난 기존 공고는 다시 수집 갱신하지 않는다(공개 상태를 되살리지 않게, 예전 수집 제외와 같음 — DB 만료 처리가 내린다).
         print(f"    ⏩ 마감 지남({job.get('application_deadline')}): 기존 id={existing['id']} 갱신 안 함(기존 값 유지)")
+        keep_source(job, outcome="expired_existing_untouched", job_id=existing["id"])
         return {"action": "expired_existing_untouched", "id": existing["id"]}
 
     resolved = job.get("_resolved_locations") or []
@@ -3059,6 +3062,14 @@ def load_details_file(path: str) -> list[dict]:
     return items
 
 
+def keep_source(job: dict, **event) -> None:
+    """등록 입구·보류함에 가지 않고 끝나는 원본(정책 제외·파이프라인 실패·상세 처리 실패·제외)을 기존 수집 원본 보관(ingest_gateway.archive_source,
+    비공개 crawl-source)에 남긴다. 저장 연결이 없는 실행(확인만)은 저장하지 않으므로 보관도 없다. 보관 실패는 그대로 올린다(이 공고를 처리 완료로 세지 않음)."""
+    if supabase is None or not str(job.get("source_url") or job.get("source_text") or "").strip():
+        return
+    ingest_gateway.archive_source(supabase, job, {"stage": "collector", **event})
+
+
 async def save_details(items: list[dict]) -> list[dict]:
     """--save-details: VPS가 받은 상세(#884 B안, 사이트 접속 없음)를 정기 수집과 같은 저장 경로(save_to_supabase)로 저장한다
     (Lee 2026-11-25 vieclam24h 정기 수집 재개). 신규는 등록 입구(ingest_job — 위치 확인·회사 이름·직업분류·중복 판정),
@@ -3070,9 +3081,19 @@ async def save_details(items: list[dict]) -> list[dict]:
             job = await job_from_detail(item["url"], item["detail"])
         except Exception as exc:  # noqa: BLE001 — 이 공고만 실패로 남기고 계속
             JOB_ERRORS.add(item["url"], exc, key=item["url"])
+            # 처리 전에 실패해도 받은 상세는 원본으로 보관(임시 보관 파일 만료와 분리, Lee 2026-12-05)
+            try:
+                keep_source({"source": "vieclam24h", "source_url": item["url"], "source_text": json.dumps(item["detail"], ensure_ascii=False, default=str)},
+                            outcome="detail_failed", reason=f"{type(exc).__name__}: {exc}")
+            except Exception as store_exc:  # noqa: BLE001 — 보관 실패도 이 공고의 오류로 남김(연속 3건이면 멈춤)
+                JOB_ERRORS.add(item["url"], store_exc, key=item["url"] + "#source")
             continue
         if job.get("_skip") or job.get("_pipeline_failed"):
             print(f"    ⏩ 제외({job.get('_skip_reason') or job.get('_failure_stage')}): {str(job.get('title') or item['url'])[:70]}")
+            try:
+                keep_source(job, outcome="skipped", reason=str(job.get("_skip_reason") or job.get("_failure_stage") or ""))
+            except Exception as store_exc:  # noqa: BLE001
+                JOB_ERRORS.add(item["url"], store_exc, key=item["url"] + "#source")
             continue
         if not job.get("active"):
             print(f"    🔒 공개 보류({job.get('publish_gate_reason')}): {str(job.get('title'))[:70]}")

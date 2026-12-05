@@ -1,3 +1,8 @@
+## 2026-12-05 — 원본 보존 후속: 원문 판·이력 접기·입구 유실 경로·수집 직후 보관·관리자 조회 실증 (Claude, 크롤링 세션)
+- 요청(Lee 12-05): 전체 크롤링 경로 원본 보존, 최초·변경 원문 유실 0, 같은 원문 중복 보관 방지, 등록 거부·실패 원본 보존, 관리자 실제 조회(2번 7-Eleven, 비관리자 차단), 신규 인증·화면 없음.
+- 변경: ingest_gateway(archive_source versions·_fold_event, _archive_lost, 숨김 검증 저장 보관), crawl_topcv(keep_source: 정책 제외·파이프라인 실패·상세 처리 실패·제외·마감 지난 기존 공고), payload_save(_archive_items_of: 상세·Facebook 미리 보기), crawl.yml·crawl-facebook-one archive 잡, crawl-chotot-probe admin-check 잡 + scripts/ops/crawl-source-admin-check.mjs.
+- 검증 [직접 확인]: test_ingest_gateway(결과별 원본 시험)·test_payload_save·test_job_error_isolation·test_job_posting_policy 통과, crawler-cli-tests 목록 전부(로컬 패키지 없는 2개는 master도 같음).
+- 남은 문제: 관리자 실제 조회는 병합 뒤 admin_check 실행으로.
 ## 2026-12-05 — 수집 원본 보존: crawl-source 보관·수집 직후 보관 잡·관리자 조회 (Claude, 크롤링 세션)
 - 요청(Lee 12-05): 수집 원본 보존 문제만 — 기존 39건 원문·원본 주소·번호를 임시 파일 만료 전 보존, 수집 성공 즉시 서버 보존, 등록 결과와 무관하게 원본·처리 이력 유지, 임시 파일 만료와 분리, 관리자 조회, 39건 대조 목록. 신규 저장소·중복 엔진·신규 크롤링·#1173 재개 없음.
 - 변경: `ingest_gateway.archive_source`·`source_stored`(research_artifacts 종류 crawl-source, 줄 이름 = 보류함과 같은 열쇠), `payload_save` 저장 결과마다 이력·`--archive-only`, `crawl-chotot-probe.yml` archive 잡, `api/_lib/admin-crawl-source.js`(관리자 읽기 전용).

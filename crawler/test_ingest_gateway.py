@@ -183,6 +183,7 @@ class HoldClient:
 
     def __init__(self):
         self.rows = {}
+        self.sources = {}  # 수집 원본 보관(crawl-source) 줄 — 보류함과 같은 표, 다른 종류(같은 이름이어도 다른 줄)
         self.calls = []
 
     def rpc(self, name, params):
@@ -230,6 +231,14 @@ class HoldClient:
                 return self
 
             def execute(self):
+                if (self.data or {}).get("kind") == g.SOURCE_KIND or self.filters.get("kind") == g.SOURCE_KIND:
+                    if self.op == "upsert":
+                        outer.sources.setdefault(self.data["name"], dict(self.data))
+                    elif self.op == "update":
+                        outer.sources[self.filters["name"]]["meta"] = self.data["meta"]
+                    else:
+                        return type("R", (), {"data": [r for n, r in outer.sources.items() if n == self.filters["name"]]})()
+                    return type("R", (), {"data": []})()
                 if self.op == "upsert":
                     outer.rows.setdefault(self.data["name"], dict(self.data))
                     return type("R", (), {"data": [self.data]})()
@@ -1157,6 +1166,71 @@ def run_label_tail_cleaned_for_held_rows():
         g.confirm_company = old_confirm
     print("ingest_gateway: 근무지 줄 주소는 서버가 읽은 값으로(보류함 원문 줄은 그대로)")
 
+def run_ingest_outcomes_keep_source():
+    """원본 보존(Lee 2026-12-05): 등록 입구 결과별로 원문이 어딘가에 남는지. 정상 등록은 DB 원문 기록(job_ingest_raw, 같은 트랜잭션),
+    보류·규칙 거부는 보류함, 그 밖에 예외로 끝나 DB가 원문 기록까지 되돌리는 경우(입력 확인 실패·규칙이 건너뜀·처리 오류·보류 안 하는 위치 단계 거부·
+    hold=False·숨김 검증 저장·다시 수집 실패)는 crawl-source에 보관. 이미 다른 곳에 남은 원본은 다시 보관하지 않는다(중복 없음)."""
+    class Gate(HoldClient):
+        def __init__(self, message=None):
+            super().__init__()
+            self.message = message
+
+        def rpc(self, name, params):
+            self.calls.append((name, params))
+            if self.message:
+                raise RuntimeError(self.message)
+            return type("Q", (), {"execute": lambda _s: type("R", (), {"data": 501})()})()
+
+    g._HOLDS_RETRIED = True
+    found = {"findable": True, "reason": "google_company_place", "location": "KCN Quế Võ, Bắc Ninh"}
+    base = {"title": "Công nhân", "company": "CTY B", "location": "Bắc Ninh", "source": "facebook",
+            "source_url": "https://example.invalid/p/31", "source_text": "ORIGINAL 31"}
+
+    def call(client, job, **kw):
+        try:
+            return g.ingest_job(client, dict(job), **kw)
+        except Exception as exc:  # noqa: BLE001
+            return exc
+
+    def outcome(client):
+        (row,) = client.sources.values()
+        assert row["payload"]["source_text"] == "ORIGINAL 31" and row["payload"]["source_url"] == base["source_url"], row["payload"]
+        return row["meta"]["history"][-1]["outcome"], row["meta"]["history"][-1].get("reason", "")
+
+    g.PRECHECK = lambda j: found
+    c = Gate()
+    assert call(c, base) == 501 and not c.sources and not c.rows  # 정상 등록: 원문은 DB 원문 기록(입구 트랜잭션)
+    c = Gate("job_rule_R5: company 없음")
+    assert isinstance(call(c, base), RuntimeError) and not c.sources and list(c.rows.values())[0]["meta"]["status"] == "rejected"  # 정책 거부: 보류함
+    g.PRECHECK = lambda j: {"findable": False, "reason": "not_found"}
+    c = Gate()
+    assert isinstance(call(c, base), g.LocationNotFound) and not c.sources and list(c.rows.values())[0]["meta"]["status"] == "unfound"  # 위치 보류: 보류함
+    g.PRECHECK = lambda j: found
+    c = Gate("ingest: source_text(원문) 필요")  # 유효성 검증 실패(규칙 코드 없음) — DB가 원문 기록까지 되돌림
+    assert isinstance(call(c, base), RuntimeError) and not c.rows and outcome(c) == ("error", "RuntimeError: ingest: source_text(원문) 필요")
+    c = Gate("ingest: 공고가 저장되지 않음(규칙이 건너뜀)")
+    assert isinstance(call(c, base), RuntimeError) and outcome(c)[0] == "error"
+    c = Gate("connection reset")  # 처리 오류
+    assert isinstance(call(c, base), RuntimeError) and outcome(c)[0] == "error"
+    c = Gate("job_rule_R5: company 없음")  # hold=False 수집기의 정책 거부
+    assert isinstance(call(c, base, hold=False), RuntimeError) and not c.rows and outcome(c) == ("rejected", "job_rule_R5")
+    c = Gate("job_rule_R5: company 없음")  # 숨김 검증 저장은 보류함에 넣지 않음 → 원본 보관
+    assert isinstance(call(c, {**base, "admin_hidden": True}), RuntimeError) and not c.rows and outcome(c)[0] == "not_held_hidden"
+    g.PRECHECK = lambda j: {"findable": False, "reason": "no_company"}  # 보류하지 않는 위치 단계 거부
+    c = Gate()
+    assert isinstance(call(c, base), g.LocationNotFound) and not c.rows and outcome(c)[0] == "rejected"
+    c = Gate("ingest: 다시 수집 대상 공고 7 없음")  # 다시 수집 실패 — 바뀐 원문도 되돌려지므로 보관
+    assert isinstance(call(c, base, job_id=7, update_fields=["title"]), RuntimeError) and outcome(c)[0] == "refresh_failed"
+
+    class NoStore(Gate):  # 보관까지 실패하면 규칙 코드 없는 SourceStoreError — 수집기가 '처리 완료'로 표시하지 않음
+        def table(self, name):
+            raise RuntimeError("db down")
+    g.PRECHECK = lambda j: found
+    exc = call(NoStore("connection reset"), base)
+    assert isinstance(exc, g.SourceStoreError) and g.rule_code(exc) is None, exc
+    print("원본 보존: 등록·보류·유효성 실패·정책 거부·처리 오류·다시 수집 실패 모두 원문이 남음(중복 없음) 통과")
+
+
 if __name__ == "__main__":
     run_branch_failure_isolated()
     run()
@@ -1177,3 +1251,4 @@ if __name__ == "__main__":
     run_company_unconfirmed_not_terminal()
     run_decisions_1130()
     run_label_tail_cleaned_for_held_rows()
+    run_ingest_outcomes_keep_source()
