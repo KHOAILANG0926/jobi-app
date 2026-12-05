@@ -4,6 +4,7 @@ VPS(수집기, DB 열쇠 없음)가 만든 등록 입구 값 1건(sites_extract 
 GitHub 서버(ops-keys, 사이트 접속 없음)에서 기존 공통 단계만 거쳐 기존 등록 입구 하나로 보낸다(새 판정·별도 경로 없음):
   ① 연락처 공개 기준(job_criteria.has_contact — 핵심 정보 먼저, Lee 2026-12-05: 없으면 분류·등록 없이 보류함 review에 원문 보관)
   ② 업종 분류(classifier — Facebook 수집기와 같은 함수) ③ 공식 직업분류(occupation_fields, R8) ④ 공고 정책(crawler_policy_errors — 사무·전문 영업 등 제외)
+  ⓪ 저장 실행이면 기존 DB 중복(ingest_gateway.known_job — 같은 원본 글·같은 지점, 실행당 수집원별 조회 1번)을 연락처보다 먼저 본다(Lee 2026-12-05)
   ⑤ ingest_gateway.ingest_job — 마감 보류(#973)·연락처 보류·위치 확인(Google→VietMap→Goong, 못 찾으면 보류함)·회사 판정·DB 중복·공개 게이트.
 ④에 걸리면 저장하지 않고 이유만 출력한다. 공개 여부는 DB 공개 게이트가 정한다.
 
@@ -57,6 +58,13 @@ def summary(job: dict) -> str:
 
 
 NO_CONTACT = "no_contact"  # ingest_gateway.NO_CONTACT_REASON·marketplace_parse.HOLD_NO_CONTACT와 같은 사유 글자
+def existing(client, job: dict) -> str | None:
+    """이미 DB에 있는 같은 공고면 그 이유(existing_job: #id) — 등록 입구의 같은 공고 판정 한 곳(ingest_gateway.known_job)을 그대로 쓴다."""
+    import ingest_gateway
+    row = ingest_gateway.known_job(client, {k: v for k, v in job.items() if not k.startswith("_")})
+    return f"{ingest_gateway.EXISTING_REASON}: 이미 등록된 같은 공고 #{row.get('id')}" if row else None
+
+
 MAX_BATCH = 20  # 하루 상한(상세 20건)과 같음 — 한 실행이 그보다 많이 저장하지 않는다
 
 
@@ -139,6 +147,12 @@ def save_batch(items: list, *, confirm: bool, hidden: bool, client=None) -> int:
     for it in items:
         job, route, reason = (it or {}).get("job") or {}, (it or {}).get("route"), (it or {}).get("reason") or ""
         note = (lambda **ev: _archive(client, job, archive_failures, stage="save", route=route, **ev)) if confirm else (lambda **ev: None)
+        dup = existing(client, job) if confirm else None
+        if dup:  # 기존 DB 중복이 연락처·분류보다 먼저 — 이미 있는 공고는 보류함으로도 보내지 않는다
+            print(f"저장 안 함 — {dup}: {str(job.get('title', ''))[:60]}")
+            counts["skipped"] += 1
+            note(outcome="existing", reason=dup)
+            continue
         if route == "ingest":
             ready, problems = prepare(job, hidden=hidden)
             print("준비:", summary(ready))
@@ -230,6 +244,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     import ingest_gateway
     failures: list = []
+    dup = existing(client, payload)
+    if dup:
+        print(f"::notice::저장 안 함 — {dup}(같은 원본 글·같은 지점)")
+        _archive(client, payload, failures, stage="save", route="ingest", outcome="existing", reason=dup)
+        return 0 if not failures else 3
     if problems == [NO_CONTACT]:
         try:
             ingest_gateway.hold_job(client, job, NO_CONTACT, ingest_gateway.REVIEW_STATUS)

@@ -16,6 +16,8 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 from job_criteria import core_hold_reason, has_contact
+from job_quality import canonical_job_key
+from pin_guard import location_identity, same_location
 from source_fields import rule_code
 
 _CHANNELS = (("topcv", "crawler_topcv"), ("facebook", "crawler_facebook"), ("muaban", "crawler_muaban"), ("chotot", "crawler_chotot"),
@@ -75,6 +77,132 @@ class NoContact(RuntimeError):
 
 
 NO_CONTACT_REASON = "no_contact"  # marketplace_parse.HOLD_NO_CONTACT와 같은 사유 글자(보류함에서 같은 사유로 보이게)
+
+
+class AlreadyRegistered(RuntimeError):
+    """이미 DB에 있는 같은 공고(같은 원본 글 + 같은 지점, 「지점별 독립 공고」)를 새 공고로 다시 보낸 것(Lee 2026-12-05 "기존 DB 중복 검사를 연락처 검사보다 앞서").
+    새로 등록·보류하지 않는다 — 규칙 코드 existing_job(수집기 거부 집계에 셈, 유효 수집 실적 아님). 기존 공고 다시 수집(갱신)은 job_id를 주는 기존 경로 그대로."""
+
+
+EXISTING_REASON = "existing_job"
+
+
+# ---------- 기존 공고 대조(같은 공고 판정 한 곳) ----------
+# Vieclam24h 수집기에 있던 기존 공고 조회·대조(load_existing_lookup_maps·match_existing_row, #1274 지점 반영)를 등록 입구로 옮겨 모든 수집 경로가 쓴다
+# (Lee 2026-12-05). crawl_topcv는 같은 함수를 그대로 불러 쓴다(동작 같음). 조회는 실행 안에서 수집원마다 한 번만(_LOOKUP 캐시) — 공고마다 DB를 다시 묻지 않는다.
+
+SITE_ORIGINS = {"vieclam24h": "https://vieclam24h.vn/", "vietnamworks": "https://www.vietnamworks.com/"}
+_LOOKUP_COLUMNS = "id,title,company,salary,application_deadline,description,location,source_url,active,origin,admin_hidden"
+_LOOKUP: dict[tuple, tuple[dict, dict]] = {}  # 속성을 붙일 수 없는 연결용 예비 저장(보통은 연결 객체에 붙인다)
+
+
+def _lookup_store(client) -> dict:
+    """연결(client)마다의 기존 공고 맵 저장소 — 연결 객체에 붙여 연결과 함께 사라진다(id 재사용으로 다른 연결 맵을 잘못 쓰지 않게)."""
+    store = getattr(client, "_jobi_existing_lookup", None)
+    if store is None:
+        try:
+            store = {}
+            client._jobi_existing_lookup = store
+        except (AttributeError, TypeError):
+            return _LOOKUP.setdefault(("client", id(client)), {})
+    return store
+
+
+def canonical_source_url(url: str | None) -> str | None:
+    """원문 글 식별자(Lee 2026-11-23 지점별 독립 공고의 '원본 식별자') — 목록 화면이 주소 뒤에 붙이는
+    검색 꼬리표(?open_from=…&search_id=…)는 볼 때마다 바뀌므로 뺀다. 글 번호가 주소 경로(….html)에
+    있을 때만 빼고, 그 밖의 주소는 그대로 둔다. 저장·기존 공고 대조가 모두 이 함수 하나를 거친다."""
+    if not url:
+        return url
+    parts = urllib.parse.urlsplit(url)
+    if not parts.path.endswith(".html"):
+        return url
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+
+
+def existing_branch_key(row: dict) -> tuple:
+    """제목+회사+위치 식별자 — 같은 제목·회사의 다른 지점은 다른 공고(「지점별 독립 공고」)."""
+    return (*canonical_job_key(row.get("title", ""), row.get("company", "")), location_identity(row.get("location")))
+
+
+def source_origin(source: str, url: str | None = None) -> str | None:
+    """수집원의 사이트 주소 앞부분 — 정해 둔 사이트(SITE_ORIGINS)는 그 값, 아니면 원문 주소의 앞부분(통신 방식·사이트 이름, sites_extract·Muaban·Chợ Tốt 등)."""
+    if source in SITE_ORIGINS:
+        return SITE_ORIGINS[source]
+    parts = urllib.parse.urlsplit(url or "")
+    return f"{parts.scheme}://{parts.netloc}/" if parts.scheme and parts.netloc else None
+
+
+def load_existing_lookup_maps(client, source: str = "vieclam24h", origin: str | None = None) -> tuple[dict, dict]:
+    """수집원 하나의 기존 공고 조회 — 건별 개별 쿼리 없이 미리 읽은 맵으로 대조한다. Returns (by_source_url, by_key).
+    수집원 구분: 상세요강의 "[source:<site>]" 표시 + 그 사이트 주소(source_url, SITE_ORIGINS 또는 원문 주소의 사이트)로 시작하는 행.
+    (사이트별로 나누는 이유: 섞으면 제목+회사가 우연히 같은 다른 사이트 공고가 '이미 있음'으로 잘못 맞춰진다. 상세 정리가 설명을 새로 쓰면
+    [source:…] 표시가 빠지므로(#6454) 사이트 주소로도 찾는다.)"""
+    rows = client.table("local_jobs").select(_LOOKUP_COLUMNS).like("description", f"%[source:{source}]%").execute().data or []
+    origin = origin or SITE_ORIGINS.get(source)
+    if origin:
+        seen = {r["id"] for r in rows}
+        rows += [r for r in (client.table("local_jobs").select(_LOOKUP_COLUMNS).like("source_url", f"{origin}%").execute().data or [])
+                 if r["id"] not in seen]
+    by_source_url = {canonical_source_url(r["source_url"]): r for r in rows if r.get("source_url")}
+    by_key = {existing_branch_key(r): r for r in rows}
+    return by_source_url, by_key
+
+
+def match_existing_row(job: dict, by_source_url: dict, by_key: dict) -> dict | None:
+    """이 공고가 이미 local_jobs에 있는지 판단하는 단 하나의 규칙 — source_url이
+    있으면 정확히 그 값으로(제목이 원문 사이트에서 수정돼도 안전), 없으면
+    canonical_job_key(title, company)로 대조한다(source_url이 아직 없던
+    구버전 행 대비 하위호환)."""
+    src = canonical_source_url(job.get("source_url"))
+    if src and src in by_source_url:
+        return by_source_url[src]
+    exact = by_key.get(existing_branch_key(job))
+    if exact is not None:
+        return exact
+    # 위치를 모르는 쪽(지역만·빈 값)과 예전 2칸 키는 위치가 같은 지점일 수 있을 때만 같은 공고로 본다.
+    base = canonical_job_key(job.get("title", ""), job.get("company", ""))
+    for key, row in by_key.items():
+        if tuple(key[:2]) == base and same_location(job.get("location"), (row or {}).get("location")):
+            return row
+    return None
+
+
+def known_job(client, job: dict) -> dict | None:
+    """새 공고로 들어온 job이 이미 DB에 있는 같은 공고(같은 원본 글 + 같은 지점)인지 — 등록 입구가 마감·연락처 검사보다 먼저 본다.
+    같은 원본 글이라도 지점(위치)이 다르면 다른 공고다(「지점별 독립 공고」 — 원본 글로 찾은 행은 위치가 같을 때만 같은 공고).
+    조회는 실행 안에서 수집원마다 한 번만 하고, 이번 실행에 등록한 공고는 remember_registered로 맵에 더한다.
+    조회가 실패하면 막지 않는다(None) — DB 입구(ingest_job)의 같은 공고 판정(원본 글 + 정규화 위치)이 그대로 마지막에 있다."""
+    source = str(job.get("source") or "")
+    if not source:
+        return None
+    origin = source_origin(source, job.get("source_url"))
+    store, key = _lookup_store(client), (source, origin)
+    if key not in store:
+        try:
+            store[key] = load_existing_lookup_maps(client, source, origin)
+        except Exception as exc:  # noqa: BLE001 — 조회 실패가 수집을 막지 않음(DB 입구 판정이 뒤에 있음)
+            print(f"  ⚠️  기존 공고 조회 실패({source}): {type(exc).__name__} — 등록 입구의 DB 판정에 맡김")
+            store[key] = ({}, {})
+    row = match_existing_row(job, *store[key])
+    if row is None:
+        return None
+    if canonical_source_url(job.get("source_url")) and canonical_source_url(row.get("source_url")) == canonical_source_url(job.get("source_url")) \
+            and not same_location(job.get("location"), row.get("location")):
+        return None  # 같은 글의 다른 지점 = 새 공고
+    return row
+
+
+def remember_registered(client, job: dict, job_id: int) -> None:
+    """이번 실행에 등록한 공고를 대조 맵에 더한다(같은 실행 안의 같은 공고를 다시 묻지 않고 거르게)."""
+    source = str(job.get("source") or "")
+    store, key = _lookup_store(client), (source, source_origin(source, job.get("source_url")))
+    if key in store:
+        row = {"id": job_id, "title": job.get("title"), "company": job.get("company"), "location": job.get("location"), "source_url": job.get("source_url")}
+        by_source_url, by_key = store[key]
+        if row["source_url"]:
+            by_source_url.setdefault(canonical_source_url(row["source_url"]), row)
+        by_key[existing_branch_key(row)] = row
 
 
 class LocationDeferred(LocationNotFound):
@@ -784,6 +912,12 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
             _archive_lost(client, job, exc, existing=True)
             raise
     held = {**job, "work_locations": work_location_rows} if work_location_rows and not job.get("work_locations") else job
+    # 기존 DB 중복 검사가 핵심 정보 검사(마감·연락처)보다 먼저(Lee 2026-12-05) — 이미 있는 같은 공고는 연락처 없음 보류·위치 확인으로 보내지 않는다.
+    known = known_job(client, job)
+    if known is not None:
+        dup = AlreadyRegistered(f"{EXISTING_REASON}: 이미 등록된 같은 공고 #{known.get('id')}(같은 원본 글·같은 지점) — 새로 등록·보류 안 함")
+        _archive_lost(client, job, dup)
+        raise dup
     core = core_hold_reason(job)
     if core and core.startswith("deadline_expired"):
         # 마감이 분명히 지난 새 공고는 공개 대상이 아니다(#973, 수집원 공통) — 위치 확인(Google 한도)을 쓰기 전에 거르고 원문은 보류함에 남긴다.
@@ -804,7 +938,9 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
     if job.get("admin_hidden") is not True:  # 검증 저장은 대기열을 건드리지 않는다
         retry_held_once(client)
     try:
-        return _ingest_new(client, job, work_location_rows)
+        job_id = _ingest_new(client, job, work_location_rows)
+        remember_registered(client, job, job_id)
+        return job_id
     except LocationDeferred as exc:
         if hold:
             hold_job(client, held, _reason_of(exc), "held")

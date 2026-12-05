@@ -1513,16 +1513,7 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
         print("  ⚠️  Supabase 없음")
         return []
 
-    # 잘린 본문·필수 정보 누락은 어떤 경로로 들어와도 저장하지 않는다(최종 방어선)
-    complete = []
-    for job in jobs:
-        problems = missing_required(job)
-        if problems:
-            print(f"  ⛔ 저장 제외({', '.join(problems)}): {job.get('title', '')[:60]}")
-        else:
-            complete.append(job)
-    jobs = complete
-
+    # 기존 DB 중복을 필수 정보(연락처 포함) 검사보다 먼저 본다(Lee 2026-12-05 — 등록 입구 known_job과 같은 순서). 기존 공고 조회는 실행당 1번.
     existing_rows = fetch_existing_facebook_rows()
     print(f"  📋 기존 facebook 공고: {len(existing_rows)}개")
 
@@ -1532,9 +1523,18 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
     ordered  = priority + others
 
     # 신규 공고만 필터링 (누적 추가)
-    new_jobs = filter_new_jobs(ordered, existing_rows)
+    fresh = filter_new_jobs(ordered, existing_rows)
     print(f"  📊 생활밀착형: {len(priority)}개 / 기타: {len(others)}개")
-    print(f"  ➕ 신규 공고: {len(new_jobs)}개 / 중복 스킵: {len(ordered) - len(new_jobs)}개")
+    print(f"  ➕ 신규 공고: {len(fresh)}개 / 중복 스킵: {len(ordered) - len(fresh)}개")
+
+    # 잘린 본문·필수 정보 누락은 어떤 경로로 들어와도 저장하지 않는다(최종 방어선)
+    new_jobs = []
+    for job in fresh:
+        problems = missing_required(job)
+        if problems:
+            print(f"  ⛔ 저장 제외({', '.join(problems)}): {job.get('title', '')[:60]}")
+        else:
+            new_jobs.append(job)
 
 
 

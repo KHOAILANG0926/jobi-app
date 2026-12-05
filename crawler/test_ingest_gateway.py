@@ -1327,6 +1327,96 @@ def run_core_precheck_gate():
         g._HOLDS_RETRIED = True
     print("핵심 정보 사전 검사: 연락처 없음·마감 지남은 위치 확인·등록 전 보류(검증 저장 포함), 보류함 재확인도 같은 기준, 모든 수집 경로가 같은 입구·같은 판정 통과")
 
+
+def run_existing_before_contact():
+    """기존 DB 중복 검사가 핵심 정보(마감·연락처) 검사보다 먼저(Lee 2026-12-05) — 등록 입구 known_job 한 곳, 모든 수집 경로 공통.
+    같은 공고 = 같은 원본 글 + 같은 지점(「지점별 독립 공고」): 같은 글의 다른 지점은 새 공고. 기존 공고 조회는 실행 안에서 수집원마다 한 번."""
+    from source_fields import rule_code
+    import payload_save
+    old = {"id": 501, "title": "Công nhân", "company": "CTY B", "location": "KCN Quế Võ, Bắc Ninh",
+           "source_url": "https://site.invalid/tin/1", "description": "Tuyển"}
+
+    class DupClient(HoldClient):
+        def __init__(self, rows):
+            super().__init__()
+            self.job_rows, self.lookups = rows, []
+
+        def table(self, name):
+            if name != "local_jobs":
+                return HoldClient.table(self, name)
+            outer = self
+
+            class Q:
+                def select(self, _c):
+                    return self
+
+                def like(self, col, pat):
+                    self.col, self.pat = col, pat.strip("%")
+                    return self
+
+                def execute(self):
+                    outer.lookups.append((self.col, self.pat))
+                    hit = [r for r in outer.job_rows if (r.get(self.col) or "").startswith(self.pat) or (self.col == "description" and self.pat in (r.get("description") or ""))]
+                    return type("R", (), {"data": hit})()
+            return Q()
+
+    saved_pre = g.PRECHECK
+    asked = []
+    g.PRECHECK = lambda job: (asked.append(job.get("title")), {"findable": True, "reason": "test", "location": "KCN Quế Võ, Bắc Ninh"})[1]
+    g._HOLDS_RETRIED = True
+    base = {"title": "Công nhân", "company": "CTY B", "location": "KCN Quế Võ, Bắc Ninh", "source": "siteX",
+            "source_url": "https://site.invalid/tin/1", "source_text": "Tuyển công nhân", "description": "Tuyển"}
+    try:
+        # ① 이미 있는 같은 공고(같은 글·같은 지점) — 연락처가 없어도 보류함(no_contact)으로 가지 않고 existing_job, 위치 확인·입구 호출 없음
+        g._LOOKUP.clear()
+        c = DupClient([old])
+        try:
+            g.ingest_job(c, dict(base))
+            raise AssertionError("기존 공고가 다시 처리됨")
+        except g.AlreadyRegistered as exc:
+            assert rule_code(exc) == "existing_job" and "#501" in str(exc), exc
+        assert c.rows == {} and asked == [] and c.calls == [], (c.rows, asked, c.calls)
+        (src,) = c.sources.values()
+        assert src["meta"]["history"][-1]["reason"] == "existing_job", src["meta"]
+        # ② 조회는 실행 안에서 수집원마다 한 번(공고마다 DB를 다시 묻지 않음) — 두 번째 공고는 조회 없이 판정
+        n = len(c.lookups)
+        try:
+            g.ingest_job(c, {**base, "employer_phone": TEST_PHONE})
+        except g.AlreadyRegistered:
+            pass
+        assert len(c.lookups) == n == 2, c.lookups
+        # ③ 같은 글의 다른 지점은 새 공고(지점별 독립 공고) — 기존 판정대로 다음 단계(연락처 → 위치 확인 → 입구)
+        other = {**base, "location": "KCN VSIP, Từ Sơn, Bắc Ninh", "employer_phone": TEST_PHONE}
+        assert g.ingest_job(c, other) > 0 and asked == ["Công nhân"], asked
+        # ④ 이번 실행에 등록한 공고는 맵에 더해져 같은 실행의 같은 공고를 조회 없이 거른다
+        try:
+            g.ingest_job(c, dict(other))
+            raise AssertionError("같은 실행에서 같은 공고 두 번 등록")
+        except g.AlreadyRegistered:
+            pass
+        assert len(c.lookups) == 2, c.lookups
+        # ⑤ 조회 실패는 막지 않는다(DB 입구의 원본 글+위치 판정이 마지막에 있음)
+        g._LOOKUP.clear()
+        asked.clear()
+        assert g.ingest_job(HoldClient(), {**base, "employer_phone": TEST_PHONE}) > 0 and asked == ["Công nhân"]
+        # ⑥ 수집원 공통 단건 등록(payload_save): 저장 실행에서 기존 중복이 연락처 보류보다 먼저 — 보류함에 넣지 않음
+        g._LOOKUP.clear()
+        c = DupClient([old])
+        out = payload_save.save_batch([{"route": "ingest", "job": dict(base)}, {"route": "hold_review", "reason": "no_contact", "job": dict(base)}],
+                                      confirm=True, hidden=False, client=c)
+        assert out == 0 and c.rows == {} and c.calls == [], (out, c.rows)
+        assert [e["outcome"] for s in c.sources.values() for e in s["meta"]["history"]].count("existing") == 2, c.sources
+        # ⑦ Facebook 저장: 기존 공고 대조(filter_new_jobs)가 필수 정보(연락처 포함, missing_required) 검사보다 먼저
+        from pathlib import Path
+        fb = (Path(__file__).resolve().parent / "crawl_facebook.py").read_text("utf-8")
+        body = fb[fb.index("def save_to_supabase("):]
+        assert body.index("filter_new_jobs(") < body.index("missing_required("), "crawl_facebook.save_to_supabase: 기존 대조 먼저"
+    finally:
+        g.PRECHECK = saved_pre
+        g._HOLDS_RETRIED = True
+        g._LOOKUP.clear()
+    print("기존 DB 중복: 연락처 검사보다 먼저, 같은 글·같은 지점만 같은 공고, 조회는 수집원당 한 번")
+
 if __name__ == "__main__":
     run_branch_failure_isolated()
     run()
@@ -1349,3 +1439,4 @@ if __name__ == "__main__":
     run_label_tail_cleaned_for_held_rows()
     run_ingest_outcomes_keep_source()
     run_core_precheck_gate()
+    run_existing_before_contact()

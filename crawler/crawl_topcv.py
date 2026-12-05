@@ -49,7 +49,7 @@ from job_quality import (
 from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 import ingest_gateway  # noqa: E402 — 서버 주소 읽기(READ_SITE_ADDRESSES)는 시험이 바꿔 넣는다
-from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS
+from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS, SITE_ORIGINS, canonical_source_url, existing_branch_key, match_existing_row  # noqa: F401 — 같은 공고 판정은 등록 입구 한 곳
 from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
 from job_criteria import core_hold_reason, deadline_passed, has_contact, today_vn
 from supabase import create_client
@@ -580,18 +580,6 @@ def listing_failure(pages: int, empty: int) -> str | None:
     if pages and empty == pages:
         return f"목록 페이지 {pages}곳 모두 0건 — 차단 화면 또는 사이트 구조 변경 의심(위 제목 확인)"
     return None
-
-
-def canonical_source_url(url: str | None) -> str | None:
-    """원문 글 식별자(Lee 2026-11-23 지점별 독립 공고의 '원본 식별자') — 목록 화면이 주소 뒤에 붙이는
-    검색 꼬리표(?open_from=…&search_id=…)는 볼 때마다 바뀌므로 뺀다. 글 번호가 주소 경로(….html)에
-    있을 때만 빼고, 그 밖의 주소는 그대로 둔다. 저장·기존 공고 대조가 모두 이 함수 하나를 거친다."""
-    if not url:
-        return url
-    parts = urllib.parse.urlsplit(url)
-    if not parts.path.endswith(".html"):
-        return url
-    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
 
 
 async def crawl_category(page, url: str) -> list[dict]:
@@ -2562,58 +2550,10 @@ def _unregistered_branch_rows(source_url: str | None, rows: list[dict]) -> list[
     return [r for r in rows if r["raw_address"] in fresh]
 
 
-SITE_ORIGINS = {"vieclam24h": "https://vieclam24h.vn/", "vietnamworks": "https://www.vietnamworks.com/"}
-
-
 def load_existing_lookup_maps(source: str = "vieclam24h") -> tuple[dict, dict]:
-    """이 크롤러가 쓰는 기존 공고 조회는 이 함수 하나뿐이다 — 카테고리 전체
-    크롤(수백 건)과 --process-url/--reprocess-ids(1~수건) 모두 동일하게
-    이 함수로 미리 로드한 맵을 매칭에 쓴다(건별 개별 쿼리 없음).
-    Returns (by_source_url, by_key) — source_url이 있는 행은 by_source_url에도
-    같이 들어간다.
-
-    source(2026-09-08 사용자 지시로 추가, 기본값은 기존 동작과 100% 동일한
-    "vieclam24h") — description의 "[source:<site>]" 태그로 사이트별 기존
-    공고를 분리 조회한다. VietnamWorks를 새로 추가하며 site별로 반드시
-    분리해야 하는 이유: 분리하지 않으면 by_key(canonical_job_key(title,
-    company) 기준)에 서로 다른 사이트의 공고가 섞여, 우연히 제목+회사가
-    같은 서로 다른 사이트의 두 공고가 "이미 존재"로 잘못 매칭될 수 있다."""
-    columns = "id,title,company,salary,application_deadline,description,location,source_url,active,origin,admin_hidden"
-    rows = supabase.table("local_jobs").select(columns).like("description", f"%[source:{source}]%").execute().data or []
-    # 원본 식별자(source_url, 그 사이트 주소)로도 찾는다 — 등록 뒤 상세 정리(detail-fill '원문에서 다시 만듦')가 설명을 새로 쓰면
-    # [source:…] 표시가 빠져 위 조회에서 빠지고 '새 공고'로 처리됐다(#6454, 검증 저장 45630753016). 사이트 주소로 거르므로 다른 사이트와 섞이지 않는다.
-    origin = SITE_ORIGINS.get(source)
-    if origin:
-        seen = {r["id"] for r in rows}
-        rows += [r for r in (supabase.table("local_jobs").select(columns).like("source_url", f"{origin}%").execute().data or [])
-                 if r["id"] not in seen]
-    by_source_url = {canonical_source_url(r["source_url"]): r for r in rows if r.get("source_url")}
-    by_key = {existing_branch_key(r): r for r in rows}
-    return by_source_url, by_key
-
-
-def existing_branch_key(row: dict) -> tuple:
-    """제목+회사+위치 식별자 — 같은 제목·회사의 다른 지점은 다른 공고(「지점별 독립 공고」)."""
-    return (*canonical_job_key(row.get("title", ""), row.get("company", "")), location_identity(row.get("location")))
-
-
-def match_existing_row(job: dict, by_source_url: dict, by_key: dict) -> dict | None:
-    """이 공고가 이미 local_jobs에 있는지 판단하는 단 하나의 규칙 — source_url이
-    있으면 정확히 그 값으로(제목이 원문 사이트에서 수정돼도 안전), 없으면
-    canonical_job_key(title, company)로 대조한다(source_url이 아직 없던
-    구버전 행 대비 하위호환)."""
-    src = canonical_source_url(job.get("source_url"))
-    if src and src in by_source_url:
-        return by_source_url[src]
-    exact = by_key.get(existing_branch_key(job))
-    if exact is not None:
-        return exact
-    # 위치를 모르는 쪽(지역만·빈 값)과 예전 2칸 키는 위치가 같은 지점일 수 있을 때만 같은 공고로 본다.
-    base = canonical_job_key(job.get("title", ""), job.get("company", ""))
-    for key, row in by_key.items():
-        if tuple(key[:2]) == base and same_location(job.get("location"), (row or {}).get("location")):
-            return row
-    return None
+    """이 크롤러가 쓰는 기존 공고 조회 — 등록 입구의 같은 공고 판정(ingest_gateway.load_existing_lookup_maps) 한 곳을 쓴다(Lee 2026-12-05).
+    카테고리 전체 크롤과 --process-url/--reprocess-ids 모두 이 맵으로 대조한다(건별 개별 쿼리 없음). Returns (by_source_url, by_key)."""
+    return ingest_gateway.load_existing_lookup_maps(supabase, source)
 
 
 def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_write: bool = False, new_only: bool = False) -> dict:

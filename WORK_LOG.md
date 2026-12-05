@@ -1,3 +1,8 @@
+## 2026-12-05 — 기존 DB 중복 검사를 연락처보다 먼저(등록 입구 한 곳)·LF 직업분류 공통 규칙·39건 DB 중복 조회 SQL (Claude, 크롤링 세션)
+- 요청(Lee 12-05): 39건 DB 중복 조회 PR+대표 실행 링크, 기존 중복 판정 함수 재사용으로 모든 수집 경로 동일 적용(지점별 기준 유지·공고마다 DB 조회 반복 금지), LF 실제 업무(라벨 팀장) 기준 직업분류 대조·공통 기준 수정, 등록 조건 충족 뒤 단건 실증, 그 전 #1173 재개 금지.
+- 변경: ingest_gateway(canonical_source_url·existing_branch_key·match_existing_row·load_existing_lookup_maps 이동, known_job·remember_registered, AlreadyRegistered/existing_job), crawl_topcv(같은 함수 재사용), payload_save(저장 실행 기존 중복 먼저), crawl_facebook(기존 대조 → 필수 정보 순서), source_fields(existing_job), data/occupations 규칙·사례(3122), scripts/ops/jobs/read-new-source-candidate-dup.sql.
+- 검증 [직접 확인]: crawler 시험 파일별 실행 통과(환경 패키지 없는 3개 제외), occupationReader.test.ts 통과, LF prepare → 3122 "Trưởng Nhóm Dán Nhãn".
+- 남은 문제: 39건 DB 조회·LF 저장은 대표 실행.
 ## 2026-12-05 — #1418 후속: 통과 9건 연락처 대조·사이트 자체 연락처를 등록 판정에서도 제외 (Claude, 크롤링 세션)
 - 요청(Lee 12-05): 통과 9건 원문·추출 연락처 전수 대조, 채용 담당자·기업 대표번호·수집 사이트 번호·중개업체 구분, 모든 수집원 대표번호 오인 가능성 확인, 공통 엔진 수정, 39건 전후 검증·자동 검사.
 - 변경: vieclamnhamay_probe.site_contacts(첫 화면 번호·tel·이메일, site_numbers는 표시용), sites_extract.home_contacts·contact_text(사이트 연락처만 든 연락 줄 제외)·html_record/report/payload/render/audit 공통, marketplace_parse.body_contact(사이트 번호 제외), 정책 색인 P-CONTACT.
@@ -43,8 +48,3 @@
 - 변경: `src/data/brandIndustries.ts` = 업종 ID·vi 글자·표시 순서의 단일 원본(기존 7분류 맨 앞, 새 업종은 대표 번호 순, 유아용품 28번 후보) / `brandDirectory`(타입·글자·`groupBrandsByCategory`가 이 목록을 읽음) / `brandRows`·`BrandsContext`(화면 묶음 = `industry ?? category`) / 관리자 `AdminBrands`·`adminOperations`(DB category 허용 7개만 선택·저장, 새 업종 브랜드는 업종 글자 표시·수정은 DB 변경 뒤) / `data/brand-candidates.json`(보류 category_pending 24건 → candidate, 유아용품 2건, category = 업종의 상위 묶음 family) / `brand-candidates.mjs`(새 업종도 DB 구조 변경 없이 등록 준비, 유아용품 같은 proposed 업종만 DB 변경 승인 전 준비 아님).
 - 검증 [직접 확인]: tsc, build, `npm test` 178/178(새 `brandIndustryGrouping.test.ts` 포함), `brand-candidates.test.mjs`·점검 96건 오류 0. 화면 레이아웃·CSS 변경 0(데이터층만).
 - 남은 문제: 새 업종 등록은 DB 구조 변경 불필요(category=상위 묶음, industry=업종). 유아용품(28번)만 업종 CHECK 확장 승인 필요. 공식 사이트 검증은 GitHub Actions 경로(컨테이너에서 외부 접속 불가).
-## 2026-12-04 — 브랜드 채용관 확대 구현 준비: 공고 이미지 적용 칸·후보 점검 도구 (Claude, 앱 세션)
-- 요청(Lee 12-04): 설계 확정 9항 반영 — 27업종 기준, 일반 소매 규칙, 제한 업종 보류, 75개 후보 검증 준비, 기존 7분류·로고·공고 대표 이미지 보존, 공통 엔진 재사용, 디자인 불변, 구현 PR 준비.
-- 변경: migration `20261203130000_brand_apply_logo_to_jobs`(`job_brands.apply_logo_to_jobs`, 기존 domain 브랜드 true=표시 보존·새 브랜드 기본 false) + `brandLogo.usesLogoOnJobs` 한 곳(웹·앱·서버 로고 찾기·검사표 공통) + 공급 경로 select 3곳 + 관리자 읽기 전용 칸, `data/brand-candidates.json`(78건: 등록 18·후보 52·보류 26)·`scripts/ops/brand-candidates.mjs`(+시험, pr-checks.yml 한 줄), 설계 `docs/design/brand-hall-expansion.md` v2.
-- 검증 [직접 확인]: tsc, build, `npm test` 177/177, `brand-candidates.test.mjs`, 폐기용 PostgreSQL `check-postgres-migrations.sh`(적용 전 칸 없음 확인→UPDATE 8→local·production_check 통과, 공개 상태·위치 변화 없음).
-- 후속(Lee 12-04 27업종 목록 수신): migration `20261203140000_brand_industry`(`job_brands.industry`, 27개 값 CHECK·기존 브랜드는 기존 분류와 같은 값=재분류 0, category 허용 목록 불변) + `src/data/brandIndustries.ts`(번호·ID·화면 분류 한 곳) + 후보 96건 업종 배정·`brand-candidates.mjs` 업종 규칙(제한=은행·금융, 화면 분류 없는 20업종·유아용품은 보류, 그 외 후보 52건은 진행). 검증 [직접 확인]: tsc, brand-candidates.test.mjs, 폐기용 PostgreSQL migration 검사 2건 통과. 남은 것: 보류 업종의 화면 묶음 방식 대표 결정(#1384).

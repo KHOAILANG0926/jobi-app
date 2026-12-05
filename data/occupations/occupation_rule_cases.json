@@ -454,6 +454,35 @@
     "occupation_code": "5312",
     "occupation_evidence": "trợ giảng"
    }
+  },
+  {
+   "title": "[Bắc Ninh] Trưởng Nhóm Dán Nhãn (VAS)",
+   "source_text": "TRÁCH NHIỆM CHÍNH: Lập kế hoạch dán tem, quản lý đội dán tem; đào tạo nhân viên.\nCó ít nhất 3 năm kinh nghiệm làm việc tại Bộ phận Kho/Quản lý chất lượng/Đóng gói",
+   "expected": {
+    "occupation_code": "3122",
+    "occupation_evidence": "Trưởng Nhóm Dán Nhãn"
+   }
+  },
+  {
+   "title": "Tuyển tổ trưởng chuyền may",
+   "source_text": "",
+   "expected": {
+    "occupation_code": "3122",
+    "occupation_evidence": "tổ trưởng chuyền"
+   }
+  },
+  {
+   "title": "Tuyển trưởng nhóm kinh doanh",
+   "source_text": "",
+   "expected": null
+  },
+  {
+   "title": "Tuyển công nhân đóng gói",
+   "source_text": "Có trưởng nhóm hướng dẫn",
+   "expected": {
+    "occupation_code": "9321",
+    "occupation_evidence": "đóng gói"
+   }
   }
  ]
 }
