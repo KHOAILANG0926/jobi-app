@@ -126,7 +126,7 @@ def existing_branch_key(row: dict) -> tuple:
 
 
 def source_origin(source: str, url: str | None = None) -> str | None:
-    """수집원의 사이트 주소 앞부분 — 정해 둔 사이트(SITE_ORIGINS)는 그 값, 아니면 원문 주소의 scheme://host/ (sites_extract·Muaban·Chợ Tốt 등)."""
+    """수집원의 사이트 주소 앞부분 — 정해 둔 사이트(SITE_ORIGINS)는 그 값, 아니면 원문 주소의 앞부분(통신 방식·사이트 이름, sites_extract·Muaban·Chợ Tốt 등)."""
     if source in SITE_ORIGINS:
         return SITE_ORIGINS[source]
     parts = urllib.parse.urlsplit(url or "")
