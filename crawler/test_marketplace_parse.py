@@ -118,7 +118,7 @@ class SiteFieldTest(unittest.TestCase):
         self.assertNotIn("application_deadline", m.to_ingest_job({**rec, "application_deadline": "Hạn: 10/12"}))
 
 
-class SiteFieldTest(unittest.TestCase):
+class MarketSiteFieldTest(unittest.TestCase):
     """#872 기존 39건 대조: Muaban 화면 '기본 정보' 칸·HTML 본문, Chợ Tốt 회사 칸 여러 줄(값은 가짜)."""
 
     def test_muaban_company_param_salary_display_html_body_and_contract(self):

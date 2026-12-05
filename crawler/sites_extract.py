@@ -25,7 +25,7 @@ import marketplace_parse as mp
 import sites_probe as sp
 import source_fields as sf
 import vieclamnhamay_probe as v
-from job_quality import ascii_key, guess_province_from_text
+from job_quality import ascii_key, extract_phones, guess_province_from_text
 
 TOTAL_DETAILS = 20
 
@@ -87,11 +87,18 @@ def job_posting(page: str) -> dict:
     return {}
 
 
+ADMIN_WORD = re.compile(r"^(?:quan|huyen|phuong|xa|thi xa|thi tran|tp|thanh pho|tinh)\s+")
+
+
 def _addr(jp: dict) -> str:
-    """사이트 근무지 칸(JobLocation.address). 번지 칸(streetAddress)에 이미 성 이름이 있으면 그 칸이 온전한 주소라 지역 칸을 붙이지 않는다 —
-    붙이면 같은 이름이 겹치거나('…Hà Nội, Hà Nội, Quận Hoàng Mai' CareerViet·'…TP.HCM, Phường 17, …' Vieclam.net) 사이트 지역 칸의 다른 성이 섞인다
-    ('…Huyện Mê Linh, Thành phố Hà Nội, …, Bắc Ninh, Bắc Ninh' Việc Làm Nhà Máy). 성 이름이 없을 때만 지역 칸을 순서대로(동·구 → 성) 붙이되 이미 있는 이름은 뺀다
-    (#872 기존 39건 대조). 줄바꿈은 한 칸 띄움으로. 값은 사이트 칸 글자 그대로 — 고치거나 추정하지 않는다."""
+    """사이트 근무지 칸(JobLocation.address). 번지 칸(streetAddress) 뒤에 지역 칸(동·구 → 성)을 순서대로 붙이되 이미 있는 이름은 뺀다
+    (행정 단위 낱말 Quận·Huyện·Phường… 차이만 있는 이름도 같은 이름 — '…Hoàng Mai, Hà Nội' 뒤 'Quận Hoàng Mai'·'Hà Nội'는 겹침, CareerViet·Vieclam.net).
+    번지 칸에 이미 성 이름이 있으면 성 이름인 지역 칸만 붙이지 않는다 — 사이트 지역 칸의 다른 성이 섞이므로
+    ('…Huyện Mê Linh, Thành phố Hà Nội' 뒤 'Bắc Ninh' Việc Làm Nhà Máy). 동·구 같은 다른 지역 칸은 그대로 붙인다('KCN Quế Võ, Bắc Ninh' 뒤 'Phương Liễu').
+    (#872 기존 39건 대조) 줄바꿈은 한 칸 띄움으로. 값은 사이트 칸 글자 그대로 — 고치거나 추정하지 않는다."""
+    def key(x: str) -> str:
+        return ADMIN_WORD.sub("", ascii_key(x).strip())
+
     locs = jp.get("jobLocation") or []
     locs = locs if isinstance(locs, list) else [locs]
     out = []
@@ -100,11 +107,13 @@ def _addr(jp: dict) -> str:
         if isinstance(a, dict):
             street = mp.normalize_whitespace(a.get("streetAddress"))
             parts = [street] if street else []
-            if not (street and guess_province_from_text(street)):
-                for k in ("addressLocality", "addressRegion"):
-                    val = mp.normalize_whitespace(a.get(k))
-                    if val and ascii_key(val) not in {ascii_key(x) for x in ", ".join(parts).split(",")}:  # 같은 칸 이름만 뺌('KCN Quế Võ' 뒤 'Quế Võ'는 둠)
-                        parts.append(val)
+            has_province = bool(street and guess_province_from_text(street))
+            for k in ("addressLocality", "addressRegion"):
+                val = mp.normalize_whitespace(a.get(k))
+                if not val or (has_province and guess_province_from_text(val)):
+                    continue
+                if key(val) not in {key(x) for x in ", ".join(parts).split(",")}:  # 같은 칸 이름만 뺌('KCN Quế Võ' 뒤 'Quế Võ'는 둠)
+                    parts.append(val)
             s = ", ".join(parts)
         else:
             s = mp.normalize_whitespace(a)
@@ -216,7 +225,7 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
     route, why = mp.route_job(rec)
     COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
-    phones = sorted({v.tail3(p) for p in v.PHONE.findall(rec.get("body") or "")} - site)
+    phones = sorted({v.tail3(p) for p in extract_phones(rec.get("body") or "")} - site)  # 공통 추출(가린 번호 000000 제외, 등록 판정과 같은 값)
     route = mp.route_job(rec)[0]
     employment = job.get("employment_type") or ""  # 사이트 칸이 직종(예: 'Bếp')이면 고용형태가 아님 — 등록 입구에 넘어가는 값만 표시
     missing = [label for label, val in (("급여", rec.get("salary_text")), ("근무시간", rec["_hours"]), ("고용형태", employment),
@@ -490,10 +499,17 @@ def audit(urls: list[str]) -> int:
             r = page.goto(u, wait_until="networkidle", timeout=45000)
             return (r.status if r else 0), page.content()
     try:
+        stopped: set[str] = set()  # 차단(403·429·로봇 확인)된 사이트는 남은 주소를 읽지 않는다(read_details와 같이 멈춤, 우회 안 함)
         for u in urls:
+            host = urllib.parse.urlparse(u).netloc.removeprefix("www.")
+            if host in stopped:
+                rows.append({"url": u, "error": "같은 사이트 차단으로 읽지 않음"})
+                continue
             time.sleep(random.uniform(2, 4))
             try:
                 row = audit_one(u, fetch)
+                if row.get("blocked"):
+                    stopped.add(host)
             except Exception as exc:  # noqa: BLE001 — 한 건 실패가 나머지를 막지 않음
                 row = {"url": u, "error": str(exc)[:200]}
             rows.append(row)
