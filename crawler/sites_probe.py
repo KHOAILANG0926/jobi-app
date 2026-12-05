@@ -126,6 +126,9 @@ def check(num: int, name: str, base: str) -> dict:
 
 def main() -> int:
     raw = os.environ.get("PROBE_URLS", "")
+    if raw.strip().lower().startswith("alt "):  # #872 대체 방법 실증(시험 브랜치 전용, 병합 안 함)
+        import alt39_probe
+        return alt39_probe.main(raw.strip()[4:])
     if raw.strip().lower().startswith("extract"):  # 실제 공고 추출 시험(sites_extract) — 워크플로 입력 칸을 새로 만들지 않고 같은 칸에 "extract 17,4"
         import sites_extract
         return sites_extract.main(raw.strip()[7:])
