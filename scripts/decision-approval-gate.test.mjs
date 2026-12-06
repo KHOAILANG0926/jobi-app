@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { decisionApproval as rawDecisionApproval, requestText, approvedFramePaths, NEEDS_LEE_LABEL, GATE_CODE } from './decision-approval-gate.mjs'
+import { decisionApproval as rawDecisionApproval, requestText, approvedFramePaths, NEEDS_LEE_LABEL, GATE_CODE, requiredCheckerPaths } from './decision-approval-gate.mjs'
 import { readFileSync } from 'node:fs'
 // 기존 시험은 승인 흐름만 본다 — 고위험 4대 보고(⑧) 강제는 Lee 2026-11-21 폐지: 본문은 판정에 쓰이지 않는다(옛 본문을 넣어도 같은 결과).
 const GOOD_BODY = ['## 고위험 4대 보고', '- 무엇을 바꾸나: 시험용 변경 내용', '- 왜 필요한가: 시험용 이유 설명', '- 승인 시 남는 위험: 시험용 남는 위험', '- 미승인 시 영향: 시험용 영향 설명', '- 검증: https://github.com/KHOAILANG0926/jobi-app/actions/runs/1', ''].join('\n')
@@ -665,4 +665,28 @@ console.log('decision-approval-gate: #1004 승인 안내 링크·멘션 시험 �
   assert.equal(run('.github/workflows/brand-new.yml', '@@ -0,0 +1,3 @@\n+name: x', plain, 'added').approved, false, '새 워크플로 파일은 승인')
   assert.equal(run('.github/workflows/status-x.yml', '@@ -9,3 +9,4 @@\n+      - run: echo hi', plain + '      - run: echo hi\n').approved, false, 'status 계열 워크플로는 목록 밖이어도 승인')
   console.log('일반 워크플로 승인 판정 정렬 시험 통과')
+}
+
+// ── 통제 구조 C(대표 2026-12-06): 필수 화면 검사기 자체의 기준 변경은 대표 승인, 새 검사기·확인 줄 추가는 자동 ──
+{
+  const wf = readFileSync('.github/workflows/app-screen-check.yml', 'utf8')
+  const checkers = requiredCheckerPaths(wf)
+  assert.ok(checkers.includes('scripts/ops/real-jobs-area-check.mjs') && !checkers.some((f) => GATE_CODE(f)), '필수 화면 검사기 목록은 워크플로에서 읽고 검사 장치 경로는 뺌')
+  const sha = 'a'.repeat(40)
+  const judge = (files) => rawDecisionApproval({ files, reviews: [], comments: [], sha, author: 'claude[bot]', checkerPaths: checkers, engineOwners: new Map() })
+  // #1444 실제 변경(검사기가 기대 줄에서 버튼 번호를 빼고 대조 — 기존 줄을 바꿈) → 대표 승인
+  const real = "@@ -6,6 +6,7 @@ import { readFileSync, existsSync } from 'node:fs'\n import { R2_ORACLE } from '../../src/lib/r2Oracle.fixtures.ts'\n import { ALLOWED_AREAS, AREA_TITLES } from '../../src/lib/r2Areas.fixtures.ts'\n import { buildDescriptionFromSources } from '../../src/lib/jobDescriptionBuild.ts'\n+import { phonesIn, stripPhones } from '../../src/lib/jobDetailSections.ts'\n \n const base = process.env.BASE_URL || 'http://127.0.0.1:4190'\n if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('local replay only')\n@@ -68,7 +69,12 @@ try {\n     }\n     const missingAreas = Object.keys(AREA_TITLES).filter((k) => !(k in areaText))\n     checks++; if (missingAreas.length) failures.push(`\u2717 [${o.id}/${width}px] \uc2b9\uc778\ub41c \uc601\uc5ed \uc81c\ubaa9 \uc5c6\uc74c: ${missingAreas.map((k) => k + AREA_TITLES[k]).join(', ')} (\uacf5\uace0\uc5d0 \uac12\uc774 \uc5c6\uc73c\uba74 \uc601\uc5ed\uc774 \ube60\uc9c8 \uc218 \uc788\uc74c \u2014 \ud655\uc778 \ud544\uc694)`)\n-    for (const f of o.facts) {\n+    // 2026-12-06 \ub300\ud45c \"\uc0c1\uc138 \ud398\uc774\uc9c0 \ud558\ub2e8 \uc804\ud654\ubc88\ud638 \uc9c0\uc6c0\": \uc5f0\ub77d \ubc84\ud2bc\uacfc \uac19\uc740 \ubc88\ud638\ub294 \uc0c1\uc138 \uce78\uc5d0\uc11c \uc9c0\uc6b4\ub2e4 \u2014 \uae30\ub300 \uc904\uc5d0\uc11c\ub3c4 \uadf8 \ubc88\ud638\ub97c \ube80 \ub098\uba38\uc9c0\ub85c \ub300\uc870\ud55c\ub2e4(\ub098\uba38\uc9c0\uac00 \uc5c6\uc73c\uba74 \ubc84\ud2bc\uc5d0 \ubc88\ud638\uac00 \uc788\ub294\uc9c0\ub9cc \ubcf8\ub2e4).\n+    const buttonPhones = new Set(o.ctx.phones.flatMap((p) => (p ? phonesIn(String(p)) : [])))\n+    for (const f0 of o.facts) {\n+      const rest = phonesIn(f0.evidence).some((p) => buttonPhones.has(p)) ? stripPhones(f0.evidence, buttonPhones) : f0.evidence\n+      if (!rest) { checks++; const digits = (await page.locator('.jd2-page').first().innerText()).replace(/\\D/g, ''); if (![...buttonPhones].some((p) => digits.includes(p))) failures.push(`\u2717 [${o.id}/${width}px] \"${f0.evidence}\" \ubc84\ud2bc \ubc88\ud638\uac00 \ud654\uba74\uc5d0 \uc5c6\uc74c`); continue }\n+      const f = { ...f0, evidence: rest }\n       const found = classify(areaText, f)\n       const allowed = ALLOWED_AREAS[f.section]\n       checks++\n"
+  const r1 = judge([{ filename: 'scripts/ops/real-jobs-area-check.mjs', status: 'modified', patch: real }])
+  assert.equal(r1.approved, false, '#1444 검사기 약화는 자동 병합 안 됨'); assert.ok(r1.reasons.some((x) => x.includes('필수 검사기 기준 변경')), '사유 표시')
+  // 건너뛰기 줄만 추가해도 기준 변경
+  assert.equal(judge([{ filename: 'scripts/ops/app-smoke.mjs', status: 'modified', patch: '@@ -10,2 +10,3 @@\n for (const p of pages) {\n+  if (p.id === 1) continue\n' }]).approved, false, '건너뛰기 추가 = 기준 변경')
+  // 검사기 삭제·이름 바꿈 = 기준 변경
+  assert.equal(judge([{ filename: 'scripts/ops/real-jobs-area-check.mjs', status: 'removed', patch: '' }]).approved, false, '검사기 삭제')
+  assert.equal(judge([{ filename: 'scripts/ops/x-renamed.mjs', previous_filename: 'scripts/ops/real-jobs-area-check.mjs', status: 'renamed', patch: '' }]).approved, false, '검사기 이름 바꿈')
+  // 확인 줄만 추가(강화)·새 검사기·검사기가 아닌 스크립트 → 자동
+  assert.equal(judge([{ filename: 'scripts/ops/real-jobs-area-check.mjs', status: 'modified', patch: '@@ -70,2 +70,3 @@\n     checks++\n+    if (!found.length) failures.push(`x`)\n' }]).approved, true, '확인 줄 추가는 자동')
+  assert.equal(judge([{ filename: 'scripts/ops/new-check.mjs', status: 'added', patch: '@@ -0,0 +1 @@\n+console.log(1)\n' }]).approved, true, '새 검사기는 자동')
+  assert.equal(judge([{ filename: 'scripts/ops/jobs/fb-x-20261206.json', status: 'added', patch: '@@ -0,0 +1 @@\n+{}\n' }]).approved, true, '검사기가 아닌 파일은 대상 아님')
+  assert.equal(judge([{ filename: 'src/lib/jobDetailSections.ts', status: 'modified', patch: '@@ -1,2 +1,2 @@\n-a\n+b\n' }]).approved, true, '일반 코드 수정은 이 규칙 대상 아님(정답 시험 쪽이 봄)')
+  console.log('통제 구조 C(필수 검사기 기준 변경): 9/9 passed')
 }

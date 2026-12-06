@@ -5,6 +5,7 @@
 // PR 작성자는 작업 계정(viecganban-bot)이라 Lee가 리뷰할 수 있다. Lee 계정이 만든 예전 PR은 Lee가 자기 승인을 못 하므로 보류된다(닫힌 실패).
 import { OWNER_PATHS, DECISION_DIR, matchesOwnerPath } from './ci/protected-paths.mjs'
 import { isExceptionLine, exceptionCodeFile, isNameExceptionLine, engineBypassHits, engineOwnersFromDisk, movedEngineNames } from './ci/policy-registry.mjs'
+import { readFileSync as readFileSyncNode } from 'node:fs'
 export const OWNER = 'KHOAILANG0926'
 export const PROTECTED = (path) => path.startsWith('docs/decisions/') || path === '.github/CODEOWNERS'
 // R2 자동 병합 통제 강화(Lee 2026-11-13 승인): 승인 대상은 파일 내용으로 자동 감지한다 — 라벨·Claude 답글·작성자 말이 아니라 실제 변경 파일이 기준이라 라벨을 빼거나 답글을 달아도 우회되지 않는다.
@@ -123,6 +124,32 @@ export function approvedFramePaths(baselineSource) {
 export const frameApproved = (path, framePaths) => framePaths.includes(path)
 // ⑫ 앱 화면 디자인(대표 2026-11-29): 앱 화면(`src/app/**`의 .tsx·.css)을 바꾼 PR은 대표가 실제 Preview 화면을 직접 확인하고 현재 커밋에 Approve해야 병합된다 — 자동 검사 통과만으로 시안 일치를 인정하지 않는다(CLAUDE.md 「앱 디자인 변경과 완료 판정」).
 //    기존 판정 경로(같은 Approve 리뷰·같은 댓글·같은 봇 병합 보류)를 그대로 쓴다. 시험 파일·데이터/훅(.ts)은 화면 모양이 아니라 대상이 아니다.
+// 통제 구조 C(대표 2026-12-06 "검사기 자체의 약화 방지"): 필수 화면 검사(app-screen-check.yml)가 실행하는 기존 검사기 스크립트의 기준을 바꾸는 PR은 대표 승인.
+//  - 목록은 따로 적지 않고 신뢰 사본(기준 브랜치)의 app-screen-check.yml에서 읽는다(보호 경로 목록을 늘리지 않음). 검사 장치 경로(⑥ GATE_CODE)·실행 보조(VERIFY_CONFIG)는 이미 따로 본다.
+//  - 기준 변경 = 기존 줄을 지우거나 바꿈 · 건너뛰기 줄(continue·.skip(·if (…) return·process.exit(0)) 추가 · 검사기 삭제·이름 바꿈. 새 검사기 추가·기존 검사기에 확인 줄만 더하기(강화)는 자동.
+//  - 같은 PR 안의 자기 검증은 app-screen-check.yml이 바뀐 기존 검사기를 기준(BASE) 사본으로 돌려 막고, 이 판정은 약화한 검사기를 병합해 다음 PR부터 쓰는 길을 막는다.
+export const skipLines = (patch = '') => String(patch).split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++') && !/^\+\s*(?:\/\/|\*|\/\*|#)/.test(l)
+  && /\bcontinue\b|\.skip\s*\(|process\.exit\(\s*0\s*\)|\bif\s*\(.*\)\s*return\b/.test(l))
+const changedOldLines = (patch = '') => String(patch).split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---') && !/^-\s*$/.test(l) && !/^-\s*(?:\/\/|\*|\/\*)/.test(l) && !/^-\s*(?:import|from)\b/.test(l))
+export function requiredCheckerPaths(workflowText) {
+  return [...new Set([...String(workflowText ?? '').matchAll(/\b(scripts\/[A-Za-z0-9_./-]+\.mjs)\b/g)].map((m) => m[1]))].filter((f) => !GATE_CODE(f) && !VERIFY_CONFIG(f))
+}
+let diskCheckers
+const checkersFromDisk = () => {
+  if (diskCheckers === undefined) { try { diskCheckers = requiredCheckerPaths(readFileSyncNode(new URL('../.github/workflows/app-screen-check.yml', import.meta.url), 'utf8')) } catch { diskCheckers = null } }
+  return diskCheckers
+}
+export function checkerWeakening(files, checkerPaths) {
+  const out = []
+  for (const f of files) {
+    if (typeof f === 'string') continue
+    const names = [f.filename, f.previous_filename].filter(Boolean)
+    if (!names.some((n) => checkerPaths.includes(n))) continue
+    if (f.status === 'removed' || f.status === 'renamed') { out.push(f.previous_filename ?? f.filename); continue }
+    if (typeof f.patch !== 'string' || changedOldLines(f.patch).length || skipLines(f.patch).length) out.push(f.filename)
+  }
+  return out
+}
 export const APP_DESIGN = (path) => /^src\/app\/.+\.(?:tsx|css)$/.test(path) && !/\.test\.[a-z]+$/.test(path)
 // ⑥ 위험도 판단 불가(S4, Lee 2026-11-15 "위험도를 명확히 판단할 수 없는 변경은 자동 보류"): 위 ①~⑤에 걸리지 않으면서
 //    아래 '일반으로 확인된 곳'에도 없는 파일은 고위험으로 올려 Lee 승인 대상으로 둔다(새 최상위 폴더·배포/빌드 설정·서버 접속 파일 등).
@@ -332,7 +359,7 @@ export function workflowGeneralChange(f, wf) {
 // 정보 조회 실패 자동 재확인의 상한(Lee 2026-11-23): head 커밋이 이 분 수보다 오래됐는데도 조회가 안 되면 재확인을 멈추고 '판정 불가'로 사유를 기록해 대표 판단에 넘긴다(무한 재시도 금지).
 // 재확인 주기는 봇 6분 타이머·approval-checks 5분이라 60분이면 여러 번 다시 본 뒤다.
 export const RETRY_LIMIT_MINUTES = 60
-export function decisionApproval({ files, reviews, comments, sha, labels = [], framePaths = [], deps: depFiles = {}, author, body = '', repo = '', headAgeMinutes, engineOwners = null }) {
+export function decisionApproval({ files, reviews, comments, sha, labels = [], framePaths = [], deps: depFiles = {}, author, body = '', repo = '', headAgeMinutes, engineOwners = null, checkerPaths }) {
   const wfContents = depFiles?.workflows ?? {}
   // 이름이 바뀐 파일은 새 경로와 옛 경로(previous_filename) 둘 다 판정한다(검토 지적: 워크플로·검사 스크립트·CODEOWNERS·결정 문서·화면 틀 파일을 일반 경로로 옮겨 우회 불가)
   const names = [...new Set(files.flatMap((f) => [f.filename ?? f, f.previous_filename].filter(Boolean)))]
@@ -357,7 +384,10 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
   // 다른 승인 사유가 이미 있으면 그대로 대표 승인(조회 실패는 따로 표시만).
   const empty = files.length === 0
   const lookup = [...unreadable, ...depUnread, ...wfUnknown, ...(empty ? ['(변경 파일 목록 비어 있음)'] : [])]
-  const manualTouched = [...decision, ...frame, ...appDesign, ...gate, ...strict, ...depReal, ...realContent, ...unknown]
+  // 통제 구조 C: 필수 화면 검사기 기준 변경(목록을 못 읽으면 닫힌 방향 — 검사기 경로 후보(scripts/)의 기존 줄 변경을 모두 대상으로)
+  const checkers = checkerPaths ?? checkersFromDisk()
+  const checkerChanged = checkers ? checkerWeakening(files, checkers) : checkerWeakening(files, names.filter((n) => /^scripts\/.+\.mjs$/.test(n) && !GATE_CODE(n)))
+  const manualTouched = [...decision, ...frame, ...appDesign, ...gate, ...strict, ...depReal, ...realContent, ...unknown, ...checkerChanged]
   const touched = [...manualTouched, ...lookup]
   if (!touched.length && !labeled) return { required: false, approved: true, touched, reasons: [], risk: 'normal' }
   const ok = leeApprovedAt(reviews, sha, author)
@@ -365,8 +395,8 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
     if (!ok && Number(headAgeMinutes) > RETRY_LIMIT_MINUTES) return { required: true, approved: false, touched, reasons: [`판정 불가(정보 조회 실패가 ${RETRY_LIMIT_MINUTES}분 재확인 뒤에도 계속됨)`], changed: names, leeApproved: false, risk: 'unknown' }
     return { required: true, approved: ok, retry: !ok, touched, reasons: ['정보 조회 실패(자동 재확인)'], changed: names, leeApproved: ok, risk: 'unknown' }
   }
-  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
-  return { required: true, approved: ok, touched, reasons, changed: names, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || labeled ? 'high' : 'unknown' }
+  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·건너뛰기 추가·삭제)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
+  return { required: true, approved: ok, touched, reasons, changed: names, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || checkerChanged.length || labeled ? 'high' : 'unknown' }
 }
 
 export const REQUEST_MARKER = '<!-- decision-approval-request -->'

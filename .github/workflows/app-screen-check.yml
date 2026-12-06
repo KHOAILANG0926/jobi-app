@@ -70,6 +70,19 @@ jobs:
         if: steps.impact.outputs.screen == 'true'
       - run: npm run build
         if: steps.impact.outputs.screen == 'true'
+      - name: 바뀐 기존 검사기는 기준(BASE) 사본으로 (같은 PR이 검사기를 고쳐 자기 검사를 통과하지 못하게 — 통제 구조 C, 대표 2026-12-06)
+        if: steps.impact.outputs.screen == 'true' && github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # 기준에 있던 검사기(scripts/ops·scripts/layout·scripts/test-*.mjs)를 이 PR이 바꿨으면 기준 사본으로 되돌려 검사한다. 새 검사기는 기준에 없으므로 PR 사본 그대로.
+          # 바꾼 검사기는 병합 뒤부터 적용되고, 기존 줄 변경·건너뛰기 추가는 approval-gate가 대표 승인으로 막는다(decision-approval-gate.mjs checkerWeakening).
+          git diff --name-only -z "$BASE_SHA" HEAD -- scripts/ops scripts/layout 'scripts/test-*.mjs' | while IFS= read -r -d '' f; do
+            if git cat-file -e "$BASE_SHA:$f" 2>/dev/null; then
+              git show "$BASE_SHA:$f" > "$f"
+              printf -- '- 기준 사본으로 검사: `%s`\n' "$f" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
       - name: 브라우저 설치
         if: steps.impact.outputs.screen == 'true'
         run: npx playwright install --with-deps chromium
