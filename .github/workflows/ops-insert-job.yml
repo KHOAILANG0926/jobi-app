@@ -79,7 +79,7 @@ jobs:
                   "$SUPABASE_URL/storage/v1/object/job-images/$sp") || exit 75
                 echo "upload HTTP $code"
                 # 401·403(열쇠·권한)·429(한도)는 이 공고가 아니라 시스템 문제 — 안전 중단. 그 밖의 4xx만 이 공고의 데이터 오류
-              case "$code" in 200) ;; 401|403|429) cat /tmp/up.txt; exit 75 ;; 4??) cat /tmp/up.txt; exit 1 ;; *) cat /tmp/up.txt; exit 75 ;; esac
+                case "$code" in 200) ;; 401|403|429) cat /tmp/up.txt; exit 75 ;; 4??) cat /tmp/up.txt; exit 1 ;; *) cat /tmp/up.txt; exit 75 ;; esac
               fi
               prc=0
               psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -1 -f /tmp/ingest.sql || prc=$?
@@ -92,7 +92,8 @@ jobs:
           done < /tmp/names.txt
           [ "$fail" -eq 0 ]
       - name: OCR 대조 실행 요청
-        if: env.SKIP != '1'
+        # 일부 공고가 실패하거나 중단돼도 이미 등록된 공고는 OCR 대조·공개 판정으로 이어져야 한다(취소만 제외)
+        if: ${{ !cancelled() && env.SKIP != '1' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run job-ocr-check.yml --repo "$GITHUB_REPOSITORY" --ref master || echo "::warning::OCR 실행 요청 실패(30분 주기 실행이 처리함)"
