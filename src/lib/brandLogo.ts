@@ -5,6 +5,7 @@
  */
 import type { Job } from '../types/job'
 import { jobMatchesBrand, type BrandDefinition } from '../data/brandDirectory'
+import { normalizeViText } from './jobCoords'
 
 export const brandIconUrl = (domain: string) => `https://www.google.com/s2/favicons?sz=128&domain=${domain}`
 
@@ -18,12 +19,24 @@ export function brandImageUrl(brand: Pick<BrandDefinition, 'domain' | 'logoUrl'>
  *  새 브랜드는 기본 꺼짐이라 기존 공고의 이미지가 바뀌지 않는다. 값이 없으면 예전 동작 = 켜짐). 아래 두 함수와 needsLogoLookup이 같이 쓴다. */
 const usesLogoOnJobs = (b: BrandDefinition) => !!b.domain && b.applyLogoToJobs !== false
 
+/** 공고와 맞는 브랜드 한 곳(Lee 2026-12-06 "애매하면 다른 브랜드 로고를 붙이지 않는다"): 맞는 브랜드가 하나면 그것, 여럿이면 회사 이름에서
+ *  가장 긴 별칭으로 맞은 브랜드가 하나일 때만 그것 — 그래도 갈리면 undefined(로고 없음, 기존 사진·업종 사진 순서로 넘어감). 예전엔 목록 첫 브랜드를 썼다. */
+function matchedBrand(job: Pick<Job, 'company' | 'title'>, brands: BrandDefinition[]): BrandDefinition | undefined {
+  const hits = brands.filter((b) => usesLogoOnJobs(b) && jobMatchesBrand(job as Job, b))
+  if (hits.length <= 1) return hits[0]
+  const company = normalizeViText(job.company)
+  const score = (b: BrandDefinition) => Math.max(0, ...b.matchKeys.map((k) => normalizeViText(k)).filter((k) => company.includes(k)).map((k) => k.length))
+  const best = Math.max(...hits.map(score))
+  const top = best > 0 ? hits.filter((b) => score(b) === best) : []
+  return top.length === 1 ? top[0] : undefined
+}
+
 export function brandLogoFor(job: Pick<Job, 'company' | 'title'>, brands: BrandDefinition[]): string | undefined {
-  const brand = brands.find((b) => usesLogoOnJobs(b) && jobMatchesBrand(job as Job, b))
+  const brand = matchedBrand(job, brands)
   return brand ? brandImageUrl(brand) : undefined
 }
 
 /** 공고와 맞는 브랜드(검사표용). */
 export function brandFor(job: Pick<Job, 'company' | 'title'>, brands: BrandDefinition[]): BrandDefinition | undefined {
-  return brands.find((b) => usesLogoOnJobs(b) && jobMatchesBrand(job as Job, b))
+  return matchedBrand(job, brands)
 }

@@ -27,4 +27,12 @@ eq(legacy.applyLogoToJobs, undefined, 'row without the column → undefined')
 eq(brandLogoFor({ company: 'Old Cafe Hà Nội', title: 'x' }, [legacy]), 'https://www.google.com/s2/favicons?sz=128&domain=old.vn', 'row without the column → legacy behaviour')
 const [flagged] = assembleBrands([{ id: 10, name: 'Fl', category: 'cafe', domain: 'fl.vn', apply_logo_to_jobs: false, initial: 'F', color: '#111', featured: false }], [{ brand_id: 10, alias: 'Fl Cafe', is_primary: true }])
 eq(flagged.applyLogoToJobs, false, 'row with the column → value')
+// Lee 2026-12-06: 맞는 브랜드가 여럿이면 다른 브랜드 로고를 붙이지 않는다 — 회사 이름의 가장 긴 별칭이 하나로 갈릴 때만 그 브랜드, 아니면 로고 없음.
+const mk = (id: number, name: string, keys: string[]) => ({ id, name, matchKeys: keys, category: 'retail', linkTo: name, domain: `b${id}.vn`, logoUrl: `/brand-logos/b${id}.png`, initial: 'X', color: '#111', featured: false }) as never
+const lotte = [mk(1, 'Lotte Mart', ['Lotte Mart']), mk(2, 'Lotteria', ['Lotteria']), mk(3, 'Lotte Cinema', ['Lotte Cinema'])]
+eq(brandLogoFor({ company: 'Lotteria Bắc Ninh', title: 'Nhân viên Lotte Mart' }, lotte), '/brand-logos/b2.png', 'company key wins over title key')
+eq(brandLogoFor({ company: 'Công ty ABC', title: 'Lotteria hoặc Lotte Mart' }, lotte), undefined, 'two brands only in title → no logo')
+eq(brandLogoFor({ company: 'Lotte Mart Lotte Mart', title: 'x' }, [...lotte, mk(4, 'Lotte Mart 2', ['Lotte Mart'])]), undefined, 'two brands with the same company key → no logo')
+eq(brandLogoFor({ company: 'Lotte Mart Bắc Ninh', title: 'x' }, [mk(5, 'Lotte', ['Lotte']), ...lotte]), '/brand-logos/b1.png', 'longest company key wins over a shorter shared prefix')
+eq(brandFor({ company: 'Lotte Cinema Hà Nội', title: 'x' }, lotte)?.name, 'Lotte Cinema', 'single match → brand')
 console.log('brandLogo: passed')
