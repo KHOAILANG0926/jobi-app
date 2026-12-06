@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 import urllib.parse
 import urllib.error
 import urllib.request
@@ -216,11 +217,12 @@ DEFERRED_REASONS = {"google_quota", "provider_quota", "precheck_unavailable", "p
 # 나머지 보류 사유(한도 초과·확인 서버 문제)는 모든 공고에 같으므로 그 자리에서 멈춘다(한도를 헛되이 쓰지 않게).
 # 회사 이름 AI 확인 실패(열쇠 없는 실행·답 형식 깨짐)도 그 공고만 보류한다 — 열쇠 없는 수집 실행(TopCV 등)이 대기열을 다시 볼 때 다른 보류 공고까지 멈추지 않게.
 JOB_ONLY_DEFERRED_REASONS = {"poster_read_failed", "company_ai_unavailable"}
-# 위치를 못 찾음(Lee 2026-11-09 "위치가 불확실하더라도 유효한 공고라면 비공개 보류 상태로 보존하고, 나중에 다시 확인") — 공고 목록에
-# 넣지 않고 보류함에 비공개로 보관(status unfound), 7일 뒤 다시 확인(최대 2번). 찾으면 같은 입구로 등록 → 기존 공개 판정 그대로.
+# 위치를 못 찾음(Lee 2026-12-06 2단계 B6 — 11-09·11-30 '보류함 7일 뒤 다시 확인' 폐기): 수집 때 원문(+포스터 글자)을 한 번 다시 읽어 새 주소가 나오면
+# 한 번만 다시 묻고(reread_once), 그래도 못 찾으면 보류하지 않고 제외(rejected — 원문·사유·실패 단계·지도 후보를 같은 보류함 줄에 남김, 지우지 않음).
 # 위치와 상관없는 수집 금지 사유(수수료 소개소·회사 이름 없음)는 보관하지 않는다.
-# company_unconfirmed(Lee 2026-11-17 #872 R): 원문에서 읽은 회사 이름을 규칙·AI 3회가 같이 확정하지 못함 — 같은 보류함 경로(7일 뒤 다시, 최대 2번).
-UNFOUND_REASONS = {"approximate_only", "not_found", "outside_original_province", "no_location_text", "company_unconfirmed"}
+LOCATION_UNFOUND_REASONS = {"approximate_only", "not_found", "outside_original_province", "no_location_text"}
+# company_unconfirmed(Lee 2026-11-17 #872 R): 원문에서 읽은 회사 이름을 규칙·AI 3회가 같이 확정하지 못함 — 회사 정책이라 이번 변경 밖, 보류함 경로 그대로(7일마다, 기간까지).
+UNFOUND_REASONS = LOCATION_UNFOUND_REASONS | {"company_unconfirmed"}
 UNFOUND_RECHECK_DAYS = 7
 UNFOUND_MAX_CHECKS = 2
 # 위치가 아니라 회사 이름을 확정하지 못한 보류(company_unconfirmed): 같은 글·같은 판독을 다시 해도 증거가 달라지지 않으므로 '2번 확인 뒤 종결'로 끝내지 않는다 —
@@ -239,14 +241,41 @@ REVIEW_STATUS = "review"
 REJECTED_STATUS = "rejected"
 _DB_RULE_CODE = re.compile(r"job_rule_R\d+|job_posting_policy_excluded")
 REVIEW_RECHECK_DAYS = 1
-# 보류 공고를 다시 넣다가 위치·규칙 거부가 아닌 오류(DB·네트워크 등)가 난 횟수 한도. 넘으면 종결(줄은 남김) — 한 줄이 대기열 맨 앞에서 매번 멈추게 하지 않는다.
-RETRY_ERROR_LIMIT = 5
+# 기술 장애 재시도 상한(Lee 2026-12-06 2단계 B7 — 유형별): ① 한도 초과(google_quota·provider_quota)는 우리 쪽 한도라 시도가 비용을 쓰지 않으므로 기존대로
+# 기간 상한(HOLD_MAX_DAYS 14일) ② 그 밖의 위치 확인 장애(지도 공급자 오류·위치 서버에 닿지 못함)는 TECH_FAILURE_LIMIT번(예전엔 기간 상한만)
+# ③ 위치·규칙 거부가 아닌 등록 오류(DB·네트워크 등)는 RETRY_ERROR_LIMIT번(예전 5번 → 3번). 넘으면 종결(줄은 남김).
+RETRY_ERROR_LIMIT = 3
+TECH_FAILURE_REASONS = {"provider_failed", "precheck_unavailable", "precheck_not_configured"}
+TECH_FAILURE_LIMIT = 3
 REVIEW_RECHECK: dict = {}  # 출처 이름("facebook" 등, 공고 글머리 [source:이름]) → 함수(payload) → (payload, 아직 보류 사유 | None, 명백한 부적합 여부)
+
+
+def _place_words(text: str) -> list[str]:
+    """주소 낱말(성조·đ 없이 소문자, 글자·숫자만) — addressReader.placeKey와 같은 정규화."""
+    folded = unicodedata.normalize("NFD", str(text or "")).replace("đ", "d").replace("Đ", "D")
+    folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn").lower()
+    return re.sub(r"[^a-z0-9]+", " ", folded).split()
+
+
+def _covers_place(long: str, short: str) -> bool:
+    """long이 short와 같은 곳을 빠짐없이 적었는가(addressReader.coversPlace와 같은 규칙: short 낱말이 long에 같은 차례로 모두 있고,
+    short에 숫자 낱말이 있으면 long에만 있는 낱말에 숫자가 없다). 본문 근무지 줄이 사이트 칸을 대신할 때만 쓴다(Lee 2026-12-06 2단계 B1)."""
+    lw, sw = _place_words(long), _place_words(short)
+    if not sw or len(sw) > len(lw):
+        return False
+    i, extra = 0, []
+    for w in lw:
+        if i < len(sw) and w == sw[i]:
+            i += 1
+        else:
+            extra.append(w)
+    return i == len(sw) and (not any(re.search(r"\d", w) for w in sw) or not any(re.search(r"\d", w) for w in extra))
 
 
 def with_read_addresses(rows: object, read: object) -> object:
     """위치 확인 서버가 읽은 근무지 칸 주소(precheck 응답 addresses — src/lib/addressReader.readSiteAddresses, 주소 읽기 한 곳)를 근무지 줄에 맞춰 쓴다.
-    _work_addresses와 같은 순서(주소 있는 줄의 앞 5곳)로 하나씩 맞추고, 읽은 값이 그 줄 원문의 앞부분(뒤 ", …" 꼬리만 뗀 것)일 때만 바꾼다.
+    _work_addresses와 같은 순서(주소 있는 줄의 앞 5곳)로 하나씩 맞추고, 읽은 값이 그 줄 원문의 앞부분(뒤 ", …" 꼬리만 뗀 것)이거나
+    그 줄과 같은 곳을 빠짐없이 적은 본문 근무지 줄(_covers_place, 2026-12-06 LF 사이트 칸이 창고 이름을 빠뜨림)일 때만 바꾼다.
     새 목록·새 줄을 만든다(보류함에 보관하는 원문 줄은 그대로). 원문 줄 글자는 원문(source_text)에도 그대로 남는다(#1389 C)."""
     if not isinstance(rows, list) or not isinstance(read, list):
         return rows
@@ -256,7 +285,7 @@ def with_read_addresses(rows: object, read: object) -> object:
         if raw and i < 5:
             got = str(read[i] if i < len(read) else "").strip()
             i += 1
-            if got and got != raw and raw.startswith(got) and raw[len(got):].lstrip().startswith(","):
+            if got and got != raw and ((raw.startswith(got) and raw[len(got):].lstrip().startswith(",")) or _covers_place(got, raw)):
                 w = {**w, "raw_address": got, **({"normalized_address": got.lower()} if w.get("normalized_address") else {})}
         out.append(w)
     return out
@@ -351,8 +380,14 @@ def http_read_site_addresses(addresses: list[str]) -> list[str] | None:
 # 위치 hook에 닿지 못했을 때 _post_hook이 돌려주는 이유(정상 '결과 없음'과 구분 — 다시 처리는 이때 위치를 판정하지 않는다).
 HOOK_UNAVAILABLE = ("precheck_unavailable", "precheck_not_configured")
 
+def http_read_address(payload: dict) -> dict:
+    """서버의 주소 읽기만(지도·Google 조회 없음) — precheck와 같은 입력(원문·포스터 글자·근무지 칸)을 같은 주소 읽기로 읽은 결과."""
+    return _post_hook({"read_address": payload}, {})
+
+
 # 테스트는 이 값을 바꿔 네트워크 없이 판정을 넣는다.
 PRECHECK = http_precheck
+READ_ADDRESS = http_read_address
 READ_LOCATION = http_read_location
 READ_SITE_ADDRESSES = http_read_site_addresses
 
@@ -439,9 +474,59 @@ def _raise_unless_findable(verdict: dict) -> None:
     if verdict.get("findable") is not True:
         reason = str(verdict.get("reason") or "not_found")
         who = str(verdict.get("company") or "").strip()
-        if reason in DEFERRED_REASONS:
-            raise LocationDeferred(f"location_precheck_held: {reason}" + (f" (회사: {who[:60]})" if who else ""))
-        raise LocationNotFound(f"location_precheck_failed: {reason}" + (f" (회사: {who[:60]})" if who else ""))
+        cls = LocationDeferred if reason in DEFERRED_REASONS else LocationNotFound
+        exc = cls(f"location_precheck_{'held' if cls is LocationDeferred else 'failed'}: {reason}" + (f" (회사: {who[:60]})" if who else ""))
+        exc.verdict = verdict  # 제외 기록(location_record)이 실패 단계·지도 후보를 읽는다
+        raise exc
+
+
+def location_record(exc: BaseException, job: dict) -> dict:
+    """위치를 못 찾아 제외한 공고의 기록(Lee 2026-12-06 2단계 B6): 제외 사유(① no_location_evidence 위치 근거 없음 / ② address_not_found 자세한 주소가
+    있는데 못 찾음 — 조사 대상)·실패 단계(extract 추출·query 검색어·map 지도·judge 판정)·사유 코드·따르지 않은 Google 후보(공개 장소 이름·주소·좌표).
+    서버가 돌려준 근거(trace)만 옮긴다 — 키·응답 본문 없음."""
+    verdict = getattr(exc, "verdict", None) or {}
+    trace = verdict.get("trace") if isinstance(verdict.get("trace"), dict) else {}
+    reason = _reason_of(exc)
+    codes = [str(x)[:64] for x in (trace.get("reasons") or []) if isinstance(x, str)][:8]
+    cands = [str(x)[:200] for x in (trace.get("google_candidates") or []) if isinstance(x, str)][:3]
+    attempts = trace.get("external_attempts") if isinstance(trace.get("external_attempts"), dict) else {}
+    asked = sum(int(attempts.get(k) or 0) for k in ("vietmap", "goong", "google"))
+    address = " ".join(str(a) for a in (verdict.get("addresses") or [])) or str(verdict.get("location") or job.get("location") or "")
+    detailed = bool(re.search(r"\d|\b(?:đường|phố|ngõ|lô|kcn|ccn|khu công nghiệp|kho|nhà máy|nhà xưởng|tòa|toà)\b", address, re.I))
+    if reason == "no_location_text":
+        stage = "extract"
+    elif cands or any(re.search(r":(?:no_core_name|multiple_|park_mismatch|street_mismatch|no_exact_name)", c) for c in codes):
+        stage = "judge"
+    elif asked:
+        stage = "map"
+    else:
+        stage = "query"
+    return {"exclusion": "address_not_found" if detailed and reason != "no_location_text" else "no_location_evidence",
+            "stage": stage, "codes": codes, "candidates": cands, "reread": bool(job.get("_location_reread"))}
+
+
+def reread_once(job: dict, verdict: dict) -> dict:
+    """위치를 못 찾으면 원문을 한 번 다시 판독한다(Lee 2026-12-06 2단계 B6): 아직 안 읽은 포스터 글자를 읽어 같은 주소 읽기(서버 read_address,
+    지도 조회 없음)에 원문과 함께 보내고, 읽은 주소가 처음과 다를 때(새 근거)만 위치 확인을 한 번 더 한다. 같은 주소로 다시 묻지 않는다.
+    한도·장애(보류 사유)·회사 이름 문제는 다시 판독하지 않는다."""
+    if verdict.get("findable") is True or str(verdict.get("reason") or "not_found") not in LOCATION_UNFOUND_REASONS or job.get("_poster_text"):
+        return verdict
+    posters = [x for x in (job.get("images") or []) if isinstance(x, str) and x.startswith("https://")][:1]
+    if not posters:
+        return verdict
+    text = READ_POSTER(posters[0])
+    if not text:
+        return verdict
+    before = READ_ADDRESS(precheck_input(job)) or {}
+    job["_poster_text"] = text
+    after = READ_ADDRESS(precheck_input(job)) or {}
+
+    def seen(r: dict) -> tuple:
+        return (str(r.get("location") or ""), tuple(str(a) for a in (r.get("addresses") or [])), tuple(str(a) for a in (r.get("locations") or [])))
+    if not after or after.get("reason") in HOOK_UNAVAILABLE or seen(after) == seen(before):
+        return verdict  # 포스터에서 새 주소가 나오지 않음 — 같은 방법으로 다시 묻지 않는다
+    job["_location_reread"] = True
+    return PRECHECK(job) or {}
 
 
 def require_location(job: dict) -> dict:
@@ -458,6 +543,7 @@ def require_location(job: dict) -> dict:
                 raise LocationDeferred("location_precheck_held: poster_read_failed")
             job["_poster_text"] = text
             verdict = PRECHECK(job) or {}
+    verdict = reread_once(job, verdict)
     _raise_unless_findable(verdict)
     verdict = confirm_company(job, verdict)  # 위치를 찾은 뒤, 공고를 고치기 전에(보류되면 공고는 그대로 보류함으로)
     checked = str(verdict.get("location") or "").strip()
@@ -567,7 +653,7 @@ def recheck_review(payload: dict) -> tuple[dict, str | None, bool]:
     return fn(payload)
 
 
-def hold_job(client, job: dict, reason: str, status: str = "held") -> None:
+def hold_job(client, job: dict, reason: str, status: str = "held", record: dict | None = None) -> None:
     """확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄). held=다음 수집 때 바로, unfound=7일 뒤 다시 확인,
     review=하루 뒤 지금의 판정 코드로 다시 판정(판단 보류).
     이미 보류함에 있는 공고는 상태·횟수를 덮어쓰지 않는다(재수집이 재확인 일정을 되돌리지 않게). 저장 실패는 수집을 멈추지 않는다."""
@@ -579,6 +665,8 @@ def hold_job(client, job: dict, reason: str, status: str = "held") -> None:
     payload = {k: _json_safe(v) for k, v in job.items() if not k.startswith("_") or k == "_company_from_text"}
     meta = {"status": status, "reason": reason, "held_at": _now(), "attempts": 0,
             "next_at": _now() if status == "held" else _after(REVIEW_RECHECK_DAYS if status == REVIEW_STATUS else UNFOUND_RECHECK_DAYS)}
+    if record:
+        meta["location_check"] = record  # 위치 제외 기록(location_record)
     try:
         client.table("research_artifacts").upsert(
             {"kind": HOLD_KIND, "name": _hold_name(job), "payload": payload, "meta": meta},
@@ -776,6 +864,10 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
                 if refresh:
                     meta["refresh"] = True
                 stop = meta["reason"] not in JOB_ONLY_DEFERRED_REASONS
+                if meta["reason"] in TECH_FAILURE_REASONS:  # 기술 장애 상한(B7): 한도 초과는 기간 상한 그대로, 그 밖의 장애는 TECH_FAILURE_LIMIT번
+                    meta["tech_failures"] = int(meta.get("tech_failures") or 0) + 1
+                    if meta["tech_failures"] >= TECH_FAILURE_LIMIT:
+                        meta["status"], meta["reason"] = "rejected", "technical_failure"
             except LocationNotFound as exc:
                 meta["reason"] = _reason_of(exc)
                 # 최초 미확정 판정(보류 상태 held·review에서 처음 내린 '못 찾음')은 재확인 횟수에 세지 않는다 — 그 뒤 최대 2번 다시 확인(Lee 2026-11-30, CLAUDE.md '7일 뒤 최대 2번').
@@ -783,7 +875,11 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
                 initial = before[0] in ("held", REVIEW_STATUS, "rejected")
                 checks = int(meta.get("checks") or 0) + (0 if initial else 1)
                 meta["checks"] = checks
-                if meta["reason"] in UNFOUND_REASONS and (checks < UNFOUND_MAX_CHECKS or meta["reason"] in OPEN_ENDED_UNFOUND_REASONS):
+                if meta["reason"] in LOCATION_UNFOUND_REASONS:
+                    # 위치 못 찾음은 다시 보류하지 않는다(2단계 B6·B8): 바뀐 방법(본문 근무지 줄·찾아갈 곳 이름·약칭)으로 이번에 한 번 다시 확인했고 못 찾으면 제외.
+                    meta["status"] = "rejected"
+                    meta["location_check"] = location_record(exc, payload)
+                elif meta["reason"] in UNFOUND_REASONS and (checks < UNFOUND_MAX_CHECKS or meta["reason"] in OPEN_ENDED_UNFOUND_REASONS):
                     meta["status"], meta["next_at"] = "unfound", _after(UNFOUND_RECHECK_DAYS)
                 else:
                     meta["status"] = "rejected"
@@ -948,8 +1044,11 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
             _archive_lost(client, job, exc)
         raise
     except LocationNotFound as exc:
-        if hold and _reason_of(exc) in UNFOUND_REASONS:
-            hold_job(client, held, _reason_of(exc), "unfound")  # 공고 목록에는 넣지 않고 비공개 보관(Lee 2026-11-09)
+        if hold and _reason_of(exc) in LOCATION_UNFOUND_REASONS:
+            # 원문 다시 판독(reread_once)까지 했는데 못 찾음 → 보류하지 않고 제외(Lee 2026-12-06 2단계 B6). 원문·사유·기록은 줄에 남는다(지우지 않음).
+            hold_job(client, held, _reason_of(exc), REJECTED_STATUS, location_record(exc, job))
+        elif hold and _reason_of(exc) in UNFOUND_REASONS:
+            hold_job(client, held, _reason_of(exc), "unfound")  # 회사 이름 미확정(company_unconfirmed) — 기존 보류함 경로 그대로
         else:
             _archive_lost(client, job, exc)  # 회사 이름 없음·포스터 판독 실패 등 보류하지 않는 위치 단계 거부
         raise

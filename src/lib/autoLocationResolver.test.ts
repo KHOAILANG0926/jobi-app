@@ -302,3 +302,41 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   assert(goong429.deferred && !goong429.failed, 'Goong 429 → deferred flag: ' + JSON.stringify(goong429))
   console.log('autoLocationResolver: W3a 장애·한도 플래그 통과')
 }
+
+// 2단계 주소 판독·위치 검색(Lee 2026-12-06): 검색어 차례 회사 이름 → (가) 찾아갈 곳 이름 → (나) 회사 약칭, 판정은 pickCompanyPlace 하나(맞춰 볼 이름 = 회사 + 찾아갈 곳).
+{
+  const P = (id: string, name: string, addr: string, lat = 21.08, lng = 105.97) => ({ id, displayName: { text: name }, formattedAddress: addr, location: { latitude: lat, longitude: lng } })
+  const parkHits = [P('kcn', 'KCN VSip, Từ Sơn, Bắc Ninh', 'Phù Chẩn, Từ Sơn, Bắc Ninh'), P('mp4', 'Công Ty Tnhh Mapletree Logistics Park Bac Ninh Phase 4 (Viet Nam)', 'Đường số 6, KCN VSIP Bắc Ninh, Phù Chẩn, Từ Sơn, Bắc Ninh', 21.081, 105.973),
+    P('mp', 'Công Ty Mapletree', 'KCN VSIP, Từ Sơn, Bắc Ninh', 21.079, 105.976)]
+  const lfCompany = 'CÔNG TY TNHH LF LOGISTICS (VIỆT NAM)'
+  const lfAddr = 'Kho Maersk, Mappletree, Đường Số 6, KCN VSIP, Phù Chẩn, Thành phố Từ Sơn, Bắc Ninh'
+  const base = { async cached() { return null }, async cache() {}, async reserve() { return true }, async request() { return [] } }
+  const go = (company: string, addr: string, google: (t: string) => unknown, asked: string[]) => resolver.resolveAutoLocation({ id: 1, company, location: addr, targets: [{ address: addr, workLocationId: null }] },
+    { ...base, async google(t: string) { asked.push(t.split(',')[0]); return google(t) } })
+  // 회사와 근무 장소가 다른 공고(LF): 회사 이름으로 못 찾고, 찾아갈 곳 이름 'Maersk'로 같은 이름 1곳 → Google 확정(11-23 그대로)
+  const a1: string[] = []
+  const lf = await go(lfCompany, lfAddr, (t) => ({ places: t.startsWith('Maersk,') ? [P('mk', 'Maersk Vietnam', '3XJF+3QW, Đường 6, Phù Chẩn, Từ Sơn, Bắc Ninh', 21.08021, 105.97448), ...parkHits] : parkHits }), a1)
+  assert(lf.kind === 'exact' && /^Google mk/.test(String((lf as { source?: string }).source)) && /Tên tìm: Maersk/.test(String(lf.evidence)), 'visit place name finds the warehouse: ' + JSON.stringify(lf).slice(0, 200))
+  assert(a1.join('|') === `${lfCompany}|Maersk`, 'company query first, then visit place name; stops when found: ' + a1.join('|'))
+  // 회사와 근무 장소가 같은 공고: 첫 검색어(지금까지와 같은 글자 — 저장 결과 재사용)로 찾으면 Google 1번 그대로
+  const a2: string[] = []
+  const same = await go('Fixture Cafe', '12 Nguyễn Trãi, Thanh Xuân, Hà Nội', () => ({ places: [P('fc', 'Fixture Cafe', '12 Nguyễn Trãi, Thanh Xuân, Hà Nội', 21.0, 105.8)] }), a2)
+  assert(same.kind === 'exact' && a2.length === 1, 'normal posting: one Google call, unchanged: ' + a2.join('|'))
+  // 회사 약칭으로만 나오는 장소: (나) 약칭 검색어로 찾음
+  const a3: string[] = []
+  const short = await go(lfCompany, 'Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', (t) => ({ places: t.startsWith('lf logistics,') ? [P('lf', 'LF Logistics (Vietnam) Limited- A Maersk Company', 'KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh')] : parkHits }), a3)
+  assert(short.kind === 'exact' && a3.join('|') === `${lfCompany}|lf logistics`, 'short company name is the last query: ' + a3.join('|'))
+  // 찾아갈 곳 이름이 창고 단지 이름이면(Mapletree 회사 여럿) 같은 이름이 여럿이라 기존 좁히기가 막는다 — 단지 운영사 사무실을 집지 않음(새 규칙 없음)
+  const a4: string[] = []
+  const complex = await go(lfCompany, 'Kho Mapletree, Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', () => ({ places: parkHits }), a4)
+  assert(complex.kind === 'unresolved' && /google:multiple_/.test(String(complex.evidence)) && a4.length === 3, 'complex name with several same-name places is not adopted: ' + String(complex.evidence).slice(0, 200))
+  // 원문 철자 'Mappletree'는 'Mapletree'와 같은 이름으로 보지 않는다(이름 비교 coreName) — 찾지 못함으로 남고 후보·좌표를 근거에 남긴다
+  const a5: string[] = []
+  const typo = await go(lfCompany, 'Kho Mappletree, Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', () => ({ places: parkHits }), a5)
+  assert(typo.kind === 'unresolved' && /google:no_core_name/.test(String(typo.evidence)) && /google:candidates .*\d+\.\d{5},\d+\.\d{5}/.test(String(typo.evidence)), 'typo name not matched; candidates with coordinates recorded')
+  // 같은 공단에 같은 회사 지점이 여럿: 번지·공단 좁히기 그대로(다른 지점 집지 않음)
+  const a6: string[] = []
+  const multi = await go('Fixture Tech', 'Lô CN5, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', () => ({ places: [P('b1', 'Fixture Tech', 'Lô CN1, KCN VSIP, Từ Sơn, Bắc Ninh'), P('b2', 'Fixture Tech', 'Lô CN9, KCN VSIP, Từ Sơn, Bắc Ninh')] }), a6)
+  assert(multi.kind === 'unresolved' && a6.length <= resolver.GOOGLE_CALLS_PER_STORE, 'several same-name branches stay unresolved within the Google cap')
+  console.log('autoLocationResolver: 2단계 검색어 차례(회사 → 찾아갈 곳 → 약칭)·판정 이름 통과')
+}

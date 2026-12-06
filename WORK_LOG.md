@@ -1,3 +1,8 @@
+## 2026-12-06 — 2단계 주소 판독·위치 검색 정상화 (Claude, 크롤링 세션)
+- 요청(Lee 12-06 [2단계]): 주소 고르기(근무지>면접, 11-07 폐기)·찾아갈 곳 이름·약칭 검색·못 찾음 재판독 1회 뒤 제외·기술 장애 상한·LF 우선.
+- 변경: addressReader(이름표·면접·본사 제외·fullestOf·coversPlace·visitPlaceName), locationPrecheck(포스터 글자 포함), companyPlaceSearch(companyShortName·이름 여러 개), autoLocationResolver(검색어 3개·GOOGLE_CALLS_PER_STORE 3·후보 기록), ingest_gateway(reread_once·location_record·rejected·TECH_FAILURE_LIMIT 3·RETRY_ERROR_LIMIT 3), 규정 문서·정책 색인.
+- 검증 [직접 확인]: tsc·build·npm test 통과, crawler/test_ingest_gateway.py 통과(LF 사례는 단위 시험 고정값).
+- 남은 문제: 대표 Approve → 운영 배포 → 보류 재검증 probe·LF 등록(12-10 전).
 ## 2026-12-05 — 기존 DB 중복 검사를 연락처보다 먼저(등록 입구 한 곳)·LF 직업분류 공통 규칙·39건 DB 중복 조회 SQL (Claude, 크롤링 세션)
 - 요청(Lee 12-05): 39건 DB 중복 조회 PR+대표 실행 링크, 기존 중복 판정 함수 재사용으로 모든 수집 경로 동일 적용(지점별 기준 유지·공고마다 DB 조회 반복 금지), LF 실제 업무(라벨 팀장) 기준 직업분류 대조·공통 기준 수정, 등록 조건 충족 뒤 단건 실증, 그 전 #1173 재개 금지.
 - 변경: ingest_gateway(canonical_source_url·existing_branch_key·match_existing_row·load_existing_lookup_maps 이동, known_job·remember_registered, AlreadyRegistered/existing_job), crawl_topcv(같은 함수 재사용), payload_save(저장 실행 기존 중복 먼저), crawl_facebook(기존 대조 → 필수 정보 순서), source_fields(existing_job), data/occupations 규칙·사례(3122), scripts/ops/jobs/read-new-source-candidate-dup.sql.
@@ -43,8 +48,3 @@
 - 변경: migration `20261203150000_brand_industry_admin`(업종 CHECK 28개·`admin_upsert_brand(+p_industry)`, 파괴적 문장 포함=대표 승인 기록 필요) + `20261203160000_brand_register_wave1`(1차 11개·로고 그림·별칭, `apply_logo_to_jobs=false`) / 관리자 `AdminBrands` 28업종 직접 선택 / `brand-logo.yml mode=verify`(공식 사이트·로고·별칭 충돌 읽기 전용 확인, VPS 선택) / `brand-hall-check.mjs`를 `deploy-verify.yml`에 연결.
 - 검증 [직접 확인]: 후보 96건 점검 오류 0, 공식 사이트 확인 GitHub·VPS 실행(46개 사이트 열림·11개 지점 3곳↑ 확인, 로고 눈 확인), 별칭 충돌 0, 폐기용 PostgreSQL migration 검사. 화면 레이아웃·CSS 변경 0.
 - 남은 문제: 후보 67개 중 공식 사이트 접속 불가·매장 목록 미확인분은 candidate 유지, FPT Shop은 VPS에 로고 맞춤 도구(ImageMagick) 필요.
-## 2026-12-04 — 브랜드 채용관 업종 선택 영역 확대 PR-A: 27업종 + 유아용품 후보 표시 데이터층 (Claude, 앱 세션)
-- 요청(Lee 12-04): 보류 20업종을 기존 채용관 업종 선택 영역에 추가, 디자인·레이아웃 유지, 공고 있는 업종만 자동 노출, PC웹·모바일웹·앱·관리자 동일 적용, 유아용품 추가 후보, #1384 기준 확대.
-- 변경: `src/data/brandIndustries.ts` = 업종 ID·vi 글자·표시 순서의 단일 원본(기존 7분류 맨 앞, 새 업종은 대표 번호 순, 유아용품 28번 후보) / `brandDirectory`(타입·글자·`groupBrandsByCategory`가 이 목록을 읽음) / `brandRows`·`BrandsContext`(화면 묶음 = `industry ?? category`) / 관리자 `AdminBrands`·`adminOperations`(DB category 허용 7개만 선택·저장, 새 업종 브랜드는 업종 글자 표시·수정은 DB 변경 뒤) / `data/brand-candidates.json`(보류 category_pending 24건 → candidate, 유아용품 2건, category = 업종의 상위 묶음 family) / `brand-candidates.mjs`(새 업종도 DB 구조 변경 없이 등록 준비, 유아용품 같은 proposed 업종만 DB 변경 승인 전 준비 아님).
-- 검증 [직접 확인]: tsc, build, `npm test` 178/178(새 `brandIndustryGrouping.test.ts` 포함), `brand-candidates.test.mjs`·점검 96건 오류 0. 화면 레이아웃·CSS 변경 0(데이터층만).
-- 남은 문제: 새 업종 등록은 DB 구조 변경 불필요(category=상위 묶음, industry=업종). 유아용품(28번)만 업종 CHECK 확장 승인 필요. 공식 사이트 검증은 GitHub Actions 경로(컨테이너에서 외부 접속 불가).

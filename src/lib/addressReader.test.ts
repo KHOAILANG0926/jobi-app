@@ -110,3 +110,24 @@ const STORES = ['Phường Yên Dũng (Thành phố Bắc Giang | Huyện Yên D
   .map((t) => `Cửa hàng xe máy, xe điện trong toàn tỉnh, ${t}`)
 eq(JSON.stringify(readSiteAddresses(STORES, STORES.map(() => false))), JSON.stringify(STORES), '따로 된 근무지 줄(합친 표시 없음)의 동 라벨은 그대로')
 console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddresses) 통과')
+
+// 2단계(Lee 2026-12-06): 구직자에게 '여기로 오라'고 한 곳 — 근무지 이름표 → 없으면 면접 장소. 본사·연락처 줄은 아님. 찾아갈 곳 이름.
+{
+  const { readAddress: ra, readSiteAddresses: rs, visitPlaceName: vp } = await import('./addressReader.ts')
+  // 면접 장소만 있는 공고
+  eq(ra('Tuyển nhân viên kho\nPhỏng vấn tại: Số 12 Lý Thái Tổ, Phường Suối Hoa, Bắc Ninh\nLiên hệ 0900000000'), 'Số 12 Lý Thái Tổ, Phường Suối Hoa, Bắc Ninh', 'interview place when no workplace label')
+  eq(ra('Phỏng vấn trực tiếp tại công ty\nĐịa điểm làm việc: KCN Quế Võ, Bắc Ninh'), 'KCN Quế Võ, Bắc Ninh', 'workplace label beats interview sentence')
+  // 본사(trụ sở)·연락처 줄은 찾아갈 곳이 아니다 — 본사와 근무지가 다른 공고
+  eq(ra('Địa chỉ trụ sở: Lô 18, KCN VSIP II, Bình Dương\nĐịa điểm làm việc: Lô CN5, KCN Yên Phong, Bắc Ninh'), 'Lô CN5, KCN Yên Phong, Bắc Ninh', 'head office line skipped')
+  // 근무지 이름표 줄이 둘이고 뒤 줄이 같은 곳을 빠짐없이 적음 → 뒤 줄
+  eq(ra('Địa điểm: Mappletree, KCN VSIP, Bắc Ninh\nĐịa điểm làm việc: Kho Maersk, Mappletree, KCN VSIP, Bắc Ninh'), 'Kho Maersk, Mappletree, KCN VSIP, Bắc Ninh', 'fuller same-place label line')
+  // 사이트 칸: 다른 번지(숫자 낱말이 더 있음)는 같은 곳이 아니다 — 칸 그대로
+  eq(rs(['Lô CN5, KCN Yên Phong, Bắc Ninh'], [], 'Địa điểm làm việc: Lô CN5, Nhà xưởng 2, KCN Yên Phong, Bắc Ninh')[0], 'Lô CN5, KCN Yên Phong, Bắc Ninh', 'extra number word means another place')
+  eq(rs(['Bắc Ninh'], [], 'Địa điểm làm việc: Lô CN5, KCN Yên Phong, Bắc Ninh')[0], 'Lô CN5, KCN Yên Phong, Bắc Ninh', 'province-only site row takes the workplace line')
+  // 찾아갈 곳 이름
+  eq(vp('Kho Maersk, Mappletree, Đường Số 6, KCN VSIP'), 'Maersk', 'warehouse name')
+  eq(vp('Nhà máy Samsung, KCN Yên Phong, Bắc Ninh'), 'Samsung', 'factory name')
+  eq(vp('Kho số 3, KCN Quế Võ'), '', 'kind word + number is not a name')
+  eq(vp('Đường Số 6, KCN VSIP'), '', 'no kind word → no name')
+  console.log('addressReader: 2단계 찾아갈 곳(근무지 → 면접 장소)·본사 제외·찾아갈 곳 이름 통과')
+}

@@ -57,7 +57,7 @@ async function search(provider, job) {
   // Google(2026-11-03): 위치 찾기 추가 단계와 같은 판정(핵심 이름 1곳, 여럿이면 원문 거리로 좁힘). 검색 결과에 좌표가 있다.
   if (provider === 'google') {
     const names = (found.hits ?? []).map((h) => h.name).filter(Boolean).slice(0, 5)
-    const pick = pickCompanyPlace(job.company, job.address, found.hits ?? [])
+    const pick = pickCompanyPlace(job.company, job.address, found.hits ?? [], { googleSingle: true }) // 위치 확인과 같은 판정(같은 이름 1곳이면 채택, Lee 2026-11-23) — 예전엔 빠져 있어 운영과 다른 판정을 보였다(2026-12-06 A1)
     const hit = pick.hit && (found.hits ?? []).find((h) => h.id === pick.hit.id)
     if (!hit || !Number.isFinite(hit.lat)) return {calls: 1, ...judge(job, null), why: `${pick.reason}; 후보 ${names.length ? names.map((n) => `"${n}"`).join(', ') : '없음'}`}
     const r = judge(job, {lat: hit.lat, lng: hit.lng, address: hit.address || ''})
