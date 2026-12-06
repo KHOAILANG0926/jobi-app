@@ -330,10 +330,10 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   const a4: string[] = []
   const complex = await go(lfCompany, 'Kho Mapletree, Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', () => ({ places: parkHits }), a4)
   assert(complex.kind === 'unresolved' && /google:multiple_/.test(String(complex.evidence)) && a4.length === 3, 'complex name with several same-name places is not adopted: ' + String(complex.evidence).slice(0, 200))
-  // 원문 철자 'Mappletree'는 'Mapletree'와 같은 이름으로 보지 않는다(이름 비교 coreName) — 찾지 못함으로 남고 후보·좌표를 근거에 남긴다
+  // 원문 철자 'Mappletree'는 오타 허용(#1428, Lee 2026-12-06)으로 'Mapletree'와 가까운 이름이지만 같은 공단에 가까운 이름이 둘이라 고르지 않는다 — 찾지 못함으로 남고 후보·좌표를 근거에 남긴다
   const a5: string[] = []
   const typo = await go(lfCompany, 'Kho Mappletree, Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', () => ({ places: parkHits }), a5)
-  assert(typo.kind === 'unresolved' && /google:no_core_name/.test(String(typo.evidence)) && /google:candidates .*\d+\.\d{5},\d+\.\d{5}/.test(String(typo.evidence)), 'typo name not matched; candidates with coordinates recorded')
+  assert(typo.kind === 'unresolved' && /google:multiple_typo_name/.test(String(typo.evidence)) && /google:candidates .*\d+\.\d{5},\d+\.\d{5}/.test(String(typo.evidence)), 'typo name not matched; candidates with coordinates recorded')
   // 같은 공단에 같은 회사 지점이 여럿: 번지·공단 좁히기 그대로(다른 지점 집지 않음)
   const a6: string[] = []
   const multi = await go('Fixture Tech', 'Lô CN5, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', () => ({ places: [P('b1', 'Fixture Tech', 'Lô CN1, KCN VSIP, Từ Sơn, Bắc Ninh'), P('b2', 'Fixture Tech', 'Lô CN9, KCN VSIP, Từ Sơn, Bắc Ninh')] }), a6)

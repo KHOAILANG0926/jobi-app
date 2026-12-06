@@ -145,3 +145,22 @@ console.log('companyPlaceSearch: Điện Tử 앞머리 통과')
   assert(pickCompanyPlace('Công ty Fostex', addr, one, { googleSingle: true }).hit === null, 'google: different company name still rejected')
 }
 console.log('companyPlaceSearch: Google 같은 이름 1곳 채택 통과')
+
+// 2026-12-06 #1428 회사 이름 오타 허용: 포스터 WOOJOEN ↔ Google "Công Ty TNHH Woojeon Vina"(KCN Quế Võ 1). 같은 공단 안에서만, 같은 이름이 없을 때만.
+{
+  const H = (id: string, name: string, address: string) => ({ id, name, address })
+  const woo = [H('w', 'Công Ty TNHH Woojeon Vina', 'Lô F2 Khu công nghiệp Quế Võ Mở Rộng Phường Phương Liễu, Phương Liễu, Bắc Ninh')]
+  const addr = 'KCN Quế Võ 1, Nam Sơn, Bắc Ninh'
+  for (const googleSingle of [false, true]) {
+    assert(pickCompanyPlace('CÔNG TY WOOJOEN', addr, woo, { googleSingle }).hit?.id === 'w', `typo: Woojoen → Woojeon Vina (google=${googleSingle})`)
+  }
+  assert(pickCompanyPlace('CÔNG TY WOOJOEN', addr, woo).reason === 'single_typo_name', 'typo reason recorded')
+  assert(pickCompanyPlace('CÔNG TY WOOJEON', addr, woo).reason === 'single_core_name', 'exact name keeps the old path')
+  assert(pickCompanyPlace('CÔNG TY WOOJOEN', 'Nam Sơn, Bắc Ninh', woo, { googleSingle: true }).hit === null, 'typo needs a park in the address')
+  assert(pickCompanyPlace('CÔNG TY WOOJOEN', 'KCN Yên Phong, Bắc Ninh', woo, { googleSingle: true }).hit === null, 'typo: other park rejected')
+  assert(pickCompanyPlace('CÔNG TY WOOKYUNG', addr, woo, { googleSingle: true }).hit === null, 'typo: 3 letters apart is a different company')
+  assert(pickCompanyPlace('CÔNG TY ABCDE', addr, [H('x', 'ABCDF', 'KCN Quế Võ 1, Bắc Ninh')], { googleSingle: true }).hit === null, 'typo: short names (<6) never fuzzy')
+  const twoNear = [...woo, H('w2', 'Woojoan Vina', 'KCN Quế Võ 1, Bắc Ninh')]
+  assert(pickCompanyPlace('CÔNG TY WOOJOEN', addr, twoNear, { googleSingle: true }).hit === null, 'typo: several near names are not guessed')
+}
+console.log('companyPlaceSearch: 회사 이름 오타 허용 통과')
