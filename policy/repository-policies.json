@@ -846,6 +846,7 @@
         ".github/workflows/claude-auto.yml",
         "scripts/ci/deploy-success-pickup.sh",
         "scripts/ci/work-group.mjs",
+        "scripts/ci/ask-permission.mjs",
         ".claude/hooks/stop-gate.mjs",
         ".claude/settings.json",
         ".github/workflows/bot-pr-automerge.yml",
@@ -855,6 +856,7 @@
       "tests": [
         "scripts/ci/automerge-recovery.test.mjs",
         "scripts/ci/work-group.test.mjs",
+        "scripts/ci/ask-permission.test.mjs",
         "scripts/ci/claude-publish.test.mjs",
         "scripts/check-pr-ready.test.mjs"
       ],
