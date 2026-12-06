@@ -457,6 +457,27 @@ class TopcvSaveIsolation(unittest.TestCase):
                 topcv.save_to_supabase(self._jobs(5))
         self.assertEqual(len(calls), 3)
 
+    def test_value_error_caused_by_system_failure_still_counts_as_system(self):
+        """서버 오류 응답을 읽다 난 값 오류(원인 사슬에 OSError·httpx·postgrest)는 시스템 장애 — 연속 3건이면 멈춘다."""
+        errors = source_fields.JobErrors()
+        def chained(cause):
+            try:
+                try:
+                    raise cause
+                except BaseException as c:  # noqa: BLE001
+                    raise ValueError("Expecting value: line 1 column 1") from c
+            except ValueError as e:
+                return e
+        FakeHttpx = type("ConnectError", (Exception,), {"__module__": "httpx"})
+        self.assertTrue(errors.is_per_job(ValueError("bad field")))
+        self.assertFalse(errors.is_per_job(chained(ConnectionError("reset"))))
+        self.assertFalse(errors.is_per_job(chained(FakeHttpx("down"))))
+        self.assertFalse(errors.is_per_job(FakeHttpx("direct")))
+        errors.add("a", chained(ConnectionError("x")), key="a")
+        errors.add("b", chained(ConnectionError("x")), key="b")
+        with self.assertRaises(RuntimeError):
+            errors.add("c", chained(ConnectionError("x")), key="c")
+
     def test_main_exits_nonzero_when_a_job_failed(self):
         async def fake_crawl(**k):
             return self._jobs(2)
