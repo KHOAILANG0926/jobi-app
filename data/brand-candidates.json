@@ -447,15 +447,15 @@
     "KFC"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "kfcvietnam.com.vn"
    ],
    "siteCheck": {
-    "checkedOn": "2026-12-04",
-    "result": "공식 확인·지점 목록 미확인",
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(매장 찾기 화면 직접 확인)",
     "domain": "kfcvietnam.com.vn",
-    "addressesFound": 0
+    "addressesFound": 40
    }
   },
   {
