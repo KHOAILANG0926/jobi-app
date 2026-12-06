@@ -308,7 +308,8 @@
    "priority": "P1",
    "status": "candidate",
    "domainCandidates": [
-    "katinat.vn"
+    "katinat.vn",
+    "katinat.com.vn"
    ],
    "siteCheck": {
     "checkedOn": "2026-12-04",
@@ -587,7 +588,8 @@
    "priority": "P2",
    "status": "candidate",
    "domainCandidates": [
-    "popeyes.vn"
+    "popeyes.vn",
+    "popeyes.com.vn"
    ],
    "siteCheck": {
     "checkedOn": "2026-12-04",
@@ -795,7 +797,8 @@
    "status": "candidate",
    "domainCandidates": [
     "co-opmart.vn",
-    "saigoncoop.com.vn"
+    "saigoncoop.com.vn",
+    "coopmart.vn"
    ],
    "siteCheck": {
     "checkedOn": "2026-12-04",
@@ -2011,7 +2014,11 @@
     "alfrescos"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "alfrescos.com.vn",
+    "alfrescosvietnam.com"
+   ]
   },
   {
    "slug": "an-cuong",
@@ -2101,7 +2108,10 @@
     "ashima forest"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "ashima.vn"
+   ]
   },
   {
    "slug": "bad-rabbit",
@@ -2113,7 +2123,10 @@
     "badrabbit"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "badrabbit.vn"
+   ]
   },
   {
    "slug": "banh-mi-huynh-hoa",
@@ -2126,7 +2139,11 @@
     "huynh hoa"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "banhmihuynhhoa.vn",
+    "banhmihuynhhoa.com"
+   ]
   },
   {
    "slug": "banh-mi-nhu-lan",
@@ -2139,7 +2156,10 @@
     "nhu lan"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "banhminhulan.vn"
+   ]
   },
   {
    "slug": "bhd-star",
@@ -2151,7 +2171,10 @@
     "bhd"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "bhdstar.vn"
+   ]
   },
   {
    "slug": "bitis",
@@ -2225,7 +2248,11 @@
     "couple tx"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "coupletx.com",
+    "coupletx.vn"
+   ]
   },
   {
    "slug": "crystal-jade",
@@ -2238,7 +2265,11 @@
     "crystal jade"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "crystaljade.com.vn",
+    "crystaljade.com"
+   ]
   },
   {
    "slug": "degrey",
@@ -2250,7 +2281,10 @@
     "de grey"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "degrey.vn"
+   ]
   },
   {
    "slug": "di-dong-viet",
@@ -2298,7 +2332,10 @@
     "Dien May HC"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "dienmayhc.vn"
+   ]
   },
   {
    "slug": "dirtycoins",
@@ -2382,7 +2419,11 @@
     "dookki"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "dookki.vn",
+    "dookki.com.vn"
+   ]
   },
   {
    "slug": "dottie",
@@ -2394,7 +2435,10 @@
     "dottie"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "dottie.vn"
+   ]
   },
   {
    "slug": "elise",
@@ -2421,7 +2465,11 @@
     "evadeeva"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "evadeeva.com.vn",
+    "evadeeva.com"
+   ]
   },
   {
    "slug": "fahasa",
@@ -2449,7 +2497,10 @@
     "floralpunk"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "floralpunk.com"
+   ]
   },
   {
    "slug": "galaxy-cinema",
@@ -2508,7 +2559,10 @@
     "Guardian Việt Nam"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "guardian.com.vn"
+   ]
   },
   {
    "slug": "hacom",
@@ -2521,7 +2575,10 @@
     "Hà Nội Computer"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "hacom.vn"
+   ]
   },
   {
    "slug": "hades",
@@ -2533,7 +2590,10 @@
     "Hades Studio"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "hades.vn"
+   ]
   },
   {
    "slug": "haidilao",
@@ -2547,7 +2607,11 @@
     "Hải Để Lao"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "haidilao.com",
+    "haidilao.vn"
+   ]
   },
   {
    "slug": "hapro",
@@ -2561,7 +2625,10 @@
     "Hapromart"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "haprogroup.vn"
+   ]
   },
   {
    "slug": "hasaki",
@@ -2573,7 +2640,10 @@
     "Hasaki Beauty"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "hasaki.vn"
+   ]
   },
   {
    "slug": "highway-menswear",
@@ -2624,7 +2694,10 @@
     "iCool"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "icool.vn"
+   ]
   },
   {
    "slug": "index-living-mall",
@@ -2654,7 +2727,8 @@
    "priority": "P2",
    "status": "candidate",
    "domainCandidates": [
-    "innisfree.com"
+    "innisfree.com",
+    "innisfree.com.vn"
    ]
   },
   {
@@ -2667,7 +2741,10 @@
     "i Sushi"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "isushi.vn"
+   ]
   },
   {
    "slug": "juno",
@@ -2679,7 +2756,10 @@
     "Giày Juno"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "juno.vn"
+   ]
   },
   {
    "slug": "jysk",
@@ -2691,7 +2771,10 @@
     "JYSK"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "jysk.vn"
+   ]
   },
   {
    "slug": "kids-plaza",
@@ -2703,7 +2786,10 @@
     "Kids Plaza"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "kidsplaza.vn"
+   ]
   },
   {
    "slug": "king-bbq",
@@ -2715,7 +2801,11 @@
     "King BBQ Buffet"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "kingbbq.vn",
+    "kingbbq.com.vn"
+   ]
   },
   {
    "slug": "kingfoodmart",
@@ -2727,7 +2817,10 @@
     "King Food Mart"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "kingfoodmart.vn"
+   ]
   },
   {
    "slug": "lamer",
@@ -2764,7 +2857,10 @@
     "Levents"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "levents.asia"
+   ]
   },
   {
    "slug": "lotte-cinema",
@@ -2777,7 +2873,10 @@
     "Công ty TNHH Lotte Cinema Việt Nam"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "lottecinemavn.com"
+   ]
   },
   {
    "slug": "marc-fashion",
@@ -2827,7 +2926,10 @@
     "Marugame Udon"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "marukameudon.vn"
+   ]
   },
   {
    "slug": "medicare",
@@ -2928,7 +3030,10 @@
     "Nino Maxx"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "ninomaxx.com.vn"
+   ]
   },
   {
    "slug": "ong-bau",
@@ -3007,7 +3112,10 @@
     "PetMart"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "petmart.vn"
+   ]
   },
   {
    "slug": "petrolimex",
@@ -3066,7 +3174,10 @@
     "phu quy"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "phuquy.com.vn"
+   ]
   },
   {
    "slug": "pnj",
@@ -3162,7 +3273,10 @@
     "Sushi Tei"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "sushitei.com.vn"
+   ]
   },
   {
    "slug": "teelab",
@@ -3174,7 +3288,10 @@
     "Teelab Alter"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "teelab.vn"
+   ]
   },
   {
    "slug": "the-gioi-skinfood",
@@ -3187,7 +3304,11 @@
     "Thegioiskinfood"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "thegioiskinfood.com",
+    "skinfood.com.vn"
+   ]
   },
   {
    "slug": "tokyo-deli",
@@ -3199,7 +3320,10 @@
     "TokyoDeli"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "tokyodeli.com.vn"
+   ]
   },
   {
    "slug": "torano",
@@ -3210,7 +3334,10 @@
     "Torano"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "torano.vn"
+   ]
   },
   {
    "slug": "vascara",
@@ -3221,7 +3348,10 @@
     "Vascara"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "vascara.com"
+   ]
   },
   {
    "slug": "viet-tien",
@@ -3235,7 +3365,10 @@
     "Viet Tien Garment"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "viettien.com.vn"
+   ]
   },
   {
    "slug": "vincom-retail",
@@ -3291,7 +3424,10 @@
     "Wrap and Roll"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "wrapandroll.com.vn"
+   ]
   },
   {
    "slug": "yody",
@@ -3317,7 +3453,10 @@
     "Milano Coffee"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "milanocoffee.vn"
+   ]
   },
   {
    "slug": "cheese-coffee",
@@ -3328,7 +3467,10 @@
     "Cheese Coffee"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "cheesecoffee.vn"
+   ]
   },
   {
    "slug": "ding-tea",
@@ -3339,7 +3481,10 @@
     "Ding Tea"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "dingtea.com.vn"
+   ]
   },
   {
    "slug": "30shine",
@@ -3350,7 +3495,10 @@
     "30Shine"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "30shine.com"
+   ]
   },
   {
    "slug": "moyo-hair",
@@ -3372,7 +3520,10 @@
     "Cocolux"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "cocolux.com"
+   ]
   },
   {
    "slug": "beauty-box",
@@ -3383,7 +3534,10 @@
     "Beauty Box"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "beautybox.com.vn"
+   ]
   },
   {
    "slug": "the-face-shop",
@@ -3394,7 +3548,10 @@
     "The Face Shop"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "thefaceshop.com.vn"
+   ]
   },
   {
    "slug": "beta-cinemas",
@@ -3406,7 +3563,10 @@
     "Beta Cineplex"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "betacinemas.vn"
+   ]
   },
   {
    "slug": "cinestar",
@@ -3417,7 +3577,10 @@
     "Cinestar"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "cinestar.com.vn"
+   ]
   },
   {
    "slug": "viettel-store",
@@ -3442,7 +3605,10 @@
     "TopZone"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "topzone.vn"
+   ]
   },
   {
    "slug": "dien-may-cho-lon",
@@ -3513,7 +3679,10 @@
     "Nha khoa Kim"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "nhakhoakim.com"
+   ]
   },
   {
    "slug": "nha-khoa-paris",
@@ -3525,7 +3694,10 @@
     "Nha khoa Paris"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "nhakhoaparis.vn"
+   ]
   },
   {
    "slug": "mykingdom",
@@ -3536,7 +3708,10 @@
     "Mykingdom"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "mykingdom.com.vn"
+   ]
   },
   {
    "slug": "mumuso",
@@ -3558,7 +3733,10 @@
     "Lan Chi Mart"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "lanchimart.vn"
+   ]
   },
   {
    "slug": "decathlon",
@@ -3569,7 +3747,10 @@
     "Decathlon"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "decathlon.vn"
+   ]
   },
   {
    "slug": "zara",
@@ -3580,7 +3761,10 @@
     "Zara"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "zara.com"
+   ]
   },
   {
    "slug": "apollo-english",
@@ -3591,7 +3775,10 @@
     "Apollo English"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "apollo.edu.vn"
+   ]
   },
   {
    "slug": "wall-street-english",
@@ -3602,7 +3789,10 @@
     "Wall Street English"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "wallstreetenglish.edu.vn"
+   ]
   },
   {
    "slug": "ila",
@@ -3613,7 +3803,10 @@
     "ILA Vietnam"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "ila.edu.vn"
+   ]
   },
   {
    "slug": "vus",
@@ -3626,7 +3819,10 @@
     "Anh văn Hội Việt Mỹ"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "vus.edu.vn"
+   ]
   },
   {
    "slug": "language-link",
@@ -3637,7 +3833,10 @@
     "Language Link Academic"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "languagelink.edu.vn"
+   ]
   },
   {
    "slug": "englishnow",
@@ -3660,7 +3859,10 @@
     "Bảo Tín Minh Châu"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "baotinminhchau.com"
+   ]
   },
   {
    "slug": "bao-tin-manh-hai",
@@ -3672,7 +3874,10 @@
     "Bảo Tín Mạnh Hải"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "baotinmanhhai.vn"
+   ]
   },
   {
    "slug": "mipec",
@@ -3724,7 +3929,10 @@
     "Mắt Việt"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "matviet.vn"
+   ]
   },
   {
    "slug": "kinh-hai-trieu",
@@ -3774,7 +3982,10 @@
     "Pepper Lunch"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "pepperlunch.com.vn"
+   ]
   },
   {
    "slug": "yoshinoya",
@@ -3786,7 +3997,10 @@
     "Yoshinoya"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "yoshinoya.com.vn"
+   ]
   },
   {
    "slug": "coco-ichibanya",
@@ -3798,7 +4012,10 @@
     "CoCo Ichibanya"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "cocoichibanya.com.vn"
+   ]
   },
   {
    "slug": "chiyoda-sushi",
@@ -3822,7 +4039,10 @@
     "Dunkin' Donuts"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "dunkindonuts.com.vn"
+   ]
   },
   {
    "slug": "coffee-bean-tea-leaf",
@@ -3833,7 +4053,10 @@
     "The Coffee Bean & Tea Leaf"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "coffeebean.com.vn"
+   ]
   },
   {
    "slug": "tokyo-baby",
@@ -3855,7 +4078,10 @@
     "Kerry Express Vietnam"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "kerryexpress.vn"
+   ]
   },
   {
    "slug": "nhat-tin-logistics",
@@ -3867,7 +4093,10 @@
     "Nhất Tín Logistics"
    ],
    "priority": "P2",
-   "status": "candidate"
+   "status": "candidate",
+   "domainCandidates": [
+    "ntlogistics.vn"
+   ]
   }
  ]
 }
