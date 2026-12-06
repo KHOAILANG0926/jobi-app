@@ -27,7 +27,7 @@
 - 12-05(Claude, 크롤링 세션, 5차): #1418 후속 연락처 유효성 — 통과 9건 전수 대조(CareerLink 7 = 사이트 헤드헌팅 상담원 번호, 회사 감춤이라 회사 판정에서 보류 / LF = 인사팀 번호 / Phú Thái = 회사 도메인 이메일). 사이트 자체 연락처(첫 화면 대표·상담 번호·이메일)를 표시만 빼고 등록 판정에는 안 빼던 것을 `vieclamnhamay_probe.site_contacts`→`marketplace_parse.body_contact`·`sites_extract.contact_text` 한 경로로(정기·브라우저·단건 payload·원문 대조 공통). 39건 전후 판정 동일(9 통과). Việc Làm Nhà Máy 5건은 채용 담당 번호가 로그인 가림, 회사 정보 칸에 기업 대표번호 공개 — 인정 여부 대표 결정. 단건 후보 = LF(마감 12-10, save_run_id 47109207730 대표 실행).
 - 12-05(Claude, 크롤링 세션, 6차): 기존 DB 중복 검사를 연락처보다 먼저 — Vieclam24h 수집기의 기존 공고 대조(load_existing_lookup_maps·match_existing_row)를 등록 입구로 옮겨 `ingest_gateway.known_job`이 마감·연락처 검사 전에 실행(같은 원본 글+같은 지점만 같은 공고, 실행당 수집원별 조회 1번, 규칙 코드 existing_job), payload_save 저장 실행·Facebook 저장도 같은 순서. 직업분류 공통 규칙에 생산 감독(3122 Giám sát viên sản xuất: 팀장·조장·감독 + 라벨·포장·생산·라인) 추가 — LF가 경력 줄 "Đóng gói"로 9321이 되던 것 해소. 39건 DB 중복 조회 SQL `scripts/ops/jobs/read-new-source-candidate-dup.sql`(병합 뒤 대표 ops-run-sql 실행). LF 단건 저장은 그 뒤 대표 실행(save_run_id 47109207730, 12-10 만료), #1173은 실증 전 재개 안 함.
 ## 다음 할 일 3개
-0. (병합 뒤 즉시) 2단계 PR 운영 배포 확인 → `hold-precheck-probe.yml` HOLD_COMPANY='*'(상태 변경 없음, 기존 보류 재검증) → LF 단건 probe → 찾으면 `crawl-facebook-one.yml` retry_held(hold_company=LF 회사 이름)로 등록, 12-10 전, 운영 핀=길찾기 확인.
+0. (병합 뒤) 2단계 PR 운영 검사(deploy-verify) 확인. LF 실증은 완료 조건에서 뺌(대표 결정 12-06 크롤링 후보 공고 전체 삭제, #1423).
 1. (실행 가능) 출시 전 점검 PR 병합·배포 뒤: `play-review-prep.yml step=final`(운영 점검, 로그인 유지 포함)·`step=store`(지도 화면 재생성) 실행 → 결과를 #1031 11 행에 반영, 광고 '아니요'·데이터 보안 답변 확정 기록.
 2. (실행 가능) 크롤링은 별도 세션이 맡음 — 보호 경로 후보(미사용 크롤러 CLI 삭제·판정 칸 쓰기 정리)는 같은 파일 충돌이 실제로 있을 때만 순서 조정, 필요하면 #1171 범위·선행조건대로 기존 ai-task 큐로 올린다.
 3. (실행 가능) blocks.md가 확정 결정(7241197108·7250344307·7250377386)과 어긋나지 않게 유지.
