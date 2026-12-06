@@ -4543,6 +4543,720 @@
     "addressesFound": 4,
     "locator": "https://ntlogistics.vn/cua-hang"
    }
+  },
+  {
+   "slug": "a21studio",
+   "name": "a21 Studio",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "a21 Studio",
+    "A21 Studio"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "a21.vn",
+    "a21studio.vn"
+   ]
+  },
+  {
+   "slug": "baya",
+   "name": "BAYA",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "BAYA",
+    "Baya Fashion"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "baya.vn",
+    "bayafashion.vn"
+   ]
+  },
+  {
+   "slug": "clownz",
+   "name": "CLOWNZ",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "CLOWNZ",
+    "Clownz Streetwear"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "clownz.vn",
+    "clownz.com.vn"
+   ]
+  },
+  {
+   "slug": "cocosin",
+   "name": "COCOSIN",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "COCOSIN",
+    "Cocosin Fashion"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "cocosin.vn",
+    "cocosin.com.vn"
+   ]
+  },
+  {
+   "slug": "horsemoon",
+   "name": "Horsemoon",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Horsemoon",
+    "Horse Moon"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "horsemoon.vn",
+    "horsemoon.com"
+   ]
+  },
+  {
+   "slug": "nem-fashion",
+   "name": "NEM Fashion",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "NEM Fashion",
+    "Thời trang NEM"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "nem.vn",
+    "nemfashion.com"
+   ]
+  },
+  {
+   "slug": "paradox",
+   "name": "PARADOX",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "PARADOX",
+    "Paradox Streetwear"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "paradox.vn",
+    "paradoxstreetwear.com"
+   ]
+  },
+  {
+   "slug": "pico",
+   "name": "Pico",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "Pico Plaza",
+    "Điện máy Pico",
+    "Siêu thị điện máy Pico"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "pico.vn"
+   ]
+  },
+  {
+   "slug": "satramart",
+   "name": "Satramart",
+   "industry": "mart",
+   "category": "retail",
+   "aliases": [
+    "Satramart",
+    "Satra Mart"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "satramart.vn",
+    "satra.com.vn"
+   ]
+  },
+  {
+   "slug": "sixdo",
+   "name": "SIXDO",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "SIXDO",
+    "Sixdo Fashion"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "sixdo.vn"
+   ]
+  },
+  {
+   "slug": "libe-workshop",
+   "name": "LIBÉ Workshop",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "LIBÉ Workshop",
+    "Libe Workshop"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "libe.vn",
+    "libeworkshop.com"
+   ]
+  },
+  {
+   "slug": "novelty",
+   "name": "Novelty",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Novelty Fashion",
+    "Thời trang Novelty"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "novelty.vn"
+   ]
+  },
+  {
+   "slug": "quan-bui",
+   "name": "Quán Bụi",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Quán Bụi",
+    "Quan Bui Restaurant"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "quanbui.com.vn",
+    "quanbui.vn"
+   ]
+  },
+  {
+   "slug": "chatime",
+   "name": "Chatime",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Chatime",
+    "Chatime Việt Nam"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "chatime.com.vn"
+   ]
+  },
+  {
+   "slug": "royaltea",
+   "name": "Royaltea",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Royaltea",
+    "Royal Tea"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "royaltea.com.vn"
+   ]
+  },
+  {
+   "slug": "bobapop",
+   "name": "Bobapop",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Bobapop",
+    "Boba Pop"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "bobapop.com.vn"
+   ]
+  },
+  {
+   "slug": "the-alley",
+   "name": "The Alley",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "The Alley",
+    "The Alley Tea"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "thealley.com.vn",
+    "thealley.vn"
+   ]
+  },
+  {
+   "slug": "hong-tra-ngo-gia",
+   "name": "Hồng Trà Ngô Gia",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Hồng Trà Ngô Gia",
+    "Ngô Gia Tea"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "hongtrangogia.vn"
+   ]
+  },
+  {
+   "slug": "caffebene",
+   "name": "Caffe Bene",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Caffe Bene",
+    "Caffebene"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "caffebene.com.vn"
+   ]
+  },
+  {
+   "slug": "bonchon",
+   "name": "Bonchon",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Bonchon",
+    "Bonchon Chicken"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "bonchon.com.vn"
+   ]
+  },
+  {
+   "slug": "bbq-chicken",
+   "name": "BBQ Chicken",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "BBQ Chicken",
+    "Gà rán BBQ"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "bbqchicken.com.vn"
+   ]
+  },
+  {
+   "slug": "krispy-kreme",
+   "name": "Krispy Kreme",
+   "industry": "dessert",
+   "category": "cafe",
+   "aliases": [
+    "Krispy Kreme"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "krispykreme.vn"
+   ]
+  },
+  {
+   "slug": "carls-jr",
+   "name": "Carl's Jr.",
+   "industry": "fastfood",
+   "category": "fastfood",
+   "aliases": [
+    "Carl's Jr",
+    "Carls Jr"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "carlsjr.com.vn"
+   ]
+  },
+  {
+   "slug": "seoul-garden",
+   "name": "Seoul Garden",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Seoul Garden"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "seoulgarden.vn"
+   ]
+  },
+  {
+   "slug": "tasaki-bbq",
+   "name": "Tasaki BBQ",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Tasaki BBQ",
+    "Tasaki"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "tasaki.vn"
+   ]
+  },
+  {
+   "slug": "quan-an-ngon",
+   "name": "Quán Ăn Ngon",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Quán Ăn Ngon",
+    "Quan An Ngon"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "quananngon.com.vn"
+   ]
+  },
+  {
+   "slug": "daruma-sushi",
+   "name": "Daruma Sushi",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Daruma Sushi",
+    "Daruma"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "daruma.com.vn"
+   ]
+  },
+  {
+   "slug": "citimart",
+   "name": "Citimart",
+   "industry": "mart",
+   "category": "retail",
+   "aliases": [
+    "Citimart",
+    "Siêu thị Citimart"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "citimart.com.vn"
+   ]
+  },
+  {
+   "slug": "an-phat-pc",
+   "name": "An Phát Computer",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "An Phát Computer",
+    "Anphat PC"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "anphatpc.com.vn"
+   ]
+  },
+  {
+   "slug": "shopdunk",
+   "name": "ShopDunk",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "ShopDunk",
+    "Shop Dunk"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "shopdunk.com"
+   ]
+  },
+  {
+   "slug": "24hstore",
+   "name": "24hStore",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "24hStore",
+    "24h Store"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "24hstore.vn"
+   ]
+  },
+  {
+   "slug": "routine",
+   "name": "Routine",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Routine Fashion",
+    "Thời trang Routine"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "routine.vn"
+   ]
+  },
+  {
+   "slug": "ivy-moda",
+   "name": "IVY moda",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "IVY moda",
+    "IVY Fashion"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "ivymoda.com"
+   ]
+  },
+  {
+   "slug": "pantio",
+   "name": "Pantio",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Pantio",
+    "Thời trang Pantio"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "pantio.vn"
+   ]
+  },
+  {
+   "slug": "an-phuoc",
+   "name": "An Phước",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "An Phước Fashion",
+    "Thời trang An Phước"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "anphuoc.com.vn"
+   ]
+  },
+  {
+   "slug": "sjc",
+   "name": "SJC",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "SJC Gold",
+    "Vàng SJC"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "sjc.com.vn"
+   ]
+  },
+  {
+   "slug": "mega-gs",
+   "name": "Mega GS Cinemas",
+   "industry": "cinema",
+   "aliases": [
+    "Mega GS",
+    "Mega GS Cinemas"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "megags.vn"
+   ],
+   "category": "delivery"
+  },
+  {
+   "slug": "citigym",
+   "name": "Citigym",
+   "industry": "fitness_sports",
+   "category": "delivery",
+   "aliases": [
+    "Citigym",
+    "City Gym"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "citigym.com.vn"
+   ]
+  },
+  {
+   "slug": "elite-fitness",
+   "name": "Elite Fitness",
+   "industry": "fitness_sports",
+   "category": "delivery",
+   "aliases": [
+    "Elite Fitness"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "elitefit.vn"
+   ]
+  },
+  {
+   "slug": "vinmec",
+   "name": "Vinmec",
+   "industry": "medical",
+   "category": "delivery",
+   "aliases": [
+    "Vinmec",
+    "Bệnh viện Vinmec"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "vinmec.com"
+   ]
+  },
+  {
+   "slug": "medlatec",
+   "name": "Medlatec",
+   "industry": "medical",
+   "category": "delivery",
+   "aliases": [
+    "Medlatec",
+    "Bệnh viện Medlatec"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "medlatec.vn"
+   ]
+  },
+  {
+   "slug": "thu-cuc",
+   "name": "Thu Cúc",
+   "industry": "medical",
+   "category": "delivery",
+   "aliases": [
+    "Thu Cúc",
+    "Bệnh viện Thu Cúc"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "thucuc.vn"
+   ]
+  },
+  {
+   "slug": "tam-anh",
+   "name": "Bệnh viện Tâm Anh",
+   "industry": "medical",
+   "category": "delivery",
+   "aliases": [
+    "Bệnh viện Tâm Anh",
+    "Tâm Anh Hospital"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "tamanhhospital.vn"
+   ]
+  },
+  {
+   "slug": "hong-ngoc",
+   "name": "Bệnh viện Hồng Ngọc",
+   "industry": "medical",
+   "category": "delivery",
+   "aliases": [
+    "Bệnh viện Hồng Ngọc",
+    "Hồng Ngọc Hospital"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "hongngochospital.vn"
+   ]
+  },
+  {
+   "slug": "kumon",
+   "name": "Kumon",
+   "industry": "education",
+   "category": "delivery",
+   "aliases": [
+    "Kumon",
+    "Kumon Việt Nam"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "kumon.com.vn"
+   ]
+  },
+  {
+   "slug": "korigami",
+   "name": "Korigami",
+   "industry": "beauty_salon",
+   "category": "delivery",
+   "aliases": [
+    "Korigami",
+    "Korigami Hair Salon"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "korigami.vn"
+   ]
+  },
+  {
+   "slug": "brodard",
+   "name": "Brodard",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "Brodard",
+    "Brodard Bakery"
+   ],
+   "priority": "P3",
+   "status": "candidate",
+   "domainCandidates": [
+    "brodard.com"
+   ]
   }
  ]
 }
