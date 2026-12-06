@@ -178,9 +178,13 @@ class JobErrors:
     다음 공고를 계속한다(#872 ② "공고 하나의 오류로 전체 수집이 멈추지 않는다").
     실패한 공고는 저장되지 않았으므로 다음 실행에서 다시 만난다(Facebook은 '본 글'에서 뺌). 실행 결과는 실패로 끝난다.
     연속 LIMIT건이면 한 공고 문제가 아니라 DB·서버 문제로 보고 예전처럼 예외로 멈춘다(헛호출 방지).
-    LIMIT 3 = 수집 멈춤 기준(같은 원인 3건 연속, Lee 2026-10-25)과 같은 숫자."""
+    LIMIT 3 = 수집 멈춤 기준(같은 원인 3건 연속, Lee 2026-10-25)과 같은 숫자.
+    구분(Lee 2026-12-06): 그 공고 글 자체를 읽다 난 오류(PER_JOB_ERRORS — 파싱·추출·판정 값 오류)는 그 공고만 실패로 기록하고
+    연속 횟수에 넣지 않는다 — 몇 건이 쌓여도 나머지 공고 처리는 계속된다. 네트워크·사이트 차단·인증·DB·서버 오류는 시스템 장애라
+    연속 횟수에 넣어 기존대로 멈춘다."""
 
     LIMIT = 3
+    PER_JOB_ERRORS = (LookupError, ValueError, TypeError, AttributeError)  # KeyError·IndexError는 LookupError, JSONDecodeError는 ValueError
 
     def __init__(self) -> None:
         self.reset()
@@ -196,8 +200,10 @@ class JobErrors:
     def add(self, label: str, exc: BaseException, key: str | None = None) -> None:
         reason = f"{type(exc).__name__}: {str(exc)[:200]}"
         self.failed.append((key, label[:140], reason))
-        self._streak += 1
         print(f"    ❌ 오류 — 이 공고만 실패, 다음 실행에서 다시: {label[:60]!r} — {reason}")
+        if isinstance(exc, self.PER_JOB_ERRORS):
+            return  # 이 공고 글의 문제 — 시스템 장애 연속 횟수에 넣지 않는다
+        self._streak += 1
         if self._streak >= self.LIMIT:
             raise RuntimeError(f"연속 {self._streak}건 오류 — 공고 문제가 아니라 DB·서버 문제로 보고 멈춤") from exc
 
