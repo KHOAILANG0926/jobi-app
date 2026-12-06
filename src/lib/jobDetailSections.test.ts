@@ -440,5 +440,9 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(none.sections.flatMap((s) => s.lines).includes('Liên hệ: 0907.197.320'), '버튼 번호를 모르면(위에 안 보이면) 그대로')
   const plus84 = detailSections('- Làm việc theo ca.\nZalo: +84 907 197 320', { phones: ['0907197320'] })
   assert(!plus84.sections.flatMap((s) => s.lines).some((l) => l.includes('907')), '+84 표기도 같은 번호로 봄')
+  // 운영 7444 실제 모양: "Cách ứng tuyển:" 소제목 아래(지원 방법 칸 06)에 이름+번호 줄 — 화면 하단 Liên hệ로 옮겨지는 줄이라 여기서도 지운다.
+  const kfc = detailSections('Vị trí: Nhân viên phục vụ đa năng\nCách ứng tuyển:\nNhắn tin qua Zalo (HR) theo cú pháp: HỌ TÊN – NĂM SINH – CHI NHÁNH ỨNG TUYỂN\n\nPhòng Nhân Sự KFC — 0907 197 320', { phones: ['0907197320'] })
+  const kfcAll = kfc.sections.flatMap((s) => s.lines)
+  assert(kfcAll.includes('Phòng Nhân Sự KFC') && !kfcAll.some((l) => l.includes('197 320')), `지원 방법 칸의 버튼 번호도 지움: ${JSON.stringify(byKey(kfc))}`)
   console.log('jobDetailSections: 연락 버튼 번호를 아래 칸에서 뺌 통과')
 }
