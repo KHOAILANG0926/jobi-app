@@ -6,8 +6,8 @@ import { findIndustrialPark } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
-import { hasProvince } from './addressReader'
-import { companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys, sameCoreName } from './companyPlaceSearch'
+import { hasProvince, visitPlaceName } from './addressReader'
+import { companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys, companyShortName } from './companyPlaceSearch'
 import { distanceMeters } from './locationCandidateMatch'
 
 export interface ResolverJob { id: number; company: string; location: string; targets: {address: string; workLocationId: number | null}[] }
@@ -24,7 +24,7 @@ export interface ResolverDeps {
   request(action: 'search' | 'place', params: Record<string, string>): Promise<unknown>
   /** 두 번째 지도 자료 Goong(Lee 2026-10-29). 없으면(키 없음) 건너뛴다. VietMap 예산(reserve)과 따로, 한 번 판정에 최대 3번·같은 질문은 저장 결과 재사용. */
   goong?(action: 'geocode' | 'autocomplete' | 'detail', params: Record<string, string>): Promise<unknown>
-  /** 세 번째 자료 Google Places Text Search(Lee 2026-11-03). 키(Vercel GOOGLE_PLACES_API_KEY)가 없으면 건너뛴다. 공고당 1번. */
+  /** 세 번째 자료 Google Places Text Search(Lee 2026-11-03). 키(Vercel GOOGLE_PLACES_API_KEY)가 없으면 건너뛴다. 매장당 최대 GOOGLE_CALLS_PER_STORE번(검색어 차례마다 1번). */
   google?(text: string): Promise<unknown>
   /** 보류함 '못 찾음' 7일 뒤 다시 확인(Codex #619): 저장된 Google 결과를 쓰지 않고 새로 묻는다(새 결과는 같은 열쇠에 저장). */
   refreshGoogle?: boolean
@@ -70,7 +70,10 @@ async function resolveAllStores(job: ResolverJob, providedDeps: ResolverDeps): P
   return found.length > 1 ? { ...found[0], others: found.slice(1) } : found[0]
 }
 
-/** 매장 하나의 위치 찾기(예전 resolveAutoLocation 그대로) — Google 1번·Goong 3번은 매장마다. */
+/** Google 검색은 매장당 검색어 차례(회사 이름 → 찾아갈 곳 이름 → 회사 약칭)마다 1번, 최대 3번(Lee 2026-12-06 2단계 B3 — 예전 1번은 2026-11-06 비교 검색 429 사고 뒤 정한 값,
+ *  월 한도(external_api_limits)·DB 예약은 그대로). 앞 검색어로 찾으면 뒤는 묻지 않는다. */
+export const GOOGLE_CALLS_PER_STORE = 3
+/** 매장 하나의 위치 찾기(예전 resolveAutoLocation 그대로) — Google·Goong 횟수는 매장마다. */
 async function resolveStore(job: ResolverJob, providedDeps: ResolverDeps): Promise<LocationDecision> {
   let goongCalls = 0, googleCalls = 0
   const deps: ResolverDeps = { ...providedDeps, ...(providedDeps.goong ? { async goong(action, params) {
@@ -78,7 +81,7 @@ async function resolveStore(job: ResolverJob, providedDeps: ResolverDeps): Promi
     goongCalls++
     return providedDeps.goong!(action, params)
   } } : {}), ...(providedDeps.google ? { async google(text) {
-    if (googleCalls >= 1) return null
+    if (googleCalls >= GOOGLE_CALLS_PER_STORE) return null
     googleCalls++
     return providedDeps.google!(text)
   } } : {}) }
@@ -257,37 +260,45 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
   for (const target of targets.slice(0, 2)) {
     const address = target.address.trim() || job.location
     if (!address || hasConflictingProvinces(address)) continue
-    const text = companySearchText(job.company, address)
-    if (deps.goong && use.goong !== false) {
-      const hits = goongPredictionHits(await ask(['company-v1', 'goong', text], () => deps.goong!('autocomplete', { input: text })))
-      const pick = pickCompanyPlace(job.company, address, hits)
-      if (!pick.hit) reason(`goong:${pick.reason}`)
-      if (pick.hit) {
-        const place = goongPlace(await ask(['company-v1', 'goong-detail', pick.hit.id], () => deps.goong!('detail', { place_id: pick.hit!.id })))
-        if (place && validPoint(place)) return { kind: 'exact', lat: place.lat, lng: place.lng, source: `Goong ${pick.hit.id} (company)`, checkedAt: at, address, workLocationId: target.workLocationId,
-          evidence: [`[Tự động] Tìm theo tên công ty trên Goong: ${place.name}`, `Địa chỉ Goong: ${place.address}`, `Địa chỉ trong tin: ${address}`, `Cách chọn: ${pick.reason}`].join('\n') }
-      }
-    }
-    if (deps.google && use.google !== false) {
-      // Ask Google exactly what the detail-page Google button asks (company, full address).
-      const gText = googleSearchText(job.company, address)
-      // 검색 글자가 완전히 같으면 저장된 결과를 다시 쓴다(googleCacheKeys 한 곳).
-      const hits = googlePlaceHits(await ask(googleCacheKeys(job.company, address), () => deps.google!(gText), 'google'))
-      const pick = pickCompanyPlace(job.company, address, hits, { googleSingle: true })
-      if (!pick.hit) {
-        reason(`google:${pick.reason}`)
-        // 이름은 맞는데 번지·공단이 어긋나 따르지 않은 Google 장소는 이름·주소(공개 장소 정보)를 근거에 남긴다 — 판정 기준은 그대로, 원인 확인용.
-        if (pick.reason === 'park_mismatch' || pick.reason === 'street_mismatch') {
-          const named = hits.filter((h) => sameCoreName(job.company, h.name)).slice(0, 3)
-          reason(`google:candidates ${named.map((h) => `${h.name} | ${h.address}`.slice(0, 200)).join(' ; ')}`)
+    // 검색어 차례(Lee 2026-12-06 2단계 B3): 회사 이름(지금까지 그대로 — 저장 결과 재사용) → (가) 찾아갈 곳 이름 → (나) 회사 약칭. 앞에서 찾으면 멈춘다.
+    // 맞춰 볼 이름은 모든 검색어에 같다(회사 이름 + 찾아갈 곳 핵심 이름) — 판정 규칙은 pickCompanyPlace 하나(B4).
+    const place = visitPlaceName(address)
+    const names = [job.company, place].filter(Boolean)
+    const asked = new Set<string>()
+    const queries = [job.company, place, companyShortName(job.company)].filter((q) => {
+      const k = q.trim().toLowerCase()
+      if (!k || asked.has(k)) return false
+      asked.add(k); return true
+    })
+    for (const q of queries) {
+      const text = companySearchText(q, address)
+      if (deps.goong && use.goong !== false) {
+        const hits = goongPredictionHits(await ask(['company-v1', 'goong', text], () => deps.goong!('autocomplete', { input: text })))
+        const pick = pickCompanyPlace(names, address, hits)
+        if (!pick.hit) reason(`goong:${pick.reason}`)
+        if (pick.hit) {
+          const place = goongPlace(await ask(['company-v1', 'goong-detail', pick.hit.id], () => deps.goong!('detail', { place_id: pick.hit!.id })))
+          if (place && validPoint(place)) return { kind: 'exact', lat: place.lat, lng: place.lng, source: `Goong ${pick.hit.id} (company)`, checkedAt: at, address, workLocationId: target.workLocationId,
+            evidence: [`[Tự động] Tìm theo tên công ty trên Goong: ${place.name}`, `Địa chỉ Goong: ${place.address}`, `Địa chỉ trong tin: ${address}`, `Tên tìm: ${q}`, `Cách chọn: ${pick.reason}`].join('\n') }
         }
       }
-      const hit = pick.hit ? hits.find((h) => h.id === pick.hit!.id) : null
-      if (hit) {
-        // Lee 2026-11-23: Google이 찾은 회사·사업장 위치는 의심·추가 검증 없이 확정 좌표. 원래 성 밖(동명 다른 회사)은 resolveMain의 기존 검사가 거른다.
-        if (validPoint(hit)) return { kind: 'exact', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (company)`, checkedAt: at, address, resolvedAddress: hit.address, workLocationId: target.workLocationId,
-          evidence: [`[Tự động] Tìm theo tên công ty trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, `Cách chọn: ${pick.reason}`, 'Google: place location (same query as Google button)'].join('\n') }
-        reason('google:invalid_point')
+      if (deps.google && use.google !== false) {
+        // 첫 검색어는 상세 Google 버튼과 같은 말(회사 이름, 원문 주소 전체). 검색 글자가 완전히 같으면 저장된 결과를 다시 쓴다(googleCacheKeys 한 곳).
+        const gText = googleSearchText(q, address)
+        const hits = googlePlaceHits(await ask(googleCacheKeys(q, address), () => deps.google!(gText), 'google'))
+        const pick = pickCompanyPlace(names, address, hits, { googleSingle: true })
+        if (!pick.hit) {
+          reason(`google:${pick.reason}`)
+          // 따르지 않은 Google 후보(공개 장소 이름·주소·좌표)를 근거에 남긴다 — 판정 기준은 그대로, 원인 확인용(2단계 B6 기록 항목).
+          if (hits.length) reason(`google:candidates ${hits.slice(0, 3).map((h) => `${h.name} | ${h.address} | ${validPoint(h) ? `${h.lat.toFixed(5)},${h.lng.toFixed(5)}` : '-'}`.slice(0, 200)).join(' ; ')}`)
+        }
+        const hit = pick.hit ? hits.find((h) => h.id === pick.hit!.id) : null
+        if (hit) {
+          // Lee 2026-11-23: Google이 찾은 회사·사업장 위치는 의심·추가 검증 없이 확정 좌표. 원래 성 밖(동명 다른 회사)은 resolveMain의 기존 검사가 거른다.
+          if (validPoint(hit)) return { kind: 'exact', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (company)`, checkedAt: at, address, resolvedAddress: hit.address, workLocationId: target.workLocationId,
+            evidence: [`[Tự động] Tìm theo tên công ty trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, `Tên tìm: ${q}`, `Cách chọn: ${pick.reason}`, 'Google: place location'].join('\n') }
+          reason('google:invalid_point')
+        }
       }
     }
   }

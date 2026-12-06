@@ -11,15 +11,22 @@ import { findIndustrialPark, foldText } from './industrialPark'
 import { NAME_HEAD_WORDS } from './shopKinds'
 
 /** 이름 앞뒤 수식어를 뺀 핵심 이름(띄어쓰기 없이). "JoyThai - Thai Cuisine & Hotpot" → "joythai". */
-export function coreName(name: string, { keepShopHead = false } = {}): string {
+export function coreName(name: string, opts: { keepShopHead?: boolean } = {}): string {
+  return coreWords(name, opts).join('')
+}
+/** 회사 약칭(Lee 2026-12-06 2단계 B3 (나)): 법인 형태 낱말·나라 이름을 뗀 핵심 낱말 그대로("CÔNG TY TNHH LF LOGISTICS (VIỆT NAM)" → "lf logistics").
+ *  coreName과 같은 낱말(띄어 쓴 꼴) — 검색어로 쓴다. 판정은 여전히 sameCoreName 한 곳. */
+export function companyShortName(name: string): string {
+  return coreWords(name).join(' ')
+}
+function coreWords(name: string, { keepShopHead = false } = {}): string[] {
   const head = String(name ?? '').split(/\s[-–|]\s|[|(]/)[0] ?? ''
   // 업종 머리말(여러 낱말)은 이름의 핵심이 아니다: "SIÊU THỊ ĐIỆN MÁY MEDIAMART" ↔ "Mediamart Bắc Ninh", "BAR NEW PHOENIX" ↔ "New Phoenix Club"(#560).
   // 낱말 하나씩 빼면(예: 'trang') 사람 이름까지 지워지므로 낱말 묶음으로만 뺀다.
   // 'Việt Nam'(나라 이름)은 빼되, 따로 쓰인 'Việt'·'Nam'은 이름의 일부다("Đại Tân Việt" ≠ "Đại Tân", #560) — 공용 낱말 목록(companyTokens)이
   // 둘을 늘 빼므로 여기서만 지켜 둔다. 'Thanh'도 같다('một thành viên'만 회사 형태 낱말, 'Thanh Phệ'는 이름 — 2026-11-11).
   const bare = ` ${normalizePlaceText(head)} `.replace(GENERIC_HEAD, ' ').replace(/\s+/g, ' ').replace(keepShopHead ? /^$/ : SHOP_HEAD, ' ').replace(/ (?:viet nam|vietnam) /g, ' ').replace(/ (?:mot )?thanh vien(?= )/g, ' ').replace(/ (viet|nam|thanh)(?= )/g, ' $1x')
-  const tokens = companyTokens(bare).map((t) => t.replace(/^(viet|nam|thanh)x$/, '$1')).filter((t) => !CORE_IGNORED.has(t))
-  return tokens.join('')
+  return companyTokens(bare).map((t) => t.replace(/^(viet|nam|thanh)x$/, '$1')).filter((t) => !CORE_IGNORED.has(t))
 }
 // 업종 일반어·지역 이름(이름의 '핵심'이 아님). 너무 많이 빼면 다른 회사와 같아지므로 짧게 둔다.
 const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|dien tu|khach san|thuong hieu|bar|thanh pho)(?= )/g
@@ -82,8 +89,10 @@ function numberedStreet(address: string): string {
 /** 핵심 이름이 같은 후보 1곳. 여럿이면 원문 거리 이름이 주소에 있는 것만 남겨 1곳일 때만.
  *  다른 지점·다른 회사를 잘못 확정하지 않게(#560, Lee "잘못된 위치 확정은 0건"): 원문이 번지 주소인데 후보 주소에 그 거리가 없거나,
  *  원문 공단과 후보 주소의 공단이 다르면 고르지 않는다(보류). */
-export function pickCompanyPlace(company: string, address: string, hits: PlaceHit[], { googleSingle = false }: { googleSingle?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
-  const named = hits.filter((h) => h.id && sameCoreName(company, h.name))
+// names: 맞춰 볼 이름 — 회사 이름과 찾아갈 곳 핵심 이름(Lee 2026-12-06 2단계 B4: 검색어마다 판정을 따로 두지 않고 맞춰 볼 이름만 함께 넣는다).
+export function pickCompanyPlace(names: string | string[], address: string, hits: PlaceHit[], { googleSingle = false }: { googleSingle?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
+  const list = (Array.isArray(names) ? names : [names]).filter((n) => String(n ?? '').trim())
+  const named = hits.filter((h) => h.id && list.some((n) => sameCoreName(n, h.name)))
   // Lee 2026-11-23: Google이 찾은 회사·사업장은 추가 검증 없이 채택 — 같은 이름이 1곳이면 번지·공단 일치로 다시 거르지 않는다(원래 성 안은 resolveMain이 본다).
   // 같은 이름이 여럿일 때만 아래 거리·번지·공단 좁히기를 쓴다('같은 이름 1곳' 조건). VietMap·Goong 등 다른 공급자는 예전 판정 그대로(#560·#616).
   if (googleSingle && named.length === 1) return { hit: named[0]!, reason: 'single_core_name' }

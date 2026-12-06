@@ -31,7 +31,14 @@ console.log('locationPrecheck: findable verdicts and real resolver cases passed'
 const netco = 'NETCO POST TUYỂN DỤNG TÀI XẾ – BẮC NINH\nThu nhập: 13 – 15 triệu/tháng\n📍 Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh'
 assert(precheckJob({ company: 'NETCO', location: 'Bắc Ninh', source_text: netco })?.location === 'Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh, Bắc Ninh', 'source text address read for precheck')
 assert(precheckJob({ company: 'NETCO', location: '', source_text: netco })?.targets[0].address === 'Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh', 'read address becomes the checked target')
-assert(precheckJob({ company: 'A', location: 'Bắc Ninh', addresses: ['KCN Quế Võ, Bắc Ninh'], source_text: netco })?.location === 'Bắc Ninh', 'site address field wins; source text not read')
+// 11-07 '사이트 칸 먼저' 폐기(Lee 2026-12-06): 본문 근무지 이름표 줄이 사이트 칸과 다른 곳이면 칸 그대로(이름표 없는 줄은 칸을 바꾸지 않음)
+assert(precheckJob({ company: 'A', location: 'Bắc Ninh', addresses: ['KCN Quế Võ, Bắc Ninh'], source_text: netco })?.targets[0].address === 'KCN Quế Võ, Bắc Ninh', 'site row kept when body names another place')
+// 같은 곳을 빠짐없이 적은 본문 근무지 줄이 있으면 그 줄(2026-12-05 LF: 사이트 칸이 창고 이름 'Maersk'를 빠뜨림, 연락처 칸 끝 본사 주소는 아님)
+{
+  const lf = '* Địa điểm làm việc: Kho Maersk, Mappletree, Đường Số 6, KCN VSIP, Phù Chẩn, Thành phố Từ Sơn, Bắc Ninh\nThông tin liên hệ Tên liên hệ: Bộ phận Nhân sự 0900000000 Lô số 18 L1-2, Đường số 3, KCN VSIP II, Bình Dương'
+  const j = precheckJob({ company: 'CÔNG TY TNHH LF LOGISTICS (VIỆT NAM)', location: 'Kho Mappletree, Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', addresses: ['Kho Mappletree, Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh'], source_text: lf })!
+  assert(j.targets.length === 1 && j.targets[0].address === 'Kho Maersk, Mappletree, Đường Số 6, KCN VSIP, Phù Chẩn, Thành phố Từ Sơn, Bắc Ninh', 'fuller body workplace line replaces site row')
+}
 assert(precheckLocationText({ location: 'Bắc Ninh', source_text: 'Cần tuyển phục vụ' }) === 'Bắc Ninh', 'no address in text → region only')
 
 // 2026-11-07 회사 이름 규정: 사이트 칸 → 원문 → 포스터. 페이스북 기본값은 이름이 아님

@@ -72,11 +72,13 @@ for (const msg of ['quota_exhausted', 'upstream_failed_429']) {
 {
   store.clear(); asked = 0
   const first = precheckVerdict(await resolveAutoLocation(job1, deps(async () => ({ places: [] }))))
-  assert(!first.findable && asked === 1, 'first: Google knows nothing')
+  // 2단계(Lee 2026-12-06): 회사 이름으로 못 찾으면 회사 약칭 검색어도 한 번 묻는다(검색어 차례마다 1번, 매장당 최대 3번)
+  const firstAsked = asked
+  assert(!first.findable && firstAsked >= 1 && firstAsked <= 3, 'first: Google knows nothing: ' + firstAsked)
   const again = precheckVerdict(await resolveAutoLocation(job1, deps(async () => hoj)))
-  assert(!again.findable && asked === 1, 'normal run reuses stored negative (no new request)')
+  assert(!again.findable && asked === firstAsked, 'normal run reuses stored negatives (no new request)')
   const fresh = precheckVerdict(await resolveAutoLocation(job1, { ...deps(async () => hoj), refreshGoogle: true }))
-  assert(fresh.findable && asked === 2, 'recheck asks Google again and finds it: ' + JSON.stringify(fresh))
+  assert(fresh.findable && asked === firstAsked + 1, 'recheck asks Google again and finds it with the first query: ' + JSON.stringify(fresh))
   assert(googlePlaceHits(store.get(googleCacheKeys(job1.company, job1.targets[0].address)[0])).length === 1, 'new result stored over the old negative')
   store.clear()
 }
