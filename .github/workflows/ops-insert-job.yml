@@ -4,7 +4,12 @@ name: 운영 - 포스터 공고 등록 (수동 실행)
 # 입구 전환 1단계(Lee 2026-10-28 순서): scripts/ops/jobs/<name>.json(공고 내용)을 입구 함수 ingest_job으로만 등록한다.
 # 직접 local_jobs·job_work_locations에 쓰는 SQL은 받지 않는다. 원문 보존→중복→직업분류→위치→공개 순서와 규칙 트리거를 그대로 거친다.
 # 포스터가 있으면 <name>.png 를 job-images 버킷에 먼저 올린다(R7 OCR 대조 통과 전까지 비공개).
+# Lee 2026-12-06: 공고 파일 병합 뒤 사람이 또 실행 버튼을 누르지 않게 — master에 새 공고 파일(fb-*.json)이 들어오면 같은 입구로 자동 등록한다.
+# 입구가 중복(원문 해시·연락처+회사+원문)을 막으므로 같은 파일을 다시 실행해도 새 공고가 생기지 않는다.
 on:
+  push:
+    branches: [master]
+    paths: ['scripts/ops/jobs/fb-*.json']
   workflow_dispatch:
     inputs:
       name:
@@ -29,31 +34,48 @@ jobs:
       SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
       NAME: ${{ inputs.name }}
       STORAGE_PATH: ${{ inputs.storage_path }}
+      EVENT: ${{ github.event_name }}
     steps:
       - uses: actions/checkout@v4
-      - name: 입력 확인
+        with:
+          fetch-depth: 2
+      - name: 등록 대상 정하기
         run: |
-          echo "$NAME" | grep -Eq '^[a-z0-9-]+$' || { echo "::error::name 형식 오류"; exit 1; }
-          test -f "scripts/ops/jobs/$NAME.json" || { echo "::error::scripts/ops/jobs/$NAME.json 없음(SQL 파일 등록은 입구로 바뀜)"; exit 1; }
-          if [ -n "$STORAGE_PATH" ]; then
-            echo "$STORAGE_PATH" | grep -Eq '^[a-z0-9/_.-]+\.png$' || { echo "::error::storage_path 형식 오류"; exit 1; }
-            test -f "scripts/ops/jobs/$NAME.png"
+          if [ "$EVENT" = "push" ]; then
+            git diff --name-only --diff-filter=A HEAD^ HEAD -- 'scripts/ops/jobs/fb-*.json' | sed -E 's#^scripts/ops/jobs/(.*)\.json$#\1#' > /tmp/names.txt
+          else
+            echo "$NAME" > /tmp/names.txt
           fi
-          node scripts/ops/ingest-sql.mjs "scripts/ops/jobs/$NAME.json" "$STORAGE_PATH" > /tmp/ingest.sql
-      - name: 포스터 이미지 업로드 (job-images)
-        if: inputs.storage_path != ''
+          echo "등록 대상:"; cat /tmp/names.txt
+          [ -s /tmp/names.txt ] || { echo "새 공고 파일 없음 — 할 일 없음"; echo "SKIP=1" >> "$GITHUB_ENV"; }
+      - name: 입력 확인·포스터 업로드·입구 등록 (ingest_job)
+        if: env.SKIP != '1'
         run: |
-          code=$(curl -sS -o /tmp/up.txt -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Content-Type: image/png" -H "x-upsert: true" \
-            --data-binary "@scripts/ops/jobs/$NAME.png" \
-            "$SUPABASE_URL/storage/v1/object/job-images/$STORAGE_PATH")
-          echo "upload HTTP $code"; [ "$code" = "200" ] || { cat /tmp/up.txt; exit 1; }
-      - name: PostgreSQL 클라이언트 설치
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-      - name: 입구로 공고 등록 (ingest_job 한 번, 단계별 결과 출력)
-        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -1 -f /tmp/ingest.sql
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          while read -r name; do
+            echo "::group::$name"
+            echo "$name" | grep -Eq '^[a-z0-9-]+$' || { echo "::error::name 형식 오류"; exit 1; }
+            test -f "scripts/ops/jobs/$name.json" || { echo "::error::scripts/ops/jobs/$name.json 없음"; exit 1; }
+            sp="$STORAGE_PATH"
+            if [ "$EVENT" = "push" ]; then sp=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write((j.images&&j.images[0])||"")' "scripts/ops/jobs/$name.json"); fi
+            if [ -n "$sp" ]; then
+              echo "$sp" | grep -Eq '^[a-z0-9/_.-]+\.png$' || { echo "::error::storage_path 형식 오류"; exit 1; }
+              test -f "scripts/ops/jobs/$name.png" || { echo "::error::scripts/ops/jobs/$name.png 없음"; exit 1; }
+            fi
+            node scripts/ops/ingest-sql.mjs "scripts/ops/jobs/$name.json" "$sp" > /tmp/ingest.sql
+            if [ -n "$sp" ]; then
+              code=$(curl -sS -o /tmp/up.txt -w '%{http_code}' -X POST \
+                -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+                -H "Content-Type: image/png" -H "x-upsert: true" \
+                --data-binary "@scripts/ops/jobs/$name.png" \
+                "$SUPABASE_URL/storage/v1/object/job-images/$sp")
+              echo "upload HTTP $code"; [ "$code" = "200" ] || { cat /tmp/up.txt; exit 1; }
+            fi
+            psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -1 -f /tmp/ingest.sql
+            echo "::endgroup::"
+          done < /tmp/names.txt
       - name: OCR 대조 실행 요청
+        if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run job-ocr-check.yml --repo "$GITHUB_REPOSITORY" --ref master || echo "::warning::OCR 실행 요청 실패(30분 주기 실행이 처리함)"
