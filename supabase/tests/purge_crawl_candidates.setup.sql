@@ -2,6 +2,10 @@
 -- 운영 표(research_artifacts)와 같은 칸·같은 (kind, name) 유일 조건. 후보 줄은 가짜 값(연락처·주소는 시험용 글자).
 create table if not exists public.research_artifacts (kind text not null, name text not null, payload jsonb, meta jsonb, unique (kind, name));
 alter table public.research_artifacts add column if not exists payload jsonb, add column if not exists meta jsonb;
+-- 공개 공고 수 전후 비교용(운영과 같은 기준 칸). 공개 1건·숨김 1건 — migration이 수를 바꾸지 않아야 한다.
+create table if not exists public.local_jobs (id bigint);
+alter table public.local_jobs add column if not exists active boolean default true, add column if not exists admin_hidden boolean default false;
+insert into public.local_jobs(id, active, admin_hidden) values (990001, true, false), (990002, true, true);
 create table if not exists public.purge_test_before (kind text, name text, payload jsonb, meta jsonb);
 insert into public.research_artifacts(kind, name, payload, meta) values
   -- 보류함: 상태 여러 개(held·unfound·review·rejected·registered) — 상태와 관계없이 모두 지운다

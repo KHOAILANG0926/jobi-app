@@ -30,4 +30,6 @@ begin
   if (select count(*) from public.research_artifacts where kind = 'crawl-dedup') <> (select count(*) from public.purge_test_names) then raise exception 'FAIL 재실행: 기록 수가 바뀜'; end if;
   if (select count(*) from public.research_artifacts) <> (select count(*) from public.purge_test_names) + (select count(*) from public.purge_test_before) then raise exception 'FAIL 재실행: 전체 줄 수가 바뀜'; end if;
 end $t$;
+do $t$ begin if not exists (select 1 from public.local_jobs where id = 990001 and active and not admin_hidden) then raise exception 'FAIL: 공개 공고가 바뀜'; end if; end $t$;
+delete from public.local_jobs where id in (990001, 990002);
 drop table public.purge_test_before, public.purge_test_names;

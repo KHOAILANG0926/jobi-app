@@ -8,7 +8,7 @@
 -- 파일 하나가 한 트랜잭션 — 남은 줄이 있거나 기록 수가 맞지 않으면 RAISE로 전체 취소.
 do $purge$
 declare
-  before_hold int; before_src int; before_names int; before_dedup int;
+  before_hold int; before_src int; before_names int; before_dedup int; before_public int; after_public int;
   by_status text; inserted int; deleted int; after_hold int; after_src int; after_dedup int;
 begin
   if to_regclass('public.research_artifacts') is null then
@@ -20,10 +20,14 @@ begin
          count(distinct name) filter (where kind in ('location-hold', 'crawl-source')), count(*) filter (where kind = 'crawl-dedup')
     into before_hold, before_src, before_names, before_dedup
     from public.research_artifacts;
+  -- 공개 공고 수(건드리지 않음 확인용, read-crawl-candidate-counts와 같은 기준: active이고 숨김 아님)
+  if to_regclass('public.local_jobs') is not null then
+    execute 'select count(*) from public.local_jobs where active is true and admin_hidden is not true' into before_public;
+  end if;
   select coalesce(string_agg(s || '=' || n, ', ' order by s), '없음') into by_status
     from (select coalesce(meta->>'status', '(없음)') s, count(*) n from public.research_artifacts where kind = 'location-hold' group by 1) t;
-  raise notice 'purge_crawl_candidates 삭제 전: location-hold=% (상태별 %), crawl-source=%, 서로 다른 열쇠=%, crawl-dedup=%',
-    before_hold, by_status, before_src, before_names, before_dedup;
+  raise notice 'purge_crawl_candidates 삭제 전: location-hold=% (상태별 %), crawl-source=%, 서로 다른 열쇠=%, crawl-dedup=%, 공개 공고=%',
+    before_hold, by_status, before_src, before_names, before_dedup, before_public;
 
   -- 중복 확인용 기록: 열쇠(줄 이름)마다 한 줄. 원문 해시는 수집기의 _text_hash와 같은 계산(원문 글자 UTF-8의 sha256).
   insert into public.research_artifacts(kind, name, payload, meta)
@@ -57,8 +61,14 @@ begin
   select count(*) filter (where kind = 'location-hold'), count(*) filter (where kind = 'crawl-source'), count(*) filter (where kind = 'crawl-dedup')
     into after_hold, after_src, after_dedup
     from public.research_artifacts;
-  raise notice 'purge_crawl_candidates 삭제 후: 지운 줄=%, location-hold=%, crawl-source=%, crawl-dedup=% (새로 남긴 기록 %)',
-    deleted, after_hold, after_src, after_dedup, inserted;
+  if to_regclass('public.local_jobs') is not null then
+    execute 'select count(*) from public.local_jobs where active is true and admin_hidden is not true' into after_public;
+  end if;
+  raise notice 'purge_crawl_candidates 삭제 후: 지운 줄=%, location-hold=%, crawl-source=%, crawl-dedup=% (새로 남긴 기록 %), 공개 공고=%',
+    deleted, after_hold, after_src, after_dedup, inserted, after_public;
+  if before_public is distinct from after_public then
+    raise exception 'purge_crawl_candidates: 공개 공고 수가 바뀜(% → %)', before_public, after_public;
+  end if;
 
   if after_hold <> 0 or after_src <> 0 then
     raise exception 'purge_crawl_candidates: 후보 줄이 남음(location-hold=%, crawl-source=%)', after_hold, after_src;
