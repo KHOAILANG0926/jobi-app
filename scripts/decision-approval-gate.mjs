@@ -139,6 +139,48 @@ const checkersFromDisk = () => {
   if (diskCheckers === undefined) { try { diskCheckers = requiredCheckerPaths(readFileSyncNode(new URL('../.github/workflows/app-screen-check.yml', import.meta.url), 'utf8')) } catch { diskCheckers = null } }
   return diskCheckers
 }
+// 통제 구조 C 보완(대표 2026-12-07 "줄을 삭제하지 않고 우회 조건을 추가하여 검사 기준을 약화하는 경우"): 기존 줄을 그대로 두고 줄만 더해 기존 검사를 비켜 가는 모양.
+//  ① 기존 검사 줄을 새 조건·반복·try 블록으로 감쌈(추가한 여는 줄과 닫는 줄 사이에 기존 줄이 있음)
+//  ② 건너뛰기(continue·break·return·.skip(·if(…)return)를 넣었는데 같은 블록 안에서 그 뒤에 기존 줄이 이어짐(새로 만든 함수·블록 안의 return은 아님)
+//  ③ 실패 목록 비우기(failures·errors·problems·issues·missing·lost = []·.length = 0·splice·pop·shift — 새 선언 const x = [] 제외)·같은 실패 목록을 filter로 다시 담기
+//  ④ 실패를 성공으로 끝내기(process.exit(0)·process.exitCode = 0)
+//  정상 강화(새 확인 줄·새 블록·새 함수가 모두 추가 줄로만 이루어짐)는 해당 없음. 정답 시험(B)의 skipLines는 그대로 둔다.
+const braceDelta = (line) => (line.match(/[{(\[]/g)?.length ?? 0) - (line.match(/[})\]]/g)?.length ?? 0)
+const isCloserOnly = (code) => /^[\s})\];,]*$/.test(code)
+const RESULT_LIST = '(?:failures|errors|problems|issues|missing|lost|fails|bad)'
+const SKIP_STMT = /\bcontinue\b|\bbreak\b|\.skip\s*\(|\bif\s*\(.*\)\s*return\b|^\s*return\b\s*;?\s*$/
+export function checkerBypass(patch = '') {
+  const reasons = []
+  for (const hunk of String(patch).split(/\n(?=@@ )/)) {
+    const lines = hunk.split('\n').filter((l) => !/^@@ /.test(l) && !/^(?:\+\+\+|---) /.test(l))
+    lines.forEach((l, i) => {
+      if (!l.startsWith('+')) return
+      const code = l.slice(1)
+      if (/^\s*(?:\/\/|\*|\/\*)/.test(code)) return
+      if (/process\.exit\(\s*0\s*\)|process\.exitCode\s*=\s*0\b/.test(code)) reasons.push(`성공으로 끝내기: ${code.trim()}`)
+      const declares = /\b(?:const|let|var)\b/.test(code)   // 새 목록 선언(const failures = [])은 비우기가 아님
+      if (!declares && new RegExp(`\\b${RESULT_LIST}\\s*(?:=\\s*\\[\\s*\\]|\\.length\\s*=\\s*0|\\.(?:splice|pop|shift)\\s*\\()`).test(code)) reasons.push(`실패 목록 비우기: ${code.trim()}`)
+      const re = code.match(new RegExp(`^\\s*(${RESULT_LIST})\\s*=\\s*(${RESULT_LIST})\\s*\\.filter\\s*\\(`))
+      if (re && re[1] === re[2]) reasons.push(`같은 실패 목록을 filter로 다시 담기: ${code.trim()}`)
+      const opens = /\{\s*$/.test(code) && braceDelta(code) > 0
+      const skips = SKIP_STMT.test(code)
+      if (!opens && !skips) return
+      // 이 줄 뒤를 따라가며, 같은 블록이 닫히기 전에 기존 줄(문맥 줄)이 나오는지 본다.
+      let depth = opens ? braceDelta(code) : 0
+      for (let k = i + 1; k < lines.length; k++) {
+        const n = lines[k]
+        if (n.startsWith('-')) continue
+        const body = n.slice(1)
+        if (n.startsWith('+')) { depth += braceDelta(body); if (depth < 0 || (opens && depth <= 0)) break; continue }
+        if (!body.trim()) continue
+        if (isCloserOnly(body)) { depth += braceDelta(body); if (depth < 0) break; continue }
+        reasons.push(opens ? `기존 줄을 새 조건·블록으로 감쌈: ${code.trim()}` : `건너뛰기 뒤에 기존 줄이 이어짐: ${code.trim()}`)
+        break
+      }
+    })
+  }
+  return reasons
+}
 export function checkerWeakening(files, checkerPaths) {
   const out = []
   for (const f of files) {
@@ -146,7 +188,7 @@ export function checkerWeakening(files, checkerPaths) {
     const names = [f.filename, f.previous_filename].filter(Boolean)
     if (!names.some((n) => checkerPaths.includes(n))) continue
     if (f.status === 'removed' || f.status === 'renamed') { out.push(f.previous_filename ?? f.filename); continue }
-    if (typeof f.patch !== 'string' || changedOldLines(f.patch).length || skipLines(f.patch).length) out.push(f.filename)
+    if (typeof f.patch !== 'string' || changedOldLines(f.patch).length || checkerBypass(f.patch).length) out.push(f.filename)
   }
   return out
 }
@@ -395,7 +437,7 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
     if (!ok && Number(headAgeMinutes) > RETRY_LIMIT_MINUTES) return { required: true, approved: false, touched, reasons: [`판정 불가(정보 조회 실패가 ${RETRY_LIMIT_MINUTES}분 재확인 뒤에도 계속됨)`], changed: names, leeApproved: false, risk: 'unknown' }
     return { required: true, approved: ok, retry: !ok, touched, reasons: ['정보 조회 실패(자동 재확인)'], changed: names, leeApproved: ok, risk: 'unknown' }
   }
-  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·건너뛰기 추가·삭제)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
+  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·우회 조건 추가·삭제)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
   return { required: true, approved: ok, touched, reasons, changed: names, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || checkerChanged.length || labeled ? 'high' : 'unknown' }
 }
 

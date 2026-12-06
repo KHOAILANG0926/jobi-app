@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { decisionApproval as rawDecisionApproval, requestText, approvedFramePaths, NEEDS_LEE_LABEL, GATE_CODE, requiredCheckerPaths } from './decision-approval-gate.mjs'
+import { decisionApproval as rawDecisionApproval, requestText, approvedFramePaths, NEEDS_LEE_LABEL, GATE_CODE, requiredCheckerPaths, checkerBypass } from './decision-approval-gate.mjs'
 import { readFileSync } from 'node:fs'
 // 기존 시험은 승인 흐름만 본다 — 고위험 4대 보고(⑧) 강제는 Lee 2026-11-21 폐지: 본문은 판정에 쓰이지 않는다(옛 본문을 넣어도 같은 결과).
 const GOOD_BODY = ['## 고위험 4대 보고', '- 무엇을 바꾸나: 시험용 변경 내용', '- 왜 필요한가: 시험용 이유 설명', '- 승인 시 남는 위험: 시험용 남는 위험', '- 미승인 시 영향: 시험용 영향 설명', '- 검증: https://github.com/KHOAILANG0926/jobi-app/actions/runs/1', ''].join('\n')
@@ -679,7 +679,7 @@ console.log('decision-approval-gate: #1004 승인 안내 링크·멘션 시험 �
   const r1 = judge([{ filename: 'scripts/ops/real-jobs-area-check.mjs', status: 'modified', patch: real }])
   assert.equal(r1.approved, false, '#1444 검사기 약화는 자동 병합 안 됨'); assert.ok(r1.reasons.some((x) => x.includes('필수 검사기 기준 변경')), '사유 표시')
   // 건너뛰기 줄만 추가해도 기준 변경
-  assert.equal(judge([{ filename: 'scripts/ops/app-smoke.mjs', status: 'modified', patch: '@@ -10,2 +10,3 @@\n for (const p of pages) {\n+  if (p.id === 1) continue\n' }]).approved, false, '건너뛰기 추가 = 기준 변경')
+  assert.equal(judge([{ filename: 'scripts/ops/app-smoke.mjs', status: 'modified', patch: '@@ -10,2 +10,3 @@\n for (const p of pages) {\n+  if (p.id === 1) continue\n   await check(p)\n' }]).approved, false, '건너뛰기 추가 = 기준 변경')
   // 검사기 삭제·이름 바꿈 = 기준 변경
   assert.equal(judge([{ filename: 'scripts/ops/real-jobs-area-check.mjs', status: 'removed', patch: '' }]).approved, false, '검사기 삭제')
   assert.equal(judge([{ filename: 'scripts/ops/x-renamed.mjs', previous_filename: 'scripts/ops/real-jobs-area-check.mjs', status: 'renamed', patch: '' }]).approved, false, '검사기 이름 바꿈')
@@ -688,5 +688,20 @@ console.log('decision-approval-gate: #1004 승인 안내 링크·멘션 시험 �
   assert.equal(judge([{ filename: 'scripts/ops/new-check.mjs', status: 'added', patch: '@@ -0,0 +1 @@\n+console.log(1)\n' }]).approved, true, '새 검사기는 자동')
   assert.equal(judge([{ filename: 'scripts/ops/jobs/fb-x-20261206.json', status: 'added', patch: '@@ -0,0 +1 @@\n+{}\n' }]).approved, true, '검사기가 아닌 파일은 대상 아님')
   assert.equal(judge([{ filename: 'src/lib/jobDetailSections.ts', status: 'modified', patch: '@@ -1,2 +1,2 @@\n-a\n+b\n' }]).approved, true, '일반 코드 수정은 이 규칙 대상 아님(정답 시험 쪽이 봄)')
-  console.log('통제 구조 C(필수 검사기 기준 변경): 9/9 passed')
+  // 보완(대표 2026-12-07): 기존 줄을 지우지 않고 우회 조건만 더한 약화도 대표 승인
+  const area = 'scripts/ops/real-jobs-area-check.mjs'
+  const mod = (patch) => judge([{ filename: area, status: 'modified', patch }]).approved
+  assert.equal(mod('@@ -70,4 +70,6 @@\n     for (const f of o.facts) {\n+      if (process.env.SKIP_AREA !== "1") {\n       const found = classify(areaText, f)\n       if (!found.length) failures.push(`✗ ${f.evidence}`)\n+      }\n     }\n'), false, '기존 검사 줄을 새 조건으로 감쌈(줄 삭제 없음)')
+  assert.equal(mod('@@ -70,3 +70,4 @@\n     for (const f of o.facts) {\n+      if (/\\d{8}/.test(f.evidence)) continue\n       const found = classify(areaText, f)\n'), false, '건너뛰기 뒤에 기존 검사가 이어짐')
+  assert.equal(mod('@@ -90,2 +90,3 @@\n   }\n+  failures.length = 0\n   if (failures.length) process.exit(1)\n'), false, '실패 목록 비우기')
+  assert.equal(mod('@@ -88,2 +88,3 @@\n   }\n+  failures = failures.filter((x) => !x.includes("KDA"))\n   if (failures.length) process.exit(1)\n'), false, '실패 목록을 filter로 다시 담기')
+  assert.equal(mod('@@ -91,2 +91,3 @@\n   if (failures.length) process.exit(1)\n+  process.exitCode = 0\n'), false, '실패를 성공으로 끝내기')
+  assert.equal(mod('@@ -70,3 +70,5 @@\n     for (const f of o.facts) {\n+      try {\n       const found = classify(areaText, f)\n+      } catch { /* 넘어감 */ }\n'), false, 'try로 감싸 실패 삼키기')
+  // 정상 강화는 자동
+  assert.equal(mod('@@ -72,2 +72,5 @@\n       if (!found.length) failures.push(`x`)\n+      if (found.length > 1) {\n+        failures.push(`✗ 두 영역에 중복: ${f.evidence}`)\n+      }\n     }\n'), true, '새 확인 블록(모두 추가 줄)은 자동')
+  assert.equal(mod('@@ -20,2 +20,8 @@\n const norm = (s) => s.trim()\n+function sameArea(a, b) {\n+  if (!a || !b) return false\n+  if (a === b) return true\n+  return norm(a) === norm(b)\n+}\n+\n const SECTIONS = [\n'), true, '새 함수 안의 return은 자동')
+  assert.equal(mod('@@ -70,3 +70,4 @@\n     for (const f of o.facts) {\n       const found = classify(areaText, f)\n+      if (!found.length) continue\n     }\n'), true, '블록 끝의 continue(뒤에 기존 줄 없음)는 자동')
+  // 함수 단위 확인
+  assert.deepEqual(checkerBypass('@@ -1,2 +1,3 @@\n a()\n+b()\n c()\n'), [], '일반 추가 줄은 우회 아님')
+  console.log('통제 구조 C(필수 검사기 기준 변경·우회 조건 추가): 19/19 passed')
 }
