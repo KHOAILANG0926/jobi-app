@@ -52,7 +52,7 @@
     },
     {
       "path": "supabase/migrations/20261206120000_purge_crawl_candidates.sql",
-      "sha256": "61cd0d28c22ba7e17002518931d75e0343524e2ef0d7ac677678f409681ec279",
+      "sha256": "b76e7328551c01cf2275e2c1c7beefbc38d5338d5312a86d1fc0532a80d65295",
       "approvedBy": "Lee",
       "approvedAt": "2026-12-06",
       "approval": "Lee 2026-12-06 chat [대표 결정 2026-12-06 — 크롤링 후보 공고 전체 삭제]: '크롤링으로 수집했지만 등록·공개되지 않은 후보 공고 전체(LF Logistics 포함 39건 및 위치 보류함 항목 전체)' 삭제, '같은 공고를 다시 수집하지 않도록 하는 중복 확인용 기록(원문 주소·content_hash 등)만 남긴다', '운영 DB 삭제에 기존 승인 절차가 있으면 따른다. 이 지시가 대표 결정이다.' Follow-up answers the same day: one-time deletion only (rules unchanged), dedup records kept but not read by the crawler. This record takes effect only through Lee's GitHub Approve of the PR that adds it.",
