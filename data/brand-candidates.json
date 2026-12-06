@@ -1937,6 +1937,1730 @@
     "addressesFound": 3,
     "locator": "https://play.google.com/store/apps/details?id=vn.tiki.app.tikiandroid"
    }
+  },
+  {
+   "slug": "4men",
+   "name": "4MEN",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "4MEN",
+    "4men",
+    "4 men"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "4men.com.vn"
+   ]
+  },
+  {
+   "slug": "al-frescos",
+   "name": "Al Fresco's",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Al Fresco's",
+    "al fresco",
+    "alfrescos"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "an-cuong",
+   "name": "An Cường",
+   "industry": "furniture",
+   "category": "retail",
+   "aliases": [
+    "An Cường",
+    "Gỗ An Cường",
+    "An Cuong Wood",
+    "an cuong",
+    "gỗ an cường"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "ancuong.com"
+   ]
+  },
+  {
+   "slug": "an-phong",
+   "name": "An Phong",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "An Phong",
+    "anphong"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "ananas",
+   "name": "Ananas",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Ananas",
+    "ananas vn"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "ananas.vn"
+   ]
+  },
+  {
+   "slug": "arabica",
+   "name": "% Arabica",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "% Arabica",
+    "% Arabica Việt Nam",
+    "arabica",
+    "%arabica"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "arabica.com"
+   ]
+  },
+  {
+   "slug": "aristino",
+   "name": "Aristino",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Aristino",
+    "aristino"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "aristino.com"
+   ]
+  },
+  {
+   "slug": "ashima",
+   "name": "Ashima",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Ashima",
+    "Ashima (lẩu nấm)",
+    "ashima forest"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "bad-rabbit",
+   "name": "Bad Rabbit",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Bad Rabbit",
+    "badrabbit"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "banh-mi-huynh-hoa",
+   "name": "Bánh mì Huynh Hoa",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "Bánh mì Huynh Hoa",
+    "Huynh Hoa",
+    "huynh hoa"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "banh-mi-nhu-lan",
+   "name": "Bánh mì Như Lan",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "Bánh mì Như Lan",
+    "Nhu Lan Bakery",
+    "nhu lan"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "bhd-star",
+   "name": "BHD Star",
+   "industry": "cinema",
+   "category": "delivery",
+   "aliases": [
+    "BHD Star",
+    "bhd"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "bitis",
+   "name": "Biti's",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Biti's",
+    "bitis"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "bitis.com.vn"
+   ]
+  },
+  {
+   "slug": "cellphones",
+   "name": "CellphoneS",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "CellphoneS",
+    "cellphones"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "cellphones.com.vn"
+   ]
+  },
+  {
+   "slug": "cgv",
+   "name": "CGV Vietnam",
+   "industry": "cinema",
+   "category": "delivery",
+   "aliases": [
+    "CGV Vietnam",
+    "CGV Việt Nam",
+    "CGV",
+    "cgv cinemas"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "cgv.vn"
+   ]
+  },
+  {
+   "slug": "coolmate",
+   "name": "Coolmate",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Coolmate",
+    "coolmate"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "coolmate.me"
+   ]
+  },
+  {
+   "slug": "couple-tx",
+   "name": "Couple TX",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Couple TX",
+    "couple tx"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "crystal-jade",
+   "name": "Crystal Jade",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Crystal Jade",
+    "Crystal Jade Việt Nam",
+    "crystal jade"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "degrey",
+   "name": "DEGREY",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "DEGREY",
+    "de grey"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "di-dong-viet",
+   "name": "Di Động Việt",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "Di Động Việt",
+    "Di Dong Viet",
+    "didongviet"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "didongviet.vn"
+   ]
+  },
+  {
+   "slug": "dien-may-hc",
+   "name": "Điện máy HC",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "Điện máy HC",
+    "Dien May HC"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "dirtycoins",
+   "name": "Dirty Coins",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Dirty Coins",
+    "dirtycoins"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "dirtycoins.vn"
+   ]
+  },
+  {
+   "slug": "doji",
+   "name": "DOJI",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "DOJI",
+    "DOJI (vàng bạc đá quý)",
+    "doji"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "doji.vn"
+   ]
+  },
+  {
+   "slug": "dookki",
+   "name": "Dookki",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Dookki",
+    "Dookki Việt Nam",
+    "dookki"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "dottie",
+   "name": "Dottie",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Dottie",
+    "dottie"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "elise",
+   "name": "Elise",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Elise",
+    "elise"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "elise.vn"
+   ]
+  },
+  {
+   "slug": "eva-de-eva",
+   "name": "EVA de EVA",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "EVA de EVA",
+    "evadeeva"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "fahasa",
+   "name": "Fahasa",
+   "industry": "books_stationery",
+   "category": "retail",
+   "aliases": [
+    "Fahasa",
+    "Nhà sách Fahasa",
+    "fahasa"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "fahasa.com"
+   ]
+  },
+  {
+   "slug": "floralpunk",
+   "name": "Floralpunk",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Floralpunk",
+    "floralpunk"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "galaxy-cinema",
+   "name": "Galaxy Cinema (Galaxy Studio)",
+   "industry": "cinema",
+   "category": "delivery",
+   "aliases": [
+    "Galaxy Cinema (Galaxy Studio)",
+    "Galaxy Cinema",
+    "Galaxy",
+    "Galaxy Cinex"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "galaxycine.vn"
+   ]
+  },
+  {
+   "slug": "gearvn",
+   "name": "GEARVN",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "GEARVN",
+    "Gear VN",
+    "gearvn"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "gearvn.com"
+   ]
+  },
+  {
+   "slug": "givral",
+   "name": "Givral",
+   "industry": "bakery",
+   "category": "bakery",
+   "aliases": [
+    "Givral",
+    "Givral Bakery",
+    "Sài Gòn Givral",
+    "Saigon Givral"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "guardian",
+   "name": "Guardian",
+   "industry": "pharmacy",
+   "category": "retail",
+   "aliases": [
+    "Guardian",
+    "Guardian Việt Nam"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "hacom",
+   "name": "HACOM",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "HACOM",
+    "Hacom",
+    "Hà Nội Computer"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "hades",
+   "name": "HADES",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "HADES",
+    "Hades Studio"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "haidilao",
+   "name": "Haidilao Vietnam",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Haidilao Vietnam",
+    "Haidilao",
+    "Hai Di Lao",
+    "Hải Để Lao"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "hapro",
+   "name": "Hapro (Tổng công ty Thương mại Hà Nội)",
+   "industry": "mart",
+   "category": "retail",
+   "aliases": [
+    "Hapro (Tổng công ty Thương mại Hà Nội)",
+    "Hapro",
+    "Haprofood",
+    "Hapromart"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "hasaki",
+   "name": "Hasaki",
+   "industry": "cosmetics",
+   "category": "retail",
+   "aliases": [
+    "Hasaki",
+    "Hasaki Beauty"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "highway-menswear",
+   "name": "Highway Menswear",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Highway Menswear",
+    "Highway"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "hoang-ha-mobile",
+   "name": "Hoàng Hà Mobile",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "Hoàng Hà Mobile",
+    "Hoang Ha Mobile",
+    "HHM"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "hoanghamobile.com"
+   ]
+  },
+  {
+   "slug": "hutong",
+   "name": "Hutong",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Hutong",
+    "Hutong Lẩu Hot Pot"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "icool",
+   "name": "iCool",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "iCool"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "index-living-mall",
+   "name": "Index Living Mall Vietnam",
+   "industry": "furniture",
+   "category": "retail",
+   "aliases": [
+    "Index Living Mall Vietnam",
+    "Index Living Mall",
+    "Index Living"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "indexlivingmall.com"
+   ]
+  },
+  {
+   "slug": "innisfree",
+   "name": "Innisfree Vietnam",
+   "industry": "cosmetics",
+   "category": "retail",
+   "aliases": [
+    "Innisfree Vietnam",
+    "Innisfree"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "innisfree.com"
+   ]
+  },
+  {
+   "slug": "isushi",
+   "name": "iSushi",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "iSushi",
+    "i Sushi"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "juno",
+   "name": "Juno",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Juno",
+    "Giày Juno"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "jysk",
+   "name": "JYSK Vietnam",
+   "industry": "furniture",
+   "category": "retail",
+   "aliases": [
+    "JYSK Vietnam",
+    "JYSK"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "kids-plaza",
+   "name": "KidsPlaza",
+   "industry": "baby_products",
+   "category": "retail",
+   "aliases": [
+    "KidsPlaza",
+    "Kids Plaza"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "king-bbq",
+   "name": "King BBQ",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "King BBQ",
+    "King BBQ Buffet"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "kingfoodmart",
+   "name": "KingFoodMart",
+   "industry": "convenience",
+   "category": "convenience",
+   "aliases": [
+    "KingFoodMart",
+    "King Food Mart"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "lamer",
+   "name": "Lamer Fashion",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Lamer Fashion",
+    "Lamer"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "lau-phan",
+   "name": "Lẩu Phan",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Lẩu Phan",
+    "Lau Phan",
+    "Phan Lẩu Các Món"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "levents",
+   "name": "LEVENTS",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "LEVENTS",
+    "Levents"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "lotte-cinema",
+   "name": "Lotte Cinema Vietnam",
+   "industry": "cinema",
+   "category": "delivery",
+   "aliases": [
+    "Lotte Cinema Vietnam",
+    "Lotte Cinema",
+    "Công ty TNHH Lotte Cinema Việt Nam"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "marc-fashion",
+   "name": "MARC Fashion",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "MARC Fashion",
+    "Marc Fashion",
+    "MARC",
+    "Marc"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "marc.com.vn"
+   ]
+  },
+  {
+   "slug": "marukame-udon",
+   "name": "Marukame Udon (Marugame Seimen) Vietnam",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Marukame Udon (Marugame Seimen) Vietnam",
+    "Marukame Udon",
+    "Marugame Udon"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "medicare",
+   "name": "Medicare",
+   "industry": "pharmacy",
+   "category": "retail",
+   "aliases": [
+    "Medicare",
+    "Nhà thuốc Medicare",
+    "Medicare Pharmacy",
+    "medicare"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "muji",
+   "name": "MUJI Retail (Vietnam)",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "MUJI Retail (Vietnam)",
+    "MUJI Việt Nam",
+    "MUJI Vietnam",
+    "MUJI"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "muji.com.vn"
+   ]
+  },
+  {
+   "slug": "nha-xinh",
+   "name": "Nhà Xinh",
+   "industry": "furniture",
+   "category": "retail",
+   "aliases": [
+    "Nhà Xinh",
+    "Nha Xinh Furniture",
+    "Nha Xinh",
+    "AA Corporation Nhà Xinh"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "nhaxinh.com"
+   ]
+  },
+  {
+   "slug": "ninomaxx",
+   "name": "Ninomaxx",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Ninomaxx",
+    "NINOMAXX",
+    "Nino Maxx"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "ong-bau",
+   "name": "Cà phê Ông Bầu (Nutifood)",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Cà phê Ông Bầu (Nutifood)",
+    "Cà phê Ông Bầu",
+    "Ong Bau Coffee",
+    "Ông Bầu",
+    "Cafe Ông Bầu"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "cafeongbau.com"
+   ]
+  },
+  {
+   "slug": "owen",
+   "name": "OWEN (Công ty CP Thời trang Kowil Việt Nam)",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "OWEN",
+    "Owen Fashion",
+    "Kowil"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "owen.vn"
+   ]
+  },
+  {
+   "slug": "owndays",
+   "name": "OWNDAYS Vietnam",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "OWNDAYS Vietnam",
+    "OWNDAYS",
+    "Owndays",
+    "OWNDAYS Mắt kính"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "owndays.com"
+   ]
+  },
+  {
+   "slug": "pasteur-street",
+   "name": "Pasteur Street Brewing Company",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Pasteur Street Brewing Company",
+    "Pasteur Street Craft Beer"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "pasteurstreet.com"
+   ]
+  },
+  {
+   "slug": "pet-mart",
+   "name": "Pet Mart Vietnam",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Pet Mart Vietnam",
+    "Pet Mart",
+    "PetMart"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "petrolimex",
+   "name": "Tập đoàn Xăng dầu Việt Nam (Petrolimex)",
+   "industry": "auto_service",
+   "category": "delivery",
+   "aliases": [
+    "Tập đoàn Xăng dầu Việt Nam (Petrolimex)",
+    "Petrolimex",
+    "PLX"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "petrolimex.com.vn"
+   ]
+  },
+  {
+   "slug": "pho-thin",
+   "name": "Phở Thìn 13 Lò Đúc",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Phở Thìn 13 Lò Đúc",
+    "Pho Thin 13 Lo Duc",
+    "Phở Thìn Lò Đúc"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "phong-vu",
+   "name": "Phong Vũ",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "Phong Vũ",
+    "Phong Vu",
+    "Phong Vũ Computer"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "phongvu.vn"
+   ]
+  },
+  {
+   "slug": "phu-quy",
+   "name": "Phú Quý",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Phú Quý",
+    "Vàng Phú Quý",
+    "Phu Quy Gold",
+    "phu quy"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "pnj",
+   "name": "Công ty CP Vàng bạc Đá quý Phú Nhuận (PNJ)",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "PNJ",
+    "Phu Nhuan Jewelry (PNJ)",
+    "Phú Nhuận Jewelry"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "pnj.com.vn"
+   ]
+  },
+  {
+   "slug": "pvoil",
+   "name": "PVOIL (Tổng Công ty Dầu Việt Nam)",
+   "industry": "auto_service",
+   "category": "delivery",
+   "aliases": [
+    "PVOIL (Tổng Công ty Dầu Việt Nam)",
+    "PVOIL",
+    "PVOIL Vietnam Oil Corporation",
+    "PV Oil"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "pvoil.com.vn"
+   ]
+  },
+  {
+   "slug": "vina-giay",
+   "name": "Vina Giầy",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Vina Giầy",
+    "Vina Giay",
+    "Vina Giày",
+    "Vina-Giày",
+    "Công ty Cổ phần Giầy Việt"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "sushi-hokkaido-sachi",
+   "name": "Sushi Hokkaido Sachi",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Sushi Hokkaido Sachi",
+    "Hokkaido Sachi",
+    "Takahiro"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "sushihokkaidosachi.com.vn"
+   ]
+  },
+  {
+   "slug": "sushi-tei",
+   "name": "Sushi Tei Vietnam",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Sushi Tei Vietnam",
+    "Sushi Tei"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "teelab",
+   "name": "Teelab",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Teelab",
+    "Teelab Alter"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "the-gioi-skinfood",
+   "name": "Thế Giới Skinfood",
+   "industry": "cosmetics",
+   "category": "retail",
+   "aliases": [
+    "Thế Giới Skinfood",
+    "The Gioi Skinfood",
+    "Thegioiskinfood"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "tokyo-deli",
+   "name": "Tokyo Deli",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Tokyo Deli",
+    "TokyoDeli"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "torano",
+   "name": "Torano",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Torano"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "vascara",
+   "name": "Vascara",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Vascara"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "viet-tien",
+   "name": "Viet Tien",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Viet Tien",
+    "Việt Tiến",
+    "Vietmax",
+    "Viet Tien Garment"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "vincom-retail",
+   "name": "Vincom Retail",
+   "industry": "department_mall",
+   "category": "retail",
+   "aliases": [
+    "Vincom Retail",
+    "Vincom Center",
+    "Vincom Plaza"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "vincom.com.vn"
+   ]
+  },
+  {
+   "slug": "vuvuzela",
+   "name": "Vuvuzela (Golden Gate)",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Vuvuzela (Golden Gate)",
+    "Vuvuzela"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "watsons",
+   "name": "Watsons Vietnam",
+   "industry": "cosmetics",
+   "category": "retail",
+   "aliases": [
+    "Watsons Vietnam",
+    "Watsons Việt Nam",
+    "Watson"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "watsons.vn"
+   ]
+  },
+  {
+   "slug": "wrap-roll",
+   "name": "Wrap & Roll",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Wrap & Roll",
+    "Wrap and Roll"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "yody",
+   "name": "YODY",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "YODY",
+    "Yody Vietnam"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "yody.vn"
+   ]
+  },
+  {
+   "slug": "milano-coffee",
+   "name": "Milano Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Milano Coffee"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "cheese-coffee",
+   "name": "Cheese Coffee",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Cheese Coffee"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "ding-tea",
+   "name": "Ding Tea",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "Ding Tea"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "30shine",
+   "name": "30Shine",
+   "industry": "beauty_salon",
+   "category": "delivery",
+   "aliases": [
+    "30Shine"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "moyo-hair",
+   "name": "MOYO Hair",
+   "industry": "beauty_salon",
+   "category": "delivery",
+   "aliases": [
+    "MOYO Hair"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "cocolux",
+   "name": "Cocolux",
+   "industry": "cosmetics",
+   "category": "retail",
+   "aliases": [
+    "Cocolux"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "beauty-box",
+   "name": "Beauty Box",
+   "industry": "cosmetics",
+   "category": "retail",
+   "aliases": [
+    "Beauty Box"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "the-face-shop",
+   "name": "The Face Shop",
+   "industry": "cosmetics",
+   "category": "retail",
+   "aliases": [
+    "The Face Shop"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "beta-cinemas",
+   "name": "Beta Cinemas",
+   "industry": "cinema",
+   "category": "delivery",
+   "aliases": [
+    "Beta Cinemas",
+    "Beta Cineplex"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "cinestar",
+   "name": "Cinestar",
+   "industry": "cinema",
+   "category": "delivery",
+   "aliases": [
+    "Cinestar"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "viettel-store",
+   "name": "Viettel Store",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "Viettel Store"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "viettelstore.vn"
+   ]
+  },
+  {
+   "slug": "topzone",
+   "name": "TopZone",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "TopZone"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "dien-may-cho-lon",
+   "name": "Dien May Cho Lon",
+   "industry": "electronics",
+   "category": "retail",
+   "aliases": [
+    "Dien May Cho Lon",
+    "Điện máy Chợ Lớn"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "dienmaycholon.com"
+   ]
+  },
+  {
+   "slug": "california-fitness",
+   "name": "California Fitness & Yoga",
+   "industry": "fitness_sports",
+   "category": "delivery",
+   "aliases": [
+    "California Fitness & Yoga",
+    "CFY"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "waystation",
+   "name": "Waystation",
+   "industry": "fitness_sports",
+   "category": "delivery",
+   "aliases": [
+    "Waystation"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "nha-khoa-kim",
+   "name": "Kim Dental",
+   "industry": "medical",
+   "category": "delivery",
+   "aliases": [
+    "Kim Dental",
+    "Nha khoa Kim"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "nha-khoa-paris",
+   "name": "Paris Dental",
+   "industry": "medical",
+   "category": "delivery",
+   "aliases": [
+    "Paris Dental",
+    "Nha khoa Paris"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "mykingdom",
+   "name": "Mykingdom",
+   "industry": "baby_products",
+   "category": "retail",
+   "aliases": [
+    "Mykingdom"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "mumuso",
+   "name": "Mumuso",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Mumuso"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "lan-chi-mart",
+   "name": "Lan Chi Mart",
+   "industry": "mart",
+   "category": "retail",
+   "aliases": [
+    "Lan Chi Mart"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "decathlon",
+   "name": "Decathlon",
+   "industry": "fitness_sports",
+   "category": "delivery",
+   "aliases": [
+    "Decathlon"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "zara",
+   "name": "Zara",
+   "industry": "fashion",
+   "category": "retail",
+   "aliases": [
+    "Zara"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "apollo-english",
+   "name": "Apollo English",
+   "industry": "education",
+   "category": "delivery",
+   "aliases": [
+    "Apollo English"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "wall-street-english",
+   "name": "Wall Street English",
+   "industry": "education",
+   "category": "delivery",
+   "aliases": [
+    "Wall Street English"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "ila",
+   "name": "ILA Vietnam",
+   "industry": "education",
+   "category": "delivery",
+   "aliases": [
+    "ILA Vietnam"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "vus",
+   "name": "VUS English Center",
+   "industry": "education",
+   "category": "delivery",
+   "aliases": [
+    "VUS English Center",
+    "VUS",
+    "Anh văn Hội Việt Mỹ"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "language-link",
+   "name": "Language Link Academic",
+   "industry": "education",
+   "category": "delivery",
+   "aliases": [
+    "Language Link Academic"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "englishnow",
+   "name": "Englishnow",
+   "industry": "education",
+   "category": "delivery",
+   "aliases": [
+    "Englishnow"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "bao-tin-minh-chau",
+   "name": "Bao Tin Minh Chau",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Bao Tin Minh Chau",
+    "Bảo Tín Minh Châu"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "bao-tin-manh-hai",
+   "name": "Bao Tin Manh Hai",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Bao Tin Manh Hai",
+    "Bảo Tín Mạnh Hải"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "mipec",
+   "name": "MIPEC",
+   "industry": "auto_service",
+   "category": "delivery",
+   "aliases": [
+    "MIPEC"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "muong-thanh",
+   "name": "Muong Thanh Hotel Group",
+   "industry": "hotel_resort",
+   "category": "delivery",
+   "aliases": [
+    "Muong Thanh Hotel Group",
+    "Mường Thanh Hotel Group"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "muongthanh.com"
+   ]
+  },
+  {
+   "slug": "vinpearl",
+   "name": "Vinpearl",
+   "industry": "hotel_resort",
+   "category": "delivery",
+   "aliases": [
+    "Vinpearl"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "vinpearl.com"
+   ]
+  },
+  {
+   "slug": "mat-viet",
+   "name": "Mat Viet",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Mat Viet",
+    "Mắt Việt"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "kinh-hai-trieu",
+   "name": "Kinh Hai Trieu",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Kinh Hai Trieu",
+    "Kính Hải Triều"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "kinh-mat-sai-gon",
+   "name": "Kinh Mat Sai Gon",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Kinh Mat Sai Gon",
+    "Kính mắt Sài Gòn"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "nha-sach-phuong-nam",
+   "name": "Phuong Nam Bookstore",
+   "industry": "books_stationery",
+   "category": "retail",
+   "aliases": [
+    "Phuong Nam Bookstore",
+    "Nhà sách Phương Nam"
+   ],
+   "priority": "P2",
+   "status": "candidate",
+   "domainCandidates": [
+    "nhasachphuongnam.com"
+   ]
+  },
+  {
+   "slug": "pepper-lunch",
+   "name": "Pepper Lunch",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Pepper Lunch"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "yoshinoya",
+   "name": "Yoshinoya Vietnam",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Yoshinoya Vietnam",
+    "Yoshinoya"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "coco-ichibanya",
+   "name": "CoCo Ichibanya Vietnam",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "CoCo Ichibanya Vietnam",
+    "CoCo Ichibanya"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "chiyoda-sushi",
+   "name": "Chiyoda Sushi Vietnam",
+   "industry": "restaurant",
+   "category": "restaurant",
+   "aliases": [
+    "Chiyoda Sushi Vietnam",
+    "Chiyoda Sushi"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "dunkin-donuts",
+   "name": "Dunkin' Donuts Vietnam",
+   "industry": "dessert",
+   "category": "cafe",
+   "aliases": [
+    "Dunkin' Donuts Vietnam",
+    "Dunkin' Donuts"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "coffee-bean-tea-leaf",
+   "name": "The Coffee Bean & Tea Leaf",
+   "industry": "cafe",
+   "category": "cafe",
+   "aliases": [
+    "The Coffee Bean & Tea Leaf"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "tokyo-baby",
+   "name": "Tokyo Baby",
+   "industry": "baby_products",
+   "category": "retail",
+   "aliases": [
+    "Tokyo Baby"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "kerry-express",
+   "name": "Kerry Express Vietnam",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "Kerry Express Vietnam"
+   ],
+   "priority": "P2",
+   "status": "candidate"
+  },
+  {
+   "slug": "nhat-tin-logistics",
+   "name": "Nhat Tin Logistics",
+   "industry": "logistics",
+   "category": "delivery",
+   "aliases": [
+    "Nhat Tin Logistics",
+    "Nhất Tín Logistics"
+   ],
+   "priority": "P2",
+   "status": "candidate"
   }
  ]
 }
