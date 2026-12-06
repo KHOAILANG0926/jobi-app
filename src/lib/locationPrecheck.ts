@@ -6,7 +6,8 @@ import type { LocationDecision, ResolverJob } from './autoLocationResolver'
 import { readLocationText, readLocationTexts, readSiteAddresses } from './addressReader'
 import { readCompany, isPersonName, type CompanyRead } from './companyReader'
 
-// source_text: 원문 전체. 주소 칸(addresses)이 없으면 원문 주소는 이 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07).
+// source_text: 원문 전체. 주소는 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07). 주소 칸(addresses)이 있어도 본문 근무지 이름표 줄이
+// 같은 곳을 빠짐없이 적었으면 그 줄을 쓴다(Lee 2026-12-06 — 11-07 '사이트 칸 먼저' 폐기).
 // 그때 location은 수집 그룹 지역(원문에 이름이 있을 때만)이고, 읽은 주소 + 지역이 위치 글자가 된다.
 // company: 사이트 회사 칸(TopCV 등)만. 없으면 원문(source_text) → 포스터 글자(poster_text) 순으로 회사 이름 읽기 한 곳(companyReader)으로 읽는다.
 export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown }
@@ -53,6 +54,14 @@ export function precheckCompany(input: PrecheckInput): CompanyRead & { from: 'si
   return { name: '', agency: false, fee: fromText.fee, from: '' }
 }
 
+/** 주소를 읽을 원문: 원문 글 + (있으면) 포스터 글자. 포스터 글자는 회사 이름이 없을 때나 위치를 못 찾았을 때 수집기가 한 번 읽어 보낸다
+ *  (Lee 2026-12-06 2단계 B6 '원문 1회 다시 판독' — 같은 주소 읽기로 더 넓은 원문을 읽는다, 새 판독기 없음). */
+function addressSource(input: PrecheckInput): string {
+  const source = typeof input?.source_text === 'string' ? input.source_text.slice(0, 20000) : ''
+  const poster = typeof input?.poster_text === 'string' ? input.poster_text.slice(0, 20000) : ''
+  return [source, poster].filter((x) => x.trim()).join('\n')
+}
+
 /** 수집기가 보낸 원문(회사·지역·근무지 주소)을 위치 찾기 입력으로. 잘못된 입력은 null. */
 export function precheckJob(input: PrecheckInput): ResolverJob | null {
   const company = precheckCompany(input).name
@@ -71,20 +80,21 @@ export function precheckSiteAddresses(input: PrecheckInput): string[] {
   const rows = (Array.isArray(input?.addresses) ? input.addresses : [])
     .map((a, i) => ({ a, merged: flags[i] === true }))
     .filter((r): r is { a: string; merged: boolean } => typeof r.a === 'string' && r.a.trim().length > 0).slice(0, 5)
-  return readSiteAddresses(rows.map((r) => r.a.trim().slice(0, 300)), rows.map((r) => r.merged))
+  // 원문도 함께 — 본문 근무지 이름표 줄이 같은 곳을 빠짐없이 적었으면 그 줄(11-07 '사이트 칸 먼저' 폐기, Lee 2026-12-06)
+  return readSiteAddresses(rows.map((r) => r.a.trim().slice(0, 300)), rows.map((r) => r.merged), addressSource(input))
 }
 
 /** 위치 글자. 주소 칸이 없고 원문이 오면 원문에서 주소를 읽어 지역 앞에 붙인다(주소 읽기는 addressReader 한 곳). */
 export function precheckLocationText(input: PrecheckInput, hasAddresses = false): string {
   const region = typeof input?.location === 'string' ? input.location.trim() : ''
-  const source = typeof input?.source_text === 'string' ? input.source_text.slice(0, 20000) : ''
+  const source = addressSource(input)
   return (!hasAddresses && source ? readLocationText(source, region) : region).slice(0, 300)
 }
 
 /** 원문 매장마다 위치 글자(최대 5곳, 첫 번째 = precheckLocationText). 원문이 없으면 지역 하나. */
 export function precheckLocationTexts(input: PrecheckInput): string[] {
   const region = typeof input?.location === 'string' ? input.location.trim() : ''
-  const source = typeof input?.source_text === 'string' ? input.source_text.slice(0, 20000) : ''
+  const source = addressSource(input)
   return (source ? readLocationTexts(source, region) : [region]).map((t) => t.slice(0, 300)).filter(Boolean)
 }
 

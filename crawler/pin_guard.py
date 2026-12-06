@@ -55,7 +55,7 @@ def same_location(a, b) -> bool:
     return not ka or not kb or ka == kb or _same(ka, kb)
 
 
-# 같은 매장 = 한 주소가 다른 주소를 낱말 단위로 통째로 포함(addressReader.sameStore와 같은 규칙).
+# 같은 매장 = 한 주소가 다른 주소를 낱말 단위로 통째로 포함(addressReader.sameStore보다 엄격 — 핀 판정은 낱말 통째 포함만 같은 매장으로 본다).
 # 기존 줄은 지역을 덧붙여 저장돼("…, TP. Bắc Ninh, Bắc Ninh") 글자가 완전히 같지 않다(2026-11-11 5992·5994 같은 매장 핀 2개).
 def _same(a, b):
     return f" {a} " in f" {b} " or f" {b} " in f" {a} "

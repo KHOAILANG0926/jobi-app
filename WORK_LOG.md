@@ -3,6 +3,11 @@
 - 변경: migration 20261206120000_purge_crawl_candidates(+setup·local·production_check), 읽기 조회 scripts/ops/jobs/read-crawl-candidate-counts.sql, 승인 기록 PR #1422.
 - 검증 [직접 확인]: 로컬 PostgreSQL 16에서 scripts/ci/check-postgres-migrations.sh 통과(삭제 6→0, 기록 5, 재실행 그대로, 다른 종류 그대로).
 - 남은 문제: #1422·삭제 PR 대표 Approve, 운영 적용 뒤 건수 대조.
+## 2026-12-06 — 2단계 주소 판독·위치 검색 정상화 (Claude, 크롤링 세션)
+- 요청(Lee 12-06 [2단계]): 주소 고르기(근무지>면접, 11-07 폐기)·찾아갈 곳 이름·약칭 검색·못 찾음 재판독 1회 뒤 제외·기술 장애 상한·LF 우선.
+- 변경: addressReader(이름표·면접·본사 제외·fullestOf·coversPlace·visitPlaceName), locationPrecheck(포스터 글자 포함), companyPlaceSearch(companyShortName·이름 여러 개), autoLocationResolver(검색어 3개·GOOGLE_CALLS_PER_STORE 3·후보 기록), ingest_gateway(reread_once·location_record·rejected·TECH_FAILURE_LIMIT 3·RETRY_ERROR_LIMIT 3), 규정 문서·정책 색인.
+- 검증 [직접 확인]: tsc·build·npm test 통과, crawler/test_ingest_gateway.py 통과(LF 사례는 단위 시험 고정값).
+- 남은 문제: 대표 Approve → 운영 배포 → 보류 재검증 probe·LF 등록(12-10 전).
 ## 2026-12-05 — 기존 DB 중복 검사를 연락처보다 먼저(등록 입구 한 곳)·LF 직업분류 공통 규칙·39건 DB 중복 조회 SQL (Claude, 크롤링 세션)
 - 요청(Lee 12-05): 39건 DB 중복 조회 PR+대표 실행 링크, 기존 중복 판정 함수 재사용으로 모든 수집 경로 동일 적용(지점별 기준 유지·공고마다 DB 조회 반복 금지), LF 실제 업무(라벨 팀장) 기준 직업분류 대조·공통 기준 수정, 등록 조건 충족 뒤 단건 실증, 그 전 #1173 재개 금지.
 - 변경: ingest_gateway(canonical_source_url·existing_branch_key·match_existing_row·load_existing_lookup_maps 이동, known_job·remember_registered, AlreadyRegistered/existing_job), crawl_topcv(같은 함수 재사용), payload_save(저장 실행 기존 중복 먼저), crawl_facebook(기존 대조 → 필수 정보 순서), source_fields(existing_job), data/occupations 규칙·사례(3122), scripts/ops/jobs/read-new-source-candidate-dup.sql.
@@ -43,8 +48,3 @@
 - 변경: `policy-registry.mjs` = 등록 항목 `match`(예외 줄 표시) 필수·중복·코드 대조, `exceptionsCovering(…, 줄)` 줄 단위, 엔진 우회 판정(`engineDef`·`engineOwners`·`engineOwnersFromDisk`·`engineBypassHits`·옮기기 제외) 한 곳 / `check-pr-ready` 예외 줄 전부 검사·엔진 우회 경고가 같은 판정 사용 / `decision-approval-gate` `contentRisks`가 엔진 우회 의심을 대표 확인으로(소유 파일은 신뢰 master 사본, 못 읽으면 닫힌 방향) / `approval-checks` 소유 파일 전달·sparse 확대 / 결정 0008 ko·en 보완 2 행 / P-PATCH gap·추적 이슈 #1389.
 - 검증 [직접 확인]: 관련 시험 전부·`npm test` 178/178, 하네스 42건(기존 35건 판정 유지 + P1·P2 7건 기대대로), 최근 master 병합 80건 재생(엔진 우회 검토 1건 = #1384 brand-candidates 별도 회사 판독, 옮기기 오탐 1건은 수정).
 - 남은 문제: #1389 D·C는 #1411로 병합. 자동 판정 불가 3종은 그대로 검토 의견 담당.
-## 2026-12-04 — 브랜드 채용관 확대 통합 계획: 28업종·관리자·공식 정보 확인·1차 11개 등록·운영 검사 (Claude, 앱 세션)
-- 요청(Lee 12-04): 28개 업종 적용·관리자 등록/수정/분류·공식 정보·로고 확보·별칭 충돌 검증·순차 등록·공고 연결·대표 이미지 보호·PC웹/모바일웹/앱·자동화를 하나의 통합 계획·PR 하나로.
-- 변경: migration `20261203150000_brand_industry_admin`(업종 CHECK 28개·`admin_upsert_brand(+p_industry)`, 파괴적 문장 포함=대표 승인 기록 필요) + `20261203160000_brand_register_wave1`(1차 11개·로고 그림·별칭, `apply_logo_to_jobs=false`) / 관리자 `AdminBrands` 28업종 직접 선택 / `brand-logo.yml mode=verify`(공식 사이트·로고·별칭 충돌 읽기 전용 확인, VPS 선택) / `brand-hall-check.mjs`를 `deploy-verify.yml`에 연결.
-- 검증 [직접 확인]: 후보 96건 점검 오류 0, 공식 사이트 확인 GitHub·VPS 실행(46개 사이트 열림·11개 지점 3곳↑ 확인, 로고 눈 확인), 별칭 충돌 0, 폐기용 PostgreSQL migration 검사. 화면 레이아웃·CSS 변경 0.
-- 남은 문제: 후보 67개 중 공식 사이트 접속 불가·매장 목록 미확인분은 candidate 유지, FPT Shop은 VPS에 로고 맞춤 도구(ImageMagick) 필요.
