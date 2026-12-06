@@ -185,6 +185,19 @@ class JobErrors:
 
     LIMIT = 3
     PER_JOB_ERRORS = (LookupError, ValueError, TypeError, AttributeError)  # KeyError·IndexError는 LookupError, JSONDecodeError는 ValueError
+    # 값 오류처럼 보여도 원인 사슬에 네트워크·DB·브라우저 오류가 있으면 시스템 장애다(예: 서버 오류 응답을 읽다 난 JSON 해석 오류)
+    SYSTEM_ORIGINS = ("httpx", "httpcore", "postgrest", "supabase", "gotrue", "storage3", "playwright", "urllib3", "requests", "websockets")
+
+    @classmethod
+    def is_per_job(cls, exc: BaseException) -> bool:
+        link: BaseException | None = exc
+        for _ in range(6):
+            if link is None:
+                break
+            if isinstance(link, OSError) or type(link).__module__.split(".")[0] in cls.SYSTEM_ORIGINS:
+                return False
+            link = link.__cause__ or link.__context__
+        return isinstance(exc, cls.PER_JOB_ERRORS)
 
     def __init__(self) -> None:
         self.reset()
@@ -201,7 +214,7 @@ class JobErrors:
         reason = f"{type(exc).__name__}: {str(exc)[:200]}"
         self.failed.append((key, label[:140], reason))
         print(f"    ❌ 오류 — 이 공고만 실패, 다음 실행에서 다시: {label[:60]!r} — {reason}")
-        if isinstance(exc, self.PER_JOB_ERRORS):
+        if self.is_per_job(exc):
             return  # 이 공고 글의 문제 — 시스템 장애 연속 횟수에 넣지 않는다
         self._streak += 1
         if self._streak >= self.LIMIT:

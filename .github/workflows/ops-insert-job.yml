@@ -52,30 +52,48 @@ jobs:
         if: env.SKIP != '1'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          # 공고 한 건의 데이터 오류(이름·파일·형식·입구 규칙 거부)는 그 건만 실패로 남기고 다음 건을 계속한다.
+          # 시스템 장애(DB 연결 불가 psql 종료 2·업로드 서버 오류·연결 실패)는 종료 코드 75로 나머지 등록을 안전 중단한다.
+          # 아래 하위 셸의 set -e가 실제로 듣게 하려고 바깥은 set +e로 두고 종료 코드를 직접 받는다(&&·|| 목록 안의 하위 셸은 set -e가 꺼진다)
+          set +e
+          fail=0
           while read -r name; do
             echo "::group::$name"
-            echo "$name" | grep -Eq '^[a-z0-9-]+$' || { echo "::error::name 형식 오류"; exit 1; }
-            test -f "scripts/ops/jobs/$name.json" || { echo "::error::scripts/ops/jobs/$name.json 없음"; exit 1; }
-            sp="$STORAGE_PATH"
-            if [ "$EVENT" = "push" ]; then sp=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write((j.images&&j.images[0])||"")' "scripts/ops/jobs/$name.json"); fi
-            if [ -n "$sp" ]; then
-              echo "$sp" | grep -Eq '^[a-z0-9/_.-]+\.png$' || { echo "::error::storage_path 형식 오류"; exit 1; }
-              test -f "scripts/ops/jobs/$name.png" || { echo "::error::scripts/ops/jobs/$name.png 없음"; exit 1; }
-            fi
-            node scripts/ops/ingest-sql.mjs "scripts/ops/jobs/$name.json" "$sp" > /tmp/ingest.sql
-            if [ -n "$sp" ]; then
-              code=$(curl -sS -o /tmp/up.txt -w '%{http_code}' -X POST \
-                -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-                -H "Content-Type: image/png" -H "x-upsert: true" \
-                --data-binary "@scripts/ops/jobs/$name.png" \
-                "$SUPABASE_URL/storage/v1/object/job-images/$sp")
-              echo "upload HTTP $code"; [ "$code" = "200" ] || { cat /tmp/up.txt; exit 1; }
-            fi
-            psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -1 -f /tmp/ingest.sql
+            (
+              set -e
+              rm -f /tmp/ingest.sql
+              echo "$name" | grep -Eq '^[a-z0-9-]+$' || { echo "::error::name 형식 오류"; exit 1; }
+              test -f "scripts/ops/jobs/$name.json" || { echo "::error::scripts/ops/jobs/$name.json 없음"; exit 1; }
+              sp="$STORAGE_PATH"
+              if [ "$EVENT" = "push" ]; then sp=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write((j.images&&j.images[0])||"")' "scripts/ops/jobs/$name.json"); fi
+              if [ -n "$sp" ]; then
+                echo "$sp" | grep -Eq '^[a-z0-9/_.-]+\.png$' || { echo "::error::storage_path 형식 오류"; exit 1; }
+                test -f "scripts/ops/jobs/$name.png" || { echo "::error::scripts/ops/jobs/$name.png 없음"; exit 1; }
+              fi
+              node scripts/ops/ingest-sql.mjs "scripts/ops/jobs/$name.json" "$sp" > /tmp/ingest.sql
+              if [ -n "$sp" ]; then
+                code=$(curl -sS -o /tmp/up.txt -w '%{http_code}' -X POST \
+                  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+                  -H "Content-Type: image/png" -H "x-upsert: true" \
+                  --data-binary "@scripts/ops/jobs/$name.png" \
+                  "$SUPABASE_URL/storage/v1/object/job-images/$sp") || exit 75
+                echo "upload HTTP $code"
+                # 401·403(열쇠·권한)·429(한도)는 이 공고가 아니라 시스템 문제 — 안전 중단. 그 밖의 4xx만 이 공고의 데이터 오류
+                case "$code" in 200) ;; 401|403|429) cat /tmp/up.txt; exit 75 ;; 4??) cat /tmp/up.txt; exit 1 ;; *) cat /tmp/up.txt; exit 75 ;; esac
+              fi
+              prc=0
+              psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -1 -f /tmp/ingest.sql || prc=$?
+              [ "$prc" -eq 0 ] || { [ "$prc" -eq 2 ] && exit 75; exit 1; }
+            ) < /dev/null
+            rc=$?
             echo "::endgroup::"
+            if [ "$rc" -eq 75 ]; then echo "::error::$name — 시스템 장애(DB 연결·업로드 서버) — 나머지 공고 등록을 안전 중단"; exit 1; fi
+            if [ "$rc" -ne 0 ]; then echo "::error::$name 등록 실패(공고 데이터 오류) — 나머지 공고는 계속"; fail=1; fi
           done < /tmp/names.txt
+          [ "$fail" -eq 0 ]
       - name: OCR 대조 실행 요청
-        if: env.SKIP != '1'
+        # 일부 공고가 실패하거나 중단돼도 이미 등록된 공고는 OCR 대조·공개 판정으로 이어져야 한다(취소만 제외)
+        if: ${{ !cancelled() && env.SKIP != '1' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run job-ocr-check.yml --repo "$GITHUB_REPOSITORY" --ref master || echo "::warning::OCR 실행 요청 실패(30분 주기 실행이 처리함)"
