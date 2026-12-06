@@ -204,7 +204,11 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "phuclong.com.vn",
     "addressesFound": 0
-   }
+   },
+   "locatorUrls": [
+    "https://phuclong.com.vn/stores",
+    "https://phuclong.com.vn/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "the-coffee-house",
@@ -224,7 +228,11 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "thecoffeehouse.com",
     "addressesFound": 0
-   }
+   },
+   "locatorUrls": [
+    "https://thecoffeehouse.com/pages/stores",
+    "https://thecoffeehouse.com/pages/chung-toi"
+   ]
   },
   {
    "slug": "cong-ca-phe",
@@ -317,7 +325,10 @@
     "domain": "katinat.vn",
     "addressesFound": 2,
     "locator": "https://katinat.vn/cua-hang-2/"
-   }
+   },
+   "locatorUrls": [
+    "https://katinat.vn/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "gong-cha",
@@ -374,7 +385,11 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "koithe.com",
     "addressesFound": 0
-   }
+   },
+   "locatorUrls": [
+    "https://koithe.com/he-thong-cua-hang",
+    "https://koithe.com/stores"
+   ]
   },
   {
    "slug": "tocotoco",
@@ -490,7 +505,12 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "www.lotteria.vn",
     "addressesFound": 0
-   }
+   },
+   "locatorUrls": [
+    "https://www.lotteria.vn/vn/store",
+    "https://www.lotteria.vn/store",
+    "https://www.lotteria.vn/stores"
+   ]
   },
   {
    "slug": "burger-king",
@@ -553,7 +573,10 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "thepizzacompany.vn",
     "addressesFound": 0
-   }
+   },
+   "logoUrls": [
+    "https://thepizzacompany.vn/logo.png"
+   ]
   },
   {
    "slug": "texas-chicken",
@@ -595,7 +618,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://popeyes.vn/store"
+   ]
   },
   {
    "slug": "circle-k",
@@ -650,7 +676,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://7-eleven.vn/cua-hang"
+   ]
   },
   {
    "slug": "familymart",
@@ -762,7 +791,10 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "winmart.vn",
     "addressesFound": 0
-   }
+   },
+   "logoUrls": [
+    "https://winmart.vn/static/icons/apple-icon-152x152.png"
+   ]
   },
   {
    "slug": "bach-hoa-xanh",
@@ -782,7 +814,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://www.bachhoaxanh.com/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "co-opmart",
@@ -845,7 +880,10 @@
     "domain": "www.lottemart.vn",
     "addressesFound": 3,
     "locator": "https://play.google.com/store/apps/details?id=vn.ldcc.martonline"
-   }
+   },
+   "logoUrls": [
+    "https://www.lottemart.vn/asset/images/logo-cnf.svg"
+   ]
   },
   {
    "slug": "aeon",
@@ -1055,7 +1093,11 @@
     "domain": "pizza4ps.com",
     "addressesFound": 0,
     "locator": "https://pizza4ps.com/vn/location/"
-   }
+   },
+   "locatorUrls": [
+    "https://pizza4ps.com/vn/stores",
+    "https://pizza4ps.com/stores"
+   ]
   },
   {
    "slug": "pho-24",
@@ -1269,7 +1311,10 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "kemphoco.com.vn",
     "addressesFound": 0
-   }
+   },
+   "locatorUrls": [
+    "https://kemphoco.com.vn/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "mixue",
@@ -1309,7 +1354,10 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "dairyqueen.com.vn",
     "addressesFound": 0
-   }
+   },
+   "locatorUrls": [
+    "https://dairyqueen.com.vn/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "miniso",
@@ -1367,7 +1415,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://www.thegioididong.com/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "dien-may-xanh",
@@ -1386,7 +1437,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://www.dienmayxanh.com/he-thong-sieu-thi"
+   ]
   },
   {
    "slug": "fpt-shop",
@@ -1408,7 +1462,10 @@
     "addressesFound": 32,
     "locator": "https://fptshop.com.vn/cua-hang",
     "note": "자체 실행기(VPS) 렌더 확인에서만 열림(GitHub 실행기는 접속 불가). 지점 주소 32곳 확인. 로고 맞춤 환경이 자체 실행기에 없어 등록은 로고 확인 뒤"
-   }
+   },
+   "locatorUrls": [
+    "https://fptshop.com.vn/cua-hang"
+   ]
   },
   {
    "slug": "nguyen-kim",
@@ -1427,7 +1484,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://www.nguyenkim.com/he-thong-sieu-thi"
+   ]
   },
   {
    "slug": "mediamart",
@@ -1448,7 +1508,10 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "mediamart.vn",
     "addressesFound": 0
-   }
+   },
+   "locatorUrls": [
+    "https://mediamart.vn/he-thong-sieu-thi"
+   ]
   },
   {
    "slug": "vua-nem",
@@ -1564,7 +1627,10 @@
     "result": "공식 확인·지점 목록 미확인",
     "domain": "tokyolife.vn",
     "addressesFound": 0
-   }
+   },
+   "locatorUrls": [
+    "https://tokyolife.vn/pages/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "canifa",
@@ -1583,7 +1649,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://canifa.com/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "long-chau",
@@ -1603,7 +1672,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://nhathuoclongchau.com.vn/he-thong-cua-hang"
+   ]
   },
   {
    "slug": "pharmacity",
@@ -1657,7 +1729,10 @@
     "checkedOn": "2026-12-04",
     "result": "미확인",
     "note": "모든 도메인 후보 접속 실패"
-   }
+   },
+   "locatorUrls": [
+    "https://www.nhathuocankhang.com/he-thong-nha-thuoc"
+   ]
   },
   {
    "slug": "giao-hang-nhanh",
@@ -2056,6 +2131,9 @@
    "status": "candidate",
    "domainCandidates": [
     "ancuong.com"
+   ],
+   "logoUrls": [
+    "https://ancuong.com/pictures/files/ancuong-logo.jpg"
    ]
   },
   {
@@ -2244,6 +2322,9 @@
    "status": "candidate",
    "domainCandidates": [
     "cellphones.com.vn"
+   ],
+   "logoUrls": [
+    "https://cdn2.cellphones.com.vn/x/media/wysiwyg/Web/Logo/Logo_CPS.png"
    ]
   },
   {
@@ -2261,6 +2342,9 @@
    "status": "candidate",
    "domainCandidates": [
     "cgv.vn"
+   ],
+   "locatorUrls": [
+    "https://www.cgv.vn/default/cinemas/"
    ]
   },
   {
@@ -2569,6 +2653,9 @@
    "domainCandidates": [
     "evadeeva.com.vn",
     "evadeeva.com"
+   ],
+   "logoUrls": [
+    "https://theme.hstatic.net/200000000133/1001205759/14/logo.png?v=3148"
    ]
   },
   {
@@ -2600,6 +2687,9 @@
    "status": "candidate",
    "domainCandidates": [
     "floralpunk.com"
+   ],
+   "logoUrls": [
+    "https://theme.hstatic.net/1000160277/1000977163/14/logo.png?v=2596"
    ]
   },
   {
@@ -2617,6 +2707,9 @@
    "status": "candidate",
    "domainCandidates": [
     "galaxycine.vn"
+   ],
+   "locatorUrls": [
+    "https://www.galaxycine.vn/rap-phim"
    ]
   },
   {
@@ -2633,6 +2726,9 @@
    "status": "candidate",
    "domainCandidates": [
     "gearvn.com"
+   ],
+   "logoUrls": [
+    "https://gearvn.com/assets/images/logo-gearvn.svg"
    ]
   },
   {
@@ -2713,6 +2809,9 @@
    "status": "candidate",
    "domainCandidates": [
     "hades.vn"
+   ],
+   "locatorUrls": [
+    "https://hades.vn/pages/he-thong-cua-hang"
    ]
   },
   {
@@ -2763,6 +2862,9 @@
    "status": "candidate",
    "domainCandidates": [
     "hasaki.vn"
+   ],
+   "logoUrls": [
+    "https://media.hcdn.vn/hsk/icon/logo-hsk-v3.png?v=3"
    ]
   },
   {
@@ -2791,6 +2893,9 @@
    "status": "candidate",
    "domainCandidates": [
     "hoanghamobile.com"
+   ],
+   "logoUrls": [
+    "https://hoanghamobile.com/Assets/img/logo.svg"
    ]
   },
   {
@@ -2879,6 +2984,9 @@
    "status": "candidate",
    "domainCandidates": [
     "juno.vn"
+   ],
+   "logoUrls": [
+    "https://juno.vn/images/logo/juno-new-logo.svg"
    ]
   },
   {
@@ -2929,6 +3037,9 @@
    "status": "candidate",
    "domainCandidates": [
     "kidsplaza.vn"
+   ],
+   "logoUrls": [
+    "https://static.kidsplaza.vn/assets/logos/logo.png"
    ]
   },
   {
@@ -3000,6 +3111,9 @@
    "status": "candidate",
    "domainCandidates": [
     "levents.asia"
+   ],
+   "logoUrls": [
+    "https://cdn.hstatic.net/themes/200001202565/1001507718/14/lv_logo.png?v=6177"
    ]
   },
   {
@@ -3207,6 +3321,9 @@
    "status": "candidate",
    "domainCandidates": [
     "owen.vn"
+   ],
+   "logoUrls": [
+    "https://owen.cdn.vccloud.vn/media/wysiwyg/home/default/logo.png"
    ]
   },
   {
@@ -3255,6 +3372,9 @@
    "status": "candidate",
    "domainCandidates": [
     "petmart.vn"
+   ],
+   "logoUrls": [
+    "https://www.petmart.vn/apple-touch-icon.png?v=20260619"
    ]
   },
   {
@@ -3431,6 +3551,9 @@
    "status": "candidate",
    "domainCandidates": [
     "teelab.vn"
+   ],
+   "locatorUrls": [
+    "https://teelab.vn/pages/he-thong-cua-hang"
    ]
   },
   {
@@ -3757,6 +3880,9 @@
    "status": "candidate",
    "domainCandidates": [
     "beautybox.com.vn"
+   ],
+   "logoUrls": [
+    "https://beautybox.com.vn/assets/icons/icon-144x144.png"
    ]
   },
   {

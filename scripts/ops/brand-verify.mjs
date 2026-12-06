@@ -58,7 +58,7 @@ export function addressCount(html) {
   return set.size
 }
 
-const LOCATOR_PATHS = ['/cua-hang', '/he-thong-cua-hang', '/stores', '/store-locator', '/he-thong', '/he-thong-cua-hang-va-nha-thuoc']
+const LOCATOR_PATHS = ['/cua-hang', '/he-thong-cua-hang', '/stores', '/store-locator', '/he-thong', '/he-thong-cua-hang-va-nha-thuoc', '/he-thong-nha-hang', '/he-thong-sieu-thi', '/he-thong-nha-thuoc', '/pages/he-thong-cua-hang', '/pages/cua-hang', '/pages/store-locator', '/showroom', '/chi-nhanh', '/dia-chi-cua-hang', '/location', '/locations', '/store', '/rap-phim']
 let browserPromise = null
 async function renderBrowser() {
   browserPromise ??= (async () => {
@@ -73,6 +73,7 @@ async function renderCount(url) {
   const page = await browser.newPage({ userAgent: UA })
   try {
     await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+    await page.evaluate(async () => { for (let i = 0; i < 6; i++) { window.scrollTo(0, document.body.scrollHeight); await new Promise((r) => setTimeout(r, 400)) } })
     const text = await page.evaluate(() => document.body?.innerText ?? '')
     return { n: addressCount(text), samples: addressSamples(text) }
   } catch { return null } finally { await page.close().catch(() => {}) }
@@ -91,7 +92,8 @@ async function checkBrand(b, render = false) {
       row.domain = new URL(home.url).host
       row.title = pageTitle(home.text).slice(0, 100)
       row.nameMatch = names.some((n) => hay.includes(n))
-      row.logos = logoCandidates(home.text, home.url)
+      // 후보 항목의 logoUrls(작업자가 공식 사이트 화면에서 고른 로고 그림 주소)를 맨 앞에 둔다 — 첫 번째로 쓸 만한 그림이 뽑히므로 엉뚱한 그림(결제·배너)을 피한다.
+      row.logos = [...new Set([...(b.logoUrls ?? []), ...logoCandidates(home.text, home.url)])]
       let best = 0
       for (const link of locatorLinks(home.text, home.url)) {
         try {
@@ -101,8 +103,10 @@ async function checkBrand(b, render = false) {
         } catch { /* 목록 페이지가 안 열려도 다음 링크 */ }
       }
       if (render && best < 3 && row.nameMatch) {
-        const tries = [...new Set([...locatorLinks(home.text, home.url), ...LOCATOR_PATHS.map((p) => new URL(p, home.url).href)])].slice(0, 6)
+        const tries = [...new Set([...(b.locatorUrls ?? []), ...locatorLinks(home.text, home.url), ...LOCATOR_PATHS.map((p) => new URL(p, home.url).href)])].slice(0, 22)
+        const deadline = Date.now() + 150000 // 브랜드 하나가 전체 시간을 쓰지 않게 상한
         for (const link of tries) {
+          if (Date.now() > deadline) break
           const r = await renderCount(link)
           if (r && r.n > best) { best = r.n; row.locator = link; row.samples = r.samples; row.rendered = true }
           if (best >= 3) break
