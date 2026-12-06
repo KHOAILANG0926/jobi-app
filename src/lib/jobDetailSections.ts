@@ -195,7 +195,7 @@ export function detailSections(description: string | null | undefined, above: Sh
   return { sections: withoutShownPhones(sections, above.phones, dropped), dropped, preserved: true, usedFallback: false }
 }
 
-/** 대표 2026-12-06 "모든 상세 페이지 하단에 전화번호를 지워야": 아래 칸(07)의 줄에서 연락 버튼(전화·Zalo)에 이미 나온 번호를 뺀다.
+/** 대표 2026-12-06 "모든 상세 페이지 하단에 전화번호를 지워야": 상세 칸 줄에서(지원 방법 칸 06의 연락 줄도 화면 하단 Liên hệ로 옮겨지므로 모든 칸) 연락 버튼(전화·Zalo)에 이미 나온 번호를 뺀다.
  * 연락처 이름표·번호뿐인 줄은 통째로 빼고(기존 ② 반복 판정 contactDuplicate 그대로), 이름이 같이 있으면 번호만 지운다("Phòng Nhân Sự KFC — 0907…" → "Phòng Nhân Sự KFC").
  * 버튼에 없는 다른 번호는 남긴다(연락처를 잃지 않게). 원래 줄은 dropped(contact_shown)에 남는다. 원문 전체 확인(verifyDescriptionPreserved)은 이 처리 전에 끝난다. */
 function withoutShownPhones(sections: DetailSection[], phones: ShownAbove['phones'], dropped: DroppedLine[]): DetailSection[] {
@@ -203,7 +203,6 @@ function withoutShownPhones(sections: DetailSection[], phones: ShownAbove['phone
   if (!shown.length) return sections
   const shownSet = new Set(shown)
   return sections.flatMap((sec) => {
-    if (sec.key !== '07') return [sec]
     const lines = sec.lines.flatMap((line) => {
       const found = phonesIn(line)
       if (!found.some((p) => shownSet.has(p))) return [line]
