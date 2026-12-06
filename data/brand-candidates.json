@@ -328,16 +328,29 @@
     "Gongcha"
    ],
    "priority": "P1",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "gongcha.com.vn"
    ],
    "siteCheck": {
-    "checkedOn": "2026-12-04",
-    "result": "공식 확인·지점 목록 미확인",
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
     "domain": "gongcha.com.vn",
-    "addressesFound": 0,
+    "addressesFound": 45,
     "locator": "https://gongcha.com.vn/cua-hang/"
+   },
+   "domain": "gongcha.com.vn",
+   "evidence": {
+    "url": "https://gongcha.com.vn/cua-hang/",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://gongcha.com.vn/cua-hang/)에서 지점 주소 45건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#c52234",
+   "logo": {
+    "sourceUrl": "https://gongcha.com.vn/wp-content/themes/theme/images/logo-footer.png",
+    "sha256": "5a573988f66af22a72b0e926b17fe418b27d8dfa600cd20367ecb1f47d82d770"
    }
   },
   {
@@ -1134,16 +1147,29 @@
     "Paris Baguette"
    ],
    "priority": "P5",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "parisbaguette.com.vn"
    ],
    "siteCheck": {
-    "checkedOn": "2026-12-04",
-    "result": "공식 확인·지점 목록 미확인",
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
     "domain": "parisbaguette.com.vn",
-    "addressesFound": 0,
+    "addressesFound": 6,
     "locator": "https://parisbaguette.com.vn/location/"
+   },
+   "domain": "parisbaguette.com.vn",
+   "evidence": {
+    "url": "https://parisbaguette.com.vn/location/",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://parisbaguette.com.vn/location/)에서 지점 주소 6건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#042765",
+   "logo": {
+    "sourceUrl": "https://parisbaguette.com.vn/wp-content/themes/paris-baguette/favicon.png",
+    "sha256": "d406d50b242ed75da5de26abc5d8694cfb60c7a3ed9fdfbf65f637ad2094a0c6"
    }
   },
   {
@@ -1949,10 +1975,30 @@
     "4 men"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "4men.com.vn"
-   ]
+   ],
+   "domain": "4men.com.vn",
+   "evidence": {
+    "url": "https://4men.com.vn/cua-hang.html",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://4men.com.vn/cua-hang.html)에서 지점 주소 12건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#172c1f",
+   "logo": {
+    "sourceUrl": "https://4men.com.vn/logo.png?v=3",
+    "sha256": "25c7cf6a18cbca6060fe61ec46be29326bb0917f80b3af5dbfa775226b720787"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "4men.com.vn",
+    "addressesFound": 12,
+    "locator": "https://4men.com.vn/cua-hang.html"
+   }
   },
   {
    "slug": "al-frescos",
@@ -2217,10 +2263,30 @@
     "didongviet"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "didongviet.vn"
-   ]
+   ],
+   "domain": "didongviet.vn",
+   "evidence": {
+    "url": "https://didongviet.vn/cua-hang-gan-ban",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://didongviet.vn/cua-hang-gan-ban)에서 지점 주소 113건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#0ac10a",
+   "logo": {
+    "sourceUrl": "https://didongviet.vn/logo.svg",
+    "sha256": "a589aae368e41bd150b675a9da6bd26fda7bf39111d1c26740aa1dbe50832efe"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "didongviet.vn",
+    "addressesFound": 113,
+    "locator": "https://didongviet.vn/cua-hang-gan-ban"
+   }
   },
   {
    "slug": "dien-may-hc",
@@ -2244,10 +2310,30 @@
     "dirtycoins"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "dirtycoins.vn"
-   ]
+   ],
+   "domain": "dico.vn",
+   "evidence": {
+    "url": "https://dico.vn/pages/he-thong-cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://dico.vn/pages/he-thong-cua-hang)에서 지점 주소 21건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#111111",
+   "logo": {
+    "sourceUrl": "https://cdn.hstatic.net/themes/200001142340/1001493770/14/logo.png?v=484",
+    "sha256": "029505e3603eaa4371742c27221959d64ceb0f971334bcd2e26165714c891615"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "dico.vn",
+    "addressesFound": 21,
+    "locator": "https://dico.vn/pages/he-thong-cua-hang"
+   }
   },
   {
    "slug": "doji",
@@ -2260,10 +2346,30 @@
     "doji"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "doji.vn"
-   ]
+   ],
+   "domain": "doji.vn",
+   "evidence": {
+    "url": "https://doji.vn/he-thong-phan-phoi/",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://doji.vn/he-thong-phan-phoi/)에서 지점 주소 122건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#b08d3c",
+   "logo": {
+    "sourceUrl": "https://doji.vn/wp-content/themes/main/assets/images/home/logo.png",
+    "sha256": "579c82e25ffcbaa370048155afab29a75b905accccb5de43cc89a7b1f398ad4f"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "doji.vn",
+    "addressesFound": 122,
+    "locator": "https://doji.vn/he-thong-phan-phoi/"
+   }
   },
   {
    "slug": "dookki",
@@ -2685,10 +2791,30 @@
     "Marc"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "marc.com.vn"
-   ]
+   ],
+   "domain": "marcfashion.vn",
+   "evidence": {
+    "url": "https://marcfashion.vn/pages/danh-sach-cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://marcfashion.vn/pages/danh-sach-cua-hang)에서 지점 주소 15건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#333333",
+   "logo": {
+    "sourceUrl": "https://cdn.hstatic.net/themes/1000197303/1001389401/14/logo.png?v=2104",
+    "sha256": "27ea4fcfe89116f102ce7159cc73c253f1645e26dbe0160016eddf5ab9b4643b"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "marcfashion.vn",
+    "addressesFound": 15,
+    "locator": "https://marcfashion.vn/pages/danh-sach-cua-hang"
+   }
   },
   {
    "slug": "marukame-udon",
@@ -2719,20 +2845,40 @@
   },
   {
    "slug": "muji",
-   "name": "MUJI Retail (Vietnam)",
+   "name": "MUJI",
    "industry": "retail",
    "category": "retail",
    "aliases": [
-    "MUJI Retail (Vietnam)",
+    "MUJI",
     "MUJI Việt Nam",
     "MUJI Vietnam",
-    "MUJI"
+    "MUJI Retail (Vietnam)"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "muji.com.vn"
-   ]
+   ],
+   "domain": "muji.com.vn",
+   "evidence": {
+    "url": "https://www.muji.com.vn/vn/page/store-location",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.muji.com.vn/vn/page/store-location)에서 지점 주소 42건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#7a0010",
+   "logo": {
+    "sourceUrl": "https://www.muji.com.vn/_next/static/media/MUJI-logo-red.67652585.png",
+    "sha256": "b5f943df691b7b7884e793300e054f8248c951d1a33af58a156dda4035317f97"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.muji.com.vn",
+    "addressesFound": 42,
+    "locator": "https://www.muji.com.vn/vn/page/store-location"
+   }
   },
   {
    "slug": "nha-xinh",
@@ -2746,10 +2892,30 @@
     "AA Corporation Nhà Xinh"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "nhaxinh.com"
-   ]
+   ],
+   "domain": "nhaxinh.com",
+   "evidence": {
+    "url": "https://nhaxinh.com/he-thong-cua-hang/",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://nhaxinh.com/he-thong-cua-hang/)에서 지점 주소 693건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#798672",
+   "logo": {
+    "sourceUrl": "https://nhaxinh.com/wp-content/uploads/2025/07/logo-NX-web.png",
+    "sha256": "3ec71bf3cf070de1b79ab14a288db97a4c13739c207593cc1ccf1e365620b523"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "nhaxinh.com",
+    "addressesFound": 693,
+    "locator": "https://nhaxinh.com/he-thong-cua-hang/"
+   }
   },
   {
    "slug": "ninomaxx",
@@ -2961,10 +3127,30 @@
     "Takahiro"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "sushihokkaidosachi.com.vn"
-   ]
+   ],
+   "domain": "sushihokkaidosachi.com.vn",
+   "evidence": {
+    "url": "https://sushihokkaidosachi.com.vn/location/",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://sushihokkaidosachi.com.vn/location/)에서 지점 주소 25건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#c0392b",
+   "logo": {
+    "sourceUrl": "https://sushihokkaidosachi.com.vn/assets/logo.svg",
+    "sha256": "29ee434969072499f7c661954d2cb9af2071ac4ec4e5e733eeb8fb18c451476a"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "sushihokkaidosachi.com.vn",
+    "addressesFound": 25,
+    "locator": "https://sushihokkaidosachi.com.vn/location/"
+   }
   },
   {
    "slug": "sushi-tei",
@@ -3260,18 +3446,39 @@
   },
   {
    "slug": "dien-may-cho-lon",
-   "name": "Dien May Cho Lon",
+   "name": "Điện máy Chợ Lớn",
    "industry": "electronics",
    "category": "retail",
    "aliases": [
+    "Điện máy Chợ Lớn",
     "Dien May Cho Lon",
-    "Điện máy Chợ Lớn"
+    "Điện Máy Chợ Lớn"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "dienmaycholon.com"
-   ]
+   ],
+   "domain": "dienmaycholon.com",
+   "evidence": {
+    "url": "https://dienmaycholon.com/he-thong-sieu-thi",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://dienmaycholon.com/he-thong-sieu-thi)에서 지점 주소 176건 자동 집계(brand-logo.yml verify 실행 47651565255), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#d4a900",
+   "logo": {
+    "sourceUrl": "https://tb.dienmaycholon.vn/tmbTxs7EPj5yVWN5LETbn_RjI6E=/0x0/smart/filters:format(webp)/https://cdn11.dienmaycholon.vn/filewebdmclnew/DMCL21/FE/images/logonew.png",
+    "sha256": "cb1c027688fd585fce03534145ccfae5fc3d34c3be9d48872ea8592ab07e6722"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "dienmaycholon.com",
+    "addressesFound": 176,
+    "locator": "https://dienmaycholon.com/he-thong-sieu-thi"
+   }
   },
   {
    "slug": "california-fitness",
