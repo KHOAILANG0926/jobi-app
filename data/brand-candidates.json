@@ -2014,11 +2014,31 @@
     "alfrescos"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "alfrescos.com.vn",
     "alfrescosvietnam.com"
-   ]
+   ],
+   "domain": "alfrescos.com.vn",
+   "evidence": {
+    "url": "https://alfrescos.com.vn/stores",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://alfrescos.com.vn/stores)에서 지점 주소 31건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#333333",
+   "logo": {
+    "sourceUrl": "https://alfrescos.com.vn/assets/img/logo/alf-logo.png",
+    "sha256": "0d0758fdfacc3ef2fc3b2d91ee9576ee0e194aa700b6d340d84342f9a5ee2993"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "alfrescos.com.vn",
+    "addressesFound": 31,
+    "locator": "https://alfrescos.com.vn/stores"
+   }
   },
   {
    "slug": "an-cuong",
@@ -2123,10 +2143,30 @@
     "badrabbit"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "badrabbit.vn"
-   ]
+   ],
+   "domain": "badrabbit.vn",
+   "evidence": {
+    "url": "https://badrabbit.vn/pages/stores",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://badrabbit.vn/pages/stores)에서 지점 주소 8건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#ed297d",
+   "logo": {
+    "sourceUrl": "https://theme.hstatic.net/200000947185/1001339249/14/favicon.png?v=661",
+    "sha256": "08c0f52f91475ba2018bfca505e806c3bfc3f70fa15e48adc79133af52d2dd01"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "badrabbit.vn",
+    "addressesFound": 8,
+    "locator": "https://badrabbit.vn/pages/stores"
+   }
   },
   {
    "slug": "banh-mi-huynh-hoa",
@@ -2248,11 +2288,31 @@
     "couple tx"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "coupletx.com",
     "coupletx.vn"
-   ]
+   ],
+   "domain": "coupletx.com",
+   "evidence": {
+    "url": "https://coupletx.com/pages/danh-sach-cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://coupletx.com/pages/danh-sach-cua-hang)에서 지점 주소 34건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#00d400",
+   "logo": {
+    "sourceUrl": "https://file.hstatic.net/1000364782/file/cptx_logo_322969f688f54576a5c7f777389ca844.svg",
+    "sha256": "09c1e1e52403faf8cec9769ea6dd4bdd17b40312994ea612db576aae13f5aee1"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "coupletx.com",
+    "addressesFound": 34,
+    "locator": "https://coupletx.com/pages/danh-sach-cua-hang"
+   }
   },
   {
    "slug": "crystal-jade",
@@ -2281,10 +2341,30 @@
     "de grey"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "degrey.vn"
-   ]
+   ],
+   "domain": "degrey.vn",
+   "evidence": {
+    "url": "https://degrey.vn/pages/he-thong-cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://degrey.vn/pages/he-thong-cua-hang)에서 지점 주소 8건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#333333",
+   "logo": {
+    "sourceUrl": "https://file.hstatic.net/1000281824/file/artboard_1_d0b1ee0551c34aa0b846e62d14a33666.png",
+    "sha256": "d68fce794f883d0647f42c3fe05bd42176ab3c9ee0dc92bdd0b99abf64891934"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "degrey.vn",
+    "addressesFound": 8,
+    "locator": "https://degrey.vn/pages/he-thong-cua-hang"
+   }
   },
   {
    "slug": "di-dong-viet",
@@ -2435,10 +2515,30 @@
     "dottie"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "dottie.vn"
-   ]
+   ],
+   "domain": "dottie.vn",
+   "evidence": {
+    "url": "https://dottie.vn/pages/cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://dottie.vn/pages/cua-hang)에서 지점 주소 18건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#333333",
+   "logo": {
+    "sourceUrl": "https://theme.hstatic.net/1000324561/1001250011/14/logo.png?v=1966",
+    "sha256": "d4bc4dcd7d36c64f9117cbcd8adec200f73dd048e0e2e52d13e7347f5955b923"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "dottie.vn",
+    "addressesFound": 18,
+    "locator": "https://dottie.vn/pages/cua-hang"
+   }
   },
   {
    "slug": "elise",
@@ -2575,10 +2675,30 @@
     "Hà Nội Computer"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "hacom.vn"
-   ]
+   ],
+   "domain": "hacom.vn",
+   "evidence": {
+    "url": "https://hacom.vn/showroom",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://hacom.vn/showroom)에서 지점 주소 22건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#2c2972",
+   "logo": {
+    "sourceUrl": "https://cdn-transformations.hacom.vn/insecure/f:webp/q:75/rt:fit/w:384/aHR0cHM6Ly9oYW5vaWNvbXB1dGVyY2RuLmNvbS9tZWRpYS9saWIvMTUtMDctMjAyNC9sb2dvLWhhY29tLXNpbmNlLTIwMDEucG5n.webp",
+    "sha256": "6211c87ae1dd0c91ed4d7ea74d2db1c643b79d231273be58d1c7605c6fc9a749"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "hacom.vn",
+    "addressesFound": 22,
+    "locator": "https://hacom.vn/showroom"
+   }
   },
   {
    "slug": "hades",
@@ -2771,10 +2891,30 @@
     "JYSK"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "jysk.vn"
-   ]
+   ],
+   "domain": "jysk.vn",
+   "evidence": {
+    "url": "https://jysk.vn/stores-and-opening-hours",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://jysk.vn/stores-and-opening-hours)에서 지점 주소 8건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#109339",
+   "logo": {
+    "sourceUrl": "https://jysk.vn/static/version1788941208/frontend/JYSK/default/vi_VN/images/logo.svg",
+    "sha256": "bc1b73a22fab8a9c1eaabbbf3f5458b04279e733bac4489f28630d0a8f72154c"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "jysk.vn",
+    "addressesFound": 8,
+    "locator": "https://jysk.vn/stores-and-opening-hours"
+   }
   },
   {
    "slug": "kids-plaza",
@@ -3304,11 +3444,31 @@
     "Thegioiskinfood"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "thegioiskinfood.com",
     "skinfood.com.vn"
-   ]
+   ],
+   "domain": "thegioiskinfood.com",
+   "evidence": {
+    "url": "https://thegioiskinfood.com/pages/he-thong-cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://thegioiskinfood.com/pages/he-thong-cua-hang)에서 지점 주소 29건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#213c7e",
+   "logo": {
+    "sourceUrl": "https://cdn.hstatic.net/themes/1000006063/1001513950/14/logo.png?v=404",
+    "sha256": "aa8f699fa6cca26f8d3a9747d734c7aa44a715e4e3e36e852ad5750b721543c3"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "thegioiskinfood.com",
+    "addressesFound": 29,
+    "locator": "https://thegioiskinfood.com/pages/he-thong-cua-hang"
+   }
   },
   {
    "slug": "tokyo-deli",
@@ -3320,10 +3480,30 @@
     "TokyoDeli"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "tokyodeli.com.vn"
-   ]
+   ],
+   "domain": "tokyodeli.com.vn",
+   "evidence": {
+    "url": "https://tokyodeli.com.vn/he-thong-cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://tokyodeli.com.vn/he-thong-cua-hang)에서 지점 주소 4건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#e52933",
+   "logo": {
+    "sourceUrl": "https://tokyodeli.com.vn/Data/Sites/3/media/img/logo.png",
+    "sha256": "e5ee3bba74f8952c1c348799e2298402f9c6d09f71ac898c25892d62e07d0ebb"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "tokyodeli.com.vn",
+    "addressesFound": 4,
+    "locator": "https://tokyodeli.com.vn/he-thong-cua-hang"
+   }
   },
   {
    "slug": "torano",
@@ -3348,10 +3528,30 @@
     "Vascara"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "vascara.com"
-   ]
+   ],
+   "domain": "vascara.com",
+   "evidence": {
+    "url": "https://www.vascara.com/shop",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.vascara.com/shop)에서 지점 주소 174건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#5c5f61",
+   "logo": {
+    "sourceUrl": "https://www.vascara.com/uploads/web/900/Logo/vascara.png",
+    "sha256": "0990a2fc448aead9a174c1885ae0bb72ff3fdaeedaf3c2875b84c52fe3d40c53"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.vascara.com",
+    "addressesFound": 174,
+    "locator": "https://www.vascara.com/shop"
+   }
   },
   {
    "slug": "viet-tien",
@@ -3495,10 +3695,30 @@
     "30Shine"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "30shine.com"
-   ]
+   ],
+   "domain": "30shine.com",
+   "evidence": {
+    "url": "https://30shine.com/system-salon",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://30shine.com/system-salon)에서 지점 주소 104건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#072c78",
+   "logo": {
+    "sourceUrl": "https://30shine.com/static/media/logo_30shine_new.a5be4b47.png",
+    "sha256": "d992ce87d50351746e8808d68a45d84e069c5f04b316f396afedf2536822c799"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "30shine.com",
+    "addressesFound": 104,
+    "locator": "https://30shine.com/system-salon"
+   }
   },
   {
    "slug": "moyo-hair",
@@ -3694,10 +3914,30 @@
     "Nha khoa Paris"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "nhakhoaparis.vn"
-   ]
+   ],
+   "domain": "nhakhoaparis.vn",
+   "evidence": {
+    "url": "https://nhakhoaparis.vn/chi-nhanh",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://nhakhoaparis.vn/chi-nhanh)에서 지점 주소 20건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#1b65a9",
+   "logo": {
+    "sourceUrl": "https://nhakhoaparis.vn/wp-content/themes/ParisBrand2024/Module/Header/header_pr_2_0_0/images/logo.png?v=1",
+    "sha256": "53b0a670c0837e446264cffd006bdb0db5d390278b52938a8263e374063ce820"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "nhakhoaparis.vn",
+    "addressesFound": 20,
+    "locator": "https://nhakhoaparis.vn/chi-nhanh"
+   }
   },
   {
    "slug": "mykingdom",
@@ -3708,10 +3948,30 @@
     "Mykingdom"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "mykingdom.com.vn"
-   ]
+   ],
+   "domain": "mykingdom.com.vn",
+   "evidence": {
+    "url": "https://www.mykingdom.com.vn/pages/store-locator",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.mykingdom.com.vn/pages/store-locator)에서 지점 주소 354건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#f0a19a",
+   "logo": {
+    "sourceUrl": "https://www.mykingdom.com.vn/cdn/shop/files/logo-254x76_1.png?v=1697473116&width=600",
+    "sha256": "d9150734c93776b6bf19a015bf707ba8b3f23776429afff1716c4c8cfca4e1dd"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.mykingdom.com.vn",
+    "addressesFound": 354,
+    "locator": "https://www.mykingdom.com.vn/pages/store-locator"
+   }
   },
   {
    "slug": "mumuso",
@@ -3775,10 +4035,30 @@
     "Apollo English"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "apollo.edu.vn"
-   ]
+   ],
+   "domain": "apollo.edu.vn",
+   "evidence": {
+    "url": "https://apollo.edu.vn/he-thong-trung-tam",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://apollo.edu.vn/he-thong-trung-tam)에서 지점 주소 128건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#639ecf",
+   "logo": {
+    "sourceUrl": "https://apollo.edu.vn/landings/home/assets/apollo/images/rewrap-2024/logo-footer.png",
+    "sha256": "33b872964b0379aeda89e1f98b3c4209abcb3bfcda7ffed531044ce21b08fe52"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "apollo.edu.vn",
+    "addressesFound": 128,
+    "locator": "https://apollo.edu.vn/he-thong-trung-tam"
+   }
   },
   {
    "slug": "wall-street-english",
@@ -3874,10 +4154,30 @@
     "Bảo Tín Mạnh Hải"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "baotinmanhhai.vn"
-   ]
+   ],
+   "domain": "baotinmanhhai.vn",
+   "evidence": {
+    "url": "https://baotinmanhhai.vn/cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://baotinmanhhai.vn/cua-hang)에서 지점 주소 15건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#9a4c4e",
+   "logo": {
+    "sourceUrl": "https://baotinmanhhai.vn/assets/footer/logo-vertical.png",
+    "sha256": "56ddf25740c732b8bca9f1973b25ef26b5a926fc91eabe632f011a37447f47af"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "baotinmanhhai.vn",
+    "addressesFound": 15,
+    "locator": "https://baotinmanhhai.vn/cua-hang"
+   }
   },
   {
    "slug": "mipec",
@@ -4093,10 +4393,30 @@
     "Nhất Tín Logistics"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "ntlogistics.vn"
-   ]
+   ],
+   "domain": "ntlogistics.vn",
+   "evidence": {
+    "url": "https://ntlogistics.vn/cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://ntlogistics.vn/cua-hang)에서 지점 주소 4건 자동 집계(brand-logo.yml verify 실행 47664055263), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#4fc64f",
+   "logo": {
+    "sourceUrl": "https://ntlogistics.vn/svg/statics/logom.svg",
+    "sha256": "c8a9a4dd402027c965aa7fefe3e1ded2ed660028a735f3a411f2b1c505d237d8"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "ntlogistics.vn",
+    "addressesFound": 4,
+    "locator": "https://ntlogistics.vn/cua-hang"
+   }
   }
  ]
 }
