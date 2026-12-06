@@ -1365,7 +1365,7 @@ class FourWayClassification(unittest.TestCase):
         for group in (fb.FINAL_DECISIONS, fb.HOLD_DECISIONS):
             self.assertNotIn("parser_error", group, "보류함에 묻히지도 '본 글'로 기록되지도 않는다 → 다음 실행에서 다시")
 
-    def test_normal_judgement_resets_error_streak_and_three_in_a_row_stops(self):
+    def test_value_errors_never_stop_but_three_system_errors_in_a_row_do(self):
         with mock.patch.object(fb, "evaluate_post", side_effect=ValueError("x")):
             fb.evaluate_post_isolated("id:1", "t", _FRESH, True, "B", None, _NOW, 3)
             fb.evaluate_post_isolated("id:2", "t", _FRESH, True, "B", None, _NOW, 3)
@@ -1373,8 +1373,13 @@ class FourWayClassification(unittest.TestCase):
         with mock.patch.object(fb, "evaluate_post", side_effect=ValueError("x")):
             fb.evaluate_post_isolated("id:4", "t", _FRESH, True, "B", None, _NOW, 3)
             fb.evaluate_post_isolated("id:5", "t", _FRESH, True, "B", None, _NOW, 3)
-            with self.assertRaises(RuntimeError):
-                fb.evaluate_post_isolated("id:6", "t", _FRESH, True, "B", None, _NOW, 3)
+            fb.evaluate_post_isolated("id:6", "t", _FRESH, True, "B", None, _NOW, 3)  # 글 값 오류는 몇 건이 쌓여도 멈추지 않는다
+        self.assertEqual(len(source_fields.JOB_ERRORS.failed), 5, "멈추지 않아도 실패 사유는 모두 기록")
+        with mock.patch.object(fb, "evaluate_post", side_effect=OSError("연결 끊김")):
+            fb.evaluate_post_isolated("id:7", "t", _FRESH, True, "B", None, _NOW, 3)
+            fb.evaluate_post_isolated("id:8", "t", _FRESH, True, "B", None, _NOW, 3)
+            with self.assertRaises(RuntimeError):  # 시스템 장애(네트워크)는 연속 3건이면 안전 중단 그대로
+                fb.evaluate_post_isolated("id:9", "t", _FRESH, True, "B", None, _NOW, 3)
 
 
 class DryRunArtifactKeepsReviewCandidates(unittest.TestCase):
