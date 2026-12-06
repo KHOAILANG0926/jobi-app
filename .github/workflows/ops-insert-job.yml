@@ -54,11 +54,14 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
           # 공고 한 건의 데이터 오류(이름·파일·형식·입구 규칙 거부)는 그 건만 실패로 남기고 다음 건을 계속한다.
           # 시스템 장애(DB 연결 불가 psql 종료 2·업로드 서버 오류·연결 실패)는 종료 코드 75로 나머지 등록을 안전 중단한다.
+          # 아래 하위 셸의 set -e가 실제로 듣게 하려고 바깥은 set +e로 두고 종료 코드를 직접 받는다(&&·|| 목록 안의 하위 셸은 set -e가 꺼진다)
+          set +e
           fail=0
           while read -r name; do
             echo "::group::$name"
             (
               set -e
+              rm -f /tmp/ingest.sql
               echo "$name" | grep -Eq '^[a-z0-9-]+$' || { echo "::error::name 형식 오류"; exit 1; }
               test -f "scripts/ops/jobs/$name.json" || { echo "::error::scripts/ops/jobs/$name.json 없음"; exit 1; }
               sp="$STORAGE_PATH"
@@ -75,12 +78,14 @@ jobs:
                   --data-binary "@scripts/ops/jobs/$name.png" \
                   "$SUPABASE_URL/storage/v1/object/job-images/$sp") || exit 75
                 echo "upload HTTP $code"
-                case "$code" in 200) ;; 4??) cat /tmp/up.txt; exit 1 ;; *) cat /tmp/up.txt; exit 75 ;; esac
+                # 401·403(열쇠·권한)·429(한도)는 이 공고가 아니라 시스템 문제 — 안전 중단. 그 밖의 4xx만 이 공고의 데이터 오류
+              case "$code" in 200) ;; 401|403|429) cat /tmp/up.txt; exit 75 ;; 4??) cat /tmp/up.txt; exit 1 ;; *) cat /tmp/up.txt; exit 75 ;; esac
               fi
               prc=0
               psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -1 -f /tmp/ingest.sql || prc=$?
               [ "$prc" -eq 0 ] || { [ "$prc" -eq 2 ] && exit 75; exit 1; }
-            ) < /dev/null && rc=0 || rc=$?
+            ) < /dev/null
+            rc=$?
             echo "::endgroup::"
             if [ "$rc" -eq 75 ]; then echo "::error::$name — 시스템 장애(DB 연결·업로드 서버) — 나머지 공고 등록을 안전 중단"; exit 1; fi
             if [ "$rc" -ne 0 ]; then echo "::error::$name 등록 실패(공고 데이터 오류) — 나머지 공고는 계속"; fail=1; fi
