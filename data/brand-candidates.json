@@ -314,21 +314,34 @@
     "Katinat"
    ],
    "priority": "P1",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "katinat.vn",
     "katinat.com.vn"
    ],
    "siteCheck": {
-    "checkedOn": "2026-12-04",
-    "result": "공식 확인·지점 목록 미확인",
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
     "domain": "katinat.vn",
-    "addressesFound": 2,
+    "addressesFound": 78,
     "locator": "https://katinat.vn/cua-hang-2/"
    },
    "locatorUrls": [
     "https://katinat.vn/he-thong-cua-hang"
-   ]
+   ],
+   "domain": "katinat.vn",
+   "evidence": {
+    "url": "https://katinat.vn/cua-hang-2/",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://katinat.vn/cua-hang-2/)에서 지점 주소 78건 자동 집계(brand-logo.yml verify 실행 47665780532), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#ba946f",
+   "logo": {
+    "sourceUrl": "https://katinat.vn/wp-content/uploads/2023/12/cropped-Kat-Logo-fa-rgb-05__1_-removebg-preview.png",
+    "sha256": "4f63a47d275278b7fda9e948f1212c5e152dc4427facf897cb4392875d2c1ca6"
+   }
   },
   {
    "slug": "gong-cha",
@@ -521,16 +534,29 @@
     "Burger King"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "burgerking.vn"
    ],
    "siteCheck": {
-    "checkedOn": "2026-12-04",
+    "checkedOn": "2026-12-06",
     "result": "공식 확인·지점 3곳 이상(자동 집계)",
     "domain": "www.burgerking.vn",
     "addressesFound": 7,
     "locator": "https://www.burgerking.vn/storepickup"
+   },
+   "domain": "burgerking.vn",
+   "evidence": {
+    "url": "https://www.burgerking.vn/storepickup",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.burgerking.vn/storepickup)에서 지점 주소 7건 자동 집계(brand-logo.yml verify 실행 47665780532), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#d21101",
+   "logo": {
+    "sourceUrl": "https://www.burgerking.vn/skin/frontend/bk2/default/images/BK_LOGO_ICON.png",
+    "sha256": "cd62bf0bdfbb0d0f304e1ce2e280aea614a9ba44ab13e32dc71cc688fe3e96cf"
    }
   },
   {
@@ -587,17 +613,30 @@
     "Texas Chicken"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "texaschickenvn.com",
     "texaschicken.com.vn"
    ],
    "siteCheck": {
-    "checkedOn": "2026-12-04",
+    "checkedOn": "2026-12-06",
     "result": "공식 확인·지점 3곳 이상(자동 집계)",
     "domain": "texaschickenvn.com",
     "addressesFound": 4,
     "locator": "https://www.haravan.com/?utm_campaign=poweredby&utm_medium=haravan&utm_source=onlinestore"
+   },
+   "domain": "texaschickenvn.com",
+   "evidence": {
+    "url": "https://www.haravan.com/?utm_campaign=poweredby&utm_medium=haravan&utm_source=onlinestore",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.haravan.com/?utm_campaign=poweredby&utm_medium=haravan&utm_source=onlinestore)에서 지점 주소 4건 자동 집계(brand-logo.yml verify 실행 47665780532), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#efa504",
+   "logo": {
+    "sourceUrl": "https://cdn.hstatic.net/themes/200000937899/1001509643/14/favicon.png?v=82",
+    "sha256": "ba9a6c4b05bc3b69ec2c1bb82fff3347ebe89c0e2f895711cef7e333adfd62e8"
    }
   },
   {
@@ -782,19 +821,33 @@
     "WinMart"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "winmart.vn"
    ],
    "siteCheck": {
-    "checkedOn": "2026-12-04",
-    "result": "공식 확인·지점 목록 미확인",
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
     "domain": "winmart.vn",
-    "addressesFound": 0
+    "addressesFound": 3,
+    "locator": "https://winmart.vn/cua-hang"
    },
    "logoUrls": [
     "https://winmart.vn/static/icons/apple-icon-152x152.png"
-   ]
+   ],
+   "domain": "winmart.vn",
+   "evidence": {
+    "url": "https://winmart.vn/cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://winmart.vn/cua-hang)에서 지점 주소 3건 자동 집계(brand-logo.yml verify 실행 47665780532), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#eb0e16",
+   "logo": {
+    "sourceUrl": "https://winmart.vn/static/icons/apple-icon-152x152.png",
+    "sha256": "c62150542a3bfcd55210186a30803467ccfea48953fa297404f02e551d397d20"
+   }
   },
   {
    "slug": "bach-hoa-xanh",
@@ -1150,17 +1203,30 @@
     "Cơm Tấm Cali"
    ],
    "priority": "P4",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "comtamcali.vn",
     "comtamcali.com"
    ],
    "siteCheck": {
-    "checkedOn": "2026-12-04",
+    "checkedOn": "2026-12-06",
     "result": "공식 확인·지점 3곳 이상(자동 집계)",
     "domain": "comtamcali.com",
     "addressesFound": 6,
     "locator": "https://comtamcali.com/uu-dai/eat-1-get-1-free-tai-chi-nhanh-q6"
+   },
+   "domain": "comtamcali.com",
+   "evidence": {
+    "url": "https://comtamcali.com/uu-dai/eat-1-get-1-free-tai-chi-nhanh-q6",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://comtamcali.com/uu-dai/eat-1-get-1-free-tai-chi-nhanh-q6)에서 지점 주소 6건 자동 집계(brand-logo.yml verify 실행 47665780532), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#672e90",
+   "logo": {
+    "sourceUrl": "https://comtamcali.com/images/logo.png",
+    "sha256": "e0054920ca9688fdbcf371a16734d62e38214f2bf96f09bf77933406db823635"
    }
   },
   {
@@ -2981,13 +3047,33 @@
     "Giày Juno"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "juno.vn"
    ],
    "logoUrls": [
     "https://juno.vn/images/logo/juno-new-logo.svg"
-   ]
+   ],
+   "domain": "juno.vn",
+   "evidence": {
+    "url": "https://juno.vn/store",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://juno.vn/store)에서 지점 주소 102건 자동 집계(brand-logo.yml verify 실행 47665780532), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#eba324",
+   "logo": {
+    "sourceUrl": "https://juno.vn/images/logo/juno-new-logo.svg",
+    "sha256": "480a3a3bf851fe6c36e6e1cc96930a5643a3beaa778c1f087886d146165a1986"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "juno.vn",
+    "addressesFound": 102,
+    "locator": "https://juno.vn/store"
+   }
   },
   {
    "slug": "jysk",
@@ -3034,13 +3120,33 @@
     "Kids Plaza"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "kidsplaza.vn"
    ],
    "logoUrls": [
     "https://static.kidsplaza.vn/assets/logos/logo.png"
-   ]
+   ],
+   "domain": "kidsplaza.vn",
+   "evidence": {
+    "url": "https://www.kidsplaza.vn/he-thong-cua-hang.html",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.kidsplaza.vn/he-thong-cua-hang.html)에서 지점 주소 494건 자동 집계(brand-logo.yml verify 실행 47665780532), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#00bdf8",
+   "logo": {
+    "sourceUrl": "https://static.kidsplaza.vn/assets/logos/logo.png",
+    "sha256": "e40f52c8942015b0079eb1bd21dffa787e154daf0d0bafec80ab9ef1cd43b433"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.kidsplaza.vn",
+    "addressesFound": 494,
+    "locator": "https://www.kidsplaza.vn/he-thong-cua-hang.html"
+   }
   },
   {
    "slug": "king-bbq",
@@ -3369,13 +3475,33 @@
     "PetMart"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "petmart.vn"
    ],
    "logoUrls": [
     "https://www.petmart.vn/apple-touch-icon.png?v=20260619"
-   ]
+   ],
+   "domain": "petmart.vn",
+   "evidence": {
+    "url": "https://www.petmart.vn/chi-nhanh",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.petmart.vn/chi-nhanh)에서 지점 주소 61건 자동 집계(brand-logo.yml verify 실행 47665780532), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#d91f24",
+   "logo": {
+    "sourceUrl": "https://www.petmart.vn/apple-touch-icon.png?v=20260619",
+    "sha256": "afbbe242f2455c3629e75012f6ebb5feab5cbbd031dc6026cfd5dd32b433b23e"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.petmart.vn",
+    "addressesFound": 61,
+    "locator": "https://www.petmart.vn/chi-nhanh"
+   }
   },
   {
    "slug": "petrolimex",
