@@ -46,6 +46,22 @@ function coreMatch(a: string, b: string): boolean {
   return a === b || (b.startsWith(a) && a.length >= 6) || (a.startsWith(b) && b.length >= 8)
 }
 
+/** 글자 몇 개 틀림·두 글자 자리 바뀜(OSA 거리). 회사 이름 오타 허용(Lee 2026-12-06, #1428)에만 쓴다. */
+function typoDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)))
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1)
+  }
+  return d[a.length]![b.length]!
+}
+/** coreMatch와 같은 길이 조건(공고 이름 6자·지도 이름 8자 이상) 아래에서, 이름이 1~2글자(8자 이상은 2글자) 틀리거나 두 글자 순서만 다른 경우. 정확히 같은 경우는 coreMatch가 이미 본다. */
+function typoCoreMatch(a: string, b: string): boolean {
+  const [short, long, min] = a.length <= b.length ? [a, b, 6] : [b, a, 8]
+  if (short.length < min) return false
+  return typoDistance(short, long.slice(0, short.length)) <= (short.length >= 8 ? 2 : 1)
+}
+
 /** 원문 주소의 거리 이름(번지·"đường/phố" 없이). 없으면 ''. */
 export function streetOf(address: string): string {
   // "27 kinh dương vương-p Vũ Ninh"처럼 붙어 쓴 '-p'·'-tỉnh'도 끊는다.
@@ -92,10 +108,15 @@ function numberedStreet(address: string): string {
 // names: 맞춰 볼 이름 — 회사 이름과 찾아갈 곳 핵심 이름(Lee 2026-12-06 2단계 B4: 검색어마다 판정을 따로 두지 않고 맞춰 볼 이름만 함께 넣는다).
 export function pickCompanyPlace(names: string | string[], address: string, hits: PlaceHit[], { googleSingle = false }: { googleSingle?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
   const list = (Array.isArray(names) ? names : [names]).filter((n) => String(n ?? '').trim())
-  const named = hits.filter((h) => h.id && list.some((n) => sameCoreName(n, h.name)))
+  const exact = hits.filter((h) => h.id && list.some((n) => sameCoreName(n, h.name)))
+  // 회사 이름 오타 허용(Lee 2026-12-06 WOOJOEN ↔ Google "Woojeon Vina", #1428): 같은 이름이 하나도 없을 때만, 같은 공단 안의 후보 중 이름이 1~2글자 다르거나 순서만 다른 곳을 같은 이름으로 본다.
+  // 공단 이름이 원문에 없으면 쓰지 않는다(성은 resolver가 본다). 원문 회사 이름은 바꾸지 않는다(R5) — 위치 판정에만 쓴다.
+  const parkInAddress = !!findIndustrialPark(address) || !!parkNameOf(address)
+  const typoNamed = exact.length || !parkInAddress ? [] : hits.filter((h) => h.id && list.some((n) => [true, false].some((keepShopHead) => typoCoreMatch(coreName(n, { keepShopHead }), coreName(h.name, { keepShopHead })))))
+  const named = exact.length ? exact : typoNamed
   // Lee 2026-11-23: Google이 찾은 회사·사업장은 추가 검증 없이 채택 — 같은 이름이 1곳이면 번지·공단 일치로 다시 거르지 않는다(원래 성 안은 resolveMain이 본다).
   // 같은 이름이 여럿일 때만 아래 거리·번지·공단 좁히기를 쓴다('같은 이름 1곳' 조건). VietMap·Goong 등 다른 공급자는 예전 판정 그대로(#560·#616).
-  if (googleSingle && named.length === 1) return { hit: named[0]!, reason: 'single_core_name' }
+  if (googleSingle && exact.length === 1) return { hit: exact[0]!, reason: 'single_core_name' }
   const numbered = numberedStreet(address)
   const has = (h: PlaceHit, words: string) => ` ${normalizePlaceText(h.address)} `.includes(` ${words} `)
   // 공단: 공단 표(industrialPark — 로마 숫자·순번 구분)에 있으면 표의 공단끼리 비교, 표에 없으면 원문 공단 이름 글자로(Codex #616).
@@ -125,6 +146,8 @@ export function pickCompanyPlace(names: string | string[], address: string, hits
     })
   }
   const same = named.filter((h) => (!numbered || has(h, numbered)) && samePark(h))
+  if (!exact.length && same.length === 1) return { hit: same[0], reason: 'single_typo_name' }
+  if (!exact.length && same.length > 1) return { hit: null, reason: 'multiple_typo_name' }
   if (named.length && !same.length) return { hit: null, reason: numbered && !named.some((h) => has(h, numbered)) ? 'street_mismatch' : 'park_mismatch' }
   if (same.length === 1) return { hit: same[0], reason: 'single_core_name' }
   if (same.length === 0) return { hit: null, reason: 'no_core_name' }
