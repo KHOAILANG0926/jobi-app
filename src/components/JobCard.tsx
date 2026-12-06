@@ -1,7 +1,8 @@
 import './JobCard.css'
 import { useId, useState } from 'react'
 import type { Job } from '../types/job'
-import { cardThumbnailUrl, jobRepresentativeImageUrl } from '../lib/companyLogo'
+import { cardThumbnailUrl, companySiteLogoUrl, jobRepresentativeImageUrl } from '../lib/companyLogo'
+import { brandLogoFor } from '../lib/brandLogo'
 import { industryPhotoUrl, photoCategory } from '../lib/cardPhoto'
 import { useBrandsOptional } from '../context/BrandsContext'
 import { formatDistanceLabel } from '../lib/jobCoords'
@@ -21,12 +22,12 @@ import { cardCompanyParts, cardTitle } from '../lib/cardText'
 
 // 2026-11-02 Lee: 로고·포스터가 없거나 깨지면 로고 자리를 업종 대표 사진으로 채운다(카드 틀은 그대로, 사람인 방식).
 // 업종 사진도 깨질 때만 예전처럼 회사 이름 글자.
-export function CompanyLogo({ company, imageUrl, category, subcategory, text, body, roleCode, assignedId }: { company: string; imageUrl?: string; category?: string; subcategory?: string; text?: string; body?: string; roleCode?: string; assignedId?: string }) {
+export function CompanyLogo({ company, imageUrl, isMark, category, subcategory, text, body, roleCode, assignedId }: { company: string; imageUrl?: string; isMark?: boolean; category?: string; subcategory?: string; text?: string; body?: string; roleCode?: string; assignedId?: string }) {
   const [failed, setFailed] = useState<string[]>([])
   const photo = category !== undefined ? industryPhotoUrl(category, subcategory, text, body, roleCode, assignedId) : undefined
   const src = [cardThumbnailUrl(imageUrl), imageUrl, photo].find((u): u is string => !!u && !failed.includes(u))
   if (!src) return <span className="jc__logo-text" aria-label={company}>{company?.trim() || "Việc làm"}</span>
-  return <><img src={src} alt={company} className={`jc__logo${src === photo ? ' jc__logo--photo' : ''}`} loading="lazy" onError={() => setFailed((f) => [...f, src])} />{src === photo && <AiPhotoBadge url={src} variant="flow" />}</>
+  return <><img src={src} alt={company} className={`jc__logo${src === photo ? ' jc__logo--photo' : isMark ? ' jc__logo--mark' : ''}`} loading="lazy" onError={() => setFailed((f) => [...f, src])} />{src === photo && <AiPhotoBadge url={src} variant="flow" />}</>
 }
 
 export function sanitizeSalary(salary: string): string {
@@ -63,6 +64,8 @@ export default function JobCard({
   // 대표 이미지: 브랜드 → 허용된 imageUrl → 첫 채용 사진 → 업종 사진.
   const brands = useBrandsOptional()
   const imageUrl = jobRepresentativeImageUrl(job, brands)
+  // Lee 2026-12-06 사진 크기 통일: 포스터·사진은 칸을 꽉 채우고(위 기준 자름), 브랜드 로고·사이트 아이콘만 회색 칸 안에 전체(앱 카드와 같은 방식).
+  const isMark = imageUrl === brandLogoFor(job, brands) || imageUrl === companySiteLogoUrl(job.companyDomain)
 
   // 2026-11-01 Lee: 로고 자리(포스터 + 회사·위치)는 원래 틀 그대로. 나머지만 깔끔하게 — 위치는 동/성까지만(잘림 방지),
   // 제목 보통 굵기 2줄, 급여 한 줄(단위 색 + 회색 금액, 직무가 여럿이면 회색 안내 한 줄). 위 유료 그라데이션 띠는 그대로.
@@ -71,7 +74,7 @@ export default function JobCard({
   return (
     <article className={`jc jc--clean${isApplied ? ' jc--applied' : ''}${expanded ? ' jc--expanded' : ''}`} data-job-id={job.id}>
       <div className="jc__header">
-        <div className="jc__logo-wrap"><CompanyLogo company={job.company} imageUrl={imageUrl} category={photoCategory(job) ?? undefined} subcategory={job.subcategory} text={`${job.company} ${job.title}`} body={job.description ?? ""} roleCode={job.primaryRoleCode ?? job.occupationCode} assignedId={job.representativeImageId} /></div>
+        <div className="jc__logo-wrap"><CompanyLogo company={job.company} imageUrl={imageUrl} isMark={isMark} category={photoCategory(job) ?? undefined} subcategory={job.subcategory} text={`${job.company} ${job.title}`} body={job.description ?? ""} roleCode={job.primaryRoleCode ?? job.occupationCode} assignedId={job.representativeImageId} /></div>
         <div className="jc__identity">
           <p className="jc__company">{shown.name}</p>
           <p className="jc__meta">
