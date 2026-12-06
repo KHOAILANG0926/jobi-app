@@ -84,6 +84,8 @@ jobs:
         run: node scripts/ci/automerge-recovery.test.mjs
       - name: 작업 그룹·종료 게이트 시험 (분할 통합·종료 차단·승인 대기·승인 뒤 재개·검사 실패 연결·병합≠완료·운영 검증 전 완료 금지·정상 종료 8가지, Lee 2026-12-04)
         run: node scripts/ci/work-group.test.mjs
+      - name: 허락 묻기 종료 차단 판정 시험 (작업 중 허락 질문 차단·Approve·dry-run 예외·마지막 응답만 판정, #1425)
+        run: node scripts/ci/ask-permission.test.mjs
       - name: 정기 수집 보충 시험 (최근 수집 있음·진행 중·조회 실패는 부르지 않음, 호출은 수집·보관만, #1071)
         run: bash scripts/ci/crawl-catchup.test.sh
       - name: 운영 검사 알림 시험 (완료 1번·실패 이슈 중복 방지·멘션 범위·승인 안내 링크, #1004)
