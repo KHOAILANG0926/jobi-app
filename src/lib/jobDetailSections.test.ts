@@ -32,11 +32,12 @@ const kdaWant = {
   '02': ['- Tuyển nam, nữ (14-50 tuổi).'],
   '04': ['- Ca ngày: 310k/11h.', '- Ca đêm: 360k/11h.', '- Chuyên cần: 50k/tuần.', '- Lương tính và thanh toán theo ngày.'],
   '05': ['- Có xe đưa đón.', '- Được mang điện thoại vào xưởng.'],
-  // 2026-11-01 Lee "빠짐 0"(10-30 ④ 원문 전체): 위쪽과 같은 주소·연락 줄도 보여 준다.
-  '07': ['- KCN Yên Phong, Bắc Ninh.', '- NGOC ANH DUONG: 0877 880 756'],
+  // 2026-11-01 Lee "빠짐 0"(10-30 ④ 원문 전체): 위쪽과 같은 주소 줄도 보여 준다.
+  // 2026-12-06 대표 "모든 상세 페이지 하단에 전화번호를 지워야": 연락 버튼과 같은 번호만 지우고 이름은 남긴다.
+  '07': ['- KCN Yên Phong, Bắc Ninh.', '- NGOC ANH DUONG'],
 }
 assert(JSON.stringify(byKey(kdaR)) === JSON.stringify(kdaWant), `#4824 정답표와 다름: ${JSON.stringify(byKey(kdaR))}`)
-assert(same(kdaR.dropped.map((d) => d.reason), ['heading', 'heading', 'heading', 'heading', 'heading']), '#4824: 뺀 줄은 소제목 5개뿐(빠짐 0)')
+assert(same(kdaR.dropped.map((d) => d.reason), ['heading', 'heading', 'heading', 'heading', 'heading', 'contact_shown']), '#4824: 뺀 줄은 소제목 5개 + 버튼과 같은 번호 줄의 원본 1개')
 
 const maoYen = `Công việc
 - Sản xuất dây truyền dữ liệu, dây mạng.
@@ -62,7 +63,8 @@ const myWant = {
   '03': ['- Chuyên ca ngày.', '- Tuyển cả công nhân chính thức và thời vụ, ưu tiên người muốn làm lâu dài.'],
   '04': ['- Lương cơ bản: 5.500.000đ/tháng.', '- Phụ cấp: 1.200.000đ/tháng.', '- Thâm niên sau 2 tháng: +200.000đ; sau 4 tháng: +300.000đ.'],
   '05': ['- Làm ngồi, thoải mái. Không bắt buộc tăng ca.'],
-  '07': ['- Khu phố Mao Yên, phường Phương Liễu, Bắc Ninh.', '- Điện thoại: 0342017663.'],
+  // 2026-12-06 대표: 연락 버튼과 같은 번호뿐인 줄(이름표+번호)은 아래 칸에서 뺀다.
+  '07': ['- Khu phố Mao Yên, phường Phương Liễu, Bắc Ninh.'],
 }
 assert(myR.preserved && JSON.stringify(byKey(myR)) === JSON.stringify(myWant), `#4828 정답표와 다름: ${JSON.stringify(byKey(myR))}`)
 
@@ -79,7 +81,8 @@ const edited = kdaR.sections.map((s) => ({ ...s, lines: s.lines.map((l) => l ===
 assert(!verifyDescriptionPreserved(kda, edited, kdaR.dropped), '글자가 바뀌면 실패')
 const repeated = detailSections('Chăm chỉ\nChăm chỉ')
 assert(repeated.preserved && repeated.sections[0].lines.length === 2, '같은 문장 반복은 그대로 둠')
-assert(sourceLines(kda).length === kdaR.sections.flatMap((s) => s.lines).length + kdaR.dropped.length, '줄 수 = 칸에 든 줄 + 뺀 줄')
+// 2026-12-06: 버튼 번호만 지운 줄은 원본이 dropped(contact_shown)에 남고 칸에는 이름만 남는다 — 그 줄은 한 번만 센다.
+assert(sourceLines(kda).length === kdaR.sections.flatMap((s) => s.lines).length + kdaR.dropped.filter((d) => d.reason !== 'contact_shown').length, '줄 수 = 칸에 든 줄 + 뺀 줄')
 console.log('jobDetailSections.test.ts: 정답표 #4824·#4828 + 지우면 안 되는 경우 검사 통과')
 
 assert(sourceRecruitmentEligibility(kda) === '- Tuyển nam, nữ (14-50 tuổi).', 'KDA recruitment line appears unchanged in top recruitment card')
@@ -421,4 +424,21 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(baseKeys === emailKeys || emailKeys.startsWith(baseKeys.split(',')[0]), '이메일 줄이 있어도 구성 칸 순서 유지')
   assert(withEmail.sections.some((s) => s.lines.some((l) => l.includes('hr@congty.vn'))), '이메일은 원문 그대로 상세요강에 남음')
   console.log('jobDetailSections: 이메일 줄 추가 시 구성 유지·원문 보존 통과')
+}
+
+{ // 대표 2026-12-06 "모든 상세 페이지 하단에 전화번호를 지워야": 연락 버튼에 나온 번호는 아래 칸에서 뺀다(KFC 7444 사례 모양).
+  const desc = 'Vị trí: Nhân viên phục vụ đa năng\n- Làm việc theo ca.\nNhắn tin qua Zalo (HR) theo cú pháp: HỌ TÊN – NĂM SINH\nPhòng Nhân Sự KFC — 0907 197 320\nLiên hệ: 0907.197.320\nHotline khác: 0912 345 678'
+  const r = detailSections(desc, { phones: ['0907197320', null] })
+  const all = r.sections.flatMap((s) => s.lines)
+  assert(r.preserved && !r.usedFallback, '번호 정리 후에도 원문 보존 확인 통과(빼기 전 판정)')
+  assert(all.includes('Phòng Nhân Sự KFC'), '이름이 있는 줄은 번호만 지우고 이름은 남김')
+  assert(!all.some((l) => l.startsWith('Liên hệ')), '이름표+같은 번호뿐인 줄은 통째로 뺌')
+  assert(all.some((l) => l.includes('0912 345 678')), '버튼에 없는 다른 번호는 남김')
+  assert(!all.some((l) => /0907/.test(l.replace(/\D/g, '').startsWith('0907') ? '0907' : l)), '버튼 번호는 아래 칸에 없음')
+  assert(r.dropped.filter((d) => d.reason === 'contact_shown').length === 2, '원래 줄은 dropped(contact_shown)에 남음')
+  const none = detailSections(desc, {})
+  assert(none.sections.flatMap((s) => s.lines).includes('Liên hệ: 0907.197.320'), '버튼 번호를 모르면(위에 안 보이면) 그대로')
+  const plus84 = detailSections('- Làm việc theo ca.\nZalo: +84 907 197 320', { phones: ['0907197320'] })
+  assert(!plus84.sections.flatMap((s) => s.lines).some((l) => l.includes('907')), '+84 표기도 같은 번호로 봄')
+  console.log('jobDetailSections: 연락 버튼 번호를 아래 칸에서 뺌 통과')
 }

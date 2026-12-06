@@ -176,11 +176,13 @@ export function inspectJob(j: InspectInput): InspectResult {
   // 근무지 줄 "<성·시>:주소"(vieclam24h)는 수집기가 앞 이름표를 떼고 근무지 주소(raw_address)로 저장한다(crawler/job_quality.py
   // split_work_locations, 같은 이름표 규칙 _WORK_LOCATION_REGION_PREFIX_RE) — 뗀 값이 근무지 주소와 같으면 빠짐이 아니다(2026-11-26 #6455·#6510 사례).
   const addressTexts = (j.addresses ?? []).map((v) => String(v ?? '').trim()).filter(Boolean)
+  const shownPhoneLines = new Set(view.dropped.filter((d) => d.reason === 'contact_shown').map((d) => d.line))
   const lost = srcLines.filter((line) => {
     if (aboveTexts.some((a) => sameLine(a, line))) return false
     const unlabeled = line.replace(WORK_LOCATION_LABEL, '')
     if (unlabeled !== line && addressTexts.some((a) => sameLine(a, unlabeled))) return false
     if (headingOf(line) || /[:：]\s*$/.test(line)) return false   // 소제목·값 없는 이름표(값 줄은 따로 검사)
+    if (shownPhoneLines.has(line)) return false   // 2026-12-06 대표: 연락 버튼과 같은 번호를 아래 칸에서 뺀 줄(detailSections contact_shown)은 빠짐이 아님
     if (promoLike(line) || contactRepeat(line, shown)) return false   // 2026-11-04 Lee: 걸러낸 홍보 문구·반복 연락처는 빠짐이 아님(뺀 줄 목록은 detail_fill.dropped)
     const b = bare(line)
     if (!b) return false
