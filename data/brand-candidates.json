@@ -2256,10 +2256,30 @@
     "aristino"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "aristino.com"
-   ]
+   ],
+   "domain": "aristino.com",
+   "evidence": {
+    "url": "https://aristino-2.myharavan.com/pages/he-thong-cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://aristino-2.myharavan.com/pages/he-thong-cua-hang)에서 지점 주소 176건 자동 집계(brand-logo.yml verify 실행 47668660811), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#9d9d9d",
+   "logo": {
+    "sourceUrl": "https://file.hstatic.net/200000887901/file/uni-logo.png",
+    "sha256": "68b4211e7bed50b22cdaccff97049c07b5c1812e33b8cdd735ede585ef1b9d4c"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "aristino.com",
+    "addressesFound": 176,
+    "locator": "https://aristino-2.myharavan.com/pages/he-thong-cua-hang"
+   }
   },
   {
    "slug": "ashima",
@@ -3424,13 +3444,33 @@
     "Kowil"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "owen.vn"
    ],
    "logoUrls": [
     "https://owen.cdn.vccloud.vn/media/wysiwyg/home/default/logo.png"
-   ]
+   ],
+   "domain": "owen.vn",
+   "evidence": {
+    "url": "https://owen.vn/he-thong-cua-hang/",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://owen.vn/he-thong-cua-hang/)에서 지점 주소 196건 자동 집계(brand-logo.yml verify 실행 47668660811), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#333333",
+   "logo": {
+    "sourceUrl": "https://owen.cdn.vccloud.vn/media/favicon/stores/1/logo_owen_file_icon.png",
+    "sha256": "d32c3afdc287524024815d86c988e43c65f2bbc844d497b35a1f410b6f4a6817"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "owen.vn",
+    "addressesFound": 196,
+    "locator": "https://owen.vn/he-thong-cua-hang/"
+   }
   },
   {
    "slug": "owndays",
@@ -4824,10 +4864,30 @@
     "Sixdo Fashion"
    ],
    "priority": "P2",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "sixdo.vn"
-   ]
+   ],
+   "domain": "sixdo.vn",
+   "evidence": {
+    "url": "https://sixdo.vn/he-thong-cua-hang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://sixdo.vn/he-thong-cua-hang)에서 지점 주소 140건 자동 집계(brand-logo.yml verify 실행 47668660811), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#333333",
+   "logo": {
+    "sourceUrl": "https://sixdo.vn/favicon.ico",
+    "sha256": "c03861ed26f1802e71a95df4ed83c1c647c403e475ebd854f60544849b0315ae"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "sixdo.vn",
+    "addressesFound": 140,
+    "locator": "https://sixdo.vn/he-thong-cua-hang"
+   }
   },
   {
    "slug": "libe-workshop",
@@ -5110,10 +5170,30 @@
     "Anphat PC"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "anphatpc.com.vn"
-   ]
+   ],
+   "domain": "anphatpc.com.vn",
+   "evidence": {
+    "url": "https://www.anphatpc.com.vn/he-thong-showroom.html",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.anphatpc.com.vn/he-thong-showroom.html)에서 지점 주소 6건 자동 집계(brand-logo.yml verify 실행 47668660811), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#546cea",
+   "logo": {
+    "sourceUrl": "https://anphat.com.vn/media/lib/01-07-2024/logo-web.png",
+    "sha256": "7f2d7010bdded95107e0edc30b7718a6896f74030cac8189e6bca61d26ae97f3"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.anphatpc.com.vn",
+    "addressesFound": 6,
+    "locator": "https://www.anphatpc.com.vn/he-thong-showroom.html"
+   }
   },
   {
    "slug": "shopdunk",
@@ -5140,10 +5220,30 @@
     "24h Store"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "24hstore.vn"
-   ]
+   ],
+   "domain": "24hstore.vn",
+   "evidence": {
+    "url": "https://24hstore.vn/khuyen-mai/voucher-hoc-sinh-sinh-vien-n8914",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://24hstore.vn/khuyen-mai/voucher-hoc-sinh-sinh-vien-n8914)에서 지점 주소 24건 자동 집계(brand-logo.yml verify 실행 47668660811), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#8ac439",
+   "logo": {
+    "sourceUrl": "https://cdn.24hstore.vn/images/banners/banner_large/24h-logo_1671700347.png",
+    "sha256": "9799a6d48e8e92fc849ea841f8918c61132a7ec0150d236f1be2042815316928"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "24hstore.vn",
+    "addressesFound": 24,
+    "locator": "https://24hstore.vn/khuyen-mai/voucher-hoc-sinh-sinh-vien-n8914"
+   }
   },
   {
    "slug": "routine",
@@ -5170,10 +5270,30 @@
     "IVY Fashion"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "ivymoda.com"
-   ]
+   ],
+   "domain": "ivymoda.com",
+   "evidence": {
+    "url": "https://ivymoda.com/page/cuahang",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://ivymoda.com/page/cuahang)에서 지점 주소 52건 자동 집계(brand-logo.yml verify 실행 47668660811), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#afafaf",
+   "logo": {
+    "sourceUrl": "https://pubcdn.ivymoda.com/ivy2/images/logo.png",
+    "sha256": "865ea5326422a8131f1adc520081a9e5ab3ea6c5836ebb76458495afdd137125"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "ivymoda.com",
+    "addressesFound": 52,
+    "locator": "https://ivymoda.com/page/cuahang"
+   }
   },
   {
    "slug": "pantio",
@@ -5185,10 +5305,30 @@
     "Thời trang Pantio"
    ],
    "priority": "P3",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "pantio.vn"
-   ]
+   ],
+   "domain": "pantio.vn",
+   "evidence": {
+    "url": "https://www.pantio.vn/pages/he-thong-showroom",
+    "branches": 3,
+    "verifiedOn": "2026-12-06",
+    "note": "공식 매장 목록 화면(https://www.pantio.vn/pages/he-thong-showroom)에서 지점 주소 27건 자동 집계(brand-logo.yml verify 실행 47668660811), 로고는 공식 사이트 로고 그림"
+   },
+   "collisionCheckedOn": "2026-12-06",
+   "color": "#333333",
+   "logo": {
+    "sourceUrl": "https://theme.hstatic.net/1000392326/1000686717/14/logo.png?v=8206",
+    "sha256": "6b05eeb01f607ca625754dccc0bd6862b17d10bca507584ece64b8206c40803f"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-06",
+    "result": "공식 확인·지점 3곳 이상(자동 집계)",
+    "domain": "www.pantio.vn",
+    "addressesFound": 27,
+    "locator": "https://www.pantio.vn/pages/he-thong-showroom"
+   }
   },
   {
    "slug": "an-phuoc",
