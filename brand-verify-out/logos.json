@@ -1,0 +1,272 @@
+{
+ "bibo-mart": {
+  "sourceUrl": "https://bibomart.com.vn/images/favicon.png",
+  "sha256": "6fd0f9ecf73f8d231cb168c9fb74250be9921be3a832b7497c35564f0714ad7c",
+  "color": "#df272a"
+ },
+ "con-cung": {
+  "sourceUrl": "https://concung.com/themes/desktop4.1/image/logo-concung.png",
+  "sha256": "1c55a9a1e7e3c16e34a9b6dcd4bd3671ab996261d35eda6a8057ad7b1feb5e2c",
+  "color": "#ed367b"
+ },
+ "paris-baguette": {
+  "sourceUrl": "https://parisbaguette.com.vn/wp-content/themes/paris-baguette/favicon.png",
+  "sha256": "d406d50b242ed75da5de26abc5d8694cfb60c7a3ed9fdfbf65f637ad2094a0c6",
+  "color": "#042765"
+ },
+ "arabica": {
+  "sourceUrl": "https://arabica.com/-/icon-kqgmn0.svg?icon.0-c-raef60jl5.svg",
+  "sha256": "cfe1e8935a7035195f6d2c4ea27ca92ed0eb8ad7f6254b11e2842e0febefd996",
+  "color": "#12e210"
+ },
+ "gong-cha": {
+  "sourceUrl": "https://gongcha.com.vn/wp-content/themes/theme/images/logo-footer.png",
+  "sha256": "5a573988f66af22a72b0e926b17fe418b27d8dfa600cd20367ecb1f47d82d770",
+  "color": "#c52234"
+ },
+ "koi-the": {
+  "sourceUrl": "https://koithe.com/images/fav.png",
+  "sha256": "d30b809f5a6a5ea6c5aabc49d1568a9f99399bc75afb4b504774f21c5fa2f26e",
+  "color": "#655d5a"
+ },
+ "ong-bau": {
+  "sourceUrl": "https://cafeongbau.com/images/logo.png",
+  "sha256": "b4fa6f666ea80d35a948393d86d86c79e42789227189ff237880316ac15897cd",
+  "color": "#221e1f"
+ },
+ "phuc-long": {
+  "sourceUrl": "https://phuclong.com.vn/static/icons/apple-icon-57x57.png",
+  "sha256": "89cd1ff89bdd3dfaf49ab63dabe0fc13c3760eeb9cf90b83e3a5235467c3b793",
+  "color": "#025816"
+ },
+ "the-coffee-house": {
+  "sourceUrl": "https://thecoffeehouse.com/icon/tch-app-icon.png",
+  "sha256": "4dc4008fb60b725237bc94be623b3b951626df3f34e17d7c13b8b0061ba07d66",
+  "color": null
+ },
+ "innisfree": {
+  "sourceUrl": "https://us.innisfree.com/cdn/shop/files/IFLogo-Green-247x32.svg?v=1778609524&width=246",
+  "sha256": "58af30d1ebbc6e7b436809af4fd4d657bb6e020f8f7cda607c160c9ba12204f8",
+  "color": "#d07ae7"
+ },
+ "watsons": {
+  "sourceUrl": "https://api.watsons.vn/medias/Logo-ENG-3x.png?context=bWFzdGVyfGltYWdlc3wzMzE4M3xpbWFnZS9wbmd8YURJMUwyZzBOUzh5TmpneE1UQTFNVEV4TkRVeU5pOU1iMmR2WDBWT1IwQXplQzV3Ym1jfGEzYTU4Y2NiNGI5NGY5MjE5MjhkMzcwZjBjM2I2YWNjMzQ3Yjk3YWRlNWM0NDNiNDE1NTg4YjQ2NTE4ZDY2Mjc",
+  "sha256": "f5e8761d3372c3f4fe75de073a190b8e1b06bf09bd9e1553d5339a57c80e6374",
+  "color": "#0397a6"
+ },
+ "ahamove": {
+  "sourceUrl": "https://ahamove.com/static/icons/Logo.svg",
+  "sha256": "9e6d2c21a3c0ab8d30b31aeb2a7b6e5a02a3d4737c0227469b8d09f90c2166dc",
+  "color": "#d562da"
+ },
+ "grab": {
+  "sourceUrl": "https://www.grab.com/vn/wp-content/uploads/sites/11/2016/08/cropped-car_banner.jpg",
+  "sha256": "1fc84e387317aee4edafda1d9023510d53c9b795a7527f5803365bd1526b91d5",
+  "color": "#916d5b"
+ },
+ "lalamove": {
+  "sourceUrl": "https://www.lalamove.com/hubfs/Lalamove%20Website%202020/logo.svg",
+  "sha256": "4089cf23ddf7aade30fd6c8b78e36126653d79a4fa7be18516cf535bd1b0d6a8",
+  "color": null
+ },
+ "lazada": {
+  "sourceUrl": "https://img.lazcdn.com/g/tps/images/ims-web/TB1T7K2d8Cw3KVjSZFuXXcAOpXa.png",
+  "sha256": "7d8a8a9bd96658b0dc7198c9fd44907f7b7707473ea86f002e9acf4dfd5238bd",
+  "color": "#11156d"
+ },
+ "tiki": {
+  "sourceUrl": "https://salt.tikicdn.com/ts/upload/0e/07/78/ee828743c9afa9792cf20d75995e134e.png",
+  "sha256": "a577332018cfcb6837fb2674ea4a39712e5209b94ffe764b02d029867f5050b5",
+  "color": "#2677f8"
+ },
+ "vincom-retail": {
+  "sourceUrl": "https://statics.vincom.com.vn/http/vincom-ho/anh_logo_vincom/logo.png/a1a7d00fa868bf6d0919727d6bf52998.webp",
+  "sha256": "24b130e553d210784b000000e116637db965f937e02a05812fbc3c450234b5c4",
+  "color": "#d84e53"
+ },
+ "dairy-queen": {
+  "sourceUrl": "https://dairyqueen.com.vn/img/logo-dq.png",
+  "sha256": "9fa4b675f28d63e9d851f7a4623d87fe9d6f0846c3296aa2ca500f258933a3f2",
+  "color": "#e72a35"
+ },
+ "kem-trang-tien": {
+  "sourceUrl": "https://kemphoco.com.vn/upload/Trang%20Tien%20OA%20Logo-web-header_-1737127470.png",
+  "sha256": "bd7cf637ba5a394f1a04b6f6c82212eb64451f48f70644995574fd6a463bfda5",
+  "color": "#9e1921"
+ },
+ "cellphones": {
+  "sourceUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:0:0/q:100/plain/https://cellphones.com.vn/media/logo/payment/vnpay-logo.png",
+  "sha256": "3956dd80f5c0f9753f897e03435313c2b00344c8dc61c24eef3d47be5a96b46a",
+  "color": "#01479a"
+ },
+ "di-dong-viet": {
+  "sourceUrl": "https://didongviet.vn/logo.svg",
+  "sha256": "a589aae368e41bd150b675a9da6bd26fda7bf39111d1c26740aa1dbe50832efe",
+  "color": "#0ac10a"
+ },
+ "dien-may-cho-lon": {
+  "sourceUrl": "https://tb.dienmaycholon.vn/tmbTxs7EPj5yVWN5LETbn_RjI6E=/0x0/smart/filters:format(webp)/https://cdn11.dienmaycholon.vn/filewebdmclnew/DMCL21/FE/images/logonew.png",
+  "sha256": "cb1c027688fd585fce03534145ccfae5fc3d34c3be9d48872ea8592ab07e6722",
+  "color": "#e7e95f"
+ },
+ "gearvn": {
+  "sourceUrl": "https://gearvn.com/assets/images/bct-logo.png",
+  "sha256": "cab0bc3685c3fa92351182bfb825ecb215d79f5f33fc40072eddfe61916e6a3d",
+  "color": "#2f95d0"
+ },
+ "hoang-ha-mobile": {
+  "sourceUrl": "https://i.hoanghamobile.vn/Uploads/2026/10/26/Gallery/556540_logo-tin-hot_638780614366347560.gif;p=thumb-xs",
+  "sha256": "04a250fca783576819ebe981d21708d3322e6e13fdcc454cf66139672de0dba7",
+  "color": "#f69b2f"
+ },
+ "viettel-store": {
+  "sourceUrl": "https://cdn.viettelstore.vn/images/Advertises/logo-vt.jpg",
+  "sha256": "0d0f902bdb66027e09bc825bb29ac181402653bbb755b2388f0383046d4c154f",
+  "color": "#9bd1d0"
+ },
+ "4men": {
+  "sourceUrl": "https://4men.com.vn/logo.png?v=3",
+  "sha256": "25c7cf6a18cbca6060fe61ec46be29326bb0917f80b3af5dbfa775226b720787",
+  "color": "#172c1f"
+ },
+ "aristino": {
+  "sourceUrl": "https://file.hstatic.net/200000887901/file/uni-logo.png",
+  "sha256": "68b4211e7bed50b22cdaccff97049c07b5c1812e33b8cdd735ede585ef1b9d4c",
+  "color": "#9d9d9d"
+ },
+ "bitis": {
+  "sourceUrl": "https://cdn.hstatic.net/files/1000230642/file/logo_dang_ky_bct.png",
+  "sha256": "4ff983393ad7f858ec4ec3e78bf34efa977a312dc8a3d52a3df5b0ffb0de676c",
+  "color": "#db4e52"
+ },
+ "dirtycoins": {
+  "sourceUrl": "https://cdn.hstatic.net/themes/200001142340/1001493770/14/logo.png?v=484",
+  "sha256": "029505e3603eaa4371742c27221959d64ceb0f971334bcd2e26165714c891615",
+  "color": "#010101"
+ },
+ "marc-fashion": {
+  "sourceUrl": "https://cdn.hstatic.net/themes/1000197303/1001389401/14/logo.png?v=2104",
+  "sha256": "27ea4fcfe89116f102ce7159cc73c253f1645e26dbe0160016eddf5ab9b4643b",
+  "color": "#9f9f9f"
+ },
+ "owen": {
+  "sourceUrl": "https://owen.cdn.vccloud.vn/media/favicon/stores/1/logo_owen_file_icon.png",
+  "sha256": "d32c3afdc287524024815d86c988e43c65f2bbc844d497b35a1f410b6f4a6817",
+  "color": "#060707"
+ },
+ "yody": {
+  "sourceUrl": "https://buggy.yodycdn.com/assets/favicon.ico",
+  "sha256": "abda346ce4a7101e7f9c339462092393c4b0cef0df0798ad86d923e28fe1a7fc",
+  "color": "#302f88"
+ },
+ "burger-king": {
+  "sourceUrl": "https://www.burgerking.vn/skin/frontend/bk2/default/images/BK_LOGO_ICON.png",
+  "sha256": "cd62bf0bdfbb0d0f304e1ce2e280aea614a9ba44ab13e32dc71cc688fe3e96cf",
+  "color": "#d21101"
+ },
+ "lotteria": {
+  "sourceUrl": "https://www.lotteria.vn/grs-static/icons/logo_192.png",
+  "sha256": "7c4c19450de744710faf8e56c5a5cb41b44a1cb722cde71b02a826c662d18ddd",
+  "color": "#e20230"
+ },
+ "texas-chicken": {
+  "sourceUrl": "https://cdn.hstatic.net/themes/200000937899/1001509643/14/favicon.png?v=82",
+  "sha256": "ba9a6c4b05bc3b69ec2c1bb82fff3347ebe89c0e2f895711cef7e333adfd62e8",
+  "color": "#efa504"
+ },
+ "the-pizza-company": {
+  "sourceUrl": "https://thepizzacompany.vn/_next/image?url=https%3A%2F%2Fapi.qsrvietnam.com%2Ffiles%2Fecom%2F0192fda4-ba1b-76ef-bb1a-64c043a8e4a4%2Fimages%2F455-Logo.png&w=2400&q=80",
+  "sha256": "d99df2dca3790106388376722427452c12786e70a601e74bd6f3e7437d1091d7",
+  "color": "#eaa6aa"
+ },
+ "an-cuong": {
+  "sourceUrl": "https://ancuong.com/template/images/apple-touch-icon.png",
+  "sha256": "db2537710ffb697163e33363cad6344add809dad18759f1b43f146517ccbf9aa",
+  "color": "#0c79bb"
+ },
+ "index-living-mall": {
+  "sourceUrl": "https://www.indexlivingmall.com/_next/image?url=%2Fstatic%2Fimages%2Flogo-2x_1-jKE.png&w=640&q=75",
+  "sha256": "5c5294d03481b379ed7bd39a9c3e07f64eaf2ee0b93da1570207ea29b027019c",
+  "color": "#919191"
+ },
+ "nha-xinh": {
+  "sourceUrl": "https://nhaxinh.com/wp-content/uploads/2025/07/logo-NX-web.png",
+  "sha256": "3ec71bf3cf070de1b79ab14a288db97a4c13739c207593cc1ccf1e365620b523",
+  "color": "#798672"
+ },
+ "giao-hang-nhanh": {
+  "sourceUrl": "https://cdn.hstatic.net/themes/200000472237/1001423864/14/logo.png?v=2931",
+  "sha256": "05eada841c495834e07700e4d8caa3e7f68007b8e8c6562a1a185944a2b66697",
+  "color": "#acd0e4"
+ },
+ "giao-hang-tiet-kiem": {
+  "sourceUrl": "https://ghtk.vn/assets/logo.svg",
+  "sha256": "b81b9fe22d8f9dd9c9d8c5799f392fa03584bc5ba1a5dc2c53ad33bcf2beac21",
+  "color": "#05d708"
+ },
+ "ninja-van": {
+  "sourceUrl": "https://www.ninjavan.co/static/034c14c2e65672047a44d34334741d94/1a84e/ninjavan-logo-white.webp",
+  "sha256": "6d86c5676911df4f26df744a3269a9c6f0fde439e60dd43438f8e4e6e5cd0c27",
+  "color": "#b20c31"
+ },
+ "vnpost": {
+  "sourceUrl": "https://vnpost.vn/apps/frontend/images/header/logo-fuild.png",
+  "sha256": "6435fe2852d82a6e7ac3abe4ec24dd1d5b46fb89ffc86f495213531edde8295d",
+  "color": "#f8a719"
+ },
+ "lotte-mart": {
+  "sourceUrl": "https://www.lottemart.vn/asset/images/logo-cnf.svg",
+  "sha256": "2b004a09bb7399a1b32f621fde8f35ad57acc27a6cf7ff32fff9471026da7e2b",
+  "color": "#009d00"
+ },
+ "winmart": {
+  "sourceUrl": "https://winmart.vn/static/icons/apple-icon-57x57.png",
+  "sha256": "6f1c50097378493e19c5f8be27697a079e431d050d0a75619ff6f891986b25ec",
+  "color": "#f15a60"
+ },
+ "com-tam-cali": {
+  "sourceUrl": "https://comtamcali.com/images/logo.png",
+  "sha256": "e0054920ca9688fdbcf371a16734d62e38214f2bf96f09bf77933406db823635",
+  "color": "#672e90"
+ },
+ "manwah": {
+  "sourceUrl": "https://manwah.com.vn/images/logo/manwah.svg",
+  "sha256": "3b2e08d14bb0ff53af86de9d30001d7d17fd08288bb61615c0d1f79292a2019e",
+  "color": "#f3c4d1"
+ },
+ "mi-cay-sasin": {
+  "sourceUrl": "https://sasin.vn/assets/icons/group-4235.svg",
+  "sha256": "531aebe6b988cb2bcce77f217286657b40d5708681c4b365b1936b26dff4e79d",
+  "color": "#14a211"
+ },
+ "pasteur-street": {
+  "sourceUrl": "https://pasteurstreet.com/wp-content/uploads/pasteurstreet-new-logo.png",
+  "sha256": "d2dfb8389f3f70e09519604b5b924bd19775177c058fc72f80a6f6d1f33bbd8d",
+  "color": "#e5c17c"
+ },
+ "pizza-4p-s": {
+  "sourceUrl": "https://pizza4ps.com/wp-content/themes/pizza4ps/assets/images/meta/favicon.png?timestamp=1796169555",
+  "sha256": "c78b1db40b67837617e3169871dd9f4ccb48bb84b0883238554cf8bef0812fec",
+  "color": "#283253"
+ },
+ "sushi-hokkaido-sachi": {
+  "sourceUrl": "https://sushihokkaidosachi.com.vn/assets/logo.svg",
+  "sha256": "29ee434969072499f7c661954d2cb9af2071ac4ec4e5e733eeb8fb18c451476a",
+  "color": "#b0dbb1"
+ },
+ "doji": {
+  "sourceUrl": "https://doji.vn/wp-content/themes/main/assets/images/home/logo.png",
+  "sha256": "579c82e25ffcbaa370048155afab29a75b905accccb5de43cc89a7b1f398ad4f",
+  "color": "#ead6a2"
+ },
+ "muji": {
+  "sourceUrl": "https://www.muji.com.vn/_next/static/media/MUJI-logo-red.67652585.png",
+  "sha256": "b5f943df691b7b7884e793300e054f8248c951d1a33af58a156dda4035317f97",
+  "color": "#7a0010"
+ },
+ "owndays": {
+  "sourceUrl": "https://static.lenskart.com/owndays/img/resizedlogo/logo.svg",
+  "sha256": "eb57c49dd3183a00859b078447b9dd529fbd9ad274a3fc1c24736a55fbeca45f",
+  "color": "#00d200"
+ }
+}
