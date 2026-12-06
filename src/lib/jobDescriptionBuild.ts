@@ -100,23 +100,8 @@ export const CONTRACTOR_NOTICE = 'Tuyển qua nhà thầu'
  *   ② 반복 — 숫자·띄어쓰기만 다른 같은 전화·이메일 줄
  *   ③ 홍보·인사말 — 기타 칸에서 "!"/"?"로 끝나고 숫자·주소·회사·연락처·이름표(:)가 없는 줄
  */
-const PHONE_RE = /(?:\+?84|0)(?:[\s.\-–]?\d){8,10}/g
-export function phonesIn(line: string): string[] {
-  return [...String(line).matchAll(PHONE_RE)].map((m) => m[0].replace(/\D/g, '').replace(/^84/, '0'))
-}
-const emailsIn = (line: string) => [...String(line).toLowerCase().matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g)].map((m) => m[0])
-const CONTACT_WORDS = new Set(['hotline', 'zalo', 'sdt', 'so', 'dien', 'thoai', 'lien', 'he', 'lh', 'email', 'mail', 'goi', 'call', 'phone', 'tel', 'hoac', 'va'])
-/** ② 이 줄의 전화·이메일이 이미 보인 줄에 다 있고, 나머지가 연락처 이름표뿐인가. */
-export function contactDuplicate(line: string, shown: string[]): boolean {
-  const phones = phonesIn(line), emails = emailsIn(line)
-  if (!phones.length && !emails.length) return false
-  const seenPhones = new Set(shown.flatMap(phonesIn)), seenEmails = new Set(shown.flatMap(emailsIn))
-  if (!phones.every((p) => seenPhones.has(p)) || !emails.every((e) => seenEmails.has(e))) return false
-  let rest = String(line).toLowerCase()
-  for (const e of emailsIn(line)) rest = rest.split(e).join(' ')
-  rest = rest.replace(PHONE_RE, ' ')
-  return fold(rest).split(/[^a-z]+/).filter(Boolean).every((w) => CONTACT_WORDS.has(w))
-}
+export { phonesIn, contactDuplicate, stripPhones } from './jobDetailSections.ts'
+import { contactDuplicate } from './jobDetailSections.ts'
 // 주소·회사 낱말은 성조가 있는 원문 그대로 본다("đi đâu xa"의 xa ≠ "xã").
 const ADDRESS_HINT = /(?:^|[^\p{L}])(?:tầng|đường|phố|phường|xã|huyện|quận|thị trấn|thành phố|tp|kcn|khu công nghiệp|ccn|thôn|ngõ|ngách|số nhà|tòa|plaza|chi nhánh|cơ sở)(?![\p{L}])/u
 // 근무 조건·지원 방법 낱말이 있으면 "!"로 끝나도 정보다(#4824 "Công việc lâu dài!", #5438 "Ứng viên vui lòng gửi CV …!").
