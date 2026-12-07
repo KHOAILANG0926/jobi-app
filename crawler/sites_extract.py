@@ -281,7 +281,8 @@ def run_html(num: int, budget: int) -> list[tuple[str, bool]]:
         if v.blocked(s2, pg):
             raise RuntimeError(f"목록 접근 제한({s2})")
         listed = v.links(pg, base)
-        urls = listed + [u for u in urls if u not in listed]
+        # 목록 화면에만 있는 공고(지역 목록 본문)를 먼저 — 첫 화면에도 있는 링크(머리·옆줄의 전국 추천 공고)는 뒤로(2026-12-07 실행 47763670553: Vieclam.net 박닌 목록인데 호찌민 공고 12건을 엶)
+        urls = [u for u in listed if u not in urls] + [u for u in listed if u in urls] + [u for u in urls if u not in listed]
     det = detail_urls(sp.detail_links(urls))
     if num == 18:
         det = [u for u in det if "/tuyen-dung/" in u]

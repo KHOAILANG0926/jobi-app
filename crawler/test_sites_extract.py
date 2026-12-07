@@ -125,3 +125,7 @@ print("sites_extract: JSON-LD, contact block, ingest conversion, missing fields,
 assert x.HTML_SITES[2][2] == "https://vieclam.net/tuyen-dung-tai-bac-ninh"
 assert "budget=" in open(x.__file__, encoding="utf-8").read()
 print("sites_extract: Vieclam.net 박닌 목록·budget 시험 통과")
+# 2026-12-07: 지역 목록 화면에만 있는 공고가 첫 화면에도 있는 전국 추천 공고보다 먼저(실행 47763670553 호찌민 12건 사례)
+_src = open(x.__file__, encoding="utf-8").read()
+assert "[u for u in listed if u not in urls] + [u for u in listed if u in urls]" in _src
+print("sites_extract: 지역 목록 공고 우선 시험 통과")
