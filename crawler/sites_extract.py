@@ -34,7 +34,7 @@ HTML_SITES = {  # 번호: (이름, 첫 화면, 박닌·박장 목록(없으면 �
     17: ("CareerLink", "https://www.careerlink.vn", "https://www.careerlink.vn/tim-viec-lam-tai/bac-ninh/BN"),
     4: ("Việc Làm Nhà Máy", "https://vieclamnhamay.vn", "https://vieclamnhamay.vn/tim-viec-tai-bac-ninh-k20"),
     8: ("Timviec365", "https://timviec365.vn", ""),
-    2: ("Vieclam.net", "https://vieclam.net", ""),
+    2: ("Vieclam.net", "https://vieclam.net", "https://vieclam.net/tuyen-dung-tai-bac-ninh"),  # 박닌 목록(대표 2026-12-07 박닌·박장 신규 공고 — Muaban 채용이 옮겨 간 곳)
     6: ("Hoteljob", "https://hoteljob.vn", "https://hoteljob.vn/tim-viec-tai-bac-giang-k19"),
     18: ("Ybox", "https://ybox.vn", ""),
 }
@@ -571,7 +571,11 @@ def main(raw: str = "") -> int:
         raw = re.sub(r"share=\d+", "", raw)
         limit = min(TOTAL_DETAILS, seen_state.daily_allowance("sites", share))  # 하루 상한 해제 중(시험 기간)에도 실행당 20건
         print(f"== 하루 상한 {'적용' if seen_state.CAP_ENABLED else '해제(시험 기간)'} · 오늘 연 상세: 전체 {seen_state.opened_today()}/{seen_state.DAILY_CAP} · 새 수집원 {seen_state.opened_today(only='sites')}/{share} → 이번 실행 최대 {limit}건")
+    m = re.search(r"budget=(\d+)", raw)  # 한 수집원만 돌릴 때 그 수집원 상세 상한을 그 실행만 바꿈(전체 상한 20 그대로) — 연락처 있는 공고를 찾을 만큼 열기
+    raw = re.sub(r"budget=\d+", "", raw)
     order = selected(raw)
+    if m and len(order) == 1:
+        BUDGET[order[0]] = min(int(m.group(1)), limit)
     if os.environ.get("CRAWL_SEEN_FILE") and len(order) > 1:  # 정기 운영: 날마다 시작 수집원을 돌려 앞 수집원이 몫을 독점하지 않게
         k = datetime.date.today().toordinal() % len(order)
         order = order[k:] + order[:k]
