@@ -5,7 +5,7 @@ import { R2_ORACLE } from './r2Oracle.fixtures.ts'
 import { buildDescriptionFromSources } from './jobDescriptionBuild.ts'
 import { detailSections } from './jobDetailSections.ts'
 import { inspectJob } from './jobInspect.ts'
-import { ruleConfirmedFlags } from './aiClassifyGuard.ts'
+import { appliedFlags } from './aiClassifyGuard.ts'
 import { readSalary } from './salaryReader.ts'
 
 // 이 시험 전용 낱말 정규화(생산 bare()를 쓰지 않는다 — 같은 정규화에 기대지 않으려고)
@@ -44,7 +44,7 @@ for (const o of R2_ORACLE) {
 
   // ③ 복리후생: 만드는 쪽(AI 근거 → 공고 칸 확정)이 기대와 같은가
   for (const [k, b] of Object.entries(o.benefits)) if (b?.evidence) {
-    const flags = ruleConfirmedFlags([{ code: k as 'dormitory', evidence: b.evidence }], description)
+    const flags = appliedFlags([{ code: k as 'dormitory', evidence: b.evidence }], description)
     ok(flags.includes(k as 'dormitory') === b.on, o.id, `AI 근거 "${b.evidence}" → ${k} ${b.on ? '켜짐' : '꺼짐'}`, `공고 칸 확정 결과: ${JSON.stringify(flags)}`)
   }
 
