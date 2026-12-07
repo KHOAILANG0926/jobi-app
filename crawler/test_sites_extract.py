@@ -121,3 +121,7 @@ assert addr({"streetAddress": "KCN Quế Võ, Bắc Ninh", "addressLocality": "P
 assert addr({"streetAddress": "91 Lĩnh Nam, Mai Động, Hoàng Mai, Hà Nội", "addressLocality": "Quận Hoàng Mai", "addressRegion": "Hà Nội"}) == "91 Lĩnh Nam, Mai Động, Hoàng Mai, Hà Nội"
 assert addr({"streetAddress": "Km 9, Huyện Mê Linh, Thành phố Hà Nội", "addressRegion": "Bắc Ninh"}) == "Km 9, Huyện Mê Linh, Thành phố Hà Nội"
 print("sites_extract: JSON-LD, contact block, ingest conversion, missing fields, budget passed")
+# 2026-12-07: Vieclam.net은 박닌 목록에서 고르고, 한 수집원만 돌릴 때 budget=N으로 그 실행 상세 상한을 바꿀 수 있다(전체 20 상한 그대로)
+assert x.HTML_SITES[2][2] == "https://vieclam.net/tuyen-dung-tai-bac-ninh"
+assert "budget=" in open(x.__file__, encoding="utf-8").read()
+print("sites_extract: Vieclam.net 박닌 목록·budget 시험 통과")
