@@ -185,7 +185,7 @@ class FacebookDbRuleRejectionKept(unittest.TestCase):
 
     def _collect(self, client, posts):
         stats = [{"group": "g", "state": "ok", "final_keys": [p["fb_post_key"] for p in posts], "held_jobs": []}]
-        with mock.patch.object(fb, "supabase", client):
+        with mock.patch.object(fb, "supabase", client), mock.patch.object(fb.ingest_gateway, "READ_COMPANY", lambda t: {"name": "AI NAME", "reason": "ok"}):
             saved = fb.save_and_mark_seen(posts, {}, stats)
         return saved
 
@@ -227,7 +227,7 @@ class FacebookDbRuleRejectionKept(unittest.TestCase):
                 out = io.StringIO()
                 with mock.patch.object(fb, "supabase", client), contextlib.redirect_stdout(out), \
                         mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"company": "CTY ABC"}), \
-                        mock.patch.object(fb.ingest_gateway, "CONFIRM_COMPANY", lambda r, t: {"name": r, "agreed": True}):
+                        mock.patch.object(fb.ingest_gateway, "READ_COMPANY", lambda t: {"name": "AI NAME", "reason": "ok"}):
                     code = fb.save_selected_from_dryrun(str(path), ["id:1"], 2)
             self.assertEqual(code, want_code, out.getvalue())
             self.assertEqual(len(client.ledger), 0 if ledger_fail else 1)
