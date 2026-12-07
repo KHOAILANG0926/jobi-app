@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkCompletion, recordProblems, recentPrsFor, titleWords, ghApiJson } from './check-pr-ready.mjs'
-import { effectiveBase, evaluateFiles, parseNameStatusZ } from './check-repository-policy.mjs'
+import { effectiveBase, evaluateFiles, parseNameStatusZ, classifyBaseRun } from './check-repository-policy.mjs'
 
 const valid = `## 사용자 요청 및 확정된 완료 조건
 - 요청: 중복 작업 방지
@@ -61,8 +61,9 @@ assert.ok(evaluateFiles([ans, prodF], '기대값 변경 근거: 그냥 바꿈', 
 // 2026-11-12 Lee 승인 ①: 근거는 실제 기록으로 이어져야 한다(조회 함수를 넣어 시험, 정상 근거는 통과·가짜 근거는 차단)
 const recs = { self: 99, leeDate: (d) => (d === '2026-11-11' ? 'CLAUDE.md' : null), issue: (n) => (n === 729 ? '#729 시험만: realJobs fixtures salary 기대값 triệu 급여 읽기 회귀' : n === 5 ? '무관한 이슈 지도 핀 위치 마커' : null), decision: (n) => (n === '0004' ? '결정 0004 급여 salary 기대값 triệu 판정은 원문 글자' : null) }
 const withRec = (body, patches = edit, paths = [ans, prodF]) => evaluateFiles(paths, body, patches, { resolve: recs })
-assert.equal(withRec('기대값 변경 근거: Lee 2026-11-11 지도 위치 절대 원칙').length, 0, 'answer edit with a recorded Lee decision date allowed')
-assert.ok(withRec('기대값 변경 근거: Lee 2026-01-01 지도 위치').some((e) => e.includes('결정 기록을 결정 문서에서 못 찾음')), '기록 없는 Lee 날짜 차단(GPT 재현)')
+// 2026-12-06 대표 지시(통제 구조 A): 날짜만으로는 근거가 아니다(같은 날 다른 주제 기록으로 통과하던 #1442 실증)
+assert.ok(withRec('기대값 변경 근거: Lee 2026-11-11 지도 위치 절대 원칙').some((e) => e.includes('날짜만으로는 근거가 아님')), 'Lee 날짜만 적은 근거는 차단')
+assert.ok(withRec('기대값 변경 근거: Lee 2026-01-01 지도 위치').some((e) => e.includes('날짜만으로는 근거가 아님')), '기록 없는 Lee 날짜 차단(GPT 재현)')
 assert.ok(withRec('기대값 변경 근거: #999999').some((e) => e.includes('#999999을 읽지 못함')), '없는 번호 차단(GPT 재현)')
 assert.ok(withRec('기대값 변경 근거: #99').some((e) => e.includes('이 PR 자신')), '자기 자신을 근거로 삼을 수 없음')
 assert.ok(withRec('기대값 변경 근거: #5').some((e) => e.includes('이어지지 않음')), '있는 번호라도 바뀐 줄과 무관하면 차단')
@@ -71,7 +72,7 @@ assert.ok(withRec('기대값 변경 근거: "abcdefgh"').some((e) => e.includes(
 assert.equal(withRec('기대값 변경 근거: 원문 줄 「salary: "8 triệu",」').length, 0, '변경 안에 실제 있는 인용은 통과')
 assert.equal(withRec('기대값 변경 근거: 결정 0004').length, 0, '실제 결정 문서와 이어지면 통과')
 assert.ok(withRec('기대값 변경 근거: 결정 9999').some((e) => e.includes('결정 9999 문서를 못 찾음')), '없는 결정 차단')
-assert.ok(evaluateFiles([ans, prodF], '기대값 변경 근거: Lee 2026-11-11', edit).some((e) => e.includes('못 찾음')), '조회 수단이 없으면 통과시키지 않음(닫힌 실패)')
+assert.ok(evaluateFiles([ans, prodF], '기대값 변경 근거: Lee 2026-11-11', edit).some((e) => e.includes('근거')), '조회 수단이 없으면 통과시키지 않음(닫힌 실패)')
 // 2026-11-12 Lee 승인 ②: 새 의미 시험은 목록에 안 적어도 보호, 인프라 시험만 제외
 for (const f of ['src/lib/newSemantic.test.ts', 'src/lib/r2Oracle.fixtures.ts', 'src/lib/r2Industry.test.ts', 'src/lib/industrialPark.test.ts']) assert.ok(evaluateFiles([f, 'src/lib/x.ts'], '', { [f]: '-a\n+b\n' }).some((e) => e.includes('기대값 변경 근거')), f + ' 기본 보호')
 assert.equal(evaluateFiles(['src/lib/homeDiscovery.test.ts', 'src/lib/x.ts'], '', { 'src/lib/homeDiscovery.test.ts': '-a\n+b\n' }).length, 0, '인프라 시험은 제외')
@@ -89,6 +90,50 @@ assert.ok(evaluateFiles(['src/lib/jobDetailSections.ts']).length > 0, 'unverifie
 assert.deepEqual(evaluateFiles(['src/lib/jobDetailSections.ts', 'src/lib/jobDetailSections.test.ts']), [], 'covered detail classification allowed')
 assert.ok(evaluateFiles(['src/pages/JobDetail.tsx']).length > 0, 'detail UI requires regression proof')
 console.log('Repository policy negative tests: 5/5 passed')
+// ── 2026-12-06 대표 지시 통제 구조 A·B: 정답 시험을 바꾼 PR은 변경 전 시험을 변경 후 코드로 돌린 결과로 가른다 ──
+{
+  const t = 'src/lib/jobDetailSections.test.ts', code = 'src/lib/jobDetailSections.ts'
+  const edit = { [t]: "-  '07': ['- KCN', '- NGOC ANH DUONG: 0877 880 756'],\n+  '07': ['- KCN', '- NGOC ANH DUONG'],\n", [code]: '+x\n' }
+  const reg = { policies: [{ id: 'P-DETAIL-LAYOUT', section: '공고 상세페이지 구성·공고 작성 체크리스트 최종 확정', tests: [t], guarded: [{ path: code, tests: [t] }], code: [code], decisions: [] }] }
+  const prs = {
+    1429: { merged: true, leeApproved: true, ruleDocs: ['CLAUDE.md'], sections: ['공고 상세페이지 구성·공고 작성 체크리스트 최종 확정'], ruleText: '+ 상세 연락처 번호 표시 규정' },
+    1430: { merged: true, leeApproved: false, ruleDocs: ['CLAUDE.md'], sections: ['공고 상세페이지 구성·공고 작성 체크리스트 최종 확정'], ruleText: '' },
+    1431: { merged: true, leeApproved: true, ruleDocs: [], sections: [], ruleText: '' },
+    1432: { merged: true, leeApproved: true, ruleDocs: ['CLAUDE.md'], sections: ['공고 위치 확인 프로세스'], ruleText: '+ 주소 규정' },
+    1433: { merged: false },
+  }
+  const rs = { self: 99, pr: (n) => prs[n] ?? null, issue: (n) => (n === 729 ? '#729 NGOC ANH DUONG jobDetailSections 연락처 줄 기대값 상세 정답 회귀' : null), decision: () => null }
+  const run = (body, baseRun, patches = edit) => evaluateFiles([t, code], body, patches, { resolve: rs, baseRun, registry: reg })
+  // 기존 기준 유지(변경 전 시험이 변경 후 코드에서 통과) → 줄을 고쳐도 자동(리팩터링·시험 정리)
+  assert.equal(run('', { [t]: 'pass' }).filter((e) => e.includes(t)).length, 0, '변경 전 시험 통과면 근거 없이 자동')
+  // 기준 변경(변경 전 시험 판정 실패) → 대표가 승인한 같은 정책 절의 규정 PR만 근거
+  assert.ok(run('', { [t]: 'assert' }).some((e) => e.includes('판정 기준이 바뀜')), '기준 변경 + 근거 없음 차단')
+  assert.ok(run('기대값 변경 근거: #729', { [t]: 'assert' }).some((e) => e.includes('판정 기준이 바뀜')), '기준 변경에 단순 오류 이슈 번호는 근거 아님')
+  assert.ok(run('기대값 변경 근거: Lee 2026-12-06 원문 「- NGOC ANH DUONG」', { [t]: 'assert' }).some((e) => e.includes('판정 기준이 바뀜')), '기준 변경에 날짜·인용은 근거 아님(#1442 실제 근거 모양)')
+  assert.ok(run('기대값 변경 근거: #1430', { [t]: 'assert' }).some((e) => e.includes('대표 Approve가 없는 PR')), '대표 Approve 없는 PR은 근거 아님')
+  assert.ok(run('기대값 변경 근거: #1431', { [t]: 'assert' }).some((e) => e.includes('규정 문서를 바꾸지 않은 PR')), '규정 문서를 안 바꾼 PR은 근거 아님')
+  assert.ok(run('기대값 변경 근거: #1432', { [t]: 'assert' }).some((e) => e.includes('이어지지 않음')), '다른 정책 절의 승인된 규정은 근거 아님(무관한 승인)')
+  assert.ok(run('기대값 변경 근거: #1433', { [t]: 'assert' }).some((e) => e.includes('병합되지 않은 PR')), '병합 안 된 PR은 근거 아님')
+  assert.ok(run('기대값 변경 근거: #99', { [t]: 'assert' }).some((e) => e.includes('이 PR 자신')), '자기 PR은 근거 아님')
+  assert.equal(run('기대값 변경 근거: #1429', { [t]: 'assert' }).filter((e) => e.includes(t)).length, 0, '같은 정책 절의 대표 승인 규정 PR은 통과(승인된 규정 구현)')
+  // 기술적 호환성(변경 전 시험을 불러오지 못함) → 기존 근거 규칙(오류 이슈 등)
+  assert.equal(run('기대값 변경 근거: #729', { [t]: 'compat' }).filter((e) => e.includes(t)).length, 0, '호환성 실패는 기존 근거(이어지는 이슈)로 통과')
+  assert.ok(run('', { [t]: 'compat' }).some((e) => e.includes('기대값 변경 근거')), '호환성 실패라도 근거 없는 기대값 수정은 차단')
+  // 시험에 건너뛰기 줄을 넣어 기준을 좁히면 줄 추가여도 기준 변경(r2Inspect #1444 실제 모양)
+  const skip = { [t]: "+    if (phonesIn(f.evidence).some((p) => buttonPhones.has(p)) && !stripPhones(f.evidence, buttonPhones)) continue\n", [code]: '+x\n' }
+  assert.ok(run('', { [t]: 'pass' }, skip).some((e) => e.includes('판정 기준이 바뀜')), '건너뛰기 줄 추가는 변경 전 시험이 통과해도 기준 변경')
+  assert.equal(run('', { [t]: 'pass' }, { [t]: "+eq(read('새 사례'), 'x', 'new case')\n", [code]: '+x\n' }).filter((e) => e.includes(t)).length, 0, '사례 추가(강화)는 자동')
+  // 변경 전 시험 실행 결과 분류
+  assert.equal(classifyBaseRun(0, ''), 'pass')
+  assert.equal(classifyBaseRun(1, 'Error: #4824 정답표와 다름'), 'assert')
+  assert.equal(classifyBaseRun(1, "SyntaxError: The requested module './x.ts' does not provide an export named 'BENEFIT_ORDER'"), 'compat')
+  // 규칙과 구현을 같은 PR로(규정 문서도 바꿈 → approval-gate가 대표 Approve 강제): 같은 정책 절이면 근거, 다른 절이면 아님
+  const selfRun = (sections) => evaluateFiles([t, code, 'CLAUDE.md'], '', { ...edit, 'CLAUDE.md': '+규정\n' }, { resolve: { ...rs, selfRule: { ruleDocs: ['CLAUDE.md'], sections, ruleText: '+규정' } }, baseRun: { [t]: 'assert' }, registry: reg })
+  assert.equal(selfRun(['공고 상세페이지 구성·공고 작성 체크리스트 최종 확정']).filter((e) => e.includes(t)).length, 0, '같은 PR의 같은 절 규정 변경은 근거(대표 Approve 대상)')
+  assert.ok(selfRun(['공고 위치 확인 프로세스']).some((e) => e.includes('판정 기준이 바뀜')), '같은 PR이라도 다른 절 규정 변경은 근거 아님')
+  console.log('통제 구조 A·B(정답 시험 기준 변경·승인 근거): 20/20 passed')
+}
+
 
 assert.ok(evaluateFiles(['.env.production']).length > 0, 'environment secrets blocked')
 assert.ok(evaluateFiles(['src/lib/directionsPlan.ts']).length > 0, 'directions changes require regression')
