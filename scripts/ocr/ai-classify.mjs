@@ -1,12 +1,13 @@
 // AI 칸·복리후생 판정 실행기(2026-10-25 Lee 결정). job-ocr-check.yml에서 상세요강 만들기(detail-fill) 앞에 실행.
 // ① 단어 규칙이 칸을 못 정한 줄(지난 실행의 detail_fill.unclassified) 중 아직 번호표가 없는 줄 → AI가 01~07 중 고름 → detail_line_kinds에 저장
 //    (같은 줄은 다음부터 AI 없이 바로 그 칸. Lee가 정한 줄은 AI가 못 바꿈)
-// ② 원문이 바뀐 공고 → AI가 복리후생 번호표 고름(근거는 원문 글자 그대로) → job_ai_suggestions에 제안 저장, 원문 규칙도 같은 뜻인 칸만 공고에 "있음" 기록(Lee 2026-10-28)
+// ② 원문이 바뀐 공고 → AI가 복리후생 번호표 고름(근거는 원문 글자 그대로) → job_ai_suggestions에 제안 저장, 검사(원문 근거·부정문·복수직무 식사 제외)를 통과한 칸을 공고에 "있음" 기록
+//    (Lee 2026-12-07: 낱말표에 없다는 이유로는 거부하지 않음 — aiClassifyGuard.appliedFlags)
 //    (없다고 단정하지 않는다: false로 바꾸지 않음)
 // AI 답은 aiClassifyGuard.ts가 검사(목록 밖·준 적 없는 줄·원문에 없는 근거·부정 문장 버림). 필요: SUPABASE_DB_URL, ANTHROPIC_API_KEY
 import pg from 'pg'
 import { createHash } from 'node:crypto'
-import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, ruleConfirmedFlags } from '../../src/lib/aiClassifyGuard.ts'
+import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, appliedFlags } from '../../src/lib/aiClassifyGuard.ts'
 import { applyLeeBenefitPicks } from './lee-benefit-picks.mjs'
 import { autoScope } from '../ops/auto-cutoff.mjs'
 import { askJSON } from './ai-ask.mjs'
@@ -24,7 +25,7 @@ const FLAG = { shuttle_bus: 'shuttle_bus', dormitory: 'dormitory', meal_provided
 const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
 await client.connect()
 // 2026-11-02 Lee: 식비 수당도 식사 혜택으로 확인(lib/mealBenefit.ts). 규칙이 바뀌었으니 기준 시각 이후 공고는 한 번 다시 판정한다.
-const MEAL_RULE_VERSION = 'meal-allowance-20261103'
+const MEAL_RULE_VERSION = 'benefit-ai-apply-20261207'  // 2026-12-07: 낱말표 거부권 제거 — 기준 시각 이후 공고를 한 번 다시 판정(7485 "Bao chỗ ăn, ở")
 let kinds = 0, benefits = 0, failed = 0, leePicks = 0
 try {
   // 관리자가 고른 복리후생 반영(#1171 B단계 2차) — R7 때문에 관리자 API는 선택만 기록하고 이 작업(DB 소유자)이 반영한다(lee-benefit-picks.mjs)
@@ -57,9 +58,9 @@ try {
       }
       if (needBenefits) {
         // 수집 입구 결정(Lee 2026-10-28 ②): AI 판정은 job_ai_suggestions에 제안으로 저장한다.
-        // 공고 칸은 원문 단어 규칙도 같은 뜻으로 읽은 3개 칸(셔틀·기숙사·식사)만 켜고, 복수직무 식사는 켜지 않는다.
+        // 공고 칸은 AI 판정이 검사(원문 근거·부정문)를 통과한 3개 칸(셔틀·기숙사·식사)만 켜고, 복수직무 식사는 켜지 않는다(낱말표 동의는 요구하지 않음, 2026-12-07).
         // 번호표만 있는 복리후생(benefit_tags)은 제안으로만 남긴다(Lee 선택 시 반영).
-        const flags = ruleConfirmedFlags(g.benefits, job.description)
+        const flags = appliedFlags(g.benefits, job.description)
         const roles = new Set(String(job.description ?? '').split(/\r?\n/).map((l) => (l.match(/^(.+\s+(?:full|part)[ -]?time)\s+—/i) || [])[1]).filter(Boolean))
         for (const b of g.benefits) {
           const applied = flags.includes(b.code)

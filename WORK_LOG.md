@@ -1,3 +1,8 @@
+## 2026-12-07 — 복리후생 AI 판정의 낱말표 거부권 제거 + 크롤링 Facebook 첫 1건 통과 (Claude, 크롤링 세션)
+- 요청(Lee 12-07): Facebook 쿠키 확인·박닌 1건 통과(새 계정 쿠키 대표 등록, 미리 보기 14:59 UTC → 저장 7485 → 공개 15:30), 공고 7485 식사·숙소 아이콘 회색 → 같은 종류 2번째 실패라 방법 변경 "수정해".
+- 변경: `aiClassifyGuard.appliedFlags`(옛 ruleConfirmedFlags) — AI 판정이 원문 근거·부정문·복수직무 식사 제외 검사를 통과하면 낱말표에 없어도 공고 칸을 켠다. 기숙사만 금액 붙은 현금 지원·제공 낱말 없는 "Hỗ trợ ăn ở"는 제안으로 남김(Codex #737 결정 유지). `ai-classify.mjs` 호출·`MEAL_RULE_VERSION`을 올려 기준 시각 이후 공고 한 번 다시 판정(7485 포함). 시험: 7485 사례 추가, AI-only 셔틀 기대값 변경(기존 정책 변경 — 대표 지시).
+- 검증 [직접 확인]: `run-tests.mjs --changed` 179/179·tsc·build 통과.
+- 남은 문제: PR 대표 Approve(정답 시험 변경) → 병합 뒤 ai-classify 재판정으로 7485 아이콘 확인. 기존(기준 시각 이전) 공고 일괄 재판정은 `job-ocr-check.yml all_jobs` 대표 지시 필요. 급여·근무시간 등 다른 항목의 같은 충돌은 미확인.
 ## 2026-12-06 — 크롤링 후보 공고 전체 삭제(한 번만) (Claude, 크롤링 세션)
 - 요청(Lee 12-06 대표 결정): 등록·공개 안 된 후보 공고 전체(LF 포함 39건·보류함 전체) 삭제, 중복 확인용 기록만 남김, 공개 공고 그대로, 삭제 전후 건수 대조. 답변: 한 번만·기록만 남김.
 - 변경: migration 20261206120000_purge_crawl_candidates(+setup·local·production_check), 읽기 조회 scripts/ops/jobs/read-crawl-candidate-counts.sql, 승인 기록 PR #1422.
