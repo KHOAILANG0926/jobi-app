@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-07 11:41 (VN)**
-- 기준 커밋: `923411d` (ops-insert-job: 공고 한 건의 데이터 오류로 나머지 등록을 멈추지 않음 + 값 오류 분류에 원인 사슬 반영 (#872) (#1445))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/47750882560
+- 생성 시각: **2026-12-07 23:34 (VN)**
+- 기준 커밋: `2e87747` (fix(benefit): 복리후생 AI 판정의 낱말표 거부권 제거 (7485 식사·숙소 아이콘) (#1449))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/47867779348
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -52,7 +52,7 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `923411d` · 상태 **success** · 2026-12-06 23:51 (VN)
+- 마지막 Production 배포: `2e87747` · 상태 **success** · 2026-12-07 23:33 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,21 +60,21 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1449 | 2026-12-07 23:32 (VN) | `2e87747` | fix(benefit): 복리후생 AI 판정의 낱말표 거부권 제거 (7485 식사·숙소 아이콘) |
+| #1448 | 2026-12-07 13:39 (VN) | `1ec0519` | crawler: 지역 목록 본문 공고를 먼저 연다 |
+| #1447 | 2026-12-07 13:25 (VN) | `9425748` | crawler: Vieclam.net 박닌 목록 + 실행 상세 상한 인자 |
+| #1446 | 2026-12-07 13:13 (VN) | `ed20079` | 통제 구조 최소 보완(A·B·C): 근거 검증·정답 시험 BASE 재실행·검사기 약화 차단 |
 | #1445 | 2026-12-06 23:51 (VN) | `923411d` | ops-insert-job: 공고 한 건의 데이터 오류로 나머지 등록을 멈추지 않음 + 값 오류 분류에 원인 사슬 반영 (#872) |
 | #1444 | 2026-12-06 23:21 (VN) | `4959094` | 상세: 버튼 번호 지우기를 모든 칸에(지원 방법 칸 포함) |
 | #1443 | 2026-12-06 23:08 (VN) | `ec143a7` | crawler: 공고 글 값 오류는 연속 중단에서 제외, 시스템 장애만 3건 연속 중단 (#872) |
 | #1442 | 2026-12-06 22:52 (VN) | `5e369e5` | 상세: 연락 버튼과 같은 번호를 아래 칸에서 뺌(모든 공고) |
 | #1441 | 2026-12-06 22:38 (VN) | `1af3910` | 정책 색인: 회사 이름 오타 허용(#1428)을 P-LOC-PRIORITY에 연결 |
 | #1439 | 2026-12-06 22:16 (VN) | `f81731c` | 공고: KFC 연락처 중복 번호 줄 제거 |
-| #1431 | 2026-12-06 19:50 (VN) | `0e5efd5` | 수동 공고 등록 자동화: 병합 뒤 자동 등록 + 비공개 보류 공고 위치 확정 |
-| #1429 | 2026-12-06 19:50 (VN) | `017c710` | 규정: 회사 이름 오타 시 Google 철자로 위치 사용 (사람 확인 경로) |
-| #1435 | 2026-12-06 19:41 (VN) | `05ef9c1` | 위치: 회사 이름 오타 허용(같은 공단 안, 같은 이름 없을 때만) — pickCompanyPlace (#1428) |
-| #1434 | 2026-12-06 19:40 (VN) | `160831f` | 브랜드: KFC 등록(공식 로고) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
-- 공개 중: **32건** (전체 60건, 숨김·비활성 28건)
-- 출처별: 출처 없음 28 · muaban 2 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
+- 공개 중: **33건** (전체 61건, 숨김·비활성 28건)
+- 출처별: 출처 없음 29 · muaban 2 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
 
@@ -106,16 +106,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-07 13:40 (VN) | location_candidate.approve | job 7483 |
+| 2026-12-07 13:40 (VN) | location_candidate.add | job 7483 |
+| 2026-12-07 13:27 (VN) | location_candidate.approve | job 7480 |
+| 2026-12-07 13:27 (VN) | location_candidate.add | job 7480 |
+| 2026-12-07 13:14 (VN) | location_candidate.approve | job 7476 |
+| 2026-12-07 13:14 (VN) | location_candidate.add | job 7476 |
 | 2026-12-06 23:53 (VN) | location_candidate.approve | job 7474 |
 | 2026-12-06 23:52 (VN) | location_candidate.add | job 7474 |
 | 2026-12-06 23:23 (VN) | location_candidate.approve | job 7470 |
 | 2026-12-06 23:23 (VN) | location_candidate.add | job 7470 |
-| 2026-12-06 23:09 (VN) | location_candidate.approve | job 7467 |
-| 2026-12-06 23:09 (VN) | location_candidate.add | job 7467 |
-| 2026-12-06 22:54 (VN) | location_candidate.approve | job 7465 |
-| 2026-12-06 22:54 (VN) | location_candidate.add | job 7465 |
-| 2026-12-06 22:39 (VN) | location_candidate.approve | job 7462 |
-| 2026-12-06 22:39 (VN) | location_candidate.add | job 7462 |
 
 ## 8. 검증 장치 변경 이력
 
