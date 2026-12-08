@@ -1,3 +1,9 @@
+## 2026-12-08 — Muaban 수집·저장 파이프라인 검증: 저장까지 통과, 게시 0건 (Claude, 크롤링 세션)
+- 요청(Lee 12-08): 기존 등록 기준을 충족하는 무반 공고 1건을 수집·저장·게시까지 검증, 지도 구조·게시 기준 변경 금지, 실패 시 원인 확인 뒤 무한 반복 없이 중단, 토큰 재시험은 기존 일정, 정기 크롤링 재개 안 함.
+- 결과 [직접 확인]: 목록 8건 모두 사이트 주소가 구·시 단위(실행 48040239338). 본문에 공단 줄이 있는 Yuzhan(muaban:71396104)을 저장 → 공고 #7520(실행 48041424006, 위치 근거 goong). 앞서 저장한 #7513(Vinamilk, 실행 48036933893)과 같이 검사표(#237)에서 지도 핀 "근무지 정보 없음"·화면 대조 대기·비공개 보류. #7520은 직업코드 없음·필수 항목(근무시간·모집마감·모집인원) 누락 추가.
+- 원인(부분): 수집 단계 위치 확인은 통과했으나 저장 뒤 확정 핀·미확인 기록이 없다. 무반 payload는 좌표 없는 `work_locations`를 넣는 점이 Facebook(location 글자 → 저장 훅)과 다르다. 훅 처리 여부·끊기는 지점은 운영 DB·Vercel 로그를 보지 않아 미확인 → #1468.
+- 변경: 코드·규정 변경 없음(이번 작업). 이전 병합: #1462(번호 반영)·#1464(주소 비교 원칙). 백로그 #1466(SPX)·#1468(#7513·#7520).
+- 남은 문제: 게시·운영 화면 확인 없음(파이프라인 정상화 미완료). 토큰 재시험 12-08 11:12Z·12-09 07:12Z 예약. 대표 = 삭제 권장 브랜치 `claude/muaban-login-read`·`claude/muaban-cookie`, Secrets `MUABAN_PHONE`·`MUABAN_PASSWORD`.
 ## 2026-12-08 — Muaban 비로그인 수집 확인·로그인 시험 정리 (Claude, 크롤링 세션)
 - 요청(Lee 12-08): Muaban 자동 로그인 실패로 수집원을 포기하지 말고 비로그인 수집 결과 확인 → 기준 충족 공고만 기존 경로로 등록, 로그인 필요 공고 구분(캡차 우회 금지), Playwright 영향 확인, 시험 코드·브랜치 정리.
 - 결과 [직접 확인]: 기존 `sites_extract` 번호 3(run 47979921466) 박닌 20건 — 회사 17·연락처 0(본문 전화·Zalo 번호·이메일 모두 0, "Zalo로 문의·CV 보내기"만) → 입구 판정 hold_review(no_contact) 20/20, 등록 기준 충족 0건이라 저장하지 않음. 연락처는 로그인 뒤에만(`phone_enc`) 보이고 로그인은 캡차가 가로막아 자동화 불가(run 47972259444, 우회 안 함).
@@ -44,23 +50,3 @@
 - 변경: ingest_gateway(archive_source versions·_fold_event, _archive_lost, 숨김 검증 저장 보관), crawl_topcv(keep_source: 정책 제외·파이프라인 실패·상세 처리 실패·제외·마감 지난 기존 공고), payload_save(_archive_items_of: 상세·Facebook 미리 보기), crawl.yml·crawl-facebook-one archive 잡, crawl-chotot-probe admin-check 잡 + scripts/ops/crawl-source-admin-check.mjs.
 - 검증 [직접 확인]: test_ingest_gateway(결과별 원본 시험)·test_payload_save·test_job_error_isolation·test_job_posting_policy 통과, crawler-cli-tests 목록 전부(로컬 패키지 없는 2개는 master도 같음).
 - 남은 문제: 관리자 실제 조회는 병합 뒤 admin_check 실행으로.
-## 2026-12-05 — 수집 원본 보존: crawl-source 보관·수집 직후 보관 잡·관리자 조회 (Claude, 크롤링 세션)
-- 요청(Lee 12-05): 수집 원본 보존 문제만 — 기존 39건 원문·원본 주소·번호를 임시 파일 만료 전 보존, 수집 성공 즉시 서버 보존, 등록 결과와 무관하게 원본·처리 이력 유지, 임시 파일 만료와 분리, 관리자 조회, 39건 대조 목록. 신규 저장소·중복 엔진·신규 크롤링·#1173 재개 없음.
-- 변경: `ingest_gateway.archive_source`·`source_stored`(research_artifacts 종류 crawl-source, 줄 이름 = 보류함과 같은 열쇠), `payload_save` 저장 결과마다 이력·`--archive-only`, `crawl-chotot-probe.yml` archive 잡, `api/_lib/admin-crawl-source.js`(관리자 읽기 전용).
-- 검증 [직접 확인]: crawler/test_payload_save.py·test_ingest_gateway.py, api/_admin-crawl-source.test.ts, tsc, build 통과.
-- 남은 문제: 서버 보존은 PR 병합(대표 Approve) 뒤 archive_run_ids 실행으로만 — 12-10 만료 전. 관리자 화면(UI)은 화면 변경이라 대표 결정.
-## 2026-12-05 — #872 기존 39건 원문 전수 대조·유형별 공통 수정 (Claude, 크롤링 세션)
-- 요청(Lee 12-05): 신규 크롤링 중단, 기존 39건 원문↔추출 전수 대조, 사이트별 개별 수정 없이 공통 엔진·기존 어댑터에서 근본 원인 수정, 등록 기준 완화 금지, #872 통합 기록.
-- 변경(#1415): sites_extract audit 모드·연락처 블록 이름표 형태·주소 중복 성 제거·고용형태 따옴표·상세 주소 query 중복 / marketplace_parse Muaban 칸·HTML 본문·Chợ Tốt 회사 첫 줄·보류 판정 이메일 인정 / job_quality 000000 가린 번호 / vieclamnhamay_probe 로봇 확인 / companyReader 부사·'các cửa hàng'.
-- 검증 [직접 확인]: 크롤러 시험·companyReader 등 TS 시험·tsc 통과, 필수 검사 전부 success, 수정 코드로 39건 재계산.
-- 남은 문제: CareerLink 3건·Hoteljob 2건 접근 제한(우회 안 함), LF 저장 대표 실행, 직업분류 판정 규칙(대표 결정), 기존 DB의 가린 번호 여부 조회.
-## 2026-12-04 — #1389 D·C 덧대기 정리: 로그인·OTP 시험 제거, 모집지역 라벨 꼬리 판독을 서버 주소 읽기 한 곳으로 (Claude, 크롤링 세션)
-- 요청(Lee 12-04): D = 현재 크롤링 영향 확인 뒤 종료된 로그인·OTP 시험 코드·참조 제거 / C = 기존 주소 판독 경로 재사용, 원문 주소 보존, 정상 공고 누락 검증(실제 수집 원문 대조 필수).
-- 변경: D — `vieclam24h_login_probe.py`·시험·워크플로 2개·CODEOWNERS·protected-paths 줄 삭제, `crawl_topcv.browser_page` storage_state 인자 삭제, 보관 자료 받기 함수는 `seen_state_check.py`로 이동. C — 크롤러 파이썬 꼬리 규칙(`without_label_tail`·`clean_label_tails`) 삭제, `addressReader.readSiteAddresses`(수집기가 합친 줄로 표시한 것만 꼬리 뗌)·위치 확인 응답 `addresses`를 근무지 줄에 씀, 보류함 원문 줄 불변.
-- 검증 [직접 확인]: tsc, `npm test` 178/178, 크롤러 시험(실패 3건은 master와 같은 기존 실패), 보관 자료(vieclam24h-details 2026-12-02 등) 실제 수집분 24무리·28줄 기존 결과와 일치 — 첫 판에서 따로 된 동 라벨 5줄이 잘리는 회귀를 이 대조로 찾아 수정.
-- 남은 문제: 보관 자료 35건 중 내려받기 가능 2건만 대조(나머지는 이 세션 받기 차단). 비밀값 VIECLAM24H_ID·PW·OTP 삭제는 대표(GitHub 설정).
-## 2026-12-04 — 덧대기 방지 보완 2: 예외 등록부 개별 예외 단위·공통 엔진 우회를 승인 게이트에 연결 (Claude, 크롤링 세션)
-- 요청(Lee 12-04): Codex 독립 검증 P1 2건 — ① 공통 엔진 우회 경고를 기존 승인 게이트와 연결 ② EX 등록부 검증을 파일 단위가 아닌 개별 예외 단위로. 새 검사기·게이트 없이 기존 체계 수정.
-- 변경: `policy-registry.mjs` = 등록 항목 `match`(예외 줄 표시) 필수·중복·코드 대조, `exceptionsCovering(…, 줄)` 줄 단위, 엔진 우회 판정(`engineDef`·`engineOwners`·`engineOwnersFromDisk`·`engineBypassHits`·옮기기 제외) 한 곳 / `check-pr-ready` 예외 줄 전부 검사·엔진 우회 경고가 같은 판정 사용 / `decision-approval-gate` `contentRisks`가 엔진 우회 의심을 대표 확인으로(소유 파일은 신뢰 master 사본, 못 읽으면 닫힌 방향) / `approval-checks` 소유 파일 전달·sparse 확대 / 결정 0008 ko·en 보완 2 행 / P-PATCH gap·추적 이슈 #1389.
-- 검증 [직접 확인]: 관련 시험 전부·`npm test` 178/178, 하네스 42건(기존 35건 판정 유지 + P1·P2 7건 기대대로), 최근 master 병합 80건 재생(엔진 우회 검토 1건 = #1384 brand-candidates 별도 회사 판독, 옮기기 오탐 1건은 수정).
-- 남은 문제: #1389 D·C는 #1411로 병합. 자동 판정 불가 3종은 그대로 검토 의견 담당.
