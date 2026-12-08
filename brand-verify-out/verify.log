@@ -1,0 +1,15 @@
+확인 대상 12건(업종 retail)
+- retail/miniso: 미확인 — 모든 도메인 후보 접속 실패
+- retail/pnj: 미확인 — 모든 도메인 후보 접속 실패
+- retail/mumuso: 미확인 — 도메인 후보 없음
+- retail/daiso: 미확인 — 모든 도메인 후보 접속 실패
+- retail/mat-viet: 공식 확인·지점 3곳 이상(자동 집계) — matviet.vn 주소 3개 목록 https://matviet.vn/pages/he-thong-cua-hang | Mắt Việt
+- retail/kinh-hai-trieu: 미확인 — 도메인 후보 없음
+- retail/kinh-mat-sai-gon: 미확인 — 도메인 후보 없음
+- retail/sjc: 미확인 — 모든 도메인 후보 접속 실패
+- retail/bao-tin-minh-chau: 미확인 — 모든 도메인 후보 접속 실패
+- retail/vinamilk: 미확인 — 모든 도메인 후보 접속 실패
+- retail/phu-quy: 공식 확인·지점 3곳 이상(자동 집계) — phuquy.com.vn 주소 47개 목록 https://phuquy.com.vn/cua-hang | Phú Quý
+- retail/owndays: 공식 확인·지점 목록 미확인 — www.owndays.com 주소 0개 목록 https://www.owndays.com/stores/sg | OWNDAYS online store for eyeglasses | Eyeglasses (eyeglasses, spectacles), sunglasses
+
+요약: 공식 사이트 확인 3 / 미확인·불일치 9 (미확인은 다음 업종 진행을 막지 않음)

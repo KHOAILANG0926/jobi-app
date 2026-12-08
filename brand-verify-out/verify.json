@@ -1,0 +1,226 @@
+[
+ {
+  "slug": "bao-tin-minh-chau",
+  "name": "Bao Tin Minh Chau",
+  "industry": "retail",
+  "tried": [
+   "baotinminhchau.com: UND_ERR_CONNECT_TIMEOUT"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "daiso",
+  "name": "Daiso",
+  "industry": "retail",
+  "tried": [
+   "daiso.vn: EAI_AGAIN"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "kinh-hai-trieu",
+  "name": "Kinh Hai Trieu",
+  "industry": "retail",
+  "tried": [],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "도메인 후보 없음"
+ },
+ {
+  "slug": "kinh-mat-sai-gon",
+  "name": "Kinh Mat Sai Gon",
+  "industry": "retail",
+  "tried": [],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "도메인 후보 없음"
+ },
+ {
+  "slug": "mat-viet",
+  "name": "Mat Viet",
+  "industry": "retail",
+  "tried": [
+   "matviet.vn: 200"
+  ],
+  "domain": "matviet.vn",
+  "title": "Mắt Việt",
+  "nameMatch": true,
+  "locator": "https://matviet.vn/pages/he-thong-cua-hang",
+  "addresses": 3,
+  "samples": [
+   "Phường An Khánh\", \"addressLocality\": \"TP. Hồ Chí Minh\", \"addressCountr",
+   "Phường An Khánh, TP. Hồ Chí Minh, Việt Nam."
+  ],
+  "logos": [
+   "https://file.hstatic.net/200000689681/file/cartier_logo-55_e88603918eb14d158164557bcc346560.png",
+   "https://cdn.hstatic.net/files/200000689681/file/lingberd_logo-83.png",
+   "https://file.hstatic.net/200000689681/file/maui_jim_logo.png",
+   "https://file.hstatic.net/200000689681/file/saint_laurent_logo-15.png",
+   "https://file.hstatic.net/200000689681/file/balenciaga_logo-71.png",
+   "https://file.hstatic.net/200000689681/file/mont_blanc_logo-40_16c57c0ba3b94cc98042d7715eff1078.png",
+   "https://file.hstatic.net/200000689681/file/gucci_logo-57_b9a68b06b81d4f70bd0a8b5c88714c46.png",
+   "https://cdn.hstatic.net/files/200000689681/file/miu_miu_logo-85.png"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": ""
+ },
+ {
+  "slug": "miniso",
+  "name": "Miniso",
+  "industry": "retail",
+  "tried": [
+   "miniso.vn: ENOTFOUND",
+   "minisovietnam.com: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "mumuso",
+  "name": "Mumuso",
+  "industry": "retail",
+  "tried": [],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "도메인 후보 없음"
+ },
+ {
+  "slug": "owndays",
+  "name": "OWNDAYS Vietnam",
+  "industry": "retail",
+  "tried": [
+   "owndays.com: 200"
+  ],
+  "domain": "www.owndays.com",
+  "title": "OWNDAYS online store for eyeglasses | Eyeglasses (eyeglasses, spectacles), sunglasses",
+  "nameMatch": true,
+  "locator": "https://www.owndays.com/stores/sg",
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://static.lenskart.com/owndays/img/resizedlogo/logo.svg",
+   "https://static.lenskart.com/media/owndays/favicon/apple-touch-icon.png",
+   "https://static.lenskart.com/media/owndays/favicon/favicon.ico"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "phu-quy",
+  "name": "Phú Quý",
+  "industry": "retail",
+  "tried": [
+   "phuquy.com.vn: 200"
+  ],
+  "domain": "phuquy.com.vn",
+  "title": "Phú Quý",
+  "nameMatch": true,
+  "locator": "https://phuquy.com.vn/cua-hang",
+  "addresses": 47,
+  "samples": [
+   "Phường Hà Đông, TP Hà Nội Số điện thoại: 0912883030 Giờ mở cửa: 8:00 - 18:30 Phú Quý",
+   "Phường Cầu Giấy, TP. Hà Nội Số điện thoại: 0949693030 Giờ mở cửa: 8:00 - 18:30 Phú",
+   "TP. Hà Nội Số điện thoại: 0912893030 - 0904891213 Giờ mở cửa: 8:00 - 18:30 TẠI"
+  ],
+  "logos": [
+   "https://phuquy.com.vn/favicon.ico"
+  ],
+  "result": "공식 확인·지점 3곳 이상(자동 집계)",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "pnj",
+  "name": "Công ty CP Vàng bạc Đá quý Phú Nhuận (PNJ)",
+  "industry": "retail",
+  "tried": [
+   "pnj.com.vn: 403"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "sjc",
+  "name": "SJC",
+  "industry": "retail",
+  "tried": [
+   "sjc.com.vn: 403"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "vinamilk",
+  "name": "Vinamilk (Giấc Mơ Sữa Việt)",
+  "industry": "retail",
+  "tried": [
+   "vinamilk.com.vn: 403",
+   "giacmosuaviet.com.vn: ERR_TLS_CERT_ALTNAME_INVALID",
+   "giacmosuaviet.vn: ERR_TLS_CERT_ALTNAME_INVALID"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ }
+]

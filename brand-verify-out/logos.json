@@ -1,0 +1,12 @@
+{
+ "mat-viet": {
+  "sourceUrl": "https://file.hstatic.net/200000689681/file/cartier_logo-55_e88603918eb14d158164557bcc346560.png",
+  "sha256": "8f7f0a61955c0653f676be183b541b3b27159d996ab0e5d4e21964b57c63864d",
+  "color": "#afafaf"
+ },
+ "owndays": {
+  "sourceUrl": "https://static.lenskart.com/owndays/img/resizedlogo/logo.svg",
+  "sha256": "eb57c49dd3183a00859b078447b9dd529fbd9ad274a3fc1c24736a55fbeca45f",
+  "color": "#00d200"
+ }
+}
