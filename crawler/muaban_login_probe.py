@@ -64,13 +64,13 @@ def safe_text(v, n=160) -> str:
     return re.sub(r"\d{6,}", "***", str(v))[:n]
 
 
-def try_login(host: str) -> None:
+def try_login(host: str) -> int:
     """계정 값이 이 실행에 들어왔을 때만 로그인 요청 1번. 응답은 상태·칸 이름·오류 글자만 본다(번호·토큰 값 출력 없음)."""
     phone = os.environ.get("MUABAN_PHONE", "").strip()
     pw = os.environ.get("MUABAN_PASSWORD", "").strip()
     if not (phone and pw):
         print("  로그인 시도 안 함: 계정 값 없음")
-        return
+        return -1
     body = json.dumps({"phone": phone, "password": pw}).encode()
     req = urllib.request.Request(
         host + "/v1/users/login", data=body, method="POST",
@@ -83,17 +83,18 @@ def try_login(host: str) -> None:
         st, txt = e.code, e.read().decode("utf-8", "replace")
     except Exception as e:  # noqa: BLE001 — 시험: 원인만 출력
         print("  로그인 요청 오류:", type(e).__name__, safe_text(e))
-        return
+        return 0
     try:
         j = json.loads(txt)
     except ValueError:
         print("  로그인 응답 상태", st, "JSON 아님:", safe_text(txt))
-        return
+        return st
     data = j.get("data") if isinstance(j, dict) else None
     print("  로그인 응답 상태", st, "| 최상위 칸", sorted(j.keys())[:10] if isinstance(j, dict) else type(j).__name__,
           "| data 칸", sorted(data.keys())[:12] if isinstance(data, dict) else type(data).__name__,
           "| 토큰 칸", any("token" in str(k).lower() for k in (data or {}))if isinstance(data, dict) else False,
           "| 메시지", safe_text(j.get("message") or j.get("error") or ""))
+    return st
 
 
 def login_snippets(js: str) -> list:
@@ -123,9 +124,11 @@ def api_paths(html: str) -> list:
             if c not in found and not re.search(r"\.(js|css|png|svg)$", c):
                 found.append(c)
     print("  요청 서버 후보:", hosts or "없음")
-    for h in hosts:
-        if re.search(r"api", h, re.I):
-            try_login(h)
+    # 요청 서버 주소를 코드에서 못 찾으면 후보 2곳에 1번씩만(계정 잠김 방지: 서버에 닿으면 — 404·405·0이 아니면 — 바로 멈춘다).
+    cands = [h for h in hosts if re.search(r"api", h, re.I)] + ["https://api.muaban.net", BASE]
+    for h in dict.fromkeys(cands):
+        print("  로그인 요청 서버:", h)
+        if try_login(h) not in (404, 405, 0):
             break
     return found[:25]
 
