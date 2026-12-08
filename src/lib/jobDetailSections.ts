@@ -195,20 +195,18 @@ export function detailSections(description: string | null | undefined, above: Sh
   return { sections: withoutShownPhones(sections, above.phones, dropped), dropped, preserved: true, usedFallback: false }
 }
 
-/** 대표 2026-12-06 "모든 상세 페이지 하단에 전화번호를 지워야": 상세 칸 줄에서(지원 방법 칸 06의 연락 줄도 화면 하단 Liên hệ로 옮겨지므로 모든 칸) 연락 버튼(전화·Zalo)에 이미 나온 번호를 뺀다.
- * 연락처 이름표·번호뿐인 줄은 통째로 빼고(기존 ② 반복 판정 contactDuplicate 그대로), 이름이 같이 있으면 번호만 지운다("Phòng Nhân Sự KFC — 0907…" → "Phòng Nhân Sự KFC").
- * 버튼에 없는 다른 번호는 남긴다(연락처를 잃지 않게). 원래 줄은 dropped(contact_shown)에 남는다. 원문 전체 확인(verifyDescriptionPreserved)은 이 처리 전에 끝난다. */
-function withoutShownPhones(sections: DetailSection[], phones: ShownAbove['phones'], dropped: DroppedLine[]): DetailSection[] {
-  const shown = (phones ?? []).flatMap((p) => (p ? phonesIn(String(p)) : []))
-  if (!shown.length) return sections
-  const shownSet = new Set(shown)
+/** 대표 2026-12-06 "모든 상세 페이지 하단에 전화번호를 지워야" → 2026-12-08 "전화번호 노출 다 삭제하고 앞으로도 올리지마":
+ * 상세 칸 줄의 전화번호는 연락 버튼에 있든 없든 모두 화면에서 뺀다(연락은 전화·Zalo 버튼으로만, 번호 글자는 안 보임).
+ * 연락처 이름표·번호뿐인 줄은 통째로 빼고(contactDuplicate), 이름이 같이 있으면 번호만 지운다("Phòng Nhân Sự KFC — 0907…" → "Phòng Nhân Sự KFC").
+ * 원래 줄은 dropped(contact_shown)에 남고 원문 전체는 source_text에 그대로 있다. 원문 전체 확인(verifyDescriptionPreserved)은 이 처리 전에 끝난다. */
+function withoutShownPhones(sections: DetailSection[], _phones: ShownAbove['phones'], dropped: DroppedLine[]): DetailSection[] {
   return sections.flatMap((sec) => {
     const lines = sec.lines.flatMap((line) => {
       const found = phonesIn(line)
-      if (!found.some((p) => shownSet.has(p))) return [line]
+      if (!found.length) return [line]
       dropped.push({ line, reason: 'contact_shown' })
-      if (contactDuplicate(line, shown)) return []
-      const rest = stripPhones(line, shownSet)
+      if (contactDuplicate(line, found)) return []
+      const rest = stripPhones(line, new Set(found))
       return rest ? [rest] : []
     })
     return lines.length ? [{ ...sec, lines }] : []
@@ -244,9 +242,11 @@ export function contactHostFor(p: { conditions: number; recruitKeys: string[] })
 }
 
 // ── 전화·이메일 판정(원래 jobDescriptionBuild.ts에 있던 것을 옮김 — 상세 칸 정리도 같은 판정을 쓰게, 서로 가져오기 순환 방지) ──
-export const PHONE_RE = /(?:\+?84|0)(?:[\s.\-–]?\d){8,10}/g
+// 대표 2026-12-08 전화번호 전부 지우기로 넓히면서: 금액 안의 숫자("8.000.000-10.000.000"의 "000-10.000.000")를 번호로 잘못 보지 않게
+// 앞에 숫자·점·쉼표가 붙은 자리에서는 시작하지 않고, 0 다음이 0인 것은 번호가 아니다(베트남 번호는 0 + 1~9로 시작).
+export const PHONE_RE = /(?<![\d.,])(?:\+?84|0)(?:[\s.\-–]?\d){8,10}(?!\d)/g
 export function phonesIn(line: string): string[] {
-  return [...String(line).matchAll(PHONE_RE)].map((m) => m[0].replace(/\D/g, '').replace(/^84/, '0'))
+  return [...String(line).matchAll(PHONE_RE)].map((m) => m[0].replace(/\D/g, '').replace(/^84/, '0')).filter((d) => /^0[1-9]/.test(d))
 }
 export const emailsIn = (line: string) => [...String(line).toLowerCase().matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g)].map((m) => m[0])
 const CONTACT_WORDS = new Set(['hotline', 'zalo', 'sdt', 'so', 'dien', 'thoai', 'lien', 'he', 'lh', 'email', 'mail', 'goi', 'call', 'phone', 'tel', 'hoac', 'va'])

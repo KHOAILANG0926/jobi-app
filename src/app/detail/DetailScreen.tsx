@@ -162,7 +162,7 @@ export default function DetailScreen() {
               <p className="app-map-note">{plan.note}</p>
             </div>
           )}
-          {plan.tier === 'call' && <div className="app-map-links"><a className="app-map-dir" href={plan.href}>{plan.label} ({plan.phone})</a><p className="app-map-note">Chưa có tọa độ đã xác minh — hãy gọi nhà tuyển dụng để hỏi đường.</p></div>}
+          {plan.tier === 'call' && <div className="app-map-links"><a className="app-map-dir" href={plan.href}>{plan.label}</a><p className="app-map-note">Chưa có tọa độ đã xác minh — hãy gọi nhà tuyển dụng để hỏi đường.</p></div>}
           {!hasMapPoints && mapLocations.source !== 'pending' && <p className="app-map-note">Vị trí nơi làm việc chưa được xác minh.</p>}
         </div>
       </section>
@@ -197,7 +197,7 @@ export default function DetailScreen() {
 
       <div className="app-actionbar" data-testid="app-actionbar" data-action={action.kind}>
         <button type="button" className={'app-actionbar__save' + (isSaved ? ' app-on' : '')} aria-label={isSaved ? 'Bỏ lưu tin' : 'Lưu tin'} aria-pressed={isSaved} onClick={() => saved.toggle(job.id)}>{isSaved ? <BookmarkCheck size={22} aria-hidden /> : <Bookmark size={22} aria-hidden />}</button>
-        {contact.phone && <a className="app-actionbar__btn" href={`tel:${contact.phone.replace(/\s/g, '')}`} aria-label={`Gọi ${contact.phone}`}><Phone size={17} aria-hidden />Gọi</a>}
+        {contact.phone && <a className="app-actionbar__btn" href={`tel:${contact.phone.replace(/\s/g, '')}`} aria-label="Gọi nhà tuyển dụng"><Phone size={17} aria-hidden />Gọi</a>}
         {contact.zalo && <a className="app-actionbar__btn" href={zaloMeUrl(contact.zalo)} target="_blank" rel="noopener noreferrer" aria-label="Liên hệ qua Zalo"><MessageCircle size={17} aria-hidden />Zalo</a>}
         {applyEmail && <a className="app-actionbar__btn" href={emailApplyUrl(applyEmail, job.title, job.company)} aria-label={`Gửi email tới ${applyEmail}`}><Mail size={17} aria-hidden />Gửi email</a>}
         {action.kind === 'internal' && (

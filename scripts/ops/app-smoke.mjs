@@ -61,6 +61,15 @@ async function checkPage(context, path, assertions, device) {
   return { path, status, ok: notes.length === 0, notes }
 }
 
+// 대표 2026-12-08 "전화번호 노출 다 삭제하고 앞으로도 올리지마": 공고 상세 화면 글자(버튼 글자·안내 말풍선 포함)에 전화번호 숫자가 보이면 실패.
+// 연락은 전화·Zalo 버튼으로만 한다(번호는 버튼 링크 안에만). 규칙: jobDetailSections.PHONE_RE와 같은 모양.
+const PHONE_TEXT_RE = /(?<![\d.,])(?:\+?84|0)(?:[\s.\-–]?\d){8,10}(?!\d)/g
+async function noVisiblePhone(page) {
+  const text = await page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('[title],[aria-label]')].flatMap((el) => [el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? ''])].join('\n'))
+  const hit = [...text.matchAll(PHONE_TEXT_RE)].map((m) => m[0]).find((m) => /^0[1-9]/.test(m.replace(/\D/g, '').replace(/^84/, '0')))
+  if (hit) throw new Error(`상세 화면에 전화번호가 보임: ${hit.replace(/\d(?=\d{3})/g, '•')}`)
+}
+
 const results = []
 const browser = await chromium.launch()
 // 구조 점검 자체가 조용히 통과하지 않는지 먼저 확인한다: 일부러 망가뜨린 화면(머리 줄 없음·하단 탭 없음·삐져나온 칸·깨진 그림·채워지지 않은 글자)에서 문제를 못 찾으면 실패.
@@ -89,6 +98,7 @@ for (const v of VIEWPORTS) {
       await page.getByRole('heading', { level: 1 }).first().waitFor({ state: 'visible', timeout: 30_000 })
       const h1 = (await page.getByRole('heading', { level: 1 }).first().innerText()).trim()
       if (!h1) throw new Error('상세 제목이 비어 있음')
+      await noVisiblePhone(page)
     }, v.name)) })
   }
   // 이력서(CV) PDF 내려받기(웹 /ho-so, 로그인 없이 열림): 'Tải xuống PDF'를 누르면 실제 PDF 파일이 받아져야 한다. PDF 도구(jspdf·html2canvas)는 이 단추에서 따로 불러오는 묶음이라
@@ -129,6 +139,7 @@ for (const v of VIEWPORTS) {
       await page.locator('[data-testid="app-detail"][data-job-id]').first().waitFor({ state: 'visible', timeout: 30_000 })
       const title = (await page.locator('.app-dcard__title').first().innerText()).trim()
       if (!title) throw new Error('앱 상세 제목이 비어 있음')
+      await noVisiblePhone(page)
       await noHorizontalOverflow(page)
     }, v.name)) })
   }

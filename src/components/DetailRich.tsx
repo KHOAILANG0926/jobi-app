@@ -34,7 +34,6 @@ export interface DetailRichProps {
   sections: DetailSection[]
   benefits: { key: string; label: string }[]
   insurance: string[]
-  phone?: string | null
 }
 
 export function DetailRich(p: DetailRichProps) {
@@ -42,7 +41,6 @@ export function DetailRich(p: DetailRichProps) {
   const body = p.sections.filter((s) => s !== contact)
   const tiles = [...p.benefits.map((b) => ({ key: b.key, label: b.label, Icon: BENEFIT_ICONS[b.key] ?? Gift })),
     ...(p.insurance.length ? [{ key: 'ins', label: p.insurance.join(' · '), Icon: ShieldCheck }] : [])]
-  const digits = (p.phone ?? '').replace(/[^\d+]/g, '')
   return (
     <div className="jd2-rich">
       {p.salaryText && (
@@ -78,11 +76,11 @@ export function DetailRich(p: DetailRichProps) {
           </div>
         </section>
       )}
-      {(contact || digits.length >= 8) && (
+      {/* 대표 2026-12-08: 하단 전화번호 노출 삭제 — 아래 Gọi ngay 전화 버튼(번호)을 두지 않는다. 연락은 위쪽 연락 버튼으로만. */}
+      {contact && contact.lines.length > 0 && (
         <section id="jd2-detail-07" className="jd2-rich__sec">
           <h3 className="jd2-rich__h"><span>Liên hệ</span></h3>
-          {digits.length >= 8 && <a className="jd2-rich__cta" href={`tel:${digits}`}><Phone size={18} aria-hidden="true" />Gọi ngay {p.phone}</a>}
-          {contact?.lines.map((line, i) => <p key={i} className="jd2-rich__contact">{emphasize(line)}</p>)}
+          {contact.lines.map((line, i) => <p key={i} className="jd2-rich__contact">{emphasize(line)}</p>)}
         </section>
       )}
     </div>

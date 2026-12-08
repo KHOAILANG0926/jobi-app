@@ -575,7 +575,8 @@
       "section": "공고 상세페이지 구성·공고 작성 체크리스트 최종 확정",
       "decisions": [
         "Lee 2026-10-30",
-        "Lee 2026-11-04"
+        "Lee 2026-11-04",
+        "Lee 2026-12-08"
       ],
       "code": [
         "src/lib/jobDescriptionBuild.ts",
