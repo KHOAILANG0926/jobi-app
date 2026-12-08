@@ -1,3 +1,8 @@
+## 2026-12-07 — 원문 회사 이름 AI 먼저 읽기(결정 0010) (Claude, 크롤링 세션)
+- 요청(Lee 12-07): 추가 1건 저장이 3번 거절(회사 이름 오독) → "규정이 AI를 어떤 방향으로 가게 하면 필요 없다, 간결하게" → 프로세스 변경 진행.
+- 변경: `companyReader.checkAiCompany`(원문 글자 대조만), `read-company-ai.mjs` 1회 호출, `ingest_gateway.ai_company`(위치 확인 앞), `agreeCompany`·`confirm_company` 삭제, CLAUDE.md·RULES_CORE 회사 이름 규정 교체, 결정 0010 ko/en, 정책 색인 P-COMPANY.
+- 검증 [직접 확인]: companyReader·read-company-ai 시험·tsc·crawler 시험(master 기준선과 동일 실패만) 통과. AI 실제 답은 키 없어 미확인.
+- 남은 문제: 대표 Approve → 병합 뒤 3건·신규 글 실제 수집으로 확인.
 ## 2026-12-07 — 복리후생 AI 판정의 낱말표 거부권 제거 + 크롤링 Facebook 첫 1건 통과 (Claude, 크롤링 세션)
 - 요청(Lee 12-07): Facebook 쿠키 확인·박닌 1건 통과(새 계정 쿠키 대표 등록, 미리 보기 14:59 UTC → 저장 7485 → 공개 15:30), 공고 7485 식사·숙소 아이콘 회색 → 같은 종류 2번째 실패라 방법 변경 "수정해".
 - 변경: `aiClassifyGuard.appliedFlags`(옛 ruleConfirmedFlags) — AI 판정이 원문 근거·부정문·복수직무 식사 제외 검사를 통과하면 낱말표에 없어도 공고 칸을 켠다. 기숙사만 금액 붙은 현금 지원·제공 낱말 없는 "Hỗ trợ ăn ở"는 제안으로 남김(Codex #737 결정 유지). `ai-classify.mjs` 호출·`MEAL_RULE_VERSION`을 올려 기준 시각 이후 공고 한 번 다시 판정(7485 포함). 시험: 7485 사례 추가, AI-only 셔틀 기대값 변경(기존 정책 변경 — 대표 지시).
