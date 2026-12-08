@@ -1,3 +1,9 @@
+## 2026-12-08 — Muaban 비로그인 수집 확인·로그인 시험 정리 (Claude, 크롤링 세션)
+- 요청(Lee 12-08): Muaban 자동 로그인 실패로 수집원을 포기하지 말고 비로그인 수집 결과 확인 → 기준 충족 공고만 기존 경로로 등록, 로그인 필요 공고 구분(캡차 우회 금지), Playwright 영향 확인, 시험 코드·브랜치 정리.
+- 결과 [직접 확인]: 기존 `sites_extract` 번호 3(run 47979921466) 박닌 20건 — 회사 17·연락처 0(본문 전화·Zalo 번호·이메일 모두 0, "Zalo로 문의·CV 보내기"만) → 입구 판정 hold_review(no_contact) 20/20, 등록 기준 충족 0건이라 저장하지 않음. 연락처는 로그인 뒤에만(`phone_enc`) 보이고 로그인은 캡차가 가로막아 자동화 불가(run 47972259444, 우회 안 함).
+- Playwright: 수집 서버의 Facebook 수집기는 Python 3.12 도구 폴더(1.44.0, 로그 확인)라 영향 없음. 내가 바꾼 것은 시스템 Python 3.10 사용자 폴더(1.64.1→1.44.0, 저장소 고정 버전)이며 브라우저 읽기는 정상(run 47980323596).
+- 변경: `muaban_login_probe.py`·시험·워크플로 선택지·시험 줄 삭제(#1454에서 넣은 것). 브랜치 `claude/muaban-login-read` 삭제.
+- 남은 문제: 대표 = Secrets `MUABAN_PHONE`·`MUABAN_PASSWORD` 삭제 권장(쓰지 않음). 박닌 목록 첫 20건만 확인(하루 상한 20) — 다른 지역·쪽은 미확인.
 ## 2026-12-07 — 원문 회사 이름 AI 먼저 읽기(결정 0010) (Claude, 크롤링 세션)
 - 요청(Lee 12-07): 추가 1건 저장이 3번 거절(회사 이름 오독) → "규정이 AI를 어떤 방향으로 가게 하면 필요 없다, 간결하게" → 프로세스 변경 진행.
 - 변경: `companyReader.checkAiCompany`(원문 글자 대조만), `read-company-ai.mjs` 1회 호출, `ingest_gateway.ai_company`(위치 확인 앞), `agreeCompany`·`confirm_company` 삭제, CLAUDE.md·RULES_CORE 회사 이름 규정 교체, 결정 0010 ko/en, 정책 색인 P-COMPANY.
