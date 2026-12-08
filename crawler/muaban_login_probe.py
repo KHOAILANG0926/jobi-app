@@ -122,15 +122,21 @@ def api_paths(html: str) -> list:
     found: list = []
     hosts: list = []
     scripts = [u if u.startswith("http") else BASE + u for u in SCRIPT.findall(html)]
-    pages = [u for u in scripts if re.search(r"account|login|auth|_app|main", u, re.I)][:6]
+    # 로그인 화면 스크립트를 먼저, 나머지는 요청 기본 주소(baseURL)를 찾을 때까지만(최대 40개, 사이 2~4초)
+    first = [u for u in scripts if re.search(r"account|login|auth|_app|main", u, re.I)]
+    pages = (first + [u for u in scripts if u not in first])[:40]
+    base_found = False
     for u in pages:
+        if base_found:
+            break
         mp.pause()
         st, js = mp.get(u)
         if st != 200:
             continue
         hosts.extend(h for h in api_hosts(js) if h not in hosts)
         for sn in base_snippets(js):
-            print("  기본 주소 코드:", sn)
+            print("  기본 주소 코드:", u[-60:], sn)
+            base_found = True
         for host, path in API.findall(js):
             c = (host + path)[:100]
             if c not in found and not re.search(r"\.(js|css|png|svg)$", c):
