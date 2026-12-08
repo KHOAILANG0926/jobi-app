@@ -9,7 +9,7 @@ on:
       source:
         description: 읽을 수집원
         type: choice
-        options: [chotot, muaban, muaban_login, muaban_congty, vieclamnhamay, sites]
+        options: [chotot, muaban, muaban_login, muaban_congty, muaban_browser, vieclamnhamay, sites]
         default: chotot
       urls:
         description: 'vieclamnhamay만(선택): 직접 확인할 상세 주소(https://vieclamnhamay.vn/viec-lam/…), 쉼표로 구분 — 비우면 목록에서 고름'
@@ -55,13 +55,16 @@ jobs:
     timeout-minutes: 25  # sites(8곳 × 최대 6요청)는 오래 걸릴 수 있음
     steps:
       - uses: actions/checkout@v4
+      - name: 브라우저 준비(muaban_browser 시험만 — 수집기와 같은 playwright 고정 버전)
+        if: inputs.source == 'muaban_browser'
+        run: python3 -m pip install --user playwright==1.44.0 && python3 -m playwright install chromium
       - name: 읽기 시험(요청 몇 번, 2~4초 간격)
         working-directory: crawler
         env:
           PROBE_SOURCE: ${{ inputs.source }}
           PROBE_URLS: ${{ inputs.urls }}
-          MUABAN_PHONE: ${{ inputs.source == 'muaban_login' && secrets.MUABAN_PHONE || '' }}  # muaban_login 시험만(값은 쓰지 않고 있음/없음만 확인)
-          MUABAN_PASSWORD: ${{ inputs.source == 'muaban_login' && secrets.MUABAN_PASSWORD || '' }}
+          MUABAN_PHONE: ${{ (inputs.source == 'muaban_login' || inputs.source == 'muaban_browser') && secrets.MUABAN_PHONE || '' }}  # muaban_login 시험만(값은 쓰지 않고 있음/없음만 확인)
+          MUABAN_PASSWORD: ${{ (inputs.source == 'muaban_login' || inputs.source == 'muaban_browser') && secrets.MUABAN_PASSWORD || '' }}
           PAYLOAD_OUT: ${{ github.workspace }}/ingest_payload.json  # sites "extract payload <주소>"만 이 파일을 씀(등록 입구 값 1건)
         run: python3 -u "${PROBE_SOURCE}_probe.py"
       - name: 단건 등록 입구 값 보관(payload 실행만, 저장은 아래 save 잡)
