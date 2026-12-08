@@ -49,6 +49,7 @@ jobs:
   probe:
     # 베트남 IP(AZDIGI VPS)에서 실제 수집과 같은 조건으로 확인.
     if: inputs.save_run_id == '' && inputs.archive_run_ids == '' && inputs.admin_check == ''
+    environment: ops-keys  # MUABAN_COOKIE는 ops-keys 환경 열쇠(master만) — 비밀값 격리 규칙 R8
     runs-on: [self-hosted, Linux, X64]
     outputs:
       payload: ${{ steps.keep.outputs.artifact-id }}
