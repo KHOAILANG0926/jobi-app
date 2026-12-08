@@ -44,6 +44,16 @@ SCRIPT = re.compile(r'<script[^>]+src="([^"]+\.js[^"]*)"', re.I)
 API = re.compile(r'["\'`]((?:https?:)?//[a-z0-9.\-]*muaban[a-z0-9.\-]*)?(/[a-z0-9_\-/.]*(?:login|signin|auth|token|session|2fa)[a-z0-9_\-/.]*)["\'`]', re.I)
 
 
+def login_snippets(js: str) -> list:
+    """로그인 요청 코드 주변 글자(요청에 어떤 칸을 보내는지)만 잘라 본다. 값 없음 — 화면 코드 자체."""
+    out = []
+    for m in re.finditer(r"/v1/users/login(?:-latest)?[\"'`]", js):
+        out.append(re.sub(r"\s+", " ", js[max(0, m.start() - 260): m.end() + 420]))
+        if len(out) >= 2:
+            break
+    return out
+
+
 def api_paths(html: str) -> list:
     """로그인 화면이 부르는 스크립트에서 로그인 요청 주소 후보만 뽑는다(요청 몇 번, 값 없음)."""
     found: list = []
@@ -54,6 +64,8 @@ def api_paths(html: str) -> list:
         st, js = mp.get(u)
         if st != 200:
             continue
+        for sn in login_snippets(js):
+            print("  로그인 요청 코드:", sn)
         for host, path in API.findall(js):
             c = (host + path)[:100]
             if c not in found and not re.search(r"\.(js|css|png|svg)$", c):
