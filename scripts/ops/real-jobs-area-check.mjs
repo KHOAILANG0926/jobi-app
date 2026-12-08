@@ -69,11 +69,19 @@ try {
     }
     const missingAreas = Object.keys(AREA_TITLES).filter((k) => !(k in areaText))
     checks++; if (missingAreas.length) failures.push(`✗ [${o.id}/${width}px] 승인된 영역 제목 없음: ${missingAreas.map((k) => k + AREA_TITLES[k]).join(', ')} (공고에 값이 없으면 영역이 빠질 수 있음 — 확인 필요)`)
-    // 2026-12-06 대표 "상세 페이지 하단 전화번호 지움": 연락 버튼과 같은 번호는 상세 칸에서 지운다 — 기대 줄에서도 그 번호를 뺀 나머지로 대조한다(나머지가 없으면 버튼에 번호가 있는지만 본다).
-    const buttonPhones = new Set(o.ctx.phones.flatMap((p) => (p ? phonesIn(String(p)) : [])))
+    // 대표 2026-12-06 "상세 페이지 하단 전화번호 지움" → 2026-12-08 "전화번호 노출 다 삭제": 상세 화면에 번호 숫자를 두지 않는다 — 기대 줄에서도 번호를 뺀 나머지로 대조하고,
+    // 나머지가 없으면(번호뿐인 줄) 번호 글자가 화면에 없고 연락 버튼(전화 링크·Zalo)이 있는지 본다.
     for (const f0 of o.facts) {
-      const rest = phonesIn(f0.evidence).some((p) => buttonPhones.has(p)) ? stripPhones(f0.evidence, buttonPhones) : f0.evidence
-      if (!rest) { checks++; const digits = (await page.locator('.jd2-page').first().innerText()).replace(/\D/g, ''); if (![...buttonPhones].some((p) => digits.includes(p))) failures.push(`✗ [${o.id}/${width}px] "${f0.evidence}" 버튼 번호가 화면에 없음`); continue }
+      const linePhones = new Set(phonesIn(f0.evidence))
+      const rest = linePhones.size ? stripPhones(f0.evidence, linePhones) : f0.evidence
+      if (!rest) {
+        checks++
+        const digits = (await page.locator('.jd2-page').first().innerText()).replace(/\D/g, '')
+        const hasButton = await page.locator('a[href^="tel:"], a[href*="zalo.me"]').count() > 0
+        if ([...linePhones].some((p) => digits.includes(p))) failures.push(`✗ [${o.id}/${width}px] "${f0.evidence}" 번호가 화면 글자로 보임`)
+        else if (!hasButton) failures.push(`✗ [${o.id}/${width}px] "${f0.evidence}" 연락 버튼(전화·Zalo)이 없음`)
+        continue
+      }
       const f = { ...f0, evidence: rest }
       const found = classify(areaText, f)
       const allowed = ALLOWED_AREAS[f.section]
