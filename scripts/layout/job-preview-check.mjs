@@ -58,7 +58,7 @@ try {
     assert.equal((await pop.locator('.jd2-rich__hero b').innerText()).trim(), '7.300.000Đ/THÁNG', 'rich: big salary')
     assert((await pop.locator('.jd2-rich__card').count()) >= 3, 'rich: icon cards')
     assert.equal((await pop.locator('.jd2-rich__step').count()), 3, 'rich: process arrows from source words')
-    assert.equal(await pop.locator('a.jd2-rich__cta').getAttribute('href'), 'tel:0969661314', 'rich: call button')
+    // 하단 전화 버튼(jd2-rich__cta) 확인은 뺌 — 대표 2026-12-08 "하단 전화번호 노출 아예 삭제"(#1460)로 그 버튼이 없어진다. 번호 비노출 확인은 #1460이 이 자리에 넣는다.
     assert(!(await pop.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'rich: no horizontal overflow')
     // Lee 2026-11-11 "덧대기": 공장 그림은 회사 이름·제목만 본다 — 'ép nhựa'가 본문에만 있는 ZHAN AN은 종류 모름.
     // Lee 2026-11-22 sb-6309 "이공고는 사진안맞아": 종류 모름이면 사무실 기본 그림이 아니라 카드와 같은 공장 업종 사진
