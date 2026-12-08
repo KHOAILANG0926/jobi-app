@@ -53,7 +53,8 @@
       "doc": "CLAUDE.md",
       "section": "위치 확인 우선순위",
       "decisions": [
-        "Lee 2026-11-23"
+        "Lee 2026-11-23",
+        "Lee 2026-12-06 #1428 회사 이름 오타 허용(같은 공단·같은 이름 없을 때만, 원문 이름 불변 R5)"
       ],
       "code": [
         "src/lib/autoLocationResolver.ts",
@@ -80,10 +81,14 @@
         "Goong",
         "위치 확인 우선순위",
         "park_mismatch",
-        "no_core_name"
+        "no_core_name",
+        "single_typo_name",
+        "multiple_typo_name",
+        "회사 이름 오타"
       ],
       "also_sections": [
-        "위치 못 찾을 때 Google 지도"
+        "위치 못 찾을 때 Google 지도",
+        "공고 위치 확인 프로세스"
       ],
       "confirm": true
     },
@@ -181,7 +186,8 @@
         "Lee 2026-11-07",
         "Lee 2026-11-17",
         "Lee 2026-11-30",
-        "결정 0007"
+        "결정 0007",
+        "결정 0010"
       ],
       "code": [
         "src/lib/companyReader.ts",
@@ -569,7 +575,8 @@
       "section": "공고 상세페이지 구성·공고 작성 체크리스트 최종 확정",
       "decisions": [
         "Lee 2026-10-30",
-        "Lee 2026-11-04"
+        "Lee 2026-11-04",
+        "Lee 2026-12-08"
       ],
       "code": [
         "src/lib/jobDescriptionBuild.ts",
@@ -993,7 +1000,8 @@
     "작업 브랜치·데모·Git 종료 게이트"
   ],
   "unindexed_decisions": {
-    "0004": "제안 상태 — 대표 확정 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)"
+    "0004": "제안 상태 — 대표 확정 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)",
+    "0009": "제안 상태 — 이 PR(#1449)의 대표 Approve 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)"
   },
   "exceptions": []
 }

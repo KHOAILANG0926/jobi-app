@@ -28,7 +28,7 @@ const FRAGMENT = new RegExp(
 const FRAGMENT_TAIL = // 공단 조각에만(동·구 이름 "huyện Cần Giờ"는 그대로, Codex #663)
   /\s+(?:tuyển|tuyen|cần|lương|thu nhập|làm|liên hệ)(?=\s|$).*$/iu
 
-const trimDots = (s: string) => s.replace(/^[ .]+|[ .]+$/g, '')
+const trimDots = (s: string) => s.replace(/^[\s.\p{Extended_Pictographic}\uFE0F\u200D]+|[\s.\p{Extended_Pictographic}\uFE0F\u200D]+$/gu, '') // 끝의 이모지(📍)도 기호라 뗀다
 /** 이름표 붙은 줄의 값 목록(원문 차례, 찾아갈 곳이 아닌 줄 제외). */
 function labeledValues(text: string, rx: RegExp): string[] {
   const all = new RegExp(rx.source, rx.flags.includes('g') ? rx.flags : `${rx.flags}g`)
@@ -102,7 +102,32 @@ export function readAddress(sourceText: string): string {
 // 끝 칸이 원래 성 이름이거나 동·구 낱말이 있는 줄. 앞 이름표("CN Từ Sơn:")와 끝 "Việt Nam"은 뗀다. 첫 주소와 같은 곳(포함)은 뺀다.
 const STORE_MARK = /(?:^|[\s,])(?:số\s*)?\d{1,4}\p{L}?(?:\/\d+)*\s+\p{L}|(?:^|[\s,])(?:đường|phố|quốc lộ|ql\.?|khu phố|kp\.?|thôn|tòa|toà)\s/iu
 const UNIT_MARK = /(?:^|[\s,])(?:phường|p\.|xã|quận|q\.|huyện|thị xã|thị trấn|tp\.?|thành phố|khu phố)\s/iu
-const placeKey = (s: string) => normalizePlaceText(s).replace(/[^a-z0-9]+/g, ' ').trim()
+// 같은 곳 비교의 낱말(Lee 2026-12-08 주소 처리 원칙): 표기만 다른 것은 같고(성조·대소문자·기호·이모지, 행정단위 낱말과 약칭 — Huyện/H., Xã/X., Phường/P., Quận/Q., Tỉnh, Thành phố/TP, Thị xã/TX),
+// 실제 차이(지역·번지·lô·공단·사업장 이름·번호)는 다르다. 행정단위 낱말은 뒤에 이름이 올 때만 빼고, 번호가 오면("Quận 1"·"Phường 5") 이름의 일부라 남긴다.
+// 성조를 지운 낱말은 뜻이 갈린다(quán 가게 ≠ quận 구, phương 이름 ≠ phường 동) — 성조가 있는 글은 성조 있는 낱말만 단위로 본다(성조 없는 글은 어차피 구분이 없어 ASCII 낱말도 단위로).
+// 저장하는 원문 주소(raw_address·source_text)는 바꾸지 않고, 비교에만 쓴다. DB의 같은 사업장 판정(location_private.same_site_address)도 같은 방향(단위 낱말 무시)이다.
+const UNIT_TONED: Record<string, string> = { huyện: 'huyen', xã: 'xa', phường: 'phuong', quận: 'quan', tỉnh: 'tinh' }
+const UNIT_ASCII: Record<string, string> = { huyen: 'huyen', xa: 'xa', phuong: 'phuong', quan: 'quan', tinh: 'tinh' }
+const UNIT_ABBR: Record<string, string> = { tp: 'thanh pho', tx: 'thi xa' }
+const UNIT_DOTTED: Record<string, string> = { p: 'phuong', q: 'quan', h: 'huyen', x: 'xa', t: 'tinh' } // "P. Kinh Bắc" — 점이 붙은 한 글자만(lô 글자 "Lô P"와 구분)
+const NOT_ABBR_AFTER = new Set(['lo', 'so', 'block', 'nha', 'toa', 'tang', 'to'])
+const UNIT_PAIRS: Record<string, string> = { 'thị xã': 'thi xa', 'thị trấn': 'thi tran', 'thành phố': 'thanh pho', 'thi xa': 'thi xa', 'thi tran': 'thi tran', 'thanh pho': 'thanh pho' }
+function placeWords(s: string): string[] {
+  const text = String(s ?? '').normalize('NFC').toLowerCase()
+  const plain = !/[^\x00-\x7F]/.test(text) // 성조 없는 글
+  const toks = [...text.matchAll(/([\p{L}\p{N}]+)(\.?)/gu)].map((m) => ({ w: m[1]!, dot: m[2] === '.', f: normalizePlaceText(m[1]!) })).filter((t) => t.f)
+  const out: string[] = []
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i]!, nx = toks[i + 1], nn = toks[i + 2]
+    const pair = nx ? UNIT_PAIRS[`${t.w} ${nx.w}`] : undefined
+    if (pair && (plain || /[^\x00-\x7F]/.test(`${t.w}${nx.w}`)) && nn && !/^\d/.test(nn.f)) { i++; continue } // 이름이 뒤따르는 두 낱말 단위
+    const unit = UNIT_TONED[t.w] ?? (plain ? UNIT_ASCII[t.w] : undefined) ?? UNIT_ABBR[t.w] ?? (t.dot && t.w.length === 1 && !NOT_ABBR_AFTER.has(toks[i - 1]?.f ?? '') ? UNIT_DOTTED[t.w] : undefined)
+    if (unit && nx) { if (/^\d/.test(nx.f)) out.push(...unit.split(' ')); continue } // 번호가 오면 이름의 일부 — 약칭은 풀어 쓴 낱말로 남김
+    out.push(t.f)
+  }
+  return out
+}
+const placeKey = (s: string) => placeWords(s).join(' ')
 // 같은 매장 = 짧은 주소의 낱말이 긴 주소에 같은 차례로 모두 있다(가게·창고 이름이나 'Thành phố' 같은 단위 낱말만 더 적음). 짧은 주소에 숫자 낱말이 있으면
 // 긴 주소에만 있는 낱말에 숫자가 없어야 한다(다른 번지·다른 lô는 다른 곳). 낱말 중간은 안 본다 — 12번지 ≠ 112번지(Codex #697).
 // 예전에는 통째로 포함만 봤다 — 사이트 칸 "Kho Mappletree, Đường Số 6, …, Từ Sơn"과 본문 "Kho Maersk, Mappletree, Đường Số 6, …, Thành phố Từ Sơn"(2026-12-05 LF)을 다른 곳으로 봤다.
@@ -116,6 +141,8 @@ function coversPlace(long: string, short: string): boolean {
   return i === s.length && (!s.some((w) => /\d/.test(w)) || extra.every((w) => !/\d/.test(w)))
 }
 const sameStore = (a: string, b: string) => coversPlace(a, b) || coversPlace(b, a)
+/** 두 주소 글자가 같은 곳(한쪽이 다른 쪽을 빠짐없이 담음)인가 — 표기 변형은 같게, 실제 차이는 다르게. 시험·크롤러 시험이 같은 사례표로 대조한다. */
+export const samePlace = (a: string, b: string) => sameStore(placeKey(a), placeKey(b))
 function storeLine(raw: string): string {
   let line = trimDots(raw.replace(new RegExp(`^[^${WORD}]+`, 'u'), '').trim())
   const colon = line.split(',', 1)[0].match(/[:：]/)

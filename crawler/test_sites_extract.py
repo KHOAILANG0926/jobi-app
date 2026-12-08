@@ -121,3 +121,37 @@ assert addr({"streetAddress": "KCN Quế Võ, Bắc Ninh", "addressLocality": "P
 assert addr({"streetAddress": "91 Lĩnh Nam, Mai Động, Hoàng Mai, Hà Nội", "addressLocality": "Quận Hoàng Mai", "addressRegion": "Hà Nội"}) == "91 Lĩnh Nam, Mai Động, Hoàng Mai, Hà Nội"
 assert addr({"streetAddress": "Km 9, Huyện Mê Linh, Thành phố Hà Nội", "addressRegion": "Bắc Ninh"}) == "Km 9, Huyện Mê Linh, Thành phố Hà Nội"
 print("sites_extract: JSON-LD, contact block, ingest conversion, missing fields, budget passed")
+# 2026-12-07: Vieclam.net은 박닌 목록에서 고르고, 한 수집원만 돌릴 때 budget=N으로 그 실행 상세 상한을 바꿀 수 있다(전체 20 상한 그대로)
+assert x.HTML_SITES[2][2] == "https://vieclam.net/tuyen-dung-tai-bac-ninh"
+assert "budget=" in open(x.__file__, encoding="utf-8").read()
+print("sites_extract: Vieclam.net 박닌 목록·budget 시험 통과")
+# 2026-12-07: 지역 목록 화면에만 있는 공고가 첫 화면에도 있는 전국 추천 공고보다 먼저(실행 47763670553 호찌민 12건 사례)
+_src = open(x.__file__, encoding="utf-8").read()
+assert "[u for u in listed if u not in urls] + [u for u in listed if u in urls]" in _src
+print("sites_extract: 지역 목록 공고 우선 시험 통과")
+# 2026-12-08: Muaban 연락처 진단(reveal) — 저장해 둔 세션을 localStorage로 넣는 스크립트(값 형식 검사, 잘못되면 빈 글자)
+assert x.session_init_script("") == "" and x.session_init_script("not json") == "" and x.session_init_script('{"a":"b"}') == ""
+_s = x.session_init_script('{"tokens":"{\\"1\\":\\"abc\\"}","token":"zzz","extra":"no"}')
+assert "localStorage.setItem(\"tokens\"" in _s and "localStorage.setItem(\"token\"" in _s and "extra" not in _s
+assert x.REVEAL_BUTTON.search("Hiện số") and x.PHONE_SHOWN.findall("Liên hệ: 0848.818.867") == ["0848.818.867"]
+print("sites_extract: Muaban reveal 진단 세션 주입·버튼·번호 형식 시험 통과")
+# 2026-12-08: Muaban 진단은 광고 요청이 끝나지 않아 networkidle이 45초 시간 초과(실행 48004725037) — domcontentloaded 뒤 대기
+_rp = _src[_src.index("def reveal_probe"):]
+assert 'wait_until="domcontentloaded"' in _rp and "networkidle\", timeout" not in _rp.split("def main")[0]
+print("sites_extract: Muaban reveal 대기 기준 시험 통과")
+# 2026-12-08: Muaban 세션 수집 — 풀린 번호를 가려진 번호 자리에 넣어 기존 판정(본문 속 번호)이 그대로 읽게 한다
+assert x.fill_revealed("Liên hệ: 084 881 **** gấp", "0848.818.867") == "Liên hệ: 0848.818.867 gấp"
+assert x.fill_revealed("Liên hệ: 0848****** ", "0848.818.867") == "Liên hệ: 0848.818.867 "
+assert x.fill_revealed("번호 없는 본문", "0848.818.867") == "번호 없는 본문" and x.fill_revealed(None, "0848.818.867") == ""
+import marketplace_parse as _mp
+_rec = _mp.normalize_muaban({"id": "1", "title": "t", "body": x.fill_revealed("Liên hệ: 084 881 ****", "0848.818.867")})
+assert _mp.body_contact(_rec) == "0848818867"
+os_env_before = x.os.environ.pop("MUABAN_SESSION", None)
+assert x.session_init_script(x.os.environ.get("MUABAN_SESSION", "")) == ""  # 세션 없으면 로그인 없는 읽기(기존 경로) 그대로
+print("sites_extract: Muaban 세션 수집(풀린 번호 반영) 시험 통과")
+
+# 풀린 번호 반영: 본문에 가려진 번호가 없는 Muaban 상세(실행 48009778104)는 연락 줄로 덧붙인다
+assert x.apply_revealed("Liên hệ: 084 881 **** gấp", "0848.818.867") == "Liên hệ: 0848.818.867 gấp"
+assert x.apply_revealed("본문만\n", "0848.818.867") == "본문만\nLiên hệ: 0848.818.867" and x.apply_revealed("본문", "") == "본문"
+_rec2 = _mp.normalize_muaban({"id": "2", "title": "t", "body": x.apply_revealed("Tuyển gấp kho", "0848.818.867")})
+assert _mp.body_contact(_rec2) == "0848818867", _mp.body_contact(_rec2)

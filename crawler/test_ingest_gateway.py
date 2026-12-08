@@ -11,9 +11,9 @@ import ingest_gateway as g  # noqa: E402
 TEST_PHONE = "0912345678"
 from source_fields import rule_code  # noqa: E402
 
-# 회사 이름 AI 확인(#872 R)은 아래 run_company_agreement에서 따로 본다. 다른 시험은 '규칙 이름 그대로 동의'로 둔다(네트워크·열쇠 없음).
-AGREE_AS_IS = lambda rule, text: {"name": rule, "agreed": True, "reason": "exact"}  # noqa: E731
-g.CONFIRM_COMPANY = AGREE_AS_IS
+# 회사 이름 AI 읽기(2026-12-07)는 아래 run_company_agreement에서 따로 본다. 다른 시험은 'AI가 늘 같은 이름을 읽는다'로 둔다(네트워크·열쇠 없음).
+AI_NAME = lambda text: {"name": "AI NAME", "reason": "ok"}  # noqa: E731
+g.READ_COMPANY = AI_NAME
 
 
 class Client:
@@ -162,11 +162,12 @@ def run():
         return {"findable": True, "location": "KCN Quế Võ, Bắc Ninh", "company": "Công ty Nhân lực Minh Anh", "agency": True, "workplace_key": "kcn que vo"}
     g.PRECHECK = pre
     g.READ_POSTER = lambda url: "Công ty Nhân lực Minh Anh tuyển LĐPT KCN Quế Võ"
+    g.READ_COMPANY = lambda text: {"name": "Công ty Nhân lực Minh Anh" if "Minh Anh" in text else "", "reason": "ok"}  # 글에는 이름이 없고 포스터에만 있다
     c = SClient()
     job = {"employer_phone": TEST_PHONE, "title": "x", "company": "Nhà tuyển dụng Facebook", "_company_from_text": True, "location": "", "source_text": "Tuyển gấp",
            "images": ["https://scontent.fhan2-1.fna.fbcdn.net/v/p.jpg"]}
     assert g.ingest_job(c, job) == 77
-    assert calls[0]["company"] == "" and calls[1]["poster_text"].startswith("Công ty"), calls
+    assert len(calls) == 1 and calls[0]["company"] == "Công ty Nhân lực Minh Anh" and calls[0]["poster_text"].startswith("Công ty"), calls  # AI가 포스터 글자까지 읽어 이름을 정한 뒤 위치를 한 번 묻는다
     sent = c.calls[0][1]["p"]
     assert sent["company"] == "Công ty Nhân lực Minh Anh" and sent["recruitment_type"] == "agency" and sent["agency_workplace_key"] == "kcn que vo" and "recruiter_agency" not in sent and "_poster_text" not in sent, sent
     # 포스터 판독 실패는 "회사 이름 없음"과 구분
@@ -177,6 +178,7 @@ def run():
         raise AssertionError("must reject")
     except g.LocationNotFound as e:
         assert "poster_read_failed" in str(e), e
+    g.READ_COMPANY = AI_NAME
     print("test_ingest_gateway: location-first gate passed")
 
 
@@ -490,87 +492,71 @@ def run_unfound_recheck_fresh():
 
 
 def run_company_agreement():
-    """Lee 2026-11-17 #872 R: 원문에서 읽은 회사 이름은 규칙 + AI 3회 동의가 있어야 등록. 못 하면 기존 보류함 경로."""
+    """Lee 2026-12-07: 원문에서 읽는 회사 이름은 AI가 정한다(원문 글자 그대로 있는 이름만 인정). 이름은 위치 확인보다 먼저 정해 회사 칸으로 보낸다."""
     g._HOLDS_RETRIED = True  # 이 시험은 새 공고만 본다
-    g.PRECHECK = lambda j: {"findable": True, "location": "Kinh Bắc, Bắc Ninh", "company": "JOY THÁI BẮC NINH"}
     fb = {"employer_phone": TEST_PHONE, "title": "Phục vụ", "company": "Nhà tuyển dụng Facebook", "_company_from_text": True, "location": "",
           "source_url": "https://example.invalid/joy", "description": "[source:facebook] JOY THÁI",
-          "source_text": "JOY THÁI BẮC NINH TUYỂN DỤNG\nJOY THÁI – THAI CUISINE", "_poster_text": "POSTER"}
-    asked = []
-    # ① 동의(포함 관계) → 짧은 이름으로 등록. AI에는 원문+포스터 글자를 넘긴다.
-    #    짧은 이름이면 위치도 그 이름(회사 칸)으로 다시 확인한다 — Google 검색어 = 상세 Google 버튼과 같은 이름(#892 대조)
-    sent_company = []
-    g.PRECHECK = lambda j: (sent_company.append(g.precheck_input(j)["company"]),
-                            {"findable": True, "location": "Kinh Bắc, Bắc Ninh", "company": j["company"] if not j.get("_company_from_text") else "JOY THÁI BẮC NINH"})[1]
-    g.CONFIRM_COMPANY = lambda rule, text: (asked.append((rule, text)), {"name": "JOY THÁI", "agreed": True, "reason": "contained"})[1]
+          "source_text": "JOY THÁI BẮC NINH TUYỂN DỤNG\nJOY THÁI – THAI CUISINE"}
+    # ① AI가 읽은 이름이 위치 확인의 회사 이름(= 상세 Google 버튼과 같은 검색어의 이름)이 된다. AI에는 원문을 넘기고, 이름이 있으면 포스터는 읽지 않는다.
+    sent_company, asked, posters = [], [], []
+    g.PRECHECK = lambda j: (sent_company.append(g.precheck_input(j)["company"]), {"findable": True, "location": "Kinh Bắc, Bắc Ninh", "company": j["company"]})[1]
+    g.READ_COMPANY = lambda text: (asked.append(text), {"name": "JOY THÁI", "reason": "ok"})[1]
+    g.READ_POSTER = lambda url: (posters.append(url), "POSTER")[1]
     c = HoldClient()
-    assert g.ingest_job(c, dict(fb)) > 0
+    assert g.ingest_job(c, {**fb, "images": ["https://scontent.fhan2-1.fna.fbcdn.net/v/p.jpg"]}) > 0
     assert c.calls[0][1]["p"]["company"] == "JOY THÁI" and "_company_from_text" not in c.calls[0][1]["p"], c.calls
-    assert asked == [("JOY THÁI BẮC NINH", "JOY THÁI BẮC NINH TUYỂN DỤNG\nJOY THÁI – THAI CUISINE\nPOSTER")], asked
-    assert sent_company == ["", "JOY THÁI"], sent_company
-    # 짧은 이름으로 다시 찾았는데 못 찾으면 등록하지 않는다(위치 못 찾음과 같은 경로)
-    g.PRECHECK = lambda j: {"findable": True, "location": "Bắc Ninh", "company": "JOY THÁI BẮC NINH"} if j.get("_company_from_text") else {"findable": False, "reason": "not_found"}
+    assert asked == [fb["source_text"]] and sent_company == ["JOY THÁI"] and posters == [], (asked, sent_company, posters)
+    # ② 글에 이름이 없으면 포스터 글자까지 읽어 AI에 한 번 더 묻는다. 그래도 없으면 '회사 이름 없음'(등록 안 함, 기존 규정)
+    asked.clear()
+    g.READ_COMPANY = lambda text: (asked.append(text), {"name": "", "reason": "ai_none"})[1]
     c = HoldClient()
     try:
-        g.ingest_job(c, dict(fb))
-        raise AssertionError("짧은 이름 위치를 못 찾으면 등록하지 않는다")
+        g.ingest_job(c, {**fb, "images": ["https://scontent.fhan2-1.fna.fbcdn.net/v/p.jpg"]})
+        raise AssertionError("AI가 이름을 못 읽으면 등록하지 않는다")
     except g.LocationNotFound as exc:
-        assert "not_found" in str(exc), exc
-    assert c.calls == [] and next(iter(c.rows.values()))["meta"]["reason"] == "not_found"
-    g.PRECHECK = lambda j: {"findable": True, "location": "Kinh Bắc, Bắc Ninh", "company": "JOY THÁI BẮC NINH"}
-    # ② 확정 못 함 → 등록 안 함, 보류함(unfound, 7일 뒤 다시) — 위치 못 찾음과 같은 경로
-    g.CONFIRM_COMPANY = lambda rule, text: {"name": "", "agreed": False, "reason": "disagree"}
-    c = HoldClient()
-    try:
-        g.ingest_job(c, dict(fb))
-        raise AssertionError("동의 없으면 등록하지 않는다")
-    except g.LocationNotFound as exc:
-        assert rule_code(exc) == "location_precheck_failed" and "company_unconfirmed" in str(exc) and "disagree" in str(exc), exc
-    row = next(iter(c.rows.values()))
-    assert c.calls == [] and row["meta"]["status"] == "unfound" and row["meta"]["reason"] == "company_unconfirmed", row
+        assert rule_code(exc) == "location_precheck_failed" and "no_company_text" in str(exc), exc
+    assert c.calls == [] and asked == [fb["source_text"], fb["source_text"] + "\nPOSTER"], (c.calls, asked)
     # ③ AI를 못 부름(열쇠 없음·오류) → 지금 확인 못 함(held, 다음 수집 때 바로)
-    g.CONFIRM_COMPANY = lambda rule, text: None
+    g.READ_COMPANY = lambda text: None
     c = HoldClient()
     try:
         g.ingest_job(c, dict(fb))
-        raise AssertionError("AI 확인 못 하면 등록하지 않는다")
+        raise AssertionError("AI를 못 부르면 등록하지 않는다")
     except g.LocationDeferred as exc:
         assert "company_ai_unavailable" in str(exc), exc
     row = next(iter(c.rows.values()))
     assert c.calls == [] and row["meta"]["status"] == "held" and row["meta"]["reason"] == "company_ai_unavailable", row
-    # 보류함은 원문 회사 표시를 남긴다 → 다시 확인 때도 서버가 원문에서 회사 이름을 다시 읽는다(회사 칸으로 보내지 않음)
+    # 보류함은 원문 회사 표시를 남긴다 → 다시 확인 때도 AI가 원문에서 이름을 다시 읽는다(회사 칸으로 보내지 않음)
     assert row["payload"]["_company_from_text"] is True and g.precheck_input(row["payload"])["company"] == "", row["payload"]
     assert "_poster_text" not in row["payload"]
-    # ④ 보류함 다시 확인: '_' 칸이 빠진 Facebook 공고도 다시 AI 확인을 거친다. AI 확인 실패는 그 공고만 보류(다음 공고 계속)
+    # ④ 보류함 다시 확인: '_' 칸이 빠진 Facebook 공고도 다시 AI가 읽는다. AI를 못 부른 공고는 그 공고만 보류(다음 공고 계속)
     seen = []
-    g.CONFIRM_COMPANY = lambda rule, text: (seen.append(rule), None if rule == "JOY THÁI BẮC NINH" else {"name": rule, "agreed": True, "reason": "exact"})[1]
-    g.PRECHECK = lambda j: {"findable": True, "location": "Bắc Ninh", "company": j["company"] if j["company"] != "Nhà tuyển dụng Facebook" else "JOY THÁI BẮC NINH"}
+    g.READ_COMPANY = lambda text: (seen.append(text), {"name": "JOY THÁI", "reason": "ok"} if "CTY ABC" not in text else None)[1]
+    g.PRECHECK = lambda j: {"findable": True, "location": "Bắc Ninh", "company": j["company"]}
     c = HoldClient()
-    for i, comp in enumerate(["Nhà tuyển dụng Facebook", "CTY ABC"]):
-        payload = {**{k: v for k, v in fb.items() if not k.startswith("_")}, "company": comp, "source_url": f"https://example.invalid/r{i}"}
+    for i, (comp, body) in enumerate([("Nhà tuyển dụng Facebook", fb["source_text"]), ("CTY ABC", "CTY ABC tuyển")]):
+        payload = {**{k: v for k, v in fb.items() if not k.startswith("_")}, "company": comp, "source_text": body, "source_url": f"https://example.invalid/r{i}"}
         c.rows[g._hold_name(payload)] = {"name": g._hold_name(payload), "payload": payload,
                                           "meta": {"status": "held", "reason": "company_ai_unavailable", "held_at": g._now(), "attempts": 0,
                                                    "next_at": f"2000-01-0{i + 1}T00:00:00+00:00"}}
     out = g.retry_held(c)
-    assert seen == ["JOY THÁI BẮC NINH", "CTY ABC"] and out["held"] == 1 and out["registered"] == 1, (seen, out)
-    # ⑤ 사이트 회사 칸 공고(TopCV 등)·규칙이 이름을 못 읽은 공고는 AI를 부르지 않는다(기존 규칙 그대로)
+    assert seen == [fb["source_text"], "CTY ABC tuyển"] and out["held"] == 1 and out["registered"] == 1, (seen, out)
+    # ⑤ 사이트 회사 칸 공고(TopCV 등)는 AI를 부르지 않는다(회사 칸 그대로)
     called = []
-    g.CONFIRM_COMPANY = lambda rule, text: called.append(rule)
+    g.READ_COMPANY = lambda text: called.append(text)
     g.PRECHECK = lambda j: {"findable": True, "location": "Bắc Ninh", "company": "CTY TOPCV"}
     assert g.ingest_job(HoldClient(), {"employer_phone": TEST_PHONE, "title": "x", "company": "CTY TOPCV", "location": "Bắc Ninh", "source_url": "https://example.invalid/t"}) > 0
-    g.PRECHECK = lambda j: {"findable": True, "location": "Bắc Ninh"}
-    assert g.ingest_job(HoldClient(), {**fb, "source_url": "https://example.invalid/n"}) > 0
     assert called == [], called
     # ⑥ 실제 실행기(scripts/ocr/read-company-ai.mjs): 열쇠가 없으면 None(→ 보류)
     import os
     key = os.environ.pop("ANTHROPIC_API_KEY", None)
     try:
-        assert g.http_confirm_company("JOY THÁI", "JOY THÁI tuyển") is None
+        assert g.http_read_company("JOY THÁI tuyển") is None
     finally:
         if key is not None:
             os.environ["ANTHROPIC_API_KEY"] = key
-    g.CONFIRM_COMPANY = AGREE_AS_IS
-    print("test_ingest_gateway: company name agreement (rule + AI x3) passed")
+    g.READ_COMPANY = AI_NAME
+    print("test_ingest_gateway: company name read by AI (원문 글자 대조·포스터 재시도·AI 오류 보류) passed")
 
 
 def run_review_hold():
@@ -582,7 +568,7 @@ def run_review_hold():
     try:
         def tagged(name, **extra):
             return {"employer_phone": TEST_PHONE, "title": name, "company": f"Cty {name}", "location": "Bắc Ninh", "description": "[source:facebook] Tuyển " + name,
-                    "source_url": f"https://example.invalid/{name}", **extra}
+                    "source_text": f"Cty {name} tuyển {name}", "source_url": f"https://example.invalid/{name}", **extra}
 
         # ① 보관: 비공개 보류함에 status review, 첫 재판정은 하루 뒤(같은 줄은 덮어쓰지 않음)
         c = HoldClient()
@@ -1016,22 +1002,13 @@ def run_company_unconfirmed_not_terminal():
 
 
 def run_decisions_1130():
-    """대표 결정 2026-11-30 반영 시험: ① 소개소(도급사)는 AI 회사 이름 확인을 거치지 않는다 ② 종결된 company_unconfirmed 줄 복구는 숨김 등록 ③ 최초 미확정 판정은 횟수에서 제외."""
-    # ① 소개소는 AI가 다른 이름을 말해도 소개소 이름 그대로(확인 호출 자체를 하지 않음), 소개소가 아니면 기존대로 AI 확정이 필요
-    saved = g.CONFIRM_COMPANY
-    calls = []
-    g.CONFIRM_COMPANY = lambda rule, text: (calls.append(rule), {"name": "다른 회사", "agreed": False, "reason": "disagree"})[1]
-    try:
-        job = {"description": "[source:facebook] x", "source_text": "원문"}
-        v = g.confirm_company(dict(job), {"company": "CTY NHÂN LỰC A", "agency": True})
-        assert v["company"] == "CTY NHÂN LỰC A" and not calls, (v, calls)
-        try:
-            g.confirm_company(dict(job), {"company": "CTY B", "agency": False})
-            raise AssertionError("소개소가 아니면 AI가 동의하지 않을 때 보류")
-        except g.LocationNotFound as exc:
-            assert "company_unconfirmed" in str(exc) and calls == ["CTY B"]
-    finally:
-        g.CONFIRM_COMPANY = saved
+    """대표 결정 2026-11-30 반영 시험: ① 소개소(도급사) 공고도 AI가 읽는다(소개소가 올렸으면 소개소 이름 — 소개소 판정·표시는 서버가 원문으로 그대로, 2026-12-07 변경) ② 종결된 company_unconfirmed 줄 복구는 숨김 등록 ③ 최초 미확정 판정은 횟수에서 제외."""
+    # ① 소개소 공고: AI가 소개소 이름을 읽으면 그 이름이 회사 칸으로 간다
+    g.READ_COMPANY = lambda text: {"name": "CTY NHÂN LỰC A", "reason": "ok"}
+    job = {"description": "[source:facebook] x", "source_text": "CTY NHÂN LỰC A tuyển cho nhà máy B"}
+    g.ai_company(job)
+    assert job["company"] == "CTY NHÂN LỰC A" and job["_company_from_text"] is False, job
+    g.READ_COMPANY = AI_NAME
 
     # ② 종결된 company_unconfirmed 줄은 한 번 다시 평가되고, 등록돼도 비활성·숨김(자동 공개 안 함). 다른 종결 사유·다른 줄은 건드리지 않음
     class RecoverClient(HoldClient):
@@ -1146,15 +1123,12 @@ def run_label_tail_cleaned_for_held_rows():
     old = g.PRECHECK
     g.PRECHECK = lambda j: {"findable": True, "kind": "exact", "location": "", "company": "Foster", "addresses": [core]}
     try:
-        old_confirm = g.confirm_company
-        g.confirm_company = lambda j, v: v
         held_copy = {"company": "Foster", "work_locations": rows}
         live = {**held_copy}
         g.require_location(live)
         assert live["work_locations"][0]["raw_address"] == core and held_copy["work_locations"][0]["raw_address"] == tailed, live
     finally:
         g.PRECHECK = old
-        g.confirm_company = old_confirm
     print("ingest_gateway: 근무지 줄 주소는 서버가 읽은 값으로(보류함 원문 줄은 그대로)")
 
 def run_ingest_outcomes_keep_source():
@@ -1464,6 +1438,12 @@ def run_location_stage2():
         assert g.with_read_addresses([{"raw_address": site}], [body]) == [{"raw_address": body}]
         assert g.with_read_addresses([{"raw_address": "Lô 5, KCN Quế Võ, Bắc Ninh"}], ["Lô 5, Lô 7, KCN Quế Võ, Bắc Ninh"]) == [{"raw_address": "Lô 5, KCN Quế Võ, Bắc Ninh"}]
         assert g.with_read_addresses([{"raw_address": "KCN Quế Võ, Bắc Ninh"}], ["KCN Yên Phong, Bắc Ninh"]) == [{"raw_address": "KCN Quế Võ, Bắc Ninh"}]
+        # 같은 곳 비교 원칙(Lee 2026-12-08): TS와 같은 사례표 — 표기 변형은 같고 실제 지역·번지·lô·공단 차이는 다르다
+        import json as _json, pathlib as _pl
+        for a, b, same, why in _json.loads((_pl.Path(__file__).resolve().parent.parent / "src" / "lib" / "addressSamePlace.cases.json").read_text(encoding="utf-8")):
+            assert g.same_place(a, b) is same and g.same_place(b, a) is same, (why, a, b, same)
+        assert g.with_read_addresses([{"raw_address": "Huyện Thuận Thành, Bắc Ninh"}], ["Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh"]) == [{"raw_address": "Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh"}]
+        assert g.with_read_addresses([{"raw_address": "Huyện Yên Phong, Bắc Ninh"}], ["Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh"]) == [{"raw_address": "Huyện Yên Phong, Bắc Ninh"}]
     finally:
         g.PRECHECK, g.READ_POSTER, g.READ_ADDRESS = saved
     print("2단계 주소 판독·위치 검색: 원문 1회 다시 판독·새 근거 있을 때만 재검색·제외 기록·기술 장애 상한·본문 근무지 줄 통과")

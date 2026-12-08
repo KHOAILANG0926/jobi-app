@@ -3,11 +3,13 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { isApprovedMigration, MANIFEST_PATH } from './approved-migrations.mjs'
-import { STRICT_PATHS } from './decision-approval-gate.mjs'
+import { STRICT_PATHS, OWNER, skipLines } from './decision-approval-gate.mjs'
+export { skipLines }
 import { resolveBase as prResolveBase } from './ci/effective-base.mjs'
 import { loadRegistry, registryProblems, policyTestProblems, policyConfirmProblems, newSectionProblems, registryTransitionProblems, testsWiredProblems, affectedPolicies, policyNotice, REGISTRY_PATH } from './ci/policy-registry.mjs'
 export { effectiveBase } from './ci/effective-base.mjs'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, unlinkSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -53,7 +55,46 @@ const SRC_EXPOSURE_PATH = /^src\/(?:pages|components|context|lib)\//
 const STOP = new Set(['const', 'export', 'import', 'from', 'true', 'false', 'null', 'undefined', 'return', 'function', 'assert', 'string', 'number', 'expected', 'result', 'test', 'tests', 'case', 'with', 'this', 'that', 'when', 'then', 'else', 'type', 'name', 'value', 'values', 'line', 'lines', 'file', 'files'])
 export const tokensOf = (text) => new Set((String(text).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((t) => !STOP.has(t)))
 const squash = (t) => String(t).replace(/\s+/g, ' ').trim()
-export function sourceProblems(body, answerEdits, patches, resolve = {}) {
+// 2026-12-06 대표 지시(통제 구조 A·B): 정답 시험의 변경 전(BASE) 사본이 변경 후 코드에서 판정 실패(assert)하거나 시험에 건너뛰기 줄을 넣으면 = 기존 기준 변경.
+// 기준 변경은 '대표가 승인한 규정'과 이어질 때만 통과한다: ① #번호 = 병합된 PR + 저장소 주인(대표) Approve + 규정 문서(CLAUDE.md·AGENTS.md·RULES_CORE·docs/decisions)를 바꿈
+// + 그 규정 변경이 이번 정답 파일의 정책(정책 색인 tests에 그 파일이 있는 정책의 문서 절)과 같은 절이다(정책에 없으면 낱말 2개 겹침을 보조로) ② 결정 NNNN = 결정 문서가 있고 낱말 겹침(보조).
+// 단순 오류 이슈 번호·날짜·원문 인용·작업자 설명은 기준 변경 근거가 아니다(기술적 호환성·일반 수정에는 기존 근거 규칙 그대로).
+export const RULE_DOC = (f) => /^(?:CLAUDE\.md|AGENTS\.md|\.claude\/RULES_CORE\.md|docs\/decisions\/.+)$/.test(f)
+const policiesForAnswer = (registry, file) => (registry?.policies ?? []).filter((p) => (p.tests ?? []).includes(file) || (p.guarded ?? []).some((g) => typeof g === 'object' && (g.tests ?? []).includes(file)))
+export function standardChangeProblems(body, files, patches, resolve = {}, registry = null) {
+  const marks = body.split('\n').filter((l) => /기대값 변경 근거:/.test(l)).map((l) => l.slice(l.indexOf('기대값 변경 근거:') + '기대값 변경 근거:'.length)).join('\n')
+  const where = files.join(', ')
+  const changed = files.map((p) => (patches[p] ?? '').split('\n').filter((l) => /^[+-]/.test(l) && !/^(?:\+\+\+|---)/.test(l)).join('\n')).join('\n')
+  const mine = tokensOf(changed + ' ' + files.join(' '))
+  const overlap = (record) => { const t = tokensOf(record); return [...mine].filter((x) => t.has(x)).length }
+  const sections = [...new Set(files.flatMap((f) => policiesForAnswer(registry, f).flatMap((p) => [p.section, ...(p.also_sections ?? [])])))].filter(Boolean)
+  const ok = [], bad = []
+  // 이 PR이 같은 정책 절의 규정 문서를 함께 바꾸면(규칙과 구현을 같은 PR로 — CLAUDE.md 「승인 대상 판정」) 그 규정 변경이 근거다: 규정 문서는 approval-gate가 대표 Approve 없이는 병합하지 않는다.
+  const self = resolve.selfRule
+  if (self?.ruleDocs?.length && (sections.length ? sections.some((sec) => (self.sections ?? []).includes(sec)) : overlap(self.ruleText ?? '') >= 2)) return []
+  for (const m of marks.matchAll(/#(\d+)/g)) {
+    const n = Number(m[1])
+    if (resolve.self && n === resolve.self) { bad.push(`#${n}은 이 PR 자신`); continue }
+    const pr = resolve.pr?.(n)
+    if (!pr) { bad.push(`#${n}: 병합된 PR이 아니거나 조회 실패`); continue }
+    if (!pr.merged) { bad.push(`#${n}: 병합되지 않은 PR`); continue }
+    if (!pr.leeApproved) { bad.push(`#${n}: 대표 Approve가 없는 PR`); continue }
+    if (!pr.ruleDocs?.length) { bad.push(`#${n}: 규정 문서를 바꾸지 않은 PR(규정 승인 근거가 아님)`); continue }
+    const linked = sections.length ? sections.some((sec) => (pr.sections ?? []).includes(sec)) : overlap(pr.ruleText ?? '') >= 2
+    ;(linked ? ok : bad).push(linked ? `#${n}` : `#${n}: 승인된 규정 변경이 이번 정답의 정책 절(${sections.join('·') || '정책 색인 없음 — 낱말 겹침 2개 미만'})과 이어지지 않음`)
+  }
+  for (const m of marks.matchAll(/결정\s*(\d{4})/g)) {
+    const rec = resolve.decision?.(m[1])
+    if (!rec) bad.push(`결정 ${m[1]} 문서를 못 찾음`)
+    else if (overlap(rec) < 2) bad.push(`결정 ${m[1]} 문서가 바뀐 줄·파일과 이어지지 않음(겹치는 낱말 2개 미만)`)
+    else ok.push(`결정 ${m[1]}`)
+  }
+  if (ok.length) return []
+  return [`${where}: 기존 정답 시험의 판정 기준이 바뀜(변경 전 시험이 변경 후 코드에서 실패 또는 시험에 건너뛰기 추가) — '기대값 변경 근거:'에 대표가 승인한 규정 PR(#번호, 병합·대표 Approve·같은 정책 절의 규정 문서 변경) 또는 결정 번호가 있어야 함. 단순 오류 이슈·날짜·인용·작업자 설명은 인정하지 않음${bad.length ? ' — ' + bad.join(' / ') : ''}`]
+}
+export function sourceProblems(body, answerEdits, patches, resolve = {}, { strict = false, registry = null } = {}) {
+  if (strict) return standardChangeProblems(body, answerEdits, patches, resolve, registry)
+  if (resolve.selfRule?.ruleDocs?.length) return []  // 이 PR이 규정 문서를 함께 바꿈 = 대표 Approve 대상(approval-gate) — 날짜 대신 그 승인이 근거
   const marks = body.split('\n').filter((l) => /기대값 변경 근거:/.test(l)).map((l) => l.slice(l.indexOf('기대값 변경 근거:') + '기대값 변경 근거:'.length))
   const text = marks.join('\n')
   const where = answerEdits.join(', ')
@@ -66,10 +107,8 @@ export function sourceProblems(body, answerEdits, patches, resolve = {}) {
     const q = squash(m[1] ?? m[2])
     ;(squash(patchText).includes(q) ? ok : bad).push(`원문 인용 "${q.slice(0, 30)}"이 이번에 바뀐 정답 파일 변경 안에 없음`)
   }
-  for (const m of text.matchAll(/Lee\s*(\d{4}-\d{2}-\d{2})/g)) {
-    const rec = resolve.leeDate?.(m[1])
-    ;(rec ? ok : bad).push(`Lee ${m[1]} 결정 기록을 결정 문서에서 못 찾음`)
-  }
+  // 2026-12-06 대표 지시(통제 구조 A): 'Lee 날짜'만으로는 근거가 아니다 — 같은 날 다른 주제 기록으로 통과하던 문제(#1442 실증). 날짜는 적어도 되지만 근거로 세지 않는다.
+  for (const m of text.matchAll(/Lee\s*(\d{4}-\d{2}-\d{2})/g)) bad.push(`Lee ${m[1]} 날짜만으로는 근거가 아님 — 대표가 승인한 규정 PR(#번호) 또는 결정 번호를 적어야 함`)
   for (const m of text.matchAll(/#(\d+)/g)) {
     const n = Number(m[1])
     if (resolve.self && n === resolve.self) { bad.push(`#${n}은 이 PR 자신`); continue }
@@ -86,6 +125,14 @@ export function sourceProblems(body, answerEdits, patches, resolve = {}) {
   }
   if (ok.length) return []
   return [`${where}: 정답 파일의 기존 줄 수정·삭제는 PR 설명 '기대값 변경 근거:'에 실제 기록으로 이어지는 근거가 하나 이상 있어야 함 — ${bad.length ? bad.join(' / ') : '근거 줄이 없거나 읽을 수 있는 근거(#번호·결정 0000·Lee 날짜·원문 인용)가 없음'}`]
+}
+
+// 변경 전 시험 실행 결과 분류: 통과 = pass / 불러오기·문법·없는 내보내기 같은 기술적 호환성 실패 = compat / 그 밖(판정 assert 실패) = assert.
+export const COMPAT_FAILURE = /ERR_MODULE_NOT_FOUND|Cannot find module|does not provide an export named|SyntaxError|ERR_UNSUPPORTED|is not a function|is not defined|is not a constructor/
+export function classifyBaseRun(status, output) { return status === 0 ? 'pass' : COMPAT_FAILURE.test(String(output)) ? 'compat' : 'assert' }
+function runBaseCopy(file) {
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', '--import', './scripts/ts-extensionless-register.mjs', file], { encoding: 'utf8', timeout: 180000, maxBuffer: 32 * 1024 * 1024 })
+  return classifyBaseRun(r.status, `${r.stdout}\n${r.stderr}`)
 }
 
 export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
@@ -110,7 +157,12 @@ export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
     if (changed.has(src) && !addedTest.some((l) => /\beq\(/.test(l)))
       errors.push(`${src}: 11-07 결정 — 고칠 때는 그 공고 사례를 ${name}.test.ts에 eq(…)로 추가해야 함`)
   }
-  const answerEdits = paths.filter((p) => isAnswerFile(p) && removedLines(patches[p]).length)
+  // 2026-12-06 대표 지시(통제 구조 B): 정답 시험을 바꾼 PR은 그 시험의 변경 전(BASE) 사본을 변경 후 코드로 돌린 결과(options.baseRun: pass·assert·compat)로 가른다.
+  //  pass = 기존 기준 유지 → 자동(리팩터링·시험 추가·강화) / assert 또는 건너뛰기 줄 추가 = 기준 변경 → 승인된 규정 근거만 / compat(불러오기 실패 등 기술적 호환성)·못 돌린 파일 = 기존 근거 규칙.
+  const baseRun = options.baseRun ?? {}
+  const standard = paths.filter((p) => isAnswerFile(p) && (baseRun[p] === 'assert' || skipLines(patches[p]).length))
+  if (standard.length) errors.push(...sourceProblems(body, standard, patches, options.resolve, { strict: true, registry: options.registry ?? null }))
+  const answerEdits = paths.filter((p) => isAnswerFile(p) && !standard.includes(p) && baseRun[p] !== 'pass' && removedLines(patches[p]).length)
   if (answerEdits.length) {
     // 정답(기대값)의 기존 줄을 바꾸려면 PR 본문에 출처가 있어야 한다: 결정 번호(#번호·결정 0000)·Lee 결정 날짜·원문 인용("…"/「…」).
     // 출처 없이 코드와 정답을 같이 바꾸면 시험이 '맞는 값'이 아니라 '지금 코드가 내는 값'을 굳힌다. 출처가 있으면 Codex가 그 근거와 대조한다.
@@ -198,8 +250,33 @@ if (process.argv[1]?.endsWith('/check-repository-policy.mjs')) {
   }
   const repo = process.env.GITHUB_REPOSITORY
   const gh = (path, all = false) => { try { return JSON.parse(execFileSync('gh', ['api', ...(all ? ['--paginate', '--slurp'] : []), `repos/${repo}/${path}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })) } catch { return null } }
+  // 통제 구조 A: 근거 #번호가 '대표가 승인한 규정 PR'인지 — 병합 여부·저장소 주인 Approve·바꾼 규정 문서와 그 절(병합 커밋의 문서에서 바뀐 줄이 속한 ## 절).
+  const ruleSectionsOf = (mergeSha, file, patch) => {
+    let doc = ''
+    try { doc = execFileSync('git', ['show', `${mergeSha}:${file}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 10 * 1024 * 1024 }) } catch { return [] }
+    const lines = doc.split('\n'), out = new Set()
+    let at = 0
+    for (const l of String(patch ?? '').split('\n')) {
+      const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)/); if (h) { at = Number(h[1]); continue }
+      if (l.startsWith('-')) continue
+      if (l.startsWith('+')) { for (let i = at - 1; i >= 0; i--) if (/^## /.test(lines[i] ?? '')) { out.add(lines[i].slice(3).replace(/\s+—.*$/, '').trim()); break } }
+      at++
+    }
+    return [...out]
+  }
+  const prRecord = (n) => {
+    const pr = gh(`pulls/${n}`); if (!pr || !pr.merged_at) return pr ? { merged: false } : null
+    const reviews = (gh(`pulls/${n}/reviews?per_page=100`, true) ?? []).flat()
+    const leeApproved = reviews.some((r) => r.user?.login === OWNER && r.state === 'APPROVED')
+    const files = (gh(`pulls/${n}/files?per_page=100`, true) ?? []).flat().filter((f) => RULE_DOC(f.filename))
+    const sections = files.filter((f) => /\.md$/.test(f.filename)).flatMap((f) => ruleSectionsOf(pr.merge_commit_sha, f.filename, f.patch))
+    return { merged: true, leeApproved, ruleDocs: files.map((f) => f.filename), sections, ruleText: files.map((f) => f.patch ?? '').join('\n') }
+  }
+  const selfDocs = files.filter((f) => RULE_DOC(f))
   const resolve = {
     self: event.pull_request?.number,
+    selfRule: { ruleDocs: selfDocs, sections: selfDocs.filter((f) => /\.md$/.test(f)).flatMap((f) => ruleSectionsOf('HEAD', f, patches[f])), ruleText: selfDocs.map((f) => patches[f] ?? '').join('\n') },
+    pr: prRecord,
     issue: (n) => { const i = gh(`issues/${n}`); if (!i) return null; const c = (gh(`issues/${n}/comments?per_page=100`, true) ?? []).flat(); return [i.title, i.body, ...c.map((x) => x.body)].join('\n') },
     decision: (nnnn) => { try { const f = readdirSync('docs/decisions/ko').find((x) => x.startsWith(nnnn + '-')); return f ? readFileSync(`docs/decisions/ko/${f}`, 'utf8') : null } catch { return null } },
     leeDate: (d) => { const docs = ['CLAUDE.md', '.claude/RULES_CORE.md', 'AGENTS.md']; try { for (const f of readdirSync('docs/decisions/ko')) docs.push(`docs/decisions/ko/${f}`) } catch { /* 없음 */ }
@@ -218,7 +295,20 @@ if (process.argv[1]?.endsWith('/check-repository-policy.mjs')) {
   try { workflowText = readdirSync('.github/workflows').map((f) => readFileSync(`.github/workflows/${f}`, 'utf8')).join('\n') } catch { /* 워크플로 없는 저장소(시험용) */ }
   // 병합된 PR이 바꾼 파일: 제목 끝 (#번호)로 기준 이전 병합 커밋을 찾는다(squash 병합 기준, 기록이 없으면 빈 목록 = 증거 없음)
   const mergedFiles = (n) => { try { return execFileSync('git', ['log', base, '--fixed-strings', `--grep=(#${n})`, '--format=', '--name-only'], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }).split('\n').filter(Boolean) } catch { return [] } }
-  const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve, registry, baseRegistry, mergedFiles, workflowText: registry && workflowText ? workflowText : undefined })
+  // 통제 구조 B: 바뀐 정답 시험(JS·TS)의 변경 전 사본을 변경 후 코드 옆에 두고 한 번 돌린다(같은 폴더 → 상대 경로 import가 변경 후 코드를 가리킴). 결과만 쓰고 파일은 지운다.
+  const baseRun = {}
+  for (const e of entries) {
+    const p = e.paths.at(-1)
+    if (e.status !== 'M' || !isAnswerFile(p) || !/\.test\.(?:ts|mjs)$/.test(p)) continue
+    let src
+    try { src = execFileSync('git', ['show', `${base}:${p}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 10 * 1024 * 1024 }) } catch { continue }
+    const tmp = p.replace(/([^/]+)$/, '__base_run__.$1')
+    writeFileSync(tmp, src)
+    baseRun[p] = runBaseCopy(tmp)
+    try { unlinkSync(tmp) } catch { /* 이미 없음 */ }
+    console.log(`변경 전 시험 ${p} → 변경 후 코드: ${baseRun[p]}`)
+  }
+  const errors = evaluateFiles(files, event.pull_request?.body || '', patches, { approvedMigrations, resolve, registry, baseRegistry, mergedFiles, baseRun, workflowText: registry && workflowText ? workflowText : undefined })
   const notice = registry ? policyNotice(affectedPolicies(registry, files)) : ''
   if (notice) {
     console.log(notice)

@@ -1,6 +1,7 @@
 // R2(#753) 검사표 독립 검증: 독립 원문 기대값(r2Oracle.fixtures.ts)의 줄을 공고에서 일부러 뺐을 때 검사표가 실제로 잡는지 본다.
 // 올바른 공고는 통과해야 하고(과잉 차단 없음), 줄을 뺀 공고는 '원문 줄 빠짐 없음(source_lost)'으로 실패해야 한다.
 // 검사표가 만드는 쪽 규칙으로 "빠져도 되는 줄"을 정하면 이 시험이 실패한다(독립 읽기: inspectReading).
+import { phonesIn, stripPhones } from './jobDetailSections.ts'
 import { R2_ORACLE } from './r2Oracle.fixtures.ts'
 import { buildDescriptionFromSources } from './jobDescriptionBuild.ts'
 import { inspectJob } from './jobInspect.ts'
@@ -24,6 +25,9 @@ for (const o of R2_ORACLE) {
     const e = norm(f.evidence)
     const at = lines.findIndex((l) => norm(l).includes(e))
     if (at < 0) continue   // 10-30 ④가 거르는 줄(반복 연락처 등)은 기대값에 넣지 않았으므로 여기서는 해당 없음
+    // 2026-12-06 대표: 연락 버튼과 같은 번호뿐인 줄(이름표+번호)은 상세에서 지우는 줄이라 빠져도 빠짐이 아니다 — 해당 없음
+    const buttonPhones = new Set((base.phones ?? []).flatMap((p) => (p ? phonesIn(String(p)) : [])))
+    if (phonesIn(f.evidence).some((p) => buttonPhones.has(p)) && !stripPhones(f.evidence, buttonPhones)) continue
     const without = lines.filter((_, i) => i !== at).join('\n')
     const lost = run(without).items.find((i) => i.key === 'source_lost')
     // 같은 내용이 공고의 다른 줄에 이미 있으면(예: 직무 목록과 업무 줄) 빠짐이 아니다 — 그 경우는 해당 없음

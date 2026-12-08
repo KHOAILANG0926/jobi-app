@@ -17,13 +17,12 @@ function emphasize(line: string): ReactNode {
   return label ? <><span className="app-rich__b">{label}:</span> {money}</> : money
 }
 
-export default function DetailRich({ periodLabel, salaryText, overtimeNote, pill, sections, benefits, insurance, phone }: {
-  periodLabel?: string; salaryText?: string; overtimeNote?: string; pill?: string; sections: DetailSection[]; benefits: DetailBenefit[]; insurance: string[]; phone?: string
+export default function DetailRich({ periodLabel, salaryText, overtimeNote, pill, sections, benefits, insurance }: {
+  periodLabel?: string; salaryText?: string; overtimeNote?: string; pill?: string; sections: DetailSection[]; benefits: DetailBenefit[]; insurance: string[]
 }) {
   const contact = sections.find((s) => s.label === 'Liên hệ')
   const body = sections.filter((s) => s !== contact)
   const tiles = [...benefits.filter((b) => b.active).map((b) => ({ key: b.key, label: b.label, Icon: BENEFIT_ICONS[b.key] ?? Gift })), ...(insurance.length ? [{ key: 'ins', label: insurance.join(' · '), Icon: ShieldCheck }] : [])]
-  const digits = (phone ?? '').replace(/[^\d+]/g, '')
   return (
     <div className="app-rich">
       {salaryText && (
@@ -49,10 +48,10 @@ export default function DetailRich({ periodLabel, salaryText, overtimeNote, pill
           <div className="app-rich__tiles">{tiles.map(({ key, label, Icon }) => <div key={key} className="app-rich__tile"><Icon size={26} strokeWidth={1.7} aria-hidden /><span>{label}</span></div>)}</div>
         </section>
       )}
-      {(contact || digits.length >= 8) && (
+      {/* 대표 2026-12-08: 하단 전화번호 노출 삭제 — 아래 Gọi ngay 전화 버튼(번호)을 두지 않는다. 연락은 하단 고정 바의 Gọi·Zalo 버튼으로만. */}
+      {contact && contact.lines.length > 0 && (
         <section className="app-rich__sec"><h3 className="app-rich__h">Liên hệ</h3>
-          {digits.length >= 8 && <a className="app-rich__cta" href={`tel:${digits}`}><Phone size={18} aria-hidden />Gọi ngay {phone}</a>}
-          {contact?.lines.map((line, i) => <p key={i} className="app-rich__contact">{emphasize(line)}</p>)}
+          {contact.lines.map((line, i) => <p key={i} className="app-rich__contact">{emphasize(line)}</p>)}
         </section>
       )}
     </div>

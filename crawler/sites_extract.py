@@ -34,7 +34,7 @@ HTML_SITES = {  # 번호: (이름, 첫 화면, 박닌·박장 목록(없으면 �
     17: ("CareerLink", "https://www.careerlink.vn", "https://www.careerlink.vn/tim-viec-lam-tai/bac-ninh/BN"),
     4: ("Việc Làm Nhà Máy", "https://vieclamnhamay.vn", "https://vieclamnhamay.vn/tim-viec-tai-bac-ninh-k20"),
     8: ("Timviec365", "https://timviec365.vn", ""),
-    2: ("Vieclam.net", "https://vieclam.net", ""),
+    2: ("Vieclam.net", "https://vieclam.net", "https://vieclam.net/tuyen-dung-tai-bac-ninh"),  # 박닌 목록(대표 2026-12-07 박닌·박장 신규 공고 — Muaban 채용이 옮겨 간 곳)
     6: ("Hoteljob", "https://hoteljob.vn", "https://hoteljob.vn/tim-viec-tai-bac-giang-k19"),
     18: ("Ybox", "https://ybox.vn", ""),
 }
@@ -281,7 +281,8 @@ def run_html(num: int, budget: int) -> list[tuple[str, bool]]:
         if v.blocked(s2, pg):
             raise RuntimeError(f"목록 접근 제한({s2})")
         listed = v.links(pg, base)
-        urls = listed + [u for u in urls if u not in listed]
+        # 목록 화면에만 있는 공고(지역 목록 본문)를 먼저 — 첫 화면에도 있는 링크(머리·옆줄의 전국 추천 공고)는 뒤로(2026-12-07 실행 47763670553: Vieclam.net 박닌 목록인데 호찌민 공고 12건을 엶)
+        urls = [u for u in listed if u not in urls] + [u for u in listed if u in urls] + [u for u in urls if u not in listed]
     det = detail_urls(sp.detail_links(urls))
     if num == 18:
         det = [u for u in det if "/tuyen-dung/" in u]
@@ -324,6 +325,9 @@ def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> 
 
 
 def run_muaban(budget: int) -> list[tuple[str, bool]]:
+    init = session_init_script(os.environ.get("MUABAN_SESSION", ""))
+    if init:  # 저장한 로그인 세션이 있으면 번호를 풀어 읽는다(없으면 아래 로그인 없는 읽기 그대로)
+        return run_muaban_session(budget, init)
     import muaban_probe as mb
     s, page = mb.get(mb.LIST_URL)
     if mb.is_blocked(s, page):
@@ -374,6 +378,17 @@ def installed_chromium() -> str:
     return next((f for f in found if os.path.isfile(f) and os.access(f, os.X_OK) and os.path.basename(f) in ("chrome", "headless_shell", "chrome-headless-shell")), "")
 
 
+def launch_browser(p):
+    """이 실행 환경의 playwright 판과 받아 둔 브라우저 판이 다를 때: 이미 받아 둔 크로미움을 그대로 씀(새로 받지 않음)."""
+    try:
+        return p.chromium.launch()
+    except Exception:  # noqa: BLE001
+        exe = installed_chromium()
+        if not exe:
+            raise
+        return p.chromium.launch(executable_path=exe)
+
+
 def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
     """스크립트로 그리는 공개 화면을 브라우저로 그린 뒤 같은 방식으로 읽는다(로그인·우회 없음)."""
     try:
@@ -382,13 +397,7 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
         raise RuntimeError("렌더링 도구 없음(이 실행 환경에 playwright 미설치) — 추출 기술 문제")
     name, base, lst, pattern = RENDER_SITES[num]
     with sync_playwright() as p:
-        try:
-            b = p.chromium.launch()
-        except Exception:  # noqa: BLE001 — 이 실행 환경의 playwright 판과 받아 둔 브라우저 판이 다를 때: 이미 받아 둔 크로미움을 그대로 씀(새로 받지 않음)
-            exe = installed_chromium()
-            if not exe:
-                raise
-            b = p.chromium.launch(executable_path=exe)
+        b = launch_browser(p)
         try:
             pg = b.new_page(user_agent=v.UA, locale="vi-VN")
 
@@ -555,8 +564,129 @@ def audit(urls: list[str]) -> int:
 
 SITES_SHARE = 10  # 정기 운영 때 새 수집원 묶음의 하루 몫(전체 20건 중) — vieclam24h가 나머지. 대표 결정으로 바꿈(#1173)
 
+REVEAL_BUTTON = re.compile(r"hiện số|hiện sđt|bấm để hiện", re.I)
+PHONE_SHOWN = re.compile(r"0\d[\d. ]{8,12}\d")
+
+
+def session_init_script(secret: str) -> str:
+    """대표(Lee)가 자기 브라우저에서 로그인해 저장한 세션(MUABAN_SESSION = {"tokens": 글자, "token": 글자} JSON)을 페이지 스크립트가 돌기 전에
+    localStorage에 넣는 스크립트. 로그인·캡차는 사람이 한 것이고 코드는 그 세션을 읽기만 한다. 값은 출력하지 않는다. 형식이 틀리면 ''."""
+    try:
+        d = json.loads(secret)
+    except (TypeError, ValueError):
+        return ""
+    items = {k: d[k] for k in ("tokens", "token") if isinstance(d, dict) and isinstance(d.get(k), str) and d[k]}
+    if not items:
+        return ""
+    return "".join(f"try{{localStorage.setItem({json.dumps(k)},{json.dumps(v)})}}catch(e){{}};" for k, v in items.items())
+
+
+MASKED_PHONE = re.compile(r"0\d[\d. ]*\*{2,}")
+
+
+def reveal_on_page(pg) -> list[str]:
+    """열려 있는 Muaban 상세에서 사이트의 '번호 보기' 버튼을 사람처럼 1번 눌러, 새로 화면에 나타난 번호를 돌려준다(사이트 대표번호처럼 처음부터 있던 번호는 뺀다)."""
+    before = set(PHONE_SHOWN.findall(pg.inner_text("body")))
+    btn = pg.get_by_role("button", name=REVEAL_BUTTON)
+    if not btn.count():
+        return []
+    btn.first.click(timeout=10000)
+    pg.wait_for_timeout(3000)
+    return [x for x in PHONE_SHOWN.findall(pg.inner_text("body")) if x not in before]
+
+
+def fill_revealed(body: str, phone: str) -> str:
+    """본문에서 가려진 번호('084 881 ****')를 풀린 번호로 바꾼다 — 화면이 번호를 푼 뒤 보여 주는 글과 같다. 가려진 번호가 없으면 본문은 그대로."""
+    return MASKED_PHONE.sub(phone, body or "", count=1)
+
+
+def apply_revealed(body: str, phone: str) -> str:
+    """풀린 번호를 본문에 반영: 가려진 번호가 본문에 있으면 그 자리에 넣고(fill_revealed), 없으면 — Muaban 상세 본문(description)은 번호 칸이 따로라 가려진 번호가 안 들어 있다
+    (실행 48009778104에서 확인) — 화면의 연락 칸처럼 '연락처' 줄로 덧붙인다. 기존 등록 판정(body_contact)이 그대로 읽는다."""
+    filled = fill_revealed(body, phone)
+    if filled != (body or "") or not phone:
+        return filled
+    return f"{(body or '').rstrip()}\nLiên hệ: {phone}"
+
+
+def run_muaban_session(budget: int, init: str) -> list[tuple[str, bool]]:
+    """대표가 자기 브라우저에서 로그인해 저장한 세션(MUABAN_SESSION)이 있을 때의 Muaban 수집: 목록은 기존대로 읽고, 상세는 브라우저로 열어 번호를 풀어 본문에 반영한 뒤
+    기존 파싱·정규화·판정(report)을 그대로 쓴다. 번호가 안 풀리면 본문 그대로(연락처 없음 → 기존 보류 규칙)."""
+    import muaban_probe as mb
+    from playwright.sync_api import sync_playwright
+    s, page = mb.get(mb.LIST_URL)
+    if mb.is_blocked(s, page):
+        raise RuntimeError(f"목록 차단({s})")
+    urls = fresh(mb.detail_links(page))[:budget]
+    remember(urls)
+    out = []
+    global FETCHED
+    with sync_playwright() as p:
+        b = launch_browser(p)
+        try:
+            ctx = b.new_context(user_agent=v.UA, locale="vi-VN")
+            ctx.add_init_script(init)
+            pg = ctx.new_page()
+            for url in urls:
+                time.sleep(random.uniform(2, 4))
+                r = pg.goto(url, wait_until="domcontentloaded", timeout=45000)  # 광고 요청 때문에 networkidle은 시간 초과
+                pg.wait_for_timeout(5000)
+                FETCHED += 1
+                html = pg.content()
+                if (r.status if r else 0) != 200 or mb.is_blocked(r.status if r else 0, html):
+                    out.append(("   · [3] 상세 차단 — 멈춤", False))
+                    break
+                ad = mp.parse_muaban_detail(html, mb.url_ad_id(url))
+                if not ad:
+                    continue
+                phones = reveal_on_page(pg)
+                if phones:
+                    ad["body"] = apply_revealed(str(ad.get("body") or ad.get("description") or ""), phones[0])
+                out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
+        finally:
+            b.close()
+    return out
+
+
+def reveal_probe(url: str) -> int:
+    """Muaban 연락처 자동 확보 가능 여부 1건 진단(저장 없음): 저장해 둔 세션으로 공고 상세를 브라우저로 열어 사이트의 '번호 보기' 버튼을 사람처럼 1번 누르고,
+    번호가 풀리는지(끝 3자리만)·그 요청 결과 상태를 출력한다. 요청 형식(암호화 칸 등)은 사이트 화면 스크립트가 만든다 — 직접 만들지 않는다."""
+    if urllib.parse.urlparse(url).netloc.removeprefix("www.") != "muaban.net":
+        print("::error::muaban.net 공고 주소만")
+        return 1
+    init = session_init_script(os.environ.get("MUABAN_SESSION", ""))
+    print(f"== 세션 값: {'있음' if init else '없음(비로그인으로 시험)'}")
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("::error::playwright 없음")
+        return 1
+    seen: list[str] = []
+    with sync_playwright() as p:
+        b = launch_browser(p)
+        try:
+            ctx = b.new_context(user_agent=v.UA, locale="vi-VN")
+            if init:
+                ctx.add_init_script(init)
+            pg = ctx.new_page()
+            pg.on("response", lambda r: seen.append(f"{r.request.method} {urllib.parse.urlsplit(r.url).path} {r.status}")
+                  if re.search(r"/phone/|contact-views|check-recruiter", r.url) else None)
+            r = pg.goto(url, wait_until="domcontentloaded", timeout=45000)  # 광고 요청이 끝나지 않아 networkidle은 45초 시간 초과(실행 48004725037)
+            pg.wait_for_timeout(5000)
+            print(f"== 상세 상태 {r.status if r else 0}")
+            shown = reveal_on_page(pg)
+            print("== 클릭 후 새로 나타난 번호(끝 3자리):", ["…" + re.sub(r"\D", "", x)[-3:] for x in shown][:3] or "없음")
+            print("== 번호 요청:", seen[:6] or "없음")
+            blocked = v.blocked(r.status if r else 0, pg.content())
+            print("== 판정:", "차단됨(" + str(blocked) + ")" if blocked else ("번호 풀림" if shown else "번호 안 풀림"))
+        finally:
+            b.close()
+    return 0
+
 
 def main(raw: str = "") -> int:
+    if raw.strip().startswith("reveal"):
+        return reveal_probe(raw.strip()[6:].strip())
     if raw.strip().startswith("payload"):
         return payload(raw.strip()[7:].strip())
     if raw.strip().startswith("audit"):  # 기존 공고 원문 대조(지정 주소만, 쉼표·공백 구분)
@@ -571,7 +701,11 @@ def main(raw: str = "") -> int:
         raw = re.sub(r"share=\d+", "", raw)
         limit = min(TOTAL_DETAILS, seen_state.daily_allowance("sites", share))  # 하루 상한 해제 중(시험 기간)에도 실행당 20건
         print(f"== 하루 상한 {'적용' if seen_state.CAP_ENABLED else '해제(시험 기간)'} · 오늘 연 상세: 전체 {seen_state.opened_today()}/{seen_state.DAILY_CAP} · 새 수집원 {seen_state.opened_today(only='sites')}/{share} → 이번 실행 최대 {limit}건")
+    m = re.search(r"budget=(\d+)", raw)  # 한 수집원만 돌릴 때 그 수집원 상세 상한을 그 실행만 바꿈(전체 상한 20 그대로) — 연락처 있는 공고를 찾을 만큼 열기
+    raw = re.sub(r"budget=\d+", "", raw)
     order = selected(raw)
+    if m and len(order) == 1:
+        BUDGET[order[0]] = min(int(m.group(1)), limit)
     if os.environ.get("CRAWL_SEEN_FILE") and len(order) > 1:  # 정기 운영: 날마다 시작 수집원을 돌려 앞 수집원이 몫을 독점하지 않게
         k = datetime.date.today().toordinal() % len(order)
         order = order[k:] + order[:k]

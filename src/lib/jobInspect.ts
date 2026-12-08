@@ -5,7 +5,7 @@
  * 여기 항목은 "Lee가 화면에서 보고 문제라고 할 것"을 기계가 먼저 찾는 것이다. 새 문제를 찾으면 항목을 하나 더한다.
  */
 // 화면이 실제로 보여 주는 것(detailSections)과 그 소제목 낱말(headingOf)만 만드는 쪽에서 읽는다 — 검사 대상 자체이기 때문. 나머지 읽기는 검사기 전용(inspectReading, R2 #753).
-import { bare, detailSections, headingOf, type ShownAbove } from './jobDetailSections.ts'
+import { bare, detailSections, headingOf, phonesIn, stripPhones, type ShownAbove } from './jobDetailSections.ts'
 import { sourceLines, covers, sameLine, timeRanges, promoLike, contactRepeat, hasPayAmount, MEAL_WORDS, cardReadableSalary, enoughContact, hasEmailContact } from './inspectReading.ts'
 
 export interface InspectInput extends ShownAbove {
@@ -176,11 +176,17 @@ export function inspectJob(j: InspectInput): InspectResult {
   // 근무지 줄 "<성·시>:주소"(vieclam24h)는 수집기가 앞 이름표를 떼고 근무지 주소(raw_address)로 저장한다(crawler/job_quality.py
   // split_work_locations, 같은 이름표 규칙 _WORK_LOCATION_REGION_PREFIX_RE) — 뗀 값이 근무지 주소와 같으면 빠짐이 아니다(2026-11-26 #6455·#6510 사례).
   const addressTexts = (j.addresses ?? []).map((v) => String(v ?? '').trim()).filter(Boolean)
+  const buttonPhones = new Set((j.phones ?? []).flatMap((p) => (p ? phonesIn(String(p)) : [])))
   const lost = srcLines.filter((line) => {
     if (aboveTexts.some((a) => sameLine(a, line))) return false
     const unlabeled = line.replace(WORK_LOCATION_LABEL, '')
     if (unlabeled !== line && addressTexts.some((a) => sameLine(a, unlabeled))) return false
     if (headingOf(line) || /[:：]\s*$/.test(line)) return false   // 소제목·값 없는 이름표(값 줄은 따로 검사)
+    // 2026-12-06 대표: 연락 버튼과 같은 번호는 상세 칸에서 지운다(detailSections) — 번호를 뺀 나머지가 없거나 화면에 있으면 빠짐이 아님
+    if (phonesIn(line).some((p) => buttonPhones.has(p))) {
+      const rest = stripPhones(line, buttonPhones)
+      if (!rest || shown.some((d) => sameLine(d, rest) || covers(d, rest))) return false
+    }
     if (promoLike(line) || contactRepeat(line, shown)) return false   // 2026-11-04 Lee: 걸러낸 홍보 문구·반복 연락처는 빠짐이 아님(뺀 줄 목록은 detail_fill.dropped)
     const b = bare(line)
     if (!b) return false

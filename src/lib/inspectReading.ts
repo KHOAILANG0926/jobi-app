@@ -73,7 +73,7 @@ export function hasPayAmount(line: string): boolean {
   return /\d[\d ]*(?:k|tr|trieu|d|vnd|dong)\b/.test(f) || /\d{1,3}(?: \d{3}){1,3}/.test(f) || /\d[\d.,]*\s*(?:k|tr|triệu|đ|vnd)(?![\p{L}])/iu.test(line)   // \b는 ASCII 기준이라 "22 trở"의 tr 뒤 ở를 경계로 봐 급여로 오인했다(2026-11-12 운영 대조 sb-4878·5405) || /\d{1,3}(?:[.,]\d{3}){1,3}/.test(line)
 }
 /** 식사 혜택 낱말(검사 쪽 사본 — 만드는 쪽 mealBenefit.MEAL_HINT와 일부러 따로 둔다). */
-export const MEAL_WORDS = /\b(?:an ca|bua ca|bua an|com trua|com ca|ho tro an|bao an|an trua|phu cap an|tro cap an|ho tro tien an|tien an)\b/
+export const MEAL_WORDS = /\b(?:an ca|bua ca|bua an|com trua|com ca|ho tro an|bao an(?! toan)|an trua|phu cap an|tro cap an|ho tro tien an|tien an)\b/
 /** 메인 화면 카드가 읽을 수 있는 급여인가(돈 단위가 붙은 금액, 또는 상세에 직무별 급여 행이 있는 직무별 안내). */
 export function cardReadableSalary(salary: string | null | undefined, description?: string | null): boolean {
   const s = String(salary ?? '')

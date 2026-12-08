@@ -118,7 +118,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "a4b2e2892df378a63bc1b45a0dd3cb25be9ef5fb7091192cb34fb5ec08b0ab86",
+    "sha256": "7ba4dbf91e1095d83c2fe295800b09527a5de82c8955dd7752d0f6d94cb9d88f",
     "restore": []
   },
   {
