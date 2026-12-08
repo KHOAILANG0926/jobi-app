@@ -325,6 +325,9 @@ def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> 
 
 
 def run_muaban(budget: int) -> list[tuple[str, bool]]:
+    init = session_init_script(os.environ.get("MUABAN_SESSION", ""))
+    if init:  # 저장한 로그인 세션이 있으면 번호를 풀어 읽는다(없으면 아래 로그인 없는 읽기 그대로)
+        return run_muaban_session(budget, init)
     import muaban_probe as mb
     s, page = mb.get(mb.LIST_URL)
     if mb.is_blocked(s, page):
@@ -375,6 +378,17 @@ def installed_chromium() -> str:
     return next((f for f in found if os.path.isfile(f) and os.access(f, os.X_OK) and os.path.basename(f) in ("chrome", "headless_shell", "chrome-headless-shell")), "")
 
 
+def launch_browser(p):
+    """이 실행 환경의 playwright 판과 받아 둔 브라우저 판이 다를 때: 이미 받아 둔 크로미움을 그대로 씀(새로 받지 않음)."""
+    try:
+        return p.chromium.launch()
+    except Exception:  # noqa: BLE001
+        exe = installed_chromium()
+        if not exe:
+            raise
+        return p.chromium.launch(executable_path=exe)
+
+
 def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
     """스크립트로 그리는 공개 화면을 브라우저로 그린 뒤 같은 방식으로 읽는다(로그인·우회 없음)."""
     try:
@@ -383,13 +397,7 @@ def run_render(num: int, budget: int) -> list[tuple[str, bool]]:
         raise RuntimeError("렌더링 도구 없음(이 실행 환경에 playwright 미설치) — 추출 기술 문제")
     name, base, lst, pattern = RENDER_SITES[num]
     with sync_playwright() as p:
-        try:
-            b = p.chromium.launch()
-        except Exception:  # noqa: BLE001 — 이 실행 환경의 playwright 판과 받아 둔 브라우저 판이 다를 때: 이미 받아 둔 크로미움을 그대로 씀(새로 받지 않음)
-            exe = installed_chromium()
-            if not exe:
-                raise
-            b = p.chromium.launch(executable_path=exe)
+        b = launch_browser(p)
         try:
             pg = b.new_page(user_agent=v.UA, locale="vi-VN")
 
@@ -573,6 +581,64 @@ def session_init_script(secret: str) -> str:
     return "".join(f"try{{localStorage.setItem({json.dumps(k)},{json.dumps(v)})}}catch(e){{}};" for k, v in items.items())
 
 
+MASKED_PHONE = re.compile(r"0\d[\d. ]*\*{2,}")
+
+
+def reveal_on_page(pg) -> list[str]:
+    """열려 있는 Muaban 상세에서 사이트의 '번호 보기' 버튼을 사람처럼 1번 눌러, 새로 화면에 나타난 번호를 돌려준다(사이트 대표번호처럼 처음부터 있던 번호는 뺀다)."""
+    before = set(PHONE_SHOWN.findall(pg.inner_text("body")))
+    btn = pg.get_by_role("button", name=REVEAL_BUTTON)
+    if not btn.count():
+        return []
+    btn.first.click(timeout=10000)
+    pg.wait_for_timeout(3000)
+    return [x for x in PHONE_SHOWN.findall(pg.inner_text("body")) if x not in before]
+
+
+def fill_revealed(body: str, phone: str) -> str:
+    """본문에서 가려진 번호('084 881 ****')를 풀린 번호로 바꾼다 — 화면이 번호를 푼 뒤 보여 주는 글과 같다. 가려진 번호가 없으면 본문은 그대로."""
+    return MASKED_PHONE.sub(phone, body or "", count=1)
+
+
+def run_muaban_session(budget: int, init: str) -> list[tuple[str, bool]]:
+    """대표가 자기 브라우저에서 로그인해 저장한 세션(MUABAN_SESSION)이 있을 때의 Muaban 수집: 목록은 기존대로 읽고, 상세는 브라우저로 열어 번호를 풀어 본문에 반영한 뒤
+    기존 파싱·정규화·판정(report)을 그대로 쓴다. 번호가 안 풀리면 본문 그대로(연락처 없음 → 기존 보류 규칙)."""
+    import muaban_probe as mb
+    from playwright.sync_api import sync_playwright
+    s, page = mb.get(mb.LIST_URL)
+    if mb.is_blocked(s, page):
+        raise RuntimeError(f"목록 차단({s})")
+    urls = fresh(mb.detail_links(page))[:budget]
+    remember(urls)
+    out = []
+    global FETCHED
+    with sync_playwright() as p:
+        b = launch_browser(p)
+        try:
+            ctx = b.new_context(user_agent=v.UA, locale="vi-VN")
+            ctx.add_init_script(init)
+            pg = ctx.new_page()
+            for url in urls:
+                time.sleep(random.uniform(2, 4))
+                r = pg.goto(url, wait_until="domcontentloaded", timeout=45000)  # 광고 요청 때문에 networkidle은 시간 초과
+                pg.wait_for_timeout(5000)
+                FETCHED += 1
+                html = pg.content()
+                if (r.status if r else 0) != 200 or mb.is_blocked(r.status if r else 0, html):
+                    out.append(("   · [3] 상세 차단 — 멈춤", False))
+                    break
+                ad = mp.parse_muaban_detail(html, mb.url_ad_id(url))
+                if not ad:
+                    continue
+                phones = reveal_on_page(pg)
+                if phones:
+                    ad["body"] = fill_revealed(str(ad.get("body") or ad.get("description") or ""), phones[0])
+                out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
+        finally:
+            b.close()
+    return out
+
+
 def reveal_probe(url: str) -> int:
     """Muaban 연락처 자동 확보 가능 여부 1건 진단(저장 없음): 저장해 둔 세션으로 공고 상세를 브라우저로 열어 사이트의 '번호 보기' 버튼을 사람처럼 1번 누르고,
     번호가 풀리는지(끝 3자리만)·그 요청 결과 상태를 출력한다. 요청 형식(암호화 칸 등)은 사이트 화면 스크립트가 만든다 — 직접 만들지 않는다."""
@@ -588,13 +654,7 @@ def reveal_probe(url: str) -> int:
         return 1
     seen: list[str] = []
     with sync_playwright() as p:
-        try:
-            b = p.chromium.launch()
-        except Exception:  # noqa: BLE001 — 받아 둔 크로미움 사용(run_render와 같음)
-            exe = installed_chromium()
-            if not exe:
-                raise
-            b = p.chromium.launch(executable_path=exe)
+        b = launch_browser(p)
         try:
             ctx = b.new_context(user_agent=v.UA, locale="vi-VN")
             if init:
@@ -605,18 +665,11 @@ def reveal_probe(url: str) -> int:
             r = pg.goto(url, wait_until="domcontentloaded", timeout=45000)  # 광고 요청이 끝나지 않아 networkidle은 45초 시간 초과(실행 48004725037)
             pg.wait_for_timeout(5000)
             print(f"== 상세 상태 {r.status if r else 0}")
-            before = PHONE_SHOWN.findall(pg.inner_text("body"))
-            btn = pg.get_by_role("button", name=REVEAL_BUTTON)
-            n = btn.count()
-            print(f"== 번호 보기 버튼 {n}개 · 클릭 전 화면 번호 {len(before)}개")
-            if n:
-                btn.first.click(timeout=10000)
-                pg.wait_for_timeout(3000)
-            after = PHONE_SHOWN.findall(pg.inner_text("body"))
-            print("== 클릭 후 화면 번호(끝 3자리):", ["…" + re.sub(r"\D", "", x)[-3:] for x in after][:3] or "없음")
+            shown = reveal_on_page(pg)
+            print("== 클릭 후 새로 나타난 번호(끝 3자리):", ["…" + re.sub(r"\D", "", x)[-3:] for x in shown][:3] or "없음")
             print("== 번호 요청:", seen[:6] or "없음")
             blocked = v.blocked(r.status if r else 0, pg.content())
-            print("== 판정:", "차단됨(" + str(blocked) + ")" if blocked else ("번호 풀림" if after and not before else "번호 안 풀림 또는 이미 보임"))
+            print("== 판정:", "차단됨(" + str(blocked) + ")" if blocked else ("번호 풀림" if shown else "번호 안 풀림"))
         finally:
             b.close()
     return 0
