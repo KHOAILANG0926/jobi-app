@@ -5538,7 +5538,7 @@
     "Giac Mo Sua Viet"
    ],
    "priority": "P1",
-   "status": "candidate",
+   "status": "registered",
    "domainCandidates": [
     "vinamilk.com.vn",
     "giacmosuaviet.com.vn",
@@ -5548,7 +5548,26 @@
     "https://www.vinamilk.com.vn/he-thong-cua-hang",
     "https://www.vinamilk.com.vn/vi/he-thong-cua-hang",
     "https://giacmosuaviet.com.vn/he-thong-cua-hang"
-   ]
+   ],
+   "domain": "vinamilk.com.vn",
+   "color": "#0a14a8",
+   "collisionCheckedOn": "2026-12-08",
+   "evidence": {
+    "url": "https://plo.vn/giac-mo-sua-viet-cua-vinamilk-vuot-moc-500-cua-hang-post620694.html",
+    "branches": 500,
+    "verifiedOn": "2026-12-08",
+    "note": "Giấc Mơ Sữa Việt 매장 500곳 돌파(언론 보도 plo.vn·sggp.org.vn·baophapluat.vn, 2021). 공식 매장 목록 vinamilk.com.vn은 자동 접속 403이라 직접 집계 못 함. 로고는 대표 제공 공식 사이트 로고 그림"
+   },
+   "logo": {
+    "sourceUrl": "https://www.vinamilk.com.vn/",
+    "sha256": "e2c2bf20145aede7b9d0e2c1978eaed9171ffa0693e7e069fbee1c1ea6a55940"
+   },
+   "siteCheck": {
+    "checkedOn": "2026-12-08",
+    "result": "언론 보도로 지점 500곳 이상 확인(공식 목록 자동 접속 불가)",
+    "domain": "vinamilk.com.vn",
+    "addressesFound": 0
+   }
   }
  ]
 }
