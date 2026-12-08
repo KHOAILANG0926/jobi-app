@@ -27,7 +27,7 @@ const SHOP_PHOTOS = new Set(['ban_hang_noi_that', 'ban_hang_dien_thoai', 'ban_ha
 
 /** 업종 사진 종류(사진 파일 이름) — 카드 로고 자리·상세 ④ 위쪽 그림이 같이 쓴다(2026-11-11 Lee "쭝응웬은 커피인데 쌀국수 집을 넣으면 어떻게 해").
  *  음식: 식당 종류 낱말(nướng·lẩu) → 카페 낱말 → 일반 식당 / 판매: 가게 종류(shopKinds) / 그 밖·모름: null. */
-export function photoKind(category: string | null | undefined, subcategory?: string | null, text?: string | null): string | null {
+export function photoKind(category: string | null | undefined, subcategory?: string | null, text?: string | null, head?: string | null): string | null {
   if (category === 'am_thuc_do_uong') {
     if (subcategory && CAFE_SUB.has(subcategory)) return 'am_thuc_do_uong'
     // 식당은 공고에 적힌 식당 종류 낱말로 고른다(Lee 2026-11-02: 한국 고깃집에 중국 연회장 사진 금지). 없으면 나라 느낌 없는 일반 식당.
@@ -41,7 +41,8 @@ export function photoKind(category: string | null | undefined, subcategory?: str
   // 2026-11-03 Lee "사진을 더 찾아서 다양하게": 판매 업종은 공고 낱말로 가게 종류를 고른다(Groupe SEB 가전에 우유 진열대 사진 사례).
   // 맞는 낱말이 없으면 예전 판매 사진(진열대). 약국은 쓸 만한 사진이 없어 아직 없음.
   if (category === 'quan_ly_ban_hang') {
-    const kind = shopKindOf(text)
+    // 가게 종류는 회사 이름·제목(head)에서만 본다(대표 2026-12-08: 본문 우대 문구 "cửa hàng điện máy / di động"가 근무 매장으로 읽힘, #7513). 모르면 일반 판매 사진.
+    const kind = shopKindOf(head || text)
     if (kind && SHOP_PHOTOS.has(kind)) return kind
   }
   return null
@@ -59,7 +60,7 @@ export function industryPhotoUrl(category: string | null | undefined, subcategor
     const f = factoryPhotos(head ?? '')
     if (f) return `/images/template/${f[0]}.jpg`
   }
-  const kind = photoKind(category, subcategory, body ? `${head ?? ''} ${body}` : head)
+  const kind = photoKind(category, subcategory, body ? `${head ?? ''} ${body}` : head, head ?? '')
   return `/images/industry/${kind ?? (category && category in INDUSTRY ? category : 'khac')}.jpg`
 }
 
@@ -93,7 +94,7 @@ export function photoEnvironment(text: string | null | undefined, head?: string 
   if (factory?.[0] === '07-dientu') return 'nha_may_dien_tu'
   if (factory?.[0] === '07-nhua-ep') return 'nha_may_nhua'
   if (mentionsIndustrialPark(t) || factory || FACTORY_WORDS.test(head ?? '')) return 'nha_may'
-  const shop = shopKindOf(t)
+  const shop = shopKindOf(head || t) // 가게 종류는 회사 이름·제목만(본문 우대 문구에 끌리지 않게, 대표 2026-12-08)
   if (shop && SHOP_PHOTOS.has(shop)) return shop as PhotoEnv
   if (WAREHOUSE_WORDS.test(t)) return 'kho_hang'
   if (HOTEL_WORDS.test(t)) return 'khach_san'
@@ -165,7 +166,7 @@ export function photoCategory(job: PhotoJob): string | null | undefined {
   // 직무 중심: 대표 직무의 업종에 그 직무(+근무환경)에 맞는 사진이 목록에 있으면 그 업종 그대로(가전 매장 배송 직무 → 배송 업종의 가전 배송 사진). 없을 때만 아래 근무환경 업종.
   const own = categoryForOccupation(job.primaryRoleCode)
   if (own && managedCandidates(MANIFEST, own, job.primaryRoleCode, photoEnvironment(text, `${job.company ?? ''} ${job.title ?? ''}`))?.list.length) return own
-  if (shopKindOf(text)) return 'quan_ly_ban_hang'
+  if (shopKindOf(`${job.company ?? ''} ${job.title ?? ''}`)) return 'quan_ly_ban_hang'
   if (NUONG_WORDS.test(text) || LAU_WORDS.test(text) || RESTAURANT_WORDS.test(text) || CAFE_WORDS.test(text)) return 'am_thuc_do_uong'
   if (factoryPhotos(`${job.company ?? ''} ${job.title ?? ''}`)) return 'san_xuat_xay_dung'
   return categoryForOccupation(job.primaryRoleCode) ?? job.category

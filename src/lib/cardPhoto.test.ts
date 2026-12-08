@@ -25,6 +25,10 @@ console.log('cardPhoto ok')
   ok(u('quan_ly_ban_hang', null, 'Vua Nệm Tuyển dụng nhân viên bán hàng'), '/images/industry/ban_hang_noi_that.jpg', 'Vua Nệm 매트리스')
   ok(u('quan_ly_ban_hang', null, 'Tuyển nhân viên bán hàng'), '/images/industry/quan_ly_ban_hang.jpg', '낱말 없으면 예전 판매 사진')
   ok(u('am_thuc_do_uong', null, 'nhà hàng nướng gia dụng'), '/images/industry/nha_hang_nuong.jpg', '음식 업종은 그대로')
+  // 2026-12-08 대표 승인(#7513 Vinamilk 매장 관리자): 본문 우대 문구의 'điện máy / di động'은 근무 매장 종류가 아니다 → 회사·제목에 종류가 없으면 일반 판매 사진
+  const vina = 'Vị trí: Quản lý cửa hàng. Ưu tiên ứng viên có kinh nghiệm tại siêu thị, F&B hoặc cửa hàng điện máy / cửa hàng di động.'
+  ok(u('quan_ly_ban_hang', null, 'Vinamilk Tuyển quản lý tại Thuận Thành', vina, '5222'), '/images/industry/quan_ly_ban_hang.jpg', 'Vinamilk 본문 우대 문구는 매장 종류 아님')
+  ok(u('quan_ly_ban_hang', null, 'Thế Giới Di Động tuyển quản lý cửa hàng', vina, '5222'), '/images/industry/ban_hang_dien_thoai.jpg', '제목에 종류가 있으면 그대로')
   console.log('cardPhoto shop kinds ok')
 }
 
