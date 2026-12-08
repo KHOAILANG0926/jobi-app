@@ -51,7 +51,6 @@ jobs:
           python crawler/test_address_pipeline_integration.py
           python crawler/test_geocode.py
           python crawler/test_muaban_probe.py
-          python crawler/test_muaban_login_probe.py
           python crawler/test_vieclamnhamay_probe.py
           python crawler/test_sites_probe.py
           python crawler/test_sites_extract.py

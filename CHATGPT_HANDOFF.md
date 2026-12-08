@@ -29,6 +29,7 @@
 - 12-05(Claude, 크롤링 세션, 6차): 기존 DB 중복 검사를 연락처보다 먼저 — Vieclam24h 수집기의 기존 공고 대조(load_existing_lookup_maps·match_existing_row)를 등록 입구로 옮겨 `ingest_gateway.known_job`이 마감·연락처 검사 전에 실행(같은 원본 글+같은 지점만 같은 공고, 실행당 수집원별 조회 1번, 규칙 코드 existing_job), payload_save 저장 실행·Facebook 저장도 같은 순서. 직업분류 공통 규칙에 생산 감독(3122 Giám sát viên sản xuất: 팀장·조장·감독 + 라벨·포장·생산·라인) 추가 — LF가 경력 줄 "Đóng gói"로 9321이 되던 것 해소. 39건 DB 중복 조회 SQL `scripts/ops/jobs/read-new-source-candidate-dup.sql`(병합 뒤 대표 ops-run-sql 실행). LF 단건 저장은 그 뒤 대표 실행(save_run_id 47109207730, 12-10 만료), #1173은 실증 전 재개 안 함.
 - 12-07(Claude, 크롤링 세션): Facebook 새 계정 쿠키(대표 등록)로 박닌 그룹 읽기 성공·1건 저장(7485 Bún Chả Bà Vạn, 위치 Google)·공개 확인. 7485 아이콘 문제 = AI는 맞게 읽었으나 낱말표가 거부(2번째, 5421에 이어) → `appliedFlags`로 방법 변경(PR 대표 Approve 대기). 다른 항목(급여·근무시간 등)의 AI↔낱말 규칙 충돌은 미확인. Facebook 쿠키는 새 계정이라 제한 이력(신원 확인 팝업) 있음 — 접속 최소화.
 - 12-07(Claude, 크롤링 세션, 2차): #1449 병합·운영 확인(7485 기숙사·식사 켜짐). 추가 1건 저장 시도 3번 모두 거절(Haidilao·Cơm Thố·JANGWON — 규칙이 먼저 읽은 틀린 회사 이름으로 위치 검색, 저장 0). 방법 변경(결정 0010, 대표 지시): 원문에서 읽는 회사 이름은 AI가 원문 전체로 먼저 읽고 규칙·3회 동의 제거, 원문 글자 대조만 유지. PR 대표 Approve 대기 → 병합 뒤 `crawl-facebook-one.yml` 미리 보기→저장으로 1건씩 실증(키 ANTHROPIC_API_KEY는 ops-keys 필요).
+- 12-08(Claude, 크롤링 세션): #1452 병합·운영 검사 성공. Facebook 미리 보기는 로그인 쿠키 만료로 막힘(대표 쿠키 재등록 대기). Muaban 비로그인 20건 모두 연락처 없음(hold_review no_contact, 등록 0건), 로그인은 캡차로 자동화 불가 → 시험 코드 정리. 다음 수집원 순서는 대표 지시.
 ## 다음 할 일 3개
 0. (삭제 PR 병합 뒤) migrations-apply 실행 기록의 삭제 전·후 건수와 운영 점검 결과를 대조해 보고.
 1. (실행 가능) 2단계 PR(#1421 병합됨) 운영 검사(deploy-verify) 확인. LF 실증은 완료 조건에서 뺌(대표 결정 12-06 크롤링 후보 공고 전체 삭제, #1423).
