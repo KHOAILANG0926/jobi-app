@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-07 23:34 (VN)**
-- 기준 커밋: `2e87747` (fix(benefit): 복리후생 AI 판정의 낱말표 거부권 제거 (7485 식사·숙소 아이콘) (#1449))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/47867779348
+- 생성 시각: **2026-12-08 07:26 (VN)**
+- 기준 커밋: `11b761d` (fix(company): 원문 회사 이름을 AI가 먼저 읽는다 — 규칙 읽기·3회 동의 제거 (결정 0010) (#1452))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/47953493821
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -52,7 +52,7 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `2e87747` · 상태 **success** · 2026-12-07 23:33 (VN)
+- 마지막 Production 배포: `11b761d` · 상태 **success** · 2026-12-08 07:25 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,6 +60,7 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1452 | 2026-12-08 07:24 (VN) | `11b761d` | fix(company): 원문 회사 이름을 AI가 먼저 읽는다 — 규칙 읽기·3회 동의 제거 (결정 0010) |
 | #1449 | 2026-12-07 23:32 (VN) | `2e87747` | fix(benefit): 복리후생 AI 판정의 낱말표 거부권 제거 (7485 식사·숙소 아이콘) |
 | #1448 | 2026-12-07 13:39 (VN) | `1ec0519` | crawler: 지역 목록 본문 공고를 먼저 연다 |
 | #1447 | 2026-12-07 13:25 (VN) | `9425748` | crawler: Vieclam.net 박닌 목록 + 실행 상세 상한 인자 |
@@ -69,12 +70,11 @@
 | #1443 | 2026-12-06 23:08 (VN) | `ec143a7` | crawler: 공고 글 값 오류는 연속 중단에서 제외, 시스템 장애만 3건 연속 중단 (#872) |
 | #1442 | 2026-12-06 22:52 (VN) | `5e369e5` | 상세: 연락 버튼과 같은 번호를 아래 칸에서 뺌(모든 공고) |
 | #1441 | 2026-12-06 22:38 (VN) | `1af3910` | 정책 색인: 회사 이름 오타 허용(#1428)을 P-LOC-PRIORITY에 연결 |
-| #1439 | 2026-12-06 22:16 (VN) | `f81731c` | 공고: KFC 연락처 중복 번호 줄 제거 |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
-- 공개 중: **33건** (전체 61건, 숨김·비활성 28건)
-- 출처별: 출처 없음 29 · muaban 2 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
+- 공개 중: **34건** (전체 61건, 숨김·비활성 27건)
+- 출처별: 출처 없음 30 · muaban 2 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
 
@@ -106,6 +106,8 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-07 23:34 (VN) | location_candidate.approve | job 7487 |
+| 2026-12-07 23:34 (VN) | location_candidate.add | job 7487 |
 | 2026-12-07 13:40 (VN) | location_candidate.approve | job 7483 |
 | 2026-12-07 13:40 (VN) | location_candidate.add | job 7483 |
 | 2026-12-07 13:27 (VN) | location_candidate.approve | job 7480 |
@@ -114,8 +116,6 @@
 | 2026-12-07 13:14 (VN) | location_candidate.add | job 7476 |
 | 2026-12-06 23:53 (VN) | location_candidate.approve | job 7474 |
 | 2026-12-06 23:52 (VN) | location_candidate.add | job 7474 |
-| 2026-12-06 23:23 (VN) | location_candidate.approve | job 7470 |
-| 2026-12-06 23:23 (VN) | location_candidate.add | job 7470 |
 
 ## 8. 검증 장치 변경 이력
 
