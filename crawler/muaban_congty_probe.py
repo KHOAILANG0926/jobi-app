@@ -23,6 +23,8 @@ def main() -> int:
     print("== 1) 첫 화면", BASE)
     st, html = mp.get(BASE + "/")
     print("  상태", st, "크기", len(html), "| 제목", title(html))
+    if st == 0:
+        print("  연결 오류:", html[:200])
     if mp.is_blocked(st, html):
         print("::error::차단 — 중단(우회하지 않음)", st, mp.block_phrase(st, html))
         return 2
