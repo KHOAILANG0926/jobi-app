@@ -139,3 +139,19 @@ print("sites_extract: Muaban reveal 진단 세션 주입·버튼·번호 형식 
 _rp = _src[_src.index("def reveal_probe"):]
 assert 'wait_until="domcontentloaded"' in _rp and "networkidle\", timeout" not in _rp.split("def main")[0]
 print("sites_extract: Muaban reveal 대기 기준 시험 통과")
+# 2026-12-08: Muaban 세션 수집 — 풀린 번호를 가려진 번호 자리에 넣어 기존 판정(본문 속 번호)이 그대로 읽게 한다
+assert x.fill_revealed("Liên hệ: 084 881 **** gấp", "0848.818.867") == "Liên hệ: 0848.818.867 gấp"
+assert x.fill_revealed("Liên hệ: 0848****** ", "0848.818.867") == "Liên hệ: 0848.818.867 "
+assert x.fill_revealed("번호 없는 본문", "0848.818.867") == "번호 없는 본문" and x.fill_revealed(None, "0848.818.867") == ""
+import marketplace_parse as _mp
+_rec = _mp.normalize_muaban({"id": "1", "title": "t", "body": x.fill_revealed("Liên hệ: 084 881 ****", "0848.818.867")})
+assert _mp.body_contact(_rec) == "0848818867"
+os_env_before = x.os.environ.pop("MUABAN_SESSION", None)
+assert x.session_init_script(x.os.environ.get("MUABAN_SESSION", "")) == ""  # 세션 없으면 로그인 없는 읽기(기존 경로) 그대로
+print("sites_extract: Muaban 세션 수집(풀린 번호 반영) 시험 통과")
+
+# 풀린 번호 반영: 본문에 가려진 번호가 없는 Muaban 상세(실행 48009778104)는 연락 줄로 덧붙인다
+assert x.apply_revealed("Liên hệ: 084 881 **** gấp", "0848.818.867") == "Liên hệ: 0848.818.867 gấp"
+assert x.apply_revealed("본문만\n", "0848.818.867") == "본문만\nLiên hệ: 0848.818.867" and x.apply_revealed("본문", "") == "본문"
+_rec2 = _mp.normalize_muaban({"id": "2", "title": "t", "body": x.apply_revealed("Tuyển gấp kho", "0848.818.867")})
+assert _mp.body_contact(_rec2) == "0848818867", _mp.body_contact(_rec2)

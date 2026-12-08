@@ -131,3 +131,20 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   eq(vp('Đường Số 6, KCN VSIP'), '', 'no kind word → no name')
   console.log('addressReader: 2단계 찾아갈 곳(근무지 → 면접 장소)·본사 제외·찾아갈 곳 이름 통과')
 }
+
+// 같은 곳 비교 원칙(Lee 2026-12-08): 표기 변형(행정단위 낱말·약칭·성조 없는 글·이모지)은 같은 곳, 실제 지역·번지·lô·공단 차이는 다른 곳.
+// 같은 사례표(addressSamePlace.cases.json)를 크롤러 시험(test_ingest_gateway.py)도 읽어 TS·Python 비교가 어긋나지 않게 한다.
+{
+  const fsModule = 'node:fs' // 기존 시험(adminJobDraft.test.ts)과 같은 방식 — tsc가 node 모듈 형식을 보지 않게
+  const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, enc: string) => string }
+  const { samePlace: sp } = await import('./addressReader.ts')
+  const cases = JSON.parse(readFileSync(new URL('./addressSamePlace.cases.json', import.meta.url), 'utf8')) as [string, string, boolean, string][]
+  for (const [a, b, same, why] of cases) {
+    if (sp(a, b) !== same || sp(b, a) !== same) throw new Error(`같은 곳 비교(${why}): ${a} | ${b} → 기대 ${same}`)
+  }
+  // 사이트 칸이 지역 표기이고 본문 근무지 줄이 같은 곳을 더 자세히 적었으면 본문 줄(단위 낱말만 다른 경우 포함). 다른 곳을 적었으면 칸 그대로.
+  const body = '- Địa điểm: Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh 📍\n- Lương: 10 triệu'
+  eq(JSON.stringify(readSiteAddresses(['Huyện Thuận Thành, Bắc Ninh'], [false], body)), JSON.stringify(['Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh']), '지역 표기 칸 → 같은 곳을 자세히 적은 본문 줄(끝 이모지 뗌)')
+  eq(JSON.stringify(readSiteAddresses(['Huyện Yên Phong, Bắc Ninh'], [false], body)), JSON.stringify(['Huyện Yên Phong, Bắc Ninh']), '다른 구·군을 적은 본문 줄은 칸 그대로')
+  console.log('addressReader: 같은 곳 비교 원칙(표기 변형은 같게·실제 차이는 다르게) 통과')
+}

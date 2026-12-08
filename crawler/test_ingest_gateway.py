@@ -1438,6 +1438,12 @@ def run_location_stage2():
         assert g.with_read_addresses([{"raw_address": site}], [body]) == [{"raw_address": body}]
         assert g.with_read_addresses([{"raw_address": "Lô 5, KCN Quế Võ, Bắc Ninh"}], ["Lô 5, Lô 7, KCN Quế Võ, Bắc Ninh"]) == [{"raw_address": "Lô 5, KCN Quế Võ, Bắc Ninh"}]
         assert g.with_read_addresses([{"raw_address": "KCN Quế Võ, Bắc Ninh"}], ["KCN Yên Phong, Bắc Ninh"]) == [{"raw_address": "KCN Quế Võ, Bắc Ninh"}]
+        # 같은 곳 비교 원칙(Lee 2026-12-08): TS와 같은 사례표 — 표기 변형은 같고 실제 지역·번지·lô·공단 차이는 다르다
+        import json as _json, pathlib as _pl
+        for a, b, same, why in _json.loads((_pl.Path(__file__).resolve().parent.parent / "src" / "lib" / "addressSamePlace.cases.json").read_text(encoding="utf-8")):
+            assert g.same_place(a, b) is same and g.same_place(b, a) is same, (why, a, b, same)
+        assert g.with_read_addresses([{"raw_address": "Huyện Thuận Thành, Bắc Ninh"}], ["Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh"]) == [{"raw_address": "Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh"}]
+        assert g.with_read_addresses([{"raw_address": "Huyện Yên Phong, Bắc Ninh"}], ["Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh"]) == [{"raw_address": "Huyện Yên Phong, Bắc Ninh"}]
     finally:
         g.PRECHECK, g.READ_POSTER, g.READ_ADDRESS = saved
     print("2단계 주소 판독·위치 검색: 원문 1회 다시 판독·새 근거 있을 때만 재검색·제외 기록·기술 장애 상한·본문 근무지 줄 통과")
