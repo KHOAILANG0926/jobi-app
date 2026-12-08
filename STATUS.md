@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-08 07:26 (VN)**
-- 기준 커밋: `11b761d` (fix(company): 원문 회사 이름을 AI가 먼저 읽는다 — 규칙 읽기·3회 동의 제거 (결정 0010) (#1452))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/47953493821
+- 생성 시각: **2026-12-08 15:38 (VN)**
+- 기준 커밋: `a87733a` (crawler: Muaban 세션 수집 — 본문에 가려진 번호 자리가 없으면 풀린 번호를 연락 줄로 반영 (#1462))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48021362111
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -52,7 +52,7 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `11b761d` · 상태 **success** · 2026-12-08 07:25 (VN)
+- 마지막 Production 배포: `a87733a` · 상태 **success** · 2026-12-08 14:29 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,16 +60,16 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1462 | 2026-12-08 14:29 (VN) | `a87733a` | crawler: Muaban 세션 수집 — 본문에 가려진 번호 자리가 없으면 풀린 번호를 연락 줄로 반영 |
+| #1461 | 2026-12-08 14:20 (VN) | `75f4d9b` | crawler: Muaban 세션 수집 — 저장한 세션이 있으면 번호 보기로 풀린 번호를 기존 판정에 반영 |
+| #1459 | 2026-12-08 13:55 (VN) | `7e67b3f` | crawler: Muaban 진단 대기 기준 수정 — 광고 요청 때문에 networkidle 시간 초과(실행 48004725037) |
+| #1458 | 2026-12-08 13:44 (VN) | `4889264` | crawler: Muaban 연락처 자동 확보 진단 — 저장한 세션으로 번호 보기 1번 (저장 없음) |
+| #1456 | 2026-12-08 11:22 (VN) | `5773725` | crawler: Muaban 로그인 시험 코드 정리 (비로그인 20건 연락처 0·로그인은 캡차로 불가) |
+| #1454 | 2026-12-08 08:21 (VN) | `e55b911` | crawler: Muaban 로그인 화면 읽기 시험(계정 정보 없음·저장 없음) |
 | #1452 | 2026-12-08 07:24 (VN) | `11b761d` | fix(company): 원문 회사 이름을 AI가 먼저 읽는다 — 규칙 읽기·3회 동의 제거 (결정 0010) |
 | #1449 | 2026-12-07 23:32 (VN) | `2e87747` | fix(benefit): 복리후생 AI 판정의 낱말표 거부권 제거 (7485 식사·숙소 아이콘) |
 | #1448 | 2026-12-07 13:39 (VN) | `1ec0519` | crawler: 지역 목록 본문 공고를 먼저 연다 |
 | #1447 | 2026-12-07 13:25 (VN) | `9425748` | crawler: Vieclam.net 박닌 목록 + 실행 상세 상한 인자 |
-| #1446 | 2026-12-07 13:13 (VN) | `ed20079` | 통제 구조 최소 보완(A·B·C): 근거 검증·정답 시험 BASE 재실행·검사기 약화 차단 |
-| #1445 | 2026-12-06 23:51 (VN) | `923411d` | ops-insert-job: 공고 한 건의 데이터 오류로 나머지 등록을 멈추지 않음 + 값 오류 분류에 원인 사슬 반영 (#872) |
-| #1444 | 2026-12-06 23:21 (VN) | `4959094` | 상세: 버튼 번호 지우기를 모든 칸에(지원 방법 칸 포함) |
-| #1443 | 2026-12-06 23:08 (VN) | `ec143a7` | crawler: 공고 글 값 오류는 연속 중단에서 제외, 시스템 장애만 3건 연속 중단 (#872) |
-| #1442 | 2026-12-06 22:52 (VN) | `5e369e5` | 상세: 연락 버튼과 같은 번호를 아래 칸에서 뺌(모든 공고) |
-| #1441 | 2026-12-06 22:38 (VN) | `1af3910` | 정책 색인: 회사 이름 오타 허용(#1428)을 P-LOC-PRIORITY에 연결 |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
@@ -106,16 +106,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
-| 2026-12-07 23:34 (VN) | location_candidate.approve | job 7487 |
-| 2026-12-07 23:34 (VN) | location_candidate.add | job 7487 |
-| 2026-12-07 13:40 (VN) | location_candidate.approve | job 7483 |
-| 2026-12-07 13:40 (VN) | location_candidate.add | job 7483 |
-| 2026-12-07 13:27 (VN) | location_candidate.approve | job 7480 |
-| 2026-12-07 13:27 (VN) | location_candidate.add | job 7480 |
-| 2026-12-07 13:14 (VN) | location_candidate.approve | job 7476 |
-| 2026-12-07 13:14 (VN) | location_candidate.add | job 7476 |
-| 2026-12-06 23:53 (VN) | location_candidate.approve | job 7474 |
-| 2026-12-06 23:52 (VN) | location_candidate.add | job 7474 |
+| 2026-12-08 14:30 (VN) | location_candidate.approve | job 7508 |
+| 2026-12-08 14:30 (VN) | location_candidate.add | job 7508 |
+| 2026-12-08 14:21 (VN) | location_candidate.approve | job 7505 |
+| 2026-12-08 14:21 (VN) | location_candidate.add | job 7505 |
+| 2026-12-08 13:56 (VN) | location_candidate.approve | job 7501 |
+| 2026-12-08 13:56 (VN) | location_candidate.add | job 7501 |
+| 2026-12-08 13:45 (VN) | location_candidate.approve | job 7498 |
+| 2026-12-08 13:45 (VN) | location_candidate.add | job 7498 |
+| 2026-12-08 11:23 (VN) | location_candidate.approve | job 7496 |
+| 2026-12-08 11:23 (VN) | location_candidate.add | job 7496 |
 
 ## 8. 검증 장치 변경 이력
 
