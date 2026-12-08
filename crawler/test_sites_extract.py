@@ -135,3 +135,7 @@ _s = x.session_init_script('{"tokens":"{\\"1\\":\\"abc\\"}","token":"zzz","extra
 assert "localStorage.setItem(\"tokens\"" in _s and "localStorage.setItem(\"token\"" in _s and "extra" not in _s
 assert x.REVEAL_BUTTON.search("Hiện số") and x.PHONE_SHOWN.findall("Liên hệ: 0848.818.867") == ["0848.818.867"]
 print("sites_extract: Muaban reveal 진단 세션 주입·버튼·번호 형식 시험 통과")
+# 2026-12-08: Muaban 진단은 광고 요청이 끝나지 않아 networkidle이 45초 시간 초과(실행 48004725037) — domcontentloaded 뒤 대기
+_rp = _src[_src.index("def reveal_probe"):]
+assert 'wait_until="domcontentloaded"' in _rp and "networkidle\", timeout" not in _rp.split("def main")[0]
+print("sites_extract: Muaban reveal 대기 기준 시험 통과")
