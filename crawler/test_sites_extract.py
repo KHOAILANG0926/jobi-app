@@ -149,3 +149,9 @@ assert _mp.body_contact(_rec) == "0848818867"
 os_env_before = x.os.environ.pop("MUABAN_SESSION", None)
 assert x.session_init_script(x.os.environ.get("MUABAN_SESSION", "")) == ""  # 세션 없으면 로그인 없는 읽기(기존 경로) 그대로
 print("sites_extract: Muaban 세션 수집(풀린 번호 반영) 시험 통과")
+
+# 풀린 번호 반영: 본문에 가려진 번호가 없는 Muaban 상세(실행 48009778104)는 연락 줄로 덧붙인다
+assert x.apply_revealed("Liên hệ: 084 881 **** gấp", "0848.818.867") == "Liên hệ: 0848.818.867 gấp"
+assert x.apply_revealed("본문만\n", "0848.818.867") == "본문만\nLiên hệ: 0848.818.867" and x.apply_revealed("본문", "") == "본문"
+_rec2 = _mp.normalize_muaban({"id": "2", "title": "t", "body": x.apply_revealed("Tuyển gấp kho", "0848.818.867")})
+assert _mp.body_contact(_rec2) == "0848818867", _mp.body_contact(_rec2)

@@ -600,6 +600,15 @@ def fill_revealed(body: str, phone: str) -> str:
     return MASKED_PHONE.sub(phone, body or "", count=1)
 
 
+def apply_revealed(body: str, phone: str) -> str:
+    """풀린 번호를 본문에 반영: 가려진 번호가 본문에 있으면 그 자리에 넣고(fill_revealed), 없으면 — Muaban 상세 본문(description)은 번호 칸이 따로라 가려진 번호가 안 들어 있다
+    (실행 48009778104에서 확인) — 화면의 연락 칸처럼 '연락처' 줄로 덧붙인다. 기존 등록 판정(body_contact)이 그대로 읽는다."""
+    filled = fill_revealed(body, phone)
+    if filled != (body or "") or not phone:
+        return filled
+    return f"{(body or '').rstrip()}\nLiên hệ: {phone}"
+
+
 def run_muaban_session(budget: int, init: str) -> list[tuple[str, bool]]:
     """대표가 자기 브라우저에서 로그인해 저장한 세션(MUABAN_SESSION)이 있을 때의 Muaban 수집: 목록은 기존대로 읽고, 상세는 브라우저로 열어 번호를 풀어 본문에 반영한 뒤
     기존 파싱·정규화·판정(report)을 그대로 쓴다. 번호가 안 풀리면 본문 그대로(연락처 없음 → 기존 보류 규칙)."""
@@ -632,7 +641,7 @@ def run_muaban_session(budget: int, init: str) -> list[tuple[str, bool]]:
                     continue
                 phones = reveal_on_page(pg)
                 if phones:
-                    ad["body"] = fill_revealed(str(ad.get("body") or ad.get("description") or ""), phones[0])
+                    ad["body"] = apply_revealed(str(ad.get("body") or ad.get("description") or ""), phones[0])
                 out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
         finally:
             b.close()
