@@ -60,6 +60,16 @@ def api_hosts(js: str) -> list:
     return seen[:12]
 
 
+def base_snippets(js: str) -> list:
+    """요청 기본 주소를 정하는 코드(baseURL 등) 주변만 — 로그인 요청을 받는 서버 주소를 알아내는 용도. 값(계정) 없음."""
+    out = []
+    for m in re.finditer(r"baseURL|NEXT_PUBLIC_API|API_URL|apiUrl|API_HOST", js):
+        out.append(re.sub(r"\s+", " ", js[max(0, m.start() - 120): m.end() + 200]))
+        if len(out) >= 3:
+            break
+    return out
+
+
 def safe_text(v, n=160) -> str:
     return re.sub(r"\d{6,}", "***", str(v))[:n]
 
@@ -119,6 +129,8 @@ def api_paths(html: str) -> list:
         if st != 200:
             continue
         hosts.extend(h for h in api_hosts(js) if h not in hosts)
+        for sn in base_snippets(js):
+            print("  기본 주소 코드:", sn)
         for host, path in API.findall(js):
             c = (host + path)[:100]
             if c not in found and not re.search(r"\.(js|css|png|svg)$", c):
