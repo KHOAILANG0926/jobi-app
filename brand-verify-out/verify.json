@@ -1,0 +1,584 @@
+[
+ {
+  "slug": "ashima",
+  "name": "Ashima",
+  "industry": "restaurant",
+  "tried": [
+   "ashima.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "chiyoda-sushi",
+  "name": "Chiyoda Sushi Vietnam",
+  "industry": "restaurant",
+  "tried": [],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "도메인 후보 없음"
+ },
+ {
+  "slug": "coco-ichibanya",
+  "name": "CoCo Ichibanya Vietnam",
+  "industry": "restaurant",
+  "tried": [
+   "cocoichibanya.com.vn: EAI_AGAIN"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "crystal-jade",
+  "name": "Crystal Jade",
+  "industry": "restaurant",
+  "tried": [
+   "crystaljade.com.vn: 200"
+  ],
+  "domain": "crystaljade.com.vn",
+  "title": "Crystal Jade Hong Kong Kitchen",
+  "nameMatch": true,
+  "locator": "https://crystaljade.com.vn/cua-hang",
+  "addresses": 1,
+  "samples": [
+   "Phường Đội Cấn, Quận Ba Đình, Thành phố Hà Nội, Việt Nam VPGG: Tầng 6, Tòa nhà Toyota,"
+  ],
+  "logos": [
+   "https://crystaljade.com.vn/images/logo/crystal-jade.svg",
+   "https://crystaljade.com.vn/images/brand_logo/white/hotpot_ashima.svg",
+   "https://crystaljade.com.vn/images/brand_logo/white/hotpot_kichi.svg",
+   "https://crystaljade.com.vn/images/brand_logo/white/manwah-list.svg",
+   "https://crystaljade.com.vn/images/brand_logo/white/hotpot_hutong.svg",
+   "https://crystaljade.com.vn/images/brand_logo/white/hotpot_ktop.svg",
+   "https://crystaljade.com.vn/images/brand_logo/white/daoniuguo.svg",
+   "https://crystaljade.com.vn/images/brand_logo/white/bbq_sumo.svg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "daruma-sushi",
+  "name": "Daruma Sushi",
+  "industry": "restaurant",
+  "tried": [
+   "daruma.com.vn: 200"
+  ],
+  "domain": "daruma.com.vn",
+  "title": "Daruma - Lẩu Shabu Shabu",
+  "nameMatch": true,
+  "locator": "https://daruma.com.vn/cua-hang",
+  "addresses": 1,
+  "samples": [
+   "Phường Đội Cấn, Quận Ba Đình, Thành phố Hà Nội, Việt Nam VPGG: Tầng 6, Tòa nhà Toyota,"
+  ],
+  "logos": [
+   "https://daruma.com.vn/images/logo/daruma.svg",
+   "https://daruma.com.vn/images/brand_logo/white/hotpot_ashima.svg",
+   "https://daruma.com.vn/images/brand_logo/white/hotpot_kichi.svg",
+   "https://daruma.com.vn/images/brand_logo/white/manwah-list.svg",
+   "https://daruma.com.vn/images/brand_logo/white/hotpot_hutong.svg",
+   "https://daruma.com.vn/images/brand_logo/white/hotpot_ktop.svg",
+   "https://daruma.com.vn/images/brand_logo/white/daoniuguo.svg",
+   "https://daruma.com.vn/images/brand_logo/white/bbq_sumo.svg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "dookki",
+  "name": "Dookki",
+  "industry": "restaurant",
+  "tried": [
+   "dookki.vn: UND_ERR_CONNECT_TIMEOUT",
+   "dookki.com.vn: UND_ERR_CONNECT_TIMEOUT"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "gogi-house",
+  "name": "Gogi House",
+  "industry": "restaurant",
+  "tried": [
+   "gogihouse.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "haidilao",
+  "name": "Haidilao Vietnam",
+  "industry": "restaurant",
+  "tried": [
+   "haidilao.com: 200"
+  ],
+  "domain": "haidilao.com",
+  "title": "海底捞",
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "열림·이름 불일치",
+  "note": ""
+ },
+ {
+  "slug": "hotpot-story",
+  "name": "Hotpot Story",
+  "industry": "restaurant",
+  "tried": [
+   "hotpotstory.com.vn: UND_ERR_CONNECT_TIMEOUT"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "hutong",
+  "name": "Hutong",
+  "industry": "restaurant",
+  "tried": [],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "도메인 후보 없음"
+ },
+ {
+  "slug": "isushi",
+  "name": "iSushi",
+  "industry": "restaurant",
+  "tried": [
+   "isushi.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "kichi-kichi",
+  "name": "Kichi-Kichi",
+  "industry": "restaurant",
+  "tried": [
+   "kichikichi.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "king-bbq",
+  "name": "King BBQ",
+  "industry": "restaurant",
+  "tried": [
+   "kingbbq.vn: 200"
+  ],
+  "domain": "kingbbq.vn",
+  "title": "KING BBQ &#8211; Vua Nướng Hàn Quốc",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://kingbbq.vn/wp-content/uploads/2022/05/logo.png",
+   "https://kingbbq.vn/wp-content/uploads/2022/08/logo.png",
+   "https://kingbbq.vn/wp-content/uploads/2022/05/icon-100x100.png",
+   "https://kingbbq.vn/wp-content/uploads/2022/05/icon-229x247.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "lau-phan",
+  "name": "Lẩu Phan",
+  "industry": "restaurant",
+  "tried": [],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "도메인 후보 없음"
+ },
+ {
+  "slug": "manwah",
+  "name": "Manwah",
+  "industry": "restaurant",
+  "tried": [
+   "manwah.com.vn: 200"
+  ],
+  "domain": "manwah.com.vn",
+  "title": "Manwah | Taiwanese Hotpot",
+  "nameMatch": true,
+  "locator": "https://manwah.com.vn/cua-hang",
+  "addresses": 1,
+  "samples": [
+   "Phường Đội Cấn, Quận Ba Đình, Thành phố Hà Nội, Việt Nam VPGG: Tầng 6, Tòa nhà Toyota,"
+  ],
+  "logos": [
+   "https://manwah.com.vn/images/logo/manwah.svg",
+   "https://manwah.com.vn/images/brand_logo/white/hotpot_ashima.svg",
+   "https://manwah.com.vn/images/brand_logo/white/hotpot_kichi.svg",
+   "https://manwah.com.vn/images/brand_logo/white/manwah-list.svg",
+   "https://manwah.com.vn/images/brand_logo/white/hotpot_hutong.svg",
+   "https://manwah.com.vn/images/brand_logo/white/hotpot_ktop.svg",
+   "https://manwah.com.vn/images/brand_logo/white/daoniuguo.svg",
+   "https://manwah.com.vn/images/brand_logo/white/bbq_sumo.svg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "marukame-udon",
+  "name": "Marukame Udon (Marugame Seimen) Vietnam",
+  "industry": "restaurant",
+  "tried": [
+   "marukameudon.vn: 200"
+  ],
+  "domain": "marugameudon.vn",
+  "title": "",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "mi-cay-sasin",
+  "name": "Mì Cay Sasin",
+  "industry": "restaurant",
+  "tried": [
+   "sasin.vn: 200"
+  ],
+  "domain": "sasin.vn",
+  "title": "Sasin - Mì Cay Hàn Quốc",
+  "nameMatch": true,
+  "locator": "https://sasin.vn/cua-hang",
+  "addresses": 1,
+  "samples": [
+   "Phường Cầu Ông Lãnh, Thành phố Hồ Chí Minh, Việt Nam"
+  ],
+  "logos": [
+   "https://sasin.vn/assets/icons/group-4235.svg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": "",
+  "rendered": true
+ },
+ {
+  "slug": "pasteur-street",
+  "name": "Pasteur Street Brewing Company",
+  "industry": "restaurant",
+  "tried": [
+   "pasteurstreet.com: 200"
+  ],
+  "domain": "pasteurstreet.com",
+  "title": "Pasteur Street Craft Beer | Bia Thủ Công Tiên Phong Tại Việt Nam",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://pasteurstreet.com/wp-content/uploads/pasteurstreet-new-logo.png",
+   "https://pasteurstreet.com/wp-content/uploads/logo-03.jpg",
+   "https://pasteurstreet.com/wp-content/uploads/logo-06.jpg",
+   "https://pasteurstreet.com/wp-content/uploads/logo-12.jpg",
+   "https://pasteurstreet.com/wp-content/uploads/logo-13.jpg",
+   "https://pasteurstreet.com/wp-content/uploads/logo-07.jpg",
+   "https://pasteurstreet.com/wp-content/uploads/logo-09.jpg",
+   "https://pasteurstreet.com/wp-content/uploads/logo-05.jpg"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "pepper-lunch",
+  "name": "Pepper Lunch",
+  "industry": "restaurant",
+  "tried": [
+   "pepperlunch.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "pho-24",
+  "name": "Phở 24",
+  "industry": "restaurant",
+  "tried": [
+   "pho24.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "pho-thin",
+  "name": "Phở Thìn 13 Lò Đúc",
+  "industry": "restaurant",
+  "tried": [],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "도메인 후보 없음"
+ },
+ {
+  "slug": "pizza-4p-s",
+  "name": "Pizza 4P's",
+  "industry": "restaurant",
+  "tried": [
+   "pizza4ps.com: 200"
+  ],
+  "domain": "pizza4ps.com",
+  "title": "Pizza 4P&#039;s | Delivering Wow, Sharing Happiness",
+  "nameMatch": true,
+  "locator": "https://pizza4ps.com/vn/location/",
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://pizza4ps.com/wp-content/themes/pizza4ps/assets/images/meta/favicon.png?timestamp=1796169555",
+   "https://pizza4ps.com/wp-content/themes/pizza4ps/assets/images/meta/og.png?timestamp=1796169555"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "quan-an-ngon",
+  "name": "Quán Ăn Ngon",
+  "industry": "restaurant",
+  "tried": [
+   "quananngon.com.vn: UND_ERR_CONNECT_TIMEOUT"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "quan-bui",
+  "name": "Quán Bụi",
+  "industry": "restaurant",
+  "tried": [
+   "quanbui.com.vn: ENOTFOUND",
+   "quanbui.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "seoul-garden",
+  "name": "Seoul Garden",
+  "industry": "restaurant",
+  "tried": [
+   "seoulgarden.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "sumo-bbq",
+  "name": "Sumo BBQ",
+  "industry": "restaurant",
+  "tried": [
+   "sumobbq.com.vn: 526"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "sushi-tei",
+  "name": "Sushi Tei Vietnam",
+  "industry": "restaurant",
+  "tried": [
+   "sushitei.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "tasaki-bbq",
+  "name": "Tasaki BBQ",
+  "industry": "restaurant",
+  "tried": [
+   "tasaki.vn: 200"
+  ],
+  "domain": "tasaki.vn",
+  "title": "Tasaki - Nhà Hàng Thịt Nướng Nhật Bản",
+  "nameMatch": true,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [
+   "https://tasaki.vn/wp-content/uploads/2020/07/Logo-Tasaki.png",
+   "https://tasaki.vn/wp-content/uploads/2020/07/cropped-Logo-Tasaki-Square-2-32x32.png",
+   "https://tasaki.vn/wp-content/uploads/2020/07/cropped-Logo-Tasaki-Square-2-192x192.png",
+   "https://tasaki.vn/wp-content/uploads/2020/07/cropped-Logo-Tasaki-Square-2-180x180.png"
+  ],
+  "result": "공식 확인·지점 목록 미확인",
+  "note": ""
+ },
+ {
+  "slug": "vuvuzela",
+  "name": "Vuvuzela (Golden Gate)",
+  "industry": "restaurant",
+  "tried": [],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "도메인 후보 없음"
+ },
+ {
+  "slug": "wrap-roll",
+  "name": "Wrap & Roll",
+  "industry": "restaurant",
+  "tried": [
+   "wrapandroll.com.vn: ENOTFOUND"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ },
+ {
+  "slug": "yoshinoya",
+  "name": "Yoshinoya Vietnam",
+  "industry": "restaurant",
+  "tried": [
+   "yoshinoya.com.vn: ERR_TLS_CERT_ALTNAME_INVALID"
+  ],
+  "domain": null,
+  "title": null,
+  "nameMatch": false,
+  "locator": null,
+  "addresses": 0,
+  "samples": [],
+  "logos": [],
+  "result": "미확인",
+  "note": "모든 도메인 후보 접속 실패"
+ }
+]

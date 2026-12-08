@@ -1,0 +1,42 @@
+{
+ "crystal-jade": {
+  "sourceUrl": "https://crystaljade.com.vn/images/logo/crystal-jade.svg",
+  "sha256": "888c55aac0bc47c8ba3b960dbe2c6473fc5c1da8ed40a6a5303af3c004f43994",
+  "color": "#f548f3"
+ },
+ "daruma-sushi": {
+  "sourceUrl": "https://daruma.com.vn/images/brand_logo/white/hotpot_ashima.svg",
+  "sha256": "0aff3b51a155bfd0f2fc5f0715feb9884c671e486768caa54d4f35198a17c43c",
+  "color": "#b51321"
+ },
+ "king-bbq": {
+  "sourceUrl": "https://kingbbq.vn/wp-content/uploads/2022/05/logo.png",
+  "sha256": "9460220cbe80de9939c6f036774b8a077975580da49f8070b1571283a2bbf50b",
+  "color": "#ed1d25"
+ },
+ "manwah": {
+  "sourceUrl": "https://manwah.com.vn/images/logo/manwah.svg",
+  "sha256": "3b2e08d14bb0ff53af86de9d30001d7d17fd08288bb61615c0d1f79292a2019e",
+  "color": "#f3c4d1"
+ },
+ "mi-cay-sasin": {
+  "sourceUrl": "https://sasin.vn/assets/icons/group-4235.svg",
+  "sha256": "531aebe6b988cb2bcce77f217286657b40d5708681c4b365b1936b26dff4e79d",
+  "color": "#14a211"
+ },
+ "pasteur-street": {
+  "sourceUrl": "https://pasteurstreet.com/wp-content/uploads/pasteurstreet-new-logo.png",
+  "sha256": "d2dfb8389f3f70e09519604b5b924bd19775177c058fc72f80a6f6d1f33bbd8d",
+  "color": "#e5c17c"
+ },
+ "pizza-4p-s": {
+  "sourceUrl": "https://pizza4ps.com/wp-content/themes/pizza4ps/assets/images/meta/favicon.png?timestamp=1796169555",
+  "sha256": "c78b1db40b67837617e3169871dd9f4ccb48bb84b0883238554cf8bef0812fec",
+  "color": "#283253"
+ },
+ "tasaki-bbq": {
+  "sourceUrl": "https://tasaki.vn/wp-content/uploads/2020/07/Logo-Tasaki.png",
+  "sha256": "00a4d9acd3b7e0745e4342abf1ccdecb8c2460bed3af87c0e80b87e619899736",
+  "color": "#db2626"
+ }
+}
