@@ -42,7 +42,7 @@ export function photoKind(category: string | null | undefined, subcategory?: str
   // 맞는 낱말이 없으면 예전 판매 사진(진열대). 약국은 쓸 만한 사진이 없어 아직 없음.
   if (category === 'quan_ly_ban_hang') {
     // 가게 종류는 회사 이름·제목(head)에서만 본다(대표 2026-12-08: 본문 우대 문구 "cửa hàng điện máy / di động"가 근무 매장으로 읽힘, #7513). 모르면 일반 판매 사진.
-    const kind = shopKindOf(head || text)
+    const kind = shopKindOf(head)
     if (kind && SHOP_PHOTOS.has(kind)) return kind
   }
   return null
@@ -94,7 +94,7 @@ export function photoEnvironment(text: string | null | undefined, head?: string 
   if (factory?.[0] === '07-dientu') return 'nha_may_dien_tu'
   if (factory?.[0] === '07-nhua-ep') return 'nha_may_nhua'
   if (mentionsIndustrialPark(t) || factory || FACTORY_WORDS.test(head ?? '')) return 'nha_may'
-  const shop = shopKindOf(head || t) // 가게 종류는 회사 이름·제목만(본문 우대 문구에 끌리지 않게, 대표 2026-12-08)
+  const shop = shopKindOf(head) // 가게 종류는 회사 이름·제목만(본문 우대 문구에 끌리지 않게, 대표 2026-12-08)
   if (shop && SHOP_PHOTOS.has(shop)) return shop as PhotoEnv
   if (WAREHOUSE_WORDS.test(t)) return 'kho_hang'
   if (HOTEL_WORDS.test(t)) return 'khach_san'
