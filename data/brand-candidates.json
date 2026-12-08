@@ -5526,6 +5526,29 @@
    "domainCandidates": [
     "brodard.com"
    ]
+  },
+  {
+   "slug": "vinamilk",
+   "name": "Vinamilk (Giấc Mơ Sữa Việt)",
+   "industry": "retail",
+   "category": "retail",
+   "aliases": [
+    "Vinamilk",
+    "Giấc Mơ Sữa Việt",
+    "Giac Mo Sua Viet"
+   ],
+   "priority": "P1",
+   "status": "candidate",
+   "domainCandidates": [
+    "vinamilk.com.vn",
+    "giacmosuaviet.com.vn",
+    "giacmosuaviet.vn"
+   ],
+   "locatorUrls": [
+    "https://www.vinamilk.com.vn/he-thong-cua-hang",
+    "https://www.vinamilk.com.vn/vi/he-thong-cua-hang",
+    "https://giacmosuaviet.com.vn/he-thong-cua-hang"
+   ]
   }
  ]
 }
