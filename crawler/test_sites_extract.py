@@ -129,3 +129,9 @@ print("sites_extract: Vieclam.net 박닌 목록·budget 시험 통과")
 _src = open(x.__file__, encoding="utf-8").read()
 assert "[u for u in listed if u not in urls] + [u for u in listed if u in urls]" in _src
 print("sites_extract: 지역 목록 공고 우선 시험 통과")
+# 2026-12-08: Muaban 연락처 진단(reveal) — 저장해 둔 세션을 localStorage로 넣는 스크립트(값 형식 검사, 잘못되면 빈 글자)
+assert x.session_init_script("") == "" and x.session_init_script("not json") == "" and x.session_init_script('{"a":"b"}') == ""
+_s = x.session_init_script('{"tokens":"{\\"1\\":\\"abc\\"}","token":"zzz","extra":"no"}')
+assert "localStorage.setItem(\"tokens\"" in _s and "localStorage.setItem(\"token\"" in _s and "extra" not in _s
+assert x.REVEAL_BUTTON.search("Hiện số") and x.PHONE_SHOWN.findall("Liên hệ: 0848.818.867") == ["0848.818.867"]
+print("sites_extract: Muaban reveal 진단 세션 주입·버튼·번호 형식 시험 통과")
