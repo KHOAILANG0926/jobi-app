@@ -10,6 +10,20 @@ def page(obj):
 
 
 class MuabanProbeTest(unittest.TestCase):
+    def test_cookie_header_only_when_secret_set(self):
+        import os
+        old = os.environ.pop("MUABAN_COOKIE", None)
+        try:
+            self.assertNotIn("Cookie", p.request_headers())
+            os.environ["MUABAN_COOKIE"] = "a=b; c=d"
+            self.assertEqual(p.request_headers()["Cookie"], "a=b; c=d")
+            os.environ["MUABAN_COOKIE"] = "a=b\nX-Evil: 1"
+            self.assertNotIn("Cookie", p.request_headers())
+        finally:
+            os.environ.pop("MUABAN_COOKIE", None)
+            if old is not None:
+                os.environ["MUABAN_COOKIE"] = old
+
     def test_block_detection(self):
         self.assertTrue(p.is_blocked(403, ""))
         self.assertTrue(p.is_blocked(429, ""))

@@ -60,6 +60,7 @@ jobs:
         env:
           PROBE_SOURCE: ${{ inputs.source }}
           PROBE_URLS: ${{ inputs.urls }}
+          MUABAN_COOKIE: ${{ secrets.MUABAN_COOKIE }}  # 대표가 직접 로그인해 저장한 세션(없으면 로그인 없는 읽기). 코드는 값을 출력하지 않음
           PAYLOAD_OUT: ${{ github.workspace }}/ingest_payload.json  # sites "extract payload <주소>"만 이 파일을 씀(등록 입구 값 1건)
         run: python3 -u "${PROBE_SOURCE}_probe.py"
       - name: 단건 등록 입구 값 보관(payload 실행만, 저장은 아래 save 잡)

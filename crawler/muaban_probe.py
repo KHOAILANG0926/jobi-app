@@ -10,6 +10,7 @@ Muaban(muaban.net) 박닌 공고 읽기 시험 — DB 저장 없음(이슈 #1140
 """
 
 import json
+import os
 import random
 import re
 import sys
@@ -25,8 +26,18 @@ PHONE = re.compile(r"0\d{9,10}")
 DETAIL_LINK = re.compile(r'href="(/[a-z0-9\-/]*viec-lam[a-z0-9\-/]*-id\d+)"', re.I)
 
 
+def request_headers() -> dict:
+    """요청 머리글. 대표(Lee)가 직접 로그인해 저장한 세션 쿠키(MUABAN_COOKIE, GitHub Secrets)가 있으면 붙인다 —
+    코드는 로그인하지 않고(캡차 우회 금지) 쿠키 값도 출력하지 않는다. 없으면 로그인 없는 읽기 그대로."""
+    h = {"User-Agent": UA, "Accept-Language": "vi-VN,vi;q=0.9"}
+    cookie = os.environ.get("MUABAN_COOKIE", "").strip()
+    if cookie and "\n" not in cookie and "\r" not in cookie:
+        h["Cookie"] = cookie
+    return h
+
+
 def get(url: str) -> tuple[int, str]:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "vi-VN,vi;q=0.9"})
+    req = urllib.request.Request(url, headers=request_headers())
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status, r.read().decode("utf-8", "replace")
