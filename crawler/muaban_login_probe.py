@@ -6,9 +6,12 @@ Muaban(muaban.net) 로그인 화면 읽기 시험 — 로그인하지 않음, �
 출력은 입력칸 이름·종류와 낱말 유무뿐(값 없음).
 """
 
+import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.request
 
 import muaban_probe as mp
 
@@ -44,6 +47,55 @@ SCRIPT = re.compile(r'<script[^>]+src="([^"]+\.js[^"]*)"', re.I)
 API = re.compile(r'["\'`]((?:https?:)?//[a-z0-9.\-]*muaban[a-z0-9.\-]*)?(/[a-z0-9_\-/.]*(?:login|signin|auth|token|session|2fa)[a-z0-9_\-/.]*)["\'`]', re.I)
 
 
+HOST = re.compile(r'https://[a-z0-9.\-]*muaban[a-z0-9.\-]*', re.I)
+
+
+def api_hosts(js: str) -> list:
+    """스크립트 속 muaban 주소 호스트(로그인 요청을 받는 서버 후보)."""
+    seen: list = []
+    for h in HOST.findall(js):
+        h = h.rstrip("/.")
+        if h not in seen and "static" not in h and "cdn" not in h and "image" not in h:
+            seen.append(h)
+    return seen[:12]
+
+
+def safe_text(v, n=160) -> str:
+    return re.sub(r"\d{6,}", "***", str(v))[:n]
+
+
+def try_login(host: str) -> None:
+    """계정 값이 이 실행에 들어왔을 때만 로그인 요청 1번. 응답은 상태·칸 이름·오류 글자만 본다(번호·토큰 값 출력 없음)."""
+    phone = os.environ.get("MUABAN_PHONE", "").strip()
+    pw = os.environ.get("MUABAN_PASSWORD", "").strip()
+    if not (phone and pw):
+        print("  로그인 시도 안 함: 계정 값 없음")
+        return
+    body = json.dumps({"phone": phone, "password": pw}).encode()
+    req = urllib.request.Request(
+        host + "/v1/users/login", data=body, method="POST",
+        headers={"User-Agent": mp.UA, "Content-Type": "application/json", "Accept": "application/json", "Origin": BASE, "Referer": BASE + "/account/login"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            st, txt = r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        st, txt = e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:  # noqa: BLE001 — 시험: 원인만 출력
+        print("  로그인 요청 오류:", type(e).__name__, safe_text(e))
+        return
+    try:
+        j = json.loads(txt)
+    except ValueError:
+        print("  로그인 응답 상태", st, "JSON 아님:", safe_text(txt))
+        return
+    data = j.get("data") if isinstance(j, dict) else None
+    print("  로그인 응답 상태", st, "| 최상위 칸", sorted(j.keys())[:10] if isinstance(j, dict) else type(j).__name__,
+          "| data 칸", sorted(data.keys())[:12] if isinstance(data, dict) else type(data).__name__,
+          "| 토큰 칸", any("token" in str(k).lower() for k in (data or {}))if isinstance(data, dict) else False,
+          "| 메시지", safe_text(j.get("message") or j.get("error") or ""))
+
+
 def login_snippets(js: str) -> list:
     """로그인 요청 코드 주변 글자(요청에 어떤 칸을 보내는지)만 잘라 본다. 값 없음 — 화면 코드 자체."""
     out = []
@@ -57,6 +109,7 @@ def login_snippets(js: str) -> list:
 def api_paths(html: str) -> list:
     """로그인 화면이 부르는 스크립트에서 로그인 요청 주소 후보만 뽑는다(요청 몇 번, 값 없음)."""
     found: list = []
+    hosts: list = []
     scripts = [u if u.startswith("http") else BASE + u for u in SCRIPT.findall(html)]
     pages = [u for u in scripts if re.search(r"account|login|auth|_app|main", u, re.I)][:6]
     for u in pages:
@@ -64,12 +117,16 @@ def api_paths(html: str) -> list:
         st, js = mp.get(u)
         if st != 200:
             continue
-        for sn in login_snippets(js):
-            print("  로그인 요청 코드:", sn)
+        hosts.extend(h for h in api_hosts(js) if h not in hosts)
         for host, path in API.findall(js):
             c = (host + path)[:100]
             if c not in found and not re.search(r"\.(js|css|png|svg)$", c):
                 found.append(c)
+    print("  요청 서버 후보:", hosts or "없음")
+    for h in hosts:
+        if re.search(r"api", h, re.I):
+            try_login(h)
+            break
     return found[:25]
 
 
