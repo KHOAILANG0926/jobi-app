@@ -22,7 +22,7 @@ export function ApplyUnavailableNotice({ job, onShowDescription }: {
           <div className="apply-unavailable__contacts">
             {phone && (
               <a href={`tel:${phone.replace(/\s/g, '')}`} className="apply-unavailable__contact">
-                <Phone size={15} strokeWidth={1.8} /> {phone}
+                <Phone size={15} strokeWidth={1.8} /> Gọi
               </a>
             )}
             {zalo && (

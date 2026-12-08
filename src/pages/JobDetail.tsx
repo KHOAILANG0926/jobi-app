@@ -619,7 +619,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
         {hasContact && (
           <div className="jd2-aside-contact">
             {contact.phone && (
-              <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="jd2-aside-contact__call" title={`Gọi ${contact.phone}`} aria-label={`Gọi ${contact.phone}`}>
+              <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="jd2-aside-contact__call" title="Gọi nhà tuyển dụng" aria-label="Gọi nhà tuyển dụng">
                 <Phone size={17} strokeWidth={2} />
                 <span className="jd2-contact-action-label">Gọi</span>
               </a>
@@ -991,7 +991,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                   )}
                   {directionsPlan.tier === 'call' && (
                     <div className="jd2-map-links">
-                      <a className="jd2-map-dir" href={directionsPlan.href}>{directionsPlan.label} ({directionsPlan.phone})</a>
+                      <a className="jd2-map-dir" href={directionsPlan.href}>{directionsPlan.label}</a>
                       <p className="jd2-map-dir-note">Chưa có tọa độ đã xác minh — hãy gọi nhà tuyển dụng để hỏi đường.</p>
                     </div>
                   )}
@@ -1022,7 +1022,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                     pill={richPill(detail.sections.find((sec) => sec.key === '04')?.lines ?? [], salaryAmounts(job.salary), salaryAmounts)}
                     sections={descriptionSections.map((sec) => ({ ...sec, lines: [...(conditionExtras[sec.key]?.map((e) => `${e.label}: ${e.text}`) ?? []), ...sec.lines] }))}
                     benefits={benefitIcons.filter((b) => b.active).map((b) => ({ key: b.key, label: b.label }))}
-                    insurance={insuranceTags(albamonLines.insurance)} phone={contact.phone} />
+                    insurance={insuranceTags(albamonLines.insurance)} />
                 ) : descriptionSections.map((section) => (
                   <section key={section.key} id={`jd2-detail-${section.key}`} className="jd2-detail-section">
                     <h3 className="jd2-detail-section__title">{section.label}</h3>
