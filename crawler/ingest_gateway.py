@@ -250,11 +250,48 @@ TECH_FAILURE_LIMIT = 3
 REVIEW_RECHECK: dict = {}  # 출처 이름("facebook" 등, 공고 글머리 [source:이름]) → 함수(payload) → (payload, 아직 보류 사유 | None, 명백한 부적합 여부)
 
 
-def _place_words(text: str) -> list[str]:
-    """주소 낱말(성조·đ 없이 소문자, 글자·숫자만) — addressReader.placeKey와 같은 정규화."""
+_UNIT_TONED = {"huyện": "huyen", "xã": "xa", "phường": "phuong", "quận": "quan", "tỉnh": "tinh"}
+_UNIT_ASCII = {"huyen": "huyen", "xa": "xa", "phuong": "phuong", "quan": "quan", "tinh": "tinh"}
+_UNIT_ABBR = {"tp": "thanh pho", "tx": "thi xa"}
+_UNIT_DOTTED = {"p": "phuong", "q": "quan", "h": "huyen", "x": "xa", "t": "tinh"}
+_NOT_ABBR_AFTER = {"lo", "so", "block", "nha", "toa", "tang", "to"}
+_UNIT_PAIRS = {"thị xã": "thi xa", "thị trấn": "thi tran", "thành phố": "thanh pho", "thi xa": "thi xa", "thi tran": "thi tran", "thanh pho": "thanh pho"}
+
+
+def _fold(text: str) -> str:
     folded = unicodedata.normalize("NFD", str(text or "")).replace("đ", "d").replace("Đ", "D")
     folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn").lower()
-    return re.sub(r"[^a-z0-9]+", " ", folded).split()
+    return re.sub(r"[^a-z0-9]+", " ", folded).strip()
+
+
+def _place_words(text: str) -> list[str]:
+    """주소 낱말 — src/lib/addressReader.placeWords와 같은 규칙(같은 사례표 addressSamePlace.cases.json으로 대조): 표기 변형(성조·대소문자·기호·이모지, 행정단위 낱말·약칭)은
+    같게 보고, 지역·번지·lô·공단 이름·번호는 남긴다. 행정단위 낱말은 뒤에 이름이 올 때만 빼고 번호가 오면("Quận 1") 남긴다. 저장하는 원문 주소는 바꾸지 않는다."""
+    low = unicodedata.normalize("NFC", str(text or "")).lower()
+    plain = all(ord(ch) < 128 for ch in low)
+    toks = [(m.group(1), m.group(2) == ".", _fold(m.group(1))) for m in re.finditer(r"([^\W_]+)(\.?)", low)]
+    toks = [t for t in toks if t[2]]
+    out: list[str] = []
+    i = 0
+    while i < len(toks):
+        w, dot, f = toks[i]
+        nx = toks[i + 1] if i + 1 < len(toks) else None
+        nn = toks[i + 2] if i + 2 < len(toks) else None
+        pair = _UNIT_PAIRS.get(f"{w} {nx[0]}") if nx else None
+        if pair and (plain or not all(ord(ch) < 128 for ch in w + nx[0])) and nn and not nn[2][:1].isdigit():
+            i += 2
+            continue
+        unit = _UNIT_TONED.get(w) or (_UNIT_ASCII.get(w) if plain else None) or _UNIT_ABBR.get(w)
+        if not unit and dot and len(w) == 1 and (i == 0 or toks[i - 1][2] not in _NOT_ABBR_AFTER):
+            unit = _UNIT_DOTTED.get(w)
+        if unit and nx:
+            if nx[2][:1].isdigit():
+                out.extend(unit.split())
+            i += 1
+            continue
+        out.append(f)
+        i += 1
+    return out
 
 
 def _covers_place(long: str, short: str) -> bool:
@@ -270,6 +307,11 @@ def _covers_place(long: str, short: str) -> bool:
         else:
             extra.append(w)
     return i == len(sw) and (not any(re.search(r"\d", w) for w in sw) or not any(re.search(r"\d", w) for w in extra))
+
+
+def same_place(a: str, b: str) -> bool:
+    """두 주소 글자가 같은 곳인가(addressReader.samePlace와 같은 사례표로 대조)."""
+    return _covers_place(a, b) or _covers_place(b, a)
 
 
 def with_read_addresses(rows: object, read: object) -> object:
