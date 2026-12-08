@@ -30,7 +30,8 @@ def keys_of(txt: str):
 
 
 def mask_digits(t: str) -> list:
-    return [f"…{re.sub(r'\D', '', m)[-3:]}" for m in re.findall(r"0\d[\d .]{8,11}", t)][:3]
+    last3 = [re.sub(r"\D", "", m)[-3:] for m in re.findall(r"0\d[\d .]{8,11}", t)]
+    return ["…" + x for x in last3][:3]
 
 
 async def main() -> int:
