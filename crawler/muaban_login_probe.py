@@ -6,6 +6,7 @@ Muaban(muaban.net) 로그인 화면 읽기 시험 — 로그인하지 않음, �
 출력은 입력칸 이름·종류와 낱말 유무뿐(값 없음).
 """
 
+import os
 import re
 import sys
 
@@ -39,7 +40,31 @@ def summarize(html: str) -> dict:
     }
 
 
+SCRIPT = re.compile(r'<script[^>]+src="([^"]+\.js[^"]*)"', re.I)
+API = re.compile(r'["\'`]((?:https?:)?//[a-z0-9.\-]*muaban[a-z0-9.\-]*)?(/[a-z0-9_\-/.]*(?:login|signin|auth|token|session|2fa)[a-z0-9_\-/.]*)["\'`]', re.I)
+
+
+def api_paths(html: str) -> list:
+    """로그인 화면이 부르는 스크립트에서 로그인 요청 주소 후보만 뽑는다(요청 몇 번, 값 없음)."""
+    found: list = []
+    scripts = [u if u.startswith("http") else BASE + u for u in SCRIPT.findall(html)]
+    pages = [u for u in scripts if re.search(r"account|login|auth|_app|main", u, re.I)][:6]
+    for u in pages:
+        mp.pause()
+        st, js = mp.get(u)
+        if st != 200:
+            continue
+        for host, path in API.findall(js):
+            c = (host + path)[:100]
+            if c not in found and not re.search(r"\.(js|css|png|svg)$", c):
+                found.append(c)
+    return found[:25]
+
+
 def main() -> int:
+    # 계정 값은 쓰지도 출력하지도 않는다 — 이 실행에 들어왔는지(있음/없음)만 본다.
+    have = {k: bool(os.environ.get(k, "").strip()) for k in ("MUABAN_PHONE", "MUABAN_PASSWORD")}
+    print("== 0) Secrets 전달 확인:", {k: ("있음" if v else "없음") for k, v in have.items()})
     print("== 1) 첫 화면", BASE)
     st, home = mp.get(BASE + "/")
     print("  상태", st, "크기", len(home))
@@ -69,6 +94,10 @@ def main() -> int:
         print("  __NEXT_DATA__", "있음" if r["has_next_data"] else "없음", "| 입력칸", r["inputs"])
         print("  낱말:", r["words"] or "없음")
         found = found or bool(r["inputs"])
+        if "account/login" in url:
+            f = re.search(r"<form\b([^>]*)>", html, re.I)
+            print("  form 속성:", f.group(1)[:200] if f else "없음")
+            print("  로그인 요청 주소 후보:", api_paths(html) or "없음")
     print("== 결과:", "로그인 입력칸 읽음" if found else "입력칸 못 찾음(스크립트로 그리는 화면일 수 있음 — 브라우저 시험 필요)")
     return 0
 

@@ -60,6 +60,8 @@ jobs:
         env:
           PROBE_SOURCE: ${{ inputs.source }}
           PROBE_URLS: ${{ inputs.urls }}
+          MUABAN_PHONE: ${{ inputs.source == 'muaban_login' && secrets.MUABAN_PHONE || '' }}  # muaban_login 시험만(값은 쓰지 않고 있음/없음만 확인)
+          MUABAN_PASSWORD: ${{ inputs.source == 'muaban_login' && secrets.MUABAN_PASSWORD || '' }}
           PAYLOAD_OUT: ${{ github.workspace }}/ingest_payload.json  # sites "extract payload <주소>"만 이 파일을 씀(등록 입구 값 1건)
         run: python3 -u "${PROBE_SOURCE}_probe.py"
       - name: 단건 등록 입구 값 보관(payload 실행만, 저장은 아래 save 잡)
