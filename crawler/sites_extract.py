@@ -556,8 +556,74 @@ def audit(urls: list[str]) -> int:
 
 SITES_SHARE = 10  # 정기 운영 때 새 수집원 묶음의 하루 몫(전체 20건 중) — vieclam24h가 나머지. 대표 결정으로 바꿈(#1173)
 
+REVEAL_BUTTON = re.compile(r"hiện số|hiện sđt|bấm để hiện", re.I)
+PHONE_SHOWN = re.compile(r"0\d[\d. ]{8,12}\d")
+
+
+def session_init_script(secret: str) -> str:
+    """대표(Lee)가 자기 브라우저에서 로그인해 저장한 세션(MUABAN_SESSION = {"tokens": 글자, "token": 글자} JSON)을 페이지 스크립트가 돌기 전에
+    localStorage에 넣는 스크립트. 로그인·캡차는 사람이 한 것이고 코드는 그 세션을 읽기만 한다. 값은 출력하지 않는다. 형식이 틀리면 ''."""
+    try:
+        d = json.loads(secret)
+    except (TypeError, ValueError):
+        return ""
+    items = {k: d[k] for k in ("tokens", "token") if isinstance(d, dict) and isinstance(d.get(k), str) and d[k]}
+    if not items:
+        return ""
+    return "".join(f"try{{localStorage.setItem({json.dumps(k)},{json.dumps(v)})}}catch(e){{}};" for k, v in items.items())
+
+
+def reveal_probe(url: str) -> int:
+    """Muaban 연락처 자동 확보 가능 여부 1건 진단(저장 없음): 저장해 둔 세션으로 공고 상세를 브라우저로 열어 사이트의 '번호 보기' 버튼을 사람처럼 1번 누르고,
+    번호가 풀리는지(끝 3자리만)·그 요청 결과 상태를 출력한다. 요청 형식(암호화 칸 등)은 사이트 화면 스크립트가 만든다 — 직접 만들지 않는다."""
+    if urllib.parse.urlparse(url).netloc.removeprefix("www.") != "muaban.net":
+        print("::error::muaban.net 공고 주소만")
+        return 1
+    init = session_init_script(os.environ.get("MUABAN_SESSION", ""))
+    print(f"== 세션 값: {'있음' if init else '없음(비로그인으로 시험)'}")
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("::error::playwright 없음")
+        return 1
+    seen: list[str] = []
+    with sync_playwright() as p:
+        try:
+            b = p.chromium.launch()
+        except Exception:  # noqa: BLE001 — 받아 둔 크로미움 사용(run_render와 같음)
+            exe = installed_chromium()
+            if not exe:
+                raise
+            b = p.chromium.launch(executable_path=exe)
+        try:
+            ctx = b.new_context(user_agent=v.UA, locale="vi-VN")
+            if init:
+                ctx.add_init_script(init)
+            pg = ctx.new_page()
+            pg.on("response", lambda r: seen.append(f"{r.request.method} {urllib.parse.urlsplit(r.url).path} {r.status}")
+                  if re.search(r"/phone/|contact-views|check-recruiter", r.url) else None)
+            r = pg.goto(url, wait_until="networkidle", timeout=45000)
+            print(f"== 상세 상태 {r.status if r else 0}")
+            before = PHONE_SHOWN.findall(pg.inner_text("body"))
+            btn = pg.get_by_role("button", name=REVEAL_BUTTON)
+            n = btn.count()
+            print(f"== 번호 보기 버튼 {n}개 · 클릭 전 화면 번호 {len(before)}개")
+            if n:
+                btn.first.click(timeout=10000)
+                pg.wait_for_timeout(3000)
+            after = PHONE_SHOWN.findall(pg.inner_text("body"))
+            print("== 클릭 후 화면 번호(끝 3자리):", ["…" + re.sub(r"\D", "", x)[-3:] for x in after][:3] or "없음")
+            print("== 번호 요청:", seen[:6] or "없음")
+            blocked = v.blocked(r.status if r else 0, pg.content())
+            print("== 판정:", "차단됨(" + str(blocked) + ")" if blocked else ("번호 풀림" if after and not before else "번호 안 풀림 또는 이미 보임"))
+        finally:
+            b.close()
+    return 0
+
 
 def main(raw: str = "") -> int:
+    if raw.strip().startswith("reveal"):
+        return reveal_probe(raw.strip()[6:].strip())
     if raw.strip().startswith("payload"):
         return payload(raw.strip()[7:].strip())
     if raw.strip().startswith("audit"):  # 기존 공고 원문 대조(지정 주소만, 쉼표·공백 구분)

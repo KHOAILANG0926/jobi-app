@@ -49,6 +49,7 @@ jobs:
   probe:
     # 베트남 IP(AZDIGI VPS)에서 실제 수집과 같은 조건으로 확인.
     if: inputs.save_run_id == '' && inputs.archive_run_ids == '' && inputs.admin_check == ''
+    environment: ops-keys  # MUABAN_SESSION은 ops-keys 환경 열쇠(master만) — 비밀값 격리 규칙 R8
     runs-on: [self-hosted, Linux, X64]
     outputs:
       payload: ${{ steps.keep.outputs.artifact-id }}
@@ -60,6 +61,7 @@ jobs:
         env:
           PROBE_SOURCE: ${{ inputs.source }}
           PROBE_URLS: ${{ inputs.urls }}
+          MUABAN_SESSION: ${{ secrets.MUABAN_SESSION }}  # 대표가 자기 브라우저에서 로그인해 저장한 세션(없으면 비로그인). 'extract reveal <muaban 공고 주소>' 진단만 읽고 값은 출력하지 않음
           PAYLOAD_OUT: ${{ github.workspace }}/ingest_payload.json  # sites "extract payload <주소>"만 이 파일을 씀(등록 입구 값 1건)
         run: python3 -u "${PROBE_SOURCE}_probe.py"
       - name: 단건 등록 입구 값 보관(payload 실행만, 저장은 아래 save 잡)
