@@ -1449,8 +1449,94 @@ def run_location_stage2():
     print("2단계 주소 판독·위치 검색: 원문 1회 다시 판독·새 근거 있을 때만 재검색·제외 기록·기술 장애 상한·본문 근무지 줄 통과")
 
 
+def run_muaban_workplaces():
+    """2026-12-09 #1421 후속 — 실제 Muaban 원문(src/lib/addressWorkplaces.cases.json, TS 시험과 같은 사례표)으로 수집 → 주소 전달 → 지점 분리 → 등록·제외 → 재처리.
+    기대값은 원문과 확정 규정(지점별 독립 공고·찾은 지점만 등록·제외 기록 보존)에서 정한다. 위치 확인 서버는 가짜(사례표의 근무지 목록을 그대로 돌려줌)."""
+    import json as _json, pathlib as _pl
+    cases = _json.loads((_pl.Path(__file__).resolve().parent.parent / "src" / "lib" / "addressWorkplaces.cases.json").read_text(encoding="utf-8"))
+    case = next(x for x in cases if "jollibee" in x["name"])
+    wanted = case["workplaces"]
+    assert len(wanted) == 4, "원문의 4개 매장 모두가 기대값"
+    saved = g.PRECHECK
+
+    def job_of(extra=None):
+        return {"employer_phone": TEST_PHONE, "title": case["title"], "company": case["company"], "location": case["location"], "source": "muaban",
+                "source_id": case["source_id"], "source_url": f"https://example.invalid/muaban/{case['source_id']}", "source_text": case["source_text"],
+                "work_locations": [{"raw_address": case["site_address"]}], "_company_from_text": not case["company"], **(extra or {})}
+    try:
+        # ① 수집기 → 서버로 가는 입력: 사이트 지역 칸(근무지 줄)과 원문 전체가 그대로 간다(서버가 둘 다 읽는다)
+        sent = []
+
+        def server(found, overflow=None):
+            def pre(j):
+                sent.append(g.precheck_input(j))
+                return {"findable": True, "location": found[0], "stores": list(found), **({"overflow": overflow} if overflow else {})}
+            return pre
+        # ② 4곳 모두 찾음 → 지점별 독립 공고 4개, 각 공고의 근무지 줄은 그 지점 하나, 원문은 지점마다 그대로
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = server(wanted)
+        c = HoldClient()
+        assert g.ingest_job(c, job_of()) > 0
+        assert sent[0]["addresses"] == [case["site_address"]] and sent[0]["source_text"] == case["source_text"], "사이트 칸과 원문이 서버로 그대로 간다"
+        assert len(c.calls) == 4, [x[1]["p"].get("branch_location") for x in c.calls]
+        assert [x[1]["p"]["work_locations"] for x in c.calls] == [[{"raw_address": w}] for w in wanted], c.calls
+        assert [x[1]["p"]["branch_location"] for x in c.calls] == wanted and all(x[1]["p"]["source_text"] == case["source_text"] for x in c.calls)
+        # ③ 쇼핑몰 지점만 못 찾음(서버가 찾은 3곳만 돌려줌) → 못 찾은 지점은 넣지 않는다(지도 위치 절대 원칙)
+        found3 = [w for w in wanted if "Trung tâm" not in w]
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = server(found3)
+        c = HoldClient()
+        assert g.ingest_job(c, job_of()) > 0 and [x[1]["p"]["branch_location"] for x in c.calls] == found3
+        # ④ 한 곳만 찾음 → 사이트 지역 칸 줄이 근무지로 남지 않고 찾은 지점이 근무지(공고 1개)
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = server([wanted[2]])
+        c = HoldClient()
+        assert g.ingest_job(c, job_of()) > 0 and len(c.calls) == 1
+        assert c.calls[0][1]["p"]["work_locations"] == [{"raw_address": wanted[2]}] and c.calls[0][1]["p"]["location"] == wanted[2], c.calls
+        # ⑤ 상한 초과(판정하지 않은 근무지)는 조용히 사라지지 않고 원본 이력에 남는다
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = server(wanted, overflow=["99 Lý Thường Kiệt, P. Kinh Bắc"])
+        c = HoldClient()
+        assert g.ingest_job(c, job_of()) > 0
+        history = [h for r in c.sources.values() for h in (r.get("meta") or {}).get("history", [])]
+        assert any(h.get("outcome") == "stores_over_limit" and "99 Lý Thường Kiệt" in str(h.get("skipped")) for h in history), history
+        # ⑥ 재처리: 먼저 제외(rejected)된 같은 글을 고친 뒤 다시 처리해도 이미 본 글 기록(보류함 줄)에 막히지 않고, 중복 없이 지점별로 등록된다
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = lambda j: {"findable": False, "reason": "not_found", "company": "JOLLIBEE"}
+        c = HoldClient()
+        try:
+            g.ingest_job(c, job_of())
+            raise AssertionError("못 찾으면 제외")
+        except g.LocationNotFound:
+            pass
+        assert c.calls == [] and any(r["meta"]["status"] == "rejected" for r in c.rows.values()), "제외 줄은 남는다(지우지 않음)"
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = server(wanted)
+        assert g.ingest_job(c, job_of()) > 0 and len(c.calls) == 4, "제외 기록이 같은 글의 재처리를 막지 않음"
+        assert len({x[1]["p"]["branch_location"] for x in c.calls}) == 4, "지점이 서로 다른 공고(중복 없음)"
+        # ⑦ 보류함에 사이트 지역 칸 줄로 저장된 기존 보류 공고의 재확인: 근무지 누락 없이 지점별로 등록
+        g._HOLDS_RETRIED = False
+        c = HoldClient()
+        held = job_of()
+        c.rows[g._hold_name(held)] = {"name": g._hold_name(held), "payload": held, "meta": {"status": "held", "reason": "google_quota", "held_at": g._now(), "attempts": 0, "next_at": "2000-01-01T00:00:00+00:00"}}
+        g.PRECHECK = server(wanted)
+        out = g.retry_held_once(c)
+        assert out and out["registered"] == 1 and [x[1]["p"]["branch_location"] for x in c.calls] == wanted, (out, c.calls)
+        # ⑧ 사이트 칸이 이미 여러 줄인 기존 다중 근무지 공고는 나누지 않는다(한 공고에 지점 행을 새로 묶거나 늘리지 않음 — 전환은 별도 작업)
+        g._HOLDS_RETRIED = False
+        g.PRECHECK = lambda j: {"findable": True, "location": "Bắc Ninh"}
+        c = HoldClient()
+        multi = job_of({"work_locations": [{"raw_address": "1 A, Bắc Ninh"}, {"raw_address": "2 B, Bắc Ninh"}]})
+        assert g.ingest_job(c, multi) > 0 and len(c.calls) == 1 and len(c.calls[0][1]["p"]["work_locations"]) == 2
+    finally:
+        g.PRECHECK = saved
+        g._HOLDS_RETRIED = False
+    print("2026-12-09 근무지 연결: 실제 Muaban 원문 — 4곳 지점 등록·일부만 찾음·한 곳만 찾음·상한 초과 기록·제외 뒤 재처리·보류 줄 재확인·다중 근무지 유지 통과")
+
+
 if __name__ == "__main__":
     run_branch_failure_isolated()
+    run_muaban_workplaces()
     run()
     run_hold()
     run_poster_hold()

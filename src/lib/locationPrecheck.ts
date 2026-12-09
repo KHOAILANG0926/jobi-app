@@ -3,7 +3,7 @@
 // 동·거리·공단 중심·성 대략 위치만 나오면 "못 찾음" → 수집하지 않는다.
 import { companyCore } from './jobIdentity'
 import type { LocationDecision, ResolverJob } from './autoLocationResolver'
-import { readLocationText, readLocationTexts, readSiteAddresses } from './addressReader'
+import { hasProvince, readLocationText, readLocationTexts, readSiteAddresses, readWorkplaces } from './addressReader'
 import { readCompany, isPersonName, type CompanyRead } from './companyReader'
 
 // source_text: 원문 전체. 주소는 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07). 주소 칸(addresses)이 있어도 본문 근무지 이름표 줄이
@@ -62,16 +62,31 @@ function addressSource(input: PrecheckInput): string {
   return [source, poster].filter((x) => x.trim()).join('\n')
 }
 
-/** 수집기가 보낸 원문(회사·지역·근무지 주소)을 위치 찾기 입력으로. 잘못된 입력은 null. */
+/** 수집기가 보낸 원문(회사·지역·근무지 주소)을 위치 찾기 입력으로. 잘못된 입력은 null.
+ *  근무지 대상 = 사이트 칸·글 머리·본문의 주소를 모두 읽어 정리한 목록(addressReader.readWorkplaces 한 곳, 2026-12-09 #1421 후속) — 사이트 칸이 있다고 본문의 다른 근무지를 건너뛰지 않는다. */
 export function precheckJob(input: PrecheckInput): ResolverJob | null {
   const company = precheckCompany(input).name
-  const addresses = precheckSiteAddresses(input)
-  const location = precheckLocationText(input, addresses.length > 0)
+  const hasSite = precheckSiteAddresses(input).length > 0
+  const { addresses } = precheckWorkplaces(input)
+  const region = typeof input?.location === 'string' ? input.location.trim() : ''
+  // 위치 글자: 사이트 칸이 있으면 수집 그룹 지역(기존 그대로, 근무지 주소는 대상 목록이 따로 가짐). 칸이 없으면 읽은 첫 주소 + 지역.
+  const location = (hasSite ? region : addresses.length ? [addresses[0], region].filter(Boolean).join(', ') : precheckLocationText(input, false)).slice(0, 300)
   if (!location && !addresses.length) return null
-  // 주소 칸이 없으면 원문에 적힌 매장마다 위치 글자(Lee 2026-11-11 매장 여러 곳). 첫 번째는 location과 같다.
-  const fromText = addresses.length ? [] : precheckLocationTexts(input)
-  const list = addresses.length ? addresses : fromText.length > 1 && fromText[0] === location ? fromText : [location]
+  // 매장마다 위치 글자(Lee 2026-11-11): 사이트 칸 줄은 그대로, 본문에서 읽은 주소는 성 이름이 없으면 지역을 붙인다(첫 주소 = location). 칸이 없을 때의 기존 방식과 같다.
+  const siteRows = new Set(precheckSiteAddresses(input))
+  const list = addresses.length
+    ? addresses.map((a, i) => (siteRows.has(a) ? a : !hasSite && i === 0 ? location : hasProvince(a) || !region ? a : [a, region].join(', ')).slice(0, 300))
+    : [location]
   return { id: 0, company, location, targets: list.map((address) => ({ address, workLocationId: null })) }
+}
+
+/** 위치 확인 대상 근무지(최대 5곳)와 상한을 넘어 이번에 판정하지 않는 근무지(overflow — 조용히 사라지지 않게 서버가 돌려줘 수집기가 기록한다). */
+export function precheckWorkplaces(input: PrecheckInput): { addresses: string[]; overflow: string[] } {
+  const flags = Array.isArray(input?.label_merged) ? input.label_merged : []
+  const rows = (Array.isArray(input?.addresses) ? input.addresses : [])
+    .map((a, i) => ({ a, merged: flags[i] === true }))
+    .filter((r): r is { a: string; merged: boolean } => typeof r.a === 'string' && r.a.trim().length > 0).slice(0, 5)
+  return readWorkplaces(addressSource(input), rows.map((r) => r.a.trim().slice(0, 300)), rows.map((r) => r.merged))
 }
 
 /** 사이트 근무지 칸 주소(최대 5곳)를 위치 확인에 쓸 주소로 — 주소 읽기 한 곳(addressReader.readSiteAddresses). 라벨 꼬리는 수집기가 합친 줄로 표시한 것(label_merged)만 뗀다. */

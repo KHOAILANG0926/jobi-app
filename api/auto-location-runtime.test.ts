@@ -179,3 +179,54 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.equal(readLocationOnly({ source_text: 'x', location: '' }).addresses, undefined, 'no addresses field without site addresses')
   console.log('precheck: merged label-variant address passes once the other region tail is removed')
 }
+
+// 2026-12-09 #1421 후속 — 종단간(주소 추출 → 지점 분리 → 검색어 → 지도 검색 → 위치 판정): 실제 Muaban 원문(addressWorkplaces.cases.json)을 사이트 지역 칸과 함께 넣는다.
+// 기대값은 원문과 확정 규정(지점별 독립 공고·찾은 지점만 등록)에서 정한다. Google은 가짜(검색어 기록 + 찾을 지점만 장소를 돌려줌), 지도 열쇠·실제 호출 없음.
+{
+  const { precheckLocation } = await import('./_lib/auto-location-runtime.mjs')
+  const fsModule = 'node:fs'
+  const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, enc: string) => string }
+  const cases = JSON.parse(readFileSync(new URL('../src/lib/addressWorkplaces.cases.json', import.meta.url), 'utf8')) as { name: string; company: string; location: string; site_address: string; source_text: string; workplaces: string[] }[]
+  const db: any = {
+    rpc: async () => ({ data: [], error: null }),
+    from: () => { const q: any = { select: () => q, eq: () => q, in: async () => ({ data: [], error: null }), maybeSingle: async () => ({ data: null, error: null }), upsert: async () => ({ error: null }) }; return q },
+  }
+  const jolli = cases.find((c) => c.name.includes('jollibee'))!
+  const run = async (c: typeof jolli, findable: (query: string) => boolean) => {
+    const queries: string[] = []
+    let n = 0
+    const google = async (text: string) => {
+      queries.push(text)
+      if (!findable(text)) return { places: [] }
+      n++
+      return { places: [{ id: `g${n}`, displayName: { text: 'Jollibee' }, formattedAddress: `${text.split(', ').slice(1).join(', ')}, Bắc Ninh, Việt Nam`, location: { latitude: 21.186 + n / 1000, longitude: 106.07 + n / 1000 } }] }
+    }
+    const input = { company: 'JOLLIBEE', location: c.location, addresses: [c.site_address], label_merged: [false], source_text: c.source_text }
+    return { verdict: await precheckLocation(db, async () => null, input, null, google), queries }
+  }
+  // 4곳 모두 지도에서 찾음 → 4곳 모두 개별 검색어로 판정되고 지점별 공고 4개(stores 4)
+  const all = await run(jolli, () => true)
+  const wanted = jolli.workplaces
+  for (const w of wanted) assert.ok(all.queries.some((q) => q.startsWith(`JOLLIBEE, ${w}`)), `검색어에 ${w} 지점이 반영: ${JSON.stringify(all.queries)}`)
+  assert.ok(!all.queries.some((q) => /^JOLLIBEE, TP\. Bắc Ninh, Bắc Ninh$/.test(q)), '시·성 지역 칸은 근무지 검색어가 아님')
+  assert.equal(all.verdict.findable, true); assert.equal(all.verdict.stores?.length, 4, JSON.stringify(all.verdict.stores))
+  assert.deepEqual(all.verdict.stores.map((s: string) => s.split(', ').slice(0, 2).join(', ')), wanted)
+  assert.equal(all.verdict.location, all.verdict.stores[0]); assert.ok(!all.verdict.overflow)
+  // 일부(쇼핑몰 지점)만 못 찾음 → 위치 절대 원칙: 찾은 3곳만 지점 공고, 못 찾은 지점은 넣지 않는다
+  const part = await run(jolli, (q) => !q.includes('Trung tâm thương mại'))
+  assert.equal(part.verdict.findable, true); assert.equal(part.verdict.stores?.length, 3, JSON.stringify(part.verdict.stores))
+  assert.ok(!part.verdict.stores.some((s: string) => s.includes('Trung tâm thương mại')))
+  // 모두 못 찾음 → 등록하지 않음(기존 제외 규정), 검색은 4곳 모두 시도
+  const none = await run(jolli, () => false)
+  assert.equal(none.verdict.findable, false); assert.ok(none.queries.filter((q) => q.startsWith('JOLLIBEE, ')).length >= 4)
+  // Vinamilk: 번지는 없지만 원문의 Ninh Xá가 검색어에 반영된다(회사 칸 이름 그대로 + 읽은 주소)
+  const vina = cases.find((c) => c.name.includes('vinamilk'))!
+  const vq: string[] = []
+  await precheckLocation(db, async () => null, { company: vina.company, location: vina.location, addresses: [vina.site_address], label_merged: [false], source_text: vina.source_text }, null, async (t: string) => { vq.push(t); return { places: [] } })
+  assert.ok(vq.length > 0 && vq.every((q) => q.includes('Ninh Xá')), `Vinamilk 검색어에 Ninh Xá: ${JSON.stringify(vq)}`)
+  // 상한(5곳) 초과: 판정하지 않은 근무지를 응답이 알려 준다(조용한 누락 금지)
+  const six = Array.from({ length: 6 }, (_, i) => `- ${i + 1}0 Trần Phú – P. Kinh Bắc`).join('\n')
+  const over = await precheckLocation(db, async () => null, { company: 'JOLLIBEE', location: 'Bắc Ninh', source_text: `Cửa hàng JOLLIBEE tuyển\n📍 6 cửa hàng:\n${six}` }, null, async () => ({ places: [] }))
+  assert.deepEqual(over.overflow, ['60 Trần Phú, P. Kinh Bắc'], JSON.stringify(over.overflow))
+  console.log('precheck 종단: 실제 Muaban 원문 — Jollibee 4곳 개별 검색·일부 못 찾음·전부 못 찾음, Vinamilk Ninh Xá 반영, 상한 초과 기록')
+}

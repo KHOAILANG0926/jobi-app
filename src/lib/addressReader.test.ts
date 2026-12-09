@@ -148,3 +148,46 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   eq(JSON.stringify(readSiteAddresses(['Huyện Yên Phong, Bắc Ninh'], [false], body)), JSON.stringify(['Huyện Yên Phong, Bắc Ninh']), '다른 구·군을 적은 본문 줄은 칸 그대로')
   console.log('addressReader: 같은 곳 비교 원칙(표기 변형은 같게·실제 차이는 다르게) 통과')
 }
+
+// 2026-12-09 #1421 후속 — 사이트 주소 칸·글 머리 지역 줄·본문 주소를 모두 읽어 실제 근무지만 개별 판정 대상으로(Muaban 실제 원문 4건, 기대값은 원문과 확정 규정에서 정함).
+// 같은 사례표(addressWorkplaces.cases.json)를 크롤러 시험(test_ingest_gateway.py)도 읽는다.
+{
+  const fsModule = 'node:fs'
+  const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, enc: string) => string }
+  const { readWorkplaces: rw, areaOnly: ao } = await import('./addressReader.ts')
+  const cases = JSON.parse(readFileSync(new URL('./addressWorkplaces.cases.json', import.meta.url), 'utf8')) as { name: string; site_address: string; source_text: string; workplaces: string[]; why: string }[]
+  for (const c of cases) {
+    const got = rw(c.source_text, [c.site_address], [false])
+    if (JSON.stringify(got.addresses) !== JSON.stringify(c.workplaces) || got.overflow.length) throw new Error(`${c.name}: ${JSON.stringify(got)} ≠ ${JSON.stringify(c.workplaces)} (${c.why})`)
+    // 사이트 칸이 없는 소스(Facebook)도 같은 원문이면 같은 근무지(칸 유무가 결과를 바꾸지 않는다)
+    const noSite = rw(c.source_text, [], [])
+    if (JSON.stringify(noSite.addresses) !== JSON.stringify(c.workplaces)) throw new Error(`${c.name}: 사이트 칸 없음 ${JSON.stringify(noSite.addresses)}`)
+  }
+  if (!ao('TP. Bắc Ninh, Bắc Ninh') || !ao('Huyện Thuận Thành, Bắc Ninh') || ao('Ninh Xá, TP. Bắc Ninh') || ao('393 Trần Hưng Đạo, P. Võ Cường')) throw new Error('areaOnly')
+  const eq2 = (a: unknown, b: unknown, name: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
+  // 사이트 칸이 구체적이어도 본문의 다른 실제 근무지는 따로(지점별 독립 공고) — 합치지 않는다
+  eq2(rw('Cửa hàng A\nĐịa điểm làm việc: 5 Lê Lợi, Phường Ninh Xá, Bắc Ninh\n- 12 Trần Phú, Từ Sơn, Bắc Ninh', ['1 Hai Bà Trưng, Phường Võ Cường, Bắc Ninh'], [false]).addresses,
+    ['1 Hai Bà Trưng, Phường Võ Cường, Bắc Ninh', '5 Lê Lợi, Phường Ninh Xá, Bắc Ninh', '12 Trần Phú, Từ Sơn, Bắc Ninh'], 'site concrete + other body workplaces stay separate')
+  // 같은 곳이면 빠진 정보가 없는 쪽 한 곳(사이트 칸이 번지를 빠뜨림)
+  eq2(rw('Địa điểm: 5 Lê Lợi, Phường Ninh Xá, Bắc Ninh', ['Phường Ninh Xá, Bắc Ninh'], [false]).addresses, ['5 Lê Lợi, Phường Ninh Xá, Bắc Ninh'], 'same place → fuller')
+  // 본사·대표 사무소 줄은 근무지가 아니다
+  eq2(rw('Trụ sở chính: 12 Láng Hạ, Hà Nội\nĐịa điểm làm việc: 5 Lê Lợi, Phường Ninh Xá, Bắc Ninh', ['5 Lê Lợi, Phường Ninh Xá, Bắc Ninh'], [false]).addresses, ['5 Lê Lợi, Phường Ninh Xá, Bắc Ninh'], 'head office excluded')
+  // 사이트 칸이 이미 여러 줄인 기존 다중 근무지 공고는 그대로(본문을 더하지 않음)
+  eq2(rw('Địa điểm: 9 X, Bắc Ninh', ['1 A, Bắc Ninh', '2 B, Bắc Ninh'], [false, false]).addresses, ['1 A, Bắc Ninh', '2 B, Bắc Ninh'], 'multi-site rows unchanged')
+  // 상한(5곳)을 넘는 근무지는 조용히 사라지지 않고 overflow로 돌려준다
+  const six = ['1', '2', '3', '4', '5', '6'].map((n) => `- ${n}0 Trần Phú – P. Kinh Bắc`).join('\n')
+  const over = rw(`Cửa hàng B tuyển\n📍 6 cửa hàng:\n${six}`, [], [])
+  if (over.addresses.length !== 5 || over.overflow.length !== 1 || !over.overflow[0]!.startsWith('60 Trần Phú')) throw new Error('overflow ' + JSON.stringify(over))
+  // 나열 표지가 없는 평범한 주소는 쪼개지 않는다(여러 칸 주소·동 이름 나열)
+  eq2(rw('Địa chỉ: Phường A, Phường B và Phường C, Hà Nội', [], []).addresses, ['Phường A, Phường B và Phường C, Hà Nội'], 'admin names are one address')
+  console.log('addressReader: 근무지 목록(사이트 칸·글 머리·본문 통합, 실제 Muaban 4건)·본사 제외·상한 초과 기록 통과')
+}
+
+// 2026-12-09 #1421 후속 — 실제 Muaban 원문 사례(Vinamilk 71404059, Coca-Cola 71428592): 머리말 "Làm việc tại" 제거·지역만 줄은 근무지가 아님
+{
+  const { readWorkplaces: rwp } = await import('./addressReader.ts')
+  const vina = rwp('Nhân viên bán hàng Vinamilk\nLàm việc tại Ninh Xá, TP. Bắc Ninh\nLiên hệ: 0900.000.000', ['TP. Bắc Ninh, Bắc Ninh'], [false])
+  eq(vina.addresses[0] ?? '', 'Ninh Xá, TP. Bắc Ninh', 'Vinamilk: 머리말 제거·Ninh Xá 반영')
+  const coca = rwp('Tuyển nhân viên Coca-Cola\nLiên hệ: 0900.000.000', ['TP. Bắc Ninh, Bắc Ninh'], [false])
+  eq(coca.addresses.join('|'), 'TP. Bắc Ninh, Bắc Ninh', 'Coca-Cola: 근무지 정보 없으면 사이트 칸 그대로')
+}
