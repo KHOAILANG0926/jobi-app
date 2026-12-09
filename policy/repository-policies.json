@@ -628,7 +628,8 @@
       "section": "공고 로고",
       "decisions": [
         "Lee 2026-11-03",
-        "Lee 2026-11-07"
+        "Lee 2026-11-07",
+        "대표 2026-12-09"
       ],
       "code": [
         "src/lib/brandLogo.ts",
@@ -638,7 +639,8 @@
       "tests": [
         "src/lib/brandLogo.test.ts",
         "src/lib/companyLogo.test.ts",
-        "src/lib/representativePhoto.test.ts"
+        "src/lib/representativePhoto.test.ts",
+        "scripts/ops/brand-candidates.test.mjs"
       ],
       "guarded": [],
       "status": "정상",

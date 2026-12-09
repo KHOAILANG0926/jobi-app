@@ -205,7 +205,7 @@ export function AdminBrands() {
                 <td><small>{b.aliases.map((a) => a.alias).join(', ')}</small></td>
                 <td>{b.active ? '✅' : '⛔'}</td>
                 <td>{b.featured ? '⭐' : '—'}</td>
-                <td>{b.domain && b.apply_logo_to_jobs !== false ? '✅' : '—'}</td>
+                <td>{b.domain ? '✅' : '—'}</td>
                 <td className="admin-actions">
                   <button onClick={() => openEditForm(b)}>Sửa</button>
                   <button onClick={() => toggleActive(b)}>{b.active ? 'Ẩn' : 'Bật lại'}</button>

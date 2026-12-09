@@ -152,7 +152,7 @@ export function parseCompanyTexts(raw) {
 
 const sq = (s) => String(s).replace(/'/g, "''")
 
-/** verified 브랜드의 등록 migration 초안. apply_logo_to_jobs는 쓰지 않는다 = 기본 false(공고 대표 이미지는 그대로, 채용관에만 로고). */
+/** verified 브랜드의 등록 migration 초안. 공식 로고가 있으면 기존·신규 공고에 자동 적용된다(대표 2026-12-09, 칸 기본 true — 코드는 domain만 본다). 별칭 충돌은 collisionCheckedOn 확인으로 막는다. */
 export function registrationSql(entries) {
   const known = new Set(BRAND_INDUSTRIES.map((i) => i.id))
   if (!entries.length) return ''
@@ -162,7 +162,7 @@ export function registrationSql(entries) {
     return `  ('${sq(b.name)}', '${sq(b.slug)}', '${sq(b.category)}', '${sq(known.has(b.industry) ? b.industry : b.category)}', ${domain}, '${sq(initial)}', '${sq(b.color)}', true, false, ${b.evidence.branches},\n   '${sq(b.evidence.url)}',\n   '${sq(b.evidence.note ?? '')}', '${sq(b.evidence.verifiedOn)}',\n   ${b.logo ? `'/brand-logos/${sq(b.slug)}.png', '${sq(b.logo.sourceUrl)}', '${sq(b.logo.sha256)}'` : 'null, null, null'})`
   })
   const aliasRows = entries.flatMap((b) => b.aliases.map((a, i) => `  ('${sq(b.slug)}', '${sq(a)}', ${i === 0})`))
-  return `-- 브랜드 채용관 확대 등록(자동 초안, 공식 출처 지점 3곳 이상 확인분만). apply_logo_to_jobs는 기본 false — 기존 공고 대표 이미지는 바뀌지 않는다.
+  return `-- 브랜드 채용관 확대 등록(자동 초안, 공식 출처 지점 3곳 이상 확인분만). 공식 로고(domain)는 정확히 맞는 기존·신규 공고에 자동 적용된다(대표 2026-12-09).
 begin;
 insert into public.job_brands (name, slug, category, industry, domain, initial, color, active, featured, verified_branches, evidence_url, evidence_note, verified_on, logo_url, logo_source_url, logo_sha256) values
 ${rows.join(',\n')}
