@@ -11,7 +11,7 @@
 | 3 | 기존 정책상 제한 업종은 **등록 보류**로 관리, 전체는 중단하지 않음 | 후보 데이터에 `status: held` + `holdReason`. 점검 도구는 보류를 오류로 보지 않고 나머지(후보 52건)는 그대로 진행. 공장·인력소개소는 기존 정책대로 브랜드 아님 |
 | 4 | 약 75개 후보: 공식 출처·기존 등록·지점 기준·별칭 충돌을 확인해 검증된 것부터 순차 등록 | `data/brand-candidates.json`(78건: 등록 18·후보 52·보류 26) + `scripts/ops/brand-candidates.mjs`(구조·중복·별칭 충돌·공고 회사명 이중 매칭 점검, **verified만** 등록 SQL 초안) + 시험 `brand-candidates.test.mjs`(`pr-checks.yml`) |
 | 5 | 기존 7분류의 브랜드 ID·별칭·공고 연결 보존, 새 분류 매핑이 불확실하면 기존 유지 | DB 업종 CHECK·기존 행·ID·별칭·연결 함수 변경 **없음**. 재분류 0건 |
-| 6 | 기존 브랜드 로고·공고 대표 이미지 표시 보존 | **구현됨**: `job_brands.apply_logo_to_jobs`(기존 `domain` 있는 행 = true, 그 외·새 브랜드 = false). 시험으로 "새 브랜드가 있어도 공고 이미지가 그대로" 고정 |
+| 6 | 기존 브랜드 로고·공고 대표 이미지 표시 보존 | **구현됨**: `job_brands.apply_logo_to_jobs`(기존 `domain` 있는 행 = true, 그 외·새 브랜드 = false). 시험으로 "새 브랜드가 있어도 공고 이미지가 그대로" 고정 | **[폐기 — 대표 2026-12-09: 공식 로고 등록 브랜드는 기존·신규 공고 모두 자동 적용, 칸 기본 true, 코드는 칸을 읽지 않음(migration 20261209100000)]**
 | 7 | 기존 공통 엔진 재사용, PC웹·모바일웹·앱·관리자 동일 기준 | 판정은 `lib/brandLogo.usesLogoOnJobs` 한 곳 → `brandLogoFor`·`brandFor`(웹 카드·상세, 앱 카드·상세, 서버 로고 찾기 `needsLogoLookup`, 검사표 `job-inspect`)가 같이 씀. 공급 경로(`BrandsContext`·`auto-location-runtime`·`job-inspect`)의 select에 칸 추가 |
 | 8 | V3 시안·운영 화면 디자인 불변 | 화면 변경 없음. 관리자 브랜드 표에 읽기 전용 칸 1개(「Ảnh tin」)만 추가 |
 | 9 | 설계 보완 후 구현 PR 준비, DB 구조·정책 변경은 필수 승인 | 이 보완 + 구현 PR(DB 구조 변경 포함 → 대표 수동 Approve). 업종 `industry` 칸은 칸 추가라 같은 승인 절차(수동 Approve). 기존 분류 CHECK 교체(`DROP CONSTRAINT`)는 `approved-migrations.json` 항목을 대표가 직접 기록하는 별도 PR(보류 해제 시) |
@@ -127,7 +127,7 @@
 - **브랜드 로고** = 브랜드 표(`logo_url` → `domain` 아이콘). 브랜드 격자·메가메뉴·홈 줄에만 쓴다.
 - **공고 대표 이미지** = 기존 `jobRepresentativeImageUrl` 순서와 `photoKind`(직종·근무환경 분류, 업종 공용 사진 폴백) **그대로**. 순서·폴백 규칙은 바꾸지 않는다.
 - **충돌 해소(§1-a)**: 기존 규칙상 도메인이 있는 브랜드는 공고 1순위가 된다. 확대 후에도 **기존에 배정돼 보이던 공고 이미지는 그대로**여야 하므로 아래를 기본안으로 한다.
-  - **기본안(D1)**: `job_brands.apply_logo_to_jobs`(신규 칸, boolean) — **기존 브랜드는 migration에서 현재 동작 그대로 true**, **새로 등록하는 브랜드는 false로 시작**. `brandLogoFor`·`brandFor`·`needsLogoLookup`이 `domain && apply_logo_to_jobs`일 때만 브랜드 로고를 공고에 쓴다. 새 브랜드를 공고 이미지에도 쓰려면 별도로 **영향 표(바뀌는 공고 수·공고 목록 전후 이미지)**를 보고하고 브랜드별로 켠다.
+  - **기본안(D1)**: `job_brands.apply_logo_to_jobs`(신규 칸, boolean) — **기존 브랜드는 migration에서 현재 동작 그대로 true**, **새로 등록하는 브랜드는 false로 시작**. `brandLogoFor`·`brandFor`·`needsLogoLookup`이 `domain && apply_logo_to_jobs`일 때만 브랜드 로고를 공고에 쓴다. 새 브랜드를 공고 이미지에도 쓰려면 별도로 **영향 표(바뀌는 공고 수·공고 목록 전후 이미지)**를 보고하고 브랜드별로 켠다. **[폐기 — 대표 2026-12-09: 공식 로고 등록 브랜드는 기존·신규 공고 모두 자동 적용, 칸 기본 true, 코드는 칸을 읽지 않음(migration 20261209100000)]**
   - 대안(코드 변경 최소, DB 칸 없음): 새 브랜드는 `domain` 없이 `logo_url`만 둔다(`brandImageUrl`은 `logo_url`을 쓰고 `brandLogoFor`는 `domain`이 필요해 공고 이미지는 안 바뀜). 단 지금 `brand-logo.yml prepare`는 `domain`이 있는 브랜드만 처리하고 검사표도 `domain`을 로고 등록의 신호로 쓰므로 도구 두 곳을 같이 고쳐야 하고, "도메인 없음 = 공고 이미지 영향 없음"이라는 암묵 규칙이 남는다. 그래서 기본안은 명시 칸이다.
 - 로고 확보는 기존 순서 그대로: 공식 사이트 → `brand-logo.yml discover/prepare`(작업자가 눈으로 확인) → migration. 못 찾아도 등록·공고를 멈추지 않는다(이니셜 + 브랜드 색).
 - 이미지 제작은 이 설계와 독립(이 설계는 파일을 만들지 않는다).
@@ -200,7 +200,7 @@ V3 시안·웹·앱 레이아웃은 바꾸지 않는다. 업종 칩·메뉴 그�
 
 ## 9. 대표 결정 항목과 단계별 실행 체크리스트
 ### 결정 항목 (DB 구조·정책이라 시행 전 대표 승인 — 설계 자체는 이대로 진행 가능)
-- **D1** 새 칸 `apply_logo_to_jobs` — **구현됨**(이 PR, 대표 Approve 대상 DB 구조 변경). 기존 `domain` 브랜드는 true로 현재 표시 보존.
+- **D1** 새 칸 `apply_logo_to_jobs` — **구현됨**(이 PR, 대표 Approve 대상 DB 구조 변경). 기존 `domain` 브랜드는 true로 현재 표시 보존. **[폐기 — 대표 2026-12-09: 공식 로고 등록 브랜드는 기존·신규 공고 모두 자동 적용, 칸 기본 true, 코드는 칸을 읽지 않음(migration 20261209100000)]**
 - **D2** 28업종 `industry` 칸 — **구현됨**(칸 추가 + 통합 PR의 업종 CHECK 28개 확장). `category`는 기존 7분류(상위 묶음) 그대로라 기존 CHECK 확장은 없다.
 - **D3** 보조 분류 칸 `secondary_category` — 대표 목록에 보조 분류가 없어 만들지 않는다(필요해지면 별도 결정).
 

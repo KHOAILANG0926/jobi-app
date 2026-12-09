@@ -160,8 +160,6 @@ export interface AdminBrand {
   category: LegacyBrandCategoryId
   industry?: string | null
   domain: string | null
-  /** 공고 대표 이미지에도 이 브랜드 로고를 쓰는지(읽기 전용 표시 — 켜는 것은 영향 공고 보고 뒤 migration으로, Lee 2026-12-04) */
-  apply_logo_to_jobs?: boolean
   initial: string
   color: string
   active: boolean
@@ -174,7 +172,7 @@ export interface AdminBrand {
 export async function listAdminBrands(): Promise<AdminBrand[]> {
   const { data: brandRows, error } = await supabase
     .from('job_brands')
-    .select('id,name,slug,category,industry,domain,apply_logo_to_jobs,initial,color,active,featured')
+    .select('id,name,slug,category,industry,domain,initial,color,active,featured')
     .order('name', { ascending: true })
   const brands = unwrap((brandRows ?? []) as Omit<AdminBrand, 'aliases'>[], error)
   if (brands.length === 0) return []

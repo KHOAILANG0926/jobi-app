@@ -95,7 +95,16 @@ const withLogo = registrationSql([{ ...ready, logo: { sourceUrl: 'https://newbra
 assert.match(withLogo, /'\/brand-logos\/new-brand\.png', 'https:\/\/newbrand\.vn\/logo\.png', 'a{64}'/, '로고 3칸 함께 등록')
 assert.match(errs([mk({ status: 'verified', evidence: { url: 'https://x.vn', branches: 3, verifiedOn: '2026-12-04' }, collisionCheckedOn: '2026-12-04', color: '#112233', logo: { sourceUrl: 'http://x', sha256: 'zz' } })]), /logo는 공식 그림 주소/, '로고 근거 필수')
 assert.match(sql, /\('new-brand', 'New Brand', true\)/, '첫 별칭이 대표')
-assert.doesNotMatch(sql, /apply_logo_to_jobs\s*=|set\s+apply_logo_to_jobs/i, '공고 이미지 적용 칸을 켜지 않음')
+assert.doesNotMatch(sql, /apply_logo_to_jobs/i, '등록 초안은 공고 적용 칸을 만지지 않음(기본 true — 로고가 있으면 자동 적용)')
+// 강제(대표 2026-12-09): 기본 적용을 끄는 migration·정상 로고 적용을 끄는 등록은 막는다 — 12-09 이후 migration은 apply_logo_to_jobs를 false로 두지 않는다.
+{
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const dir = new URL('../../supabase/migrations/', import.meta.url)
+  const bad = readdirSync(dir).filter((f) => f.endsWith('.sql') && f >= '20261209100000_')
+    .filter((f) => f !== '20261209100000_brand_apply_logo_default_on.sql')
+    .filter((f) => /apply_logo_to_jobs\s*(=|set default)\s*false|apply_logo_to_jobs\)\s*values[\s\S]*,\s*false\)/i.test(readFileSync(new URL(f, dir), 'utf8')))
+  assert.deepEqual(bad, [], '공식 로고 브랜드의 공고 적용을 끄는 migration 금지(대표 2026-12-09)')
+}
 assert.equal(registrationSql([]), '')
 
 // 5) 공식 사이트 확인 도구의 읽기 함수(네트워크 없이): 제목·매장 목록 링크·주소 개수. 한 사이트 실패가 전체를 멈추지 않는 구조는 brand-verify.mjs checkBrand의 try/catch.
