@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from job_quality import detect_explicit_urgent_hiring
+
 # DB 함수 job_source_has_age_range()와 같은 형태(소문자 기준). 두 정규식 모두 앞 두 자리·뒤 두 자리 범위를 요구한다.
 _AGE_SUFFIX = re.compile(r"(?<![0-9])([0-9]{2})\s*[-–~]\s*([0-9]{2})\s*(?:t|tuổi|tuoi)(?![^\W\d_])", re.I)
 _AGE_LABEL = re.compile(r"(?:tuổi|tuoi)\s*:?\s*(?:từ\s*)?([0-9]{2})\s*[-–~]\s*([0-9]{2})", re.I)
@@ -118,7 +120,7 @@ def extract_employment_type_extra(text: str | None) -> str | None:
 
 
 def source_fields(title: str | None, body: str | None, extras: tuple | list = ()) -> dict:
-    """저장 payload에 합칠 원문 근거 칸(source_text·contact_name·age_min·age_max·employment_type·employment_type_extra).
+    """저장 payload에 합칠 원문 근거 칸(source_text·contact_name·age_min·age_max·employment_type·employment_type_extra·urgent).
 
     extras: 원문 페이지의 구조화된 칸(회사명·연락처·급여·주소 등)에서 읽은 값. 가공 없이 제목과 본문 사이에 줄 단위로 넣는다.
     페이지에 없던 값(우리가 추정·보정한 값)은 넣지 않는다 — 넣으면 R5(원문 그대로) 대조가 무의미해진다."""
@@ -131,6 +133,8 @@ def source_fields(title: str | None, body: str | None, extras: tuple | list = ()
         "age_max": age_max,
         "employment_type": extract_employment_type(text),
         "employment_type_extra": extract_employment_type_extra(text),
+        # 급구 표시는 제목·본문의 "tuyển gấp"에서만(job_quality 한 곳). 모든 수집 경로가 이 함수를 거치므로 Chợ Tốt·Muaban도 같은 판정을 받는다(#7520 "cần tuyển gấp"인데 false).
+        "urgent": detect_explicit_urgent_hiring(title, body),
     }
 
 

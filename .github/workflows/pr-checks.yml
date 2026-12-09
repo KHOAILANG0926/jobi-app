@@ -64,6 +64,7 @@ jobs:
         run: |
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/salary-fill.test.mjs
           node scripts/ci/salary-single-writer.test.mjs
+          node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/urgent-fill.test.mjs
       - name: 검사기 독립성 정적 시험 (jobInspect는 만드는 쪽 모듈을 import하지 않음, R2 #753)
         run: node scripts/ci/inspector-independence.test.mjs
       - name: 병합 출처 기록 판정 시험 (#687 사례 — 병합 계정·작성자·AI 자기신고를 서로 다른 필드로, R3 #728)

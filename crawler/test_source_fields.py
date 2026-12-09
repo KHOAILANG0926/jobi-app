@@ -85,6 +85,13 @@ def test_rule_code_and_counter():
     assert RuleRejections().summary() == "규칙 거부 0건"
 
 
+def test_urgent_from_source_for_every_collector():
+    # 2026-12-09 #7520(Chợ Tốt): 본문 "cần tuyển gấp"인데 urgent가 저장되지 않아 급구 표시가 빠졌다 — 모든 수집 경로가 거치는 이 함수가 판정한다.
+    got = source_fields("Việc làm thời vụ", "Yêu cầu: ưu tiên ca đêm. Chúng tôi cần tuyển gấp lao động thời vụ.")
+    assert got["urgent"] is True
+    assert source_fields("Tuyển phục vụ", "Cần người đi làm ngay")["urgent"] is False  # "gấp" 없이는 급구 아님(job_quality 규칙 그대로)
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
