@@ -20,6 +20,7 @@ import ingest_gateway
 
 # 수집 첫 단계 위치 확인(Lee 2026-11-06)은 test_ingest_gateway.py가 본다. 이 시험은 그 뒤 저장 흐름만 본다.
 ingest_gateway.PRECHECK = lambda job: {"findable": True, "reason": "test"}
+ingest_gateway.READ_OCCUPATION = lambda title, text: {"code": "94", "evidence": "AI", "reason": "ok", "calls": 2, "ms": 1, "tokens_in": 1, "tokens_out": 1}  # 직업코드는 입구가 AI로 읽는다(Lee 2026-12-09)
 import geocode
 
 _read_site_default = ingest_gateway.READ_SITE_ADDRESSES

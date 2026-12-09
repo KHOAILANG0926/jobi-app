@@ -1,3 +1,8 @@
+## 2026-12-09 — 공통 수집 구조 4건: 직업분류 AI 우선·지도 검색 정상화·기존 공고 보완·마감 연장 (Claude, 크롤링 세션)
+- 변경: 입구 `ai_occupation`(+`read-occupation-ai.mjs`, 코드·근거 2단 검증·AI 장애는 `occupation_ai_unavailable` 보류), 수집기의 키워드 직업코드 부여 제거, 위치 못 찾음 때 실제 근무 매장 이름 AI 판독(`readWorkplaceByAi`)→검색어, VietMap 검색 조건(번지 없어도 회사+공단/동·구·성), `stores_not_found` 기록, `refresh_known`(더 충분한 정보·상세 주소·연장 마감만 보완, `compute_job_updates` 빈 값 무시).
+- 검증 [직접 확인]: crawler test_*.py(기존 실패 test_detail_section_parser_dom 제외) 통과, tsc, 위치·AI 노드 시험 통과. AI 비용·시간은 열쇠 없어 시험 대역으로만 계측(실측 미완료).
+- 남은 문제: 새 지점이 나중에 추가된 기존 글은 known_job이 위치 확인보다 먼저라 신규 지점 등록 안 됨(12-05 규정과 충돌, 대표 결정) · crawl 워크플로 ANTHROPIC 열쇠 ops-keys 존재 미확인 · `occupation-r8-apply`는 키워드 분류 유지(기존 공고 일괄 재분류 금지).
+
 ## 2026-12-09 — #1421 후속: Muaban 근무지 주소 누락 구조 결함 수정 (Claude, 크롤링 세션)
 - 원인 [직접 확인]: 주소 후보 1개 선택(구체성 비교 없음)·사이트 칸이 있으면 본문 읽기·지점 분리 생략·번지 표지 없는 줄 탈락·"Làm việc tại" 머리말 미제거 → Jollibee 4곳·Vinamilk Ninh Xá 누락.
 - 변경: `addressReader.readWorkplaces`(전체 읽기→지역만 줄 제외→같은 곳 구체성 비교→다른 곳 개별, 5곳 상한 초과는 overflow 반환), `locationPrecheck.precheckWorkplaces`, `auto-location-runtime`(overflow 응답·사이트 칸 있어도 본문 근무지 판정), `ingest_gateway`(분리 조건·단일 근무지 대체·`stores_over_limit` 기록). 실제 원문 4건 `addressWorkplaces.cases.json`.

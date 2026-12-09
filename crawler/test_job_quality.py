@@ -651,6 +651,7 @@ def test_compute_job_updates() -> None:
     # Nothing changed → no fields to update at all.
     unchanged_job = {**existing}
     assert_equal(compute_job_updates(existing, unchanged_job), {}, "no change yields empty update dict")
+    assert_equal(compute_job_updates(existing, {**unchanged_job, "salary": "  ", "description": ""}), {}, "blank values never overwrite existing info")
 
     # Only the deadline moved — only that one field should be in the result,
     # not salary/description/location which stayed identical.

@@ -161,8 +161,10 @@ export async function precheckLocation(db, request, input, goong = null, google 
     ? [...new Set([result.address, ...(result.others ?? []).map((o) => o.address)].filter(Boolean))] : []
   // location: 확인에 쓴 위치 글자(원문에서 읽은 주소 + 지역). 수집기는 이 글자를 공고 위치로 저장한다(주소를 따로 읽지 않음).
   // 찾은 매장이 하나뿐이어도(첫 매장은 못 찾고 다른 매장만 찾음) 그 매장 주소를 공고 위치로 쓴다.
+  // 지점별 검색 결과 기록(Lee 2026-12-09): 일부 지점만 찾았으면 못 찾은 지점 주소를 돌려줘 수집기가 원본 이력에 남긴다(조용한 누락 금지). 못 찾은 이유 코드는 trace.reasons 그대로.
+  const unfound = verdict.findable && job.targets.length > 1 ? job.targets.map((t) => t.address).filter((a) => a && !ordered.includes(a) && !(stores.length ? stores : [result.address]).includes(a)) : []
   const { overflow } = precheckWorkplaces(input) // 상한(5곳) 밖 근무지 — 판정하지 않았음을 수집기가 기록한다(조용한 누락 금지)
-  return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(overflow.length ? { overflow } : {}), ...who,
+  return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(overflow.length ? { overflow } : {}), ...(unfound.length ? { unfound } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 

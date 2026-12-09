@@ -15,7 +15,7 @@ payload = mp.to_ingest_job({k: v for k, v in rec.items() if not k.startswith("_"
 job, problems = ps.prepare(payload, hidden=True)
 assert problems == [], problems
 assert job["admin_hidden"] is True and job["active"] is True and job["origin"] == "crawler", job
-assert job["category"] and "occupation_code" in job and "occupation_evidence" in job, job
+assert job["category"] and "occupation_code" not in job, job  # 직업코드는 입구가 AI로(ingest_gateway.ai_occupation) — 준비 단계는 키워드로 정하지 않는다
 assert job["source_url"].startswith("https://") and job["application_deadline"] == "2026-12-31" and job["employment_type"] == "full_time"
 assert ps.prepare(payload)[0]["admin_hidden"] is False
 

@@ -2,7 +2,7 @@
 // 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-company-ai.test.mjs
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readCompanyByAi, PROMPT } from './read-company-ai.mjs'
+import { readCompanyByAi, readWorkplaceByAi, PROMPT, WORKPLACE_PROMPT } from './read-company-ai.mjs'
 
 const text = 'HAIDILAO BẮC NINH - TUYỂN DỤNG FULL TIME\nĐịa điểm làm việc: Haidilao Bắc Ninh (NH19)\nBao cơm tại nhà hàng phát đồng phục miễn phí, Đóng BHXH'
 const ans = (company) => async () => ({ company })
@@ -26,4 +26,14 @@ const run = spawnSync(process.execPath, ['--experimental-strip-types', '--import
 assert.equal(run.status, 1)
 assert.equal(run.stdout, '')
 assert.ok(run.stderr.includes('company_ai_unavailable') && !run.stderr.includes('0912345678'))
+// 실제 근무지 이름(소개소 공고의 브랜드·매장) — 같은 원문 대조, 고용주와 같으면 없음, 지어낸 이름·없음은 없음, 오류는 오류
+const vina = 'Vinamilk - NV Hỗ Trợ Cửa Hàng Tại Ninh Xá Bắc Ninh\nCông ty TNHH Sức Bật - Spiral\nLàm việc tại Ninh Xá, TP. Bắc Ninh'
+const wp = (w) => async () => ({ workplace: w })
+assert.deepEqual(await readWorkplaceByAi({ text: vina, company: 'Công ty TNHH Sức Bật - Spiral' }, wp('Vinamilk')), { name: 'Vinamilk', reason: 'ok' })
+assert.deepEqual(await readWorkplaceByAi({ text: vina, company: 'Công ty TNHH Sức Bật - Spiral' }, wp('Công ty TNHH Sức Bật - Spiral')), { name: '', reason: 'ai_same_as_employer' })
+assert.deepEqual(await readWorkplaceByAi({ text: vina }, wp('Vinamart')), { name: '', reason: 'ai_not_in_source' })
+assert.deepEqual(await readWorkplaceByAi({ text: vina }, wp(null)), { name: '', reason: 'ai_none' })
+await assert.rejects(readWorkplaceByAi({ text: vina }, async () => { throw new Error('no_json') }), /no_json/)
+await assert.rejects(readWorkplaceByAi({ text: vina }, wp(3)), /bad_answer/)
+assert.ok(WORKPLACE_PROMPT('CTY ABC').includes('CTY ABC'))
 console.log('read-company-ai: AI 1회 읽기·원문 대조·지어낸 이름·오류·열쇠 없음 시험 통과')

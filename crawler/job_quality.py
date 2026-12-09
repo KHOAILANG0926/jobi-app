@@ -766,8 +766,8 @@ def compute_job_updates(existing_row: dict, new_job: dict) -> dict:
     updates: dict = {}
     for field in UPDATE_TRACKED_FIELDS:
         new_val = new_job.get(field)
-        if new_val is None:
-            continue
+        if new_val is None or (isinstance(new_val, str) and not new_val.strip()):
+            continue  # 빈 값으로 기존 정보를 지우지 않는다(Lee 2026-12-09 — 좋은 정보를 빈 칸·불확실한 값으로 덮지 않음)
         old_val = existing_row.get(field)
         if new_val != old_val:
             updates[field] = new_val

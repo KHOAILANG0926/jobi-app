@@ -340,3 +340,36 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   assert(multi.kind === 'unresolved' && a6.length <= resolver.GOOGLE_CALLS_PER_STORE, 'several same-name branches stay unresolved within the Google cap')
   console.log('autoLocationResolver: 2단계 검색어 차례(회사 → 찾아갈 곳 → 약칭)·판정 이름 통과')
 }
+
+// 소개소·위탁 모집 글의 실제 근무지 이름(Lee 2026-12-09, 실제 Muaban 71404059 Vinamilk — 고용주 "Sức Bật - Spiral", 일하는 곳 Vinamilk, 주소는 동 단위 "Ninh Xá, TP. Bắc Ninh").
+// 검색 가능 조건(어떤 API가 무엇으로 묻는가)과 위치 확정 조건(같은 이름 1곳·원래 성 안·VietMap judge)은 따로다 — 확정 기준은 그대로.
+{
+  const P = (id: string, name: string, addr: string, lat = 21.18, lng = 106.06) => ({ id, displayName: { text: name }, formattedAddress: addr, location: { latitude: lat, longitude: lng } })
+  const company = 'Công ty TNHH Sức Bật - Spiral', addr = 'Ninh Xá, TP. Bắc Ninh'
+  const base = { async cached() { return null }, async cache() {}, async reserve() { return true }, async request() { return [] } }
+  const run = (workplace: string | undefined, hits: (t: string) => unknown, asked: string[]) => resolver.resolveAutoLocation(
+    { id: 1, company, location: addr, ...(workplace ? { workplace } : {}), targets: [{ address: addr, workLocationId: null }] },
+    { ...base, async google(t: string) { asked.push(t); return hits(t) } } as never)
+  // 실제 근무지 이름이 있으면 고용주 이름 다음 검색어로 쓴다(첫 검색어는 그대로 — 상세 Google 버튼과 같은 말·저장 결과 재사용). 같은 이름 1곳이면 기존 규칙대로 확정.
+  const a1: string[] = []
+  const vina = await run('Vinamilk', (t) => ({ places: t.startsWith('Vinamilk,') ? [P('vm', 'Vinamilk - Giấc Mơ Sữa Việt', 'Ninh Xá, TP. Bắc Ninh', 21.1789, 106.0701)] : [] }), a1)
+  assert(vina.kind === 'exact' && /^Google vm/.test(String((vina as { source?: string }).source)) && /Tên tìm: Vinamilk/.test(String(vina.evidence)), 'workplace name finds the store: ' + JSON.stringify(vina).slice(0, 220))
+  assert(a1[0]!.startsWith(company) && a1[1] === 'Vinamilk, Ninh Xá, TP. Bắc Ninh' && a1.length === 2, 'employer query first, workplace second, stops when found: ' + a1.join(' | '))
+  // 일하는 곳 이름이 없으면 예전 그대로(고용주 이름 + 약칭, 이름이 없는 곳을 지어내지 않음)
+  const a2: string[] = []
+  const none = await run(undefined, () => ({ places: [] }), a2)
+  assert(none.kind === 'unresolved' && !a2.some((q) => q.startsWith('Vinamilk')), 'no workplace name → unchanged queries: ' + a2.join(' | '))
+  // 같은 이름이 여럿(Vinamilk 매장 여러 곳)이면 기존 좁히기 그대로 — 번지 없는 동 단위 주소는 한 곳을 고르지 않는다(확정 기준 완화 없음)
+  const a3: string[] = []
+  const many = await run('Vinamilk', () => ({ places: [P('a', 'Vinamilk', 'Phường Vũ Ninh, TP. Bắc Ninh'), P('b', 'Vinamilk', 'Phường Suối Hoa, TP. Bắc Ninh', 21.19, 106.05)] }), a3)
+  assert(many.kind === 'unresolved', 'several same-name stores are not guessed: ' + JSON.stringify(many).slice(0, 200))
+  // 검색 가능 조건: 번지·공단이 없어도 회사 이름 + 동·구·성이면 VietMap에 묻는다(확정은 strategy.judge의 기존 기준 — 이름만 같은 결과는 채택되지 않음). 성 이름만이면 묻지 않는다.
+  const calls: string[] = []
+  const vm = { ...base, async request(action: string) { calls.push(action); return [] } } as never
+  const ward = await resolver.resolveAutoLocation({ id: 2, company: 'Fixture Cafe', location: addr, targets: [{ address: addr, workLocationId: null }] }, vm)
+  assert(ward.kind === 'unresolved' && calls.includes('search') && /vietmap:no_verified_match/.test(String(ward.evidence)) && !/vietmap:no_address_query/.test(String(ward.evidence)), 'ward-level address + company → VietMap asked (searched, not verified): ' + JSON.stringify(ward))
+  calls.length = 0
+  await resolver.resolveAutoLocation({ id: 3, company: 'Fixture Cafe', location: 'Bắc Ninh', targets: [{ address: 'Bắc Ninh', workLocationId: null }] }, vm)
+  assert(!calls.length, 'province-only address is not searched: ' + calls.join(','))
+  console.log('autoLocationResolver: 실제 근무지 이름 검색어·같은 이름 여럿은 고르지 않음·VietMap 검색 가능 조건(동·구·성)과 확정 조건 구분 통과')
+}

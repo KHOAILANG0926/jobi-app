@@ -80,13 +80,14 @@ class OccupationClassifierTests(unittest.TestCase):
         # source_text가 없으면 description을 본다(VietnamWorks 경로)
         self.assertEqual(occupation_fields({'title': 'Tuyển gấp', 'description': 'Vị trí: thợ hàn'})['occupation_code'], '7212')
 
-    def test_facebook_parse_post_carries_occupation(self):
+    def test_facebook_parse_post_leaves_occupation_to_ingest(self):
         import crawl_facebook
         import ingest_gateway
         ingest_gateway.READ_LOCATION = lambda text, region='': {'location': region, 'company': 'CTY KDA', 'agency': False, 'fee': False}  # 회사 이름은 서버(companyReader)
         job = crawl_facebook.parse_post({'text': 'CTY KDA tuyển nam, nữ làm linh kiện tai nghe tại KCN Yên Phong\nLiên hệ 0877880756',
                                          'images': [], 'location': 'Bắc Ninh'})
-        self.assertEqual((job['occupation_code'], job['occupation_evidence']), ('82022', 'làm linh kiện tai nghe'))
+        # 직업코드는 수집기가 키워드로 붙이지 않는다 — 등록 입구가 AI로 읽는다(Lee 2026-12-09, ingest_gateway.ai_occupation)
+        self.assertNotIn('occupation_code', job)
 
 
 if __name__ == '__main__':

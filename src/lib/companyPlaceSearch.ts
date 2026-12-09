@@ -200,6 +200,20 @@ export function googleSearchText(company: string, address: string): string {
   return c && a ? `${c}, ${a}` : c || a
 }
 
+/** 지도 검색에 맞춰 볼 이름(Lee 2026-12-09): 회사 이름 + 실제 근무지 이름(소개소·위탁 모집 글의 일하는 곳 브랜드·매장) + 주소 맨 앞 찾아갈 곳 이름. 판정 규칙은 pickCompanyPlace 하나. */
+export function companySearchNames(job: { company: string; workplace?: string }, visitPlace = ''): string[] {
+  return [job.company, job.workplace, visitPlace].map((x) => String(x ?? '').trim()).filter(Boolean)
+}
+/** 검색어 차례(매장당 최대 3번 — Lee 2026-12-06): 회사 이름(상세 Google 버튼과 같은 첫 검색어, 저장 결과 재사용) → 실제 근무지 이름 → 찾아갈 곳 이름 → 회사 약칭. 앞에서 찾으면 멈춘다. */
+export function companySearchQueries(job: { company: string; workplace?: string }, visitPlace = ''): string[] {
+  const seen = new Set<string>()
+  return [job.company, job.workplace ?? '', visitPlace, companyShortName(job.company)].filter((q) => {
+    const k = String(q ?? '').trim().toLowerCase()
+    if (!k || seen.has(k)) return false
+    seen.add(k); return true
+  }).slice(0, 3)
+}
+
 /** 검색어: 회사 이름 + 원문 주소 뒤쪽(동·구·성). */
 export function companySearchText(company: string, address: string): string {
   const area = String(address ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(-2).join(', ')

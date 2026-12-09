@@ -7,10 +7,10 @@ import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
 import { hasProvince, visitPlaceName } from './addressReader'
-import { companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys, companyShortName } from './companyPlaceSearch'
+import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
 import { distanceMeters } from './locationCandidateMatch'
 
-export interface ResolverJob { id: number; company: string; location: string; targets: {address: string; workLocationId: number | null}[] }
+export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {address: string; workLocationId: number | null}[] }
 export type LocationDecision = (Omit<LocatedPoint, 'workLocationId'> | {kind: 'unresolved'}) & { address?: string; resolvedAddress?: string; workLocationId?: number | null; evidence?: string; failed?: boolean; deferred?: boolean
   /** 다른 매장 핀(찾은 매장만, 2026-11-11). DB map_r1_complete가 매장마다 같은 위치 쓰기 함수로 기록한다. */
   others?: LocationDecision[] }
@@ -150,8 +150,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       if (failed || calls >= 2) break
       const address = target.address.trim()
       if (!address || hasConflictingProvinces(address)) continue
-      const park = findIndustrialPark(address, job.location)
-      const strategy: LocateStrategy | null = parseStreetAddress(address).searchable ? ADDRESS_STRATEGY : job.company.trim() && park ? COMPANY_STRATEGY : null
+      const strategy: LocateStrategy | null = parseStreetAddress(address).searchable ? ADDRESS_STRATEGY : job.company.trim() && (findIndustrialPark(address, job.location) || (hasProvince(address) && address.split(',').filter((x) => x.trim()).length >= 2)) ? COMPANY_STRATEGY : null // 검색은 번지·공단이 없어도 회사 이름 + 동·구·성(성 이름만으로는 아님)이면(Lee 2026-12-09), 채택은 strategy.judge의 기존 기준 그대로
       if (!strategy || strategy.precheck?.(address)) continue
       vmQueried = true
       const hits = await query('search', { text: strategy.searchText(job.company, address), ...(strategy === COMPANY_STRATEGY ? {layers:'POI'} : {}) })
@@ -263,13 +262,8 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
     // 검색어 차례(Lee 2026-12-06 2단계 B3): 회사 이름(지금까지 그대로 — 저장 결과 재사용) → (가) 찾아갈 곳 이름 → (나) 회사 약칭. 앞에서 찾으면 멈춘다.
     // 맞춰 볼 이름은 모든 검색어에 같다(회사 이름 + 찾아갈 곳 핵심 이름) — 판정 규칙은 pickCompanyPlace 하나(B4).
     const place = visitPlaceName(address)
-    const names = [job.company, place].filter(Boolean)
-    const asked = new Set<string>()
-    const queries = [job.company, place, companyShortName(job.company)].filter((q) => {
-      const k = q.trim().toLowerCase()
-      if (!k || asked.has(k)) return false
-      asked.add(k); return true
-    })
+    const names = companySearchNames(job, place)
+    const queries = companySearchQueries(job, place)
     for (const q of queries) {
       const text = companySearchText(q, address)
       if (deps.goong && use.goong !== false) {

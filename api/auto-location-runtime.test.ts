@@ -216,6 +216,9 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   const part = await run(jolli, (q) => !q.includes('Trung tâm thương mại'))
   assert.equal(part.verdict.findable, true); assert.equal(part.verdict.stores?.length, 3, JSON.stringify(part.verdict.stores))
   assert.ok(!part.verdict.stores.some((s: string) => s.includes('Trung tâm thương mại')))
+  // 못 찾은 지점은 조용히 사라지지 않는다 — 응답이 그 지점 주소를 알려 주고 수집기가 원본 이력에 남긴다(2026-12-09)
+  assert.equal(part.verdict.unfound?.length, 1, JSON.stringify(part.verdict.unfound)); assert.ok(part.verdict.unfound[0].includes('Trung tâm thương mại'))
+  assert.ok(!all.verdict.unfound, '모두 찾으면 못 찾은 지점 없음')
   // 모두 못 찾음 → 등록하지 않음(기존 제외 규정), 검색은 4곳 모두 시도
   const none = await run(jolli, () => false)
   assert.equal(none.verdict.findable, false); assert.ok(none.queries.filter((q) => q.startsWith('JOLLIBEE, ')).length >= 4)
@@ -224,6 +227,12 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   const vq: string[] = []
   await precheckLocation(db, async () => null, { company: vina.company, location: vina.location, addresses: [vina.site_address], label_merged: [false], source_text: vina.source_text }, null, async (t: string) => { vq.push(t); return { places: [] } })
   assert.ok(vq.length > 0 && vq.every((q) => q.includes('Ninh Xá')), `Vinamilk 검색어에 Ninh Xá: ${JSON.stringify(vq)}`)
+  // 실제 근무지 이름(수집기가 회사 이름 AI 읽기와 같은 모듈로 읽은 값)이 오면 고용주 이름 다음 검색어로 쓴다 — 원문 회사 이름·소개소 표시는 그대로
+  const wq: string[] = []
+  const wv = await precheckLocation(db, async () => null, { company: vina.company, location: vina.location, workplace: 'Vinamilk', addresses: [vina.site_address], label_merged: [false], source_text: vina.source_text }, null,
+    async (t: string) => { wq.push(t); return { places: t.startsWith('Vinamilk,') ? [{ id: 'vm1', displayName: { text: 'Vinamilk' }, formattedAddress: 'Ninh Xá, Bắc Ninh', location: { latitude: 21.18, longitude: 106.07 } }] : [] } })
+  assert.ok(wq.some((q) => q.startsWith('Vinamilk, ') && q.includes('Ninh Xá')), `실제 근무지 이름 검색어: ${JSON.stringify(wq)}`)
+  assert.equal(wv.findable, true); assert.equal(wv.company, vina.company, '원문 회사 이름은 그대로')
   // 상한(5곳) 초과: 판정하지 않은 근무지를 응답이 알려 준다(조용한 누락 금지)
   const six = Array.from({ length: 6 }, (_, i) => `- ${i + 1}0 Trần Phú – P. Kinh Bắc`).join('\n')
   const over = await precheckLocation(db, async () => null, { company: 'JOLLIBEE', location: 'Bắc Ninh', source_text: `Cửa hàng JOLLIBEE tuyển\n📍 6 cửa hàng:\n${six}` }, null, async () => ({ places: [] }))

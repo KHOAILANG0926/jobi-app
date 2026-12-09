@@ -14,6 +14,11 @@ from source_fields import rule_code  # noqa: E402
 # 회사 이름 AI 읽기(2026-12-07)는 아래 run_company_agreement에서 따로 본다. 다른 시험은 'AI가 늘 같은 이름을 읽는다'로 둔다(네트워크·열쇠 없음).
 AI_NAME = lambda text: {"name": "AI NAME", "reason": "ok"}  # noqa: E731
 g.READ_COMPANY = AI_NAME
+# 직업분류 AI 읽기(2026-12-09)는 run_ai_occupation에서 따로 본다. 다른 시험은 'AI가 늘 같은 코드를 읽는다'로 둔다(네트워크·열쇠 없음).
+AI_OCC = lambda title, text: {"code": "94", "evidence": "AI", "reason": "ok", "calls": 2, "ms": 1, "tokens_in": 1, "tokens_out": 1}  # noqa: E731
+g.READ_OCCUPATION = AI_OCC
+# 실제 근무지 이름 AI 읽기(2026-12-09, reread_once)는 run_workplace_name에서 따로 본다. 다른 시험은 '일하는 곳 이름이 따로 없다'로 둔다.
+g.READ_WORKPLACE = lambda text, company="": {"name": "", "reason": "ai_none"}  # noqa: E731
 
 
 class Client:
@@ -1297,7 +1302,7 @@ def run_existing_before_contact():
     from source_fields import rule_code
     import payload_save
     old = {"id": 501, "title": "Công nhân", "company": "CTY B", "location": "KCN Quế Võ, Bắc Ninh",
-           "source_url": "https://site.invalid/tin/1", "description": "Tuyển"}
+           "source_url": "https://site.invalid/tin/1", "description": "Tuyển", "occupation_code": "93"}
 
     class DupClient(HoldClient):
         def __init__(self, rows):
@@ -1379,6 +1384,128 @@ def run_existing_before_contact():
         g._HOLDS_RETRIED = True
         g._LOOKUP.clear()
     print("기존 DB 중복: 연락처 검사보다 먼저, 같은 글·같은 지점만 같은 공고, 조회는 수집원당 한 번")
+
+def run_refresh_known():
+    """기존 공고 보완·마감 연장(Lee 2026-12-09): 같은 공고(원본 글+지점)는 새로 등록하지 않고, 새 원문이 더 주는 정보만 입구의 job_id·update_fields로 보완한다.
+    ① 큰 지역→상세 주소는 위치 확인을 거쳐서만 ② 같은 글의 다른 실제 근무지는 독립 새 공고 ③ 여러 지점 중 한 지점만 바뀌면 그 지점만 갱신
+    ④ 마감 연장이면 닫힌 줄을 다시 시도, 연장 없으면 되살리지 않음 ⑤ 빈 값·짧아진 글로 덮지 않음 ⑥ 새 글 마감이 이미 지났으면 갱신 안 함 ⑦ 관리자 숨김은 active를 보내지 않음(입구가 막음)."""
+    saved_pre = g.PRECHECK
+    g.PRECHECK = lambda job: {"findable": True, "reason": "test", "location": job.get("location")}
+    g._HOLDS_RETRIED = True
+
+    class RC(HoldClient):
+        def __init__(self, rows):
+            super().__init__()
+            self.job_rows = rows
+
+        def table(self, name):
+            if name != "local_jobs":
+                return HoldClient.table(self, name)
+            outer = self
+
+            class Q:
+                def select(self, _c):
+                    return self
+
+                def like(self, col, pat):
+                    self.col, self.pat = col, pat.strip("%")
+                    return self
+
+                def execute(self):
+                    return type("R", (), {"data": [r for r in outer.job_rows if (r.get(self.col) or "").startswith(self.pat)]})()
+            return Q()
+
+    def row(i, loc, **kw):
+        return {"id": i, "title": "Công nhân", "company": "CTY R", "location": loc, "source_url": "https://site.invalid/tin/9", "description": "Tuyển công nhân",
+                "occupation_code": "93", "active": True, "origin": "crawler", "admin_hidden": False, "application_deadline": "2099-01-01", **kw}
+
+    base = {"title": "Công nhân", "company": "CTY R", "location": "KCN Quế Võ, Bắc Ninh", "source": "siteX", "source_url": "https://site.invalid/tin/9",
+            "source_text": "Tuyển công nhân", "description": "Tuyển công nhân", "employer_phone": TEST_PHONE}
+
+    def updated(c):
+        return [(p["p"]["job_id"], sorted(p["p"]["update_fields"])) for n, p in c.calls if p["p"].get("job_id")]
+    try:
+        # 보완할 게 없으면 existing_job(기존 동작 그대로)
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh")])
+        try:
+            g.ingest_job(c, dict(base))
+            raise AssertionError("보완할 게 없으면 existing_job")
+        except g.AlreadyRegistered:
+            pass
+        assert updated(c) == [], c.calls
+        # 더 충분한 설명·새 급여는 보완, 짧은 설명·빈 값은 기존 유지
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh", salary="10 triệu")])
+        longer = {**base, "description": "Tuyển công nhân nam nữ, làm ca ngày, có cơm trưa", "salary": ""}
+        assert g.ingest_job(c, longer) > 0 and updated(c) == [(1, ["description"])], updated(c)
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh", description="Tuyển công nhân nam nữ, làm ca ngày, có cơm trưa")])
+        try:
+            g.ingest_job(c, dict(base))
+            raise AssertionError("짧아진 글로 덮지 않음")
+        except g.AlreadyRegistered:
+            pass
+        # ④ 마감으로 닫힌 줄: 연장되면 active 다시 시도, 연장 없으면 되살리지 않음
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh", active=False, application_deadline="2020-01-01")])
+        assert g.ingest_job(c, {**base, "application_deadline": "2099-06-30"}) > 0
+        assert updated(c) == [(1, ["active", "application_deadline"])], updated(c)
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh", active=False, application_deadline="2020-01-01")])
+        try:
+            g.ingest_job(c, {**base, "application_deadline": ""})
+            raise AssertionError("연장 근거 없이 되살리지 않음")
+        except g.AlreadyRegistered:
+            pass
+        # ⑥ 새 글 마감이 이미 지남 → 갱신 안 함
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh", active=False, application_deadline="2020-01-01")])
+        try:
+            g.ingest_job(c, {**base, "application_deadline": "2021-01-01", "description": "Tuyển công nhân nam nữ, làm ca ngày, có cơm trưa"})
+            raise AssertionError("지난 마감은 갱신 안 함")
+        except g.AlreadyRegistered:
+            pass
+        assert updated(c) == [], c.calls
+        # ⑦ 관리자 숨김·다른 출처 줄은 active를 보내지 않는다
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh", active=False, admin_hidden=True, application_deadline="2020-01-01")])
+        try:
+            g.ingest_job(c, {**base, "application_deadline": "2099-06-30"})
+        except g.AlreadyRegistered:
+            pass
+        assert all("active" not in f for _, f in updated(c)), updated(c)
+        # ① 큰 지역 → 상세 주소: 위치 확인을 거친 주소로 보완(못 찾으면 위치만 건너뜀)
+        g._LOOKUP.clear()
+        c = RC([row(1, "Bắc Ninh")])
+        detail = "Lô 5, KCN Quế Võ, Bắc Ninh"
+        assert g.ingest_job(c, {**base, "location": detail}) > 0 and updated(c) == [(1, ["location"])], updated(c)
+        assert c.calls[-1][1]["p"]["work_locations"] == [{"raw_address": detail}], c.calls[-1]
+        g._LOOKUP.clear()
+        g.PRECHECK = lambda job: {"findable": False, "reason": "not_found", "location": job.get("location")}
+        c = RC([row(1, "Bắc Ninh")])
+        try:
+            g.ingest_job(c, {**base, "location": detail})
+            raise AssertionError("못 찾으면 위치 보완 없음")
+        except g.AlreadyRegistered:
+            pass
+        assert updated(c) == [], c.calls
+        g.PRECHECK = lambda job: {"findable": True, "reason": "test", "location": job.get("location")}
+        # ② 같은 글의 다른 실제 근무지 = 독립 새 공고(기존 줄은 건드리지 않음)
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh")])
+        new_id = g.ingest_job(c, {**base, "location": "KCN VSIP, Từ Sơn, Bắc Ninh"})
+        assert new_id > 0 and updated(c) == [], (updated(c), c.calls)
+        # ③ 여러 지점 중 한 지점만 바뀜 → 그 지점 줄만 갱신
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh"), row(2, "KCN VSIP, Từ Sơn, Bắc Ninh")])
+        assert g.ingest_job(c, {**base, "location": "KCN VSIP, Từ Sơn, Bắc Ninh", "salary": "12 triệu"}) > 0
+        assert updated(c) == [(2, ["salary"])], updated(c)
+    finally:
+        g.PRECHECK = saved_pre
+        g._LOOKUP.clear()
+    print("기존 공고 보완: 더 충분한 정보만·마감 연장만 재개·빈 값/지난 마감 보호·지점별 독립")
+
 
 def run_location_stage2():
     """2단계 주소 판독·위치 검색(Lee 2026-12-06): ① 못 찾으면 원문(+포스터 글자)을 한 번 다시 판독해 새 주소가 나올 때만 한 번 더 묻는다
@@ -1534,7 +1661,120 @@ def run_muaban_workplaces():
     print("2026-12-09 근무지 연결: 실제 Muaban 원문 — 4곳 지점 등록·일부만 찾음·한 곳만 찾음·상한 초과 기록·제외 뒤 재처리·보류 줄 재확인·다중 근무지 유지 통과")
 
 
+def run_ai_occupation():
+    """Lee 2026-12-09: 신규 공고의 공식 직업코드는 AI가 직무명·실제 업무를 읽고 정한다(키워드 규칙이 대신 확정하지 않는다).
+    위치 확인 뒤·지점 분할 전 한 번. AI 장애는 '분류 불가'가 아니라 보류(복구 뒤 같은 보류함 경로로 다시 판정). 같은 원문은 AI를 다시 부르지 않는다."""
+    g._HOLDS_RETRIED = True
+    g.PRECHECK = lambda j: {"findable": True, "location": "Kinh Bắc, Bắc Ninh", "company": j["company"]}
+    job = {"employer_phone": TEST_PHONE, "title": "Jollibee tuyển nhân viên bếp", "company": "Jollibee", "location": "Bắc Ninh", "source": "muaban",
+           "source_url": "https://example.invalid/j1", "source_text": "Jollibee tuyển nhân viên bếp: sơ chế, chế biến món ăn"}
+    # ① AI가 읽은 코드·근거가 입구 값으로 간다(제목에 키워드가 없어도, 있어도 AI 판단 그대로)
+    asked = []
+    g.READ_OCCUPATION = lambda title, text: (asked.append((title, text)), {"code": "94112", "evidence": "sơ chế, chế biến món ăn", "reason": "ok", "calls": 2})[1]
+    c = HoldClient()
+    assert g.ingest_job(c, dict(job)) > 0
+    sent = c.calls[0][1]["p"]
+    assert (sent["occupation_code"], sent["occupation_evidence"]) == ("94112", "sơ chế, chế biến món ăn"), sent
+    assert asked == [(job["title"], job["source_text"])], asked
+    # ② 같은 원문은 AI를 다시 부르지 않는다(다른 공고 번호여도 같은 제목·원문이면 읽은 결과 재사용), 이미 코드·근거가 있는 공고(보류 뒤 재확인)도 부르지 않는다
+    assert g.ingest_job(c, {**job, "company": "Jollibee 2", "source_url": "https://example.invalid/j1b"}) > 0
+    assert g.ingest_job(c, {**job, "company": "Jollibee 3", "source_url": "https://example.invalid/j1c", "title": "다른 제목", "occupation_code": "5120", "occupation_evidence": "bếp"}) > 0
+    assert len(asked) == 1 and c.calls[2][1]["p"]["occupation_code"] == "5120", (asked, c.calls[2])
+    # ③ 분류 불가(AI가 업무를 특정 못 함·목록에 없음)는 코드 없음 그대로 등록 — 공개는 DB 게이트(R8)가 막는다. 장애와 다르다
+    g.READ_OCCUPATION = lambda title, text: {"code": "", "evidence": "", "reason": "ai_none", "calls": 1}
+    c = HoldClient()
+    assert g.ingest_job(c, {**job, "source_url": "https://example.invalid/j2", "source_text": "Tuyển người làm việc"}) > 0
+    assert c.calls[0][1]["p"].get("occupation_code") is None, c.calls
+    # ④ AI 장애(열쇠 없음·한도·오류)는 키워드로 대신 확정하지 않고 보류 — 복구 뒤 보류함 다시 확인이 같은 입구로 등록하며 그때 AI가 읽는다
+    g.READ_OCCUPATION = lambda title, text: None
+    c = HoldClient()
+    try:
+        g.ingest_job(c, {**job, "source_url": "https://example.invalid/j3", "source_text": "Tuyển nhân viên bếp, nấu ăn"})
+        raise AssertionError("AI 장애면 등록하지 않는다")
+    except g.LocationDeferred as exc:
+        assert rule_code(exc) == "location_precheck_held" and "occupation_ai_unavailable" in str(exc), exc
+    assert c.calls == [] and len(c.rows) == 1, "입구를 부르지 않고 보류함에 남김"
+    row = next(iter(c.rows.values()))
+    assert row["meta"]["status"] == "held" and row["meta"]["reason"] == "occupation_ai_unavailable", row["meta"]
+    assert g.JOB_ONLY_DEFERRED_REASONS >= {"occupation_ai_unavailable"}, "그 공고만 보류 — 다른 보류 공고까지 멈추지 않는다"
+    g.READ_OCCUPATION = lambda title, text: {"code": "94112", "evidence": "nấu ăn", "reason": "ok", "calls": 2}
+    g._HOLDS_RETRIED = False
+    out = g.retry_held(c)
+    assert out["registered"] == 1 and c.calls[-1][1]["p"]["occupation_code"] == "94112", (out, c.calls)
+    # ⑤ 지점이 여럿이어도 같은 코드를 받는다(분할 전에 한 번만 읽음)
+    g._HOLDS_RETRIED = True
+    n = []
+    g.READ_OCCUPATION = lambda title, text: (n.append(1), {"code": "94112", "evidence": "bếp", "reason": "ok", "calls": 2})[1]
+    g.PRECHECK = lambda j: {"findable": True, "location": "A", "company": "Jollibee", "stores": [{"address": "A, Bắc Ninh", "status": "found"}, {"address": "B, Bắc Ninh", "status": "found"}]}
+    c = HoldClient()
+    g.ingest_job(c, {**job, "source_url": "https://example.invalid/j5", "source_text": "Jollibee bếp A. Jollibee bếp B", "title": "Tuyển bếp"})
+    codes = [p["p"].get("occupation_code") for _, p in c.calls if _ == "ingest_job"]
+    assert len(n) == 1 and codes and set(codes) == {"94112"}, (n, codes)
+    print("2026-12-09 직업분류 AI 읽기: 코드·근거 전달·같은 원문 재사용·분류 불가≠장애·장애 보류→복구 뒤 재판정·지점 공통 시험 통과")
+
+
+def run_workplace_name():
+    """Lee 2026-12-09: 소개소·위탁 모집 글은 고용주와 일하는 곳(브랜드·매장)이 다르다. 위치를 못 찾으면 원문을 한 번 다시 판독해 실제 근무지 이름을 AI(회사 이름 읽기와 같은 모듈)로 읽고,
+    새 이름이 나왔을 때만 위치 확인을 한 번 더 한다. 원문 회사 이름·소개소 표시는 바꾸지 않고, 이름은 위치 확인 입력(workplace)으로만 간다. AI 장애는 못 찾음이 아니라 보류."""
+    g._HOLDS_RETRIED = True
+    job = {"employer_phone": TEST_PHONE, "title": "Vinamilk - NV Hỗ Trợ Cửa Hàng Tại Ninh Xá Bắc Ninh", "company": "Công ty TNHH Sức Bật - Spiral", "location": "TP. Bắc Ninh, Bắc Ninh",
+           "source": "muaban", "source_url": "https://example.invalid/vina", "source_text": "Vinamilk - NV Hỗ Trợ Cửa Hàng Tại Ninh Xá Bắc Ninh\nCông ty TNHH Sức Bật - Spiral\nLàm việc tại Ninh Xá, TP. Bắc Ninh"}
+    sent = []
+
+    def precheck(j):
+        sent.append(g.precheck_input(j)["workplace"])
+        return {"findable": True, "location": "Ninh Xá, TP. Bắc Ninh", "company": j["company"]} if sent[-1] == "Vinamilk" else {"findable": False, "reason": "not_found"}
+    g.PRECHECK = precheck
+    asked = []
+    g.READ_WORKPLACE = lambda text, company="": (asked.append(company), {"name": "Vinamilk", "reason": "ok"})[1]
+    c = HoldClient()
+    assert g.ingest_job(c, dict(job)) > 0
+    assert sent == ["", "Vinamilk"] and asked == ["Công ty TNHH Sức Bật - Spiral"], (sent, asked)
+    p = c.calls[0][1]["p"]
+    assert p["company"] == job["company"] and "workplace" not in p and "_workplace_name" not in p, p  # 원문 회사 이름은 그대로, 근무지 이름은 저장 칸이 아니다
+    # 새 이름이 없으면(없음 답) 다시 묻지 않는다 → 못 찾음 그대로(제외)
+    sent.clear()
+    g.READ_WORKPLACE = lambda text, company="": {"name": "", "reason": "ai_none"}
+    c = HoldClient()
+    try:
+        g.ingest_job(c, {**job, "source_url": "https://example.invalid/vina2"})
+        raise AssertionError("새 근거가 없으면 등록하지 않는다")
+    except g.LocationDeferred:
+        raise AssertionError("못 찾음은 장애와 구분")
+    except g.LocationNotFound as exc:
+        assert "not_found" in str(exc), exc
+    assert sent == [""], sent
+    # AI 장애는 못 찾음으로 확정하지 않고 보류(복구 뒤 같은 보류함 경로)
+    g.READ_WORKPLACE = lambda text, company="": None
+    c = HoldClient()
+    try:
+        g.ingest_job(c, {**job, "source_url": "https://example.invalid/vina3"})
+        raise AssertionError
+    except g.LocationDeferred as exc:
+        assert "company_ai_unavailable" in str(exc), exc
+    assert len(c.rows) == 1 and next(iter(c.rows.values()))["meta"]["status"] == "held"
+    g.READ_WORKPLACE = lambda text, company="": {"name": "", "reason": "ai_none"}
+    print("2026-12-09 실제 근무지 이름: 못 찾음 뒤 한 번 다시 판독·새 이름일 때만 재검색·원문 회사 이름 유지·AI 장애는 보류 시험 통과")
+
+
+def run_unfound_stores_recorded():
+    """2026-12-09: 일부 지점만 찾으면 못 찾은 지점이 원본 이력에 남는다(주소·실패 사유 코드, 조용한 누락 금지)."""
+    g._HOLDS_RETRIED = True
+    c = HoldClient()
+    job = {"employer_phone": TEST_PHONE, "title": "JOLLIBEE", "company": "JOLLIBEE", "source": "muaban", "source_url": "https://example.invalid/jb", "source_text": "JOLLIBEE tuyển"}
+    g._record_overflow(c, job, {"unfound": ["Trung tâm thương mại, P. Kinh Bắc"], "trace": {"reasons": ["vietmap:no_verified_match", "google:no_core_name"]}})
+    ev = [e for r in c.sources.values() for e in (r.get("meta", {}).get("history") or [])]
+    assert any(e.get("outcome") == "stores_not_found" and e.get("skipped") == ["Trung tâm thương mại, P. Kinh Bắc"] and "vietmap:no_verified_match" in (e.get("codes") or []) for e in ev), ev
+    c2 = HoldClient()
+    g._record_overflow(c2, job, {})  # 찾지 못한 지점이 없으면 기록 없음
+    assert not c2.sources, c2.sources
+    print("2026-12-09 못 찾은 지점 기록: 주소·사유 코드가 원본 이력에 남음 시험 통과")
+
+
 if __name__ == "__main__":
+    run_unfound_stores_recorded()
+    run_workplace_name()
+    run_ai_occupation()
     run_branch_failure_isolated()
     run_muaban_workplaces()
     run()
@@ -1558,4 +1798,5 @@ if __name__ == "__main__":
     run_ingest_outcomes_keep_source()
     run_core_precheck_gate()
     run_existing_before_contact()
+    run_refresh_known()
     run_location_stage2()

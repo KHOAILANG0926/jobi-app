@@ -1,0 +1,50 @@
+// 직업분류 AI 읽기(read-occupation-ai.mjs) 시험 — 네트워크·열쇠 없음. AI 자리는 가짜 답을 넣는다.
+// 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-occupation-ai.test.mjs
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { readOccupationByAi, GROUP_PROMPT, CODE_PROMPT } from './read-occupation-ai.mjs'
+
+// 실제 사례: Jollibee(Muaban) — 제목·업무에 "nhân viên bếp"·"sơ chế, chế biến món ăn"가 있었지만 키워드 규칙에 없어 미분류였다
+const title = 'Jollibee tuyển nhân viên bếp'
+const text = 'Jollibee Kinh Bắc tuyển nhân viên bếp.\nMô tả: sơ chế, chế biến món ăn theo quy trình, giữ vệ sinh khu bếp.\nLương 6-8 triệu. LH 0901234567'
+const seq = (...answers) => { const log = []; return { log, ask: async (p) => { log.push(p); return answers[log.length - 1] } } }
+
+// 두 번 묻고(묶음 → 코드) 유효한 코드·원문 그대로의 근거면 인정. 묶음 안 코드만 보여 준다.
+// 공식 코드 하나를 실제로 골라 시험한다(목록 안 코드로)
+const { default: codes } = await import('../../data/occupations/34-2020/occupation_codes.json', { with: { type: 'json' } })
+const cook = codes.find((c) => c.level >= 3 && /bếp|chế biến món ăn/i.test(c.name_vi))
+const grp = cook.code.slice(0, 2)
+let s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn' })
+let got = await readOccupationByAi({ title, text }, s.ask)
+assert.deepEqual([got.code, got.evidence, got.reason, got.calls], [cook.code, 'sơ chế, chế biến món ăn', 'ok', 2])
+assert.ok(s.log[1].includes(cook.code) && !s.log[1].includes('\n1 |'), '두 번째 질문은 고른 묶음 안 코드만')
+// 근거는 원문 글자 그대로(대소문자·성조 정규화 차이는 원문 모양으로 되돌려 준다)
+s = seq({ group: grp }, { code: cook.code, evidence: 'SƠ CHẾ, CHẾ BIẾN MÓN ĂN' })
+got = await readOccupationByAi({ title, text }, s.ask)
+assert.equal(got.evidence, 'sơ chế, chế biến món ăn')
+// 공식 목록에 없는 코드·원문에 없는 근거(지어냄)·없음 답은 분류 불가(오류가 아님)
+s = seq({ group: grp }, { code: '99999', evidence: 'sơ chế, chế biến món ăn' })
+assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_invalid_code')
+s = seq({ group: grp }, { code: cook.code, evidence: 'đầu bếp trưởng nhà hàng' })
+assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_not_in_source')
+s = seq({ group: null })
+got = await readOccupationByAi({ title, text }, s.ask)
+assert.deepEqual([got.code, got.reason, got.calls], ['', 'ai_none', 1])
+s = seq({ group: 'zz' })
+assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_invalid_code')
+// 오류는 '분류 불가'가 아니라 오류(입구는 '지금 확인 못 함'으로 보류하고 복구 뒤 다시 판정)
+await assert.rejects(readOccupationByAi({ title, text }, async () => { throw new Error('AI HTTP 429') }), /429/)
+await assert.rejects(readOccupationByAi({ title, text }, async () => ({ group: 5 })), /bad_answer/)
+// 키워드가 있어도 AI 판단을 바꾸지 않는다: 제목에 'bảo vệ'가 있어도 AI가 업무(예: 조리)를 고르면 그대로
+s = seq({ group: grp }, { code: cook.code, evidence: 'chế biến món ăn' })
+got = await readOccupationByAi({ title: 'Nhân viên bảo vệ bếp ăn', text }, s.ask)
+assert.equal(got.code, cook.code)
+// 지시문에 원문이 들어가고, 키워드 규칙·예시 코드는 들어가지 않는다
+assert.ok(GROUP_PROMPT('T', 'CTY ABC').includes('CTY ABC') && CODE_PROMPT('T', 'CTY ABC', grp).includes('CTY ABC'))
+// 실제 실행: 열쇠가 없으면 종료 코드 1, 원문을 출력하지 않는다
+const run = spawnSync(process.execPath, ['--experimental-strip-types', '--import', './scripts/ts-extensionless-register.mjs', 'scripts/ocr/read-occupation-ai.mjs'],
+  { input: JSON.stringify({ title: 'T', text: 'SECRET-LOOKING TEXT 0912345678' }), env: { PATH: process.env.PATH }, encoding: 'utf8' })
+assert.equal(run.status, 1)
+assert.equal(run.stdout, '')
+assert.ok(run.stderr.includes('occupation_ai_unavailable') && !run.stderr.includes('0912345678'))
+console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')

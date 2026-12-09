@@ -32,10 +32,37 @@ export async function readCompanyByAi({ text }, ask = (p) => askJSON(p, { maxTok
   return checkAiCompany(c ?? null, src)
 }
 
+// 실제 근무지 이름 AI 읽기(Lee 2026-12-09 "소개소와 실제 근무지 구분"): 소개소·위탁 모집 글은 고용주(소개소)와 일하는 곳(브랜드·매장·공장)이 다르다. 고용주 이름은 위 읽기 그대로 두고
+// (원문 회사 이름·소개소 표시는 바꾸지 않는다), 같은 모듈·같은 호출·같은 원문 대조(checkAiCompany)로 '일하는 곳의 이름'만 더 읽어 지도 검색어(companyPlaceSearch)에 쓴다.
+// 위치를 못 찾았을 때 원문을 한 번 다시 판독하는 단계(ingest_gateway.reread_once)에서만 부른다 — 모든 공고에 AI를 더 부르지 않는다.
+export const WORKPLACE_PROMPT = (text) => `From the Vietnamese job post below, copy the name of the shop, store, restaurant, brand or factory where the hired person will actually work, exactly as it is written in the text.
+Answer only if that place is different from the employer that posts the ad (for example an agency recruiting staff for a store or a brand).
+Rules:
+- Copy characters exactly from the text. Do not translate, correct, expand, or join words from different places. Do not use outside knowledge.
+- Do not answer an address, a street, a ward/district/city, an industrial park, a mall as a location only, or the employer itself.
+- Answer null if the post does not name the place where the work is done.
+Answer only JSON: {"workplace": "<exact text>" or null}
+
+Post:
+"""
+${text}
+"""`
+
+/** AI 한 번 → 원문 대조. 지어낸 이름·고용주와 같은 이름은 '없음'. 오류는 그대로 던진다(판정하지 않음). */
+export async function readWorkplaceByAi({ text, company = '' }, ask = (p) => askJSON(p, { maxTokens: 512, strict: true })) {
+  const src = String(text ?? '').slice(0, 20000)
+  const a = await ask(WORKPLACE_PROMPT(src))
+  const w = a?.workplace
+  if (w !== null && w !== undefined && typeof w !== 'string') throw new Error('bad_answer')
+  const got = checkAiCompany(w ?? null, src)
+  if (got.name && company && got.name.toLowerCase() === String(company).trim().toLowerCase()) return { name: '', reason: 'ai_same_as_employer' }
+  return got
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const input = JSON.parse(readFileSync(0, 'utf8'))
-    process.stdout.write(JSON.stringify(await readCompanyByAi(input)))
+    process.stdout.write(JSON.stringify(input.mode === 'workplace' ? await readWorkplaceByAi(input) : await readCompanyByAi(input)))
   } catch (e) {
     // 원문·열쇠는 출력하지 않는다. 오류 종류만.
     console.error('company_ai_unavailable', String(e?.message ?? '').slice(0, 80))
