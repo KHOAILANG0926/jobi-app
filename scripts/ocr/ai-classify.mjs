@@ -11,6 +11,7 @@ import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, appliedFlags } from
 import { applyLeeBenefitPicks } from './lee-benefit-picks.mjs'
 import { autoScope } from '../ops/auto-cutoff.mjs'
 import { askJSON } from './ai-ask.mjs'
+import { classifyNeedSql } from './fill-scope.mjs'
 
 const { SUPABASE_DB_URL, ANTHROPIC_API_KEY } = process.env
 // 2026-11-08 Lee "진행": Sonnet→Haiku(PR #546 비교 시험 10/10 같음, 1건 약 $0.009→$0.0015). 모델이 hash에 들어가므로 바꾸면 한 번 다시 판정한다.
@@ -26,6 +27,7 @@ const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
 await client.connect()
 // 2026-11-02 Lee: 식비 수당도 식사 혜택으로 확인(lib/mealBenefit.ts). 규칙이 바뀌었으니 기준 시각 이후 공고는 한 번 다시 판정한다.
 const MEAL_RULE_VERSION = 'benefit-ai-apply-20261207'  // 2026-12-07: 낱말표 거부권 제거 — 기준 시각 이후 공고를 한 번 다시 판정(7485 "Bao chỗ ăn, ở")
+const HASH_PREFIX = MODEL + '|' + JSON.stringify(BENEFIT_CODES) + '|' + MEAL_RULE_VERSION + '|'
 let kinds = 0, benefits = 0, failed = 0, leePicks = 0
 try {
   // 관리자가 고른 복리후생 반영(#1171 B단계 2차) — R7 때문에 관리자 API는 선택만 기록하고 이 작업(DB 소유자)이 반영한다(lee-benefit-picks.mjs)
@@ -39,10 +41,12 @@ try {
     from public.local_jobs
     where origin in ('crawler','admin') and coalesce(source_text, '') <> ''
       and ${autoScope()}   -- Lee 2026-11-01: 기존 공고는 건드리지 않는다(2026-11-08 한 번 다시 판정만 예외)
-    order by id`)
+      -- 2026-12-09 구조 정상화: 일할 공고만 DB에서 고른다(새 줄이 있거나 복리후생 판정 지문이 다름). 예전에는 대상 공고 전부를 읽어 와 코드에서 건너뛰었다 — 지문 식은 아래 hash와 같다.
+      and ${classifyNeedSql()}
+    order by id`, [HASH_PREFIX])
   for (const job of rows) {
     const source = [job.source_text, job.ocr_text].filter(Boolean).join('\n')
-    const hash = createHash('md5').update(MODEL + '|' + JSON.stringify(BENEFIT_CODES) + '|' + MEAL_RULE_VERSION + '|' + source).digest('hex')
+    const hash = createHash('md5').update(HASH_PREFIX + source).digest('hex')
     const lines = job.unclassified.filter((l) => l && !known.has(lineKey(l)))
     const needBenefits = job.benefits_hash !== hash
     if (!lines.length && !needBenefits) continue

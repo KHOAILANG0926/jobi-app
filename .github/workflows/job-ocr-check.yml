@@ -21,15 +21,9 @@ on:
         description: '대표 이미지 배정에서 뺄 공고 번호(쉼표로 구분, 예: 4982) — assign_images를 고른 실행에서만 쓰며 기존 보호 공고를 지정한다(숫자·쉼표 외 입력은 실행이 멈춤)'
         type: string
         default: ''
-  # 2026-11-01 Lee "공고 하나를 빨리": 공고를 저장하는 작업이 끝나면 30분을 기다리지 않고 바로 처리한다.
-  # (30분 예약 실행은 놓친 공고를 위한 예비로 남긴다.)
-  workflow_run:
-    workflows:
-      - 'Facebook 공고 1건 수집 (수동, 미리 보기 → 1건 저장)'
-      - '채용공고 자동 크롤링'
-      - '운영 - 포스터 공고 등록 (수동 실행)'
-      - 'Unified job reprocess queue (ingest and R7)'
-    types: [completed]
+  # 새 공고 저장 직후 처리는 DB 신호가 한다(supabase/migrations/20261025160000_job_signal_dispatch.sql: 공고 입력 변경 → 30초 조용하면 이 작업 시작, 2026-12-08·09 실측
+  # viecganban-bot 시작 36초·7분). 예전에 여기 있던 workflow_run(수집 워크플로 끝나면 시작)은 저장 0건·미리 보기 실행에서도 후처리를 시작해(2026-12-09 12:56~12:58
+  # 3번) 신호와 겹치므로 없앴다. 예약 30분·하루 한 번 신호가 안전망으로 남는다.
   push:
     branches: [master]
     paths:
@@ -47,6 +41,7 @@ on:
       - config/auto-processing-cutoff.json
       - data/industry-photos/manifest.json   # 새 대표 이미지 등록(image-register) 병합 직후 — 이미지가 없어 미배정이던 공고에 고정 배정(assign-image.mjs)을 바로 시작한다(예약·다른 공고 변경을 기다리지 않음)
       - scripts/ops/job-inspect.mjs
+      - scripts/ops/inspect-scope.mjs
       - scripts/ops/detail-read.mjs
       - scripts/ops/screen-collect.mjs
       - src/lib/screenAudit.ts
@@ -72,6 +67,7 @@ jobs:
       SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AUTO_ALL_JOBS: ${{ inputs.all_jobs && '1' || '' }}
+      INSPECT_FULL: ${{ (github.event_name == 'push' || inputs.all_jobs) && '1' || '' }}   # 검사표 전체 재검사·대상 밖 읽기 전용 검사(규칙 변경 실행) — 평소 새 공고 실행은 정리 안 된 공고만
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -88,8 +84,8 @@ jobs:
       - name: 규칙 R7 준비 확인 (마이그레이션 적용 전이면 조용히 종료)
         id: ready
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          n=$(psql "$SUPABASE_DB_URL" -X -At -c "select count(*) from information_schema.columns where table_name='local_jobs' and column_name='ocr_check'")
+          # 2026-12-09: psql 설치(apt-get update+install, 평균 11초) 대신 앞 단계에서 이미 설치한 pg로 같은 질문 한 줄만 한다.
+          n=$(node -e "const pg=require('pg');(async()=>{const c=new pg.Client({connectionString:process.env.SUPABASE_DB_URL});await c.connect();const r=await c.query(\"select count(*)::int as n from information_schema.columns where table_name='local_jobs' and column_name='ocr_check'\");console.log(r.rows[0].n);await c.end()})().catch((e)=>{console.error(e.message);process.exit(1)})")
           echo "ready=$n" >> "$GITHUB_OUTPUT"
       - name: 판독자 교정 시험 (실패하면 판정하지 않음, 결정 0004)
         if: steps.ready.outputs.ready == '1'
