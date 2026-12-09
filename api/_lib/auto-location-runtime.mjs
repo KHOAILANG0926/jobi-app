@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { resolveAutoLocation } from '../../src/lib/autoLocationResolver.ts'
 import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
 import { locationVerdict } from '../../src/lib/locationLevel.ts'
-import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict } from '../../src/lib/locationPrecheck.ts'
+import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict, precheckWorkplaces } from '../../src/lib/locationPrecheck.ts'
 import { companyIdentity, phoneKeys } from '../../src/lib/jobIdentity.ts'
 import { readWorkplace } from '../../src/lib/companyReader.ts'
 import { cachedGooglePlaceId, needsLogoLookup, websiteDomain } from '../../src/lib/logoLookup.ts'
@@ -154,13 +154,15 @@ export async function precheckLocation(db, request, input, goong = null, google 
   const verdict = confirmed.length && ordered.length && !held ? { findable: true, kind: result.kind, reason: confirmed.includes(ordered[0]) ? 'confirmed_memory' : precheckVerdict(found).reason } : precheckVerdict(result)
   // stores: 원문 매장이 여러 곳이면 위치를 찾은 매장만(첫 매장과 같은 방법으로 매장마다 찾음, Lee 2026-11-11 "모르면 찍지 마").
   //  수집기가 찾은 매장만 근무지 줄로 넣고 첫 번째를 공고 위치로 쓴다. 주소 칸이 있는 소스는 그 칸 그대로.
-  const fromText = !(Array.isArray(input?.addresses) && input.addresses.length)
+  //  사이트 칸이 있어도 본문의 다른 근무지가 대상에 들어온다(2026-12-09 #1421 후속, addressReader.readWorkplaces). 수집기가 사이트 칸을 이미 여러 줄로 정한 기존 다중 근무지 공고만 그대로(분할 안 함).
+  const multiSite = Array.isArray(input?.addresses) && input.addresses.length >= 2
   // 위치 찾기가 매장마다 따로 찾고 찾은 매장만 돌려준다(대표 = 맨 앞 찾은 매장, 나머지 others).
-  const stores = verdict.findable && fromText && job.targets.length > 1
+  const stores = verdict.findable && !multiSite && job.targets.length > 1
     ? [...new Set([result.address, ...(result.others ?? []).map((o) => o.address)].filter(Boolean))] : []
   // location: 확인에 쓴 위치 글자(원문에서 읽은 주소 + 지역). 수집기는 이 글자를 공고 위치로 저장한다(주소를 따로 읽지 않음).
   // 찾은 매장이 하나뿐이어도(첫 매장은 못 찾고 다른 매장만 찾음) 그 매장 주소를 공고 위치로 쓴다.
-  return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...who,
+  const { overflow } = precheckWorkplaces(input) // 상한(5곳) 밖 근무지 — 판정하지 않았음을 수집기가 기록한다(조용한 누락 금지)
+  return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(overflow.length ? { overflow } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 

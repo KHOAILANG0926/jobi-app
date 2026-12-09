@@ -68,7 +68,9 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   if (job.targets.length !== 2 || job.targets[0].address !== job.location) throw new Error('multi-store targets: ' + JSON.stringify(job))
   if (plt({ location: 'Bắc Ninh', source_text: src }).length !== 2) throw new Error('location texts per store')
   const site = pj({ company: 'KRIK', location: 'Bắc Ninh', addresses: ['1 A, Bắc Ninh'], source_text: src })!
-  if (site.targets.length !== 1 || site.targets[0].address !== '1 A, Bắc Ninh') throw new Error('site address column wins')
+  // 2026-12-09(#1421 후속): 사이트 칸 줄은 그대로 앞에 두고, 본문에 적힌 다른 실제 근무지(지점)도 대상에 넣는다 — 칸이 있다는 이유로 본문의 다른 근무지를 건너뛰지 않는다.
+  if (site.targets.length !== 3 || site.targets[0].address !== '1 A, Bắc Ninh' || !site.targets[1].address.startsWith('152 Trần Hưng Đạo') || !site.targets[2].address.startsWith('148 Trần Phú')) throw new Error('site row first, body workplaces follow: ' + JSON.stringify(site.targets))
+  if (site.location !== 'Bắc Ninh') throw new Error('site column keeps the collection region as location')
   console.log('locationPrecheck: 매장 여러 곳 대상 통과')
 }
 // #1389 C: 사이트 근무지 칸 주소의 모집지역 라벨 꼬리는 수집기가 합친 줄로 표시한 것(label_merged)만 뗀다 — 따로 된 근무지 줄(2026-12-02 실제 수집분)의 동 이름은 그대로

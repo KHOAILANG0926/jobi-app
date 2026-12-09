@@ -191,6 +191,7 @@
       ],
       "code": [
         "src/lib/companyReader.ts",
+        "src/lib/addressReader.ts",
         "src/lib/locationPrecheck.ts",
         "crawler/ingest_gateway.py",
         "crawler/sites_extract.py",
@@ -198,6 +199,7 @@
       ],
       "tests": [
         "src/lib/companyReader.test.ts",
+        "src/lib/addressReader.test.ts",
         "crawler/test_ingest_gateway.py",
         "crawler/test_*",
         "src/lib/locationPrecheck.test.ts",
@@ -206,6 +208,12 @@
       ],
       "guarded": [
         "src/lib/companyReader.ts",
+        {
+          "path": "src/lib/addressReader.ts",
+          "tests": [
+            "src/lib/addressReader.test.ts"
+          ]
+        },
         {
           "path": "src/lib/locationPrecheck.ts",
           "tests": [

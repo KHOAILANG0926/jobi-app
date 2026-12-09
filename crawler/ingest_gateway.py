@@ -333,6 +333,18 @@ def with_read_addresses(rows: object, read: object) -> object:
     return out
 
 
+def apply_single_workplace(job: dict, verdict: dict, checked: str) -> None:
+    """위치 확인이 사이트 칸 한 줄 + 본문의 다른 근무지들 가운데 '한 곳만' 찾았고(stores 1곳) 그곳이 사이트 칸 줄과 다른 곳이면, 그 곳이 이 공고의 근무지다 —
+    못 찾은 사이트 칸 줄(예: 시·성 지역 칸)이 근무지로 남지 않게 줄 주소를 찾은 곳으로 바꾼다(위치를 모르는 곳은 넣지 않음, 지도 위치 절대 원칙).
+    여러 곳을 찾았으면 지점별 공고로 나뉘므로(ingest_branches) 여기서 하지 않는다. 사이트 칸이 이미 여러 줄인 기존 다중 근무지 공고는 그대로."""
+    found = [str(x).strip() for x in (verdict.get("stores") or []) if str(x).strip()]
+    rows = _work_rows(job)
+    if len(found) != 1 or found[0] != checked or len(rows) != 1 or same_place(str(rows[0].get("raw_address") or ""), checked):
+        return
+    job["work_locations"] = [{**rows[0], "raw_address": checked, **({"normalized_address": checked.lower()} if rows[0].get("normalized_address") else {})}]
+    job["location"] = checked
+
+
 def _label_merged_row(job: dict, row: dict) -> bool:
     """이 근무지 줄이 '같은 주소가 모집지역 라벨마다 나열된 것을 한 곳으로 합친' 줄인가 — 수집기가 저장한 표시만 본다(주소 글자는 읽지 않음):
     합친 줄에 남는 모집지역 목록(matched_recruitment_regions)이 둘 이상이거나, 근무지 줄이 하나뿐인데 공고 모집지역이 둘 이상이면 그렇다.
@@ -596,6 +608,7 @@ def require_location(job: dict) -> dict:
         job["work_locations"] = with_read_addresses(job["work_locations"], verdict.get("addresses"))
     if checked and not _work_addresses(job):
         job["location"] = checked
+    apply_single_workplace(job, verdict, checked)
     if str(verdict.get("company") or "").strip():
         job["company"] = str(verdict["company"]).strip()
     if verdict.get("agency") is True:
@@ -977,6 +990,19 @@ def branch_stores(verdict: dict, checked_location: str) -> list[str]:
     return stores if len(stores) > 1 and stores[0] == checked_location else []
 
 
+def _record_overflow(client, job: dict, verdict: dict) -> None:
+    """근무지가 상한(5곳)을 넘어 이번에 판정하지 않은 곳이 있으면 조용히 사라지지 않게 로그와 원본 이력에 남긴다(상한은 위치 찾기 호출 수 보호값 — 규정이 아니며 바꾸지 않는다).
+    기록 실패는 등록을 막지 않는다(이미 위치를 찾은 지점의 등록이 우선, 판정하지 않은 곳은 이력에서 확인)."""
+    extra = [str(x).strip() for x in (verdict.get("overflow") or []) if str(x).strip()]
+    if not extra:
+        return
+    print(f"  ⚠️  근무지 {len(extra)}곳이 상한(5곳)을 넘어 이번에 판정하지 않음: " + " | ".join(a[:60] for a in extra[:3]) + (" …" if len(extra) > 3 else ""))
+    try:
+        archive_source(client, job, {"stage": "location", "outcome": "stores_over_limit", "reason": f"{len(extra)}곳 판정 안 함(상한 5곳)", "skipped": extra[:10]})
+    except Exception as exc:  # noqa: BLE001
+        print(f"  ⚠️  상한 초과 기록 실패: {type(exc).__name__}")
+
+
 def ingest_branches(client, job: dict, stores: list[str]) -> int:
     """지점별 독립 공고(Lee 2026-11-23 확정 「지점별 독립 공고」): 한 원문의 지점 A·B·C → 정식 입구(ingest_job)를 지점마다 한 번씩 불러 공고 3개.
     입구가 (원문 + 지점 위치 식별자 `branch_location`)의 쌍으로 같은 공고를 판정하므로 형제 지점은 서로 중복·갱신 대상이 아니다.
@@ -1007,8 +1033,10 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
 
 def _ingest_new(client, job: dict, work_location_rows: list[dict] | None = None) -> int:
     verdict = require_location(job)
-    stores = branch_stores(verdict, str(job.get("location") or ""))
-    if stores and not _work_addresses(job):
+    _record_overflow(client, job, verdict)
+    # 지점 분할은 사이트 칸이 없거나 한 줄일 때(사이트 칸이 있어도 본문의 다른 근무지가 지점이 된다 — 2026-12-09 #1421 후속). 이미 여러 줄인 기존 다중 근무지 공고는 그대로.
+    stores = branch_stores(verdict, str(verdict.get("location") or ""))
+    if stores and len(_work_addresses(job)) <= 1:
         return ingest_branches(client, job, stores)
     # 근무지 줄을 등록 입구가 같은 트랜잭션에서 쓰게 한다(입구의 replace_job_work_locations — 위치 쓰기 함수 한 곳).
     # 등록 뒤에 따로 다시 쓰면 위치 확인 서버가 찾는 동안 근무지가 바뀌어 그 결과를 버린다(map_r1_complete의 snapshot 대조,

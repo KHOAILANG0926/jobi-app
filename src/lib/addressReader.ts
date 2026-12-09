@@ -18,6 +18,20 @@ const NOT_VISIT = /trụ sở|tru so|văn phòng đại diện|\d[\d .]{7,}\d/iu
 //    모집·급여·연락 낱말이 있는 줄은 주소가 아니다(제목·급여 줄을 주소로 잡지 않게).
 const NOT_ADDRESS = /tuyển|tuyen|lương|luong|triệu|trieu|thu nhập|thu nhap|liên hệ|lien he|zalo|ứng tuyển|ung tuyen|yêu cầu|yeu cau|ca ngày|ca đêm|\d{4,}/iu
 const PROVINCES = new Set(ADMINISTRATIVE_AREAS.flatMap((a) => a.aliases))
+// 시·성·군·구 같은 행정구역 이름만 적힌 주소(번지·도로·동·장소 이름이 없음)는 근무지를 특정하지 못하는 '지역'이다 — 사이트 지역 칸·글 머리의 지역 줄이 이 모양이다(2026-12-09 Muaban Jollibee·Vinamilk).
+// 지역만 있는 후보는 구체 후보가 하나도 없을 때만 쓴다(rankWorkplaces). 특정 행정단계·이름표·문장 형식이 아니라 '장소를 가리키는 칸이 있는가'로만 가른다.
+const DISTRICT_WORD = /^(?:huyen|thi xa|thanh pho|quan|tp|tx|tinh|h|q|t)\s/
+export function areaOnly(a: string): boolean {
+  const parts = String(a ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+  return parts.length > 0 && parts.every((p) => {
+    const n = normalizePlaceText(p).replace(/\s+/g, ' ').trim()
+    return PROVINCES.has(n.replace(/^(?:tinh|thanh pho|tp)\s+/, '')) || DISTRICT_WORD.test(n)
+  })
+}
+// 줄 앞의 안내 동사구("Làm việc tại Ninh Xá, TP. Bắc Ninh")는 주소가 아니다 — 이름표(콜론) 앞 문구를 떼는 것과 같은 방식으로 뗀다.
+const LEAD_IN = /^(?:làm việc|làm|địa điểm làm việc|địa điểm|nơi làm việc|có mặt|phỏng vấn|nộp hồ sơ|ứng tuyển)\s+(?:trực tiếp\s+)?tại\s+/iu
+// 본사·대표 사무소 줄은 찾아갈 곳이 아니다(전화번호 줄 제외 규칙 NOT_VISIT 중 본사 낱말만 — 매장 줄에 적용)
+const NOT_HQ = /trụ sở|tru so|văn phòng đại diện/iu
 // ③ 동·구·도로 조각(한 줄 안에서만 — 줄바꿈을 넘어 다음 줄 매장 주소까지 붙이지 않게, #633 Circle K). "khu vực làm việc"(소제목)는 지역 아님(2026-10-30 #5157).
 const FRAGMENT = new RegExp(
   `(?:quận|q\\.|huyện|thành phố|tp\\.)\\s*[\\d${WORD} ]{1,20}|` +
@@ -43,24 +57,26 @@ const interviewValues = (text: string) => labeledValues(text, INTERVIEW).filter(
 const fullestOf = (a: string, lines: string[]) =>
   lines.find((x) => placeKey(x) !== placeKey(a) && coversPlace(placeKey(x), placeKey(a))) ?? a
 
-function unlabeledLine(text: string): string {
+function unlabeledLine(text: string, allowArea = false): string {
   for (const raw of text.split('\n')) {
     let line = trimDots(raw.replace(new RegExp(`^[^${WORD}]+`, 'u'), '').trim())
     const colon = line.split(',', 1)[0].match(/[:：]/)
     if (colon) line = trimDots(line.slice(line.indexOf(colon[0]) + 1)) // "Làm việc tại: …" 앞 이름표는 떼고 주소만
+    line = line.replace(LEAD_IN, '') // 이름표 없는 "Làm việc tại Ninh Xá, TP. Bắc Ninh"의 앞 동사구도 뗀다
     // 이름표 뒤 값은 띄어 쓴 대시도 칸 구분("Làm việc tại: Nam Sơn / Quế Võ 1 - Bắc Ninh", #633 GOERTEK).
     // 이름표 없는 줄(제목 "… – BẮC NINH")에는 적용하지 않는다.
     if (colon) line = line.replace(/\s+[-–]\s+/gu, ', ')
     const parts = line.split(',').map((x) => x.trim()).filter(Boolean)
     if (parts.length < 2 || parts.length > 6 || line.length > 160 || NOT_ADDRESS.test(line)) continue
     const last = parts[parts.length - 1].replace(/^(?:tỉnh|tinh|thành phố|tp\.?)\s+/iu, '')
-    if (PROVINCES.has(normalizePlaceText(last).replace(/\s+/g, ' ').trim())) return line
+    // 지역만 적힌 줄(글 머리의 사이트 지역 칸 등)은 구체 주소가 없을 때의 마지막 후보다 — 본문의 더 구체적인 줄을 밀어내지 않는다
+    if (PROVINCES.has(normalizePlaceText(last).replace(/\s+/g, ' ').trim()) && (allowArea || !areaOnly(line))) return line
   }
   return ''
 }
 
-/** 원문에서 근무지 주소 글자. 없으면 ''. */
-export function readAddress(sourceText: string): string {
+/** 원문에서 근무지 주소 글자 하나(우선순위 첫 후보). 없으면 ''. 목록은 readAddresses. */
+function readFirstAddress(sourceText: string): string {
   const text = postBody(String(sourceText ?? '').normalize('NFC')) // 댓글(다른 사람 글)은 읽지 않는다(#560)
   // 본사·연락처 줄(NOT_VISIT)은 찾아갈 곳이 아니다 — 그 줄을 건너뛴 첫 근무지 이름표 줄
   const labeled = [...text.matchAll(new RegExp(LABELED.source, 'gimu'))].find((m) => !NOT_VISIT.test(m[0])) ?? null
@@ -86,6 +102,8 @@ export function readAddress(sourceText: string): string {
   const { stores, labelMerged } = storeLinesOf(text)
   // 모집지역 라벨만 다른 같은 주소 줄들이 한 곳으로 합쳐졌으면(stores 1곳) 그 합친 주소가 근무지 — 조각을 이어 붙인 가짜 주소로 내려가지 않는다.
   if (stores.length >= 2 || (stores.length === 1 && labelMerged)) return stores[0]
+  const area = unlabeledLine(text, true) // 구체 주소가 없을 때만 지역 줄
+  if (area) return area
   // ③ 조각: 동·구·도로·공단(FRAGMENT) + 가게 이름 바로 뒤 번지+거리("Cửa hàng Jollibee 393 Trần Hưng Đạo", #633 —
   //    거리 이름을 대문자로 알아봐야 해서 대소문자 무시인 FRAGMENT에는 못 넣고 같은 조각 목록에 앞에 둔다)
   const shopStreets = text.split('\n').flatMap((l) => {
@@ -143,13 +161,16 @@ function coversPlace(long: string, short: string): boolean {
 const sameStore = (a: string, b: string) => coversPlace(a, b) || coversPlace(b, a)
 /** 두 주소 글자가 같은 곳(한쪽이 다른 쪽을 빠짐없이 담음)인가 — 표기 변형은 같게, 실제 차이는 다르게. 시험·크롤러 시험이 같은 사례표로 대조한다. */
 export const samePlace = (a: string, b: string) => sameStore(placeKey(a), placeKey(b))
+// 번지·도로 표지가 없어도 장소 종류 낱말(상가·가게·센터)로 시작하는 줄은 매장 줄이다("Trung tâm thương mại – P. Kinh Bắc", Jollibee 4번째 매장이 표지 없다는 이유로 빠졌다).
+const PLACE_KIND_HEAD = new RegExp(`^${KIND}(?=\\s|$)`, 'iu')
 function storeLine(raw: string): string {
+  if (NOT_HQ.test(raw)) return ''
   let line = trimDots(raw.replace(new RegExp(`^[^${WORD}]+`, 'u'), '').trim())
   const colon = line.split(',', 1)[0].match(/[:：]/)
   if (colon) line = trimDots(line.slice(line.indexOf(colon[0]) + 1))
-  line = line.replace(/\s+[-–]\s+/gu, ', ').replace(/,\s*(?:việt nam|vietnam)\s*$/iu, '').trim()
+  line = line.replace(LEAD_IN, '').replace(/\s+[-–]\s+/gu, ', ').replace(/,\s*(?:việt nam|vietnam)\s*$/iu, '').trim()
   const parts = line.split(',').map((x) => x.trim()).filter(Boolean)
-  if (parts.length < 2 || line.length > 160 || NOT_ADDRESS.test(line.replace(/quốc lộ\s*\d+/giu, '')) || !STORE_MARK.test(line)) return ''
+  if (parts.length < 2 || line.length > 160 || NOT_ADDRESS.test(line.replace(/quốc lộ\s*\d+/giu, '')) || !(STORE_MARK.test(line) || PLACE_KIND_HEAD.test(line))) return ''
   const last = normalizePlaceText(parts[parts.length - 1].replace(/^(?:tỉnh|tinh|thành phố|tp\.?)\s+/iu, '')).replace(/\s+/g, ' ').trim()
   return PROVINCES.has(last) || UNIT_MARK.test(line) ? parts.join(', ') : ''
 }
@@ -205,19 +226,54 @@ export function visitPlaceName(address: string): string {
   return name && !NOT_PLACE_NAME.test(name) ? name : ''
 }
 
-/** 원문의 근무지 주소 목록(최대 5곳). 첫 번째는 readAddress와 같다. 주소가 없으면 []. */
-export function readAddresses(sourceText: string): string[] {
-  const first = readAddress(sourceText)
-  if (!first) return []
-  const out = [first]
-  const keys = [placeKey(first)]
-  for (const a of storeLines(postBody(String(sourceText ?? '').normalize('NFC')))) {
-    if (out.length >= 5) break
+// 한 줄에 매장을 나열한 문장("4 cửa hàng tại: Trần Hưng Đạo, trung tâm thương mại (Bắc Ninh), Nguyễn Trãi và Ngô Gia Tự")은 한 주소가 아니라 따로 판정할 근무지들이다 —
+// 서로 다른 근무지를 한 글자로 합치지 않는다. 나열의 표지 = 마지막 항목 앞의 "và"/"&" + 항목 3개 이상, 항목에 번지(숫자)·행정단위 낱말이 없음(그러면 한 주소의 칸들).
+const ENUM_ADMIN = /^(?:phường|xã|quận|huyện|thị xã|thị trấn|tp\.?|thành phố|tỉnh|p\.|q\.|h\.|x\.)\s/iu
+function splitEnumeration(a: string): string[] {
+  const colon = a.search(/[:：]/)
+  const body = colon >= 0 && colon < 40 ? a.slice(colon + 1) : a
+  if (!/\s(?:và|&)\s/iu.test(body)) return [a]
+  const items = body.split(/\s*[,;]\s*|\s+và\s+|\s+&\s+/iu).map((x) => trimDots(x.trim())).filter(Boolean)
+  return items.length >= 3 && items.length <= 8 && items.every((x) => x.length <= 45 && !/\d/.test(x) && !ENUM_ADMIN.test(x)) ? items : [a]
+}
+
+/** 근무지 후보 목록 정리: ① 지역만 적힌 후보는 구체 후보가 없을 때만 남긴다(근무지가 아님) ② 같은 곳을 다르게 적은 후보는 한 곳으로(preferFuller면 빠진 정보가 없는 쪽) ③ 다른 곳은 합치지 않고 따로 둔다.
+ *  '같은 곳' 판정은 기존 samePlace 기준(sameStore) 그대로 — 어제(#1464) 주소 비교 원칙을 바꾸지 않는다. */
+function rankWorkplaces(list: string[], preferFuller = false): string[] {
+  const concrete = list.filter((a) => !areaOnly(a))
+  const pool = concrete.length ? concrete : list.slice(0, 1)
+  const out: string[] = []
+  for (const a of pool) {
     const k = placeKey(a)
-    if (keys.some((x) => sameStore(x, k))) continue
-    out.push(a); keys.push(k)
+    if (!k) continue
+    const i = out.findIndex((x) => sameStore(placeKey(x), k))
+    if (i < 0) out.push(a)
+    else if (preferFuller && coversPlace(k, placeKey(out[i]!))) out[i] = a
   }
   return out
+}
+
+/** 원문의 근무지 주소 전체(상한 없음) — 첫 후보 + 다른 줄의 매장 주소, 지역만인 후보는 구체 후보가 있으면 뺀다. 주소가 없으면 []. */
+function allAddresses(sourceText: string): string[] {
+  const first = readFirstAddress(sourceText)
+  if (!first) return []
+  return rankWorkplaces([first, ...storeLines(postBody(String(sourceText ?? '').normalize('NFC')))].flatMap(splitEnumeration))
+}
+
+/** 원문의 근무지 주소 목록(최대 5곳). 첫 번째가 대표 주소다. 주소가 없으면 []. */
+export function readAddresses(sourceText: string): string[] { return allAddresses(sourceText).slice(0, 5) }
+/** 원문에서 근무지 주소 글자 하나(readAddresses의 첫 번째). 없으면 ''. */
+export function readAddress(sourceText: string): string { return readAddresses(sourceText)[0] ?? '' }
+
+/** 위치 확인 대상 근무지 목록 — 사이트 주소 칸·글 머리·본문의 주소를 모두 읽어 한 번에 정리한다(2026-12-09 #1421 후속, 지점별 독립 공고 규정).
+ *  순서: ① 실제 근무지 판별(지역만 적힌 후보·본사 줄은 근무지가 아님) ② 같은 곳이면 빠진 정보가 없는 주소 ③ 다른 곳은 합치지 않고 따로(각각 위치 판정 → 지점별 공고).
+ *  사이트 칸이 있다는 것, 칸이 구체적이라는 것이 본문의 다른 실제 근무지를 가리지 않는다. 최대 5곳(기존 상한 — 규정이 아니라 위치 찾기 호출 수 보호값)을 넘는 근무지는 overflow로 돌려줘 기록한다.
+ *  수집기가 사이트 칸을 이미 여러 줄로 정한 기존 다중 근무지 공고(TopCV 등)는 그대로 둔다(한 공고에 지점 행을 새로 묶거나 늘리지 않음, 전환은 별도 작업). */
+export function readWorkplaces(sourceText: string, siteAddresses: string[] = [], merged: boolean[] = []): { addresses: string[]; overflow: string[] } {
+  const site = readSiteAddresses(siteAddresses, merged, sourceText).filter(Boolean)
+  if (site.length >= 2) return { addresses: site.slice(0, 5), overflow: site.slice(5) }
+  const all = rankWorkplaces([...site, ...allAddresses(sourceText)], true)
+  return { addresses: all.slice(0, 5), overflow: all.slice(5) }
 }
 
 // 매장 주소에 이미 성 이름이 있으면(다른 성 지점 포함) 수집 그룹 지역을 붙이지 않는다 — 다른 성 매장이 그룹 성으로 찍히지 않게(Codex #697).

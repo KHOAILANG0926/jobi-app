@@ -1,3 +1,8 @@
+## 2026-12-09 — #1421 후속: Muaban 근무지 주소 누락 구조 결함 수정 (Claude, 크롤링 세션)
+- 원인 [직접 확인]: 주소 후보 1개 선택(구체성 비교 없음)·사이트 칸이 있으면 본문 읽기·지점 분리 생략·번지 표지 없는 줄 탈락·"Làm việc tại" 머리말 미제거 → Jollibee 4곳·Vinamilk Ninh Xá 누락.
+- 변경: `addressReader.readWorkplaces`(전체 읽기→지역만 줄 제외→같은 곳 구체성 비교→다른 곳 개별, 5곳 상한 초과는 overflow 반환), `locationPrecheck.precheckWorkplaces`, `auto-location-runtime`(overflow 응답·사이트 칸 있어도 본문 근무지 판정), `ingest_gateway`(분리 조건·단일 근무지 대체·`stores_over_limit` 기록). 실제 원문 4건 `addressWorkplaces.cases.json`.
+- 검증 [직접 확인]: run-tests 179/179, tsc 통과, 수집기 시험(playwright 설치 venv) payload_save·address_pipeline 57/57·facebook 31/31·work_location_protection·geocode·ingest_gateway 통과. 운영 재저장·화면 확인은 미완료(병합·배포 뒤 대표 승인 후).
+
 ## 2026-12-08 — Muaban 수집·저장·게시 검증: #7513 공개 (Claude, 크롤링 세션)
 - 요청(Lee 12-08): 무반 공고 저장 뒤 확정 핀이 안 생기는 원인을 운영 DB·로그 읽기 전용으로 확인, 확인된 결함만 수정, 이미 저장된 #7513·#7520으로 검증, 게시·운영 화면 확인까지.
 - 원인 [직접 확인]: 근무지 줄 쓰기가 `refresh_cache`로 deferred 줄(updated_at=now)을 만들고 `map_r1_claim_job_v2`가 1시간 거부 → 위치 훅이 못 돌고 매시 15분 재시도가 처리(#7513은 11:15에 Goong 확정 핀). 별도로 검사표 식사 낱말 오탐("đảm bảo an toàn"→bao an)으로 #7513 복리후생 실패.
