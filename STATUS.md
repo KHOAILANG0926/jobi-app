@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-09 15:52 (VN)**
-- 기준 커밋: `f3786c5` (feat: 직업분류 AI 우선·실제 근무지 검색·기존 공고 보완·마감 연장 (공통 입구) (#1477))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48264815804
+- 생성 시각: **2026-12-09 17:12 (VN)**
+- 기준 커밋: `a74ec31` (fix(ocr): AI 읽기 답 길이 한도 3000 — 운영 cut_off 보류 해소 (#1478))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48278356116
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -52,7 +52,7 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `f3786c5` · 상태 **success** · 2026-12-09 15:52 (VN)
+- 마지막 Production 배포: `a74ec31` · 상태 **success** · 2026-12-09 17:10 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,6 +60,7 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1478 | 2026-12-09 17:09 (VN) | `a74ec31` | fix(ocr): AI 읽기 답 길이 한도 3000 — 운영 cut_off 보류 해소 |
 | #1477 | 2026-12-09 15:50 (VN) | `f3786c5` | feat: 직업분류 AI 우선·실제 근무지 검색·기존 공고 보완·마감 연장 (공통 입구) |
 | #1476 | 2026-12-09 11:59 (VN) | `285a748` | fix: Muaban 근무지 주소 전체 읽기·지점별 판정 (#1421 후속) |
 | #1474 | 2026-12-09 08:46 (VN) | `d7f877d` | fix(db-check): wave1 운영 점검의 옛 OFF 조건 제거 (#1436 후속) |
@@ -69,11 +70,10 @@
 | #1471 | 2026-12-08 18:46 (VN) | `4d35432` | docs: 무반 #7513 공개 결과·핀 지연 원인 기록 (#1468) |
 | #1470 | 2026-12-08 18:30 (VN) | `86c61e1` | fix(inspect): 식사 낱말표가 "đảm bảo an toàn"을 식사 제공으로 오판하던 것 수정 (무반 #7513, #1468) |
 | #1469 | 2026-12-08 17:47 (VN) | `c3cabeb` | docs: Muaban 수집·저장 검증 결과 기록 — 저장 통과·게시 0건 (#1468) |
-| #1467 | 2026-12-08 17:32 (VN) | `fddaf43` | test(preview-check): 하단 전화 버튼 확인 제거 (#1460 선행) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
-- 공개 중: **35건** (전체 66건, 숨김·비활성 31건)
+- 공개 중: **35건** (전체 67건, 숨김·비활성 32건)
 - 출처별: 출처 없음 30 · muaban 3 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
@@ -106,16 +106,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-09 17:11 (VN) | location_candidate.approve | job 7549 |
+| 2026-12-09 17:11 (VN) | location_candidate.add | job 7549 |
+| 2026-12-09 15:53 (VN) | location_candidate.approve | job 7546 |
+| 2026-12-09 15:53 (VN) | location_candidate.add | job 7546 |
 | 2026-12-09 12:02 (VN) | location_candidate.approve | job 7541 |
 | 2026-12-09 12:02 (VN) | location_candidate.add | job 7541 |
 | 2026-12-09 08:53 (VN) | location_candidate.approve | job 7538 |
 | 2026-12-09 08:53 (VN) | location_candidate.add | job 7538 |
 | 2026-12-09 07:16 (VN) | location_candidate.approve | job 7534 |
 | 2026-12-09 07:16 (VN) | location_candidate.add | job 7534 |
-| 2026-12-08 18:49 (VN) | location_candidate.approve | job 7530 |
-| 2026-12-08 18:49 (VN) | location_candidate.add | job 7530 |
-| 2026-12-08 18:47 (VN) | location_candidate.approve | job 7527 |
-| 2026-12-08 18:47 (VN) | location_candidate.add | job 7527 |
 
 ## 8. 검증 장치 변경 이력
 
