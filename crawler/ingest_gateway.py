@@ -1052,6 +1052,28 @@ def _note_history(meta: dict, before: tuple) -> None:
     meta["history"] = history[-HOLD_HISTORY_LIMIT:]
 
 
+def _fold_key(text) -> str:
+    """보류 줄 찾기용 비교 글자 — 대소문자·성조(đ 포함)·띄어쓰기만 무시한다."""
+    import unicodedata
+    t = unicodedata.normalize("NFD", str(text or "").replace("đ", "d").replace("Đ", "D"))
+    return " ".join("".join(ch for ch in t if not unicodedata.combining(ch)).lower().split())
+
+
+def _select_hold_only(rows: list, only: str) -> list:
+    """회사 이름 지정(only) 단건 실행의 대상 줄 고르기. 보류 줄의 회사 칸은 그때 읽은 이름(옛 규칙이 잘못 읽은 이름·사이트 칸)이라, 로그·원문에서 본 실제 회사 이름과
+    글자가 다를 수 있다(2026-12-07 Haidilao·Cơm Thố·JANGWON — 회사 칸이 달라 0줄로 잡힘). 같은 비교 글자(_fold_key)로 ① 회사 칸이 같은 줄 ② 없으면 제목이 같은 줄
+    ③ 없으면 원문에 그 이름이 글자 그대로 들어 있는 줄 순서로 찾고, 먼저 찾은 단계의 줄을 돌려준다. 호출쪽이 정확히 1줄일 때만 처리하는 규칙은 그대로다(여러 줄이면 아무것도 안 함)."""
+    key = _fold_key(only)
+    if not key:
+        return []
+    for pick in (lambda p: _fold_key(p.get("company")) == key, lambda p: _fold_key(p.get("title")) == key,
+                 lambda p: key in _fold_key(p.get("source_text"))):
+        found = [r for r in rows if pick(r.get("payload") or {})]
+        if found:
+            return found
+    return []
+
+
 _HOLDS_RETRIED = False
 
 
@@ -1078,8 +1100,7 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
     if not only:
         rows = rows[:limit]
     if only:
-        key = only.strip().lower()
-        rows = [r for r in rows if str((r.get("payload") or {}).get("company") or "").strip().lower() == key]
+        rows = _select_hold_only(rows, only)
         if len(rows) != 1:
             print(f"  ℹ️  지정한 회사의 보류 줄이 정확히 1개가 아님({len(rows)}개) — 아무것도 처리하지 않음")
             return counts

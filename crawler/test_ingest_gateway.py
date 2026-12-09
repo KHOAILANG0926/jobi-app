@@ -926,6 +926,31 @@ def run_retry_only_one():
     print("retry_held only: 지정한 1줄만 처리, 나머지·모호한 지정은 그대로 통과")
 
 
+def run_retry_only_matches_real_company_name():
+    """Lee 2026-12-09: 보류 줄의 회사 칸이 옛 규칙이 잘못 읽은 이름이어도, 로그·원문의 실제 회사 이름(성조·대소문자·띄어쓰기만 다름)으로 그 한 줄을 찾는다.
+    회사 칸이 같은 줄이 있으면 그 줄이 먼저, 여러 줄이면 아무것도 하지 않는 기존 규칙은 그대로."""
+    g._HOLDS_RETRIED = False
+    c = HoldClient()
+    def seed(name, company, title, text):
+        c.rows[name] = {"name": name, "payload": {"employer_phone": TEST_PHONE, "title": title, "company": company, "location": "Hà Nội", "source": "facebook", "source_url": f"https://example.invalid/{name}", "source_text": text},
+                        "meta": {"status": "unfound", "reason": "not_found", "attempts": 1, "checks": 1, "next_at": "2000-01-01T00:00:00+00:00"}}
+    seed("h", "Tuyển nhân viên phục vụ", "Tuyển dụng nhân viên", "Nhà hàng HAIDILAO tuyển phục vụ tại Hà Nội")
+    seed("j", "Cty khác", "Tuyển bốc xếp", "Công ty JANGWON VINA tuyển công nhân")
+    asked = []
+    g.PRECHECK = lambda j: (asked.append(j["title"]), {"findable": True, "location": "Cầu Giấy, Hà Nội"})[1]
+    out = g.retry_held(c, only="Haidilao")
+    assert out["registered"] == 1 and asked == ["Tuyển dụng nhân viên"] and c.rows["j"]["meta"]["status"] == "unfound", (out, asked)
+    # 같은 이름이 원문에 두 줄 이상이면 모호 → 아무것도 하지 않는다
+    seed("k", "Cty khác 2", "Tuyển phục vụ", "Haidilao Hà Đông tuyển")
+    seed("m", "Cty khác 3", "Tuyển phục vụ 2", "HAIDILAO Cầu Giấy tuyển")
+    asked.clear()
+    assert g.retry_held(c, only="haidilao") == {"registered": 0, "unfound": 0, "rejected": 0, "held": 0, "expired": 0, "review": 0} and not asked
+    # 성조·đ가 달라도 같은 이름
+    assert [r["name"] for r in g._select_hold_only([c.rows["j"]], "JANGWON vina")] == ["j"]
+    assert [r["name"] for r in g._select_hold_only([{"name": "x", "payload": {"company": "Cơm Thố Hà Nội"}}], "com tho ha noi")] == ["x"]
+    print("retry_held only: 보류 줄 회사 칸과 실제 이름이 달라도 제목·원문으로 한 줄을 찾음, 모호하면 처리 안 함")
+
+
 def run_retry_only_ignores_due_time():
     """Lee 2026-11-30 Foster 단건 승인: 회사를 지정한 단건 실행은 '다음 확인 날짜'가 아직 안 됐어도 그 한 줄을 처리한다(7일 일정은 자동 재확인용).
     자동 재확인(only 없음)은 예전처럼 다시 볼 때가 된 줄만 본다."""
@@ -1831,6 +1856,7 @@ if __name__ == "__main__":
     run_trace_line()
     run_retry_only_one()
     run_retry_only_ignores_due_time()
+    run_retry_only_matches_real_company_name()
     run_company_unconfirmed_not_terminal()
     run_decisions_1130()
     run_label_tail_cleaned_for_held_rows()

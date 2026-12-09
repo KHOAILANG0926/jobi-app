@@ -36,4 +36,28 @@ assert.match(calls.at(-1).sql, /occupation_code is null/)
 // ⑤ 한 번 돌리면 건수 요약.
 const count = await fillOccupations(client([job]), 'true', async () => ({ code: '52', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 }))
 assert.deepEqual(count, { set: 1, none: 0, error: 0 })
-console.log('occupation-fill: 5 tests passed')
+
+// ⑥ 같은 원문 공고(Jollibee 사례)는 AI를 한 번만 부르고 같은 코드를 쓴다 — 같은 실행 안에서도, 이미 코드가 정해진 같은 원문 공고가 있을 때도.
+const same = [{ ...job, id: 11 }, { ...job, id: 12 }, { ...job, id: 13 }]
+let asked = 0
+const codes = []
+const c6 = { async query(sql, args) {
+  if (/ingest_job/.test(sql)) { const p = JSON.parse(args[0]); codes.push(p.occupation_code); return { rows: [{ job_id: p.job_id }] } }
+  if (/occupation_code is not null/.test(sql)) return { rows: [] }
+  if (/from public\.local_jobs/.test(sql)) return { rows: same }
+  return { rows: [] }
+} }
+assert.deepEqual(await fillOccupations(c6, 'true', async () => { asked++; return { code: asked === 1 ? '9401' : '51200', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 } }), { set: 3, none: 0, error: 0 })
+assert.equal(asked, 1)
+assert.deepEqual(codes, ['9401', '9401', '9401'])
+codes.length = 0; asked = 0
+const c7 = { async query(sql, args) {
+  if (/ingest_job/.test(sql)) { const p = JSON.parse(args[0]); codes.push(p.occupation_code); return { rows: [{ job_id: p.job_id }] } }
+  if (/occupation_code is not null/.test(sql)) return { rows: [{ h: 'h1', occupation_code: '9401', occupation_evidence: 'Bán hàng' }] }
+  if (/from public\.local_jobs/.test(sql)) return { rows: same }
+  return { rows: [] }
+} }
+await fillOccupations(c7, 'true', async () => { asked++; return { code: '51200', evidence: 'x', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 } })
+assert.equal(asked, 0)
+assert.deepEqual(codes, ['9401', '9401', '9401'])
+console.log('occupation-fill: 6 tests passed')
