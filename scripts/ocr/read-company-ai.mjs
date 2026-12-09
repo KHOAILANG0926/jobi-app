@@ -5,7 +5,7 @@
 // 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-company-ai.mjs < input.json
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { askJSON } from './ai-ask.mjs'
+import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
 import { checkAiCompany } from '../../src/lib/companyReader.ts'
 
 // #887 3차(v3) 지시문 그대로 — 예시 이름은 평가 사례에 없는 지어낸 이름(과적합 방지). 답은 이름 또는 null만.
@@ -24,7 +24,7 @@ ${text}
 """`
 
 /** AI 한 번 → 원문 대조. ask는 시험에서 바꿔 넣는다. 오류는 그대로 던진다(판정하지 않음). */
-export async function readCompanyByAi({ text }, ask = (p) => askJSON(p, { maxTokens: 1024, strict: true })) {
+export async function readCompanyByAi({ text }, ask = (p) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true })) {
   const src = String(text ?? '').slice(0, 20000)
   const a = await ask(PROMPT(src))
   const c = a?.company
@@ -49,7 +49,7 @@ ${text}
 """`
 
 /** AI 한 번 → 원문 대조. 지어낸 이름·고용주와 같은 이름은 '없음'. 오류는 그대로 던진다(판정하지 않음). */
-export async function readWorkplaceByAi({ text, company = '' }, ask = (p) => askJSON(p, { maxTokens: 512, strict: true })) {
+export async function readWorkplaceByAi({ text, company = '' }, ask = (p) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true })) {
   const src = String(text ?? '').slice(0, 20000)
   const a = await ask(WORKPLACE_PROMPT(src))
   const w = a?.workplace
