@@ -5,7 +5,7 @@
  * 여기 항목은 "Lee가 화면에서 보고 문제라고 할 것"을 기계가 먼저 찾는 것이다. 새 문제를 찾으면 항목을 하나 더한다.
  */
 // 화면이 실제로 보여 주는 것(detailSections)과 그 소제목 낱말(headingOf)만 만드는 쪽에서 읽는다 — 검사 대상 자체이기 때문. 나머지 읽기는 검사기 전용(inspectReading, R2 #753).
-import { bare, detailSections, headingOf, phonesIn, stripPhones, type ShownAbove } from './jobDetailSections.ts'
+import { bare, detailSections, headingOf, phonesIn, salaryAmounts, stripPhones, type ShownAbove } from './jobDetailSections.ts'
 import { sourceLines, covers, sameLine, timeRanges, promoLike, contactRepeat, hasPayAmount, MEAL_WORDS, cardReadableSalary, enoughContact, hasEmailContact } from './inspectReading.ts'
 
 export interface InspectInput extends ShownAbove {
@@ -112,7 +112,24 @@ export function inspectJob(j: InspectInput): InspectResult {
   const srcL = sourceLines(j.source_text)
   // 사이트 정보 칸은 이름표 줄 다음 줄이 값이다("Lương tối thiểu:" / "9 triệu") — 이름표와 다음 줄을 이어서 본다(만드는 쪽의 이름표 묶기에 기대지 않음).
   const srcSalary = srcL.some((l, i) => { const t = /[:：]\s*$/.test(l) && srcL[i + 1] ? l + ' ' + srcL[i + 1] : l; return /\b(?:luong|thu nhap|muc luong)\b/.test(bare(t)) && hasPayAmount(t) })
-  add('salary', '급여 칸', !!String(j.salary ?? '').trim() || !srcSalary, !String(j.salary ?? '').trim() && srcSalary ? '원문엔 급여가 있는데 위쪽 급여 칸이 비어 있음' : undefined)
+  // 급여 칸이 채워져 있어도 원문과 맞는지 본다(2026-12-09 #7520: 비어 있는지만 봐서 "380 nghìn - 18 triệu/tháng"의 뒤쪽만 월급으로 잘린 값이 통과했다).
+  //  만드는 쪽(salaryReader)을 쓰지 않고 원문 글자에서 따로 본다(검사기 독립성): ① 원문 급여 범위의 앞 금액(단위 명시)이 급여 칸에 없고 뒤 금액만 있음 ② 원문의 교대 일급 줄(Ca ngày/Ca đêm …đ)이 있는데 그 금액이 하나도 급여 칸에 없음.
+  const salaryNow = String(j.salary ?? '').trim()
+  const nowAmounts = salaryAmounts(salaryNow)
+  let salaryMismatch = ''
+  if (salaryNow && nowAmounts.length && !/^theo vi tri|thoa thuan|canh tranh|^theo poster/.test(bare(salaryNow))) {
+    const RANGE = /(\d[\d.,]*\s*(?:triệu|trieu|tr|nghìn|nghin|k|đồng|đ|vnđ|vnd))\s*[-–~]\s*(\d[\d.,]*\s*(?:triệu|trieu|tr|nghìn|nghin|k|đồng|đ|vnđ|vnd))/iu
+    const payTexts = srcL.map((l, i) => (/^(?:luong|thu nhap|muc luong)\s*[:：]?$/.test(bare(l)) && srcL[i + 1] ? l + ' ' + srcL[i + 1] : l))
+      .filter((t) => /\b(?:luong|thu nhap|muc luong)\b/.test(bare(t)))
+    for (const t of payTexts) {
+      const m = t.match(RANGE)
+      const lo = m ? salaryAmounts(m[1])[0] : undefined, hi = m ? salaryAmounts(m[2])[0] : undefined
+      if (m && lo && hi && lo < hi && nowAmounts.includes(hi) && !nowAmounts.includes(lo)) { salaryMismatch = `원문 급여 범위 "${m[0].trim()}"의 앞 금액이 급여 칸에 없음`; break }
+    }
+    const shiftAmounts = srcL.filter((l) => /^(?:[-•*\s]*)ca (?:ngay|dem|sang|chieu|toi)\b/.test(bare(l)) && hasPayAmount(l)).flatMap((l) => salaryAmounts(l))
+    if (!salaryMismatch && shiftAmounts.length && !shiftAmounts.some((a) => nowAmounts.includes(a))) salaryMismatch = '원문 교대별 급여(Ca ngày/Ca đêm)가 급여 칸에 없음'
+  }
+  add('salary', '급여 칸', (!!salaryNow || !srcSalary) && !salaryMismatch, !salaryNow && srcSalary ? '원문엔 급여가 있는데 위쪽 급여 칸이 비어 있음' : salaryMismatch || undefined)
   // 7. 복리후생 표시: 원문에 있는데 위쪽 표시가 꺼짐
   const text = bare([j.source_text, j.description].filter(Boolean).join('\n'))
   const missed = BENEFIT_HINTS.filter((b) => {

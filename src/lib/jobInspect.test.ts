@@ -262,3 +262,15 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
   assert(!occ({ category: 'lai_xe_giao_hang', occupation_code: '' }).ok, '일반 업종 + 코드 없음은 실패')
   console.log('jobInspect.test.ts: khac 업종 정보 표시(F4) 통과')
 }
+
+// 2026-12-09 #7520: 급여 칸이 채워져 있어도 원문과 맞는지 본다(예전엔 빈 칸만 봐서 "380 nghìn - 18 triệu/tháng"의 뒤쪽만 월급으로 잘린 값이 통과했다).
+{
+  const src = 'Ca ngày: 380.000đ / 11 giờ\nCa đêm: 410.000đ / 11 giờ\nThu nhập\n380 nghìn - 18 triệu/tháng\nLiên hệ: 0971869534'
+  const salaryItem = (salary: string, source = src) => inspectJob({ id: 7520, description: source, source_text: source, salary, pin: 'exact', category: 'x', occupation_code: '1', active: true }).items.find((i) => i.key === 'salary')!
+  assert(!salaryItem('18 triệu/tháng').ok, '#7520 잘린 월급은 불일치로 잡음')
+  assert(salaryItem('18 triệu/tháng').detail!.length > 0, '#7520 불일치 이유가 남음')
+  assert(salaryItem('Ca ngày: 380.000đ / 11 giờ · Ca đêm: 410.000đ / 11 giờ').ok, '#7520 교대별 급여는 통과')
+  assert(salaryItem('8 - 18 triệu/tháng', 'Thu nhập: 8 - 18 triệu/tháng').ok, '단위 한 번만 쓴 범위는 그대로 통과')
+  assert(salaryItem('Theo vị trí — xem chi tiết').ok, '직무별 표시는 대상 아님')
+  assert(inspectJob({ id: 1, description: 'x', source_text: 'Lương 10 triệu', salary: '', pin: 'exact', category: 'x', occupation_code: '1', active: true }).items.find((i) => i.key === 'salary')!.ok === false, '빈 칸 검사는 그대로')
+}
