@@ -1501,6 +1501,35 @@ def run_refresh_known():
         c = RC([row(1, "KCN Quế Võ, Bắc Ninh"), row(2, "KCN VSIP, Từ Sơn, Bắc Ninh")])
         assert g.ingest_job(c, {**base, "location": "KCN VSIP, Từ Sơn, Bắc Ninh", "salary": "12 triệu"}) > 0
         assert updated(c) == [(2, ["salary"])], updated(c)
+        # 기존 다중 지점 글에 새 지점이 생김 → 새 지점만 지점별 독립 공고로 등록, 같은 원문 글자로는 다시 점검 안 함, 못 찾은 새 지점은 기록
+        g._LOOKUP.clear()
+        saved_ra = g.READ_ADDRESS
+        g.READ_ADDRESS = lambda p: {"location": "KCN Quế Võ, Bắc Ninh", "locations": ["KCN Quế Võ, Bắc Ninh", "KCN VSIP, Từ Sơn, Bắc Ninh"]}
+        asked2 = []
+        g.PRECHECK = lambda j: (asked2.append(1), {"findable": True, "reason": "test", "location": (j.get("work_locations") or [{}])[0].get("raw_address") or j.get("location")})[1]
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh")])
+        try:
+            g.ingest_job(c, dict(base))
+        except g.AlreadyRegistered:
+            pass
+        news = [p["p"] for n, p in c.calls if not p["p"].get("job_id")]
+        assert len(news) == 1 and news[0].get("branch_location") == "KCN VSIP, Từ Sơn, Bắc Ninh", news
+        assert len(asked2) == 1, asked2
+        try:
+            g.ingest_job(c, dict(base))
+        except g.AlreadyRegistered:
+            pass
+        assert len(asked2) == 1, "같은 원문 글자는 새 지점 점검을 되풀이하지 않음"
+        g._LOOKUP.clear()
+        c = RC([row(1, "KCN Quế Võ, Bắc Ninh")])
+        g.PRECHECK = lambda j: {"findable": False, "reason": "not_found", "location": "Bắc Ninh"}
+        try:
+            g.ingest_job(c, {**dict(base), "source_url": "https://site.invalid/tin/9"})
+        except (g.AlreadyRegistered, g.LocationNotFound):
+            pass
+        assert not [1 for n, p in c.calls if not p["p"].get("job_id")], "못 찾은 새 지점은 등록하지 않음"
+        assert any(e.get("outcome") == "branches_scanned" and "못 찾음" in e.get("reason", "") for r in c.sources.values() for e in r["meta"]["history"]), c.sources
+        g.READ_ADDRESS = saved_ra
     finally:
         g.PRECHECK = saved_pre
         g._LOOKUP.clear()
@@ -1762,9 +1791,9 @@ def run_unfound_stores_recorded():
     g._HOLDS_RETRIED = True
     c = HoldClient()
     job = {"employer_phone": TEST_PHONE, "title": "JOLLIBEE", "company": "JOLLIBEE", "source": "muaban", "source_url": "https://example.invalid/jb", "source_text": "JOLLIBEE tuyển"}
-    g._record_overflow(c, job, {"unfound": ["Trung tâm thương mại, P. Kinh Bắc"], "trace": {"reasons": ["vietmap:no_verified_match", "google:no_core_name"]}})
+    g._record_overflow(c, job, {"unfound": ["Trung tâm thương mại, P. Kinh Bắc"], "unfound_kinds": ["no_street_address"], "trace": {"reasons": ["vietmap:no_verified_match", "google:no_core_name"]}})
     ev = [e for r in c.sources.values() for e in (r.get("meta", {}).get("history") or [])]
-    assert any(e.get("outcome") == "stores_not_found" and e.get("skipped") == ["Trung tâm thương mại, P. Kinh Bắc"] and "vietmap:no_verified_match" in (e.get("codes") or []) for e in ev), ev
+    assert any(e.get("outcome") == "stores_not_found" and e.get("skipped") == ["Trung tâm thương mại, P. Kinh Bắc"] and "vietmap:no_verified_match" in (e.get("codes") or []) and e.get("kinds") == ["no_street_address"] for e in ev), ev
     c2 = HoldClient()
     g._record_overflow(c2, job, {})  # 찾지 못한 지점이 없으면 기록 없음
     assert not c2.sources, c2.sources

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { resolveAutoLocation } from '../../src/lib/autoLocationResolver.ts'
+import { resolveAutoLocation, storeNotFoundKind } from '../../src/lib/autoLocationResolver.ts'
 import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
 import { locationVerdict } from '../../src/lib/locationLevel.ts'
 import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict, precheckWorkplaces } from '../../src/lib/locationPrecheck.ts'
@@ -164,7 +164,7 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 지점별 검색 결과 기록(Lee 2026-12-09): 일부 지점만 찾았으면 못 찾은 지점 주소를 돌려줘 수집기가 원본 이력에 남긴다(조용한 누락 금지). 못 찾은 이유 코드는 trace.reasons 그대로.
   const unfound = verdict.findable && job.targets.length > 1 ? job.targets.map((t) => t.address).filter((a) => a && !ordered.includes(a) && !(stores.length ? stores : [result.address]).includes(a)) : []
   const { overflow } = precheckWorkplaces(input) // 상한(5곳) 밖 근무지 — 판정하지 않았음을 수집기가 기록한다(조용한 누락 금지)
-  return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(overflow.length ? { overflow } : {}), ...(unfound.length ? { unfound } : {}), ...who,
+  return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(overflow.length ? { overflow } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind) } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 

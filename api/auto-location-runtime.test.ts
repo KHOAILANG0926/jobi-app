@@ -219,6 +219,7 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   // 못 찾은 지점은 조용히 사라지지 않는다 — 응답이 그 지점 주소를 알려 주고 수집기가 원본 이력에 남긴다(2026-12-09)
   assert.equal(part.verdict.unfound?.length, 1, JSON.stringify(part.verdict.unfound)); assert.ok(part.verdict.unfound[0].includes('Trung tâm thương mại'))
   assert.ok(!all.verdict.unfound, '모두 찾으면 못 찾은 지점 없음')
+  assert.deepEqual(part.verdict.unfound_kinds?.length, 1); assert.ok(['conflicting_provinces', 'no_street_address', 'not_matched'].includes(part.verdict.unfound_kinds[0]), JSON.stringify(part.verdict.unfound_kinds))
   // 모두 못 찾음 → 등록하지 않음(기존 제외 규정), 검색은 4곳 모두 시도
   const none = await run(jolli, () => false)
   assert.equal(none.verdict.findable, false); assert.ok(none.queries.filter((q) => q.startsWith('JOLLIBEE, ')).length >= 4)

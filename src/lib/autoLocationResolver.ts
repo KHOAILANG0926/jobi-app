@@ -100,6 +100,12 @@ async function resolveMain(job: ResolverJob, deps: ResolverDeps): Promise<Locati
   return {kind:'unresolved',failed:result.failed,deferred:result.deferred,evidence:[result.evidence,'administrative_boundary:mismatch'].filter(Boolean).join('\n')}
 }
 
+/** 못 찾은 지점 하나의 원인 구분(Lee 2026-12-09) — 지도를 더 부르지 않고 주소 글자로만 가른다: 성이 서로 충돌(conflicting_provinces) / 번지·도로가 없어 주소 검색을 못 함(no_street_address) / 검색했으나 같은 곳으로 확인 못 함(not_matched). 공고 전체의 단계별 이유는 trace.reasons 그대로. */
+export function storeNotFoundKind(address: string): 'conflicting_provinces' | 'no_street_address' | 'not_matched' {
+  if (hasConflictingProvinces(address)) return 'conflicting_provinces'
+  return parseStreetAddress(address).searchable ? 'not_matched' : 'no_street_address'
+}
+
 async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<LocationDecision> {
   let calls = 0
   let failed = false

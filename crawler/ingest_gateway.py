@@ -262,9 +262,58 @@ def refresh_known(client, job: dict, row: dict) -> int:
         rid = _call_gateway(client, payload, job_id=int(r["id"]), update_fields=sorted(updates))
         first_id = first_id or rid
         print(f"  🔄 기존 공고 보완 #{rid}: {', '.join(sorted(updates))}")
+    added = discover_new_branches(client, job, row)
+    first_id = first_id or added
     if first_id is None:
         raise AlreadyRegistered(f"{EXISTING_REASON}: 이미 등록된 같은 공고 #{row.get('id')}(같은 원본 글·같은 지점) — 보완할 정보 없음, 새로 등록·보류 안 함")
     return first_id
+
+
+def _branch_scan_done(client, job: dict) -> bool:
+    """이 원문 글자(해시)로 이미 새 지점 점검을 했는가 — 원본 이력(crawl-source)의 branches_scanned 줄. 글이 바뀌지 않았으면 같은 점검을 되풀이하지 않는다(지도 조회 비용 보호)."""
+    rows = (client.table("research_artifacts").select("payload,meta").eq("kind", SOURCE_KIND).eq("name", _hold_name(job)).limit(1).execute().data or [])
+    digest = _text_hash(job)
+    return any(e.get("outcome") == "branches_scanned" and e.get("text_sha256") == digest for r in rows for e in ((r.get("meta") or {}).get("history") or []))
+
+
+def discover_new_branches(client, job: dict, row: dict) -> int | None:
+    """이미 등록된 다지점 글에 새 지점이 생긴 경우(Lee 2026-12-09): 같은 원문 글의 기존 지점 줄은 그대로 두고, 원문이 적은 지점 가운데 기존 줄과 다른 곳만
+    등록 입구의 새 공고 경로(위치 확인 → 지점별 독립 공고)로 보낸다. 주소 읽기는 지도 조회 없는 read_address, 새 지점이 있을 때만 위치 확인을 부른다.
+    원문 글자가 지난 점검과 같으면 하지 않는다(branches_scanned 기록). 지금 확인 못 함(한도·장애·AI)은 점검 기록을 남기지 않아 다음 수집 때 다시 한다.
+    못 찾은 새 지점은 기존 stores_not_found 기록에 사유와 함께 남는다. 첫 새 공고 번호를 돌려준다(없으면 None)."""
+    try:
+        if _branch_scan_done(client, job):
+            return None
+        read = READ_ADDRESS(precheck_input(job)) or {}
+        if read.get("reason") in HOOK_UNAVAILABLE:
+            return None
+        locs = [str(x).strip() for x in (read.get("locations") or []) if str(x).strip()][:5]
+        source = str(job.get("source") or "")
+        maps = _lookup_store(client).get((source, source_origin(source, job.get("source_url"))))
+        src = canonical_source_url(job.get("source_url"))
+        known = [r for r in (maps[1].values() if maps else []) if src and canonical_source_url(r.get("source_url")) == src] or [row]
+        new = [l for l in locs if not any(same_location(l, r.get("location")) for r in known)] if len(locs) > 1 else []
+        first_id = None
+        if new:
+            probe = {**job, "work_locations": [{"raw_address": l} for l in new]}
+            verdict = require_location(probe)
+            stores = [str(x).strip() for x in (verdict.get("stores") or [str(verdict.get("location") or probe.get("location") or "")]) if str(x).strip()]
+            stores = [x for x in stores if not any(same_location(x, r.get("location")) for r in known)]
+            _record_overflow(client, probe, verdict)
+            if stores:
+                ai_occupation(probe)
+                first_id = ingest_branches(client, probe, stores)
+                print(f"  ➕ 기존 글의 새 지점 {len(stores)}곳 등록(#{first_id}~)")
+        archive_source(client, job, {"stage": "branches", "outcome": "branches_scanned", "reason": f"원문 지점 {len(locs)}곳 · 새 지점 {len(new)}곳"})
+        return first_id
+    except LocationDeferred as exc:
+        print(f"  ⏸️  새 지점 점검은 지금 못 함({_reason_of(exc)}) — 다음 수집 때 다시")
+    except LocationNotFound as exc:
+        try:
+            archive_source(client, job, {"stage": "branches", "outcome": "branches_scanned", "reason": f"새 지점 위치 못 찾음: {_reason_of(exc)}"[:300]})
+        except SourceStoreError:
+            pass
+    return None
 
 
 def remember_registered(client, job: dict, job_id: int) -> None:
@@ -1150,9 +1199,10 @@ def _record_overflow(client, job: dict, verdict: dict) -> None:
         # 일부 지점만 찾음(2026-12-09): 못 찾은 지점은 등록하지 않으므로 조용히 사라지지 않게 주소·실패 사유 코드(trace.reasons)를 원본 이력에 남긴다.
         trace = verdict.get("trace") if isinstance(verdict.get("trace"), dict) else {}
         codes = [str(x)[:64] for x in (trace.get("reasons") or []) if isinstance(x, str)][:8]
+        kinds = [str(x)[:32] for x in (verdict.get("unfound_kinds") or [])][:10]  # 지점마다 원인 구분(성 충돌·번지 없음·검색했으나 못 맞춤)
         print(f"  ⚠️  근무지 {len(missed)}곳은 위치를 찾지 못해 등록하지 않음: " + " | ".join(a[:60] for a in missed[:3]) + (" …" if len(missed) > 3 else ""))
         try:
-            archive_source(client, job, {"stage": "location", "outcome": "stores_not_found", "reason": f"{len(missed)}곳 위치 못 찾음", "skipped": missed[:10], "codes": codes})
+            archive_source(client, job, {"stage": "location", "outcome": "stores_not_found", "reason": f"{len(missed)}곳 위치 못 찾음", "skipped": missed[:10], "kinds": kinds, "codes": codes})
         except Exception as exc:  # noqa: BLE001
             print(f"  ⚠️  못 찾은 지점 기록 실패: {type(exc).__name__}")
     extra = [str(x).strip() for x in (verdict.get("overflow") or []) if str(x).strip()]
