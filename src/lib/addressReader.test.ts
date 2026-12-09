@@ -182,3 +182,12 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   eq2(rw('Địa chỉ: Phường A, Phường B và Phường C, Hà Nội', [], []).addresses, ['Phường A, Phường B và Phường C, Hà Nội'], 'admin names are one address')
   console.log('addressReader: 근무지 목록(사이트 칸·글 머리·본문 통합, 실제 Muaban 4건)·본사 제외·상한 초과 기록 통과')
 }
+
+// 2026-12-09 #1421 후속 — 실제 Muaban 원문 사례(Vinamilk 71404059, Coca-Cola 71428592): 머리말 "Làm việc tại" 제거·지역만 줄은 근무지가 아님
+{
+  const { readWorkplaces: rwp } = await import('./addressReader.ts')
+  const vina = rwp('Nhân viên bán hàng Vinamilk\nLàm việc tại Ninh Xá, TP. Bắc Ninh\nLiên hệ: 0900.000.000', ['TP. Bắc Ninh, Bắc Ninh'], [false])
+  eq(vina.addresses[0] ?? '', 'Ninh Xá, TP. Bắc Ninh', 'Vinamilk: 머리말 제거·Ninh Xá 반영')
+  const coca = rwp('Tuyển nhân viên Coca-Cola\nLiên hệ: 0900.000.000', ['TP. Bắc Ninh, Bắc Ninh'], [false])
+  eq(coca.addresses.join('|'), 'TP. Bắc Ninh, Bắc Ninh', 'Coca-Cola: 근무지 정보 없으면 사이트 칸 그대로')
+}
