@@ -265,7 +265,7 @@ export const BOT_CASES = [
   ['11-21 추가 대상: 상세 채우기 코드 → job-ocr-check만', ['src/lib/jobDetailFill.ts'], null, 0, ['job-ocr-check.yml']],
   ['신규 대표 이미지 등록(이미지 목록 변경) → job-ocr-check만: 미배정 공고 배정을 병합 직후 시작', ['data/industry-photos/manifest.json', 'public/images/industry/x/x_001.webp'], null, 0, ['job-ocr-check.yml']],
   ['무관 파일: 호출 없음', ['README.md'], null, 0, []],
-  ['호출 실패: 오류 기록', ['crawler/occupation_classifier.py'], null, 1, /호출 실패/, { ghFail: 'occupation-r8-apply' }],
+  ['호출 실패: 오류 기록', ['supabase/tests/local_jobs_occupation_r8_check.sql'], null, 1, /호출 실패/, { ghFail: 'occupation-r8-apply' }],
   ['push 없음', ['README.md'], () => 'name: x\non:\n  workflow_dispatch: {}\n', 1, /paths 목록 없음/],
   ['빈 파일', ['README.md'], () => '', 1, /paths 목록 없음/],
   ['paths 흐름식(목록으로 읽히지 않음)', ['src/a.ts'], pushOf('    branches: [master]\n    paths: [src/a.ts]'), 1, /paths 목록 없음/],

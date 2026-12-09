@@ -5,10 +5,10 @@ const fsModule = 'node:fs' // 다른 시험(jobCriteria.test.ts)과 같은 방�
 const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, enc: string) => string }
 const json = (p: string) => JSON.parse(readFileSync(new URL('../../data/occupations/' + p, import.meta.url), 'utf8'))
 
-// 1) 수집기(crawler/test_occupation_classifier.py)와 같은 사례 파일로 같은 결과
+// 1) 표시 전용 키워드 읽기의 사례 파일(저장되는 직업분류는 AI 한 곳 — 이 결과를 저장하지 않음)
 for (const c of json('occupation_rule_cases.json').cases) {
   const got = classifyOccupation(c.title, c.source_text)
-  assert(JSON.stringify(got) === JSON.stringify(c.expected), `same as crawler: ${c.title} → ${JSON.stringify(got)} / ${JSON.stringify(c.expected)}`)
+  assert(JSON.stringify(got) === JSON.stringify(c.expected), `rule case: ${c.title} → ${JSON.stringify(got)} / ${JSON.stringify(c.expected)}`)
   if (got) assert((c.title + '\n' + c.source_text).includes(got.occupation_evidence), 'evidence is original text: ' + c.title)
 }
 

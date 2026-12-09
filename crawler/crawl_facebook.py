@@ -30,7 +30,6 @@ from pin_guard import same_location
 from job_posting_policy import evaluate_job_posting_policy, crawler_policy_errors
 from job_criteria import has_contact, today_vn
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
-from occupation_classifier import occupation_fields
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 import ingest_gateway
 from ingest_gateway import ingest_job
@@ -1273,7 +1272,7 @@ def parse_post(post: dict) -> dict:
         "images": images if images else None,
         "is_local_priority": is_local_priority(text),
     }
-    job.update(occupation_fields(job))  # 규칙 R8: 공식 직업코드 + 원문 근거(미분류면 None)
+    # 공식 직업코드(R8)는 등록 입구가 AI로 읽어 채운다(ingest_gateway.ai_occupation, Lee 2026-12-09) — 수집기가 키워드로 정하지 않는다
     return job
 
 

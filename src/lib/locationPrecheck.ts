@@ -10,7 +10,7 @@ import { readCompany, isPersonName, type CompanyRead } from './companyReader'
 // 같은 곳을 빠짐없이 적었으면 그 줄을 쓴다(Lee 2026-12-06 — 11-07 '사이트 칸 먼저' 폐기).
 // 그때 location은 수집 그룹 지역(원문에 이름이 있을 때만)이고, 읽은 주소 + 지역이 위치 글자가 된다.
 // company: 사이트 회사 칸(TopCV 등)만. 없으면 원문(source_text) → 포스터 글자(poster_text) 순으로 회사 이름 읽기 한 곳(companyReader)으로 읽는다.
-export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown }
+export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown }
 export interface PrecheckVerdict { findable: boolean; kind: string; reason: string }
 
 /** API 오류의 종류(한 곳): 한도 초과(우리 월 한도·429)와 그 밖의 장애를 가른다. 둘 다 '못 찾음'이 아니다. */
@@ -77,7 +77,9 @@ export function precheckJob(input: PrecheckInput): ResolverJob | null {
   const list = addresses.length
     ? addresses.map((a, i) => (siteRows.has(a) ? a : !hasSite && i === 0 ? location : hasProvince(a) || !region ? a : [a, region].join(', ')).slice(0, 300))
     : [location]
-  return { id: 0, company, location, targets: list.map((address) => ({ address, workLocationId: null })) }
+  // 실제 근무지 이름(소개소·위탁 모집 글의 일하는 곳 브랜드·매장, 수집기가 회사 이름 AI 읽기와 같은 모듈로 읽은 값) — 지도 검색어에만 쓰고 회사 이름은 바꾸지 않는다.
+  const workplace = typeof input?.workplace === 'string' ? input.workplace.trim().slice(0, 80) : ''
+  return { id: 0, company, location, ...(workplace ? { workplace } : {}), targets: list.map((address) => ({ address, workLocationId: null })) }
 }
 
 /** 위치 확인 대상 근무지(최대 5곳)와 상한을 넘어 이번에 판정하지 않는 근무지(overflow — 조용히 사라지지 않게 서버가 돌려줘 수집기가 기록한다). */

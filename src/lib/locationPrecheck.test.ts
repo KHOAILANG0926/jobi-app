@@ -84,3 +84,13 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   if (JSON.stringify(precheckSiteAddresses({ addresses: [tailed] })) !== JSON.stringify([tailed])) throw new Error('no mark → unchanged')
   console.log('locationPrecheck: 합친 줄 표시만 라벨 꼬리 정리 통과')
 }
+
+// 실제 근무지 이름(2026-12-09): 입력의 workplace가 위치 확인 대상(ResolverJob)에 실리고, 없으면 칸이 생기지 않는다(회사 이름은 그대로)
+{
+  const base = { company: 'Công ty TNHH Sức Bật - Spiral', location: 'TP. Bắc Ninh, Bắc Ninh', addresses: ['Ninh Xá, TP. Bắc Ninh'], source_text: 'Vinamilk tuyển' }
+  const withName = precheckJob({ ...base, workplace: ' Vinamilk ' })
+  if (withName?.workplace !== 'Vinamilk' || withName.company !== base.company) throw new Error('workplace name rides on the resolver job: ' + JSON.stringify(withName))
+  const without = precheckJob(base)
+  if (without && 'workplace' in without) throw new Error('no workplace key when none was read')
+  console.log('locationPrecheck: 실제 근무지 이름 전달 통과')
+}

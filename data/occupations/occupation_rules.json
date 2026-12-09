@@ -1,5 +1,5 @@
 {
- "note": "공식 직업코드(QĐ 34/2020) 자동 분류 규칙 — 수집기(crawler/occupation_classifier.py)와 웹 등록(src/lib/occupationReader.ts)이 함께 읽는 한 곳(#717 B, Lee 2026-11-25 '규칙 공통화'). 순서가 우선순위(구체적인 것 먼저). pattern은 성조·대소문자를 뺀 글자 기준 정규식. title_only는 제목에서만 인정.",
+ "note": "공식 직업코드(QĐ 34/2020) 자동 분류 규칙 — 웹 작성 화면 안내·복수 직무 태그(src/lib/occupationReader.mjs)가 읽는 표시 전용 규칙(Lee 2026-12-09 — 저장되는 직업분류는 AI가 정하며 이 규칙으로 저장하지 않음). 순서가 우선순위(구체적인 것 먼저). pattern은 성조·대소문자를 뺀 글자 기준 정규식. title_only는 제목에서만 인정.",
  "body_scan_chars": 1500,
  "rules": [
   {

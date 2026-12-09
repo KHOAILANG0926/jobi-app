@@ -651,6 +651,7 @@ def test_compute_job_updates() -> None:
     # Nothing changed → no fields to update at all.
     unchanged_job = {**existing}
     assert_equal(compute_job_updates(existing, unchanged_job), {}, "no change yields empty update dict")
+    assert_equal(compute_job_updates(existing, {**unchanged_job, "salary": "  ", "description": ""}), {}, "blank values never overwrite existing info")
 
     # Only the deadline moved — only that one field should be in the result,
     # not salary/description/location which stayed identical.
@@ -660,6 +661,11 @@ def test_compute_job_updates() -> None:
         {"application_deadline": "2026-09-10"},
         "deadline-only change isolates that field",
     )
+
+    # 다시 수집 갱신 규칙은 이 함수 한 곳(TopCV·공통 입구 공유, Lee 2026-12-09): 짧아진 설명·날짜 모양이 아닌 마감으로는 기존 값을 덮지 않는다.
+    assert_equal(compute_job_updates(existing, {**existing, "description": "[source:vieclam24h] ## Mô tả"}), {}, "shorter description never overwrites")
+    assert_equal(compute_job_updates(existing, {**existing, "description": existing["description"] + " thêm chi tiết"}), {"description": existing["description"] + " thêm chi tiết"}, "longer description is taken")
+    assert_equal(compute_job_updates(existing, {**existing, "application_deadline": "Hết hạn sớm"}), {}, "non-date deadline never overwrites")
 
     # Multiple tracked fields changed at once.
     multi_changed = {

@@ -151,11 +151,16 @@ jobs:
           path: /tmp/payload
           run-id: ${{ inputs.save_run_id }}
           github-token: ${{ github.token }}
+      # 직업분류 AI 읽기(scripts/ocr/read-occupation-ai.mjs, Lee 2026-12-09)는 Node 22 형식 지우기 실행이 필요하다(설치 패키지 없음) — 등록 입구가 위치 확인 뒤 부른다.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: 단건 저장(공통 등록 입구) — publish 끄면 숨김 저장
         working-directory: crawler
         env:
           SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # 직업분류 AI 읽기(열쇠가 없으면 보류 — 키워드로 대신 확정하지 않음)
           PUBLISH: ${{ inputs.publish }}
           SOURCE_RUN_ID: ${{ inputs.save_run_id }}  # 원본 보관 이력에 남길 수집 실행 번호(등록·보류·저장 안 함 모두 보관)
         run: |

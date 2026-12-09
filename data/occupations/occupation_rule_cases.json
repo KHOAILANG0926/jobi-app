@@ -1,5 +1,5 @@
 {
- "note": "직업분류 규칙 공용 사례(#717 B) — 수집기(test_occupation_classifier.py)와 웹(occupationReader.test.ts)이 같은 결과를 내는지 둘 다 이 파일로 확인한다. 기대값은 규칙 이동 전 수집기 결과.",
+ "note": "직업분류 규칙 공용 사례(#717 B) — 표시 전용 키워드 읽기(occupationReader.test.ts)의 사례. 기대값은 규칙 이동 전 결과.",
  "cases": [
   {
    "title": "CTY KDA tuyển nam, nữ làm linh kiện tai nghe tại KCN Yên Phong",

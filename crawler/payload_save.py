@@ -3,7 +3,7 @@
 VPS(수집기, DB 열쇠 없음)가 만든 등록 입구 값 1건(sites_extract payload — marketplace_parse.to_ingest_job 모양)을
 GitHub 서버(ops-keys, 사이트 접속 없음)에서 기존 공통 단계만 거쳐 기존 등록 입구 하나로 보낸다(새 판정·별도 경로 없음):
   ① 연락처 공개 기준(job_criteria.has_contact — 핵심 정보 먼저, Lee 2026-12-05: 없으면 분류·등록 없이 보류함 review에 원문 보관)
-  ② 업종 분류(classifier — Facebook 수집기와 같은 함수) ③ 공식 직업분류(occupation_fields, R8) ④ 공고 정책(crawler_policy_errors — 사무·전문 영업 등 제외)
+  ② 업종 분류(classifier — Facebook 수집기와 같은 함수) ③ (공식 직업분류는 입구 ingest_gateway.ai_occupation이 AI로, R8) ④ 공고 정책(crawler_policy_errors — 사무·전문 영업 등 제외)
   ⓪ 저장 실행이면 기존 DB 중복(ingest_gateway.known_job — 같은 원본 글·같은 지점, 실행당 수집원별 조회 1번)을 연락처보다 먼저 본다(Lee 2026-12-05)
   ⑤ ingest_gateway.ingest_job — 마감 보류(#973)·연락처 보류·위치 확인(Google→VietMap→Goong, 못 찾으면 보류함)·회사 판정·DB 중복·공개 게이트.
 ④에 걸리면 저장하지 않고 이유만 출력한다. 공개 여부는 DB 공개 게이트가 정한다.
@@ -27,7 +27,6 @@ import sys
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from job_criteria import has_contact
 from job_posting_policy import crawler_policy_errors
-from occupation_classifier import occupation_fields
 
 REQUIRED = ("title", "source", "source_id", "source_text", "source_url")
 
@@ -46,14 +45,13 @@ def prepare(payload: dict, *, hidden: bool = False) -> tuple[dict, list[str]]:
     category = classify(job.get("title") or "", job.get("company") or "", text)
     sub = classify_subcategory(category, job.get("title") or "", job.get("company") or "", text)
     job["category"], job["subcategory"] = map_to_new_taxonomy(category, sub)
-    job.update(occupation_fields(job))
     problems += crawler_policy_errors(job)
     return job, problems
 
 
 def summary(job: dict) -> str:
     return (f"제목 {job.get('title', '')[:60]} | 회사 {job.get('company', '')[:40]} | 업종 {job.get('category')}/{job.get('subcategory')}"
-            f" | 직업코드 {job.get('occupation_code') or '미분류'} | 마감 {job.get('application_deadline') or '없음'}"
+            f" | 마감 {job.get('application_deadline') or '없음'}"
             f" | 형태 {job.get('employment_type') or '없음'} | 숨김 {job.get('admin_hidden')}")
 
 

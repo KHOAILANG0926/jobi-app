@@ -24,7 +24,6 @@ except ImportError:
 load_dotenv(Path(__file__).parent / ".env")
 
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
-from occupation_classifier import occupation_fields
 from geocode import resolve_coordinate_accuracy, source_coordinate_matches_location
 from job_quality import (
     CRAWLER_VERSION,
@@ -49,7 +48,7 @@ from job_quality import (
 from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 import ingest_gateway  # noqa: E402 — 서버 주소 읽기(READ_SITE_ADDRESSES)는 시험이 바꿔 넣는다
-from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS, SITE_ORIGINS, canonical_source_url, existing_branch_key, match_existing_row  # noqa: F401 — 같은 공고 판정은 등록 입구 한 곳
+from ingest_gateway import ingest_job, refresh_job, retry_held_once, hold_job, REVIEW_STATUS, SITE_ORIGINS, canonical_source_url, existing_branch_key, match_existing_row  # noqa: F401 — 같은 공고 판정은 등록 입구 한 곳
 from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
 from job_criteria import core_hold_reason, deadline_passed, has_contact, today_vn
 from supabase import create_client
@@ -1527,7 +1526,7 @@ def build_job_record(url: str, detail: dict, listing_hint: dict | None = None) -
     # 두 값은 항상 같은 내용이다.
     job["_core_hold"] = core_hold  # 핵심 정보 사전 검사에 걸린 사유(없으면 None) — 위치 조회를 건너뛴 공고 표시(수집 요약의 유효 실적 구분)
     job["_job_recruitment_regions"] = job_recruitment_regions
-    job.update(occupation_fields(job))  # 규칙 R8: 공식 직업코드 + 원문 근거(미분류면 None)
+    # 공식 직업코드(R8)는 등록 입구가 AI로 읽어 채운다(ingest_gateway.ai_occupation, Lee 2026-12-09)
     job["recruitment_regions"] = job_recruitment_regions or None
     quality_errors = validate_job_payload(job, source="vieclam24h", today=TODAY)
     if quality_errors:
@@ -2213,7 +2212,7 @@ def build_vietnamworks_job_record(url: str, detail: dict, listing_hint: dict | N
     }
     job["_core_hold"] = core_hold  # 핵심 정보 사전 검사에 걸린 사유(없으면 None)
     job["_job_recruitment_regions"] = job_recruitment_regions
-    job.update(occupation_fields(job))  # 규칙 R8: 공식 직업코드 + 원문 근거(미분류면 None)
+    # 공식 직업코드(R8)는 등록 입구가 AI로 읽어 채운다(ingest_gateway.ai_occupation, Lee 2026-12-09)
     job["recruitment_regions"] = job_recruitment_regions or None
     quality_errors = validate_job_payload(job, source="vietnamworks", today=TODAY)
     if quality_errors:
@@ -2713,10 +2712,7 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
         if field_updates or entry_rows is not None:
             try:
                 # 다시 수집도 입구로: 크롤러가 계산한 바뀐 칸만 고친다(원문은 입구의 원문 기록에 보존).
-                ingest_job(supabase, {**field_updates, "source": job.get("source"), "source_url": job.get("source_url"),
-                                      "source_text": job.get("source_text") or job.get("description") or "",
-                                      **({"work_locations": entry_rows} if entry_rows is not None else {})},
-                           job_id=existing["id"], update_fields=sorted(field_updates))
+                refresh_job(supabase, job, existing["id"], field_updates, entry_rows)  # 공통 입구의 기존 공고 갱신 함수 한 곳(ingest_gateway.refresh_job)
             except Exception as exc:  # noqa: BLE001
                 code = rule_code(exc)
                 if not code:

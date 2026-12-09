@@ -16,8 +16,8 @@ import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-from job_criteria import core_hold_reason, has_contact
-from job_quality import canonical_job_key
+from job_criteria import core_hold_reason, deadline_passed, has_contact
+from job_quality import canonical_job_key, compute_job_updates
 from pin_guard import location_identity, same_location
 from source_fields import rule_code
 
@@ -93,7 +93,7 @@ EXISTING_REASON = "existing_job"
 # (Lee 2026-12-05). crawl_topcv는 같은 함수를 그대로 불러 쓴다(동작 같음). 조회는 실행 안에서 수집원마다 한 번만(_LOOKUP 캐시) — 공고마다 DB를 다시 묻지 않는다.
 
 SITE_ORIGINS = {"vieclam24h": "https://vieclam24h.vn/", "vietnamworks": "https://www.vietnamworks.com/"}
-_LOOKUP_COLUMNS = "id,title,company,salary,application_deadline,description,location,source_url,active,origin,admin_hidden"
+_LOOKUP_COLUMNS = "id,title,company,salary,application_deadline,description,location,source_url,active,origin,admin_hidden,occupation_code"
 _LOOKUP: dict[tuple, tuple[dict, dict]] = {}  # 속성을 붙일 수 없는 연결용 예비 저장(보통은 연결 객체에 붙인다)
 
 
@@ -156,8 +156,13 @@ def match_existing_row(job: dict, by_source_url: dict, by_key: dict) -> dict | N
     canonical_job_key(title, company)로 대조한다(source_url이 아직 없던
     구버전 행 대비 하위호환)."""
     src = canonical_source_url(job.get("source_url"))
-    if src and src in by_source_url:
-        return by_source_url[src]
+    if src:
+        # 같은 글에서 나온 지점 공고가 여럿이면(「지점별 독립 공고」) 원문 주소 맵은 마지막 한 줄만 갖는다 — 제목·회사·위치 식별자가 같은 그 지점 줄을 먼저 본다.
+        same = by_key.get(existing_branch_key(job))
+        if same is not None and canonical_source_url(same.get("source_url")) == src:
+            return same
+        if src in by_source_url:
+            return by_source_url[src]
     exact = by_key.get(existing_branch_key(job))
     if exact is not None:
         return exact
@@ -194,12 +199,132 @@ def known_job(client, job: dict) -> dict | None:
     return row
 
 
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def supplement_updates(row: dict, job: dict) -> dict:
+    """같은 공고의 새 원문에서 기존 줄에 보완할 칸만 — 바뀐 추적 칸 판정은 TopCV 다시 수집과 같은 compute_job_updates 한 곳(빈값 무시·짧아진 설명 무시·마감 모양 검사).
+    이 입구에서만 더하는 것: 위치 글자(상세 주소 보완은 refresh_known이 위치 확인을 거쳐서만)와 원문 주소 식별자(정규화만 다른 주소로 바꾸지 않음)는 제외."""
+    updates = compute_job_updates(row, job)
+    updates.pop("location", None)
+    updates.pop("source_url", None)
+    return updates
+
+
+def refresh_job(client, job: dict, job_id: int, updates: dict, work_locations: list[dict] | None = None) -> int:
+    """기존 공고 갱신을 입구에 쓰는 단 하나의 함수 — TopCV 다시 수집과 공통 입구(refresh_known)가 같이 쓴다.
+    바뀐 칸(updates)만 job_id·update_fields로 보내고, 원문은 입구의 원문 기록에 보존된다. 입구가 거절하면 예외가 그대로 올라간다(원문 보관은 ingest_job)."""
+    payload = {**updates, "source": job.get("source"), "source_url": job.get("source_url"),
+               "source_text": job.get("source_text") or job.get("description") or "",
+               **({"work_locations": work_locations} if work_locations is not None else {})}
+    return ingest_job(client, payload, job_id=int(job_id), update_fields=sorted(updates))
+
+
+def refresh_known(client, job: dict, row: dict) -> int:
+    """기존 공고 보완·갱신(Lee 2026-12-09 「기존 공고 보완 및 중복 처리」): 신규 중복 등록 방지와 기존 공고 정보 갱신을 구분한다.
+    ① 새 원문 마감이 이미 지났으면 갱신 안 함 ② 그 지점 줄에 supplement_updates ③ 마감으로 닫힌 줄은 마감일이 연장(새 마감이 미래 날짜이고 기존보다 늦음)될 때만 다시 연다
+    — 연장 없이 마감만 지난 줄은 되살리지 않는다. 그 밖에 정보 부족으로 비공개인 줄은 보완 뒤 다시 공개를 시도한다(active=True는 시도일 뿐 — DB 공개 게이트·R8·중복·정책 트리거가 다시 판정하고
+    관리자 숨김은 입구가 active를 받지 않는다) ④ 직업코드가 없는 줄은 새 원문을 AI가 읽어 채운다(있는 코드는 바꾸지 않음 — 기존 공고 일괄 재분류 없음) ⑤ 한 줄도 바뀌지 않으면 AlreadyRegistered.
+    입구가 거절하면 예외가 그대로 올라간다(원문은 입구가 기록)."""
+    new_dl = str(job.get("application_deadline") or "")[:10]
+    if _ISO_DAY.fullmatch(new_dl) and deadline_passed(new_dl):
+        raise AlreadyRegistered(f"{EXISTING_REASON}: 이미 등록된 같은 공고 #{row.get('id')} — 새 원문 마감({new_dl})이 지나 갱신 안 함")
+    first_id = None
+    for r in (row,):  # 찾은 그 지점 줄만 — 같은 글의 다른 지점은 자기 지점 공고가 들어올 때 따로(「지점별 독립 공고」)
+        updates = supplement_updates(r, job)
+        old_dl = str(r.get("application_deadline") or "")[:10]
+        extended = bool(_ISO_DAY.fullmatch(new_dl)) and (not _ISO_DAY.fullmatch(old_dl) or new_dl > old_dl)
+        if r.get("active") is False and r.get("admin_hidden") is not True and r.get("origin") == "crawler":
+            if extended or not deadline_passed(old_dl):  # 마감으로 닫힌 줄은 연장 없이 되살리지 않는다
+                updates["active"] = True
+        if not str(r.get("occupation_code") or "").strip():
+            try:
+                filled = {**job}
+                ai_occupation(filled)
+                if filled.get("occupation_code") and filled.get("occupation_evidence"):
+                    # 근거가 저장된 원문(source_text)에 있어야 DB 공개 게이트(R8)를 지난다 — 코드가 없던 줄만 원문도 새 글로 맞춘다
+                    updates.update(occupation_code=filled["occupation_code"], occupation_evidence=filled["occupation_evidence"],
+                                   source_text=str(job.get("source_text") or job.get("description") or ""))
+            except LocationDeferred:
+                print("  ⚠️  기존 공고 직업코드 읽기를 지금 못 함(AI) — 다른 보완은 계속, 코드는 다음 수집 때")
+        # ① 큰 지역 → 상세 주소: 새 글의 주소가 같은 곳(same_location)을 더 자세히 적었을 때만, 위치 확인(Google→VietMap→Goong)을 거쳐 찾은 주소로 보완한다.
+        # 못 찾거나 지금 확인 못 하면 위치만 건너뛴다(다른 보완은 계속, 대략 위치·미확정 값으로 덮지 않음).
+        place = None
+        new_loc, old_loc = str(job.get("location") or "").strip(), str(r.get("location") or "").strip()
+        if new_loc and len(new_loc) > len(old_loc) and new_loc != old_loc and same_location(new_loc, old_loc):
+            try:
+                copy = {**job}
+                checked = str(require_location(copy).get("location") or "").strip()
+                if checked and len(checked) > len(old_loc) and same_location(checked, old_loc):
+                    updates["location"], place = checked, [{"raw_address": checked}]
+            except LocationNotFound as exc:
+                print(f"  ⚠️  상세 주소 보완 건너뜀(위치 확인 못 함): {_reason_of(exc)}")
+        if not updates:
+            continue
+        rid = refresh_job(client, job, r["id"], updates, place)
+        first_id = first_id or rid
+        print(f"  🔄 기존 공고 보완 #{rid}: {', '.join(sorted(updates))}")
+    added = discover_new_branches(client, job, row)
+    first_id = first_id or added
+    if first_id is None:
+        raise AlreadyRegistered(f"{EXISTING_REASON}: 이미 등록된 같은 공고 #{row.get('id')}(같은 원본 글·같은 지점) — 보완할 정보 없음, 새로 등록·보류 안 함")
+    return first_id
+
+
+def _branch_scan_done(client, job: dict) -> bool:
+    """이 원문 글자(해시)로 이미 새 지점 점검을 했는가 — 원본 이력(crawl-source)의 branches_scanned 줄. 글이 바뀌지 않았으면 같은 점검을 되풀이하지 않는다(지도 조회 비용 보호)."""
+    rows = (client.table("research_artifacts").select("payload,meta").eq("kind", SOURCE_KIND).eq("name", _hold_name(job)).limit(1).execute().data or [])
+    digest = _text_hash(job)
+    return any(e.get("outcome") == "branches_scanned" and e.get("text_sha256") == digest for r in rows for e in ((r.get("meta") or {}).get("history") or []))
+
+
+def discover_new_branches(client, job: dict, row: dict) -> int | None:
+    """이미 등록된 다지점 글에 새 지점이 생긴 경우(Lee 2026-12-09): 같은 원문 글의 기존 지점 줄은 그대로 두고, 원문이 적은 지점 가운데 기존 줄과 다른 곳만
+    등록 입구의 새 공고 경로(위치 확인 → 지점별 독립 공고)로 보낸다. 주소 읽기는 지도 조회 없는 read_address, 새 지점이 있을 때만 위치 확인을 부른다.
+    원문 글자가 지난 점검과 같으면 하지 않는다(branches_scanned 기록). 지금 확인 못 함(한도·장애·AI)은 점검 기록을 남기지 않아 다음 수집 때 다시 한다.
+    못 찾은 새 지점은 기존 stores_not_found 기록에 사유와 함께 남는다. 첫 새 공고 번호를 돌려준다(없으면 None)."""
+    try:
+        if _branch_scan_done(client, job):
+            return None
+        read = READ_ADDRESS(precheck_input(job)) or {}
+        if read.get("reason") in HOOK_UNAVAILABLE:
+            return None
+        locs = [str(x).strip() for x in (read.get("locations") or []) if str(x).strip()][:5]
+        source = str(job.get("source") or "")
+        maps = _lookup_store(client).get((source, source_origin(source, job.get("source_url"))))
+        src = canonical_source_url(job.get("source_url"))
+        known = [r for r in (maps[1].values() if maps else []) if src and canonical_source_url(r.get("source_url")) == src] or [row]
+        new = [l for l in locs if not any(same_location(l, r.get("location")) for r in known)] if len(locs) > 1 else []
+        first_id = None
+        if new:
+            probe = {**job, "work_locations": [{"raw_address": l} for l in new]}
+            verdict = require_location(probe)
+            stores = [str(x).strip() for x in (verdict.get("stores") or [str(verdict.get("location") or probe.get("location") or "")]) if str(x).strip()]
+            stores = [x for x in stores if not any(same_location(x, r.get("location")) for r in known)]
+            _record_overflow(client, probe, verdict)
+            if stores:
+                ai_occupation(probe)
+                first_id = ingest_branches(client, probe, stores)
+                print(f"  ➕ 기존 글의 새 지점 {len(stores)}곳 등록(#{first_id}~)")
+        archive_source(client, job, {"stage": "branches", "outcome": "branches_scanned", "reason": f"원문 지점 {len(locs)}곳 · 새 지점 {len(new)}곳"})
+        return first_id
+    except LocationDeferred as exc:
+        print(f"  ⏸️  새 지점 점검은 지금 못 함({_reason_of(exc)}) — 다음 수집 때 다시")
+    except LocationNotFound as exc:
+        try:
+            archive_source(client, job, {"stage": "branches", "outcome": "branches_scanned", "reason": f"새 지점 위치 못 찾음: {_reason_of(exc)}"[:300]})
+        except SourceStoreError:
+            pass
+    return None
+
+
 def remember_registered(client, job: dict, job_id: int) -> None:
     """이번 실행에 등록한 공고를 대조 맵에 더한다(같은 실행 안의 같은 공고를 다시 묻지 않고 거르게)."""
     source = str(job.get("source") or "")
     store, key = _lookup_store(client), (source, source_origin(source, job.get("source_url")))
     if key in store:
-        row = {"id": job_id, "title": job.get("title"), "company": job.get("company"), "location": job.get("location"), "source_url": job.get("source_url")}
+        row = {"id": job_id, "source_url": job.get("source_url"),
+               **{k: job.get(k) for k in ("title", "company", "location", "description", "salary", "application_deadline", "occupation_code")}, "active": True, "origin": "crawler"}
         by_source_url, by_key = store[key]
         if row["source_url"]:
             by_source_url.setdefault(canonical_source_url(row["source_url"]), row)
@@ -212,11 +337,11 @@ class LocationDeferred(LocationNotFound):
 
 # 지금 확인 못 함 = 보류 후 다음 수집 때 바로 재시도(status held).
 DEFERRED_REASONS = {"google_quota", "provider_quota", "precheck_unavailable", "precheck_not_configured", "provider_failed", "poster_read_failed",
-                    "company_ai_unavailable"}
+                    "company_ai_unavailable", "occupation_ai_unavailable"}
 # 그 공고만의 문제(포스터 그림을 못 읽음) — 보류 대기열을 다시 확인할 때 다른 공고까지 멈추지 않는다(Codex #619).
 # 나머지 보류 사유(한도 초과·확인 서버 문제)는 모든 공고에 같으므로 그 자리에서 멈춘다(한도를 헛되이 쓰지 않게).
 # 회사 이름 AI 확인 실패(열쇠 없는 실행·답 형식 깨짐)도 그 공고만 보류한다 — 열쇠 없는 수집 실행(TopCV 등)이 대기열을 다시 볼 때 다른 보류 공고까지 멈추지 않게.
-JOB_ONLY_DEFERRED_REASONS = {"poster_read_failed", "company_ai_unavailable"}
+JOB_ONLY_DEFERRED_REASONS = {"poster_read_failed", "company_ai_unavailable", "occupation_ai_unavailable"}
 # 위치를 못 찾음(Lee 2026-12-06 2단계 B6 — 11-09·11-30 '보류함 7일 뒤 다시 확인' 폐기): 수집 때 원문(+포스터 글자)을 한 번 다시 읽어 새 주소가 나오면
 # 한 번만 다시 묻고(reread_once), 그래도 못 찾으면 보류하지 않고 제외(rejected — 원문·사유·실패 단계·지도 후보를 같은 보류함 줄에 남김, 지우지 않음).
 # 위치와 상관없는 수집 금지 사유(수수료 소개소·회사 이름 없음)는 보관하지 않는다.
@@ -375,6 +500,7 @@ def precheck_input(job: dict) -> dict:
             "addresses": _work_addresses(job)[:5], "label_merged": [_label_merged_row(job, w) for w in _work_rows(job)][:5],
             "source_text": str(job.get("source_text") or ""),
             "poster_text": str(job.get("_poster_text") or ""),
+            "workplace": str(job.get("_workplace_name") or ""),  # 소개소·위탁 모집 글의 실제 근무지 이름(reread_once가 AI로 읽은 값) — 지도 검색어에만 쓴다
             # 보류함 '못 찾음' 7일 뒤 다시 확인: 서버가 저장된 Google 결과를 다시 쓰지 않고 새로 묻는다(Codex #619)
             "recheck": job.get("_recheck") is True}
 
@@ -490,6 +616,29 @@ def http_read_company(text: str) -> dict | None:
 READ_COMPANY = http_read_company
 
 
+def http_read_workplace(text: str, company: str = "") -> dict | None:
+    """실제 근무지 이름 AI 읽기(같은 모듈 scripts/ocr/read-company-ai.mjs, mode=workplace — 소개소·위탁 모집 글의 일하는 곳 브랜드·매장·공장 이름, 원문 글자 그대로 있어야 인정).
+    {"name","reason"}(name이 ''이면 없음) 또는 읽지 못함(열쇠 없음·AI 오류·실행 실패)이면 None."""
+    import subprocess
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    try:
+        res = subprocess.run(["node", "--experimental-strip-types", "--import", "./scripts/ts-extensionless-register.mjs",
+                              "scripts/ocr/read-company-ai.mjs"], cwd=root, input=json.dumps({"text": text, "company": company, "mode": "workplace"}),
+                             capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if res.returncode != 0:
+        return None
+    try:
+        got = json.loads(res.stdout)
+    except ValueError:
+        return None
+    return got if isinstance(got, dict) else None
+
+
+READ_WORKPLACE = http_read_workplace
+
+
 def _company_read_from_text(job: dict) -> bool:
     """회사 이름을 사이트 회사 칸이 아니라 원문에서 읽는 공고(지금은 Facebook). 보류함은 이 표시를 남긴다(hold_job).
     이 변경 전에 보류된 줄은 표시가 없으므로 Facebook 표시로 본다."""
@@ -524,6 +673,74 @@ def ai_company(job: dict) -> None:
         raise LocationNotFound("location_precheck_failed: no_company_text")
     job["company"] = name
     job["_company_from_text"] = False
+
+
+_WORKPLACE_READ: dict[str, str] = {}  # 같은 원문·회사는 한 실행 안에서 AI를 다시 부르지 않는다
+
+
+def ai_workplace(job: dict) -> bool:
+    """실제 근무지 이름(소개소·위탁 모집 글의 브랜드·매장·공장)을 첫 위치 확인 전에 한 번 읽는다(Lee 2026-12-09, 회사 이름 AI 읽기와 같은 모듈·같은 원문 대조).
+    예전에는 위치를 못 찾은 뒤 재판독 단계에서만 읽어, 처음부터 읽을 수 있는 원문 정보를 놓치고 한 번 더 검색했다. 고용주 이름·소개소 표시는 바꾸지 않고 지도 검색어(`_workplace_name`)에만 쓴다.
+    포스터 글자가 새로 생기면(재판독) 같은 함수가 합친 원문으로 다시 읽는다 — 원문이 같으면 결과를 재사용한다. 새로 읽은 이름이 있으면 True. AI를 못 부르면 '지금 확인 못 함'(보류, 못 찾음으로 확정하지 않음)."""
+    body = "\n".join(x for x in (str(job.get("source_text") or ""), str(job.get("_poster_text") or "")) if x.strip())
+    if not body.strip() or job.get("_workplace_name"):
+        return False
+    company = str(job.get("company") or "")
+    key = hashlib.sha256(f"{company}\n{body}".encode()).hexdigest()
+    if key not in _WORKPLACE_READ:
+        got = READ_WORKPLACE(body, company)
+        if got is None:
+            raise LocationDeferred("location_precheck_held: company_ai_unavailable")
+        _WORKPLACE_READ[key] = str(got.get("name") or "").strip()
+    name = _WORKPLACE_READ[key]
+    if name:
+        job["_workplace_name"] = name
+    return bool(name)
+
+
+def http_read_occupation(title: str, text: str) -> dict | None:
+    """직업분류 AI 읽기(scripts/ocr/read-occupation-ai.mjs — AI가 직무명·실제 업무를 읽고 공식 직업코드(occupation_master) 하나를 고른다, 근거 구절이 원문에 있어야 인정).
+    {"code","evidence","reason"}(code가 ''이면 분류 불가) 또는 읽지 못함(열쇠 없음·AI 오류·실행 실패)이면 None. 원문은 표준 입력으로만 넘긴다."""
+    import subprocess
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    try:
+        res = subprocess.run(["node", "--experimental-strip-types", "--import", "./scripts/ts-extensionless-register.mjs",
+                              "scripts/ocr/read-occupation-ai.mjs"], cwd=root, input=json.dumps({"title": title, "text": text}),
+                             capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if res.returncode != 0:
+        return None
+    try:
+        got = json.loads(res.stdout)
+    except ValueError:
+        return None
+    return got if isinstance(got, dict) else None
+
+
+READ_OCCUPATION = http_read_occupation
+_OCCUPATION_READ: dict[str, dict] = {}  # 같은 원문은 한 실행 안에서 AI를 다시 부르지 않는다(지점 여러 개·보류함 다시 확인)
+
+
+def ai_occupation(job: dict) -> None:
+    """신규 공고의 공식 직업코드는 AI가 정한다(Lee 2026-12-09 — 키워드 규칙이 AI 판단을 바꾸지 않는다). 위치 확인 뒤(위치가 첫 단계), 지점 분할 전에 한 번.
+    이미 코드·근거가 있는 공고(AI가 읽은 뒤 보류됐다가 다시 확인하는 줄)는 다시 부르지 않는다. 분류 불가(AI가 업무를 특정 못 함·목록에 없음)는 코드 없음 그대로
+    두고 DB 공개 게이트(R8)가 비공개로 막는다. AI를 못 부르면(열쇠 없음·한도·장애) '지금 확인 못 함'으로 보류하고 복구 뒤 같은 보류함 경로로 다시 판정한다 —
+    키워드 결과로 대신 확정하지 않는다."""
+    if str(job.get("occupation_code") or "").strip() and str(job.get("occupation_evidence") or "").strip():
+        return
+    text = str(job.get("source_text") or job.get("description") or "")
+    title = str(job.get("title") or "")
+    key = hashlib.sha256(f"{title}\n{text}".encode()).hexdigest()
+    got = _OCCUPATION_READ.get(key)
+    if got is None:
+        got = READ_OCCUPATION(title, text)
+        if got is None:
+            raise LocationDeferred("location_precheck_held: occupation_ai_unavailable")
+        _OCCUPATION_READ[key] = got
+        print(f"  🧭 직업분류 AI: {got.get('reason')} {got.get('code') or '-'} (호출 {got.get('calls')}번·{got.get('ms')}ms·토큰 {got.get('tokens_in')}/{got.get('tokens_out')})")
+    code, evidence = str(got.get("code") or "").strip(), str(got.get("evidence") or "").strip()
+    job["occupation_code"], job["occupation_evidence"] = (code, evidence) if code and evidence else (None, None)
 
 
 def _raise_unless_findable(verdict: dict) -> None:
@@ -562,25 +779,27 @@ def location_record(exc: BaseException, job: dict) -> dict:
 
 
 def reread_once(job: dict, verdict: dict) -> dict:
-    """위치를 못 찾으면 원문을 한 번 다시 판독한다(Lee 2026-12-06 2단계 B6): 아직 안 읽은 포스터 글자를 읽어 같은 주소 읽기(서버 read_address,
-    지도 조회 없음)에 원문과 함께 보내고, 읽은 주소가 처음과 다를 때(새 근거)만 위치 확인을 한 번 더 한다. 같은 주소로 다시 묻지 않는다.
-    한도·장애(보류 사유)·회사 이름 문제는 다시 판독하지 않는다."""
-    if verdict.get("findable") is True or str(verdict.get("reason") or "not_found") not in LOCATION_UNFOUND_REASONS or job.get("_poster_text"):
+    """위치를 못 찾으면 원문을 한 번 다시 판독한다(Lee 2026-12-06 2단계 B6, 2026-12-09 보강). 새 근거가 나올 때만 위치 확인을 한 번 더 한다(같은 방법으로 다시 묻지 않는다):
+    ① 아직 안 읽은 포스터 글자를 읽어 같은 주소 읽기(서버 read_address, 지도 조회 없음)로 보냈을 때 읽은 주소가 처음과 다름.
+    ② 실제 근무지 이름(소개소·위탁 모집 글의 브랜드·매장 — 고용주와 다른 일하는 곳, 회사 이름 AI 읽기와 같은 모듈·원문 대조)이 새로 읽힘 — 원문 회사 이름은 바꾸지 않고 지도 검색어에만 쓴다.
+    한도·장애(보류 사유)·회사 이름 문제는 다시 판독하지 않는다. AI를 못 부르면(②) '지금 확인 못 함'으로 보류한다(못 찾음으로 확정하지 않는다)."""
+    if verdict.get("findable") is True or str(verdict.get("reason") or "not_found") not in LOCATION_UNFOUND_REASONS or job.get("_location_reread"):
         return verdict
+    fresh = False
     posters = [x for x in (job.get("images") or []) if isinstance(x, str) and x.startswith("https://")][:1]
-    if not posters:
-        return verdict
-    text = READ_POSTER(posters[0])
-    if not text:
-        return verdict
-    before = READ_ADDRESS(precheck_input(job)) or {}
-    job["_poster_text"] = text
-    after = READ_ADDRESS(precheck_input(job)) or {}
+    text = READ_POSTER(posters[0]) if posters and not job.get("_poster_text") else None
+    if text:
+        before = READ_ADDRESS(precheck_input(job)) or {}
+        job["_poster_text"] = text
+        after = READ_ADDRESS(precheck_input(job)) or {}
 
-    def seen(r: dict) -> tuple:
-        return (str(r.get("location") or ""), tuple(str(a) for a in (r.get("addresses") or [])), tuple(str(a) for a in (r.get("locations") or [])))
-    if not after or after.get("reason") in HOOK_UNAVAILABLE or seen(after) == seen(before):
-        return verdict  # 포스터에서 새 주소가 나오지 않음 — 같은 방법으로 다시 묻지 않는다
+        def seen(r: dict) -> tuple:
+            return (str(r.get("location") or ""), tuple(str(a) for a in (r.get("addresses") or [])), tuple(str(a) for a in (r.get("locations") or [])))
+        fresh = bool(after) and after.get("reason") not in HOOK_UNAVAILABLE and seen(after) != seen(before)
+    if ai_workplace(job):  # 포스터 글자가 새로 생겼을 때만 합친 원문으로 새 이름이 나온다(처음 읽기에서 이미 읽었으면 다시 부르지 않음)
+        fresh = True
+    if not fresh:
+        return verdict  # 새 근거 없음 — 같은 방법으로 다시 묻지 않는다
     job["_location_reread"] = True
     return PRECHECK(job) or {}
 
@@ -591,6 +810,7 @@ def require_location(job: dict) -> dict:
     회사 이름(Lee 2026-11-07): 서버가 원문에서 읽고, 못 찾으면 포스터 글자를 읽어 다시 묻는다. 그래도 없으면 등록하지 않는다.
     포스터 판독 실패는 "회사 이름 없음"과 구분한다(poster_read_failed — 등록하지 않았으니 다음 수집 때 다시 시도된다)."""
     ai_company(job)  # 회사 이름은 위치 확인보다 먼저(AI가 원문을 읽는다)
+    ai_workplace(job)  # 실제 근무지 이름도 같은 첫 단계에서(재판독 때 처음 읽던 구조를 없앰)
     verdict = PRECHECK(job) or {}
     if verdict.get("reason") == "no_company_text":
         posters = [x for x in (job.get("images") or []) if isinstance(x, str) and x.startswith("https://")][:1]
@@ -993,6 +1213,17 @@ def branch_stores(verdict: dict, checked_location: str) -> list[str]:
 def _record_overflow(client, job: dict, verdict: dict) -> None:
     """근무지가 상한(5곳)을 넘어 이번에 판정하지 않은 곳이 있으면 조용히 사라지지 않게 로그와 원본 이력에 남긴다(상한은 위치 찾기 호출 수 보호값 — 규정이 아니며 바꾸지 않는다).
     기록 실패는 등록을 막지 않는다(이미 위치를 찾은 지점의 등록이 우선, 판정하지 않은 곳은 이력에서 확인)."""
+    missed = [str(x).strip() for x in (verdict.get("unfound") or []) if str(x).strip()]
+    if missed:
+        # 일부 지점만 찾음(2026-12-09): 못 찾은 지점은 등록하지 않으므로 조용히 사라지지 않게 주소·실패 사유 코드(trace.reasons)를 원본 이력에 남긴다.
+        trace = verdict.get("trace") if isinstance(verdict.get("trace"), dict) else {}
+        codes = [str(x)[:64] for x in (trace.get("reasons") or []) if isinstance(x, str)][:8]
+        kinds = [str(x)[:32] for x in (verdict.get("unfound_kinds") or [])][:10]  # 지점마다 원인 구분(성 충돌·번지 없음·검색했으나 못 맞춤)
+        print(f"  ⚠️  근무지 {len(missed)}곳은 위치를 찾지 못해 등록하지 않음: " + " | ".join(a[:60] for a in missed[:3]) + (" …" if len(missed) > 3 else ""))
+        try:
+            archive_source(client, job, {"stage": "location", "outcome": "stores_not_found", "reason": f"{len(missed)}곳 위치 못 찾음", "skipped": missed[:10], "kinds": kinds, "codes": codes})
+        except Exception as exc:  # noqa: BLE001
+            print(f"  ⚠️  못 찾은 지점 기록 실패: {type(exc).__name__}")
     extra = [str(x).strip() for x in (verdict.get("overflow") or []) if str(x).strip()]
     if not extra:
         return
@@ -1033,6 +1264,7 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
 
 def _ingest_new(client, job: dict, work_location_rows: list[dict] | None = None) -> int:
     verdict = require_location(job)
+    ai_occupation(job)  # 위치 확인 뒤·지점 분할 전: 형제 지점 공고가 같은 직업코드를 받는다
     _record_overflow(client, job, verdict)
     # 지점 분할은 사이트 칸이 없거나 한 줄일 때(사이트 칸이 있어도 본문의 다른 근무지가 지점이 된다 — 2026-12-09 #1421 후속). 이미 여러 줄인 기존 다중 근무지 공고는 그대로.
     stores = branch_stores(verdict, str(verdict.get("location") or ""))
@@ -1083,9 +1315,13 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
     # 기존 DB 중복 검사가 핵심 정보 검사(마감·연락처)보다 먼저(Lee 2026-12-05) — 이미 있는 같은 공고는 연락처 없음 보류·위치 확인으로 보내지 않는다.
     known = known_job(client, job)
     if known is not None:
-        dup = AlreadyRegistered(f"{EXISTING_REASON}: 이미 등록된 같은 공고 #{known.get('id')}(같은 원본 글·같은 지점) — 새로 등록·보류 안 함")
-        _archive_lost(client, job, dup)
-        raise dup
+        # 같은 공고(같은 원본 글·같은 지점)가 이미 있다 — 새로 등록하지 않는다. 새 원문이 더 주는 정보(빈 칸 채움·더 충분한 설명·연장된 마감일·상세 주소)는 기존 공고에 보완한다(Lee 2026-12-09,
+        # TopCV 다시 수집과 같은 compute_job_updates + 입구 job_id·update_fields). 보완할 것이 없으면 예전처럼 existing_job으로 끝난다.
+        try:
+            return refresh_known(client, job, known)
+        except AlreadyRegistered as dup:
+            _archive_lost(client, job, dup)
+            raise
     core = core_hold_reason(job)
     if core and core.startswith("deadline_expired"):
         # 마감이 분명히 지난 새 공고는 공개 대상이 아니다(#973, 수집원 공통) — 위치 확인(Google 한도)을 쓰기 전에 거르고 원문은 보류함에 남긴다.

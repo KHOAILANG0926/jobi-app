@@ -237,10 +237,15 @@ jobs:
         with:
           name: vieclam24h-details
           path: /tmp/v24
+      # 직업분류 AI 읽기(scripts/ocr/read-occupation-ai.mjs, Lee 2026-12-09)는 Node 22 형식 지우기 실행이 필요하다(설치 패키지 없음).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: 저장(정기 수집 경로 — 공개는 DB 공개 판정)
         env:
           SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # 직업분류 AI 읽기(열쇠가 없으면 보류 — 키워드로 대신 확정하지 않음)
         run: |
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::GitHub Secrets에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }
           python crawler/crawl_topcv.py --save-details /tmp/v24/details.json --confirm-write
