@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-08 15:38 (VN)**
-- 기준 커밋: `a87733a` (crawler: Muaban 세션 수집 — 본문에 가려진 번호 자리가 없으면 풀린 번호를 연락 줄로 반영 (#1462))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48021362111
+- 생성 시각: **2026-12-09 14:59 (VN)**
+- 기준 커밋: `285a748` (fix: Muaban 근무지 주소 전체 읽기·지점별 판정 (#1421 후속) (#1476))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48256599490
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -52,7 +52,7 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `a87733a` · 상태 **success** · 2026-12-08 14:29 (VN)
+- 마지막 Production 배포: `285a748` · 상태 **success** · 2026-12-09 12:01 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,21 +60,21 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
-| #1462 | 2026-12-08 14:29 (VN) | `a87733a` | crawler: Muaban 세션 수집 — 본문에 가려진 번호 자리가 없으면 풀린 번호를 연락 줄로 반영 |
-| #1461 | 2026-12-08 14:20 (VN) | `75f4d9b` | crawler: Muaban 세션 수집 — 저장한 세션이 있으면 번호 보기로 풀린 번호를 기존 판정에 반영 |
-| #1459 | 2026-12-08 13:55 (VN) | `7e67b3f` | crawler: Muaban 진단 대기 기준 수정 — 광고 요청 때문에 networkidle 시간 초과(실행 48004725037) |
-| #1458 | 2026-12-08 13:44 (VN) | `4889264` | crawler: Muaban 연락처 자동 확보 진단 — 저장한 세션으로 번호 보기 1번 (저장 없음) |
-| #1456 | 2026-12-08 11:22 (VN) | `5773725` | crawler: Muaban 로그인 시험 코드 정리 (비로그인 20건 연락처 0·로그인은 캡차로 불가) |
-| #1454 | 2026-12-08 08:21 (VN) | `e55b911` | crawler: Muaban 로그인 화면 읽기 시험(계정 정보 없음·저장 없음) |
-| #1452 | 2026-12-08 07:24 (VN) | `11b761d` | fix(company): 원문 회사 이름을 AI가 먼저 읽는다 — 규칙 읽기·3회 동의 제거 (결정 0010) |
-| #1449 | 2026-12-07 23:32 (VN) | `2e87747` | fix(benefit): 복리후생 AI 판정의 낱말표 거부권 제거 (7485 식사·숙소 아이콘) |
-| #1448 | 2026-12-07 13:39 (VN) | `1ec0519` | crawler: 지역 목록 본문 공고를 먼저 연다 |
-| #1447 | 2026-12-07 13:25 (VN) | `9425748` | crawler: Vieclam.net 박닌 목록 + 실행 상세 상한 인자 |
+| #1476 | 2026-12-09 11:59 (VN) | `285a748` | fix: Muaban 근무지 주소 전체 읽기·지점별 판정 (#1421 후속) |
+| #1474 | 2026-12-09 08:46 (VN) | `d7f877d` | fix(db-check): wave1 운영 점검의 옛 OFF 조건 제거 (#1436 후속) |
+| #1436 | 2026-12-09 08:38 (VN) | `f7bcf43` | feat(brand): 브랜드 후보 133건·공식 확인 27곳 등록 + 겹치는 브랜드 로고 오배정 차단 |
+| #1472 | 2026-12-09 07:12 (VN) | `895b029` | fix(photo): 판매 가게 종류를 회사 이름·제목에서만 판단 (#7513 휴대전화 매장 사진 오배정) |
+| #1460 | 2026-12-08 18:46 (VN) | `8ea215f` | fix(detail): 상세 화면 전화번호 노출 전부 삭제 + 강제 검사 (대표 2026-12-08) |
+| #1471 | 2026-12-08 18:46 (VN) | `4d35432` | docs: 무반 #7513 공개 결과·핀 지연 원인 기록 (#1468) |
+| #1470 | 2026-12-08 18:30 (VN) | `86c61e1` | fix(inspect): 식사 낱말표가 "đảm bảo an toàn"을 식사 제공으로 오판하던 것 수정 (무반 #7513, #1468) |
+| #1469 | 2026-12-08 17:47 (VN) | `c3cabeb` | docs: Muaban 수집·저장 검증 결과 기록 — 저장 통과·게시 0건 (#1468) |
+| #1467 | 2026-12-08 17:32 (VN) | `fddaf43` | test(preview-check): 하단 전화 버튼 확인 제거 (#1460 선행) |
+| #1465 | 2026-12-08 17:17 (VN) | `a2c10fb` | test(area-check): 번호 줄은 연락 버튼 유무만 확인 (#1460 선행) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
-- 공개 중: **34건** (전체 61건, 숨김·비활성 27건)
-- 출처별: 출처 없음 30 · muaban 2 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
+- 공개 중: **35건** (전체 66건, 숨김·비활성 31건)
+- 출처별: 출처 없음 30 · muaban 3 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
 
@@ -106,16 +106,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
-| 2026-12-08 14:30 (VN) | location_candidate.approve | job 7508 |
-| 2026-12-08 14:30 (VN) | location_candidate.add | job 7508 |
-| 2026-12-08 14:21 (VN) | location_candidate.approve | job 7505 |
-| 2026-12-08 14:21 (VN) | location_candidate.add | job 7505 |
-| 2026-12-08 13:56 (VN) | location_candidate.approve | job 7501 |
-| 2026-12-08 13:56 (VN) | location_candidate.add | job 7501 |
-| 2026-12-08 13:45 (VN) | location_candidate.approve | job 7498 |
-| 2026-12-08 13:45 (VN) | location_candidate.add | job 7498 |
-| 2026-12-08 11:23 (VN) | location_candidate.approve | job 7496 |
-| 2026-12-08 11:23 (VN) | location_candidate.add | job 7496 |
+| 2026-12-09 12:02 (VN) | location_candidate.approve | job 7541 |
+| 2026-12-09 12:02 (VN) | location_candidate.add | job 7541 |
+| 2026-12-09 08:53 (VN) | location_candidate.approve | job 7538 |
+| 2026-12-09 08:53 (VN) | location_candidate.add | job 7538 |
+| 2026-12-09 07:16 (VN) | location_candidate.approve | job 7534 |
+| 2026-12-09 07:16 (VN) | location_candidate.add | job 7534 |
+| 2026-12-08 18:49 (VN) | location_candidate.approve | job 7530 |
+| 2026-12-08 18:49 (VN) | location_candidate.add | job 7530 |
+| 2026-12-08 18:47 (VN) | location_candidate.approve | job 7527 |
+| 2026-12-08 18:47 (VN) | location_candidate.add | job 7527 |
 
 ## 8. 검증 장치 변경 이력
 
