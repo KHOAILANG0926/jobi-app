@@ -31,7 +31,7 @@ console.log('albamonTemplate: factory photos, industry color, box style passed')
 // 2026-11-11 Lee "사진 안 맞는다": 상세 ④ 그림도 카드 사진과 같은 가게·식당 종류(cardPhoto.photoKind)
 {
   const { detailLook: d } = await import('./albamonTemplate.ts')
-  const ph = (cat: string, kindText: string, sub: string | null = null, seed = 1) => d(cat, seed, null, '', kindText, sub).photo
+  const ph = (cat: string, kindText: string, sub: string | null = null, seed = 1) => d(cat, seed, null, kindText, '', sub).photo  // text = 회사 이름·제목(가게 종류는 여기서만 읽음, 대표 2026-12-08)
   eq(ph('am_thuc_do_uong', 'TRUNG NGUYÊN LEGEND BẮC NINH TUYỂN NHÂN VIÊN PHỤC VỤ cà phê'), '/images/industry/am_thuc_do_uong.jpg', 'Trung Nguyên coffee → cafe photo, not pho kitchen')
   eq(ph('quan_ly_ban_hang', 'Vua Nệm Tuyển dụng nhân viên bán hàng'), '/images/industry/ban_hang_noi_that.jpg', 'Vua Nệm → furniture store photo, not grocery')
   eq(ph('am_thuc_do_uong', 'Nhà hàng nướng Bomunttl'), '/images/industry/nha_hang_nuong.jpg', 'grill restaurant')
