@@ -67,12 +67,20 @@ try {
   assert.equal(await panel.getByRole('button',{name:'Xóa điều kiện',exact:true}).count(),0)
   {
    if(width===390) {
-    // 모바일 필터 칸은 첫 화면 아래(약 1660px)에 있고, 이 칸만 Playwright 자동 스크롤·가림 판정이 끝나지 않는다(#1480: 칸은 보이는데
-    // 클릭이 nav·고정 머리줄에 가려졌다고 30초 반복). 사람이 누르는 것과 같게 '칸 한가운데에서 실제로 칸이 눌리는지'를 직접 확인한 뒤 누른다.
+    // 모바일 필터 칸은 첫 화면 아래(약 1660px)에 있다. Playwright 자동 스크롤은 칸을 옮겨 놓고도 그 자리에서 고정 머리줄·nav·하단 탭이 칸을 가린다고 판정해
+    // 30초 반복 실패했다(#1480, 지금 운영 화면에서 칸 한가운데는 가려지지 않음). 칸을 화면 가운데로 옮기고 스크롤이 멈춘 뒤, 칸 한가운데의 실제 마우스 클릭으로 누른다 —
+    // 브라우저가 그 좌표를 직접 판정하므로 가려져 있으면 클릭이 칸에 닿지 않아 아래 salary-ticket 검증이 그대로 실패한다(DOM click()은 쓰지 않음).
     const chip=page.getByRole('button',{name:'Mức lương',exact:true})
     await chip.evaluate(el=>el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}))
-    assert.equal(await chip.evaluate(el=>{const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit)}),true,'Mức lương chip is not covered at its center')
-    await chip.evaluate(el=>el.click())
+    await page.waitForFunction(()=>new Promise(resolve=>{
+     const chipEl=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Mức lương')
+     const at=()=>`${scrollY}|${Math.round(chipEl.getBoundingClientRect().y)}`
+     let last=at(),still=0
+     const tick=()=>{const now=at();still=now===last?still+1:0;last=now;still>=10?resolve(true):requestAnimationFrame(tick)}
+     requestAnimationFrame(tick)
+    }),null,{timeout:15000})
+    const box=await chip.boundingBox()
+    await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
    }
    const ticket=page.locator('.salary-ticket')
    const fontSizes=await ticket.evaluate(el=>({
