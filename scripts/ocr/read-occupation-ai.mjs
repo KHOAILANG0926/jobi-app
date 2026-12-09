@@ -8,7 +8,7 @@
 // 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-occupation-ai.mjs < input.json
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { askJSON } from './ai-ask.mjs'
+import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
 
 const CODES = JSON.parse(readFileSync(new URL('../../data/occupations/34-2020/occupation_codes.json', import.meta.url), 'utf8'))
 const BY_CODE = new Map(CODES.map((c) => [c.code, c]))
@@ -45,7 +45,7 @@ ${POST(title, text)}
 const fold = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase()
 
 /** AI 두 번 → 공식 목록·원문 대조. ask는 시험에서 바꿔 넣는다. 오류는 그대로 던진다(판정하지 않음). */
-export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSON(p, { maxTokens: 512, strict: true, ...o })) {
+export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true, ...o })) {
   const src = String(text ?? '').slice(0, 20000)
   const head = String(title ?? '').slice(0, 300)
   const stat = { calls: 0, tokens_in: 0, tokens_out: 0 }
