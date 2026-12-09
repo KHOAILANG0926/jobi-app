@@ -66,7 +66,14 @@ try {
   await panel.getByRole('button',{name:'Xóa điều kiện',exact:true}).click();await verify()
   assert.equal(await panel.getByRole('button',{name:'Xóa điều kiện',exact:true}).count(),0)
   {
-   if(width===390) await page.getByRole('button',{name:'Mức lương',exact:true}).click()
+   if(width===390) {
+    // 모바일 필터 칸은 첫 화면 아래(약 1660px)에 있고, 이 칸만 Playwright 자동 스크롤·가림 판정이 끝나지 않는다(#1480: 칸은 보이는데
+    // 클릭이 nav·고정 머리줄에 가려졌다고 30초 반복). 사람이 누르는 것과 같게 '칸 한가운데에서 실제로 칸이 눌리는지'를 직접 확인한 뒤 누른다.
+    const chip=page.getByRole('button',{name:'Mức lương',exact:true})
+    await chip.evaluate(el=>el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}))
+    assert.equal(await chip.evaluate(el=>{const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit)}),true,'Mức lương chip is not covered at its center')
+    await chip.evaluate(el=>el.click())
+   }
    const ticket=page.locator('.salary-ticket')
    const fontSizes=await ticket.evaluate(el=>({
     title:getComputedStyle(el.querySelector('.hme-block__head')).fontSize,
