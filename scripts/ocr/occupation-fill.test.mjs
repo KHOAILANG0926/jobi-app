@@ -36,4 +36,28 @@ assert.match(calls.at(-1).sql, /occupation_code is null/)
 // ⑤ 한 번 돌리면 건수 요약.
 const count = await fillOccupations(client([job]), 'true', async () => ({ code: '52', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 }))
 assert.deepEqual(count, { set: 1, none: 0, error: 0 })
-console.log('occupation-fill: 5 tests passed')
+
+// ⑥ 같은 원문 공고(Jollibee 사례)는 AI를 한 번만 부르고 같은 코드를 쓴다 — 같은 실행 안에서도, 이미 코드가 정해진 같은 원문 공고가 있을 때도.
+const same = [{ ...job, id: 11 }, { ...job, id: 12 }, { ...job, id: 13 }]
+const codes = []
+const siblingSql = []
+const sharedClient = (siblings) => ({ async query(sql, args) {
+  const isDoor = /ingest_job/.test(sql)
+  const isSibling = /occupation_code is not null/.test(sql)
+  siblingSql.push(...(isSibling ? [sql] : []))
+  const p = isDoor ? JSON.parse(args[0]) : {}
+  codes.push(...(isDoor ? [p.occupation_code] : []))
+  const rows = isDoor ? [{ job_id: p.job_id }] : isSibling ? siblings : /from public\.local_jobs/.test(sql) ? same : []
+  return { rows }
+} })
+let asked = 0
+assert.deepEqual(await fillOccupations(sharedClient([]), 'true', async () => { asked++; return { code: asked === 1 ? '9401' : '51200', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 } }), { set: 3, none: 0, error: 0 })
+assert.equal(asked, 1)
+assert.deepEqual(codes, ['9401', '9401', '9401'])
+codes.length = 0; asked = 0
+await fillOccupations(sharedClient([{ h: 'h1', occupation_code: '9401', occupation_evidence: 'Bán hàng' }]), 'true', async () => { asked++; return { code: '51200', evidence: 'x', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 } })
+assert.equal(asked, 0)
+assert.deepEqual(codes, ['9401', '9401', '9401'])
+// 재사용 대상은 이 AI 판독이 같은 원문으로 정해 기록한 공고뿐 — 기록 없는 예전 코드(키워드·사람)는 다른 공고로 퍼지지 않는다.
+assert.ok(siblingSql.length >= 2 && siblingSql.every((q) => /occupation_ai'->>'result' = 'ok'/.test(q) && /occupation_ai'->>'src_hash' = md5/.test(q)))
+console.log('occupation-fill: 6 tests passed')

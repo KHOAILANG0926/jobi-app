@@ -40,9 +40,29 @@ export async function fillOne(client, job, read = readOccupationByAi) {
   return got.code && got.evidence ? 'set' : 'none'
 }
 
+/** 같은 원문(제목|본문 전체가 같아 모집 업무도 같음)은 AI 판독을 한 번만 하고 결과를 공유한다 — 같은 글의 지점별 공고가 서로 다른 코드로 갈리지 않게(Lee 2026-12-09, Jollibee #7543·#7544·#7545).
+ *  ① 같은 원문을 이 AI 판독이 정해 기록한 공고(ocr_check.occupation_ai: 같은 src_hash·결과 ok)의 코드·근거만 재사용한다 — 예전 키워드·사람이 넣은 코드(기록 없음)는 다른 공고로 퍼뜨리지 않는다.
+ *  ② 이번 실행에서 먼저 읽은 결과는 같은 원문 공고가 재사용한다. 오류는 공유하지 않는다. */
 export async function fillOccupations(client, scope, read = readOccupationByAi) {
   const count = { set: 0, none: 0, error: 0 }
-  for (const job of await pendingRows(client, scope)) count[await fillOne(client, job, read)]++
+  const jobs = await pendingRows(client, scope)
+  const shared = new Map()
+  if (jobs.length) {
+    const { rows } = await client.query(`
+      select distinct on (h) md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) as h, occupation_code, occupation_evidence
+      from public.local_jobs
+      where occupation_code is not null and occupation_evidence is not null
+        and ocr_check->'occupation_ai'->>'result' = 'ok'
+        and ocr_check->'occupation_ai'->>'src_hash' = md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, ''))
+        and md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) = any($1::text[])
+      order by h, id`, [[...new Set(jobs.map((j) => j.src_hash))]])
+    for (const r of rows) if (r.occupation_code && r.occupation_evidence) shared.set(r.h, { code: r.occupation_code, evidence: r.occupation_evidence, reason: 'shared', calls: 0, tokens_in: 0, tokens_out: 0 })
+  }
+  for (const job of jobs) {
+    const reuse = shared.get(job.src_hash)
+    const once = reuse ? async () => reuse : async (x) => { const got = await read(x); shared.set(job.src_hash, got); return got }
+    count[await fillOne(client, job, once)]++
+  }
   console.log(`직업분류 채우기: 정함 ${count.set} · 분류 불가 ${count.none} · 못 부름 ${count.error}`)
   return count
 }
