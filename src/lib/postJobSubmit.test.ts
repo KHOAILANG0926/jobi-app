@@ -47,27 +47,18 @@ if (ok.ok) {
   assert(f.hours === '08:00 - 17:00' && f.numHires === '5 người', '근무시간·인원')
 }
 
-// #717 B ①(Lee 2026-11-25): 고른 업직종의 후보 안에서 고용주가 쓴 업무 내용에 근거가 있을 때만 직업코드·근거를 등록 입구로 보낸다.
+// 직업분류(Lee 2026-12-09): 입력 중 안내(occupationNotice)는 표시용이고, 저장 칸에는 키워드 결과를 보내지 않는다 — 최종 판정은 저장 뒤 AI 한 곳(occupation-fill).
 {
   const form = valid({ category: 'am_thuc_do_uong', subcategory: 'phuc_vu_ban', title: 'Tuyển nhân viên phục vụ', work: 'Phục vụ khách tại quán' })
   const v = validatePostForm(form, false)
   assert(v.ok, '정상 폼(업직종 선택)')
   if (v.ok) {
     const f = buildJobFields(form, NO_CONDITIONS, v.composed, { imagePaths: [] })
-    assert(f.occupationCode === '5131' && f.occupationEvidence === 'nhân viên phục vụ', '근거가 있으면 코드·근거(원문 글자 그대로): ' + f.occupationCode + ' ' + f.occupationEvidence)
-    const { ingestSourceText } = await import('./jobPolicyWrite.ts')
-    const source = ingestSourceText({ title: f.title, description: f.description, occupation_code: f.occupationCode, occupation_evidence: f.occupationEvidence })
-    assert(!source.includes('occupation') && source.includes(String(f.occupationEvidence)), '직업코드 칸은 원문에 넣지 않고, 근거는 제목·업무 글에 그대로 있음')
+    assert(!('occupationCode' in f) && !('occupationEvidence' in f), '저장 칸에 직업코드·근거를 보내지 않는다(AI가 채움): ' + Object.keys(f).filter((k) => /occupation/i.test(k)).join())
   }
   assert(occupationNotice(form) === 'Nghề phù hợp: Bồi bàn (5131) · xác nhận theo nội dung công việc', '안내 줄(근거 있음): ' + occupationNotice(form))
   assert(occupationNotice(valid({ category: 'am_thuc_do_uong', subcategory: 'nha_hang', title: 'Tuyển gấp' })) === 'Sẽ được kiểm tra sau khi đăng', '안내 줄(못 정함)')
   assert(occupationNotice(emptyPostForm) === null, '업직종 고르기 전엔 줄 없음')
-  const noDuty = valid({ category: 'am_thuc_do_uong', subcategory: 'phuc_vu_ban', title: 'Tuyển gấp', work: 'Làm tại quán, lương tốt' })
-  const v2 = validatePostForm(noDuty, false)
-  if (v2.ok) assert(buildJobFields(noDuty, NO_CONDITIONS, v2.composed, { imagePaths: [] }).occupationCode === undefined, '업무 근거 없으면 보내지 않음(기존 보류)')
-  const venue = valid({ category: 'am_thuc_do_uong', subcategory: 'nha_hang', title: 'Tuyển nhân viên phục vụ', work: 'Phục vụ' })
-  const v3 = validatePostForm(venue, false)
-  if (v3.ok) assert(buildJobFields(venue, NO_CONDITIONS, v3.composed, { imagePaths: [] }).occupationCode === undefined, '업장 종류만으로는 코드 없음')
 }
 
 // 기존 칸에 넣는 글

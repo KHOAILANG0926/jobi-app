@@ -105,6 +105,11 @@ jobs:
         run: |
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs src/lib/aiClassifyGuard.test.ts
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/ai-classify.mjs
+      - name: 직업분류 AI 채우기 (2026-12-09 Lee — 직업분류 최종 판정은 AI 한 곳 — 웹·관리자 등 코드 없이 저장된 공고를 같은 AI 모듈로 채움, 이미 있는 코드는 안 바꿈)
+        if: ${{ !cancelled() && steps.ready.outputs.ready == '1' }}
+        run: |
+          node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/occupation-fill.test.mjs
+          node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/occupation-fill.mjs
       - name: 업종으로 큰 분류 정하기 (2026-11-01 Lee — 업무가 원문에 없으면 업체 이름·매장 검색으로 서비스업 분류)
         if: ${{ !cancelled() && steps.ready.outputs.ready == '1' }}
         run: |

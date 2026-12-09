@@ -1,10 +1,10 @@
 import rulesData from '../../data/occupations/occupation_rules.json' with { type: 'json' }
 import candidatesData from '../../data/occupations/subcategory_candidates.json' with { type: 'json' }
 
-// 공식 직업코드 읽기(#717 B, Lee 2026-11-25) — 규칙은 수집기(crawler/occupation_classifier.py)와 같은 파일 한 곳(data/occupations/occupation_rules.json).
-// 판정 방식도 수집기와 같다: 성조·대소문자를 뺀 글자에서 규칙 순서대로 찾고, 근거는 원문 글자 그대로 잘라 낸다.
-// 제목에서 먼저, 없으면 원문 앞부분(title_only 규칙은 제목에서만). 모르면 null(기본값 없음). 같은 결과인지는 occupationReader.test.ts가
-// 수집기 시험과 같은 사례 파일(data/occupations/occupation_rule_cases.json)로 고정한다.
+// 직업코드 키워드 읽기 — 표시 전용(Lee 2026-12-09 "표시용 키워드와 최종 판정을 혼용하지 마라"). 쓰는 곳: 웹 작성 화면의 입력 중 안내(occupationNotice)와 복수 직무 공고의 카테고리 태그(jobRoles).
+// 저장되는 직업분류는 이 결과가 아니라 AI 한 곳(등록 입구 ai_occupation · 저장 뒤 scripts/ocr/occupation-fill.mjs)이 정한다. 이 결과를 저장 칸·DB·보충 분류에 보내지 않는다.
+// 규칙은 data/occupations/occupation_rules.json 한 곳. 성조·대소문자를 뺀 글자에서 규칙 순서대로 찾고, 근거는 원문 글자 그대로 잘라 낸다.
+// 제목에서 먼저, 없으면 원문 앞부분(title_only 규칙은 제목에서만). 모르면 null(기본값 없음). 사례는 occupationReader.test.ts가 data/occupations/occupation_rule_cases.json으로 고정한다.
 const COMPILED = rulesData.rules.map((r) => ({ code: r.code, titleOnly: r.title_only === true, re: new RegExp(r.pattern) }))
 
 function fold(text) {

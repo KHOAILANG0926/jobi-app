@@ -769,6 +769,10 @@ def compute_job_updates(existing_row: dict, new_job: dict) -> dict:
         if new_val is None or (isinstance(new_val, str) and not new_val.strip()):
             continue  # 빈 값으로 기존 정보를 지우지 않는다(Lee 2026-12-09 — 좋은 정보를 빈 칸·불확실한 값으로 덮지 않음)
         old_val = existing_row.get(field)
+        if field == "description" and len(str(new_val)) <= len(str(old_val or "")):
+            continue  # 더 충분한 설명만 반영 — 짧아진 글로 덮지 않는다(Lee 2026-12-09, TopCV·공통 입구 같은 규칙 한 곳)
+        if field == "application_deadline" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(new_val)[:10]):
+            continue  # 날짜 모양이 아닌 마감 값으로 기존 마감을 바꾸지 않는다
         if new_val != old_val:
             updates[field] = new_val
     return updates

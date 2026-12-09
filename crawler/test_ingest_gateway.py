@@ -1743,9 +1743,10 @@ def run_ai_occupation():
 
 
 def run_workplace_name():
-    """Lee 2026-12-09: 소개소·위탁 모집 글은 고용주와 일하는 곳(브랜드·매장)이 다르다. 위치를 못 찾으면 원문을 한 번 다시 판독해 실제 근무지 이름을 AI(회사 이름 읽기와 같은 모듈)로 읽고,
-    새 이름이 나왔을 때만 위치 확인을 한 번 더 한다. 원문 회사 이름·소개소 표시는 바꾸지 않고, 이름은 위치 확인 입력(workplace)으로만 간다. AI 장애는 못 찾음이 아니라 보류."""
+    """Lee 2026-12-09: 소개소·위탁 모집 글은 고용주와 일하는 곳(브랜드·매장)이 다르다. 실제 근무지 이름은 첫 위치 확인 전에 한 번 읽는다(회사 이름 AI 읽기와 같은 모듈·원문 대조) —
+    못 찾은 뒤에야 처음 읽던 구조가 아니다. 재판독은 포스터 글자가 새로 생겼을 때만 합친 원문으로 다시 읽는다. 원문 회사 이름·소개소 표시는 바꾸지 않고, 이름은 위치 확인 입력(workplace)으로만 간다. AI 장애는 못 찾음이 아니라 보류."""
     g._HOLDS_RETRIED = True
+    g._WORKPLACE_READ.clear()
     job = {"employer_phone": TEST_PHONE, "title": "Vinamilk - NV Hỗ Trợ Cửa Hàng Tại Ninh Xá Bắc Ninh", "company": "Công ty TNHH Sức Bật - Spiral", "location": "TP. Bắc Ninh, Bắc Ninh",
            "source": "muaban", "source_url": "https://example.invalid/vina", "source_text": "Vinamilk - NV Hỗ Trợ Cửa Hàng Tại Ninh Xá Bắc Ninh\nCông ty TNHH Sức Bật - Spiral\nLàm việc tại Ninh Xá, TP. Bắc Ninh"}
     sent = []
@@ -1758,11 +1759,11 @@ def run_workplace_name():
     g.READ_WORKPLACE = lambda text, company="": (asked.append(company), {"name": "Vinamilk", "reason": "ok"})[1]
     c = HoldClient()
     assert g.ingest_job(c, dict(job)) > 0
-    assert sent == ["", "Vinamilk"] and asked == ["Công ty TNHH Sức Bật - Spiral"], (sent, asked)
+    assert sent == ["Vinamilk"] and asked == ["Công ty TNHH Sức Bật - Spiral"], (sent, asked)  # 첫 위치 확인부터 근무지 이름을 쓴다 — 못 찾은 뒤 다시 읽고 다시 검색하지 않음
     p = c.calls[0][1]["p"]
     assert p["company"] == job["company"] and "workplace" not in p and "_workplace_name" not in p, p  # 원문 회사 이름은 그대로, 근무지 이름은 저장 칸이 아니다
-    # 새 이름이 없으면(없음 답) 다시 묻지 않는다 → 못 찾음 그대로(제외)
-    sent.clear()
+    # 근무지 이름이 원문에 없으면(없음 답) 새 근거 없음 → 다시 묻지 않고 못 찾음 그대로(제외)
+    sent.clear(); g._WORKPLACE_READ.clear()
     g.READ_WORKPLACE = lambda text, company="": {"name": "", "reason": "ai_none"}
     c = HoldClient()
     try:
@@ -1773,7 +1774,15 @@ def run_workplace_name():
     except g.LocationNotFound as exc:
         assert "not_found" in str(exc), exc
     assert sent == [""], sent
+    # 포스터 글자가 새로 읽히고 거기에 근무지 이름이 있으면 그때만 한 번 더(합친 원문으로 다시 읽기)
+    sent.clear(); g._WORKPLACE_READ.clear()
+    g.READ_POSTER = lambda url: "Cửa hàng Vinamilk Ninh Xá"
+    g.READ_WORKPLACE = lambda text, company="": {"name": "Vinamilk", "reason": "ok"} if "Cửa hàng Vinamilk" in text else {"name": "", "reason": "ai_none"}
+    c = HoldClient()
+    assert g.ingest_job(c, {**job, "source_url": "https://example.invalid/vina4", "images": ["https://example.invalid/p.jpg"]}) > 0
+    assert sent == ["", "Vinamilk"], sent
     # AI 장애는 못 찾음으로 확정하지 않고 보류(복구 뒤 같은 보류함 경로)
+    g._WORKPLACE_READ.clear()
     g.READ_WORKPLACE = lambda text, company="": None
     c = HoldClient()
     try:
@@ -1783,7 +1792,8 @@ def run_workplace_name():
         assert "company_ai_unavailable" in str(exc), exc
     assert len(c.rows) == 1 and next(iter(c.rows.values()))["meta"]["status"] == "held"
     g.READ_WORKPLACE = lambda text, company="": {"name": "", "reason": "ai_none"}
-    print("2026-12-09 실제 근무지 이름: 못 찾음 뒤 한 번 다시 판독·새 이름일 때만 재검색·원문 회사 이름 유지·AI 장애는 보류 시험 통과")
+    g._WORKPLACE_READ.clear()
+    print("2026-12-09 실제 근무지 이름: 첫 위치 확인 전에 한 번 읽음·포스터가 새로 생길 때만 재판독·원문 회사 이름 유지·AI 장애는 보류 시험 통과")
 
 
 def run_unfound_stores_recorded():

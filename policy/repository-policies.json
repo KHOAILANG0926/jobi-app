@@ -420,8 +420,8 @@
         "Lee 2026-12-09"
       ],
       "code": [
-        "crawler/occupation_classifier.py",
         "src/lib/businessType.ts",
+        "scripts/ocr/occupation-fill.mjs",
         "scripts/ocr/read-occupation-ai.mjs",
         "crawler/ingest_gateway.py"
       ],
@@ -429,6 +429,7 @@
         "supabase/tests/occupation_publication.pglite.test.mjs",
         "src/lib/businessType.test.ts",
         "scripts/ocr/read-occupation-ai.test.mjs",
+        "scripts/ocr/occupation-fill.test.mjs",
         "crawler/test_ingest_gateway.py"
       ],
       "guarded": [

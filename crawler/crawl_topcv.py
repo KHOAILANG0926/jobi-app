@@ -48,7 +48,7 @@ from job_quality import (
 from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 import ingest_gateway  # noqa: E402 — 서버 주소 읽기(READ_SITE_ADDRESSES)는 시험이 바꿔 넣는다
-from ingest_gateway import ingest_job, retry_held_once, hold_job, REVIEW_STATUS, SITE_ORIGINS, canonical_source_url, existing_branch_key, match_existing_row  # noqa: F401 — 같은 공고 판정은 등록 입구 한 곳
+from ingest_gateway import ingest_job, refresh_job, retry_held_once, hold_job, REVIEW_STATUS, SITE_ORIGINS, canonical_source_url, existing_branch_key, match_existing_row  # noqa: F401 — 같은 공고 판정은 등록 입구 한 곳
 from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
 from job_criteria import core_hold_reason, deadline_passed, has_contact, today_vn
 from supabase import create_client
@@ -2712,10 +2712,7 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
         if field_updates or entry_rows is not None:
             try:
                 # 다시 수집도 입구로: 크롤러가 계산한 바뀐 칸만 고친다(원문은 입구의 원문 기록에 보존).
-                ingest_job(supabase, {**field_updates, "source": job.get("source"), "source_url": job.get("source_url"),
-                                      "source_text": job.get("source_text") or job.get("description") or "",
-                                      **({"work_locations": entry_rows} if entry_rows is not None else {})},
-                           job_id=existing["id"], update_fields=sorted(field_updates))
+                refresh_job(supabase, job, existing["id"], field_updates, entry_rows)  # 공통 입구의 기존 공고 갱신 함수 한 곳(ingest_gateway.refresh_job)
             except Exception as exc:  # noqa: BLE001
                 code = rule_code(exc)
                 if not code:

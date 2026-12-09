@@ -120,7 +120,6 @@ export const SERVER_JOB_WRITE_TOOLING: Record<string, string> = {
   'scripts/ops/admin-line-pick-e2e.mjs': '비공개 시험 공고 준비(관리자 줄 고르기 시험)',
   'scripts/ops/admin-location-review-e2e.mjs': '비공개 시험 공고 준비·정리(관리자 위치 확인 시험)',
   'scripts/generate-occupation-category.mjs': 'migration SQL 생성기(운영 직접 쓰기 없음)',
-  'scripts/occupations/backfill_occupations.py': 'migration SQL 출력기(운영 직접 쓰기 없음)',
 }
 // ③ 남은 직접 쓰기(해소 조건과 추적 번호). 해소되면 지운다(시험이 지우게 강제). 2026-12-01 B단계 2차로 0곳 — 새로 생기면 여기 적지 말고 입구로 옮긴다.
 export const KNOWN_SERVER_JOB_WRITERS: Record<string, string> = {
