@@ -1,26 +1,26 @@
-# 모바일 화면 캡처 (2026-11-27T10:31:37.583Z)
+# 모바일 화면 캡처 (2026-12-09T15:29:11.746Z)
 
-- iphone home (/): 폭 390/390, 높이 6855, 11px 미만 글자 39곳
-- iphone search (/viec-lam/tim-kiem): 폭 390/390, 높이 5760, 11px 미만 글자 4곳
-- iphone area (/viec-lam/khu-vuc): 폭 390/390, 높이 7208, 11px 미만 글자 6곳
+- iphone home (/): 폭 390/405 가로 넘침, 높이 7913, 11px 미만 글자 48곳, 넘친 요소 button 16px · svg 10px · button 404px · svg 398px · a"Cá nhân" 397px
+- iphone search (/viec-lam/tim-kiem): 폭 390/390, 높이 5842, 11px 미만 글자 6곳
+- iphone area (/viec-lam/khu-vuc): 폭 390/390, 높이 7290, 11px 미만 글자 8곳
 - iphone map (/ban-do): 폭 390/390, 높이 1655, 11px 미만 글자 6곳
 - iphone korea (/viec-han-quoc): 폭 390/390, 높이 2074, 11px 미만 글자 22곳
 - iphone post (/dang-tin): 폭 390/390, 높이 9369, 11px 미만 글자 4곳
 - iphone saved (/viec-lam/da-luu): 폭 390/390, 높이 1073, 11px 미만 글자 4곳
-- iphone detail-kda (/viec-lam/sb-4824): 폭 390/390, 높이 3791, 11px 미만 글자 13곳
-- iphone detail-6337 (/viec-lam/sb-6337): 폭 390/390, 높이 3795, 11px 미만 글자 13곳
-- iphone detail-6309 (/viec-lam/sb-6309): 폭 390/390, 높이 4619, 11px 미만 글자 16곳
-- iphone detail-6306 (/viec-lam/sb-6306): 폭 390/390, 높이 3731, 11px 미만 글자 13곳
-- iphone detail-6255 (/viec-lam/sb-6255): 폭 390/390, 높이 5621, 11px 미만 글자 13곳
-- galaxy home (/): 폭 360/360, 높이 6963, 11px 미만 글자 39곳
-- galaxy search (/viec-lam/tim-kiem): 폭 360/360, 높이 5760, 11px 미만 글자 4곳
-- galaxy area (/viec-lam/khu-vuc): 폭 360/360, 높이 7208, 11px 미만 글자 6곳
+- iphone detail-kda (/viec-lam/sb-4824): 폭 390/390, 높이 3731, 11px 미만 글자 13곳
+- iphone detail-7545 (/viec-lam/sb-7545): 폭 390/390, 높이 5254, 11px 미만 글자 13곳
+- iphone detail-7544 (/viec-lam/sb-7544): 폭 390/390, 높이 5254, 11px 미만 글자 13곳
+- iphone detail-7543 (/viec-lam/sb-7543): 폭 390/390, 높이 5254, 11px 미만 글자 13곳
+- iphone detail-7520 (/viec-lam/sb-7520): 폭 390/390, 높이 4675, 11px 미만 글자 13곳
+- galaxy home (/): 폭 360/389 가로 넘침, 높이 8039, 11px 미만 글자 48곳, 넘친 요소 button 375px · svg 366px · button 1px · svg -5px · button 389px · svg 383px · a"Cá nhân" 381px
+- galaxy search (/viec-lam/tim-kiem): 폭 360/360, 높이 5842, 11px 미만 글자 6곳
+- galaxy area (/viec-lam/khu-vuc): 폭 360/360, 높이 7290, 11px 미만 글자 8곳
 - galaxy map (/ban-do): 폭 360/360, 높이 1679, 11px 미만 글자 6곳
 - galaxy korea (/viec-han-quoc): 폭 360/390 가로 넘침, 높이 2146, 11px 미만 글자 22곳, 넘친 요소 button.kh-discovery__cta 390px · a"Cá nhân" 382px
 - galaxy post (/dang-tin): 폭 360/360, 높이 9510, 11px 미만 글자 4곳
 - galaxy saved (/viec-lam/da-luu): 폭 360/360, 높이 1097, 11px 미만 글자 4곳
-- galaxy detail-kda (/viec-lam/sb-4824): 폭 360/360, 높이 3911, 11px 미만 글자 13곳
-- galaxy detail-6337 (/viec-lam/sb-6337): 폭 360/360, 높이 4033, 11px 미만 글자 13곳
-- galaxy detail-6309 (/viec-lam/sb-6309): 폭 360/360, 높이 4645, 11px 미만 글자 16곳
-- galaxy detail-6306 (/viec-lam/sb-6306): 폭 360/360, 높이 3856, 11px 미만 글자 13곳
-- galaxy detail-6255 (/viec-lam/sb-6255): 폭 360/425 가로 넘침, 높이 5632, 11px 미만 글자 9곳, 넘친 요소 div.jd2-mobile-cta__inner 411px · a.jd2-mobile-cta__zalo"Zalo" 411px · div.site-footer__cs 405px · p.site-footer__cs-h 405px · p.site-footer__cs-mail 405px · p.site-footer__txt 405px
+- galaxy detail-kda (/viec-lam/sb-4824): 폭 360/360, 높이 3851, 11px 미만 글자 13곳
+- galaxy detail-7545 (/viec-lam/sb-7545): 폭 360/360, 높이 5544, 11px 미만 글자 13곳
+- galaxy detail-7544 (/viec-lam/sb-7544): 폭 360/360, 높이 5544, 11px 미만 글자 13곳
+- galaxy detail-7543 (/viec-lam/sb-7543): 폭 360/360, 높이 5544, 11px 미만 글자 13곳
+- galaxy detail-7520 (/viec-lam/sb-7520): 폭 360/360, 높이 4818, 11px 미만 글자 13곳
