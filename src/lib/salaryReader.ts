@@ -66,7 +66,7 @@ const VAGUE = /(?:thu nhập cạnh tranh|lương cạnh tranh|thỏa thuận|th
 const periodOf = (v: string): SourceSalary['period'] => {
   const b = bare(v)
   // "/12 tiếng"·"/11h"(2시간 이상 한 교대 금액)은 일급(Lee 2026-11-07). "/1h"는 시급.
-  const shift = b.match(/\/\s*(\d+)\s*(?:tieng|h)\b/)
+  const shift = b.match(/\/\s*(\d+)\s*(?:tieng|gio|h)\b/)
   if (shift) return Number(shift[1]) >= 2 ? 'day' : 'hour'
   return /\/\s*(?:gio|h)\b/.test(b) ? 'hour' : /\/\s*ngay\b/.test(b) ? 'day' : /(?:\/\s*thang\b|\bthang\b|\bmonth\b)/.test(b) ? 'month' : null
 }
@@ -84,6 +84,9 @@ function perRoleSalaryLines(lines: string[]): string[] {
   return [...new Map(pay.map((l) => [bare(l.slice(l.search(/[:：]/) + 1) || l), l])).values()]
 }
 
+// 단위가 다른 금액을 하나로 잇은 줄("380 nghìn - 18 triệu/tháng")은 한 급여 범위가 아니다 — 어느 쪽도 급여로 읽지 않는다.
+const MIXED_UNIT_RANGE = /\d\s*(?:nghìn|nghin|k)\s*[-–~]\s*\d[\d.,]*\s*(?:triệu|trieu|tr)(?![\p{L}])/iu
+
 export function readSalary(sourceText: string | null | undefined, ocrText?: string | null): SourceSalary | null {
   const all = cleanSourceText(sourceText).text.normalize('NFC').split('\n').map((l) => l.trim()).filter(Boolean)
   const roleLines = perRoleSalaryLines(all)
@@ -92,8 +95,8 @@ export function readSalary(sourceText: string | null | undefined, ocrText?: stri
   const inlineRoles = all.filter((l) => roleAmountLine(l))
   if (new Set(inlineRoles.map((l) => roleAmountLine(l)!.role)).size >= 2) return { salary: MULTI_ROLE_SALARY, period: null, evidence: inlineRoles }
   const labeled = salaryFromSource(sourceText)
-  if (labeled) return labeled
-  const lines = cleanSourceText(sourceText).text.normalize('NFC').split('\n').map((l) => l.trim()).filter(Boolean)
+  if (labeled && !MIXED_UNIT_RANGE.test(labeled.salary)) return labeled
+  const lines = all.filter((l) => !MIXED_UNIT_RANGE.test(l))
   // 급여 단어가 있는 줄을 먼저 본다(상여·수당 줄의 금액을 급여로 잡지 않게).
   for (const pool of [lines.filter((l) => SALARY_WORD.test(bare(l))), lines]) {
     for (const re of UNLABELED) {

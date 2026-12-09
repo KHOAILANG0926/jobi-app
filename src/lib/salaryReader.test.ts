@@ -71,3 +71,10 @@ console.log('salaryReader: tr 소수 표기(7tr5·8tr5) 통과')
 // 2026-11-24 R #872(#6337): 직무 제목 없이 인원 + 직무 : 금액 줄이 직무 2개 이상이면 상단은 여러 직무(Theo vị trí), 직무 하나·교대 낱말은 아님.
 eq(s('Tuyển gấp\n3 Nam & Nữ Phục Vụ : 7tr5~ 12tr')?.salary, '7tr5~ 12tr', '#6337 직무 하나: tr 뒤 소수 표기를 금액 처음부터 읽음')
 eq(s('Tuyển công nhân\n1 ca : 300k\n2 ca : 600k')?.salary === 'Theo vị trí — xem chi tiết', false, '교대 낱말은 직무가 아님')
+// 2026-12-09 #7520 Yuzhan(Chợ Tốt): 단위가 다른 "380 nghìn - 18 triệu/tháng"는 한 급여 범위가 아니다(예전엔 뒤쪽 "18 triệu/tháng"만 잘려 월급이 됨). 교대 일급은 일급, "Lương trả theo tuần"은 지급 주기.
+const T7520 = 'Công việc\n- Sản xuất, gia công bao bì\nChế độ lương & ca làm việc:\n- Ca ngày: 380.000đ / 11 giờ\n- Ca đêm: 410.000đ / 11 giờ\n- Lương trả theo tuần\nThu nhập\n380 nghìn - 18 triệu/tháng\nLiên hệ: 0971.869.534'
+eq(s(T7520)?.salary, '380.000đ / 11 giờ', '#7520 day-shift wage, not the mixed-unit tail')
+eq(s(T7520)?.period, 'day', '#7520 11-hour shift is daily; weekly pay is not the unit')
+eq(s('Thu nhập: 380 nghìn - 18 triệu/tháng')?.salary ?? null, null, '#7520 mixed units are not one range')
+eq(s('Thu nhập\n380 nghìn - 18 triệu/tháng\nLương 9 triệu/tháng')?.salary, '9 triệu/tháng', 'mixed-unit line skipped, real salary read')
+console.log('salaryReader: #7520 혼합 단위·교대 일급 통과')
