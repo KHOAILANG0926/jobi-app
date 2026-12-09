@@ -415,6 +415,7 @@ Claude Code·Cursor·Codex 모두 적용한다(`.cursor/rules/project-rules.mdc`
 - 로고 때문에 공고 등록을 멈추지 않는다(Lee 2026-11-03 정정). 못 찾으면 업종에 맞는 사진으로 채운다. 공고 내용 파일에 `logo_check`(poster / brand / found_unstored / not_found + 검색어·공식 주소)를 적고, 빠지면 경고만 난다(scripts/ops/logo-check.mjs).
 - 업종 사진은 식당 종류 낱말(nướng·lẩu/hotpot·nhà hàng)을 카페 낱말(pha chế 등)보다 먼저 본다(src/lib/cardPhoto.ts).
 - 자동 처리(Lee 2026-11-07, 등록 경로 공통): 대표 이미지 순서 = 브랜드 로고 → 공고 사진(우리 저장소) → 회사 웹사이트 아이콘 → 업종 공용 사진(src/lib/companyLogo.ts 한 곳). 페이스북 사진(fbcdn)은 수집 때 우리 저장소로 복사(crawler/ingest_gateway.store_facebook_images, 다른 출처 사이트 그림은 복사 금지). 사진·브랜드 로고가 없으면 위치 확인이 저장해 둔 Google 결과(같은 이름 1곳·원래 성 안)의 웹사이트 아이콘을 쓴다(api/_lib/auto-location-runtime applyLogoLookup, 새 검색 없음). Google 호출은 DB 월 한도(external_api_limits: 위치 검색 4,500·웹사이트 900) 안에서만. 검사표 「대표 사진·로고」가 출처를 표시(공개·연속 통과 영향 없음). 공용 사진은 끝(재처리 없음), 실제 회사 사진 확보로 보고하지 않는다.
+- 공용 사진의 가게 종류 판단(대표 2026-12-08, #7513 Vinamilk 매장 관리자에 휴대전화 매장 사진이 붙은 사례): 직무코드·업종 분류가 기본 기준이다. 판매 가게 종류(가전·휴대전화·가구·패션·편의점)는 회사 이름·공고 제목에서만 판단하고(`cardPhoto.photoKind`·`photoEnvironment`·`photoCategory`) 본문의 우대·경력 문구는 보지 않는다 — 종류를 못 읽으면 일반 판매 매장 사진. 식당·카페 종류는 기존대로 본문까지 읽는다. 11-02·11-03 '가게·식당 종류는 원문까지'는 판매 가게에 한해 이 줄로 대체했다. 이미 저장된 고정 배정 번호·이미지 우선순위·고정 배정 로직은 그대로.
 
 ## 사진 처리 완료 판정 — Lee 2026-11-05
 - 공고 등록 성공·코드/빌드/CI 성공과 사진 처리 완료는 별개다. 사진 때문에 등록·공개를 멈추지 않으며, 사진이 미확보이면 기본 사진으로 유지하고 **사진 처리 미완료**와 다음 단계를 명시한다.
