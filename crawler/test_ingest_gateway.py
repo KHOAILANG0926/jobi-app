@@ -21,6 +21,8 @@ g.READ_OCCUPATION = AI_OCC
 g.READ_WORKPLACE = lambda text, company="": {"name": "", "reason": "ai_none"}  # noqa: E731
 # 근무일 AI 읽기(2026-12-10)는 run_ai_work_days에서 따로 본다. 다른 시험은 '원문에 근무일이 없다'로 둔다(네트워크·열쇠 없음).
 g.READ_WORK_DAYS = lambda text: {"work_days": "", "reason": "ai_none"}  # noqa: E731
+# 근무지 주소 AI 읽기(2026-12-10)는 run_ai_addresses에서 따로 본다. 다른 시험은 'AI가 찾아갈 곳 주소를 못 읽었다'로 둔다(가짜 PRECHECK는 주소를 보지 않음).
+g.READ_ADDRESSES = lambda text, site: {"addresses": [], "reason": "ai_none"}  # noqa: E731
 
 
 class Client:
@@ -1823,6 +1825,45 @@ def run_workplace_name():
     print("2026-12-09 실제 근무지 이름: 첫 위치 확인 전에 한 번 읽음·포스터가 새로 생길 때만 재판독·원문 회사 이름 유지·AI 장애는 보류 시험 통과")
 
 
+def run_ai_addresses():
+    """Lee 2026-12-10: 근무지 주소는 AI가 원문 전체를 읽고 정한다(회사 이름 AI 읽기·결정 0010과 같은 틀). 첫 위치 확인부터 AI 주소를 서버에 보내고,
+    같은 원문은 한 번만 읽으며, AI를 못 부르면 '지금 확인 못 함'으로 그 공고만 보류한다(규칙 결과로 대신 확정하지 않음)."""
+    job = {"title": "NV bán hàng", "company": "CÔNG TY TNHH SỨC BẬT", "location": "TP. Bắc Ninh", "category": "ban-hang", "salary_display": "8 triệu",
+           "employer_phone": "0900000000", "source": "muaban", "source_url": "https://example.invalid/sb1",
+           "source_text": "CÔNG TY TNHH SỨC BẬT tuyển NV bán hàng\nKhu vực làm việc: NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh (đi tuyến TP, Từ Sơn, Yên Phong)"}
+    sent, asked = [], []
+
+    def precheck(j):
+        sent.append(g.precheck_input(j).get("ai_addresses"))
+        return {"findable": True, "location": "NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh, TP. Bắc Ninh", "company": j["company"]}
+    g.PRECHECK = precheck
+    g._ADDRESSES_READ.clear()
+    g.READ_ADDRESSES = lambda text, site: (asked.append(site), {"addresses": ["NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh"], "reason": "ok"})[1]
+    c = HoldClient()
+    assert g.ingest_job(c, dict(job)) > 0
+    assert sent == [["NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh"]] and asked == [[]], (sent, asked)  # 첫 확인부터 AI 주소
+    p = c.calls[0][1]["p"]
+    assert "ai_addresses" not in p and "_ai_addresses" not in p, p  # 저장 칸이 아니다
+    # 같은 원문은 다시 부르지 않는다
+    sent.clear()
+    assert g.ingest_job(HoldClient(), {**job, "source_url": "https://example.invalid/sb2"}) > 0
+    assert len(asked) == 1 and sent == [["NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh"]], (asked, sent)
+    # AI 장애는 못 찾음으로 확정하지 않고 그 공고만 보류
+    g._ADDRESSES_READ.clear()
+    g.READ_ADDRESSES = lambda text, site: None
+    c = HoldClient()
+    try:
+        g.ingest_job(c, {**job, "source_url": "https://example.invalid/sb3"})
+        raise AssertionError
+    except g.LocationDeferred as exc:
+        assert "address_ai_unavailable" in str(exc), exc
+    assert len(c.rows) == 1 and next(iter(c.rows.values()))["meta"]["status"] == "held"
+    assert g.JOB_ONLY_DEFERRED_REASONS >= {"address_ai_unavailable"}
+    g.READ_ADDRESSES = lambda text, site: {"addresses": [], "reason": "ai_none"}
+    g._ADDRESSES_READ.clear()
+    print("2026-12-10 근무지 주소 AI: 첫 위치 확인부터 AI 주소·같은 원문 재사용·저장 칸 아님·AI 장애는 그 공고만 보류 시험 통과")
+
+
 def run_ai_work_days():
     """Lee 2026-12-10: 근무일은 표현 규칙이 아니라 AI가 원문 전체의 문맥을 읽고 정한다(회사 이름·직업분류 AI 읽기와 같은 틀). 원문에 없으면 빈칸, 이미 값이 있으면 다시 읽지 않고,
     같은 원문(지점 형제)은 한 번만 읽으며, AI를 못 부르면 등록을 막지 않고 빈칸으로 둔다(저장 뒤 보완이 같은 읽기로 채움)."""
@@ -1872,6 +1913,7 @@ if __name__ == "__main__":
     run_unfound_stores_recorded()
     run_workplace_name()
     run_ai_work_days()
+    run_ai_addresses()
     run_ai_occupation()
     run_branch_failure_isolated()
     run_muaban_workplaces()

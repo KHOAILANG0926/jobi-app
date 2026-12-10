@@ -16,8 +16,9 @@ export function fillStamps(kindRules, executorSource) {
   return {
     build: s([JSON.stringify(kindRules.map((r) => [r.id, r.re.source, r.key])), executorSource,
       ...['jobDescriptionBuild.ts', 'jobDetailFill.ts', 'jobDetailSections.ts', 'jobRolePresentation.ts', 'aiClassifyGuard.ts'].map(lib)]),
-    salary: s([...['sourceSalary.ts', 'salaryReader.ts'].map(lib), ocr('salary-fill.mjs')]),
-    hours: s([lib('jobDescriptionExtract.ts')]),
+    // 급여·근무시간은 AI가 읽는다(Lee 2026-12-10, read-pay-time-ai.mjs) — 지시문이 바뀌면 그 단계만 다시
+    salary: s([...['sourceSalary.ts', 'salaryReader.ts'].map(lib), ocr('salary-fill.mjs'), ocr('read-pay-time-ai.mjs')]),
+    hours: s([lib('jobDescriptionExtract.ts'), ocr('read-pay-time-ai.mjs')]),
   }
 }
 

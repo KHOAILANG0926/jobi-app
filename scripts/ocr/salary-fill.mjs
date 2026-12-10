@@ -8,15 +8,18 @@
 import { readSalary, MULTI_ROLE_SALARY } from '../../src/lib/salaryReader.ts'
 import { parseSalaryInfo } from '../../src/lib/salaryParse.ts'
 
-export function planSalaryFill(job, posterText, mode) {
+// 읽기(Lee 2026-12-10 "급여도 AI로"): 자동 보완(ocr-check·detail-fill)은 AI가 원문 전체를 읽은 값(read-pay-time-ai.readPayTimeOnce, 원문 글자 그대로만 인정)을 넘긴다.
+//  read를 넘기지 않으면 규칙(readSalary) — AI를 거치지 않는 경로·예전 시험용. AI 오류는 그대로 던져 그 공고만 실패로 두고 다음 실행에 다시(칸을 바꾸지 않음).
+//  정책(빈칸만/다시 읽기/사람이 쓴 값 보호)을 먼저 보고 허용될 때만 읽는다(AI를 헛되이 부르지 않게).
+export function planSalaryFill(job, posterText, mode, read = readSalary) {
   if (!String(job.source_text ?? '').trim()) return null
   const empty = !String(job.salary ?? '').trim()
   const crawler = job.origin === 'crawler'
   const allowed = mode === 'empty' ? crawler && empty : mode === 'refresh' ? crawler || empty : false
   if (!allowed) return null
-  const sal = readSalary(job.source_text, posterText)
-  if (!sal || sal.salary === job.salary) return null
-  return sal
+  const keep = (sal) => (!sal || sal.salary === job.salary ? null : sal)
+  const sal = read(job.source_text, posterText)
+  return sal && typeof sal.then === 'function' ? sal.then(keep) : keep(sal)
 }
 
 // 급여 숫자 칸(salary_min·max·currency·negotiable — 일자리 알림이 비교, 20260927090000 job_alerts)은 급여 글자에서만 만든다(Lee 2026-11-25 C 작업).
@@ -42,8 +45,8 @@ const AMOUNT_FIELDS = ['salary_min', 'salary_max', 'salary_currency', 'salary_ne
 
 /** 급여를 읽어 정책이 허용하면 ingest_job 한 입구로 쓴다. 쓴 값({salary, period}) 또는 null.
  *  숫자 칸은 최종 급여 글자에서 다시 만들고, 지금 값과 다를 때만 같은 입구 호출에 넣는다(사람이 쓴 관리자 공고는 숫자 칸이 비었을 때만). */
-export async function fillSalary(client, job, posterText, mode) {
-  const sal = planSalaryFill(job, posterText, mode)
+export async function fillSalary(client, job, posterText, mode, read = readSalary) {
+  const sal = await planSalaryFill(job, posterText, mode, read)
   const crawler = job.origin === 'crawler'
   const amountsEmpty = AMOUNT_FIELDS.every((k) => job[k] == null)
   const amounts = (crawler || amountsEmpty) && (mode === 'refresh' || mode === 'empty') && String(job.source_text ?? '').trim()

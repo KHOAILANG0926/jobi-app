@@ -176,6 +176,7 @@ class FacebookDbRuleRejectionKept(unittest.TestCase):
             mock.patch.object(fb.ingest_gateway, "retry_held_once", lambda sb: None),
             mock.patch.object(fb.ingest_gateway, "PRECHECK", lambda j: {"findable": True, "reason": "google_company_place", "location": "KCN Quế Võ, Bắc Ninh"}),
             mock.patch.object(fb.ingest_gateway, "READ_WORKPLACE", lambda text, company="": {"name": "", "reason": "ai_none"}),  # 실제 근무지 이름은 첫 위치 확인 전에 읽는다(Lee 2026-12-09)
+            mock.patch.object(fb.ingest_gateway, "READ_ADDRESSES", lambda text, site: {"addresses": [], "reason": "ai_none"}),  # 근무지 주소도 첫 위치 확인 전에 AI가 읽는다(Lee 2026-12-10)
             mock.patch.object(fb.ingest_gateway, "READ_OCCUPATION", lambda title, text: {"code": "94", "evidence": "AI", "reason": "ok", "calls": 2, "ms": 1, "tokens_in": 1, "tokens_out": 1}),
             mock.patch.object(fb, "save_seen_state", lambda state, gs: self.seen.setdefault("keys", list(gs[0]["final_keys"]))),
             mock.patch.object(fb, "hold_review_posts", lambda gs: 0),
