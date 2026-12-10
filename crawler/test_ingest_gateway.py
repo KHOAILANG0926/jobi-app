@@ -19,6 +19,8 @@ AI_OCC = lambda title, text: {"code": "94", "evidence": "AI", "reason": "ok", "c
 g.READ_OCCUPATION = AI_OCC
 # 실제 근무지 이름 AI 읽기(2026-12-09, reread_once)는 run_workplace_name에서 따로 본다. 다른 시험은 '일하는 곳 이름이 따로 없다'로 둔다.
 g.READ_WORKPLACE = lambda text, company="": {"name": "", "reason": "ai_none"}  # noqa: E731
+# 근무일 AI 읽기(2026-12-10)는 run_ai_work_days에서 따로 본다. 다른 시험은 '원문에 근무일이 없다'로 둔다(네트워크·열쇠 없음).
+g.READ_WORK_DAYS = lambda text: {"work_days": "", "reason": "ai_none"}  # noqa: E731
 
 
 class Client:
@@ -1097,7 +1099,7 @@ def run_decisions_1130():
         assert len(c.calls) == before_calls, "복구한 줄·다른 종결 줄은 다시 보지 않음"
         # 일반 실행(회사 지정 없음)은 종결·만료된 줄을 복구하지 않는다 — 복구는 회사를 지정한 한 줄 실행에서만
         c.rows["e"] = {"name": "e", "payload": {**base, "company": "SIÊU THỊ E", "source_url": "https://example.invalid/e"},
-                       "meta": {"status": "expired", "reason": "company_unconfirmed", "attempts": 4, "checks": 1, "held_at": "2026-11-10T00:00:00+00:00", "next_at": "2000-01-01T00:00:00+00:00"}}
+                       "meta": {"status": "expired", "reason": "company_unconfirmed", "attempts": 4, "checks": 1, "held_at": (__import__("datetime").datetime.now(__import__("datetime").timezone.utc) - __import__("datetime").timedelta(days=20)).isoformat(), "next_at": "2000-01-01T00:00:00+00:00"}}
         g._HOLDS_RETRIED = False
         g.retry_held(c)
         assert c.rows["e"]["meta"]["status"] == "expired" and len(c.calls) == before_calls, "일반 실행은 만료된 줄을 건드리지 않음"
@@ -1821,6 +1823,37 @@ def run_workplace_name():
     print("2026-12-09 실제 근무지 이름: 첫 위치 확인 전에 한 번 읽음·포스터가 새로 생길 때만 재판독·원문 회사 이름 유지·AI 장애는 보류 시험 통과")
 
 
+def run_ai_work_days():
+    """Lee 2026-12-10: 근무일은 표현 규칙이 아니라 AI가 원문 전체의 문맥을 읽고 정한다(회사 이름·직업분류 AI 읽기와 같은 틀). 원문에 없으면 빈칸, 이미 값이 있으면 다시 읽지 않고,
+    같은 원문(지점 형제)은 한 번만 읽으며, AI를 못 부르면 등록을 막지 않고 빈칸으로 둔다(저장 뒤 보완이 같은 읽기로 채움)."""
+    asked = []
+    text = "Jollibee tuyển nhân viên phục vụ. Ca sáng 7h-15h, làm 6 ngày/tuần. Phỏng vấn thứ 2 hàng tuần."
+    g._WORK_DAYS_READ.clear()
+    g.READ_WORK_DAYS = lambda t: (asked.append(t), {"work_days": "làm 6 ngày/tuần", "reason": "ok"})[1]
+    a = {"source_text": text}
+    g.ai_work_days(a)
+    assert a["work_days"] == "làm 6 ngày/tuần" and len(asked) == 1, (a, asked)
+    b = {"source_text": text}
+    g.ai_work_days(b)
+    assert b["work_days"] == "làm 6 ngày/tuần" and len(asked) == 1, "같은 원문은 AI를 다시 부르지 않음"
+    kept = {"source_text": text, "work_days": "T2-T6"}
+    g.ai_work_days(kept)
+    assert kept["work_days"] == "T2-T6" and len(asked) == 1, "이미 값이 있으면 읽지 않음"
+    g.READ_WORK_DAYS = lambda t: {"work_days": "", "reason": "ai_none"}
+    g._WORK_DAYS_READ.clear()
+    none = {"source_text": "Tuyển nhân viên. Liên hệ 0900000000"}
+    g.ai_work_days(none)
+    assert "work_days" not in none, "원문에 없으면 채우지 않음"
+    g.READ_WORK_DAYS = lambda t: None
+    g._WORK_DAYS_READ.clear()
+    down = {"source_text": text}
+    g.ai_work_days(down)
+    assert "work_days" not in down, "AI를 못 부르면 빈칸(등록을 막지 않음)"
+    g.READ_WORK_DAYS = lambda t: {"work_days": "", "reason": "ai_none"}
+    g._WORK_DAYS_READ.clear()
+    print("2026-12-10 근무일 AI 읽기: 원문 전체를 AI가 읽음·원문에 없으면 빈칸·있는 값 유지·같은 원문 한 번·AI 장애는 빈칸 시험 통과")
+
+
 def run_unfound_stores_recorded():
     """2026-12-09: 일부 지점만 찾으면 못 찾은 지점이 원본 이력에 남는다(주소·실패 사유 코드, 조용한 누락 금지)."""
     g._HOLDS_RETRIED = True
@@ -1838,6 +1871,7 @@ def run_unfound_stores_recorded():
 if __name__ == "__main__":
     run_unfound_stores_recorded()
     run_workplace_name()
+    run_ai_work_days()
     run_ai_occupation()
     run_branch_failure_isolated()
     run_muaban_workplaces()

@@ -4,6 +4,7 @@ import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
 import { needsFillSql, contentHashSql, fillStages, kindStamp, classifyNeedSql, fillStamps } from './fill-scope.mjs'
 import { settledSql } from '../ops/inspect-scope.mjs'
+import { canSkipRecord } from '../ops/inspect-scope.mjs'
 import { KIND_RULES } from '../../src/lib/jobDetailFill.ts'
 
 const S = { build: 'aaaaaaaa', salary: 'bbbbbbbb', hours: 'cccccccc' }
@@ -21,12 +22,25 @@ assert.match(real.build + real.salary + real.hours, /^[0-9a-f]{24}$/)
 assert.notEqual(fillStamps(KIND_RULES, 'executor v2').build, real.build, '실행기 글이 바뀌면 build 지문이 바뀜')
 assert.equal(fillStamps(KIND_RULES, 'executor v2').salary, real.salary, '실행기 글은 급여·시간 지문에 영향 없음')
 
+// ── 검사표 건너뛰기(2026-12-10): 같은 결과·내용·공개 상태면 보류 공고(비공개)도 다시 기록하지 않는다
+const K = { prevHash: 'h', hash: 'h', prevContent: 'c', content: 'c', decidedActive: false, active: false, hold: true }
+assert.equal(canSkipRecord(K), true, '보류 공고(비공개·같은 결과) → 건너뜀')
+assert.equal(canSkipRecord({ ...K, decidedActive: true }), false, '보류 해제(공개로 바뀜) → 다시 기록')
+assert.equal(canSkipRecord({ ...K, hash: 'h2' }), false, '판정 결과가 바뀜 → 다시 기록')
+assert.equal(canSkipRecord({ ...K, content: 'c2' }), false, '내용이 바뀜 → 다시 기록')
+assert.equal(canSkipRecord({ ...K, prevHash: undefined }), false, '검사 기록 없음 → 기록')
+assert.equal(canSkipRecord({ ...K, active: true, decidedActive: true }), false, '공개 중인데 보류 표지가 남음 → 지우려고 다시 기록')
+assert.equal(canSkipRecord({ ...K, active: true, decidedActive: true, hold: false }), true, '공개 중 같은 결과 → 건너뜀')
+assert.equal(canSkipRecord({ ...K, adminHidden: true }), false, '관리자가 숨겼는데 보류 표지가 남음 → 지우려고 다시 기록')
+assert.equal(canSkipRecord({ ...K, adminHidden: true, hold: false }), true, '관리자 숨김·표지 없음 → 건너뜀')
+
 // ── SQL: 기존 공고 규모별
 async function run(total) {
   const db = new PGlite()
   await db.exec(`create table public.detail_line_kinds(line_key text primary key, section text, decided_by text);
     create table public.local_jobs(id bigint primary key, origin text, description text, source_text text, ocr_text text, ocr_check jsonb, active boolean, created_at timestamptz default now());
     create function public.job_inspect_content_hash(j public.local_jobs) returns text language sql stable as $$ select md5(coalesce(j.description,'') || coalesce(j.source_text,'')) $$;`)
+  await db.exec(`alter table public.local_jobs add column admin_hidden boolean default false`)
   await db.exec(`insert into public.detail_line_kinds select 'k' || g, '03', 'ai' from generate_series(1, 300) g`)
   // 공고마다 자기 줄 키 30개(k1~k300 중 겹쳐서) — 처리 끝난 기록
   const stampsJson = JSON.stringify(S)
@@ -69,6 +83,18 @@ async function run(total) {
   assert.equal(await settled(), total - 1, '내용이 바뀌면 다시 검사 대상')
   await db.exec(`update public.local_jobs set active = false where id = 12; update public.local_jobs set ocr_check = ocr_check || '{"inspect_hold": true}'::jsonb where id = 13`)
   assert.equal(await settled(), total - 3, '비공개·검사 보류는 정리 안 됨')
+  // 2026-12-10: 공개 중이면 검사 통과(ok) 여부와 무관하게 정리됨(공개 공고는 내려가지 않음) — ok=false로 저장된 공개 공고가 매 실행 조회되던 문제
+  await db.exec(`update public.local_jobs set active = true where id = 12; update public.local_jobs set ocr_check = ocr_check || '{"inspect_hold": false}'::jsonb where id = 13; update public.local_jobs set ocr_check = jsonb_set(ocr_check, '{inspect,ok}', 'false') where id in (12, 13, 14)`)
+  assert.equal(await settled(), total - 1, '공개 중이면 ok=false여도 정리됨(내용이 바뀐 11번만 남음)')
+  await db.exec(`update public.local_jobs set active = false, admin_hidden = true where id = 12`)
+  assert.equal(await settled(), total - 1, '관리자 숨김 비공개는 정리됨')
+  await db.exec(`update public.local_jobs set admin_hidden = false where id = 12`)
+  assert.equal(await settled(), total - 2, '그냥 비공개(검사 보류 포함)는 매 실행 판정을 다시 계산하므로 정리 안 됨')
+  await db.exec(`update public.local_jobs set active = true where id = 12`)
+  await db.exec(`update public.local_jobs set ocr_check = ocr_check || '{"ocr_hold": true}'::jsonb where id = 15`)
+  assert.equal(await settled(), total - 2, '공개 중인데 OCR 보류 표지가 남은 공고는 지워야 하므로 정리 안 됨')
+  await db.exec(`update public.local_jobs set ocr_check = ocr_check || '{"ocr_hold": false}'::jsonb where id = 15`)
+  await db.exec(`update public.local_jobs set active = true where id = 12`)
   assert.equal(Number((await db.query(`select count(*)::int n from public.local_jobs j where ${settledSql('inspect-v1:zzzz')}`)).rows[0].n), 0, '규칙 버전이 바뀌면 전부 다시')
   // AI 칸 판정 대상
   await db.exec(`update public.local_jobs set ocr_check = ocr_check || jsonb_build_object('benefits_ai', jsonb_build_object('hash', md5('P|' || concat_ws(E'\\n', nullif(source_text, ''), nullif(ocr_text, ''))))), source_text = source_text`)

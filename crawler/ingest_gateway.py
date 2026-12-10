@@ -743,6 +743,50 @@ def ai_occupation(job: dict) -> None:
     job["occupation_code"], job["occupation_evidence"] = (code, evidence) if code and evidence else (None, None)
 
 
+def http_read_work_days(text: str) -> dict | None:
+    """근무일 AI 읽기(scripts/ocr/read-workdays-ai.mjs — AI가 원문 전체의 문맥을 읽고 근무일을 정한다, 원문 글자 그대로 있는 말만 인정, 표현 규칙 없음).
+    {"work_days","reason"}(work_days가 ''이면 없음) 또는 읽지 못함(열쇠 없음·AI 오류·실행 실패)이면 None. 원문은 표준 입력으로만 넘긴다."""
+    import subprocess
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    try:
+        res = subprocess.run(["node", "--experimental-strip-types", "--import", "./scripts/ts-extensionless-register.mjs",
+                              "scripts/ocr/read-workdays-ai.mjs"], cwd=root, input=json.dumps({"text": text}),
+                             capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if res.returncode != 0:
+        return None
+    try:
+        got = json.loads(res.stdout)
+    except ValueError:
+        return None
+    return got if isinstance(got, dict) else None
+
+
+READ_WORK_DAYS = http_read_work_days
+_WORK_DAYS_READ: dict[str, str] = {}  # 같은 원문은 한 실행 안에서 AI를 다시 부르지 않는다(지점 여러 개)
+
+
+def ai_work_days(job: dict) -> None:
+    """근무일이 빈 새 공고는 AI가 원문(+포스터 글자) 전체를 읽고 근무일을 정한다(Lee 2026-12-10 — 표현 규칙이 아니라 문맥을 읽음, 직업분류·회사 이름 AI 읽기와 같은 틀).
+    원문 글자 그대로 있는 말만 인정, 원문에 없으면 빈칸 그대로(채우지 않음). 이미 값이 있으면(사이트 칸·TopCV 등) 다시 읽지 않는다. 선택 항목이라 AI를 못 부르면
+    등록을 막지 않고 빈칸으로 두며, 저장 뒤 보완(detail-fill)이 같은 읽기로 채운다(없음으로 단정하지 않는다)."""
+    if str(job.get("work_days") or "").strip():
+        return
+    text = "\n".join(x for x in (str(job.get("source_text") or job.get("description") or ""), str(job.get("_poster_text") or "")) if x.strip())
+    if not text.strip():
+        return
+    key = hashlib.sha256(text.encode()).hexdigest()
+    if key not in _WORK_DAYS_READ:
+        got = READ_WORK_DAYS(text)
+        if got is None:
+            print("  ⚠️  근무일 AI 읽기를 지금 못 함 — 빈칸으로 두고 저장 뒤 보완이 채움")
+            return
+        _WORK_DAYS_READ[key] = str(got.get("work_days") or "").strip()
+    if _WORK_DAYS_READ[key]:
+        job["work_days"] = _WORK_DAYS_READ[key]
+
+
 def _raise_unless_findable(verdict: dict) -> None:
     if verdict.get("findable") is not True:
         reason = str(verdict.get("reason") or "not_found")
@@ -1286,6 +1330,7 @@ def ingest_branches(client, job: dict, stores: list[str]) -> int:
 def _ingest_new(client, job: dict, work_location_rows: list[dict] | None = None) -> int:
     verdict = require_location(job)
     ai_occupation(job)  # 위치 확인 뒤·지점 분할 전: 형제 지점 공고가 같은 직업코드를 받는다
+    ai_work_days(job)  # 같은 자리에서 근무일도 AI가 원문 전체를 읽어 채운다(지점끼리 같은 값)
     _record_overflow(client, job, verdict)
     # 지점 분할은 사이트 칸이 없거나 한 줄일 때(사이트 칸이 있어도 본문의 다른 근무지가 지점이 된다 — 2026-12-09 #1421 후속). 이미 여러 줄인 기존 다중 근무지 공고는 그대로.
     stores = branch_stores(verdict, str(verdict.get("location") or ""))

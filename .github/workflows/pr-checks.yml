@@ -160,6 +160,7 @@ jobs:
       - name: 수집기·공고 정책·재처리 대기열 시험 (S7 G21 통합)
         run: |
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-company-ai.test.mjs
+          node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-workdays-ai.test.mjs
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-occupation-ai.test.mjs
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/occupation-fill.test.mjs
           python -I crawler/test_scheduled_cli.py

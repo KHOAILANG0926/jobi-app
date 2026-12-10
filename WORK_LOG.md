@@ -1,3 +1,10 @@
+## 2026-12-10 — 공고 처리 구조·기존 4건 정상화 후속: 6개 항목 (Claude)
+- 요청(대표 12-10): PR #1486 이후 검증에서 나온 6개 — ① 보류 공고 반복 검사 ② 검사 대상 선별 ③ 직업분류 일관성 ④ 근무일 판독 누락 ⑤ 업종 반복 확인 ⑥ DB 신호 자기 호출.
+- 원인 [직접 확인]: ① `job-inspect.mjs` 건너뛰기 조건의 `!job.hold`(보류 공고 7건 매 실행 재기록) ② `settledSql`이 통과(ok)·공개를 요구해 ok=false로 저장된 공개 공고·비공개 공고가 매 실행 조회(공개 중이면 `publishDecision`이 내리지 않으므로 ok 무관) ③ #7543~#7545는 12-09 10:10 `occupation-fill`이 지점마다 AI를 따로 부름(로그 `호출 2번`×3, #1482 결과 공유는 15:37 병합) + 공유 키가 원문 전체 지문이라 #7545처럼 원문이 조금 다르면 공유 안 됨 ④ 근무일을 읽는 단계가 Facebook·저장 뒤 경로에 없었음(TopCV 크롤러만 읽음) ⑤ `business-type`은 대상 건수에 '이미 판정한 공고'를 세고 건너뜀(실제 반복 아님) + 오류로 끝난 판정도 영구 완료로 기록 ⑥ 신호 트리거가 occupation_code·category를 입력으로 봄(후처리가 쓴 값이 자기 호출).
+- 변경: `inspect-scope.mjs`(settledSql 공개 중=ok 무관, `canSkipRecord`)·`job-inspect.mjs`(정리 안 된 이유 로그), `occupation-fill.mjs`(제목|본문 묶음 공유·근거 구절 확인·`alignSiblingCodes` 갈린 형제 맞춤·AI 판독/재사용 횟수 로그), `read-workdays-ai.mjs`(근무일 AI 읽기 — 원문 전체 문맥·원문 글자 그대로만 인정, 규칙 없음)+`ingest_gateway.ai_work_days`(등록 전)+`detail-fill.mjs`(저장 뒤 같은 읽기로 빈칸 채움)+migration `20261210100000`(판정 칸 입구 work_days), `business-type.mjs`·`businessType.ts`(조회 단계 제외·일시 오류 최대 3번 재시도), migration `20261210110000`(신호 자기 호출 제거 + `last_source` 기록)·워크플로 `PGAPPNAME`·실행 첫 단계 신호 대기표 로그.
+- 검증: fill-scope·occupation-fill·businessType·jobDescriptionExtract 시험, PGlite 신호 시험(job_signal_dispatch, CI에 새로 연결), migration 시험(PGlite로 setup→적용 2번→local→production_check), tsc.
+- 남은 문제: 운영 반영 후 실제 실행 시간·건수 실측, #7543~#7545 맞춤은 병합 뒤 첫 실행에서 확인(기존 재처리 경로 = `occupation-fill` 맞춤 단계).
+
 ## 2026-12-09 — 공고 처리 구조 정상화: 기존 공고 수에 비례하던 재처리 제거 (Claude)
 - 요청(대표 12-09): 하루 100건 이상 처리 구조, 기존 공고 1,000·10,000건이어도 신규 처리 비용이 늘지 않게. 급여 읽기 구조·AI 병렬화는 제외.
 - 원인 [직접 확인]: `detail-fill`의 FILL_VERSION에 번호표(`detail_line_kinds`) 전체가 들어 줄 하나만 늘어도 대상 공고 전부 재처리(12-09 로그 54·57건) / 검사표·AI 칸 판정이 대상 공고 전부를 매번 읽음 / 대상 밖 읽기 전용 검사가 기존 공고 전부를 매 실행 읽음 / 준비 단계가 매번 psql 설치(평균 11초) / `workflow_run`이 저장 0건 실행에서도 후처리를 시작(12-09 12:56~58 3번)하고 DB 신호(`job_signal_dispatch`, 12-08·09 viecganban-bot 시작 확인)와 겹침. 앞선 보고의 "후처리는 모두 수동"은 틀림(#7520은 신호가 36초 뒤 시작).

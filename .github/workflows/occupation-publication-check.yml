@@ -21,6 +21,7 @@ jobs:
         run: |
           npm i --no-save --no-audit --no-fund --legacy-peer-deps @electric-sql/pglite@0.5.8 @electric-sql/pglite-socket@0.2.19
           node supabase/tests/occupation_publication.pglite.test.mjs
+          node supabase/tests/job_signal_dispatch.pglite.test.mjs
           node supabase/tests/lee_source.pglite.test.mjs
           node supabase/tests/multi_role_presentation_rules.pglite.test.mjs
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs --test scripts/ops/location-administrative-oracle.test.mjs

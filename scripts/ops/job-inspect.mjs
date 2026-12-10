@@ -8,7 +8,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { inspectJob, inspectReport, publishDecision, INSPECT_KEYS, INFO_ONLY, SCREEN_WAIT } from '../../src/lib/jobInspect.ts'
 import { afterCutoff } from './auto-cutoff.mjs'
-import { settledSql } from './inspect-scope.mjs'
+import { settledSql, canSkipRecord } from './inspect-scope.mjs'
 import { INSPECT_RECORD_SQL, CLEAR_OCR_HOLD_SQL } from './job-inspect-write.mjs'
 import { SCREEN_CANDIDATES } from './screen-collect.mjs'
 import { photoSource } from '../../src/lib/logoLookup.ts'
@@ -72,6 +72,16 @@ try {
   const t0 = Date.now()
   const rows = await selectJobs(FULL ? SCOPE : `${SCOPE} and not ${settledSql(VERSION)}`)
   console.log(`검사 대상 ${rows.length}건 (${FULL ? '전체 범위 — 규칙 변경·하루 안전망' : '정리 안 된 공고만'}) · 고르는 데 ${Date.now() - t0}ms`)
+  if (!FULL) {
+    // 정리 안 된 이유별 건수(기존 로그에 한 줄만 더함): 왜 매번 같은 공고가 고르는 단계에 남는지 운영 로그에서 바로 보이게.
+    const why = {}
+    for (const job of rows) {
+      const k = !job.prev ? '검사 기록 없음' : job.prev.version !== VERSION ? '규칙 버전 다름' : job.prev.content_hash !== job.content_hash ? '내용 지문 바뀜'
+        : job.active ? '공개 중인데 보류 표지 남음' : job.admin_hidden ? '관리자 숨김(정리 조건 불일치)' : '비공개(검사 보류·공개 대기)'
+      why[k] = (why[k] ?? 0) + 1
+    }
+    console.log('정리 안 된 이유: ' + (Object.entries(why).map(([k, n]) => `${k} ${n}건`).join(' · ') || '없음'))
+  }
   let skippedSame = 0, rechecked = 0
   const toInput = (job) => ({
     id: Number(job.id), title: job.title, company: job.company, contact_name: job.contact_name, salary: job.salary, description: job.description, source_text: job.source_text,
@@ -113,7 +123,7 @@ try {
     const r = { ok: items.every((i) => i.ok || INFO_ONLY.includes(i.key)), items }
     const hash = createHash('md5').update(VERSION + JSON.stringify(r)).digest('hex')
     // 결과 지문이 같아도 공고 내용 지문이 바뀌었거나 공개 상태를 바꿔야 하면 반드시 다시 기록한다.
-    if (job.prev?.hash === hash && job.prev?.content_hash === job.content_hash && d.active === !!job.active && !job.hold) { skippedSame++; continue }
+    if (canSkipRecord({ prevHash: job.prev?.hash, hash, prevContent: job.prev?.content_hash, content: job.content_hash, decidedActive: d.active, active: job.active, hold: job.hold, adminHidden: !!job.admin_hidden })) { skippedSame++; continue }
     rechecked++
     // 화면 대조만 남은 비공개 공고 = 대조 대상(detail-read.mjs SCREEN_CANDIDATES가 읽음)
     const screenWaitOnly = !d.publishable && !job.admin_hidden && r0.items.some((i) => i.key === 'screen' && i.detail === SCREEN_WAIT) &&

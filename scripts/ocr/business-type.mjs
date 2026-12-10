@@ -5,7 +5,7 @@
 // 필요 환경변수: SUPABASE_DB_URL (검색에는 ANTHROPIC_API_KEY — 없으면 이름·Google 단계만)
 import pg from 'pg'
 import { createHash } from 'node:crypto'
-import { businessFromName, businessFromGoogle, buildWebPrompt, guardWebAnswer, parseWebResponse, streetOf, WEB_PROMPT_VERSION } from '../../src/lib/businessType.ts'
+import { businessFromName, businessFromGoogle, buildWebPrompt, guardWebAnswer, parseWebResponse, streetOf, WEB_PROMPT_VERSION, businessAttempt } from '../../src/lib/businessType.ts'
 import { cachedGooglePlace } from '../../src/lib/logoLookup.ts'
 import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
 import { autoScope } from '../ops/auto-cutoff.mjs'
@@ -51,14 +51,15 @@ let set = 0, none = 0
 try {
   const { rows } = await client.query(`
     select id, title, company, location, source_text, images, md5(coalesce(source_text,'') || '|' || coalesce(company,'') || '|' || coalesce(location,'') || '|' || $1::text) as src_hash,
-           ocr_check->'business_type'->>'src_hash' as tried
+           coalesce((ocr_check->'business_type'->>'attempts')::int, 0) as attempts
     from public.local_jobs
     where origin = 'crawler' and not admin_hidden and (occupation_code is null or (occupation_code = '5' and ocr_check->'business_type'->>'kind' is null)) and coalesce(source_text,'') <> ''
+      -- 같은 입력으로 이미 판정한 공고는 조회 단계에서 뺀다(예전엔 대상 건수에 세고 건너뛰어 '매 실행 같은 1건'으로 보였음). 일시 오류로 끝난 것은 지문이 없어 다시 들어온다.
+      and ocr_check->'business_type'->>'src_hash' is distinct from md5(coalesce(source_text,'') || '|' || coalesce(company,'') || '|' || coalesce(location,'') || '|' || $1::text)
       and ${autoScope()}
     order by id`, [`${WEB_PROMPT_VERSION}|${GOOGLE_STEP_VERSION}`])
   console.log(`업종 확인 대상 ${rows.length}건`)
   for (const job of rows) {
-    if (job.tried === job.src_hash) continue
     job.lineKinds = LINE_KINDS
     let found = businessFromName(job)
     let note = found ? 'name' : 'name:none'
@@ -80,7 +81,9 @@ try {
         note = found ? 'web' : `web:none(${answer?.type ?? 'no-answer'}, 인용 ${citations.length}: ${citations.slice(0, 3).map((c) => String(c.cited_text ?? '').slice(0, 80)).join(' / ')})`
       } catch (e) { note = 'web:error ' + String(e.message).slice(0, 120) }
     } else if (!found && !place) note += streetOf(job.location) ? ' web:no-key' : ' web:no-street'
-    const record = { src_hash: job.src_hash, at: new Date().toISOString(), result: note, ...(found ?? {}) }
+    const attempt = businessAttempt(note, !!found, job.attempts)
+    // 일시 오류(settled=false)는 지문을 찍지 않아 다음 실행에 다시, 오류 없이 못 정했으면 지문으로 끝낸다.
+    const record = { ...(attempt.settled ? { src_hash: job.src_hash } : {}), attempts: attempt.attempts, at: new Date().toISOString(), result: note, ...(found ?? {}) }
     if (found) {
       const payload = { channel: 'crawler_other', job_id: job.id, refresh: true, update_fields: ['occupation_code', 'occupation_evidence'],
         source_text: job.source_text, images: job.images, occupation_code: found.code, occupation_evidence: found.evidence }

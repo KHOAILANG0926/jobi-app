@@ -1,6 +1,7 @@
 // 직업분류 채우기 시험 — AI가 정한 것만 저장하고, 키워드·기존 코드는 건드리지 않는다. 실제 DB·AI 없이 가짜 연결·가짜 AI로.
 import assert from 'node:assert/strict'
 import { fillOne, fillOccupations, pendingRows } from './occupation-fill.mjs'
+import { alignSiblingCodes } from './occupation-fill.mjs'
 
 const calls = []
 const client = (rows = []) => ({ async query(sql, args) {
@@ -61,3 +62,60 @@ assert.deepEqual(codes, ['9401', '9401', '9401'])
 // 재사용 대상은 이 AI 판독이 같은 원문으로 정해 기록한 공고뿐 — 기록 없는 예전 코드(키워드·사람)는 다른 공고로 퍼지지 않는다.
 assert.ok(siblingSql.length >= 2 && siblingSql.every((q) => /occupation_ai'->>'result' = 'ok'/.test(q) && /occupation_ai'->>'src_hash' = md5/.test(q)))
 console.log('occupation-fill: 6 tests passed')
+
+// ⑦ 같은 글의 지점별 공고는 원문(주소 줄)이 달라도 본문(모집 업무)이 같으면 같은 묶음 — AI를 한 번만 부르고 같은 코드(#7543·#7544·#7545 사례).
+const body = 'Công việc: sơ chế, chế biến món ăn'
+const branches = [{ ...job, id: 21, text: body + '\nĐịa chỉ A', body, grp: 'g1', src_hash: 'a' }, { ...job, id: 22, text: body + '\nĐịa chỉ B', body, grp: 'g1', src_hash: 'b' },
+  { ...job, id: 23, text: body + '\nĐịa chỉ C + thêm', body, grp: 'g1', src_hash: 'c' }]
+const written = []
+const branchClient = { async query(sql, args) {
+  if (/ingest_job/.test(sql)) {
+    const p = JSON.parse(args[0]); written.push([p.job_id, p.occupation_code])
+    return { rows: [{ job_id: p.job_id }] }
+  }
+  if (/occupation_code is not null/.test(sql)) {
+    return { rows: [] }
+  }
+  if (/from public\.local_jobs/.test(sql)) {
+    return { rows: branches }
+  }
+  return { rows: [] }
+} }
+let asks = 0
+await fillOccupations(branchClient, 'true', async () => { asks++; return { code: asks === 1 ? '9401' : '51200', evidence: 'sơ chế', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 } })
+assert.equal(asks, 1, '본문이 같은 지점별 공고는 원문이 조금 달라도 AI를 한 번만 부른다')
+assert.deepEqual(written, [[21, '9401'], [22, '9401'], [23, '9401']])
+// 공유 결과의 근거 구절이 그 공고 원문에 없으면 재사용하지 않고 그 공고를 직접 읽는다.
+written.length = 0; asks = 0
+await fillOccupations(branchClient, 'true', async () => { asks++; return { code: asks === 1 ? '9401' : '51200', evidence: asks === 1 ? 'không có trong 22' : 'sơ chế', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 } })
+assert.equal(asks, 2, '근거 구절이 원문에 없으면 그 공고는 직접 읽고(둘째 호출), 그 결과가 셋째 공고에 공유됨')
+
+// ⑧ 이미 갈린 코드 맞춤: 같은 묶음에서 AI 코드가 둘 이상이면 본문을 한 번만 읽어 다른 코드를 가진 지점에 쓴다. 한 코드뿐이면 AI를 부르지 않는다.
+const split = [{ ...job, id: 31, text: body, body, grp: 'g2', occupation_code: '9401', align_tried: null }, { ...job, id: 32, text: body, body, grp: 'g2', occupation_code: '9401', align_tried: null },
+  { ...job, id: 33, text: body + ' x', body, grp: 'g2', occupation_code: '51200', align_tried: null }, { ...job, id: 34, text: 'khác', body: 'khác', grp: 'g3', occupation_code: '52', align_tried: null }]
+const alignWrites = []
+const alignClient = (rows) => ({ async query(sql, args) {
+  if (/ingest_job/.test(sql)) {
+    const p = JSON.parse(args[0]); alignWrites.push([p.job_id, p.occupation_code])
+    return { rows: [{ job_id: p.job_id }] }
+  }
+  if (/job_judgment_write/.test(sql)) alignWrites.push(['judg', args[0], Object.keys(JSON.parse(args[1]).merge)[0]])
+  if (/occupation_code is not null/.test(sql)) {
+    return { rows }
+  }
+  return { rows: [] }
+} })
+let readCount = 0
+const out = await alignSiblingCodes(alignClient(split), 'true', async () => { readCount++; return { code: '9401', evidence: 'sơ chế', reason: 'ok' } })
+assert.equal(readCount, 1)
+assert.deepEqual(alignWrites.filter((w) => w[0] !== 'judg' && w[2] !== 'occupation_ai').map((w) => w[0] + ':' + w[1]), ['33:9401'])
+assert.deepEqual([out.groups, out.changed], [1, 1], '한 코드뿐인 묶음(g3)은 대상 아님')
+// AI가 못 정하면 그대로 두고 같은 묶음을 다음 실행에 다시 부르지 않는다(기록).
+alignWrites.length = 0
+await alignSiblingCodes(alignClient(split), 'true', async () => ({ code: '', evidence: '', reason: 'ai_none' }))
+assert.ok(!alignWrites.some((w) => w[0] !== 'judg' && w[2] !== 'occupation_ai'), '분류 불가면 코드를 바꾸지 않음')
+assert.ok(alignWrites.some((w) => w[0] === 'judg' && w[2] === 'occupation_align'))
+readCount = 0
+await alignSiblingCodes(alignClient(split.map((m) => ({ ...m, align_tried: m.grp }))), 'true', async () => { readCount++; return { code: '9401', evidence: 'sơ chế', reason: 'ok' } })
+assert.equal(readCount, 0, '이미 시도한 묶음은 다시 부르지 않음')
+console.log('occupation-fill: 8 tests passed')

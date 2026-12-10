@@ -79,3 +79,14 @@ console.log('businessType: all assertions passed')
   eq(dutyStated({ source_text: 'CTY KDA TUYỂN FULL\nLàm ngồi linh kiện tai nghe\nCa ngày: 310k/11h' }), false, 'known limitation: untitled one-line duty is not detected')
   console.log('businessType.test.ts: 업무 없음 오탐 방지 통과')
 }
+
+// 2026-12-10: 일시 오류와 같은 입력 반복을 가른다 — 오류로 끝나면 다시, 오류 없이 못 정했거나 정했으면 끝, 오류가 반복돼도 최대 3번.
+{
+  const { businessAttempt } = await import('./businessType.ts')
+  eq(JSON.stringify(businessAttempt('name:none google:no-place web:none(no-answer)', false, 0)), JSON.stringify({ settled: true, attempts: 1 }), 'no error, not found → settled')
+  eq(JSON.stringify(businessAttempt('name:none web:error ai_http_529', false, 0)), JSON.stringify({ settled: false, attempts: 1 }), 'transient web error → retry next run')
+  eq(JSON.stringify(businessAttempt('name:none google:error 429', false, 1)), JSON.stringify({ settled: false, attempts: 2 }), 'transient google error → retry')
+  eq(JSON.stringify(businessAttempt('name:none web:error 529', false, 2)), JSON.stringify({ settled: true, attempts: 3 }), 'repeated errors stop at 3 attempts')
+  eq(JSON.stringify(businessAttempt('web', true, 0)), JSON.stringify({ settled: true, attempts: 1 }), 'found → settled')
+  console.log('businessType.test.ts: 일시 오류 재시도·반복 구분 통과')
+}

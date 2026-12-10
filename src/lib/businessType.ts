@@ -12,6 +12,17 @@ import { bare, detailSections } from './jobDetailSections.ts'
 import { buildDescriptionFromSources } from './jobDescriptionBuild.ts'
 import { mentionsIndustrialPark } from './industrialPark.ts'
 
+/**
+ * 판정 기록 방식(2026-12-10): 같은 입력(src_hash)으로 이미 판정한 공고는 다시 하지 않는다. 단 일시적인 외부 오류(Google·AI 검색 호출 실패, 429·529 등)로 끝난 것은
+ * 판정한 것이 아니므로 입력 지문을 찍지 않고 시도 횟수만 올려 다음 실행에 다시 하게 한다(최대 MAX_ATTEMPTS번 — 영구 반복 금지). 오류 없이 '못 정함'이면 지문을 찍어 끝낸다.
+ */
+export const BUSINESS_MAX_ATTEMPTS = 3
+export function businessAttempt(note: string, found: boolean, attemptsBefore: number): { settled: boolean; attempts: number } {
+  const attempts = attemptsBefore + 1
+  const transient = !found && /(?:google|web):error/.test(note)
+  return { settled: !transient || attempts >= BUSINESS_MAX_ATTEMPTS, attempts }
+}
+
 export const SERVICE_CODE = '5'
 export const SERVICE_NAME = 'Nhân viên dịch vụ và bán hàng'
 
