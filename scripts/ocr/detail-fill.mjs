@@ -14,7 +14,7 @@ import { lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { fillUrgent } from './urgent-fill.mjs'
 import { readWorkTime } from '../../src/lib/jobDescriptionExtract.ts'
 import { readWorkDaysByAi } from './read-workdays-ai.mjs'
-import { autoScope, ALL_JOBS } from '../ops/auto-cutoff.mjs'
+import { autoScope, ALL_JOBS, testJobSql } from '../ops/auto-cutoff.mjs'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
 
 const { SUPABASE_DB_URL } = process.env
@@ -35,6 +35,7 @@ const daysRead = new Map()
 let daysAsked = 0, daysReused = 0, daysFailed = 0
 async function readWorkDaysOnce(job) {
   if (!process.env.ANTHROPIC_API_KEY) return null
+  if (job.test_job) return null   // 명확히 식별된 시험 공고(auto-cutoff.testJobSql)는 AI를 부르지 않는다(대표 2026-12-10, 실제 공고 처리와 분리)
   const text = [job.source_text, job.ocr_text].filter((x) => String(x ?? '').trim()).join('\n')
   if (!text.trim()) return null
   const key = createHash('md5').update(text).digest('hex')
@@ -48,9 +49,11 @@ try {
   const { rows } = await client.query(`
     select j.id, j.origin, j.title, j.company, j.contact_name, j.salary, j.salary_period, j.salary_min, j.salary_max, j.salary_currency, j.salary_negotiable, j.urgent, j.age_requirement, j.gender_requirement, j.education, j.preference, j.num_hires, j.language_requirement, j.required_documents, j.hours, j.work_days, j.shift_type, j.rotating_shifts, j.employer_phone, j.contact_zalo, j.location, j.description, j.source_text, j.images, j.ocr_check->'detail_fill'->>'block' as prev_block, j.ocr_check->'business_type'->>'duty' as duty_line, j.ocr_text as raw_ocr_text, j.ocr_check->'detail_fill' as detail_fill, ${contentHashSql('j')} as content_now,
            case when j.ocr_check->>'reader' = 'ai-v1' then j.ocr_text end as ocr_text,
-           coalesce((select array_agg(w.raw_address) from public.job_work_locations w where w.job_id = j.id), '{}') as addresses
+           coalesce((select array_agg(w.raw_address) from public.job_work_locations w where w.job_id = j.id), '{}') as addresses,
+           ${testJobSql('j')} as test_job
     from public.local_jobs j
-    where j.origin in ('crawler','admin') and ${autoScope('j')}   -- Lee 2026-11-01: 기존 공고는 건드리지 않는다(수동 all_jobs 한 번 정리만 예외, auto-cutoff.mjs)
+    -- 시험 공고(관리자 줄 고르기 E2E)도 상세요강 다시 만들기는 한다 — 그 시험이 이 단계를 확인한다. AI 호출(근무일)만 뺀다(readWorkDaysOnce).
+    where j.origin in ('crawler','admin') and ${autoScope('j', { testJobs: true })}   -- Lee 2026-11-01: 기존 공고는 건드리지 않는다(수동 all_jobs 한 번 정리만 예외, auto-cutoff.mjs)
       -- 사진 공고는 OCR 기록 뒤에 채운다. 기존 공고 한 번 정리(all_jobs)는 OCR을 다시 하지 않으므로 원문 글이 있으면 원문으로 다시 만든다(Codex #719).
       and (jsonb_typeof(j.images) is distinct from 'array' or jsonb_array_length(j.images) = 0 or j.ocr_check->>'status' is not null${ALL_JOBS ? " or coalesce(j.source_text, '') <> ''" : ''})
       and ${needsFillSql('j', STAMPS)}

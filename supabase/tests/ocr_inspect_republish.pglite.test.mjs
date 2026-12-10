@@ -22,7 +22,7 @@ create table public.job_brand_aliases(brand_id int, alias text, is_primary boole
 create table public.job_work_locations(job_id bigint, raw_address text, point_kind text, location_verified boolean, lat double precision, lng double precision);
 create table public.map_r1_location_jobs(job_id bigint, result jsonb);
 create table public.map_r1_unlocated(job_id bigint, reason text);
-create table public.local_jobs (id bigint primary key, origin text, title text default '', company text, contact_name text, salary text, salary_min numeric, salary_max numeric, salary_period text,
+create table public.local_jobs (id bigint primary key, origin text, source_url text, title text default '', company text, contact_name text, salary text, salary_min numeric, salary_max numeric, salary_period text,
   location text, description text, source_text text, ocr_text text, images jsonb default '[]', image_url text, company_domain text, logo_lookup jsonb, employer_phone text, contact_zalo text,
   category text, occupation_code text, hours text, work_days text, age_requirement text, gender_requirement text, education text, preference text, num_hires text, language_requirement text,
   age_min int, age_max int, publish_gate_reason text, recruitment_regions jsonb, required_documents text, shuttle_bus boolean, dormitory boolean, meal_provided boolean, employment_type text, work_period text, application_deadline date,
