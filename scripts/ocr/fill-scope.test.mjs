@@ -3,7 +3,8 @@
 import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
 import { needsFillSql, contentHashSql, fillStages, kindStamp, classifyNeedSql, fillStamps } from './fill-scope.mjs'
-import { settledSql, canSkipRecord } from '../ops/inspect-scope.mjs'
+import { settledSql } from '../ops/inspect-scope.mjs'
+import { canSkipRecord } from '../ops/inspect-scope.mjs'
 import { KIND_RULES } from '../../src/lib/jobDetailFill.ts'
 
 const S = { build: 'aaaaaaaa', salary: 'bbbbbbbb', hours: 'cccccccc' }
@@ -35,8 +36,9 @@ assert.equal(canSkipRecord({ ...K, active: true, decidedActive: true, hold: fals
 async function run(total) {
   const db = new PGlite()
   await db.exec(`create table public.detail_line_kinds(line_key text primary key, section text, decided_by text);
-    create table public.local_jobs(id bigint primary key, origin text, description text, source_text text, ocr_text text, ocr_check jsonb, active boolean, admin_hidden boolean default false, created_at timestamptz default now());
+    create table public.local_jobs(id bigint primary key, origin text, description text, source_text text, ocr_text text, ocr_check jsonb, active boolean, created_at timestamptz default now());
     create function public.job_inspect_content_hash(j public.local_jobs) returns text language sql stable as $$ select md5(coalesce(j.description,'') || coalesce(j.source_text,'')) $$;`)
+  await db.exec(`alter table public.local_jobs add column admin_hidden boolean default false`)
   await db.exec(`insert into public.detail_line_kinds select 'k' || g, '03', 'ai' from generate_series(1, 300) g`)
   // 공고마다 자기 줄 키 30개(k1~k300 중 겹쳐서) — 처리 끝난 기록
   const stampsJson = JSON.stringify(S)

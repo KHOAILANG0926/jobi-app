@@ -53,24 +53,32 @@ export async function fillOccupations(client, scope, read = readOccupationByAi) 
   const stats = { asked: 0, reused: 0 }
   const jobs = await pendingRows(client, scope)
   const shared = new Map()
-  const grpOf = (j) => (j.body && j.body.trim() ? j.grp : j.src_hash)
+  const grpOf = (j) => (j.body && j.body.trim() ? j.grp : null)
   if (jobs.length) {
+    // 같은 원문(전체 지문, 기존 기준) 또는 같은 글의 지점(제목|본문 묶음)으로 AI가 이미 정해 기록한 공고의 코드·근거(둘 다 이 AI 판독이 정한 것만 — 기록 없는 예전 코드는 안 퍼짐).
     const { rows } = await client.query(`
-      select distinct on (h) ${GRP_SQL} as h, occupation_code, occupation_evidence
+      select distinct on (h) md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) as h, ${GRP_SQL} as g, occupation_code, occupation_evidence
       from public.local_jobs
       where occupation_code is not null and occupation_evidence is not null
-        and ocr_check->'occupation_ai'->>'result' = 'ok' and coalesce(description, '') <> ''
-        and ${GRP_SQL} = any($1::text[])
-      order by h, id`, [[...new Set(jobs.map(grpOf))]])
-    for (const r of rows) if (r.occupation_code && r.occupation_evidence) shared.set(r.h, { code: r.occupation_code, evidence: r.occupation_evidence, reason: 'shared', calls: 0, tokens_in: 0, tokens_out: 0 })
+        and ocr_check->'occupation_ai'->>'result' = 'ok'
+        and ((ocr_check->'occupation_ai'->>'src_hash' = md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, ''))
+              and md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) = any($1::text[]))
+             or (coalesce(description, '') <> '' and ${GRP_SQL} = any($2::text[])))
+      order by h, id`, [[...new Set(jobs.map((j) => j.src_hash))], [...new Set(jobs.map(grpOf).filter(Boolean))]])
+    for (const r of rows) {
+      if (!r.occupation_code || !r.occupation_evidence) continue
+      const got = { code: r.occupation_code, evidence: r.occupation_evidence, reason: 'shared', calls: 0, tokens_in: 0, tokens_out: 0 }
+      shared.set(r.h, got)
+      if (r.g && !shared.has(r.g)) shared.set(r.g, got)
+    }
   }
   for (const job of jobs) {
-    const key = grpOf(job)
-    const hit = shared.get(key)
+    const grp = grpOf(job)
+    const hit = shared.get(job.src_hash) ?? (grp ? shared.get(grp) : undefined)
     // 공유 결과의 근거 구절이 이 공고 원문에도 있을 때만 재사용(DB 공개 게이트와 같은 기준) — 아니면 이 공고 원문을 AI가 직접 읽는다.
     const reuse = hit && hasEvidence(job.text, hit.evidence) ? hit : null
     if (reuse) stats.reused++
-    const once = reuse ? async () => reuse : async (x) => { stats.asked++; const got = await read(x); shared.set(key, got); return got }
+    const once = reuse ? async () => reuse : async (x) => { stats.asked++; const got = await read(x); shared.set(job.src_hash, got); if (grp) shared.set(grp, got); return got }
     count[await fillOne(client, job, once)]++
   }
   console.log(`직업분류 채우기: 정함 ${count.set} · 분류 불가 ${count.none} · 못 부름 ${count.error} · AI 판독 ${stats.asked}번 · 같은 글 결과 재사용 ${stats.reused}번`)

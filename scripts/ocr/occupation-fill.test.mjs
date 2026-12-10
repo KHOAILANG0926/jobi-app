@@ -1,6 +1,7 @@
 // 직업분류 채우기 시험 — AI가 정한 것만 저장하고, 키워드·기존 코드는 건드리지 않는다. 실제 DB·AI 없이 가짜 연결·가짜 AI로.
 import assert from 'node:assert/strict'
-import { fillOne, fillOccupations, pendingRows, alignSiblingCodes } from './occupation-fill.mjs'
+import { fillOne, fillOccupations, pendingRows } from './occupation-fill.mjs'
+import { alignSiblingCodes } from './occupation-fill.mjs'
 
 const calls = []
 const client = (rows = []) => ({ async query(sql, args) {
@@ -59,7 +60,8 @@ await fillOccupations(sharedClient([{ h: 'h1', occupation_code: '9401', occupati
 assert.equal(asked, 0)
 assert.deepEqual(codes, ['9401', '9401', '9401'])
 // 재사용 대상은 이 AI 판독이 같은 원문으로 정해 기록한 공고뿐 — 기록 없는 예전 코드(키워드·사람)는 다른 공고로 퍼지지 않는다.
-assert.ok(siblingSql.length >= 2 && siblingSql.every((q) => /occupation_ai'->>'result' = 'ok'/.test(q) && /md5\(coalesce\(title, ''\) \|\| '\|' \|\| coalesce\(description, ''\)\)/.test(q)))
+assert.ok(siblingSql.length >= 2 && siblingSql.every((q) => /occupation_ai'->>'result' = 'ok'/.test(q) && /occupation_ai'->>'src_hash' = md5/.test(q)))
+console.log('occupation-fill: 6 tests passed')
 
 // ⑦ 같은 글의 지점별 공고는 원문(주소 줄)이 달라도 본문(모집 업무)이 같으면 같은 묶음 — AI를 한 번만 부르고 같은 코드(#7543·#7544·#7545 사례).
 const body = 'Công việc: sơ chế, chế biến món ăn'
