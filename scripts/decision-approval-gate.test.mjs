@@ -706,7 +706,7 @@ console.log('decision-approval-gate: #1004 승인 안내 링크·멘션 시험 �
   console.log('통제 구조 C(필수 검사기 기준 변경·우회 조건 추가): 19/19 passed')
 }
 
-// ⑫ 운영 데이터 변경 SQL(Lee 2026-12-10 승인 구조 개선): 읽기 전용은 대표 개입 0회, 고치기는 대표 Approve 1회 + 승인 범위 표시, 범위·내용이 바뀌면 승인 재사용 금지
+// ⑬ 운영 데이터 변경 SQL(Lee 2026-12-10 승인 구조 개선): 읽기 전용은 대표 개입 0회, 고치기는 대표 Approve 1회 + 승인 범위 표시, 범위·내용이 바뀌면 승인 재사용 금지
 {
   const { opsSqlWrites, opsSqlApproval } = await import('./decision-approval-gate.mjs')
   const sha = 'a'.repeat(40), other = 'b'.repeat(40)

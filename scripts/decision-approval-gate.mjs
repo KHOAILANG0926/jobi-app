@@ -399,7 +399,7 @@ export function workflowGeneralChange(f, wf) {
   return 'safe'
 }
 
-// ⑫ 운영 데이터 변경 SQL(Lee 2026-12-10 승인 구조 개선): scripts/ops/jobs/*.sql은 병합되면 ops-run-sql이 바로 실행한다.
+// ⑬ 운영 데이터 변경 SQL(Lee 2026-12-10 승인 구조 개선): scripts/ops/jobs/*.sql은 병합되면 ops-run-sql이 바로 실행한다.
 //    읽기 전용 조회(입구 호출 없음)는 일반 — 대표 개입 없이 병합·실행. 입구 호출(기존 공고 고치기)이 든 파일은 대표 Approve 1회 대상이며,
 //    승인 요청에 목적·대상 표·대상 행·변경 칸·값·허용 변화·실행 SQL을 보인다. 새로 추가된 파일만 전체 내용(patch)을 볼 수 있으므로
 //    고친·이름 바꾼 파일이나 내용을 받지 못한 파일은 고치기로 본다(닫힌 방향 — 병합되면 파일 전체가 다시 실행된다).
