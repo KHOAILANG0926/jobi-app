@@ -31,6 +31,8 @@ assert.equal(canSkipRecord({ ...K, content: 'c2' }), false, '내용이 바뀜 �
 assert.equal(canSkipRecord({ ...K, prevHash: undefined }), false, '검사 기록 없음 → 기록')
 assert.equal(canSkipRecord({ ...K, active: true, decidedActive: true }), false, '공개 중인데 보류 표지가 남음 → 지우려고 다시 기록')
 assert.equal(canSkipRecord({ ...K, active: true, decidedActive: true, hold: false }), true, '공개 중 같은 결과 → 건너뜀')
+assert.equal(canSkipRecord({ ...K, adminHidden: true }), false, '관리자가 숨겼는데 보류 표지가 남음 → 지우려고 다시 기록')
+assert.equal(canSkipRecord({ ...K, adminHidden: true, hold: false }), true, '관리자 숨김·표지 없음 → 건너뜀')
 
 // ── SQL: 기존 공고 규모별
 async function run(total) {

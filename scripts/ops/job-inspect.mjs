@@ -123,7 +123,7 @@ try {
     const r = { ok: items.every((i) => i.ok || INFO_ONLY.includes(i.key)), items }
     const hash = createHash('md5').update(VERSION + JSON.stringify(r)).digest('hex')
     // 결과 지문이 같아도 공고 내용 지문이 바뀌었거나 공개 상태를 바꿔야 하면 반드시 다시 기록한다.
-    if (canSkipRecord({ prevHash: job.prev?.hash, hash, prevContent: job.prev?.content_hash, content: job.content_hash, decidedActive: d.active, active: job.active, hold: job.hold })) { skippedSame++; continue }
+    if (canSkipRecord({ prevHash: job.prev?.hash, hash, prevContent: job.prev?.content_hash, content: job.content_hash, decidedActive: d.active, active: job.active, hold: job.hold, adminHidden: !!job.admin_hidden })) { skippedSame++; continue }
     rechecked++
     // 화면 대조만 남은 비공개 공고 = 대조 대상(detail-read.mjs SCREEN_CANDIDATES가 읽음)
     const screenWaitOnly = !d.publishable && !job.admin_hidden && r0.items.some((i) => i.key === 'screen' && i.detail === SCREEN_WAIT) &&

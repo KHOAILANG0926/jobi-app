@@ -9,8 +9,9 @@ export const settledSql = (version) => `((j.ocr_check->'inspect'->>'version') = 
   and (j.ocr_check->'inspect'->>'content_hash') = public.job_inspect_content_hash(j)
   and (case when coalesce(j.active, false)
          then coalesce(j.ocr_check->>'inspect_hold', '') <> 'true' and coalesce(j.ocr_check->>'ocr_hold', '') <> 'true'
-         else coalesce(j.admin_hidden, false) end))`
+         else coalesce(j.admin_hidden, false)
+              and coalesce(j.ocr_check->>'inspect_hold', '') <> 'true' and coalesce(j.ocr_check->>'ocr_hold', '') <> 'true' end))`
 
-// 건너뛰기(같은 결과·같은 내용·공개 상태 그대로) 판정 — 위 SQL과 같은 기준. 보류 표지는 공개 중인 공고에서만 지워야 하므로 보류 공고(비공개)는 건너뛴다.
-export const canSkipRecord = ({ prevHash, hash, prevContent, content, decidedActive, active, hold }) =>
-  prevHash === hash && prevContent === content && decidedActive === !!active && !(active && hold)
+// 건너뛰기(같은 결과·같은 내용·공개 상태 그대로) 판정 — 위 SQL과 같은 기준. 보류 표지는 공개 중이거나 관리자가 숨긴 공고에서 지워야 하므로 그 경우만 다시 기록하고, 그 밖의 보류 공고(비공개)는 건너뛴다.
+export const canSkipRecord = ({ prevHash, hash, prevContent, content, decidedActive, active, hold, adminHidden }) =>
+  prevHash === hash && prevContent === content && decidedActive === !!active && !((active || adminHidden) && hold)

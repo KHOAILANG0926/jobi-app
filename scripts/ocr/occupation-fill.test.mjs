@@ -69,9 +69,16 @@ const branches = [{ ...job, id: 21, text: body + '\nĐịa chỉ A', body, grp: 
   { ...job, id: 23, text: body + '\nĐịa chỉ C + thêm', body, grp: 'g1', src_hash: 'c' }]
 const written = []
 const branchClient = { async query(sql, args) {
-  if (/ingest_job/.test(sql)) { const p = JSON.parse(args[0]); written.push([p.job_id, p.occupation_code]); return { rows: [{ job_id: p.job_id }] } }
-  if (/occupation_code is not null/.test(sql)) return { rows: [] }
-  if (/from public\.local_jobs/.test(sql)) return { rows: branches }
+  if (/ingest_job/.test(sql)) {
+    const p = JSON.parse(args[0]); written.push([p.job_id, p.occupation_code])
+    return { rows: [{ job_id: p.job_id }] }
+  }
+  if (/occupation_code is not null/.test(sql)) {
+    return { rows: [] }
+  }
+  if (/from public\.local_jobs/.test(sql)) {
+    return { rows: branches }
+  }
   return { rows: [] }
 } }
 let asks = 0
@@ -88,9 +95,14 @@ const split = [{ ...job, id: 31, text: body, body, grp: 'g2', occupation_code: '
   { ...job, id: 33, text: body + ' x', body, grp: 'g2', occupation_code: '51200', align_tried: null }, { ...job, id: 34, text: 'khác', body: 'khác', grp: 'g3', occupation_code: '52', align_tried: null }]
 const alignWrites = []
 const alignClient = (rows) => ({ async query(sql, args) {
-  if (/ingest_job/.test(sql)) { const p = JSON.parse(args[0]); alignWrites.push([p.job_id, p.occupation_code]); return { rows: [{ job_id: p.job_id }] } }
+  if (/ingest_job/.test(sql)) {
+    const p = JSON.parse(args[0]); alignWrites.push([p.job_id, p.occupation_code])
+    return { rows: [{ job_id: p.job_id }] }
+  }
   if (/job_judgment_write/.test(sql)) alignWrites.push(['judg', args[0], Object.keys(JSON.parse(args[1]).merge)[0]])
-  if (/occupation_code is not null/.test(sql)) return { rows }
+  if (/occupation_code is not null/.test(sql)) {
+    return { rows }
+  }
   return { rows: [] }
 } })
 let readCount = 0
