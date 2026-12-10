@@ -1,3 +1,9 @@
+## 2026-12-10 — 강제 작동 판정: 정책 변경·비밀키 범위는 승인, 프롬프트·같은 열쇠는 자동 + 시험 공고 분리 (Claude)
+- 요청(대표 12-10): 문서만이 아니라 기존 승인 판정기·공고 처리 코드가 규칙대로 작동하고, 정상·위반 사례를 기존 필수 검사 시험으로 증명.
+- 변경: `decision-approval-gate.mjs` — 정책 데이터 기존 값 변경·삭제 = 대표 승인, 같은 열쇠 재참조(코드: 기준 사본·지운/문맥 줄, 워크플로: 단계별 열쇠 목록 같음) 자동, 새 열쇠·단계/잡 확대·SERVICE_ROLE 승인. `auto-cutoff.mjs` — E2E 시험 스크립트 원문 주소 공고만 자동 처리 대상에서 뺌(상세 채우기는 포함, AI 안 부름).
+- 검증: decision-approval-gate ⑭ 18경우·fill-scope 시험 공고 8행(PGlite), 논리 되돌림 6가지 모두 시험 실패 확인.
+- 남은 문제: 대표 Approve(판정기·규칙 문서) 뒤 병합·운영 검사.
+
 ## 2026-12-10 — 승인 구조 개선 후속: 봇 병합 뒤 지정 SQL 자동 실행이 시작되지 않던 결함 수정 (Claude)
 - 확인 [직접 확인]: 읽기 전용 운영 검증 PR #1493은 대표 Approve 0회로 자동 병합(09:05, 리뷰 0건)됐으나 ops-run-sql push 실행이 생기지 않음 — 봇(GITHUB_TOKEN) 병합은 push 워크플로를 띄우지 못함(migrations-apply·검사 5개를 봇이 명시 호출하는 것과 같은 원인).
 - 변경: 봇 병합기가 지정 SQL을 바꾼 PR 병합 뒤 `ops-run-sql`을 병합 커밋(sha)과 함께 호출(기존 후속 호출 블록, 실패는 dispatch-fail 기록). ops-run-sql은 sha 호출을 push와 같은 자동 실행으로 처리(형식·master 이력 확인 뒤 그 커밋의 새로·바뀐 파일만, 승인 대조 포함), `ops-sql-approval.mjs`는 RUN_SHA 사용.
@@ -56,61 +62,3 @@
 - 검증 [직접 확인]: crawler test_*.py(기존 실패 test_detail_section_parser_dom 제외) 통과, tsc, 위치·AI 노드 시험 통과. AI 비용·시간은 열쇠 없어 시험 대역으로만 계측(실측 미완료).
 - 남은 문제: 새 지점이 나중에 추가된 기존 글은 known_job이 위치 확인보다 먼저라 신규 지점 등록 안 됨(12-05 규정과 충돌, 대표 결정) · crawl 워크플로 ANTHROPIC 열쇠 ops-keys 존재 미확인 · `occupation-r8-apply`는 키워드 분류 유지(기존 공고 일괄 재분류 금지).
 
-## 2026-12-09 — #1421 후속: Muaban 근무지 주소 누락 구조 결함 수정 (Claude, 크롤링 세션)
-- 원인 [직접 확인]: 주소 후보 1개 선택(구체성 비교 없음)·사이트 칸이 있으면 본문 읽기·지점 분리 생략·번지 표지 없는 줄 탈락·"Làm việc tại" 머리말 미제거 → Jollibee 4곳·Vinamilk Ninh Xá 누락.
-- 변경: `addressReader.readWorkplaces`(전체 읽기→지역만 줄 제외→같은 곳 구체성 비교→다른 곳 개별, 5곳 상한 초과는 overflow 반환), `locationPrecheck.precheckWorkplaces`, `auto-location-runtime`(overflow 응답·사이트 칸 있어도 본문 근무지 판정), `ingest_gateway`(분리 조건·단일 근무지 대체·`stores_over_limit` 기록). 실제 원문 4건 `addressWorkplaces.cases.json`.
-- 검증 [직접 확인]: run-tests 179/179, tsc 통과, 수집기 시험(playwright 설치 venv) payload_save·address_pipeline 57/57·facebook 31/31·work_location_protection·geocode·ingest_gateway 통과. 운영 재저장·화면 확인은 미완료(병합·배포 뒤 대표 승인 후).
-
-## 2026-12-08 — Muaban 수집·저장·게시 검증: #7513 공개 (Claude, 크롤링 세션)
-- 요청(Lee 12-08): 무반 공고 저장 뒤 확정 핀이 안 생기는 원인을 운영 DB·로그 읽기 전용으로 확인, 확인된 결함만 수정, 이미 저장된 #7513·#7520으로 검증, 게시·운영 화면 확인까지.
-- 원인 [직접 확인]: 근무지 줄 쓰기가 `refresh_cache`로 deferred 줄(updated_at=now)을 만들고 `map_r1_claim_job_v2`가 1시간 거부 → 위치 훅이 못 돌고 매시 15분 재시도가 처리(#7513은 11:15에 Goong 확정 핀). 별도로 검사표 식사 낱말 오탐("đảm bảo an toàn"→bao an)으로 #7513 복리후생 실패.
-- 변경: #1470 `mealBenefit.MEAL_HINT`·`inspectReading.MEAL_WORDS`에 `(?! toan)`+시험(병합). 위치 대기 줄 문제는 코드 미수정(DB 함수, 대표 승인) — #1468 기록.
-- 결과 [직접 확인]: #7513 `active=true`·화면 대조 ok, 운영 상세 PC·모바일 200·화면 대조 확정 오류 0(detail-read 48050869322). #7520 비공개(핀 12:15 재시도 대기·직업코드 없음).
-- 남은 문제: 대표 결정 = ① `refresh_cache` 새 줄 `updated_at` 변경(훅 즉시 처리) 진행 여부 ② `occupation_rules.json`에 포장(bao bì) 규칙 추가 여부(#7520). 토큰 재시험 2회 예약. 대표 삭제 권장 = 브랜치 `claude/muaban-login-read`·`claude/muaban-cookie`, Secrets `MUABAN_PHONE`·`MUABAN_PASSWORD`.
-
-## 2026-12-08 — Muaban 비로그인 수집 확인·로그인 시험 정리 (Claude, 크롤링 세션)
-- 요청(Lee 12-08): Muaban 자동 로그인 실패로 수집원을 포기하지 말고 비로그인 수집 결과 확인 → 기준 충족 공고만 기존 경로로 등록, 로그인 필요 공고 구분(캡차 우회 금지), Playwright 영향 확인, 시험 코드·브랜치 정리.
-- 결과 [직접 확인]: 기존 `sites_extract` 번호 3(run 47979921466) 박닌 20건 — 회사 17·연락처 0(본문 전화·Zalo 번호·이메일 모두 0, "Zalo로 문의·CV 보내기"만) → 입구 판정 hold_review(no_contact) 20/20, 등록 기준 충족 0건이라 저장하지 않음. 연락처는 로그인 뒤에만(`phone_enc`) 보이고 로그인은 캡차가 가로막아 자동화 불가(run 47972259444, 우회 안 함).
-- Playwright: 수집 서버의 Facebook 수집기는 Python 3.12 도구 폴더(1.44.0, 로그 확인)라 영향 없음. 내가 바꾼 것은 시스템 Python 3.10 사용자 폴더(1.64.1→1.44.0, 저장소 고정 버전)이며 브라우저 읽기는 정상(run 47980323596).
-- 변경: `muaban_login_probe.py`·시험·워크플로 선택지·시험 줄 삭제(#1454에서 넣은 것). 브랜치 `claude/muaban-login-read` 삭제.
-- 남은 문제: 대표 = Secrets `MUABAN_PHONE`·`MUABAN_PASSWORD` 삭제 권장(쓰지 않음). 박닌 목록 첫 20건만 확인(하루 상한 20) — 다른 지역·쪽은 미확인.
-## 2026-12-07 — 원문 회사 이름 AI 먼저 읽기(결정 0010) (Claude, 크롤링 세션)
-- 요청(Lee 12-07): 추가 1건 저장이 3번 거절(회사 이름 오독) → "규정이 AI를 어떤 방향으로 가게 하면 필요 없다, 간결하게" → 프로세스 변경 진행.
-- 변경: `companyReader.checkAiCompany`(원문 글자 대조만), `read-company-ai.mjs` 1회 호출, `ingest_gateway.ai_company`(위치 확인 앞), `agreeCompany`·`confirm_company` 삭제, CLAUDE.md·RULES_CORE 회사 이름 규정 교체, 결정 0010 ko/en, 정책 색인 P-COMPANY.
-- 검증 [직접 확인]: companyReader·read-company-ai 시험·tsc·crawler 시험(master 기준선과 동일 실패만) 통과. AI 실제 답은 키 없어 미확인.
-- 남은 문제: 대표 Approve → 병합 뒤 3건·신규 글 실제 수집으로 확인.
-## 2026-12-07 — 복리후생 AI 판정의 낱말표 거부권 제거 + 크롤링 Facebook 첫 1건 통과 (Claude, 크롤링 세션)
-- 요청(Lee 12-07): Facebook 쿠키 확인·박닌 1건 통과(새 계정 쿠키 대표 등록, 미리 보기 14:59 UTC → 저장 7485 → 공개 15:30), 공고 7485 식사·숙소 아이콘 회색 → 같은 종류 2번째 실패라 방법 변경 "수정해".
-- 변경: `aiClassifyGuard.appliedFlags`(옛 ruleConfirmedFlags) — AI 판정이 원문 근거·부정문·복수직무 식사 제외 검사를 통과하면 낱말표에 없어도 공고 칸을 켠다. 기숙사만 금액 붙은 현금 지원·제공 낱말 없는 "Hỗ trợ ăn ở"는 제안으로 남김(Codex #737 결정 유지). `ai-classify.mjs` 호출·`MEAL_RULE_VERSION`을 올려 기준 시각 이후 공고 한 번 다시 판정(7485 포함). 시험: 7485 사례 추가, AI-only 셔틀 기대값 변경(기존 정책 변경 — 대표 지시).
-- 검증 [직접 확인]: `run-tests.mjs --changed` 179/179·tsc·build 통과.
-- 남은 문제: PR 대표 Approve(정답 시험 변경) → 병합 뒤 ai-classify 재판정으로 7485 아이콘 확인. 기존(기준 시각 이전) 공고 일괄 재판정은 `job-ocr-check.yml all_jobs` 대표 지시 필요. 급여·근무시간 등 다른 항목의 같은 충돌은 미확인.
-## 2026-12-06 — 크롤링 후보 공고 전체 삭제(한 번만) (Claude, 크롤링 세션)
-- 요청(Lee 12-06 대표 결정): 등록·공개 안 된 후보 공고 전체(LF 포함 39건·보류함 전체) 삭제, 중복 확인용 기록만 남김, 공개 공고 그대로, 삭제 전후 건수 대조. 답변: 한 번만·기록만 남김.
-- 변경: migration 20261206120000_purge_crawl_candidates(+setup·local·production_check), 읽기 조회 scripts/ops/jobs/read-crawl-candidate-counts.sql, 승인 기록 PR #1422.
-- 검증 [직접 확인]: 로컬 PostgreSQL 16에서 scripts/ci/check-postgres-migrations.sh 통과(삭제 6→0, 기록 5, 재실행 그대로, 다른 종류 그대로).
-- 남은 문제: #1422·삭제 PR 대표 Approve, 운영 적용 뒤 건수 대조.
-## 2026-12-06 — 2단계 주소 판독·위치 검색 정상화 (Claude, 크롤링 세션)
-- 요청(Lee 12-06 [2단계]): 주소 고르기(근무지>면접, 11-07 폐기)·찾아갈 곳 이름·약칭 검색·못 찾음 재판독 1회 뒤 제외·기술 장애 상한·LF 우선.
-- 변경: addressReader(이름표·면접·본사 제외·fullestOf·coversPlace·visitPlaceName), locationPrecheck(포스터 글자 포함), companyPlaceSearch(companyShortName·이름 여러 개), autoLocationResolver(검색어 3개·GOOGLE_CALLS_PER_STORE 3·후보 기록), ingest_gateway(reread_once·location_record·rejected·TECH_FAILURE_LIMIT 3·RETRY_ERROR_LIMIT 3), 규정 문서·정책 색인.
-- 검증 [직접 확인]: tsc·build·npm test 통과, crawler/test_ingest_gateway.py 통과(LF 사례는 단위 시험 고정값).
-- 남은 문제: 대표 Approve → 운영 배포 → 보류 재검증 probe·LF 등록(12-10 전).
-## 2026-12-05 — 기존 DB 중복 검사를 연락처보다 먼저(등록 입구 한 곳)·LF 직업분류 공통 규칙·39건 DB 중복 조회 SQL (Claude, 크롤링 세션)
-- 요청(Lee 12-05): 39건 DB 중복 조회 PR+대표 실행 링크, 기존 중복 판정 함수 재사용으로 모든 수집 경로 동일 적용(지점별 기준 유지·공고마다 DB 조회 반복 금지), LF 실제 업무(라벨 팀장) 기준 직업분류 대조·공통 기준 수정, 등록 조건 충족 뒤 단건 실증, 그 전 #1173 재개 금지.
-- 변경: ingest_gateway(canonical_source_url·existing_branch_key·match_existing_row·load_existing_lookup_maps 이동, known_job·remember_registered, AlreadyRegistered/existing_job), crawl_topcv(같은 함수 재사용), payload_save(저장 실행 기존 중복 먼저), crawl_facebook(기존 대조 → 필수 정보 순서), source_fields(existing_job), data/occupations 규칙·사례(3122), scripts/ops/jobs/read-new-source-candidate-dup.sql.
-- 검증 [직접 확인]: crawler 시험 파일별 실행 통과(환경 패키지 없는 3개 제외), occupationReader.test.ts 통과, LF prepare → 3122 "Trưởng Nhóm Dán Nhãn".
-- 남은 문제: 39건 DB 조회·LF 저장은 대표 실행.
-## 2026-12-05 — #1418 후속: 통과 9건 연락처 대조·사이트 자체 연락처를 등록 판정에서도 제외 (Claude, 크롤링 세션)
-- 요청(Lee 12-05): 통과 9건 원문·추출 연락처 전수 대조, 채용 담당자·기업 대표번호·수집 사이트 번호·중개업체 구분, 모든 수집원 대표번호 오인 가능성 확인, 공통 엔진 수정, 39건 전후 검증·자동 검사.
-- 변경: vieclamnhamay_probe.site_contacts(첫 화면 번호·tel·이메일, site_numbers는 표시용), sites_extract.home_contacts·contact_text(사이트 연락처만 든 연락 줄 제외)·html_record/report/payload/render/audit 공통, marketplace_parse.body_contact(사이트 번호 제외), 정책 색인 P-CONTACT.
-- 검증 [직접 확인]: crawler 시험(환경 패키지 없는 3개 제외) 통과, 39건 화면 글 기준 전후 판정 동일(9/30).
-- 남은 문제: Việc Làm Nhà Máy 기업 대표번호 인정·CareerLink 상담원 번호 처리(대표 결정), LF 단건 저장(대표 실행).
-## 2026-12-05 — 크롤링 공통 규정: 핵심 정보 사전 검사를 위치 확인·AI·등록 전 한 곳에서 (Claude, 크롤링 세션)
-- 요청(Lee 12-05, #872 댓글 7438323406): 신규·정기·시험 경로 같은 규정, 연락처·마감 등 핵심정보 우선 검사, 적합 공고만 상세·AI·위치·등록으로, 연락처 없으면 기존 보류, 실적 제외, 공통 엔진 재사용, 자동 검사로 강제, 39건 원본 검증.
-- 변경: job_criteria(has_contact·core_hold_reason), ingest_gateway(새 공고 마감→연락처 판정 뒤에만 위치 확인·등록, NoContact, retry_held 연락처 없으면 review), crawl_topcv(두 빌더 위치 조회 전 판정·수집 요약), crawl_facebook·marketplace_parse·payload_save 연락처 판정을 공통 함수로, source_fields no_contact 규칙 코드, 정책 색인 P-CONTACT-HOLD.
-- 검증 [직접 확인]: 크롤러 시험 전부 통과, 39건 원문 30 no_contact·9 통과(#29 이메일만 = 기존 이메일 기준).
-- 남은 문제: 검증 저장(#884 B안)은 저장 0건이 됨 — 대표 결정. sites_extract의 본문 사이트 번호 판정은 미검증.
-## 2026-12-05 — 원본 보존 후속: 원문 판·이력 접기·입구 유실 경로·수집 직후 보관·관리자 조회 실증 (Claude, 크롤링 세션)
-- 요청(Lee 12-05): 전체 크롤링 경로 원본 보존, 최초·변경 원문 유실 0, 같은 원문 중복 보관 방지, 등록 거부·실패 원본 보존, 관리자 실제 조회(2번 7-Eleven, 비관리자 차단), 신규 인증·화면 없음.
-- 변경: ingest_gateway(archive_source versions·_fold_event, _archive_lost, 숨김 검증 저장 보관), crawl_topcv(keep_source: 정책 제외·파이프라인 실패·상세 처리 실패·제외·마감 지난 기존 공고), payload_save(_archive_items_of: 상세·Facebook 미리 보기), crawl.yml·crawl-facebook-one archive 잡, crawl-chotot-probe admin-check 잡 + scripts/ops/crawl-source-admin-check.mjs.
-- 검증 [직접 확인]: test_ingest_gateway(결과별 원본 시험)·test_payload_save·test_job_error_isolation·test_job_posting_policy 통과, crawler-cli-tests 목록 전부(로컬 패키지 없는 2개는 master도 같음).
-- 남은 문제: 관리자 실제 조회는 병합 뒤 admin_check 실행으로.

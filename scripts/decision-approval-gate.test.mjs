@@ -737,3 +737,53 @@ console.log('decision-approval-gate: #1004 승인 안내 링크·멘션 시험 �
   assert.equal(opsSqlApproval({ writes: [f], pr: { ...pr, author: 'KHOAILANG0926' }, reviews: lee, headBlobs: { [f]: 'h1' }, runBlobs: { [f]: 'h1' } }).ok, false, '자기 승인 무효')
   console.log('운영 데이터 변경 SQL 승인 범위: 19/19 passed')
 }
+
+// ⑭ 강제 작동 판정(대표 2026-12-10): 일반 AI 프롬프트 수정 자동 / 실제 판정 정책 변경 승인 전 차단 / 기존 실행 단계의 같은 비밀키 참조 자동 / 비밀키 접근 범위 확대 승인 전 차단
+{
+  const h = 'e'.repeat(40)
+  const lee = [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: h, submitted_at: '2026-12-10T10:00:00Z' }]
+  const run = (files, o = {}) => rawDecisionApproval({ files, reviews: [], comments: [], sha: h, author: 'viecganban-bot', body: GOOD_BODY, checkerPaths: [], ...o })
+  const mod = (filename, patch, extra = {}) => ({ filename, status: 'modified', patch, ...extra })
+  const auto = (r, m) => { assert.equal(r.required, false, `${m}: 승인 없이 자동이어야 함 — ${r.reasons}`); assert.equal(r.approved, true, m) }
+  const blocked = (r, m, files) => { assert.equal(r.approved, false, `${m}: 승인 전 막혀야 함`); assert.equal(r.risk, 'high', m); assert.equal(run(files, { reviews: lee }).approved, true, `${m}: 대표 Approve 뒤 통과`) }
+  let n = 0
+  // ① 일반 AI 프롬프트 수정 → 자동 병합
+  for (const f of [mod('scripts/ocr/read-workdays-ai.mjs', "@@ -20,2 +20,2 @@\n-  '근무일만 옮긴다.',\n+  '근무일 부분만 가장 짧은 구절로 옮긴다. 연장근무 수당은 근무일이 아니다.',\n"),
+    mod('scripts/ocr/read-occupation-ai.mjs', "@@ -5,1 +5,2 @@\n   const prompt = [\n+    '직무 제목보다 실제 업무 줄을 먼저 본다.',\n")]) { auto(run([f]), `프롬프트 ${f.filename}`); n++ }
+  // ② 실제 판정 정책 변경 → 승인 없이 차단(정책 데이터 기존 값 변경·삭제·파일 삭제·내용 미확인), 새 줄 추가(사례·낱말)는 자동
+  const crit = mod('policy/job-criteria.json', '@@ -12,1 +12,1 @@\n-    "min_digits": 8,\n+    "min_digits": 6,\n')
+  { const r = run([crit]); blocked(r, '공고 기준 값 변경', [crit]); assert.ok(r.reasons.some((x) => x.startsWith('판정 정책 변경')), r.reasons); n++ }
+  const rulesDel = mod('policy/job-posting-rules.json', '@@ -4,3 +4,2 @@\n       "no",\n-      "cong no",\n       "khoan vay"\n')
+  blocked(run([rulesDel]), '정책 판정 규칙 낱말 삭제', [rulesDel]); n++
+  blocked(run([{ filename: 'policy/job-criteria.json', status: 'removed' }]), '정책 데이터 파일 삭제', [{ filename: 'policy/job-criteria.json', status: 'removed' }]); n++
+  blocked(run([{ filename: 'policy/job-posting-rules.json', status: 'modified' }]), '정책 데이터 내용 미확인(닫힌 방향)', [{ filename: 'policy/job-posting-rules.json', status: 'modified' }]); n++
+  auto(run([mod('policy/job-posting-rules.json', '@@ -4,2 +4,3 @@\n       "no",\n+      "no qua han",\n       "cong no",\n')]), '정책 판정 규칙 낱말 추가(사례 추가)'); n++
+  // ③ 기존 실행 단계의 같은 비밀키 참조 → 자동(코드: 이 파일이 이미 읽던 열쇠 / 워크플로: 그 단계가 이미 받던 열쇠)
+  auto(run([mod('scripts/ocr/ai-ask.mjs', '@@ -10,1 +10,1 @@\n-export async function askJSON(prompt, { model, apiKey = process.env.ANTHROPIC_API_KEY } = {}) {\n+export async function askJSON(prompt, { model, apiKey = process.env.ANTHROPIC_API_KEY, onUsage } = {}) {\n')]), '코드: 같은 열쇠 줄 수정(#1477 ai-ask 사례)'); n++
+  auto(run([mod('scripts/ocr/ai-ask.mjs', '@@ -30,0 +30,1 @@\n+  if (!process.env.ANTHROPIC_API_KEY) throw new Error(\'ai_no_key\')\n')]), '코드: 기준 사본이 이미 읽는 열쇠를 다시 읽음'); n++
+  const W = (stepRun, more = '') => `name: t\non:\n  workflow_dispatch:\npermissions:\n  contents: read\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: AI 읽기\n        env:\n          ANTHROPIC_API_KEY: \${{ secrets.ANTHROPIC_API_KEY }}\n        run: ${stepRun}\n      - name: 보고\n${more}        run: echo done\n`
+  const wfFile = '.github/workflows/company-reread.yml', base = W('node scripts/ocr/a.mjs')
+  const wfRun = (patch, head) => run([mod(wfFile, patch)], { deps: { workflows: { [wfFile]: { base, head } } } })
+  auto(wfRun('@@ -14,1 +14,1 @@\n-        run: node scripts/ocr/a.mjs\n+        run: node scripts/ocr/a.mjs --limit 5\n', W('node scripts/ocr/a.mjs --limit 5')), '워크플로: 열쇠 받는 기존 단계의 실행 인자 수정'); n++
+  auto(wfRun('@@ -14,1 +14,1 @@\n-        run: node scripts/ocr/a.mjs\n+        run: KEY=${{ secrets.ANTHROPIC_API_KEY }} node scripts/ocr/a.mjs\n', W('KEY=${{ secrets.ANTHROPIC_API_KEY }} node scripts/ocr/a.mjs')), '워크플로: 같은 단계에서 같은 열쇠 다시 참조'); n++
+  // ④ 비밀키 접근 범위 확대 → 승인 없이 차단
+  const newKey = mod('scripts/ocr/ai-ask.mjs', '@@ -30,0 +30,1 @@\n+  const places = process.env.GOOGLE_PLACES_API_KEY\n')
+  { const r = run([newKey]); blocked(r, '코드: 이 파일이 처음 읽는 열쇠', [newKey]); assert.ok(r.touched.some((t) => /인증·비밀값/.test(t)), r.touched); n++ }
+  const svc = mod('api/location-hook.js', '@@ -5,1 +5,1 @@\n-  const k = process.env.SUPABASE_SERVICE_ROLE_KEY\n+  const k = process.env.SUPABASE_SERVICE_ROLE_KEY || ""\n')
+  blocked(run([svc]), 'DB 관리자 열쇠(SERVICE_ROLE)는 같은 이름이어도 대표 승인', [svc]); n++
+  const wfCases = [
+    ['다른 단계로 열쇠 확대', W('node scripts/ocr/a.mjs', '        env:\n          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n'), '@@ -15,0 +15,2 @@\n+        env:\n+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n'],
+    ['새 열쇠 추가', W('node scripts/ocr/a.mjs').replace('          ANTHROPIC_API_KEY', '          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}\n          ANTHROPIC_API_KEY'), '@@ -13,0 +13,1 @@\n+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}\n'],
+    ['잡 단위로 열쇠 확대', W('node scripts/ocr/a.mjs').replace('    runs-on: ubuntu-latest\n', '    runs-on: ubuntu-latest\n    env:\n      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n'), '@@ -8,0 +8,2 @@\n+    env:\n+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n'],
+  ]
+  for (const [m, head, patch] of wfCases) {
+    const r = wfRun(patch, head); assert.equal(r.approved, false, `워크플로 ${m}: 승인 전 막힘`)
+    assert.ok(r.reasons.some((x) => x.startsWith('비밀키 접근 범위 확대')), `${m}: ${r.reasons}`)
+    assert.equal(run([mod(wfFile, patch)], { deps: { workflows: { [wfFile]: { base, head } } }, reviews: lee }).approved, true, `워크플로 ${m}: 대표 Approve 뒤 통과`); n++
+  }
+  // 범위가 같아도 다른 고권한(환경 열쇠 environment·쓰기 권한)의 실행 명령 변경은 기존대로 대표 승인 · 내용을 못 받은 열쇠 줄은 바로 승인 대상
+  const envBase = base.replace('    runs-on: ubuntu-latest\n', '    runs-on: ubuntu-latest\n    environment: ops-keys\n')
+  assert.equal(run([mod(wfFile, '@@ -15,1 +15,1 @@\n-        run: node scripts/ocr/a.mjs\n+        run: node scripts/ocr/a.mjs --limit 5\n')], { deps: { workflows: { [wfFile]: { base: envBase, head: envBase.replace('a.mjs\n', 'a.mjs --limit 5\n') } } } }).approved, false, 'environment 워크플로 실행 명령 변경은 대표 승인 유지'); n++
+  assert.equal(run([mod(wfFile, '@@ -13,1 +13,1 @@\n-          X: 1\n+          K: ${{ secrets.ANTHROPIC_API_KEY }}\n')]).approved, false, '내용을 못 받은 워크플로의 열쇠 줄은 승인 대상(닫힌 방향)'); n++
+  console.log(`강제 작동 판정(프롬프트·정책 변경·같은 열쇠·열쇠 범위 확대): ${n}/${n} passed`)
+}

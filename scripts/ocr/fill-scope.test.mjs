@@ -118,4 +118,44 @@ assert.ok(!/^\s{2}workflow_run:/m.test(wf), 'job-ocr-check.yml에 workflow_run �
 assert.ok(!/apt-get install[^\n]*postgresql-client/.test(wf), '매 실행 psql 설치 없음')
 assert.ok(/INSPECT_FULL:/.test(wf), '전체 재검사는 규칙 변경 실행에서만 켜는 값이 있음')
 assert.ok(/job-ocr-check\.yml/.test(readFileSync(new URL('../../supabase/migrations/20261025160000_job_signal_dispatch.sql', import.meta.url), 'utf8')), 'DB 신호가 이 워크플로를 시작')
+// ── 시험 공고 분리(대표 2026-12-10): 명확히 식별된 시험 공고만 실제 공고 처리에서 빠지고, 실제 공고·식별 불명 공고는 그대로 처리된다.
+//    판정 한 곳 = auto-cutoff(afterCutoff·autoScope·testJobSql·isTestJob). 실제 처리 코드(직업분류 AI 대상 고르기 pendingRows)를 폐기용 DB로 돌린다.
+{
+  const { afterCutoff, autoScope, testJobSql, isTestJob, AUTO_CUTOFF } = await import('../ops/auto-cutoff.mjs')
+  const { pendingRows } = await import('./occupation-fill.mjs')
+  const REPO_OPS = 'https://github.com/KHOAILANG0926/jobi-app/blob/master/scripts/ops/'
+  const jobs = [
+    [1, '실제 수집 공고', 'Công ty ABC tuyển công nhân', 'https://vieclam24h.vn/x/123'],
+    [2, '명확한 시험 공고(줄 고르기 E2E)', 'E2E private validation\nE2E kiem tra muc tuyen dung 0a1b2c3d4e5f', REPO_OPS + 'admin-line-pick-e2e.mjs#0a1b2c3d4e5f'],
+    [3, '명확한 시험 공고(위치 검토 E2E)', 'E2E PRIVATE TEST\nLocation E2E 1a2b3c4d 0', REPO_OPS + 'admin-location-review-e2e.mjs#Location-E2E-1a2b3c4d-0'],
+    [4, '식별 불명: 회사 이름만 E2E', 'E2E PRIVATE TEST\nTuyển nhân viên', null],
+    [5, '식별 불명: 시험 스크립트가 아닌 저장소 주소', 'Tuyển nhân viên', REPO_OPS + 'run-sql-plan.mjs#x'],
+    [6, '식별 불명: 표지 없는 시험 스크립트 주소', 'Tuyển nhân viên', REPO_OPS + 'admin-line-pick-e2e.mjs'],
+    [7, '식별 불명: 다른 저장소의 같은 경로', 'Tuyển nhân viên', 'https://github.com/other/jobi-app/blob/master/scripts/ops/admin-line-pick-e2e.mjs#abc'],
+    [8, '식별 불명: 제목에 test', 'Test tuyển dụng nhân viên kho', 'https://www.topcv.vn/viec-lam/x'],
+  ]
+  const db = new PGlite()
+  await db.exec(`create table public.local_jobs(id bigint primary key, origin text default 'crawler', title text, source_text text, description text, images jsonb default '[]',
+    occupation_code text, admin_hidden boolean default false, ocr_check jsonb, created_at timestamptz, source_url text)`)
+  for (const [id, title, text, url] of jobs) await db.query(`insert into public.local_jobs(id, title, source_text, source_url, created_at) values ($1, $2, $3, $4, $5::timestamptz + interval '1 day')`, [id, title, text, url, AUTO_CUTOFF])
+  const ids = async (where) => (await db.query(`select id from public.local_jobs j where ${where} order by id`)).rows.map((r) => Number(r.id))
+  // ① 실제 처리 경로(직업분류 AI 대상 고르기): 시험 공고 2·3만 빠지고 실제(1)·식별 불명(4~8)은 그대로 대상
+  const picked = (await pendingRows(db, autoScope())).map((r) => Number(r.id))
+  assert.deepEqual(picked, [1, 4, 5, 6, 7, 8], '직업분류 AI 대상: 명확한 시험 공고만 빠짐')
+  // ② 다른 자동 단계가 쓰는 같은 조건(OCR·검사표·업종·대표 이미지·다시 읽기 = afterCutoff/autoScope)도 같은 결과
+  assert.deepEqual(await ids(afterCutoff('j')), [1, 4, 5, 6, 7, 8], 'afterCutoff: 명확한 시험 공고만 빠짐')
+  assert.deepEqual(await ids(autoScope('j')), [1, 4, 5, 6, 7, 8], 'autoScope: 명확한 시험 공고만 빠짐')
+  // ③ 상세요강 다시 만들기(시험 자체가 확인하는 단계)는 시험 공고도 포함하되 AI는 부르지 않는다(test_job 표시)
+  assert.deepEqual(await ids(autoScope('j', { testJobs: true })), [1, 2, 3, 4, 5, 6, 7, 8], '상세요강 다시 만들기: 시험 공고 포함')
+  assert.deepEqual(await ids(testJobSql('j')), [2, 3], 'SQL 판정: 시험 공고 2건만')
+  assert.deepEqual(jobs.filter(([, , , url]) => isTestJob({ source_url: url })).map(([id]) => id), [2, 3], 'JS 판정 = SQL 판정')
+  // ④ 기준 시각 이전 공고는 시험 여부와 상관없이 그대로 제외(기존 보호 유지)
+  await db.query(`insert into public.local_jobs(id, title, source_text, source_url, created_at) values (9, '예전 공고', 'x', null, $1::timestamptz - interval '1 day')`, [AUTO_CUTOFF])
+  assert.ok(!(await ids(afterCutoff('j'))).includes(9), '기준 시각 이전 공고는 계속 제외')
+  // ⑤ 상세요강 단계 연결: 시험 공고 표시를 읽어 근무일 AI를 건너뛴다(관리자 줄 고르기 E2E가 확인하는 다시 만들기는 유지)
+  const df = readFileSync(new URL('./detail-fill.mjs', import.meta.url), 'utf8')
+  assert.ok(/\$\{testJobSql\('j'\)\} as test_job/.test(df) && /autoScope\('j', \{ testJobs: true \}\)/.test(df), 'detail-fill: 시험 공고 표시를 읽고 다시 만들기는 포함')
+  assert.ok(/if \(job\.test_job\) return null/.test(df.slice(df.indexOf('async function readWorkDaysOnce'), df.indexOf('async function readWorkDaysOnce') + 400)), 'detail-fill: 시험 공고는 근무일 AI를 부르지 않음')
+  console.log('fill-scope: 시험 공고 분리 시험 통과(명확 2건 제외·실제 1건·식별 불명 5건 그대로)')
+}
 console.log('fill-scope: 시험 통과')
