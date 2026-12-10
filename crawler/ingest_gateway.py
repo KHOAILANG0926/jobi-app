@@ -337,11 +337,11 @@ class LocationDeferred(LocationNotFound):
 
 # 지금 확인 못 함 = 보류 후 다음 수집 때 바로 재시도(status held).
 DEFERRED_REASONS = {"google_quota", "provider_quota", "precheck_unavailable", "precheck_not_configured", "provider_failed", "poster_read_failed",
-                    "company_ai_unavailable", "occupation_ai_unavailable"}
+                    "company_ai_unavailable", "occupation_ai_unavailable", "address_ai_unavailable"}
 # 그 공고만의 문제(포스터 그림을 못 읽음) — 보류 대기열을 다시 확인할 때 다른 공고까지 멈추지 않는다(Codex #619).
 # 나머지 보류 사유(한도 초과·확인 서버 문제)는 모든 공고에 같으므로 그 자리에서 멈춘다(한도를 헛되이 쓰지 않게).
 # 회사 이름 AI 확인 실패(열쇠 없는 실행·답 형식 깨짐)도 그 공고만 보류한다 — 열쇠 없는 수집 실행(TopCV 등)이 대기열을 다시 볼 때 다른 보류 공고까지 멈추지 않게.
-JOB_ONLY_DEFERRED_REASONS = {"poster_read_failed", "company_ai_unavailable", "occupation_ai_unavailable"}
+JOB_ONLY_DEFERRED_REASONS = {"poster_read_failed", "company_ai_unavailable", "occupation_ai_unavailable", "address_ai_unavailable"}
 # 위치를 못 찾음(Lee 2026-12-06 2단계 B6 — 11-09·11-30 '보류함 7일 뒤 다시 확인' 폐기): 수집 때 원문(+포스터 글자)을 한 번 다시 읽어 새 주소가 나오면
 # 한 번만 다시 묻고(reread_once), 그래도 못 찾으면 보류하지 않고 제외(rejected — 원문·사유·실패 단계·지도 후보를 같은 보류함 줄에 남김, 지우지 않음).
 # 위치와 상관없는 수집 금지 사유(수수료 소개소·회사 이름 없음)는 보관하지 않는다.
@@ -501,6 +501,8 @@ def precheck_input(job: dict) -> dict:
             "source_text": str(job.get("source_text") or ""),
             "poster_text": str(job.get("_poster_text") or ""),
             "workplace": str(job.get("_workplace_name") or ""),  # 소개소·위탁 모집 글의 실제 근무지 이름(reread_once가 AI로 읽은 값) — 지도 검색어에만 쓴다
+            # 근무지 주소는 AI가 읽은 값(ai_addresses, Lee 2026-12-10) — 보냈으면 서버의 규칙 판독기가 고치지 않는다. 아직 안 읽었으면 보내지 않는다(서버가 규칙으로).
+            **({"ai_addresses": list(job["_ai_addresses"])} if isinstance(job.get("_ai_addresses"), list) else {}),
             # 보류함 '못 찾음' 7일 뒤 다시 확인: 서버가 저장된 Google 결과를 다시 쓰지 않고 새로 묻는다(Codex #619)
             "recheck": job.get("_recheck") is True}
 
@@ -698,6 +700,50 @@ def ai_workplace(job: dict) -> bool:
     return bool(name)
 
 
+def http_read_addresses(text: str, site: list[str]) -> dict | None:
+    """근무지 주소 AI 읽기(scripts/ocr/read-address-ai.mjs — AI가 원문 전체에서 구직자가 찾아갈 곳 주소를 고른다, 원문 글자 그대로 있는 주소만 인정).
+    {"addresses","reason"}(빈 목록이면 원문에 주소 없음) 또는 읽지 못함(열쇠 없음·AI 오류·실행 실패)이면 None. 원문은 표준 입력으로만 넘긴다."""
+    import subprocess
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    try:
+        res = subprocess.run(["node", "--experimental-strip-types", "--import", "./scripts/ts-extensionless-register.mjs",
+                              "scripts/ocr/read-address-ai.mjs"], cwd=root, input=json.dumps({"text": text, "site": site}),
+                             capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if res.returncode != 0:
+        return None
+    try:
+        got = json.loads(res.stdout)
+    except ValueError:
+        return None
+    return got if isinstance(got, dict) else None
+
+
+READ_ADDRESSES = http_read_addresses
+_ADDRESSES_READ: dict[str, list[str]] = {}  # 같은 원문은 한 실행 안에서 AI를 다시 부르지 않는다(보류함 다시 확인·지점 여러 개)
+
+
+def ai_addresses(job: dict) -> bool:
+    """근무지 주소는 AI가 원문(+사이트 근무지 칸·포스터 글자) 전체를 읽고 정한다(Lee 2026-12-10 "주소도 AI로", 회사 이름 AI 읽기·결정 0010과 같은 틀).
+    위치 확인보다 먼저 — 규칙 판독기가 이름표 낱말을 몰라 근무지를 놓치면(Muaban 71431458 "Khu vực làm việc: NPP Minh Đức") 지역만으로 검색해 거절되기 때문이다.
+    원문 글자 그대로 있는 주소만 인정(지어낸 주소 차단), 서버도 한 번 더 대조한다. 포스터 글자가 새로 생기면 합친 원문으로 다시 읽는다 — 원문이 같으면 결과 재사용.
+    읽은 목록이 바뀌었으면 True. AI를 못 부르면 '지금 확인 못 함'(보류, 다음 수집 때) — 규칙 결과로 대신 확정하지 않는다."""
+    body = "\n".join(x for x in (str(job.get("source_text") or ""), str(job.get("_poster_text") or "")) if x.strip())
+    site = _work_addresses(job)[:5]
+    if not body.strip() and not site:
+        return False
+    key = hashlib.sha256(json.dumps([body, site], ensure_ascii=False).encode()).hexdigest()
+    if key not in _ADDRESSES_READ:
+        got = READ_ADDRESSES(body, site)
+        if got is None:
+            raise LocationDeferred("location_precheck_held: address_ai_unavailable")
+        _ADDRESSES_READ[key] = [str(a).strip() for a in (got.get("addresses") or []) if isinstance(a, str) and str(a).strip()]
+    before = job.get("_ai_addresses")
+    job["_ai_addresses"] = list(_ADDRESSES_READ[key])
+    return before != job["_ai_addresses"]
+
+
 def http_read_occupation(title: str, text: str) -> dict | None:
     """직업분류 AI 읽기(scripts/ocr/read-occupation-ai.mjs — AI가 직무명·실제 업무를 읽고 공식 직업코드(occupation_master) 하나를 고른다, 근거 구절이 원문에 있어야 인정).
     {"code","evidence","reason"}(code가 ''이면 분류 불가) 또는 읽지 못함(열쇠 없음·AI 오류·실행 실패)이면 None. 원문은 표준 입력으로만 넘긴다."""
@@ -842,6 +888,8 @@ def reread_once(job: dict, verdict: dict) -> dict:
         fresh = bool(after) and after.get("reason") not in HOOK_UNAVAILABLE and seen(after) != seen(before)
     if ai_workplace(job):  # 포스터 글자가 새로 생겼을 때만 합친 원문으로 새 이름이 나온다(처음 읽기에서 이미 읽었으면 다시 부르지 않음)
         fresh = True
+    if text and ai_addresses(job):  # 포스터 글자가 새로 생겨 AI가 읽은 근무지 주소가 달라짐
+        fresh = True
     if not fresh:
         return verdict  # 새 근거 없음 — 같은 방법으로 다시 묻지 않는다
     job["_location_reread"] = True
@@ -855,6 +903,7 @@ def require_location(job: dict) -> dict:
     포스터 판독 실패는 "회사 이름 없음"과 구분한다(poster_read_failed — 등록하지 않았으니 다음 수집 때 다시 시도된다)."""
     ai_company(job)  # 회사 이름은 위치 확인보다 먼저(AI가 원문을 읽는다)
     ai_workplace(job)  # 실제 근무지 이름도 같은 첫 단계에서(재판독 때 처음 읽던 구조를 없앰)
+    ai_addresses(job)  # 근무지 주소도 AI가 먼저 읽는다(Lee 2026-12-10)
     verdict = PRECHECK(job) or {}
     if verdict.get("reason") == "no_company_text":
         posters = [x for x in (job.get("images") or []) if isinstance(x, str) and x.startswith("https://")][:1]
@@ -863,6 +912,7 @@ def require_location(job: dict) -> dict:
             if text is None:
                 raise LocationDeferred("location_precheck_held: poster_read_failed")
             job["_poster_text"] = text
+            ai_addresses(job)  # 포스터 글자까지 합친 원문으로 주소도 다시
             verdict = PRECHECK(job) or {}
     verdict = reread_once(job, verdict)
     _raise_unless_findable(verdict)

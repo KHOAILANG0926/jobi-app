@@ -1,5 +1,5 @@
 // 수집 첫 단계 = 위치 확인(Lee 2026-11-06). 지도와 같은 resolver 결과 → 찾을 수 있음/없음.
-import { agencyByPhone, precheckCompany, precheckJob, precheckLocationText, precheckVerdict } from './locationPrecheck.ts'
+import { agencyByPhone, aiAddressesInSource, precheckCompany, precheckJob, precheckLocationText, precheckVerdict } from './locationPrecheck.ts'
 import { resolveAutoLocation } from './autoLocationResolver.ts'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 const v = (d: object) => precheckVerdict(d as never)
@@ -94,3 +94,25 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   if (without && 'workplace' in without) throw new Error('no workplace key when none was read')
   console.log('locationPrecheck: 실제 근무지 이름 전달 통과')
 }
+
+// 근무지 주소 AI 읽기(Lee 2026-12-10): 수집기가 보낸 AI 주소가 먼저 — 규칙 판독기가 고치거나 거부하지 않는다(결정 0010과 같은 틀).
+//  실제 Muaban 71431458 사례 모양: "Khu vực làm việc:" 줄의 배송 거점(NPP)을 규칙은 못 읽고 지역 "TP. Bắc Ninh"만 남겼다.
+{
+  const npp = 'CÔNG TY TNHH SỨC BẬT tuyển nhân viên bán hàng\nKhu vực làm việc: NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh (đi tuyến TP, Từ Sơn, Yên Phong)\nLiên hệ: 0900.000.000'
+  const ai = precheckJob({ company: 'CÔNG TY TNHH SỨC BẬT', location: 'TP. Bắc Ninh', source_text: npp, ai_addresses: ['NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh'] })!
+  assert(ai.targets.length === 1 && ai.targets[0].address === 'NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh, TP. Bắc Ninh', 'AI address becomes the target')
+  // 원문에 없는 주소가 섞인 답은 믿지 않고 규칙으로(서버 대조)
+  const made = precheckJob({ company: 'CÔNG TY TNHH SỨC BẬT', location: 'TP. Bắc Ninh', source_text: npp, ai_addresses: ['Số 1 Lý Thái Tổ, Bắc Ninh'] })!
+  assert(!made.targets.some((t) => t.address.includes('Lý Thái Tổ')), 'made-up AI address rejected by server')
+  // AI가 '주소 없음'이라고 답하면 규칙으로 다시 읽지 않고 지역만
+  const none = precheckJob({ company: 'A', location: 'Bắc Ninh', source_text: 'Địa chỉ: Số 5 đường Ngô Gia Tự, Bắc Ninh', ai_addresses: [] })!
+  assert(none.targets.length === 1 && none.targets[0].address === 'Bắc Ninh', 'AI none → region only (rule does not override)')
+  // AI 주소를 보내지 않은 경로(관리자·다시 수집)는 규칙 그대로
+  const rule = precheckJob({ company: 'A', location: 'Bắc Ninh', source_text: 'Địa chỉ: Số 5 đường Ngô Gia Tự, Bắc Ninh' })!
+  assert(rule.targets[0].address.includes('Ngô Gia Tự'), 'no ai_addresses → rule reader')
+  // 사이트 칸 값도 원문으로 본다(칸 그대로 답하면 칸 줄 그대로)
+  const site = precheckJob({ company: 'A', location: 'Bắc Ninh', addresses: ['KCN Quế Võ, Bắc Ninh'], source_text: 'Tuyển công nhân', ai_addresses: ['KCN Quế Võ, Bắc Ninh'] })!
+  assert(site.targets[0].address === 'KCN Quế Võ, Bắc Ninh', 'AI answer equal to site field kept as site row')
+  assert(aiAddressesInSource(['ngô gia tự', 'Ngô  Gia Tự', 'Hà Nội'], 'Số 5 đường Ngô Gia Tự') .join('|') === 'ngô gia tự', 'verbatim check folds case/space, dedupes, drops missing')
+}
+console.log('locationPrecheck AI address: ok')

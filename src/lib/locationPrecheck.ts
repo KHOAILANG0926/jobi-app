@@ -10,7 +10,7 @@ import { readCompany, isPersonName, type CompanyRead } from './companyReader'
 // 같은 곳을 빠짐없이 적었으면 그 줄을 쓴다(Lee 2026-12-06 — 11-07 '사이트 칸 먼저' 폐기).
 // 그때 location은 수집 그룹 지역(원문에 이름이 있을 때만)이고, 읽은 주소 + 지역이 위치 글자가 된다.
 // company: 사이트 회사 칸(TopCV 등)만. 없으면 원문(source_text) → 포스터 글자(poster_text) 순으로 회사 이름 읽기 한 곳(companyReader)으로 읽는다.
-export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown }
+export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown; ai_addresses?: unknown }
 export interface PrecheckVerdict { findable: boolean; kind: string; reason: string }
 
 /** API 오류의 종류(한 곳): 한도 초과(우리 월 한도·429)와 그 밖의 장애를 가른다. 둘 다 '못 찾음'이 아니다. */
@@ -70,7 +70,8 @@ export function precheckJob(input: PrecheckInput): ResolverJob | null {
   const { addresses } = precheckWorkplaces(input)
   const region = typeof input?.location === 'string' ? input.location.trim() : ''
   // 위치 글자: 사이트 칸이 있으면 수집 그룹 지역(기존 그대로, 근무지 주소는 대상 목록이 따로 가짐). 칸이 없으면 읽은 첫 주소 + 지역.
-  const location = (hasSite ? region : addresses.length ? [addresses[0], region].filter(Boolean).join(', ') : precheckLocationText(input, false)).slice(0, 300)
+  // AI가 '찾아갈 곳 주소 없음'이라고 답했으면 규칙으로 다시 읽지 않고 지역만(규칙이 AI 답을 뒤집지 않는다, 결정 0010과 같은 기준)
+  const location = (hasSite ? region : addresses.length ? [addresses[0], region].filter(Boolean).join(', ') : aiAddresses(input) ? region : precheckLocationText(input, false)).slice(0, 300)
   if (!location && !addresses.length) return null
   // 매장마다 위치 글자(Lee 2026-11-11): 사이트 칸 줄은 그대로, 본문에서 읽은 주소는 성 이름이 없으면 지역을 붙인다(첫 주소 = location). 칸이 없을 때의 기존 방식과 같다.
   const siteRows = new Set(precheckSiteAddresses(input))
@@ -88,7 +89,36 @@ export function precheckWorkplaces(input: PrecheckInput): { addresses: string[];
   const rows = (Array.isArray(input?.addresses) ? input.addresses : [])
     .map((a, i) => ({ a, merged: flags[i] === true }))
     .filter((r): r is { a: string; merged: boolean } => typeof r.a === 'string' && r.a.trim().length > 0).slice(0, 5)
+  // 근무지 주소는 AI가 읽은 값이 먼저(Lee 2026-12-10, scripts/ocr/read-address-ai.mjs — 회사 이름 AI 읽기와 같은 틀). 서버도 원문 글자 그대로인지 한 번 더 대조한다.
+  //  수집기가 AI 답을 보냈으면(빈 목록 = 원문에 찾아갈 곳 주소 없음 포함) 규칙 판독기가 고치거나 거부하지 않는다. 보내지 않은 경로(관리자·다시 수집 등)만 규칙(addressReader.readWorkplaces).
+  //  사이트 칸이 2줄 이상인 기존 다중 근무지 공고는 지금처럼 칸 그대로(수집기가 이미 지점별로 나눈 줄).
+  const ai = aiAddresses(input)
+  if (ai && rows.length < 2) return { addresses: ai.slice(0, 5), overflow: ai.slice(5) }
   return readWorkplaces(addressSource(input), rows.map((r) => r.a.trim().slice(0, 300)), rows.map((r) => r.merged))
+}
+
+const foldAddress = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
+
+/** AI가 답한 주소 중 원문(사이트 근무지 칸 + 본문 + 포스터 글자)에 글자 그대로 있는 것만(대소문자·공백만 무시, 같은 주소는 한 번). 지어낸 주소 차단 — 입구의 AI 읽기와 서버가 같이 쓴다. */
+export function aiAddressesInSource(list: string[], source: string): string[] {
+  const hay = foldAddress(source)
+  const seen = new Set<string>()
+  return list.map((a) => a.trim().slice(0, 300)).filter((a) => {
+    const k = foldAddress(a)
+    if (!k || !hay.includes(k) || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/** 수집기가 보낸 AI 주소(배열이 아니면 null = 안 보냄). 원문에 없는 답이 섞였으면 null(규칙으로) — 입구가 이미 걸렀으니 여기 걸리면 입력이 잘못된 것. */
+function aiAddresses(input: PrecheckInput): string[] | null {
+  const raw = input?.ai_addresses
+  if (!Array.isArray(raw)) return null
+  const said = raw.filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+  const site = (Array.isArray(input?.addresses) ? input.addresses : []).filter((a): a is string => typeof a === 'string')
+  const kept = aiAddressesInSource(said, [...site, addressSource(input)].join('\n'))
+  return kept.length === said.length ? kept : null
 }
 
 /** 사이트 근무지 칸 주소(최대 5곳)를 위치 확인에 쓸 주소로 — 주소 읽기 한 곳(addressReader.readSiteAddresses). 라벨 꼬리는 수집기가 합친 줄로 표시한 것(label_merged)만 뗀다. */
