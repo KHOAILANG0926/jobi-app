@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-10 13:35 (VN)**
-- 기준 커밋: `837a6bc` (fix(ocr): 근무일 AI가 한 줄에 섞인 우대 조건·연장근무 수당까지 옮기던 판독 수정 + Jollibee 3건 원복 SQL (#1491))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48488403480
+- 생성 시각: **2026-12-10 18:37 (VN)**
+- 기준 커밋: `a92868b` (ops: 승인 구조 개선 운영 검증 2차 — 봇 병합 뒤 읽기 전용 지정 SQL 자동 실행 (#1495))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48536897964
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -52,7 +52,7 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `837a6bc` · 상태 **success** · 2026-12-10 13:33 (VN)
+- 마지막 Production 배포: `a92868b` · 상태 **success** · 2026-12-10 16:56 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,20 +60,20 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1495 | 2026-12-10 16:56 (VN) | `a92868b` | ops: 승인 구조 개선 운영 검증 2차 — 봇 병합 뒤 읽기 전용 지정 SQL 자동 실행 |
+| #1494 | 2026-12-10 16:48 (VN) | `8401d54` | fix(ops): 봇 병합 뒤 지정 SQL 자동 실행 — 병합 커밋을 넘겨 ops-run-sql 명시 호출 |
+| #1493 | 2026-12-10 16:05 (VN) | `803cfc1` | ops: 승인 구조 개선 운영 검증 — 읽기 전용 지정 SQL 자동 실행(근무일 원복 6건 상태 조회) |
+| #1492 | 2026-12-10 15:54 (VN) | `564da98` | feat(ops): 운영 지정 SQL 승인 구조 개선 — 병합 즉시 자동 실행·승인 범위 고정·범위 초과 자동 차단 |
 | #1491 | 2026-12-10 13:33 (VN) | `837a6bc` | fix(ocr): 근무일 AI가 한 줄에 섞인 우대 조건·연장근무 수당까지 옮기던 판독 수정 + Jollibee 3건 원복 SQL |
 | #1490 | 2026-12-10 13:11 (VN) | `62e7f4a` | ops: 근무일 AI 운영 원문 다시 읽기(읽기 전용) — 기존 다시 읽기 워크플로에 workdays 칸 |
 | #1489 | 2026-12-10 12:46 (VN) | `3d54692` | ops: 근무일 원복 SQL에 다른 칸 불변 확인 줄 + #7579 등록 경로 읽기 전용 조회 (#1488 후속) |
 | #1488 | 2026-12-10 12:11 (VN) | `5ea9525` | fix(ocr): 근무일 AI 급여·우대 오판·결과 쓰기 자기 신호·AI 호출 기록 구분 (#1487 후속) |
 | #1487 | 2026-12-10 10:57 (VN) | `d75b340` | fix: 공고 처리 구조 정상화 후속 — 보류 공고 반복 검사·검사 대상 선별·직업분류 공유·근무일 읽기·업종 재시도·DB 신호 자기 호출 제거 |
 | #1486 | 2026-12-10 07:10 (VN) | `11df604` | refactor(ocr): 공고 처리 구조 정상화 — 바뀐 공고만 다시 처리·중복 트리거 제거 |
-| #1485 | 2026-12-10 06:28 (VN) | `4eb7d35` | fix(brand): Jollibee 로고 원본 크기로 교체 (흐린 메인 사진) |
-| #1484 | 2026-12-10 05:55 (VN) | `96785ad` | feat(brand): Jollibee 로고 그림 등록 |
-| #1483 | 2026-12-10 00:33 (VN) | `b82acb7` | fix(#7520): 교대별 급여·교대 길이 근무시간·급구 공통 판정·검사표 급여 일치 확인 |
-| #1482 | 2026-12-09 22:37 (VN) | `d5a44b2` | 직업분류 같은 원문 판독 공유·보류 재확인 회사 지정 줄 찾기 개선 |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
-- 공개 중: **39건** (전체 67건, 숨김·비활성 28건)
+- 공개 중: **39건** (전체 66건, 숨김·비활성 27건)
 - 출처별: 출처 없음 30 · muaban 7 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
@@ -106,16 +106,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-10 16:57 (VN) | location_candidate.approve | job 7598 |
+| 2026-12-10 16:57 (VN) | location_candidate.add | job 7598 |
+| 2026-12-10 16:50 (VN) | location_candidate.approve | job 7596 |
+| 2026-12-10 16:50 (VN) | location_candidate.add | job 7596 |
+| 2026-12-10 16:06 (VN) | location_candidate.approve | job 7593 |
+| 2026-12-10 16:06 (VN) | location_candidate.add | job 7593 |
+| 2026-12-10 15:55 (VN) | location_candidate.approve | job 7589 |
+| 2026-12-10 15:55 (VN) | location_candidate.add | job 7589 |
 | 2026-12-10 13:34 (VN) | location_candidate.approve | job 7586 |
 | 2026-12-10 13:34 (VN) | location_candidate.add | job 7586 |
-| 2026-12-10 13:12 (VN) | location_candidate.approve | job 7583 |
-| 2026-12-10 13:12 (VN) | location_candidate.add | job 7583 |
-| 2026-12-10 12:47 (VN) | location_candidate.approve | job 7581 |
-| 2026-12-10 12:47 (VN) | location_candidate.add | job 7581 |
-| 2026-12-10 12:14 (VN) | location_candidate.approve | job 7577 |
-| 2026-12-10 12:14 (VN) | location_candidate.add | job 7577 |
-| 2026-12-10 11:03 (VN) | location_candidate.approve | job 7574 |
-| 2026-12-10 11:02 (VN) | location_candidate.add | job 7574 |
 
 ## 8. 검증 장치 변경 이력
 
