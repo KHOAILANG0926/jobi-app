@@ -1097,7 +1097,7 @@ def run_decisions_1130():
         assert len(c.calls) == before_calls, "복구한 줄·다른 종결 줄은 다시 보지 않음"
         # 일반 실행(회사 지정 없음)은 종결·만료된 줄을 복구하지 않는다 — 복구는 회사를 지정한 한 줄 실행에서만
         c.rows["e"] = {"name": "e", "payload": {**base, "company": "SIÊU THỊ E", "source_url": "https://example.invalid/e"},
-                       "meta": {"status": "expired", "reason": "company_unconfirmed", "attempts": 4, "checks": 1, "held_at": "2026-11-10T00:00:00+00:00", "next_at": "2000-01-01T00:00:00+00:00"}}
+                       "meta": {"status": "expired", "reason": "company_unconfirmed", "attempts": 4, "checks": 1, "held_at": (__import__("datetime").datetime.now(__import__("datetime").timezone.utc) - __import__("datetime").timedelta(days=20)).isoformat(), "next_at": "2000-01-01T00:00:00+00:00"}}
         g._HOLDS_RETRIED = False
         g.retry_held(c)
         assert c.rows["e"]["meta"]["status"] == "expired" and len(c.calls) == before_calls, "일반 실행은 만료된 줄을 건드리지 않음"
