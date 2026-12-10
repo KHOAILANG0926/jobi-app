@@ -452,31 +452,48 @@ def remember(urls: list[str]) -> None:
 
 def payload(url: str) -> int:
     """단건 등록 실증 준비(체크리스트 19): 지정한 공고 1건의 등록 입구 payload(to_ingest_job 결과)를 그대로 출력. 저장하지 않는다.
-    알려진 HTML 수집원 주소만 받는다(상세 1건 — 하루 상한에 셈)."""
+    알려진 HTML 수집원과 Muaban 주소를 받는다(상세 1건 — 하루 상한에 셈). Muaban은 정기 추출과 같은 세션 읽기(run_muaban_session, 번호 풀기)를 그 1건에만 쓴다
+    (2026-12-10 Muaban 단일 수집원 시험: 목록 5건 중 1건만 저장하려면 그 공고 1건의 입구 값이 필요하다 — 저장 잡은 받은 결과 전부를 저장한다)."""
     host = urllib.parse.urlparse(url).netloc.removeprefix("www.")
-    num = next((n for n, (_, base, _l) in HTML_SITES.items() if urllib.parse.urlparse(base).netloc.removeprefix("www.") == host), None)
-    if num is None:
-        print(f"::error::알려진 수집원 주소가 아님: {host}")
-        return 1
-    site = home_contacts(HTML_SITES[num][1], v.get)
-    st, pg = v.get(url)
-    if v.blocked(st, pg) or st != 200:
-        print(f"::error::상세 접근 실패·제한({v.blocked(st, pg) or st})")
-        return 1
-    rec = html_record(num, HTML_SITES[num][0], url, pg, site)
-    if not rec:
-        print("::error::공고 아님(JobPosting 없음)")
-        return 1
-    line, _ = report(num, rec, site)
-    print(line)
-    job = mp.to_ingest_job(rec)
+    if host == "muaban.net":
+        import muaban_probe as mb
+        init = session_init_script(os.environ.get("MUABAN_SESSION", ""))
+        if not init or not mb.url_ad_id(url):
+            print(f"::error::{'Muaban 공고 주소(-id숫자)가 아님' if init else '저장한 세션 없음(번호를 못 풀어 연락처 없음)'}")
+            return 1
+        rows = run_muaban_session(1, init, [url])
+        for line, _ in rows:
+            print(line)
+        if not COLLECTED:
+            print("::error::Muaban 공고를 읽지 못함(차단·공고 아님)")
+            return 1
+        job, rec = COLLECTED[-1]["job"], {}
+    else:
+        num = next((n for n, (_, base, _l) in HTML_SITES.items() if urllib.parse.urlparse(base).netloc.removeprefix("www.") == host), None)
+        if num is None:
+            print(f"::error::알려진 수집원 주소가 아님: {host}")
+            return 1
+        site = home_contacts(HTML_SITES[num][1], v.get)
+        st, pg = v.get(url)
+        if v.blocked(st, pg) or st != 200:
+            print(f"::error::상세 접근 실패·제한({v.blocked(st, pg) or st})")
+            return 1
+        rec = html_record(num, HTML_SITES[num][0], url, pg, site)
+        if not rec:
+            print("::error::공고 아님(JobPosting 없음)")
+            return 1
+        line, _ = report(num, rec, site)
+        print(line)
+        job = mp.to_ingest_job(rec)
     out = os.environ.get("PAYLOAD_OUT", "")
     if out:  # A안(Lee 2026-12-03): 등록 입구 값 1건을 실행 보관 결과로 — 저장은 GitHub 서버의 payload_save.py가(VPS에는 열쇠 없음)
         with open(out, "w", encoding="utf-8") as f:
             json.dump(job, f, ensure_ascii=False)  # source_url은 DB 중복 판정용으로만 남김(화면·공개 자료에 안 씀)
-    shown = {k: val for k, val in job.items() if k != "source_url"}  # 원본 채용사이트 주소는 로그에도 찍지 않음(CLAUDE.md)
+    shown = {k: val for k, val in job.items() if k not in ("source_url", "source_text", "description")}  # 원본 주소는 로그에도 찍지 않음(CLAUDE.md), 원문(번호 포함)은 보관 결과에만
+    if shown.get("employer_phone"):
+        shown["employer_phone"] = "…" + v.tail3(str(shown["employer_phone"]))  # 번호는 끝 3자리만(공개 저장소 로그)
     print("== payload(등록 입구에 넘길 값, 여기서는 저장 안 함)")
-    print(json.dumps({**shown, "_hours": rec["_hours"], "_deadline": rec["_deadline"], "_quantity": rec["_quantity"]}, ensure_ascii=False, indent=1))
+    print(json.dumps({**shown, **{k: rec[k] for k in ("_hours", "_deadline", "_quantity") if k in rec}}, ensure_ascii=False, indent=1))
     return 0
 
 
@@ -609,15 +626,17 @@ def apply_revealed(body: str, phone: str) -> str:
     return f"{(body or '').rstrip()}\nLiên hệ: {phone}"
 
 
-def run_muaban_session(budget: int, init: str) -> list[tuple[str, bool]]:
+def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) -> list[tuple[str, bool]]:
     """대표가 자기 브라우저에서 로그인해 저장한 세션(MUABAN_SESSION)이 있을 때의 Muaban 수집: 목록은 기존대로 읽고, 상세는 브라우저로 열어 번호를 풀어 본문에 반영한 뒤
-    기존 파싱·정규화·판정(report)을 그대로 쓴다. 번호가 안 풀리면 본문 그대로(연락처 없음 → 기존 보류 규칙)."""
+    기존 파싱·정규화·판정(report)을 그대로 쓴다. 번호가 안 풀리면 본문 그대로(연락처 없음 → 기존 보류 규칙). urls를 주면 목록 대신 그 상세만(단건 payload)."""
     import muaban_probe as mb
     from playwright.sync_api import sync_playwright
-    s, page = mb.get(mb.LIST_URL)
-    if mb.is_blocked(s, page):
-        raise RuntimeError(f"목록 차단({s})")
-    urls = fresh(mb.detail_links(page))[:budget]
+    if urls is None:
+        s, page = mb.get(mb.LIST_URL)
+        if mb.is_blocked(s, page):
+            raise RuntimeError(f"목록 차단({s})")
+        urls = fresh(mb.detail_links(page))
+    urls = urls[:budget]
     remember(urls)
     out = []
     global FETCHED
