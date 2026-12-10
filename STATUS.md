@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-10 00:35 (VN)**
-- 기준 커밋: `b82acb7` (fix(#7520): 교대별 급여·교대 길이 근무시간·급구 공통 판정·검사표 급여 일치 확인 (#1483))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48363152945
+- 생성 시각: **2026-12-10 07:12 (VN)**
+- 기준 커밋: `11df604` (refactor(ocr): 공고 처리 구조 정상화 — 바뀐 공고만 다시 처리·중복 트리거 제거 (#1486))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48437394822
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -52,7 +52,7 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `b82acb7` · 상태 **success** · 2026-12-10 00:34 (VN)
+- 마지막 Production 배포: `11df604` · 상태 **success** · 2026-12-10 07:10 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,6 +60,9 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1486 | 2026-12-10 07:10 (VN) | `11df604` | refactor(ocr): 공고 처리 구조 정상화 — 바뀐 공고만 다시 처리·중복 트리거 제거 |
+| #1485 | 2026-12-10 06:28 (VN) | `4eb7d35` | fix(brand): Jollibee 로고 원본 크기로 교체 (흐린 메인 사진) |
+| #1484 | 2026-12-10 05:55 (VN) | `96785ad` | feat(brand): Jollibee 로고 그림 등록 |
 | #1483 | 2026-12-10 00:33 (VN) | `b82acb7` | fix(#7520): 교대별 급여·교대 길이 근무시간·급구 공통 판정·검사표 급여 일치 확인 |
 | #1482 | 2026-12-09 22:37 (VN) | `d5a44b2` | 직업분류 같은 원문 판독 공유·보류 재확인 회사 지정 줄 찾기 개선 |
 | #1481 | 2026-12-09 22:22 (VN) | `cba4950` | fix(ops): 모바일 메뉴 검색 검사 Mức lương 칸 클릭 (#1480) |
@@ -67,13 +70,10 @@
 | #1477 | 2026-12-09 15:50 (VN) | `f3786c5` | feat: 직업분류 AI 우선·실제 근무지 검색·기존 공고 보완·마감 연장 (공통 입구) |
 | #1476 | 2026-12-09 11:59 (VN) | `285a748` | fix: Muaban 근무지 주소 전체 읽기·지점별 판정 (#1421 후속) |
 | #1474 | 2026-12-09 08:46 (VN) | `d7f877d` | fix(db-check): wave1 운영 점검의 옛 OFF 조건 제거 (#1436 후속) |
-| #1436 | 2026-12-09 08:38 (VN) | `f7bcf43` | feat(brand): 브랜드 후보 133건·공식 확인 27곳 등록 + 겹치는 브랜드 로고 오배정 차단 |
-| #1472 | 2026-12-09 07:12 (VN) | `895b029` | fix(photo): 판매 가게 종류를 회사 이름·제목에서만 판단 (#7513 휴대전화 매장 사진 오배정) |
-| #1460 | 2026-12-08 18:46 (VN) | `8ea215f` | fix(detail): 상세 화면 전화번호 노출 전부 삭제 + 강제 검사 (대표 2026-12-08) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
-- 공개 중: **39건** (전체 66건, 숨김·비활성 27건)
+- 공개 중: **39건** (전체 67건, 숨김·비활성 28건)
 - 출처별: 출처 없음 30 · muaban 7 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
@@ -106,16 +106,16 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-10 07:11 (VN) | location_candidate.approve | job 7570 |
+| 2026-12-10 07:11 (VN) | location_candidate.add | job 7570 |
+| 2026-12-10 06:32 (VN) | location_candidate.approve | job 7566 |
+| 2026-12-10 06:32 (VN) | location_candidate.add | job 7566 |
+| 2026-12-10 06:00 (VN) | location_candidate.approve | job 7563 |
+| 2026-12-10 06:00 (VN) | location_candidate.add | job 7563 |
+| 2026-12-10 00:35 (VN) | location_candidate.approve | job 7559 |
+| 2026-12-10 00:35 (VN) | location_candidate.add | job 7559 |
 | 2026-12-09 22:39 (VN) | location_candidate.approve | job 7556 |
 | 2026-12-09 22:39 (VN) | location_candidate.add | job 7556 |
-| 2026-12-09 22:23 (VN) | location_candidate.approve | job 7552 |
-| 2026-12-09 22:23 (VN) | location_candidate.add | job 7552 |
-| 2026-12-09 17:11 (VN) | location_candidate.approve | job 7549 |
-| 2026-12-09 17:11 (VN) | location_candidate.add | job 7549 |
-| 2026-12-09 15:53 (VN) | location_candidate.approve | job 7546 |
-| 2026-12-09 15:53 (VN) | location_candidate.add | job 7546 |
-| 2026-12-09 12:02 (VN) | location_candidate.approve | job 7541 |
-| 2026-12-09 12:02 (VN) | location_candidate.add | job 7541 |
 
 ## 8. 검증 장치 변경 이력
 
