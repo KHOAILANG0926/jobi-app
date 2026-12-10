@@ -58,6 +58,7 @@
 - 11-29(Claude): 큐 #1226 기업 앱 지원자 메모 — 새 표 `application_notes`(RLS: 해당 지원서의 기업 본인만)·앱 지원자 화면 메모 편집·격리 스택 E2E R1~R3. 큐가 못 옮긴 migration 부분은 사람 세션에서 구현(큐 PR #1234는 메모만 있어 이 PR로 대체).
 - 11-29(Claude, 이슈 #1269 P-CONTACT-HOLD): Vieclam24h(TopCV) 수집이 정책 review 판정 새 공고를 건너뛰던 것을 기존 `ingest_gateway.hold_job`(review, 비공개)로 보관하도록 `crawler/crawl_topcv.py upsert_job_record`에서 고침(보관 실패는 오류로 올려 처리 완료로 세지 않음, exclude·기존 공고는 종전대로 종결). 회귀 시험 `crawler/test_job_posting_policy.py`. 시험은 이 실행에서 샌드박스 실행이 권한으로 막혀 **미실행**(게시 뒤 CI 확인 필요).
 ## 2. 다음 할 일 3개
+0. (병합 뒤) 근무일 원복 SQL 3개(`scripts/ops/jobs/revert-workdays-{5595,5931,7444}-20261210.sql`)는 대표가 ops-run-sql로 실행 → 다음 job-ocr-check 로그에서 자기 신호 0·AI 호출/재사용 횟수 확인.
 1. (실행 가능) 새 후보·새 사진·공개 기업 공고가 생기면 해당 대기 항목(#701 체크리스트)을 풀어 실제 결과만 확인.
 2. (실행 가능) 대표 결정이 나온 항목 처리: 보안 조사 후속 수정 PR(채팅 보고 기준, 승인 뒤), #1173 정기 저장 재개.
 3. (실행 가능) AAB 만료 전(12-12) Google 승인이 안 나면 재빌드 일정만 확인.

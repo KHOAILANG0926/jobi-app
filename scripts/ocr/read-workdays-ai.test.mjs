@@ -13,4 +13,6 @@ assert.deepEqual(await readWorkDaysByAi({ text: post }, say(null)), { work_days:
 await assert.rejects(readWorkDaysByAi({ text: post }, say(6)), /bad_answer/)
 await assert.rejects(readWorkDaysByAi({ text: post }, async () => { throw new Error('no_json') }), /no_json/)                              // 오류는 '없음'으로 세지 않음
 assert.ok(WORKDAYS_PROMPT(post).includes(post) && /null/.test(WORKDAYS_PROMPT(post)))
+// 무엇이 근무일이 아닌지는 지시문이 정한다(2026-12-10 운영: 요일이 붙은 일당 줄·주말 가능자 우대를 근무일로 답함) — 급여·우대 조건을 근무일에서 빼라는 말이 지시문에 있어야 함
+assert.ok(/not working days/i.test(WORKDAYS_PROMPT(post)) && /pay, wages, day rates/i.test(WORKDAYS_PROMPT(post)) && /preferences or requirements about the candidate/i.test(WORKDAYS_PROMPT(post)))
 console.log('read-workdays-ai: 시험 통과')

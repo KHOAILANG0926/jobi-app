@@ -1,6 +1,7 @@
 // 근무일 AI 읽기(Lee 2026-12-10 "근무일은 표현 규칙이 아니라 등록 전 AI가 원문 전체의 문맥을 이해해 뽑는다") — 회사 이름(read-company-ai)·직업분류(read-occupation-ai)와 같은 틀.
 // 등록 입구(crawler/ingest_gateway.py ai_work_days)와 저장 뒤 보완(detail-fill)이 이 함수 한 곳을 쓴다. 표현 정규식은 쓰지 않는다.
 // 지어낸 말만 막는다: 답이 원문 글자 그대로 있어야 인정(회사 이름 읽기와 같은 원문 대조). 원문에 근무일이 없으면 null → 빈칸(채우지 않음).
+// 무엇이 근무일인지는 지시문 한 곳이 정한다(2026-12-10 운영 첫 실행: 요일이 붙은 일당 줄·주말 가능자 우대 문장을 근무일로 답한 3건 — 급여·우대 조건은 근무일이 아님).
 // 입력(stdin JSON): {"text": "<원문(+포스터 글자)>"}. 출력(stdout JSON): {"work_days","reason"} — work_days가 ''이면 없음(reason: ai_none | ai_not_in_source).
 // 오류(열쇠 없음·HTTP·잘림·JSON 깨짐)면 판정하지 않고 종료 코드 1 → 입구는 '지금 못 읽음'으로 두고 빈칸을 유지한다(없음으로 세지 않음).
 // 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-workdays-ai.mjs < input.json
@@ -12,7 +13,10 @@ export const WORKDAYS_PROMPT = (text) => `Read the Vietnamese job post below as 
 Answer with the sentence or phrase from the post that states this, copied exactly as written. If the post states it in more than one place, join the exact phrases with " / ".
 Rules:
 - Copy characters exactly from the text. Do not translate, correct, summarize, or compute anything. Do not use outside knowledge.
-- Only working days / days off of the job. Do not answer: interview days, pay days, application deadlines, working hours, or the company's opening hours.
+- Answer only a statement of the hired person's own work schedule in days: how many days a week, which weekdays, which days off, weekend or rotating days off.
+- These are not working days, even when they name a day or a shift: pay, wages, day rates or allowances (e.g. a Sunday shift paid a certain amount);
+  preferences or requirements about the candidate (e.g. priority for people who can work weekends or holidays); benefits; interview days; pay days;
+  application deadlines; working hours; the company's opening hours.
 - Answer null if the post does not say which days the person works.
 Answer only JSON: {"work_days": "<exact text>" or null}
 

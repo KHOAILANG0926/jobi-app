@@ -10,6 +10,7 @@ import { cachedGooglePlace } from '../../src/lib/logoLookup.ts'
 import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
 import { autoScope } from '../ops/auto-cutoff.mjs'
 import { assignRepresentativeImages } from './assign-image.mjs'
+import { asResultWriter } from './ocr-check-write.mjs'
 
 const { SUPABASE_DB_URL, ANTHROPIC_API_KEY } = process.env
 const MODEL = process.env.BUSINESS_AI_MODEL || 'claude-sonnet-5-5'  // 인터넷 검색 판정은 Haiku 비교 시험을 안 했으므로 그대로(PR #546은 칸·복리후생만 시험)
@@ -84,14 +85,18 @@ try {
     const attempt = businessAttempt(note, !!found, job.attempts)
     // 일시 오류(settled=false)는 지문을 찍지 않아 다음 실행에 다시, 오류 없이 못 정했으면 지문으로 끝낸다.
     const record = { ...(attempt.settled ? { src_hash: job.src_hash } : {}), attempts: attempt.attempts, at: new Date().toISOString(), result: note, ...(found ?? {}) }
-    if (found) {
-      const payload = { channel: 'crawler_other', job_id: job.id, refresh: true, update_fields: ['occupation_code', 'occupation_evidence'],
-        source_text: job.source_text, images: job.images, occupation_code: found.code, occupation_evidence: found.evidence }
-      const w = await client.query('select public.ingest_job($1::jsonb) as job_id', [JSON.stringify(payload)])
-      if (Number(w.rows[0]?.job_id) !== Number(job.id)) throw new Error('ingest_job returned wrong id')
-      set++
-    } else none++
-    await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ merge: { business_type: record } })])   // 판정 칸 쓰기 입구(#1171 B단계)
+    // 코드 쓰기와 판정 기록을 한 트랜잭션으로, 후처리 자기 쓰기 표지를 걸고(DB 신호가 이 작업을 다시 부르지 않게)
+    await asResultWriter(client, async () => {
+      if (found) {
+        const payload = { channel: 'crawler_other', job_id: job.id, refresh: true, update_fields: ['occupation_code', 'occupation_evidence'],
+          source_text: job.source_text, images: job.images, occupation_code: found.code, occupation_evidence: found.evidence }
+        const w = await client.query('select public.ingest_job($1::jsonb) as job_id', [JSON.stringify(payload)])
+        if (Number(w.rows[0]?.job_id) !== Number(job.id)) throw new Error('ingest_job returned wrong id')
+      }
+      await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ merge: { business_type: record } })])   // 판정 칸 쓰기 입구(#1171 B단계)
+    })
+    if (found) set++
+    else none++
     console.log(`#${job.id} 업종: ${note}${found ? ` → ${found.code} (${found.duty})${found.url ? ' ' + found.url : ''}` : ''}`)
   }
   console.log(`업종 확인: 정함 ${set} · 못 정함 ${none}`)
