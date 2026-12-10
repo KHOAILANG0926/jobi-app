@@ -8,6 +8,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { inspectJob, inspectReport, publishDecision, INSPECT_KEYS, INFO_ONLY, SCREEN_WAIT } from '../../src/lib/jobInspect.ts'
 import { afterCutoff } from './auto-cutoff.mjs'
+import { settledSql } from './inspect-scope.mjs'
 import { INSPECT_RECORD_SQL, CLEAR_OCR_HOLD_SQL } from './job-inspect-write.mjs'
 import { SCREEN_CANDIDATES } from './screen-collect.mjs'
 import { photoSource } from '../../src/lib/logoLookup.ts'
@@ -18,6 +19,10 @@ if (!SUPABASE_DB_URL) { console.error('SUPABASE_DB_URL 필요'); process.exit(1)
 const RULES = ['jobInspect.ts', 'jobDetailSections.ts', 'jobDescriptionBuild.ts', 'jobDetailFill.ts', 'logoLookup.ts', 'companyLogo.ts'].map((f) => readFileSync(new URL(`../../src/lib/${f}`, import.meta.url), 'utf8')).join('\n')
 const VERSION = 'inspect-v1:' + createHash('md5').update(RULES).digest('hex').slice(0, 8)
 const STREAK_GOAL = 10
+// 2026-12-09 구조 정상화: 새 공고 실행은 아직 정리되지 않은 공고만 검사하고, 이미 통과·공개된 공고의 전체 재검사와 '대상 밖 읽기 전용 검사'(기존 공고 전부)는
+// 규칙 코드가 바뀐 실행(push, INSPECT_FULL=1)과 하루 한 번 안전망(베트남 05시 = UTC 22시대 첫 실행들)에만 한다 — 새 공고 실행 시간이 기존 공고 수에 비례하지 않게.
+// 정리된 공고 = 검사 기록 버전·내용 지문이 지금과 같고, 통과(ok)·공개 중·검사 보류 아님. 그 밖의 공고(새 공고·실패·보류·내용 바뀜·규칙 바뀜)는 매번 본다.
+const FULL = process.env.INSPECT_FULL === '1' || new Date().getUTCHours() === 22
 
 const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
 await client.connect()
@@ -64,7 +69,10 @@ try {
   // 승인 대기 짝 변경(supabase/pending/20261113000000_inspect_gate_employer_legacy.sql, #728 R2 A4): DB가 공개 시작을 막아 inspect_hold를 건 고용주·legacy 공고도 검사 대상.
   // hold가 걸린 것만 — 고용주가 직접 내린 공고(hold 없음)는 검사기가 다시 올리지 않는다(publishDecision은 hold가 있는 공고만 공개).
   const SCOPE = `((j.origin in ('crawler','admin') and ${afterCutoff('j')}) or (j.origin in ('employer','legacy') and coalesce(j.ocr_check->>'inspect_hold', '') = 'true'))`
-  const rows = await selectJobs(SCOPE)
+  const t0 = Date.now()
+  const rows = await selectJobs(FULL ? SCOPE : `${SCOPE} and not ${settledSql(VERSION)}`)
+  console.log(`검사 대상 ${rows.length}건 (${FULL ? '전체 범위 — 규칙 변경·하루 안전망' : '정리 안 된 공고만'}) · 고르는 데 ${Date.now() - t0}ms`)
+  let skippedSame = 0, rechecked = 0
   const toInput = (job) => ({
     id: Number(job.id), title: job.title, company: job.company, contact_name: job.contact_name, salary: job.salary, description: job.description, source_text: job.source_text,
     // Lee 2026-11-06 "비워두고 공개해야지": 원문에 없는 필수 항목은 비워 둔 채 공개한다 — 누락은 경고만(모든 공고).
@@ -105,7 +113,8 @@ try {
     const r = { ok: items.every((i) => i.ok || INFO_ONLY.includes(i.key)), items }
     const hash = createHash('md5').update(VERSION + JSON.stringify(r)).digest('hex')
     // 결과 지문이 같아도 공고 내용 지문이 바뀌었거나 공개 상태를 바꿔야 하면 반드시 다시 기록한다.
-    if (job.prev?.hash === hash && job.prev?.content_hash === job.content_hash && d.active === !!job.active && !job.hold) continue
+    if (job.prev?.hash === hash && job.prev?.content_hash === job.content_hash && d.active === !!job.active && !job.hold) { skippedSame++; continue }
+    rechecked++
     // 화면 대조만 남은 비공개 공고 = 대조 대상(detail-read.mjs SCREEN_CANDIDATES가 읽음)
     const screenWaitOnly = !d.publishable && !job.admin_hidden && r0.items.some((i) => i.key === 'screen' && i.detail === SCREEN_WAIT) &&
       publishDecision({ ...r0, items: r0.items.filter((i) => i.key !== 'screen') }, { active: job.active, admin_hidden: job.admin_hidden, hold: job.hold, application_deadline: job.application_deadline }).publishable
@@ -147,6 +156,7 @@ try {
     if (!screenWaitOnly && !job.admin_hidden && !sameAsLast) reports.push(inspectReport({ id: job.id, title: job.title }, r))
     console.log(`#${job.id} ${r.ok ? '통과' : '문제 ' + r.items.filter((i) => !i.ok).length + '개'}`)
   }
+  console.log(`검사표 기록: 다시 검사 ${rechecked}건 · 결과 같아 건너뜀 ${skippedSame}건`)
   // 연속 통과: 최근 공고부터(숨긴 공고 제외) 통과가 몇 개 이어지는지
   const { rows: recent } = await client.query(`
     select (ocr_check->'inspect'->>'ok')::boolean as ok from public.local_jobs
@@ -160,16 +170,17 @@ try {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `screen_wait=${screenWait}\n`)
   // 읽기 전용 검사(Lee 2026-11-09): 자동 작업 대상 밖 공고(고용주 직접 등록·기준 시각 이전 등)에도 같은 검사(inspectJob)를 돌려 결과만 알린다.
   // DB에는 아무것도 쓰지 않는다 — 공고 내용·공개 상태·검사 기록 그대로, 과거 공고 자동 수정 없음. 관리자가 숨긴 공고는 제외.
-  const outside = await selectJobs(`not (${SCOPE}) and not j.admin_hidden`)
+  const outside = FULL ? await selectJobs(`not (${SCOPE}) and not j.admin_hidden`) : null
   const outsideBad = []
-  for (const job of outside) {
+  for (const job of outside ?? []) {
     let bad
     // 읽기 전용 검사가 실패해도 위의 본 검사 결과에는 영향 없게(경고만, 다음 실행에 다시)
     try { bad = inspectJob(toInput(job)).items.filter((i) => i.key !== 'public' && !i.ok && !INFO_ONLY.includes(i.key)) }
     catch (e) { console.log(`::warning::#${job.id} 읽기 전용 검사 실패: ${e.message}`); continue }
     if (bad.length) outsideBad.push(`- #${job.id} (${job.origin ?? '?'}·${job.active ? '공개' : '비공개'}) ${String(job.title ?? '').slice(0, 50)}: ${bad.map((i) => i.label + (i.detail ? ` — ${i.detail}` : '')).join(' / ')}`)
   }
-  console.log(`읽기 전용 검사(대상 밖) ${outside.length}건, 문제 있음 ${outsideBad.length}건`)
+  if (FULL) console.log(`읽기 전용 검사(대상 밖) ${outside.length}건, 문제 있음 ${outsideBad.length}건`)
+  else console.log('읽기 전용 검사(대상 밖) 건너뜀 — 새 공고 실행에서는 기존 공고를 다시 읽지 않는다(규칙 변경 실행·하루 안전망에서 함)')
   for (const line of outsideBad) console.log(line)
   const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim()
   const title = '공고 검사표'
@@ -178,8 +189,8 @@ try {
   if (reports.length && GH_TOKEN && REPO) {
     post(`${reports.join('\n\n')}\n\n**연속 통과 ${streak}/${STREAK_GOAL}** ${streak >= STREAK_GOAL ? '— 크롤링 시작 조건 충족' : '(10개가 되면 크롤링 시작 조건 충족)'}`)
   }
-  // 대상 밖 결과는 지난번 알림과 달라졌을 때만 남긴다(기록은 이슈 댓글로만 — DB에 쓰지 않음).
-  if (GH_TOKEN && REPO) {
+  // 대상 밖 결과는 지난번 알림과 달라졌을 때만 남긴다(기록은 이슈 댓글로만 — DB에 쓰지 않음). 읽지 않은 실행(FULL 아님)은 알림 비교도 하지 않는다.
+  if (FULL && GH_TOKEN && REPO) {
     const marker = '<!-- readonly-inspect'
     const digest = createHash('md5').update(VERSION + outsideBad.join('\n')).digest('hex').slice(0, 12)
     const num = issue()

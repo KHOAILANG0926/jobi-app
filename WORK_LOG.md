@@ -1,3 +1,9 @@
+## 2026-12-09 — 공고 처리 구조 정상화: 기존 공고 수에 비례하던 재처리 제거 (Claude)
+- 요청(대표 12-09): 하루 100건 이상 처리 구조, 기존 공고 1,000·10,000건이어도 신규 처리 비용이 늘지 않게. 급여 읽기 구조·AI 병렬화는 제외.
+- 원인 [직접 확인]: `detail-fill`의 FILL_VERSION에 번호표(`detail_line_kinds`) 전체가 들어 줄 하나만 늘어도 대상 공고 전부 재처리(12-09 로그 54·57건) / 검사표·AI 칸 판정이 대상 공고 전부를 매번 읽음 / 대상 밖 읽기 전용 검사가 기존 공고 전부를 매 실행 읽음 / 준비 단계가 매번 psql 설치(평균 11초) / `workflow_run`이 저장 0건 실행에서도 후처리를 시작(12-09 12:56~58 3번)하고 DB 신호(`job_signal_dispatch`, 12-08·09 viecganban-bot 시작 확인)와 겹침. 앞선 보고의 "후처리는 모두 수동"은 틀림(#7520은 신호가 36초 뒤 시작).
+- 변경: `scripts/ocr/fill-scope.mjs`(공고마다 내용 지문·기능별 규칙 지문 build/salary/hours·쓴 줄 키와 칸 번호표를 기록해 바뀐 공고만 고름), `detail-fill.mjs`(단계별 재처리), `ai-classify.mjs`(대상 SQL 선별), `job-inspect.mjs`+`inspect-scope.mjs`(정리된 공고는 새 공고 실행에서 건너뜀, 대상 밖 읽기 전용 검사는 규칙 변경·하루 안전망에서만), `job-ocr-check.yml`(workflow_run·psql 설치 제거, INSPECT_FULL). 시험 `fill-scope.test.mjs`(PGlite 1,000·10,000건) + 실제 `detail-fill.mjs`를 폐기용 DB에 돌린 전후 비교.
+- 남은 문제: 후보 선별 스캔 자체는 대상 범위 공고 수에 선형(PGlite 10,000건 약 0.65초, 처리 건수는 비례하지 않음) · 신호가 결과 칸(occupation_code·category) 변경으로 자기 자신을 한 번 더 부름(DB migration, 별도 승인) · 신규 실공고 수집~공개 실증은 별도 승인 요청.
+
 ## 2026-12-09 — 공통 수집 구조 4건: 직업분류 AI 우선·지도 검색 정상화·기존 공고 보완·마감 연장 (Claude, 크롤링 세션)
 - 변경: 입구 `ai_occupation`(+`read-occupation-ai.mjs`, 코드·근거 2단 검증·AI 장애는 `occupation_ai_unavailable` 보류), 수집기의 키워드 직업코드 부여 제거, 위치 못 찾음 때 실제 근무 매장 이름 AI 판독(`readWorkplaceByAi`)→검색어, VietMap 검색 조건(번지 없어도 회사+공단/동·구·성), `stores_not_found` 기록, `refresh_known`(더 충분한 정보·상세 주소·연장 마감만 보완, `compute_job_updates` 빈 값 무시).
 - 검증 [직접 확인]: crawler test_*.py(기존 실패 test_detail_section_parser_dom 제외) 통과, tsc, 위치·AI 노드 시험 통과. AI 비용·시간은 열쇠 없어 시험 대역으로만 계측(실측 미완료).

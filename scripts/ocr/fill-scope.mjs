@@ -1,0 +1,65 @@
+// 상세요강 보충(detail-fill.mjs)의 '다시 처리할 공고 고르기' — 기존 공고 수와 무관하게 바뀐 공고만 고른다(Lee 2026-12-09 구조 정상화).
+// 예전에는 줄 번호표(detail_line_kinds) 전체가 FILL_VERSION에 들어 있어 줄 하나만 늘어도 대상 공고 전부를 다시 만들었다(2026-12-09 실측: 새 공고 3건 실행에서 54~57건 재처리).
+// 이제 공고마다 ① 내용 지문(원문·글·포스터 글자·업종 한 줄) ② 기능별 규칙 지문(build·salary·hours) ③ 자기가 쓴 줄 키와 그때의 칸 번호표를 기록하고,
+// 다시 처리할 이유가 실제로 있는 공고만 고른다. 읽는 규칙 코드 자체는 바꾸지 않는다(규칙 함수는 그대로).
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+
+const md5 = (s) => createHash('md5').update(s).digest('hex')
+const lib = (f) => readFileSync(new URL(`../../src/lib/${f}`, import.meta.url), 'utf8')
+const ocr = (f) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')
+
+/** 기능별 규칙 지문. build = 상세요강 만들기(이 실행기·번호표 규칙 포함), salary = 급여 읽기, hours = 근무시간·교대 읽기.
+ *  build가 바뀌면 모든 단계를 다시 하고, salary·hours만 바뀌면 그 단계만 다시 한다(급여 규칙이 바뀌어도 시간 읽기는 다시 안 한다). */
+export function fillStamps(kindRules, executorSource) {
+  const s = (parts) => md5(parts.join('\n')).slice(0, 8)
+  return {
+    build: s([JSON.stringify(kindRules.map((r) => [r.id, r.re.source, r.key])), executorSource,
+      ...['jobDescriptionBuild.ts', 'jobDetailFill.ts', 'jobDetailSections.ts', 'jobRolePresentation.ts', 'aiClassifyGuard.ts'].map(lib)]),
+    salary: s([...['sourceSalary.ts', 'salaryReader.ts'].map(lib), ocr('salary-fill.mjs')]),
+    hours: s([lib('jobDescriptionExtract.ts')]),
+  }
+}
+
+/** 내용 지문(SQL). 저장된 결과 글(description)까지 넣어서 글이 바뀌면 다시 본다. 규칙 지문은 넣지 않는다(따로 비교). */
+export const contentHashSql = (a = 'j') => `md5(coalesce(${a}.description,'') || '|' || coalesce(${a}.source_text,'') || '|' || coalesce(${a}.ocr_text,'') || '|' || coalesce(${a}.ocr_check->'business_type'->>'duty',''))`
+export const contentHashJs = ({ description, source_text, ocr_text, duty }) => md5(`${description ?? ''}|${source_text ?? ''}|${ocr_text ?? ''}|${duty ?? ''}`)
+
+/** 다시 처리할 이유가 있는 공고 조건(SQL, 별칭 a). 이유 = 처음 / 내용 바뀜 / 규칙 지문 바뀜 / 자기가 쓴 줄의 칸 번호표가 바뀜. */
+export function needsFillSql(a, stamps) {
+  const df = `${a}.ocr_check->'detail_fill'`
+  const q = (v) => `'${String(v).replace(/[^a-f0-9]/g, '')}'`   // 고정 지문 글자(16진수)만
+  return `(
+    (${df}->>'hash') is distinct from ${contentHashSql(a)}
+    or (${df}->'stamps'->>'build') is distinct from ${q(stamps.build)}
+    or (${df}->'stamps'->>'salary') is distinct from ${q(stamps.salary)}
+    or (${df}->'stamps'->>'hours') is distinct from ${q(stamps.hours)}
+    or exists (select 1 from jsonb_array_elements_text(coalesce(${df}->'line_keys', '[]'::jsonb)) lk(key)
+               join public.detail_line_kinds k on k.line_key = lk.key
+               where (${df}->'kinds'->>lk.key) is distinct from (k.section || ':' || k.decided_by))
+  )`
+}
+
+/** 한 공고에서 어느 단계를 다시 할지. detail_fill = 저장된 기록, contentNow = 지금 내용 지문. */
+export function fillStages(detailFill, contentNow, stamps) {
+  const prev = detailFill ?? {}
+  const contentChanged = prev.hash !== contentNow
+  const buildChanged = prev.stamps?.build !== stamps.build
+  return {
+    salary: contentChanged || buildChanged || prev.stamps?.salary !== stamps.salary,
+    hours: contentChanged || buildChanged || prev.stamps?.hours !== stamps.hours,
+    urgent: contentChanged || buildChanged,
+  }
+}
+
+/** 이번에 이 공고가 참고한 줄 키와 그 줄에 적용된 칸 번호표(다음 실행이 '내 줄의 번호표가 바뀌었나'를 SQL로 비교). */
+export function kindStamp(lineKeys, lineKinds) {
+  const keys = [...new Set(lineKeys.filter(Boolean))].slice(0, 400)
+  const kinds = {}
+  for (const k of keys) if (lineKinds[k]) kinds[k] = `${lineKinds[k].section}:${lineKinds[k].by}`
+  return { line_keys: keys, kinds }
+}
+
+/** AI 칸·복리후생 판정(ai-classify.mjs)이 일할 공고 조건(SQL, 별칭 없음, 값 $n = 복리후생 판정 지문 앞부분). 새 줄이 있거나 복리후생 판정 지문이 다름. 지문 식은 ai-classify의 hash와 같다. */
+export const classifyNeedSql = (param = '$1') => `(jsonb_array_length(coalesce(ocr_check->'detail_fill'->'unclassified', '[]'::jsonb)) > 0
+           or (ocr_check->'benefits_ai'->>'hash') is distinct from md5(${param} || concat_ws(E'\\n', nullif(source_text, ''), nullif(ocr_text, ''))))`
