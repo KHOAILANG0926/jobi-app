@@ -1,3 +1,9 @@
+## 2026-12-10 — 승인 구조 개선 후속: 봇 병합 뒤 지정 SQL 자동 실행이 시작되지 않던 결함 수정 (Claude)
+- 확인 [직접 확인]: 읽기 전용 운영 검증 PR #1493은 대표 Approve 0회로 자동 병합(09:05, 리뷰 0건)됐으나 ops-run-sql push 실행이 생기지 않음 — 봇(GITHUB_TOKEN) 병합은 push 워크플로를 띄우지 못함(migrations-apply·검사 5개를 봇이 명시 호출하는 것과 같은 원인).
+- 변경: 봇 병합기가 지정 SQL을 바꾼 PR 병합 뒤 `ops-run-sql`을 병합 커밋(sha)과 함께 호출(기존 후속 호출 블록, 실패는 dispatch-fail 기록). ops-run-sql은 sha 호출을 push와 같은 자동 실행으로 처리(형식·master 이력 확인 뒤 그 커밋의 새로·바뀐 파일만, 승인 대조 포함), `ops-sql-approval.mjs`는 RUN_SHA 사용.
+- 검증: post-merge-chain(지정 SQL 4경우 추가)·automerge-recovery·bot-required-checks·approval 시험·run-sql-plan.
+- 남은 문제: 병합 뒤 읽기 전용 SQL 1개로 대표 개입 0회 자동 실행 실증, 고치기 SQL 실증은 실제 수정 건 때.
+
 ## 2026-12-10 — 승인 구조 개선: 운영 지정 SQL 병합 즉시 자동 실행 + 승인 범위 고정 (Claude)
 - 요청(대표 12-10): 승인·실행 구조 문제 분석·개선 — 코드와 실제 보호 설정 대조, 승인 범위 고정·자동 확인, 일반 0회·위험 1회·범위 초과 차단·읽기 전용 대표 개입 0회·복수 SQL 일괄.
 - 대조 [직접 확인]: Ruleset 27380260 필수 검사 approval-gate·publication-gate, 기존 브랜치 보호 필수 검사 checks·guard·app-screen, 필수 리뷰 규칙 없음(승인은 approval-gate 한 곳), 저장소 auto-merge 꺼짐(봇 병합). 중복·충돌 없음. 병목 = 운영 지정 SQL: 고치기 SQL은 자동 병합되고 실행은 대표가 파일마다 수동(승인과 실행 내용이 묶이지 않음), 읽기 전용 조회도 대표 수동 실행(12-10 조회 1건 약 1시간 대기), #1491은 PR Approve 1회 + 수동 실행 3회.

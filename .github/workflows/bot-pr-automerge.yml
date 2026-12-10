@@ -240,6 +240,7 @@ jobs:
             fi
             if merge_out=$(gh api -X PUT "repos/$REPO/pulls/$num/merge" -f merge_method=squash -f sha="$sha" -f commit_title="$title (#$num)" 2>&1); then
               echo "::notice::PR #$num github-actions[bot] 병합 성공"
+              merged_sha=$(printf '%s' "$merge_out" | jq -r '.sha // empty' 2>/dev/null) || merged_sha=""
               # 봇(GITHUB_TOKEN) 병합은 PR 본문의 'Closes #N'로 이슈를 닫지 못한다(실측: #1219 병합 뒤 #1218이 열린 채 남음) —
               # 연결된 이슈(Closes·Refs·`작업 그룹: #N`)는 scripts/ci/work-group.mjs after-merge 한 곳이 처리한다(Lee 2026-12-04 「프로세스 통합 및 강제화」):
               #   체크리스트 없는 단순 큐 이슈(ai-task-running)는 예전처럼 닫아 큐가 멈추지 않게 하고,
@@ -258,6 +259,15 @@ jobs:
               # paths는 GitHub 방식으로 읽는다(* = 한 칸, ** = 여러 칸). 목록이 없거나 해석할 수 없는 패턴(?·+·[]·\·!)이면 "해당 없음"으로 넘기지 않고 오류로 기록한다.
               # 호출·읽기 실패는 타이머까지 마친 뒤 이 단계를 실패로 끝낸다(침묵 실패 방지).
               jq -r '.[].filename' files.json > changed.txt
+              # 운영 지정 SQL(Lee 2026-12-10 승인 구조 개선): GITHUB_TOKEN 병합은 ops-run-sql의 push 실행도 시작하지 않는다(PR #1493 실측) —
+              # 병합 커밋을 넘겨 부르면 그 워크플로가 새로·바뀐 파일만 골라 승인 대조 뒤 실행한다. 병합 커밋을 모르거나 호출이 실패하면 오류로 기록.
+              if grep -Eq '^scripts/ops/jobs/[a-z0-9-]+\.sql$' changed.txt; then
+                if [ -n "${merged_sha:-}" ]; then
+                  gh workflow run ops-run-sql.yml --repo "$REPO" --ref master -f sha="$merged_sha" || { echo "::error::PR #$num 병합 뒤 ops-run-sql.yml 시작 실패 — 지정 SQL이 실행되지 않았다"; echo "ops-run-sql(호출 실패)" >> dispatch-fail.txt; }
+                else
+                  echo "::error::PR #$num 병합 커밋을 읽지 못해 ops-run-sql.yml을 부르지 못함"; echo "ops-run-sql(병합 커밋 모름)" >> dispatch-fail.txt
+                fi
+              fi
               for wf in job-rules-apply occupation-r8-apply jobcard-integrity ai-reader-calibration job-ocr-check; do
                 hit=0; bad=""
                 pats=$(awk '/^on:/{o=1;next} o&&/^[^ #]/{o=0} o&&/^  push:/{p=1;next} o&&p&&/^  [a-z_]+:/{p=0} p&&/^    paths:/{q=1;next} p&&q&&/^      - /{sub(/^      - /,"");sub(/[ ]+#.*$/,"");gsub(/[\047"]/,"");if($0!="")print;next} p&&/^    [a-z]/{q=0}' ".github/workflows/$wf.yml" 2>/dev/null) || pats=""
