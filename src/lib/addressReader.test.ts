@@ -183,6 +183,10 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   console.log('addressReader: 근무지 목록(사이트 칸·글 머리·본문 통합, 실제 Muaban 사례표)·본사 제외·상한 초과 기록 통과')
 }
 
+// 2026-12-10 Muaban 71431512(실행 48559603076): 소제목만 있는 "Địa điểm:" 다음 줄("- Nhà phân phối: …")은 주소가 아니다 — 같은 줄에 값이 있는 "- Địa chỉ:" 줄이 근무지
+eq(readAddress('Tuyển NV bán hàng\nĐịa điểm:\n- Nhà phân phối: công ty / đơn vị phân phối\n- Địa chỉ: Làng Giang, Phương Liễu, Quế Võ, Bắc Ninh\n- Tuyến bán hàng: Quế Võ 1 – Quế Võ 3'),
+  'Làng Giang, Phương Liễu, Quế Võ, Bắc Ninh', '71431512 same-line labeled address beats heading next line')
+
 // 2026-12-09 #1421 후속 — 실제 Muaban 원문 사례(Vinamilk 71404059, Coca-Cola 71428592): 머리말 "Làm việc tại" 제거·지역만 줄은 근무지가 아님
 {
   const { readWorkplaces: rwp } = await import('./addressReader.ts')
