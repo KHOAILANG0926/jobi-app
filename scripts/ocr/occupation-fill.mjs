@@ -8,6 +8,7 @@
 import pg from 'pg'
 import { pathToFileURL } from 'node:url'
 import { readOccupationByAi } from './read-occupation-ai.mjs'
+import { asResultWriter } from './ocr-check-write.mjs'
 
 // 같은 글에서 나온 지점별 공고는 지점 주소·연락 줄 때문에 원문(source_text)이 조금씩 달라도 화면 본문(description, 모집 업무)은 같다 —
 // 결과 공유 기준은 제목|본문이다(2026-12-10: 원문 전체 지문만 보던 때 #7545가 같은 글의 #7543·#7544와 다른 코드를 받음). 판정 기록(src_hash)은 그대로 원문 지문.
@@ -34,13 +35,16 @@ export async function fillOne(client, job, read = readOccupationByAi) {
   try { got = await read({ title: job.title, text: job.text }) }
   catch (e) { console.log(`#${job.id} 직업분류 AI 못 부름(${String(e.message).slice(0, 60)}) — 다음 실행에 다시`); return 'error' }
   const record = { src_hash: job.src_hash, at: new Date().toISOString(), result: got.reason, calls: got.calls, tokens_in: got.tokens_in, tokens_out: got.tokens_out }
-  if (got.code && got.evidence) {
-    const payload = { channel: CHANNEL[job.origin] ?? 'admin', job_id: job.id, refresh: true, update_fields: ['occupation_code', 'occupation_evidence'],
-      source_text: job.text, images: job.images, occupation_code: got.code, occupation_evidence: got.evidence }
-    const w = await client.query('select public.ingest_job($1::jsonb) as job_id', [JSON.stringify(payload)])
-    if (Number(w.rows[0]?.job_id) !== Number(job.id)) throw new Error('ingest_job returned wrong id')
-  }
-  await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ merge: { occupation_ai: record } })])
+  // 코드 쓰기와 판정 기록을 한 트랜잭션으로, 후처리 자기 쓰기 표지를 걸고(DB 신호가 이 작업을 다시 부르지 않게)
+  await asResultWriter(client, async () => {
+    if (got.code && got.evidence) {
+      const payload = { channel: CHANNEL[job.origin] ?? 'admin', job_id: job.id, refresh: true, update_fields: ['occupation_code', 'occupation_evidence'],
+        source_text: job.text, images: job.images, occupation_code: got.code, occupation_evidence: got.evidence }
+      const w = await client.query('select public.ingest_job($1::jsonb) as job_id', [JSON.stringify(payload)])
+      if (Number(w.rows[0]?.job_id) !== Number(job.id)) throw new Error('ingest_job returned wrong id')
+    }
+    await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ merge: { occupation_ai: record } })])
+  })
   console.log(`#${job.id} 직업분류 AI: ${got.reason} ${got.code || '-'} (호출 ${got.calls}번·토큰 ${got.tokens_in}/${got.tokens_out})`)
   return got.code && got.evidence ? 'set' : 'none'
 }
@@ -50,7 +54,7 @@ export async function fillOne(client, job, read = readOccupationByAi) {
  *  ② 이번 실행에서 먼저 읽은 결과는 같은 원문 공고가 재사용한다. 오류는 공유하지 않는다. */
 export async function fillOccupations(client, scope, read = readOccupationByAi) {
   const count = { set: 0, none: 0, error: 0 }
-  const stats = { asked: 0, reused: 0 }
+  const stats = { asked: 0, reused: 0, api: 0, tokens_in: 0, tokens_out: 0 }  // asked = 원문 판독 횟수, api = 실제 AI API 호출 수(판독 1번 = 큰 묶음·세부 코드 2번 호출)
   const jobs = await pendingRows(client, scope)
   const shared = new Map()
   const grpOf = (j) => (j.body && j.body.trim() ? j.grp : null)
@@ -78,10 +82,10 @@ export async function fillOccupations(client, scope, read = readOccupationByAi) 
     // 공유 결과의 근거 구절이 이 공고 원문에도 있을 때만 재사용(DB 공개 게이트와 같은 기준) — 아니면 이 공고 원문을 AI가 직접 읽는다.
     const reuse = hit && hasEvidence(job.text, hit.evidence) ? hit : null
     if (reuse) stats.reused++
-    const once = reuse ? async () => reuse : async (x) => { stats.asked++; const got = await read(x); shared.set(job.src_hash, got); if (grp) shared.set(grp, got); return got }
+    const once = reuse ? async () => reuse : async (x) => { stats.asked++; const got = await read(x); stats.api += got.calls ?? 0; stats.tokens_in += got.tokens_in ?? 0; stats.tokens_out += got.tokens_out ?? 0; shared.set(job.src_hash, got); if (grp) shared.set(grp, got); return got }
     count[await fillOne(client, job, once)]++
   }
-  console.log(`직업분류 채우기: 정함 ${count.set} · 분류 불가 ${count.none} · 못 부름 ${count.error} · AI 판독 ${stats.asked}번 · 같은 글 결과 재사용 ${stats.reused}번`)
+  console.log(`직업분류 채우기: 정함 ${count.set} · 분류 불가 ${count.none} · 못 부름 ${count.error} · AI 판독 ${stats.asked}번(API 호출 ${stats.api}번·토큰 ${stats.tokens_in}/${stats.tokens_out}) · 같은 글 결과 재사용 ${stats.reused}번(API 호출 0번)`)
   return count
 }
 
@@ -100,13 +104,13 @@ export async function alignSiblingCodes(client, scope, read = readOccupationByAi
     order by id`)
   const groups = new Map()
   for (const r of rows) groups.set(r.grp, [...(groups.get(r.grp) ?? []), r])
-  const out = { groups: 0, changed: 0, asked: 0, skipped: 0 }
+  const out = { groups: 0, changed: 0, asked: 0, skipped: 0, api: 0, shared: 0 }  // asked = 묶음 판독 횟수, api = 실제 AI API 호출 수, shared = 그 판독 결과를 받은 공고 수
   for (const members of groups.values()) {
     if (new Set(members.map((m) => m.occupation_code)).size < 2) continue
     if (members.every((m) => m.align_tried === m.grp)) continue  // 같은 묶음을 AI가 이미 읽고도 못 정했으면 다시 부르지 않는다(묶음의 본문이 바뀌면 grp가 달라져 다시)
     out.groups++
     let got
-    try { got = await read({ title: members[0].title, text: members[0].body }); out.asked++ }
+    try { got = await read({ title: members[0].title, text: members[0].body }); out.asked++; out.api += got.calls ?? 0 }
     catch (e) { console.log(`직업분류 맞춤: ${members.map((m) => '#' + m.id).join('·')} AI 못 부름(${String(e.message).slice(0, 60)}) — 다음 실행에 다시`); out.skipped++; continue }
     if (!got.code || !got.evidence) {
       console.log(`직업분류 맞춤: ${members.map((m) => '#' + m.id).join('·')} 분류 불가(${got.reason}) — 그대로 둠`); out.skipped++
@@ -118,9 +122,10 @@ export async function alignSiblingCodes(client, scope, read = readOccupationByAi
       if (!hasEvidence(m.text, got.evidence)) { console.log(`직업분류 맞춤: #${m.id} 근거 구절이 이 공고 원문에 없음 — 그대로 둠`); out.skipped++; continue }
       await fillOne(client, m, async () => ({ ...got, calls: 0, tokens_in: 0, tokens_out: 0 }))
       out.changed++
+      out.shared++
     }
   }
-  console.log(`직업분류 맞춤: 갈린 묶음 ${out.groups} · 코드 바꿈 ${out.changed} · AI 판독 ${out.asked}번 · 그대로 둠 ${out.skipped}`)
+  console.log(`직업분류 맞춤: 갈린 묶음 ${out.groups} · 코드 바꿈 ${out.changed} · AI 판독 ${out.asked}번(API 호출 ${out.api}번) · 같은 판독 결과로 고친 공고 ${out.shared}건(API 호출 0번) · 그대로 둠 ${out.skipped}`)
   return out
 }
 

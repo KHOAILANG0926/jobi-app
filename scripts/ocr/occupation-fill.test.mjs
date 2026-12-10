@@ -118,4 +118,21 @@ assert.ok(alignWrites.some((w) => w[0] === 'judg' && w[2] === 'occupation_align'
 readCount = 0
 await alignSiblingCodes(alignClient(split.map((m) => ({ ...m, align_tried: m.grp }))), 'true', async () => { readCount++; return { code: '9401', evidence: 'sơ chế', reason: 'ok' } })
 assert.equal(readCount, 0, '이미 시도한 묶음은 다시 부르지 않음')
+// ⑨ 후처리 자기 쓰기 표지(2026-12-10 운영 03:59:12 — 직업분류 맞춤의 코드 쓰기가 DB 신호로 같은 작업을 다시 부름): 코드 쓰기·판정 기록은 한 트랜잭션 안에서
+//    jobi.result_writer 표지를 건 뒤 하고 끝나면 커밋, 쓰기가 실패하면 되돌린다(표지는 트랜잭션 밖으로 번지지 않음)
+const seq = []
+const txClient = (failDoor) => ({ async query(sql, args) {
+  seq.push(/^begin$|^commit$|^rollback$/.test(sql) ? sql : /set_config\('jobi\.result_writer'/.test(sql) ? 'marker:' + args[0] : /ingest_job/.test(sql) ? 'door' : /job_judgment_write/.test(sql) ? 'judg' : 'other')
+  const door = /ingest_job/.test(sql)
+  if (door && failDoor) throw new Error('door failed')
+  return { rows: door ? [{ job_id: JSON.parse(args[0]).job_id }] : [] }
+} })
+assert.equal(await fillOne(txClient(false), job, async () => ({ code: '52', evidence: 'Bán hàng', reason: 'ok', calls: 2 })), 'set')
+assert.deepEqual(seq, ['begin', 'marker:job-ocr-check', 'door', 'judg', 'commit'])
+seq.length = 0
+await assert.rejects(fillOne(txClient(true), job, async () => ({ code: '52', evidence: 'Bán hàng', reason: 'ok', calls: 2 })), /door failed/)
+assert.deepEqual(seq, ['begin', 'marker:job-ocr-check', 'door', 'rollback'])
+seq.length = 0
+assert.equal(await fillOne(txClient(false), job, async () => { throw new Error('ai down') }), 'error')
+assert.deepEqual(seq, [], 'AI를 못 부르면 쓰기·트랜잭션 없음')
 console.log('occupation-fill: 8 tests passed')

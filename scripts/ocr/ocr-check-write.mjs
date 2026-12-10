@@ -24,3 +24,21 @@ export function imageFetchPermanent(status, url, ownStorageUrl) {
   const own = ownStorageUrl && String(url).startsWith(String(ownStorageUrl))
   return !own && [403, 404, 410].includes(Number(status))
 }
+
+// 후처리(job-ocr-check) 자기 쓰기 표지(2026-12-10): 이 작업이 결과 칸(직업코드·분류)을 쓸 때 DB 신호(job_signal_from_job)가 같은 작업을 다시 부르지 않게,
+// 쓰기와 같은 트랜잭션 안에 표지(jobi.result_writer)를 건다 — 기존 트리거 표지(jobi.logo_lookup_writer·jobi.ingest_*)와 같은 방식.
+// 연결 이름(application_name)은 운영 연결 경로에서 DB까지 오지 않아(2026-12-10 03:59:12 운영 신호 출처 job:result_by_other) 판별에 쓸 수 없었다.
+// 표지는 트랜잭션이 끝나면 사라지므로(set_config 세 번째 인자 true) 같은 연결의 다른 쓰기·다른 작업에 번지지 않는다.
+export const RESULT_WRITER = 'job-ocr-check'
+export async function asResultWriter(client, write) {
+  await client.query('begin')
+  try {
+    await client.query("select set_config('jobi.result_writer', $1, true)", [RESULT_WRITER])
+    const out = await write()
+    await client.query('commit')
+    return out
+  } catch (e) {
+    await client.query('rollback')
+    throw e
+  }
+}

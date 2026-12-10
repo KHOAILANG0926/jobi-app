@@ -1,3 +1,10 @@
+## 2026-12-10 — #1487 병합 뒤 결함 3건 수정: 근무일 AI 오판·결과 쓰기 자기 신호·AI 호출 기록 (Claude)
+- 요청(대표 12-10): 근무일 AI가 급여·우대 줄을 근무일로 넣음(#5595·#5931·#7444), 03:59:12 자기 재실행 신호, 직업분류 AI 호출·재사용 운영 기록.
+- 원인 [직접 확인]: ① 근무일 프롬프트가 급여·우대 조건을 근무일에서 빼라고 말하지 않음 ② 운영 실행 48468312700의 `alignSiblingCodes`→`ingest_job` 쓰기(03:59:12)가 `job:result_by_other` 신호 — 트리거가 application_name만 보는데 운영 연결에서 그 이름이 DB 세션에 닿지 않음 ③ 운영 로그에 시험 출력이 섞여 AI 횟수를 구분 못 함.
+- 변경: `read-workdays-ai.mjs` 프롬프트(급여·일당·우대·복지 등은 근무일 아님), `ocr-check-write.mjs` `asResultWriter`(트랜잭션 표지 `jobi.result_writer`)를 `occupation-fill`·`business-type` 결과 쓰기에 적용, migration 20261210120000(신호 함수가 표지도 봄), job-ocr-check 시험 출력 숨김, AI 호출/재사용 횟수 로그, 원복 SQL 3개(`scripts/ops/jobs/revert-workdays-*-20261210.sql`, 미실행).
+- 검증: tsc, read-workdays-ai·occupation-fill(⑨ 표지)·fill-scope·businessType·run-sql-plan 시험, PGlite job_signal_dispatch·occupation_publication·ocr_inspect_republish, 새 migration(setup→적용 2번→local→production_check), 옛 함수에 새 local 시험 → 실패 재현.
+- 남은 문제: 대표 Approve·병합 뒤 원복 SQL 3개 ops-run-sql 수동 실행, 운영 실행 로그로 신호·호출 수 확인.
+
 ## 2026-12-10 — 공고 처리 구조·기존 4건 정상화 후속: 6개 항목 (Claude)
 - 요청(대표 12-10): PR #1486 이후 검증에서 나온 6개 — ① 보류 공고 반복 검사 ② 검사 대상 선별 ③ 직업분류 일관성 ④ 근무일 판독 누락 ⑤ 업종 반복 확인 ⑥ DB 신호 자기 호출.
 - 원인 [직접 확인]: ① `job-inspect.mjs` 건너뛰기 조건의 `!job.hold`(보류 공고 7건 매 실행 재기록) ② `settledSql`이 통과(ok)·공개를 요구해 ok=false로 저장된 공개 공고·비공개 공고가 매 실행 조회(공개 중이면 `publishDecision`이 내리지 않으므로 ok 무관) ③ #7543~#7545는 12-09 10:10 `occupation-fill`이 지점마다 AI를 따로 부름(로그 `호출 2번`×3, #1482 결과 공유는 15:37 병합) + 공유 키가 원문 전체 지문이라 #7545처럼 원문이 조금 다르면 공유 안 됨 ④ 근무일을 읽는 단계가 Facebook·저장 뒤 경로에 없었음(TopCV 크롤러만 읽음) ⑤ `business-type`은 대상 건수에 '이미 판정한 공고'를 세고 건너뜀(실제 반복 아님) + 오류로 끝난 판정도 영구 완료로 기록 ⑥ 신호 트리거가 occupation_code·category를 입력으로 봄(후처리가 쓴 값이 자기 호출).

@@ -105,7 +105,9 @@ jobs:
       - name: 직업분류 AI 채우기 (2026-12-09 Lee — 직업분류 최종 판정은 AI 한 곳 — 웹·관리자 등 코드 없이 저장된 공고를 같은 AI 모듈로 채움, 이미 있는 코드는 안 바꿈)
         if: ${{ !cancelled() && steps.ready.outputs.ready == '1' }}
         run: |
-          node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/occupation-fill.test.mjs
+          # 시험 출력(가짜 공고 #7·#11…의 'AI 판독 N번' 줄)이 운영 실행 줄과 섞여 운영 호출 수로 읽히지 않게, 시험은 실패할 때만 출력을 보인다(2026-12-10)
+          node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/occupation-fill.test.mjs > "$RUNNER_TEMP/occupation-fill-test.log" 2>&1 || { cat "$RUNNER_TEMP/occupation-fill-test.log"; exit 1; }
+          echo "직업분류 시험 통과(출력 생략) — 아래 줄은 운영 실행"
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/occupation-fill.mjs
       - name: 업종으로 큰 분류 정하기 (2026-11-01 Lee — 업무가 원문에 없으면 업체 이름·매장 검색으로 서비스업 분류)
         if: ${{ !cancelled() && steps.ready.outputs.ready == '1' }}
