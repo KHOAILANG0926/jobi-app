@@ -180,7 +180,7 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   if (over.addresses.length !== 5 || over.overflow.length !== 1 || !over.overflow[0]!.startsWith('60 Trần Phú')) throw new Error('overflow ' + JSON.stringify(over))
   // 나열 표지가 없는 평범한 주소는 쪼개지 않는다(여러 칸 주소·동 이름 나열)
   eq2(rw('Địa chỉ: Phường A, Phường B và Phường C, Hà Nội', [], []).addresses, ['Phường A, Phường B và Phường C, Hà Nội'], 'admin names are one address')
-  console.log('addressReader: 근무지 목록(사이트 칸·글 머리·본문 통합, 실제 Muaban 4건)·본사 제외·상한 초과 기록 통과')
+  console.log('addressReader: 근무지 목록(사이트 칸·글 머리·본문 통합, 실제 Muaban 사례표)·본사 제외·상한 초과 기록 통과')
 }
 
 // 2026-12-09 #1421 후속 — 실제 Muaban 원문 사례(Vinamilk 71404059, Coca-Cola 71428592): 머리말 "Làm việc tại" 제거·지역만 줄은 근무지가 아님
