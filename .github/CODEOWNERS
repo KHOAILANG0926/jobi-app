@@ -68,6 +68,7 @@
 /scripts/check-*.mjs                                        @KHOAILANG0926
 /scripts/*-gate.mjs                                         @KHOAILANG0926
 /scripts/approved-migrations.mjs                            @KHOAILANG0926
+/scripts/ops/run-sql-plan.mjs                               @KHOAILANG0926
 /AGENTS.md                                                  @KHOAILANG0926
 /CLAUDE.md                                                  @KHOAILANG0926
 /.claude/RULES_CORE.md                                      @KHOAILANG0926
