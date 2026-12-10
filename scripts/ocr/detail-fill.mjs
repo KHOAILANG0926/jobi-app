@@ -12,7 +12,8 @@ import { fillSalary } from './salary-fill.mjs'
 import { fillStamps, needsFillSql, contentHashSql, contentHashJs, fillStages, kindStamp } from './fill-scope.mjs'
 import { lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { fillUrgent } from './urgent-fill.mjs'
-import { readWorkTime, readWorkDays } from '../../src/lib/jobDescriptionExtract.ts'
+import { readWorkTime } from '../../src/lib/jobDescriptionExtract.ts'
+import { readWorkDaysByAi } from './read-workdays-ai.mjs'
 import { autoScope, ALL_JOBS } from '../ops/auto-cutoff.mjs'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
 
@@ -29,6 +30,20 @@ const kindRows = await client.query('select line_key, section, decided_by from p
 const LINE_KINDS = Object.fromEntries(kindRows.map((r) => [r.line_key, { section: r.section, by: r.decided_by }]))
 const STAMPS = fillStamps(KIND_RULES, readFileSync(new URL(import.meta.url), 'utf8'))
 let changed = 0, same = 0, failed = 0
+// 근무일 AI 읽기: 같은 원문(지점 형제 공고)은 한 실행 안에서 한 번만 부른다. 열쇠가 없거나 AI 오류면 빈칸 그대로(없음으로 단정하지 않음).
+const daysRead = new Map()
+let daysAsked = 0, daysReused = 0, daysFailed = 0
+async function readWorkDaysOnce(job) {
+  if (!process.env.ANTHROPIC_API_KEY) return null
+  const text = [job.source_text, job.ocr_text].filter((x) => String(x ?? '').trim()).join('\n')
+  if (!text.trim()) return null
+  const key = createHash('md5').update(text).digest('hex')
+  if (daysRead.has(key)) { daysReused++; return daysRead.get(key) }
+  let got = null
+  try { daysAsked++; got = (await readWorkDaysByAi({ text })).work_days || null } catch (e) { daysFailed++; console.log(`#${job.id} 근무일 AI 읽기 못 함: ${String(e?.message ?? '').slice(0, 60)}`) }
+  daysRead.set(key, got)
+  return got
+}
 try {
   const { rows } = await client.query(`
     select j.id, j.origin, j.title, j.company, j.contact_name, j.salary, j.salary_period, j.salary_min, j.salary_max, j.salary_currency, j.salary_negotiable, j.urgent, j.age_requirement, j.gender_requirement, j.education, j.preference, j.num_hires, j.language_requirement, j.required_documents, j.hours, j.work_days, j.shift_type, j.rotating_shifts, j.employer_phone, j.contact_zalo, j.location, j.description, j.source_text, j.images, j.ocr_check->'detail_fill'->>'block' as prev_block, j.ocr_check->'business_type'->>'duty' as duty_line, j.ocr_text as raw_ocr_text, j.ocr_check->'detail_fill' as detail_fill, ${contentHashSql('j')} as content_now,
@@ -66,8 +81,8 @@ try {
         // 교대 수는 교대 유형과 따로 빈칸만(이미 rotating인데 수가 비었을 때도, Codex #628)
         const rotatingNow = (shift ?? job.shift_type) === 'rotating'
         const count = rotatingNow && !job.rotating_shifts && wt.shiftType === 'rotating' && wt.rotatingShifts ? wt.rotatingShifts : null
-        // 근무일(2026-12-10): 원문에 적힌 근무일 표현만, 빈칸일 때만(이미 있는 값·관리자 값은 건드리지 않음). 원문에 없으면 빈칸 그대로.
-        const days = !String(job.work_days ?? '').trim() ? (readWorkDays(job.source_text) ?? readWorkDays(job.ocr_text) ?? null) : null
+        // 근무일(2026-12-10): 등록 입구와 같은 AI 읽기(read-workdays-ai) — 원문 전체의 문맥을 읽고 원문 글자 그대로만 인정, 빈칸일 때만(이미 있는 값·관리자 값은 건드리지 않음). 원문에 없으면 빈칸 그대로.
+        const days = !String(job.work_days ?? '').trim() ? await readWorkDaysOnce(job) : null
         if (hours || shift || count || days) {
           // 판정 칸 쓰기 입구(#1171 B단계 2차) — 정한 값만 넘긴다(교대 수는 위에서 빈칸일 때만 정함)
           await client.query('select public.job_judgment_write($1, $2::jsonb)',
@@ -131,4 +146,5 @@ try {
   await client.end()
 }
 console.log(`보충 완료: 붙임 ${changed} · 그대로 ${same} · 실패 ${failed}`)
+if (daysAsked || daysReused || daysFailed) console.log(`근무일 AI 읽기: 호출 ${daysAsked}번 · 같은 원문 재사용 ${daysReused}번 · 못 읽음 ${daysFailed}번`)
 if (failed) process.exit(2)
