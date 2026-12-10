@@ -14,6 +14,8 @@ import { lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { fillUrgent } from './urgent-fill.mjs'
 import { readWorkTime } from '../../src/lib/jobDescriptionExtract.ts'
 import { readWorkDaysByAi } from './read-workdays-ai.mjs'
+import { aiSalaryReader, readPayTimeOnce } from './read-pay-time-ai.mjs'
+import { readSalary } from '../../src/lib/salaryReader.ts'
 import { autoScope, ALL_JOBS, testJobSql } from '../ops/auto-cutoff.mjs'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
 
@@ -64,7 +66,9 @@ try {
       // 급여 읽는 곳 하나(readSalary, 2026-11-01). 수집 공고(기준 시각 이후)의 급여 칸은 이 함수만 쓰므로 규칙이 바뀌면 다시 읽어 맞춘다.
       // 관리자·Lee 등록 공고는 사람이 쓴 값이라 비어 있을 때만 채운다. 계산·추정 없음.
       const stages = fillStages(job.detail_fill, job.content_now, STAMPS)   // 단계별로 다시 할 이유가 있을 때만(번호표만 바뀐 공고는 상세요강 만들기만)
-      const filled = stages.salary ? await fillSalary(client, job, job.ocr_text, 'refresh') : null   // 급여 확정·저장은 salary-fill 한 곳(R2 #753): 수집 공고는 규칙이 바뀌면 다시 읽고, 사람이 쓴 값은 빈칸만
+      // 급여·근무시간은 AI가 원문 전체를 읽는다(Lee 2026-12-10, read-pay-time-ai — 한 번 불러 두 칸이 나눠 씀, 원문 글자 그대로만 인정). 명확히 식별된 시험 공고는 AI를 부르지 않고 규칙 그대로(대표 2026-12-10).
+      //  AI 오류는 그 공고만 실패(아래 catch)로 두고 칸을 바꾸지 않는다 — 다음 실행에 다시(없음으로 단정하지 않음).
+      const filled = stages.salary ? await fillSalary(client, job, job.ocr_text, 'refresh', job.test_job ? readSalary : aiSalaryReader()) : null   // 급여 확정·저장은 salary-fill 한 곳(R2 #753): 수집 공고는 읽는 기준이 바뀌면 다시 읽고, 사람이 쓴 값은 빈칸만
       if (filled) { console.log(`#${job.id} 급여 칸(원문): ${job.salary || '(빈칸)'} → ${filled.salary}`); job.salary = filled.salary }
       if (stages.urgent && await fillUrgent(client, job)) { console.log(`#${job.id} 급구 표시(원문 "tuyển gấp")`); job.urgent = true }   // 수집 때 판정 못 받은 급구 보완(false→true만, urgent-fill.mjs)
       // 근무시간·교대(#622): 원문에 있으면 빈칸만 채운다(사람이 쓴 값·이미 있는 값은 그대로). 읽는 곳 하나 readWorkTime.
@@ -74,9 +78,12 @@ try {
       if (stages.hours) {
         const fromPost = readWorkTime(job.source_text)
         const both = readWorkTime(job.source_text, job.ocr_text)
-        // 칸마다 원문 먼저(Codex #723: 원문에 교대 종류만 있고 시간이 없으면 시간은 포스터에서).
-        const wt = { hours: fromPost.hours ?? both.hours, shiftType: fromPost.shiftType ?? both.shiftType,
-          rotatingShifts: fromPost.rotatingShifts ?? both.rotatingShifts }
+        // 근무시간·교대는 AI가 읽는다(Lee 2026-12-10, 급여와 같은 한 번의 읽기 — 원문 먼저, 원문에 없는 칸만 포스터 글자). 명확히 식별된 시험 공고만 AI 없이 규칙. AI 오류면 이번엔 칸을 바꾸지 않는다(규칙 값으로 대신 채우지 않음).
+        //  규칙 읽기(both)는 '예전에 이 함수가 써 둔 값인지'를 가리는 데만 쓴다(사람이 쓴 값 보호, 아래 oldMachine).
+        let wt = null
+        if (job.test_job) wt = { hours: fromPost.hours ?? both.hours, shiftType: fromPost.shiftType ?? both.shiftType, rotatingShifts: fromPost.rotatingShifts ?? both.rotatingShifts }
+        else { try { wt = (await readPayTimeOnce(job)).work } catch (e) { console.log(`#${job.id} 근무시간 AI 읽기 못 함: ${String(e?.message ?? '').slice(0, 60)} — 칸 그대로, 다음 실행에 다시`) } }
+        wt ??= {}
         const now = String(job.hours ?? '').trim()
         const oldMachine = now && now === (both.hours ?? '') && now !== (wt.hours ?? now)
         const hours = (!now || oldMachine) && wt.hours ? wt.hours : null

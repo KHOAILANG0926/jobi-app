@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { compareWithOcr } from './ocr-compare.mjs'
 import { ocrCheckUpdateSql, imageFetchPermanent } from './ocr-check-write.mjs'
 import { fillSalary } from './salary-fill.mjs'
+import { aiSalaryReader } from './read-pay-time-ai.mjs'
 import { readImageAI, READER_ID } from './ai-reader.mjs'
 import { afterCutoff } from '../ops/auto-cutoff.mjs'
 import { ocrGate } from './ai-reader-calibration.mjs'
@@ -78,7 +79,11 @@ try {
       // 수집기는 급여를 읽지 않으므로 새 공고는 여기서(포스터 글자까지 본 뒤) 채운다. 이미 값이 있으면 바꾸지 않는다.
       // 기록은 ingest_job 한 입구로만(직접 SQL 금지).
       let checkedJob = job
-      const filled = await fillSalary(client, job, text, 'empty')   // 급여 확정·저장은 salary-fill 한 곳(R2 #753)
+      // 급여는 AI가 원문·포스터 글자를 읽는다(Lee 2026-12-10, read-pay-time-ai — 원문 글자 그대로만 인정). AI를 못 부르면 급여만 건너뛰고(OCR 기록은 그대로) 상세 채우기가 다음에 다시 읽는다.
+      const aiRead = aiSalaryReader()
+      let aiFailed = null
+      const filled = await fillSalary(client, job, text, 'empty', async (src, poster) => { try { return await aiRead(src, poster) } catch (e) { aiFailed = e; return null } })
+      if (aiFailed) console.log(`#${job.id} 급여 AI 읽기 못 함: ${String(aiFailed?.message ?? '').slice(0, 60)} — 칸 그대로, 상세 채우기가 다시 읽음`)
       if (filled) { checkedJob = { ...job, salary: filled.salary }; console.log('급여 칸 채움 #' + job.id + ': ' + filled.salary) }
       const res = compareWithOcr(checkedJob, text)
       const check = { status: res.status, reader: READER_ID, compare_version: 'source-aware-v3', checked_at: new Date().toISOString(), ...(gone ? { unavailable_images: gone } : {}), images_hash: createHash('md5').update(JSON.stringify(job.images)).digest('hex'), mismatches: res.mismatches }
