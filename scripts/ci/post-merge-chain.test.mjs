@@ -245,7 +245,7 @@ export function runSuite(W) {
 
 // ---------- 봇 병합기의 후속 검사 호출 블록(실제 쉘 실행) ----------
 const botRun = (W) => Object.values(W[BOT].jobs).flatMap((j) => j.steps).map((s) => s.run).find((r) => typeof r === 'string' && r.includes('for wf in job-rules-apply'))
-export function runBotBlock(W, files, { yml = (t) => t, ghFail = '' } = {}) {
+export function runBotBlock(W, files, { yml = (t) => t, ghFail = '', mergedSha = 'm1' } = {}) {
   const run = botRun(W); assert.ok(run, '봇 병합기에 후속 검사 호출 블록이 있어야 함')
   assert.ok(/if \[ -s dispatch-fail\.txt \]; then[^\n]*exit 1; fi\s*$/.test(run.trim()), '봇 병합기 맨 끝에서 dispatch-fail.txt를 확인해 실패로 끝내야 함')
   const block = /^( *)jq -r '\.\[\]\.filename' files\.json > changed\.txt\n[\s\S]*?^\1done$/m.exec(run)?.[0]; assert.ok(block, '후속 검사 호출 블록을 찾지 못함')
@@ -253,7 +253,7 @@ export function runBotBlock(W, files, { yml = (t) => t, ghFail = '' } = {}) {
   for (const n of TARGETS) writeFileSync(join(dir, `.github/workflows/${n}.yml`), n === 'jobcard-integrity' ? yml(readFileSync(join(ROOT, `.github/workflows/${n}.yml`), 'utf8')) : readFileSync(join(ROOT, `.github/workflows/${n}.yml`), 'utf8'))
   writeFileSync(join(dir, 'files.json'), JSON.stringify(files.map((filename) => ({ filename })))); writeFileSync(join(dir, 'calls.log'), '')
   writeFileSync(join(dir, 'bin/gh'), `#!/bin/bash\necho "$*" >> "${dir}/calls.log"\n${ghFail ? `[[ "$*" == *${ghFail}* ]] && exit 1\n` : ''}exit 0\n`); chmodSync(join(dir, 'bin/gh'), 0o755)
-  const r = spawnSync('bash', ['-c', `set -euo pipefail\nREPO=r\nnum=7\n: > dispatch-fail.txt\nprintf "7\\n" | while read -r _; do\n if true; then\n${block}\n fi\ndone\nif [ -s dispatch-fail.txt ]; then echo "FAIL: $(sort -u dispatch-fail.txt | tr '\\n' ' ')"; exit 1; fi\necho OK\n`], { cwd: dir, env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: dir }, encoding: 'utf8' })
+  const r = spawnSync('bash', ['-c', `set -euo pipefail\nREPO=r\nnum=7\nmerged_sha=${mergedSha}\n: > dispatch-fail.txt\nprintf "7\\n" | while read -r _; do\n if true; then\n${block}\n fi\ndone\nif [ -s dispatch-fail.txt ]; then echo "FAIL: $(sort -u dispatch-fail.txt | tr '\\n' ' ')"; exit 1; fi\necho OK\n`], { cwd: dir, env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: dir }, encoding: 'utf8' })
   return { status: r.status, out: r.stdout + r.stderr, calls: readFileSync(join(dir, 'calls.log'), 'utf8').split('\n').filter(Boolean).map((l) => /workflow run (\S+)/.exec(l)?.[1]) }
 }
 const pushOf = (body) => () => `name: x\non:\n  push:\n${body}\n`
@@ -278,6 +278,10 @@ export const BOT_CASES = [
   ['? 패턴', ['README.md'], pushOf(paths('src/a?.ts')), 1, /\?/],
   ['+ 패턴', ['README.md'], pushOf(paths('src/a+.ts')), 1, /\+/],
   ['[] 패턴', ['README.md'], pushOf(paths('src/[ab].ts')), 1, /\[/],
+  ['지정 SQL(12-10): 병합 커밋을 넘겨 ops-run-sql 호출(GITHUB_TOKEN 병합은 push 실행을 못 띄움)', ['scripts/ops/jobs/read-a.sql'], null, 0, ['ops-run-sql.yml']],
+  ['지정 SQL: 다른 폴더·이름 형식 밖은 호출 안 함', ['scripts/ops/jobs/sub/a.sql', 'scripts/ops/jobs/A_b.sql', 'scripts/ops/run-sql-plan.mjs'], null, 0, []],
+  ['지정 SQL: 병합 커밋 모름 → 오류 기록', ['scripts/ops/jobs/read-a.sql'], null, 1, /병합 커밋 모름/, { mergedSha: '' }],
+  ['지정 SQL: 호출 실패 → 오류 기록', ['scripts/ops/jobs/read-a.sql'], null, 1, /ops-run-sql\(호출 실패\)/, { ghFail: 'ops-run-sql' }],
   ['paths-ignore(paths 목록 아님)', ['README.md'], pushOf('    branches: [master]\n    paths-ignore:\n      - docs/**'), 1, /paths 목록 없음/],
 ]
 export function runBotCases(W) {
