@@ -48,22 +48,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.sha || github.sha }}
-          fetch-depth: 2
+          ref: ${{ github.sha }}   # 늘 master 사본(신뢰 코드). 받은 sha는 실행 대상을 고르는 데만 쓴다.
+          fetch-depth: 200
       - name: 실행 대상 정하기
         run: |
           if [ -n "$SHA_IN" ]; then
-            # 병합 커밋 호출: 형식·master 이력 확인(아니면 아무것도 실행하지 않음). 저장소 코드는 이 확인 뒤에만 실행한다.
+            # 병합 커밋 호출: 형식·master 이력 확인(아니면 아무것도 실행하지 않음).
             echo "$SHA_IN" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::sha 형식 오류"; exit 1; }
-            [ "$(git rev-parse HEAD)" = "$SHA_IN" ] || { echo "::error::받은 커밋이 sha와 다름"; exit 1; }
-            git fetch -q --depth=200 origin master
-            git merge-base --is-ancestor "$SHA_IN" FETCH_HEAD || { echo "::error::sha가 master 이력(최근 200개)에 없음 — 실행하지 않음"; exit 1; }
-            echo "AUTO=1" >> "$GITHUB_ENV"; echo "RUN_SHA=$SHA_IN" >> "$GITHUB_ENV"
-          elif [ "$EVENT" = "push" ]; then
-            echo "AUTO=1" >> "$GITHUB_ENV"; echo "RUN_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
+            git merge-base --is-ancestor "$SHA_IN" HEAD || { echo "::error::sha가 master 이력(최근 200개)에 없음 — 실행하지 않음"; exit 1; }
+            RUN_SHA=$SHA_IN
+          else
+            RUN_SHA=$GITHUB_SHA
           fi
           if [ "$EVENT" = "push" ] || [ -n "$SHA_IN" ]; then
-            git diff --name-only --diff-filter=AM HEAD^ HEAD -- 'scripts/ops/jobs/*.sql' | grep -E '^scripts/ops/jobs/[a-z0-9-]+\.sql$' > /tmp/files.txt || true
+            echo "AUTO=1" >> "$GITHUB_ENV"; echo "RUN_SHA=$RUN_SHA" >> "$GITHUB_ENV"
+            # 그 커밋에서 새로·바뀐 파일만. 실행 내용은 master 사본이며, 그 뒤 커밋이 내용을 바꿨으면 그 커밋의 실행이 맡는다(여기서는 건너뜀).
+            git diff --name-only --diff-filter=AM "$RUN_SHA^" "$RUN_SHA" -- 'scripts/ops/jobs/*.sql' | grep -E '^scripts/ops/jobs/[a-z0-9-]+\.sql$' | while read -r f; do
+              if [ "$(git rev-parse "$RUN_SHA:$f")" = "$(git rev-parse "HEAD:$f" 2>/dev/null)" ]; then echo "$f"; else echo "::notice::$f 는 뒤 커밋에서 바뀌거나 지워짐 — 여기서는 실행 안 함" >&2; fi
+            done > /tmp/files.txt || true
           else
             echo "$NAME" | grep -Eq '^[a-z0-9-]+$' || { echo "::error::name 형식 오류"; exit 1; }
             test -f "scripts/ops/jobs/$NAME.sql"
