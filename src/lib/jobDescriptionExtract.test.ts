@@ -109,3 +109,17 @@ console.log('jobDescriptionExtract.test.ts: all assertions passed')
   if (age.hours !== '8h - 17h') throw new Error('age not minutes: ' + JSON.stringify(age))
   console.log('readWorkTime (#622) passed')
 }
+
+// 2026-12-10 Jollibee: 원문 "làm 6 ngày/tuần"인데 work_days가 비었던 사례 — 근무일 읽기(원문 그대로, 없으면 빈칸, 면접·급여일은 근무일이 아님)
+{
+  const { readWorkDays } = await import('./jobDescriptionExtract.ts')
+  const jb = '⏰ Ca làm: xoay ca 8h–17h hoặc 14h–23h, làm 6 ngày/tuần.\nThu nhập\n8 - 12 triệu/tháng'
+  if (readWorkDays(jb) !== 'làm 6 ngày/tuần') throw new Error('Jollibee work days: ' + readWorkDays(jb))
+  if (readWorkDays('Làm việc từ Thứ 2 - Thứ 7, nghỉ Chủ nhật') !== 'từ Thứ 2 - Thứ 7') throw new Error('range: ' + readWorkDays('Làm việc từ Thứ 2 - Thứ 7, nghỉ Chủ nhật'))
+  if (readWorkDays('Nghỉ 1 ngày/tuần (không cố định cuối tuần)') !== 'Nghỉ 1 ngày/tuần') throw new Error('off day')
+  if (readWorkDays('Phỏng vấn Thứ 2 - Thứ 6 hàng tuần', 'Trả lương vào thứ 5 - thứ 6') !== undefined) throw new Error('interview/pay days are not work days')
+  if (readWorkDays('Lương 8 triệu, làm việc 8 tiếng/ngày', '') !== undefined) throw new Error('no work days stated → blank (never guessed)')
+  if (readWorkDays('làm 6 ngày/tuần', 'Làm 6 ngày/tuần') !== 'làm 6 ngày/tuần') throw new Error('dedupe verbatim')
+  if (readWorkDays('làm 9 ngày/tuần') !== undefined) throw new Error('out of range')
+  console.log('jobDescriptionExtract.test.ts: work days passed')
+}

@@ -12,7 +12,7 @@ import { fillSalary } from './salary-fill.mjs'
 import { fillStamps, needsFillSql, contentHashSql, contentHashJs, fillStages, kindStamp } from './fill-scope.mjs'
 import { lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { fillUrgent } from './urgent-fill.mjs'
-import { readWorkTime } from '../../src/lib/jobDescriptionExtract.ts'
+import { readWorkTime, readWorkDays } from '../../src/lib/jobDescriptionExtract.ts'
 import { autoScope, ALL_JOBS } from '../ops/auto-cutoff.mjs'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
 
@@ -66,12 +66,15 @@ try {
         // 교대 수는 교대 유형과 따로 빈칸만(이미 rotating인데 수가 비었을 때도, Codex #628)
         const rotatingNow = (shift ?? job.shift_type) === 'rotating'
         const count = rotatingNow && !job.rotating_shifts && wt.shiftType === 'rotating' && wt.rotatingShifts ? wt.rotatingShifts : null
-        if (hours || shift || count) {
+        // 근무일(2026-12-10): 원문에 적힌 근무일 표현만, 빈칸일 때만(이미 있는 값·관리자 값은 건드리지 않음). 원문에 없으면 빈칸 그대로.
+        const days = !String(job.work_days ?? '').trim() ? (readWorkDays(job.source_text) ?? readWorkDays(job.ocr_text) ?? null) : null
+        if (hours || shift || count || days) {
           // 판정 칸 쓰기 입구(#1171 B단계 2차) — 정한 값만 넘긴다(교대 수는 위에서 빈칸일 때만 정함)
           await client.query('select public.job_judgment_write($1, $2::jsonb)',
-            [job.id, JSON.stringify({ ...(hours ? { hours } : {}), ...(shift ? { shift_type: shift } : {}), ...(count ? { rotating_shifts: Number(count) } : {}) })])
-          console.log(`#${job.id} 근무시간·교대(원문): ${hours ?? '-'} / ${shift ?? '-'} / ${count ?? '-'}`)
+            [job.id, JSON.stringify({ ...(hours ? { hours } : {}), ...(shift ? { shift_type: shift } : {}), ...(count ? { rotating_shifts: Number(count) } : {}), ...(days ? { work_days: days } : {}) })])
+          console.log(`#${job.id} 근무시간·교대·근무일(원문): ${hours ?? '-'} / ${shift ?? '-'} / ${count ?? '-'} / ${days ?? '-'}`)
           if (hours) job.hours = hours
+          if (days) job.work_days = days
         }
       }
       const current = String(job.description ?? '')

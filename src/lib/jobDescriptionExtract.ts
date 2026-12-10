@@ -265,3 +265,25 @@ export function readWorkTime(...texts: (string | null | undefined)[]): { shiftTy
   }
   return out
 }
+
+/**
+ * 근무일 읽기(2026-12-10, Jollibee 원문 "làm 6 ngày/tuần"인데 work_days가 비었던 사례 — 읽는 단계가 없었음: 크롤러는 TopCV만 근무일을 읽고, 저장 뒤 상세요강 보충(detail-fill)은 근무시간만 채웠다).
+ * 원문(source_text·포스터 글자)에 적힌 근무일 표현만 원문 그대로 모은다(중복 제거, 등장 순서). 없으면 빈칸 — 요일 수·휴무를 추측하지 않는다.
+ *  ① 주당 일수: "làm 6 ngày/tuần", "nghỉ 1 ngày/tuần" (1~7)   ② 요일 범위: "Thứ 2 - Thứ 7", "từ Thứ Hai đến Thứ Sáu" (면접·급여일 줄은 근무일이 아니므로 제외)
+ * 쓰는 곳: scripts/ocr/detail-fill.mjs 근무시간 단계(빈칸일 때만). 같은 칸을 읽는 TopCV 크롤러 거울(crawler/job_quality.py)은 그대로 둔다.
+ */
+const WD_DAY = '(?:thứ\\s*(?:[2-7]|hai|ba|tư|năm|sáu|bảy)|chủ\\s*nhật)'
+const WORK_DAYS_RE = new RegExp(
+  `(?<![\\p{L}\\d])(?:(?:làm(?:\\s+việc)?|nghỉ)\\s+(?:từ\\s+)?[1-7]\\s*ngày\\s*/\\s*tuần|(?:từ\\s+)?${WD_DAY}\\s*(?:đến|-|–|—)\\s*${WD_DAY})(?![\\p{L}\\d])`, 'giu')
+const NOT_WORK_DAY_LINE = /phỏng\s+vấn|trả\s+lương|nhận\s+lương|hạn\s+nộp|nộp\s+hồ\s+sơ|ứng\s+tuyển/i
+export function readWorkDays(...texts: (string | null | undefined)[]): string | undefined {
+  const found: string[] = []
+  for (const line of texts.filter(Boolean).join('\n').split(/\r?\n/)) {
+    if (NOT_WORK_DAY_LINE.test(line)) continue
+    for (const m of line.matchAll(WORK_DAYS_RE)) {
+      const v = m[0].replace(/\s+/g, ' ').trim()
+      if (!found.some((f) => f.toLowerCase() === v.toLowerCase())) found.push(v)
+    }
+  }
+  return found.length ? found.join(', ') : undefined
+}

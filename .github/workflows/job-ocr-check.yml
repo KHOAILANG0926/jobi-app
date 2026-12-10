@@ -65,6 +65,7 @@ jobs:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
+      PGAPPNAME: job-ocr-check   # 이 작업이 쓰는 DB 연결 이름 — DB 신호(job_signal_from_job)가 후처리 결과 칸(직업코드·분류) 변경으로 이 작업을 다시 부르지 않게 알아보는 표지(2026-12-10)
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AUTO_ALL_JOBS: ${{ inputs.all_jobs && '1' || '' }}
       INSPECT_FULL: ${{ (github.event_name == 'push' || inputs.all_jobs) && '1' || '' }}   # 검사표 전체 재검사·대상 밖 읽기 전용 검사(규칙 변경 실행) — 평소 새 공고 실행은 정리 안 된 공고만
@@ -85,7 +86,7 @@ jobs:
         id: ready
         run: |
           # 2026-12-09: psql 설치(apt-get update+install, 평균 11초) 대신 앞 단계에서 이미 설치한 pg로 같은 질문 한 줄만 한다.
-          n=$(node -e "const pg=require('pg');(async()=>{const c=new pg.Client({connectionString:process.env.SUPABASE_DB_URL});await c.connect();const r=await c.query(\"select count(*)::int as n from information_schema.columns where table_name='local_jobs' and column_name='ocr_check'\");console.log(r.rows[0].n);await c.end()})().catch((e)=>{console.error(e.message);process.exit(1)})")
+          n=$(node -e "const pg=require('pg');(async()=>{const c=new pg.Client({connectionString:process.env.SUPABASE_DB_URL});await c.connect();const r=await c.query(\"select count(*)::int as n from information_schema.columns where table_name='local_jobs' and column_name='ocr_check'\");console.log(r.rows[0].n);try{const q=await c.query(\"select workflow,requested_at,sent_at,last_source from public.job_signal_queue where workflow='job-ocr-check.yml'\");console.error('신호 대기표: '+JSON.stringify(q.rows[0]))}catch(e){}await c.end()})().catch((e)=>{console.error(e.message);process.exit(1)})")
           echo "ready=$n" >> "$GITHUB_OUTPUT"
       - name: 판독자 교정 시험 (실패하면 판정하지 않음, 결정 0004)
         if: steps.ready.outputs.ready == '1'

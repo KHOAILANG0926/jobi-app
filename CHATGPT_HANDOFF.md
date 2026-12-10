@@ -1,6 +1,7 @@
 # HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
 ## 현재 작업
 - 12-09(Claude): 공고 처리 구조 정상화 PR — 상세요강 보충·AI 칸 판정·검사표가 '바뀐 공고만' 고르고(`scripts/ocr/fill-scope.mjs`·`inspect-scope.mjs`), 기존 공고 전체를 읽던 대상 밖 읽기 전용 검사는 규칙 변경·하루 안전망에서만, `job-ocr-check.yml`의 중복 `workflow_run` 트리거·psql 설치 제거(DB 신호가 후처리 시작). 상세는 WORK_LOG 최상단.
+- 12-10(Claude): 구조 정상화 후속 6항목 PR — 보류 공고 반복 검사·검사 대상 선별(`inspect-scope.mjs`)·직업분류 공유 키(제목|본문)·갈린 형제 맞춤·근무일 읽기(`readWorkDays`)·업종 오류 재시도·DB 신호 자기 호출 제거(migration 2건, 승인 뒤 적용). 병합 뒤 운영 로그로 실측 비교.
 - 크롤링 후보 공고 전체 삭제(대표 결정 12-06, 한 번만): research_artifacts의 location-hold(전부)·crawl-source 줄 삭제 migration `20261206120000_purge_crawl_candidates`, 같은 열쇠의 crawl-dedup 줄(출처·원문 주소·지점·원문 해시·원래 상태)만 남김(수집기는 읽지 않음, 규정 그대로). 순서 = 승인 기록 PR #1422 → 삭제 PR → 자동 적용. 삭제 전 건수 = `ops-run-sql.yml` name=read-crawl-candidate-counts(대표 실행), 전후 = migration NOTICE·운영 점검. LF 실증은 완료 조건에서 뺌.
 - 2단계 주소 판독·위치 검색(Lee 12-06, #1421 병합): 주소 = '여기로 오라'고 한 곳(근무지 이름표 줄 → 면접 장소, 본사·연락처 줄 제외, 같은 곳이면 빠진 정보 없는 줄), Google 검색어 ① 회사+주소 → ② 찾아갈 곳 이름(Kho Maersk→Maersk) → ③ 회사 약칭(매장당 최대 3번, 판정 pickCompanyPlace 하나), 못 찾음은 원문(+포스터) 1회 재판독·새 근거일 때만 1회 재검색 뒤 제외(rejected, 원문·실패 단계·지도 후보 기록), 기술 장애 상한(한도 14일·그 밖 3번·등록 오류 3번). 규정 문서(CLAUDE/AGENTS/RULES_CORE) 같은 PR.
 - #1171 블록화(12블록·4계층): 규격서 `docs/architecture/blocks.md` 등록, 지도 타입 역방향 의존 제거(`src/types/homeMap.ts`), 한국 상세 지도를 한국 영역(`koreaJobFormat.koreaMapView`)으로 분리(예전엔 베트남 전용 함수가 한국 좌표를 항상 버려 좌표 있는 공고 상세에서 오류 가능).

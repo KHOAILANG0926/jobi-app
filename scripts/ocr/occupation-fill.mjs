@@ -9,6 +9,10 @@ import pg from 'pg'
 import { pathToFileURL } from 'node:url'
 import { readOccupationByAi } from './read-occupation-ai.mjs'
 
+// 같은 글에서 나온 지점별 공고는 지점 주소·연락 줄 때문에 원문(source_text)이 조금씩 달라도 화면 본문(description, 모집 업무)은 같다 —
+// 결과 공유 기준은 제목|본문이다(2026-12-10: 원문 전체 지문만 보던 때 #7545가 같은 글의 #7543·#7544와 다른 코드를 받음). 판정 기록(src_hash)은 그대로 원문 지문.
+const GRP_SQL = `md5(coalesce(title, '') || '|' || coalesce(description, ''))`
+const hasEvidence = (text, evidence) => !!evidence && String(text).toLowerCase().includes(String(evidence).toLowerCase())
 const CHANNEL = { crawler: 'crawler_other', employer: 'employer' }  // 그 밖(관리자 등)은 admin
 
 /** 대상 공고(코드 없음) 조회 — scope는 자동 처리 범위 SQL 조건 한 줄(auto-cutoff.autoScope). */
@@ -16,6 +20,7 @@ export async function pendingRows(client, scope) {
   const { rows } = await client.query(`
     select id, origin, title, coalesce(nullif(source_text, ''), description, '') as text, images,
            md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) as src_hash,
+           ${GRP_SQL} as grp, coalesce(description, '') as body,
            ocr_check->'occupation_ai'->>'src_hash' as tried
     from public.local_jobs
     where occupation_code is null and not admin_hidden and ${scope}
@@ -45,26 +50,70 @@ export async function fillOne(client, job, read = readOccupationByAi) {
  *  ② 이번 실행에서 먼저 읽은 결과는 같은 원문 공고가 재사용한다. 오류는 공유하지 않는다. */
 export async function fillOccupations(client, scope, read = readOccupationByAi) {
   const count = { set: 0, none: 0, error: 0 }
+  const stats = { asked: 0, reused: 0 }
   const jobs = await pendingRows(client, scope)
   const shared = new Map()
+  const grpOf = (j) => (j.body && j.body.trim() ? j.grp : j.src_hash)
   if (jobs.length) {
     const { rows } = await client.query(`
-      select distinct on (h) md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) as h, occupation_code, occupation_evidence
+      select distinct on (h) ${GRP_SQL} as h, occupation_code, occupation_evidence
       from public.local_jobs
       where occupation_code is not null and occupation_evidence is not null
-        and ocr_check->'occupation_ai'->>'result' = 'ok'
-        and ocr_check->'occupation_ai'->>'src_hash' = md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, ''))
-        and md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) = any($1::text[])
-      order by h, id`, [[...new Set(jobs.map((j) => j.src_hash))]])
+        and ocr_check->'occupation_ai'->>'result' = 'ok' and coalesce(description, '') <> ''
+        and ${GRP_SQL} = any($1::text[])
+      order by h, id`, [[...new Set(jobs.map(grpOf))]])
     for (const r of rows) if (r.occupation_code && r.occupation_evidence) shared.set(r.h, { code: r.occupation_code, evidence: r.occupation_evidence, reason: 'shared', calls: 0, tokens_in: 0, tokens_out: 0 })
   }
   for (const job of jobs) {
-    const reuse = shared.get(job.src_hash)
-    const once = reuse ? async () => reuse : async (x) => { const got = await read(x); shared.set(job.src_hash, got); return got }
+    const key = grpOf(job)
+    const hit = shared.get(key)
+    // 공유 결과의 근거 구절이 이 공고 원문에도 있을 때만 재사용(DB 공개 게이트와 같은 기준) — 아니면 이 공고 원문을 AI가 직접 읽는다.
+    const reuse = hit && hasEvidence(job.text, hit.evidence) ? hit : null
+    if (reuse) stats.reused++
+    const once = reuse ? async () => reuse : async (x) => { stats.asked++; const got = await read(x); shared.set(key, got); return got }
     count[await fillOne(client, job, once)]++
   }
-  console.log(`직업분류 채우기: 정함 ${count.set} · 분류 불가 ${count.none} · 못 부름 ${count.error}`)
+  console.log(`직업분류 채우기: 정함 ${count.set} · 분류 불가 ${count.none} · 못 부름 ${count.error} · AI 판독 ${stats.asked}번 · 같은 글 결과 재사용 ${stats.reused}번`)
   return count
+}
+
+/** 같은 글의 지점별 공고가 서로 다른 AI 코드를 가진 경우(결과 공유가 생기기 전에 각각 읽은 공고)의 맞춤 — 기존 재처리 경로(이 단계) 안에서 한다.
+ *  대상: 같은 제목|본문 묶음 안에서 AI가 정한 코드(occupation_ai 기록 있음)가 둘 이상으로 갈린 묶음만. 사람·관리자가 정한 코드(AI 기록 없음)는 건드리지 않는다.
+ *  묶음마다 화면 본문(지점 주소가 섞이지 않은 모집 업무)을 AI가 한 번만 읽어 그 결과를 다른 코드를 가진 지점에 같은 입구(ingest_job)로 쓴다 — 어느 코드가 맞는지는 원문 판독이 정하며 우리가 고르지 않는다.
+ *  AI를 못 부르거나 분류 불가·근거 구절이 지점 원문에 없으면 그 묶음은 그대로 두고 다음 실행에 다시. */
+export async function alignSiblingCodes(client, scope, read = readOccupationByAi) {
+  const { rows } = await client.query(`
+    select id, origin, title, coalesce(nullif(source_text, ''), description, '') as text, coalesce(description, '') as body, images, occupation_code,
+           ${GRP_SQL} as grp, md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) as src_hash,
+           ocr_check->'occupation_align'->>'grp' as align_tried
+    from public.local_jobs
+    where origin = 'crawler' and not admin_hidden and ${scope} and occupation_code is not null
+      and ocr_check->'occupation_ai'->>'result' = 'ok' and coalesce(description, '') <> ''
+    order by id`)
+  const groups = new Map()
+  for (const r of rows) groups.set(r.grp, [...(groups.get(r.grp) ?? []), r])
+  const out = { groups: 0, changed: 0, asked: 0, skipped: 0 }
+  for (const members of groups.values()) {
+    if (new Set(members.map((m) => m.occupation_code)).size < 2) continue
+    if (members.every((m) => m.align_tried === m.grp)) continue  // 같은 묶음을 AI가 이미 읽고도 못 정했으면 다시 부르지 않는다(묶음의 본문이 바뀌면 grp가 달라져 다시)
+    out.groups++
+    let got
+    try { got = await read({ title: members[0].title, text: members[0].body }); out.asked++ }
+    catch (e) { console.log(`직업분류 맞춤: ${members.map((m) => '#' + m.id).join('·')} AI 못 부름(${String(e.message).slice(0, 60)}) — 다음 실행에 다시`); out.skipped++; continue }
+    if (!got.code || !got.evidence) {
+      console.log(`직업분류 맞춤: ${members.map((m) => '#' + m.id).join('·')} 분류 불가(${got.reason}) — 그대로 둠`); out.skipped++
+      for (const m of members) await client.query('select public.job_judgment_write($1, $2::jsonb)', [m.id, JSON.stringify({ merge: { occupation_align: { grp: m.grp, at: new Date().toISOString(), result: got.reason } } })])
+      continue
+    }
+    for (const m of members) {
+      if (m.occupation_code === got.code) continue
+      if (!hasEvidence(m.text, got.evidence)) { console.log(`직업분류 맞춤: #${m.id} 근거 구절이 이 공고 원문에 없음 — 그대로 둠`); out.skipped++; continue }
+      await fillOne(client, m, async () => ({ ...got, calls: 0, tokens_in: 0, tokens_out: 0 }))
+      out.changed++
+    }
+  }
+  console.log(`직업분류 맞춤: 갈린 묶음 ${out.groups} · 코드 바꿈 ${out.changed} · AI 판독 ${out.asked}번 · 그대로 둠 ${out.skipped}`)
+  return out
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -73,5 +122,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { autoScope } = await import('../ops/auto-cutoff.mjs')
   const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
   await client.connect()
-  try { await fillOccupations(client, autoScope()) } finally { await client.end() }
+  try { await fillOccupations(client, autoScope()); await alignSiblingCodes(client, autoScope()) } finally { await client.end() }
 }
