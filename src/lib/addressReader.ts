@@ -79,7 +79,10 @@ function unlabeledLine(text: string, allowArea = false): string {
 function readFirstAddress(sourceText: string): string {
   const text = postBody(String(sourceText ?? '').normalize('NFC')) // 댓글(다른 사람 글)은 읽지 않는다(#560)
   // 본사·연락처 줄(NOT_VISIT)은 찾아갈 곳이 아니다 — 그 줄을 건너뛴 첫 근무지 이름표 줄
-  const labeled = [...text.matchAll(new RegExp(LABELED.source, 'gimu'))].find((m) => !NOT_VISIT.test(m[0])) ?? null
+  // 값이 같은 줄에 있는 이름표 줄이 먼저다 — 소제목만 있는 "Địa điểm:" 줄은 다음 줄을 값으로 읽는데(나열 줄 "- 4 cửa hàng tại: …", 71404352),
+  // 그 아래에 "- Địa chỉ: Làng Giang, …"처럼 값이 같은 줄에 있는 이름표 줄이 따로 있으면 다음 줄("- Nhà phân phối: công ty / đơn vị phân phối")은 주소가 아니다(2026-12-10 Muaban 71431512).
+  const visits = [...text.matchAll(new RegExp(LABELED.source, 'gimu'))].filter((m) => !NOT_VISIT.test(m[0]))
+  const labeled = visits.find((m) => !m[0].includes('\n')) ?? visits[0] ?? null
   if (labeled) {
     // "Địa chỉ: Nhà hàng Seoseo Galbi" + 다음 줄 "213 Ngọc Hân Công Chúa, …": 값에 번지가 없고 다음 줄이 번지로 시작하면 그 줄이 주소(#560)
     const value = trimDots(labeled[1].trim())

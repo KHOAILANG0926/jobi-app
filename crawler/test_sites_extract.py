@@ -90,6 +90,33 @@ assert x.selected("") == list(x.DEFAULT_ORDER) and x.selected(" 17,4") == [17, 4
 assert sum(x.BUDGET.values()) == x.TOTAL_DETAILS == 20
 assert isinstance(x.installed_chromium(), str)
 assert x.payload("https://example.com/x-123456") == 1  # 모르는 주소는 열지 않음
+# Muaban 단건 payload(2026-12-10): 세션 읽기(run_muaban_session)를 그 1건에만 — 세션 없음·공고 주소 아님은 열지 않음, 결과 1건만 보관 결과로
+import io, contextlib, json as _json, os as _os, tempfile as _tf
+_env = _os.environ.pop("MUABAN_SESSION", None)
+assert x.payload("https://muaban.net/viec-lam/nhan-vien-kho-id71431287") == 1  # 세션 없음 → 번호 못 풂, 열지 않음
+_os.environ["MUABAN_SESSION"] = "cookie=1"
+_orig_init, _orig_run = x.session_init_script, x.run_muaban_session
+x.session_init_script = lambda raw: "init" if raw else ""
+assert x.payload("https://muaban.net/viec-lam/khong-co-id") == 1  # 공고 주소(-id숫자) 아님
+_called = []
+def _fake_run(budget, init, urls=None):
+    _called.append((budget, init, urls))
+    x.COLLECTED.append({"route": "ingest", "reason": "", "job": {"title": "NV kho", "employer_phone": "0912345678", "source_url": "https://muaban.net/a-id1", "source_text": "Liên hệ: 0912345678"}})
+    return [("   · [3] NV kho | 회사 A", True)]
+x.run_muaban_session = _fake_run
+_out = _tf.mktemp(suffix=".json"); _os.environ["PAYLOAD_OUT"] = _out
+_buf = io.StringIO()
+with contextlib.redirect_stdout(_buf):
+    assert x.payload("https://muaban.net/viec-lam/nhan-vien-kho-id71431287") == 0
+assert _called == [(1, "init", ["https://muaban.net/viec-lam/nhan-vien-kho-id71431287"])], _called
+assert _json.load(open(_out))["title"] == "NV kho"  # 공고 1건(객체) — 저장 잡이 그 1건만 저장
+assert "0912345678" not in _buf.getvalue() and "…678" in _buf.getvalue() and "muaban.net/a-id1" not in _buf.getvalue(), _buf.getvalue()  # 번호 끝 3자리·원본 주소 안 찍음
+x.session_init_script, x.run_muaban_session = _orig_init, _orig_run
+x.COLLECTED.clear(); _os.environ.pop("PAYLOAD_OUT"); _os.remove(_out)
+if _env is None:
+    _os.environ.pop("MUABAN_SESSION")
+else:
+    _os.environ["MUABAN_SESSION"] = _env
 # 원문 대조 재추출(#872 기존 39건): 지정 주소만 같은 읽기 함수로 다시 읽고 원문·구조 자료·추출값을 남김. 모르는 주소는 열지 않음
 _get = v.get
 v.get = lambda u: (200, HOME if u.endswith(".vn/") else PAGE)
