@@ -193,11 +193,20 @@ export function checkerWeakening(files, checkerPaths) {
   }
   return out
 }
-// ⑭ 판정 정책 데이터(대표 2026-12-10 "실제 판정 정책 변경은 승인 없이 병합 차단"): 공고 기준 값의 단일 원천(job-criteria.json)·정책 판정 규칙(job-posting-rules.json).
-//    기존 값(줄)을 바꾸거나 지우는 것·파일 삭제/이름 바꿈·내용 미확인 = 정책 변경 → 대표 승인. 새 줄만 더하는 것(사례·낱말 추가)은 기존 '판정 오류 고치기'라 자동.
+// ⑭ 판정 정책 데이터(대표 2026-12-10 "실제 판정 정책 변경은 승인 없이 병합 차단", 같은 날 정정 "새 낱말·조건을 더해도 추출·제외·등록 기준이 달라지면 승인"):
+//    공고 기준 값의 단일 원천(job-criteria.json)·정책 판정 규칙(job-posting-rules.json)의 값 줄은 더하기·바꾸기·지우기 모두 기준 변경 → 대표 승인.
+//    자동은 설명 글("note") 줄만 바뀐 경우뿐. 파일 삭제/이름 바꿈·내용 미확인은 판정할 수 없으므로 대표 승인(자동 승인하지 않음).
 //    판정 코드의 정책 변경은 기존 장치가 막는다: 판정 코드(guarded)는 회귀 시험 변경 없이 못 고치고, 정답 시험의 변경 전 사본이 새 코드에서 실패하면
 //    규정 근거 없이는 checks가 막는다(check-repository-policy, 통제 구조 보완 ②). AI 지시문(프롬프트)은 판정 정책 데이터가 아니다 — 일반 수정.
 export const POLICY_DATA = ['policy/job-criteria.json', 'policy/job-posting-rules.json']
+const POLICY_NOTE_LINE = /^\s*"note"\s*:\s*".*",?\s*$/
+export function policyDataChanged(files) {
+  return files.filter((f) => typeof f === 'object' && (POLICY_DATA.includes(f.filename) || POLICY_DATA.includes(f.previous_filename))).filter((f) => {
+    if (f.status !== 'modified' || f.previous_filename || typeof f.patch !== 'string') return true
+    const changed = f.patch.split('\n').filter((l) => /^[+-]/.test(l) && !/^(?:\+\+\+|---)/.test(l)).map((l) => l.slice(1))
+    return !changed.length || changed.some((l) => !POLICY_NOTE_LINE.test(l))
+  }).map((f) => f.filename)
+}
 export const APP_DESIGN = (path) => /^src\/app\/.+\.(?:tsx|css)$/.test(path) && !/\.test\.[a-z]+$/.test(path)
 // ⑥ 위험도 판단 불가(S4, Lee 2026-11-15 "위험도를 명확히 판단할 수 없는 변경은 자동 보류"): 위 ①~⑤에 걸리지 않으면서
 //    아래 '일반으로 확인된 곳'에도 없는 파일은 고위험으로 올려 Lee 승인 대상으로 둔다(새 최상위 폴더·배포/빌드 설정·서버 접속 파일 등).
@@ -403,11 +412,17 @@ export function secretScope(text) {
   }
   return JSON.stringify(Object.keys(scope).sort().map((k) => [k, [...scope[k]].sort()]))
 }
-// 비밀값 말고 다른 고권한(환경 열쇠·쓰기 권한·pull_request_target·secrets: inherit·자체 실행기)은 범위가 같아도 실행 명령 변경을 대표 승인으로 둔다.
+// 비밀값 말고 다른 고권한(환경 열쇠·쓰기 권한·pull_request_target·secrets: inherit·자체 실행기)은 어떤 수정이든 대표 승인으로 둔다.
 export function workflowPrivilegedBeyondSecrets(text) {
   const t = stripComments(text)
   return /\bpull_request_target\b/.test(t) || /^\s*environment\s*:/m.test(t) || /^\s*permissions\s*:\s*write-all\b/m.test(t) || /^\s*[A-Za-z-]+\s*:\s*write\b/m.test(t)
     || /\bsecrets\s*:\s*inherit\b/.test(t) || /self-hosted/.test(t)
+}
+// 단순 비밀키 참조 줄 = 단계 env의 'NAME: ${{ secrets.X }}' 한 줄(값이 비밀키 하나뿐). 이 줄을 뺀 나머지(실행 명령·인자·조건·순서)가 그대로여야
+// '기존 비밀키의 단순 재참조'다(대표 2026-12-10 정정: 같은 비밀키·같은 단계라도 실행 명령의 의미가 바뀌면 대표 승인).
+const SIMPLE_SECRET_REF = /^\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*['"]?\$\{\{\s*secrets\.[A-Za-z0-9_]+\s*\}\}['"]?\s*$/
+export function withoutSimpleSecretRefs(text) {
+  return stripComments(text).split('\n').filter((l) => l.trim() && !SIMPLE_SECRET_REF.test(l)).map((l) => l.replace(/\s+$/, '')).join('\n')
 }
 // 필수 검사 구성: 이 이름의 검사(잡 id·잡 name)를 정의하는 워크플로는 이름과 상관없이 실제 정의로 판정한다(병합 조건·승인 게이트 구성 — 바꾸면 Lee 승인).
 export const REQUIRED_CHECK_NAMES = ['checks', 'app-screen', 'guard', 'publication-gate', 'migration-postgres', 'approval-gate', 'browser', 'crawl-install', 'sync', 'token-drill', 'publish-checks']
@@ -434,9 +449,11 @@ export function workflowGeneralChange(f, wf) {
   if (changed.some((l) => UNTRUSTED_EXPR.test(l) || BOUNDARY_LINE.test(l))) return 'manual'
   if (typeof wf?.base !== 'string' || typeof wf?.head !== 'string') return changed.some((l) => SECRET_LINE.test(l)) ? 'manual' : 'unknown'
   if (workflowBoundary(wf.base) !== workflowBoundary(wf.head)) return 'manual'
-  // ⑭ 기존 실행 단계가 같은 비밀키를 받는 수정(범위 같음)은 자동, 비밀키 접근 범위가 넓어지면(새 비밀키·다른 단계/잡·워크플로 단위) 대표 승인.
+  // ⑭ 비밀키 접근 범위가 넓어지면(새 비밀키·다른 단계/잡·워크플로 단위) 대표 승인. 비밀키를 받는 워크플로(고권한)는 실행 명령·인자 변경이면 대표 승인이고,
+  //    자동은 같은 단계가 이미 받던 비밀키를 단순 참조 줄로 다시 받는 것(그 밖의 줄은 그대로)뿐이다.
   if (secretScope(wf.base) !== secretScope(wf.head)) return 'manual'
   if (workflowPrivilegedBeyondSecrets(wf.base) || workflowPrivilegedBeyondSecrets(wf.head)) return 'manual'
+  if ((workflowPrivileged(wf.base) || workflowPrivileged(wf.head)) && withoutSimpleSecretRefs(wf.base) !== withoutSimpleSecretRefs(wf.head)) return 'manual'
   if (workflowDefinesRequiredCheck(wf.base) || workflowDefinesRequiredCheck(wf.head)) return 'manual'
   return 'safe'
 }
@@ -513,7 +530,7 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
   const checkers = checkerPaths ?? checkersFromDisk()
   const checkerChanged = checkers ? checkerWeakening(files, checkers) : checkerWeakening(files, names.filter((n) => /^scripts\/.+\.mjs$/.test(n) && !GATE_CODE(n)))
   const opsWrites = opsSqlWrites(files)
-  const policyChanged = checkerWeakening(files, POLICY_DATA)
+  const policyChanged = policyDataChanged(files)
   const secretWiden = files.filter((f) => typeof f === 'object' && typeof wfContents[f.filename]?.base === 'string' && typeof wfContents[f.filename]?.head === 'string'
     && secretScope(wfContents[f.filename].base) !== secretScope(wfContents[f.filename].head)).map((f) => f.filename)
   const manualTouched = [...decision, ...frame, ...appDesign, ...gate, ...strict, ...depReal, ...realContent, ...unknown, ...checkerChanged, ...policyChanged, ...opsWrites.map((w) => w.name)]
@@ -524,7 +541,7 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
     if (!ok && Number(headAgeMinutes) > RETRY_LIMIT_MINUTES) return { required: true, approved: false, touched, reasons: [`판정 불가(정보 조회 실패가 ${RETRY_LIMIT_MINUTES}분 재확인 뒤에도 계속됨)`], changed: names, leeApproved: false, risk: 'unknown' }
     return { required: true, approved: ok, retry: !ok, touched, reasons: ['정보 조회 실패(자동 재확인)'], changed: names, leeApproved: ok, risk: 'unknown' }
   }
-  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·우회 조건 추가·삭제)'] : []), ...(policyChanged.length ? ['판정 정책 변경(정책 데이터 기존 값 변경·삭제)'] : []), ...(secretWiden.length ? ['비밀키 접근 범위 확대(새 비밀키·다른 단계/잡·워크플로 단위)'] : []), ...(opsWrites.length ? ['운영 데이터 변경 SQL(승인 범위 아래 표시, 병합 즉시 자동 실행)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
+  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·우회 조건 추가·삭제)'] : []), ...(policyChanged.length ? ['판정 정책 변경(정책 데이터 값 추가·변경·삭제)'] : []), ...(secretWiden.length ? ['비밀키 접근 범위 확대(새 비밀키·다른 단계/잡·워크플로 단위)'] : []), ...(opsWrites.length ? ['운영 데이터 변경 SQL(승인 범위 아래 표시, 병합 즉시 자동 실행)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
   return { required: true, approved: ok, touched, reasons, changed: names, opsWrites, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || checkerChanged.length || policyChanged.length || opsWrites.length || labeled ? 'high' : 'unknown' }
 }
 
