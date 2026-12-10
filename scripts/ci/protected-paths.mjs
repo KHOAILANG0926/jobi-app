@@ -75,6 +75,7 @@ export const OWNER_PATHS = [
   '/scripts/check-*.mjs',
   '/scripts/*-gate.mjs',
   '/scripts/approved-migrations.mjs',
+  '/scripts/ops/run-sql-plan.mjs',   // 운영 지정 SQL의 허용 문장·승인 범위 확인(병합 즉시 자동 실행의 실행 경계, Lee 2026-12-10)
   '/AGENTS.md',
   '/CLAUDE.md',
   '/.claude/RULES_CORE.md',

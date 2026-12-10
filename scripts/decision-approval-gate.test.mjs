@@ -705,3 +705,35 @@ console.log('decision-approval-gate: #1004 승인 안내 링크·멘션 시험 �
   assert.deepEqual(checkerBypass('@@ -1,2 +1,3 @@\n a()\n+b()\n c()\n'), [], '일반 추가 줄은 우회 아님')
   console.log('통제 구조 C(필수 검사기 기준 변경·우회 조건 추가): 19/19 passed')
 }
+
+// ⑬ 운영 데이터 변경 SQL(Lee 2026-12-10 승인 구조 개선): 읽기 전용은 대표 개입 0회, 고치기는 대표 Approve 1회 + 승인 범위 표시, 범위·내용이 바뀌면 승인 재사용 금지
+{
+  const { opsSqlWrites, opsSqlApproval } = await import('./decision-approval-gate.mjs')
+  const sha = 'a'.repeat(40), other = 'b'.repeat(40)
+  const judge = (files, reviews = []) => rawDecisionApproval({ files, reviews, comments: [], sha, author: 'claude[bot]', checkerPaths: [], engineOwners: new Map() })
+  const add = (name, text) => ({ filename: name, status: 'added', patch: `@@ -0,0 +1 @@\n${text.split('\n').map((l) => '+' + l).join('\n')}` })
+  const fixLine = 'select public.ingest_job($ingest${"job_id": 5931, "update_fields": ["work_days"], "work_days": null, "channel": "sql_file"}$ingest$::jsonb) as job_id \\gset'
+  const read = add('scripts/ops/jobs/read-x.sql', '-- 조회\nselect 1;')
+  const write = add('scripts/ops/jobs/revert-x.sql', `-- 근무일 원복\n${fixLine}`)
+  assert.equal(judge([read]).required, false, '읽기 전용 조회 SQL은 일반(대표 개입 0회)')
+  const w = judge([write])
+  assert.equal(w.required && !w.approved, true, '고치기 SQL은 대표 Approve 대상')
+  assert.ok(w.reasons.some((r) => r.startsWith('운영 데이터 변경 SQL')), '사유 표시')
+  const lee = [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: sha, submitted_at: '2026-12-10T00:00:00Z' }]
+  assert.equal(judge([write], lee).approved, true, '현재 커밋 Approve 1회로 통과')
+  assert.equal(judge([write], [{ ...lee[0], commit_id: other }]).approved, false, '다른 커밋 승인은 재사용 안 함')
+  const txt = requestText(sha, w.touched, w.reasons, w.changed, '', w.opsWrites)
+  for (const s of ['대상 public.local_jobs id=5931', '변경 칸 work_days = null', '목적 근무일 원복', '실행 SQL', '그 밖에 바뀌어도 되는 칸: 없음']) assert.ok(txt.includes(s), `승인 요청에 ${s}`)
+  assert.equal(opsSqlWrites([{ filename: 'scripts/ops/jobs/read-x.sql', status: 'modified', patch: '@@\n-select 1;\n+select 2;' }]).length, 1, '고친 파일은 전체가 다시 실행되므로 고치기로 본다(닫힌 방향)')
+  assert.equal(opsSqlWrites([{ filename: 'scripts/ops/jobs/x.sql', status: 'added' }]).length, 1, '내용 미확인은 고치기로 본다')
+  assert.equal(opsSqlWrites([{ filename: 'scripts/ops/jobs/x.sql', status: 'removed' }]).length, 0, '지운 파일은 실행 안 됨')
+  // 실행 직전 승인 대조
+  const pr = { number: 1, head_sha: sha, author: 'claude[bot]' }, f = 'scripts/ops/jobs/revert-x.sql'
+  assert.equal(opsSqlApproval({ writes: [] }).ok, true, '읽기 전용만이면 조회 없이 통과')
+  assert.equal(opsSqlApproval({ writes: [f], pr, reviews: lee, headBlobs: { [f]: 'h1' }, runBlobs: { [f]: 'h1' } }).ok, true, '승인 커밋 내용 그대로면 실행')
+  assert.equal(opsSqlApproval({ writes: [f], pr, reviews: lee, headBlobs: { [f]: 'h1' }, runBlobs: { [f]: 'h2' } }).ok, false, '승인 뒤 내용이 바뀌면 실행 거부')
+  assert.equal(opsSqlApproval({ writes: [f], pr, reviews: [], headBlobs: { [f]: 'h1' }, runBlobs: { [f]: 'h1' } }).ok, false, 'Approve 없으면 실행 거부')
+  assert.equal(opsSqlApproval({ writes: [f], pr: null, runBlobs: { [f]: 'h1' } }).ok, false, 'PR 없이 들어온 고치기는 실행 거부')
+  assert.equal(opsSqlApproval({ writes: [f], pr: { ...pr, author: 'KHOAILANG0926' }, reviews: lee, headBlobs: { [f]: 'h1' }, runBlobs: { [f]: 'h1' } }).ok, false, '자기 승인 무효')
+  console.log('운영 데이터 변경 SQL 승인 범위: 19/19 passed')
+}

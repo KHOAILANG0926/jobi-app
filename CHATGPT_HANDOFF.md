@@ -1,5 +1,6 @@
 # HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
 ## 현재 작업
+- 12-10(Claude): 승인 구조 개선 — 운영 지정 SQL(`scripts/ops/jobs/*.sql`) 병합 즉시 자동 실행: 읽기 전용 조회는 대표 개입 0회, 고치기는 approval-gate 대표 Approve 1회(승인 요청에 대상 행·칸·값·SQL), 실행 직전 승인 커밋 내용 재확인·대상 공고/바뀐 칸 DB 확인으로 범위 초과 시 전체 취소. 근무일 원복 6건 운영 반영 완료(ops-run-sql 48490099727~48490213428), #7579·#7580은 E2E 시험 공고(크롤링 아님). 자동 크롤링 OFF 유지.
 - 12-09(Claude): 공고 처리 구조 정상화 PR — 상세요강 보충·AI 칸 판정·검사표가 '바뀐 공고만' 고르고(`scripts/ocr/fill-scope.mjs`·`inspect-scope.mjs`), 기존 공고 전체를 읽던 대상 밖 읽기 전용 검사는 규칙 변경·하루 안전망에서만, `job-ocr-check.yml`의 중복 `workflow_run` 트리거·psql 설치 제거(DB 신호가 후처리 시작). 상세는 WORK_LOG 최상단.
 - 12-10(Claude): 구조 정상화 후속 6항목 PR — 보류 공고 반복 검사·검사 대상 선별(`inspect-scope.mjs`)·직업분류 공유 키(제목|본문)·갈린 형제 맞춤·근무일 AI 읽기(`read-workdays-ai.mjs`)·업종 오류 재시도·DB 신호 자기 호출 제거(migration 2건, 승인 뒤 적용). 병합 뒤 운영 로그로 실측 비교.
 - 크롤링 후보 공고 전체 삭제(대표 결정 12-06, 한 번만): research_artifacts의 location-hold(전부)·crawl-source 줄 삭제 migration `20261206120000_purge_crawl_candidates`, 같은 열쇠의 crawl-dedup 줄(출처·원문 주소·지점·원문 해시·원래 상태)만 남김(수집기는 읽지 않음, 규정 그대로). 순서 = 승인 기록 PR #1422 → 삭제 PR → 자동 적용. 삭제 전 건수 = `ops-run-sql.yml` name=read-crawl-candidate-counts(대표 실행), 전후 = migration NOTICE·운영 점검. LF 실증은 완료 조건에서 뺌.

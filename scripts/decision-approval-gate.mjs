@@ -6,6 +6,7 @@
 import { OWNER_PATHS, DECISION_DIR, matchesOwnerPath } from './ci/protected-paths.mjs'
 import { isExceptionLine, exceptionCodeFile, isNameExceptionLine, engineBypassHits, engineOwnersFromDisk, movedEngineNames } from './ci/policy-registry.mjs'
 import { readFileSync as readFileSyncNode } from 'node:fs'
+import { sqlScope } from './ops/run-sql-plan.mjs'
 export const OWNER = 'KHOAILANG0926'
 export const PROTECTED = (path) => path.startsWith('docs/decisions/') || path === '.github/CODEOWNERS'
 // R2 자동 병합 통제 강화(Lee 2026-11-13 승인): 승인 대상은 파일 내용으로 자동 감지한다 — 라벨·Claude 답글·작성자 말이 아니라 실제 변경 파일이 기준이라 라벨을 빼거나 답글을 달아도 우회되지 않는다.
@@ -398,6 +399,46 @@ export function workflowGeneralChange(f, wf) {
   return 'safe'
 }
 
+// ⑬ 운영 데이터 변경 SQL(Lee 2026-12-10 승인 구조 개선): scripts/ops/jobs/*.sql은 병합되면 ops-run-sql이 바로 실행한다.
+//    읽기 전용 조회(입구 호출 없음)는 일반 — 대표 개입 없이 병합·실행. 입구 호출(기존 공고 고치기)이 든 파일은 대표 Approve 1회 대상이며,
+//    승인 요청에 목적·대상 표·대상 행·변경 칸·값·허용 변화·실행 SQL을 보인다. 새로 추가된 파일만 전체 내용(patch)을 볼 수 있으므로
+//    고친·이름 바꾼 파일이나 내용을 받지 못한 파일은 고치기로 본다(닫힌 방향 — 병합되면 파일 전체가 다시 실행된다).
+export const OPS_SQL = (path) => /^scripts\/ops\/jobs\/[^/]+\.sql$/.test(String(path))
+export function opsSqlWrites(files = []) {
+  const out = []
+  for (const f of files) {
+    const name = f?.filename ?? f
+    if (!OPS_SQL(name) || f?.status === 'removed') continue
+    if (typeof f !== 'object' || f.status !== 'added' || typeof f.patch !== 'string') { out.push({ name, scope: null, text: '' }); continue }
+    const text = f.patch.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1)).join('\n')
+    const scope = sqlScope(text)
+    if (scope.writes) out.push({ name, scope, text })
+  }
+  return out
+}
+// 실행 직전 승인 대조(ops-run-sql push 실행이 신뢰 master 사본으로 부름): 고치기 파일이 하나라도 있으면 ① 이 커밋을 만든 병합 PR이 있고
+// ② 그 PR head 커밋에 Lee의 유효한 Approve(leeApprovedAt — 다른 커밋 승인·승인 뒤 변경 요청은 무효)가 있으며
+// ③ 실행할 파일 내용(blob)이 승인한 head 커밋의 내용과 같아야 한다. 하나라도 아니면 실행하지 않는다(승인 재사용 금지).
+export function opsSqlApproval({ writes = [], pr = null, reviews = [], headBlobs = {}, runBlobs = {} }) {
+  if (!writes.length) return { ok: true, problems: [] }
+  const problems = []
+  if (!pr?.head_sha) problems.push('이 커밋을 만든 병합 PR을 찾지 못함(PR 없이 들어온 고치기 SQL은 실행하지 않음)')
+  else if (!leeApprovedAt(reviews, pr.head_sha, pr.author)) problems.push(`PR #${pr.number} head ${String(pr.head_sha).slice(0, 7)}에 대표 Approve 없음`)
+  for (const w of writes) if (!runBlobs[w] || runBlobs[w] !== headBlobs[w]) problems.push(`${w}: 실행할 내용이 승인한 커밋의 내용과 다름`)
+  return { ok: !problems.length, problems }
+}
+const FENCE = '`'.repeat(3)
+export function opsScopeText(writes = []) {
+  if (!writes.length) return ''
+  const row = (w) => {
+    if (!w.scope) return `- \`${safeName(w.name)}\`: 기존 파일 수정·내용 미확인 — 병합되면 파일 전체가 다시 실행됩니다. 변경 내용을 Files 화면에서 확인하세요.`
+    const s = w.scope, vals = Object.entries(s.values).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')
+    return `- \`${safeName(w.name)}\`: 목적 ${s.purpose || '(설명 줄 없음)'} / 대상 ${s.table} id=${s.job_id} / 변경 칸 ${vals} / 그 밖에 바뀌어도 되는 칸: ${s.allow.length ? s.allow.join(', ') : '없음(시스템 기록 칸만)'}` +
+      `\n<details><summary>실행 SQL</summary>\n\n${FENCE}sql\n${w.text.split(FENCE).join("'''").slice(0, 3000)}\n${FENCE}\n</details>`
+  }
+  return `\n\n운영 데이터 변경 SQL 승인 범위 — 병합 즉시 이 내용 그대로 자동 실행합니다. 실행 때 대상 행·변경 칸이 이 범위를 넘거나 승인 뒤 내용이 바뀌면 실행하지 않습니다:\n${writes.map(row).join('\n')}`
+}
+
 // 정보 조회 실패 자동 재확인의 상한(Lee 2026-11-23): head 커밋이 이 분 수보다 오래됐는데도 조회가 안 되면 재확인을 멈추고 '판정 불가'로 사유를 기록해 대표 판단에 넘긴다(무한 재시도 금지).
 // 재확인 주기는 봇 6분 타이머·approval-checks 5분이라 60분이면 여러 번 다시 본 뒤다.
 export const RETRY_LIMIT_MINUTES = 60
@@ -429,7 +470,8 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
   // 통제 구조 C: 필수 화면 검사기 기준 변경(목록을 못 읽으면 닫힌 방향 — 검사기 경로 후보(scripts/)의 기존 줄 변경을 모두 대상으로)
   const checkers = checkerPaths ?? checkersFromDisk()
   const checkerChanged = checkers ? checkerWeakening(files, checkers) : checkerWeakening(files, names.filter((n) => /^scripts\/.+\.mjs$/.test(n) && !GATE_CODE(n)))
-  const manualTouched = [...decision, ...frame, ...appDesign, ...gate, ...strict, ...depReal, ...realContent, ...unknown, ...checkerChanged]
+  const opsWrites = opsSqlWrites(files)
+  const manualTouched = [...decision, ...frame, ...appDesign, ...gate, ...strict, ...depReal, ...realContent, ...unknown, ...checkerChanged, ...opsWrites.map((w) => w.name)]
   const touched = [...manualTouched, ...lookup]
   if (!touched.length && !labeled) return { required: false, approved: true, touched, reasons: [], risk: 'normal' }
   const ok = leeApprovedAt(reviews, sha, author)
@@ -437,8 +479,8 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
     if (!ok && Number(headAgeMinutes) > RETRY_LIMIT_MINUTES) return { required: true, approved: false, touched, reasons: [`판정 불가(정보 조회 실패가 ${RETRY_LIMIT_MINUTES}분 재확인 뒤에도 계속됨)`], changed: names, leeApproved: false, risk: 'unknown' }
     return { required: true, approved: ok, retry: !ok, touched, reasons: ['정보 조회 실패(자동 재확인)'], changed: names, leeApproved: ok, risk: 'unknown' }
   }
-  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·우회 조건 추가·삭제)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
-  return { required: true, approved: ok, touched, reasons, changed: names, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || checkerChanged.length || labeled ? 'high' : 'unknown' }
+  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·우회 조건 추가·삭제)'] : []), ...(opsWrites.length ? ['운영 데이터 변경 SQL(승인 범위 아래 표시, 병합 즉시 자동 실행)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
+  return { required: true, approved: ok, touched, reasons, changed: names, opsWrites, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || checkerChanged.length || opsWrites.length || labeled ? 'high' : 'unknown' }
 }
 
 export const REQUEST_MARKER = '<!-- decision-approval-request -->'
@@ -458,11 +500,11 @@ export function approvalLinks(repo, pr) {
   const url = `https://github.com/${repo}/pull/${pr}`
   return `\n@${repo.split('/')[0]} 직접 링크: ${url}/files (Review changes → Approve) · PR: ${url}`
 }
-export function requestText(sha, touched, reasons = ['결정 문서'], changed = [], links = '') {
+export function requestText(sha, touched, reasons = ['결정 문서'], changed = [], links = '', opsWrites = []) {
   return `${REQUEST_MARKER}\nLee 승인 필요: 이 PR은 ${reasons.join('·')} 대상입니다${touched.length ? `(${touched.slice(0, 20).map((f) => `\`${safeName(f)}\``).join(', ')}${touched.length > 20 ? ' 등' : ''})` : ''}. ` +
     `내용을 확인하고 승인하시면 병합됩니다. 승인 전에는 자동 병합하지 않습니다.\n` +
     `승인 방법: GitHub 앱에서 이 PR을 열고 이 커밋(${sha.slice(0, 7)})에 "Approve" 리뷰. 댓글 승인은 인정하지 않습니다.` +
-    links + changedList(changed)
+    links + opsScopeText(opsWrites) + changedList(changed)
 }
 
 // CLI (trusted master checkout in bot-pr-automerge.yml): files.json reviews.json comments.json sha
@@ -486,6 +528,6 @@ if (process.argv[1]?.endsWith('decision-approval-gate.mjs')) {
   // 판독 함수 소유 파일은 이 실행기의 신뢰 master 사본에서 읽는다(PR 사본 아님). 못 읽으면 null → 새 판독 함수는 검토 필요(닫힌 방향).
   const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps: depFiles, author, body, repo: process.argv[10] ?? '', headAgeMinutes, engineOwners: engineOwnersFromDisk() })
   if (r.retry) { console.log('정보 조회 실패 — 자동 재확인(대표 승인 요청 아님): ' + r.touched.slice(0, 5).join(', ')); process.exit(4) }
-  if (!r.approved) console.log(requestText(sha, r.touched, r.reasons, r.changed, approvalLinks(process.argv[10], process.env.PR_NUMBER)))
+  if (!r.approved) console.log(requestText(sha, r.touched, r.reasons, r.changed, approvalLinks(process.argv[10], process.env.PR_NUMBER), r.opsWrites))
   process.exit(r.approved ? 0 : 3)
 }
