@@ -113,6 +113,7 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   // 사이트 칸 값도 원문으로 본다(칸 그대로 답하면 칸 줄 그대로)
   const site = precheckJob({ company: 'A', location: 'Bắc Ninh', addresses: ['KCN Quế Võ, Bắc Ninh'], source_text: 'Tuyển công nhân', ai_addresses: ['KCN Quế Võ, Bắc Ninh'] })!
   assert(site.targets[0].address === 'KCN Quế Võ, Bắc Ninh', 'AI answer equal to site field kept as site row')
+  assert(aiAddressesInSource(['Ngo Gia Tu', 'Gia Tự Ngô'], 'Số 5 đường Ngô Gia Tự').length === 0, 'verbatim check keeps tones and word order (sourceVerbatim, 기준 그대로)')
   assert(aiAddressesInSource(['ngô gia tự', 'Ngô  Gia Tự', 'Hà Nội'], 'Số 5 đường Ngô Gia Tự') .join('|') === 'ngô gia tự', 'verbatim check folds case/space, dedupes, drops missing')
 }
 console.log('locationPrecheck AI address: ok')

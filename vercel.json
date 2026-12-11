@@ -48,6 +48,9 @@
     },
     "api/admin.js": {
       "includeFiles": "dist/api-lib/**"
+    },
+    "api/intake.js": {
+      "includeFiles": "dist/api-intake/**"
     }
   }
 }

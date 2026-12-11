@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
 
-const CODES = JSON.parse(readFileSync(new URL('../../data/occupations/34-2020/occupation_codes.json', import.meta.url), 'utf8'))
+// 목록은 파일 읽기가 아니라 가져오기로 둔다 — 서버 묶음(dist/api-lib, 받는 곳 #1503)에도 같은 목록이 함께 들어가게.
+import CODES from '../../data/occupations/34-2020/occupation_codes.json' with { type: 'json' }
 const BY_CODE = new Map(CODES.map((c) => [c.code, c]))
 const GROUPS = CODES.filter((c) => c.level === 2)
 

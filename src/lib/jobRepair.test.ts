@@ -6,6 +6,7 @@ const job = { id: 5231, title: 'TUYỂN NHÂN VIÊN PHỤC VỤ – TRUNG NGUYÊ
 const ok = guardRepair(job, ['company'], { company: { value: 'TRUNG NGUYÊN LEGEND BẮC NINH', evidence: 'TUYỂN NHÂN VIÊN PHỤC VỤ – TRUNG NGUYÊN LEGEND BẮC NINH' } })
 assert(ok.proposals.length === 1 && ok.proposals[0].to === 'TRUNG NGUYÊN LEGEND BẮC NINH' && ok.proposals[0].from === 'Vị trí', '원문 그대로 값은 제안')
 assert(guardRepair(job, ['company'], { company: { value: 'Trung Nguyen Legend Coffee' } }).proposals.length === 0, '원문에 없는(고친) 값은 버림')
+assert(guardRepair(job, ['company'], { company: { value: 'trung  nguyên legend\nbắc ninh' } }).proposals.length === 1, '대소문자·공백만 무시(원문 대조 한 곳 sourceVerbatim)')
 assert(guardRepair(job, ['company'], { company: { value: 'Vị trí' } }).proposals.length === 0, '원래 값·이름표 버림')
 assert(guardRepair(job, ['company'], { company: { value: '' } }).proposals.length === 0, '빈 값 버림')
 assert(guardRepair(job, ['company'], 'nonsense').proposals.length === 0, '형식 틀린 답 버림')

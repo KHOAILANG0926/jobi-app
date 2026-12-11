@@ -6,6 +6,7 @@
  * - 고칠 수 없으면 아무것도 바꾸지 않는다(비공개 유지 → 관리자 확인 목록). 같은 유형이 쌓이면 코드 규칙으로 옮긴다.
  */
 import { bare } from './jobDetailSections.ts'
+import { foldSource } from './sourceVerbatim.ts'
 
 /** 검사 항목 키 → 고칠 칸. 여기에 없는 항목은 자동 수리 대상이 아니다. */
 // 급여는 자동 수리 대상이 아니다: 급여 읽기·쓰기는 salaryReader.readSalary + scripts/ocr/salary-fill.mjs 한 곳(R2 #753, Lee 2026-11-01 "읽는 규칙을 하나로") — AI 제안 값으로 따로 쓰지 않는다.
@@ -32,7 +33,7 @@ export function buildRepairPrompt(job: RepairInput, fields: Array<'company'>): s
   ].join('\n')
 }
 
-const norm = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
+const norm = foldSource
 
 /** AI 답 검사: 원문에 글자 그대로 있는 값만, 이름표·빈 값·원래 값 제외. */
 export function guardRepair(job: RepairInput, fields: Array<'company'>, answer: unknown): { proposals: RepairProposal[]; rejected: string[] } {

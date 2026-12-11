@@ -1,0 +1,154 @@
+// 처리 엔진 판정 흐름 시험 — 크롤러 입구(crawler/test_ingest_gateway.py)의 require_location·_ingest_new 사례와 같은 결과를 내야 한다.
+// 부품(AI 판독·위치 확인)은 가짜로 넣고, 순서·사유·지점 나누기·동시 실행만 본다.
+import { IntakeEngine, saveBranches, withOverloadRetry, type IntakeDeps, type IntakeJob } from './intakeEngine.ts'
+
+function eq(a: unknown, b: unknown, name: string) {
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
+}
+
+type Calls = string[]
+function deps(over: Partial<IntakeDeps>, calls: Calls = []): IntakeDeps {
+  const log = <T>(name: string, v: T) => { calls.push(name); return Promise.resolve(v) }
+  return {
+    readCompany: () => log('company', { name: 'Công ty ABC' }),
+    readWorkplace: () => log('workplace', { name: '' }),
+    readAddresses: () => log('addresses', { addresses: [] }),
+    readOccupation: () => log('occupation', { code: '9329', evidence: 'đóng gói' }),
+    readWorkDays: () => log('workdays', { work_days: '' }),
+    readPoster: () => log('poster', null),
+    readAddress: () => log('readAddress', {}),
+    precheck: () => log('precheck', { findable: true, location: 'Số 1 Lê Lợi, Bắc Ninh' }),
+    ...over,
+  }
+}
+const site = (over: IntakeJob = {}): IntakeJob => ({ title: 'Tuyển công nhân', company: 'Công ty ABC', source_text: 'Tuyển công nhân đóng gói', location: 'Bắc Ninh', ...over })
+const fb = (over: IntakeJob = {}): IntakeJob => site({ company: '', description: '[source:facebook] x', ...over })
+
+// 1) 정상: 등록 1건, 직업분류가 붙고 원본은 그대로
+{
+  const job = site()
+  const r = await new IntakeEngine(deps({})).decide(job)
+  if (r.kind !== 'register') throw new Error(`정상: ${r.kind}`)
+  eq(r.jobs.length, 1, '정상 건수')
+  eq(r.jobs[0]!.occupation_code, '9329', '직업분류')
+  eq(r.jobs[0]!.location, 'Số 1 Lê Lợi, Bắc Ninh', '근무지 칸 없으면 확인한 위치')
+  eq(job.occupation_code, undefined, '원본 불변')
+}
+
+// 2) 사이트 공고는 회사 이름을 AI로 읽지 않는다, Facebook은 읽는다
+{
+  const calls: Calls = []
+  await new IntakeEngine(deps({}, calls)).decide(site())
+  eq(calls.includes('company'), false, '사이트 공고 회사 AI 안 부름')
+  const calls2: Calls = []
+  const r = await new IntakeEngine(deps({}, calls2)).decide(fb())
+  eq(calls2.includes('company'), true, 'Facebook 회사 AI 부름')
+  if (r.kind === 'register') eq(r.jobs[0]!.company, 'Công ty ABC', 'Facebook 회사 이름')
+}
+
+// 3) AI 장애는 보류(held), 사유는 입구와 같은 글자
+for (const [over, reason] of [
+  [{ readCompany: () => Promise.resolve(null) }, 'company_ai_unavailable'],
+  [{ readAddresses: () => Promise.resolve(null) }, 'address_ai_unavailable'],
+  [{ readOccupation: () => Promise.resolve(null) }, 'occupation_ai_unavailable'],
+  [{ precheck: () => Promise.resolve({ findable: false, reason: 'google_quota' }) }, 'google_quota'],
+] as const) {
+  const r = await new IntakeEngine(deps(over as Partial<IntakeDeps>)).decide(fb({ source_text: 'Tuyển ở Số 1 Lê Lợi' }))
+  eq([r.kind, 'reason' in r ? r.reason : ''], ['held', reason], `보류 ${reason}`)
+}
+
+// 4) 근무일 AI 실패는 등록을 막지 않는다
+{
+  const r = await new IntakeEngine(deps({ readWorkDays: () => Promise.reject(new Error('x')) as never })).decide(site())
+  eq(r.kind, 'register', '근무일 실패 무시')
+}
+
+// 5) 위치 못 찾음 = 제외(rejected), 새 근거 없으면 다시 묻지 않는다
+{
+  const calls: Calls = []
+  const r = await new IntakeEngine(deps({ precheck: () => { calls.push('precheck'); return Promise.resolve({ findable: false, reason: 'not_found' }) } }, calls)).decide(site())
+  eq([r.kind, 'reason' in r ? r.reason : ''], ['rejected', 'not_found'], '못 찾음 제외')
+  eq(calls.filter((c) => c === 'precheck').length, 1, '새 근거 없음 → 한 번만')
+}
+
+// 6) 다시 판독: 포스터가 새 주소를 주면 한 번 더 묻고 찾으면 등록
+{
+  let n = 0
+  const r = await new IntakeEngine(deps({
+    readPoster: () => Promise.resolve('Địa chỉ: Số 9 Trần Phú, Bắc Ninh'),
+    readAddress: (input) => Promise.resolve({ location: String(input.poster_text ?? '') ? 'Số 9 Trần Phú' : '' }),
+    precheck: () => Promise.resolve(++n === 1 ? { findable: false, reason: 'not_found' } : { findable: true, location: 'Số 9 Trần Phú, Bắc Ninh' }),
+  })).decide(site({ images: ['https://x/p.jpg'] }))
+  eq([r.kind, n], ['register', 2], '다시 판독 뒤 등록')
+}
+
+// 7) 회사 이름 없음 = 수집 금지(refused), 대행 표시
+{
+  const r = await new IntakeEngine(deps({ readCompany: () => Promise.resolve({ name: '' }) })).decide(fb())
+  eq([r.kind, 'reason' in r ? r.reason : ''], ['refused', 'no_company_text'], '회사 이름 없음')
+  const a = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'L', agency: true, workplace_key: 'kcn que vo' }) })).decide(site())
+  if (a.kind !== 'register') throw new Error('대행 등록')
+  eq([a.jobs[0]!.recruitment_type, a.jobs[0]!.agency_workplace_key], ['agency', 'kcn que vo'], '소개소 표시')
+}
+
+// 8) 여러 매장 = 지점별 독립 공고(첫 지점이 확인한 위치와 같을 때만), 응답 이상이면 나누지 않음
+{
+  const ok = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A', stores: ['A', 'B', 'C'], unfound: ['D'] }) })).decide(site())
+  if (ok.kind !== 'register') throw new Error('지점')
+  eq(ok.jobs.map((j) => [j.location, j.branch_location, (j.work_locations as { raw_address: string }[])[0]!.raw_address]), [['A', 'A', 'A'], ['B', 'B', 'B'], ['C', 'C', 'C']], '지점 3개')
+  eq(ok.unfound, ['D'], '못 찾은 지점 기록')
+  const odd = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A', stores: ['B', 'A'] }) })).decide(site())
+  if (odd.kind === 'register') eq(odd.jobs.length, 1, '응답 이상 나누지 않음')
+}
+
+// 9) 근무지 칸 한 줄 + 본문의 다른 곳 하나만 찾음 → 그곳을 근무지로(입구 apply_single_workplace)
+{
+  const r = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'Số 9 Trần Phú, Bắc Ninh', stores: ['Số 9 Trần Phú, Bắc Ninh'] }) }))
+    .decide(site({ work_locations: [{ raw_address: 'Số 1 Lê Lợi, Bắc Ninh' }] }))
+  if (r.kind !== 'register') throw new Error('한 곳')
+  eq([r.jobs[0]!.location, (r.jobs[0]!.work_locations as { raw_address: string }[])[0]!.raw_address], ['Số 9 Trần Phú, Bắc Ninh', 'Số 9 Trần Phú, Bắc Ninh'], '다른 곳 한 곳')
+}
+
+// 10) 서로 기다릴 필요 없는 읽기는 동시에: 직업분류가 위치 확인을 기다리지 않는다
+{
+  let release!: () => void
+  const gate = new Promise<void>((r) => { release = r })
+  let occStarted = false
+  const p = new IntakeEngine(deps({
+    precheck: async () => { await gate; return { findable: true, location: 'L' } },
+    readOccupation: () => { occStarted = true; return Promise.resolve({ code: '9329', evidence: 'đóng gói' }) },
+  })).decide(site())
+  await new Promise((r) => setTimeout(r, 0))
+  eq(occStarted, true, '직업분류 동시 시작')
+  release()
+  eq((await p).kind, 'register', '동시 실행 결과')
+}
+
+// 11) 지점 일부 실패: 성공한 지점은 그대로, 실패한 지점만 보류 사유와 함께(전부 실패면 오류 그대로)
+{
+  const jobs = ['A', 'B', 'C'].map((a) => ({ branch_location: a }))
+  let id = 100
+  const r = await saveBranches(jobs, async (j) => { if (j.branch_location === 'B') throw new TypeError('x'); return ++id })
+  eq([r.firstId, r.saved, r.failed.map((f) => [f.job.branch_location, f.reason])], [101, [101, 102], [['B', 'branch_register_failed: TypeError']]], '지점 일부 실패')
+  let threw = ''
+  try { await saveBranches(jobs, async () => { throw new RangeError('all') }) } catch (e) { threw = (e as Error).message }
+  eq(threw, 'all', '전부 실패면 첫 오류')
+}
+
+// 12) AI 과부하(529)만 2·5·10초 뒤 다시, 한도 초과(429)·그 밖의 오류는 바로 올림
+{
+  const waited: number[] = []
+  const sleep = (ms: number) => { waited.push(ms); return Promise.resolve() }
+  let n = 0
+  eq(await withOverloadRetry(async () => { if (++n < 3) throw new Error('AI HTTP 529: overloaded'); return 'ok' }, undefined, sleep), 'ok', '과부하 뒤 성공')
+  eq(waited, [2000, 5000], '기다린 시간')
+  waited.length = 0; n = 0
+  let msg = ''
+  try { await withOverloadRetry(async () => { n++; throw new Error('AI HTTP 529: overloaded') }, undefined, sleep) } catch (e) { msg = (e as Error).message }
+  eq([n, waited, msg.startsWith('AI HTTP 529')], [4, [2000, 5000, 10000], true], '세 번 다시 뒤 오류 그대로')
+  n = 0
+  try { await withOverloadRetry(async () => { n++; throw new Error('AI HTTP 429: rate') }, undefined, sleep) } catch { /* 올림 */ }
+  eq(n, 1, '한도 초과는 다시 부르지 않음')
+}
+
+console.log('intakeEngine: 판정 흐름 시험 통과')

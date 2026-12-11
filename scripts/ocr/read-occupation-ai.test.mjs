@@ -47,4 +47,9 @@ const run = spawnSync(process.execPath, ['--experimental-strip-types', '--import
 assert.equal(run.status, 1)
 assert.equal(run.stdout, '')
 assert.ok(run.stderr.includes('occupation_ai_unavailable') && !run.stderr.includes('0912345678'))
+// 공식 목록은 파일 읽기가 아니라 가져오기로 싣는다(서버 묶음에도 같은 목록이 들어가게, #1503) — 묶음 질문에 공식 2단계 묶음이 빠짐없이 나온다
+const groups = codes.filter((c) => c.level === 2)
+const groupPrompt = GROUP_PROMPT('t', 'x')
+assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.code} | ${g.name_vi}`)), '묶음 질문에 공식 2단계 묶음 전부')
+
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')

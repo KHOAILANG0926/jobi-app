@@ -1,0 +1,252 @@
+// 크롤링 받는 곳(api/intake.js)·실행부(api/_lib/intake-runtime.mjs) 시험 — 작업 그룹 #1503 4단계.
+// 실제 AI·지도·DB는 부르지 않는다: 열쇠 확인, 받지 않는 칸, DB 통로가 기존 표·입구를 같은 모양으로 부르는지, 원문 1건이 끝까지 가는지.
+import { createIntakeHandler, cleanJob, DRY_RUN_MODELS, receiveKeyName } from './intake.js'
+import { downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
+
+function assert(c: unknown, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
+const same = (a: unknown, b: unknown, m: string) => assert(JSON.stringify(a) === JSON.stringify(b), `${m}\n  got ${JSON.stringify(a)}\n want ${JSON.stringify(b)}`)
+
+// ── 받기 전용 열쇠 ─────────────────────────────────────────────────────────────────────────────────
+const KEY_A = 'a'.repeat(40), KEY_B = 'b'.repeat(48)
+const KEYS = `muaban:${KEY_A}, facebook:${KEY_B},short:abc,BAD NAME:${'c'.repeat(40)}`
+same(receiveKeyName(KEY_A, KEYS), 'muaban', '맞는 열쇠 → 그 수집기 이름')
+same(receiveKeyName(KEY_B, KEYS), 'facebook', '수집기마다 다른 열쇠')
+same(receiveKeyName('abc', KEYS), null, '짧은 열쇠는 설정에 있어도 쓰지 않는다')
+same(receiveKeyName('c'.repeat(40), KEYS), null, '이름 모양이 틀린 항목은 쓰지 않는다')
+same(receiveKeyName(KEY_A.slice(0, 39), KEYS), null, '한 글자라도 다르면 거절')
+same(receiveKeyName('', KEYS), null, '빈 열쇠 거절')
+same(receiveKeyName(KEY_A, ''), null, '설정이 없으면 아무도 못 연다')
+same(receiveKeyName(KEY_A, undefined as never), receiveKeyName(KEY_A, process.env.INTAKE_RECEIVE_KEYS), '기본값은 환경 설정')
+
+// ── 받지 않는 칸 ───────────────────────────────────────────────────────────────────────────────────
+same(cleanJob({ source: 'muaban', source_text: '원문', title: 't', job_id: 7, refresh: true, update_fields: ['active'], channel: 'admin', _recheck: true, _ai_addresses: ['x'], _company_from_text: true }),
+  { source: 'muaban', source_text: '원문', title: 't', _company_from_text: true }, '기존 공고 지정 수정·경로 이름·안쪽 표시는 받지 않는다')
+same(cleanJob({ source: 'muaban', title: 't' }), null, '원문 없는 요청 거절')
+same(cleanJob({ source_text: '원문' }), null, '수집원 없는 요청 거절')
+same(cleanJob([{ source: 'x', source_text: 'y' }]), null, '목록은 받지 않는다(한 번에 1건)')
+same(cleanJob(null), null, '빈 요청 거절')
+
+// ── 받는 곳 요청 처리 ──────────────────────────────────────────────────────────────────────────────
+function makeRes() {
+  const res: { code: number; body: Record<string, unknown>; setHeader: (k: string, v: string) => void; status: (c: number) => typeof res; json: (b: Record<string, unknown>) => typeof res } = {
+    code: 0, body: {}, setHeader() {}, status(c) { res.code = c; return res }, json(b) { res.body = b; return res } }
+  return res
+}
+let got: { job: Record<string, unknown>; times: Record<string, string> }[] = []
+const deps = { keyName: (t: string) => receiveKeyName(t, KEYS), async receive(job: Record<string, unknown>, times: Record<string, string>) { got.push({ job, times }); return { status: 'registered', job_ids: [101], held_branches: 0 } } }
+const call = async (req: Record<string, unknown>, d: unknown = deps) => { const res = makeRes(); await createIntakeHandler(d as never)(req as never, res as never); return res }
+const JOB = { source: 'muaban', source_url: 'https://muaban.net/x-id1.html', title: 'Tuyển nhân viên', source_text: 'Tuyển nhân viên bán hàng' }
+assert((await call({ method: 'GET' })).code === 405, 'POST만')
+assert((await call({ method: 'POST', headers: {}, body: { job: JOB } })).code === 401 && got.length === 0, '열쇠 없으면 처리하지 않는다')
+assert((await call({ method: 'POST', headers: { authorization: 'Bearer wrong-key' }, body: { job: JOB } })).code === 401 && got.length === 0, '틀린 열쇠 → 처리하지 않는다')
+assert((await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: { title: 'x' } } })).code === 400 && got.length === 0, '원문 없는 요청 400')
+assert((await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: '{not json' })).code === 400, '깨진 요청 400')
+const ok = await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: JSON.stringify({ job: { ...JOB, job_id: 5 }, read_at: '2026-12-11T01:02:03.000Z' }) })
+assert(ok.code === 200 && ok.body.status === 'registered' && got.length === 1, '맞는 열쇠 → 처리 결과를 그대로 답한다')
+assert(!('job_id' in got[0]!.job), '기존 공고 번호를 보내도 처리에 넘기지 않는다')
+assert(got[0]!.times.read_at === '2026-12-11T01:02:03.000Z' && got[0]!.times.collector === 'muaban' && typeof got[0]!.times.received_at === 'string', '읽은 시각·받은 시각·수집기 이름을 처리에 넘긴다')
+assert(typeof ok.body.received_at === 'string' && typeof ok.body.done_at === 'string' && String(ok.body.done_at) >= String(ok.body.received_at), '응답에 받은 시각·끝난 시각')
+got = []
+await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_B}` }, body: { job: JOB, read_at: 'yesterday' } })
+assert(got.length === 1 && !('read_at' in got[0]!.times), '시각 모양이 아닌 값은 기록하지 않는다')
+const stored = Object.assign(new Error('hold_store_failed'), { code: 'hold_store_failed' })
+const failed = await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB } }, { ...deps, async receive() { throw stored } })
+assert(failed.code === 503 && failed.body.error === 'hold_store_failed', '보관 실패 → 503(수집기가 다시 보낸다)')
+const crashed = await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB } }, { ...deps, async receive() { throw new Error('secret detail') } })
+assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !JSON.stringify(crashed.body).includes('secret'), '예상 못 한 오류 → 503, 오류 내용은 답에 싣지 않는다')
+
+// 저장 없는 시험 실행: 같은 열쇠, 처리(receive)는 부르지 않는다. 모델은 정해 둔 목록에서만.
+{
+  got = []
+  const tried: unknown[] = []
+  const dry = { ...deps, async dryRun(job: Record<string, unknown>, model?: string) { tried.push([job.source, model]); return { status: 'dry_run', kind: 'register', reason: '', ms: 5 } } }
+  const a = await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB, dry_run: true } }, dry)
+  assert(a.code === 200 && a.body.status === 'dry_run' && got.length === 0, '시험 실행은 저장 처리를 부르지 않는다')
+  const b = await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB, dry_run: true, model: DRY_RUN_MODELS[1] } }, dry)
+  assert(b.code === 200, '목록에 있는 모델로 비교 실행')
+  const c = await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB, dry_run: true, model: 'some-other-model' } }, dry)
+  assert(c.code === 400, '목록 밖 모델은 받지 않는다')
+  same(tried, [['muaban', undefined], ['muaban', DRY_RUN_MODELS[1]]], '모델은 시험 실행에만 넘어간다')
+  assert((await call({ method: 'POST', headers: { authorization: 'Bearer wrong' }, body: { job: JOB, dry_run: true } }, dry)).code === 401, '시험 실행도 열쇠 필요')
+  await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB, model: DRY_RUN_MODELS[2] } }, dry)
+  assert(got.length === 1 && Object.keys(got[0]!.times).every((k) => k !== 'model'), '평소 처리는 요청으로 모델을 못 바꾼다')
+}
+
+// ── 가짜 DB(supabase-js 모양) ──────────────────────────────────────────────────────────────────────
+type Row = Record<string, unknown>
+function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown; error?: Row | null }; failTable?: string } = {}) {
+  const artifacts: Row[] = []
+  const calls: { rpc: Row[]; uploads: { path: string; opts: Row }[]; likes: string[]; selects: string[] } = { rpc: [], uploads: [], likes: [], selects: [] }
+  const table = (name: string) => {
+    const where: [string, unknown][] = []
+    let op: 'select' | 'update' | 'upsert' = 'select', value: Row = {}, like: [string, string] | null = null
+    const run = () => {
+      if (opt.failTable === name) return { data: null, error: { message: 'boom', code: 'XX000' } }
+      if (name === 'local_jobs' && !like) return { data: (opt.jobs ?? []).filter((r) => where.every(([k, v]) => r[k] === v)), error: null }
+      if (name === 'local_jobs') {
+        calls.likes.push(`${like?.[0]}:${like?.[1]}`)
+        const pattern = String(like?.[1] ?? '').replaceAll('%', '')
+        return { data: (opt.jobs ?? []).filter((r) => (like?.[1].startsWith('%') ? String(r[like[0]] ?? '').includes(pattern) : String(r[like?.[0] ?? ''] ?? '').startsWith(pattern))), error: null }
+      }
+      const hit = (r: Row) => where.every(([k, v]) => r[k] === v)
+      if (op === 'upsert') { if (!artifacts.some((r) => r.kind === value.kind && r.name === value.name)) artifacts.push(structuredClone(value)); return { data: null, error: null } }
+      if (op === 'update') { for (const r of artifacts.filter(hit)) Object.assign(r, structuredClone(value)); return { data: null, error: null } }
+      return { data: artifacts.filter(hit).map((r) => ({ payload: r.payload, meta: r.meta })), error: null }
+    }
+    const q: Record<string, unknown> = {
+      select: (cols: string) => { if (name === 'local_jobs') calls.selects.push(cols); return q }, eq: (k: string, v: unknown) => { where.push([k, v]); return q }, limit: () => q,
+      like: (k: string, v: string) => { like = [k, v]; return q },
+      update: (v: Row) => { op = 'update'; value = v; return q },
+      upsert: (v: Row, o: Row) => { assert(o.onConflict === 'kind,name' && o.ignoreDuplicates === true, '보류함·원본은 같은 줄을 덮어쓰지 않는 넣기'); op = 'upsert'; value = v; return q },
+      then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => Promise.resolve().then(run).then(resolve, reject),
+    }
+    return q
+  }
+  const db = {
+    from: table,
+    rpc: async (fn: string, args: { p: Row }) => { assert(fn === 'ingest_job', '등록은 입구(ingest_job) 하나로만'); calls.rpc.push(args.p); return opt.ingest ? opt.ingest(args.p) : { data: 100 + calls.rpc.length, error: null } },
+    storage: { from: (bucket: string) => ({ upload: async (path: string, _data: unknown, opts: Row) => { assert(bucket === 'job-images', '사진은 기존 저장소'); calls.uploads.push({ path, opts }); return { error: null } } }) },
+  }
+  return { db, artifacts, calls }
+}
+
+// ── DB 통로 ────────────────────────────────────────────────────────────────────────────────────────
+{
+  const { db, artifacts, calls } = fakeSupabase({ jobs: [{ id: 1, description: '[source:muaban] a', source_url: 'https://muaban.net/a' }, { id: 2, description: 'b', source_url: 'https://muaban.net/b' }, { id: 3, description: '[source:topcv] c', source_url: 'https://topcv.vn/c' }] })
+  const store = intakeDb(db)
+  same(await store.artifactGet('location-hold', 'n1'), null, '없는 줄은 null')
+  await store.artifactInsertIfAbsent('location-hold', 'n1', { title: 'a' }, { status: 'held' })
+  await store.artifactInsertIfAbsent('location-hold', 'n1', { title: 'b' }, { status: 'rejected' })
+  same(await store.artifactGet('location-hold', 'n1'), { payload: { title: 'a' }, meta: { status: 'held' } }, '같은 줄은 덮어쓰지 않는다')
+  await store.artifactSetMeta('location-hold', 'n1', { status: 'held', attempts: 1 })
+  same(artifacts[0]!.meta, { status: 'held', attempts: 1 }, '기록만 고친다')
+  same(artifacts[0]!.payload, { title: 'a' }, '원문은 그대로')
+  same((await store.existingRows('muaban', 'https://muaban.net/')).map((r) => r.id), [1, 2], '수집원 표시 줄 + 그 사이트 주소 줄(겹치면 한 번)')
+  same(calls.likes, ['description:%[source:muaban]%', 'source_url:https://muaban.net/%'], '기존 공고 조회는 크롤러 입구와 같은 두 조건')
+  same((await store.existingRows('facebook', null)).map((r) => r.id), [], '사이트 주소가 없으면 표시 줄만')
+  assert(calls.selects.every((c) => !c.split(',').includes('description')), '수집원 전체 목록에는 본문을 싣지 않는다(글 한 건마다 조회)')
+  same((await store.existingRow(2))?.source_url, 'https://muaban.net/b', '찾은 한 줄만 전체 칸으로')
+  assert(calls.selects.at(-1)!.split(',').includes('description') && calls.selects.at(-1)!.split(',').includes('application_deadline'), '보완 판정 칸(본문·마감 등)')
+  same(await store.existingRow(999), null, '없는 공고')
+  same(await store.ingest({ title: 'x' }), 101, '입구가 돌려준 공고 번호')
+  same(calls.rpc, [{ title: 'x' }], '보낸 묶음 그대로 입구에')
+}
+{
+  const refuse = intakeDb(fakeSupabase({ ingest: () => ({ data: null, error: { message: 'job_rule_R2: 연락처 없음', code: 'P0001' } }) }).db)
+  let message = ''
+  try { await refuse.ingest({}) } catch (e) { message = (e as Error).message }
+  assert(/job_rule_R2/.test(message), 'DB 규칙 거부 사유가 그대로 올라온다(제외 줄에 남길 수 있게)')
+  const none = intakeDb(fakeSupabase({ ingest: () => ({ data: null, error: null }) }).db)
+  let threw = false
+  try { await none.ingest({}) } catch { threw = true }
+  assert(threw, '공고 번호를 못 받으면 성공으로 보지 않는다')
+  const broken = intakeDb(fakeSupabase({ failTable: 'research_artifacts' }).db)
+  threw = false
+  try { await broken.artifactGet('crawl-source', 'x') } catch { threw = true }
+  assert(threw, 'DB 오류는 없음으로 삼키지 않는다')
+}
+
+// ── 사진 ───────────────────────────────────────────────────────────────────────────────────────────
+const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+const response = (body: Buffer, type: string, ok = true) => ({ ok, headers: { get: (k: string) => (k === 'content-type' ? type : k === 'content-length' ? String(body.length) : null) }, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) })
+same(await downloadImage('http://x.fbcdn.net/a.jpg', (async () => response(jpeg, 'image/jpeg')) as never), null, 'https가 아니면 받지 않는다')
+same(await downloadImage('https://x.fbcdn.net/a.gif', (async () => response(jpeg, 'image/gif')) as never), null, '허용하지 않는 그림 종류')
+same(await downloadImage('https://x.fbcdn.net/a.jpg', (async () => response(jpeg, 'image/jpeg', false)) as never), null, '받기 실패')
+same(await downloadImage('https://x.fbcdn.net/a.jpg', (async () => { throw new Error('net') }) as never), null, '연결 오류는 없음으로')
+same((await downloadImage('https://x.fbcdn.net/a.jpg', (async () => response(jpeg, 'image/jpeg; charset=x')) as never))?.type, 'image/jpeg', '그림 받기')
+{
+  const { db, calls } = fakeSupabase()
+  const download = async () => ({ data: jpeg, type: 'image/jpeg' })
+  const fb = { images: ['https://scontent.fhan1-1.fna.fbcdn.net/a.jpg', 'https://x.fbcdn.net/b.jpg'] } as Record<string, unknown>
+  same(await storeFacebookImages(db, fb, { download, baseUrl: 'https://p.supabase.co/' }), 2, '페이스북 사진을 우리 저장소로')
+  assert((fb.images as string[]).every((p) => /^facebook\/[0-9a-f]{32}\.jpg$/.test(p)) && fb.image_url === `https://p.supabase.co/storage/v1/object/public/job-images/${(fb.images as string[])[0]}`, '저장 경로·대표 사진 주소는 크롤러 입구와 같은 모양')
+  same(calls.uploads[0]!.opts, { contentType: 'image/jpeg', upsert: true, cacheControl: '31536000' }, '저장 옵션')
+  const other = { images: ['https://cdn.muaban.net/a.jpg'] }
+  same(await storeFacebookImages(db, other, { download }), 0, '다른 출처 사이트 그림은 복사하지 않는다')
+  same(other.images, ['https://cdn.muaban.net/a.jpg'], '원래 값 그대로')
+  const mixed = { images: ['https://x.fbcdn.net/a.jpg', 'https://evil.example/fbcdn.net.jpg'] }
+  same(await storeFacebookImages(db, mixed, { download }), 0, '하나라도 페이스북 사진이 아니면 복사하지 않는다')
+  const lost = { images: ['https://x.fbcdn.net/a.jpg'] }
+  same(await storeFacebookImages(db, lost, { download: async () => null }), 0, '받기 실패 → 원래 값 그대로')
+  same(lost.images, ['https://x.fbcdn.net/a.jpg'], '실패하면 바꾸지 않는다')
+}
+same(await readPosterText('https://x/a.jpg', { download: async () => null }), null, '포스터를 못 받으면 읽지 못함')
+same(await readPosterText('https://x/a.jpg', { download: async () => ({ data: jpeg, type: 'image/jpeg' }), read: async () => 'CÔNG TY ABC' }), 'CÔNG TY ABC', '포스터 글자')
+same(await readPosterText('https://x/a.jpg', { download: async () => ({ data: jpeg, type: 'image/jpeg' }), read: async () => { throw new Error('AI 판독 HTTP 500') } }), null, '판독 오류는 읽지 못함(보류 사유)')
+
+// ── 엔진 부품: AI를 못 부르면 null(보류), 위치 확인에 닿지 못하면 크롤러 입구와 같은 사유 ─────────
+{
+  const boom = async () => { throw new Error('ANTHROPIC_API_KEY 없음') }
+  const d = intakeDeps({ precheck: async () => { throw new Error('x') }, readAddress: async () => { throw new Error('x') },
+    readers: { readCompanyByAi: boom, readWorkplaceByAi: boom, readAddressesByAi: boom, readOccupationByAi: boom, readWorkDaysByAi: boom } })
+  same([await d.readCompany('t'), await d.readWorkplace('t', 'c'), await d.readAddresses('t', []), await d.readOccupation('h', 't'), await d.readWorkDays('t')], [null, null, null, null, null], 'AI 오류 → 지금 못 부름')
+  same(await d.precheck({}), { findable: false, reason: 'precheck_unavailable' }, '위치 확인 오류 → 지금 확인 못 함')
+  same(await d.readAddress({}), { reason: 'precheck_unavailable' }, '주소 읽기 오류')
+  let asked: unknown[] = []
+  const pass = intakeDeps({ precheck: async (i: unknown) => ({ findable: true, got: i }), readAddress: async () => ({ location: 'x' }),
+    readers: { readCompanyByAi: async (a: unknown) => { asked.push(a); return { name: 'ABC' } }, readWorkplaceByAi: async (a: unknown) => { asked.push(a); return { name: '' } },
+      readAddressesByAi: async (a: unknown) => { asked.push(a); return { addresses: [] } }, readOccupationByAi: async (a: unknown) => { asked.push(a); return { code: '' } }, readWorkDaysByAi: async (a: unknown) => { asked.push(a); return { work_days: '' } } } })
+  await pass.readCompany('글'); await pass.readWorkplace('글', '회사'); await pass.readAddresses('글', ['칸']); await pass.readOccupation('제목', '글'); await pass.readWorkDays('글')
+  same(asked, [{ text: '글' }, { text: '글', company: '회사' }, { text: '글', site: ['칸'] }, { title: '제목', text: '글' }, { text: '글' }], '판독기에 넘기는 입력 모양(크롤러 입구가 넘기던 것과 같음)')
+}
+
+// ── 원문 1건이 끝까지: 받기 → AI 판독 → 위치 확인 → 입구 등록 → 이력 ─────────────────────────────
+const TEXT = 'Công ty TNHH ABC Vina tuyển công nhân may. Địa chỉ: Lô 5 KCN Quế Võ, Bắc Ninh. Làm thứ 2 đến thứ 7. Liên hệ 0912345678'
+const post = () => ({ source: 'muaban', source_url: 'https://muaban.net/viec-lam/abc-id99.html', title: 'Tuyển công nhân may', company: 'Công ty TNHH ABC Vina', location: 'Bắc Ninh',
+  description: `[source:muaban] ${TEXT}`, source_text: TEXT, employer_phone: '0912345678', images: [] as string[] })
+const readers = {
+  readCompanyByAi: async () => ({ name: 'Công ty TNHH ABC Vina' }), readWorkplaceByAi: async () => ({ name: '' }),
+  readAddressesByAi: async () => ({ addresses: ['Lô 5 KCN Quế Võ, Bắc Ninh'] }),
+  readOccupationByAi: async () => ({ code: '8153', evidence: 'công nhân may' }), readWorkDaysByAi: async () => ({ work_days: 'thứ 2 đến thứ 7' }),
+}
+{
+  const { db, artifacts, calls } = fakeSupabase()
+  let checked: Row | null = null
+  const result = await receiveOne(db, post(), { readers, times: { read_at: '2026-12-11T01:00:00.000Z', received_at: '2026-12-11T01:00:01.000Z' },
+    precheck: async (input: Row) => { checked = input; return { findable: true, kind: 'exact', reason: 'google_company_place', location: 'Lô 5 KCN Quế Võ, Bắc Ninh', company: 'Công ty TNHH ABC Vina' } },
+    readAddress: async () => ({}) })
+  same(result, { status: 'registered', job_ids: [101], held_branches: 0 }, '찾은 공고는 입구로 등록')
+  same((checked as Row | null)?.ai_addresses, ['Lô 5 KCN Quế Võ, Bắc Ninh'], '위치 확인에는 AI가 읽은 주소가 간다')
+  const sent = calls.rpc[0]!
+  assert(sent.channel === 'crawler_muaban' && sent.occupation_code === '8153' && sent.occupation_evidence === 'công nhân may' && sent.location === 'Lô 5 KCN Quế Võ, Bắc Ninh', '입구에 보낸 묶음: 경로·직업코드·확인된 위치')
+  assert(!Object.keys(sent).some((k) => k.startsWith('_')) && !('job_id' in sent), '안쪽 표시·공고 번호는 입구에 보내지 않는다')
+  const source = artifacts.find((r) => r.kind === 'crawl-source')!
+  const history = ((source.meta as Row).history as Row[])
+  same(history.map((h) => h.outcome ?? h.stage), ['collected', 'ingested'], '원본 이력: 받음 → 등록')
+  assert(history[0]!.read_at === '2026-12-11T01:00:00.000Z' && history[0]!.received_at === '2026-12-11T01:00:01.000Z' && history[1]!.job_id === 101 && typeof history[1]!.saved_at === 'string', '읽은 시각·받은 시각·저장 시각이 같은 원본 줄에 남는다')
+  assert(!artifacts.some((r) => r.kind === 'location-hold'), '등록된 공고는 보류함에 넣지 않는다')
+}
+{
+  const { db, artifacts, calls } = fakeSupabase()
+  const result = await receiveOne(db, post(), { readers, precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }), readAddress: async () => ({}) })
+  same(result, { status: 'rejected', reason: 'not_found' }, '세 경로 모두 못 찾은 위치 → 등록하지 않고 제외')
+  same(calls.rpc.length, 0, '입구를 부르지 않는다')
+  same((artifacts.find((r) => r.kind === 'location-hold')!.meta as Row).status, 'rejected', '원문·사유는 보류함 줄에 남는다(지우지 않음)')
+}
+{
+  const { db, artifacts, calls } = fakeSupabase()
+  const result = await receiveOne(db, post(), { readers: { ...readers, readAddressesByAi: async () => { throw new Error('AI HTTP 429: rate') } }, precheck: async () => ({ findable: true }), readAddress: async () => ({}) })
+  same(result, { status: 'held', reason: 'address_ai_unavailable' }, 'AI를 못 부르면 지금 확인 못 함으로 보류(규칙으로 대신 읽지 않음)')
+  assert(calls.rpc.length === 0 && (artifacts.find((r) => r.kind === 'location-hold')!.meta as Row).status === 'held', '보류 줄만 남는다')
+}
+{
+  const { db } = fakeSupabase({ failTable: 'research_artifacts' })
+  let code = ''
+  try { await receiveOne(db, post(), { readers, precheck: async () => ({ findable: true }), readAddress: async () => ({}) }) } catch (e) { code = String((e as { code?: string }).code) }
+  same(code, 'source_store_failed', '원본 보관 실패는 그대로 올라간다(받는 곳이 503으로 답해 수집기가 다시 보낸다)')
+}
+
+// ── 저장 없는 시험 실행: 판정은 같고 DB에는 아무것도 쓰지 않는다 ─────────────────────────────────
+{
+  const found = await tryOne(post(), { readers, precheck: async () => ({ findable: true, kind: 'exact', reason: 'google_company_place', location: 'Lô 5 KCN Quế Võ, Bắc Ninh', company: 'Công ty TNHH ABC Vina' }), readAddress: async () => ({}) })
+  assert(found.status === 'dry_run' && found.kind === 'register' && found.branches === 1 && found.occupation === 1 && found.work_days === 1 && typeof found.ms === 'number', '등록 대상 판정 + 걸린 시간')
+  assert(!JSON.stringify(found).includes('ABC') && !JSON.stringify(found).includes('Quế Võ'), '답에 회사 이름·주소를 싣지 않는다')
+  const lost = await tryOne(post(), { readers, precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }), readAddress: async () => ({}) })
+  same([lost.kind, lost.reason], ['rejected', 'not_found'], '못 찾음 판정')
+  const expired = await tryOne({ ...post(), application_deadline: '2020-01-01' }, { readers, precheck: async () => { throw new Error('부르면 안 됨') }, readAddress: async () => ({}) })
+  same([expired.kind, expired.reason], ['rejected', 'deadline_expired'], '마감 지난 글은 위치 확인 전에 제외(받는 곳과 같은 순서)')
+  const silent = await tryOne({ ...post(), employer_phone: '', source_text: 'Tuyển công nhân may tại Bắc Ninh', description: '[source:muaban] Tuyển công nhân may tại Bắc Ninh' }, { readers, precheck: async () => ({ findable: true }), readAddress: async () => ({}) })
+  same([silent.kind, silent.reason], ['review', 'no_contact'], '연락처 없는 글은 검토 보류')
+}
+
+console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시험 실행·DB 통로·사진·엔진 부품·끝에서 끝까지 — all assertions passed')

@@ -137,7 +137,7 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
 {
   const fsModule = 'node:fs' // 기존 시험(adminJobDraft.test.ts)과 같은 방식 — tsc가 node 모듈 형식을 보지 않게
   const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, enc: string) => string }
-  const { samePlace: sp } = await import('./addressReader.ts')
+  const { samePlace: sp, coversAddress: cv } = await import('./addressReader.ts')
   const cases = JSON.parse(readFileSync(new URL('./addressSamePlace.cases.json', import.meta.url), 'utf8')) as [string, string, boolean, string][]
   for (const [a, b, same, why] of cases) {
     if (sp(a, b) !== same || sp(b, a) !== same) throw new Error(`같은 곳 비교(${why}): ${a} | ${b} → 기대 ${same}`)
@@ -146,6 +146,14 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   const body = '- Địa điểm: Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh 📍\n- Lương: 10 triệu'
   eq(JSON.stringify(readSiteAddresses(['Huyện Thuận Thành, Bắc Ninh'], [false], body)), JSON.stringify(['Kho hàng A, Cụm CN Xuân Lâm, Song Liễu, Thuận Thành, Bắc Ninh']), '지역 표기 칸 → 같은 곳을 자세히 적은 본문 줄(끝 이모지 뗌)')
   eq(JSON.stringify(readSiteAddresses(['Huyện Yên Phong, Bắc Ninh'], [false], body)), JSON.stringify(['Huyện Yên Phong, Bắc Ninh']), '다른 구·군을 적은 본문 줄은 칸 그대로')
+  // 한 방향 비교(coversAddress, 처리 엔진): 같은 사례표에서 같은 곳이면 둘 중 한 방향은 담고, 다른 곳이면 어느 방향도 담지 않는다.
+  for (const [a, b, same, why] of cases) {
+    if ((cv(a, b) || cv(b, a)) !== same) throw new Error(`한 방향 비교(${why}): ${a} | ${b} → 기대 ${same}`)
+  }
+  // 한 방향(빠짐없이 적었는가): 2026-12-05 LF — 사이트 칸이 창고 이름을 빠뜨렸을 때 본문 줄이 칸을 대신한다(크롤러 입구 _covers_place와 같은 판정, 처리 엔진이 씀)
+  eq(String(cv('Kho LF, Lô 5 KCN Quế Võ, Bắc Ninh', 'Lô 5 KCN Quế Võ, Bắc Ninh')), 'true', '본문 줄이 사이트 칸을 빠짐없이 덮음')
+  eq(String(cv('Lô 5 KCN Quế Võ, Bắc Ninh', 'Kho LF, Lô 5 KCN Quế Võ, Bắc Ninh')), 'false', '짧은 쪽은 긴 쪽을 덮지 못함')
+  eq(String(cv('Lô 6 KCN Quế Võ, Bắc Ninh', 'Lô 5 KCN Quế Võ, Bắc Ninh')), 'false', '번호가 다르면 다른 곳')
   console.log('addressReader: 같은 곳 비교 원칙(표기 변형은 같게·실제 차이는 다르게) 통과')
 }
 
