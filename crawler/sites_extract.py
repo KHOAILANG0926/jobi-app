@@ -252,7 +252,9 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     if HAND_OFF and intake_send.enabled(job.get("source")):
         # 받는 곳으로 전환한 수집원(#1503 7-2): 읽자마자 넘기고 옛 저장 준비 목록에는 넣지 않는다(한쪽만). 판정·보류·등록은 받는 곳이 한다. 못 보낸 글은 쌓아 두고 다음 실행에 다시.
         # 업종 분류(classifier)는 옛 저장 단계(payload_save.prepare)와 같은 함수로 보내기 전에 붙인다 — 연락처·공고 정책·위치·공개 판정은 받는 곳과 DB가 한다.
-        HANDED.append(intake_send.send(payload_save.prepare(job)[0])["kind"])
+        # 회사 칸이 비었으면 '원문에서 읽으라'는 표시(_company_from_text)는 그대로 넘긴다(prepare는 밑줄 칸을 뺀다) — 받는 곳의 AI 판독이 읽는다.
+        ready = {**payload_save.prepare(job)[0], **({"_company_from_text": True} if job.get("_company_from_text") else {})}
+        HANDED.append(intake_send.send(ready)["kind"])
     else:
         COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
     phones = sorted({v.tail3(p) for p in extract_phones(rec.get("body") or "") if p not in rec["_site_contacts"]})  # 공통 추출(가린 번호 000000 제외, 등록 판정과 같은 값)
