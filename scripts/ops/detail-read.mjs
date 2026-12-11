@@ -10,9 +10,9 @@
 import { chromium } from 'playwright'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { screenAudit } from '../../src/lib/screenAudit.ts'
+import { screenAudit, shownPhone } from '../../src/lib/screenAudit.ts'
 import { preciseStreetAddressQuery } from '../../src/lib/directionsPlan.ts'
-import { collectScreen, collectCards, waitForMap, SCREEN_CANDIDATES } from './screen-collect.mjs'
+import { collectScreen, collectCards, visibleText, waitForMap, SCREEN_CANDIDATES } from './screen-collect.mjs'
 
 const { SUPABASE_DB_URL, ADMIN_E2E_EMAIL, ADMIN_E2E_PASSWORD, GH_TOKEN, REPO, ISSUE } = process.env
 const BASE_URL = (process.env.BASE_URL || 'https://viecganban.vn').replace(/\/$/, '')
@@ -101,8 +101,23 @@ let failed = 0
 let openFailed = 0 // 대상 공고 모드: 화면을 못 연 공고 수
 const summary = [`## 상세 화면 읽기 (${BASE_URL})`, '']
 const audits = []
+// 공개 뒤 화면 감사(#1503 5-2, 대표 2026-12-11 — 자동으로 내리는 경우는 전화번호 노출·상세 화면 안 뜸 둘뿐): 공개 중인 대상 공고가 안 열리면
+// 한 번 더 열어 보고, 그래도 안 열리는데 사이트 자체는 열릴 때만 '열기 실패'를 기록한다(일시 오류·사이트 전체 장애로 공고를 내리지 않게).
+const siteUp = async () => { try { const r = await fetch(`${BASE_URL}/`, { redirect: 'follow', signal: AbortSignal.timeout(20_000) }); return r.ok && /<div id="root"/.test(await r.text()) } catch { return false } }
 async function readJob(id) {
   const job = dbJobs.get(id)
+  const publicCandidate = CANDIDATES && !!job?.active && !job?.admin_hidden
+  let { views, openError } = await openViews(id, job)
+  let confirmedDown = false
+  if (publicCandidate && openError) {
+    await new Promise((r) => setTimeout(r, 15_000))
+    const again = await openViews(id, job)
+    if (!again.openError) ({ views, openError } = again)
+    else confirmedDown = await siteUp()
+  }
+  await finishJob(id, job, views, openError, confirmedDown)
+}
+async function openViews(id, job) {
   const views = []
   let openError
   for (const v of VIEWPORTS) {
@@ -124,7 +139,7 @@ async function readJob(id) {
       await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 150)) } window.scrollTo(0, 0) })
       await page.waitForTimeout(800)
       const mapReady = await waitForMap(page, (apiPins[id]?.length ?? 0) > 0)
-      views.push({ ...(await collectScreen(page, v.label)), pinsUnread: !mapReady })
+      views.push({ ...(await collectScreen(page, v.label)), pinsUnread: !mapReady, phoneShown: shownPhone(await visibleText(page)) })
       if (keepText) {
         text = (await page.locator('main').first().innerText().catch(() => '')) || (await page.locator('body').innerText())
         await page.screenshot({ path: `${OUT}/${id}-${v.name}.png`, fullPage: true })
@@ -148,13 +163,17 @@ async function readJob(id) {
     }
     await context.close()
   }
+  return { views, openError }
+}
+async function finishJob(id, job, views, openError, confirmedDown) {
   if (!job) return
   const findings = openError ? [{ key: 'open', sure: true, device: '-', detail: `화면 열기 실패: ${openError}` }]
     : screenAudit({ ...job, id, googlePin: googlePinOf(job.locs), apiPins: apiPins[id] ?? null, ...(ALL ? { cards: Object.fromEntries(VIEWPORTS.map((v) => [v.label, (cardsByDevice[v.label] ?? [null]).map((r) => r?.[String(id)] ?? null).filter(Boolean)])) } : {}) }, views)   // 이 공고가 나온 화면의 카드만 따로 대조, 어느 화면에도 없으면 빈 배열 = 미검증
   audits.push({ id, title: job.title, active: job.active, findings, views })
-  // 기록(대상 공고만): 화면 열기 실패는 기록하지 않는다(일시 오류 — 다음 실행에 다시). 대조 중 내용이 바뀌면 기록하지 않는다.
+  // 기록(대상 공고만): 화면 열기 실패는 기록하지 않는다(일시 오류 — 다음 실행에 다시). 단 공개 중인 공고가 두 번 다 안 열리고 사이트는 열리면 기록한다(검사표가 내림).
+  // 대조 중 내용이 바뀌면 기록하지 않는다.
   if (CANDIDATES && openError) openFailed++
-  if (CANDIDATES && !openError) {
+  if (CANDIDATES && (!openError || confirmedDown)) {
     const rec = { content_hash: job.content_hash, ok: !findings.some((f) => f.sure), checked_at: new Date().toISOString(), base_url: BASE_URL,
       findings: findings.map(({ key, sure, device, detail }) => ({ key, sure, device, detail })) }
     // 판정 칸 쓰기 입구(#1171 B단계) — 내용 지문이 읽을 때와 같을 때만 쓴다(돌려준 값 = 고친 행 수)

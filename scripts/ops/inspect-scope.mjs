@@ -7,6 +7,7 @@
 // version은 job-inspect.mjs의 VERSION(16진수 접두 + 해시) 고정 글자.
 export const settledSql = (version) => `((j.ocr_check->'inspect'->>'version') = '${String(version).replace(/[^a-z0-9:-]/g, '')}'
   and (j.ocr_check->'inspect'->>'content_hash') = public.job_inspect_content_hash(j)
+  and not (coalesce(j.ocr_check->'inspect'->>'screen_after', '') = 'true' and coalesce(j.ocr_check->'screen_audit'->>'checked_at', '') > coalesce(j.ocr_check->'inspect'->>'checked_at', ''))
   and (case when coalesce(j.active, false)
          then coalesce(j.ocr_check->>'inspect_hold', '') <> 'true' and coalesce(j.ocr_check->>'ocr_hold', '') <> 'true'
          else coalesce(j.admin_hidden, false)

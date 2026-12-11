@@ -127,6 +127,7 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   eq(d.calls.backup, [[7, '[source:muaban] Tuyển công nhân đóng gói']], '원래 글 보관')
   const sent = d.calls.publish[0]
   eq([Object.keys(sent).sort(), sent.expect_updated_at, sent.inspect.version, sent.inspect.publishable], [['benefits_ai', 'detail_fill', 'expect_updated_at', 'inspect'], null, INSPECT_VERSION, true], 'DB 함수에 보내는 묶음')
+  eq(sent.inspect.screen_after, true, '화면 대조는 공개 뒤 감사 — 검사 기록에 표시를 남겨 등록 뒤 보충이 공개 화면으로 대조하게 한다(5-2)')
   const item = (key: string) => sent.inspect.items.find((i: Job) => i.key === key)
   eq([item('pin').ok, item('public').ok, item('screen'), item('ocr')], [true, true, undefined, undefined], '검사표: 핀 통과, 화면 대조·포스터 항목 없음(사진 없는 공고)')
   ok(!('content_hash' in sent.inspect), '내용 지문은 DB가 계산한다')
