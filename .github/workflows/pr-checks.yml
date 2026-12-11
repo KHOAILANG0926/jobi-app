@@ -130,6 +130,8 @@ jobs:
         run: node scripts/ops/logo-check.test.mjs
       - name: 브랜드 채용관 후보 점검 시험 (Lee 2026-12-04)
         run: node scripts/ops/brand-candidates.test.mjs
+      - name: 받는 곳 시험 실행 스크립트 시험 (#1503 3-5)
+        run: node scripts/ops/intake-shadow.test.mjs
       - name: Play 심사 준비 스크립트 시험 (심사용 계정·광고 관찰, #1031 11)
         run: node scripts/ops/play-review-prep.test.mjs
       - name: 운영 검사 그림 요청 생략 판정 시험 (그림만 건너뛰고 지도·API·DB는 받음, 사용량 정리)
