@@ -113,7 +113,8 @@ export async function publishSaved(id, branch, parts, { now = () => new Date().t
     const items = checked.items.map((i) => (i.key === 'public' ? { key: i.key, label: i.label, ok: true } : i))
     const result = { ok: items.every((i) => i.ok || INFO_ONLY.includes(i.key)), items }
     const inspect = { version: INSPECT_VERSION, hash: createHash('md5').update(INSPECT_VERSION + JSON.stringify(result)).digest('hex'),
-      required_fields_enforced: true, publishable: true, ok: result.ok, checked_at: now(), items }
+      required_fields_enforced: true, publishable: true, ok: result.ok, checked_at: now(), items,
+      screen_after: true }   // 화면 대조는 공개 뒤 감사(#1503 5-2) — 이 표시가 있는 공개 공고를 등록 뒤 보충의 화면 대조가 공개 화면으로 읽는다(screen-collect SCREEN_AFTER_PUBLISH)
     const out = await parts.publish(id, { expect_updated_at: row.updated_at ?? null, inspect, ...(fin.ocr ? { ocr: fin.ocr } : {}), detail_fill: fin.detail_fill, benefits_ai: fin.benefits_ai })
     if (out?.published === true) return { published: true }
     if (out?.reason !== 'changed') return { published: false, reason: str(out?.reason) || 'publish_failed', ...(out?.gate ? { gate: str(out.gate) } : {}), ...(out?.duplicate ? { duplicate: str(out.duplicate) } : {}) }
