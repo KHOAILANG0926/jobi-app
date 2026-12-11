@@ -193,4 +193,14 @@ assert.ok(/job-ocr-check\.yml/.test(readFileSync(new URL('../../supabase/migrati
   await db.close()
   console.log('fill-scope: 공개 뒤 화면 감사 대상·재검사 범위 시험 통과')
 }
+// 복리후생 판정 지문(#1503 5-4): 식을 한 곳으로 옮겨도 값은 예전 그대로 — 달라지면 기준 시각 이후 공고를 전부 다시 판정하게 된다
+{
+  const { benefitHash, benefitHashPrefix, benefitSource, BENEFIT_RULE_VERSION } = await import('./fill-scope.mjs')
+  const { createHash } = await import('node:crypto')
+  const codes = ['shuttle_bus', 'dormitory']
+  const before = createHash('md5').update('claude-haiku-5-5' + '|' + JSON.stringify(codes) + '|' + 'benefit-ai-apply-20261207' + '|' + ['원문', '포스터'].filter(Boolean).join('\n')).digest('hex')
+  assert.equal(BENEFIT_RULE_VERSION, 'benefit-ai-apply-20261207')
+  assert.equal(benefitHash(benefitHashPrefix('claude-haiku-5-5', codes), benefitSource('원문', '포스터')), before, '지문 값이 예전 식과 같다')
+  assert.equal(benefitSource('원문', null), '원문'); assert.equal(benefitSource('', '포스터'), '포스터')
+}
 console.log('fill-scope: 시험 통과')

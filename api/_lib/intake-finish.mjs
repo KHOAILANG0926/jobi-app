@@ -10,7 +10,8 @@ import { compareWithOcr } from '../../scripts/ocr/ocr-compare.mjs'
 import { planSalaryAmounts, planSalaryFill } from '../../scripts/ocr/salary-fill.mjs'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
-import { appliedFlags, buildPrompt, guardAiResult, lineKey } from '../../src/lib/aiClassifyGuard.ts'
+import { appliedFlags, BENEFIT_CODES, buildPrompt, guardAiResult, lineKey } from '../../src/lib/aiClassifyGuard.ts'
+import { benefitHash, benefitHashPrefix, benefitSource, CLASSIFY_MODEL, contentHashJs, kindStamp } from '../../scripts/ocr/fill-scope.mjs'
 import { INFO_ONLY, inspectJob, publishDecision } from '../../src/lib/jobInspect.ts'
 import { inspectInput } from '../../src/lib/jobInspectInput.ts'
 
@@ -85,10 +86,34 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
     ocr: compared ? { text: poster, check: { status: compared.status, reader: OCR_READER, compare_version: OCR_COMPARE_VERSION, checked_at: now(), mismatches: compared.mismatches } } : null,
     detail_fill: { mode: 'rebuild', by: 'intake', checked_at: now(), unclassified: built.unclassified.map((u) => u.line), still_missing: [],
       dropped: built.dropped.map(({ line, reason }) => ({ line, reason })), annotations: built.annotations },
-    // 지문(hash)을 적지 않는다 — 등록 뒤 판정(ai-classify)이 제안 기록(job_ai_suggestions)까지 한 번 더 남긴다
     benefits_ai: { by: 'intake', found: guarded.benefits, applied: flags, checked_at: now() },
+    // 아래 셋은 저장하지 않는다 — 저장 뒤 '등록 뒤 보충이 다시 하지 않아도 됨' 지문을 만들 때만 쓴다(publishSaved, #1503 5-4)
+    built_description: next.description, ai_source: aiSource,
+    used: kindStamp([...built.lines, ...built.dropped, ...built.unclassified].map((x) => lineKey(x.line)), kinds),
   }
   return true
+}
+
+/** 복리후생 제안 기록 줄(등록 뒤 판정 ai-classify.mjs가 남기는 것과 같은 모양): 켠 칸은 applied_by_rule, 나머지는 suggested, 복수직무 글은 multi_role 표시. */
+export function benefitSuggestions(benefitsAi, description) {
+  const roles = new Set(str(description).split(/\r?\n/).map((l) => (l.match(/^(.+\s+(?:full|part)[ -]?time)\s+—/i) || [])[1]).filter(Boolean))
+  return (benefitsAi?.found ?? []).map((b) => ({ field: b.code, evidence: b.evidence, role: roles.size >= 2 ? 'multi_role' : null,
+    model: CLASSIFY_MODEL(), status: (benefitsAi.applied ?? []).includes(b.code) ? 'applied_by_rule' : 'suggested' }))
+}
+
+/** 공개 요청에 실을 상세 채우기·복리후생 기록. 저장된 줄(row)이 여기서 만든 것과 같을 때만 등록 뒤 보충의 지문(내용 지문·규칙 지문·줄 번호표 / 복리후생 판정 지문)을 붙인다.
+ *  식은 scripts/ocr/fill-scope.mjs 한 곳(needsFillSql·classifyNeedSql이 비교하는 값). 포스터 글자는 이 요청이 DB 함수로 같이 쓰는 값이다. */
+export function doneMarks(fin, row, { stamps = null, suggested = false } = {}) {
+  const { built_description, ai_source, used, ...rest } = fin
+  const ocrText = rest.ocr ? rest.ocr.text : row.ocr_text
+  const detail_fill = stamps && str(row.description) === str(built_description)
+    ? { ...rest.detail_fill, stamps, ...used, hash: contentHashJs({ description: row.description, source_text: row.source_text, ocr_text: ocrText, duty: row.ocr_check?.business_type?.duty }) }
+    : rest.detail_fill
+  const model = CLASSIFY_MODEL()
+  const benefits_ai = suggested && benefitSource(row.source_text, ocrText) === ai_source
+    ? { ...rest.benefits_ai, model, hash: benefitHash(benefitHashPrefix(model, BENEFIT_CODES), ai_source) }
+    : rest.benefits_ai
+  return { detail_fill, benefits_ai }
 }
 
 /** 검사표에서 공개를 막은 항목 키(표시만 하는 항목 제외) — 사유 기록용. */
@@ -102,6 +127,11 @@ export async function publishSaved(id, branch, parts, { now = () => new Date().t
   if (!fin) return { published: false, reason: str(branch._finish_failed) || 'not_completed' }
   if (fin.original_description != null) await Promise.resolve(parts.backup(id, fin.original_description)).catch(() => undefined)   // 되돌릴 수 있게 원래 글 보관(실패해도 원문 전체는 source_text에 있다)
   await parts.settleLocation(id)
+  // 등록 뒤 보충(job-ocr-check)이 같은 공고를 다시 판독하지 않게, 그 단계들이 '이미 했다'고 알아보는 지문을 같이 남긴다(#1503 5-4).
+  // 지문은 실제로 같은 일을 했을 때만 적는다: 저장된 글·원문이 여기서 만든 것과 같고(doneMarks), 복리후생 제안 기록까지 남겼을 때만. 아니면 적지 않아 보충이 한 번 더 한다.
+  const stamps = await Promise.resolve(parts.fillStamps?.()).catch(() => null)
+  const suggested = fin.ai_source != null && parts.saveSuggestions
+    ? await Promise.resolve(parts.saveSuggestions(id, benefitSuggestions(fin.benefits_ai, fin.built_description))).then(() => true, () => false) : false
   for (let attempt = 0; attempt < 2; attempt++) {
     const row = await parts.readRow(id)
     if (!row) return { published: false, reason: 'missing' }
@@ -115,7 +145,7 @@ export async function publishSaved(id, branch, parts, { now = () => new Date().t
     const inspect = { version: INSPECT_VERSION, hash: createHash('md5').update(INSPECT_VERSION + JSON.stringify(result)).digest('hex'),
       required_fields_enforced: true, publishable: true, ok: result.ok, checked_at: now(), items,
       screen_after: true }   // 화면 대조는 공개 뒤 감사(#1503 5-2) — 이 표시가 있는 공개 공고를 등록 뒤 보충의 화면 대조가 공개 화면으로 읽는다(screen-collect SCREEN_AFTER_PUBLISH)
-    const out = await parts.publish(id, { expect_updated_at: row.updated_at ?? null, inspect, ...(fin.ocr ? { ocr: fin.ocr } : {}), detail_fill: fin.detail_fill, benefits_ai: fin.benefits_ai })
+    const out = await parts.publish(id, { expect_updated_at: row.updated_at ?? null, inspect, ...(fin.ocr ? { ocr: fin.ocr } : {}), ...doneMarks(fin, row, { stamps, suggested }) })
     if (out?.published === true) return { published: true }
     if (out?.reason !== 'changed') return { published: false, reason: str(out?.reason) || 'publish_failed', ...(out?.gate ? { gate: str(out.gate) } : {}), ...(out?.duplicate ? { duplicate: str(out.duplicate) } : {}) }
     // 읽은 뒤 바뀜(위치 확인 서버의 로고 찾기·중복 판정이 같은 줄을 고침) — 새 내용으로 한 번만 다시 검사한다

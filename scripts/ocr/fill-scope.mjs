@@ -64,3 +64,12 @@ export function kindStamp(lineKeys, lineKinds) {
 /** AI 칸·복리후생 판정(ai-classify.mjs)이 일할 공고 조건(SQL, 별칭 없음, 값 $n = 복리후생 판정 지문 앞부분). 새 줄이 있거나 복리후생 판정 지문이 다름. 지문 식은 ai-classify의 hash와 같다. */
 export const classifyNeedSql = (param = '$1') => `(jsonb_array_length(coalesce(ocr_check->'detail_fill'->'unclassified', '[]'::jsonb)) > 0
            or (ocr_check->'benefits_ai'->>'hash') is distinct from md5(${param} || concat_ws(E'\\n', nullif(source_text, ''), nullif(ocr_text, ''))))`
+
+/** 복리후생 판정 지문(위 classifyNeedSql과 같은 식). 등록 뒤 판정(ai-classify.mjs)과 받는 곳(api/_lib/intake-finish.mjs)이 같은 값을 남겨야
+ *  받는 곳이 이미 판정한 공고를 등록 뒤 판정이 다시 묻지 않는다(#1503 5-4). 규칙 판이 바뀌면 기준 시각 이후 공고를 한 번 다시 판정한다. */
+export const BENEFIT_RULE_VERSION = 'benefit-ai-apply-20261207'  // 2026-12-07: 낱말표 거부권 제거(7485 "Bao chỗ ăn, ở")
+export const CLASSIFY_MODEL = () => process.env.CLASSIFY_AI_MODEL || 'claude-haiku-5-5'
+export const benefitHashPrefix = (model, codes) => model + '|' + JSON.stringify(codes) + '|' + BENEFIT_RULE_VERSION + '|'
+/** 판정에 쓰는 원문 묶음(SQL concat_ws(E'\n', nullif(source_text,''), nullif(ocr_text,''))와 같은 글) */
+export const benefitSource = (source_text, ocr_text) => [source_text, ocr_text].filter(Boolean).join('\n')
+export const benefitHash = (prefix, source) => md5(prefix + source)
