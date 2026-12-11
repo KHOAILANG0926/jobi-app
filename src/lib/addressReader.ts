@@ -164,6 +164,8 @@ function coversPlace(long: string, short: string): boolean {
 const sameStore = (a: string, b: string) => coversPlace(a, b) || coversPlace(b, a)
 /** 두 주소 글자가 같은 곳(한쪽이 다른 쪽을 빠짐없이 담음)인가 — 표기 변형은 같게, 실제 차이는 다르게. 시험·크롤러 시험이 같은 사례표로 대조한다. */
 export const samePlace = (a: string, b: string) => sameStore(placeKey(a), placeKey(b))
+/** long이 short와 같은 곳을 빠짐없이 적었는가(한 방향) — 크롤러 입구 with_read_addresses의 _covers_place와 같은 규칙(처리 엔진 intakeEngine이 씀). */
+export const coversAddress = (long: string, short: string) => coversPlace(placeKey(long), placeKey(short))
 // 번지·도로 표지가 없어도 장소 종류 낱말(상가·가게·센터)로 시작하는 줄은 매장 줄이다("Trung tâm thương mại – P. Kinh Bắc", Jollibee 4번째 매장이 표지 없다는 이유로 빠졌다).
 const PLACE_KIND_HEAD = new RegExp(`^${KIND}(?=\\s|$)`, 'iu')
 function storeLine(raw: string): string {
