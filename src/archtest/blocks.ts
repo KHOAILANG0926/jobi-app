@@ -24,7 +24,7 @@ export function blockOf(p: string): BlockId | null {
   if (p.startsWith('src/app/') || p === 'app.html' || p === 'vite.app.config.mjs') return '02'
   if (/^api\/(?:location-hook|map-locations)\.js$/.test(p) || p === 'api/_lib/auto-location-runtime.mjs' || p === 'src/types/homeMap.ts' || inList(LIB_07, p)) return '07'
   if (inList(LIB_08, p)) return '08'
-  if (p.startsWith('scripts/ocr/') || inList(LIB_09, p)) return '09'
+  if (p.startsWith('scripts/ocr/') || p === 'api/_lib/intake-runtime.mjs' || inList(LIB_09, p)) return '09'
   if (inList(LIB_10, p)) return '10'
   if (/^src\/(?:components|pages|context)\//.test(p) || /^src\/(?:App|main|entry-server)\.tsx$/.test(p) || /^src\/[^/]+\.css$/.test(p)) return '01'
   if (p.startsWith('api/')) return '04'
