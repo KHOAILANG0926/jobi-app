@@ -24,6 +24,12 @@ const results = []
 const rec = (id, label, pass, note = '') => { results.push({ id, label, pass, note }); console.log(`${pass ? 'PASS' : 'FAIL'} ${id} ${label}${note ? ' — ' + note : ''}`) }
 const sql = (q) => { const r = spawnSync('psql', [DB, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' }); if (r.status !== 0) throw new Error(`psql 실패: ${(r.stderr.match(/ERROR:.*/) || [r.stderr.slice(0, 200)])[0]}`); return r.stdout.trim() }
 const state = (id) => JSON.parse(sql(`select jsonb_build_object('active', active, 'inspect', ocr_check->'inspect', 'audit', ocr_check->'screen_audit', 'fresh', (ocr_check->'screen_audit'->>'content_hash') = public.job_inspect_content_hash(j)) from public.local_jobs j where id = ${id}`))
+// 화면 대조 기록의 대역(관리자 비공개 상세로 읽는 단계 — 격리 검증에 관리자 로그인을 두지 않음): 화면 대조 실행기와 같은 판정 칸 쓰기 입구(job_judgment_write)·같은 내용 지문 조건으로 쓴다.
+const writeAudit = (id, ok, findings) => {
+  const n = sql(`select public.job_judgment_write(j.id, jsonb_build_object('expect_content_hash', public.job_inspect_content_hash(j), 'merge', jsonb_build_object('screen_audit',
+    jsonb_build_object('content_hash', public.job_inspect_content_hash(j), 'ok', ${ok}, 'checked_at', now(), 'findings', $f$${JSON.stringify(findings)}$f$::jsonb)))) from public.local_jobs j where j.id = ${id}`)
+  if (n !== '1') throw new Error(`화면 대조 기록 대역 쓰기 실패(${id}): ${n}`)
+}
 const publicSees = async (id) => {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -93,7 +99,7 @@ try {
   O = o.id
   const first = inspect()
   const waiting = state(O)
-  sql(`update public.local_jobs j set ocr_check = ocr_check || jsonb_build_object('screen_audit', jsonb_build_object('content_hash', public.job_inspect_content_hash(j), 'ok', true, 'checked_at', now(), 'findings', '[]'::jsonb)) where id = ${O}`)
+  writeAudit(O, true, [])
   const second = inspect()
   const so = state(O)
   rec('S-O', '예전 경로 공고(O): 검사표가 화면 대조 뒤 공개, 감사 대상 표시 없음', first.status === 0 && second.status === 0 && waiting.active === false && waiting.inspect?.screen_wait === true && so.active === true && so.inspect?.screen_after !== true,
@@ -145,8 +151,7 @@ try {
 
   // ── 5. 예전 경로 공고는 같은 확정 오류 기록이 있어도 내리지 않는다(기존 공고 보호) ──
   {
-    sql(`update public.local_jobs j set ocr_check = ocr_check || jsonb_build_object('screen_audit', jsonb_build_object('content_hash', public.job_inspect_content_hash(j), 'ok', false, 'checked_at', now(),
-      'findings', jsonb_build_array(jsonb_build_object('key', 'phone_visible', 'sure', true, 'device', 'PC', 'detail', '상세 화면에 전화번호가 보임: •••• ••• 678')))) where id = ${O}`)
+    writeAudit(O, false, [{ key: 'phone_visible', sure: true, device: 'PC', detail: '상세 화면에 전화번호가 보임: •••• ••• 678' }])
     const i3 = run('scripts/ops/job-inspect.mjs', { INSPECT_FULL: '1' })
     const so3 = state(O)
     rec('G1', '예전 경로 공고(O)는 전화번호 노출 확정 기록이 있어도 자동으로 내리지 않는다(공개 유지, 알리기만)', i3.status === 0 && so3.active === true && so3.inspect?.publishable === false, `active ${so3.active} · publishable ${so3.inspect?.publishable}`)
