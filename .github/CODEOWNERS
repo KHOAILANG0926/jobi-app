@@ -9,6 +9,7 @@
 /.github/workflows/admin-location-confirm.yml               @KHOAILANG0926
 /.github/workflows/admin-location-evening-report.yml        @KHOAILANG0926
 /.github/workflows/admin-location-review-e2e.yml            @KHOAILANG0926
+/.github/workflows/ai-limit-probe.yml                        @KHOAILANG0926
 /.github/workflows/ai-reader-calibration.yml                @KHOAILANG0926
 /.github/workflows/android-twa-build.yml                    @KHOAILANG0926
 /.github/workflows/android-upload-key-init.yml              @KHOAILANG0926
