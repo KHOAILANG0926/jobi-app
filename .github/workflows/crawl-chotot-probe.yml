@@ -63,6 +63,7 @@ jobs:
           PROBE_URLS: ${{ inputs.urls }}
           MUABAN_SESSION: ${{ secrets.MUABAN_SESSION }}  # 대표가 자기 브라우저에서 로그인해 저장한 세션(없으면 비로그인). 'extract reveal <muaban 공고 주소>' 진단만 읽고 값은 출력하지 않음
           PAYLOAD_OUT: ${{ github.workspace }}/ingest_payload.json  # sites "extract payload <주소>"만 이 파일을 씀(등록 입구 값 1건)
+          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만, DB 열쇠 아님 — #1503 7-2). 정기 운영 모드("extract seen …")에서 받는 곳으로 전환한 수집원(policy/intake-sources.json)의 글만 보낸다. 값은 출력하지 않음
         run: python3 -u "${PROBE_SOURCE}_probe.py"
       - name: 단건 등록 입구 값 보관(payload 실행만, 저장은 아래 save 잡)
         id: keep

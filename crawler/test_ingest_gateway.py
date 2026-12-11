@@ -7,6 +7,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ingest_gateway as g  # noqa: E402
+# 수집원 전환 스위치(#1503 7-1)는 run_intake_switch에서 따로 본다. 다른 시험은 옛 입구의 판정 자체를 보므로 '전환한 수집원 없음'으로 둔다(실제 Muaban 원문 사례 포함).
+SWITCH_FILE_CHANNELS = g.INTAKE_CHANNELS
+g.INTAKE_CHANNELS = frozenset()
 # 시험용 가짜 연락처 — 아래 시험들은 핵심 정보 사전 검사(연락처, Lee 2026-12-05) 뒤의 위치·보류·등록 단계를 본다. 연락처 없는 경우는 run_core_precheck_gate가 따로 본다.
 TEST_PHONE = "0912345678"
 from source_fields import rule_code  # noqa: E402
@@ -1912,7 +1915,7 @@ def run_unfound_stores_recorded():
 def run_intake_switch():
     """수집원 전환 스위치(#1503 7-1): 받는 곳으로 전환한 수집원의 새 공고는 옛 입구가 처리하지 않는다(등록·보류·조회 0번). 전환 안 한 수집원·기존 공고 고치기는 그대로."""
     import json
-    assert g.INTAKE_CHANNELS == frozenset(json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))["intake_channels"])
+    assert SWITCH_FILE_CHANNELS == frozenset(json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))["intake_channels"])
     before = g.INTAKE_CHANNELS
     job = {"source": "muaban", "source_url": "https://muaban.net/x-id9.html", "title": "t", "company": "C", "location": "L", "phone": TEST_PHONE, "source_text": "x"}
     try:
