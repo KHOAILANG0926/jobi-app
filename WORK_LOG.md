@@ -1,8 +1,9 @@
-## 2026-12-11 — 크롤링 재구축 5-1단계: 받는 곳 저장 즉시 공개 (Claude)
-- 요청(대표 12-11 "이제 진행하자", #1503 5-1): 저장하면서 공개 — 등록 뒤 보충(30분 주기)을 기다리지 않게.
-- 변경: 저장 전 완성 `api/_lib/intake-finish.mjs`(급여·시간·상세요강·복리후생·포스터 대조 — 등록 뒤 보충의 판정 함수 그대로), 저장 뒤 위치·중복 판정 → 검사표(화면 대조 제외) → 새 DB 함수 `job_intake_publish`(검사 기록+공개 요청, 기존 공개 트리거 그대로, R7은 이 함수로만 좁힘), 검사표 입력 식을 `src/lib/jobInspectInput.ts` 한 곳으로(정기 검사표와 같이 씀 — 검사표 규칙 파일 `jobInspect.ts`는 master 그대로라 기존 공고 재검사 없음). 규정: CLAUDE.md 「크롤링 받는 곳·저장 즉시 공개」·요약본·정책 색인 P-INTAKE(부분).
-- 검증: 실제 PostgreSQL 16에 전체 migration을 올려 함수·트리거·받는 곳 흐름(글만·사진·불일치·중복 보류) 시험 통과, npm test 184개·tsc·build 통과. 실제 서버·위치 확인 경로·시간은 미검증(5-3 격리 DB·#1504 배포 뒤).
-- 남은 문제: 대표 지시(12-11)로 #1504에서 떼어 별도 PR — DB 공개 권한·안전 규칙을 따로 검토(대표 Approve: DB 함수·규정 문서·api). 등록 뒤 보충이 받는 곳 공고의 상세 보충·복리후생 AI를 한 번 더 함(8단계 정리 전까지), 공개 뒤 화면 감사(5-2)는 브랜치 `claude/intake-stage5-1503`에 보존(이 PR 뒤 별도 PR).
+## 2026-12-11 — 크롤링 재구축 5단계: 받는 곳 저장 즉시 공개(5-1) + 공개 뒤 화면 감사·자동 비공개(5-2) + 연결 검증 (Claude)
+- 요청(대표 12-11, #1503): 저장하면서 공개 — 등록 뒤 보충(30분 주기)을 기다리지 않게. 5-1과 5-2의 연결·공개 안전성(전화번호 노출·상세 화면 오류를 실제로 탐지해 자동 비공개)을 검증하고 승인은 한 번만.
+- 변경(5-1): 저장 전 완성 `api/_lib/intake-finish.mjs`(등록 뒤 보충의 판정 함수 그대로), 저장 뒤 위치·중복 판정 → 검사표(화면 대조 제외) → 새 DB 함수 `job_intake_publish`(검사 기록+공개 요청, 기존 공개 트리거 그대로, R7은 이 함수로만 좁힘), 검사표 입력 식 `src/lib/jobInspectInput.ts` 한 곳.
+- 변경(5-2): 받는 곳이 공개한 공고(`screen_after`)만 공개 뒤 화면 감사(`screen-collect.mjs` SCREEN_AFTER_PUBLISH·`detail-read.mjs`), 자동 비공개는 전화번호 노출·상세 화면 안 뜸 둘뿐(`screenAudit.SCREEN_TAKEDOWN`·`auditTakedown` — 검사표 규칙 파일 `jobInspect.ts`와 다시 읽기 지문 파일은 master 그대로라 기존 공고 재판독·재검사 없음). 연결 검증에서 찾은 결함 수정: 사이트 첫 화면만 보고 '화면 안 뜸'을 기록해 조회 장애 때 여러 공고가 한꺼번에 내려갈 수 있던 판정 → 다른 공개 공고의 상세 화면이 열릴 때만 기록(`otherDetailOpens`), 아니면 기록 없이 실행 실패로 알림.
+- 검증: 격리 스택 연결 검증 `scripts/ops/intake-audit-e2e.mjs` 21/21(받는 곳 실제 부품으로 공개 → 운영과 같은 실행기·실제 브라우저로 감사 → 전화번호 노출 공고·상세 안 뜨는 공고만 자동 비공개·공개 조회에서 사라짐, 정상 공고·예전 경로 공고·조회 장애 때는 그대로, 기록·출력에 번호 숫자 없음), npm test 185개·tsc·build 통과. CI `isolated-stack-e2e`에 같은 단계 추가. 실제 위치 확인 경로·AI·서버 처리 시간은 미검증(5-3), 앱 상세(`/app/viec-lam`)는 감사 대상 아님, 내린 공고의 수정 뒤 재공개는 미실증.
+- 남은 문제: 대표 Approve(DB 함수·규정 문서·api·워크플로). 제목에 전화번호가 든 글은 공개 전 검사에서 걸리지 않고 공개 뒤 감사가 내림(제목의 번호를 지워 보여 줄지는 별도 표시 결정). 수집기 연결(7단계) 전이라 운영에 받는 곳 공고는 아직 없음.
 
 ## 2026-12-11 — 웹 `/viec-han-quoc*` 진입을 새 한국 사이트로 전환 (Claude)
 - 요청(대표 12-11): 앱은 새 사이트, 웹은 옛 한국 페이지로 갈리는 불일치 해소(옛 페이지는 버리기로 함).
@@ -61,11 +62,3 @@
 - 변경: 원복 SQL 3개에 확인 줄(근무일 null + 공개·직업분류·카테고리가 2026-12-10 공개 API 값과 같지 않으면 0 나누기 오류 → 전체 취소), `read-job-7579-origin.sql`(읽기 전용).
 - 검증: run-sql-plan 4개 통과, PGlite(실제 ingest_job 본문+write_guard)에서 3개 파일 실행 → work_days만 null·다른 칸 동일, 공개가 바뀌는 상황 흉내 → 오류·전체 취소.
 - 남은 문제: #7579 경로는 대표 ops-run-sql 실행 뒤 확인, 근무일 AI 정확성·자기 신호 방지 효과는 운영 실행으로 미검증(#1479).
-
-## 2026-12-10 — #1487 병합 뒤 결함 3건 수정: 근무일 AI 오판·결과 쓰기 자기 신호·AI 호출 기록 (Claude)
-- 요청(대표 12-10): 근무일 AI가 급여·우대 줄을 근무일로 넣음(#5595·#5931·#7444), 03:59:12 자기 재실행 신호, 직업분류 AI 호출·재사용 운영 기록.
-- 원인 [직접 확인]: ① 근무일 프롬프트가 급여·우대 조건을 근무일에서 빼라고 말하지 않음 ② 운영 실행 48468312700의 `alignSiblingCodes`→`ingest_job` 쓰기(03:59:12)가 `job:result_by_other` 신호 — 트리거가 application_name만 보는데 운영 연결에서 그 이름이 DB 세션에 닿지 않음 ③ 운영 로그에 시험 출력이 섞여 AI 횟수를 구분 못 함.
-- 변경: `read-workdays-ai.mjs` 프롬프트(급여·일당·우대·복지 등은 근무일 아님), `ocr-check-write.mjs` `asResultWriter`(트랜잭션 표지 `jobi.result_writer`)를 `occupation-fill`·`business-type` 결과 쓰기에 적용, migration 20261210120000(신호 함수가 표지도 봄), job-ocr-check 시험 출력 숨김, AI 호출/재사용 횟수 로그, 원복 SQL 3개(`scripts/ops/jobs/revert-workdays-*-20261210.sql`, 미실행).
-- 검증: tsc, read-workdays-ai·occupation-fill(⑨ 표지)·fill-scope·businessType·run-sql-plan 시험, PGlite job_signal_dispatch·occupation_publication·ocr_inspect_republish, 새 migration(setup→적용 2번→local→production_check), 옛 함수에 새 local 시험 → 실패 재현.
-- 남은 문제: 대표 Approve·병합 뒤 원복 SQL 3개 ops-run-sql 수동 실행, 운영 실행 로그로 신호·호출 수 확인.
-
