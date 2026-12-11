@@ -11,7 +11,8 @@ import { planSalaryAmounts, planSalaryFill } from '../../scripts/ocr/salary-fill
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
 import { appliedFlags, buildPrompt, guardAiResult, lineKey } from '../../src/lib/aiClassifyGuard.ts'
-import { INFO_ONLY, inspectInput, inspectJob, publishDecision } from '../../src/lib/jobInspect.ts'
+import { INFO_ONLY, inspectJob, publishDecision } from '../../src/lib/jobInspect.ts'
+import { inspectInput } from '../../src/lib/jobInspectInput.ts'
 
 const str = (v) => (v == null ? '' : String(v))
 const blank = (v) => str(v).trim() === ''

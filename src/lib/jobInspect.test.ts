@@ -1,7 +1,7 @@
 // 공고 검사표 시험 — 실제 원문(jobDescriptionBuild.fixtures.ts). 새 문제를 찾으면 사례를 더한다.
 import { DESCRIPTION_BUILD_JOBS as jobs } from './jobDescriptionBuild.fixtures.ts'
 import { buildDescriptionFromSources } from './jobDescriptionBuild.ts'
-import { inspectJob, inspectInput, inspectReport, publishDecision, INSPECT_KEYS, SCREEN_WAIT } from './jobInspect.ts'
+import { inspectJob, inspectReport, publishDecision, INSPECT_KEYS, SCREEN_WAIT } from './jobInspect.ts'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 const run = (id: string, extra: Record<string, unknown>) => {
   const j = jobs[id]
@@ -273,16 +273,4 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
   assert(salaryItem('8 - 18 triệu/tháng', 'Thu nhập: 8 - 18 triệu/tháng').ok, '단위 한 번만 쓴 범위는 그대로 통과')
   assert(salaryItem('Theo vị trí — xem chi tiết').ok, '직무별 표시는 대상 아님')
   assert(inspectJob({ id: 1, description: 'x', source_text: 'Lương 10 triệu', salary: '', pin: 'exact', category: 'x', occupation_code: '1', active: true }).items.find((i) => i.key === 'salary')!.ok === false, '빈 칸 검사는 그대로')
-}
-
-// 공고 줄 → 검사표 입력(inspectInput): 정기 검사표(job-inspect)와 받는 곳(저장 즉시 공개, #1503 5-1)이 같은 식을 쓴다.
-{
-  const input = inspectInput({ id: '12', title: 'T', company: 'C', hours: '8h - 17h', work_days: 'T2 - T7', work_period: 'Toàn thời gian', employment_type: '', location: 'Lô A1, Bắc Ninh', addresses: ['Lô A1'],
-    employer_phone: '0912345678', contact_zalo: null, image_count: 2, ocr_status: 'ok', pin: 'exact', unclassified: ['x'], still_missing: [], shuttle_bus: true })
-  assert(input.id === 12 && input.postingFields!.employment_type === 'Toàn thời gian' && input.postingFields!.reviewOnly === true, '고용형태는 employment_type이 없으면 work_period, 누락은 경고만')
-  assert(JSON.stringify(input.addresses) === JSON.stringify(['Lô A1, Bắc Ninh', 'Lô A1']) && JSON.stringify(input.phones) === JSON.stringify(['0912345678', null]), '주소 = 공고 지역 + 근무지 줄, 연락처 = 전화·Zalo')
-  assert(JSON.stringify(input.valueGroups) === JSON.stringify([['8h - 17h', 'T2 - T7']]) && JSON.stringify(input.unclassified_lines) === JSON.stringify(['x']) && input.shuttle_bus === true, '근무시간·근무일 한 묶음, 미분류 줄·복리후생 칸 그대로')
-  assert(!('screen' in input) && !('photo' in input), '화면 대조·사진 출처는 부르는 쪽이 따로 넣는다(받는 곳은 넣지 않음)')
-  assert(JSON.stringify(inspectInput({ id: 1 }).addresses) === JSON.stringify([undefined]), '근무지 줄이 없어도 던지지 않음')
-  console.log('jobInspect.test.ts: 검사표 입력(inspectInput) 통과')
 }

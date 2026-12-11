@@ -6,7 +6,8 @@ import pg from 'pg'
 import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { inspectJob, inspectInput, inspectReport, publishDecision, INSPECT_KEYS, INFO_ONLY, SCREEN_WAIT } from '../../src/lib/jobInspect.ts'
+import { inspectJob, inspectReport, publishDecision, INSPECT_KEYS, INFO_ONLY, SCREEN_WAIT } from '../../src/lib/jobInspect.ts'
+import { inspectInput } from '../../src/lib/jobInspectInput.ts'
 import { afterCutoff } from './auto-cutoff.mjs'
 import { settledSql, canSkipRecord } from './inspect-scope.mjs'
 import { INSPECT_RECORD_SQL, CLEAR_OCR_HOLD_SQL } from './job-inspect-write.mjs'
@@ -84,7 +85,7 @@ try {
   }
   let skippedSame = 0, rechecked = 0
   const toInput = (job) => ({
-    ...inspectInput(job),   // 공고 줄 → 검사표 입력(받는 곳과 같은 식, src/lib/jobInspect.ts)
+    ...inspectInput(job),   // 공고 줄 → 검사표 입력(받는 곳과 같은 식, src/lib/jobInspectInput.ts)
     photo: photoSource({ company: job.company ?? '', title: job.title ?? '', imageUrl: job.image_url ?? undefined, companyDomain: job.company_domain ?? undefined,
       images: Array.isArray(job.images) ? job.images.map((x) => (typeof x === 'string' ? x : x?.url ?? x?.path ?? '')).filter(Boolean) : undefined,
       lookupResult: job.logo_result, createdAt: job.created_at instanceof Date ? job.created_at.toISOString() : job.created_at }, brands),
