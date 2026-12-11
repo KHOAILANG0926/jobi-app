@@ -4,24 +4,11 @@
 //   → 등록 입구 ingest_job → 검사표 → job_intake_publish → 비로그인 공개 조회(PostgREST) → 실제 브라우저의 앱 상세·앱 첫 화면.
 // 가짜인 것: AI 답(회사·주소·직업·급여·칸 판정)과 바깥 지도 응답(Google 장소 2곳은 답하고 1곳은 '없음' — 지점 부분 실패 사례).
 // 출력에는 통과 여부·공고 번호·걸린 시간만 낸다(열쇠·전화번호 숫자는 내지 않는다).
-import { spawnSync } from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-
-const PRELOAD = ['--experimental-strip-types', '--import', './scripts/ts-extensionless-register.mjs']
-if (!process.execArgv.some((a) => a.includes('ts-extensionless-register'))) {
-  const again = spawnSync(process.execPath, [...PRELOAD, fileURLToPath(import.meta.url)], { stdio: 'inherit' })
-  process.exit(again.status ?? 1)
-}
-
-const API = process.env.LOCAL_API_URL, ANON = process.env.LOCAL_ANON_KEY, SERVICE = process.env.LOCAL_SERVICE_KEY, DB = process.env.LOCAL_DB_URL, BASE = process.env.BASE_URL
-const local = (u) => { try { return ['127.0.0.1', 'localhost'].includes(new URL(u).hostname) } catch { return false } }
-if (![API, DB, BASE].every(local) || !ANON || !SERVICE) { console.error('로컬 격리 스택 주소·열쇠(LOCAL_API_URL·LOCAL_DB_URL·LOCAL_ANON_KEY·LOCAL_SERVICE_KEY)와 로컬 BASE_URL이 필요 — 로컬이 아니면 중단'); process.exit(2) }
-
+import { readFileSync } from 'node:fs'
+import { ensurePreload, PRELOAD, API, ANON, SERVICE, DB, BASE, local, requireLocalStack, rec, sql, finish } from '../ci/local-stack-kit.mjs'
+ensurePreload(import.meta.url)
+requireLocalStack()
 const LIMIT_MS = 180_000   // 대표 확정 기준: 읽은 시각부터 앱에 보일 때까지 3분
-const results = []
-const rec = (id, label, pass, note = '') => { results.push({ id, label, pass, note }); console.log(`${pass ? 'PASS' : 'FAIL'} ${id} ${label}${note ? ' — ' + note : ''}`) }
-const sql = (q) => { const r = spawnSync('psql', [DB, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' }); if (r.status !== 0) throw new Error(`psql 실패: ${(r.stderr.match(/ERROR:.*/) || [r.stderr.slice(0, 200)])[0]}`); return r.stdout.trim() }
 const anon = async (path) => { const r = await fetch(`${API}/rest/v1/${path}`, { headers: { apikey: ANON, authorization: `Bearer ${ANON}` } }); return r.ok ? r.json() : null }
 
 const RUN = Date.now().toString(36).toUpperCase()
@@ -162,9 +149,4 @@ try {
   rec('M1', '지도 조회는 가짜 응답만 썼다(바깥 호출 없음) — 같은 지점을 되풀이해 묻지 않는다', mapCalls.google > 0 && mapCalls.google <= 12, `Google 대역 ${mapCalls.google}번 · VietMap 대역 ${mapCalls.vietmap}번`)
 } catch (e) { rec('X0', '검증 실행', false, String(e?.stack ?? e?.message ?? e).slice(0, 500)) } finally { await browser?.close().catch(() => {}) }
 
-const failed = results.filter((r) => !r.pass)
-const summary = ['## 받는 곳 종단: 가짜 원문 → 공개 조회 → 앱 화면(격리 스택)', '', `통과 ${results.length - failed.length} / 실패 ${failed.length}`, '',
-  ...results.map((r) => `- ${r.pass ? '✅' : '❌'} ${r.id} ${r.label}${r.note ? ` — ${r.note}` : ''}`)].join('\n')
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n')
-console.log(`\n통과 ${results.length - failed.length} / 실패 ${failed.length}`)
-process.exit(failed.length ? 1 : 0)
+finish('받는 곳 종단: 가짜 원문 → 공개 조회 → 앱 화면(격리 스택)')
