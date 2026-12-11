@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-11 06:05 (VN)**
-- 기준 커밋: `9547b65` (feat(ocr): 근무지 주소·급여·근무시간을 AI가 읽는다 — 원문 글자 그대로만 인정 (Muaban 71431458·#7520) (#1498))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48668743296
+- 생성 시각: **2026-12-11 17:03 (VN)**
+- 기준 커밋: `d6d57ca` (크롤링 재구축 3·4단계: 처리 엔진 + 받는 곳(/api/intake, 받기 전용 열쇠) + 저장 없는 시험 실행 (#1503) (#1504))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/48759671391
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -47,12 +47,12 @@
 | 항목 | 결과 |
 |---|---|
 | 타입 검사 `tsc --noEmit` | ✅ 통과 |
-| 테스트 `npm test` | ✅ 179/179 파일 통과 |
+| 테스트 `npm test` | ✅ 183/183 파일 통과 |
 | 빌드 `npm run build` | ✅ 통과 |
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `9547b65` · 상태 **success** · 2026-12-11 06:05 (VN)
+- 마지막 Production 배포: `d6d57ca` · 상태 **success** · 2026-12-11 17:02 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,20 +60,20 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1504 | 2026-12-11 17:01 (VN) | `d6d57ca` | 크롤링 재구축 3·4단계: 처리 엔진 + 받는 곳(/api/intake, 받기 전용 열쇠) + 저장 없는 시험 실행 (#1503) |
+| #1502 | 2026-12-11 12:50 (VN) | `2db6483` | 측정 전용: AI 분당 한도 머리글 확인(수동 실행, 측정 뒤 삭제) |
+| #1501 | 2026-12-11 11:37 (VN) | `9f554d0` | 앱 한국 일자리 연결을 새 한국 사이트(korea-site)로 |
+| #1500 | 2026-12-11 06:31 (VN) | `60f9b5f` | ops: 공고 7610~7613 위치 보류 원인 — 외부 지도 한도·검색 기록 읽기 전용 조회 |
+| #1499 | 2026-12-11 06:22 (VN) | `95c13ca` | ops: Jollibee 지점 공고 7610~7613 위치 상태 읽기 전용 조회 |
 | #1498 | 2026-12-11 06:03 (VN) | `9547b65` | feat(ocr): 근무지 주소·급여·근무시간을 AI가 읽는다 — 원문 글자 그대로만 인정 (Muaban 71431458·#7520) |
 | #1497 | 2026-12-10 21:15 (VN) | `f2fb4cf` | fix(location): 근무지 이름표 — 같은 줄 값 우선, 소제목 다음 줄 오독 방지 (Muaban 71431512) |
 | #1496 | 2026-12-10 20:17 (VN) | `0b4d450` | feat(gate): 강제 작동 판정 — 정책 변경·비밀키 범위 확대는 승인, 프롬프트·같은 열쇠는 자동 + 시험 공고 분리 |
 | #1495 | 2026-12-10 16:56 (VN) | `a92868b` | ops: 승인 구조 개선 운영 검증 2차 — 봇 병합 뒤 읽기 전용 지정 SQL 자동 실행 |
 | #1494 | 2026-12-10 16:48 (VN) | `8401d54` | fix(ops): 봇 병합 뒤 지정 SQL 자동 실행 — 병합 커밋을 넘겨 ops-run-sql 명시 호출 |
-| #1493 | 2026-12-10 16:05 (VN) | `803cfc1` | ops: 승인 구조 개선 운영 검증 — 읽기 전용 지정 SQL 자동 실행(근무일 원복 6건 상태 조회) |
-| #1492 | 2026-12-10 15:54 (VN) | `564da98` | feat(ops): 운영 지정 SQL 승인 구조 개선 — 병합 즉시 자동 실행·승인 범위 고정·범위 초과 자동 차단 |
-| #1491 | 2026-12-10 13:33 (VN) | `837a6bc` | fix(ocr): 근무일 AI가 한 줄에 섞인 우대 조건·연장근무 수당까지 옮기던 판독 수정 + Jollibee 3건 원복 SQL |
-| #1490 | 2026-12-10 13:11 (VN) | `62e7f4a` | ops: 근무일 AI 운영 원문 다시 읽기(읽기 전용) — 기존 다시 읽기 워크플로에 workdays 칸 |
-| #1489 | 2026-12-10 12:46 (VN) | `3d54692` | ops: 근무일 원복 SQL에 다른 칸 불변 확인 줄 + #7579 등록 경로 읽기 전용 조회 (#1488 후속) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
-- 공개 중: **39건** (전체 66건, 숨김·비활성 27건)
+- 공개 중: **39건** (전체 73건, 숨김·비활성 34건)
 - 출처별: 출처 없음 30 · muaban 7 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
@@ -99,23 +99,22 @@
 | 날짜 | 호출 | 마지막 갱신 |
 |---|---|---|
 | 2026-12-06 | 2 | 2026-12-06 18:57 (VN) |
-| 2026-12-03 | 1 | 2026-12-03 15:18 (VN) |
 - 이번 STATUS 재확인에 쓴 VietMap 호출: 0회 (앱 서버 카운터와 별도)
 
 ## 7. 최근 관리자·자동 작업 기록 (admin_audit_logs)
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
-| 2026-12-10 21:18 (VN) | location_candidate.approve | job 7604 |
-| 2026-12-10 21:18 (VN) | location_candidate.add | job 7604 |
-| 2026-12-10 20:18 (VN) | location_candidate.approve | job 7602 |
-| 2026-12-10 20:18 (VN) | location_candidate.add | job 7602 |
-| 2026-12-10 16:57 (VN) | location_candidate.approve | job 7598 |
-| 2026-12-10 16:57 (VN) | location_candidate.add | job 7598 |
-| 2026-12-10 16:50 (VN) | location_candidate.approve | job 7596 |
-| 2026-12-10 16:50 (VN) | location_candidate.add | job 7596 |
-| 2026-12-10 16:06 (VN) | location_candidate.approve | job 7593 |
-| 2026-12-10 16:06 (VN) | location_candidate.add | job 7593 |
+| 2026-12-11 17:03 (VN) | location_candidate.approve | job 7626 |
+| 2026-12-11 17:03 (VN) | location_candidate.add | job 7626 |
+| 2026-12-11 12:52 (VN) | location_candidate.approve | job 7623 |
+| 2026-12-11 12:52 (VN) | location_candidate.add | job 7623 |
+| 2026-12-11 11:39 (VN) | location_candidate.approve | job 7621 |
+| 2026-12-11 11:39 (VN) | location_candidate.add | job 7621 |
+| 2026-12-11 06:33 (VN) | location_candidate.approve | job 7617 |
+| 2026-12-11 06:33 (VN) | location_candidate.add | job 7617 |
+| 2026-12-11 06:24 (VN) | location_candidate.approve | job 7614 |
+| 2026-12-11 06:24 (VN) | location_candidate.add | job 7614 |
 
 ## 8. 검증 장치 변경 이력
 
