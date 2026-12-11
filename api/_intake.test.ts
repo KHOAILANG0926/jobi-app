@@ -1,6 +1,8 @@
 // 크롤링 받는 곳(api/intake.js)·실행부(api/_lib/intake-runtime.mjs) 시험 — 작업 그룹 #1503 4단계.
 // 실제 AI·지도·DB는 부르지 않는다: 열쇠 확인, 받지 않는 칸, DB 통로가 기존 표·입구를 같은 모양으로 부르는지, 원문 1건이 끝까지 가는지.
 import { createIntakeHandler, cleanJob, DRY_RUN_MODELS, receiveKeyName } from './intake.js'
+import { readFileSync } from 'node:fs'
+import { channelFor, usesIntake } from './_lib/intake-store.ts'
 import { downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
 
 function assert(c: unknown, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
@@ -33,7 +35,7 @@ function makeRes() {
   return res
 }
 let got: { job: Record<string, unknown>; times: Record<string, string> }[] = []
-const deps = { keyName: (t: string) => receiveKeyName(t, KEYS), async receive(job: Record<string, unknown>, times: Record<string, string>) { got.push({ job, times }); return { status: 'registered', job_ids: [101], held_branches: 0 } } }
+const deps = { keyName: (t: string) => receiveKeyName(t, KEYS), accepts: () => true, async receive(job: Record<string, unknown>, times: Record<string, string>) { got.push({ job, times }); return { status: 'registered', job_ids: [101], held_branches: 0 } } }
 const call = async (req: Record<string, unknown>, d: unknown = deps) => { const res = makeRes(); await createIntakeHandler(d as never)(req as never, res as never); return res }
 const JOB = { source: 'muaban', source_url: 'https://muaban.net/x-id1.html', title: 'Tuyển nhân viên', source_text: 'Tuyển nhân viên bán hàng' }
 assert((await call({ method: 'GET' })).code === 405, 'POST만')
@@ -70,6 +72,24 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   assert((await call({ method: 'POST', headers: { authorization: 'Bearer wrong' }, body: { job: JOB, dry_run: true } }, dry)).code === 401, '시험 실행도 열쇠 필요')
   await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB, model: DRY_RUN_MODELS[2] } }, dry)
   assert(got.length === 1 && Object.keys(got[0]!.times).every((k) => k !== 'model'), '평소 처리는 요청으로 모델을 못 바꾼다')
+}
+
+// 수집원 전환 스위치(#1503 7-1): 전환하지 않은 수집원의 글은 저장 처리하지 않는다(옛 등록 입구가 처리) — 스위치가 없거나 못 읽어도 받지 않는다.
+{
+  got = []
+  const post = (d: unknown, body: Record<string, unknown> = { job: JOB }) => call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body }, d)
+  const off = await post({ ...deps, accepts: (source: unknown) => usesIntake(source, []) })
+  assert(off.code === 409 && off.body.error === 'source_not_switched' && got.length === 0, '전환 안 한 수집원 → 409, 저장 처리 안 함')
+  const { accepts: _none, ...noSwitch } = deps
+  assert((await post(noSwitch)).code === 409 && got.length === 0, '스위치를 못 읽으면 받지 않는다')
+  const on = { ...deps, accepts: (source: unknown) => usesIntake(source, ['crawler_muaban']) }
+  assert((await post(on)).code === 200 && got.length === 1, '전환한 수집원 → 받는 곳이 처리')
+  assert((await post(on, { job: { ...JOB, source: 'facebook' } })).code === 409 && got.length === 1, '같은 스위치에서 전환 안 한 다른 수집원은 그대로 옛 입구 몫')
+  const dry = { ...deps, accepts: () => false, async dryRun() { return { status: 'dry_run', kind: 'register', reason: '', ms: 1 } } }
+  assert((await post(dry, { job: JOB, dry_run: true })).code === 200 && got.length === 1, '저장 없는 시험 실행은 전환 전에도 된다')
+  // 옛 입구(crawler/ingest_gateway.py uses_intake)와 같은 파일·같은 경로 이름을 본다 — 파이썬 쪽 반대 동작은 crawler/test_ingest_gateway.py run_intake_switch
+  const file = JSON.parse(readFileSync(new URL('../policy/intake-sources.json', import.meta.url), 'utf8')) as { intake_channels: string[] }
+  for (const source of ['muaban', 'facebook', 'topcv', 'chotot', 'vieclam24h']) assert(usesIntake(source) === file.intake_channels.includes(channelFor(source)), `스위치 파일 그대로: ${source}`)
 }
 
 // ── 가짜 DB(supabase-js 모양) ──────────────────────────────────────────────────────────────────────

@@ -14,6 +14,7 @@ import unicodedata
 import urllib.parse
 import urllib.error
 import urllib.request
+from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 
 from job_criteria import core_hold_reason, deadline_passed, has_contact
@@ -32,6 +33,19 @@ def channel_for(source: object) -> str:
         if key in text:
             return channel
     return "crawler_other"
+
+
+# 수집원 전환 스위치(#1503 7-1): 받는 곳(api/intake.js)과 이 입구가 같은 파일 하나를 읽는다 — 한 수집원의 새 공고는 둘 중 한쪽만 처리한다.
+INTAKE_CHANNELS = frozenset(json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))["intake_channels"])
+
+
+def uses_intake(source: object) -> bool:
+    """이 수집원의 새 공고를 받는 곳이 처리하는가(그렇다면 이 입구는 처리하지 않는다)."""
+    return channel_for(source) in INTAKE_CHANNELS
+
+
+class SwitchedToIntake(RuntimeError):
+    """받는 곳으로 전환한 수집원의 새 공고가 옛 입구로 왔다 — 등록·보류·위치 확인을 하지 않는다(규칙 코드 없음: 수집기가 처리 완료로 세지 않는다)."""
 
 
 def _json_safe(value):
@@ -1427,6 +1441,8 @@ def ingest_job(client, job: dict, *, job_id: int | None = None, update_fields: l
         except Exception as exc:  # noqa: BLE001 — 실패하면 DB가 이번 원문 기록(job_ingest_raw)까지 되돌린다 → 원본만 보관하고 그대로 다시 올린다
             _archive_lost(client, job, exc, existing=True)
             raise
+    if uses_intake(job.get("source")):
+        raise SwitchedToIntake(f"{channel_for(job.get('source'))}: 받는 곳으로 전환한 수집원 — 옛 입구는 새 공고를 처리하지 않음")
     held = {**job, "work_locations": work_location_rows} if work_location_rows and not job.get("work_locations") else job
     # 기존 DB 중복 검사가 핵심 정보 검사(마감·연락처)보다 먼저(Lee 2026-12-05) — 이미 있는 같은 공고는 연락처 없음 보류·위치 확인으로 보내지 않는다.
     known = known_job(client, job)

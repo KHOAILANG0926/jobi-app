@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
 import { coreHoldReason, receiveJob, StoreError } from './intake-store.ts'
+export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
 import { readOccupationByAi } from '../../scripts/ocr/read-occupation-ai.mjs'
