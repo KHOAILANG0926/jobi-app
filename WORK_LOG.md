@@ -1,3 +1,9 @@
+## 2026-12-11 — 웹 `/viec-han-quoc*` 진입을 새 한국 사이트로 전환 (Claude)
+- 요청(대표 12-11): 앱은 새 사이트, 웹은 옛 한국 페이지로 갈리는 불일치 해소(옛 페이지는 버리기로 함).
+- 변경: `App.tsx` `/viec-han-quoc`·`/tim-viec`·`/:id` 경로 3개 → `/viec-han-quoc/*` 한 경로가 `KOREA_SITE_URL`로 이동(`ExternalRedirect`). 웹의 진입 링크 8곳은 모두 이 경로를 거치므로 한 번에 새 사이트로 감. 옛 한국 페이지 파일·한국 공고 데이터는 지우지 않음(삭제는 별도 결정).
+- 검증: tsc·build·전체 시험 179/179(블록 경계 시험이 앱→한국 일자리 의존을 막아 앱·웹 주소 상수는 각자 둠).
+- 남은 문제: 병합·운영 확인, 옛 페이지 코드·한국 공고 데이터 정리 시점.
+
 ## 2026-12-11 — 크롤링 재구축 3·4단계: 처리 엔진 + 받는 곳(/api/intake) + 저장 없는 시험 실행 (Claude)
 - 요청(대표 12-11 "이제 진행하자", #1503): 공고 1건을 읽은 시각부터 3분 안에 앱에 보이게 — 수집기가 읽는 즉시 넘기고, 저장 전에 판독·위치 확정.
 - 변경: 입구의 새 공고 판정을 노드 부품으로(`intakeEngine.ts`), 원문 대조 3곳을 `sourceVerbatim.ts`로 합침(급여·근무시간 AI 판독기는 다시 읽기 지문 대상이라 master 그대로 — 기존 공고 재판독 없음), 받는 곳 `api/intake.js`(받기 전용 열쇠)·실행부 `api/_lib/intake-runtime.mjs`·보관/보류/같은 공고 판정 `api/_lib/intake-store.ts`(파이썬 입구와 같은 줄), 서버 묶음 `dist/api-intake`, 시험 실행 `scripts/ops/intake-shadow.mjs`+`intake-shadow.yml`, 측정용 `ai-limit-probe.yml` 삭제.

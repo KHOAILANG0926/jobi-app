@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
+import { KOREA_SITE_URL } from './lib/koreaSite'
 import { ScrollToTop } from './components/ScrollToTop'
 import { LocationPrompt } from './components/LocationPrompt'
 import { RequireAdmin } from './components/RequireAdmin'
@@ -40,9 +41,6 @@ const Signup = lazy(() => import('./pages/Signup').then((module) => ({ default: 
 const ManageGuestJob = lazy(() => import('./pages/ManageGuestJob'))
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
-const KoreaHome = lazy(() => import('./pages/KoreaHome'))
-const KoreaJobs = lazy(() => import('./pages/KoreaJobs'))
-const KoreaJobDetail = lazy(() => import('./pages/KoreaJobDetail'))
 const MapView = lazy(() => import('./components/MapView'))
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
 const FranchiseJobs = lazy(() => import('./pages/FranchiseJobs'))
@@ -77,6 +75,11 @@ interface AppProps {
    *  않은 일반 클라이언트 진입(main.tsx의 기본 경로)은 항상 undefined. */
   initialJobs?: Job[]
   initialJobsError?: boolean
+}
+
+function ExternalRedirect({ to }: { to: string }) {
+  useEffect(() => { window.location.replace(to) }, [to])
+  return null
 }
 
 export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
@@ -119,9 +122,7 @@ export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
                 <Route path="/quen-mat-khau" element={lazyRoute(<ForgotPassword />)} />
                 <Route path="/dat-lai-mat-khau" element={lazyRoute(<ResetPassword />)} />
                 <Route path="/ban-do" element={lazyRoute(<MapView />)} />
-                <Route path="/viec-han-quoc" element={lazyRoute(<KoreaHome />)} />
-                <Route path="/viec-han-quoc/tim-viec" element={lazyRoute(<KoreaJobs />)} />
-                <Route path="/viec-han-quoc/:id" element={lazyRoute(<KoreaJobDetail />)} />
+                <Route path="/viec-han-quoc/*" element={<ExternalRedirect to={KOREA_SITE_URL} />} />
                 <Route path="/franchise-jobs" element={lazyRoute(<FranchiseJobs />)} />
                 <Route path="/zalo-callback" element={lazyRoute(<ZaloCallback />)} />
                 <Route path="/cau-hoi-phong-van" element={lazyRoute(<InterviewTips />)} />
