@@ -390,7 +390,10 @@
         "api/_intake-store.test.ts",
         "src/lib/intakeEngine.test.ts",
         "supabase/tests/job_intake_publish.concurrent.mjs",
-        "supabase/tests/job_intake_publish_production_check.sql"
+        "supabase/tests/job_intake_publish_production_check.sql",
+        "src/lib/screenAudit.test.ts",
+        "src/lib/jobInspect.test.ts",
+        "scripts/ocr/fill-scope.test.mjs"
       ],
       "guarded": [
         "api/_lib/intake-finish.mjs",
@@ -399,7 +402,7 @@
       ],
       "status": "부분",
       "issue": 1503,
-      "gap": "5-1(저장 즉시 공개)까지 구현. 공개 뒤 화면 감사(5-2)·격리 DB 끝에서 끝까지(5-3)·앱 60초 다시 받기(6)·수집처별 전환(7)·예전 경로 삭제(8)는 미구현 — 받는 곳은 아직 실제 글을 받지 않는다(자동 수집 꺼짐)",
+      "gap": "5-2(공개 뒤 화면 감사)까지 구현. 격리 DB 끝에서 끝까지(5-3)·앱 60초 다시 받기(6)·수집처별 전환(7)·예전 경로 삭제(8)는 미구현 — 받는 곳은 아직 실제 글을 받지 않는다(자동 수집 꺼짐)",
       "keywords": [
         "받는 곳",
         "intake",
