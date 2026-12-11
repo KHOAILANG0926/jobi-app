@@ -10,6 +10,7 @@ import ingest_gateway as g  # noqa: E402
 # 수집원 전환 스위치(#1503 7-1)는 run_intake_switch에서 따로 본다. 다른 시험은 옛 입구의 판정 자체를 보므로 '전환한 수집원 없음'으로 둔다(실제 Muaban 원문 사례 포함).
 SWITCH_FILE_CHANNELS = g.INTAKE_CHANNELS
 g.INTAKE_CHANNELS = frozenset()
+g.INTAKE_SOURCES = ()
 # 시험용 가짜 연락처 — 아래 시험들은 핵심 정보 사전 검사(연락처, Lee 2026-12-05) 뒤의 위치·보류·등록 단계를 본다. 연락처 없는 경우는 run_core_precheck_gate가 따로 본다.
 TEST_PHONE = "0912345678"
 from source_fields import rule_code  # noqa: E402
@@ -1931,6 +1932,13 @@ def run_intake_switch():
         assert g.uses_intake("muaban") and not g.uses_intake("facebook") and not g.uses_intake("topcv")
         g.INTAKE_CHANNELS = frozenset()
         assert not g.uses_intake("muaban")
+        sources = g.INTAKE_SOURCES
+        try:  # 자기 경로 이름이 없는 수집원은 이름 앞머리로 따로 전환(일반 사이트만 켜도 vieclam24h는 옛 입구 그대로)
+            assert not g.uses_intake("site3") and not g.uses_intake("vieclam24h")
+            g.INTAKE_SOURCES = ("site",)
+            assert g.uses_intake("site3") and g.uses_intake("Site12") and not g.uses_intake("vieclam24h") and not g.uses_intake("muaban") and not g.uses_intake(None)
+        finally:
+            g.INTAKE_SOURCES = sources
     finally:
         g.INTAKE_CHANNELS = before
     print("OK intake switch")

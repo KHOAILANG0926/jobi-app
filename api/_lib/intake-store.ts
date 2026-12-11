@@ -51,8 +51,9 @@ export function channelFor(source: unknown): string {
 }
 
 /** 수집원 전환 스위치(#1503 7-1, policy/intake-sources.json 한 곳 — 옛 등록 입구 crawler/ingest_gateway.py uses_intake와 같은 파일):
- *  이 수집원의 새 공고를 받는 곳이 처리하는가. 적히지 않은 수집원은 옛 입구가 처리하므로 받는 곳은 받지 않는다. */
-export const usesIntake = (source: unknown, channels: readonly string[] = intakeSources.intake_channels): boolean => channels.includes(channelFor(source))
+ *  이 수집원의 새 공고를 받는 곳이 처리하는가. 자기 경로 이름이 없는 수집원(crawler_other로 묶이는 일반 사이트 site1…·vieclam24h)은 intake_sources의 수집원 이름 앞머리로 따로 전환한다. 적히지 않은 수집원은 옛 입구가 처리하므로 받는 곳은 받지 않는다. */
+export const usesIntake = (source: unknown, channels: readonly string[] = intakeSources.intake_channels, sources: readonly string[] = intakeSources.intake_sources): boolean =>
+  channels.includes(channelFor(source)) || sources.some(name => str(source).toLowerCase().startsWith(name))
 
 const publicFields = (job: IntakeJob, keep: (k: string) => boolean = () => false) =>
   Object.fromEntries(Object.entries(job).filter(([k]) => !k.startsWith('_') || keep(k)))
