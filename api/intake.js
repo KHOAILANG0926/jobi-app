@@ -5,6 +5,9 @@ const loadRuntime = () => import('../dist/api-intake/intake-runtime.js')
 
 // 크롤링 받는 곳(작업 그룹 #1503 4단계, 대표 2026-12-11 "3분 이내 앱 공개"): 수집기가 글 하나를 읽자마자 여기로 보낸다.
 // 이 요청 안에서 AI 판독·위치 확인·등록(public.ingest_job)까지 끝낸다 — 수집 실행이 끝나기를 기다리지 않는다.
+// 등록 직후 같은 요청 안에서 공개까지 요청한다(5-1단계): 급여·근무시간·상세요강·복리후생·포스터 대조를 저장 전에 끝내고,
+//   저장 뒤 위치 쓰기·중복 판정 → 검사표(화면 대조 제외) → public.job_intake_publish(검사 기록 + 공개 요청, 기존 공개 트리거 그대로).
+//   끝내지 못한 공고(AI 장애·포스터 판독 실패·검사 실패)는 비공개로 남고 기존 등록 뒤 보충(job-ocr-check)이 이어서 한다.
 // - 받기 전용 열쇠(INTAKE_RECEIVE_KEYS)로만 연다. 이 열쇠로는 '원문 1건 보내기'만 된다: DB 관리자 열쇠가 아니고, 기존 공고 지정 수정(job_id·update_fields)도 받지 않는다.
 // - 원문·열쇠·주소·전화번호는 로그에 쓰지 않는다. 응답은 처리 결과(등록 번호·보류 사유 종류)와 시각뿐이다.
 // - 보관(원본·보류함) 실패는 503 — 수집기는 그 글을 처리 완료로 세지 않고 다시 보낸다(공고를 잃지 않게).
@@ -51,9 +54,13 @@ function runtime() {
   const locate = (lib) => lib.liveLocation(db, { vietmap, goong: process.env.GOONG_API_KEY, google: process.env.GOOGLE_PLACES_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY })
   return {
     keyName: (token) => receiveKeyName(token),
-    receive: async (job, times) => { const lib = await loadRuntime(); return lib.receiveOne(db, job, { ...locate(lib), times, baseUrl: SUPABASE_URL }) },
+    // 저장 뒤 같은 요청 안에서 검사표·공개 요청까지 한다(#1503 5-1). 공개 못 한 공고는 비공개로 남아 등록 뒤 처리가 이어받는다.
+    receive: async (job, times) => {
+      const lib = await loadRuntime(), { finishParts, ...location } = locate(lib)
+      return lib.receiveOne(db, job, { ...location, times, baseUrl: SUPABASE_URL, finish: finishParts() })
+    },
     // 저장 없는 시험 실행: 원본 보관·보류함·등록을 하지 않고 판정 종류와 걸린 시간만 답한다
-    dryRun: async (job, model) => { const lib = await loadRuntime(); return lib.tryOne(job, { ...locate(lib), model }) },
+    dryRun: async (job, model) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.tryOne(job, { precheck, readAddress, model }) },
   }
 }
 

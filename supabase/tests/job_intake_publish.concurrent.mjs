@@ -2,9 +2,18 @@
 // 실행: PG_TEST_URL=<폐기용 서버> node supabase/tests/job_intake_publish.concurrent.mjs  (CI는 check-postgres-migrations.sh가 이름 규칙으로 호출)
 // 확인하는 것: ① 받는 곳(서버 열쇠)이 방금 등록한 수집 공고만, 검사 기록과 함께 공개된다 ② 범위 밖 공고·권한 없는 역할·바뀐 공고·핀 없는 공고는 아무것도 쓰지 않는다
 // ③ 지문(내용·사진·대조 칸)은 DB가 계산해 기존 검사표·OCR 단계가 그대로 '이미 처리함'으로 본다 ④ 기존 공개 트리거(R7 사진 대조 등)가 막으면 비공개로 남는다.
+// ⑤ 받는 곳의 실제 부품(저장 전 완성·검사표·공개 요청, api/_lib/intake-finish.mjs)이 만든 묶음이 이 함수와 기존 트리거를 통과해 공개된다(8번 — AI·위치 조회만 가짜).
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { makeChain } from './lib/pg-chain.mjs'
 import { IDS, jobPayload, callSql, lastNum, isErr } from './lib/pg-race.mjs'
+
+// 8번이 TypeScript 부품을 불러오므로, 그 준비(글자 벗기기·확장자 없는 불러오기) 없이 실행됐으면 같은 파일을 준비와 함께 다시 실행한다(CI는 이 파일을 node로 바로 부른다).
+if (!process.execArgv.some((a) => a.includes('ts-extensionless-register'))) {
+  const again = spawnSync(process.execPath, ['--experimental-strip-types', '--import', './scripts/ts-extensionless-register.mjs', fileURLToPath(import.meta.url)], { stdio: 'inherit' })
+  process.exit(again.status ?? 1)
+}
 
 const c = await makeChain()
 const opened = []
@@ -155,6 +164,68 @@ try {
     const out = await as('service_role', null, `select public.job_judgment_write(${id}, '{"merge":{"inspect":{"publishable":true}},"active":true}'::jsonb);`)
     assert.match(out, /job_rule_R7/, '판정 칸 입구로는 서버 열쇠가 검사 기록을 못 씀')
     assert.equal(row(id).active, false)
+  }
+  // ── 8. 받는 곳 흐름: 저장 전 완성 → 등록 입구 → 검사표 → 공개 함수(실제 부품, AI·위치 조회만 가짜) ──
+  {
+    const { completeBranch, publishSaved, INSPECT_VERSION } = await import('../../api/_lib/intake-finish.mjs')
+    const { buildPayload } = await import('../../api/_lib/intake-store.ts')
+    const source = (tag) => [`CÔNG TY TNHH ${tag} VINA tuyển công nhân đóng gói`, 'Mô tả công việc:', '- Đóng gói linh kiện điện tử', 'Quyền lợi:', '- Lương 8 - 10 triệu/tháng', '- Có xe đưa đón công nhân',
+      'Thời gian làm việc: 8h - 17h', `Địa chỉ: Lô ${tag}, KCN Yên Phong, Bắc Ninh`, 'Liên hệ: 0912345678'].join('\n')
+    const asked = (prompt) => JSON.parse(prompt.split('LINES (JSON array; copy each string exactly into "line"):\n')[1].split('\n\nFULL AD:')[0])
+    const ai = {
+      readImage: async (url) => `${url.split('/').pop().split('.')[0]} VINA\nLương 8 - 10 triệu/tháng\nLiên hệ: 0912345678`,
+      readPayTime: async () => ({ salary: { salary: '8 - 10 triệu/tháng', period: 'month', evidence: ['8 - 10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' }),
+      classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [{ code: 'shuttle_bus', evidence: 'Có xe đưa đón công nhân' }] }),
+      lineKinds: async () => Object.fromEntries(JSON.parse(c.scalar(`select coalesce(jsonb_agg(jsonb_build_array(line_key, section, decided_by)), '[]') from public.detail_line_kinds`)).map(([k, section, by]) => [k, { section, by }])),
+      saveLineKinds: async (rows) => { for (const r of rows) assert.ok(!isErr(await as('service_role', null, `insert into public.detail_line_kinds(line_key, section, example, decided_by) values ($a$${r.line_key}$a$, '${r.section}', $a$${r.example}$a$, 'ai') on conflict (line_key) do nothing;`))) },
+    }
+    // 저장된 줄 읽기 — 검사표 실행기(scripts/ops/job-inspect.mjs selectJobs)와 같은 식으로 핀을 본다(받는 곳은 같은 것을 REST로 읽는다)
+    const readRow = async (id) => {
+      const out = await as('service_role', null, `select to_jsonb(j) || jsonb_build_object(
+          'addresses', coalesce((select jsonb_agg(w.raw_address) from public.job_work_locations w where w.job_id = j.id), '[]'::jsonb),
+          'pin', (select case when bool_or(w.point_kind = 'exact' and w.location_verified) then 'exact' when bool_or(w.point_kind = 'gate') then 'gate'
+                    when bool_or(w.point_kind in ('exact','area') and w.lat is not null) then 'area' end from public.job_work_locations w where w.job_id = j.id),
+          'unlocated_reason', (select u.reason from public.map_r1_unlocated u where u.job_id = j.id),
+          'image_count', coalesce(jsonb_array_length(case when jsonb_typeof(j.images) = 'array' then j.images end), 0), 'ocr_status', j.ocr_check->>'status')
+        from public.local_jobs j where j.id = ${id};`)
+      assert.ok(!isErr(out), out)
+      return JSON.parse(out.trim().split('\n').filter(Boolean).pop())
+    }
+    const db = { settleLocation: async () => {}, readRow, backup: async () => {}, publish: (job, p) => publish(job, p) }
+    const flow = async (tag, over = {}, imageUrls = []) => {
+      const branch = { source: 'muaban', source_url: `https://src.example/${tag}`, title: `Tuyển công nhân đóng gói ${tag}`, company: `CÔNG TY TNHH ${tag} VINA`,
+        description: '[source:muaban] Tuyển công nhân đóng gói', source_text: source(tag), location: `Lô ${tag}, KCN Yên Phong, Bắc Ninh`, employer_phone: '0912345678', active: true,
+        occupation_code: '82022', occupation_evidence: 'Đóng gói linh kiện điện tử', work_locations: PIN(tag), ...over }
+      assert.equal(await completeBranch(branch, ai, { imageUrls }), true, `저장 전 완성(${tag}): ${branch._finish_failed}`)
+      const saved = await as('service_role', null, callSql(buildPayload(branch)))
+      assert.ok(!isErr(saved), `등록 실패(${tag}): ${saved}`)
+      const id = lastNum(saved)
+      return { id, out: await publishSaved(id, branch, db), branch }
+    }
+    // 사진 없는 공고
+    const a = await flow('flow1')
+    assert.deepEqual(a.out, { published: true }, `받는 곳 흐름 공개: ${JSON.stringify(a.out)}`)
+    const ra = row(a.id)
+    assert.deepEqual([ra.active, ra.hold, ra.inspect.version, ra.inspect.publishable, ra.inspect.content_hash === ra.hash], [true, null, INSPECT_VERSION, true, true], '공개 + 검사 기록(내용 지문 일치)')
+    assert.deepEqual([ra.check.detail_fill.mode, ra.check.detail_fill.unclassified, ra.check.benefits_ai.applied], ['rebuild', [], ['shuttle_bus']], '상세 채우기·복리후생 기록')
+    assert.ok(c.has(`(select salary = '8 - 10 triệu/tháng' and salary_min = 8000000 and salary_max = 10000000 and hours = '8h - 17h' and shuttle_bus and description like '[source:muaban] %Đóng gói linh kiện điện tử%' from public.local_jobs where id = ${a.id})`), '저장 전 완성한 칸이 그대로 저장됨')
+    // 사진 있는 공고: 포스터 대조 기록과 함께 공개(R7 통과)
+    const b = await flow('flow2', { images: ['facebook/flow2.jpg'] }, ['https://store.example/flow2.jpg'])
+    assert.deepEqual(b.out, { published: true }, `사진 공고 공개: ${JSON.stringify(b.out)}`)
+    const rb = row(b.id)
+    assert.deepEqual([rb.active, rb.check.status, rb.check.reader, rb.ocr_text.includes('flow2 VINA')], [true, 'ok', 'ai-v1', true], '포스터 대조 기록·글자 저장')
+    assert.equal(rb.check.images_hash, c.scalar(`select md5(images::text) from public.local_jobs where id = ${b.id}`), '사진 지문은 DB가 계산')
+    // 포스터와 어긋난 연락처: 검사표에서 멈추고 비공개로 남는다(기존 처리가 이어받음)
+    const bad = await flow('flow3', { images: ['facebook/flow3.jpg'], employer_phone: '0999888777', source_text: source('flow3').replace('0912345678', 'hỏi sau') }, ['https://store.example/flow3.jpg'])
+    assert.deepEqual([bad.out.published, bad.out.reason, row(bad.id).active, row(bad.id).inspect], [false, 'inspect_failed', false, null], `불일치는 공개 요청 안 함: ${JSON.stringify(bad.out)}`)
+    // 중복 판정이 공개 전에 '중복'으로 정한 공고: DB의 기존 중복 보류가 막고 사유가 돌아온다(받는 곳은 공개 요청 전에 중복 판정을 먼저 한다)
+    const dupDb = { ...db, settleLocation: async (id) => { c.admin(`update public.local_jobs set duplicate_status = 'duplicate' where id = ${id}`) } }
+    const branch = { source: 'muaban', source_url: 'https://src.example/flow4', title: 'Tuyển công nhân đóng gói flow4', company: 'CÔNG TY TNHH flow4 VINA', description: '[source:muaban] Tuyển công nhân đóng gói',
+      source_text: source('flow4'), location: 'Lô flow4, KCN Yên Phong, Bắc Ninh', employer_phone: '0912345678', active: true, occupation_code: '82022', occupation_evidence: 'Đóng gói linh kiện điện tử', work_locations: PIN('flow4') }
+    assert.equal(await completeBranch(branch, ai, {}), true)
+    const dupId = lastNum(await as('service_role', null, callSql(buildPayload(branch))))
+    const held = await publishSaved(dupId, branch, dupDb)
+    assert.deepEqual([held.published, held.reason, held.duplicate, row(dupId).active], [false, 'held_by_rule', 'duplicate', false], `중복 보류는 공개되지 않음: ${JSON.stringify(held)}`)
   }
   console.log('job_intake_publish: 실제 PostgreSQL 시험 통과')
 } finally {
