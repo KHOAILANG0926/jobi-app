@@ -25,13 +25,6 @@ const say = (a) => async () => a
   const r = await readPayTimeByAi({ text: yz }, say({ pay: ['Ca ngày: 380.000đ / 11 giờ', '12 triệu/tháng'], period: 'day', hours: ['8h-17h'], shift: null }))
   assert.equal(r.salary, null); assert.equal(r.work.hours, undefined); assert.equal(r.reason, 'pay_not_in_source,hours_not_in_source')
 }
-// 성조·띄어쓰기 유무가 다르면 원문 글자가 아님(원문 대조 한 곳 sourceVerbatim, 기준 그대로)
-{
-  const r = await readPayTimeByAi({ text: 'Lương: 8 - 12 triệu/tháng' }, say({ pay: ['8-12 triệu/tháng'], period: 'month', hours: [], shift: null }))
-  assert.equal(r.salary, null); assert.equal(r.reason, 'pay_not_in_source')
-  const t = await readPayTimeByAi({ text: 'Lương: 8 - 12 triệu/tháng' }, say({ pay: ['8 - 12 trieu/thang'], period: 'month', hours: [], shift: null }))
-  assert.equal(t.salary, null)
-}
 // 포스터에만 있는 급여는 'Theo poster:'
 {
   const r = await readPayTimeByAi({ text: 'Tuyển công nhân', poster: 'LƯƠNG 8-10 triệu/tháng' }, say({ pay: ['8-10 triệu/tháng'], period: 'month', hours: [], shift: null }))

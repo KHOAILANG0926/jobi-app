@@ -1,9 +1,9 @@
 ## 2026-12-11 — 크롤링 재구축 3·4단계: 처리 엔진 + 받는 곳(/api/intake) + 저장 없는 시험 실행 (Claude)
 - 요청(대표 12-11 "이제 진행하자", #1503): 공고 1건을 읽은 시각부터 3분 안에 앱에 보이게 — 수집기가 읽는 즉시 넘기고, 저장 전에 판독·위치 확정.
-- 변경: 입구의 새 공고 판정을 노드 부품으로(`intakeEngine.ts`), 원문 대조 4곳을 `sourceVerbatim.ts`로 합침, 받는 곳 `api/intake.js`(받기 전용 열쇠)·실행부 `api/_lib/intake-runtime.mjs`·보관/보류/같은 공고 판정 `api/_lib/intake-store.ts`(파이썬 입구와 같은 줄), 서버 묶음 `dist/api-intake`, 시험 실행 `scripts/ops/intake-shadow.mjs`+`intake-shadow.yml`, 측정용 `ai-limit-probe.yml` 삭제.
+- 변경: 입구의 새 공고 판정을 노드 부품으로(`intakeEngine.ts`), 원문 대조 3곳을 `sourceVerbatim.ts`로 합침(급여·근무시간 AI 판독기는 다시 읽기 지문 대상이라 master 그대로 — 기존 공고 재판독 없음), 받는 곳 `api/intake.js`(받기 전용 열쇠)·실행부 `api/_lib/intake-runtime.mjs`·보관/보류/같은 공고 판정 `api/_lib/intake-store.ts`(파이썬 입구와 같은 줄), 서버 묶음 `dist/api-intake`, 시험 실행 `scripts/ops/intake-shadow.mjs`+`intake-shadow.yml`, 측정용 `ai-limit-probe.yml` 삭제.
 - 수정 파일: PR #1504 본문 목록.
 - 검증: npm test 183개·tsc·build 통과, 파이썬 함수 출력 대조값 시험(`api/_intake-store.test.ts`), 정책 검사·보호 목록 검사 통과. 실제 서버 동작·시간은 미검증(배포 뒤 시험 실행).
-- 남은 문제: 대표 Approve → 병합·배포 → 받기 전용 열쇠 2곳 → 시험 실행. 수집기 연결(7단계)·저장 즉시 공개(5단계)는 다음 PR. 승인 판정기 오판정 #1506.
+- 남은 문제: 대표 Approve → 병합·배포 → 받기 전용 열쇠 2곳 → 시험 실행. 수집기 연결(7단계)은 다음 PR. 저장 즉시 공개(5-1)·공개 뒤 화면 감사(5-2) 구현은 브랜치 `claude/intake-stage5-1503`에 보존(이 PR에서는 되돌림 커밋으로 뺌, 병합 뒤 별도 PR·DB 공개 권한과 안전 규칙 별도 검토). 승인 판정기 오판정 #1506.
 
 ## 2026-12-11 — 앱 한국 일자리 연결을 새 한국 사이트(korea-site)로 (Claude)
 - 요청(대표 12-11): 앱의 한국 일자리 링크가 예전 화면으로 가므로, 지금 만드는 새 한국 사이트와 먼저 연결.
