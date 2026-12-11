@@ -1,6 +1,6 @@
 // 처리 엔진 판정 흐름 시험 — 크롤러 입구(crawler/test_ingest_gateway.py)의 require_location·_ingest_new 사례와 같은 결과를 내야 한다.
 // 부품(AI 판독·위치 확인)은 가짜로 넣고, 순서·사유·지점 나누기·동시 실행만 본다.
-import { IntakeEngine, type IntakeDeps, type IntakeJob } from './intakeEngine.ts'
+import { IntakeEngine, saveBranches, withOverloadRetry, type IntakeDeps, type IntakeJob } from './intakeEngine.ts'
 
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
@@ -122,6 +122,33 @@ for (const [over, reason] of [
   eq(occStarted, true, '직업분류 동시 시작')
   release()
   eq((await p).kind, 'register', '동시 실행 결과')
+}
+
+// 11) 지점 일부 실패: 성공한 지점은 그대로, 실패한 지점만 보류 사유와 함께(전부 실패면 오류 그대로)
+{
+  const jobs = ['A', 'B', 'C'].map((a) => ({ branch_location: a }))
+  let id = 100
+  const r = await saveBranches(jobs, async (j) => { if (j.branch_location === 'B') throw new TypeError('x'); return ++id })
+  eq([r.firstId, r.saved, r.failed.map((f) => [f.job.branch_location, f.reason])], [101, [101, 102], [['B', 'branch_register_failed: TypeError']]], '지점 일부 실패')
+  let threw = ''
+  try { await saveBranches(jobs, async () => { throw new RangeError('all') }) } catch (e) { threw = (e as Error).message }
+  eq(threw, 'all', '전부 실패면 첫 오류')
+}
+
+// 12) AI 과부하(529)만 2·5·10초 뒤 다시, 한도 초과(429)·그 밖의 오류는 바로 올림
+{
+  const waited: number[] = []
+  const sleep = (ms: number) => { waited.push(ms); return Promise.resolve() }
+  let n = 0
+  eq(await withOverloadRetry(async () => { if (++n < 3) throw new Error('AI HTTP 529: overloaded'); return 'ok' }, undefined, sleep), 'ok', '과부하 뒤 성공')
+  eq(waited, [2000, 5000], '기다린 시간')
+  waited.length = 0; n = 0
+  let msg = ''
+  try { await withOverloadRetry(async () => { n++; throw new Error('AI HTTP 529: overloaded') }, undefined, sleep) } catch (e) { msg = (e as Error).message }
+  eq([n, waited, msg.startsWith('AI HTTP 529')], [4, [2000, 5000, 10000], true], '세 번 다시 뒤 오류 그대로')
+  n = 0
+  try { await withOverloadRetry(async () => { n++; throw new Error('AI HTTP 429: rate') }, undefined, sleep) } catch { /* 올림 */ }
+  eq(n, 1, '한도 초과는 다시 부르지 않음')
 }
 
 console.log('intakeEngine: 판정 흐름 시험 통과')

@@ -266,3 +266,41 @@ function applySingleWorkplace(job: IntakeJob, verdict: Verdict, checked: string)
   job.work_locations = [{ ...rows[0], raw_address: checked, ...(rows[0]!.normalized_address ? { normalized_address: checked.toLowerCase() } : {}) }]
   job.location = checked
 }
+
+// ── 저장 단위 = (글 × 지점) — 일부 실패 원칙(#1503 3-3, 입구 ingest_branches와 같다) ─────────────────────
+export type BranchSave = { firstId: number; saved: number[]; failed: { job: IntakeJob; reason: string }[] }
+
+/** 지점마다 따로 저장한다: 한 지점 실패가 나머지 지점 등록을 막지 않는다. 실패한 지점만 보류 사유(branch_register_failed)와 함께 돌려준다 —
+ *  받는 쪽이 지점별 보류 줄로 남겨 그 지점만 다시 등록한다(성공한 지점을 다시 쓰지 않음). 전부 실패하면 첫 오류를 그대로 던진다(글을 처리 완료로 세지 않음). */
+export async function saveBranches(jobs: IntakeJob[], save: (job: IntakeJob) => Promise<number>): Promise<BranchSave> {
+  const saved: number[] = []
+  const failures: { job: IntakeJob; error: unknown }[] = []
+  for (const job of jobs) {
+    try {
+      saved.push(await save(job))
+    } catch (error) {
+      failures.push({ job, error })
+    }
+  }
+  if (!saved.length) throw failures[0]?.error ?? new Error('no_branch_to_save')
+  const kind = (e: unknown) => (e instanceof Error ? e.name : typeof e)
+  return { firstId: saved[0]!, saved, failed: failures.map((f) => ({ job: f.job, reason: `branch_register_failed: ${kind(f.error)}`.slice(0, 80) })) }
+}
+
+// ── AI 과부하(529) 재시도(#1503 3-4) ──────────────────────────────────────────────────────────────
+// 실측(2026-12-11 실행 48723807379): 분당 한도 초과(429) 0건, 과부하(529) 4건 — 과부하만 잠깐 기다려 다시 부른다.
+// 한도 초과(429)·그 밖의 오류는 다시 부르지 않는다(보류로 넘겨 다음에 — 시간 초과를 보류로 바꿔 3분 기록을 맞추지 않는다).
+export const OVERLOAD_WAITS_MS = [2000, 5000, 10000]
+const overloaded = (e: unknown) => /\bAI HTTP 529\b/.test(e instanceof Error ? e.message : String(e))
+
+export async function withOverloadRetry<T>(call: () => Promise<T>, waits: number[] = OVERLOAD_WAITS_MS,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await call()
+    } catch (e) {
+      if (!overloaded(e) || i >= waits.length) throw e
+      await sleep(waits[i]!)
+    }
+  }
+}

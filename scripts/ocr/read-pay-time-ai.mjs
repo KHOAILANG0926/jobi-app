@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto'
 import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
 import { MULTI_ROLE_SALARY } from '../../src/lib/salaryReader.ts'
+import { foldSource, inSource } from '../../src/lib/sourceVerbatim.ts'
 
 export const PAY_TIME_PROMPT = (post, poster) => `Read the Vietnamese job post below as a whole and find (1) the pay the hired person gets and (2) the working hours.
 Use the post text first. Use the poster text only for an item the post text does not state.
@@ -34,13 +35,12 @@ Poster text:
 ${poster}
 """`
 
-const fold = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
 const PERIODS = new Set(['hour', 'day', 'month'])
 const SHIFTS = new Set(['day', 'night', 'rotating'])
 const strings = (v) => {
   if (v === null || v === undefined) return []
   if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) throw new Error('bad_answer')
-  return [...new Map(v.map((x) => x.trim()).filter(Boolean).map((x) => [fold(x), x])).values()]
+  return [...new Map(v.map((x) => x.trim()).filter(Boolean).map((x) => [foldSource(x), x])).values()]
 }
 
 /** AI 한 번 → 원문 대조. ask는 시험에서 바꿔 넣는다. 오류는 그대로 던진다(판정하지 않음).
@@ -49,7 +49,7 @@ export async function readPayTimeByAi({ text, poster = '' }, ask = (p) => askJSO
   const post = String(text ?? '').slice(0, 20000), pic = String(poster ?? '').slice(0, 20000)
   const a = await ask(PAY_TIME_PROMPT(post, pic))
   if (!a || typeof a !== 'object') throw new Error('bad_answer')
-  const inPost = (x) => fold(post).includes(fold(x)), inPoster = (x) => fold(pic).includes(fold(x))
+  const inPost = (x) => inSource(x, post), inPoster = (x) => inSource(x, pic)
   const pay = strings(a.pay), hours = strings(a.hours)
   const reasons = []
   // 급여: 한 조각이라도 원문에 없으면 전부 불인정(지어낸 값이 섞인 답은 믿지 않음 — 근무일 읽기와 같은 기준)

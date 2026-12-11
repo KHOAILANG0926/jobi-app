@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
+import { inSource } from '../../src/lib/sourceVerbatim.ts'
 
 export const WORKDAYS_PROMPT = (text) => `Read the Vietnamese job post below as a whole and find which days the hired person works (days per week, weekdays, days off, weekend work).
 Answer with the shortest phrase from the post that states this, copied exactly as written. If the post states it in more than one place, join the exact phrases with " / ".
@@ -28,8 +29,6 @@ Post:
 ${text}
 """`
 
-const fold = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
-
 /** AI 한 번 → 원문 대조. ask는 시험에서 바꿔 넣는다. 오류는 그대로 던진다(판정하지 않음). */
 export async function readWorkDaysByAi({ text }, ask = (p) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true })) {
   const src = String(text ?? '').slice(0, 20000)
@@ -38,8 +37,7 @@ export async function readWorkDaysByAi({ text }, ask = (p) => askJSON(p, { maxTo
   if (w === null || w === undefined) return { work_days: '', reason: 'ai_none' }
   if (typeof w !== 'string') throw new Error('bad_answer')
   const parts = w.split(' / ').map((x) => x.trim()).filter(Boolean)
-  const hay = fold(src)
-  if (!parts.length || !parts.every((x) => hay.includes(fold(x)))) return { work_days: '', reason: 'ai_not_in_source' }  // 지어낸 말 차단: 모든 조각이 원문에 있어야 함
+  if (!parts.length || !parts.every((x) => inSource(x, src))) return { work_days: '', reason: 'ai_not_in_source' }  // 지어낸 말 차단: 모든 조각이 원문에 있어야 함
   return { work_days: parts.join(' / ').slice(0, 300), reason: 'ok' }
 }
 
