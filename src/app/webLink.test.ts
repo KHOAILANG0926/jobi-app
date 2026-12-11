@@ -34,7 +34,7 @@ for (const p of tsx) {
   wired += (text.match(/href=\{appWebHref\(/g) ?? []).length
 }
 assert(bad.length === 0, '앱의 웹 링크는 appWebHref를 거쳐야 함(광고 없는 웹 화면):\n  ' + bad.join('\n  '))
-assert(wired >= 10, `appWebHref 연결 링크가 줄어듦: ${wired}`)   // 메뉴 6 + 홈 한국 배너 1 + 비밀번호 찾기 1 + 포스터 만들기 1 + 목록 '조건 설정' 1
+assert(wired >= 8, `appWebHref 연결 링크가 줄어듦: ${wired}`)   // 메뉴 5 + 비밀번호 찾기 1 + 포스터 만들기 1 + 목록 '조건 설정' 1 (한국 일자리 홈 배너·메뉴는 새 한국 사이트 외부 링크로 이동, 대표 2026-12-11)
 
 // 3) index.html 광고 로더
 const html = fs.readFileSync(new URL('index.html', root), 'utf8')
