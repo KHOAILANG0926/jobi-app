@@ -72,7 +72,7 @@ async function main() {
     await c0.close()
     const webLinks = [...links]
     console.log(`앱에서 웹으로 나가는 링크 ${webLinks.length}개:`, webLinks.join(' '))
-    if (webLinks.length < 7) { console.log('FAILED: 앱의 웹 링크를 충분히 찾지 못함(예상 7개 이상)'); process.exitCode = 1 }
+    if (webLinks.length < 6) { console.log('FAILED: 앱의 웹 링크를 충분히 찾지 못함(예상 6개 이상 — 한국 일자리는 새 한국 사이트 외부 링크로 이동)'); process.exitCode = 1 }
     if (webLinks.some((h) => !/[?&]src=app(&|$)/.test(h))) { console.log('FAILED: src=app이 없는 앱→웹 링크가 있음: ' + webLinks.filter((h) => !/[?&]src=app(&|$)/.test(h)).join(' ')); process.exitCode = 1 }
 
     // ② 앱 링크로 연 웹 화면: 각 링크를 새 방문으로 열어 광고 흔적 0 확인
@@ -82,10 +82,10 @@ async function main() {
       await observe(page, state, h.split('?')[0], 'app')
       await ctx.close()
     }
-    // ③ 같은 탭에서 이어서 웹 안을 돌아다녀도(주소에 src 없음) 광고가 생기지 않는다 — 한국 일자리 → 웹 홈
+    // ③ 같은 탭에서 이어서 웹 안을 돌아다녀도(주소에 src 없음) 광고가 생기지 않는다 — 앱 웹 링크 → 웹 홈
     {
       const { ctx, page, state } = await newPage()
-      await page.goto(base + webLinks.find((h) => h.startsWith('/viec-han-quoc')), { waitUntil: 'domcontentloaded', timeout: 60000 })
+      await page.goto(base + (webLinks.find((h) => h.startsWith('/tinh-luong')) ?? webLinks[0]), { waitUntil: 'domcontentloaded', timeout: 60000 })
       await page.waitForTimeout(3000)
       await page.goto(base + '/', { waitUntil: 'domcontentloaded', timeout: 60000 })
       await observe(page, state, '/ (같은 탭에서 웹 홈 이동)', 'app')
