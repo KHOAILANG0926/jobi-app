@@ -206,6 +206,34 @@ export class IntakeEngine {
     return verdict
   }
 
+  /** 위치 확인만(기존 공고의 상세 주소 보완·새 지점 점검) — 사본을 고쳐 돌려준다. deferred = 지금 확인 못 함. */
+  async locate(original: IntakeJob): Promise<{ found: true; job: IntakeJob; verdict: Verdict } | { found: false; reason: string; deferred: boolean; verdict: Verdict }> {
+    const job: IntakeJob = structuredClone(original)
+    try {
+      return { found: true, job, verdict: await this.location(job) }
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e
+      return { found: false, reason: e.reason, deferred: DEFERRED_REASONS.has(e.reason), verdict: e.verdict }
+    }
+  }
+
+  /** 직업분류만(코드가 없는 기존 공고 보완·새 지점 공고) — 사본에 채워 돌려준다. null = 지금 AI를 못 부름. */
+  async classify(original: IntakeJob): Promise<IntakeJob | null> {
+    const job: IntakeJob = structuredClone(original)
+    try {
+      await this.occupation(job)
+      return job
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e
+      return null
+    }
+  }
+
+  /** 원문 주소 읽기만(지도 조회 없음). */
+  readAddressOnly(job: IntakeJob): Promise<Verdict> {
+    return this.deps.readAddress(precheckInput(job)).then((r) => r ?? {})
+  }
+
   /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다. */
   async decide(original: IntakeJob): Promise<IntakeResult> {
     const job: IntakeJob = structuredClone(original)
