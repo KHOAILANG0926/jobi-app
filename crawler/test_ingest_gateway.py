@@ -1915,7 +1915,8 @@ def run_unfound_stores_recorded():
 def run_intake_switch():
     """수집원 전환 스위치(#1503 7-1): 받는 곳으로 전환한 수집원의 새 공고는 옛 입구가 처리하지 않는다(등록·보류·조회 0번). 전환 안 한 수집원·기존 공고 고치기는 그대로."""
     import json
-    assert SWITCH_FILE_CHANNELS == frozenset(json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))["intake_channels"])
+    g.INTAKE_CHANNELS = SWITCH_FILE_CHANNELS  # 이 시험만 스위치 파일 값 그대로 본다(끝나면 아래 finally가 되돌림)
+    assert g.INTAKE_CHANNELS == frozenset(json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))["intake_channels"])
     before = g.INTAKE_CHANNELS
     job = {"source": "muaban", "source_url": "https://muaban.net/x-id9.html", "title": "t", "company": "C", "location": "L", "phone": TEST_PHONE, "source_text": "x"}
     try:
