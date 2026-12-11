@@ -1,3 +1,9 @@
+## 2026-12-12 — 크롤링 재구축 7단계: 나머지 수집기를 받는 곳 넘기기에 연결(전환 스위치는 그대로) (Claude)
+- 요청(대표 12-12 "스위치 분리·Chợ Tốt/일반 사이트·Vieclam24h·베트남 Facebook 2대 연결·한국 Facebook 준비·제거 예정 코드 의존 관계 확인 — 코드와 시험까지, 실제 수집·등록과 자동 크롤링 재개는 승인 전까지 실행 금지"): #1503 7단계.
+- 변경: ① 스위치 파일에 `intake_sources`(수집원 이름 앞머리) — `crawler_other`로 묶이던 일반 사이트(`site…`)와 Vieclam24h를 따로 전환(옛 입구 `uses_intake`·받는 곳 `usesIntake`가 같은 값). ② Vieclam24h(`crawl_topcv.upsert_job_record`)·Facebook(`crawl_facebook.save_to_supabase`, 정기 실행과 선택 저장이 같은 함수) 저장 단계: 전환한 수집원의 새 공고는 옛 입구 대신 `intake_send.send`로 넘김(수집원 이름 칸을 붙여 보냄, 닿지 못한 글은 처리 완료로 세지 않음 `NotDelivered`, 검증 저장은 보내지 않음). ③ `korea`로 시작하는 수집원은 베트남 받는 곳 전환 대상에서 제외(한국 모듈 분리). ④ 저장 단계 워크플로(`crawl.yml` 2곳·`crawl-facebook-one.yml` 1곳)에 받기 전용 열쇠 줄. ⑤ 의존 관계 기록 `docs/plans/2026-12-12-old-crawl-path-dependencies.md`.
+- 검증: `test_job_error_isolation.py`(HandOffToIntake 4개 포함 125개)·`test_sites_extract.py`(Chợ Tốt·일반 사이트 따로 전환)·`test_ingest_gateway.py`·`test_korea_fb_survey.py`·`api/_intake.test.ts`·npm test 186개·tsc. 실제 받는 곳 호출·수집·등록 없음(가짜 응답).
+- 남은 문제: 스위치 값은 Muaban뿐(다른 수집원 전환은 Muaban 실증 뒤 수집원별로). Vieclam24h·Facebook은 읽자마자가 아니라 저장 단계에서 넘어감(읽은 시각부터 3분 기준은 전환 실증 때 측정). VPS 정기 실행(`run_daily.sh`)은 VPS 실행 환경에 받기 전용 열쇠가 있어야 받는 곳으로 감(저장소 밖). 받는 곳이 쓴 보류 줄의 다시 확인은 아직 옛 입구(`retry_held`)뿐 — 옛 경로 삭제(8단계) 전 이관 필요. 한국 Facebook은 등록 수집기가 없고 조사 스크립트뿐(7-6 대표 결정 대기).
+
 ## 2026-12-12 — 크롤링 재구축 7단계: Muaban을 받는 곳으로 전환(스위치·수집기 열쇠 연결) (Claude)
 - 요청(대표 12-11 "전환 전에 인증키와 실행 환경을 확인하고 Muaban → 일반 채용 사이트 → 베트남 Facebook → 한국 Facebook 순서로", 자동 크롤링은 승인 전까지 OFF): #1503 7단계 첫 수집원.
 - 확인: 다시 보낼 글이 쌓이는 곳 = 사이트 수집기가 도는 self-hosted 실행기(AZDIGI VPS)의 `~/jobi-crawler-state/intake-spool`(이미 본 공고 상태 폴더와 같은 곳, 회사 PC 아님). 받기 전용 열쇠 `INTAKE_RECEIVE_KEY`는 수집기 실행 잡과 같은 `ops-keys` 환경에 이미 있음(3-5 시험 실행에 쓴 것).
