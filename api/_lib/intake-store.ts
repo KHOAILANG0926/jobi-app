@@ -61,24 +61,6 @@ export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields
   return payload
 }
 
-// ── 새 공고 한 줄 저장(+ 저장 전 준비·저장 뒤 공개 시도) ─────────────────────────────────────────
-export type Published = { published: boolean; reason?: string; [more: string]: unknown }
-/** beforeSave = 저장 직전 준비(사진 복사·칸 완성 — 실패해도 등록을 막지 않는 일). afterSave = 저장 뒤 검사·공개 시도(#1503 5-1) — 결과는 등록 결과를 뒤집지 않는다. */
-export type SaveHooks = { beforeSave?: (job: IntakeJob) => Promise<void>; afterSave?: (job: IntakeJob, id: number) => Promise<Published> }
-
-/** 등록 입구로 새 공고를 저장하고, 공개 시도 결과를 job._published에 남긴다(밑줄 칸이라 입구·보류함에 가지 않는다).
- *  공개 시도가 실패하거나 오류여도 공고는 비공개로 저장돼 있고 기존 처리(등록 뒤 검사)가 이어받는다. */
-async function saveNew(db: IntakeDb, job: IntakeJob, hooks: SaveHooks): Promise<number> {
-  if (hooks.beforeSave) await hooks.beforeSave(job)
-  const id = await db.ingest(buildPayload(job))
-  job._saved_at = now()
-  if (hooks.afterSave) {
-    try { job._published = await hooks.afterSave(job, id) } catch (e) { job._published = { published: false, reason: `publish_error: ${e instanceof Error ? e.name : typeof e}`.slice(0, 80) } }
-    if ((job._published as Published).published) job._published_at = now()
-  }
-  return id
-}
-
 // ── 원본 식별자·줄 이름 ──────────────────────────────────────────────────────────────────────────
 /** 원문 글 식별자 — 글 번호가 주소 경로(….html)에 있을 때만 검색 꼬리표(?…)를 뺀다. */
 export function canonicalSourceUrl(url: unknown): string | null {
@@ -313,7 +295,7 @@ export function supplementUpdates(row: Record<string, unknown>, job: IntakeJob):
 /** 기존 공고(row)를 새 원문으로 보완한다. 고친(또는 새 지점으로 등록한) 공고 번호, 보완할 것이 없으면 null.
  *  마감으로 닫힌 줄은 마감이 연장될 때만 다시 시도하고(공개 여부는 DB 게이트가 다시 판정), 관리자 숨김·다른 출처 줄은 건드리지 않는다. */
 export async function refreshKnown(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, row: ExistingRow, siblings: ExistingRow[] = [row],
-  hooks: SaveHooks = {}): Promise<number | null> {
+  beforeSave?: (job: IntakeJob) => Promise<void>): Promise<number | null> {
   const newDl = str(job.application_deadline).slice(0, 10)
   if (ISO_DAY.test(newDl) && deadlinePassed(newDl)) return null  // 새 원문 마감이 이미 지남 → 갱신 안 함
   const updates = supplementUpdates(row, job)
@@ -344,12 +326,12 @@ export async function refreshKnown(db: IntakeDb, engine: IntakeEngine, job: Inta
       throw e
     }
   }
-  return first ?? await discoverNewBranches(db, engine, job, siblings, hooks)
+  return first ?? await discoverNewBranches(db, engine, job, siblings, beforeSave)
 }
 
 /** 이미 등록된 다지점 글에 새 지점이 생긴 경우: 기존 지점 줄은 그대로 두고, 원문이 적은 지점 가운데 기존 줄과 다른 곳만 위치 확인 → 지점별 독립 공고로 등록한다.
  *  원문 글자가 지난 점검과 같으면 하지 않는다(branches_scanned 기록). 지금 확인 못 함은 기록을 남기지 않아 다음에 다시 한다. 첫 새 공고 번호(없으면 null). */
-async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, known: ExistingRow[], hooks: SaveHooks = {}): Promise<number | null> {
+async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, known: ExistingRow[], beforeSave?: (job: IntakeJob) => Promise<void>): Promise<number | null> {
   const digest = await textHash(job)
   const seen = await db.artifactGet(SOURCE_KIND, await holdName(job))
   const history = (Array.isArray(seen?.meta?.history) ? seen!.meta.history : []) as Record<string, unknown>[]
@@ -371,8 +353,10 @@ async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: Inta
     if (stores.length) {
       const probe = await engine.classify(got.job)
       if (!probe) return null  // 직업분류 AI를 지금 못 부름 → 점검 기록 없이 다음에 다시
-      const saved = await saveBranches(stores.map((address) => ({ ...probe, location: address, work_locations: [{ raw_address: address }], branch_location: address })),
-        (branch) => saveNew(db, branch, hooks))
+      const saved = await saveBranches(stores.map((address) => ({ ...probe, location: address, work_locations: [{ raw_address: address }], branch_location: address })), async (branch) => {
+        if (beforeSave) await beforeSave(branch)
+        return db.ingest(buildPayload(branch))
+      })
       for (const f of saved.failed) await holdJob(db, f.job, f.reason, 'held')
       first = saved.firstId
     }
@@ -385,17 +369,16 @@ async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: Inta
 // ① 이미 있는 같은 공고(원본 글 + 지점) → 새로 등록·보류하지 않고 새 정보만 보완 ② 마감 지남 → 제외 줄, 연락처 없음 → 판단 보류 줄(위치 확인·AI를 쓰기 전에)
 // ③ 판정(intakeEngine) ④ 지점마다 따로 저장(실패한 지점만 보류) ⑤ 보류·제외·수집 금지는 같은 보류함·원본 이력에 같은 사유 글자로.
 export type Received =
-  | { status: 'registered'; job_ids: number[]; held_branches: number; published?: number[]; unpublished?: { job_id: number; reason: string }[] }
+  | { status: 'registered'; job_ids: number[]; held_branches: number }
   | { status: 'existing' | 'refreshed'; job_id: number }
   | { status: 'held' | 'review' | 'unfound' | 'rejected' | 'refused' | 'error'; reason: string }
 
 const DB_RULE = /job_rule_R\d+|job_posting_policy_excluded/
 
 /** times = 수집기가 읽은 시각(read_at)·받은 시각(received_at) — 원본 이력의 받은 줄과 저장 줄(saved_at)로 '읽음 → 저장'까지 걸린 시간을 센다(새 표 없음).
- *  beforeSave·afterSave = 저장 전 준비·저장 뒤 공개 시도(SaveHooks). 공개 시도를 했으면 답과 원본 이력에 공개된 공고·못 한 사유·공개 시각(published_at)을 남긴다.
- *  보관 실패(StoreError)는 그대로 던진다 — 수집기가 다시 보낸다. */
+ *  beforeSave = 저장 직전 준비(페이스북 사진을 우리 저장소로 복사 등, 실패해도 등록을 막지 않는 일). 보관 실패(StoreError)는 그대로 던진다 — 수집기가 다시 보낸다. */
 export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: IntakeJob,
-  opt: { times?: Record<string, string> } & SaveHooks = {}): Promise<Received> {
+  opt: { times?: Record<string, string>; beforeSave?: (job: IntakeJob) => Promise<void> } = {}): Promise<Received> {
   // 원본 보존(Lee 2026-12-05): 받은 원문은 등록·보류·저장 안 함과 관계없이 먼저 보관한다. 보관 실패는 그대로 던진다 — 수집기가 처리 완료로 세지 않고 다시 보낸다.
   await archiveSource(db, job, { stage: 'collected', route: 'intake', ...(opt.times ?? {}) })
   // 처리 결과 이력(수집 저장 payload_save와 같은 낱말: ingested·existing·held …). 이력 실패가 이미 끝난 등록·보류 결과를 뒤집지 않는다.
@@ -408,7 +391,7 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   const known = await findKnown(db, job)
   if (known) {
     // 같은 공고(같은 원본 글·같은 지점)가 이미 있다 — 새로 등록·보류하지 않는다. 새 원문이 더 주는 정보만 기존 공고에 보완한다(Lee 2026-12-09).
-    const refreshed = await refreshKnown(db, engine, job, known.row, known.siblings, opt)
+    const refreshed = await refreshKnown(db, engine, job, known.row, known.siblings, opt.beforeSave)
     await note(job, refreshed ? { outcome: 'refreshed', job_id: refreshed } : { outcome: 'existing', reason: EXISTING_REASON, job_id: known.row.id })
     return refreshed ? { status: 'refreshed', job_id: refreshed } : { status: 'existing', job_id: known.row.id }
   }
@@ -430,7 +413,8 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   try {
     const done: IntakeJob[] = []
     const saved = await saveBranches(decided.jobs, async (branch) => {
-      const id = await saveNew(db, branch, opt)
+      if (opt.beforeSave) await opt.beforeSave(branch)
+      const id = await db.ingest(buildPayload(branch))
       done.push(branch)
       return id
     })
@@ -438,16 +422,8 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
       await holdJob(db, f.job, f.reason, 'held')
       await note(f.job, { outcome: 'held', reason: f.reason })
     }
-    const published: number[] = [], unpublished: { job_id: number; reason: string }[] = []
-    for (const [i, id] of saved.saved.entries()) {
-      const pub = done[i]!._published as Published | undefined
-      if (pub?.published) published.push(id)
-      else if (pub) unpublished.push({ job_id: id, reason: str(pub.reason).slice(0, 80) || 'unknown' })
-      // saved_at = 등록 입구가 돌아온 때, published_at = 공개 함수가 공개를 확인한 때(앱에 보이기 시작)
-      await note(done[i]!, { outcome: 'ingested', job_id: id, saved_at: str(done[i]!._saved_at) || now(),
-        ...(pub?.published ? { published_at: str(done[i]!._published_at) } : pub ? { publish_reason: str(pub.reason).slice(0, 80) } : {}) })
-    }
-    return { status: 'registered', job_ids: saved.saved, held_branches: saved.failed.length, ...(opt.afterSave ? { published, unpublished } : {}) }
+    for (const [i, id] of saved.saved.entries()) await note(done[i]!, { outcome: 'ingested', job_id: id, saved_at: now() })
+    return { status: 'registered', job_ids: saved.saved, held_branches: saved.failed.length }
   } catch (e) {
     if (e instanceof StoreError) throw e
     const text = message(e), code = DB_RULE.exec(text)?.[0]
