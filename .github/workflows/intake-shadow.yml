@@ -1,0 +1,56 @@
+name: 받는 곳 시험 실행(저장 없음, 공고·보류 상태 변경 없음)
+
+# 작업 그룹 #1503 3-5(대표 2026-12-11 "3분 이내 앱 공개"). 보류함(research_artifacts location-hold)의 실제 원문을 새 받는 곳(/api/intake)에 dry_run으로 보내
+# 처리 시간과 예전 처리와의 판정 차이를 본다. 받는 곳은 dry_run에서 원본 보관·보류함·등록 입구를 부르지 않는다 — 공고(local_jobs)·보류 줄·원본 이력은 바뀌지 않는다.
+# 일어나는 쓰기는 위치 확인이 평소 하는 두 가지뿐: 위치 결과 보관(research_artifacts map-r1-query)·지도 월 사용량(external_api_reserve). 외부 호출: AI·VietMap·Goong·Google(기존 한도 안).
+# 로그(공개 저장소)에는 원문·회사 이름·주소·전화번호를 찍지 않고 줄 이름 앞 8글자·판정 종류·사유 종류·걸린 시간만. 수동 실행만.
+# 열쇠는 기존 ops-keys 환경(master에서만): SUPABASE_SERVICE_ROLE_KEY(보류함 읽기)·INTAKE_RECEIVE_KEY(받기 전용 열쇠 — 이 실행용으로 따로 만든 것).
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: '보낼 원문 수(최근 보류함 줄부터, 1~50)'
+        required: false
+        default: '20'
+      model:
+        description: '판독 모델 비교(default = 운영과 같은 판독)'
+        required: false
+        default: 'default'
+        type: choice
+        options: ['default', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intake-shadow
+  cancel-in-progress: false
+
+jobs:
+  shadow:
+    if: github.ref == 'refs/heads/master'
+    environment: ops-keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}
+      LIMIT: ${{ inputs.limit }}
+      MODEL: ${{ inputs.model }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 시험(네트워크 없음)
+        run: node scripts/ops/intake-shadow.test.mjs
+      - name: 보류함 원문 시험 실행(저장 없음)
+        run: |
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::ops-keys에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }
+          test -n "$INTAKE_RECEIVE_KEY" || { echo "::error::ops-keys에 INTAKE_RECEIVE_KEY 없음"; exit 1; }
+          node scripts/ops/intake-shadow.mjs

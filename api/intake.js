@@ -1,0 +1,91 @@
+import { createClient } from '@supabase/supabase-js'
+import { timingSafeEqual } from 'node:crypto'
+// 서버에서는 빌드 때 묶은 파일(dist/api-intake, vite.api.config.mjs --mode intake)을 쓴다(api/location-hook.js와 같은 이유).
+const loadRuntime = () => import('../dist/api-intake/intake-runtime.js')
+
+// 크롤링 받는 곳(작업 그룹 #1503 4단계, 대표 2026-12-11 "3분 이내 앱 공개"): 수집기가 글 하나를 읽자마자 여기로 보낸다.
+// 이 요청 안에서 AI 판독·위치 확인·등록(public.ingest_job)까지 끝낸다 — 수집 실행이 끝나기를 기다리지 않는다.
+// - 받기 전용 열쇠(INTAKE_RECEIVE_KEYS)로만 연다. 이 열쇠로는 '원문 1건 보내기'만 된다: DB 관리자 열쇠가 아니고, 기존 공고 지정 수정(job_id·update_fields)도 받지 않는다.
+// - 원문·열쇠·주소·전화번호는 로그에 쓰지 않는다. 응답은 처리 결과(등록 번호·보류 사유 종류)와 시각뿐이다.
+// - 보관(원본·보류함) 실패는 503 — 수집기는 그 글을 처리 완료로 세지 않고 다시 보낸다(공고를 잃지 않게).
+export const config = { maxDuration: 300 }
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://edhuesdnuxlbcfephutq.supabase.co'
+const MIN_KEY_LENGTH = 32
+
+/** 받기 전용 열쇠 확인. 설정 모양: "이름:열쇠,이름2:열쇠2"(수집기마다 따로 주고 따로 뺄 수 있게). 맞으면 그 이름, 아니면 null.
+ *  DB 관리자 열쇠로는 열리지 않는다(다른 열쇠로 대신 통과하는 길을 두지 않음). 모든 항목을 끝까지 비교한다(먼저 맞았다고 일찍 끝내지 않음). */
+export function receiveKeyName(token, raw = process.env.INTAKE_RECEIVE_KEYS) {
+  const given = Buffer.from(String(token ?? ''))
+  let found = null
+  for (const entry of String(raw ?? '').split(',')) {
+    const at = entry.indexOf(':')
+    const name = at > 0 ? entry.slice(0, at).trim() : '', key = at > 0 ? entry.slice(at + 1).trim() : ''
+    if (!/^[a-z0-9_-]{1,40}$/.test(name) || key.length < MIN_KEY_LENGTH) continue
+    const want = Buffer.from(key)
+    if (given.length === want.length && timingSafeEqual(given, want) && found === null) found = name
+  }
+  return found
+}
+
+// 수집기가 보낼 수 없는 칸: 기존 공고 지정 수정(job_id·refresh·update_fields)·경로 이름(channel)은 받는 곳이 정한다.
+// 밑줄 칸은 처리 안쪽 표시라 받지 않는다 — 회사 이름을 원문에서 읽으라는 표시(_company_from_text)만 수집기가 정한다.
+const CONTROL_KEYS = new Set(['job_id', 'refresh', 'update_fields', 'channel'])
+export function cleanJob(job) {
+  if (!job || typeof job !== 'object' || Array.isArray(job)) return null
+  const out = Object.fromEntries(Object.entries(job).filter(([k]) => !CONTROL_KEYS.has(k) && (!k.startsWith('_') || k === '_company_from_text')))
+  const text = (v) => typeof v === 'string' && v.trim() !== ''
+  if (!text(out.source) || !(text(out.source_text) || text(out.description))) return null
+  return out
+}
+
+// 저장 없는 시험 실행에서만 고를 수 있는 판독 모델(같은 원문으로 정확도·시간 비교, #1503 3-5). 목록 밖 값은 받지 않는다 — 평소 처리의 모델은 요청으로 못 바꾼다.
+export const DRY_RUN_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']
+
+const isoTime = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null)
+
+function runtime() {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY, vietmap = process.env.VIETMAP_SERVICE_KEY
+  if (!key || !vietmap || !process.env.ANTHROPIC_API_KEY || !process.env.INTAKE_RECEIVE_KEYS) throw new Error('not_configured')
+  const db = createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } })
+  // 위치 확인 열쇠는 /api/location-hook과 같은 환경 값(전용 Google 열쇠가 없으면 기존 지도 열쇠)
+  const locate = (lib) => lib.liveLocation(db, { vietmap, goong: process.env.GOONG_API_KEY, google: process.env.GOOGLE_PLACES_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY })
+  return {
+    keyName: (token) => receiveKeyName(token),
+    receive: async (job, times) => { const lib = await loadRuntime(); return lib.receiveOne(db, job, { ...locate(lib), times, baseUrl: SUPABASE_URL }) },
+    // 저장 없는 시험 실행: 원본 보관·보류함·등록을 하지 않고 판정 종류와 걸린 시간만 답한다
+    dryRun: async (job, model) => { const lib = await loadRuntime(); return lib.tryOne(job, { ...locate(lib), model }) },
+  }
+}
+
+export function createIntakeHandler(injected) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' })
+    const received_at = new Date().toISOString()
+    const token = String(req.headers?.authorization || '').replace(/^Bearer /, '')
+    if (!token) return res.status(401).json({ error: 'unauthorized' })
+    let deps
+    try { deps = injected || runtime() } catch { return res.status(503).json({ error: 'not_configured' }) }
+    const collector = deps.keyName(token)
+    if (!collector) return res.status(401).json({ error: 'unauthorized' })
+    let body = req.body
+    if (typeof body === 'string') { try { body = JSON.parse(body) } catch { body = null } }
+    const job = cleanJob(body?.job)
+    if (!job) return res.status(400).json({ error: 'invalid_request' })
+    const read_at = isoTime(body?.read_at)
+    try {
+      if (body?.dry_run === true) {
+        const model = body.model == null ? undefined : DRY_RUN_MODELS.includes(body.model) ? body.model : null
+        if (model === null) return res.status(400).json({ error: 'invalid_request' })
+        return res.status(200).json({ ...(await deps.dryRun(job, model)), received_at, done_at: new Date().toISOString() })
+      }
+      const result = await deps.receive(job, { ...(read_at ? { read_at } : {}), received_at, collector })
+      return res.status(200).json({ ...result, received_at, done_at: new Date().toISOString() })
+    } catch (e) {
+      // 보관 실패·예상 못 한 오류: 처리 완료가 아니다 — 수집기가 다시 보낸다. 오류 종류만 남긴다(원문·열쇠 없음).
+      console.error('api/intake: failed', String(e?.code ?? e?.name ?? 'error').slice(0, 40))
+      return res.status(503).json({ error: e?.code === 'hold_store_failed' || e?.code === 'source_store_failed' ? e.code : 'intake_unavailable', received_at })
+    }
+  }
+}
+export default createIntakeHandler()

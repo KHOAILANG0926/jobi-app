@@ -1,0 +1,334 @@
+// 크롤링 처리 엔진 — 판정 흐름(작업 그룹 #1503 3단계, 대표 2026-12-11 "3분 이내 앱 공개").
+// 크롤러 입구(crawler/ingest_gateway.py)의 새 공고 판정(require_location → ai_occupation·ai_work_days → 지점 나누기)을 그대로 옮긴 것이다.
+// 판정 규칙은 새로 만들지 않는다: 회사 이름·주소·직업분류·근무일은 기존 AI 판독기(scripts/ocr/read-*-ai.mjs), 위치는 기존 위치 확인(precheckLocation)이 정한다.
+// 바뀌는 것은 연결 방식뿐이다 — 파이썬이 노드를 띄우고 다시 위치 확인 서버를 부르던 두 단계를 한 곳에서 부르고, 서로 기다릴 필요가 없는 AI 읽기는 동시에 돌린다.
+// 이 파일은 DB에 쓰지 않는다(저장 없는 시험 실행·받는 곳이 같은 판정을 쓴다). 결과는 등록할 지점별 공고 또는 보류·제외 사유다.
+import { coversAddress, samePlace } from './addressReader.ts'
+
+export type IntakeJob = Record<string, unknown>
+export type Verdict = Record<string, unknown>
+export type NameRead = { name?: string } | null
+export type AddressesRead = { addresses?: unknown[] } | null
+export type OccupationRead = { code?: string; evidence?: string } | null
+export type WorkDaysRead = { work_days?: string } | null
+
+/** 엔진이 부르는 기존 부품. null = 지금 부르지 못함(열쇠 없음·AI 오류·장애) — 보류 사유가 된다. */
+export type IntakeDeps = {
+  readCompany(text: string): Promise<NameRead>
+  readWorkplace(text: string, company: string): Promise<NameRead>
+  readAddresses(text: string, site: string[]): Promise<AddressesRead>
+  readOccupation(title: string, text: string): Promise<OccupationRead>
+  readWorkDays(text: string): Promise<WorkDaysRead>
+  readPoster(url: string): Promise<string | null>
+  /** 원문 주소 읽기만(지도 조회 없음) — 다시 판독에서 포스터 글자가 새 주소를 주는지 볼 때 */
+  readAddress(input: Record<string, unknown>): Promise<Verdict>
+  precheck(input: Record<string, unknown>): Promise<Verdict>
+}
+
+// 사유 구분 — crawler/ingest_gateway.py와 같은 글자(보류함 줄이 같은 사유로 보이게).
+export const DEFERRED_REASONS = new Set(['google_quota', 'provider_quota', 'precheck_unavailable', 'precheck_not_configured', 'provider_failed', 'poster_read_failed',
+  'company_ai_unavailable', 'occupation_ai_unavailable', 'address_ai_unavailable'])
+export const LOCATION_UNFOUND_REASONS = new Set(['approximate_only', 'not_found', 'outside_original_province', 'no_location_text'])
+const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
+const BRANCH_LIMIT = 5 // 위치 찾기 호출 수 보호값(규정 아님, 입구와 같음)
+
+/** 판정 결과. register = 등록할 공고(지점이 여럿이면 지점마다 하나), held = 지금 확인 못 함(보류함 held), rejected = 위치 못 찾음(보류함 rejected),
+ *  refused = 보관하지 않는 수집 금지(회사 이름 없음·수수료 소개소 등 — 원본 이력에만). */
+export type IntakeResult =
+  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; overflow: string[] }
+  | { kind: 'held'; reason: string; job: IntakeJob }
+  | { kind: 'rejected'; reason: string; job: IntakeJob; verdict: Verdict }
+  | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
+
+class Stop extends Error {
+  readonly reason: string
+  readonly verdict: Verdict
+  constructor(reason: string, verdict: Verdict = {}) { super(reason); this.reason = reason; this.verdict = verdict }
+}
+
+const str = (v: unknown) => (v == null ? '' : String(v))
+const texts = (...xs: unknown[]) => xs.map(str).filter((x) => x.trim()).join('\n')
+const workRows = (job: IntakeJob) => (Array.isArray(job.work_locations) ? job.work_locations : [])
+  .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object' && str((w as Record<string, unknown>).raw_address).trim() !== '')
+const workAddresses = (job: IntakeJob) => workRows(job).map((w) => str(w.raw_address).trim())
+const posters = (job: IntakeJob) => (Array.isArray(job.images) ? job.images : []).filter((x): x is string => typeof x === 'string' && x.startsWith('https://')).slice(0, 1)
+
+/** 회사 이름을 사이트 칸이 아니라 원문에서 읽는 공고(지금은 Facebook) — 입구 _company_read_from_text와 같다. */
+const companyFromText = (job: IntakeJob) => job._company_from_text === true || str(job.description).startsWith('[source:facebook] ')
+
+function labelMerged(job: IntakeJob, row: Record<string, unknown>): boolean {
+  const regions = row.matched_recruitment_regions
+  if (Array.isArray(regions) && regions.length > 1) return true
+  const rows = (Array.isArray(job.work_locations) ? job.work_locations : []).filter((w) => w && typeof w === 'object')
+  return rows.length === 1 && Array.isArray(job.recruitment_regions) && job.recruitment_regions.length > 1
+}
+
+/** 위치 확인에 보내는 원문 — 입구 precheck_input과 같다. */
+export function precheckInput(job: IntakeJob): Record<string, unknown> {
+  return {
+    company: job._company_from_text ? '' : str(job.company),
+    location: str(job.location),
+    addresses: workAddresses(job).slice(0, BRANCH_LIMIT),
+    label_merged: workRows(job).map((w) => labelMerged(job, w)).slice(0, BRANCH_LIMIT),
+    source_text: str(job.source_text),
+    poster_text: str(job._poster_text),
+    workplace: str(job._workplace_name),
+    ...(Array.isArray(job._ai_addresses) ? { ai_addresses: [...job._ai_addresses] } : {}),
+    recheck: job._recheck === true,
+  }
+}
+
+/** 실행 하나 안에서 같은 원문을 AI에 두 번 묻지 않는다(지점 여러 개·다시 판독). */
+export class IntakeEngine {
+  private memo = new Map<string, Promise<unknown>>()
+  private deps: IntakeDeps
+  constructor(deps: IntakeDeps) { this.deps = deps }
+
+  private once<T>(key: string, f: () => Promise<T>): Promise<T> {
+    if (!this.memo.has(key)) this.memo.set(key, f())
+    return this.memo.get(key) as Promise<T>
+  }
+
+  private async company(job: IntakeJob): Promise<void> {
+    if (!companyFromText(job)) return
+    const ask = async (text: string) => {
+      const got = await this.once(`company\n${text}`, () => this.deps.readCompany(text))
+      if (got == null) throw new Stop('company_ai_unavailable')
+      return str(got.name).trim()
+    }
+    const body = str(job.source_text)
+    let name = body.trim() ? await ask(body) : ''
+    if (!name && !job._poster_text) {
+      const [url] = posters(job)
+      if (url) {
+        const poster = await this.deps.readPoster(url)
+        if (poster == null) throw new Stop('poster_read_failed')
+        job._poster_text = poster
+        name = await ask(texts(body, poster))
+      }
+    }
+    if (!name) throw new Stop('no_company_text')
+    job.company = name
+    job._company_from_text = false
+  }
+
+  /** 실제 근무지 이름(소개소 글의 매장·공장) — 지도 검색어에만. 새로 읽혔으면 true. */
+  private async workplace(job: IntakeJob): Promise<boolean> {
+    const body = texts(job.source_text, job._poster_text)
+    if (!body.trim() || job._workplace_name) return false
+    const company = str(job.company)
+    const got = await this.once(`workplace\n${company}\n${body}`, () => this.deps.readWorkplace(body, company))
+    if (got == null) throw new Stop('company_ai_unavailable')
+    const name = str(got.name).trim()
+    if (name) job._workplace_name = name
+    return !!name
+  }
+
+  /** 근무지 주소 AI 읽기. 읽은 목록이 바뀌었으면 true. */
+  private async addresses(job: IntakeJob): Promise<boolean> {
+    const body = texts(job.source_text, job._poster_text)
+    const site = workAddresses(job).slice(0, BRANCH_LIMIT)
+    if (!body.trim() && !site.length) return false
+    const got = await this.once(`addresses\n${JSON.stringify([body, site])}`, () => this.deps.readAddresses(body, site))
+    if (got == null) throw new Stop('address_ai_unavailable')
+    const list = (got.addresses ?? []).filter((a): a is string => typeof a === 'string' && a.trim() !== '').map((a) => a.trim())
+    const before = JSON.stringify(job._ai_addresses ?? null)
+    job._ai_addresses = list
+    return before !== JSON.stringify(list)
+  }
+
+  private async occupation(job: IntakeJob): Promise<void> {
+    if (str(job.occupation_code).trim() && str(job.occupation_evidence).trim()) return
+    const text = str(job.source_text) || str(job.description), title = str(job.title)
+    const got = await this.once(`occupation\n${title}\n${text}`, () => this.deps.readOccupation(title, text))
+    if (got == null) throw new Stop('occupation_ai_unavailable')
+    const code = str(got.code).trim(), evidence = str(got.evidence).trim()
+    job.occupation_code = code && evidence ? code : null
+    job.occupation_evidence = code && evidence ? evidence : null
+  }
+
+  /** 근무일은 선택 항목 — 못 부르면 빈칸 그대로(등록을 막지 않음, 입구와 같음). */
+  private async workDays(job: IntakeJob): Promise<void> {
+    if (str(job.work_days).trim()) return
+    const text = texts(str(job.source_text) || str(job.description), job._poster_text)
+    if (!text.trim()) return
+    const got = await this.once(`workdays\n${text}`, () => this.deps.readWorkDays(text))
+    const days = got == null ? '' : str(got.work_days).trim()
+    if (days) job.work_days = days
+  }
+
+  /** 위치를 못 찾았을 때 원문을 한 번 다시 판독 — 새 근거가 나올 때만 한 번 더 묻는다(입구 reread_once와 같다). */
+  private async reread(job: IntakeJob, verdict: Verdict): Promise<Verdict> {
+    if (verdict.findable === true || !LOCATION_UNFOUND_REASONS.has(str(verdict.reason) || 'not_found') || job._location_reread) return verdict
+    let fresh = false
+    const [url] = posters(job)
+    const text = url && !job._poster_text ? await this.deps.readPoster(url) : null
+    if (text) {
+      const before = (await this.deps.readAddress(precheckInput(job))) ?? {}
+      job._poster_text = text
+      const after = (await this.deps.readAddress(precheckInput(job))) ?? {}
+      const seen = (r: Verdict) => JSON.stringify([str(r.location), (r.addresses as unknown[] ?? []).map(str), (r.locations as unknown[] ?? []).map(str)])
+      fresh = Object.keys(after).length > 0 && !HOOK_UNAVAILABLE.has(str(after.reason)) && seen(after) !== seen(before)
+    }
+    if (await this.workplace(job)) fresh = true
+    if (text && await this.addresses(job)) fresh = true
+    if (!fresh) return verdict
+    job._location_reread = true
+    return (await this.deps.precheck(precheckInput(job))) ?? {}
+  }
+
+  /** 수집 첫 단계 = 위치 확인(입구 require_location). 회사 이름·주소 읽기를 먼저 동시에, 근무지 이름은 회사 이름 뒤에. */
+  private async location(job: IntakeJob): Promise<Verdict> {
+    await Promise.all([this.company(job), this.addresses(job)])
+    await this.workplace(job)
+    let verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
+    if (verdict.reason === 'no_company_text') {
+      const [url] = posters(job)
+      if (url) {
+        const text = await this.deps.readPoster(url)
+        if (text == null) throw new Stop('poster_read_failed')
+        job._poster_text = text
+        await this.addresses(job)
+        verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
+      }
+    }
+    verdict = await this.reread(job, verdict)
+    if (verdict.findable !== true) throw new Stop(str(verdict.reason) || 'not_found', verdict)
+    const checked = str(verdict.location).trim()
+    applyReadAddresses(job, verdict.addresses)
+    if (checked && !workAddresses(job).length) job.location = checked
+    applySingleWorkplace(job, verdict, checked)
+    if (str(verdict.company).trim()) job.company = str(verdict.company).trim()
+    if (verdict.agency === true) {
+      job.recruitment_type = 'agency'
+      if (str(verdict.workplace_key).trim()) job.agency_workplace_key = str(verdict.workplace_key).trim().slice(0, 120)
+    }
+    return verdict
+  }
+
+  /** 위치 확인만(기존 공고의 상세 주소 보완·새 지점 점검) — 사본을 고쳐 돌려준다. deferred = 지금 확인 못 함. */
+  async locate(original: IntakeJob): Promise<{ found: true; job: IntakeJob; verdict: Verdict } | { found: false; reason: string; deferred: boolean; verdict: Verdict }> {
+    const job: IntakeJob = structuredClone(original)
+    try {
+      return { found: true, job, verdict: await this.location(job) }
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e
+      return { found: false, reason: e.reason, deferred: DEFERRED_REASONS.has(e.reason), verdict: e.verdict }
+    }
+  }
+
+  /** 직업분류만(코드가 없는 기존 공고 보완·새 지점 공고) — 사본에 채워 돌려준다. null = 지금 AI를 못 부름. */
+  async classify(original: IntakeJob): Promise<IntakeJob | null> {
+    const job: IntakeJob = structuredClone(original)
+    try {
+      await this.occupation(job)
+      return job
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e
+      return null
+    }
+  }
+
+  /** 원문 주소 읽기만(지도 조회 없음). */
+  readAddressOnly(job: IntakeJob): Promise<Verdict> {
+    return this.deps.readAddress(precheckInput(job)).then((r) => r ?? {})
+  }
+
+  /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다. */
+  async decide(original: IntakeJob): Promise<IntakeResult> {
+    const job: IntakeJob = structuredClone(original)
+    const sideReads = Promise.allSettled([this.occupation(job), this.workDays(job)])
+    let verdict: Verdict
+    try {
+      verdict = await this.location(job)
+    } catch (e) {
+      await sideReads
+      return stopped(e, job)
+    }
+    const [occ] = await sideReads
+    if (occ.status === 'rejected') return stopped(occ.reason, job)
+    const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
+    const overflow = (Array.isArray(verdict.overflow) ? verdict.overflow : []).map(str).map((x) => x.trim()).filter(Boolean)
+    const stores = branchStores(verdict, str(verdict.location).trim())
+    const jobs = stores.length && workAddresses(job).length <= 1
+      ? stores.map((address) => ({ ...job, location: address, work_locations: [{ raw_address: address }], branch_location: address }))
+      : [job]
+    return { kind: 'register', jobs, verdict, unfound, overflow }
+  }
+}
+
+function stopped(e: unknown, job: IntakeJob): IntakeResult {
+  if (!(e instanceof Stop)) throw e
+  if (DEFERRED_REASONS.has(e.reason)) return { kind: 'held', reason: e.reason, job }
+  if (LOCATION_UNFOUND_REASONS.has(e.reason)) return { kind: 'rejected', reason: e.reason, job, verdict: e.verdict }
+  return { kind: 'refused', reason: e.reason, job, verdict: e.verdict }
+}
+
+/** 여러 매장이면 위치를 찾은 지점 주소(최대 5). 한 곳이거나 첫 지점이 확인한 위치와 다르면(응답 이상) 나누지 않는다 — 입구 branch_stores. */
+export function branchStores(verdict: Verdict, checked: string): string[] {
+  const stores = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean).slice(0, BRANCH_LIMIT)
+  return stores.length > 1 && stores[0] === checked ? stores : []
+}
+
+/** 위치 확인 서버가 읽은 근무지 칸 주소로 줄을 맞춘다 — 입구 with_read_addresses. */
+function applyReadAddresses(job: IntakeJob, read: unknown): void {
+  if (!Array.isArray(job.work_locations) || !Array.isArray(read)) return
+  let i = 0
+  job.work_locations = job.work_locations.map((w) => {
+    const row = w && typeof w === 'object' ? (w as Record<string, unknown>) : null
+    const raw = row ? str(row.raw_address).trim() : ''
+    if (!row || !raw || i >= BRANCH_LIMIT) return w
+    const got = str(read[i++]).trim()
+    if (got && got !== raw && ((raw.startsWith(got) && raw.slice(got.length).trimStart().startsWith(',')) || coversAddress(got, raw))) {
+      return { ...row, raw_address: got, ...(row.normalized_address ? { normalized_address: got.toLowerCase() } : {}) }
+    }
+    return w
+  })
+}
+
+/** 사이트 칸 한 줄 + 본문의 다른 근무지 가운데 한 곳만 찾았고 그곳이 칸과 다른 곳이면 그곳을 근무지로 — 입구 apply_single_workplace. */
+function applySingleWorkplace(job: IntakeJob, verdict: Verdict, checked: string): void {
+  const found = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean)
+  const rows = workRows(job)
+  if (found.length !== 1 || found[0] !== checked || rows.length !== 1 || samePlace(str(rows[0]!.raw_address), checked)) return
+  job.work_locations = [{ ...rows[0], raw_address: checked, ...(rows[0]!.normalized_address ? { normalized_address: checked.toLowerCase() } : {}) }]
+  job.location = checked
+}
+
+// ── 저장 단위 = (글 × 지점) — 일부 실패 원칙(#1503 3-3, 입구 ingest_branches와 같다) ─────────────────────
+export type BranchSave = { firstId: number; saved: number[]; failed: { job: IntakeJob; reason: string }[] }
+
+/** 지점마다 따로 저장한다: 한 지점 실패가 나머지 지점 등록을 막지 않는다. 실패한 지점만 보류 사유(branch_register_failed)와 함께 돌려준다 —
+ *  받는 쪽이 지점별 보류 줄로 남겨 그 지점만 다시 등록한다(성공한 지점을 다시 쓰지 않음). 전부 실패하면 첫 오류를 그대로 던진다(글을 처리 완료로 세지 않음). */
+export async function saveBranches(jobs: IntakeJob[], save: (job: IntakeJob) => Promise<number>): Promise<BranchSave> {
+  const saved: number[] = []
+  const failures: { job: IntakeJob; error: unknown }[] = []
+  for (const job of jobs) {
+    try {
+      saved.push(await save(job))
+    } catch (error) {
+      failures.push({ job, error })
+    }
+  }
+  if (!saved.length) throw failures[0]?.error ?? new Error('no_branch_to_save')
+  const kind = (e: unknown) => (e instanceof Error ? e.name : typeof e)
+  return { firstId: saved[0]!, saved, failed: failures.map((f) => ({ job: f.job, reason: `branch_register_failed: ${kind(f.error)}`.slice(0, 80) })) }
+}
+
+// ── AI 과부하(529) 재시도(#1503 3-4) ──────────────────────────────────────────────────────────────
+// 실측(2026-12-11 실행 48723807379): 분당 한도 초과(429) 0건, 과부하(529) 4건 — 과부하만 잠깐 기다려 다시 부른다.
+// 한도 초과(429)·그 밖의 오류는 다시 부르지 않는다(보류로 넘겨 다음에 — 시간 초과를 보류로 바꿔 3분 기록을 맞추지 않는다).
+export const OVERLOAD_WAITS_MS = [2000, 5000, 10000]
+const overloaded = (e: unknown) => /\bAI HTTP 529\b/.test(e instanceof Error ? e.message : String(e))
+
+export async function withOverloadRetry<T>(call: () => Promise<T>, waits: number[] = OVERLOAD_WAITS_MS,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await call()
+    } catch (e) {
+      if (!overloaded(e) || i >= waits.length) throw e
+      await sleep(waits[i]!)
+    }
+  }
+}

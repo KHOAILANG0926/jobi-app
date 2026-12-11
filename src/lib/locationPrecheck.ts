@@ -5,6 +5,7 @@ import { companyCore } from './jobIdentity'
 import type { LocationDecision, ResolverJob } from './autoLocationResolver'
 import { hasProvince, readLocationText, readLocationTexts, readSiteAddresses, readWorkplaces } from './addressReader'
 import { readCompany, isPersonName, type CompanyRead } from './companyReader'
+import { foldSource } from './sourceVerbatim'
 
 // source_text: 원문 전체. 주소는 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07). 주소 칸(addresses)이 있어도 본문 근무지 이름표 줄이
 // 같은 곳을 빠짐없이 적었으면 그 줄을 쓴다(Lee 2026-12-06 — 11-07 '사이트 칸 먼저' 폐기).
@@ -97,14 +98,12 @@ export function precheckWorkplaces(input: PrecheckInput): { addresses: string[];
   return readWorkplaces(addressSource(input), rows.map((r) => r.a.trim().slice(0, 300)), rows.map((r) => r.merged))
 }
 
-const foldAddress = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
-
 /** AI가 답한 주소 중 원문(사이트 근무지 칸 + 본문 + 포스터 글자)에 글자 그대로 있는 것만(대소문자·공백만 무시, 같은 주소는 한 번). 지어낸 주소 차단 — 입구의 AI 읽기와 서버가 같이 쓴다. */
 export function aiAddressesInSource(list: string[], source: string): string[] {
-  const hay = foldAddress(source)
+  const hay = foldSource(source)
   const seen = new Set<string>()
   return list.map((a) => a.trim().slice(0, 300)).filter((a) => {
-    const k = foldAddress(a)
+    const k = foldSource(a)
     if (!k || !hay.includes(k) || seen.has(k)) return false
     seen.add(k)
     return true
