@@ -203,6 +203,7 @@ try:
     x.COLLECTED.clear(); x.HAND_OFF = True
     x.report(3, _market("A"), set())
     assert x.COLLECTED == [] and len(_handed) == 1 and x.HANDED == ["done"], "전환한 수집원: 받는 곳으로만"
+    assert len(x.HANDED_DETAIL) >= 1 and x.HANDED_DETAIL[-1][0] == "done" and isinstance(x.HANDED_DETAIL[-1][1], int), "건별 판정 종류·걸린 초를 요약에 남긴다"
     assert _handed[0]["company"] == "A" and "_company_from_text" not in _handed[0] and _handed[0]["title"] == "NV kho"
     assert _handed[0].get("category") and _handed[0]["origin"] == "crawler" and _handed[0]["admin_hidden"] is False, "업종 분류는 옛 저장 단계와 같은 함수로 붙여 보낸다"
     x.report(3, _market(""), set())
