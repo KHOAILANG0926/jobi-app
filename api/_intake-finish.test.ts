@@ -1,0 +1,302 @@
+// 받는 곳의 저장 전 완성·저장 뒤 공개 시험(#1503 5-1). 부품(AI·DB)은 가짜로 꽂고, 판정은 실제 부품(상세요강 만들기·복리후생 검사·포스터 대조·검사표)이 한다.
+// DB 함수(job_intake_publish)와 기존 공개 트리거까지의 실제 연결은 supabase/tests/job_intake_publish.concurrent.mjs·intake_publish_flow가 실제 PostgreSQL에서 본다.
+import { completeBranch, publishSaved, INSPECT_VERSION, OCR_COMPARE_VERSION, OCR_READER } from './_lib/intake-finish.mjs'
+import { pinKind, posterUrls } from './_lib/intake-runtime.mjs'
+import { lineKey } from '../src/lib/aiClassifyGuard.ts'
+import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
+import { receiveJob, holdName, SOURCE_KIND, type ArtifactRow, type IntakeDb } from './_lib/intake-store.ts'
+
+function eq(a: unknown, b: unknown, name: string) {
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
+}
+const ok = (v: unknown, name: string) => { if (!v) throw new Error(name) }
+type Job = Record<string, any>
+const NOW = () => '2026-12-11T02:00:00.000Z'
+
+const SOURCE = ['CÔNG TY TNHH ABC VINA tuyển công nhân đóng gói', 'Mô tả công việc:', '- Đóng gói linh kiện điện tử', 'Quyền lợi:', '- Lương 8 - 10 triệu/tháng', '- Có xe đưa đón công nhân',
+  'Thời gian làm việc: 8h - 17h', 'Địa chỉ: Lô A1, KCN Quế Võ, Bắc Ninh', 'Liên hệ: 0912345678'].join('\n')
+const post = (over: Job = {}): Job => ({ source: 'muaban', source_url: 'https://muaban.net/x-id9.html', title: 'Tuyển công nhân đóng gói', company: 'CÔNG TY TNHH ABC VINA',
+  description: '[source:muaban] Tuyển công nhân đóng gói', source_text: SOURCE, location: 'Lô A1, KCN Quế Võ, Bắc Ninh', work_locations: [{ raw_address: 'Lô A1, KCN Quế Võ, Bắc Ninh' }],
+  employer_phone: '0912345678', occupation_code: '9321', occupation_evidence: 'đóng gói', ...over })
+
+/** 칸·복리후생 지시문에서 물어본 줄 목록 */
+const asked = (prompt: string): string[] => JSON.parse(prompt.split('LINES (JSON array; copy each string exactly into "line"):\n')[1]!.split('\n\nFULL AD:')[0]!)
+/** 가짜 부품: 부른 횟수와 저장한 번호표를 남긴다 */
+function parts(over: Job = {}) {
+  const calls: Job = { image: [] as string[], pay: 0, classify: [] as string[], kinds: [] as Job[] }
+  const p = {
+    calls,
+    readImage: async (url: string) => { calls.image.push(url); return 'ABC VINA\nLương 8 - 10 triệu/tháng\n0912345678' },
+    readPayTime: async () => { calls.pay++; return { salary: { salary: '8 - 10 triệu/tháng', period: 'month', evidence: ['8 - 10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' } },
+    // 가짜 AI: 물어본 줄은 전부 기타란(07), 복리후생은 셔틀 하나(근거는 원문 글자 그대로)
+    classify: async (prompt: string) => { calls.classify.push(prompt); return { kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [{ code: 'shuttle_bus', evidence: 'Có xe đưa đón công nhân' }] } },
+    lineKinds: async () => ({}),
+    saveLineKinds: async (rows: Job[]) => { calls.kinds.push(...rows) },
+    ...over,
+  }
+  return p
+}
+
+// ── 1. 저장 전 완성: 급여·근무시간·상세요강·복리후생이 원문에서 채워진다 ──
+{
+  const job = post(), p = parts()
+  eq(await completeBranch(job, p, { now: NOW }), true, '완성됨')
+  eq([job.salary, job.salary_period, job.salary_min, job.salary_max, job.hours, job.shift_type], ['8 - 10 triệu/tháng', 'month', 8000000, 10000000, '8h - 17h', 'day'], '급여·근무시간(AI 읽기, 쓰기 정책은 salary-fill)')
+  ok(job.description.startsWith('[source:muaban] '), '출처 표시는 이어 붙인다')
+  ok(job.description.includes('Đóng gói linh kiện điện tử'), '상세요강은 원문에서 다시 만든다')
+  eq(job.shuttle_bus, true, '복리후생은 AI 판정이 원문 근거 검사를 통과한 칸만 켠다')
+  eq([job.dormitory, job.meal_provided], [undefined, undefined], '없다고 단정하지 않는다')
+  eq([job._finish.ocr, job._finish.detail_fill.mode, job._finish.detail_fill.unclassified, job._finish.benefits_ai.applied], [null, 'rebuild', [], ['shuttle_bus']], '저장 뒤 쓸 기록')
+  eq(job._finish.original_description, '[source:muaban] Tuyển công nhân đóng gói', '원래 글은 보관용으로 남긴다')
+  eq([p.calls.image.length, p.calls.pay, p.calls.classify.length], [0, 1, 1], 'AI는 급여·근무시간 1번 + 칸·복리후생 1번')
+}
+
+// ── 2. 지금 못 하면 칸을 바꾸지 않고 사유만 남긴다(등록은 계속, 공개는 기존 처리로) ──
+for (const [name, over, reason] of [
+  ['급여 AI 못 부름', { readPayTime: async () => { throw new Error('AI HTTP 500') } }, 'pay_time_ai_unavailable'],
+  ['칸·복리후생 AI 못 부름', { classify: async () => { throw new Error('AI HTTP 429') } }, 'classify_ai_unavailable'],
+] as [string, Job, string][]) {
+  const job = post(), before = JSON.stringify(job)
+  eq(await completeBranch(job, parts(over), { now: NOW }), false, name)
+  eq([job._finish_failed, job._finish], [reason, undefined], `${name}: 사유`)
+  const { _finish_failed: _f, ...rest } = job
+  eq(JSON.stringify(rest), before, `${name}: 칸은 그대로`)
+}
+{
+  const job = post({ images: ['facebook/a.jpg'] })
+  eq(await completeBranch(job, parts({ readImage: async () => null }), { imageUrls: ['https://x/storage/a.jpg'], now: NOW }), false, '사진을 못 읽으면 완성 안 함')
+  eq(job._finish_failed, 'poster_read_failed', '사진 못 읽음 사유')
+  const blankJob = post({ source_text: ' ' })
+  eq([await completeBranch(blankJob, parts(), { now: NOW }), blankJob._finish_failed], [false, 'no_source_text'], '원문 없는 공고')
+}
+
+// ── 3. 칸을 못 정한 줄: AI가 정한 칸을 번호표에 저장하고 상세요강을 다시 만든다 ──
+{
+  const odd = SOURCE.split('\n')[0]!   // 단어 규칙이 칸을 못 정하는 줄
+  const job = post()
+  const p = parts()
+  eq(await completeBranch(job, p, { now: NOW }), true, '완성됨')
+  ok(asked(p.calls.classify[0]).includes(odd), '칸을 못 정한 줄을 AI에게 묻는다')
+  ok(p.calls.kinds.some((k: Job) => k.section === '07' && k.example === odd && k.line_key === lineKey(odd)), '새 줄의 칸을 번호표에 저장')
+  eq(job._finish.detail_fill.unclassified, [], '못 정한 줄이 남지 않는다')
+  ok(job.description.includes(odd), '정한 칸에 원문 글자 그대로 들어간다')
+  // AI가 칸을 답하지 않은 줄은 못 정한 줄로 남는다(검사표 new_kind가 공개를 막는다)
+  const silent = post()
+  await completeBranch(silent, parts({ classify: async () => ({ kinds: [], benefits: [] }) }), { now: NOW })
+  ok(silent._finish.detail_fill.unclassified.includes(odd), '답 없는 줄은 못 정한 줄')
+  // 이미 번호표에 있는 줄은 AI에게 다시 묻지 않는다
+  const again = post(), known = parts({ lineKinds: async () => ({ [lineKey(odd)]: { section: '07', by: 'lee' } }) })
+  await completeBranch(again, known, { now: NOW })
+  ok(!asked(known.calls.classify[0]).includes(odd), '정해진 줄은 다시 묻지 않는다')
+  ok(!known.calls.kinds.some((k: Job) => k.example === odd), '정해진 줄은 덮어쓰지 않는다')
+}
+
+// ── 4. 사진 공고: 포스터 글자를 읽어 최종 값과 대조한다(지문은 DB가 계산하므로 여기서 만들지 않는다) ──
+{
+  const job = post({ images: ['facebook/a.jpg', 'facebook/b.jpg'] }), p = parts()
+  eq(await completeBranch(job, p, { imageUrls: ['https://s/a.jpg', 'https://s/b.jpg'], now: NOW }), true, '완성됨')
+  eq(p.calls.image, ['https://s/a.jpg', 'https://s/b.jpg'], '사진마다 읽는다')
+  const check = job._finish.ocr.check
+  eq([check.status, check.reader, check.compare_version, Object.keys(check).sort()], ['ok', OCR_READER, OCR_COMPARE_VERSION, ['checked_at', 'compare_version', 'mismatches', 'reader', 'status']], '대조 기록(지문 키 없음)')
+  // 원문에도 포스터에도 없는 연락처 → 불일치
+  const bad = post({ images: ['facebook/a.jpg'], employer_phone: '0999888777', source_text: SOURCE.replace('0912345678', '') })
+  await completeBranch(bad, parts({ readImage: async () => 'ABC VINA tuyển công nhân lương 8 - 10 triệu/tháng' }), { imageUrls: ['https://s/a.jpg'], now: NOW })
+  eq([bad._finish.ocr.check.status, bad._finish.ocr.check.mismatches.map((m: Job) => m.field)], ['mismatch', ['employer_phone']], '불일치는 기록에 남는다(공개 요청 때 DB가 거부)')
+}
+
+// ── 5. 저장 뒤 공개: 검사표 통과 → DB 함수에 요청 ──
+const stored = (job: Job, over: Job = {}): Job => {
+  const { _finish, _finish_failed, work_locations, ...cols } = job
+  return { id: 7, ...cols, category: 'san_xuat', active: false, admin_hidden: false, updated_at: null, ocr_check: { inspect_hold: true }, addresses: [job.location], pin: 'exact', unlocated_reason: null,
+    image_count: Array.isArray(job.images) ? job.images.length : 0, ocr_status: null, ...over }
+}
+function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published: true })) {
+  const calls: Job = { settle: [] as number[], publish: [] as Job[], backup: [] as unknown[], order: [] as string[] }
+  return { calls,
+    settleLocation: async (id: number) => { calls.settle.push(id); calls.order.push('settle') },
+    readRow: async () => { calls.order.push('read'); return row() },
+    publish: async (_id: number, p: Job) => { calls.publish.push(p); calls.order.push('publish'); return answer(p) },
+    backup: async (id: number, text: string) => { calls.backup.push([id, text]) } }
+}
+{
+  const job = post()
+  await completeBranch(job, parts(), { now: NOW })
+  const d = db(() => stored(job))
+  eq(await publishSaved(7, job, d, { now: NOW }), { published: true }, '공개됨')
+  eq(d.calls.order, ['settle', 'read', 'publish'], '위치 원본 쓰기·중복 판정 → 저장된 줄 읽기 → 공개 요청')
+  eq(d.calls.backup, [[7, '[source:muaban] Tuyển công nhân đóng gói']], '원래 글 보관')
+  const sent = d.calls.publish[0]
+  eq([Object.keys(sent).sort(), sent.expect_updated_at, sent.inspect.version, sent.inspect.publishable], [['benefits_ai', 'detail_fill', 'expect_updated_at', 'inspect'], null, INSPECT_VERSION, true], 'DB 함수에 보내는 묶음')
+  const item = (key: string) => sent.inspect.items.find((i: Job) => i.key === key)
+  eq([item('pin').ok, item('public').ok, item('screen'), item('ocr')], [true, true, undefined, undefined], '검사표: 핀 통과, 화면 대조·포스터 항목 없음(사진 없는 공고)')
+  ok(!('content_hash' in sent.inspect), '내용 지문은 DB가 계산한다')
+}
+// 검사표가 막으면 DB에 요청하지 않는다
+{
+  const job = post()
+  await completeBranch(job, parts(), { now: NOW })
+  const noPin = db(() => stored(job, { pin: null }))
+  eq(await publishSaved(7, job, noPin, { now: NOW }), { published: false, reason: 'inspect_failed', failing: ['pin'] }, '핀 없음 → 공개 요청 안 함')
+  eq(noPin.calls.publish.length, 0, 'DB 함수 안 부름')
+  const closed = db(() => stored(job, { application_deadline: '2020-01-01' }))
+  eq((await publishSaved(7, job, closed, { now: NOW })).reason, 'closed', '마감 지난 공고는 공개 요청 안 함')
+  const gone = db(() => null)
+  eq((await publishSaved(7, job, gone, { now: NOW })).reason, 'missing', '줄이 없음')
+}
+// 완성 못 한 공고는 아무것도 하지 않는다
+{
+  const job = post()
+  await completeBranch(job, parts({ classify: async () => { throw new Error('x') } }), { now: NOW })
+  const d = db(() => stored(job))
+  eq(await publishSaved(7, job, d, { now: NOW }), { published: false, reason: 'classify_ai_unavailable' }, '완성 못 한 사유 그대로')
+  eq(d.calls.order, [], '위치·검사·공개를 하지 않는다(기존 처리가 이어받음)')
+}
+// 읽은 뒤 바뀜 → 새 내용으로 한 번만 다시
+{
+  const job = post()
+  await completeBranch(job, parts(), { now: NOW })
+  let n = 0
+  const d = db(() => stored(job, { updated_at: `2026-12-11T02:00:0${n}Z` }), () => (++n === 1 ? { published: false, reason: 'changed' } : { published: true }))
+  eq(await publishSaved(7, job, d, { now: NOW }), { published: true }, '다시 읽어 공개')
+  eq(d.calls.publish.map((p: Job) => p.expect_updated_at), ['2026-12-11T02:00:00Z', '2026-12-11T02:00:01Z'], '두 번째는 새로 읽은 시각으로')
+  let m = 0
+  const never = db(() => stored(job), () => { m++; return { published: false, reason: 'changed' } })
+  eq([await publishSaved(7, job, never, { now: NOW }), m], [{ published: false, reason: 'changed' }, 2], '두 번까지만')
+}
+// DB의 다른 공개 규정이 막으면 그 사유를 그대로 돌려준다
+{
+  const job = post()
+  await completeBranch(job, parts(), { now: NOW })
+  const d = db(() => stored(job), () => ({ published: false, reason: 'held_by_rule', gate: 'no_contact', duplicate: null }))
+  eq(await publishSaved(7, job, d, { now: NOW }), { published: false, reason: 'held_by_rule', gate: 'no_contact' }, '다른 공개 규정이 비공개 유지')
+}
+// 사진 공고: 포스터 대조 기록을 함께 보내고, 불일치면 검사표에서 멈춘다
+{
+  const job = post({ images: ['facebook/a.jpg'] })
+  await completeBranch(job, parts(), { imageUrls: ['https://s/a.jpg'], now: NOW })
+  const d = db(() => stored(job, { ocr_check: null }))
+  eq(await publishSaved(7, job, d, { now: NOW }), { published: true }, '사진 공고 공개')
+  eq([d.calls.publish[0].ocr.check.status, d.calls.publish[0].inspect.items.find((i: Job) => i.key === 'ocr').ok], ['ok', true], '포스터 대조 기록·검사표 항목')
+  const bad = post({ images: ['facebook/a.jpg'], employer_phone: '0999888777', source_text: SOURCE.replace('0912345678', '') })
+  await completeBranch(bad, parts({ readImage: async () => 'ABC VINA' }), { imageUrls: ['https://s/a.jpg'], now: NOW })
+  const held = db(() => stored(bad, { ocr_check: null }))
+  const out = await publishSaved(7, bad, held, { now: NOW })
+  eq([out.published, out.reason, (out.failing as string[]).includes('ocr'), held.calls.publish.length], [false, 'inspect_failed', true, 0], '불일치는 공개 요청 안 함')
+}
+
+// ── 6. 받는 곳 흐름: 답·원본 이력에 공개 결과와 시각이 남고, 공개 시도 오류가 등록을 뒤집지 않는다 ──
+{
+  const engine = new IntakeEngine({ readCompany: async () => ({ name: 'ABC' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
+    readOccupation: async () => ({ code: '9321', evidence: 'đóng gói' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null,
+    readAddress: async () => ({}), precheck: async () => ({ findable: true, location: 'Lô A1, KCN Quế Võ, Bắc Ninh', stores: ['Lô A1, KCN Quế Võ, Bắc Ninh', 'Lô B2, KCN Yên Phong, Bắc Ninh'] }) } as IntakeDeps)
+  const fake = () => {
+    const store = new Map<string, ArtifactRow>(); let next = 60
+    const d: IntakeDb & { store: typeof store; sent: Job[] } = { store, sent: [],
+      async artifactGet(kind, name) { return store.get(`${kind}/${name}`) ?? null },
+      async artifactInsertIfAbsent(kind, name, payload, meta) { if (!store.has(`${kind}/${name}`)) store.set(`${kind}/${name}`, structuredClone({ payload, meta })) },
+      async artifactSetMeta(kind, name, meta) { store.get(`${kind}/${name}`)!.meta = structuredClone(meta) },
+      async ingest(p) { d.sent.push(p); return ++next }, async existingRows() { return [] }, async existingRow() { return null } }
+    return d
+  }
+  const input = post({ work_locations: undefined, location: 'Bắc Ninh' })
+  const d = fake()
+  const r = await receiveJob(d, engine, input, {
+    beforeSave: async (branch) => { branch.salary = '8 triệu'; branch._finish = { any: 1 } },
+    afterSave: async (_branch, id) => { if (id === 62) throw new TypeError('x'); return { published: true } } })
+  eq(r, { status: 'registered', job_ids: [61, 62], held_branches: 0, published: [61], unpublished: [{ job_id: 62, reason: 'publish_error: TypeError' }] }, '지점마다 공개 결과')
+  eq(d.sent.map((p) => [p.salary, Object.keys(p).some((k) => k.startsWith('_'))]), [['8 triệu', false], ['8 triệu', false]], '저장 전 완성한 칸은 입구로, 밑줄 칸은 보내지 않는다')
+  const names = await Promise.all(['Lô A1, KCN Quế Võ, Bắc Ninh', 'Lô B2, KCN Yên Phong, Bắc Ninh'].map((branch_location) => holdName({ ...input, branch_location })))
+  const hist = names.map((n) => (d.store.get(`${SOURCE_KIND}/${n}`)?.meta.history as Job[] | undefined)?.find((h) => h.outcome === 'ingested'))
+  ok(hist[0]?.saved_at && hist[0]?.published_at && hist[0].published_at >= hist[0].saved_at, '공개된 지점: 저장 시각·공개 시각')
+  eq([hist[1]?.published_at, hist[1]?.publish_reason], [undefined, 'publish_error: TypeError'], '공개 못 한 지점: 사유')
+  // 공개 시도를 꽂지 않으면 예전 답 그대로
+  eq(await receiveJob(fake(), engine, input, {}), { status: 'registered', job_ids: [61, 62], held_branches: 0 }, '공개 시도 없음')
+}
+
+// ── 7. 작은 부품 ──
+eq(posterUrls(['facebook/a.jpg', 'https://x.example/b.png', { path: '/c.webp' }, null], 'https://p.supabase.co/'),
+  ['https://p.supabase.co/storage/v1/object/public/job-images/facebook/a.jpg', 'https://x.example/b.png', 'https://p.supabase.co/storage/v1/object/public/job-images/c.webp'], '사진 받을 주소')
+eq([pinKind([{ point_kind: 'exact', location_verified: true }], null), pinKind([{ point_kind: 'exact', location_verified: false, lat: 21 }], null), pinKind([{ point_kind: 'gate' }], null),
+  pinKind([{ point_kind: 'unresolved' }], 'area'), pinKind([{ point_kind: 'unresolved' }], 'exact'), pinKind([], null)], ['exact', 'area', 'gate', 'area', null, null], '핀 종류(검사표와 같은 식)')
+
+// ── 8. 실제 부품 묶음(finishParts) — DB는 supabase-js 모양의 가짜 ──
+{
+  type Q = { table: string; op: string; where: Record<string, unknown>; value?: any; opts?: any; range?: [number, number]; single: boolean }
+  function fakeDb(answer: (q: Q) => any, rpc: (fn: string, args: any) => any) {
+    const log: string[] = []
+    const from = (table: string) => {
+      const q: Q = { table, op: 'select', where: {}, single: false }
+      const b: any = {
+        select: () => b, order: () => b, limit: () => b, eq: (k: string, v: unknown) => { q.where[k] = v; return b }, range: (a: number, z: number) => { q.range = [a, z]; return b },
+        maybeSingle: () => { q.single = true; return b }, insert: (v: any) => { q.op = 'insert'; q.value = v; return b }, upsert: (v: any, o: any) => { q.op = 'upsert'; q.value = v; q.opts = o; return b },
+        then: (res: any, rej: any) => Promise.resolve().then(() => { log.push(`${q.op}:${table}`); return { data: answer(q) ?? (q.single ? null : []), error: null } }).then(res, rej),
+      }
+      return b
+    }
+    return { log, db: { from, rpc: async (fn: string, args: any) => { log.push(`rpc:${fn}`); return { data: rpc(fn, args), error: null } } } }
+  }
+  const { finishParts } = await import('./_lib/intake-runtime.mjs')
+
+  // 번호표는 1000줄씩 끝까지 읽고 한 요청 안에서 한 번만, 저장은 이미 있는 줄을 덮어쓰지 않는 넣기
+  {
+    const upserts: Q[] = []
+    const { db, log } = fakeDb((q) => {
+      if (q.table === 'detail_line_kinds' && q.op === 'select') return q.range![0] === 0 ? Array.from({ length: 1000 }, (_, i) => ({ line_key: `k${i}`, section: '01', decided_by: 'ai' })) : [{ line_key: 'last', section: '07', decided_by: 'lee' }]
+      if (q.op === 'upsert') upserts.push(q)
+    }, () => null)
+    const p = finishParts(db, {})
+    const kinds = await p.lineKinds(); await p.lineKinds()
+    eq([Object.keys(kinds).length, kinds.last, log.filter((l) => l === 'select:detail_line_kinds').length], [1001, { section: '07', by: 'lee' }, 2], '번호표 전부(두 쪽), 한 번만 읽음')
+    await p.saveLineKinds([{ line_key: 'a b', section: '05', example: 'A b' }])
+    eq([upserts[0]!.value, upserts[0]!.opts], [[{ line_key: 'a b', section: '05', example: 'A b', decided_by: 'ai' }], { onConflict: 'line_key', ignoreDuplicates: true }], '새 줄만 넣는다(대표·기존 판정을 덮어쓰지 않음)')
+  }
+  // 같은 사진·같은 원문은 한 요청 안에서 한 번만 읽는다(지점 여러 개)
+  {
+    let reads = 0
+    const p = finishParts(fakeDb(() => null, () => null).db, { readPoster: async () => { reads++; return 'x' } })
+    await Promise.all([p.readImage('https://s/a.jpg'), p.readImage('https://s/a.jpg'), p.readImage('https://s/b.jpg')])
+    eq(reads, 2, '사진 주소마다 한 번')
+  }
+  // 원래 글 보관은 한 번만(등록 뒤 보충과 같은 사유 글자)
+  {
+    const inserts: Q[] = []; let had = false
+    const { db } = fakeDb((q) => { if (q.op === 'insert') { inserts.push(q); had = true; return null } return q.table === 'local_jobs_description_backup' && had ? [{ job_id: 7 }] : [] }, () => null)
+    const p = finishParts(db, {})
+    await p.backup(7, '원래 글'); await p.backup(7, '원래 글')
+    eq(inserts.map((q) => q.value), [{ job_id: 7, description: '원래 글', reason: 'rebuild-from-source-20261025' }], '보관 한 번')
+  }
+  // 저장된 줄 읽기: 공고 칸 + 근무지 주소·핀·못 찾은 사유·사진 수·포스터 대조 상태
+  {
+    const { db } = fakeDb((q) => ({
+      local_jobs: { id: 7, title: 'T', images: ['a', 'b'], ocr_check: { status: 'ok' }, updated_at: '2026-12-11T02:00:00+00:00' },
+      job_work_locations: [{ raw_address: 'Lô A1', point_kind: 'exact', location_verified: true, lat: 21 }],
+      map_r1_location_jobs: { result: { kind: 'area' } }, map_r1_unlocated: null } as any)[q.table], () => null)
+    const row = await finishParts(db, {}).readRow(7)
+    eq([row.id, row.addresses, row.pin, row.unlocated_reason, row.image_count, row.ocr_status, row.updated_at], [7, ['Lô A1'], 'exact', null, 2, 'ok', '2026-12-11T02:00:00+00:00'], '검사표 입력에 쓰는 줄')
+    eq(await finishParts(fakeDb(() => null, () => null).db, {}).readRow(8), null, '없는 공고')
+  }
+  // 위치 확인 서버가 먼저 잡았을 때: 핀이 생길 때까지 기다린 뒤 위치 판정·중복 판정을 하고, 공개 요청은 그 뒤
+  {
+    let polls = 0; const waits: number[] = []
+    const { db, log } = fakeDb((q) => {
+      if (q.table === 'job_work_locations') return ++polls >= 3 ? [{ raw_address: 'Lô A1, KCN Quế Võ', point_kind: 'exact', location_verified: true, lat: 21, industrial_park: null }] : []
+      if (q.table === 'local_jobs') return { id: 7, location: 'Lô A1, KCN Quế Võ, Bắc Ninh', source_text: SOURCE, company: 'CÔNG TY TNHH ABC VINA', category: 'san_xuat', employer_phone: '0912345678' }
+      if (q.table === 'map_r1_location_jobs') return { state: 'done', failures: 0, calls: 1, source_points: [], provider_result: {} }
+    }, (fn) => ({ map_r1_claim_job_v2: [], map_r1_has_exact: true, map_r1_mark_located: null, job_identity_attach: null, job_duplicate_check: 'distinct', job_intake_publish: { published: true } } as any)[fn])
+    const p = finishParts(db, { request: async () => ({}), sleep: async (ms: number) => { waits.push(ms) } })
+    await p.settleLocation(7)
+    eq(waits.length, 2, '핀이 없으면 기다렸다 다시 본다(생기면 멈춤)')
+    const rpcs = log.filter((l) => l.startsWith('rpc:'))
+    eq(rpcs, ['rpc:map_r1_claim_job_v2', 'rpc:map_r1_has_exact', 'rpc:map_r1_mark_located', 'rpc:job_identity_attach', 'rpc:job_duplicate_check'], '위치 잡기 → 위치 판정 → 회사 코드 붙이기 → 중복 판정')
+    eq(await p.publish(7, { inspect: {} }), { published: true }, '공개 요청은 DB 함수 하나')
+  }
+  // 위치 쓰기가 실패해도 중복 판정은 하고, 던지지 않는다(핀·중복 여부는 검사표와 DB가 다시 본다)
+  {
+    const { db, log } = fakeDb((q) => (q.table === 'local_jobs' ? { id: 7, company: 'CÔNG TY TNHH ABC VINA', category: 'san_xuat', employer_phone: '0912345678' } : null),
+      (fn) => { if (fn === 'map_r1_claim_job_v2') throw new Error('down'); return fn === 'job_duplicate_check' ? 'distinct' : null })
+    await finishParts(db, { request: async () => ({}), sleep: async () => {} }).settleLocation(7)
+    ok(log.includes('rpc:job_duplicate_check'), '중복 판정은 그대로')
+  }
+}
+
+console.log('intake-finish: 통과')

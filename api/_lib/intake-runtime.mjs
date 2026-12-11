@@ -18,6 +18,9 @@ import { readWorkDaysByAi } from '../../scripts/ocr/read-workdays-ai.mjs'
 import { readImageAI } from '../../scripts/ocr/ai-reader.mjs'
 import { apiReserve, googlePlacesRequest, goongRequest, precheckLocation, readLocationOnly, vietmapRequest } from './auto-location-runtime.mjs'
 import { askJSON, READ_MAX_TOKENS } from '../../scripts/ocr/ai-ask.mjs'
+import { readPayTimeByAi } from '../../scripts/ocr/read-pay-time-ai.mjs'
+import { applyDuplicateVerdict, applyLocationVerdict, runLocationJob } from './auto-location-runtime.mjs'
+import { completeBranch, publishSaved } from './intake-finish.mjs'
 
 export { StoreError as IntakeStoreError }
 
@@ -132,10 +135,13 @@ export function intakeDb(db) {
 // ── 위치 확인(실제 연결) ───────────────────────────────────────────────────────────────────────────
 /** /api/location-hook의 precheck·read_address와 같은 함수·같은 한도(Google은 DB 월 한도 안에서만). Goong·Google 열쇠가 없으면 그 단계만 건너뛴다. */
 export function liveLocation(db, { vietmap, goong, google }) {
+  const request = vietmapRequest(vietmap), goongCall = goong ? goongRequest(goong) : null
+  const googleCall = () => (google ? googlePlacesRequest(google, apiReserve(db, 'google_text_search')) : null)
   return {
-    precheck: (input) => precheckLocation(db, vietmapRequest(vietmap), input, goong ? goongRequest(goong) : null,
-      google ? googlePlacesRequest(google, apiReserve(db, 'google_text_search')) : null),
+    precheck: (input) => precheckLocation(db, request, input, goongCall, googleCall()),
     readAddress: async (input) => readLocationOnly(input),
+    // 저장 뒤 위치 원본 쓰기·검사·공개(#1503 5-1)에 쓰는 부품 — 요청마다 새로 만든다(같은 요청 안에서만 AI 답을 다시 쓴다)
+    finishParts: () => finishParts(db, { request, goong: goongCall, google: googleCall() }),
   }
 }
 
@@ -159,13 +165,96 @@ export function intakeDeps({ precheck, readAddress, readers = {}, readPoster = r
   }
 }
 
+// ── 저장 전 완성·저장 뒤 공개의 실제 부품(api/_lib/intake-finish.mjs) ─────────────────────────────────
+/** 공고 사진 값(우리 저장소 경로 또는 https 주소) → 받을 주소. 등록 뒤 대조(scripts/ocr/ocr-check.mjs imageUrls)와 같은 목록 — 저장소는 공개 주소로 받는다. */
+export function posterUrls(images, baseUrl = '') {
+  return (Array.isArray(images) ? images : []).map((x) => (typeof x === 'string' ? x : x?.url ?? x?.path ?? null)).filter(Boolean)
+    .map((u) => (/^https?:\/\//.test(u) ? u : `${String(baseUrl).replace(/\/+$/, '')}/storage/v1/object/public/${IMAGE_BUCKET}/${String(u).replace(/^\/+/, '')}`))
+}
+
+// 상세요강을 다시 만들기 전 원래 글 보관 사유 — 등록 뒤 보충(scripts/ocr/detail-fill.mjs BACKUP_REASON)과 같은 글자라 같은 공고를 두 번 보관하지 않는다.
+const BACKUP_REASON = 'rebuild-from-source-20261025'
+const PIN_WAIT_MS = [1000, 1000, 2000, 2000, 3000, 3000, 4000, 4000]   // 위치 확인 서버가 먼저 잡았을 때 핀을 기다리는 간격(합 20초)
+
+/** 지도 핀 종류 — 검사표 실행기(scripts/ops/job-inspect.mjs selectJobs)의 pin 식과 같다. */
+export function pinKind(locations, autoKind) {
+  const rows = Array.isArray(locations) ? locations : []
+  if (rows.some((w) => w.point_kind === 'exact' && w.location_verified === true)) return 'exact'
+  if (rows.some((w) => w.point_kind === 'gate')) return 'gate'
+  if (rows.some((w) => ['exact', 'area'].includes(w.point_kind) && w.lat != null)) return 'area'
+  return autoKind === 'gate' || autoKind === 'area' ? autoKind : null
+}
+
+/** 요청 하나가 쓰는 부품 묶음. 같은 사진·같은 원문·같은 지시문은 한 요청 안에서 AI를 한 번만 부른다(지점 여러 개). */
+export function finishParts(db, { request, goong = null, google = null, readPoster = readPosterText, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const memo = new Map()
+  const once = (key, call) => { if (!memo.has(key)) memo.set(key, call()); return memo.get(key) }
+  const must = (res, what) => { fail(res.error, what); return res.data }
+  const locations = async (id) => must(await db.from('job_work_locations').select('raw_address,point_kind,location_verified,lat').eq('job_id', id), 'work_locations') ?? []
+  return {
+    readImage: (url) => once(`image\n${url}`, () => readPoster(url)),
+    readPayTime: (text, poster) => once(`pay\n${text}\n\u0000${poster}`, () => withOverloadRetry(() => readPayTimeByAi({ text, poster }))),
+    // 칸·복리후생 판정은 등록 뒤 판정(scripts/ocr/ai-classify.mjs)과 같은 부르기(같은 기본 모델·답 길이)
+    classify: (prompt) => once(`classify\n${prompt}`, () => withOverloadRetry(() => askJSON(prompt, { maxTokens: 3000 }))),
+    lineKinds: () => once('line_kinds', async () => {
+      const kinds = {}
+      for (let from = 0; ; from += 1000) {
+        const rows = must(await db.from('detail_line_kinds').select('line_key,section,decided_by').order('line_key').range(from, from + 999), 'line_kinds') ?? []
+        for (const r of rows) kinds[r.line_key] = { section: r.section, by: r.decided_by }
+        if (rows.length < 1000) return kinds
+      }
+    }),
+    // 이미 정해진 줄(대표·AI)은 덮어쓰지 않는다 — 새 줄만 넣는다
+    saveLineKinds: async (rows) => { must(await db.from('detail_line_kinds').upsert(rows.map((r) => ({ ...r, decided_by: 'ai' })), { onConflict: 'line_key', ignoreDuplicates: true }), 'line_kinds_save') },
+    backup: async (id, description) => {
+      const had = must(await db.from('local_jobs_description_backup').select('job_id').eq('job_id', id).eq('reason', BACKUP_REASON).limit(1), 'backup_read')
+      if (!had?.length) must(await db.from('local_jobs_description_backup').insert({ job_id: id, description, reason: BACKUP_REASON }), 'backup_write')
+    },
+    /** 위치 원본 쓰기 → 위치 판정 → 중복 판정: 위치 확인 서버(/api/location-hook run)와 같은 함수·같은 순서를 이 요청 안에서(등록 때 DB가 그 서버도 부르므로, 먼저 잡은 쪽이 쓴다).
+     *  그 서버가 먼저 잡았으면 핀이 생길 때까지 잠깐 기다린다. 중복 판정은 공개 요청 전에 반드시 한 번 한다. 실패는 던지지 않는다 — 핀·중복 여부는 뒤의 검사표와 DB가 다시 본다. */
+    settleLocation: async (id) => {
+      try {
+        const summary = await runLocationJob(db, request, id, false, goong, google)
+        if (!summary.processed) {
+          for (const ms of PIN_WAIT_MS) { if (pinKind(await locations(id), null)) break; await sleep(ms) }
+        }
+        await applyLocationVerdict(db, id)
+      } catch { /* 아래 중복 판정은 그대로 한다 */ }
+      try { await applyDuplicateVerdict(db, id) } catch { /* 중복 보류는 DB 트리거가 공개 때 다시 막는다 */ }
+    },
+    readRow: async (id) => {
+      const job = must(await db.from('local_jobs').select('*').eq('id', id).maybeSingle(), 'job_read')
+      if (!job) return null
+      const [rows, auto, miss] = await Promise.all([
+        locations(id),
+        db.from('map_r1_location_jobs').select('result').eq('job_id', id).maybeSingle(),
+        db.from('map_r1_unlocated').select('reason').eq('job_id', id).maybeSingle(),
+      ])
+      fail(auto.error, 'location_state'); fail(miss.error, 'unlocated_read')
+      return { ...job, addresses: rows.map((w) => w.raw_address), pin: pinKind(rows, auto.data?.result?.kind), unlocated_reason: miss.data?.reason ?? null,
+        image_count: Array.isArray(job.images) ? job.images.length : 0, ocr_status: job.ocr_check?.status ?? null }
+    },
+    publish: async (id, p) => must(await db.rpc('job_intake_publish', { p_job: id, p }), 'job_intake_publish'),
+  }
+}
+
 /** 받은 원문 1건 처리. 요청 하나가 엔진 하나를 쓴다(같은 원문을 AI에 두 번 묻지 않음 — 지점 여러 개·다시 판독). */
-export async function receiveOne(db, job, { precheck, readAddress, times = {}, baseUrl = '', readers, readPoster, download } = {}) {
+export async function receiveOne(db, job, { precheck, readAddress, times = {}, baseUrl = '', readers, readPoster, download, finish } = {}) {
   const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster }))
   return receiveJob(intakeDb(db), engine, job, {
     times,
-    // 사진 복사 실패는 등록을 막지 않는다(크롤러 입구와 같음)
-    beforeSave: async (branch) => { try { await storeFacebookImages(db, branch, { baseUrl, ...(download ? { download } : {}) }) } catch { /* 원래 값 그대로 */ } },
+    beforeSave: async (branch) => {
+      // 판정 때 읽어 둔 첫 포스터 글자는 다시 읽지 않는다(사진을 우리 저장소로 옮겨도 순서는 그대로)
+      const first = typeof branch._poster_text === 'string' && typeof branch.images?.[0] === 'string' && branch.images[0].startsWith('https://') ? branch._poster_text : null
+      // 사진 복사 실패는 등록을 막지 않는다(크롤러 입구와 같음)
+      try { await storeFacebookImages(db, branch, { baseUrl, ...(download ? { download } : {}) }) } catch { /* 원래 값 그대로 */ }
+      if (!finish) return
+      const imageUrls = posterUrls(branch.images, baseUrl)
+      const parts = first == null ? finish : { ...finish, readImage: (url) => (url === imageUrls[0] ? first : finish.readImage(url)) }
+      // 칸 완성 실패도 등록을 막지 않는다 — 비공개로 저장되고 등록 뒤 처리가 이어받는다
+      try { await completeBranch(branch, parts, { imageUrls }) } catch { branch._finish_failed = 'complete_error' }
+    },
+    ...(finish ? { afterSave: (branch, id) => publishSaved(id, branch, finish) } : {}),
   })
 }
 
