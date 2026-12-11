@@ -6,23 +6,10 @@
 // 가짜인 것: AI 답(급여·근무시간·칸 판정)·위치 조회(확정 핀을 등록 때 함께 줌). 장애는 주입한다(scripts/ci/local-stack-reroute.mjs): 한 공고의 상세 주소만 500 / 자료 조회 전체 500.
 // 출력에는 통과 여부·공고 번호·판정 키만 낸다(열쇠·전화번호 숫자는 내지 않는다).
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-
-// TypeScript 부품을 불러오므로 준비(글자 벗기기·확장자 없는 불러오기) 없이 실행됐으면 같은 파일을 준비와 함께 다시 실행한다.
-const PRELOAD = ['--experimental-strip-types', '--import', './scripts/ts-extensionless-register.mjs']
-if (!process.execArgv.some((a) => a.includes('ts-extensionless-register'))) {
-  const again = spawnSync(process.execPath, [...PRELOAD, fileURLToPath(import.meta.url)], { stdio: 'inherit' })
-  process.exit(again.status ?? 1)
-}
-
-const API = process.env.LOCAL_API_URL, ANON = process.env.LOCAL_ANON_KEY, SERVICE = process.env.LOCAL_SERVICE_KEY, DB = process.env.LOCAL_DB_URL, BASE = process.env.BASE_URL
-const local = (u) => { try { return ['127.0.0.1', 'localhost'].includes(new URL(u).hostname) } catch { return false } }
-if (![API, DB, BASE].every(local) || !ANON || !SERVICE) { console.error('로컬 격리 스택 주소·열쇠(LOCAL_API_URL·LOCAL_DB_URL·LOCAL_ANON_KEY·LOCAL_SERVICE_KEY)와 로컬 BASE_URL이 필요 — 로컬이 아니면 중단'); process.exit(2) }
-
-const results = []
-const rec = (id, label, pass, note = '') => { results.push({ id, label, pass, note }); console.log(`${pass ? 'PASS' : 'FAIL'} ${id} ${label}${note ? ' — ' + note : ''}`) }
-const sql = (q) => { const r = spawnSync('psql', [DB, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' }); if (r.status !== 0) throw new Error(`psql 실패: ${(r.stderr.match(/ERROR:.*/) || [r.stderr.slice(0, 200)])[0]}`); return r.stdout.trim() }
+import { readFileSync } from 'node:fs'
+import { ensurePreload, PRELOAD, API, ANON, SERVICE, DB, BASE, local, requireLocalStack, rec, sql, finish } from '../ci/local-stack-kit.mjs'
+ensurePreload(import.meta.url)
+requireLocalStack()
 const state = (id) => JSON.parse(sql(`select jsonb_build_object('active', active, 'inspect', ocr_check->'inspect', 'audit', ocr_check->'screen_audit', 'fresh', (ocr_check->'screen_audit'->>'content_hash') = public.job_inspect_content_hash(j)) from public.local_jobs j where id = ${id}`))
 // 화면 대조 기록의 대역(관리자 비공개 상세로 읽는 단계 — 격리 검증에 관리자 로그인을 두지 않음): 화면 대조 실행기와 같은 판정 칸 쓰기 입구(job_judgment_write)·같은 내용 지문 조건으로 쓴다.
 const writeAudit = (id, ok, findings) => {
@@ -181,9 +168,4 @@ try {
   }
 } catch (e) { rec('X0', '검증 실행', false, String(e?.message ?? e).slice(0, 300)) }
 
-const failed = results.filter((r) => !r.pass)
-const summary = ['## 받는 곳 공개 → 공개 뒤 화면 감사 → 자동 비공개(격리 스택)', '', `통과 ${results.length - failed.length} / 실패 ${failed.length}`, '',
-  ...results.map((r) => `- ${r.pass ? '✅' : '❌'} ${r.id} ${r.label}${r.note ? ` — ${r.note}` : ''}`)].join('\n')
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n')
-console.log(`\n통과 ${results.length - failed.length} / 실패 ${failed.length}`)
-process.exit(failed.length ? 1 : 0)
+finish('받는 곳 공개 → 공개 뒤 화면 감사 → 자동 비공개(격리 스택)')

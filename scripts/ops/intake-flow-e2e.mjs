@@ -1,0 +1,152 @@
+// 받는 곳 종단 검증(작업 그룹 #1503 5-3): 가짜 원문 1건 → 받는 곳 요청 처리(api/intake.js) → AI 판독 → 위치 확인 → 등록 → 공개 → 공개 조회 → 앱 화면.
+// 격리 스택 전용 — 운영 DB·운영 열쇠·운영 주소를 쓰지 않는다(로컬 주소가 아니면 시작 전에 중단). 실제로 도는 것:
+//   받는 곳 요청 처리(열쇠 확인·칸 거르기) → 판정 엔진 → 위치 확인(precheckLocation·runLocationJob — 위치 원본 쓰기·위치 판정·중복 판정은 실제 DB 함수)
+//   → 등록 입구 ingest_job → 검사표 → job_intake_publish → 비로그인 공개 조회(PostgREST) → 실제 브라우저의 앱 상세·앱 첫 화면.
+// 가짜인 것: AI 답(회사·주소·직업·급여·칸 판정)과 바깥 지도 응답(Google 장소 2곳은 답하고 1곳은 '없음' — 지점 부분 실패 사례).
+// 출력에는 통과 여부·공고 번호·걸린 시간만 낸다(열쇠·전화번호 숫자는 내지 않는다).
+import { readFileSync } from 'node:fs'
+import { ensurePreload, PRELOAD, API, ANON, SERVICE, DB, BASE, local, requireLocalStack, rec, sql, finish } from '../ci/local-stack-kit.mjs'
+ensurePreload(import.meta.url)
+requireLocalStack()
+const LIMIT_MS = 180_000   // 대표 확정 기준: 읽은 시각부터 앱에 보일 때까지 3분
+const anon = async (path) => { const r = await fetch(`${API}/rest/v1/${path}`, { headers: { apikey: ANON, authorization: `Bearer ${ANON}` } }); return r.ok ? r.json() : null }
+
+const RUN = Date.now().toString(36).toUpperCase()
+const PHONE = '0912345678', KEY = `e2e-${RUN}-`.padEnd(40, 'k')
+const COMPANY = `CÔNG TY TNHH FLOW${RUN} VINA`
+const ADDR = { a: `Lô A${RUN}, KCN Yên Phong, Bắc Ninh`, b: `Lô B${RUN}, KCN Quế Võ, Bắc Ninh`, c: `Lô C${RUN}, KCN Tiên Sơn, Bắc Ninh` }
+const TITLE = `Tuyển công nhân đóng gói FLOW${RUN}`
+const TEXT = [`${COMPANY} tuyển công nhân đóng gói`, 'Mô tả công việc:', '- Đóng gói linh kiện điện tử', 'Quyền lợi:', '- Lương 8 - 10 triệu/tháng', 'Thời gian làm việc: 8h - 17h',
+  'Địa điểm làm việc:', `- ${ADDR.a}`, `- ${ADDR.b}`, `- ${ADDR.c}`, `Liên hệ: ${PHONE}`].join('\n')
+const post = () => ({ source: 'muaban', source_url: `https://src.example/intake-flow/${RUN}`, title: TITLE, company: COMPANY, location: 'Bắc Ninh',
+  description: `[source:muaban] ${TEXT}`, source_text: TEXT, employer_phone: PHONE, images: [], job_id: 1, update_fields: ['active'] })   // 끝의 두 칸은 받는 곳이 버려야 하는 칸
+
+/** 요청 한 번(서버리스 함수가 받는 모양 그대로) */
+const call = async (handler, { token, body }) => {
+  const out = { status: 0, body: null }
+  const res = { setHeader() {}, status(c) { out.status = c; return res }, json(b) { out.body = b; return res } }
+  await handler({ method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {}, body }, res)
+  return out
+}
+
+let browser
+try {
+  const { createClient } = await import('@supabase/supabase-js')
+  const { createIntakeHandler } = await import('../../api/intake.js')
+  const { finishParts, receiveOne } = await import('../../api/_lib/intake-runtime.mjs')
+  const { precheckLocation, readLocationOnly } = await import('../../api/_lib/auto-location-runtime.mjs')
+  const { fillStamps } = await import('../ocr/fill-scope.mjs')
+  const { KIND_RULES } = await import('../../src/lib/jobDetailFill.ts')
+  const db = createClient(API, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } })
+  // 격리 DB가 등록 때 바깥(위치 확인 서버)을 부르지 않게 출입증을 지운다(격리 DB 전용 — 로컬 주소가 아니면 위에서 이미 중단).
+  try { sql(`delete from vault.secrets where name = 'map_r1_hook_token'`) } catch { /* 대역 스키마에는 없을 수 있음 */ }
+
+  // ── 가짜 바깥: 지도(Google 장소 A·B만 안다, C는 어디에도 없음)·AI 답 ──
+  const mapCalls = { google: 0, vietmap: 0 }
+  const place = (tag, lat, lng) => ({ id: `flow-${RUN}-${tag}`, displayName: { text: `FLOW${RUN} Vina` }, formattedAddress: ADDR[tag], location: { latitude: lat, longitude: lng }, types: ['manufacturer'], primaryType: 'manufacturer' })
+  const google = async (text) => {
+    mapCalls.google += 1
+    if (String(text).includes(`A${RUN}`)) return { places: [place('a', 21.2051, 105.9553)] }
+    if (String(text).includes(`B${RUN}`)) return { places: [place('b', 21.1532, 106.1508)] }
+    return { places: [] }
+  }
+  const request = async () => { mapCalls.vietmap += 1; return null }
+  const asked = (prompt) => JSON.parse(prompt.split('LINES (JSON array; copy each string exactly into "line"):\n')[1].split('\n\nFULL AD:')[0])
+  const readers = {
+    readCompanyByAi: async () => ({ name: COMPANY }), readWorkplaceByAi: async () => ({ name: '' }),
+    readAddressesByAi: async () => ({ addresses: [ADDR.a, ADDR.b, ADDR.c] }),
+    readOccupationByAi: async () => ({ code: '82022', evidence: 'Đóng gói linh kiện điện tử' }), readWorkDaysByAi: async () => ({ work_days: '' }),
+  }
+  const STAMPS = fillStamps(KIND_RULES, readFileSync(new URL('../ocr/detail-fill.mjs', import.meta.url), 'utf8'))
+  const handler = createIntakeHandler({
+    keyName: (token) => (token === KEY ? 'e2e' : null),
+    receive: (job, times) => receiveOne(db, job, { times, baseUrl: API, readers, readPoster: async () => null,
+      precheck: (input) => precheckLocation(db, request, input, null, google), readAddress: async (input) => readLocationOnly(input),
+      finish: { ...finishParts(db, { request, google }),
+        readPayTime: async () => ({ salary: { salary: '8 - 10 triệu/tháng', period: 'month', evidence: ['8 - 10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' }),
+        classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [] }),
+        fillStamps: () => STAMPS } }),
+    dryRun: async () => { throw new Error('이 검증에서는 쓰지 않는다') },
+  })
+
+  // ── 1. 열쇠 없는·틀린 요청은 아무것도 하지 않는다 ──
+  {
+    const before = sql(`select count(*) from public.local_jobs`)
+    const none = await call(handler, { body: { job: post() } }), wrong = await call(handler, { token: 'x'.repeat(40), body: { job: post() } })
+    rec('K1', '열쇠 없음·틀린 열쇠 → 401, 공고 수 그대로', none.status === 401 && wrong.status === 401 && sql(`select count(*) from public.local_jobs`) === before, `${none.status}/${wrong.status}`)
+  }
+
+  // ── 2. 원문 1건 보내기 → 같은 요청 안에서 공개까지 ──
+  const read_at = new Date().toISOString(), t0 = Date.parse(read_at)
+  const sent = await call(handler, { token: KEY, body: { job: post(), read_at } })
+  const tDone = Date.now()
+  const r = sent.body ?? {}
+  const ids = Array.isArray(r.job_ids) ? r.job_ids : []
+  rec('R1', '받는 곳 답: 등록 2건(찾은 지점 A·B) + 모두 공개, 못 찾은 지점은 등록하지 않음', sent.status === 200 && r.status === 'registered' && ids.length === 2 && (r.published ?? []).length === 2 && !(r.unpublished ?? []).length,
+    `HTTP ${sent.status} · ${JSON.stringify({ status: r.status, job_ids: r.job_ids, published: r.published, unpublished: r.unpublished, held: r.held_branches, reason: r.reason })}`)
+  rec('R2', '답에 원문·전화번호·주소가 없다(처리 결과와 시각뿐)', !JSON.stringify(r).includes(PHONE) && !JSON.stringify(r).includes('KCN'))
+  if (ids.length) {
+    const rows = JSON.parse(sql(`select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'active', j.active, 'origin', j.origin, 'location', j.location, 'screen_after', j.ocr_check->'inspect'->'screen_after', 'salary', j.salary,
+      'pins', (select jsonb_agg(jsonb_build_object('kind', w.point_kind, 'verified', w.location_verified, 'source', w.geocode_source, 'lat', w.lat)) from public.job_work_locations w where w.job_id = j.id)) order by j.id), '[]') from public.local_jobs j where j.id in (${ids.join(',')})`))
+    // 지점별 독립 공고: 공고 하나에 근무지 한 줄, 서로 다른 지점
+    rec('D1', '지점별 독립 공고: 공고마다 확정 핀 1개(Google 채택 좌표), 두 공고의 근무지가 서로 다름',
+      rows.length === 2 && rows.every((x) => x.pins?.length === 1 && x.pins[0].kind === 'exact' && x.pins[0].verified === true && x.pins[0].lat != null) && rows[0].location !== rows[1].location
+        && rows.some((x) => x.location.includes(`A${RUN}`)) && rows.some((x) => x.location.includes(`B${RUN}`)), rows.map((x) => `${x.id}:${JSON.stringify(x.pins)}`).join(' ') + ' · 위치 대기 줄 ' + sql(`select coalesce(string_agg(job_id || ':' || state || '/' || calls || '/' || (snapshot = public.map_r1_snapshot(job_id)), ' '), '') from public.map_r1_location_jobs where job_id in (${ids.join(',')})`))
+    rec('D2', '두 공고 모두 공개 + 수집 공고 + 공개 뒤 감사 대상 표시 + 급여 칸 채움', rows.every((x) => x.active === true && x.origin === 'crawler' && x.screen_after === true && x.salary), rows.map((x) => `${x.active}/${x.origin}/${x.screen_after}`).join(' '))
+    rec('D3', '수집기가 보낸 기존 공고 지정 칸(job_id·update_fields)은 버려졌다 — 공고 1번을 건드리지 않고 새 번호로 등록', !ids.includes(1))
+    // 원본 보관 줄(같은 원문 지문의 줄 전부)의 이력: 받음 → 지점 못 찾음 기록 → 저장
+    const history = JSON.parse(sql(`select coalesce(jsonb_agg(h order by h->>'at'), '[]') from public.research_artifacts a, jsonb_array_elements(a.meta->'history') h where a.kind = 'crawl-source'
+      and a.meta->>'text_sha256' = (select meta->>'text_sha256' from public.research_artifacts where kind = 'crawl-source' and meta::text like '%${read_at}%' limit 1)`))
+    const lost = history.filter((h) => h.outcome === 'stores_not_found')
+    rec('D4', '못 찾은 지점(C)은 대략 위치로 채우지 않고 원본 이력에 지점 기록으로 남는다(stores_not_found)', lost.length === 1 && (lost[0].skipped ?? []).length === 1 && String(lost[0].skipped[0]).includes(`C${RUN}`), `기록 ${lost.length}개 · 원인 ${JSON.stringify(lost[0]?.kinds ?? [])}`)
+    rec('D5', `못 찾은 지점은 공고로 등록되지 않았다(이 원문의 공고 = 2건)`, sql(`select count(*) from public.local_jobs where source_url like '%intake-flow/${RUN}%'`) === '2')
+    rec('D6', '원본 이력: 읽은 시각·받은 시각·저장 시각이 남는다(공고 2건 모두 저장 기록)', history.some((h) => h.read_at === read_at && h.received_at) && ids.every((id) => history.some((h) => h.job_id === id && h.saved_at)),
+      history.map((h) => h.outcome ?? h.stage).join(' → '))
+
+    // ── 3. 공개 조회(비로그인) ──
+    const seen = await anon(`local_jobs?select=id,title&id=in.(${ids.join(',')})`)
+    const tPublic = Date.now()
+    rec('P1', '비로그인 공개 조회에 두 공고가 나온다', Array.isArray(seen) && seen.length === 2)
+    const leaked = await anon(`local_jobs?select=source_url&id=in.(${ids.join(',')})`)
+    rec('P2', '공개 조회로 원문 주소(source_url)는 읽지 못한다', leaked === null || leaked.every((x) => !x.source_url), leaked === null ? '칸 거절' : '빈 값')
+
+    // ── 4. 앱 화면(실제 브라우저, 비로그인) ──
+    const { chromium } = await import('playwright')
+    browser = await chromium.launch(process.env.E2E_CHROMIUM_PATH ? { executablePath: process.env.E2E_CHROMIUM_PATH } : {})
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage()
+    // 격리 스택: 빌드된 사이트가 부르는 DB 주소를 로컬 스택으로 보낸다(화면 감사 검증과 같은 방식)
+    await page.route(/\/rest\/v1\//, async (route) => {
+      const u = new URL(route.request().url())
+      if (local(u.href)) return route.continue()
+      const headers = { ...route.request().headers(), apikey: ANON, authorization: `Bearer ${ANON}` }
+      try { return await route.fetch({ url: `${API}${u.pathname}${u.search}`, headers }).then((response) => route.fulfill({ response })) } catch { return route.abort() }
+    })
+    let detailOk = 0
+    for (const id of ids) {
+      await page.goto(`${BASE}/app/viec-lam/sb-${id}`, { waitUntil: 'domcontentloaded' })
+      const shown = await page.getByText(TITLE, { exact: false }).first().waitFor({ timeout: 20000 }).then(() => true, () => false)
+      const text = shown ? await page.locator('body').innerText() : ''
+      if (shown && !text.replace(/\D/g, '').includes(PHONE)) detailOk += 1
+    }
+    rec('A1', '앱 상세 화면에 두 공고가 뜨고 화면 글자에 전화번호 숫자가 없다', detailOk === 2, `${detailOk}/2`)
+    await page.goto(`${BASE}/app/`, { waitUntil: 'domcontentloaded' })
+    const listed = await page.getByText(TITLE, { exact: false }).first().waitFor({ timeout: 20000 }).then(() => true, () => false)
+    const tApp = Date.now()
+    rec('A2', '앱 첫 화면(새로 연 앱) 목록에 새 공고가 보인다', listed)
+
+    // ── 5. 걸린 시간(읽은 시각 → 받는 곳 처리 끝 → 공개 조회 → 앱 화면) ──
+    const s = (ms) => `${(ms / 1000).toFixed(1)}초`
+    rec('T1', '읽은 시각부터 앱에 보일 때까지 3분 안(가짜 AI·가짜 지도라 실제 바깥 응답 시간은 들어 있지 않다 — 실제 시간은 저장 없는 시험 실행 기록)', listed && tApp - t0 < LIMIT_MS,
+      `받는 곳 처리 ${s(tDone - t0)} · 공개 조회까지 ${s(tPublic - t0)} · 앱 화면까지 ${s(tApp - t0)}`)
+  }
+
+  // ── 6. 같은 원문을 다시 보내면 새로 등록하지 않는다 ──
+  {
+    const again = await call(handler, { token: KEY, body: { job: post(), read_at: new Date().toISOString() } })
+    const count = sql(`select count(*) from public.local_jobs where source_url like '%intake-flow/${RUN}%'`)
+    rec('G1', '같은 원문 다시 보내기: 새 공고가 늘지 않는다(이 원문의 공고 2건 그대로)', again.status === 200 && count === '2' && again.body?.status !== 'registered', `HTTP ${again.status} · ${again.body?.status} · 공고 ${count}건`)
+  }
+  rec('M1', '지도 조회는 가짜 응답만 썼다(바깥 호출 없음) — 같은 지점을 되풀이해 묻지 않는다', mapCalls.google > 0 && mapCalls.google <= 12, `Google 대역 ${mapCalls.google}번 · VietMap 대역 ${mapCalls.vietmap}번`)
+} catch (e) { rec('X0', '검증 실행', false, String(e?.stack ?? e?.message ?? e).slice(0, 500)) } finally { await browser?.close().catch(() => {}) }
+
+finish('받는 곳 종단: 가짜 원문 → 공개 조회 → 앱 화면(격리 스택)')
