@@ -1,0 +1,27 @@
+# 측정 전용(3분 설계 협의, 2026-12-11): AI(Anthropic) 분당 한도 숫자 확인.
+# 수동 실행만. 아주 짧은 질문 1번(답 1토큰)을 보내고 응답의 한도 머리글(anthropic-ratelimit-*)만 출력한다. 열쇠 값은 출력하지 않는다.
+# 측정이 끝나면 이 파일은 지운다.
+name: ai-limit-probe
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 한도 머리글 읽기
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          node --input-type=module -e '
+          const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+            headers: { "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+            body: JSON.stringify({ model: process.env.CLASSIFY_AI_MODEL || "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "1" }] }) });
+          console.log("status", r.status);
+          for (const [k, v] of r.headers) if (k.startsWith("anthropic-ratelimit-") || k === "retry-after") console.log(k, v);
+          '

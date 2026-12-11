@@ -16,6 +16,7 @@ export const OWNER_PATHS = [
   '/.github/workflows/admin-location-confirm.yml',
   '/.github/workflows/admin-location-evening-report.yml',
   '/.github/workflows/admin-location-review-e2e.yml',
+  '/.github/workflows/ai-limit-probe.yml',
   '/.github/workflows/ai-reader-calibration.yml',
   '/.github/workflows/android-twa-build.yml',
   '/.github/workflows/android-upload-key-init.yml',
