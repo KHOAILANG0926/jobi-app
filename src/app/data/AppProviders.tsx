@@ -9,7 +9,7 @@ import { NotificationProvider } from '../../context/NotificationContext'
 export default function AppProviders({ children }: { children: ReactNode }) {
   return (
     <AuthProvider>
-      <JobsProvider>
+      <JobsProvider autoRefresh>
         <BrandsProvider><NotificationProvider>{children}</NotificationProvider></BrandsProvider>
       </JobsProvider>
     </AuthProvider>

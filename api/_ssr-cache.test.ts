@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { ssrCacheControl } from './_lib/ssr-cache.mjs'
 
 assert.equal(ssrCacheControl(true), 'no-store', '없는 공고(비공개 포함)의 404는 공유 캐시에 남기지 않는다')
-assert.equal(ssrCacheControl(false), 'public, max-age=0, s-maxage=120, stale-while-revalidate=600', '있는 화면은 기존 공유 캐시 그대로')
+assert.equal(ssrCacheControl(false), 'public, max-age=0, s-maxage=15, stale-while-revalidate=15', '있는 화면은 최대 30초 공유 캐시(#1503, 15+15)')
 const ssr = readFileSync(new URL('./ssr.js', import.meta.url), 'utf8')
 assert.match(ssr, /res\.setHeader\('Cache-Control', ssrCacheControl\(notFound\)\)/, 'SSR 응답이 같은 함수로 캐시 머리글을 정한다')
 console.log('ssr cache: 404 no-store, 200 shared cache passed')
