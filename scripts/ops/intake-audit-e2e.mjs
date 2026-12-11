@@ -6,7 +6,7 @@
 // 가짜인 것: AI 답(급여·근무시간·칸 판정)·위치 조회(확정 핀을 등록 때 함께 줌). 장애는 주입한다(scripts/ci/local-stack-reroute.mjs): 한 공고의 상세 주소만 500 / 자료 조회 전체 500.
 // 출력에는 통과 여부·공고 번호·판정 키만 낸다(열쇠·전화번호 숫자는 내지 않는다).
 import { spawnSync } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 // TypeScript 부품을 불러오므로 준비(글자 벗기기·확장자 없는 불러오기) 없이 실행됐으면 같은 파일을 준비와 함께 다시 실행한다.
@@ -63,10 +63,15 @@ try {
   try { sql(`delete from vault.secrets where name = 'map_r1_hook_token'`) } catch { /* 대역 스키마(PG16 시험 서버)에는 없을 수 있음 */ }
 
   // ── 준비: 받는 곳의 실제 부품으로 등록·공개(AI 답·위치 조회만 가짜) ──
+  const { fillStamps, needsFillSql, classifyNeedSql, benefitHashPrefix, CLASSIFY_MODEL } = await import('../ocr/fill-scope.mjs')
+  const { KIND_RULES } = await import('../../src/lib/jobDetailFill.ts')
+  const { BENEFIT_CODES } = await import('../../src/lib/aiClassifyGuard.ts')
+  const STAMPS = fillStamps(KIND_RULES, readFileSync(new URL('../ocr/detail-fill.mjs', import.meta.url), 'utf8'))
   const asked = (prompt) => JSON.parse(prompt.split('LINES (JSON array; copy each string exactly into "line"):\n')[1].split('\n\nFULL AD:')[0])
   const parts = { ...finishParts(db, { request: async () => { throw new Error('격리 검증에서는 지도 조회를 하지 않는다') } }),
     readPayTime: async () => ({ salary: { salary: '8 - 10 triệu/tháng', period: 'month', evidence: ['8 - 10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' }),
     classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [] }),
+    fillStamps: () => STAMPS,   // 서버 묶음은 빌드 때 같은 식으로 넣는다(vite.api.config.mjs) — 여기서는 보충 스크립트와 같은 식을 직접 계산
     settleLocation: async () => {} }   // 위치 원본은 등록 때 확정 핀으로 함께 준다 — 위치 조회·중복 판정은 이 검증의 대상이 아니다
   const branchOf = (tag, title) => {
     const company = `CÔNG TY TNHH ${tag} VINA`
@@ -104,6 +109,16 @@ try {
   const so = state(O)
   rec('S-O', '예전 경로 공고(O): 검사표가 화면 대조 뒤 공개, 감사 대상 표시 없음', first.status === 0 && second.status === 0 && waiting.active === false && waiting.inspect?.screen_wait === true && so.active === true && so.inspect?.screen_after !== true,
     `id ${O} · 대조 전 ${waiting.active}/${waiting.inspect?.screen_wait} → 뒤 ${so.active}${so.active ? '' : ' · ' + tail(second.out)}`)
+
+  // ── 0. 등록 뒤 보충이 받는 곳 공고를 다시 판독하지 않는가(#1503 5-4) — 보충 스크립트가 대상을 고르는 바로 그 조건(SQL)으로 본다 ──
+  {
+    const ids = [N, P, D, O].join(',')
+    const fill = sql(`select coalesce(string_agg(j.id::text, ',' order by j.id), '') from public.local_jobs j where j.id in (${ids}) and ${needsFillSql('j', STAMPS)}`)
+    const prefix = benefitHashPrefix(CLASSIFY_MODEL(), BENEFIT_CODES).replace(/'/g, "''")
+    const classify = sql(`select coalesce(string_agg(id::text, ',' order by id), '') from public.local_jobs where id in (${ids}) and ${classifyNeedSql(`'${prefix}'`)}`)
+    rec('F1', '상세요강 보충(detail-fill)의 대상 조건: 받는 곳 공고 3건은 대상이 아니고(다시 만들기·급여·근무시간 AI 없음), 예전 경로 공고만 대상', fill === String(O), `대상 ${fill || '없음'} (예전 경로 공고 ${O})`)
+    rec('F2', '복리후생 판정(ai-classify)의 대상 조건: 받는 곳 공고 3건은 대상이 아니고(AI 없음), 예전 경로 공고만 대상', classify === String(O), `대상 ${classify || '없음'}`)
+  }
 
   // ── 1. 검사표(예전 실행기)가 받는 곳 공고를 다시 기록해도 공개·표시가 그대로인가 ──
   {

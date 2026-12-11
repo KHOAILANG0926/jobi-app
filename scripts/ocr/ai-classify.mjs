@@ -6,16 +6,15 @@
 //    (없다고 단정하지 않는다: false로 바꾸지 않음)
 // AI 답은 aiClassifyGuard.ts가 검사(목록 밖·준 적 없는 줄·원문에 없는 근거·부정 문장 버림). 필요: SUPABASE_DB_URL, ANTHROPIC_API_KEY
 import pg from 'pg'
-import { createHash } from 'node:crypto'
 import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, appliedFlags } from '../../src/lib/aiClassifyGuard.ts'
 import { applyLeeBenefitPicks } from './lee-benefit-picks.mjs'
 import { autoScope } from '../ops/auto-cutoff.mjs'
 import { askJSON } from './ai-ask.mjs'
-import { classifyNeedSql } from './fill-scope.mjs'
+import { classifyNeedSql, benefitHashPrefix, benefitSource, benefitHash, CLASSIFY_MODEL } from './fill-scope.mjs'
 
 const { SUPABASE_DB_URL, ANTHROPIC_API_KEY } = process.env
 // 2026-11-08 Lee "진행": Sonnet→Haiku(PR #546 비교 시험 10/10 같음, 1건 약 $0.009→$0.0015). 모델이 hash에 들어가므로 바꾸면 한 번 다시 판정한다.
-const MODEL = process.env.CLASSIFY_AI_MODEL || 'claude-haiku-5-5'
+const MODEL = CLASSIFY_MODEL()
 if (!SUPABASE_DB_URL) { console.error('SUPABASE_DB_URL 필요'); process.exit(1) }
 if (!ANTHROPIC_API_KEY) { console.log('::warning::ANTHROPIC_API_KEY 없음 — AI 판정 건너뜀'); process.exit(0) }
 
@@ -26,8 +25,7 @@ const FLAG = { shuttle_bus: 'shuttle_bus', dormitory: 'dormitory', meal_provided
 const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
 await client.connect()
 // 2026-11-02 Lee: 식비 수당도 식사 혜택으로 확인(lib/mealBenefit.ts). 규칙이 바뀌었으니 기준 시각 이후 공고는 한 번 다시 판정한다.
-const MEAL_RULE_VERSION = 'benefit-ai-apply-20261207'  // 2026-12-07: 낱말표 거부권 제거 — 기준 시각 이후 공고를 한 번 다시 판정(7485 "Bao chỗ ăn, ở")
-const HASH_PREFIX = MODEL + '|' + JSON.stringify(BENEFIT_CODES) + '|' + MEAL_RULE_VERSION + '|'
+const HASH_PREFIX = benefitHashPrefix(MODEL, BENEFIT_CODES)   // 식·규칙 판은 fill-scope.mjs 한 곳(받는 곳과 같이 씀, #1503 5-4)
 let kinds = 0, benefits = 0, failed = 0, leePicks = 0
 try {
   // 관리자가 고른 복리후생 반영(#1171 B단계 2차) — R7 때문에 관리자 API는 선택만 기록하고 이 작업(DB 소유자)이 반영한다(lee-benefit-picks.mjs)
@@ -45,8 +43,8 @@ try {
       and ${classifyNeedSql()}
     order by id`, [HASH_PREFIX])
   for (const job of rows) {
-    const source = [job.source_text, job.ocr_text].filter(Boolean).join('\n')
-    const hash = createHash('md5').update(HASH_PREFIX + source).digest('hex')
+    const source = benefitSource(job.source_text, job.ocr_text)
+    const hash = benefitHash(HASH_PREFIX, source)
     const lines = job.unclassified.filter((l) => l && !known.has(lineKey(l)))
     const needBenefits = job.benefits_hash !== hash
     if (!lines.length && !needBenefits) continue

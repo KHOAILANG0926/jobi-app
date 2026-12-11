@@ -185,6 +185,9 @@ export function pinKind(locations, autoKind) {
   return autoKind === 'gate' || autoKind === 'area' ? autoKind : null
 }
 
+// 빌드 때 넣는 값(vite.api.config.mjs define). 묶지 않고 소스로 돌 때(시험·격리 스택)는 없다 — 그때는 시험이 직접 넣는다.
+const BUILT_FILL_STAMPS = typeof __INTAKE_FILL_STAMPS__ === 'undefined' ? null : __INTAKE_FILL_STAMPS__
+
 /** 요청 하나가 쓰는 부품 묶음. 같은 사진·같은 원문·같은 지시문은 한 요청 안에서 AI를 한 번만 부른다(지점 여러 개). */
 export function finishParts(db, { request, goong = null, google = null, readPoster = readPosterText, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const memo = new Map()
@@ -206,6 +209,12 @@ export function finishParts(db, { request, goong = null, google = null, readPost
     }),
     // 이미 정해진 줄(대표·AI)은 덮어쓰지 않는다 — 새 줄만 넣는다
     saveLineKinds: async (rows) => { must(await db.from('detail_line_kinds').upsert(rows.map((r) => ({ ...r, decided_by: 'ai' })), { onConflict: 'line_key', ignoreDuplicates: true }), 'line_kinds_save') },
+    // 등록 뒤 보충이 '이미 했다'고 알아보는 지문(#1503 5-4): 규칙 지문은 빌드 때 보충 스크립트와 같은 식으로 계산해 묶음에 넣는다(vite.api.config.mjs). 없으면 적지 않는다(보충이 한 번 더 함).
+    fillStamps: () => BUILT_FILL_STAMPS,
+    // 복리후생 제안 기록(등록 뒤 판정이 남기던 것). 이미 있는 줄(대표가 고른 줄 포함)은 건드리지 않는다.
+    saveSuggestions: async (id, rows) => {
+      if (rows.length) must(await db.from('job_ai_suggestions').upsert(rows.map((r) => ({ job_id: id, value: true, ...r })), { onConflict: 'job_id,field,evidence', ignoreDuplicates: true }), 'suggestions_save')
+    },
     backup: async (id, description) => {
       const had = must(await db.from('local_jobs_description_backup').select('job_id').eq('job_id', id).eq('reason', BACKUP_REASON).limit(1), 'backup_read')
       if (!had?.length) must(await db.from('local_jobs_description_backup').insert({ job_id: id, description, reason: BACKUP_REASON }), 'backup_write')

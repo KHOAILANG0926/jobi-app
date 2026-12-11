@@ -1,6 +1,8 @@
 // 받는 곳의 저장 전 완성·저장 뒤 공개 시험(#1503 5-1). 부품(AI·DB)은 가짜로 꽂고, 판정은 실제 부품(상세요강 만들기·복리후생 검사·포스터 대조·검사표)이 한다.
 // DB 함수(job_intake_publish)와 기존 공개 트리거까지의 실제 연결은 supabase/tests/job_intake_publish.concurrent.mjs·intake_publish_flow가 실제 PostgreSQL에서 본다.
-import { completeBranch, publishSaved, INSPECT_VERSION, OCR_COMPARE_VERSION, OCR_READER } from './_lib/intake-finish.mjs'
+import { completeBranch, publishSaved, doneMarks, benefitSuggestions, INSPECT_VERSION, OCR_COMPARE_VERSION, OCR_READER } from './_lib/intake-finish.mjs'
+import { benefitHash, benefitHashPrefix, benefitSource, CLASSIFY_MODEL, contentHashJs } from '../scripts/ocr/fill-scope.mjs'
+import { BENEFIT_CODES } from '../src/lib/aiClassifyGuard.ts'
 import { pinKind, posterUrls } from './_lib/intake-runtime.mjs'
 import { lineKey } from '../src/lib/aiClassifyGuard.ts'
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
@@ -298,6 +300,39 @@ eq([pinKind([{ point_kind: 'exact', location_verified: true }], null), pinKind([
     await finishParts(db, { request: async () => ({}), sleep: async () => {} }).settleLocation(7)
     ok(log.includes('rpc:job_duplicate_check'), '중복 판정은 그대로')
   }
+}
+
+// ── 등록 뒤 보충이 다시 판독하지 않게 남기는 지문(#1503 5-4) ──
+{
+  const STAMPS = { build: 'aaaaaaaa', salary: 'bbbbbbbb', hours: 'cccccccc' }
+  const job = post()
+  await completeBranch(job, parts(), { now: NOW })
+  const row = stored(job)
+  // 지문을 만들 부품이 없으면(예전 그대로) 적지 않는다 — 보충이 한 번 더 한다
+  const plain = doneMarks(job._finish, row)
+  eq([plain.detail_fill.hash, plain.detail_fill.stamps, plain.benefits_ai.hash], [undefined, undefined, undefined], '부품 없으면 지문 없음')
+  eq(Object.keys(plain.detail_fill).some((k) => ['built_description', 'ai_source', 'used'].includes(k)), false, '안쪽 표시는 저장하지 않는다')
+  // 저장된 글·원문이 여기서 만든 것과 같으면: 보충의 대상 조건(needsFillSql·classifyNeedSql)이 비교하는 값 그대로
+  const done = doneMarks(job._finish, row, { stamps: STAMPS, suggested: true })
+  eq(done.detail_fill.stamps, STAMPS, '규칙 지문')
+  eq(done.detail_fill.hash, contentHashJs({ description: row.description, source_text: row.source_text, ocr_text: undefined, duty: undefined }), '내용 지문 = 보충과 같은 식')
+  ok(Array.isArray(done.detail_fill.line_keys) && done.detail_fill.line_keys.length > 0 && typeof done.detail_fill.kinds === 'object', '참고한 줄 키·번호표')
+  eq([done.benefits_ai.model, done.benefits_ai.hash], [CLASSIFY_MODEL(), benefitHash(benefitHashPrefix(CLASSIFY_MODEL(), BENEFIT_CODES), benefitSource(row.source_text, null))], '복리후생 판정 지문 = 등록 뒤 판정과 같은 식')
+  // 저장된 글이 다르면(입구·다른 처리가 고침) 상세 지문을 적지 않는다
+  eq(doneMarks(job._finish, { ...row, description: row.description + '\nx' }, { stamps: STAMPS, suggested: true }).detail_fill.hash, undefined, '글이 다르면 상세 지문 없음')
+  // 제안 기록을 못 남겼거나 저장된 원문이 판정한 원문과 다르면 복리후생 지문을 적지 않는다
+  eq(doneMarks(job._finish, row, { stamps: STAMPS, suggested: false }).benefits_ai.hash, undefined, '제안 기록 실패면 복리후생 지문 없음')
+  eq(doneMarks(job._finish, { ...row, source_text: row.source_text + ' x' }, { stamps: STAMPS, suggested: true }).benefits_ai.hash, undefined, '원문이 다르면 복리후생 지문 없음')
+  // 공개 요청에 실림 + 제안 기록 줄 모양
+  const saved: Job[] = []
+  const d = { ...db(() => stored(job)), fillStamps: () => STAMPS, saveSuggestions: async (_id: number, rows: Job[]) => { saved.push(...rows) } }
+  eq(await publishSaved(7, job, d, { now: NOW }), { published: true }, '공개됨')
+  eq([d.calls.publish[0].detail_fill.stamps, typeof d.calls.publish[0].benefits_ai.hash], [STAMPS, 'string'], '공개 요청에 지문이 실린다')
+  eq(saved.map((r) => [r.field, r.status, r.role, r.model]), [['shuttle_bus', 'applied_by_rule', null, CLASSIFY_MODEL()]], '제안 기록(켠 칸은 applied_by_rule)')
+  eq(benefitSuggestions({ found: [{ code: 'meal_provided', evidence: 'cơm' }], applied: [] }, 'Phục vụ full-time — 8tr\nBếp part-time — 25k'), [{ field: 'meal_provided', evidence: 'cơm', role: 'multi_role', model: CLASSIFY_MODEL(), status: 'suggested' }], '복수직무·안 켠 칸은 suggested')
+  const failing = { ...db(() => stored(job)), fillStamps: () => STAMPS, saveSuggestions: async () => { throw new Error('x') } }
+  eq(await publishSaved(7, job, failing, { now: NOW }), { published: true }, '제안 기록 실패는 공개를 막지 않는다')
+  eq(failing.calls.publish[0].benefits_ai.hash, undefined, '대신 복리후생 지문을 적지 않아 등록 뒤 판정이 한 번 더 한다')
 }
 
 console.log('intake-finish: 통과')
