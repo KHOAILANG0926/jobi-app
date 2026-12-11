@@ -54,6 +54,8 @@ function runtime() {
   const locate = (lib) => lib.liveLocation(db, { vietmap, goong: process.env.GOONG_API_KEY, google: process.env.GOOGLE_PLACES_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY })
   return {
     keyName: (token) => receiveKeyName(token),
+    // 수집원 전환 스위치(#1503 7-1, policy/intake-sources.json): 받는 곳으로 전환한 수집원만 저장 처리한다 — 나머지는 옛 등록 입구가 처리한다(한쪽만).
+    accepts: async (source) => (await loadRuntime()).usesIntake(source),
     // 저장 뒤 같은 요청 안에서 검사표·공개 요청까지 한다(#1503 5-1). 공개 못 한 공고는 비공개로 남아 등록 뒤 처리가 이어받는다.
     receive: async (job, times) => {
       const lib = await loadRuntime(), { finishParts, ...location } = locate(lib)
@@ -86,6 +88,8 @@ export function createIntakeHandler(injected) {
         if (model === null) return res.status(400).json({ error: 'invalid_request' })
         return res.status(200).json({ ...(await deps.dryRun(job, model)), received_at, done_at: new Date().toISOString() })
       }
+      // 전환하지 않은 수집원의 글은 저장하지 않는다(옛 입구가 처리 중 — 두 곳이 같은 글을 처리하지 않게). 저장 없는 시험 실행은 위에서 끝났다.
+      if (!(await deps.accepts?.(job.source))) return res.status(409).json({ error: 'source_not_switched', received_at })
       const result = await deps.receive(job, { ...(read_at ? { read_at } : {}), received_at, collector })
       return res.status(200).json({ ...result, received_at, done_at: new Date().toISOString() })
     } catch (e) {

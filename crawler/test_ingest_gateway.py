@@ -1909,6 +1909,29 @@ def run_unfound_stores_recorded():
     print("2026-12-09 못 찾은 지점 기록: 주소·사유 코드가 원본 이력에 남음 시험 통과")
 
 
+def run_intake_switch():
+    """수집원 전환 스위치(#1503 7-1): 받는 곳으로 전환한 수집원의 새 공고는 옛 입구가 처리하지 않는다(등록·보류·조회 0번). 전환 안 한 수집원·기존 공고 고치기는 그대로."""
+    import json
+    assert g.INTAKE_CHANNELS == frozenset(json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))["intake_channels"])
+    before = g.INTAKE_CHANNELS
+    job = {"source": "muaban", "source_url": "https://muaban.net/x-id9.html", "title": "t", "company": "C", "location": "L", "phone": TEST_PHONE, "source_text": "x"}
+    try:
+        g.INTAKE_CHANNELS = frozenset({"crawler_muaban"})
+        client = Client()
+        try:
+            g.ingest_job(client, dict(job))
+            raise AssertionError("전환한 수집원의 새 공고를 옛 입구가 처리함")
+        except g.SwitchedToIntake as exc:
+            assert rule_code(exc) is None, "규칙 거부로 세면 수집기가 그 글을 처리 완료로 표시한다"
+        assert client.calls == [], f"전환한 수집원: DB 호출 0번이어야 함 {client.calls}"
+        assert g.uses_intake("muaban") and not g.uses_intake("facebook") and not g.uses_intake("topcv")
+        g.INTAKE_CHANNELS = frozenset()
+        assert not g.uses_intake("muaban")
+    finally:
+        g.INTAKE_CHANNELS = before
+    print("OK intake switch")
+
+
 if __name__ == "__main__":
     run_unfound_stores_recorded()
     run_workplace_name()
@@ -1941,3 +1964,4 @@ if __name__ == "__main__":
     run_existing_before_contact()
     run_refresh_known()
     run_location_stage2()
+    run_intake_switch()

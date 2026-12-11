@@ -1,3 +1,9 @@
+## 2026-12-11 — 크롤링 재구축 7-1: 수집원 전환 스위치 (Claude)
+- 요청(#1503 7-1): 수집원 전환 스위치 1개 — 옛 처리·새 처리가 같은 스위치를 보고 한쪽만 돌게.
+- 변경: 스위치 파일 `policy/intake-sources.json`(`intake_channels`, 지금은 빈 목록 — 운영 동작 변화 없음). 받는 곳 `api/intake.js`는 전환한 수집원의 글만 저장 처리(그 밖은 409 `source_not_switched`, 저장 없는 시험 실행은 그대로), 옛 등록 입구 `crawler/ingest_gateway.py ingest_job`은 전환한 수집원의 새 공고를 처리하지 않음(`SwitchedToIntake`, DB 호출 0번·규칙 거부로 세지 않음). 경로 이름은 양쪽 기존 `channel_for`/`channelFor`.
+- 검증: `api/_intake.test.ts`(전환 전 409·전환 뒤 처리·스위치 못 읽으면 거부·시험 실행 허용·파일 그대로), `crawler/test_ingest_gateway.py run_intake_switch`, npm test 186개·tsc·build.
+- 남은 문제: 대표 Approve(`api/` 함수). 옛 입구의 보류함 다시 확인(`retry_held`)과 기존 공고 고치기는 스위치와 무관하게 그대로 — 전환 전에 옛 입구가 보류해 둔 줄을 누가 이어받을지는 7-2에서 정리. 수집기가 받는 곳으로 보내는 부분은 7-2.
+
 ## 2026-12-11 — 크롤링 재구축 6단계: 웹 공고 캐시 30초·앱 공고 목록 60초 다시 받기 (Claude)
 - 요청(#1503 6-1·6-2, 대표 12-11 결정 "앱 60초 재조회·실시간 안 씀, 웹 캐시 30초"): 작업 큐가 올린 Draft #1510이 master와 충돌(CHATGPT_HANDOFF.md)해 같은 코드 변경을 이 브랜치로 가져와 검증.
 - 변경: 웹 공고 화면 캐시 `ssrCacheControl` s-maxage 120→15·stale-while-revalidate 600→15(최대 30초, 404 no-store 그대로). 앱 `AppProviders`가 `JobsProvider autoRefresh`를 켬 — 화면이 보이는 동안 60초마다, 숨겼다 돌아오면 60초 넘었을 때 바로 조용히 다시 받기(`src/lib/jobsRefresh.ts`, 실패하면 보이던 목록 유지). 웹 화면은 켜지 않음.
@@ -53,11 +59,3 @@
 - 변경: 봇 병합기가 지정 SQL을 바꾼 PR 병합 뒤 `ops-run-sql`을 병합 커밋(sha)과 함께 호출(기존 후속 호출 블록, 실패는 dispatch-fail 기록). ops-run-sql은 sha 호출을 push와 같은 자동 실행으로 처리(형식·master 이력 확인 뒤 그 커밋의 새로·바뀐 파일만, 승인 대조 포함), `ops-sql-approval.mjs`는 RUN_SHA 사용.
 - 검증: post-merge-chain(지정 SQL 4경우 추가)·automerge-recovery·bot-required-checks·approval 시험·run-sql-plan.
 - 남은 문제: 병합 뒤 읽기 전용 SQL 1개로 대표 개입 0회 자동 실행 실증, 고치기 SQL 실증은 실제 수정 건 때.
-
-## 2026-12-10 — 승인 구조 개선: 운영 지정 SQL 병합 즉시 자동 실행 + 승인 범위 고정 (Claude)
-- 요청(대표 12-10): 승인·실행 구조 문제 분석·개선 — 코드와 실제 보호 설정 대조, 승인 범위 고정·자동 확인, 일반 0회·위험 1회·범위 초과 차단·읽기 전용 대표 개입 0회·복수 SQL 일괄.
-- 대조 [직접 확인]: Ruleset 27380260 필수 검사 approval-gate·publication-gate, 기존 브랜치 보호 필수 검사 checks·guard·app-screen, 필수 리뷰 규칙 없음(승인은 approval-gate 한 곳), 저장소 auto-merge 꺼짐(봇 병합). 중복·충돌 없음. 병목 = 운영 지정 SQL: 고치기 SQL은 자동 병합되고 실행은 대표가 파일마다 수동(승인과 실행 내용이 묶이지 않음), 읽기 전용 조회도 대표 수동 실행(12-10 조회 1건 약 1시간 대기), #1491은 PR Approve 1회 + 수동 실행 3회.
-- 변경: ops-run-sql 병합 즉시 자동 실행(읽기 전용 = 일반 PR, 고치기 = approval-gate 대표 Approve 1회 + 승인 요청에 범위 표시), 실행 직전 승인 커밋 내용·Approve 재확인(`scripts/ci/ops-sql-approval.mjs`), 실행 SQL이 대상 공고·바뀐 칸을 DB 안에서 확인(`run-sql-plan` guard), 여러 파일 순서 실행·실패 시 멈춤. `run-sql-plan.mjs` 보호 경로 추가.
-- 검증: run-sql-plan·decision-approval-gate(⑫ 19개)·callpath·approval-scope 시험, 로컬 PostgreSQL 16에서 정상·공개 상태 뒤집힘·다른 공고 3경우(뒤 둘은 전체 취소).
-- 남은 문제: 대표 Approve 뒤 운영 실증(읽기 전용 자동 실행·고치기 1회 승인 실행).
-

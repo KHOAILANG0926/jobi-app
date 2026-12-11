@@ -1,0 +1,4 @@
+{
+  "note": "수집원 전환 스위치(#1503 7-1). intake_channels에 적힌 경로(crawler_muaban 등, 경로 이름은 ingest_gateway.channel_for·intake-store channelFor)의 새 공고는 받는 곳(api/intake.js)만 처리하고 옛 등록 입구(crawler/ingest_gateway.py)는 처리하지 않는다. 적히지 않은 경로는 반대다. 양쪽이 이 파일 하나를 읽는다. 수집원을 전환할 때만 한 줄씩 더한다(크롤링 재개는 대표 결정).",
+  "intake_channels": []
+}
