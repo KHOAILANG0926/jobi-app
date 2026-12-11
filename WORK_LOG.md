@@ -1,3 +1,9 @@
+## 2026-12-11 — 크롤링 재구축 5-1단계: 받는 곳 저장 즉시 공개 (Claude)
+- 요청(대표 12-11 "이제 진행하자", #1503 5-1): 저장하면서 공개 — 등록 뒤 보충(30분 주기)을 기다리지 않게.
+- 변경: 저장 전 완성 `api/_lib/intake-finish.mjs`(급여·시간·상세요강·복리후생·포스터 대조 — 등록 뒤 보충의 판정 함수 그대로), 저장 뒤 위치·중복 판정 → 검사표(화면 대조 제외) → 새 DB 함수 `job_intake_publish`(검사 기록+공개 요청, 기존 공개 트리거 그대로, R7은 이 함수로만 좁힘), 검사표 입력 식을 `jobInspect.inspectInput` 한 곳으로(정기 검사표와 같이 씀). 규정: CLAUDE.md 「크롤링 받는 곳·저장 즉시 공개」·요약본·정책 색인 P-INTAKE(부분).
+- 검증: 실제 PostgreSQL 16에 전체 migration을 올려 함수·트리거·받는 곳 흐름(글만·사진·불일치·중복 보류) 시험 통과, npm test 184개·tsc·build 통과. 실제 서버·위치 확인 경로·시간은 미검증(5-3 격리 DB·#1504 배포 뒤).
+- 남은 문제: #1504 병합 뒤 PR로 올림(대표 Approve: DB 함수·규정 문서·api). 등록 뒤 보충이 받는 곳 공고의 상세 보충·복리후생 AI를 한 번 더 함(8단계 정리 전까지), 공개 뒤 화면 감사(5-2)는 미구현.
+
 ## 2026-12-11 — 크롤링 재구축 3·4단계: 처리 엔진 + 받는 곳(/api/intake) + 저장 없는 시험 실행 (Claude)
 - 요청(대표 12-11 "이제 진행하자", #1503): 공고 1건을 읽은 시각부터 3분 안에 앱에 보이게 — 수집기가 읽는 즉시 넘기고, 저장 전에 판독·위치 확정.
 - 변경: 입구의 새 공고 판정을 노드 부품으로(`intakeEngine.ts`), 원문 대조 3곳을 `sourceVerbatim.ts`로 합침(급여·근무시간 AI 판독기는 다시 읽기 지문 대상이라 master 그대로 — 기존 공고 재판독 없음), 받는 곳 `api/intake.js`(받기 전용 열쇠)·실행부 `api/_lib/intake-runtime.mjs`·보관/보류/같은 공고 판정 `api/_lib/intake-store.ts`(파이썬 입구와 같은 줄), 서버 묶음 `dist/api-intake`, 시험 실행 `scripts/ops/intake-shadow.mjs`+`intake-shadow.yml`, 측정용 `ai-limit-probe.yml` 삭제.
@@ -57,9 +63,3 @@
 - 검증: tsc, read-workdays-ai·occupation-fill(⑨ 표지)·fill-scope·businessType·run-sql-plan 시험, PGlite job_signal_dispatch·occupation_publication·ocr_inspect_republish, 새 migration(setup→적용 2번→local→production_check), 옛 함수에 새 local 시험 → 실패 재현.
 - 남은 문제: 대표 Approve·병합 뒤 원복 SQL 3개 ops-run-sql 수동 실행, 운영 실행 로그로 신호·호출 수 확인.
 
-## 2026-12-10 — 공고 처리 구조·기존 4건 정상화 후속: 6개 항목 (Claude)
-- 요청(대표 12-10): PR #1486 이후 검증에서 나온 6개 — ① 보류 공고 반복 검사 ② 검사 대상 선별 ③ 직업분류 일관성 ④ 근무일 판독 누락 ⑤ 업종 반복 확인 ⑥ DB 신호 자기 호출.
-- 원인 [직접 확인]: ① `job-inspect.mjs` 건너뛰기 조건의 `!job.hold`(보류 공고 7건 매 실행 재기록) ② `settledSql`이 통과(ok)·공개를 요구해 ok=false로 저장된 공개 공고·비공개 공고가 매 실행 조회(공개 중이면 `publishDecision`이 내리지 않으므로 ok 무관) ③ #7543~#7545는 12-09 10:10 `occupation-fill`이 지점마다 AI를 따로 부름(로그 `호출 2번`×3, #1482 결과 공유는 15:37 병합) + 공유 키가 원문 전체 지문이라 #7545처럼 원문이 조금 다르면 공유 안 됨 ④ 근무일을 읽는 단계가 Facebook·저장 뒤 경로에 없었음(TopCV 크롤러만 읽음) ⑤ `business-type`은 대상 건수에 '이미 판정한 공고'를 세고 건너뜀(실제 반복 아님) + 오류로 끝난 판정도 영구 완료로 기록 ⑥ 신호 트리거가 occupation_code·category를 입력으로 봄(후처리가 쓴 값이 자기 호출).
-- 변경: `inspect-scope.mjs`(settledSql 공개 중=ok 무관, `canSkipRecord`)·`job-inspect.mjs`(정리 안 된 이유 로그), `occupation-fill.mjs`(제목|본문 묶음 공유·근거 구절 확인·`alignSiblingCodes` 갈린 형제 맞춤·AI 판독/재사용 횟수 로그), `read-workdays-ai.mjs`(근무일 AI 읽기 — 원문 전체 문맥·원문 글자 그대로만 인정, 규칙 없음)+`ingest_gateway.ai_work_days`(등록 전)+`detail-fill.mjs`(저장 뒤 같은 읽기로 빈칸 채움)+migration `20261210100000`(판정 칸 입구 work_days), `business-type.mjs`·`businessType.ts`(조회 단계 제외·일시 오류 최대 3번 재시도), migration `20261210110000`(신호 자기 호출 제거 + `last_source` 기록)·워크플로 `PGAPPNAME`·실행 첫 단계 신호 대기표 로그.
-- 검증: fill-scope·occupation-fill·businessType·jobDescriptionExtract 시험, PGlite 신호 시험(job_signal_dispatch, CI에 새로 연결), migration 시험(PGlite로 setup→적용 2번→local→production_check), tsc.
-- 남은 문제: 운영 반영 후 실제 실행 시간·건수 실측, #7543~#7545 맞춤은 병합 뒤 첫 실행에서 확인(기존 재처리 경로 = `occupation-fill` 맞춤 단계).
