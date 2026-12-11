@@ -150,6 +150,10 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   for (const [a, b, same, why] of cases) {
     if ((cv(a, b) || cv(b, a)) !== same) throw new Error(`한 방향 비교(${why}): ${a} | ${b} → 기대 ${same}`)
   }
+  // 한 방향(빠짐없이 적었는가): 2026-12-05 LF — 사이트 칸이 창고 이름을 빠뜨렸을 때 본문 줄이 칸을 대신한다(크롤러 입구 _covers_place와 같은 판정, 처리 엔진이 씀)
+  eq(String(cv('Kho LF, Lô 5 KCN Quế Võ, Bắc Ninh', 'Lô 5 KCN Quế Võ, Bắc Ninh')), 'true', '본문 줄이 사이트 칸을 빠짐없이 덮음')
+  eq(String(cv('Lô 5 KCN Quế Võ, Bắc Ninh', 'Kho LF, Lô 5 KCN Quế Võ, Bắc Ninh')), 'false', '짧은 쪽은 긴 쪽을 덮지 못함')
+  eq(String(cv('Lô 6 KCN Quế Võ, Bắc Ninh', 'Lô 5 KCN Quế Võ, Bắc Ninh')), 'false', '번호가 다르면 다른 곳')
   console.log('addressReader: 같은 곳 비교 원칙(표기 변형은 같게·실제 차이는 다르게) 통과')
 }
 
