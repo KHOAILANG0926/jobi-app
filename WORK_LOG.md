@@ -1,3 +1,10 @@
+## 2026-12-11 — 크롤링 재구축 3·4단계: 처리 엔진 + 받는 곳(/api/intake) + 저장 없는 시험 실행 (Claude)
+- 요청(대표 12-11 "이제 진행하자", #1503): 공고 1건을 읽은 시각부터 3분 안에 앱에 보이게 — 수집기가 읽는 즉시 넘기고, 저장 전에 판독·위치 확정.
+- 변경: 입구의 새 공고 판정을 노드 부품으로(`intakeEngine.ts`), 원문 대조 4곳을 `sourceVerbatim.ts`로 합침, 받는 곳 `api/intake.js`(받기 전용 열쇠)·실행부 `api/_lib/intake-runtime.mjs`·보관/보류/같은 공고 판정 `api/_lib/intake-store.ts`(파이썬 입구와 같은 줄), 서버 묶음 `dist/api-intake`, 시험 실행 `scripts/ops/intake-shadow.mjs`+`intake-shadow.yml`, 측정용 `ai-limit-probe.yml` 삭제.
+- 수정 파일: PR #1504 본문 목록.
+- 검증: npm test 183개·tsc·build 통과, 파이썬 함수 출력 대조값 시험(`api/_intake-store.test.ts`), 정책 검사·보호 목록 검사 통과. 실제 서버 동작·시간은 미검증(배포 뒤 시험 실행).
+- 남은 문제: 대표 Approve → 병합·배포 → 받기 전용 열쇠 2곳 → 시험 실행. 수집기 연결(7단계)·저장 즉시 공개(5단계)는 다음 PR. 승인 판정기 오판정 #1506.
+
 ## 2026-12-11 — 앱 한국 일자리 연결을 새 한국 사이트(korea-site)로 (Claude)
 - 요청(대표 12-11): 앱의 한국 일자리 링크가 예전 화면으로 가므로, 지금 만드는 새 한국 사이트와 먼저 연결.
 - 변경: 앱 홈 한국 일자리 카드·메뉴 항목 → `KOREA_SITE_URL`(새 사이트) 외부 링크. 웹 쪽 `/viec-han-quoc` 화면·링크·데이터는 그대로.
@@ -56,15 +63,3 @@
 - 변경: `inspect-scope.mjs`(settledSql 공개 중=ok 무관, `canSkipRecord`)·`job-inspect.mjs`(정리 안 된 이유 로그), `occupation-fill.mjs`(제목|본문 묶음 공유·근거 구절 확인·`alignSiblingCodes` 갈린 형제 맞춤·AI 판독/재사용 횟수 로그), `read-workdays-ai.mjs`(근무일 AI 읽기 — 원문 전체 문맥·원문 글자 그대로만 인정, 규칙 없음)+`ingest_gateway.ai_work_days`(등록 전)+`detail-fill.mjs`(저장 뒤 같은 읽기로 빈칸 채움)+migration `20261210100000`(판정 칸 입구 work_days), `business-type.mjs`·`businessType.ts`(조회 단계 제외·일시 오류 최대 3번 재시도), migration `20261210110000`(신호 자기 호출 제거 + `last_source` 기록)·워크플로 `PGAPPNAME`·실행 첫 단계 신호 대기표 로그.
 - 검증: fill-scope·occupation-fill·businessType·jobDescriptionExtract 시험, PGlite 신호 시험(job_signal_dispatch, CI에 새로 연결), migration 시험(PGlite로 setup→적용 2번→local→production_check), tsc.
 - 남은 문제: 운영 반영 후 실제 실행 시간·건수 실측, #7543~#7545 맞춤은 병합 뒤 첫 실행에서 확인(기존 재처리 경로 = `occupation-fill` 맞춤 단계).
-
-## 2026-12-09 — 공고 처리 구조 정상화: 기존 공고 수에 비례하던 재처리 제거 (Claude)
-- 요청(대표 12-09): 하루 100건 이상 처리 구조, 기존 공고 1,000·10,000건이어도 신규 처리 비용이 늘지 않게. 급여 읽기 구조·AI 병렬화는 제외.
-- 원인 [직접 확인]: `detail-fill`의 FILL_VERSION에 번호표(`detail_line_kinds`) 전체가 들어 줄 하나만 늘어도 대상 공고 전부 재처리(12-09 로그 54·57건) / 검사표·AI 칸 판정이 대상 공고 전부를 매번 읽음 / 대상 밖 읽기 전용 검사가 기존 공고 전부를 매 실행 읽음 / 준비 단계가 매번 psql 설치(평균 11초) / `workflow_run`이 저장 0건 실행에서도 후처리를 시작(12-09 12:56~58 3번)하고 DB 신호(`job_signal_dispatch`, 12-08·09 viecganban-bot 시작 확인)와 겹침. 앞선 보고의 "후처리는 모두 수동"은 틀림(#7520은 신호가 36초 뒤 시작).
-- 변경: `scripts/ocr/fill-scope.mjs`(공고마다 내용 지문·기능별 규칙 지문 build/salary/hours·쓴 줄 키와 칸 번호표를 기록해 바뀐 공고만 고름), `detail-fill.mjs`(단계별 재처리), `ai-classify.mjs`(대상 SQL 선별), `job-inspect.mjs`+`inspect-scope.mjs`(정리된 공고는 새 공고 실행에서 건너뜀, 대상 밖 읽기 전용 검사는 규칙 변경·하루 안전망에서만), `job-ocr-check.yml`(workflow_run·psql 설치 제거, INSPECT_FULL). 시험 `fill-scope.test.mjs`(PGlite 1,000·10,000건) + 실제 `detail-fill.mjs`를 폐기용 DB에 돌린 전후 비교.
-- 남은 문제: 후보 선별 스캔 자체는 대상 범위 공고 수에 선형(PGlite 10,000건 약 0.65초, 처리 건수는 비례하지 않음) · 신호가 결과 칸(occupation_code·category) 변경으로 자기 자신을 한 번 더 부름(DB migration, 별도 승인) · 신규 실공고 수집~공개 실증은 별도 승인 요청.
-
-## 2026-12-09 — 공통 수집 구조 4건: 직업분류 AI 우선·지도 검색 정상화·기존 공고 보완·마감 연장 (Claude, 크롤링 세션)
-- 변경: 입구 `ai_occupation`(+`read-occupation-ai.mjs`, 코드·근거 2단 검증·AI 장애는 `occupation_ai_unavailable` 보류), 수집기의 키워드 직업코드 부여 제거, 위치 못 찾음 때 실제 근무 매장 이름 AI 판독(`readWorkplaceByAi`)→검색어, VietMap 검색 조건(번지 없어도 회사+공단/동·구·성), `stores_not_found` 기록, `refresh_known`(더 충분한 정보·상세 주소·연장 마감만 보완, `compute_job_updates` 빈 값 무시).
-- 검증 [직접 확인]: crawler test_*.py(기존 실패 test_detail_section_parser_dom 제외) 통과, tsc, 위치·AI 노드 시험 통과. AI 비용·시간은 열쇠 없어 시험 대역으로만 계측(실측 미완료).
-- 남은 문제: 새 지점이 나중에 추가된 기존 글은 known_job이 위치 확인보다 먼저라 신규 지점 등록 안 됨(12-05 규정과 충돌, 대표 결정) · crawl 워크플로 ANTHROPIC 열쇠 ops-keys 존재 미확인 · `occupation-r8-apply`는 키워드 분류 유지(기존 공고 일괄 재분류 금지).
-
