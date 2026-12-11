@@ -21,6 +21,8 @@ export type ScreenView = {
   /** 켜진 복리후생 아이콘 key(BENEFIT_ORDER) */
   benefits: string[]
   salary?: string | null
+  /** 화면 글자·말풍선(title·aria-label)에 보이는 전화번호(가린 글자, shownPhone). 없으면 null, 읽지 않았으면 속성 없음 */
+  phoneShown?: string | null
   /** 지도 목록은 핀이 있다고 했는데 지도 요소가 시간 안에 안 떠 핀을 읽지 못함 — 핀 대조는 오류가 아니라 미검증 */
   pinsUnread?: boolean
   /** 승인된 4영역(10-30 확정)의 화면 글자: ① Điều kiện làm việc ② Thông tin tuyển dụng ③ Khu vực làm việc ④ Mô tả công việc. 못 읽으면 없음 */
@@ -69,6 +71,14 @@ export function linkPoint(href: string) {
 export function phoneDigits(s: string) {
   const d = String(s).replace(/\D/g, '')
   return d.startsWith('84') && d.length >= 11 ? '0' + d.slice(2) : d
+}
+/** 화면에 보이는 전화번호 모양(Lee 2026-12-08 전화번호 화면 비노출). 검사기 독립성: 화면을 만드는 쪽(jobDetailSections.PHONE_RE)을 가져오지 않고
+ *  같은 모양을 여기 따로 둔다 — 두 식이 같은지는 screenAudit.test.ts가 지킨다(운영 화면 검사 app-smoke의 noVisiblePhone과도 같은 모양). */
+export const SHOWN_PHONE_RE = /(?<![\d.,])(?:\+?84|0)(?:[\s.\-–]?\d){8,10}(?!\d)/g
+/** 화면 글자에서 보이는 첫 전화번호를 가린 글자로(뒤 3자리만 남김). 없으면 null. 번호 숫자 자체는 기록·로그에 남기지 않는다. */
+export function shownPhone(text: string): string | null {
+  const hit = [...String(text ?? '').matchAll(SHOWN_PHONE_RE)].map((m) => m[0]).find((m) => /^0[1-9]/.test(m.replace(/\D/g, '').replace(/^84/, '0')))
+  return hit ? hit.replace(/\d(?=(?:\D*\d){3})/g, '•') : null
 }
 function sourcePhones(text: string) {
   const out = new Set<string>()
@@ -146,7 +156,8 @@ export function screenAudit(job: ScreenJob, views: ScreenView[]): ScreenFinding[
     const api = (job.apiPins ?? []).map(parsePoint).filter((p): p is { lat: number; lng: number } => !!p)
     if (job.apiPins && v.pinsUnread && api.length) add('pin_unread', false, d, `지도 목록 핀 ${api.length}개가 있는데 상세 지도가 시간 안에 안 떠 핀 대조 미검증`)
     else if (job.apiPins && (!pins.every((q) => api.some((a) => meters(q, a) <= NEAR)) || !api.every((a) => pins.some((q) => meters(q, a) <= NEAR)))) add('pin', true, d, `상세 핀(${v.pins.join(' / ')})이 지도 목록 핀(${(job.apiPins ?? []).join(' / ')})과 다름`)
-    // ④ 연락처
+    // ④ 연락처. 번호 숫자는 화면 글자 어디에도 보이면 안 된다(버튼 링크 안에만) — 공개 뒤 화면 감사가 자동으로 내리는 두 경우 중 하나(jobInspect.SCREEN_TAKEDOWN)
+    if (v.phoneShown) add('phone_visible', true, d, `상세 화면에 전화번호가 보임: ${v.phoneShown}`)
     for (const t of v.tel) { const n = phoneDigits(t); if (n.length >= 9 && !phones.has(n)) add('phone', hasSource, d, `화면 전화 ${t}가 원문·DB에 없음`) }
     for (const z of v.zalo) { const n = phoneDigits(z); if (n.length >= 9 && !phones.has(n)) add('zalo', hasSource, d, `화면 Zalo ${z}가 원문·DB에 없음`) }
     // ⑤ 복리후생 아이콘: 원문 근거 낱말이 없으면 판정 불명확(포스터 그림·다른 표현일 수 있음)

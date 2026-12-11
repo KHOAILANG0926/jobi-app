@@ -1,7 +1,7 @@
 // 공고 검사표 시험 — 실제 원문(jobDescriptionBuild.fixtures.ts). 새 문제를 찾으면 사례를 더한다.
 import { DESCRIPTION_BUILD_JOBS as jobs } from './jobDescriptionBuild.fixtures.ts'
 import { buildDescriptionFromSources } from './jobDescriptionBuild.ts'
-import { inspectJob, inspectInput, inspectReport, publishDecision, INSPECT_KEYS, SCREEN_WAIT } from './jobInspect.ts'
+import { inspectJob, inspectInput, inspectReport, publishDecision, INSPECT_KEYS, SCREEN_TAKEDOWN, SCREEN_WAIT } from './jobInspect.ts'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 const run = (id: string, extra: Record<string, unknown>) => {
   const j = jobs[id]
@@ -285,4 +285,16 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
   assert(!('screen' in input) && !('photo' in input), '화면 대조·사진 출처는 부르는 쪽이 따로 넣는다(받는 곳은 넣지 않음)')
   assert(JSON.stringify(inspectInput({ id: 1 }).addresses) === JSON.stringify([undefined]), '근무지 줄이 없어도 던지지 않음')
   console.log('jobInspect.test.ts: 검사표 입력(inspectInput) 통과')
+}
+
+// 공개 뒤 화면 감사(대표 2026-12-11, #1503 5-2): 공개 중 공고는 재검사 실패만으로 내리지 않는 규정(11-27) 그대로이고, 감사가 전화번호 노출·상세 화면 안 뜸을 확정했을 때만 내린다.
+{
+  const fail = inspectJob({ id: 60, description: 'Công việc\nLắp ráp', pin: 'exact', category: 'x', occupation_code: '1', active: true, screen: { state: 'fail', detail: '[PC] 상세 화면에 전화번호가 보임: 09•••••678' } })
+  const pass = inspectJob({ id: 61, description: 'Công việc\nLắp ráp', pin: 'exact', category: 'x', occupation_code: '1', active: true, screen: { state: 'ok' } })
+  assert(JSON.stringify(publishDecision(fail, { active: true })) === JSON.stringify({ publishable: false, active: true }), '화면 오류가 있어도 공개 중 공고는 그대로(내림 사유 아님)')
+  assert(JSON.stringify(publishDecision(fail, { active: true, takedown: true })) === JSON.stringify({ publishable: false, active: false }), '전화번호 노출·상세 안 뜸 확정 → 내림')
+  assert(publishDecision(pass, { active: true, takedown: true }).active === true, '검사가 통과면 내리지 않는다(내림은 확정 오류가 있을 때만)')
+  assert(publishDecision(fail, { active: false, hold: true, takedown: true }).active === false, '비공개 공고는 그대로 비공개')
+  assert(JSON.stringify([...SCREEN_TAKEDOWN].sort()) === JSON.stringify(['open', 'phone_visible']), '자동으로 내리는 경우는 두 가지뿐(대표 결정) — 늘리려면 대표 결정이 먼저')
+  console.log('jobInspect.test.ts: 공개 뒤 화면 감사 내림 판정 통과')
 }

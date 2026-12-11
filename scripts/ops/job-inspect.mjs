@@ -6,7 +6,7 @@ import pg from 'pg'
 import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { inspectJob, inspectInput, inspectReport, publishDecision, INSPECT_KEYS, INFO_ONLY, SCREEN_WAIT } from '../../src/lib/jobInspect.ts'
+import { inspectJob, inspectInput, inspectReport, publishDecision, INSPECT_KEYS, INFO_ONLY, SCREEN_TAKEDOWN, SCREEN_WAIT } from '../../src/lib/jobInspect.ts'
 import { afterCutoff } from './auto-cutoff.mjs'
 import { settledSql, canSkipRecord } from './inspect-scope.mjs'
 import { INSPECT_RECORD_SQL, CLEAR_OCR_HOLD_SQL } from './job-inspect-write.mjs'
@@ -95,7 +95,8 @@ try {
     const a = job.screen_audit
     if (a && a.content_hash === job.content_hash) {
       const sure = (a.findings ?? []).filter((f) => f.sure)
-      return sure.length ? { state: 'fail', detail: sure.slice(0, 3).map((f) => `[${f.device}] ${f.detail}`).join(' / ') }
+      // 공개 뒤 화면 감사(#1503 5-2): 공개 중 공고는 전화번호 노출·상세 화면 안 뜸일 때만 내린다(takedown) — 그 밖의 확정 오류는 기존대로 알리기만
+      return sure.length ? { state: 'fail', detail: sure.slice(0, 3).map((f) => `[${f.device}] ${f.detail}`).join(' / '), takedown: !!job.active && sure.some((f) => SCREEN_TAKEDOWN.includes(f.key)) }
         : { state: 'ok', unsure: (a.findings ?? []).length }
     }
     return { state: job.active ? 'none' : 'pending' }
@@ -107,7 +108,7 @@ try {
     const input = toInput(job)
     const r0 = inspectJob(input)
     // 공개 여부(public 항목)는 검사 결과가 아니라 이 판정의 결과다. 나머지 항목이 전부 통과해야 공개할 수 있다.
-    const d = publishDecision(r0, { active: job.active, admin_hidden: job.admin_hidden, hold: job.hold, application_deadline: job.application_deadline })
+    const d = publishDecision(r0, { active: job.active, admin_hidden: job.admin_hidden, hold: job.hold, application_deadline: job.application_deadline, takedown: input.screen?.takedown })
     const items = r0.items.map((i) => i.key !== 'public' ? i
       : { ...i, ok: d.active && !job.admin_hidden, detail: job.admin_hidden ? '관리자가 숨김' : d.active ? undefined : d.publishable ? '비공개' : '검사 실패로 비공개 보류' })
     const r = { ok: items.every((i) => i.ok || INFO_ONLY.includes(i.key)), items }
@@ -118,7 +119,8 @@ try {
     // 화면 대조만 남은 비공개 공고 = 대조 대상(detail-read.mjs SCREEN_CANDIDATES가 읽음)
     const screenWaitOnly = !d.publishable && !job.admin_hidden && r0.items.some((i) => i.key === 'screen' && i.detail === SCREEN_WAIT) &&
       publishDecision({ ...r0, items: r0.items.filter((i) => i.key !== 'screen') }, { active: job.active, admin_hidden: job.admin_hidden, hold: job.hold, application_deadline: job.application_deadline }).publishable
-    const inspect = { version: VERSION, hash, content_hash: job.content_hash, required_fields_enforced: requiredFieldsEnforced, publishable: d.publishable, ok: r.ok, checked_at: new Date().toISOString(), items: r.items, ...(screenWaitOnly ? { screen_wait: true } : {}) }
+    const inspect = { version: VERSION, hash, content_hash: job.content_hash, required_fields_enforced: requiredFieldsEnforced, publishable: d.publishable, ok: r.ok, checked_at: new Date().toISOString(), items: r.items, ...(screenWaitOnly ? { screen_wait: true } : {}),
+      ...(job.prev?.screen_after ? { screen_after: true } : {}) }   // 받는 곳이 공개한 공고 표시(공개 뒤 화면 감사 대상, screen-collect SCREEN_AFTER_PUBLISH) — 다시 검사해도 이어 간다
     // 고용주·legacy 공고는 검사 대기 표지(inspect_hold)가 범위 조건이라, 아직 공개 못 한 동안(화면 대조 대기 포함) 유지해야 다음 단계(화면 대조·재검사)에 닿는다.
     // 공개되거나 관리자가 숨기면 제거(소유자가 직접 내린 공고는 hold가 없어 애초에 범위 밖).
     const keepHold = ['employer', 'legacy'].includes(job.origin) && !d.active && !job.admin_hidden

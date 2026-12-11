@@ -159,4 +159,20 @@ assert(linkPoint('https://www.google.com/maps/search/?api=1&query=21.1,106.2')?.
   const view = src.slice(src.indexOf('const BENEFIT_VIEW = {'), src.indexOf('} as const', src.indexOf('const BENEFIT_VIEW = {')))
   for (const k of BENEFIT_ORDER) assert(new RegExp('\\b' + k + ':').test(view), `BENEFIT_VIEW에 ${k} 아이콘이 없음`)
 }
+// 보이는 전화번호(Lee 2026-12-08 화면 비노출, 2026-12-11 공개 뒤 화면 감사의 자동 내림 사유): 번호는 버튼 링크 안에만 — 화면 글자·말풍선에 보이면 확정 오류
+{
+  const { shownPhone, SHOWN_PHONE_RE } = await import('./screenAudit')
+  const { PHONE_RE } = await import('./jobDetailSections')
+  assert(SHOWN_PHONE_RE.source === PHONE_RE.source && SHOWN_PHONE_RE.flags === PHONE_RE.flags, '검사기의 전화번호 모양은 화면을 만드는 쪽(상세 칸에서 번호를 지우는 식)과 같아야 함')
+  assert(shownPhone('Liên hệ: 0912 345 678 (Ms Hoa)') === '•••• ••• 678', '보이는 번호는 뒤 3자리만 남기고 가린다: ' + shownPhone('Liên hệ: 0912 345 678 (Ms Hoa)'))
+  assert(shownPhone('Gọi +84 912.345.678') === '+•• •••.•••.678', '+84 모양: ' + shownPhone('Gọi +84 912.345.678'))
+  assert(shownPhone('Lương 10.000.000 - 15.000.000đ/tháng, 0 đồng phí') === null, '급여 금액은 전화번호가 아님')
+  assert(shownPhone('Mã tin 0012345678') === null, '0 다음이 0이면 전화번호가 아님')
+  assert(shownPhone('Gọi ngay') === null && shownPhone('') === null, '번호 없음')
+  const view: ScreenView = { device: 'PC', title: job.title!, company: null, mapLinks: [], pins: [], tel: ['0912345678'], zalo: [], benefits: [] }
+  const hit = screenAudit(job, [{ ...view, phoneShown: shownPhone('LH 0912 345 678') }]).filter((f) => f.key === 'phone_visible')
+  assert(hit.length === 1 && hit[0]!.sure && !/0912|345/.test(hit[0]!.detail), '화면에 번호가 보이면 확정 오류, 기록에는 가린 글자만: ' + JSON.stringify(hit))
+  assert(!screenAudit(job, [{ ...view, phoneShown: null }]).some((f) => f.key === 'phone_visible'), '번호가 버튼 링크 안에만 있으면 오류 아님')
+  assert(!screenAudit(job, [view]).some((f) => f.key === 'phone_visible'), '보이는 글자를 읽지 않은 대조(목록 등)는 판정하지 않음')
+}
 console.log('screenAudit.test.ts: 통과')

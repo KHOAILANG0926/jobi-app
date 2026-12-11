@@ -158,4 +158,39 @@ assert.ok(/job-ocr-check\.yml/.test(readFileSync(new URL('../../supabase/migrati
   assert.ok(/if \(job\.test_job\) return null/.test(df.slice(df.indexOf('async function readWorkDaysOnce'), df.indexOf('async function readWorkDaysOnce') + 400)), 'detail-fill: 시험 공고는 근무일 AI를 부르지 않음')
   console.log('fill-scope: 시험 공고 분리 시험 통과(명확 2건 제외·실제 1건·식별 불명 5건 그대로)')
 }
+// ── 공개 뒤 화면 감사(#1503 5-2, 대표 2026-12-11): 받는 곳이 공개한 공고(검사 기록 screen_after)만 공개 상태로 화면 대조 대상이 되고, 대조 기록이 생기면 검사표가 한 번 다시 본다.
+{
+  const { SCREEN_CANDIDATES } = await import('../ops/screen-collect.mjs')
+  const { AUTO_CUTOFF } = await import('../ops/auto-cutoff.mjs')
+  const db = new PGlite()
+  await db.exec(`create table public.local_jobs(id bigint primary key, origin text default 'crawler', description text, source_text text, ocr_check jsonb, active boolean default true,
+      admin_hidden boolean default false, created_at timestamptz, source_url text);
+    create function public.job_inspect_content_hash(j public.local_jobs) returns text language sql stable as $$ select md5(coalesce(j.description,'') || coalesce(j.source_text,'')) $$;`)
+  const V = 'inspect-v1:abc12345'
+  const T0 = '2026-12-11T01:00:00.000Z', T1 = '2026-12-11T01:05:00.000Z'
+  const put = (id, o = {}, check = {}) => db.query(`insert into public.local_jobs(id, origin, description, active, admin_hidden, created_at, ocr_check)
+    values ($1, $2, $7, $3, $4, $5::timestamptz + interval '1 day', $6::jsonb)`, [id, o.origin ?? 'crawler', o.active ?? true, o.admin_hidden ?? false, AUTO_CUTOFF, JSON.stringify(check), 'd' + id])
+  const hashOf = async (id) => (await db.query(`select public.job_inspect_content_hash(j) h from public.local_jobs j where id = $1`, [id])).rows[0].h
+  const setCheck = async (id, make) => db.query(`update public.local_jobs set ocr_check = $2::jsonb where id = $1`, [id, JSON.stringify(make(await hashOf(id)))])
+  const inspect = (h, o = {}) => ({ version: V, content_hash: h, ok: true, checked_at: T0, ...o })
+  await put(1); await setCheck(1, (h) => ({ inspect: inspect(h, { version: 'intake-v1', screen_after: true }) }))                       // 받는 곳이 방금 공개
+  await put(2); await setCheck(2, (h) => ({ inspect: inspect(h) }))                                                                      // 예전 경로로 공개된 공고(표시 없음)
+  await put(3); await setCheck(3, (h) => ({ inspect: inspect(h, { screen_after: true }), screen_audit: { content_hash: h, ok: true, checked_at: T0 } }))   // 이미 감사함
+  await put(4, { admin_hidden: true }); await setCheck(4, (h) => ({ inspect: inspect(h, { screen_after: true }) }))                      // 관리자가 숨김
+  await put(5, { origin: 'employer' }); await setCheck(5, (h) => ({ inspect: inspect(h, { screen_after: true }) }))                      // 수집 공고가 아님
+  await put(6, { active: false }); await setCheck(6, (h) => ({ inspect: inspect(h, { screen_wait: true }) }))                            // 기존: 화면 대조만 남은 비공개 공고
+  await put(7); await setCheck(7, (h) => ({ inspect: inspect(h, { screen_after: true }), screen_audit: { content_hash: 'old', ok: true, checked_at: T0 } }))   // 감사 뒤 내용이 바뀜
+  const ids = async (cond) => (await db.query(`select id from public.local_jobs j where ${cond} order by id`)).rows.map((r) => Number(r.id))
+  assert.deepEqual(await ids(SCREEN_CANDIDATES), [1, 6, 7], '공개 뒤 감사 = 표시 있는 공개 수집 공고 중 지금 내용의 대조 기록이 없는 것(+ 기존 비공개 대기)')
+  // 검사표가 다시 볼 공고: 감사 기록이 검사보다 새로운 표시 공고만 정리 안 됨
+  await db.exec(`update public.local_jobs j set ocr_check = jsonb_set(ocr_check, '{inspect,version}', '"${V}"') where id = 1`)
+  assert.deepEqual(await ids(`not ${settledSql(V)} and j.active`), [], '감사 전에는 공개 공고 모두 정리됨(매 실행 다시 보지 않음)')
+  await setCheck(1, (h) => ({ inspect: inspect(h, { screen_after: true }), screen_audit: { content_hash: h, ok: false, checked_at: T1, findings: [{ key: 'phone_visible', sure: true }] } }))
+  await setCheck(2, (h) => ({ inspect: inspect(h), screen_audit: { content_hash: h, ok: false, checked_at: T1 } }))
+  assert.deepEqual(await ids(`not ${settledSql(V)} and j.active`), [1], '감사 기록이 새로 생긴 표시 공고만 다시 검사(표시 없는 예전 경로 공고는 그대로)')
+  await setCheck(1, (h) => ({ inspect: inspect(h, { screen_after: true, checked_at: '2026-12-11T01:06:00.000Z' }), screen_audit: { content_hash: h, ok: true, checked_at: T1 } }))
+  assert.deepEqual(await ids(`not ${settledSql(V)} and j.active`), [], '감사 뒤 다시 검사했으면 정리됨')
+  await db.close()
+  console.log('fill-scope: 공개 뒤 화면 감사 대상·재검사 범위 시험 통과')
+}
 console.log('fill-scope: 시험 통과')

@@ -268,10 +268,12 @@ export const SCREEN_WAIT = '화면 대조 대기'
 export const REVIEW_ONLY = ['hours_review', 'card']
 /** 표시만 하는 항목: 공개도 연속 통과도 막지 않는다(사진은 등록·공개와 별개, Lee 2026-11-05·11-07). */
 export const INFO_ONLY = ['photo', 'still_missing']
+/** 공개 뒤 화면 감사가 공개 중인 공고를 자동으로 내리는 확정 오류(대표 2026-12-11, #1503 5-2): 전화번호 노출(phone_visible)·상세 화면이 뜨지 않음(open). 그 밖의 화면 오류는 알리기만 한다. */
+export const SCREEN_TAKEDOWN = ['phone_visible', 'open']
 
 export function publishDecision(
   r: InspectResult,
-  j: { active?: boolean | null; admin_hidden?: boolean | null; hold?: boolean | null; application_deadline?: string | Date | null },
+  j: { active?: boolean | null; admin_hidden?: boolean | null; hold?: boolean | null; application_deadline?: string | Date | null; takedown?: boolean | null },
   // 1-B(F2): 기본 '오늘'은 베트남 날짜 — UTC 날짜로 보면 베트남 새벽에 마감 당일이 하루 일찍 닫힌다.
   // 검사기 독립성(R2 #753): 만드는 쪽 모듈(jobDetailView.todayVn)을 import하지 않고 같은 기준을 여기서 직접 계산한다 — 일치는 jobCriteria.test.ts가 지킨다.
   today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()),
@@ -281,7 +283,9 @@ export function publishDecision(
   // 검사 통과 못 하면 비공개 공고는 계속 비공개(hold로 남아 통과하면 되살아남). 이미 공개 중인 공고는 재검사 실패만으로 내리지 않고 그대로 두며
   // 오류는 검사표 기록(publishable=false)·기존 알림으로만 알린다(Lee 2026-11-27 #728 방향 4 — 2026-11-01 '공개 중이어도 내린다'를 대체).
   // 마감·관리자 숨김·R4·R7·R8 등 필수 공개 차단은 DB 트리거와 OCR 내림이 따로 강제하므로 여기서 바꾸지 않는다.
-  if (!publishable) return { publishable, active: !!j.active }
+  // 예외 하나(대표 2026-12-11): 공개 뒤 화면 감사가 전화번호 노출·상세 화면 안 뜸을 확정했으면(takedown — 부르는 쪽이 SCREEN_TAKEDOWN으로 판정) 공개 중이어도 내린다.
+  // 내린 공고는 검사 실패 보류로 남아 원인이 고쳐진 뒤 화면 대조를 통과하면 다시 공개된다.
+  if (!publishable) return { publishable, active: !!j.active && !j.takedown }
   if (j.active) return { publishable, active: true }
   const deadline = j.application_deadline instanceof Date ? j.application_deadline.toISOString() : j.application_deadline
   const open = !deadline || String(deadline).slice(0, 10) >= today
