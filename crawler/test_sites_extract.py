@@ -188,6 +188,7 @@ assert _mp.body_contact(_rec2) == "0848818867", _mp.body_contact(_rec2)
 import ingest_gateway as _g
 import intake_send as _s
 _before, _key = _g.INTAKE_CHANNELS, _os.environ.pop("INTAKE_RECEIVE_KEY", None)
+_before_sources = _g.INTAKE_SOURCES
 _handed, _orig_send = [], _s.send
 _s.send = lambda job, **kw: (_handed.append(job), {"kind": "done"})[1]
 _market = lambda company: x.market_record({"source": "muaban", "source_id": "71", "source_url": "https://muaban.net/x-id71", "title": "NV kho", "company": company,  # noqa: E731
@@ -214,7 +215,18 @@ try:
     x.COLLECTED.clear()
     x.report(3, _market("A"), set())
     assert len(x.COLLECTED) == 1 and len(_handed) == 2, "전환 안 한 수집원: 옛 저장 준비 목록으로만"
+    # Chợ Tốt·일반 채용 사이트도 같은 한 곳(report)에서 넘어간다 — 수집원마다 따로 전환된다(일반 사이트는 수집원 이름 앞머리 'site').
+    _other = lambda source: {**_market("A"), "source": source, "source_url": f"https://example.vn/{source}/viec-71"}  # noqa: E731
+    x.COLLECTED.clear()
+    _g.INTAKE_CHANNELS = frozenset({"crawler_chotot"})
+    x.report(1, _other("chotot"), set()); x.report(5, _other("site5"), set())
+    assert [j["source"] for j in _handed[2:]] == ["chotot"] and len(x.COLLECTED) == 1, "Chợ Tốt만 전환: 일반 사이트는 옛 저장 준비 목록"
+    _g.INTAKE_CHANNELS, _g.INTAKE_SOURCES = frozenset(), ("site",)
+    x.COLLECTED.clear()
+    x.report(5, _other("site5"), set()); x.report(1, _other("chotot"), set()); x.report(3, _market("A"), set())
+    assert [j["source"] for j in _handed[3:]] == ["site5"] and len(x.COLLECTED) == 2, "일반 사이트만 전환: Chợ Tốt·Muaban은 그대로"
 finally:
+    _g.INTAKE_SOURCES = _before_sources
     _s.send, _g.INTAKE_CHANNELS, x.HAND_OFF = _orig_send, _before, False
     x.COLLECTED.clear(); x.HANDED.clear()
     _os.environ.pop("INTAKE_RECEIVE_KEY", None)

@@ -36,12 +36,18 @@ def channel_for(source: object) -> str:
 
 
 # 수집원 전환 스위치(#1503 7-1): 받는 곳(api/intake.js)과 이 입구가 같은 파일 하나를 읽는다 — 한 수집원의 새 공고는 둘 중 한쪽만 처리한다.
-INTAKE_CHANNELS = frozenset(json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))["intake_channels"])
+_SWITCH = json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))
+INTAKE_CHANNELS = frozenset(_SWITCH["intake_channels"])
+# 자기 경로 이름이 없는 수집원(crawler_other로 묶이는 일반 사이트 site1…·vieclam24h)은 수집원 이름 앞머리로 따로 전환한다.
+INTAKE_SOURCES = tuple(_SWITCH.get("intake_sources", []))
 
 
 def uses_intake(source: object) -> bool:
     """이 수집원의 새 공고를 받는 곳이 처리하는가(그렇다면 이 입구는 처리하지 않는다)."""
-    return channel_for(source) in INTAKE_CHANNELS
+    text = str(source or "").lower()
+    if text.startswith("korea"):  # 한국 일자리는 베트남 공고 흐름(local_jobs·받는 곳)에 섞지 않는다(「한국 일자리 모듈 분리 규칙」) — 이름에 facebook이 들어 있어도 전환 대상이 아니다
+        return False
+    return channel_for(source) in INTAKE_CHANNELS or text.startswith(INTAKE_SOURCES or ("\0",))
 
 
 class SwitchedToIntake(RuntimeError):
