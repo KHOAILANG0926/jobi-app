@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -16,6 +17,7 @@ import { ensureJobFields } from '../lib/jobUtils'
 import { rowToJob } from '../lib/jobRows'
 import { supabase } from '../lib/supabase'
 import { fetchJobsData } from '../lib/fetchJobsData'
+import { applySilentRefresh, startJobsPolling } from '../lib/jobsRefresh'
 import { filterOpenJobs } from '../lib/jobDetailView'
 import { useTodayVn } from '../lib/todayVnStore'
 import type { Job } from '../types/job'
@@ -43,12 +45,16 @@ interface JobsProviderProps {
    *  실행하지 않기 위함). SSR 경로가 아니면 항상 undefined. */
   initialJobs?: Job[]
   initialJobsError?: boolean
+  /** true면 화면이 보이는 동안 60초마다 목록을 조용히 다시 받는다(#1503 6단계 — 앱만 켠다). */
+  autoRefresh?: boolean
 }
 
-export function JobsProvider({ children, initialJobs, initialJobsError }: JobsProviderProps) {
+export function JobsProvider({ children, initialJobs, initialJobsError, autoRefresh }: JobsProviderProps) {
   const hasInitialJobs = initialJobs !== undefined
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? [])
   const [acceptanceJobs, setAcceptanceJobs] = useState<Job[]>([])
+  const jobsRef = useRef(jobs)
+  jobsRef.current = jobs
   const [loading, setLoading] = useState(!hasInitialJobs)
   const [jobsError, setJobsError] = useState(initialJobsError ?? false)
 
@@ -65,6 +71,24 @@ export function JobsProvider({ children, initialJobs, initialJobsError }: JobsPr
     fetchJobs()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchJobs])
+
+  useEffect(() => {
+    if (!autoRefresh) return
+    let active = true
+    // 조용한 다시 받기: 로딩 표시를 켜지 않고, 실패하면 보이던 목록을 그대로 둔다.
+    const silent = async () => {
+      const result = await fetchJobsData(supabase)
+      if (!active) return
+      const next = applySilentRefresh({ jobs: jobsRef.current, jobsError: false }, result)
+      if (next.jobs !== jobsRef.current) setJobs(next.jobs)
+      if (!result.jobsError) setJobsError(false)
+    }
+    const stop = startJobsPolling(() => { void silent() }, {
+      isVisible: () => document.visibilityState === 'visible',
+      onVisibleChange: (cb) => { document.addEventListener('visibilitychange', cb); return () => document.removeEventListener('visibilitychange', cb) },
+    })
+    return () => { active = false; stop() }
+  }, [autoRefresh])
 
   useEffect(() => {
     // The five reviewed records exist only in an explicitly opened Preview/dev

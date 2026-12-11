@@ -249,8 +249,8 @@ export default async function handler(req, res) {
   res.statusCode = notFound ? 404 : 200
   res.setHeader('Content-Type', 'text/html; charset=utf-8')
   // 크롤러가 반복 요청하는 URL이므로 짧게라도 캐시해 매 요청마다 DB
-  // 전체를 다시 훑지 않게 한다 — 크롤링 갱신은 "몇 분 내 반영"이면 충분
-  // (초 단위 실시간 반영이 요구사항이 아니었음). stale-while-revalidate로
+  // 전체를 다시 훑지 않게 한다 — 공고 1건 3분 안 공개(#1503)를 위해 최대 30초.
+  // stale-while-revalidate로
   // 캐시 만료 직후에도 옛 응답을 즉시 내려주고 백그라운드에서 새로 받는다.
   // 없는 공고(404)는 캐시하지 않는다 — 이유는 _lib/ssr-cache.mjs.
   res.setHeader('Cache-Control', ssrCacheControl(notFound))
