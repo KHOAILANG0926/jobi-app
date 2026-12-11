@@ -182,3 +182,42 @@ assert x.apply_revealed("Liên hệ: 084 881 **** gấp", "0848.818.867") == "Li
 assert x.apply_revealed("본문만\n", "0848.818.867") == "본문만\nLiên hệ: 0848.818.867" and x.apply_revealed("본문", "") == "본문"
 _rec2 = _mp.normalize_muaban({"id": "2", "title": "t", "body": x.apply_revealed("Tuyển gấp kho", "0848.818.867")})
 assert _mp.body_contact(_rec2) == "0848818867", _mp.body_contact(_rec2)
+
+# 받는 곳 넘기기(#1503 7-2): 정기 운영 모드 + 전환한 수집원 + 받기 전용 열쇠일 때만 받는 곳으로 보내고 옛 저장 준비 목록에는 넣지 않는다(한쪽만).
+# 회사 이름 칸은 판독하지 않고 그대로 넘긴다 — 사이트 칸이 비었으면 '원문에서 읽으라'는 표시(_company_from_text)를 함께 보내 받는 곳(AI 판독)이 읽게 한다.
+import ingest_gateway as _g
+import intake_send as _s
+_before, _key = _g.INTAKE_CHANNELS, _os.environ.pop("INTAKE_RECEIVE_KEY", None)
+_handed, _orig_send = [], _s.send
+_s.send = lambda job, **kw: (_handed.append(job), {"kind": "done"})[1]
+_market = lambda company: x.market_record({"source": "muaban", "source_id": "71", "source_url": "https://muaban.net/x-id71", "title": "NV kho", "company": company,  # noqa: E731
+                                           "body": "Tuyển NV kho. LH 0912345678", "address": "Bắc Ninh", "salary_text": ""})
+try:
+    _g.INTAKE_CHANNELS = frozenset({"crawler_muaban"})
+    _os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
+    x.COLLECTED.clear(); x.HANDED.clear()
+    x.HAND_OFF = False
+    x.report(3, _market("A"), set())
+    assert len(x.COLLECTED) == 1 and _handed == [], "추출 시험·단건 실행은 받는 곳으로 보내지 않는다"
+    x.COLLECTED.clear(); x.HAND_OFF = True
+    x.report(3, _market("A"), set())
+    assert x.COLLECTED == [] and len(_handed) == 1 and x.HANDED == ["done"], "전환한 수집원: 받는 곳으로만"
+    assert _handed[0]["company"] == "A" and "_company_from_text" not in _handed[0] and _handed[0]["title"] == "NV kho"
+    assert _handed[0].get("category") and _handed[0]["origin"] == "crawler" and _handed[0]["admin_hidden"] is False, "업종 분류는 옛 저장 단계와 같은 함수로 붙여 보낸다"
+    x.report(3, _market(""), set())
+    assert _handed[1]["company"] == "" and _handed[1]["_company_from_text"] is True, "회사 칸이 비면 원문에서 읽으라는 표시를 그대로 넘긴다(수집기가 이름을 지어내지 않음)"
+    _os.environ.pop("INTAKE_RECEIVE_KEY")
+    x.report(3, _market("A"), set())
+    assert len(x.COLLECTED) == 1 and len(_handed) == 2, "열쇠 없는 실행: 받는 곳으로 보내지 않는다"
+    _os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
+    _g.INTAKE_CHANNELS = frozenset()
+    x.COLLECTED.clear()
+    x.report(3, _market("A"), set())
+    assert len(x.COLLECTED) == 1 and len(_handed) == 2, "전환 안 한 수집원: 옛 저장 준비 목록으로만"
+finally:
+    _s.send, _g.INTAKE_CHANNELS, x.HAND_OFF = _orig_send, _before, False
+    x.COLLECTED.clear(); x.HANDED.clear()
+    _os.environ.pop("INTAKE_RECEIVE_KEY", None)
+    if _key is not None:
+        _os.environ["INTAKE_RECEIVE_KEY"] = _key
+print("sites_extract: 받는 곳 넘기기(전환한 수집원만·한쪽만) 시험 통과")

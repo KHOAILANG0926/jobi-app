@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ingest_gateway as g  # noqa: E402
 import intake_send as s  # noqa: E402
-import sites_extract as x  # noqa: E402
 
 JOB = {"source": "muaban", "source_id": "71", "source_url": "https://muaban.net/x-id71", "title": "NV kho", "description": "Tuyển NV kho. LH 0912345678",
        "employer_phone": "0912345678", "_company_from_text": True, "_site_contacts": ["x"]}
@@ -66,29 +65,6 @@ def run():
         for f in os.listdir(spool):
             os.remove(os.path.join(spool, f))
 
-        # 수집기 연결(sites_extract.report): 정기 운영 모드 + 전환한 수집원 → 받는 곳으로만, 옛 저장 준비 목록에는 넣지 않는다(한쪽만)
-        rec = x.market_record({"source": "muaban", "source_id": "71", "source_url": "https://muaban.net/x-id71", "title": "NV kho", "company": "A",
-                               "body": "Tuyển NV kho. LH 0912345678", "address": "Bắc Ninh", "salary_text": ""})
-        handed = []
-        orig = s.send
-        s.send = lambda job, **kw: (handed.append(job), {"kind": "done"})[1]
-        try:
-            x.COLLECTED.clear(); x.HANDED.clear()
-            x.HAND_OFF = False
-            x.report(3, dict(rec), set())
-            assert len(x.COLLECTED) == 1 and handed == [], "추출 시험·단건 실행은 받는 곳으로 보내지 않는다"
-            x.COLLECTED.clear(); x.HAND_OFF = True
-            x.report(3, dict(rec), set())
-            assert x.COLLECTED == [] and len(handed) == 1 and x.HANDED == ["done"], "전환한 수집원: 받는 곳으로만"
-            assert handed[0]["source"] == "muaban" and handed[0]["title"] == "NV kho"
-            assert handed[0].get("category") and handed[0]["origin"] == "crawler" and handed[0]["admin_hidden"] is False, "업종 분류는 옛 저장 단계와 같은 함수로 붙여 보낸다"
-            g.INTAKE_CHANNELS = frozenset()
-            x.report(3, dict(rec), set())
-            assert len(x.COLLECTED) == 1 and len(handed) == 1, "전환 안 한 수집원: 옛 저장 준비 목록으로만"
-        finally:
-            s.send = orig
-            x.HAND_OFF = False
-            x.COLLECTED.clear(); x.HANDED.clear()
     finally:
         g.INTAKE_CHANNELS = before
         os.environ.pop("INTAKE_SPOOL_DIR", None)
