@@ -31,6 +31,7 @@ from job_posting_policy import evaluate_job_posting_policy, crawler_policy_error
 from job_criteria import has_contact, today_vn
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
+import intake_send  # 받는 곳으로 전환한 수집원의 새 공고 넘기기(#1503 7단계)
 import ingest_gateway
 from ingest_gateway import ingest_job
 from supabase import create_client
@@ -1283,6 +1284,7 @@ def parse_post(post: dict) -> dict:
 # description 본문을 정규화한 해시). ②는 추출 로직(제목/회사)이 바뀌어도
 # 같은 글이면 같은 값이라, 상태 파일이 없어져도 같은 글이 다시 들어가지 않는다.
 FACEBOOK_DESCRIPTION_PREFIX = "[source:facebook] "
+FACEBOOK_SOURCE = "facebook"  # 받는 곳에 넘길 때의 수집원 이름(전환 스위치의 crawler_facebook)
 
 
 def facebook_source_url(post_key: object) -> str | None:
@@ -1541,8 +1543,21 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
     ingest_gateway.retry_held_once(supabase)
     saved: list[dict] = []
     # 등록은 DB 입구 하나만(Lee 2026-10-29): 한 건씩 입구로 보내고, 규칙에 걸린 공고만 건너뛴다.
+    handed: dict[str, int] = {}
+    if new_jobs and intake_send.enabled(FACEBOOK_SOURCE):
+        print(f"  📨 받는 곳 다시 보내기: {intake_send.resend()}")  # 지난 실행에서 못 보낸 글 먼저
     for job in new_jobs:
         payload = to_db_payload(job)
+        if intake_send.enabled(FACEBOOK_SOURCE):
+            # 받는 곳으로 전환했으면(#1503 7단계) 새 공고는 받는 곳이 판정·보류·등록·공개까지 한다 — 옛 입구로는 보내지 않는다(한쪽만).
+            # 받는 곳은 수집원 이름이 있어야 받는다. 회사 이름을 원문에서 읽으라는 표시도 함께 넘긴다. 못 보낸 글은 쌓아 두고 다음 실행에 다시 보낸다.
+            out = intake_send.send({**payload, "source": FACEBOOK_SOURCE, **({"_company_from_text": True} if job.get("_company_from_text") else {})})
+            handed[out["kind"]] = handed.get(out["kind"], 0) + 1
+            if out["kind"] == intake_send.RETRYABLE:  # 닿지 못한 글은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
+                JOB_ERRORS.add(payload.get("title", ""), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
+            else:
+                JOB_ERRORS.ok()
+            continue
         try:
             job_id = ingest_job(supabase, payload)
         except Exception as one:  # noqa: BLE001
@@ -1560,6 +1575,8 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
         JOB_ERRORS.ok()
         saved.append({"id": job_id, "title": payload.get("title")})
     print(f"  ✅ 저장: {len(saved)}/{len(new_jobs)}개")
+    if handed:
+        print(f"  📨 받는 곳으로 넘김: {handed}")
     REJECTIONS.report()
     JOB_ERRORS.report()
 

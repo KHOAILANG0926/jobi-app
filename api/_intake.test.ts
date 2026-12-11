@@ -90,6 +90,7 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   // 옛 입구(crawler/ingest_gateway.py uses_intake)와 같은 파일·같은 경로 이름을 본다 — 파이썬 쪽 반대 동작은 crawler/test_ingest_gateway.py run_intake_switch
   const file = JSON.parse(readFileSync(new URL('../policy/intake-sources.json', import.meta.url), 'utf8')) as { intake_channels: string[] }
   assert(usesIntake('site3', [], ['site']) && usesIntake('Site12', [], ['site']) && !usesIntake('vieclam24h', [], ['site']) && !usesIntake('muaban', [], ['site']) && !usesIntake(null, [], ['site']) && !usesIntake('site3', ['crawler_muaban'], []), '자기 경로 이름이 없는 수집원은 이름 앞머리로 따로 전환')
+  assert(usesIntake('facebook', ['crawler_facebook'], []) && !usesIntake('korea_facebook', ['crawler_facebook'], ['korea']) && !usesIntake('Korea-FB', ['crawler_facebook', 'crawler_other'], ['korea']), '한국 일자리는 베트남 받는 곳이 받지 않는다(이름에 facebook이 있어도)')
   for (const source of ['muaban', 'facebook', 'topcv', 'chotot', 'vieclam24h']) assert(usesIntake(source) === file.intake_channels.includes(channelFor(source)), `스위치 파일 그대로: ${source}`)
 }
 

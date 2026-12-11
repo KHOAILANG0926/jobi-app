@@ -246,6 +246,7 @@ jobs:
           SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # 직업분류 AI 읽기(열쇠가 없으면 보류 — 키워드로 대신 확정하지 않음)
+          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(#1503 7단계) — 받는 곳으로 전환한 수집원의 새 공고만 넘긴다(전환 전에는 쓰이지 않음)
         run: |
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::GitHub Secrets에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }
           python crawler/crawl_topcv.py --save-details /tmp/v24/details.json --confirm-write
@@ -286,6 +287,7 @@ jobs:
           SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           PUBLISH_ONE: ${{ inputs.publish_one }}
+          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(#1503 7단계) — 전환한 뒤의 1건 일반 등록은 받는 곳으로(검증 저장은 보내지 않음)
         run: |
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::GitHub Secrets에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }
           if [ "$PUBLISH_ONE" = "true" ]; then

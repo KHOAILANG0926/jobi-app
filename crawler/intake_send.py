@@ -27,6 +27,11 @@ RESEND_PER_RUN = 20    # 실행 한 번에 다시 보내는 상한(수집 하루
 RETRYABLE = "retry"
 
 
+class NotDelivered(RuntimeError):
+    """받는 곳에 닿지 못한 글 — 저장 단계 수집기(Vieclam24h·Facebook)가 이 글을 처리 완료로 세지 않게 오류로 올린다(다음 실행에서 다시 만남).
+    쌓아 둔 사본도 다음 실행에 다시 보내지만, 저장 단계가 일회용 서버에서 돌면 그 사본은 남지 않으므로 수집기의 기존 '오류 글 다시 처리'가 기준이다."""
+
+
 def _key() -> str:
     return os.getenv("INTAKE_RECEIVE_KEY", "")
 

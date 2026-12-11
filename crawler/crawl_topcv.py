@@ -47,6 +47,7 @@ from job_quality import (
 )
 from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
+import intake_send  # noqa: E402 — 받는 곳으로 전환한 수집원의 새 공고 넘기기(#1503 7단계)
 import ingest_gateway  # noqa: E402 — 서버 주소 읽기(READ_SITE_ADDRESSES)는 시험이 바꿔 넣는다
 from ingest_gateway import ingest_job, refresh_job, retry_held_once, hold_job, REVIEW_STATUS, SITE_ORIGINS, canonical_source_url, existing_branch_key, match_existing_row  # noqa: F401 — 같은 공고 판정은 등록 입구 한 곳
 from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
@@ -2639,6 +2640,17 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
             insert_payload["active"] = False
             insert_payload["admin_hidden"] = True
             insert_payload["origin"] = "crawler"
+        # 이 수집기의 공고는 수집원 이름 칸이 없고 상세요강 앞 표시("[source:vieclam24h]")로 구분해 왔다 — 받는 곳에는 그 이름을 칸으로 보낸다.
+        site = insert_payload.get("source") or (re.match(r"\[source:([a-z0-9_]+)\]", str(insert_payload.get("description") or "")) or [None, None])[1]
+        if not verify_write and site and intake_send.enabled(site):
+            # 받는 곳으로 전환한 수집원(#1503 7단계): 새 공고는 받는 곳이 판정·보류·등록·공개까지 한다 — 옛 입구로는 보내지 않는다(한쪽만).
+            # 수집기가 읽은 근무지 줄은 옛 입구에 넘기던 모양 그대로 함께 보낸다. 못 보낸 글은 쌓아 두고 다음 저장 실행 첫머리에 다시 보낸다(intake_send.resend).
+            rows = _work_location_rpc_rows(resolved) if resolved else []
+            out = intake_send.send({**insert_payload, "source": site, **({"work_locations": rows} if rows else {})})
+            if out["kind"] == intake_send.RETRYABLE:
+                raise intake_send.NotDelivered(f"받는 곳에 닿지 못함({out.get('status')}) — 이 공고는 처리 완료가 아님")
+            print(f"    📨 받는 곳으로 넘김({out['kind']}/{out.get('status') or ''}): {job.get('title', '')[:60]!r}")
+            return {"action": f"handed_{out['kind']}", "id": (out.get("job_ids") or [None])[0]}
         try:
             # 등록은 DB 입구 하나만(Lee 2026-10-29). 입구는 판정 칸(origin·admin_hidden 등)을 받지 않는다.
             # 위치를 못 찾거나 지금 확인 못 한 공고는 버리지 않고 비공개 보류함에 원문·근무지 줄과 함께 보관한다(Lee 2026-11-09·11-25) —
@@ -2798,6 +2810,8 @@ def save_to_supabase(jobs: list[dict], source: str = "vieclam24h"):
     work_location_rows_total = 0
     with enable_writes():
         retry_held_once(supabase)  # 새 공고가 없어도 보류 공고는 다시 확인(Codex #619, 실행마다 한 번)
+        if intake_send.enabled(source):
+            print(f"  📨 받는 곳 다시 보내기: {intake_send.resend()}")  # 지난 실행에서 못 보낸 글 먼저
         for job in jobs:
             existing = match_existing_row(job, by_source_url, by_key)
             was_active_crawler = bool(
@@ -2820,6 +2834,7 @@ def save_to_supabase(jobs: list[dict], source: str = "vieclam24h"):
         f" / 🔻 재크롤 후 보류 전환: {demoted}개"
         f" / ❌ 실패: {counts['failed_existing_untouched'] + counts['failed_new_skipped']}개"
         f" / ❌ 오류: {counts.get('error', 0)}개"
+        + "".join(f" / 📨 {k}: {v}개" for k, v in counts.items() if k.startswith("handed_"))
     )
     REJECTIONS.report()
     JOB_ERRORS.report()

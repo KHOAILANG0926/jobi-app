@@ -1879,5 +1879,105 @@ class CorePrecheckBeforeLocation(unittest.TestCase):
         self.assertEqual(topcv.collect_tally(jobs), "유효 수집(연락처 있음) 1개 · 연락처 없음 2개(보류함 대상, 실적 제외) · 마감 지남 1개 · 품질 제외 1개 · 상세 실패 1개")
 
 
+class HandOffToIntake(unittest.TestCase):
+    """받는 곳으로 전환한 수집원(#1503 7단계): Vieclam24h·Facebook 저장 단계가 새 공고를 옛 입구가 아니라 받는 곳으로 넘긴다(한쪽만).
+    전환하지 않았으면 예전 그대로. 닿지 못한 글은 처리 완료로 세지 않는다. 실제 받는 곳 호출 없음(가짜 응답)."""
+
+    def setUp(self):
+        source_fields.JOB_ERRORS.reset()
+        self.sent: list[dict] = []
+        self.answer = {"kind": "done", "status": "registered", "job_ids": [77]}
+        self.old: list[str] = []
+
+        def send(job, **_k):
+            self.sent.append(job)
+            return dict(self.answer)
+
+        def old_ingest(sb, payload, **_k):
+            self.old.append(payload.get("title"))
+            return 1
+        self.patches = [
+            mock.patch.object(topcv.intake_send, "send", send),
+            mock.patch.object(topcv.intake_send, "resend", lambda *a, **k: {"sent": 0, "refused": 0, "left": 0}),
+            mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": "k" * 40}),
+            mock.patch.object(topcv, "supabase", object()),
+            mock.patch.object(topcv, "load_existing_lookup_maps", lambda source="vieclam24h": ({}, {})),
+            mock.patch.object(topcv, "retry_held_once", lambda sb: None),
+            mock.patch.object(topcv, "crawler_policy_errors", lambda job: []),
+            mock.patch.object(topcv, "ingest_job", old_ingest),
+            mock.patch.object(topcv, "_has_existing_work_locations", lambda job_id: True),
+            mock.patch.object(topcv, "_replace_job_work_locations", lambda job_id, rows: None),
+            mock.patch.object(fb, "supabase", object()),
+            mock.patch.object(fb, "missing_required", lambda job: []),
+            mock.patch.object(fb, "fetch_existing_facebook_rows", lambda: []),
+            mock.patch.object(fb, "filter_new_jobs", lambda jobs, rows: list(jobs)),
+            mock.patch.object(fb, "facebook_source_url", lambda key: f"https://www.facebook.com/groups/1/posts/{key}"),
+            mock.patch.object(fb.ingest_gateway, "retry_held_once", lambda sb: None),
+            mock.patch.object(fb, "ingest_job", old_ingest),
+        ]
+        for p in self.patches:
+            p.start()
+        self.switch = (topcv.ingest_gateway.INTAKE_CHANNELS, topcv.ingest_gateway.INTAKE_SOURCES)
+
+    def tearDown(self):
+        topcv.ingest_gateway.INTAKE_CHANNELS, topcv.ingest_gateway.INTAKE_SOURCES = self.switch
+        for p in self.patches:
+            p.stop()
+        source_fields.JOB_ERRORS.reset()
+
+    def _v24(self):
+        rows = [{"raw_address": "Lô A, KCN Quế Võ, Bắc Ninh", "normalized_address": "lo a, kcn que vo, bac ninh", "lat": None, "lng": None,
+                 "geocode_status": "failed", "geocode_source": None}]
+        return _v24_job(description="[source:vieclam24h] Mô tả", employer_phone="0912345678", _resolved_locations=rows, _secret="x")
+
+    def test_vieclam24h_new_job_goes_to_intake_only_when_switched(self):
+        g = topcv.ingest_gateway
+        g.INTAKE_CHANNELS, g.INTAKE_SOURCES = frozenset(), ("site",)  # 일반 사이트만 전환 — Vieclam24h는 옛 입구 그대로
+        topcv.save_to_supabase([self._v24()])
+        self.assertEqual((len(self.sent), self.old), (0, ["Nhân viên phục vụ"]))
+        g.INTAKE_SOURCES = ("vieclam24h",)
+        topcv.save_to_supabase([self._v24()])
+        self.assertEqual((len(self.sent), len(self.old)), (1, 1), "전환한 뒤에는 받는 곳으로만")
+        job = self.sent[0]
+        self.assertEqual(job["source"], "vieclam24h")
+        self.assertEqual([r["raw_address"] for r in job["work_locations"]], ["Lô A, KCN Quế Võ, Bắc Ninh"], "수집기가 읽은 근무지 줄을 함께")
+        self.assertFalse([k for k in job if k.startswith("_")], "밑줄 칸은 보내지 않는다")
+        self.assertFalse(source_fields.JOB_ERRORS.failed)
+
+    def test_vieclam24h_undelivered_is_not_counted_done(self):
+        g = topcv.ingest_gateway
+        g.INTAKE_SOURCES = ("vieclam24h",)
+        self.answer = {"kind": "retry", "status": "unreachable"}
+        topcv.save_to_supabase([self._v24()])
+        self.assertEqual((len(self.sent), self.old, len(source_fields.JOB_ERRORS.failed)), (1, [], 1), "닿지 못한 글은 오류로 남아 다음 실행에서 다시")
+
+    def test_vieclam24h_verify_write_never_goes_to_intake(self):
+        topcv.ingest_gateway.INTAKE_SOURCES = ("vieclam24h",)
+        class Reached(Exception):
+            pass
+
+        def old(sb, payload, **_k):
+            raise Reached()
+        with mock.patch.object(topcv, "ingest_job", old), topcv.enable_writes(), self.assertRaises(Reached):
+            topcv.upsert_job_record(_v24_job(description="[source:vieclam24h] x"), {}, {}, verify_write=True)
+        self.assertEqual(self.sent, [], "검증 저장(숨김)은 받는 곳으로 보내지 않고 예전 격리 경로 그대로")
+
+    def test_facebook_new_job_goes_to_intake_only_when_switched(self):
+        g = topcv.ingest_gateway
+        g.INTAKE_CHANNELS = frozenset()
+        job = {**_job("id:1"), "_company_from_text": True, "description": "[source:facebook] x", "source_text": "x"}
+        saved = fb.save_to_supabase([dict(job)])
+        self.assertEqual((len(self.sent), self.old, len(saved)), (0, ["Tuyển id:1"], 1))
+        g.INTAKE_CHANNELS = frozenset({"crawler_facebook"})
+        saved = fb.save_to_supabase([dict(job)])
+        self.assertEqual((len(self.sent), len(self.old), saved), (1, 1, []), "전환한 뒤에는 받는 곳으로만")
+        sent = self.sent[0]
+        self.assertEqual((sent["source"], sent["_company_from_text"], sent["source_url"]), ("facebook", True, "https://www.facebook.com/groups/1/posts/id:1"))
+        self.assertFalse(source_fields.JOB_ERRORS.failed)
+        self.answer = {"kind": "retry", "status": "http_503"}
+        fb.save_to_supabase([dict(job)])
+        self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:1"}, "닿지 못한 글은 '본 글'로 기록되지 않는다")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

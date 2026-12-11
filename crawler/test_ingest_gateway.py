@@ -1937,6 +1937,10 @@ def run_intake_switch():
             assert not g.uses_intake("site3") and not g.uses_intake("vieclam24h")
             g.INTAKE_SOURCES = ("site",)
             assert g.uses_intake("site3") and g.uses_intake("Site12") and not g.uses_intake("vieclam24h") and not g.uses_intake("muaban") and not g.uses_intake(None)
+            g.INTAKE_CHANNELS = frozenset({"crawler_facebook"})  # 한국 일자리는 이름에 facebook이 있어도 베트남 받는 곳 전환 대상이 아니다(한국 모듈 분리)
+            g.INTAKE_SOURCES = ("korea", "site")
+            assert g.uses_intake("facebook") and not g.uses_intake("korea_facebook") and not g.uses_intake("Korea-FB") and not g.uses_intake("korea_site")
+            g.INTAKE_CHANNELS = frozenset()
         finally:
             g.INTAKE_SOURCES = sources
     finally:
