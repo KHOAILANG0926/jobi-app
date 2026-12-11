@@ -1,3 +1,9 @@
+## 2026-12-11 — 크롤링 재구축 7-2(1차): 사이트 수집기가 글 1건마다 받는 곳으로 넘김 (Claude)
+- 요청(#1503 7-2): 수집기가 공고를 한 건 읽을 때마다 바로 넘김, 실패 시 로컬에 쌓았다 재전송(봇 회피 장치 유지).
+- 변경: 새 모듈 `crawler/intake_send.py`(받기 전용 열쇠 `INTAKE_RECEIVE_KEY`로 `/api/intake`에 1건 보내기 · 못 보낸 글은 상태 폴더 `intake-spool`에 이 PC만 읽는 파일로 쌓고 다음 실행 첫머리에 다시 보냄 · 받는 곳이 받지 않겠다고 한 글 400·409는 쌓지 않음). 사이트 수집기 `sites_extract.report`(Muaban·Chợ Tốt·일반 사이트가 모두 지나는 한 곳)가 정기 운영 모드 + 전환한 수집원 + 열쇠가 있을 때만 받는 곳으로 넘기고 옛 저장 준비 목록에는 넣지 않음(한쪽만). 업종 분류는 옛 저장 단계와 같은 `payload_save.prepare`로 붙여 보냄. 수집원 요청 간격·상한·이미 본 공고 기록은 그대로.
+- 검증: `crawler/test_intake_send.py`(켜짐 조건·보낸 묶음·쌓기 파일 권한·다시 보내기·실행당 상한·수집기 연결 한쪽만), 기존 수집기 시험, npm test 186개.
+- 남은 문제: 지금은 전환한 수집원 0곳이라 동작 변화 없음. 사이트 수집기를 정기 실행하는 곳(이 저장소 워크플로에는 없음)에 받기 전용 열쇠를 넣는 일은 전환 때 필요. Vieclam24h(`crawl_topcv`)·Facebook 수집기 연결은 그 수집원 전환 차례에 따로. 전환 전 옛 입구가 보류해 둔 줄은 옛 입구가 그대로 다시 확인.
+
 ## 2026-12-11 — 크롤링 재구축 7-1: 수집원 전환 스위치 (Claude)
 - 요청(#1503 7-1): 수집원 전환 스위치 1개 — 옛 처리·새 처리가 같은 스위치를 보고 한쪽만 돌게.
 - 변경: 스위치 파일 `policy/intake-sources.json`(`intake_channels`, 지금은 빈 목록 — 운영 동작 변화 없음). 받는 곳 `api/intake.js`는 전환한 수집원의 글만 저장 처리(그 밖은 409 `source_not_switched`, 저장 없는 시험 실행은 그대로), 옛 등록 입구 `crawler/ingest_gateway.py ingest_job`은 전환한 수집원의 새 공고를 처리하지 않음(`SwitchedToIntake`, DB 호출 0번·규칙 거부로 세지 않음). 경로 이름은 양쪽 기존 `channel_for`/`channelFor`.
@@ -53,9 +59,3 @@
 - 변경: `decision-approval-gate.mjs` — 정책 데이터 값 줄 추가·변경·삭제 = 대표 승인(note만 자동), 같은 열쇠 단순 재참조만 자동(코드: 기준 사본·지운/문맥 줄, 워크플로: 같은 단계 env 참조 줄 — 실행 명령 변경은 승인), 새 열쇠·단계/잡 확대·SERVICE_ROLE 승인. `auto-cutoff.mjs` — E2E 시험 스크립트 원문 주소 공고만 자동 처리 대상에서 뺌(상세 채우기는 포함, AI 안 부름).
 - 검증: decision-approval-gate ⑭ 23경우(대표 정정 반영)·fill-scope 시험 공고 8행(PGlite), 논리 되돌림 6가지 모두 시험 실패 확인.
 - 남은 문제: 대표 Approve(판정기·규칙 문서) 뒤 병합·운영 검사.
-
-## 2026-12-10 — 승인 구조 개선 후속: 봇 병합 뒤 지정 SQL 자동 실행이 시작되지 않던 결함 수정 (Claude)
-- 확인 [직접 확인]: 읽기 전용 운영 검증 PR #1493은 대표 Approve 0회로 자동 병합(09:05, 리뷰 0건)됐으나 ops-run-sql push 실행이 생기지 않음 — 봇(GITHUB_TOKEN) 병합은 push 워크플로를 띄우지 못함(migrations-apply·검사 5개를 봇이 명시 호출하는 것과 같은 원인).
-- 변경: 봇 병합기가 지정 SQL을 바꾼 PR 병합 뒤 `ops-run-sql`을 병합 커밋(sha)과 함께 호출(기존 후속 호출 블록, 실패는 dispatch-fail 기록). ops-run-sql은 sha 호출을 push와 같은 자동 실행으로 처리(형식·master 이력 확인 뒤 그 커밋의 새로·바뀐 파일만, 승인 대조 포함), `ops-sql-approval.mjs`는 RUN_SHA 사용.
-- 검증: post-merge-chain(지정 SQL 4경우 추가)·automerge-recovery·bot-required-checks·approval 시험·run-sql-plan.
-- 남은 문제: 병합 뒤 읽기 전용 SQL 1개로 대표 개입 0회 자동 실행 실증, 고치기 SQL 실증은 실제 수정 건 때.

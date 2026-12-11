@@ -21,7 +21,9 @@ import sys
 import time
 import urllib.parse
 
+import intake_send
 import marketplace_parse as mp
+import payload_save
 import sites_probe as sp
 import source_fields as sf
 import vieclamnhamay_probe as v
@@ -247,7 +249,12 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     rec = {**rec, "_site_contacts": sorted(set(rec.get("_site_contacts") or ()) | set(site))}
     job = mp.to_ingest_job(rec)
     route, why = mp.route_job(rec)
-    COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
+    if HAND_OFF and intake_send.enabled(job.get("source")):
+        # 받는 곳으로 전환한 수집원(#1503 7-2): 읽자마자 넘기고 옛 저장 준비 목록에는 넣지 않는다(한쪽만). 판정·보류·등록은 받는 곳이 한다. 못 보낸 글은 쌓아 두고 다음 실행에 다시.
+        # 업종 분류(classifier)는 옛 저장 단계(payload_save.prepare)와 같은 함수로 보내기 전에 붙인다 — 연락처·공고 정책·위치·공개 판정은 받는 곳과 DB가 한다.
+        HANDED.append(intake_send.send(payload_save.prepare(job)[0])["kind"])
+    else:
+        COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
     phones = sorted({v.tail3(p) for p in extract_phones(rec.get("body") or "") if p not in rec["_site_contacts"]})  # 공통 추출(가린 번호 000000 제외, 등록 판정과 같은 값)
     route = mp.route_job(rec)[0]
     employment = job.get("employment_type") or ""  # 사이트 칸이 직종(예: 'Bếp')이면 고용형태가 아님 — 등록 입구에 넘어가는 값만 표시
@@ -427,6 +434,8 @@ def selected(raw: str) -> list[int]:
 
 FETCHED = 0
 COLLECTED: list[dict] = []
+HAND_OFF = False  # 정기 운영 모드(seen)에서만 켠다 — 추출 시험·단건 payload·원문 대조 실행은 받는 곳으로 보내지 않는다
+HANDED: list[str] = []  # 받는 곳으로 넘긴 글의 결과 종류(done·refused·retry)
 
 
 def fresh(urls: list[str]) -> list[str]:
@@ -714,6 +723,12 @@ def main(raw: str = "") -> int:
     if raw.strip().startswith("seen"):  # 정기 운영 모드: 이미 본 공고 거르기 + 수집원 전체 합산 하루 상한(상태 파일)
         import seen_state
         os.environ.setdefault("CRAWL_SEEN_FILE", f"{seen_state.STATE_DIR}/sites/seen_hrefs.tsv")
+        global HAND_OFF
+        HAND_OFF = True
+        if os.environ.get("INTAKE_RECEIVE_KEY"):  # 지난 실행에서 받는 곳으로 못 보낸 글부터 다시 보낸다(수집원 사이트 요청 아님)
+            again = intake_send.resend()
+            if again["sent"] or again["refused"] or again["left"]:
+                print(f"== 받는 곳 다시 보내기: 보냄 {again['sent']} · 받지 않음 {again['refused']} · 남음 {again['left']}")
         raw = raw.strip()[4:]
         m = re.search(r"share=(\d+)", raw)  # 몫을 그 실행만 바꿈(시험용, 전체 상한 20은 그대로)
         share = int(m.group(1)) if m else SITES_SHARE
@@ -747,6 +762,8 @@ def main(raw: str = "") -> int:
         except Exception as exc:  # noqa: BLE001 — 한 곳이 실패해도 다음 곳 계속
             print(f"== {num}. {NAMES[num]} | 멈춤: {str(exc)[:160] or type(exc).__name__}")
         time.sleep(random.uniform(2, 4))
+    if HANDED:
+        print(f"== 받는 곳으로 넘김 {len(HANDED)}건(처리 끝 {HANDED.count('done')} · 받지 않음 {HANDED.count('refused')} · 못 보내 쌓아 둠 {HANDED.count('retry')})")
     out = os.environ.get("PAYLOAD_OUT", "")
     if out and COLLECTED:  # 여러 건 저장 준비(A안 save 잡이 받음): 등록 입구 값 + 1차 판정(ingest / hold_review 사유)
         with open(out, "w", encoding="utf-8") as f:
