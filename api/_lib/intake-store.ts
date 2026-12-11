@@ -1,9 +1,9 @@
 // 크롤링 받는 곳의 보관·보류·같은 공고 판정(작업 그룹 #1503 4단계) — 크롤러 입구(crawler/ingest_gateway.py)의 같은 부분을 그대로 옮긴 것이다.
 // 새 장치가 아니다: 같은 비공개 표(research_artifacts)의 같은 줄 이름·같은 모양으로 쓴다 — 보류함(location-hold)·수집 원본(crawl-source)을
 // 파이썬 입구와 이 모듈이 함께 읽고 쓸 수 있어야 수집원별 전환 동안 옛 길과 새 길이 같은 줄을 본다(같은 공고를 두 번 보류·등록하지 않게).
-// 파이썬과 결과가 같은지는 intakeStore.test.ts의 대조값(파이썬 함수 출력)으로 확인한다. DB는 좁은 통로(IntakeDb)로만 부른다.
+// 파이썬과 결과가 같은지는 api/_intake-store.test.ts의 대조값(파이썬 함수 출력)으로 확인한다. DB는 좁은 통로(IntakeDb)로만 부른다.
 import criteria from '../../policy/job-criteria.json' with { type: 'json' }
-import { LOCATION_UNFOUND_REASONS, saveBranches, type IntakeEngine, type IntakeJob, type Verdict } from './intakeEngine.ts'
+import { LOCATION_UNFOUND_REASONS, saveBranches, type IntakeEngine, type IntakeJob, type Verdict } from '../../src/lib/intakeEngine.ts'
 
 export const HOLD_KIND = 'location-hold'
 export const SOURCE_KIND = 'crawl-source'

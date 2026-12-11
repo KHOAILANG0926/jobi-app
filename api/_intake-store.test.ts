@@ -1,9 +1,9 @@
-// 받는 곳의 보관·보류·같은 공고 판정 시험. intakeStore.cases.json = 크롤러 입구(crawler/ingest_gateway.py·job_criteria.py·pin_guard.py)의 같은 함수에
+// 받는 곳의 보관·보류·같은 공고 판정 시험. _intake-store.cases.json = 크롤러 입구(crawler/ingest_gateway.py·job_criteria.py·pin_guard.py)의 같은 함수에
 // 같은 입력을 넣어 얻은 출력(대조값)이다 — 옛 길과 새 길이 같은 줄 이름·같은 판정을 내야 전환 동안 같은 공고를 두 번 보류·등록하지 않는다.
-import cases from './intakeStore.cases.json' with { type: 'json' }
-import { IntakeEngine, type IntakeDeps } from './intakeEngine.ts'
+import cases from './_intake-store.cases.json' with { type: 'json' }
+import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
 import { receiveJob, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordOverflow,
-  sameLocation, sourceOrigin, textHash, HOLD_KIND, SOURCE_KIND, StoreError, type ArtifactRow, type ExistingRow, type IntakeDb } from './intakeStore.ts'
+  sameLocation, sourceOrigin, textHash, HOLD_KIND, SOURCE_KIND, StoreError, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)

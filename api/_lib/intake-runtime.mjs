@@ -1,5 +1,5 @@
 // 크롤링 받는 곳 실행부(작업 그룹 #1503 4단계, 대표 2026-12-11 "3분 이내 앱 공개" — 실행 위치 Vercel).
-// 판정은 src/lib/intakeEngine.ts, 보관·보류·같은 공고 판정은 src/lib/intakeStore.ts가 한다. 이 파일은 그 둘에 실제 부품을 꽂기만 한다:
+// 판정은 src/lib/intakeEngine.ts, 보관·보류·같은 공고 판정은 api/_lib/intake-store.ts가 한다. 이 파일은 그 둘에 실제 부품을 꽂기만 한다:
 //  - AI 판독기 = 크롤러 입구가 노드를 따로 띄워 부르던 것과 같은 함수(scripts/ocr/read-*-ai.mjs)
 //  - 위치 확인 = 크롤러 입구가 /api/location-hook으로 부르던 것과 같은 함수(precheckLocation·readLocationOnly)를 같은 실행 안에서
 //  - 서버에는 따로 묶어 싣는다(dist/api-intake, vite.api.config.mjs --mode intake) — 위치 확인 서버 묶음(dist/api-lib)은 그대로 둔다
@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
-import { coreHoldReason, receiveJob, StoreError } from '../../src/lib/intakeStore.ts'
+import { coreHoldReason, receiveJob, StoreError } from './intake-store.ts'
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
 import { readOccupationByAi } from '../../scripts/ocr/read-occupation-ai.mjs'
@@ -79,7 +79,7 @@ export async function storeFacebookImages(db, job, { download = downloadImage, b
   return stored.length
 }
 
-// ── DB 통로(src/lib/intakeStore.ts IntakeDb) ───────────────────────────────────────────────────────
+// ── DB 통로(api/_lib/intake-store.ts IntakeDb) ───────────────────────────────────────────────────────
 // 기존 공고 조회 칸 — 크롤러 입구 _LOOKUP_COLUMNS와 같다. 글 한 건마다 조회하므로 수집원 전체 목록은 같은 공고 판정 칸만 읽고(본문 제외), 찾은 한 줄만 전체 칸을 읽는다.
 const MATCH_COLUMNS = 'id,title,company,location,source_url'
 const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,active,origin,admin_hidden,occupation_code`
