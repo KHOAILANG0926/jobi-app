@@ -369,6 +369,49 @@
       ]
     },
     {
+      "id": "P-INTAKE",
+      "title": "크롤링 받는 곳 — 글 하나씩 즉시 처리, 저장 전 판독·위치 확인, 저장 즉시 공개(R7은 공개 함수 한 곳으로만 좁힘), 앱 3분",
+      "doc": "CLAUDE.md",
+      "section": "크롤링 받는 곳·저장 즉시 공개",
+      "decisions": [
+        "Lee 2026-12-11"
+      ],
+      "code": [
+        "api/intake.js",
+        "api/_lib/intake-runtime.mjs",
+        "api/_lib/intake-store.ts",
+        "api/_lib/intake-finish.mjs",
+        "src/lib/intakeEngine.ts",
+        "supabase/migrations/20261211100000_job_intake_publish.sql"
+      ],
+      "tests": [
+        "api/_intake-finish.test.ts",
+        "api/_intake.test.ts",
+        "api/_intake-store.test.ts",
+        "src/lib/intakeEngine.test.ts",
+        "supabase/tests/job_intake_publish.concurrent.mjs",
+        "supabase/tests/job_intake_publish_production_check.sql",
+        "src/lib/screenAudit.test.ts",
+        "scripts/ocr/fill-scope.test.mjs",
+        "scripts/ops/intake-audit-e2e.mjs"
+      ],
+      "guarded": [
+        "api/_lib/intake-finish.mjs",
+        "api/_lib/intake-store.ts",
+        "src/lib/intakeEngine.ts"
+      ],
+      "status": "부분",
+      "issue": 1503,
+      "gap": "5-2(공개 뒤 화면 감사)까지 구현. 격리 DB 끝에서 끝까지(5-3)·앱 60초 다시 받기(6)·수집처별 전환(7)·예전 경로 삭제(8)는 미구현 — 받는 곳은 아직 실제 글을 받지 않는다(자동 수집 꺼짐)",
+      "keywords": [
+        "받는 곳",
+        "intake",
+        "저장 즉시 공개",
+        "job_intake_publish",
+        "3분"
+      ]
+    },
+    {
       "id": "P-SOURCE-ORDER",
       "title": "수집 소스 순서 Muaban → Chợ Tốt → Facebook → Vieclam24h → TopCV",
       "doc": "CLAUDE.md",

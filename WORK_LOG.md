@@ -1,3 +1,10 @@
+## 2026-12-11 — 크롤링 재구축 5단계: 받는 곳 저장 즉시 공개(5-1) + 공개 뒤 화면 감사·자동 비공개(5-2) + 연결 검증 (Claude)
+- 요청(대표 12-11, #1503): 저장하면서 공개 — 등록 뒤 보충(30분 주기)을 기다리지 않게. 5-1과 5-2의 연결·공개 안전성(전화번호 노출·상세 화면 오류를 실제로 탐지해 자동 비공개)을 검증하고 승인은 한 번만.
+- 변경(5-1): 저장 전 완성 `api/_lib/intake-finish.mjs`(등록 뒤 보충의 판정 함수 그대로), 저장 뒤 위치·중복 판정 → 검사표(화면 대조 제외) → 새 DB 함수 `job_intake_publish`(검사 기록+공개 요청, 기존 공개 트리거 그대로, R7은 이 함수로만 좁힘), 검사표 입력 식 `src/lib/jobInspectInput.ts` 한 곳.
+- 변경(5-2): 받는 곳이 공개한 공고(`screen_after`)만 공개 뒤 화면 감사(`screen-collect.mjs` SCREEN_AFTER_PUBLISH·`detail-read.mjs`), 자동 비공개는 전화번호 노출·상세 화면 안 뜸 둘뿐(`screenAudit.SCREEN_TAKEDOWN`·`auditTakedown` — 검사표 규칙 파일 `jobInspect.ts`와 다시 읽기 지문 파일은 master 그대로라 기존 공고 재판독·재검사 없음). 연결 검증에서 찾은 결함 수정: 사이트 첫 화면만 보고 '화면 안 뜸'을 기록해 조회 장애 때 여러 공고가 한꺼번에 내려갈 수 있던 판정 → 다른 공개 공고의 상세 화면이 열릴 때만 기록(`otherDetailOpens`), 아니면 기록 없이 실행 실패로 알림.
+- 검증: 격리 스택 연결 검증 `scripts/ops/intake-audit-e2e.mjs` 21/21(받는 곳 실제 부품으로 공개 → 운영과 같은 실행기·실제 브라우저로 감사 → 전화번호 노출 공고·상세 안 뜨는 공고만 자동 비공개·공개 조회에서 사라짐, 정상 공고·예전 경로 공고·조회 장애 때는 그대로, 기록·출력에 번호 숫자 없음), npm test 185개·tsc·build 통과. CI `isolated-stack-e2e`에 같은 단계 추가. 실제 위치 확인 경로·AI·서버 처리 시간은 미검증(5-3), 앱 상세(`/app/viec-lam`)는 감사 대상 아님, 내린 공고의 수정 뒤 재공개는 미실증.
+- 남은 문제: 대표 Approve(DB 함수·규정 문서·api·워크플로). 제목에 전화번호가 든 글은 공개 전 검사에서 걸리지 않고 공개 뒤 감사가 내림(제목의 번호를 지워 보여 줄지는 별도 표시 결정). 수집기 연결(7단계) 전이라 운영에 받는 곳 공고는 아직 없음.
+
 ## 2026-12-11 — 웹 `/viec-han-quoc*` 진입을 새 한국 사이트로 전환 (Claude)
 - 요청(대표 12-11): 앱은 새 사이트, 웹은 옛 한국 페이지로 갈리는 불일치 해소(옛 페이지는 버리기로 함).
 - 변경: `App.tsx` `/viec-han-quoc`·`/tim-viec`·`/:id` 경로 3개 → `/viec-han-quoc/*` 한 경로가 `KOREA_SITE_URL`로 이동(`ExternalRedirect`). 웹의 진입 링크 8곳은 모두 이 경로를 거치므로 한 번에 새 사이트로 감. 옛 한국 페이지 파일·한국 공고 데이터는 지우지 않음(삭제는 별도 결정).
@@ -55,17 +62,3 @@
 - 변경: 원복 SQL 3개에 확인 줄(근무일 null + 공개·직업분류·카테고리가 2026-12-10 공개 API 값과 같지 않으면 0 나누기 오류 → 전체 취소), `read-job-7579-origin.sql`(읽기 전용).
 - 검증: run-sql-plan 4개 통과, PGlite(실제 ingest_job 본문+write_guard)에서 3개 파일 실행 → work_days만 null·다른 칸 동일, 공개가 바뀌는 상황 흉내 → 오류·전체 취소.
 - 남은 문제: #7579 경로는 대표 ops-run-sql 실행 뒤 확인, 근무일 AI 정확성·자기 신호 방지 효과는 운영 실행으로 미검증(#1479).
-
-## 2026-12-10 — #1487 병합 뒤 결함 3건 수정: 근무일 AI 오판·결과 쓰기 자기 신호·AI 호출 기록 (Claude)
-- 요청(대표 12-10): 근무일 AI가 급여·우대 줄을 근무일로 넣음(#5595·#5931·#7444), 03:59:12 자기 재실행 신호, 직업분류 AI 호출·재사용 운영 기록.
-- 원인 [직접 확인]: ① 근무일 프롬프트가 급여·우대 조건을 근무일에서 빼라고 말하지 않음 ② 운영 실행 48468312700의 `alignSiblingCodes`→`ingest_job` 쓰기(03:59:12)가 `job:result_by_other` 신호 — 트리거가 application_name만 보는데 운영 연결에서 그 이름이 DB 세션에 닿지 않음 ③ 운영 로그에 시험 출력이 섞여 AI 횟수를 구분 못 함.
-- 변경: `read-workdays-ai.mjs` 프롬프트(급여·일당·우대·복지 등은 근무일 아님), `ocr-check-write.mjs` `asResultWriter`(트랜잭션 표지 `jobi.result_writer`)를 `occupation-fill`·`business-type` 결과 쓰기에 적용, migration 20261210120000(신호 함수가 표지도 봄), job-ocr-check 시험 출력 숨김, AI 호출/재사용 횟수 로그, 원복 SQL 3개(`scripts/ops/jobs/revert-workdays-*-20261210.sql`, 미실행).
-- 검증: tsc, read-workdays-ai·occupation-fill(⑨ 표지)·fill-scope·businessType·run-sql-plan 시험, PGlite job_signal_dispatch·occupation_publication·ocr_inspect_republish, 새 migration(setup→적용 2번→local→production_check), 옛 함수에 새 local 시험 → 실패 재현.
-- 남은 문제: 대표 Approve·병합 뒤 원복 SQL 3개 ops-run-sql 수동 실행, 운영 실행 로그로 신호·호출 수 확인.
-
-## 2026-12-10 — 공고 처리 구조·기존 4건 정상화 후속: 6개 항목 (Claude)
-- 요청(대표 12-10): PR #1486 이후 검증에서 나온 6개 — ① 보류 공고 반복 검사 ② 검사 대상 선별 ③ 직업분류 일관성 ④ 근무일 판독 누락 ⑤ 업종 반복 확인 ⑥ DB 신호 자기 호출.
-- 원인 [직접 확인]: ① `job-inspect.mjs` 건너뛰기 조건의 `!job.hold`(보류 공고 7건 매 실행 재기록) ② `settledSql`이 통과(ok)·공개를 요구해 ok=false로 저장된 공개 공고·비공개 공고가 매 실행 조회(공개 중이면 `publishDecision`이 내리지 않으므로 ok 무관) ③ #7543~#7545는 12-09 10:10 `occupation-fill`이 지점마다 AI를 따로 부름(로그 `호출 2번`×3, #1482 결과 공유는 15:37 병합) + 공유 키가 원문 전체 지문이라 #7545처럼 원문이 조금 다르면 공유 안 됨 ④ 근무일을 읽는 단계가 Facebook·저장 뒤 경로에 없었음(TopCV 크롤러만 읽음) ⑤ `business-type`은 대상 건수에 '이미 판정한 공고'를 세고 건너뜀(실제 반복 아님) + 오류로 끝난 판정도 영구 완료로 기록 ⑥ 신호 트리거가 occupation_code·category를 입력으로 봄(후처리가 쓴 값이 자기 호출).
-- 변경: `inspect-scope.mjs`(settledSql 공개 중=ok 무관, `canSkipRecord`)·`job-inspect.mjs`(정리 안 된 이유 로그), `occupation-fill.mjs`(제목|본문 묶음 공유·근거 구절 확인·`alignSiblingCodes` 갈린 형제 맞춤·AI 판독/재사용 횟수 로그), `read-workdays-ai.mjs`(근무일 AI 읽기 — 원문 전체 문맥·원문 글자 그대로만 인정, 규칙 없음)+`ingest_gateway.ai_work_days`(등록 전)+`detail-fill.mjs`(저장 뒤 같은 읽기로 빈칸 채움)+migration `20261210100000`(판정 칸 입구 work_days), `business-type.mjs`·`businessType.ts`(조회 단계 제외·일시 오류 최대 3번 재시도), migration `20261210110000`(신호 자기 호출 제거 + `last_source` 기록)·워크플로 `PGAPPNAME`·실행 첫 단계 신호 대기표 로그.
-- 검증: fill-scope·occupation-fill·businessType·jobDescriptionExtract 시험, PGlite 신호 시험(job_signal_dispatch, CI에 새로 연결), migration 시험(PGlite로 setup→적용 2번→local→production_check), tsc.
-- 남은 문제: 운영 반영 후 실제 실행 시간·건수 실측, #7543~#7545 맞춤은 병합 뒤 첫 실행에서 확인(기존 재처리 경로 = `occupation-fill` 맞춤 단계).

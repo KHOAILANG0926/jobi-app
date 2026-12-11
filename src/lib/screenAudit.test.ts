@@ -159,4 +159,41 @@ assert(linkPoint('https://www.google.com/maps/search/?api=1&query=21.1,106.2')?.
   const view = src.slice(src.indexOf('const BENEFIT_VIEW = {'), src.indexOf('} as const', src.indexOf('const BENEFIT_VIEW = {')))
   for (const k of BENEFIT_ORDER) assert(new RegExp('\\b' + k + ':').test(view), `BENEFIT_VIEW에 ${k} 아이콘이 없음`)
 }
+// 보이는 전화번호(Lee 2026-12-08 화면 비노출, 2026-12-11 공개 뒤 화면 감사의 자동 내림 사유): 번호는 버튼 링크 안에만 — 화면 글자·말풍선에 보이면 확정 오류
+{
+  const { shownPhone, SHOWN_PHONE_RE } = await import('./screenAudit')
+  const { PHONE_RE } = await import('./jobDetailSections')
+  assert(SHOWN_PHONE_RE.source === PHONE_RE.source && SHOWN_PHONE_RE.flags === PHONE_RE.flags, '검사기의 전화번호 모양은 화면을 만드는 쪽(상세 칸에서 번호를 지우는 식)과 같아야 함')
+  assert(shownPhone('Liên hệ: 0912 345 678 (Ms Hoa)') === '•••• ••• 678', '보이는 번호는 뒤 3자리만 남기고 가린다: ' + shownPhone('Liên hệ: 0912 345 678 (Ms Hoa)'))
+  assert(shownPhone('Gọi +84 912.345.678') === '+•• •••.•••.678', '+84 모양: ' + shownPhone('Gọi +84 912.345.678'))
+  assert(shownPhone('Lương 10.000.000 - 15.000.000đ/tháng, 0 đồng phí') === null, '급여 금액은 전화번호가 아님')
+  assert(shownPhone('Mã tin 0012345678') === null, '0 다음이 0이면 전화번호가 아님')
+  assert(shownPhone('Gọi ngay') === null && shownPhone('') === null, '번호 없음')
+  const view: ScreenView = { device: 'PC', title: job.title!, company: null, mapLinks: [], pins: [], tel: ['0912345678'], zalo: [], benefits: [] }
+  const hit = screenAudit(job, [{ ...view, phoneShown: shownPhone('LH 0912 345 678') }]).filter((f) => f.key === 'phone_visible')
+  assert(hit.length === 1 && hit[0]!.sure && !/0912|345/.test(hit[0]!.detail), '화면에 번호가 보이면 확정 오류, 기록에는 가린 글자만: ' + JSON.stringify(hit))
+  assert(!screenAudit(job, [{ ...view, phoneShown: null }]).some((f) => f.key === 'phone_visible'), '번호가 버튼 링크 안에만 있으면 오류 아님')
+  assert(!screenAudit(job, [view]).some((f) => f.key === 'phone_visible'), '보이는 글자를 읽지 않은 대조(목록 등)는 판정하지 않음')
+}
+// 공개 뒤 화면 감사 내림(대표 2026-12-11, #1503 5-2): 공개 중 공고는 재검사 실패만으로 내리지 않는 규정(11-27) 그대로이고,
+// 받는 곳이 공개한 공고(screen_after)의 지금 내용 감사가 전화번호 노출·상세 화면 안 뜸을 확정했을 때만 내린다.
+{
+  const { auditTakedown, SCREEN_TAKEDOWN } = await import('./screenAudit')
+  const { inspectJob, publishDecision } = await import('./jobInspect')
+  const base = { description: 'Công việc\nLắp ráp', pin: 'exact', category: 'x', occupation_code: '1', active: true }
+  const fail = publishDecision(inspectJob({ ...base, id: 60, screen: { state: 'fail', detail: '[PC] 상세 화면에 전화번호가 보임: •••• ••• 678' } }), { active: true })
+  const pass = publishDecision(inspectJob({ ...base, id: 61, screen: { state: 'ok' } }), { active: true })
+  assert(JSON.stringify(fail) === JSON.stringify({ publishable: false, active: true }), '화면 오류가 있어도 공개 판정 자체는 공개 중 공고를 그대로 둔다(검사표 규칙은 그대로)')
+  const audit = (key: string, sure = true, content_hash = 'h') => ({ content_hash, findings: [{ key, sure }] })
+  const mine = { active: true, screen_after: true, content_hash: 'h' }
+  for (const key of ['phone_visible', 'open']) assert(JSON.stringify(auditTakedown(fail, { ...mine, audit: audit(key) })) === JSON.stringify({ publishable: false, active: false }), `${key} 확정 → 내림`)
+  assert(auditTakedown(fail, { ...mine, audit: audit('salary') }).active === true, '그 밖의 확정 화면 오류는 내리지 않는다(알리기만)')
+  assert(auditTakedown(fail, { ...mine, audit: audit('phone_visible', false) }).active === true, '확정이 아닌 판정으로는 내리지 않는다')
+  assert(auditTakedown(fail, { ...mine, audit: audit('phone_visible', true, 'old') }).active === true, '내용이 바뀌기 전의 감사 기록으로는 내리지 않는다')
+  assert(auditTakedown(fail, { ...mine, screen_after: null, audit: audit('phone_visible') }).active === true, '예전 경로로 공개된 공고(표시 없음)는 내리지 않는다')
+  assert(auditTakedown(fail, { ...mine, audit: null }).active === true, '감사 기록이 없으면 내리지 않는다')
+  assert(auditTakedown(pass, { ...mine, audit: audit('phone_visible') }).active === true, '검사가 통과면 내리지 않는다(내림은 확정 오류가 있을 때만)')
+  assert(auditTakedown({ publishable: false, active: false }, { ...mine, active: false, audit: audit('phone_visible') }).active === false, '비공개 공고는 그대로 비공개')
+  assert(JSON.stringify([...SCREEN_TAKEDOWN].sort()) === JSON.stringify(['open', 'phone_visible']), '자동으로 내리는 경우는 두 가지뿐(대표 결정) — 늘리려면 대표 결정이 먼저')
+}
 console.log('screenAudit.test.ts: 통과')

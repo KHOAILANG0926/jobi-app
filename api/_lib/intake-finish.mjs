@@ -1,0 +1,124 @@
+// 받는 곳의 '저장 전 완성'과 '저장 뒤 검사·공개'(작업 그룹 #1503 5-1, 대표 2026-12-11 "저장 즉시 공개 허용 — 안전 트리거 유지").
+// 지금까지 등록 뒤 GitHub Actions(job-ocr-check)가 차례로 하던 일을 같은 부품으로 요청 안에서 한다 — 새 판정 규칙은 없다:
+//   포스터 글자(ai-reader) → 급여·근무시간(read-pay-time-ai, 쓰기 정책 salary-fill) → 상세요강(jobDescriptionBuild) → 칸·복리후생(aiClassifyGuard)
+//   → 포스터 대조(ocr-compare) → [저장] → 위치 원본 쓰기·중복 판정(위치 확인 서버와 같은 함수) → 검사표(jobInspect) → 공개 요청(DB 함수 job_intake_publish)
+// 공개 여부는 여기서 정하지 않는다: 검사표가 통과한 공고만 DB 함수에 요청하고, DB의 기존 공개 트리거(게이트·R4·R7·R8·직업분류·중복 보류)가 그대로 막는다.
+// 여기서 못 끝낸 공고(AI를 못 부름·검사 실패·읽은 뒤 바뀜)는 비공개로 저장된 채 기존 처리(job-ocr-check)가 이어받는다 — 공개를 서두르려고 검사를 건너뛰지 않는다.
+// 이 파일은 DB·AI를 직접 부르지 않는다(부품은 intake-runtime.mjs가 꽂는다 — 시험은 가짜 부품으로).
+import { createHash } from 'node:crypto'
+import { compareWithOcr } from '../../scripts/ocr/ocr-compare.mjs'
+import { planSalaryAmounts, planSalaryFill } from '../../scripts/ocr/salary-fill.mjs'
+import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
+import { keepSourceTag } from '../../src/lib/sourceTag.ts'
+import { appliedFlags, buildPrompt, guardAiResult, lineKey } from '../../src/lib/aiClassifyGuard.ts'
+import { INFO_ONLY, inspectJob, publishDecision } from '../../src/lib/jobInspect.ts'
+import { inspectInput } from '../../src/lib/jobInspectInput.ts'
+
+const str = (v) => (v == null ? '' : String(v))
+const blank = (v) => str(v).trim() === ''
+// 포스터 대조 기록의 판독자·대조 판 이름 — 등록 뒤 대조(scripts/ocr/ocr-check.mjs)가 쓰는 값과 같아야 그 단계가 '이미 대조함'으로 본다.
+export const OCR_READER = 'ai-v1'
+export const OCR_COMPARE_VERSION = 'source-aware-v3'
+// 검사 기록의 판 이름. 검사표 실행기의 판(inspect-v1:…)과 달라서, 그 실행기가 다음 실행에 같은 공고를 한 번 다시 검사해 자기 판으로 기록한다(화면 대조 포함 — 공개는 유지).
+export const INSPECT_VERSION = 'intake-v1'
+
+/** 저장 전 완성: 지점 공고 하나(branch)의 급여·근무시간·상세요강·복리후생 칸을 채우고, 저장 뒤 쓸 기록(branch._finish)을 만든다.
+ *  하나라도 지금 못 하면(AI·사진 읽기 실패) 칸을 바꾸지 않고 사유만 남긴다(branch._finish_failed) — 등록은 그대로 하고 공개만 기존 처리에 넘긴다.
+ *  parts: readImage(url) → 글자 | null(못 읽음) · readPayTime(원문, 포스터 글자) · classify(지시문) · lineKinds() → {줄 키: {section, by}} · saveLineKinds([{line_key, section, example}]) */
+export async function completeBranch(branch, parts, { imageUrls = [], now = () => new Date().toISOString() } = {}) {
+  delete branch._finish
+  delete branch._finish_failed
+  const stop = (reason) => { branch._finish_failed = reason; return false }
+  const source = str(branch.source_text)
+  if (blank(source)) return stop('no_source_text')
+
+  // ① 포스터 글자(사진마다) — 하나라도 못 읽으면 대조를 할 수 없다
+  const texts = await Promise.all(imageUrls.map((url) => parts.readImage(url)))
+  if (texts.some((t) => t == null)) return stop('poster_read_failed')
+  const poster = texts.map(str).join('\n')
+
+  // ② 급여·근무시간: AI가 원문 전체를 읽는다(원문 먼저, 원문에 없는 칸만 포스터 글자 — read-pay-time-ai). 수집 공고 쓰기 정책은 salary-fill 'refresh'와 같다.
+  let pay
+  try { pay = await parts.readPayTime(source, poster) } catch { return stop('pay_time_ai_unavailable') }
+  const next = { ...branch }
+  const sal = planSalaryFill({ source_text: source, salary: next.salary, origin: 'crawler' }, poster, 'refresh', () => pay.salary ?? null)
+  if (sal) { next.salary = sal.salary; next.salary_period = sal.period }
+  const amounts = planSalaryAmounts(next.salary)
+  for (const [k, v] of Object.entries(amounts ?? {})) if (v != null) next[k] = v
+  const work = pay.work ?? {}
+  if (blank(next.hours) && work.hours) next.hours = work.hours
+  if (!next.shift_type && work.shiftType) next.shift_type = work.shiftType
+  if (next.shift_type === 'rotating' && !next.rotating_shifts && work.shiftType === 'rotating' && work.rotatingShifts) next.rotating_shifts = Number(work.rotatingShifts)
+
+  // ③ 상세요강: 원문에서 다시 만든다(detail-fill.mjs의 원문 있는 공고와 같은 입력). 업종 한 줄(duty)은 등록 뒤 업종 판정이 정하므로 여기서는 없다.
+  const current = str(branch.description)
+  const kinds = { ...(await parts.lineKinds()) }
+  const addresses = [next.location, ...(Array.isArray(next.work_locations) ? next.work_locations : []).map((w) => w?.raw_address)]
+  const sources = [{ name: 'source_text', text: source }, { name: 'ocr_text', text: poster || null }]
+  const build = () => buildDescriptionFromSources(sources, {
+    title: next.title, company: next.company, contactName: next.contact_name, salary: next.salary,
+    dutiesUnspecified: current.split(/\r?\n/).some((line) => line.trim() === UNSPECIFIED_DUTIES_NOTICE),
+    values: [next.age_requirement, next.gender_requirement, next.education, next.preference, next.num_hires, next.language_requirement, next.required_documents],
+    valueGroups: [[next.hours, next.work_days]], lineKinds: kinds, phones: [next.employer_phone, next.contact_zalo], addresses })
+  let built = build()
+
+  // ④ 칸을 못 정한 줄·복리후생: AI 한 번(ai-classify.mjs와 같은 지시문·같은 검사). 새로 정한 칸은 번호표에 저장하고 상세요강을 다시 만든다.
+  const fresh = built.unclassified.map((u) => u.line).filter((line) => line && !kinds[lineKey(line)])
+  const aiSource = [source, poster].filter((x) => !blank(x)).join('\n')
+  let guarded
+  try { guarded = guardAiResult(await parts.classify(buildPrompt(fresh, aiSource)), { lines: fresh, source: aiSource }) } catch { return stop('classify_ai_unavailable') }
+  if (guarded.kinds.length) {
+    try { await parts.saveLineKinds(guarded.kinds.map((k) => ({ line_key: lineKey(k.line), section: k.section, example: k.line }))) } catch { return stop('line_kinds_store_failed') }
+    for (const k of guarded.kinds) kinds[lineKey(k.line)] = { section: k.section, by: 'ai' }
+    built = build()
+  }
+  if (!blank(built.description)) next.description = keepSourceTag(current, built.description)
+  const flags = appliedFlags(guarded.benefits, next.description)
+  for (const code of flags) next[code] = true
+
+  // ⑤ 포스터 대조(R7): 최종 값이 포스터 글자·원문과 맞는가. 지문(images_hash·compared_hash)은 DB가 계산한다.
+  const compared = imageUrls.length ? compareWithOcr({ ...next, source_text: source, origin: 'crawler' }, poster) : null
+
+  Object.assign(branch, next)
+  branch._finish = {
+    original_description: next.description !== current ? current : null,
+    ocr: compared ? { text: poster, check: { status: compared.status, reader: OCR_READER, compare_version: OCR_COMPARE_VERSION, checked_at: now(), mismatches: compared.mismatches } } : null,
+    detail_fill: { mode: 'rebuild', by: 'intake', checked_at: now(), unclassified: built.unclassified.map((u) => u.line), still_missing: [],
+      dropped: built.dropped.map(({ line, reason }) => ({ line, reason })), annotations: built.annotations },
+    // 지문(hash)을 적지 않는다 — 등록 뒤 판정(ai-classify)이 제안 기록(job_ai_suggestions)까지 한 번 더 남긴다
+    benefits_ai: { by: 'intake', found: guarded.benefits, applied: flags, checked_at: now() },
+  }
+  return true
+}
+
+/** 검사표에서 공개를 막은 항목 키(표시만 하는 항목 제외) — 사유 기록용. */
+const blockingKeys = (result) => result.items.filter((i) => !i.ok && i.key !== 'public' && !INFO_ONLY.includes(i.key) && i.reviewOnly !== true).map((i) => i.key)
+
+/** 저장 뒤: 위치 원본 쓰기·중복 판정 → 저장된 줄을 다시 읽어 검사표 → 통과하면 DB 함수(job_intake_publish)에 공개 요청.
+ *  돌려줌: { published: true } 또는 { published: false, reason, … } — 공개 못 한 공고는 비공개로 남아 기존 처리가 이어받는다.
+ *  parts: settleLocation(id) · readRow(id) → 공고 줄(+addresses·pin·unlocated_reason·image_count) | null · publish(id, 묶음) → DB 함수 답 · backup(id, 원래 글) */
+export async function publishSaved(id, branch, parts, { now = () => new Date().toISOString() } = {}) {
+  const fin = branch._finish
+  if (!fin) return { published: false, reason: str(branch._finish_failed) || 'not_completed' }
+  if (fin.original_description != null) await Promise.resolve(parts.backup(id, fin.original_description)).catch(() => undefined)   // 되돌릴 수 있게 원래 글 보관(실패해도 원문 전체는 source_text에 있다)
+  await parts.settleLocation(id)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const row = await parts.readRow(id)
+    if (!row) return { published: false, reason: 'missing' }
+    // 아직 저장 전인 기록(포스터 대조·못 정한 줄)은 지금 쓰려는 값으로 본다 — DB 함수가 같은 값을 같은 문장에서 쓴다
+    const checked = inspectJob(inspectInput({ ...row, ocr_status: fin.ocr?.check.status ?? row.ocr_status, unclassified: fin.detail_fill.unclassified, still_missing: fin.detail_fill.still_missing }))
+    const decided = publishDecision(checked, { active: false, admin_hidden: row.admin_hidden, hold: true, application_deadline: row.application_deadline })
+    if (!decided.publishable) return { published: false, reason: 'inspect_failed', failing: blockingKeys(checked) }
+    if (!decided.active) return { published: false, reason: 'closed' }
+    const items = checked.items.map((i) => (i.key === 'public' ? { key: i.key, label: i.label, ok: true } : i))
+    const result = { ok: items.every((i) => i.ok || INFO_ONLY.includes(i.key)), items }
+    const inspect = { version: INSPECT_VERSION, hash: createHash('md5').update(INSPECT_VERSION + JSON.stringify(result)).digest('hex'),
+      required_fields_enforced: true, publishable: true, ok: result.ok, checked_at: now(), items,
+      screen_after: true }   // 화면 대조는 공개 뒤 감사(#1503 5-2) — 이 표시가 있는 공개 공고를 등록 뒤 보충의 화면 대조가 공개 화면으로 읽는다(screen-collect SCREEN_AFTER_PUBLISH)
+    const out = await parts.publish(id, { expect_updated_at: row.updated_at ?? null, inspect, ...(fin.ocr ? { ocr: fin.ocr } : {}), detail_fill: fin.detail_fill, benefits_ai: fin.benefits_ai })
+    if (out?.published === true) return { published: true }
+    if (out?.reason !== 'changed') return { published: false, reason: str(out?.reason) || 'publish_failed', ...(out?.gate ? { gate: str(out.gate) } : {}), ...(out?.duplicate ? { duplicate: str(out.duplicate) } : {}) }
+    // 읽은 뒤 바뀜(위치 확인 서버의 로고 찾기·중복 판정이 같은 줄을 고침) — 새 내용으로 한 번만 다시 검사한다
+  }
+  return { published: false, reason: 'changed' }
+}
