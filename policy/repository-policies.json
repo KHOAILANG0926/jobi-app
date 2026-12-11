@@ -392,7 +392,8 @@
         "supabase/tests/job_intake_publish.concurrent.mjs",
         "supabase/tests/job_intake_publish_production_check.sql",
         "src/lib/screenAudit.test.ts",
-        "scripts/ocr/fill-scope.test.mjs"
+        "scripts/ocr/fill-scope.test.mjs",
+        "scripts/ops/intake-audit-e2e.mjs"
       ],
       "guarded": [
         "api/_lib/intake-finish.mjs",
