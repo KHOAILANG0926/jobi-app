@@ -1,3 +1,10 @@
+## 2026-12-12 — Muaban 1차 5건 실증 실행과 수집 요약 보완 (Claude)
+- 요청(대표 12-12 "그래, 시작해보자" — Muaban 1차 5건 실행 승인): `crawl-chotot-probe.yml` `source=sites` `urls="extract seen 3 budget=5"` 실행 48899986615.
+- 결과: 로그인 세션 유효(5건 모두 업체 연락처 확보), 5건 모두 받는 곳이 처리 끝(받지 않음 0·못 보냄 0), 옛 저장 잡은 돌지 않음(save·archive skipped). 공개 화면에서 확인한 새 공개 공고 1건(sb-7667). 나머지 4건의 판정(보류·제외·비공개 등록)은 로그에 건별 결과가 없어 확인 못 함(운영 DB 직접 조회 금지).
+- 변경: 수집 요약에 건별 받는 곳 판정 종류·걸린 초를 남김(`sites_extract` `HANDED_DETAIL`, 원문·번호 없음) — 다음 실행부터 건별 결과와 3분 기준을 로그로 판정.
+- 검증: `test_sites_extract.py`·`test_intake_send.py`.
+- 남은 문제: 1차의 건별 판정·3분 기준은 미확인. 2차 20건은 이 보완 병합 뒤 대표 승인으로.
+
 ## 2026-12-12 — 크롤링 재구축 7단계: 나머지 수집기를 받는 곳 넘기기에 연결(전환 스위치는 그대로) (Claude)
 - 요청(대표 12-12 "스위치 분리·Chợ Tốt/일반 사이트·Vieclam24h·베트남 Facebook 2대 연결·한국 Facebook 준비·제거 예정 코드 의존 관계 확인 — 코드와 시험까지, 실제 수집·등록과 자동 크롤링 재개는 승인 전까지 실행 금지"): #1503 7단계.
 - 변경: ① 스위치 파일에 `intake_sources`(수집원 이름 앞머리) — `crawler_other`로 묶이던 일반 사이트(`site…`)와 Vieclam24h를 따로 전환(옛 입구 `uses_intake`·받는 곳 `usesIntake`가 같은 값). ② Vieclam24h(`crawl_topcv.upsert_job_record`)·Facebook(`crawl_facebook.save_to_supabase`, 정기 실행과 선택 저장이 같은 함수) 저장 단계: 전환한 수집원의 새 공고는 옛 입구 대신 `intake_send.send`로 넘김(수집원 이름 칸을 붙여 보냄, 닿지 못한 글은 처리 완료로 세지 않음 `NotDelivered`, 검증 저장은 보내지 않음). ③ `korea`로 시작하는 수집원은 베트남 받는 곳 전환 대상에서 제외(한국 모듈 분리). ④ 저장 단계 워크플로(`crawl.yml` 2곳·`crawl-facebook-one.yml` 1곳)에 받기 전용 열쇠 줄. ⑤ 의존 관계 기록 `docs/plans/2026-12-12-old-crawl-path-dependencies.md`.
@@ -53,10 +60,3 @@
 - 변경: `App.tsx` `/viec-han-quoc`·`/tim-viec`·`/:id` 경로 3개 → `/viec-han-quoc/*` 한 경로가 `KOREA_SITE_URL`로 이동(`ExternalRedirect`). 웹의 진입 링크 8곳은 모두 이 경로를 거치므로 한 번에 새 사이트로 감. 옛 한국 페이지 파일·한국 공고 데이터는 지우지 않음(삭제는 별도 결정).
 - 검증: tsc·build·전체 시험 179/179(블록 경계 시험이 앱→한국 일자리 의존을 막아 앱·웹 주소 상수는 각자 둠).
 - 남은 문제: 병합·운영 확인, 옛 페이지 코드·한국 공고 데이터 정리 시점.
-
-## 2026-12-11 — 크롤링 재구축 3·4단계: 처리 엔진 + 받는 곳(/api/intake) + 저장 없는 시험 실행 (Claude)
-- 요청(대표 12-11 "이제 진행하자", #1503): 공고 1건을 읽은 시각부터 3분 안에 앱에 보이게 — 수집기가 읽는 즉시 넘기고, 저장 전에 판독·위치 확정.
-- 변경: 입구의 새 공고 판정을 노드 부품으로(`intakeEngine.ts`), 원문 대조 3곳을 `sourceVerbatim.ts`로 합침(급여·근무시간 AI 판독기는 다시 읽기 지문 대상이라 master 그대로 — 기존 공고 재판독 없음), 받는 곳 `api/intake.js`(받기 전용 열쇠)·실행부 `api/_lib/intake-runtime.mjs`·보관/보류/같은 공고 판정 `api/_lib/intake-store.ts`(파이썬 입구와 같은 줄), 서버 묶음 `dist/api-intake`, 시험 실행 `scripts/ops/intake-shadow.mjs`+`intake-shadow.yml`, 측정용 `ai-limit-probe.yml` 삭제.
-- 수정 파일: PR #1504 본문 목록.
-- 검증: npm test 183개·tsc·build 통과, 파이썬 함수 출력 대조값 시험(`api/_intake-store.test.ts`), 정책 검사·보호 목록 검사 통과. 실제 서버 동작·시간은 미검증(배포 뒤 시험 실행).
-- 남은 문제: 대표 Approve → 병합·배포 → 받기 전용 열쇠 2곳 → 시험 실행. 수집기 연결(7단계)은 다음 PR. 저장 즉시 공개(5-1)·공개 뒤 화면 감사(5-2) 구현은 브랜치 `claude/intake-stage5-1503`에 보존(이 PR에서는 되돌림 커밋으로 뺌, 병합 뒤 별도 PR·DB 공개 권한과 안전 규칙 별도 검토). 승인 판정기 오판정 #1506.

@@ -254,7 +254,10 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
         # 업종 분류(classifier)는 옛 저장 단계(payload_save.prepare)와 같은 함수로 보내기 전에 붙인다 — 연락처·공고 정책·위치·공개 판정은 받는 곳과 DB가 한다.
         # 회사 칸이 비었으면 '원문에서 읽으라'는 표시(_company_from_text)는 그대로 넘긴다(prepare는 밑줄 칸을 뺀다) — 받는 곳의 AI 판독이 읽는다.
         ready = {**payload_save.prepare(job)[0], **({"_company_from_text": True} if job.get("_company_from_text") else {})}
-        HANDED.append(intake_send.send(ready)["kind"])
+        began = time.monotonic()
+        out = intake_send.send(ready)
+        HANDED.append(out["kind"])
+        HANDED_DETAIL.append((str(out.get("status") or out["kind"]), round(time.monotonic() - began)))  # 받는 곳 판정 종류·걸린 초(원문·번호 없음)
     else:
         COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
     phones = sorted({v.tail3(p) for p in extract_phones(rec.get("body") or "") if p not in rec["_site_contacts"]})  # 공통 추출(가린 번호 000000 제외, 등록 판정과 같은 값)
@@ -438,6 +441,7 @@ FETCHED = 0
 COLLECTED: list[dict] = []
 HAND_OFF = False  # 정기 운영 모드(seen)에서만 켠다 — 추출 시험·단건 payload·원문 대조 실행은 받는 곳으로 보내지 않는다
 HANDED: list[str] = []  # 받는 곳으로 넘긴 글의 결과 종류(done·refused·retry)
+HANDED_DETAIL: list[tuple[str, int]] = []  # (받는 곳 판정 종류, 걸린 초) — 전환 실증에서 건별 결과·3분 기준을 로그로 보게
 
 
 def fresh(urls: list[str]) -> list[str]:
@@ -766,6 +770,7 @@ def main(raw: str = "") -> int:
         time.sleep(random.uniform(2, 4))
     if HANDED:
         print(f"== 받는 곳으로 넘김 {len(HANDED)}건(처리 끝 {HANDED.count('done')} · 받지 않음 {HANDED.count('refused')} · 못 보내 쌓아 둠 {HANDED.count('retry')})")
+        print("   · 건별(판정/걸린 초): " + ", ".join(f"{status}/{sec}s" for status, sec in HANDED_DETAIL))
     out = os.environ.get("PAYLOAD_OUT", "")
     if out and COLLECTED:  # 여러 건 저장 준비(A안 save 잡이 받음): 등록 입구 값 + 1차 판정(ingest / hold_review 사유)
         with open(out, "w", encoding="utf-8") as f:
