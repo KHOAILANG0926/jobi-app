@@ -1,0 +1,85 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { renderIntakeFlowReport, summarizeIntakeFlow } from './intake-flow-report.mjs'
+
+const NOW = '2026-12-12T13:00:00.000Z'
+const at = (minutesAgo, plusSeconds = 0) => new Date(Date.parse(NOW) - minutesAgo * 60000 + plusSeconds * 1000).toISOString()
+const collected = (m, sha, more = {}) => ({ at: at(m), stage: 'collected', route: 'intake', text_sha256: sha, read_at: at(m, -2), received_at: at(m), ...more })
+const saved = (m, sha, outcome, more = {}) => ({ at: at(m, 5), stage: 'save', route: 'intake', text_sha256: sha, outcome, read_at: at(m, -2), received_at: at(m), ...more })
+const n = (map) => [...map.values()].reduce((a, g) => a + g.n, 0)
+
+test('결과 줄을 ①~⑥으로 가른다 — 3분 이내·지연·정상 제외·처리 실패', () => {
+  const rows = [
+    // 3분 안에 공개 조회에 나온 공고
+    { name: 'a', history: [collected(60, 's1'), saved(60, 's1', 'ingested', { job_id: 1, published_at: at(60, 20), listed_at: at(60, 21) })] },
+    // 공개 조회에 나오기까지 3분 넘김
+    { name: 'b', history: [collected(50, 's2'), saved(50, 's2', 'ingested', { job_id: 2, published_at: at(50, 200), listed_at: at(50, 201) })] },
+    // 받는 곳은 공개 못 했지만 등록 뒤 보충이 공개(지금 공개 중)
+    { name: 'c', history: [collected(40, 's3'), saved(40, 's3', 'ingested', { job_id: 3, publish_reason: 'pay_time_ai_unavailable' })] },
+    // 저장됐지만 아직 비공개(AI 장애) → 처리 실패
+    { name: 'd', history: [collected(30, 's4'), saved(30, 's4', 'ingested', { job_id: 4, publish_reason: 'classify_ai_unavailable' })] },
+    // 규정이 공개를 막음(공개 게이트) → 정상 제외
+    { name: 'e', history: [collected(29, 's5'), saved(29, 's5', 'ingested', { job_id: 5, publish_reason: 'held_by_rule' })] },
+    // 위치 못 찾아 제외 · 이미 있는 공고 · 회사 이름 없음(수집 금지)
+    { name: 'f', history: [collected(28, 's6'), saved(28, 's6', 'rejected', { reason: 'not_found' })] },
+    { name: 'g', history: [collected(27, 's7'), saved(27, 's7', 'existing', { reason: 'existing_job', job_id: 1 })] },
+    { name: 'h', history: [collected(26, 's8'), saved(26, 's8', 'ingest_rejected', { reason: 'no_company' })] },
+    // 지도 장애로 보류 중 → 처리 실패(보류로 돌려 달성률을 맞추지 않는다)
+    { name: 'i', history: [collected(25, 's9'), saved(25, 's9', 'held', { reason: 'provider_failed' })] },
+    // 공개됐다고 했는데 공개 조회에 없음(listed:false)·지금도 비공개 → 처리 실패
+    { name: 'j', history: [collected(24, 's10'), saved(24, 's10', 'ingested', { job_id: 6, published_at: at(24, 20), listed: false })] },
+  ]
+  const s = summarizeIntakeFlow({ now: NOW, rows, active: [1, 2, 3] })
+  assert.equal(s.collected, 10)
+  assert.equal(s.fast, 1)
+  assert.deepEqual([...s.late].map(([k, g]) => [k, g.n, g.ids]), [['3분 넘김', 1, [2]], ['뒤에 공개(등록 뒤 보충)', 1, [3]]])
+  assert.deepEqual([...s.excluded.keys()].sort(), ['existing', 'rejected', '규정 비공개:held_by_rule', '수집 금지:no_company'])
+  assert.deepEqual([...s.failed].map(([k, g]) => [k, g.n]).sort(), [['미공개 저장:classify_ai_unavailable', 1], ['미공개 저장:not_listed', 1], ['보류 중:provider_failed', 1]])
+  const text = renderIntakeFlowReport({ now: NOW, rows, active: [1, 2, 3] })
+  assert.match(text, /① 전체 수집: 원문 10건 · 결과 10줄/)
+  assert.match(text, /② 정상 제외 4줄/)
+  assert.match(text, /③ 공개 대상 6줄 = ④ 3분 이내 공개 1 \(16\.6%\) · ⑤ 지연 2 · ⑥ 처리 실패 3/)
+})
+
+test('지점별 독립 공고: 원문 줄의 수집 1건이 다른 줄(지점)의 결과로 이어지면 누락이 아니다', () => {
+  const rows = [
+    { name: 'post', history: [collected(20, 'm1'), { at: at(20, 3), stage: 'location', route: 'intake', text_sha256: 'm1', outcome: 'stores_not_found', reason: '1곳 위치 못 찾음', skipped: ['주소는 보고에 싣지 않는다'] }] },
+    { name: 'branch-a', history: [saved(20, 'm1', 'ingested', { job_id: 11, published_at: at(20, 30), listed_at: at(20, 31) })] },
+    { name: 'branch-b', history: [saved(20, 'm1', 'ingested', { job_id: 12, published_at: at(20, 32), listed_at: at(20, 33) })] },
+  ]
+  const s = summarizeIntakeFlow({ now: NOW, rows, active: [11, 12] })
+  assert.deepEqual([s.collected, s.fast, n(s.excluded), n(s.failed)], [1, 2, 1, 0])
+  assert.doesNotMatch(renderIntakeFlowReport({ now: NOW, rows, active: [] }), /주소는 보고에/)
+})
+
+test('수집 공고 누락: 받은 기록만 있고 결과가 없으면 처리 실패로 센다(받은 지 5분 안은 처리 중)', () => {
+  const rows = [
+    { name: 'lost', history: [collected(30, 'x1')] },
+    { name: 'flying', history: [collected(2, 'x2')] },
+    // 저장 오류(사유가 낱말이 아닌 오류 글) 뒤 수집기가 다시 보내 등록됨 → 결과 줄은 등록 하나
+    { name: 'resent', history: [collected(40, 'x3'), saved(40, 'x3', 'ingest_rejected', { reason: 'TypeError: fetch failed' }), collected(38, 'x3'), saved(38, 'x3', 'ingested', { job_id: 21, published_at: at(38, 20), listed_at: at(38, 21) })] },
+    // 저장 오류로 끝남(다시 온 기록 없음) → 처리 실패
+    { name: 'broken', history: [collected(35, 'x4'), saved(35, 'x4', 'ingest_rejected', { reason: 'connection reset by peer' })] },
+  ]
+  const s = summarizeIntakeFlow({ now: NOW, rows, active: [21] })
+  assert.deepEqual([s.collected, s.pending, s.fast], [5, 1, 1])
+  assert.deepEqual([...s.failed].map(([k, g]) => [k, g.n]).sort(), [['결과 없음(누락)', 1], ['등록 오류', 1]])
+  assert.doesNotMatch(renderIntakeFlowReport({ now: NOW, rows, active: [21] }), /fetch failed|connection reset/)
+})
+
+test('보류함 다시 확인: 보류됐다가 다시 확인으로 등록되면 보류 줄은 지나간 일, 결과는 지연 공개 하나', () => {
+  const rows = [{ name: 'held', history: [collected(90, 'h1'), saved(90, 'h1', 'held', { reason: 'provider_failed' }),
+    { at: at(50), stage: 'rechecked', route: 'intake-retry', text_sha256: 'h1' },
+    { at: at(50, 5), stage: 'save', route: 'intake-retry', text_sha256: 'h1', outcome: 'ingested', job_id: 31, published_at: at(50, 20), listed_at: at(50, 21) }] }]
+  const s = summarizeIntakeFlow({ now: NOW, rows, active: [31] })
+  assert.deepEqual([s.collected, s.fast, n(s.failed)], [1, 0, 0])
+  assert.deepEqual([...s.late].map(([k, g]) => [k, g.n]), [['다시 확인 뒤 공개', 1]])
+})
+
+test('창 밖 기록·옛 입구 기록은 세지 않고, 받은 글이 없으면 한 줄', () => {
+  const old = { name: 'old', history: [collected(60 * 30, 'o1'), saved(60 * 30, 'o1', 'ingested', { job_id: 41, listed_at: at(60 * 30, 20) })] }
+  const gateway = { name: 'gw', history: [{ at: at(10), stage: 'collected', route: 'gateway', text_sha256: 'g1' }, { at: at(10), stage: 'save', route: 'gateway', text_sha256: 'g1', outcome: 'ingested', job_id: 42 }] }
+  assert.equal(renderIntakeFlowReport({ now: NOW, rows: [old, gateway], active: [] }), '받는 곳 처리 집계(최근 24시간, 결과 줄 = 원문 글 × 지점): 받은 글 없음')
+  assert.throws(() => renderIntakeFlowReport({ rows: [] }), /형식 오류/)
+  assert.throws(() => renderIntakeFlowReport({ now: 'x', rows: [], active: [] }), /기준 시각/)
+})

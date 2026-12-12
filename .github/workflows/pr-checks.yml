@@ -118,7 +118,9 @@ jobs:
       - name: 수집 실행 실패·신규 0건 경고 시험 (crawl-guard ⑧, Lee 2026-11-17 트랙 B)
         run: bash scripts/ci/crawl-guard-watch.test.sh
       - name: 위치 불일치 저녁 보고 회귀 검사
-        run: node --test scripts/ci/location-integrity-report.test.mjs
+        run: |
+          node --test scripts/ci/location-integrity-report.test.mjs
+          node --test scripts/ci/intake-flow-report.test.mjs
       - name: 운영 위치 시험의 고정 공고 의존 차단
         run: |
           node --test scripts/ci/location-test-policy.test.mjs
