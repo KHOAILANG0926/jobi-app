@@ -133,7 +133,7 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
 }
 
 // 같은 곳 비교 원칙(Lee 2026-12-08): 표기 변형(행정단위 낱말·약칭·성조 없는 글·이모지)은 같은 곳, 실제 지역·번지·lô·공단 차이는 다른 곳.
-// 같은 사례표(addressSamePlace.cases.json)를 크롤러 시험(test_ingest_gateway.py)도 읽어 TS·Python 비교가 어긋나지 않게 한다.
+// 사례표(addressSamePlace.cases.json) — 파이썬 쪽 같은 비교(옛 크롤러 입구)는 #1503 8단계에서 없앴다(받는 곳이 이 함수 한 곳을 쓴다).
 {
   const fsModule = 'node:fs' // 기존 시험(adminJobDraft.test.ts)과 같은 방식 — tsc가 node 모듈 형식을 보지 않게
   const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, enc: string) => string }
@@ -158,7 +158,7 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
 }
 
 // 2026-12-09 #1421 후속 — 사이트 주소 칸·글 머리 지역 줄·본문 주소를 모두 읽어 실제 근무지만 개별 판정 대상으로(Muaban 실제 원문 4건, 기대값은 원문과 확정 규정에서 정함).
-// 같은 사례표(addressWorkplaces.cases.json)를 크롤러 시험(test_ingest_gateway.py)도 읽는다.
+// 사례표(addressWorkplaces.cases.json) — 종단간 시험(api/auto-location-runtime.test.ts)도 읽는다.
 {
   const fsModule = 'node:fs'
   const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, enc: string) => string }

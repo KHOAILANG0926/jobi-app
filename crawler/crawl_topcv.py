@@ -10,7 +10,7 @@ import json
 import os
 import re
 import urllib.parse
-from contextlib import asynccontextmanager, contextmanager, nullcontext
+from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -49,9 +49,9 @@ from job_posting_policy import crawler_policy_errors
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 import intake_send  # noqa: E402 — 받는 곳으로 전환한 수집원의 새 공고 넘기기(#1503 7단계)
 import ingest_gateway  # noqa: E402 — 서버 주소 읽기(READ_SITE_ADDRESSES)는 시험이 바꿔 넣는다
-from ingest_gateway import ingest_job, refresh_job, retry_held_once, hold_job, REVIEW_STATUS, SITE_ORIGINS, canonical_source_url, existing_branch_key, match_existing_row  # noqa: F401 — 같은 공고 판정은 등록 입구 한 곳
-from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores, same_location
-from job_criteria import core_hold_reason, deadline_passed, has_contact, today_vn
+from ingest_gateway import refresh_job, retry_held_once, hold_job, REVIEW_STATUS, SITE_ORIGINS, canonical_source_url, existing_branch_key, match_existing_row  # noqa: F401 — 같은 공고 판정은 등록 입구 한 곳
+from pin_guard import _key as _address_key, location_identity, location_text_decision, other_stores
+from job_criteria import core_hold_reason, deadline_passed, today_vn
 from supabase import create_client
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -65,7 +65,7 @@ TARGET_COUNT = int(os.getenv("CRAWLER_TARGET_COUNT", "500"))
 # 쓰기 안전장치 — 2026-09-04, --dry-run-urls 검증 중 --process-url을 잘못
 # 호출해 운영 DB에 실수로 공고 1건이 저장된 사고(사용자 승인 후 롤백 완료)
 # 재발 방지용 구조적 가드. local_jobs/job_work_locations에 실제로 쓰는
-# 단 두 지점(upsert_job_record, _replace_job_work_locations)은 이 플래그가
+# 지점(upsert_job_record)은 이 플래그가
 # 켜져 있을 때만 동작한다. --dry-run-urls/process_urls_dry_run()은 이 플래그를
 # 절대 켜지 않으므로, 나중에 실수로 저장 함수 호출이 그 경로에 섞여 들어가도
 # 조용히 저장되는 대신 즉시 예외로 실패한다.
@@ -74,36 +74,9 @@ _WRITE_ENABLED = False
 
 
 class WriteNotEnabledError(RuntimeError):
-    """저장 함수(upsert_job_record/_replace_job_work_locations)가
+    """저장 함수(upsert_job_record)가
     enable_writes() 컨텍스트 밖에서 호출됐다 — DB에 아무것도 쓰지 않고
     즉시 실패한다."""
-
-
-class VerifyWriteExistingMatchError(RuntimeError):
-    """--verify-write(migration 0018 적용 전 검증용 저장 모드)는 신규 테스트
-    공고 INSERT만 허용한다 — 사용자 지시(2026-09-04, "운영 적용 준비"):
-    "검증 모드는 신규 테스트 공고 INSERT만 허용 / 같은 canonical key의 기존
-    공고가 발견되면 쓰지 않고 중단". upsert_job_record()가 verify_write=True로
-    호출됐는데 match_existing_row()가 이미 있는 행을 찾으면, UPDATE 경로로
-    넘어가지 않고 즉시 이 예외로 중단한다 — 검증 저장이 실수로 기존(운영)
-    공고를 건드릴 가능성 자체를 구조적으로 차단한다."""
-
-
-class VerifyWritePublishableError(RuntimeError):
-    """검증 저장 대상이 DB 공개 차단 규칙에 걸리지 않는 공고(전화·Zalo 숫자 8자리 이상)면 저장하지 않는다
-    — Lee 2026-11-17 #872·#884: 입구(ingest_job)는 admin_hidden을 받지 않아 저장 뒤 따로 숨기는데, 그 숨김이
-    실패하면 연락처 있는 공고는 OCR 재공개 등으로 공개될 수 있다(로컬 PostgreSQL로 확인). 연락처 없는 공고는
-    DB 트리거 trg_zz0_publish_gate가 모든 INSERT·UPDATE에서 비공개로 덮으므로 어떤 실패에도 공개되지 않는다."""
-
-
-class VerifyWriteIsolationError(RuntimeError):
-    """검증 저장 뒤 숨김 UPDATE 실패 또는 DB 다시 읽기에서 숨김·비공개·공개 차단이 아님 — 그 배치를 바로 멈추고 실행을 실패로 끝낸다(#886 검토)."""
-
-
-def db_gate_has_contact(job: dict) -> bool:
-    """DB 공개 차단 규칙(public.job_publish_gate_reason, migration 20261101190000)의 연락처 줄과 같은 기준:
-    전화 또는 Zalo 숫자가 8자리 이상이거나 원문에 이메일 주소가 있으면 연락처 있음(Lee 2026-11-30). 검증 저장 대상 고르기에만 쓴다(공개 판정은 DB가 한다)."""
-    return has_contact(job)
 
 
 def _require_write_enabled() -> None:
@@ -1527,7 +1500,7 @@ def build_job_record(url: str, detail: dict, listing_hint: dict | None = None) -
     # 두 값은 항상 같은 내용이다.
     job["_core_hold"] = core_hold  # 핵심 정보 사전 검사에 걸린 사유(없으면 None) — 위치 조회를 건너뛴 공고 표시(수집 요약의 유효 실적 구분)
     job["_job_recruitment_regions"] = job_recruitment_regions
-    # 공식 직업코드(R8)는 등록 입구가 AI로 읽어 채운다(ingest_gateway.ai_occupation, Lee 2026-12-09)
+    # 공식 직업코드(R8)는 받는 곳(api/intake)이 AI로 읽어 채운다(Lee 2026-12-09)
     job["recruitment_regions"] = job_recruitment_regions or None
     quality_errors = validate_job_payload(job, source="vieclam24h", today=TODAY)
     if quality_errors:
@@ -2213,7 +2186,7 @@ def build_vietnamworks_job_record(url: str, detail: dict, listing_hint: dict | N
     }
     job["_core_hold"] = core_hold  # 핵심 정보 사전 검사에 걸린 사유(없으면 None)
     job["_job_recruitment_regions"] = job_recruitment_regions
-    # 공식 직업코드(R8)는 등록 입구가 AI로 읽어 채운다(ingest_gateway.ai_occupation, Lee 2026-12-09)
+    # 공식 직업코드(R8)는 받는 곳(api/intake)이 AI로 읽어 채운다(Lee 2026-12-09)
     job["recruitment_regions"] = job_recruitment_regions or None
     quality_errors = validate_job_payload(job, source="vietnamworks", today=TODAY)
     if quality_errors:
@@ -2394,38 +2367,6 @@ def _has_existing_work_locations(job_id: int) -> bool:
     return bool(resp.data)
 
 
-def _replace_job_work_locations(job_id: int, resolved_locations: list[dict]) -> None:
-    """Atomic replace via the replace_job_work_locations(p_job_id, p_rows)
-    Postgres function (see supabase/migrations/ — NOT yet applied to the
-    live DB, see the migration review in the handoff doc) — a plpgsql
-    function body runs in a single transaction, so a failure partway through
-    (e.g. a constraint violation) rolls back the delete too, instead of the
-    two separate .delete()/.insert() calls this replaced, where a failure
-    after the delete but before the insert could leave a job with zero
-    known work locations even though good data existed a moment earlier.
-
-    Callers must NOT call this for a job that already HAS job_work_locations
-    rows when address resolution had a transient failure (geocode API error)
-    for this job this run — see resolve_work_locations()'s had_transient_
-    failure — an incomplete result must never replace previously-known-good
-    rows. This restriction does NOT apply when the job currently has ZERO
-    job_work_locations rows (whether it's a brand-new local_jobs insert, or
-    an existing job being reprocessed that never got its rows written) —
-    there is nothing to protect there, and skipping the write would instead
-    leave the job permanently addressless until an unrelated future re-crawl
-    happens to succeed (2026-09-07 사용자 지시로 실측 확인·수정, job_id=4572 —
-    처음 수정은 신규 INSERT 경로만 고려했으나, 이미 존재하는 job을
-    --reprocess-ids로 재처리하는 경로에서 동일 증상이 재현돼 기준을
-    _has_existing_work_locations()로 교체함).
-    """
-    _require_write_enabled()
-    protected = _fetch_protected_work_locations(job_id)
-    supabase.rpc(
-        "replace_job_work_locations",
-        {"p_job_id": job_id, "p_rows": merge_protected_work_locations(protected, _work_location_rpc_rows(resolved_locations))},
-    ).execute()
-
-
 # 2026-09-29(공고 4682 후속): replace_job_work_locations()는 공고의 근무지 행을 전부 지우고
 # 다시 넣는다 — 사람이 직접 확인·입력한 위치(geocode_status='manual'이면서 좌표가 있거나
 # location_verified)가 재수집 때 사라지지 않도록, 그 행들은 그대로 다시 넣고 같은 주소의
@@ -2453,17 +2394,6 @@ def merge_protected_work_locations(protected: list[dict], new_rows: list[dict]) 
     for idx, r in enumerate(merged):
         r["sort_order"] = idx
     return merged
-
-
-# ── 지점별 독립 공고(Lee 2026-11-23 「지점별 독립 공고」): 원문 하나의 물리적 지점 A·B·C → 공고 3개, 공고는 지점 하나의 근무지 줄만 가진다 ──
-def _ingest_branch_jobs(payload: dict, rows: list[dict]) -> list[int]:
-    """지점(근무지 줄)마다 정식 입구(ingest_job)를 한 번씩. 입구가 (원문 + 지점 위치 branch_location)의 쌍으로 같은 공고를 판정하므로
-    이미 있는 지점은 새로 만들지 않고, 형제 지점 공고는 서로 중복·갱신 대상이 아니다."""
-    ids = []
-    for row in rows:
-        address = row["raw_address"]
-        ids.append(ingest_job(supabase, {**payload, "location": address, "branch_location": address, "work_locations": [row]}))
-    return ids
 
 
 def _keep_confirmed_location_text(existing: dict, field_updates: dict, found: list[str] | None = None) -> dict:
@@ -2556,7 +2486,7 @@ def load_existing_lookup_maps(source: str = "vieclam24h") -> tuple[dict, dict]:
     return ingest_gateway.load_existing_lookup_maps(supabase, source)
 
 
-def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_write: bool = False, new_only: bool = False) -> dict:
+def upsert_job_record(job: dict, by_source_url: dict, by_key: dict) -> dict:
     """이 크롤러가 local_jobs/job_work_locations에 쓰는 단 하나의 저장 경로.
     카테고리 전체 크롤이 새로 발견한 공고, 재크롤에서 다시 만난 이미 아는
     공고, --process-url/--reprocess-ids로 수동 지정된 단건 재처리 —
@@ -2571,30 +2501,10 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
     실패한다 — --dry-run-urls 등 검증 전용 경로가 실수로 이 함수를 호출해도
     조용히 저장되지 않는다.
 
-    verify_write=True(2026-09-04 사용자 지시, "운영 적용 준비" — migration
-    0018 실행 전 3~5건 검증 저장 전용): 이 함수가 안전장치의 **최종 단계**다
-    — 호출부(process_single_url 등)가 job["active"]/job["admin_hidden"]을
-    이미 조정해서 넘겼든 아니든 무관하게, 이 함수가 실제로 만드는
-    insert_payload에서 active/admin_hidden/origin을 마지막에 다시 한번
-    강제로 덮어쓴다(호출자가 실수로/의도적으로 덮어쓸 수 없게 하기 위한
-    구조적 보장 — 유닛 테스트로 직접 확인됨). 그리고 match_existing_row()가
-    기존 행을 찾으면(신규가 아니면) UPDATE 경로로 넘어가지 않고
-    VerifyWriteExistingMatchError로 즉시 중단한다 — 검증 저장은 항상 신규
-    INSERT만 허용, 기존(운영) 공고는 절대 건드리지 않는다."""
+    새 공고는 저장하지 않는다(#1503 8단계): 받는 곳(api/intake)으로 넘기고, 받기 전용 열쇠가 없는 실행은 처리 완료로 세지 않는다(NotDelivered).
+    이 함수가 DB에 쓰는 것은 기존 공고 다시 수집 갱신(등록 입구의 job_id·update_fields)뿐이다."""
     _require_write_enabled()
     existing = match_existing_row(job, by_source_url, by_key)
-
-    if (verify_write or new_only) and existing is not None:
-        raise VerifyWriteExistingMatchError(
-            f"--verify-write: source_url={job.get('source_url')!r} (또는 같은 canonical key)이 "
-            f"이미 id={existing['id']}로 존재한다 — 검증 저장은 신규 공고만 허용하므로 저장하지 않고 중단한다."
-        )
-    if verify_write and db_gate_has_contact(job):
-        raise VerifyWritePublishableError(
-            f"--verify-write: {job.get('source_url')!r}는 연락처가 있어 DB 공개 차단 규칙에 걸리지 않는다 — "
-            "저장 뒤 숨김이 실패하면 공개될 수 있으므로 검증 저장하지 않는다."
-        )
-
     if job.get("_pipeline_failed"):
         print(f"    ❌ 파이프라인 실패[{job.get('_failure_stage')}]: {job.get('title', '')[:60]!r} — {job.get('_failure_reason')}")
         keep_source(job, outcome="pipeline_failed", reason=f"{job.get('_failure_stage')}: {job.get('_failure_reason')}")
@@ -2605,7 +2515,7 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
 
     policy_errors = crawler_policy_errors(job)
     if policy_errors:
-        if existing is None and any(e.startswith("posting policy skip: review/") for e in policy_errors) and not verify_write:
+        if existing is None and any(e.startswith("posting policy skip: review/") for e in policy_errors):
             # 정책 review(판단 보류)는 부적합 근거가 아니다 — 영구 제외하지 않고 기존 보류함(review, 비공개)에 원문·출처·사유와 보관한다(CLAUDE.md 수집 소스 규칙 1).
             # 보관 실패(HoldStoreError)는 그대로 올려 이 공고를 처리 완료로 세지 않는다(save_to_supabase가 오류로 기록). 명백한 제외(exclude)는 아래처럼 종결.
             reason = policy_errors[0].split("posting policy skip: review/", 1)[-1][:200]
@@ -2627,22 +2537,13 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
 
     resolved = job.get("_resolved_locations") or []
     had_transient = job.get("_had_transient_geocode_failure", False)
-    rows_written_by_ingest = False
 
     if existing is None:
         insert_payload = {k: v for k, v in job.items() if not k.startswith("_")}
         insert_payload["last_verified_at"] = datetime.now(timezone.utc).isoformat()
-        if verify_write:
-            # 최종 강제 — 호출자가 job["active"]/job["admin_hidden"]에 무엇을
-            # 넣었든(심지어 True/False로 덮어썼든) 여기서 항상 이 3개 값으로
-            # 확정한다. origin도 명시적으로 'crawler'를 재확정해, 검증 저장이
-            # 절대 기업 직접 등록 공고로 오인되지 않게 한다.
-            insert_payload["active"] = False
-            insert_payload["admin_hidden"] = True
-            insert_payload["origin"] = "crawler"
         # 이 수집기의 공고는 수집원 이름 칸이 없고 상세요강 앞 표시("[source:vieclam24h]")로 구분해 왔다 — 받는 곳에는 그 이름을 칸으로 보낸다.
         site = insert_payload.get("source") or (re.match(r"\[source:([a-z0-9_]+)\]", str(insert_payload.get("description") or "")) or [None, None])[1]
-        if not verify_write and site and intake_send.enabled(site):
+        if site and intake_send.enabled(site):
             # 받는 곳으로 전환한 수집원(#1503 7단계): 새 공고는 받는 곳이 판정·보류·등록·공개까지 한다 — 옛 입구로는 보내지 않는다(한쪽만).
             # 수집기가 읽은 근무지 줄은 옛 입구에 넘기던 모양 그대로 함께 보낸다. 못 보낸 글은 쌓아 두고 다음 저장 실행 첫머리에 다시 보낸다(intake_send.resend).
             rows = _work_location_rpc_rows(resolved) if resolved else []
@@ -2651,122 +2552,66 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
                 raise intake_send.NotDelivered(f"받는 곳에 닿지 못함({out.get('status')}) — 이 공고는 처리 완료가 아님")
             print(f"    📨 받는 곳으로 넘김({out['kind']}/{out.get('status') or ''}): {job.get('title', '')[:60]!r}")
             return {"action": f"handed_{out['kind']}", "id": (out.get("job_ids") or [None])[0]}
+        # 새 공고는 받는 곳(api/intake) 한 곳만 처리한다(#1503 8단계) — 받기 전용 열쇠가 없는 실행은 새 공고를 저장하지 않는다(처리 완료로 세지 않음).
+        raise intake_send.NotDelivered("새 공고는 받는 곳만 처리 — 받기 전용 열쇠 없음(저장 안 함)")
+    field_updates = compute_job_updates(existing, job)
+    # 매장 목록은 원문 주소 칸(지도 조회 전)과 지도 조회 뒤 줄을 함께 — 지도 조회가 일시 실패해도 지점 판정이 바뀌지 않게.
+    field_updates = _keep_confirmed_location_text(existing, field_updates, [w.get("text") for w in (job.get("_work_locations") or []) if w.get("text")] + [r.get("raw_address") for r in resolved if r.get("raw_address")])
+    # 공개 게이트/버전 필드는 이 공고가 실제로 크롤러가 만든 것일 때만,
+    # 그리고 이번 판정이 geocode API 일시 오류 없이 완전했을 때만 건드린다
+    # — 기업이 직접 등록한 공고(origin != 'crawler')는 이 매칭에 걸릴 일이
+    # 거의 없지만, 있더라도 이 표준으로 절대 승격/강등하지 않는다.
+    # had_transient 체크는 2026-09-04 사용자 지시로 추가: job_work_locations
+    # 동기화는 이미 아래에서 not had_transient로 보호되고 있었는데, 이
+    # active/publish_gate_reason 갱신은 그 보호가 없어 일시적인 geocode API
+    # 오류(예: sb 배치 C 20건 중 job 19 — "86/29 Trần Thái Tông" 질의가
+    # 타임아웃) 하나 때문에, 이미 정상 공개 중이던 공고가 그 오류로 인한
+    # 불완전한(진짜로는 exact인 근무지가 이번 실행에서만 확인 실패한)
+    # 판정으로 잘못 강등(active: true -> false)될 수 있던 결함 —
+    # job_work_locations와 동일한 원칙으로 여기도 보호한다.
+    #
+    # 2026-09-05 사용자 지시로 추가(운영 재개 첫 실행에서 실제 발견된
+    # 결함 — 검증용 비공개 공고 4381/4382가 이 정상 재크롤 한 번으로
+    # active=false->true로 되살아남): admin_hidden=True인 기존 행은
+    # AdminJobs.tsx의 "숨김"("Ẩn tin") 버튼처럼
+    # 사람이 의도적으로 비공개 처리한 상태다. 크롤러의 자동
+    # 게이트 판정은 그 판단을 알지 못하므로, admin_hidden=True인 행은
+    # active/게이트 사유/버전 갱신 자체를 건너뛰어 관리자의 수동 결정이
+    # 다음 재크롤로 조용히 뒤집히지 않게 한다(admin_hidden 자체는 이
+    # 코드가 절대 자동으로 세우지 않는 값이므로 — build_job_record()는
+    # 항상 False로 시작하고, True는 오직 사람의 조작(관리자 UI)으로만
+    # 세워진다 — 이 보호가 정상적인
+    # 자동 공개/비공개 판정에 개입할 일은 없다).
+    if existing.get("admin_hidden") is True:
+        print(f"    🔒 id={existing['id']}: admin_hidden=True(관리자 수동 숨김) — active/게이트 사유 갱신 보류(기존 값 유지)")
+    elif existing.get("origin") == "crawler" and not had_transient:
+        field_updates["active"] = job["active"]
+        field_updates["publish_gate_reason"] = job["publish_gate_reason"]
+        field_updates["crawler_version"] = job["crawler_version"]
+        field_updates["last_verified_at"] = datetime.now(timezone.utc).isoformat()
+    elif existing.get("origin") == "crawler" and had_transient:
+        print(f"    ⚠️  id={existing['id']}: geocode 일시 오류 — 공개 상태/게이트 사유 갱신 보류(기존 값 유지)")
+    # 다시 수집 근무지 줄도 입구로(W4a 2차): 바뀐 칸과 근무지 줄을 입구 한 번(한 트랜잭션)으로 쓴다. 입구는 받은 근무지 줄을 같은 위치 쓰기 함수로 쓴다.
+    # 바뀐 칸도 없고 근무지 줄도 그대로면 입구를 부르지 않는다(원문 기록을 늘리지 않음).
+    entry_rows = _recollect_rows_for_entry(existing["id"], resolved, had_transient)
+    if field_updates or entry_rows is not None:
         try:
-            # 등록은 DB 입구 하나만(Lee 2026-10-29). 입구는 판정 칸(origin·admin_hidden 등)을 받지 않는다.
-            # 위치를 못 찾거나 지금 확인 못 한 공고는 버리지 않고 비공개 보류함에 원문·근무지 줄과 함께 보관한다(Lee 2026-11-09·11-25) —
-            # 근무지 줄은 입구에 같이 넘기므로(같은 트랜잭션, #916) 보류 재처리도 같은 줄로 등록한다. 검증 저장(숨김)은 hold_job이 보관하지 않는다.
-            branch_rows = _work_location_rpc_rows(resolved) if resolved else []
-            if len(branch_rows) > 1 and not verify_write:  # 검증 저장은 격리(숨김) 처리가 공고 하나 기준이라 예전처럼 한 공고로
-                job_id = _ingest_branch_jobs(insert_payload, branch_rows)[0]
-            else:
-                job_id = ingest_job(supabase, insert_payload, work_location_rows=branch_rows or None)
-            rows_written_by_ingest = bool(resolved)
-        except Exception as exc:  # noqa: BLE001 — 규칙 거부만 건너뛰고 나머지 오류는 그대로 올린다
+            # 다시 수집도 입구로: 크롤러가 계산한 바뀐 칸만 고친다(원문은 입구의 원문 기록에 보존).
+            refresh_job(supabase, job, existing["id"], field_updates, entry_rows)  # 공통 입구의 기존 공고 갱신 함수 한 곳(ingest_gateway.refresh_job)
+        except Exception as exc:  # noqa: BLE001
             code = rule_code(exc)
             if not code:
                 raise
             REJECTIONS.add(code, job.get("title", ""))
-            # 이유(not_found·company_unconfirmed 등 + 회사 이름)를 Facebook 수집기처럼 함께 남긴다 — 위치 확인 실패 원인을 다시 실행 없이 보게(2026-11-18 run 44296448509)
-            print(f"    🚧 규칙 거부({code}): {job.get('title', '')[:60]!r} — 이 공고는 건너뜀 | 이유: {str(exc).split(':', 1)[-1].strip()[:160]}")
-            return {"action": "rule_rejected", "id": None, "rule": code}
-        if verify_write:
-            # 검증 저장 격리: 입구는 admin_hidden을 받지 않으므로 저장 직후 서버 키로 숨김(입구에서 이미 active=False) — 판정 칸 쓰기 입구(#1171 B단계).
-            try:
-                supabase.rpc("job_judgment_write", {"p_job": job_id, "p": {"admin_hidden": True}}).execute()
-                # DB가 계산한 값으로 다시 확인(숨김 실패·공개 가능이면 바로 멈춘다 — 위 연락처 확인과 같은 기준을 DB가 직접 판정).
-                row = (supabase.table("local_jobs").select("active,admin_hidden,publish_gate_reason").eq("id", job_id).execute().data or [{}])[0]
-            except Exception as exc:  # noqa: BLE001 — 숨김·다시 읽기 실패는 모두 격리 실패로 멈춘다
-                raise VerifyWriteIsolationError(f"검증 저장 id={job_id} 숨김·확인 실패: {type(exc).__name__}: {exc}") from exc
-            if row.get("active") or not row.get("admin_hidden") or row.get("publish_gate_reason") == "ok":
-                raise VerifyWriteIsolationError(f"검증 저장 id={job_id} 격리 확인 실패: {row}")
-        action = "inserted"
+            print(f"    🚧 규칙 거부({code}): id={existing['id']} 갱신 안 함(기존 값 유지)")
+            return {"action": "rule_rejected", "id": existing["id"], "rule": code}
+        action = "updated" if field_updates else "unchanged"
     else:
-        field_updates = compute_job_updates(existing, job)
-        # 매장 목록은 원문 주소 칸(지도 조회 전)과 지도 조회 뒤 줄을 함께 — 지도 조회가 일시 실패해도 지점 판정이 바뀌지 않게.
-        field_updates = _keep_confirmed_location_text(existing, field_updates, [w.get("text") for w in (job.get("_work_locations") or []) if w.get("text")] + [r.get("raw_address") for r in resolved if r.get("raw_address")])
-        # 공개 게이트/버전 필드는 이 공고가 실제로 크롤러가 만든 것일 때만,
-        # 그리고 이번 판정이 geocode API 일시 오류 없이 완전했을 때만 건드린다
-        # — 기업이 직접 등록한 공고(origin != 'crawler')는 이 매칭에 걸릴 일이
-        # 거의 없지만, 있더라도 이 표준으로 절대 승격/강등하지 않는다.
-        # had_transient 체크는 2026-09-04 사용자 지시로 추가: job_work_locations
-        # 동기화는 이미 아래에서 not had_transient로 보호되고 있었는데, 이
-        # active/publish_gate_reason 갱신은 그 보호가 없어 일시적인 geocode API
-        # 오류(예: sb 배치 C 20건 중 job 19 — "86/29 Trần Thái Tông" 질의가
-        # 타임아웃) 하나 때문에, 이미 정상 공개 중이던 공고가 그 오류로 인한
-        # 불완전한(진짜로는 exact인 근무지가 이번 실행에서만 확인 실패한)
-        # 판정으로 잘못 강등(active: true -> false)될 수 있던 결함 —
-        # job_work_locations와 동일한 원칙으로 여기도 보호한다.
-        #
-        # 2026-09-05 사용자 지시로 추가(운영 재개 첫 실행에서 실제 발견된
-        # 결함 — 검증용 비공개 공고 4381/4382가 이 정상 재크롤 한 번으로
-        # active=false->true로 되살아남): admin_hidden=True인 기존 행은
-        # AdminJobs.tsx의 "숨김"("Ẩn tin") 버튼이나 --verify-write 격리
-        # 저장처럼 사람이 의도적으로 비공개 처리한 상태다. 크롤러의 자동
-        # 게이트 판정은 그 판단을 알지 못하므로, admin_hidden=True인 행은
-        # active/게이트 사유/버전 갱신 자체를 건너뛰어 관리자의 수동 결정이
-        # 다음 재크롤로 조용히 뒤집히지 않게 한다(admin_hidden 자체는 이
-        # 코드가 절대 자동으로 세우지 않는 값이므로 — build_job_record()는
-        # 항상 False로 시작하고, True는 오직 사람의 조작(관리자 UI) 또는
-        # --verify-write 격리 저장에서만 세워진다 — 이 보호가 정상적인
-        # 자동 공개/비공개 판정에 개입할 일은 없다).
-        if existing.get("admin_hidden") is True:
-            print(f"    🔒 id={existing['id']}: admin_hidden=True(관리자 수동 숨김/검증 격리) — active/게이트 사유 갱신 보류(기존 값 유지)")
-        elif existing.get("origin") == "crawler" and not had_transient:
-            field_updates["active"] = job["active"]
-            field_updates["publish_gate_reason"] = job["publish_gate_reason"]
-            field_updates["crawler_version"] = job["crawler_version"]
-            field_updates["last_verified_at"] = datetime.now(timezone.utc).isoformat()
-        elif existing.get("origin") == "crawler" and had_transient:
-            print(f"    ⚠️  id={existing['id']}: geocode 일시 오류 — 공개 상태/게이트 사유 갱신 보류(기존 값 유지)")
-        # 다시 수집 근무지 줄도 입구로(W4a 2차): 바뀐 칸과 근무지 줄을 입구 한 번(한 트랜잭션)으로 쓴다. 입구는 받은 근무지 줄을 같은 위치 쓰기 함수로 쓴다.
-        # 바뀐 칸도 없고 근무지 줄도 그대로면 입구를 부르지 않는다(원문 기록을 늘리지 않음).
-        entry_rows = _recollect_rows_for_entry(existing["id"], resolved, had_transient)
-        if field_updates or entry_rows is not None:
-            try:
-                # 다시 수집도 입구로: 크롤러가 계산한 바뀐 칸만 고친다(원문은 입구의 원문 기록에 보존).
-                refresh_job(supabase, job, existing["id"], field_updates, entry_rows)  # 공통 입구의 기존 공고 갱신 함수 한 곳(ingest_gateway.refresh_job)
-            except Exception as exc:  # noqa: BLE001
-                code = rule_code(exc)
-                if not code:
-                    raise
-                REJECTIONS.add(code, job.get("title", ""))
-                print(f"    🚧 규칙 거부({code}): id={existing['id']} 갱신 안 함(기존 값 유지)")
-                return {"action": "rule_rejected", "id": existing["id"], "rule": code}
-            action = "updated" if field_updates else "unchanged"
-        else:
-            action = "unchanged"
-        job_id = existing["id"]
+        action = "unchanged"
+    job_id = existing["id"]
 
-    # job_work_locations는 INSERT/UPDATE 양쪽 경로에서 완전히 동일하게, 원자적으로
-    # (RPC) 동기화한다. 이번 판정이 geocode API 오류로 불완전하면 기존 데이터를
-    # 그대로 둔다(불완전한 결과로 알고 있던 좋은 데이터를 지우지 않는다) —
-    # 단, 이 보호는 "지킬 기존 데이터가 있을 때"만 의미가 있다.
-    #
-    # 2026-09-07 사용자 지시로 두 차례 실측 확인·수정된 버그(job_id=4572
-    # "Kỹ Sư Xây Dựng"): 1차 수정은 "existing(local_jobs 매칭)이 None(신규
-    # INSERT)이면 무조건 저장"이었는데, 이 공고를 --reprocess-ids로 다시
-    # 돌렸을 때 또 transient 오류를 만나면서 여전히 0건으로 남는 것을 직접
-    # 확인했다 — --reprocess-ids는 항상 UPDATE 경로(existing이 non-None)라
-    # 1차 수정이 전혀 적용되지 않았던 것. "지킬 기존 데이터가 있는가"는
-    # local_jobs 매칭 여부가 아니라 job_work_locations에 실제 행이 있는가로
-    # 판단해야 해서 _has_existing_work_locations()로 교체했다 — 신규
-    # INSERT든 기존 job 재처리든, job_work_locations가 이미 0건이면 지킬
-    # 데이터가 없으므로 transient 오류와 무관하게 이번 판정을 저장한다.
-    had_existing_work_locations = _has_existing_work_locations(job_id) if job_id and existing is None else False
-    if existing is not None:
-        pass  # 기존 공고 다시 수집: 근무지 줄은 위에서 입구가 같은 트랜잭션으로 썼거나 바뀐 것이 없다(W4a 2차)
-    elif existing is None and rows_written_by_ingest:
-        pass  # 새 공고: 근무지 줄은 등록 입구가 이미 썼다(#916) — 다시 쓰면 위치 확인 결과를 버린다
-    elif job_id and (not had_transient or not had_existing_work_locations):
-        own_rows = _own_branch_rows(job_id, resolved)
-        if own_rows:
-            _replace_job_work_locations(job_id, own_rows)
-        if had_transient:
-            print(f"    ⚠️  job_id={job_id}: geocode 일시 오류가 있었지만 기존 근무지 행이 0건(지킬 데이터 없음) — 이번 판정 그대로 저장")
-    elif had_transient:
-        print(f"    ⚠️  job_id={job_id}: geocode 일시 오류 — 근무지 동기화 보류(기존 데이터 유지)")
+    if len(resolved) > 1 and not had_transient:
 
-    if existing is not None and len(resolved) > 1 and not had_transient and not verify_write:
         # 다시 수집에서 새로 나타난 지점은 지점별 독립 공고로(이미 있는 지점은 건드리지 않음).
         # 같은 원문 글의 형제 지점은 기존 공고에 저장된 원본 식별자로 찾고 같은 식별자로 등록한다
         # (이번 수집 주소의 검색 꼬리표가 달라도 같은 글).
@@ -2776,21 +2621,15 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict, *, verify_wr
             new_payload = {k: v for k, v in job.items() if not k.startswith("_")}
             new_payload["source_url"] = stored_source_url
             new_payload["last_verified_at"] = datetime.now(timezone.utc).isoformat()
-            try:
-                _ingest_branch_jobs(new_payload, fresh_rows)
-            except Exception as exc:  # noqa: BLE001 — 규칙 거부 등은 새 지점만 건너뛰고 이 공고의 다시 수집 결과는 그대로
-                if not rule_code(exc):
-                    raise
-                print(f"    🚧 새 지점 공고 규칙 거부({rule_code(exc)}): 건너뜀")
+            # 새 지점 공고는 받는 곳이 만든다(#1503 8단계): 같은 글을 넘기면 받는 곳이 이미 있는 지점은 그대로 두고 새 지점만 위치 확인 → 지점별 독립 공고로 등록한다.
+            # 열쇠가 없는 실행은 넘기지 않는다(다음 다시 수집 때 다시 만난다). 닿지 못한 글은 쌓아 두고 다음 저장 실행 첫머리에 다시 보낸다.
+            site = new_payload.get("source") or (re.match(r"\[source:([a-z0-9_]+)\]", str(new_payload.get("description") or "")) or [None, None])[1]
+            if site and intake_send.enabled(site):
+                out = intake_send.send({**new_payload, "source": site})
+                print(f"    📨 새 지점 {len(fresh_rows)}곳 → 받는 곳으로 넘김({out['kind']}/{out.get('status') or ''})")
+            else:
+                print(f"    ℹ️  새 지점 {len(fresh_rows)}곳: 받기 전용 열쇠 없음 — 이번 실행은 넘기지 않음")
 
-    if verify_write:
-        # 사용자 지시: "저장된 검증 공고 ID를 실행 결과 JSON에 명확히 출력" —
-        # action은 이 지점에 도달하면 항상 "inserted"뿐이다(verify_write=True면
-        # UPDATE 경로 자체가 위에서 이미 예외로 차단됨). verify_write=True
-        # 마커를 결과에 남겨, 이 id가 검증용으로 만들어진 것임을 호출부/로그/
-        # manifest에서 값만 보고도 구분할 수 있게 한다.
-        print(f"    🧪 검증 저장 완료: id={job_id} (active=False, admin_hidden=True 강제됨)")
-        return {"action": action, "id": job_id, "verify_write": True}
     return {"action": action, "id": job_id}
 
 
@@ -2923,23 +2762,14 @@ async def discover_source_url(page, existing_row: dict) -> tuple[str | None, str
     return None, match["confidence"]
 
 
-async def process_single_url(url: str, *, confirm_write: bool = False, verify_write: bool = False) -> dict:
+async def process_single_url(url: str, *, confirm_write: bool = False) -> dict:
     """--process-url: source_url 1건만 표준 파이프라인으로 처리한다. 신규/
     기존 여부는 upsert_job_record()가 자동으로 판별한다 — 목록 페이지는
     전혀 건드리지 않으므로 신규 공고 수집이 아니다.
 
     confirm_write=True가 아니면 아무것도(브라우저조차) 실행하지 않고 즉시
     중단한다 — 2026-09-04, --dry-run-urls 검증 중 이 함수를 실수로 호출해
-    운영 DB에 공고가 저장된 사고 재발 방지.
-
-    verify_write=True(2026-09-04 사용자 지시, "운영 적용 준비"): confirm_
-    write=True와 함께일 때만 의미가 있고, upsert_job_record()에 그대로
-    전달해 최종 강제(active=False/admin_hidden=True/origin='crawler',
-    기존 행이면 저장 자체를 거부)를 맡긴다 — 이 함수 자체는 강제 로직을
-    직접 갖지 않는다(단일 지점에서만 강제하기 위함, upsert_job_record
-    참고). verify_write=True인데 confirm_write=False면 어차피 위
-    WriteNotEnabledError로 먼저 막힌다(정상적인 --process-url 단독 호출과
-    분리를 위해 두 플래그를 각각 독립적으로 검사)."""
+    운영 DB에 공고가 저장된 사고 재발 방지."""
     if not confirm_write:
         raise WriteNotEnabledError(
             "--process-url은 실제로 DB에 저장한다 — 명시적으로 --confirm-write를 "
@@ -2949,7 +2779,7 @@ async def process_single_url(url: str, *, confirm_write: bool = False, verify_wr
     async with browser_page() as page:
         job = await process_job_url(page, url)
     with enable_writes():
-        result = upsert_job_record(job, by_source_url, by_key, verify_write=verify_write)
+        result = upsert_job_record(job, by_source_url, by_key)
     return {**job, **result}
 
 
@@ -3021,13 +2851,13 @@ async def process_urls_dry_run(urls: list[str], save_details_to: str = "") -> li
 
 
 def load_details_file(path: str) -> list[dict]:
-    """--verify-write-details 입력. 형식이 다르거나 10건을 넘으면 저장 전에 멈춘다(--sample-limit 상한과 같음)."""
+    """--save-details 입력(--save-details-to가 남긴 파일). 형식이 다르거나 10건을 넘으면 저장 전에 멈춘다(--sample-limit 상한과 같음)."""
     with open(path, encoding="utf-8") as f:
         items = json.load(f)
     if not isinstance(items, list) or not all(isinstance(i, dict) and isinstance(i.get("url"), str) and isinstance(i.get("detail"), dict) for i in items):
         raise SystemExit(f"{path}: 상세 수집 결과 형식이 아님([{{url, detail}}]). 중단합니다.")
     if not 1 <= len(items) <= 10:
-        raise SystemExit(f"{path}: 1~10건만 검증 저장할 수 있습니다(입력 {len(items)}건). 중단합니다.")
+        raise SystemExit(f"{path}: 1~10건만 저장할 수 있습니다(입력 {len(items)}건). 중단합니다.")
     return items
 
 
@@ -3069,93 +2899,6 @@ async def save_details(items: list[dict]) -> list[dict]:
         jobs.append(job)
     save_to_supabase(jobs)
     return jobs
-
-
-async def process_urls_verify_write(urls: list[str], details: list[dict] | None = None, publish: bool = False) -> dict:
-    """--verify-write-urls: migration 0018 적용 전 검증용 3~5건 실제 저장
-    전용(2026-09-04 사용자 지시, "운영 적용 준비"). 여러 URL을 순차로
-    upsert_job_record(..., verify_write=True)로 저장하고, 성공/스킵/실패
-    결과를 담은 manifest를 JSON 파일로 남긴다 — 일부만 실패해도 실제로
-    생성된 id만 정확히 골라 원상복구(delete)할 수 있게 하기 위함(사용자
-    지시: "3~5건 중 일부만 실패하면 생성된 ID 목록으로 정확히 원상복구할 수
-    있도록 manifest 생성").
-
-    각 URL은 독립적으로 처리된다 — 한 URL이 실패해도 나머지는 계속
-    진행한다(실사례를 여러 건 검증할 때 하나의 오류로 전체가 중단되지
-    않게). 이미 존재하는 공고(canonical key/source_url 매칭)를 만나면
-    upsert_job_record()가 VerifyWriteExistingMatchError로 거부하므로,
-    이 경우도 "failed"가 아니라 "skipped_existing"으로 명확히 구분해
-    기록한다."""
-    by_source_url, by_key = load_existing_lookup_maps()
-    # publish=True(--publish-one, Lee 2026-11-18 #872): 같은 파일·같은 처리로 공고 1건을 숨김 없이 일반 등록한다 —
-    # 등록 입구(ingest_job)의 위치 확인·회사 이름·직업분류·중복 판정과 DB 공개 판정을 그대로 탄다. 기존 공고는 건드리지 않는다(새 공고만).
-    if publish and len(urls) != 1:
-        raise SystemExit(f"--publish-one은 공고 1건만 — 받은 {len(urls)}건. 중단합니다.")
-    manifest = {
-        "mode": "publish_one" if publish else "verify_write",
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "entries": [],
-    }
-    # details가 있으면(VPS가 받은 상세, #884 B안) 사이트에 접속하지 않고 같은 처리·저장만 한다.
-    by_url = {d["url"]: d["detail"] for d in details or []}
-    async with (nullcontext() if details is not None else browser_page()) as page:
-        for url in urls:
-            entry: dict = {"url": url, "status": None, "id": None, "detail": None}
-            try:
-                job = await (job_from_detail(url, by_url[url]) if details is not None else process_job_url(page, url))
-                if job.get("_pipeline_failed"):
-                    entry["status"] = "failed"
-                    entry["detail"] = f"{job.get('_failure_stage')}: {job.get('_failure_reason')}"
-                elif job.get("_skip"):
-                    entry["status"] = "skipped"
-                    entry["detail"] = job.get("_skip_reason")
-                else:
-                    with enable_writes():
-                        result = (upsert_job_record(job, by_source_url, by_key, verify_write=False, new_only=True) if publish
-                                  else upsert_job_record(job, by_source_url, by_key, verify_write=True))
-                    if result.get("action") == "rule_rejected":
-                        entry["status"] = "rule_rejected"
-                        entry["detail"] = result.get("rule")
-                        manifest["entries"].append(entry)
-                        print(f"    🧪 [rule_rejected] {url} -> {result.get('rule')}")
-                        continue
-                    entry["status"] = "created"
-                    entry["id"] = result["id"]
-                    # 같은 배치 안의 다음 URL이 우연히 같은 canonical key를
-                    # 가리켜도 다시 신규로 오인해 중복 삽입하지 않도록, 방금
-                    # 만든 행을 lookup map에 즉시 반영한다.
-                    if job.get("source_url"):
-                        by_source_url[job["source_url"]] = {"id": result["id"], "origin": "crawler"}
-                    by_key[existing_branch_key(job)] = {"id": result["id"], "origin": "crawler", "location": job.get("location")}
-            except VerifyWriteExistingMatchError as exc:
-                entry["status"] = "skipped_existing"
-                entry["detail"] = str(exc)
-            except VerifyWritePublishableError as exc:
-                entry["status"] = "skipped_has_contact"
-                entry["detail"] = str(exc)
-            except VerifyWriteIsolationError as exc:
-                # 숨김·격리 확인 실패: 다음 공고를 저장하지 않고 멈춘다. 그때까지 만든 번호는 manifest·로그에 남기고 실행은 실패로.
-                entry["status"] = "isolation_failed"
-                entry["detail"] = str(exc)
-                manifest["entries"].append(entry)
-                manifest["stopped"] = str(exc)
-                break
-            except Exception as exc:  # noqa: BLE001 — 배치 하나의 실패로 전체를 중단하지 않기 위해 의도적으로 광범위 포착
-                entry["status"] = "failed"
-                entry["detail"] = f"{type(exc).__name__}: {exc}"
-            manifest["entries"].append(entry)
-            print(f"    🧪 [{entry['status']}] {url} -> id={entry['id']}")
-
-    manifest["created_ids"] = [e["id"] for e in manifest["entries"] if e["status"] == "created"]
-    manifest_path = f"verify_write_manifest_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.json"
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2, default=str)
-    manifest["manifest_path"] = manifest_path
-    print(f"    📄 manifest 저장: {manifest_path} (created_ids={manifest['created_ids']})")
-    if manifest.get("stopped"):
-        print(json.dumps(manifest, ensure_ascii=False, indent=2, default=str))
-        raise SystemExit(f"검증 저장 중단(격리 확인 실패): {manifest['stopped']}")
-    return manifest
 
 
 def collect_tally(jobs: list[dict]) -> str:
@@ -3204,48 +2947,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="쉼표구분 URL들을 표준 파이프라인으로 처리하되 DB에 아무것도 쓰지 않는다(검증 전용)",
     )
     parser.add_argument(
-        "--verify-write-urls", type=str, default="",
-        help="쉼표구분 URL들을 --verify-write 모드로 실제 저장한다(신규만, active=False/"
-             "admin_hidden=True 강제, manifest 파일 생성) — --confirm-write와 --verify-write를 "
-             "모두 함께 지정해야 한다. migration 0018 적용 전 3~5건 검증 저장 전용.",
-    )
-    parser.add_argument(
         "--save-details-to", type=str, default="",
         help="--dry-run-urls와만: 받은 상세페이지 결과를 이 파일로 남긴다(DB 쓰기 없음). "
-             "GitHub 서버가 --verify-write-details로 검증 저장한다(Lee 2026-11-17 #884 B안, VPS에 DB 열쇠 없음).",
-    )
-    parser.add_argument(
-        "--verify-write-details", type=str, default="",
-        help="--save-details-to 파일을 사이트 접속 없이 검증 저장한다(--verify-write·--confirm-write 필수, 1~10건, "
-             "연락처 있는 공고는 저장 안 함).",
-    )
-    parser.add_argument(
-        "--publish-one", action="store_true",
-        help="--verify-write-details 파일의 공고 1건을 숨김 없이 일반 등록(등록 입구·DB 공개 판정 그대로, 새 공고만). "
-             "--confirm-write 필수, --verify-write와 함께 쓰지 않는다(Lee 승인 뒤 crawl.yml publish_one으로만, #872).",
+             "GitHub 서버가 --save-details로 저장 단계를 돈다(Lee 2026-11-17 #884 B안, VPS에 DB 열쇠 없음).",
     )
     parser.add_argument(
         "--save-details", type=str, default="",
-        help="--save-details-to 파일(1~10건)을 사이트 접속 없이 정기 수집과 같은 저장 경로로 저장한다(신규·기존 갱신, "
-             "공개는 DB 공개 판정). --confirm-write 필수(crawl.yml 정기 수집 저장 단계, Lee 2026-11-25).",
+        help="--save-details-to 파일(1~10건)을 사이트 접속 없이 정기 수집과 같은 저장 경로로 처리한다(새 공고는 받는 곳으로 넘김, "
+             "기존 공고는 다시 수집 갱신). --confirm-write 필수(crawl.yml 정기 수집 저장 단계, Lee 2026-11-25).",
     )
     parser.add_argument(
         "--confirm-write", action="store_true",
-        help="--process-url/--reprocess-ids/--verify-write-urls가 실제로 DB에 쓰도록 명시적으로 "
+        help="--process-url/--reprocess-ids/--save-details가 실제로 DB에 쓰도록 명시적으로 "
              "승인한다(2026-09-04 사고 재발 방지 — 이 플래그 없이는 아무것도 하지 않고 중단한다)",
-    )
-    parser.add_argument(
-        "--verify-write", action="store_true",
-        help="migration 0018 적용 전 검증 저장 모드 — --confirm-write와 함께, --process-url 또는 "
-             "--verify-write-urls와만 결합 가능(둘 다 신규 INSERT만 허용, 기존 공고 발견 시 중단). "
-             "--reprocess-ids(UPDATE 전용 경로)와는 함께 쓸 수 없다.",
     )
     parser.add_argument(
         "--confirm-full-crawl", action="store_true",
         help="전체 운영 크롤(카테고리 목록 전체 수집 후 실제 DB 저장)을 실제로 실행하도록 명시적으로 "
              "승인한다 — 2026-09-06 사용자 지시(과거 실수로 인자 없는 일반 실행이 곧바로 전체 크롤을 "
              "시작해 200건 넘게 수집된 사고 재발 방지). 다른 실행 모드 플래그(--process-url/"
-             "--reprocess-ids/--verify-write-urls/--dry-run-urls)가 하나도 없을 때, 이 플래그 없이는 "
+             "--reprocess-ids/--dry-run-urls)가 하나도 없을 때, 이 플래그 없이는 "
              "아무것도 하지 않고 중단한다.",
     )
     parser.add_argument(
@@ -3284,7 +3005,7 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
     """CLI 인자만으로 실행 모드를 결정하는 순수 함수 — 네트워크/DB 작업을
     전혀 수행하지 않는다. 조건에 안 맞으면 SystemExit을 던져, 실제 실행
     (asyncio.run으로 들어가는 비동기 크롤/DB 쓰기)에 도달하기 전에 안전하게
-    중단한다. 반환값은 "process_url"/"reprocess_ids"/"verify_write_urls"/
+    중단한다. 반환값은 "process_url"/"reprocess_ids"/"save_details"/
     "dry_run_urls"/"full_crawl" 중 하나 — 호출부(if __name__ 블록)가 이
     값만으로 실제 실행을 분기한다.
 
@@ -3328,10 +3049,10 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
             "--new-only는 --sample-offset과 함께 쓸 수 없습니다(이미 있는 공고는 --new-only 자체가 "
             "항상 즉시 건너뛰므로 건너뛸 개수를 따로 지정할 필요가 없습니다). 중단합니다."
         )
-    if args.new_only and (args.process_url or args.reprocess_ids or args.verify_write_urls or args.dry_run_urls):
+    if args.new_only and (args.process_url or args.reprocess_ids or args.dry_run_urls):
         raise SystemExit(
             "--new-only는 --confirm-full-crawl 표본 수집 전용입니다 — --process-url/--reprocess-ids/"
-            "--verify-write-urls/--dry-run-urls와 함께 쓸 수 없습니다. 중단합니다."
+            "--dry-run-urls와 함께 쓸 수 없습니다. 중단합니다."
         )
     # 2026-09-08 사용자 지시로 추가 — VietnamWorks는 이번이 첫 크롤이라
     # --sample-offset(이미 처리한 상위 후보를 건너뛰는 용도)이 아직 의미가
@@ -3353,8 +3074,7 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
     # 전체 수집 확인을 다른 실행 모드에 섞어도 승인으로 취급하지 않는다.
     # 여러 대상 모드를 지정했을 때 기존 우선순위로 하나가 조용히 실행되는 것도 차단한다.
     explicit_modes = [
-        args.process_url, args.reprocess_ids, args.verify_write_urls, args.dry_run_urls, args.verify_write_details,
-        args.save_details,
+        args.process_url, args.reprocess_ids, args.dry_run_urls, args.save_details,
     ]
     if args.save_details_to and not (args.dry_run_urls or args.confirm_full_crawl):
         raise SystemExit("--save-details-to는 --dry-run-urls 또는 --confirm-full-crawl과만 쓸 수 있습니다. 중단합니다.")
@@ -3362,33 +3082,6 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
         raise SystemExit("실행 모드는 하나만 지정하세요. 중단합니다.")
     if args.confirm_full_crawl and any(explicit_modes):
         raise SystemExit("--confirm-full-crawl은 다른 실행 모드와 함께 쓸 수 없습니다. 중단합니다.")
-
-    # 사용자 지시(2026-09-04, "운영 적용 준비" 4/5번): --verify-write가
-    # 일반 --process-url이나 --reprocess-ids(UPDATE 경로)로 잘못 새어들어가지
-    # 않도록, 조합 자체를 CLI 레벨에서 명시적으로 검증한다 — 두 플래그가
-    # 각각 무엇을 요구하는지 한곳에서 확인 가능하게.
-    if args.verify_write and args.reprocess_ids:
-        raise SystemExit(
-            "--verify-write는 --reprocess-ids(기존 공고 UPDATE 전용 경로)와 함께 쓸 수 없습니다 — "
-            "검증 저장은 신규 공고 INSERT만 허용합니다. --process-url 또는 --verify-write-urls를 쓰세요. 중단합니다."
-        )
-    if args.verify_write and not args.confirm_write:
-        raise SystemExit(
-            "--verify-write는 --confirm-write와 함께 지정해야 합니다(둘 다 있어야 검증 저장이 실행됩니다). 중단합니다."
-        )
-    if args.publish_one and not (args.verify_write_details and args.confirm_write) or (args.publish_one and args.verify_write):
-        raise SystemExit("--publish-one은 --verify-write-details·--confirm-write와만(--verify-write 없이) 지정합니다. 중단합니다.")
-    if args.verify_write_details and not args.publish_one and not (args.verify_write and args.confirm_write):
-        raise SystemExit("--verify-write-details는 --verify-write·--confirm-write와 함께 지정해야 합니다. 중단합니다.")
-    if args.verify_write and not (args.process_url or args.verify_write_urls or args.verify_write_details):
-        raise SystemExit(
-            "--verify-write는 --process-url 또는 --verify-write-urls와 함께 지정해야 합니다. 중단합니다."
-        )
-    if args.verify_write_urls and not args.verify_write:
-        raise SystemExit(
-            "--verify-write-urls는 반드시 --verify-write(그리고 --confirm-write)와 함께 지정해야 합니다 — "
-            "일반 저장이 필요하면 이 플래그 대신 --process-url을 반복 사용하세요. 중단합니다."
-        )
 
     if args.process_url:
         if not args.confirm_write:
@@ -3404,17 +3097,9 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
                 "(검증만 하려면 --dry-run-urls를 쓰세요). 중단합니다."
             )
         return "reprocess_ids"
-    elif args.verify_write_urls:
-        if not args.confirm_write:
-            raise SystemExit(
-                "--verify-write-urls는 실제로 DB에 저장합니다. --confirm-write를 함께 지정하세요. 중단합니다."
-            )
-        return "verify_write_urls"
-    elif args.verify_write_details:
-        return "publish_one_details" if args.publish_one else "verify_write_details"
     elif args.save_details:
-        if not args.confirm_write or args.verify_write or args.publish_one:
-            raise SystemExit("--save-details는 --confirm-write와만(--verify-write·--publish-one 없이) 지정합니다. 중단합니다.")
+        if not args.confirm_write:
+            raise SystemExit("--save-details는 --confirm-write와 함께 지정합니다. 중단합니다.")
         return "save_details"
     elif args.dry_run_urls:
         return "dry_run_urls"
@@ -3433,23 +3118,12 @@ if __name__ == "__main__":
     mode = resolve_cli_mode(args)
 
     if mode == "process_url":
-        report = asyncio.run(process_single_url(args.process_url, confirm_write=True, verify_write=args.verify_write))
+        report = asyncio.run(process_single_url(args.process_url, confirm_write=True))
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
     elif mode == "reprocess_ids":
         ids = [int(x.strip()) for x in args.reprocess_ids.split(",") if x.strip()]
-        # reprocess_jobs()는 verify_write 파라미터 자체가 없다 — resolve_cli_mode()가
-        # 이미 --verify-write + --reprocess-ids 조합을 막았으므로 여기까지 오면
-        # verify_write가 아예 전달될 수 없는 정상 재처리 경로만 남는다.
         reports = asyncio.run(reprocess_jobs(ids, confirm_write=True))
         print(json.dumps(reports, ensure_ascii=False, indent=2, default=str))
-    elif mode == "verify_write_urls":
-        urls = [u.strip() for u in args.verify_write_urls.split(",") if u.strip()]
-        manifest = asyncio.run(process_urls_verify_write(urls))
-        print(json.dumps(manifest, ensure_ascii=False, indent=2, default=str))
-    elif mode in ("verify_write_details", "publish_one_details"):
-        items = load_details_file(args.verify_write_details)
-        manifest = asyncio.run(process_urls_verify_write([i["url"] for i in items], details=items, publish=mode == "publish_one_details"))
-        print(json.dumps(manifest, ensure_ascii=False, indent=2, default=str))
     elif mode == "save_details":
         jobs = asyncio.run(save_details(load_details_file(args.save_details)))
         print(json.dumps([{"source_url": j.get("source_url"), "active": j.get("active"), "publish_gate_reason": j.get("publish_gate_reason")} for j in jobs],
@@ -3463,7 +3137,7 @@ if __name__ == "__main__":
             DETAILS_SINK = []
         asyncio.run(main(sample_limit=args.sample_limit, sample_offset=args.sample_offset, new_only=args.new_only, site=args.site, only_category_url=args.only_category_url))
         if args.save_details_to:
-            # 같은 실행이 받은 상세 결과 그대로(사이트 다시 접속 없음) — 저장(save)·검증 저장(verify-save)이 읽는 형식과 같다(load_details_file).
+            # 같은 실행이 받은 상세 결과 그대로(사이트 다시 접속 없음) — 저장(save)이 읽는 형식과 같다(load_details_file).
             with open(args.save_details_to, "w", encoding="utf-8") as f:
                 json.dump(DETAILS_SINK, f, ensure_ascii=False, default=str)
             print(f"  💾 상세 수집 결과 저장: {args.save_details_to} ({len(DETAILS_SINK)}건, 다시 접속 없음)")

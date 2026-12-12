@@ -44,3 +44,12 @@
 - DB 안에서 `ingest_job`이 `replace_job_work_locations`를 부르는지.
 - 관리자 화면 어디가 `reprocess-jobs`를 부르는지.
 - `api/_intake-store.cases.json`(파이썬 대조 사례)을 다시 만드는 방법.
+
+## 8단계 삭제 결과 (2026-12-12, 스위치 값 `crawler_muaban`·`crawler_facebook`·`crawler_chotot`·`crawler_topcv`·`crawler_other`)
+위 표는 조사 시점 기록이고, 아래가 실제로 지운 것과 남긴 것이다.
+- 지움: 옛 입구의 새 공고 판정·등록(`ingest_gateway.py`의 위치 확인 → AI 판독 → 등록 → 지점 가르기 → 다시 읽기), TopCV 검증 저장·단건 일반 등록(`--verify-write*`·`--publish-one`, 위치 줄 직접 쓰기 `_replace_job_work_locations`), 묶음 저장(`payload_save.py`의 저장 부분), Facebook 수집기의 옛 저장, 워크플로 잡 `crawl.yml verify-save`·`crawl-chotot-probe.yml save`, 포스터 판독 실행기 `scripts/ocr/read-poster.mjs`, 그 경로만 보던 시험.
+- 남김(실제 사용 중): 기존 공고 고치기(`ingest_job` job_id·update_fields, `refresh_job`·`compute_job_updates`), 보류함 보관(`hold_job`)·판단 보류 다시 판정(`retry_held`)·원본 보관(`archive_source`), Facebook 사진 복사, 관리자 재처리(`refresh_facebook_existing.py` — `ingest_branches`·`PRECHECK`·`READ_LOCATION`), 등록 뒤 보충(job-ocr-check), `api/location-hook.js`.
+- 이관: 종결 줄 복구 때 숨김(`IntakeDb.hide`)을 받는 곳으로, 정책 색인(P-LOC-FIRST·P-BRANCH·P-COMPANY·P-OCCUPATION)의 코드·시험 연결을 `src/lib/intakeEngine.ts`·`api/_lib/intake-store.ts`로.
+- 지우지 못함(대표 결정 필요): `hold-precheck-probe.yml`(+`crawler/hold_precheck_probe.py`)와 옛 수동 등록 `ops-insert-job.yml`(+`scripts/ops/ingest-sql.mjs`·`scripts/ops/jobs/*.json`)은 승인 구조의 보호 목록(`scripts/ci/protected-paths.mjs`·`.github/CODEOWNERS`)에 올라 있어, 지우려면 그 목록을 고쳐야 한다. 승인 판정기·보호 목록은 고치지 않는다는 지시에 따라 그대로 두었다.
+- 미확인(그대로): 정기 실행 기계(VPS)의 받기 전용 열쇠 유무(저장소 밖), DB 안의 겹치는 트리거·공개 쓰기 경로 통합(8-3·8-4, STRICT).
+

@@ -105,12 +105,14 @@
       ],
       "code": [
         "crawler/ingest_gateway.py",
+        "src/lib/intakeEngine.ts",
         "api/_lib/auto-location-runtime.mjs",
         "scripts/ocr/read-address-ai.mjs",
         "src/lib/locationPrecheck.ts"
       ],
       "tests": [
         "crawler/test_ingest_gateway.py",
+        "src/lib/intakeEngine.test.ts",
         "crawler/test_*",
         "scripts/ocr/read-address-ai.test.mjs",
         "src/lib/locationPrecheck.test.ts"
@@ -167,6 +169,8 @@
       ],
       "code": [
         "crawler/ingest_gateway.py",
+        "src/lib/intakeEngine.ts",
+        "api/_lib/intake-store.ts",
         "crawler/crawl_topcv.py",
         "src/lib/addressReader.ts",
         "scripts/ops/company-code-assign.mjs",
@@ -177,7 +181,9 @@
         "api/auto-location-runtime.test.ts",
         "supabase/tests/branch_job_identity.pglite.test.mjs",
         "crawler/test_ingest_gateway.py",
-        "crawler/test_*"
+        "crawler/test_*",
+        "src/lib/intakeEngine.test.ts",
+        "api/_intake-store.test.ts"
       ],
       "guarded": [],
       "status": "정상",
@@ -204,14 +210,14 @@
         "src/lib/companyReader.ts",
         "src/lib/addressReader.ts",
         "src/lib/locationPrecheck.ts",
-        "crawler/ingest_gateway.py",
+        "src/lib/intakeEngine.ts",
         "crawler/sites_extract.py",
         "crawler/marketplace_parse.py"
       ],
       "tests": [
         "src/lib/companyReader.test.ts",
         "src/lib/addressReader.test.ts",
-        "crawler/test_ingest_gateway.py",
+        "src/lib/intakeEngine.test.ts",
         "crawler/test_*",
         "src/lib/locationPrecheck.test.ts",
         "crawler/test_sites_extract.py",
@@ -485,14 +491,14 @@
         "src/lib/businessType.ts",
         "scripts/ocr/occupation-fill.mjs",
         "scripts/ocr/read-occupation-ai.mjs",
-        "crawler/ingest_gateway.py"
+        "src/lib/intakeEngine.ts"
       ],
       "tests": [
         "supabase/tests/occupation_publication.pglite.test.mjs",
         "src/lib/businessType.test.ts",
         "scripts/ocr/read-occupation-ai.test.mjs",
         "scripts/ocr/occupation-fill.test.mjs",
-        "crawler/test_ingest_gateway.py"
+        "src/lib/intakeEngine.test.ts"
       ],
       "guarded": [
         "src/lib/businessType.ts"

@@ -2,7 +2,7 @@ import rulesData from '../../data/occupations/occupation_rules.json' with { type
 import candidatesData from '../../data/occupations/subcategory_candidates.json' with { type: 'json' }
 
 // 직업코드 키워드 읽기 — 표시 전용(Lee 2026-12-09 "표시용 키워드와 최종 판정을 혼용하지 마라"). 쓰는 곳: 웹 작성 화면의 입력 중 안내(occupationNotice)와 복수 직무 공고의 카테고리 태그(jobRoles).
-// 저장되는 직업분류는 이 결과가 아니라 AI 한 곳(등록 입구 ai_occupation · 저장 뒤 scripts/ocr/occupation-fill.mjs)이 정한다. 이 결과를 저장 칸·DB·보충 분류에 보내지 않는다.
+// 저장되는 직업분류는 이 결과가 아니라 AI 한 곳(받는 곳 api/intake · 저장 뒤 scripts/ocr/occupation-fill.mjs)이 정한다. 이 결과를 저장 칸·DB·보충 분류에 보내지 않는다.
 // 규칙은 data/occupations/occupation_rules.json 한 곳. 성조·대소문자를 뺀 글자에서 규칙 순서대로 찾고, 근거는 원문 글자 그대로 잘라 낸다.
 // 제목에서 먼저, 없으면 원문 앞부분(title_only 규칙은 제목에서만). 모르면 null(기본값 없음). 사례는 occupationReader.test.ts가 data/occupations/occupation_rule_cases.json으로 고정한다.
 const COMPILED = rulesData.rules.map((r) => ({ code: r.code, titleOnly: r.title_only === true, re: new RegExp(r.pattern) }))
