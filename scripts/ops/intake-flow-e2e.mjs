@@ -150,7 +150,7 @@ try {
     // 이 실행만의 수집원 이름(경로는 Muaban) — 격리 DB에 남아 있는 다른 시험의 보류 줄을 건드리지 않게 이 이름의 줄만 다시 확인한다. 공개 시도는 위 구역이 본다(여기서는 등록까지).
     const { retryOne } = await import('../../api/_lib/intake-runtime.mjs')
     const source = `muaban-h${RUN.toLowerCase()}`, company = `CÔNG TY TNHH HOLD${RUN} VINA`, address = `Lô H${RUN}, KCN Đại Đồng, Bắc Ninh`
-    const text = [`${company} tuyển công nhân đóng gói`, 'Mô tả công việc:', '- Đóng gói linh kiện điện tử', '- Lương 8 - 10 triệu/tháng', `Địa điểm làm việc: ${address}`, `Liên hệ: ${PHONE}`].join('\n')
+    const text = [`${company} tuyển công nhân đóng gói`, 'Mô tả công việc:', '- Đóng gói linh kiện điện tử', '- Lương 8 - 10 triệu/tháng', '- Thời gian: 8h - 17h', `Địa điểm làm việc: ${address}`, `Liên hệ: ${PHONE}`].join('\n')
     const held = { source, source_url: `https://src.example/intake-hold/${RUN}`, title: `Tuyển công nhân đóng gói HOLD${RUN}`, company, location: 'Bắc Ninh', description: `[source:${source}] ${text}`, source_text: text, employer_phone: PHONE, images: [] }
     let down = true, retries = 0
     const map = async (query) => {
@@ -160,7 +160,12 @@ try {
     }
     const parts = { baseUrl: API, readPoster: async () => null, readers: { ...readers, readCompanyByAi: async (a = {}) => (String(a.text ?? '').includes(`HOLD${RUN}`) ? { name: company } : readers.readCompanyByAi(a)),
         readAddressesByAi: async (a = {}) => (String(a.text ?? '').includes(`HOLD${RUN}`) ? { addresses: [address] } : readers.readAddressesByAi(a)) },
-      precheck: (input) => precheckLocation(db, request, input, null, map), readAddress: async (input) => readLocationOnly(input) }
+      precheck: (input) => precheckLocation(db, request, input, null, map), readAddress: async (input) => readLocationOnly(input),
+      // 다시 확인해 등록되는 공고도 받은 글과 같은 저장 뒤 처리(위치 쓰기 → 공개 시도)를 탄다
+      finish: { ...finishParts(db, { request, google: map }),
+        readPayTime: async () => ({ salary: { salary: '8 - 10 triệu/tháng', period: 'month', evidence: ['8 - 10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' }),
+        classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [] }),
+        fillStamps: () => STAMPS } }
     const again = createIntakeHandler({ keyName: (token) => (token === KEY ? 'e2e' : null), accepts: () => true,
       receive: (job, times) => receiveOne(db, job, { ...parts, times }),
       retry: () => { retries += 1; return retryOne(db, { ...parts, accepts: (name) => name === source }) },
@@ -178,7 +183,7 @@ try {
     const jobs = sql(`select count(*) from public.local_jobs where source_url like '%intake-hold/${RUN}%'`)
     rec('H2', '다음 글을 받을 때 보류 줄을 다시 확인 → 같은 줄이 등록(registered)으로, 공고 1건·확정 핀 1개', next.status === 200 && next.body?.retried === 'registered' && done.length === 1 && done[0].status === 'registered' && Number(done[0].job_id) > 0 && done[0].attempts === 1 && jobs === '1'
       && sql(`select count(*) from public.job_work_locations where job_id = ${Number(done[0]?.job_id) || 0} and point_kind = 'exact' and location_verified`) === '1',
-      `HTTP ${next.status} · 받은 글 ${next.body?.status} · 다시 확인 ${next.body?.retried ?? '없음'} · 줄 ${done.map((x) => `${x.status}/${x.attempts}`).join(' ')} · 공고 ${jobs}건 · 이력 ${JSON.stringify((done[0]?.history ?? []).map((h) => h.status))}`)
+      `HTTP ${next.status} · 받은 글 ${next.body?.status} · 다시 확인 ${next.body?.retried ?? '없음'} · 줄 ${done.map((x) => `${x.status}/${x.attempts}/${x.job_id}`).join(' ')} · 공고 ${jobs}건 · 이력 ${JSON.stringify((done[0]?.history ?? []).map((h) => h.status))} · 근무지 줄 ${sql(`select coalesce(jsonb_agg(jsonb_build_object('kind', point_kind, 'verified', location_verified, 'source', geocode_source)), '[]') from public.job_work_locations where job_id = ${Number(done[0]?.job_id) || 0}`)} · 공개 ${sql(`select coalesce(bool_or(active), false) from public.local_jobs where id = ${Number(done[0]?.job_id) || 0}`)}`)
     const idle = await call(again, { token: KEY, body: { job: post(), read_at: new Date().toISOString() } })
     rec('H3', '끝난 줄은 다시 보지 않는다(다시 확인 대상 없음, 공고 1건 그대로) · 답에는 상태만(원문·주소 없음)', idle.status === 200 && !('retried' in (idle.body ?? {})) && retries === 3 && !JSON.stringify(next.body).includes('KCN')
       && sql(`select count(*) from public.local_jobs where source_url like '%intake-hold/${RUN}%'`) === '1', `다시 확인 호출 ${retries}번`)
