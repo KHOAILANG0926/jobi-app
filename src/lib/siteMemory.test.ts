@@ -44,4 +44,18 @@ asked = 0
 const r5 = await resolveAutoLocation(job, deps(null))
 assert(precheckVerdict(r5).findable && asked === 1, 'old deps unchanged')
 
+// 6) 행정구역만 적힌 주소는 사업장이 아니다 — 같은 회사·같은 지역 글자여도 기억을 묻지 않는다(다른 지점 병합 금지).
+//    실제 2026-12-11 Muaban 71410531(#7667 VINAMILK, 주소 "Huyện Thuận Thành, Bắc Ninh"): 12-08 #7513의 매장 좌표가 지도 검색 없이 그대로 붙었다.
+let memoryAsked = 0
+const areaJob = precheckJob({ company: 'VINAMILK', location: 'Huyện Thuận Thành, Bắc Ninh', addresses: ['Huyện Thuận Thành, Bắc Ninh'] })!
+asked = 0
+const r6 = await resolveAutoLocation(areaJob, { ...deps(async () => { memoryAsked++; return [{ lat: 21.0550379, lng: 106.0870153, source: 'source_evidence' }] }), async google() { asked++; return { places: [] } } })
+assert(memoryAsked === 0, `region-only address must not ask site memory (asked ${memoryAsked})`)
+assert(!/site memory/.test(String((r6 as { source?: string }).source ?? '')) && asked >= 1, `region-only address goes to map search, not memory (google ${asked}): ` + JSON.stringify(r6))
+// 공단·번지처럼 장소를 가리키는 주소는 그대로 기억을 쓴다(1번과 같은 길) — 지역 이름이 뒤에 붙어도 같다
+memoryAsked = 0
+const parkJob = precheckJob({ company: 'CTY HOJEONG VINA', location: 'Bắc Ninh', addresses: ['KCN Quế Võ, Huyện Quế Võ, Bắc Ninh'] })!
+const r7 = await resolveAutoLocation(parkJob, deps(async () => { memoryAsked++; return [{ lat: 21.15, lng: 106.15, source: 'Google' }] }))
+assert(memoryAsked === 1 && /site memory/.test(String((r7 as { source?: string }).source ?? '')), 'park address still uses site memory: ' + JSON.stringify(r7))
+
 console.log('siteMemory.test: all assertions passed')

@@ -6,7 +6,7 @@ import { findIndustrialPark } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
-import { hasProvince, visitPlaceName } from './addressReader'
+import { areaOnly, hasProvince, visitPlaceName } from './addressReader'
 import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
 import { distanceMeters } from './locationCandidateMatch'
 
@@ -137,10 +137,12 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
     //    VietMap·Goong은 부르지 않는다(원래 성 안 검사는 resolveMain의 기존 조건 그대로).
     // ⓪ 우리 사업장 위치 기억(Lee 2026-11-26 "같은 공장을 다시 묻지 않게"): 같은 회사 + 같은 사업장 확정 좌표가 있으면 Google·VietMap·Goong을 부르지 않는다.
     //    원래 출처(Google·VietMap·admin_approved)를 source 앞에 그대로 둬 위치 원본 출처 표시(safe_source)가 유지된다.
+    //    행정구역만 적힌 주소(areaOnly — "Huyện Thuận Thành, Bắc Ninh")는 사업장을 가리키지 않는다: 같은 회사·같은 지역의 다른 매장일 수 있어 기억을 묻지 않는다
+    //    (다른 지점 병합 금지, 실제 2026-12-11 #7667 Vinamilk — 같은 지역 글자만으로 #7513 매장 좌표가 붙은 사례).
     if (job.company.trim() && deps.siteMemory) {
       for (const target of sorted) {
         const address = target.address.trim()
-        if (!address || hasConflictingProvinces(address)) continue
+        if (!address || hasConflictingProvinces(address) || areaOnly(address)) continue
         let hits: { lat: number; lng: number; source: string }[] = []
         try { hits = await deps.siteMemory(job.company, address) } catch { hits = [] }
         if (!hits.length) continue
