@@ -20,6 +20,9 @@ import ingest_gateway
 
 # 수집 첫 단계 위치 확인(Lee 2026-11-06)은 test_ingest_gateway.py가 본다. 이 시험은 그 뒤 저장 흐름만 본다.
 ingest_gateway.PRECHECK = lambda job: {"findable": True, "reason": "test"}
+# 수집원 전환 스위치(#1503 7-1)는 test_ingest_gateway.py run_intake_switch가 본다. 이 시험은 옛 입구의 저장 흐름 자체를 보므로 '전환한 수집원 없음'으로 둔다(test_ingest_gateway.py와 같은 방식).
+ingest_gateway.INTAKE_CHANNELS = frozenset()
+ingest_gateway.INTAKE_SOURCES = ()
 ingest_gateway.READ_OCCUPATION = lambda title, text: {"code": "94", "evidence": "AI", "reason": "ok", "calls": 2, "ms": 1, "tokens_in": 1, "tokens_out": 1}  # 직업코드는 입구가 AI로 읽는다(Lee 2026-12-09)
 import geocode
 

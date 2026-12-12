@@ -1,3 +1,9 @@
+## 2026-12-12 — 크롤링 재구축: 보류 재확인·공개 조회 시각·집계·나머지 수집원 전환 (Claude)
+- 요청(대표 12-12 "기존 #1503 체크리스트 전체를 작업 범위로 확정 … 다음 단계로 자동 진행", "3분 프로세스 완성과 기존 경로 제거에 집중").
+- 변경: 받는 곳이 글을 받을 때마다 보류 줄 하나를 다시 확인(#1526) · 공개 직후 비로그인 공개 조회로 `listed_at` 기록(#1528) · 저녁 8시 보고에 처리 집계(#1527, `scripts/ci/intake-flow-report.mjs`) · 스위치에 `crawler_chotot`·`crawler_topcv`·`crawler_other` 추가(이 PR).
+- 수정 파일(이 PR): `policy/intake-sources.json`, `crawler/test_address_pipeline_integration.py`(옛 입구 시험을 스위치 꺼진 상태로 고정), 이 문서·HANDOFF.
+- 검증: 파이썬 수집기 시험 전부·`npm test` 186/186 통과. 실제 크롤링 검증은 하지 않음(대표 지시 — 전체 프로세스 완성 뒤).
+- 남은 문제: 실제 크롤링 1차·2차 검증, 옛 경로 삭제(7-5·8단계), 한국 Facebook(7-6)·체인 매장 규정은 대표 결정.
 ## 2026-12-12 — 대표 제공 글을 받는 곳(api/intake)으로: 수동 실행·Facebook 전환·지점 번호 (Claude)
 - 요청(대표 12-12 "새 입구를 만들지 말 것. 입구는 api/intake 하나", "GitHub Secrets에 이미 있는 받기 전용 열쇠를 쓰는 실행을 하나 만들어", "Facebook 전환 한 줄", "회사 이름에 지점명이 없으면 지점 주소를 지점 값으로"): 대표 제공 글의 3분 경로 등록.
 - 변경: `.github/workflows/intake-manual.yml`(수동, ops-keys·master만, 입력은 이벤트 파일에서만 읽음) + `crawler/intake_manual.py`(수집기 `parse_post`·`to_db_payload`·`intake_send` 재사용, 판정 없음, 답의 처리 결과·공고 번호·사유 종류·시각만 출력) · `intake_send.ask`(답 그대로·dry_run) · `policy/intake-sources.json`에 `crawler_facebook` · 지점 값 `addressReader.companyBranch`(`applyDuplicateVerdict`·`company-code-assign.mjs` 공통) · 보호 경로 목록·CODEOWNERS·CLAUDE.md·RULES_CORE·정책 색인.
@@ -48,8 +54,3 @@
 - 변경: 웹 공고 화면 캐시 `ssrCacheControl` s-maxage 120→15·stale-while-revalidate 600→15(최대 30초, 404 no-store 그대로). 앱 `AppProviders`가 `JobsProvider autoRefresh`를 켬 — 화면이 보이는 동안 60초마다, 숨겼다 돌아오면 60초 넘었을 때 바로 조용히 다시 받기(`src/lib/jobsRefresh.ts`, 실패하면 보이던 목록 유지). 웹 화면은 켜지 않음.
 - 검증: npm test 186개·tsc·build, 실제 브라우저 70초 관찰(앱은 60초에 목록 재요청, 웹은 재요청 없음).
 - 남은 문제: 앱 화면 파일 변경이라 대표 Preview 확인·Approve. 다시 받기는 새 공고만이 아니라 목록 전체(내려간 공고가 목록에서 빠지는 것도 같이 반영) — 부하는 열린 앱 수 × 분당 1회. #1510은 같은 변경이라 이 PR 병합 뒤 닫을 대상.
-## 2026-12-11 — 크롤링 재구축 5-3: 받는 곳 종단 시험 + 저장 직후 핀 누락 원인 수정 (Claude)
-- 요청(대표 12-11 "핀 누락은 반드시 해결 — 기존 위치 처리 경로에서 원인을 확인하고 같은 원인으로 실패한 7개 시험을 한 번에 해결, 새 검사·우회 경로 없음"): #1503 5-3.
-- 변경: 종단 시험 `scripts/ops/intake-flow-e2e.mjs`(가짜 원문 1건·지점 3곳 중 1곳 못 찾음 → 받는 곳 요청 처리 → 위치 확인 → 등록 → 공개 → 비로그인 공개 조회 → 앱 화면, 걸린 시간) + 격리 스택 워크플로 단계. 원인 수정 migration `20261211130000_map_r1_placeholder_claim.sql`: 등록 순간 위치 원본 트리거가 만든 위치 대기 자리표(state deferred, 찾은 적 없음)가 처리권의 '미뤄진 줄 1시간 대기'에 걸려 저장 직후 위치 찾기가 건너뛰어지던 것 — 그 조건을 실제로 미뤄진 줄(provider_result 있음)에만 걸리게 한 줄 변경(처리권 두 함수). 받는 곳 코드·위치 판정·한도는 그대로.
-- 검증: 실제 Supabase 격리 스택(수정 전, 실행 48797800213)에서 같은 현상 재현(위치 대기 줄 deferred/호출 0 → 핀 없음 → 공개 안 됨, 7개 항목 실패). 로컬 대역 DB에 migration 적용 뒤 16/16(핀 2개 Google 확정 좌표·공개·앱 화면), migration 시험(자리표는 바로 잡힘·실제 미뤄진 줄 1시간 대기 유지·끝난 줄 재처리 없음).
-- 남은 문제: 운영 DB에서 같은 현상인지는 직접 조회하지 않아 미확인(구조 지문은 격리 스택과 같음). 수정 뒤 실제 스택 결과는 PR의 isolated-stack 실행으로 확인. 걸린 시간은 가짜 AI·가짜 지도 기준(실제 바깥 응답 시간은 3-5 시험 실행 기록).
