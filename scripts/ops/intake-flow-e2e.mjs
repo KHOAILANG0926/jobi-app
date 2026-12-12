@@ -63,7 +63,9 @@ try {
     accepts: () => true,  // 전환 스위치(7-1)는 api/_intake.test.ts가 본다 — 여기서는 전환한 수집원으로 둔다
     receive: (job, times) => receiveOne(db, job, { times, baseUrl: API, readers, readPoster: async () => null,
       precheck: (input) => precheckLocation(db, request, input, null, google), readAddress: async (input) => readLocationOnly(input),
-      finish: { ...finishParts(db, { request, google, publicDb: createClient(API, ANON, { auth: { persistSession: false, autoRefreshToken: false } }) }),
+      finish: { ...finishParts(db, { request, google }),
+        // 공개 조회 확인 부품(4-5b): 운영과 같은 부품을 격리 스택의 공개용 연결(비로그인 열쇠)로 — 위 기존 부품은 그대로
+        listed: finishParts(db, { request, google, publicDb: createClient(API, ANON, { auth: { persistSession: false, autoRefreshToken: false } }) }).listed,
         readPayTime: async () => ({ salary: { salary: '8 - 10 triệu/tháng', period: 'month', evidence: ['8 - 10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' }),
         classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [] }),
         fillStamps: () => STAMPS } }),
