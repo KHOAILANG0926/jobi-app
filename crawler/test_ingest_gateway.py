@@ -1943,6 +1943,32 @@ def run_intake_switch():
             g.INTAKE_CHANNELS = frozenset()
         finally:
             g.INTAKE_SOURCES = sources
+        # 보류함 다시 확인도 한쪽만(#1503 7-3): 전환한 수집원의 보류 줄은 받는 곳이 다시 확인한다 — 옛 입구는 위치를 묻지도 등록하지도 않는다.
+        # 수집기의 판정 코드가 필요한 판단 보류만 옛 입구가 다시 판정하고, 허용이 되면 받는 곳 몫(held, 지금 다시 볼 것)으로 넘긴다.
+        g.INTAKE_CHANNELS = frozenset({"crawler_muaban", "crawler_facebook"})
+        hc, asked = HoldClient(), []
+        pre, recheck = g.PRECHECK, dict(g.REVIEW_RECHECK)
+        g.PRECHECK = lambda j: (asked.append(j.get("source_url")), {"findable": True, "location": "KCN Quế Võ, Bắc Ninh"})[1]
+        try:
+            rows = {"m": ({**job, "source_url": "https://muaban.net/m-id1.html"}, "held", "google_quota"),
+                    "f": ({"description": "[source:facebook] Tuyển công nhân", "source_url": "https://www.facebook.com/x/posts/1", "title": "t", "company": "C", "employer_phone": TEST_PHONE}, "review", "uncertain_role"),
+                    "n": ({"description": "[source:facebook] Tuyển", "source_url": "https://www.facebook.com/x/posts/2", "title": "t", "company": "C"}, "review", g.NO_CONTACT_REASON),
+                    "t": ({**job, "employer_phone": TEST_PHONE, "source": "topcv", "source_url": "https://example.invalid/t-9"}, "held", "google_quota")}
+            for name, (payload, status, reason) in rows.items():
+                hc.rows[name] = {"kind": g.HOLD_KIND, "name": name, "payload": payload, "meta": {"status": status, "reason": reason, "held_at": g._now(), "attempts": 0, "next_at": "2000-01-01T00:00:00+00:00"}}
+            assert [g.held_source(p) for p, _, _ in rows.values()] == ["muaban", "facebook", "facebook", "topcv"]
+            g.REVIEW_RECHECK.clear()
+            g.REVIEW_RECHECK["facebook"] = lambda payload: ({**payload, "title": "Công nhân"}, None, False)
+            out = g.retry_held(hc, limit=10)
+            meta = {k: hc.rows[k]["meta"] for k in rows}
+            assert asked == ["https://example.invalid/t-9"] and out["registered"] == 1 and len(hc.calls) == 1, (asked, out, hc.calls)
+            assert meta["m"]["attempts"] == 0 and meta["m"]["status"] == "held" and meta["n"]["attempts"] == 0, meta
+            assert (meta["f"]["status"], meta["f"]["reason"], "job_id" in meta["f"]) == ("held", "review_cleared", False) and hc.rows["f"]["payload"]["title"] == "Công nhân", meta["f"]
+            assert meta["t"]["status"] == "registered", meta["t"]
+        finally:
+            g.PRECHECK = pre
+            g.REVIEW_RECHECK.clear()
+            g.REVIEW_RECHECK.update(recheck)
     finally:
         g.INTAKE_CHANNELS = before
     print("OK intake switch")

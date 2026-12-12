@@ -109,6 +109,10 @@ export function storeNotFoundKind(address: string): 'conflicting_provinces' | 'n
 // 공단 이름만 적은 주소(번지 없음)는 공단 중심을 찾는 검색이 되므로 회사 이름 검색 대상이 아니다(parkLocate.test.ts '공단 중심 조회 없음' 유지, 지도 위치 절대 원칙).
 const PARK_LEVEL = /^\s*(kcn|kcx|ccn|khu\s+c[oô]ng\s+nghi[eệ]p|c[uụ]m\s+c[oô]ng\s+nghi[eệ]p)\b/i
 
+/** 예외의 종류만(이름·코드) — 근거 기록에 어느 단계에서 무슨 종류의 오류였는지 남긴다. 메시지는 싣지 않는다(바깥 응답 글·주소가 섞일 수 있음). */
+const errorKind = (e: unknown) => ['error', (e as { name?: unknown })?.name, (e as { code?: unknown })?.code]
+  .map((x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16)).filter(Boolean).join('_')
+
 async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<LocationDecision> {
   let calls = 0
   let failed = false
@@ -126,7 +130,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       const data = await deps.request(action, params)
       await deps.cache(key, data)
       return data
-    } catch { failed = true; return null }
+    } catch (e) { failed = true; reasons.push(`vietmap:${errorKind(e)}`); return null }
   }
   const targets = job.targets.length ? job.targets : [{ address: job.location, workLocationId: null }]
   // Detailed street first across ALL workplaces. Max two actual requests across the whole job.
@@ -194,7 +198,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
     const gate = park?.destination
     if (gate?.kind === 'gate' && gate.source.ref && gate.satelliteChecked && validPoint(gate)) return {kind:'gate',lat:gate.lat,lng:gate.lng,source:`${gate.source.provider} ${gate.source.ref}`,checkedAt:gate.satelliteChecked,failed,deferred,evidence:reasons.join('\n')}
     // 공단 중심·표에 없는 공단·동 중심·행정구역 중심 같은 대략 위치는 찾지도 찍지도 않는다(Lee 2026-11-11 절대 원칙, Codex #702 — 버릴 결과를 만들려고 지도 호출을 쓰지 않음).
-  } catch { failed = true } // Cache/reservation unavailable: fail closed; no more requests.
+  } catch (e) { failed = true; reasons.push(`resolve:${errorKind(e)}`) } // Cache/reservation unavailable: fail closed; no more requests. 어느 단계 뒤였는지는 앞의 근거 줄 순서로 본다.
   // 지도 정상화 W3a: Google·Goong 장애·한도는 근거 문자열에만 남고 failed/deferred가 안 서서 '못 찾음(done)'으로 저장됐다 — 같은 판정 한 곳(checkBlocked)으로 플래그를 세운다.
   const evidence = reasons.join('\n')
   const blocked = checkBlocked({failed, deferred, evidence})

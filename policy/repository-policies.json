@@ -262,11 +262,13 @@
         "Lee 2026-12-06"
       ],
       "code": [
-        "crawler/ingest_gateway.py"
+        "crawler/ingest_gateway.py",
+        "api/_lib/intake-store.ts"
       ],
       "tests": [
         "crawler/test_ingest_gateway.py",
-        "crawler/test_*"
+        "crawler/test_*",
+        "api/_intake-store.test.ts"
       ],
       "guarded": [
         "crawler/ingest_gateway.py"

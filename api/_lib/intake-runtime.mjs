@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
-import { coreHoldReason, receiveJob, StoreError } from './intake-store.ts'
+import { coreHoldReason, receiveJob, retryHeld, StoreError } from './intake-store.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
@@ -105,6 +105,17 @@ export function intakeDb(db) {
     async artifactSetMeta(kind, name, meta) {
       const { error } = await artifacts().update({ meta }).eq('kind', kind).eq('name', name)
       fail(error, 'artifact_update')
+    },
+    async artifactsDue(kind, statuses, before, limit) {
+      const { data, error } = await artifacts().select('name,payload,meta').eq('kind', kind).in('meta->>status', statuses).lt('meta->>next_at', before)
+        .order('meta->>next_at').limit(limit)
+      fail(error, 'artifacts_due')
+      return (data ?? []).map((r) => ({ name: r.name, payload: r.payload ?? {}, meta: r.meta ?? {} }))
+    },
+    async artifactClaim(kind, name, nextAt, meta) {
+      const { data, error } = await artifacts().update({ meta }).eq('kind', kind).eq('name', name).eq('meta->>next_at', nextAt).select('name')
+      fail(error, 'artifact_claim')
+      return (data ?? []).length > 0
     },
     async ingest(payload) {
       const { data, error } = await db.rpc('ingest_job', { p: payload })
@@ -251,8 +262,18 @@ export function finishParts(db, { request, goong = null, google = null, readPost
 /** 받은 원문 1건 처리. 요청 하나가 엔진 하나를 쓴다(같은 원문을 AI에 두 번 묻지 않음 — 지점 여러 개·다시 판독). */
 export async function receiveOne(db, job, { precheck, readAddress, times = {}, baseUrl = '', readers, readPoster, download, finish } = {}) {
   const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster }))
-  return receiveJob(intakeDb(db), engine, job, {
-    times,
+  return receiveJob(intakeDb(db), engine, job, { times, ...saveHooks(db, { baseUrl, download, finish }) })
+}
+
+/** 다시 볼 때가 된 보류 줄 하나를 같은 처리(같은 판독·위치 확인·저장·공개 시도)로 다시 확인한다 — 받은 글 처리와 엔진을 따로 쓴다(다른 글이다). 대상이 없으면 null. */
+export async function retryOne(db, { precheck, readAddress, baseUrl = '', readers, readPoster, download, finish, accepts } = {}) {
+  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster }))
+  return retryHeld(intakeDb(db), engine, { ...(accepts ? { accepts } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
+}
+
+/** 저장 전 준비(사진 복사·칸 완성)와 저장 뒤 공개 시도 — 받은 글과 보류함 다시 확인이 같이 쓴다. */
+function saveHooks(db, { baseUrl, download, finish }) {
+  return {
     beforeSave: async (branch) => {
       // 판정 때 읽어 둔 첫 포스터 글자는 다시 읽지 않는다(사진을 우리 저장소로 옮겨도 순서는 그대로)
       const first = typeof branch._poster_text === 'string' && typeof branch.images?.[0] === 'string' && branch.images[0].startsWith('https://') ? branch._poster_text : null
@@ -265,7 +286,7 @@ export async function receiveOne(db, job, { precheck, readAddress, times = {}, b
       try { await completeBranch(branch, parts, { imageUrls }) } catch { branch._finish_failed = 'complete_error' }
     },
     ...(finish ? { afterSave: (branch, id) => publishSaved(id, branch, finish) } : {}),
-  })
+  }
 }
 
 /** 저장 없는 시험 실행(#1503 3-5): 같은 판정을 끝까지 하되 원본 보관·보류함·등록 입구를 부르지 않는다. 답은 판정 종류·사유·걸린 시간뿐(원문·주소·회사 이름 없음).

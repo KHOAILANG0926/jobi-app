@@ -61,8 +61,24 @@ function runtime() {
       const lib = await loadRuntime(), { finishParts, ...location } = locate(lib)
       return lib.receiveOne(db, job, { ...location, times, baseUrl: SUPABASE_URL, finish: finishParts() })
     },
+    // 보류함 다시 확인(#1503 7-3): 글을 받을 때마다 다시 볼 때가 된 보류 줄 하나를 같은 처리로 다시 확인한다 — 예전에 수집 실행마다 옛 입구가 하던 일
+    retry: async () => {
+      const lib = await loadRuntime(), { finishParts, ...location } = locate(lib)
+      return lib.retryOne(db, { ...location, baseUrl: SUPABASE_URL, finish: finishParts() })
+    },
     // 저장 없는 시험 실행: 원본 보관·보류함·등록을 하지 않고 판정 종류와 걸린 시간만 답한다
     dryRun: async (job, model) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.tryOne(job, { precheck, readAddress, model }) },
+  }
+}
+
+// 받은 글을 끝낸 뒤 남은 시간이 넉넉할 때만 보류 줄 하나를 다시 확인한다(함수 상한 300초 — 받은 글이 오래 걸렸으면 건너뛴다).
+// 다시 확인이 실패해도 받은 글의 답은 그대로다. 답에는 다시 확인한 줄의 상태만 싣는다(원문·이름 없음).
+export const RETRY_ROOM_MS = 120_000
+async function retryAfter(deps, received_at) {
+  if (!deps.retry || Date.now() - Date.parse(received_at) > RETRY_ROOM_MS) return null
+  try { return (await deps.retry())?.status ?? null } catch (e) {
+    console.error('api/intake: hold retry failed', String(e?.code ?? e?.name ?? 'error').slice(0, 40))
+    return null
   }
 }
 
@@ -91,7 +107,9 @@ export function createIntakeHandler(injected) {
       // 전환하지 않은 수집원의 글은 저장하지 않는다(옛 입구가 처리 중 — 두 곳이 같은 글을 처리하지 않게). 저장 없는 시험 실행은 위에서 끝났다.
       if (!(await deps.accepts?.(job.source))) return res.status(409).json({ error: 'source_not_switched', received_at })
       const result = await deps.receive(job, { ...(read_at ? { read_at } : {}), received_at, collector })
-      return res.status(200).json({ ...result, received_at, done_at: new Date().toISOString() })
+      const done_at = new Date().toISOString()  // 받은 글의 처리 끝 — 아래 보류함 다시 확인은 이 글의 시간에 들지 않는다
+      const retried = await retryAfter(deps, received_at)
+      return res.status(200).json({ ...result, ...(retried ? { retried } : {}), received_at, done_at })
     } catch (e) {
       // 보관 실패·예상 못 한 오류: 처리 완료가 아니다 — 수집기가 다시 보낸다. 오류 종류만 남긴다(원문·열쇠 없음).
       console.error('api/intake: failed', String(e?.code ?? e?.name ?? 'error').slice(0, 40))

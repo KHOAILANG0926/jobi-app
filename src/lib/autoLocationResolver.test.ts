@@ -19,6 +19,12 @@ const failure = await resolver.resolveAutoLocation({ id: 3, company: 'Fixture', 
   ...deps, async reserve() { return true }, async request() { attempts++; throw new Error('private upstream message') },
 })
 assert(failure.kind === 'unresolved' && failure.failed && attempts === 1, 'no blind retries or private error logs')
+// 장애는 한 덩어리로 뭉치지 않고 단계·오류 종류를 근거에 남긴다(2026-12-11 Muaban 71435723: 보류 원인을 기록에서 알 수 없었다). 바깥 메시지는 싣지 않는다.
+assert(/^vietmap:error_error$/m.test(String(failure.evidence)) && !/private upstream message/.test(String(failure.evidence)), 'outage keeps stage and error kind, not the message: ' + failure.evidence)
+const broken = await resolver.resolveAutoLocation({ id: 4, company: 'Fixture', location: address, targets: [{address, workLocationId: null}] }, {
+  ...deps, async cached() { throw Object.assign(new TypeError('secret detail'), { code: 'PGRST 301' }) },
+})
+assert(broken.kind === 'unresolved' && broken.failed && /^resolve:error_typeerror_pgrst301$/m.test(String(broken.evidence)) && !/secret detail/.test(String(broken.evidence)), 'unexpected error keeps its kind: ' + broken.evidence)
 requests = 0
 const replay = await resolver.resolveAutoLocation({ id: 2, company: 'Fixture', location: address, targets: [{address, workLocationId:null}] }, { ...deps, async cached() { return [] } })
 assert(replay.kind === 'unresolved' && requests === 0, 'cached miss prevents repeated calls')
