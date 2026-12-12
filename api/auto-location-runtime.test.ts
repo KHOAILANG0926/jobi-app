@@ -240,3 +240,25 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.deepEqual(over.overflow, ['60 Trần Phú, P. Kinh Bắc'], JSON.stringify(over.overflow))
   console.log('precheck 종단: 실제 Muaban 원문 — Jollibee 4곳 개별 검색·일부 못 찾음·전부 못 찾음, Vinamilk Ninh Xá 반영, 상한 초과 기록')
 }
+
+// 회사 코드 붙이기의 지점 값(대표 2026-12-12, #7687·#7691): 회사 이름에 지점명이 없으면 그 공고의 지점 주소를 지점 값으로 넘긴다 —
+// 같은 회사의 두 매장 공고가 빈 지점 값 하나(같은 지점 번호)로 묶이지 않는다. 지점명이 있는 이름·지역만 적힌 주소는 예전 그대로.
+{
+  const { applyDuplicateVerdict } = await import('./_lib/auto-location-runtime.mjs')
+  const attach = async (job: Record<string, unknown>) => {
+    const calls: Record<string, any>[] = []
+    const q: any = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { id: 1, duplicate_status: null, ...job }, error: null }) }
+    const db = { from: () => q, rpc: async (name: string, args: Record<string, any>) => { if (name === 'job_identity_attach') calls.push(args); return { data: name === 'job_duplicate_check' ? 'new' : null, error: null } } }
+    await applyDuplicateVerdict(db, 1)
+    return calls[0]
+  }
+  const vincom = await attach({ company: 'ANTA', location: 'L1 TTTM Vincom Bắc Ninh', employer_phone: '0912345678' })
+  const street = await attach({ company: 'ANTA', location: '255 Nguyễn Gia Thiều, Tiền An, Kinh Bắc, Bắc Ninh', employer_phone: '0912345678' })
+  assert.equal(vincom.p_core, 'anta'); assert.equal(street.p_core, 'anta')
+  assert.equal(vincom.p_branch, 'l1 tttm vincom bac ninh'); assert.equal(street.p_branch, '255 nguyen gia thieu tien an kinh bac bac ninh')
+  assert.notEqual(vincom.p_branch, street.p_branch, '같은 회사의 두 매장은 다른 지점 값')
+  assert.equal((await attach({ company: 'Highlands Coffee Mường Thanh Bắc Ninh', location: '12 Lý Thái Tổ, Bắc Ninh' })).p_branch, 'muong thanh bac ninh', '회사 이름의 지점명 우선')
+  assert.equal((await attach({ company: 'ANTA', location: 'Bắc Ninh' })).p_branch, '', '지역만 적힌 주소는 지점 값이 아니다')
+  console.log('duplicate verdict: 지점명 없는 회사 이름은 지점 주소가 지점 값(매장마다 다른 지점 번호)')
+}
+

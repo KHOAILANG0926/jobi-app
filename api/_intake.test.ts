@@ -116,6 +116,16 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   assert(usesIntake('site3', [], ['site']) && usesIntake('Site12', [], ['site']) && !usesIntake('vieclam24h', [], ['site']) && !usesIntake('muaban', [], ['site']) && !usesIntake(null, [], ['site']) && !usesIntake('site3', ['crawler_muaban'], []), '자기 경로 이름이 없는 수집원은 이름 앞머리로 따로 전환')
   assert(usesIntake('facebook', ['crawler_facebook'], []) && !usesIntake('korea_facebook', ['crawler_facebook'], ['korea']) && !usesIntake('Korea-FB', ['crawler_facebook', 'crawler_other'], ['korea']), '한국 일자리는 베트남 받는 곳이 받지 않는다(이름에 facebook이 있어도)')
   for (const source of ['muaban', 'facebook', 'topcv', 'chotot', 'vieclam24h']) assert(usesIntake(source) === file.intake_channels.includes(channelFor(source)), `스위치 파일 그대로: ${source}`)
+  // 대표 제공 글 실행(crawler/intake_manual.py, 대표 2026-12-12)이 보내는 묶음(기준 사례 — crawler/test_intake_manual.py가 실제 변환 결과와 대조): 요청 모양 거절(400)도
+  // 전환 스위치 거절(409)도 아니어야 한다. 전환 스위치는 실제 파일 값 그대로 본다. 회사 이름을 원문에서 읽으라는 표시는 받는 곳 안까지 간다.
+  const sample = JSON.parse(readFileSync(new URL('../crawler/fixtures/intake_manual_sample.json', import.meta.url), 'utf8')) as { job: Record<string, unknown> }
+  got = []
+  const real = { ...deps, accepts: (source: unknown) => usesIntake(source) }
+  const manual = await post(real, { job: sample.job, read_at: '2026-12-12T01:02:03.000Z' })
+  assert(manual.code === 200 && got.length === 1, `대표 제공 글 묶음 → 받는 곳이 처리(거절 아님): ${manual.code} ${JSON.stringify(manual.body)}`)
+  assert(channelFor(sample.job.source) === 'crawler_facebook' && got[0]!.job.source === '대표 제공(원문 Facebook 등)' && got[0]!.job._company_from_text === true
+    && String(got[0]!.job.description).startsWith('[source:facebook] ') && got[0]!.job.source_url === 'https://www.facebook.com/123456789012345' && got[0]!.job.source_text, '출처·글 주소·원문·회사 읽기 표시가 그대로 전달')
+  assert((await post({ ...real, accepts: (source: unknown) => usesIntake(source, ['crawler_muaban']) }, { job: sample.job })).code === 409, 'Facebook 경로를 전환하지 않았으면 같은 묶음은 409(전환 스위치가 실제로 가른다)')
 }
 
 // ── 가짜 DB(supabase-js 모양) ──────────────────────────────────────────────────────────────────────

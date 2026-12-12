@@ -49,6 +49,11 @@ import crawl_facebook as fb  # noqa: E402
 import crawl_topcv as topcv  # noqa: E402
 import source_fields  # noqa: E402
 
+# 수집원 전환 스위치(#1503 7-1, policy/intake-sources.json)는 아래 전환 시험들이 값을 직접 넣어 따로 본다. 그 밖의 시험은 옛 입구의 오류 격리·보류 판정 자체를 보므로
+# '전환한 수집원 없음'으로 둔다(crawler/test_ingest_gateway.py와 같은 방식 — 2026-12-12 Facebook 전환 뒤에도 옛 입구 판정 시험이 스위치 파일 값에 따라 달라지지 않게).
+topcv.ingest_gateway.INTAKE_CHANNELS = frozenset()
+topcv.ingest_gateway.INTAKE_SOURCES = ()
+
 
 def _job(key: str) -> dict:
     return {"title": f"Tuyển {key}", "fb_post_key": key, "company": "CTY A", "description": "x"}

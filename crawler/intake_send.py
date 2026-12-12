@@ -81,10 +81,24 @@ def _spool(body: dict) -> None:
         f.write(text)
 
 
+def _body(job: dict, read_at: str | None) -> dict:
+    """받는 곳에 보내는 묶음(수집기·1건 실행 공통). 밑줄 칸은 받는 곳이 정한 것(_company_from_text)만 보낸다."""
+    return {"job": {k: v for k, v in job.items() if not k.startswith("_") or k == "_company_from_text"},
+            "read_at": read_at or datetime.now(timezone.utc).isoformat()}
+
+
+def ask(job: dict, *, read_at: str | None = None, dry_run: bool = False, post=None) -> tuple[int, dict]:
+    """글 1건을 보내고 받는 곳 답(HTTP 상태, 답 JSON)을 그대로 돌려준다 — 사람이 결과를 바로 보는 1건 실행(intake_manual)용.
+    쌓아 두지 않는다(다시 보내기는 사람이 실행을 다시 한다). dry_run=True는 받는 곳의 저장 없는 시험 실행(판정 종류·걸린 시간만 답함)."""
+    body = _body(job, read_at)
+    if dry_run:
+        body["dry_run"] = True
+    return (post or _post)(body)
+
+
 def send(job: dict, *, read_at: str | None = None, post=None) -> dict:
     """글 1건을 받는 곳으로 보낸다. 밑줄 칸은 받는 곳이 정한 것(_company_from_text)만 보낸다. 못 보냈으면 쌓아 두고 retry로 답한다."""
-    body = {"job": {k: v for k, v in job.items() if not k.startswith("_") or k == "_company_from_text"},
-            "read_at": read_at or datetime.now(timezone.utc).isoformat()}
+    body = _body(job, read_at)
     out = _outcome(*(post or _post)(body))
     if out["kind"] == RETRYABLE:
         _spool(body)

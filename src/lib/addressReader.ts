@@ -6,6 +6,7 @@
 import { ADMINISTRATIVE_AREAS } from './administrativeArea'
 import { normalizePlaceText } from './locationCandidateMatch'
 import { KIND, postBody } from './companyReader'
+import { companyCore, fold } from './jobIdentity'
 
 const WORD = '\\p{L}\\p{N}_'
 // ① "Địa điểm: Số 395 Ngô Gia Tự, Phường Kinh Bắc, Tỉnh Bắc Ninh" — 그 줄 값을 그대로(번지 포함). Lee 2026-10-30 #5157.
@@ -27,6 +28,16 @@ export function areaOnly(a: string): boolean {
     const n = normalizePlaceText(p).replace(/\s+/g, ' ').trim()
     return PROVINCES.has(n.replace(/^(?:tinh|thanh pho|tp)\s+/, '')) || DISTRICT_WORD.test(n)
   })
+}
+
+/** 회사 코드표(job_company_branches)의 지점 값(대표 2026-12-12, #7687·#7691 ANTA 두 매장이 빈 지점 하나로 묶인 사례): 회사 이름에 지점명이 있으면 그 지점명
+ *  (companyCore 그대로), 없으면 그 공고의 지점 주소(번지·건물·장소가 적힌 주소)를 지점 값으로 쓴다. 지역만 적힌 주소(areaOnly)는 지점을 가리키지 않으므로 빈 값 그대로다.
+ *  중복 판정(회사·직업코드·좌표)은 지점 값을 쓰지 않는다 — 같은 회사의 다른 매장 공고가 같은 지점 번호로 저장되지 않게 하는 기록용 값이다. */
+export function companyBranch(company: string | null | undefined, location: string | null | undefined): string {
+  const named = companyCore(company).branch
+  const address = String(location ?? '').trim()
+  if (named || !address || areaOnly(address)) return named
+  return fold(address).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 // 줄 앞의 안내 동사구("Làm việc tại Ninh Xá, TP. Bắc Ninh")는 주소가 아니다 — 이름표(콜론) 앞 문구를 떼는 것과 같은 방식으로 뗀다.
 const LEAD_IN = /^(?:làm việc|làm|địa điểm làm việc|địa điểm|nơi làm việc|có mặt|phỏng vấn|nộp hồ sơ|ứng tuyển)\s+(?:trực tiếp\s+)?tại\s+/iu

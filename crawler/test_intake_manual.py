@@ -1,0 +1,132 @@
+"""대표 제공 글 1건 → 받는 곳(crawler/intake_manual.py) 시험. 네트워크·열쇠 없음 — 받는 곳 답은 가짜로 넣는다."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import crawl_facebook as fb  # noqa: E402
+import ingest_gateway as g  # noqa: E402
+import intake_manual as m  # noqa: E402
+
+SAMPLE = json.loads((Path(__file__).resolve().parent / "fixtures/intake_manual_sample.json").read_text("utf-8"))
+SWITCH = json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))
+
+
+def event(inputs: dict) -> str:
+    fd, path = tempfile.mkstemp(suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"inputs": inputs}, f, ensure_ascii=False)
+    return path
+
+
+def run():
+    inp = SAMPLE["inputs"]
+    # 1) 기준 사례: 수집기 변환(parse_post → to_db_payload) 그대로 + 출처·글 주소·회사 읽기 표시. 받는 곳 시험(api/_intake.test.ts)·격리 E2E가 같은 파일을 쓴다.
+    job = m.build_job(inp["text"], inp["link"], inp["images"], inp["source"])
+    assert job["posted_at"] == fb.TODAY, job["posted_at"]
+    assert {**job, "posted_at": "TODAY"} == SAMPLE["job"], json.dumps(job, ensure_ascii=False)
+    collector = fb.to_db_payload(fb.parse_post({"text": inp["text"], "images": [], "location": ""}))
+    assert set(job) == set(collector) | {"source", "source_url", "_company_from_text"}, "수집기가 넘기는 칸 + 출처·글 주소·회사 읽기 표시뿐"
+    assert job["source"] == m.DEFAULT_SOURCE == "대표 제공(원문 Facebook 등)" and job["_company_from_text"] is True and job["origin"] == "crawler"
+    assert job["description"] == fb.FACEBOOK_DESCRIPTION_PREFIX + inp["text"] and job["source_text"] == inp["text"], "원문 글자 그대로"
+    assert m.build_job(inp["text"], "", "", "")["source"] == m.DEFAULT_SOURCE and "source_url" not in m.build_job(inp["text"]), "출처 비면 기본값 · 글 주소 없으면 칸 없음"
+
+    # 2) 전환 스위치: 기본 출처는 Facebook 경로이고, 스위치 파일이 그 경로를 받는 곳으로 전환해 두었다(아니면 받는 곳이 409로 거절)
+    assert g.channel_for(m.DEFAULT_SOURCE) == "crawler_facebook" and "crawler_facebook" in SWITCH["intake_channels"], SWITCH
+    before = g.INTAKE_CHANNELS
+    try:
+        g.INTAKE_CHANNELS = frozenset(SWITCH["intake_channels"])
+        assert g.uses_intake(m.DEFAULT_SOURCE) and not g.uses_intake("korea_facebook")
+    finally:
+        g.INTAKE_CHANNELS = before
+
+    # 3) 글 주소: 글 번호가 읽히면 수집기와 같은 모양(같은 글 = 같은 공고), 아니면 추적 값만 뗀다. 주소 모양이 아니면 보내지 않는다
+    same = "https://www.facebook.com/123456789012345"
+    assert m.source_url("https://www.facebook.com/groups/abc/posts/123456789012345/?__cft__[0]=x&__tn__=y") == same == fb.facebook_source_url("id:123456789012345")
+    assert m.source_url("https://m.facebook.com/groups/abc/permalink/123456789012345/?ref=share") == same
+    assert m.source_url("https://www.facebook.com/permalink.php?story_fbid=123456789012345&id=1000&__cft__[0]=x") == same
+    assert m.source_url("https://www.facebook.com/share/p/1AbCdEf/?mibextid=x#top") == "https://www.facebook.com/share/p/1AbCdEf/"
+    assert m.source_url("https://www.facebook.com/tuyendung/posts/pfbid02AbC?__cft__[0]=x") == "https://www.facebook.com/tuyendung/posts/pfbid02AbC"
+    assert m.source_url("https://notfacebook.com/posts/123456789012345?x=1#f") == "https://notfacebook.com/posts/123456789012345?x=1", "다른 사이트는 조각만 뗀다"
+    assert m.source_url("  ") is None
+    for bad in ("facebook.com/posts/1", "javascript:alert(1)", "글 주소"):
+        try:
+            m.source_url(bad)
+            raise AssertionError(bad)
+        except m.BadInput as exc:
+            assert str(exc) == "link_not_url"
+
+    # 4) 사진 주소: 여러 개(줄바꿈·공백·쉼표), 주소 모양만
+    pics = m.image_urls("https://scontent.fhan1-1.fna.fbcdn.net/v/a.jpg?x=1\nhttps://scontent.fhan1-1.fna.fbcdn.net/v/b.jpg, https://x.fbcdn.net/c.png")
+    assert len(pics) == 3 and m.image_urls("") == []
+    with_pics = m.build_job(inp["text"], inp["link"], "\n".join(pics))
+    assert with_pics["images"] == pics and with_pics["image_url"] == pics[0], "수집기와 같은 사진 칸"
+    try:
+        m.image_urls("capture.png")
+        raise AssertionError("주소가 아닌 사진 입력")
+    except m.BadInput as exc:
+        assert str(exc) == "image_not_url"
+
+    # 5) 보내는 묶음·답 그대로·기록에 입력이 새지 않음
+    phone, secret_link = "0912345679", "https://www.facebook.com/groups/vieclambacninh/posts/123456789012345/?__cft__[0]=AZtracking"
+    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    sent, lines = [], []
+    answer = {"status": "registered", "job_ids": [7001, 7002], "held_branches": 0, "published": [7001], "unpublished": [{"job_id": 7002, "reason": "no_pin"}],
+              "received_at": "2026-12-12T01:02:03.000Z", "done_at": "2026-12-12T01:02:45.500Z", "debug": inp["text"]}
+    code = m.main(event({**inp, "link": secret_link}), post=lambda body: (sent.append(body), (200, answer))[1], out=lines.append)
+    assert code == 0 and len(sent) == 1 and "dry_run" not in sent[0] and sent[0]["read_at"], sent
+    assert sent[0]["job"] == {**SAMPLE["job"], "posted_at": fb.TODAY}, "받는 곳에 간 묶음 = 기준 사례"
+    text = "\n".join(lines)
+    assert '"job_ids": [7001, 7002]' in text and '"reason": "no_pin"' in text and "2026-12-12T01:02:45.500Z" in text and "HTTP 200" in text, text
+    for leak in (phone, "MANUALRUNID", "KCN", "Đóng gói", "facebook.com", "123456789012345", "AZtracking", "debug"):
+        assert leak not in text, f"기록에 입력이 샘: {leak}"
+    assert "본문 " in text and "글 주소 있음" in text and "전화 있음" in text and "(crawler_facebook)" in text, text
+
+    # 답 글자에 번호·주소가 섞여 와도 가린다(받는 곳은 사유 종류만 답하지만 한 번 더)
+    lines.clear()
+    code = m.main(event(inp), post=lambda body: (409, {"error": "source_not_switched", "reason": f"x {phone} https://www.facebook.com/1 y", "received_at": "2026-12-12T01:02:03.000Z"}), out=lines.append)
+    text = "\n".join(lines)
+    assert code == 1 and "HTTP 409" in text and "source_not_switched" in text and phone not in text and "facebook.com" not in text and "(숫자 가림)" in text and "(주소 가림)" in text, text
+
+    # 저장 없는 시험 실행: dry_run 표시가 받는 곳 요청에 실린다
+    sent.clear(); lines.clear()
+    code = m.main(event({**inp, "dry_run": "true"}), post=lambda body: (sent.append(body), (200, {"status": "dry_run", "kind": "register", "reason": "", "branches": 2, "unfound": 0, "ms": 4100}))[1], out=lines.append)
+    assert code == 0 and sent[0]["dry_run"] is True and "저장 없는 시험 실행" in "\n".join(lines) and '"branches": 2' in "\n".join(lines)
+
+    # 연결 실패(0)·받는 곳 오류는 성공이 아니다
+    lines.clear()
+    assert m.main(event(inp), post=lambda body: (0, {}), out=lines.append) == 1 and "연결 실패" in "\n".join(lines)
+
+    # 6) 입력 오류·열쇠 없음은 보내지 않는다. 오류 글자에 입력이 섞이지 않는다
+    for bad, why in (({**inp, "text": "  "}, "text_empty"), ({**inp, "link": "not a link"}, "link_not_url"), ({**inp, "images": "x.png"}, "image_not_url")):
+        lines.clear()
+        calls = []
+        assert m.main(event(bad), post=lambda body: (calls.append(body), (200, {}))[1], out=lines.append) == 2 and not calls and why in lines[0], lines
+        assert phone not in "\n".join(lines) and "not a link" not in "\n".join(lines)
+    key = os.environ.pop("INTAKE_RECEIVE_KEY", None)
+    try:
+        lines.clear()
+        assert m.main(event(inp), out=lines.append) == 2 and "열쇠 없음" in lines[0], lines
+    finally:
+        if key is not None:
+            os.environ["INTAKE_RECEIVE_KEY"] = key
+
+    # 7) 요약 파일에도 같은 줄만
+    summary = tempfile.mkstemp(suffix=".md")[1]
+    os.environ["GITHUB_STEP_SUMMARY"] = summary
+    try:
+        m.main(event(inp), post=lambda body: (200, answer), out=lambda _line: None)
+        body = Path(summary).read_text("utf-8")
+        assert "7001" in body and phone not in body and "MANUALRUNID" not in body and "facebook.com" not in body, body
+    finally:
+        os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    print("intake_manual: 수집기와 같은 묶음·전환 스위치·글 주소·사진 주소·답 그대로·기록에 입력 없음·입력 오류 — 통과")
+
+
+if __name__ == "__main__":
+    run()

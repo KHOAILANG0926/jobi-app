@@ -1,6 +1,6 @@
 // 주소 읽기 한 곳(Lee 2026-11-07). 실제 공고 사례를 모두 여기 모은다 — 새 사례는 여기 추가하고 addressReader.ts를 고친다.
 // (옛 페이스북 수집기 crawl_facebook.extract_district 시험 사례를 그대로 옮겼다.)
-import { readAddress, readAddresses, readLocationText, readLocationTexts, readSiteAddresses } from './addressReader.ts'
+import { companyBranch, readAddress, readAddresses, readLocationText, readLocationTexts, readSiteAddresses } from './addressReader.ts'
 function eq(a: string, b: string, name: string) { if (a !== b) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
 
 const HIGHLANDS_5157 = `🎉 HIGHLANDS COFFEE TÌM ĐỒNG ĐỘI 🎉
@@ -202,4 +202,19 @@ eq(readAddress('Tuyển NV bán hàng\nĐịa điểm:\n- Nhà phân phối: cô
   eq(vina.addresses[0] ?? '', 'Ninh Xá, TP. Bắc Ninh', 'Vinamilk: 머리말 제거·Ninh Xá 반영')
   const coca = rwp('Tuyển nhân viên Coca-Cola\nLiên hệ: 0900.000.000', ['TP. Bắc Ninh, Bắc Ninh'], [false])
   eq(coca.addresses.join('|'), 'TP. Bắc Ninh, Bắc Ninh', 'Coca-Cola: 근무지 정보 없으면 사이트 칸 그대로')
+}
+
+// 회사 코드표의 지점 값(대표 2026-12-12): #7687·#7691 — 회사 이름이 "ANTA"뿐인 두 매장 공고가 빈 지점 값 하나(지점 번호 2220)로 묶였다.
+// 회사 이름에 지점명이 없으면 지점 주소가 지점 값이다(매장마다 다른 값). 지점명이 있으면 예전 그대로, 지역만 적힌 주소는 지점이 아니다.
+{
+  const vincom = companyBranch('ANTA', 'L1 TTTM Vincom Bắc Ninh'), street = companyBranch('ANTA', '255 Nguyễn Gia Thiều, Tiền An, Kinh Bắc, Bắc Ninh')
+  eq(vincom, 'l1 tttm vincom bac ninh', 'ANTA Vincom: 지점 주소가 지점 값')
+  eq(street, '255 nguyen gia thieu tien an kinh bac bac ninh', 'ANTA Nguyễn Gia Thiều: 지점 주소가 지점 값')
+  eq(String(vincom !== street), 'true', '같은 회사의 두 매장은 지점 값이 다르다')
+  eq(companyBranch('ANTA', '255  NGUYỄN GIA THIỀU - Tiền An, Kinh Bắc, Bắc Ninh'), street, '표기(대소문자·기호·띄어쓰기)만 다른 같은 주소는 같은 지점 값')
+  eq(companyBranch('Highlands Coffee Mường Thanh Bắc Ninh', '12 Lý Thái Tổ, Bắc Ninh'), 'muong thanh bac ninh', '회사 이름에 지점명이 있으면 그 지점명 그대로(주소로 바꾸지 않음)')
+  eq(companyBranch('ANTA', 'Bắc Ninh'), '', '지역만 적힌 주소는 지점이 아니다(성)')
+  eq(companyBranch('ANTA', 'Huyện Thuận Thành, Bắc Ninh'), '', '지역만 적힌 주소는 지점이 아니다(군, 성)')
+  eq(companyBranch('ANTA', ''), '', '주소가 없으면 빈 값')
+  eq(companyBranch('', '12 Lý Thái Tổ, Bắc Ninh'), '12 ly thai to bac ninh', '회사 이름이 없어도(번호가 곧 회사) 지점 주소는 지점 값')
 }

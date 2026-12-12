@@ -5,6 +5,7 @@ import { locationVerdict } from '../../src/lib/locationLevel.ts'
 import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict, precheckWorkplaces } from '../../src/lib/locationPrecheck.ts'
 import { companyIdentity, phoneKeys } from '../../src/lib/jobIdentity.ts'
 import { readWorkplace } from '../../src/lib/companyReader.ts'
+import { companyBranch } from '../../src/lib/addressReader.ts'
 import { cachedGooglePlaceId, needsLogoLookup, websiteDomain } from '../../src/lib/logoLookup.ts'
 import { assembleBrands } from '../../src/lib/brandRows.ts'
 export { hasLocationClue } from '../../src/lib/locationReviewClue.ts'
@@ -48,14 +49,14 @@ export async function applyLocationVerdict(db, jobId) {
  * 확실한 중복 → 비공개(버림), 애매 → 비공개 + 관리자 게시판, 다르면 그대로. 판정 규칙은 DB 한 곳(20261107070000_job_duplicate_check.sql). */
 export async function applyDuplicateVerdict(db, jobId) {
   const { data: job, error } = await db.from('local_jobs')
-    .select('id,company,category,subcategory,employer_phone,contact_zalo,duplicate_status').eq('id', jobId).maybeSingle()
+    .select('id,company,location,category,subcategory,employer_phone,contact_zalo,duplicate_status').eq('id', jobId).maybeSingle()
   if (error) throw new Error('duplicate_storage_unavailable')
   if (!job) return 'missing'
   const identity = companyIdentity(job)
   if (!identity) return 'no_identity'
   const { error: attachError } = await db.rpc('job_identity_attach', {
     p_job: jobId, p_core: identity.core, p_kind: identity.kind, p_kind_category: identity.kindCategory,
-    p_branch: identity.branch, p_name: job.company ?? '', p_phones: identity.phones,
+    p_branch: companyBranch(job.company, job.location), p_name: job.company ?? '', p_phones: identity.phones,   // 지점명이 없는 회사 이름은 지점 주소가 지점 값(대표 2026-12-12)
   })
   if (attachError) throw new Error('identity_attach_failed')
   const { data: result, error: checkError } = await db.rpc('job_duplicate_check', { p_job: jobId })
