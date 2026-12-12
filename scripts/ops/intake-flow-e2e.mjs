@@ -3,6 +3,8 @@
 //   받는 곳 요청 처리(열쇠 확인·칸 거르기) → 판정 엔진 → 위치 확인(precheckLocation·runLocationJob — 위치 원본 쓰기·위치 판정·중복 판정은 실제 DB 함수)
 //   → 등록 입구 ingest_job → 검사표 → job_intake_publish → 비로그인 공개 조회(PostgREST) → 실제 브라우저의 앱 상세·앱 첫 화면.
 // 가짜인 것: AI 답(회사·주소·직업·급여·칸 판정)과 바깥 지도 응답(Google 장소 2곳은 답하고 1곳은 '없음' — 지점 부분 실패 사례).
+// 7번(대표 2026-12-12): 대표 제공 글 실행(crawler/intake_manual.py)이 보내는 묶음(기준 사례 파일 — crawler/test_intake_manual.py가 실제 변환 결과와 대조)을 그대로 보내
+//   Facebook 형식·출처 기록이 거절 없이 등록·공개되고, 같은 회사의 두 지점이 서로 다른 지점 번호로 저장되는지 본다(#7687·#7691 사례).
 // 출력에는 통과 여부·공고 번호·걸린 시간만 낸다(열쇠·전화번호 숫자는 내지 않는다).
 import { readFileSync } from 'node:fs'
 import { ensurePreload, PRELOAD, API, ANON, SERVICE, DB, BASE, local, requireLocalStack, rec, sql, finish } from '../ci/local-stack-kit.mjs'
@@ -21,6 +23,13 @@ const TEXT = [`${COMPANY} tuyển công nhân đóng gói`, 'Mô tả công vi�
 const post = () => ({ source: 'muaban', source_url: `https://src.example/intake-flow/${RUN}`, title: TITLE, company: COMPANY, location: 'Bắc Ninh',
   description: `[source:muaban] ${TEXT}`, source_text: TEXT, employer_phone: PHONE, images: [], job_id: 1, update_fields: ['active'] })   // 끝의 두 칸은 받는 곳이 버려야 하는 칸
 
+// 대표 제공 글 실행이 보내는 묶음 — 기준 사례 파일 그대로(RUNID만 이 실행 값으로, 글 주소는 실행마다 다른 글 번호로)
+const M_COMPANY = `CÔNG TY TNHH MANUAL${RUN} VINA`, M_PHONE = '0912345679', M_SOURCE = '대표 제공(원문 Facebook 등)'
+const M_ADDR = { m1: `Lô M1${RUN}, KCN Yên Phong, Bắc Ninh`, m2: `Lô M2${RUN}, KCN Quế Võ, Bắc Ninh` }
+const MANUAL = JSON.parse(readFileSync(new URL('../../crawler/fixtures/intake_manual_sample.json', import.meta.url), 'utf8').replaceAll('RUNID', RUN)).job
+const manualPost = { ...MANUAL, posted_at: new Date().toISOString().slice(0, 10), source_url: `${MANUAL.source_url}${Date.now()}` }
+const isManual = (text) => String(text ?? '').includes(`MANUAL${RUN}`)
+
 /** 요청 한 번(서버리스 함수가 받는 모양 그대로) */
 const call = async (handler, { token, body }) => {
   const out = { status: 0, body: null }
@@ -34,6 +43,7 @@ try {
   const { createClient } = await import('@supabase/supabase-js')
   const { createIntakeHandler } = await import('../../api/intake.js')
   const { finishParts, receiveOne } = await import('../../api/_lib/intake-runtime.mjs')
+  const { usesIntake } = await import('../../api/_lib/intake-store.ts')
   const { precheckLocation, readLocationOnly } = await import('../../api/_lib/auto-location-runtime.mjs')
   const { fillStamps } = await import('../ocr/fill-scope.mjs')
   const { KIND_RULES } = await import('../../src/lib/jobDetailFill.ts')
@@ -43,9 +53,11 @@ try {
 
   // ── 가짜 바깥: 지도(Google 장소 A·B만 안다, C는 어디에도 없음)·AI 답 ──
   const mapCalls = { google: 0, vietmap: 0 }
-  const place = (tag, lat, lng) => ({ id: `flow-${RUN}-${tag}`, displayName: { text: `FLOW${RUN} Vina` }, formattedAddress: ADDR[tag], location: { latitude: lat, longitude: lng }, types: ['manufacturer'], primaryType: 'manufacturer' })
+  const place = (tag, lat, lng, name = `FLOW${RUN} Vina`, address = ADDR[tag]) => ({ id: `flow-${RUN}-${tag}`, displayName: { text: name }, formattedAddress: address, location: { latitude: lat, longitude: lng }, types: ['manufacturer'], primaryType: 'manufacturer' })
   const google = async (text) => {
     mapCalls.google += 1
+    if (String(text).includes(`M1${RUN}`)) return { places: [place('m1', 21.2101, 105.9611, `MANUAL${RUN} Vina`, M_ADDR.m1)] }
+    if (String(text).includes(`M2${RUN}`)) return { places: [place('m2', 21.1611, 106.1411, `MANUAL${RUN} Vina`, M_ADDR.m2)] }
     if (String(text).includes(`A${RUN}`)) return { places: [place('a', 21.2051, 105.9553)] }
     if (String(text).includes(`B${RUN}`)) return { places: [place('b', 21.1532, 106.1508)] }
     return { places: [] }
@@ -53,14 +65,14 @@ try {
   const request = async () => { mapCalls.vietmap += 1; return null }
   const asked = (prompt) => JSON.parse(prompt.split('LINES (JSON array; copy each string exactly into "line"):\n')[1].split('\n\nFULL AD:')[0])
   const readers = {
-    readCompanyByAi: async () => ({ name: COMPANY }), readWorkplaceByAi: async () => ({ name: '' }),
-    readAddressesByAi: async () => ({ addresses: [ADDR.a, ADDR.b, ADDR.c] }),
+    readCompanyByAi: async ({ text } = {}) => ({ name: isManual(text) ? M_COMPANY : COMPANY }), readWorkplaceByAi: async () => ({ name: '' }),
+    readAddressesByAi: async ({ text } = {}) => ({ addresses: isManual(text) ? [M_ADDR.m1, M_ADDR.m2] : [ADDR.a, ADDR.b, ADDR.c] }),
     readOccupationByAi: async () => ({ code: '82022', evidence: 'Đóng gói linh kiện điện tử' }), readWorkDaysByAi: async () => ({ work_days: '' }),
   }
   const STAMPS = fillStamps(KIND_RULES, readFileSync(new URL('../ocr/detail-fill.mjs', import.meta.url), 'utf8'))
   const handler = createIntakeHandler({
     keyName: (token) => (token === KEY ? 'e2e' : null),
-    accepts: () => true,  // 전환 스위치(7-1)는 api/_intake.test.ts가 본다 — 여기서는 전환한 수집원으로 둔다
+    accepts: (source) => usesIntake(source),  // 전환 스위치(7-1)는 실제 파일(policy/intake-sources.json) 값 그대로 — Muaban·Facebook 경로(대표 제공 글 출처 포함)가 전환돼 있어야 받는다
     receive: (job, times) => receiveOne(db, job, { times, baseUrl: API, readers, readPoster: async () => null,
       precheck: (input) => precheckLocation(db, request, input, null, google), readAddress: async (input) => readLocationOnly(input),
       finish: { ...finishParts(db, { request, google }),
@@ -148,6 +160,32 @@ try {
     rec('G1', '같은 원문 다시 보내기: 새 공고가 늘지 않는다(이 원문의 공고 2건 그대로)', again.status === 200 && count === '2' && again.body?.status !== 'registered', `HTTP ${again.status} · ${again.body?.status} · 공고 ${count}건`)
   }
   rec('M1', '지도 조회는 가짜 응답만 썼다(바깥 호출 없음) — 같은 지점을 되풀이해 묻지 않는다', mapCalls.google > 0 && mapCalls.google <= 12, `Google 대역 ${mapCalls.google}번 · VietMap 대역 ${mapCalls.vietmap}번`)
+
+  // ── 7. 대표 제공 글(수동 실행이 보내는 묶음): Facebook 형식·출처 기록 그대로 등록·공개, 지점마다 다른 지점 번호 ──
+  {
+    const read_at = new Date().toISOString()
+    const sent = await call(handler, { token: KEY, body: { job: manualPost, read_at } })
+    const r = sent.body ?? {}, ids = Array.isArray(r.job_ids) ? r.job_ids : []
+    rec('F1', '대표 제공 글 묶음(Facebook 형식): 받는 곳이 거절하지 않고 지점 2곳을 등록·공개', sent.status === 200 && r.status === 'registered' && ids.length === 2 && (r.published ?? []).length === 2 && !(r.unpublished ?? []).length,
+      `HTTP ${sent.status} · ${JSON.stringify({ status: r.status, job_ids: r.job_ids, published: r.published, unpublished: r.unpublished, held: r.held_branches, reason: r.reason, error: r.error })}`)
+    rec('F2', '답에 원문·전화번호·주소·글 주소가 없다(처리 결과와 시각뿐)', !JSON.stringify(r).includes(M_PHONE) && !JSON.stringify(r).includes('KCN') && !JSON.stringify(r).includes('facebook.com'))
+    if (ids.length === 2) {
+      const rows = JSON.parse(sql(`select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'active', j.active, 'origin', j.origin, 'source', j.source, 'company', j.company, 'location', j.location, 'source_url', j.source_url,
+        'company_id', j.company_id, 'branch_id', j.company_branch_id, 'branch', (select b.branch from public.job_company_branches b where b.id = j.company_branch_id),
+        'pins', (select count(*) from public.job_work_locations w where w.job_id = j.id and w.location_verified and w.lat is not null)) order by j.id), '[]') from public.local_jobs j where j.id in (${ids.join(',')})`))
+      rec('F3', '출처 "대표 제공(원문 Facebook 등)"·글 주소(DB 전용)·수집 공고로 저장되고 공개, 회사 이름은 원문에서 읽은 이름(수집기 자리표시자 아님), 공고마다 확정 핀 1개',
+        rows.length === 2 && rows.every((x) => x.source === M_SOURCE && x.origin === 'crawler' && x.source_url === manualPost.source_url && x.company === M_COMPANY && x.active === true && Number(x.pins) === 1),
+        rows.map((x) => `${x.id}:${x.active}/${x.origin}/${x.source === M_SOURCE}/${x.source_url === manualPost.source_url}/${x.company === M_COMPANY}/${x.pins}`).join(' '))
+      rec('F4', '지점마다 다른 지점 번호(#7687·#7691 재발 방지): 같은 회사 번호 · 지점 값은 지점 주소(빈 값 아님) · 지점 번호가 서로 다름',
+        rows.length === 2 && rows[0].company_id != null && rows[0].company_id === rows[1].company_id && rows.every((x) => x.branch_id != null && String(x.branch ?? '').trim()) && rows[0].branch_id !== rows[1].branch_id && rows[0].branch !== rows[1].branch,
+        rows.map((x) => `${x.id}: 회사 ${x.company_id} · 지점 ${x.branch_id} · 지점 값 ${String(x.branch ?? '').length}자`).join(' / '))
+      const leaked = await anon(`local_jobs?select=source_url&id=in.(${ids.join(',')})`)
+      rec('F5', '공개 조회로 글 주소(source_url)는 읽지 못한다', leaked === null || leaked.every((x) => !x.source_url), leaked === null ? '칸 거절' : '빈 값')
+    }
+    const again = await call(handler, { token: KEY, body: { job: manualPost, read_at: new Date().toISOString() } })
+    const count = sql(`select count(*) from public.local_jobs where source_url = '${manualPost.source_url}'`)
+    rec('F6', '같은 글 다시 보내기: 새 공고가 늘지 않는다(이 글의 공고 2건 그대로)', again.status === 200 && count === '2' && again.body?.status !== 'registered', `HTTP ${again.status} · ${again.body?.status} · 공고 ${count}건`)
+  }
 } catch (e) { rec('X0', '검증 실행', false, String(e?.stack ?? e?.message ?? e).slice(0, 500)) } finally { await browser?.close().catch(() => {}) }
 
 finish('받는 곳 종단: 가짜 원문 → 공개 조회 → 앱 화면(격리 스택)')
