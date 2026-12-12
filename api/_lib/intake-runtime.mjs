@@ -22,6 +22,7 @@ import { askJSON, READ_MAX_TOKENS } from '../../scripts/ocr/ai-ask.mjs'
 import { readPayTimeByAi } from '../../scripts/ocr/read-pay-time-ai.mjs'
 import { applyDuplicateVerdict, applyLocationVerdict, runLocationJob } from './auto-location-runtime.mjs'
 import { completeBranch, publishSaved } from './intake-finish.mjs'
+import { supabaseServer } from '../../src/lib/supabaseServer.ts'  // 공개용 연결(앱·SSR과 같은 공개 열쇠, RLS로 공개 공고만 보임) — 공개 조회 확인(4-5b)에만 쓴다
 
 export { StoreError as IntakeStoreError }
 
@@ -146,14 +147,14 @@ export function intakeDb(db) {
 
 // ── 위치 확인(실제 연결) ───────────────────────────────────────────────────────────────────────────
 /** /api/location-hook의 precheck·read_address와 같은 함수·같은 한도(Google은 DB 월 한도 안에서만). Goong·Google 열쇠가 없으면 그 단계만 건너뛴다. */
-export function liveLocation(db, { vietmap, goong, google }) {
+export function liveLocation(db, { vietmap, goong, google, publicDb = supabaseServer }) {
   const request = vietmapRequest(vietmap), goongCall = goong ? goongRequest(goong) : null
   const googleCall = () => (google ? googlePlacesRequest(google, apiReserve(db, 'google_text_search')) : null)
   return {
     precheck: (input) => precheckLocation(db, request, input, goongCall, googleCall()),
     readAddress: async (input) => readLocationOnly(input),
     // 저장 뒤 위치 원본 쓰기·검사·공개(#1503 5-1)에 쓰는 부품 — 요청마다 새로 만든다(같은 요청 안에서만 AI 답을 다시 쓴다)
-    finishParts: () => finishParts(db, { request, goong: goongCall, google: googleCall() }),
+    finishParts: () => finishParts(db, { request, goong: goongCall, google: googleCall(), publicDb }),
   }
 }
 
@@ -201,7 +202,7 @@ export function pinKind(locations, autoKind) {
 const BUILT_FILL_STAMPS = typeof __INTAKE_FILL_STAMPS__ === 'undefined' ? null : __INTAKE_FILL_STAMPS__
 
 /** 요청 하나가 쓰는 부품 묶음. 같은 사진·같은 원문·같은 지시문은 한 요청 안에서 AI를 한 번만 부른다(지점 여러 개). */
-export function finishParts(db, { request, goong = null, google = null, readPoster = readPosterText, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export function finishParts(db, { request, goong = null, google = null, publicDb = null, readPoster = readPosterText, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const memo = new Map()
   const once = (key, call) => { if (!memo.has(key)) memo.set(key, call()); return memo.get(key) }
   const must = (res, what) => { fail(res.error, what); return res.data }
@@ -243,6 +244,8 @@ export function finishParts(db, { request, goong = null, google = null, readPost
       } catch { /* 아래 중복 판정은 그대로 한다 */ }
       try { await applyDuplicateVerdict(db, id) } catch { /* 중복 보류는 DB 트리거가 공개 때 다시 막는다 */ }
     },
+    // 비로그인 공개 조회에 이 공고가 나오는가(#1503 4-5b) — 공개용 연결(앱과 같은 공개 열쇠·같은 표)로만 본다. 공개용 연결이 없으면 보지 않는다.
+    ...(publicDb ? { listed: async (id) => (must(await publicDb.from('local_jobs').select('id').eq('id', id).limit(1), 'public_read') ?? []).length > 0 } : {}),
     readRow: async (id) => {
       const job = must(await db.from('local_jobs').select('*').eq('id', id).maybeSingle(), 'job_read')
       if (!job) return null

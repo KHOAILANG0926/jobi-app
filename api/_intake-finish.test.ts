@@ -166,6 +166,18 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   const never = db(() => stored(job), () => { m++; return { published: false, reason: 'changed' } })
   eq([await publishSaved(7, job, never, { now: NOW }), m], [{ published: false, reason: 'changed' }, 2], '두 번까지만')
 }
+// 공개 조회 확인(#1503 4-5b): 공개된 뒤에만 비로그인 공개 조회를 한 번 보고 결과를 싣는다. 조회 오류·부품 없음은 기록하지 않을 뿐 공개 결과를 바꾸지 않는다.
+{
+  const job = post()
+  await completeBranch(job, parts(), { now: NOW })
+  const asked: number[] = []
+  const withList = (listed: (id: number) => Promise<boolean>, publish?: () => Job) => Object.assign(db(() => stored(job), publish), { listed: async (id: number) => { asked.push(id); return listed(id) } })
+  eq(await publishSaved(7, job, withList(async () => true), { now: NOW }), { published: true, listed: true }, '공개 조회에 나옴')
+  eq(await publishSaved(7, job, withList(async () => false), { now: NOW }), { published: true, listed: false }, '공개됐는데 공개 조회에 없음')
+  eq(await publishSaved(7, job, withList(async () => { throw new Error('x') }), { now: NOW }), { published: true }, '조회 오류는 기록 없음')
+  eq(asked, [7, 7, 7], '공개된 공고만, 한 번씩')
+  eq([await publishSaved(7, job, withList(async () => true, () => ({ published: false, reason: 'held_by_rule' })), { now: NOW }), asked.length], [{ published: false, reason: 'held_by_rule' }, 3], '공개 못 한 공고는 조회하지 않는다')
+}
 // DB의 다른 공개 규정이 막으면 그 사유를 그대로 돌려준다
 {
   const job = post()
@@ -207,12 +219,26 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   const d = fake()
   const r = await receiveJob(d, engine, input, {
     beforeSave: async (branch) => { branch.salary = '8 triệu'; branch._finish = { any: 1 } },
-    afterSave: async (_branch, id) => { if (id === 62) throw new TypeError('x'); return { published: true } } })
+    afterSave: async (_branch, id) => { if (id === 62) throw new TypeError('x'); return { published: true, listed: true } } })
   eq(r, { status: 'registered', job_ids: [61, 62], held_branches: 0, published: [61], unpublished: [{ job_id: 62, reason: 'publish_error: TypeError' }] }, '지점마다 공개 결과')
   eq(d.sent.map((p) => [p.salary, Object.keys(p).some((k) => k.startsWith('_'))]), [['8 triệu', false], ['8 triệu', false]], '저장 전 완성한 칸은 입구로, 밑줄 칸은 보내지 않는다')
   const names = await Promise.all(['Lô A1, KCN Quế Võ, Bắc Ninh', 'Lô B2, KCN Yên Phong, Bắc Ninh'].map((branch_location) => holdName({ ...input, branch_location })))
   const hist = names.map((n) => (d.store.get(`${SOURCE_KIND}/${n}`)?.meta.history as Job[] | undefined)?.find((h) => h.outcome === 'ingested'))
   ok(hist[0]?.saved_at && hist[0]?.published_at && hist[0].published_at >= hist[0].saved_at, '공개된 지점: 저장 시각·공개 시각')
+  ok(hist[0]?.listed_at && hist[0].listed_at >= hist[0].published_at && hist[1]?.listed_at === undefined, '공개 조회에 처음 나온 시각(4-5b) — 공개된 지점만')
+  {
+    // 공개됐는데 공개 조회에 안 나온 공고는 시각 없이 listed: false로 남는다. 조회를 하지 않았으면(부품 없음·오류) 두 칸 다 없다.
+    const one = new IntakeEngine({ readCompany: async () => ({ name: 'ABC' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
+      readOccupation: async () => ({ code: '9321', evidence: 'đóng gói' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null,
+      readAddress: async () => ({}), precheck: async () => ({ findable: true, location: 'Lô A1, KCN Quế Võ, Bắc Ninh' }) } as IntakeDeps)
+    const seen = async (pub: Job) => {
+      const f = fake()
+      await receiveJob(f, one, input, { afterSave: async () => pub as never })
+      const h = ([...f.store.entries()].find(([k]) => k.startsWith(`${SOURCE_KIND}/`))?.[1].meta.history as Job[]).find((x) => x.outcome === 'ingested')!
+      return [typeof h.listed_at, h.listed]
+    }
+    eq([await seen({ published: true, listed: false }), await seen({ published: true }), await seen({ published: true, listed: true })], [['undefined', false], ['undefined', undefined], ['string', undefined]], '공개 조회 기록 세 경우')
+  }
   eq([hist[1]?.published_at, hist[1]?.publish_reason], [undefined, 'publish_error: TypeError'], '공개 못 한 지점: 사유')
   // 공개 시도를 꽂지 않으면 예전 답 그대로
   eq(await receiveJob(fake(), engine, input, {}), { status: 'registered', job_ids: [61, 62], held_branches: 0 }, '공개 시도 없음')

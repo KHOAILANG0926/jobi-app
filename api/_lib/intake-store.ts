@@ -89,6 +89,7 @@ async function saveNew(db: IntakeDb, job: IntakeJob, hooks: SaveHooks): Promise<
   if (hooks.afterSave) {
     try { job._published = await hooks.afterSave(job, id) } catch (e) { job._published = { published: false, reason: `publish_error: ${e instanceof Error ? e.name : typeof e}`.slice(0, 80) } }
     if ((job._published as Published).published) job._published_at = now()
+    if ((job._published as Published).listed === true) job._listed_at = now()
   }
   return id
 }
@@ -425,7 +426,8 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   // 보류함 다시 확인(opt.keep)은 새로 수집한 것이 아니다 — 받은 시각을 다시 적지 않고 '다시 확인'으로 남긴다.
   await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...(opt.times ?? {}) })
   // 처리 결과 이력(수집 저장 payload_save와 같은 낱말: ingested·existing·held …). 이력 실패가 이미 끝난 등록·보류 결과를 뒤집지 않는다.
-  const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, { stage: 'save', route, ...event }).then(() => undefined, () => undefined)
+  // 결과 줄에도 읽은·받은 시각을 같이 적는다(지점 공고는 원문 줄과 다른 줄이라, 결과 줄 하나로 읽음→공개 시간을 셀 수 있게 — 4-5b 집계). 다시 확인에는 받은 시각이 없다.
+  const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, { stage: 'save', route, ...(opt.times ?? {}), ...event }).then(() => undefined, () => undefined)
   const hold = async (of: IntakeJob, reason: string, status: 'held' | 'review' | 'unfound' | 'rejected', record?: Record<string, unknown>): Promise<Received> => {
     await keep(db, of, reason, status, record)
     await note(of, { outcome: status, reason: reason.slice(0, 300) })
@@ -469,9 +471,11 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
       const pub = done[i]!._published as Published | undefined
       if (pub?.published) published.push(id)
       else if (pub) unpublished.push({ job_id: id, reason: str(pub.reason).slice(0, 80) || 'unknown' })
-      // saved_at = 등록 입구가 돌아온 때, published_at = 공개 함수가 공개를 확인한 때(앱에 보이기 시작)
+      // saved_at = 등록 입구가 돌아온 때, published_at = 공개 함수가 공개를 확인한 때, listed_at = 비로그인 공개 조회에 처음 나온 것을 확인한 때(앱이 다음 다시 받기에서 받는다 — 4-5b).
+      // 공개됐는데 공개 조회에 안 나오면 listed: false로 남긴다(집계가 '3분 이내 공개'로 세지 않게).
       await note(done[i]!, { outcome: 'ingested', job_id: id, saved_at: str(done[i]!._saved_at) || now(),
-        ...(pub?.published ? { published_at: str(done[i]!._published_at) } : pub ? { publish_reason: str(pub.reason).slice(0, 80) } : {}) })
+        ...(pub?.published ? { published_at: str(done[i]!._published_at), ...(done[i]!._listed_at ? { listed_at: str(done[i]!._listed_at) } : pub.listed === false ? { listed: false } : {}) }
+          : pub ? { publish_reason: str(pub.reason).slice(0, 80) } : {}) })
     }
     return { status: 'registered', job_ids: saved.saved, held_branches: saved.failed.length, ...(opt.afterSave ? { published, unpublished } : {}) }
   } catch (e) {
