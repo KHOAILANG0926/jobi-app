@@ -46,6 +46,9 @@ const str = (v: unknown) => (v == null ? '' : String(v))
 const message = (e: unknown) => (e instanceof Error ? e.message : str(e))
 const now = () => new Date().toISOString()
 const after = (days: number) => new Date(Date.now() + days * 86400000).toISOString()
+/** 보류 줄(held)을 다시 보는 간격 — 글 한 건을 받을 때마다 한 줄씩 다시 확인하므로, 같은 줄을 같은 수집 실행 안에서 거듭 묻지 않게 한다(처음 보류할 때와 다시 확인한 뒤 모두). */
+export const HOLD_RETRY_GAP_MINUTES = 30
+const afterMinutes = (m: number) => new Date(Date.now() + m * 60000).toISOString()
 
 // ── 기록용 경로 이름·입구에 보낼 묶음 ─────────────────────────────────────────────────────────────
 const CHANNELS: [string, string][] = [['topcv', 'crawler_topcv'], ['facebook', 'crawler_facebook'], ['muaban', 'crawler_muaban'], ['chotot', 'crawler_chotot'], ['chợ tốt', 'crawler_chotot']]
@@ -141,14 +144,14 @@ export function coreHoldReason(job: IntakeJob, today?: string): string | null {
 const stored = (job: IntakeJob) => publicFields(job, (k) => k === '_company_from_text')
 
 /** 확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄 — 이미 있으면 상태·횟수를 덮어쓰지 않는다).
- *  held = 다음 확인 때 바로 / review = 하루 뒤 / 그 밖(unfound·rejected) = 7일 뒤 값(입구와 같은 모양). 보관 실패는 StoreError — 글을 처리 완료로 세지 않는다. */
+ *  held = HOLD_RETRY_GAP_MINUTES 뒤(같은 요청·같은 수집 실행이 방금 보류한 줄을 곧바로 다시 묻지 않는다) / review = 하루 뒤 / 그 밖(unfound·rejected) = 7일 뒤 값. 보관 실패는 StoreError — 글을 처리 완료로 세지 않는다. */
 export async function holdJob(db: IntakeDb, job: IntakeJob, reason: string, status = 'held', record?: Record<string, unknown>): Promise<void> {
   if (job.admin_hidden === true) {
     await archiveSource(db, job, { stage: 'hold', outcome: 'not_held_hidden', status, reason })
     return
   }
   const meta: Record<string, unknown> = { status, reason, held_at: now(), attempts: 0,
-    next_at: status === 'held' ? now() : after(status === 'review' ? REVIEW_RECHECK_DAYS : UNFOUND_RECHECK_DAYS) }
+    next_at: status === 'held' ? afterMinutes(HOLD_RETRY_GAP_MINUTES) : after(status === 'review' ? REVIEW_RECHECK_DAYS : UNFOUND_RECHECK_DAYS) }
   if (record) meta.location_check = record
   try {
     await db.artifactInsertIfAbsent(HOLD_KIND, await holdName(job), stored(job), meta)
@@ -492,9 +495,6 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
 const HOLD_MAX_DAYS = 14, UNFOUND_MAX_DAYS = 30, TECH_FAILURE_LIMIT = 3, RETRY_ERROR_LIMIT = 3, HOLD_HISTORY_LIMIT = 10
 const TECH_FAILURE_REASONS = new Set(['provider_failed', 'precheck_unavailable', 'precheck_not_configured'])
 const RETRY_STATUSES = ['held', 'unfound', 'review']
-/** 다시 확인한 뒤에도 보류인 줄을 다음에 다시 보는 간격 — 글 한 건을 받을 때마다 한 줄씩 다시 확인하므로, 같은 줄을 같은 수집 실행 안에서 거듭 묻지 않게 한다. */
-export const HOLD_RETRY_GAP_MINUTES = 30
-const afterMinutes = (m: number) => new Date(Date.now() + m * 60000).toISOString()
 /** 보류 줄의 수집원 이름: 받는 곳이 보관한 줄은 source 칸, 옛 입구가 보관한 줄은 본문 머리표("[source:이름] "). */
 export const heldSource = (payload: Record<string, unknown>) => str(payload.source).trim() || (/^\[source:([^\]\s]+)\]/.exec(str(payload.description))?.[1] ?? '')
 

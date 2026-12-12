@@ -165,7 +165,7 @@ try {
       'history', meta->'history')), '[]') from public.research_artifacts where kind = 'location-hold' and payload->>'source' = '${source}'`))
     const first = await call(again, { token: KEY, body: { job: held, read_at: new Date().toISOString() } })
     const kept = row()
-    rec('H1', '지도 장애: 등록하지 않고 보류함 한 줄(held) — 대략 위치로 채우지 않는다. 같은 요청의 다시 확인은 방금 넣은 줄을 집지 않는다', first.status === 200 && first.body?.status === 'held' && kept.length === 1 && kept[0].status === 'held' && kept[0].attempts === 0
+    rec('H1', '지도 장애: 등록하지 않고 보류함 한 줄(held) — 대략 위치로 채우지 않는다. 같은 요청의 다시 확인은 방금 넣은 줄을 집지 않는다', first.status === 200 && first.body?.status === 'held' && !('retried' in (first.body ?? {})) && kept.length === 1 && kept[0].status === 'held' && kept[0].attempts === 0
       && sql(`select count(*) from public.local_jobs where source_url like '%intake-hold/${RUN}%'`) === '0', `HTTP ${first.status} · ${first.body?.status}/${first.body?.reason} · 줄 ${kept.length} · 다시 확인 ${first.body?.retried ?? '없음'} · 장애 기록 ${JSON.stringify(kept[0]?.codes ?? null)}`)
     down = false
     sql(`update public.research_artifacts set meta = jsonb_set(meta, '{next_at}', to_jsonb('2026-01-01T00:00:00.000Z'::text)) where kind = 'location-hold' and payload->>'source' = '${source}'`)  // 다시 볼 때가 된 줄로(시간 흐름 대신)

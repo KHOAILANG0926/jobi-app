@@ -77,7 +77,7 @@ function fakeDb(rows: ExistingRow[] = []) {
   await holdJob(db, job, 'google_quota')
   const row = db.store.get(`${HOLD_KIND}/${await holdName(job)}`)!
   eq(Object.keys(row.payload).sort(), ['_company_from_text', 'source', 'source_url', 'title'], '보류 원본 칸')
-  eq([row.meta.status, row.meta.reason, row.meta.attempts, row.meta.next_at === row.meta.held_at || String(row.meta.next_at) >= String(row.meta.held_at)], ['held', 'google_quota', 0, true], '보류 상태')
+  eq([row.meta.status, row.meta.reason, row.meta.attempts, String(row.meta.next_at) > new Date(Date.now() + (HOLD_RETRY_GAP_MINUTES - 1) * 60000).toISOString()], ['held', 'google_quota', 0, true], '보류 상태(다시 확인은 간격 뒤부터)')
   await holdJob(db, job, 'not_found', 'rejected', { stage: 'map' })
   eq(db.store.get(`${HOLD_KIND}/${await holdName(job)}`)!.meta.status, 'held', '이미 있는 보류 줄은 덮어쓰지 않음')
   const other = { ...job, source_url: 'https://fb.com/p/2' }
@@ -202,6 +202,7 @@ function fakeDb(rows: ExistingRow[] = []) {
       await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'provider_failed' }) }), j)
       const name = await holdName(j)
       eq([metaOf(db, name).status, metaOf(db, name).reason], ['held', 'provider_failed'], '다시 확인 전: 보류')
+      eq([await retryHeld(db, engine(), yes), metaOf(db, name).attempts], [null, 0], '방금 보류한 줄은 곧바로 다시 확인하지 않는다(같은 요청·같은 수집 실행)')
       metaOf(db, name).next_at = past(0.01)
       const got = await retryHeld(db, engine(), yes)
       const m = metaOf(db, name)
