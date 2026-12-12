@@ -23,6 +23,10 @@ export type IntakeDb = {
   /** 같은 (kind, name) 줄이 있으면 아무것도 하지 않는다(덮어쓰지 않음). */
   artifactInsertIfAbsent(kind: string, name: string, payload: Record<string, unknown>, meta: Record<string, unknown>): Promise<void>
   artifactSetMeta(kind: string, name: string, meta: Record<string, unknown>): Promise<void>
+  /** 다시 볼 때가 된 줄(meta.status가 statuses 중 하나, meta.next_at < before)을 오래된 것부터. */
+  artifactsDue(kind: string, statuses: string[], before: string, limit: number): Promise<(ArtifactRow & { name: string })[]>
+  /** meta.next_at이 아직 nextAt 그대로인 줄만 meta를 바꾼다 — 바꿨으면 true(같은 줄을 두 요청이 함께 다시 확인하지 않게). */
+  artifactClaim(kind: string, name: string, nextAt: string, meta: Record<string, unknown>): Promise<boolean>
   /** 등록 입구 public.ingest_job — 공고 번호를 돌려준다. */
   ingest(payload: Record<string, unknown>): Promise<number>
   /** 수집원 하나의 기존 공고 줄("[source:<site>]" 표시 + 그 사이트 주소로 시작하는 줄) — 같은 공고 판정에 쓰는 칸만(id·title·company·location·source_url).
@@ -42,6 +46,9 @@ const str = (v: unknown) => (v == null ? '' : String(v))
 const message = (e: unknown) => (e instanceof Error ? e.message : str(e))
 const now = () => new Date().toISOString()
 const after = (days: number) => new Date(Date.now() + days * 86400000).toISOString()
+/** 보류 줄(held)을 다시 보는 간격 — 글 한 건을 받을 때마다 한 줄씩 다시 확인하므로, 같은 줄을 같은 수집 실행 안에서 거듭 묻지 않게 한다(처음 보류할 때와 다시 확인한 뒤 모두). */
+export const HOLD_RETRY_GAP_MINUTES = 30
+const afterMinutes = (m: number) => new Date(Date.now() + m * 60000).toISOString()
 
 // ── 기록용 경로 이름·입구에 보낼 묶음 ─────────────────────────────────────────────────────────────
 const CHANNELS: [string, string][] = [['topcv', 'crawler_topcv'], ['facebook', 'crawler_facebook'], ['muaban', 'crawler_muaban'], ['chotot', 'crawler_chotot'], ['chợ tốt', 'crawler_chotot']]
@@ -137,14 +144,14 @@ export function coreHoldReason(job: IntakeJob, today?: string): string | null {
 const stored = (job: IntakeJob) => publicFields(job, (k) => k === '_company_from_text')
 
 /** 확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄 — 이미 있으면 상태·횟수를 덮어쓰지 않는다).
- *  held = 다음 확인 때 바로 / review = 하루 뒤 / 그 밖(unfound·rejected) = 7일 뒤 값(입구와 같은 모양). 보관 실패는 StoreError — 글을 처리 완료로 세지 않는다. */
+ *  held = HOLD_RETRY_GAP_MINUTES 뒤(같은 요청·같은 수집 실행이 방금 보류한 줄을 곧바로 다시 묻지 않는다) / review = 하루 뒤 / 그 밖(unfound·rejected) = 7일 뒤 값. 보관 실패는 StoreError — 글을 처리 완료로 세지 않는다. */
 export async function holdJob(db: IntakeDb, job: IntakeJob, reason: string, status = 'held', record?: Record<string, unknown>): Promise<void> {
   if (job.admin_hidden === true) {
     await archiveSource(db, job, { stage: 'hold', outcome: 'not_held_hidden', status, reason })
     return
   }
   const meta: Record<string, unknown> = { status, reason, held_at: now(), attempts: 0,
-    next_at: status === 'held' ? now() : after(status === 'review' ? REVIEW_RECHECK_DAYS : UNFOUND_RECHECK_DAYS) }
+    next_at: status === 'held' ? afterMinutes(HOLD_RETRY_GAP_MINUTES) : after(status === 'review' ? REVIEW_RECHECK_DAYS : UNFOUND_RECHECK_DAYS) }
   if (record) meta.location_check = record
   try {
     await db.artifactInsertIfAbsent(HOLD_KIND, await holdName(job), stored(job), meta)
@@ -211,10 +218,20 @@ export function locationRecord(reason: string, verdict: Verdict, job: IntakeJob)
   const codes = strings(trace.reasons, 64, 8), candidates = strings(trace.google_candidates, 200, 3)
   const attempts = (trace.external_attempts && typeof trace.external_attempts === 'object' ? trace.external_attempts : {}) as Record<string, unknown>
   const asked = ['vietmap', 'goong', 'google'].reduce((n, k) => n + (Number(attempts[k]) || 0), 0)
-  const address = (Array.isArray(verdict.addresses) ? verdict.addresses : []).map(str).join(' ') || str(verdict.location || job.location)
+  // 판정에 쓰는 주소 = 실제로 지도에 물은 주소: 위치 확인이 돌려준 주소 → 원문에서 AI가 읽어 넘긴 주소 → 수집기 지역 칸 순서.
+  // (2026-12-11 Muaban 71437158: 원문의 마을 주소로 지도에 물었는데 수집기 지역 칸만 보고 '위치 근거 없음'으로 적혔다)
+  const list = (v: unknown) => (Array.isArray(v) ? v : []).map(str).filter((x) => x.trim()).join(' ')
+  const address = list(verdict.addresses) || list(job._ai_addresses) || str(verdict.location || job.location)
   const stage = reason === 'no_location_text' ? 'extract' : candidates.length || codes.some((c) => JUDGE_CODE.test(c)) ? 'judge' : asked ? 'map' : 'query'
   return { exclusion: DETAILED.test(address) && reason !== 'no_location_text' ? 'address_not_found' : 'no_location_evidence',
     stage, codes, candidates, reread: !!job._location_reread }
+}
+
+/** 지금 확인 못 해 보류한 공고의 기록: 위치 확인이 돌려준 사유 코드(어느 단계의 장애·한도였는지)만. 코드가 없으면 남기지 않는다. */
+export function heldRecord(verdict: Verdict | undefined): Record<string, unknown> | undefined {
+  const trace = (verdict?.trace && typeof verdict.trace === 'object' ? verdict.trace : {}) as Record<string, unknown>
+  const codes = (Array.isArray(trace.reasons) ? trace.reasons : []).filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 64)).slice(0, 8)
+  return codes.length ? { stage: 'map', codes } : undefined
 }
 
 /** 못 찾은 지점·상한(5곳)을 넘어 판정하지 않은 곳을 원본 이력에 남긴다(조용히 사라지지 않게). 기록 실패는 등록을 막지 않는다. */
@@ -402,13 +419,15 @@ const DB_RULE = /job_rule_R\d+|job_posting_policy_excluded/
  *  beforeSave·afterSave = 저장 전 준비·저장 뒤 공개 시도(SaveHooks). 공개 시도를 했으면 답과 원본 이력에 공개된 공고·못 한 사유·공개 시각(published_at)을 남긴다.
  *  보관 실패(StoreError)는 그대로 던진다 — 수집기가 다시 보낸다. */
 export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: IntakeJob,
-  opt: { times?: Record<string, string> } & SaveHooks = {}): Promise<Received> {
+  opt: { times?: Record<string, string>; route?: string; keep?: typeof holdJob } & SaveHooks = {}): Promise<Received> {
+  const route = opt.route ?? 'intake', keep = opt.keep ?? holdJob
   // 원본 보존(Lee 2026-12-05): 받은 원문은 등록·보류·저장 안 함과 관계없이 먼저 보관한다. 보관 실패는 그대로 던진다 — 수집기가 처리 완료로 세지 않고 다시 보낸다.
-  await archiveSource(db, job, { stage: 'collected', route: 'intake', ...(opt.times ?? {}) })
+  // 보류함 다시 확인(opt.keep)은 새로 수집한 것이 아니다 — 받은 시각을 다시 적지 않고 '다시 확인'으로 남긴다.
+  await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...(opt.times ?? {}) })
   // 처리 결과 이력(수집 저장 payload_save와 같은 낱말: ingested·existing·held …). 이력 실패가 이미 끝난 등록·보류 결과를 뒤집지 않는다.
-  const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, { stage: 'save', route: 'intake', ...event }).then(() => undefined, () => undefined)
+  const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, { stage: 'save', route, ...event }).then(() => undefined, () => undefined)
   const hold = async (of: IntakeJob, reason: string, status: 'held' | 'review' | 'unfound' | 'rejected', record?: Record<string, unknown>): Promise<Received> => {
-    await holdJob(db, of, reason, status, record)
+    await keep(db, of, reason, status, record)
     await note(of, { outcome: status, reason: reason.slice(0, 300) })
     return { status, reason }
   }
@@ -426,7 +445,7 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
     return hold(open, NO_CONTACT_REASON, 'review')
   }
   const decided = await engine.decide(job)
-  if (decided.kind === 'held') return hold(decided.job, decided.reason, 'held')
+  if (decided.kind === 'held') return hold(decided.job, decided.reason, 'held', heldRecord(decided.verdict))
   if (decided.kind === 'rejected') return hold(decided.job, decided.reason, 'rejected', locationRecord(decided.reason, decided.verdict, decided.job))
   if (decided.kind === 'refused') {
     if (decided.reason === 'company_unconfirmed') return hold(decided.job, decided.reason, 'unfound')
@@ -442,7 +461,7 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
       return id
     })
     for (const f of saved.failed) {
-      await holdJob(db, f.job, f.reason, 'held')
+      await holdJob(db, f.job, f.reason, 'held')  // 못 넣은 지점은 지점마다 자기 보류 줄(다시 확인 중에도 같다)
       await note(f.job, { outcome: 'held', reason: f.reason })
     }
     const published: number[] = [], unpublished: { job_id: number; reason: string }[] = []
@@ -468,6 +487,88 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
     await note(decided.jobs[0]!, { outcome: 'ingest_rejected', reason: text.slice(0, 300) })
     return { status: 'error', reason: text.slice(0, 200) }
   }
+}
+
+// ── 보류함 다시 확인 — 크롤러 입구 retry_held와 같은 상태 흐름(줄은 지우지 않고 상태만 바꾼다) ──────────────────────
+// 받는 곳으로 전환한 수집원의 보류 줄만 본다(전환하지 않은 수집원의 줄은 옛 입구가 다시 확인한다 — 한쪽만).
+// 상한 값은 입구와 같다: 한도 초과·판단 보류 14일, 회사 이름 미확정 30일, 그 밖의 위치 확인 장애 3번, 등록 오류 3번 — 넘으면 종결(줄은 남김).
+const HOLD_MAX_DAYS = 14, UNFOUND_MAX_DAYS = 30, TECH_FAILURE_LIMIT = 3, RETRY_ERROR_LIMIT = 3, HOLD_HISTORY_LIMIT = 10
+const TECH_FAILURE_REASONS = new Set(['provider_failed', 'precheck_unavailable', 'precheck_not_configured'])
+const RETRY_STATUSES = ['held', 'unfound', 'review']
+/** 보류 줄의 수집원 이름: 받는 곳이 보관한 줄은 source 칸, 옛 입구가 보관한 줄은 본문 머리표("[source:이름] "). */
+export const heldSource = (payload: Record<string, unknown>) => str(payload.source).trim() || (/^\[source:([^\]\s]+)\]/.exec(str(payload.description))?.[1] ?? '')
+
+export type Retried = { name: string; status: string; reason: string }
+
+/** 다시 볼 때가 된 보류 줄 하나를 같은 받기 경로(receiveJob)로 다시 확인하고 그 줄의 상태를 고친다. 대상이 없으면 null.
+ *  새 보류 줄을 만들지 않는다 — 판정이 다시 보류·제외면 같은 줄에 사유·횟수·이력을 잇는다. 등록되면 registered(공개는 기존 공개 판정대로). */
+export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
+  opt: { accepts?: (source: string) => boolean } & SaveHooks = {}): Promise<Retried | null> {
+  const accepts = opt.accepts ?? ((source: string) => usesIntake(source))
+  const due = await db.artifactsDue(HOLD_KIND, RETRY_STATUSES, now(), 20)
+  const row = due.find((r) => {
+    const source = heldSource(r.payload)
+    // 판단 보류는 연락처 미기재 줄만(그 밖의 판단 보류는 수집기의 판정 코드로 다시 판정해야 해서 받는 곳이 정하지 않는다)
+    return !!source && accepts(source) && (r.meta.status !== 'review' || r.meta.reason === NO_CONTACT_REASON)
+  })
+  if (!row) return null
+  const meta: Record<string, unknown> = { ...row.meta }
+  const before = { status: str(meta.status), reason: str(meta.reason) }
+  const was = str(row.meta.next_at)
+  meta.attempts = (Number(meta.attempts) || 0) + 1
+  meta.retried_at = now()
+  meta.next_at = afterMinutes(HOLD_RETRY_GAP_MINUTES)
+  if (!(await db.artifactClaim(HOLD_KIND, row.name, was, meta))) return null  // 다른 요청이 먼저 집었다
+  const heldAt = Date.parse(str(meta.held_at))
+  const old = Number.isFinite(heldAt) && Date.now() - heldAt >= (before.status === 'unfound' ? UNFOUND_MAX_DAYS : HOLD_MAX_DAYS) * 86400000
+  const job = { ...row.payload, source: heldSource(row.payload) } as IntakeJob
+  if (old) meta.status = 'expired'
+  else {
+    // '못 찾음'을 다시 확인할 때는 지도에 새로 묻는다. 도중에 한도에 막혀 held가 돼도 새로 물어야 함은 남긴다.
+    const refresh = before.status === 'unfound' || meta.refresh === true
+    delete meta.refresh
+    let kept: { reason: string; status: string; record?: Record<string, unknown> } | null = null
+    const keep: typeof holdJob = async (_db, _job, reason, status = 'held', record) => { kept = { reason, status, record } }
+    let got: Received
+    try {
+      got = await receiveJob(db, engine, refresh ? { ...job, _recheck: true } : job, { ...opt, route: 'intake-retry', keep })
+    } catch (e) {
+      got = { status: 'error', reason: message(e).slice(0, 200) }
+    }
+    const held = kept as { reason: string; status: string; record?: Record<string, unknown> } | null
+    if (got.status === 'registered' || got.status === 'existing' || got.status === 'refreshed') {
+      Object.assign(meta, { status: 'registered', job_id: got.status === 'registered' ? got.job_ids[0] : got.job_id })
+    } else if (got.status === 'held') {
+      Object.assign(meta, { status: 'held', reason: got.reason.slice(0, 80) })
+      if (held?.record) meta.location_check = held.record
+      if (refresh) meta.refresh = true
+      if (TECH_FAILURE_REASONS.has(got.reason)) {
+        meta.tech_failures = (Number(meta.tech_failures) || 0) + 1
+        if (Number(meta.tech_failures) >= TECH_FAILURE_LIMIT) Object.assign(meta, { status: 'rejected', reason: 'technical_failure' })
+      }
+    } else if (got.status === 'review') {
+      Object.assign(meta, { status: 'review', reason: got.reason.slice(0, 80), next_at: after(REVIEW_RECHECK_DAYS) })
+    } else if (got.status === 'unfound') {
+      // 회사 이름 미확정(예전에 쌓인 줄): 같은 글을 다시 읽어도 증거가 같아 종결하지 않고 7일마다 기간까지 둔다(입구와 같음)
+      Object.assign(meta, { status: 'unfound', reason: got.reason.slice(0, 80), next_at: after(UNFOUND_RECHECK_DAYS) })
+    } else if (got.status === 'error') {
+      // 규칙 거부가 아닌 오류(DB·네트워크): 하루 뒤로 미루고, 같은 줄이 상한만큼 오류면 종결한다
+      meta.errors = (Number(meta.errors) || 0) + 1
+      if (Number(meta.errors) >= RETRY_ERROR_LIMIT) Object.assign(meta, { status: 'rejected', reason: 'retry_error_limit' })
+      else Object.assign(meta, { reason: 'retry_error', next_at: after(1) })
+    } else {
+      // 위치 못 찾음·수집 금지 사유·입구 규칙 거부·마감 지남: 다시 보류하지 않고 제외(원문·사유·실패 단계는 같은 줄에 남는다)
+      Object.assign(meta, { status: 'rejected', reason: (held?.reason ?? got.reason).slice(0, 200) })
+      if (held?.record) meta.location_check = held.record
+    }
+  }
+  if (meta.status !== before.status || meta.reason !== before.reason) {
+    const history = Array.isArray(meta.history) ? [...(meta.history as unknown[])] : []
+    history.push({ at: meta.retried_at, status: before.status, reason: before.reason })
+    meta.history = history.slice(-HOLD_HISTORY_LIMIT)
+  }
+  await db.artifactSetMeta(HOLD_KIND, row.name, meta)
+  return { name: row.name, status: str(meta.status), reason: str(meta.reason) }
 }
 
 export { LOCATION_UNFOUND_REASONS }

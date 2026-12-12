@@ -198,6 +198,8 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
       async artifactGet(kind, name) { return store.get(`${kind}/${name}`) ?? null },
       async artifactInsertIfAbsent(kind, name, payload, meta) { if (!store.has(`${kind}/${name}`)) store.set(`${kind}/${name}`, structuredClone({ payload, meta })) },
       async artifactSetMeta(kind, name, meta) { store.get(`${kind}/${name}`)!.meta = structuredClone(meta) },
+      async artifactsDue() { return [] },
+      async artifactClaim() { return false },
       async ingest(p) { d.sent.push(p); return ++next }, async existingRows() { return [] }, async existingRow() { return null } }
     return d
   }

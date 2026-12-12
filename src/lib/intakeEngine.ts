@@ -36,7 +36,7 @@ const BRANCH_LIMIT = 5 // 위치 찾기 호출 수 보호값(규정 아님, 입�
  *  refused = 보관하지 않는 수집 금지(회사 이름 없음·수수료 소개소 등 — 원본 이력에만). */
 export type IntakeResult =
   | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; overflow: string[] }
-  | { kind: 'held'; reason: string; job: IntakeJob }
+  | { kind: 'held'; reason: string; job: IntakeJob; verdict?: Verdict }
   | { kind: 'rejected'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
 
@@ -259,7 +259,7 @@ export class IntakeEngine {
 
 function stopped(e: unknown, job: IntakeJob): IntakeResult {
   if (!(e instanceof Stop)) throw e
-  if (DEFERRED_REASONS.has(e.reason)) return { kind: 'held', reason: e.reason, job }
+  if (DEFERRED_REASONS.has(e.reason)) return { kind: 'held', reason: e.reason, job, verdict: e.verdict }
   if (LOCATION_UNFOUND_REASONS.has(e.reason)) return { kind: 'rejected', reason: e.reason, job, verdict: e.verdict }
   return { kind: 'refused', reason: e.reason, job, verdict: e.verdict }
 }

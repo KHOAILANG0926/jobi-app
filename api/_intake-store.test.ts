@@ -2,7 +2,7 @@
 // 같은 입력을 넣어 얻은 출력(대조값)이다 — 옛 길과 새 길이 같은 줄 이름·같은 판정을 내야 전환 동안 같은 공고를 두 번 보류·등록하지 않는다.
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { receiveJob, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordOverflow,
+import { receiveJob, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordOverflow,
   sameLocation, sourceOrigin, textHash, HOLD_KIND, SOURCE_KIND, StoreError, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 
 function eq(a: unknown, b: unknown, name: string) {
@@ -30,6 +30,12 @@ for (const [job, today, want] of cases.core as [Job, string, string | null][]) e
 // 4) 위치 제외 기록
 for (const [reason, verdict, job, want] of cases.records as [string, Job, Job, Job][]) eq(locationRecord(reason, verdict, job), want, `제외 기록(${reason})`)
 
+// 4-1) 원문에서 읽어 지도에 물은 주소가 있으면 그 주소로 제외 사유를 적는다(수집기 지역 칸만 보고 '위치 근거 없음'으로 적지 않는다)
+eq(locationRecord('not_found', { location: 'Huyện Thuận Thành, Bắc Ninh', trace: { external_attempts: { vietmap: 1, goong: 1 } } }, { location: 'Huyện Thuận Thành, Bắc Ninh', _ai_addresses: ['Đội 15 thôn Ngọc Nội, xã Trạm Lộ'] }),
+  { exclusion: 'address_not_found', stage: 'map', codes: [], candidates: [], reread: false }, '제외 기록: 읽어 낸 주소로 판정')
+eq(locationRecord('not_found', { location: 'Huyện Thuận Thành, Bắc Ninh', trace: { external_attempts: { vietmap: 1 } } }, { location: 'Huyện Thuận Thành, Bắc Ninh', _ai_addresses: [] }).exclusion,
+  'no_location_evidence', '제외 기록: 읽어 낸 주소가 없으면 지역 칸 그대로')
+
 // 가짜 DB(좁은 통로)
 function fakeDb(rows: ExistingRow[] = []) {
   const store = new Map<string, ArtifactRow>()
@@ -38,6 +44,16 @@ function fakeDb(rows: ExistingRow[] = []) {
     async artifactGet(kind, name) { if (db.fail) throw new Error('db'); return store.get(`${kind}/${name}`) ?? null },
     async artifactInsertIfAbsent(kind, name, payload, meta) { if (db.fail) throw new Error('db'); if (!store.has(`${kind}/${name}`)) store.set(`${kind}/${name}`, structuredClone({ payload, meta })) },
     async artifactSetMeta(kind, name, meta) { if (db.fail) throw new Error('db'); store.get(`${kind}/${name}`)!.meta = structuredClone(meta) },
+    async artifactsDue(kind, statuses, before, limit) {
+      return [...store].filter(([k, r]) => k.startsWith(`${kind}/`) && statuses.includes(String(r.meta.status)) && String(r.meta.next_at ?? '') < before && r.meta.next_at != null)
+        .sort((a, b) => String(a[1].meta.next_at).localeCompare(String(b[1].meta.next_at))).slice(0, limit).map(([k, r]) => ({ name: k.slice(kind.length + 1), ...structuredClone(r) }))
+    },
+    async artifactClaim(kind, name, nextAt, meta) {
+      const row = store.get(`${kind}/${name}`)
+      if (!row || String(row.meta.next_at) !== nextAt) return false
+      row.meta = structuredClone(meta)
+      return true
+    },
     async ingest() { return 1 },
     // 실제 통로처럼 목록에는 판정 칸만, 찾은 한 줄은 전체 칸으로
     async existingRows() { if (db.fail) throw new Error('db'); return rows.map(({ id, title, company, location, source_url }) => ({ id, title, company, location, source_url })) },
@@ -61,7 +77,7 @@ function fakeDb(rows: ExistingRow[] = []) {
   await holdJob(db, job, 'google_quota')
   const row = db.store.get(`${HOLD_KIND}/${await holdName(job)}`)!
   eq(Object.keys(row.payload).sort(), ['_company_from_text', 'source', 'source_url', 'title'], '보류 원본 칸')
-  eq([row.meta.status, row.meta.reason, row.meta.attempts, row.meta.next_at === row.meta.held_at || String(row.meta.next_at) >= String(row.meta.held_at)], ['held', 'google_quota', 0, true], '보류 상태')
+  eq([row.meta.status, row.meta.reason, row.meta.attempts, String(row.meta.next_at) > new Date(Date.now() + (HOLD_RETRY_GAP_MINUTES - 1) * 60000).toISOString()], ['held', 'google_quota', 0, true], '보류 상태(다시 확인은 간격 뒤부터)')
   await holdJob(db, job, 'not_found', 'rejected', { stage: 'map' })
   eq(db.store.get(`${HOLD_KIND}/${await holdName(job)}`)!.meta.status, 'held', '이미 있는 보류 줄은 덮어쓰지 않음')
   const other = { ...job, source_url: 'https://fb.com/p/2' }
@@ -147,6 +163,10 @@ function fakeDb(rows: ExistingRow[] = []) {
     eq(await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'google_quota' }) }), a), { status: 'held', reason: 'google_quota' }, '보류')
     eq(await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'not_found', location: 'Số 5 Ngô Gia Tự' }) }), b), { status: 'rejected', reason: 'not_found' }, '제외')
     eq([(await held(db, a))!.status, (await held(db, b))!.status, ((await held(db, b))!.location_check as Job).exclusion], ['held', 'rejected', 'address_not_found'], '보류·제외 줄')
+    // 장애로 보류한 줄에는 위치 확인이 돌려준 사유 코드(어느 단계의 무슨 장애였는지)가 남는다 — 코드가 없으면 기록 칸을 만들지 않는다
+    const d = post({ source_url: 'https://muaban.net/a-id9.html' })
+    await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'provider_failed', trace: { reasons: ['google:no_exact_name', 'vietmap:error_typeerror'] } }) }), d)
+    eq([(await held(db, d))!.location_check, (await held(db, a))!.location_check ?? null], [{ stage: 'map', codes: ['google:no_exact_name', 'vietmap:error_typeerror'] }, null], '보류 줄의 장애 기록')
     eq(await receiveJob(db, engine({ readCompany: async () => ({ name: '' }) }), c), { status: 'refused', reason: 'no_company_text' }, '회사 이름 없음')
     eq([await held(db, c), await history(db, c)], [undefined, ['collected', 'ingest_rejected']], '수집 금지는 보류함 없이 이력만')
   }
@@ -168,6 +188,95 @@ function fakeDb(rows: ExistingRow[] = []) {
     eq((await held(db, j))!.reason, 'job_rule_R4: 연락처 필요', '규칙 거부 줄')
     db.ingest = async () => { throw new Error('fetch failed') }
     eq([(await receiveJob(db, engine(), k)).status, await held(db, k)], ['error', undefined], '그 밖의 오류')
+  }
+  // 보류함 다시 확인(입구 retry_held와 같은 상태 흐름): 같은 줄의 상태만 바뀌고 새 보류 줄은 생기지 않는다
+  {
+    const yes = { accepts: () => true }
+    const past = (days: number) => new Date(Date.now() - days * 86400000).toISOString()
+    const metaOf = (db: ReturnType<typeof fakeDb>, name: string) => db.store.get(`${HOLD_KIND}/${name}`)!.meta
+    const holds = (db: ReturnType<typeof fakeDb>) => [...db.store.keys()].filter((k) => k.startsWith(`${HOLD_KIND}/`)).length
+    // 지도 장애로 보류됐던 글 → 다시 확인해 등록: 같은 줄이 registered(공고 번호 포함), 이력에 이전 상태
+    {
+      const db = fakeDb(); db.ingest = async () => 77
+      const j = post({ source_url: 'https://muaban.net/r-id1.html' })
+      await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'provider_failed' }) }), j)
+      const name = await holdName(j)
+      eq([metaOf(db, name).status, metaOf(db, name).reason], ['held', 'provider_failed'], '다시 확인 전: 보류')
+      eq([await retryHeld(db, engine(), yes), metaOf(db, name).attempts], [null, 0], '방금 보류한 줄은 곧바로 다시 확인하지 않는다(같은 요청·같은 수집 실행)')
+      metaOf(db, name).next_at = past(0.01)
+      const got = await retryHeld(db, engine(), yes)
+      const m = metaOf(db, name)
+      eq([got, m.status, m.job_id, m.attempts, (m.history as Job[])[0]!.status, (m.history as Job[])[0]!.reason, holds(db)],
+        [{ name, status: 'registered', reason: 'provider_failed' }, 'registered', 77, 1, 'held', 'provider_failed', 1], '다시 확인 → 등록(같은 줄)')
+      eq(await history(db, j), ['collected', 'held', 'rechecked', 'ingested'], '원본 이력에 다시 확인과 그 결과가 이어짐(수집 시각은 다시 적지 않음)')
+      eq(await retryHeld(db, engine(), yes), null, '끝난 줄은 다시 보지 않음')
+    }
+    // 아직 장애 → 보류 그대로·다음 확인은 간격 뒤, 3번째 장애에 종결(줄은 남김)
+    {
+      const db = fakeDb()
+      const j = post({ source_url: 'https://muaban.net/r-id2.html' })
+      const down = engine({ precheck: async () => ({ findable: false, reason: 'provider_failed' }) })
+      await receiveJob(db, down, j)
+      const name = await holdName(j)
+      metaOf(db, name).next_at = past(0.01)
+      eq((await retryHeld(db, down, yes))!.status, 'held', '아직 장애 1')
+      eq([metaOf(db, name).tech_failures, String(metaOf(db, name).next_at) > new Date(Date.now() + (HOLD_RETRY_GAP_MINUTES - 1) * 60000).toISOString(), await retryHeld(db, down, yes)], [1, true, null], '간격 안에는 다시 보지 않음')
+      for (const n of [2, 3]) { metaOf(db, name).next_at = past(0.01); eq((await retryHeld(db, down, yes))!.status, n < 3 ? 'held' : 'rejected', `장애 ${n}번째`) }
+      eq([metaOf(db, name).reason, holds(db)], ['technical_failure', 1], '장애 상한 → 종결')
+    }
+    // 한도 초과는 횟수 상한 없이 기간 상한(14일) — 지나면 expired
+    {
+      const db = fakeDb()
+      const j = post({ source_url: 'https://muaban.net/r-id3.html' })
+      const quota = engine({ precheck: async () => ({ findable: false, reason: 'google_quota' }) })
+      await receiveJob(db, quota, j)
+      const name = await holdName(j)
+      for (let i = 0; i < 4; i++) { metaOf(db, name).next_at = past(0.01); await retryHeld(db, quota, yes) }
+      eq([metaOf(db, name).status, metaOf(db, name).tech_failures ?? null, metaOf(db, name).attempts], ['held', null, 4], '한도 초과는 계속 보류')
+      Object.assign(metaOf(db, name), { next_at: past(0.01), held_at: past(15) })
+      eq((await retryHeld(db, quota, yes))!.status, 'expired', '기간 지남')
+    }
+    // 다시 확인해도 위치를 못 찾음 → 다시 보류하지 않고 제외(위치 기록 포함), 등록 오류 3번 → 종결
+    {
+      const db = fakeDb()
+      const j = post({ source_url: 'https://muaban.net/r-id4.html' }), k = post({ source_url: 'https://muaban.net/r-id5.html' })
+      await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'google_quota' }) }), j)
+      metaOf(db, await holdName(j)).next_at = past(0.01)
+      eq((await retryHeld(db, engine({ precheck: async () => ({ findable: false, reason: 'not_found', location: 'Số 5 Ngô Gia Tự' }) }), yes))!.status, 'rejected', '못 찾음 → 제외')
+      eq([metaOf(db, await holdName(j)).reason, (metaOf(db, await holdName(j)).location_check as Job).exclusion], ['not_found', 'address_not_found'], '제외 줄에 위치 기록')
+      await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'google_quota' }) }), k)
+      db.ingest = async () => { throw new Error('fetch failed') }
+      const name = await holdName(k), seen: string[] = []
+      for (let i = 0; i < 3; i++) { metaOf(db, name).next_at = past(0.01); seen.push((await retryHeld(db, engine(), yes))!.reason) }
+      eq([seen, metaOf(db, name).status, holds(db)], [['retry_error', 'retry_error', 'retry_error_limit'], 'rejected', 2], '등록 오류 상한')
+    }
+    // '못 찾음'으로 미뤄 둔 줄은 지도에 새로 묻는다(recheck), 전환하지 않은 수집원·다른 판단 보류 줄은 건드리지 않는다
+    {
+      const db = fakeDb(); const asked: unknown[] = []
+      const j = post({ source_url: 'https://muaban.net/r-id6.html' })
+      await holdJob(db, j, 'company_unconfirmed', 'unfound')
+      const name = await holdName(j)
+      metaOf(db, name).next_at = past(0.01)
+      await retryHeld(db, engine({ precheck: async (input) => { asked.push(input.recheck); return { findable: true, location: 'L' } } }), yes)
+      eq([asked, metaOf(db, name).status], [[true], 'registered'], '새로 묻기')
+      const other = fakeDb()
+      await holdJob(other, post({ source: 'topcv', source_url: 'https://www.topcv.vn/x' }), 'google_quota')
+      await holdJob(other, post({ source_url: 'https://muaban.net/r-id7.html' }), 'ambiguous_role', 'review')
+      for (const r of other.store.values()) r.meta.next_at = past(0.01)
+      eq(await retryHeld(other, engine(), { accepts: (source) => source === 'muaban' }), null, '전환 안 한 수집원·수집기 판단 보류 줄은 대상 아님')
+      // 옛 입구가 보관한 줄(source 칸 없이 본문 머리표만)도 수집원을 알아본다
+      eq([heldSource({ description: '[source:facebook] Tuyển' }), heldSource({ source: 'muaban', description: 'x' }), heldSource({ description: 'x' })], ['facebook', 'muaban', ''], '보류 줄 수집원')
+    }
+    // 연락처 없는 판단 보류 줄: 다시 확인해도 위치 확인·등록으로 넘기지 않고 하루 뒤로
+    {
+      const db = fakeDb(); let asked = 0
+      const mute = post({ source_url: 'https://muaban.net/r-id8.html', employer_phone: '' })
+      await receiveJob(db, engine(), mute)
+      const name = await holdName(mute)
+      metaOf(db, name).next_at = past(0.01)
+      const got = await retryHeld(db, engine({ precheck: async () => { asked++; return { findable: true, location: 'L' } } }), yes)
+      eq([got!.status, got!.reason, asked, String(metaOf(db, name).next_at) > new Date(Date.now() + 23 * 3600000).toISOString()], ['review', 'no_contact', 0, true], '연락처 없음은 그대로')
+    }
   }
   // 원본 보관 실패는 그대로 오류(아무것도 처리하지 않음)
   {

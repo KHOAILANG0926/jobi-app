@@ -1032,6 +1032,12 @@ def _reason_of(exc: BaseException) -> str:
     return ""
 
 
+def held_source(payload: dict) -> str:
+    """보류 줄의 수집원 이름: source 칸, 없으면 본문 머리표("[source:이름]") — 받는 곳(api/_lib/intake-store.ts heldSource)과 같은 읽기."""
+    tag = re.match(r"\s*\[source:([A-Za-z0-9_-]+)\]", str(payload.get("description") or ""))
+    return str(payload.get("source") or "").strip() or (tag.group(1) if tag else "")
+
+
 def recheck_review(payload: dict) -> tuple[dict, str | None, bool]:
     """판단 보류 공고를 지금의 판정 코드로 다시 판정한다 → (payload, 아직 보류 사유 | None, 명백한 부적합 여부).
     판정은 보류를 만든 소스의 함수(REVIEW_RECHECK[출처])만 한다 — 그 소스의 판정 기준(직무 낱말·제목 읽기 등)을 다른 기준으로 대신하지 않는다.
@@ -1211,6 +1217,11 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
     rows = [r for r in rows if (r.get("meta") or {}).get("status") not in ("rejected", "expired")
             or (only and str((r.get("meta") or {}).get("reason") or "").startswith(tuple(OPEN_ENDED_UNFOUND_REASONS))
                 and not (r.get("meta") or {}).get("job_id") and int((r.get("meta") or {}).get("recoveries") or 0) < 2)]
+    # 받는 곳으로 전환한 수집원의 보류 줄은 받는 곳이 다시 확인한다(한쪽만, #1503 7-3 — api/_lib/intake-store.ts retryHeld). 옛 입구에는 수집기의 판정 코드가 있어야 하는
+    # 판단 보류 다시 판정만 남고, 허용이 되면 등록하지 않고 받는 곳 몫(held)으로 넘긴다. 회사를 지정한 단건 실행(only)은 대표가 그 줄을 지정한 것이라 그대로다.
+    switched = lambda r: not only and uses_intake(held_source(r.get("payload") or {}))  # noqa: E731
+    rows = [r for r in rows if not switched(r)
+            or ((r.get("meta") or {}).get("status") == REVIEW_STATUS and (r.get("meta") or {}).get("reason") != NO_CONTACT_REASON)]
     if not only:
         rows = rows[:limit]
     if only:
@@ -1257,6 +1268,8 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
                     # 핵심 정보 사전 검사(Lee 2026-12-05): 다시 확인할 때도 연락처 없는 줄은 위치 확인·등록으로 넘기지 않는다(새 공고 입구와 같은 기준).
                     # 부적합이 아니므로 종결하지 않고 판단 보류로 둔다(원문·사유 그대로, HOLD_MAX_DAYS 뒤 만료 — 줄은 남김).
                     meta["status"], meta["reason"], meta["next_at"], register = REVIEW_STATUS, NO_CONTACT_REASON, _after(REVIEW_RECHECK_DAYS), False
+                if register and switched(row):
+                    meta["next_at"], register = _now(), False  # 판정이 풀린 줄: 위치 확인·등록은 받는 곳이 다음 글을 받을 때 한다
                 if register:
                     # '못 찾음' 다시 확인은 Google에 새로 묻는다. 도중에 한도에 막혀 held가 돼도 새로 물어야 함은 남긴다(Codex #619 P2).
                     refresh = meta.get("status") == "unfound" or meta.get("refresh") is True
