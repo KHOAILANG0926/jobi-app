@@ -146,7 +146,11 @@ export async function publishSaved(id, branch, parts, { now = () => new Date().t
       required_fields_enforced: true, publishable: true, ok: result.ok, checked_at: now(), items,
       screen_after: true }   // 화면 대조는 공개 뒤 감사(#1503 5-2) — 이 표시가 있는 공개 공고를 등록 뒤 보충의 화면 대조가 공개 화면으로 읽는다(screen-collect SCREEN_AFTER_PUBLISH)
     const out = await parts.publish(id, { expect_updated_at: row.updated_at ?? null, inspect, ...(fin.ocr ? { ocr: fin.ocr } : {}), ...doneMarks(fin, row, { stamps, suggested }) })
-    if (out?.published === true) return { published: true }
+    // 공개 조회 확인(#1503 4-5b): 공개 직후 비로그인 공개 조회(앱이 공고 목록을 받는 것과 같은 표·같은 권한)에 이 공고가 나오는지 한 번 본다 — 결과는 시각 기록에만 쓰고 공개를 뒤집지 않는다
+    if (out?.published === true) {
+      const listed = parts.listed ? await Promise.resolve(parts.listed(id)).catch(() => null) : null
+      return { published: true, ...(listed == null ? {} : { listed }) }
+    }
     if (out?.reason !== 'changed') return { published: false, reason: str(out?.reason) || 'publish_failed', ...(out?.gate ? { gate: str(out.gate) } : {}), ...(out?.duplicate ? { duplicate: str(out.duplicate) } : {}) }
     // 읽은 뒤 바뀜(위치 확인 서버의 로고 찾기·중복 판정이 같은 줄을 고침) — 새 내용으로 한 번만 다시 검사한다
   }

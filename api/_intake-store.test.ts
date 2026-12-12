@@ -137,6 +137,7 @@ function fakeDb(rows: ExistingRow[] = []) {
     eq([sent[0]!.channel, sent[0]!.occupation_code, Object.keys(sent[0]!).some((k) => k.startsWith('_'))], ['crawler_muaban', '9329', false], '입구 묶음')
     const h = db.store.get(`${SOURCE_KIND}/${await holdName(post())}`)!.meta.history as Job[]
     eq([h[0]!.stage, h[0]!.read_at, h[1]!.outcome, h[1]!.job_id, typeof h[1]!.saved_at], ['collected', '2026-12-11T01:00:00Z', 'ingested', 41, 'string'], '이력: 받음 → 저장')
+    eq([h[1]!.read_at, h[1]!.received_at], ['2026-12-11T01:00:00Z', '2026-12-11T01:00:02Z'], '결과 줄에도 읽은·받은 시각(결과 줄 하나로 읽음→공개 시간을 센다)')
   }
   // 이미 있는 같은 공고: 새로 등록·보류하지 않음(AI·위치 확인도 부르지 않음)
   {

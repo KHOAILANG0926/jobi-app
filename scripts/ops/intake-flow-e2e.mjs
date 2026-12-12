@@ -64,6 +64,8 @@ try {
     receive: (job, times) => receiveOne(db, job, { times, baseUrl: API, readers, readPoster: async () => null,
       precheck: (input) => precheckLocation(db, request, input, null, google), readAddress: async (input) => readLocationOnly(input),
       finish: { ...finishParts(db, { request, google }),
+        // 공개 조회 확인 부품(4-5b): 운영과 같은 부품을 격리 스택의 공개용 연결(비로그인 열쇠)로 — 위 기존 부품은 그대로
+        listed: finishParts(db, { request, google, publicDb: createClient(API, ANON, { auth: { persistSession: false, autoRefreshToken: false } }) }).listed,
         readPayTime: async () => ({ salary: { salary: '8 - 10 triệu/tháng', period: 'month', evidence: ['8 - 10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' }),
         classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [] }),
         fillStamps: () => STAMPS } }),
@@ -103,6 +105,10 @@ try {
     rec('D5', `못 찾은 지점은 공고로 등록되지 않았다(이 원문의 공고 = 2건)`, sql(`select count(*) from public.local_jobs where source_url like '%intake-flow/${RUN}%'`) === '2')
     rec('D6', '원본 이력: 읽은 시각·받은 시각·저장 시각이 남는다(공고 2건 모두 저장 기록)', history.some((h) => h.read_at === read_at && h.received_at) && ids.every((id) => history.some((h) => h.job_id === id && h.saved_at)),
       history.map((h) => h.outcome ?? h.stage).join(' → '))
+    // 공개 조회에 처음 나온 시각(4-5b): 받는 곳이 공개 직후 비로그인 공개 조회(실제 PostgREST·실제 공개 권한)로 확인해 저장 기록에 남긴다
+    const stored = history.filter((h) => h.outcome === 'ingested')
+    rec('D7', '원본 이력: 공개 시각 뒤에 공개 조회에 처음 나온 시각이 남는다(공고 2건 모두)', stored.length === 2 && stored.every((h) => h.published_at && h.listed_at && h.listed_at >= h.published_at),
+      stored.map((h) => `${h.job_id}:${h.listed_at ? '기록' : h.listed === false ? '공개 조회에 없음' : '없음'}`).join(' '))
 
     // ── 3. 공개 조회(비로그인) ──
     const seen = await anon(`local_jobs?select=id,title&id=in.(${ids.join(',')})`)
