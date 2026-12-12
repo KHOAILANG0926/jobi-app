@@ -116,6 +116,8 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   assert(usesIntake('site3', [], ['site']) && usesIntake('Site12', [], ['site']) && !usesIntake('vieclam24h', [], ['site']) && !usesIntake('muaban', [], ['site']) && !usesIntake(null, [], ['site']) && !usesIntake('site3', ['crawler_muaban'], []), '자기 경로 이름이 없는 수집원은 이름 앞머리로 따로 전환')
   assert(usesIntake('facebook', ['crawler_facebook'], []) && !usesIntake('korea_facebook', ['crawler_facebook'], ['korea']) && !usesIntake('Korea-FB', ['crawler_facebook', 'crawler_other'], ['korea']), '한국 일자리는 베트남 받는 곳이 받지 않는다(이름에 facebook이 있어도)')
   for (const source of ['muaban', 'facebook', 'topcv', 'chotot', 'vieclam24h']) assert(usesIntake(source) === file.intake_channels.includes(channelFor(source)), `스위치 파일 그대로: ${source}`)
+  for (const source of ['muaban', 'facebook', 'topcv', 'chotot', 'vieclam24h', 'site3']) assert(usesIntake(source), `베트남 수집원은 모두 받는 곳으로 전환(#1503 7단계): ${source}`)
+  assert(!usesIntake('korea_facebook') && !usesIntake('Korea-FB'), '한국 일자리는 실제 스위치에서도 받지 않는다')
   // 대표 제공 글 실행(crawler/intake_manual.py, 대표 2026-12-12)이 보내는 묶음(기준 사례 — crawler/test_intake_manual.py가 실제 변환 결과와 대조): 요청 모양 거절(400)도
   // 전환 스위치 거절(409)도 아니어야 한다. 전환 스위치는 실제 파일 값 그대로 본다. 회사 이름을 원문에서 읽으라는 표시는 받는 곳 안까지 간다.
   const sample = JSON.parse(readFileSync(new URL('../crawler/fixtures/intake_manual_sample.json', import.meta.url), 'utf8')) as { job: Record<string, unknown> }
