@@ -27,4 +27,11 @@ const registration=spawnSync(process.execPath,['scripts/ops/ingest-sql.mjs','scr
 assert.equal(registration.status,0,'pending photo must not block registration SQL generation: '+registration.stderr)
 assert.match(registration.stdout,/select public\.ingest_job/,'original single-entry registration is preserved')
 assert.ok(registration.stdout.includes('사진 처리 미완료: store_pending'),'actual registration output must disclose pending photo')
+// 지점별 독립 공고(Lee 2026-11-23): 같은 원문의 지점 파일은 branch_location(= 그 파일의 location)을 입구로 넘긴다 — 다른 칸은 예전처럼 거절
+const branch=spawnSync(process.execPath,['scripts/ops/ingest-sql.mjs','scripts/ops/jobs/fb-anta-nguyen-gia-thieu-20261212.json'],{encoding:'utf8'})
+assert.equal(branch.status,0,'branch job file must generate registration SQL: '+branch.stderr)
+assert.ok(branch.stdout.includes('"branch_location":"255 Nguyễn Gia Thiều, Tiền An, Kinh Bắc, Bắc Ninh"'),'branch location reaches the entry')
+const { buildSql }=await import('./ingest-sql.mjs')
+assert.throws(()=>buildSql({source_text:'x',location:'A',branch_location:'B'},undefined,['source_text','location']),/branch_location/,'branch location must equal the file location')
+assert.throws(()=>buildSql({source_text:'x',location:'A',ocr_check:{}},undefined,['source_text','location']),/받지 않는 칸/,'other extra keys are still refused')
 console.log('photo-process: pending, identity, linkage, real loading and desktop/mobile completion passed')

@@ -29,7 +29,10 @@ export function buildSql(payload, storagePath, fields = gatewayFields()) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('공고 내용은 JSON 객체여야 함')
   if (typeof payload.source_text !== 'string' || payload.source_text.trim() === '') throw new Error('source_text(원문) 필요')
   // 경로 이름은 작업이 정한다(sql_file). 위치는 다른 등록 경로와 같이 저장 훅이 canonical writer로 기록한다.
-  const extra = Object.keys(payload).filter((k) => !fields.includes(k))
+  // 지점별 독립 공고(Lee 2026-11-23): 한 원문에 근무지가 여러 곳이면 지점마다 파일 하나, 그 지점 주소를 branch_location에 적는다 —
+  // 입구가 (원문, 지점 위치) 쌍으로 같은 공고를 가른다(20261124000000, local_jobs 칸이 아니라 저장되지 않음). 없으면 예전과 같다.
+  if ('branch_location' in payload && (typeof payload.branch_location !== 'string' || payload.branch_location.trim() !== String(payload.location ?? '').trim() || !payload.branch_location.trim())) throw new Error('branch_location은 이 파일의 location(지점 주소)과 같은 글자여야 함')
+  const extra = Object.keys(payload).filter((k) => !fields.includes(k) && k !== 'branch_location')
   if (extra.length) throw new Error(`입구가 받지 않는 칸: ${extra.join(', ')} (판정·위치 칸은 넣지 않음)`)
   const images = payload.images ?? []
   if (!Array.isArray(images) || images.some((p) => typeof p !== 'string')) throw new Error('images는 저장 경로 글자 목록이어야 함')
