@@ -15,13 +15,14 @@ const EXCLUDED = new Set(['existing', 'refreshed', 'rejected', 'review', 'unfoun
 // 저장은 됐지만 규정이 공개를 막은 사유(공개 게이트·마감·포스터 불일치·직업분류 없음). 그 밖의 미공개 사유는 처리 실패다.
 const RULE_PRIVATE = new Set(['held_by_rule', 'closed', 'ocr_mismatch', 'unclassified'])
 const CODE = /^[a-z][a-z0-9_]{1,39}$/
+const SOURCE = /^[a-z][a-z0-9_-]{1,39}$/
 
 const ms = (v) => { const t = Date.parse(String(v ?? '')); return Number.isFinite(t) ? t : null }
 const code = (v, fallback) => { const head = String(v ?? '').split(/[:\s]/)[0]; return CODE.test(head) ? head : fallback }
 const bump = (map, key, id) => { const g = map.get(key) ?? { n: 0, ids: [] }; g.n += 1; if (id != null && g.ids.length < 10) g.ids.push(id); map.set(key, g) }
 const list = (map) => [...map].sort(([a], [b]) => a.localeCompare(b)).map(([k, g]) => `${k} ${g.n}${g.ids.length ? ` [${g.ids.join(', ')}]` : ''}`).join(' · ')
 
-/** data = { now, rows: [{ name, history }], active: [공개 중 공고 번호] } → 집계. */
+/** data = { now, rows: [{ name, source, history }], active: [공개 중 공고 번호] } → 집계. */
 export function summarizeIntakeFlow(data, { hours = WINDOW_HOURS } = {}) {
   if (!data || !Array.isArray(data.rows) || !Array.isArray(data.active)) throw new Error('받는 곳 집계 조회 결과 형식 오류')
   const now = ms(data.now)
@@ -82,6 +83,17 @@ export function renderIntakeFlowReport(data, opt = {}) {
     `③ 공개 대상 ${target}줄 = ④ 3분 이내 공개 ${s.fast}${target ? ` (${Math.floor((s.fast * 1000) / target) / 10}%)` : ''} · ⑤ 지연 ${late} · ⑥ 처리 실패 ${failed}`]
   if (late) lines.push(`⑤ 내역: ${list(s.late)}`)
   if (failed) lines.push(`⑥ 내역: ${list(s.failed)}`)
+  // 수집원별 한 줄씩(같은 원문의 지점 줄은 같은 수집원이라 수집원끼리 나눠 세도 누락 검사가 같다). 이름은 낱말 모양만 싣는다.
+  const sources = new Map()
+  for (const row of data.rows) {
+    const name = SOURCE.test(String(row?.source ?? '')) ? String(row.source) : '수집원 미상'
+    sources.set(name, [...(sources.get(name) ?? []), row])
+  }
+  for (const [name, rows] of [...sources].sort(([a], [b]) => a.localeCompare(b))) {
+    const p = summarizeIntakeFlow({ ...data, rows }, { hours }), pl = count(p.late), pf = count(p.failed), pt = p.fast + pl + pf
+    if (!p.collected && !p.results && !pf) continue
+    lines.push(`- ${name}: ① ${p.collected} · ② ${count(p.excluded)} · ③ ${pt} = ④ ${p.fast}${pt ? ` (${Math.floor((p.fast * 1000) / pt) / 10}%)` : ''} · ⑤ ${pl} · ⑥ ${pf}`)
+  }
   return lines.join('\n')
 }
 

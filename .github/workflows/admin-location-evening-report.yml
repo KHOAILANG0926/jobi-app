@@ -64,11 +64,13 @@ jobs:
           # 받는 곳 처리 집계(#1503 4-5b·7-4): 원본 이력의 최근 24시간 줄과 그 공고가 지금 공개 조회에 보이는지만 읽는다(보고에는 건수·사유 낱말·공고 번호만).
           intake=$(psql "$SUPABASE_DB_URL" -X -At -v ON_ERROR_STOP=1 -c "
             with recent as (
-              select a.name, a.meta->'history' as history from public.research_artifacts a
+              select a.name, a.meta->'history' as history,
+                coalesce(nullif(a.payload->>'source',''), substring(a.payload->>'description' from '^\[source:([^\] ]+)\]')) as source
+              from public.research_artifacts a
               where a.kind='crawl-source' and jsonb_typeof(a.meta->'history')='array'
                 and a.meta->>'last_at' >= to_char((now() at time zone 'utc') - interval '24 hours', 'YYYY-MM-DD\"T\"HH24:MI:SS'))
             select jsonb_build_object('now', now(),
-              'rows', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'history', history)) from recent), '[]'::jsonb),
+              'rows', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'source', source, 'history', history)) from recent), '[]'::jsonb),
               'active', coalesce((select jsonb_agg(j.id) from public.local_jobs j
                 where public.local_job_is_visible(j.active, j.admin_hidden, j.employer_id) and j.id in (
                   select (e->>'job_id')::bigint from recent, jsonb_array_elements(history) e where e->>'job_id' ~ '^[0-9]{1,15}\$')), '[]'::jsonb));

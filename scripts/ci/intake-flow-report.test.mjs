@@ -39,6 +39,21 @@ test('결과 줄을 ①~⑥으로 가른다 — 3분 이내·지연·정상 제�
   assert.match(text, /① 전체 수집: 원문 10건 · 결과 10줄/)
   assert.match(text, /② 정상 제외 4줄/)
   assert.match(text, /③ 공개 대상 6줄 = ④ 3분 이내 공개 1 \(16\.6%\) · ⑤ 지연 2 · ⑥ 처리 실패 3/)
+  assert.match(text, /- 수집원 미상: ① 10 · ② 4 · ③ 6 = ④ 1 \(16\.6%\) · ⑤ 2 · ⑥ 3/)
+})
+
+test('수집원별로 한 줄씩 — 이름이 낱말 모양이 아니면 싣지 않는다', () => {
+  const rows = [
+    { name: 'a', source: 'muaban', history: [collected(60, 's1'), saved(60, 's1', 'ingested', { job_id: 1, published_at: at(60, 20), listed_at: at(60, 21) })] },
+    { name: 'b', source: 'muaban', history: [collected(50, 's2'), saved(50, 's2', 'rejected', { reason: 'not_found' })] },
+    { name: 'c', source: 'facebook', history: [collected(40, 's3'), saved(40, 's3', 'held', { reason: 'google_quota' })] },
+    { name: 'd', source: 'Tuyển gấp 09xx', history: [collected(30, 's4'), saved(30, 's4', 'existing', { job_id: 1 })] },
+  ]
+  const text = renderIntakeFlowReport({ now: NOW, rows, active: [1] })
+  assert.match(text, /- facebook: ① 1 · ② 0 · ③ 1 = ④ 0 \(0%\) · ⑤ 0 · ⑥ 1/)
+  assert.match(text, /- muaban: ① 2 · ② 1 · ③ 1 = ④ 1 \(100%\) · ⑤ 0 · ⑥ 0/)
+  assert.match(text, /- 수집원 미상: ① 1 · ② 1 · ③ 0 = ④ 0 · ⑤ 0 · ⑥ 0/)
+  assert.doesNotMatch(text, /Tuyển gấp/)
 })
 
 test('지점별 독립 공고: 원문 줄의 수집 1건이 다른 줄(지점)의 결과로 이어지면 누락이 아니다', () => {
