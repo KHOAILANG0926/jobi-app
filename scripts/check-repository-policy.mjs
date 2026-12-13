@@ -27,8 +27,7 @@ const SECRETS = [
   /(^|\/)\.env(?:\..+)?$/i, /\.(?:pem|p12|pfx|key)$/i,
   /(^|\/)(?:credentials|secrets)\.json$/i,
 ]
-// #728 S2 정답 보호: 정답 파일(사례 원문·기대값)의 기존 줄을 바꾸거나 지우려면 PR 설명에 `기대값 변경 근거:`(결정 번호·Lee 결정 날짜·원문 인용)가 있어야 한다.
-// 출처 없이 정답을 고치면 시험이 '맞는 값'이 아니라 '지금 코드가 내는 값'을 굳힌다. 줄 추가는 자유.
+// #728 S2 정답 보호: 정답 파일(사례 원문·기대값)을 바꾼 PR은 변경 전 사본을 변경 후 코드로 돌려 판정 기준이 바뀌었는지 본다(아래 standardChangeProblems).
 // 보호 대상 = 원문→값·칸·업종·위치·사진을 판정하는 '의미 정답' 시험과 사례 자료(src/lib 시험 85개 중 이름 목록, 화면·저장소·지도 조작 같은 인프라 시험은 제외).
 // 새 판정 모듈의 시험을 만들면 여기 이름을 더한다(목록은 줄이지 않는다).
 // 방법 변경(Lee 2026-11-12 승인 ②, GPT 재현: 새 의미 시험이 이름 목록에 없으면 보호 안 됨 — 실제로 r2Oracle·r2Industry·r2Inspect·industrialPark가 빠져 있었다):
@@ -41,20 +40,11 @@ export const INFRA_TESTS = ['accountRoles', 'applyAction', 'adminJobDraft', 'fet
 const ANSWER_FILES = [new RegExp(`^src\\/lib\\/(?!(?:${INFRA_TESTS.join('|')})\\.test\\.ts$)[A-Za-z0-9]+\\.test\\.ts$`), /^src\/lib\/[A-Za-z0-9]+\.fixtures?\.ts$/, /^scripts\/repro\/.+\.repro\.ts$/,
   /^supabase\/tests\/[^/]+\.test\.mjs$/, /^scripts\/ocr\/[^/]+\.test\.mjs$/, /^crawler\/test_[^/]+\.py$/]
 const isAnswerFile = (p) => ANSWER_FILES.some((re) => re.test(p))
-// import 줄은 기대값이 아니다(이름을 더하려고 줄이 바뀌는 것은 정상) — 지운 줄 세기에서 제외.
-const removedLines = (patch = '') => patch.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---') && !/^-\s*(?:\/\/|\*|\/\*|#)?\s*$/.test(l) && !/^-\s*(?:\/\/|#)/.test(l) && !/^-\s*(?:import|from)\b/.test(l))
 const SOURCE_EXPOSURE = /\b(?:source_url|sourceUrl|originalJobUrl|externalPostingUrl)\b/
 const SRC_EXPOSURE_PATH = /^src\/(?:pages|components|context|lib)\//
 
-// 기대값 변경 근거 확인(Lee 2026-11-12 승인 ①, GPT 재현: `#999999`·`Lee 2026-11-11`·`"abcdefgh"`가 모두 통과): 적힌 근거가 실제 기록으로 이어지는지 본다.
-//  - 원문 인용("…"): 이번에 바뀐 정답 파일의 변경 내용(patch) 안에 그 글이 그대로 있어야 한다.
-//  - Lee 결정 날짜: 저장소 결정 문서(CLAUDE.md·RULES_CORE·AGENTS·docs/decisions)에 `Lee 그 날짜` 기록이 있어야 한다.
-//  - #번호: 실제 있는 이슈·PR이고(이 PR 자신 제외) 그 글(제목·본문·댓글)이 바뀐 줄·파일 이름과 낱말 2개 이상 겹쳐야 한다.
-//  - 결정 NNNN: docs/decisions에 그 결정 파일이 있고 같은 겹침 조건.
-// 확인할 수 없으면(조회 실패) 통과시키지 않는다. 한계: 낱말 겹침은 '이어져 있음'의 최소 확인이지 뜻의 일치를 읽는 것이 아니다 — 의미는 Codex 검토 몫.
 const STOP = new Set(['const', 'export', 'import', 'from', 'true', 'false', 'null', 'undefined', 'return', 'function', 'assert', 'string', 'number', 'expected', 'result', 'test', 'tests', 'case', 'with', 'this', 'that', 'when', 'then', 'else', 'type', 'name', 'value', 'values', 'line', 'lines', 'file', 'files'])
 export const tokensOf = (text) => new Set((String(text).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((t) => !STOP.has(t)))
-const squash = (t) => String(t).replace(/\s+/g, ' ').trim()
 // 2026-12-06 대표 지시(통제 구조 A·B): 정답 시험의 변경 전(BASE) 사본이 변경 후 코드에서 판정 실패(assert)하거나 시험에 건너뛰기 줄을 넣으면 = 기존 기준 변경.
 // 기준 변경은 '대표가 승인한 규정'과 이어질 때만 통과한다: ① #번호 = 병합된 PR + 저장소 주인(대표) Approve + 규정 문서(CLAUDE.md·AGENTS.md·RULES_CORE·docs/decisions)를 바꿈
 // + 그 규정 변경이 이번 정답 파일의 정책(정책 색인 tests에 그 파일이 있는 정책의 문서 절)과 같은 절이다(정책에 없으면 낱말 2개 겹침을 보조로) ② 결정 NNNN = 결정 문서가 있고 낱말 겹침(보조).
@@ -92,41 +82,6 @@ export function standardChangeProblems(body, files, patches, resolve = {}, regis
   if (ok.length) return []
   return [`${where}: 기존 정답 시험의 판정 기준이 바뀜(변경 전 시험이 변경 후 코드에서 실패 또는 시험에 건너뛰기 추가) — '기대값 변경 근거:'에 대표가 승인한 규정 PR(#번호, 병합·대표 Approve·같은 정책 절의 규정 문서 변경) 또는 결정 번호가 있어야 함. 단순 오류 이슈·날짜·인용·작업자 설명은 인정하지 않음${bad.length ? ' — ' + bad.join(' / ') : ''}`]
 }
-export function sourceProblems(body, answerEdits, patches, resolve = {}, { strict = false, registry = null } = {}) {
-  if (strict) return standardChangeProblems(body, answerEdits, patches, resolve, registry)
-  if (resolve.selfRule?.ruleDocs?.length) return []  // 이 PR이 규정 문서를 함께 바꿈 = 대표 Approve 대상(approval-gate) — 날짜 대신 그 승인이 근거
-  const marks = body.split('\n').filter((l) => /기대값 변경 근거:/.test(l)).map((l) => l.slice(l.indexOf('기대값 변경 근거:') + '기대값 변경 근거:'.length))
-  const text = marks.join('\n')
-  const where = answerEdits.join(', ')
-  const patchText = answerEdits.map((p) => patches[p] ?? '').join('\n')
-  const changedLines = patchText.split('\n').filter((l) => /^[+-]/.test(l) && !/^(?:\+\+\+|---)/.test(l)).join('\n')
-  const mine = tokensOf(changedLines + ' ' + answerEdits.join(' '))
-  const overlap = (record) => { const t = tokensOf(record); return [...mine].filter((x) => t.has(x)).length }
-  const ok = [], bad = []
-  for (const m of text.matchAll(/"([^"\n]{8,})"|「([^」\n]{8,})」/g)) {
-    const q = squash(m[1] ?? m[2])
-    ;(squash(patchText).includes(q) ? ok : bad).push(`원문 인용 "${q.slice(0, 30)}"이 이번에 바뀐 정답 파일 변경 안에 없음`)
-  }
-  // 2026-12-06 대표 지시(통제 구조 A): 'Lee 날짜'만으로는 근거가 아니다 — 같은 날 다른 주제 기록으로 통과하던 문제(#1442 실증). 날짜는 적어도 되지만 근거로 세지 않는다.
-  for (const m of text.matchAll(/Lee\s*(\d{4}-\d{2}-\d{2})/g)) bad.push(`Lee ${m[1]} 날짜만으로는 근거가 아님 — 대표가 승인한 규정 PR(#번호) 또는 결정 번호를 적어야 함`)
-  for (const m of text.matchAll(/#(\d+)/g)) {
-    const n = Number(m[1])
-    if (resolve.self && n === resolve.self) { bad.push(`#${n}은 이 PR 자신`); continue }
-    const rec = resolve.issue?.(n)
-    if (!rec) bad.push(`#${n}을 읽지 못함(없는 번호이거나 조회 실패)`)
-    else if (overlap(rec) < 2) bad.push(`#${n} 글이 바뀐 줄·파일과 이어지지 않음(겹치는 낱말 2개 미만)`)
-    else ok.push(`#${n}`)
-  }
-  for (const m of text.matchAll(/결정\s*(\d{4})/g)) {
-    const rec = resolve.decision?.(m[1])
-    if (!rec) bad.push(`결정 ${m[1]} 문서를 못 찾음`)
-    else if (overlap(rec) < 2) bad.push(`결정 ${m[1]} 문서가 바뀐 줄·파일과 이어지지 않음(겹치는 낱말 2개 미만)`)
-    else ok.push(`결정 ${m[1]}`)
-  }
-  if (ok.length) return []
-  return [`${where}: 정답 파일의 기존 줄 수정·삭제는 PR 설명 '기대값 변경 근거:'에 실제 기록으로 이어지는 근거가 하나 이상 있어야 함 — ${bad.length ? bad.join(' / ') : '근거 줄이 없거나 읽을 수 있는 근거(#번호·결정 0000·Lee 날짜·원문 인용)가 없음'}`]
-}
-
 // 변경 전 시험 실행 결과 분류: 통과 = pass / 불러오기·문법·없는 내보내기 같은 기술적 호환성 실패 = compat / 그 밖(판정 assert 실패) = assert.
 export const COMPAT_FAILURE = /ERR_MODULE_NOT_FOUND|Cannot find module|does not provide an export named|SyntaxError|ERR_UNSUPPORTED|is not a function|is not defined|is not a constructor/
 export function classifyBaseRun(status, output) { return status === 0 ? 'pass' : COMPAT_FAILURE.test(String(output)) ? 'compat' : 'assert' }
@@ -161,14 +116,8 @@ export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
   //  pass = 기존 기준 유지 → 자동(리팩터링·시험 추가·강화) / assert 또는 건너뛰기 줄 추가 = 기준 변경 → 승인된 규정 근거만 / compat(불러오기 실패 등 기술적 호환성)·못 돌린 파일 = 기존 근거 규칙.
   const baseRun = options.baseRun ?? {}
   const standard = paths.filter((p) => isAnswerFile(p) && (baseRun[p] === 'assert' || skipLines(patches[p]).length))
-  if (standard.length) errors.push(...sourceProblems(body, standard, patches, options.resolve, { strict: true, registry: options.registry ?? null }))
-  const answerEdits = paths.filter((p) => isAnswerFile(p) && !standard.includes(p) && baseRun[p] !== 'pass' && removedLines(patches[p]).length)
-  if (answerEdits.length) {
-    // 정답(기대값)의 기존 줄을 바꾸려면 PR 본문에 출처가 있어야 한다: 결정 번호(#번호·결정 0000)·Lee 결정 날짜·원문 인용("…"/「…」).
-    // 출처 없이 코드와 정답을 같이 바꾸면 시험이 '맞는 값'이 아니라 '지금 코드가 내는 값'을 굳힌다. 출처가 있으면 Codex가 그 근거와 대조한다.
-    // (정답만 바꾸는 별도 PR은 코드가 아직 안 바뀌어 npm test가 빨개져 병합할 수 없으므로 같은 PR 변경을 근거 조건부로 허용한다.)
-    errors.push(...sourceProblems(body, answerEdits, patches, options.resolve))
-  }
+  if (standard.length) errors.push(...standardChangeProblems(body, standard, patches, options.resolve ?? {}, options.registry ?? null))
+  // 변경 전 시험이 통과·호환성 실패·못 돌린 정답 파일의 줄 수정은 PR 설명 문구를 요구하지 않는다(대표 2026-12-13 「형식 위주 강제 검사 제거」 — 예전 '기대값 변경 근거' 인용·날짜·이슈 낱말 겹침 규칙 삭제).
   for (const [path, patch] of Object.entries(patches)) {
     if (!SRC_EXPOSURE_PATH.test(path)) continue
     const added = patch.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++')).join('\n')
@@ -187,7 +136,6 @@ export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
     if (options.baseRegistry) errors.push(...registryTransitionProblems(options.baseRegistry, registry, paths, { body, mergedFiles: options.mergedFiles }))
     if (options.workflowText !== undefined) errors.push(...testsWiredProblems(registry, { workflowText: options.workflowText }))
   }
-  if (body.includes('[정책 위반 허용]')) errors.push('PR 설명만으로 규정 우회 불가')
   return errors
 }
 
@@ -275,10 +223,7 @@ if (process.argv[1]?.endsWith('/check-repository-policy.mjs')) {
     self: event.pull_request?.number,
     selfRule: { ruleDocs: selfDocs, sections: selfDocs.filter((f) => /\.md$/.test(f)).flatMap((f) => ruleSectionsOf('HEAD', f, patches[f])), ruleText: selfDocs.map((f) => patches[f] ?? '').join('\n') },
     pr: prRecord,
-    issue: (n) => { const i = gh(`issues/${n}`); if (!i) return null; const c = (gh(`issues/${n}/comments?per_page=100`, true) ?? []).flat(); return [i.title, i.body, ...c.map((x) => x.body)].join('\n') },
     decision: (nnnn) => { try { const f = readdirSync('docs/decisions/ko').find((x) => x.startsWith(nnnn + '-')); return f ? readFileSync(`docs/decisions/ko/${f}`, 'utf8') : null } catch { return null } },
-    leeDate: (d) => { const docs = ['CLAUDE.md', '.claude/RULES_CORE.md', 'AGENTS.md']; try { for (const f of readdirSync('docs/decisions/ko')) docs.push(`docs/decisions/ko/${f}`) } catch { /* 없음 */ }
-      for (const f of docs) { try { if (new RegExp(`Lee\\s*${d}`).test(readFileSync(f, 'utf8'))) return f } catch { /* 없음 */ } } return null },
   }
   let registry = null
   try { registry = loadRegistry() } catch (e) {

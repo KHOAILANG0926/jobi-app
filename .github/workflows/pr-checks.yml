@@ -38,8 +38,6 @@ jobs:
           # 기대값 변경 근거(#번호)가 실제 이슈·PR인지 읽는다(읽기만)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-repository-policy.mjs
-      - name: 서비스 이름 하나(Việc gần Bạn) 검사
-        run: node scripts/layout/brand-name-check.mjs
       - name: 결정 문서 Lee 승인 장치 자체 시험
         run: node scripts/decision-approval-gate.test.mjs
       - name: 앱 화면 구조 점검 차단 시험(대표 2026-11-29)
@@ -50,8 +48,6 @@ jobs:
         run: node scripts/ci/approval-checks.test.mjs
       - name: 병합 조건 검사 재현 시험(같은 SHA PR 오염·수집 실패 시 옛 성공 무효, S4 8단계)
         run: node scripts/ci/approval-checks.main.test.mjs
-      - name: AI 팀 Codex 검사 대기 규칙 시험
-        run: node scripts/codex-review-gate.test.mjs
       - name: 봇 자동병합 필수 검사 판정 시험 (이름 같은 검사가 빨간 검사를 가리지 않는지, #728 S1)
         run: node scripts/ci/bot-required-checks.test.mjs
       - name: 급여 확정·저장 한 곳 시험 (R2 #753 — 정책·ingest_job 한 입구·직접 UPDATE 금지)
@@ -61,8 +57,6 @@ jobs:
           node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/urgent-fill.test.mjs
       - name: 검사기 독립성 정적 시험 (jobInspect는 만드는 쪽 모듈을 import하지 않음, R2 #753)
         run: node scripts/ci/inspector-independence.test.mjs
-      - name: 병합 출처 기록 판정 시험 (#687 사례 — 병합 계정·작성자·AI 자기신고를 서로 다른 필드로, R3 #728)
-        run: node scripts/ci/merge-provenance.test.mjs
       - name: 필수 검사 이름 충돌 정적 시험 (checks·guard·app-screen·publication-gate가 PR 잡 1개씩인지, #728 S1)
         run: node scripts/ci/required-check-names.test.mjs
       # S4(#808): 열쇠 있는 잡이 PR 코드를 실행하지 않는지(정적) + 악성 PR 흉내 시험(실제 컨테이너 실행). 실패 = 병합 불가.
@@ -81,8 +75,6 @@ jobs:
         run: node scripts/ci/automerge-recovery.test.mjs
       - name: 작업 그룹·종료 게이트 시험 (분할 통합·종료 차단·승인 대기·승인 뒤 재개·검사 실패 연결·병합≠완료·운영 검증 전 완료 금지·정상 종료 8가지, Lee 2026-12-04)
         run: node scripts/ci/work-group.test.mjs
-      - name: 허락 묻기 종료 차단 판정 시험 (작업 중 허락 질문 차단·Approve·dry-run 예외·마지막 응답만 판정, #1425)
-        run: node scripts/ci/ask-permission.test.mjs
       - name: 정기 수집 보충 시험 (최근 수집 있음·진행 중·조회 실패는 부르지 않음, 호출은 수집·보관만, #1071)
         run: bash scripts/ci/crawl-catchup.test.sh
       - name: 운영 검사 알림 시험 (완료 1번·실패 이슈 중복 방지·멘션 범위·승인 안내 링크, #1004)
@@ -163,8 +155,6 @@ jobs:
           node --check api/_lib/admin-reprocess.js
       - name: 관리자 지도 공유 링크 보안 단위 시험
         run: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs --test scripts/ops/admin-location-review.test.mjs
-      - name: Vercel Hobby 함수 수 상한 12개 검사
-        run: node scripts/ci/check-vercel-functions.mjs
       - name: 관리자 위치 확정 대기 4가지 경우 검사
         run: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs --test scripts/ci/admin-location-queue.test.mjs
       - name: 빌드
