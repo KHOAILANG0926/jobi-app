@@ -503,16 +503,16 @@ if (BASE && jobId) {
         try {
           const loc = sql(`select location from public.local_jobs where id = ${appJobId}`)
           sql(`select location_private.write_location(${appJobId}, 'upsert', jsonb_build_object('address', '${loc.replace(/'/g, "''")}', 'lat', 21.2, 'lng', 106.0, 'authority', 'source_verified', 'evidence', jsonb_build_object('source', 'Google place', 'checkedAt', now(), 'evidence', 'e2e same name one place')))`)
-          // 화면 대조(detail-read.mjs)는 실제 사이트의 관리자 상세를 브라우저로 보는 별도 단계라 격리 환경에서 돌리지 않는다 — 그 단계의 결과 기록(지금 내용 지문 + 확정 오류 없음)만 같은 칸에 쓴다. 검사기 실행·판정·공개는 실제 코드.
-          sql(`update public.local_jobs j set ocr_check = coalesce(ocr_check, '{}'::jsonb) || jsonb_build_object('screen_audit', jsonb_build_object('content_hash', public.job_inspect_content_hash(j), 'findings', '[]'::jsonb)) where id = ${appJobId}`)
           // 직업분류 채우기(저장 뒤 보충, 12-09 일원화): 운영에서는 검사 전에 occupation-fill이 AI 답으로 코드를 채운다. 격리 환경에는 AI 열쇠가 없어 AI 답만 대역으로 주고
-          // 쓰기는 실제 채우기 코드(fillOne → 등록 입구 ingest_job·DB 근거 검사)를 그대로 돌린다(#1508: 이 단계가 없어 검사기가 '직업 코드 없음'으로 막았다). 검사기 판정은 건드리지 않는다.
+          // 쓰기는 실제 채우기 코드(fillOne → 등록 입구 ingest_job·DB 근거 검사)를 그대로 돌린다(#1508: 이 단계가 없어 검사기가 '직업 코드 없음'으로 막았다). 검사기 판정은 건드리지 않는다. 화면 대조 기록(아래)은 내용 지문을 담으므로 코드가 채워진 뒤에 쓴다.
           {
             const pg = (await import('pg')).default
             const { pendingRows, fillOne } = await import('../ocr/occupation-fill.mjs')
             const client = new pg.Client({ connectionString: DB }); await client.connect()
             try { for (const row of await pendingRows(client, `id = ${appJobId}`)) await fillOne(client, row, async () => ({ code: '5131', evidence: 'Phục vụ bàn', reason: 'ok', calls: 0, tokens_in: 0, tokens_out: 0 })) } finally { await client.end() }
           }
+          // 화면 대조(detail-read.mjs)는 실제 사이트의 관리자 상세를 브라우저로 보는 별도 단계라 격리 환경에서 돌리지 않는다 — 그 단계의 결과 기록(지금 내용 지문 + 확정 오류 없음)만 같은 칸에 쓴다. 검사기 실행·판정·공개는 실제 코드.
+          sql(`update public.local_jobs j set ocr_check = coalesce(ocr_check, '{}'::jsonb) || jsonb_build_object('screen_audit', jsonb_build_object('content_hash', public.job_inspect_content_hash(j), 'findings', '[]'::jsonb)) where id = ${appJobId}`)
           const insp = spawnSync('node', ['--experimental-strip-types', '--import', './scripts/ts-extensionless-register.mjs', 'scripts/ops/job-inspect.mjs'], { encoding: 'utf8', env: { ...process.env, SUPABASE_DB_URL: DB, GH_TOKEN: '', REPO: '' }, timeout: 180_000 })
           const st = await call('GET', `/rest/v1/local_jobs?select=active,ocr_check,publish_gate_reason&id=eq.${appJobId}`, { token: SERVICE }).then((r) => r.json?.[0])
           const why = sql(`select left(coalesce(ocr_check->'inspect'->'items', '[]'::jsonb)::text, 1800) from public.local_jobs where id = ${appJobId}`)
