@@ -203,18 +203,11 @@ jobs:
           path: /tmp/fbdry
           run-id: ${{ inputs.dryrun_run_id }}
           github-token: ${{ github.token }}
-      # 회사 이름 AI 확인(scripts/ocr/read-company-ai.mjs, #872 R)은 Node 22 형식 지우기 실행이 필요하다(설치 패키지 없음).
-      - uses: actions/setup-node@v4
-        if: inputs.mode != 'dryrun'
-        with:
-          node-version: '22'
       - name: 고른 1건만 입구(ingest_job)로 저장 (retry_held 모드는 보류함 다시 확인만)
         if: inputs.mode != 'dryrun'
         working-directory: crawler
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          # 등록 입구 포스터 글자 읽기(회사 이름이 글에 없을 때만, Lee 2026-11-07) + 원문 회사 이름 AI 3회 확인(#872 R)
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(#1503 7단계) — 받는 곳으로 전환한 뒤의 새 공고만 넘긴다(전환 전에는 쓰이지 않음)
         run: |
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::GitHub Secrets에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }

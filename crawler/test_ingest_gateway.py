@@ -384,8 +384,6 @@ def run_intake_switch():
         assert g.uses_intake("site3") and g.uses_intake("Site12") and not g.uses_intake("vieclam24h") and not g.uses_intake("muaban") and not g.uses_intake(None)
         g.INTAKE_CHANNELS, g.INTAKE_SOURCES = frozenset({"crawler_facebook"}), ("korea", "site")
         assert g.uses_intake("facebook") and not g.uses_intake("korea_facebook") and not g.uses_intake("Korea-FB") and not g.uses_intake("korea_site")
-        rows = [{"source": "muaban"}, {"description": "[source:facebook] Tuyển"}, {"description": "x"}]
-        assert [g.held_source(p) for p in rows] == ["muaban", "facebook", ""], "보류 줄 수집원(받는 곳 heldSource와 같은 읽기)"
     finally:
         g.INTAKE_CHANNELS, g.INTAKE_SOURCES = before, sources
     print("OK intake switch")

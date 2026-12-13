@@ -35,7 +35,7 @@ const check = (f: Files) => blockViolations(f, isSource, valueImports, resolveIm
   const c78 = check(fx({ 'src/lib/mapR1.ts': "import { s } from './jobSearch'\n", 'src/lib/jobSearch.ts': 'export const s = 1' }))
   assert(c78.some((v) => v.kind === 'contract'), '07→08은 homeMapFilters만')
   // 공통 엔진이 처리·검증을 가져오면 실패
-  const e09 = check(fx({ 'src/lib/jobRows.ts': "import { r } from './jobRepair'\n", 'src/lib/jobRepair.ts': 'export const r = 1' }))
+  const e09 = check(fx({ 'src/lib/jobRows.ts': "import { r } from './screenAudit'\n", 'src/lib/screenAudit.ts': 'export const r = 1' }))
   assert(e09.some((v) => v.kind === 'direction'), '공통 엔진 → 처리·검증은 실패')
   // 블록 없는 소스는 실패
   assert(check(fx({ 'stray/x.ts': 'export {}' })).some((v) => v.kind === 'unmapped'), '소유 블록이 없는 소스는 실패')
