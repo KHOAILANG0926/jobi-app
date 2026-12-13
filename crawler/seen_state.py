@@ -13,13 +13,14 @@ def load_seen_hrefs(path: str, today: date | None = None) -> set[str]:
     today = today or date.today()
     out: set[str] = set()
     try:
-        for line in open(path, encoding="utf-8"):
-            d, _, href = line.rstrip("\n").partition("\t")
-            try:
-                if href and (today - date.fromisoformat(d)).days <= SEEN_DAYS:
-                    out.add(href)
-            except ValueError:
-                continue
+        with open(path, encoding="utf-8") as stream:
+            for line in stream:
+                d, _, href = line.rstrip("\n").partition("\t")
+                try:
+                    if href and (today - date.fromisoformat(d)).days <= SEEN_DAYS:
+                        out.add(href)
+                except ValueError:
+                    continue
     except FileNotFoundError:
         pass
     return out
@@ -30,7 +31,8 @@ def remember_seen_hrefs(path: str, hrefs: list[str], today: date | None = None) 
     today = today or date.today()
     keep = load_seen_hrefs(path, today)
     try:
-        old = [l for l in open(path, encoding="utf-8") if l.rstrip("\n").partition("\t")[2] in keep]
+        with open(path, encoding="utf-8") as stream:
+            old = [l for l in stream if l.rstrip("\n").partition("\t")[2] in keep]
     except FileNotFoundError:
         old = []
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)

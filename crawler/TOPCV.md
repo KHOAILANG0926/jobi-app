@@ -1,0 +1,22 @@
+# TopCV · Bản thử / 시험판
+
+Chạy `python crawler/topcv.py` trong thư mục gốc để xem thống kê từ dữ liệu giả lập. Không cần tài khoản. Không ghi tin lên website.
+
+저장소 루트에서 `python crawler/topcv.py`를 실행하면 계정 없이 샘플 통계를 확인할 수 있습니다. 웹사이트에는 게시되지 않습니다.
+
+| Kết quả / 결과 | Số lượng / 건수 |
+|---|---:|
+| Liên kết / 링크 | 8 |
+| Tin riêng biệt / 중복 제거 후 | 4 |
+| Có liên hệ, cần kiểm tra tiếp / 연락처 있음, 추가 확인 필요 | 1 |
+| Thiếu liên hệ / 연락처 누락 | 1 |
+| Đã hết hạn / 마감 | 1 |
+| Thiếu dữ liệu có cấu trúc / 구조화 데이터 누락 | 1 |
+
+## Thử nghiệm có điều kiện / 허용된 범위에서의 시험
+
+- `python crawler/topcv.py --authorized-public --limit 5` chỉ dùng khi được phép. Đọc một trang danh sách và tối đa 5 trang chi tiết. Quyền đăng lại cần được xác minh riêng. Dừng khi robots.txt không đọc được, bị từ chối hoặc gặp trang xác minh. Chưa xác minh URL và định dạng trên TopCV thật.
+- 허용된 경우에만 위 명령으로 목록 한 페이지와 상세 최대 5건을 확인합니다. 재게시 권한은 별도 확인이 필요합니다. robots.txt 확인 실패, 접근 거부 또는 인증 화면에서 중단합니다. 실제 TopCV 주소와 형식은 아직 검증하지 못했습니다.
+- `CRAWL_SEEN_FILE` lưu ngày và mã tin trên máy thu thập để bỏ qua tin đã đọc trong 14 ngày. Chưa theo dõi thay đổi trong khoảng này. / 수집 서버에 날짜와 공고 ID를 기록해 14일간 중복을 건너뜁니다. 이 기간의 수정 사항은 추적하지 않습니다.
+- `--check-intake` yêu cầu `INTAKE_URL` và `INTAKE_RECEIVE_KEY` từ môi trường thử. Chỉ gửi `dry_run`, có thể phát sinh phí AI. / 시험 환경에서 두 변수를 설정하면 저장 없이 판정을 요청합니다. AI 비용이 발생할 수 있습니다.
+- `python crawler/test_topcv.py` chạy kiểm thử ngoại tuyến. / 오프라인 테스트를 실행합니다.
