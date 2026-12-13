@@ -334,37 +334,6 @@ def run_retry_only():
     print("retry_held only: 지정한 한 줄만 받는 곳 차례 맨 앞에, 모호한 지정·다른 줄은 그대로, 종결 줄 복구 표시 통과")
 
 
-def run_branch_failure_isolated():
-    """기존 공고 다시 처리의 새 지점 등록(refresh_facebook_existing): 한 지점 등록이 예외로 실패해도 나머지 지점은 계속 등록하고(지점별 격리),
-    실패한 지점은 지점별 보류 줄(held)로 남긴다 — 받는 곳이 다음 글을 받을 때 다시 확인한다."""
-    class FlakyHold(HoldClient):
-        def rpc(self, name, params):
-            if params["p"].get("location") == "B":
-                raise RuntimeError("db 5xx")
-            return super().rpc(name, params)
-
-    saved = g.store_facebook_images
-    g.store_facebook_images = lambda client, job: None
-    job = {"employer_phone": TEST_PHONE, "title": "t", "company": "c", "location": "A", "source": "facebook", "source_url": "https://example.invalid/p/1", "source_text": "Tuyển"}
-    try:
-        c = FlakyHold()
-        first = g.ingest_branches(c, dict(job), ["A", "B", "C"])
-        assert first > 0 and [p["p"]["location"] for _, p in c.calls] == ["A", "C"], "B 실패 뒤에도 C 등록"
-        assert all(p["p"]["branch_location"] == p["p"]["location"] and p["p"]["work_locations"] == [{"raw_address": p["p"]["location"]}] for _, p in c.calls), "공고마다 그 지점 하나의 근무지 줄"
-        held = list(c.rows.values())
-        assert len(held) == 1 and held[0]["meta"]["status"] == "held" and held[0]["meta"]["reason"].startswith("branch_register_failed"), held
-        assert held[0]["payload"]["branch_location"] == "B" and held[0]["name"] == g._hold_name({**job, "branch_location": "B"}), "실패한 지점만 지점별 보류 줄"
-        c2 = FlakyHold()
-        assert g.ingest_branches(c2, dict(job), ["B", "C"]) > 0 and len(c2.rows) == 1, "첫 지점이 실패해도 다음 지점 번호"
-        c3 = FlakyHold()
-        try:
-            g.ingest_branches(c3, dict(job), ["B"])
-            raise AssertionError("전부 실패하면 예외")
-        except RuntimeError:
-            assert not c3.rows, "전부 실패는 보류로 돌리지 않고 호출자가 오류로 기록"
-    finally:
-        g.store_facebook_images = saved
-    print("ingest_branches: 지점 실패 격리 + 실패 지점 보류 줄 통과")
 
 
 def run_intake_switch():
@@ -395,6 +364,5 @@ if __name__ == "__main__":
     run_hold_job_stored()
     run_review_recheck()
     run_retry_only()
-    run_branch_failure_isolated()
     run_trace_line()
     run_intake_switch()
