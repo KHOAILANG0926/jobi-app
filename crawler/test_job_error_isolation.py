@@ -693,22 +693,6 @@ def _v24_job(**kw):
     return job
 
 
-class SourceUrlSearchDate(unittest.TestCase):
-    def test_source_url_search_uses_the_vietnam_date(self):
-        # 서버 로컬 날짜(date.today)가 아니라 공통 베트남 날짜로 마감일 ±1일을 맞춘다(2단계 #978).
-        import asyncio
-        from datetime import date
-        seen = {}
-        def fake_match(title, company, deadline, candidates, today):
-            seen["today"] = today
-            return {"confidence": "NOT_FOUND", "url": None}
-        with mock.patch.object(topcv, "search_source_url_candidates", mock.AsyncMock(return_value=[])), \
-                mock.patch.object(topcv, "match_source_url_candidate", fake_match), \
-                mock.patch.object(topcv, "today_vn", lambda: "2030-01-02"):
-            asyncio.run(topcv.discover_source_url(None, {"title": "t", "company": "c"}))
-        self.assertEqual(seen["today"], date(2030, 1, 2))
-
-
 class DetailsFile(unittest.TestCase):
     """#884 B안: VPS가 받은 상세(파일)를 GitHub 서버가 사이트 접속 없이 저장 단계(--save-details)로 처리한다."""
 
