@@ -21,11 +21,6 @@ on:
         type: string
         required: false
         default: ''
-      admin_check:
-        description: '원본 관리자 조회 실증(Lee 2026-12-05): "<줄 이름>:<원문 sha256>:<원본 주소 sha256>" — 기존 관리자·구직자 계정으로 운영 조회(읽기만, 로그에는 일치 여부만)'
-        type: string
-        required: false
-        default: ''
 
 permissions:
   contents: read
@@ -38,7 +33,7 @@ concurrency:
 jobs:
   probe:
     # 베트남 IP(AZDIGI VPS)에서 실제 수집과 같은 조건으로 확인.
-    if: inputs.archive_run_ids == '' && inputs.admin_check == ''
+    if: inputs.archive_run_ids == ''
     environment: ops-keys  # MUABAN_SESSION은 ops-keys 환경 열쇠(master만) — 비밀값 격리 규칙 R8
     runs-on: [self-hosted, Linux, X64]
     outputs:
@@ -53,9 +48,9 @@ jobs:
           PROBE_URLS: ${{ inputs.urls }}
           MUABAN_SESSION: ${{ secrets.MUABAN_SESSION }}  # 대표가 자기 브라우저에서 로그인해 저장한 세션(없으면 비로그인). 'extract reveal <muaban 공고 주소>' 진단만 읽고 값은 출력하지 않음
           PAYLOAD_OUT: ${{ github.workspace }}/ingest_payload.json  # sites "extract payload <주소>"만 이 파일을 씀(등록 입구 값 1건)
-          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만, DB 열쇠 아님 — #1503 7-2). 정기 운영 모드("extract seen …")에서 받는 곳으로 전환한 수집원(policy/intake-sources.json)의 글만 보낸다. 값은 출력하지 않음
+          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만, DB 열쇠 아님 — #1503 7-2). 정기 운영 모드("extract seen …")에서 받는 곳으로 글을 보낸다(한국 수집원 제외). 값은 출력하지 않음
         run: python3 -u "${PROBE_SOURCE}_probe.py"
-      - name: 단건 등록 입구 값 보관(payload 실행만, 저장은 아래 save 잡)
+      - name: 읽은 원본 보관 결과(아래 archive 잡이 비공개 원본 보관함에 넣음)
         id: keep
         if: hashFiles('ingest_payload.json') != ''
         uses: actions/upload-artifact@v4
@@ -112,28 +107,3 @@ jobs:
             SOURCE_RUN_ID="$id" python payload_save.py "$d/ingest_payload.json" --archive-only || rc=1
           done
           exit $rc
-
-  admin-check:
-    # 수집 원본 관리자 조회 실증(Lee 2026-12-05): 운영 api/admin?action=crawl-source를 기존 관리자 인증으로 실제 조회 — 로그인 없음 401·구직자 403·관리자 200,
-    # 원문 전문·원본 주소가 기대 해시와 같은지. 기존 계정만(관리자 E2E 계정·Play 심사용 구직자), 새 인증·계정·화면 없음. 읽기만, DB 열쇠 없음.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.admin_check != ''
-    environment: ops-keys
-    runs-on: ubuntu-22.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: 관리자 원본 조회(로그에는 일치 여부·글자 수만)
-        env:
-          ADMIN_E2E_EMAIL: ${{ secrets.ADMIN_E2E_EMAIL }}
-          ADMIN_E2E_PASSWORD: ${{ secrets.ADMIN_E2E_PASSWORD }}
-          PLAY_REVIEW_PASSWORD: ${{ secrets.PLAY_REVIEW_PASSWORD }}
-          CHECK: ${{ inputs.admin_check }}
-        run: |
-          echo "$CHECK" | grep -Eq '^[0-9a-f]{64}:[0-9a-f]{64}:[0-9a-f]{64}$' || { echo "::error::admin_check 형식 오류(<64자>:<64자>:<64자>)"; exit 1; }
-          IFS=: read -r CHECK_NAME EXPECT_TEXT_SHA EXPECT_URL_SHA <<<"$CHECK"
-          CHECK_NAME="$CHECK_NAME" EXPECT_TEXT_SHA="$EXPECT_TEXT_SHA" EXPECT_URL_SHA="$EXPECT_URL_SHA" node scripts/ops/crawl-source-admin-check.mjs
