@@ -77,14 +77,14 @@ export default function JobCard({
       <div className="jc__header">
         <div className="jc__logo-wrap"><CompanyLogo company={job.company} imageUrl={imageUrl} isMark={isMark} category={photoCategory(job) ?? undefined} subcategory={job.subcategory} text={`${job.company} ${job.title}`} body={job.description ?? ""} roleCode={job.primaryRoleCode ?? job.occupationCode} assignedId={job.representativeImageId} /></div>
         <div className="jc__identity">
-          <p className="jc__company">{shown.name}</p>
+          <p translate="no" className="jc__company">{shown.name}</p>
           <p className="jc__meta">
             {shown.place}
             {distanceKm !== undefined && ` · ${formatDistanceLabel(distanceKm, distancePrecise)}`}
           </p>
         </div>
       </div>
-      <h3 className="jc__title">{cardTitle(job.title, job.company)}</h3>
+      <h3 translate="no" className="jc__title">{cardTitle(job.title, job.company)}</h3>
       <div className="jc__footer">
         <span className="jc__salary">
           {salary && !salary.lines ? <PayLine kind={salary.kind ?? 'other'} text={salary.text} />

@@ -63,7 +63,7 @@ function PostRow({ post }: { post: CommunityPost }) {
             {CATEGORY_ICONS[post.jobCategory as JobCategory]}
           </span>
         )}
-        <span className="community-row__title-text">{post.title}</span>
+        <span translate="no" className="community-row__title-text">{post.title}</span>
         {post.rating !== undefined && (
           <span className="community-row__rating">★{post.rating}</span>
         )}

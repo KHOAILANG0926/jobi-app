@@ -54,7 +54,7 @@ import '../components/template/AlbamonTemplate.css'
 import { activeBenefitText as activeBenefitTextOf, benefitFlags, conditionSalaryLines as conditionSalaryLinesOf, employmentText as employmentTextOf, isAllowanceNote as isAllowanceNoteOf } from '../lib/jobDetailDerive'
 import { emailApplyUrl, recruitingEmailOf } from '../lib/emailApply'
 import { usesAlbamonLayout, albamonConditionLines, albamonCompose, sourceAgeValue } from '../lib/jobQuyenLoi'
-import { LangScope, T, translateJoined, useLang } from '../lib/i18n'
+import { LangScope, T, translateJoined, useLang, useT } from '../lib/i18n'
 import { TranslateNotice } from '../components/TranslateNotice'
 
 const CONDITION_DETAIL_KEY: Record<string, DetailTextKey> = {
@@ -689,9 +689,9 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
               {job.urgent && <span className="jd2-chip jd2-chip--urgent"><T>Tuyển gấp</T></span>}
               {badge && <span className={`jd2-chip jd2-dday jd2-dday--${badge.tone}`}>{badge.label}</span>}
             </div>
-            <h1 className={`jd2-header__title jd2-header__title--${shownTitle.length > 85 ? 'long' : shownTitle.length > 45 ? 'medium' : 'short'}`}>{shownTitle}</h1>
+            <h1 translate="no" className={`jd2-header__title jd2-header__title--${shownTitle.length > 85 ? 'long' : shownTitle.length > 45 ? 'medium' : 'short'}`}>{shownTitle}</h1>
             {/* 결정 0007(Lee 2026-11-01): 제목에 회사명이 보이면 지점명만, 지점명이 없으면 줄을 그리지 않음 */}
-            {companyText && <p className="jd2-header__company">{companyText}</p>}
+            {companyText && <p translate="no" className="jd2-header__company">{companyText}</p>}
             {(salaryText || job.salaryBasis) && (
               <p className="jd2-hl-salary">
                 {periodLabel && <span className="jd2-pay-badge">{periodLabel}</span>}
@@ -1039,7 +1039,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                 ) : descriptionSections.map((section) => (
                   <section key={section.key} id={`jd2-detail-${section.key}`} className="jd2-detail-section">
                     <h3 className="jd2-detail-section__title"><T>{section.label}</T></h3>
-                    <div className="jd2-detail-section__lines">
+                    <div translate="no" className="jd2-detail-section__lines">
                       {conditionExtras[section.key]?.map((extra) => (
                         <p key={extra.label} className="jd2-detail-section__line jd2-detail-section__line--condition">{extra.label}: {extra.text}</p>
                       ))}
@@ -1308,7 +1308,8 @@ function BikeRide() {
 }
 
 // 2026-10-19 Lee 결정: 글자 물결(글자가 하나씩 위아래로 출렁임). 글자 하나하나를 span으로 나눠 시간차로 움직인다.
-function WaveText({ text, from }: { text: string; from: number }) {
+function WaveText({ text: vi, from }: { text: string; from: number }) {
+  const text = useT()(vi) // 글자마다 쪼개 그리므로 화면 전체 바꾸기가 못 잡는다 — 사전으로 먼저 바꾼다
   return <>{[...text].map((ch, i) => <span key={i} className="jd2-wave-ch" style={{ '--i': from + i } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}</>
 }
 

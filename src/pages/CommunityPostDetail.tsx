@@ -153,7 +153,7 @@ export function CommunityPostDetail() {
             )}
           </div>
 
-          <h1 className="post-detail__title">{post.title}</h1>
+          <h1 translate="no" className="post-detail__title">{post.title}</h1>
 
           <div className="post-detail__meta">
             {post.rating !== undefined && (
@@ -186,7 +186,7 @@ export function CommunityPostDetail() {
         )}
 
         {/* Body */}
-        <div className="post-detail__body">
+        <div translate="no" className="post-detail__body">
           {post.body.split('\n').map((line, i) =>
             line.trim() === '' ? <br key={i} /> : <p key={i}>{line}</p>,
           )}
