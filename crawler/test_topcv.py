@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import topcv as t
+import topcv_worker as w
 
 
 class TopCV(unittest.TestCase):
@@ -63,6 +64,44 @@ class TopCV(unittest.TestCase):
             with self.assertRaisesRegex(t.Stop, "robots_denied"):
                 t.public_reader()(self.url)
             fetch.assert_called_once_with(t.BASE + "/robots.txt")
+
+    def test_schedule_and_rotation(self):
+        monitor = w.Monitor("demo")
+        waits = []
+        def wait(seconds):
+            waits.append(seconds)
+            return len(waits) == 2
+        self.assertTrue(w.run(monitor, lambda: self.pages.__getitem__, 2, 3600, wait))
+        self.assertEqual(waits, [3600, 3600])
+        self.assertEqual(set(monitor.rows), {"1", "2", "3"})
+        self.assertEqual(monitor.rows["2"]["status"], "review")
+        self.assertEqual(monitor.rows["3"]["status"], "expired")
+        self.assertEqual(monitor.scan(self.pages.__getitem__)["unchanged"], 3)
+
+    def test_revision_and_expiry(self):
+        monitor = w.Monitor("demo")
+        monitor.scan(self.pages.__getitem__)
+        self.pages[self.url] = self.pages[self.url].replace("2099-12-31", "2031-01-03")
+        self.assertEqual(monitor.scan(self.pages.__getitem__, today="2031-01-03")["updated"], 1)
+        self.assertEqual(monitor.rows["1"]["status"], "draft")
+        monitor.scan(self.pages.__getitem__, today="2031-01-04")
+        self.assertEqual(monitor.rows["1"]["status"], "expired")
+
+    def test_stop_retains_previous_results(self):
+        monitor = w.Monitor("demo")
+        monitor.scan(self.pages.__getitem__)
+        self.assertFalse(w.run(monitor, lambda: lambda url: "verify you are human", 5, 3600, self.fail))
+        self.assertIn(b"blocked", monitor.report)
+        self.assertEqual(len(monitor.rows), 3)
+
+    def test_import_and_escape(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            (path / "19.html").write_text(self.pages[self.url].replace("Nh", "<img onerror=alert(1)>Nh"))
+            monitor = w.Monitor("files")
+            self.assertTrue(monitor.tick(lambda: w.snapshots(path), 5))
+            self.assertIn("19", monitor.rows)
+            self.assertNotIn(b"<img", monitor.report)
 
     def test_missing_list(self):
         with self.assertRaisesRegex(t.Stop, "no_detail_links"):

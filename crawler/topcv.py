@@ -108,7 +108,7 @@ def preview(job):
     return result["kind"]
 
 
-def collect(read, limit, check=None, state=None):
+def collect(read, limit, check=None, state=None, *, observe=None, priority=None):
     def page(url):
         raw = read(url)
         if web.blocked(200, raw):
@@ -120,7 +120,9 @@ def collect(read, limit, check=None, state=None):
         raise Stop("no_detail_links")
     counts = Counter(unique=len(jobs), opened=0, expired=0, review=0, eligible=0, invalid=0)
     seen = seen_state.load_seen_hrefs(state) if state else set()
-    for code, url in jobs.items():
+    order = sorted(jobs, key=priority) if priority else jobs
+    for code in order:
+        url = jobs[code]
         key = ("topcv:check:" if check else "topcv:scan:") + code
         if key in seen:
             counts["seen"] += 1
@@ -133,6 +135,8 @@ def collect(read, limit, check=None, state=None):
         if not rec:
             counts["invalid"] += 1
             continue
+        if observe:
+            observe(rec)
         if deadline_passed(rec["application_deadline"]):
             counts["expired"] += 1
         else:

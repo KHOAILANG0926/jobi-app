@@ -133,3 +133,22 @@
 ## 3. 필수 규칙
 - CLAUDE.md·.claude/RULES_CORE.md 먼저(「지점별 독립 공고」「위치 확인 우선순위」「지도 위치 절대 원칙」「운영 DB 직접 접근 금지」「자율 완주 및 승인 게이트 원칙」). 확인한 것만 [직접 확인]/[기존 기록]/[추정].
 - 운영 DB 변경은 migration + production_check 경로만, 위치 줄은 write_location만, 새 공고는 ingest_job만. 데이터 삭제 금지.
+
+## 2026-12-13 · TopCV pilot snapshot
+
+# 2026-12-13 · TopCV · test-feature
+
+## 현재 상태
+- GitHub test-feature에서만 시험. 운영·DB·예약 작업 변경 없음. 이전 인계 전문은 WORK_LOG.md에 보관.
+- crawler/topcv.py는 기존 sites_extract, marketplace_parse, payload_save, seen_state, intake_send를 사용한다. crawl_topcv.py는 기존 Vieclam24h 수집기다.
+- python crawler/topcv.py 기본값은 모의 자료다. 링크 8개 → 4건 중 연락처 있음 1, 검토 1, 마감 1, 구조 자료 없음 1. 실측 수율이 아니다.
+- TopCV robots.txt 접속은 네트워크 터널 403. 실제 페이지 구조·수집 및 재게시 허용 범위 미확인. 실제 수집·등록·배포 0건.
+
+## 다음 할 일 3개
+1. TopCV 수집·재사용 허용 범위 또는 기업 제공 자료 확보.
+2. 허용된 표본에서 URL·JSON-LD·연락처·근무지 정확도와 중복률 확인.
+3. 사용자 검토 후 별도 시험 환경에서 저장·갱신·마감 처리와 운영 전환 여부 결정.
+
+## 필수 규칙
+- 사용자 승인 전 master 병합·운영 반영 금지. 운영 DB 직접 접근 금지. 비밀값·원문 로그 금지.
+- 접근 제한 시 중단. 기존 공고 틀·지점별 판정·지원 연락처 기준 유지. 원본 채용사이트 연결 금지.
