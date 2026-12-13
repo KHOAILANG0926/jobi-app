@@ -5,7 +5,7 @@
 // 사용: node scripts/ci/group-branch.test.mjs
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -55,30 +55,33 @@ for (const n of ['migrations-apply.yml', 'vercel-deploy.yml', 'ops-run-sql.yml']
 // ── ②③ 병합 봇의 통합 가지 블록을 실제 쉘로 실행(가짜 gh) ──
 const bot = text('bot-pr-automerge.yml')
 assert.match(bot, /select\(\(\.baseRefName=="master" or \(\.baseRefName\|startswith\("group\/"\)\)\) and \(\.isDraft\|not\)\)/, '봇 대상 = master 또는 통합 가지로 가는 PR')
-const start = bot.indexOf('            case "$base" in group/*)')
+const start = bot.indexOf('            base=$(gh api "repos/$REPO/pulls/$num" --jq .base.ref)')
 const gateAt = bot.indexOf('node scripts/decision-approval-gate.mjs')
 const end = bot.indexOf('            node scripts/approved-migrations.mjs files.json')
 assert.ok(start > 0 && end > start && gateAt > end, '통합 가지 블록은 승인 판정기 호출보다 앞에 있어야 한다')
 assert.equal(bot.split('node scripts/decision-approval-gate.mjs').length - 1, 2, 'master로 가는 PR의 승인 판정(판정 + 병합 직전 재확인) 두 번은 그대로')
 const block = bot.slice(start, end).split('\n').map((l) => l.replace(/^ {12}/, '')).join('\n')
-for (const bad of ['work-group.mjs', 'migrations-apply.yml', 'vercel-deploy.yml', 'ops-run-sql.yml', 'decision-approval-gate']) assert.ok(!block.includes(bad), `통합 가지 블록이 ${bad} 를 부르면 안 된다`)
+const mergeSh = readFileSync(join(ROOT, 'scripts/ci/group-merge.sh'), 'utf8')
+for (const bad of ['work-group.mjs', 'migrations-apply.yml', 'vercel-deploy.yml', 'ops-run-sql.yml', 'decision-approval-gate', '--ref master']) assert.ok(!block.includes(bad) && !mergeSh.includes(bad), `통합 가지 병합이 ${bad} 를 부르면 안 된다`)
 
 const tmp = mkdtempSync(join(tmpdir(), 'group-branch-'))
 writeFileSync(join(tmp, 'gh'), `#!/usr/bin/env bash
 echo "gh $*" >> "$LOG"
 case "$*" in
   *"/merge"*) [ "\${MERGE_FAIL:-}" = 1 ] && { echo "405 not allowed"; exit 1; }; echo '{"sha":"m"}' ;;
-  *"@tsv"*) printf '%s\\t%s\\n' "\${HEAD_NOW:-$SHA}" "\${DRAFT:-false}" ;;
-  *".title"*) echo "제목" ;;
+  *"@tsv"*) printf '%s\\t%s\\t%s\\t%s\\n' "\${HEAD_NOW:-$SHA}" "\${DRAFT:-false}" "\${BASE_NOW:-$BASE}" "제목" ;;
+  *".base.ref"*) echo "$BASE" ;;
   *) : ;;
 esac
 `)
 chmodSync(join(tmp, 'gh'), 0o755)
+symlinkSync(join(ROOT, 'scripts'), join(tmp, 'scripts'))
 const run = (env) => {
   const log = join(tmp, `log-${Math.random().toString(36).slice(2)}`); writeFileSync(log, '')
   const script = `set -uo pipefail\nfor _ in 1; do\n${block}\necho REACHED_GATE\ndone\n`
-  const r = spawnSync('bash', ['-c', script], { encoding: 'utf8', cwd: tmp, env: { PATH: `${tmp}:${process.env.PATH}`, LOG: log, REPO: 'o/r', num: '9', sha: 's1', SHA: 's1', GITHUB_STEP_SUMMARY: join(tmp, 'summary'), ...env } })
-  return { out: r.stdout + r.stderr, calls: readFileSync(log, 'utf8'), status: r.status }
+  const r = spawnSync('bash', ['-c', script], { encoding: 'utf8', cwd: tmp, env: { PATH: `${tmp}:${process.env.PATH}`, LOG: log, REPO: 'o/r', num: '9', sha: 's1', SHA: 's1', GITHUB_STEP_SUMMARY: join(tmp, 'summary'), ...env, BASE: env.base } })
+  const only = (c) => c.split('\n').filter((l) => l && !l.includes('.base.ref')).join('\n')
+  return { out: r.stdout + r.stderr, calls: only(readFileSync(log, 'utf8')), status: r.status }
 }
 const ok = JSON.stringify([{ name: 'isolated-stack', status: 'completed', conclusion: 'success' }])
 // ② 통합 가지로 가는 PR: 병합하고 격리 검증만 부른다 — 승인 판정으로 넘어가지 않는다
@@ -89,6 +92,8 @@ assert.ok(!r.out.includes('REACHED_GATE') && !/--ref master/.test(r.calls), '통
 // head가 바뀌었거나 Draft면 병합하지 않는다
 r = run({ base: 'group/1503', branch: 'claude/x', checks: '[]', HEAD_NOW: 'other' }); assert.ok(!/\/merge/.test(r.calls) && !r.out.includes('REACHED_GATE'))
 r = run({ base: 'group/1503', branch: 'claude/x', checks: '[]', DRAFT: 'true' }); assert.ok(!/\/merge/.test(r.calls))
+// 그 사이 기준 가지가 바뀌었으면(예: master로) 병합하지 않는다
+r = run({ base: 'group/1503', branch: 'claude/x', checks: '[]', BASE_NOW: 'master' }); assert.ok(!/\/merge/.test(r.calls) && !r.out.includes('REACHED_GATE'))
 // 병합 거절이면 격리 검증을 부르지 않는다
 r = run({ base: 'group/1503', branch: 'claude/x', checks: '[]', MERGE_FAIL: '1' }); assert.ok(!/workflow run/.test(r.calls) && !r.out.includes('REACHED_GATE'))
 // ③ 최종 PR(통합 가지 → master): 격리 검증 성공 전에는 승인 판정으로 넘어가지 않고 병합도 하지 않는다
