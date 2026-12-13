@@ -70,7 +70,6 @@ def build_job(text: str, link: str = "", images: str = "", source: str = DEFAULT
     text, source = (text or "").strip(), (source or "").strip() or DEFAULT_SOURCE
     if not text:
         raise BadInput("text_empty")
-    crawl_facebook.COMPANY_READ_SKIPPED = True  # DB 열쇠 없는 실행 — 미리 보기와 같다(회사 이름 빈칸 → 받는 곳이 AI로 읽음)
     job = crawl_facebook.parse_post({"text": text, "images": image_urls(images), "location": ""})
     payload = crawl_facebook.to_db_payload(job)
     url = source_url(link)

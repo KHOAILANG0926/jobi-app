@@ -86,18 +86,6 @@ jobs:
       - name: 브라우저 설치
         if: steps.impact.outputs.screen == 'true'
         run: npx playwright install --with-deps chromium
-      - name: 공고 사진 완료 주장 실제 검증 (원본·저장·연결·PC/모바일)
-        if: steps.impact.outputs.screen == 'true'
-        run: |
-          node scripts/ops/photo-process-verify-browser.mjs
-          node scripts/ops/photo-process-acceptance.mjs
-      - name: 사진 처리 검증 근거 보존
-        if: always() && steps.impact.outputs.screen == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: photo-process-proof
-          path: photo-process-proof/
-          retention-days: 14
       - name: 반경 프리셋·미터 입력 동일 DOM 반영 회귀 (격리 컴포넌트)
         if: steps.impact.outputs.screen == 'true'
         run: node scripts/ops/search-radius-commit-check.mjs

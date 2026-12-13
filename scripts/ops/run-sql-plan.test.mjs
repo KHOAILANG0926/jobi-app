@@ -29,7 +29,7 @@ bad('select 1; delete from public.local_jobs;', 'two statements on one line reje
 bad('select 1;\nselect 2', 'unterminated statement rejected')
 bad(`select 1;\n${ok}`, 'ingest call must be first')
 bad(`${ok}\n${ok}`, 'only one ingest call')
-bad(fix({ title: 'new job' }), 'new job (no job_id) must use ops-insert-job')
+bad(fix({ title: 'new job' }), 'new job (no job_id) must use api/intake')
 bad(fix({ job_id: 1 }), 'update_fields required')
 bad(fix({ job_id: 1, update_fields: [] }), 'empty update_fields rejected')
 bad('select public.ingest_job($ingest${"job_id":1,"update_fields":["a"]} $ingest$ $ingest$::jsonb) as job_id \\gset', 'dollar tag inside payload rejected')

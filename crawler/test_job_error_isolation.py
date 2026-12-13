@@ -646,39 +646,16 @@ class StateDirOverride(unittest.TestCase):
         importlib.reload(fb)
 
 
-class DryRunWithoutKey(unittest.TestCase):
-    """DB 열쇠 없는 미리 보기에서만 회사 이름 읽기를 건너뛰고, 그 밖에는 예전처럼 서버에 묻는다(#881)."""
+class CompanyLeftToIntake(unittest.TestCase):
+    """Facebook 수집기는 회사 이름을 읽지 않는다 — 받는 곳이 AI로 읽는다(#1503 8-2). 서버를 부르지 않고, 열쇠가 없어도 멈추지 않는다."""
 
-    def tearDown(self):
-        fb.COMPANY_READ_SKIPPED = False
-
-    def test_skip_only_when_flag(self):
-        calls = []
-        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: calls.append(t) or {"company": "CTY A"}):
-            fb.COMPANY_READ_SKIPPED = True
-            self.assertEqual(fb.read_company("x"), "")
-            self.assertEqual(calls, [])
-            fb.COMPANY_READ_SKIPPED = False
-            self.assertEqual(fb.read_company("x"), "CTY A")
-            self.assertEqual(calls, ["x"])
-
-    def test_unavailable_still_stops_when_not_skipped(self):
-        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"reason": "precheck_not_configured"}):
-            with self.assertRaises(RuntimeError):
-                fb.read_company("x")
-
-    def test_main_sets_flag_only_for_keyless_dry_run(self):
-        import asyncio
-        async def stop(*a, **k):
-            raise SystemExit(0)
-        for argv, key, want in ((["--dry-run"], "", True), (["--dry-run"], "k", False), ([], "", False)):
-            with mock.patch.object(fb, "SUPABASE_KEY", key), mock.patch.object(fb, "account_lock_reason", lambda: "stop-here"):
-                fb.COMPANY_READ_SKIPPED = False
-                try:
-                    asyncio.run(fb.main(argv))
-                except SystemExit:
-                    pass
-                self.assertEqual(fb.COMPANY_READ_SKIPPED, want, argv)
+    def test_parse_post_does_not_call_server(self):
+        def boom(*_a, **_k):
+            raise AssertionError("위치 확인 서버를 부르면 안 된다")
+        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", boom):
+            job = fb.parse_post({"text": "CTY A tuyển công nhân\nLương 8 triệu\nLH 0912345678", "images": [], "location": ""})
+        self.assertTrue(job["_company_from_text"])
+        self.assertEqual(job["company"], "Nhà tuyển dụng Facebook")
 
 
 class Vieclam24hListingFailure(unittest.TestCase):
@@ -933,12 +910,6 @@ class FacebookReviewHold(unittest.TestCase):
         with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"company": "CTY A"}):
             _p, why, excluded = fb.review_recheck(payload)
         self.assertEqual((why, excluded), ("dedicated_debt_collection", True))
-
-    def test_recheck_keeps_hold_when_company_reader_is_down(self):
-        payload = {"description": "[source:facebook] Tuyển gấp", "source_text": "Tuyển gấp 5 bạn. 0987654321", "location": "Bắc Ninh"}
-        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"reason": "precheck_unavailable"}):
-            _p, why, excluded = fb.review_recheck(payload)
-        self.assertEqual((why, excluded), ("company_read_unavailable", False), "읽기 서버 장애는 부적합도 오류 횟수도 아니다")
 
     def test_registered_for_facebook_source_tag(self):
         self.assertIs(fb.ingest_gateway.REVIEW_RECHECK["facebook"], fb.review_recheck)
@@ -1228,7 +1199,9 @@ class SelectedSaveUsesTheSameJudgement(_SaveHarness):
 
     def test_collector_error_while_rereading_is_a_failure_not_a_hold(self):
         _artifact([], [_read(VAGUE_POST, "id:9")], self.path)
-        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"reason": "precheck_unavailable"}):
+        def broken(*_a, **_k):
+            raise RuntimeError("collector_down")
+        with mock.patch.object(fb, "parse_post", broken):
             code, out = self.run_save(["id:9"])
         self.assertEqual(code, 1, out)
         self.assertEqual((self.saved, self.held), ([], []))
