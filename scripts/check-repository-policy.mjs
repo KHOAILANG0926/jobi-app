@@ -6,7 +6,7 @@ import { isApprovedMigration, MANIFEST_PATH } from './approved-migrations.mjs'
 import { STRICT_PATHS, OWNER, skipLines } from './decision-approval-gate.mjs'
 export { skipLines }
 import { resolveBase as prResolveBase } from './ci/effective-base.mjs'
-import { loadRegistry, registryProblems, policyTestProblems, policyConfirmProblems, newSectionProblems, registryTransitionProblems, testsWiredProblems, affectedPolicies, policyNotice, REGISTRY_PATH } from './ci/policy-registry.mjs'
+import { loadRegistry, registryProblems, policyTestProblems, registryTransitionProblems, testsWiredProblems, affectedPolicies, policyNotice, REGISTRY_PATH } from './ci/policy-registry.mjs'
 export { effectiveBase } from './ci/effective-base.mjs'
 import { mkdtempSync, writeFileSync, unlinkSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -184,8 +184,6 @@ export function evaluateFiles(paths, body = '', patches = {}, options = {}) {
   if (registry) {
     errors.push(...registryProblems(registry, options.registryDeps))
     errors.push(...policyTestProblems(registry, paths))
-    errors.push(...policyConfirmProblems(registry, paths, body))
-    errors.push(...newSectionProblems(registry, patches['CLAUDE.md'] ?? ''))
     if (options.baseRegistry) errors.push(...registryTransitionProblems(options.baseRegistry, registry, paths, { body, mergedFiles: options.mergedFiles }))
     if (options.workflowText !== undefined) errors.push(...testsWiredProblems(registry, { workflowText: options.workflowText }))
   }

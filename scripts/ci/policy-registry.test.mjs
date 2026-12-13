@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { exceptionRegistryProblems, exceptionsCovering, isExceptionLine, isNameExceptionLine, exceptionCodeFile, engineDef, movedEngineNames } from './policy-registry.mjs'
-import { loadRegistry, registryProblems, affectedPolicies, policyTestProblems, policyNotice, policyConfirmProblems, testsWiredProblems, newSectionProblems, registryTransitionProblems, policiesForText } from './policy-registry.mjs'
+import { loadRegistry, registryProblems, affectedPolicies, policyTestProblems, policyNotice, testsWiredProblems, registryTransitionProblems, policiesForText } from './policy-registry.mjs'
 import { readdirSync } from 'node:fs'
 
 const reg = loadRegistry()
@@ -30,22 +30,10 @@ assert.deepEqual(policyTestProblems(reg, ['README.md', 'docs/plans/x.md', '.gith
 assert.ok(policyTestProblems(reg, ['src/lib/companyPlaceSearch.ts']).some((e) => e.includes('P-LOC-PRIORITY')), '위치 판정 변경은 위치 시험 필요')
 assert.deepEqual(policyTestProblems(reg, ['crawler/job_quality.py', 'crawler/test_address_pipeline_integration.py']), [], 'crawler/test_* 패턴: 크롤러 시험을 함께 바꾸면 통과')
 
-// 실제 정책 확인(목록 표시와 다름): confirm 정책의 판정 코드를 고치면 PR 설명에 `정책 확인:` 줄이 있어야 하고, 안내문에 붙여 넣을 글이 들어 있다
-const need = policyConfirmProblems(reg, ['crawler/ingest_gateway.py', 'crawler/test_ingest_gateway.py'], '')
-assert.ok(need.length >= 1 && need[0].includes('- 정책 확인: P-') && need[0].includes('crawler/ingest_gateway.py'), '확인 줄 누락은 붙여 넣을 글과 함께 알림')
-assert.deepEqual(policyConfirmProblems(reg, ['crawler/ingest_gateway.py'], '- 정책 확인: P-LOC-FIRST — 보류 종결 규칙만 고침, 위치 첫 단계 그대로\n- 정책 확인: P-HOLD-LIFECYCLE — company_unconfirmed 종결 조건만 바꿈'), [], '줄이 있으면 통과')
-assert.ok(policyConfirmProblems(reg, ['crawler/ingest_gateway.py'], '- 정책 확인: P-LOC-FIRST — 짧음').length >= 1, '내용 없는 한마디는 인정하지 않음(8자 이상 설명)')
-assert.deepEqual(policyConfirmProblems(reg, ['README.md', 'crawler/crawl_topcv.py', 'src/pages/JobDetail.tsx', 'scripts/decision-approval-gate.mjs'], ''), [], 'confirm이 아닌 정책(화면 틀·승인 판정)·일반 크롤링은 줄을 요구하지 않음')
-
 // 색인에 연결된 시험이 실제 CI에서 도는지(실제 색인은 모두 연결됨, 안 도는 시험은 잡힘)
 const wf = readdirSync('.github/workflows').map((f) => readFileSync(`.github/workflows/${f}`, 'utf8')).join('\n')
 assert.deepEqual(testsWiredProblems(reg, { workflowText: wf }), [], '실제 색인의 시험은 모두 워크플로에서 실행됨')
 assert.ok(testsWiredProblems({ policies: [{ id: 'P-X', tests: ['crawler/test_never_wired_123.py', 'src/lib/a.test.ts', 'crawler/test_*'] }] }, { workflowText: wf }).length === 1, '워크플로에 없는 시험만 잡고 src 시험·와일드카드는 통과')
-
-// 신규 확정 정책의 색인 누락 방지
-assert.deepEqual(newSectionProblems(reg, '+## 위치 확인 우선순위 — 새 문구\n+일반 줄\n'), [], '색인된 절은 통과')
-assert.ok(newSectionProblems(reg, '+## 새 확정 정책 — MANDATORY (Lee 2026-12-01)\n').length === 1, '새 절은 색인이나 제외 목록에 한 줄이 필요')
-assert.deepEqual(newSectionProblems(reg, ' ## 기존 절\n-## 지운 절\n'), [], '기존·삭제 줄은 대상 아님')
 
 // 상태 변경 방지: 정상 아닌 정책을 정상으로 바꾸려면 회귀 시험 변경, 색인에서 빼려면 규정 문서 변경
 const baseReg = { policies: [{ id: 'P-A', status: '부분', tests: ['crawler/test_x.py'] }, { id: 'P-B', status: '정상', tests: [] }] }

@@ -89,8 +89,7 @@
       "also_sections": [
         "위치 못 찾을 때 Google 지도",
         "공고 위치 확인 프로세스"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-LOC-FIRST",
@@ -127,8 +126,7 @@
         "보류함",
         "precheck",
         "위치 확인 첫"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-LOC-REUSE",
@@ -258,8 +256,7 @@
         "소개소",
         "도급",
         "agency"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-HOLD-LIFECYCLE",
@@ -291,8 +288,7 @@
         "rejected",
         "unfound",
         "retry_held"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-CONTACT",
@@ -342,8 +338,7 @@
         "extract_phones",
         "8자리",
         "사이트 대표번호"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-CONTACT-HOLD",
@@ -470,7 +465,7 @@
       ],
       "tests": [
         "supabase/tests/local_jobs_reprivate_columns.local.sql",
-        "scripts/check-pr-ready.test.mjs"
+        "scripts/check-repository-policy.test.mjs"
       ],
       "guarded": [],
       "status": "정상",
@@ -508,8 +503,7 @@
       "keywords": [
         "직업분류",
         "occupation"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-PUBLISH-GATE",
@@ -567,8 +561,7 @@
         "직무별",
         "교대별 급여",
         "급구"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-FRAME",
@@ -863,7 +856,7 @@
         "scripts/check-repository-policy.mjs"
       ],
       "tests": [
-        "scripts/check-pr-ready.test.mjs"
+        "scripts/check-repository-policy.test.mjs"
       ],
       "guarded": [],
       "status": "정상",
@@ -885,7 +878,7 @@
       ],
       "tests": [
         "scripts/ci/policy-registry.test.mjs",
-        "scripts/check-pr-ready.test.mjs"
+        "scripts/check-repository-policy.test.mjs"
       ],
       "guarded": [
         {
@@ -916,7 +909,7 @@
         "scripts/decision-approval-gate.mjs"
       ],
       "tests": [
-        "scripts/check-pr-ready.test.mjs",
+        "scripts/check-repository-policy.test.mjs",
         "scripts/decision-approval-gate.test.mjs"
       ],
       "guarded": [],
@@ -932,11 +925,9 @@
         "Lee 2026-11-23"
       ],
       "code": [
-        "scripts/check-pr-ready.mjs",
         "scripts/decision-approval-gate.mjs"
       ],
       "tests": [
-        "scripts/check-pr-ready.test.mjs",
         "scripts/decision-approval-gate.test.mjs"
       ],
       "guarded": [],
@@ -961,15 +952,13 @@
         ".claude/hooks/stop-gate.mjs",
         ".claude/settings.json",
         ".github/workflows/bot-pr-automerge.yml",
-        "scripts/ci/claude-publish.mjs",
-        "scripts/check-pr-ready.mjs"
+        "scripts/ci/claude-publish.mjs"
       ],
       "tests": [
         "scripts/ci/automerge-recovery.test.mjs",
         "scripts/ci/work-group.test.mjs",
         "scripts/ci/ask-permission.test.mjs",
-        "scripts/ci/claude-publish.test.mjs",
-        "scripts/check-pr-ready.test.mjs"
+        "scripts/ci/claude-publish.test.mjs"
       ],
       "guarded": [],
       "status": "정상",
@@ -1068,12 +1057,10 @@
         "Lee 2026-12-03"
       ],
       "code": [
-        "scripts/check-pr-ready.mjs",
         "scripts/ci/policy-registry.mjs",
         "scripts/decision-approval-gate.mjs"
       ],
       "tests": [
-        "scripts/check-pr-ready.test.mjs",
         "scripts/ci/policy-registry.test.mjs",
         "scripts/decision-approval-gate.test.mjs"
       ],
@@ -1088,20 +1075,6 @@
         "예외 등록부"
       ]
     }
-  ],
-  "exempt_sections": [
-    "승인된 데모 운영 반영",
-    "대화 중 파일 생성 금지",
-    "진행 알림·화면 변경 프로세스",
-    "수평 전개 점검",
-    "규칙 우선순위·완료 조건·검증 반복 제한",
-    "우선 원칙",
-    "보고 형식",
-    "작업 기록",
-    "필수 작업 상태 규칙",
-    "작업 등급",
-    "여러 작업 환경",
-    "작업 브랜치·데모·Git 종료 게이트"
   ],
   "unindexed_decisions": {
     "0004": "제안 상태 — 대표 확정 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)",

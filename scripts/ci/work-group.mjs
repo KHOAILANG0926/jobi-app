@@ -71,14 +71,6 @@ export function tickOps(body = '', evidence) {
   return String(body).split('\n').map((l) => { const m = l.match(ITEM); return m && m[1] === ' ' && /대기[:：]\s*운영/.test(l) ? l.replace('[ ]', '[x]') + ` — ${evidence}(자동 기록)` : l }).join('\n')
 }
 
-/** PR 본문의 그룹 연결(작업 그룹 소속 PR이 연결 줄을 빼먹지 않게 — 필수 검사 `checks`가 부른다). 열린 작업 그룹이 있는데 연결 줄(`작업 그룹: #N`·Closes/Refs #N)도 `작업 그룹: 없음`도 없으면 문제. */
-export function groupLinkProblems(body = '', openGroups = []) {
-  if (!openGroups.length) return []
-  if (linkedIssues(body).length || /(?:^|\n)\s*(?:[-*]\s+)?작업 그룹[:：]?\s*없음/.test(String(body))) return []
-  const list = openGroups.slice(0, 6).map((g) => `#${g.number} ${String(g.title).slice(0, 40)}`).join(' / ')
-  return [`작업 그룹 연결: 열린 작업 그룹(${list})이 있는데 PR 본문에 연결 줄이 없음 — 이 PR이 속한 그룹이면 \`- 작업 그룹: #N\`, 별개 작업이면 \`- 작업 그룹: 없음\` 한 줄을 본문에 적는다(소속 PR은 병합 때 그룹 기록·다음 항목 재개가 이 줄로 이어진다)`]
-}
-
 const STOP = new Set(['작업', '개선', '수정', '추가', '기능', '적용', '관련', '진행', '확인', '정리'])
 export function titleTokens(title = '') {
   return new Set((String(title).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((w) => !STOP.has(w)))

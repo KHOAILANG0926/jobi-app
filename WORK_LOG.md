@@ -1,3 +1,7 @@
+## 2026-12-13 — 형식 위주 강제 검사 제거 (Claude, 통합 가지 group/1503)
+- 요청(대표 12-13 "PR 본문 형식, 필수 문구, 제목 낱말 일치 같은 형식 위주 강제 검사와 중복·실효성 없는 검사는 … 제거·통합 … 운영 보안, 데이터 보호, 실제 공고 수집→판독→위치→저장→공개 작동 검증만 유지").
+- 변경: `scripts/check-pr-ready.mjs`(본문 칸·검증 SHA 표·READY 줄·변경 파일 선언·지운 것/합친 것·확인한 기록 제목 낱말·작업 그룹 줄·예외 근거 줄·복제 차단)와 그 봇 증명 줄(`pr-bot-proof.mjs`)·작업 그룹 줄 검사(`groupLinkProblems`)·정책 확인 줄(`policyConfirmProblems`)·새 절 색인 강제(`newSectionProblems`) 삭제. 보호 시험(STATUS·파괴적 migration·비밀값·원문 URL·정답 시험)은 `scripts/check-repository-policy.test.mjs`로 그대로 옮김. 규정 문서·PR 템플릿·결정 0008에서 해당 문장 정리.
+- 검증: tsc·`npm test` 186/186·정책 색인·승인 판정·작업 그룹·게시 단계 시험 통과.
 ## 2026-12-13 — 8단계 2차: 옛 수동 등록·사진 완료 판정·보류 시험 삭제 (Claude, 통합 가지 group/1503)
 - 요청(대표 12-13 "#1530 및 8단계 기존 구조 정리를 신속하게 마무리 … 중복·실효 없는 검사기·워크플로 제거").
 - 변경: `ops-insert-job.yml`·`ingest-sql.mjs`·공고 JSON 15개, `photo-process*`·`logo-check*`(PR 검사·화면 검사의 사진 단계), `hold-precheck-probe.yml`·`hold_precheck_probe.py`, `bomunttl-postgres.sh` 삭제. 보호 목록·CODEOWNERS·CLAUDE.md·RULES_CORE·정책 색인(P-PHOTO-VERIFY) 정리.
@@ -50,8 +54,3 @@
 - 변경: 스위치 `policy/intake-sources.json`에 `crawler_muaban` 한 줄, `crawl-chotot-probe.yml` 읽기 단계에 받기 전용 열쇠 한 줄(정기 운영 모드 "extract seen …"에서 전환한 수집원 글만 보냄). 옛 입구 시험(`test_ingest_gateway.py`)은 옛 입구 판정을 보는 시험이라 '전환한 수집원 없음'으로 두고 스위치는 `run_intake_switch`가 그대로 봄.
 - 검증: 수집기 시험 전부·npm test 186개.
 - 남은 문제: 대표 Approve(워크플로 비밀값 단계 추가). 병합만으로는 글이 들어오지 않음 — 1차 5건 실행(`source=sites`, `urls="extract seen 3 budget=5"`)은 대표 승인 뒤. `MUABAN_SESSION` 유효 여부 미확인(마지막 동작 기록 12-08). 일반 사이트 차례에는 스위치 단위를 나눠야 함(`crawler_other`에 Vieclam24h가 같이 묶임).
-## 2026-12-11 — 크롤링 재구축 7-2(1차): 사이트 수집기가 글 1건마다 받는 곳으로 넘김 (Claude)
-- 요청(#1503 7-2): 수집기가 공고를 한 건 읽을 때마다 바로 넘김, 실패 시 로컬에 쌓았다 재전송(봇 회피 장치 유지).
-- 변경: 새 모듈 `crawler/intake_send.py`(받기 전용 열쇠 `INTAKE_RECEIVE_KEY`로 `/api/intake`에 1건 보내기 · 못 보낸 글은 상태 폴더 `intake-spool`에 이 PC만 읽는 파일로 쌓고 다음 실행 첫머리에 다시 보냄 · 받는 곳이 받지 않겠다고 한 글 400·409는 쌓지 않음). 사이트 수집기 `sites_extract.report`(Muaban·Chợ Tốt·일반 사이트가 모두 지나는 한 곳)가 정기 운영 모드 + 전환한 수집원 + 열쇠가 있을 때만 받는 곳으로 넘기고 옛 저장 준비 목록에는 넣지 않음(한쪽만). 업종 분류는 옛 저장 단계와 같은 `payload_save.prepare`로 붙여 보냄. 수집원 요청 간격·상한·이미 본 공고 기록은 그대로.
-- 검증: `crawler/test_intake_send.py`(켜짐 조건·보낸 묶음·쌓기 파일 권한·다시 보내기·실행당 상한·수집기 연결 한쪽만), 기존 수집기 시험, npm test 186개.
-- 남은 문제: 지금은 전환한 수집원 0곳이라 동작 변화 없음. 사이트 수집기를 정기 실행하는 곳(이 저장소 워크플로에는 없음)에 받기 전용 열쇠를 넣는 일은 전환 때 필요. Vieclam24h(`crawl_topcv`)·Facebook 수집기 연결은 그 수집원 전환 차례에 따로. 전환 전 옛 입구가 보류해 둔 줄은 옛 입구가 그대로 다시 확인.
