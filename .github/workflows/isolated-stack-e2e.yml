@@ -52,7 +52,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - uses: supabase/setup-cli@v1
-        with: { version: latest }
+        with: { version: 3.6.0 }  # latest는 GitHub API로 버전을 물어 한도 초과로 실패(12-13 group/1503 두 번) — 성공 실행이 쓴 버전으로 고정
       - name: 격리 스택 시작 (PostgreSQL 17 + GoTrue + PostgREST + Storage)
         run: |
           # supabase CLI는 .git이 있는 가장 가까운 폴더를 프로젝트 루트로 본다 — 저장소(supabase/ 폴더에 migration이 있음)와 섞이지 않게 빈 폴더를 따로 git 저장소로 만든다.
