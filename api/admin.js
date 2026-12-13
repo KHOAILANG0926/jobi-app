@@ -1,3 +1,4 @@
+import topcvPreview from './_lib/admin-topcv-preview.js'
 import { createClient } from '@supabase/supabase-js'
 import { createAdminReprocessHandler } from './_lib/admin-reprocess.js'
 import { createAdminUsersHandler } from './_lib/admin-users.js'
@@ -9,6 +10,7 @@ import { createAdminBusinessSearchHandler } from './_lib/admin-business-search.j
 import { createAdminCrawlSourceHandler } from './_lib/admin-crawl-source.js'
 export const config = { maxDuration: 300 }
 const handlers = {
+  'topcv-preview': topcvPreview,
   users: createAdminUsersHandler(),
   'reprocess-jobs': createAdminReprocessHandler(),
   geocode: createAdminGeocodeHandler(),
