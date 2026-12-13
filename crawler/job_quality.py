@@ -756,25 +756,40 @@ UPDATE_TRACKED_FIELDS = (
 )
 
 
+def _blank(value: object) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, (list, tuple)) and not value)
+
+
 def compute_job_updates(existing_row: dict, new_job: dict) -> dict:
     """Pure diff: given an existing local_jobs row and a freshly-scraped job
     payload matched to it by canonical_job_key, return only the tracked
-    fields whose value actually changed. Empty dict means "skip, no update".
+    fields the new post adds. Empty dict means "skip, no update".
+
+    같은 공고 다시 수집 보완 규칙(Lee 2026-12-09) — 받는 곳(api/_lib/intake-store.ts supplementUpdates)과 같다:
+    빈 칸 채우기(급여 등은 값이 다르다는 것만으로 바꾸지 않음) / 마감은 날짜 모양이고 기존보다 늦을 때(연장)만 / 설명은 더 충분할 때만 /
+    빈 값으로 지우지 않음 / 조회하지 않은 칸(existing_row에 없는 칸)은 모르는 값이라 건드리지 않음.
+    위치 글자는 다시 수집의 위치 판정(_keep_confirmed_location_text)이 따로 정한다(바뀐 값을 넘긴다).
 
     Never touches the DB — callers decide whether/how to apply the result.
     """
     updates: dict = {}
     for field in UPDATE_TRACKED_FIELDS:
         new_val = new_job.get(field)
-        if new_val is None or (isinstance(new_val, str) and not new_val.strip()):
+        if _blank(new_val) or field not in existing_row:
             continue  # 빈 값으로 기존 정보를 지우지 않는다(Lee 2026-12-09 — 좋은 정보를 빈 칸·불확실한 값으로 덮지 않음)
         old_val = existing_row.get(field)
-        if field == "description" and len(str(new_val)) <= len(str(old_val or "")):
-            continue  # 더 충분한 설명만 반영 — 짧아진 글로 덮지 않는다(Lee 2026-12-09, TopCV·공통 입구 같은 규칙 한 곳)
-        if field == "application_deadline" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(new_val)[:10]):
-            continue  # 날짜 모양이 아닌 마감 값으로 기존 마감을 바꾸지 않는다
-        if new_val != old_val:
-            updates[field] = new_val
+        if field == "description":
+            if len(str(new_val)) > len(str(old_val or "")):
+                updates[field] = new_val  # 더 충분한 설명만 반영 — 짧아진 글로 덮지 않는다
+        elif field == "application_deadline":
+            new_day, old_day = str(new_val)[:10], str(old_val or "")[:10]
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", new_day) and (not re.fullmatch(r"\d{4}-\d{2}-\d{2}", old_day) or new_day > old_day):
+                updates[field] = new_val  # 날짜 모양이고 연장된 마감만
+        elif field == "location":
+            if new_val != old_val:
+                updates[field] = new_val  # 위치 판정(_keep_confirmed_location_text)이 쓸지 정한다
+        elif _blank(old_val):
+            updates[field] = new_val  # 빈 칸만 채운다
     return updates
 
 

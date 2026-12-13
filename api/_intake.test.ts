@@ -81,6 +81,24 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   } finally { Date.now = realNow }
 }
 
+// 보류함 다시 확인만 하는 요청(글 없이 {"retry_held": true}): 같은 열쇠로만, 다시 확인을 한 번 하고 상태만 답한다(수집기 수집 실행 끝에서 부른다)
+{
+  got = []
+  let retries = 0
+  const d = { ...deps, async retry() { retries += 1; return { name: 'private-name', status: 'held', reason: 'private reason' } } }
+  const only = (headers: Record<string, string>, body: unknown, dd: unknown = d) => call({ method: 'POST', headers, body }, dd)
+  assert((await only({}, { retry_held: true })).code === 401 && retries === 0, '다시 확인 요청도 열쇠 필요')
+  assert((await only({ authorization: 'Bearer wrong-key' }, { retry_held: true })).code === 401 && retries === 0, '틀린 열쇠 → 다시 확인 안 함')
+  const r = await only({ authorization: `Bearer ${KEY_A}` }, JSON.stringify({ retry_held: true }))
+  assert(r.code === 200 && r.body.retried === 'held' && retries === 1 && got.length === 0 && typeof r.body.received_at === 'string' && typeof r.body.done_at === 'string' && !JSON.stringify(r.body).includes('private'),
+    '글 없이 다시 확인 한 번 → 200, 상태만(받은 글 처리는 부르지 않음)')
+  const none = await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: true }, { ...d, async retry() { retries += 1; return null } })
+  assert(none.code === 200 && none.body.retried === null, '다시 볼 줄이 없으면 null')
+  const broke = await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: true }, { ...d, async retry() { throw new Error('secret detail') } })
+  assert(broke.code === 503 && !JSON.stringify(broke.body).includes('secret'), '다시 확인 실패 → 503(내용 없이)')
+  assert((await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: 'yes' })).code === 400, 'true가 아니면 다시 확인 요청이 아니다(글 없는 요청 400)')
+}
+
 // 저장 없는 시험 실행: 같은 열쇠, 처리(receive)는 부르지 않는다. 모델은 정해 둔 목록에서만.
 {
   got = []
@@ -130,7 +148,8 @@ function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown
   const calls: { rpc: Row[]; uploads: { path: string; opts: Row }[]; likes: string[]; selects: string[] } = { rpc: [], uploads: [], likes: [], selects: [] }
   const table = (name: string) => {
     const where: [string, unknown][] = []
-    let op: 'select' | 'update' | 'upsert' = 'select', value: Row = {}, like: [string, string] | null = null, sort = ''
+    let op: 'select' | 'update' | 'upsert' = 'select', value: Row = {}, like: [string, string] | null = null, sort = '', span: [number, number] | null = null
+    const page = <T,>(rows: T[]) => (span ? rows.slice(span[0], span[1] + 1) : rows)
     const among: [string, unknown[]][] = [], below: [string, string][] = []
     const run = () => {
       if (opt.failTable === name) return { data: null, error: { message: 'boom', code: 'XX000' } }
@@ -138,7 +157,7 @@ function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown
       if (name === 'local_jobs') {
         calls.likes.push(`${like?.[0]}:${like?.[1]}`)
         const pattern = String(like?.[1] ?? '').replaceAll('%', '')
-        return { data: (opt.jobs ?? []).filter((r) => (like?.[1].startsWith('%') ? String(r[like[0]] ?? '').includes(pattern) : String(r[like?.[0] ?? ''] ?? '').startsWith(pattern))), error: null }
+        return { data: page((opt.jobs ?? []).filter((r) => (like?.[1].startsWith('%') ? String(r[like[0]] ?? '').includes(pattern) : String(r[like?.[0] ?? ''] ?? '').startsWith(pattern)))), error: null }
       }
       const cell = (r: Row, k: string) => (k.startsWith('meta->>') ? (r.meta as Row | undefined)?.[k.slice(7)] : r[k])
       const hit = (r: Row) => where.every(([k, v]) => cell(r, k) === v) && among.every(([k, v]) => v.includes(cell(r, k))) && below.every(([k, v]) => cell(r, k) != null && String(cell(r, k)) < v)
@@ -146,12 +165,12 @@ function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown
       if (op === 'update') { const rows = artifacts.filter(hit); for (const r of rows) Object.assign(r, structuredClone(value)); return { data: rows.map((r) => ({ name: r.name })), error: null } }
       const rows = artifacts.filter(hit)
       if (sort) rows.sort((a, b) => String(cell(a, sort) ?? '').localeCompare(String(cell(b, sort) ?? '')))
-      return { data: rows.map((r) => ({ name: r.name, payload: r.payload, meta: r.meta })), error: null }
+      return { data: page(rows).map((r) => ({ name: r.name, payload: r.payload, meta: r.meta })), error: null }
     }
     const q: Record<string, unknown> = {
       select: (cols: string) => { if (name === 'local_jobs') calls.selects.push(cols); return q }, eq: (k: string, v: unknown) => { where.push([k, v]); return q }, limit: () => q,
       in: (k: string, v: unknown[]) => { among.push([k, v]); return q }, lt: (k: string, v: string) => { below.push([k, v]); return q }, order: (k: string) => { sort = k; return q },
-      like: (k: string, v: string) => { like = [k, v]; return q },
+      like: (k: string, v: string) => { like = [k, v]; return q }, range: (a: number, b: number) => { span = [a, b]; return q },
       update: (v: Row) => { op = 'update'; value = v; return q },
       upsert: (v: Row, o: Row) => { assert(o.onConflict === 'kind,name' && o.ignoreDuplicates === true, '보류함·원본은 같은 줄을 덮어쓰지 않는 넣기'); op = 'upsert'; value = v; return q },
       then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => Promise.resolve().then(run).then(resolve, reject),
@@ -184,6 +203,12 @@ function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown
   await store.artifactInsertIfAbsent('location-hold', 'n5', { title: 'f' }, { status: 'held', next_at: '2999-01-01T00:00:00.000Z' })
   await store.artifactInsertIfAbsent('crawl-source', 'n6', { title: 'g' }, { status: 'held', next_at: '2026-01-01T00:00:00.000Z' })
   same((await store.artifactsDue('location-hold', ['held', 'unfound', 'review'], '2026-06-01T00:00:00.000Z', 20)).map((r) => r.name), ['n3', 'n2'], '다시 볼 때가 된 보류 줄만, 오래된 것부터')
+  same((await store.artifactsDue('location-hold', ['held', 'unfound', 'review'], '2026-06-01T00:00:00.000Z', 1, { offset: 1 })).map((r) => r.name), ['n2'], '건너뛸 줄 수(쪽 넘기기)')
+  await store.artifactInsertIfAbsent('location-hold', 'n7', { title: 'h' }, { status: 'review', reason: 'no_contact', next_at: '2026-01-01T00:00:00.000Z' })
+  await store.artifactInsertIfAbsent('location-hold', 'n8', { title: 'i' }, { status: 'review', reason: 'ambiguous_role', next_at: '2026-01-01T00:00:00.000Z' })
+  same((await store.artifactsDue('location-hold', ['review'], '2026-06-01T00:00:00.000Z', 20, { reason: 'no_contact' })).map((r) => r.name), ['n7'], '사유까지 거른 판단 보류 줄만')
+  await store.artifactSetMeta('location-hold', 'n8', { status: 'review' }, { title: 'i', source: 'facebook' })
+  same(artifacts.find((r) => r.name === 'n8')?.payload, { title: 'i', source: 'facebook' }, '원문 칸을 같이 줄 때만 원문도 고친다')
   same([await store.artifactClaim('location-hold', 'n3', '2026-01-01T00:00:00.000Z', { status: 'held', next_at: '2026-06-01T00:30:00.000Z', attempts: 1 }),
     await store.artifactClaim('location-hold', 'n3', '2026-01-01T00:00:00.000Z', { status: 'held', next_at: '2026-06-01T00:31:00.000Z', attempts: 2 })], [true, false], '같은 줄은 한 요청만 집는다')
   same((await store.artifactGet('location-hold', 'n3'))?.meta, { status: 'held', next_at: '2026-06-01T00:30:00.000Z', attempts: 1 }, '먼저 집은 기록 그대로')
@@ -194,8 +219,15 @@ function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown
   same((await store.existingRow(2))?.source_url, 'https://muaban.net/b', '찾은 한 줄만 전체 칸으로')
   assert(calls.selects.at(-1)!.split(',').includes('description') && calls.selects.at(-1)!.split(',').includes('application_deadline'), '보완 판정 칸(본문·마감 등)')
   same(await store.existingRow(999), null, '없는 공고')
+  for (const f of ['preference', 'education', 'work_period', 'num_hires', 'hours', 'work_days', 'recruitment_regions', 'source_text']) assert(calls.selects.at(-1)!.split(',').includes(f), `보완 비교 칸 조회: ${f}`)
   same(await store.ingest({ title: 'x' }), 101, '입구가 돌려준 공고 번호')
   same(calls.rpc, [{ title: 'x' }], '보낸 묶음 그대로 입구에')
+}
+// 기존 공고 목록이 한 번에 받는 상한(1000줄)보다 많아도 끝까지 읽는다(뒤쪽 공고를 새 공고로 잘못 보지 않게)
+{
+  const jobs = Array.from({ length: 2345 }, (_, i) => ({ id: i + 1, description: `[source:muaban] ${i}`, source_url: `https://muaban.net/${i}` }))
+  const rows = await intakeDb(fakeSupabase({ jobs }).db).existingRows('muaban', 'https://muaban.net/')
+  same([rows.length, rows.at(-1)?.id], [2345, 2345], '나눠 읽어 모든 줄(겹치는 줄은 한 번)')
 }
 {
   const refuse = intakeDb(fakeSupabase({ ingest: () => ({ data: null, error: { message: 'job_rule_R2: 연락처 없음', code: 'P0001' } }) }).db)
@@ -300,6 +332,20 @@ const readers = {
   let code = ''
   try { await receiveOne(db, post(), { readers, precheck: async () => ({ findable: true }), readAddress: async () => ({}) }) } catch (e) { code = String((e as { code?: string }).code) }
   same(code, 'source_store_failed', '원본 보관 실패는 그대로 올라간다(받는 곳이 503으로 답해 수집기가 다시 보낸다)')
+}
+
+// 지점 여러 곳 공고의 페이스북 사진: 요청 하나에서 한 번만 받아 올리고 모든 지점이 같은 저장 경로를 쓴다
+{
+  const { db, calls } = fakeSupabase()
+  let downloads = 0
+  const download = async () => { downloads += 1; return { data: jpeg, type: 'image/jpeg' } }
+  const job = { ...post(), source_url: 'https://muaban.net/viec-lam/abc-id98.html', images: ['https://x.fbcdn.net/a.jpg', 'https://x.fbcdn.net/b.jpg'] }
+  const result = await receiveOne(db, job, { readers, download, readAddress: async () => ({}),
+    precheck: async () => ({ findable: true, kind: 'exact', location: 'A', stores: ['A', 'B', 'C'] }) })
+  assert(result.status === 'registered' && (result as { job_ids: number[] }).job_ids.length === 3, '세 지점 등록')
+  same([downloads, calls.uploads.length], [2, 2], '사진 두 장을 한 번씩만 받아 올림(지점마다 다시 하지 않음)')
+  const sent = calls.rpc.map((p) => JSON.stringify(p.images))
+  assert(new Set(sent).size === 1 && sent[0]!.includes('facebook/'), '모든 지점이 같은 저장 경로')
 }
 
 // ── 저장 없는 시험 실행: 판정은 같고 DB에는 아무것도 쓰지 않는다 ─────────────────────────────────

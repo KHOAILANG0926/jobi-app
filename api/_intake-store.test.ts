@@ -3,7 +3,8 @@
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
 import { receiveJob, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordOverflow,
-  sameLocation, sourceOrigin, textHash, HOLD_KIND, SOURCE_KIND, StoreError, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
+  sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
+import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
@@ -43,10 +44,17 @@ function fakeDb(rows: ExistingRow[] = []) {
     store,
     async artifactGet(kind, name) { if (db.fail) throw new Error('db'); return store.get(`${kind}/${name}`) ?? null },
     async artifactInsertIfAbsent(kind, name, payload, meta) { if (db.fail) throw new Error('db'); if (!store.has(`${kind}/${name}`)) store.set(`${kind}/${name}`, structuredClone({ payload, meta })) },
-    async artifactSetMeta(kind, name, meta) { if (db.fail) throw new Error('db'); store.get(`${kind}/${name}`)!.meta = structuredClone(meta) },
-    async artifactsDue(kind, statuses, before, limit) {
-      return [...store].filter(([k, r]) => k.startsWith(`${kind}/`) && statuses.includes(String(r.meta.status)) && String(r.meta.next_at ?? '') < before && r.meta.next_at != null)
-        .sort((a, b) => String(a[1].meta.next_at).localeCompare(String(b[1].meta.next_at))).slice(0, limit).map(([k, r]) => ({ name: k.slice(kind.length + 1), ...structuredClone(r) }))
+    async artifactSetMeta(kind, name, meta, payload) {
+      if (db.fail) throw new Error('db')
+      const row = store.get(`${kind}/${name}`)!
+      row.meta = structuredClone(meta)
+      if (payload) row.payload = structuredClone(payload)
+    },
+    async artifactsDue(kind, statuses, before, limit, opt = {}) {
+      const offset = opt.offset ?? 0
+      return [...store].filter(([k, r]) => k.startsWith(`${kind}/`) && statuses.includes(String(r.meta.status)) && String(r.meta.next_at ?? '') < before && r.meta.next_at != null
+        && (opt.reason == null || r.meta.reason === opt.reason))
+        .sort((a, b) => String(a[1].meta.next_at).localeCompare(String(b[1].meta.next_at))).slice(offset, offset + limit).map(([k, r]) => ({ name: k.slice(kind.length + 1), ...structuredClone(r) }))
     },
     async artifactClaim(kind, name, nextAt, meta) {
       const row = store.get(`${kind}/${name}`)
@@ -69,7 +77,10 @@ function fakeDb(rows: ExistingRow[] = []) {
   const db = fakeDb(cases.rows as ExistingRow[])
   for (const [probe, want] of cases.known as [Job, number | null][]) eq((await knownJob(db, probe))?.id ?? null, want, `같은 공고(${probe.title} @ ${probe.location})`)
   db.fail = true
-  eq(await knownJob(db, (cases.known as [Job, number | null][])[0]![0]), null, '조회 실패는 막지 않음(DB 입구 판정에 맡김)')
+  // 조회 실패를 '없음(새 공고)'으로 보지 않는다 — 예전 기대값(null)은 실패를 삼켜 같은 공고를 새로 등록하던 결함을 담고 있었다.
+  let failed: unknown = null
+  try { await knownJob(db, (cases.known as [Job, number | null][])[0]![0]) } catch (e) { failed = e }
+  eq(failed instanceof LookupError, true, '조회 실패는 오류(새 공고로 진행하지 않음)')
 }
 
 // 6) 보류함: 내부 칸은 빼고(_company_from_text만 남김), 이미 있는 줄은 덮어쓰지 않으며, 보관 실패는 StoreError
@@ -111,6 +122,17 @@ function fakeDb(rows: ExistingRow[] = []) {
   eq(versions.map((v) => v.source_text ?? null), [null, '원문 2'], '바뀐 원문 글자는 한 번만')
   const branch = await archiveSource(db, { ...job, branch_location: 'Số 9 Trần Phú' }, { stage: 'ingest', outcome: 'registered' })
   eq(branch !== name, true, '지점마다 다른 줄')
+  const bh = db.store.get(`${SOURCE_KIND}/${branch}`)!.meta.history as Job[]
+  eq([bh[0]!.source, bh[0]!.source_name, (row.meta.history as Job[])[0]!.source_name ?? null], ['muaban', name, null], '지점 줄 이력에 원래 글 줄 이름(원래 글 줄에는 없음)')
+  // 예전에 수집원(source) 없이 보관된 원본 줄(Facebook 미리보기): 다시 받으면 빈 식별 칸만 채우고 있는 값은 그대로
+  {
+    const pre = { source_url: 'https://fb.com/p/77', source_text: '원문', title: 'Cũ' }
+    const n = await holdName(pre)
+    db.fail = false
+    db.store.set(`${SOURCE_KIND}/${n}`, { payload: { ...pre, note: 'giữ' }, meta: { first_at: 'x', history: [] } })
+    await archiveSource(db, { ...pre, source: 'facebook', title: 'Mới', company: 'ABC' }, { stage: 'collected' })
+    eq(db.store.get(`${SOURCE_KIND}/${n}`)!.payload, { ...pre, note: 'giữ', source: 'facebook', company: 'ABC' }, '빠진 수집원·회사만 채움(제목 등 있는 값은 그대로)')
+  }
   // 못 찾은 지점·상한 초과 기록, 기록 실패는 막지 않음
   await recordOverflow(db, job, { unfound: ['A', ' '], unfound_kinds: ['no_number'], overflow: ['F', 'G'], trace: { reasons: ['google:not_found'] } })
   const outcomes = (db.store.get(`${SOURCE_KIND}/${name}`)!.meta.history as Job[]).map((h) => h.outcome)
@@ -319,6 +341,18 @@ function fakeDb(rows: ExistingRow[] = []) {
       const got = await retryHeld(db, engine({ precheck: async () => { asked++; return { findable: true, location: 'L' } } }), yes)
       eq([got!.status, got!.reason, asked, String(metaOf(db, name).next_at) > new Date(Date.now() + 23 * 3600000).toISOString()], ['review', 'no_contact', 0, true], '연락처 없음은 그대로')
     }
+    // 받는 곳이 처리 못 하는 판단 보류 줄 20개가 앞을 차지해도 뒤의 보류 줄이 차례를 받는다(조회에서 미리 거름) — 받지 않는 수집원 줄 20개도 쪽을 넘겨 지나간다
+    {
+      const db = fakeDb(); db.ingest = async () => 91
+      for (let i = 0; i < 20; i++) db.store.set(`${HOLD_KIND}/review-${i}`, { payload: post({ source_url: `https://muaban.net/v-id${i}.html` }), meta: { status: 'review', reason: 'ambiguous_role', next_at: past(2 - i * 0.001) } })
+      for (let i = 0; i < 20; i++) db.store.set(`${HOLD_KIND}/korea-${i}`, { payload: post({ source: 'korea_facebook', source_url: `https://fb.com/k${i}` }), meta: { status: 'held', reason: 'google_quota', next_at: past(1.5 - i * 0.001) } })
+      const j = post({ source_url: 'https://muaban.net/late-id1.html' })
+      db.store.set(`${HOLD_KIND}/${await holdName(j)}`, { payload: { ...j }, meta: { status: 'held', reason: 'google_quota', held_at: past(0.5), attempts: 0, next_at: past(0.01) } })
+      const got = await retryHeld(db, engine())
+      eq([got?.name, got?.status], [await holdName(j), 'registered'], '앞의 처리 못 할 줄 뒤에 있는 보류 줄을 다시 확인')
+      const h = db.store.get(`${SOURCE_KIND}/${await holdName(j)}`)!.meta.history as Job[]
+      eq(h.every((v) => v.hold_name === got?.name && v.route === 'intake-retry' && v.source === 'muaban'), true, '다시 확인 이력에 보류 줄 이름·수집원')
+    }
   }
   // 원본 보관 실패는 그대로 오류(아무것도 처리하지 않음)
   {
@@ -335,7 +369,9 @@ function fakeDb(rows: ExistingRow[] = []) {
     readCompany: async () => ({ name: 'CTY R' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
     readOccupation: async () => ({ code: '93', evidence: 'công nhân' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null,
     readAddress: async () => ({}), precheck: async (input) => ({ findable: true, location: (input.addresses as string[])[0] ?? input.location }), ...over })
+  // 실제 조회처럼 보완 비교 칸(TRACKED)은 모두 실려 온다(값이 없으면 null)
   const row = (id: number, location: string, over: Job = {}): ExistingRow => ({ id, title: 'Công nhân', company: 'CTY R', location, source_url: 'https://site.invalid/tin/9', description: 'Tuyển công nhân',
+    source_text: 'Tuyển công nhân', ...Object.fromEntries(TRACKED.filter((f) => !['description', 'location', 'source_url'].includes(f)).map((f) => [f, null])),
     occupation_code: '93', active: true, origin: 'crawler', admin_hidden: false, application_deadline: '2099-01-01', ...over })
   const base: Job = { title: 'Công nhân', company: 'CTY R', location: 'KCN Quế Võ, Bắc Ninh', source: 'siteX', source_url: 'https://site.invalid/tin/9',
     source_text: 'Tuyển công nhân', description: 'Tuyển công nhân', employer_phone: '0912345678' }
@@ -348,9 +384,34 @@ function fakeDb(rows: ExistingRow[] = []) {
   const longer = 'Tuyển công nhân nam nữ, làm ca ngày, có cơm trưa'
   // 보완할 게 없으면 existing(새로 등록·보류 안 함)
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh')], base); eq([x.r.status, x.updated], ['existing', []], '보완할 것 없음') }
-  // 더 충분한 설명은 보완, 빈 값·짧아진 글은 기존 유지
-  { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { salary: '10 triệu' })], { ...base, description: longer, salary: '' }); eq([x.r, x.updated], [{ status: 'refreshed', job_id: 1 }, [[1, ['description']]]], '설명 보완') }
+  // 더 충분한 설명은 보완(새 원문으로 같은 틀의 상세요강을 만들어 비교, 원문도 같이), 빈 값·짧아진 글은 기존 유지
+  // (예전 시험은 수집기 description 글자만 길면 보완으로 봤다 — 원문 그대로의 글이 정리된 상세요강을 덮던 결함. 이제 새 원문(source_text)이 기준이다.)
+  { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { salary: '10 triệu' })], { ...base, source_text: longer, description: longer, salary: '' })
+    eq([x.r, x.updated], [{ status: 'refreshed', job_id: 1 }, [[1, ['description', 'source_text']]]], '설명 보완')
+    eq(String(x.calls[0]!.description).includes('có cơm trưa'), true, '보완한 글은 같은 틀로 만든 상세요강') }
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { description: longer })], base); eq(x.updated, [], '짧아진 글로 덮지 않음') }
+  // 원문 그대로의 긴 description(Facebook·Muaban 수집기)은 정리된 상세요강을 덮지 않는다 — 원문이 같으면 더할 정보가 없다
+  {
+    const curated = 'Thông tin khác\nTuyển công nhân'
+    const raw = `[source:facebook] Tuyển công nhân ${'#tuyendung #vieclam '.repeat(20)}`
+    const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { description: curated })], { ...base, description: raw })
+    eq([x.r.status, x.updated], ['existing', []], '긴 원문 글자가 정리본을 덮지 않음')
+    const y = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { description: curated, source_text: 'cũ' })], { ...base, source_text: 'Tuyển công nhân\n#tuyendung', description: raw })
+    eq(y.updated, [], '원문이 바뀌어도 같은 틀로 만든 글이 더 충분하지 않으면 그대로')
+  }
+  // 비교 칸 규칙(Lee 2026-12-09 — crawler/job_quality.compute_job_updates와 같음): 빈 칸만 채우고, 값이 다르다는 것만으로 바꾸지 않으며, 마감은 늦어질 때만
+  {
+    const filled = { salary: null, preference: '', education: null, work_period: null, num_hires: null, hours: null, work_days: null, recruitment_regions: [] }
+    const next = { salary: '12 triệu', preference: 'Ưu tiên nữ', education: 'THPT', work_period: 'Dài hạn', num_hires: 5, hours: '8h-17h', work_days: 'T2-T7', recruitment_regions: ['Bắc Ninh'] }
+    eq(Object.keys(supplementUpdates({ ...row(1, 'L'), ...filled }, { ...base, ...next })).sort(), Object.keys(next).sort(), '빈 칸은 모두 채움(조회한 칸을 그대로 비교)')
+    eq(supplementUpdates({ ...row(1, 'L'), ...next }, { ...base, ...next, salary: '15 triệu', hours: '7h-19h' }), {}, '값이 다르다는 것만으로 바꾸지 않음')
+    eq(supplementUpdates({ id: 1, description: 'x' }, { ...base, hours: '8h-17h' }), {}, '조회하지 않은 칸은 모르는 값 — 빈 칸으로 보지 않음')
+    eq(supplementUpdates(row(1, 'L', { application_deadline: '2099-02-01' }), { ...base, application_deadline: '2099-01-15' }), {}, '앞당겨진 마감으로 바꾸지 않음')
+    eq(supplementUpdates(row(1, 'L', { application_deadline: null }), { ...base, application_deadline: '2099-01-15' }), { application_deadline: '2099-01-15' }, '빈 마감은 채움')
+    // 실제 조회 칸에 비교 칸이 모두 있다(빠진 칸을 빈 칸으로 보지 않게)
+    eq(TRACKED.filter((f) => !LOOKUP_COLUMNS.split(',').includes(f)), [], '조회 칸 ⊇ 비교 칸')
+    eq(LOOKUP_COLUMNS.split(',').includes('source_text'), true, '상세요강 보완 판정용 원문')
+  }
   // 마감으로 닫힌 줄: 연장되면 다시 시도, 연장 없으면·새 마감이 지났으면 되살리지 않음
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { active: false, application_deadline: '2020-01-01' })], { ...base, application_deadline: '2099-06-30' }); eq(x.updated, [[1, ['active', 'application_deadline']]], '마감 연장') }
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { active: false, application_deadline: '2020-01-01' })], { ...base, application_deadline: '' }); eq(x.updated, [], '연장 근거 없이 되살리지 않음') }
@@ -367,8 +428,34 @@ function fakeDb(rows: ExistingRow[] = []) {
   }
   // 같은 글의 다른 실제 근무지 = 독립 새 공고(기존 줄은 건드리지 않음)
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh')], { ...base, location: 'KCN VSIP, Từ Sơn, Bắc Ninh' }); eq([x.r.status, x.updated, x.fresh.length], ['registered', [], 1], '다른 지점은 새 공고') }
-  // 여러 지점 중 한 지점만 바뀜 → 그 지점 줄만 갱신
+  // 여러 지점 중 한 지점만 바뀜 → 그 지점 줄만 갱신(빈 급여 칸 채움)
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh'), row(2, 'KCN VSIP, Từ Sơn, Bắc Ninh')], { ...base, location: 'KCN VSIP, Từ Sơn, Bắc Ninh', salary: '12 triệu' }); eq(x.updated, [[2, ['salary']]], '그 지점만 갱신') }
+  // 보완과 새 지점 점검을 둘 다 한다(보완이 있었다고 새 지점 점검을 건너뛰지 않음)
+  {
+    const e = engine({ readAddress: async () => ({ location: 'KCN Quế Võ, Bắc Ninh', locations: ['KCN Quế Võ, Bắc Ninh', 'KCN VSIP, Từ Sơn, Bắc Ninh'] }) })
+    const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh')], { ...base, salary: '12 triệu' }, e)
+    eq([x.updated, x.fresh.map((p) => p.branch_location), x.r], [[[1, ['salary']]], ['KCN VSIP, Từ Sơn, Bắc Ninh'], { status: 'refreshed', job_id: 1, new_job_id: 902 }], '보완 + 새 지점 등록')
+    const h = x.db.store.get(`${SOURCE_KIND}/${await holdName(base)}`)!.meta.history as Job[]
+    eq(h.some((v) => v.outcome === 'refreshed' && v.job_id === 1 && v.new_job_id === 902), true, '이력에 고친 공고와 새 지점 공고')
+  }
+  // 기존 공고 조회 실패 → 새 공고로 등록하지 않고 '지금 확인 못 함'으로 보류
+  {
+    const db = fakeDb([row(1, 'KCN Quế Võ, Bắc Ninh')]); const calls: Job[] = []
+    db.ingest = async (p) => { calls.push(p); return 5 }
+    db.existingRows = async () => { throw new Error('timeout') }
+    eq([await receiveJob(db, engine(), base), calls.length], [{ status: 'held', reason: EXISTING_LOOKUP_FAILED }, 0], '조회 실패 → 보류(새 공고로 진행 안 함)')
+    eq(db.store.get(`${HOLD_KIND}/${await holdName(base)}`)!.meta.status, 'held', '보류 줄')
+    const db2 = fakeDb([row(1, 'KCN Quế Võ, Bắc Ninh')]); db2.existingRow = async () => { throw new Error('timeout') }
+    eq((await receiveJob(db2, engine(), base)).status, 'held', '찾은 줄을 못 읽어도 보류')
+  }
+  // 입구가 새 공고 대신 이미 있던 공고 번호를 돌려줌(공개 함수 not_new_intake) → 새 저장으로 세지 않고 기존 공고로
+  {
+    const db = fakeDb(); db.ingest = async () => 4321
+    const r = await receiveJob(db, engine(), { ...base, source_url: 'https://site.invalid/tin/10' }, { afterSave: async () => ({ published: false, reason: 'not_new_intake' }) })
+    eq(r, { status: 'existing', job_id: 4321 }, '이미 있던 공고 번호 → existing')
+    const h = db.store.get(`${SOURCE_KIND}/${await holdName({ ...base, source_url: 'https://site.invalid/tin/10' })}`)!.meta.history as Job[]
+    eq([h.some((v) => v.outcome === 'ingested'), h.some((v) => v.outcome === 'existing' && v.job_id === 4321)], [false, true], '이력에도 기존 공고로')
+  }
   // 기존 글에 새 지점이 생김 → 새 지점만 독립 공고로, 같은 원문 글자로는 다시 점검 안 함, 못 찾은 새 지점은 기록만
   {
     let asked = 0
