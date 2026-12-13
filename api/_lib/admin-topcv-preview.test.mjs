@@ -17,3 +17,7 @@ assert.equal(row.deadline,'2027-01-01')
 await assert.rejects(draft(url.replace('www.topcv.vn','example.org'),[],()=>assert.fail()), /invalid/)
 await assert.rejects(draft('', ['123'],()=>'<a href="'+url+'">'), /empty/)
 await assert.rejects(draft(url,[],()=>'<p>empty</p>'), /missing/)
+const root='https://www.topcv.vn/viec-lam-tot-nhat'
+const listing=await draft(root,[],()=>`<div data-job-id="123" data-box="BoxSearchResult"><a href="${url}?tracking"><a href="${url}"><a href="/viec-lam/ad/456.html"><a href="${root}?page=2">`)
+assert.deepEqual(listing,{jobs:[['123',url]],page:1,next:root+'?page=2'})
+await assert.rejects(draft(root+'?page=-1',[],()=>assert.fail()),/invalid/)

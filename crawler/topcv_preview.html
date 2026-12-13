@@ -5,7 +5,7 @@
 </style>
 <header><nav><svg viewBox="0 0 32 36" fill="currentColor"><path d="M16 35S2 21 2 14a14 14 0 1 1 28 0c0 7-14 21-14 21Z"/><circle cx="16" cy="14" r="6" fill="white"/></svg>Việc Gần Bạn<span>THỬ NGHIỆM</span></nav></header>
 <main><h1>Nhập tin từ TopCV</h1><p>Chỉ tạo bản nháp trong phiên thử. Không đăng lên viecganban.vn.</p>
-<section><form><input aria-label="Link TopCV" placeholder="Dán đường dẫn tin tuyển dụng TopCV" value="https://www.topcv.vn/viec-lam/quan-ly-giam-sat-dich-vu-toa-nha/1742212.html"><button>Đọc tin</button><button type="button" id="scan">Tìm tin mới</button></form><output role="status">Đã điền sẵn tin PSA. Chọn Đọc tin hoặc thay bằng link khác.</output></section>
+<section><form><input aria-label="Link TopCV" placeholder="Dán đường dẫn tin tuyển dụng TopCV" value="https://www.topcv.vn/viec-lam-tot-nhat"><button>Đọc tin</button><button type="button" id="scan">Tìm tin mới</button></form><button id="stop" hidden>Dừng sau tin đang đọc</button><output role="status">Đọc tối đa 20 tin mỗi lượt. Chọn Đọc tin lần nữa để tiếp tục danh sách.</output></section>
 <div class="grid"><aside></aside><article></article></div></main>
 <script>
 const $=s=>document.querySelector(s),out=$('output'),input=$('input')
@@ -28,16 +28,50 @@ function show(key){
  add(dl,'dt',name);add(dl,'dd',value||'Chưa rõ')}
  const more=add(detail,'details','');add(more,'summary','Nội dung công việc');add(more,'pre',r.body);more.open=true
 }
-async function read(url){
- const buttons=document.querySelectorAll('form button');buttons.forEach(b=>b.disabled=true)
- out.textContent='Đang đọc TopCV… Vui lòng chờ vài giây.'
- try{
+let queue=[],next='',source='',page=0,stop=false
+const done=new Set()
+$('#stop').onclick=()=>{stop=true}
+async function request(url){
  const res=await fetch('/test/read',{method:'POST',headers:{'Content-Type':'application/json','X-Preview':'1'},body:JSON.stringify({url})})
  const data=await res.json()
- if(!res.ok){out.textContent=({busy:'Đang bận. Hãy thử lại sau vài giây.',invalid_topcv_url:'Hãy nhập link chi tiết https://www.topcv.vn/viec-lam/…/123.html',no_structured_jobs:'Trang không có dữ liệu tuyển dụng đọc được.'})[data.error]||'Không thể đọc tin · '+data.error;return}
+ if(!res.ok)throw Error(data.error)
+ return data
+}
+async function read(url){
+ url=url.trim()
+ const buttons=document.querySelectorAll('form button');buttons.forEach(b=>b.disabled=true)
+ stop=false
+ out.textContent='Đang đọc TopCV…'
+ try{
+ if(source!==url||(!queue.length&&!next)){
+ const data=await request(url)
+ if(!data.jobs){
  rows=data.rows;show(data.key)
- out.textContent=(data.duplicate?(data.stats.updated?'Đã cập nhật bản nháp':'Tin đã có, không tạo bản trùng'):'Đã tạo bản nháp')+' · #'+data.key+(url?'':' · '+data.stats.unique+' tin trong danh sách')
- }catch{out.textContent='Mất kết nối với máy thử. Hãy tải lại trang.'}finally{buttons.forEach(b=>b.disabled=false)}
+ out.textContent=(data.duplicate?'Tin đã có, không tạo bản trùng':'Đã tạo bản nháp')+' · #'+data.key
+ return
+ }
+ source=url;queue=Object.entries(data.jobs);next=data.next;page=data.page
+ }
+ $('#stop').hidden=false
+ let count=0,skipped=0
+ while(!stop&&count+skipped<20&&(queue.length||next)){
+ if(!queue.length){
+ out.textContent='Đang tải trang tiếp theo…'
+ const data=await request(next)
+ queue=Object.entries(data.jobs);next=data.next;page=data.page
+ }
+ const [id,link]=queue[0]
+ if(rows[id]||done.has(id)){queue.shift();continue}
+ out.textContent='Trang '+page+' · Đã nhập '+count+' · Đang đọc #'+id+' · Còn '+queue.length+' tin trên trang'
+ try{
+ const data=await request(link)
+ rows=data.rows;show(data.key);count++
+ }catch(e){if(e.message!=='no_structured_jobs')throw e;skipped++}
+ done.add(id);queue.shift()
+ }
+ out.textContent='Đã nhập '+count+' · Thiếu dữ liệu '+skipped+' · '+(queue.length||next?'Chọn Đọc tin để tiếp tục':'Đã hết danh sách')+' · Giữ 100 bản nháp gần nhất'
+ }catch(e){out.textContent='Đã dừng · '+e.message+' · Kiểm tra link hoặc thử lại sau.'}
+ finally{buttons.forEach(b=>b.disabled=false);$('#stop').hidden=true}
 }
 $('form').onsubmit=e=>{e.preventDefault();if(input.value.trim())read(input.value);else out.textContent='Hãy dán link TopCV.'}
 $('#scan').onclick=()=>read('')

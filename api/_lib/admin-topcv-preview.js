@@ -38,6 +38,20 @@ export async function draft(url, seen, get = read) {
   let path
   if (url) {
     const parsed = new URL(url)
+    if (parsed.origin === base && parsed.pathname === '/viec-lam-tot-nhat') {
+      const page = Number(parsed.searchParams.get('page') ?? 1)
+      if (!Number.isInteger(page) || page < 1 || page > 1000) throw Error('invalid')
+      const root = parsed.pathname
+      const html = await get(root + (page === 1 ? '' : '?page='+page))
+      const ids = new Set([...html.matchAll(/data-job-id="(\d+)"[^>]*data-box="BoxSearchResult"/g)].map(m=>m[1]))
+      const jobs = new Map()
+      for (const [,path,id] of html.matchAll(/href=["'](?:https:\/\/www\.topcv\.vn)?(\/viec-lam\/[\w-]+\/(\d+)\.html)[?#"']/gi)) {
+        if (ids.has(id)) jobs.set(id,base+path)
+      }
+      if (!jobs.size) throw Error('missing')
+      const next = root+'?page='+(page+1)
+      return {jobs:[...jobs],page,next:html.includes(next+'"') || html.includes(next+"'") ? base+next : ''}
+    }
     if (parsed.origin !== base || !detail.test(parsed.pathname)) throw Error('invalid')
     path = parsed.pathname
   } else {

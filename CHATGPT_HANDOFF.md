@@ -1,6 +1,7 @@
 # 2026-12-13 · TopCV worker · test-feature
 
 ## 현재 상태
+- test-feature 목록 입력은 /viec-lam-tot-nhat 20건씩 진행, 정지·계속 가능. Cloud 실제 첫 목록 46건 및 다음 페이지 링크 확인, 상세 2건 초안 확인. PR #1546은 단건 버전. 게시 없음.
 - 운영용 /test는 별도 release/topcv-admin-preview에서 관리자 인증 후 메모리에서만 처리. 병합과 실제 반영은 GitHub 확인 필요.
 - test-feature 전용 crawler/topcv_preview.py 포트 3000 /test. 운영 도메인 연결 없음. RAM 초안, 운영 API와 DB 쓰기 없음.
 - crawler/topcv_worker.py 로컬 초안 현황판과 주기 실행 구현. RAM 보관, 모의 자료 및 허용 HTML 시험. 12개 시험 통과. 실제 상시 실행은 미활성.

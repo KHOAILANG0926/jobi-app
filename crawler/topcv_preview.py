@@ -2,6 +2,7 @@
 import json
 import threading
 import time
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -45,6 +46,22 @@ class Handler(BaseHTTPRequestHandler):
             if time.monotonic() - last < 4:
                 return self.reply({"error": "busy"}, 429)
             last = time.monotonic()
+            parsed = t.parse.urlsplit(url)
+            listing = "/viec-lam-tot-nhat"
+            if parsed.path == listing and parsed.scheme == "https" and parsed.netloc == "www.topcv.vn":
+                page = int(t.parse.parse_qs(parsed.query).get("page", ["1"])[0])
+                if not 1 <= page <= 1000:
+                    raise ValueError()
+                root = t.BASE + listing
+                html = t.public_reader()(root + (f"?page={page}" if page > 1 else ""))
+                if t.web.blocked(200, html):
+                    raise t.Stop("blocked")
+                ids = set(re.findall(r'data-job-id="([0-9]+)"[^>]*data-box="BoxSearchResult"', html))
+                jobs = {k:v for k,v in t.discover(html).items() if k in ids}
+                if not jobs:
+                    raise t.Stop("no_structured_jobs")
+                nxt = root + f"?page={page+1}"
+                return self.reply(dict(jobs=jobs, next=nxt if nxt in t.web.links(html,t.BASE) else "", page=page))
             before = monitor.rows.copy()
             read = single_reader(url) if url else t.public_reader()
             stats = monitor.scan(read, 1)
