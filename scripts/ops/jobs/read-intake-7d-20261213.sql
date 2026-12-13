@@ -31,6 +31,6 @@ select '지금 ' || j.id || ' · 공개 ' || (j.active and not j.admin_hidden) |
  where j.id in (select (e.v->>'job_id')::bigint
                   from public.research_artifacts a,
                        jsonb_array_elements(case when jsonb_typeof(a.meta->'history') = 'array' then a.meta->'history' else '[]'::jsonb end) e(v)
-                 where a.kind = 'crawl-source' and e.v->>'route' = 'intake' and (e.v->>'job_id') ~ '^[0-9]+$'
+                 where a.kind = 'crawl-source' and e.v->>'route' = 'intake' and nullif(e.v->>'job_id', '') is not null and (e.v->>'job_id') !~ '[^0-9]'
                    and coalesce(e.v->>'at', '') >= to_char((now() at time zone 'utc') - interval '7 days', 'YYYY-MM-DD"T"HH24:MI'))
  order by j.id;
