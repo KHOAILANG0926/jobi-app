@@ -27,7 +27,6 @@
 | `administrativeArea.ts` | 웹·서버(api)·Node 도구 |  |
 | `aiClassifyGuard.ts` | 웹·Node 도구 |  |
 | `autoLocationResolver.ts` | 서버(api)·Node 도구 |  |
-| `benefitWords.ts` | 웹·Node 도구 |  |
 | `brandLogo.ts` | 웹·앱·서버(api)·Node 도구 |  |
 | `brandRows.ts` | 웹·앱·서버(api)·Node 도구 |  |
 | `businessType.ts` | Node 도구 |  |
