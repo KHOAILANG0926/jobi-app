@@ -1,5 +1,5 @@
 // 근무지 주소 AI 읽기(Lee 2026-12-10 "주소·급여·근무시간도 AI로 — 진행해") — 회사 이름(read-company-ai, 결정 0010)·근무일(read-workdays-ai)과 같은 틀.
-// 등록 입구(crawler/ingest_gateway.py ai_addresses)가 위치 확인보다 먼저 부른다. 어느 줄이 '구직자가 찾아갈 곳'인지는 AI가 원문 전체의 문맥으로 정한다(이름표 낱말 규칙으로 이끌지 않음).
+// 받는 곳(api/intake — src/lib/intakeEngine.ts)이 위치 확인보다 먼저 부른다. 어느 줄이 '구직자가 찾아갈 곳'인지는 AI가 원문 전체의 문맥으로 정한다(이름표 낱말 규칙으로 이끌지 않음).
 // 막는 것은 하나뿐: 답의 주소마다 원문(사이트 근무지 칸 + 본문 + 포스터 글자)에 글자 그대로 있어야 인정(지어낸 주소 차단). 서버(locationPrecheck.precheckWorkplaces)도 같은 대조를 한 번 더 한다.
 // 규칙 판독기(src/lib/addressReader.ts)는 지우지 않는다 — AI를 거치지 않는 경로(다시 수집 지점 가르기·관리자 초안 등)의 읽기로 남는다.
 // 입력(stdin JSON): {"text": "<원문(+포스터 글자)>", "site": ["<사이트 근무지 칸>", ...]}. 출력(stdout JSON): {"addresses": [...], "reason"} — 빈 목록이면 원문에 찾아갈 곳 주소 없음(ai_none | ai_not_in_source).

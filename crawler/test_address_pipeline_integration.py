@@ -11,24 +11,16 @@ crawl_topcv.py and geocode.py both create a Supabase client at import time
 from __future__ import annotations
 
 import asyncio
-import inspect
 import os
-from contextlib import asynccontextmanager
+from contextlib import contextmanager
 
 import crawl_topcv
 import ingest_gateway
 
-# 수집 첫 단계 위치 확인(Lee 2026-11-06)은 test_ingest_gateway.py가 본다. 이 시험은 그 뒤 저장 흐름만 본다.
-ingest_gateway.PRECHECK = lambda job: {"findable": True, "reason": "test"}
-# 수집원 전환 스위치(#1503 7-1)는 test_ingest_gateway.py run_intake_switch가 본다. 이 시험은 옛 입구의 저장 흐름 자체를 보므로 '전환한 수집원 없음'으로 둔다(test_ingest_gateway.py와 같은 방식).
-ingest_gateway.INTAKE_CHANNELS = frozenset()
-ingest_gateway.INTAKE_SOURCES = ()
-ingest_gateway.READ_OCCUPATION = lambda title, text: {"code": "94", "evidence": "AI", "reason": "ok", "calls": 2, "ms": 1, "tokens_in": 1, "tokens_out": 1}  # 직업코드는 입구가 AI로 읽는다(Lee 2026-12-09)
 import geocode
 
 _read_site_default = ingest_gateway.READ_SITE_ADDRESSES
 from crawl_topcv import (
-    VerifyWriteExistingMatchError,
     _address_core,
     _compute_job_recruitment_regions,
     _filter_new_only_candidates,
@@ -65,6 +57,20 @@ from job_quality import (
     gate_auto_publish,
     has_application_path,
 )
+
+
+@contextmanager
+def _intake(answer=None):
+    """받는 곳(api/intake) 보내기를 가짜로 — 넘긴 글을 모아 돌려준다(실제 호출 없음, 받기 전용 열쇠가 있는 실행처럼)."""
+    sent: list[dict] = []
+    send, key = crawl_topcv.intake_send.send, os.environ.get("INTAKE_RECEIVE_KEY")
+    crawl_topcv.intake_send.send = lambda job, **_k: sent.append(job) or dict(answer or {"kind": "done", "status": "registered", "job_ids": [4572]})
+    os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
+    try:
+        yield sent
+    finally:
+        crawl_topcv.intake_send.send = send
+        os.environ.pop("INTAKE_RECEIVE_KEY", None) if key is None else os.environ.__setitem__("INTAKE_RECEIVE_KEY", key)
 
 
 def assert_equal(actual, expected, label: str) -> None:
@@ -1160,19 +1166,16 @@ def test_new_job_transient_geocode_failure_still_saves_work_locations() -> None:
         )
         # by_source_url/by_key를 둘 다 비워 match_existing_row()가 아무것도
         # 못 찾게 한다 — existing=None(브랜드 뉴 잡) 시나리오를 명시적으로 만듦.
-        with crawl_topcv.enable_writes():
+        # 새 공고는 받는 곳(api/intake) 한 곳이 등록한다(#1503 8단계) — 수집기는 읽은 근무지 줄을 그대로 실어 넘긴다(옛 입구·직접 쓰기 없음).
+        with _intake() as sent, crawl_topcv.enable_writes():
             result = crawl_topcv.upsert_job_record(new_job, {}, {})
-        assert_equal(result["action"], "inserted", "no existing match -> this must be a fresh insert")
-
-        # 2026-11-18 #916: 새 공고 근무지 줄은 등록 입구(ingest_job)가 같은 트랜잭션에서 쓴다 — 등록 뒤 따로 다시 쓰면
-        # 위치 확인 서버가 찾는 동안 근무지가 바뀌어 그 결과를 버린다(map_r1_complete snapshot 대조, #6255).
-        rpc_calls = [c for c in fake.calls if c["kind"] == "rpc"]
-        assert_equal(len(rpc_calls), 0, "새 공고는 등록 뒤 replace_job_work_locations를 따로 부르지 않음(#916)")
+        assert_equal(result["action"], "handed_done", "no existing match -> 새 공고는 받는 곳으로 넘김")
+        assert_equal([c["kind"] for c in fake.calls if c["kind"] == "rpc"] + fake.ingest_calls, [], "새 공고는 수집기가 DB에 쓰지 않음(입구·근무지 쓰기 0번)")
         assert_equal(
-            len(fake.ingest_calls), 1,
-            "브랜드 뉴 잡은 transient 오류가 있어도 raw_address 행이 저장돼야 함(수정 전에는 0건 — 실측 job_id=4572) — 입구 payload로",
+            len(sent), 1,
+            "브랜드 뉴 잡은 transient 오류가 있어도 raw_address 행이 함께 넘어가야 함(수정 전에는 0건 — 실측 job_id=4572)",
         )
-        rows = fake.ingest_calls[0].get("work_locations") or []
+        rows = sent[0].get("work_locations") or []
         assert_equal(len(rows), 1, "1건의 근무지 행이 RPC payload에 그대로 담겨야 함")
         assert_equal(
             rows[0]["raw_address"], "Số 471 Tam Trinh, phường Hoàng Mai (Trụ sở công ty), Hoàng Mai",
@@ -1386,13 +1389,13 @@ def test_job_recruitment_regions_reaches_insert_payload_after_migration_0018() -
             _job_recruitment_regions=["TP.HCM", "Long An"],
             recruitment_regions=["TP.HCM", "Long An"],
         )
-        # 기존 행과 매칭되지 않는 완전히 새 공고 -> INSERT 경로를 탄다.
-        with crawl_topcv.enable_writes():
+        # 기존 행과 매칭되지 않는 완전히 새 공고 -> 받는 곳으로 넘긴다(#1503 8단계 — 수집기는 새 공고를 DB에 쓰지 않는다).
+        with _intake() as sent, crawl_topcv.enable_writes():
             result = crawl_topcv.upsert_job_record(new_job, by_source_url={}, by_key={})
-        assert_equal(result["action"], "inserted", "no existing match -> must go through the INSERT path")
-        insert_calls = [c for c in fake.calls if c["kind"] == "table" and c.get("op") == "insert"]
-        assert_equal(len(insert_calls), 1, "exactly one insert() call")
-        payload = insert_calls[0]["payload"] or {}
+        assert_equal(result["action"], "handed_done", "no existing match -> must be handed to the receiving place")
+        assert_equal(len(sent), 1, "exactly one hand-off")
+        assert_equal([c for c in fake.calls if c["kind"] == "table" and c.get("op") == "insert"], [], "수집기는 새 공고를 직접 넣지 않음")
+        payload = sent[0]
         assert_true(
             "recruitment_regions" in payload,
             f"after migration 0018, the real column key must reach the INSERT payload, got keys {sorted(payload.keys())!r}",
@@ -2019,227 +2022,10 @@ def test_compute_job_recruitment_regions_survives_zero_work_location_rows() -> N
     )
 
 
-def test_verify_write_no_contact_job_is_held_not_inserted() -> None:
-    """Lee 2026-12-05 「크롤링 공통 규정」(시험 예외 금지): 검증 저장(verify_write)도 새 공고와 같은 핵심 정보 사전 검사를 거친다.
-    예전에는 검증 저장이 연락처 없는 공고만 골라 숨김으로 local_jobs에 넣었다(2026-09-04 시험 — 호출자가 공개 값을 넣어도 숨김 강제).
-    이제 연락처 없는 공고는 검증 저장이든 정기든 등록 입구가 등록 없이 보류함(review)에 원문을 남긴다 — insert가 한 번도 없고,
-    보류함 줄에는 숨김 표시를 넣지 않는다(다시 확인도 연락처가 없으면 등록하지 않음). 연락처 있는 공고는 예전처럼 검증 저장이 거부(VerifyWritePublishableError)."""
-    original_supabase = crawl_topcv.supabase
-    fake = _FakeSupabase(select_result=[{"id": 12345, "active": False, "admin_hidden": True, "publish_gate_reason": "no_application_path"}])
-    crawl_topcv.supabase = fake
-    try:
-        job = _make_rerun_job(
-            source_url="https://vieclam24h.vn/verify-write-override-attempt.html",
-            active=True, admin_hidden=False, origin="crawler",
-        )
-        with crawl_topcv.enable_writes():
-            result = crawl_topcv.upsert_job_record(job, by_source_url={}, by_key={}, verify_write=True)
-        assert_equal(result["action"], "rule_rejected", "no contact -> not registered (core precheck at the ingest gateway)")
-        assert_equal(result.get("rule"), "no_contact", "rule code must be no_contact")
-        insert_calls = [c for c in fake.calls if c["kind"] == "table" and c.get("op") == "insert"]
-        assert_equal(len(insert_calls), 0, "no insert() for a no-contact job, even in verify_write")
-        assert_equal(fake.ingest_calls, [], "ingest_job RPC must not be called")
-        holds = [c for c in fake.calls if c.get("table_or_rpc") == "research_artifacts" and c.get("op") == "upsert"
-                 and (c["payload"] or {}).get("kind") == "location-hold"]
-        assert_equal(len(holds), 1, "exactly one hold row (review)")
-        assert_equal(holds[0]["payload"]["meta"]["status"], "review", "no contact -> review hold")
-        assert_equal(holds[0]["payload"]["meta"]["reason"], "no_contact", "hold reason no_contact")
-        assert_true("admin_hidden" not in holds[0]["payload"]["payload"], "hold row must not carry the hidden flag (same box as normal crawl)")
-        phone_job = _make_rerun_job(source_url="https://vieclam24h.vn/verify-write-phone.html", employer_phone="0912345678")
-        raised = False
-        try:
-            with crawl_topcv.enable_writes():
-                crawl_topcv.upsert_job_record(phone_job, by_source_url={}, by_key={}, verify_write=True)
-        except crawl_topcv.VerifyWritePublishableError:
-            raised = True
-        assert_true(raised, "a job with contact is still refused by verify_write (unchanged)")
-    finally:
-        crawl_topcv.supabase = original_supabase
-
-
-def test_verify_write_rejects_existing_match_without_writing() -> None:
-    """운영 적용 준비 회귀(2026-09-04, 사용자 지시 5번): 검증 모드는 신규
-    INSERT만 허용한다 — 같은 source_url(canonical key)의 기존 공고가
-    발견되면 VerifyWriteExistingMatchError로 즉시 중단하고, insert()도
-    update()도 단 한 번도 호출되지 않아야 한다."""
-    original_supabase = crawl_topcv.supabase
-    fake = _FakeSupabase()
-    crawl_topcv.supabase = fake
-    try:
-        existing = _make_existing_row()
-        by_source_url = {existing["source_url"]: existing}
-        by_key = {canonical_job_key(existing["title"], existing["company"]): existing}
-        job = _make_rerun_job(source_url=existing["source_url"])
-
-        raised = False
-        try:
-            with crawl_topcv.enable_writes():
-                crawl_topcv.upsert_job_record(job, by_source_url, by_key, verify_write=True)
-        except VerifyWriteExistingMatchError:
-            raised = True
-        assert_true(raised, "verify_write against an already-existing source_url must raise VerifyWriteExistingMatchError")
-        assert_equal(fake.calls, [], "no insert() or update() call may happen when verify_write hits an existing match")
-    finally:
-        crawl_topcv.supabase = original_supabase
-
-
-def test_reprocess_jobs_has_no_verify_write_parameter() -> None:
-    """운영 적용 준비 회귀(2026-09-04, 사용자 지시 4/5번): "기존 공고 UPDATE
-    경로에서는 --verify-write 사용 금지". reprocess_jobs()는 UPDATE 전용
-    경로(항상 기존 local_jobs id를 재처리)이므로, verify_write를 애초에
-    파라미터로도 받지 않아야 한다 — CLI 레벨 검증에만 의존하지 않고,
-    함수 시그니처 자체가 그 경로로는 절대 전달될 수 없음을 구조적으로
-    보장하는지 확인한다."""
-    sig = inspect.signature(crawl_topcv.reprocess_jobs)
-    assert_true(
-        "verify_write" not in sig.parameters,
-        "reprocess_jobs() must not accept a verify_write parameter at all — the UPDATE-only path must be structurally incapable of receiving it",
-    )
-
-
-def test_normal_crawl_path_never_references_verify_write() -> None:
-    """운영 적용 준비 회귀(2026-09-04, 사용자 지시 4번): "일반 크롤링 경로...
-    에서 --verify-write가 잘못 전달되지 않도록 분리". save_to_supabase()
-    (카테고리 전체 크롤이 쓰는 유일한 저장 진입점)의 소스 코드 자체에
-    "verify_write" 문자열이 전혀 없는지 확인한다 — 이 함수가
-    upsert_job_record()를 호출하는 자리에 verify_write가 실수로라도
-    끼어들 여지 자체가 없음을 뜻한다."""
-    source = inspect.getsource(crawl_topcv.save_to_supabase)
-    assert_true(
-        "verify_write" not in source,
-        "save_to_supabase()(normal crawl path) must never reference verify_write in any form",
-    )
-
-
-def test_process_urls_verify_write_generates_manifest_with_created_ids() -> None:
-    """운영 적용 준비 회귀(2026-09-04, 사용자 지시 6/7번): "저장된 검증 공고
-    ID를 실행 결과 JSON에 명확히 출력" + "3~5건 중 일부만 실패하면 생성된
-    ID 목록으로 정확히 원상복구할 수 있도록 manifest 생성". 신규/기존
-    매칭/파이프라인 실패 3가지가 섞인 배치를 넣어 각각 정확한 status로
-    기록되고, created_ids에는 실제로 생성된 것만 담기며, manifest가 디스크
-    파일로도 저장되는지 확인한다(브라우저/네트워크는 fake로 대체)."""
-    original_supabase = crawl_topcv.supabase
-    original_browser_page = crawl_topcv.browser_page
-    original_process_job_url = crawl_topcv.process_job_url
-    original_load_lookup = crawl_topcv.load_existing_lookup_maps
-    fake = _FakeSupabase(select_result=[{"id": 12345, "active": False, "admin_hidden": True, "publish_gate_reason": "no_application_path"}])  # 저장 뒤 다시 읽기(#884)
-    crawl_topcv.supabase = fake
-
-    existing_row = _make_existing_row(source_url="https://vieclam24h.vn/verify-write-existing.html")
-    crawl_topcv.load_existing_lookup_maps = lambda: (
-        {existing_row["source_url"]: existing_row},
-        {canonical_job_key(existing_row["title"], existing_row["company"]): existing_row},
-    )
-
-    @asynccontextmanager
-    async def fake_browser_page():
-        yield None
-    crawl_topcv.browser_page = fake_browser_page
-
-    async def fake_process_job_url(page, url, listing_hint=None):
-        if url == existing_row["source_url"]:
-            return _make_rerun_job(source_url=url, title=existing_row["title"], company=existing_row["company"])
-        if "fail" in url:
-            return {"source_url": url, "title": "Fail Job Title", "company": "Fail Job Co", "_pipeline_failed": True, "_failure_stage": "detail_fetch", "_failure_reason": "boom"}
-        # _make_rerun_job()의 기본 title/company("Test Job Title"/"Test Company")는
-        # _make_existing_row()의 기본값과 동일하므로, source_url이 달라도
-        # canonical_job_key로 우연히 existing_row와 매칭돼버린다 — 신규 후보는
-        # 반드시 서로 다른 title/company를 줘서 이 우연한 충돌을 피한다.
-        return _make_rerun_job(source_url=url, title="Brand New Job Title", company="Brand New Co")
-    crawl_topcv.process_job_url = fake_process_job_url
-
-    manifest = None
-    try:
-        urls = [
-            "https://vieclam24h.vn/verify-write-new-a.html",
-            existing_row["source_url"],
-            "https://vieclam24h.vn/verify-write-fail-b.html",
-        ]
-        manifest = asyncio.run(crawl_topcv.process_urls_verify_write(urls))
-        statuses = {e["url"]: e["status"] for e in manifest["entries"]}
-        # Lee 2026-12-05(시험 예외 금지): 연락처 없는 새 공고는 검증 저장도 등록하지 않고 보류함 — 규칙 거부(no_contact)로 기록
-        assert_equal(statuses[urls[0]], "rule_rejected", "brand-new no-contact URL is held, not created")
-        assert_equal({e["url"]: e["detail"] for e in manifest["entries"]}[urls[0]], "no_contact", "rule code recorded in the manifest")
-        assert_equal(statuses[urls[1]], "skipped_existing", "URL matching an existing row must be skipped, never written")
-        assert_equal(statuses[urls[2]], "failed", "a pipeline failure must be recorded as failed, not silently dropped, and must not abort the rest of the batch")
-        assert_equal(len(manifest["created_ids"]), 0, "created_ids must contain only created ids — none here (no-contact held, existing skipped, failure failed)")
-        assert_true(os.path.exists(manifest["manifest_path"]), "the manifest must actually be written to a JSON file on disk (so a partial-failure batch can still be cleaned up precisely)")
-        with open(manifest["manifest_path"], encoding="utf-8") as f:
-            on_disk = __import__("json").load(f)
-        assert_equal(on_disk["created_ids"], manifest["created_ids"], "the on-disk manifest file must match the returned manifest")
-    finally:
-        crawl_topcv.supabase = original_supabase
-        crawl_topcv.browser_page = original_browser_page
-        crawl_topcv.process_job_url = original_process_job_url
-        crawl_topcv.load_existing_lookup_maps = original_load_lookup
-        if manifest and manifest.get("manifest_path") and os.path.exists(manifest["manifest_path"]):
-            os.remove(manifest["manifest_path"])
-
-
-def test_verify_write_created_jobs_excluded_from_public_home_search_map_query() -> None:
-    """운영 적용 준비 회귀(2026-09-04, 사용자 지시 8번): "verify-write로
-    생성된 공고가 홈·검색·지도·API 공개 쿼리에 노출되지 않는" 것을 보장하는
-    두 층을 함께 확인한다:
-    1. (이 테스트 파일, 크롤러 쪽) verify_write는 항상 active=False를 강제
-       한다 — 위 test_verify_write_forces_active_false_...로 이미 별도
-       검증됨(여기서는 전제로만 재확인).
-    2. (프론트) Home/검색/지도가 전부 공유하는 단 하나의 공개 조회 경로가
-       local_jobs를 select할 때 ".eq('active', true)"로 반드시 필터링하는지
-       — 소스 텍스트를 직접 읽어 그 필터가 local_jobs 조회 바로 다음 줄에
-       있는지 확인한다(이 필터가 실수로 제거되면 이 테스트가 실패해야 한다).
-
-       2026-09-24 수정: 이 공개 쿼리는 이후 SSR 리팩터링(commit 76693ad,
-       "on-demand SSR for job detail/urgent/search")으로 src/context/
-       JobsContext.tsx에서 src/lib/fetchJobsData.ts로 옮겨졌다(JobsContext.
-       tsx는 이제 fetchJobsData()를 호출만 하고, 자기 파일 안의 유일한
-       `.from('local_jobs')`는 addPostedJob()의 INSERT 호출임 — active=true
-       필터가 있을 이유가 없는 다른 쿼리를 잘못 찾고 있었다). 실제 필터는
-       계속 살아있었다(fetchJobsData.ts:43) — 보안 회귀가 아니라 테스트가
-       옮겨간 파일을 안 따라간 stale 케이스였다. 대상 파일만 바로잡는다.
-
-    **중요, 확인된 한계(수정하지 않음, 보고만)**: 이 필터는 앱(fetchJobsData.ts)
-    레벨에서만 적용된다 — supabase/migrations/0005의 local_jobs_public_select
-    RLS 정책은 `using (true)`로, anon key로 PostgREST REST API를 직접
-    호출하면 active/admin_hidden과 무관하게 모든 행을 읽을 수 있다(RLS가
-    active를 걸러주지 않음). 즉 "홈·검색·지도"(앱 UI)는 이 필터로 보장되지만,
-    "API"(원문 그대로의 PostgREST 엔드포인트)는 이 필터의 보호를 받지 않는다
-    — 이는 verify-write로 새로 생기는 문제가 아니라 이미 존재하던 모든
-    active=false 행에 똑같이 적용되는 기존 구조적 한계이며, RLS 정책 변경은
-    STRICT 등급(Auth/RLS)이라 사용자 승인 없이 여기서 고치지 않는다."""
-    assert_true(crawl_topcv is not None, "sanity — layer 1 (verify_write forces active=False) is covered by a separate dedicated test above")
-
-    fetch_jobs_data_path = os.path.join(os.path.dirname(__file__), "..", "src", "lib", "fetchJobsData.ts")
-    with open(fetch_jobs_data_path, encoding="utf-8") as f:
-        source = f.read()
-
-    select_idx = source.find(".from('local_jobs')")
-    assert_true(select_idx != -1, "fetchJobsData.ts must still have exactly one public local_jobs query to check")
-    # 그 쿼리 체인 바로 다음에 active=true 필터가 있어야 한다 — 이 필터가
-    # 다른 곳으로 옮겨지거나 삭제되면 이 테스트가 실패해야 한다. 창 크기는
-    # 600자(2026-09-24 실측: .select() 컬럼 목록이 길어 .eq('active', true)가
-    # .from() 뒤 457자 지점에 있음 — 이전 400자 창은 이 실제 쿼리 형태에도
-    # 못 미쳤던 stale 값이었다).
-    # 글자 수 창 대신 그 쿼리의 메서드 사슬(.from 다음에 '.'으로 시작하는 줄들)을 본다 — select 칸 목록이 늘 때마다
-    # 고정 창(400→600자)이 다시 모자라 거짓 실패하던 것을 없앤다(2026-11-26, 칸 목록이 600자를 넘음).
-    lines = source[select_idx:].splitlines()
-    chain = [lines[0]]
-    for line in lines[1:]:
-        if not line.strip().startswith("."):
-            break
-        chain.append(line)
-    window = "\n".join(chain)
-    assert_true(
-        ".eq('active', true)" in window,
-        "the public local_jobs query in fetchJobsData.ts (shared by Home/search/map via useJobs()) must filter .eq('active', true) — "
-        "if this assertion fails, a verify-write (or any inactive) job could leak into the public UI",
-    )
-
-
 def test_write_guard_blocks_unconfirmed_writes() -> None:
     # 회귀 테스트 — 2026-09-04, --dry-run-urls를 검증하다가 --process-url을
     # 실수로 호출해 운영 DB에 공고 1건이 실제로 저장된 사고(id=4370, 사용자
-    # 승인 후 롤백 완료)의 재발 방지. 저장 함수(upsert_job_record/
-    # _replace_job_work_locations)는 enable_writes() 컨텍스트 밖에서 호출되면
+    # 승인 후 롤백 완료)의 재발 방지. 저장 함수(upsert_job_record)는 enable_writes() 컨텍스트 밖에서 호출되면
     # 반드시 예외로 실패해야 한다 — 조용히 저장되면 안 된다.
     assert_false(crawl_topcv._WRITE_ENABLED, "쓰기 플래그는 기본적으로 꺼져 있어야 한다")
 
@@ -2247,12 +2033,6 @@ def test_write_guard_blocks_unconfirmed_writes() -> None:
     try:
         crawl_topcv.upsert_job_record(failed_job, {}, {})
         raise AssertionError("upsert_job_record가 enable_writes() 밖에서 예외 없이 실행됨")
-    except crawl_topcv.WriteNotEnabledError:
-        pass
-
-    try:
-        crawl_topcv._replace_job_work_locations(1, [])
-        raise AssertionError("_replace_job_work_locations가 enable_writes() 밖에서 예외 없이 실행됨")
     except crawl_topcv.WriteNotEnabledError:
         pass
 
@@ -2334,12 +2114,6 @@ def main() -> int:
         test_resolve_work_locations_geocodes_single_candidate_unstripped,
         test_work_location_rpc_rows_includes_matched_recruitment_regions,
         test_compute_job_recruitment_regions_survives_zero_work_location_rows,
-        test_verify_write_no_contact_job_is_held_not_inserted,
-        test_verify_write_rejects_existing_match_without_writing,
-        test_reprocess_jobs_has_no_verify_write_parameter,
-        test_normal_crawl_path_never_references_verify_write,
-        test_process_urls_verify_write_generates_manifest_with_created_ids,
-        test_verify_write_created_jobs_excluded_from_public_home_search_map_query,
         test_write_guard_blocks_unconfirmed_writes,
     ]
     for test in tests:

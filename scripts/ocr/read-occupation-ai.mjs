@@ -1,4 +1,4 @@
-// 직업분류 AI 읽기(Lee 2026-12-09 "신규 직업분류는 AI가 직무명과 실제 업무를 읽고 판단한다") — 등록 입구(crawler/ingest_gateway.py ai_occupation)가
+// 직업분류 AI 읽기(Lee 2026-12-09 "신규 직업분류는 AI가 직무명과 실제 업무를 읽고 판단한다") — 받는 곳(api/intake — src/lib/intakeEngine.ts)이
 // 위치 확인 뒤, 코드가 아직 없는 새 공고에만 부른다. 회사 이름 AI 읽기(read-company-ai.mjs)와 같은 틀: 공용 호출(ai-ask.mjs)·답이 원문 글자 그대로 있어야 인정.
 // 키워드 규칙은 쓰지 않는다(AI 판단을 규칙이 바꾸지 않음). 시스템 검증은 둘뿐: ① occupation_master(공식 목록)에 있는 코드 ② 근거 구절이 원문에 실제로 있음
 // (DB 공개 게이트 job_occupation_publish_reason과 같은 기준). 업무와 코드의 뜻이 맞는지는 시험·실제 공고 사례로 본다(별도 의미 검증 AI 없음).

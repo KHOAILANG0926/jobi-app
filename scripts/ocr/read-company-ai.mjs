@@ -34,7 +34,7 @@ export async function readCompanyByAi({ text }, ask = (p) => askJSON(p, { maxTok
 
 // 실제 근무지 이름 AI 읽기(Lee 2026-12-09 "소개소와 실제 근무지 구분"): 소개소·위탁 모집 글은 고용주(소개소)와 일하는 곳(브랜드·매장·공장)이 다르다. 고용주 이름은 위 읽기 그대로 두고
 // (원문 회사 이름·소개소 표시는 바꾸지 않는다), 같은 모듈·같은 호출·같은 원문 대조(checkAiCompany)로 '일하는 곳의 이름'만 더 읽어 지도 검색어(companyPlaceSearch)에 쓴다.
-// 위치를 못 찾았을 때 원문을 한 번 다시 판독하는 단계(ingest_gateway.reread_once)에서만 부른다 — 모든 공고에 AI를 더 부르지 않는다.
+// 위치를 못 찾았을 때 원문을 한 번 다시 판독하는 단계(받는 곳 intakeEngine)에서만 부른다 — 모든 공고에 AI를 더 부르지 않는다.
 export const WORKPLACE_PROMPT = (text) => `From the Vietnamese job post below, copy the name of the shop, store, restaurant, brand or factory where the hired person will actually work, exactly as it is written in the text.
 Answer only if that place is different from the employer that posts the ad (for example an agency recruiting staff for a store or a brand).
 Rules:

@@ -212,7 +212,7 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
       async artifactSetMeta(kind, name, meta) { store.get(`${kind}/${name}`)!.meta = structuredClone(meta) },
       async artifactsDue() { return [] },
       async artifactClaim() { return false },
-      async ingest(p) { d.sent.push(p); return ++next }, async existingRows() { return [] }, async existingRow() { return null } }
+      async ingest(p) { d.sent.push(p); return ++next }, async existingRows() { return [] }, async existingRow() { return null }, async hide() {} }
     return d
   }
   const input = post({ work_locations: undefined, location: 'Bắc Ninh' })

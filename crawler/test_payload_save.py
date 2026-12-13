@@ -12,12 +12,11 @@ from test_sites_extract import PAGE
 # sites_extract 공고 1건 → 등록 입구 값(source_url 포함) → 공통 단계
 rec = x.html_record(17, "CareerLink", "https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/3700001", PAGE)
 payload = mp.to_ingest_job({k: v for k, v in rec.items() if not k.startswith("_")})
-job, problems = ps.prepare(payload, hidden=True)
+job, problems = ps.prepare(payload)
 assert problems == [], problems
-assert job["admin_hidden"] is True and job["active"] is True and job["origin"] == "crawler", job
-assert job["category"] and "occupation_code" not in job, job  # 직업코드는 입구가 AI로(ingest_gateway.ai_occupation) — 준비 단계는 키워드로 정하지 않는다
+assert job["admin_hidden"] is False and job["active"] is True and job["origin"] == "crawler", job
+assert job["category"] and "occupation_code" not in job, job  # 직업코드는 받는 곳이 AI로 — 준비 단계는 키워드로 정하지 않는다
 assert job["source_url"].startswith("https://") and job["application_deadline"] == "2026-12-31" and job["employment_type"] == "full_time"
-assert ps.prepare(payload)[0]["admin_hidden"] is False
 
 # 연락처 없음(Lee 2026-12-05 핵심 정보 먼저): 분류·정책 판정 없이 no_contact 하나 — 저장 실행은 등록 없이 보류함(review)에 원문 보관(영구 제외 아님)
 nc_job, nc_problems = ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy", "source_text": "Đứng máy"})
@@ -28,11 +27,18 @@ assert "source_url 없음" in ps.prepare({**payload, "source_url": None})[1]
 loan = {**payload, "title": "Nhân viên tư vấn vay tiêu dùng", "description": "Tư vấn khoản vay tín chấp, thu hồi nợ", "company": "Công ty Tài chính Mẫu"}
 assert any(p.startswith("posting policy skip") for p in ps.prepare(loan)[1]), ps.prepare(loan)[1]
 
-# 확인 모드(--confirm-write 없음)는 열쇠 없이 끝나고 저장하지 않음
+# 이 모듈은 저장하지 않는다(#1503 8단계 — 새 공고는 받는 곳 한 곳): 확인만 하고, 저장 인자(--confirm-write·--hidden)는 없다
 with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
     json.dump(payload, f, ensure_ascii=False)
 assert ps.main([f.name]) == 0
-assert ps.main([f.name, "--confirm-write"]) == 1  # 열쇠 없음
+for gone in (["--confirm-write"], ["--hidden"]):
+    try:
+        with __import__("contextlib").redirect_stderr(__import__("io").StringIO()):
+            ps.main([f.name, *gone])
+        raise AssertionError(f"없앤 저장 인자를 받음: {gone}")
+    except SystemExit:
+        pass
+assert not hasattr(ps, "save_batch") and not hasattr(ps, "existing"), "옛 저장 함수가 남아 있음"
 with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as g:
     json.dump([payload], g)
 assert ps.main([g.name]) == 1  # 1건(객체)만
@@ -49,34 +55,26 @@ saved = json.loads(out.read_text(encoding="utf-8"))
 assert saved["source_url"].endswith("/3700001") and "careerlink.vn/tim-viec-lam" not in buf.getvalue().split("== payload")[1], buf.getvalue()
 print("payload_save: common steps, no-save conditions, artifact file passed")
 
-# 여러 건(sites_extract 추출 결과): ingest → 입구, hold_review → 보류함 review, 한 건 실패는 그 건만
+# 여러 건(sites_extract 추출 결과) 확인: 준비 결과만 출력하고 아무것도 저장·보관하지 않는다(등록 입구·보류함·원본 보관 0번)
 import ingest_gateway as ig
-calls = {"ingest": [], "hold": [], "archive": []}
-ig.ingest_job = lambda c, j: calls["ingest"].append(j) or 101
-ig.hold_job = lambda c, j, r, st: calls["hold"].append((j["title"], r, st))
-_real_archive = ig.archive_source
-ig.archive_source = lambda c, j, ev: calls["archive"].append((j["title"], ev.get("outcome"), ev.get("job_id"))) or "n"
+calls = []
+_real_archive, _real_hold, _real_ingest = ig.archive_source, ig.hold_job, ig.ingest_job
+ig.ingest_job = ig.hold_job = ig.archive_source = lambda *a, **k: calls.append(a)
 items = [{"route": "ingest", "reason": "", "job": payload},
          {"route": "hold_review", "reason": "no_contact", "job": {**payload, "title": "Không số", "employer_phone": None}},
          {"route": "ingest", "reason": "", "job": {**payload, "employer_phone": None, "description": "x", "source_text": "x"}}]
-assert ps.save_batch(items, confirm=False, hidden=True) == 0 and calls == {"ingest": [], "hold": [], "archive": []}  # 확인만(보관도 없음)
-assert ps.save_batch(items, confirm=True, hidden=True, client=object()) == 0
-assert len(calls["ingest"]) == 1 and calls["ingest"][0]["admin_hidden"] is True, calls
-# 1차 판정이 ingest여도 연락처가 없으면 등록 입구로 보내지 않고 보류함(review, no_contact) — 핵심 정보 사전 검사(Lee 2026-12-05)
-assert calls["hold"] == [("Không số", "no_contact", ig.REVIEW_STATUS), (payload["title"], "no_contact", ig.REVIEW_STATUS)], calls
-# 등록·보류 모두 원본 보관 + 처리 이력(Lee 2026-12-05)
-assert [c[1] for c in calls["archive"]] == ["ingested", "held", "held"] and calls["archive"][0][2] == 101, calls["archive"]
-ig.ingest_job = lambda c, j: (_ for _ in ()).throw(RuntimeError("location_precheck_failed: not_found"))
-assert ps.save_batch(items[:1], confirm=True, hidden=False, client=object()) == 3  # 입구 거부는 실패로 셈(보류함 보관은 입구가 함)
-assert ps.save_batch([items[0]] * 21, confirm=False, hidden=True) == 1  # 하루 상한 20건 넘게 한 번에 저장 안 함
-assert calls["archive"][-1][1] == "ingest_rejected", calls["archive"]  # 입구 거부도 이력에 남음
-ig.archive_source = lambda c, j, ev: (_ for _ in ()).throw(ig.SourceStoreError("source_store_failed"))
-ig.ingest_job = lambda c, j: 102
-assert ps.save_batch(items[:1], confirm=True, hidden=False, client=object()) == 3  # 원본 보관 실패는 실행 실패(숨기지 않음)
+buf0 = io.StringIO()
+with contextlib.redirect_stdout(buf0):
+    assert ps.check_batch(items) == 0
+assert calls == [] and buf0.getvalue().count("준비:") == 2 and "보류(1차 판정 hold_review: no_contact)" in buf0.getvalue() and "넘기지 않음 — no_contact" in buf0.getvalue(), buf0.getvalue()
+with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fb_:
+    json.dump({"items": items}, fb_, ensure_ascii=False)
+with contextlib.redirect_stdout(io.StringIO()):
+    assert ps.main([fb_.name]) == 0 and calls == []
+ig.archive_source, ig.hold_job, ig.ingest_job = _real_archive, _real_hold, _real_ingest
 
 # 원본 보관 자체(가짜 표): 처음은 원문 그대로 한 줄, 다시 오면 payload는 그대로 두고 이력만 더함, 글자가 바뀌면 바뀐 글자를 이력에 남김.
 # 보류함과 다른 종류(crawl-source)라 재확인 대기열이 읽지 않음. 같은 원문의 다른 지점은 다른 줄.
-ig.archive_source = _real_archive
 class _Q:
     def __init__(self, db, op=None, row=None):
         self.db, self.op, self.row, self.f = db, op, row, {}

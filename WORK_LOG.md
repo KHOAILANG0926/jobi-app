@@ -1,3 +1,9 @@
+## 2026-12-12 — 크롤링 재구축 8단계: 받는 곳으로 대체된 파이썬 등록·저장 경로 삭제 (Claude)
+- 요청(대표 12-12 "다음 작업은 8단계 기존 경로 제거 … 대체된 파이썬 등록·저장·보충 코드와 워크플로를 정리·삭제").
+- 변경: 옛 입구의 새 공고 판정·등록, TopCV 검증 저장·단건 일반 등록, 묶음 저장, Facebook 옛 저장, 워크플로 잡 2개(`crawl.yml verify-save`·`crawl-chotot-probe.yml save`), `read-poster.mjs` 삭제. 새 공고는 받는 곳만 처리(열쇠 없으면 저장 안 함). 기존 공고 고치기·보류함·판단 보류 다시 판정·관리자 재처리는 유지, 종결 줄 숨김 복구는 받는 곳으로 이관.
+- 수정 파일: `crawler/ingest_gateway.py`·`crawl_topcv.py`·`crawl_facebook.py`·`payload_save.py`와 시험 6개, `api/_lib/intake-store.ts`·`intake-runtime.mjs`, `.github/workflows/crawl.yml`·`crawl-chotot-probe.yml`, `policy/repository-policies.json`, `CLAUDE.md`·`.claude/RULES_CORE.md`(옛 입구를 가리키던 문장만), 의존 관계 문서.
+- 검증: 수집기 시험·`npm test`·tsc·빌드(결과는 PR 본문). 실제 크롤링·3분 공개 검증은 마지막 단계(자동 크롤링 꺼진 그대로).
+- 남은 문제: 보호 목록에 든 `hold-precheck-probe.yml`·`ops-insert-job.yml` 삭제는 대표 결정, 8-3·8-4(DB 트리거·공개 쓰기 경로 통합)는 STRICT.
 ## 2026-12-12 — 크롤링 재구축: 보류 재확인·공개 조회 시각·집계·나머지 수집원 전환 (Claude)
 - 요청(대표 12-12 "기존 #1503 체크리스트 전체를 작업 범위로 확정 … 다음 단계로 자동 진행", "3분 프로세스 완성과 기존 경로 제거에 집중").
 - 변경: 받는 곳이 글을 받을 때마다 보류 줄 하나를 다시 확인(#1526) · 공개 직후 비로그인 공개 조회로 `listed_at` 기록(#1528) · 저녁 8시 보고에 처리 집계(#1527, `scripts/ci/intake-flow-report.mjs`) · 스위치에 `crawler_chotot`·`crawler_topcv`·`crawler_other` 추가(이 PR).
@@ -49,8 +55,3 @@
 - 변경: 스위치 파일 `policy/intake-sources.json`(`intake_channels`, 지금은 빈 목록 — 운영 동작 변화 없음). 받는 곳 `api/intake.js`는 전환한 수집원의 글만 저장 처리(그 밖은 409 `source_not_switched`, 저장 없는 시험 실행은 그대로), 옛 등록 입구 `crawler/ingest_gateway.py ingest_job`은 전환한 수집원의 새 공고를 처리하지 않음(`SwitchedToIntake`, DB 호출 0번·규칙 거부로 세지 않음). 경로 이름은 양쪽 기존 `channel_for`/`channelFor`.
 - 검증: `api/_intake.test.ts`(전환 전 409·전환 뒤 처리·스위치 못 읽으면 거부·시험 실행 허용·파일 그대로), `crawler/test_ingest_gateway.py run_intake_switch`, npm test 186개·tsc·build.
 - 남은 문제: 대표 Approve(`api/` 함수). 옛 입구의 보류함 다시 확인(`retry_held`)과 기존 공고 고치기는 스위치와 무관하게 그대로 — 전환 전에 옛 입구가 보류해 둔 줄을 누가 이어받을지는 7-2에서 정리. 수집기가 받는 곳으로 보내는 부분은 7-2.
-## 2026-12-11 — 크롤링 재구축 6단계: 웹 공고 캐시 30초·앱 공고 목록 60초 다시 받기 (Claude)
-- 요청(#1503 6-1·6-2, 대표 12-11 결정 "앱 60초 재조회·실시간 안 씀, 웹 캐시 30초"): 작업 큐가 올린 Draft #1510이 master와 충돌(CHATGPT_HANDOFF.md)해 같은 코드 변경을 이 브랜치로 가져와 검증.
-- 변경: 웹 공고 화면 캐시 `ssrCacheControl` s-maxage 120→15·stale-while-revalidate 600→15(최대 30초, 404 no-store 그대로). 앱 `AppProviders`가 `JobsProvider autoRefresh`를 켬 — 화면이 보이는 동안 60초마다, 숨겼다 돌아오면 60초 넘었을 때 바로 조용히 다시 받기(`src/lib/jobsRefresh.ts`, 실패하면 보이던 목록 유지). 웹 화면은 켜지 않음.
-- 검증: npm test 186개·tsc·build, 실제 브라우저 70초 관찰(앱은 60초에 목록 재요청, 웹은 재요청 없음).
-- 남은 문제: 앱 화면 파일 변경이라 대표 Preview 확인·Approve. 다시 받기는 새 공고만이 아니라 목록 전체(내려간 공고가 목록에서 빠지는 것도 같이 반영) — 부하는 열린 앱 수 × 분당 1회. #1510은 같은 변경이라 이 PR 병합 뒤 닫을 대상.

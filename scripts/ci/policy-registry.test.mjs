@@ -26,7 +26,7 @@ assert.ok(policyNotice(aff).includes('P-HOLD-LIFECYCLE') && policyNotice([]) ===
 // 정책 위반 차단: 판정 코드만 고치면 막고, 시험을 함께 바꾸면 통과, 관계없는 PR·일반 크롤링 변경은 영향 없음
 assert.ok(policyTestProblems(reg, ['crawler/ingest_gateway.py']).length >= 1, 'guarded 코드만 변경하면 차단')
 assert.deepEqual(policyTestProblems(reg, ['crawler/ingest_gateway.py', 'crawler/test_ingest_gateway.py']), [], '회귀 시험을 함께 바꾸면 통과')
-assert.deepEqual(policyTestProblems(reg, ['README.md', 'docs/plans/x.md', '.github/workflows/crawl.yml', 'crawler/crawl_topcv.py', 'crawler/crawl_facebook.py', 'crawler/hold_precheck_probe.py', 'src/app/Home.tsx']), [], '정상 개발·일반 크롤링·정기 수집 변경은 막지 않는다')
+assert.deepEqual(policyTestProblems(reg, ['README.md', 'docs/plans/x.md', '.github/workflows/crawl.yml', 'crawler/crawl_topcv.py', 'crawler/crawl_facebook.py', 'crawler/seen_state.py', 'src/app/Home.tsx']), [], '정상 개발·일반 크롤링·정기 수집 변경은 막지 않는다')
 assert.ok(policyTestProblems(reg, ['src/lib/companyPlaceSearch.ts']).some((e) => e.includes('P-LOC-PRIORITY')), '위치 판정 변경은 위치 시험 필요')
 assert.deepEqual(policyTestProblems(reg, ['crawler/job_quality.py', 'crawler/test_address_pipeline_integration.py']), [], 'crawler/test_* 패턴: 크롤러 시험을 함께 바꾸면 통과')
 
