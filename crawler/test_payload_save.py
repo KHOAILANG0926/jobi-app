@@ -147,17 +147,6 @@ st = Path(tempfile.mkdtemp()) / "seen.tsv"
 os.environ["CRAWL_SEEN_FILE"] = str(st)
 x.remember(["https://a/1", "https://a/2"])
 assert x.fresh(["https://a/1", "https://a/3"]) == ["https://a/3"] and "https://a/2" in seen_state.load_seen_hrefs(str(st))
-# 상세를 실제로 연 공고만 '본 공고'로 — 목록에서 고른 뒤 열기 전에 멈춘 공고는 다음 실행에서 다시(Muaban 로그인 없는 읽기)
-import muaban_probe as _mb
-_orig = (_mb.get, _mb.detail_links, _mb.is_blocked, x.time.sleep)
-_mb.get = lambda url: (200, "LIST" if url == _mb.LIST_URL else ("BLOCK" if url.endswith("/m2") else "D"))
-_mb.detail_links = lambda page: ["https://m/m1", "https://m/m2", "https://m/m3"]
-_mb.is_blocked = lambda status, text: text == "BLOCK"
-x.time.sleep = lambda s: None
-x.run_muaban(10)
-_seen = seen_state.load_seen_hrefs(str(st))
-assert "https://m/m1" in _seen and "https://m/m2" in _seen and "https://m/m3" not in _seen, _seen
-_mb.get, _mb.detail_links, _mb.is_blocked, x.time.sleep = _orig
 del os.environ["CRAWL_SEEN_FILE"]
 assert x.fresh(["https://a/1"]) == ["https://a/1"]  # 읽기 시험(상태 파일 없음)은 그대로
 print("payload_save batch + seen_state passed")

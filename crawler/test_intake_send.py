@@ -67,6 +67,31 @@ def run():
         for f in os.listdir(spool):
             os.remove(os.path.join(spool, f))
 
+        # DB 연결이 있는 실행(GitHub 저장 단계 — 실행이 끝나면 파일이 사라짐): 닿지 못한 글은 서버 보류함(held)에 원문을 읽은 시각과 함께 —
+        # 받는 곳의 보류함 다시 확인(retryHeld)이 이어받는다. 실행기 파일에 쌓지 않는다.
+        rows = []
+
+        class _T:
+            def upsert(self, row, **_k): rows.append(row); return self
+            def execute(self): return None
+
+        class _DB:
+            def table(self, name): assert name == "research_artifacts"; return _T()
+        kept = s.send(JOB, read_at="2026-12-11T02:00:00+00:00", post=lambda b: (0, {}), client=_DB())
+        assert kept == {"kind": s.KEPT, "status": "unreachable"} and os.listdir(spool) == [], kept
+        row = rows[0]
+        assert row["kind"] == "location-hold" and row["meta"]["status"] == "held" and row["meta"]["reason"] == s.UNDELIVERED, row["meta"]
+        assert row["meta"]["read_at"] == "2026-12-11T02:00:00+00:00" and row["payload"]["source"] == "muaban" and "_site_contacts" not in row["payload"], row
+        os.environ.pop("INTAKE_RECEIVE_KEY")
+        assert s.send(JOB, post=lambda b: (200, {}), client=_DB())["kind"] == s.KEPT and len(rows) == 2, "열쇠 없는 GitHub 실행도 서버 보류함으로"
+        os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
+
+        class _Down:
+            def table(self, name): raise RuntimeError("db down")
+        assert s.send(JOB, post=lambda b: (0, {}), client=_Down())["kind"] == "retry" and len(os.listdir(spool)) == 1, "서버 보류함에 못 넣으면 쌓아 두고 retry(처리 완료 아님)"
+        for f in os.listdir(spool):
+            os.remove(os.path.join(spool, f))
+
     finally:
         os.environ.pop("INTAKE_SPOOL_DIR", None)
         os.environ.pop("INTAKE_RECEIVE_KEY", None)

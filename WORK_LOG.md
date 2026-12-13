@@ -1,3 +1,7 @@
+## 2026-12-13 — 독립 재검증 잔여 2개 결함 수정 (Claude)
+- 요청(대표 12-13 "6개 중 ①④만 남음 — ① 상세 접근 실패 공고의 이미 본 기록 ④ GitHub 실행 종료 시 재전송 대기 파일 소실 … 기존 서버 측 영속 보관·재전송 수단 재사용, 새 표·워크플로·재전송 체계 금지").
+- 변경: ① `sites_extract.py` Muaban·Chợ Tốt·Muaban 세션 — 원문을 실제로 읽은(200·차단 아님) 공고만 '본 공고'(seen_state)로, 차단·HTTP 오류는 다음 실행에 다시 ④ `intake_send.send(client=)` — DB 연결이 있는 저장 단계(Facebook 선택 저장·Vieclam24h 저장, GitHub 실행)는 닿지 못한 글을 기존 서버 보류함(location-hold, held, 사유 intake_undelivered)에 원문 읽은 시각(meta.read_at)과 함께 넣고, 받는 곳의 기존 보류함 다시 확인(`retryHeld`)이 그 시각을 그대로 써서 이어받는다. DB 연결 없는 VPS 실행은 기존 상태 폴더 쌓아 두기 그대로.
+- 검증: 크롤러 시험 전부(DOM 시험은 브라우저 없음으로 제외)·`npm test` 185/185·tsc. ①·④ 새 시험은 수정 전 코드에서 실패 확인.
 ## 2026-12-13 — Codex 독립 검증 6개 결함 수정 (Claude)
 - 요청(대표 12-13 "Codex 독립 검증에서 발견된 6개 항목만 실제 코드와 대조하여 수정 … 새 그물망·검사·규정 추가 금지, 실제 크롤링 보류").
 - 변경: ① 사이트 수집기(Muaban·Chợ Tốt·Muaban 세션)가 상세를 열기 전에 고른 주소 전부를 '본 공고'로 기록하던 것을 실제로 연 주소만 기록(`sites_extract.py`) ② Facebook 저장 단계의 기존 공고 전체 조회·중복 거름·필수 조건 재검사를 지움 — 판정은 읽을 때(judge_parsed_job), 같은 공고·기존 공고 보완은 받는 곳(`crawl_facebook.py`) ③ 받는 곳에 보내는 시각을 원문을 읽은 시각으로(Facebook·Vieclam24h 상세 결과 `read_at`·사이트 수집기) ④ 받기 전용 열쇠가 없으면 보내지 않고 쌓아 두는 기존 재전송 경로로(`intake_send.py` — 열쇠 생기면 다음 실행 첫머리에 보냄) ⑤ Facebook이 받는 곳 등록 결과(job_ids)를 저장 결과로 돌려줌(0건 표시 해소) ⑥ 사이트 수집기 `report`가 `route_job`을 두 번 부르던 것을 한 번으로.
@@ -48,9 +52,3 @@
 - 변경: 행정구역만 적힌 주소(`addressReader.areaOnly`)는 사업장 위치 기억을 묻지 않고 기존 지도 검색 순서로(`src/lib/autoLocationResolver.ts` ⓪). CLAUDE.md·RULES_CORE 해당 줄.
 - 검증: `siteMemory.test.ts`(6번 #7667 사례·공단 주소는 그대로 기억 사용)·`autoLocationResolver.test.ts`·`locationPrecheck.test.ts`·`api/auto-location-runtime.test.ts`·`addressReader.test.ts`.
 - 남은 문제: 이 수정만으로 #7667 결과가 바뀌지는 않을 수 있음(기억을 건너뛰어도 저장된 Goong 결과가 같은 매장 1곳 → 채택). 체인 매장 규정은 대표 결정 대기. DB 함수 `location_site_memory` 자체는 그대로(호출부에서 거름). Facebook 미리 보기는 로그인 만료(12-08)로 불가 — 대표 캡처 대기.
-## 2026-12-12 — Muaban 1차 5건 실증 실행과 수집 요약 보완 (Claude)
-- 요청(대표 12-12 "그래, 시작해보자" — Muaban 1차 5건 실행 승인): `crawl-chotot-probe.yml` `source=sites` `urls="extract seen 3 budget=5"` 실행 48899986615.
-- 결과: 로그인 세션 유효(5건 모두 업체 연락처 확보), 5건 모두 받는 곳이 처리 끝(받지 않음 0·못 보냄 0), 옛 저장 잡은 돌지 않음(save·archive skipped). 공개 화면에서 확인한 새 공개 공고 1건(sb-7667). 나머지 4건의 판정(보류·제외·비공개 등록)은 로그에 건별 결과가 없어 확인 못 함(운영 DB 직접 조회 금지).
-- 변경: 수집 요약에 건별 받는 곳 판정 종류·걸린 초를 남김(`sites_extract` `HANDED_DETAIL`, 원문·번호 없음) — 다음 실행부터 건별 결과와 3분 기준을 로그로 판정.
-- 검증: `test_sites_extract.py`·`test_intake_send.py`.
-- 남은 문제: 1차의 건별 판정·3분 기준은 미확인. 2차 20건은 이 보완 병합 뒤 대표 승인으로.
