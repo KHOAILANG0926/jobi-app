@@ -1,3 +1,7 @@
+## 2026-12-13 — 닿지 못한 원문 보류함 충돌 결함 수정 (Claude)
+- 요청(대표 12-13 "④ 충돌 처리 결함 1건 — hold_job ignore_duplicates로 새 원문이 버려지고 send가 KEPT를 돌려줌 … 기존 줄 상태·일정·관리자 결과는 덮지 않음, 기존 보류함·retryHeld 재사용").
+- 변경: `ingest_gateway.hold_job(undelivered=True)` — 닿지 못한 글은 같은 공고 줄 열쇠+읽은 시각+원문 지문으로 만든 자기 줄(`_undelivered_name`)에 넣어 기존 줄과 겹치지 않게 하고, 넣은 뒤 그 줄에 이 원문이 있는지 다시 읽어 확인(못 하면 HoldStoreError → `send`는 kept가 아니라 retry). `intake_send.send`가 이 모드로 부름.
+- 검증: 충돌 시험(기존 registered 줄 그대로·새 원문 held 줄 보존·같은 읽기는 한 줄·보존 미확인이면 retry)·`retryHeld`가 새 줄을 이어받고 기존 줄 불변(TS)·크롤러 시험 전부·`npm test` 185/185. 새 파이썬 시험은 수정 전 코드에서 실패 확인.
 ## 2026-12-13 — 독립 재검증 잔여 2개 결함 수정 (Claude)
 - 요청(대표 12-13 "6개 중 ①④만 남음 — ① 상세 접근 실패 공고의 이미 본 기록 ④ GitHub 실행 종료 시 재전송 대기 파일 소실 … 기존 서버 측 영속 보관·재전송 수단 재사용, 새 표·워크플로·재전송 체계 금지").
 - 변경: ① `sites_extract.py` Muaban·Chợ Tốt·Muaban 세션 — 원문을 실제로 읽은(200·차단 아님) 공고만 '본 공고'(seen_state)로, 차단·HTTP 오류는 다음 실행에 다시 ④ `intake_send.send(client=)` — DB 연결이 있는 저장 단계(Facebook 선택 저장·Vieclam24h 저장, GitHub 실행)는 닿지 못한 글을 기존 서버 보류함(location-hold, held, 사유 intake_undelivered)에 원문 읽은 시각(meta.read_at)과 함께 넣고, 받는 곳의 기존 보류함 다시 확인(`retryHeld`)이 그 시각을 그대로 써서 이어받는다. DB 연결 없는 VPS 실행은 기존 상태 폴더 쌓아 두기 그대로.
@@ -46,9 +50,3 @@
 - 변경: 공고 파일 2개, `scripts/ops/ingest-sql.mjs`가 `branch_location`(그 파일의 location과 같은 글자만)을 입구로 넘김 — 없으면 같은 원문의 두 번째 지점이 중복으로 막힘(입구 해시 = 번호·회사·원문[+지점]).
 - 검증: `scripts/ops/photo-process.test.mjs`(지점 칸 통과·다른 칸은 거절 그대로), 변환 출력 확인. 실제 DB 등록은 병합 뒤.
 - 남은 문제: 사진 처리 미완료(첨부 그림을 파일로 받지 못함, 공식 로고 검색 실패). 글이 10월 것이라 모집이 끝났을 수 있음(마감일 원문 미기재). 원문 글 주소 없음(source_url 미기재). 첫 등록 실행 48953619227은 입구 R3(출처 주소·사진·대표 확인 기록 모두 없음)로 거절 → 두 파일에 출처 기록 `Lee 확인(원문 Facebook, 작성자 …)` 추가(대표가 채팅으로 직접 준 글, CLAUDE.md 「Lee 제공 공고」 R3). 봇 병합은 `ops-insert-job`의 push 자동 실행을 일으키지 않아(GITHUB_TOKEN 병합) 수동 실행이 필요했다.
-## 2026-12-12 — 1차 5건 원문 대조와 사업장 위치 기억 보완 (Claude)
-- 요청(대표 12-12 "5건 전체의 원문과 시스템 처리 결과를 대조해라", "개선 방안을 찾아줘", "페북 크롤링 기준으로 진행하자"): Muaban 1차 5건의 정상 제외/시스템 오류 구분과 개선.
-- 확인: 읽기 전용 조회 3개(#1518·#1519·#1520, 실행 48928681542·48935910421·48937598746). 정보 부족 정상 제외 3건(회사 이름 없음 1·마을 단위 주소뿐 2), 장애 보류 1건(71435723, 원인 기록 없음), 공개 1건(#7667 — 위치만 문제: 지도 검색 0번, #7513 좌표 재사용).
-- 변경: 행정구역만 적힌 주소(`addressReader.areaOnly`)는 사업장 위치 기억을 묻지 않고 기존 지도 검색 순서로(`src/lib/autoLocationResolver.ts` ⓪). CLAUDE.md·RULES_CORE 해당 줄.
-- 검증: `siteMemory.test.ts`(6번 #7667 사례·공단 주소는 그대로 기억 사용)·`autoLocationResolver.test.ts`·`locationPrecheck.test.ts`·`api/auto-location-runtime.test.ts`·`addressReader.test.ts`.
-- 남은 문제: 이 수정만으로 #7667 결과가 바뀌지는 않을 수 있음(기억을 건너뛰어도 저장된 Goong 결과가 같은 매장 1곳 → 채택). 체인 매장 규정은 대표 결정 대기. DB 함수 `location_site_memory` 자체는 그대로(호출부에서 거름). Facebook 미리 보기는 로그인 만료(12-08)로 불가 — 대표 캡처 대기.

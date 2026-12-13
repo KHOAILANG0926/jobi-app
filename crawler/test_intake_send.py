@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import types
 import os
 import stat
 import sys
@@ -69,22 +70,55 @@ def run():
 
         # DB 연결이 있는 실행(GitHub 저장 단계 — 실행이 끝나면 파일이 사라짐): 닿지 못한 글은 서버 보류함(held)에 원문을 읽은 시각과 함께 —
         # 받는 곳의 보류함 다시 확인(retryHeld)이 이어받는다. 실행기 파일에 쌓지 않는다.
-        rows = []
+        store: dict = {}  # (kind, name) → 줄 — 가짜 비공개 보류함(on_conflict 무시 = 기존 줄 그대로)
 
         class _T:
-            def upsert(self, row, **_k): rows.append(row); return self
-            def execute(self): return None
+            def __init__(self, keep=True): self.keep, self.f, self.row = keep, {}, None
+            def upsert(self, row, **k):
+                assert k.get("ignore_duplicates") is True  # 기존 줄을 덮어쓰지 않는다
+                self.row = row; return self
+            def select(self, *_a): return self
+            def eq(self, key, val): self.f[key] = val; return self
+            def limit(self, *_a): return self
+            def execute(self):
+                if self.row is not None:
+                    if self.keep:
+                        store.setdefault((self.row["kind"], self.row["name"]), self.row)
+                    return None
+                got = store.get((self.f.get("kind"), self.f.get("name")))
+                return types.SimpleNamespace(data=[got] if got else [])
 
         class _DB:
-            def table(self, name): assert name == "research_artifacts"; return _T()
+            def __init__(self, keep=True): self.keep = keep
+            def table(self, name): assert name == "research_artifacts"; return _T(self.keep)
         kept = s.send(JOB, read_at="2026-12-11T02:00:00+00:00", post=lambda b: (0, {}), client=_DB())
         assert kept == {"kind": s.KEPT, "status": "unreachable"} and os.listdir(spool) == [], kept
-        row = rows[0]
+        row = list(store.values())[0]
         assert row["kind"] == "location-hold" and row["meta"]["status"] == "held" and row["meta"]["reason"] == s.UNDELIVERED, row["meta"]
         assert row["meta"]["read_at"] == "2026-12-11T02:00:00+00:00" and row["payload"]["source"] == "muaban" and "_site_contacts" not in row["payload"], row
         os.environ.pop("INTAKE_RECEIVE_KEY")
-        assert s.send(JOB, post=lambda b: (200, {}), client=_DB())["kind"] == s.KEPT and len(rows) == 2, "열쇠 없는 GitHub 실행도 서버 보류함으로"
+        assert s.send(JOB, read_at="2026-12-11T02:05:00+00:00", post=lambda b: (200, {}), client=_DB())["kind"] == s.KEPT and len(store) == 2, "열쇠 없는 GitHub 실행도 서버 보류함으로"
         os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
+
+        # 충돌: 같은 공고의 기존 보류 줄(이미 등록됨·관리자 처리 기록)이 있어도 새 원문은 자기 줄에 보존되고(다시 확인 대상 held), 기존 줄은 그대로
+        g = s.ingest_gateway
+        old = {"kind": "location-hold", "name": g._hold_name(JOB), "payload": {**JOB, "source_text": "cũ"},
+               "meta": {"status": "registered", "job_id": 5, "next_at": "2026-12-01T00:00:00+00:00", "admin": "kept"}}
+        store.clear(); store[("location-hold", old["name"])] = old
+        before = json.dumps(old, sort_keys=True)
+        new_text = {**JOB, "source_text": "Tuyển NV kho (mới)"}
+        assert s.send(new_text, read_at="2026-12-11T03:00:00+00:00", post=lambda b: (0, {}), client=_DB())["kind"] == s.KEPT
+        assert json.dumps(store[("location-hold", old["name"])], sort_keys=True) == before, "기존 줄의 상태·일정·관리자 처리 결과는 그대로"
+        fresh = [r for k, r in store.items() if k[1] != old["name"]]
+        assert len(fresh) == 1 and fresh[0]["payload"]["source_text"] == "Tuyển NV kho (mới)" and fresh[0]["meta"]["status"] == "held", fresh
+        # 같은 읽기의 같은 원문을 다시 넣으면 같은 줄(두 번 쌓지 않음)
+        s.send(new_text, read_at="2026-12-11T03:00:00+00:00", post=lambda b: (0, {}), client=_DB())
+        assert len(store) == 2
+        # 실제 보존을 확인하지 못하면(쓰기가 반영되지 않음) kept가 아니다 — 쌓아 두고 retry
+        out = s.send({**JOB, "source_text": "khác"}, read_at="2026-12-11T04:00:00+00:00", post=lambda b: (0, {}), client=_DB(keep=False))
+        assert out["kind"] == "retry" and len(os.listdir(spool)) == 1, out
+        for f in os.listdir(spool):
+            os.remove(os.path.join(spool, f))
 
         class _Down:
             def table(self, name): raise RuntimeError("db down")
