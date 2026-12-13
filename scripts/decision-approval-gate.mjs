@@ -1,7 +1,7 @@
 // 결정 0003 강제 보강(Lee 2026-10-28, 방법 A): 결정 문서(docs/decisions/)나 .github/CODEOWNERS를 바꾼 PR은
 // 현재 head 커밋에 대한 Lee 계정(KHOAILANG0926) 승인이 있어야 봇이 병합한다. 다른 PR은 영향 없음.
 // master 보호 설정이 승인 수 0이라 코드 소유자 승인이 실제로 막지 못한 문제(2026-10-28 #295)의 보완이다.
-// 승인 근거: 현재 head SHA에 대한 Lee 계정의 APPROVED 리뷰만(S3-2: 댓글 승인 폐지). 다른 SHA에 대한 승인은 무효(새 커밋이 오면 다시 승인).
+// 승인 근거: 현재 head SHA에 대한 Lee 계정의 APPROVED 리뷰만(S3-2: 댓글 승인 폐지). 다른 SHA에 대한 승인은 무효 — 단 승인 뒤 커밋이 승인 대상 파일을 건드리지 않았으면 유지(approvalCarries, 대표 2026-12-13).
 // PR 작성자는 작업 계정(viecganban-bot)이라 Lee가 리뷰할 수 있다. Lee 계정이 만든 예전 PR은 Lee가 자기 승인을 못 하므로 보류된다(닫힌 실패).
 import { OWNER_PATHS, DECISION_DIR, matchesOwnerPath } from './ci/protected-paths.mjs'
 import { isExceptionLine, exceptionCodeFile, isNameExceptionLine, engineBypassHits, engineOwnersFromDisk, movedEngineNames } from './ci/policy-registry.mjs'
@@ -307,6 +307,32 @@ export function leeApprovedAt(reviews = [], sha, author) {
   return !!last && last.state === 'APPROVED' && last.commit_id === sha
 }
 
+// 승인 유지(대표 2026-12-13 「승인 프로세스 정상화」② 불필요한 반복 승인 방지): 대표가 승인한 뒤 올라온 커밋이 '승인 대상이 된 파일'을
+// 하나도 건드리지 않았으면 그 승인을 지금 커밋에도 인정한다(승인 뒤 일반 기술 오류 수정은 재승인 없이 기존 자동 경로로). 판정 기준은 그대로다 —
+// 지금 커밋 전체를 같은 판정기로 본 '승인 대상 파일'(touched)과 '승인 커밋 뒤 바뀐 파일'(carry.changed, GitHub compare)이 겹치지 않을 때만 유지한다.
+// 닫힌 방향: 승인 커밋이 지금 커밋의 조상이 아님(강제 푸시 등)·바뀐 파일 목록을 다 못 받음·대상 파일 이름을 못 가림 → 유지하지 않는다(예전처럼 이 커밋 승인 필요).
+// 유지하지 않는 종류: 화면(승인된 틀·앱 디자인 — 대표가 그 커밋의 Preview를 본 승인), 운영 데이터 변경 SQL(실행 직전 head 커밋 승인 대조 그대로),
+// needs-lee 라벨, 정보 조회 실패. 마지막 결정이 변경 요청·승인 취소면 leeApprovedCommit이 없어 유지도 없다.
+export const CARRY_FILE_LIMIT = 300 // GitHub compare가 한 번에 주는 파일 수 상한 — 이만큼 받았으면 잘렸을 수 있어 유지하지 않는다
+export function leeApprovedCommit(reviews = [], author) {
+  if (!author || author === OWNER) return null
+  const decisive = reviews.filter((r) => r.user?.login === OWNER && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state))
+    .sort((x, y) => String(x.submitted_at ?? '').localeCompare(String(y.submitted_at ?? '')))
+  const last = decisive[decisive.length - 1]
+  return last && last.state === 'APPROVED' && /^[0-9a-f]{40}$/.test(String(last.commit_id ?? '')) ? last.commit_id : null
+}
+export function approvalCarries({ reviews = [], sha, author, carry, names = [], touched = [], excluded = false }) {
+  const approved = leeApprovedCommit(reviews, author)
+  if (!approved || !sha || approved === sha || excluded || !touched.length) return null
+  if (!carry || carry.sha !== approved || carry.status !== 'ahead' || !Array.isArray(carry.changed) || carry.changed.length >= CARRY_FILE_LIMIT) return null
+  const changed = new Set(carry.changed)
+  for (const t of touched) {
+    const path = names.includes(t) ? t : String(t).split(': ')[0]
+    if (!names.includes(path) || changed.has(path)) return null
+  }
+  return approved
+}
+
 // ⑨ 워크플로 실행 환경·시험 추가(Lee 2026-11-17 "도장 찍기식 대표 승인 문제"): .github/ 아래 파일은 경로만으로 검사·보호 장치(④)였다.
 //    그래서 실행 서버 판·Python 판 같은 실행 환경 수정, 시험 단계 추가도 매번 Lee 승인을 기다렸다(#876 crawl.yml runs-on·python-version).
 //    기존 워크플로 파일(status modified, 변경 내용 있음)의 바뀐 줄이 '모두' 아래 안전 줄이면 ④로 올리지 않는다(②③⑤⑦ 등 다른 판정은 그대로).
@@ -501,7 +527,7 @@ export function opsScopeText(writes = []) {
 // 정보 조회 실패 자동 재확인의 상한(Lee 2026-11-23): head 커밋이 이 분 수보다 오래됐는데도 조회가 안 되면 재확인을 멈추고 '판정 불가'로 사유를 기록해 대표 판단에 넘긴다(무한 재시도 금지).
 // 재확인 주기는 봇 6분 타이머·approval-checks 5분이라 60분이면 여러 번 다시 본 뒤다.
 export const RETRY_LIMIT_MINUTES = 60
-export function decisionApproval({ files, reviews, comments, sha, labels = [], framePaths = [], deps: depFiles = {}, author, body = '', repo = '', headAgeMinutes, engineOwners = null, checkerPaths }) {
+export function decisionApproval({ files, reviews, comments, sha, labels = [], framePaths = [], deps: depFiles = {}, author, body = '', repo = '', headAgeMinutes, engineOwners = null, checkerPaths, carry = null }) {
   const wfContents = depFiles?.workflows ?? {}
   // 이름이 바뀐 파일은 새 경로와 옛 경로(previous_filename) 둘 다 판정한다(검토 지적: 워크플로·검사 스크립트·CODEOWNERS·결정 문서·화면 틀 파일을 일반 경로로 옮겨 우회 불가)
   const names = [...new Set(files.flatMap((f) => [f.filename ?? f, f.previous_filename].filter(Boolean)))]
@@ -536,13 +562,15 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
   const manualTouched = [...decision, ...frame, ...appDesign, ...gate, ...strict, ...depReal, ...realContent, ...unknown, ...checkerChanged, ...policyChanged, ...opsWrites.map((w) => w.name)]
   const touched = [...manualTouched, ...lookup]
   if (!touched.length && !labeled) return { required: false, approved: true, touched, reasons: [], risk: 'normal' }
-  const ok = leeApprovedAt(reviews, sha, author)
+  const exact = leeApprovedAt(reviews, sha, author)
+  const carriedFrom = exact ? null : approvalCarries({ reviews, sha, author, carry, names, touched: manualTouched, excluded: labeled || lookup.length > 0 || frame.length > 0 || appDesign.length > 0 || opsWrites.length > 0 })
+  const ok = exact || !!carriedFrom
   if (!manualTouched.length && !labeled) {
     if (!ok && Number(headAgeMinutes) > RETRY_LIMIT_MINUTES) return { required: true, approved: false, touched, reasons: [`판정 불가(정보 조회 실패가 ${RETRY_LIMIT_MINUTES}분 재확인 뒤에도 계속됨)`], changed: names, leeApproved: false, risk: 'unknown' }
     return { required: true, approved: ok, retry: !ok, touched, reasons: ['정보 조회 실패(자동 재확인)'], changed: names, leeApproved: ok, risk: 'unknown' }
   }
   const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·우회 조건 추가·삭제)'] : []), ...(policyChanged.length ? ['판정 정책 변경(정책 데이터 값 추가·변경·삭제)'] : []), ...(secretWiden.length ? ['비밀키 접근 범위 확대(새 비밀키·다른 단계/잡·워크플로 단위)'] : []), ...(opsWrites.length ? ['운영 데이터 변경 SQL(승인 범위 아래 표시, 병합 즉시 자동 실행)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
-  return { required: true, approved: ok, touched, reasons, changed: names, opsWrites, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || checkerChanged.length || policyChanged.length || opsWrites.length || labeled ? 'high' : 'unknown' }
+  return { required: true, approved: ok, carriedFrom, reapprove: !ok && !!leeApprovedCommit(reviews, author), touched, reasons, changed: names, opsWrites, leeApproved: ok, risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || checkerChanged.length || policyChanged.length || opsWrites.length || labeled ? 'high' : 'unknown' }
 }
 
 export const REQUEST_MARKER = '<!-- decision-approval-request -->'
@@ -562,8 +590,8 @@ export function approvalLinks(repo, pr) {
   const url = `https://github.com/${repo}/pull/${pr}`
   return `\n@${repo.split('/')[0]} 직접 링크: ${url}/files (Review changes → Approve) · PR: ${url}`
 }
-export function requestText(sha, touched, reasons = ['결정 문서'], changed = [], links = '', opsWrites = []) {
-  return `${REQUEST_MARKER}\nLee 승인 필요: 이 PR은 ${reasons.join('·')} 대상입니다${touched.length ? `(${touched.slice(0, 20).map((f) => `\`${safeName(f)}\``).join(', ')}${touched.length > 20 ? ' 등' : ''})` : ''}. ` +
+export function requestText(sha, touched, reasons = ['결정 문서'], changed = [], links = '', opsWrites = [], reapprove = false) {
+  return `${REQUEST_MARKER}\n${reapprove ? '다시 승인 필요(앞선 승인 뒤 승인 대상 파일이 바뀌었거나 승인 유지 조건에 해당하지 않음)' : 'Lee 승인 필요'}: 이 PR은 ${reasons.join('·')} 대상입니다${touched.length ? `(${touched.slice(0, 20).map((f) => `\`${safeName(f)}\``).join(', ')}${touched.length > 20 ? ' 등' : ''})` : ''}. ` +
     `내용을 확인하고 승인하시면 병합됩니다. 승인 전에는 자동 병합하지 않습니다.\n` +
     `승인 방법: GitHub 앱에서 이 PR을 열고 이 커밋(${sha.slice(0, 7)})에 "Approve" 리뷰. 댓글 승인은 인정하지 않습니다.` +
     links + opsScopeText(opsWrites) + changedList(changed)
@@ -572,6 +600,12 @@ export function requestText(sha, touched, reasons = ['결정 문서'], changed =
 // CLI (trusted master checkout in bot-pr-automerge.yml): files.json reviews.json comments.json sha
 if (process.argv[1]?.endsWith('decision-approval-gate.mjs')) {
   const { readFileSync } = await import('node:fs')
+  // --approved-commit reviews.json 작성자 : 대표의 마지막 유효 승인 커밋(40자리)만 한 줄로 낸다(없으면 빈 줄) — 병합 실행기가 승인 유지용 compare를 받을 때 씀.
+  if (process.argv[2] === '--approved-commit') {
+    let c = null
+    try { c = leeApprovedCommit(JSON.parse(readFileSync(process.argv[3], 'utf8')), process.argv[4] ?? '') } catch { c = null }
+    console.log(c ?? ''); process.exit(0)
+  }
   const [files, reviews, comments] = process.argv.slice(2, 5).map((p) => JSON.parse(readFileSync(p, 'utf8')))
   const sha = process.argv[5]
   // 선택 인자: 라벨 이름 목록 JSON(자리 6). 잠긴 화면 파일 목록은 master의 기존 잠금 파일에서 읽는다.
@@ -587,9 +621,13 @@ if (process.argv[1]?.endsWith('decision-approval-gate.mjs')) {
   try { if (process.argv[9]) body = readFileSync(process.argv[9], 'utf8') } catch { body = '' }
   // 인자 11: head 커밋이 만들어진 뒤 지난 분(병합 실행기가 넘김, 없으면 상한 없이 재확인만 — 조회 실패 재확인 상한 RETRY_LIMIT_MINUTES).
   const headAgeMinutes = process.argv[11] ? Number(process.argv[11]) : undefined
+  // 인자 12: 승인 유지 판정 입력 {sha(승인 커밋), status, changed[]} JSON(병합 실행기가 GitHub compare로 만듦). 없거나 못 읽으면 유지 없음(이 커밋 승인 필요).
+  let carry = null
+  try { if (process.argv[12]) carry = JSON.parse(readFileSync(process.argv[12], 'utf8')) } catch { carry = null }
   // 판독 함수 소유 파일은 이 실행기의 신뢰 master 사본에서 읽는다(PR 사본 아님). 못 읽으면 null → 새 판독 함수는 검토 필요(닫힌 방향).
-  const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps: depFiles, author, body, repo: process.argv[10] ?? '', headAgeMinutes, engineOwners: engineOwnersFromDisk() })
+  const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps: depFiles, author, body, repo: process.argv[10] ?? '', headAgeMinutes, engineOwners: engineOwnersFromDisk(), carry })
   if (r.retry) { console.log('정보 조회 실패 — 자동 재확인(대표 승인 요청 아님): ' + r.touched.slice(0, 5).join(', ')); process.exit(4) }
-  if (!r.approved) console.log(requestText(sha, r.touched, r.reasons, r.changed, approvalLinks(process.argv[10], process.env.PR_NUMBER), r.opsWrites))
+  if (!r.approved) console.log(requestText(sha, r.touched, r.reasons, r.changed, approvalLinks(process.argv[10], process.env.PR_NUMBER), r.opsWrites, r.reapprove))
+  else if (r.carriedFrom) console.error(`승인 유지: 승인 커밋 ${r.carriedFrom.slice(0, 7)} 뒤 승인 대상 파일 변경 없음`)
   process.exit(r.approved ? 0 : 3)
 }

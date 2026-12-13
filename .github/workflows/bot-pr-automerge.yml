@@ -168,8 +168,18 @@ jobs:
             # 조회 실패 재확인 상한(Lee 2026-11-23): head 커밋이 만들어진 뒤 지난 분을 넘긴다. 못 읽으면 빈 값(상한 없이 재확인만).
             head_date=$(gh api "repos/$REPO/commits/$sha" --jq .commit.committer.date 2>/dev/null) || head_date=""
             head_age=""; [ -n "$head_date" ] && head_age=$(( ($(date -u +%s) - $(date -u -d "$head_date" +%s)) / 60 )) || true
+            # 승인 유지(대표 2026-12-13 승인 프로세스 정상화 ②): 대표의 마지막 유효 승인이 예전 커밋이면 그 뒤 바뀐 파일 목록(compare)을 판정기에 넘긴다.
+            # 승인 대상 파일이 그 뒤 바뀌지 않았을 때만 판정기가 승인을 유지한다. 못 받으면 빈 값 → 유지 없음(이 커밋 승인 필요, 닫힌 방향).
+            carry_json() {
+              echo 'null' > carry.json
+              approved=$(node scripts/decision-approval-gate.mjs --approved-commit reviews.json "$author") || approved=""
+              if [ -n "$approved" ] && [ "$approved" != "$sha" ]; then
+                gh api "repos/$REPO/compare/$approved...$sha?per_page=1" | jq --arg a "$approved" '{sha:$a,status:.status,changed:[(.files // [])[] | .filename, (.previous_filename // empty)]}' > carry.next && mv carry.next carry.json || echo 'null' > carry.json
+              fi
+            }
+            carry_json
             gate_rc=0
-            PR_NUMBER="$num" node scripts/decision-approval-gate.mjs files.json reviews.json comments.json "$sha" labels.json deps.json "$author" pr-body.txt "$REPO" "$head_age" > approval-request.txt || gate_rc=$?
+            PR_NUMBER="$num" node scripts/decision-approval-gate.mjs files.json reviews.json comments.json "$sha" labels.json deps.json "$author" pr-body.txt "$REPO" "$head_age" carry.json > approval-request.txt || gate_rc=$?
             if [ "$gate_rc" = 4 ]; then
               # 정보 조회 실패(Lee 2026-11-23): 위험 판정이 아니라 조회 오류 — 대표 승인을 요청하지 않고 병합만 보류, 6분 뒤 자동 재확인
               echo "::notice::PR #$num 정보 조회 실패: 병합 보류·자동 재확인(대표 승인 요청 아님) — $(head -1 approval-request.txt)"
@@ -204,7 +214,8 @@ jobs:
             # S4 병합 직전 실시간 승인 재검증(Lee 최종 합의): 위 판정 뒤 승인이 취소·변경 요청으로 바뀌었을 수 있다 — 병합을 부르기 바로 전에 리뷰·댓글·라벨·본문을 다시 받아
             # 같은 판정기로 한 번 더 본다. 다시 받지 못하거나 판정이 막으면 병합하지 않는다(닫힌 실패). 병합 API의 sha 고정은 새 커밋만 막으므로 이 단계가 승인 취소를 막는다.
             { gh api "repos/$REPO/pulls/$num/reviews?per_page=100" --paginate --slurp | jq 'add // []' > reviews.json               && gh api "repos/$REPO/issues/$num/comments?per_page=100" --paginate --slurp | jq 'add // []' > comments.json               && gh api "repos/$REPO/issues/$num" --jq '[.labels[].name]' > labels.json               && gh api "repos/$REPO/pulls/$num" --jq '.body // ""' > pr-body.txt; } || { echo "::warning::PR #$num 병합 직전 승인 재조회 실패: 병합 안 함"; continue; }
-            if ! node scripts/decision-approval-gate.mjs files.json reviews.json comments.json "$sha" labels.json deps.json "$author" pr-body.txt "$REPO" > approval-request.txt; then
+            carry_json
+            if ! node scripts/decision-approval-gate.mjs files.json reviews.json comments.json "$sha" labels.json deps.json "$author" pr-body.txt "$REPO" "" carry.json > approval-request.txt; then
               echo "::warning::PR #$num 병합 직전 재확인에서 승인 상태가 바뀜(취소·변경 요청·승인 없음): 병합 중단"; continue
             fi
             # 병합 조건 검사(approval-checks.yml이 검사 전용 앱으로 올리는 approval-gate — ai-review 검사는 11-21 지움)도 저장소 규칙의 필수 검사다(S4).

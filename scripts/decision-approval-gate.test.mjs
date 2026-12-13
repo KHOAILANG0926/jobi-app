@@ -806,3 +806,64 @@ console.log('decision-approval-gate: #1004 승인 안내 링크·멘션 시험 �
   assert.equal(run([mod(wfFile, '@@ -13,1 +13,1 @@\n-          X: 1\n+          K: ${{ secrets.ANTHROPIC_API_KEY }}\n')]).approved, false, '내용을 못 받은 워크플로의 열쇠 줄은 승인 대상(닫힌 방향)'); n++
   console.log(`강제 작동 판정(프롬프트·정책 변경·같은 열쇠·열쇠 범위 확대): ${n}/${n} passed`)
 }
+
+// ⑮ 승인 유지(대표 2026-12-13 「승인 프로세스 정상화」②): 승인 뒤 커밋이 승인 대상 파일을 건드리지 않았으면 재승인 없음 / 건드렸으면 다시 승인.
+//    보호 기준은 그대로 — 승인 없는 고위험 PR은 여전히 막히고, 화면·운영 SQL·라벨·강제 푸시·변경 요청은 유지하지 않는다.
+{
+  const { decisionApproval, approvalCarries, leeApprovedCommit, requestText, OWNER: LEE } = await import('./decision-approval-gate.mjs')
+  const A = 'a'.repeat(40), H = 'b'.repeat(40), bot = 'viecganban-bot'
+  const rv = (state, commit_id, submitted_at, login = LEE) => ({ user: { login }, state, commit_id, submitted_at })
+  const approvedOld = [rv('APPROVED', A, '2026-12-13T01:00:00Z')]
+  const files = [{ filename: 'CLAUDE.md', status: 'modified', patch: '@@\n+규정 한 줄' }, { filename: 'crawler/seen_state.py', status: 'modified', patch: '@@\n+x = 1' }]
+  const run = (over = {}) => decisionApproval({ files, reviews: approvedOld, comments: [], sha: H, author: bot, framePaths: [], engineOwners: {}, checkerPaths: [], ...over })
+  const carry = (changed, over = {}) => ({ sha: A, status: 'ahead', changed, ...over })
+
+  assert.equal(leeApprovedCommit(approvedOld, bot), A, '마지막 유효 승인 커밋')
+  assert.equal(leeApprovedCommit([...approvedOld, rv('CHANGES_REQUESTED', A, '2026-12-13T02:00:00Z')], bot), null, '승인 뒤 변경 요청 → 승인 커밋 없음')
+  assert.equal(leeApprovedCommit([rv('APPROVED', A, '2026-12-13T01:00:00Z', 'someone')], bot), null, '대표 아닌 계정의 승인은 세지 않음')
+  assert.equal(leeApprovedCommit(approvedOld, LEE), null, '대표 계정이 쓴 PR의 자기 승인은 무효(그대로)')
+
+  // 보호 유지: 승인이 아예 없으면 예전처럼 막힌다. 승인 유지 입력이 없어도(조회 실패) 막힌다.
+  assert.equal(run({ reviews: [], carry: carry(['crawler/seen_state.py']) }).approved, false, '승인 없는 고위험 PR은 그대로 승인 대기')
+  assert.equal(run().approved, false, '승인 유지 입력 없음 → 이 커밋 승인 필요(닫힌 방향)')
+  assert.equal(run().reapprove, true, '앞선 승인이 있는데 유지 못 하면 재승인 표시')
+
+  // 승인 뒤 일반 파일만 고침 → 승인 유지(재승인 없음)
+  const kept = run({ carry: carry(['crawler/seen_state.py', 'WORK_LOG.md']) })
+  assert.equal(kept.approved, true, '승인 뒤 일반 파일만 바뀜 → 승인 유지')
+  assert.equal(kept.carriedFrom, A, '유지 근거 = 승인 커밋')
+  assert.equal(run({ carry: carry([]) }).approved, true, '승인 뒤 내용 변경 없음(빈 커밋·본문만) → 유지')
+
+  // 승인 뒤 승인 대상 파일을 다시 고침 → 다시 승인
+  assert.equal(run({ carry: carry(['CLAUDE.md']) }).approved, false, '승인 뒤 보호 대상 파일이 바뀜 → 다시 승인')
+  // 승인 뒤 새 보호 대상이 PR에 들어옴(지금 판정의 대상 파일인데 승인 뒤 바뀜) → 다시 승인
+  const widened = [...files, { filename: 'AGENTS.md', status: 'modified', patch: '@@\n+x' }]
+  assert.equal(run({ files: widened, carry: carry(['AGENTS.md']) }).approved, false, '승인 뒤 추가된 보호 대상 → 다시 승인')
+  // 내용 위험으로 대상이 된 일반 파일(이름 뒤에 사유가 붙는 항목)도 같은 기준
+  const risky = [{ filename: 'scripts/x.mjs', status: 'added', patch: "@@\n+import { execFileSync } from 'node:child_process'\n+execFileSync('rm', ['-rf', '/'])" }]
+  const riskyHead = run({ files: risky, reviews: [] })
+  if (riskyHead.required) {
+    assert.equal(run({ files: risky, carry: carry(['README.md']) }).approved, true, '내용 위험 파일이 승인 뒤 그대로 → 유지')
+    assert.equal(run({ files: risky, carry: carry(['scripts/x.mjs']) }).approved, false, '내용 위험 파일이 승인 뒤 바뀜 → 다시 승인')
+  }
+
+  // 닫힌 방향: 조상 아님(강제 푸시)·다른 커밋의 비교·목록 잘림·승인 취소
+  assert.equal(run({ carry: carry(['crawler/seen_state.py'], { status: 'diverged' }) }).approved, false, '승인 커밋이 조상이 아님 → 유지 안 함')
+  assert.equal(run({ carry: carry(['crawler/seen_state.py'], { sha: 'c'.repeat(40) }) }).approved, false, '다른 커밋 기준의 비교 → 유지 안 함')
+  assert.equal(run({ carry: carry(Array.from({ length: 300 }, (_, i) => `docs/n${i}.md`)) }).approved, false, '바뀐 파일 목록이 상한(잘렸을 수 있음) → 유지 안 함')
+  assert.equal(run({ reviews: [...approvedOld, rv('DISMISSED', A, '2026-12-13T03:00:00Z')], carry: carry([]) }).approved, false, '승인 취소 → 유지 안 함')
+  assert.equal(approvalCarries({ reviews: approvedOld, sha: H, author: bot, carry: carry([]), names: ['a.md'], touched: ['모르는 항목'] }), null, '대상 파일 이름을 못 가리면 유지 안 함')
+
+  // 유지하지 않는 종류: needs-lee 라벨, 앱 화면(그 커밋의 Preview를 본 승인), 운영 데이터 변경 SQL
+  assert.equal(run({ labels: ['needs-lee'], carry: carry([]) }).approved, false, 'needs-lee 라벨 → 이 커밋 승인 필요')
+  const design = [{ filename: 'src/app/screens/Home.tsx', status: 'modified', patch: '@@\n+<div />' }]
+  assert.equal(run({ files: design, carry: carry(['src/lib/x.ts']) }).approved, false, '앱 화면 디자인 → 이 커밋 승인 필요')
+  const sql = [{ filename: 'scripts/ops/jobs/fix-1.sql', status: 'added', patch: "@@\n+-- 고치기\n+select public.ingest_job($ingest${\"job_id\":1,\"update_fields\":[\"salary\"],\"salary\":\"1\"}$ingest$::jsonb) as job_id \\gset" }]
+  assert.equal(run({ files: sql, carry: carry(['README.md']) }).approved, false, '운영 데이터 변경 SQL → 이 커밋 승인 필요(실행 직전 대조 그대로)')
+
+  // 이 커밋에 직접 승인한 경우는 예전과 같다
+  assert.equal(run({ reviews: [rv('APPROVED', H, '2026-12-13T04:00:00Z')] }).approved, true, '이 커밋 승인 → 통과(그대로)')
+  assert.match(requestText(H, ['CLAUDE.md'], ['결정 문서'], [], '', [], true), /다시 승인 필요/, '재승인 요청은 사유를 밝힘')
+  assert.match(requestText(H, ['CLAUDE.md']), /Lee 승인 필요/, '첫 승인 요청 문구 그대로')
+  console.log('⑮ 승인 유지: 승인 뒤 일반 수정은 재승인 없음, 승인 대상 변경·화면·운영 SQL·라벨·강제 푸시는 다시 승인 — 통과')
+}

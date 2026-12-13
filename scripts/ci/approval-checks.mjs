@@ -7,7 +7,7 @@
 // 이 스크립트는 PR 코드를 받지도 실행하지도 않는다: GitHub API 데이터만 읽고 master 코드로 판정한다.
 // 사용: node approval-checks.mjs --repo o/r (--pr N | --all) [--dry-run]
 //       node approval-checks.mjs --merge-lock-check --repo o/r --sha S --author A --reviews reviews.json [--cache 파일]  (S1 B3: 봇 병합 직전 잠금 재확인, 종료 코드 0·3·4)
-import { decisionApproval, approvedFramePaths, leeApprovedAt } from '../decision-approval-gate.mjs'
+import { decisionApproval, approvedFramePaths, leeApprovedAt, leeApprovedCommit } from '../decision-approval-gate.mjs'
 import { engineOwnersFromDisk } from './policy-registry.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -137,21 +137,21 @@ export async function mergeLockCli(a, opts = {}) {
 }
 
 /** approval-gate 판정(순수 함수). state: success | pending(진행 중) | blocked(Lee 행동 필요) | failure */
-export function verdicts({ files, reviews, reviewComments, comments, labels, deps = {}, sha, headDate, body, title = '', author, repo, framePaths, locks = [], crawlReleased = false, now = new Date(), engineOwners = null }) {
+export function verdicts({ files, reviews, reviewComments, comments, labels, deps = {}, sha, headDate, body, title = '', author, repo, framePaths, locks = [], crawlReleased = false, now = new Date(), engineOwners = null, carry = null }) {
   const conflicts = crawlConflict({ files, title, body, labels, reviews, sha, author, crawlReleased })
   if (conflicts.length) return { approval: { state: 'failure', summary: `#1171 크롤링 우선 잠금: ${conflicts.join(', ')} — 블록화 PR 병합 차단. 해제 라벨 또는 최신 커밋 Lee Approve 필요` } }
   let approval
   try {
     const headAgeMinutes = headDate ? (now.getTime() - new Date(headDate).getTime()) / 60000 : undefined
-    const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps, author, body, repo, headAgeMinutes, engineOwners })
+    const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps, author, body, repo, headAgeMinutes, engineOwners, carry })
     const lock = locks.length ? `운영 배포 검증 실패 이슈 ${locks.map((l) => `#${l.number}(${l.sha.slice(0, 7)})`).join('·')} 열림` : ''
     if (!r.required && lock) approval = leeApprovedAt(reviews, sha, author)
       ? { state: 'success', summary: `${lock} — 일반 PR 자동 병합 잠금 중, Lee 승인(최신 커밋)이 있어 통과(복구 PR)` }
       : { state: 'blocked', summary: `${lock} — 일반 PR 자동 병합 잠금(S6). 풀림: 그 커밋을 포함한 master에서 deploy-verify 성공(재실행 포함)·이슈 닫기, 또는 이 PR에 Lee Approve(이 커밋)` }
     else if (!r.required) approval = { state: 'success', summary: '일반 PR(위험도 normal): Lee 승인 불필요' }
     else if (r.retry) approval = { state: 'pending', summary: `정보 조회 실패(${r.touched.slice(0, 3).join(', ')}) — 자동 재확인 중, Lee 승인 요청 아님` }
-    else if (r.approved) approval = { state: 'success', summary: `${r.risk === 'unknown' ? '위험도 판단 불가' : '고위험'}(${r.reasons.join('·')}): Lee 승인(최신 커밋) 확인` }
-    else approval = { state: 'blocked', summary: `${r.reasons.join('·')} 대상 — Lee의 공식 Approve(이 커밋) 대기` }
+    else if (r.approved) approval = { state: 'success', summary: `${r.risk === 'unknown' ? '위험도 판단 불가' : '고위험'}(${r.reasons.join('·')}): ${r.carriedFrom ? `Lee 승인 유지(승인 커밋 ${r.carriedFrom.slice(0, 7)} 뒤 승인 대상 파일 변경 없음)` : 'Lee 승인(최신 커밋) 확인'}` }
+    else approval = { state: 'blocked', summary: `${r.reasons.join('·')} 대상 — Lee의 공식 Approve(이 커밋) 대기${r.reapprove ? ' · 앞선 승인 뒤 승인 대상 파일이 바뀌어 다시 승인 필요' : ''}` }
   } catch (e) { approval = { state: 'failure', summary: `위험도 판정 오류(닫힌 실패): ${String(e.message).slice(0, 120)}` } }
   return { approval }
 }
@@ -208,7 +208,16 @@ async function collect(token, repo, num, framePaths, locks = []) {
     }
     deps = { ...deps, workflows }
   }
-  return { pr, input: await crawlGateInput(token, repo, { files, reviews, reviewComments, comments, labels, deps, sha, headDate: commit.commit.committer.date, title: pr.title ?? '', body: pr.body ?? '', author: pr.user?.login ?? '', repo, framePaths, locks }) }
+  // 승인 유지 판정 입력(대표 2026-12-13): 대표의 마지막 유효 승인이 예전 커밋이면 그 커밋 뒤 바뀐 파일 목록을 받는다. 못 받으면 없음(이 커밋 승인 필요 — 닫힌 방향).
+  let carry = null
+  const approvedSha = leeApprovedCommit(reviews, pr.user?.login ?? '')
+  if (approvedSha && approvedSha !== sha) {
+    try {
+      const c = await ghFetch(token, `repos/${repo}/compare/${approvedSha}...${sha}?per_page=1`)
+      carry = { sha: approvedSha, status: c.status, changed: (c.files ?? []).flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) }
+    } catch { carry = null }
+  }
+  return { pr, input: await crawlGateInput(token, repo, { files, reviews, reviewComments, comments, labels, deps, sha, carry, headDate: commit.commit.committer.date, title: pr.title ?? '', body: pr.body ?? '', author: pr.user?.login ?? '', repo, framePaths, locks }) }
 }
 
 /** 이 앱이 이 커밋에 이미 올린 같은 이름 검사가 있으면 갱신, 없으면 만든다. 커밋이 그 사이 바뀌었으면(옛 커밋 판정) 올리지 않는다.
