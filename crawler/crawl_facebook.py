@@ -13,7 +13,7 @@ import random
 import re
 import sys
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -1142,7 +1142,8 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                     print(f"    [{decision}] {key} {label!r} {first_line[:50]!r}")
                 if job:
                     job.update({"fb_post_key": key, "fb_time": time_info,
-                                "fb_age_hours": None if age_h is None else round(age_h, 1)})
+                                "fb_age_hours": None if age_h is None else round(age_h, 1),
+                                "_read_at": datetime.now(timezone.utc).isoformat()})  # 원문을 읽어 낸 시각(받는 곳에 넘길 때 그대로)
                     if decision in HOLD_DECISIONS:
                         job["_hold_reason"] = "; ".join(reasons)[:80]
                         job["_hold_reasons"] = list(reasons)
@@ -1495,53 +1496,33 @@ def retry_held_cli() -> int:
 
 
 def save_to_supabase(jobs: list[dict]) -> list[dict]:
-    """새 공고를 받는 곳으로 넘긴다. 이 수집기가 직접 저장한 행은 없으므로 빈 목록을 돌려준다(등록 번호는 받는 곳 기록에)."""
+    """새 공고를 받는 곳으로 넘기고, 받는 곳이 등록한 공고([{id, title}])를 돌려준다(보류·제외·닿지 못함은 넣지 않음)."""
     if not supabase:
         print("  ⚠️  Supabase 없음")
         return []
 
-    # 기존 DB 중복을 필수 정보(연락처 포함) 검사보다 먼저 본다(Lee 2026-12-05). 기존 공고 조회는 실행당 1번.
-    existing_rows = fetch_existing_facebook_rows()
-    print(f"  📋 기존 facebook 공고: {len(existing_rows)}개")
-
-    # 생활밀착형 우선 정렬
-    priority = [j for j in jobs if j.get("is_local_priority")]
-    others   = [j for j in jobs if not j.get("is_local_priority")]
-    ordered  = priority + others
-
-    # 신규 공고만 필터링 (누적 추가)
-    fresh = filter_new_jobs(ordered, existing_rows)
-    print(f"  📊 생활밀착형: {len(priority)}개 / 기타: {len(others)}개")
-    print(f"  ➕ 신규 공고: {len(fresh)}개 / 중복 스킵: {len(ordered) - len(fresh)}개")
-
-    # 잘린 본문·필수 정보 누락은 어떤 경로로 들어와도 저장하지 않는다(최종 방어선)
-    new_jobs = []
-    for job in fresh:
-        problems = missing_required(job)
-        if problems:
-            print(f"  ⛔ 저장 제외({', '.join(problems)}): {job.get('title', '')[:60]}")
-        else:
-            new_jobs.append(job)
+    # 생활밀착형 우선 정렬. 판정(연락처·잘림·구직자 홍보 등 필수 조건)은 읽을 때 judge_parsed_job이 이미 했고,
+    # 기존 공고 조회·같은 공고 판정·기존 공고 보완(known_job → refreshKnown)은 받는 곳이 한다 — 여기서 DB를 다시 읽거나 거르지 않는다.
+    new_jobs = [j for j in jobs if j.get("is_local_priority")] + [j for j in jobs if not j.get("is_local_priority")]
 
     # 새 공고가 없어도 판단 보류 공고는 다시 판정한다(Codex #619). 선택 저장은 미리 막아 둠(save_selected_from_dryrun).
     ingest_gateway.retry_held_once(supabase)
     # 새 공고는 한 건씩 받는 곳(api/intake)으로만 넘긴다 — 판정·보류·등록·공개는 받는 곳이 한다(#1503, 옛 입구 저장 없음).
     # 받는 곳은 수집원 이름이 있어야 받는다. 회사 이름을 원문에서 읽으라는 표시도 함께 넘긴다. 닿지 못한 글은 쌓아 두고 다음 실행에 다시 보낸다.
     handed: dict[str, int] = {}
-    can_send = intake_send.enabled(FACEBOOK_SOURCE)
-    if new_jobs and can_send:
+    saved: list[dict] = []
+    if new_jobs:
         print(f"  📨 받는 곳 다시 보내기: {intake_send.resend()}")  # 지난 실행에서 못 보낸 글 먼저
     for job in new_jobs:
         payload = to_db_payload(job)
-        if not can_send:  # 받기 전용 열쇠가 없는 실행은 저장하지 않고 '본 글'로도 기록하지 않는다(다음 실행에서 다시 읽음)
-            JOB_ERRORS.add(payload.get("title", ""), intake_send.NotDelivered("받기 전용 열쇠 없음 — 새 공고는 받는 곳만 처리"), key=job.get("fb_post_key"))
-            continue
-        out = intake_send.send({**payload, "source": FACEBOOK_SOURCE, **({"_company_from_text": True} if job.get("_company_from_text") else {})})
+        out = intake_send.send({**payload, "source": FACEBOOK_SOURCE, **({"_company_from_text": True} if job.get("_company_from_text") else {})},
+                               read_at=job.get("_read_at"))
         handed[out["kind"]] = handed.get(out["kind"], 0) + 1
-        if out["kind"] == intake_send.RETRYABLE:  # 닿지 못한 글은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
+        if out["kind"] == intake_send.RETRYABLE:  # 닿지 못한 글(받기 전용 열쇠 없음 포함 — 쌓아 둠)은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
             JOB_ERRORS.add(payload.get("title", ""), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
         else:
             JOB_ERRORS.ok()
+            saved += [{"id": jid, "title": payload.get("title", "")} for jid in out.get("job_ids") or []]  # 받는 곳이 등록한 공고(보류·제외는 0건)
     if handed:
         print(f"  📨 받는 곳으로 넘김: {handed}")
     REJECTIONS.report()
@@ -1549,7 +1530,7 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
 
     if not new_jobs:
         print("  ℹ️  새 공고 없음 — 기존 데이터 유지")
-    return []
+    return saved
 
 
 def review_candidates(group_stats: list[dict]) -> list[dict]:
@@ -1608,6 +1589,7 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
         if code == "accepted" or code in HOLD_DECISIONS:
             job["fb_post_key"] = key
             job["fb_full_text_confirmed"] = True
+            job["_read_at"] = old.get("_read_at")  # 미리 보기 때 원문을 읽은 시각
             (accepted.append(job) if code == "accepted" else reviews.append((job, reasons)))
         elif code in RETRY_DECISIONS:
             print(f"  ⛔ {key}: 본문·시각 미확보({'; '.join(reasons)}) — 완료 처리 안 함, 다음 미리 보기에서 다시 읽음")
@@ -1618,11 +1600,8 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
     if len(accepted) + len(reviews) > max_save:
         print(f"  ⛔ 선택 {len(accepted) + len(reviews)}건 > 최대 {max_save}건 — 저장 안 함")
         return 1
-    existing = fetch_existing_facebook_rows() if (accepted or reviews) else []
-    fresh_keys = {j.get("fb_post_key") for j in filter_new_jobs([*accepted, *[j for j, _ in reviews]], existing)}
-    for job in accepted:
-        state = "신규" if job.get("fb_post_key") in fresh_keys else "DB 중복"
-        print(f"  저장 전 점검: {job.get('fb_post_key')} / {state} / 필수조건 문제: {missing_required(job) or '없음'}")
+    # 보류함 보관(review)만 이미 등록된 글인지 본다 — 등록 후보(accepted)의 같은 공고 판정은 받는 곳이 한다.
+    fresh_keys = {j.get("fb_post_key") for j in filter_new_jobs([j for j, _ in reviews], fetch_existing_facebook_rows())} if reviews else set()
     saved = save_to_supabase(accepted) if accepted else []
     for row in saved:
         print(f"  💾 저장 ID {row['id']}: {row['title']}")

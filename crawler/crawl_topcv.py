@@ -1559,11 +1559,12 @@ async def process_job_url(page, url: str, listing_hint: dict | None = None) -> d
     재크롤에서 다시 만난 이미 아는 URL, --process-url/--reprocess-ids로 수동
     지정된 URL 모두 이 함수 하나로 상세 수집 + build_job_record를 거친다."""
     detail = await fetch_job_detail(page, url)
+    read_at = datetime.now(timezone.utc).isoformat()  # 원문(상세)을 읽어 낸 시각 — 저장 단계가 나중에 받는 곳으로 넘길 때 그대로
     if DETAILS_SINK is not None:
         # listing_location: 목록 카드 근무지 — 이미 본 공고 상태 파일을 보관 자료(30일)로 다시 만들 수 있게(seen_keys_from_details)
         loc = (listing_hint or {}).get("location")
-        DETAILS_SINK.append({"url": url, "detail": detail, **({"listing_location": loc} if loc else {})})
-    return await job_from_detail(url, detail, listing_hint)
+        DETAILS_SINK.append({"url": url, "detail": detail, "read_at": read_at, **({"listing_location": loc} if loc else {})})
+    return {**await job_from_detail(url, detail, listing_hint), "_read_at": read_at}
 
 
 async def job_from_detail(url: str, detail: dict, listing_hint: dict | None = None) -> dict:
@@ -2547,13 +2548,13 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict) -> dict:
             # 받는 곳으로 전환한 수집원(#1503 7단계): 새 공고는 받는 곳이 판정·보류·등록·공개까지 한다 — 옛 입구로는 보내지 않는다(한쪽만).
             # 수집기가 읽은 근무지 줄은 옛 입구에 넘기던 모양 그대로 함께 보낸다. 못 보낸 글은 쌓아 두고 다음 저장 실행 첫머리에 다시 보낸다(intake_send.resend).
             rows = _work_location_rpc_rows(resolved) if resolved else []
-            out = intake_send.send({**insert_payload, "source": site, **({"work_locations": rows} if rows else {})})
+            out = intake_send.send({**insert_payload, "source": site, **({"work_locations": rows} if rows else {})}, read_at=job.get("_read_at"))
             if out["kind"] == intake_send.RETRYABLE:
                 raise intake_send.NotDelivered(f"받는 곳에 닿지 못함({out.get('status')}) — 이 공고는 처리 완료가 아님")
             print(f"    📨 받는 곳으로 넘김({out['kind']}/{out.get('status') or ''}): {job.get('title', '')[:60]!r}")
             return {"action": f"handed_{out['kind']}", "id": (out.get("job_ids") or [None])[0]}
-        # 새 공고는 받는 곳(api/intake) 한 곳만 처리한다(#1503 8단계) — 받기 전용 열쇠가 없는 실행은 새 공고를 저장하지 않는다(처리 완료로 세지 않음).
-        raise intake_send.NotDelivered("새 공고는 받는 곳만 처리 — 받기 전용 열쇠 없음(저장 안 함)")
+        # 새 공고는 받는 곳(api/intake) 한 곳만 처리한다(#1503 8단계) — 받는 곳이 받지 않는 수집원(한국)·수집원 이름을 모르는 글은 저장하지 않는다(처리 완료로 세지 않음).
+        raise intake_send.NotDelivered("새 공고는 받는 곳만 처리 — 받는 곳이 받지 않는 수집원(저장 안 함)")
     field_updates = compute_job_updates(existing, job)
     # 매장 목록은 원문 주소 칸(지도 조회 전)과 지도 조회 뒤 줄을 함께 — 지도 조회가 일시 실패해도 지점 판정이 바뀌지 않게.
     field_updates = _keep_confirmed_location_text(existing, field_updates, [w.get("text") for w in (job.get("_work_locations") or []) if w.get("text")] + [r.get("raw_address") for r in resolved if r.get("raw_address")])
@@ -2622,13 +2623,13 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict) -> dict:
             new_payload["source_url"] = stored_source_url
             new_payload["last_verified_at"] = datetime.now(timezone.utc).isoformat()
             # 새 지점 공고는 받는 곳이 만든다(#1503 8단계): 같은 글을 넘기면 받는 곳이 이미 있는 지점은 그대로 두고 새 지점만 위치 확인 → 지점별 독립 공고로 등록한다.
-            # 열쇠가 없는 실행은 넘기지 않는다(다음 다시 수집 때 다시 만난다). 닿지 못한 글은 쌓아 두고 다음 저장 실행 첫머리에 다시 보낸다.
+            # 닿지 못한 글(받기 전용 열쇠 없음 포함)은 쌓아 두고 다음 저장 실행 첫머리에 다시 보낸다.
             site = new_payload.get("source") or (re.match(r"\[source:([a-z0-9_]+)\]", str(new_payload.get("description") or "")) or [None, None])[1]
             if site and intake_send.enabled(site):
-                out = intake_send.send({**new_payload, "source": site})
+                out = intake_send.send({**new_payload, "source": site}, read_at=job.get("_read_at"))
                 print(f"    📨 새 지점 {len(fresh_rows)}곳 → 받는 곳으로 넘김({out['kind']}/{out.get('status') or ''})")
             else:
-                print(f"    ℹ️  새 지점 {len(fresh_rows)}곳: 받기 전용 열쇠 없음 — 이번 실행은 넘기지 않음")
+                print(f"    ℹ️  새 지점 {len(fresh_rows)}곳: 받는 곳이 받지 않는 수집원 — 넘기지 않음")
 
     return {"action": action, "id": job_id}
 
@@ -2694,8 +2695,9 @@ async def process_urls_dry_run(urls: list[str], save_details_to: str = "") -> li
     async with browser_page() as page:
         for url in urls:
             detail = await fetch_job_detail(page, url)
-            details.append({"url": url, "detail": detail})
-            reports.append(await job_from_detail(url, detail))
+            read_at = datetime.now(timezone.utc).isoformat()
+            details.append({"url": url, "detail": detail, "read_at": read_at})
+            reports.append({**await job_from_detail(url, detail), "_read_at": read_at})
     if save_details_to:
         # B안(#884): 사이트 접속은 VPS에서만, 검증·저장은 GitHub 서버가 이 파일로 한다(DB 열쇠는 VPS로 안 감).
         with open(save_details_to, "w", encoding="utf-8") as f:
@@ -2732,6 +2734,7 @@ async def save_details(items: list[dict]) -> list[dict]:
     for item in items:
         try:
             job = await job_from_detail(item["url"], item["detail"])
+            job["_read_at"] = item.get("read_at")  # 상세를 읽은 시각(VPS) — 받는 곳에 그대로
         except Exception as exc:  # noqa: BLE001 — 이 공고만 실패로 남기고 계속
             JOB_ERRORS.add(item["url"], exc, key=item["url"])
             # 처리 전에 실패해도 받은 상세는 원본으로 보관(임시 보관 파일 만료와 분리, Lee 2026-12-05)
