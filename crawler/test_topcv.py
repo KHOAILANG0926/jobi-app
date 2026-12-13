@@ -103,6 +103,14 @@ class TopCV(unittest.TestCase):
             self.assertIn("19", monitor.rows)
             self.assertNotIn(b"<img", monitor.report)
 
+    def test_single_link(self):
+        monitor = w.Monitor("public")
+        read = w.single_reader(self.url + "?ta_source=x", lambda: self.pages.__getitem__)
+        self.assertEqual(monitor.scan(read)["new"], 1)
+        self.assertEqual(monitor.scan(read)["unchanged"], 1)
+        with self.assertRaisesRegex(t.Stop, "invalid_topcv_url"):
+            w.single_reader(self.url.replace("www.", "other."))
+
     def test_missing_list(self):
         with self.assertRaisesRegex(t.Stop, "no_detail_links"):
             t.collect(lambda url: "<p>empty</p>", 1)

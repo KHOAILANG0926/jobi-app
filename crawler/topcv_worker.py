@@ -12,6 +12,16 @@ import topcv as t
 from job_criteria import today_vn
 
 
+def single_reader(url, factory=t.public_reader):
+    """Only accept the public numeric detail route. Drop tracking parameters."""
+    parsed = t.parse.urlsplit(url)
+    if (parsed.scheme != "https" or parsed.netloc != "www.topcv.vn"
+            or not t.DETAIL.fullmatch(parsed.path)):
+        raise t.Stop("invalid_topcv_url")
+    read = factory()
+    return lambda target: f'<a href="{parsed.path}"></a>' if target == t.LIST else read(target)
+
+
 def snapshots(folder):
     """Trusted, permitted exports named after the numeric TopCV posting ID."""
     files = {p.stem: p for p in folder.glob("*.html")
@@ -121,9 +131,12 @@ def main():
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--folder", type=Path)
     sources.add_argument("--authorized-public", action="store_true")
+    parser.add_argument("--url", help="Monitor one public job with --authorized-public")
     parser.add_argument("--minutes", type=int, default=60)
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
+    if args.url and not args.authorized_public:
+        parser.error("--url requires --authorized-public")
     if args.minutes < 15:
         parser.error("minimum interval 15 minutes")
     if args.authorized_public and t.seen_state.CAP_ENABLED:
@@ -131,6 +144,8 @@ def main():
     mode = "files" if args.folder else "public" if args.authorized_public else "demo"
     factory = {"files": lambda: snapshots(args.folder), "public": t.public_reader,
                "demo": lambda: t.demo().__getitem__}[mode]
+    if args.url:
+        factory = lambda: single_reader(args.url)
     monitor = Monitor(mode)
 
     class Handler(BaseHTTPRequestHandler):
