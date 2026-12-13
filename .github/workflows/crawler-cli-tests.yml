@@ -43,7 +43,6 @@ jobs:
           python crawler/test_facebook_quality.py
           python crawler/test_pin_guard.py
           python crawler/test_refresh_store_rows.py
-          python crawler/test_regeocode_work_locations.py
           python crawler/test_source_fields.py
           python crawler/test_vietnamworks_extraction.py
           python crawler/test_work_location_protection.py

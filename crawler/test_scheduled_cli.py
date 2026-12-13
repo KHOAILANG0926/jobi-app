@@ -342,9 +342,9 @@ class ScheduledCallerTests(unittest.TestCase):
             return found[0]
         dry, save = step("미리 보기(저장 없음)"), step("고른 1건만 입구")
         self.assertIn("secrets.FB_C_USER", dry)
-        for k in ("SUPABASE_SERVICE_ROLE_KEY", "ANTHROPIC_API_KEY"):
-            self.assertNotIn(f"secrets.{k}", dry, k)
-            self.assertIn(f"secrets.{k}", save, k)
+        self.assertNotIn("secrets.SUPABASE_SERVICE_ROLE_KEY", dry)
+        self.assertIn("secrets.SUPABASE_SERVICE_ROLE_KEY", save)
+        self.assertNotIn("secrets.ANTHROPIC_API_KEY", src)  # 판독은 받는 곳(api/intake)이 한다 — 저장 단계에 AI 열쇠 없음
         self.assertNotIn("secrets.FB_", save)
         self.assertNotIn("mode == 'run'", src)  # 시험 정상 실행(운영 DB 저장) 모드는 저장 시험 승인 뒤 따로(#881)
         # Lee 2026-12-05 「수집 원본 보존」: 미리 보기 결과의 원본 보관 단계 = DB 열쇠만(Facebook 쿠키·판독 열쇠 없음)

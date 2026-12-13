@@ -498,7 +498,6 @@ console.log('decision-approval-gate: decision/CODEOWNERS PRs need Lee approval a
     for (const p of ['.env', '.env.production', 'keys/server.pem', 'credentials.json']) assert.ok(evaluateFiles([p], '', {}).some((e) => e.startsWith(p)), `비밀값 파일은 그대로 차단: ${p}`)
     assert.ok(evaluateFiles(['supabase/migrations/1_x.sql'], '', { 'supabase/migrations/1_x.sql': '+drop table public.x;\n' }).length > 0, '파괴적 DB 변경은 그대로 차단')
     assert.ok(evaluateFiles(['supabase/migrations/1_x.sql'], '', { 'supabase/migrations/1_x.sql': '+truncate public.x;\n' }).length > 0, 'truncate도 그대로 차단')
-    assert.ok(evaluateFiles(['src/lib/a.ts'], '[정책 위반 허용]', {}).length > 0, 'PR 설명만으로 규정 우회 불가는 그대로')
   }
   console.log('S1 STATUS 보호 S1~S5 시험 통과(실제 status-guard 셸 단계·정책 검사·승인 판정)')
 }

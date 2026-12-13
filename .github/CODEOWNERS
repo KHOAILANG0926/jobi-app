@@ -14,7 +14,6 @@
 /.github/workflows/android-upload-key-init.yml              @KHOAILANG0926
 /.github/workflows/app-screen-check.yml                     @KHOAILANG0926
 /.github/workflows/approval-checks.yml                      @KHOAILANG0926
-/.github/workflows/auto-location.yml                        @KHOAILANG0926
 /.github/workflows/bot-pr-automerge.yml                     @KHOAILANG0926
 /.github/workflows/brand-logo-watch.yml                     @KHOAILANG0926
 /.github/workflows/brand-logo.yml                           @KHOAILANG0926
@@ -35,13 +34,10 @@
 /.github/workflows/employer-seeker-e2e.yml                   @KHOAILANG0926
 /.github/workflows/fetch-occupation-source.yml              @KHOAILANG0926
 /.github/workflows/intake-manual.yml                        @KHOAILANG0926
-/.github/workflows/intake-shadow.yml                        @KHOAILANG0926
 /.github/workflows/job-ocr-check.yml                        @KHOAILANG0926
-/.github/workflows/job-repair-preview.yml                   @KHOAILANG0926
 /.github/workflows/job-rules-apply.yml                      @KHOAILANG0926
 /.github/workflows/korea-fb-research.yml                    @KHOAILANG0926
 /.github/workflows/korea-fb-survey.yml                      @KHOAILANG0926
-/.github/workflows/location-ladder-compare.yml              @KHOAILANG0926
 /.github/workflows/migrations-apply.yml                     @KHOAILANG0926
 /.github/workflows/mobile-screens.yml                       @KHOAILANG0926
 /.github/workflows/multi-role-presentation.yml              @KHOAILANG0926
@@ -54,15 +50,11 @@
 /.github/workflows/pr-checks.yml                            @KHOAILANG0926
 /.github/workflows/refresh-facebook-existing.yml            @KHOAILANG0926
 /.github/workflows/review-signal.yml                        @KHOAILANG0926
-/.github/workflows/rules-core-sync.yml                      @KHOAILANG0926
 /.github/workflows/status-guard.yml                         @KHOAILANG0926
 /.github/workflows/status-report.yml                        @KHOAILANG0926
-/.github/workflows/street-center-dryrun.yml                 @KHOAILANG0926
 /.github/workflows/unmerged-work-alert.yml                  @KHOAILANG0926
 /.github/workflows/vercel-deploy.yml                        @KHOAILANG0926
-/.github/workflows/vps-clean-old-runner.yml                 @KHOAILANG0926
 /.github/workflows/vps-diag.yml                             @KHOAILANG0926
-/.github/workflows/vps-disk-report.yml                      @KHOAILANG0926
 /scripts/ci/                                                @KHOAILANG0926
 /scripts/status/                                            @KHOAILANG0926
 /scripts/check-*.mjs                                        @KHOAILANG0926

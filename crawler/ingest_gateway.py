@@ -369,11 +369,6 @@ def _reason_of(exc: BaseException) -> str:
     return ""
 
 
-def held_source(payload: dict) -> str:
-    """보류 줄의 수집원 이름: source 칸, 없으면 본문 머리표("[source:이름]") — 받는 곳(api/_lib/intake-store.ts heldSource)과 같은 읽기."""
-    tag = re.match(r"\s*\[source:([A-Za-z0-9_-]+)\]", str(payload.get("description") or ""))
-    return str(payload.get("source") or "").strip() or (tag.group(1) if tag else "")
-
 
 def recheck_review(payload: dict) -> tuple[dict, str | None, bool]:
     """판단 보류 공고를 지금의 판정 코드로 다시 판정한다 → (payload, 아직 보류 사유 | None, 명백한 부적합 여부).
