@@ -22,9 +22,15 @@ def run():
     os.environ["INTAKE_SPOOL_DIR"] = spool
     key = os.environ.pop("INTAKE_RECEIVE_KEY", None)
     try:
-        # 켜짐 조건: 받는 수집원(한국 제외) + 받기 전용 열쇠 둘 다
-        assert not s.enabled("muaban"), "열쇠 없으면 보내지 않는다(추출 시험은 아무 데도 저장 안 함)"
+        # 받기 전용 열쇠가 없어도 넘기는 경로는 같다: 보내지 않고 쌓아 두며(retry), 다시 보내기도 열쇠가 생길 때까지 그대로 둔다
+        assert s.enabled("muaban") and not s.enabled("korea_facebook")
+        called = []
+        assert s.send(JOB, read_at="2026-12-11T00:59:00+00:00", post=lambda b: (called.append(b), (200, {}))[1]) == {"kind": "retry", "status": "no_receive_key"}
+        assert called == [] and len(os.listdir(spool)) == 1, "열쇠 없으면 보내지 않고 쌓는다"
+        assert s.resend(post=lambda b: (called.append(b), (200, {}))[1]) == {"sent": 0, "refused": 0, "left": 1} and called == []
         os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
+        assert s.resend(post=lambda b: (called.append(b), (200, {}))[1]) == {"sent": 1, "refused": 0, "left": 0}
+        assert called[0]["read_at"] == "2026-12-11T00:59:00+00:00", "쌓아 둔 글은 처음 읽은 시각 그대로"
         assert s.enabled("muaban") and s.enabled("facebook") and not s.enabled("korea_facebook"), "한국 수집원은 보내지 않는다"
 
         # 보낸 묶음: 안쪽 표시 칸은 빼고(_company_from_text만), 읽은 시각을 함께

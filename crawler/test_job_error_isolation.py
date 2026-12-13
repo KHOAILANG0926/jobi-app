@@ -46,6 +46,7 @@ class _Prov:
 _stub("vietnam_provinces", Province=_Prov(), Ward=_Prov(), ProvinceCode=_Prov(), WardCode=_Prov())
 
 import crawl_facebook as fb  # noqa: E402
+_REAL_SEND = fb.intake_send.send  # 받기 전용 열쇠가 없을 때의 실제 동작(쌓아 두기)을 보는 시험용
 import crawl_topcv as topcv  # noqa: E402
 import source_fields  # noqa: E402
 
@@ -113,10 +114,12 @@ class FacebookSaveIsolation(unittest.TestCase):
         self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:1", "id:2", "id:4", "id:5"})
 
     def test_without_receive_key_nothing_is_saved_or_marked_done(self):
-        # 받기 전용 열쇠가 없는 실행: 새 공고를 어디에도 저장하지 않고(옛 입구 없음) 오류로 남겨 '본 글'로 기록하지 않는다
-        with mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": ""}):
+        # 받기 전용 열쇠가 없는 실행: 닿지 못한 글과 같은 길 — 저장하지 않고 쌓아 두며(다음 실행 첫머리에 다시 보냄), 오류로 남겨 '본 글'로 기록하지 않는다
+        import tempfile, os
+        spool = tempfile.mkdtemp()
+        with mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": "", "INTAKE_SPOOL_DIR": spool}), mock.patch.object(fb.intake_send, "send", _REAL_SEND):
             saved = fb.save_to_supabase([_job("id:1"), _job("id:2")])
-        self.assertEqual((self.calls, saved), ([], []))
+        self.assertEqual((self.calls, saved, len(os.listdir(spool))), ([], [], 2))
         self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:1", "id:2"})
         self.assertFalse(hasattr(fb, "ingest_job"), "수집기는 옛 등록 입구 함수를 갖지 않는다")
 
@@ -285,7 +288,7 @@ class FacebookRetryNextRun(unittest.TestCase):
         self.fail = set()
         self.calls.clear()
         self._run(["a", "b", "c", "d", "e"])
-        self.assertEqual(self.calls, ["b", "c", "d", "e"])  # a는 DB 중복으로 걸러지고 나머지 전부 처리
+        self.assertEqual(self.calls, ["a", "b", "c", "d", "e"])  # 본 글 기록이 없으니 전부 다시 넘김 — 이미 등록된 a는 받는 곳이 같은 공고로 판정(수집기가 DB를 다시 읽지 않음)
         self.assertEqual(sorted(self.db), ["a", "b", "c", "d", "e"])
 
     def test_interrupted_midway_nothing_lost(self):
@@ -296,7 +299,7 @@ class FacebookRetryNextRun(unittest.TestCase):
         self.interrupt = ""
         self.calls.clear()
         self._run(["a", "b", "c"])
-        self.assertEqual(self.calls, ["b", "c"])
+        self.assertEqual(self.calls, ["a", "b", "c"])  # 이미 등록된 a는 받는 곳이 같은 공고로 판정
 
 
 class TopcvSaveIsolation(unittest.TestCase):
@@ -729,7 +732,8 @@ class DetailsFile(unittest.TestCase):
             try:
                 asyncio.run(topcv.process_job_url(None, "u1"))
                 asyncio.run(topcv.process_job_url(None, "u2"))
-                self.assertEqual(topcv.DETAILS_SINK, [{"url": "u1", "detail": {"title": "T u1"}}, {"url": "u2", "detail": {"title": "T u2"}}])
+                self.assertEqual([{k: v for k, v in i.items() if k != "read_at"} for i in topcv.DETAILS_SINK], [{"url": "u1", "detail": {"title": "T u1"}}, {"url": "u2", "detail": {"title": "T u2"}}])
+                self.assertTrue(all(i["read_at"] for i in topcv.DETAILS_SINK), "상세를 읽은 시각을 함께 남긴다(저장 단계가 받는 곳에 그대로)")
             finally:
                 topcv.DETAILS_SINK = None
         self.assertEqual(calls, ["u0", "u1", "u2"], "공고마다 사이트 접속은 한 번")
@@ -1543,18 +1547,21 @@ class HandOffToIntake(unittest.TestCase):
         self.assertEqual((len(self.sent), self.entry, len(source_fields.JOB_ERRORS.failed)), (1, [], 1), "닿지 못한 글은 오류로 남아 다음 실행에서 다시")
 
     def test_vieclam24h_without_receive_key_saves_nothing(self):
-        with mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": ""}):
+        import tempfile, os
+        spool = tempfile.mkdtemp()
+        with mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": "", "INTAKE_SPOOL_DIR": spool}), mock.patch.object(topcv.intake_send, "send", _REAL_SEND):
             topcv.save_to_supabase([self._v24()])
             with topcv.enable_writes(), self.assertRaises(topcv.intake_send.NotDelivered):
                 topcv.upsert_job_record(self._v24(), {}, {})
-        self.assertEqual((self.sent, self.entry, len(source_fields.JOB_ERRORS.failed)), ([], [], 1), "열쇠가 없으면 저장도 완료 처리도 없다(옛 입구 없음)")
+        self.assertEqual((self.entry, len(source_fields.JOB_ERRORS.failed), len(os.listdir(spool))), ([], 1, 2),  # 정기 저장 1건 + 직접 부른 1건
+                         "열쇠가 없으면 저장도 완료 처리도 없고, 쌓아 두어 다음 실행에 다시 보낸다(옛 입구 없음)")
         for gone in ("ingest_job", "_ingest_branch_jobs", "_replace_job_work_locations", "process_urls_verify_write"):
             self.assertFalse(hasattr(topcv, gone), f"대체된 옛 저장 함수가 남아 있음: {gone}")
 
     def test_facebook_new_job_goes_to_intake(self):
         job = {**_job("id:1"), "_company_from_text": True, "description": "[source:facebook] x", "source_text": "x"}
         saved = fb.save_to_supabase([dict(job)])
-        self.assertEqual((len(self.sent), self.entry, saved), (1, [], []), "받는 곳으로만")
+        self.assertEqual((len(self.sent), self.entry, saved), (1, [], [{"id": 77, "title": job["title"]}]), "받는 곳으로만 — 등록한 공고는 저장 결과에 센다")
         sent = self.sent[0]
         self.assertEqual((sent["source"], sent["_company_from_text"], sent["source_url"]), ("facebook", True, "https://www.facebook.com/groups/1/posts/id:1"))
         self.assertFalse(source_fields.JOB_ERRORS.failed)

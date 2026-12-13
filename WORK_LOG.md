@@ -1,3 +1,8 @@
+## 2026-12-13 — Codex 독립 검증 6개 결함 수정 (Claude)
+- 요청(대표 12-13 "Codex 독립 검증에서 발견된 6개 항목만 실제 코드와 대조하여 수정 … 새 그물망·검사·규정 추가 금지, 실제 크롤링 보류").
+- 변경: ① 사이트 수집기(Muaban·Chợ Tốt·Muaban 세션)가 상세를 열기 전에 고른 주소 전부를 '본 공고'로 기록하던 것을 실제로 연 주소만 기록(`sites_extract.py`) ② Facebook 저장 단계의 기존 공고 전체 조회·중복 거름·필수 조건 재검사를 지움 — 판정은 읽을 때(judge_parsed_job), 같은 공고·기존 공고 보완은 받는 곳(`crawl_facebook.py`) ③ 받는 곳에 보내는 시각을 원문을 읽은 시각으로(Facebook·Vieclam24h 상세 결과 `read_at`·사이트 수집기) ④ 받기 전용 열쇠가 없으면 보내지 않고 쌓아 두는 기존 재전송 경로로(`intake_send.py` — 열쇠 생기면 다음 실행 첫머리에 보냄) ⑤ Facebook이 받는 곳 등록 결과(job_ids)를 저장 결과로 돌려줌(0건 표시 해소) ⑥ 사이트 수집기 `report`가 `route_job`을 두 번 부르던 것을 한 번으로.
+- 검증: 크롤러 시험 전부(브라우저 필요한 DOM 시험 1개는 이 환경에서 원래 실패)·`npm test` 185/185. ①은 수정 전 코드에서 새 시험이 실패함을 확인.
+- 남은 문제: 실제 크롤링 통합 시험은 대표 지시대로 보류.
 ## 2026-12-13 — 구조 정리 1~4차: 옛 경로·끝난 실험·형식·중복 검사 삭제 (Claude, 통합 가지 group/1503-cleanup)
 - 요청(대표 12-13 "남아 있는 옛 경로와 불필요한 검사·판정·차단 장치를 제거하고, 동일한 목적의 장치는 하나로 통합 … 구조 정리를 먼저 완료하고 실제 크롤링 통합 시험은 그다음").
 - 변경: 1차(#1537) 실행 경로 없는 옛 코드·끝난 실험 워크플로 9개 삭제 · 2차(#1537) 형식·중복·폐지 검사 삭제(규칙 요약 맞추기 검사, 브랜드 이름 검사, Codex 검토 게이트, Vercel 함수 개수, 병합 출처, R7 자체 시험 단계, 허락 질문 차단, 정답 수정의 PR 설명 문구 요구) · 3차(#1538) 옛 지점 등록 `ingest_branches`, 쓰이지 않던 사진 복사, 전환 스위치 파일, Vieclam24h 수동 쓰기 모드, 관리자 원본 조회 실증, 화면 검사의 끝난 이관 분기, 중복 시험 실행 삭제.
@@ -49,8 +54,3 @@
 - 변경: 수집 요약에 건별 받는 곳 판정 종류·걸린 초를 남김(`sites_extract` `HANDED_DETAIL`, 원문·번호 없음) — 다음 실행부터 건별 결과와 3분 기준을 로그로 판정.
 - 검증: `test_sites_extract.py`·`test_intake_send.py`.
 - 남은 문제: 1차의 건별 판정·3분 기준은 미확인. 2차 20건은 이 보완 병합 뒤 대표 승인으로.
-## 2026-12-12 — 크롤링 재구축 7단계: 나머지 수집기를 받는 곳 넘기기에 연결(전환 스위치는 그대로) (Claude)
-- 요청(대표 12-12 "스위치 분리·Chợ Tốt/일반 사이트·Vieclam24h·베트남 Facebook 2대 연결·한국 Facebook 준비·제거 예정 코드 의존 관계 확인 — 코드와 시험까지, 실제 수집·등록과 자동 크롤링 재개는 승인 전까지 실행 금지"): #1503 7단계.
-- 변경: ① 스위치 파일에 `intake_sources`(수집원 이름 앞머리) — `crawler_other`로 묶이던 일반 사이트(`site…`)와 Vieclam24h를 따로 전환(옛 입구 `uses_intake`·받는 곳 `usesIntake`가 같은 값). ② Vieclam24h(`crawl_topcv.upsert_job_record`)·Facebook(`crawl_facebook.save_to_supabase`, 정기 실행과 선택 저장이 같은 함수) 저장 단계: 전환한 수집원의 새 공고는 옛 입구 대신 `intake_send.send`로 넘김(수집원 이름 칸을 붙여 보냄, 닿지 못한 글은 처리 완료로 세지 않음 `NotDelivered`, 검증 저장은 보내지 않음). ③ `korea`로 시작하는 수집원은 베트남 받는 곳 전환 대상에서 제외(한국 모듈 분리). ④ 저장 단계 워크플로(`crawl.yml` 2곳·`crawl-facebook-one.yml` 1곳)에 받기 전용 열쇠 줄. ⑤ 의존 관계 기록 `docs/plans/2026-12-12-old-crawl-path-dependencies.md`.
-- 검증: `test_job_error_isolation.py`(HandOffToIntake 4개 포함 125개)·`test_sites_extract.py`(Chợ Tốt·일반 사이트 따로 전환)·`test_ingest_gateway.py`·`test_korea_fb_survey.py`·`api/_intake.test.ts`·npm test 186개·tsc. 실제 받는 곳 호출·수집·등록 없음(가짜 응답).
-- 남은 문제: 스위치 값은 Muaban뿐(다른 수집원 전환은 Muaban 실증 뒤 수집원별로). Vieclam24h·Facebook은 읽자마자가 아니라 저장 단계에서 넘어감(읽은 시각부터 3분 기준은 전환 실증 때 측정). VPS 정기 실행(`run_daily.sh`)은 VPS 실행 환경에 받기 전용 열쇠가 있어야 받는 곳으로 감(저장소 밖). 받는 곳이 쓴 보류 줄의 다시 확인은 아직 옛 입구(`retry_held`)뿐 — 옛 경로 삭제(8단계) 전 이관 필요. 한국 Facebook은 등록 수집기가 없고 조사 스크립트뿐(7-6 대표 결정 대기).

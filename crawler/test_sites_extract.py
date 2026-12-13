@@ -188,7 +188,8 @@ assert _mp.body_contact(_rec2) == "0848818867", _mp.body_contact(_rec2)
 import intake_send as _s
 _key = _os.environ.pop("INTAKE_RECEIVE_KEY", None)
 _handed, _orig_send = [], _s.send
-_s.send = lambda job, **kw: (_handed.append(job), {"kind": "done"})[1]
+_read_ats = []
+_s.send = lambda job, **kw: (_handed.append(job), _read_ats.append(kw.get("read_at")), {"kind": "done"})[2]
 _market = lambda company: x.market_record({"source": "muaban", "source_id": "71", "source_url": "https://muaban.net/x-id71", "title": "NV kho", "company": company,  # noqa: E731
                                            "body": "Tuyển NV kho. LH 0912345678", "address": "Bắc Ninh", "salary_text": ""})
 try:
@@ -200,6 +201,7 @@ try:
     x.COLLECTED.clear(); x.HAND_OFF = True
     x.report(3, _market("A"), set())
     assert x.COLLECTED == [] and len(_handed) == 1 and x.HANDED == ["done"], "받는 수집원: 받는 곳으로만"
+    assert _read_ats[0] and _read_ats[0].endswith("+00:00"), "원문을 읽은 시각을 함께 넘긴다(보낸 시각이 아님)"
     assert len(x.HANDED_DETAIL) >= 1 and x.HANDED_DETAIL[-1][0] == "done" and isinstance(x.HANDED_DETAIL[-1][1], int), "건별 판정 종류·걸린 초를 요약에 남긴다"
     assert _handed[0]["company"] == "A" and "_company_from_text" not in _handed[0] and _handed[0]["title"] == "NV kho"
     assert _handed[0].get("category") and _handed[0]["origin"] == "crawler" and _handed[0]["admin_hidden"] is False, "업종 분류는 옛 저장 단계와 같은 함수로 붙여 보낸다"
@@ -207,13 +209,13 @@ try:
     assert _handed[1]["company"] == "" and _handed[1]["_company_from_text"] is True, "회사 칸이 비면 원문에서 읽으라는 표시를 그대로 넘긴다(수집기가 이름을 지어내지 않음)"
     _os.environ.pop("INTAKE_RECEIVE_KEY")
     x.report(3, _market("A"), set())
-    assert len(x.COLLECTED) == 1 and len(_handed) == 2, "열쇠 없는 실행: 받는 곳으로 보내지 않는다"
+    assert x.COLLECTED == [] and len(_handed) == 3, "열쇠 없는 실행도 넘기는 경로(send가 쌓아 두고 다음 실행에 다시) — 옛 목록으로 빠지지 않는다"
     # Chợ Tốt·일반 채용 사이트도 같은 한 곳(report)에서 넘어간다. 한국 수집원만 받는 곳으로 보내지 않는다.
     _os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
     _other = lambda source: {**_market("A"), "source": source, "source_url": f"https://example.vn/{source}/viec-71"}  # noqa: E731
     x.COLLECTED.clear()
     x.report(1, _other("chotot"), set()); x.report(5, _other("site5"), set()); x.report(5, _other("korea_site"), set())
-    assert [j["source"] for j in _handed[2:]] == ["chotot", "site5"] and len(x.COLLECTED) == 1, "베트남 수집원은 모두 받는 곳, 한국 수집원은 옛 저장 준비 목록"
+    assert [j["source"] for j in _handed[3:]] == ["chotot", "site5"] and len(x.COLLECTED) == 1, "베트남 수집원은 모두 받는 곳, 한국 수집원은 옛 저장 준비 목록"
 finally:
     _s.send, x.HAND_OFF = _orig_send, False
     x.COLLECTED.clear(); x.HANDED.clear()

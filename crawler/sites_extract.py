@@ -247,6 +247,7 @@ def market_record(rec: dict) -> dict:
 def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     """한 줄 요약 + 업체 연락처 여부. 연락처 = 본문·연락 줄의 번호에서 사이트 자체 연락처(site_contacts)를 뺀 것 — 등록 판정(body_contact)과 같은 값."""
     rec = {**rec, "_site_contacts": sorted(set(rec.get("_site_contacts") or ()) | set(site))}
+    read_at = datetime.datetime.now(datetime.timezone.utc).isoformat()  # 원문을 읽어 낸 시각(받는 곳 응답 대기·다시 보내기와 무관)
     job = mp.to_ingest_job(rec)
     route, why = mp.route_job(rec)
     if HAND_OFF and intake_send.enabled(job.get("source")):
@@ -255,13 +256,12 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
         # 회사 칸이 비었으면 '원문에서 읽으라'는 표시(_company_from_text)는 그대로 넘긴다(prepare는 밑줄 칸을 뺀다) — 받는 곳의 AI 판독이 읽는다.
         ready = {**payload_save.prepare(job), **({"_company_from_text": True} if job.get("_company_from_text") else {})}
         began = time.monotonic()
-        out = intake_send.send(ready)
+        out = intake_send.send(ready, read_at=read_at)
         HANDED.append(out["kind"])
         HANDED_DETAIL.append((str(out.get("status") or out["kind"]), round(time.monotonic() - began)))  # 받는 곳 판정 종류·걸린 초(원문·번호 없음)
     else:
         COLLECTED.append({"route": route, "reason": why, "job": job})  # 여러 건 저장(PAYLOAD_OUT) — 등록 입구 값 그대로(원본 주소는 DB 중복 판정용)
     phones = sorted({v.tail3(p) for p in extract_phones(rec.get("body") or "") if p not in rec["_site_contacts"]})  # 공통 추출(가린 번호 000000 제외, 등록 판정과 같은 값)
-    route = mp.route_job(rec)[0]
     employment = job.get("employment_type") or ""  # 사이트 칸이 직종(예: 'Bếp')이면 고용형태가 아님 — 등록 입구에 넘어가는 값만 표시
     missing = [label for label, val in (("급여", rec.get("salary_text")), ("근무시간", rec["_hours"]), ("고용형태", employment),
                                         ("모집마감", rec["_deadline"]), ("모집인원", rec["_quantity"]), ("주소", rec.get("address")),
@@ -344,20 +344,23 @@ def run_muaban(budget: int) -> list[tuple[str, bool]]:
     s, page = mb.get(mb.LIST_URL)
     if mb.is_blocked(s, page):
         raise RuntimeError(f"목록 차단({s})")
-    out = []
+    out, opened = [], []
     urls = fresh(mb.detail_links(page))[:budget]
-    remember(urls)
-    for url in urls:
-        time.sleep(random.uniform(2, 4))
-        s2, pg = mb.get(url)
-        global FETCHED
-        FETCHED += 1
-        if mb.is_blocked(s2, pg):
-            out.append(("   · [3] 상세 차단 — 멈춤", False))
-            break
-        ad = mp.parse_muaban_detail(pg, mb.url_ad_id(url))
-        if ad:
-            out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
+    try:
+        for url in urls:
+            time.sleep(random.uniform(2, 4))
+            s2, pg = mb.get(url)
+            global FETCHED
+            FETCHED += 1
+            opened.append(url)
+            if mb.is_blocked(s2, pg):
+                out.append(("   · [3] 상세 차단 — 멈춤", False))
+                break
+            ad = mp.parse_muaban_detail(pg, mb.url_ad_id(url))
+            if ad:
+                out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
+    finally:
+        remember(opened)  # 상세를 실제로 연 공고만 '본 공고'로(못 연 공고는 다음 실행에서 다시)
     return out
 
 
@@ -370,15 +373,19 @@ def run_chotot(budget: int) -> list[tuple[str, bool]]:
     local = [a for a in mp.parse_chotot_list(body) if re.search(r"Bắc Ninh|Bắc Giang", f"{a.get('region_name', '')} {a.get('area_name', '')}")]
     keys = {f"{ct.GATEWAY}/{a['list_id']}": a for a in local}
     local = [keys[k] for k in fresh(list(keys))[:budget]]
-    remember([f"{ct.GATEWAY}/{a['list_id']}" for a in local])
-    for a in local:
-        time.sleep(random.uniform(2, 4))
-        s2, b2 = ct.get(f"{ct.GATEWAY}/{a['list_id']}")
-        global FETCHED
-        FETCHED += 1
-        ad = mp.parse_chotot_detail(b2) if s2 == 200 else None
-        if ad:
-            out.append(report(1, market_record(mp.normalize_chotot(ad)), set()))
+    opened = []
+    try:
+        for a in local:
+            time.sleep(random.uniform(2, 4))
+            s2, b2 = ct.get(f"{ct.GATEWAY}/{a['list_id']}")
+            global FETCHED
+            FETCHED += 1
+            opened.append(f"{ct.GATEWAY}/{a['list_id']}")
+            ad = mp.parse_chotot_detail(b2) if s2 == 200 else None
+            if ad:
+                out.append(report(1, market_record(mp.normalize_chotot(ad)), set()))
+    finally:
+        remember(opened)  # 상세를 실제로 연 공고만 '본 공고'로
     return out
 
 
@@ -652,8 +659,7 @@ def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) ->
             raise RuntimeError(f"목록 차단({s})")
         urls = fresh(mb.detail_links(page))
     urls = urls[:budget]
-    remember(urls)
-    out = []
+    out, opened = [], []
     global FETCHED
     with sync_playwright() as p:
         b = launch_browser(p)
@@ -666,6 +672,7 @@ def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) ->
                 r = pg.goto(url, wait_until="domcontentloaded", timeout=45000)  # 광고 요청 때문에 networkidle은 시간 초과
                 pg.wait_for_timeout(5000)
                 FETCHED += 1
+                opened.append(url)
                 html = pg.content()
                 if (r.status if r else 0) != 200 or mb.is_blocked(r.status if r else 0, html):
                     out.append(("   · [3] 상세 차단 — 멈춤", False))
@@ -679,6 +686,7 @@ def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) ->
                 out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
         finally:
             b.close()
+            remember(opened)  # 상세를 실제로 연 공고만 '본 공고'로(못 연 공고는 다음 실행에서 다시)
     return out
 
 

@@ -37,8 +37,9 @@ def _key() -> str:
 
 
 def enabled(source: object) -> bool:
-    """이 수집원의 글을 받는 곳으로 넘기는가: 받는 수집원(한국 제외)이고 받기 전용 열쇠가 있을 때만. 열쇠 없는 실행(추출 시험)은 아무 데도 저장하지 않는다."""
-    return ingest_gateway.uses_intake(source) and bool(_key())
+    """이 수집원의 글을 받는 곳으로 넘기는가(한국 제외). 받기 전용 열쇠가 없는 실행도 넘기는 경로를 탄다 — send가 보내지 않고 쌓아 두며(retry),
+    열쇠가 있는 다음 실행 첫머리(resend)에 다시 보낸다. 추출 시험은 넘기기를 켜지 않는다(호출하는 쪽)."""
+    return ingest_gateway.uses_intake(source)
 
 
 def spool_dir() -> Path:
@@ -99,7 +100,7 @@ def ask(job: dict, *, read_at: str | None = None, dry_run: bool = False, post=No
 def send(job: dict, *, read_at: str | None = None, post=None) -> dict:
     """글 1건을 받는 곳으로 보낸다. 밑줄 칸은 받는 곳이 정한 것(_company_from_text)만 보낸다. 못 보냈으면 쌓아 두고 retry로 답한다."""
     body = _body(job, read_at)
-    out = _outcome(*(post or _post)(body))
+    out = _outcome(*(post or _post)(body)) if _key() else {"kind": RETRYABLE, "status": "no_receive_key"}  # 열쇠 없음 = 닿지 못한 글과 같은 길
     if out["kind"] == RETRYABLE:
         _spool(body)
     return out
@@ -109,7 +110,7 @@ def resend(limit: int = RESEND_PER_RUN, *, post=None) -> dict:
     """쌓아 둔 글을 오래된 것부터 다시 보낸다(수집 실행 첫머리). 받는 곳이 답하지 않으면 거기서 멈춘다 — 남은 글은 그대로 다음 실행에."""
     counts = {"sent": 0, "refused": 0, "left": 0}
     folder = spool_dir()
-    files = sorted(folder.glob("*.json"), key=lambda p: p.stat().st_mtime) if folder.is_dir() else []
+    files = sorted(folder.glob("*.json"), key=lambda p: p.stat().st_mtime) if folder.is_dir() and _key() else []  # 열쇠 없으면 보내지 않고 남겨 둔다
     for i, path in enumerate(files):
         if i >= limit:
             break
