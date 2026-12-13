@@ -251,9 +251,9 @@ def report(num: int, rec: dict, site: set[str]) -> tuple[str, bool]:
     route, why = mp.route_job(rec)
     if HAND_OFF and intake_send.enabled(job.get("source")):
         # 받는 곳으로 전환한 수집원(#1503 7-2): 읽자마자 넘기고 옛 저장 준비 목록에는 넣지 않는다(한쪽만). 판정·보류·등록은 받는 곳이 한다. 못 보낸 글은 쌓아 두고 다음 실행에 다시.
-        # 업종 분류(classifier)는 옛 저장 단계(payload_save.prepare)와 같은 함수로 보내기 전에 붙인다 — 연락처·공고 정책·위치·공개 판정은 받는 곳과 DB가 한다.
+        # 업종 분류(classifier)는 payload_save.prepare로 보내기 전에 붙인다 — 연락처·공고 정책·위치·공개 판정은 받는 곳과 DB가 한다.
         # 회사 칸이 비었으면 '원문에서 읽으라'는 표시(_company_from_text)는 그대로 넘긴다(prepare는 밑줄 칸을 뺀다) — 받는 곳의 AI 판독이 읽는다.
-        ready = {**payload_save.prepare(job)[0], **({"_company_from_text": True} if job.get("_company_from_text") else {})}
+        ready = {**payload_save.prepare(job), **({"_company_from_text": True} if job.get("_company_from_text") else {})}
         began = time.monotonic()
         out = intake_send.send(ready)
         HANDED.append(out["kind"])
@@ -587,7 +587,7 @@ def audit(urls: list[str]) -> int:
             b.close()
             p.stop()
     out = os.environ.get("PAYLOAD_OUT", "")
-    if out:  # 원문 대조 자료(저장 잡이 받아도 공고 모양이 아니라 저장되지 않음 — payload_save REQUIRED)
+    if out:  # 원문 대조 자료(공고 모양이 아니라 원본 보관 대상이 아님)
         with open(out, "w", encoding="utf-8") as f:
             json.dump({"audit": rows}, f, ensure_ascii=False)
     print(f"== 원문 대조 재추출 {len(rows)}건(추출 {sum(1 for r in rows if r.get('record'))}) — 저장·상태 기록 없음")

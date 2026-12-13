@@ -1,12 +1,12 @@
-"""수집 결과의 원본 보관과 받는 곳 넘기기 전 준비(#1503 8단계 — 예전 '수집원 공통 단건 등록'의 저장 부분은 없앴다).
+"""수집 결과의 원본 보관과 받는 곳 넘기기 전 준비(#1503 8단계 — 예전 '수집원 공통 단건 등록'의 저장·확인 모드는 없앴다).
 
 새 공고의 판정·보류·등록·공개는 받는 곳(api/intake) 한 곳이 한다. 이 파일에 남은 것:
-  · prepare — 받는 곳으로 넘기기 전 준비(연락처 기준 먼저 → 업종 분류 → 공고 정책). 사이트 수집기(sites_extract.report)가 쓴다.
+  · prepare — 받는 곳으로 넘기기 전 준비(연락처가 있을 때만 업종 분류). 사이트 수집기(sites_extract.report)가 쓴다.
+    연락처·공고 정책·필수 칸 판정은 받는 곳과 DB가 한다(여기서 따로 판정하지 않는다).
   · --archive-only — 판정·등록 없이 읽은 원본만 보관(ingest_gateway.archive_source, 비공개 research_artifacts 종류 crawl-source). 보관 실패는 실행 실패.
-  · 인자 없이 payload만 주면 준비 단계 결과만 출력한다(열쇠 불필요, 저장 없음).
 
-사용: python payload_save.py <payload.json> [--archive-only]
-  payload.json = 공고 1건(객체) 또는 {"items": [{route, reason, job}, …]}(sites_extract 추출 결과). 실행 번호는 SOURCE_RUN_ID.
+사용: python payload_save.py <payload.json> --archive-only
+  payload.json = 공고 1건(객체)·{"items": [{route, reason, job}, …]}(sites_extract 추출 결과)·[{url, detail}]·{jobs}. 실행 번호는 SOURCE_RUN_ID.
 """
 from __future__ import annotations
 
@@ -17,38 +17,25 @@ import sys
 
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from job_criteria import has_contact
-from job_posting_policy import crawler_policy_errors
-
-REQUIRED = ("title", "source", "source_id", "source_text", "source_url")
 
 
-def prepare(payload: dict) -> tuple[dict, list[str]]:
-    """(받는 곳에 보낼 공고, 넘기지 않을 이유 목록). 원문 칸은 바꾸지 않고 판정 칸만 더한다."""
+def prepare(payload: dict) -> dict:
+    """받는 곳에 보낼 공고. 원문 칸은 바꾸지 않고 업종 칸만 더한다(연락처가 없으면 분류하지 않음 — 받는 곳이 보류함에 원문 보관)."""
     job = {k: v for k, v in payload.items() if not k.startswith("_")}
-    problems = [f"{k} 없음" for k in REQUIRED if not str(job.get(k) or "").strip()]
     job.setdefault("origin", "crawler")
     job["active"] = True
     job["admin_hidden"] = False
     if not has_contact(job):
-        # 핵심 정보 사전 검사(Lee 2026-12-05): 연락처가 없으면 분류·정책 판정·등록으로 넘기지 않는다 — 부적합이 아니라 공개 불가라 보류함(review)에 원문 보관.
-        return job, problems + [NO_CONTACT]
+        return job
     text = job.get("source_text") or job.get("description") or ""
     category = classify(job.get("title") or "", job.get("company") or "", text)
     sub = classify_subcategory(category, job.get("title") or "", job.get("company") or "", text)
     job["category"], job["subcategory"] = map_to_new_taxonomy(category, sub)
-    problems += crawler_policy_errors(job)
-    return job, problems
+    return job
 
 
-def summary(job: dict) -> str:
-    return (f"제목 {job.get('title', '')[:60]} | 회사 {job.get('company', '')[:40]} | 업종 {job.get('category')}/{job.get('subcategory')}"
-            f" | 마감 {job.get('application_deadline') or '없음'}"
-            f" | 형태 {job.get('employment_type') or '없음'} | 숨김 {job.get('admin_hidden')}")
-
-
-NO_CONTACT = "no_contact"  # ingest_gateway.NO_CONTACT_REASON·marketplace_parse.HOLD_NO_CONTACT와 같은 사유 글자
 def _items_of(payload) -> list | None:
-    """{items:[…]}이면 그 목록, 공고 1건(객체)이면 ingest 1건 목록, 그 밖은 None."""
+    """{items:[…]}이면 그 목록, 공고 1건(객체)이면 1건 목록, 그 밖은 None."""
     if isinstance(payload, dict) and isinstance(payload.get("items"), list):
         return payload["items"]
     return [{"route": "ingest", "reason": "", "job": payload}] if isinstance(payload, dict) else None
@@ -110,20 +97,6 @@ def archive_only(items: list, *, client) -> int:
     return 0 if not failures else 3
 
 
-def check_batch(items: list) -> int:
-    """여러 건(sites_extract 추출 결과)의 준비 단계 결과만 출력한다(저장 없음)."""
-    for it in items:
-        job, route, reason = (it or {}).get("job") or {}, (it or {}).get("route"), (it or {}).get("reason") or ""
-        if route != "ingest":
-            print(f"보류(1차 판정 {route}: {reason}): {str(job.get('title', ''))[:60]}")
-            continue
-        ready, problems = prepare(job)
-        print("준비:", summary(ready))
-        if problems:
-            print("  넘기지 않음 — " + "; ".join(problems))
-    return 0
-
-
 def _client():
     """원본 보관 연결(열쇠가 있을 때만 — 확인 모드·시험은 불필요). 없으면 오류를 찍고 None."""
     url, key = os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -137,33 +110,17 @@ def _client():
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("payload")
-    ap.add_argument("--archive-only", action="store_true")
+    ap.add_argument("--archive-only", action="store_true", required=True)  # 보관만 한다(예전 확인 모드는 없앰) — 부르는 워크플로의 인자 그대로
     a = ap.parse_args(argv)
     with open(a.payload, encoding="utf-8") as f:
         payload = json.load(f)
-    if a.archive_only:
-        archive_items = _archive_items_of(payload)
-        if archive_items is None:
-            print("::error::보관할 수집 결과 형식이 아님({items}·공고 1건·[{url, detail}]·{jobs})")
-            return 1
-        client = _client()
-        return archive_only(archive_items, client=client) if client else 1
-    all_items = _items_of(payload)
-    if all_items is None:
-        print("::error::payload는 공고 1건(JSON 객체) 또는 {items: [...]}여야 함")
+    archive_items = _archive_items_of(payload)
+    if archive_items is None:
+        print("::error::보관할 수집 결과 형식이 아님({items}·공고 1건·[{url, detail}]·{jobs})")
         return 1
-    if isinstance(payload.get("items"), list):
-        return check_batch(all_items)
-    job, problems = prepare(payload)
-    print("준비:", summary(job))
-    if problems == [NO_CONTACT]:
-        print("확인만(저장 없음): 연락처 없음 → 받는 곳이 등록 없이 보류함(review)에 원문 보관")
-        return 0
-    if problems:
-        print("::error::넘기지 않음 — " + "; ".join(problems))
-        return 2
-    print("확인만(저장 없음): 받는 곳 앞 단계 통과")
-    return 0
+    client = _client()
+    return archive_only(archive_items, client=client) if client else 1
+
 
 if __name__ == "__main__":
     sys.exit(main())
