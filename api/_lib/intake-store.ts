@@ -3,7 +3,6 @@
 // 파이썬 입구와 이 모듈이 함께 읽고 쓸 수 있어야 수집원별 전환 동안 옛 길과 새 길이 같은 줄을 본다(같은 공고를 두 번 보류·등록하지 않게).
 // 파이썬과 결과가 같은지는 api/_intake-store.test.ts의 대조값(파이썬 함수 출력)으로 확인한다. DB는 좁은 통로(IntakeDb)로만 부른다.
 import criteria from '../../policy/job-criteria.json' with { type: 'json' }
-import intakeSources from '../../policy/intake-sources.json' with { type: 'json' }
 import { LOCATION_UNFOUND_REASONS, saveBranches, type IntakeEngine, type IntakeJob, type Verdict } from '../../src/lib/intakeEngine.ts'
 
 export const HOLD_KIND = 'location-hold'
@@ -59,11 +58,9 @@ export function channelFor(source: unknown): string {
   return CHANNELS.find(([key]) => text.includes(key))?.[1] ?? 'crawler_other'
 }
 
-/** 수집원 전환 스위치(#1503 7-1, policy/intake-sources.json 한 곳 — 옛 등록 입구 crawler/ingest_gateway.py uses_intake와 같은 파일):
- *  이 수집원의 새 공고를 받는 곳이 처리하는가. 자기 경로 이름이 없는 수집원(crawler_other로 묶이는 일반 사이트 site1…·vieclam24h)은 intake_sources의 수집원 이름 앞머리로 따로 전환한다. 적히지 않은 수집원은 옛 입구가 처리하므로 받는 곳은 받지 않는다. */
-export const usesIntake = (source: unknown, channels: readonly string[] = intakeSources.intake_channels, sources: readonly string[] = intakeSources.intake_sources): boolean =>
-  // 한국 일자리는 베트남 공고 흐름(local_jobs·받는 곳)에 섞지 않는다(「한국 일자리 모듈 분리 규칙」) — 이름에 facebook이 들어 있어도 받지 않는다
-  !str(source).toLowerCase().startsWith('korea') && (channels.includes(channelFor(source)) || sources.some(name => str(source).toLowerCase().startsWith(name)))
+/** 이 수집원의 새 공고를 받는 곳이 처리하는가 — 베트남 수집원은 모두 받는 곳(#1503 8단계, 전환 스위치 파일은 모두 전환해 지움, 파이썬 ingest_gateway.uses_intake와 같다).
+ *  한국 일자리는 베트남 공고 흐름(local_jobs·받는 곳)에 섞지 않는다(「한국 일자리 모듈 분리 규칙」) — 이름에 facebook이 들어 있어도 받지 않는다. */
+export const usesIntake = (source: unknown): boolean => !str(source).toLowerCase().startsWith('korea')
 
 const publicFields = (job: IntakeJob, keep: (k: string) => boolean = () => false) =>
   Object.fromEntries(Object.entries(job).filter(([k]) => !k.startsWith('_') || keep(k)))

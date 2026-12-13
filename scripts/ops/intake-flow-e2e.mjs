@@ -72,7 +72,7 @@ try {
   const STAMPS = fillStamps(KIND_RULES, readFileSync(new URL('../ocr/detail-fill.mjs', import.meta.url), 'utf8'))
   const handler = createIntakeHandler({
     keyName: (token) => (token === KEY ? 'e2e' : null),
-    accepts: (source) => usesIntake(source),  // 전환 스위치(7-1)는 실제 파일(policy/intake-sources.json) 값 그대로 — Muaban·Facebook 경로(대표 제공 글 출처 포함)가 전환돼 있어야 받는다
+    accepts: (source) => usesIntake(source),  // 실제 판정 그대로(한국 수집원만 거절)
     receive: (job, times) => receiveOne(db, job, { times, baseUrl: API, readers, readPoster: async () => null,
       precheck: (input) => precheckLocation(db, request, input, null, google), readAddress: async (input) => readLocationOnly(input),
       finish: { ...finishParts(db, { request, google }),

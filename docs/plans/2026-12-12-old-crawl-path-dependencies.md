@@ -58,4 +58,4 @@
 
 
 ## 후속(대표 2026-12-13 구조 정리)
-- 옛 입구의 새 지점 등록 `ingest_branches`와 쓰이지 않던 Facebook 사진 복사 `store_facebook_images`를 지웠다. 관리자 재처리(`refresh_facebook_existing.py`)는 기존 공고 고치기만 하고, 새 지점 공고는 받는 곳(`discoverNewBranches`)만 등록한다. Facebook 사진 복사는 받는 곳(`api/_lib/intake-runtime.mjs`) 한 곳이다.
+- 옛 입구의 새 지점 등록 `ingest_branches`와 쓰이지 않던 Facebook 사진 복사 `store_facebook_images`를 지웠다. 전환 스위치 파일 `policy/intake-sources.json`도 모든 베트남 수집원이 전환돼 지웠다(판정 = 한국 수집원 제외). 관리자 재처리(`refresh_facebook_existing.py`)는 기존 공고 고치기만 하고, 새 지점 공고는 받는 곳(`discoverNewBranches`)만 등록한다. Facebook 사진 복사는 받는 곳(`api/_lib/intake-runtime.mjs`) 한 곳이다.

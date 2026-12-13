@@ -118,7 +118,7 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
     if not os.getenv("INTAKE_RECEIVE_KEY") and post is None:
         out("- 보내지 않음: 받기 전용 열쇠 없음")
         return 2
-    lines = [f"- 받는 곳으로 전환한 경로인가(전환 스위치): {'예' if ingest_gateway.uses_intake(job['source']) else '아니오 — 받는 곳이 거절할 수 있음'} ({ingest_gateway.channel_for(job['source'])})",
+    lines = [f"- 받는 곳이 받는 수집원인가: {'예' if ingest_gateway.uses_intake(job['source']) else '아니오 — 한국 수집원은 받는 곳이 거절'} ({ingest_gateway.channel_for(job['source'])})",
              f"- 보낸 칸: 본문 {len(job.get('source_text') or '')}자 · 글 주소 {'있음' if job.get('source_url') else '없음'} · 사진 {len(job.get('images') or [])}장 · 전화 {'있음' if job.get('employer_phone') else '없음'} · Zalo {'있음' if job.get('contact_zalo') else '없음'}"]
     read_at = datetime.now(timezone.utc).isoformat()
     try:

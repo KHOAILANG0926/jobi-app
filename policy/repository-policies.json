@@ -388,7 +388,6 @@
       "code": [
         "crawler/intake_manual.py",
         "crawler/intake_send.py",
-        "policy/intake-sources.json",
         "api/intake.js",
         "api/_lib/intake-runtime.mjs",
         "api/_lib/intake-store.ts",

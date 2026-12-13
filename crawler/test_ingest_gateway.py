@@ -337,24 +337,12 @@ def run_retry_only():
 
 
 def run_intake_switch():
-    """수집원 전환 스위치(#1503 7-1, policy/intake-sources.json): 받는 곳(api/_lib/intake-store.ts usesIntake)과 같은 파일·같은 경로 이름을 본다."""
-    file = json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))
-    assert g.INTAKE_CHANNELS == frozenset(file["intake_channels"]) and g.INTAKE_SOURCES == tuple(file.get("intake_sources", []))
-    before, sources = g.INTAKE_CHANNELS, g.INTAKE_SOURCES
-    try:
-        for source in ("muaban", "facebook", "topcv", "chotot", "vieclam24h", "site3"):
-            assert g.uses_intake(source), f"베트남 수집원은 모두 받는 곳으로 전환: {source}"
-        assert not g.uses_intake("korea_facebook") and not g.uses_intake("Korea-FB"), "한국 일자리는 베트남 받는 곳이 받지 않는다(한국 모듈 분리)"
-        assert [g.channel_for(s) for s in ("muaban", "Facebook", "topcv", "Chợ Tốt", "chotot", "vieclam24h", None)] == [
-            "crawler_muaban", "crawler_facebook", "crawler_topcv", "crawler_chotot", "crawler_chotot", "crawler_other", "crawler_other"]
-        g.INTAKE_CHANNELS, g.INTAKE_SOURCES = frozenset({"crawler_muaban"}), ()
-        assert g.uses_intake("muaban") and not g.uses_intake("facebook") and not g.uses_intake("topcv") and not g.uses_intake("site3")
-        g.INTAKE_CHANNELS, g.INTAKE_SOURCES = frozenset(), ("site",)  # 자기 경로 이름이 없는 수집원은 이름 앞머리로 따로 전환할 수 있다
-        assert g.uses_intake("site3") and g.uses_intake("Site12") and not g.uses_intake("vieclam24h") and not g.uses_intake("muaban") and not g.uses_intake(None)
-        g.INTAKE_CHANNELS, g.INTAKE_SOURCES = frozenset({"crawler_facebook"}), ("korea", "site")
-        assert g.uses_intake("facebook") and not g.uses_intake("korea_facebook") and not g.uses_intake("Korea-FB") and not g.uses_intake("korea_site")
-    finally:
-        g.INTAKE_CHANNELS, g.INTAKE_SOURCES = before, sources
+    """받는 곳 판정(api/_lib/intake-store.ts usesIntake와 같다): 베트남 수집원은 모두 받는 곳, 한국 수집원은 아니다."""
+    for source in ("muaban", "facebook", "topcv", "chotot", "vieclam24h", "site3", None):
+        assert g.uses_intake(source), f"베트남 수집원은 모두 받는 곳: {source}"
+    assert not g.uses_intake("korea_facebook") and not g.uses_intake("Korea-FB"), "한국 일자리는 베트남 받는 곳이 받지 않는다(한국 모듈 분리)"
+    assert [g.channel_for(s) for s in ("muaban", "Facebook", "topcv", "Chợ Tốt", "chotot", "vieclam24h", None)] == [
+        "crawler_muaban", "crawler_facebook", "crawler_topcv", "crawler_chotot", "crawler_chotot", "crawler_other", "crawler_other"]
     print("OK intake switch")
 
 
