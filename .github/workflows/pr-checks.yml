@@ -81,6 +81,8 @@ jobs:
       # 위 단계가 PyYAML을 설치하므로 그 뒤에 둔다(이 시험이 실제 워크플로 YAML을 읽는다).
       - name: 병합 뒤 후속 검사 연결 시험 (봇 병합·deploy-verify 성공 뒤 핀 검사 1회, 결함 주입 31개가 잡히는지)
         run: node scripts/ci/post-merge-chain.test.mjs
+      - name: 통합 가지 구조 시험 (운영 열쇠는 환경 잡에서만·통합 가지 병합은 승인 판정 없이 격리 검증만·최종 PR은 격리 검증 성공 뒤 승인 판정, 대표 2026-12-13)
+        run: node scripts/ci/group-branch.test.mjs
       - name: 자동 병합 실패 복구·운영 성공 뒤 다음 작업 1건 연결 시험 (영구 차단 재확인 중단·60분 상한·중복 착수 방지, Lee 2026-11-24 1순위)
         run: node scripts/ci/automerge-recovery.test.mjs
       - name: 작업 그룹·종료 게이트 시험 (분할 통합·종료 차단·승인 대기·승인 뒤 재개·검사 실패 연결·병합≠완료·운영 검증 전 완료 금지·정상 종료 8가지, Lee 2026-12-04)
