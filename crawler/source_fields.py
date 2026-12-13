@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from job_quality import detect_explicit_urgent_hiring
+from job_quality import detect_explicit_urgent_hiring, mask_contacts
 
 # DB 함수 job_source_has_age_range()와 같은 형태(소문자 기준). 두 정규식 모두 앞 두 자리·뒤 두 자리 범위를 요구한다.
 _AGE_SUFFIX = re.compile(r"(?<![0-9])([0-9]{2})\s*[-–~]\s*([0-9]{2})\s*(?:t|tuổi|tuoi)(?![^\W\d_])", re.I)
@@ -157,7 +157,7 @@ class RuleRejections:
     def add(self, code: str, label: str = "") -> None:
         self.by_rule[code] += 1
         if len(self.samples) < 20:
-            self.samples.append((code, label[:140]))
+            self.samples.append((code, mask_contacts(label)[:140]))  # 실행 기록에 찍힘 — 번호·이메일 가림
 
     @property
     def total(self) -> int:
@@ -215,7 +215,8 @@ class JobErrors:
         self._streak = 0
 
     def add(self, label: str, exc: BaseException, key: str | None = None) -> None:
-        reason = f"{type(exc).__name__}: {str(exc)[:200]}"
+        reason = f"{type(exc).__name__}: {mask_contacts(str(exc)[:200])}"
+        label = mask_contacts(label)  # 실행 기록(공개 저장소)에 찍힘 — 번호·이메일 가림
         self.failed.append((key, label[:140], reason))
         print(f"    ❌ 오류 — 이 공고만 실패, 다음 실행에서 다시: {label[:60]!r} — {reason}")
         if self.is_per_job(exc):

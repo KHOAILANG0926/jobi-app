@@ -15,6 +15,7 @@ import asyncio
 import sys
 import types
 import json
+import os
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -187,6 +188,96 @@ class FacebookScrollNavigation(unittest.TestCase):
     def test_other_errors_still_raise(self):
         with self.assertRaises(ValueError):
             self._run("ok", other_error=True)
+
+
+class FacebookDedupeByPostKeyOnly(unittest.TestCase):
+    """C-03: 같은 글 판정은 게시물 키(post_key) 한 곳 — 첫 줄·제목이 같은 다른 게시물을 거르거나 '본 글'로 기록하지 않는다."""
+
+    SAME_HEAD = "TUYỂN NHÂN VIÊN PHỤC VỤ - lương 8 triệu, làm ca xoay, liên hệ ngay hôm nay để phỏng vấn trong tuần này nhé các bạn ơi"
+
+    def _run(self, posts):
+        import asyncio
+        rounds = {"n": 0}
+
+        async def extract(page):
+            rounds["n"] += 1
+            return {"posts": posts if rounds["n"] == 1 else [], "pending": 0, "above": 0, "total": len(posts)}
+
+        async def metrics(page):
+            return {"total": len(posts), "docHeight": 1000, "scrollY": 0}
+
+        async def ok(*a, **k):
+            return True
+
+        async def none(*a, **k):
+            return None
+
+        async def state(page):
+            return "ok"
+
+        async def count(page):
+            return len(posts)
+
+        def evaluate(key, text, time_info, full, location, images, now, max_age):
+            return "accepted", [], {"title": "Tuyển nhân viên phục vụ", "description": text}
+
+        page = types.SimpleNamespace(title=lambda: asyncio.sleep(0, result="group"), wait_for_timeout=none, wait_for_load_state=none)
+        with mock.patch.object(fb, "goto_with_retry", ok), mock.patch.object(fb, "inspect_page_state", state), \
+                mock.patch.object(fb, "article_count", count), mock.patch.object(fb, "expand_visible_posts", none), \
+                mock.patch.object(fb, "extract_visible_posts", extract), mock.patch.object(fb, "feed_metrics", metrics), \
+                mock.patch.object(fb, "advance_feed", none), mock.patch.object(fb, "save_evidence", none), \
+                mock.patch.object(fb, "evaluate_post_isolated", evaluate):
+            return asyncio.run(fb.crawl_group(page, {"url": "https://www.facebook.com/groups/x", "location": "Bắc Ninh"}, set()))
+
+    def test_posts_with_same_opening_text_are_both_kept(self):
+        posts = [{"text": self.SAME_HEAD + "\nChi nhánh A, số 1 Lý Thái Tổ", "postUrl": "https://www.facebook.com/groups/x/posts/111/", "idx": 0},
+                 {"text": self.SAME_HEAD + "\nChi nhánh B, số 9 Trần Phú", "postUrl": "https://www.facebook.com/groups/x/posts/222/", "idx": 1}]
+        jobs, stats = self._run(posts)
+        self.assertEqual([j["fb_post_key"] for j in jobs], ["id:111", "id:222"], "본문 앞부분이 같은 다른 게시물은 둘 다 넘긴다")
+        self.assertNotIn("dup_in_run", stats["counts"])
+
+    def test_same_post_key_is_read_once(self):
+        post = {"text": self.SAME_HEAD, "postUrl": "https://www.facebook.com/groups/x/posts/111/", "idx": 0}
+        jobs, _ = self._run([post, {**post, "idx": 1}])
+        self.assertEqual(len(jobs), 1)
+
+    def test_js_does_not_dedupe_by_text_head(self):
+        import inspect
+        src = inspect.getsource(fb.extract_visible_posts)
+        self.assertNotIn("text.slice(", src, "화면에서 본문 앞부분으로 거르지 않는다(거른 글은 판정도 기록도 없이 사라졌다)")
+
+    def test_cross_group_merge_uses_post_key_not_title(self):
+        stats = {"counts": {}}
+        all_jobs: list[dict] = []
+        seen: set[str] = set()
+        fb.merge_group_jobs(all_jobs, [{"title": "Tuyển phục vụ", "fb_post_key": "id:1"}], seen, stats)
+        fb.merge_group_jobs(all_jobs, [{"title": "Tuyển phục vụ", "fb_post_key": "id:2"}, {"title": "Khác", "fb_post_key": "id:1"}], seen, stats)
+        self.assertEqual([j["fb_post_key"] for j in all_jobs], ["id:1", "id:2"], "같은 제목의 다른 글은 남기고, 같은 게시물만 한 번")
+        self.assertEqual(stats["counts"], {"dup_in_run": 1})
+
+
+class FacebookPolicyJudgedOnce(unittest.TestCase):
+    """B-01: judge_parsed_job은 공고 정책을 한 번만 판정하고 그 결과를 필수 조건 검사(missing_required)에 그대로 쓴다(잘림·연락처 검사는 그대로)."""
+
+    def test_policy_evaluated_once_and_checks_kept(self):
+        calls = []
+        real = fb.evaluate_job_posting_policy
+
+        def counted(job):
+            calls.append(1)
+            return real(job)
+
+        job = {"title": "Tuyển nhân viên phục vụ quán", "company": "Quán A", "employer_phone": "", "zalo": "",
+               "description": "[source:facebook] Tuyển nhân viên phục vụ quán, lương 6 triệu", "location": "Bắc Ninh"}
+        with mock.patch.object(fb, "evaluate_job_posting_policy", counted), \
+                mock.patch("job_posting_policy.evaluate_job_posting_policy", lambda j: (_ for _ in ()).throw(AssertionError("두 번째 정책 판정"))):
+            code, reasons = fb.judge_parsed_job(dict(job))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(code, "review")
+        self.assertIn("연락처 없음", reasons)
+        truncated = {**job, "employer_phone": "0912345678", "description": job["description"] + " Xem thêm"}
+        with mock.patch.object(fb, "evaluate_job_posting_policy", counted):
+            self.assertEqual(fb.judge_parsed_job(truncated)[0], "truncated")
 
 
 class FacebookSessionEvidenceAndBrowser(unittest.TestCase):
@@ -910,13 +1001,34 @@ class FacebookRetryHeldCli(unittest.TestCase):
         import asyncio
         calls = []
         with mock.patch.object(fb, "supabase", object()), mock.patch.object(fb, "FB_C_USER", ""), mock.patch.object(fb, "FB_XS", ""), \
+                mock.patch.object(fb.intake_send, "retry_held", lambda: calls.append("intake") or (["registered"], "")), \
                 mock.patch.object(fb.ingest_gateway, "retry_held", lambda client: calls.append(client) or {"registered": 1}):
             self.assertEqual(asyncio.run(fb.main(["--retry-held"])), 0)
-        self.assertEqual(len(calls), 1, "쿠키 없이 보류함 다시 확인만 한다(정기 수집을 켜는 것이 아니다)")
+        self.assertEqual(len(calls), 2, "쿠키 없이 보류함 다시 확인만 한다(정기 수집을 켜는 것이 아니다)")
+        self.assertEqual(calls[0], "intake", "받는 곳 보류함 다시 확인도 부른다(C-09)")
+
+    def test_intake_held_retry_prints_only_statuses_and_skips_without_key(self):
+        import asyncio
+        sent = []
+        answers = iter([(200, {"retried": "registered"}), (200, {"retried": None})])
+        fake_post = lambda body: (sent.append(body), next(answers))[1]  # noqa: E731
+        buf = io.StringIO()
+        with mock.patch.object(fb, "supabase", object()), mock.patch.dict(os.environ, {"INTAKE_RECEIVE_KEY": "k" * 40}), \
+                mock.patch.object(fb.intake_send, "_post", fake_post), \
+                mock.patch.object(fb.ingest_gateway, "retry_held", lambda client: {}), contextlib.redirect_stdout(buf):
+            self.assertEqual(asyncio.run(fb.main(["--retry-held"])), 0)
+        self.assertEqual(sent, [{"retry_held": True}] * 2)
+        self.assertIn("받는 곳 보류함 다시 확인 1건: registered", buf.getvalue())
+        buf = io.StringIO()
+        env = {k: v for k, v in os.environ.items() if k != "INTAKE_RECEIVE_KEY"}
+        with mock.patch.object(fb, "supabase", object()), mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(fb.ingest_gateway, "retry_held", lambda client: {}), contextlib.redirect_stdout(buf):
+            self.assertEqual(asyncio.run(fb.main(["--retry-held"])), 0, "열쇠가 없어도 실패하지 않고 안내만")
+        self.assertIn("INTAKE_RECEIVE_KEY", buf.getvalue())
 
     def test_without_server_credentials_it_fails_loudly(self):
         import asyncio
-        with mock.patch.object(fb, "supabase", None):
+        with mock.patch.object(fb, "supabase", None), mock.patch.object(fb.intake_send, "retry_held", lambda: None):
             self.assertEqual(asyncio.run(fb.main(["--retry-held"])), 1)
 
 
@@ -1270,6 +1382,18 @@ class FacebookCriteriaAlignment(unittest.TestCase):
             # #973(Lee 2026-11-25 "명확하게 마감일이 지난 공고는 신규 공개 대상에서 제외"): 지난 날짜를 빼면 '마감 없음'으로 공개됐다 — 그대로 넘겨 입구가 거른다.
             self.assertEqual(fb.extract_deadline("Hạn nộp hồ sơ: 22/11/2026"), "2026-11-22")
             self.assertIsNone(fb.extract_deadline("Hạn nộp hồ sơ: 31/02/2026"), "없는 날짜는 마감 불명(제외하지 않음)")
+
+    def test_only_a_labelled_deadline_is_a_deadline(self):
+        """C-10: 원문의 첫 날짜가 아니라 마감 이름표가 붙은 날짜만 마감 — 면접일·시작일·급여일·상여 날짜는 원문에만 남는다."""
+        for text in ("Phỏng vấn ngày 15/12/2026 tại công ty", "Ngày bắt đầu đi làm: 01/01/2027", "Trả lương ngày 10/01/2027",
+                     "Thưởng Tết trước 20/01/2027", "Đăng ngày 01/12/2026, tuyển gấp"):
+            self.assertIsNone(fb.extract_deadline(text), text)
+        self.assertEqual(fb.extract_deadline("Phỏng vấn ngày 15/12/2026\nHạn nộp hồ sơ: 30/12/2026"), "2026-12-30", "면접일이 먼저 나와도 마감 이름표의 날짜")
+        self.assertEqual(fb.extract_deadline("Nhận hồ sơ đến ngày 28/12/2026"), "2026-12-28")
+        self.assertEqual(fb.extract_deadline("Hạn chót: 05-01-2027"), "2027-01-05")
+        self.assertEqual(fb.extract_deadline("Hạn ứng tuyển 31/12/2026"), "2026-12-31")
+        self.assertEqual(fb.extract_deadline("Deadline: 20/12/2026"), "2026-12-20")
+        self.assertIsNone(fb.extract_deadline("Hạn nộp hồ sơ: sớm nhất\nPhỏng vấn 15/12/2026"), "이름표 줄에 날짜가 없으면 다음 줄 날짜를 쓰지 않는다")
 
     def _problems(self, phone, zalo):
         job = {"title": "Tuyển công nhân may", "company": "CTY A", "employer_phone": phone, "zalo": zalo,
