@@ -44,3 +44,11 @@ Dữ liệu chỉ ở RAM trong phiên, mất khi khởi động lại. Tin bi�
 Thay URL bằng địa chỉ chi tiết https của www.topcv.vn. Chế độ này bỏ tham số theo dõi, không tải danh sách và dùng mã tin để cập nhật một bản nháp trong phiên.
 
 URL 자리에 www.topcv.vn의 HTTPS 상세 주소를 입력합니다. 추적 매개변수를 제거하고 목록을 거치지 않고 공고 번호로 세션 내 초안을 갱신합니다.
+
+### Web thử riêng / 독립 테스트 웹
+
+`python crawler/topcv_preview.py` · port 3000 · `/test`
+
+Chỉ chạy trong môi trường riêng có kiểm soát truy cập. Bản nháp dùng chung trong tiến trình, giữ tối đa 100 tin trong RAM. Không triển khai trực tiếp lên tên miền công khai.
+
+접근이 제한된 개인 환경에서만 실행합니다. 프로세스에서 초안을 공유하고 RAM에 최대 100건을 보관합니다. 공개 도메인에 직접 배포하지 않습니다.

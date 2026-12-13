@@ -1,0 +1,45 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Việc Gần Bạn · Thử nghiệm TopCV</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#142d3b;font:15px/1.55 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dde5eb}main,nav{width:min(1120px,92%);margin:auto}nav,.bar,form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{height:72px;font-size:19px;font-weight:800;color:#03705e}nav span{margin-left:auto}span{display:inline-block;border-radius:6px;background:#e3f5ed;color:#066d54;font-size:12px;font-weight:700;padding:5px 10px}h1,h2,p{margin:0 0 10px}h1{font-size:clamp(24px,4vw,34px);letter-spacing:-1px}h2{line-height:1.3}main{padding:32px 0}section,aside,article{background:white;border:1px solid #dce5eb;border-radius:16px;padding:24px;min-width:0}section{background:#103847;color:white;margin:22px 0}button,input{font:inherit;border-radius:9px;padding:12px 16px;border:1px solid #d3dfe6}button{background:white;color:#155360;cursor:pointer;font-weight:650}button:hover{background:#e7f8f2}button:disabled{opacity:.55;cursor:wait}input{flex:1;min-width:180px;color:#24465c}form button:first-of-type{background:#8de9c1;color:#063e34;border-color:transparent}output{display:block;margin-top:12px;font-size:14px;color:#d0eef4}div.grid{display:grid;grid-template-columns:34% 1fr;gap:18px}aside{padding:16px}aside button{display:block;text-align:left;width:100%;margin-top:10px;color:#1b3540;overflow-wrap:anywhere}aside button.on{border-color:#099d83;background:#edf9f5}small{display:block;color:#5a6e7e;font-size:13px;font-weight:450;margin:5px 0}article{overflow-wrap:anywhere}article span{background:#fff2d3;color:#835308;margin-bottom:16px}dl{display:grid;grid-template-columns:120px 1fr;background:#f5f8fa;border-radius:10px;padding:16px;gap:12px}dt{color:#576e7b}dd{margin:0;font-weight:600}pre{white-space:pre-wrap;font:inherit;line-height:1.7}summary{cursor:pointer;font-weight:700}svg{width:30px} @media(max-width:750px){div.grid{grid-template-columns:1fr}aside{max-height:250px;overflow:auto}section,article{padding:16px}input{flex-basis:100%;width:100%}dl{grid-template-columns:85px 1fr}form button{flex:auto;padding:10px}nav{font-size:16px}}
+</style>
+<header><nav><svg viewBox="0 0 32 36" fill="currentColor"><path d="M16 35S2 21 2 14a14 14 0 1 1 28 0c0 7-14 21-14 21Z"/><circle cx="16" cy="14" r="6" fill="white"/></svg>Việc Gần Bạn<span>THỬ NGHIỆM</span></nav></header>
+<main><h1>Nhập tin từ TopCV</h1><p>Chỉ tạo bản nháp trong phiên thử. Không đăng lên viecganban.vn.</p>
+<section><form><input aria-label="Link TopCV" placeholder="Dán đường dẫn tin tuyển dụng TopCV" value="https://www.topcv.vn/viec-lam/quan-ly-giam-sat-dich-vu-toa-nha/1742212.html"><button>Đọc tin</button><button type="button" id="scan">Tìm tin mới</button></form><output role="status">Đã điền sẵn tin PSA. Chọn Đọc tin hoặc thay bằng link khác.</output></section>
+<div class="grid"><aside></aside><article></article></div></main>
+<script>
+const $=s=>document.querySelector(s),out=$('output'),input=$('input')
+let rows={},active
+function add(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+function show(key){
+ const list=$('aside'),detail=$('article');list.replaceChildren();detail.replaceChildren()
+ const ids=Object.keys(rows).reverse();active=key||ids[0]
+ add(list,'b','Bản nháp · '+ids.length)
+ for(const id of ids){
+ const r=rows[id],btn=add(list,'button',r.title)
+ add(btn,'small','#'+id+' · '+(r.status==='expired'?'Hết hạn':r.status==='review'?'Thiếu liên hệ':'Có liên hệ'))
+ btn.classList.toggle('on',id===active);btn.onclick=()=>show(id)}
+ const r=rows[active];if(!r){add(detail,'h2','Chưa có bản nháp');add(detail,'p','Đọc một tin để xem công ty, mức lương, địa chỉ và hạn nộp.');return}
+ add(detail,'span',r.status==='expired'?'Đã hết hạn':r.status==='review'?'Chờ duyệt · Chưa tìm thấy liên hệ trực tiếp':'Chờ xác minh liên hệ')
+ add(detail,'h2',r.title);add(detail,'p',r.company||'Chưa rõ công ty')
+ const dl=add(detail,'dl','')
+ const salary=r.salary.replace(/(\d+)-(\d+) VND MONTH/,(s,a,b)=>a/1e6+' – '+b/1e6+' triệu đồng/tháng')
+ for(const [name,value] of [['Mức lương',salary],['Địa điểm',r.address],['Hạn nộp',r.deadline.split('-').reverse().join('/')],['Mã TopCV',active]]){
+ add(dl,'dt',name);add(dl,'dd',value||'Chưa rõ')}
+ const more=add(detail,'details','');add(more,'summary','Nội dung công việc');add(more,'pre',r.body);more.open=true
+}
+async function read(url){
+ const buttons=document.querySelectorAll('form button');buttons.forEach(b=>b.disabled=true)
+ out.textContent='Đang đọc TopCV… Vui lòng chờ vài giây.'
+ try{
+ const res=await fetch('/test/read',{method:'POST',headers:{'Content-Type':'application/json','X-Preview':'1'},body:JSON.stringify({url})})
+ const data=await res.json()
+ if(!res.ok){out.textContent=({busy:'Đang bận. Hãy thử lại sau vài giây.',invalid_topcv_url:'Hãy nhập link chi tiết https://www.topcv.vn/viec-lam/…/123.html',no_structured_jobs:'Trang không có dữ liệu tuyển dụng đọc được.'})[data.error]||'Không thể đọc tin · '+data.error;return}
+ rows=data.rows;show(data.key)
+ out.textContent=(data.duplicate?(data.stats.updated?'Đã cập nhật bản nháp':'Tin đã có, không tạo bản trùng'):'Đã tạo bản nháp')+' · #'+data.key+(url?'':' · '+data.stats.unique+' tin trong danh sách')
+ }catch{out.textContent='Mất kết nối với máy thử. Hãy tải lại trang.'}finally{buttons.forEach(b=>b.disabled=false)}
+}
+$('form').onsubmit=e=>{e.preventDefault();if(input.value.trim())read(input.value);else out.textContent='Hãy dán link TopCV.'}
+$('#scan').onclick=()=>read('')
+fetch('/test/drafts').then(r=>r.json()).then(data=>{rows=data;show()})
+</script></html>

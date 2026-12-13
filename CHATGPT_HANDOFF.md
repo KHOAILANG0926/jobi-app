@@ -1,6 +1,7 @@
 # 2026-12-13 · TopCV worker · test-feature
 
 ## 현재 상태
+- test-feature 전용 crawler/topcv_preview.py 포트 3000 /test. 운영 도메인 연결 없음. RAM 초안, 운영 API와 DB 쓰기 없음.
 - crawler/topcv_worker.py 로컬 초안 현황판과 주기 실행 구현. RAM 보관, 모의 자료 및 허용 HTML 시험. 12개 시험 통과. 실제 상시 실행은 미활성.
 - GitHub test-feature에서만 시험. 운영·DB·예약 작업 변경 없음. 이전 인계 전문은 WORK_LOG.md에 보관.
 - crawler/topcv.py는 기존 sites_extract, marketplace_parse, payload_save, seen_state, intake_send를 사용한다. crawl_topcv.py는 기존 Vieclam24h 수집기다.
