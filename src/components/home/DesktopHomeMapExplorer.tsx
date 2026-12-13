@@ -33,6 +33,7 @@ import { DEFAULT_VIEWPORT, VIEWPORT_KEY, readViewport, mapSearch, selectedMapEnt
 import type { HomeMapViewport } from './map/HomeMapTypes'
 import { observeInViewOnce } from '../../lib/inViewOnce'
 import SalaryText from '../SalaryText'
+import { T } from '../../lib/i18n'
 
 const HomeMapCanvas = lazy(() => import('./DesktopHomeMapCanvas'))
 /** 'Ngành nghề'에 처음부터 보이는 그룹 수(공고 많은 순). 나머지는 'Xem thêm'. */
@@ -238,21 +239,21 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
       <div className="hme-job__chips">
         <span className="hme-tag">{selected.point ? LOCATION_LABELS[selected.point.kind] : 'Đang xác minh vị trí'}</span>
         {selected.job.salary && <span className="hme-tag hme-tag--salary"><SalaryText job={selected.job} /></span>}
-        {selected.job.urgent && <span className="hme-tag hme-tag--urgent">Tuyển gấp</span>}
-        <span className="hme-tag">{CATEGORY_SHORT[selected.job.category]}</span>
+        {selected.job.urgent && <span className="hme-tag hme-tag--urgent"><T>Tuyển gấp</T></span>}
+        <span className="hme-tag"><T>{CATEGORY_SHORT[selected.job.category]}</T></span>
         {conditionBadges(selected.job).map((b) => (
           <span key={b.key} className={`hme-tag hme-tag--${b.tone}`}>{b.label}</span>
         ))}
       </div>
       <dl className="hme-job__rows">
-        <div><dt><MapPin size={14} aria-hidden /> Khu vực</dt><dd>{selected.job.location || 'Chưa cập nhật'}</dd></div>
-        <div><dt><Clock size={14} aria-hidden /> Giờ làm</dt><dd>{selected.job.hours || 'Chưa cập nhật'}</dd></div>
-        {selected.job.workPeriod && <div><dt><Briefcase size={14} aria-hidden /> Hình thức</dt><dd>{selected.job.workPeriod}</dd></div>}
+        <div><dt><MapPin size={14} aria-hidden /> <T>Khu vực</T></dt><dd>{selected.job.location || 'Chưa cập nhật'}</dd></div>
+        <div><dt><Clock size={14} aria-hidden /> <T>Giờ làm</T></dt><dd>{selected.job.hours || 'Chưa cập nhật'}</dd></div>
+        {selected.job.workPeriod && <div><dt><Briefcase size={14} aria-hidden /> <T>Hình thức</T></dt><dd>{selected.job.workPeriod}</dd></div>}
       </dl>
       {/* 2026-10-21 Lee B안: 버튼 2개(상세 보기 / Google 길찾기). 파란 버튼 3개·긴 안내 문장은 뺐다(전화는 상세 화면에 있음). */}
       <div className="hme-job__actions">
-        <NavLink to={`/viec-lam/${selected.job.id}${selected.job.id.startsWith('acceptance-') ? '?mapAcceptance=1' : ''}`} className="hme-job__detail">Xem chi tiết</NavLink>
-        {directionsHref && <a className="hme-job__dir" href={directionsHref} target="_blank" rel="noopener noreferrer">Chỉ đường</a>}
+        <NavLink to={`/viec-lam/${selected.job.id}${selected.job.id.startsWith('acceptance-') ? '?mapAcceptance=1' : ''}`} className="hme-job__detail"><T>Xem chi tiết</T></NavLink>
+        {directionsHref && <a className="hme-job__dir" href={directionsHref} target="_blank" rel="noopener noreferrer"><T>Chỉ đường</T></a>}
       </div>
       {selected.point?.kind === 'exact' && <NearbyLifePanel state={nearbyState} jobId={selected.job.id} />}
     </div>
@@ -263,16 +264,16 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
       <div className="hme__controls" ref={controlsRef}>
         {/* 위치 + 검색 반경 — 하나의 기능 */}
         <div className="hme-block">
-          <div className="hme-block__head"><MapPin size={16} aria-hidden /> <span>Vị trí</span></div>
+          <div className="hme-block__head"><MapPin size={16} aria-hidden /> <span><T>Vị trí</T></span></div>
           {/* 2026-11-03 Lee "저거 꼭 필요한 거야?": 펼침 메뉴·중복 Gần tôi 없이 Gần tôi 1개 + 성 선택 1개만 바로 보인다. */}
           <div className="hme-loc">
             <div className="hme-loc__menu">
               <button type="button" className="hme-loc__use" onClick={useCurrentLocation} disabled={geoState === 'loading'}>
-                <LocateFixed size={15} aria-hidden /> {geoState === 'loading' ? 'Đang xác định vị trí…' : 'Gần tôi'}
+                <LocateFixed size={15} aria-hidden /> <T>{geoState === 'loading' ? 'Đang xác định vị trí…' : 'Gần tôi'}</T>
               </button>
-              {geoState === 'denied' && <p className="hme-loc__hint">Không lấy được vị trí. Hãy chọn khu vực bên dưới.</p>}
-              {geoState === 'unsupported' && <p className="hme-loc__hint">Trình duyệt không hỗ trợ định vị. Hãy chọn khu vực.</p>}
-              <label className="hme-loc__select-label" htmlFor="hme-region">Chọn khu vực</label>
+              {geoState === 'denied' && <p className="hme-loc__hint"><T>Không lấy được vị trí. Hãy chọn khu vực bên dưới.</T></p>}
+              {geoState === 'unsupported' && <p className="hme-loc__hint"><T>Trình duyệt không hỗ trợ định vị. Hãy chọn khu vực.</T></p>}
+              <label className="hme-loc__select-label" htmlFor="hme-region"><T>Chọn khu vực</T></label>
               <select id="hme-region" className="hme-loc__select" value={origin.kind === 'region' ? origin.label : ''}
                 onChange={(e) => chooseRegion(e.target.value)}>
                 {origin.kind !== 'region' && <option value="">{originLabel}</option>}
@@ -287,11 +288,11 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
           {/* 2026-11-03 Lee "거리재는 거 어디 갔냐 — 그냥 보이게 해": 반경 칸은 항상 보인다. 반경을 고르면 그때부터
               고른 지역(또는 Gần tôi를 눌렀으면 내 위치) 기준으로 거리 검색. 전에는 Gần tôi를 눌러야만 나타났다(#99). */}
           {radiusActive
-            ? <button type="button" className="hme-more-link" onClick={clearRadius}>Bỏ giới hạn bán kính</button>
-            : <p className="hme-loc__hint">Không giới hạn khoảng cách. Chọn bán kính để tìm quanh {originLabel}.</p>}
+            ? <button type="button" className="hme-more-link" onClick={clearRadius}><T>Bỏ giới hạn bán kính</T></button>
+            : <p className="hme-loc__hint"><T>Không giới hạn khoảng cách. Chọn bán kính để tìm quanh</T> {originLabel}.</p>}
           <div className="hme-radius">
             <div className="hme-radius__row">
-              <span>Bán kính tìm kiếm</span>
+              <span><T>Bán kính tìm kiếm</T></span>
               <SearchRadiusInput value={filters.radiusKm} onChange={(radiusKm) => setRadius(radiusKm)} />
             </div>
             <input type="range" min={RADIUS_MIN_KM} max={RADIUS_MAX_KM} step={0.1} value={filters.radiusKm}
@@ -310,8 +311,8 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
       </div>
 
       <div className="hme__map" ref={mapBoxRef}>
-        {!mapInView || !viewportReady ? <div className="hme-map hme-map--loading">Đang tải bản đồ…</div> : (
-        <Suspense fallback={<div className="hme-map hme-map--loading">Đang tải bản đồ…</div>}>
+        {!mapInView || !viewportReady ? <div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div> : (
+        <Suspense fallback={<div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div>}>
           <HomeMapCanvas initialViewport={initialViewport} cameraRequest={cameraRequest} onViewportChange={onViewportChange} radiusActive={radiusActive} pickingOrigin={pickingOrigin} onOriginPick={pickOrigin} origin={origin.point} originIsUser={origin.kind === 'user'} radiusKm={filters.radiusKm} recenterRequest={recenterRequest}
             markers={markers} selectedId={selectedId} selectedPoint={selected?.point} onSelect={selectJob} onNearbyChange={setNearbyState}
             mapMode={mapMode} onMapModeChange={setMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
@@ -326,9 +327,9 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
             onClearCategory={() => update({ categories: [] })} loading={loading} error={!!jobsError} />
         ) : (
           <div className="hme-intro">
-            <h2 className="hme-intro__title">Tìm việc quanh bạn</h2>
+            <h2 className="hme-intro__title"><T>Tìm việc quanh bạn</T></h2>
             <p className="hme-intro__summary">{radiusActive ? `${originLabel} · ${formatSearchRadius(filters.radiusKm)}` : 'Hà Nội · Bắc Ninh / Khu vực trên bản đồ · Không giới hạn khoảng cách'}</p>
-            <div className="hme-intro__count"><strong>{result.visibleCount}</strong> việc làm trong khung bản đồ hiện tại</div>
+            <div className="hme-intro__count"><strong>{result.visibleCount}</strong> <T>việc làm trong khung bản đồ hiện tại</T></div>
             {radiusActive && <p>{result.radiusJobs.length} việc làm trong bán kính (gồm vị trí đại diện)</p>}
             <p>{result.unresolvedCount} tin chưa xác định được vị trí · Ghim nét đứt: vị trí đại diện</p>
             <div className="hme-map-r1-results">
@@ -339,10 +340,10 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
             </p>
             {origin.kind !== 'user' && (
               <button type="button" className="hme-intro__locate" onClick={useCurrentLocation} disabled={geoState === 'loading'}>
-                <LocateFixed size={16} aria-hidden /> {geoState === 'loading' ? 'Đang xác định vị trí…' : 'Gần tôi'}
+                <LocateFixed size={16} aria-hidden /> <T>{geoState === 'loading' ? 'Đang xác định vị trí…' : 'Gần tôi'}</T>
               </button>
             )}
-            {geoState === 'denied' && <p className="hme-loc__hint">Không lấy được vị trí. Bạn có thể chọn khu vực ở mục Vị trí.</p>}
+            {geoState === 'denied' && <p className="hme-loc__hint"><T>Không lấy được vị trí. Bạn có thể chọn khu vực ở mục Vị trí.</T></p>}
           </div>
         )}
       </aside>

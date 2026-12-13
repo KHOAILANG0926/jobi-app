@@ -11,7 +11,7 @@ import { cardSalary, PAY_LABELS, type PayKind } from '../lib/mainJobCards'
 function PayLine({ kind, text, block }: { kind: PayKind; text: string; block?: boolean }) {
   return (
     <span className="jc__pay" style={block ? { display: 'block' } : undefined}>
-      {kind !== 'other' && <><span className={`jc__pay-label jc__pay-label--${kind}`}>{PAY_LABELS[kind]}</span> </>}<span className="jc__pay-amount">{text}</span>
+      {kind !== 'other' && <><span className={`jc__pay-label jc__pay-label--${kind}`}><T>{PAY_LABELS[kind]}</T></span> </>}<span className="jc__pay-amount">{text}</span>
     </span>
   )
 }
@@ -19,6 +19,7 @@ import { conditionBadges } from '../lib/jobConditions'
 import { AiPhotoBadge } from '../lib/AiPhotoBadge'
 import { shortArea } from '../lib/shortArea'
 import { cardCompanyParts, cardTitle } from '../lib/cardText'
+import { T } from '../lib/i18n'
 
 // 2026-11-02 Lee: 로고·포스터가 없거나 깨지면 로고 자리를 업종 대표 사진으로 채운다(카드 틀은 그대로, 사람인 방식).
 // 업종 사진도 깨질 때만 예전처럼 회사 이름 글자.

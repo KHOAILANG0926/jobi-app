@@ -16,6 +16,7 @@ import {
 import type { JobCategory } from '../types/job'
 import { ReportButton } from '../components/ReportButton'
 import { timeAgo as sharedTimeAgo } from '../lib/timeAgo'
+import { T } from '../lib/i18n'
 const timeAgo = (iso: string) => sharedTimeAgo(iso, { dateStyle: 'long' }) // 상세는 7일 넘으면 연도까지(예전 동작 그대로)
 
 
@@ -147,7 +148,7 @@ export function CommunityPostDetail() {
             {post.jobCategory && (
               <span className="community-card__job-cat">
                 {CATEGORY_ICONS[post.jobCategory as JobCategory]}{' '}
-                {CATEGORY_LABELS[post.jobCategory as JobCategory] ?? post.jobCategory}
+                <T>{CATEGORY_LABELS[post.jobCategory as JobCategory] ?? post.jobCategory}</T>
               </span>
             )}
           </div>

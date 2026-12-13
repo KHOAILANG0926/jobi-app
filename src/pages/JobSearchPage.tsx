@@ -15,6 +15,7 @@ import { buildRepresentativePageCopy, isRepresentativeCandidate, normalizeSearch
 import { loadApplications } from '../lib/applicationsStorage'
 import { loadSavedJobIds, toggleSavedJobId } from '../lib/storage'
 import type { Job, JobCategory } from '../types/job'
+import { useT } from '../lib/i18n'
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100] as const
 const ALL_REGIONS = REGION_MACRO_TABS.flatMap((t) => t.provinces)
@@ -32,6 +33,7 @@ const ALL_REGIONS = REGION_MACRO_TABS.flatMap((t) => t.provinces)
  * 링크 등 기존 딥링크와 어휘를 맞추기 위함).
  */
 export function JobSearchPage() {
+  const tr = useT()
   const { jobs } = useJobs()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -201,7 +203,7 @@ export function JobSearchPage() {
           aria-label="Ngành nghề"
         >
           <option value="all">Tất cả ngành nghề</option>
-          {ALL_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+          {ALL_CATEGORIES.map((c) => <option key={c} value={c}>{tr(CATEGORY_LABELS[c])}</option>)}
         </select>
         {category !== 'all' && SUBCATEGORY_LABELS[category] && (
           <select

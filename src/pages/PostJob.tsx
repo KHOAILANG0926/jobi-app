@@ -23,6 +23,7 @@ import { AlbamonTemplateEditor } from '../components/template/AlbamonTemplate'
 import { sanitizeTemplateHtml } from '../lib/templateHtml'
 import { EMPTY_CONDITIONS, type JobConditions } from '../lib/jobConditions'
 import type { JobCategory, ShiftType } from '../types/job'
+import { T } from '../lib/i18n'
 
 // 2026-10-30 Lee: 공고 작성 체크리스트 순서(① 근무조건 ② 모집조건 ③ 근무지역 ④ 상세요강). 필수 9개 = 급여·근무시간·고용형태·업직종·모집마감·모집인원·주소·업무 내용·연락처.
 const emptyForm = emptyPostForm
@@ -94,7 +95,7 @@ function CategoryPicker({ category, subcategory, onClose, onPick }: {
           <div className="pj-cat">
             <div className="pj-cat__col">
               <div className="pj-cat__h">Ngành</div>
-              <ul>{ALL_CATEGORIES.map((c) => <li key={c}><button type="button" aria-pressed={cat === c} onClick={() => { setCat(c); if (c !== cat) setSub('') }}>{CATEGORY_LABELS[c]}</button></li>)}</ul>
+              <ul>{ALL_CATEGORIES.map((c) => <li key={c}><button type="button" aria-pressed={cat === c} onClick={() => { setCat(c); if (c !== cat) setSub('') }}><T>{CATEGORY_LABELS[c]}</T></button></li>)}</ul>
             </div>
             <div className="pj-cat__col">
               <div className="pj-cat__h">Chi tiết</div>
@@ -484,7 +485,7 @@ export function PostJob() {
             <div className="pj-line">
               <button type="button" className="pj-btn-line pj-btn-line--add" onClick={() => setCatOpen(true)}>+ {form.category === 'khac' && !form.subcategory ? 'Chọn ngành nghề' : 'Đổi ngành nghề'}</button>
               {(form.category !== 'khac' || form.subcategory) && (
-                <span className="pj-picked">{CATEGORY_LABELS[form.category]}{form.subcategory && subcategoryOptions?.[form.subcategory] ? ` › ${subcategoryOptions[form.subcategory]}` : ''}</span>
+                <span className="pj-picked"><T>{CATEGORY_LABELS[form.category]}</T>{form.subcategory && subcategoryOptions?.[form.subcategory] ? ` › ${subcategoryOptions[form.subcategory]}` : ''}</span>
               )}
             </div>
             {/* #717 B(Lee 2026-11-25): 업직종 아래 직업분류 안내 한 줄 — 저장 때와 같은 판정(lib/postJobSubmit.occupationNotice). 틀·순서 그대로. */}

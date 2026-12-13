@@ -7,6 +7,7 @@ import { LocationPrompt } from './components/LocationPrompt'
 import { RequireAdmin } from './components/RequireAdmin'
 import { RequireEmployer } from './components/RequireEmployer'
 import { AuthProvider } from './context/AuthContext'
+import { LangProvider } from './lib/i18n'
 import { JobsProvider } from './context/JobsContext'
 import { BrandsProvider } from './context/BrandsContext'
 import { NotificationProvider } from './context/NotificationContext'
@@ -87,6 +88,7 @@ export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
     <BrowserRouter>
       <ScrollToTop />
       <LocationPrompt />
+      <LangProvider>
       <AuthProvider>
         <JobsProvider initialJobs={initialJobs} initialJobsError={initialJobsError}>
           <BrandsProvider>
@@ -144,6 +146,7 @@ export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
           </BrandsProvider>
         </JobsProvider>
       </AuthProvider>
+      </LangProvider>
     </BrowserRouter>
   )
 }

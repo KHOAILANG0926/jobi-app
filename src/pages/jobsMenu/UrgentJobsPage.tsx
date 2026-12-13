@@ -28,6 +28,7 @@ import {
   type TimeBucket,
 } from '../../lib/workScheduleParse'
 import type { Job, JobCategory } from '../../types/job'
+import { T } from '../../lib/i18n'
 
 const ProvinceMap = lazy(() => import('../../components/region/ProvinceMap'))
 
@@ -845,7 +846,7 @@ export default function UrgentJobsPage() {
                       className={`jm-region-row${activeCategoryForSub === c ? ' is-active' : ''}`}
                       onClick={() => activateCategory(c)}
                     >
-                      {CATEGORY_LABELS[c]}
+                      <T>{CATEGORY_LABELS[c]}</T>
                     </button>
                   </li>
                 ))}
@@ -863,7 +864,7 @@ export default function UrgentJobsPage() {
                       className={`jm-region-row${categoryIds.has(activeCategoryForSub) ? ' is-selected' : ''}`}
                       onClick={() => toggleCategoryAll(activeCategoryForSub)}
                     >
-                      Tất cả {CATEGORY_LABELS[activeCategoryForSub]}
+                      Tất cả <T>{CATEGORY_LABELS[activeCategoryForSub]}</T>
                     </button>
                   </li>
                   {SUBCATEGORY_LABELS[activeCategoryForSub]
@@ -883,7 +884,7 @@ export default function UrgentJobsPage() {
                       })
                     : (
                       <li className="jm-region-col__hint-inline">
-                        <p className="hint">{CATEGORY_LABELS[activeCategoryForSub]} chưa có phân loại chi tiết — chọn "Tất cả" ở trên để lọc theo cả ngành này.</p>
+                        <p className="hint"><T>{CATEGORY_LABELS[activeCategoryForSub]}</T> chưa có phân loại chi tiết — chọn "Tất cả" ở trên để lọc theo cả ngành này.</p>
                       </li>
                     )}
                 </ul>
