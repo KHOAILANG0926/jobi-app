@@ -1,0 +1,12 @@
+.tcv-lab{width:min(900px,94%);margin:5vh auto;padding:12px;color:#163645;font:16px/1.6 system-ui;overflow-wrap:anywhere}
+.tcv-lab strong{color:#03705e;font-size:14px}
+.tcv-lab h1{font-size:clamp(26px,4vw,36px);margin:10px 0;font-weight:800}
+.tcv-lab h2{font-size:21px;margin:12px 0;font-weight:700}
+.tcv-lab form,.tcv-lab article{border:1px solid #dae6eb;border-radius:16px;margin:22px 0;padding:22px;background:white}
+.tcv-lab form{background:#103847;color:white;display:flex;flex-wrap:wrap;gap:12px}
+.tcv-lab input,.tcv-lab button{border-radius:9px;padding:12px;color:#153947;background:white;font:inherit;min-width:0}
+.tcv-lab input{flex:1 1 300px}
+.tcv-lab button{background:#8de9c1;font-weight:700;cursor:pointer}
+.tcv-lab button:disabled{opacity:.6}
+.tcv-lab output{width:100%;font-size:14px}
+.tcv-lab summary{cursor:pointer;color:#046955;margin:12px 0}
