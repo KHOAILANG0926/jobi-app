@@ -19,7 +19,9 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GATE_CODE } from '../decision-approval-gate.mjs'
-import { REPLY_MARKER, FALLBACK_MARKER } from '../codex-review-gate.mjs'
+// 독립 검토(선택 의견)의 댓글 첫 줄 표시 — 병합 조건 아님(Lee 2026-11-21)
+export const FALLBACK_MARKER = '<!-- claude-fallback-review -->'
+export const REPLY_MARKER = '<!-- claude-codex-reply -->'
 
 export const ISSUE_MARKER = '<!-- claude-issue-reply -->'
 export const LIMITS = { text: 6000, issueTitle: 120, issueBody: 6000, issues: 3, patchBytes: 400_000, imagePatchBytes: 24_000_000, patchFiles: 60, message: 200 }

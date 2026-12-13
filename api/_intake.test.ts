@@ -98,36 +98,29 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   assert(got.length === 1 && Object.keys(got[0]!.times).every((k) => k !== 'model'), '평소 처리는 요청으로 모델을 못 바꾼다')
 }
 
-// 수집원 전환 스위치(#1503 7-1): 전환하지 않은 수집원의 글은 저장 처리하지 않는다(옛 등록 입구가 처리) — 스위치가 없거나 못 읽어도 받지 않는다.
+// 받는 곳 판정: 받지 않는 수집원(한국)의 글은 저장 처리하지 않는다 — 판정을 못 읽어도 받지 않는다.
 {
   got = []
   const post = (d: unknown, body: Record<string, unknown> = { job: JOB }) => call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body }, d)
-  const off = await post({ ...deps, accepts: (source: unknown) => usesIntake(source, []) })
-  assert(off.code === 409 && off.body.error === 'source_not_switched' && got.length === 0, '전환 안 한 수집원 → 409, 저장 처리 안 함')
+  const real = { ...deps, accepts: (source: unknown) => usesIntake(source) }
+  const off = await post(real, { job: { ...JOB, source: 'korea_facebook' } })
+  assert(off.code === 409 && off.body.error === 'source_not_switched' && got.length === 0, '한국 수집원 → 409, 저장 처리 안 함')
   const { accepts: _none, ...noSwitch } = deps
-  assert((await post(noSwitch)).code === 409 && got.length === 0, '스위치를 못 읽으면 받지 않는다')
-  const on = { ...deps, accepts: (source: unknown) => usesIntake(source, ['crawler_muaban']) }
-  assert((await post(on)).code === 200 && got.length === 1, '전환한 수집원 → 받는 곳이 처리')
-  assert((await post(on, { job: { ...JOB, source: 'facebook' } })).code === 409 && got.length === 1, '같은 스위치에서 전환 안 한 다른 수집원은 그대로 옛 입구 몫')
+  assert((await post(noSwitch)).code === 409 && got.length === 0, '판정을 못 읽으면 받지 않는다')
+  assert((await post(real)).code === 200 && got.length === 1, '베트남 수집원 → 받는 곳이 처리')
   const dry = { ...deps, accepts: () => false, async dryRun() { return { status: 'dry_run', kind: 'register', reason: '', ms: 1 } } }
-  assert((await post(dry, { job: JOB, dry_run: true })).code === 200 && got.length === 1, '저장 없는 시험 실행은 전환 전에도 된다')
-  // 옛 입구(crawler/ingest_gateway.py uses_intake)와 같은 파일·같은 경로 이름을 본다 — 파이썬 쪽 반대 동작은 crawler/test_ingest_gateway.py run_intake_switch
-  const file = JSON.parse(readFileSync(new URL('../policy/intake-sources.json', import.meta.url), 'utf8')) as { intake_channels: string[] }
-  assert(usesIntake('site3', [], ['site']) && usesIntake('Site12', [], ['site']) && !usesIntake('vieclam24h', [], ['site']) && !usesIntake('muaban', [], ['site']) && !usesIntake(null, [], ['site']) && !usesIntake('site3', ['crawler_muaban'], []), '자기 경로 이름이 없는 수집원은 이름 앞머리로 따로 전환')
-  assert(usesIntake('facebook', ['crawler_facebook'], []) && !usesIntake('korea_facebook', ['crawler_facebook'], ['korea']) && !usesIntake('Korea-FB', ['crawler_facebook', 'crawler_other'], ['korea']), '한국 일자리는 베트남 받는 곳이 받지 않는다(이름에 facebook이 있어도)')
-  for (const source of ['muaban', 'facebook', 'topcv', 'chotot', 'vieclam24h']) assert(usesIntake(source) === file.intake_channels.includes(channelFor(source)), `스위치 파일 그대로: ${source}`)
-  for (const source of ['muaban', 'facebook', 'topcv', 'chotot', 'vieclam24h', 'site3']) assert(usesIntake(source), `베트남 수집원은 모두 받는 곳으로 전환(#1503 7단계): ${source}`)
-  assert(!usesIntake('korea_facebook') && !usesIntake('Korea-FB'), '한국 일자리는 실제 스위치에서도 받지 않는다')
+  assert((await post(dry, { job: JOB, dry_run: true })).code === 200 && got.length === 1, '저장 없는 시험 실행은 받는 판정과 무관')
+  // 옛 입구(crawler/ingest_gateway.py uses_intake)와 같은 판정 — crawler/test_ingest_gateway.py run_intake_switch
+  for (const source of ['muaban', 'facebook', 'topcv', 'chotot', 'vieclam24h', 'site3']) assert(usesIntake(source), `베트남 수집원은 모두 받는 곳: ${source}`)
+  assert(!usesIntake('korea_facebook') && !usesIntake('Korea-FB'), '한국 일자리는 베트남 받는 곳이 받지 않는다(이름에 facebook이 있어도)')
   // 대표 제공 글 실행(crawler/intake_manual.py, 대표 2026-12-12)이 보내는 묶음(기준 사례 — crawler/test_intake_manual.py가 실제 변환 결과와 대조): 요청 모양 거절(400)도
-  // 전환 스위치 거절(409)도 아니어야 한다. 전환 스위치는 실제 파일 값 그대로 본다. 회사 이름을 원문에서 읽으라는 표시는 받는 곳 안까지 간다.
+  // 받지 않는 수집원 거절(409)도 아니어야 한다. 회사 이름을 원문에서 읽으라는 표시는 받는 곳 안까지 간다.
   const sample = JSON.parse(readFileSync(new URL('../crawler/fixtures/intake_manual_sample.json', import.meta.url), 'utf8')) as { job: Record<string, unknown> }
   got = []
-  const real = { ...deps, accepts: (source: unknown) => usesIntake(source) }
   const manual = await post(real, { job: sample.job, read_at: '2026-12-12T01:02:03.000Z' })
   assert(manual.code === 200 && got.length === 1, `대표 제공 글 묶음 → 받는 곳이 처리(거절 아님): ${manual.code} ${JSON.stringify(manual.body)}`)
   assert(channelFor(sample.job.source) === 'crawler_facebook' && got[0]!.job.source === '대표 제공(원문 Facebook 등)' && got[0]!.job._company_from_text === true
     && String(got[0]!.job.description).startsWith('[source:facebook] ') && got[0]!.job.source_url === 'https://www.facebook.com/123456789012345' && got[0]!.job.source_text, '출처·글 주소·원문·회사 읽기 표시가 그대로 전달')
-  assert((await post({ ...real, accepts: (source: unknown) => usesIntake(source, ['crawler_muaban']) }, { job: sample.job })).code === 409, 'Facebook 경로를 전환하지 않았으면 같은 묶음은 409(전환 스위치가 실제로 가른다)')
 }
 
 // ── 가짜 DB(supabase-js 모양) ──────────────────────────────────────────────────────────────────────

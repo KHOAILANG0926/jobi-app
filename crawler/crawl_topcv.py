@@ -2683,152 +2683,6 @@ def save_to_supabase(jobs: list[dict], source: str = "vieclam24h"):
         print("  ℹ️  처리할 공고 없음")
 
 
-_SEARCH_LIST_JS = """() => {
-    const items = []
-    const seen = new Set()
-    document.querySelectorAll("a[href]").forEach(el => {
-        const href = el.getAttribute('href') || ''
-        if (!href.includes('.html')) return
-        if (!href.match(/id\\d+/)) return
-        if (seen.has(href)) return
-        seen.add(href)
-        const lines = (el.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean)
-        if (!lines[0] || lines[0].length < 5) return
-        const title = lines[0]
-        const company = lines.find(l => l.length > 2 && l !== title) || ''
-        const deadlineLine = lines.find(l => /^Còn\\s+\\d+\\s+ngày$/.test(l)) || ''
-        const daysMatch = deadlineLine.match(/\\d+/)
-        const fullHref = href.startsWith('http') ? href : 'https://vieclam24h.vn' + href
-        items.push({ title, company, href: fullHref, daysLeft: daysMatch ? parseInt(daysMatch[0], 10) : null })
-    })
-    return items
-}"""
-
-
-async def search_source_url_candidates(page, title: str) -> list[dict]:
-    """title 재검색으로 후보 URL을 찾는다 — source_url이 없는(레거시) 기존
-    공고를 재처리할 때만 쓰는 디스커버리 단계. 이후 처리(process_job_url)는
-    카테고리 크롤로 찾은 URL과 완전히 동일하다."""
-    query = urllib.parse.quote(title)
-    await page.goto(
-        f"https://vieclam24h.vn/tim-kiem-viec-lam-nhanh?q={query}",
-        wait_until="domcontentloaded", timeout=20000,
-    )
-    await page.wait_for_timeout(1500)
-    try:
-        items = await page.evaluate(_SEARCH_LIST_JS)
-    except Exception:
-        return []
-    return [{**item, "href": canonical_source_url(item["href"])} for item in items]
-
-
-def match_source_url_candidate(title: str, company: str, deadline: str | None, candidates: list[dict], today: date) -> dict:
-    """EXACT(원문 완전 일치, 후보 1개)/HIGH(정규화 일치 + 마감일 ±1일, 후보 1개)만
-    채택 — AMBIGUOUS/NOT_FOUND는 호출자가 재처리를 건너뛰는 신호로 쓴다."""
-    key = (ascii_key(title)[:80], ascii_key(company)[:60])
-    normalized_matches = [c for c in candidates if (ascii_key(c["title"])[:80], ascii_key(c["company"])[:60]) == key]
-    if not normalized_matches:
-        return {"confidence": "NOT_FOUND", "url": None}
-
-    exact_matches = [c for c in normalized_matches if c["title"] == title and c["company"] == company]
-    if len(exact_matches) == 1:
-        return {"confidence": "EXACT", "url": exact_matches[0]["href"]}
-
-    if len(normalized_matches) == 1:
-        cand = normalized_matches[0]
-        if deadline and cand.get("daysLeft") is not None:
-            cand_deadline = (today + timedelta(days=cand["daysLeft"])).isoformat()
-            if abs((date.fromisoformat(deadline) - date.fromisoformat(cand_deadline)).days) <= 1:
-                return {"confidence": "HIGH", "url": cand["href"]}
-        return {"confidence": "AMBIGUOUS", "url": cand["href"]}
-
-    return {"confidence": "AMBIGUOUS", "url": None}
-
-
-async def discover_source_url(page, existing_row: dict) -> tuple[str | None, str]:
-    """기존 행에 source_url이 있으면 그대로 쓰고, 없으면 title 재검색으로
-    확정(EXACT/HIGH)되는 URL만 채택한다 — AMBIGUOUS/NOT_FOUND는 URL 없이
-    confidence만 반환해 호출자가 그 공고를 건너뛰게 한다(잘못된 공고를
-    엉뚱한 URL로 재처리하는 사고 방지)."""
-    if existing_row.get("source_url"):
-        return existing_row["source_url"], "existing"
-    candidates = await search_source_url_candidates(page, existing_row.get("title", ""))
-    match = match_source_url_candidate(
-        existing_row.get("title", ""), existing_row.get("company", ""),
-        existing_row.get("application_deadline"), candidates, date.fromisoformat(today_vn()),
-    )
-    if match["confidence"] in ("EXACT", "HIGH"):
-        return match["url"], match["confidence"]
-    return None, match["confidence"]
-
-
-async def process_single_url(url: str, *, confirm_write: bool = False) -> dict:
-    """--process-url: source_url 1건만 표준 파이프라인으로 처리한다. 신규/
-    기존 여부는 upsert_job_record()가 자동으로 판별한다 — 목록 페이지는
-    전혀 건드리지 않으므로 신규 공고 수집이 아니다.
-
-    confirm_write=True가 아니면 아무것도(브라우저조차) 실행하지 않고 즉시
-    중단한다 — 2026-09-04, --dry-run-urls 검증 중 이 함수를 실수로 호출해
-    운영 DB에 공고가 저장된 사고 재발 방지."""
-    if not confirm_write:
-        raise WriteNotEnabledError(
-            "--process-url은 실제로 DB에 저장한다 — 명시적으로 --confirm-write를 "
-            "함께 지정해야 실행된다(검증만 하려면 --dry-run-urls를 쓸 것)."
-        )
-    by_source_url, by_key = load_existing_lookup_maps()
-    async with browser_page() as page:
-        job = await process_job_url(page, url)
-    with enable_writes():
-        result = upsert_job_record(job, by_source_url, by_key)
-    return {**job, **result}
-
-
-async def reprocess_jobs(job_ids: list[int], *, confirm_write: bool = False) -> list[dict]:
-    """--reprocess-ids: 지정된 local_jobs id들만 표준 파이프라인으로 재처리한다.
-    job_ids는 호출 시점에 전달되는 값일 뿐 코드에 하드코딩되지 않는다 — 이
-    함수 자체는 어떤 특정 id/회사명도 알지 못한다. 카테고리 목록 페이지는
-    전혀 방문하지 않으므로 신규 공고 수집이 아니다.
-
-    confirm_write=True가 아니면 아무것도 실행하지 않고 즉시 중단한다 —
-    process_single_url()과 동일한 안전장치."""
-    if not confirm_write:
-        raise WriteNotEnabledError(
-            "--reprocess-ids는 실제로 DB에 저장한다 — 명시적으로 --confirm-write를 "
-            "함께 지정해야 실행된다(검증만 하려면 --dry-run-urls를 쓸 것)."
-        )
-    if not job_ids:
-        return []
-    rows = supabase.table("local_jobs") \
-        .select("id,title,company,salary,application_deadline,description,location,source_url,active,origin,employer_phone,admin_hidden") \
-        .in_("id", job_ids).eq("origin", "crawler").execute().data or []
-    rows_by_id = {r["id"]: r for r in rows}
-    by_source_url, by_key = load_existing_lookup_maps()
-
-    reports = []
-    async with browser_page() as page:
-        for job_id in job_ids:
-            row = rows_by_id.get(job_id)
-            if not row:
-                reports.append({
-                    "id": job_id, "_pipeline_failed": True, "_failure_stage": "lookup",
-                    "_failure_reason": "local_jobs에 없거나 origin != crawler",
-                })
-                continue
-            url, confidence = await discover_source_url(page, row)
-            if not url:
-                reports.append({
-                    "id": job_id, "title": row.get("title"), "_pipeline_failed": True,
-                    "_failure_stage": "url_discovery",
-                    "_failure_reason": f"재검색으로 URL 확정 실패(confidence={confidence})",
-                })
-                continue
-            job = await process_job_url(page, url, listing_hint={"title": row.get("title"), "company": row.get("company")})
-            with enable_writes():
-                result = upsert_job_record(job, by_source_url, by_key)
-            reports.append({"id": job_id, "url_discovery_confidence": confidence, **job, **result})
-    return reports
-
-
 async def process_urls_dry_run(urls: list[str], save_details_to: str = "") -> list[dict]:
     """--dry-run-urls: 지정된 URL들을 표준 파이프라인의 처리 단계(상세 수집 ->
     필수정보/주소 추출 -> 주소·좌표 판정 -> 지원 경로 판정 -> 공개 게이트)까지만
@@ -2935,14 +2789,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
     있게 한다(2026-09-06 사용자 지시)."""
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument(
-        "--process-url", type=str, default="",
-        help="vieclam24h 상세페이지 URL 1건만 표준 파이프라인으로 처리(신규/기존 자동 판별, 목록 수집 없음)",
-    )
-    parser.add_argument(
-        "--reprocess-ids", type=str, default="",
-        help="쉼표구분 local_jobs id들만 표준 파이프라인으로 재처리(신규 공고 수집 없음)",
-    )
-    parser.add_argument(
         "--dry-run-urls", type=str, default="",
         help="쉼표구분 URL들을 표준 파이프라인으로 처리하되 DB에 아무것도 쓰지 않는다(검증 전용)",
     )
@@ -2958,15 +2804,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--confirm-write", action="store_true",
-        help="--process-url/--reprocess-ids/--save-details가 실제로 DB에 쓰도록 명시적으로 "
+        help="--save-details가 실제로 DB에 쓰도록 명시적으로 "
              "승인한다(2026-09-04 사고 재발 방지 — 이 플래그 없이는 아무것도 하지 않고 중단한다)",
     )
     parser.add_argument(
         "--confirm-full-crawl", action="store_true",
         help="전체 운영 크롤(카테고리 목록 전체 수집 후 실제 DB 저장)을 실제로 실행하도록 명시적으로 "
              "승인한다 — 2026-09-06 사용자 지시(과거 실수로 인자 없는 일반 실행이 곧바로 전체 크롤을 "
-             "시작해 200건 넘게 수집된 사고 재발 방지). 다른 실행 모드 플래그(--process-url/"
-             "--reprocess-ids/--dry-run-urls)가 하나도 없을 때, 이 플래그 없이는 "
+             "시작해 200건 넘게 수집된 사고 재발 방지). 다른 실행 모드 플래그(--save-details/"
+             "--dry-run-urls)가 하나도 없을 때, 이 플래그 없이는 "
              "아무것도 하지 않고 중단한다.",
     )
     parser.add_argument(
@@ -3005,7 +2851,7 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
     """CLI 인자만으로 실행 모드를 결정하는 순수 함수 — 네트워크/DB 작업을
     전혀 수행하지 않는다. 조건에 안 맞으면 SystemExit을 던져, 실제 실행
     (asyncio.run으로 들어가는 비동기 크롤/DB 쓰기)에 도달하기 전에 안전하게
-    중단한다. 반환값은 "process_url"/"reprocess_ids"/"save_details"/
+    중단한다. 반환값은 "save_details"/
     "dry_run_urls"/"full_crawl" 중 하나 — 호출부(if __name__ 블록)가 이
     값만으로 실제 실행을 분기한다.
 
@@ -3049,9 +2895,9 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
             "--new-only는 --sample-offset과 함께 쓸 수 없습니다(이미 있는 공고는 --new-only 자체가 "
             "항상 즉시 건너뛰므로 건너뛸 개수를 따로 지정할 필요가 없습니다). 중단합니다."
         )
-    if args.new_only and (args.process_url or args.reprocess_ids or args.dry_run_urls):
+    if args.new_only and (args.save_details or args.dry_run_urls):
         raise SystemExit(
-            "--new-only는 --confirm-full-crawl 표본 수집 전용입니다 — --process-url/--reprocess-ids/"
+            "--new-only는 --confirm-full-crawl 표본 수집 전용입니다 — --save-details/"
             "--dry-run-urls와 함께 쓸 수 없습니다. 중단합니다."
         )
     # 2026-09-08 사용자 지시로 추가 — VietnamWorks는 이번이 첫 크롤이라
@@ -3074,7 +2920,7 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
     # 전체 수집 확인을 다른 실행 모드에 섞어도 승인으로 취급하지 않는다.
     # 여러 대상 모드를 지정했을 때 기존 우선순위로 하나가 조용히 실행되는 것도 차단한다.
     explicit_modes = [
-        args.process_url, args.reprocess_ids, args.dry_run_urls, args.save_details,
+        args.dry_run_urls, args.save_details,
     ]
     if args.save_details_to and not (args.dry_run_urls or args.confirm_full_crawl):
         raise SystemExit("--save-details-to는 --dry-run-urls 또는 --confirm-full-crawl과만 쓸 수 있습니다. 중단합니다.")
@@ -3083,21 +2929,7 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
     if args.confirm_full_crawl and any(explicit_modes):
         raise SystemExit("--confirm-full-crawl은 다른 실행 모드와 함께 쓸 수 없습니다. 중단합니다.")
 
-    if args.process_url:
-        if not args.confirm_write:
-            raise SystemExit(
-                "--process-url은 실제로 DB에 저장합니다. --confirm-write를 함께 지정하세요 "
-                "(검증만 하려면 --dry-run-urls를 쓰세요). 중단합니다."
-            )
-        return "process_url"
-    elif args.reprocess_ids:
-        if not args.confirm_write:
-            raise SystemExit(
-                "--reprocess-ids는 실제로 DB에 저장합니다. --confirm-write를 함께 지정하세요 "
-                "(검증만 하려면 --dry-run-urls를 쓰세요). 중단합니다."
-            )
-        return "reprocess_ids"
-    elif args.save_details:
+    if args.save_details:
         if not args.confirm_write:
             raise SystemExit("--save-details는 --confirm-write와 함께 지정합니다. 중단합니다.")
         return "save_details"
@@ -3117,14 +2949,7 @@ if __name__ == "__main__":
     args = build_arg_parser().parse_args()
     mode = resolve_cli_mode(args)
 
-    if mode == "process_url":
-        report = asyncio.run(process_single_url(args.process_url, confirm_write=True))
-        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
-    elif mode == "reprocess_ids":
-        ids = [int(x.strip()) for x in args.reprocess_ids.split(",") if x.strip()]
-        reports = asyncio.run(reprocess_jobs(ids, confirm_write=True))
-        print(json.dumps(reports, ensure_ascii=False, indent=2, default=str))
-    elif mode == "save_details":
+    if mode == "save_details":
         jobs = asyncio.run(save_details(load_details_file(args.save_details)))
         print(json.dumps([{"source_url": j.get("source_url"), "active": j.get("active"), "publish_gate_reason": j.get("publish_gate_reason")} for j in jobs],
                          ensure_ascii=False, indent=2, default=str))

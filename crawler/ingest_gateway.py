@@ -34,19 +34,10 @@ def channel_for(source: object) -> str:
     return "crawler_other"
 
 
-# 수집원 전환 스위치(#1503 7-1): 받는 곳(api/intake.js)과 이 입구가 같은 파일 하나를 읽는다 — 한 수집원의 새 공고는 둘 중 한쪽만 처리한다.
-_SWITCH = json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))
-INTAKE_CHANNELS = frozenset(_SWITCH["intake_channels"])
-# 자기 경로 이름이 없는 수집원(crawler_other로 묶이는 일반 사이트 site1…·vieclam24h)은 수집원 이름 앞머리로 따로 전환한다.
-INTAKE_SOURCES = tuple(_SWITCH.get("intake_sources", []))
-
-
 def uses_intake(source: object) -> bool:
-    """이 수집원의 새 공고를 받는 곳이 처리하는가(그렇다면 이 입구는 처리하지 않는다)."""
-    text = str(source or "").lower()
-    if text.startswith("korea"):  # 한국 일자리는 베트남 공고 흐름(local_jobs·받는 곳)에 섞지 않는다(「한국 일자리 모듈 분리 규칙」) — 이름에 facebook이 들어 있어도 전환 대상이 아니다
-        return False
-    return channel_for(source) in INTAKE_CHANNELS or text.startswith(INTAKE_SOURCES or ("\0",))
+    """이 수집원의 새 공고를 받는 곳이 처리하는가 — 베트남 수집원은 모두 받는 곳(#1503 8단계, 전환 스위치 파일은 모두 전환해 지움).
+    한국 일자리는 베트남 공고 흐름(local_jobs·받는 곳)에 섞지 않는다(「한국 일자리 모듈 분리 규칙」) — 이름에 facebook이 들어 있어도 받지 않는다."""
+    return not str(source or "").lower().startswith("korea")
 
 
 class SwitchedToIntake(RuntimeError):
@@ -289,62 +280,6 @@ _OCCUPATION_READ: dict[str, dict] = {}  # 같은 원문은 한 실행 안에서 
 _WORK_DAYS_READ: dict[str, str] = {}  # 같은 원문은 한 실행 안에서 AI를 다시 부르지 않는다(지점 여러 개)
 
 
-# 페이스북 사진을 우리 저장소로 복사(Lee 2026-11-07 "페북에 올라온 건 그냥 쓴다"). 화면은 우리 저장소 사진만 쓰고(10-06 결정,
-# 출처 사이트 노출 금지) 페이스북 사진 주소는 며칠 뒤 만료된다. 페이스북 사진(fbcdn.net)만 복사한다 — 다른 출처 사이트 그림은
-# 복사하지 않는다(출처 사이트 기본 로고 노출 방지). 복사 실패는 등록을 막지 않는다(그 공고는 로고 찾기·공용 사진으로).
-IMAGE_BUCKET = "job-images"
-_IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-_MAX_IMAGE_BYTES = 5 * 1024 * 1024
-
-
-def _is_facebook_image(url: str) -> bool:
-    try:
-        host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    except ValueError:
-        return False
-    return url.startswith("https://") and (host == "fbcdn.net" or host.endswith(".fbcdn.net"))
-
-
-def http_download_image(url: str) -> tuple[bytes, str] | None:
-    req = urllib.request.Request(url, headers={"user-agent": "Mozilla/5.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as res:  # noqa: S310 — 페이스북 사진 주소만(_is_facebook_image)
-            ctype = (res.headers.get("content-type") or "").split(";")[0].strip().lower()
-            data = res.read(_MAX_IMAGE_BYTES + 1)
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        return None
-    if ctype not in _IMAGE_TYPES or not data or len(data) > _MAX_IMAGE_BYTES:
-        return None
-    return data, ctype
-
-
-DOWNLOAD_IMAGE = http_download_image
-
-
-def store_facebook_images(client, job: dict, limit: int = 5) -> int:
-    """job의 페이스북 사진(최대 limit장)을 우리 저장소(job-images/facebook/<내용 지문>.<확장자>)로 복사하고
-    images·image_url을 우리 저장소 경로로 바꾼다. 복사한 장수를 돌려준다. 하나라도 실패하면 원래 값 그대로 둔다."""
-    images = [x for x in (job.get("images") or []) if isinstance(x, str)]
-    if not images or not all(_is_facebook_image(x) for x in images):
-        return 0
-    stored: list[str] = []
-    for url in images[:limit]:
-        got = DOWNLOAD_IMAGE(url)
-        if not got:
-            return 0
-        data, ctype = got
-        path = f"facebook/{hashlib.sha256(data).hexdigest()[:32]}.{_IMAGE_TYPES[ctype]}"
-        try:
-            client.storage.from_(IMAGE_BUCKET).upload(path, data, {"content-type": ctype, "upsert": "true", "cache-control": "31536000"})  # 경로가 내용 해시라 내용이 바뀌지 않음 — 오래 캐시(CDN·브라우저 재요청 줄임)
-        except Exception:  # noqa: BLE001 — 저장 실패는 등록을 막지 않음
-            return 0
-        stored.append(path)
-    base = os.getenv("SUPABASE_URL", "https://edhuesdnuxlbcfephutq.supabase.co").rstrip("/")
-    job["images"] = stored
-    job["image_url"] = f"{base}/storage/v1/object/public/{IMAGE_BUCKET}/{stored[0]}"
-    return len(stored)
-
-
 def _hold_name(job: dict) -> str:
     # 같은 원문의 지점별 공고(branch_location, 「지점별 독립 공고」)는 지점마다 한 줄 — 원문 주소만 쓰면 형제 지점이 첫 지점 줄에 묻힌다.
     branch = str(job.get("branch_location") or "")
@@ -368,11 +303,6 @@ def _reason_of(exc: BaseException) -> str:
             return text.split(code, 1)[-1].strip().split(" ", 1)[0][:80]
     return ""
 
-
-def held_source(payload: dict) -> str:
-    """보류 줄의 수집원 이름: source 칸, 없으면 본문 머리표("[source:이름]") — 받는 곳(api/_lib/intake-store.ts heldSource)과 같은 읽기."""
-    tag = re.match(r"\s*\[source:([A-Za-z0-9_-]+)\]", str(payload.get("description") or ""))
-    return str(payload.get("source") or "").strip() or (tag.group(1) if tag else "")
 
 
 def recheck_review(payload: dict) -> tuple[dict, str | None, bool]:
@@ -643,34 +573,6 @@ def retry_held_once(client) -> dict | None:
         return None
     _HOLDS_RETRIED = True
     return retry_held(client)
-
-
-def ingest_branches(client, job: dict, stores: list[str]) -> int:
-    """지점별 독립 공고(Lee 2026-11-23 확정 「지점별 독립 공고」): 한 원문의 지점 A·B·C → 정식 입구(ingest_job)를 지점마다 한 번씩 불러 공고 3개.
-    입구가 (원문 + 지점 위치 식별자 `branch_location`)의 쌍으로 같은 공고를 판정하므로 형제 지점은 서로 중복·갱신 대상이 아니다.
-    각 공고의 근무지 줄은 그 지점 하나뿐이다. 첫 지점의 공고 번호를 돌려준다."""
-    first_id = None
-    failures: list[tuple[dict, Exception]] = []
-    for address in stores:
-        # 지점별 격리: 한 지점 실패(예외)가 나머지 지점 등록을 막지 않는다.
-        sibling = {**job, "location": address, "work_locations": [{"raw_address": address}], "branch_location": address}
-        try:
-            store_facebook_images(client, sibling)
-            job_id = _call_gateway(client, sibling)
-        except Exception as exc:  # noqa: BLE001
-            failures.append((sibling, exc))
-            print(f"  ⚠️  지점 등록 실패(나머지 지점은 계속): {address} — {type(exc).__name__}: {exc}")
-            continue
-        first_id = job_id if first_id is None else first_id
-    if failures and first_id is None:
-        raise failures[0][1]  # 전부 실패하면 예전처럼 호출자가 공고 오류로 기록(본 글로 표시하지 않음) — 다음 수집에서 다시 읽는다
-    # 일부만 실패: 글은 처리 완료로 세므로(수집기가 본 글로 기록) 실패한 지점은 지점별 보류 줄(_hold_name에 branch_location)로 남겨 다음 수집 실행의
-    # 보류함 다시 확인(retry_held)이 같은 입구로 등록하게 한다. 보관 실패(HoldStoreError)는 올려 이 글을 본 글로 표시하지 않는다.
-    for sibling, exc in failures:
-        hold_job(client, sibling, f"branch_register_failed: {type(exc).__name__}"[:80], "held")
-    if failures:
-        print(f"  ⚠️  지점 {len(failures)}곳 실패 → 보류함에 보관({len(stores) - len(failures)}곳 등록) — 다음 수집 때 보류함 다시 확인이 등록")
-    return int(first_id)
 
 
 def _call_gateway(client, job: dict, *, job_id: int | None = None, update_fields: list[str] | None = None) -> int:

@@ -20,16 +20,12 @@ JOB = {"source": "muaban", "source_id": "71", "source_url": "https://muaban.net/
 def run():
     spool = tempfile.mkdtemp()
     os.environ["INTAKE_SPOOL_DIR"] = spool
-    before, key = g.INTAKE_CHANNELS, os.environ.pop("INTAKE_RECEIVE_KEY", None)
+    key = os.environ.pop("INTAKE_RECEIVE_KEY", None)
     try:
-        # 켜짐 조건: 전환한 수집원 + 받기 전용 열쇠 둘 다
-        g.INTAKE_CHANNELS = frozenset({"crawler_muaban"})
+        # 켜짐 조건: 받는 수집원(한국 제외) + 받기 전용 열쇠 둘 다
         assert not s.enabled("muaban"), "열쇠 없으면 보내지 않는다(추출 시험은 아무 데도 저장 안 함)"
         os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
-        assert s.enabled("muaban") and not s.enabled("facebook"), "전환한 수집원만"
-        g.INTAKE_CHANNELS = frozenset()
-        assert not s.enabled("muaban"), "전환 전에는 열쇠가 있어도 보내지 않는다"
-        g.INTAKE_CHANNELS = frozenset({"crawler_muaban"})
+        assert s.enabled("muaban") and s.enabled("facebook") and not s.enabled("korea_facebook"), "한국 수집원은 보내지 않는다"
 
         # 보낸 묶음: 안쪽 표시 칸은 빼고(_company_from_text만), 읽은 시각을 함께
         sent = []
@@ -66,7 +62,6 @@ def run():
             os.remove(os.path.join(spool, f))
 
     finally:
-        g.INTAKE_CHANNELS = before
         os.environ.pop("INTAKE_SPOOL_DIR", None)
         os.environ.pop("INTAKE_RECEIVE_KEY", None)
         if key is not None:

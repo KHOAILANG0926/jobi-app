@@ -388,7 +388,6 @@
       "code": [
         "crawler/intake_manual.py",
         "crawler/intake_send.py",
-        "policy/intake-sources.json",
         "api/intake.js",
         "api/_lib/intake-runtime.mjs",
         "api/_lib/intake-store.ts",
@@ -948,7 +947,6 @@
         ".github/workflows/claude-auto.yml",
         "scripts/ci/deploy-success-pickup.sh",
         "scripts/ci/work-group.mjs",
-        "scripts/ci/ask-permission.mjs",
         ".claude/hooks/stop-gate.mjs",
         ".claude/settings.json",
         ".github/workflows/bot-pr-automerge.yml",
@@ -957,7 +955,6 @@
       "tests": [
         "scripts/ci/automerge-recovery.test.mjs",
         "scripts/ci/work-group.test.mjs",
-        "scripts/ci/ask-permission.test.mjs",
         "scripts/ci/claude-publish.test.mjs"
       ],
       "guarded": [],
@@ -984,13 +981,11 @@
       ],
       "code": [
         "scripts/ci/claude-publish.mjs",
-        ".github/workflows/claude-auto.yml",
-        "scripts/codex-review-gate.mjs"
+        ".github/workflows/claude-auto.yml"
       ],
       "tests": [
         "scripts/ci/claude-publish.test.mjs",
-        "scripts/ci/bot-required-checks.test.mjs",
-        "scripts/codex-review-gate.test.mjs"
+        "scripts/ci/bot-required-checks.test.mjs"
       ],
       "guarded": [],
       "status": "정상",

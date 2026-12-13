@@ -1,3 +1,9 @@
+## 2026-12-13 — 구조 정리 1~4차: 옛 경로·끝난 실험·형식·중복 검사 삭제 (Claude, 통합 가지 group/1503-cleanup)
+- 요청(대표 12-13 "남아 있는 옛 경로와 불필요한 검사·판정·차단 장치를 제거하고, 동일한 목적의 장치는 하나로 통합 … 구조 정리를 먼저 완료하고 실제 크롤링 통합 시험은 그다음").
+- 변경: 1차(#1537) 실행 경로 없는 옛 코드·끝난 실험 워크플로 9개 삭제 · 2차(#1537) 형식·중복·폐지 검사 삭제(규칙 요약 맞추기 검사, 브랜드 이름 검사, Codex 검토 게이트, Vercel 함수 개수, 병합 출처, R7 자체 시험 단계, 허락 질문 차단, 정답 수정의 PR 설명 문구 요구) · 3차(#1538) 옛 지점 등록 `ingest_branches`, 쓰이지 않던 사진 복사, 전환 스위치 파일, Vieclam24h 수동 쓰기 모드, 관리자 원본 조회 실증, 화면 검사의 끝난 이관 분기, 중복 시험 실행 삭제.
+- 4차: `payload_save.py`의 옛 '저장 전 확인' 모드(check_batch·summary·인자 없는 실행)와 결과를 아무도 쓰지 않던 필수 칸·공고 정책 재판정 삭제 — 남은 것은 원본 보관(--archive-only)과 받는 곳 앞 업종 분류(prepare)뿐.
+- 검증: tsc·`npm test` 185/185·수집기 시험·승인 판정·통합 가지·정책 색인 시험 통과.
+- 남은 문제: 통합 가지 → master 최종 PR 대표 Approve 1회. 그 뒤 Anthropic 크레딧 충전(대표)이 끝나면 실제 크롤링 통합 시험(5→20건).
 ## 2026-12-13 — 형식 위주 강제 검사 제거 (Claude, 통합 가지 group/1503)
 - 요청(대표 12-13 "PR 본문 형식, 필수 문구, 제목 낱말 일치 같은 형식 위주 강제 검사와 중복·실효성 없는 검사는 … 제거·통합 … 운영 보안, 데이터 보호, 실제 공고 수집→판독→위치→저장→공개 작동 검증만 유지").
 - 변경: `scripts/check-pr-ready.mjs`(본문 칸·검증 SHA 표·READY 줄·변경 파일 선언·지운 것/합친 것·확인한 기록 제목 낱말·작업 그룹 줄·예외 근거 줄·복제 차단)와 그 봇 증명 줄(`pr-bot-proof.mjs`)·작업 그룹 줄 검사(`groupLinkProblems`)·정책 확인 줄(`policyConfirmProblems`)·새 절 색인 강제(`newSectionProblems`) 삭제. 보호 시험(STATUS·파괴적 migration·비밀값·원문 URL·정답 시험)은 `scripts/check-repository-policy.test.mjs`로 그대로 옮김. 규정 문서·PR 템플릿·결정 0008에서 해당 문장 정리.
@@ -48,9 +54,3 @@
 - 변경: ① 스위치 파일에 `intake_sources`(수집원 이름 앞머리) — `crawler_other`로 묶이던 일반 사이트(`site…`)와 Vieclam24h를 따로 전환(옛 입구 `uses_intake`·받는 곳 `usesIntake`가 같은 값). ② Vieclam24h(`crawl_topcv.upsert_job_record`)·Facebook(`crawl_facebook.save_to_supabase`, 정기 실행과 선택 저장이 같은 함수) 저장 단계: 전환한 수집원의 새 공고는 옛 입구 대신 `intake_send.send`로 넘김(수집원 이름 칸을 붙여 보냄, 닿지 못한 글은 처리 완료로 세지 않음 `NotDelivered`, 검증 저장은 보내지 않음). ③ `korea`로 시작하는 수집원은 베트남 받는 곳 전환 대상에서 제외(한국 모듈 분리). ④ 저장 단계 워크플로(`crawl.yml` 2곳·`crawl-facebook-one.yml` 1곳)에 받기 전용 열쇠 줄. ⑤ 의존 관계 기록 `docs/plans/2026-12-12-old-crawl-path-dependencies.md`.
 - 검증: `test_job_error_isolation.py`(HandOffToIntake 4개 포함 125개)·`test_sites_extract.py`(Chợ Tốt·일반 사이트 따로 전환)·`test_ingest_gateway.py`·`test_korea_fb_survey.py`·`api/_intake.test.ts`·npm test 186개·tsc. 실제 받는 곳 호출·수집·등록 없음(가짜 응답).
 - 남은 문제: 스위치 값은 Muaban뿐(다른 수집원 전환은 Muaban 실증 뒤 수집원별로). Vieclam24h·Facebook은 읽자마자가 아니라 저장 단계에서 넘어감(읽은 시각부터 3분 기준은 전환 실증 때 측정). VPS 정기 실행(`run_daily.sh`)은 VPS 실행 환경에 받기 전용 열쇠가 있어야 받는 곳으로 감(저장소 밖). 받는 곳이 쓴 보류 줄의 다시 확인은 아직 옛 입구(`retry_held`)뿐 — 옛 경로 삭제(8단계) 전 이관 필요. 한국 Facebook은 등록 수집기가 없고 조사 스크립트뿐(7-6 대표 결정 대기).
-## 2026-12-12 — 크롤링 재구축 7단계: Muaban을 받는 곳으로 전환(스위치·수집기 열쇠 연결) (Claude)
-- 요청(대표 12-11 "전환 전에 인증키와 실행 환경을 확인하고 Muaban → 일반 채용 사이트 → 베트남 Facebook → 한국 Facebook 순서로", 자동 크롤링은 승인 전까지 OFF): #1503 7단계 첫 수집원.
-- 확인: 다시 보낼 글이 쌓이는 곳 = 사이트 수집기가 도는 self-hosted 실행기(AZDIGI VPS)의 `~/jobi-crawler-state/intake-spool`(이미 본 공고 상태 폴더와 같은 곳, 회사 PC 아님). 받기 전용 열쇠 `INTAKE_RECEIVE_KEY`는 수집기 실행 잡과 같은 `ops-keys` 환경에 이미 있음(3-5 시험 실행에 쓴 것).
-- 변경: 스위치 `policy/intake-sources.json`에 `crawler_muaban` 한 줄, `crawl-chotot-probe.yml` 읽기 단계에 받기 전용 열쇠 한 줄(정기 운영 모드 "extract seen …"에서 전환한 수집원 글만 보냄). 옛 입구 시험(`test_ingest_gateway.py`)은 옛 입구 판정을 보는 시험이라 '전환한 수집원 없음'으로 두고 스위치는 `run_intake_switch`가 그대로 봄.
-- 검증: 수집기 시험 전부·npm test 186개.
-- 남은 문제: 대표 Approve(워크플로 비밀값 단계 추가). 병합만으로는 글이 들어오지 않음 — 1차 5건 실행(`source=sites`, `urls="extract seen 3 budget=5"`)은 대표 승인 뒤. `MUABAN_SESSION` 유효 여부 미확인(마지막 동작 기록 12-08). 일반 사이트 차례에는 스위치 단위를 나눠야 함(`crawler_other`에 Vieclam24h가 같이 묶임).

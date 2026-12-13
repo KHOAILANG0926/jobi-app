@@ -9,39 +9,30 @@ import sites_extract as x
 import marketplace_parse as mp
 from test_sites_extract import PAGE
 
-# sites_extract 공고 1건 → 등록 입구 값(source_url 포함) → 공통 단계
+# sites_extract 공고 1건 → 등록 입구 값(source_url 포함) → 받는 곳 앞 준비(업종 칸만)
 rec = x.html_record(17, "CareerLink", "https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/3700001", PAGE)
 payload = mp.to_ingest_job({k: v for k, v in rec.items() if not k.startswith("_")})
-job, problems = ps.prepare(payload)
-assert problems == [], problems
+job = ps.prepare(payload)
 assert job["admin_hidden"] is False and job["active"] is True and job["origin"] == "crawler", job
 assert job["category"] and "occupation_code" not in job, job  # 직업코드는 받는 곳이 AI로 — 준비 단계는 키워드로 정하지 않는다
 assert job["source_url"].startswith("https://") and job["application_deadline"] == "2026-12-31" and job["employment_type"] == "full_time"
 
-# 연락처 없음(Lee 2026-12-05 핵심 정보 먼저): 분류·정책 판정 없이 no_contact 하나 — 저장 실행은 등록 없이 보류함(review)에 원문 보관(영구 제외 아님)
-nc_job, nc_problems = ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy", "source_text": "Đứng máy"})
-assert nc_problems == [ps.NO_CONTACT] and "category" not in nc_job and "occupation_code" not in nc_job, (nc_problems, nc_job.get("category"))
-assert ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy — hr@example.com", "source_text": "Đứng máy"})[1] == []  # 원문 이메일도 연락처
-# 저장하지 않는 경우: 원본 식별 칸 없음 / 공고 정책 제외(금융 영업)
-assert "source_url 없음" in ps.prepare({**payload, "source_url": None})[1]
-loan = {**payload, "title": "Nhân viên tư vấn vay tiêu dùng", "description": "Tư vấn khoản vay tín chấp, thu hồi nợ", "company": "Công ty Tài chính Mẫu"}
-assert any(p.startswith("posting policy skip") for p in ps.prepare(loan)[1]), ps.prepare(loan)[1]
+# 연락처 없음(Lee 2026-12-05 핵심 정보 먼저): 분류하지 않고 그대로 넘긴다 — 받는 곳이 등록 없이 보류함(review)에 원문 보관(영구 제외 아님)
+nc_job = ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy", "source_text": "Đứng máy"})
+assert "category" not in nc_job and "occupation_code" not in nc_job, nc_job.get("category")
+assert "category" in ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy — hr@example.com", "source_text": "Đứng máy"})  # 원문 이메일도 연락처
 
-# 이 모듈은 저장하지 않는다(#1503 8단계 — 새 공고는 받는 곳 한 곳): 확인만 하고, 저장 인자(--confirm-write·--hidden)는 없다
+# 이 모듈은 저장·확인을 하지 않는다(#1503 8단계 — 새 공고는 받는 곳 한 곳): 보관(--archive-only)만 받는다
 with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
     json.dump(payload, f, ensure_ascii=False)
-assert ps.main([f.name]) == 0
-for gone in (["--confirm-write"], ["--hidden"]):
+for gone in ([], ["--confirm-write"], ["--hidden"]):
     try:
         with __import__("contextlib").redirect_stderr(__import__("io").StringIO()):
             ps.main([f.name, *gone])
-        raise AssertionError(f"없앤 저장 인자를 받음: {gone}")
+        raise AssertionError(f"없앤 저장·확인 모드를 받음: {gone}")
     except SystemExit:
         pass
-assert not hasattr(ps, "save_batch") and not hasattr(ps, "existing"), "옛 저장 함수가 남아 있음"
-with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as g:
-    json.dump([payload], g)
-assert ps.main([g.name]) == 1  # 1건(객체)만
+assert not any(hasattr(ps, n) for n in ("save_batch", "existing", "check_batch", "summary")), "옛 저장·확인 함수가 남아 있음"
 
 # sites_extract payload 모드는 PAYLOAD_OUT에 source_url 포함 값을 쓰고, 로그에는 원본 주소를 안 찍음
 import io, os, contextlib
@@ -55,23 +46,7 @@ saved = json.loads(out.read_text(encoding="utf-8"))
 assert saved["source_url"].endswith("/3700001") and "careerlink.vn/tim-viec-lam" not in buf.getvalue().split("== payload")[1], buf.getvalue()
 print("payload_save: common steps, no-save conditions, artifact file passed")
 
-# 여러 건(sites_extract 추출 결과) 확인: 준비 결과만 출력하고 아무것도 저장·보관하지 않는다(등록 입구·보류함·원본 보관 0번)
 import ingest_gateway as ig
-calls = []
-_real_archive, _real_hold, _real_ingest = ig.archive_source, ig.hold_job, ig.ingest_job
-ig.ingest_job = ig.hold_job = ig.archive_source = lambda *a, **k: calls.append(a)
-items = [{"route": "ingest", "reason": "", "job": payload},
-         {"route": "hold_review", "reason": "no_contact", "job": {**payload, "title": "Không số", "employer_phone": None}},
-         {"route": "ingest", "reason": "", "job": {**payload, "employer_phone": None, "description": "x", "source_text": "x"}}]
-buf0 = io.StringIO()
-with contextlib.redirect_stdout(buf0):
-    assert ps.check_batch(items) == 0
-assert calls == [] and buf0.getvalue().count("준비:") == 2 and "보류(1차 판정 hold_review: no_contact)" in buf0.getvalue() and "넘기지 않음 — no_contact" in buf0.getvalue(), buf0.getvalue()
-with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fb_:
-    json.dump({"items": items}, fb_, ensure_ascii=False)
-with contextlib.redirect_stdout(io.StringIO()):
-    assert ps.main([fb_.name]) == 0 and calls == []
-ig.archive_source, ig.hold_job, ig.ingest_job = _real_archive, _real_hold, _real_ingest
 
 # 원본 보관 자체(가짜 표): 처음은 원문 그대로 한 줄, 다시 오면 payload는 그대로 두고 이력만 더함, 글자가 바뀌면 바뀐 글자를 이력에 남김.
 # 보류함과 다른 종류(crawl-source)라 재확인 대기열이 읽지 않음. 같은 원문의 다른 지점은 다른 줄.

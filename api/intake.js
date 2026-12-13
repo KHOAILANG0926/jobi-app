@@ -54,7 +54,7 @@ function runtime() {
   const locate = (lib) => lib.liveLocation(db, { vietmap, goong: process.env.GOONG_API_KEY, google: process.env.GOOGLE_PLACES_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY })
   return {
     keyName: (token) => receiveKeyName(token),
-    // 수집원 전환 스위치(#1503 7-1, policy/intake-sources.json): 받는 곳으로 전환한 수집원만 저장 처리한다 — 나머지는 옛 등록 입구가 처리한다(한쪽만).
+    // 한국 일자리 수집원은 받지 않는다(한국 모듈 분리) — 베트남 수집원은 모두 받는 곳(#1503 8단계).
     accepts: async (source) => (await loadRuntime()).usesIntake(source),
     // 저장 뒤 같은 요청 안에서 검사표·공개 요청까지 한다(#1503 5-1). 공개 못 한 공고는 비공개로 남아 등록 뒤 처리가 이어받는다.
     receive: async (job, times) => {

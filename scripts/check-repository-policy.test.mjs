@@ -7,34 +7,10 @@ assert.ok(evaluateFiles(['scripts/status/generate-status.mjs']).length > 0, 'STA
 // 결정 0002: 추가형 migration은 통과, 데이터 삭제·되돌리기 어려운 변경은 막음
 assert.equal(evaluateFiles(['supabase/migrations/20261024.sql'], '', { 'supabase/migrations/20261024.sql': '+create table x(id int);\n' }).length, 0, 'additive DB migration allowed (decision 0002)')
 assert.ok(evaluateFiles(['supabase/migrations/20261024.sql'], '', { 'supabase/migrations/20261024.sql': '+delete from public.local_jobs;\n' }).length > 0, 'destructive DB migration denied')
-// #728 S2: 정답 파일 보호 — 기존 줄을 바꾸려면 PR 본문에 출처(결정 번호·Lee 결정 날짜·원문 인용)가 있어야 한다
+// 대표 2026-12-13 「형식 위주 강제 검사 제거」: 정답 파일 줄 수정에 PR 설명 문구('기대값 변경 근거:' 인용·날짜·이슈)를 요구하지 않는다 — 판정 기준 변경은 아래 변경 전 사본 실행(통제 구조 A·B)이 본다.
 const ans = 'src/lib/realJobs.fixtures.ts', prodF = 'src/lib/jobQuyenLoi.ts', edit = { [ans]: '-  salary: "7 triệu",\n+  salary: "8 triệu",\n' }
-assert.ok(evaluateFiles([ans, prodF], '', edit).some((e) => e.includes('기대값 변경 근거')), 'answer edit + production code without a source denied')
-assert.ok(evaluateFiles([ans, prodF], '기대값 변경 근거: 그냥 바꿈', edit).some((e) => e.includes('기대값 변경 근거')), 'answer edit with a vague reason denied')
-// 2026-11-12 Lee 승인 ①: 근거는 실제 기록으로 이어져야 한다(조회 함수를 넣어 시험, 정상 근거는 통과·가짜 근거는 차단)
-const recs = { self: 99, leeDate: (d) => (d === '2026-11-11' ? 'CLAUDE.md' : null), issue: (n) => (n === 729 ? '#729 시험만: realJobs fixtures salary 기대값 triệu 급여 읽기 회귀' : n === 5 ? '무관한 이슈 지도 핀 위치 마커' : null), decision: (n) => (n === '0004' ? '결정 0004 급여 salary 기대값 triệu 판정은 원문 글자' : null) }
-const withRec = (body, patches = edit, paths = [ans, prodF]) => evaluateFiles(paths, body, patches, { resolve: recs })
-// 2026-12-06 대표 지시(통제 구조 A): 날짜만으로는 근거가 아니다(같은 날 다른 주제 기록으로 통과하던 #1442 실증)
-assert.ok(withRec('기대값 변경 근거: Lee 2026-11-11 지도 위치 절대 원칙').some((e) => e.includes('날짜만으로는 근거가 아님')), 'Lee 날짜만 적은 근거는 차단')
-assert.ok(withRec('기대값 변경 근거: Lee 2026-01-01 지도 위치').some((e) => e.includes('날짜만으로는 근거가 아님')), '기록 없는 Lee 날짜 차단(GPT 재현)')
-assert.ok(withRec('기대값 변경 근거: #999999').some((e) => e.includes('#999999을 읽지 못함')), '없는 번호 차단(GPT 재현)')
-assert.ok(withRec('기대값 변경 근거: #99').some((e) => e.includes('이 PR 자신')), '자기 자신을 근거로 삼을 수 없음')
-assert.ok(withRec('기대값 변경 근거: #5').some((e) => e.includes('이어지지 않음')), '있는 번호라도 바뀐 줄과 무관하면 차단')
-assert.equal(withRec('기대값 변경 근거: #729').length, 0, '이어지는 실제 이슈는 통과')
-assert.ok(withRec('기대값 변경 근거: "abcdefgh"').some((e) => e.includes('원문 인용')), '변경 안에 없는 인용 차단(GPT 재현)')
-assert.equal(withRec('기대값 변경 근거: 원문 줄 「salary: "8 triệu",」').length, 0, '변경 안에 실제 있는 인용은 통과')
-assert.equal(withRec('기대값 변경 근거: 결정 0004').length, 0, '실제 결정 문서와 이어지면 통과')
-assert.ok(withRec('기대값 변경 근거: 결정 9999').some((e) => e.includes('결정 9999 문서를 못 찾음')), '없는 결정 차단')
-assert.ok(evaluateFiles([ans, prodF], '기대값 변경 근거: Lee 2026-11-11', edit).some((e) => e.includes('근거')), '조회 수단이 없으면 통과시키지 않음(닫힌 실패)')
-// 2026-11-12 Lee 승인 ②: 새 의미 시험은 목록에 안 적어도 보호, 인프라 시험만 제외
-for (const f of ['src/lib/newSemantic.test.ts', 'src/lib/r2Oracle.fixtures.ts', 'src/lib/r2Industry.test.ts', 'src/lib/industrialPark.test.ts']) assert.ok(evaluateFiles([f, 'src/lib/x.ts'], '', { [f]: '-a\n+b\n' }).some((e) => e.includes('기대값 변경 근거')), f + ' 기본 보호')
-assert.equal(evaluateFiles(['src/lib/homeDiscovery.test.ts', 'src/lib/x.ts'], '', { 'src/lib/homeDiscovery.test.ts': '-a\n+b\n' }).length, 0, '인프라 시험은 제외')
-assert.equal(withRec('기대값 변경 근거: 원문 인용 "7 – 8,5 triệu/tháng" (#729)', edit, [ans]).length, 0, 'answer edit with a quoted source / issue number allowed')
-assert.equal(evaluateFiles([ans, prodF], '', { [ans]: '+  salary: "9 triệu",\n' }).filter((e) => e.includes(ans)).length, 0, 'adding answer lines with production code allowed')
-// GPT 검토(#728): 의미 정답 시험(jobQuyenLoi 등)도 생산 코드와 같은 PR에서 기존 줄을 바꾸면 막는다. 인프라 시험은 자유.
-assert.ok(evaluateFiles(['src/lib/jobQuyenLoi.test.ts', 'src/lib/jobQuyenLoi.ts'], '', { 'src/lib/jobQuyenLoi.test.ts': '-x\n+y\n' }).some((e) => e.includes('기대값 변경 근거')), 'semantic test (jobQuyenLoi) expectation edit without a source denied')
-assert.ok(evaluateFiles(['supabase/tests/occupation_publication.pglite.test.mjs', 'supabase/migrations/20261112000000_x.sql'], '', { 'supabase/tests/occupation_publication.pglite.test.mjs': '-assert.equal(a, 1)\n+assert.equal(a, 2)\n' }).some((e) => e.includes('기대값 변경 근거')), 'DB rule test (pglite) expectation edit denied without a source')
-assert.ok(evaluateFiles(['crawler/test_x.py', 'crawler/x.py'], '', { 'crawler/test_x.py': '-    assert f(1) == 1\n+    assert f(1) == 2\n' }).some((e) => e.includes('기대값 변경 근거')), 'crawler test expectation edit denied without a source')
+assert.equal(evaluateFiles([ans, prodF], '', edit).filter((e) => e.includes(ans)).length, 0, '변경 전 시험 결과가 없는 정답 줄 수정은 PR 설명 문구 없이 통과')
+assert.equal(evaluateFiles(['crawler/test_x.py', 'crawler/x.py'], '', { 'crawler/test_x.py': '-    assert f(1) == 1\n' }).length, 0, '지운 코드의 시험 삭제는 문구 없이 통과')
 assert.equal(evaluateFiles(['scripts/ocr/ocr-compare.test.mjs'], '', { 'scripts/ocr/ocr-compare.test.mjs': '+assert.equal(1, 1)\n' }).length, 0, 'a test file alone is not production code')
 assert.equal(evaluateFiles(['src/lib/businessType.test.ts', 'src/lib/businessType.ts'], '- 정책 확인: P-OCCUPATION — 가게 업종 판정에 사례만 추가, 분류 규칙은 그대로', { 'src/lib/businessType.test.ts': "-import { a } from './b.ts'\n+import { a, c } from './b.ts'\n+eq(1, 1, 'new case')\n" }).length, 0, 'import line edits and added cases are not expectation changes')
 assert.equal(evaluateFiles(['src/lib/homeMapFilters.test.ts', 'src/lib/homeMapFilters.ts'], '', { 'src/lib/homeMapFilters.test.ts': '-x\n+y\n' }).length, 0, 'infrastructure tests stay free')
@@ -69,9 +45,8 @@ console.log('Repository policy negative tests: 5/5 passed')
   assert.ok(run('기대값 변경 근거: #1433', { [t]: 'assert' }).some((e) => e.includes('병합되지 않은 PR')), '병합 안 된 PR은 근거 아님')
   assert.ok(run('기대값 변경 근거: #99', { [t]: 'assert' }).some((e) => e.includes('이 PR 자신')), '자기 PR은 근거 아님')
   assert.equal(run('기대값 변경 근거: #1429', { [t]: 'assert' }).filter((e) => e.includes(t)).length, 0, '같은 정책 절의 대표 승인 규정 PR은 통과(승인된 규정 구현)')
-  // 기술적 호환성(변경 전 시험을 불러오지 못함) → 기존 근거 규칙(오류 이슈 등)
-  assert.equal(run('기대값 변경 근거: #729', { [t]: 'compat' }).filter((e) => e.includes(t)).length, 0, '호환성 실패는 기존 근거(이어지는 이슈)로 통과')
-  assert.ok(run('', { [t]: 'compat' }).some((e) => e.includes('기대값 변경 근거')), '호환성 실패라도 근거 없는 기대값 수정은 차단')
+  // 기술적 호환성(변경 전 시험을 불러오지 못함)은 기준 변경이 아니다
+  assert.equal(run('', { [t]: 'compat' }).filter((e) => e.includes(t)).length, 0, '호환성 실패는 통과')
   // 시험에 건너뛰기 줄을 넣어 기준을 좁히면 줄 추가여도 기준 변경(r2Inspect #1444 실제 모양)
   const skip = { [t]: "+    if (phonesIn(f.evidence).some((p) => buttonPhones.has(p)) && !stripPhones(f.evidence, buttonPhones)) continue\n", [code]: '+x\n' }
   assert.ok(run('', { [t]: 'pass' }, skip).some((e) => e.includes('판정 기준이 바뀜')), '건너뛰기 줄 추가는 변경 전 시험이 통과해도 기준 변경')
