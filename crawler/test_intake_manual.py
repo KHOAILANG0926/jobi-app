@@ -14,7 +14,6 @@ import ingest_gateway as g  # noqa: E402
 import intake_manual as m  # noqa: E402
 
 SAMPLE = json.loads((Path(__file__).resolve().parent / "fixtures/intake_manual_sample.json").read_text("utf-8"))
-SWITCH = json.loads((Path(__file__).resolve().parents[1] / "policy/intake-sources.json").read_text("utf-8"))
 
 
 def event(inputs: dict) -> str:
@@ -36,14 +35,8 @@ def run():
     assert job["description"] == fb.FACEBOOK_DESCRIPTION_PREFIX + inp["text"] and job["source_text"] == inp["text"], "원문 글자 그대로"
     assert m.build_job(inp["text"], "", "", "")["source"] == m.DEFAULT_SOURCE and "source_url" not in m.build_job(inp["text"]), "출처 비면 기본값 · 글 주소 없으면 칸 없음"
 
-    # 2) 전환 스위치: 기본 출처는 Facebook 경로이고, 스위치 파일이 그 경로를 받는 곳으로 전환해 두었다(아니면 받는 곳이 409로 거절)
-    assert g.channel_for(m.DEFAULT_SOURCE) == "crawler_facebook" and "crawler_facebook" in SWITCH["intake_channels"], SWITCH
-    before = g.INTAKE_CHANNELS
-    try:
-        g.INTAKE_CHANNELS = frozenset(SWITCH["intake_channels"])
-        assert g.uses_intake(m.DEFAULT_SOURCE) and not g.uses_intake("korea_facebook")
-    finally:
-        g.INTAKE_CHANNELS = before
+    # 2) 받는 곳 판정: 기본 출처는 Facebook 경로이고 받는 곳이 받는다(한국 수집원만 거절)
+    assert g.channel_for(m.DEFAULT_SOURCE) == "crawler_facebook" and g.uses_intake(m.DEFAULT_SOURCE) and not g.uses_intake("korea_facebook")
 
     # 3) 글 주소: 글 번호가 읽히면 수집기와 같은 모양(같은 글 = 같은 공고), 아니면 추적 값만 뗀다. 주소 모양이 아니면 보내지 않는다
     same = "https://www.facebook.com/123456789012345"

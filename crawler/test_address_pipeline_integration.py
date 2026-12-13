@@ -2045,22 +2045,6 @@ def test_write_guard_blocks_unconfirmed_writes() -> None:
 
     assert_false(crawl_topcv._WRITE_ENABLED, "enable_writes() 블록을 벗어나면 다시 비활성화돼야 한다")
 
-    # --process-url/--reprocess-ids도 confirm_write 없이는 브라우저조차 열지
-    # 않고(네트워크 요청 전에) 즉시 실패해야 한다.
-    async def _assert_raises_without_confirm() -> None:
-        try:
-            await crawl_topcv.process_single_url("https://example.com/x")
-            raise AssertionError("process_single_url이 confirm_write 없이 예외 없이 실행됨")
-        except crawl_topcv.WriteNotEnabledError:
-            pass
-        try:
-            await crawl_topcv.reprocess_jobs([1])
-            raise AssertionError("reprocess_jobs가 confirm_write 없이 예외 없이 실행됨")
-        except crawl_topcv.WriteNotEnabledError:
-            pass
-
-    asyncio.run(_assert_raises_without_confirm())
-
 
 def main() -> int:
     tests = [

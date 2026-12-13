@@ -26,7 +26,7 @@ import { supabaseServer } from '../../src/lib/supabaseServer.ts'  // 공개용 �
 
 export { StoreError as IntakeStoreError }
 
-// ── 사진 받기(크롤러 입구 http_download_image와 같은 한도) ─────────────────────────────────────────
+// ── 사진 받기(최대 5MB, jpeg·png·webp) ─────────────────────────────────────────
 const IMAGE_BUCKET = 'job-images'
 const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -62,7 +62,7 @@ const isFacebookImage = (url) => {
   try { const host = new URL(url).hostname.toLowerCase(); return host === 'fbcdn.net' || host.endsWith('.fbcdn.net') } catch { return false }
 }
 
-/** 페이스북 사진(곧 만료되는 주소)을 우리 저장소로 복사 — 크롤러 입구 store_facebook_images와 같다(다른 출처 사이트 그림은 복사하지 않음).
+/** 페이스북 사진(곧 만료되는 주소)을 우리 저장소로 복사 — 이 한 곳(다른 출처 사이트 그림은 복사하지 않음).
  *  하나라도 실패하면 원래 값 그대로 두고 등록은 계속한다. 복사한 장수를 돌려준다. */
 export async function storeFacebookImages(db, job, { download = downloadImage, baseUrl = '', limit = 5 } = {}) {
   const images = (Array.isArray(job.images) ? job.images : []).filter((x) => typeof x === 'string')

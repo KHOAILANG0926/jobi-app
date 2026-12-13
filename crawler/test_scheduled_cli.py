@@ -63,7 +63,7 @@ def enter_cli(argv):
         return record
 
     ns.update({"__name__": "__main__", "asyncio": asyncio, "json": json})
-    for name in ("main", "process_single_url", "reprocess_jobs", "process_urls_dry_run"):
+    for name in ("main", "process_urls_dry_run"):
         ns[name] = recorder(name)
     # 실제 CLI 진입(--save-details-to 등)이 작업 폴더에 파일을 쓰지 않게 임시 폴더에서 돌린다(2026-11-27: crawler/details.json이 시험마다
     # 생겨 커밋에 3번 섞여 들어간 공통 원인).
@@ -120,8 +120,8 @@ class CliEntrypointTests(unittest.TestCase):
             ["--confirm-full-crawl", "--sample-limit", "0"],
             ["--confirm-full-crawl", "--sample-offset", "-1"],
             ["--confirm-full-crawl", "--new-only"],
-            ["--process-url", "https://example.invalid/job"],
-            ["--reprocess-ids", "123"],
+            ["--process-url", "https://example.invalid/job", "--confirm-write"],  # 없앤 인자(대표 2026-12-13 구조 정리)
+            ["--reprocess-ids", "123", "--confirm-write"],
             ["--verify-write-urls", "https://example.invalid/job", "--confirm-write", "--verify-write"],  # 없앤 인자(#1503 8단계)
             ["--verify-write-details", "d.json", "--publish-one", "--confirm-write"],
         ]
@@ -133,8 +133,7 @@ class CliEntrypointTests(unittest.TestCase):
 
     def test_full_crawl_confirmation_cannot_mix_with_targeted_modes(self):
         for option, value, extra in [
-            ("--process-url", "https://example.invalid/job", ["--confirm-write"]),
-            ("--reprocess-ids", "123", ["--confirm-write"]),
+            ("--save-details", "d.json", ["--confirm-write"]),
             ("--dry-run-urls", "https://example.invalid/job", []),
         ]:
             with self.subTest(option=option):
@@ -143,18 +142,9 @@ class CliEntrypointTests(unittest.TestCase):
 
     def test_two_target_modes_rejected(self):
         with self.assertRaisesRegex(SystemExit, "하나만"):
-            enter_cli(["--process-url", "https://example.invalid/job",
+            enter_cli(["--save-details", "d.json",
                        "--confirm-write", "--dry-run-urls",
                        "https://example.invalid/other"])
-
-    def test_targeted_manual_dispatch_preserved(self):
-        self.assertEqual(enter_cli([
-            "--process-url", "https://example.invalid/job", "--confirm-write",
-        ]), [("process_single_url", ("https://example.invalid/job",),
-              {"confirm_write": True})])
-        self.assertEqual(enter_cli([
-            "--reprocess-ids", "123,456", "--confirm-write",
-        ]), [("reprocess_jobs", ([123, 456],), {"confirm_write": True})])
 
     def test_existing_dry_run_dispatch_preserved(self):
         self.assertEqual(enter_cli([
