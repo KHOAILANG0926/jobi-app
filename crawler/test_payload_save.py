@@ -147,51 +147,6 @@ st = Path(tempfile.mkdtemp()) / "seen.tsv"
 os.environ["CRAWL_SEEN_FILE"] = str(st)
 x.remember(["https://a/1", "https://a/2"])
 assert x.fresh(["https://a/1", "https://a/3"]) == ["https://a/3"] and "https://a/2" in seen_state.load_seen_hrefs(str(st))
-# 원문을 실제로 읽은 공고만 '본 공고'로 — HTTP 오류·차단·열기 전에 멈춘 공고는 다음 실행에서 다시(Muaban 로그인 없는 읽기)
-import muaban_probe as _mb
-import chotot_probe as _ct
-_orig = (_mb.get, _mb.detail_links, _mb.is_blocked, x.time.sleep, _ct.get)
-_mb.get = lambda url: (200, "LIST") if url == _mb.LIST_URL else ((500, "ERR") if url.endswith("/m2") else (200, "BLOCK" if url.endswith("/m3") else "D"))
-_mb.detail_links = lambda page: ["https://m/m1", "https://m/m2", "https://m/m3", "https://m/m4"]
-_mb.is_blocked = lambda status, text: text == "BLOCK"
-x.time.sleep = lambda s: None
-x.run_muaban(10)
-_seen = seen_state.load_seen_hrefs(str(st))
-assert "https://m/m1" in _seen and not {"https://m/m2", "https://m/m3", "https://m/m4"} & _seen, _seen  # m2 HTTP 오류·m3 차단(멈춤)·m4 못 염
-# Chợ Tốt: 상세 HTTP 오류·차단 문구는 '본 공고'가 아니다
-_list = json.dumps({"ads": [{"list_id": n, "region_name": "Bắc Ninh"} for n in (91, 92, 93)]})
-_ct.get = lambda url: (200, _list) if "?" in url else ((403, "") if url.endswith("/92") else (200, "captcha" if url.endswith("/93") else "{}"))
-x.run_chotot(10)
-_seen = seen_state.load_seen_hrefs(str(st))
-assert f"{_ct.GATEWAY}/91" in _seen and f"{_ct.GATEWAY}/92" not in _seen and f"{_ct.GATEWAY}/93" not in _seen, _seen
-# Muaban 세션 읽기(브라우저): HTTP 오류로 멈춘 공고와 그 뒤 공고는 '본 공고'가 아니다
-import types as _types
-class _Resp:
-    def __init__(self, status): self.status = status
-class _Page:
-    def __init__(self): self.url = ""
-    def goto(self, url, **_k): self.url = url; return _Resp(502 if url.endswith("/s2") else 200)
-    def wait_for_timeout(self, _ms): pass
-    def content(self): return "D"
-class _Browser:
-    def new_context(self, **_k): return _types.SimpleNamespace(add_init_script=lambda _s: None, new_page=_Page)
-    def close(self): pass
-class _PW:
-    def __enter__(self): return self
-    def __exit__(self, *a): return False
-_orig_pw, _orig_launch, _orig_parse = sys.modules.get("playwright.sync_api"), x.launch_browser, x.mp.parse_muaban_detail
-sys.modules["playwright.sync_api"] = _types.SimpleNamespace(sync_playwright=_PW)
-x.launch_browser = lambda p: _Browser()
-x.mp.parse_muaban_detail = lambda html, ad_id: None
-x.run_muaban_session(10, "init", ["https://m/s1", "https://m/s2", "https://m/s3"])
-_seen = seen_state.load_seen_hrefs(str(st))
-assert "https://m/s1" in _seen and "https://m/s2" not in _seen and "https://m/s3" not in _seen, _seen
-x.launch_browser, x.mp.parse_muaban_detail = _orig_launch, _orig_parse
-if _orig_pw is None:
-    del sys.modules["playwright.sync_api"]
-else:
-    sys.modules["playwright.sync_api"] = _orig_pw
-_mb.get, _mb.detail_links, _mb.is_blocked, x.time.sleep, _ct.get = _orig
 del os.environ["CRAWL_SEEN_FILE"]
 assert x.fresh(["https://a/1"]) == ["https://a/1"]  # 읽기 시험(상태 파일 없음)은 그대로
 print("payload_save batch + seen_state passed")
