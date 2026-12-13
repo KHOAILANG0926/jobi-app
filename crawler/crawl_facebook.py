@@ -1516,9 +1516,9 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
     for job in new_jobs:
         payload = to_db_payload(job)
         out = intake_send.send({**payload, "source": FACEBOOK_SOURCE, **({"_company_from_text": True} if job.get("_company_from_text") else {})},
-                               read_at=job.get("_read_at"))
+                               read_at=job.get("_read_at"), client=supabase)  # 닿지 못하면 서버 보류함(held)에 — GitHub 실행이 끝나도 받는 곳이 이어받음
         handed[out["kind"]] = handed.get(out["kind"], 0) + 1
-        if out["kind"] == intake_send.RETRYABLE:  # 닿지 못한 글(받기 전용 열쇠 없음 포함 — 쌓아 둠)은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
+        if out["kind"] == intake_send.RETRYABLE:  # 닿지 못했고 서버 보류함에도 못 넣은 글은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
             JOB_ERRORS.add(payload.get("title", ""), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
         else:
             JOB_ERRORS.ok()

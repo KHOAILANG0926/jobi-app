@@ -214,6 +214,16 @@ function fakeDb(rows: ExistingRow[] = []) {
       eq(await history(db, j), ['collected', 'held', 'rechecked', 'ingested'], '원본 이력에 다시 확인과 그 결과가 이어짐(수집 시각은 다시 적지 않음)')
       eq(await retryHeld(db, engine(), yes), null, '끝난 줄은 다시 보지 않음')
     }
+    // 수집기가 받는 곳에 닿지 못해 서버 보류함에 넣은 글(GitHub 저장 단계, 사유 intake_undelivered): 다시 확인이 원문을 읽은 시각 그대로 처리한다
+    {
+      const db = fakeDb(); db.ingest = async () => 78
+      const j = post({ source_url: 'https://muaban.net/r-id9.html' })
+      const name = await holdName(j)
+      db.store.set(`${HOLD_KIND}/${name}`, { payload: { ...j }, meta: { status: 'held', reason: 'intake_undelivered', held_at: past(0.02), attempts: 0, next_at: past(0.01), read_at: '2026-12-13T01:02:03.000Z' } })
+      eq((await retryHeld(db, engine(), yes))!.status, 'registered', '닿지 못한 글 → 받는 곳이 이어받아 등록')
+      const h = db.store.get(`${SOURCE_KIND}/${name}`)!.meta.history as Job[]
+      eq([h[0]!.stage, h[0]!.read_at], ['rechecked', '2026-12-13T01:02:03.000Z'], '원문을 읽은 시각을 그대로(다시 확인한 시각이 아님)')
+    }
     // 아직 장애 → 보류 그대로·다음 확인은 간격 뒤, 3번째 장애에 종결(줄은 남김)
     {
       const db = fakeDb()

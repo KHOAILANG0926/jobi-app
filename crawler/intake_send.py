@@ -4,7 +4,9 @@
 (한국 수집원은 보내지 않음 — ingest_gateway.uses_intake, 받는 곳도 같은 판정).
 
 - 열쇠는 받기 전용 열쇠(INTAKE_RECEIVE_KEY, 원문 1건 보내기만 됨 — DB 관리자 열쇠 아님)다. 열쇠·원문·번호는 출력하지 않는다.
-- 보내지 못한 글(연결 실패·시간 초과·받는 곳 5xx)은 수집기 상태 폴더에 쌓아 두고(이 PC만 읽는 파일) 다음 실행 첫머리에 다시 보낸다 — 공고를 잃지 않는다.
+- 보내지 못한 글(연결 실패·시간 초과·받는 곳 5xx·받기 전용 열쇠 없음)은 DB 연결이 있는 실행(GitHub 저장 단계 — 실행이 끝나면 파일이 사라짐)이면
+  서버 보류함(held, 비공개)에 원문을 읽은 시각과 함께 넣어 받는 곳의 보류함 다시 확인(retryHeld)이 같은 처리로 이어받고,
+  DB 연결이 없는 실행(VPS 수집기)은 수집기 상태 폴더에 쌓아 두고(이 PC만 읽는 파일) 다음 실행 첫머리에 다시 보낸다 — 공고를 잃지 않는다.
   받는 곳이 받지 않겠다고 답한 글(요청 모양 오류 400·받지 않는 수집원 409)은 다시 보내도 같으므로 쌓지 않고 사유만 돌려준다.
 - 수집원 사이트로 가는 요청은 이 모듈이 만들지 않는다. 받는 곳 응답을 기다리는 동안 수집원 요청 간격은 늘어날 뿐 줄지 않는다(대기·상한·계정 잠금 장치는 그대로).
 """
@@ -28,8 +30,7 @@ RETRYABLE = "retry"
 
 
 class NotDelivered(RuntimeError):
-    """받는 곳에 닿지 못한 글 — 저장 단계 수집기(Vieclam24h·Facebook)가 이 글을 처리 완료로 세지 않게 오류로 올린다(다음 실행에서 다시 만남).
-    쌓아 둔 사본도 다음 실행에 다시 보내지만, 저장 단계가 일회용 서버에서 돌면 그 사본은 남지 않으므로 수집기의 기존 '오류 글 다시 처리'가 기준이다."""
+    """받는 곳에 닿지 못했고 서버 보류함에도 넣지 못한 글 — 저장 단계 수집기(Vieclam24h·Facebook)가 이 글을 처리 완료로 세지 않게 오류로 올린다(다음 실행에서 다시 만남)."""
 
 
 def _key() -> str:
@@ -97,11 +98,22 @@ def ask(job: dict, *, read_at: str | None = None, dry_run: bool = False, post=No
     return (post or _post)(body)
 
 
-def send(job: dict, *, read_at: str | None = None, post=None) -> dict:
-    """글 1건을 받는 곳으로 보낸다. 밑줄 칸은 받는 곳이 정한 것(_company_from_text)만 보낸다. 못 보냈으면 쌓아 두고 retry로 답한다."""
+UNDELIVERED = "intake_undelivered"  # 서버 보류함에 넣을 때의 사유 글자
+KEPT = "kept"  # 닿지 못했지만 서버 보류함에 넣었다 — 받는 곳이 이어받으므로 수집기가 다시 보낼 필요 없음
+
+
+def send(job: dict, *, read_at: str | None = None, post=None, client=None) -> dict:
+    """글 1건을 받는 곳으로 보낸다. 밑줄 칸은 받는 곳이 정한 것(_company_from_text)만 보낸다.
+    못 보냈으면: client(DB 연결)가 있으면 서버 보류함(held)에 넣고 kept로, 없거나 넣지 못하면 쌓아 두고 retry로 답한다."""
     body = _body(job, read_at)
     out = _outcome(*(post or _post)(body)) if _key() else {"kind": RETRYABLE, "status": "no_receive_key"}  # 열쇠 없음 = 닿지 못한 글과 같은 길
     if out["kind"] == RETRYABLE:
+        if client is not None:
+            try:
+                ingest_gateway.hold_job(client, body["job"], UNDELIVERED, "held", read_at=body["read_at"])
+                return {"kind": KEPT, "status": out["status"]}
+            except ingest_gateway.HoldStoreError:
+                pass  # 서버에 못 넣었으면 아래처럼 쌓아 두고 retry(수집기가 처리 완료로 세지 않음)
         _spool(body)
     return out
 

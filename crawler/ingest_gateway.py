@@ -317,7 +317,7 @@ def recheck_review(payload: dict) -> tuple[dict, str | None, bool]:
     return fn(payload)
 
 
-def hold_job(client, job: dict, reason: str, status: str = "held", record: dict | None = None) -> None:
+def hold_job(client, job: dict, reason: str, status: str = "held", record: dict | None = None, read_at: str | None = None) -> None:
     """확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄). held=다음 수집 때 바로, unfound=7일 뒤 다시 확인,
     review=하루 뒤 지금의 판정 코드로 다시 판정(판단 보류).
     이미 보류함에 있는 공고는 상태·횟수를 덮어쓰지 않는다(재수집이 재확인 일정을 되돌리지 않게). 저장 실패는 수집을 멈추지 않는다."""
@@ -331,6 +331,8 @@ def hold_job(client, job: dict, reason: str, status: str = "held", record: dict 
             "next_at": _now() if status == "held" else _after(REVIEW_RECHECK_DAYS if status == REVIEW_STATUS else UNFOUND_RECHECK_DAYS)}
     if record:
         meta["location_check"] = record  # 위치 제외 기록(location_record)
+    if read_at:
+        meta["read_at"] = read_at  # 원문을 읽은 시각 — 받는 곳 다시 확인(retryHeld)이 그대로 쓴다
     try:
         client.table("research_artifacts").upsert(
             {"kind": HOLD_KIND, "name": _hold_name(job), "payload": payload, "meta": meta},

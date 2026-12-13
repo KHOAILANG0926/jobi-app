@@ -540,7 +540,8 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
     try {
       got = pending.length ? { status: 'registered', job_ids: pending, held_branches: 0 }
         : await receiveJob(db, engine, { ...job, ...(refresh ? { _recheck: true } : {}), ...(recovering ? { active: false } : {}) },
-          { ...opt, ...(recovering ? { afterSave: undefined } : {}), route: 'intake-retry', keep })
+          { ...opt, ...(recovering ? { afterSave: undefined } : {}), route: 'intake-retry', keep,
+            ...(str(meta.read_at) ? { times: { read_at: str(meta.read_at) } } : {}) })  // 수집기가 받는 곳에 닿지 못해 보관한 글: 원문을 읽은 시각 그대로
       if (recovering && got.status === 'registered') {
         meta.hide_pending = got.job_ids
         for (const id of got.job_ids) await db.hide(id)

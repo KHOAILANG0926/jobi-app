@@ -2546,9 +2546,9 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict) -> dict:
         site = insert_payload.get("source") or (re.match(r"\[source:([a-z0-9_]+)\]", str(insert_payload.get("description") or "")) or [None, None])[1]
         if site and intake_send.enabled(site):
             # 받는 곳으로 전환한 수집원(#1503 7단계): 새 공고는 받는 곳이 판정·보류·등록·공개까지 한다 — 옛 입구로는 보내지 않는다(한쪽만).
-            # 수집기가 읽은 근무지 줄은 옛 입구에 넘기던 모양 그대로 함께 보낸다. 못 보낸 글은 쌓아 두고 다음 저장 실행 첫머리에 다시 보낸다(intake_send.resend).
+            # 수집기가 읽은 근무지 줄은 옛 입구에 넘기던 모양 그대로 함께 보낸다. 못 보낸 글은 서버 보류함(held)에 넣어 받는 곳이 이어받는다(넣지 못하면 처리 완료 아님).
             rows = _work_location_rpc_rows(resolved) if resolved else []
-            out = intake_send.send({**insert_payload, "source": site, **({"work_locations": rows} if rows else {})}, read_at=job.get("_read_at"))
+            out = intake_send.send({**insert_payload, "source": site, **({"work_locations": rows} if rows else {})}, read_at=job.get("_read_at"), client=supabase)
             if out["kind"] == intake_send.RETRYABLE:
                 raise intake_send.NotDelivered(f"받는 곳에 닿지 못함({out.get('status')}) — 이 공고는 처리 완료가 아님")
             print(f"    📨 받는 곳으로 넘김({out['kind']}/{out.get('status') or ''}): {job.get('title', '')[:60]!r}")
@@ -2623,10 +2623,10 @@ def upsert_job_record(job: dict, by_source_url: dict, by_key: dict) -> dict:
             new_payload["source_url"] = stored_source_url
             new_payload["last_verified_at"] = datetime.now(timezone.utc).isoformat()
             # 새 지점 공고는 받는 곳이 만든다(#1503 8단계): 같은 글을 넘기면 받는 곳이 이미 있는 지점은 그대로 두고 새 지점만 위치 확인 → 지점별 독립 공고로 등록한다.
-            # 닿지 못한 글(받기 전용 열쇠 없음 포함)은 쌓아 두고 다음 저장 실행 첫머리에 다시 보낸다.
+            # 닿지 못한 글(받기 전용 열쇠 없음 포함)은 서버 보류함(held)에 넣어 받는 곳이 이어받는다.
             site = new_payload.get("source") or (re.match(r"\[source:([a-z0-9_]+)\]", str(new_payload.get("description") or "")) or [None, None])[1]
             if site and intake_send.enabled(site):
-                out = intake_send.send({**new_payload, "source": site}, read_at=job.get("_read_at"))
+                out = intake_send.send({**new_payload, "source": site}, read_at=job.get("_read_at"), client=supabase)
                 print(f"    📨 새 지점 {len(fresh_rows)}곳 → 받는 곳으로 넘김({out['kind']}/{out.get('status') or ''})")
             else:
                 print(f"    ℹ️  새 지점 {len(fresh_rows)}곳: 받는 곳이 받지 않는 수집원 — 넘기지 않음")

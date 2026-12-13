@@ -352,15 +352,17 @@ def run_muaban(budget: int) -> list[tuple[str, bool]]:
             s2, pg = mb.get(url)
             global FETCHED
             FETCHED += 1
-            opened.append(url)
             if mb.is_blocked(s2, pg):
                 out.append(("   · [3] 상세 차단 — 멈춤", False))
                 break
+            if s2 != 200:
+                continue  # 원문을 못 읽은 공고(HTTP 오류)는 '본 공고'로 기록하지 않는다 — 다음 실행에서 다시
+            opened.append(url)
             ad = mp.parse_muaban_detail(pg, mb.url_ad_id(url))
             if ad:
                 out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
     finally:
-        remember(opened)  # 상세를 실제로 연 공고만 '본 공고'로(못 연 공고는 다음 실행에서 다시)
+        remember(opened)  # 원문을 실제로 읽은 공고만 '본 공고'로(차단·HTTP 오류·못 연 공고는 다음 실행에서 다시)
     return out
 
 
@@ -380,12 +382,14 @@ def run_chotot(budget: int) -> list[tuple[str, bool]]:
             s2, b2 = ct.get(f"{ct.GATEWAY}/{a['list_id']}")
             global FETCHED
             FETCHED += 1
+            if s2 != 200 or ct.WARN.search(b2[:3000]):
+                continue  # 원문을 못 읽은 공고(차단·HTTP 오류)는 '본 공고'로 기록하지 않는다 — 다음 실행에서 다시
             opened.append(f"{ct.GATEWAY}/{a['list_id']}")
-            ad = mp.parse_chotot_detail(b2) if s2 == 200 else None
+            ad = mp.parse_chotot_detail(b2)
             if ad:
                 out.append(report(1, market_record(mp.normalize_chotot(ad)), set()))
     finally:
-        remember(opened)  # 상세를 실제로 연 공고만 '본 공고'로
+        remember(opened)  # 원문을 실제로 읽은 공고만 '본 공고'로
     return out
 
 
@@ -672,11 +676,11 @@ def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) ->
                 r = pg.goto(url, wait_until="domcontentloaded", timeout=45000)  # 광고 요청 때문에 networkidle은 시간 초과
                 pg.wait_for_timeout(5000)
                 FETCHED += 1
-                opened.append(url)
                 html = pg.content()
                 if (r.status if r else 0) != 200 or mb.is_blocked(r.status if r else 0, html):
                     out.append(("   · [3] 상세 차단 — 멈춤", False))
                     break
+                opened.append(url)  # 원문을 실제로 읽은 공고만 '본 공고'로(차단·HTTP 오류는 다음 실행에서 다시)
                 ad = mp.parse_muaban_detail(html, mb.url_ad_id(url))
                 if not ad:
                     continue
@@ -686,7 +690,7 @@ def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) ->
                 out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
         finally:
             b.close()
-            remember(opened)  # 상세를 실제로 연 공고만 '본 공고'로(못 연 공고는 다음 실행에서 다시)
+            remember(opened)
     return out
 
 
