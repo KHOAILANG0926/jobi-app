@@ -93,7 +93,7 @@ jobs:
               if [ "${3:-}" = quick ] && [ -n "$wait_age" ] && [ "$wait_age" -lt 3 ]; then echo 1 >> codex-wait.txt; else echo 6 >> codex-wait.txt; fi
             else block "$num" "$sha" "$1" "$2 — 기준 시각 ${since:-모름}"; fi
           }
-          gh pr list --repo "$REPO" --state open --limit 100 --json number,headRefName,headRefOid,baseRefName,isDraft,title,author,isCrossRepository --jq '.[] | select(.baseRefName=="master" and (.isDraft|not)) | select(((env.TARGET_SHA // "") == "" or .headRefOid == env.TARGET_SHA) and ((env.TARGET_PR // "") == "" or (.number|tostring) == env.TARGET_PR)) | [.number,.headRefOid,.headRefName,(.author.login // ""),(.isCrossRepository|tostring)] | @tsv' |
+          gh pr list --repo "$REPO" --state open --limit 100 --json number,headRefName,headRefOid,baseRefName,isDraft,title,author,isCrossRepository --jq '.[] | select((.baseRefName=="master" or (.baseRefName|startswith("group/"))) and (.isDraft|not)) | select(((env.TARGET_SHA // "") == "" or .headRefOid == env.TARGET_SHA) and ((env.TARGET_PR // "") == "" or (.number|tostring) == env.TARGET_PR)) | [.number,.headRefOid,.headRefName,(.author.login // ""),(.isCrossRepository|tostring)] | @tsv' |
           while IFS=$'\t' read -r num sha branch author cross; do
             [ -n "$num" ] || continue
             # 기존 미완료 PR을 소급 자동병합하지 않음; 새 규정 시행 이후 PR만.
@@ -111,6 +111,28 @@ jobs:
               echo "PR #$num 검사 대기/실패: 병합 생략"; continue
             fi
             gh api "repos/$REPO/pulls/$num/files?per_page=100" --paginate --slurp | jq 'add' > files.json
+            # DB 변경 PR은 disposable PostgreSQL 실제 적용 성공 없이는 절대 병합하지 않는다.
+            if jq -e '.[] | select(.filename|startswith("supabase/migrations/"))' files.json >/dev/null; then
+              if ! echo "$checks" | jq -e 'any(.[]; .name=="migration-postgres" and .status=="completed" and .conclusion=="success")' >/dev/null; then
+                echo "::warning::PR #$num migration-postgres 검증 없음/실패: 자동 병합 금지"
+                continue
+              fi
+            fi
+            # 통합 가지(대표 2026-12-13 「통합 가지 구조」): base가 group/* 인 PR은 운영에 반영되지 않는다 — master push가 아니라서 운영 migration·운영 배포가 돌지 않고,
+            # 운영 열쇠는 환경(ops-keys, 배포 가지 master만) 잡에서만 읽힌다(시험 scripts/ci/group-branch.test.mjs). 그래서 필수 기계 검사(위)만 통과하면 대표 승인 없이 병합하고,
+            # 병합 뒤 운영 쪽 후속(작업 그룹 완료 기록·migration 적용·운영 배포·병합 뒤 검사)은 부르지 않는다. 대신 그 통합 가지에서 격리 실제 스택 검증을 부른다.
+            # 대표 승인은 통합 가지 → master 최종 PR 1건에서 아래 기존 판정기 그대로 받는다(판정 기준·보호 규정은 바꾸지 않는다).
+            base=$(gh api "repos/$REPO/pulls/$num" --jq .base.ref) || { echo "::warning::PR #$num 기준 가지 조회 실패: 병합 안 함"; continue; }
+            case "$base" in group/*)
+              bash scripts/ci/group-merge.sh "$REPO" "$num" "$sha" "$base" || echo "isolated-stack-e2e($base 호출 실패)" >> dispatch-fail.txt
+              continue ;;
+            esac
+            # 최종 PR(통합 가지 → master): 대표 승인 요청은 통합 가지의 격리 실제 스택 검증이 이 커밋에서 성공한 뒤에만 보낸다(검증 전 승인 요청 금지).
+            case "$branch" in group/*)
+              if ! echo "$checks" | jq -e '(any(.[]; .name=="isolated-stack")) and (all(.[] | select(.name=="isolated-stack"); .status=="completed" and .conclusion=="success"))' >/dev/null; then
+                echo "::notice::PR #$num 통합 가지 최종 PR: 격리 검증(isolated-stack)이 이 커밋에서 아직 성공하지 않음 — 승인 요청·병합 보류"; continue
+              fi ;;
+            esac
             node scripts/approved-migrations.mjs files.json > approved-migrations.json
             if jq --slurpfile approved approved-migrations.json -e '.[] | select((.filename as $path | $approved[0] | index($path) | not) and (.filename|startswith("supabase/migrations/")) and ((.patch // "") | test("(?im)^\\+(?!\\s*--)\\s*.*\\b(drop[[:space:]]+(table|column|schema|policy)|truncate|delete[[:space:]]+from|alter[[:space:]]+table[^;]*drop)\\b")))' files.json >/dev/null; then
               echo "::notice::PR #$num 파괴적인 migration: Lee 결정 필요, 자동병합 금지"; continue
@@ -118,13 +140,6 @@ jobs:
             # 변경 패치가 잘린 migration도 무조건 자동병합 보류
             if jq -e '.[] | select((.filename|startswith("supabase/migrations/")) and (.patch==null))' files.json >/dev/null; then
               echo "::notice::PR #$num migration patch 없음: 병합 금지"; continue
-            fi
-            # DB 변경 PR은 disposable PostgreSQL 실제 적용 성공 없이는 절대 병합하지 않는다.
-            if jq -e '.[] | select(.filename|startswith("supabase/migrations/"))' files.json >/dev/null; then
-              if ! echo "$checks" | jq -e 'any(.[]; .name=="migration-postgres" and .status=="completed" and .conclusion=="success")' >/dev/null; then
-                echo "::warning::PR #$num migration-postgres 검증 없음/실패: 자동 병합 금지"
-                continue
-              fi
             fi
             # 결정 문서·CODEOWNERS 변경은 현재 head 커밋에 Lee 승인이 있어야 병합(Lee 2026-10-28, 방법 A).
             # 승인이 없으면 병합하지 않고 PR에 쉬운 말 승인 요청을 한 번 남긴다. 다른 PR은 영향 없음.

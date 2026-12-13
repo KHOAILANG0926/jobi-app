@@ -810,6 +810,29 @@
       "issue": null
     },
     {
+      "id": "P-GROUP-BRANCH",
+      "title": "통합 가지 구조 — 보호 대상 작업은 group/* 가지에서 개발·검증을 끝내고 master 병합 전 대표 승인 1회",
+      "doc": "CLAUDE.md",
+      "section": "승인 대상 판정",
+      "decisions": [
+        "Lee 2026-12-13"
+      ],
+      "code": [
+        ".github/workflows/bot-pr-automerge.yml",
+        ".github/workflows/isolated-stack-e2e.yml"
+      ],
+      "tests": [
+        "scripts/ci/group-branch.test.mjs"
+      ],
+      "guarded": [],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "통합 가지",
+        "group/"
+      ]
+    },
+    {
       "id": "P-KOREA-SPLIT",
       "title": "한국 일자리 모듈 분리 — korea_ 전용 구조·한국 화면 분리 회귀 시험",
       "doc": "CLAUDE.md",
