@@ -317,11 +317,23 @@ def recheck_review(payload: dict) -> tuple[dict, str | None, bool]:
     return fn(payload)
 
 
-def hold_job(client, job: dict, reason: str, status: str = "held", record: dict | None = None, read_at: str | None = None) -> None:
+def _undelivered_name(job: dict, read_at: str | None) -> str:
+    """받는 곳에 닿지 못한 글의 보류 줄 이름: 같은 공고 줄 열쇠(_hold_name) + 읽은 시각 + 원문 지문.
+    같은 공고의 기존 보류 줄(등록·제외·재확인 일정·관리자 처리)과 겹치지 않아 그 줄을 덮지도, 새 원문이 그 줄에 막혀 버려지지도 않는다.
+    같은 읽기의 같은 원문을 다시 넣으면 같은 줄(두 번 쌓지 않음)."""
+    return hashlib.sha256(f"{_hold_name(job)}|undelivered|{read_at or ''}|{_text_hash(job)}".encode("utf-8")).hexdigest()
+
+
+def hold_job(client, job: dict, reason: str, status: str = "held", record: dict | None = None, read_at: str | None = None,
+             *, undelivered: bool = False) -> None:
     """확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄). held=다음 수집 때 바로, unfound=7일 뒤 다시 확인,
     review=하루 뒤 지금의 판정 코드로 다시 판정(판단 보류).
-    이미 보류함에 있는 공고는 상태·횟수를 덮어쓰지 않는다(재수집이 재확인 일정을 되돌리지 않게). 저장 실패는 수집을 멈추지 않는다."""
+    이미 보류함에 있는 공고는 상태·횟수를 덮어쓰지 않는다(재수집이 재확인 일정을 되돌리지 않게). 저장 실패는 수집을 멈추지 않는다.
+    undelivered=True(받는 곳에 닿지 못한 글): 기존 줄과 겹치지 않는 자기 줄(_undelivered_name)에 넣고, 그 줄에 이 원문이 실제로 있는지 다시 읽어
+    확인한다 — 확인 못 하면 HoldStoreError(보관됐다고 답하지 않음). 받는 곳의 보류함 다시 확인(retryHeld)이 이 줄을 이어받는다."""
     if job.get("admin_hidden") is True:
+        if undelivered:  # 숨김 글은 다시 확인 대상으로 넣지 않는다 — 보관됐다고 답하지 않고 수집기가 처리 완료로 세지 않게
+            raise HoldStoreError("hold_store_failed: 숨김 표시 글은 보류함 다시 확인 대상이 아님")
         # 숨김 표시가 있는 글은 보류하지 않는다 — 재시도가 숨김 처리를 건너뛰게 되므로. 원본만 보관(재처리 없음, 유실 방지).
         archive_source(client, job, {"stage": "hold", "outcome": "not_held_hidden", "status": status, "reason": reason})
         return
@@ -333,11 +345,18 @@ def hold_job(client, job: dict, reason: str, status: str = "held", record: dict 
         meta["location_check"] = record  # 위치 제외 기록(location_record)
     if read_at:
         meta["read_at"] = read_at  # 원문을 읽은 시각 — 받는 곳 다시 확인(retryHeld)이 그대로 쓴다
+    name = _undelivered_name(job, read_at) if undelivered else _hold_name(job)
     try:
         client.table("research_artifacts").upsert(
-            {"kind": HOLD_KIND, "name": _hold_name(job), "payload": payload, "meta": meta},
+            {"kind": HOLD_KIND, "name": name, "payload": payload, "meta": meta},
             on_conflict="kind,name", ignore_duplicates=True).execute()
+        if undelivered:
+            got = client.table("research_artifacts").select("payload").eq("kind", HOLD_KIND).eq("name", name).limit(1).execute().data or []
+            if not got or _text_hash(got[0].get("payload") or {}) != _text_hash(payload):
+                raise HoldStoreError("hold_store_failed: 보류함에 이 원문이 확인되지 않음")
         print(f"  ⏸️  보류함 보관(비공개): {status} · {reason or '-'} — {str(job.get('title') or '')[:60]}")
+    except HoldStoreError:
+        raise
     except Exception as exc:  # noqa: BLE001
         # 보관 못 하면 '거부'로 넘기지 않는다 — 수집기가 본 글로 표시해 공고를 잃지 않게 실행을 실패시킨다(Codex #619 P1).
         raise HoldStoreError("hold_store_failed: 보류함 저장 실패 — 이 글은 본 글로 표시하지 않음") from exc

@@ -110,7 +110,7 @@ def send(job: dict, *, read_at: str | None = None, post=None, client=None) -> di
     if out["kind"] == RETRYABLE:
         if client is not None:
             try:
-                ingest_gateway.hold_job(client, body["job"], UNDELIVERED, "held", read_at=body["read_at"])
+                ingest_gateway.hold_job(client, body["job"], UNDELIVERED, "held", read_at=body["read_at"], undelivered=True)  # 보관을 다시 읽어 확인한 뒤에만 kept
                 return {"kind": KEPT, "status": out["status"]}
             except ingest_gateway.HoldStoreError:
                 pass  # 서버에 못 넣었으면 아래처럼 쌓아 두고 retry(수집기가 처리 완료로 세지 않음)

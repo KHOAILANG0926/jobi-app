@@ -224,6 +224,16 @@ function fakeDb(rows: ExistingRow[] = []) {
       const h = db.store.get(`${SOURCE_KIND}/${name}`)!.meta.history as Job[]
       eq([h[0]!.stage, h[0]!.read_at], ['rechecked', '2026-12-13T01:02:03.000Z'], '원문을 읽은 시각을 그대로(다시 확인한 시각이 아님)')
     }
+    // 같은 공고의 기존 보류 줄이 이미 끝난 상태(registered)여도, 닿지 못한 새 원문은 자기 줄(수집기 _undelivered_name)로 보존돼 다시 확인이 이어받는다 — 기존 줄은 그대로
+    {
+      const db = fakeDb(); db.ingest = async () => 79
+      const j = post({ source_url: 'https://muaban.net/r-id10.html' })
+      const done = { status: 'registered', job_id: 5, next_at: past(1), admin: 'kept' }
+      db.store.set(`${HOLD_KIND}/${await holdName(j)}`, { payload: { ...j, source_text: 'cũ' }, meta: { ...done } })
+      db.store.set(`${HOLD_KIND}/undelivered-1`, { payload: { ...j }, meta: { status: 'held', reason: 'intake_undelivered', held_at: past(0.02), attempts: 0, next_at: past(0.01), read_at: '2026-12-13T02:00:00.000Z' } })
+      eq(await retryHeld(db, engine(), yes), { name: 'undelivered-1', status: 'registered', reason: 'intake_undelivered' }, '새 원문 줄을 다시 확인해 등록')
+      eq(metaOf(db, await holdName(j)), done, '기존 줄의 상태·일정·관리자 처리 결과는 그대로')
+    }
     // 아직 장애 → 보류 그대로·다음 확인은 간격 뒤, 3번째 장애에 종결(줄은 남김)
     {
       const db = fakeDb()
