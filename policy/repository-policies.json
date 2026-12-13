@@ -749,25 +749,6 @@
       ]
     },
     {
-      "id": "P-PHOTO-VERIFY",
-      "title": "사진 처리 완료 판정 — 등록·CI 성공과 별개, 운영 상세 PC·모바일 실제 로딩 확인",
-      "doc": "CLAUDE.md",
-      "section": "사진 처리 완료 판정",
-      "decisions": [
-        "Lee 2026-11-05"
-      ],
-      "code": [
-        "scripts/ops/photo-process-verify.mjs"
-      ],
-      "tests": [
-        "scripts/check-pr-ready.test.mjs"
-      ],
-      "guarded": [],
-      "status": "부분",
-      "issue": 701,
-      "gap": "완료 주장 경로(ingest-sql·공고 JSON PR)에만 연결 — 모든 DB·API 등록 경로에 자동 이미지 저장·동기 차단은 없음(CLAUDE.md도 확대 보고 금지로 명시)"
-    },
-    {
       "id": "P-APP-DESIGN",
       "title": "앱 화면 변경은 대표의 Preview 확인·현재 커밋 Approve, 구조·정보·레이아웃 오류 자동 검사",
       "doc": "CLAUDE.md",

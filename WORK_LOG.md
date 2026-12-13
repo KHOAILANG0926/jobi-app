@@ -1,3 +1,8 @@
+## 2026-12-13 — 8단계 2차: 옛 수동 등록·사진 완료 판정·보류 시험 삭제 (Claude, 통합 가지 group/1503)
+- 요청(대표 12-13 "#1530 및 8단계 기존 구조 정리를 신속하게 마무리 … 중복·실효 없는 검사기·워크플로 제거").
+- 변경: `ops-insert-job.yml`·`ingest-sql.mjs`·공고 JSON 15개, `photo-process*`·`logo-check*`(PR 검사·화면 검사의 사진 단계), `hold-precheck-probe.yml`·`hold_precheck_probe.py`, `bomunttl-postgres.sh` 삭제. 보호 목록·CODEOWNERS·CLAUDE.md·RULES_CORE·정책 색인(P-PHOTO-VERIFY) 정리.
+- 검증: tsc·`npm test` 186/186·워크플로가 돌리는 수집기 시험 전부·통합 가지 시험·승인 범위 검사 통과.
+- 남은 문제: master 최종 PR 대표 승인 1회, 그 뒤 실제 크롤링·3분 공개 검증.
 ## 2026-12-12 — 크롤링 재구축 8단계: 받는 곳으로 대체된 파이썬 등록·저장 경로 삭제 (Claude)
 - 요청(대표 12-12 "다음 작업은 8단계 기존 경로 제거 … 대체된 파이썬 등록·저장·보충 코드와 워크플로를 정리·삭제").
 - 변경: 옛 입구의 새 공고 판정·등록, TopCV 검증 저장·단건 일반 등록, 묶음 저장, Facebook 옛 저장, 워크플로 잡 2개(`crawl.yml verify-save`·`crawl-chotot-probe.yml save`), `read-poster.mjs` 삭제. 새 공고는 받는 곳만 처리(열쇠 없으면 저장 안 함). 기존 공고 고치기·보류함·판단 보류 다시 판정·관리자 재처리는 유지, 종결 줄 숨김 복구는 받는 곳으로 이관.
@@ -50,8 +55,3 @@
 - 변경: 새 모듈 `crawler/intake_send.py`(받기 전용 열쇠 `INTAKE_RECEIVE_KEY`로 `/api/intake`에 1건 보내기 · 못 보낸 글은 상태 폴더 `intake-spool`에 이 PC만 읽는 파일로 쌓고 다음 실행 첫머리에 다시 보냄 · 받는 곳이 받지 않겠다고 한 글 400·409는 쌓지 않음). 사이트 수집기 `sites_extract.report`(Muaban·Chợ Tốt·일반 사이트가 모두 지나는 한 곳)가 정기 운영 모드 + 전환한 수집원 + 열쇠가 있을 때만 받는 곳으로 넘기고 옛 저장 준비 목록에는 넣지 않음(한쪽만). 업종 분류는 옛 저장 단계와 같은 `payload_save.prepare`로 붙여 보냄. 수집원 요청 간격·상한·이미 본 공고 기록은 그대로.
 - 검증: `crawler/test_intake_send.py`(켜짐 조건·보낸 묶음·쌓기 파일 권한·다시 보내기·실행당 상한·수집기 연결 한쪽만), 기존 수집기 시험, npm test 186개.
 - 남은 문제: 지금은 전환한 수집원 0곳이라 동작 변화 없음. 사이트 수집기를 정기 실행하는 곳(이 저장소 워크플로에는 없음)에 받기 전용 열쇠를 넣는 일은 전환 때 필요. Vieclam24h(`crawl_topcv`)·Facebook 수집기 연결은 그 수집원 전환 차례에 따로. 전환 전 옛 입구가 보류해 둔 줄은 옛 입구가 그대로 다시 확인.
-## 2026-12-11 — 크롤링 재구축 7-1: 수집원 전환 스위치 (Claude)
-- 요청(#1503 7-1): 수집원 전환 스위치 1개 — 옛 처리·새 처리가 같은 스위치를 보고 한쪽만 돌게.
-- 변경: 스위치 파일 `policy/intake-sources.json`(`intake_channels`, 지금은 빈 목록 — 운영 동작 변화 없음). 받는 곳 `api/intake.js`는 전환한 수집원의 글만 저장 처리(그 밖은 409 `source_not_switched`, 저장 없는 시험 실행은 그대로), 옛 등록 입구 `crawler/ingest_gateway.py ingest_job`은 전환한 수집원의 새 공고를 처리하지 않음(`SwitchedToIntake`, DB 호출 0번·규칙 거부로 세지 않음). 경로 이름은 양쪽 기존 `channel_for`/`channelFor`.
-- 검증: `api/_intake.test.ts`(전환 전 409·전환 뒤 처리·스위치 못 읽으면 거부·시험 실행 허용·파일 그대로), `crawler/test_ingest_gateway.py run_intake_switch`, npm test 186개·tsc·build.
-- 남은 문제: 대표 Approve(`api/` 함수). 옛 입구의 보류함 다시 확인(`retry_held`)과 기존 공고 고치기는 스위치와 무관하게 그대로 — 전환 전에 옛 입구가 보류해 둔 줄을 누가 이어받을지는 7-2에서 정리. 수집기가 받는 곳으로 보내는 부분은 7-2.

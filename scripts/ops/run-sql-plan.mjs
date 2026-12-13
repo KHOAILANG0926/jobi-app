@@ -1,6 +1,6 @@
 // 운영 - 지정 SQL 실행(ops-run-sql.yml)이 실제로 돌릴 SQL을 만든다(Lee 2026-11-09 "좁히기").
 // 허용: ① 정식 입구로 기존 공고 고치기 1줄 — select public.ingest_job($ingest${...}$ingest$::jsonb) as job_id \gset
-//          (JSON 안에 job_id 숫자 + update_fields 목록 필수. 새 공고 등록은 ops-insert-job으로만.)
+//          (JSON 안에 job_id 숫자 + update_fields 목록 필수. 새 공고 등록은 받는 곳(api/intake)으로만.)
 //       ② 조회 1줄 문장 — select/with 로 시작, 끝에만 세미콜론, psql 명령(\) 없음, 변수는 :job_id만.
 // 글자 검사만 믿지 않는다: 만든 SQL은 입구 호출 바로 뒤(입구 호출이 없으면 처음부터)에 SET TRANSACTION READ ONLY를 건다.
 // 그 뒤 문장은 DB가 쓰기를 거부한다(함수 안 쓰기 포함). 한 트랜잭션이라 하나라도 실패하면 입구 호출까지 전부 취소된다.
@@ -62,7 +62,7 @@ export function planSql(text, { guard = false } = {}) {
       let p
       try { p = JSON.parse(m[1]) } catch { return errors.push(`${n}: 입구 값이 올바른 JSON이 아님`) }
       if (!p || typeof p !== 'object' || Array.isArray(p)) return errors.push(`${n}: 입구 값은 JSON 객체여야 함`)
-      if (!Number.isInteger(p.job_id) || p.job_id <= 0) return errors.push(`${n}: job_id(기존 공고 번호) 필수 — 새 공고는 ops-insert-job으로`)
+      if (!Number.isInteger(p.job_id) || p.job_id <= 0) return errors.push(`${n}: job_id(기존 공고 번호) 필수 — 새 공고는 받는 곳(api/intake)으로`)
       if (!Array.isArray(p.update_fields) || !p.update_fields.length || !p.update_fields.every((f) => typeof f === 'string'))
         return errors.push(`${n}: update_fields(고칠 칸 목록) 필수`)
       ingest = line
