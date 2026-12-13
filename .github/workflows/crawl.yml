@@ -2,8 +2,7 @@ name: 채용공고 자동 크롤링
 # 대상 = vieclam24h.vn — crawler/crawl_topcv.py는 이름과 달리 vieclam24h 수집기다(파일 첫 줄 설명, --site 기본값 vieclam24h).
 
 # 제목에 목록 위치·건수를 남긴다 — 정기·보충 실행의 '오늘 자리' 판정(scripts/ci/crawl-slot.sh)이 이 제목을 읽는다(#1071).
-# 검증 저장 실행(verify_save_run_id)은 수집이 아니므로 다른 제목을 쓴다 — 11-26 검증 저장을 10건 입력으로 불러 '목록 위치 0 · 10건' 제목이 붙어 자리를 채운 것으로 보일 뻔함.
-run-name: ${{ inputs.verify_save_run_id && format('채용공고 자동 크롤링 · 검증 저장(수집 실행 {0})', inputs.verify_save_run_id) || inputs.only_url && '채용공고 자동 크롤링 · 단건 시험(저장 없음)' || inputs.only_list_url && '채용공고 자동 크롤링 · 지역 목록 시험(저장 없음)' || format('채용공고 자동 크롤링 · 목록 위치 {0} · {1}건', inputs.sample_offset || (github.event.schedule == '23 8 * * *' && '10' || '0'), inputs.sample_limit || '10') }}
+run-name: ${{ inputs.only_url && '채용공고 자동 크롤링 · 단건 시험(저장 없음)' || inputs.only_list_url && '채용공고 자동 크롤링 · 지역 목록 시험(저장 없음)' || format('채용공고 자동 크롤링 · 목록 위치 {0} · {1}건', inputs.sample_offset || (github.event.schedule == '23 8 * * *' && '10' || '0'), inputs.sample_limit || '10') }}
 
 on:
   # Lee 2026-11-25: vieclam24h 정기 수집 재개 — 하루 20건(아침 목록 앞 10건 + 오후 그다음 10건).
@@ -39,24 +38,14 @@ on:
         required: false
         default: ''
       keep_for_save:
-        description: '검증 저장용(#884 B안): 시험 수집한 상세 결과를 30일 비공개 보관(DB 열쇠 없음, 저장 안 함)'
+        description: '시험 수집한 상세 결과를 30일 비공개 보관(DB 열쇠 없음, 저장 안 함) — 정기 수집 보충(#1071)이 켜서 부른다'
         type: boolean
         required: false
         default: false
-      publish_one:
-        description: '공고 1건 공개 등록(Lee 2026-11-18 #872, Lee 승인 필요): 위 보관 결과(1건)를 숨김 없이 등록 입구로 — 공개 여부는 DB 공개 판정이 정함'
-        type: boolean
-        required: false
-        default: false
-      verify_save_run_id:
-        description: '검증 저장(#884 B안, Lee 승인 필요): 위 보관을 만든 실행 번호. 넣으면 GitHub 서버가 사이트 접속 없이 숨김 저장만 한다'
-        type: string
-        required: false
-        default: ''
 
 permissions:
   contents: read
-  actions: read  # 검증 저장: 보관 결과를 만든 실행 확인·받기(verify-artifact-run.sh)
+  actions: read  # 오늘 자리 판정(crawl-slot.sh)이 이 워크플로의 실행 목록을 읽는다
 
 concurrency:
   group: crawl-vieclam24h
@@ -66,7 +55,7 @@ jobs:
   slot:
     # 오늘 이 목록 위치(자리)를 다른 실행이 이미 수집했거나 수집 중이면 이 실행은 건너뛴다(정기 예약과 보충 호출이 겹쳐도 하루 20건 상한, #1071).
     # 판정은 scripts/ci/crawl-slot.sh 한 곳(보충 호출도 같은 것). 조회 실패는 건너뜀(닫힌 방향 — 상한 확인 불가면 수집 안 함, 빠진 자리는 보충이 채움). 10건이 아닌 시험 실행은 판정하지 않는다.
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.dry_run && inputs.verify_save_run_id == '')
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.dry_run)
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     outputs:
@@ -88,8 +77,8 @@ jobs:
     needs: slot
     # 열쇠를 쓰지 않으므로 운영 열쇠 환경(ops-keys)도 쓰지 않는다
     # Lee 2026-11-17 #872에서 예약을 없앴고, Lee 2026-11-25 지시로 정기 수집을 다시 켠다(예약 2번 × 10건, 이 잡은 수집만).
-    # 이 잡은 DB 열쇠 없이 실제 사이트 수집·파싱만(저장 없음, 1~10건). 저장은 아래 save(정기)·verify-save(수동) 잡이 GitHub 서버에서.
-    if: needs.slot.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.dry_run && inputs.verify_save_run_id == ''))
+    # 이 잡은 DB 열쇠 없이 실제 사이트 수집·파싱만(저장 없음, 1~10건). 저장 단계는 아래 save 잡이 GitHub 서버에서(새 공고는 받는 곳으로 넘김).
+    if: needs.slot.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.dry_run))
     # Lee 2026-11-17 #872 승인: GitHub 서버(미국)에서는 vieclam24h 목록 24쪽 모두 403 Forbidden(run 44031120005, 데이터센터 주소 차단) →
     # 기존 베트남 VPS 실행기(Facebook 미리 보기와 같은 실행기, 새 서버 없음)에서 소량 시험만 한다.
     # Facebook과 분리: 받는 폴더는 작업 폴더 안 vieclam24h-run/(Facebook은 작업 폴더 맨 위), 임시 파일은 그 안에만(/tmp 안 씀),
@@ -213,7 +202,7 @@ jobs:
 
   save:
     # Lee 2026-11-25 정기 수집 저장: 같은 실행의 VPS 상세 결과만 받아(사이트 접속 없음) 정기 저장 경로(save_to_supabase)로 —
-    # 신규는 등록 입구(ingest_job: 위치 확인·회사 이름·직업분류·중복 판정), 기존 공고는 다시 수집 갱신, 공개는 DB 공개 판정.
+    # 새 공고는 받는 곳(api/intake)으로 넘기고(판정·위치 확인·등록·공개는 받는 곳, #1503), 기존 공고는 다시 수집 갱신(등록 입구의 기존 공고 고치기).
     # 운영 DB 열쇠는 ops-keys 환경(master만)에서 이 단계에만 — VPS로 가지 않는다.
     needs: crawl
     # 일시 중단(Lee 2026-11-26 「웹 정상화 종료 전 신규 공개 금지 … 안전한 기존 저장 경로가 없다면 정기 DB 저장만 일시 중단」):
@@ -237,64 +226,14 @@ jobs:
         with:
           name: vieclam24h-details
           path: /tmp/v24
-      # 직업분류 AI 읽기(scripts/ocr/read-occupation-ai.mjs, Lee 2026-12-09)는 Node 22 형식 지우기 실행이 필요하다(설치 패키지 없음).
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - name: 저장(정기 수집 경로 — 공개는 DB 공개 판정)
         env:
           SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # 직업분류 AI 읽기(열쇠가 없으면 보류 — 키워드로 대신 확정하지 않음)
-          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(#1503 7단계) — 받는 곳으로 전환한 수집원의 새 공고만 넘긴다(전환 전에는 쓰이지 않음)
+          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(#1503 7단계) — 새 공고는 받는 곳으로만 넘긴다(열쇠가 없으면 새 공고를 저장하지 않음)
         run: |
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::GitHub Secrets에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }
           python crawler/crawl_topcv.py --save-details /tmp/v24/details.json --confirm-write
-
-  verify-save:
-    # Lee 2026-11-17 #884 B안: VPS는 수집만(위 crawl, DB 열쇠 없음), 검증·저장은 GitHub 서버(사이트 접속 없음).
-    # 운영 DB 열쇠는 ops-keys 환경(master만, S4 R8)에서 저장 단계에만 준다 — VPS로 가지 않는다.
-    # 저장은 --verify-write: 새 공고만, 비공개·숨김 강제, 연락처 있는 공고는 저장 안 함(숨김 실패에도 DB 공개 차단 규칙이 막게), 1~10건.
-    # publish_one(Lee 2026-11-18 #872, 승인 필요): 같은 보관 결과 1건만 숨김 없이 등록 입구로 — 새 공고만, 공개는 DB 공개 판정이 정함.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.verify_save_run_id != ''
-    environment: ops-keys
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    env:
-      RUN_ID: ${{ inputs.verify_save_run_id }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: 의존성 설치(브라우저 없음 — 사이트에 접속하지 않는다)
-        run: python -m pip install -r crawler/requirements.txt
-      - name: 보관 결과 출처 확인(master·같은 파일·성공 실행만)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/verify-artifact-run.sh "$RUN_ID" .github/workflows/crawl.yml workflow_dispatch
-      - name: 보관 결과 가져오기
-        uses: actions/download-artifact@v4
-        with:
-          name: vieclam24h-details
-          path: /tmp/v24
-          run-id: ${{ inputs.verify_save_run_id }}
-          github-token: ${{ github.token }}
-      - name: 검증 저장(숨김·비공개, 새 공고만) — publish_one이면 1건 일반 등록(입구·DB 공개 판정 그대로)
-        env:
-          SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          PUBLISH_ONE: ${{ inputs.publish_one }}
-          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(#1503 7단계) — 전환한 뒤의 1건 일반 등록은 받는 곳으로(검증 저장은 보내지 않음)
-        run: |
-          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::GitHub Secrets에 SUPABASE_SERVICE_ROLE_KEY 없음"; exit 1; }
-          if [ "$PUBLISH_ONE" = "true" ]; then
-            python crawler/crawl_topcv.py --publish-one --confirm-write --verify-write-details /tmp/v24/details.json
-          else
-            python crawler/crawl_topcv.py --verify-write --confirm-write --verify-write-details /tmp/v24/details.json
-          fi
 
   archive:
     # 수집 원본 보관(Lee 2026-12-05 「수집 원본 보존」): 위 30일 임시 보관과 별개로, 받은 상세 원본 전부를 수집 직후 비공개 research_artifacts(crawl-source)에 보관한다.

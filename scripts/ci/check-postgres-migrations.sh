@@ -8,7 +8,6 @@ psql "$PG_TEST_URL" -X -v ON_ERROR_STOP=1 -f scripts/ci/postgres-location-fixtur
 mapfile -t changed < <(git diff --name-only "$PR_BASE_SHA" HEAD -- 'supabase/migrations/*.sql')
 echo "Regression: always apply the current location-memory migration on fresh PostgreSQL" 
 psql "$PG_TEST_URL" -X -v ON_ERROR_STOP=1 -1 -f scripts/ci/reference-location-fixed.sql
-bomunttl_checked=0
 # 바뀐 migration마다 같은 방식(2026-11-09 공통화 — 예전에는 파일 이름별 예외를 하나씩 덧붙였음, 27곳):
 #   ① supabase/tests/<이름>.setup.sql 이 있으면 먼저 실행(빈 시험 DB에 없는 칸·함수 등 준비, psql \i 로 앞선 migration을 불러도 됨)
 #   ② migration 적용(한 트랜잭션)
@@ -50,10 +49,6 @@ for file in "${changed[@]}"; do
     [[ -s "$ISOLATED_FIXTURE_DIR/$stem.json" ]] || rm -f "$ISOLATED_FIXTURE_DIR/$stem.json"
   fi
 done
-# 입구 전환: 공고 내용 파일 변환기·파일이 바뀌면 실제 PostgreSQL에서 ingest_job 경로를 시험한다.
-if [[ "$bomunttl_checked" == 0 ]] && git diff --name-only "$PR_BASE_SHA" HEAD -- scripts/ops/ingest-sql.mjs 'scripts/ops/jobs/*.json' test-fixtures/ops .github/workflows/ops-insert-job.yml | grep -q .; then
-  bash scripts/ci/bomunttl-postgres.sh; bomunttl_checked=1
-fi
 # Recreate the exact dollar-delimiter failure seen in production in a clean DB.
 # The original migration must be rejected by PostgreSQL, not just static lint.
 if true; then

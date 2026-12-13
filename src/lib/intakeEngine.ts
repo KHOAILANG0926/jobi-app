@@ -1,5 +1,5 @@
 // 크롤링 처리 엔진 — 판정 흐름(작업 그룹 #1503 3단계, 대표 2026-12-11 "3분 이내 앱 공개").
-// 크롤러 입구(crawler/ingest_gateway.py)의 새 공고 판정(require_location → ai_occupation·ai_work_days → 지점 나누기)을 그대로 옮긴 것이다.
+// 예전 크롤러 입구(파이썬, #1503 8단계에서 삭제)의 새 공고 판정(위치 확인 → 직업분류·근무 요일 AI → 지점 나누기)을 그대로 옮긴 것이다.
 // 판정 규칙은 새로 만들지 않는다: 회사 이름·주소·직업분류·근무일은 기존 AI 판독기(scripts/ocr/read-*-ai.mjs), 위치는 기존 위치 확인(precheckLocation)이 정한다.
 // 바뀌는 것은 연결 방식뿐이다 — 파이썬이 노드를 띄우고 다시 위치 확인 서버를 부르던 두 단계를 한 곳에서 부르고, 서로 기다릴 필요가 없는 AI 읽기는 동시에 돌린다.
 // 이 파일은 DB에 쓰지 않는다(저장 없는 시험 실행·받는 곳이 같은 판정을 쓴다). 결과는 등록할 지점별 공고 또는 보류·제외 사유다.
@@ -157,7 +157,7 @@ export class IntakeEngine {
     if (days) job.work_days = days
   }
 
-  /** 위치를 못 찾았을 때 원문을 한 번 다시 판독 — 새 근거가 나올 때만 한 번 더 묻는다(입구 reread_once와 같다). */
+  /** 위치를 못 찾았을 때 원문을 한 번 다시 판독 — 새 근거가 나올 때만 한 번 더 묻는다(한 번만). */
   private async reread(job: IntakeJob, verdict: Verdict): Promise<Verdict> {
     if (verdict.findable === true || !LOCATION_UNFOUND_REASONS.has(str(verdict.reason) || 'not_found') || job._location_reread) return verdict
     let fresh = false
@@ -177,7 +177,7 @@ export class IntakeEngine {
     return (await this.deps.precheck(precheckInput(job))) ?? {}
   }
 
-  /** 수집 첫 단계 = 위치 확인(입구 require_location). 회사 이름·주소 읽기를 먼저 동시에, 근무지 이름은 회사 이름 뒤에. */
+  /** 수집 첫 단계 = 위치 확인. 회사 이름·주소 읽기를 먼저 동시에, 근무지 이름은 회사 이름 뒤에. */
   private async location(job: IntakeJob): Promise<Verdict> {
     await Promise.all([this.company(job), this.addresses(job)])
     await this.workplace(job)

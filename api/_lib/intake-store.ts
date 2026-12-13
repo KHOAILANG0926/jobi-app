@@ -34,6 +34,8 @@ export type IntakeDb = {
   existingRows(source: string, origin: string | null): Promise<ExistingRow[]>
   /** 찾은 그 공고 한 줄의 보완용 칸(본문·마감·급여·공개 상태·직업코드 포함). 없으면 null. */
   existingRow(id: number): Promise<ExistingRow | null>
+  /** 그 공고를 관리자 숨김·비공개로 둔다(판정 칸 쓰기 입구 job_judgment_write) — 종결 줄 복구로 등록된 공고만(대표가 지정한 한 줄, Lee 2026-11-30). */
+  hide(id: number): Promise<void>
 }
 
 export class StoreError extends Error {
@@ -250,7 +252,7 @@ export async function recordOverflow(db: IntakeDb, job: IntakeJob, verdict: Verd
   } catch { /* 기록 실패는 등록을 막지 않는다(입구와 같음) */ }
 }
 
-// ── 같은 공고 판정(원본 글 + 지점) — 입구 known_job·match_existing_row와 같다 ──────────────────────────
+// ── 같은 공고 판정(원본 글 + 지점) — 수집기의 기존 공고 대조(ingest_gateway.match_existing_row)와 같다 ──────────────────────────
 const noMarks = (s: string) => s.normalize('NFD').replace(/\p{Mn}/gu, '')
 const asciiKey = (v: unknown) => noMarks(str(v).replace(/\s+/g, ' ').trim().toLowerCase().replace(/đ/g, 'd')).replace(/[^\p{L}\p{N}_\s]/gu, ' ').replace(/\s+/g, ' ').trim()
 /** DB의 admin_location_key와 같은 방식(성조·đ 제거, 기호·공백을 한 칸으로, 소문자). 비어 있으면 위치를 모르는 것. */
@@ -316,7 +318,7 @@ async function findKnown(db: IntakeDb, job: IntakeJob): Promise<{ row: ExistingR
   return { row: full, siblings: siblings.length ? siblings : [row] }
 }
 
-// ── 기존 공고 보완(Lee 2026-12-09) — 입구 refresh_known·discover_new_branches와 같다 ───────────────────
+// ── 기존 공고 보완(Lee 2026-12-09)  ───────────────────
 const TRACKED = ['salary', 'application_deadline', 'description', 'location', 'source_url', 'preference', 'education', 'work_period', 'num_hires', 'hours', 'work_days', 'recruitment_regions']
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
@@ -533,9 +535,22 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
     delete meta.refresh
     let kept: { reason: string; status: string; record?: Record<string, unknown> } | null = null
     const keep: typeof holdJob = async (_db, _job, reason, status = 'held', record) => { kept = { reason, status, record } }
+    // 종결 줄 복구(대표가 회사 이름으로 지정한 한 줄 — 수집기 retry_held only가 recovering을 표시한다): 재평가하되 등록돼도 자동 공개하지 않는다.
+    // 비활성으로 등록하고 공개 시도를 하지 않으며, 등록 뒤 관리자 숨김으로 둔다. 숨김이 실패하면 등록된 번호를 줄에 남겨 다음 확인 때 숨김만 다시 한다.
+    const recovering = meta.recovering === true
+    const pending = (Array.isArray(meta.hide_pending) ? meta.hide_pending : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0)
     let got: Received
     try {
-      got = await receiveJob(db, engine, refresh ? { ...job, _recheck: true } : job, { ...opt, route: 'intake-retry', keep })
+      got = pending.length ? { status: 'registered', job_ids: pending, held_branches: 0 }
+        : await receiveJob(db, engine, { ...job, ...(refresh ? { _recheck: true } : {}), ...(recovering ? { active: false } : {}) },
+          { ...opt, ...(recovering ? { afterSave: undefined } : {}), route: 'intake-retry', keep })
+      if (recovering && got.status === 'registered') {
+        meta.hide_pending = got.job_ids
+        for (const id of got.job_ids) await db.hide(id)
+        delete meta.hide_pending
+        delete meta.recovering
+        meta.hidden_registered = true
+      }
     } catch (e) {
       got = { status: 'error', reason: message(e).slice(0, 200) }
     }

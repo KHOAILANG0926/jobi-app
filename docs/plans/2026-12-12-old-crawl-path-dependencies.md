@@ -44,3 +44,14 @@
 - DB 안에서 `ingest_job`이 `replace_job_work_locations`를 부르는지.
 - 관리자 화면 어디가 `reprocess-jobs`를 부르는지.
 - `api/_intake-store.cases.json`(파이썬 대조 사례)을 다시 만드는 방법.
+
+## 8단계 삭제 결과 (2026-12-12, 스위치 값 `crawler_muaban`·`crawler_facebook`·`crawler_chotot`·`crawler_topcv`·`crawler_other`)
+위 표는 조사 시점 기록이고, 아래가 실제로 지운 것과 남긴 것이다.
+- 지움: 옛 입구의 새 공고 판정·등록(`ingest_gateway.py`의 위치 확인 → AI 판독 → 등록 → 지점 가르기 → 다시 읽기), TopCV 검증 저장·단건 일반 등록(`--verify-write*`·`--publish-one`, 위치 줄 직접 쓰기 `_replace_job_work_locations`), 묶음 저장(`payload_save.py`의 저장 부분), Facebook 수집기의 옛 저장, 워크플로 잡 `crawl.yml verify-save`·`crawl-chotot-probe.yml save`, 포스터 판독 실행기 `scripts/ocr/read-poster.mjs`, 그 경로만 보던 시험.
+- 남김(실제 사용 중): 기존 공고 고치기(`ingest_job` job_id·update_fields, `refresh_job`·`compute_job_updates`), 보류함 보관(`hold_job`)·판단 보류 다시 판정(`retry_held`)·원본 보관(`archive_source`), Facebook 사진 복사, 관리자 재처리(`refresh_facebook_existing.py` — `ingest_branches`·`PRECHECK`·`READ_LOCATION`), 등록 뒤 보충(job-ocr-check), `api/location-hook.js`.
+- 이관: 종결 줄 복구 때 숨김(`IntakeDb.hide`)을 받는 곳으로, 정책 색인(P-LOC-FIRST·P-BRANCH·P-COMPANY·P-OCCUPATION)의 코드·시험 연결을 `src/lib/intakeEngine.ts`·`api/_lib/intake-store.ts`로.
+- 2차 삭제(2026-12-13, 통합 가지 `group/1503`): 옛 수동 등록 `ops-insert-job.yml`(+`scripts/ops/ingest-sql.mjs`·`scripts/ops/jobs/*.json`·그 시험 자료), 그 경로에만 붙은 사진 처리 완료 판정(`photo-process*`·`logo-check*`·PR 검사의 사진 단계·정책 P-PHOTO-VERIFY), 보류 시험 `hold-precheck-probe.yml`(+`crawler/hold_precheck_probe.py`·시험), 호출처가 없어진 `scripts/ci/bomunttl-postgres.sh`. 보호 목록·CODEOWNERS·규정 문서를 같이 고쳐 master 최종 PR의 대표 승인 1회에 묶는다.
+- 8-2 대조(1-6 '없어짐' 7개, group/1503 코드): ① 파이썬 입구의 새 공고 처리 — 지움(#1530) ② 파이썬→노드 AI 띄우기 — 수집기 코드에 없음 ③ 파이썬→위치 서버 호출 — 새 공고 경로에서는 Facebook 수집기의 회사 읽기가 마지막이었고 받는 곳이 그 값을 쓰지 않아 지움(이번 PR), 남은 호출은 관리자 재처리(`refresh_facebook_existing.py`) ④ GitHub 저장 작업 — 지움(#1530, `payload_save.py`는 원본 보관·묶음 검사만) ⑤ 크롤러 공고용 저장 뒤 보완 — 받는 곳이 못 끝낸 공고 복구용으로만(규정 그대로) ⑥ 새 공고 중복 판정 — 받는 곳 한 곳, 파이썬 `match_existing_row`는 기존 공고 보완(TopCV 다시 수집) 전용 ⑦ 원문 대조 — `sourceVerbatim.ts` 한 곳.
+- 8-3·8-4 결론(#1531 운영 조회 근거): 카테고리 트리거 2개와 공개 쓰기 두 경로(일반 공개·`job_intake_publish`)는 맡는 범위가 달라(승인된 R7 좁힘) 통합하지 않는다.
+- 미확인(그대로): 정기 실행 기계(VPS)의 받기 전용 열쇠 유무(저장소 밖), (없음 — 8-3·8-4는 위 결론).
+

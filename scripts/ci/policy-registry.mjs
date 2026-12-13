@@ -118,7 +118,7 @@ export function exceptionRegistryProblems(reg, { exists = existsSync, read = rea
   }
   return errors
 }
-/** 예외 줄 검출(기존 R3 검출기, check-pr-ready·approval-gate가 같이 씀 — 한 곳): 공고 번호·id 비교·sb-번호 상수·case 번호. 시험·자료·문서·주석은 제외.
+/** 예외 줄 검출(approval-gate가 씀 — 한 곳): 공고 번호·id 비교·sb-번호 상수·case 번호. 시험·자료·문서·주석은 제외.
  *  2026-12-03 보완(Lee 승인, #1380 34건 검증): 파이썬 get("id")·["id"] 비교, 번호 목록 in/includes, SQL migration의 `id = 번호`·`id in (번호…)`까지 본다. */
 export const isTestOrData = (f) => /(?:^|\/)test_[^/]*\.py$|_test\.py$/.test(f) || /(?:\.test\.|\.fixtures?\.|\.fixture\.|\/tests?\/|\/fixtures?\/)/.test(f) || /\.(?:md|json|sql|ya?ml|txt|csv)$/.test(f)
 const ID_KEY = String.raw`(?:\b(?:job_?id|jobId|job\.id|id)\b|\.get\(\s*['"](?:id|job_id)['"]\s*\)|\[\s*['"](?:id|job_id)['"]\s*\])`
@@ -175,7 +175,7 @@ export function exceptionsCovering(reg, ids, file, line) {
     && typeof e.match === 'string' && e.match.trim().length >= EXCEPTION_MATCH_MIN && String(line ?? '').includes(e.match.trim()))
 }
 
-// ---- 공통 엔진 우회 의심(한 곳 — check-pr-ready 경고·approval-gate 대표 확인이 같이 씀, Codex P1 보완 Lee 2026-12-04) ----------------------
+// ---- 공통 엔진 우회 의심(한 곳 — approval-gate 대표 확인이 씀, Codex P1 보완 Lee 2026-12-04) ----------------------
 // 판독 함수(parse·read·extract·detect·normalize·resolve·guess·infer + 급여·주소·회사·직업·전화·지역·위치)를 그 영역 판독 함수가 이미 있는 파일 밖에 새로 만들면
 // 같은 판독을 따로 두는 별도 경로 의심이다. 영역의 첫 함수는 표시하지 않는다. 뜻은 기계가 가르지 못해 차단이 아니라 '검토 필요'다.
 export const engineCodeFile = (f) => exceptionCodeFile(f) && /\.(?:[mc]?[jt]sx?|py)$/.test(f) && !/\.d\.[cm]?ts$/.test(f)
@@ -230,20 +230,6 @@ export function engineBypassHits(file, lines, owners, moved = new Map()) {
   return out
 }
 
-/** 실제 정책 확인(목록 표시와 다름): 판정 코드(guarded)를 고친 PR은 닿은 정책마다 PR 설명에 `- 정책 확인: P-ID — 무엇을 확인했는지` 한 줄이 있어야 한다.
- *  줄이 없으면 붙여 넣을 글을 만들어 알려 준다(자동 보완). 판정 코드를 안 건드린 PR(문서·화면·일반 크롤링)에는 요구하지 않는다. */
-export function policyConfirmProblems(reg, files, body = '') {
-  const errors = []
-  for (const p of reg.policies ?? []) {
-    if (!p.confirm) continue
-    const touched = files.filter((f) => (p.guarded ?? []).some((g) => hit(guardedPath(g), f)))
-    if (!touched.length) continue
-    const re = new RegExp(`^\\s*-\\s*정책 확인:\\s*${p.id}\\b.{8,}`, 'm')
-    if (!re.test(body)) errors.push(`정책 확인 누락: ${p.id}(${p.doc}「${p.section}」, ${p.decisions.join('·')}) — ${touched.join(', ')}가 이 정책의 판정 코드입니다. PR 설명에 한 줄을 적으세요 → \`- 정책 확인: ${p.id} — <이 변경이 ${p.title.split(' — ')[0]}를 어떻게 지키는지/영향 없는 이유>\``)
-  }
-  return errors
-}
-
 /** 색인에 연결된 회귀 시험이 실제로 CI에서 도는지(정적): src·api *.test.ts는 run-tests.mjs 전체 실행, supabase/tests는 이름 규칙 실행, 그 밖(crawler·scripts)은 워크플로에 이름이 있어야 한다. */
 export function testsWiredProblems(reg, { workflowText }) {
   const errors = []
@@ -254,14 +240,6 @@ export function testsWiredProblems(reg, { workflowText }) {
     if (!workflowText.includes(base)) errors.push(`정책 색인 ${p.id}: 연결된 회귀 시험 ${t}가 어떤 워크플로에서도 실행되지 않음 — 시험이 안 도는데 정책이 지켜진다고 볼 수 없다(워크플로에 연결하거나 색인에서 뺀다)`)
   }
   return errors
-}
-
-/** 신규 확정 정책의 색인 누락 방지: CLAUDE.md에 새 '## 절'이 생기면 색인(section) 또는 exempt_sections(정책이 아닌 절차·보고 절)에 있어야 한다. */
-export function newSectionProblems(reg, claudePatch = '') {
-  const added = claudePatch.split('\n').filter((l) => l.startsWith('+## ')).map((l) => l.slice(4).trim())
-  const known = [...(reg.policies ?? []).flatMap((p) => [p.section, ...(p.also_sections ?? [])]), ...(reg.exempt_sections ?? [])]
-  return added.filter((h) => !known.some((k) => h.startsWith(k))).map((h) =>
-    `새 규정 절 '${h}': 정책이면 policy/repository-policies.json에 정책 한 줄(코드·시험·결정 이력)을, 정책이 아닌 절차·보고 절이면 exempt_sections에 이름을 같은 PR에서 더해야 함(신규 확정 정책이 색인에서 빠지지 않게)`)
 }
 
 /** 색인 상태 변경 방지: 정상이 아니던 정책을 정상으로 바꾸려면 구현·검증 증거가 있어야 한다 — ① 그 정책의 회귀 시험이 같은 PR에서 추가·변경되거나

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, groupLinkProblems, splitDecision } from './work-group.mjs'
+import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, splitDecision } from './work-group.mjs'
 
 const ROOT = resolve(new URL('../..', import.meta.url).pathname)
 const R = 'o/r'
@@ -50,12 +50,6 @@ assert.equal(verdict(ev, { total: 2, opsOk: false }), 'verify-pending'); assert.
 assert.match(tickOps('- [ ] 운영 확인 (대기: 운영)\n- [ ] 다른 (대기: 외부)', '운영 검사 성공(abc1234)'), /^- \[x\] 운영 확인 \(대기: 운영\) — 운영 검사 성공\(abc1234\)\(자동 기록\)\n- \[ \] 다른 \(대기: 외부\)$/)
 // PR 본문 그룹 연결: 열린 그룹이 있는데 연결 줄도 `없음`도 없으면 문제, 있으면 통과, 그룹이 없으면 요구하지 않음
 const openGroups = [{ number: 10, title: '브랜드 채용관' }]
-assert.equal(groupLinkProblems('- 요청: x', openGroups).length, 1, '연결 줄 없음 → 문제')
-assert.match(groupLinkProblems('- 요청: x', openGroups)[0], /#10 .*작업 그룹: #N.*작업 그룹: 없음/, '붙여 넣을 글을 알려 줌')
-assert.deepEqual(groupLinkProblems('- 작업 그룹: #10', openGroups), [], '소속 선언')
-assert.deepEqual(groupLinkProblems('x\nCloses #77', openGroups), [], '단독 이슈 연결')
-assert.deepEqual(groupLinkProblems('- 작업 그룹: 없음', openGroups), [], '별개 작업 선언')
-assert.deepEqual(groupLinkProblems('- 요청: x', []), [], '열린 그룹이 없으면 요구하지 않음')
 assert.equal(splitDecision({ number: 2, title: '아무 관계 없는 작업', body: '' }, [{ number: 1, title: '브랜드 채용관 로고 확보' }]).action, 'ok')
 
 // ── 가짜 gh ──
@@ -239,7 +233,6 @@ assert.doesNotMatch(read('.github/workflows/bot-pr-automerge.yml'), /grep -oE '\
 assert.match(read('scripts/ci/deploy-success-pickup.sh'), /work-group\.mjs complete --repo "\$REPO" --ops-ok/, '운영 검사 성공 뒤 전체 완료 판정')
 assert.match(read('.github/workflows/claude-auto.yml'), /work-group\.mjs pickable --repo "\$REPO" --issue "\$c"/, '작업 큐가 그룹 판정을 거침')
 assert.match(read('.github/workflows/claude-auto.yml'), /work-group\.mjs complete --repo "\$REPO" --ops-from-head/, '작업 큐 예약 실행이 끝난 그룹을 맨 위 커밋의 운영 검사 성공 기록으로 닫는 안전망')
-assert.match(read('scripts/check-pr-ready.mjs'), /groupLinkProblems\(body, /, '필수 검사가 PR 본문의 작업 그룹 연결을 확인')
 const settings = JSON.parse(read('.claude/settings.json'))
 assert.ok(settings.hooks.Stop?.[0]?.hooks?.some((h) => /stop-gate\.mjs/.test(h.command)), 'Stop 훅이 종료 게이트를 부름')
 

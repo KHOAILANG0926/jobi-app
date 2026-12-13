@@ -49,10 +49,6 @@ import crawl_facebook as fb  # noqa: E402
 import crawl_topcv as topcv  # noqa: E402
 import source_fields  # noqa: E402
 
-# 수집원 전환 스위치(#1503 7-1, policy/intake-sources.json)는 아래 전환 시험들이 값을 직접 넣어 따로 본다. 그 밖의 시험은 옛 입구의 오류 격리·보류 판정 자체를 보므로
-# '전환한 수집원 없음'으로 둔다(crawler/test_ingest_gateway.py와 같은 방식 — 2026-12-12 Facebook 전환 뒤에도 옛 입구 판정 시험이 스위치 파일 값에 따라 달라지지 않게).
-topcv.ingest_gateway.INTAKE_CHANNELS = frozenset()
-topcv.ingest_gateway.INTAKE_SOURCES = ()
 
 
 def _job(key: str) -> dict:
@@ -60,8 +56,21 @@ def _job(key: str) -> dict:
 
 
 class FacebookSaveIsolation(unittest.TestCase):
+    """새 공고는 한 건씩 받는 곳(api/intake)으로 넘긴다(#1503 8단계 — 옛 입구로 저장하지 않는다). 닿지 못한 글만 오류로 남고 다른 글은 계속 넘긴다."""
+
     def setUp(self):
         source_fields.JOB_ERRORS.reset()
+        self.calls: list[str] = []
+        self.unreachable: set[str] = set()
+        self.refused: set[str] = set()
+
+        def send(job, **_k):
+            self.calls.append(job["title"])
+            if job["title"] in self.unreachable:
+                return {"kind": "retry", "status": "http_503"}
+            if job["title"] in self.refused:
+                return {"kind": "refused", "status": "bad_job"}
+            return {"kind": "done", "status": "registered", "job_ids": [len(self.calls)]}
         self.patches = [
             mock.patch.object(fb, "supabase", object()),
             mock.patch.object(fb, "missing_required", lambda job: []),
@@ -69,180 +78,53 @@ class FacebookSaveIsolation(unittest.TestCase):
             mock.patch.object(fb, "filter_new_jobs", lambda jobs, rows: list(jobs)),
             mock.patch.object(fb, "facebook_source_url", lambda key: None),
             mock.patch.object(fb.ingest_gateway, "retry_held_once", lambda sb: None),
+            mock.patch.object(fb.intake_send, "send", send),
+            mock.patch.object(fb.intake_send, "resend", lambda *a, **k: {"sent": 0, "refused": 0, "left": 0}),
+            mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": "k" * 40}),
         ]
         for p in self.patches:
             p.start()
-
-    def tearDown(self):
-        for p in self.patches:
-            p.stop()
-        source_fields.JOB_ERRORS.reset()
-
-    def _ingest(self, fail_titles: set[str]):
-        calls = []
-
-        def fake(sb, payload):
-            calls.append(payload["title"])
-            if payload["title"] in fail_titles:
-                raise RuntimeError("503 upstream connect error")
-            return len(calls)
-        return calls, fake
+            self.addCleanup(p.stop)
+        self.addCleanup(source_fields.JOB_ERRORS.reset)
 
     def test_one_error_does_not_stop_other_jobs(self):
-        calls, fake = self._ingest({"Tuyển id:2"})
-        with mock.patch.object(fb, "ingest_job", fake):
-            saved = fb.save_to_supabase([_job("id:1"), _job("id:2"), _job("id:3")])
-        self.assertEqual(calls, ["Tuyển id:1", "Tuyển id:2", "Tuyển id:3"])
-        self.assertEqual([r["title"] for r in saved], ["Tuyển id:1", "Tuyển id:3"])
+        self.unreachable = {"Tuyển id:2"}
+        fb.save_to_supabase([_job("id:1"), _job("id:2"), _job("id:3")])
+        self.assertEqual(self.calls, ["Tuyển id:1", "Tuyển id:2", "Tuyển id:3"])
         self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:2"})
 
-    def test_rule_rejection_still_skipped_not_error(self):
-        def fake(sb, payload):
-            if payload["title"] == "Tuyển id:1":
-                raise RuntimeError("job_rule_R3: no source")
-            return 7
-        with mock.patch.object(fb, "ingest_job", fake):
-            saved = fb.save_to_supabase([_job("id:1"), _job("id:2")])
-        self.assertEqual([r["id"] for r in saved], [7])
+    def test_answer_from_intake_is_done_not_error(self):
+        # 받는 곳이 답한 글(등록·보류·제외·거절)은 처리 끝 — 수집기 오류가 아니다
+        self.refused = {"Tuyển id:1"}
+        fb.save_to_supabase([_job("id:1"), _job("id:2")])
+        self.assertEqual(len(self.calls), 2)
         self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), set())
 
     def test_three_consecutive_errors_stop_run(self):
-        calls, fake = self._ingest({"Tuyển id:1", "Tuyển id:2", "Tuyển id:3"})
-        with mock.patch.object(fb, "ingest_job", fake):
-            with self.assertRaises(RuntimeError):
-                fb.save_to_supabase([_job(f"id:{i}") for i in range(1, 6)])
-        self.assertEqual(len(calls), 3)  # 4·5번째는 묻지 않는다(DB가 죽었으면 헛호출 안 함)
+        self.unreachable = {"Tuyển id:1", "Tuyển id:2", "Tuyển id:3"}
+        with self.assertRaises(RuntimeError):
+            fb.save_to_supabase([_job(f"id:{i}") for i in range(1, 6)])
+        self.assertEqual(len(self.calls), 3)  # 4·5번째는 보내지 않는다(받는 곳이 죽었으면 헛호출 안 함)
 
     def test_success_between_errors_resets_streak(self):
-        calls, fake = self._ingest({"Tuyển id:1", "Tuyển id:2", "Tuyển id:4", "Tuyển id:5"})
-        with mock.patch.object(fb, "ingest_job", fake):
-            saved = fb.save_to_supabase([_job(f"id:{i}") for i in range(1, 6)])
-        self.assertEqual([r["title"] for r in saved], ["Tuyển id:3"])
+        self.unreachable = {"Tuyển id:1", "Tuyển id:2", "Tuyển id:4", "Tuyển id:5"}
+        fb.save_to_supabase([_job(f"id:{i}") for i in range(1, 6)])
+        self.assertEqual(len(self.calls), 5)
         self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:1", "id:2", "id:4", "id:5"})
+
+    def test_without_receive_key_nothing_is_saved_or_marked_done(self):
+        # 받기 전용 열쇠가 없는 실행: 새 공고를 어디에도 저장하지 않고(옛 입구 없음) 오류로 남겨 '본 글'로 기록하지 않는다
+        with mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": ""}):
+            saved = fb.save_to_supabase([_job("id:1"), _job("id:2")])
+        self.assertEqual((self.calls, saved), ([], []))
+        self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:1", "id:2"})
+        self.assertFalse(hasattr(fb, "ingest_job"), "수집기는 옛 등록 입구 함수를 갖지 않는다")
 
     def test_failed_post_not_recorded_as_seen(self):
         source_fields.JOB_ERRORS.add("t", RuntimeError("x"), key="id:2")
         stats = [{"group": "g", "state": "ok", "final_keys": ["id:1", "id:2", "id:3"]}]
         fb.drop_failed_from_seen(stats)
         self.assertEqual(stats[0]["final_keys"], ["id:1", "id:3"])
-
-
-class _FakeLedgerClient:
-    """보류함(research_artifacts)과 등록 입구(rpc ingest_job)를 흉내 내는 가짜 DB — 게시물 제목에 든 낱말로 입구 거부를 고른다."""
-
-    def __init__(self, reject=None, ledger_fail=False):
-        self.reject = reject or {}  # 제목에 든 낱말 → 입구가 내는 오류 메시지
-        self.ledger_fail = ledger_fail
-        self.ledger = []
-        self.registered = []
-
-    def table(self, name):
-        outer = self
-
-        class T:
-            def upsert(self, row, **_k):
-                self.row = row
-                return self
-
-            def execute(self):
-                if outer.ledger_fail:
-                    raise RuntimeError("storage down")
-                outer.ledger.append(self.row)
-                return types.SimpleNamespace(data=[self.row])
-        return T()
-
-    def rpc(self, name, params):
-        title = str(params["p"].get("title") or "")
-        for word, message in self.reject.items():
-            if word in title:
-                raise RuntimeError(message)
-        self.registered.append(title)
-        return types.SimpleNamespace(execute=lambda: types.SimpleNamespace(data=800 + len(self.registered)))
-
-
-def _fb_post(key):
-    return {"title": f"Tuyển công nhân {key}", "fb_post_key": key, "company": "CTY A", "employer_phone": "0912345678",
-            "description": f"[source:facebook] Tuyển công nhân. LH 0912345678 ({key})", "source_text": f"ORIGINAL TEXT {key}",
-            "location": "Bắc Ninh", "source": "facebook", "is_local_priority": True}
-
-
-class FacebookDbRuleRejectionKept(unittest.TestCase):
-    """1-C(Lee 2026-11-22): 위치는 찾았는데 DB 규칙이 거부한 Facebook 글은 원문·출처·규칙 코드·사유를 보류함에 rejected로 남기고(자동 재시도 없음),
-    보관에 실패하면 '본 글'로 기록하지 않아 다음 수집에서 다시 처리한다. 일반 수집·선택 저장 두 길 모두."""
-
-    def setUp(self):
-        source_fields.JOB_ERRORS.reset()
-        self.seen = {}
-        patches = [
-            mock.patch.object(fb, "missing_required", lambda job: []),
-            mock.patch.object(fb, "fetch_existing_facebook_rows", lambda *a, **k: []),
-            mock.patch.object(fb, "filter_new_jobs", lambda jobs, rows: list(jobs)),
-            mock.patch.object(fb, "facebook_source_url", lambda key: f"https://example.invalid/{key}"),
-            mock.patch.object(fb.ingest_gateway, "retry_held_once", lambda sb: None),
-            mock.patch.object(fb.ingest_gateway, "PRECHECK", lambda j: {"findable": True, "reason": "google_company_place", "location": "KCN Quế Võ, Bắc Ninh"}),
-            mock.patch.object(fb.ingest_gateway, "READ_WORKPLACE", lambda text, company="": {"name": "", "reason": "ai_none"}),  # 실제 근무지 이름은 첫 위치 확인 전에 읽는다(Lee 2026-12-09)
-            mock.patch.object(fb.ingest_gateway, "READ_ADDRESSES", lambda text, site: {"addresses": [], "reason": "ai_none"}),  # 근무지 주소도 첫 위치 확인 전에 AI가 읽는다(Lee 2026-12-10)
-            mock.patch.object(fb.ingest_gateway, "READ_OCCUPATION", lambda title, text: {"code": "94", "evidence": "AI", "reason": "ok", "calls": 2, "ms": 1, "tokens_in": 1, "tokens_out": 1}),
-            mock.patch.object(fb, "save_seen_state", lambda state, gs: self.seen.setdefault("keys", list(gs[0]["final_keys"]))),
-            mock.patch.object(fb, "hold_review_posts", lambda gs: 0),
-        ]
-        for p in patches:
-            p.start()
-            self.addCleanup(p.stop)
-        self.addCleanup(source_fields.JOB_ERRORS.reset)
-
-    def _collect(self, client, posts):
-        stats = [{"group": "g", "state": "ok", "final_keys": [p["fb_post_key"] for p in posts], "held_jobs": []}]
-        with mock.patch.object(fb, "supabase", client), mock.patch.object(fb.ingest_gateway, "READ_COMPANY", lambda t: {"name": "AI NAME", "reason": "ok"}):
-            saved = fb.save_and_mark_seen(posts, {}, stats)
-        return saved
-
-    def test_collection_keeps_a_rule_rejected_post_and_finishes_it(self):
-        client = _FakeLedgerClient(reject={"id:1": 'job_rule_R5: company "CTY A" 가 source_text에 같은 글자로 없음'})
-        saved = self._collect(client, [_fb_post("id:1"), _fb_post("id:2")])
-        self.assertEqual([r["title"] for r in saved], ["Tuyển công nhân id:2"], "거부된 글만 빠지고 다른 글은 등록")
-        (row,) = client.ledger
-        self.assertEqual(row["kind"], "location-hold")
-        self.assertEqual(row["meta"]["status"], "rejected", "종결 상태 — 자동 재시도 없음")
-        self.assertTrue(row["meta"]["reason"].startswith("job_rule_R5"), row["meta"]["reason"])
-        self.assertEqual(row["payload"]["source_text"], "ORIGINAL TEXT id:1", "원문 보존")
-        self.assertEqual(row["payload"]["source"], "facebook")
-        self.assertTrue(row["payload"]["source_url"].endswith("id:1"), "출처 보존")
-        self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), set())
-        self.assertEqual(self.seen["keys"], ["id:1", "id:2"], "보관에 성공했으니 처리 완료로 기록")
-
-    def test_policy_exclusion_is_kept_as_rejected_too(self):
-        client = _FakeLedgerClient(reject={"id:1": "job_posting_policy_excluded: exclude:dedicated_debt_collection@2026-10-12-v3"})
-        self._collect(client, [_fb_post("id:1")])
-        (row,) = client.ledger
-        self.assertEqual(row["meta"]["status"], "rejected")
-        self.assertIn("dedicated_debt_collection", row["meta"]["reason"])
-
-    def test_failed_keeping_does_not_mark_the_post_finished(self):
-        client = _FakeLedgerClient(reject={"id:1": "job_rule_R3: source_text(원문)가 비어 있음"}, ledger_fail=True)
-        saved = self._collect(client, [_fb_post("id:1"), _fb_post("id:2")])
-        self.assertEqual([r["title"] for r in saved], ["Tuyển công nhân id:2"])
-        self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:1"}, "보관 실패는 규칙 거부가 아니라 오류로 센다")
-        self.assertEqual(self.seen["keys"], ["id:2"], "보관 못 한 글은 '본 글'에서 빠져 다음 수집에서 다시 처리된다")
-
-    def test_selected_save_keeps_the_rejected_post_and_reports_unfinished_when_keeping_fails(self):
-        for ledger_fail, want_code in ((False, 0), (True, 1)):
-            source_fields.JOB_ERRORS.reset()
-            client = _FakeLedgerClient(reject={"": 'job_rule_R5: company "CTY ABC" 가 source_text에 같은 글자로 없음'}, ledger_fail=ledger_fail)
-            with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "facebook_dryrun.json"
-                _artifact([_read(NORMAL_POST, "id:1")], [], path)
-                out = io.StringIO()
-                with mock.patch.object(fb, "supabase", client), contextlib.redirect_stdout(out), \
-                        mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"company": "CTY ABC"}), \
-                        mock.patch.object(fb.ingest_gateway, "READ_COMPANY", lambda t: {"name": "AI NAME", "reason": "ok"}):
-                    code = fb.save_selected_from_dryrun(str(path), ["id:1"], 2)
-            self.assertEqual(code, want_code, out.getvalue())
-            self.assertEqual(len(client.ledger), 0 if ledger_fail else 1)
-            if not ledger_fail:
-                self.assertEqual(client.ledger[0]["meta"]["status"], "rejected")
-                self.assertTrue(client.ledger[0]["payload"]["source_text"], "원문 보존")
-            self.assertEqual(self.seen, {}, "수동 선택 저장은 '본 글' 기록을 만들지 않는다")
 
 
 class FacebookScrollNavigation(unittest.TestCase):
@@ -335,24 +217,28 @@ class FacebookSessionEvidenceAndBrowser(unittest.TestCase):
 
 
 class FacebookRetryNextRun(unittest.TestCase):
-    """실패 공고가 다음 실행에서 누락되지 않는지 — '본 글' 상태 파일을 실제로 쓰고 읽어 두 번 실행한다."""
+    """받는 곳에 닿지 못한 글이 다음 실행에서 누락되지 않는지 — '본 글' 상태 파일을 실제로 쓰고 읽어 두 번 실행한다."""
 
     def setUp(self):
         import tempfile
         source_fields.JOB_ERRORS.reset()
         self.tmp = Path(tempfile.mkdtemp())
         self.state_path = self.tmp / "seen.json"
-        self.db: dict[str, int] = {}  # 저장된 게시물 키 → id (가짜 DB)
+        self.db: dict[str, int] = {}  # 받는 곳이 등록한 게시물 키 → id (가짜 DB)
         self.fail: set[str] = set()
         self.calls: list[str] = []
+        self.interrupt = ""
 
-        def ingest(sb, payload):
-            key = payload["title"]
+        def send(job, **_k):
+            key = job["title"]
             self.calls.append(key)
+            if key == self.interrupt:
+                raise KeyboardInterrupt  # 실행 중단(타임아웃·취소) — 잡지 않고 그대로 끝나야 한다
             if key in self.fail:
-                raise RuntimeError("503 upstream connect error")
+                return {"kind": "retry", "status": "http_503"}
             self.db[key] = len(self.db) + 1
-            return self.db[key]
+            return {"kind": "done", "status": "registered", "job_ids": [self.db[key]]}
+        orig = fb.save_seen_state  # 실제 상태 파일 쓰기 함수를 임시 경로로
         self.patches = [
             mock.patch.object(fb, "supabase", object()),
             mock.patch.object(fb, "missing_required", lambda job: []),
@@ -360,20 +246,18 @@ class FacebookRetryNextRun(unittest.TestCase):
             mock.patch.object(fb, "filter_new_jobs", lambda jobs, rows: [j for j in jobs if j["fb_post_key"] not in rows]),
             mock.patch.object(fb, "facebook_source_url", lambda key: None),
             mock.patch.object(fb.ingest_gateway, "retry_held_once", lambda sb: None),
-            mock.patch.object(fb, "ingest_job", ingest),
+            mock.patch.object(fb.intake_send, "send", send),
+            mock.patch.object(fb.intake_send, "resend", lambda *a, **k: {"sent": 0, "refused": 0, "left": 0}),
+            mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": "k" * 40}),
+            mock.patch.object(fb, "save_seen_state", lambda st, gs, path=None: orig(st, gs, self.state_path)),
         ]
-        orig = fb.save_seen_state  # 실제 상태 파일 쓰기 함수를 임시 경로로
-        self.patches.append(mock.patch.object(fb, "save_seen_state", lambda st, gs, path=None: orig(st, gs, self.state_path)))
         for p in self.patches:
             p.start()
-
-    def tearDown(self):
-        for p in self.patches:
-            p.stop()
-        source_fields.JOB_ERRORS.reset()
+            self.addCleanup(p.stop)
+        self.addCleanup(source_fields.JOB_ERRORS.reset)
 
     def _run(self, keys: list[str]):
-        """수집기 한 번 = 이미 본 글은 건너뛰고(상태 파일), 나머지를 저장 → 본 글 기록."""
+        """수집기 한 번 = 이미 본 글은 건너뛰고(상태 파일), 나머지를 받는 곳으로 넘김 → 본 글 기록."""
         source_fields.JOB_ERRORS.reset()
         seen = fb.load_seen_state(self.state_path) if self.state_path.exists() else {}
         old = set(seen.get("g", {}).get("keys", []))
@@ -389,7 +273,7 @@ class FacebookRetryNextRun(unittest.TestCase):
         self.fail = set()
         self.calls.clear()
         _, fresh = self._run(["a", "b", "c"])
-        self.assertEqual(fresh, ["b"])          # 실패 글만 다시 본다
+        self.assertEqual(fresh, ["b"])          # 닿지 못한 글만 다시 본다
         self.assertEqual(self.calls, ["b"])
         self.assertEqual(sorted(self.db), ["a", "b", "c"])
 
@@ -405,16 +289,11 @@ class FacebookRetryNextRun(unittest.TestCase):
         self.assertEqual(sorted(self.db), ["a", "b", "c", "d", "e"])
 
     def test_interrupted_midway_nothing_lost(self):
-        def boom(sb, payload):
-            self.calls.append(payload["title"])
-            if payload["title"] == "b":
-                raise KeyboardInterrupt  # 실행 중단(타임아웃·취소) — 잡지 않고 그대로 끝나야 한다
-            self.db[payload["title"]] = 1
-            return 1
-        with mock.patch.object(fb, "ingest_job", boom):
-            with self.assertRaises(KeyboardInterrupt):
-                self._run(["a", "b", "c"])
+        self.interrupt = "b"
+        with self.assertRaises(KeyboardInterrupt):
+            self._run(["a", "b", "c"])
         self.assertFalse(self.state_path.exists())
+        self.interrupt = ""
         self.calls.clear()
         self._run(["a", "b", "c"])
         self.assertEqual(self.calls, ["b", "c"])
@@ -616,69 +495,53 @@ class Vieclam24hScheduledSave(unittest.TestCase):
 
 class TopcvRetryNextRun(unittest.TestCase):
     """TopCV는 '본 글' 상태 없이 DB에 있는 원문 주소(source_url)로 새 공고를 가린다 —
-    오류로 저장 못 한 공고는 DB에 없으므로 다음 수집에서 다시 신규로 처리되는지, 실제 upsert_job_record로 두 번 돌린다."""
+    받는 곳에 닿지 못한 공고는 DB에 없으므로 다음 수집에서 다시 새 공고로 넘기는지, 실제 upsert_job_record로 두 번 돌린다."""
 
     def setUp(self):
         source_fields.JOB_ERRORS.reset()
-        self.rows: dict[str, dict] = {}   # 가짜 local_jobs (source_url → 행)
-        self.fail_insert: set[str] = set()
-        self.fail_locations: set[str] = set()
-        self.inserts: list[str] = []
-        self.location_writes: list[int] = []
+        self.rows: dict[str, dict] = {}   # 가짜 local_jobs (source_url → 행) — 받는 곳이 등록한 결과
+        self.unreachable: set[str] = set()
+        self.sent: list[str] = []
+        self.refreshed: list[int] = []
 
         def maps(source="vieclam24h"):
             rows = list(self.rows.values())
             return ({r["source_url"]: r for r in rows},
                     {topcv.canonical_job_key(r["title"], r["company"]): r for r in rows})
 
-        def ingest(sb, payload, hold=True, job_id=None, update_fields=None, work_location_rows=None):
-            if job_id is not None and payload.get("work_locations") is not None:
-                replace_locations(job_id, payload["work_locations"])  # 다시 수집 근무지 줄은 입구가 같은 트랜잭션에서 쓴다(W4a 2차)
-            if job_id is not None:
-                return job_id
-            url = payload["source_url"]
-            self.inserts.append(url)
-            if url in self.fail_insert:
-                raise RuntimeError("500 Internal Server Error")
-            # 새 공고 근무지는 입구가 같은 트랜잭션에서 쓴다(#916) — 근무지 쓰기가 실패하면 공고도 안 들어간다(반쯤 저장 없음)
-            if work_location_rows and url in self.fail_locations:
-                raise RuntimeError("connection reset")
-            row = {k: payload.get(k) for k in ("title", "company", "salary", "application_deadline", "description",
-                                                 "location", "source_url", "active", "admin_hidden")}
-            row.update(id=len(self.rows) + 1, origin="crawler", _has_locations=bool(work_location_rows))
+        def send(job, **_k):
+            url = job["source_url"]
+            self.sent.append(url)
+            if url in self.unreachable:
+                return {"kind": "retry", "status": "unreachable"}
+            row = {k: job.get(k) for k in ("title", "company", "salary", "application_deadline", "description",
+                                             "location", "source_url", "active", "admin_hidden")}
+            row.update(id=len(self.rows) + 1, origin="crawler")
             self.rows[url] = row
-            return row["id"]
+            return {"kind": "done", "status": "registered", "job_ids": [row["id"]]}
 
-        def replace_locations(job_id, resolved):
-            url = next(u for u, r in self.rows.items() if r["id"] == job_id)
-            if url in self.fail_locations:
-                raise RuntimeError("connection reset")
-            self.location_writes.append(job_id)
-            self.rows[url]["_has_locations"] = True
-
-        def has_locations(job_id):
-            return any(r["id"] == job_id and r.get("_has_locations") for r in self.rows.values())
+        def refresh(sb, payload, job_id=None, update_fields=None):
+            self.refreshed.append(job_id)
+            return job_id
 
         self.patches = [
             mock.patch.object(topcv, "supabase", object()),
             mock.patch.object(topcv, "load_existing_lookup_maps", maps),
             mock.patch.object(topcv, "retry_held_once", lambda sb: None),
             mock.patch.object(topcv, "crawler_policy_errors", lambda job: []),
-            mock.patch.object(topcv, "ingest_job", ingest),
-            mock.patch.object(topcv.ingest_gateway, "ingest_job", ingest),  # 다시 수집 갱신은 공통 refresh_job → 같은 입구 함수
-            mock.patch.object(topcv, "_replace_job_work_locations", replace_locations),
-            mock.patch.object(topcv, "_has_existing_work_locations", has_locations),
-            # W4a 2차: 다시 수집 근무지 줄 판단이 읽는 DB(사람 확인 줄·지금 줄)는 이 가짜 DB에 없다 — 줄이 아직 없을 때만 '달라짐'
+            mock.patch.object(topcv.intake_send, "send", send),
+            mock.patch.object(topcv.intake_send, "resend", lambda *a, **k: {"sent": 0, "refused": 0, "left": 0}),
+            mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": "k" * 40}),
+            mock.patch.object(topcv.ingest_gateway, "ingest_job", refresh),  # 다시 수집 갱신은 공통 refresh_job → 입구의 기존 공고 고치기
+            # W4a 2차: 다시 수집 근무지 줄 판단이 읽는 DB(사람 확인 줄·지금 줄)는 이 가짜 DB에 없다
+            mock.patch.object(topcv, "_has_existing_work_locations", lambda job_id: True),
             mock.patch.object(topcv, "_fetch_protected_work_locations", lambda job_id: []),
-            mock.patch.object(topcv, "_work_locations_changed", lambda job_id, rows: not has_locations(job_id)),
+            mock.patch.object(topcv, "_work_locations_changed", lambda job_id, rows: False),
         ]
         for p in self.patches:
             p.start()
-
-    def tearDown(self):
-        for p in self.patches:
-            p.stop()
-        source_fields.JOB_ERRORS.reset()
+            self.addCleanup(p.stop)
+        self.addCleanup(source_fields.JOB_ERRORS.reset)
 
     def _jobs(self):
         return [{
@@ -690,19 +553,28 @@ class TopcvRetryNextRun(unittest.TestCase):
             "_had_transient_geocode_failure": False,
         } for i in (1, 2, 3)]
 
-    def test_expired_existing_job_is_not_refreshed(self):
-        """#973: 마감 지난 기존 공고는 다시 수집 갱신하지 않는다(공개 상태를 되살리지 않게) — 새 공고는 입구가 거른다(test_ingest_gateway)."""
+    def test_existing_job_is_refreshed_through_the_entry_not_sent_again(self):
         topcv.save_to_supabase(self._jobs())
-        calls = []
-        real = topcv.ingest_job
+        self.assertEqual((len(self.sent), self.refreshed), (3, []), "새 공고는 받는 곳으로만 — 옛 입구로 저장하지 않는다")
+        self.sent.clear()
+        jobs = self._jobs()
+        for j in jobs:
+            j["salary"] = "9 triệu"
+        topcv.save_to_supabase(jobs)
+        self.assertEqual((self.sent, self.refreshed), ([], [1, 2, 3]), "기존 공고는 받는 곳에 다시 보내지 않고 바뀐 칸만 입구로 고친다")
+
+    def test_expired_existing_job_is_not_refreshed(self):
+        """#973: 마감 지난 기존 공고는 다시 수집 갱신하지 않는다(공개 상태를 되살리지 않게) — 새 공고는 받는 곳이 거른다."""
+        topcv.save_to_supabase(self._jobs())
+        self.sent.clear()
         kept = []
-        with mock.patch.object(topcv, "ingest_job", lambda *a, **k: calls.append(k) or real(*a, **k)), mock.patch.object(topcv, "TODAY", "2027-01-05"), \
+        with mock.patch.object(topcv, "TODAY", "2027-01-05"), \
                 mock.patch.object(topcv, "keep_source", lambda job, **ev: kept.append((job["source_url"], ev["outcome"]))):
             jobs = self._jobs()
             for j in jobs:
                 j["salary"] = "9 triệu"  # 바뀐 칸이 있어도 갱신하지 않는다
             topcv.save_to_supabase(jobs)
-        self.assertEqual(calls, [], "마감 지난 기존 공고는 입구를 부르지 않는다")
+        self.assertEqual((self.sent, self.refreshed), ([], []), "마감 지난 기존 공고는 입구도 받는 곳도 부르지 않는다")
         # 갱신하지 않은 이번 원문은 원본 보관에 남는다(Lee 2026-12-05 — 바뀐 원문 유실 0)
         self.assertEqual(sorted(o for _, o in kept), ["expired_existing_untouched"] * 3)
         self.assertTrue(all(r["salary"] == "8 triệu" for r in self.rows.values()))
@@ -721,34 +593,20 @@ class TopcvRetryNextRun(unittest.TestCase):
         self.assertEqual([(u, o) for u, o, _ in kept], [("https://a/1", "detail_failed"), ("https://a/2", "skipped")])
         self.assertIn("Tuyển", kept[0][2])  # 처리 전 실패는 받은 상세 그대로
 
-    def test_failed_insert_retried_as_new_next_run(self):
+    def test_undelivered_job_is_sent_again_as_new_next_run(self):
         u2 = "https://vieclam24h.vn/job-2.html"
-        self.fail_insert = {u2}
+        self.unreachable = {u2}
         topcv.save_to_supabase(self._jobs())
         self.assertNotIn(u2, self.rows)
         self.assertEqual(len(self.rows), 2)
-        source_fields.JOB_ERRORS.reset()
-        self.fail_insert = set()
-        self.inserts.clear()
-        topcv.save_to_supabase(self._jobs())
-        self.assertEqual(self.inserts, [u2])  # 2번만 새로 등록, 1·3은 기존 공고로 처리
-        self.assertEqual(len(self.rows), 3)
-        self.assertEqual(source_fields.JOB_ERRORS.failed, [])
-
-    def test_saved_but_location_write_failed_is_completed_next_run(self):
-        # #916: 새 공고 근무지는 입구와 같은 트랜잭션 — 근무지 쓰기가 실패하면 공고도 들어가지 않고(반쯤 저장 없음) 다음 수집에서 근무지와 함께 등록
-        u2 = "https://vieclam24h.vn/job-2.html"
-        self.fail_locations = {u2}
-        topcv.save_to_supabase(self._jobs())
-        self.assertNotIn(u2, self.rows)
-        self.assertEqual(self.location_writes, [])        # 새 공고는 등록 뒤 근무지를 따로 다시 쓰지 않음
         self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {u2})
         source_fields.JOB_ERRORS.reset()
-        self.fail_locations = set()
-        self.inserts.clear()
+        self.unreachable = set()
+        self.sent.clear()
         topcv.save_to_supabase(self._jobs())
-        self.assertEqual(self.inserts, [u2])               # 2번만 새로 등록(1·3은 기존 공고)
-        self.assertTrue(self.rows[u2].get("_has_locations"))  # 근무지와 함께
+        self.assertEqual(self.sent, [u2])  # 2번만 다시 넘김, 1·3은 기존 공고로 처리
+        self.assertEqual(len(self.rows), 3)
+        self.assertEqual(source_fields.JOB_ERRORS.failed, [])
 
 
 class StateDirOverride(unittest.TestCase):
@@ -788,39 +646,16 @@ class StateDirOverride(unittest.TestCase):
         importlib.reload(fb)
 
 
-class DryRunWithoutKey(unittest.TestCase):
-    """DB 열쇠 없는 미리 보기에서만 회사 이름 읽기를 건너뛰고, 그 밖에는 예전처럼 서버에 묻는다(#881)."""
+class CompanyLeftToIntake(unittest.TestCase):
+    """Facebook 수집기는 회사 이름을 읽지 않는다 — 받는 곳이 AI로 읽는다(#1503 8-2). 서버를 부르지 않고, 열쇠가 없어도 멈추지 않는다."""
 
-    def tearDown(self):
-        fb.COMPANY_READ_SKIPPED = False
-
-    def test_skip_only_when_flag(self):
-        calls = []
-        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: calls.append(t) or {"company": "CTY A"}):
-            fb.COMPANY_READ_SKIPPED = True
-            self.assertEqual(fb.read_company("x"), "")
-            self.assertEqual(calls, [])
-            fb.COMPANY_READ_SKIPPED = False
-            self.assertEqual(fb.read_company("x"), "CTY A")
-            self.assertEqual(calls, ["x"])
-
-    def test_unavailable_still_stops_when_not_skipped(self):
-        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"reason": "precheck_not_configured"}):
-            with self.assertRaises(RuntimeError):
-                fb.read_company("x")
-
-    def test_main_sets_flag_only_for_keyless_dry_run(self):
-        import asyncio
-        async def stop(*a, **k):
-            raise SystemExit(0)
-        for argv, key, want in ((["--dry-run"], "", True), (["--dry-run"], "k", False), ([], "", False)):
-            with mock.patch.object(fb, "SUPABASE_KEY", key), mock.patch.object(fb, "account_lock_reason", lambda: "stop-here"):
-                fb.COMPANY_READ_SKIPPED = False
-                try:
-                    asyncio.run(fb.main(argv))
-                except SystemExit:
-                    pass
-                self.assertEqual(fb.COMPANY_READ_SKIPPED, want, argv)
+    def test_parse_post_does_not_call_server(self):
+        def boom(*_a, **_k):
+            raise AssertionError("위치 확인 서버를 부르면 안 된다")
+        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", boom):
+            job = fb.parse_post({"text": "CTY A tuyển công nhân\nLương 8 triệu\nLH 0912345678", "images": [], "location": ""})
+        self.assertTrue(job["_company_from_text"])
+        self.assertEqual(job["company"], "Nhà tuyển dụng Facebook")
 
 
 class Vieclam24hListingFailure(unittest.TestCase):
@@ -851,55 +686,6 @@ class SharedCounter(unittest.TestCase):
         self.assertEqual(source_fields.JOB_ERRORS.failed, [])
 
 
-class _VerifyDb:
-    """검증 저장 시험용 가짜 DB: 입구 호출·숨김 UPDATE·다시 읽기 결과를 기록한다."""
-
-    def __init__(self, row=None, hide_fails=False):
-        self.row = row if row is not None else {"active": False, "admin_hidden": True, "publish_gate_reason": "no_application_path"}
-        self.hide_fails, self.ingested, self.hidden = hide_fails, [], []
-        db = self
-
-        class Q:
-            def __init__(self):
-                self.op = None
-
-            def update(self, payload):
-                self.op = ("update", payload)
-                return self
-
-            def select(self, *_):
-                self.op = ("select", None)
-                return self
-
-            def eq(self, *_):
-                return self
-
-            def execute(self):
-                if self.op[0] == "update":
-                    if db.hide_fails:
-                        raise RuntimeError("DB 503")
-                    db.hidden.append(self.op[1])
-                    return types.SimpleNamespace(data=[])
-                return types.SimpleNamespace(data=[db.row])
-
-        self.Q = Q
-
-    def table(self, _name):
-        return self.Q()
-
-    def rpc(self, name, params):  # 판정 칸 쓰기 입구(#1171 B단계): 검증 저장 숨김은 job_judgment_write로
-        db = self
-
-        class R:
-            def execute(self):
-                assert name == "job_judgment_write", name
-                if db.hide_fails:
-                    raise RuntimeError("DB 503")
-                db.hidden.append(params["p"])
-                return types.SimpleNamespace(data=1)
-        return R()
-
-
 def _v24_job(**kw):
     job = {"title": "Nhân viên phục vụ", "company": "CTY A", "location": "Hà Nội", "source_url": "https://vieclam24h.vn/a.html",
            "employer_phone": "", "contact_zalo": "", "active": True, "publish_gate_reason": "ok", "_resolved_locations": []}
@@ -907,31 +693,7 @@ def _v24_job(**kw):
     return job
 
 
-class VerifyWriteNeverPublic(unittest.TestCase):
-    """Lee 2026-11-17 #872·#884: 검증 저장 공고는 숨김이 실패해도 공개되면 안 된다 → DB 공개 차단 규칙에 걸리는(연락처 없는) 공고만 저장."""
-
-    def _save(self, db, job):
-        ingest = mock.Mock(return_value=777)
-        with mock.patch.object(topcv, "supabase", db), mock.patch.object(topcv, "ingest_job", ingest), \
-                mock.patch.object(topcv, "crawler_policy_errors", lambda job: []), \
-                mock.patch.object(topcv, "_has_existing_work_locations", lambda job_id: False), \
-                mock.patch.object(topcv, "_replace_job_work_locations", lambda *a: None), topcv.enable_writes():
-            return topcv.upsert_job_record(job, {}, {}, verify_write=True), ingest
-
-    def test_contact_rule_matches_db_gate(self):
-        self.assertTrue(topcv.db_gate_has_contact({"employer_phone": "0912 345 678"}))
-        self.assertTrue(topcv.db_gate_has_contact({"contact_zalo": "84-912-345"}))
-        self.assertFalse(topcv.db_gate_has_contact({"employer_phone": "0912", "contact_zalo": ""}))
-        self.assertFalse(topcv.db_gate_has_contact({}))
-
-    def test_contact_rule_follows_the_shared_criteria(self):
-        # 1-B 공통 기준(crawler/job_criteria.py)이 바뀌면 검증 저장 대상 고르기도 같이 바뀐다 — 자기 숫자(8)를 따로 갖지 않는다(2단계 #978).
-        import job_criteria
-        self.assertFalse(topcv.db_gate_has_contact({"employer_phone": "123456"}))
-        with mock.patch.object(job_criteria, "MIN_CONTACT_DIGITS", 6):
-            self.assertTrue(topcv.db_gate_has_contact({"employer_phone": "123456"}))
-            self.assertFalse(topcv.db_gate_has_contact({"contact_zalo": "12345"}))
-
+class SourceUrlSearchDate(unittest.TestCase):
     def test_source_url_search_uses_the_vietnam_date(self):
         # 서버 로컬 날짜(date.today)가 아니라 공통 베트남 날짜로 마감일 ±1일을 맞춘다(2단계 #978).
         import asyncio
@@ -946,72 +708,25 @@ class VerifyWriteNeverPublic(unittest.TestCase):
             asyncio.run(topcv.discover_source_url(None, {"title": "t", "company": "c"}))
         self.assertEqual(seen["today"], date(2030, 1, 2))
 
-    def test_job_with_contact_is_not_saved(self):
-        db = _VerifyDb()
-        ingest = mock.Mock()
-        with mock.patch.object(topcv, "supabase", db), mock.patch.object(topcv, "ingest_job", ingest), topcv.enable_writes():
-            with self.assertRaises(topcv.VerifyWritePublishableError):
-                topcv.upsert_job_record(_v24_job(employer_phone="0912345678"), {}, {}, verify_write=True)
-        ingest.assert_not_called()
 
-    def test_no_contact_job_saved_hidden_and_checked(self):
-        db = _VerifyDb()
-        result, ingest = self._save(db, _v24_job())
-        self.assertEqual(result["id"], 777)
-        self.assertIs(ingest.call_args.args[1]["active"], False)
-        self.assertEqual(db.hidden, [{"admin_hidden": True}])
-
-    def test_hide_failure_stops_run(self):
-        with self.assertRaises(topcv.VerifyWriteIsolationError):
-            self._save(_VerifyDb(hide_fails=True), _v24_job())
-
-    def test_db_readback_publishable_stops_run(self):
-        for row in ({"active": True, "admin_hidden": True, "publish_gate_reason": "no_application_path"},
-                    {"active": False, "admin_hidden": False, "publish_gate_reason": "no_application_path"},
-                    {"active": False, "admin_hidden": True, "publish_gate_reason": "ok"}):
-            with self.subTest(row=row), self.assertRaises(topcv.VerifyWriteIsolationError):
-                self._save(_VerifyDb(row=row), _v24_job())
-
-    def test_batch_stops_after_isolation_failure(self):
-        # 배치 흐름(#886 검토): 첫 공고 숨김 실패 → 다음 공고 저장 안 함, 실행은 실패(0 아닌 종료)
-        import asyncio, os, tempfile
-        saved = []
-
-        def upsert(job, a, b, verify_write):
-            saved.append(job["source_url"])
-            raise topcv.VerifyWriteIsolationError("숨김 실패")
-
-        async def from_detail(url, detail, hint=None):
-            return {"source_url": url, "title": url, "company": "CTY A"}
-
-        cwd = os.getcwd()
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(topcv, "job_from_detail", from_detail), \
-                mock.patch.object(topcv, "load_existing_lookup_maps", lambda: ({}, {})), mock.patch.object(topcv, "upsert_job_record", upsert):
-            os.chdir(d)
-            try:
-                with self.assertRaises(SystemExit) as cm:
-                    asyncio.run(topcv.process_urls_verify_write(["u1", "u2"], details=[{"url": "u1", "detail": {}}, {"url": "u2", "detail": {}}]))
-            finally:
-                os.chdir(cwd)
-        self.assertEqual(saved, ["u1"])
-        self.assertIn("격리 확인 실패", str(cm.exception.code))
-
-
-class VerifyWriteFromDetails(unittest.TestCase):
-    """#884 B안: VPS가 받은 상세(파일)를 GitHub 서버가 사이트 접속 없이 검증 저장한다."""
+class DetailsFile(unittest.TestCase):
+    """#884 B안: VPS가 받은 상세(파일)를 GitHub 서버가 사이트 접속 없이 저장 단계(--save-details)로 처리한다."""
 
     def _args(self, argv):
         return topcv.resolve_cli_mode(topcv.build_arg_parser().parse_args(argv))
 
     def test_cli_modes(self):
-        self.assertEqual(self._args(["--verify-write-details", "d.json", "--verify-write", "--confirm-write"]), "verify_write_details")
+        self.assertEqual(self._args(["--save-details", "d.json", "--confirm-write"]), "save_details")
         self.assertEqual(self._args(["--dry-run-urls", "https://vieclam24h.vn/a.html", "--save-details-to", "d.json"]), "dry_run_urls")
         # 2026-11-26(#701·#1071): 정기 수집이 받은 상세를 그대로 남긴다 — 다음 단계가 같은 공고를 사이트에 다시 접속하지 않게.
         self.assertEqual(self._args(["--save-details-to", "d.json", "--confirm-full-crawl"]), "full_crawl")
-        for argv in (["--verify-write-details", "d.json"], ["--verify-write-details", "d.json", "--verify-write"],
-                     ["--save-details-to", "d.json"],
-                     ["--verify-write-details", "d.json", "--verify-write", "--confirm-write", "--dry-run-urls", "https://vieclam24h.vn/a.html"]):
-            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+        for argv in (["--save-details", "d.json"], ["--save-details-to", "d.json"],
+                     ["--save-details", "d.json", "--confirm-write", "--dry-run-urls", "https://vieclam24h.vn/a.html"],
+                     # 검증 저장·단건 일반 등록은 없앴다(#1503 8단계 — 새 공고는 받는 곳 한 곳): 인자 자체가 없다
+                     ["--verify-write-details", "d.json", "--verify-write", "--confirm-write"],
+                     ["--verify-write-urls", "https://vieclam24h.vn/a.html", "--verify-write", "--confirm-write"],
+                     ["--save-details", "d.json", "--confirm-write", "--publish-one"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 self._args(argv)
 
     def test_full_crawl_keeps_fetched_details_without_second_visit(self):
@@ -1045,84 +760,6 @@ class VerifyWriteFromDetails(unittest.TestCase):
             else:
                 with self.assertRaises(SystemExit):
                     topcv.load_details_file(f.name)
-
-    def test_saves_without_browser(self):
-        import asyncio, os, tempfile
-        saved = []
-
-        async def from_detail(url, detail, hint=None):
-            return {"source_url": url, "title": detail["t"], "company": "CTY A"}
-
-        def no_browser():
-            raise AssertionError("검증 저장(파일)은 사이트에 접속하면 안 된다")
-
-        cwd = os.getcwd()
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(topcv, "browser_page", no_browser), \
-                mock.patch.object(topcv, "job_from_detail", from_detail), \
-                mock.patch.object(topcv, "load_existing_lookup_maps", lambda: ({}, {})), \
-                mock.patch.object(topcv, "upsert_job_record", lambda job, a, b, verify_write: saved.append((job, verify_write)) or {"id": 5}):
-            os.chdir(d)
-            try:
-                m = asyncio.run(topcv.process_urls_verify_write(["u1"], details=[{"url": "u1", "detail": {"t": "x"}}]))
-            finally:
-                os.chdir(cwd)
-        self.assertEqual(m["created_ids"], [5])
-        self.assertEqual(saved, [({"source_url": "u1", "title": "x", "company": "CTY A"}, True)])
-
-
-
-class PublishOneFromDetails(unittest.TestCase):
-    """#872(Lee 2026-11-18): 같은 보관 파일의 공고 1건을 숨김 없이 일반 등록 — 새 공고만, 1건만."""
-
-    def _args(self, argv):
-        return topcv.resolve_cli_mode(topcv.build_arg_parser().parse_args(argv))
-
-    def test_cli_modes(self):
-        self.assertEqual(self._args(["--verify-write-details", "d.json", "--publish-one", "--confirm-write"]), "publish_one_details")
-        for argv in (["--publish-one", "--confirm-write"], ["--verify-write-details", "d.json", "--publish-one"],
-                     ["--verify-write-details", "d.json", "--publish-one", "--confirm-write", "--verify-write"]):
-            with self.subTest(argv=argv), self.assertRaises(SystemExit):
-                self._args(argv)
-
-    def _run(self, details):
-        import asyncio, os, tempfile
-        saved = []
-
-        async def from_detail(url, detail, hint=None):
-            return {"source_url": url, "title": url, "company": "CTY A", "employer_phone": "0987654321"}
-
-        def upsert(job, a, b, verify_write=False, new_only=False):
-            saved.append((job["source_url"], verify_write, new_only))
-            return {"id": 9}
-
-        cwd = os.getcwd()
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(topcv, "job_from_detail", from_detail), \
-                mock.patch.object(topcv, "load_existing_lookup_maps", lambda: ({}, {})), mock.patch.object(topcv, "upsert_job_record", upsert):
-            os.chdir(d)
-            try:
-                m = asyncio.run(topcv.process_urls_verify_write([x["url"] for x in details], details=details, publish=True))
-            finally:
-                os.chdir(cwd)
-        return m, saved
-
-    def test_publishes_one_without_hiding_new_only(self):
-        m, saved = self._run([{"url": "u1", "detail": {}}])
-        self.assertEqual(m["mode"], "publish_one")
-        self.assertEqual(m["created_ids"], [9])
-        self.assertEqual(saved, [("u1", False, True)])
-
-    def test_refuses_more_than_one(self):
-        with self.assertRaises(SystemExit):
-            self._run([{"url": "u1", "detail": {}}, {"url": "u2", "detail": {}}])
-
-    def test_existing_job_is_not_touched(self):
-        existing = {"id": 3, "origin": "crawler"}
-        with mock.patch.object(topcv, "match_existing_row", lambda job, a, b: existing), \
-                mock.patch.object(topcv, "_require_write_enabled", lambda: None):
-            with self.assertRaises(topcv.VerifyWriteExistingMatchError):
-                topcv.upsert_job_record({"source_url": "u1"}, {}, {}, verify_write=False, new_only=True)
-
-
 
 def _fb_job(title: str, desc: str, **extra) -> dict:
     job = {"title": title, "company": "Cty ABC", "employer_phone": "0987654321", "category": "khac", "salary": "",
@@ -1273,12 +910,6 @@ class FacebookReviewHold(unittest.TestCase):
         with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"company": "CTY A"}):
             _p, why, excluded = fb.review_recheck(payload)
         self.assertEqual((why, excluded), ("dedicated_debt_collection", True))
-
-    def test_recheck_keeps_hold_when_company_reader_is_down(self):
-        payload = {"description": "[source:facebook] Tuyển gấp", "source_text": "Tuyển gấp 5 bạn. 0987654321", "location": "Bắc Ninh"}
-        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"reason": "precheck_unavailable"}):
-            _p, why, excluded = fb.review_recheck(payload)
-        self.assertEqual((why, excluded), ("company_read_unavailable", False), "읽기 서버 장애는 부적합도 오류 횟수도 아니다")
 
     def test_registered_for_facebook_source_tag(self):
         self.assertIs(fb.ingest_gateway.REVIEW_RECHECK["facebook"], fb.review_recheck)
@@ -1568,7 +1199,9 @@ class SelectedSaveUsesTheSameJudgement(_SaveHarness):
 
     def test_collector_error_while_rereading_is_a_failure_not_a_hold(self):
         _artifact([], [_read(VAGUE_POST, "id:9")], self.path)
-        with mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"reason": "precheck_unavailable"}):
+        def broken(*_a, **_k):
+            raise RuntimeError("collector_down")
+        with mock.patch.object(fb, "parse_post", broken):
             code, out = self.run_save(["id:9"])
         self.assertEqual(code, 1, out)
         self.assertEqual((self.saved, self.held), ([], []))
@@ -1605,33 +1238,14 @@ class _FakeSupabase:
 
 
 class TopcvBranchJobs(unittest.TestCase):
-    """지점별 독립 공고(Lee 2026-11-23, 이슈 #988): 원문 하나의 지점 A·B·C → 입구 3번, 같은 지점 여러 직무 → 1번,
-    다시 수집에서 지점이 빠져도 기존 공고·줄을 건드리지 않고 새 지점만 새 공고."""
+    """지점별 독립 공고(Lee 2026-11-23, 이슈 #988): 다시 수집에서 지점이 빠져도 기존 공고·줄을 건드리지 않고 새 지점만 가려낸다
+    (새 지점 공고는 받는 곳이 만든다 — api/_intake-store.test.ts)."""
 
     A, B, C = "Lô A1, KCN Quế Võ, Bắc Ninh", "Lô D4, KCN Quế Võ, Bắc Ninh", "Lô E7, KCN Quế Võ, Bắc Ninh"
     URL = "https://example.vn/post-1"
 
     def _rows(self, *addrs):
         return [{"raw_address": a, "normalized_address": a.lower()} for a in addrs]
-
-    def test_three_branches_make_three_independent_calls(self):
-        calls = []
-        def ingest(sb, payload, hold=True, **k):
-            calls.append(payload)
-            return len(calls)
-        with mock.patch.object(topcv, "supabase", object()), mock.patch.object(topcv, "ingest_job", ingest):
-            ids = topcv._ingest_branch_jobs({"title": "t", "source_url": self.URL}, self._rows(self.A, self.B, self.C))
-        self.assertEqual(ids, [1, 2, 3])
-        self.assertEqual([c["branch_location"] for c in calls], [self.A, self.B, self.C])
-        for c in calls:
-            self.assertEqual(len(c["work_locations"]), 1, "공고 하나 = 지점 하나의 근무지 줄")
-            self.assertEqual(c["source_url"], self.URL)
-
-    def test_one_branch_with_many_roles_is_one_call(self):
-        calls = []
-        with mock.patch.object(topcv, "supabase", object()), mock.patch.object(topcv, "ingest_job", lambda sb, p, hold=True, **k: calls.append(p) or 1):
-            topcv._ingest_branch_jobs({"title": "t (3 직무)", "source_url": self.URL}, self._rows(self.A))
-        self.assertEqual(len(calls), 1)
 
     def test_recollection_with_a_branch_missing_touches_nothing(self):
         db = {"local_jobs": [{"id": 1, "source_url": self.URL}, {"id": 2, "source_url": self.URL}, {"id": 3, "source_url": self.URL}],
@@ -1885,64 +1499,54 @@ class CorePrecheckBeforeLocation(unittest.TestCase):
 
 
 class HandOffToIntake(unittest.TestCase):
-    """받는 곳으로 전환한 수집원(#1503 7단계): Vieclam24h·Facebook 저장 단계가 새 공고를 옛 입구가 아니라 받는 곳으로 넘긴다(한쪽만).
-    전환하지 않았으면 예전 그대로. 닿지 못한 글은 처리 완료로 세지 않는다. 실제 받는 곳 호출 없음(가짜 응답)."""
+    """새 공고는 받는 곳 한 곳(#1503 7·8단계): Vieclam24h·Facebook 저장 단계가 새 공고를 받는 곳으로만 넘긴다. 옛 입구로 저장하는 길은 없다 —
+    받기 전용 열쇠가 없거나 닿지 못한 글은 처리 완료로 세지 않는다. 실제 받는 곳 호출 없음(가짜 응답)."""
 
     def setUp(self):
         source_fields.JOB_ERRORS.reset()
         self.sent: list[dict] = []
         self.answer = {"kind": "done", "status": "registered", "job_ids": [77]}
-        self.old: list[str] = []
+        self.entry: list[dict] = []
 
         def send(job, **_k):
             self.sent.append(job)
             return dict(self.answer)
 
-        def old_ingest(sb, payload, **_k):
-            self.old.append(payload.get("title"))
-            return 1
+        class Entry:  # 옛 입구(rpc ingest_job)·보류함을 흉내 — 새 공고로는 한 번도 불리면 안 된다
+            def rpc(_s, name, params):
+                self.entry.append(params)
+                raise AssertionError("새 공고가 옛 입구로 감")
+
+            def table(_s, name):
+                raise AssertionError("새 공고가 DB에 직접 쓰임")
         self.patches = [
             mock.patch.object(topcv.intake_send, "send", send),
             mock.patch.object(topcv.intake_send, "resend", lambda *a, **k: {"sent": 0, "refused": 0, "left": 0}),
             mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": "k" * 40}),
-            mock.patch.object(topcv, "supabase", object()),
+            mock.patch.object(topcv, "supabase", Entry()),
             mock.patch.object(topcv, "load_existing_lookup_maps", lambda source="vieclam24h": ({}, {})),
             mock.patch.object(topcv, "retry_held_once", lambda sb: None),
             mock.patch.object(topcv, "crawler_policy_errors", lambda job: []),
-            mock.patch.object(topcv, "ingest_job", old_ingest),
-            mock.patch.object(topcv, "_has_existing_work_locations", lambda job_id: True),
-            mock.patch.object(topcv, "_replace_job_work_locations", lambda job_id, rows: None),
-            mock.patch.object(fb, "supabase", object()),
+            mock.patch.object(fb, "supabase", Entry()),
             mock.patch.object(fb, "missing_required", lambda job: []),
             mock.patch.object(fb, "fetch_existing_facebook_rows", lambda: []),
             mock.patch.object(fb, "filter_new_jobs", lambda jobs, rows: list(jobs)),
             mock.patch.object(fb, "facebook_source_url", lambda key: f"https://www.facebook.com/groups/1/posts/{key}"),
             mock.patch.object(fb.ingest_gateway, "retry_held_once", lambda sb: None),
-            mock.patch.object(fb, "ingest_job", old_ingest),
         ]
         for p in self.patches:
             p.start()
-        self.switch = (topcv.ingest_gateway.INTAKE_CHANNELS, topcv.ingest_gateway.INTAKE_SOURCES)
-
-    def tearDown(self):
-        topcv.ingest_gateway.INTAKE_CHANNELS, topcv.ingest_gateway.INTAKE_SOURCES = self.switch
-        for p in self.patches:
-            p.stop()
-        source_fields.JOB_ERRORS.reset()
+            self.addCleanup(p.stop)
+        self.addCleanup(source_fields.JOB_ERRORS.reset)
 
     def _v24(self):
         rows = [{"raw_address": "Lô A, KCN Quế Võ, Bắc Ninh", "normalized_address": "lo a, kcn que vo, bac ninh", "lat": None, "lng": None,
                  "geocode_status": "failed", "geocode_source": None}]
         return _v24_job(description="[source:vieclam24h] Mô tả", employer_phone="0912345678", _resolved_locations=rows, _secret="x")
 
-    def test_vieclam24h_new_job_goes_to_intake_only_when_switched(self):
-        g = topcv.ingest_gateway
-        g.INTAKE_CHANNELS, g.INTAKE_SOURCES = frozenset(), ("site",)  # 일반 사이트만 전환 — Vieclam24h는 옛 입구 그대로
+    def test_vieclam24h_new_job_goes_to_intake(self):
         topcv.save_to_supabase([self._v24()])
-        self.assertEqual((len(self.sent), self.old), (0, ["Nhân viên phục vụ"]))
-        g.INTAKE_SOURCES = ("vieclam24h",)
-        topcv.save_to_supabase([self._v24()])
-        self.assertEqual((len(self.sent), len(self.old)), (1, 1), "전환한 뒤에는 받는 곳으로만")
+        self.assertEqual((len(self.sent), self.entry), (1, []), "받는 곳으로만")
         job = self.sent[0]
         self.assertEqual(job["source"], "vieclam24h")
         self.assertEqual([r["raw_address"] for r in job["work_locations"]], ["Lô A, KCN Quế Võ, Bắc Ninh"], "수집기가 읽은 근무지 줄을 함께")
@@ -1950,32 +1554,23 @@ class HandOffToIntake(unittest.TestCase):
         self.assertFalse(source_fields.JOB_ERRORS.failed)
 
     def test_vieclam24h_undelivered_is_not_counted_done(self):
-        g = topcv.ingest_gateway
-        g.INTAKE_SOURCES = ("vieclam24h",)
         self.answer = {"kind": "retry", "status": "unreachable"}
         topcv.save_to_supabase([self._v24()])
-        self.assertEqual((len(self.sent), self.old, len(source_fields.JOB_ERRORS.failed)), (1, [], 1), "닿지 못한 글은 오류로 남아 다음 실행에서 다시")
+        self.assertEqual((len(self.sent), self.entry, len(source_fields.JOB_ERRORS.failed)), (1, [], 1), "닿지 못한 글은 오류로 남아 다음 실행에서 다시")
 
-    def test_vieclam24h_verify_write_never_goes_to_intake(self):
-        topcv.ingest_gateway.INTAKE_SOURCES = ("vieclam24h",)
-        class Reached(Exception):
-            pass
+    def test_vieclam24h_without_receive_key_saves_nothing(self):
+        with mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": ""}):
+            topcv.save_to_supabase([self._v24()])
+            with topcv.enable_writes(), self.assertRaises(topcv.intake_send.NotDelivered):
+                topcv.upsert_job_record(self._v24(), {}, {})
+        self.assertEqual((self.sent, self.entry, len(source_fields.JOB_ERRORS.failed)), ([], [], 1), "열쇠가 없으면 저장도 완료 처리도 없다(옛 입구 없음)")
+        for gone in ("ingest_job", "_ingest_branch_jobs", "_replace_job_work_locations", "process_urls_verify_write"):
+            self.assertFalse(hasattr(topcv, gone), f"대체된 옛 저장 함수가 남아 있음: {gone}")
 
-        def old(sb, payload, **_k):
-            raise Reached()
-        with mock.patch.object(topcv, "ingest_job", old), topcv.enable_writes(), self.assertRaises(Reached):
-            topcv.upsert_job_record(_v24_job(description="[source:vieclam24h] x"), {}, {}, verify_write=True)
-        self.assertEqual(self.sent, [], "검증 저장(숨김)은 받는 곳으로 보내지 않고 예전 격리 경로 그대로")
-
-    def test_facebook_new_job_goes_to_intake_only_when_switched(self):
-        g = topcv.ingest_gateway
-        g.INTAKE_CHANNELS = frozenset()
+    def test_facebook_new_job_goes_to_intake(self):
         job = {**_job("id:1"), "_company_from_text": True, "description": "[source:facebook] x", "source_text": "x"}
         saved = fb.save_to_supabase([dict(job)])
-        self.assertEqual((len(self.sent), self.old, len(saved)), (0, ["Tuyển id:1"], 1))
-        g.INTAKE_CHANNELS = frozenset({"crawler_facebook"})
-        saved = fb.save_to_supabase([dict(job)])
-        self.assertEqual((len(self.sent), len(self.old), saved), (1, 1, []), "전환한 뒤에는 받는 곳으로만")
+        self.assertEqual((len(self.sent), self.entry, saved), (1, [], []), "받는 곳으로만")
         sent = self.sent[0]
         self.assertEqual((sent["source"], sent["_company_from_text"], sent["source_url"]), ("facebook", True, "https://www.facebook.com/groups/1/posts/id:1"))
         self.assertFalse(source_fields.JOB_ERRORS.failed)

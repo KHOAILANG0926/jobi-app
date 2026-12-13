@@ -125,6 +125,10 @@ export function intakeDb(db) {
       if (!Number.isSafeInteger(id) || id <= 0) throw new Error('ingest_job이 공고 번호를 돌려주지 않음')
       return id
     },
+    async hide(id) {
+      const { error } = await db.rpc('job_judgment_write', { p_job: id, p: { admin_hidden: true, active: false } })
+      fail(error, 'job_judgment_write')
+    },
     async existingRows(source, origin) {
       const tagged = await db.from('local_jobs').select(MATCH_COLUMNS).like('description', `%[source:${source}]%`)
       fail(tagged.error, 'existing_rows')

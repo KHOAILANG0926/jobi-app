@@ -39,7 +39,7 @@ eq(locationRecord('not_found', { location: 'Huyện Thuận Thành, Bắc Ninh',
 // 가짜 DB(좁은 통로)
 function fakeDb(rows: ExistingRow[] = []) {
   const store = new Map<string, ArtifactRow>()
-  const db: IntakeDb & { store: Map<string, ArtifactRow>; fail?: boolean } = {
+  const db: IntakeDb & { store: Map<string, ArtifactRow>; fail?: boolean; hidden: number[]; hideFails?: boolean } = {
     store,
     async artifactGet(kind, name) { if (db.fail) throw new Error('db'); return store.get(`${kind}/${name}`) ?? null },
     async artifactInsertIfAbsent(kind, name, payload, meta) { if (db.fail) throw new Error('db'); if (!store.has(`${kind}/${name}`)) store.set(`${kind}/${name}`, structuredClone({ payload, meta })) },
@@ -58,11 +58,13 @@ function fakeDb(rows: ExistingRow[] = []) {
     // 실제 통로처럼 목록에는 판정 칸만, 찾은 한 줄은 전체 칸으로
     async existingRows() { if (db.fail) throw new Error('db'); return rows.map(({ id, title, company, location, source_url }) => ({ id, title, company, location, source_url })) },
     async existingRow(id) { if (db.fail) throw new Error('db'); return rows.find((r) => r.id === id) ?? null },
+    async hide(id) { if (db.hideFails) throw new Error('db'); db.hidden.push(id) },
+    hidden: [],
   }
   return db
 }
 
-// 5) 같은 공고 판정(원본 글 + 지점)이 파이썬 known_job과 같다
+// 5) 같은 공고 판정(원본 글 + 지점)이 수집기의 기존 공고 대조(match_existing_row)와 같다
 {
   const db = fakeDb(cases.rows as ExistingRow[])
   for (const [probe, want] of cases.known as [Job, number | null][]) eq((await knownJob(db, probe))?.id ?? null, want, `같은 공고(${probe.title} @ ${probe.location})`)
@@ -268,6 +270,25 @@ function fakeDb(rows: ExistingRow[] = []) {
       // 옛 입구가 보관한 줄(source 칸 없이 본문 머리표만)도 수집원을 알아본다
       eq([heldSource({ description: '[source:facebook] Tuyển' }), heldSource({ source: 'muaban', description: 'x' }), heldSource({ description: 'x' })], ['facebook', 'muaban', ''], '보류 줄 수집원')
     }
+    // 종결 줄 복구(수집기 retry_held only가 맨 앞에 세우고 recovering을 표시한 줄, Lee 2026-11-30): 등록돼도 공개 시도 없이 비활성·관리자 숨김
+    {
+      const db = fakeDb(); const sent: Job[] = []; let tried = 0
+      db.ingest = async (p) => { sent.push(p as Job); return 88 }
+      const j = post({ source_url: 'https://muaban.net/r-id9.html' })
+      await holdJob(db, j, 'company_unconfirmed', 'unfound')
+      const name = await holdName(j)
+      Object.assign(metaOf(db, name), { next_at: '1970-01-01T00:00:00+00:00', recovering: true, recoveries: 1 })
+      db.hideFails = true
+      const hooks = { ...yes, afterSave: async () => { tried++; return { published: true } } }
+      const first = await retryHeld(db, engine(), hooks)
+      eq([first!.status, sent[0]!.active, tried, metaOf(db, name).hide_pending, metaOf(db, name).recovering, db.hidden], ['unfound', false, 0, [88], true, []],
+        '숨김 실패: 등록 완료로 세지 않고 번호를 줄에 남김(공개 시도 없음·비활성 등록)')
+      db.hideFails = false; metaOf(db, name).next_at = past(0.01)
+      const again = await retryHeld(db, engine(), hooks)
+      const m = metaOf(db, name)
+      eq([again!.status, m.job_id, m.hidden_registered, m.recovering, m.hide_pending, db.hidden, sent.length, tried], ['registered', 88, true, undefined, undefined, [88], 1, 0],
+        '다음 확인: 다시 등록하지 않고 숨김만 → 등록(숨김)')
+    }
     // 연락처 없는 판단 보류 줄: 다시 확인해도 위치 확인·등록으로 넘기지 않고 하루 뒤로
     {
       const db = fakeDb(); let asked = 0
@@ -288,7 +309,7 @@ function fakeDb(rows: ExistingRow[] = []) {
   }
 }
 
-// 9) 기존 공고 보완·마감 연장(Lee 2026-12-09) — 크롤러 입구 시험(test_ingest_gateway.run_refresh_known)과 같은 경우
+// 9) 기존 공고 보완·마감 연장(Lee 2026-12-09)
 {
   const engine = (over: Partial<IntakeDeps> = {}) => new IntakeEngine({
     readCompany: async () => ({ name: 'CTY R' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),

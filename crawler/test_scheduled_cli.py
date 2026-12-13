@@ -63,8 +63,7 @@ def enter_cli(argv):
         return record
 
     ns.update({"__name__": "__main__", "asyncio": asyncio, "json": json})
-    for name in ("main", "process_single_url", "reprocess_jobs",
-                 "process_urls_verify_write", "process_urls_dry_run"):
+    for name in ("main", "process_single_url", "reprocess_jobs", "process_urls_dry_run"):
         ns[name] = recorder(name)
     # 실제 CLI 진입(--save-details-to 등)이 작업 폴더에 파일을 쓰지 않게 임시 폴더에서 돌린다(2026-11-27: crawler/details.json이 시험마다
     # 생겨 커밋에 3번 섞여 들어간 공통 원인).
@@ -123,7 +122,8 @@ class CliEntrypointTests(unittest.TestCase):
             ["--confirm-full-crawl", "--new-only"],
             ["--process-url", "https://example.invalid/job"],
             ["--reprocess-ids", "123"],
-            ["--verify-write-urls", "https://example.invalid/job"],
+            ["--verify-write-urls", "https://example.invalid/job", "--confirm-write", "--verify-write"],  # 없앤 인자(#1503 8단계)
+            ["--verify-write-details", "d.json", "--publish-one", "--confirm-write"],
         ]
         for argv in cases:
             with self.subTest(argv=argv):
@@ -135,8 +135,6 @@ class CliEntrypointTests(unittest.TestCase):
         for option, value, extra in [
             ("--process-url", "https://example.invalid/job", ["--confirm-write"]),
             ("--reprocess-ids", "123", ["--confirm-write"]),
-            ("--verify-write-urls", "https://example.invalid/job",
-             ["--confirm-write", "--verify-write"]),
             ("--dry-run-urls", "https://example.invalid/job", []),
         ]:
             with self.subTest(option=option):
@@ -153,7 +151,7 @@ class CliEntrypointTests(unittest.TestCase):
         self.assertEqual(enter_cli([
             "--process-url", "https://example.invalid/job", "--confirm-write",
         ]), [("process_single_url", ("https://example.invalid/job",),
-              {"confirm_write": True, "verify_write": False})])
+              {"confirm_write": True})])
         self.assertEqual(enter_cli([
             "--reprocess-ids", "123,456", "--confirm-write",
         ]), [("reprocess_jobs", ([123, 456],), {"confirm_write": True})])
@@ -203,8 +201,9 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertIn("'23 8 * * *' && '10' || '0'", wf)
         # 제목(run-name)에 목록 위치·건수 — 자리 판정(crawl-slot.sh)이 읽는 값
         self.assertIn("format('채용공고 자동 크롤링 · 목록 위치 {0} · {1}건'", wf)
-        # 검증 저장 실행은 수집 제목(목록 위치·건수)을 쓰지 않는다 — 자리를 채운 것으로 보이지 않게
-        self.assertIn("run-name: ${{ inputs.verify_save_run_id && format('채용공고 자동 크롤링 · 검증 저장(수집 실행 {0})'", wf)
+        # 검증 저장·단건 일반 등록 실행은 없앴다(#1503 8단계 — 새 공고는 받는 곳 한 곳)
+        for gone in ("verify_save_run_id", "publish_one", "verify-save:", "--verify-write", "--publish-one"):
+            self.assertNotIn(gone, wf)
         slot_job = wf.split("\n  slot:\n", 1)[1].split("\n  crawl:\n", 1)[0]
         self.assertIn('scripts/ci/crawl-slot.sh gate "$OFFSET" "$LIMIT"', slot_job)
         # 조회 실패는 건너뜀(닫힌 방향) — 하루 20건 상한이 조회 성공 여부에 기대지 않는다
@@ -231,20 +230,19 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertEqual(re.findall(r"- cron: '([^']+)'", source), ["23 2 * * *", "23 8 * * *"])
         # #1071 A안: 수동 실행도 목록 위치(sample_offset 입력)를 받는다 — 비우면 예약 규칙(08:23은 10, 그 밖은 0)
         self.assertIn("SAMPLE_OFFSET: ${{ inputs.sample_offset || (github.event.schedule == '23 8 * * *' && '10' || '0') }}", source)
-        # #884 B안: VPS 수집 잡(crawl)에는 열쇠·ops-keys가 없고, 열쇠는 GitHub 서버 저장 잡(save·verify-save)의 저장 단계에만
+        # #884 B안: VPS 수집 잡(crawl)에는 열쇠·ops-keys가 없고, 열쇠는 GitHub 서버 저장 잡(save)의 저장 단계와 원본 보관 잡에만
         crawl, rest = source.split("\n  save:\n", 1)
-        sched, save = rest.split("\n  verify-save:\n", 1)
-        save = save.split("\n  archive:\n", 1)[0]  # 검증 저장 잡만(뒤의 원본 보관 잡은 아래에서 따로 본다)
+        sched = rest.split("\n  archive:\n", 1)[0]  # 저장 잡만(뒤의 원본 보관 잡은 아래에서 따로 본다)
+        self.assertEqual(re.findall(r"^  ([a-z-]+):$", source.split("\njobs:\n", 1)[1], re.M), ["slot", "crawl", "save", "archive"], "잡은 넷뿐 — 검증 저장 잡 없음")
         self.assertNotIn("secrets.", crawl)
         self.assertNotIn("environment: ops-keys", crawl)
         job_if = [l.strip() for l in source.splitlines() if l.startswith("    if:")]
-        slot_if = "github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.dry_run && inputs.verify_save_run_id == '')"
+        slot_if = "github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.dry_run)"
         self.assertEqual(job_if, [
             "if: " + slot_if,   # slot 잡(#1071: 오늘 자리 판정)
             "if: needs.slot.outputs.skip != 'true' && (" + slot_if + ")",   # crawl 잡: 자리가 이미 찼으면 건너뜀
             # Lee 2026-11-26 「웹 정상화 종료 전 신규 공개 금지 … 정기 DB 저장만 일시 중단」: 정기 저장 잡은 꺼 둔다(수집·원문 보관은 그대로).
             "if: false && github.event_name == 'schedule'",
-            "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.verify_save_run_id != ''",
             # Lee 2026-12-05 「수집 원본 보존」: 수집이 남긴 상세 원본을 GitHub 서버가 비공개 보관만(판정·등록·사이트 접속 없음) — 열쇠는 이 잡에만
             "if: needs.crawl.result == 'success' && needs.crawl.outputs.details != '' && github.ref == 'refs/heads/master'"])
         archive = source.split("\n  archive:\n", 1)[1]
@@ -269,14 +267,9 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertEqual(sum("secrets." in st for st in sched_steps), 1)
         self.assertEqual([st for st in sched_steps if "--save-details /tmp/v24/details.json --confirm-write" in st and "secrets.SUPABASE_SERVICE_ROLE_KEY" in st].__len__(), 1)
         self.assertIn("'^([1-9]|10)$'", source)
-        self.assertIn("    environment: ops-keys\n    runs-on: ubuntu-22.04\n", save)
-        steps = save.split("\n      - ")
-        self.assertEqual([st for st in steps if "secrets.SUPABASE_SERVICE_ROLE_KEY" in st and "--verify-write --confirm-write --verify-write-details" in st].__len__(), 1)
-        self.assertEqual(sum("secrets." in st for st in steps), 1)  # 열쇠는 저장 단계 하나에만
-        # #872 publish_one: 같은 저장 단계 안에서만 1건 일반 등록(새 잡·새 열쇠 없음)
-        self.assertEqual([st for st in steps if "--publish-one --confirm-write --verify-write-details" in st and "secrets.SUPABASE_SERVICE_ROLE_KEY" in st].__len__(), 1)
-        self.assertNotIn("playwright install", save)  # 사이트 접속 없음
-        self.assertIn('verify-artifact-run.sh "$RUN_ID" .github/workflows/crawl.yml workflow_dispatch', save)
+        # 저장 단계의 열쇠: DB 관리자 열쇠(기존 공고 고치기·원본 보관)와 받기 전용 열쇠(새 공고는 받는 곳으로)뿐 — AI 열쇠는 받는 곳에만 있다
+        save_step = [st for st in sched_steps if "secrets." in st][0]
+        self.assertEqual(sorted(set(re.findall(r"secrets\.([A-Z_]+)", save_step))), ["INTAKE_RECEIVE_KEY", "SUPABASE_SERVICE_ROLE_KEY"])
 
     def test_facebook_account_users_share_one_state_dir(self):
         # #881: 같은 Facebook 계정을 쓰는 실행이 모두 같은 계정 잠금·본 글 기록 폴더를 본다 — 수집기 기본값과 run_daily가 같은 곳,
@@ -387,14 +380,14 @@ class ScheduledCallerTests(unittest.TestCase):
         reqs = (ROOT / "crawler/requirements.txt").read_text(encoding="utf-8")
         runs_on = [l.split(":", 1)[1].strip() for l in full.splitlines() if l.strip().startswith("runs-on:")]
         # Lee 2026-11-17 #872: GitHub 서버는 vieclam24h가 403으로 막음 → 기존 VPS 실행기에서 소량 시험(Facebook과 폴더 분리)
-        self.assertEqual(runs_on, ["ubuntu-22.04", "[self-hosted, Linux, X64]", "ubuntu-22.04", "ubuntu-22.04", "ubuntu-22.04"])  # 자리 판정(slot, #1071, 열쇠 없음) · 수집 VPS · 정기 저장 · 검증 저장 · 원본 보관(2026-12-05)
+        self.assertEqual(runs_on, ["ubuntu-22.04", "[self-hosted, Linux, X64]", "ubuntu-22.04", "ubuntu-22.04"])  # 자리 판정(slot, #1071, 열쇠 없음) · 수집 VPS · 정기 저장 · 원본 보관(2026-12-05)
         self.assertIn("path: vieclam24h-run", source)
         self.assertIn("working-directory: vieclam24h-run", source)
         self.assertNotIn("/tmp/", source)
         self.assertNotIn("CRAWLER_STATE_DIR", source)
         self.assertIn("SUPABASE_SERVICE_ROLE_KEY: ''", source)
         versions = re.findall(r"python-version:\s*'(\d+)\.(\d+)'", full)
-        self.assertEqual(len(versions), 4)
+        self.assertEqual(len(versions), 3)  # 수집 VPS · 정기 저장 · 원본 보관
         self.assertEqual(len(set(versions)), 1)
         self.assertGreaterEqual(tuple(map(int, versions[0])), (3, 12))
         self.assertIn("playwright==1.44.0", reqs)  # 판을 올리면 24.04 지원 여부를 다시 확인하고 이 시험도 고친다

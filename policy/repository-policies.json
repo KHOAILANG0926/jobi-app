@@ -89,8 +89,7 @@
       "also_sections": [
         "위치 못 찾을 때 Google 지도",
         "공고 위치 확인 프로세스"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-LOC-FIRST",
@@ -105,12 +104,14 @@
       ],
       "code": [
         "crawler/ingest_gateway.py",
+        "src/lib/intakeEngine.ts",
         "api/_lib/auto-location-runtime.mjs",
         "scripts/ocr/read-address-ai.mjs",
         "src/lib/locationPrecheck.ts"
       ],
       "tests": [
         "crawler/test_ingest_gateway.py",
+        "src/lib/intakeEngine.test.ts",
         "crawler/test_*",
         "scripts/ocr/read-address-ai.test.mjs",
         "src/lib/locationPrecheck.test.ts"
@@ -125,8 +126,7 @@
         "보류함",
         "precheck",
         "위치 확인 첫"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-LOC-REUSE",
@@ -167,6 +167,8 @@
       ],
       "code": [
         "crawler/ingest_gateway.py",
+        "src/lib/intakeEngine.ts",
+        "api/_lib/intake-store.ts",
         "crawler/crawl_topcv.py",
         "src/lib/addressReader.ts",
         "scripts/ops/company-code-assign.mjs",
@@ -177,7 +179,9 @@
         "api/auto-location-runtime.test.ts",
         "supabase/tests/branch_job_identity.pglite.test.mjs",
         "crawler/test_ingest_gateway.py",
-        "crawler/test_*"
+        "crawler/test_*",
+        "src/lib/intakeEngine.test.ts",
+        "api/_intake-store.test.ts"
       ],
       "guarded": [],
       "status": "정상",
@@ -204,14 +208,14 @@
         "src/lib/companyReader.ts",
         "src/lib/addressReader.ts",
         "src/lib/locationPrecheck.ts",
-        "crawler/ingest_gateway.py",
+        "src/lib/intakeEngine.ts",
         "crawler/sites_extract.py",
         "crawler/marketplace_parse.py"
       ],
       "tests": [
         "src/lib/companyReader.test.ts",
         "src/lib/addressReader.test.ts",
-        "crawler/test_ingest_gateway.py",
+        "src/lib/intakeEngine.test.ts",
         "crawler/test_*",
         "src/lib/locationPrecheck.test.ts",
         "crawler/test_sites_extract.py",
@@ -252,8 +256,7 @@
         "소개소",
         "도급",
         "agency"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-HOLD-LIFECYCLE",
@@ -285,8 +288,7 @@
         "rejected",
         "unfound",
         "retry_held"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-CONTACT",
@@ -336,8 +338,7 @@
         "extract_phones",
         "8자리",
         "사이트 대표번호"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-CONTACT-HOLD",
@@ -464,7 +465,7 @@
       ],
       "tests": [
         "supabase/tests/local_jobs_reprivate_columns.local.sql",
-        "scripts/check-pr-ready.test.mjs"
+        "scripts/check-repository-policy.test.mjs"
       ],
       "guarded": [],
       "status": "정상",
@@ -485,14 +486,14 @@
         "src/lib/businessType.ts",
         "scripts/ocr/occupation-fill.mjs",
         "scripts/ocr/read-occupation-ai.mjs",
-        "crawler/ingest_gateway.py"
+        "src/lib/intakeEngine.ts"
       ],
       "tests": [
         "supabase/tests/occupation_publication.pglite.test.mjs",
         "src/lib/businessType.test.ts",
         "scripts/ocr/read-occupation-ai.test.mjs",
         "scripts/ocr/occupation-fill.test.mjs",
-        "crawler/test_ingest_gateway.py"
+        "src/lib/intakeEngine.test.ts"
       ],
       "guarded": [
         "src/lib/businessType.ts"
@@ -502,8 +503,7 @@
       "keywords": [
         "직업분류",
         "occupation"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-PUBLISH-GATE",
@@ -561,8 +561,7 @@
         "직무별",
         "교대별 급여",
         "급구"
-      ],
-      "confirm": true
+      ]
     },
     {
       "id": "P-FRAME",
@@ -743,25 +742,6 @@
       ]
     },
     {
-      "id": "P-PHOTO-VERIFY",
-      "title": "사진 처리 완료 판정 — 등록·CI 성공과 별개, 운영 상세 PC·모바일 실제 로딩 확인",
-      "doc": "CLAUDE.md",
-      "section": "사진 처리 완료 판정",
-      "decisions": [
-        "Lee 2026-11-05"
-      ],
-      "code": [
-        "scripts/ops/photo-process-verify.mjs"
-      ],
-      "tests": [
-        "scripts/check-pr-ready.test.mjs"
-      ],
-      "guarded": [],
-      "status": "부분",
-      "issue": 701,
-      "gap": "완료 주장 경로(ingest-sql·공고 JSON PR)에만 연결 — 모든 DB·API 등록 경로에 자동 이미지 저장·동기 차단은 없음(CLAUDE.md도 확대 보고 금지로 명시)"
-    },
-    {
       "id": "P-APP-DESIGN",
       "title": "앱 화면 변경은 대표의 Preview 확인·현재 커밋 Approve, 구조·정보·레이아웃 오류 자동 검사",
       "doc": "CLAUDE.md",
@@ -876,7 +856,7 @@
         "scripts/check-repository-policy.mjs"
       ],
       "tests": [
-        "scripts/check-pr-ready.test.mjs"
+        "scripts/check-repository-policy.test.mjs"
       ],
       "guarded": [],
       "status": "정상",
@@ -898,7 +878,7 @@
       ],
       "tests": [
         "scripts/ci/policy-registry.test.mjs",
-        "scripts/check-pr-ready.test.mjs"
+        "scripts/check-repository-policy.test.mjs"
       ],
       "guarded": [
         {
@@ -929,7 +909,7 @@
         "scripts/decision-approval-gate.mjs"
       ],
       "tests": [
-        "scripts/check-pr-ready.test.mjs",
+        "scripts/check-repository-policy.test.mjs",
         "scripts/decision-approval-gate.test.mjs"
       ],
       "guarded": [],
@@ -945,11 +925,9 @@
         "Lee 2026-11-23"
       ],
       "code": [
-        "scripts/check-pr-ready.mjs",
         "scripts/decision-approval-gate.mjs"
       ],
       "tests": [
-        "scripts/check-pr-ready.test.mjs",
         "scripts/decision-approval-gate.test.mjs"
       ],
       "guarded": [],
@@ -974,15 +952,13 @@
         ".claude/hooks/stop-gate.mjs",
         ".claude/settings.json",
         ".github/workflows/bot-pr-automerge.yml",
-        "scripts/ci/claude-publish.mjs",
-        "scripts/check-pr-ready.mjs"
+        "scripts/ci/claude-publish.mjs"
       ],
       "tests": [
         "scripts/ci/automerge-recovery.test.mjs",
         "scripts/ci/work-group.test.mjs",
         "scripts/ci/ask-permission.test.mjs",
-        "scripts/ci/claude-publish.test.mjs",
-        "scripts/check-pr-ready.test.mjs"
+        "scripts/ci/claude-publish.test.mjs"
       ],
       "guarded": [],
       "status": "정상",
@@ -1081,12 +1057,10 @@
         "Lee 2026-12-03"
       ],
       "code": [
-        "scripts/check-pr-ready.mjs",
         "scripts/ci/policy-registry.mjs",
         "scripts/decision-approval-gate.mjs"
       ],
       "tests": [
-        "scripts/check-pr-ready.test.mjs",
         "scripts/ci/policy-registry.test.mjs",
         "scripts/decision-approval-gate.test.mjs"
       ],
@@ -1101,20 +1075,6 @@
         "예외 등록부"
       ]
     }
-  ],
-  "exempt_sections": [
-    "승인된 데모 운영 반영",
-    "대화 중 파일 생성 금지",
-    "진행 알림·화면 변경 프로세스",
-    "수평 전개 점검",
-    "규칙 우선순위·완료 조건·검증 반복 제한",
-    "우선 원칙",
-    "보고 형식",
-    "작업 기록",
-    "필수 작업 상태 규칙",
-    "작업 등급",
-    "여러 작업 환경",
-    "작업 브랜치·데모·Git 종료 게이트"
   ],
   "unindexed_decisions": {
     "0004": "제안 상태 — 대표 확정 전이라 확정 정책으로 색인하지 않음(확정되면 정책 한 줄을 같은 PR에서 추가)",

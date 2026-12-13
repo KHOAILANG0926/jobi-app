@@ -3,7 +3,7 @@ name: 운영 - 지정 SQL 실행 (병합 즉시 자동 + 수동)
 # scripts/ops/jobs/<name>.sql 만 실행한다. 규칙 트리거 우회 없음.
 # Lee 2026-11-09 "좁히기": 허용 문장 = 정식 입구로 기존 공고 고치기 1줄(job_id+update_fields) + 조회.
 # 글자 검사만 믿지 않는다 — scripts/ops/run-sql-plan.mjs가 입구 호출 뒤(없으면 처음부터) 읽기 전용을 걸어 DB가 쓰기를 거부한다.
-# 새 공고 등록은 ops-insert-job(입구)으로만. 운영 DB 구조 변경은 migrations-apply 경로로만.
+# 새 공고 등록은 받는 곳(api/intake)으로만. 운영 DB 구조 변경은 migrations-apply 경로로만.
 # Lee 2026-12-10 승인 구조 개선: master에 새로 들어오거나 바뀐 SQL 파일은 병합 즉시 자동 실행한다(사람이 다시 실행 버튼을 누르지 않음).
 # - 읽기 전용 조회: 대표 개입 없이 병합(일반 PR)·실행.
 # - 고치기(입구 호출): approval-gate가 승인 범위(대상 행·칸·값·실행 SQL)를 보이고 대표 Approve 1회를 받아야 병합된다.

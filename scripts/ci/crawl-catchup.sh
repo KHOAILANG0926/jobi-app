@@ -5,7 +5,7 @@
 #  - 예약 시각 + 유예(기본 120분)가 지났는데 오늘 그 자리가 비어 있을 때만, 그 자리의 목록 위치로 crawl.yml을 1회 부른다(한 번에 최대 1자리).
 #  - 오늘 자리가 이미 찼으면(예약이 늦게라도 돌았거나, 진행·대기 중이거나, 앞선 보충이 돌았거나) 부르지 않는다 → 정기+보충 합쳐 하루 20건(2자리×10건) 상한.
 #  - 보충이 부른 실행도, 그 뒤 늦게 도는 예약 실행도 crawl.yml의 slot 단계가 같은 판정으로 겹치면 건너뛴다(중복 수집 없음).
-# 부르는 값은 dry_run=true·keep_for_save=true 고정 — 수집·원문 보관만, DB 저장 잡(save·verify-save)은 돌지 않는다(정기 DB 저장 중단 유지).
+# 부르는 값은 dry_run=true·keep_for_save=true 고정 — 수집·원문 보관만, DB 저장 잡(save)은 돌지 않는다(정기 DB 저장 중단 유지).
 # 조회·호출 실패는 부르지 않고 이유만 남기며 항상 exit 0(운영 검사 결과를 바꾸지 않음 — 실패하면 S6 잠금 이슈가 생기므로).
 # 필요한 환경: GH_TOKEN, REPO, GITHUB_STEP_SUMMARY (선택: NOW_UTC, CATCHUP_GRACE_MIN)
 set -uo pipefail

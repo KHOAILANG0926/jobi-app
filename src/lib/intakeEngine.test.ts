@@ -1,4 +1,4 @@
-// 처리 엔진 판정 흐름 시험 — 크롤러 입구(crawler/test_ingest_gateway.py)의 require_location·_ingest_new 사례와 같은 결과를 내야 한다.
+// 처리 엔진 판정 흐름 시험 — 예전 크롤러 입구(파이썬, #1503 8단계에서 삭제)의 새 공고 판정 사례를 그대로 옮긴 것이다.
 // 부품(AI 판독·위치 확인)은 가짜로 넣고, 순서·사유·지점 나누기·동시 실행만 본다.
 import { IntakeEngine, saveBranches, withOverloadRetry, type IntakeDeps, type IntakeJob } from './intakeEngine.ts'
 

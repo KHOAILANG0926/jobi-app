@@ -13,7 +13,6 @@
 //         (새 브랜치·PR 만들기 — 지시 작업. 금지 경로는 거절. 직업분류 주간 보강은 Lee 2026-11-15 결정으로 중단)
 //       --protected: S1 보호 변경 초안. 오직 `pr --protected --draft`에서만 — 바뀐 파일이 전부 PROTECTED_PUBLISH_ALLOW(아래 8개) 안일 때만 통과하고,
 //         하나라도 밖이면 게시 전체를 거절한다. codex·issue·review 모드는 --protected를 줘도 거절(보호 경로 게시 우회 금지). 병합은 승인 판정(approval-gate)이 한다.
-import { BOT_PROOF_LABEL } from '../check-pr-ready.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -25,7 +24,7 @@ import { REPLY_MARKER, FALLBACK_MARKER } from '../codex-review-gate.mjs'
 export const ISSUE_MARKER = '<!-- claude-issue-reply -->'
 export const LIMITS = { text: 6000, issueTitle: 120, issueBody: 6000, issues: 3, patchBytes: 400_000, imagePatchBytes: 24_000_000, patchFiles: 60, message: 200 }
 // claude[bot]의 실제 계정 번호 209825114(댓글 작성자 id로 확인). 액션 기본값 41898282는 github-actions[bot] 번호라, 그 메일로 만든 커밋은
-// GitHub이 github-actions[bot] 커밋으로 연결해 check-pr-ready의 봇 커밋 판정(claude[bot])이 늘 실패했다(독립 검토 3차 지적 8).
+// GitHub이 github-actions[bot] 커밋으로 연결해 claude[bot] 커밋으로 인식되지 않았다(독립 검토 3차 지적 8).
 export const BOT = { name: 'claude[bot]', email: '209825114+claude[bot]@users.noreply.github.com' }
 
 // Claude가 고치면 안 되는 곳: 검사·보호 장치(GATE_CODE — Lee 승인 대상과 같은 목록), Claude·도구 설정, git 동작을 바꾸는 파일.
@@ -108,12 +107,11 @@ export function cleanDraft(mode, t) {
   return [first, stripComments(rest.join('\n'))].filter((x, i) => i === 0 || x).join('\n')
 }
 
-// 표시 위조 검사 하나(11회 지적 2 — 표시 이름 목록 대신): Claude 초안에는 HTML 주석 '<!--'(답·검토·승인 요청 등 모든 표시)과
-// 봇 검증 줄 이름(PR 설명 표의 '봇 수정 뒤 …' — check-pr-ready가 증거로 읽음)을 쓸 수 없다. 답 글의 첫 줄 표시는 checkText가 따로 정한다.
+// 표시 위조 검사 하나(11회 지적 2 — 표시 이름 목록 대신): Claude 초안에는 HTML 주석 '<!--'(답·검토·승인 요청 등 모든 표시)을 쓸 수 없다.
+// 답 글의 첫 줄 표시는 checkText가 따로 정한다.
 export function markerFinding(t) {
   const s = String(t ?? '')
   if (/<!--/.test(s)) return '표시 위조 방지: HTML 주석(<!--)을 쓸 수 없음'
-  if (s.includes(BOT_PROOF_LABEL)) return '표시 위조 방지: 봇 검증 줄 이름을 쓸 수 없음'
   return ''
 }
 
@@ -364,10 +362,6 @@ export async function main(argv) {
     }
     if (out.commit) {
       pushed = commitAndPush(a, token, meta.message)
-      const pr = await gh(token, 'GET', `repos/${a.repo}/pulls/${a.number}`)
-      const here = dirname(fileURLToPath(import.meta.url))
-      const { withBotProof } = await import(join(here, '../ops/pr-bot-proof.mjs'))
-      await gh(token, 'PATCH', `repos/${a.repo}/pulls/${a.number}`, { body: withBotProof(pr.body ?? '', pushed, '[직접 확인] 통과(열쇠 없는 상자 tsc·시험·빌드)') })
     }
     await gh(token, 'POST', `repos/${a.repo}/issues/${a.number}/comments`, { body: out.body })
     for (const it of issues) {

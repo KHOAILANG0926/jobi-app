@@ -33,7 +33,6 @@ from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 import intake_send  # 받는 곳으로 전환한 수집원의 새 공고 넘기기(#1503 7단계)
 import ingest_gateway
-from ingest_gateway import ingest_job
 from supabase import create_client
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -145,7 +144,7 @@ OFFICE_JOB_PATTERNS = re.compile(
 )
 
 # 주소는 수집기가 읽지 않는다 — Lee 2026-11-07 "주소 읽기를 한 곳으로"(급여와 같은 방식). 원문 주소는 등록 전 위치 확인 서버가
-# src/lib/addressReader.ts 한 곳에서 읽고, 그 결과(위치 글자)를 공고 위치로 저장한다(ingest_gateway.require_location).
+# src/lib/addressReader.ts 한 곳에서 읽고, 그 결과(위치 글자)를 공고 위치로 저장한다(받는 곳 api/intake).
 # 옛 extract_district 규칙과 시험 사례(#5157·#5599 등)는 그쪽으로 옮겼다.
 
 
@@ -271,21 +270,8 @@ def extract_title(text: str, company: str = "") -> str:
     return f"{company} tuyển dụng" if company else "Tuyển dụng"
 
 
-# 회사 이름은 수집기가 직접 읽지 않는다 — Lee 2026-11-07 "회사 이름 규정"(주소·급여와 같은 방식). 원문 회사 이름은
-# src/lib/companyReader.ts 한 곳에서 읽는다(위치 확인 서버의 읽기 기능, 지도 조회 없음). 옛 extract_company 규칙과 시험 사례는 그쪽으로 옮겼다.
-# 서버를 못 물으면 틀린 값으로 진행하지 않고 멈춘다(company_read_unavailable).
-# DB 열쇠 없는 미리 보기(Lee 2026-11-17 #881 "DB 열쇠 없이 가능한 Facebook 접속·수집·파싱만 시험"): 회사 이름 읽기 서버는 DB 열쇠로만
-# 접속되므로 그 경우에만 읽기를 건너뛰고 빈칸(미검증)으로 둔다. 저장·정상 실행은 열쇠가 있어 예전 그대로 읽고, 못 읽으면 멈춘다.
-COMPANY_READ_SKIPPED = False
-
-
-def read_company(text: str) -> str:
-    if COMPANY_READ_SKIPPED:
-        return ""
-    got = ingest_gateway.READ_LOCATION(text, "") or {}
-    if "company" not in got:
-        raise RuntimeError(f"company_read_unavailable: {got.get('reason') or 'no_response'}")
-    return str(got.get("company") or "").strip()
+# 회사 이름은 수집기가 읽지 않는다 — 받는 곳(api/intake)이 원문 전체를 AI로 읽는다(결정 0010, intakeEngine `_company_from_text`).
+# 예전에는 넘기기 전에 위치 확인 서버의 규칙 판독을 한 번 더 불렀지만 받는 곳이 그 값을 쓰지 않아 지웠다(#1503 8-2).
 
 
 def extract_deadline(text: str) -> str | None:
@@ -1245,7 +1231,7 @@ def parse_post(post: dict) -> dict:
     # 원문 주소는 여기서 읽지 않는다(Lee 2026-11-07): 위치 확인 서버가 원문(source_text)에서 읽어 "주소, 지역"으로 돌려준다.
     region = location if location and _place_key(location) in _place_key(text) else ""
 
-    company = read_company(text)
+    company = ""
     title = extract_title(text, company)
     category = classify(title, company, text)
     subcategory = classify_subcategory(category, title, company, text)
@@ -1273,7 +1259,7 @@ def parse_post(post: dict) -> dict:
         "images": images if images else None,
         "is_local_priority": is_local_priority(text),
     }
-    # 공식 직업코드(R8)는 등록 입구가 AI로 읽어 채운다(ingest_gateway.ai_occupation, Lee 2026-12-09) — 수집기가 키워드로 정하지 않는다
+    # 공식 직업코드(R8)는 받는 곳(api/intake)이 AI로 읽어 채운다(Lee 2026-12-09) — 수집기가 키워드로 정하지 않는다
     return job
 
 
@@ -1509,12 +1495,12 @@ def retry_held_cli() -> int:
 
 
 def save_to_supabase(jobs: list[dict]) -> list[dict]:
-    """저장한 행(id,title)을 돌려준다."""
+    """새 공고를 받는 곳으로 넘긴다. 이 수집기가 직접 저장한 행은 없으므로 빈 목록을 돌려준다(등록 번호는 받는 곳 기록에)."""
     if not supabase:
         print("  ⚠️  Supabase 없음")
         return []
 
-    # 기존 DB 중복을 필수 정보(연락처 포함) 검사보다 먼저 본다(Lee 2026-12-05 — 등록 입구 known_job과 같은 순서). 기존 공고 조회는 실행당 1번.
+    # 기존 DB 중복을 필수 정보(연락처 포함) 검사보다 먼저 본다(Lee 2026-12-05). 기존 공고 조회는 실행당 1번.
     existing_rows = fetch_existing_facebook_rows()
     print(f"  📋 기존 facebook 공고: {len(existing_rows)}개")
 
@@ -1537,44 +1523,25 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
         else:
             new_jobs.append(job)
 
-
-
-    # 새 공고가 없어도 보류 공고는 다시 확인한다(Codex #619). 선택 저장은 미리 막아 둠(save_selected_from_dryrun).
+    # 새 공고가 없어도 판단 보류 공고는 다시 판정한다(Codex #619). 선택 저장은 미리 막아 둠(save_selected_from_dryrun).
     ingest_gateway.retry_held_once(supabase)
-    saved: list[dict] = []
-    # 등록은 DB 입구 하나만(Lee 2026-10-29): 한 건씩 입구로 보내고, 규칙에 걸린 공고만 건너뛴다.
+    # 새 공고는 한 건씩 받는 곳(api/intake)으로만 넘긴다 — 판정·보류·등록·공개는 받는 곳이 한다(#1503, 옛 입구 저장 없음).
+    # 받는 곳은 수집원 이름이 있어야 받는다. 회사 이름을 원문에서 읽으라는 표시도 함께 넘긴다. 닿지 못한 글은 쌓아 두고 다음 실행에 다시 보낸다.
     handed: dict[str, int] = {}
-    if new_jobs and intake_send.enabled(FACEBOOK_SOURCE):
+    can_send = intake_send.enabled(FACEBOOK_SOURCE)
+    if new_jobs and can_send:
         print(f"  📨 받는 곳 다시 보내기: {intake_send.resend()}")  # 지난 실행에서 못 보낸 글 먼저
     for job in new_jobs:
         payload = to_db_payload(job)
-        if intake_send.enabled(FACEBOOK_SOURCE):
-            # 받는 곳으로 전환했으면(#1503 7단계) 새 공고는 받는 곳이 판정·보류·등록·공개까지 한다 — 옛 입구로는 보내지 않는다(한쪽만).
-            # 받는 곳은 수집원 이름이 있어야 받는다. 회사 이름을 원문에서 읽으라는 표시도 함께 넘긴다. 못 보낸 글은 쌓아 두고 다음 실행에 다시 보낸다.
-            out = intake_send.send({**payload, "source": FACEBOOK_SOURCE, **({"_company_from_text": True} if job.get("_company_from_text") else {})})
-            handed[out["kind"]] = handed.get(out["kind"], 0) + 1
-            if out["kind"] == intake_send.RETRYABLE:  # 닿지 못한 글은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
-                JOB_ERRORS.add(payload.get("title", ""), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
-            else:
-                JOB_ERRORS.ok()
+        if not can_send:  # 받기 전용 열쇠가 없는 실행은 저장하지 않고 '본 글'로도 기록하지 않는다(다음 실행에서 다시 읽음)
+            JOB_ERRORS.add(payload.get("title", ""), intake_send.NotDelivered("받기 전용 열쇠 없음 — 새 공고는 받는 곳만 처리"), key=job.get("fb_post_key"))
             continue
-        try:
-            job_id = ingest_job(supabase, payload)
-        except Exception as one:  # noqa: BLE001
-            code = rule_code(one)
-            if not code:
-                # 규칙 거부가 아닌 오류는 이 공고만 실패로 남기고 계속(연속 3건이면 멈춤, #872 ②)
-                JOB_ERRORS.add(payload.get("title", ""), one, key=job.get("fb_post_key"))
-                continue
+        out = intake_send.send({**payload, "source": FACEBOOK_SOURCE, **({"_company_from_text": True} if job.get("_company_from_text") else {})})
+        handed[out["kind"]] = handed.get(out["kind"], 0) + 1
+        if out["kind"] == intake_send.RETRYABLE:  # 닿지 못한 글은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
+            JOB_ERRORS.add(payload.get("title", ""), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
+        else:
             JOB_ERRORS.ok()
-            # 거부 이유(예: location_precheck_failed: approximate_only / precheck_unavailable)를 기록에 남긴다(Lee 2026-11-07).
-            detail = str(one).split(code, 1)[-1].strip(" :")[:80]
-            print(f"    🚧 규칙 거부({code}): {payload.get('title', '')[:60]!r} — 이유: {detail or '없음'}")
-            REJECTIONS.add(code, f"{payload.get('title', '')[:50]} | 이유: {detail or '없음'}")
-            continue
-        JOB_ERRORS.ok()
-        saved.append({"id": job_id, "title": payload.get("title")})
-    print(f"  ✅ 저장: {len(saved)}/{len(new_jobs)}개")
     if handed:
         print(f"  📨 받는 곳으로 넘김: {handed}")
     REJECTIONS.report()
@@ -1582,7 +1549,7 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
 
     if not new_jobs:
         print("  ℹ️  새 공고 없음 — 기존 데이터 유지")
-    return saved
+    return []
 
 
 def review_candidates(group_stats: list[dict]) -> list[dict]:
@@ -1598,7 +1565,6 @@ def review_candidates(group_stats: list[dict]) -> list[dict]:
                 "fb_post_key": key, "fb_full_text_confirmed": True,
                 "decision": "review", "hold_reasons": reasons,
                 "source_url": facebook_source_url(key), "group": stats.get("group"),
-                "judged_without_company_read": bool(COMPANY_READ_SKIPPED),
                 "next_step": "선택 저장(save)에서 이 게시물 키를 고르면 보류함(review, 비공개)에 보관한다 — 공개·등록은 DB 입구의 기존 판정이 정한다",
             })
     return out
@@ -1710,10 +1676,6 @@ def parse_args(argv=None):
 
 async def main(argv=None) -> int:
     args = parse_args(argv)
-    global COMPANY_READ_SKIPPED
-    COMPANY_READ_SKIPPED = bool(args.dry_run and not SUPABASE_KEY)
-    if COMPANY_READ_SKIPPED:
-        print("  ℹ️ DB 열쇠 없는 미리 보기 — 회사 이름 읽기(위치 확인 서버)는 건너뜀: 미검증")
     if args.retry_held:
         return retry_held_cli()
     if args.save_from:
