@@ -30,7 +30,6 @@ HOLD_NO_SOURCE_ID = "no_source_id"
 
 MUABAN_BASE = "https://muaban.net"
 CHOTOT_BASE = "https://www.vieclamtot.com"
-_DETAIL_LINK = re.compile(r'href="(/[a-z0-9\-/]*viec-lam[a-z0-9\-/]*-id\d+)"', re.I)
 
 
 # ---------- 읽기(파싱) ----------
@@ -61,28 +60,6 @@ def _find_objects(o, match, out: list, depth: int = 0) -> None:
 
 def _is_muaban_ad(o: dict) -> bool:
     return "id" in o and ("title" in o or "subject" in o) and any(k in o for k in ("price", "address", "location", "url"))
-
-
-def parse_muaban_list(html: str) -> list[dict]:
-    """목록 화면 → 공고 객체들(id 중복 제거, 나온 순서). __NEXT_DATA__에 공고가 없으면 상세 링크만으로 id·url을 돌려준다."""
-    ads: list[dict] = []
-    nd = next_data(html)
-    if nd:
-        _find_objects(nd, _is_muaban_ad, ads)
-    seen: set[str] = set()
-    out: list[dict] = []
-    for a in ads:
-        ad_id = str(a.get("id"))
-        if ad_id not in seen:
-            seen.add(ad_id)
-            out.append(a)
-    if not out:
-        for m in _DETAIL_LINK.finditer(html or ""):
-            ad_id = re.search(r"-id(\d+)$", m.group(1)).group(1)
-            if ad_id not in seen:
-                seen.add(ad_id)
-                out.append({"id": ad_id, "url": m.group(1)})
-    return out
 
 
 def parse_muaban_detail(html: str, ad_id: str) -> dict | None:

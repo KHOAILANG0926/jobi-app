@@ -11,12 +11,6 @@ from job_posting_policy import evaluate_job_posting_policy, has_excluded_money_r
 from job_criteria import EMAIL_RE, has_email_contact, has_enough_contact
 
 
-# Pure mirror of crawl_category()'s in-browser line-parsing JS in
-# crawl_topcv.py — kept here ONLY so that logic can be unit tested without a
-# real browser (the actual crawl always runs the JS version in-page, this
-# never executes during a real crawl). If either side changes, update both —
-# they must stay behaviorally identical.
-TITLE_BADGE_LINES = {'Không cần CV', 'HOT', 'Tin ưu tiên'}
 # 전체 지역 목록 — src/data/jobRegions.ts의 REGION_MACRO_TABS province label과
 # 동기화. 예전엔 8개 대도시만 있어서 그 외 지역(예: Hưng Yên)은 매칭에 실패해
 # normalize_location()의 fallback("Hồ Chí Minh")으로 잘못 대체되는 버그가 있었음
@@ -24,73 +18,6 @@ TITLE_BADGE_LINES = {'Không cần CV', 'HOT', 'Tin ưu tiên'}
 # JS 버전(crawl_category() 내부)도 함께 갱신할 것.
 # 값은 policy/province-names.json 한 곳(화면 administrativeArea.ts와 공유, #1380 C·#1388) — crawler/province_names.py가 읽는다.
 from province_names import LISTING_CITY_KEYWORDS, PROVINCE_COORDS, PROVINCE_ALIAS_PATTERNS
-
-
-def parse_listing_card_lines(lines: list[str]) -> dict[str, str | None]:
-    """title/company/location extraction from one job card's text lines —
-    see crawl_category() in crawl_topcv.py for the real (JS) version this
-    mirrors."""
-    if not lines:
-        return {"title": None, "company": None, "location": None}
-    title = next((l for l in lines if l not in TITLE_BADGE_LINES), lines[0])
-    # Length sanity check runs on the resolved title, not lines[0] — a short
-    # badge as lines[0] (e.g. "HOT", 3 chars) must not disqualify an
-    # otherwise-valid card whose real title is further down.
-    if len(title) < 5:
-        return {"title": None, "company": None, "location": None}
-    company = next(
-        (l for l in lines if len(l) > 2 and l != title and l not in TITLE_BADGE_LINES),
-        "",
-    )
-    location = next(
-        (l for l in lines if l != title and any(c in l for c in LISTING_CITY_KEYWORDS)),
-        "",
-    )
-    return {"title": title, "company": company, "location": location}
-
-
-def pick_detail_company_name(candidates: list[str]) -> str:
-    """Pure mirror of fetch_job_detail()'s in-page company-name selection in
-    crawl_topcv.py — kept here ONLY so that logic can be unit tested without a
-    real browser (the actual crawl always runs the JS version in-page, this
-    never executes during a real crawl). If either side changes, update both.
-
-    candidates: text of every "-ntd..." anchor on the detail page, in DOM
-    order. The first such anchor (near the job title) is server-truncated by
-    the source site itself (confirmed live on a real posting: "Công Ty Cổ
-    Phần Dịch ..."), while a later one in the company-info block near the
-    bottom of the page carries the full name — picking the first candidate
-    blindly (the original bug) truncates the company name on almost every
-    real listing. Prefers the first candidate that isn't ellipsis-truncated;
-    falls back to the first candidate if every one is."""
-    cleaned = [c for c in candidates if c and c != "Xem trang công ty"]
-    for c in cleaned:
-        if not c.endswith("..."):
-            return c
-    return cleaned[0] if cleaned else ""
-
-
-def strip_salary_badge_label(raw: object) -> str:
-    """Pure mirror of fetch_job_detail()'s salary-badge extraction — the
-    badge row's first child concatenates the "Mức lương" label directly onto
-    the value with no separator (e.g. "Mức lương7.5 - 9 triệu", confirmed
-    live) — strips the label. See pick_detail_company_name()'s docstring for
-    why this Python copy exists."""
-    text = normalize_whitespace(raw)
-    return re.sub(r"^Mức lương", "", text).strip()
-
-
-def find_education_badge(badge_texts: list[str]) -> str:
-    """Pure mirror of fetch_job_detail()'s "Trình độ" (education) badge
-    extraction — that badge lives ONLY in the title-badge row, never in the
-    'Thông tin chung' table (confirmed live), and not every posting has one
-    at all (no education requirement stated -> genuinely absent from the
-    source, not a parser miss). See pick_detail_company_name()'s docstring
-    for why this Python copy exists."""
-    badge = next((t for t in badge_texts if t.startswith("Trình độ")), None)
-    if badge is None:
-        return ""
-    return re.sub(r"^Trình độ", "", badge).strip()
 
 
 _DAY_TERM_RE = r"(?:Thứ\s*(?:Hai|Ba|Tư|Năm|Sáu|Bảy|[2-7])|Chủ\s*[Nn]hật)"
@@ -126,14 +53,6 @@ def _is_break_time_prefix(text: str, match_start: int) -> bool:
     window = text[max(0, match_start - 40):match_start]
     return bool(_BREAK_TIME_PREFIX_RE.search(window))
 
-# 근무일(work_days) — 요일(범위) 언급 + "nghỉ ngày/nghỉ chiều/..." 같은 휴무
-# 언급을 찾는다. hours와 별개 필드이므로 시간 부분은 여기서 다시 캡처하지
-# 않는다(같은 문장에 요일+시간이 같이 있어도 work_days는 요일 부분만).
-_WORK_DAYS_RE = re.compile(
-    rf"(?:nghỉ\s+(?:ngày|chiều|sáng|trưa)\s*)?{_DAY_TERM_RE}(?:\s*(?:đến|-|–)\s*{_DAY_TERM_RE})?",
-    re.IGNORECASE,
-)
-
 
 def _dedupe_join(items: list[str], sep: str = ", ") -> str:
     seen: set[str] = set()
@@ -150,8 +69,8 @@ def _dedupe_join(items: list[str], sep: str = ", ") -> str:
 
 def extract_work_hours_free_text(desc_text: object) -> str:
     """Pure mirror of fetch_job_detail()'s in-page "근무시간"(work hours)
-    free-text extraction — see pick_detail_company_name()'s docstring for why
-    this Python copy exists.
+    free-text extraction — kept as a pure Python copy so the logic can be unit
+    tested without a real browser (the real crawl runs the JS version in-page).
 
     Real postings often split morning/afternoon shifts into 2+ time ranges
     in one sentence (e.g. "Sáng: 7h - 11h, Chiều: 12h - 16h", confirmed live
@@ -171,26 +90,6 @@ def extract_work_hours_free_text(desc_text: object) -> str:
     if matches:
         return _dedupe_join(matches)
     label_match = _WORK_HOURS_LABEL_RE.search(text)
-    if label_match:
-        return (label_match.group(1) or label_match.group(0)).strip()
-    return ""
-
-
-def extract_work_days_free_text(desc_text: object) -> str:
-    """근무일/휴무 정보 자유 텍스트 추출 — extract_work_hours_free_text()와
-    같은 이유(pick_detail_company_name() 참고)로 JS 버전의 순수 Python
-    거울이다. 2026-09-05 사용자 지시로 신설(vieclam24h-blind-10 독립검증
-    표본 4/8/9에서 work_days=null 발견 — 예전 정규식은 숫자 요일("thứ 2")
-    과 "ngày làm việc"/"từ thứ N đến..." 형태만 인식해, 실제로 훨씬 흔한
-    단어 요일("Thứ Hai/Ba/Tư/Năm/Sáu/Bảy", "Chủ nhật")과 "Nghỉ chiều Thứ 7
-    & Chủ nhật" 같은 자유 문장을 전부 놓쳤다). 적혀 있지 않은 정보(휴무일
-    개수, 주당 근무일 수, 교대조 의미)는 추측하지 않고, 실제 언급된 요일/
-    휴무 문구만 원문 그대로(중복 제거, 원문 등장 순서 유지) 모은다."""
-    text = str(desc_text or "")
-    matches = [m.group(0).strip() for m in _WORK_DAYS_RE.finditer(text)]
-    if matches:
-        return _dedupe_join(matches)
-    label_match = re.search(r"(?:ngày làm việc)\s*[:：]?\s*([^\n]{3,60})", text, re.IGNORECASE)
     if label_match:
         return (label_match.group(1) or label_match.group(0)).strip()
     return ""

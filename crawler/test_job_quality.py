@@ -15,7 +15,6 @@ from job_quality import (
     compute_job_updates,
     detect_explicit_urgent_hiring,
     extract_salary_from_text,
-    extract_work_days_free_text,
     extract_work_hours_free_text,
     gate_auto_publish,
     guess_all_provinces_from_text,
@@ -26,11 +25,7 @@ from job_quality import (
     looks_like_location,
     normalize_location,
     normalize_salary,
-    parse_listing_card_lines,
-    find_education_badge,
-    pick_detail_company_name,
     split_work_locations,
-    strip_salary_badge_label,
     validate_job_payload,
 )
 
@@ -710,70 +705,6 @@ def test_compute_job_updates() -> None:
     )
 
 
-def test_parse_listing_card_lines() -> None:
-    # Regression fixture for local_jobs id 4094: a "Không cần CV" badge line
-    # rendered before the real title on this card, so title/company used to
-    # swap. This is the exact real card text, reconstructed live from the
-    # actual vieclam24h listing (see title-badge investigation).
-    badge_first = [
-        'Không cần CV',
-        'Giám Sát Kỹ Thuật Hiện Trường (Cấp Thoát Nước)',
-        'Công Ty TNHH Điện Bảo An',
-        '12 - 16 triệu',
-        'TP.HCM',
-        'Còn 22 ngày',
-    ]
-    result = parse_listing_card_lines(badge_first)
-    assert_equal(result['title'], 'Giám Sát Kỹ Thuật Hiện Trường (Cấp Thoát Nước)', 'badge line skipped for title')
-    assert_equal(result['company'], 'Công Ty TNHH Điện Bảo An', 'real title no longer bumped into company')
-
-    # Other confirmed badge lines are skipped the same way.
-    assert_equal(
-        parse_listing_card_lines(['HOT', 'Nhân Viên Bán Hàng', 'Công Ty ABC'])['title'],
-        'Nhân Viên Bán Hàng',
-        '"HOT" badge skipped',
-    )
-    assert_equal(
-        parse_listing_card_lines(['Tin ưu tiên', 'Nhân Viên Kho', 'Công Ty XYZ'])['title'],
-        'Nhân Viên Kho',
-        '"Tin ưu tiên" badge skipped',
-    )
-
-    # Regression fixture for local_jobs id 3665: the title itself mentions a
-    # city ("... _ Hà Nội") and the card has no separate location line — the
-    # title line must never be picked as location just because it contains a
-    # city name.
-    title_has_city = ['Nhân Viên Kỹ Thuật _ Hà Nội', 'Công Ty Cổ Phần Thương Mại & Dịch Vụ TTC Việt Nam', '8 - 12 triệu']
-    result = parse_listing_card_lines(title_has_city)
-    assert_equal(result['title'], 'Nhân Viên Kỹ Thuật _ Hà Nội', 'title kept as-is')
-    assert_equal(result['location'], '', 'no separate location line -> location stays empty, not the title')
-
-    # A card with a real, separate location line still finds it correctly —
-    # excluding the title from the search doesn't break the normal case.
-    normal = ['Nhân Viên Bán Hàng Siêu Thị', 'Công Ty CP Bán Lẻ ABC', '8 - 10 triệu', 'Hồ Chí Minh', 'Còn 10 ngày']
-    result = parse_listing_card_lines(normal)
-    assert_equal(result['location'], 'Hồ Chí Minh', 'separate location line still found')
-
-    # Regression fixture for local_jobs id 3981: no badge line, has its own
-    # separate location line — the fix must not change this at all (no badge
-    # among the first lines, so title/company/location come out identical to
-    # before this fix).
-    job_3981 = [
-        'Nhân Viên Hành Chính Nhắc Phí Tại Văn Phòng',
-        'Công Ty TNHH Vietnam Concentrix Services',
-        '9 - 25 triệu',
-        'Hồ Chí Minh',
-        'HOT',
-        'Tin ưu tiên',
-        'Không cần CV',
-        'Còn 4 ngày',
-    ]
-    result = parse_listing_card_lines(job_3981)
-    assert_equal(result['title'], 'Nhân Viên Hành Chính Nhắc Phí Tại Văn Phòng', '3981: title unchanged')
-    assert_equal(result['company'], 'Công Ty TNHH Vietnam Concentrix Services', '3981: company unchanged')
-    assert_equal(result['location'], 'Hồ Chí Minh', '3981: location unchanged')
-
-
 def test_normalize_location_province_fallback() -> None:
     # sb-4312 회귀 테스트: 리스트 카드에서 지역을 못 찾아 location이 빈 값으로
     # 들어와도, 예전처럼 무조건 fallback 대도시(Hồ Chí Minh)로 대체하지 않고
@@ -935,59 +866,6 @@ def test_exact_address_takes_priority_over_approximate() -> None:
     assert_equal(work_locations, exact_addresses, "exact structured address list wins; approximate province guessing is never consulted")
 
 
-def test_detail_page_company_and_salary_extraction() -> None:
-    # 실측 fixture — 2026-09-04, vieclam24h.vn 실제 공고 10건에서 확인된 회사명/
-    # 급여 추출 결함의 회귀 테스트. --dry-run-urls로 10건 전수 비교한 결과,
-    # 회사명은 10건 중 9건이 사이트 자체가 "..."로 자른 축약 텍스트로 잘못
-    # 저장됐고(첫 번째 -ntd 링크만 썼기 때문 — 실제 전체 회사명은 하단 회사 정보
-    # 블록의 링크에만 있음), 급여는 10건 중 7건이 상세페이지 "Mức lương" 배지값과
-    # 다르거나 아예 "Thỏa thuận"으로 잘못 대체됐다(본문 자유 텍스트 정규식만 썼기
-    # 때문). 아래는 그 10건 중 대표 사례를 그대로 옮긴 것 — 특정 공고 id를
-    # 코드에서 분기하지 않고, 공통 파서(pick_detail_company_name/
-    # strip_salary_badge_label)로 전부 통과해야 한다.
-    real_company_candidate_lists = [
-        (["Công Ty Cổ Phần Dịch ...", "", "Công Ty Cổ Phần Dịch Vụ Bảo Vệ Sao Vàng Fb", "Xem trang công ty"],
-         "Công Ty Cổ Phần Dịch Vụ Bảo Vệ Sao Vàng Fb"),
-        (["Công Ty TNHH Dịch Vụ ...", "", "Công Ty TNHH Dịch Vụ Bảo Vệ Vincom", "Xem trang công ty"],
-         "Công Ty TNHH Dịch Vụ Bảo Vệ Vincom"),
-        (["Công Ty Cổ Phần Chè ...", "", "Công Ty Cổ Phần Chè Thành Ngọc", "Xem trang công ty"],
-         "Công Ty Cổ Phần Chè Thành Ngọc"),
-        (["Công Ty TNHH DV Nha ...", "", "Công Ty TNHH DV Nha Khoa Sài Gòn Hoàn Mỹ", "Xem trang công ty"],
-         "Công Ty TNHH DV Nha Khoa Sài Gòn Hoàn Mỹ"),
-        (["Công Ty TNHH Ốc Vít ...", "", "Công Ty TNHH Ốc Vít Bảo Chứng", "Xem trang công ty"],
-         "Công Ty TNHH Ốc Vít Bảo Chứng"),
-        # 축약되지 않은 짧은 상호는 첫 후보가 이미 전체 이름이므로 그대로 유지.
-        (["Dntn Khách Sạn Tràng An", "", "Dntn Khách Sạn Tràng An", "Xem trang công ty"],
-         "Dntn Khách Sạn Tràng An"),
-        # 후보 전부가 "..."로 끝나는 극단적인 경우 — 첫 후보로 안전하게 폴백.
-        (["Công Ty ABC ...", "Công Ty ABC ..."], "Công Ty ABC ..."),
-        ([], ""),
-    ]
-    for candidates, expected in real_company_candidate_lists:
-        assert_equal(pick_detail_company_name(candidates), expected, f"company candidates {candidates!r}")
-
-    real_salary_badges = [
-        ("Mức lương7.5 - 9 triệu", "7.5 - 9 triệu"),
-        ("Mức lương9 - 20 triệu", "9 - 20 triệu"),
-        ("Mức lương6 - 8 triệu", "6 - 8 triệu"),
-        ("Mức lương11 - 13 triệu", "11 - 13 triệu"),
-        ("", ""),
-    ]
-    for raw, expected in real_salary_badges:
-        assert_equal(strip_salary_badge_label(raw), expected, f"salary badge {raw!r}")
-
-    # 실측 fixture — "Trình độ" 배지는 배지 행에만 있고(표에는 없음), 일부
-    # 공고는 이 배지 자체가 아예 없다(학력 요건이 없다는 뜻 — 원문 누락이지
-    # 파서 실패가 아니다).
-    real_badge_rows = [
-        (["Mức lương7.5 - 9 triệu", "Khu vực tuyểnTP.HCM", "Kinh nghiệm1 năm", "Trình độKhông yêu cầu"], "Không yêu cầu"),
-        (["Mức lương9 - 20 triệu", "Khu vực tuyểnQuảng Ninh", "Kinh nghiệmChưa có kinh nghiệm"], ""),
-        (["Mức lương11 - 13 triệu", "Khu vực tuyểnTP.HCM", "Kinh nghiệmChưa có kinh nghiệm", "Trình độKhông yêu cầu"], "Không yêu cầu"),
-    ]
-    for badges, expected in real_badge_rows:
-        assert_equal(find_education_badge(badges), expected, f"badge row {badges!r}")
-
-
 def test_extract_work_hours_free_text_preserves_split_shifts() -> None:
     # 실측 회귀(2026-09-04, 사용자 지시 — 신규 20건 블라인드 시험 14번 공고
     # "Kỹ Sư Kỹ Thuật Điện (M&E)"에서 발견): 오전/오후 분할 근무가 한 문장에
@@ -1031,13 +909,9 @@ def test_hours_and_work_days_extraction_fix() -> None:
         "Nghỉ trưa: 12:00 – 13:00"
     )
     s4_hours = extract_work_hours_free_text(sample_4_desc)
-    s4_days = extract_work_days_free_text(sample_4_desc)
     assert_true(s4_hours != "", "sample_4: hours must not be empty")
     assert_true("08:00" in s4_hours and "17:00" in s4_hours, f"sample_4: hours must preserve 'Thứ Hai – Thứ Sáu: 08:00 – 17:00', got {s4_hours!r}")
     assert_true("12:00" in s4_hours, f"sample_4: hours must preserve Saturday's '08:00 – 12:00', got {s4_hours!r}")
-    assert_true(s4_days != "", "sample_4: work_days must not be empty")
-    assert_true("Thứ Hai" in s4_days and "Thứ Sáu" in s4_days, f"sample_4: work_days must preserve the Mon-Fri range, got {s4_days!r}")
-    assert_true("Thứ Bảy" in s4_days, f"sample_4: work_days must preserve Saturday, got {s4_days!r}")
 
     # 표본 8 — 실제 원문 3줄(라벨 "Thời gian làm việc:"은 별도 문단, 시간/
     # 요일 정보는 그 아래 li 3개).
@@ -1047,10 +921,7 @@ def test_hours_and_work_days_extraction_fix() -> None:
         "Tăng ca nếu làm ngày lễ, cuối tuần : 200% lương cơ bản"
     )
     s8_hours = extract_work_hours_free_text(sample_8_desc)
-    s8_days = extract_work_days_free_text(sample_8_desc)
     assert_true("08h00" in s8_hours and "17h00" in s8_hours, f"sample_8: hours must preserve '08h00 – 17h00', got {s8_hours!r}")
-    assert_true("Thứ 7" in s8_days, f"sample_8: work_days must preserve Saturday afternoon off, got {s8_days!r}")
-    assert_true("Chủ nhật" in s8_days, f"sample_8: work_days must preserve Sunday off, got {s8_days!r}")
 
     # 표본 9 — 실제 원문(단일 문장, "Thời gian làm việc:" 라벨 + 시간 +
     # 요일 + 점심시간 + 일요일 휴무가 한 문장에 전부 있음).
@@ -1059,15 +930,11 @@ def test_hours_and_work_days_extraction_fix() -> None:
         "(nghỉ trưa từ 12:00 đến 14:00, nghỉ ngày Chủ nhật)."
     )
     s9_hours = extract_work_hours_free_text(sample_9_desc)
-    s9_days = extract_work_days_free_text(sample_9_desc)
     assert_true("08:30" in s9_hours and "20:00" in s9_hours, f"sample_9: hours must preserve '08:30 đến 20:00', got {s9_hours!r}")
-    assert_true("thứ Hai" in s9_days and "thứ Bảy" in s9_days, f"sample_9: work_days must preserve 'thứ Hai đến thứ Bảy', got {s9_days!r}")
-    assert_true("Chủ nhật" in s9_days, f"sample_9: work_days must preserve Sunday off, got {s9_days!r}")
 
     # 추측 금지 확인: 세 표본 원문 어디에도 "교대조"/"buổi sáng"(표본 4의
     # 토요일 줄에는 실제로 없음) 같은 단어가 없으므로, 출력에도 나타나면
     # 안 된다 — 있지도 않은 의미를 새로 만들어 붙이지 않았는지 직접 확인.
-    assert_true("buổi sáng" not in s4_days, f"sample_4: 'buổi sáng' is not in the source text for Saturday — must not be invented, got {s4_days!r}")
     assert_true("ca " not in s4_hours.lower(), f"sample_4: source never mentions shifts ('ca') — must not invent shift wording, got {s4_hours!r}")
 
     # 점심 휴게시간 오분류 방지: "Nghỉ trưa: 12:00 – 13:00" /
@@ -1363,12 +1230,10 @@ def main() -> int:
         test_classifier, test_quality_helpers, test_payload_validation,
         test_debt_collection_quality_filter_fix,
         test_work_locations, test_address_pipeline_standard, test_compute_job_updates,
-        test_parse_listing_card_lines,
         test_normalize_location_province_fallback, test_guess_province_from_text_recognizes_english_province_names,
         test_location_validation_and_multi_province,
         test_work_location_context_filtering, test_unknown_location_never_defaults_to_a_city,
         test_exact_address_takes_priority_over_approximate,
-        test_detail_page_company_and_salary_extraction,
         test_extract_work_hours_free_text_preserves_split_shifts,
         test_hours_and_work_days_extraction_fix,
         test_compute_all_locations_c1_verified_requires_every_location_source_verified,

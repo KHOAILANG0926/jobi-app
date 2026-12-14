@@ -105,17 +105,32 @@ def existing_branch_key(row: dict) -> tuple:
     return (*canonical_job_key(row.get("title", ""), row.get("company", "")), location_identity(row.get("location")))
 
 
+LOOKUP_PAGE_ROWS = 1000  # 기존 공고 조회 한 번에 읽는 줄 수(PostgREST 기본 상한과 같다)
+
+
 def load_existing_lookup_maps(client, source: str = "vieclam24h", origin: str | None = None) -> tuple[dict, dict]:
     """수집원 하나의 기존 공고 조회 — 건별 개별 쿼리 없이 미리 읽은 맵으로 대조한다. Returns (by_source_url, by_key).
     수집원 구분: 상세요강의 "[source:<site>]" 표시 + 그 사이트 주소(source_url, SITE_ORIGINS 또는 원문 주소의 사이트)로 시작하는 행.
     (사이트별로 나누는 이유: 섞으면 제목+회사가 우연히 같은 다른 사이트 공고가 '이미 있음'으로 잘못 맞춰진다. 상세 정리가 설명을 새로 쓰면
     [source:…] 표시가 빠지므로(#6454) 사이트 주소로도 찾는다.)"""
-    rows = client.table("local_jobs").select(_LOOKUP_COLUMNS).like("description", f"%[source:{source}]%").execute().data or []
+    def every(column: str, pattern: str) -> list[dict]:
+        # 줄 번호 순서로 끝까지 나눠 읽는다 — 한 번에 받는 상한(1000줄)에서 잘리면 뒤쪽 공고를 '없음(새 공고)'으로 잘못 본다
+        # (받는 곳 api/_lib/intake-runtime.mjs existingRows와 같은 방식). 조회 실패는 그대로 올린다.
+        out: list[dict] = []
+        start = 0
+        while True:
+            batch = (client.table("local_jobs").select(_LOOKUP_COLUMNS).like(column, pattern).order("id")
+                     .range(start, start + LOOKUP_PAGE_ROWS - 1).execute().data) or []
+            out += batch
+            if len(batch) < LOOKUP_PAGE_ROWS:
+                return out
+            start += LOOKUP_PAGE_ROWS
+
+    rows = every("description", f"%[source:{source}]%")
     origin = origin or SITE_ORIGINS.get(source)
     if origin:
         seen = {r["id"] for r in rows}
-        rows += [r for r in (client.table("local_jobs").select(_LOOKUP_COLUMNS).like("source_url", f"{origin}%").execute().data or [])
-                 if r["id"] not in seen]
+        rows += [r for r in every("source_url", f"{origin}%") if r["id"] not in seen]
     by_source_url = {canonical_source_url(r["source_url"]): r for r in rows if r.get("source_url")}
     by_key = {existing_branch_key(r): r for r in rows}
     return by_source_url, by_key

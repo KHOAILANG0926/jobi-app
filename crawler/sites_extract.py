@@ -751,6 +751,20 @@ def reveal_probe(url: str) -> int:
     return 0
 
 
+def recover_undelivered() -> None:
+    """정기 운영 모드 첫머리(새 글을 읽기 전 — 새 글이 0건인 실행도): ① 지난 실행에서 받는 곳으로 못 보낸 글 다시 보내기(intake_send.resend)
+    ② 받는 곳의 보류함 다시 확인(intake_send.retry_held, 최대 5번). 둘 다 받기 전용 열쇠가 있을 때만이며 수집원 사이트 요청이 아니다.
+    기록에는 건수·처리 결과 종류만(원문·번호 없음). 이 실행(VPS)은 DB 열쇠가 없어 Python 판단 보류 다시 판정은 하지 않는다."""
+    if not os.environ.get("INTAKE_RECEIVE_KEY"):
+        return
+    again = intake_send.resend()
+    if again["sent"] or again["refused"] or again["left"]:
+        print(f"== 받는 곳 다시 보내기: 보냄 {again['sent']} · 받지 않음 {again['refused']} · 남음 {again['left']}")
+    held = intake_send.retry_held()
+    if held is not None and (held[0] or held[1]):
+        print(f"== 받는 곳 보류함 다시 확인 {len(held[0])}건: {', '.join(held[0]) or '없음'}" + (f" — 멈춤({held[1]})" if held[1] else ""))
+
+
 def main(raw: str = "") -> int:
     if raw.strip().startswith("reveal"):
         return reveal_probe(raw.strip()[6:].strip())
@@ -764,10 +778,7 @@ def main(raw: str = "") -> int:
         os.environ.setdefault("CRAWL_SEEN_FILE", f"{seen_state.STATE_DIR}/sites/seen_hrefs.tsv")
         global HAND_OFF
         HAND_OFF = True
-        if os.environ.get("INTAKE_RECEIVE_KEY"):  # 지난 실행에서 받는 곳으로 못 보낸 글부터 다시 보낸다(수집원 사이트 요청 아님)
-            again = intake_send.resend()
-            if again["sent"] or again["refused"] or again["left"]:
-                print(f"== 받는 곳 다시 보내기: 보냄 {again['sent']} · 받지 않음 {again['refused']} · 남음 {again['left']}")
+        recover_undelivered()
         raw = raw.strip()[4:]
         m = re.search(r"share=(\d+)", raw)  # 몫을 그 실행만 바꿈(시험용, 전체 상한 20은 그대로)
         share = int(m.group(1)) if m else SITES_SHARE

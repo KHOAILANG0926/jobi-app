@@ -26,14 +26,6 @@ def chotot_rec(name: str) -> dict:
 
 
 class ListParseTest(unittest.TestCase):
-    def test_muaban_list_dedupes_ids(self):
-        ads = m.parse_muaban_list(fx("muaban_list.html"))
-        self.assertEqual([str(a["id"]) for a in ads], ["1001", "1002"])
-
-    def test_muaban_list_falls_back_to_links(self):
-        ads = m.parse_muaban_list('<a href="/viec-lam/x-id77">a</a><a href="/viec-lam/x-id77">b</a>')
-        self.assertEqual([a["id"] for a in ads], ["77"])
-
     def test_chotot_list_skips_ads_without_id_and_bad_json(self):
         ads = m.parse_chotot_list(fx("chotot_list.json"))
         self.assertEqual([a["list_id"] for a in ads], [5001, 5002])

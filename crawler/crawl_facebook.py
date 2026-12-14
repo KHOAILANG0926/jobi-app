@@ -161,7 +161,7 @@ HIRING_COUNT_RE = re.compile(r"\bcan\s+\d+\s+(?:ban|nguoi|nv|nhan vien)\b")
 
 
 def non_job_evidence(text: str) -> str | None:
-    """구인 글이 아니라는 근거(없으면 None). 사유 기록용 — is_job_post와 같은 기준."""
+    """구인 글이 아니라는 근거(없으면 None = 구인 글). 판정(early_verdict)과 사유 기록이 같은 함수를 쓴다."""
     t = (text or "").lower()
     strong = NON_JOB_PATTERNS.search(t)
     if strong:
@@ -179,10 +179,6 @@ def _has_hiring_signal(t: str) -> bool:
     if HIRING_COUNT_RE.search(ascii_key(t)):
         return True
     return any(kw in t for kw in LOCAL_JOB_TYPES) and any(kw in t for kw in COMPENSATION_KEYWORDS)
-
-
-def is_job_post(text: str) -> bool:
-    return non_job_evidence(text) is None
 
 
 # ── 구직자 자기홍보글 (2026-09-28) ─────────────────────────────────
@@ -308,7 +304,7 @@ ROLE_HINTS = [
 
 def has_role_hint(text: str) -> bool:
     """직무 낱말(ROLE_HINTS)이 글에 있는가. 짧은 낱말은 낱말 경계로 본다('kho'가 'khoảng'에 걸리지 않게).
-    is_ambiguous_job·is_office_job·is_job_post가 같은 확인을 쓴다(Lee 2026-11-22: 직무 근거 없는 보수 문구와 직무가 있는 구인 글을 가름)."""
+    is_ambiguous_job·is_office_job·non_job_evidence가 같은 확인을 쓴다(Lee 2026-11-22: 직무 근거 없는 보수 문구와 직무가 있는 구인 글을 가름)."""
     key = ascii_key(text)
 
     def matches(hint: str) -> bool:
@@ -639,8 +635,9 @@ def drop_failed_from_seen(group_stats: list[dict]) -> None:
 
 
 def save_and_mark_seen(to_save: list[dict], seen_state: dict, group_stats: list[dict]) -> list[dict]:
-    """저장 → 오류 공고를 '본 글'에서 뺌 → '본 글' 기록. 저장 중 예외(연속 3건 오류·중간 종료)가 나면
-    '본 글'을 아예 기록하지 않아 이번 실행의 글 전부가 다음 실행에서 다시 처리된다(이미 저장된 글은 DB 중복으로 걸러짐)."""
+    """저장 → 오류 공고를 '본 글'에서 뺌 → '본 글' 기록. 정기 수집은 새 글을 판정 직후 이미 넘겼으므로(hand_off) 빈 목록으로 불러 마무리만 한다.
+    저장 중 예외(연속 3건 오류·중간 종료)가 나면 '본 글'을 아예 기록하지 않아 이번 실행의 글 전부가 다음 실행에서 다시 처리된다
+    (이미 넘긴 글은 받는 곳이 같은 공고로 판정)."""
     saved = save_to_supabase(to_save)
     hold_review_posts(group_stats)  # 판단 보류 글은 보류함에 보관 — 보관한 글만 '본 글'로 기록
     drop_failed_from_seen(group_stats)  # 오류로 저장 못 한 글은 다음 실행에서 다시(#872 ②)
@@ -730,6 +727,23 @@ TOP_LEVEL_POSTS_JS = """
         .map(n => ({ tag: n.tagName, role: n.getAttribute('role'), text: (n.innerText || '').trim(),
                      inLink: !!n.closest('a[href]'), ownPost: n.closest(CAND) === el,
                      children: n.children.length }))
+    // 이 게시물에 붙인 사진만(받는 곳의 포스터 대조·대표 사진에 쓰임): 댓글(중첩 후보) 안의 사진과 링크 미리 보기(다른 사이트·l.facebook.com으로 가는
+    // 링크 안 그림)는 뺀다 — 소속 판정은 '더 보기'와 같은 기준(가장 가까운 후보가 이 게시물). 링크 안 그림은 Facebook 사진·동영상 링크일 때만.
+    const FB_HOSTS = ['facebook.com', 'www.facebook.com', 'm.facebook.com', 'web.facebook.com', 'mbasic.facebook.com']
+    const isMediaLink = href => {
+        try {
+            const u = new URL(href, location.href)
+            return FB_HOSTS.includes(u.hostname) && /\\/(photo|photos|videos|reel|watch)(\\/|\\.php|$)/.test(u.pathname)
+        } catch { return false }
+    }
+    const mediaOf = el => [...el.querySelectorAll('img[src]')].filter(img => {
+        if (img.closest(CAND) !== el) return false
+        const link = img.closest('a[href]')
+        if (link && !isMediaLink(link.href)) return false
+        const src = img.src || ''
+        const width = img.naturalWidth || img.width || 0
+        return (src.includes('scontent') || src.includes('fbcdn')) && !src.includes('emoji') && width > 80
+    }).map(img => img.src)
     const textOf = el => {
         const preview = el.querySelector('[data-ad-preview="message"]')
         const nodes = preview ? [preview] : [...el.querySelectorAll('[dir="auto"]')]
@@ -763,15 +777,7 @@ async def extract_visible_posts(page) -> dict:
             // 본문 앞부분이 같다고 거르지 않는다 — 다른 게시물이 같은 첫 줄로 시작할 수 있다. 같은 글 판정은 게시물 키(post_key) 한 곳,
             // 내용이 같은 다른 글(중복 공고)은 받는 곳이 판정한다.
 
-            const imgs = []
-            el.querySelectorAll('img[src]').forEach(img => {
-                const src = img.src || ''
-                const width = img.naturalWidth || img.width || 0
-                if ((src.includes('scontent') || src.includes('fbcdn')) &&
-                    !src.includes('emoji') && width > 80) {
-                    imgs.push(src)
-                }
-            })
+            const imgs = mediaOf(el)
 
             const timeLabel = linkEl
                 ? ((linkEl.innerText || '').trim() || linkEl.getAttribute('aria-label') || '')
@@ -1022,7 +1028,9 @@ async def advance_feed(page) -> None:
     await page.wait_for_timeout(random.randint(2500, 4000))
 
 
-async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: float | None = None) -> tuple[list[dict], dict]:
+async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: float | None = None, on_job=None) -> tuple[list[dict], dict]:
+    """그룹 하나를 읽는다. on_job(job, stats)이 있으면 저장 후보 1건마다 판정 직후(다음 글을 읽기 전에) 부르고,
+    그 글은 on_job이 참을 돌려줄 때만(넘기기 성공) '본 글'(final_keys)로 기록한다 — 정기 수집의 한 건씩 넘기기(hand_off)."""
     url = target["url"]
     location = target["location"]
     now = datetime.now()
@@ -1131,7 +1139,7 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                     stats["hold_keys"].append(key)  # 보류함 보관이 성공한 뒤에만 '본 글'로 기록(hold_review_posts)
                 elif decision in ERROR_DECISIONS:
                     stats["error_keys"].append(key)  # 파서·수집기 오류 — 보류함도 '본 글'도 아님(JOB_ERRORS에 기록됨), 다음 실행에서 다시 읽음
-                else:
+                elif not (on_job and decision == "accepted" and job):  # 넘기는 글은 넘기기가 성공한 뒤에만 '본 글'(아래 on_job)
                     (stats["final_keys"] if decision in FINAL_DECISIONS else stats["retry_keys"]).append(key)
                 if decision in ("self_promo", "truncated", "too_old", "time_unknown", "accepted", "review", "policy_excluded", "parser_error", "office", "not_job"):
                     print(f"    [{decision}] {key} {label!r}")  # 게시물 키·판정·시각 표시만(공개 저장소 실행 기록 — 본문 첫 줄은 결과 파일에만)
@@ -1145,6 +1153,8 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                         stats["held_jobs"].append(job)  # 저장 후보가 아니다 — 보류함에 보관할 글
                         continue
                     jobs.append(job)
+                    if on_job and on_job(job, stats):
+                        stats["final_keys"].append(key)
                     if len(jobs) >= TARGET_PER_GROUP:
                         break
 
@@ -1477,11 +1487,12 @@ def review_recheck(payload: dict) -> tuple[dict, str | None, bool]:
 ingest_gateway.REVIEW_RECHECK["facebook"] = review_recheck
 
 
-def retry_held_cli() -> int:
-    """보류함 다시 확인만(Facebook 접속·쿠키 없음). 정기 수집이 멈춰 있어도 보류 공고(위치 미확인·회사 이름 판독 실패·판단 보류)가 끊기지 않게 하는 수동 입구 —
-    ① 받는 곳(api/intake)의 보류함 다시 확인(받기 전용 열쇠로 intake_send.retry_held, 최대 5번) ② 기존 Python 판단 보류 다시 판정
-    (ingest_gateway.retry_held, 한 번에 HOLD_RETRY_PER_RUN건) 그대로. 기록에는 처리 결과 종류·건수만 찍는다."""
-    held = intake_send.retry_held()
+def retry_holds(only: str = "") -> bool:
+    """보류함 다시 확인 한 곳 — ① 받는 곳(api/intake)의 보류함 다시 확인(받기 전용 열쇠로 intake_send.retry_held, 최대 5번)
+    ② 기존 Python 판단 보류 다시 판정(ingest_gateway.retry_held, 한 번에 HOLD_RETRY_PER_RUN건). 정기 수집은 새 글이 0건이어도 실행 끝에 부르고,
+    수동 입구(--retry-held)도 같은 함수를 쓴다. only(HOLD_ONLY, 회사 이름 정확히 일치)가 있으면 ①·② 모두 그 회사 1줄만(Lee 2026-11-29).
+    기록에는 처리 결과 종류·건수만 찍는다. 돌려주는 값 = ②를 확인했는가(DB 연결 없으면 False)."""
+    held = intake_send.retry_held(company=only or None)
     if held is None:
         print("  ℹ️  받기 전용 열쇠(INTAKE_RECEIVE_KEY) 없음 — 받는 곳 보류함 다시 확인은 건너뜀")
     else:
@@ -1489,50 +1500,55 @@ def retry_held_cli() -> int:
         print(f"  ⏸️  받는 곳 보류함 다시 확인 {len(statuses)}건: {', '.join(statuses) or '없음'}"
               + (f" — 멈춤({stopped})" if stopped else ""))
     if supabase is None:
-        print("  ⚠️  Supabase 서버 설정 없음 — 보류함을 확인하지 않음")
-        return 1
-    ingest_gateway._HOLDS_RETRIED = True
-    only = os.getenv("HOLD_ONLY", "").strip()
-    counts = ingest_gateway.retry_held(supabase, only=only) if only else ingest_gateway.retry_held(supabase)  # HOLD_ONLY가 있으면 그 회사 1줄만(Lee 2026-11-29)
+        print("  ⚠️  Supabase 서버 설정 없음 — 보류함(판단 보류)을 확인하지 않음")
+        return False
+    ingest_gateway._HOLDS_RETRIED = True  # 실행마다 한 번 — 뒤의 retry_held_once(save_to_supabase)는 다시 하지 않는다
+    counts = ingest_gateway.retry_held(supabase, only=only) if only else ingest_gateway.retry_held(supabase)
     if not any(counts.values()):
         print("  ℹ️  다시 확인할 때가 된 보류 공고 없음")
-    return 0
+    return True
+
+
+def retry_held_cli() -> int:
+    """보류함 다시 확인만(Facebook 접속·쿠키 없음). 정기 수집이 멈춰 있어도 보류 공고(위치 미확인·회사 이름 판독 실패·판단 보류)가 끊기지 않게 하는 수동 입구."""
+    return 0 if retry_holds(os.getenv("HOLD_ONLY", "").strip()) else 1
+
+
+def send_one(job: dict, handed: dict[str, int]) -> list[dict] | None:
+    """새 공고 1건을 받는 곳(api/intake)으로 넘긴다 — 판정·보류·등록·공개는 받는 곳이 한다(#1503, 옛 입구 저장 없음). 정기 수집은 판정 직후 바로(hand_off),
+    선택 저장은 save_to_supabase가 차례로 부른다. 받는 곳은 수집원 이름이 있어야 받는다(intake_payload). handed에 결과 종류를 센다.
+    돌려주는 값: 받는 곳이 등록한 공고([{id, title}], 보류·제외는 빈 목록) / 닿지 못했고 서버 보류함에도 못 넣은 글은 None —
+    오류로 남아 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)."""
+    payload = intake_payload(job)
+    out = intake_send.send(payload, read_at=job.get("_read_at"), client=supabase)  # 닿지 못하면 서버 보류함(held)에 — DB 연결이 없으면 쌓아 두고 다음 실행에 다시
+    handed[out["kind"]] = handed.get(out["kind"], 0) + 1
+    if out["kind"] == intake_send.RETRYABLE:
+        JOB_ERRORS.add(str(job.get("fb_post_key")), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
+        return None
+    JOB_ERRORS.ok()
+    return [{"id": jid, "title": payload.get("title", "")} for jid in out.get("job_ids") or []]
 
 
 def save_to_supabase(jobs: list[dict]) -> list[dict]:
-    """새 공고를 받는 곳으로 넘기고, 받는 곳이 등록한 공고([{id, title}])를 돌려준다(보류·제외·닿지 못함은 넣지 않음)."""
-    if not supabase:
-        print("  ⚠️  Supabase 없음")
-        return []
-
+    """새 공고를 차례로 받는 곳으로 넘기고, 받는 곳이 등록한 공고([{id, title}])를 돌려준다(보류·제외·닿지 못함은 넣지 않음).
+    정기 수집은 이 함수를 거치지 않고 글마다 판정 직후 바로 넘긴다(hand_off) — 여기서는 선택 저장의 고른 글과 실행 끝 마무리(빈 목록)만."""
     # 생활밀착형 우선 정렬. 판정(연락처·잘림·구직자 홍보 등 필수 조건)은 읽을 때 judge_parsed_job이 이미 했고,
     # 기존 공고 조회·같은 공고 판정·기존 공고 보완(known_job → refreshKnown)은 받는 곳이 한다 — 여기서 DB를 다시 읽거나 거르지 않는다.
     new_jobs = [j for j in jobs if j.get("is_local_priority")] + [j for j in jobs if not j.get("is_local_priority")]
 
     # 새 공고가 없어도 판단 보류 공고는 다시 판정한다(Codex #619). 선택 저장은 미리 막아 둠(save_selected_from_dryrun).
-    ingest_gateway.retry_held_once(supabase)
-    # 새 공고는 한 건씩 받는 곳(api/intake)으로만 넘긴다 — 판정·보류·등록·공개는 받는 곳이 한다(#1503, 옛 입구 저장 없음).
-    # 받는 곳은 수집원 이름이 있어야 받는다. 회사 이름을 원문에서 읽으라는 표시도 함께 넘긴다. 닿지 못한 글은 쌓아 두고 다음 실행에 다시 보낸다.
+    if supabase is not None:
+        ingest_gateway.retry_held_once(supabase)
     handed: dict[str, int] = {}
     saved: list[dict] = []
     if new_jobs:
         print(f"  📨 받는 곳 다시 보내기: {intake_send.resend()}")  # 지난 실행에서 못 보낸 글 먼저
     for job in new_jobs:
-        payload = intake_payload(job)
-        out = intake_send.send(payload, read_at=job.get("_read_at"), client=supabase)  # 닿지 못하면 서버 보류함(held)에 — GitHub 실행이 끝나도 받는 곳이 이어받음
-        handed[out["kind"]] = handed.get(out["kind"], 0) + 1
-        if out["kind"] == intake_send.RETRYABLE:  # 닿지 못했고 서버 보류함에도 못 넣은 글은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
-            JOB_ERRORS.add(str(job.get("fb_post_key")), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
-        else:
-            JOB_ERRORS.ok()
-            saved += [{"id": jid, "title": payload.get("title", "")} for jid in out.get("job_ids") or []]  # 받는 곳이 등록한 공고(보류·제외는 0건)
+        saved += send_one(job, handed) or []
     if handed:
         print(f"  📨 받는 곳으로 넘김: {handed}")
     REJECTIONS.report()
     JOB_ERRORS.report()
-
-    if not new_jobs:
-        print("  ℹ️  새 공고 없음 — 기존 데이터 유지")
     return saved
 
 
@@ -1669,6 +1685,27 @@ def merge_group_jobs(all_jobs: list[dict], jobs: list[dict], seen_post_keys: set
         all_jobs.append(job)
 
 
+def hand_off(job: dict, stats: dict, run: dict) -> bool:
+    """판정이 끝난 저장 후보 1건 — 실행 전체 목록에 더하고(같은 게시물 키는 실행 안에서 한 번, merge_group_jobs) 다음 글을 읽기 전에 바로 받는 곳으로 넘긴다.
+    run = {all_jobs, seen_keys, delivered, sent, saved, handed, dry_run, max_save}. 미리 보기(dry_run)는 넘기지 않고 모으기만 한다.
+    돌려주는 값 = 이 글을 '본 글'로 기록해도 되는가: 넘기기가 성공했거나(받는 곳이 답함 또는 서버 보류함에 넣음) 같은 실행에서 이미 넘긴 같은 게시물.
+    닿지 못한 글·저장 상한(max_save)을 넘은 글은 기록하지 않는다(다음 실행에서 다시)."""
+    key = job.get("fb_post_key")
+    before = len(run["all_jobs"])
+    merge_group_jobs(run["all_jobs"], [job], run["seen_keys"], stats)
+    if len(run["all_jobs"]) == before:  # 다른 그룹에서 이미 만난 같은 게시물
+        return key in run["delivered"]
+    if run["dry_run"] or (run["max_save"] is not None and len(run["sent"]) >= run["max_save"]):
+        return False
+    run["sent"].append(job)
+    rows = send_one(job, run["handed"])
+    if rows is None:
+        return False
+    run["saved"] += rows
+    run["delivered"].add(key)
+    return True
+
+
 async def main(argv=None) -> int:
     args = parse_args(argv)
     if args.retry_held:
@@ -1700,6 +1737,11 @@ async def main(argv=None) -> int:
     seen_state = load_seen_state()
     group_stats: list[dict] = []
     stop_state = None  # 사람 확인이 필요한 중단 사유
+    # 한 건씩 넘기기(#1503 "3분 이내 앱 공개" ①): 저장 후보는 판정 직후 바로 받는 곳으로(hand_off) — 실행이 끝나기를 기다리지 않는다.
+    run = {"all_jobs": [], "seen_keys": set(), "delivered": set(), "sent": [], "saved": [], "handed": {},
+           "dry_run": args.dry_run, "max_save": args.max_save}
+    if not args.dry_run:
+        print(f"  📨 받는 곳 다시 보내기: {intake_send.resend()}")  # 지난 실행에서 못 보낸 글 먼저(수집원 사이트 요청 아님)
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(
@@ -1710,14 +1752,14 @@ async def main(argv=None) -> int:
         page = await context.new_page()
         await stealth_async(page)
 
-        all_jobs = []
-        seen_post_keys: set[str] = set()
+        all_jobs = run["all_jobs"]
         consecutive_anomaly = 0
 
         for i, target in enumerate(targets):
             prev_seen = set(seen_state.get(target["url"], {}).get("keys", []))
             try:
-                jobs, stats = await crawl_group(page, target, prev_seen, args.max_age_days)
+                jobs, stats = await crawl_group(page, target, prev_seen, args.max_age_days,
+                                                on_job=lambda job, st: hand_off(job, st, run))
             except AccountStop as e:
                 print(f"\n  🛑 {e.state} — 전체 중단. 사람이 일반 브라우저로 계정 상태를 확인하기 전까지 재실행 금지")
                 stop_state = e.state
@@ -1735,8 +1777,6 @@ async def main(argv=None) -> int:
             else:
                 consecutive_anomaly = 0
 
-            merge_group_jobs(all_jobs, jobs, seen_post_keys, stats)
-
             if i < len(targets) - 1:
                 pause = random.randint(*GROUP_PAUSE_SEC)
                 print(f"    … 다음 그룹까지 {pause}초 대기")
@@ -1751,7 +1791,7 @@ async def main(argv=None) -> int:
               f"(이전과 겹침 {s['overlap']}) / 판정 {s['counts']} / 최신·최고령 {s['newest_age_h']}h·{s['oldest_age_h']}h / "
               f"순서 일관성 {s['order_consistency']} / 놓친 글 위험 {s['miss_risk']} / 펼침 {s['expanded']}·잘림 {s['truncated']}")
 
-    saved: list[dict] = []
+    saved: list[dict] = run["saved"]
     db_dup = None
     if args.dry_run:
         # DB와의 중복은 읽기 전용으로만 센다(쓰기 없음)
@@ -1765,14 +1805,12 @@ async def main(argv=None) -> int:
                                 "jobs": all_jobs, "review_jobs": review_candidates(group_stats)})
         print(f"  💾 DRY-RUN 결과: {out} (DB·수집 상태 변경 없음)")
     else:
-        to_save = all_jobs
-        if args.max_save is not None and len(all_jobs) > args.max_save:
-            to_save = all_jobs[:args.max_save]
-            # 상한 때문에 저장 못 한 글은 '본 글'로 기록하지 않아 다음 실행에서 다시 다룬다
-            drop_from_seen(group_stats, {j["fb_post_key"] for j in all_jobs[args.max_save:]})
+        # 새 글은 판정 직후 이미 넘겼다(hand_off — 상한 max_save를 넘은 글·닿지 못한 글은 '본 글'로 기록하지 않아 다음 실행에서 다시).
+        print(f"  📨 받는 곳으로 넘김: {run['handed']}" if run["handed"] else "  ℹ️  새로 넘긴 공고 없음 — 기존 데이터 유지")
         with open("facebook_jobs.json", "w", encoding="utf-8") as f:
-            json.dump(to_save, f, ensure_ascii=False, indent=2)
-        saved = save_and_mark_seen(to_save, seen_state, group_stats)
+            json.dump(run["sent"], f, ensure_ascii=False, indent=2)
+        retry_holds()  # 새 글이 0건이어도 보류함 다시 확인(받는 곳 + 판단 보류)은 실행마다 한 번
+        saved += save_and_mark_seen([], seen_state, group_stats)
 
     write_json_atomic(LAST_RUN_PATH, {
         "finished_at": datetime.now().isoformat(timespec="seconds"), "dry_run": args.dry_run,
