@@ -157,8 +157,18 @@ function roleBlocks(text: string): Array<{ role?: string; text: string }> {
 }
 
 const LIST_BULLET = /^\s*(?:[•·\-–*+✓✔☑️👉🔹🔸▪◦○●]|\d+[.)])/u
+const TIME_RANGE = /(\d{1,2})\s*[h:g]\s*(\d{2})?\s*[-–~]\s*(\d{1,2})\s*[h:g]\s*(\d{2})?/g
+/** 목록 한 줄인가: 글머리 줄, 또는 짧은 이름표 + 시간 범위만 있는 줄("Ca sáng: 07:30 – 15:30", "Ca 1: 6h-14h").
+ * 시간 줄은 글머리가 없어도 바로 위 "~:" 줄(근무시간 이름표)의 목록이다 — 떨어지면 이름표가 빈 채로 남는다. */
+function listItemLine(line: string): boolean {
+  if (LIST_BULLET.test(line)) return true
+  if (!timeRanges(line).length) return false
+  const rest = fold(line).replace(TIME_RANGE, ' ').replace(/[:：]\s*$/, '').trim()
+  // 이름표 자리: 시간 앞에 낱말 4개 이하만(문장·설명이 붙은 줄은 목록 줄로 보지 않는다).
+  return !/[.;!?]/.test(rest) && rest.split(/[^a-z0-9]+/).filter(Boolean).length <= 4
+}
 /**
- * 원문 묶음 유지(Lee 2026-11-06, #5506): "~:"로 끝나는 제목 줄과 바로 아래 이어지는 글머리 줄은 한 덩어리다.
+ * 원문 묶음 유지(Lee 2026-11-06, #5506): "~:"로 끝나는 제목 줄과 바로 아래 이어지는 글머리 줄(교대 시간 줄 포함 — listItemLine)은 한 덩어리다.
  * 줄마다 칸을 정하면(규칙·AI 줄 칸) 목록이 제목에서 떨어져 화면에 빈 제목이 남으므로, 덩어리 전체를 한 칸에 넣는다.
  * 칸은 덩어리 안에서 규칙으로 정해진 첫 줄의 칸, 없으면 제목 줄의 칸. 같은 원문·같은 직무 묶음 안에서만 묶는다.
  */
@@ -168,7 +178,7 @@ function keepListBlocks(lines: Array<FillLine & { role?: string }>): void {
     // 직무 제목 줄(여러 직무 공고)은 직무 묶음 규칙이 따로 칸을 나눈다 — 건드리지 않는다.
     if (head.role === head.line || LIST_BULLET.test(head.line) || !/[:：]\s*$/.test(head.line)) continue
     let end = i + 1
-    while (end < lines.length && lines[end].from === head.from && lines[end].role === head.role && LIST_BULLET.test(lines[end].line)) end++
+    while (end < lines.length && lines[end].from === head.from && lines[end].role === head.role && listItemLine(lines[end].line)) end++
     if (end === i + 1) continue
     const block = lines.slice(i, end)
     const key = (block.find((l) => l.how !== 'unclassified' && !String(l.rule ?? '').startsWith('kind:')) ?? head).key
