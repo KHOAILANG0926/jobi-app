@@ -136,12 +136,29 @@ assert.ok(/job-ocr-check\.yml/.test(readFileSync(new URL('../../supabase/migrati
   ]
   const db = new PGlite()
   await db.exec(`create table public.local_jobs(id bigint primary key, origin text default 'crawler', title text, source_text text, description text, images jsonb default '[]',
-    occupation_code text, admin_hidden boolean default false, ocr_check jsonb, created_at timestamptz, source_url text)`)
+    occupation_code text, admin_hidden boolean default false, ocr_check jsonb, created_at timestamptz, source_url text);
+    create table public.job_ingest_raw(id bigint primary key, channel text, submitted jsonb, job_id bigint);
+    create table public.job_ingest_log(raw_id bigint, step text, outcome text)`)
   for (const [id, title, text, url] of jobs) await db.query(`insert into public.local_jobs(id, title, source_text, source_url, created_at) values ($1, $2, $3, $4, $5::timestamptz + interval '1 day')`, [id, title, text, url, AUTO_CUTOFF])
   const ids = async (where) => (await db.query(`select id from public.local_jobs j where ${where} order by id`)).rows.map((r) => Number(r.id))
   // ① 실제 처리 경로(직업분류 AI 대상 고르기): 시험 공고 2·3만 빠지고 실제(1)·식별 불명(4~8)은 그대로 대상
   const picked = (await pendingRows(db, autoScope())).map((r) => Number(r.id))
   assert.deepEqual(picked, [1, 4, 5, 6, 7, 8], '직업분류 AI 대상: 명확한 시험 공고만 빠짐')
+  // ①-1 받는 곳이 저장 전에 같은 제목|원문으로 물어 '분류 불가'였던 수집 신규 줄(원본 기록 _ai_reads.occupation)은 빠진다 — 실제 SQL(fill-scope intakeAskedSql).
+  //      관리자 경로 원본·다시 수집 원본·다른 지문은 빼지 않는다(2단계 AI 판독 중복 제거).
+  {
+    const { askedHash } = await import('./fill-scope.mjs')
+    const raw = async (id, ch, job, hash, outcome = 'new') => {
+      await db.query('insert into public.job_ingest_raw values ($1, $2, $3::jsonb, $4)', [id, ch, JSON.stringify({ _ai_reads: { occupation: hash } }), job])
+      await db.query(`insert into public.job_ingest_log values ($1, 'dedup', $2)`, [id, outcome])
+    }
+    await raw(101, 'crawler_muaban', 1, askedHash('실제 수집 공고|Công ty ABC tuyển công nhân'))
+    await raw(104, 'admin', 4, askedHash('E2E PRIVATE TEST\nTuyển nhân viên|' + jobs[3][2]))
+    await raw(105, 'crawler_other', 5, askedHash('다른 글|x'))
+    await raw(106, 'crawler_topcv', 6, askedHash('식별 불명: 표지 없는 시험 스크립트 주소|Tuyển nhân viên'), 'refresh:6:changed')
+    assert.deepEqual((await pendingRows(db, autoScope())).map((r) => Number(r.id)), [4, 5, 6, 7, 8], '받는 곳이 같은 원문으로 물은 1번만 빠짐')
+    await db.exec('delete from public.job_ingest_log; delete from public.job_ingest_raw')
+  }
   // ② 다른 자동 단계가 쓰는 같은 조건(OCR·검사표·업종·대표 이미지·다시 읽기 = afterCutoff/autoScope)도 같은 결과
   assert.deepEqual(await ids(afterCutoff('j')), [1, 4, 5, 6, 7, 8], 'afterCutoff: 명확한 시험 공고만 빠짐')
   assert.deepEqual(await ids(autoScope('j')), [1, 4, 5, 6, 7, 8], 'autoScope: 명확한 시험 공고만 빠짐')

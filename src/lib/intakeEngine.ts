@@ -9,7 +9,7 @@ export type IntakeJob = Record<string, unknown>
 export type Verdict = Record<string, unknown>
 export type NameRead = { name?: string } | null
 export type AddressesRead = { addresses?: unknown[]; pins?: unknown[] } | null
-export type OccupationRead = { code?: string; evidence?: string } | null
+export type OccupationRead = { code?: string; evidence?: string; title?: string } | null
 export type WorkDaysRead = { work_days?: string } | null
 
 /** 엔진이 부르는 기존 부품. null = 지금 부르지 못함(열쇠 없음·AI 오류·장애) — 보류 사유가 된다. */
@@ -30,14 +30,13 @@ export const DEFERRED_REASONS = new Set(['google_quota', 'provider_quota', 'prec
   'company_ai_unavailable', 'occupation_ai_unavailable', 'address_ai_unavailable'])
 export const LOCATION_UNFOUND_REASONS = new Set(['approximate_only', 'not_found', 'outside_original_province', 'no_location_text'])
 const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
-const BRANCH_LIMIT = 5 // 위치 찾기 호출 수 보호값(규정 아님, 입구와 같음)
 /** 공고 하나에서 다루는 사진 수 상한 — 페이스북 사진 복사(api/_lib/intake-runtime.mjs storeFacebookImages)와 같은 값(그쪽이 이 값을 쓴다). */
 export const IMAGE_LIMIT = 5
 
 /** 판정 결과. register = 등록할 공고(지점이 여럿이면 지점마다 하나), held = 지금 확인 못 함(보류함 held), rejected = 위치 못 찾음(보류함 rejected),
  *  refused = 보관하지 않는 수집 금지(회사 이름 없음·수수료 소개소 등 — 원본 이력에만). */
 export type IntakeResult =
-  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; overflow: string[] }
+  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; deferred: { address: string; reason: string }[] }
   | { kind: 'held'; reason: string; job: IntakeJob; verdict?: Verdict }
   | { kind: 'rejected'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
@@ -50,6 +49,11 @@ class Stop extends Error {
 
 const str = (v: unknown) => (v == null ? '' : String(v))
 const texts = (...xs: unknown[]) => xs.map(str).filter((x) => x.trim()).join('\n')
+/** AI가 답했는데 값이 없었던 읽기의 입력(job._ai_asked) — 저장 때 지문만 원본 기록에 남겨(intake-store buildPayload) 저장 뒤 보충이 같은 입력을 다시 묻지 않게 한다.
+ *  오류(못 부름)는 적지 않는다 — 다음 실행에서 다시 물어야 하므로. */
+const asked = (job: IntakeJob, key: 'occupation' | 'work_days', input: string) => {
+  job._ai_asked = { ...((job._ai_asked as Record<string, string> | undefined) ?? {}), [key]: input }
+}
 const workRows = (job: IntakeJob) => (Array.isArray(job.work_locations) ? job.work_locations : [])
   .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object' && str((w as Record<string, unknown>).raw_address).trim() !== '')
 const workAddresses = (job: IntakeJob) => workRows(job).map((w) => str(w.raw_address).trim())
@@ -72,8 +76,8 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
   return {
     company: job._company_from_text ? '' : str(job.company),
     location: str(job.location),
-    addresses: workAddresses(job).slice(0, BRANCH_LIMIT),
-    label_merged: workRows(job).map((w) => labelMerged(job, w)).slice(0, BRANCH_LIMIT),
+    addresses: workAddresses(job),
+    label_merged: workRows(job).map((w) => labelMerged(job, w)),
     source_text: str(job.source_text),
     poster_text: str(job._poster_text),
     workplace: str(job._workplace_name),
@@ -163,7 +167,7 @@ export class IntakeEngine {
   /** 근무지 주소 AI 읽기. 읽은 목록이 바뀌었으면 true. */
   private async addresses(job: IntakeJob): Promise<boolean> {
     const body = texts(job.source_text, job._poster_text)
-    const site = workAddresses(job).slice(0, BRANCH_LIMIT)
+    const site = workAddresses(job)
     if (!body.trim() && !site.length) return false
     const got = await this.read(job, `addresses\n${JSON.stringify([body, site])}`, () => this.deps.readAddresses(body, site))
     if (got == null) throw new Stop('address_ai_unavailable')
@@ -183,6 +187,11 @@ export class IntakeEngine {
     const code = str(got.code).trim(), evidence = str(got.evidence).trim()
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
+    if (!job.occupation_code) asked(job, 'occupation', `${title}|${text}`)
+    // 사이트 칸이 없는 원문 글(Facebook 등 — 회사 이름도 AI가 읽는 글)은 제목도 같은 읽기의 직무 이름(원문 글자 그대로)을 쓴다 —
+    // 수집기의 첫 줄 규칙은 주소·'BẮC NINH TUYỂN DỤNG GẤP' 같은 줄을 제목으로 잡았다(2026-12-14 10건 시험). 직무 이름을 못 받으면 수집기 제목 그대로.
+    const aiTitle = str(got.title).trim()
+    if (job.occupation_code && aiTitle && companyFromText(job)) job.title = aiTitle
   }
 
   /** 근무일은 선택 항목 — 못 부르면 빈칸 그대로(등록을 막지 않음, 입구와 같음). */
@@ -193,6 +202,7 @@ export class IntakeEngine {
     const got = await this.read(job, `workdays\n${text}`, () => this.deps.readWorkDays(text))
     const days = got == null ? '' : str(got.work_days).trim()
     if (days) job.work_days = days
+    else if (got != null) asked(job, 'work_days', text)
   }
 
   /** 위치를 못 찾았을 때 원문을 한 번 다시 판독 — 새 근거가 나올 때만 한 번 더 묻는다(한 번만). */
@@ -217,9 +227,12 @@ export class IntakeEngine {
   }
 
   /** 수집 첫 단계 = 위치 확인. 회사 이름·주소 읽기를 먼저 동시에, 근무지 이름은 회사 이름 뒤에. */
-  private async location(job: IntakeJob): Promise<Verdict> {
+  /** beforeMap: 지도 검색 직전 확인(수집 대상 밖 직무면 사유) — 지도·장소 호출을 쓰기 전에 멈춘다(비용). */
+  private async location(job: IntakeJob, beforeMap?: () => Promise<string | null>): Promise<Verdict> {
     await Promise.all([this.company(job), this.addresses(job)])
     await this.workplace(job)
+    const out = beforeMap ? await beforeMap() : null
+    if (out) throw new Stop(out)
     let verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
     if (verdict.reason === 'no_company_text') {
       const [url] = posters(job)
@@ -279,24 +292,50 @@ export class IntakeEngine {
   /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다. */
   async decide(original: IntakeJob): Promise<IntakeResult> {
     const job: IntakeJob = structuredClone(original)
-    const sideReads = Promise.allSettled([this.occupation(job), this.workDays(job)])
+    const occRead = Promise.allSettled([this.occupation(job)]).then(([r]) => r)
+    const sideReads = Promise.all([occRead, Promise.allSettled([this.workDays(job)]).then(([r]) => r)])
+    // 직업분류는 회사·주소 판독과 동시에 읽고, 지도 검색 전에 수집 대상 밖(사무·전문직)이면 멈춘다 — 수집하지 않을 공고에 지도 호출을 쓰지 않는다.
+    // 분류를 못 읽었으면(장애) 여기서 막지 않고 기존 흐름(위치 확인 뒤 보류)으로 간다.
+    const beforeMap = async () => { const r = await occRead; return r.status === 'fulfilled' ? outOfScope(job) : null }
     let verdict: Verdict
     try {
-      verdict = await this.location(job)
+      verdict = await this.location(job, beforeMap)
     } catch (e) {
-      await sideReads
-      return stopped(e, job)
+      const [occ] = await sideReads
+      // 수집 대상 밖 직무(사무·전문직)는 위치 결과와 상관없이 수집하지 않는다 — 다시 확인할 일이 아니다.
+      const out = occ.status === 'fulfilled' ? outOfScope(job) : null
+      return out ? { kind: 'refused', reason: out, job, verdict: e instanceof Stop ? e.verdict : {} } : stopped(e, job)
     }
     const [occ] = await sideReads
     if (occ.status === 'rejected') return stopped(occ.reason, job)
+    const out = outOfScope(job)
+    if (out) return { kind: 'refused', reason: out, job, verdict }
     const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
-    const overflow = (Array.isArray(verdict.overflow) ? verdict.overflow : []).map(str).map((x) => x.trim()).filter(Boolean)
+    // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 찾은 지점은 등록하고 이 지점만 받는 곳이 지점별로 보류한다.
+    const deferred = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
+      .map((d) => ({ address: str((d as Record<string, unknown>)?.address).trim(), reason: str((d as Record<string, unknown>)?.reason).trim() }))
+      .filter((d) => d.address && DEFERRED_REASONS.has(d.reason))
     const stores = branchStores(verdict, str(verdict.location).trim())
     const jobs = stores.length && workAddresses(job).length <= 1
       ? stores.map((address) => ({ ...job, location: address, work_locations: [{ raw_address: address }], branch_location: address }))
       : [job]
-    return { kind: 'register', jobs, verdict, unfound, overflow }
+    return { kind: 'register', jobs, verdict, unfound, deferred }
   }
+}
+
+/** 수집 대상 직무(대표 2026-12-14 A안): AI가 고른 공식 직업분류의 대분류(코드 첫 숫자)로 정한다 — 낱말 규칙이 AI 판정을 대신하지 않는다.
+ *  대분류 2(전문가)·3(기술자·준전문가)·4(사무 종사자)는 수집하지 않는다(사유 `office_professional: 대분류`).
+ *  대분류 1(관리자)은 수집하되 사유를 원본 이력에 남긴다(job._occupation_scope = 'manager_kept'). 코드가 없으면(분류 불가) 기존 흐름 그대로. */
+export const OUT_OF_SCOPE_GROUPS = new Set(['2', '3', '4'])
+export function occupationGroup(code: unknown): string {
+  const head = str(code).trim().charAt(0)
+  return /\d/.test(head) ? head : ''
+}
+function outOfScope(job: IntakeJob): string | null {
+  const group = occupationGroup(job.occupation_code)
+  if (OUT_OF_SCOPE_GROUPS.has(group)) return `office_professional: ${group}`
+  if (group === '1') job._occupation_scope = 'manager_kept'
+  return null
 }
 
 function stopped(e: unknown, job: IntakeJob): IntakeResult {
@@ -306,9 +345,9 @@ function stopped(e: unknown, job: IntakeJob): IntakeResult {
   return { kind: 'refused', reason: e.reason, job, verdict: e.verdict }
 }
 
-/** 여러 매장이면 위치를 찾은 지점 주소(최대 5). 한 곳이거나 첫 지점이 확인한 위치와 다르면(응답 이상) 나누지 않는다 — 입구 branch_stores. */
+/** 여러 매장이면 위치를 찾은 지점 주소(상한 없음, 2026-12-14). 한 곳이거나 첫 지점이 확인한 위치와 다르면(응답 이상) 나누지 않는다 — 입구 branch_stores. */
 export function branchStores(verdict: Verdict, checked: string): string[] {
-  const stores = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean).slice(0, BRANCH_LIMIT)
+  const stores = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean)
   return stores.length > 1 && stores[0] === checked ? stores : []
 }
 
@@ -319,7 +358,7 @@ function applyReadAddresses(job: IntakeJob, read: unknown): void {
   job.work_locations = job.work_locations.map((w) => {
     const row = w && typeof w === 'object' ? (w as Record<string, unknown>) : null
     const raw = row ? str(row.raw_address).trim() : ''
-    if (!row || !raw || i >= BRANCH_LIMIT) return w
+    if (!row || !raw) return w
     const got = str(read[i++]).trim()
     if (got && got !== raw && ((raw.startsWith(got) && raw.slice(got.length).trimStart().startsWith(',')) || coversAddress(got, raw))) {
       return { ...row, raw_address: got, ...(row.normalized_address ? { normalized_address: got.toLowerCase() } : {}) }

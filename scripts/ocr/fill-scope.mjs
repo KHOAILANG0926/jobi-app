@@ -73,3 +73,11 @@ export const benefitHashPrefix = (model, codes) => model + '|' + JSON.stringify(
 /** 판정에 쓰는 원문 묶음(SQL concat_ws(E'\n', nullif(source_text,''), nullif(ocr_text,''))와 같은 글) */
 export const benefitSource = (source_text, ocr_text) => [source_text, ocr_text].filter(Boolean).join('\n')
 export const benefitHash = (prefix, source) => md5(prefix + source)
+
+/** 받는 곳이 저장 전에 AI에 물었지만 값이 없었던 읽기(직업분류·근무일)의 입력 지문 — 저장 뒤 보충이 같은 입력을 다시 묻지 않게(2단계 AI 판독 중복 제거).
+ *  받는 곳은 판정 칸(ocr_check)을 쓸 수 없어(R7) 원본 기록(job_ingest_raw.submitted._ai_reads, intake-store buildPayload)에 남긴다 — 1단계 _intake_points와 같은 자리.
+ *  입력: 직업분류 = 제목|원문(occupation-fill src_hash와 같은 식), 근무일 = 원문+포스터 글자 줄바꿈 이음(detail-fill readWorkDaysOnce와 같은 식). 입력이 바뀌면 지문이 달라 다시 묻는다. */
+export const askedHash = (input) => md5(String(input))
+export const intakeAskedSql = (a, key) => `(select r.submitted->'_ai_reads'->>'${key}' from public.job_ingest_raw r
+  join public.job_ingest_log l on l.raw_id = r.id and l.step = 'dedup' and l.outcome = 'new'
+  where r.job_id = ${a}.id and r.channel like 'crawler_%' order by r.id limit 1)`

@@ -1233,11 +1233,12 @@ NORMAL_POST = "Cần tuyển 2 bạn phục vụ quán cafe khu Kinh Bắc, lư�
 
 
 class OverExclusionOfRealPosts(unittest.TestCase):
-    """not_job·office 사전 거름이 실제 유효 구인 글을 보류함·등록 도달 전에 영구 제외하던 것 — 명백한 근거가 있을 때만 종결."""
+    """not_job·office(12-14 삭제) 사전 거름이 실제 유효 구인 글을 보류함·등록 도달 전에 영구 제외하던 것 — 명백한 근거가 있을 때만 종결."""
 
-    def test_factory_post_that_mentions_staff_titles_is_not_office(self):
-        # 본문에 '상급자 직함'이 나올 뿐 모집 직무는 공장 직원 — 예전에는 office로 영구 제외
-        self.assertFalse(fb.is_office_job(FACTORY_POST))
+    def test_office_words_no_longer_decide_in_the_collector(self):
+        # 사무/전문직 낱말 거름은 지웠다(대표 2026-12-14 A안) — 수집 대상 직무는 받는 곳의 AI 직업분류(대분류 2·3·4 금지)가 정한다
+        self.assertFalse(hasattr(fb, "office_job_term") or hasattr(fb, "is_office_job") or hasattr(fb, "OFFICE_JOB_PATTERNS"))
+        self.assertNotIn("office", fb.FINAL_DECISIONS)
 
     def test_hiring_post_with_pay_phrase_is_a_job(self):
         # '8 triệu를 준다'는 보수 문구가 구인 글에도 흔하다 — 예전에는 not_job으로 영구 제외
@@ -1249,9 +1250,6 @@ class OverExclusionOfRealPosts(unittest.TestCase):
     def test_clear_evidence_is_still_excluded_with_the_evidence_recorded(self):
         self.assertIsNotNone(fb.non_job_evidence(SCAM_POST), "자금 세탁·기부 낱말 — 명백한 비구인")
         self.assertIsNotNone(fb.non_job_evidence(MULE_POST), "직무 근거 없이 보수만 내거는 글")
-        code, reasons, job = fb.evaluate_post(OFFICE_POST, _FRESH, True, "Bắc Ninh", now=_NOW)
-        self.assertEqual((code, job), ("office", None))
-        self.assertIn("kế toán", reasons[0].lower(), "제외 근거(모집 직무 줄의 낱말)를 사유에 남긴다")
         code, reasons, _ = fb.evaluate_post(SCAM_POST, _FRESH, True, "Bắc Ninh", now=_NOW)
         self.assertEqual(code, "not_job")
         self.assertIn("자금 세탁", reasons[0], "비구인 근거를 사유에 남긴다")
@@ -1289,7 +1287,7 @@ class FourWayClassification(unittest.TestCase):
         self.assertEqual(self._eval(NORMAL_POST)[0], "accepted")
         self.assertEqual(self._eval(VAGUE_POST)[0], "review")
         self.assertEqual(self._eval(MONEY_POST)[0], "money")
-        self.assertEqual(self._eval(OFFICE_POST)[0], "office")
+        self.assertNotIn(self._eval(OFFICE_POST)[0], ("office", "not_job"), "사무직 낱말로 영구 제외하지 않음 — AI 직업분류가 가름")
         self.assertEqual(self._eval(SCAM_POST)[0], "not_job")
 
     def test_parser_exception_goes_to_error_record_not_hold_or_seen(self):

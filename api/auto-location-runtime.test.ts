@@ -64,15 +64,19 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.equal(r.findable, true, 'confirmed second store makes the posting findable')
   assert.ok(String(r.location).startsWith('148 Trần Phú'), 'location = confirmed store, not the unfound first: ' + r.location)
   assert.ok(!r.stores || r.stores.length === 1, 'only the one found store')
-  // Codex #697: 확정 매장 + 다른 매장 Google 한도 → 공고 전체 보류(google_quota)
+  // 확정 매장 + 다른 매장 한도·장애(2026-12-14 수집 3단계, Codex #697 '공고 전체 보류'를 바꿈): 확정 매장은 등록하고 막힌 매장만 지점별 보류(deferred_stores, 사유 그대로)
   const db2 = { ...db, rpc: async (name: string, args: any) => name === 'location_memory_point' ? { data: String(args.p_addresses[0]).startsWith('152') ? [{ candidate_id: 1 }] : [], error: null } : { data: null, error: null } }
-  const q = await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, null, async () => { throw new Error('quota_exhausted') })
-  assert.equal(q.findable, false); assert.equal(q.reason, 'google_quota', 'quota on the other store holds the posting: ' + q.reason)
-  // VietMap 장애·Goong 한도도 같다 — 다른 매장을 '못 찾음'으로 빼고 등록하지 않고 공고 전체를 보류(지금 확인 못 함, checkBlocked 한 곳)
-  const vm = await precheckLocation(db2, async () => { throw new Error('upstream_failed_500') }, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, null, async () => ({ places: [] }))
-  assert.equal(vm.findable, false, 'VietMap outage on the other store: ' + JSON.stringify(vm.trace)); assert.equal(vm.reason, 'provider_failed', vm.reason)
-  const gq = await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, async () => { throw new Error('quota_exhausted') }, async () => ({ places: [] }))
-  assert.equal(gq.findable, false, 'Goong quota on the other store: ' + JSON.stringify(gq.trace)); assert.equal(gq.reason, 'provider_quota', gq.reason)
+  const held = (v: any, reason: string, label: string) => {
+    assert.equal(v.findable, true, label + ': ' + JSON.stringify(v.trace)); assert.ok(String(v.location).startsWith('152 Trần Hưng Đạo'), label + ' location = confirmed store')
+    assert.equal(v.deferred_stores?.length, 1, label + ' ' + JSON.stringify(v.deferred_stores)); assert.ok(v.deferred_stores[0].address.startsWith('148 Trần Phú')); assert.equal(v.deferred_stores[0].reason, reason, label)
+    assert.ok(!v.unfound, label + ': 막힌 매장은 못 찾음이 아님')
+  }
+  held(await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, null, async () => { throw new Error('quota_exhausted') }), 'google_quota', 'Google quota')
+  held(await precheckLocation(db2, async () => { throw new Error('upstream_failed_500') }, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, null, async () => ({ places: [] })), 'provider_failed', 'VietMap outage')
+  held(await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, async () => { throw new Error('quota_exhausted') }, async () => ({ places: [] })), 'provider_quota', 'Goong quota')
+  // 사이트 칸이 2줄 이상인 기존 다중 근무지 공고는 나누지 않으므로 예전처럼 공고 전체 보류
+  const ms = await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', addresses: ['152 Trần Hưng Đạo - Kinh Bắc - Bắc Ninh', '148 Trần Phú - Từ Sơn - Bắc Ninh'], label_merged: [false, false], source_text: src }, null, async () => { throw new Error('quota_exhausted') })
+  assert.equal(ms.findable, false, 'multi-site rows: whole posting held'); assert.equal(ms.reason, 'google_quota')
   console.log('precheck: confirmed memory per store passed')
 }
 
@@ -216,7 +220,7 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.ok(!all.queries.some((q) => /^JOLLIBEE, TP\. Bắc Ninh, Bắc Ninh$/.test(q)), '시·성 지역 칸은 근무지 검색어가 아님')
   assert.equal(all.verdict.findable, true); assert.equal(all.verdict.stores?.length, 4, JSON.stringify(all.verdict.stores))
   assert.deepEqual(all.verdict.stores.map((s: string) => s.split(', ').slice(0, 2).join(', ')), wanted)
-  assert.equal(all.verdict.location, all.verdict.stores[0]); assert.ok(!all.verdict.overflow)
+  assert.equal(all.verdict.location, all.verdict.stores[0]); assert.ok(!all.verdict.deferred_stores)
   // 일부(쇼핑몰 지점)만 못 찾음 → 위치 절대 원칙: 찾은 3곳만 지점 공고, 못 찾은 지점은 넣지 않는다
   const part = await run(jolli, (q) => !q.includes('Trung tâm thương mại'))
   assert.equal(part.verdict.findable, true); assert.equal(part.verdict.stores?.length, 3, JSON.stringify(part.verdict.stores))
@@ -239,11 +243,16 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
     async (t: string) => { wq.push(t); return { places: t.startsWith('Vinamilk,') ? [{ id: 'vm1', displayName: { text: 'Vinamilk' }, formattedAddress: 'Ninh Xá, Bắc Ninh', location: { latitude: 21.18, longitude: 106.07 } }] : [] } })
   assert.ok(wq.some((q) => q.startsWith('Vinamilk, ') && q.includes('Ninh Xá')), `실제 근무지 이름 검색어: ${JSON.stringify(wq)}`)
   assert.equal(wv.findable, true); assert.equal(wv.company, vina.company, '원문 회사 이름은 그대로')
-  // 상한(5곳) 초과: 판정하지 않은 근무지를 응답이 알려 준다(조용한 누락 금지)
+  // 매장 수 상한 없음(2026-12-14): 6곳 모두 판정한다 — 6곳 모두 찾으면 지점 공고 6개, 한 곳만 Google 한도면 그 곳만 지점별 보류
   const six = Array.from({ length: 6 }, (_, i) => `- ${i + 1}0 Trần Phú – P. Kinh Bắc`).join('\n')
-  const over = await precheckLocation(db, async () => null, { company: 'JOLLIBEE', location: 'Bắc Ninh', source_text: `Cửa hàng JOLLIBEE tuyển\n📍 6 cửa hàng:\n${six}` }, null, async () => ({ places: [] }))
-  assert.deepEqual(over.overflow, ['60 Trần Phú, P. Kinh Bắc'], JSON.stringify(over.overflow))
-  console.log('precheck 종단: 실제 Muaban 원문 — Jollibee 4곳 개별 검색·일부 못 찾음·전부 못 찾음, Vinamilk Ninh Xá 반영, 상한 초과 기록')
+  const sixInput = { company: 'JOLLIBEE', location: 'Bắc Ninh', source_text: `Cửa hàng JOLLIBEE tuyển\n📍 6 cửa hàng:\n${six}` }
+  const sixPlace = (t: string) => ({ places: [{ id: t, displayName: { text: 'Jollibee' }, formattedAddress: `${t.split(', ').slice(1).join(', ')}, Bắc Ninh, Việt Nam`, location: { latitude: 21.18 + Number(t.match(/(\d)0 Trần/)?.[1] ?? 0) / 1000, longitude: 106.07 } }] })
+  const allSix = await precheckLocation(db, async () => null, sixInput, null, async (t: string) => sixPlace(t))
+  assert.equal(allSix.stores?.length, 6, JSON.stringify(allSix.stores)); assert.ok(!allSix.overflow && !allSix.deferred_stores)
+  const oneQuota = await precheckLocation(db, async () => null, sixInput, null, async (t: string) => { if (t.includes('60 Trần Phú')) throw new Error('quota_exhausted'); return sixPlace(t) })
+  assert.equal(oneQuota.findable, true); assert.equal(oneQuota.stores?.length, 5, JSON.stringify(oneQuota.stores))
+  assert.deepEqual(oneQuota.deferred_stores, [{ address: '60 Trần Phú, P. Kinh Bắc, Bắc Ninh', reason: 'google_quota' }], JSON.stringify(oneQuota.deferred_stores)); assert.ok(!oneQuota.unfound)
+  console.log('precheck 종단: 실제 Muaban 원문 — Jollibee 4곳 개별 검색·일부 못 찾음·전부 못 찾음, Vinamilk Ninh Xá 반영, 6곳 상한 없음·한도 지점만 보류')
 }
 
 // 회사 코드 붙이기의 지점 값(대표 2026-12-12, #7687·#7691): 회사 이름에 지점명이 없으면 그 공고의 지점 주소를 지점 값으로 넘긴다 —

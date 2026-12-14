@@ -14,6 +14,7 @@ export const ADDRESS_PROMPT = (text) => `Read the Vietnamese job post below as a
 Rules:
 - Copy each address exactly as it is written in the text, from the place or building name (shop, store, warehouse, factory, distributor, building) through the street, ward/commune, district and province that are written with it. Do not translate, correct, reorder or complete it. Do not join words from different lines. Do not use outside knowledge.
 - One entry per different physical place. If the same place is written more than once, answer the most complete writing once.
+- If one line lists several different places (for example several shops or streets separated by commas, each one a separate store — not the parts of one address such as street, ward and province), answer each place as its own entry, copying each part exactly as written; do not answer the whole list as one address.
 - If the post gives no workplace but tells applicants where to go for the interview or to apply in person, answer that place.
 - Do not answer: the head office or registered office when the work is elsewhere; contact lines; places the candidate should live near or travel routes; a recruiting area that is only a province or district list; the company's other branches that this post does not hire for.
 - If only a province, district or ward is written for the workplace (no more detail), answer that as written.
@@ -28,7 +29,7 @@ ${text}
 
 /** 사이트 근무지 칸 + 원문을 AI가 읽을 한 덩이로(칸 값은 이름표를 붙여 앞에 둔다 — 원문 대조도 이 덩이로 한다). */
 export function addressPost(text, site = []) {
-  const rows = (Array.isArray(site) ? site : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 5)
+  const rows = (Array.isArray(site) ? site : []).filter((x) => typeof x === 'string' && x.trim())
   return [...rows.map((a) => `Địa chỉ làm việc: ${a.trim()}`), String(text ?? '')].filter((x) => x.trim()).join('\n').slice(0, 20000)
 }
 

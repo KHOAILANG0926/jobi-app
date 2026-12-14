@@ -10,7 +10,7 @@ export const BLOCK_NAMES: Record<BlockId, string> = {
 }
 
 const lib = (names: string[]) => names.map((n) => `src/lib/${n}`)
-const LIB_07 = lib(['addressLocate', 'addressParse', 'administrativeArea', 'autoLocationResolver', 'chototAutoLocate', 'companyPlaceSearch', 'directionsPlan', 'fitPins', 'geoapify', 'goongLocate', 'industrialPark', 'jobArea', 'jobAreaWards', 'jobCoords', 'locationCandidateMatch', 'locationLevel', 'locationPrecheck', 'locationReviewClue', 'logoLookup', 'mapPlace', 'mapPushPin', 'mapR1', 'nearbyFacilities', 'parkLocate', 'shortArea', 'userLocation', 'vietmapErrors', 'wardArea', 'wardLocate'])
+const LIB_07 = lib(['addressLocate', 'addressParse', 'administrativeArea', 'autoLocationResolver', 'chototAutoLocate', 'companyPlaceSearch', 'directionsPlan', 'fitPins', 'geoapify', 'goongLocate', 'industrialPark', 'jobArea', 'jobAreaWards', 'jobCoords', 'locationCandidateMatch', 'locationLevel', 'locationPrecheck', 'locationReviewClue', 'logoLookup', 'mapPlace', 'mapPushPin', 'mapR1', 'nearbyFacilities', 'parkLocate', 'shortArea', 'userLocation'])
 const LIB_08 = lib(['homeDiscovery', 'homeMapFilters', 'homeMapSearch', 'jobListFilter', 'jobSearch', 'jobSuggestions', 'jobsListView', 'mainJobCards', 'regionKeywords', 'representativeSearchPages'])
 const LIB_09 = lib(['adminJobDraft', 'businessType', 'inspectReading', 'jobDescriptionExtract', 'jobInspect', 'screenAudit'])
 const LIB_10 = lib(['accountCvStorage', 'adminOperations', 'applicationNotesStorage', 'accountMigrationStorage', 'accountProfileStorage', 'accountRoles', 'applicationsStorage', 'applySubmit', 'authStorage', 'communityStorage', 'cvAccountSync', 'cvCompleteness', 'cvPdf', 'cvStorage', 'interviewSchedule', 'interviewStorage', 'jobAlerts', 'jobPolicyWrite', 'messagesStorage', 'notificationsStorage', 'ownRowSave', 'postJobForm', 'postJobPreview', 'postJobSubmit', 'recommendStorage', 'reviewsStorage', 'supportInquiries', 'viewHistoryStorage'])
@@ -45,7 +45,7 @@ export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
   '04': ['03', '07'],
   '05': [],
   '06': [],
-  '07': ['03', '08'],
+  '07': ['03', '04', '08'], // 07→04는 보안 열쇠 확인 한 곳(keyring)만 — 아래 계약
   '08': ['03', '07'],
   '09': ['03', '07', '11'],
   '10': ['03', '07'],
@@ -55,6 +55,7 @@ export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
 
 // 연결 계약: 이 방향은 아래 모듈만 쓸 수 있다(그 블록이 공개한 입구). 새 입구가 필요하면 이 표와 blocks.md를 같은 PR에서 고친다.
 export const CONTRACTS: Record<string, { targets: string[]; why: string }> = {
+  '07>04': { targets: ['api/_lib/keyring.js'], why: '위치 확인 입구(location-hook)가 서버 API와 같은 열쇠 확인 함수를 쓴다(작업 그룹 #1503 4단계, 대표 2026-12-14 A안 — 권한 구분은 그대로)' },
   '07>08': { targets: ['src/lib/homeMapFilters.ts'], why: '지도 범위 검색(mapR1.mapSearch)이 목록과 같은 조건(matchesFilters)을 쓴다 — 웹·앱 일치 시험(mapParity)이 보호' },
   '09>11': { targets: ['scripts/ops/auto-cutoff.mjs'], why: '자동 처리 기준 시각(config/auto-processing-cutoff.json) 읽기 한 곳' },
   '12>01': { targets: ['src/context/AuthContext.tsx', 'src/components/JobLocationMap.tsx'], why: '한국은 로그인 맥락과 공용 지도 부품만 공유(CLAUDE.md 「한국 일자리 모듈 분리」)' },

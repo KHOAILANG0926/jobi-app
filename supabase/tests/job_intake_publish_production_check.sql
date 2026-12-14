@@ -11,6 +11,8 @@ begin
   -- 좁힌 범위가 본문에 그대로 있는가(수집 공고·10분·검사 기록 없음·읽은 뒤 바뀜·핀·사진 대조)
   if src not like '%origin is distinct from ''crawler''%' or src not like '%interval ''10 minutes''%' or src not like '%? ''inspect''%'
      or src not like '%expect_updated_at%' or src not like '%job_work_locations%' or src not like '%ocr_required%'
+     -- 2026-12-14(20261214130000): 공개 못 한 줄도 읽은 기록만 남김 — 불일치 대조는 기록하지 않음
+     or src not like '%''recorded'', true%' or src not like '%is distinct from ''mismatch''%'
   then raise exception 'job_intake_publish 본문에 좁힌 범위 조건이 빠짐'; end if;
   raise notice 'job_intake_publish production check passed';
 end $check$;

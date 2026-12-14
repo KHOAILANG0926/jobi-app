@@ -1,3 +1,9 @@
+## 2026-12-14 — 크롤링 2·3·4단계(AI 판독 통합·다중 지점·직업분류·보안 열쇠·잔재) (Claude, 통합 가지 group/1503-stage2-4)
+- 요청: 대표 12-14 "2·3·4단계를 중단 없이 연속 진행" + A안(사무 제외 = AI 대분류 2·3·4, 지점 상한 없음, 키링 공통 모듈).
+- 변경: #1583 AI 판독 결과 재사용(저장 뒤 보충이 같은 원문을 다시 묻지 않음)·직업 대분류 근거 채택 · #1584 검사 기록 전용 경로 · #1585 지점 상한 제거·한도 넘은 지점만 보류 · #1586 사무·전문직 제외를 AI 분류로 · #1587 직무 머리글 인식 · #1588 keyring · #1589 동 중심 경로 삭제.
+- 검증: 각 가지 `tsc`·`npm test` 전부 통과, 크롤러 `python -I` 시험 통과, 저장소 정책 검사(로컬) 통과. 실제 AI·실제 수집 검증은 5단계(별도 지시).
+- commit·deploy: 미병합(app-screen 기준 검사기가 #1579 대기, #1587은 교정 실행 대기).
+- 남은 문제: 지점별 상세요강에 다른 지점 주소 줄(대표 결정 필요) · SSR JSON-LD 설명에 전화번호(sb-7809, 확인 필요) · 사무 대분류 판정이 위치 확인 뒤라 사무 공고도 지도 호출 1회 사용.
 ## 2026-12-14 — 처리 결과 진단·미리보기 후보 상태·상세요강 교대 줄 (Claude)
 - 요청: 대표 지시 ①②③ 분리 수정(실제 수집·저장 금지).
 - 변경: ① #1568 받는 곳 공고별 결과·실패 진단 코드(원문·번호 없음), 막는 항목 판정 공통화 ③ #1566 `payload_save.py` 미리보기 후보 상태 표 ② #1567 `jobDescriptionBuild.keepListBlocks` 시각 줄 묶기.
@@ -42,14 +48,3 @@
 - 요청(대표 12-13 "PR 본문 형식, 필수 문구, 제목 낱말 일치 같은 형식 위주 강제 검사와 중복·실효성 없는 검사는 … 제거·통합 … 운영 보안, 데이터 보호, 실제 공고 수집→판독→위치→저장→공개 작동 검증만 유지").
 - 변경: `scripts/check-pr-ready.mjs`(본문 칸·검증 SHA 표·READY 줄·변경 파일 선언·지운 것/합친 것·확인한 기록 제목 낱말·작업 그룹 줄·예외 근거 줄·복제 차단)와 그 봇 증명 줄(`pr-bot-proof.mjs`)·작업 그룹 줄 검사(`groupLinkProblems`)·정책 확인 줄(`policyConfirmProblems`)·새 절 색인 강제(`newSectionProblems`) 삭제. 보호 시험(STATUS·파괴적 migration·비밀값·원문 URL·정답 시험)은 `scripts/check-repository-policy.test.mjs`로 그대로 옮김. 규정 문서·PR 템플릿·결정 0008에서 해당 문장 정리.
 - 검증: tsc·`npm test` 186/186·정책 색인·승인 판정·작업 그룹·게시 단계 시험 통과.
-## 2026-12-13 — 8단계 2차: 옛 수동 등록·사진 완료 판정·보류 시험 삭제 (Claude, 통합 가지 group/1503)
-- 요청(대표 12-13 "#1530 및 8단계 기존 구조 정리를 신속하게 마무리 … 중복·실효 없는 검사기·워크플로 제거").
-- 변경: `ops-insert-job.yml`·`ingest-sql.mjs`·공고 JSON 15개, `photo-process*`·`logo-check*`(PR 검사·화면 검사의 사진 단계), `hold-precheck-probe.yml`·`hold_precheck_probe.py`, `bomunttl-postgres.sh` 삭제. 보호 목록·CODEOWNERS·CLAUDE.md·RULES_CORE·정책 색인(P-PHOTO-VERIFY) 정리.
-- 검증: tsc·`npm test` 186/186·워크플로가 돌리는 수집기 시험 전부·통합 가지 시험·승인 범위 검사 통과.
-- 남은 문제: master 최종 PR 대표 승인 1회, 그 뒤 실제 크롤링·3분 공개 검증.
-## 2026-12-12 — 크롤링 재구축 8단계: 받는 곳으로 대체된 파이썬 등록·저장 경로 삭제 (Claude)
-- 요청(대표 12-12 "다음 작업은 8단계 기존 경로 제거 … 대체된 파이썬 등록·저장·보충 코드와 워크플로를 정리·삭제").
-- 변경: 옛 입구의 새 공고 판정·등록, TopCV 검증 저장·단건 일반 등록, 묶음 저장, Facebook 옛 저장, 워크플로 잡 2개(`crawl.yml verify-save`·`crawl-chotot-probe.yml save`), `read-poster.mjs` 삭제. 새 공고는 받는 곳만 처리(열쇠 없으면 저장 안 함). 기존 공고 고치기·보류함·판단 보류 다시 판정·관리자 재처리는 유지, 종결 줄 숨김 복구는 받는 곳으로 이관.
-- 수정 파일: `crawler/ingest_gateway.py`·`crawl_topcv.py`·`crawl_facebook.py`·`payload_save.py`와 시험 6개, `api/_lib/intake-store.ts`·`intake-runtime.mjs`, `.github/workflows/crawl.yml`·`crawl-chotot-probe.yml`, `policy/repository-policies.json`, `CLAUDE.md`·`.claude/RULES_CORE.md`(옛 입구를 가리키던 문장만), 의존 관계 문서.
-- 검증: 수집기 시험·`npm test`·tsc·빌드(결과는 PR 본문). 실제 크롤링·3분 공개 검증은 마지막 단계(자동 크롤링 꺼진 그대로).
-- 남은 문제: 보호 목록에 든 `hold-precheck-probe.yml`·`ops-insert-job.yml` 삭제는 대표 결정, 8-3·8-4(DB 트리거·공개 쓰기 경로 통합)는 STRICT.
