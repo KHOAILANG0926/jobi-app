@@ -12,7 +12,7 @@ import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../sr
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
 import { appliedFlags, BENEFIT_CODES, buildPrompt, guardAiResult, lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { benefitHash, benefitHashPrefix, benefitSource, CLASSIFY_MODEL, contentHashJs, kindStamp } from '../../scripts/ocr/fill-scope.mjs'
-import { INFO_ONLY, inspectJob, publishDecision } from '../../src/lib/jobInspect.ts'
+import { INFO_ONLY, inspectDiagnosis, inspectJob, publishDecision } from '../../src/lib/jobInspect.ts'
 import { inspectInput } from '../../src/lib/jobInspectInput.ts'
 
 const str = (v) => (v == null ? '' : String(v))
@@ -122,8 +122,6 @@ export function doneMarks(fin, row, { stamps = null, suggested = false } = {}) {
   return { detail_fill, benefits_ai }
 }
 
-/** 검사표에서 공개를 막은 항목 키(표시만 하는 항목 제외) — 사유 기록용. */
-const blockingKeys = (result) => result.items.filter((i) => !i.ok && i.key !== 'public' && !INFO_ONLY.includes(i.key) && i.reviewOnly !== true).map((i) => i.key)
 
 /** 저장 뒤: 위치 원본 쓰기·중복 판정 → 저장된 줄을 다시 읽어 검사표 → 통과하면 DB 함수(job_intake_publish)에 공개 요청.
  *  돌려줌: { published: true } 또는 { published: false, reason, … } — 공개 못 한 공고는 비공개로 남아 기존 처리가 이어받는다.
@@ -144,7 +142,8 @@ export async function publishSaved(id, branch, parts, { now = () => new Date().t
     // 아직 저장 전인 기록(포스터 대조·못 정한 줄)은 지금 쓰려는 값으로 본다 — DB 함수가 같은 값을 같은 문장에서 쓴다
     const checked = inspectJob(inspectInput({ ...row, ocr_status: fin.ocr?.check.status ?? row.ocr_status, unclassified: fin.detail_fill.unclassified, still_missing: fin.detail_fill.still_missing }))
     const decided = publishDecision(checked, { active: false, admin_hidden: row.admin_hidden, hold: true, application_deadline: row.application_deadline })
-    if (!decided.publishable) return { published: false, reason: 'inspect_failed', failing: blockingKeys(checked) }
+    // 사유 기록: 공개를 막은 항목(blocking)과 막지 않은 참고 항목(reference)을 코드로만(원문 글자 없음) — 판정과 같은 한 곳(jobInspect.blocksPublish)
+    if (!decided.publishable) return { published: false, reason: 'inspect_failed', ...inspectDiagnosis(checked) }
     if (!decided.active) return { published: false, reason: 'closed' }
     const items = checked.items.map((i) => (i.key === 'public' ? { key: i.key, label: i.label, ok: true } : i))
     const result = { ok: items.every((i) => i.ok || INFO_ONLY.includes(i.key)), items }

@@ -151,7 +151,9 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   const job = post()
   await completeBranch(job, parts(), { now: NOW })
   const noPin = db(() => stored(job, { pin: null }))
-  eq(await publishSaved(7, job, noPin, { now: NOW }), { published: false, reason: 'inspect_failed', failing: ['pin'] }, '핀 없음 → 공개 요청 안 함')
+  // 사유에는 공개를 막은 항목(blocking)과 막지 않은 참고 항목(reference)을 코드로만 나눠 싣는다(대표 2026-12-14 — 판정은 jobInspect.blocksPublish 한 곳)
+  eq(await publishSaved(7, job, noPin, { now: NOW }), { published: false, reason: 'inspect_failed', blocking: [{ key: 'pin', sub: 'no_location' }],
+    reference: [{ key: 'required_fields', sub: 'employment_type+deadline+num_hires', n: 3 }, { key: 'public', sub: 'inactive' }] }, '핀 없음 → 공개 요청 안 함')
   eq(noPin.calls.publish.length, 0, 'DB 함수 안 부름')
   const closed = db(() => stored(job, { application_deadline: '2020-01-01' }))
   eq((await publishSaved(7, job, closed, { now: NOW })).reason, 'closed', '마감 지난 공고는 공개 요청 안 함')
@@ -208,7 +210,7 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   await completeBranch(bad, parts({ readImage: async () => 'ABC VINA' }), { imageUrls: ['https://s/a.jpg'], now: NOW })
   const held = db(() => stored(bad, { ocr_check: null }))
   const out = await publishSaved(7, bad, held, { now: NOW })
-  eq([out.published, out.reason, (out.failing as string[]).includes('ocr'), held.calls.publish.length], [false, 'inspect_failed', true, 0], '불일치는 공개 요청 안 함')
+  eq([out.published, out.reason, (out.blocking as Job[]).some((i) => i.key === 'ocr' && i.sub === 'mismatch'), held.calls.publish.length], [false, 'inspect_failed', true, 0], '불일치는 공개 요청 안 함')
 }
 
 // ── 6. 받는 곳 흐름: 답·원본 이력에 공개 결과와 시각이 남고, 공개 시도 오류가 등록을 뒤집지 않는다 ──
@@ -232,7 +234,11 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   const r = await receiveJob(d, engine, input, {
     beforeSave: async (branch) => { branch.salary = '8 triệu'; branch._finish = { any: 1 } },
     afterSave: async (_branch, id) => { if (id === 62) throw new TypeError('x'); return { published: true, listed: true } } })
-  eq(r, { status: 'registered', job_ids: [61, 62], held_branches: 0, published: [61], unpublished: [{ job_id: 62, reason: 'publish_error: TypeError' }] }, '지점마다 공개 결과')
+  const { jobs, ...head } = r as Job
+  eq(head, { status: 'registered', job_ids: [61, 62], held_branches: 0, published: [61], unpublished: [{ job_id: 62, reason: 'publish_error: TypeError' }] }, '지점마다 공개 결과')
+  // 공고별 결과(대표 2026-12-14): 단계·저장 시각·공개 시각·공개 못 한 사유 — 수집 실행 기록이 SQL 없이 보게
+  eq(jobs.map((j: Job) => [j.job_id, j.stage, j.reason, typeof j.saved_at, typeof j.published_at]), [[61, 'published', undefined, 'string', 'string'], [62, 'saved', 'publish_error: TypeError', 'string', 'undefined']], '공고별 결과')
+  ok(jobs[0].published_at >= jobs[0].saved_at, '저장 → 공개 순서의 시각')
   eq(d.sent.map((p) => [p.salary, Object.keys(p).some((k) => k.startsWith('_'))]), [['8 triệu', false], ['8 triệu', false]], '저장 전 완성한 칸은 입구로, 밑줄 칸은 보내지 않는다')
   const names = await Promise.all(['Lô A1, KCN Quế Võ, Bắc Ninh', 'Lô B2, KCN Yên Phong, Bắc Ninh'].map((branch_location) => holdName({ ...input, branch_location })))
   const hist = names.map((n) => (d.store.get(`${SOURCE_KIND}/${n}`)?.meta.history as Job[] | undefined)?.find((h) => h.outcome === 'ingested'))
@@ -254,6 +260,51 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   eq([hist[1]?.published_at, hist[1]?.publish_reason], [undefined, 'publish_error: TypeError'], '공개 못 한 지점: 사유')
   // 공개 시도를 꽂지 않으면 예전 답 그대로
   eq(await receiveJob(fake(), engine, input, {}), { status: 'registered', job_ids: [61, 62], held_branches: 0 }, '공개 시도 없음')
+}
+
+// ── 6-2. #7780 재현(대표 2026-12-14): 저장은 됐는데 검사표가 공개를 막은 공고 — 받는 곳 답에 단계·막은 항목·참고 항목이 코드로 남고, 원문 글자·번호는 없다 ──
+// 실제 부품: 받는 곳 요청 처리(api/intake.js)·receiveJob·저장 전 완성(completeBranch — 상세요강 만들기)·저장 뒤 검사표(publishSaved — jobInspect). 가짜: AI·지도·DB.
+{
+  const { createIntakeHandler } = await import('./intake.js')
+  const PHONE = '0912345678'
+  // 원문 끝에 값 없는 이름표 줄("…(xoay ca):") — 아래에 내용이 없어 상세요강에 빈 이름표로 남는다(#7780 실제 원인 junk와 같은 모양, 가짜 회사·번호)
+  const text = ['CỬA HÀNG THỬ NGHIỆM ABC tuyển nhân viên bán hàng', 'Mô tả công việc:', '- Bán hàng, sắp xếp quầy kệ', 'Lương 7 - 9 triệu/tháng',
+    'Thời gian làm việc: 8h - 17h', 'Địa chỉ: Số 12 Đường Lý Thái Tổ, Bắc Ninh', `Liên hệ: ${PHONE}`, 'Làm ca sáng (xoay ca):'].join('\n')
+  const input = post({ source: 'facebook', source_url: 'https://www.facebook.com/100000000000001', company: 'CỬA HÀNG THỬ NGHIỆM ABC', title: 'Tuyển nhân viên bán hàng',
+    description: '[source:facebook] Tuyển nhân viên bán hàng', source_text: text, location: 'Số 12 Đường Lý Thái Tổ, Bắc Ninh', work_locations: undefined, employer_phone: PHONE, occupation_code: '5223', occupation_evidence: 'Bán hàng' })
+  const engine = new IntakeEngine({ readCompany: async () => ({ name: 'CỬA HÀNG THỬ NGHIỆM ABC' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
+    readOccupation: async () => ({ code: '5223', evidence: 'Bán hàng' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null,
+    readAddress: async () => ({}), precheck: async () => ({ findable: true, location: 'Số 12 Đường Lý Thái Tổ, Bắc Ninh' }) } as IntakeDeps)
+  const store = new Map<string, ArtifactRow>(), sent: Job[] = []
+  const artifacts: IntakeDb = {
+    async artifactGet(kind, name) { return store.get(`${kind}/${name}`) ?? null },
+    async artifactInsertIfAbsent(kind, name, payload, meta) { if (!store.has(`${kind}/${name}`)) store.set(`${kind}/${name}`, structuredClone({ payload, meta })) },
+    async artifactSetMeta(kind, name, meta) { store.get(`${kind}/${name}`)!.meta = structuredClone(meta) },
+    async artifactsDue() { return [] }, async artifactClaim() { return false },
+    async ingest(p) { sent.push(p); return 7780 }, async existingRows() { return [] }, async existingRow() { return null }, async hide() {} }
+  // 저장된 줄 = 입구에 보낸 묶음 그대로(가짜 DB) — 검사표는 그 줄을 다시 읽어 본다
+  const pub = db(() => ({ ...stored({ ...sent[0]! }, { id: 7780, category: 'ban_hang' }) }))
+  const deps = { keyName: () => 'facebook', accepts: async () => true,
+    receive: (job: Job, times: Record<string, string>, newOnly = false) => receiveJob(artifacts, engine, job as never, { times, newOnly,
+      beforeSave: async (branch) => { await completeBranch(branch, parts(), { now: NOW }) },
+      afterSave: (branch, id) => publishSaved(id, branch, pub as never, { now: NOW }) as never }) }
+  const res: Job = { code: 0, body: null, setHeader() {}, status(c: number) { res.code = c; return res }, json(b: unknown) { res.body = b; return res } }
+  await createIntakeHandler(deps as never)({ method: 'POST', headers: { authorization: 'Bearer k' }, body: { job: input, read_at: '2026-12-14T01:00:00.000Z', new_only: true } } as never, res as never)
+  const body = res.body as Job
+  eq([res.code, body.status, body.job_ids, body.published, body.read_at], [200, 'registered', [7780], [], '2026-12-14T01:00:00.000Z'], 'HTTP 200·저장됨(공개 0)·읽은 시각')
+  ok(String(sent[0]!.description).includes('Làm ca sáng (xoay ca):'), '상세요강에 값 없는 이름표가 남음(재현 조건)')
+  eq(pub.calls.publish.length, 0, '검사표가 막아 공개 요청 안 함')
+  const j = (body.jobs as Job[])[0]!
+  eq([j.job_id, j.stage, j.reason, j.blocking], [7780, 'saved', 'inspect_failed', [{ key: 'junk', sub: 'empty_label', n: 1 }]], '단계 saved(공개 안 됨)·막은 항목 = 빈 이름표')
+  ok((j.reference as Job[]).some((d) => d.key === 'public' && d.sub === 'inactive') && !(j.reference as Job[]).some((d) => d.key === 'junk'), '참고 항목은 따로(공개 상태 등): ' + JSON.stringify(j.reference))
+  ok(typeof j.saved_at === 'string' && j.published_at === undefined && typeof body.received_at === 'string', '저장 시각·받은 시각(공개 시각 없음)')
+  eq(body.unpublished, [{ job_id: 7780, reason: 'inspect_failed' }], '기존 칸 그대로')
+  const all = JSON.stringify(body)
+  ok(!all.includes(PHONE) && !all.includes('xoay') && !all.includes('CỬA') && !all.includes('Lý Thái Tổ') && !all.includes('facebook.com'), '답에 원문·번호·주소·글 주소 없음')
+  // 원본 이력(crawl-source)의 저장 줄에도 같은 진단이 코드로 남는다(SQL 없이 관리자 원본 화면에서 보임)
+  const hist = ([...store.entries()].find(([k]) => k.startsWith(`${SOURCE_KIND}/`))![1].meta.history as Job[]).find((h) => h.outcome === 'ingested')!
+  eq([hist.publish_reason, hist.publish_diag.blocking], ['inspect_failed', [{ key: 'junk', sub: 'empty_label', n: 1 }]], '원본 이력의 공개 못 한 사유·막은 항목')
+  ok(!JSON.stringify(hist.publish_diag).includes(PHONE) && !JSON.stringify(hist.publish_diag).includes('xoay'), '이력 진단에도 원문 없음')
 }
 
 // ── 7. 작은 부품 ──

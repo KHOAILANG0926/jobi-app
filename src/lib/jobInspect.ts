@@ -252,6 +252,59 @@ export const REVIEW_ONLY = ['hours_review', 'card']
 /** 표시만 하는 항목: 공개도 연속 통과도 막지 않는다(사진은 등록·공개와 별개, Lee 2026-11-05·11-07). */
 export const INFO_ONLY = ['photo', 'still_missing']
 
+/** 공개를 막는 실패 항목인가 — 공개 판정(publishDecision)과 진단(blockingItems·inspectDiagnosis)이 같이 쓰는 한 곳.
+ *  막지 않는 것: 공개 상태 자체(public)·관리자 확인 항목(REVIEW_ONLY: card·hours_review)·표시 항목(INFO_ONLY)·원문에 없는 필수 항목 경고(required_fields + reviewOnly). */
+export function blocksPublish(i: InspectItem): boolean {
+  return !i.ok && i.key !== 'public' && !REVIEW_ONLY.includes(i.key) && !INFO_ONLY.includes(i.key) && !(i.key === 'required_fields' && i.reviewOnly === true)
+}
+/** 공개를 막은 실패 항목 목록(없으면 공개 가능). */
+export const blockingItems = (r: InspectResult): InspectItem[] => r.items.filter(blocksPublish)
+
+// ── 진단(대표 2026-12-14: 실패 원인을 실행 기록·받는 곳 답에서 1분 안에 보게) ──
+// 항목 설명(detail)에는 원문 줄·번호가 들어갈 수 있어 내보내지 않는다. 이 파일이 만든 설명 글자의 모양에서 세부 종류 코드와 개수만 읽는다.
+export interface InspectDiag { key: string; sub?: string; n?: number }
+const REQUIRED_FIELD_CODES: Record<string, string> = { 급여: 'salary', 근무시간: 'hours', 고용형태: 'employment_type', 업직종: 'occupation', 모집마감: 'deadline',
+  모집인원: 'num_hires', 주소: 'address', '업무 내용': 'duties', 연락처: 'contact' }
+const pieces = (detail: string) => detail.split(' / ').filter((p) => p.trim())
+/** 실패 항목 하나 → { key, sub(세부 종류 코드), n(개수 — 설명은 최대 3줄만 담는다) }. 원문 글자는 담지 않는다. */
+export function diagItem(i: InspectItem): InspectDiag {
+  const d = String(i.detail ?? '')
+  const one = (sub?: string, n?: number): InspectDiag => ({ key: i.key, ...(sub ? { sub } : {}), ...(n ? { n } : {}) })
+  switch (i.key) {
+    case 'junk': {
+      // 값 없는 이름표('…:'로 끝남) / 가려진 번호(숫자 뒤 **) / 사이트 화면 글자
+      const kinds = pieces(d).map((p) => (/[:：]\s*$/.test(p) ? 'empty_label' : /\d[\d .]{2,}\*{2,}/.test(p) ? 'masked_number' : 'site_text'))
+      const subs = [...new Set(kinds)]
+      return one(subs.join('+') || undefined, kinds.length)
+    }
+    case 'required_fields': {
+      const names = (/누락: (.+?) —/.exec(d)?.[1] ?? '').split(', ').map((s) => REQUIRED_FIELD_CODES[s.trim()]).filter(Boolean)
+      return one(names.join('+') || undefined, names.length)
+    }
+    case 'ocr': { const code = /^결과: ([a-z_]+)$/.exec(d)?.[1]; return one(code ?? (d === '아직 안 읽음' ? 'not_read' : undefined)) }
+    case 'pin': return one(d.startsWith('위치를 못 찾음') ? 'unlocated' : d === '근무지 정보 없음' ? 'no_location' : undefined)
+    case 'sections': return one(d.startsWith('칸을 못 나눠') ? 'fallback' : d === '상세요강 비어 있음' ? 'empty' : undefined)
+    case 'salary': return one(d.startsWith('원문엔 급여가') ? 'empty' : d.startsWith('원문 급여 범위') ? 'range_cut' : d.startsWith('원문 교대별') ? 'shift_missing' : undefined)
+    case 'benefits': return one(BENEFIT_HINTS.filter((b) => d.includes(b.label)).map((b) => b.key).join('+') || undefined)
+    case 'occupation': return one(d === '직업 코드 없음' ? 'no_code' : d === '업종 없음' ? 'no_category' : undefined)
+    case 'screen': return one(d === SCREEN_WAIT ? 'wait' : 'fail')
+    case 'public': return one(d === '관리자가 숨김' ? 'admin_hidden' : d === '검사 실패로 비공개 보류' ? 'held_by_inspect' : d === '비공개' ? 'inactive' : undefined)
+    case 'company': return one('label_as_company')
+    case 'card': return one('card_salary_unread')
+    case 'hours_review': return one('equal_hours')
+    case 'still_missing': return one(undefined, Number(/^(\d+)줄/.exec(d)?.[1]) || undefined)
+    // 같은 줄 반복·칸 못 정한 줄·원문 줄 빠짐·직무·근무시간 반복·권유 문구: 줄 수만(설명은 원문 줄이다)
+    case 'duplicate': case 'new_kind': case 'source_lost': case 'hours_twice': case 'promo_in_07': return one(undefined, pieces(d).length || undefined)
+    case 'roles': return one(undefined, pieces(d.replace(/^업무 칸에 없음: /, '')).length || undefined)
+    default: return one()
+  }
+}
+/** 실패 항목을 공개를 막은 것(blocking)과 참고 항목(reference — 막지 않음)으로 나눠 코드만 돌려준다. */
+export function inspectDiagnosis(r: InspectResult): { blocking: InspectDiag[]; reference: InspectDiag[] } {
+  const failed = r.items.filter((i) => !i.ok)
+  return { blocking: failed.filter(blocksPublish).map(diagItem), reference: failed.filter((i) => !blocksPublish(i)).map(diagItem) }
+}
+
 export function publishDecision(
   r: InspectResult,
   j: { active?: boolean | null; admin_hidden?: boolean | null; hold?: boolean | null; application_deadline?: string | Date | null },
@@ -260,7 +313,7 @@ export function publishDecision(
   today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()),
 ): { publishable: boolean; active: boolean } {
   // Lee 2026-11-06 "비워두고 공개해야지": 원문에 없는 필수 항목(reviewOnly로 표시된 누락)은 경고만 — 공개를 막지 않는다.
-  const publishable = r.items.every((i) => i.key === 'public' || REVIEW_ONLY.includes(i.key) || INFO_ONLY.includes(i.key) || (i.key === 'required_fields' && i.reviewOnly === true) || i.ok)
+  const publishable = blockingItems(r).length === 0
   // 검사 통과 못 하면 비공개 공고는 계속 비공개(hold로 남아 통과하면 되살아남). 이미 공개 중인 공고는 재검사 실패만으로 내리지 않고 그대로 두며
   // 오류는 검사표 기록(publishable=false)·기존 알림으로만 알린다(Lee 2026-11-27 #728 방향 4 — 2026-11-01 '공개 중이어도 내린다'를 대체).
   // 마감·관리자 숨김·R4·R7·R8 등 필수 공개 차단은 DB 트리거와 OCR 내림이 따로 강제하므로 여기서 바꾸지 않는다.

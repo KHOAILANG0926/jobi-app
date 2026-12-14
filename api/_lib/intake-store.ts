@@ -459,12 +459,30 @@ async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: Inta
 // ── 받은 공고 1건 처리 — 입구 ingest_job(새 공고)과 같은 순서 ─────────────────────────────────────────
 // ① 이미 있는 같은 공고(원본 글 + 지점) → 새로 등록·보류하지 않고 새 정보만 보완 ② 마감 지남 → 제외 줄, 연락처 없음 → 판단 보류 줄(위치 확인·AI를 쓰기 전에)
 // ③ 판정(intakeEngine) ④ 지점마다 따로 저장(실패한 지점만 보류) ⑤ 보류·제외·수집 금지는 같은 보류함·원본 이력에 같은 사유 글자로.
+/** 공고별 결과(공개 시도를 했을 때만): 도달 단계·저장·공개 시각, 공개 못 한 사유와 검사표 진단(코드만 — 원문·번호 없음). */
+export type JobOutcome = { job_id: number; stage: 'published' | 'saved'; saved_at: string; published_at?: string; reason?: string } & PublishDiag
 export type Received =
-  | { status: 'registered'; job_ids: number[]; held_branches: number; published?: number[]; unpublished?: { job_id: number; reason: string }[]; existing?: number[] }
+  | { status: 'registered'; job_ids: number[]; held_branches: number; published?: number[]; unpublished?: { job_id: number; reason: string }[]; existing?: number[]; jobs?: JobOutcome[] }
   | { status: 'existing' | 'refreshed'; job_id: number; new_job_id?: number }
   | { status: 'held' | 'review' | 'unfound' | 'rejected' | 'refused' | 'error'; reason: string }
 
 const DB_RULE = /job_rule_R\d+|job_posting_policy_excluded/
+
+// 공개 못 한 사유의 진단 칸(intake-finish.publishSaved·DB 함수 job_intake_publish 답에서 이미 계산된 것)을 그대로 넘긴다 — 코드 모양만 남긴다(원문·번호·주소가 섞이지 않게).
+type DiagItem = { key: string; sub?: string; n?: number }
+export type PublishDiag = { blocking?: DiagItem[]; reference?: DiagItem[]; gate?: string; duplicate?: string }
+const CODE = /^[A-Za-z0-9_:.+-]{1,80}$/
+const code = (v: unknown): string | undefined => (typeof v === 'string' && CODE.test(v) ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined)
+const diagList = (v: unknown): DiagItem[] | undefined => Array.isArray(v)
+  ? v.flatMap((d) => { const r = (d ?? {}) as Record<string, unknown>; const key = code(r.key); if (!key) return []
+    const sub = code(r.sub), n = Number.isInteger(r.n) && (r.n as number) > 0 ? (r.n as number) : undefined
+    return [{ key, ...(sub ? { sub } : {}), ...(n ? { n } : {}) }] }).slice(0, 30)
+  : undefined
+export function publishDiag(pub: Published | undefined): PublishDiag {
+  if (!pub) return {}
+  const blocking = diagList(pub.blocking), reference = diagList(pub.reference), gate = code(pub.gate), duplicate = code(pub.duplicate)
+  return { ...(blocking ? { blocking } : {}), ...(reference ? { reference } : {}), ...(gate ? { gate } : {}), ...(duplicate ? { duplicate } : {}) }
+}
 
 /** times = 수집기가 읽은 시각(read_at)·받은 시각(received_at) — 원본 이력의 받은 줄과 저장 줄(saved_at)로 '읽음 → 저장'까지 걸린 시간을 센다(새 표 없음).
  *  beforeSave·afterSave = 저장 전 준비·저장 뒤 공개 시도(SaveHooks). 공개 시도를 했으면 답과 원본 이력에 공개된 공고·못 한 사유·공개 시각(published_at)을 남긴다.
@@ -534,7 +552,7 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
       await holdJob(db, f.job, f.reason, 'held')  // 못 넣은 지점은 지점마다 자기 보류 줄(다시 확인 중에도 같다)
       await note(f.job, { outcome: 'held', reason: f.reason })
     }
-    const published: number[] = [], unpublished: { job_id: number; reason: string }[] = [], existing: number[] = []
+    const published: number[] = [], unpublished: { job_id: number; reason: string }[] = [], existing: number[] = [], jobs: JobOutcome[] = []
     for (const [i, id] of saved.saved.entries()) {
       const pub = done[i]!._published as Published | undefined
       if (pub?.reason === 'not_new_intake') {
@@ -543,17 +561,21 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
         await note(done[i]!, { outcome: 'existing', reason: EXISTING_REASON, job_id: id })
         continue
       }
+      const savedAt = str(done[i]!._saved_at) || now(), diag = publishDiag(pub)
       if (pub?.published) published.push(id)
       else if (pub) unpublished.push({ job_id: id, reason: str(pub.reason).slice(0, 80) || 'unknown' })
+      // 공고별 결과(공개 시도를 했을 때만): 어디까지 갔는지·시각·공개 못 한 사유와 검사표 진단 — 수집 실행 기록이 SQL 없이 원인을 보이게(대표 2026-12-14)
+      if (pub) jobs.push(pub.published ? { job_id: id, stage: 'published', saved_at: savedAt, published_at: str(done[i]!._published_at) }
+        : { job_id: id, stage: 'saved', saved_at: savedAt, reason: str(pub.reason).slice(0, 80) || 'unknown', ...diag })
       // saved_at = 등록 입구가 돌아온 때, published_at = 공개 함수가 공개를 확인한 때, listed_at = 비로그인 공개 조회에 처음 나온 것을 확인한 때(앱이 다음 다시 받기에서 받는다 — 4-5b).
       // 공개됐는데 공개 조회에 안 나오면 listed: false로 남긴다(집계가 '3분 이내 공개'로 세지 않게).
-      await note(done[i]!, { outcome: 'ingested', job_id: id, saved_at: str(done[i]!._saved_at) || now(),
+      await note(done[i]!, { outcome: 'ingested', job_id: id, saved_at: savedAt,
         ...(pub?.published ? { published_at: str(done[i]!._published_at), ...(done[i]!._listed_at ? { listed_at: str(done[i]!._listed_at) } : pub.listed === false ? { listed: false } : {}) }
-          : pub ? { publish_reason: str(pub.reason).slice(0, 80) } : {}) })
+          : pub ? { publish_reason: str(pub.reason).slice(0, 80), ...(Object.keys(diag).length ? { publish_diag: diag } : {}) } : {}) })
     }
     const fresh = saved.saved.filter((id) => !existing.includes(id))
     if (!fresh.length && !saved.failed.length) return { status: 'existing', job_id: existing[0]! }
-    return { status: 'registered', job_ids: fresh, held_branches: saved.failed.length, ...(opt.afterSave ? { published, unpublished } : {}), ...(existing.length ? { existing } : {}) }
+    return { status: 'registered', job_ids: fresh, held_branches: saved.failed.length, ...(opt.afterSave ? { published, unpublished, jobs } : {}), ...(existing.length ? { existing } : {}) }
   } catch (e) {
     if (e instanceof StoreError) throw e
     const text = message(e), code = DB_RULE.exec(text)?.[0]

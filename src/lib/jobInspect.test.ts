@@ -274,3 +274,46 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
   assert(salaryItem('Theo vị trí — xem chi tiết').ok, '직무별 표시는 대상 아님')
   assert(inspectJob({ id: 1, description: 'x', source_text: 'Lương 10 triệu', salary: '', pin: 'exact', category: 'x', occupation_code: '1', active: true }).items.find((i) => i.key === 'salary')!.ok === false, '빈 칸 검사는 그대로')
 }
+
+// 2026-12-14 대표: 공개를 막은 항목 판정 한 곳(blocksPublish/blockingItems)과 실패 진단(inspectDiagnosis — 코드만, 원문 글자 없음).
+{
+  const { blocksPublish, blockingItems, inspectDiagnosis, REVIEW_ONLY, INFO_ONLY } = await import('./jobInspect.ts')
+  // ① 공개 판정이 예전 식과 같다: 모든 항목 키 × 통과/실패 × reviewOnly 유무 — 한 개·두 개 묶음 전부
+  const legacy = (r: { items: Array<{ key: string; ok: boolean; reviewOnly?: boolean }> }) =>
+    r.items.every((i) => i.key === 'public' || REVIEW_ONLY.includes(i.key) || INFO_ONLY.includes(i.key) || (i.key === 'required_fields' && i.reviewOnly === true) || i.ok)
+  const variants = [...INSPECT_KEYS, 'unknown_key'].flatMap((key) => [true, false].flatMap((ok) => [undefined, true, false].map((reviewOnly) => ({ key, label: '', ok, ...(reviewOnly === undefined ? {} : { reviewOnly }) }))))
+  let compared = 0
+  for (const a of variants) for (const b of [null, ...variants]) {
+    const r = { ok: false, items: b ? [a, b] : [a] }
+    assert(publishDecision(r, { active: false, hold: true }, '2026-11-01').publishable === legacy(r), `공개 판정이 예전과 같음: ${JSON.stringify(r.items)}`)
+    assert((blockingItems(r).length === 0) === legacy(r), `막은 항목 없음 = 공개 가능: ${JSON.stringify(r.items)}`)
+    compared++
+  }
+  assert(compared === variants.length * (variants.length + 1), '모든 묶음 비교')
+  // 실제 공고 사례(#4879)도 같은 판정
+  assert(publishDecision(a, { active: false, hold: true }).publishable === legacy(a) && !legacy(a), '#4879 판정 그대로(막힘)')
+  assert(JSON.stringify(blockingItems(a).map((i) => i.key).sort()) === JSON.stringify(['benefits', 'pin', 'salary']), '#4879 막은 항목 = 혜택·핀·급여(card·public은 참고): ' + JSON.stringify(blockingItems(a).map((i) => i.key)))
+  // ② card·hours_review·photo·still_missing·public·원문에 없는 필수 항목 경고는 막은 항목이 아니다
+  for (const key of ['card', 'hours_review', 'photo', 'still_missing', 'public']) assert(!blocksPublish({ key, label: '', ok: false }), `${key}는 참고 항목`)
+  assert(!blocksPublish({ key: 'required_fields', label: '', ok: false, reviewOnly: true }) && blocksPublish({ key: 'required_fields', label: '', ok: false }), '필수 항목은 원문에 없을 때(reviewOnly)만 참고')
+  // ③ #7780 모양: 빈 이름표 줄(junk)이 막고, 필수 항목 누락·공개 상태는 참고 — 진단에 원문 줄·번호가 없다
+  const phone = '0912345678'
+  const src = ['CỬA HÀNG TEST tuyển nhân viên bán hàng', 'Mô tả công việc:', '- Bán hàng, sắp xếp quầy', 'Lương: 7 triệu/tháng', `Liên hệ: ${phone}`, 'Làm ca sáng (xoay ca):'].join('\n')
+  const r7780 = inspectJob({ id: 7780, description: src, source_text: src, salary: '7 triệu/tháng', phones: [phone], addresses: ['Số 1 Đường A, Bắc Ninh'], pin: 'exact', category: 'ban_hang', occupation_code: '5223', active: false,
+    postingFields: { hours: null, employment_type: null, application_deadline: null, num_hires: null, reviewOnly: true } })
+  const dg = inspectDiagnosis(r7780)
+  assert(JSON.stringify(dg.blocking) === JSON.stringify([{ key: 'junk', sub: 'empty_label', n: 1 }]), '#7780 막은 항목 = 빈 이름표 1줄: ' + JSON.stringify(dg))
+  assert(dg.reference.some((d) => d.key === 'required_fields' && d.sub === 'hours+employment_type+deadline+num_hires' && d.n === 4) && dg.reference.some((d) => d.key === 'public' && d.sub === 'inactive'), '#7780 참고 항목: ' + JSON.stringify(dg.reference))
+  assert(!/xoay|0912|CỬA|Bán/.test(JSON.stringify(dg)), '진단에 원문 글자·번호 없음')
+  // ④ 세부 종류: 가려진 번호·사이트 글자·여러 종류 섞임, 포스터 대조 결과 코드, 화면 대조 대기
+  const junk = (detail: string) => inspectDiagnosis({ ok: false, items: [{ key: 'junk', label: '', ok: false, detail }] }).blocking[0]
+  assert(JSON.stringify(junk('033 715 ****')) === JSON.stringify({ key: 'junk', sub: 'masked_number', n: 1 }), '가려진 번호')
+  assert(JSON.stringify(junk('Hiện số / Lợi ích (xoay ca):')) === JSON.stringify({ key: 'junk', sub: 'site_text+empty_label', n: 2 }), '사이트 글자 + 빈 이름표')
+  assert(JSON.stringify(old.items.filter((i) => !i.ok).map((i) => inspectDiagnosis({ ok: false, items: [i] }).blocking[0]).find((d) => d.key === 'junk')) === JSON.stringify({ key: 'junk', sub: 'masked_number', n: 1 }), '실제 검사 결과에서 읽음(가려진 번호 줄)')
+  const one = (key: string, detail: string) => inspectDiagnosis({ ok: false, items: [{ key, label: '', ok: false, detail }] })
+  assert(one('ocr', '결과: mismatch').blocking[0].sub === 'mismatch' && one('ocr', '아직 안 읽음').blocking[0].sub === 'not_read', '포스터 대조 결과 코드')
+  assert(one('screen', SCREEN_WAIT).blocking[0].sub === 'wait' && one('screen', '[PC] 상세 화면에 전화번호가 보임: •••• ••• 678').blocking[0].sub === 'fail', '화면 대조 대기·실패(설명 글자는 안 씀)')
+  assert(one('card', '메인 카드가 급여를 못 읽음: x').reference[0].sub === 'card_salary_unread' && one('card', 'x').blocking.length === 0, 'card는 참고 항목')
+  assert(one('source_lost', 'a / b / c').blocking[0].n === 3 && one('source_lost', 'a / b / c').blocking[0].sub === undefined, '원문 줄 빠짐은 줄 수만')
+  console.log('jobInspect.test.ts: 공개를 막은 항목 판정 한 곳·실패 진단(코드만) 통과')
+}
