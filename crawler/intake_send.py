@@ -64,7 +64,7 @@ def _post(body: dict) -> tuple[int, dict]:
         return 0, {}
 
 
-_CODE = re.compile(r"[A-Za-z0-9_.+-]{1,80}(?::[A-Za-z0-9_.+-]{1,40})?")
+_CODE = re.compile(r"[A-Za-z][A-Za-z0-9_.+-]{0,79}(?::[A-Za-z0-9_.+-]{1,40})?")
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})")
 
 
