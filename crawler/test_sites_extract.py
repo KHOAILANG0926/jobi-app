@@ -238,6 +238,7 @@ try:
     import inspect as _inspect
     _src = _inspect.getsource(x.main)
     assert _src.index("recover_undelivered()") < _src.index("for num in order"), "새 글을 읽기 전에(새 글 0건이어도) 부른다"
+    assert "INTAKE_RECEIVE_KEY" not in _inspect.getsource(x.recover_undelivered), "열쇠 유무는 intake_send.has_key 한 곳에서 읽는다"
 finally:
     _s.resend, _s.retry_held = _orig_resend, _orig_retry
     _os.environ.pop("INTAKE_RECEIVE_KEY", None)
