@@ -21,6 +21,21 @@ for (const m of images) {
   if (m.kind === 'stock') ok(m.source && (sources as Record<string, { license?: string }>)[m.source]?.license, `${m.id}: stock image keeps its SOURCES.json license`)
   else ok(m.origin && m.origin.length >= 5, `${m.id}: AI picture keeps its origin`)
 }
+// 2026-12-14 재설계 칸: 장면 기준 분류(파일 이름이 아님) — 모든 사진은 장면과 확인 기록이 있고, 환경 일반 사진은 맞는 직무(fits)를 적고, 대체 환경은 사진이 직접 적는다.
+const seenFiles = new Set<string>()
+for (const m of images as Array<ManagedImage>) {
+  ok(m.scene && m.scene.length >= 4, `${m.id}: scene (what the photo actually shows)`)
+  ok(m.review?.by && m.review?.at, `${m.id}: review record (scene checked by eye)`)
+  ok(m.stage === undefined || m.stage === 'v2', `${m.id}: stage`)
+  if (m.envs) { ok(m.env && m.envs[0] === m.env, `${m.id}: envs[0] is env`); for (const e of m.envs) ok((ENV_KEYS as readonly string[]).includes(e), `${m.id}: envs key ${e}`) }
+  if (!m.roles?.length && !m.neutral) ok(m.fits === 'any' || (Array.isArray(m.fits) && m.fits.length > 0 && m.fits.every((c) => validCodes.has(c))), `${m.id}: environment-general photo declares fits (any or official code prefixes)`)
+  if (m.roles?.length) ok(m.fits === undefined, `${m.id}: job photo has no fits`)
+  for (const r of m.also_roles ?? []) ok(validCodes.has(r), `${m.id}: also_roles code ${r}`)
+  if (m.stage === 'v2') ok(m.sha256, `${m.id}: v2 photo keeps sha256`)
+  // 같은 파일을 두 줄로 올리지 않는다(중복 분류 방지)
+  ok(!seenFiles.has(m.file), `${m.id}: file registered twice (${m.file})`); seenFiles.add(m.file)
+}
+eq((images as Array<ManagedImage>).filter((m) => m.neutral).length, 1, 'exactly one neutral image')
 // SOURCES.json은 지우지 않는다(기존 21개 출처 항목 유지).
 ok(Object.keys(sources).length >= 21, 'SOURCES.json entries are preserved')
 
