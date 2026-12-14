@@ -4,6 +4,8 @@
   · prepare — 받는 곳으로 넘기기 전 준비(연락처가 있을 때만 업종 분류). 사이트 수집기(sites_extract.report)가 쓴다.
     연락처·공고 정책·필수 칸 판정은 받는 곳과 DB가 한다(여기서 따로 판정하지 않는다).
   · --archive-only — 판정·등록 없이 읽은 원본만 보관(ingest_gateway.archive_source, 비공개 research_artifacts 종류 crawl-source). 보관 실패는 실행 실패.
+    Facebook 미리 보기(crawl-facebook-one dryrun)는 보관 전에 후보마다 지금 상태(새 글·등록된 공고·보류함·앞선 실행에서 수집·이번 실행에서 처음·조회 실패)를
+    실행 요약에 표로 남긴다(preview_status — 참고용, 등록 판정·중복 방지는 받는 곳 그대로).
 
 사용: python payload_save.py <payload.json> --archive-only
   payload.json = 공고 1건(객체)·{"items": [{route, reason, job}, …]}(sites_extract 추출 결과)·[{url, detail}]·{jobs}. 실행 번호는 SOURCE_RUN_ID.
@@ -13,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
@@ -59,7 +62,8 @@ def _archive_items_of(payload) -> list | None:
         return out
     if isinstance(payload, dict) and isinstance(payload.get("jobs"), list) and "items" not in payload:
         import crawl_facebook
-        return [{"route": "facebook_dryrun", "reason": "", "job": crawl_facebook.intake_payload(j)} for j in payload["jobs"] if isinstance(j, dict)]
+        return [{"route": "facebook_dryrun", "reason": "", "post_key": j.get("fb_post_key"), "job": crawl_facebook.intake_payload(j)}
+                for j in payload["jobs"] if isinstance(j, dict)]
     return _items_of(payload)
 
 
@@ -73,8 +77,105 @@ def _archive(client, job: dict, failures: list, **event) -> None:
         failures.append(job.get("source_id"))
 
 
+# ── 미리 보기 후보 상태(대표 2026-12-14) ─────────────────────────────────────────────────────────────
+# 대표가 Facebook 미리 보기를 돌렸을 때 후보마다 '새 글인지·이미 등록된 공고인지·보류함에 있는지·전에 수집만 했는지'를 SQL 없이 보게 한다.
+# 새 조회 규칙을 만들지 않는다: 등록된 공고 = 받는 곳의 같은 공고 판정(api/_lib/intake-store.ts findKnown)과 같은 파이썬 한 곳
+# (ingest_gateway.load_existing_lookup_maps·match_existing_row + 같은 원문의 다른 지점은 다른 공고 — pin_guard.same_location).
+# 보류함(location-hold)·원본 보관(crawl-source)은 원문 주소(payload.source_url)로, 주소가 없으면 같은 줄 이름(_hold_name)으로 찾는다.
+# 이번 실행의 보관 줄을 '앞선 수집'으로 착각하지 않게 보관 전에 묻고, 보관 이력의 실행 번호(SOURCE_RUN_ID)로 한 번 더 가른다(같은 실행 다시 돌리기).
+# 조회 실패는 '새 글'이 아니라 unknown. 참고용이며 실제 등록의 중복 판정·보류·공개는 받는 곳·DB가 그대로 한다.
+PREVIEW_STATUS = {
+    "new": "새 글(등록·보류·수집 기록 없음)",
+    "known_job": "이미 등록된 공고",
+    "hold": "보류함에 있음",
+    "collected_earlier": "앞선 실행에서 수집만 함(미등록)",
+    "this_run": "이번 미리 보기 실행에서 처음 수집",
+    "unknown": "조회 실패(판정 못 함)",
+}
+_POST_KEY = re.compile(r"[a-z]+:[A-Za-z0-9_-]{1,40}")
+
+
+def _site_origin(url: str) -> str | None:
+    """원문 주소의 사이트 앞부분(받는 곳 sourceOrigin과 같은 모양: scheme://host/)."""
+    import urllib.parse
+    parts = urllib.parse.urlsplit(url or "")
+    return f"{parts.scheme.lower()}://{parts.netloc}/" if parts.scheme and parts.netloc else None
+
+
+def _artifact_rows(client, kind: str, job: dict) -> list:
+    import ingest_gateway as ig
+    q = client.table("research_artifacts").select("meta").eq("kind", kind)
+    q = q.eq("payload->>source_url", job["source_url"]) if job.get("source_url") else q.eq("name", ig._hold_name(job))
+    return q.execute().data or []
+
+
+def _earlier_run(meta: dict, run_id: str) -> bool:
+    """보관 줄이 앞선 실행의 것인가 — 이력의 실행 번호가 이번 실행과 다른 줄이 하나라도 있으면(번호 없는 예전 이력도 앞선 것)."""
+    history = (meta or {}).get("history") or []
+    return not run_id or not history or any(str(e.get("run_id") or "") != run_id for e in history)
+
+
+def preview_status(items: list, *, client, run_id: str = "") -> list[dict]:
+    """후보마다 {post_key, status, job_id, hold}. 원문·연락처·주소·회사 이름은 돌려주지 않는다(공개 로그)."""
+    import ingest_gateway as ig
+    from pin_guard import same_location
+    jobs = [(it or {}).get("job") or {} for it in items]
+    origin = next((o for o in (_site_origin(j.get("source_url")) for j in jobs) if o), None)
+    try:
+        maps = ig.load_existing_lookup_maps(client, str(jobs[0].get("source") or "facebook") if jobs else "facebook", origin=origin)
+    except Exception as exc:  # noqa: BLE001 — 기존 공고를 못 읽으면 누구도 '새 글'이라 할 수 없다
+        print(f"  ::warning::미리 보기 상태 — 기존 공고 조회 실패({type(exc).__name__}): 모든 후보 unknown")
+        maps = None
+    out = []
+    for it, job in zip(items, jobs):
+        key = str((it or {}).get("post_key") or "")
+        row = {"post_key": key if _POST_KEY.fullmatch(key) else "(키 없음)", "status": "unknown", "job_id": None, "hold": None}
+        out.append(row)
+        if maps is None:
+            continue
+        known = ig.match_existing_row(job, *maps)
+        src = ig.canonical_source_url(job.get("source_url"))
+        if known and src and ig.canonical_source_url(known.get("source_url")) == src and not same_location(job.get("location"), known.get("location")):
+            known = None  # 같은 원문의 다른 지점은 다른 공고(「지점별 독립 공고」, 받는 곳 findKnown과 같음)
+        if known:
+            row["job_id"] = known.get("id")
+        try:
+            holds = _artifact_rows(client, ig.HOLD_KIND, job)
+            sources = _artifact_rows(client, ig.SOURCE_KIND, job)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  ::warning::미리 보기 상태 — 보류함·보관 조회 실패({type(exc).__name__}): {row['post_key']}")
+            row["status"] = "known_job" if known else "unknown"
+            row["hold"] = "?"
+            continue
+        row["hold"] = ",".join(sorted({str((h.get("meta") or {}).get("status") or "?") for h in holds})) or None
+        row["status"] = ("known_job" if known else "hold" if holds else
+                         "collected_earlier" if any(_earlier_run(s.get("meta"), run_id) for s in sources) else
+                         "this_run" if sources else "new")
+    return out
+
+
+def report_preview_status(rows: list[dict]) -> None:
+    """후보마다 로그 한 줄 + 실행 요약 표(GITHUB_STEP_SUMMARY가 있을 때). 게시물 키·상태·공고 번호·보류 상태만."""
+    lines = [f"## 미리 보기 후보 상태: {len(rows)}건 (참고용 — 실제 중복·보류 판정은 받는 곳)", "",
+             "| 게시물 키 | 상태 | 공고 번호 | 보류함 상태 |", "|---|---|---|---|"]
+    for r in rows:
+        job_id, hold = r.get("job_id") or "-", r.get("hold") or "-"
+        print(f"  후보 상태: {r['post_key']} · {r['status']} · 공고 {job_id} · 보류함 {hold}")
+        lines.append(f"| {r['post_key']} | {r['status']} ({PREVIEW_STATUS[r['status']]}) | {job_id} | {hold} |")
+    counts = {s: sum(r["status"] == s for r in rows) for s in PREVIEW_STATUS}
+    lines += ["", " · ".join(f"{s} {n}" for s, n in counts.items() if n) or "후보 없음"]
+    print("후보 상태 합계: " + lines[-1])
+    path = os.getenv("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+
+
 def archive_only(items: list, *, client) -> int:
-    """판정·등록 없이 읽은 원본 전부를 보관한다(수집 직후·지난 실행 보관). 로그에는 원문·원본 주소를 찍지 않는다(공개 저장소)."""
+    """판정·등록 없이 읽은 원본 전부를 보관한다(수집 직후·지난 실행 보관). 로그에는 원문·원본 주소를 찍지 않는다(공개 저장소).
+    Facebook 미리 보기 후보는 보관 전에 지금 상태를 먼저 남긴다(preview_status — 이번 보관 줄이 섞이지 않게)."""
+    if any((it or {}).get("route") == "facebook_dryrun" for it in items):
+        report_preview_status(preview_status(items, client=client, run_id=os.getenv("SOURCE_RUN_ID", "")))
     failures: list = []
     for it in items:
         job = (it or {}).get("job") or {}
