@@ -267,3 +267,43 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   console.log('duplicate verdict: 지점명 없는 회사 이름은 지점 주소가 지점 값(매장마다 다른 지점 번호)')
 }
 
+
+// LG 저장 후 핀 누락 모의. 저장 훅과 받는 곳 모두 같은 등록 원본을 사용한다.
+{
+  const { runLocationJob } = await import('./_lib/auto-location-runtime.mjs')
+  const point = { kind: 'exact', address: 'A', lat: 21.18, lng: 106.08, source: 'Google test', checkedAt: new Date().toISOString(), evidence: 'test' }
+  let saved, searches = 0
+  const snapshot = { id: 8, company: 'Demo', location: 'A', targets: [{ address: 'A', workLocationId: 18 }] }
+  const chain = { select(){return this}, eq(){return this}, like(){return this}, gte(){return this}, limit(){return this},
+    maybeSingle: async () => ({ data: { company: 'Demo', points: [point] } }) }
+  const db = {
+    from(table: string) { assert.equal(table, 'job_ingest_raw'); return chain },
+    async rpc(name: string, args: any) {
+      if (name === 'map_r1_claim_job_v2') return { data: [{ job_id: 8, snapshot, calls: 0 }] }
+      if (name === 'map_r1_complete') { saved = args.p_result; return { data: true } }
+      searches++; throw Error('unexpected resolution')
+    }
+  }
+  assert.equal((await runLocationJob(db, async () => { searches++ }, 8)).exact, 1)
+  assert.equal(searches, 0)
+  assert.deepEqual(saved, { ...point, workLocationId: 18 })
+}
+
+{
+  const { precheckLocation, expandMapLink, bindIntakePoints } = await import('./_lib/auto-location-runtime.mjs')
+  const addr = 'Cửa hàng, Bắc Ninh'
+  const pin = '53GF+H3P'
+  const input = { company: 'Demo', source_text: addr + '\n' + pin, ai_addresses: [addr], pins: [{ address: addr, value: pin }] }
+  let asked = 0
+  const external = async () => { asked++; return null }
+  const r = await precheckLocation({}, external, input, external, external)
+  assert.equal(r.trace.source, 'employer')
+  assert.equal(r.points[0].kind, 'exact')
+  assert.equal(asked, 0)
+  const redirect = async () => new Response(null, {status:302,headers:{location:'https://www.google.com/maps?q=21.18000,106.08000'}})
+  assert.equal(await expandMapLink('https://maps.app.goo.gl/Abc123', redirect), 'https://www.google.com/maps?q=21.18000,106.08000')
+  assert.equal(await expandMapLink('https://example.org/Abc', redirect), 'https://example.org/Abc')
+  const raw = { company: 'Demo', points: r.points }
+  assert.equal(bindIntakePoints({company:'Other',location:addr},raw), null)
+  assert.equal(bindIntakePoints({company:'Demo',location:'B'},raw), null)
+}

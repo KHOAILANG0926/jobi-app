@@ -8,13 +8,15 @@ import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
 import { areaOnly, hasProvince, visitPlaceName } from './addressReader'
 import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
+import { employerPoint } from './employerPoint.ts'
 import { distanceMeters } from './locationCandidateMatch'
 
-export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {address: string; workLocationId: number | null}[] }
+export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {pin?: string; address: string; workLocationId: number | null}[] }
 export type LocationDecision = (Omit<LocatedPoint, 'workLocationId'> | {kind: 'unresolved'}) & { address?: string; resolvedAddress?: string; workLocationId?: number | null; evidence?: string; failed?: boolean; deferred?: boolean
   /** 다른 매장 핀(찾은 매장만, 2026-11-11). DB map_r1_complete가 매장마다 같은 위치 쓰기 함수로 기록한다. */
   others?: LocationDecision[] }
 export interface ResolverDeps {
+  expandMapLink?(value: string): Promise<string>
   withinAdministrativeArea?(addresses:string[],point:{lat:number;lng:number}): Promise<boolean>
   remainingCalls?: number
   cached(key: string): Promise<unknown | null>
@@ -89,6 +91,13 @@ async function resolveStore(job: ResolverJob, providedDeps: ResolverDeps): Promi
 }
 
 async function resolveMain(job: ResolverJob, deps: ResolverDeps): Promise<LocationDecision> {
+  const target = job.targets[0]
+  if (target?.pin) {
+    const value = await deps.expandMapLink?.(target.pin) ?? target.pin
+    const point = employerPoint(value, target.address, job.location)
+    if (point) return { kind: 'exact', ...point, address: target.address, workLocationId: target.workLocationId,
+      source: 'employer', checkedAt: new Date().toISOString(), evidence: 'Employer workplace pin in source' }
+  }
   const result=await resolveEvidence(job,deps)
   if(result.kind==='unresolved')return result
   const targets=job.targets.length?job.targets:[{address:job.location,workLocationId:null}]

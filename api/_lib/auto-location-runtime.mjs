@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { validPoint } from '../../src/lib/mapR1.ts'
 import { resolveAutoLocation, storeNotFoundKind } from '../../src/lib/autoLocationResolver.ts'
 import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
 import { locationVerdict } from '../../src/lib/locationLevel.ts'
@@ -16,7 +17,7 @@ export async function runLocationBatch(db, request, limit = 10, goong = null, go
 
 /** 공고 한 건만(저장 즉시 위치 찾기, api/location-hook). 규칙·한도는 일괄 처리와 같다. */
 export async function runLocationJob(db, request, jobId, force = false, goong = null, google = null) {
-  return runClaimed(db, request, (rpc, lease) => rpc('map_r1_claim_job_v2', {p_id:jobId,p_lease:lease,p_force:force}), goong, google)
+  return runClaimed(db, request, (rpc, lease) => rpc('map_r1_claim_job_v2', {p_id:jobId,p_lease:lease,p_force:force}), goong, google, force)
 }
 
 /** 결정 0006(2026-10-20 Lee 수정): 찾음 → 숨김 해제(원래 공개였으면 다시 공개) / 원문에 위치 정보 없음 → 바로 삭제
@@ -97,6 +98,7 @@ export function locationTraceSource(found, confirmedMemory = false) {
   const s = String(found?.source ?? '')
   if (/\(site memory\)/i.test(s)) return 'site_memory'
   if (/^admin_approved/i.test(s)) return 'confirmed_memory'
+  if (s === 'employer') return 'employer'
   if (/^google/i.test(s)) return 'google'
   if (/^vietmap/i.test(s)) return 'vietmap'
   if (/^goong/i.test(s)) return 'goong'
@@ -166,7 +168,10 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 지점별 검색 결과 기록(Lee 2026-12-09): 일부 지점만 찾았으면 못 찾은 지점 주소를 돌려줘 수집기가 원본 이력에 남긴다(조용한 누락 금지). 못 찾은 이유 코드는 trace.reasons 그대로.
   const unfound = verdict.findable && job.targets.length > 1 ? job.targets.map((t) => t.address).filter((a) => a && !ordered.includes(a) && !(stores.length ? stores : [result.address]).includes(a)) : []
   const { overflow } = precheckWorkplaces(input) // 상한(5곳) 밖 근무지 — 판정하지 않았음을 수집기가 기록한다(조용한 누락 금지)
-  return { ...verdict, location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(overflow.length ? { overflow } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind) } : {}), ...who,
+  // 다른 매장의 근거를 대표 매장에 복사하지 않는다. 관리자 확정은 기존 DB 재사용 경로가 담당한다.
+  const points = verdict.findable ? [found, ...(found.others ?? [])].filter(p => validPoint(p) && p.address)
+    .map(({ others, ...point }) => point) : []
+  return { ...verdict, ...(points.length ? { points } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(overflow.length ? { overflow } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind) } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 
@@ -217,8 +222,19 @@ export function readLocationOnly(input) {
     workplace_key: c.agency ? readWorkplace(`${input?.source_text ?? ''}\n${input?.poster_text ?? ''}`.slice(0, 40000)) : '' }
 }
 
+// 공유 링크는 정해진 Google 지도 경로만 한 번 요청한다. 응답 주소는 읽기만 하고 따라가지 않는다.
+export async function expandMapLink(value, request = fetch) {
+  if (!/^https:\/\/(?:maps\.app\.goo\.gl\/|goo\.gl\/maps\/)[A-Za-z0-9_-]+(?:\?[^\s]*)?$/.test(value)) return value
+  try {
+    const res = await request(value.split('?')[0], { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(4000) })
+    if (res.status >= 300 && res.status < 400) return res.headers.get('location') || value
+  } catch { /* 읽을 수 없으면 기존 주소 검색 */ }
+  return value
+}
+
 function resolverDeps(db, request, extra, goong, google) {
   return {
+    expandMapLink,
     async withinAdministrativeArea(addresses, point) {
       return withinOriginalProvince(addresses[0], addresses[1] || '', point)
     },
@@ -246,7 +262,31 @@ function resolverDeps(db, request, extra, goong, google) {
   }
 }
 
-async function runClaimed(db, request, claim, goong = null, google = null) {
+// 신규 등록과 같은 트랜잭션의 비공개 원본에서만 가져온다. 중복/보완 제출은 대상이 아니다.
+// 먼저 점유한 쪽(저장 훅 또는 받는 곳)이 현재 근무지 번호를 연결하고 같은 DB 쓰기 함수를 사용한다.
+export function bindIntakePoints(snapshot, raw) {
+  if (!raw || raw.company !== snapshot.company || !Array.isArray(raw.points)) return null
+  const targets = snapshot.targets?.length ? snapshot.targets : [{ address: snapshot.location }]
+  const points = targets.map(t => {
+    const p = raw.points.find(x => x?.address === t.address)
+    if (!p || !['exact', 'gate'].includes(p.kind) || !validPoint(p) || !p.source || !p.checkedAt || !p.evidence) return null
+    return { ...p, workLocationId: t.workLocationId ?? null }
+  })
+  if (!points.length || points.some(p => !p)) return null
+  return points.length === 1 ? points[0] : { ...points[0], others: points.slice(1) }
+}
+
+async function registeredPoints(db, row) {
+  const { data, error } = await db.from('job_ingest_raw')
+    .select('company:submitted->>company,points:submitted->_intake_points,job_ingest_log!inner(step,outcome)')
+    .eq('job_id', row.job_id).eq('job_ingest_log.step', 'dedup').eq('job_ingest_log.outcome', 'new')
+    .like('channel', 'crawler_%').gte('received_at', new Date(Date.now() - 600000).toISOString())
+    .limit(1).maybeSingle()
+  if (error) throw new Error('intake_points_unavailable')
+  return bindIntakePoints(row.snapshot, data)
+}
+
+async function runClaimed(db, request, claim, goong = null, google = null, force = false) {
   const lease = randomUUID()
   const rpc = async (name, args) => {
     const { data, error } = await db.rpc(name, args)
@@ -258,7 +298,8 @@ async function runClaimed(db, request, claim, goong = null, google = null) {
   for (const row of claimed ?? []) {
     let calls = 0
     try {
-      const result = await resolveAutoLocation(row.snapshot, resolverDeps(db, async (action,params) => { calls++; return request(action,params) }, {
+      const checked = force ? null : await registeredPoints(db, row)
+      const result = checked ?? await resolveAutoLocation(row.snapshot, resolverDeps(db, async (action,params) => { calls++; return request(action,params) }, {
         remainingCalls: Math.max(0,2*Math.max(1,Math.min(5,(row.snapshot?.targets?.length)||1))-row.calls),
         reserve: () => rpc('map_r1_reserve_call',{p_id:row.job_id,p_lease:lease}),
       }, goong, google))

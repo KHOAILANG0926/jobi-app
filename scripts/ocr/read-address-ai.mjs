@@ -18,7 +18,8 @@ Rules:
 - Do not answer: the head office or registered office when the work is elsewhere; contact lines; places the candidate should live near or travel routes; a recruiting area that is only a province or district list; the company's other branches that this post does not hire for.
 - If only a province, district or ward is written for the workplace (no more detail), answer that as written.
 - Answer an empty list if the post says nothing about where the work is.
-Answer only JSON: {"addresses": ["<exact text>", ...]}
+- For each workplace with an explicit map link, latitude/longitude pair or Plus Code, copy that exact value into pins together with its exact address from addresses. Never use a separate interview or recruitment pin. Use an empty address for a pin-only workplace.
+Answer only JSON: {"addresses": ["<exact text>", ...], "pins": [{"address": "<exact address>", "value": "<exact map reference>"}]}
 
 Post:
 """
@@ -38,11 +39,12 @@ export async function readAddressesByAi({ text, site = [] }, ask = (p) => askJSO
   const list = a?.addresses
   if (!Array.isArray(list) || list.some((x) => typeof x !== 'string')) throw new Error('bad_answer')
   const said = list.map((x) => x.trim()).filter(Boolean)
-  if (!said.length) return { addresses: [], reason: 'ai_none' }
   const kept = aiAddressesInSource(said, post)
-  // 한 곳이라도 원문에 없으면 전부 인정하지 않는다(지어낸 주소가 섞인 답은 믿지 않음 — 근무일 읽기와 같은 기준)
-  if (kept.length !== said.length) return { addresses: [], reason: 'ai_not_in_source' }
-  return { addresses: kept, reason: 'ok' }
+  const pins = (Array.isArray(a.pins) ? a.pins : []).filter(p => typeof p?.value === 'string'
+    && p.value.trim() && p.value.length <= 2048 && post.includes(p.value)
+    && (kept.includes(p.address) || (!said.length && p.address === '')))
+    .map(({ address, value }) => ({ address, value }))
+  return { addresses: kept, ...(pins.length && { pins }), reason: !said.length ? 'ai_none' : !kept.length ? 'ai_not_in_source' : kept.length === said.length ? 'ok' : 'partial' }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

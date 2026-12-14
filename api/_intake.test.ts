@@ -436,3 +436,23 @@ const readers = {
 }
 
 console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시험 실행·DB 통로·사진·엔진 부품·끝에서 끝까지 — all assertions passed')
+
+// 지점별 최초 답과 가공값은 비공개 이력에만, 지도 판정은 같은 지점 원본에만 남긴다.
+{
+  const { db, artifacts, calls } = fakeSupabase()
+  const a = 'KCN Quế Võ, Bắc Ninh', b = 'Bắc Ninh'
+  const raw = { addresses: [a, a, 'not-in-source', b] }
+  const d = intakeDeps({ ask: async () => raw })
+  const read = await d.readAddresses(TEXT, [])
+  same(read.initial, [raw], '최초 AI 답 보존')
+  same(read.addresses, [a, b], '가공 뒤 유효 주소')
+  const result = await receiveOne(db, post(), { readers: { ...readers, readAddressesByAi: async () => read },
+    precheck: async () => ({ findable: true, location: a, stores: [a, b],
+      points: [a, b].map((address, i) => ({ address, lat: 21 + i, lng: 106 })) }), readAddress: async () => ({}) })
+  same(calls.rpc.map(p => p._intake_points), [[{address:a,lat:21,lng:106}], [{address:b,lat:22,lng:106}]], '지점별 좌표 연결')
+  const events = artifacts.filter(r => r.kind === 'crawl-source').flatMap(r => (r.meta as any).history)
+  const saved = events.find(e => e.branch === a)
+  same(saved.readings.addresses.initial, [raw], '비공개 이력에서 최초 응답 확인')
+  same(saved.readings.addresses.processed.addresses, [a,b], '비공개 이력에서 가공값 확인')
+  assert(!JSON.stringify([calls.rpc, result]).includes('not-in-source'), '미검증 응답은 등록·공개 응답에 없음')
+}

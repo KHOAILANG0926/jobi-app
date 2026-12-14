@@ -321,9 +321,9 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
     { ...base, async google(t: string) { asked.push(t.split(',')[0]); return google(t) } })
   // 회사와 근무 장소가 다른 공고(LF): 회사 이름으로 못 찾고, 찾아갈 곳 이름 'Maersk'로 같은 이름 1곳 → Google 확정(11-23 그대로)
   const a1: string[] = []
-  const lf = await go(lfCompany, lfAddr, (t) => ({ places: t.startsWith('Maersk,') ? [P('mk', 'Maersk Vietnam', '3XJF+3QW, Đường 6, Phù Chẩn, Từ Sơn, Bắc Ninh', 21.08021, 105.97448), ...parkHits] : parkHits }), a1)
+  const lf = await go(lfCompany, lfAddr, (t) => ({ places: t === lfAddr ? [P('mk', 'Maersk Vietnam', '3XJF+3QW, Đường 6, Phù Chẩn, Từ Sơn, Bắc Ninh', 21.08021, 105.97448), ...parkHits] : parkHits }), a1)
   assert(lf.kind === 'exact' && /^Google mk/.test(String((lf as { source?: string }).source)) && /Tên tìm: Maersk/.test(String(lf.evidence)), 'visit place name finds the warehouse: ' + JSON.stringify(lf).slice(0, 200))
-  assert(a1.join('|') === `${lfCompany}|Maersk`, 'company query first, then visit place name; stops when found: ' + a1.join('|'))
+  assert(a1.join('|') === `${lfCompany}|Kho Maersk`, 'company query first, then visit place name; stops when found: ' + a1.join('|'))
   // 회사와 근무 장소가 같은 공고: 첫 검색어(지금까지와 같은 글자 — 저장 결과 재사용)로 찾으면 Google 1번 그대로
   const a2: string[] = []
   const same = await go('Fixture Cafe', '12 Nguyễn Trãi, Thanh Xuân, Hà Nội', () => ({ places: [P('fc', 'Fixture Cafe', '12 Nguyễn Trãi, Thanh Xuân, Hà Nội', 21.0, 105.8)] }), a2)
