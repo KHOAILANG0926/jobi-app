@@ -19,7 +19,7 @@ export function parseExclude(text) {
 export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData, dryRun = process.env.ASSIGN_DRY_RUN === '1', exclude = parseExclude(process.env.ASSIGN_EXCLUDE) } = {}) {
   const usage = new Map((await client.query('select representative_image_id as id, count(*)::int as n from public.local_jobs where representative_image_id is not null group by 1')).rows.map((r) => [r.id, Number(r.n)]))
   const { rows } = await client.query(`
-    select id, title, company, category, subcategory, occupation_code, description, ocr_check->'business_type'->'google_types' as google_types,
+    select id, title, company, category, subcategory, occupation_code, description, photo_class,
            (jsonb_typeof(images) = 'array' and jsonb_array_length(images) > 0) as has_photo   -- 공고 자체 사진 유무(화면은 자체 사진이 먼저라 업종 사진은 보이지 않음 — 건수 안내용, 배정 판단에는 안 씀)
     from public.local_jobs
     where representative_image_id is null and not admin_hidden and ${autoScope()}
@@ -30,8 +30,10 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
   const shortage = new Map() // 후보가 없는 '업종/환경' → 공고 수(사진을 더 넣어야 하는 곳)
   const shortageRole = new Map() // 같은 곳을 직무 코드까지 나눈 것(사진 후보는 직무 코드가 맞아야 해서, 원인이 업종·환경·직무 중 어디인지 로그만으로 가린다)
   let ownPhoto = 0 // 대상 중 공고 자체 사진이 있는 공고(실제 기업 사진은 바뀌지 않는다)
+  let unclassified = 0 // 사진 분류(photo_class)가 아직 없는 공고 — 임의로 배정하지 않는다(분류 단계가 채운 뒤 배정, 대표 2026-12-14)
   for (const j of rows) {
-    const input = rowProfile(j)   // 화면과 같은 공고 분류 + 저장된 Google 업체 종류(근거 하나)
+    const input = rowProfile(j)   // 화면과 같은 공고 분류(저장된 사진 분류만)
+    if (!input.classified) { unclassified++; continue }
     const id = resolveImage(input, { usage, images: manifest.images })?.id ?? null
     if (j.has_photo) ownPhoto++
     if (!id) {
@@ -51,6 +53,7 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
   const shortageRoleText = [...shortageRole].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}건`).join(', ')
   if (dryRun) {
     const perImage = [...usage].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join(', ')
+    log(`[dry-run] 사진 분류가 없어 배정하지 않음 ${unclassified}건`)
     log(`[dry-run] 대표 이미지 배정: 대상 ${rows.length}건 · 배정 예정 ${planned}건 · 배정할 이미지 없음 ${noCandidate}건 (쓰기 없음)`)
     log(`[dry-run] 배정 뒤 이미지별 사용 수: ${perImage || '없음'}`)
     log(`[dry-run] 사진 공급이 필요한 곳(업종/환경): ${shortageText || '없음'}`)
@@ -62,6 +65,7 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
   }
   // 제작 필요 목록(research_artifacts image-need) 갱신 — 공고·화면은 바꾸지 않고 목록 한 곳만 쓴다(같은 줄 덮어쓰기, 필요 없어진 줄은 closed).
   await recordNeeds(client, auditJobs(await loadAuditRows(client), { manifest, log }).needs, { log })
+  log(`사진 분류가 없어 배정하지 않음 ${unclassified}건`)
   log(`대표 이미지 배정: 대상 ${rows.length}건 · 배정 ${set}건 · 배정할 이미지 없음 ${noCandidate}건 · 이미 정해져 건너뜀 ${missed}건`)
   if (shortageText) log(`배정할 이미지가 없는 곳(업종/환경): ${shortageText}`)
   if (shortageRoleText) log(`같은 곳을 직무 코드까지 나눈 것(업종/환경/직무): ${shortageRoleText}`)

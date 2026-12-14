@@ -406,7 +406,13 @@ export async function refreshKnown(db: IntakeDb, engine: IntakeEngine, job: Inta
     const filled = await engine.classify(job)  // 못 부르면 다른 보완은 계속, 코드는 다음에
     if (filled?.occupation_code && filled.occupation_evidence) {
       Object.assign(updates, { occupation_code: filled.occupation_code, occupation_evidence: filled.occupation_evidence, source_text: str(job.source_text || job.description) })
+      if (row.photo_class == null && filled.photo_class) updates.photo_class = filled.photo_class
     }
+  }
+  // 사진 분류가 비어 있으면 같이 채운다(코드는 있는 기존 공고 — 사진 배정은 저장된 분류만 쓴다, 대표 2026-12-14). 못 부르면 다음에.
+  if (row.photo_class == null && str(row.occupation_code).trim()) {
+    const pc = await engine.classifyPhoto(job)
+    if (pc) updates.photo_class = pc
   }
   // 큰 지역 → 상세 주소: 새 글이 같은 곳을 더 자세히 적었을 때만, 위치 확인을 거쳐 찾은 주소로(못 찾으면 위치만 건너뜀 — 대략 위치로 덮지 않음).
   let place: { raw_address: string }[] | undefined

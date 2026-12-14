@@ -1076,6 +1076,72 @@
         "EX-",
         "예외 등록부"
       ]
+    },
+    {
+      "id": "P-PHOTO-CLASS",
+      "title": "사진 분류는 크롤링·등록 때 AI가 원문 전체에서 읽어 저장(photo_class), 사진 배정은 저장된 분류만 사용 — 낱말 재판정·임의 배정 금지",
+      "doc": "CLAUDE.md",
+      "section": "공고 로고",
+      "decisions": [
+        "대표 2026-12-14"
+      ],
+      "code": [
+        "src/lib/photoClass.mjs",
+        "src/lib/cardPhoto.ts",
+        "src/lib/imageMatch.ts",
+        "scripts/ocr/read-occupation-ai.mjs",
+        "scripts/ocr/occupation-fill.mjs",
+        "scripts/ocr/assign-image.mjs",
+        "scripts/ocr/image-audit.mjs",
+        "src/lib/intakeEngine.ts",
+        "api/_lib/intake-store.ts",
+        "supabase/migrations/20261214130000_photo_class.sql"
+      ],
+      "tests": [
+        "src/lib/cardPhoto.test.ts",
+        "src/lib/imageMatch.test.ts",
+        "src/lib/representativePhoto.test.ts",
+        "src/lib/albamonTemplate.test.ts",
+        "src/lib/intakeEngine.test.ts",
+        "scripts/ocr/read-occupation-ai.test.mjs",
+        "scripts/ocr/occupation-fill.test.mjs",
+        "api/_image-audit.test.ts",
+        "api/_assign-image.test.ts",
+        "api/_intake-store.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/cardPhoto.ts",
+          "tests": [
+            "src/lib/cardPhoto.test.ts"
+          ]
+        },
+        {
+          "path": "src/lib/photoClass.mjs",
+          "tests": [
+            "scripts/ocr/read-occupation-ai.test.mjs"
+          ]
+        },
+        {
+          "path": "scripts/ocr/assign-image.mjs",
+          "tests": [
+            "api/_assign-image.test.ts"
+          ]
+        },
+        {
+          "path": "scripts/ocr/image-audit.mjs",
+          "tests": [
+            "api/_image-audit.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "사진 분류",
+        "photo_class",
+        "대표 이미지 배정"
+      ]
     }
   ],
   "unindexed_decisions": {

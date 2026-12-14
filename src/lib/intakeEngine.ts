@@ -9,7 +9,8 @@ export type IntakeJob = Record<string, unknown>
 export type Verdict = Record<string, unknown>
 export type NameRead = { name?: string } | null
 export type AddressesRead = { addresses?: unknown[]; pins?: unknown[] } | null
-export type OccupationRead = { code?: string; evidence?: string } | null
+export type OccupationRead = { code?: string; evidence?: string; photo_class?: unknown } | null
+export type PhotoClassRead = { photo_class?: unknown } | null
 export type WorkDaysRead = { work_days?: string } | null
 
 /** 엔진이 부르는 기존 부품. null = 지금 부르지 못함(열쇠 없음·AI 오류·장애) — 보류 사유가 된다. */
@@ -18,6 +19,8 @@ export type IntakeDeps = {
   readWorkplace(text: string, company: string): Promise<NameRead>
   readAddresses(text: string, site: string[]): Promise<AddressesRead>
   readOccupation(title: string, text: string): Promise<OccupationRead>
+  /** 사진 분류만(직업코드가 이미 있는 글). 못 부르면 null — 분류 칸은 비워 두고(등록·공개는 막지 않음) 다음 채우기가 이어서 한다. */
+  readPhotoClass?(title: string, text: string): Promise<PhotoClassRead>
   readWorkDays(text: string): Promise<WorkDaysRead>
   readPoster(url: string): Promise<string | null>
   /** 원문 주소 읽기만(지도 조회 없음) — 다시 판독에서 포스터 글자가 새 주소를 주는지 볼 때 */
@@ -176,13 +179,21 @@ export class IntakeEngine {
   }
 
   private async occupation(job: IntakeJob): Promise<void> {
-    if (str(job.occupation_code).trim() && str(job.occupation_evidence).trim()) return
     const text = str(job.source_text) || str(job.description), title = str(job.title)
+    if (str(job.occupation_code).trim() && str(job.occupation_evidence).trim()) {
+      // 코드가 이미 있어도 사진 분류가 없으면 채운다(사진 배정은 저장된 분류만 쓴다 — 대표 2026-12-14). 못 부르면 비워 두고 공개·등록은 막지 않는다.
+      if (!job.photo_class && this.deps.readPhotoClass) {
+        const pc = await this.read(job, `photoclass\n${title}\n${text}`, () => this.deps.readPhotoClass!(title, text))
+        if (pc?.photo_class) job.photo_class = pc.photo_class
+      }
+      return
+    }
     const got = await this.read(job, `occupation\n${title}\n${text}`, () => this.deps.readOccupation(title, text))
     if (got == null) throw new Stop('occupation_ai_unavailable')
     const code = str(got.code).trim(), evidence = str(got.evidence).trim()
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
+    if (got.photo_class) job.photo_class = got.photo_class
   }
 
   /** 근무일은 선택 항목 — 못 부르면 빈칸 그대로(등록을 막지 않음, 입구와 같음). */
@@ -269,6 +280,14 @@ export class IntakeEngine {
       if (!(e instanceof Stop)) throw e
       return null
     }
+  }
+
+  /** 사진 분류만(직업코드는 이미 있는 기존 공고 보완). null = 지금 AI를 못 부름 → 분류 칸은 비워 두고 다음에. */
+  async classifyPhoto(job: IntakeJob): Promise<unknown | null> {
+    if (!this.deps.readPhotoClass) return null
+    const text = str(job.source_text) || str(job.description), title = str(job.title)
+    const pc = await this.read(job, `photoclass\n${title}\n${text}`, () => this.deps.readPhotoClass!(title, text))
+    return pc?.photo_class ?? null
   }
 
   /** 원문 주소 읽기만(지도 조회 없음). */

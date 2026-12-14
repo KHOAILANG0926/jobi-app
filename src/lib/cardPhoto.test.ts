@@ -1,43 +1,48 @@
-// 업종 대표 사진 주소(Lee 2026-11-02: 비는 로고 자리만 채움)
-import { industryPhotoUrl } from './cardPhoto.ts'
+// 업종 대표 사진 주소 — 근무환경·생산 제품은 AI가 원문 전체를 읽어 저장한 사진 분류(photo_class)만 쓴다(대표 2026-12-14).
+// 회사 이름·제목 낱말로 가게·공장 종류를 다시 판정하지 않는다: 분류가 없으면 새로 고르지 않고(중립), 분류가 '미확인'이면 환경 한정 사진을 고르지 않는다.
+import { industryPhotoUrl as u, jobPhotoProfile, photoCategory } from './cardPhoto.ts'
 function eq(got: unknown, want: unknown, name: string) { if (got !== want) throw new Error(`${name}: ${got} ≠ ${want}`) }
-eq(industryPhotoUrl('am_thuc_do_uong', null, 'Bomunttl tuyển cô rửa bát full time Nhà hàng nướng Ngô Tất Tố'), '/images/industry/nha_hang_nuong.jpg', 'Bomunttl Nhà hàng nướng → grill photo')
-eq(industryPhotoUrl('am_thuc_do_uong', null, 'Quán lẩu Thái tuyển phục vụ'), '/images/industry/nha_hang_lau.jpg', 'lẩu → hotpot photo')
-eq(industryPhotoUrl('am_thuc_do_uong', null, 'Nhà hàng tuyển phục vụ'), '/images/industry/nha_hang_chung.jpg', 'no type word → plain restaurant')
-eq(industryPhotoUrl('am_thuc_do_uong', 'barista', 'Quán cà phê', '', '5132'), '/images/industry/barista_cafe/barista_cafe_001.webp', 'barista → barista photo (job + cafe environment)')
-eq(industryPhotoUrl('am_thuc_do_uong', null, 'Highlands Coffee tuyển nhân viên', '', '5132'), '/images/industry/barista_cafe/barista_cafe_001.webp', 'coffee word + barista job → barista photo')
-eq(industryPhotoUrl('san_xuat_xay_dung'), '/images/industry/khac.jpg', 'no job and no environment → neutral (never a guessed factory photo)')
-// 2026-11-11 Lee "3개 사진이 안 맞는데"(CTY BÁNH KẸO HỮU NGHỊ): 카드 사진도 상세 ④와 같은 공장 그림
-eq(industryPhotoUrl('san_xuat_xay_dung', null, 'BÁNH KẸO HỮU NGHỊ CTY BÁNH KẸO HỮU NGHỊ – TUYỂN LIÊN TỤC NAM/NỮ', '', '8212'), '/images/template/07-food-banhkeo.jpg', '11-11 candy factory card = detail candy factory art')
-// Lee 2026-11-11 "덧대기": 본문은 보지 않는다 — 회사 이름·제목에 종류가 없으면 업종 기본 사진(본문 'xe máy'·'vai trò'·'ô tô' 걱정 없음)
-eq(industryPhotoUrl('san_xuat_xay_dung', null, 'Công ty ABC tuyển công nhân', 'Vai trò: đứng máy ép nhựa. Có xe ô tô đưa đón, xe máy', '8212'), '/images/industry/khac.jpg', 'factory: body never read (no factory kind in company/title → neutral (vai trò·ô tô·xe máy·ép nhựa in body ignored)')
-eq(industryPhotoUrl('am_thuc_do_uong', null, 'TRUNG NGUYÊN LEGEND BẮC NINH TUYỂN NHÂN VIÊN PHỤC VỤ', 'Pha chế cà phê, phục vụ khách', '5131'), '/images/industry/ordering_cafe/ordering_cafe_001.webp', 'shop/food kind still reads the body as before (Trung Nguyên cafe)')
-eq(industryPhotoUrl('san_xuat_xay_dung', null, 'Công ty nhựa ABC tuyển công nhân ép nhựa', '', '8212'), '/images/template/07-nhua-ep.jpg', 'kind in company/title → that factory art')
-eq(industryPhotoUrl('other'), '/images/industry/khac.jpg', 'legacy/unknown → khac')
-eq(industryPhotoUrl(undefined), '/images/industry/khac.jpg', 'missing → khac')
+const cls = (env: string | null, product: string | null = null) => ({ env, product, evidence: env || product ? '근거' : null, v: 1 })
+
+// ① 저장된 분류 → 그 환경·제품 사진
+eq(u('am_thuc_do_uong', null, cls('nha_hang_nuong')), '/images/industry/nha_hang_nuong.jpg', '고깃집 → 고깃집 사진')
+eq(u('am_thuc_do_uong', null, cls('nha_hang_lau')), '/images/industry/nha_hang_lau.jpg', '훠궈 → 훠궈 사진')
+eq(u('am_thuc_do_uong', null, cls('nha_hang')), '/images/industry/nha_hang_chung.jpg', '식당 → 일반 식당 사진')
+eq(u('am_thuc_do_uong', '5132', cls('cafe')), '/images/industry/barista_cafe/barista_cafe_001.webp', '카페 + 바리스타 직무 → 바리스타 사진')
+eq(u('san_xuat_xay_dung', '8212', cls('nha_may', 'food-banhkeo')), '/images/template/07-food-banhkeo.jpg', '과자 공장 → 과자 공장 그림')
+eq(u('san_xuat_xay_dung', '8212', cls('nha_may_nhua')), '/images/template/07-nhua-ep.jpg', '플라스틱 공장 → 플라스틱 사진')
+eq(u('quan_ly_ban_hang', null, cls('ban_hang_dien_may')), '/images/industry/ban_hang_dien_may.jpg', '가전 매장')
+eq(u('quan_ly_ban_hang', null, cls('ban_hang_noi_that')), '/images/industry/ban_hang_noi_that.jpg', '매트리스·가구 매장')
+eq(u('quan_ly_ban_hang', '5222', cls('ban_hang_dien_thoai')), '/images/industry/ban_hang_dien_thoai.jpg', '휴대전화 매장')
+// ② '미확인'(원문에 근거 없음): 환경 한정 사진은 고르지 않는다 — 업종 기본 사진이나 중립 이미지
+eq(u('quan_ly_ban_hang', '5222', cls(null)), '/images/industry/quan_ly_ban_hang.jpg', '판매 환경 미확인 → 일반 판매 사진(휴대전화·가전으로 추측하지 않음)')
+eq(u('san_xuat_xay_dung', '8212', cls(null)), '/images/industry/khac.jpg', '공장 종류 미확인 → 중립(엉뚱한 공장 그림 금지)')
+// ③ 분류 칸이 없거나 모양이 틀림(AI 분류 전): 새로 고르지 않는다 — 임의 배정 금지. 이미 정해진 배정만 그대로.
+eq(u('am_thuc_do_uong', '5132', undefined), '/images/industry/khac.jpg', '분류 없음 → 중립')
+eq(u('am_thuc_do_uong', '5132', { env: 'cafe' }), '/images/industry/khac.jpg', '모양이 틀린 분류 → 분류 없음과 같음')
+eq(u('am_thuc_do_uong', '5132', { env: 'does_not_exist', product: null, v: 1 }), '/images/industry/khac.jpg', '목록에 없는 환경 값 → 분류 없음과 같음')
+eq(u('san_xuat_xay_dung', '8212', undefined, 'template-07-nhua-ep'), '/images/template/07-nhua-ep.jpg', '분류 없음이어도 이미 정해진 배정은 유지')
+eq(u('san_xuat_xay_dung'), '/images/industry/khac.jpg', '직무·분류 없음 → 중립')
+eq(u('other'), '/images/industry/khac.jpg', '알 수 없는 업종 → khac')
+eq(u(undefined), '/images/industry/khac.jpg', '없음 → khac')
+
+// ④ 공고 쪽 분류는 저장된 값만 옮긴다(회사 이름·제목·원문은 보지 않는다)
+const base = { category: 'quan_ly_ban_hang', company: 'Thế Giới Di Động', title: 'Nhà hàng nướng tuyển quản lý', description: 'Nhà máy ép nhựa', primaryRoleCode: '5222' }
+const noClass = jobPhotoProfile(base)
+eq(noClass.classified, false, '분류 없음 표시')
+eq(noClass.env, null, '낱말(Thế Giới Di Động·nướng·nhựa)로 환경을 만들지 않음')
+const withClass = jobPhotoProfile({ ...base, photoClass: cls('ban_hang_dien_thoai') })
+eq(withClass.classified, true, '분류 있음')
+eq(withClass.env, 'ban_hang_dien_thoai', '저장된 환경 그대로')
+eq(withClass.envConfidence, 'confirmed', '저장된 환경은 확정')
+// 복수 직무 업종 선택도 저장된 분류만: 환경 업종 또는 대표 직무
+eq(photoCategory({ category: 'khac', roleCodes: ['5131', '8212'], primaryRoleCode: '8212', photoClass: cls('nha_hang') }) !== undefined, true, '복수 직무 업종 계산')
+
+// ⑤ 영구 강제: 사진 코드가 낱말로 가게·공장 종류를 다시 판정하는 길(낱말표·판정 함수)을 다시 만들지 못한다
+const fsModule = 'node:fs' // 기존 시험(addressReader.test.ts)과 같은 방식 — tsc가 node 모듈 형식을 보지 않게
+const { readFileSync } = await import(fsModule)
+const src: string = readFileSync(new URL('./cardPhoto.ts', import.meta.url), 'utf8')
+for (const banned of ['photoEnvironment', 'factoryPhotos', 'FACTORY_PHOTOS', 'NUONG_WORDS', 'RESTAURANT_WORDS', 'CAFE_WORDS', 'shopKindOf', 'googleEnvFromTypes', 'combineEnvironment']) {
+  if (src.includes(banned)) throw new Error(`cardPhoto.ts에 낱말 판정(${banned})이 다시 생김 — 사진 분류는 AI가 저장한 photo_class만 쓴다(대표 2026-12-14)`)
+}
 console.log('cardPhoto ok')
-
-// 2026-11-03 판매 업종 가게 종류(실제 공고 낱말)
-{
-  const { industryPhotoUrl: u } = await import('./cardPhoto.ts')
-  const ok = (a: string, b: string, n: string) => { if (a !== b) throw new Error(`${n}: ${a}`) }
-  ok(u('quan_ly_ban_hang', null, 'Groupe SEB Tefal tuyển PG bán hàng gia dụng'), '/images/industry/ban_hang_dien_may.jpg', 'Groupe SEB 가전')
-  ok(u('quan_ly_ban_hang', null, 'Vua Nệm Tuyển dụng nhân viên bán hàng'), '/images/industry/ban_hang_noi_that.jpg', 'Vua Nệm 매트리스')
-  ok(u('quan_ly_ban_hang', null, 'Tuyển nhân viên bán hàng'), '/images/industry/quan_ly_ban_hang.jpg', '낱말 없으면 예전 판매 사진')
-  ok(u('am_thuc_do_uong', null, 'nhà hàng nướng gia dụng'), '/images/industry/nha_hang_nuong.jpg', '음식 업종은 그대로')
-  // 2026-12-08 대표 승인(#7513 Vinamilk 매장 관리자): 본문 우대 문구의 'điện máy / di động'은 근무 매장 종류가 아니다 → 회사·제목에 종류가 없으면 일반 판매 사진
-  const vina = 'Vị trí: Quản lý cửa hàng. Ưu tiên ứng viên có kinh nghiệm tại siêu thị, F&B hoặc cửa hàng điện máy / cửa hàng di động.'
-  ok(u('quan_ly_ban_hang', null, 'Vinamilk Tuyển quản lý tại Thuận Thành', vina, '5222'), '/images/industry/quan_ly_ban_hang.jpg', 'Vinamilk 본문 우대 문구는 매장 종류 아님')
-  ok(u('quan_ly_ban_hang', null, 'Thế Giới Di Động tuyển quản lý cửa hàng', vina, '5222'), '/images/industry/ban_hang_dien_thoai.jpg', '제목에 종류가 있으면 그대로')
-  console.log('cardPhoto shop kinds ok')
-}
-
-// 2026-11-03 핫팟 식당 공고의 "pha chế" 직무 → 카페가 아니라 핫팟 사진(Joy Thái 같은 꼴, 공고 번호 전용 아님)
-{
-  const { industryPhotoUrl: u } = await import('./cardPhoto.ts')
-  const ok = (a: string, b: string, n: string) => { if (a !== b) throw new Error(`${n}: ${a}`) }
-  ok(u('am_thuc_do_uong', null, 'JOY THÁI – THAI CUISINE & HOTPOT tuyển NHÂN VIÊN PHA CHẾ, NHÂN VIÊN BẾP'), '/images/industry/nha_hang_lau.jpg', 'hotpot + pha chế → hotpot')
-  ok(u('am_thuc_do_uong', null, 'Nhà hàng tuyển nhân viên pha chế, phục vụ'), '/images/industry/nha_hang_chung.jpg', 'nhà hàng + pha chế → restaurant')
-  ok(u('am_thuc_do_uong', null, 'Quán trà sữa tuyển nhân viên pha chế', '', '5132'), '/images/industry/barista_cafe/barista_cafe_001.webp', 'trà sữa pha chế → barista photo')
-  console.log('cardPhoto restaurant-before-cafe ok')
-}

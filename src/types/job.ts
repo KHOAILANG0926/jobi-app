@@ -124,6 +124,8 @@ export interface Job {
   primaryRoleCode?: string
   /** local_jobs.representative_image_id — 고정 배정된 대표 이미지 번호(data/industry-photos/manifest.json의 id). 없으면 그때그때 계산. */
   representativeImageId?: string
+  /** 사진 분류(AI가 원문 전체에서 읽은 근무환경·생산 제품) — local_jobs.photo_class. 사진 배정은 이 값만 쓴다. */
+  photoClass?: unknown
   salary: string
   location: string
   description: string

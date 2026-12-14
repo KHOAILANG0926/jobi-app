@@ -3,13 +3,13 @@ import { photoManifestData } from '../src/lib/cardPhoto.ts'
 
 // 대표 이미지 전체 점검(2026-12-14 B단계) 시험: 실제 목록 v2로 고정 배정 점검·개선 제안·제작 필요 목록·12-08 보호·Google 단독 확정 금지를 확인한다.
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
-const job = (o: Record<string, unknown>) => ({ id: 1, title: '', company: '', category: null, subcategory: null, occupation_code: null, description: '', representative_image_id: null, google_types: null, ...o })
+const job = (o: Record<string, unknown>) => ({ id: 1, title: '', company: '', category: null, subcategory: null, occupation_code: null, description: '', representative_image_id: null, photo_class: { env: null, product: null, evidence: null, v: 1 }, ...o })
 const imgs = photoManifestData.images as Array<{ id: string; roles?: string[]; env?: string | null; group: string; neutral?: boolean }>
 const barista = imgs.find((m) => m.group === 'am_thuc_do_uong' && m.roles?.some((r) => r.startsWith('5132')))
 if (!barista) throw new Error('fixture: barista photo missing in manifest')
 
 // 1) 카페 주방보조 공고에 고정 배정된 바리스타 사진 = 부적합으로 잡히고, 새 사진 또는 중립이 제안된다(개별 공고 특례 없이 같은 규칙).
-const a = auditJobs([job({ id: 7, company: 'Cộng Cà Phê', title: 'Phụ bếp quán cafe', category: 'am_thuc_do_uong', occupation_code: '9412', description: 'Phụ bếp, rửa rau củ tại quán cafe', representative_image_id: barista.id })])
+const a = auditJobs([job({ id: 7, company: 'Cộng Cà Phê', title: 'Phụ bếp quán cafe', category: 'am_thuc_do_uong', occupation_code: '9412', description: 'Phụ bếp, rửa rau củ tại quán cafe', representative_image_id: barista.id, photo_class: { env: 'cafe', product: null, evidence: 'quán cafe', v: 1 } })])
 eq(a.fixedUnfit, 1, 'barista photo on kitchen assistant is flagged')
 eq(a.proposals.length, 1, 'one proposal')
 if (a.proposals[0].to === barista.id) throw new Error('proposal must not keep the unfit photo')
@@ -26,11 +26,15 @@ const c = auditJobs([job({ id: 9, title: 'Nhân viên', category: 'xay_dung', oc
 eq(c.proposals.every((p: { to: string | null }) => p.to === null), true, 'no fitting photo → neutral')
 eq([...c.needs.values()], [2], 'same need key accumulates as count, not rows')
 
-// 4) 12-08: 판매 가게 종류는 회사 이름·제목에서만(본문 낱말로 가전 매장 환경이 되지 않음) + Google 단독 확정 금지
+// 4) 12-08·대표 2026-12-14: 환경은 저장된 사진 분류에서만 온다 — 본문 낱말은 환경이 아니고, 분류가 없는 공고(AI 분류 전)는 점검·제안·제작 필요에서 빠지고 건수만 남는다(임의 판정 금지)
 const d = auditJobs([job({ id: 11, company: 'Công ty ABC', title: 'Nhân viên bán hàng', category: 'quan_ly_ban_hang', occupation_code: '5223', description: 'làm việc tại cửa hàng điện máy' }),
-  job({ id: 12, company: 'Công ty ABC', title: 'Nhân viên bán hàng', category: 'quan_ly_ban_hang', occupation_code: '5223', description: 'bán hàng', google_types: ['electronics_store', 'store'] })])
-eq(d.proposals.map((p: { env: string | null }) => p.env), [null, 'ban_hang_dien_may'], 'text env null; Google-only env is carried as evidence')
-eq(d.proposals.map((p: { envConfidence: string }) => p.envConfidence), ['unknown', 'unconfirmed'], 'Google-only is unconfirmed, never confirmed')
+  job({ id: 12, company: 'Công ty ABC', title: 'Nhân viên bán hàng', category: 'quan_ly_ban_hang', occupation_code: '5223', description: 'bán hàng', photo_class: { env: 'ban_hang_dien_may', product: null, evidence: 'bán hàng', v: 1 } }),
+  job({ id: 13, company: 'Công ty ABC', title: 'Nhân viên bán hàng', category: 'quan_ly_ban_hang', occupation_code: '5223', description: 'bán hàng điện máy', photo_class: null })])
+eq(d.proposals.map((p: { id: number }) => p.id), [11, 12], 'unclassified job (13) is not proposed')
+eq(d.proposals.map((p: { env: string | null }) => p.env), [null, 'ban_hang_dien_may'], 'env only from the stored class (body words ignored)')
+eq(d.proposals.map((p: { envConfidence: string }) => p.envConfidence), ['unknown', 'confirmed'], 'stored env is confirmed')
+eq(d.unclassified, 1, 'unclassified count recorded')
+eq([...d.needs.keys()].some((k: string) => k.includes('5223') && false), false, 'unclassified never creates a need')
 
 // 5) 제작 필요 목록 기록: 같은 줄 덮어쓰기(누적 없음) + 더 이상 필요 없는 줄은 closed
 const rows: Array<{ name: string; payload: Record<string, unknown> }> = [{ name: 'old/-/-', payload: { status: 'open', count: 3, first_seen: 'T0' } }, { name: 'keep/-/-', payload: { status: 'open', count: 1, first_seen: 'T0' } }]

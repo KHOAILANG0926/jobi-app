@@ -49,6 +49,8 @@ export interface PhotoProfile {
   product: string | null
   /** 판정 근거(로그·dry-run 표시용) */
   evidence: string[]
+  /** 저장된 사진 분류(photo_class)가 있는가. false면 새 사진을 고르지 않는다(임의 배정 금지, 대표 2026-12-14). 생략 = 분류 상태를 따지지 않음(시험·옛 호출). */
+  classified?: boolean
 }
 
 export type RejectReason = 'industry-mismatch' | 'job-mismatch' | 'fit-mismatch' | 'product-mismatch' | 'env-mismatch' | 'env-unconfirmed'

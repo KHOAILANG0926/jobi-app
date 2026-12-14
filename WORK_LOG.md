@@ -1,3 +1,8 @@
+## 2026-12-14 — 사진 분류 영구 강제 (Claude)
+- 요청: 대표 12-14 "일회성이 아니라 시스템에서 영구 강제" — 크롤링 AI가 근무환경·생산 제품을 분류·저장, 사진 배정은 저장된 분류만, 낱말 재판정 제거, 누락 시 임의 배정 금지, 기존 공고도 같은 체계, 위반 시 기존 검사 실패.
+- 변경: DB `local_jobs.photo_class`+판정 쓰기 함수 허용 칸(STRICT, 대표 Approve) · `photoClass.mjs`·직업분류 AI 둘째 호출에 포함+단독 호출 · 받는 곳·기존 공고 보완·`fillPhotoClasses` · `cardPhoto`/`albamonTemplate`/배정기/점검이 저장된 분류만 사용(낱말표·Google 종류 재판정 삭제) · 정책 색인 P-PHOTO-CLASS.
+- 검증: tsc·build·`npm test` 188/188(관련 시험 개정·추가). 폐기용 DB migration 시험은 CI.
+- 남은 문제: 병합 뒤 `job-ocr-check`(all_jobs)로 기존 공고 분류 채우기 → 배정 dry-run/적용 → 운영 검사.
 ## 2026-12-14 — 처리 결과 진단·미리보기 후보 상태·상세요강 교대 줄 (Claude)
 - 요청: 대표 지시 ①②③ 분리 수정(실제 수집·저장 금지).
 - 변경: ① #1568 받는 곳 공고별 결과·실패 진단 코드(원문·번호 없음), 막는 항목 판정 공통화 ③ #1566 `payload_save.py` 미리보기 후보 상태 표 ② #1567 `jobDescriptionBuild.keepListBlocks` 시각 줄 묶기.

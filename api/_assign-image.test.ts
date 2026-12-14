@@ -2,7 +2,7 @@ import { assignRepresentativeImages, parseExclude } from '../scripts/ocr/assign-
 
 // 대표 이미지 고정 배정 실행기 시험(2026-11-27 Lee): 새 공고에 같은 단계 후보 중 가장 적게 쓰인 이미지를 순서대로 배정하고, 한 번 정해진 번호는 이미지가 추가돼도 바뀌지 않는다.
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
-type Row = { id: number; title: string; company: string; category: string; subcategory: string | null; occupation_code: string | null; description: string; representative_image_id: string | null }
+type Row = { id: number; title: string; company: string; category: string; subcategory: string | null; occupation_code: string | null; description: string; representative_image_id: string | null; photo_class?: unknown }
 function fakeClient(rows: Row[]) {
   const updates: Array<[number, string]> = []
   return {
@@ -14,7 +14,7 @@ function fakeClient(rows: Row[]) {
         return { rows: [...counts].map(([id, n]) => ({ id, n })) }
       }
       if (sql.includes('research_artifacts')) return { rows: [], rowCount: 0 }   // 제작 필요 목록 기록(B단계)
-      if (sql.includes('google_types') && !sql.includes('select id, title')) return { rows: rows.map((r) => ({ ...r, google_types: null })) }   // 전체 점검(B단계) 읽기
+      if (sql.includes('where not admin_hidden and active')) return { rows }   // 전체 점검(B단계) 읽기
       if (sql.includes('select id, title')) { const ex = ((params[0] as number[] | undefined) ?? []); return { rows: rows.filter((r) => !r.representative_image_id && !ex.includes(r.id)) } }
       if (sql.includes('public.job_judgment_write')) {   // 기계 배정 칸 쓰기 입구(#1171 B단계) — 비어 있을 때만(only_if_no_image)
         const p = JSON.parse(String(params[1])) as { representative_image_id: string; only_if_no_image: boolean }
@@ -38,8 +38,8 @@ const manifest = {
     { id: 'g-guard-003', file: '/c.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test', scene: 'test', review: { by: 't', at: '2026-12-14' } },
   ],
 }
-const guard = (id: number): Row => ({ id, title: 'Tuyển nhân viên bảo vệ', company: 'Công ty Bảo vệ ' + id, category: 'dich_vu', subcategory: null, occupation_code: '540', description: 'Công việc\nNhân viên bảo vệ', representative_image_id: null })
-const other = (id: number): Row => ({ id, title: 'Tuyển nhân viên văn phòng', company: 'Công ty ' + id, category: 'van_phong', subcategory: null, occupation_code: '4110', description: 'Công việc\nNhập liệu', representative_image_id: null })
+const guard = (id: number): Row => ({ id, title: 'Tuyển nhân viên bảo vệ', company: 'Công ty Bảo vệ ' + id, category: 'dich_vu', subcategory: null, occupation_code: '540', description: 'Công việc\nNhân viên bảo vệ', representative_image_id: null, photo_class: { env: null, product: null, evidence: null, v: 1 } })
+const other = (id: number): Row => ({ id, title: 'Tuyển nhân viên văn phòng', company: 'Công ty ' + id, category: 'van_phong', subcategory: null, occupation_code: '4110', description: 'Công việc\nNhập liệu', representative_image_id: null, photo_class: { env: null, product: null, evidence: null, v: 1 } })
 const rows = [guard(1), guard(2), guard(3), guard(4), other(5)]
 const client = fakeClient(rows)
 const quiet = () => {}

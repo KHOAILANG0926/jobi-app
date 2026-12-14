@@ -59,7 +59,7 @@ try {
   rmSync(out, { recursive: true, force: true })
   // 등록 → 공고 배정(기존 고정 배정 실행기, 방금 등록한 목록으로): 직무·환경이 맞는 새 공고가 방금 등록한 사진을 받고, 이미 배정된 공고는 그대로다.
   const newManifest = JSON.parse(readFileSync(join(root, 'data', 'industry-photos', 'manifest.json'), 'utf8'))
-  const job = (id: number, over: Record<string, unknown>) => ({ id, title: 'Tuyển nhân viên', company: 'Quán ' + id, category: 'am_thuc_do_uong', subcategory: null, occupation_code: '5120', description: 'Công việc\nNấu phở', representative_image_id: null as string | null, ...over })
+  const job = (id: number, over: Record<string, unknown>) => ({ id, title: 'Tuyển nhân viên', company: 'Quán ' + id, category: 'am_thuc_do_uong', subcategory: null, occupation_code: '5120', description: 'Công việc\nNấu phở', representative_image_id: null as string | null, photo_class: { env: 'nha_hang_pho', product: null, evidence: 'phở', v: 1 }, ...over })
   const jobs = [job(1, { company: 'Phở Hà Nội', title: 'Tuyển đầu bếp nấu phở' }), job(2, { company: 'Phở Bắc', title: 'Tuyển nấu phở' }), job(3, { company: 'Phở cũ', title: 'Tuyển nấu phở', representative_image_id: 'cooking_pho_001_old' })]
   const upd: Array<[number, string]> = []
   const fake = { async query(sql: string, p: unknown[] = []) {

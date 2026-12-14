@@ -22,9 +22,9 @@ import { cardCompanyParts, cardTitle } from '../lib/cardText'
 
 // 2026-11-02 Lee: 로고·포스터가 없거나 깨지면 로고 자리를 업종 대표 사진으로 채운다(카드 틀은 그대로, 사람인 방식).
 // 업종 사진도 깨질 때만 예전처럼 회사 이름 글자.
-export function CompanyLogo({ company, imageUrl, isMark, category, subcategory, text, body, roleCode, assignedId }: { company: string; imageUrl?: string; isMark?: boolean; category?: string; subcategory?: string; text?: string; body?: string; roleCode?: string; assignedId?: string }) {
+export function CompanyLogo({ company, imageUrl, isMark, category, roleCode, assignedId, photoClass }: { company: string; imageUrl?: string; isMark?: boolean; category?: string; roleCode?: string; assignedId?: string; photoClass?: unknown }) {
   const [failed, setFailed] = useState<string[]>([])
-  const photo = category !== undefined ? industryPhotoUrl(category, subcategory, text, body, roleCode, assignedId) : undefined
+  const photo = category !== undefined ? industryPhotoUrl(category, roleCode, photoClass, assignedId) : undefined
   const src = [cardThumbnailUrl(imageUrl), imageUrl, photo].find((u): u is string => !!u && !failed.includes(u))
   if (!src) return <span className="jc__logo-text" aria-label={company}>{company?.trim() || "Việc làm"}</span>
   return <><img src={src} alt={company} className={`jc__logo${src === photo ? ' jc__logo--photo' : isMark ? ' jc__logo--mark' : ''}`} loading="lazy" onError={() => setFailed((f) => [...f, src])} />{src === photo && <AiPhotoBadge url={src} variant="flow" />}</>
@@ -74,7 +74,7 @@ export default function JobCard({
   return (
     <article className={`jc jc--clean${isApplied ? ' jc--applied' : ''}${expanded ? ' jc--expanded' : ''}`} data-job-id={job.id}>
       <div className="jc__header">
-        <div className="jc__logo-wrap"><CompanyLogo company={job.company} imageUrl={imageUrl} isMark={isMark} category={photoCategory(job) ?? undefined} subcategory={job.subcategory} text={`${job.company} ${job.title}`} body={job.description ?? ""} roleCode={job.primaryRoleCode ?? job.occupationCode} assignedId={job.representativeImageId} /></div>
+        <div className="jc__logo-wrap"><CompanyLogo company={job.company} imageUrl={imageUrl} isMark={isMark} category={photoCategory(job) ?? undefined} roleCode={job.primaryRoleCode ?? job.occupationCode} assignedId={job.representativeImageId} photoClass={job.photoClass} /></div>
         <div className="jc__identity">
           <p className="jc__company">{shown.name}</p>
           <p className="jc__meta">

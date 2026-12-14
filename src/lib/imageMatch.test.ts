@@ -1,5 +1,5 @@
 import { matchImage, selectImage, auditAssigned, codeStartsWith, combineEnvironment, type ImageEntry, type PhotoProfile } from './imageMatch.ts'
-import { jobPhotoProfile, photoManifestData, googleEnvFromTypes, managedPhoto } from './cardPhoto.ts'
+import { jobPhotoProfile, photoManifestData, managedPhoto } from './cardPhoto.ts'
 
 // 대표 이미지 새 대조(2026-12-14 재설계) — 거부 규칙·단계·Google 근거·12월 8일 규정 보호·실제 목록 자기 선택.
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
@@ -67,24 +67,20 @@ eq(combineEnvironment(null, 'nha_hang', ind).confidence, 'unconfirmed', 'Google 
 eq(combineEnvironment('nha_hang', 'cafe', ind).confidence, 'confirmed', 'same industry: text wins')
 eq(combineEnvironment('nha_hang', 'ban_hang_dien_may', ind).confidence, 'conflict', 'other industry: conflict')
 eq(combineEnvironment(null, null, ind).confidence, 'unknown', 'no evidence')
-eq(googleEnvFromTypes('restaurant', []), 'nha_hang', 'google restaurant')
-eq(googleEnvFromTypes('barbecue_restaurant', []), 'nha_hang_nuong', 'google bbq')
-eq(googleEnvFromTypes(null, ['electronics_store', 'store']), 'ban_hang_dien_may', 'google types list')
-eq(googleEnvFromTypes('manufacturer', ['store']), null, 'primary type decides: a factory with a side store type is not a shop')
 
-// 공고 프로필 — 12월 8일 확정 규정 보호(#7513): 판매 가게 종류는 회사 이름·제목에서만, Google 종류는 환경을 만들지 못한다
+// 공고 프로필 — 저장된 사진 분류만 옮긴다(#7513 Vinamilk: 원문 우대 문구의 가게 낱말·Google 종류는 환경을 만들지 못한다, 대표 2026-12-14)
+const cls = (env: string | null, product: string | null = null) => ({ env, product, evidence: env || product ? '근거' : null, v: 1 })
 const vinamilk = { category: 'quan_ly_ban_hang', company: 'Công ty ABC', title: 'Quản lý cửa hàng', description: 'Ưu đãi nhân viên mua hàng tại cửa hàng điện máy / di động', primaryRoleCode: '5223' }
-eq(jobPhotoProfile(vinamilk).env, null, '12-08: body shop words are not the workplace')
-const gOnly = jobPhotoProfile(vinamilk, { primaryType: 'electronics_store', types: [] })
-eq([gOnly.env, gOnly.envConfidence], ['ban_hang_dien_may', 'unconfirmed'], '12-08: Google alone leaves the shop environment unconfirmed')
-eq(reason(gOnly, img({ id: 'em', group: 'quan_ly_ban_hang', roles: ['5223'], env: 'ban_hang_dien_may' })), 'env-unconfirmed', 'unconfirmed shop environment gets no shop-specific photo')
-const named = { ...vinamilk, company: 'Siêu thị điện máy ABC' }
-eq(jobPhotoProfile(named, { primaryType: 'electronics_store', types: [] }).envConfidence, 'confirmed', 'name says electronics shop + Google agrees')
-eq(jobPhotoProfile(named, { primaryType: 'restaurant', types: [] }).envConfidence, 'conflict', 'name says shop but Google says restaurant')
+eq(jobPhotoProfile(vinamilk).env, null, 'body shop words are not the workplace')
+eq(jobPhotoProfile(vinamilk).classified, false, 'no stored class → not classified (no new pick)')
+eq(jobPhotoProfile({ ...vinamilk, photoClass: cls(null) }).classified, true, 'stored unknown class is classified (unconfirmed environment)')
+const stored = jobPhotoProfile({ ...vinamilk, photoClass: cls('ban_hang_dien_may') })
+eq([stored.env, stored.envConfidence], ['ban_hang_dien_may', 'confirmed'], 'stored environment is confirmed')
+eq(reason(jobPhotoProfile({ ...vinamilk, photoClass: cls(null) }), img({ id: 'em', group: 'quan_ly_ban_hang', roles: ['5223'], env: 'ban_hang_dien_may' })), 'env-mismatch', 'unconfirmed environment gets no shop-specific photo')
 
 // 실제 목록 — 기존 결함 3개가 구조상 사라졌는지
 const all = (photoManifestData as unknown as { images: ImageEntry[] }).images
-const cafeKitchen = jobPhotoProfile({ category: 'am_thuc_do_uong', company: 'Highlands Coffee', title: 'Phụ bếp quán cà phê', primaryRoleCode: '9402' })
+const cafeKitchen = jobPhotoProfile({ category: 'am_thuc_do_uong', company: 'Highlands Coffee', title: 'Phụ bếp quán cà phê', primaryRoleCode: '9402', photoClass: cls('cafe') })
 const sel1 = selectImage(cafeKitchen, all)
 eq(sel1.image, null, 'defect 2: cafe kitchen assistant never gets the barista photo → neutral')
 const shortCode = selectImage(prof({ roleCode: '5' }), all)
