@@ -20,9 +20,13 @@ const POST = (title, text) => `Title: ${title}\n\n${text}`
 
 export const GROUP_PROMPT = (title, text) => `Read the Vietnamese job post below. Decide what work the hired person will actually do (the real duties, not the company or the industry park),
 then choose the ONE group of the official Vietnamese occupation list (QĐ 34/2020/QĐ-TTg) that contains that work.
+A role the post names for the hired person (the position being hired) tells the work even when the duties are not listed: judge that role as it is done at the workplace the post describes.
+"evidence" must be a short phrase (the named role or a duty) copied exactly, character for character, from the post text.
+
 Groups:
 ${list(GROUPS)}
-Answer only JSON: {"group": "<code from the list>"} or {"group": null} if the post does not say what work is done.
+
+Answer only JSON: {"group": "<code from the list>", "evidence": "<exact phrase from the post>"} or {"group": null, "evidence": null} if the post names neither the role being hired nor the work done.
 
 Post:
 """
@@ -56,19 +60,26 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
     return ask(prompt, { onUsage: (u) => { stat.tokens_in += u.input_tokens || 0; stat.tokens_out += u.output_tokens || 0 } })
   }
   const none = (reason) => ({ code: '', evidence: '', reason, ...stat })
-  const g = (await call(GROUP_PROMPT(head, src)))?.group
+  const ga = await call(GROUP_PROMPT(head, src))
+  const g = ga?.group
   if (g === null || g === undefined) return none('ai_none')
   if (typeof g !== 'string') throw new Error('bad_answer')
   if (!GROUPS.some((x) => x.code === g)) return none('ai_invalid_code')
+  const exact = src.normalize('NFC')
+  const cut = (phrase) => { const at = fold(exact).indexOf(fold(phrase)); return exact.slice(at, at + phrase.normalize('NFC').length) }
+  const inSource = (phrase) => !!phrase && fold(src).includes(fold(phrase))
   const a = await call(CODE_PROMPT(head, src, g))
   const code = a?.code, evidence = a?.evidence
-  if (code === null || code === undefined) return none('ai_none')
+  if (code === null || code === undefined) {
+    // 세부 코드를 못 골랐어도 AI가 고른 큰 묶음(2단계 공식 코드)과 그 근거가 원문에 있으면 그 단계까지 쓴다(2026-12-14 수집 3단계 —
+    //  '원문 근거로 확인 가능한 단계까지의 공식 코드', Lee 2026-10-17·10-18). 근거가 없으면 예전처럼 분류 불가.
+    const gev = typeof ga?.evidence === 'string' ? ga.evidence.trim() : ''
+    return inSource(gev) ? { code: g, evidence: cut(gev), title: '', reason: 'ok_group', ...stat } : none('ai_none')
+  }
   if (typeof code !== 'string' || (evidence !== null && evidence !== undefined && typeof evidence !== 'string')) throw new Error('bad_answer')
   if (!BY_CODE.has(code)) return none('ai_invalid_code')                       // ① 공식 목록(occupation_master)에 있는 코드
   const ev = String(evidence ?? '').trim()
-  if (!ev || !fold(src).includes(fold(ev))) return none('ai_not_in_source')    // ② 근거 구절이 원문에 실제로 있음(DB 게이트와 같은 기준)
-  const exact = src.normalize('NFC')
-  const cut = (phrase) => { const at = fold(exact).indexOf(fold(phrase)); return exact.slice(at, at + phrase.normalize('NFC').length) }
+  if (!inSource(ev)) return none('ai_not_in_source')    // ② 근거 구절이 원문에 실제로 있음(DB 게이트와 같은 기준)
   // 제목(2026-12-14 수집 2단계): 같은 읽기가 모집 직무 이름을 원문 글자 그대로 답하면 함께 돌려준다(추가 호출 없음). 원문에 없거나 이상한 답은 버린다 — 제목은 선택 항목.
   const t = typeof a?.title === 'string' ? a.title.trim() : ''
   const named = t.length >= 4 && t.length <= 120 && fold(src).includes(fold(t)) ? cut(t) : ''
