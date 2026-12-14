@@ -284,7 +284,14 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
       searches++; throw Error('unexpected resolution')
     }
   }
-  assert.equal((await runLocationJob(db, async () => { searches++ }, 8)).exact, 1)
+  const { createLocationHookHandler } = await import('./location-hook.js')
+  const receive = createLocationHookHandler({
+    async tokenOk() { return true },
+    run: (id: number, force: boolean) => runLocationJob(db, async () => { searches++ }, id, force)
+  })
+  const response = { setHeader() {}, status(code: number) { assert.equal(code, 200); return this }, json: (body: any) => body }
+  const result = await receive({ method: 'POST', headers: { authorization: 'Bearer test' }, body: { job_id: 8 } }, response)
+  assert.equal(result.exact, 1)
   assert.equal(searches, 0)
   assert.deepEqual(saved, { ...point, workLocationId: 18 })
 }

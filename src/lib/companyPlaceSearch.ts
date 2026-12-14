@@ -106,7 +106,7 @@ function numberedStreet(address: string): string {
  *  다른 지점·다른 회사를 잘못 확정하지 않게(#560, Lee "잘못된 위치 확정은 0건"): 원문이 번지 주소인데 후보 주소에 그 거리가 없거나,
  *  원문 공단과 후보 주소의 공단이 다르면 고르지 않는다(보류). */
 // names: 맞춰 볼 이름 — 회사 이름과 찾아갈 곳 핵심 이름(Lee 2026-12-06 2단계 B4: 검색어마다 판정을 따로 두지 않고 맞춰 볼 이름만 함께 넣는다).
-export function pickCompanyPlace(names: string | string[], address: string, hits: PlaceHit[], { googleSingle = false }: { googleSingle?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
+export function pickCompanyPlace(names: string | string[], address: string, hits: PlaceHit[], { googleSingle = false, intake = false }: { googleSingle?: boolean; intake?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
   const list = (Array.isArray(names) ? names : [names]).filter((n) => String(n ?? '').trim())
   const exact = hits.filter((h) => h.id && list.some((n) => sameCoreName(n, h.name)))
   // 회사 이름 오타 허용(Lee 2026-12-06 WOOJOEN ↔ Google "Woojeon Vina", #1428): 같은 이름이 하나도 없을 때만, 같은 공단 안의 후보 중 이름이 1~2글자 다르거나 순서만 다른 곳을 같은 이름으로 본다.
@@ -115,7 +115,7 @@ export function pickCompanyPlace(names: string | string[], address: string, hits
   const typoNamed = exact.length || !parkInAddress ? [] : hits.filter((h) => h.id && list.some((n) => [true, false].some((keepShopHead) => typoCoreMatch(coreName(n, { keepShopHead }), coreName(h.name, { keepShopHead })))))
   // 짧은 약칭은 글자 수 대신 같은 공단 또는 번지 근거까지 일치할 때만 채택한다.
   const numbered = numberedStreet(address)
-  const short = !exact.length && (parkInAddress || numbered) ? hits.filter((h) => h.id && list.some((n) => {
+  const short = intake && !exact.length && (parkInAddress || numbered) ? hits.filter((h) => h.id && list.some((n) => {
     const key = coreName(n)
     return key && key.length < 4 && key === coreName(h.name)
   })) : []
@@ -206,9 +206,9 @@ export function includesPlace(text: string, part: string): boolean {
   return !!name && (' ' + normalizePlaceText(text) + ' ').includes(' ' + name + ' ')
 }
 
-export function googleSearchText(company: string, address: string): string {
+export function googleSearchText(company: string, address: string, intake = false): string {
   const c = String(company ?? '').trim(), a = String(address ?? '').trim()
-  if (includesPlace(a, c)) return a
+  if (intake && includesPlace(a, c)) return a
   return c && a ? `${c}, ${a}` : c || a
 }
 
@@ -227,13 +227,13 @@ export function companySearchQueries(job: { company: string; workplace?: string 
 }
 
 /** 검색어: 회사 이름 + 원문 주소 뒤쪽(동·구·성). */
-export function companySearchText(company: string, address: string): string {
+export function companySearchText(company: string, address: string, intake = false): string {
   const area = String(address ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(-2).join(', ')
-  return includesPlace(area, company) ? area : `${company} ${area}`.trim()
+  return intake && includesPlace(area, company) ? area : `${company} ${area}`.trim()
 }
 
 /** Google 결과 저장 열쇠 — 위치 확인·로고·업종이 같은 함수(한 곳). 검색 글자(회사 이름 + 원문 주소)가 완전히 같을 때만 다시 쓴다
  *  (Lee 2026-11-10 "나": 비슷한 사업장 자동 병합은 빼고 기존 완전 일치 방식). 배열인 것은 읽는 쪽이 차례로 찾는 모양을 그대로 쓰기 위함. */
-export function googleCacheKeys(company: string, address: string): string[] {
-  return [JSON.stringify(['company-v2', 'google', googleSearchText(company, address)])]
+export function googleCacheKeys(company: string, address: string, intake = false): string[] {
+  return [JSON.stringify(['company-v2', 'google', googleSearchText(company, address, intake)])]
 }

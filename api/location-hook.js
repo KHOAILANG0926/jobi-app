@@ -88,9 +88,8 @@ export function createLocationHookHandler(injected) {
     try { deps = deps || injected || runtime() } catch { return res.status(503).json({ error: 'not_configured' }) }
     try {
       if (!(await deps.tokenOk(token))) return res.status(401).json({ error: 'unauthorized' })
-      // 항상 다시 판정한다(force): 이전 결과가 옛 규칙(예: 2단계 주소 미인식)으로 '못 찾음'이어도 새 규칙으로 다시 본다.
-      // 비용은 늘지 않는다 — 같은 주소는 저장된 VietMap 결과를 쓰고, 주소당 2번 한도·하루 250번 한도는 DB가 지킨다.
-      return res.status(200).json(await deps.run(jobId, true))
+      // 저장 훅은 신규 판정을 이어받고, 명시적인 복구 요청만 재판정한다.
+      return res.status(200).json(await deps.run(jobId, body.force === true))
     } catch {
       console.error('api/location-hook: failed')
       return res.status(503).json({ error: 'location_service_unavailable' })

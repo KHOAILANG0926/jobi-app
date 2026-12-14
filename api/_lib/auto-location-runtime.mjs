@@ -145,7 +145,7 @@ export async function precheckLocation(db, request, input, goong = null, google 
      google ? async (...a) => { attempts.google++; return google(...a) } : google)
   // 보류함 '못 찾음' 공고를 7일 뒤 다시 확인할 때는 저장된 Google 결과(그때의 '없음')를 다시 쓰지 않고 새로 묻는다(Codex #619).
   const rest = confirmed.length ? { ...job, targets: job.targets.filter((t) => !confirmed.includes(t.address)) } : job
-  const found = await resolveAutoLocation(rest, input?.recheck === true ? { ...deps, refreshGoogle: true } : deps)
+  const found = await resolveAutoLocation(rest, { ...deps, intake: true, refreshGoogle: input?.recheck === true })
   // 확정 위치가 있는 매장은 원문 순서대로 찾은 매장에 넣는다(대표 = 원문 맨 앞의 찾은 매장).
   const foundAddresses = precheckVerdict(found).findable ? [found.address, ...(found.others ?? []).map((o) => o.address)].filter(Boolean) : []
   const ordered = job.targets.map((t) => t.address).filter((a) => confirmed.includes(a) || foundAddresses.includes(a))
