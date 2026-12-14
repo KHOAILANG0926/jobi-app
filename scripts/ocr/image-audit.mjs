@@ -1,0 +1,90 @@
+// 대표 이미지 전체 점검(감사) — 대표 2026-12-14 이미지 체계 재설계 B단계. 설계: docs/plans/2026-12-14-image-system-redesign.md §6·§8.
+// 하는 일(읽기 전용 계산): 공개 후보 공고 전체를 공고 분류(jobPhotoProfile)와 사진 분류(목록 v2)로 따로 만들어 대조한다.
+//  ① 이미 고정 배정된 사진이 지금 공고에 맞는지(auditAssigned) ② 새 규칙이 고를 사진(selectImage) ③ 맞는 사진이 없는 곳 = 제작 필요 목록.
+// 공고 번호·파일 이름별 예외는 없다. 화면·공고·위치는 바꾸지 않는다(이 함수는 계산만 하고, 제작 필요 목록 기록은 recordNeeds가 따로).
+import { jobPhotoProfile, photoManifestData } from '../../src/lib/cardPhoto.ts'
+import { auditAssigned, selectImage } from '../../src/lib/imageMatch.ts'
+import { jobRoleInfo } from '../../src/lib/jobRoles.ts'
+import { stripSourceTags } from '../../src/lib/sourceTag.ts'
+
+/** 제작 필요 목록 한 줄의 이름 — `<업종>/<환경|->/<직무코드|->` (같은 곳은 한 줄, 건수는 덮어씀). */
+export const needKey = (p) => `${p.industry ?? '-'}/${p.env ?? '-'}/${p.roleCode ?? '-'}`
+
+/** 공고 줄 → 공고 쪽 분류. 화면(문자 근거)과 같은 함수에 Google 업체 종류(저장된 값)만 더한다 — 고정 배정기와 점검이 같이 쓴다. */
+export function rowProfile(j) {
+  const raw = j.description ?? ''
+  const description = /\[\s*source\s*:[^\]]+\]/i.test(raw) ? stripSourceTags(raw) : raw
+  const info = jobRoleInfo({ description, occupationCode: j.occupation_code || undefined })
+  const gt = Array.isArray(j.google_types) ? j.google_types : []
+  return jobPhotoProfile(
+    { category: j.category, subcategory: j.subcategory, company: j.company, title: j.title, description, occupationCode: j.occupation_code || undefined, ...info },
+    gt.length ? { primaryType: gt[0], types: gt } : null)
+}
+
+/** rows: local_jobs 줄(id,title,company,category,subcategory,occupation_code,description,representative_image_id,google_types). */
+export function auditJobs(rows, { manifest = photoManifestData, log = () => {} } = {}) {
+  const images = manifest.images
+  const byId = new Map(images.map((m) => [m.id, m]))
+  const usage = new Map()
+  for (const r of rows) if (r.representative_image_id) usage.set(r.representative_image_id, (usage.get(r.representative_image_id) ?? 0) + 1)
+  const out = { total: rows.length, fixed: 0, fixedFit: 0, fixedUnfit: 0, unfitReasons: {}, proposals: [], needs: new Map(), unchanged: 0 }
+  for (const j of rows) {
+    const profile = rowProfile(j)
+    const sel = selectImage(profile, images, usage)
+    const fixed = j.representative_image_id ? byId.get(j.representative_image_id) : undefined
+    let verdict = null
+    if (j.representative_image_id) {
+      out.fixed++
+      verdict = auditAssigned(profile, fixed)
+      if (verdict.fit) out.fixedFit++
+      else { out.fixedUnfit++; out.unfitReasons[verdict.reason] = (out.unfitReasons[verdict.reason] ?? 0) + 1 }
+    }
+    // 개선 제안: 고정 배정이 맞지 않거나(점검 실패) 배정이 비어 있을 때만 새 사진을 제안한다. 맞는 배정은 바꾸지 않는다(불필요한 변경 금지).
+    if (verdict?.fit) { out.unchanged++; continue }
+    if (sel.image) {
+      usage.set(sel.image.id, (usage.get(sel.image.id) ?? 0) + 1)
+      out.proposals.push({ id: j.id, from: j.representative_image_id ?? null, to: sel.image.id, tier: sel.tier, why: verdict ? `고정 배정 부적합(${verdict.reason})` : '배정 없음', env: profile.env, envConfidence: profile.envConfidence })
+    } else {
+      const key = needKey(profile)
+      out.needs.set(key, (out.needs.get(key) ?? 0) + 1)
+      out.proposals.push({ id: j.id, from: j.representative_image_id ?? null, to: null, tier: null, why: verdict ? `고정 배정 부적합(${verdict.reason}) · 맞는 사진 없음 → 중립 이미지` : '맞는 사진 없음 → 중립 이미지', env: profile.env, envConfidence: profile.envConfidence })
+    }
+  }
+  log(`[audit] 대상 ${out.total}건 · 고정 배정 ${out.fixed}건(적합 ${out.fixedFit} · 부적합 ${out.fixedUnfit}) · 개선 제안 ${out.proposals.length}건(새 사진 ${out.proposals.filter((p) => p.to).length} · 중립 ${out.proposals.filter((p) => !p.to).length})`)
+  if (out.fixedUnfit) log(`[audit] 부적합 사유: ${Object.entries(out.unfitReasons).map(([k, n]) => `${k} ${n}건`).join(', ')}`)
+  const needText = [...out.needs].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}건`).join(', ')
+  log(`[audit] 제작 필요(업종/환경/직무): ${needText || '없음'}`)
+  for (const p of out.proposals) log(`[audit] #${p.id} ${p.from ?? '(없음)'} → ${p.to ?? '중립'}${p.tier ? ` [${p.tier}]` : ''} — ${p.why}`)
+  return out
+}
+
+/** 제작 필요 목록을 research_artifacts(kind='image-need')에 기록한다. 같은 이름은 한 줄(덮어쓰기 — 누적 없음).
+ *  이번 계산에 없는 예전 열린 줄은 'closed'로 바꾼다(사진이 들어와 더 필요 없음 — 줄은 지우지 않음). 쓰기 실행(dry-run 아님)에서만 부른다. */
+export async function recordNeeds(client, needs, { log = console.log, now = new Date().toISOString() } = {}) {
+  const prev = (await client.query("select name, payload from public.research_artifacts where kind = 'image-need'")).rows
+  let opened = 0, closed = 0
+  for (const [name, count] of needs) {
+    const before = prev.find((r) => r.name === name)?.payload
+    const payload = { status: 'open', count, first_seen: before?.first_seen ?? now, updated: now }
+    await client.query("insert into public.research_artifacts (kind, name, payload) values ('image-need', $1, $2::jsonb) on conflict (kind, name) do update set payload = excluded.payload", [name, JSON.stringify(payload)])
+    opened++
+  }
+  for (const r of prev) {
+    if (needs.has(r.name) || r.payload?.status === 'closed') continue
+    await client.query("update public.research_artifacts set payload = $2::jsonb where kind = 'image-need' and name = $1", [r.name, JSON.stringify({ ...r.payload, status: 'closed', count: 0, closed_at: now })])
+    closed++
+  }
+  log(`제작 필요 목록 기록: 열림 ${opened}줄 · 닫음 ${closed}줄`)
+  return { opened, closed }
+}
+
+/** DB에서 점검 대상을 읽는다(읽기 전용). Google 업체 종류는 업종 판정 단계가 저장해 둔 값만 쓴다(새 Google 호출 없음). */
+export async function loadAuditRows(client) {
+  const { rows } = await client.query(`
+    select id, title, company, category, subcategory, occupation_code, description, representative_image_id,
+           ocr_check->'business_type'->'google_types' as google_types
+    from public.local_jobs
+    where not admin_hidden and active
+    order by id`)
+  return rows
+}
