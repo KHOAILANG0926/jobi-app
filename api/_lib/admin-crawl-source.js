@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { bearerToken, isAdmin, tokenUser } from './keyring.js'
 
 // 수집 원본 관리자 조회(Lee 2026-12-05 「수집 원본 보존」): 수집기가 보관한 원본(research_artifacts 종류 crawl-source — 비공개, RLS로 공개 차단)을
 // 관리자만 읽는다. 목록은 식별 칸·처리 이력 요약만, 원문 전문·원본 주소는 줄 하나를 지정했을 때만. 쓰기·삭제 없음(읽기 전용).
@@ -7,10 +8,6 @@ const SUPABASE_URL = process.env.SUPABASE_URL || 'https://edhuesdnuxlbcfephutq.s
 export const SOURCE_KIND = 'crawl-source'
 const NAME = /^[0-9a-f]{64}$/
 
-function bearerToken(req) {
-  const value = req.headers?.authorization || req.headers?.Authorization || ''
-  return typeof value === 'string' && value.startsWith('Bearer ') ? value.slice(7).trim() : ''
-}
 
 function runtimeDependencies() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -18,9 +15,7 @@ function runtimeDependencies() {
   const service = createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } })
   return {
     async verifyCaller(token) {
-      const { data, error } = await service.auth.getUser(token)
-      if (error || !data.user) throw new Error('Invalid access token')
-      return data.user
+      return tokenUser(service, token)
     },
     async list(limit) {
       const { data, error } = await service.from('research_artifacts').select('name,payload,meta,created_at')
@@ -61,7 +56,7 @@ export function createAdminCrawlSourceHandler(injected) {
     try {
       const deps = injected || runtimeDependencies()
       const caller = await deps.verifyCaller(token)
-      if (caller?.app_metadata?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' })
+      if (!isAdmin(caller)) return res.status(403).json({ error: 'Admin access required' })
       if (name) {
         const row = await deps.one(name)
         if (!row) return res.status(404).json({ error: 'Not found' })

@@ -3,7 +3,7 @@
 // 키워드 규칙은 쓰지 않는다(AI 판단을 규칙이 바꾸지 않음). 시스템 검증은 둘뿐: ① occupation_master(공식 목록)에 있는 코드 ② 근거 구절이 원문에 실제로 있음
 // (DB 공개 게이트 job_occupation_publish_reason과 같은 기준). 업무와 코드의 뜻이 맞는지는 시험·실제 공고 사례로 본다(별도 의미 검증 AI 없음).
 // 공식 목록이 1,500건이라 한 번에 못 주므로 두 번 묻는다: ① 2단계 큰 묶음(48개) 하나 고르기 ② 그 묶음 안 3~5단계 코드 하나 고르기.
-// 입력(stdin JSON): {"title","text"}. 출력(stdout JSON): {"code","evidence","reason","calls","ms","tokens_in","tokens_out"} — code가 ''이면 분류 불가(reason: ai_none | ai_invalid_code | ai_not_in_source).
+// 입력(stdin JSON): {"title","text"}. 출력(stdout JSON): {"code","evidence","title","reason","calls","ms","tokens_in","tokens_out"} — code가 ''이면 분류 불가(reason: ai_none | ai_invalid_code | ai_not_in_source).
 // 오류(열쇠 없음·HTTP·잘림·JSON 깨짐)면 판정하지 않고 종료 코드 1 → 입구는 '지금 확인 못 함'으로 보류(복구 뒤 다시 판정). 오류를 '분류 불가'로 세지 않는다.
 // 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-occupation-ai.mjs < input.json
 import { readFileSync } from 'node:fs'
@@ -21,9 +21,14 @@ const POST = (title, text) => `Title: ${title}\n\n${text}`
 
 export const GROUP_PROMPT = (title, text) => `Read the Vietnamese job post below. Decide what work the hired person will actually do (the real duties, not the company or the industry park),
 then choose the ONE group of the official Vietnamese occupation list (QĐ 34/2020/QĐ-TTg) that contains that work.
+A role the post names for the hired person (the position being hired) tells the work even when the duties are not listed: judge that role as it is done at the workplace the post describes.
+The workplace decides the kind of work: serving, selling to or taking payment from customers in a shop, store, restaurant or café is service and sales work (not office or clerical work), even when the role name is also used in offices.
+"evidence" must be a short phrase (the named role or a duty) copied exactly, character for character, from the post text.
+
 Groups:
 ${list(GROUPS)}
-Answer only JSON: {"group": "<code from the list>"} or {"group": null} if the post does not say what work is done.
+
+Answer only JSON: {"group": "<code from the list>", "evidence": "<exact phrase from the post>"} or {"group": null, "evidence": null} if the post names neither the role being hired nor the work done.
 
 Post:
 """
@@ -36,9 +41,10 @@ ${list(CODES.filter((c) => c.code.startsWith(group) && c.level >= 3))}
 Rules:
 - Judge by the real duties written in the post, not by a single word. A word like a job title can mean something else; the duties decide.
 - "evidence" must be a short phrase (job title or duty) copied exactly, character for character, from the post text. Do not translate or correct it.
-- Answer {"code": null, "evidence": null} if no code in the list fits the work written in the post.
+- "title" is the job title of this post: the role being hired as the post names it (a role, not a heading, a place or an address), copied exactly, character for character, from the post text. Use null if the post never names the role.
+- Answer {"code": null, "evidence": null, "title": null} if no code in the list fits the work written in the post.
 ${PHOTO_CLASS_PROMPT}
-Answer only JSON: {"code": "<code from the list>", "evidence": "<exact phrase from the post>", "env": "<env or null>", "product": "<product or null>", "class_evidence": "<exact phrase or null>"}
+Answer only JSON: {"code": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post>", "env": "<env or null>", "product": "<product or null>", "class_evidence": "<exact phrase or null>"}
 
 Post:
 """
@@ -67,21 +73,31 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
   }
   let photo_class
   const none = (reason) => ({ code: '', evidence: '', reason, ...(photo_class ? { photo_class } : {}), ...stat })
-  const g = (await call(GROUP_PROMPT(head, src)))?.group
+  const ga = await call(GROUP_PROMPT(head, src))
+  const g = ga?.group
   if (g === null || g === undefined) return none('ai_none')
   if (typeof g !== 'string') throw new Error('bad_answer')
   if (!GROUPS.some((x) => x.code === g)) return none('ai_invalid_code')
+  const exact = src.normalize('NFC')
+  const cut = (phrase) => { const at = fold(exact).indexOf(fold(phrase)); return exact.slice(at, at + phrase.normalize('NFC').length) }
+  const inSource = (phrase) => !!phrase && fold(src).includes(fold(phrase))
   const a = await call(CODE_PROMPT(head, src, g))
   const code = a?.code, evidence = a?.evidence
   photo_class = checkPhotoClass(a, src)                                        // 같은 호출에서 근무환경·생산 제품도 받는다(추가 호출 없음) — 근거가 원문에 없으면 미확인
-  if (code === null || code === undefined) return none('ai_none')
+  if (code === null || code === undefined) {
+    // 세부 코드를 못 골랐어도 AI가 고른 큰 묶음(2단계 공식 코드)과 그 근거가 원문에 있으면 그 단계까지 쓴다(2026-12-14 수집 3단계 —
+    //  '원문 근거로 확인 가능한 단계까지의 공식 코드', Lee 2026-10-17·10-18). 근거가 없으면 예전처럼 분류 불가.
+    const gev = typeof ga?.evidence === 'string' ? ga.evidence.trim() : ''
+    return inSource(gev) ? { code: g, evidence: cut(gev), title: '', reason: 'ok_group', photo_class, ...stat } : none('ai_none')
+  }
   if (typeof code !== 'string' || (evidence !== null && evidence !== undefined && typeof evidence !== 'string')) throw new Error('bad_answer')
   if (!BY_CODE.has(code)) return none('ai_invalid_code')                       // ① 공식 목록(occupation_master)에 있는 코드
   const ev = String(evidence ?? '').trim()
-  if (!ev || !fold(src).includes(fold(ev))) return none('ai_not_in_source')    // ② 근거 구절이 원문에 실제로 있음(DB 게이트와 같은 기준)
-  const exact = src.normalize('NFC')
-  const at = fold(exact).indexOf(fold(ev))
-  return { code, evidence: exact.slice(at, at + ev.normalize('NFC').length), reason: 'ok', photo_class, ...stat } // 근거는 원문 글자 그대로 잘라 낸다
+  if (!inSource(ev)) return none('ai_not_in_source')    // ② 근거 구절이 원문에 실제로 있음(DB 게이트와 같은 기준)
+  // 제목(2026-12-14 수집 2단계): 같은 읽기가 모집 직무 이름을 원문 글자 그대로 답하면 함께 돌려준다(추가 호출 없음). 원문에 없거나 이상한 답은 버린다 — 제목은 선택 항목.
+  const t = typeof a?.title === 'string' ? a.title.trim() : ''
+  const named = t.length >= 4 && t.length <= 120 && fold(src).includes(fold(t)) ? cut(t) : ''
+  return { code, evidence: cut(ev), title: named, reason: 'ok', photo_class, ...stat } // 근거·제목은 원문 글자 그대로 잘라 낸다
 }
 
 /** 사진 분류만 AI 한 번(직업코드는 이미 있는 공고 — 기존 공고 채우기·코드가 먼저 들어온 등록 경로). 오류는 던진다(분류하지 않음). */

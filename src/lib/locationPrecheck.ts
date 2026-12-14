@@ -95,17 +95,17 @@ export function precheckJob(input: PrecheckInput): ResolverJob | null {
   return { id: 0, company, location: location || company, ...(workplace ? { workplace } : {}), targets }
 }
 
-/** 위치 확인 대상 근무지(최대 5곳)와 상한을 넘어 이번에 판정하지 않는 근무지(overflow — 조용히 사라지지 않게 서버가 돌려줘 수집기가 기록한다). */
-export function precheckWorkplaces(input: PrecheckInput): { addresses: string[]; overflow: string[] } {
+/** 위치 확인 대상 근무지(상한 없음, 2026-12-14 수집 3단계 — 호출 수는 월 한도가 막고 한도에 걸린 지점만 보류). */
+export function precheckWorkplaces(input: PrecheckInput): { addresses: string[] } {
   const flags = Array.isArray(input?.label_merged) ? input.label_merged : []
   const rows = (Array.isArray(input?.addresses) ? input.addresses : [])
     .map((a, i) => ({ a, merged: flags[i] === true }))
-    .filter((r): r is { a: string; merged: boolean } => typeof r.a === 'string' && r.a.trim().length > 0).slice(0, 5)
+    .filter((r): r is { a: string; merged: boolean } => typeof r.a === 'string' && r.a.trim().length > 0)
   // 근무지 주소는 AI가 읽은 값이 먼저(Lee 2026-12-10, scripts/ocr/read-address-ai.mjs — 회사 이름 AI 읽기와 같은 틀). 서버도 원문 글자 그대로인지 한 번 더 대조한다.
   //  수집기가 AI 답을 보냈으면(빈 목록 = 원문에 찾아갈 곳 주소 없음 포함) 규칙 판독기가 고치거나 거부하지 않는다. 보내지 않은 경로(관리자·다시 수집 등)만 규칙(addressReader.readWorkplaces).
   //  사이트 칸이 2줄 이상인 기존 다중 근무지 공고는 지금처럼 칸 그대로(수집기가 이미 지점별로 나눈 줄).
   const ai = aiAddresses(input)
-  if (ai && rows.length < 2) return { addresses: ai.slice(0, 5), overflow: ai.slice(5) }
+  if (ai && rows.length < 2) return { addresses: ai }
   return readWorkplaces(addressSource(input), rows.map((r) => r.a.trim().slice(0, 300)), rows.map((r) => r.merged))
 }
 
@@ -131,12 +131,12 @@ function aiAddresses(input: PrecheckInput): string[] | null {
   return kept.length || !said.length ? kept : null
 }
 
-/** 사이트 근무지 칸 주소(최대 5곳)를 위치 확인에 쓸 주소로 — 주소 읽기 한 곳(addressReader.readSiteAddresses). 라벨 꼬리는 수집기가 합친 줄로 표시한 것(label_merged)만 뗀다. */
+/** 사이트 근무지 칸 주소(전부)를 위치 확인에 쓸 주소로 — 주소 읽기 한 곳(addressReader.readSiteAddresses). 라벨 꼬리는 수집기가 합친 줄로 표시한 것(label_merged)만 뗀다. */
 export function precheckSiteAddresses(input: PrecheckInput): string[] {
   const flags = Array.isArray(input?.label_merged) ? input.label_merged : []
   const rows = (Array.isArray(input?.addresses) ? input.addresses : [])
     .map((a, i) => ({ a, merged: flags[i] === true }))
-    .filter((r): r is { a: string; merged: boolean } => typeof r.a === 'string' && r.a.trim().length > 0).slice(0, 5)
+    .filter((r): r is { a: string; merged: boolean } => typeof r.a === 'string' && r.a.trim().length > 0)
   // 원문도 함께 — 본문 근무지 이름표 줄이 같은 곳을 빠짐없이 적었으면 그 줄(11-07 '사이트 칸 먼저' 폐기, Lee 2026-12-06)
   return readSiteAddresses(rows.map((r) => r.a.trim().slice(0, 300)), rows.map((r) => r.merged), addressSource(input))
 }

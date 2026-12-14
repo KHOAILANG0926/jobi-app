@@ -32,6 +32,20 @@ got = await readOccupationByAi({ title, text }, s.ask)
 assert.deepEqual([got.code, got.reason, got.calls], ['', 'ai_none', 1])
 s = seq({ group: 'zz' })
 assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_invalid_code')
+// 세부 코드 없음(2026-12-14 수집 3단계 — 10건 시험의 Jollibee 4지점·NYTEK가 '분류 불가'): 첫 읽기가 고른 2단계 묶음과 그 근거가 원문에 있으면 그 단계 코드를 쓴다.
+//  근거가 원문에 없거나 없으면 예전처럼 분류 불가. 두 번째 읽기가 코드를 고르면 그 코드(세부)가 이긴다.
+s = seq({ group: grp, evidence: 'SƠ CHẾ, CHẾ BIẾN MÓN ĂN' }, { code: null, evidence: null })
+got = await readOccupationByAi({ title, text }, s.ask)
+assert.deepEqual([got.code, got.evidence, got.reason, got.calls], [grp, 'sơ chế, chế biến món ăn', 'ok_group', 2], '2단계 묶음까지')
+s = seq({ group: grp, evidence: 'nấu phở bò' }, { code: null })
+assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_none', '묶음 근거가 원문에 없으면 분류 불가')
+s = seq({ group: grp }, { code: null })
+assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_none', '묶음 근거 없으면 분류 불가')
+s = seq({ group: grp, evidence: 'sơ chế, chế biến món ăn' }, { code: cook.code, evidence: 'chế biến món ăn' })
+assert.equal((await readOccupationByAi({ title, text }, s.ask)).code, cook.code, '세부 코드가 이김')
+assert.ok(GROUP_PROMPT('t', 'x').includes('A role the post names') && GROUP_PROMPT('t', 'x').includes('"evidence"'), '첫 읽기: 이름 붙은 직무로 일을 판단·근거 구절')
+// 운영 #7810(ATINO 패션 매장 계산원)이 '사무(Văn phòng)'로 표시된 사례: 매장·식당에서 손님을 상대하는 일은 사무가 아니라 서비스·판매라고 지시한다(직업분류 2·3·4 제외와 맞물림).
+assert.ok(GROUP_PROMPT('t', 'x').includes('not office or clerical work'), '첫 읽기: 일터가 일의 종류를 정함')
 // 오류는 '분류 불가'가 아니라 오류(입구는 '지금 확인 못 함'으로 보류하고 복구 뒤 다시 판정)
 await assert.rejects(readOccupationByAi({ title, text }, async () => { throw new Error('AI HTTP 429') }), /429/)
 await assert.rejects(readOccupationByAi({ title, text }, async () => ({ group: 5 })), /bad_answer/)
@@ -39,6 +53,16 @@ await assert.rejects(readOccupationByAi({ title, text }, async () => ({ group: 5
 s = seq({ group: grp }, { code: cook.code, evidence: 'chế biến món ăn' })
 got = await readOccupationByAi({ title: 'Nhân viên bảo vệ bếp ăn', text }, s.ask)
 assert.equal(got.code, cook.code)
+// 제목(2026-12-14): 같은 두 번째 읽기의 직무 이름을 원문 글자 그대로만 함께 돌려준다 — 원문에 없거나(지어냄) 너무 짧으면 버리고 분류는 그대로.
+//   실제 사례(10건 시험): 첫 줄 'BẮC NINH TUYỂN DỤNG GẤP'·주소 줄이 제목이 됨 → 직무 이름 'nhân viên bếp'.
+s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn', title: 'NHÂN VIÊN BẾP' })
+got = await readOccupationByAi({ title: 'BẮC NINH TUYỂN DỤNG GẤP', text }, s.ask)
+assert.deepEqual([got.code, got.title], [cook.code, 'nhân viên bếp'], '제목은 원문 글자 모양 그대로')
+for (const bad of ['Nhân viên phục vụ bàn', 'ab', null, 5]) {
+  s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn', title: bad })
+  got = await readOccupationByAi({ title, text }, s.ask)
+  assert.deepEqual([got.code, got.title], [cook.code, ''], `제목 버림: ${bad}`)
+}
 // 지시문에 원문이 들어가고, 키워드 규칙·예시 코드는 들어가지 않는다
 assert.ok(GROUP_PROMPT('T', 'CTY ABC').includes('CTY ABC') && CODE_PROMPT('T', 'CTY ABC', grp).includes('CTY ABC'))
 // 실제 실행: 열쇠가 없으면 종료 코드 1, 원문을 출력하지 않는다

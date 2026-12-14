@@ -131,8 +131,8 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 조건은 등록 뒤 자동 재사용과 같아서(DB location_memory_point) 등록 직후 그 위치가 그대로 붙는다. 다른 지점은 맞지 않는다.
   //  매장이 여러 곳이면 매장마다 따로 맞춰 본다(Codex #697) — 확정된 매장은 그대로 찾은 매장, 나머지만 아래에서 찾는다.
   const confirmed = []
-  for (const t of job.targets.slice(0, 5)) if (await hasConfirmedPoint(db, company.name, [t.address])) confirmed.push(t.address)
-  if (confirmed.length && confirmed.length === Math.min(5, job.targets.length))
+  for (const t of job.targets) if (await hasConfirmedPoint(db, company.name, [t.address])) confirmed.push(t.address)
+  if (confirmed.length && confirmed.length === job.targets.length)
     return { findable: true, kind: 'exact', reason: 'confirmed_memory', location: confirmed[0], ...(confirmed.length > 1 ? { stores: confirmed } : {}), ...who, trace: { source: 'confirmed_memory', external_attempts: { vietmap: 0, goong: 0, google: 0 } } }
   let used = 0
   // 외부 호출 '시도' 횟수(VietMap·Goong·Google 함수가 불린 횟수 — 월 한도 예약에서 거절돼 실제로 나가지 않은 것도 센다, 즉 실제 호출 ≤ 이 값).
@@ -140,18 +140,22 @@ export async function precheckLocation(db, request, input, goong = null, google 
   const attempts = { vietmap: 0, goong: 0, google: 0 }
   const deps = resolverDeps(db, async (action, params) => { attempts.vietmap++; return request(action, params) }, {
     // VietMap은 매장마다 2번(Lee 2026-11-11 "한도 안 넘었는데 왜 비용 걱정" — 공고당 묶음 제한 없음, 하루 한도는 DB가 그대로)
-    remainingCalls: 2, reserve: async () => used++ < 2 * Math.max(1, Math.min(5, job.targets.length)),
+    remainingCalls: 2, reserve: async () => used++ < 2 * Math.max(1, job.targets.length),
   }, goong ? async (...a) => { attempts.goong++; return goong(...a) } : goong,
      google ? async (...a) => { attempts.google++; return google(...a) } : google)
   // 보류함 '못 찾음' 공고를 7일 뒤 다시 확인할 때는 저장된 Google 결과(그때의 '없음')를 다시 쓰지 않고 새로 묻는다(Codex #619).
   const rest = confirmed.length ? { ...job, targets: job.targets.filter((t) => !confirmed.includes(t.address)) } : job
-  const found = await resolveAutoLocation(rest, { ...deps, intake: true, refreshGoogle: input?.recheck === true })
+  // 사이트 칸이 2줄 이상인 기존 다중 근무지 공고는 칸 그대로(나누지 않음) — 한 매장이라도 막히면 예전처럼 공고 전체 보류.
+  const multiSite = Array.isArray(input?.addresses) && input.addresses.length >= 2
+  const found = await resolveAutoLocation(rest, { ...deps, intake: true, holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
   // 확정 위치가 있는 매장은 원문 순서대로 찾은 매장에 넣는다(대표 = 원문 맨 앞의 찾은 매장).
   const foundAddresses = precheckVerdict(found).findable ? [found.address, ...(found.others ?? []).map((o) => o.address)].filter(Boolean) : []
   const ordered = job.targets.map((t) => t.address).filter((a) => confirmed.includes(a) || foundAddresses.includes(a))
-  // 나머지 매장 중 한도·장애(Google·VietMap·Goong)로 확인 못 한 곳이 있으면 확정 매장이 있어도 공고 전체를 기존 보류로(위치 찾기와 같은 판단, Codex #697).
+  // 나머지 매장 중 한도·장애(Google·VietMap·Goong)로 확인 못 한 곳이 있으면: 찾은 매장이 없거나 사이트 칸 다중 근무지면 공고 전체를 기존 보류로(Codex #697).
   // 판정은 checkBlocked 한 곳 — 예전에는 Google 한도만 봐서 VietMap·Goong 한도·장애면 그 매장을 '못 찾음'으로 빼고 등록했다.
-  const held = !precheckVerdict(found).findable && checkBlocked(found) !== null
+  //  확정 위치 매장이 있으면(2026-12-14 수집 3단계) 그 매장은 등록하고 한도·장애 매장만 지점별 보류로 넘긴다.
+  const blockedRest = !precheckVerdict(found).findable && checkBlocked(found) !== null
+  const held = blockedRest && (!confirmed.length || multiSite)
   const result = !confirmed.length || !ordered.length || held ? found
     : confirmed.includes(ordered[0]) ? { kind: 'exact', reason: 'confirmed_memory', source: 'admin_approved', address: ordered[0], others: ordered.slice(1).map((address) => ({ address })) }
     : { ...found, others: ordered.filter((a) => a !== found.address).map((address) => ({ address })) }
@@ -159,19 +163,20 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // stores: 원문 매장이 여러 곳이면 위치를 찾은 매장만(첫 매장과 같은 방법으로 매장마다 찾음, Lee 2026-11-11 "모르면 찍지 마").
   //  수집기가 찾은 매장만 근무지 줄로 넣고 첫 번째를 공고 위치로 쓴다. 주소 칸이 있는 소스는 그 칸 그대로.
   //  사이트 칸이 있어도 본문의 다른 근무지가 대상에 들어온다(2026-12-09 #1421 후속, addressReader.readWorkplaces). 수집기가 사이트 칸을 이미 여러 줄로 정한 기존 다중 근무지 공고만 그대로(분할 안 함).
-  const multiSite = Array.isArray(input?.addresses) && input.addresses.length >= 2
   // 위치 찾기가 매장마다 따로 찾고 찾은 매장만 돌려준다(대표 = 맨 앞 찾은 매장, 나머지 others).
   const stores = verdict.findable && !multiSite && job.targets.length > 1
     ? [...new Set([result.address, ...(result.others ?? []).map((o) => o.address)].filter(Boolean))] : []
   // location: 확인에 쓴 위치 글자(원문에서 읽은 주소 + 지역). 수집기는 이 글자를 공고 위치로 저장한다(주소를 따로 읽지 않음).
   // 찾은 매장이 하나뿐이어도(첫 매장은 못 찾고 다른 매장만 찾음) 그 매장 주소를 공고 위치로 쓴다.
   // 지점별 검색 결과 기록(Lee 2026-12-09): 일부 지점만 찾았으면 못 찾은 지점 주소를 돌려줘 수집기가 원본 이력에 남긴다(조용한 누락 금지). 못 찾은 이유 코드는 trace.reasons 그대로.
-  const unfound = verdict.findable && job.targets.length > 1 ? job.targets.map((t) => t.address).filter((a) => a && !ordered.includes(a) && !(stores.length ? stores : [result.address]).includes(a)) : []
-  const { overflow } = precheckWorkplaces(input) // 상한(5곳) 밖 근무지 — 판정하지 않았음을 수집기가 기록한다(조용한 누락 금지)
+  // 한도·장애로 지금 확인 못 한 매장(2026-12-14 수집 3단계 — 매장 수 상한 없음): 찾은 매장은 등록하고 이 매장만 수집기가 지점별로 보류(location-hold)한다. '못 찾음'과 섞지 않는다.
+  const deferredStores = !verdict.findable ? []
+    : (found.deferredStores ?? (blockedRest ? rest.targets.map((t) => ({ address: t.address, reason: checkBlocked(found) })) : [])).filter((d) => d.address && !ordered.includes(d.address))
+  const unfound = verdict.findable && job.targets.length > 1 ? job.targets.map((t) => t.address).filter((a) => a && !ordered.includes(a) && !deferredStores.some((d) => d.address === a) && !(stores.length ? stores : [result.address]).includes(a)) : []
   // 다른 매장의 근거를 대표 매장에 복사하지 않는다. 관리자 확정은 기존 DB 재사용 경로가 담당한다.
   const points = verdict.findable ? [found, ...(found.others ?? [])].filter(p => validPoint(p) && p.address)
     .map(({ others, ...point }) => point) : []
-  return { ...verdict, ...(points.length ? { points } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(overflow.length ? { overflow } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind) } : {}), ...who,
+  return { ...verdict, ...(points.length ? { points } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind) } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 
@@ -180,7 +185,7 @@ export async function precheckLocation(db, request, input, goong = null, google 
 async function sameSitePlaceId(db, deps, resolverJob) {
   try {
     const ids = new Set()
-    for (const t of resolverJob.targets.slice(0, 5)) {
+    for (const t of resolverJob.targets) {
       if (!t.address) continue
       for (const m of await deps.siteMemory(resolverJob.company, t.address)) if (m.jobId && m.jobId !== resolverJob.id) ids.add(m.jobId)
     }

@@ -33,6 +33,10 @@ assert.equal(calls.length, 0)
 const rows = await pendingRows(client([job, { ...job, id: 8, tried: 'h1' }, { ...job, id: 9, text: ' ' }]), 'created_at > now()')
 assert.deepEqual(rows.map((r) => r.id), [7])
 assert.match(calls.at(-1).sql, /occupation_code is null/)
+// ④-1 받는 곳이 저장 전에 같은 원문으로 물어 '분류 불가'였던 수집 공고(원본 기록 _ai_reads.occupation = 같은 지문)는 다시 묻지 않는다. 원문이 바뀌면(지문 다름) 다시 묻는다.
+const afterIntake = await pendingRows(client([{ ...job, intake_tried: 'h1' }, { ...job, id: 10, intake_tried: 'old' }]), 'true')
+assert.deepEqual(afterIntake.map((r) => r.id), [10])
+assert.match(calls.at(-1).sql, /_ai_reads'->>'occupation'/)
 
 // ⑤ 한 번 돌리면 건수 요약.
 const count = await fillOccupations(client([job]), 'true', async () => ({ code: '52', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 }))

@@ -6,7 +6,7 @@ import { BENEFIT_CODES } from '../src/lib/aiClassifyGuard.ts'
 import { pinKind, posterUrls } from './_lib/intake-runtime.mjs'
 import { lineKey } from '../src/lib/aiClassifyGuard.ts'
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { receiveJob, holdName, SOURCE_KIND, type ArtifactRow, type IntakeDb } from './_lib/intake-store.ts'
+import { receiveJob, holdName, RAW_ONLY_FIELDS, SOURCE_KIND, type ArtifactRow, type IntakeDb } from './_lib/intake-store.ts'
 
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
@@ -146,17 +146,20 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   eq([item('pin').ok, item('public').ok, item('screen'), item('ocr')], [true, true, undefined, undefined], '검사표: 핀 통과, 화면 대조·포스터 항목 없음(사진 없는 공고)')
   ok(!('content_hash' in sent.inspect), '내용 지문은 DB가 계산한다')
 }
-// 검사표가 막으면 DB에 요청하지 않는다
+// 검사표가 막으면 공개는 요청하지 않고, 이미 읽은 기록만 남기라고 보낸다(검사 기록 publishable=false — DB 함수가 공개·검사 기록 없이 기록만 씀, 2026-12-14 20261214130000)
 {
   const job = post()
   await completeBranch(job, parts(), { now: NOW })
-  const noPin = db(() => stored(job, { pin: null }))
+  const noPin = db(() => stored(job, { pin: null }), () => ({ published: false, reason: 'not_publishable', recorded: true }))
   // 사유에는 공개를 막은 항목(blocking)과 막지 않은 참고 항목(reference)을 코드로만 나눠 싣는다(대표 2026-12-14 — 판정은 jobInspect.blocksPublish 한 곳)
   eq(await publishSaved(7, job, noPin, { now: NOW }), { published: false, reason: 'inspect_failed', blocking: [{ key: 'pin', sub: 'no_location' }],
-    reference: [{ key: 'required_fields', sub: 'employment_type+deadline+num_hires', n: 3 }, { key: 'public', sub: 'inactive' }] }, '핀 없음 → 공개 요청 안 함')
-  eq(noPin.calls.publish.length, 0, 'DB 함수 안 부름')
-  const closed = db(() => stored(job, { application_deadline: '2020-01-01' }))
+    reference: [{ key: 'required_fields', sub: 'employment_type+deadline+num_hires', n: 3 }, { key: 'public', sub: 'inactive' }], recorded: true }, '핀 없음 → 공개 요청 안 함, 기록은 남김')
+  eq(noPin.calls.publish.map((p: Job) => [p.inspect.publishable, Object.keys(p).sort()]), [[false, ['benefits_ai', 'detail_fill', 'expect_updated_at', 'inspect']]], '기록만 남기는 요청(공개 아님)')
+  const closed = db(() => stored(job, { application_deadline: '2020-01-01' }), () => ({ published: false, reason: 'not_publishable' }))
   eq((await publishSaved(7, job, closed, { now: NOW })).reason, 'closed', '마감 지난 공고는 공개 요청 안 함')
+  eq(closed.calls.publish.map((p: Job) => p.inspect.publishable), [false], '마감 공고도 기록만')
+  const failing = db(() => stored(job, { pin: null }), () => { throw new Error('db down') })
+  eq((await publishSaved(7, job, failing, { now: NOW })).reason, 'inspect_failed', '기록 실패는 결과를 바꾸지 않는다')
   const gone = db(() => null)
   eq((await publishSaved(7, job, gone, { now: NOW })).reason, 'missing', '줄이 없음')
 }
@@ -210,7 +213,8 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   await completeBranch(bad, parts({ readImage: async () => 'ABC VINA' }), { imageUrls: ['https://s/a.jpg'], now: NOW })
   const held = db(() => stored(bad, { ocr_check: null }))
   const out = await publishSaved(7, bad, held, { now: NOW })
-  eq([out.published, out.reason, (out.blocking as Job[]).some((i) => i.key === 'ocr' && i.sub === 'mismatch'), held.calls.publish.length], [false, 'inspect_failed', true, 0], '불일치는 공개 요청 안 함')
+  // 공개 요청은 안 하고 기록만 보낸다 — 대조 '불일치'는 DB 함수가 기록하지 않는다(기존 OCR 단계가 다시 대조·보류, job_intake_publish.concurrent.mjs 9번)
+  eq([out.published, out.reason, (out.blocking as Job[]).some((i) => i.key === 'ocr' && i.sub === 'mismatch'), held.calls.publish.map((p: Job) => [p.inspect.publishable, p.ocr.check.status])], [false, 'inspect_failed', true, [[false, 'mismatch']]], '불일치는 공개 요청 안 함')
 }
 
 // ── 6. 받는 곳 흐름: 답·원본 이력에 공개 결과와 시각이 남고, 공개 시도 오류가 등록을 뒤집지 않는다 ──
@@ -239,7 +243,7 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   // 공고별 결과(대표 2026-12-14): 단계·저장 시각·공개 시각·공개 못 한 사유 — 수집 실행 기록이 SQL 없이 보게
   eq(jobs.map((j: Job) => [j.job_id, j.stage, j.reason, typeof j.saved_at, typeof j.published_at]), [[61, 'published', undefined, 'string', 'string'], [62, 'saved', 'publish_error: TypeError', 'string', 'undefined']], '공고별 결과')
   ok(jobs[0].published_at >= jobs[0].saved_at, '저장 → 공개 순서의 시각')
-  eq(d.sent.map((p) => [p.salary, Object.keys(p).some((k) => k.startsWith('_'))]), [['8 triệu', false], ['8 triệu', false]], '저장 전 완성한 칸은 입구로, 밑줄 칸은 보내지 않는다')
+  eq(d.sent.map((p) => [p.salary, Object.keys(p).some((k) => k.startsWith('_') && !(RAW_ONLY_FIELDS as readonly string[]).includes(k))]), [['8 triệu', false], ['8 triệu', false]], '저장 전 완성한 칸은 입구로, 밑줄 칸은 원본 기록 전용만')
   const names = await Promise.all(['Lô A1, KCN Quế Võ, Bắc Ninh', 'Lô B2, KCN Yên Phong, Bắc Ninh'].map((branch_location) => holdName({ ...input, branch_location })))
   const hist = names.map((n) => (d.store.get(`${SOURCE_KIND}/${n}`)?.meta.history as Job[] | undefined)?.find((h) => h.outcome === 'ingested'))
   ok(hist[0]?.saved_at && hist[0]?.published_at && hist[0].published_at >= hist[0].saved_at, '공개된 지점: 저장 시각·공개 시각')
@@ -293,7 +297,7 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   const body = res.body as Job
   eq([res.code, body.status, body.job_ids, body.published, body.read_at], [200, 'registered', [7780], [], '2026-12-14T01:00:00.000Z'], 'HTTP 200·저장됨(공개 0)·읽은 시각')
   ok(String(sent[0]!.description).includes('Làm ca sáng (xoay ca):'), '상세요강에 값 없는 이름표가 남음(재현 조건)')
-  eq(pub.calls.publish.length, 0, '검사표가 막아 공개 요청 안 함')
+  eq(pub.calls.publish.map((p: Job) => p.inspect.publishable), [false], '검사표가 막아 공개 요청 안 함(기록만 남기는 요청)')
   const j = (body.jobs as Job[])[0]!
   eq([j.job_id, j.stage, j.reason, j.blocking], [7780, 'saved', 'inspect_failed', [{ key: 'junk', sub: 'empty_label', n: 1 }]], '단계 saved(공개 안 됨)·막은 항목 = 빈 이름표')
   ok((j.reference as Job[]).some((d) => d.key === 'public' && d.sub === 'inactive') && !(j.reference as Job[]).some((d) => d.key === 'junk'), '참고 항목은 따로(공개 상태 등): ' + JSON.stringify(j.reference))

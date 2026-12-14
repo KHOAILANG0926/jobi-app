@@ -186,6 +186,14 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
     async google(text: string) { if (text.includes('Phố B')) throw new Error('quota_exhausted'); return { places: [{ id: 'q1', displayName: { text: 'Fixture Cafe' }, formattedAddress: g1, location: { latitude: 21.0, longitude: 105.8 } }] } },
   } as never)
   assert(qm.kind === 'unresolved' && qm.deferred && /google:quota/.test(String(qm.evidence)), 'quota-blocked store defers whole posting: ' + JSON.stringify(qm).slice(0, 200))
+  // 받는 곳이 지점별로 나눌 때(holdPerStore, 2026-12-14): 찾은 매장은 그대로, 한도 매장만 deferredStores(사유 그대로)
+  const qmDeps = { ...deps, holdPerStore: true, async reserve() { return true }, async request() { return [] },
+    async google(text: string) { if (text.includes('Phố B')) throw new Error('quota_exhausted'); return { places: [{ id: 'q1', displayName: { text: 'Fixture Cafe' }, formattedAddress: g1, location: { latitude: 21.0, longitude: 105.8 } }] } } }
+  const ps = await resolver.resolveAutoLocation({ id: 27, company: 'Fixture Cafe', location: g1, targets: [{ address: g1, workLocationId: 1 }, { address: g2, workLocationId: 2 }] }, qmDeps as never)
+  assert(ps.kind !== 'unresolved' && ps.address === g1 && JSON.stringify(ps.deferredStores) === JSON.stringify([{ address: g2, reason: 'google_quota' }]), 'per-store hold keeps found store: ' + JSON.stringify(ps).slice(0, 240))
+  // 찾은 매장이 없으면 예전처럼 공고 전체 보류(막힌 매장 목록은 함께)
+  const pn = await resolver.resolveAutoLocation({ id: 28, company: 'Fixture Cafe', location: g2, targets: [{ address: g2, workLocationId: 2 }, { address: '1 Phố M, Bắc Ninh', workLocationId: 1 }] }, { ...qmDeps, async google(text: string) { if (text.includes('Phố B')) throw new Error('quota_exhausted'); return { places: [] } } } as never)
+  assert(pn.kind === 'unresolved' && pn.deferred && JSON.stringify(pn.deferredStores) === JSON.stringify([{ address: g2, reason: 'google_quota' }]), 'nothing found → whole posting held: ' + JSON.stringify(pn).slice(0, 240))
   console.log('autoLocationResolver: 매장 여러 곳 — 매장마다 같은 방법으로 찾고 모르는 매장은 핀 없음 통과')
 }
 

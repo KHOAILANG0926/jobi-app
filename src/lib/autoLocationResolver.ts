@@ -14,10 +14,14 @@ import { distanceMeters } from './locationCandidateMatch'
 export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {pin?: string; address: string; workLocationId: number | null}[] }
 export type LocationDecision = (Omit<LocatedPoint, 'workLocationId'> | {kind: 'unresolved'}) & { address?: string; resolvedAddress?: string; workLocationId?: number | null; evidence?: string; failed?: boolean; deferred?: boolean
   /** 다른 매장 핀(찾은 매장만, 2026-11-11). DB map_r1_complete가 매장마다 같은 위치 쓰기 함수로 기록한다. */
-  others?: LocationDecision[] }
+  others?: LocationDecision[]
+  /** 받는 곳(intake)의 여러 매장 판정에서 한도·장애로 지금 확인 못 한 매장 주소 — 찾은 매장은 등록하고 이 매장들만 보류한다(2026-12-14 수집 3단계). */
+  deferredStores?: { address: string; reason: string }[] }
 export interface ResolverDeps {
   /** 등록 전 수집 입구에서만 설정한다. 저장된 공고의 재시도에는 적용하지 않는다. */
   intake?: boolean
+  /** 받는 곳이 지점별 독립 공고로 나눌 때만(2026-12-14): 한도·장애 매장만 deferredStores로 돌려주고 찾은 매장은 그대로 판정한다. 없으면 한 매장이라도 막히면 공고 전체 보류. */
+  holdPerStore?: boolean
   expandMapLink?(value: string): Promise<string>
   withinAdministrativeArea?(addresses:string[],point:{lat:number;lng:number}): Promise<boolean>
   remainingCalls?: number
@@ -47,7 +51,7 @@ export function agreedSiteMemory(hits: { lat: number; lng: number; source: strin
 /** 매장(근무지)이 여러 곳이면(Lee 2026-11-11 KRIK·MediaMart) 매장 구분 없이 매장마다 같은 위치 찾기를 한 번씩 돌리고,
  *  수집 기준으로 '찾음'(번지·공단 정문·회사 장소, precheckVerdict)인 매장만 남긴다 — 맨 앞 찾은 매장이 대표 핀, 나머지는 others.
  *  위치를 모르는 매장에는 핀을 찍지 않는다(Lee 2026-11-11 절대 원칙). 지도 호출 수는 매장마다 따로(월 한도·DB 예약은 그대로).
- *  찾은 매장이 없으면 예전처럼 첫 매장 결과(한도 초과 기록 등)를 그대로 돌려준다. 최대 5곳. */
+ *  찾은 매장이 없으면 예전처럼 첫 매장 결과(한도 초과 기록 등)를 그대로 돌려준다. 매장 수 상한 없음. */
 export async function resolveAutoLocation(job: ResolverJob, providedDeps: ResolverDeps): Promise<LocationDecision> {
   return resolveAllStores(job, providedDeps)
 }
@@ -55,23 +59,30 @@ export async function resolveAutoLocation(job: ResolverJob, providedDeps: Resolv
 async function resolveAllStores(job: ResolverJob, providedDeps: ResolverDeps): Promise<LocationDecision> {
   if (job.targets.length <= 1) return resolveStore(job, providedDeps)
   const results: LocationDecision[] = []
-  for (const t of job.targets.filter((x) => x.address).slice(0, 5)) {
+  const stores = job.targets.filter((x) => x.address)   // 매장 수 상한 없음(2026-12-14 — 예전 5곳 상한은 정상 공고의 지점을 빠뜨렸다, 호출 수는 월 한도가 막는다)
+  for (const t of stores) {
     // 매장 주소에 성 이름이 없으면 공고 위치 글자(지역)를 뒤에 붙여 원래 성 안 검사 근거를 지킨다(Codex #697)
     results.push(await resolveStore({ ...job, location: hasProvince(t.address) ? t.address : [t.address, job.location].filter(Boolean).join(', '), targets: [t] }, providedDeps))
   }
   const found = results.filter((r) => r.kind !== 'unresolved' && precheckVerdict(r).findable)
-  // 한 매장이라도 한도·장애로 확인 못 했으면 공고 전체를 기존 보류(다음에 다시)로 — 매장을 빠뜨린 채 등록하지 않는다(Codex #697).
-  const blocked = results.find((r) => !found.includes(r) && checkBlocked(r))
-  if (blocked) {
+  const blockedAt = results.flatMap((r, i) => (!found.includes(r) && checkBlocked(r) ? [i] : []))
+  const deferredAt = (i: number) => ({ address: stores[i]!.address, reason: checkBlocked(results[i]!)! })
+  // 한도·장애로 확인 못 한 매장: 받는 곳이 지점별로 나눌 때(holdPerStore)는 찾은 매장을 등록하고 그 매장만 보류한다(deferredStores).
+  //  찾은 매장이 없거나 등록 뒤 위치 찾기·사이트 칸 다중 근무지(한 공고에 여러 근무지 줄)는 예전처럼 공고 전체를 보류(다음에 다시) — 매장을 빠뜨린 채 완료로 두지 않는다(Codex #697).
+  if (blockedAt.length && (!providedDeps.holdPerStore || !found.length)) {
+    const blocked = results[blockedAt[0]!]!
     const why = checkBlocked(blocked)
-    return { kind: 'unresolved', failed: why === 'provider_failed', deferred: why !== 'provider_failed', evidence: [blocked.evidence, 'stores:quota_retry'].filter(Boolean).join('\n') }
+    return { kind: 'unresolved', failed: why === 'provider_failed', deferred: why !== 'provider_failed', evidence: [blocked.evidence, 'stores:quota_retry'].filter(Boolean).join('\n'),
+      ...(providedDeps.holdPerStore ? { deferredStores: blockedAt.map(deferredAt) } : {}) }
   }
+  const deferredStores = blockedAt.map(deferredAt)
   // 찾은 매장이 없으면 좌표 없이 '못 찾음'(대략 위치 핀 금지, Lee 2026-11-11 절대 원칙) — 실패 기록은 남긴다.
   if (!found.length) {
     return { kind: 'unresolved', failed: results.some((r) => r.failed), deferred: results.some((r) => r.deferred),
       evidence: [results[0]?.evidence, 'stores:none_found'].filter(Boolean).join('\n') }
   }
-  return found.length > 1 ? { ...found[0], others: found.slice(1) } : found[0]
+  const out = found.length > 1 ? { ...found[0], others: found.slice(1) } : found[0]
+  return deferredStores.length ? { ...out, deferredStores } : out
 }
 
 /** Google 검색은 매장당 검색어 차례(회사 이름 → 찾아갈 곳 이름 → 회사 약칭)마다 1번, 최대 3번(Lee 2026-12-06 2단계 B3 — 예전 1번은 2026-11-06 비교 검색 429 사고 뒤 정한 값,

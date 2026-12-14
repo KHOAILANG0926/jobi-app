@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { timingSafeEqual } from 'node:crypto'
+import { bearerToken, sameSecret } from './_lib/keyring.js'
 // 서버에서는 빌드 때 묶은 파일(dist/api-lib, vite.api.config.mjs)을 쓴다. src/의 .ts를 직접 import하면 Vercel에서 시작부터 실패한다(2026-10-20 실측).
 const loadRuntime = () => import('../dist/api-lib/auto-location-runtime.js')
 
@@ -40,8 +40,7 @@ function runtime() {
     // 글자가 같으면 바로 통과, 다르면 그 키로 Supabase 관리자 조회가 되는지(=이 프로젝트의 진짜 서버 키인지) 확인한다.
     // 공개 키(anon)·가짜 키는 관리자 조회가 거부돼 통과하지 못한다.
     async serviceKeyOk(token) {
-      const a = Buffer.from(String(token)), b = Buffer.from(key)
-      if (a.length === b.length && timingSafeEqual(a, b)) return true
+      if (sameSecret(String(token ?? ''), key)) return true
       if (!token || String(token).length < 20) return false
       try {
         const other = createClient(SUPABASE_URL, String(token), { auth: { persistSession: false, autoRefreshToken: false } })
@@ -69,7 +68,7 @@ export function createLocationHookHandler(injected) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' })
-    const token = String(req.headers?.authorization || '').replace(/^Bearer /, '')
+    const token = bearerToken(req)
     let body = req.body
     if (typeof body === 'string') { try { body = JSON.parse(body) } catch { body = null } }
     let deps
