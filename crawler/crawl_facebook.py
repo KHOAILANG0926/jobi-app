@@ -1514,13 +1514,13 @@ def retry_held_cli() -> int:
     return 0 if retry_holds(os.getenv("HOLD_ONLY", "").strip()) else 1
 
 
-def send_one(job: dict, handed: dict[str, int]) -> list[dict] | None:
+def send_one(job: dict, handed: dict[str, int], new_only: bool = False) -> list[dict] | None:
     """새 공고 1건을 받는 곳(api/intake)으로 넘긴다 — 판정·보류·등록·공개는 받는 곳이 한다(#1503, 옛 입구 저장 없음). 정기 수집은 판정 직후 바로(hand_off),
     선택 저장은 save_to_supabase가 차례로 부른다. 받는 곳은 수집원 이름이 있어야 받는다(intake_payload). handed에 결과 종류를 센다.
     돌려주는 값: 받는 곳이 등록한 공고([{id, title}], 보류·제외는 빈 목록) / 닿지 못했고 서버 보류함에도 못 넣은 글은 None —
     오류로 남아 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)."""
     payload = intake_payload(job)
-    out = intake_send.send(payload, read_at=job.get("_read_at"), client=supabase)  # 닿지 못하면 서버 보류함(held)에 — DB 연결이 없으면 쌓아 두고 다음 실행에 다시
+    out = intake_send.send(payload, read_at=job.get("_read_at"), client=supabase, **({"new_only": True} if new_only else {}))  # 닿지 못하면 서버 보류함(held)에 — DB 연결이 없으면 쌓아 두고 다음 실행에 다시
     handed[out["kind"]] = handed.get(out["kind"], 0) + 1
     if out["kind"] == intake_send.RETRYABLE:
         JOB_ERRORS.add(str(job.get("fb_post_key")), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
@@ -1529,7 +1529,7 @@ def send_one(job: dict, handed: dict[str, int]) -> list[dict] | None:
     return [{"id": jid, "title": payload.get("title", "")} for jid in out.get("job_ids") or []]
 
 
-def save_to_supabase(jobs: list[dict]) -> list[dict]:
+def save_to_supabase(jobs: list[dict], new_only: bool = False) -> list[dict]:
     """새 공고를 차례로 받는 곳으로 넘기고, 받는 곳이 등록한 공고([{id, title}])를 돌려준다(보류·제외·닿지 못함은 넣지 않음).
     정기 수집은 이 함수를 거치지 않고 글마다 판정 직후 바로 넘긴다(hand_off) — 여기서는 선택 저장의 고른 글과 실행 끝 마무리(빈 목록)만."""
     # 생활밀착형 우선 정렬. 판정(연락처·잘림·구직자 홍보 등 필수 조건)은 읽을 때 judge_parsed_job이 이미 했고,
@@ -1541,10 +1541,10 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
         ingest_gateway.retry_held_once(supabase)
     handed: dict[str, int] = {}
     saved: list[dict] = []
-    if new_jobs:
+    if new_jobs and not new_only:  # 선택 저장(new_only)은 고른 글만 — 지난 실행의 글을 같이 보내지 않는다
         print(f"  📨 받는 곳 다시 보내기: {intake_send.resend()}")  # 지난 실행에서 못 보낸 글 먼저
     for job in new_jobs:
-        saved += send_one(job, handed) or []
+        saved += send_one(job, handed, new_only) or []
     if handed:
         print(f"  📨 받는 곳으로 넘김: {handed}")
     REJECTIONS.report()
@@ -1621,7 +1621,7 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
         return 1
     # 보류함 보관(review)만 이미 등록된 글인지 본다 — 등록 후보(accepted)의 같은 공고 판정은 받는 곳이 한다.
     fresh_keys = {j.get("fb_post_key") for j in filter_new_jobs([j for j, _ in reviews], fetch_existing_facebook_rows())} if reviews else set()
-    saved = save_to_supabase(accepted) if accepted else []
+    saved = save_to_supabase(accepted, new_only=True) if accepted else []  # 고른 글만 새 공고로 — 기존 공고 보완·보류함 다시 확인 없음(대표 2026-12-14)
     for row in saved:
         print(f"  💾 저장 ID {row['id']}")  # 공고 번호만(제목은 공개 저장소 실행 기록에 찍지 않음)
     held = 0

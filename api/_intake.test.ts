@@ -82,6 +82,16 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   } finally { Date.now = realNow }
 }
 
+// 새 공고만(new_only, 수동 1건 저장 — 대표 2026-12-14): 받은 글만 처리하고 보류함 다시 확인을 하지 않는다. 받는 처리에 표시가 넘어간다. 표시가 없으면 그대로.
+{
+  let retries = 0; const seen: unknown[] = []
+  const d = { ...deps, async receive(_job: unknown, _times: unknown, newOnly?: boolean) { seen.push(newOnly ?? null); return { status: 'registered', job_ids: [1] } }, async retry() { retries += 1; return { status: 'held' } } }
+  const r = await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB, new_only: true } }, d)
+  assert(r.code === 200 && r.body.status === 'registered' && !('retried' in r.body) && retries === 0 && seen[0] === true, 'new_only → 보류함 다시 확인 없음, 받는 처리에 표시')
+  const plain = await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB, new_only: 'yes' } }, d)
+  assert(plain.code === 200 && plain.body.retried === 'held' && retries === 1 && seen[1] === null, 'true가 아니면 표시 없음(기존대로 다시 확인)')
+}
+
 // 보류함 다시 확인만 하는 요청(글 없이 {"retry_held": true}): 같은 열쇠로만, 다시 확인을 한 번 하고 상태만 답한다(수집기 수집 실행 끝에서 부른다)
 {
   got = []

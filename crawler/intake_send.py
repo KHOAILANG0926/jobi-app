@@ -102,10 +102,12 @@ UNDELIVERED = "intake_undelivered"  # 서버 보류함에 넣을 때의 사유 �
 KEPT = "kept"  # 닿지 못했지만 서버 보류함에 넣었다 — 받는 곳이 이어받으므로 수집기가 다시 보낼 필요 없음
 
 
-def send(job: dict, *, read_at: str | None = None, post=None, client=None) -> dict:
-    """글 1건을 받는 곳으로 보낸다. 밑줄 칸은 받는 곳이 정한 것(_company_from_text)만 보낸다.
+def send(job: dict, *, read_at: str | None = None, new_only: bool = False, post=None, client=None) -> dict:
+    """글 1건을 받는 곳으로 보낸다. 밑줄 칸은 받는 곳이 정한 것(_company_from_text)만 보낸다. new_only = 수동 1건 저장(기존 공고·보류함을 건드리지 않음).
     못 보냈으면: client(DB 연결)가 있으면 서버 보류함(held)에 넣고 kept로, 없거나 넣지 못하면 쌓아 두고 retry로 답한다."""
     body = _body(job, read_at)
+    if new_only:
+        body["new_only"] = True  # 수동 1건 저장: 받는 곳이 그 글만 새 공고로 처리(기존 공고 보완·보류함 다시 확인 없음)
     out = _outcome(*(post or _post)(body)) if _key() else {"kind": RETRYABLE, "status": "no_receive_key"}  # 열쇠 없음 = 닿지 못한 글과 같은 길
     if out["kind"] == RETRYABLE:
         if client is not None:
