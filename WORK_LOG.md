@@ -1,3 +1,8 @@
+## 2026-12-14 — Facebook 실전 검증 1단계 (Claude)
+- 요청(대표 12-14 「Facebook 크롤링 최종 실전 검증」, (나)안 격리 수정 포함).
+- 변경: #1560 받는 곳·수집기 `new_only`(수동 1건 저장은 같은 공고면 기존 공고 변경 없이 existing, 보류함 다시 확인 없음). 읽기 전용 조회 #1561~#1564.
+- 검증: tsc·`npm test` 185/185·크롤러 시험 통과, #1560 운영 검사 성공. 실전: 미리 보기 26건(기존 등록 0·이전 미리 보기 보관 4) → 1단계 공고 7780 저장(받음→저장 28.5초), 공개 실패 inspect_failed(junk: 교대 줄 이동으로 빈 이름표 — 로컬 재현). 기존 보류 재처리 0(이력 확인).
+- 남은 문제: 상세요강 교대 줄 배치 결함(공통 `jobDescriptionBuild`), 2단계 10건 미실시(대표 결정 대기).
 ## 2026-12-14 — 크롤링 개선 1단계 ①~⑥·잔재 정리 (Claude)
 - 요청(대표 12-14 "기존 크롤링 구조 정리와 개선안 1단계 ①~⑥ 모두 진행", Codex 추가 결함 3건 포함).
 - 변경: #1557(crawler/·api/_lib/intake-*·auto-location-runtime·intakeEngine) 1단계 ①~⑥·보류함 0건 복구·HOLD_ONLY `{retry_held,company}`·시험 전용 함수 7개 삭제 · #1558(대표 승인) ops-publish-jobs.yml 삭제·고아 함수 7개 drop migration(+setup/local/production_check)·claude-auto 주석.
@@ -43,9 +48,3 @@
 - 수정 파일: `crawler/ingest_gateway.py`·`crawl_topcv.py`·`crawl_facebook.py`·`payload_save.py`와 시험 6개, `api/_lib/intake-store.ts`·`intake-runtime.mjs`, `.github/workflows/crawl.yml`·`crawl-chotot-probe.yml`, `policy/repository-policies.json`, `CLAUDE.md`·`.claude/RULES_CORE.md`(옛 입구를 가리키던 문장만), 의존 관계 문서.
 - 검증: 수집기 시험·`npm test`·tsc·빌드(결과는 PR 본문). 실제 크롤링·3분 공개 검증은 마지막 단계(자동 크롤링 꺼진 그대로).
 - 남은 문제: 보호 목록에 든 `hold-precheck-probe.yml`·`ops-insert-job.yml` 삭제는 대표 결정, 8-3·8-4(DB 트리거·공개 쓰기 경로 통합)는 STRICT.
-## 2026-12-12 — 크롤링 재구축: 보류 재확인·공개 조회 시각·집계·나머지 수집원 전환 (Claude)
-- 요청(대표 12-12 "기존 #1503 체크리스트 전체를 작업 범위로 확정 … 다음 단계로 자동 진행", "3분 프로세스 완성과 기존 경로 제거에 집중").
-- 변경: 받는 곳이 글을 받을 때마다 보류 줄 하나를 다시 확인(#1526) · 공개 직후 비로그인 공개 조회로 `listed_at` 기록(#1528) · 저녁 8시 보고에 처리 집계(#1527, `scripts/ci/intake-flow-report.mjs`) · 스위치에 `crawler_chotot`·`crawler_topcv`·`crawler_other` 추가(이 PR).
-- 수정 파일(이 PR): `policy/intake-sources.json`, `crawler/test_address_pipeline_integration.py`(옛 입구 시험을 스위치 꺼진 상태로 고정), 이 문서·HANDOFF.
-- 검증: 파이썬 수집기 시험 전부·`npm test` 186/186 통과. 실제 크롤링 검증은 하지 않음(대표 지시 — 전체 프로세스 완성 뒤).
-- 남은 문제: 실제 크롤링 1차·2차 검증, 옛 경로 삭제(7-5·8단계), 한국 Facebook(7-6)·체인 매장 규정은 대표 결정.
