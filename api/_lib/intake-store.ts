@@ -6,6 +6,7 @@ import criteria from '../../policy/job-criteria.json' with { type: 'json' }
 import { LOCATION_UNFOUND_REASONS, saveBranches, type IntakeEngine, type IntakeJob, type Verdict } from '../../src/lib/intakeEngine.ts'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { keepSourceTag, stripSourceTags } from '../../src/lib/sourceTag.ts'
+import { askedHash } from '../../scripts/ocr/fill-scope.mjs'
 
 export const HOLD_KIND = 'location-hold'
 export const SOURCE_KIND = 'crawl-source'
@@ -68,6 +69,9 @@ export const usesIntake = (source: unknown): boolean => !str(source).toLowerCase
 const publicFields = (job: IntakeJob, keep: (k: string) => boolean = () => false) =>
   Object.fromEntries(Object.entries(job).filter(([k]) => !k.startsWith('_') || keep(k)))
 
+/** 입구 묶음에 실리는 밑줄 칸 — 원본 기록(job_ingest_raw.submitted) 전용이고 공고 칸이 아니다(입구는 local_jobs 칸만 받음): 확인한 좌표·AI에 물은 입력 지문. */
+export const RAW_ONLY_FIELDS = ['_intake_points', '_ai_reads'] as const
+
 /** 입구에 보낼 원문 묶음. 밑줄(_)로 시작하는 내부 칸은 보내지 않는다. jobId를 주면 '다시 수집', updateFields를 주면 그 칸만 고친다. */
 export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields?: string[] } = {}): Record<string, unknown> {
   const payload: Record<string, unknown> = publicFields(job)
@@ -78,6 +82,11 @@ export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields
     const targets = rows.length ? rows.map(w => w.raw_address) : [job.location]
     const pins = job._intake_points.filter(p => targets.includes(p.address))
     if (pins.length) payload._intake_points = pins
+  }
+  // 받는 곳이 AI에 물었지만 값이 없었던 읽기의 입력 지문(엔진 job._ai_asked) — 저장 뒤 보충(occupation-fill·detail-fill)이 같은 입력이면 다시 묻지 않는다(fill-scope intakeAskedSql).
+  if (opt.jobId == null && job._ai_asked && typeof job._ai_asked === 'object') {
+    const reads = Object.fromEntries(Object.entries(job._ai_asked as Record<string, unknown>).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, askedHash(v as string)]))
+    if (Object.keys(reads).length) payload._ai_reads = reads
   }
   if (opt.jobId != null) { payload.job_id = Number(opt.jobId); payload.refresh = true }
   if (opt.updateFields) payload.update_fields = [...opt.updateFields]

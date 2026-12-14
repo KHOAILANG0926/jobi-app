@@ -9,6 +9,7 @@ import pg from 'pg'
 import { pathToFileURL } from 'node:url'
 import { readOccupationByAi } from './read-occupation-ai.mjs'
 import { asResultWriter } from './ocr-check-write.mjs'
+import { intakeAskedSql } from './fill-scope.mjs'
 
 // 같은 글에서 나온 지점별 공고는 지점 주소·연락 줄 때문에 원문(source_text)이 조금씩 달라도 화면 본문(description, 모집 업무)은 같다 —
 // 결과 공유 기준은 제목|본문이다(2026-12-10: 원문 전체 지문만 보던 때 #7545가 같은 글의 #7543·#7544와 다른 코드를 받음). 판정 기록(src_hash)은 그대로 원문 지문.
@@ -22,11 +23,12 @@ export async function pendingRows(client, scope) {
     select id, origin, title, coalesce(nullif(source_text, ''), description, '') as text, images,
            md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) as src_hash,
            ${GRP_SQL} as grp, coalesce(description, '') as body,
-           ocr_check->'occupation_ai'->>'src_hash' as tried
+           ocr_check->'occupation_ai'->>'src_hash' as tried, ${intakeAskedSql('local_jobs', 'occupation')} as intake_tried
     from public.local_jobs
     where occupation_code is null and not admin_hidden and ${scope}
     order by id`)
-  return rows.filter((r) => String(r.text).trim() && r.tried !== r.src_hash)
+  // 같은 원문을 이 단계가 이미 판정했거나(tried) 받는 곳이 저장 전에 같은 원문으로 물어 '분류 불가'였으면(intake_tried) 다시 묻지 않는다.
+  return rows.filter((r) => String(r.text).trim() && r.tried !== r.src_hash && r.intake_tried !== r.src_hash)
 }
 
 /** 한 건 판정·기록. 반환: 'set' | 'none' | 'error'. read는 시험에서 바꿔 넣는다. */

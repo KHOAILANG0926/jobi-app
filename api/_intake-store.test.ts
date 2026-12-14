@@ -2,7 +2,7 @@
 // 같은 입력을 넣어 얻은 출력(대조값)이다 — 옛 길과 새 길이 같은 줄 이름·같은 판정을 내야 전환 동안 같은 공고를 두 번 보류·등록하지 않는다.
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { receiveJob, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordOverflow,
+import { receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordOverflow,
   sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
@@ -19,6 +19,15 @@ for (const c of cases.jobs as { job: Job; name: string; hash: string; canon: str
   eq(buildPayload(c.job), c.payload, `입구 묶음(${c.job.source})`)
   eq(buildPayload(c.job, { jobId: 7, updateFields: ['salary'] }), c.refresh, `다시 수집 묶음(${c.job.source})`)
   eq(sourceOrigin(String(c.job.source ?? ''), c.job.source_url), c.origin, `사이트 주소(${c.job.source})`)
+}
+
+// 1-1) 받는 곳이 AI에 물어 값이 없던 입력은 지문만 원본 기록(submitted._ai_reads)에 간다 — 원문 글자를 다시 싣지 않고, 다시 수집(job_id)에는 넣지 않는다.
+{
+  const { askedHash } = await import('../scripts/ocr/fill-scope.mjs')
+  const job: Job = { source: 'facebook', title: 'T', source_text: 'S', _ai_asked: { occupation: 'T|S', work_days: 'S' } }
+  eq(buildPayload(job)._ai_reads, { occupation: askedHash('T|S'), work_days: askedHash('S') }, '물은 입력 지문')
+  eq(buildPayload(job, { jobId: 7 })._ai_reads, undefined, '다시 수집에는 지문 없음')
+  eq('_ai_asked' in buildPayload(job), false, '내부 칸은 입구에 안 감')
 }
 
 // 2) 위치 식별자·같은 지점 판정이 파이썬(pin_guard)과 같다
@@ -158,7 +167,8 @@ function fakeDb(rows: ExistingRow[] = []) {
     db.ingest = async (p) => { sent.push(p); return 41 }
     const r = await receiveJob(db, engine(), post(), { times: { read_at: '2026-12-11T01:00:00Z', received_at: '2026-12-11T01:00:02Z' } })
     eq(r, { status: 'registered', job_ids: [41], held_branches: 0 }, '정상 등록')
-    eq([sent[0]!.channel, sent[0]!.occupation_code, Object.keys(sent[0]!).some((k) => k.startsWith('_'))], ['crawler_muaban', '9329', false], '입구 묶음')
+    // 밑줄 칸은 원본 기록 전용 두 칸(확인한 좌표 _intake_points·물은 입력 지문 _ai_reads)만 — 공고 칸으로는 가지 않는다(입구가 local_jobs 칸만 받음)
+    eq([sent[0]!.channel, sent[0]!.occupation_code, Object.keys(sent[0]!).filter((k) => k.startsWith('_') && !(RAW_ONLY_FIELDS as readonly string[]).includes(k))], ['crawler_muaban', '9329', []], '입구 묶음')
     const h = db.store.get(`${SOURCE_KIND}/${await holdName(post())}`)!.meta.history as Job[]
     eq([h[0]!.stage, h[0]!.read_at, h[1]!.outcome, h[1]!.job_id, typeof h[1]!.saved_at], ['collected', '2026-12-11T01:00:00Z', 'ingested', 41, 'string'], '이력: 받음 → 저장')
     eq([h[1]!.read_at, h[1]!.received_at], ['2026-12-11T01:00:00Z', '2026-12-11T01:00:02Z'], '결과 줄에도 읽은·받은 시각(결과 줄 하나로 읽음→공개 시간을 센다)')
