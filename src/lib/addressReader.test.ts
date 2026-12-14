@@ -166,7 +166,7 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   const cases = JSON.parse(readFileSync(new URL('./addressWorkplaces.cases.json', import.meta.url), 'utf8')) as { name: string; site_address: string; source_text: string; workplaces: string[]; why: string }[]
   for (const c of cases) {
     const got = rw(c.source_text, [c.site_address], [false])
-    if (JSON.stringify(got.addresses) !== JSON.stringify(c.workplaces) || got.overflow.length) throw new Error(`${c.name}: ${JSON.stringify(got)} ≠ ${JSON.stringify(c.workplaces)} (${c.why})`)
+    if (JSON.stringify(got.addresses) !== JSON.stringify(c.workplaces) || 'overflow' in got) throw new Error(`${c.name}: ${JSON.stringify(got)} ≠ ${JSON.stringify(c.workplaces)} (${c.why})`)
     // 사이트 칸이 없는 소스(Facebook)도 같은 원문이면 같은 근무지(칸 유무가 결과를 바꾸지 않는다)
     const noSite = rw(c.source_text, [], [])
     if (JSON.stringify(noSite.addresses) !== JSON.stringify(c.workplaces)) throw new Error(`${c.name}: 사이트 칸 없음 ${JSON.stringify(noSite.addresses)}`)
@@ -182,13 +182,13 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   eq2(rw('Trụ sở chính: 12 Láng Hạ, Hà Nội\nĐịa điểm làm việc: 5 Lê Lợi, Phường Ninh Xá, Bắc Ninh', ['5 Lê Lợi, Phường Ninh Xá, Bắc Ninh'], [false]).addresses, ['5 Lê Lợi, Phường Ninh Xá, Bắc Ninh'], 'head office excluded')
   // 사이트 칸이 이미 여러 줄인 기존 다중 근무지 공고는 그대로(본문을 더하지 않음)
   eq2(rw('Địa điểm: 9 X, Bắc Ninh', ['1 A, Bắc Ninh', '2 B, Bắc Ninh'], [false, false]).addresses, ['1 A, Bắc Ninh', '2 B, Bắc Ninh'], 'multi-site rows unchanged')
-  // 상한(5곳)을 넘는 근무지는 조용히 사라지지 않고 overflow로 돌려준다
+  // 매장 수 상한 없음(2026-12-14): 6곳 모두 근무지로 돌려준다
   const six = ['1', '2', '3', '4', '5', '6'].map((n) => `- ${n}0 Trần Phú – P. Kinh Bắc`).join('\n')
   const over = rw(`Cửa hàng B tuyển\n📍 6 cửa hàng:\n${six}`, [], [])
-  if (over.addresses.length !== 5 || over.overflow.length !== 1 || !over.overflow[0]!.startsWith('60 Trần Phú')) throw new Error('overflow ' + JSON.stringify(over))
+  if (over.addresses.length !== 6 || !over.addresses[5]!.startsWith('60 Trần Phú') || 'overflow' in over) throw new Error('six ' + JSON.stringify(over))
   // 나열 표지가 없는 평범한 주소는 쪼개지 않는다(여러 칸 주소·동 이름 나열)
   eq2(rw('Địa chỉ: Phường A, Phường B và Phường C, Hà Nội', [], []).addresses, ['Phường A, Phường B và Phường C, Hà Nội'], 'admin names are one address')
-  console.log('addressReader: 근무지 목록(사이트 칸·글 머리·본문 통합, 실제 Muaban 사례표)·본사 제외·상한 초과 기록 통과')
+  console.log('addressReader: 근무지 목록(사이트 칸·글 머리·본문 통합, 실제 Muaban 사례표)·본사 제외·매장 수 상한 없음 통과')
 }
 
 // 2026-12-10 Muaban 71431512(실행 48559603076): 소제목만 있는 "Địa điểm:" 다음 줄("- Nhà phân phối: …")은 주소가 아니다 — 같은 줄에 값이 있는 "- Địa chỉ:" 줄이 근무지
