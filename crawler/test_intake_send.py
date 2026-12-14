@@ -41,6 +41,9 @@ def run():
         assert out == {"kind": "done", "status": "registered", "job_ids": [7]}, out
         assert "_site_contacts" not in sent[0]["job"] and sent[0]["job"]["_company_from_text"] is True and sent[0]["read_at"], sent
         assert os.listdir(spool) == [], "보낸 글은 쌓지 않는다"
+        assert "new_only" not in sent[0], "정기 수집은 표시 없음(보류함 다시 확인·기존 공고 보완 그대로)"
+        s.send(JOB, new_only=True, post=ok)
+        assert sent[1]["new_only"] is True, "수동 1건 저장은 new_only 표시"
 
         # 받는 곳이 받지 않겠다고 한 글(400·409)은 쌓지 않는다 — 다시 보내도 같다
         assert s.send(JOB, post=lambda b: (409, {"error": "source_not_switched"})) == {"kind": "refused", "status": "source_not_switched"}

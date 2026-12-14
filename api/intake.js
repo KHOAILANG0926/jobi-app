@@ -58,9 +58,9 @@ function runtime() {
     // 한국 일자리 수집원은 받지 않는다(한국 모듈 분리) — 베트남 수집원은 모두 받는 곳(#1503 8단계).
     accepts: async (source) => (await loadRuntime()).usesIntake(source),
     // 저장 뒤 같은 요청 안에서 검사표·공개 요청까지 한다(#1503 5-1). 공개 못 한 공고는 비공개로 남아 등록 뒤 처리가 이어받는다.
-    receive: async (job, times) => {
+    receive: async (job, times, newOnly = false) => {
       const lib = await loadRuntime(), { finishParts, ...location } = locate(lib)
-      return lib.receiveOne(db, job, { ...location, times, baseUrl: SUPABASE_URL, finish: finishParts() })
+      return lib.receiveOne(db, job, { ...location, times, newOnly, baseUrl: SUPABASE_URL, finish: finishParts() })
     },
     // 보류함 다시 확인(#1503 7-3): 글을 받을 때마다 다시 볼 때가 된 보류 줄 하나를 같은 처리로 다시 확인한다 — 예전에 수집 실행마다 옛 입구가 하던 일
     // company = 회사 이름을 지정한 다시 확인(수집기 HOLD_ONLY) — 보류 줄의 회사 칸이 같은 줄만
@@ -123,9 +123,13 @@ export function createIntakeHandler(injected) {
       }
       // 받는 곳이 받지 않는 수집원(한국 일자리 — 한국 모듈 분리)의 글은 저장하지 않는다. 베트남 수집원은 모두 받는 곳이 처리한다(#1503 8단계). 저장 없는 시험 실행은 위에서 끝났다.
       if (!(await deps.accepts?.(job.source))) return res.status(409).json({ error: 'source_not_switched', received_at })
-      const result = await deps.receive(job, { ...(read_at ? { read_at } : {}), received_at, collector })
+      // new_only(수동 1건 저장, 대표 2026-12-14): 그 글만 새 공고로 처리한다 — 같은 공고가 이미 있으면 기존 공고를 바꾸지 않고 끝내고, 보류함 다시 확인을 하지 않는다.
+      // 정기 수집은 이 표시를 보내지 않는다(보류함 다시 확인·기존 공고 보완 그대로).
+      const newOnly = body?.new_only === true
+      const times = { ...(read_at ? { read_at } : {}), received_at, collector }
+      const result = await (newOnly ? deps.receive(job, times, true) : deps.receive(job, times))
       const done_at = new Date().toISOString()  // 받은 글의 처리 끝 — 아래 보류함 다시 확인은 이 글의 시간에 들지 않는다
-      const retried = await retryAfter(deps, received_at)
+      const retried = newOnly ? null : await retryAfter(deps, received_at)
       return res.status(200).json({ ...result, ...(retried ? { retried } : {}), received_at, done_at })
     } catch (e) {
       // 보관 실패·예상 못 한 오류: 처리 완료가 아니다 — 수집기가 다시 보낸다. 오류 종류만 남긴다(원문·열쇠 없음).

@@ -292,9 +292,9 @@ export function finishParts(db, { request, goong = null, google = null, publicDb
 }
 
 /** 받은 원문 1건 처리. 요청 하나가 엔진 하나를 쓴다(같은 원문을 AI에 두 번 묻지 않음 — 지점 여러 개·다시 판독). */
-export async function receiveOne(db, job, { precheck, readAddress, times = {}, baseUrl = '', readers, readPoster, download, finish } = {}) {
+export async function receiveOne(db, job, { precheck, readAddress, times = {}, newOnly = false, baseUrl = '', readers, readPoster, download, finish } = {}) {
   const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, baseUrl }))
-  return receiveJob(intakeDb(db), engine, job, { times, ...saveHooks(db, { baseUrl, download, finish }) })
+  return receiveJob(intakeDb(db), engine, job, { times, ...(newOnly ? { newOnly } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
 }
 
 /** 다시 볼 때가 된 보류 줄 하나를 같은 처리(같은 판독·위치 확인·저장·공개 시도)로 다시 확인한다 — 받은 글 처리와 엔진을 따로 쓴다(다른 글이다). 대상이 없으면 null. */

@@ -1353,6 +1353,7 @@ class _SaveHarness(unittest.TestCase):
         self.saved, self.held, self.seen_writes = [], [], []
         self.existing = []
         self.hold_error = None
+        self.save_opts = []
 
         def fake_hold(client, payload, reason, status="held"):
             if self.hold_error:
@@ -1362,7 +1363,7 @@ class _SaveHarness(unittest.TestCase):
         patches = [
             mock.patch.object(fb, "supabase", object()),
             mock.patch.object(fb, "fetch_existing_facebook_rows", lambda *a, **k: self.existing),
-            mock.patch.object(fb, "save_to_supabase", lambda jobs: self.saved.extend(jobs) or [{"id": 900 + i, "title": j["title"]} for i, j in enumerate(jobs)]),
+            mock.patch.object(fb, "save_to_supabase", lambda jobs, **k: self.save_opts.append(k) or self.saved.extend(jobs) or [{"id": 900 + i, "title": j["title"]} for i, j in enumerate(jobs)]),
             mock.patch.object(fb.ingest_gateway, "hold_job", fake_hold),
             mock.patch.object(fb, "save_seen_state", lambda *a, **k: self.seen_writes.append(1)),
             mock.patch.object(fb.ingest_gateway, "READ_LOCATION", lambda t, r: {"company": "CTY ABC"}),
@@ -1396,6 +1397,7 @@ class SelectedSaveUsesTheSameJudgement(_SaveHarness):
         self.assertEqual(len(self.saved), 1)
         self.assertEqual(self.held, [], "정상 공고는 보류함에 넣지 않는다")
         self.assertEqual(self.seen_writes, [], "수동 선택 저장은 '본 글' 기록을 만들지 않는다")
+        self.assertEqual(self.save_opts, [{"new_only": True}], "수동 선택 저장은 새 공고만(기존 공고 보완·보류함 다시 확인 없음, 대표 2026-12-14)")
 
     def test_review_post_is_kept_in_hold_box_as_review_only_after_success(self):
         _artifact([], [_read(VAGUE_POST, "id:2")], self.path)

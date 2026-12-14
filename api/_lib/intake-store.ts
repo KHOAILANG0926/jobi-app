@@ -470,7 +470,7 @@ const DB_RULE = /job_rule_R\d+|job_posting_policy_excluded/
  *  beforeSave·afterSave = 저장 전 준비·저장 뒤 공개 시도(SaveHooks). 공개 시도를 했으면 답과 원본 이력에 공개된 공고·못 한 사유·공개 시각(published_at)을 남긴다.
  *  보관 실패(StoreError)는 그대로 던진다 — 수집기가 다시 보낸다. */
 export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: IntakeJob,
-  opt: { times?: Record<string, string>; route?: string; keep?: typeof holdJob; link?: Record<string, string> } & SaveHooks = {}): Promise<Received> {
+  opt: { times?: Record<string, string>; route?: string; keep?: typeof holdJob; link?: Record<string, string>; newOnly?: boolean } & SaveHooks = {}): Promise<Received> {
   const route = opt.route ?? 'intake', keep = opt.keep ?? holdJob
   // link = 다시 확인한 보류 줄의 이름(hold_name) 등 — 원본 이력의 받은 줄·결과 줄에 같이 적어 어느 보류 줄의 다시 확인인지 이어 본다.
   const tags = { ...(opt.times ?? {}), ...(opt.link ?? {}) }
@@ -494,6 +494,11 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
     if (!(e instanceof LookupError)) throw e
     // 기존 공고를 지금 확인 못 함 — 새 공고로 보고 등록하지 않는다(같은 공고 중복 등록 방지). 보류(held)했다가 다시 확인한다.
     return hold(job, EXISTING_LOOKUP_FAILED, 'held')
+  }
+  if (known && opt.newOnly) {
+    // 새 공고만(수동 1건 저장): 기존 공고를 보완하거나 새 지점을 찾지 않고 그대로 끝낸다 — 기존 데이터 변경 없음.
+    await note(job, { outcome: 'existing', reason: EXISTING_REASON, job_id: known.row.id })
+    return { status: 'existing', job_id: known.row.id }
   }
   if (known) {
     // 같은 공고(같은 원본 글·같은 지점)가 이미 있다 — 새로 등록·보류하지 않는다. 새 원문이 더 주는 정보만 기존 공고에 보완하고, 같은 글의 새 지점도 점검한다(Lee 2026-12-09).

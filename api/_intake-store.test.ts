@@ -426,6 +426,11 @@ function fakeDb(rows: ExistingRow[] = []) {
   const longer = 'Tuyển công nhân nam nữ, làm ca ngày, có cơm trưa'
   // 보완할 게 없으면 existing(새로 등록·보류 안 함)
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh')], base); eq([x.r.status, x.updated], ['existing', []], '보완할 것 없음') }
+  // 새 공고만(수동 1건 저장, 대표 2026-12-14): 같은 공고가 있으면 보완할 것이 있어도 기존 공고를 바꾸지 않고 existing으로 끝낸다(새 지점 점검·등록도 없음)
+  { const db = fakeDb([row(1, 'KCN Quế Võ, Bắc Ninh', { salary: '10 triệu' })]); const calls: Job[] = []
+    db.ingest = async (p) => { calls.push(p); return 900 }
+    const r = await receiveJob(db, engine(), { ...base, source_text: longer, description: longer }, { newOnly: true })
+    eq([r, calls.length], [{ status: 'existing', job_id: 1 }, 0], 'newOnly: 기존 공고 변경 없음') }
   // 더 충분한 설명은 보완(새 원문으로 같은 틀의 상세요강을 만들어 비교, 원문도 같이), 빈 값·짧아진 글은 기존 유지
   // (예전 시험은 수집기 description 글자만 길면 보완으로 봤다 — 원문 그대로의 글이 정리된 상세요강을 덮던 결함. 이제 새 원문(source_text)이 기준이다.)
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { salary: '10 triệu' })], { ...base, source_text: longer, description: longer, salary: '' })
