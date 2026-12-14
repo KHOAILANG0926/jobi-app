@@ -50,3 +50,13 @@ eq((rows.find((r) => r.name === 'old/-/-')!.payload as { status: string }).statu
 eq(rows.length, 3, 'no duplicate rows')
 eq(needKey({ industry: 'a', env: null, roleCode: '5' }), 'a/-/5', 'need key format')
 console.log('image-audit: fixed-assignment audit, proposals, need list lifecycle and evidence rules passed')
+
+// 사진은 있으나 환경을 모르거나 분류가 비어 있는 경우는 추가 제작에서 제외한다.
+{
+  const missingEnv = job({ id: 201, category: 'san_xuat_xay_dung', occupation_code: '9321' })
+  const noPhoto = job({ id: 202, category: 'dich_vu', occupation_code: '540' })
+  const out = auditJobs([missingEnv, noPhoto, job({ id: 203, photo_class: null })])
+  eq(out.unclassified, 1, 'unclassified reported separately')
+  eq([...out.review.keys()], ['san_xuat_xay_dung/-/9321'], 'existing packing photos need environment')
+  eq([...out.needs.keys()], ['dich_vu/-/540'], 'only uncovered guard role needs supply')
+}

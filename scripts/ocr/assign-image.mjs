@@ -1,10 +1,11 @@
-// 대표 이미지 고정 배정 실행기 — Lee 2026-11-27 (직무 중심 대표 이미지 3단계). 규칙: src/lib/cardPhoto.ts(assignManagedId — 선택과 같은 ①→③ 단계).
+// 대표 이미지 고정 배정 실행기 — Lee 2026-11-27 (직무 중심 대표 이미지 3단계). 규칙: src/lib/imageMatch.ts (화면과 같은 selectImage).
 // 대상: 기준 시각 이후 공고 중 representative_image_id가 아직 없는 공고(관리자 숨김 제외). 기존 공고는 자동으로 건드리지 않고(autoScope), 한 번 정해진 번호는 다시 바꾸지 않는다.
 // 같은 단계 후보 중 가장 적게 배정된 이미지를 순서대로 고른다. 배정할 이미지가 없으면(기존 선택·중립 기본) 비워 둔다 — 화면이 지금처럼 계산한다.
 // 이 파일은 업종 단계(business-type.mjs)가 같은 DB 연결로 부른다(새 워크플로·새 단계 없음). 직접 실행도 가능: SUPABASE_DB_URL=… node … scripts/ocr/assign-image.mjs
-import { resolveImage, photoManifestData } from '../../src/lib/cardPhoto.ts'
+import { selectImage } from '../../src/lib/imageMatch.ts'
+import { photoManifestData } from '../../src/lib/cardPhoto.ts'
 import { autoScope } from '../ops/auto-cutoff.mjs'
-import { auditJobs, loadAuditRows, recordNeeds, rowProfile } from './image-audit.mjs'
+import { auditJobs, loadAuditRows, recordNeeds, rowProfile, photoBrands, needsClassification } from './image-audit.mjs'
 
 // dryRun(대표 2026-11-29 "운영 DB 변경 전 dry-run"): 쓰기 없이 같은 계산으로 배정 예정·이미지별 사용 수·후보 없는 업종/환경(= 사진 공급이 필요한 곳)만 기록한다.
 // 켜는 법: 옵션 dryRun 또는 환경 변수 ASSIGN_DRY_RUN=1. 평소 실행(쓰기)은 그대로다.
@@ -17,6 +18,8 @@ export function parseExclude(text) {
 }
 
 export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData, dryRun = process.env.ASSIGN_DRY_RUN === '1', exclude = parseExclude(process.env.ASSIGN_EXCLUDE) } = {}) {
+  const brands = manifest.images.some(m => m.brand_id != null) ? await photoBrands(client) : []
+  const plans = new Map()
   const usage = new Map((await client.query('select representative_image_id as id, count(*)::int as n from public.local_jobs where representative_image_id is not null group by 1')).rows.map((r) => [r.id, Number(r.n)]))
   const { rows } = await client.query(`
     select id, title, company, category, subcategory, occupation_code, description, photo_class,
@@ -32,12 +35,15 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
   let ownPhoto = 0 // 대상 중 공고 자체 사진이 있는 공고(실제 기업 사진은 바뀌지 않는다)
   let unclassified = 0 // 사진 분류(photo_class)가 아직 없는 공고 — 임의로 배정하지 않는다(분류 단계가 채운 뒤 배정, 대표 2026-12-14)
   for (const j of rows) {
-    const input = rowProfile(j)   // 화면과 같은 공고 분류(저장된 사진 분류만)
-    if (!input.classified) { unclassified++; continue }
-    const id = resolveImage(input, { usage, images: manifest.images })?.id ?? null
+    const input = rowProfile(j, brands)   // 화면과 같은 공고 분류(저장된 사진 분류만)
+    if (!input.classified) { plans.set(j.id, { profile: input }); unclassified++; continue }
+    const selection = selectImage(input, manifest.images, usage)
+    plans.set(j.id, { profile: input, selection })
+    const id = selection.image?.id
     if (j.has_photo) ownPhoto++
     if (!id) {
       noCandidate++
+      if (needsClassification(input, selection)) continue
       const key = `${input.industry ?? '-'}/${input.env ?? '-'}`
       shortage.set(key, (shortage.get(key) ?? 0) + 1)
       const roleKey = `${key}/${input.roleCode ?? '-'}`
@@ -60,11 +66,11 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     log(`[dry-run] 같은 곳을 직무 코드까지 나눈 것(업종/환경/직무): ${shortageRoleText || '없음'}`)
     log(`[dry-run] 대상 중 공고 자체 사진이 있는 공고 ${ownPhoto}건(화면에는 자체 사진이 먼저라 바뀌지 않음) · 배정은 비어 있는 공고에만, 이미 배정된 번호는 안 바꿈`)
     // 전체 점검(대표 2026-12-14 이미지 체계 재설계 B단계): 이미 고정 배정된 사진도 같은 목록 v2 규칙으로 대조한다 — 읽기 전용 계산, 아무것도 바꾸지 않는다.
-    const audit = auditJobs(await loadAuditRows(client), { manifest, log })
+    const audit = auditJobs(await loadAuditRows(client), { manifest, log, brands, plans })
     return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage), ownPhoto, audit: { total: audit.total, fixedUnfit: audit.fixedUnfit, proposals: audit.proposals.length } }
   }
   // 제작 필요 목록(research_artifacts image-need) 갱신 — 공고·화면은 바꾸지 않고 목록 한 곳만 쓴다(같은 줄 덮어쓰기, 필요 없어진 줄은 closed).
-  await recordNeeds(client, auditJobs(await loadAuditRows(client), { manifest, log }).needs, { log })
+  await recordNeeds(client, auditJobs(await loadAuditRows(client), { manifest, log, brands, plans }).needs, { log })
   log(`사진 분류가 없어 배정하지 않음 ${unclassified}건`)
   log(`대표 이미지 배정: 대상 ${rows.length}건 · 배정 ${set}건 · 배정할 이미지 없음 ${noCandidate}건 · 이미 정해져 건너뜀 ${missed}건`)
   if (shortageText) log(`배정할 이미지가 없는 곳(업종/환경): ${shortageText}`)

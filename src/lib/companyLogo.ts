@@ -59,10 +59,11 @@ export function companySiteLogoUrl(domain: string | null | undefined): string | 
 export function jobRepresentativeImageUrl(
   job: Pick<Job, 'company' | 'title' | 'imageUrl' | 'images'> & Partial<Pick<Job, 'category' | 'subcategory' | 'description' | 'companyDomain' | 'occupationCode' | 'roleCodes' | 'primaryRoleCode'>>,
   brands: BrandDefinition[],
+  fallbackPhoto = jobPhotoUrl(job, brands),
 ): string {
   return brandLogoFor(job, brands)
     ?? companyLogoUrl(job.imageUrl)
     ?? jobImagePublicUrl(job.images?.[0])
     ?? companySiteLogoUrl(job.companyDomain)
-    ?? jobPhotoUrl(job)
+    ?? fallbackPhoto
 }

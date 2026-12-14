@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assignRepresentativeImages } from '../scripts/ocr/assign-image.mjs'
@@ -83,6 +83,12 @@ try {
     eq(g.added.length, 1, '환경 일반 사진 1건 등록')
     const gm = JSON.parse(readFileSync(join(root, 'data', 'industry-photos', 'manifest.json'), 'utf8')).images.find((i: { id: string }) => i.id === g.added[0])
     eq([gm.env, gm.roles, gm.group], ['cafe', [], 'am_thuc_do_uong'], '환경 일반 사진: 직무 없음·환경 cafe·업종은 환경으로 정함')
+    const path = 'public/images/industry/cooking_pho/cooking_pho_900.png'
+    cpSync(join(src, 'mystery_thing.png'), join(src2, path))
+    writeFileSync(join(src2, 'manifest.csv'), 'id,role,environment,proposed_repo_path,ai_generated,brand_id\ncooking_pho_900,cooking,pho,' + path + ',true,42\n')
+    const brand = register(src2, { root, ai: true })
+    eq(brand.added, ['cooking_pho_900'], '브랜드 사진 등록')
+    eq(JSON.parse(readFileSync(join(root, 'data', 'industry-photos', 'manifest.json'), 'utf8')).images.at(-1).brand_id, 42, '전용 사진 브랜드 번호 유지')
   } finally { rmSync(src2, { recursive: true, force: true }) }
 } finally { rmSync(root, { recursive: true, force: true }); rmSync(src, { recursive: true, force: true }) }
 console.log('register-images ok')

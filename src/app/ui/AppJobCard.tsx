@@ -20,8 +20,8 @@ import { tidyCompany, tidySalary, tidyTitle } from './cardClean'
 // minIconPx: 웹사이트 아이콘(favicon)이 이 크기보다 작으면 쓰지 않고 다음 순서(업종 사진)로 넘어간다(추천 카드 — 16px 아이콘은 큰 칸에서 비어 보인다).
 export function Thumb({ job, minIconPx = 0 }: { job: Job; minIconPx?: number }) {
   const brands = useBrandsOptional()
-  const url = jobRepresentativeImageUrl(job, brands)
-  const photo = jobPhotoUrl(job)
+  const photo = jobPhotoUrl(job, brands)
+  const url = jobRepresentativeImageUrl(job, brands, photo)
   const [failed, setFailed] = useState<string[]>([])
   const src = [cardThumbnailUrl(url), url, photo].find((u): u is string => !!u && !failed.includes(u))
   // 로고·사이트 아이콘은 사진처럼 꽉 채워 자르면 잘려 보인다 — 이 둘이면 표시를 붙여 CSS가 자르지 않고 전체를 보여 준다(추천 카드).

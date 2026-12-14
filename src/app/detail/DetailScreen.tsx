@@ -70,7 +70,7 @@ export default function DetailScreen() {
     )
   }
 
-  const logo = [jobRepresentativeImageUrl(job, brands), jobPhotoUrl(job)].find(Boolean)
+  const logo = [jobRepresentativeImageUrl(job, brands), jobPhotoUrl(job, brands)].find(Boolean)
   const contact = contactOf(job)
   const applyEmail = recruitingEmailOf(job.description)
   const action = appApplyButton(job)
