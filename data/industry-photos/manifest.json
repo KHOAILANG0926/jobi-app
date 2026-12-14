@@ -1,10 +1,5 @@
 {
   "_doc": "대표 이미지 목록(Lee 2026-11-27 승인 설계, 이미지 840장 계획 중 현재 일부). 이미지를 추가할 때는 파일을 public/images에 넣고 images에 한 줄만 더하면 되고 코드는 고치지 않는다. id = 고유 번호(고정 배정이 저장하므로 바꾸거나 재사용하지 않는다), group = 업종(category), roles = 맞는 공식 직업코드 앞자리(없으면 그 업종의 일반 사진), env = 근무환경(cardPhoto.ENV_KEYS 중 하나, 없으면 null), kind = stock(실제 사진)·ai(우리가 만든 그림), source = SOURCES.json 열쇠(stock), origin = 제작 출처(ai). 선택 순서: ① 세부 직무+근무환경 ② 세부 직무 ③ 업종 일반 ④ groups[업종].fallback(legacy = 기존 선택, neutral = 중립 기본 사진). 출처·라이선스(source/origin, SOURCES.json)는 지우지 않는다. [2026-12-14 재설계] 새 칸: envs(써도 되는 환경)·also_roles·fits(환경 일반 사진이 맞는 직무: any 또는 코드 앞자리)·product(공장 제품)·neutral·scene(실제 장면)·review(장면을 눈으로 확인한 기록 — 없으면 배정 후보 아님)·stage(v2 = 새 대조 전용, 전환 전 옛 선택은 건너뜀). 분류는 파일 이름이 아니라 scene 기준. 설계: docs/plans/2026-12-14-image-system-redesign.md",
-  "groups": {
-    "dich_vu": {
-      "fallback": "neutral"
-    }
-  },
   "environment_groups": {
     "nha_hang": "am_thuc_do_uong",
     "nha_hang_nuong": "am_thuc_do_uong",
@@ -1632,8 +1627,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-ban_hang_dien_may",
@@ -1650,8 +1644,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-ban_hang_dien_thoai",
@@ -1668,8 +1661,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-ban_hang_noi_that",
@@ -1686,8 +1678,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-ban_hang_thoi_trang",
@@ -1704,8 +1695,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-ban_hang_tien_loi",
@@ -1722,8 +1712,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-cntt_ky_thuat",
@@ -1740,8 +1729,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-cskh_kinh_doanh",
@@ -1759,8 +1747,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-giao_duc_giang_day",
@@ -1777,8 +1764,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-lai_xe_giao_hang",
@@ -1797,8 +1783,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-nha_hang_chung",
@@ -1815,8 +1800,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-nha_hang_lau",
@@ -1833,8 +1817,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-nha_hang_nuong",
@@ -1851,8 +1834,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-quan_ly_ban_hang",
@@ -1869,8 +1851,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-san_xuat_xay_dung",
@@ -1891,8 +1872,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-thiet_ke",
@@ -1909,8 +1889,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-truyen_thong",
@@ -1927,8 +1906,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-van_phong",
@@ -1945,8 +1923,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "legacy-y_te_dieu_duong",
@@ -1963,8 +1940,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "neutral-khac",
@@ -1981,7 +1957,6 @@
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
       },
-      "stage": "v2",
       "sha256": "8401ad5c4c8cb695d449206c69fec9b637f021ecaf18e272dc7c0ad716acd516"
     },
     {
@@ -1999,8 +1974,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-01b-co-ban",
@@ -2017,8 +1991,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-01c-co-ban",
@@ -2035,8 +2008,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-02-an-uong",
@@ -2053,8 +2025,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-02b-an-uong",
@@ -2071,8 +2042,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-02c-an-uong",
@@ -2089,8 +2059,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-03-ban-hang",
@@ -2107,8 +2076,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-03b-ban-hang",
@@ -2125,8 +2093,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-05-van-phong",
@@ -2143,8 +2110,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-05b-van-phong",
@@ -2161,8 +2127,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-06-cskh",
@@ -2180,8 +2145,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-baobi-in",
@@ -2203,8 +2167,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-co-khi",
@@ -2226,8 +2189,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-detsoi",
@@ -2249,8 +2211,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-dientu",
@@ -2275,8 +2236,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-food-banhkeo",
@@ -2298,8 +2258,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-food-banhmi",
@@ -2321,8 +2280,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-food-donggoi",
@@ -2344,8 +2302,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-food-douong",
@@ -2367,8 +2324,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-food-sua",
@@ -2390,8 +2346,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-food-thit",
@@ -2413,8 +2368,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-food-thuysan",
@@ -2436,8 +2390,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-giay",
@@ -2459,8 +2412,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-go-noithat",
@@ -2482,8 +2434,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-han",
@@ -2505,8 +2456,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-may",
@@ -2528,8 +2478,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-nhua-ep",
@@ -2554,8 +2503,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-oto-phutung",
@@ -2577,8 +2525,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07-san-xuat",
@@ -2599,8 +2546,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-07b-san-xuat",
@@ -2610,15 +2556,18 @@
       "origin": "우리 그림 — 간편 템플릿 업종별 그림(Lee 2026-11-09, 커밋 f8aa7986 feat(template))",
       "roles": [],
       "env": "nha_may",
-      "fits": "any",
+      "fits": [
+        "81",
+        "82",
+        "93"
+      ],
       "scene": "작업대가 줄지어 있는 넓은 공장 바닥(작업자 멀리)",
       "sha256": "6c1b0f6d2f1de6fb26b6fcda98bd86b9115ba037ca12445789aa2b4249f9a755",
       "review": {
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-08-it",
@@ -2636,8 +2585,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-08b-it",
@@ -2655,8 +2603,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-09-thiet-ke",
@@ -2674,8 +2621,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-09b-thiet-ke",
@@ -2693,8 +2639,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-10-truyen-thong",
@@ -2712,8 +2657,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-10b-truyen-thong",
@@ -2731,8 +2675,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-11-giao-hang",
@@ -2750,8 +2693,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-11b-giao-hang",
@@ -2764,13 +2706,12 @@
       ],
       "env": null,
       "scene": "건물 앞에서 상자를 오토바이에 싣는 배달원",
-      "sha256": "6c7c0600af0ad6e4eca33d855661782ee47126d587c7f2cee88439f94f11c701",
+      "sha256": "7a01848b73e1df414f9179086c424d4e56d5b9f7bde8ac55d1dd6f82b5fe3b52",
       "review": {
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-12-y-te",
@@ -2788,8 +2729,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-12b-y-te",
@@ -2807,8 +2747,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-13-giao-duc",
@@ -2826,8 +2765,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     },
     {
       "id": "template-13b-giao-duc",
@@ -2845,8 +2783,7 @@
         "by": "claude",
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
-      },
-      "stage": "v2"
+      }
     }
   ]
 }

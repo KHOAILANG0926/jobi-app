@@ -1,4 +1,4 @@
-import { ENV_KEYS, selectManaged, managedPhoto, type ManagedImage } from './cardPhoto.ts'
+import { ENV_KEYS, resolveImage, managedPhoto, type ManagedImage } from './cardPhoto.ts'
 import manifest from '../../data/industry-photos/manifest.json' with { type: 'json' }
 import sources from '../../data/industry-photos/SOURCES.json' with { type: 'json' }
 import codes from '../../data/occupations/34-2020/occupation_codes.json' with { type: 'json' }
@@ -26,12 +26,10 @@ const seenFiles = new Set<string>()
 for (const m of images as Array<ManagedImage>) {
   ok(m.scene && m.scene.length >= 4, `${m.id}: scene (what the photo actually shows)`)
   ok(m.review?.by && m.review?.at, `${m.id}: review record (scene checked by eye)`)
-  ok(m.stage === undefined || m.stage === 'v2', `${m.id}: stage`)
   if (m.envs) { ok(m.env && m.envs[0] === m.env, `${m.id}: envs[0] is env`); for (const e of m.envs) ok((ENV_KEYS as readonly string[]).includes(e), `${m.id}: envs key ${e}`) }
   if (!m.roles?.length && !m.neutral) ok(m.fits === 'any' || (Array.isArray(m.fits) && m.fits.length > 0 && m.fits.every((c) => validCodes.has(c))), `${m.id}: environment-general photo declares fits (any or official code prefixes)`)
   if (m.roles?.length) ok(m.fits === undefined, `${m.id}: job photo has no fits`)
   for (const r of m.also_roles ?? []) ok(validCodes.has(r), `${m.id}: also_roles code ${r}`)
-  if (m.stage === 'v2') ok(m.sha256, `${m.id}: v2 photo keeps sha256`)
   // 같은 파일을 두 줄로 올리지 않는다(중복 분류 방지)
   ok(!seenFiles.has(m.file), `${m.id}: file registered twice (${m.file})`); seenFiles.add(m.file)
 }
@@ -39,30 +37,19 @@ eq((images as Array<ManagedImage>).filter((m) => m.neutral).length, 1, 'exactly 
 // SOURCES.json은 지우지 않는다(기존 21개 출처 항목 유지).
 ok(Object.keys(sources).length >= 21, 'SOURCES.json entries are preserved')
 
-// 선택 단계(합성 목록): 이미지를 추가하면 코드 수정 없이 ①→②→③→④ 순서로 쓰인다.
-const syn = {
-  groups: { dich_vu: { fallback: 'neutral' as const }, am_thuc_do_uong: { fallback: 'legacy' as const } },
-  images: [
-    { id: 'g-guard-factory-001', file: '/g1.jpg', group: 'dich_vu', roles: ['540'], env: 'nha_may', kind: 'ai', origin: 'test' },
-    { id: 'g-guard-001', file: '/g2.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test' },
-    { id: 'g-general-001', file: '/g3.jpg', group: 'dich_vu', kind: 'ai', origin: 'test' },
-    { id: 'f-wait-001', file: '/f1.jpg', group: 'am_thuc_do_uong', roles: ['5131'], env: 'nha_hang_nuong', kind: 'ai', origin: 'test' },
-  ],
-} as unknown as { images: ManagedImage[]; groups: Record<string, { fallback: 'legacy' | 'neutral' }> }
-eq(selectManaged(syn, 'dich_vu', '5401', 1, 'nha_may'), '/g1.jpg', '① role + environment')
-eq(selectManaged(syn, 'dich_vu', '5401', 1, 'khach_san'), '/g2.jpg', '② role without matching environment')
-eq(selectManaged(syn, 'dich_vu', '9112', 1, null), '/g3.jpg', '③ group general')
-eq(selectManaged({ ...syn, images: syn.images.filter((m) => m.id !== 'g-general-001') }, 'dich_vu', '9112', 1, null), '/images/industry/khac.jpg', '④ neutral')
-eq(selectManaged(syn, 'am_thuc_do_uong', '5131', 1, 'nha_hang_lau'), undefined, '④ legacy keeps the existing selection')
-eq(selectManaged(syn, 'dich_vu', '5401', 1, 'nha_may', 'g-guard-001'), '/g2.jpg', 'assigned image never changes when images are added')
-// 상위 환경: 전자 공장 사진이 없으면 일반 공장 사진(① 다음 단계), 고깃집은 일반 식당 사진으로 대신하지 않는다.
-const synParent = { groups: {}, images: [
-  { id: 'p-1', file: '/p1.jpg', group: 'san_xuat_xay_dung', roles: ['9321'], env: 'nha_may', kind: 'ai', origin: 'test' },
-  { id: 'p-2', file: '/p2.jpg', group: 'am_thuc_do_uong', roles: ['5131'], env: 'nha_hang', kind: 'ai', origin: 'test' },
-] } as unknown as { images: ManagedImage[]; groups: Record<string, { fallback: 'legacy' | 'neutral' }> }
-eq(selectManaged(synParent, 'san_xuat_xay_dung', '9321', 1, 'nha_may_dien_tu'), '/p1.jpg', 'electronics factory falls back to generic factory picture')
-eq(selectManaged(synParent, 'am_thuc_do_uong', '5131', 1, 'nha_hang_nuong'), undefined, 'BBQ restaurant never takes a generic restaurant picture')
-eq(selectManaged(syn, 'khac', '5401', 1), undefined, 'groups not in the list use the existing selection')
-// 실제 목록: 세부 직무 사진이 없는 경비(540)는 기본 사진, 청소·미용은 해당 사진.
+// 사진 추가만으로 쓰이는지(합성 목록): 코드 수정 없이 분류만 보고 고른다. 맞는 직무·환경·업종이 아니면 쓰지 않는다.
+const mk = (o: Record<string, unknown>) => ({ kind: 'ai', origin: 'test', scene: 'test scene', review: { by: 'test', at: '2026-12-14' }, ...o }) as unknown as ManagedImage
+const guard = mk({ id: 'g-guard-001', file: '/g.jpg', group: 'dich_vu', roles: ['540'], env: null })
+const prof = (o: Record<string, unknown>) => ({ industry: 'dich_vu', roleCode: '5401', env: null, envConfidence: 'unknown', product: null, evidence: [], ...o }) as Parameters<typeof resolveImage>[0]
+eq(resolveImage(prof({}), { images: [] }), null, 'no photo → none (neutral + production list)')
+eq(resolveImage(prof({}), { images: [guard] })?.id, 'g-guard-001', 'adding a photo is enough — no code change')
+eq(resolveImage(prof({ roleCode: '9112' }), { images: [guard] }), null, 'different job → never used even as a default')
+eq(resolveImage(prof({ industry: 'am_thuc_do_uong' }), { images: [guard] })?.id, 'g-guard-001', 'job photo follows the job, not the industry label')
+const guard2 = mk({ id: 'g-guard-002', file: '/g2.jpg', group: 'dich_vu', roles: ['540'], env: null })
+eq(resolveImage(prof({}), { images: [guard, guard2], assignedId: 'g-guard-002' })?.id, 'g-guard-002', 'fitting assigned photo is kept when photos are added')
+const wrong = mk({ id: 'w-1', file: '/w.jpg', group: 'am_thuc_do_uong', roles: ['5132'], env: 'cafe' })
+eq(resolveImage(prof({}), { images: [guard, wrong], assignedId: 'w-1' })?.id, 'g-guard-001', 'unfit assigned photo is replaced by a fitting one')
+eq(resolveImage(prof({}), { images: [wrong], assignedId: 'w-1' }), null, 'unfit assigned photo and nothing fitting → neutral')
+// 실제 목록: 세부 직무 사진이 없는 경비(540)는 중립 기본 사진.
 eq(managedPhoto('dich_vu', '540', 1, 'nha_may'), '/images/industry/khac.jpg', 'security: neutral until its pictures exist')
-console.log('photoManifest: integrity and tier selection passed')
+console.log('photoManifest: integrity and image resolution passed')
