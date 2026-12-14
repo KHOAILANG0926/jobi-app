@@ -2847,6 +2847,186 @@
         "via": "접촉 시트(썸네일) 눈 확인"
       },
       "stage": "v2"
+    },
+    {
+      "id": "fast_food_prep_fast_food_001",
+      "file": "/images/industry/fast_food_prep_fast_food/fast_food_prep_fast_food_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "9401"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(fast_food, 직무 fast_food_prep·환경 fast_food)",
+      "sha256": "8f00f48ecd3eddaf369674b49d5adefcb21f29a3105890f62dbf2377b0c6fc1a",
+      "scene": "패스트푸드 주방에서 장갑을 끼고 햄버거를 만드는 직원(뒤에 튀김 직원)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "fast_food_prep_fast_food_002",
+      "file": "/images/industry/fast_food_prep_fast_food/fast_food_prep_fast_food_002.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [
+        "9401"
+      ],
+      "env": "nha_hang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(fast_food, 직무 fast_food_prep·환경 fast_food)",
+      "sha256": "e1125b6f165d1700d73ff8e5bea059a850bbb32a6849bf8d338b1688eaa85fbc",
+      "scene": "패스트푸드 주방에서 햄버거를 만들고 튀김을 하는 직원들",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "sales_appliances_001",
+      "file": "/images/industry/sales_appliances/sales_appliances_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5223"
+      ],
+      "env": "ban_hang_dien_may",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(appliances, 직무 sales·환경 appliances)",
+      "sha256": "5da418ddc3accf31e2715a4f329db10aee52b6ecac6cff88ec700ef82a357e15",
+      "scene": "가전 매장에서 손님에게 냉장고를 설명하는 판매 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "sales_fashion_store_001",
+      "file": "/images/industry/sales_fashion_store/sales_fashion_store_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5223"
+      ],
+      "env": "ban_hang_thoi_trang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(fashion_store, 직무 sales·환경 fashion_store)",
+      "sha256": "8133b62abc1f816ea926b6a48dc9b71472432c4a89f90ff5553f28048871a6f1",
+      "scene": "의류·신발 매장에서 옷을 개며 손님을 응대하는 판매 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "sales_fashion_store_002",
+      "file": "/images/industry/sales_fashion_store/sales_fashion_store_002.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5223"
+      ],
+      "env": "ban_hang_thoi_trang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(fashion_store, 직무 sales·환경 fashion_store)",
+      "sha256": "05ad68b8869e617d6f9b11574ec3a46f17a4244ffde6426e533a5bbfb3c28102",
+      "scene": "신발 매장에서 상자를 정리하고 손님에게 신발을 신겨 주는 판매 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "sales_fashion_store_003",
+      "file": "/images/industry/sales_fashion_store/sales_fashion_store_003.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5223"
+      ],
+      "env": "ban_hang_thoi_trang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(fashion_store, 직무 sales·환경 fashion_store)",
+      "sha256": "277262d39c90b3f7e1296238b17e7d71c082a4e98460af8d952cf2cc3c844d19",
+      "scene": "의류 매장에서 손님에게 셔츠를 보여 주는 판매 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "sales_fashion_store_004",
+      "file": "/images/industry/sales_fashion_store/sales_fashion_store_004.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5223"
+      ],
+      "env": "ban_hang_thoi_trang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(fashion_store, 직무 sales·환경 fashion_store)",
+      "sha256": "75f5497e39108bee124db0988f35c05cb9dba07f53bd35b6e34cb229fdd45e00",
+      "scene": "의류 매장 진열대에서 옷을 정리하고 신발을 안내하는 판매 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "sales_fashion_store_005",
+      "file": "/images/industry/sales_fashion_store/sales_fashion_store_005.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5223"
+      ],
+      "env": "ban_hang_thoi_trang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(fashion_store, 직무 sales·환경 fashion_store)",
+      "sha256": "363994fffda8f270db4a47ce708616d7f1f08536258362c89702c88c5a331be5",
+      "scene": "의류·신발 매장에서 손님에게 운동화를 보여 주는 판매 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "sales_fashion_store_006",
+      "file": "/images/industry/sales_fashion_store/sales_fashion_store_006.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5223"
+      ],
+      "env": "ban_hang_thoi_trang",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(fashion_store, 직무 sales·환경 fashion_store)",
+      "sha256": "e1894f75e50822771e55fde889535dcc077c785802783a988833ce4b3af6b867",
+      "scene": "가방·구두 매장에서 손님에게 진열 상품을 안내하는 판매 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
+    },
+    {
+      "id": "sales_food_store_001",
+      "file": "/images/industry/sales_food_store/sales_food_store_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [
+        "5223"
+      ],
+      "env": null,
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(food_store, 직무 sales·환경 food_store)",
+      "sha256": "c8be6570a584e4805146e810b3eb0d1b5f57de31e2f992c5b70aef6f4d0c3569",
+      "scene": "건어물·특산 식품 가게 계산대에서 손님에게 상품을 보여 주는 판매 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-14",
+        "via": "접촉 시트 눈 확인"
+      }
     }
   ]
 }
