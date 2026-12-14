@@ -68,6 +68,21 @@ console.log('jobRolePresentation #5247 numbered role headings passed')
   console.log('jobRolePresentation: caps role headings (Joy Thái form) pass')
 }
 
+// 2026-12-14 수집 3단계(운영 #7809 꼴): 번호 + 대문자 직무 제목 + 근무 형태 괄호 — 직무마다 급여·시간이 그 직무 줄에 남고 다른 직무 칸으로 섞이지 않는다.
+{
+  assert(isRoleHeading('1. NHÂN VIÊN PHỤC VỤ (Part-time / Full-time)') && isRoleHeading('2. NHÂN VIÊN PHA CHẾ (Full-time)') && isRoleHeading('NHÂN VIÊN PHA CHẾ (Full-time)'), 'numbered caps role heading with employment parenthesis')
+  assert(!isRoleHeading('1. Nhân viên phục vụ làm việc tại quán (Full-time)') && !isRoleHeading('1. TUYỂN NHÂN VIÊN PHỤC VỤ (Full-time)') && !isRoleHeading('2. NHÂN VIÊN PHA CHẾ (Full-time) lương 12 triệu'), 'sentences, title lines and lines with amounts are not role headings')
+  const post = ['TRUNG NGUYÊN COFFEE - 09 NGỌC HÂN CÔNG CHÚA, TP. BẮC NINH', '1. NHÂN VIÊN PHỤC VỤ (Part-time / Full-time)', 'Ca làm việc:', '- Ca sáng: 07h00 - 13h00',
+    '- Ca tối: 18h00 - 24h00', 'Thu nhập: 25.000đ/giờ', '2. NHÂN VIÊN PHA CHẾ (Full-time)', 'Thu nhập: 12 - 15 triệu/tháng', '- Hỗ trợ ăn 1 bữa/ngày', 'Liên hệ Mr. A: 0900.000.001'].join('\n')
+  const d = buildDescriptionFromSources([{ name: 'source_text', text: post }], { title: 'Tuyển phục vụ', company: 'TRUNG NGUYÊN COFFEE', phones: ['0900000001'] }).description
+  const lines = roleSalaryLines(d)
+  assert(JSON.stringify(lines) === JSON.stringify(['Phục vụ: Thu nhập: 25.000đ/giờ', 'Pha chế: Thu nhập: 12 - 15 triệu/tháng']), 'each role keeps its own pay: ' + JSON.stringify(lines))
+  assert(!d.split('\n').some((l) => l.startsWith('1. NHÂN VIÊN PHỤC VỤ (Part-time / Full-time) — ') && l.includes('triệu')), 'role 2 pay is not under role 1')
+  assert(d.split('\n').some((l) => l.startsWith('2. NHÂN VIÊN PHA CHẾ (Full-time) — ') && l.includes('ăn 1 bữa')), 'role 2 meal stays with role 2')
+  assert(roleConditionSummary(d)?.roleCount === 2, 'multi-role summary')
+  console.log('jobRolePresentation: numbered caps role headings with employment parenthesis (#7809 form) pass')
+}
+
 // 2026-11-24 R #872(운영 공고 6337 원문 그대로): 직무 제목 줄 없이 "인원 + 직무 : 금액" 줄로 직무 4개 — 같은 여러 직무 표시(상단 Theo vị trí·직무별 급여)를 쓴다.
 {
   const { roleSalaryRows, roleAmountLine } = await import('./jobRolePresentation.ts')

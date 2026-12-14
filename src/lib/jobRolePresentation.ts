@@ -3,12 +3,17 @@ import type { DetailSection, DetailTextKey } from './jobDetailSections.ts'
 export interface RoleGroup { role?: string; lines: string[] }
 export interface RoleSection { key: DetailTextKey; label: string; groups: RoleGroup[] }
 /** 직무 제목 줄: "CÔ RỬA BÁT FULL TIME"(끝에 full/part time) 또는 "1. FULL-TIME CA TỐI: 02 NHÂN VIÊN"(번호 + full/part time으로 시작, #5247 Wallace 2026-11-01). */
+/** 직무 제목 뒤의 근무 형태 괄호 "(Part-time / Full-time)"·"(Full-time)" — 직무 이름이 아니다. */
+const EMPLOYMENT_PAREN = /\s*\(\s*(?:full|part)[ -]?time(?:\s*[/,&]\s*(?:full|part)[ -]?time)?\s*\)$/i
 export function isRoleHeading(line: string): boolean {
   const t = line.trim()
+  // 2026-12-14(수집 3단계, 운영 #7809 꼴 — 공고 번호 전용 아님): 번호 + 대문자 직무 제목 + 근무 형태 괄호 "1. NHÂN VIÊN PHỤC VỤ (Part-time / Full-time)".
+  //  번호·괄호를 떼고 아래 대문자 직무 제목 규칙을 그대로 적용한다(번호만 붙은 설명 문장·제목 줄은 해당 없음).
+  const caps = t.replace(/^\d+[.)]\s*/, '').replace(EMPLOYMENT_PAREN, '')
   return /^.+\s+(?:full|part)[ -]?time$/i.test(t) || /^\d+[.)]\s*(?:full|part)[ -]?time\b.{0,60}$/i.test(t)
     // 2026-11-03 #5342 Joy Thái(공고 번호 전용 아님): "CÁC VỊ TRÍ" 아래 대문자 직무 제목 줄 "NHÂN VIÊN PHỤC VỤ".
     // 대문자만, "NHÂN VIÊN "으로 시작, 숫자·콜론 없음, 짧은 줄만(제목 "TUYỂN NHÂN VIÊN …"·설명 문장은 해당 없음).
-    || (t.length <= 40 && /^NHÂN VIÊN\s+\S/u.test(t) && t === t.toLocaleUpperCase('vi') && !/[\d:]/.test(t))
+    || (caps.length <= 40 && /^NHÂN VIÊN\s+\S/u.test(caps) && caps === caps.toLocaleUpperCase('vi') && !/[\d:]/.test(caps))
 }
 /** 직무 묶음을 끝내는 다른 대문자 제목 줄(예: "GIA NHẬP JOY THÁI, BẠN NHẬN ĐƯỢC GÌ?") — 그 아래 복리후생을 마지막 직무 것으로 붙이지 않는다. */
 export function isOtherCapsHeading(line: string): boolean {
@@ -61,7 +66,7 @@ export function roleScopedMeals(description: string | null | undefined): string[
 export interface RoleConditionSummary {
   roleCount:number; salary:string; hours?:string; workPeriod?:string; workDays?:string; numHires:string; mealBenefit?:string
 }
-export const shortRole=(role:string)=>role.replace(/^\d+[.)]\s*/,'').replace(/\s*:\s*\d+\s*nhân viên$/iu,'').replace(/\s+(?:full|part)[ -]?time$/i,'').replace(/^(?:cô\s+|nhân viên\s+(?:nam\s*\/\s*nữ\s+)?)/iu,'').toLocaleLowerCase('vi')
+export const shortRole=(role:string)=>role.replace(/^\d+[.)]\s*/,'').replace(EMPLOYMENT_PAREN,'').replace(/\s*:\s*\d+\s*nhân viên$/iu,'').replace(/\s+(?:full|part)[ -]?time$/i,'').replace(/^(?:cô\s+|nhân viên\s+(?:nam\s*\/\s*nữ\s+)?)/iu,'').toLocaleLowerCase('vi')
 export const capitalize=(text:string)=>text.charAt(0).toLocaleUpperCase('vi')+text.slice(1)
 /** Values approved by Lee, derived from role-labelled text rather than a job ID. */
 /** 2026-11-24 R #872(#6337 원문): "3 Nam & Nữ Phục Vụ : 7tr5~ 12tr"처럼 인원 + 직무 + ':' + 금액이 한 줄인 직무 줄.
