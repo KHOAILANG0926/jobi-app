@@ -44,6 +44,8 @@ assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_none
 s = seq({ group: grp, evidence: 'sơ chế, chế biến món ăn' }, { code: cook.code, evidence: 'chế biến món ăn' })
 assert.equal((await readOccupationByAi({ title, text }, s.ask)).code, cook.code, '세부 코드가 이김')
 assert.ok(GROUP_PROMPT('t', 'x').includes('A role the post names') && GROUP_PROMPT('t', 'x').includes('"evidence"'), '첫 읽기: 이름 붙은 직무로 일을 판단·근거 구절')
+// 운영 #7810(ATINO 패션 매장 계산원)이 '사무(Văn phòng)'로 표시된 사례: 매장·식당에서 손님을 상대하는 일은 사무가 아니라 서비스·판매라고 지시한다(직업분류 2·3·4 제외와 맞물림).
+assert.ok(GROUP_PROMPT('t', 'x').includes('not office or clerical work'), '첫 읽기: 일터가 일의 종류를 정함')
 // 오류는 '분류 불가'가 아니라 오류(입구는 '지금 확인 못 함'으로 보류하고 복구 뒤 다시 판정)
 await assert.rejects(readOccupationByAi({ title, text }, async () => { throw new Error('AI HTTP 429') }), /429/)
 await assert.rejects(readOccupationByAi({ title, text }, async () => ({ group: 5 })), /bad_answer/)

@@ -21,6 +21,7 @@ const POST = (title, text) => `Title: ${title}\n\n${text}`
 export const GROUP_PROMPT = (title, text) => `Read the Vietnamese job post below. Decide what work the hired person will actually do (the real duties, not the company or the industry park),
 then choose the ONE group of the official Vietnamese occupation list (QĐ 34/2020/QĐ-TTg) that contains that work.
 A role the post names for the hired person (the position being hired) tells the work even when the duties are not listed: judge that role as it is done at the workplace the post describes.
+The workplace decides the kind of work: serving, selling to or taking payment from customers in a shop, store, restaurant or café is service and sales work (not office or clerical work), even when the role name is also used in offices.
 "evidence" must be a short phrase (the named role or a duty) copied exactly, character for character, from the post text.
 
 Groups:
