@@ -102,6 +102,15 @@ function numberedStreet(address: string): string {
   return s && !/^\d/.test(s) ? s : ''
 }
 
+function atHouseNumber(address: string, street: string, onStreet: PlaceHit[]): PlaceHit[] {
+  // 번지는 통째로 비교한다(Codex #674: "1/152"를 "152"로 보지 않게 — 슬래시·줄표 번지를 그대로 둔 글자로 읽는다).
+  const houseText = (t: string) => ` ${String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s*([/-])\s*(?=\d)/g, '$1').replace(/[^a-z0-9/-]+/g, ' ').replace(/\s+/g, ' ').trim()} `
+  const no = /^\s*(?:số\s*)?(\d+[a-z]?(?:\s*[/-]\s*\d+[a-z]?)*)\s/iu.exec(address)?.[1]?.toLowerCase().replace(/\s+/g, '')
+  // 후보의 번지 = 주소 맨 앞 번지가 바로 그 거리에 붙어 있을 때만(Codex #674: "12 Ngõ 152 Trần Hưng Đạo"의 152는 골목 번호지 집 번지가 아니다).
+  const houseOf = (h: PlaceHit) => new RegExp(`^ (?:so )?(\\d+[a-z]?(?:[/-]\\d+[a-z]?)*) (?:d |duong |pho )?${street} `).exec(houseText(h.address))?.[1]
+  return no ? onStreet.filter((h) => houseOf(h) === no) : []
+}
+
 /** 핵심 이름이 같은 후보 1곳. 여럿이면 원문 거리 이름이 주소에 있는 것만 남겨 1곳일 때만.
  *  다른 지점·다른 회사를 잘못 확정하지 않게(#560, Lee "잘못된 위치 확정은 0건"): 원문이 번지 주소인데 후보 주소에 그 거리가 없거나,
  *  원문 공단과 후보 주소의 공단이 다르면 고르지 않는다(보류). */
@@ -151,7 +160,10 @@ export function pickCompanyPlace(names: string | string[], address: string, hits
     })
   }
   const same = named.filter((h) => (!numbered || has(h, numbered)) && samePark(h))
-  if (short.length) return same.length === 1 ? { hit: same[0], reason: 'short_name_address' } : { hit: null, reason: 'short_name_ambiguous' }
+  if (short.length) {
+    const matches = numbered ? atHouseNumber(address, numbered, same) : same
+    return matches.length === 1 ? { hit: matches[0], reason: 'short_name_address' } : { hit: null, reason: 'short_name_ambiguous' }
+  }
   if (!exact.length && same.length === 1) return { hit: same[0], reason: 'single_typo_name' }
   if (!exact.length && same.length > 1) return { hit: null, reason: 'multiple_typo_name' }
   if (named.length && !same.length) return { hit: null, reason: numbered && !named.some((h) => has(h, numbered)) ? 'street_mismatch' : 'park_mismatch' }
@@ -163,12 +175,7 @@ export function pickCompanyPlace(names: string | string[], address: string, hits
   if (onStreet.length === 1) return { hit: onStreet[0], reason: 'multiple_street_match' }
   // 같은 체인이 같은 거리에 여러 곳이면(2026-11-11 KRIK 152·340 Trần Hưng Đạo) 원문 번지가 그 후보 주소에 '번지 + 거리'로 있는 곳만.
   // 번지가 없거나 번지까지 같은 곳이 1곳이 아니면 지금처럼 보류(다른 지점을 고르지 않는다).
-  // 번지는 통째로 비교한다(Codex #674: "1/152"를 "152"로 보지 않게 — 슬래시·줄표 번지를 그대로 둔 글자로 읽는다).
-  const houseText = (t: string) => ` ${String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s*([/-])\s*(?=\d)/g, '$1').replace(/[^a-z0-9/-]+/g, ' ').replace(/\s+/g, ' ').trim()} `
-  const no = /^\s*(?:số\s*)?(\d+[a-z]?(?:\s*[/-]\s*\d+[a-z]?)*)\s/iu.exec(address)?.[1]?.toLowerCase().replace(/\s+/g, '')
-  // 후보의 번지 = 주소 맨 앞 번지가 바로 그 거리에 붙어 있을 때만(Codex #674: "12 Ngõ 152 Trần Hưng Đạo"의 152는 골목 번호지 집 번지가 아니다).
-  const houseOf = (h: PlaceHit) => new RegExp(`^ (?:so )?(\\d+[a-z]?(?:[/-]\\d+[a-z]?)*) (?:d |duong |pho )?${street} `).exec(houseText(h.address))?.[1]
-  const atNo = no ? onStreet.filter((h) => houseOf(h) === no) : []
+  const atNo = atHouseNumber(address, street, onStreet)
   if (atNo.length === 1) return { hit: atNo[0], reason: 'multiple_house_number_match' }
   return { hit: null, reason: onStreet.length ? 'multiple_same_street' : 'multiple_no_street_match' }
 }

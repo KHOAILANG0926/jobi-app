@@ -175,3 +175,13 @@ console.log('companyPlaceSearch: 회사 이름 오타 허용 통과')
   assert(!find('KCN Quế Võ 1, Bắc Ninh'), 'same initials in another park')
   assert(!find(address, 'Bắc Ninh'), 'initials and province alone are ambiguous')
 }
+
+// 신규 수집 약칭은 거리만 같아서는 같은 지점으로 확정할 수 없다.
+{
+  const find = (numbers: string[]) => pickCompanyPlace('JMT', '12 Lý Thái Tổ, Bắc Ninh',
+    numbers.map(id => ({ id, name: 'JMT', address: id + ' Lý Thái Tổ, Bắc Ninh' })),
+    { googleSingle: true, intake: true }).hit
+  assert(!find(['98']), 'same street at another number')
+  assert(!find(['1/12']), 'partial number is not a house match')
+  assert(find(['98', '12'])?.id === '12', 'single complete house number on the same street')
+}
