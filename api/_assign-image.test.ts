@@ -90,8 +90,8 @@ console.log('assign-image: sequential, fixed, add-safe, dry-run and exclude assi
   const db = fakeClient(rows)
   const original = db.query
   const query = async (sql: string, args: unknown[]) => {
-    if (sql.includes('public.job_brands')) return { rows: [{ id: 9, name: 'Demo', category: 'retail', domain: 'example.org' }] }
-    if (sql.includes('public.job_brand_aliases')) return { rows: [{ brand_id: 9, alias: 'Demo Alias' }] }
+    if (sql.includes('public.job_brands')) return { rows: [{ id: '9', name: 'Demo', category: 'retail', domain: 'example.org' }] }
+    if (sql.includes('public.job_brand_aliases')) return { rows: [{ brand_id: '9', alias: 'Demo Alias' }] }
     return original(sql, args)
   }
   const images = [...manifest.images, { ...manifest.images[0], id: 'exclusive', brand_id: 9 }]
