@@ -557,6 +557,47 @@ def test_region_cards_keep_only_that_region():
     assert "Bắc Ninh 2" in c.location_histogram([{"location": "Bắc Ninh"}, {"location": "Bắc Ninh"}, {"location": ""}])
 
 
+def test_facebook_post_images_only_from_attached_media():
+    """Facebook 게시물 사진은 그 게시물에 붙인 사진만 — 댓글 사진·링크 미리 보기(바깥 사이트·l.facebook.com 링크 안 그림)·작성자 사진은 넣지 않는다.
+    실제 수집이 page.evaluate에 넘기는 JS(extract_visible_posts) 그대로, 가짜 화면 위에서."""
+    import asyncio
+    from playwright.async_api import async_playwright
+    import crawl_facebook as fb
+
+    cdn = "https://scontent.xx.fbcdn.net/v/t39/"
+    html = (
+        '<div role="feed"><div role="article" aria-posinset="1">'
+        f'<a href="https://www.facebook.com/groups/1/user/9/"><img src="{cdn}author.jpg" width="200"></a>'
+        '<a href="https://www.facebook.com/groups/1/posts/111/">2 giờ</a>'
+        '<div data-ad-preview="message">TUYỂN NHÂN VIÊN PHỤC VỤ lương 8 triệu, liên hệ 09xx để phỏng vấn ngay trong tuần</div>'
+        f'<a href="https://www.facebook.com/photo/?fbid=1&set=pcb.111"><img src="{cdn}poster1.jpg" width="500"></a>'
+        f'<a href="https://www.facebook.com/photo.php?fbid=2"><img src="{cdn}poster2.jpg" width="500"></a>'
+        f'<div><img src="{cdn}inline.jpg" width="400"></div>'
+        f'<a href="https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.vn%2Fphotos%2Fx"><img src="{cdn}preview.jpg" width="500"></a>'
+        f'<a href="https://example.vn/viec-lam"><img src="{cdn}external.jpg" width="500"></a>'
+        f'<img src="{cdn}emoji/smile.png" width="500"><img src="{cdn}tiny.jpg" width="40">'
+        '<div role="article" aria-label="Bình luận"><div dir="auto">Mình quan tâm</div>'
+        f'<a href="https://www.facebook.com/photo/?fbid=3"><img src="{cdn}comment.jpg" width="500"></a></div>'
+        '</div></div>'
+    )
+
+    async def run():
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch()
+            try:
+                page = await browser.new_page()
+                await page.route("**/*", lambda route: route.abort())  # 그림 주소로 실제 접속하지 않는다(가짜 화면만)
+                await page.set_content(html)
+                got = await fb.extract_visible_posts(page)
+            finally:
+                await browser.close()
+        return got
+
+    got = asyncio.run(run())
+    assert len(got["posts"]) == 1, got
+    assert got["posts"][0]["images"] == [f"{cdn}poster1.jpg", f"{cdn}poster2.jpg", f"{cdn}inline.jpg"], got["posts"][0]["images"]
+
+
 def main() -> int:
     tests = [
         test_p_ul_p_mixed_preserves_all_sentences_in_dom_order,
@@ -596,6 +637,9 @@ def main() -> int:
     test_region_cards_keep_only_that_region()
     print("✅ test_region_cards_keep_only_that_region")
     tests.append(test_region_cards_keep_only_that_region)
+    test_facebook_post_images_only_from_attached_media()
+    print("✅ test_facebook_post_images_only_from_attached_media")
+    tests.append(test_facebook_post_images_only_from_attached_media)
     print(f"\n결과: {len(tests)}/{len(tests)} real DOM section parser tests passed")
     return 0
 

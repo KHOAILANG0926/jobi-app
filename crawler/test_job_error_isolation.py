@@ -256,6 +256,157 @@ class FacebookDedupeByPostKeyOnly(unittest.TestCase):
         self.assertEqual(stats["counts"], {"dup_in_run": 1})
 
 
+class FacebookSendsOneAtATime(unittest.TestCase):
+    """#1503 "3분 이내 앱 공개" ①: 정기 수집은 저장 후보를 판정 직후 바로 받는 곳으로 넘긴다 — 첫 글을 넘긴 뒤에 다음 글을 읽는다(실행 끝 일괄 저장 아님).
+    '본 글'은 넘기기가 성공한 글만, 같은 게시물 키는 실행 안에서 한 번만 넘긴다(merge_group_jobs)."""
+
+    POSTS = [{"text": "TUYỂN NHÂN VIÊN PHỤC VỤ số 1, lương 8 triệu, liên hệ ngay", "postUrl": "https://www.facebook.com/groups/x/posts/111/", "idx": 0},
+             {"text": "TUYỂN NHÂN VIÊN BẾP số 2, lương 9 triệu, liên hệ ngay nhé", "postUrl": "https://www.facebook.com/groups/x/posts/222/", "idx": 1}]
+
+    def setUp(self):
+        source_fields.JOB_ERRORS.reset()
+        self.addCleanup(source_fields.JOB_ERRORS.reset)
+        self.events: list[str] = []
+        self.unreachable: set[str] = set()
+
+    def _send(self, job, **_k):
+        key = job["title"]
+        self.events.append(f"send:{key}")
+        if key in self.unreachable:
+            return {"kind": "retry", "status": "http_503"}
+        return {"kind": "done", "status": "registered", "job_ids": [len(self.events)]}
+
+    def _run(self, posts, run):
+        rounds = {"n": 0}
+
+        async def extract(page):
+            rounds["n"] += 1
+            return {"posts": posts if rounds["n"] == 1 else [], "pending": 0, "above": 0, "total": len(posts)}
+
+        async def metrics(page):
+            return {"total": len(posts), "docHeight": 1000, "scrollY": 0}
+
+        async def ok(*a, **k):
+            return True
+
+        async def none(*a, **k):
+            return None
+
+        async def state(page):
+            return "ok"
+
+        async def count(page):
+            return len(posts)
+
+        def evaluate(key, text, time_info, full, location, images, now, max_age):
+            self.events.append(f"read:{key}")  # 글 한 건을 읽고 판정함
+            return "accepted", [], {"title": key, "description": text}
+
+        page = types.SimpleNamespace(title=lambda: asyncio.sleep(0, result="group"), wait_for_timeout=none, wait_for_load_state=none)
+        with mock.patch.object(fb, "goto_with_retry", ok), mock.patch.object(fb, "inspect_page_state", state), \
+                mock.patch.object(fb, "article_count", count), mock.patch.object(fb, "expand_visible_posts", none), \
+                mock.patch.object(fb, "extract_visible_posts", extract), mock.patch.object(fb, "feed_metrics", metrics), \
+                mock.patch.object(fb, "advance_feed", none), mock.patch.object(fb, "save_evidence", none), \
+                mock.patch.object(fb, "evaluate_post_isolated", evaluate), mock.patch.object(fb, "supabase", None), \
+                mock.patch.object(fb, "facebook_source_url", lambda key: None), mock.patch.object(fb.intake_send, "send", self._send):
+            return asyncio.run(fb.crawl_group(page, {"url": "https://www.facebook.com/groups/x", "location": "Bắc Ninh"}, set(),
+                                              on_job=lambda job, st: fb.hand_off(job, st, run)))
+
+    @staticmethod
+    def _new_run(**k):
+        return {"all_jobs": [], "seen_keys": set(), "delivered": set(), "sent": [], "saved": [], "handed": {},
+                "dry_run": False, "max_save": None, **k}
+
+    def test_first_post_is_sent_before_second_is_read(self):
+        run = self._new_run()
+        _, stats = self._run(self.POSTS, run)
+        self.assertEqual(self.events, ["read:id:111", "send:id:111", "read:id:222", "send:id:222"], "읽자마자 넘김 — 다음 글을 읽기 전에")
+        self.assertEqual(stats["final_keys"], ["id:111", "id:222"])
+        self.assertEqual([r["id"] for r in run["saved"]], [2, 4])
+
+    def test_failed_send_is_not_marked_seen(self):
+        self.unreachable = {"id:111"}
+        run = self._new_run()
+        _, stats = self._run(self.POSTS, run)
+        self.assertEqual(stats["final_keys"], ["id:222"], "닿지 못한 글은 '본 글'로 기록하지 않는다(다음 실행에서 다시)")
+        self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:111"})
+
+    def test_max_save_limits_sends_and_rest_is_not_seen(self):
+        run = self._new_run(max_save=1)
+        _, stats = self._run(self.POSTS, run)
+        self.assertEqual(self.events, ["read:id:111", "send:id:111", "read:id:222"])
+        self.assertEqual(stats["final_keys"], ["id:111"], "상한을 넘은 글은 다음 실행에서 다시")
+
+    def test_dry_run_collects_without_sending(self):
+        run = self._new_run(dry_run=True)
+        self._run(self.POSTS, run)
+        self.assertEqual([e for e in self.events if e.startswith("send:")], [])
+        self.assertEqual([j["fb_post_key"] for j in run["all_jobs"]], ["id:111", "id:222"])
+
+    def test_same_post_in_another_group_is_sent_once(self):
+        run = self._new_run()
+        self._run(self.POSTS[:1], run)
+        _, stats = self._run(self.POSTS[:1], run)  # 다른 그룹에서 같은 게시물
+        self.assertEqual([e for e in self.events if e.startswith("send:")], ["send:id:111"], "같은 게시물 키는 실행 안에서 한 번만 넘김")
+        self.assertEqual((stats["counts"].get("dup_in_run"), stats["final_keys"]), (1, ["id:111"]), "이미 넘긴 글이라 이 그룹에서도 본 글")
+
+
+class FacebookRegularRunHoldRetry(unittest.TestCase):
+    """정기 수집은 새 글이 0건이어도 보류함 다시 확인(받는 곳 intake_send.retry_held + Python 판단 보류 ingest_gateway.retry_held)을 실행마다 한 번 부른다."""
+
+    def test_zero_new_posts_still_retries_holds(self):
+        import tempfile
+
+        class _Ctx:
+            async def __aenter__(self):
+                async def launch(**_k):
+                    return types.SimpleNamespace(close=lambda: asyncio.sleep(0))
+                return types.SimpleNamespace(chromium=types.SimpleNamespace(launch=launch))
+
+            async def __aexit__(self, *a):
+                return False
+
+        async def context(browser, locale):
+            async def new_page():
+                return types.SimpleNamespace(wait_for_timeout=lambda ms: asyncio.sleep(0))
+            return types.SimpleNamespace(new_page=new_page)
+
+        async def none(*a, **k):
+            return None
+
+        async def crawl(page, target, prev_seen, max_age_days=None, on_job=None):
+            return [], {"group": target["url"], "state": "ok", "final_keys": [], "held_jobs": [], "counts": {}, "steps": 1, "stop_reason": "feed_end"}
+
+        calls: list = []
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cwd = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(os.chdir, cwd)
+        fb.ingest_gateway._HOLDS_RETRIED = False
+        self.addCleanup(setattr, fb.ingest_gateway, "_HOLDS_RETRIED", False)
+        with mock.patch.object(fb, "FB_C_USER", "u"), mock.patch.object(fb, "FB_XS", "x"), mock.patch.object(fb, "account_lock_reason", lambda: None), \
+                mock.patch.object(fb, "TARGETS", [{"url": "https://www.facebook.com/groups/x", "location": "Bắc Ninh"}]), \
+                mock.patch.object(fb, "async_playwright", lambda: _Ctx()), mock.patch.object(fb, "new_facebook_context", context), \
+                mock.patch.object(fb, "stealth_async", none), mock.patch.object(fb, "crawl_group", crawl), \
+                mock.patch.object(fb, "load_seen_state", lambda: {}), mock.patch.object(fb, "save_seen_state", lambda *a, **k: calls.append("seen")), \
+                mock.patch.object(fb, "write_json_atomic", lambda *a, **k: None), mock.patch.object(fb, "supabase", object()), \
+                mock.patch.object(fb.intake_send, "resend", lambda *a, **k: {"sent": 0, "refused": 0, "left": 0}), \
+                mock.patch.object(fb.intake_send, "retry_held", lambda company=None: calls.append(("intake", company)) or ([], "")), \
+                mock.patch.object(fb.ingest_gateway, "retry_held", lambda client, **k: calls.append("python") or {}), \
+                mock.patch.object(fb.intake_send, "send", lambda *a, **k: self.fail("새 글이 없으면 보내지 않는다")):
+            self.assertEqual(asyncio.run(fb.main([])), 0)
+        self.assertEqual(calls, [("intake", None), "python", "seen"], "새 글 0건이어도 받는 곳·Python 보류함 다시 확인을 한 번씩")
+
+    def test_hold_only_is_passed_to_intake_and_python_retry(self):
+        calls: list = []
+        with mock.patch.object(fb, "supabase", object()), mock.patch.dict(os.environ, {"HOLD_ONLY": "Công ty TNHH ABC"}), \
+                mock.patch.object(fb.intake_send, "retry_held", lambda company=None: calls.append(("intake", company)) or ([], "")), \
+                mock.patch.object(fb.ingest_gateway, "retry_held", lambda client, only="": calls.append(("python", only)) or {}):
+            self.assertEqual(asyncio.run(fb.main(["--retry-held"])), 0)
+        self.assertEqual(calls, [("intake", "Công ty TNHH ABC"), ("python", "Công ty TNHH ABC")], "지정한 회사 1줄만 — 받는 곳에도 같은 글자")
+
+
 class FacebookPolicyJudgedOnce(unittest.TestCase):
     """B-01: judge_parsed_job은 공고 정책을 한 번만 판정하고 그 결과를 필수 조건 검사(missing_required)에 그대로 쓴다(잘림·연락처 검사는 그대로)."""
 
@@ -501,6 +652,8 @@ class Vieclam24hSourceIdentity(unittest.TestCase):
             def __init__(self, rows): self.rows = rows
             def select(self, *_a, **_k): return self
             def like(self, *_a, **_k): return self
+            def order(self, *_a, **_k): return self
+            def range(self, lo, hi): self.rows = self.rows[lo:hi + 1]; return self
             def execute(self): return types.SimpleNamespace(data=self.rows)
 
         with mock.patch.object(topcv, "supabase", types.SimpleNamespace(table=lambda _n: _Q(db["local_jobs"]))):
@@ -527,8 +680,18 @@ class ExistingLookupAfterDetailFill(unittest.TestCase):
             self.filters.append(lambda r: bool(rx.match(str(r.get(column) or ""))))
             return self
 
+        def order(self, column):
+            self.rows = sorted(self.rows, key=lambda r: r[column])
+            return self
+
+        def range(self, lo, hi):
+            self.window = (lo, hi + 1)
+            return self
+
         def execute(self):
-            return types.SimpleNamespace(data=[r for r in self.rows if all(f(r) for f in self.filters)])
+            got = [r for r in self.rows if all(f(r) for f in self.filters)]
+            lo, hi = getattr(self, "window", (0, len(got)))
+            return types.SimpleNamespace(data=got[lo:hi])
 
     URL = "https://vieclam24h.vn/lao-dong-pho-thong/nhan-vien-phuc-vu-c49p210000160id200988528.html?open_from=0301_1_10&search_id=x"
 
@@ -542,6 +705,15 @@ class ExistingLookupAfterDetailFill(unittest.TestCase):
         by_source_url, by_key = self._maps([rebuilt])
         job = {"source_url": self.URL, "title": "Nhân viên phục vụ", "company": "Gusto Thai Restaurant"}
         self.assertIs(topcv.match_existing_row(job, by_source_url, by_key), rebuilt, "상세 정리 뒤에도 같은 원문 글은 기존 공고")
+
+    def test_rows_beyond_first_1000_are_read(self):
+        # 한 번에 받는 상한(1000줄)에서 잘리지 않고 줄 번호 순서로 끝까지 나눠 읽는다(받는 곳 existingRows와 같은 방식)
+        rows = [{"id": i, "title": f"Nhân viên {i}", "company": "Gusto", "description": "[source:vieclam24h] x",
+                 "source_url": f"https://vieclam24h.vn/x-c1p1id{i}.html"} for i in range(2500, 0, -1)]
+        by_source_url, by_key = self._maps(rows)
+        self.assertEqual(len(by_key), 2500)
+        late = {"source_url": "https://vieclam24h.vn/x-c1p1id2450.html", "title": "Nhân viên 2450", "company": "Gusto"}
+        self.assertEqual(topcv.match_existing_row(late, by_source_url, by_key)["id"], 2450, "1000줄 뒤의 기존 공고도 찾는다")
 
     def test_same_title_company_other_branch_is_not_existing(self):
         a, b = "12 Nguyễn Trãi, Bắc Ninh", "99 Lý Thái Tổ, Bắc Ninh"
@@ -1001,7 +1173,7 @@ class FacebookRetryHeldCli(unittest.TestCase):
         import asyncio
         calls = []
         with mock.patch.object(fb, "supabase", object()), mock.patch.object(fb, "FB_C_USER", ""), mock.patch.object(fb, "FB_XS", ""), \
-                mock.patch.object(fb.intake_send, "retry_held", lambda: calls.append("intake") or (["registered"], "")), \
+                mock.patch.object(fb.intake_send, "retry_held", lambda company=None: calls.append("intake") or (["registered"], "")), \
                 mock.patch.object(fb.ingest_gateway, "retry_held", lambda client: calls.append(client) or {"registered": 1}):
             self.assertEqual(asyncio.run(fb.main(["--retry-held"])), 0)
         self.assertEqual(len(calls), 2, "쿠키 없이 보류함 다시 확인만 한다(정기 수집을 켜는 것이 아니다)")
@@ -1028,7 +1200,7 @@ class FacebookRetryHeldCli(unittest.TestCase):
 
     def test_without_server_credentials_it_fails_loudly(self):
         import asyncio
-        with mock.patch.object(fb, "supabase", None), mock.patch.object(fb.intake_send, "retry_held", lambda: None):
+        with mock.patch.object(fb, "supabase", None), mock.patch.object(fb.intake_send, "retry_held", lambda company=None: None):
             self.assertEqual(asyncio.run(fb.main(["--retry-held"])), 1)
 
 
@@ -1066,14 +1238,14 @@ class OverExclusionOfRealPosts(unittest.TestCase):
 
     def test_hiring_post_with_pay_phrase_is_a_job(self):
         # '8 triệu를 준다'는 보수 문구가 구인 글에도 흔하다 — 예전에는 not_job으로 영구 제외
-        self.assertTrue(fb.is_job_post(PAY_PHRASE_POST))
+        self.assertIsNone(fb.non_job_evidence(PAY_PHRASE_POST))
 
     def test_explicit_need_n_people_is_a_job(self):
-        self.assertTrue(fb.is_job_post(NEED_N_POST))
+        self.assertIsNone(fb.non_job_evidence(NEED_N_POST))
 
     def test_clear_evidence_is_still_excluded_with_the_evidence_recorded(self):
-        self.assertFalse(fb.is_job_post(SCAM_POST), "자금 세탁·기부 낱말 — 명백한 비구인")
-        self.assertFalse(fb.is_job_post(MULE_POST), "직무 근거 없이 보수만 내거는 글")
+        self.assertIsNotNone(fb.non_job_evidence(SCAM_POST), "자금 세탁·기부 낱말 — 명백한 비구인")
+        self.assertIsNotNone(fb.non_job_evidence(MULE_POST), "직무 근거 없이 보수만 내거는 글")
         code, reasons, job = fb.evaluate_post(OFFICE_POST, _FRESH, True, "Bắc Ninh", now=_NOW)
         self.assertEqual((code, job), ("office", None))
         self.assertIn("kế toán", reasons[0].lower(), "제외 근거(모집 직무 줄의 낱말)를 사유에 남긴다")

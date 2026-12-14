@@ -587,8 +587,6 @@ async def crawl_category(page, url: str) -> list[dict]:
             // on vieclam24h cards. lines[0] used to be trusted blindly as the title,
             // so when one of these came first the badge became the "title" and the
             // real title got bumped into the "company" slot instead.
-            // (job_quality.py's parse_listing_card_lines() mirrors this in pure Python
-            // for unit testing — keep both in sync if this changes.)
             const TITLE_BADGE_LINES = new Set(['Không cần CV', 'HOT', 'Tin ưu tiên'])
             const title = lines.find(l => !TITLE_BADGE_LINES.has(l)) || lines[0]
             // The length sanity check has to run on the resolved title, not lines[0] —
@@ -1068,10 +1066,9 @@ async def fetch_job_detail(page, url: str) -> dict:
             // 경우도 실측 확인됐다(표본 9: "Từ 08:30 đến 20:00"). 요일도
             // 숫자형("thứ 2")뿐 아니라 단어형(Thứ Hai/Ba/Tư/Năm/Sáu/Bảy,
             // Chủ nhật)이 훨씬 흔하다(표본 4/8/9 전부 단어형만 씀 — 예전
-            // 정규식은 숫자형만 지원해 전부 놓쳤다). job_quality.py의
-            // extract_work_hours_free_text()/extract_work_days_free_text()
-            // 순수 거울로 먼저 검증한 것과 동일한 패턴 — 두 쪽 다 갱신
-            // (한쪽만 고치면 실제 크롤 동작과 오프라인 테스트가 어긋난다).
+            // 정규식은 숫자형만 지원해 전부 놓쳤다). 근무시간은 job_quality.py의
+            // extract_work_hours_free_text() 순수 거울로 먼저 검증한 것과 동일한
+            // 패턴 — 두 쪽 다 갱신(한쪽만 고치면 실제 크롤 동작과 오프라인 테스트가 어긋난다).
             //
             // "Thứ Hai – Thứ Sáu: 08:00 – 17:00"처럼 요일(범위) 라벨이 시간
             // 앞에 붙은 경우 그 라벨까지 하나의 매치로 묶어 보존한다(따로

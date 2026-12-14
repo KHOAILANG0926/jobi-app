@@ -143,15 +143,17 @@ def resend(limit: int = RESEND_PER_RUN, *, post=None) -> dict:
 HELD_RETRY_PER_RUN = 5  # 받는 곳 보류함 다시 확인 요청 상한(실행 한 번) — Python 보류함 다시 확인(한 번에 5건)과 같은 선
 
 
-def retry_held(limit: int = HELD_RETRY_PER_RUN, *, post=None) -> tuple[list[str], str] | None:
+def retry_held(limit: int = HELD_RETRY_PER_RUN, *, company: str | None = None, post=None) -> tuple[list[str], str] | None:
     """받는 곳의 보류함 다시 확인(서버 retryHeld)을 부른다 — 묶음 {"retry_held": true}(글 없음), 답 200 {"retried": 처리 결과 또는 null}.
+    company(보류함 회사 이름, 정확히 일치 — 수동 실행의 HOLD_ONLY)가 있으면 묶음에 {"company": 그 글자}를 그대로 더해 받는 곳도 그 회사 줄만 본다.
     null(다시 확인할 때가 된 줄 없음)이 나오면 멈추고, 아니면 limit번까지. (처리 결과 목록, 멈춘 사유 — 정상 끝은 '')를 돌려준다.
     받기 전용 열쇠가 없으면 None(부르지 않음). 원문·번호는 오가지 않는다(답의 처리 결과 글자만)."""
     if not _key():
         return None
+    body: dict = {"retry_held": True, **({"company": company} if company else {})}
     done: list[str] = []
     for _ in range(limit):
-        status, got = (post or _post)({"retry_held": True})
+        status, got = (post or _post)(body)
         if status != 200:
             return done, (str(got.get("error") or f"http_{status}") if status else "unreachable")
         retried = got.get("retried")

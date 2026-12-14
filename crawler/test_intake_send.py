@@ -133,6 +133,13 @@ def run():
         assert asked == [{"retry_held": True}] * 3, asked
         asked.clear()
         assert s.retry_held(post=lambda b: (asked.append(b), (200, {"retried": "rejected"}))[1]) == (["rejected"] * 5, "") and len(asked) == 5, "상한 5번"
+        # 회사 한 줄만(수동 실행 HOLD_ONLY): 묶음에 {"company": 정확한 글자}를 그대로 더한다 — 받는 곳도 그 회사 줄만 본다
+        asked.clear()
+        assert s.retry_held(company="Công ty TNHH ABC", post=lambda b: (asked.append(b), (200, {"retried": None}))[1]) == ([], "")
+        assert asked == [{"retry_held": True, "company": "Công ty TNHH ABC"}], asked
+        asked.clear()
+        s.retry_held(company="", post=lambda b: (asked.append(b), (200, {"retried": None}))[1])
+        assert asked == [{"retry_held": True}], "회사가 비면 기존 묶음 그대로"
         assert s.retry_held(post=lambda b: (500, {"error": "boom"})) == ([], "boom") and s.retry_held(post=lambda b: (0, {})) == ([], "unreachable")
         os.environ.pop("INTAKE_RECEIVE_KEY")
         assert s.retry_held(post=lambda b: (_ for _ in ()).throw(AssertionError("열쇠 없으면 부르지 않는다"))) is None

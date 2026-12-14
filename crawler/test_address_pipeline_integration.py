@@ -970,6 +970,12 @@ class _FakeQuery:
     def like(self, *_a, **_k):
         return self
 
+    def order(self, *_a, **_k):
+        return self
+
+    def range(self, *_a, **_k):
+        return self
+
     def in_(self, *_a, **_k):
         return self
 

@@ -22,7 +22,7 @@ from crawl_facebook import (
     missing_required,
     parse_time_label,
     post_key,
-    is_job_post,
+    non_job_evidence,
     is_ambiguous_job,
     parse_post,
     extract_title,
@@ -46,7 +46,7 @@ def assert_false(value, label: str) -> None:
 
 def test_non_job_money_post() -> None:
     text = "Tôi nhiều tiền quá, muốn công đức thì sợ người ta bảo rửa tiền. 1 tháng tôi trả 100 triệu"
-    assert_false(is_job_post(text), "money/scam-like non-job should be skipped")
+    assert_true(non_job_evidence(text) is not None, "money/scam-like non-job should be skipped")
 
 
 def test_ambiguous_generic_post_skipped() -> None:
@@ -142,7 +142,7 @@ Mọi người biết ai đang cần người lau dọn thì giới thiệu giú
 
 def test_self_promotion_seeker_posts_rejected() -> None:
     # 실제 2026-09-28 DRY-RUN에서 통과했던 글: "cần người"로 구인 키워드엔 걸림
-    assert_true(is_job_post(SEEKER_POST_20260928), "fixture reproduces the keyword hit")
+    assert_true(non_job_evidence(SEEKER_POST_20260928) is None, "fixture reproduces the keyword hit")
     assert_true(is_self_promotion(SEEKER_POST_20260928), "cleaning self-promo is not a job ad")
     assert_true(is_self_promotion("Em đang cần tìm việc làm ca tối ạ, ai biết chỗ nào giới thiệu giúp em với"), "job seeker")
     assert_true(is_self_promotion("Mình nhận giúp việc theo giờ khu Kinh Bắc, ai cần liên hệ 0912345678"), "maid service offer")

@@ -165,4 +165,35 @@ for (const [over, reason] of [
   eq(calls.filter((c) => c === 'poster').length, 1, '같은 사진은 한 번만 읽음')
 }
 
+// 회사 이름이 글·첫 사진에 없고 뒤 사진에만 있음 → 사진을 차례로 읽어 이름이 나온 사진에서 멈춘다(최대 5장). AI에는 원문 + 읽은 사진 글자만 준다.
+{
+  const asked: string[] = [], read: string[] = []
+  const texts: Record<string, string> = { 'https://x.fbcdn.net/1.jpg': 'Tuyển gấp lương cao', 'https://x.fbcdn.net/2.jpg': '', 'https://x.fbcdn.net/3.jpg': 'CÔNG TY TNHH SAO VIỆT', 'https://x.fbcdn.net/4.jpg': 'CÔNG TY KHÁC' }
+  const e = new IntakeEngine(deps({
+    readCompany: (t) => { asked.push(t); return Promise.resolve({ name: t.includes('SAO VIỆT') ? 'CÔNG TY TNHH SAO VIỆT' : '' }) },
+    readPoster: (url) => { read.push(url); return Promise.resolve(texts[url] ?? null) },
+  }))
+  const job = fb({ source_text: 'Tuyển gấp', images: Object.keys(texts) })
+  const r = await e.decide(job)
+  if (r.kind !== 'register') throw new Error(`뒤 사진 회사 이름: ${r.kind}`)
+  eq(read, ['https://x.fbcdn.net/1.jpg', 'https://x.fbcdn.net/2.jpg', 'https://x.fbcdn.net/3.jpg'], '이름이 나온 사진에서 멈춤(4번째는 읽지 않음)')
+  eq(r.jobs[0]!.company, 'CÔNG TY TNHH SAO VIỆT', '뒤 사진의 회사 이름')
+  eq(asked[asked.length - 1], 'Tuyển gấp\nTuyển gấp lương cao\nCÔNG TY TNHH SAO VIỆT', 'AI에 준 글 = 원문 + 지금까지 읽은 사진 글자')
+  eq(r.jobs[0]!._poster_reads, { 'https://x.fbcdn.net/1.jpg': 'Tuyển gấp lương cao', 'https://x.fbcdn.net/2.jpg': '', 'https://x.fbcdn.net/3.jpg': 'CÔNG TY TNHH SAO VIỆT' }, '읽은 사진 글자를 사진별로 남김(저장 전 대조가 다시 읽지 않게)')
+  // 상한: 사진이 6장이어도 5장까지만, 어디에도 없으면 회사 이름 없음(수집 금지)
+  const many = Array.from({ length: 6 }, (_, i) => `https://x.fbcdn.net/m${i}.jpg`), seen: string[] = []
+  const none = await new IntakeEngine(deps({ readCompany: () => Promise.resolve({ name: '' }), readPoster: (url) => { seen.push(url); return Promise.resolve('Tuyển gấp') } }))
+    .decide(fb({ source_text: 'Tuyển gấp', images: many }))
+  eq([none.kind, (none as { reason?: string }).reason, seen.length], ['refused', 'no_company_text', 5], '최대 5장, 없으면 회사 이름 없음')
+  // 뒤 사진을 못 읽음(일시 오류) → 지금 확인 못 함(보류, 다음에 다시)
+  const later = await new IntakeEngine(deps({ readCompany: () => Promise.resolve({ name: '' }), readPoster: (url) => Promise.resolve(url.endsWith('1.jpg') ? '' : null) }))
+    .decide(fb({ source_text: 'Tuyển gấp', images: ['https://x.fbcdn.net/1.jpg', 'https://x.fbcdn.net/2.jpg'] }))
+  eq([later.kind, (later as { reason?: string }).reason], ['held', 'poster_read_failed'], '뒤 사진 못 읽음 → 보류')
+  // 우리 저장소 경로(보류할 때 옮긴 사진)도 읽는다, http 주소는 읽지 않는다
+  const paths: string[] = []
+  await new IntakeEngine(deps({ readCompany: () => Promise.resolve({ name: '' }), readPoster: (url) => { paths.push(url); return Promise.resolve('') } }))
+    .decide(fb({ source_text: 'Tuyển gấp', images: ['http://x/a.jpg', 'facebook/abc.jpg'] }))
+  eq(paths, ['facebook/abc.jpg'], '저장소 경로는 읽고 http 주소는 읽지 않음')
+}
+
 console.log('intakeEngine: 판정 흐름 시험 통과')

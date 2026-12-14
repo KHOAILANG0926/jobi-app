@@ -31,6 +31,8 @@ export const DEFERRED_REASONS = new Set(['google_quota', 'provider_quota', 'prec
 export const LOCATION_UNFOUND_REASONS = new Set(['approximate_only', 'not_found', 'outside_original_province', 'no_location_text'])
 const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
 const BRANCH_LIMIT = 5 // 위치 찾기 호출 수 보호값(규정 아님, 입구와 같음)
+/** 공고 하나에서 다루는 사진 수 상한 — 페이스북 사진 복사(api/_lib/intake-runtime.mjs storeFacebookImages)와 같은 값(그쪽이 이 값을 쓴다). */
+export const IMAGE_LIMIT = 5
 
 /** 판정 결과. register = 등록할 공고(지점이 여럿이면 지점마다 하나), held = 지금 확인 못 함(보류함 held), rejected = 위치 못 찾음(보류함 rejected),
  *  refused = 보관하지 않는 수집 금지(회사 이름 없음·수수료 소개소 등 — 원본 이력에만). */
@@ -51,7 +53,9 @@ const texts = (...xs: unknown[]) => xs.map(str).filter((x) => x.trim()).join('\n
 const workRows = (job: IntakeJob) => (Array.isArray(job.work_locations) ? job.work_locations : [])
   .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object' && str((w as Record<string, unknown>).raw_address).trim() !== '')
 const workAddresses = (job: IntakeJob) => workRows(job).map((w) => str(w.raw_address).trim())
-const posters = (job: IntakeJob) => (Array.isArray(job.images) ? job.images : []).filter((x): x is string => typeof x === 'string' && x.startsWith('https://')).slice(0, 1)
+// 읽을 사진: https 주소, 또는 우리 저장소 경로(보류할 때 우리 저장소로 옮긴 페이스북 사진 — 받을 주소는 부품(intakeDeps)이 만든다). 그 밖의 주소(http 등)는 읽지 않는다.
+const posters = (job: IntakeJob) => (Array.isArray(job.images) ? job.images : [])
+  .filter((x): x is string => typeof x === 'string' && x.trim() !== '' && (x.startsWith('https://') || !/^[a-z][a-z0-9+.-]*:/i.test(x))).slice(0, IMAGE_LIMIT)
 
 /** 회사 이름을 사이트 칸이 아니라 원문에서 읽는 공고(지금은 Facebook) — 입구 _company_read_from_text와 같다. */
 const companyFromText = (job: IntakeJob) => job._company_from_text === true || str(job.description).startsWith('[source:facebook] ')
@@ -94,6 +98,19 @@ export class IntakeEngine {
     return this.once(`poster\n${url}`, () => this.deps.readPoster(url))
   }
 
+  /** 읽은 사진 글자를 사진 값별로 공고에 적어 둔다(job._poster_reads) — 저장 전 완성(포스터 대조)이 같은 사진을 다시 읽지 않게. */
+  private remember(job: IntakeJob, url: string, text: string): void {
+    job._poster_reads = { ...((job._poster_reads as Record<string, string> | undefined) ?? {}), [url]: text }
+  }
+
+  /** 사진 하나를 읽는다. 못 읽으면(사진 받기·판독 오류) '지금 확인 못 함' — 다음에 다시. */
+  private async mustRead(job: IntakeJob, url: string): Promise<string> {
+    const text = await this.poster(url)
+    if (text == null) throw new Stop('poster_read_failed')
+    this.remember(job, url, text)
+    return text
+  }
+
   private async company(job: IntakeJob): Promise<void> {
     if (!companyFromText(job)) return
     const ask = async (text: string) => {
@@ -104,12 +121,13 @@ export class IntakeEngine {
     const body = str(job.source_text)
     let name = body.trim() ? await ask(body) : ''
     if (!name && !job._poster_text) {
-      const [url] = posters(job)
-      if (url) {
-        const poster = await this.poster(url)
-        if (poster == null) throw new Stop('poster_read_failed')
-        job._poster_text = poster
-        name = await ask(texts(body, poster))
+      // 글에 없으면 사진을 차례로 읽는다(최대 IMAGE_LIMIT장) — 회사 이름이 나온 사진에서 멈춘다. AI에는 원문 + 지금까지 읽은 사진 글자를 준다(답은 준 글자에 그대로 있어야 인정 — 판독기 규칙 그대로).
+      const read: string[] = []
+      for (const url of posters(job)) {
+        read.push(await this.mustRead(job, url))
+        job._poster_text = texts(...read)
+        name = await ask(texts(body, job._poster_text))
+        if (name) break
       }
     }
     if (!name) throw new Stop('no_company_text')
@@ -169,6 +187,7 @@ export class IntakeEngine {
     const [url] = posters(job)
     const text = url && !job._poster_text ? await this.poster(url) : null
     if (text) {
+      this.remember(job, url!, text)
       const before = (await this.deps.readAddress(precheckInput(job))) ?? {}
       job._poster_text = text
       const after = (await this.deps.readAddress(precheckInput(job))) ?? {}
@@ -190,9 +209,7 @@ export class IntakeEngine {
     if (verdict.reason === 'no_company_text') {
       const [url] = posters(job)
       if (url) {
-        const text = await this.poster(url)
-        if (text == null) throw new Stop('poster_read_failed')
-        job._poster_text = text
+        job._poster_text = await this.mustRead(job, url)
         await this.addresses(job)
         verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
       }

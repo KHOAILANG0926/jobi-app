@@ -79,8 +79,9 @@ export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields
 
 // ── 새 공고 한 줄 저장(+ 저장 전 준비·저장 뒤 공개 시도) ─────────────────────────────────────────
 export type Published = { published: boolean; reason?: string; [more: string]: unknown }
-/** beforeSave = 저장 직전 준비(사진 복사·칸 완성 — 실패해도 등록을 막지 않는 일). afterSave = 저장 뒤 검사·공개 시도(#1503 5-1) — 결과는 등록 결과를 뒤집지 않는다. */
-export type SaveHooks = { beforeSave?: (job: IntakeJob) => Promise<void>; afterSave?: (job: IntakeJob, id: number) => Promise<Published> }
+/** beforeSave = 저장 직전 준비(사진 복사·칸 완성 — 실패해도 등록을 막지 않는 일). afterSave = 저장 뒤 검사·공개 시도(#1503 5-1) — 결과는 등록 결과를 뒤집지 않는다.
+ *  beforeHold = 다시 확인할 보류 줄(held·review·unfound)에 넣기 직전 준비(페이스북 사진 복사 — 만료되는 주소라 다시 확인 때 사진이 없어지지 않게). 실패해도 보류를 막지 않는다. */
+export type SaveHooks = { beforeSave?: (job: IntakeJob) => Promise<void>; afterSave?: (job: IntakeJob, id: number) => Promise<Published>; beforeHold?: (job: IntakeJob) => Promise<void> }
 
 /** 등록 입구로 새 공고를 저장하고, 공개 시도 결과를 job._published에 남긴다(밑줄 칸이라 입구·보류함에 가지 않는다).
  *  공개 시도가 실패하거나 오류여도 공고는 비공개로 저장돼 있고 기존 처리(등록 뒤 검사)가 이어받는다. */
@@ -480,6 +481,8 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   // 결과 줄에도 읽은·받은 시각을 같이 적는다(지점 공고는 원문 줄과 다른 줄이라, 결과 줄 하나로 읽음→공개 시간을 셀 수 있게 — 4-5b 집계). 다시 확인에는 받은 시각이 없다.
   const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, { stage: 'save', route, ...tags, ...event }).then(() => undefined, () => undefined)
   const hold = async (of: IntakeJob, reason: string, status: 'held' | 'review' | 'unfound' | 'rejected', record?: Record<string, unknown>): Promise<Received> => {
+    // 다시 확인하는 줄만 사진을 옮긴다(제외 줄은 다시 확인하지 않는다). 옮기기 실패는 보류를 막지 않는다.
+    if (status !== 'rejected' && opt.beforeHold) await opt.beforeHold(of).catch(() => undefined)
     await keep(db, of, reason, status, record)
     await note(of, { outcome: status, reason: reason.slice(0, 300) })
     return { status, reason }
@@ -570,20 +573,33 @@ const TECH_FAILURE_REASONS = new Set(['provider_failed', 'precheck_unavailable',
 // 받는 곳이 정하지 않는다. 조회에서 미리 거른다(처리 못 할 판단 보류 줄이 맨 앞을 차지해 뒤의 보류 줄이 차례를 못 받는 일이 없게).
 const RETRY_OPEN_STATUSES = ['held', 'unfound']
 const DUE_PAGE = 20, DUE_PAGES = 5
+// 방금 등록한 새 공고로 보는 시간 — 공개 함수(job_intake_publish)의 '방금 등록한 수집 공고' 판정과 같은 10분
+const NEW_INTAKE_MS = 10 * 60000
+
+/** 입구(ingest_job)가 돌려준 번호의 줄이 방금 새로 등록한 공고가 아니라 이미 있던 공고인가 — 공개 함수(job_intake_publish)가 not_new_intake로 답하는 조건 중
+ *  조회 칸으로 볼 수 있는 것(수집 공고가 아님·관리자 숨김·공개 중·10분보다 오래됨). 줄을 못 읽었거나 모르면 false(이미 있던 공고로 단정하지 않음). */
+export function existingIntakeRow(row: Record<string, unknown> | null): boolean {
+  if (!row) return false
+  const created = Date.parse(str(row.created_at))
+  return row.origin !== 'crawler' || row.admin_hidden === true || row.active === true || (Number.isFinite(created) && Date.now() - created > NEW_INTAKE_MS)
+}
 /** 보류 줄의 수집원 이름: 받는 곳이 보관한 줄은 source 칸, 옛 입구가 보관한 줄은 본문 머리표("[source:이름] "). */
 export const heldSource = (payload: Record<string, unknown>) => str(payload.source).trim() || (/^\[source:([^\]\s]+)\]/.exec(str(payload.description))?.[1] ?? '')
 
 export type Retried = { name: string; status: string; reason: string }
 
 /** 다시 볼 때가 된 보류 줄 하나를 같은 받기 경로(receiveJob)로 다시 확인하고 그 줄의 상태를 고친다. 대상이 없으면 null.
- *  새 보류 줄을 만들지 않는다 — 판정이 다시 보류·제외면 같은 줄에 사유·횟수·이력을 잇는다. 등록되면 registered(공개는 기존 공개 판정대로). */
+ *  새 보류 줄을 만들지 않는다 — 판정이 다시 보류·제외면 같은 줄에 사유·횟수·이력을 잇는다. 등록되면 registered(공개는 기존 공개 판정대로).
+ *  company = 회사 이름을 지정한 다시 확인(수집기 HOLD_ONLY): 보류 줄의 회사 칸(앞뒤 공백 제외)이 글자 그대로 같은 줄만 본다. 없으면 모든 줄. */
 export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
-  opt: { accepts?: (source: string) => boolean } & SaveHooks = {}): Promise<Retried | null> {
+  opt: { accepts?: (source: string) => boolean; company?: string } & SaveHooks = {}): Promise<Retried | null> {
   const accepts = opt.accepts ?? ((source: string) => usesIntake(source))
+  const company = opt.company == null ? null : str(opt.company).trim()
   const at = now()
   const usable = (r: ArtifactRow) => {
     const source = heldSource(r.payload)
     return !!source && accepts(source) && (r.meta.status !== 'review' || r.meta.reason === NO_CONTACT_REASON)
+      && (company == null || str(r.payload.company).trim() === company)
   }
   // 받지 않는 수집원 줄이 앞을 차지해도 뒤의 줄이 차례를 받게 몇 쪽까지 넘겨 본다(상한 DUE_PAGES쪽 — 요청 하나가 끝없이 읽지 않게)
   let row: (ArtifactRow & { name: string }) | undefined
@@ -605,22 +621,27 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
   const heldAt = Date.parse(str(meta.held_at))
   const old = Number.isFinite(heldAt) && Date.now() - heldAt >= (before.status === 'unfound' ? UNFOUND_MAX_DAYS : HOLD_MAX_DAYS) * 86400000
   const job = { ...row.payload, source: heldSource(row.payload) } as IntakeJob
+  let newPayload: Record<string, unknown> | null = null
   if (old) meta.status = 'expired'
   else {
     // '못 찾음'을 다시 확인할 때는 지도에 새로 묻는다. 도중에 한도에 막혀 held가 돼도 새로 물어야 함은 남긴다.
     const refresh = before.status === 'unfound' || meta.refresh === true
     delete meta.refresh
-    let kept: { reason: string; status: string; record?: Record<string, unknown> } | null = null
-    const keep: typeof holdJob = async (_db, _job, reason, status = 'held', record) => { kept = { reason, status, record } }
+    let kept: { reason: string; status: string; record?: Record<string, unknown>; job: IntakeJob } | null = null
+    const keep: typeof holdJob = async (_db, of, reason, status = 'held', record) => { kept = { reason, status, record, job: of } }
     // 종결 줄 복구(대표가 회사 이름으로 지정한 한 줄 — 수집기 retry_held only가 recovering을 표시한다): 재평가하되 등록돼도 자동 공개하지 않는다.
     // 비활성으로 등록하고 공개 시도를 하지 않으며, 등록 뒤 관리자 숨김으로 둔다. 숨김이 실패하면 등록된 번호를 줄에 남겨 다음 확인 때 숨김만 다시 한다.
     const recovering = meta.recovering === true
     const pending = (Array.isArray(meta.hide_pending) ? meta.hide_pending : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0)
+    // 복구 등록은 공개 시도 대신 입구가 돌려준 번호가 새 공고인지만 본다 — 이미 있던 공고 번호면(입구의 같은 공고 판정) 받은 글 처리(not_new_intake)와 같이
+    // 기존 공고로 남기고 숨기지 않는다(이미 있던 공고를 숨기지 않게). 줄을 못 읽으면 예전대로 새 공고로 보고 숨긴다.
+    const recoverCheck = async (_job: IntakeJob, id: number): Promise<Published> =>
+      ({ published: false, reason: existingIntakeRow(await db.existingRow(id)) ? 'not_new_intake' : 'recovering' })
     let got: Received
     try {
       got = pending.length ? { status: 'registered', job_ids: pending, held_branches: 0 }
         : await receiveJob(db, engine, { ...job, ...(refresh ? { _recheck: true } : {}), ...(recovering ? { active: false } : {}) },
-          { ...opt, ...(recovering ? { afterSave: undefined } : {}), route: 'intake-retry', keep, link: { hold_name: row.name },
+          { ...opt, ...(recovering ? { afterSave: recoverCheck } : {}), route: 'intake-retry', keep, link: { hold_name: row.name },
             ...(str(meta.read_at) ? { times: { read_at: str(meta.read_at) } } : {}) })  // 수집기가 받는 곳에 닿지 못해 보관한 글: 원문을 읽은 시각 그대로
       if (recovering && got.status === 'registered') {
         meta.hide_pending = got.job_ids
@@ -632,7 +653,11 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
     } catch (e) {
       got = { status: 'error', reason: message(e).slice(0, 200) }
     }
-    const held = kept as { reason: string; status: string; record?: Record<string, unknown> } | null
+    const held = kept as { reason: string; status: string; record?: Record<string, unknown>; job: IntakeJob } | null
+    // 다시 보류하면서 페이스북 사진을 우리 저장소로 옮겼으면(beforeHold) 보류 줄 원문의 사진 칸도 바꾼다 — 다음 다시 확인이 만료된 주소로 돌지 않게(다른 칸은 그대로)
+    if (held && JSON.stringify(held.job.images ?? null) !== JSON.stringify(row.payload.images ?? null)) {
+      newPayload = { ...row.payload, images: held.job.images, ...(held.job.image_url ? { image_url: held.job.image_url } : {}) }
+    }
     if (got.status === 'registered' || got.status === 'existing' || got.status === 'refreshed') {
       Object.assign(meta, { status: 'registered', job_id: got.status === 'registered' ? got.job_ids[0] : got.job_id })
     } else if (got.status === 'held') {
@@ -664,7 +689,7 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
     history.push({ at: meta.retried_at, status: before.status, reason: before.reason })
     meta.history = history.slice(-HOLD_HISTORY_LIMIT)
   }
-  await db.artifactSetMeta(HOLD_KIND, row.name, meta)
+  await db.artifactSetMeta(HOLD_KIND, row.name, meta, ...(newPayload ? [newPayload] : []))
   return { name: row.name, status: str(meta.status), reason: str(meta.reason) }
 }
 

@@ -331,6 +331,48 @@ function fakeDb(rows: ExistingRow[] = []) {
       eq([again!.status, m.job_id, m.hidden_registered, m.recovering, m.hide_pending, db.hidden, sent.length, tried], ['registered', 88, true, undefined, undefined, [88], 1, 0],
         '다음 확인: 다시 등록하지 않고 숨김만 → 등록(숨김)')
     }
+    // 종결 줄 복구에서 입구가 이미 있던 공고 번호를 돌려줌(공개 중·오래된 줄) → 받은 글 처리(not_new_intake)와 같이 기존 공고로 남기고 숨기지 않는다
+    {
+      const live = { id: 4321, title: 'x', company: 'y', location: 'z', source_url: 'https://other.invalid/1', origin: 'crawler', active: true, admin_hidden: false, created_at: past(30) } as ExistingRow
+      const db = fakeDb([live]); db.ingest = async () => 4321
+      const j = post({ source_url: 'https://muaban.net/r-id11.html' })
+      await holdJob(db, j, 'company_unconfirmed', 'unfound')
+      const name = await holdName(j)
+      Object.assign(metaOf(db, name), { next_at: '1970-01-01T00:00:00+00:00', recovering: true, recoveries: 1 })
+      const got = await retryHeld(db, engine(), yes)
+      eq([got!.status, metaOf(db, name).job_id, db.hidden, metaOf(db, name).hidden_registered ?? null], ['registered', 4321, [], null], '이미 있던 공고는 숨기지 않고 기존 공고로')
+      eq((db.store.get(`${SOURCE_KIND}/${name}`)!.meta.history as Job[]).some((v) => v.outcome === 'existing' && v.job_id === 4321), true, '원본 이력에 기존 공고로')
+      // 방금 새로 등록된 줄(10분 안·비공개·수집 공고)은 예전대로 숨긴다
+      const fresh = { ...live, id: 4400, active: false, created_at: new Date().toISOString() } as ExistingRow
+      const db2 = fakeDb([fresh]); db2.ingest = async () => 4400
+      await holdJob(db2, j, 'company_unconfirmed', 'unfound')
+      Object.assign(metaOf(db2, name), { next_at: '1970-01-01T00:00:00+00:00', recovering: true, recoveries: 1 })
+      await retryHeld(db2, engine(), yes)
+      eq([db2.hidden, metaOf(db2, name).hidden_registered], [[4400], true], '새로 등록된 복구 공고는 숨김')
+    }
+    // 회사 이름을 지정한 다시 확인(수집기 HOLD_ONLY): 회사 칸(앞뒤 공백 제외)이 글자 그대로 같은 줄만 — 다른 줄은 차례가 먼저여도 건드리지 않는다
+    {
+      const db = fakeDb(); db.ingest = async () => 95
+      const a = post({ source_url: 'https://muaban.net/c-id1.html', company: 'Công ty A' }), b = post({ source_url: 'https://muaban.net/c-id2.html', company: ' Công ty B ' })
+      await holdJob(db, a, 'google_quota'); await holdJob(db, b, 'google_quota')
+      metaOf(db, await holdName(a)).next_at = past(0.02); metaOf(db, await holdName(b)).next_at = past(0.01)
+      eq(await retryHeld(db, engine(), { ...yes, company: 'Công ty' }), null, '글자가 같지 않으면(일부만 같음) 대상 아님')
+      const got = await retryHeld(db, engine(), { ...yes, company: 'Công ty B' })
+      eq([got?.name, metaOf(db, await holdName(a)).status], [await holdName(b), 'held'], '지정한 회사 줄만 다시 확인, 앞 차례의 다른 줄은 그대로')
+      eq((await retryHeld(db, engine(), yes))?.name, await holdName(a), '지정이 없으면 예전과 같이 차례대로')
+    }
+    // 다시 확인에서 또 보류 → 페이스북 사진을 우리 저장소로 옮겼으면 보류 줄 원문의 사진 칸도 바꾼다(다른 칸은 그대로)
+    {
+      const db = fakeDb()
+      const j = post({ source_url: 'https://muaban.net/p-id1.html', images: ['https://x.fbcdn.net/a.jpg'] })
+      await holdJob(db, j, 'google_quota')
+      const name = await holdName(j)
+      metaOf(db, name).next_at = past(0.01)
+      const beforeHold = async (of: Job) => { of.images = ['facebook/a.jpg']; of.image_url = 'https://p/storage/v1/object/public/job-images/facebook/a.jpg' }
+      const got = await retryHeld(db, engine({ precheck: async () => ({ findable: false, reason: 'google_quota' }) }), { ...yes, beforeHold })
+      const row = db.store.get(`${HOLD_KIND}/${name}`)!
+      eq([got!.status, row.payload.images, row.payload.title, row.payload.source_url], ['held', ['facebook/a.jpg'], j.title, j.source_url], '보류 줄 사진 칸만 우리 저장소 경로로')
+    }
     // 연락처 없는 판단 보류 줄: 다시 확인해도 위치 확인·등록으로 넘기지 않고 하루 뒤로
     {
       const db = fakeDb(); let asked = 0

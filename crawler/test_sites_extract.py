@@ -224,6 +224,27 @@ finally:
         _os.environ["INTAKE_RECEIVE_KEY"] = _key
 print("sites_extract: 받는 곳 넘기기(한국 제외·한쪽만) 시험 통과")
 
+# 정기 운영 모드 첫머리(새 글 0건이어도): 못 보낸 글 다시 보내기 + 받는 곳 보류함 다시 확인 — 받기 전용 열쇠가 있을 때만
+_calls, _orig_resend, _orig_retry = [], _s.resend, _s.retry_held
+_s.resend = lambda *a, **k: (_calls.append("resend"), {"sent": 0, "refused": 0, "left": 0})[1]
+_s.retry_held = lambda *a, **k: (_calls.append("retry_held"), ([], ""))[1]
+_key = _os.environ.pop("INTAKE_RECEIVE_KEY", None)
+try:
+    x.recover_undelivered()
+    assert _calls == [], "열쇠가 없으면 부르지 않는다"
+    _os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
+    x.recover_undelivered()
+    assert _calls == ["resend", "retry_held"], _calls
+    import inspect as _inspect
+    _src = _inspect.getsource(x.main)
+    assert _src.index("recover_undelivered()") < _src.index("for num in order"), "새 글을 읽기 전에(새 글 0건이어도) 부른다"
+finally:
+    _s.resend, _s.retry_held = _orig_resend, _orig_retry
+    _os.environ.pop("INTAKE_RECEIVE_KEY", None)
+    if _key is not None:
+        _os.environ["INTAKE_RECEIVE_KEY"] = _key
+print("sites_extract: 정기 운영 첫머리 다시 보내기·보류함 다시 확인 시험 통과")
+
 # 원문을 실제로 읽은 공고만 이미 본 기록(seen_state, 14일)에 — 차단·HTTP 오류·열기 전에 멈춘 공고는 다음 실행에서 다시
 import json as _json, sys as _sys, tempfile as _tempfile
 from pathlib import Path as _Path

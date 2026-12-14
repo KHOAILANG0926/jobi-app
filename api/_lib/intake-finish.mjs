@@ -23,6 +23,11 @@ export const OCR_COMPARE_VERSION = 'source-aware-v3'
 // 검사 기록의 판 이름. 검사표 실행기의 판(inspect-v1:…)과 달라서, 그 실행기가 다음 실행에 같은 공고를 한 번 다시 검사해 자기 판으로 기록한다(화면 대조 포함 — 공개는 유지).
 export const INSPECT_VERSION = 'intake-v1'
 
+/** 영구로 없어진 사진(만료·삭제 — 우리 저장소가 아닌 주소의 403·404·410, scripts/ocr/ocr-check-write.mjs imageFetchPermanent)을 읽은 결과.
+ *  못 읽음(null — 일시 오류, 다음에 다시)과 다르다: 등록 뒤 대조(ocr-check.mjs)처럼 그 사진만 건너뛰고 대조 기록에 장수(unavailable_images)를 남긴다. */
+export const IMAGE_GONE = Object.freeze({ gone: true })
+export const isGoneImage = (v) => v != null && typeof v === 'object' && v.gone === true
+
 /** 저장 전 완성: 지점 공고 하나(branch)의 급여·근무시간·상세요강·복리후생 칸을 채우고, 저장 뒤 쓸 기록(branch._finish)을 만든다.
  *  하나라도 지금 못 하면(AI·사진 읽기 실패) 칸을 바꾸지 않고 사유만 남긴다(branch._finish_failed) — 등록은 그대로 하고 공개만 기존 처리에 넘긴다.
  *  parts: readImage(url) → 글자 | null(못 읽음) · readPayTime(원문, 포스터 글자) · classify(지시문) · lineKinds() → {줄 키: {section, by}} · saveLineKinds([{line_key, section, example}]) */
@@ -33,10 +38,11 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   const source = str(branch.source_text)
   if (blank(source)) return stop('no_source_text')
 
-  // ① 포스터 글자(사진마다) — 하나라도 못 읽으면 대조를 할 수 없다
-  const texts = await Promise.all(imageUrls.map((url) => parts.readImage(url)))
-  if (texts.some((t) => t == null)) return stop('poster_read_failed')
-  const poster = texts.map(str).join('\n')
+  // ① 포스터 글자(사진마다) — 하나라도 못 읽으면(일시 오류) 대조를 할 수 없다. 영구로 없어진 사진은 건너뛴다(등록 뒤 대조와 같음 — 공개를 막지 않음).
+  const reads = await Promise.all(imageUrls.map((url) => parts.readImage(url)))
+  if (reads.some((t) => t == null)) return stop('poster_read_failed')
+  const gone = reads.filter(isGoneImage).length
+  const poster = reads.filter((t) => !isGoneImage(t)).map(str).join('\n')
 
   // ② 급여·근무시간: AI가 원문 전체를 읽는다(원문 먼저, 원문에 없는 칸만 포스터 글자 — read-pay-time-ai). 수집 공고 쓰기 정책은 salary-fill 'refresh'와 같다.
   let pay
@@ -83,7 +89,7 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   Object.assign(branch, next)
   branch._finish = {
     original_description: next.description !== current ? current : null,
-    ocr: compared ? { text: poster, check: { status: compared.status, reader: OCR_READER, compare_version: OCR_COMPARE_VERSION, checked_at: now(), mismatches: compared.mismatches } } : null,
+    ocr: compared ? { text: poster, check: { status: compared.status, reader: OCR_READER, compare_version: OCR_COMPARE_VERSION, checked_at: now(), ...(gone ? { unavailable_images: gone } : {}), mismatches: compared.mismatches } } : null,
     detail_fill: { mode: 'rebuild', by: 'intake', checked_at: now(), unclassified: built.unclassified.map((u) => u.line), still_missing: [],
       dropped: built.dropped.map(({ line, reason }) => ({ line, reason })), annotations: built.annotations },
     benefits_ai: { by: 'intake', found: guarded.benefits, applied: flags, checked_at: now() },
