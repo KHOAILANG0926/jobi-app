@@ -110,10 +110,10 @@ export const DETAIL_PALETTE: Record<string, { bg: string; hi: string; point: str
   khac: { bg: '#F1F3F6', hi: '#C4CCD8', point: '#475569' },
 }
 /** 사진은 카드와 같은 결정(cardPhoto.managedPhoto 한 곳): 저장된 사진 분류(photoClass)·대표 직무 코드·고정 배정 번호만 본다 — 글에서 가게·공장 종류를 다시 읽지 않는다(대표 2026-12-14). */
-export function detailLook(category: string | null | undefined, seed: number, style?: string | null, roleCode?: string | null, assignedId?: string | null, photoClass?: unknown): { photo: string; bar: string; head: string; point: string; style: DetailStyle } {
+export function detailLook(category: string | null | undefined, seed: number, style?: string | null, roleCode?: string | null, assignedId?: string | null, photoClass?: unknown, brandId?: number): { photo: string; bar: string; head: string; point: string; style: DetailStyle } {
   const c = DETAIL_PALETTE[String(category ?? '')] ?? DETAIL_PALETTE.khac
   const pick = DETAIL_STYLES.find((x) => x === style) ?? 'box'
   // 카드와 같은 사진 결정(cardPhoto.managedPhoto 한 곳) — 맞는 사진이 없으면 중립 이미지.
-  const managed = managedPhoto(category, roleCode, seed, photoClass, assignedId)
+  const managed = managedPhoto(category, roleCode, seed, photoClass, assignedId, brandId)
   return { photo: managed, bar: c.hi, head: c.bg, point: c.point, style: pick }
 }

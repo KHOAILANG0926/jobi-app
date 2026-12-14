@@ -59,7 +59,7 @@ eq(stored.photoClass, cls(null), 'rowToJob maps photo_class')
 eq(stored.representativeImageId, 'dich_vu-salon-002', 'rowToJob maps representative_image_id')
 eq(jobPhotoUrl(stored), '/images/template/04b-dich-vu.jpg', 'stored assignment wins over the computed pick')
 eq(rowToJob({ id: 9002, title: 't', company: 'c', category: 'dich_vu', occupation_code: '540', description: 'd' }).representativeImageId, undefined, 'null column = not assigned')
-// 고정 배정기도 같은 입력(jobPhotoInputs)을 쓰므로 5994 유형은 이제 배정 후보가 있다(이미 배정된 공고는 assignedId가 그대로 이긴다).
+// 고정 배정기도 같은 입력(jobPhotoProfile)을 쓰므로 5994 유형은 이제 배정 후보가 있다(이미 배정된 공고는 assignedId가 그대로 이긴다).
 eq(resolveImage(jobPhotoProfile(mediamart), { usage: new Map() })?.id, 'delivery_appliances_001', 'assigner finds the appliance delivery picture')
 // 일반 사례: 직무 중심 — 복수 직무 매장 공고라도 대표 직무·환경에 맞는 사진이 목록에 없으면 기존처럼 근무환경 업종(매장).
 eq(photoCategory({ category: 'lai_xe_giao_hang', company: 'Siêu thị điện máy X', title: 'Tuyển nhân viên', description: 'bán hàng, lái xe', occupationCode: '8322', roleCodes: ['8322', '5223'], primaryRoleCode: '8322', photoClass: cls('ban_hang_dien_may') }), 'quan_ly_ban_hang', 'no photo for the primary role → environment group')

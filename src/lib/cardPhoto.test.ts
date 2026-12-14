@@ -46,3 +46,20 @@ for (const banned of ['photoEnvironment', 'factoryPhotos', 'FACTORY_PHOTOS', 'NU
   if (src.includes(banned)) throw new Error(`cardPhoto.ts에 낱말 판정(${banned})이 다시 생김 — 사진 분류는 AI가 저장한 photo_class만 쓴다(대표 2026-12-14)`)
 }
 console.log('cardPhoto ok')
+
+// 같은 공고는 고정 배정 전에도 카드와 상세가 같은 후보를 고른다.
+{
+  const { jobPhotoUrl, resolveImage } = await import('./cardPhoto.ts')
+  const { detailLook } = await import('./albamonTemplate.ts')
+  const { assembleBrands } = await import('./brandRows.ts')
+  const job = { id: 'sb-23', company: 'Test Alias', title: 'Phục vụ', category: 'am_thuc_do_uong', occupationCode: '5131', photoClass: cls('nha_hang_pho') }
+  eq(jobPhotoUrl(job), detailLook(job.category, 23, null, job.occupationCode, null, job.photoClass).photo, 'same job, same photo')
+  const brands = assembleBrands([{ id: 7, name: 'Test', domain: 'example.org', category: 'restaurant' }], [{ brand_id: 7, alias: job.company }])
+  const profile = jobPhotoProfile(job, brands)
+  eq(profile.brandId, 7, 'shared alias lookup')
+  const images = ['generic', 'dedicated'].map(id => ({ id, file: id, kind: 'ai' as const, group: job.category, roles: ['5131'], env: 'nha_hang_pho' as const, ...(id === 'generic' ? {} : { brand_id: 7 }) }))
+  eq(resolveImage(profile, { images })?.id, 'dedicated', 'brand preferred over matching generic')
+  eq(resolveImage({ ...profile, brandId: 8 }, { images, assignedId: 'dedicated' })?.id, 'generic', 'wrong brand cannot leak')
+  eq(resolveImage({ ...profile, roleCode: '5120' }, { images }), null, 'brand never overrides role')
+  eq(resolveImage({ ...profile, classified: false }, { images }), null, 'no new assignment without class')
+}

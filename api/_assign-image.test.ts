@@ -83,3 +83,18 @@ eq(exLog.some((l) => l.includes('제외 지정 1건') && l.includes('#42')), tru
 await assignRepresentativeImages(exClient, { manifest, log: quiet, exclude: [42] })
 eq(exRows.map((r) => r.representative_image_id), ['g-guard-001', null, 'g-guard-002'], 'excluded job keeps an empty image id, others are assigned as usual')
 console.log('assign-image: sequential, fixed, add-safe, dry-run and exclude assignment checks passed')
+
+// 전용 사진 등록 시에만 활성 브랜드와 별칭을 한 번 읽는다.
+{
+  const rows = [{ ...guard(77), company: 'Demo Alias' }, guard(78)]
+  const db = fakeClient(rows)
+  const original = db.query
+  const query = async (sql: string, args: unknown[]) => {
+    if (sql.includes('public.job_brands')) return { rows: [{ id: 9, name: 'Demo', category: 'retail', domain: 'example.org' }] }
+    if (sql.includes('public.job_brand_aliases')) return { rows: [{ brand_id: 9, alias: 'Demo Alias' }] }
+    return original(sql, args)
+  }
+  const images = [...manifest.images, { ...manifest.images[0], id: 'exclusive', brand_id: 9 }]
+  await assignRepresentativeImages({ query }, { manifest: { images }, log: quiet })
+  eq(db.updates, [[77, 'exclusive'], [78, 'g-guard-001']], 'matching brand only, existing fixed writer')
+}

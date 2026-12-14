@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Bookmark, BookmarkCheck, ChevronLeft, MapPin, MessageCircle, Mail, Phone, Share2, Bus, BedDouble, Utensils, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing } from 'lucide-react'
 import { useBrandsOptional } from '../../context/BrandsContext'
 import { useJobs } from '../../context/JobsContext'
-import { jobPhotoUrl } from '../../lib/cardPhoto'
 import { AiPhotoBadge } from '../../lib/AiPhotoBadge'
 import { jobImagePublicUrl, jobRepresentativeImageUrl } from '../../lib/companyLogo'
 import { DIRECTIONS_LABEL, planJobDirections } from '../../lib/directionsPlan'
@@ -70,7 +69,7 @@ export default function DetailScreen() {
     )
   }
 
-  const logo = [jobRepresentativeImageUrl(job, brands), jobPhotoUrl(job)].find(Boolean)
+  const logo = jobRepresentativeImageUrl(job, brands)
   const contact = contactOf(job)
   const applyEmail = recruitingEmailOf(job.description)
   const action = appApplyButton(job)
