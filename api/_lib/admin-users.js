@@ -1,12 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
+import { bearerToken, isAdmin, tokenUser } from './keyring.js'
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://edhuesdnuxlbcfephutq.supabase.co'
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 
-function bearerToken(req) {
-  const value = req.headers?.authorization || req.headers?.Authorization || ''
-  return value.startsWith('Bearer ') ? value.slice(7).trim() : ''
-}
 
 function runtimeDependencies(token) {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -23,9 +20,7 @@ function runtimeDependencies(token) {
 
   return {
     async verifyCaller(accessToken) {
-      const { data, error } = await adminClient.auth.getUser(accessToken)
-      if (error || !data.user) throw new Error('Invalid access token')
-      return data.user
+      return tokenUser(adminClient, accessToken)
     },
     async banUser(userId, suspended) {
       const attributes = suspended ? { ban_duration: '876000h' } : { ban_duration: 'none' }
@@ -141,7 +136,7 @@ export function createAdminUsersHandler(injectedDependencies) {
     try {
       deps = injectedDependencies || runtimeDependencies(token)
       const caller = await deps.verifyCaller(token)
-      if (caller?.app_metadata?.role !== 'admin') {
+      if (!isAdmin(caller)) {
         return res.status(403).json({ error: 'Admin access required' })
       }
 

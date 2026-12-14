@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { bearerToken, isAdmin } from './keyring.js'
 // 서버 함수는 src의 .ts를 직접 못 읽는다(2026-10-20 FUNCTION_INVOCATION_FAILED 사고) → 묶음 빌드(dist/api-lib)에서 불러온다.
 const loadRuntime = () => import('../../dist/api-lib/auto-location-runtime.js')
 
@@ -60,16 +61,16 @@ export function createAdminLocationReviewHandler(deps) {
   return async function handler(req,res) {
     res.setHeader('Cache-Control','no-store')
     if (!['GET','POST'].includes(req.method)) return res.status(405).json({error:'Method not allowed'})
-    const auth=String(req.headers?.authorization||'')
-    if (!auth.startsWith('Bearer ')) return res.status(401).json({error:'Admin login required'})
+    const token=bearerToken(req)
+    if (!token) return res.status(401).json({error:'Admin login required'})
     const service=deps?.service || (process.env.SUPABASE_SERVICE_ROLE_KEY
       ? createClient(SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}})
       : null)
     if(!service)return res.status(503).json({error:'Server not configured'})
     try {
-      const {data,error}=await service.auth.getUser(auth.slice(7))
+      const {data,error}=await service.auth.getUser(token)
       if(error || !data.user) return res.status(401).json({error:'Invalid session'})
-      if(data.user.app_metadata?.role !== 'admin')return res.status(403).json({error:'Admin required'})
+      if(!isAdmin(data.user))return res.status(403).json({error:'Admin required'})
       if(req.method==='GET') {
         const [{data:jobs,error:je},{data:works,error:we},{data:approved,error:ae}]=await Promise.all([
           service.from('local_jobs').select('id,title,company,location,created_at,active,admin_hidden').order('created_at',{ascending:true}).limit(2000),
