@@ -82,7 +82,9 @@ NO_CONTACT_REASON = "no_contact"  # marketplace_parse.HOLD_NO_CONTACT와 같은 
 # (Lee 2026-12-05). crawl_topcv는 같은 함수를 그대로 불러 쓴다(동작 같음). 조회는 실행 안에서 수집원마다 한 번만(_LOOKUP 캐시) — 공고마다 DB를 다시 묻지 않는다.
 
 SITE_ORIGINS = {"vieclam24h": "https://vieclam24h.vn/", "vietnamworks": "https://www.vietnamworks.com/"}
-_LOOKUP_COLUMNS = "id,title,company,salary,application_deadline,description,location,source_url,active,origin,admin_hidden,occupation_code"
+# 다시 수집 보완(job_quality.compute_job_updates)이 비교하는 칸(UPDATE_TRACKED_FIELDS)은 모두 읽는다 — 안 읽은 칸을 빈 칸으로 보지 않게(받는 곳 LOOKUP_COLUMNS와 같은 칸).
+_LOOKUP_COLUMNS = ("id,title,company,salary,application_deadline,description,location,source_url,active,origin,admin_hidden,occupation_code,"
+                   "preference,education,work_period,num_hires,hours,work_days,recruitment_regions")
 _LOOKUP: dict[tuple, tuple[dict, dict]] = {}  # 속성을 붙일 수 없는 연결용 예비 저장(보통은 연결 객체에 붙인다)
 
 

@@ -89,6 +89,11 @@ export class IntakeEngine {
     return this.memo.get(key) as Promise<T>
   }
 
+  /** 포스터 글자 — 같은 사진은 실행 하나에서 한 번만 읽는다(회사 이름·주소·다시 판독, 기존 공고 보완의 사본들이 같은 사진을 다시 읽지 않게). */
+  private poster(url: string): Promise<string | null> {
+    return this.once(`poster\n${url}`, () => this.deps.readPoster(url))
+  }
+
   private async company(job: IntakeJob): Promise<void> {
     if (!companyFromText(job)) return
     const ask = async (text: string) => {
@@ -101,7 +106,7 @@ export class IntakeEngine {
     if (!name && !job._poster_text) {
       const [url] = posters(job)
       if (url) {
-        const poster = await this.deps.readPoster(url)
+        const poster = await this.poster(url)
         if (poster == null) throw new Stop('poster_read_failed')
         job._poster_text = poster
         name = await ask(texts(body, poster))
@@ -162,7 +167,7 @@ export class IntakeEngine {
     if (verdict.findable === true || !LOCATION_UNFOUND_REASONS.has(str(verdict.reason) || 'not_found') || job._location_reread) return verdict
     let fresh = false
     const [url] = posters(job)
-    const text = url && !job._poster_text ? await this.deps.readPoster(url) : null
+    const text = url && !job._poster_text ? await this.poster(url) : null
     if (text) {
       const before = (await this.deps.readAddress(precheckInput(job))) ?? {}
       job._poster_text = text
@@ -185,7 +190,7 @@ export class IntakeEngine {
     if (verdict.reason === 'no_company_text') {
       const [url] = posters(job)
       if (url) {
-        const text = await this.deps.readPoster(url)
+        const text = await this.poster(url)
         if (text == null) throw new Stop('poster_read_failed')
         job._poster_text = text
         await this.addresses(job)
