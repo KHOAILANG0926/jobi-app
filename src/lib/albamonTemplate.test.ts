@@ -10,7 +10,7 @@ const a = detailLook('am_thuc_do_uong', 1), b = detailLook('am_thuc_do_uong', 2)
 eq([a.bar, a.style], [b.bar, 'box'], 'same industry → same color, box style')
 if (detailLook('am_thuc_do_uong', 1).bar === detailLook('san_xuat_xay_dung', 1).bar) throw new Error('different industries → different colors')
 // 공장 ④ 그림 = 카드 사진(같은 공고 번호면 같은 한 장; 고정 배정 번호가 있으면 번호와 무관하게 같은 한 장)
-for (const seed of [1, 2, 3]) eq(detailLook('san_xuat_xay_dung', seed, null, '8212', null, cls('nha_may_dien_tu')).photo, industryPhotoUrl('san_xuat_xay_dung', '8212', cls('nha_may_dien_tu'), null, seed), `factory detail = card photo for the same job number (seed ${seed})`)
+for (const seed of [1, 2, 3]) eq(detailLook('san_xuat_xay_dung', seed, null, '8212', 'template-07-dientu', cls('nha_may_dien_tu')).photo, industryPhotoUrl('san_xuat_xay_dung', '8212', cls('nha_may_dien_tu'), 'template-07-dientu', seed), `factory detail = card photo for the same job number (seed ${seed})`)
 // 분류가 없으면(AI 분류 전) 상세도 새로 고르지 않는다 — 중립
 eq(detailLook('am_thuc_do_uong', 1, null, '5131', null, undefined).photo, '/images/industry/khac.jpg', 'no stored class → neutral')
 console.log('albamonTemplate: industry color, box style, stored-class photos passed')

@@ -58,6 +58,9 @@
     "general": [],
     "fast_food_prep": [
       "9401"
+    ],
+    "call_center": [
+      "4222"
     ]
   },
   "environments": {
@@ -78,6 +81,7 @@
     "furniture_store": "ban_hang_noi_that",
     "fashion_store": "ban_hang_thoi_trang",
     "convenience_store": "ban_hang_tien_loi",
-    "hotel": "khach_san"
+    "hotel": "khach_san",
+    "office": null
   }
 }
