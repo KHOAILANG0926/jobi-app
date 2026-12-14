@@ -102,22 +102,36 @@ function numberedStreet(address: string): string {
   return s && !/^\d/.test(s) ? s : ''
 }
 
+function atHouseNumber(address: string, street: string, onStreet: PlaceHit[]): PlaceHit[] {
+  // 번지는 통째로 비교한다(Codex #674: "1/152"를 "152"로 보지 않게 — 슬래시·줄표 번지를 그대로 둔 글자로 읽는다).
+  const houseText = (t: string) => ` ${String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s*([/-])\s*(?=\d)/g, '$1').replace(/[^a-z0-9/-]+/g, ' ').replace(/\s+/g, ' ').trim()} `
+  const no = /^\s*(?:số\s*)?(\d+[a-z]?(?:\s*[/-]\s*\d+[a-z]?)*)\s/iu.exec(address)?.[1]?.toLowerCase().replace(/\s+/g, '')
+  // 후보의 번지 = 주소 맨 앞 번지가 바로 그 거리에 붙어 있을 때만(Codex #674: "12 Ngõ 152 Trần Hưng Đạo"의 152는 골목 번호지 집 번지가 아니다).
+  const houseOf = (h: PlaceHit) => new RegExp(`^ (?:so )?(\\d+[a-z]?(?:[/-]\\d+[a-z]?)*) (?:d |duong |pho )?${street} `).exec(houseText(h.address))?.[1]
+  return no ? onStreet.filter((h) => houseOf(h) === no) : []
+}
+
 /** 핵심 이름이 같은 후보 1곳. 여럿이면 원문 거리 이름이 주소에 있는 것만 남겨 1곳일 때만.
  *  다른 지점·다른 회사를 잘못 확정하지 않게(#560, Lee "잘못된 위치 확정은 0건"): 원문이 번지 주소인데 후보 주소에 그 거리가 없거나,
  *  원문 공단과 후보 주소의 공단이 다르면 고르지 않는다(보류). */
 // names: 맞춰 볼 이름 — 회사 이름과 찾아갈 곳 핵심 이름(Lee 2026-12-06 2단계 B4: 검색어마다 판정을 따로 두지 않고 맞춰 볼 이름만 함께 넣는다).
-export function pickCompanyPlace(names: string | string[], address: string, hits: PlaceHit[], { googleSingle = false }: { googleSingle?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
+export function pickCompanyPlace(names: string | string[], address: string, hits: PlaceHit[], { googleSingle = false, intake = false }: { googleSingle?: boolean; intake?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
   const list = (Array.isArray(names) ? names : [names]).filter((n) => String(n ?? '').trim())
   const exact = hits.filter((h) => h.id && list.some((n) => sameCoreName(n, h.name)))
   // 회사 이름 오타 허용(Lee 2026-12-06 WOOJOEN ↔ Google "Woojeon Vina", #1428): 같은 이름이 하나도 없을 때만, 같은 공단 안의 후보 중 이름이 1~2글자 다르거나 순서만 다른 곳을 같은 이름으로 본다.
   // 공단 이름이 원문에 없으면 쓰지 않는다(성은 resolver가 본다). 원문 회사 이름은 바꾸지 않는다(R5) — 위치 판정에만 쓴다.
   const parkInAddress = !!findIndustrialPark(address) || !!parkNameOf(address)
   const typoNamed = exact.length || !parkInAddress ? [] : hits.filter((h) => h.id && list.some((n) => [true, false].some((keepShopHead) => typoCoreMatch(coreName(n, { keepShopHead }), coreName(h.name, { keepShopHead })))))
-  const named = exact.length ? exact : typoNamed
+  // 짧은 약칭은 글자 수 대신 같은 공단 또는 번지 근거까지 일치할 때만 채택한다.
+  const numbered = numberedStreet(address)
+  const short = intake && !exact.length && (parkInAddress || numbered) ? hits.filter((h) => h.id && list.some((n) => {
+    const key = coreName(n)
+    return key && key.length < 4 && key === coreName(h.name)
+  })) : []
+  const named = exact.length ? exact : short.length ? short : typoNamed
   // Lee 2026-11-23: Google이 찾은 회사·사업장은 추가 검증 없이 채택 — 같은 이름이 1곳이면 번지·공단 일치로 다시 거르지 않는다(원래 성 안은 resolveMain이 본다).
   // 같은 이름이 여럿일 때만 아래 거리·번지·공단 좁히기를 쓴다('같은 이름 1곳' 조건). VietMap·Goong 등 다른 공급자는 예전 판정 그대로(#560·#616).
   if (googleSingle && exact.length === 1) return { hit: exact[0]!, reason: 'single_core_name' }
-  const numbered = numberedStreet(address)
   const has = (h: PlaceHit, words: string) => ` ${normalizePlaceText(h.address)} `.includes(` ${words} `)
   // 공단: 공단 표(industrialPark — 로마 숫자·순번 구분)에 있으면 표의 공단끼리 비교, 표에 없으면 원문 공단 이름 글자로(Codex #616).
   const tablePark = findIndustrialPark(address), park = tablePark ? '' : parkNameOf(address)
@@ -146,6 +160,10 @@ export function pickCompanyPlace(names: string | string[], address: string, hits
     })
   }
   const same = named.filter((h) => (!numbered || has(h, numbered)) && samePark(h))
+  if (short.length) {
+    const matches = numbered ? atHouseNumber(address, numbered, same) : same
+    return matches.length === 1 ? { hit: matches[0], reason: 'short_name_address' } : { hit: null, reason: 'short_name_ambiguous' }
+  }
   if (!exact.length && same.length === 1) return { hit: same[0], reason: 'single_typo_name' }
   if (!exact.length && same.length > 1) return { hit: null, reason: 'multiple_typo_name' }
   if (named.length && !same.length) return { hit: null, reason: numbered && !named.some((h) => has(h, numbered)) ? 'street_mismatch' : 'park_mismatch' }
@@ -157,12 +175,7 @@ export function pickCompanyPlace(names: string | string[], address: string, hits
   if (onStreet.length === 1) return { hit: onStreet[0], reason: 'multiple_street_match' }
   // 같은 체인이 같은 거리에 여러 곳이면(2026-11-11 KRIK 152·340 Trần Hưng Đạo) 원문 번지가 그 후보 주소에 '번지 + 거리'로 있는 곳만.
   // 번지가 없거나 번지까지 같은 곳이 1곳이 아니면 지금처럼 보류(다른 지점을 고르지 않는다).
-  // 번지는 통째로 비교한다(Codex #674: "1/152"를 "152"로 보지 않게 — 슬래시·줄표 번지를 그대로 둔 글자로 읽는다).
-  const houseText = (t: string) => ` ${String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s*([/-])\s*(?=\d)/g, '$1').replace(/[^a-z0-9/-]+/g, ' ').replace(/\s+/g, ' ').trim()} `
-  const no = /^\s*(?:số\s*)?(\d+[a-z]?(?:\s*[/-]\s*\d+[a-z]?)*)\s/iu.exec(address)?.[1]?.toLowerCase().replace(/\s+/g, '')
-  // 후보의 번지 = 주소 맨 앞 번지가 바로 그 거리에 붙어 있을 때만(Codex #674: "12 Ngõ 152 Trần Hưng Đạo"의 152는 골목 번호지 집 번지가 아니다).
-  const houseOf = (h: PlaceHit) => new RegExp(`^ (?:so )?(\\d+[a-z]?(?:[/-]\\d+[a-z]?)*) (?:d |duong |pho )?${street} `).exec(houseText(h.address))?.[1]
-  const atNo = no ? onStreet.filter((h) => houseOf(h) === no) : []
+  const atNo = atHouseNumber(address, street, onStreet)
   if (atNo.length === 1) return { hit: atNo[0], reason: 'multiple_house_number_match' }
   return { hit: null, reason: onStreet.length ? 'multiple_same_street' : 'multiple_no_street_match' }
 }
@@ -195,8 +208,14 @@ export function googlePlaceHits(json: unknown): GooglePlaceHit[] {
 
 /** Google 검색어 — 상세 화면 Google 버튼과 같은 말(회사 이름, 원문 주소 전체)로 묻는다(Lee 2026-11-06 "구글을 따라").
  * 버튼과 다른 말(주소 뒤쪽만)로 물으면 같은 Google이라도 다른 장소가 나와 핀과 Google 목적지가 어긋난다(#5438). */
-export function googleSearchText(company: string, address: string): string {
+export function includesPlace(text: string, part: string): boolean {
+  const name = normalizePlaceText(part)
+  return !!name && (' ' + normalizePlaceText(text) + ' ').includes(' ' + name + ' ')
+}
+
+export function googleSearchText(company: string, address: string, intake = false): string {
   const c = String(company ?? '').trim(), a = String(address ?? '').trim()
+  if (intake && includesPlace(a, c)) return a
   return c && a ? `${c}, ${a}` : c || a
 }
 
@@ -215,13 +234,13 @@ export function companySearchQueries(job: { company: string; workplace?: string 
 }
 
 /** 검색어: 회사 이름 + 원문 주소 뒤쪽(동·구·성). */
-export function companySearchText(company: string, address: string): string {
+export function companySearchText(company: string, address: string, intake = false): string {
   const area = String(address ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(-2).join(', ')
-  return `${company} ${area}`.trim()
+  return intake && includesPlace(area, company) ? area : `${company} ${area}`.trim()
 }
 
 /** Google 결과 저장 열쇠 — 위치 확인·로고·업종이 같은 함수(한 곳). 검색 글자(회사 이름 + 원문 주소)가 완전히 같을 때만 다시 쓴다
  *  (Lee 2026-11-10 "나": 비슷한 사업장 자동 병합은 빼고 기존 완전 일치 방식). 배열인 것은 읽는 쪽이 차례로 찾는 모양을 그대로 쓰기 위함. */
-export function googleCacheKeys(company: string, address: string): string[] {
-  return [JSON.stringify(['company-v2', 'google', googleSearchText(company, address)])]
+export function googleCacheKeys(company: string, address: string, intake = false): string[] {
+  return [JSON.stringify(['company-v2', 'google', googleSearchText(company, address, intake)])]
 }

@@ -8,7 +8,7 @@ const say = (v) => async () => ({ addresses: v })
 
 assert.deepEqual(await readAddressesByAi({ text: post }, say(['NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh'])), { addresses: ['NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh'], reason: 'ok' })
 assert.deepEqual(await readAddressesByAi({ text: post }, say(['Số 1 Lý Thái Tổ, Bắc Ninh'])), { addresses: [], reason: 'ai_not_in_source' })          // 지어낸 주소
-assert.deepEqual(await readAddressesByAi({ text: post }, say(['NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh', 'Kho Đông Anh'])), { addresses: [], reason: 'ai_not_in_source' }) // 하나라도 없으면 전부 불인정
+assert.deepEqual(await readAddressesByAi({ text: post }, say(['NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh', 'Kho Đông Anh'])), { addresses: ['NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh'], reason: 'partial' })
 assert.deepEqual(await readAddressesByAi({ text: post }, say([])), { addresses: [], reason: 'ai_none' })
 // 사이트 근무지 칸도 원문으로 본다
 assert.deepEqual(await readAddressesByAi({ text: 'Tuyển công nhân', site: ['KCN Quế Võ, Bắc Ninh'] }, say(['KCN Quế Võ, Bắc Ninh'])), { addresses: ['KCN Quế Võ, Bắc Ninh'], reason: 'ok' })
@@ -19,3 +19,13 @@ await assert.rejects(readAddressesByAi({ text: post }, async () => { throw new E
 const p = ADDRESS_PROMPT(post)
 assert.ok(p.includes(post) && /head office/i.test(p) && /travel routes/i.test(p) && /interview/i.test(p) && /exactly/i.test(p))
 console.log('read-address-ai: 시험 통과')
+
+assert.deepEqual((await readAddressesByAi({ text: post }, say(['NPP Minh Đức', 'NPP Minh Đức']))).addresses, ['NPP Minh Đức'])
+{
+  const address = 'Cửa hàng, Bắc Ninh', value = '53GF+H3P'
+  const valid = {address, value}
+  const read = await readAddressesByAi({text: address + '\n' + value}, async () => ({
+    addresses: [address], pins: [valid, {address,value:'21.1111,106.1111'}, {address:'Wrong',value}]
+  }))
+  assert.deepEqual(read.pins, [valid])
+}

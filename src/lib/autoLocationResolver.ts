@@ -8,13 +8,17 @@ import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
 import { areaOnly, hasProvince, visitPlaceName } from './addressReader'
 import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
+import { employerPoint } from './employerPoint.ts'
 import { distanceMeters } from './locationCandidateMatch'
 
-export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {address: string; workLocationId: number | null}[] }
+export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {pin?: string; address: string; workLocationId: number | null}[] }
 export type LocationDecision = (Omit<LocatedPoint, 'workLocationId'> | {kind: 'unresolved'}) & { address?: string; resolvedAddress?: string; workLocationId?: number | null; evidence?: string; failed?: boolean; deferred?: boolean
   /** 다른 매장 핀(찾은 매장만, 2026-11-11). DB map_r1_complete가 매장마다 같은 위치 쓰기 함수로 기록한다. */
   others?: LocationDecision[] }
 export interface ResolverDeps {
+  /** 등록 전 수집 입구에서만 설정한다. 저장된 공고의 재시도에는 적용하지 않는다. */
+  intake?: boolean
+  expandMapLink?(value: string): Promise<string>
   withinAdministrativeArea?(addresses:string[],point:{lat:number;lng:number}): Promise<boolean>
   remainingCalls?: number
   cached(key: string): Promise<unknown | null>
@@ -89,6 +93,13 @@ async function resolveStore(job: ResolverJob, providedDeps: ResolverDeps): Promi
 }
 
 async function resolveMain(job: ResolverJob, deps: ResolverDeps): Promise<LocationDecision> {
+  const target = job.targets[0]
+  if (deps.intake && target?.pin) {
+    const value = await deps.expandMapLink?.(target.pin) ?? target.pin
+    const point = employerPoint(value, target.address, job.location)
+    if (point) return { kind: 'exact', ...point, address: target.address, workLocationId: target.workLocationId,
+      source: 'employer', checkedAt: new Date().toISOString(), evidence: 'Employer workplace pin in source' }
+  }
   const result=await resolveEvidence(job,deps)
   if(result.kind==='unresolved')return result
   const targets=job.targets.length?job.targets:[{address:job.location,workLocationId:null}]
@@ -279,11 +290,12 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
     const place = visitPlaceName(address)
     const names = companySearchNames(job, place)
     const queries = companySearchQueries(job, place)
+    const { intake } = deps
     for (const q of queries) {
-      const text = companySearchText(q, address)
+      const text = companySearchText(q, address, intake)
       if (deps.goong && use.goong !== false) {
         const hits = goongPredictionHits(await ask(['company-v1', 'goong', text], () => deps.goong!('autocomplete', { input: text })))
-        const pick = pickCompanyPlace(names, address, hits)
+        const pick = pickCompanyPlace(names, address, hits, { intake })
         if (!pick.hit) reason(`goong:${pick.reason}`)
         if (pick.hit) {
           const place = goongPlace(await ask(['company-v1', 'goong-detail', pick.hit.id], () => deps.goong!('detail', { place_id: pick.hit!.id })))
@@ -293,9 +305,9 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
       }
       if (deps.google && use.google !== false) {
         // 첫 검색어는 상세 Google 버튼과 같은 말(회사 이름, 원문 주소 전체). 검색 글자가 완전히 같으면 저장된 결과를 다시 쓴다(googleCacheKeys 한 곳).
-        const gText = googleSearchText(q, address)
-        const hits = googlePlaceHits(await ask(googleCacheKeys(q, address), () => deps.google!(gText), 'google'))
-        const pick = pickCompanyPlace(names, address, hits, { googleSingle: true })
+        const gText = googleSearchText(q, address, intake)
+        const hits = googlePlaceHits(await ask(googleCacheKeys(q, address, intake), () => deps.google!(gText), 'google'))
+        const pick = pickCompanyPlace(names, address, hits, { googleSingle: true, intake })
         if (!pick.hit) {
           reason(`google:${pick.reason}`)
           // 따르지 않은 Google 후보(공개 장소 이름·주소·좌표)를 근거에 남긴다 — 판정 기준은 그대로, 원인 확인용(2단계 B6 기록 항목).

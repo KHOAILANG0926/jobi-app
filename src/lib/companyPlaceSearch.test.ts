@@ -164,3 +164,24 @@ console.log('companyPlaceSearch: Google 같은 이름 1곳 채택 통과')
   assert(pickCompanyPlace('CÔNG TY WOOJOEN', addr, twoNear, { googleSingle: true }).hit === null, 'typo: several near names are not guessed')
 }
 console.log('companyPlaceSearch: 회사 이름 오타 허용 통과')
+
+// 12-14 JMT 후보 제목 기반 재현. 지도 응답은 합성, 실제 사업장 동일성은 미확인.
+{
+  const address = 'KCN Quế Võ 2, Bắc Ninh'
+  const find = (area: string, target = address) => pickCompanyPlace('JMT', target,
+    [{ id: 'factory', name: 'Công ty TNHH JMT VN', address: area }], { googleSingle: true, intake: true }).hit
+  assert(!pickCompanyPlace('JMT', address, [{ id: 'factory', name: 'Công ty TNHH JMT VN', address }], { googleSingle: true }).hit, 'saved job keeps previous matching rules')
+  assert(find(address)?.id === 'factory', 'short exact core with matching industrial park')
+  assert(!find('KCN Quế Võ 1, Bắc Ninh'), 'same initials in another park')
+  assert(!find(address, 'Bắc Ninh'), 'initials and province alone are ambiguous')
+}
+
+// 신규 수집 약칭은 거리만 같아서는 같은 지점으로 확정할 수 없다.
+{
+  const find = (numbers: string[]) => pickCompanyPlace('JMT', '12 Lý Thái Tổ, Bắc Ninh',
+    numbers.map(id => ({ id, name: 'JMT', address: id + ' Lý Thái Tổ, Bắc Ninh' })),
+    { googleSingle: true, intake: true }).hit
+  assert(!find(['98']), 'same street at another number')
+  assert(!find(['1/12']), 'partial number is not a house match')
+  assert(find(['98', '12'])?.id === '12', 'single complete house number on the same street')
+}

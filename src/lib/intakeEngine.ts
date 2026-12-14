@@ -8,7 +8,7 @@ import { coversAddress, samePlace } from './addressReader.ts'
 export type IntakeJob = Record<string, unknown>
 export type Verdict = Record<string, unknown>
 export type NameRead = { name?: string } | null
-export type AddressesRead = { addresses?: unknown[] } | null
+export type AddressesRead = { addresses?: unknown[]; pins?: unknown[] } | null
 export type OccupationRead = { code?: string; evidence?: string } | null
 export type WorkDaysRead = { work_days?: string } | null
 
@@ -78,6 +78,7 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
     poster_text: str(job._poster_text),
     workplace: str(job._workplace_name),
     ...(Array.isArray(job._ai_addresses) ? { ai_addresses: [...job._ai_addresses] } : {}),
+    ...(Array.isArray(job._pins) ? { pins: job._pins } : {}),
     recheck: job._recheck === true,
   }
 }
@@ -91,6 +92,18 @@ export class IntakeEngine {
   private once<T>(key: string, f: () => Promise<T>): Promise<T> {
     if (!this.memo.has(key)) this.memo.set(key, f())
     return this.memo.get(key) as Promise<T>
+  }
+
+  // 처음 받은 답은 보존한다. 포스터를 더 읽었을 때는 최종 가공값만 갱신한다.
+  private async read<T>(job: IntakeJob, key: string, call: () => Promise<T>): Promise<T> {
+    const result = await this.once(key, call)
+    if (result && typeof result === 'object' && 'initial' in result) {
+      const field = key.split('\n', 1)[0]
+      const reads = (job._reads ??= {}) as Record<string, { initial: unknown; processed: unknown }>
+      const { initial, ...processed } = result
+      reads[field] = { initial: reads[field]?.initial ?? initial, processed }
+    }
+    return result
   }
 
   /** 포스터 글자 — 같은 사진은 실행 하나에서 한 번만 읽는다(회사 이름·주소·다시 판독, 기존 공고 보완의 사본들이 같은 사진을 다시 읽지 않게). */
@@ -114,7 +127,7 @@ export class IntakeEngine {
   private async company(job: IntakeJob): Promise<void> {
     if (!companyFromText(job)) return
     const ask = async (text: string) => {
-      const got = await this.once(`company\n${text}`, () => this.deps.readCompany(text))
+      const got = await this.read(job, `company\n${text}`, () => this.deps.readCompany(text))
       if (got == null) throw new Stop('company_ai_unavailable')
       return str(got.name).trim()
     }
@@ -140,7 +153,7 @@ export class IntakeEngine {
     const body = texts(job.source_text, job._poster_text)
     if (!body.trim() || job._workplace_name) return false
     const company = str(job.company)
-    const got = await this.once(`workplace\n${company}\n${body}`, () => this.deps.readWorkplace(body, company))
+    const got = await this.read(job, `workplace\n${company}\n${body}`, () => this.deps.readWorkplace(body, company))
     if (got == null) throw new Stop('company_ai_unavailable')
     const name = str(got.name).trim()
     if (name) job._workplace_name = name
@@ -152,18 +165,20 @@ export class IntakeEngine {
     const body = texts(job.source_text, job._poster_text)
     const site = workAddresses(job).slice(0, BRANCH_LIMIT)
     if (!body.trim() && !site.length) return false
-    const got = await this.once(`addresses\n${JSON.stringify([body, site])}`, () => this.deps.readAddresses(body, site))
+    const got = await this.read(job, `addresses\n${JSON.stringify([body, site])}`, () => this.deps.readAddresses(body, site))
     if (got == null) throw new Stop('address_ai_unavailable')
     const list = (got.addresses ?? []).filter((a): a is string => typeof a === 'string' && a.trim() !== '').map((a) => a.trim())
     const before = JSON.stringify(job._ai_addresses ?? null)
+    const pinsChanged = JSON.stringify(job._pins) !== JSON.stringify(got.pins)
+    job._pins = got.pins
     job._ai_addresses = list
-    return before !== JSON.stringify(list)
+    return pinsChanged || before !== JSON.stringify(list)
   }
 
   private async occupation(job: IntakeJob): Promise<void> {
     if (str(job.occupation_code).trim() && str(job.occupation_evidence).trim()) return
     const text = str(job.source_text) || str(job.description), title = str(job.title)
-    const got = await this.once(`occupation\n${title}\n${text}`, () => this.deps.readOccupation(title, text))
+    const got = await this.read(job, `occupation\n${title}\n${text}`, () => this.deps.readOccupation(title, text))
     if (got == null) throw new Stop('occupation_ai_unavailable')
     const code = str(got.code).trim(), evidence = str(got.evidence).trim()
     job.occupation_code = code && evidence ? code : null
@@ -175,7 +190,7 @@ export class IntakeEngine {
     if (str(job.work_days).trim()) return
     const text = texts(str(job.source_text) || str(job.description), job._poster_text)
     if (!text.trim()) return
-    const got = await this.once(`workdays\n${text}`, () => this.deps.readWorkDays(text))
+    const got = await this.read(job, `workdays\n${text}`, () => this.deps.readWorkDays(text))
     const days = got == null ? '' : str(got.work_days).trim()
     if (days) job.work_days = days
   }
@@ -215,7 +230,12 @@ export class IntakeEngine {
       }
     }
     verdict = await this.reread(job, verdict)
+    if (job._reads) job._location_result = {
+      addresses: job._ai_addresses, company: verdict.company, location: verdict.location,
+      stores: verdict.stores, reason: verdict.reason, trace: verdict.trace,
+    }
     if (verdict.findable !== true) throw new Stop(str(verdict.reason) || 'not_found', verdict)
+    job._intake_points = verdict.points
     const checked = str(verdict.location).trim()
     applyReadAddresses(job, verdict.addresses)
     if (checked && !workAddresses(job).length) job.location = checked
