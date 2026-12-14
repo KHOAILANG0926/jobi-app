@@ -10,5 +10,5 @@ select '항목 ' || coalesce(i.v->>'key', '-') || ' · ok ' || coalesce(i.v->>'o
 select '상태 ' || j.id || ' · active ' || j.active || ' · 검사 ok ' || coalesce(j.ocr_check->'inspect'->>'ok', '-') || ' · 검사 시각 ' || coalesce(j.ocr_check->'inspect'->>'checked_at', j.ocr_check->'inspect'->>'at', '-')
   from public.local_jobs j where j.id = 7780;
 select '줄 ' || n || ' · ' || left(regexp_replace(l, '[0-9]{8,}', '(숫자)', 'g'), 200)
-  from public.local_jobs j, unnest(string_to_array(coalesce(j.description, ''), E'\n')) with ordinality t(l, n)
+  from public.local_jobs j, unnest(string_to_array(coalesce(j.description, ''), chr(10))) with ordinality t(l, n)
  where j.id = 7780;
