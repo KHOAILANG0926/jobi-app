@@ -17,7 +17,8 @@ export const needsClassification = (profile, selection) => !profile.roleCode || 
 export async function photoBrands(client) {
   const brands = await client.query('select id,name,category,industry,domain,logo_url,initial,color,featured from public.job_brands where active')
   const aliases = await client.query('select brand_id,alias,is_primary from public.job_brand_aliases where active')
-  return assembleBrands(brands.rows, aliases.rows)
+  // node-postgres는 bigint를 문자열로 돌려준다. 별칭을 연결한 뒤 화면·사진 목록과 같은 숫자로 맞춘다.
+  return assembleBrands(brands.rows, aliases.rows).map(b => ({ ...b, id: Number(b.id) }))
 }
 
 export function rowProfile(j, brands = []) {
