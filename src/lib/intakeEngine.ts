@@ -217,9 +217,12 @@ export class IntakeEngine {
   }
 
   /** 수집 첫 단계 = 위치 확인. 회사 이름·주소 읽기를 먼저 동시에, 근무지 이름은 회사 이름 뒤에. */
-  private async location(job: IntakeJob): Promise<Verdict> {
+  /** beforeMap: 지도 검색 직전 확인(수집 대상 밖 직무면 사유) — 지도·장소 호출을 쓰기 전에 멈춘다(비용). */
+  private async location(job: IntakeJob, beforeMap?: () => Promise<string | null>): Promise<Verdict> {
     await Promise.all([this.company(job), this.addresses(job)])
     await this.workplace(job)
+    const out = beforeMap ? await beforeMap() : null
+    if (out) throw new Stop(out)
     let verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
     if (verdict.reason === 'no_company_text') {
       const [url] = posters(job)
@@ -279,10 +282,14 @@ export class IntakeEngine {
   /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다. */
   async decide(original: IntakeJob): Promise<IntakeResult> {
     const job: IntakeJob = structuredClone(original)
-    const sideReads = Promise.allSettled([this.occupation(job), this.workDays(job)])
+    const occRead = Promise.allSettled([this.occupation(job)]).then(([r]) => r)
+    const sideReads = Promise.all([occRead, Promise.allSettled([this.workDays(job)]).then(([r]) => r)])
+    // 직업분류는 회사·주소 판독과 동시에 읽고, 지도 검색 전에 수집 대상 밖(사무·전문직)이면 멈춘다 — 수집하지 않을 공고에 지도 호출을 쓰지 않는다.
+    // 분류를 못 읽었으면(장애) 여기서 막지 않고 기존 흐름(위치 확인 뒤 보류)으로 간다.
+    const beforeMap = async () => { const r = await occRead; return r.status === 'fulfilled' ? outOfScope(job) : null }
     let verdict: Verdict
     try {
-      verdict = await this.location(job)
+      verdict = await this.location(job, beforeMap)
     } catch (e) {
       const [occ] = await sideReads
       // 수집 대상 밖 직무(사무·전문직)는 위치 결과와 상관없이 수집하지 않는다 — 다시 확인할 일이 아니다.

@@ -81,6 +81,15 @@ for (const [over, reason] of [
   eq([lost.kind, 'reason' in lost ? lost.reason : ''], ['refused', 'office_professional: 2'], '위치 못 찾음보다 수집 대상 밖이 먼저')
   const quota = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '3', evidence: 'x' }), precheck: () => Promise.resolve({ findable: false, reason: 'google_quota' }) })).decide(site())
   eq([quota.kind, 'reason' in quota ? quota.reason : ''], ['refused', 'office_professional: 3'], '한도 보류 대신 수집 대상 밖')
+  // 지도 비용: 수집 대상 밖이면 위치 확인(지도·장소 검색)을 부르지 않는다. 관리자·생산직은 그대로 부른다. 분류 장애면 막지 않고 기존 흐름.
+  for (const [code, want] of [['4110', 0], ['1420', 1], ['8121', 1]] as const) {
+    let maps = 0
+    await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code, evidence: 'x' }), precheck: () => { maps++; return Promise.resolve({ findable: true, location: 'Số 9 Trần Phú, Bắc Ninh' }) } })).decide(site())
+    eq(String(maps), String(want), `대분류 ${code[0]} 지도 호출 ${want}번`)
+  }
+  let mapsDown = 0
+  const down = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve(null), precheck: () => { mapsDown++; return Promise.resolve({ findable: true, location: 'Số 9 Trần Phú, Bắc Ninh' }) } })).decide(site())
+  eq([down.kind, 'reason' in down ? down.reason : '', String(mapsDown)], ['held', 'occupation_ai_unavailable', '1'], '분류 장애는 위치 확인 뒤 보류(기존 흐름)')
 }
 
 // 5) 위치 못 찾음 = 제외(rejected), 새 근거 없으면 다시 묻지 않는다
