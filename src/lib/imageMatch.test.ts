@@ -23,7 +23,6 @@ eq(reason(prof({ env: 'cafe' }), serving), 'env-mismatch', 'other environment re
 eq(reason(prof({ env: 'nha_hang', envConfidence: 'unconfirmed' }), serving), 'env-unconfirmed', 'Google-only environment never confirms')
 eq(reason(prof({ env: null, envConfidence: 'conflict' }), serving), 'env-mismatch', 'conflicting evidence → no environment photo')
 eq(reason(prof({ env: null, envConfidence: 'unknown' }), serving), 'env-mismatch', 'unknown environment → no environment photo')
-eq(reason(prof(), { ...serving, review: undefined }), 'no-review', 'no scene review → never a candidate')
 eq(reason(prof({ env: 'nha_may_dien_tu', roleCode: '9321', industry: 'san_xuat_xay_dung' }), img({ id: 'e', group: 'san_xuat_xay_dung', roles: ['9321'], env: 'nha_may', envs: ['nha_may', 'nha_may_dien_tu'] })), 'B', 'explicit substitute environment (data, not code)')
 eq(reason(prof({ env: 'nha_may', roleCode: '9321', industry: 'san_xuat_xay_dung' }), img({ id: 'e2', group: 'san_xuat_xay_dung', roles: ['9321'], env: 'nha_may_dien_tu' })), 'env-mismatch', 'no substitute unless the photo says so')
 // 직무 사진 + 환경 미특정: 환경이 확정되지 않았을 때만
@@ -100,13 +99,13 @@ for (const m of all.filter((x) => !x.neutral)) {
 }
 // 중립 이미지는 목록에 한 줄이고 직무·업종을 말하지 않는다
 eq(all.filter((m) => m.neutral).map((m) => m.id), ['neutral-khac'], 'one neutral image')
-// 전환 전에는 옛 선택이 새 사진(stage v2)을 쓰지 않는다
+// 화면이 고르는 사진(managedPhoto)은 언제나 대조를 통과한 사진이거나 중립 이미지다 — 다른 업종·직무 사진이 기본 사진으로 나오지 않는다.
 for (const code of ['5131', '5230', '9112', '9402', '540', '5223', '4406', '9621', '8344', '25', '22', '9321']) {
   for (const env of [null, 'nha_hang', 'cafe', 'nha_may', 'kho_hang', 'ban_hang_dien_thoai'] as const) {
     for (const g of ['am_thuc_do_uong', 'dich_vu', 'van_phong', 'quan_ly_ban_hang', 'san_xuat_xay_dung', 'lai_xe_giao_hang', 'cntt_ky_thuat']) {
       const f = managedPhoto(g, code, 1, env)
-      const hit = all.find((m) => m.file === f)
-      if (hit?.stage === 'v2' && !hit.neutral) throw new Error(`old selection used a v2 image: ${g}/${code}/${env} → ${hit.id}`)
+      const hit = all.find((m) => m.file === f && !m.neutral)
+      if (hit && !matchImage(prof({ industry: g, roleCode: code, env, envConfidence: env ? 'confirmed' : 'unknown' }), hit).ok) throw new Error(`screen picked a non-matching photo: ${g}/${code}/${env} → ${hit.id}`)
     }
   }
 }

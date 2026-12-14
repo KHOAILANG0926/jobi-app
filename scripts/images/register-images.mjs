@@ -133,6 +133,9 @@ export function register(srcDir, { dryRun = false, ai = false, root = ROOT } = {
     manifest.images.push({
       id: r.id, file, group, roles: codes, env, kind: String(r.ai_generated).toLowerCase() === 'true' ? 'ai' : 'stock',
       ...(String(r.ai_generated).toLowerCase() === 'true' ? { origin: `AI 생성 그림 — 전달 이미지 묶음(${r.group}, 직무 ${r.role}·환경 ${r.environment})` } : {}),
+      // 새 대조 칸(대표 2026-12-14): 장면 설명은 이름 규칙에서(확인 기록 via에 '장면 미확인'을 남김 — 눈으로 확인하면 scene·roles를 고쳐 쓴다). 환경 일반 사진(general)은 직무를 말하지 않는 장면으로 만든 것이라 fits 'any'.
+      scene: `${r.role} / ${r.environment} (이름 규칙)`, review: { by: 'register', at: new Date().toISOString().slice(0, 10), via: '등록 스크립트 이름 규칙(장면 미확인)' },
+      ...(codes.length ? {} : { fits: 'any' }),
       sha256: hash,
     })
     knownIds.add(r.id); knownHashes.set(hash, file); added.push(r.id)

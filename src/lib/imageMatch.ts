@@ -51,7 +51,7 @@ export interface PhotoProfile {
   evidence: string[]
 }
 
-export type RejectReason = 'no-review' | 'industry-mismatch' | 'job-mismatch' | 'fit-mismatch' | 'product-mismatch' | 'env-mismatch' | 'env-unconfirmed'
+export type RejectReason = 'industry-mismatch' | 'job-mismatch' | 'fit-mismatch' | 'product-mismatch' | 'env-mismatch' | 'env-unconfirmed'
 export type Tier = 'A' | 'B' | 'C' | 'D' | 'E'
 export type MatchResult = { ok: true; tier: Tier; productMatch: boolean } | { ok: false; reason: RejectReason }
 
@@ -66,7 +66,6 @@ export function codeStartsWith(roleCode: string | null | undefined, codes: reado
 /** 사진 한 장이 이 공고에 쓸 수 있는지. 거부 사유는 코드로 돌려준다(점검 표·시험이 같은 코드를 읽는다). */
 export function matchImage(profile: PhotoProfile, img: ImageEntry): MatchResult {
   if (img.neutral) return { ok: false, reason: 'industry-mismatch' }
-  if (!img.review) return { ok: false, reason: 'no-review' }
   const roles = img.roles ?? []
   const jobSpecific = roles.length > 0
   if (jobSpecific) {
@@ -113,7 +112,7 @@ export function selectImage(profile: PhotoProfile, images: readonly ImageEntry[]
     else if (!img.neutral) rejected[m.reason] = (rejected[m.reason] ?? 0) + 1
   }
   if (!ok.length) return { image: null, tier: null, candidates: [], rejected }
-  const rank = (x: { tier: Tier; productMatch: boolean }) => TIER_ORDER[x.tier] * 2 + (x.productMatch ? 0 : 1)
+  const rank = (x: { img: ImageEntry; tier: Tier; productMatch: boolean }) => TIER_ORDER[x.tier] * 4 + (x.productMatch ? 0 : 2) + (x.img.group === profile.industry ? 0 : 1) // 같은 단계면 만든 종류 일치 → 같은 업종 순
   const best = Math.min(...ok.map(rank))
   const top = ok.filter((x) => rank(x) === best)
   const image = top.reduce((a, b) => ((usage?.get(b.img.id) ?? 0) < (usage?.get(a.img.id) ?? 0) ? b : a)).img

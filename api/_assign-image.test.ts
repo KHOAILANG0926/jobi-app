@@ -14,7 +14,7 @@ function fakeClient(rows: Row[]) {
         return { rows: [...counts].map(([id, n]) => ({ id, n })) }
       }
       if (sql.includes('research_artifacts')) return { rows: [], rowCount: 0 }   // 제작 필요 목록 기록(B단계)
-      if (sql.includes('google_types')) return { rows: rows.map((r) => ({ ...r, google_types: null })) }   // 전체 점검(B단계) 읽기
+      if (sql.includes('google_types') && !sql.includes('select id, title')) return { rows: rows.map((r) => ({ ...r, google_types: null })) }   // 전체 점검(B단계) 읽기
       if (sql.includes('select id, title')) { const ex = ((params[0] as number[] | undefined) ?? []); return { rows: rows.filter((r) => !r.representative_image_id && !ex.includes(r.id)) } }
       if (sql.includes('public.job_judgment_write')) {   // 기계 배정 칸 쓰기 입구(#1171 B단계) — 비어 있을 때만(only_if_no_image)
         const p = JSON.parse(String(params[1])) as { representative_image_id: string; only_if_no_image: boolean }
@@ -32,11 +32,10 @@ function fakeClient(rows: Row[]) {
   }
 }
 const manifest = {
-  groups: { dich_vu: { fallback: 'neutral' as const } },
   images: [
-    { id: 'g-guard-001', file: '/a.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test' },
-    { id: 'g-guard-002', file: '/b.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test' },
-    { id: 'g-guard-003', file: '/c.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test' },
+    { id: 'g-guard-001', file: '/a.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test', scene: 'test', review: { by: 't', at: '2026-12-14' } },
+    { id: 'g-guard-002', file: '/b.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test', scene: 'test', review: { by: 't', at: '2026-12-14' } },
+    { id: 'g-guard-003', file: '/c.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test', scene: 'test', review: { by: 't', at: '2026-12-14' } },
   ],
 }
 const guard = (id: number): Row => ({ id, title: 'Tuyển nhân viên bảo vệ', company: 'Công ty Bảo vệ ' + id, category: 'dich_vu', subcategory: null, occupation_code: '540', description: 'Công việc\nNhân viên bảo vệ', representative_image_id: null })
@@ -49,7 +48,7 @@ const r1 = await assignRepresentativeImages(client, { manifest, log: quiet })
 eq(client.updates, [[1, 'g-guard-001'], [2, 'g-guard-002'], [3, 'g-guard-003'], [4, 'g-guard-001']], 'sequential assignment')
 eq(r1, { targets: 5, assigned: 4 }, 'counts')
 // 고정: 다시 돌려도(대상은 아직 없는 공고뿐) 이미 정해진 번호는 그대로, 이미지가 추가돼도 기존 배정은 바뀌지 않는다.
-const more = { ...manifest, images: [{ id: 'g-guard-000', file: '/z.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test' }, ...manifest.images] }
+const more = { ...manifest, images: [{ id: 'g-guard-000', file: '/z.jpg', group: 'dich_vu', roles: ['540'], env: null, kind: 'ai', origin: 'test', scene: 'test', review: { by: 't', at: '2026-12-14' } }, ...manifest.images] }
 const r2 = await assignRepresentativeImages(client, { manifest: more, log: quiet })
 eq(r2, { targets: 1, assigned: 0 }, 'only unassigned jobs are targets, other group stays unassigned')
 eq(rows.slice(0, 4).map((r) => r.representative_image_id), ['g-guard-001', 'g-guard-002', 'g-guard-003', 'g-guard-001'], 'existing assignments never change')

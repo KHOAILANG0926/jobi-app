@@ -10,6 +10,17 @@ import { stripSourceTags } from '../../src/lib/sourceTag.ts'
 /** 제작 필요 목록 한 줄의 이름 — `<업종>/<환경|->/<직무코드|->` (같은 곳은 한 줄, 건수는 덮어씀). */
 export const needKey = (p) => `${p.industry ?? '-'}/${p.env ?? '-'}/${p.roleCode ?? '-'}`
 
+/** 공고 줄 → 공고 쪽 분류. 화면(문자 근거)과 같은 함수에 Google 업체 종류(저장된 값)만 더한다 — 고정 배정기와 점검이 같이 쓴다. */
+export function rowProfile(j) {
+  const raw = j.description ?? ''
+  const description = /\[\s*source\s*:[^\]]+\]/i.test(raw) ? stripSourceTags(raw) : raw
+  const info = jobRoleInfo({ description, occupationCode: j.occupation_code || undefined })
+  const gt = Array.isArray(j.google_types) ? j.google_types : []
+  return jobPhotoProfile(
+    { category: j.category, subcategory: j.subcategory, company: j.company, title: j.title, description, occupationCode: j.occupation_code || undefined, ...info },
+    gt.length ? { primaryType: gt[0], types: gt } : null)
+}
+
 /** rows: local_jobs 줄(id,title,company,category,subcategory,occupation_code,description,representative_image_id,google_types). */
 export function auditJobs(rows, { manifest = photoManifestData, log = () => {} } = {}) {
   const images = manifest.images
@@ -18,13 +29,7 @@ export function auditJobs(rows, { manifest = photoManifestData, log = () => {} }
   for (const r of rows) if (r.representative_image_id) usage.set(r.representative_image_id, (usage.get(r.representative_image_id) ?? 0) + 1)
   const out = { total: rows.length, fixed: 0, fixedFit: 0, fixedUnfit: 0, unfitReasons: {}, proposals: [], needs: new Map(), unchanged: 0 }
   for (const j of rows) {
-    const raw = j.description ?? ''
-    const description = /\[\s*source\s*:[^\]]+\]/i.test(raw) ? stripSourceTags(raw) : raw
-    const info = jobRoleInfo({ description, occupationCode: j.occupation_code || undefined })
-    const gt = Array.isArray(j.google_types) ? j.google_types : []
-    const profile = jobPhotoProfile(
-      { category: j.category, subcategory: j.subcategory, company: j.company, title: j.title, description, occupationCode: j.occupation_code || undefined, ...info },
-      gt.length ? { primaryType: gt[0], types: gt } : null)
+    const profile = rowProfile(j)
     const sel = selectImage(profile, images, usage)
     const fixed = j.representative_image_id ? byId.get(j.representative_image_id) : undefined
     let verdict = null
