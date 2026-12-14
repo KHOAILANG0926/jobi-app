@@ -227,6 +227,42 @@ try {
     const held = await publishSaved(dupId, branch, dupDb)
     assert.deepEqual([held.published, held.reason, held.duplicate, row(dupId).active], [false, 'held_by_rule', 'duplicate', false], `중복 보류는 공개되지 않음: ${JSON.stringify(held)}`)
   }
+  // ── 9. 공개 못 함(검사 실패·핀 없음·직업분류 없음)이어도 이미 읽은 기록은 남긴다(2026-12-14 20261214130000 — 저장 뒤 보충이 같은 사진·원문을 AI로 다시 읽지 않게) ──
+  //      공개·검사 기록은 쓰지 않고 검사 대기 표지는 그대로, 불일치 대조는 기록하지 않음, 범위 밖·바뀐 공고는 여전히 아무것도 안 씀.
+  {
+    const images = ['facebook/rec.jpg']
+    const check = { status: 'ok', reader: 'ai-v1', compare_version: 'source-aware-v3', checked_at: '2026-12-14T00:00:00.000Z', mismatches: [] }
+    const records = { detail_fill: { mode: 'rebuild', by: 'intake', unclassified: [] }, benefits_ai: { by: 'intake', applied: [] } }
+    // 직업분류 없음(실제 사례: 서비스 공고 AI '분류 불가') — 사진 공고
+    const occ = await register('rec-occ', { occupation_code: null, occupation_evidence: null, images })
+    assert.deepEqual(await publish(occ, body(occ, { ...records, ocr: { text: 'CTY rec-occ tuyển dụng', check } })), { published: false, reason: 'unclassified', recorded: true })
+    const r1 = row(occ)
+    assert.deepEqual([r1.active, r1.inspect, r1.ocr_text, r1.check.status, r1.check.detail_fill.by, r1.check.benefits_ai.by], [false, null, 'CTY rec-occ tuyển dụng', 'ok', 'intake', 'intake'], '기록만 남고 비공개·검사 기록 없음')
+    assert.equal(c.scalar(`select (ocr_check->>'images_hash' = md5(images::text))::text from public.local_jobs where id = ${occ}`), 'true', '사진 지문은 DB가 계산(기존 OCR 단계가 이미 대조함으로 봄)')
+    assert.deepEqual(await publish(occ, body(occ, records)), { published: false, reason: 'not_new_intake' }, '한 번 기록한 사진 공고는 다시 쓰지 않음')
+    // 핀 없음 — 사진 없는 공고: 검사 대기 표지 그대로
+    const nopin = await register('rec-pin', { work_locations: [{ raw_address: 'Lô R, KCN Yên Phong, Bắc Ninh' }] })
+    assert.deepEqual(await publish(nopin, body(nopin, records)), { published: false, reason: 'no_pin', recorded: true })
+    assert.deepEqual([row(nopin).active, row(nopin).hold, row(nopin).inspect, row(nopin).check.detail_fill.mode], [false, 'true', null, 'rebuild'], '검사 대기 표지 유지')
+    // 검사 실패 + 대조 불일치: 상세 기록만, 불일치 대조는 기록하지 않음
+    const bad = await register('rec-bad', { images })
+    assert.deepEqual(await publish(bad, body(bad, { ...records, inspect: { ...INSPECT, publishable: false }, ocr: { text: 'x', check: { ...check, status: 'mismatch' } } })), { published: false, reason: 'not_publishable', recorded: true })
+    assert.deepEqual([row(bad).active, row(bad).ocr_text, row(bad).check.status, row(bad).check.detail_fill.mode], [false, null, undefined, 'rebuild'], '불일치는 기록 안 함')
+    // 범위 밖(관리자 숨김)·읽은 뒤 바뀜은 여전히 아무것도 쓰지 않음
+    const hid = await register('rec-hid', { occupation_code: null, occupation_evidence: null })
+    c.admin(`update public.local_jobs set admin_hidden = true where id = ${hid}`)
+    assert.deepEqual(await publish(hid, body(hid, records)), { published: false, reason: 'not_new_intake' })
+    assert.equal(row(hid).check.detail_fill, undefined)
+    const chg = await register('rec-chg', { occupation_code: null, occupation_evidence: null })
+    const stale = body(chg, records)
+    c.admin(`update public.local_jobs set title = 't-rec 2' where id = ${chg}`)
+    assert.deepEqual(await publish(chg, stale), { published: false, reason: 'changed' })
+    assert.equal(row(chg).check.detail_fill, undefined)
+    // 그 뒤 직업분류가 채워지면 기존 검사표(DB 소유자)가 그대로 공개할 수 있다 — 기록이 공개를 막지 않음
+    c.admin(`update public.local_jobs set occupation_code = '82022', occupation_evidence = 'làm linh kiện tai nghe' where id = ${occ}`)
+    c.admin(`update public.local_jobs l set ocr_check = ocr_check || jsonb_build_object('inspect', jsonb_build_object('version','inspect-v1:x','publishable',true,'ok',true,'items','[]'::jsonb,'content_hash', public.job_inspect_content_hash(l))), active = true where id = ${occ}`)
+    assert.equal(row(occ).active, true, '기존 검사표 경로로 공개')
+  }
   console.log('job_intake_publish: 실제 PostgreSQL 시험 통과')
 } finally {
   for (const s of opened) { try { s.close() } catch {} }
