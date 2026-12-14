@@ -55,7 +55,10 @@
     "sales": [
       "5223"
     ],
-    "general": []
+    "general": [],
+    "call_center": [
+      "4222"
+    ]
   },
   "environments": {
     "restaurant": "nha_hang",
@@ -75,6 +78,7 @@
     "furniture_store": "ban_hang_noi_that",
     "fashion_store": "ban_hang_thoi_trang",
     "convenience_store": "ban_hang_tien_loi",
-    "hotel": "khach_san"
+    "hotel": "khach_san",
+    "office": null
   }
 }

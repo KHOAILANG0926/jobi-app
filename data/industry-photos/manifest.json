@@ -2784,6 +2784,184 @@
         "at": "2026-12-14",
         "via": "접촉 시트(썸네일) 눈 확인"
       }
+    },
+    {
+      "id": "call_center_office_001",
+      "file": "/images/industry/call_center_office/call_center_office_001.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "4222"
+      ],
+      "env": null,
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(office, 직무 call_center·환경 office)",
+      "scene": "사무실에서 헤드셋을 쓴 상담원이 컴퓨터로 전화 상담하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "sha256": "d3e21c1c2f21a02ceaf61cb3755df04686673e94309c1403a868d33b46ed03f5"
+    },
+    {
+      "id": "call_center_office_002",
+      "file": "/images/industry/call_center_office/call_center_office_002.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "4222"
+      ],
+      "env": null,
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(office, 직무 call_center·환경 office)",
+      "scene": "사무실에서 헤드셋을 쓴 상담원이 컴퓨터로 전화 상담하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "sha256": "efa493d82a61034215cd612fdaa978d7fda3bcbcccc79efd652f4462164b3ec8"
+    },
+    {
+      "id": "call_center_office_003",
+      "file": "/images/industry/call_center_office/call_center_office_003.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "4222"
+      ],
+      "env": null,
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(office, 직무 call_center·환경 office)",
+      "scene": "사무실에서 헤드셋을 쓴 상담원이 컴퓨터로 전화 상담하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "sha256": "65b412cf0ddb74f71fd837aaa96b71020ae2556697d72bc5e2e820a03adcc1e7"
+    },
+    {
+      "id": "call_center_office_004",
+      "file": "/images/industry/call_center_office/call_center_office_004.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "4222"
+      ],
+      "env": null,
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(office, 직무 call_center·환경 office)",
+      "scene": "사무실에서 헤드셋을 쓴 상담원이 컴퓨터로 전화 상담하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "sha256": "f360cf7ff17100981c154a3b1a861af0cc8c3f1d50e8e6af4a9631df9d107386"
+    },
+    {
+      "id": "call_center_office_005",
+      "file": "/images/industry/call_center_office/call_center_office_005.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "4222"
+      ],
+      "env": null,
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(office, 직무 call_center·환경 office)",
+      "scene": "사무실에서 헤드셋을 쓴 상담원이 컴퓨터로 전화 상담하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "sha256": "102599053d3a691d18b3346d3e093c964b52c3720a6d9302ef594df0b7972d9a"
+    },
+    {
+      "id": "call_center_office_006",
+      "file": "/images/industry/call_center_office/call_center_office_006.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "4222"
+      ],
+      "env": null,
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(office, 직무 call_center·환경 office)",
+      "scene": "사무실에서 헤드셋을 쓴 상담원이 컴퓨터로 전화 상담하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "sha256": "7f94b7bf941d9f356f021e8ac722ec57f76c7f403ac4f642a2800e22314234dc"
+    },
+    {
+      "id": "general_electronics_001",
+      "file": "/images/industry/general_electronics/general_electronics_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may_dien_tu",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(electronics, 직무 general·환경 electronics)",
+      "scene": "전자부품 조립 라인에서 푸른 작업복을 입은 직원이 소형 부품·기판을 손으로 조립하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "fits": "any",
+      "sha256": "9ecf41961d81f1fa243037e6071000b293b6c95608bb174b672ce5b9bdcde843"
+    },
+    {
+      "id": "general_electronics_002",
+      "file": "/images/industry/general_electronics/general_electronics_002.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may_dien_tu",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(electronics, 직무 general·환경 electronics)",
+      "scene": "전자부품 조립 라인에서 푸른 작업복을 입은 직원이 소형 부품·기판을 손으로 조립하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "fits": "any",
+      "sha256": "392f88ccce2d1012896576f43e091928245f433a70330b8e0366ab2cd2bb2cfc"
+    },
+    {
+      "id": "packing_factory_001",
+      "file": "/images/industry/packing_factory/packing_factory_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [
+        "9321"
+      ],
+      "env": "nha_may",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(factory, 직무 packing·환경 factory)",
+      "scene": "공장 작업대에서 장갑을 낀 직원이 제품을 상자에 넣어 포장하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "sha256": "d2055f4582768566063310d704c23a045d23b1f17b15dac50aed298fb38f553f"
+    },
+    {
+      "id": "sorting_factory_001",
+      "file": "/images/industry/sorting_factory/sorting_factory_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [
+        "9329"
+      ],
+      "env": "nha_may",
+      "kind": "ai",
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(factory, 직무 sorting·환경 factory)",
+      "scene": "프레스 기계 옆에서 장갑을 낀 직원이 금속 부품을 선별하는 장면",
+      "review": {
+        "by": "register",
+        "at": "2026-12-14",
+        "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
+      },
+      "sha256": "7e95997a9993bf09652b9e17cb64a3e829a54cd49011d4b42e287f215629ca1d"
     }
   ]
 }
