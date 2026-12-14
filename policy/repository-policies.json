@@ -53,15 +53,21 @@
       "doc": "CLAUDE.md",
       "section": "위치 확인 우선순위",
       "decisions": [
+        "2026-12-14 #1574 신규 수집 판정과 기존 공고 재시도 구분",
+        "2026-12-14 크롤링 1단계 — 채용자 제공 근무지 우선, 지점별 판정 재사용",
         "Lee 2026-11-23",
         "Lee 2026-12-06 #1428 회사 이름 오타 허용(같은 공단·같은 이름 없을 때만, 원문 이름 불변 R5)"
       ],
       "code": [
+        "api/location-hook.js",
+        "src/lib/employerPoint.ts",
         "src/lib/autoLocationResolver.ts",
         "src/lib/companyPlaceSearch.ts",
         "api/_lib/auto-location-runtime.mjs"
       ],
       "tests": [
+        "api/_location-hook.test.ts",
+        "src/lib/employerPoint.test.ts",
         "api/auto-location-runtime.test.ts",
         "src/lib/autoLocationResolver.test.ts",
         "src/lib/companyPlaceSearch.test.ts",
@@ -97,6 +103,7 @@
       "doc": "CLAUDE.md",
       "section": "수집 첫 단계 = 위치 확인",
       "decisions": [
+        "2026-12-14 #1574 원문 근거가 있는 주소 유지 및 지역명 중복 제거",
         "Lee 2026-11-06",
         "Lee 2026-11-09",
         "Lee 2026-12-06",

@@ -29,7 +29,7 @@ console.log('locationPrecheck: findable verdicts and real resolver cases passed'
 
 // 2026-11-07 주소 읽기 한 곳: 주소 칸이 없으면 원문에서 읽은 주소 + 그룹 지역, 주소 칸이 있으면 그 칸(원문은 읽지 않음)
 const netco = 'NETCO POST TUYỂN DỤNG TÀI XẾ – BẮC NINH\nThu nhập: 13 – 15 triệu/tháng\n📍 Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh'
-assert(precheckJob({ company: 'NETCO', location: 'Bắc Ninh', source_text: netco })?.location === 'Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh, Bắc Ninh', 'source text address read for precheck')
+assert(precheckJob({ company: 'NETCO', location: 'Bắc Ninh', source_text: netco })?.location === 'Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh', 'source text address read for precheck')
 assert(precheckJob({ company: 'NETCO', location: '', source_text: netco })?.targets[0].address === 'Tiểu KCN Ba Bên, Từ Sơn, Bắc Ninh', 'read address becomes the checked target')
 // 11-07 '사이트 칸 먼저' 폐기(Lee 2026-12-06): 본문 근무지 이름표 줄이 사이트 칸과 다른 곳이면 칸 그대로(이름표 없는 줄은 칸을 바꾸지 않음)
 assert(precheckJob({ company: 'A', location: 'Bắc Ninh', addresses: ['KCN Quế Võ, Bắc Ninh'], source_text: netco })?.targets[0].address === 'KCN Quế Võ, Bắc Ninh', 'site row kept when body names another place')
@@ -100,7 +100,7 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
 {
   const npp = 'CÔNG TY TNHH SỨC BẬT tuyển nhân viên bán hàng\nKhu vực làm việc: NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh (đi tuyến TP, Từ Sơn, Yên Phong)\nLiên hệ: 0900.000.000'
   const ai = precheckJob({ company: 'CÔNG TY TNHH SỨC BẬT', location: 'TP. Bắc Ninh', source_text: npp, ai_addresses: ['NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh'] })!
-  assert(ai.targets.length === 1 && ai.targets[0].address === 'NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh, TP. Bắc Ninh', 'AI address becomes the target')
+  assert(ai.targets.length === 1 && ai.targets[0].address === 'NPP Minh Đức - gần Cầu Ngà, TP Bắc Ninh', 'AI address becomes the target')
   // 원문에 없는 주소가 섞인 답은 믿지 않고 규칙으로(서버 대조)
   const made = precheckJob({ company: 'CÔNG TY TNHH SỨC BẬT', location: 'TP. Bắc Ninh', source_text: npp, ai_addresses: ['Số 1 Lý Thái Tổ, Bắc Ninh'] })!
   assert(!made.targets.some((t) => t.address.includes('Lý Thái Tổ')), 'made-up AI address rejected by server')

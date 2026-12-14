@@ -72,6 +72,13 @@ const publicFields = (job: IntakeJob, keep: (k: string) => boolean = () => false
 export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields?: string[] } = {}): Record<string, unknown> {
   const payload: Record<string, unknown> = publicFields(job)
   payload.channel = channelFor(payload.source)
+  // DB 원본 submitted 전용. 신규 지점에는 그 지점의 검증된 근거만 보낸다.
+  if (opt.jobId == null && Array.isArray(job._intake_points)) {
+    const rows = Array.isArray(job.work_locations) ? job.work_locations : []
+    const targets = rows.length ? rows.map(w => w.raw_address) : [job.location]
+    const pins = job._intake_points.filter(p => targets.includes(p.address))
+    if (pins.length) payload._intake_points = pins
+  }
   if (opt.jobId != null) { payload.job_id = Number(opt.jobId); payload.refresh = true }
   if (opt.updateFields) payload.update_fields = [...opt.updateFields]
   return payload
@@ -497,7 +504,10 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...tags })
   // 처리 결과 이력(수집 저장 payload_save와 같은 낱말: ingested·existing·held …). 이력 실패가 이미 끝난 등록·보류 결과를 뒤집지 않는다.
   // 결과 줄에도 읽은·받은 시각을 같이 적는다(지점 공고는 원문 줄과 다른 줄이라, 결과 줄 하나로 읽음→공개 시간을 셀 수 있게 — 4-5b 집계). 다시 확인에는 받은 시각이 없다.
-  const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, { stage: 'save', route, ...tags, ...event }).then(() => undefined, () => undefined)
+  const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, {
+    stage: 'save', route, ...tags, ...event,
+    ...(of._reads ? { readings: of._reads, location_result: of._location_result, branch: of.branch_location } : {}),
+  }).then(() => undefined, () => undefined)
   const hold = async (of: IntakeJob, reason: string, status: 'held' | 'review' | 'unfound' | 'rejected', record?: Record<string, unknown>): Promise<Received> => {
     // 다시 확인하는 줄만 사진을 옮긴다(제외 줄은 다시 확인하지 않는다). 옮기기 실패는 보류를 막지 않는다.
     if (status !== 'rejected' && opt.beforeHold) await opt.beforeHold(of).catch(() => undefined)

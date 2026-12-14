@@ -103,6 +103,15 @@ try {
   if (ids.length) {
     const rows = JSON.parse(sql(`select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'active', j.active, 'origin', j.origin, 'location', j.location, 'screen_after', j.ocr_check->'inspect'->'screen_after', 'salary', j.salary,
       'pins', (select jsonb_agg(jsonb_build_object('kind', w.point_kind, 'verified', w.location_verified, 'source', w.geocode_source, 'lat', w.lat)) from public.job_work_locations w where w.job_id = j.id)) order by j.id), '[]') from public.local_jobs j where j.id in (${ids.join(',')})`))
+    rec('D0', '저장 뒤 재검색 없이 지점별 사전 확인 좌표와 판독 시각을 그대로 사용',
+      sql(`select count(distinct r.job_id) from public.job_ingest_raw r
+        join public.map_r1_location_jobs m on m.job_id = r.job_id
+        where r.job_id in (${ids.map(Number).join(',')})
+          and jsonb_array_length(r.submitted->'_intake_points') = 1
+          and r.submitted->'_intake_points'->0->>'checkedAt' = m.provider_result->>'checkedAt'
+          and r.submitted->'_intake_points'->0->>'address' = m.provider_result->>'address'
+          and r.submitted->'_intake_points'->0->'lat' = m.provider_result->'lat'
+          and r.submitted->'_intake_points'->0->'lng' = m.provider_result->'lng'`) === '2')
     // 지점별 독립 공고: 공고 하나에 근무지 한 줄, 서로 다른 지점
     rec('D1', '지점별 독립 공고: 공고마다 확정 핀 1개(Google 채택 좌표), 두 공고의 근무지가 서로 다름',
       rows.length === 2 && rows.every((x) => x.pins?.length === 1 && x.pins[0].kind === 'exact' && x.pins[0].verified === true && x.pins[0].lat != null) && rows[0].location !== rows[1].location

@@ -186,6 +186,17 @@ export function liveLocation(db, { vietmap, goong, google, publicDb = supabaseSe
 /** AI 읽기 한 번: 과부하(529)는 잠깐 뒤 다시(withOverloadRetry), 그 밖의 오류(열쇠 없음·한도·잘림)는 '지금 못 부름'(null) — 엔진이 보류 사유로 바꾼다. */
 const unavailableAsNull = (call) => withOverloadRetry(call).catch(() => null)
 
+// 판독기가 이미 받은 구조화 답만 기록한다. 프롬프트·사진·호출 옵션은 보관하지 않는다.
+async function readWithTrace(reader, input, ask = (prompt, options) => askJSON(prompt, { maxTokens: READ_MAX_TOKENS, strict: true, ...options })) {
+  const initial = []
+  const result = await reader(input, async (prompt, options) => {
+    const answer = await ask(prompt, options)
+    initial.push(answer)
+    return answer
+  })
+  return result && initial.length ? { ...result, initial } : result
+}
+
 /** precheck·readAddress는 위치 확인 실행부(auto-location-runtime)의 함수를 받는다 — 닿지 못하면 크롤러 입구(_post_hook)와 같은 사유로 답한다. */
 /** ask = 판독기가 AI를 부르는 함수를 바꿔 넣을 때만(저장 없는 시험 실행의 모델 비교). 안 주면 판독기 기본값(운영과 같은 부르기).
  *  baseUrl = 우리 저장소 주소: 사진 값이 우리 저장소 경로면 받을 주소로 바꾸고(posterUrls), 그 주소의 403·404는 '없어짐'으로 보지 않는다.
@@ -193,11 +204,11 @@ const unavailableAsNull = (call) => withOverloadRetry(call).catch(() => null)
 export function intakeDeps({ precheck, readAddress, readers = {}, readPoster = readPosterText, ask, baseUrl = '' }) {
   const r = { readCompanyByAi, readWorkplaceByAi, readAddressesByAi, readOccupationByAi, readWorkDaysByAi, ...readers }
   return {
-    readCompany: (text) => unavailableAsNull(() => r.readCompanyByAi({ text }, ask)),
-    readWorkplace: (text, company) => unavailableAsNull(() => r.readWorkplaceByAi({ text, company }, ask)),
-    readAddresses: (text, site) => unavailableAsNull(() => r.readAddressesByAi({ text, site }, ask)),
-    readOccupation: (title, text) => unavailableAsNull(() => r.readOccupationByAi({ title, text }, ask)),
-    readWorkDays: (text) => unavailableAsNull(() => r.readWorkDaysByAi({ text }, ask)),
+    readCompany: (text) => unavailableAsNull(() => readWithTrace(r.readCompanyByAi, { text }, ask)),
+    readWorkplace: (text, company) => unavailableAsNull(() => readWithTrace(r.readWorkplaceByAi, { text, company }, ask)),
+    readAddresses: (text, site) => unavailableAsNull(() => readWithTrace(r.readAddressesByAi, { text, site }, ask)),
+    readOccupation: (title, text) => unavailableAsNull(() => readWithTrace(r.readOccupationByAi, { title, text }, ask)),
+    readWorkDays: (text) => unavailableAsNull(() => readWithTrace(r.readWorkDaysByAi, { text }, ask)),
     readPoster: async (value) => {
       const text = await readPoster(posterUrls([value], baseUrl)[0], { own: baseUrl })
       return isGoneImage(text) ? '' : text
@@ -238,7 +249,7 @@ export function finishParts(db, { request, goong = null, google = null, publicDb
   const locations = async (id) => must(await db.from('job_work_locations').select('raw_address,point_kind,location_verified,lat').eq('job_id', id), 'work_locations') ?? []
   return {
     readImage: (url) => once(`image\n${url}`, () => readPoster(url, { own: baseUrl })),
-    readPayTime: (text, poster) => once(`pay\n${text}\n\u0000${poster}`, () => withOverloadRetry(() => readPayTimeByAi({ text, poster }))),
+    readPayTime: (text, poster) => once(`pay\n${text}\n\u0000${poster}`, () => withOverloadRetry(() => readWithTrace(readPayTimeByAi, { text, poster }))),
     // 칸·복리후생 판정은 등록 뒤 판정(scripts/ocr/ai-classify.mjs)과 같은 부르기(같은 기본 모델·답 길이)
     classify: (prompt) => once(`classify\n${prompt}`, () => withOverloadRetry(() => askJSON(prompt, { maxTokens: 3000 }))),
     lineKinds: () => once('line_kinds', async () => {
