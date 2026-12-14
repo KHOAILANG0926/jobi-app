@@ -68,6 +68,11 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   const db2 = { ...db, rpc: async (name: string, args: any) => name === 'location_memory_point' ? { data: String(args.p_addresses[0]).startsWith('152') ? [{ candidate_id: 1 }] : [], error: null } : { data: null, error: null } }
   const q = await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, null, async () => { throw new Error('quota_exhausted') })
   assert.equal(q.findable, false); assert.equal(q.reason, 'google_quota', 'quota on the other store holds the posting: ' + q.reason)
+  // VietMap 장애·Goong 한도도 같다 — 다른 매장을 '못 찾음'으로 빼고 등록하지 않고 공고 전체를 보류(지금 확인 못 함, checkBlocked 한 곳)
+  const vm = await precheckLocation(db2, async () => { throw new Error('upstream_failed_500') }, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, null, async () => ({ places: [] }))
+  assert.equal(vm.findable, false, 'VietMap outage on the other store: ' + JSON.stringify(vm.trace)); assert.equal(vm.reason, 'provider_failed', vm.reason)
+  const gq = await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, async () => { throw new Error('quota_exhausted') }, async () => ({ places: [] }))
+  assert.equal(gq.findable, false, 'Goong quota on the other store: ' + JSON.stringify(gq.trace)); assert.equal(gq.reason, 'provider_quota', gq.reason)
   console.log('precheck: confirmed memory per store passed')
 }
 

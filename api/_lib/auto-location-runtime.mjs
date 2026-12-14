@@ -147,8 +147,9 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 확정 위치가 있는 매장은 원문 순서대로 찾은 매장에 넣는다(대표 = 원문 맨 앞의 찾은 매장).
   const foundAddresses = precheckVerdict(found).findable ? [found.address, ...(found.others ?? []).map((o) => o.address)].filter(Boolean) : []
   const ordered = job.targets.map((t) => t.address).filter((a) => confirmed.includes(a) || foundAddresses.includes(a))
-  // 나머지 매장 중 Google 한도에 걸린 곳이 있으면 확정 매장이 있어도 공고 전체를 기존 보류로(위치 찾기와 같은 판단, Codex #697)
-  const held = !precheckVerdict(found).findable && /google:quota/.test(String(found.evidence ?? ''))
+  // 나머지 매장 중 한도·장애(Google·VietMap·Goong)로 확인 못 한 곳이 있으면 확정 매장이 있어도 공고 전체를 기존 보류로(위치 찾기와 같은 판단, Codex #697).
+  // 판정은 checkBlocked 한 곳 — 예전에는 Google 한도만 봐서 VietMap·Goong 한도·장애면 그 매장을 '못 찾음'으로 빼고 등록했다.
+  const held = !precheckVerdict(found).findable && checkBlocked(found) !== null
   const result = !confirmed.length || !ordered.length || held ? found
     : confirmed.includes(ordered[0]) ? { kind: 'exact', reason: 'confirmed_memory', source: 'admin_approved', address: ordered[0], others: ordered.slice(1).map((address) => ({ address })) }
     : { ...found, others: ordered.filter((a) => a !== found.address).map((address) => ({ address })) }

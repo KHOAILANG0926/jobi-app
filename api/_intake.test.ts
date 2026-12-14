@@ -4,6 +4,7 @@ import { createIntakeHandler, cleanJob, DRY_RUN_MODELS, receiveKeyName, RETRY_RO
 import { readFileSync } from 'node:fs'
 import { channelFor, usesIntake } from './_lib/intake-store.ts'
 import { downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
+import { IMAGE_GONE } from './_lib/intake-finish.mjs'
 
 function assert(c: unknown, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
 const same = (a: unknown, b: unknown, m: string) => assert(JSON.stringify(a) === JSON.stringify(b), `${m}\n  got ${JSON.stringify(a)}\n want ${JSON.stringify(b)}`)
@@ -97,6 +98,18 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   const broke = await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: true }, { ...d, async retry() { throw new Error('secret detail') } })
   assert(broke.code === 503 && !JSON.stringify(broke.body).includes('secret'), '다시 확인 실패 → 503(내용 없이)')
   assert((await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: 'yes' })).code === 400, 'true가 아니면 다시 확인 요청이 아니다(글 없는 요청 400)')
+  // 회사 이름 지정(수집기 HOLD_ONLY): 글자면 그대로 넘기고, 없으면 예전과 같이 인자 없이. 글자가 아니거나 비었거나 200자를 넘으면 400(다시 확인 안 함).
+  const asked: unknown[][] = []
+  const pick = { ...d, async retry(...a: unknown[]) { asked.push(a); return { name: 'n', status: 'registered', reason: 'r' } } }
+  const named = await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: true, company: 'Công ty TNHH Sao Việt' }, pick)
+  assert(named.code === 200 && named.body.retried === 'registered', '회사 이름 지정 다시 확인 → 200')
+  await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: true }, pick)
+  same(asked, [['Công ty TNHH Sao Việt'], []], '회사 이름은 그대로 넘기고, 없으면 인자 없이(예전과 같음)')
+  for (const company of [7, '', '   ', 'x'.repeat(201), ['a'], { a: 1 }]) {
+    assert((await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: true, company }, pick)).code === 400, `잘못된 회사 이름 → 400: ${JSON.stringify(company).slice(0, 20)}`)
+  }
+  same(asked.length, 2, '잘못된 회사 이름이면 다시 확인을 부르지 않는다')
+  assert((await only({ authorization: `Bearer ${KEY_A}` }, { retry_held: true, company: 'x'.repeat(200) }, pick)).code === 200, '200자까지는 받는다')
 }
 
 // 저장 없는 시험 실행: 같은 열쇠, 처리(receive)는 부르지 않는다. 모델은 정해 둔 목록에서만.
@@ -252,6 +265,13 @@ same(await downloadImage('https://x.fbcdn.net/a.gif', (async () => response(jpeg
 same(await downloadImage('https://x.fbcdn.net/a.jpg', (async () => response(jpeg, 'image/jpeg', false)) as never), null, '받기 실패')
 same(await downloadImage('https://x.fbcdn.net/a.jpg', (async () => { throw new Error('net') }) as never), null, '연결 오류는 없음으로')
 same((await downloadImage('https://x.fbcdn.net/a.jpg', (async () => response(jpeg, 'image/jpeg; charset=x')) as never))?.type, 'image/jpeg', '그림 받기')
+// 없어진 사진(만료·삭제): 우리 저장소가 아닌 주소의 403·404·410 → IMAGE_GONE(등록 뒤 대조 imageFetchPermanent와 같은 판정). 5xx·429·우리 저장소의 404는 일시 오류(null)
+{
+  const status = (code: number) => (async () => ({ ...response(jpeg, 'image/jpeg', false), status: code })) as never
+  for (const code of [403, 404, 410]) same(await downloadImage('https://x.fbcdn.net/a.jpg', status(code)), IMAGE_GONE, `HTTP ${code} → 없어짐`)
+  for (const code of [500, 503, 429]) same(await downloadImage('https://x.fbcdn.net/a.jpg', status(code)), null, `HTTP ${code} → 일시 오류`)
+  same(await downloadImage('https://p.supabase.co/storage/v1/object/public/job-images/a.jpg', status(404), { own: 'https://p.supabase.co' }), null, '우리 저장소 404는 없어짐이 아니다(열쇠·저장 문제)')
+}
 {
   const { db, calls } = fakeSupabase()
   const download = async () => ({ data: jpeg, type: 'image/jpeg' })
@@ -267,10 +287,25 @@ same((await downloadImage('https://x.fbcdn.net/a.jpg', (async () => response(jpe
   const lost = { images: ['https://x.fbcdn.net/a.jpg'] }
   same(await storeFacebookImages(db, lost, { download: async () => null }), 0, '받기 실패 → 원래 값 그대로')
   same(lost.images, ['https://x.fbcdn.net/a.jpg'], '실패하면 바꾸지 않는다')
+  // 없어진 사진은 건너뛰고 남은 사진만 복사(원래 주소 순서를 같이 남김), 모두 없어졌으면 바꾸지 않는다
+  const partly = { images: ['https://x.fbcdn.net/gone.jpg', 'https://x.fbcdn.net/ok.jpg'] } as Record<string, unknown>
+  same(await storeFacebookImages(db, partly, { download: async (u: string) => (u.includes('gone') ? IMAGE_GONE : { data: jpeg, type: 'image/jpeg' }) }), 1, '없어진 사진만 건너뜀')
+  same([(partly.images as string[]).length, partly._images_from], [1, ['https://x.fbcdn.net/ok.jpg']], '복사한 사진의 원래 주소')
+  const allGone = { images: ['https://x.fbcdn.net/gone.jpg'] }
+  same([await storeFacebookImages(db, allGone, { download: async () => IMAGE_GONE }), allGone.images], [0, ['https://x.fbcdn.net/gone.jpg']], '모두 없어졌으면 그대로')
 }
 same(await readPosterText('https://x/a.jpg', { download: async () => null }), null, '포스터를 못 받으면 읽지 못함')
 same(await readPosterText('https://x/a.jpg', { download: async () => ({ data: jpeg, type: 'image/jpeg' }), read: async () => 'CÔNG TY ABC' }), 'CÔNG TY ABC', '포스터 글자')
 same(await readPosterText('https://x/a.jpg', { download: async () => ({ data: jpeg, type: 'image/jpeg' }), read: async () => { throw new Error('AI 판독 HTTP 500') } }), null, '판독 오류는 읽지 못함(보류 사유)')
+same(await readPosterText('https://x/a.jpg', { download: async () => IMAGE_GONE, read: async () => { throw new Error('부르면 안 됨') } }), IMAGE_GONE, '없어진 사진은 판독하지 않고 없어짐')
+// 엔진 부품: 없어진 사진은 빈 글자(다음 사진으로 넘어감), 우리 저장소 경로는 받을 주소로 바꿔 읽는다
+{
+  const urls: unknown[] = []
+  const d = intakeDeps({ precheck: async () => ({}), readAddress: async () => ({}), baseUrl: 'https://p.supabase.co',
+    readPoster: async (url: string, o: unknown) => { urls.push([url, o]); return url.includes('gone') ? IMAGE_GONE : 'chữ' } })
+  same([await d.readPoster('https://x.fbcdn.net/gone.jpg'), await d.readPoster('facebook/a.jpg')], ['', 'chữ'], '없어짐 → 빈 글자, 저장소 경로 → 읽음')
+  same(urls, [['https://x.fbcdn.net/gone.jpg', { own: 'https://p.supabase.co' }], ['https://p.supabase.co/storage/v1/object/public/job-images/facebook/a.jpg', { own: 'https://p.supabase.co' }]], '받을 주소·우리 저장소 주소')
+}
 
 // ── 엔진 부품: AI를 못 부르면 null(보류), 위치 확인에 닿지 못하면 크롤러 입구와 같은 사유 ─────────
 {
@@ -346,6 +381,35 @@ const readers = {
   same([downloads, calls.uploads.length], [2, 2], '사진 두 장을 한 번씩만 받아 올림(지점마다 다시 하지 않음)')
   const sent = calls.rpc.map((p) => JSON.stringify(p.images))
   assert(new Set(sent).size === 1 && sent[0]!.includes('facebook/'), '모든 지점이 같은 저장 경로')
+}
+
+// 보류할 때도 페이스북 사진을 우리 저장소로 옮긴다(만료되는 주소 — 다시 확인 때 사진이 없어지지 않게). 제외 줄은 옮기지 않는다.
+{
+  const { db, artifacts, calls } = fakeSupabase()
+  const download = async () => ({ data: jpeg, type: 'image/jpeg' })
+  const job = { ...post(), source_url: 'https://muaban.net/viec-lam/abc-id97.html', images: ['https://x.fbcdn.net/a.jpg'] }
+  const result = await receiveOne(db, job, { readers, download, readAddress: async () => ({}), precheck: async () => ({ findable: false, reason: 'provider_quota' }) })
+  same(result, { status: 'held', reason: 'provider_quota' }, '지도 한도 → 보류')
+  const hold = artifacts.find((r) => r.kind === 'location-hold')!
+  assert((hold.payload as Row).images && ((hold.payload as Row).images as string[])[0]!.startsWith('facebook/') && calls.uploads.length === 1, '보류 줄 원문의 사진은 우리 저장소 경로')
+  const { db: db2, artifacts: a2, calls: c2 } = fakeSupabase()
+  await receiveOne(db2, { ...job, source_url: 'https://muaban.net/viec-lam/abc-id96.html' }, { readers, download, readAddress: async () => ({}), precheck: async () => ({ findable: false, reason: 'not_found' }) })
+  assert(c2.uploads.length === 0 && ((a2.find((r) => r.kind === 'location-hold')!.payload as Row).images as string[])[0]!.startsWith('https://'), '제외 줄은 옮기지 않는다(다시 확인하지 않음)')
+}
+// 판정 때 읽은 사진 글자(회사 이름 — 뒤 사진까지)는 저장 전 대조가 다시 읽지 않는다(우리 저장소로 옮긴 뒤에도 원래 주소로 찾는다)
+{
+  const { db } = fakeSupabase()
+  const download = async () => ({ data: jpeg, type: 'image/jpeg' })
+  const reread: string[] = []
+  const fbJob = { ...post(), source: 'facebook', source_url: 'https://facebook.com/groups/1/posts/2', company: '', description: `[source:facebook] ${TEXT}`, _company_from_text: true,
+    source_text: 'Tuyển công nhân may. Liên hệ 0912345678', images: ['https://x.fbcdn.net/1.jpg', 'https://x.fbcdn.net/2.jpg'] }
+  const posterText: Record<string, string> = { 'https://x.fbcdn.net/1.jpg': 'Lương 8 triệu', 'https://x.fbcdn.net/2.jpg': 'Công ty TNHH ABC Vina' }
+  const finish = { readImage: async (url: string) => { reread.push(url); return 'x' }, readPayTime: async () => { throw new Error('stop here') } }
+  const result = await receiveOne(db, fbJob, { readers: { ...readers, readCompanyByAi: async ({ text }: { text: string }) => ({ name: text.includes('ABC Vina') ? 'Công ty TNHH ABC Vina' : '' }) },
+    download, readPoster: async (url: string) => posterText[url] ?? null, finish: finish as never, readAddress: async () => ({}),
+    precheck: async () => ({ findable: true, kind: 'exact', location: 'Lô 5 KCN Quế Võ, Bắc Ninh' }) })
+  assert(result.status === 'registered', '뒤 사진의 회사 이름으로 등록: ' + JSON.stringify(result))
+  same(reread, [], '판정 때 읽은 두 사진은 저장 전 대조가 다시 읽지 않는다')
 }
 
 // ── 저장 없는 시험 실행: 판정은 같고 DB에는 아무것도 쓰지 않는다 ─────────────────────────────────
