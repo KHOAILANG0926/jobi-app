@@ -6,7 +6,7 @@ import { BENEFIT_CODES } from '../src/lib/aiClassifyGuard.ts'
 import { pinKind, posterUrls } from './_lib/intake-runtime.mjs'
 import { lineKey } from '../src/lib/aiClassifyGuard.ts'
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { receiveJob, holdName, SOURCE_KIND, type ArtifactRow, type IntakeDb } from './_lib/intake-store.ts'
+import { receiveJob, holdName, RAW_ONLY_FIELDS, SOURCE_KIND, type ArtifactRow, type IntakeDb } from './_lib/intake-store.ts'
 
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
@@ -239,7 +239,7 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   // 공고별 결과(대표 2026-12-14): 단계·저장 시각·공개 시각·공개 못 한 사유 — 수집 실행 기록이 SQL 없이 보게
   eq(jobs.map((j: Job) => [j.job_id, j.stage, j.reason, typeof j.saved_at, typeof j.published_at]), [[61, 'published', undefined, 'string', 'string'], [62, 'saved', 'publish_error: TypeError', 'string', 'undefined']], '공고별 결과')
   ok(jobs[0].published_at >= jobs[0].saved_at, '저장 → 공개 순서의 시각')
-  eq(d.sent.map((p) => [p.salary, Object.keys(p).some((k) => k.startsWith('_'))]), [['8 triệu', false], ['8 triệu', false]], '저장 전 완성한 칸은 입구로, 밑줄 칸은 보내지 않는다')
+  eq(d.sent.map((p) => [p.salary, Object.keys(p).some((k) => k.startsWith('_') && !(RAW_ONLY_FIELDS as readonly string[]).includes(k))]), [['8 triệu', false], ['8 triệu', false]], '저장 전 완성한 칸은 입구로, 밑줄 칸은 원본 기록 전용만')
   const names = await Promise.all(['Lô A1, KCN Quế Võ, Bắc Ninh', 'Lô B2, KCN Yên Phong, Bắc Ninh'].map((branch_location) => holdName({ ...input, branch_location })))
   const hist = names.map((n) => (d.store.get(`${SOURCE_KIND}/${n}`)?.meta.history as Job[] | undefined)?.find((h) => h.outcome === 'ingested'))
   ok(hist[0]?.saved_at && hist[0]?.published_at && hist[0].published_at >= hist[0].saved_at, '공개된 지점: 저장 시각·공개 시각')

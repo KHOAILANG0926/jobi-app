@@ -63,6 +63,18 @@ for (const [over, reason] of [
   eq(r.kind, 'register', '근무일 실패 무시')
 }
 
+// 4-1) AI가 답했는데 값이 없던 읽기만 입력을 적어 둔다(job._ai_asked → 저장 때 지문, 저장 뒤 보충이 같은 입력을 다시 묻지 않음 — 2단계 중복 제거).
+//      실제 사례: Jollibee 서비스 공고 직업분류 ai_none을 저장 뒤 occupation-fill이 같은 원문으로 다시 물음. 오류(못 부름)는 적지 않는다(다시 물어야 함).
+{
+  const r = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '' }) })).decide(site())
+  if (r.kind !== 'register') throw new Error(`분류 불가 등록: ${r.kind}`)
+  eq(r.jobs[0]!._ai_asked, { occupation: 'Tuyển công nhân|Tuyển công nhân đóng gói', work_days: 'Tuyển công nhân đóng gói' }, '답 없음 입력 기록')
+  const ok = await new IntakeEngine(deps({ readWorkDays: () => Promise.resolve({ work_days: 'Thứ 2 - Thứ 6' }) })).decide(site())
+  if (ok.kind === 'register') eq(ok.jobs[0]!._ai_asked, undefined, '값을 얻은 읽기는 기록 없음')
+  const err = await new IntakeEngine(deps({ readWorkDays: () => Promise.resolve(null) })).decide(site())
+  if (err.kind === 'register') eq(err.jobs[0]!._ai_asked, undefined, '못 부른 읽기는 기록 없음')
+}
+
 // 5) 위치 못 찾음 = 제외(rejected), 새 근거 없으면 다시 묻지 않는다
 {
   const calls: Calls = []

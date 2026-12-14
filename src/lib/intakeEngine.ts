@@ -50,6 +50,11 @@ class Stop extends Error {
 
 const str = (v: unknown) => (v == null ? '' : String(v))
 const texts = (...xs: unknown[]) => xs.map(str).filter((x) => x.trim()).join('\n')
+/** AI가 답했는데 값이 없었던 읽기의 입력(job._ai_asked) — 저장 때 지문만 원본 기록에 남겨(intake-store buildPayload) 저장 뒤 보충이 같은 입력을 다시 묻지 않게 한다.
+ *  오류(못 부름)는 적지 않는다 — 다음 실행에서 다시 물어야 하므로. */
+const asked = (job: IntakeJob, key: 'occupation' | 'work_days', input: string) => {
+  job._ai_asked = { ...((job._ai_asked as Record<string, string> | undefined) ?? {}), [key]: input }
+}
 const workRows = (job: IntakeJob) => (Array.isArray(job.work_locations) ? job.work_locations : [])
   .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object' && str((w as Record<string, unknown>).raw_address).trim() !== '')
 const workAddresses = (job: IntakeJob) => workRows(job).map((w) => str(w.raw_address).trim())
@@ -183,6 +188,7 @@ export class IntakeEngine {
     const code = str(got.code).trim(), evidence = str(got.evidence).trim()
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
+    if (!job.occupation_code) asked(job, 'occupation', `${title}|${text}`)
   }
 
   /** 근무일은 선택 항목 — 못 부르면 빈칸 그대로(등록을 막지 않음, 입구와 같음). */
@@ -193,6 +199,7 @@ export class IntakeEngine {
     const got = await this.read(job, `workdays\n${text}`, () => this.deps.readWorkDays(text))
     const days = got == null ? '' : str(got.work_days).trim()
     if (days) job.work_days = days
+    else if (got != null) asked(job, 'work_days', text)
   }
 
   /** 위치를 못 찾았을 때 원문을 한 번 다시 판독 — 새 근거가 나올 때만 한 번 더 묻는다(한 번만). */
