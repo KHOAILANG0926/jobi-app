@@ -38,7 +38,7 @@ def run():
         sent = []
         ok = lambda body: (sent.append(body), (200, {"status": "registered", "job_ids": [7]}))[1]  # noqa: E731
         out = s.send(JOB, post=ok)
-        assert out == {"kind": "done", "status": "registered", "job_ids": [7]}, out
+        assert out == {"kind": "done", "status": "registered", "job_ids": [7], "http": 200}, out
         assert "_site_contacts" not in sent[0]["job"] and sent[0]["job"]["_company_from_text"] is True and sent[0]["read_at"], sent
         assert os.listdir(spool) == [], "보낸 글은 쌓지 않는다"
         assert "new_only" not in sent[0], "정기 수집은 표시 없음(보류함 다시 확인·기존 공고 보완 그대로)"
@@ -46,11 +46,11 @@ def run():
         assert sent[1]["new_only"] is True, "수동 1건 저장은 new_only 표시"
 
         # 받는 곳이 받지 않겠다고 한 글(400·409)은 쌓지 않는다 — 다시 보내도 같다
-        assert s.send(JOB, post=lambda b: (409, {"error": "source_not_switched"})) == {"kind": "refused", "status": "source_not_switched"}
+        assert s.send(JOB, post=lambda b: (409, {"error": "source_not_switched"})) == {"kind": "refused", "status": "source_not_switched", "http": 409}
         assert s.send(JOB, post=lambda b: (400, {"error": "invalid_request"}))["kind"] == "refused" and os.listdir(spool) == []
 
         # 못 보낸 글(연결 실패·5xx)은 이 PC만 읽는 파일로 쌓는다. 같은 글은 한 번만.
-        assert s.send(JOB, read_at="2026-12-11T01:00:00+00:00", post=lambda b: (0, {})) == {"kind": "retry", "status": "unreachable"}
+        assert s.send(JOB, read_at="2026-12-11T01:00:00+00:00", post=lambda b: (0, {})) == {"kind": "retry", "status": "unreachable", "http": 0}
         assert s.send(JOB, read_at="2026-12-11T01:00:00+00:00", post=lambda b: (503, {"error": "hold_store_failed"}))["status"] == "hold_store_failed"
         files = os.listdir(spool)
         assert len(files) == 1, files
@@ -95,7 +95,7 @@ def run():
             def __init__(self, keep=True): self.keep = keep
             def table(self, name): assert name == "research_artifacts"; return _T(self.keep)
         kept = s.send(JOB, read_at="2026-12-11T02:00:00+00:00", post=lambda b: (0, {}), client=_DB())
-        assert kept == {"kind": s.KEPT, "status": "unreachable"} and os.listdir(spool) == [], kept
+        assert kept == {"kind": s.KEPT, "status": "unreachable", "http": 0} and os.listdir(spool) == [], kept
         row = list(store.values())[0]
         assert row["kind"] == "location-hold" and row["meta"]["status"] == "held" and row["meta"]["reason"] == s.UNDELIVERED, row["meta"]
         assert row["meta"]["read_at"] == "2026-12-11T02:00:00+00:00" and row["payload"]["source"] == "muaban" and "_site_contacts" not in row["payload"], row

@@ -9,7 +9,7 @@ const loadRuntime = () => import('../dist/api-intake/intake-runtime.js')
 //   저장 뒤 위치 쓰기·중복 판정 → 검사표(화면 대조 제외) → public.job_intake_publish(검사 기록 + 공개 요청, 기존 공개 트리거 그대로).
 //   끝내지 못한 공고(AI 장애·포스터 판독 실패·검사 실패)는 비공개로 남고 기존 등록 뒤 보충(job-ocr-check)이 이어서 한다.
 // - 받기 전용 열쇠(INTAKE_RECEIVE_KEYS)로만 연다. 이 열쇠로는 '원문 1건 보내기'만 된다: DB 관리자 열쇠가 아니고, 기존 공고 지정 수정(job_id·update_fields)도 받지 않는다.
-// - 원문·열쇠·주소·전화번호는 로그에 쓰지 않는다. 응답은 처리 결과(등록 번호·보류 사유 종류)와 시각뿐이다.
+// - 원문·열쇠·주소·전화번호는 로그에 쓰지 않는다. 응답은 처리 결과(등록 번호·보류 사유 종류·공개 못 한 검사 항목 코드)와 시각뿐이다.
 // - 보관(원본·보류함) 실패는 503 — 수집기는 그 글을 처리 완료로 세지 않고 다시 보낸다(공고를 잃지 않게).
 export const config = { maxDuration: 300 }
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://edhuesdnuxlbcfephutq.supabase.co'
@@ -130,7 +130,8 @@ export function createIntakeHandler(injected) {
       const result = await (newOnly ? deps.receive(job, times, true) : deps.receive(job, times))
       const done_at = new Date().toISOString()  // 받은 글의 처리 끝 — 아래 보류함 다시 확인은 이 글의 시간에 들지 않는다
       const retried = newOnly ? null : await retryAfter(deps, received_at)
-      return res.status(200).json({ ...result, ...(retried ? { retried } : {}), received_at, done_at })
+      // read_at(수집기가 읽은 시각)도 돌려준다 — 수집 실행 기록이 '읽음 → 받음 → 저장 → 공개' 걸린 시간을 이 답 하나로 보게(공고별 저장·공개 시각은 result.jobs)
+      return res.status(200).json({ ...result, ...(retried ? { retried } : {}), ...(read_at ? { read_at } : {}), received_at, done_at })
     } catch (e) {
       // 보관 실패·예상 못 한 오류: 처리 완료가 아니다 — 수집기가 다시 보낸다. 오류 종류만 남긴다(원문·열쇠 없음).
       console.error('api/intake: failed', String(e?.code ?? e?.name ?? 'error').slice(0, 40))

@@ -12,7 +12,10 @@ playwright·supabase·dotenv·httpx·vietnam_provinces는 가짜 모듈로 바�
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import io
 import sys
+import tempfile
 import types
 import json
 import os
@@ -1859,13 +1862,85 @@ class HandOffToIntake(unittest.TestCase):
     def test_facebook_new_job_goes_to_intake(self):
         job = {**_job("id:1"), "_company_from_text": True, "description": "[source:facebook] x", "source_text": "x"}
         saved = fb.save_to_supabase([dict(job)])
-        self.assertEqual((len(self.sent), self.entry, saved), (1, [], [{"id": 77, "title": job["title"]}]), "받는 곳으로만 — 등록한 공고는 저장 결과에 센다")
+        self.assertEqual((len(self.sent), self.entry, saved), (1, [], [{"id": 77, "title": job["title"], "stage": "saved"}]), "받는 곳으로만 — 등록한 공고는 저장 결과에 센다(공개 결과가 없으면 저장까지)")
         sent = self.sent[0]
         self.assertEqual((sent["source"], sent["_company_from_text"], sent["source_url"]), ("facebook", True, "https://www.facebook.com/groups/1/posts/id:1"))
         self.assertFalse(source_fields.JOB_ERRORS.failed)
         self.answer = {"kind": "retry", "status": "http_503"}
         fb.save_to_supabase([dict(job)])
         self.assertEqual(source_fields.JOB_ERRORS.failed_keys(), {"id:1"}, "닿지 못한 글은 '본 글'로 기록되지 않는다")
+
+
+
+class IntakeResultDiagnostics(unittest.TestCase):
+    """대표 2026-12-14(#7780 사례): 저장은 됐는데 공개가 막힌 공고 — 수동 저장 실행 기록 한 줄·실행 요약 표에 단계·막은 검사 항목·참고 항목·걸린 시간이
+    코드로 나오고, 원문·전화번호·글 주소는 나오지 않는다. 받는 곳 답은 가짜(api/_intake-finish.test.ts 6-2가 실제 받는 곳에서 같은 모양을 확인)."""
+
+    PHONE = "0912345678"
+    ANSWER = {"status": "registered", "job_ids": [7780], "held_branches": 0, "published": [], "unpublished": [{"job_id": 7780, "reason": "inspect_failed"}],
+              "jobs": [{"job_id": 7780, "stage": "saved", "saved_at": "2026-12-14T01:00:40.000Z", "reason": "inspect_failed",
+                        "blocking": [{"key": "junk", "sub": "empty_label", "n": 1}],
+                        "reference": [{"key": "required_fields", "sub": "employment_type+deadline+num_hires", "n": 3}, {"key": "public", "sub": "inactive"},
+                                      {"key": "x", "sub": "Liên hệ 0912345678"}]}],  # 코드 모양이 아닌 글자는 버린다(원문이 섞여 와도 찍지 않음)
+              "read_at": "2026-12-14T01:00:00.000Z", "received_at": "2026-12-14T01:00:03.000Z", "done_at": "2026-12-14T01:00:45.000Z"}
+
+    def setUp(self):
+        source_fields.JOB_ERRORS.reset()
+        self.addCleanup(source_fields.JOB_ERRORS.reset)
+        self.summary = Path(tempfile.mkdtemp()) / "summary.md"
+        fb.intake_send._SUMMARY_HEAD = False
+        self.addCleanup(setattr, fb.intake_send, "_SUMMARY_HEAD", False)
+        spool = tempfile.mkdtemp()  # 닿지 못한 글을 쌓는 곳 — 시험 폴더에만
+        for p in (mock.patch.dict("os.environ", {"INTAKE_RECEIVE_KEY": "k" * 40, "GITHUB_STEP_SUMMARY": str(self.summary), "INTAKE_SPOOL_DIR": spool}),
+                  mock.patch.object(fb, "supabase", None),
+                  mock.patch.object(fb, "facebook_source_url", lambda key: f"https://www.facebook.com/groups/1/posts/{key}")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _send(self, answer, status=200):
+        job = {**_job("id:7780"), "_company_from_text": True, "description": f"[source:facebook] Làm ca sáng (xoay ca): LH {self.PHONE}",
+               "source_text": f"Làm ca sáng (xoay ca):\nLH {self.PHONE}", "_read_at": "2026-12-14T01:00:00.000Z"}
+        out = io.StringIO()
+        with mock.patch.object(fb.intake_send, "_post", lambda body: (status, answer)), contextlib.redirect_stdout(out):
+            rows = fb.send_one(job, {}, new_only=True)
+        return rows, out.getvalue()
+
+    def test_saved_not_published_line_and_summary(self):
+        rows, log = self._send(self.ANSWER)
+        self.assertEqual(rows, [{"id": 7780, "title": _job("id:7780")["title"], "stage": "saved"}])
+        (line,) = [l for l in log.splitlines() if "결과:" in l]
+        for want in ("⛔ 결과: 공고 #7780", "출처 facebook", "단계 saved(저장됨·공개 안 됨)", "HTTP 200", "사유 inspect_failed",
+                     "막은 항목 junk:empty_label×1", "참고 항목(공개 안 막음) required_fields:employment_type+deadline+num_hires×3, public:inactive, x",
+                     "읽음→받음 3s", "받음→저장 37s", "저장→공개 -"):
+            self.assertIn(want, line)
+        table = self.summary.read_text("utf-8")
+        self.assertIn("| #7780 | facebook | saved (저장됨·공개 안 됨) | 200 | inspect_failed | junk:empty_label×1 |", table)
+        for text in (log, table):
+            for secret in (self.PHONE, "xoay", "facebook.com", "Liên hệ"):
+                self.assertNotIn(secret, text, f"실행 기록·요약에 원문·번호·글 주소 없음: {secret}")
+
+    def test_published_and_undelivered_lines(self):
+        ok = {"status": "registered", "job_ids": [7781], "published": [7781], "unpublished": [],
+              "jobs": [{"job_id": 7781, "stage": "published", "saved_at": "2026-12-14T01:00:40.000Z", "published_at": "2026-12-14T01:00:44.000Z"}],
+              "received_at": "2026-12-14T01:00:03.000Z", "done_at": "2026-12-14T01:00:45.000Z"}
+        rows, log = self._send(ok)
+        self.assertEqual(rows[0]["stage"], "published")
+        self.assertIn("✅ 결과: 공고 #7781 · 출처 facebook · 단계 published(공개됨) · HTTP 200", log)
+        self.assertIn("저장→공개 4s", log)
+        rows, log = self._send({"status": "rejected", "reason": "location_unfound: Số 12 Đường A"})
+        self.assertIn("⛔ 결과: 공고 - · 출처 facebook · 단계 rejected(제외(보류함 줄에 기록)) · HTTP 200 · 사유 location_unfound", log)
+        self.assertNotIn("Số 12", log)
+        rows, log = self._send({}, status=0)
+        self.assertIsNone(rows)
+        self.assertIn("단계 undelivered(받는 곳에 못 닿음) · HTTP 못 닿음 · 사유 unreachable", log)
+        rows, log = self._send({"error": "source_not_switched"}, status=409)
+        self.assertIn("단계 refused(받지 않음) · HTTP 409 · 사유 source_not_switched", log)
+        self.assertEqual(self.summary.read_text("utf-8").count("### 받는 곳 처리 결과"), 1, "요약 표 머리는 한 번")
+
+    def test_no_summary_env_no_file(self):
+        with mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": ""}):
+            self._send(self.ANSWER)
+        self.assertFalse(self.summary.exists())
 
 
 if __name__ == "__main__":

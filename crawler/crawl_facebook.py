@@ -1522,11 +1522,13 @@ def send_one(job: dict, handed: dict[str, int], new_only: bool = False) -> list[
     payload = intake_payload(job)
     out = intake_send.send(payload, read_at=job.get("_read_at"), client=supabase, **({"new_only": True} if new_only else {}))  # 닿지 못하면 서버 보류함(held)에 — DB 연결이 없으면 쌓아 두고 다음 실행에 다시
     handed[out["kind"]] = handed.get(out["kind"], 0) + 1
+    # 공고별 결과 한 줄(단계·HTTP·사유·막은 검사 항목·참고 항목·걸린 시간 — 코드·번호만)과 실행 요약 표(대표 2026-12-14: 실패 원인을 SQL 없이 1분 안에)
+    stages = {r["job_id"]: r["stage"] for r in intake_send.report(out, source=payload.get("source"), read_at=job.get("_read_at")) if r.get("job_id")}
     if out["kind"] == intake_send.RETRYABLE:
         JOB_ERRORS.add(str(job.get("fb_post_key")), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
         return None
     JOB_ERRORS.ok()
-    return [{"id": jid, "title": payload.get("title", "")} for jid in out.get("job_ids") or []]
+    return [{"id": jid, "title": payload.get("title", ""), "stage": stages.get(jid, "saved")} for jid in out.get("job_ids") or []]
 
 
 def save_to_supabase(jobs: list[dict], new_only: bool = False) -> list[dict]:
@@ -1623,7 +1625,7 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
     fresh_keys = {j.get("fb_post_key") for j in filter_new_jobs([j for j, _ in reviews], fetch_existing_facebook_rows())} if reviews else set()
     saved = save_to_supabase(accepted, new_only=True) if accepted else []  # 고른 글만 새 공고로 — 기존 공고 보완·보류함 다시 확인 없음(대표 2026-12-14)
     for row in saved:
-        print(f"  💾 저장 ID {row['id']}")  # 공고 번호만(제목은 공개 저장소 실행 기록에 찍지 않음)
+        print(f"  💾 저장 ID {row['id']} — 단계 {row.get('stage', 'saved')}({intake_send.STAGE_TEXT.get(row.get('stage', 'saved'), '?')})")  # 공고 번호·단계만(제목은 공개 저장소 실행 기록에 찍지 않음)
     held = 0
     for job, reasons in reviews:
         key = job.get("fb_post_key")
@@ -1639,7 +1641,8 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
             continue
         held += 1
         print(f"  ⏸️  {key}: 보류함(review) 보관 완료 — 비공개, 사유: {'; '.join(reasons)}")
-    print(f"  결과: 선택 {len(post_keys)} / 저장 {len(saved)} / 보류함(review) 보관 완료 {held} / 명백한 제외 종결 {closed} / 미완료 {unfinished}")
+    published = sum(1 for row in saved if row.get("stage") == "published")
+    print(f"  결과: 선택 {len(post_keys)} / 저장 {len(saved)} (그중 공개 {published}) / 보류함(review) 보관 완료 {held} / 명백한 제외 종결 {closed} / 미완료 {unfinished}")
     return 1 if (JOB_ERRORS.failed or unfinished) else 0
 
 
