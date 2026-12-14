@@ -8,7 +8,7 @@ name: Claude 자동 작업 (지시 실행 + Codex 검사 대응)
 #    2026-11-09 #582: 예전에는 2초 만에 실패했는데 원인이 숨겨져 있었다 → 실패하면 오류 문구만 보이는 단계를 둔다(비밀값은 GitHub이 가림).
 # ④ Claude 검토관(Lee 2026-11-11, 11-21 변경): 독립 검토는 병합 조건이 아니다 — 봇은 부르지 않고 사람이 fallback_pr로 수동 실행할 때만 돈다.
 #    새 Claude 세션이 AGENTS.md 「Review guidelines」로 그 커밋만 읽기 전용 검토하고 결과 댓글(<!-- claude-fallback-review -->)을 단다.
-#    지적이 있으면 ②와 같은 codex-response가 고치거나 답한다(의견 — 병합을 막지 않음). 표시 문자열은 scripts/codex-review-gate.mjs.
+#    지적이 있으면 ②와 같은 codex-response가 고치거나 답한다(의견 — 병합을 막지 않음). 표시 문자열은 scripts/ci/claude-publish.mjs(FALLBACK_MARKER).
 # ⑤ S5(#808, Lee 2026-11-17 "S5 진행하자"): 이슈 지시 → Claude 작업. 이슈에 `ai-task` 라벨을 붙이면(라벨은 저장소 쓰기 권한자만 붙일 수 있음)
 #    task-pickup이 그 이슈 글을 지시로 ①(claude-task)을 시작한다 — crawl-guard 자동 수리와 같은 workflow_dispatch 경로를 그대로 쓴다.
 #    예약 실행(밤 근무)은 아직 시작 안 한 `ai-task` 이슈 중 막히지 않은(needs-lee 아님) 가장 오래된 1건을 먼저 집고, 막힌 것(needs-lee)은 막히지 않은 것이 없을 때만 집는다(Lee 2026-11-27 "의존성 없는 다음 작업 우선" — 대표 결정 대기 이슈가 앞 번호라고 큐 전체가 그 뒤에서 멈추지 않게). 시작한 이슈는 `ai-task-running`(중복 시작 방지).

@@ -44,7 +44,6 @@
 /.github/workflows/occupation-publication-check.yml         @KHOAILANG0926
 /.github/workflows/occupation-r8-apply.yml                  @KHOAILANG0926
 /.github/workflows/occupation-weekly-unclassified.yml       @KHOAILANG0926
-/.github/workflows/ops-publish-jobs.yml                     @KHOAILANG0926
 /.github/workflows/ops-run-sql.yml                          @KHOAILANG0926
 /.github/workflows/play-review-prep.yml                      @KHOAILANG0926
 /.github/workflows/pr-checks.yml                            @KHOAILANG0926

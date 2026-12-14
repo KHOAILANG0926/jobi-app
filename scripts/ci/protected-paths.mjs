@@ -51,7 +51,6 @@ export const OWNER_PATHS = [
   '/.github/workflows/occupation-publication-check.yml',
   '/.github/workflows/occupation-r8-apply.yml',
   '/.github/workflows/occupation-weekly-unclassified.yml',
-  '/.github/workflows/ops-publish-jobs.yml',
   '/.github/workflows/ops-run-sql.yml',
   '/.github/workflows/play-review-prep.yml',
   '/.github/workflows/pr-checks.yml',
