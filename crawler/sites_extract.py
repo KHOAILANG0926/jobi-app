@@ -28,7 +28,7 @@ import sites_probe as sp
 import source_fields as sf
 import vieclamnhamay_probe as v
 from job_criteria import EMAIL_RE
-from job_quality import ascii_key, extract_phones, guess_province_from_text
+from job_quality import DEADLINE_LABEL, MARK_CONTACT_BOX, ascii_key, extract_phones, guess_province_from_text
 
 TOTAL_DETAILS = 20
 
@@ -60,7 +60,7 @@ LABELS = {
 }
 HOURS = re.compile(r"(?:thời gian làm việc|giờ làm việc|ca làm việc)\s*[:\-]?\s*([^\n]{3,80})", re.I)
 QUANTITY = re.compile(r"(?:số lượng(?: tuyển)?|cần tuyển)\s*[:\-]?\s*(\d{1,4})", re.I)
-DEADLINE = re.compile(r"(?:hạn nộp(?: hồ sơ)?|hết hạn|ngày hết hạn)\s*[:\-]?\s*([^\n]{3,40})", re.I)
+DEADLINE = re.compile(rf"(?:{DEADLINE_LABEL})\s*[:\-]?\s*([^\n]{{3,40}})", re.I)  # 마감 이름표는 job_quality 한 곳
 # 연락 줄 = 이름표가 붙은 연락 묶음만(정보·이름·담당자 칸, 'Liên hệ:' 또는 'Liên hệ' 바로 뒤 번호·Zalo). 맨 'Liên hệ' 낱말은 사이트 메뉴·바닥글
 # ('Liên hệ Hỏi đáp Rao vặt…' Hoteljob·'Liên hệ Đăng bài' Ybox·'Liên Hệ VIỆC LÀM THEO VỊ TRÍ' CareerViet)이나 문장('sẽ liên hệ lại bạn' Việc Làm Nhà Máy)이라
 # 본문에 붙이면 사이트 글이 공고 원문으로 들어간다(#872 기존 39건 대조, 재추출 47470361730·47470570246).
@@ -228,7 +228,7 @@ def missing_kind(rec: dict, missing: list[str]) -> tuple[list[str], list[str]]:
 
 
 def gateway_risk(rec: dict) -> list[str]:
-    """등록 입구 뒤 단계(ingest_gateway)에서 막힐 사유 — 입구 판정 ingest는 연락처·식별자만 본 1차 판정이라 회사·위치는 여기서 표시."""
+    """받는 곳(api/intake — 새 공고 판정·등록 한 곳)에서 막힐 수 있는 사유 — 입구 판정 ingest는 연락처·식별자만 본 1차 판정이라 회사·위치는 여기서 표시."""
     out = []
     if not rec.get("company"):
         out.append("회사 이름 원문 읽기 필요(못 읽으면 no_company)")
@@ -316,23 +316,27 @@ def detail_urls(urls: list[str]) -> list[str]:
 def read_details(num: int, name: str, det: list[str], site: set[str], fetch) -> list[tuple[str, bool]]:
     global FETCHED
     out, skipped, opened = [], [], []
-    for u in det:
-        time.sleep(random.uniform(2, 4))
-        st, pg = fetch(u)
-        FETCHED += 1
-        opened.append(u)
-        if v.blocked(st, pg):
-            out.append((f"   · [{num}] 상세 접근 제한({st}) — 멈춤", False))
-            break
-        rec = html_record(num, name, u, pg, site) if st == 200 else None
-        if rec:
-            out.append(report(num, rec, site))
-        else:
-            skipped.append(u)
+    try:
+        for u in det:
+            time.sleep(random.uniform(2, 4))
+            st, pg = fetch(u)
+            FETCHED += 1
+            if v.blocked(st, pg):
+                out.append((f"   · [{num}] 상세 접근 제한({st}) — 멈춤", False))
+                break
+            if st != 200:
+                continue  # 원문을 못 읽은 상세(HTTP 오류)는 '본 공고'로 기록하지 않는다 — 다음 실행에서 다시(Muaban·Chợ Tốt과 같은 기준)
+            rec = html_record(num, name, u, pg, site)
+            if rec:
+                out.append(report(num, rec, site))  # 받는 곳으로 넘기거나(못 보내면 쌓아 둠) 저장 준비 목록에 넣은 뒤에만 '본 공고'로
+            else:
+                skipped.append(u)  # 공고 아님(회사·기사 페이지) — 읽은 페이지라 '본 공고'로 기록해 다시 열지 않는다(기존 제외 그대로)
+            opened.append(u)
+    finally:
+        remember(opened)  # 원문을 실제로 읽은 상세만(차단·HTTP 오류·처리 중 오류가 난 공고는 다음 실행에서 다시)
     if skipped:
         out.append((f"   · [{num}] 공고 아님(JobPosting 없음 — 회사·기사 페이지) {len(skipped)}건 제외: "
                     + ", ".join(x.split('//', 1)[-1][:60] for x in skipped[:3]), False))
-    remember(opened)
     return out
 
 
@@ -357,12 +361,13 @@ def run_muaban(budget: int) -> list[tuple[str, bool]]:
                 break
             if s2 != 200:
                 continue  # 원문을 못 읽은 공고(HTTP 오류)는 '본 공고'로 기록하지 않는다 — 다음 실행에서 다시
-            opened.append(url)
             ad = mp.parse_muaban_detail(pg, mb.url_ad_id(url))
-            if ad:
-                out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
+            if not ad:
+                continue  # 공고 객체를 못 꺼낸 상세(읽기 실패)는 '본 공고'가 아니다 — 다음 실행에서 다시
+            out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
+            opened.append(url)  # 받는 곳으로 넘기거나 쌓아 둔 뒤에만
     finally:
-        remember(opened)  # 원문을 실제로 읽은 공고만 '본 공고'로(차단·HTTP 오류·못 연 공고는 다음 실행에서 다시)
+        remember(opened)  # 공고를 꺼내 넘긴 것만 '본 공고'로(차단·HTTP 오류·읽기 실패·처리 중 오류는 다음 실행에서 다시)
     return out
 
 
@@ -384,12 +389,13 @@ def run_chotot(budget: int) -> list[tuple[str, bool]]:
             FETCHED += 1
             if s2 != 200 or ct.WARN.search(b2[:3000]):
                 continue  # 원문을 못 읽은 공고(차단·HTTP 오류)는 '본 공고'로 기록하지 않는다 — 다음 실행에서 다시
-            opened.append(f"{ct.GATEWAY}/{a['list_id']}")
             ad = mp.parse_chotot_detail(b2)
-            if ad:
-                out.append(report(1, market_record(mp.normalize_chotot(ad)), set()))
+            if not ad:
+                continue  # 공고 객체를 못 꺼낸 상세(읽기 실패)는 '본 공고'가 아니다 — 다음 실행에서 다시
+            out.append(report(1, market_record(mp.normalize_chotot(ad)), set()))
+            opened.append(f"{ct.GATEWAY}/{a['list_id']}")  # 받는 곳으로 넘기거나 쌓아 둔 뒤에만
     finally:
-        remember(opened)  # 원문을 실제로 읽은 공고만 '본 공고'로
+        remember(opened)  # 공고를 꺼내 넘긴 것만 '본 공고'로
     return out
 
 
@@ -608,7 +614,6 @@ def audit(urls: list[str]) -> int:
 SITES_SHARE = 10  # 정기 운영 때 새 수집원 묶음의 하루 몫(전체 20건 중) — vieclam24h가 나머지. 대표 결정으로 바꿈(#1173)
 
 REVEAL_BUTTON = re.compile(r"hiện số|hiện sđt|bấm để hiện", re.I)
-PHONE_SHOWN = re.compile(r"0\d[\d. ]{8,12}\d")
 
 
 def session_init_script(secret: str) -> str:
@@ -627,15 +632,31 @@ def session_init_script(secret: str) -> str:
 MASKED_PHONE = re.compile(r"0\d[\d. ]*\*{2,}")
 
 
+def new_numbers(before: str, after: str) -> list[str]:
+    """연락 칸 글에서 버튼을 누른 뒤 새로 나타난 번호(누르기 전에 있던 번호·같은 번호 반복은 뺌). 번호 읽기는 공통 extract_phones 한 곳
+    (10자리 휴대폰·11자리 유선, 띄어쓰기·점 무시 — 예전 자체 정규식은 띄어쓰기 없는 10자리 휴대폰을 놓쳤다)."""
+    old = set(extract_phones(before))
+    out: list[str] = []
+    for p in extract_phones(after):
+        if p not in old and p not in out:
+            out.append(p)
+    return out
+
+
 def reveal_on_page(pg) -> list[str]:
-    """열려 있는 Muaban 상세에서 사이트의 '번호 보기' 버튼을 사람처럼 1번 눌러, 새로 화면에 나타난 번호를 돌려준다(사이트 대표번호처럼 처음부터 있던 번호는 뺀다)."""
-    before = set(PHONE_SHOWN.findall(pg.inner_text("body")))
+    """열려 있는 Muaban 상세에서 사이트의 '번호 보기' 버튼을 사람처럼 1번 눌러, 그 버튼이 든 연락 칸(MARK_CONTACT_BOX — vieclam24h 번호 보기와 같은 칸 찾기)에
+    새로 나타난 번호를 돌려준다. 화면 다른 곳(사이트 대표번호·옆 공고·광고)의 번호는 보지 않는다. 연락 칸을 못 읽으면 빈 목록(번호를 고르지 않음)."""
     btn = pg.get_by_role("button", name=REVEAL_BUTTON)
     if not btn.count():
         return []
+    btn.first.evaluate(MARK_CONTACT_BOX)
+    box = pg.locator("[data-jobi-contact]").first
+    before = box.inner_text(timeout=3000)
     btn.first.click(timeout=10000)
     pg.wait_for_timeout(3000)
-    return [x for x in PHONE_SHOWN.findall(pg.inner_text("body")) if x not in before]
+    if not box.count():  # 칸이 새로 그려져 사라짐: 어느 번호인지 모르면 고르지 않는다
+        return []
+    return new_numbers(before, box.inner_text(timeout=3000))
 
 
 def fill_revealed(body: str, phone: str) -> str:
@@ -680,14 +701,14 @@ def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) ->
                 if (r.status if r else 0) != 200 or mb.is_blocked(r.status if r else 0, html):
                     out.append(("   · [3] 상세 차단 — 멈춤", False))
                     break
-                opened.append(url)  # 원문을 실제로 읽은 공고만 '본 공고'로(차단·HTTP 오류는 다음 실행에서 다시)
                 ad = mp.parse_muaban_detail(html, mb.url_ad_id(url))
                 if not ad:
-                    continue
+                    continue  # 공고 객체를 못 꺼낸 상세(읽기 실패)는 '본 공고'가 아니다 — 다음 실행에서 다시
                 phones = reveal_on_page(pg)
-                if phones:
+                if len(phones) == 1:  # 연락 칸에 새 번호가 둘 이상이면 아무거나 고르지 않는다(가려진 번호 그대로 → 기존 연락처 없음 규칙)
                     ad["body"] = apply_revealed(str(ad.get("body") or ad.get("description") or ""), phones[0])
                 out.append(report(3, market_record(mp.normalize_muaban(ad)), set()))
+                opened.append(url)  # 공고를 꺼내 넘긴(못 보내면 쌓아 둔) 것만 '본 공고'로(차단·HTTP 오류·읽기 실패·처리 중 오류는 다음 실행에서 다시)
         finally:
             b.close()
             remember(opened)

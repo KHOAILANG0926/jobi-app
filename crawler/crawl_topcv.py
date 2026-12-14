@@ -33,6 +33,7 @@ from job_quality import (
     classify_work_location_candidate,
     compute_job_updates,
     detect_explicit_urgent_hiring,
+    MARK_CONTACT_BOX,
     extract_phones,
     extract_salary_from_text,
     gate_auto_publish,
@@ -92,7 +93,7 @@ def _require_write_enabled() -> None:
 @contextmanager
 def enable_writes():
     """실제 DB 쓰기가 필요한 경로(save_to_supabase — 정상 크롤,
-    --process-url/--reprocess-ids with --confirm-write)만 이 컨텍스트 안에서
+    --save-details with --confirm-write)만 이 컨텍스트 안에서
     저장 함수를 호출한다. 블록을 벗어나면 다시 비활성화된다."""
     global _WRITE_ENABLED
     _WRITE_ENABLED = True
@@ -631,18 +632,6 @@ _PHONE_REVEAL_TEXT = re.compile(r"(?:xem|hiện|hiển thị|bấm để xem)\s*
 _LOGIN_HINT = re.compile(r"đăng nhập|login", re.IGNORECASE)
 
 
-# 버튼 주변 연락처 칸: 버튼에서 위로 올라가며 글자가 짧은(300자 이하) 가장 큰 칸 — 광고·추천 공고 등 다른 칸의 번호를 읽지 않게.
-_MARK_CONTACT_BOX = """(btn) => {
-  let box = btn.parentElement, el = box
-  for (let i = 0; i < 5 && el; i++, el = el.parentElement) {
-    if ((el.innerText || '').length > 300) break
-    box = el
-  }
-  if (box) box.setAttribute('data-jobi-contact', '1')
-  return !!box
-}"""
-
-
 # 버튼을 못 찾았을 때 "연락처가 정말 없음"과 "버튼 글자가 달라 못 찾음"을 가르는 근거(Lee 2026-11-18). 시험 수집에서만 쓰인다.
 # 연락처 낱말이 든 짧은 글자(숫자는 #로 가림)와, 사이트 상태(__NEXT_DATA__ jobDetailHiddenContact.data)의 칸 이름·값 종류만 — 번호는 남기지 않는다.
 _CONTACT_HINT_JS = """() => {
@@ -781,7 +770,7 @@ async def reveal_employer_phone(page) -> dict:
         label = normalize_whitespace(await button.inner_text(timeout=3000))[:40]
         if _LOGIN_HINT.search(label):  # "Đăng nhập để xem số" 같은 로그인 유도 버튼은 누르지 않는다
             return {"detailPhone": "", "phoneProbe": "login_required", "phoneButtonText": label}
-        await button.evaluate(_MARK_CONTACT_BOX)
+        await button.evaluate(MARK_CONTACT_BOX)
         box = page.locator("[data-jobi-contact]").first
         box_before = await box.inner_text(timeout=3000)
         login_before = bool(_LOGIN_HINT.search(body_before))
@@ -803,8 +792,8 @@ async def reveal_employer_phone(page) -> dict:
 
 async def fetch_job_detail(page, url: str) -> dict:
     """Single detail-page fetch, used for every URL this crawler ever visits
-    (fresh discovery, re-visit of a known job, or a manually triggered
-    --process-url/--reprocess-ids run) — one page load, one shared extraction.
+    (fresh discovery, re-visit of a known job, or a --dry-run-urls check;
+    the old --process-url/--reprocess-ids modes were removed) — one page load, one shared extraction.
     fetchOk=False + fetchError set means the page itself could not be read at
     all; callers must treat that as a genuine failure (record the stage/
     reason) rather than silently falling back to empty-but-successful data."""
@@ -1246,8 +1235,8 @@ def _source_fields_from_sections(title: str, company: str, sections: dict, extra
 
 @asynccontextmanager
 async def browser_page():
-    """One shared browser/page setup — used by the category crawl, a single
-    --process-url run, and --reprocess-ids alike, so none of them can drift
+    """One shared browser/page setup — used by the category crawl and the
+    --dry-run-urls check alike, so none of them can drift
     from another in headers/viewport/stealth behavior."""
     async with async_playwright() as p:
         browser = await p.chromium.launch(
@@ -1297,7 +1286,7 @@ def build_job_record(url: str, detail: dict, listing_hint: dict | None = None) -
     """표준 파이프라인의 단일 처리 함수: 상세페이지 수집 결과(detail) ->
     필수정보·상세주소 추출 -> 주소/좌표 정확도 판정 -> 지원 가능 여부 판정 ->
     공개 게이트까지 한 번에 결정한다. 신규 발견(카테고리 크롤), 이미 아는
-    공고의 재방문, --process-url/--reprocess-ids로 수동 지정된 단건 처리
+    공고의 재방문, --dry-run-urls·--save-details로 지정한 단건 처리
     모두 이 함수 하나만 거친다 — 특정 job id/회사명으로 분기하는 코드는
     어디에도 없다.
 
@@ -1556,8 +1545,8 @@ DETAILS_SINK: list[dict] | None = None
 
 async def process_job_url(page, url: str, listing_hint: dict | None = None) -> dict:
     """디스커버리 방식과 무관한 단일 진입점 — 카테고리 크롤이 새로 찾은 URL,
-    재크롤에서 다시 만난 이미 아는 URL, --process-url/--reprocess-ids로 수동
-    지정된 URL 모두 이 함수 하나로 상세 수집 + build_job_record를 거친다."""
+    재크롤에서 다시 만난 이미 아는 URL, --dry-run-urls로 지정한
+    URL 모두 이 함수 하나로 상세 수집 + build_job_record를 거친다."""
     detail = await fetch_job_detail(page, url)
     read_at = datetime.now(timezone.utc).isoformat()  # 원문(상세)을 읽어 낸 시각 — 저장 단계가 나중에 받는 곳으로 넘길 때 그대로
     if DETAILS_SINK is not None:
@@ -2483,15 +2472,14 @@ def _unregistered_branch_rows(source_url: str | None, rows: list[dict]) -> list[
 
 def load_existing_lookup_maps(source: str = "vieclam24h") -> tuple[dict, dict]:
     """이 크롤러가 쓰는 기존 공고 조회 — 등록 입구의 같은 공고 판정(ingest_gateway.load_existing_lookup_maps) 한 곳을 쓴다(Lee 2026-12-05).
-    카테고리 전체 크롤과 --process-url/--reprocess-ids 모두 이 맵으로 대조한다(건별 개별 쿼리 없음). Returns (by_source_url, by_key)."""
+    카테고리 전체 크롤과 --save-details 모두 이 맵으로 대조한다(건별 개별 쿼리 없음). Returns (by_source_url, by_key)."""
     return ingest_gateway.load_existing_lookup_maps(supabase, source)
 
 
 def upsert_job_record(job: dict, by_source_url: dict, by_key: dict) -> dict:
     """이 크롤러가 local_jobs/job_work_locations에 쓰는 단 하나의 저장 경로.
-    카테고리 전체 크롤이 새로 발견한 공고, 재크롤에서 다시 만난 이미 아는
-    공고, --process-url/--reprocess-ids로 수동 지정된 단건 재처리 —
-    셋 다 신규든 기존이든 이 함수 하나만 거친다. 특정 job id/회사명으로
+    카테고리 전체 크롤과 --save-details(받아 둔 상세 결과 처리)가 만난 공고는
+    신규든 기존이든 이 함수 하나만 거친다(옛 --process-url/--reprocess-ids 단건 재처리 모드는 지웠다). 특정 job id/회사명으로
     분기하는 코드는 없다.
 
     실패(_pipeline_failed)는 절대 도시 중심 좌표나 데모 데이터로 메우지 않고,
@@ -2886,8 +2874,8 @@ def resolve_cli_mode(args: argparse.Namespace) -> str:
     # 표본 수집 전용 옵션이라, 목표 신규 건수(=--sample-limit)가 반드시
     # 있어야 하고, "이미 있는 후보를 건너뛴다"는 목적이 --sample-offset
     # (상위 몇 개를 건너뛸지 수동 지정)과 겹쳐 함께 쓰면 혼란만 준다 —
-    # 함께 쓰지 못하게 조합 자체를 차단한다. 다른 실행 모드(--process-url
-    # 등)는 URL/ID를 직접 지정해 신규 여부가 이미 정해져 있으므로 이
+    # 함께 쓰지 못하게 조합 자체를 차단한다. 다른 실행 모드(--dry-run-urls
+    # 등)는 URL을 직접 지정해 신규 여부가 이미 정해져 있으므로 이
     # 옵션과 무관하다.
     if args.new_only and args.sample_limit is None:
         raise SystemExit(

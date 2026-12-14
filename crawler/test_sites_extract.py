@@ -160,7 +160,7 @@ print("sites_extract: 지역 목록 공고 우선 시험 통과")
 assert x.session_init_script("") == "" and x.session_init_script("not json") == "" and x.session_init_script('{"a":"b"}') == ""
 _s = x.session_init_script('{"tokens":"{\\"1\\":\\"abc\\"}","token":"zzz","extra":"no"}')
 assert "localStorage.setItem(\"tokens\"" in _s and "localStorage.setItem(\"token\"" in _s and "extra" not in _s
-assert x.REVEAL_BUTTON.search("Hiện số") and x.PHONE_SHOWN.findall("Liên hệ: 0848.818.867") == ["0848.818.867"]
+assert x.REVEAL_BUTTON.search("Hiện số") and x.new_numbers("Hiện số", "Liên hệ: 0848.818.867") == ["0848818867"]  # 번호 읽기는 공통 extract_phones(점 무시)
 print("sites_extract: Muaban reveal 진단 세션 주입·버튼·번호 형식 시험 통과")
 # 2026-12-08: Muaban 진단은 광고 요청이 끝나지 않아 networkidle이 45초 시간 초과(실행 48004725037) — domcontentloaded 뒤 대기
 _rp = _src[_src.index("def reveal_probe"):]
@@ -231,24 +231,56 @@ import seen_state
 st = _Path(_tempfile.mkdtemp()) / "seen.tsv"
 _os.environ["CRAWL_SEEN_FILE"] = str(st)
 json, sys = _json, _sys
-# 원문을 실제로 읽은 공고만 '본 공고'로 — HTTP 오류·차단·열기 전에 멈춘 공고는 다음 실행에서 다시(Muaban 로그인 없는 읽기)
+# 공고를 꺼내 넘긴 것만 '본 공고'로 — HTTP 오류·차단·열기 전에 멈춘 공고·공고 객체를 못 꺼낸 상세(읽기 실패)·처리 중 오류는 다음 실행에서 다시.
+# 예전 시험은 공고 객체가 없는 응답('D'·'{}')도 '본 공고'로 기대했다 — 읽기 실패 공고가 14일 동안 다시 안 열리던 결함(C-02)을 시험이 굳혔던 것.
 import muaban_probe as _mb
 import chotot_probe as _ct
-_orig = (_mb.get, _mb.detail_links, _mb.is_blocked, x.time.sleep, _ct.get)
-_mb.get = lambda url: (200, "LIST") if url == _mb.LIST_URL else ((500, "ERR") if url.endswith("/m2") else (200, "BLOCK" if url.endswith("/m3") else "D"))
-_mb.detail_links = lambda page: ["https://m/m1", "https://m/m2", "https://m/m3", "https://m/m4"]
-_mb.is_blocked = lambda status, text: text == "BLOCK"
+_orig = (_mb.get, _mb.detail_links, _mb.is_blocked, x.time.sleep, _ct.get, x.report, x.mp.parse_muaban_detail, x.mp.parse_chotot_detail)
+_reported: list = []
+def _fake_report(num, rec, site):
+    if rec.get("title") == "BOOM":
+        raise RuntimeError("처리 중 오류")
+    _reported.append(rec.get("title"))
+    return ("line", False)
+x.report = _fake_report
 x.time.sleep = lambda s: None
+# Muaban: m1 공고(넘김) · m2 HTTP 오류 · m3 차단(멈춤) · m4 못 염 / 순서를 바꿔 m5 읽기 실패 · m6 처리 중 오류도 본다
+_mb.get = lambda url: (200, "LIST") if url == _mb.LIST_URL else ((500, "ERR") if url.endswith("/m2") else (200, "BLOCK" if url.endswith("/m3") else url[-2:]))
+_mb.is_blocked = lambda status, text: text == "BLOCK"
+x.mp.parse_muaban_detail = lambda html, ad_id: {"id": "1", "title": "NV kho", "body": ""} if html == "m1" else ({"id": "6", "title": "BOOM"} if html == "m6" else None)
+_mb.detail_links = lambda page: ["https://m/m1", "https://m/m2", "https://m/m3", "https://m/m4"]
 x.run_muaban(10)
 _seen = seen_state.load_seen_hrefs(str(st))
 assert "https://m/m1" in _seen and not {"https://m/m2", "https://m/m3", "https://m/m4"} & _seen, _seen  # m2 HTTP 오류·m3 차단(멈춤)·m4 못 염
-# Chợ Tốt: 상세 HTTP 오류·차단 문구는 '본 공고'가 아니다
-_list = json.dumps({"ads": [{"list_id": n, "region_name": "Bắc Ninh"} for n in (91, 92, 93)]})
-_ct.get = lambda url: (200, _list) if "?" in url else ((403, "") if url.endswith("/92") else (200, "captcha" if url.endswith("/93") else "{}"))
+_mb.detail_links = lambda page: ["https://m/m5", "https://m/m6"]
+try:
+    x.run_muaban(10)
+    raise AssertionError("처리 중 오류는 밖으로 알린다(삼키지 않음)")
+except RuntimeError:
+    pass
+_seen = seen_state.load_seen_hrefs(str(st))
+assert "https://m/m5" not in _seen and "https://m/m6" not in _seen, _seen  # 읽기 실패·처리 중 오류는 '본 공고'가 아니다
+# Chợ Tốt: 91 공고(넘김) · 92 HTTP 오류 · 93 차단 문구 · 94 공고 객체 없음('{}' — 읽기 실패)
+x.mp.parse_chotot_detail = _orig[7]
+_list = json.dumps({"ads": [{"list_id": n, "region_name": "Bắc Ninh"} for n in (91, 92, 93, 94)]})
+_ct.get = lambda url: (200, _list) if "?" in url else ((403, "") if url.endswith("/92") else (200, "captcha" if url.endswith("/93") else (
+    json.dumps({"ad": {"list_id": 91, "subject": "NV kho", "body": "x"}}) if url.endswith("/91") else "{}")))
 x.run_chotot(10)
 _seen = seen_state.load_seen_hrefs(str(st))
-assert f"{_ct.GATEWAY}/91" in _seen and f"{_ct.GATEWAY}/92" not in _seen and f"{_ct.GATEWAY}/93" not in _seen, _seen
-# Muaban 세션 읽기(브라우저): HTTP 오류로 멈춘 공고와 그 뒤 공고는 '본 공고'가 아니다
+assert f"{_ct.GATEWAY}/91" in _seen and not {f"{_ct.GATEWAY}/{n}" for n in (92, 93, 94)} & _seen, _seen
+# 일반 채용 사이트(read_details — HTML·그린 화면 공통): 공고 페이지는 넘긴 뒤 '본 공고', 공고 아님(회사·기사 페이지)은 읽은 페이지라 기존대로 제외 기록,
+# HTTP 오류·차단(멈춤)·그 뒤 못 연 상세는 다음 실행에서 다시(C-01)
+_orig_html = x.html_record
+x.html_record = lambda num, name, u, pg, site: {"title": "NV kho"} if pg == "JOB" else None
+_pages = {"https://h/1": (200, "JOB"), "https://h/2": (200, "COMPANY"), "https://h/3": (500, "ERR"), "https://h/4": (403, "BLOCK"), "https://h/5": (200, "JOB")}
+_orig_blocked = x.v.blocked
+x.v.blocked = lambda status, text: "403" if status == 403 else ""
+_rows = x.read_details(9, "Mẫu", list(_pages), set(), lambda u: _pages[u])
+_seen = seen_state.load_seen_hrefs(str(st))
+assert {"https://h/1", "https://h/2"} <= _seen and not {"https://h/3", "https://h/4", "https://h/5"} & _seen, _seen
+assert any("공고 아님" in line for line, _ in _rows) and any("멈춤" in line for line, _ in _rows), _rows
+x.html_record, x.v.blocked = _orig_html, _orig_blocked
+# Muaban 세션 읽기(브라우저): s1 공고(넘김) · s0 읽기 실패 · s2 HTTP 오류로 멈춤 · s3 못 염
 import types as _types
 class _Resp:
     def __init__(self, status): self.status = status
@@ -256,25 +288,72 @@ class _Page:
     def __init__(self): self.url = ""
     def goto(self, url, **_k): self.url = url; return _Resp(502 if url.endswith("/s2") else 200)
     def wait_for_timeout(self, _ms): pass
-    def content(self): return "D"
+    def content(self): return self.url[-2:]
+    def get_by_role(self, *_a, **_k): return _types.SimpleNamespace(count=lambda: 0)
 class _Browser:
     def new_context(self, **_k): return _types.SimpleNamespace(add_init_script=lambda _s: None, new_page=_Page)
     def close(self): pass
 class _PW:
     def __enter__(self): return self
     def __exit__(self, *a): return False
-_orig_pw, _orig_launch, _orig_parse = sys.modules.get("playwright.sync_api"), x.launch_browser, x.mp.parse_muaban_detail
+_orig_pw, _orig_launch = sys.modules.get("playwright.sync_api"), x.launch_browser
 sys.modules["playwright.sync_api"] = _types.SimpleNamespace(sync_playwright=_PW)
 x.launch_browser = lambda p: _Browser()
-x.mp.parse_muaban_detail = lambda html, ad_id: None
-x.run_muaban_session(10, "init", ["https://m/s1", "https://m/s2", "https://m/s3"])
+x.mp.parse_muaban_detail = lambda html, ad_id: {"id": "1", "title": "NV kho", "body": ""} if html == "s1" else None
+x.run_muaban_session(10, "init", ["https://m/s1", "https://m/s0", "https://m/s2", "https://m/s3"])
 _seen = seen_state.load_seen_hrefs(str(st))
-assert "https://m/s1" in _seen and "https://m/s2" not in _seen and "https://m/s3" not in _seen, _seen
-x.launch_browser, x.mp.parse_muaban_detail = _orig_launch, _orig_parse
+assert "https://m/s1" in _seen and not {"https://m/s0", "https://m/s2", "https://m/s3"} & _seen, _seen
+x.launch_browser = _orig_launch
 if _orig_pw is None:
     del sys.modules["playwright.sync_api"]
 else:
     sys.modules["playwright.sync_api"] = _orig_pw
-_mb.get, _mb.detail_links, _mb.is_blocked, x.time.sleep, _ct.get = _orig
+_mb.get, _mb.detail_links, _mb.is_blocked, x.time.sleep, _ct.get, x.report, x.mp.parse_muaban_detail, x.mp.parse_chotot_detail = _orig
 del _os.environ["CRAWL_SEEN_FILE"]
 print("sites_extract: 원문을 읽은 공고만 이미 본 기록 시험 통과")
+
+# Muaban 번호 보기(C-11): 번호 읽기는 공통 extract_phones(10자리 휴대폰·11자리 유선), 버튼이 든 연락 칸 안의 새 번호만, 둘 이상이면 고르지 않는다
+assert x.new_numbers("Liên hệ 0912 345 *** Hiện số", "Liên hệ 0912345678") == ["0912345678"], "띄어쓰기 없는 10자리 휴대폰(예전 정규식이 놓침)"
+assert x.new_numbers("Hiện số", "Điện thoại: 023.636.56136") == ["02363656136"], "11자리 유선"
+assert x.new_numbers("Hiện số", "0912345678 / 0987654321") == ["0912345678", "0987654321"]
+assert x.new_numbers("Hotline 0909123456 Hiện số", "Hotline 0909123456 0912345678 0912345678") == ["0912345678"], "누르기 전 번호·같은 번호 반복은 뺀다"
+class _Box:
+    def __init__(self, page): self.page, self.first = page, self
+    def inner_text(self, **_k): return self.page.box[self.page.clicked]
+    def count(self): return 1
+class _Btn:
+    def __init__(self, page): self.page, self.first = page, self
+    def count(self): return 1
+    def evaluate(self, script): assert script == x.MARK_CONTACT_BOX; self.page.marked = True
+    def click(self, **_k): self.page.clicked = True
+class _RevealPage:
+    def __init__(self, box_before, box_after, body_after):
+        self.box, self.body, self.clicked, self.marked = {False: box_before, True: box_after}, body_after, False, False
+    def get_by_role(self, *_a, **_k): return _Btn(self)
+    def locator(self, sel): assert sel == "[data-jobi-contact]" and self.marked; return _Box(self)
+    def inner_text(self, _sel): return self.body
+    def wait_for_timeout(self, _ms): pass
+assert x.reveal_on_page(_RevealPage("Hiện số", "0912345678", "Hotline 1900 0912345678 0987000111")) == ["0912345678"]
+assert x.reveal_on_page(_RevealPage("Hiện số", "Hiện số", "Liên hệ quảng cáo 0987654321")) == [], "화면 다른 곳(광고·옆 공고)에 나타난 번호는 보지 않는다"
+assert len(x.reveal_on_page(_RevealPage("Hiện số", "0912345678 / 0987654321", ""))) == 2
+# 세션 읽기: 연락 칸에 새 번호가 둘이면 아무거나 고르지 않고 가려진 번호 그대로, 하나면 본문에 반영
+_bodies: list = []
+_orig_rv, _orig_rep = x.reveal_on_page, x.report
+x.report = lambda num, rec, site: (_bodies.append(rec.get("body")), ("line", False))[1]
+x.mp.parse_muaban_detail = lambda html, ad_id: {"id": "1", "title": "NV kho", "body": "Liên hệ 0912 345 ***"}
+sys.modules["playwright.sync_api"] = _types.SimpleNamespace(sync_playwright=_PW)
+x.launch_browser = lambda p: _Browser()
+try:
+    x.reveal_on_page = lambda pg: ["0912345678", "0987654321"]
+    x.run_muaban_session(1, "init", ["https://m/s1"])
+    x.reveal_on_page = lambda pg: ["0912345678"]
+    x.run_muaban_session(1, "init", ["https://m/s1"])
+finally:
+    x.reveal_on_page, x.report, x.launch_browser, x.mp.parse_muaban_detail = _orig_rv, _orig_rep, _orig_launch, _orig[6]
+    if _orig_pw is None:
+        del sys.modules["playwright.sync_api"]
+    else:
+        sys.modules["playwright.sync_api"] = _orig_pw
+assert "0912 345 ***" in _bodies[0] and "0987654321" not in _bodies[0], _bodies
+assert "0912345678" in _bodies[1], _bodies
+print("sites_extract: 번호 보기 연락 칸·후보 둘이면 고르지 않음 시험 통과")

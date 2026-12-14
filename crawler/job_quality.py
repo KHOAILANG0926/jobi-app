@@ -8,7 +8,7 @@ from datetime import date
 
 import classifier
 from job_posting_policy import evaluate_job_posting_policy, has_excluded_money_role, crawler_policy_errors
-from job_criteria import has_email_contact, has_enough_contact
+from job_criteria import EMAIL_RE, has_email_contact, has_enough_contact
 
 
 # Pure mirror of crawl_category()'s in-browser line-parsing JS in
@@ -222,6 +222,28 @@ def extract_phones(text: str) -> list[str]:
     뒤 6자리가 모두 0인 값('0972 000000')은 번호를 0으로 가린 화면 값이다 — 0111111111과 같은 자리 채움(#6255). Việc Làm Nhà Máy가 로그인 전
     담당자 전화·이메일을 0으로 채워 보여 줌(#872 기존 39건 재추출 47470570246: 'Điện thoại: 0972 000000', 'Email: hr@t 000000000000')."""
     return [d for d in (re.sub(r"\D", "", m) for m in _PHONE_RE.findall(text or "")) if not d.endswith("000000")]
+
+
+# 번호 보기 버튼 주변 연락처 칸(브라우저 스크립트, vieclam24h·Muaban 공통): 버튼에서 위로 올라가며 글자가 짧은(300자 이하) 가장 큰 칸 — 광고·추천 공고 등 다른 칸의 번호를 읽지 않게.
+MARK_CONTACT_BOX = """(btn) => {
+  let box = btn.parentElement, el = box
+  for (let i = 0; i < 5 && el; i++, el = el.parentElement) {
+    if ((el.innerText || '').length > 300) break
+    box = el
+  }
+  if (box) box.setAttribute('data-jobi-contact', '1')
+  return !!box
+}"""
+
+
+# 마감일 이름표 한 곳(사이트 화면 글 sites_extract·Facebook 원문 crawl_facebook 공통). 이 이름표가 붙은 날짜만 마감일이다 —
+# 면접일·근무 시작일·급여일·상여 날짜 같은 다른 날짜는 마감이 아니다(원문에 그대로 남는다).
+DEADLINE_LABEL = r"hạn (?:nộp|chót|cuối|ứng tuyển|nhận)(?: hồ sơ)?|(?:ngày )?hết hạn|(?:nhận|nộp) hồ sơ (?:đến|trước)(?: ngày)?|deadline"
+
+
+def mask_contacts(text: object) -> str:
+    """실행 기록(공개 저장소의 GitHub Actions 기록)에 찍는 글에서 전화번호·이메일을 가린다 — 번호 읽기는 extract_phones와 같은 정규식."""
+    return EMAIL_RE.sub("[email]", _PHONE_RE.sub("[số]", str(text or "")))
 
 
 def extract_phone(text: str) -> str:
@@ -846,7 +868,3 @@ def validate_job_payload(job: dict, source: str = "vieclam24h", today: str | Non
     # 기존 공고 다시 수집은 upsert_job_record가 갱신하지 않는다 — 여기서 버리면 원문이 남지 않는다.
 
     return errors
-
-
-def is_quality_job(job: dict, source: str = "vieclam24h", today: str | None = None) -> bool:
-    return not validate_job_payload(job, source=source, today=today)

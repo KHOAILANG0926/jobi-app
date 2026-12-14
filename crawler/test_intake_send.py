@@ -126,6 +126,18 @@ def run():
         for f in os.listdir(spool):
             os.remove(os.path.join(spool, f))
 
+        # 받는 곳 보류함 다시 확인(--retry-held): 글 없이 {"retry_held": true}만, null이면 멈춤, 최대 5번, 열쇠 없으면 부르지 않음
+        asked = []
+        answers = iter([(200, {"retried": "registered"}), (200, {"retried": "held"}), (200, {"retried": None}), (200, {"retried": "x"})])
+        assert s.retry_held(post=lambda b: (asked.append(b), next(answers))[1]) == (["registered", "held"], "")
+        assert asked == [{"retry_held": True}] * 3, asked
+        asked.clear()
+        assert s.retry_held(post=lambda b: (asked.append(b), (200, {"retried": "rejected"}))[1]) == (["rejected"] * 5, "") and len(asked) == 5, "상한 5번"
+        assert s.retry_held(post=lambda b: (500, {"error": "boom"})) == ([], "boom") and s.retry_held(post=lambda b: (0, {})) == ([], "unreachable")
+        os.environ.pop("INTAKE_RECEIVE_KEY")
+        assert s.retry_held(post=lambda b: (_ for _ in ()).throw(AssertionError("열쇠 없으면 부르지 않는다"))) is None
+        os.environ["INTAKE_RECEIVE_KEY"] = "k" * 40
+
     finally:
         os.environ.pop("INTAKE_SPOOL_DIR", None)
         os.environ.pop("INTAKE_RECEIVE_KEY", None)

@@ -130,15 +130,22 @@ def _bjr(url, detail, hint):
         raise ValueError("bad")
     return {"source": "vieclam24h", "source_url": url, "source_text": detail["text"], "_skip": True}
 _fake_topcv.build_job_record = _bjr
-_fake_fb = _types.ModuleType("crawl_facebook")
-_fake_fb.to_db_payload = lambda j: {"source": "facebook", "source_url": f"https://fb.invalid/{j['fb_post_key']}", "source_text": j["source_text"]}
-sys.modules["crawl_topcv"], sys.modules["crawl_facebook"] = _fake_topcv, _fake_fb
+_real_topcv = sys.modules.get("crawl_topcv")
+sys.modules["crawl_topcv"] = _fake_topcv
 v24 = ps._archive_items_of([{"url": "https://v/1", "detail": {"text": "A"}}, {"url": "https://v/2", "detail": {"bad": 1, "t": "Tuyển"}}])
 assert [i["job"]["source_text"] for i in v24] == ["A", json.dumps({"bad": 1, "t": "Tuyển"}, ensure_ascii=False)] and "_skip" not in v24[0]["job"], v24
-fbi = ps._archive_items_of({"jobs": [{"fb_post_key": "k1", "source_text": "B"}], "groups": []})
-assert fbi == [{"route": "facebook_dryrun", "reason": "", "job": {"source": "facebook", "source_url": "https://fb.invalid/k1", "source_text": "B"}}], fbi
+# Facebook 미리 보기는 실제 변환(crawl_facebook.intake_payload — 받는 곳에 넘길 때와 같은 한 곳)으로 — 예전 시험의 가짜 변환이 수집원 이름을 넣어 주어
+# 실제 보관 원본에 source가 빠진 결함(B-04)을 가렸다.
+import crawl_facebook as _fb
+fbi = ps._archive_items_of({"jobs": [{"fb_post_key": "id:123", "source_text": "B", "title": "Tuyển", "_company_from_text": True, "fb_time": None}], "groups": []})
+assert fbi == [{"route": "facebook_dryrun", "reason": "", "job": {"source": "facebook", "source_url": "https://www.facebook.com/123", "source_text": "B",
+                                                                    "title": "Tuyển", "_company_from_text": True}}], fbi
+assert fbi[0]["job"] == _fb.intake_payload({"fb_post_key": "id:123", "source_text": "B", "title": "Tuyển", "_company_from_text": True}), "보내기와 보관이 같은 모양"
 assert ps._archive_items_of({"items": [1]}) == [1] and ps._archive_items_of([1]) is None
-del sys.modules["crawl_topcv"], sys.modules["crawl_facebook"]
+if _real_topcv is None:
+    del sys.modules["crawl_topcv"]
+else:
+    sys.modules["crawl_topcv"] = _real_topcv
 print("source archive (crawl-source) passed")
 
 # 이미 본 공고 상태 파일(seen_state, vieclam24h 정기 수집과 같은 형식): 본 주소는 상세를 다시 열지 않음

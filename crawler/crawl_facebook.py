@@ -25,7 +25,7 @@ except ImportError:
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from job_quality import ascii_key, extract_phone, has_excluded_money_terms
+from job_quality import DEADLINE_LABEL, ascii_key, extract_phone, has_excluded_money_terms
 from pin_guard import same_location
 from job_posting_policy import evaluate_job_posting_policy, crawler_policy_errors
 from job_criteria import has_contact, today_vn
@@ -274,8 +274,13 @@ def extract_title(text: str, company: str = "") -> str:
 # 예전에는 넘기기 전에 위치 확인 서버의 규칙 판독을 한 번 더 불렀지만 받는 곳이 그 값을 쓰지 않아 지웠다(#1503 8-2).
 
 
+# 마감일 = 마감 이름표(job_quality.DEADLINE_LABEL, 사이트 수집기와 같은 한 곳) 바로 뒤의 날짜만. 예전에는 원문의 첫 날짜를 마감으로 써서
+# 면접일·근무 시작일·급여일이 먼저 나오면 그 날짜로 '마감 지남' 보류·잘못된 마감 표시가 났다. 이름표 없는 날짜는 원문에만 남는다.
+_DEADLINE_DATE = re.compile(rf"(?:{DEADLINE_LABEL})[^\n\d]{{0,25}}(\d{{1,2}})[\/\-](\d{{1,2}})[\/\-](\d{{4}})", re.IGNORECASE)
+
+
 def extract_deadline(text: str) -> str | None:
-    m = re.search(r"(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})", text)
+    m = _DEADLINE_DATE.search(text or "")
     if m:
         d, mo, y = m.groups()
         try:
@@ -742,7 +747,6 @@ async def extract_visible_posts(page) -> dict:
     """{posts, placeholders, total} — 텍스트도 퍼머링크도 없는 요소는 아직 안 채워진
     자리 표시자로 따로 센다(이미 본 글/끝으로 판단하지 않음)."""
     return await page.evaluate("() => {" + TOP_LEVEL_POSTS_JS + """
-        const seen = new Set()
         const posts = []
         let placeholders = 0
         const emptyIdx = []
@@ -756,10 +760,8 @@ async def extract_visible_posts(page) -> dict:
             if (!text && !postUrl) { placeholders++; emptyIdx.push(idx); continue }
             lastFilled = idx
             if (!text || text.length < 30) continue
-
-            const key = text.slice(0, 120)
-            if (seen.has(key)) continue
-            seen.add(key)
+            // 본문 앞부분이 같다고 거르지 않는다 — 다른 게시물이 같은 첫 줄로 시작할 수 있다. 같은 글 판정은 게시물 키(post_key) 한 곳,
+            // 내용이 같은 다른 글(중복 공고)은 받는 곳이 판정한다.
 
             const imgs = []
             el.querySelectorAll('img[src]').forEach(img => {
@@ -865,7 +867,7 @@ FEED_STALL_STEPS = 3  # 새 ID·새 요소·문서 높이 증가가 모두 없�
 # ① 정상: accepted — 기존 저장 단계(등록 입구)로.
 # ② 명백한 제외(근거를 사유에 기록하고 종결 = 수집 상태에 '본 글'로 기록):
 #    not_job(구인 글 아님 근거) · self_promo(구직자 홍보) · office(사무/전문직 모집 — 수집 범위 밖) · too_old · money(전담 채권) ·
-#    policy_excluded(공고 정책이 정한 제외, 예: 기업 간 계약 영업) · dup_in_run
+#    policy_excluded(공고 정책이 정한 제외, 예: 기업 간 계약 영업) · dup_in_run(같은 게시물 키가 다른 그룹에도 보임 — 한 번만 넘김, merge_group_jobs)
 FINAL_DECISIONS = {"accepted", "not_job", "self_promo", "money", "policy_excluded", "office", "too_old", "dup_in_run"}
 # ③ 본문·시각을 못 읽음: 다음 실행에서 같은 글을 다시 읽는다(기록하지 않음)
 RETRY_DECISIONS = {"truncated", "time_unknown"}
@@ -947,8 +949,7 @@ def evaluate_post_isolated(key: str, text: str, time_info: dict | None, full_tex
     try:
         result = evaluate_post(text, time_info, full_text_ok, location, images, now, max_age_days)
     except Exception as exc:  # noqa: BLE001
-        first = next((l.strip() for l in (text or "").split("\n") if l.strip()), "")[:70]
-        JOB_ERRORS.add(first or key, exc, key=key)
+        JOB_ERRORS.add(key, exc, key=key)  # 기록에는 게시물 키만(공개 저장소 실행 기록 — 본문·제목·번호를 찍지 않음)
         return "parser_error", [f"{type(exc).__name__}: {str(exc)[:100]}"], None
     JOB_ERRORS.ok()
     return result
@@ -963,7 +964,7 @@ def judge_parsed_job(job: dict, full_text_confirmed: bool = True) -> tuple[str, 
     if decision["decision"] == "review":
         return "review", [decision["reason"]]
     job["fb_full_text_confirmed"] = bool(full_text_confirmed)
-    problems = missing_required(job)
+    problems = missing_required(job, decision)  # 위에서 판정한 공고 정책 결과를 그대로(정책을 두 번 판정하지 않음)
     if "구직자 홍보글" in problems:
         return "self_promo", ["구직자 자기홍보"]
     if "본문 잘림" in problems:
@@ -1055,7 +1056,6 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
     print(f"  ✅ 로그인 확인: {(await page.title())[:50]}")
 
     jobs: list[dict] = []
-    seen_text: set[str] = set()
     processed: set[str] = set()
     step = 0
     stall = 0
@@ -1116,11 +1116,6 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                 time_info = parse_time_label(label)
                 decision, reasons, job = evaluate_post_isolated(key, text, time_info, full_text_ok, location,
                                                                 r.get("images"), now, stats["max_age_days"])
-                if decision == "accepted":
-                    if text[:80] in seen_text:
-                        decision, reasons, job = "dup_in_run", ["같은 실행 안에서 같은 본문"], None
-                    else:
-                        seen_text.add(text[:80])
                 age_h = post_age_hours(time_info, now)
                 first_line = next((l.strip() for l in text.split("\n") if l.strip()), "")[:70]
                 stats["decisions"].append({
@@ -1139,7 +1134,7 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                 else:
                     (stats["final_keys"] if decision in FINAL_DECISIONS else stats["retry_keys"]).append(key)
                 if decision in ("self_promo", "truncated", "too_old", "time_unknown", "accepted", "review", "policy_excluded", "parser_error", "office", "not_job"):
-                    print(f"    [{decision}] {key} {label!r} {first_line[:50]!r}")
+                    print(f"    [{decision}] {key} {label!r}")  # 게시물 키·판정·시각 표시만(공개 저장소 실행 기록 — 본문 첫 줄은 결과 파일에만)
                 if job:
                     job.update({"fb_post_key": key, "fb_time": time_info,
                                 "fb_age_hours": None if age_h is None else round(age_h, 1),
@@ -1362,10 +1357,10 @@ def fetch_existing_facebook_rows(page_size: int = 1000) -> list[dict]:
         start += page_size
 
 
-def missing_required(job: dict) -> list[str]:
-    """DB 저장 전 필수 조건. 비어 있지 않으면 저장하지 않는다."""
+def missing_required(job: dict, policy: dict | None = None) -> list[str]:
+    """DB 저장 전 필수 조건. 비어 있지 않으면 저장하지 않는다. 공고 정책을 이미 판정했으면(policy) 그 결과를 쓴다(다시 판정하지 않음)."""
     body = (job.get("description") or "").replace("[source:facebook]", "", 1)
-    problems = crawler_policy_errors(job)
+    problems = crawler_policy_errors(job, policy)
     tail = body.rstrip()
     if tail.endswith(SEE_MORE_LABELS) or (tail.endswith(("…", "...")) and not job.get("fb_full_text_confirmed")):
         # 말줄임표로 끝나는 글은 크롤링 중 '더 보기' 요소가 없음을 화면에서 확인한 경우만 허용
@@ -1431,6 +1426,12 @@ def to_db_payload(job: dict) -> dict:
     return payload
 
 
+def intake_payload(job: dict) -> dict:
+    """받는 곳에 넘기는 모양 한 곳 — 새 공고 넘기기(save_to_supabase)와 미리 보기 원본 보관(payload_save --archive-only)이 같이 쓴다.
+    DB 입구 칸(to_db_payload) + 수집원 이름(받는 곳은 수집원 이름이 있어야 받는다) + 회사 이름을 원문에서 읽으라는 표시."""
+    return {**to_db_payload(job), "source": FACEBOOK_SOURCE, **({"_company_from_text": True} if job.get("_company_from_text") else {})}
+
+
 def hold_review_posts(group_stats: list[dict]) -> int:
     """판단 보류 글(HOLD_DECISIONS)을 보류함(review)에 보관한다(Lee 2026-11-22). 예전에는 이런 글이 ambiguous·missing_required로 '본 글' 기록만 남고
     다시 판정되지 않았다. 보관이 성공한 글만 '본 글'로 기록하고, 실패한 글은 기록하지 않아 다음 실행에서 다시 만난다(오류는 JOB_ERRORS로 실행을 실패로 남김)."""
@@ -1443,7 +1444,7 @@ def hold_review_posts(group_stats: list[dict]) -> int:
             try:
                 ingest_gateway.hold_job(supabase, to_db_payload(job), str(job.get("_hold_reason") or ""), ingest_gateway.REVIEW_STATUS)
             except Exception as exc:  # noqa: BLE001 — 보관 못 한 글은 본 글로 기록하지 않는다(다음 실행에서 다시)
-                JOB_ERRORS.add(job.get("title", ""), exc, key=key)
+                JOB_ERRORS.add(str(key), exc, key=key)
                 continue
             JOB_ERRORS.ok()
             stats["final_keys"].append(key)
@@ -1466,12 +1467,7 @@ def review_recheck(payload: dict) -> tuple[dict, str | None, bool]:
     if not text:
         return payload, "no_source_text", False
     group_location = str(payload.get("location") or "").split(", ")[-1]
-    try:
-        job = parse_post({"text": text, "location": group_location, "images": payload.get("images") or []})
-    except RuntimeError as exc:  # 회사 이름 읽기 서버를 지금 못 부름 — 오류로 세지 않고 다음 확인 때 다시(보류 유지)
-        if "company_read_unavailable" in str(exc):
-            return payload, "company_read_unavailable", False
-        raise
+    job = parse_post({"text": text, "location": group_location, "images": payload.get("images") or []})
     code, reasons = judge_parsed_job(job)
     if code == "accepted":
         return {**payload, **to_db_payload(job)}, None, False
@@ -1483,7 +1479,15 @@ ingest_gateway.REVIEW_RECHECK["facebook"] = review_recheck
 
 def retry_held_cli() -> int:
     """보류함 다시 확인만(Facebook 접속·쿠키 없음). 정기 수집이 멈춰 있어도 보류 공고(위치 미확인·회사 이름 판독 실패·판단 보류)가 끊기지 않게 하는 수동 입구 —
-    한 번에 ingest_gateway.HOLD_RETRY_PER_RUN건만, 기존 보류함 재시도(retry_held) 그대로."""
+    ① 받는 곳(api/intake)의 보류함 다시 확인(받기 전용 열쇠로 intake_send.retry_held, 최대 5번) ② 기존 Python 판단 보류 다시 판정
+    (ingest_gateway.retry_held, 한 번에 HOLD_RETRY_PER_RUN건) 그대로. 기록에는 처리 결과 종류·건수만 찍는다."""
+    held = intake_send.retry_held()
+    if held is None:
+        print("  ℹ️  받기 전용 열쇠(INTAKE_RECEIVE_KEY) 없음 — 받는 곳 보류함 다시 확인은 건너뜀")
+    else:
+        statuses, stopped = held
+        print(f"  ⏸️  받는 곳 보류함 다시 확인 {len(statuses)}건: {', '.join(statuses) or '없음'}"
+              + (f" — 멈춤({stopped})" if stopped else ""))
     if supabase is None:
         print("  ⚠️  Supabase 서버 설정 없음 — 보류함을 확인하지 않음")
         return 1
@@ -1514,12 +1518,11 @@ def save_to_supabase(jobs: list[dict]) -> list[dict]:
     if new_jobs:
         print(f"  📨 받는 곳 다시 보내기: {intake_send.resend()}")  # 지난 실행에서 못 보낸 글 먼저
     for job in new_jobs:
-        payload = to_db_payload(job)
-        out = intake_send.send({**payload, "source": FACEBOOK_SOURCE, **({"_company_from_text": True} if job.get("_company_from_text") else {})},
-                               read_at=job.get("_read_at"), client=supabase)  # 닿지 못하면 서버 보류함(held)에 — GitHub 실행이 끝나도 받는 곳이 이어받음
+        payload = intake_payload(job)
+        out = intake_send.send(payload, read_at=job.get("_read_at"), client=supabase)  # 닿지 못하면 서버 보류함(held)에 — GitHub 실행이 끝나도 받는 곳이 이어받음
         handed[out["kind"]] = handed.get(out["kind"], 0) + 1
         if out["kind"] == intake_send.RETRYABLE:  # 닿지 못했고 서버 보류함에도 못 넣은 글은 '본 글'로 기록하지 않는다(다음 실행에서 다시 읽음, 연속 3건이면 멈춤)
-            JOB_ERRORS.add(payload.get("title", ""), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
+            JOB_ERRORS.add(str(job.get("fb_post_key")), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
         else:
             JOB_ERRORS.ok()
             saved += [{"id": jid, "title": payload.get("title", "")} for jid in out.get("job_ids") or []]  # 받는 곳이 등록한 공고(보류·제외는 0건)
@@ -1582,7 +1585,7 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
         try:
             code, reasons, job = judge_text(text, bool(old.get("fb_full_text_confirmed")), group_location, old.get("images") or [])
         except Exception as exc:  # noqa: BLE001 — 파서·수집기 오류는 판정이 아니다(보류함에 넣지 않음)
-            JOB_ERRORS.add(str(old.get("title") or key), exc, key=key)
+            JOB_ERRORS.add(str(key), exc, key=key)
             print(f"  ⛔ 다시 읽기 오류 — 파서·수집기 오류로 기록, 보관·등록 안 함: {key}")
             unfinished += 1
             continue
@@ -1604,7 +1607,7 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
     fresh_keys = {j.get("fb_post_key") for j in filter_new_jobs([j for j, _ in reviews], fetch_existing_facebook_rows())} if reviews else set()
     saved = save_to_supabase(accepted) if accepted else []
     for row in saved:
-        print(f"  💾 저장 ID {row['id']}: {row['title']}")
+        print(f"  💾 저장 ID {row['id']}")  # 공고 번호만(제목은 공개 저장소 실행 기록에 찍지 않음)
     held = 0
     for job, reasons in reviews:
         key = job.get("fb_post_key")
@@ -1614,7 +1617,7 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
         try:
             ingest_gateway.hold_job(supabase, to_db_payload(job), "; ".join(reasons)[:80], ingest_gateway.REVIEW_STATUS)
         except Exception as exc:  # noqa: BLE001 — 보관 성공을 확인하지 못했으므로 완료가 아니다(재수집·재선택 가능)
-            JOB_ERRORS.add(str(job.get("title") or key), exc, key=key)
+            JOB_ERRORS.add(str(key), exc, key=key)
             print(f"  ⛔ {key}: 보류함 보관 실패 — 완료 처리 안 함(다시 선택 가능)")
             unfinished += 1
             continue
@@ -1651,6 +1654,19 @@ def parse_args(argv=None):
     parser.add_argument("--max-save", type=int, default=None,
                         help="저장 상한(--save-from 기본 2, 정기 실행 기본 무제한)")
     return parser.parse_args(argv)
+
+
+def merge_group_jobs(all_jobs: list[dict], jobs: list[dict], seen_post_keys: set[str], stats: dict) -> None:
+    """그룹에서 받은 저장 후보를 실행 전체 목록에 더한다. 같은 게시물(같은 게시물 키 post_key)이 여러 그룹에 보이면 한 번만 넘긴다.
+    제목·본문 앞부분이 같다고 다른 게시물을 거르지 않는다 — 예전 제목 앞 50자 비교는 같은 제목의 다른 글(다른 지점·다른 회사)을 버리고
+    '본 글'로 기록해 다시 볼 기회도 없앴다. 내용이 같은 다른 글(중복 공고)은 받는 곳이 판정한다."""
+    for job in jobs:
+        key = job.get("fb_post_key")
+        if key in seen_post_keys:
+            stats["counts"]["dup_in_run"] = stats["counts"].get("dup_in_run", 0) + 1
+            continue
+        seen_post_keys.add(key)
+        all_jobs.append(job)
 
 
 async def main(argv=None) -> int:
@@ -1695,7 +1711,7 @@ async def main(argv=None) -> int:
         await stealth_async(page)
 
         all_jobs = []
-        seen_titles = set()
+        seen_post_keys: set[str] = set()
         consecutive_anomaly = 0
 
         for i, target in enumerate(targets):
@@ -1719,14 +1735,7 @@ async def main(argv=None) -> int:
             else:
                 consecutive_anomaly = 0
 
-            for job in jobs:
-                # 여러 그룹에 같은 글(같은 제목)이 올라온 경우 한 번만
-                key = job["title"].lower()[:50]
-                if key in seen_titles:
-                    stats["counts"]["dup_in_run"] = stats["counts"].get("dup_in_run", 0) + 1
-                    continue
-                seen_titles.add(key)
-                all_jobs.append(job)
+            merge_group_jobs(all_jobs, jobs, seen_post_keys, stats)
 
             if i < len(targets) - 1:
                 pause = random.randint(*GROUP_PAUSE_SEC)
