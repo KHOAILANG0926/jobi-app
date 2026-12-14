@@ -1,6 +1,6 @@
 // 받는 곳의 저장 전 완성·저장 뒤 공개 시험(#1503 5-1). 부품(AI·DB)은 가짜로 꽂고, 판정은 실제 부품(상세요강 만들기·복리후생 검사·포스터 대조·검사표)이 한다.
 // DB 함수(job_intake_publish)와 기존 공개 트리거까지의 실제 연결은 supabase/tests/job_intake_publish.concurrent.mjs·intake_publish_flow가 실제 PostgreSQL에서 본다.
-import { completeBranch, publishSaved, doneMarks, benefitSuggestions, INSPECT_VERSION, OCR_COMPARE_VERSION, OCR_READER } from './_lib/intake-finish.mjs'
+import { completeBranch, publishSaved, doneMarks, benefitSuggestions, IMAGE_GONE, INSPECT_VERSION, OCR_COMPARE_VERSION, OCR_READER } from './_lib/intake-finish.mjs'
 import { benefitHash, benefitHashPrefix, benefitSource, CLASSIFY_MODEL, contentHashJs } from '../scripts/ocr/fill-scope.mjs'
 import { BENEFIT_CODES } from '../src/lib/aiClassifyGuard.ts'
 import { pinKind, posterUrls } from './_lib/intake-runtime.mjs'
@@ -104,6 +104,18 @@ for (const [name, over, reason] of [
   const bad = post({ images: ['facebook/a.jpg'], employer_phone: '0999888777', source_text: SOURCE.replace('0912345678', '') })
   await completeBranch(bad, parts({ readImage: async () => 'ABC VINA tuyển công nhân lương 8 - 10 triệu/tháng' }), { imageUrls: ['https://s/a.jpg'], now: NOW })
   eq([bad._finish.ocr.check.status, bad._finish.ocr.check.mismatches.map((m: Job) => m.field)], ['mismatch', ['employer_phone']], '불일치는 기록에 남는다(공개 요청 때 DB가 거부)')
+}
+// 없어진 사진(만료·삭제 403·404): 그 사진만 건너뛰고 대조 기록에 장수를 남긴다(등록 뒤 대조 ocr-check.mjs와 같음 — 공개를 막지 않음). 일시 오류(null)는 그대로 못 읽음.
+{
+  const job = post({ images: ['https://x.fbcdn.net/gone.jpg', 'facebook/b.jpg'] })
+  const p = parts({ readImage: async (url: string) => (url.includes('gone') ? IMAGE_GONE : 'ABC VINA\nLương 8 - 10 triệu/tháng\n0912345678') })
+  eq(await completeBranch(job, p, { imageUrls: ['https://x.fbcdn.net/gone.jpg', 'https://s/b.jpg'], now: NOW }), true, '없어진 사진이 있어도 완성')
+  eq([job._finish.ocr.check.status, job._finish.ocr.check.unavailable_images, job._finish.ocr.text], ['ok', 1, 'ABC VINA\nLương 8 - 10 triệu/tháng\n0912345678'], '남은 사진으로 대조, 없어진 장수 기록')
+  const allGone = post({ images: ['https://x.fbcdn.net/gone.jpg'] })
+  eq(await completeBranch(allGone, parts({ readImage: async () => IMAGE_GONE }), { imageUrls: ['https://x.fbcdn.net/gone.jpg'], now: NOW }), true, '모두 없어져도 완성(읽을 글자 없음)')
+  eq([allGone._finish.ocr.check.status, allGone._finish.ocr.check.unavailable_images], ['unreadable', 1], '모두 없어짐 → 읽을 수 없음(등록 뒤 대조와 같음)')
+  const flaky = post({ images: ['https://x.fbcdn.net/a.jpg', 'https://x.fbcdn.net/gone.jpg'] })
+  eq(await completeBranch(flaky, parts({ readImage: async (url: string) => (url.includes('gone') ? IMAGE_GONE : null) }), { imageUrls: ['https://x.fbcdn.net/a.jpg', 'https://x.fbcdn.net/gone.jpg'], now: NOW }), false, '일시 오류가 섞이면 그대로 못 읽음')
 }
 
 // ── 5. 저장 뒤 공개: 검사표 통과 → DB 함수에 요청 ──

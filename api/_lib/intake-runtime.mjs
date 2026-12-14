@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
+import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
 import { coreHoldReason, receiveJob, retryHeld, StoreError } from './intake-store.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
@@ -21,7 +21,8 @@ import { apiReserve, googlePlacesRequest, goongRequest, precheckLocation, readLo
 import { askJSON, READ_MAX_TOKENS } from '../../scripts/ocr/ai-ask.mjs'
 import { readPayTimeByAi } from '../../scripts/ocr/read-pay-time-ai.mjs'
 import { applyDuplicateVerdict, applyLocationVerdict, runLocationJob } from './auto-location-runtime.mjs'
-import { completeBranch, publishSaved } from './intake-finish.mjs'
+import { completeBranch, IMAGE_GONE, isGoneImage, publishSaved } from './intake-finish.mjs'
+import { imageFetchPermanent } from '../../scripts/ocr/ocr-check-write.mjs'
 import { supabaseServer } from '../../src/lib/supabaseServer.ts'  // 공개용 연결(앱·SSR과 같은 공개 열쇠, RLS로 공개 공고만 보임) — 공개 조회 확인(4-5b)에만 쓴다
 
 export { StoreError as IntakeStoreError }
@@ -31,11 +32,13 @@ const IMAGE_BUCKET = 'job-images'
 const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
-export async function downloadImage(url, fetchImpl = fetch) {
+/** 사진 받기. 받으면 { data, type }, 못 받으면 null(일시 오류 — 다음에 다시), 영구로 없어진 사진이면 IMAGE_GONE.
+ *  '영구로 없어짐' = 우리 저장소(own)가 아닌 주소의 403·404·410 — 등록 뒤 대조(scripts/ocr/ocr-check.mjs)와 같은 판정(imageFetchPermanent 한 곳). */
+export async function downloadImage(url, fetchImpl = fetch, { own = '' } = {}) {
   if (typeof url !== 'string' || !url.startsWith('https://')) return null
   try {
     const res = await fetchImpl(url, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30000) })
-    if (!res.ok) return null
+    if (!res.ok) return imageFetchPermanent(res.status, url, own) ? IMAGE_GONE : null
     const type = String(res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     if (!(type in IMAGE_TYPES) || Number(res.headers.get('content-length') ?? 0) > MAX_IMAGE_BYTES) return null
     const data = Buffer.from(await res.arrayBuffer())
@@ -43,9 +46,11 @@ export async function downloadImage(url, fetchImpl = fetch) {
   } catch { return null }
 }
 
-/** 포스터 글자 읽기 — 등록 뒤 판독과 같은 판독기(ai-reader.mjs, 교정 시험이 묶여 있어 그대로 쓴다: 파일 경로를 받는다). 실패하면 null. */
-export async function readPosterText(url, { download = downloadImage, read = readImageAI } = {}) {
-  const got = await download(url)
+/** 포스터 글자 읽기 — 등록 뒤 판독과 같은 판독기(ai-reader.mjs, 교정 시험이 묶여 있어 그대로 쓴다: 파일 경로를 받는다). 실패하면 null.
+ *  영구로 없어진 사진(만료·삭제)은 IMAGE_GONE — 읽을 글자가 없는 사진으로 건너뛴다(own = 우리 저장소 주소). */
+export async function readPosterText(url, { download = downloadImage, read = readImageAI, own = '' } = {}) {
+  const got = await download(url, fetch, { own })
+  if (isGoneImage(got)) return IMAGE_GONE
   if (!got) return null
   let dir
   try {
@@ -63,13 +68,15 @@ const isFacebookImage = (url) => {
 }
 
 /** 페이스북 사진(곧 만료되는 주소)을 우리 저장소로 복사 — 이 한 곳(다른 출처 사이트 그림은 복사하지 않음).
- *  하나라도 실패하면 원래 값 그대로 두고 등록은 계속한다. 복사한 장수를 돌려준다. */
-export async function storeFacebookImages(db, job, { download = downloadImage, baseUrl = '', limit = 5 } = {}) {
+ *  하나라도 실패하면 원래 값 그대로 두고 등록은 계속한다. 이미 없어진 사진(403·404 — downloadImage)은 건너뛴다(남은 사진만 복사).
+ *  복사한 장수를 돌려준다. job._images_from = 복사한 사진 각각의 원래 주소(같은 순서 — 판정 때 읽어 둔 글자를 다시 쓰려고). */
+export async function storeFacebookImages(db, job, { download = downloadImage, baseUrl = '', limit = IMAGE_LIMIT } = {}) {
   const images = (Array.isArray(job.images) ? job.images : []).filter((x) => typeof x === 'string')
   if (!images.length || !images.every(isFacebookImage)) return 0
-  const stored = []
+  const stored = [], from = []
   for (const url of images.slice(0, limit)) {
-    const got = await download(url)
+    const got = await download(url, fetch, { own: baseUrl })
+    if (isGoneImage(got)) continue
     if (!got) return 0
     const path = `facebook/${createHash('sha256').update(got.data).digest('hex').slice(0, 32)}.${IMAGE_TYPES[got.type]}`
     try {
@@ -78,8 +85,11 @@ export async function storeFacebookImages(db, job, { download = downloadImage, b
       if (error) return 0
     } catch { return 0 }
     stored.push(path)
+    from.push(url)
   }
+  if (!stored.length) return 0
   job.images = stored
+  job._images_from = from
   job.image_url = `${String(baseUrl).replace(/\/+$/, '')}/storage/v1/object/public/${IMAGE_BUCKET}/${stored[0]}`
   return stored.length
 }
@@ -87,8 +97,9 @@ export async function storeFacebookImages(db, job, { download = downloadImage, b
 // ── DB 통로(api/_lib/intake-store.ts IntakeDb) ───────────────────────────────────────────────────────
 // 기존 공고 조회 칸. 글 한 건마다 조회하므로 수집원 전체 목록은 같은 공고 판정 칸만 읽고(본문 제외), 찾은 한 줄만 보완 판정 칸을 읽는다 —
 // 보완 비교 칸(intake-store.ts TRACKED = crawler/job_quality.UPDATE_TRACKED_FIELDS)은 모두 읽어야 한다(안 읽은 칸을 빈 칸으로 보지 않게). 원문(source_text)은 상세요강 보완 판정에.
+// created_at은 보류함 복구 등록이 입구가 돌려준 번호가 새 공고인지 볼 때(intake-store.ts existingIntakeRow).
 const MATCH_COLUMNS = 'id,title,company,location,source_url'
-export const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,preference,education,work_period,num_hires,hours,work_days,recruitment_regions,source_text,active,origin,admin_hidden,occupation_code`
+export const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,preference,education,work_period,num_hires,hours,work_days,recruitment_regions,source_text,active,origin,admin_hidden,occupation_code,created_at`
 const PAGE_ROWS = 1000   // 한 번에 받는 줄 수 상한(PostgREST 기본) — 이보다 많으면 나눠 읽는다
 const fail = (error, what) => { if (error) throw Object.assign(new Error(`${what}: ${error.message ?? ''}`.slice(0, 500)), { code: error.code, details: error.details }) }
 
@@ -160,14 +171,14 @@ export function intakeDb(db) {
 
 // ── 위치 확인(실제 연결) ───────────────────────────────────────────────────────────────────────────
 /** /api/location-hook의 precheck·read_address와 같은 함수·같은 한도(Google은 DB 월 한도 안에서만). Goong·Google 열쇠가 없으면 그 단계만 건너뛴다. */
-export function liveLocation(db, { vietmap, goong, google, publicDb = supabaseServer }) {
+export function liveLocation(db, { vietmap, goong, google, publicDb = supabaseServer, baseUrl = '' }) {
   const request = vietmapRequest(vietmap), goongCall = goong ? goongRequest(goong) : null
   const googleCall = () => (google ? googlePlacesRequest(google, apiReserve(db, 'google_text_search')) : null)
   return {
     precheck: (input) => precheckLocation(db, request, input, goongCall, googleCall()),
     readAddress: async (input) => readLocationOnly(input),
     // 저장 뒤 위치 원본 쓰기·검사·공개(#1503 5-1)에 쓰는 부품 — 요청마다 새로 만든다(같은 요청 안에서만 AI 답을 다시 쓴다)
-    finishParts: () => finishParts(db, { request, goong: goongCall, google: googleCall(), publicDb }),
+    finishParts: () => finishParts(db, { request, goong: goongCall, google: googleCall(), publicDb, baseUrl }),
   }
 }
 
@@ -176,8 +187,10 @@ export function liveLocation(db, { vietmap, goong, google, publicDb = supabaseSe
 const unavailableAsNull = (call) => withOverloadRetry(call).catch(() => null)
 
 /** precheck·readAddress는 위치 확인 실행부(auto-location-runtime)의 함수를 받는다 — 닿지 못하면 크롤러 입구(_post_hook)와 같은 사유로 답한다. */
-/** ask = 판독기가 AI를 부르는 함수를 바꿔 넣을 때만(저장 없는 시험 실행의 모델 비교). 안 주면 판독기 기본값(운영과 같은 부르기). */
-export function intakeDeps({ precheck, readAddress, readers = {}, readPoster = readPosterText, ask }) {
+/** ask = 판독기가 AI를 부르는 함수를 바꿔 넣을 때만(저장 없는 시험 실행의 모델 비교). 안 주면 판독기 기본값(운영과 같은 부르기).
+ *  baseUrl = 우리 저장소 주소: 사진 값이 우리 저장소 경로면 받을 주소로 바꾸고(posterUrls), 그 주소의 403·404는 '없어짐'으로 보지 않는다.
+ *  없어진 사진(IMAGE_GONE)은 엔진에 빈 글자로 준다 — 읽을 글자가 없는 사진이라 다음 사진으로 넘어간다(못 읽음 보류가 아님). */
+export function intakeDeps({ precheck, readAddress, readers = {}, readPoster = readPosterText, ask, baseUrl = '' }) {
   const r = { readCompanyByAi, readWorkplaceByAi, readAddressesByAi, readOccupationByAi, readWorkDaysByAi, ...readers }
   return {
     readCompany: (text) => unavailableAsNull(() => r.readCompanyByAi({ text }, ask)),
@@ -185,7 +198,10 @@ export function intakeDeps({ precheck, readAddress, readers = {}, readPoster = r
     readAddresses: (text, site) => unavailableAsNull(() => r.readAddressesByAi({ text, site }, ask)),
     readOccupation: (title, text) => unavailableAsNull(() => r.readOccupationByAi({ title, text }, ask)),
     readWorkDays: (text) => unavailableAsNull(() => r.readWorkDaysByAi({ text }, ask)),
-    readPoster,
+    readPoster: async (value) => {
+      const text = await readPoster(posterUrls([value], baseUrl)[0], { own: baseUrl })
+      return isGoneImage(text) ? '' : text
+    },
     readAddress: async (input) => { try { return (await readAddress(input)) ?? {} } catch { return { reason: 'precheck_unavailable' } } },
     precheck: async (input) => { try { return (await precheck(input)) ?? { findable: false, reason: 'precheck_unavailable' } } catch { return { findable: false, reason: 'precheck_unavailable' } } },
   }
@@ -215,13 +231,13 @@ export function pinKind(locations, autoKind) {
 const BUILT_FILL_STAMPS = typeof __INTAKE_FILL_STAMPS__ === 'undefined' ? null : __INTAKE_FILL_STAMPS__
 
 /** 요청 하나가 쓰는 부품 묶음. 같은 사진·같은 원문·같은 지시문은 한 요청 안에서 AI를 한 번만 부른다(지점 여러 개). */
-export function finishParts(db, { request, goong = null, google = null, publicDb = null, readPoster = readPosterText, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export function finishParts(db, { request, goong = null, google = null, publicDb = null, readPoster = readPosterText, baseUrl = '', sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const memo = new Map()
   const once = (key, call) => { if (!memo.has(key)) memo.set(key, call()); return memo.get(key) }
   const must = (res, what) => { fail(res.error, what); return res.data }
   const locations = async (id) => must(await db.from('job_work_locations').select('raw_address,point_kind,location_verified,lat').eq('job_id', id), 'work_locations') ?? []
   return {
-    readImage: (url) => once(`image\n${url}`, () => readPoster(url)),
+    readImage: (url) => once(`image\n${url}`, () => readPoster(url, { own: baseUrl })),
     readPayTime: (text, poster) => once(`pay\n${text}\n\u0000${poster}`, () => withOverloadRetry(() => readPayTimeByAi({ text, poster }))),
     // 칸·복리후생 판정은 등록 뒤 판정(scripts/ocr/ai-classify.mjs)과 같은 부르기(같은 기본 모델·답 길이)
     classify: (prompt) => once(`classify\n${prompt}`, () => withOverloadRetry(() => askJSON(prompt, { maxTokens: 3000 }))),
@@ -277,14 +293,14 @@ export function finishParts(db, { request, goong = null, google = null, publicDb
 
 /** 받은 원문 1건 처리. 요청 하나가 엔진 하나를 쓴다(같은 원문을 AI에 두 번 묻지 않음 — 지점 여러 개·다시 판독). */
 export async function receiveOne(db, job, { precheck, readAddress, times = {}, baseUrl = '', readers, readPoster, download, finish } = {}) {
-  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster }))
+  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, baseUrl }))
   return receiveJob(intakeDb(db), engine, job, { times, ...saveHooks(db, { baseUrl, download, finish }) })
 }
 
 /** 다시 볼 때가 된 보류 줄 하나를 같은 처리(같은 판독·위치 확인·저장·공개 시도)로 다시 확인한다 — 받은 글 처리와 엔진을 따로 쓴다(다른 글이다). 대상이 없으면 null. */
-export async function retryOne(db, { precheck, readAddress, baseUrl = '', readers, readPoster, download, finish, accepts } = {}) {
-  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster }))
-  return retryHeld(intakeDb(db), engine, { ...(accepts ? { accepts } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
+export async function retryOne(db, { precheck, readAddress, baseUrl = '', readers, readPoster, download, finish, accepts, company } = {}) {
+  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, baseUrl }))
+  return retryHeld(intakeDb(db), engine, { ...(accepts ? { accepts } : {}), ...(company != null ? { company } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
 }
 
 /** 저장 전 준비(사진 복사·칸 완성)와 저장 뒤 공개 시도 — 받은 글과 보류함 다시 확인이 같이 쓴다.
@@ -295,20 +311,29 @@ function saveHooks(db, { baseUrl, download, finish }) {
     const key = JSON.stringify(branch.images ?? null)
     if (!copies.has(key)) {
       const probe = { images: branch.images }
-      copies.set(key, storeFacebookImages(db, probe, { baseUrl, ...(download ? { download } : {}) }).then((n) => (n ? { images: probe.images, image_url: probe.image_url } : null), () => null))
+      copies.set(key, storeFacebookImages(db, probe, { baseUrl, ...(download ? { download } : {}) }).then((n) => (n ? { images: probe.images, image_url: probe.image_url, from: probe._images_from } : null), () => null))
     }
     return copies.get(key)
   }
+  // 사진 복사 실패는 등록·보류를 막지 않는다(크롤러 입구와 같음). 돌려줌: 지금 사진 각각의 원래 값(판정 때 읽은 글자를 찾는 열쇠, 같은 순서).
+  const copyImages = async (job) => {
+    const before = Array.isArray(job.images) ? [...job.images] : []
+    const copied = await copyOnce(job)
+    if (!copied) return before
+    job.images = [...copied.images]; job.image_url = copied.image_url
+    return copied.from ?? []
+  }
   return {
+    // 보류할 때도 페이스북 사진을 우리 저장소로 옮긴다 — 페이스북 사진 주소는 곧 만료돼, 나중에 다시 확인할 때 사진(회사 이름·포스터 대조)이 없어지지 않게
+    beforeHold: async (job) => { await copyImages(job) },
     beforeSave: async (branch) => {
-      // 판정 때 읽어 둔 첫 포스터 글자는 다시 읽지 않는다(사진을 우리 저장소로 옮겨도 순서는 그대로)
-      const first = typeof branch._poster_text === 'string' && typeof branch.images?.[0] === 'string' && branch.images[0].startsWith('https://') ? branch._poster_text : null
-      // 사진 복사 실패는 등록을 막지 않는다(크롤러 입구와 같음)
-      const copied = await copyOnce(branch)
-      if (copied) { branch.images = [...copied.images]; branch.image_url = copied.image_url }
+      // 판정 때 읽어 둔 포스터 글자는 다시 읽지 않는다(사진을 우리 저장소로 옮겨도 원래 값으로 찾는다)
+      const reads = branch._poster_reads && typeof branch._poster_reads === 'object' ? branch._poster_reads : {}
+      const from = await copyImages(branch)
       if (!finish) return
       const imageUrls = posterUrls(branch.images, baseUrl)
-      const parts = first == null ? finish : { ...finish, readImage: (url) => (url === imageUrls[0] ? first : finish.readImage(url)) }
+      const known = new Map(imageUrls.map((url, i) => [url, typeof from[i] === 'string' ? reads[from[i]] : undefined]).filter(([, text]) => typeof text === 'string'))
+      const parts = known.size ? { ...finish, readImage: (url) => (known.has(url) ? known.get(url) : finish.readImage(url)) } : finish
       // 칸 완성 실패도 등록을 막지 않는다 — 비공개로 저장되고 등록 뒤 처리가 이어받는다
       try { await completeBranch(branch, parts, { imageUrls }) } catch { branch._finish_failed = 'complete_error' }
     },

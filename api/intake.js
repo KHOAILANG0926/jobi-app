@@ -51,7 +51,8 @@ function runtime() {
   if (!key || !vietmap || !process.env.ANTHROPIC_API_KEY || !process.env.INTAKE_RECEIVE_KEYS) throw new Error('not_configured')
   const db = createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } })
   // 위치 확인 열쇠는 /api/location-hook과 같은 환경 값(전용 Google 열쇠가 없으면 기존 지도 열쇠)
-  const locate = (lib) => lib.liveLocation(db, { vietmap, goong: process.env.GOONG_API_KEY, google: process.env.GOOGLE_PLACES_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY })
+  // baseUrl = 우리 저장소 주소(저장 전 포스터 대조가 우리 저장소 사진의 403·404를 '없어짐'으로 보지 않게)
+  const locate = (lib) => lib.liveLocation(db, { vietmap, goong: process.env.GOONG_API_KEY, google: process.env.GOOGLE_PLACES_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY, baseUrl: SUPABASE_URL })
   return {
     keyName: (token) => receiveKeyName(token),
     // 한국 일자리 수집원은 받지 않는다(한국 모듈 분리) — 베트남 수집원은 모두 받는 곳(#1503 8단계).
@@ -62,9 +63,10 @@ function runtime() {
       return lib.receiveOne(db, job, { ...location, times, baseUrl: SUPABASE_URL, finish: finishParts() })
     },
     // 보류함 다시 확인(#1503 7-3): 글을 받을 때마다 다시 볼 때가 된 보류 줄 하나를 같은 처리로 다시 확인한다 — 예전에 수집 실행마다 옛 입구가 하던 일
-    retry: async () => {
+    // company = 회사 이름을 지정한 다시 확인(수집기 HOLD_ONLY) — 보류 줄의 회사 칸이 같은 줄만
+    retry: async (company) => {
       const lib = await loadRuntime(), { finishParts, ...location } = locate(lib)
-      return lib.retryOne(db, { ...location, baseUrl: SUPABASE_URL, finish: finishParts() })
+      return lib.retryOne(db, { ...location, baseUrl: SUPABASE_URL, finish: finishParts(), ...(company != null ? { company } : {}) })
     },
     // 저장 없는 시험 실행: 원본 보관·보류함·등록을 하지 않고 판정 종류와 걸린 시간만 답한다
     dryRun: async (job, model) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.tryOne(job, { precheck, readAddress, model }) },
@@ -74,6 +76,8 @@ function runtime() {
 // 받은 글을 끝낸 뒤 남은 시간이 넉넉할 때만 보류 줄 하나를 다시 확인한다(함수 상한 300초 — 받은 글이 오래 걸렸으면 건너뛴다).
 // 다시 확인이 실패해도 받은 글의 답은 그대로다. 답에는 다시 확인한 줄의 상태만 싣는다(원문·이름 없음).
 export const RETRY_ROOM_MS = 120_000
+// 보류함 다시 확인에 지정하는 회사 이름의 글자 수 상한(보류 줄 회사 칸과 글자 그대로 비교만 한다)
+export const RETRY_COMPANY_MAX = 200
 async function retryAfter(deps, received_at) {
   if (!deps.retry || Date.now() - Date.parse(received_at) > RETRY_ROOM_MS) return null
   try { return (await deps.retry())?.status ?? null } catch (e) {
@@ -96,9 +100,12 @@ export function createIntakeHandler(injected) {
     let body = req.body
     if (typeof body === 'string') { try { body = JSON.parse(body) } catch { body = null } }
     // 보류함 다시 확인만(글 없이): 수집기가 수집 실행 끝에 불러, 새 글이 없을 때도 보류 줄이 차례를 받게 한다. 같은 열쇠·같은 처리(retry) 한 번, 답에는 상태만.
+    // company(선택) = 회사 이름을 지정한 다시 확인(수집기 HOLD_ONLY): 보류 줄의 회사 칸이 같은 줄만. 글자가 아니거나 비었거나 너무 길면 400.
     if (body?.retry_held === true && body.job == null) {
+      const company = body.company ?? null
+      if (company !== null && (typeof company !== 'string' || !company.trim() || company.length > RETRY_COMPANY_MAX)) return res.status(400).json({ error: 'invalid_request' })
       try {
-        const retried = deps.retry ? (await deps.retry())?.status ?? null : null
+        const retried = deps.retry ? (await (company === null ? deps.retry() : deps.retry(company)))?.status ?? null : null
         return res.status(200).json({ retried, received_at, done_at: new Date().toISOString() })
       } catch (e) {
         console.error('api/intake: hold retry failed', String(e?.code ?? e?.name ?? 'error').slice(0, 40))
