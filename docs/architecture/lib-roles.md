@@ -82,7 +82,6 @@
 | `sourceTag.ts` | 웹·앱·Node 도구 |  |
 | `supabase.ts` | 웹·앱·Node 도구 |  |
 | `supabaseServer.ts` | 웹·Node 도구 |  |
-| `vietmapErrors.ts` | 서버(api)·Node 도구 |  |
 
 ## 순수(서버 사용 증거 없음) — 54개
 
@@ -139,8 +138,6 @@
 | `templateHtml.ts` | 웹 |  |
 | `timeAgo.ts` | 웹·앱 |  |
 | `viewHistoryStorage.ts` | 웹·앱 |  |
-| `wardArea.ts` | (가져오는 곳 없음) |  |
-| `wardLocate.ts` | (가져오는 곳 없음) |  |
 | `workScheduleParse.ts` | 웹·앱 |  |
 
 ## 간접 의존(끌어오는 파일이 브라우저 의존) — 5개
