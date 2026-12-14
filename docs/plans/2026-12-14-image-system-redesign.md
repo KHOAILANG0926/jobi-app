@@ -13,7 +13,7 @@
 | 장치 | 위치 | 하는 일 |
 |---|---|---|
 | 이미지 목록 | `data/industry-photos/manifest.json` | 88장(ai 그림 87 + stock 1). 칸: id·file·group(업종)·roles(직업코드)·env(근무환경)·kind·origin/source·sha256 [직접 확인] |
-| 이름 → 분류 표 | `scripts/images/role-map.json` | 직무·환경 슬러그 → 공식 코드·환경 키, 환경 → 업종 |
+| 이름 → 분류 표 | `scripts/images/role-map.json` | 직무·환경 슬러그 → 공식 코드·환경 키, (환경 → 업종 표 `environment_groups`는 manifest.json으로 옮김 — src가 scripts를 읽지 못하는 구조 규칙) |
 | 등록 | `scripts/images/register-images.mjs`, `image-register.yml` | ZIP 이름 해석·webp 최적화·중복 검사(sha256·시각 해시)·번호 부여·목록 등록 |
 | 선택(화면) | `src/lib/cardPhoto.ts` | `managedCandidates` ①직무+환경 → ①-b 상위 환경 → ②같은 직무 환경 없음 → ③업종 일반 → ④환경 일반 → 기존(legacy)/중립 |
 | 환경 판정 | `cardPhoto.photoEnvironment`·`photoCategory`·`shopKinds.ts`·`FACTORY_PHOTOS` | 회사 이름·제목·원문 낱말로 근무환경 계산 |
@@ -58,12 +58,12 @@
 | 칸 | 뜻 |
 |---|---|
 | id, file, kind, origin/source, sha256 | 기존 그대로 |
-| `industry` | 장면의 업종(13개 category 중 하나). 직무 코드로 계산하지 않고 **장면 기준**으로 적는다. 기존 `group`을 이 이름으로 정리 |
+| `group` | 장면의 업종(13개 category 중 하나, 기존 칸 이름 그대로). 직무 코드로 계산하지 않고 **장면 기준**으로 적는다 |
 | `env` | 장면의 근무환경(ENV_KEYS 또는 null = 환경 특정 불가) |
 | `envs` | **이 사진을 써도 되는 환경 목록**(첫째 = `env`). 대체 사용 범위를 코드 표(`ENV_PARENT`)가 아니라 사진에 적는다. 예: 전자 공장 사진 `[nha_may_dien_tu, nha_may]` |
-| `jobs` | 장면 속 직무의 공식 코드(빈 목록 = 직무를 말하지 않는 '환경 일반'). 거꾸로 접두 일치 없음: 공고 코드가 사진 코드로 **시작**할 때만 일치 |
+| `roles` | 장면 속 직무의 공식 코드(빈 목록 = 직무를 말하지 않는 '환경 일반'). 거꾸로 접두 일치 없음: 공고 코드가 사진 코드로 **시작**할 때만 일치 |
 | `also_jobs` | 직무가 달라도 써도 되는 코드(기본 빈 목록, 사진이 명시한 것만) |
-| `fits` | 환경 일반 사진(`jobs` 빈 목록)에만: `"any"`(사람이 특정 일을 하는 장면이 없음) 또는 맞는 직무 코드 앞자리 목록 |
+| `fits` | 환경 일반 사진(`roles` 빈 목록)에만: `"any"`(사람이 특정 일을 하는 장면이 없음) 또는 맞는 직무 코드 앞자리 목록 |
 | `scene` | **실제로 보이는 장면 한 줄**(눈으로 본 것). 분류의 근거는 파일 이름이 아니라 이 장면이다 |
 | `review` | `{by, at, draft}` — 장면을 눈으로 보고 위 칸을 확정한 기록. `draft`는 파일 이름에서 만든 초안(`role`·`env`)이고 최종 칸과 다르면 사유를 `scene`에 적는다. `review`가 없으면 배정 후보가 아님 |
 | `use_in` | `card`·`detail` (기본 둘 다) — 상세 ④ 그림 공유를 표시 |
@@ -76,7 +76,7 @@
 
 공고는 사진을 보지 않고 자기 정보만으로 프로필을 만든다 (`jobPhotoProfile`, 기존 `jobPhotoInputs`·`photoCategory`·`photoEnvironment`를 합친 한 함수):
 
-- `industry`: 지금의 `photoCategory` 그대로.
+- `group`: 지금의 `photoCategory` 그대로.
 - `jobCode`: 대표 직무 코드(기존 `primaryRoleCode`).
 - `env`와 `envConfidence`: 근거 목록으로 계산한다.
   - 문자 근거(회사 이름·제목·원문 낱말, 가게 종류 `shopKinds`, 공장 제품 `FACTORY_PHOTOS`, 공단 낱말) — 지금 `photoEnvironment`의 규칙 그대로.
@@ -90,7 +90,7 @@
 
 **절대 거부** (예외 없음, 기본 사진 단계에서도 동일):
 1. `image.jobs`가 비어 있지 않은데 공고 직무 코드가 일치하지 않고 `also_jobs`에도 없음 → 거부.
-2. 공고 업종과 `image.industry`가 다르고 중립 이미지가 아님 → 거부.
+2. 공고 업종과 `image.group`가 다르고 중립 이미지가 아님 → 거부.
 3. `image.env`가 있는데 공고 환경이 `confirmed`가 아니거나 `envs`에 없음 → 거부.
 4. 공고 직무 코드가 사진 코드보다 짧음(`5`·`51`) → 직무 일치로 보지 않음(결함 3 해결).
 
@@ -98,7 +98,7 @@
 - A 직무 일치 + `env` 일치
 - B 직무 일치 + `envs` 중 대체 환경
 - C 직무 일치 + 환경 미특정 사진(`env=null`) — 공고 환경이 모를 때만
-- D 환경 일반(`jobs` 빈 목록) + 환경 일치 + **직무 적합**(`fits`): 환경 일반 사진은 `fits`(= `any`: 사람이 일하는 장면 없이 환경만 보이는 사진 / 또는 공식 코드 앞자리 목록)를 사진에 적고, 공고 직무가 `any`이거나 `fits`로 시작할 때만 후보다. 장면에 사람이 특정 일을 하고 있으면 `any`가 아니다(대표 확정 2026-12-14, A-2안은 이 조건 아래 유지)
+- D 환경 일반(`roles` 빈 목록) + 환경 일치 + **직무 적합**(`fits`): 환경 일반 사진은 `fits`(= `any`: 사람이 일하는 장면 없이 환경만 보이는 사진 / 또는 공식 코드 앞자리 목록)를 사진에 적고, 공고 직무가 `any`이거나 `fits`로 시작할 때만 후보다. 장면에 사람이 특정 일을 하고 있으면 `any`가 아니다(대표 확정 2026-12-14, A-2안은 이 조건 아래 유지)
 - E 환경 일반 + 업종 일치 + 환경 미특정 (사무 책상 같은 업종 일반 사진)
 - F **중립 이미지** + 제작 필요 목록에 자동 추가
 
@@ -155,10 +155,10 @@
 
 | PR | 내용 | 화면·운영 영향 |
 |---|---|---|
-| A | manifest v2 칸 추가(기존 88장 칸 보존) + 옛 사진 21·템플릿 44 목록 편입(`review` 장면 확인) + `matchImage`/`jobPhotoProfile` 구현 + `resolveJobPhoto` 단일 입구(5개 입구 연결, **기존 선택 결과와 같게 유지하는 단계가 아니라 새 규칙으로 전환하기 전의 동일 출력 검증**) | 화면 변화 없음(새 규칙은 dry-run에서만 계산, 화면은 대표 승인 전까지 기존 선택 유지) |
+| A | manifest v2 칸 추가(기존 88장 칸 보존) + 옛 사진 21·템플릿 44 목록 편입(`stage:'v2'`, 장면 확인 `review`) + `matchImage`/`jobPhotoProfile`/`environment_groups` 구현·시험. **호출부 변경 없음**(옛 선택은 v2 사진을 보지 않는다) | 화면 변화 없음 |
 | B | 배정기: 전체 공고 dry-run 표(미배정·고정 배정 점검·개선안), Google 근거 읽기, 제작 필요 목록 `research_artifacts` 기록·갱신 | 쓰기 없음(dry-run) |
 | C | 이슈 갱신 워크플로(권한 있는 워크플로 — 대표 Approve) | 이슈만 |
 | D | 대표가 B의 dry-run 표를 확인·승인 → 화면을 새 규칙으로 전환 + 옛 선택 코드 삭제 + 재배정 함수(`only_if_image_is`, migration·production_check, 대표 Approve) → apply | 사진이 바뀌는 공고는 승인된 표의 공고만 |
 | E | 등록 흐름(`review`·접촉 시트)·자기 선택 시험·이름 규칙 정리 | 없음 |
 
-A에서 '새 규칙으로 계산하되 화면은 기존 선택'을 유지하는 방법: `resolveJobPhoto`가 기존 선택과 새 규칙을 모두 계산해 **화면에는 기존 결과를 반환하고 차이는 시험·dry-run에만 쓴다**(D에서 반환값을 새 규칙으로 바꾸고 기존 계산을 지운다). 영구 이중 구조가 아니라 D에서 지워지는 임시 단계다.
+`resolveJobPhoto` 단일 입구(5개 입구 연결)와 기존 선택 병행 비교는 D로 옮겼다(A는 데이터·판정 함수·시험까지). v2 사진 중 300KB 초과(`template-11b-giao-hang`)는 D 전환 전에 줄인다.
