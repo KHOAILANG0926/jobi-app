@@ -1094,8 +1094,7 @@
         "scripts/ocr/assign-image.mjs",
         "scripts/ocr/image-audit.mjs",
         "src/lib/intakeEngine.ts",
-        "api/_lib/intake-store.ts",
-        "supabase/migrations/20261214130000_photo_class.sql"
+        "api/_lib/intake-store.ts"
       ],
       "tests": [
         "src/lib/cardPhoto.test.ts",
