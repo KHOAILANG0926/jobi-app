@@ -57,6 +57,10 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   if (!next.shift_type && work.shiftType) next.shift_type = work.shiftType
   if (next.shift_type === 'rotating' && !next.rotating_shifts && work.shiftType === 'rotating' && work.rotatingShifts) next.rotating_shifts = Number(work.rotatingShifts)
 
+  if (pay.initial) branch._reads = { ...branch._reads, payTime: {
+    initial: pay.initial, processed: { salary: next.salary, hours: next.hours, shift: next.shift_type, reason: pay.reason },
+  } }
+
   // ③ 상세요강: 원문에서 다시 만든다(detail-fill.mjs의 원문 있는 공고와 같은 입력). 업종 한 줄(duty)은 등록 뒤 업종 판정이 정하므로 여기서는 없다.
   const current = str(branch.description)
   const kinds = { ...(await parts.lineKinds()) }

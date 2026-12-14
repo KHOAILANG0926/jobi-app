@@ -113,11 +113,16 @@ export function pickCompanyPlace(names: string | string[], address: string, hits
   // 공단 이름이 원문에 없으면 쓰지 않는다(성은 resolver가 본다). 원문 회사 이름은 바꾸지 않는다(R5) — 위치 판정에만 쓴다.
   const parkInAddress = !!findIndustrialPark(address) || !!parkNameOf(address)
   const typoNamed = exact.length || !parkInAddress ? [] : hits.filter((h) => h.id && list.some((n) => [true, false].some((keepShopHead) => typoCoreMatch(coreName(n, { keepShopHead }), coreName(h.name, { keepShopHead })))))
-  const named = exact.length ? exact : typoNamed
+  // 짧은 약칭은 글자 수 대신 같은 공단 또는 번지 근거까지 일치할 때만 채택한다.
+  const numbered = numberedStreet(address)
+  const short = !exact.length && (parkInAddress || numbered) ? hits.filter((h) => h.id && list.some((n) => {
+    const key = coreName(n)
+    return key && key.length < 4 && key === coreName(h.name)
+  })) : []
+  const named = exact.length ? exact : short.length ? short : typoNamed
   // Lee 2026-11-23: Google이 찾은 회사·사업장은 추가 검증 없이 채택 — 같은 이름이 1곳이면 번지·공단 일치로 다시 거르지 않는다(원래 성 안은 resolveMain이 본다).
   // 같은 이름이 여럿일 때만 아래 거리·번지·공단 좁히기를 쓴다('같은 이름 1곳' 조건). VietMap·Goong 등 다른 공급자는 예전 판정 그대로(#560·#616).
   if (googleSingle && exact.length === 1) return { hit: exact[0]!, reason: 'single_core_name' }
-  const numbered = numberedStreet(address)
   const has = (h: PlaceHit, words: string) => ` ${normalizePlaceText(h.address)} `.includes(` ${words} `)
   // 공단: 공단 표(industrialPark — 로마 숫자·순번 구분)에 있으면 표의 공단끼리 비교, 표에 없으면 원문 공단 이름 글자로(Codex #616).
   const tablePark = findIndustrialPark(address), park = tablePark ? '' : parkNameOf(address)
@@ -146,6 +151,7 @@ export function pickCompanyPlace(names: string | string[], address: string, hits
     })
   }
   const same = named.filter((h) => (!numbered || has(h, numbered)) && samePark(h))
+  if (short.length) return same.length === 1 ? { hit: same[0], reason: 'short_name_address' } : { hit: null, reason: 'short_name_ambiguous' }
   if (!exact.length && same.length === 1) return { hit: same[0], reason: 'single_typo_name' }
   if (!exact.length && same.length > 1) return { hit: null, reason: 'multiple_typo_name' }
   if (named.length && !same.length) return { hit: null, reason: numbered && !named.some((h) => has(h, numbered)) ? 'street_mismatch' : 'park_mismatch' }
@@ -195,8 +201,14 @@ export function googlePlaceHits(json: unknown): GooglePlaceHit[] {
 
 /** Google 검색어 — 상세 화면 Google 버튼과 같은 말(회사 이름, 원문 주소 전체)로 묻는다(Lee 2026-11-06 "구글을 따라").
  * 버튼과 다른 말(주소 뒤쪽만)로 물으면 같은 Google이라도 다른 장소가 나와 핀과 Google 목적지가 어긋난다(#5438). */
+export function includesPlace(text: string, part: string): boolean {
+  const name = normalizePlaceText(part)
+  return !!name && (' ' + normalizePlaceText(text) + ' ').includes(' ' + name + ' ')
+}
+
 export function googleSearchText(company: string, address: string): string {
   const c = String(company ?? '').trim(), a = String(address ?? '').trim()
+  if (includesPlace(a, c)) return a
   return c && a ? `${c}, ${a}` : c || a
 }
 
@@ -217,7 +229,7 @@ export function companySearchQueries(job: { company: string; workplace?: string 
 /** 검색어: 회사 이름 + 원문 주소 뒤쪽(동·구·성). */
 export function companySearchText(company: string, address: string): string {
   const area = String(address ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(-2).join(', ')
-  return `${company} ${area}`.trim()
+  return includesPlace(area, company) ? area : `${company} ${area}`.trim()
 }
 
 /** Google 결과 저장 열쇠 — 위치 확인·로고·업종이 같은 함수(한 곳). 검색 글자(회사 이름 + 원문 주소)가 완전히 같을 때만 다시 쓴다

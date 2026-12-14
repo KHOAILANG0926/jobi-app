@@ -164,3 +164,13 @@ console.log('companyPlaceSearch: Google 같은 이름 1곳 채택 통과')
   assert(pickCompanyPlace('CÔNG TY WOOJOEN', addr, twoNear, { googleSingle: true }).hit === null, 'typo: several near names are not guessed')
 }
 console.log('companyPlaceSearch: 회사 이름 오타 허용 통과')
+
+// 12-14 JMT 후보 제목 기반 재현. 지도 응답은 합성, 실제 사업장 동일성은 미확인.
+{
+  const address = 'KCN Quế Võ 2, Bắc Ninh'
+  const find = (area: string, target = address) => pickCompanyPlace('JMT', target,
+    [{ id: 'factory', name: 'Công ty TNHH JMT VN', address: area }], { googleSingle: true }).hit
+  assert(find(address)?.id === 'factory', 'short exact core with matching industrial park')
+  assert(!find('KCN Quế Võ 1, Bắc Ninh'), 'same initials in another park')
+  assert(!find(address, 'Bắc Ninh'), 'initials and province alone are ambiguous')
+}
