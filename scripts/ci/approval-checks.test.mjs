@@ -44,6 +44,13 @@ assert.ok(!/head\.sha|head\.ref|pull\/\$\{\{/.test(yml.replace(/^#.*$/gm, '')), 
   const live = yml.replace(/^\s*#.*$/gm, '')
   assert.match(live, /^    environment: ops-keys$/m, '앱 열쇠는 기존 운영 열쇠 환경(ops-keys, master만)에서만')
   assert.deepEqual(live.match(/permission-[a-z-]+: \w+/g), ['permission-checks: write'], '검사 전용 앱 토큰은 Checks 쓰기 하나만 요청') }
+// 판정기가 신뢰 사본에서 읽는 파일은 이 워크플로의 sparse 사본 안에 있어야 한다. 빠지면 필수 화면 검사기 목록(app-screen-check.yml)을 못 읽어
+// '목록 없음 → scripts 아래 모든 .mjs가 검사기' 닫힌 방향으로 판정해, 검사기가 아닌 scripts/ocr 수정도 대표 승인 대상이 된다(2026-12-14 #1583 실증).
+{ const sparse = (yml.match(/sparse-checkout: \|\n((?:\s{12}\S.*\n)+)/)?.[1] ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+  const gate = readFileSync(new URL('../decision-approval-gate.mjs', import.meta.url), 'utf8')
+  const reads = [...gate.matchAll(/new URL\('\.\.\/([^']+)', import\.meta\.url\)/g)].map((m) => m[1])
+  assert.ok(reads.includes('.github/workflows/app-screen-check.yml'), '판정기는 신뢰 사본의 app-screen-check.yml에서 검사기 목록을 읽는다')
+  for (const f of reads) assert.ok(sparse.some((d) => f === d || f.startsWith(d + '/')), `판정기가 읽는 ${f}가 approval-checks.yml sparse 사본에 없음`) }
 console.log('approval-checks 시험 통과(일반·고위험·판단 불가·Lee 승인, ai-review 없음)')
 // 검토 지적: PR 브랜치 사본이 도는 pull_request_review 트리거는 두지 않는다(주석 제외한 실제 트리거만 본다). Lee 승인 직후 재검사는 review-signal.yml → workflow_run 한 경로(검토관 지적 62aa013: 봇의 중복 수동 실행 단계는 지움).
 { const live = yml.replace(/^\s*#.*$/gm, '')
