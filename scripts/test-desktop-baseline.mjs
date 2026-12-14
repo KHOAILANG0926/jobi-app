@@ -1,3 +1,4 @@
+// 2026-12-14: JobDetail.tsx — 대표 "사진 분류 영구 강제": ④ 그림을 고르는 입력을 저장된 사진 분류(photoClass) 한 인자로 바꿈(회사·제목 낱말 입력 삭제). 틀·칸·CSS·문구 변경 없음. 기준 해시 갱신.
 // 2026-11-30: JobDetail.tsx·index.css — Lee "이메일 지원 기능"(#1294): 기존 연락 박스(PC)·하단 연락 바 안에 Gửi email 버튼 하나만 추가(원문 이메일이 있을 때만, Zalo 버튼과 같은 칸·크기, 색만 구분). 상단 카드·4칸 구성·순서·간격 변경 없음, 전화·Zalo·내부 지원 유지. 이 기준값 두 개만 이번 변경으로 갱신.
 // 2026-11-28: index.css — 웹 휴대폰(≤640px)만: /cong-dong 목록 표(table-layout: fixed)·/ho-so 이력서 칸(격자 최소 폭 0, 미리보기만 안에서 가로 스크롤) 옆으로 밀림 고침(운영 화면 점검에서 가로 659·477px 확인). PC 규칙·승인된 공고 카드·상세 틀 변경 없음.
 // 2026-11-28: JobDetail.tsx — Lee "AI 생성 이미지에 Ảnh minh họa (AI) 표시 적용": ④ 머리 그림(.jd2-desc-visual) 안에 AI 그림일 때만 작은 반투명 문구 칸 하나(AiPhotoBadge) 추가. 칸·순서·치수·간격 변경 없음(절대 위치, 실제 기업 사진에는 없음).
@@ -118,7 +119,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "7ba4dbf91e1095d83c2fe295800b09527a5de82c8955dd7752d0f6d94cb9d88f",
+    "sha256": "ab719cae318093a315f2db445d71447b5953078660e8ae2d3ec27e27327df298",
     "restore": []
   },
   {
