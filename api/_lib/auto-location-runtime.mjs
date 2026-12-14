@@ -270,7 +270,7 @@ export function bindIntakePoints(snapshot, raw) {
   const points = targets.map(t => {
     const p = raw.points.find(x => x?.address === t.address)
     if (!p || !['exact', 'gate'].includes(p.kind) || !validPoint(p) || !p.source || !p.checkedAt || !p.evidence) return null
-    return { ...p, workLocationId: t.workLocationId ?? null }
+    return { ...p, intake: true, workLocationId: t.workLocationId ?? null }
   })
   if (!points.length || points.some(p => !p)) return null
   return points.length === 1 ? points[0] : { ...points[0], others: points.slice(1) }
@@ -388,10 +388,10 @@ export async function applyLogoLookup(db, jobId, googleKey, fetchImpl = fetch) {
     if (job.logo_lookup?.result === 'quota') await record('has_logo', null, job.logo_lookup.place_id ?? null)
     return 'has_logo'
   }
-  const { data: st, error: se } = await db.from('map_r1_location_jobs').select('snapshot').eq('job_id', jobId).maybeSingle()
+  const { data: st, error: se } = await db.from('map_r1_location_jobs').select('snapshot,intake:provider_result->intake').eq('job_id', jobId).maybeSingle()
   if (se) throw new Error('logo_storage_unavailable')
   const snap = st?.snapshot ?? {}
-  const resolverJob = { id: jobId, company: String(snap.company ?? job.company ?? ''), location: String(snap.location ?? ''),
+  const resolverJob = { id: jobId, intake: st?.intake === true, company: String(snap.company ?? job.company ?? ''), location: String(snap.location ?? ''),
     targets: (Array.isArray(snap.targets) ? snap.targets : []).map((t) => ({ address: String(t?.address ?? ''), workLocationId: null })) }
   const deps = resolverDeps(db, null, {}, null, null)
   // 한도 초과로 남았던 공고는 그때 확인한 장소 번호를 그대로 쓴다(저장된 검색 결과가 없어도 다시 시도, Codex #619 P2).

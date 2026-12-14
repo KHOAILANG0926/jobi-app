@@ -293,7 +293,7 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   const result = await receive({ method: 'POST', headers: { authorization: 'Bearer test' }, body: { job_id: 8 } }, response)
   assert.equal(result.exact, 1)
   assert.equal(searches, 0)
-  assert.deepEqual(saved, { ...point, workLocationId: 18 })
+  assert.deepEqual(saved, { ...point, intake: true, workLocationId: 18 })
 }
 
 {
