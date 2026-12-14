@@ -514,6 +514,7 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, {
     stage: 'save', route, ...tags, ...event,
     ...(of._reads ? { readings: of._reads, location_result: of._location_result, branch: of.branch_location } : {}),
+    ...(of._occupation_scope ? { occupation_scope: of._occupation_scope } : {}),  // 관리직(대분류 1) 유지 사유(대표 2026-12-14)
   }).then(() => undefined, () => undefined)
   const hold = async (of: IntakeJob, reason: string, status: 'held' | 'review' | 'unfound' | 'rejected', record?: Record<string, unknown>): Promise<Received> => {
     // 다시 확인하는 줄만 사진을 옮긴다(제외 줄은 다시 확인하지 않는다). 옮기기 실패는 보류를 막지 않는다.

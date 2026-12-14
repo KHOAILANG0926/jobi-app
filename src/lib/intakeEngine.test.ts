@@ -86,6 +86,34 @@ for (const [over, reason] of [
   const none = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', title: 'x' }) })).decide(fb({ title: 'T0' }))
   if (none.kind === 'register') eq(none.jobs[0]!.title, 'T0', '분류 불가면 수집기 제목 그대로')
 }
+// 4-3) 수집 대상 직무(대표 2026-12-14 A안): AI 직업분류 대분류 2·3·4(전문가·기술자·사무)는 수집 금지, 1(관리자)은 유지하고 사유 표시.
+//  낱말이 아니라 AI 코드로만 가른다 — 제목에 'kế toán'이 있어도 AI가 생산직 코드를 주면 수집한다. 위치를 못 찾았어도 사무·전문직이면 '수집 대상 밖'이 사유.
+{
+  const occ = (code: string) => deps({ readOccupation: () => Promise.resolve({ code, evidence: 'x' }) })
+  for (const [code, group] of [['2411', '2'], ['3313', '3'], ['4110', '4'], ['4', '4']] as const) {
+    const r = await new IntakeEngine(occ(code)).decide(site())
+    eq([r.kind, 'reason' in r ? r.reason : ''], ['refused', `office_professional: ${group}`], `대분류 ${group} 수집 금지`)
+  }
+  const m = await new IntakeEngine(occ('1420')).decide(site())
+  eq([m.kind, m.kind === 'register' ? m.jobs[0]!._occupation_scope : ''], ['register', 'manager_kept'], '관리자는 유지 + 사유')
+  for (const code of ['5131', '9329', '7', '']) {
+    const r = await new IntakeEngine(occ(code)).decide(site({ title: 'Tuyển kế toán kho' }))
+    eq([r.kind, r.kind === 'register' ? r.jobs[0]!._occupation_scope : 'x'], ['register', undefined], `대분류 ${code || '없음'} 수집(제목 낱말 무관)`)
+  }
+  const lost = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '2512', evidence: 'x' }), precheck: () => Promise.resolve({ findable: false, reason: 'not_found' }) })).decide(site())
+  eq([lost.kind, 'reason' in lost ? lost.reason : ''], ['refused', 'office_professional: 2'], '위치 못 찾음보다 수집 대상 밖이 먼저')
+  const quota = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '3', evidence: 'x' }), precheck: () => Promise.resolve({ findable: false, reason: 'google_quota' }) })).decide(site())
+  eq([quota.kind, 'reason' in quota ? quota.reason : ''], ['refused', 'office_professional: 3'], '한도 보류 대신 수집 대상 밖')
+  // 지도 비용: 수집 대상 밖이면 위치 확인(지도·장소 검색)을 부르지 않는다. 관리자·생산직은 그대로 부른다. 분류 장애면 막지 않고 기존 흐름.
+  for (const [code, want] of [['4110', 0], ['1420', 1], ['8121', 1]] as const) {
+    let maps = 0
+    await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code, evidence: 'x' }), precheck: () => { maps++; return Promise.resolve({ findable: true, location: 'Số 9 Trần Phú, Bắc Ninh' }) } })).decide(site())
+    eq(String(maps), String(want), `대분류 ${code[0]} 지도 호출 ${want}번`)
+  }
+  let mapsDown = 0
+  const down = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve(null), precheck: () => { mapsDown++; return Promise.resolve({ findable: true, location: 'Số 9 Trần Phú, Bắc Ninh' }) } })).decide(site())
+  eq([down.kind, 'reason' in down ? down.reason : '', String(mapsDown)], ['held', 'occupation_ai_unavailable', '1'], '분류 장애는 위치 확인 뒤 보류(기존 흐름)')
+}
 
 // 5) 위치 못 찾음 = 제외(rejected), 새 근거 없으면 다시 묻지 않는다
 {
