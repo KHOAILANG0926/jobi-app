@@ -29,7 +29,7 @@ DEFAULT_SOURCE = "대표 제공(원문 Facebook 등)"
 FACEBOOK_HOSTS = ("facebook.com", "fb.com", "fb.watch")
 KEPT_QUERY = ("story_fbid", "id", "fbid", "v", "multi_permalinks")  # 글을 가리키는 칸만 남긴다(나머지는 추적 값)
 ANSWER_KEYS = ("status", "kind", "reason", "error", "job_ids", "job_id", "held_branches", "published", "unpublished",
-               "branches", "unfound", "overflow", "occupation", "work_days", "ms", "received_at", "done_at")
+               "branches", "unfound", "deferred", "occupation", "work_days", "ms", "received_at", "done_at")
 
 
 class BadInput(ValueError):

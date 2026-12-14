@@ -276,20 +276,19 @@ function allAddresses(sourceText: string): string[] {
   return rankWorkplaces([first, ...storeLines(postBody(String(sourceText ?? '').normalize('NFC')))].flatMap(splitEnumeration))
 }
 
-/** 원문의 근무지 주소 목록(최대 5곳). 첫 번째가 대표 주소다. 주소가 없으면 []. */
-export function readAddresses(sourceText: string): string[] { return allAddresses(sourceText).slice(0, 5) }
+/** 원문의 근무지 주소 목록(상한 없음, 2026-12-14). 첫 번째가 대표 주소다. 주소가 없으면 []. */
+export function readAddresses(sourceText: string): string[] { return allAddresses(sourceText) }
 /** 원문에서 근무지 주소 글자 하나(readAddresses의 첫 번째). 없으면 ''. */
 export function readAddress(sourceText: string): string { return readAddresses(sourceText)[0] ?? '' }
 
 /** 위치 확인 대상 근무지 목록 — 사이트 주소 칸·글 머리·본문의 주소를 모두 읽어 한 번에 정리한다(2026-12-09 #1421 후속, 지점별 독립 공고 규정).
  *  순서: ① 실제 근무지 판별(지역만 적힌 후보·본사 줄은 근무지가 아님) ② 같은 곳이면 빠진 정보가 없는 주소 ③ 다른 곳은 합치지 않고 따로(각각 위치 판정 → 지점별 공고).
- *  사이트 칸이 있다는 것, 칸이 구체적이라는 것이 본문의 다른 실제 근무지를 가리지 않는다. 최대 5곳(기존 상한 — 규정이 아니라 위치 찾기 호출 수 보호값)을 넘는 근무지는 overflow로 돌려줘 기록한다.
+ *  사이트 칸이 있다는 것, 칸이 구체적이라는 것이 본문의 다른 실제 근무지를 가리지 않는다. 근무지 수 상한은 없다(2026-12-14 수집 3단계 — 예전 5곳 상한은 정상 공고의 지점을 빠뜨렸다; 호출 수는 월 한도가 막고, 한도에 걸린 지점만 보류).
  *  수집기가 사이트 칸을 이미 여러 줄로 정한 기존 다중 근무지 공고(TopCV 등)는 그대로 둔다(한 공고에 지점 행을 새로 묶거나 늘리지 않음, 전환은 별도 작업). */
-export function readWorkplaces(sourceText: string, siteAddresses: string[] = [], merged: boolean[] = []): { addresses: string[]; overflow: string[] } {
+export function readWorkplaces(sourceText: string, siteAddresses: string[] = [], merged: boolean[] = []): { addresses: string[] } {
   const site = readSiteAddresses(siteAddresses, merged, sourceText).filter(Boolean)
-  if (site.length >= 2) return { addresses: site.slice(0, 5), overflow: site.slice(5) }
-  const all = rankWorkplaces([...site, ...allAddresses(sourceText)], true)
-  return { addresses: all.slice(0, 5), overflow: all.slice(5) }
+  if (site.length >= 2) return { addresses: site }
+  return { addresses: rankWorkplaces([...site, ...allAddresses(sourceText)], true) }
 }
 
 // 매장 주소에 이미 성 이름이 있으면(다른 성 지점 포함) 수집 그룹 지역을 붙이지 않는다 — 다른 성 매장이 그룹 성으로 찍히지 않게(Codex #697).

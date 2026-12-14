@@ -2,7 +2,7 @@
 // 같은 입력을 넣어 얻은 출력(대조값)이다 — 옛 길과 새 길이 같은 줄 이름·같은 판정을 내야 전환 동안 같은 공고를 두 번 보류·등록하지 않는다.
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordOverflow,
+import { receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
   sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
@@ -142,12 +142,12 @@ function fakeDb(rows: ExistingRow[] = []) {
     await archiveSource(db, { ...pre, source: 'facebook', title: 'Mới', company: 'ABC' }, { stage: 'collected' })
     eq(db.store.get(`${SOURCE_KIND}/${n}`)!.payload, { ...pre, note: 'giữ', source: 'facebook', company: 'ABC' }, '빠진 수집원·회사만 채움(제목 등 있는 값은 그대로)')
   }
-  // 못 찾은 지점·상한 초과 기록, 기록 실패는 막지 않음
-  await recordOverflow(db, job, { unfound: ['A', ' '], unfound_kinds: ['no_number'], overflow: ['F', 'G'], trace: { reasons: ['google:not_found'] } })
+  // 못 찾은 지점 기록(상한 초과 기록은 없음 — 상한 없음, 2026-12-14), 기록 실패는 막지 않음
+  await recordUnfound(db, job, { unfound: ['A', ' '], unfound_kinds: ['no_number'], overflow: ['F', 'G'], trace: { reasons: ['google:not_found'] } })
   const outcomes = (db.store.get(`${SOURCE_KIND}/${name}`)!.meta.history as Job[]).map((h) => h.outcome)
-  eq(outcomes.slice(-2), ['stores_not_found', 'stores_over_limit'], '지점 기록')
+  eq(outcomes.slice(-1), ['stores_not_found'], '지점 기록'); eq(outcomes.includes('stores_over_limit'), false, '상한 초과 기록 없음')
   db.fail = true
-  await recordOverflow(db, job, { unfound: ['A'] })
+  await recordUnfound(db, job, { unfound: ['A'] })
 }
 
 // 8) 받은 공고 1건 처리 — 입구 ingest_job(새 공고)과 같은 순서·같은 사유
@@ -213,6 +213,16 @@ function fakeDb(rows: ExistingRow[] = []) {
     const r = await receiveJob(db, engine({ precheck: async () => ({ findable: true, location: 'A', stores: ['A', 'B', 'C'] }) }), j)
     eq(r, { status: 'registered', job_ids: [51, 52], held_branches: 1 }, '지점 일부 실패')
     eq([(await held(db, { ...j, branch_location: 'B' }))!.reason, await held(db, { ...j, branch_location: 'A' })], ['branch_register_failed: Error', undefined], '실패한 지점만 보류')
+  }
+  // 한도·장애로 지금 확인 못 한 지점(2026-12-14 수집 3단계): 찾은 지점은 등록, 막힌 지점만 지점별 보류 줄(사유 그대로) — 다시 확인이 그 지점 하나만 다시 판정
+  {
+    const db = fakeDb(); let n = 60
+    db.ingest = async () => ++n
+    const j = post({ source_url: 'https://muaban.net/c-id9.html' })
+    const r = await receiveJob(db, engine({ precheck: async () => ({ findable: true, location: 'A', stores: ['A', 'B'], deferred_stores: [{ address: 'C', reason: 'google_quota' }, { address: 'D', reason: 'not_a_reason' }] }) }), j)
+    eq(r, { status: 'registered', job_ids: [61, 62], held_branches: 1 }, '찾은 지점 등록 + 막힌 지점 보류')
+    const c = (await held(db, { ...j, branch_location: 'C' }))!
+    eq([c.reason, c.status, await held(db, { ...j, branch_location: 'D' }), await held(db, { ...j, branch_location: 'A' })], ['google_quota', 'held', undefined, undefined], '막힌 지점만, 보류 사유가 아닌 값은 무시')
   }
   // 입구 규칙 거부 → 제외 줄(사유 코드), 그 밖의 오류 → 오류로 답하고 보류하지 않음(수집기가 다시 보냄)
   {

@@ -30,14 +30,13 @@ export const DEFERRED_REASONS = new Set(['google_quota', 'provider_quota', 'prec
   'company_ai_unavailable', 'occupation_ai_unavailable', 'address_ai_unavailable'])
 export const LOCATION_UNFOUND_REASONS = new Set(['approximate_only', 'not_found', 'outside_original_province', 'no_location_text'])
 const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
-const BRANCH_LIMIT = 5 // 위치 찾기 호출 수 보호값(규정 아님, 입구와 같음)
 /** 공고 하나에서 다루는 사진 수 상한 — 페이스북 사진 복사(api/_lib/intake-runtime.mjs storeFacebookImages)와 같은 값(그쪽이 이 값을 쓴다). */
 export const IMAGE_LIMIT = 5
 
 /** 판정 결과. register = 등록할 공고(지점이 여럿이면 지점마다 하나), held = 지금 확인 못 함(보류함 held), rejected = 위치 못 찾음(보류함 rejected),
  *  refused = 보관하지 않는 수집 금지(회사 이름 없음·수수료 소개소 등 — 원본 이력에만). */
 export type IntakeResult =
-  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; overflow: string[] }
+  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; deferred: { address: string; reason: string }[] }
   | { kind: 'held'; reason: string; job: IntakeJob; verdict?: Verdict }
   | { kind: 'rejected'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
@@ -77,8 +76,8 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
   return {
     company: job._company_from_text ? '' : str(job.company),
     location: str(job.location),
-    addresses: workAddresses(job).slice(0, BRANCH_LIMIT),
-    label_merged: workRows(job).map((w) => labelMerged(job, w)).slice(0, BRANCH_LIMIT),
+    addresses: workAddresses(job),
+    label_merged: workRows(job).map((w) => labelMerged(job, w)),
     source_text: str(job.source_text),
     poster_text: str(job._poster_text),
     workplace: str(job._workplace_name),
@@ -168,7 +167,7 @@ export class IntakeEngine {
   /** 근무지 주소 AI 읽기. 읽은 목록이 바뀌었으면 true. */
   private async addresses(job: IntakeJob): Promise<boolean> {
     const body = texts(job.source_text, job._poster_text)
-    const site = workAddresses(job).slice(0, BRANCH_LIMIT)
+    const site = workAddresses(job)
     if (!body.trim() && !site.length) return false
     const got = await this.read(job, `addresses\n${JSON.stringify([body, site])}`, () => this.deps.readAddresses(body, site))
     if (got == null) throw new Stop('address_ai_unavailable')
@@ -301,12 +300,15 @@ export class IntakeEngine {
     const [occ] = await sideReads
     if (occ.status === 'rejected') return stopped(occ.reason, job)
     const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
-    const overflow = (Array.isArray(verdict.overflow) ? verdict.overflow : []).map(str).map((x) => x.trim()).filter(Boolean)
+    // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 찾은 지점은 등록하고 이 지점만 받는 곳이 지점별로 보류한다.
+    const deferred = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
+      .map((d) => ({ address: str((d as Record<string, unknown>)?.address).trim(), reason: str((d as Record<string, unknown>)?.reason).trim() }))
+      .filter((d) => d.address && DEFERRED_REASONS.has(d.reason))
     const stores = branchStores(verdict, str(verdict.location).trim())
     const jobs = stores.length && workAddresses(job).length <= 1
       ? stores.map((address) => ({ ...job, location: address, work_locations: [{ raw_address: address }], branch_location: address }))
       : [job]
-    return { kind: 'register', jobs, verdict, unfound, overflow }
+    return { kind: 'register', jobs, verdict, unfound, deferred }
   }
 }
 
@@ -317,9 +319,9 @@ function stopped(e: unknown, job: IntakeJob): IntakeResult {
   return { kind: 'refused', reason: e.reason, job, verdict: e.verdict }
 }
 
-/** 여러 매장이면 위치를 찾은 지점 주소(최대 5). 한 곳이거나 첫 지점이 확인한 위치와 다르면(응답 이상) 나누지 않는다 — 입구 branch_stores. */
+/** 여러 매장이면 위치를 찾은 지점 주소(상한 없음, 2026-12-14). 한 곳이거나 첫 지점이 확인한 위치와 다르면(응답 이상) 나누지 않는다 — 입구 branch_stores. */
 export function branchStores(verdict: Verdict, checked: string): string[] {
-  const stores = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean).slice(0, BRANCH_LIMIT)
+  const stores = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean)
   return stores.length > 1 && stores[0] === checked ? stores : []
 }
 
@@ -330,7 +332,7 @@ function applyReadAddresses(job: IntakeJob, read: unknown): void {
   job.work_locations = job.work_locations.map((w) => {
     const row = w && typeof w === 'object' ? (w as Record<string, unknown>) : null
     const raw = row ? str(row.raw_address).trim() : ''
-    if (!row || !raw || i >= BRANCH_LIMIT) return w
+    if (!row || !raw) return w
     const got = str(read[i++]).trim()
     if (got && got !== raw && ((raw.startsWith(got) && raw.slice(got.length).trimStart().startsWith(',')) || coversAddress(got, raw))) {
       return { ...row, raw_address: got, ...(row.normalized_address ? { normalized_address: got.toLowerCase() } : {}) }

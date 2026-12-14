@@ -262,10 +262,9 @@ export function heldRecord(verdict: Verdict | undefined): Record<string, unknown
   return codes.length ? { stage: 'map', codes } : undefined
 }
 
-/** 못 찾은 지점·상한(5곳)을 넘어 판정하지 않은 곳을 원본 이력에 남긴다(조용히 사라지지 않게). 기록 실패는 등록을 막지 않는다. */
-export async function recordOverflow(db: IntakeDb, job: IntakeJob, verdict: Verdict): Promise<void> {
-  const list = (v: unknown) => (Array.isArray(v) ? v : []).map(str).map((x) => x.trim()).filter(Boolean)
-  const missed = list(verdict.unfound), extra = list(verdict.overflow)
+/** 못 찾은 지점을 원본 이력에 남긴다(조용히 사라지지 않게). 기록 실패는 등록을 막지 않는다. 매장 수 상한은 없다(2026-12-14). */
+export async function recordUnfound(db: IntakeDb, job: IntakeJob, verdict: Verdict): Promise<void> {
+  const missed = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
   try {
     if (missed.length) {
       const trace = (verdict.trace && typeof verdict.trace === 'object' ? verdict.trace : {}) as Record<string, unknown>
@@ -273,7 +272,6 @@ export async function recordOverflow(db: IntakeDb, job: IntakeJob, verdict: Verd
       const kinds = (Array.isArray(verdict.unfound_kinds) ? verdict.unfound_kinds : []).map((x) => str(x).slice(0, 32)).slice(0, 10)
       await archiveSource(db, job, { stage: 'location', outcome: 'stores_not_found', reason: `${missed.length}곳 위치 못 찾음`, skipped: missed.slice(0, 10), kinds, codes })
     }
-    if (extra.length) await archiveSource(db, job, { stage: 'location', outcome: 'stores_over_limit', reason: `${extra.length}곳 판정 안 함(상한 5곳)`, skipped: extra.slice(0, 10) })
   } catch { /* 기록 실패는 등록을 막지 않는다(입구와 같음) */ }
 }
 
@@ -447,7 +445,7 @@ async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: Inta
   if (history.some((e) => e.outcome === 'branches_scanned' && e.text_sha256 === digest)) return null
   const read = await engine.readAddressOnly(job)
   if (read.reason === 'precheck_unavailable' || read.reason === 'precheck_not_configured') return null
-  const locs = (Array.isArray(read.locations) ? read.locations : []).map(str).map((x) => x.trim()).filter(Boolean).slice(0, 5)
+  const locs = (Array.isArray(read.locations) ? read.locations : []).map(str).map((x) => x.trim()).filter(Boolean)
   const fresh = locs.length > 1 ? locs.filter((l) => !known.some((r) => sameLocation(l, r.location))) : []
   let first: number | null = null
   if (fresh.length) {
@@ -458,7 +456,7 @@ async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: Inta
     }
     const listed = (Array.isArray(got.verdict.stores) && got.verdict.stores.length ? got.verdict.stores : [got.verdict.location || got.job.location]).map(str).map((x) => x.trim()).filter(Boolean)
     const stores = listed.filter((x) => !known.some((r) => sameLocation(x, r.location)))
-    await recordOverflow(db, got.job, got.verdict)
+    await recordUnfound(db, got.job, got.verdict)
     if (stores.length) {
       const probe = await engine.classify(got.job)
       if (!probe) return null  // 직업분류 AI를 지금 못 부름 → 점검 기록 없이 다음에 다시
@@ -559,7 +557,13 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
     await note(decided.job, { outcome: 'ingest_rejected', reason: decided.reason.slice(0, 300) })  // 회사 이름 없음 등 보관하지 않는 수집 금지 — 원본 이력에만
     return { status: 'refused', reason: decided.reason }
   }
-  await recordOverflow(db, decided.jobs[0]!, decided.verdict)
+  await recordUnfound(db, decided.jobs[0]!, decided.verdict)
+  // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 지점마다 자기 보류 줄 — 다시 확인(retryHeld)이 그 지점 하나만 다시 판정한다. 찾은 지점 등록은 막지 않는다.
+  for (const d of decided.deferred) {
+    const branch = { ...decided.jobs[0]!, location: d.address, work_locations: [{ raw_address: d.address }], branch_location: d.address }
+    await holdJob(db, branch, d.reason, 'held')
+    await note(branch, { outcome: 'held', reason: d.reason })
+  }
   try {
     const done: IntakeJob[] = []
     const saved = await saveBranches(decided.jobs, async (branch) => {
@@ -594,7 +598,7 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
     }
     const fresh = saved.saved.filter((id) => !existing.includes(id))
     if (!fresh.length && !saved.failed.length) return { status: 'existing', job_id: existing[0]! }
-    return { status: 'registered', job_ids: fresh, held_branches: saved.failed.length, ...(opt.afterSave ? { published, unpublished, jobs } : {}), ...(existing.length ? { existing } : {}) }
+    return { status: 'registered', job_ids: fresh, held_branches: saved.failed.length + decided.deferred.length, ...(opt.afterSave ? { published, unpublished, jobs } : {}), ...(existing.length ? { existing } : {}) }
   } catch (e) {
     if (e instanceof StoreError) throw e
     const text = message(e), code = DB_RULE.exec(text)?.[0]
