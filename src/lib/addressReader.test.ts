@@ -186,6 +186,7 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   const six = ['1', '2', '3', '4', '5', '6'].map((n) => `- ${n}0 Trần Phú – P. Kinh Bắc`).join('\n')
   const over = rw(`Cửa hàng B tuyển\n📍 6 cửa hàng:\n${six}`, [], [])
   if (over.addresses.length !== 6 || !over.addresses[5]!.startsWith('60 Trần Phú') || 'overflow' in over) throw new Error('six ' + JSON.stringify(over))
+  eq(over.addresses.join(' | '), ['1', '2', '3', '4', '5', '6'].map((n) => `${n}0 Trần Phú, P. Kinh Bắc`).join(' | '), 'six stores, none dropped')
   // 나열 표지가 없는 평범한 주소는 쪼개지 않는다(여러 칸 주소·동 이름 나열)
   eq2(rw('Địa chỉ: Phường A, Phường B và Phường C, Hà Nội', [], []).addresses, ['Phường A, Phường B và Phường C, Hà Nội'], 'admin names are one address')
   console.log('addressReader: 근무지 목록(사이트 칸·글 머리·본문 통합, 실제 Muaban 사례표)·본사 제외·매장 수 상한 없음 통과')
