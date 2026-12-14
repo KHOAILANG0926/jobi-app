@@ -169,7 +169,8 @@ console.log('companyPlaceSearch: 회사 이름 오타 허용 통과')
 {
   const address = 'KCN Quế Võ 2, Bắc Ninh'
   const find = (area: string, target = address) => pickCompanyPlace('JMT', target,
-    [{ id: 'factory', name: 'Công ty TNHH JMT VN', address: area }], { googleSingle: true }).hit
+    [{ id: 'factory', name: 'Công ty TNHH JMT VN', address: area }], { googleSingle: true, intake: true }).hit
+  assert(!pickCompanyPlace('JMT', address, [{ id: 'factory', name: 'Công ty TNHH JMT VN', address }], { googleSingle: true }).hit, 'saved job keeps previous matching rules')
   assert(find(address)?.id === 'factory', 'short exact core with matching industrial park')
   assert(!find('KCN Quế Võ 1, Bắc Ninh'), 'same initials in another park')
   assert(!find(address, 'Bắc Ninh'), 'initials and province alone are ambiguous')

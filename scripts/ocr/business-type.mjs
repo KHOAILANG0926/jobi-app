@@ -37,8 +37,9 @@ const LINE_KINDS = Object.fromEntries(kindRows.map((r) => [r.line_key, { section
 
 /** 위치 확인이 저장한 Google 결과(research_artifacts map-r1-query, auto-location-runtime과 같은 열쇠)만 읽는다. Google을 새로 부르지 않는다. */
 async function googlePlaceFor(job) {
-  const st = (await client.query('select snapshot from public.map_r1_location_jobs where job_id = $1', [job.id])).rows[0]?.snapshot ?? {}
-  const resolverJob = { id: job.id, company: String(st.company ?? job.company ?? ''), location: String(st.location ?? job.location ?? ''),
+  const row = (await client.query("select snapshot, provider_result->'intake' as intake from public.map_r1_location_jobs where job_id = $1", [job.id])).rows[0]
+  const st = row?.snapshot ?? {}
+  const resolverJob = { id: job.id, intake: row?.intake === true, company: String(st.company ?? job.company ?? ''), location: String(st.location ?? job.location ?? ''),
     targets: (Array.isArray(st.targets) ? st.targets : []).map((t) => ({ address: String(t?.address ?? ''), workLocationId: null })) }
   const cached = async (key) => {
     const name = createHash('sha256').update(key).digest('hex')

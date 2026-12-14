@@ -141,7 +141,7 @@ jobs:
           # ⑥ 병합 15분 뒤 멈춤 원인 공고 위치 다시 찾기(고친 코드로). 성공하면 DB가 자동 재개.
           q "select source, array_to_string(sample_job_ids, ' ') from public.crawl_source_state where paused and fix_merged_at < now() - interval '15 minutes' and (retried_at is null or retried_at < fix_merged_at)" | while IFS=$'\t' read -r src ids; do {
             [ -z "$src" ] && continue
-            for id in $ids; do q "select public.map_r1_request_location($id)"; done
+            for id in $ids; do q "select public.map_r1_request_location($id, true)"; done
             q "update public.crawl_source_state set retried_at = now() where source = '$src'"
           } </dev/null; done
 
