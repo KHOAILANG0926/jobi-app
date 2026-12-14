@@ -65,8 +65,10 @@ assert(screenAudit(job, [before, { ...before, device: 'mobile' }]).filter((f) =>
   // 못 읽음 = 미검증(통과 아님)
   assert(placement(undefined).length === 0, '수집 안 한 호출 → 대조 생략')
   assert(placement({ '①': '', '②': '', '③': '', '④': '' })[0].key === 'areas', '전부 비어 있음 → 미검증')
-  // 연락처 번호가 ④에 없으면 빠짐 의심(불명확)
-  assert(placement({ ...okAreas, '④': 'Mô tả công việc Nhân viên' }).some((f) => f.key === 'placement' && !f.sure && f.detail.includes('빠짐')), '연락처 번호 빠짐 → 불명확')
+  // 전화번호는 상세 칸에서 일부러 지운다(대표 2026-12-08 「전화번호 화면 비노출」, #1460) — 원문 번호가 ④에 없어도 '빠짐 의심' 경고를 내지 않는다
+  const hidden = placement({ ...okAreas, '④': 'Mô tả công việc Nhân viên Liên hệ:' })
+  assert(hidden.length === 0, '전화번호를 지운 ④ → 배치 경고 없음(빠짐 의심 없음)')
+  assert(placement({ ...okAreas, '④': 'Mô tả công việc Nhân viên' }).every((f) => !f.detail.includes('빠짐')), '번호가 ④에 없어도 빠짐 의심 아님')
   // 운영 대조(2026-11-12)에서 나온 오탐: "22 trở lên"·"HSK3 trở lên"의 tr(trở)을 급여 단위로 읽어 ②의 모집 조건 줄을 오류로 잡았다 — 급여가 아닌 줄은 어느 영역에 있어도 배치 오류가 아니다
   const req = 'Tốt nghiệp THCS trở lên (9/12), tuổi từ 22 trở lên\nBiết tiếng Trung HSK2 – HSK3 trở lên, lương THỎA THUẬN'
   const jr = { id: 3, title: 't', company: 'c', source_text: req }

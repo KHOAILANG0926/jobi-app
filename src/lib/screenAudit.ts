@@ -224,9 +224,12 @@ const AREA_TITLE: Record<'①' | '②' | '③' | '④', string> = { '①': 'Đi�
 /**
  * 원문 줄의 종류를 글자 모양으로 읽어(연락처·모집 조건·급여·근무시간), 그 줄이 나와선 안 되는 영역에 나오면 확정 오류.
  * 허용 영역은 10-30 확정 구성: 연락처 → ④ / 모집 조건 → ② 또는 ④(원문 보존) / 급여·근무시간 → ① 또는 ④.
- * 영역을 못 읽으면 통과가 아니라 '미검증'(불명확)으로 남긴다. 연락처 번호가 ④에 하나도 없으면 빠짐 의심(불명확).
+ * 영역을 못 읽으면 통과가 아니라 '미검증'(불명확)으로 남긴다.
+ * 예전 '원문 연락처 번호가 ④에 없음(빠짐 의심)'은 지웠다 — 대표 2026-12-08 「전화번호 화면 비노출」(#1460)로 상세 칸의 번호는 일부러 지우므로
+ *   전화가 있는 모든 공고에서 틀린 경고가 났다(그 판정은 전화번호만 봤고 Zalo·이메일은 보지 않았다). 번호가 보이면 막는 것은 감사의 phone_visible이다.
+ *   그 판정만 쓰던 _source 인자는 호출자를 바꾸지 않으려고 자리만 남긴다.
  */
-export function areaFindings(job: ScreenJob, source: string, view: ScreenView): ScreenFinding[] {
+export function areaFindings(job: ScreenJob, _source: string, view: ScreenView): ScreenFinding[] {
   const out: ScreenFinding[] = []
   const d = view.device
   const areas = view.areas
@@ -236,7 +239,6 @@ export function areaFindings(job: ScreenJob, source: string, view: ScreenView): 
   const missing = keys.filter((k) => !(areas[k] ?? '').trim()).filter((k) => k === '④')
   if (missing.length) out.push({ key: 'areas', sure: false, device: d, detail: '④ Mô tả công việc 영역을 읽지 못함 — 배치 미검증' })
   const text = Object.fromEntries(keys.map((k) => [k, fold(canonMoney(areas[k] ?? ''))])) as Record<string, string>
-  const phones = new Set<string>(); for (const m of source.matchAll(/(?:\+?84|0)[\d\s.\-]{8,14}\d/g)) { const n = phoneDigits(m[0]); if (n.length >= 9 && n.length <= 11) phones.add(n) }
   for (const raw of sourceLines(job.source_text)) {
     if (promoLike(raw)) continue
     const f = fold(canonMoney(raw)).trim()
@@ -256,10 +258,6 @@ export function areaFindings(job: ScreenJob, source: string, view: ScreenView): 
     const bad = where.filter((k) => !allowed.includes(k))
     // 허용 영역에도 나오면(승인된 표시 변환·반복) 오류로 보지 않는다 — 허용 영역에 전혀 없고 금지 영역에만 있을 때
     if (bad.length && !where.some((k) => allowed.includes(k))) out.push({ key: 'placement', sure: true, device: d, detail: `원문 줄 "${raw.slice(0, 50)}"이 ${bad.map((k) => k + AREA_TITLE[k as keyof typeof AREA_TITLE]).join(', ')}에 있음 — 허용 영역 ${allowed.join('·')}` })
-  }
-  if (phones.size && (areas['④'] ?? '').trim()) {
-    const four = String(areas['④']).replace(/\D/g, '')
-    if (![...phones].some((n) => four.includes(n.replace(/^0/, '')))) out.push({ key: 'placement', sure: false, device: d, detail: '원문 연락처 번호가 ④ 영역에 없음(빠짐 의심)' })
   }
   return out
 }
