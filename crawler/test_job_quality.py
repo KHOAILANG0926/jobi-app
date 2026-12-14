@@ -667,7 +667,8 @@ def test_compute_job_updates() -> None:
     assert_equal(compute_job_updates(existing, {**existing, "description": existing["description"] + " thêm chi tiết"}), {"description": existing["description"] + " thêm chi tiết"}, "longer description is taken")
     assert_equal(compute_job_updates(existing, {**existing, "application_deadline": "Hết hạn sớm"}), {}, "non-date deadline never overwrites")
 
-    # Multiple tracked fields changed at once.
+    # Multiple tracked fields changed at once — 급여는 값이 다르다는 것만으로 바꾸지 않는다(빈 칸만 채움, Lee 2026-12-09 — 받는 곳 supplementUpdates와 같음).
+    # (예전 기대값 {"salary": …, "location": …}은 다른 급여로 덮던 결함을 담고 있었다.) 위치 글자는 다시 수집의 위치 판정이 쓸지 정한다.
     multi_changed = {
         **existing,
         "salary": "10 - 20 triệu",
@@ -675,9 +676,18 @@ def test_compute_job_updates() -> None:
     }
     assert_equal(
         compute_job_updates(existing, multi_changed),
-        {"salary": "10 - 20 triệu", "location": "Bình Dương"},
-        "multiple changed fields all included",
+        {"location": "Bình Dương"},
+        "changed salary is not replaced; changed location goes to the location decision",
     )
+    assert_equal(compute_job_updates({**existing, "salary": None, "hours": ""}, {**existing, "salary": "10 - 20 triệu", "hours": "8h-17h"}),
+                 {"salary": "10 - 20 triệu", "hours": "8h-17h"}, "blank fields are filled")
+    assert_equal(compute_job_updates(existing, {**existing, "application_deadline": "2026-08-30"}), {}, "earlier deadline never replaces a later one")
+    assert_equal(compute_job_updates({**existing, "application_deadline": None}, {**existing, "application_deadline": "2026-08-30"}),
+                 {"application_deadline": "2026-08-30"}, "deadline fills a blank deadline")
+    assert_equal(compute_job_updates(existing, {**existing, "hours": "8h-17h", "work_days": "T2-T7"}), {},
+                 "fields not read from the DB row are unknown — never treated as blank")
+    assert_equal(compute_job_updates({**existing, "recruitment_regions": []}, {**existing, "recruitment_regions": ["Bắc Ninh"]}),
+                 {"recruitment_regions": ["Bắc Ninh"]}, "empty list is blank")
 
     # A re-scrape that yields None for a field (e.g. deadline missing this
     # time) must never be treated as "cleared it out" — None is ignored, the
@@ -1296,6 +1306,18 @@ def test_email_counts_as_public_contact_but_not_as_phone_zalo_test_criterion() -
     assert has_application_path("", "", "", source_page_valid=False, has_apply_affordance=False, contact_text=text)
     assert not has_application_path("", "", "", source_page_valid=False, has_apply_affordance=False, contact_text="liên hệ trực tiếp")
 
+def test_log_lines_mask_phone_and_email() -> None:
+    """공개 저장소 실행 기록: 제목·오류 줄의 전화번호(10자리 휴대폰·11자리 유선)·이메일은 가린다(C-12). 번호 읽기는 extract_phones와 같은 정규식."""
+    import job_quality as jq
+    from source_fields import JobErrors, RuleRejections
+    assert jq.mask_contacts("Tuyển NV LH 0912.345.678 / 023.636.56136 hr@cty.vn") == "Tuyển NV LH [số] / [số] [email]"
+    assert jq.mask_contacts(None) == "" and jq.mask_contacts("Tuyển 20 người") == "Tuyển 20 người"
+    errs, rej = JobErrors(), RuleRejections()
+    errs.add("Tuyển gấp 0912345678", ValueError("x 0987654321"), key="id:1")
+    rej.add("no_contact", "Tuyển gấp 0912345678")
+    assert "0912345678" not in str(errs.failed) and "0987654321" not in str(errs.failed) and "0912345678" not in str(rej.samples)
+
+
 def test_province_centers_are_search_bias_only() -> None:
     """#1380 묶음 4: 성 중심 좌표는 지오코딩 검색 치우침·범위에만 쓰고 핀으로 쓰지 않는다(지도 위치 절대 원칙). 성 목록과 좌표 표는 같은 성만 가진다."""
     import pathlib
@@ -1357,6 +1379,7 @@ def main() -> int:
         test_deadline_day_is_open_like_the_screen_and_db,
         test_contact_needs_enough_digits_like_the_db_gate,
         test_email_counts_as_public_contact_but_not_as_phone_zalo_test_criterion,
+        test_log_lines_mask_phone_and_email,
     ]
     for test in tests:
         test()

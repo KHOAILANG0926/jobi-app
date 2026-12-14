@@ -44,7 +44,7 @@ def _items_of(payload) -> list | None:
 def _archive_items_of(payload) -> list | None:
     """원본 보관(--archive-only)이 받는 수집 결과 세 가지를 같은 목록 모양으로 — 수집기마다 따로 보관하는 코드를 두지 않는다.
       ① sites_extract 결과({items}·공고 1건) ② vieclam24h 상세 결과([{url, detail}], crawl.yml) — 정기 저장과 같은 build_job_record로 원문 칸을 만든다
-      (처리 실패면 받은 상세 그대로) ③ Facebook 미리 보기({jobs}, crawl-facebook-one) — 저장 경로와 같은 to_db_payload(원문 주소 포함)."""
+      (처리 실패면 받은 상세 그대로) ③ Facebook 미리 보기({jobs}, crawl-facebook-one) — 받는 곳에 넘길 때와 같은 intake_payload(원문 주소·수집원 이름 포함)."""
     if isinstance(payload, list) and payload and all(isinstance(i, dict) and "url" in i and "detail" in i for i in payload):
         import crawl_topcv
         out = []
@@ -59,7 +59,7 @@ def _archive_items_of(payload) -> list | None:
         return out
     if isinstance(payload, dict) and isinstance(payload.get("jobs"), list) and "items" not in payload:
         import crawl_facebook
-        return [{"route": "facebook_dryrun", "reason": "", "job": crawl_facebook.to_db_payload(j)} for j in payload["jobs"] if isinstance(j, dict)]
+        return [{"route": "facebook_dryrun", "reason": "", "job": crawl_facebook.intake_payload(j)} for j in payload["jobs"] if isinstance(j, dict)]
     return _items_of(payload)
 
 

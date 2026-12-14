@@ -95,6 +95,16 @@ export function createIntakeHandler(injected) {
     if (!collector) return res.status(401).json({ error: 'unauthorized' })
     let body = req.body
     if (typeof body === 'string') { try { body = JSON.parse(body) } catch { body = null } }
+    // 보류함 다시 확인만(글 없이): 수집기가 수집 실행 끝에 불러, 새 글이 없을 때도 보류 줄이 차례를 받게 한다. 같은 열쇠·같은 처리(retry) 한 번, 답에는 상태만.
+    if (body?.retry_held === true && body.job == null) {
+      try {
+        const retried = deps.retry ? (await deps.retry())?.status ?? null : null
+        return res.status(200).json({ retried, received_at, done_at: new Date().toISOString() })
+      } catch (e) {
+        console.error('api/intake: hold retry failed', String(e?.code ?? e?.name ?? 'error').slice(0, 40))
+        return res.status(503).json({ error: 'intake_unavailable', received_at })
+      }
+    }
     const job = cleanJob(body?.job)
     if (!job) return res.status(400).json({ error: 'invalid_request' })
     const read_at = isoTime(body?.read_at)
@@ -104,7 +114,7 @@ export function createIntakeHandler(injected) {
         if (model === null) return res.status(400).json({ error: 'invalid_request' })
         return res.status(200).json({ ...(await deps.dryRun(job, model)), received_at, done_at: new Date().toISOString() })
       }
-      // 전환하지 않은 수집원의 글은 저장하지 않는다(옛 입구가 처리 중 — 두 곳이 같은 글을 처리하지 않게). 저장 없는 시험 실행은 위에서 끝났다.
+      // 받는 곳이 받지 않는 수집원(한국 일자리 — 한국 모듈 분리)의 글은 저장하지 않는다. 베트남 수집원은 모두 받는 곳이 처리한다(#1503 8단계). 저장 없는 시험 실행은 위에서 끝났다.
       if (!(await deps.accepts?.(job.source))) return res.status(409).json({ error: 'source_not_switched', received_at })
       const result = await deps.receive(job, { ...(read_at ? { read_at } : {}), received_at, collector })
       const done_at = new Date().toISOString()  // 받은 글의 처리 끝 — 아래 보류함 다시 확인은 이 글의 시간에 들지 않는다

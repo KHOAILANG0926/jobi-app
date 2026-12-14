@@ -17,7 +17,7 @@ from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 
 from job_criteria import has_contact
-from job_quality import canonical_job_key
+from job_quality import canonical_job_key, mask_contacts
 from pin_guard import location_identity, same_location
 from source_fields import rule_code
 
@@ -82,7 +82,9 @@ NO_CONTACT_REASON = "no_contact"  # marketplace_parse.HOLD_NO_CONTACT와 같은 
 # (Lee 2026-12-05). crawl_topcv는 같은 함수를 그대로 불러 쓴다(동작 같음). 조회는 실행 안에서 수집원마다 한 번만(_LOOKUP 캐시) — 공고마다 DB를 다시 묻지 않는다.
 
 SITE_ORIGINS = {"vieclam24h": "https://vieclam24h.vn/", "vietnamworks": "https://www.vietnamworks.com/"}
-_LOOKUP_COLUMNS = "id,title,company,salary,application_deadline,description,location,source_url,active,origin,admin_hidden,occupation_code"
+# 다시 수집 보완(job_quality.compute_job_updates)이 비교하는 칸(UPDATE_TRACKED_FIELDS)은 모두 읽는다 — 안 읽은 칸을 빈 칸으로 보지 않게(받는 곳 LOOKUP_COLUMNS와 같은 칸).
+_LOOKUP_COLUMNS = ("id,title,company,salary,application_deadline,description,location,source_url,active,origin,admin_hidden,occupation_code,"
+                   "preference,education,work_period,num_hires,hours,work_days,recruitment_regions")
 _LOOKUP: dict[tuple, tuple[dict, dict]] = {}  # 속성을 붙일 수 없는 연결용 예비 저장(보통은 연결 객체에 붙인다)
 
 
@@ -326,7 +328,7 @@ def _undelivered_name(job: dict, read_at: str | None) -> str:
 
 def hold_job(client, job: dict, reason: str, status: str = "held", record: dict | None = None, read_at: str | None = None,
              *, undelivered: bool = False) -> None:
-    """확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄). held=다음 수집 때 바로, unfound=7일 뒤 다시 확인,
+    """확인 못 한 공고(판단 보류·받는 곳에 닿지 못한 글)를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄). held=다음 수집 때 바로, unfound=7일 뒤 다시 확인,
     review=하루 뒤 지금의 판정 코드로 다시 판정(판단 보류).
     이미 보류함에 있는 공고는 상태·횟수를 덮어쓰지 않는다(재수집이 재확인 일정을 되돌리지 않게). 저장 실패는 수집을 멈추지 않는다.
     undelivered=True(받는 곳에 닿지 못한 글): 기존 줄과 겹치지 않는 자기 줄(_undelivered_name)에 넣고, 그 줄에 이 원문이 실제로 있는지 다시 읽어
@@ -354,7 +356,7 @@ def hold_job(client, job: dict, reason: str, status: str = "held", record: dict 
             got = client.table("research_artifacts").select("payload").eq("kind", HOLD_KIND).eq("name", name).limit(1).execute().data or []
             if not got or _text_hash(got[0].get("payload") or {}) != _text_hash(payload):
                 raise HoldStoreError("hold_store_failed: 보류함에 이 원문이 확인되지 않음")
-        print(f"  ⏸️  보류함 보관(비공개): {status} · {reason or '-'} — {str(job.get('title') or '')[:60]}")
+        print(f"  ⏸️  보류함 보관(비공개): {status} · {reason or '-'} — {mask_contacts(job.get('title'))[:60]}")  # 제목의 번호·이메일은 가림(공개 저장소 실행 기록)
     except HoldStoreError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -587,8 +589,8 @@ def retry_held(client, limit: int = HOLD_RETRY_PER_RUN, only: str = "") -> dict:
 
 
 def retry_held_once(client) -> dict | None:
-    """보류 공고 다시 확인을 수집 실행마다 한 번만(이미 했거나 선택 저장·검증 저장이 막았으면 건너뜀).
-    수집 입구(Facebook·TopCV 저장)가 새 공고가 없어도 부르고, 새 공고 등록(ingest_job)도 같은 함수로 부른다(Codex #619)."""
+    """보류 공고 다시 확인을 수집 실행마다 한 번만(이미 했거나 선택 저장·보류함 다시 확인 실행이 막았으면 건너뜀).
+    수집 입구(Facebook·TopCV 저장)가 새 공고가 없어도 부른다(Codex #619). 새 공고 등록은 받는 곳(api/intake) 한 곳이라 여기서 부르지 않는다(#1503 8단계에서 옛 등록 경로 삭제)."""
     global _HOLDS_RETRIED
     if _HOLDS_RETRIED:
         return None

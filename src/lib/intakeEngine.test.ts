@@ -151,4 +151,18 @@ for (const [over, reason] of [
   eq(n, 1, '한도 초과는 다시 부르지 않음')
 }
 
+
+// 포스터는 같은 사진을 실행 하나에서 한 번만 읽는다 — 회사 이름(빈 글)·위치(no_company_text)·다시 판독·기존 공고 보완 사본(locate)이 같은 사진을 다시 읽지 않게
+{
+  const calls: Calls = []
+  const e = new IntakeEngine(deps({ readCompany: (t) => { calls.push('company'); return Promise.resolve({ name: t.includes('CÔNG TY') ? 'CÔNG TY XYZ' : '' }) },
+    readPoster: () => { calls.push('poster'); return Promise.resolve('CÔNG TY XYZ') },
+    precheck: () => { calls.push('precheck'); return Promise.resolve({ findable: false, reason: 'not_found' }) } }, calls))
+  const job = fb({ source_text: 'Tuyển gấp', images: ['https://x.fbcdn.net/p.jpg'] })
+  await e.decide(job)
+  await e.locate(job)
+  await e.locate(job)
+  eq(calls.filter((c) => c === 'poster').length, 1, '같은 사진은 한 번만 읽음')
+}
+
 console.log('intakeEngine: 판정 흐름 시험 통과')

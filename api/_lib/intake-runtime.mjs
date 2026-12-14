@@ -85,9 +85,11 @@ export async function storeFacebookImages(db, job, { download = downloadImage, b
 }
 
 // ── DB 통로(api/_lib/intake-store.ts IntakeDb) ───────────────────────────────────────────────────────
-// 기존 공고 조회 칸 — 크롤러 입구 _LOOKUP_COLUMNS와 같다. 글 한 건마다 조회하므로 수집원 전체 목록은 같은 공고 판정 칸만 읽고(본문 제외), 찾은 한 줄만 전체 칸을 읽는다.
+// 기존 공고 조회 칸. 글 한 건마다 조회하므로 수집원 전체 목록은 같은 공고 판정 칸만 읽고(본문 제외), 찾은 한 줄만 보완 판정 칸을 읽는다 —
+// 보완 비교 칸(intake-store.ts TRACKED = crawler/job_quality.UPDATE_TRACKED_FIELDS)은 모두 읽어야 한다(안 읽은 칸을 빈 칸으로 보지 않게). 원문(source_text)은 상세요강 보완 판정에.
 const MATCH_COLUMNS = 'id,title,company,location,source_url'
-const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,active,origin,admin_hidden,occupation_code`
+export const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,preference,education,work_period,num_hires,hours,work_days,recruitment_regions,source_text,active,origin,admin_hidden,occupation_code`
+const PAGE_ROWS = 1000   // 한 번에 받는 줄 수 상한(PostgREST 기본) — 이보다 많으면 나눠 읽는다
 const fail = (error, what) => { if (error) throw Object.assign(new Error(`${what}: ${error.message ?? ''}`.slice(0, 500)), { code: error.code, details: error.details }) }
 
 export function intakeDb(db) {
@@ -103,13 +105,14 @@ export function intakeDb(db) {
       const { error } = await artifacts().upsert({ kind, name, payload, meta }, { onConflict: 'kind,name', ignoreDuplicates: true })
       fail(error, 'artifact_insert')
     },
-    async artifactSetMeta(kind, name, meta) {
-      const { error } = await artifacts().update({ meta }).eq('kind', kind).eq('name', name)
+    async artifactSetMeta(kind, name, meta, payload) {
+      const { error } = await artifacts().update(payload ? { meta, payload } : { meta }).eq('kind', kind).eq('name', name)
       fail(error, 'artifact_update')
     },
-    async artifactsDue(kind, statuses, before, limit) {
-      const { data, error } = await artifacts().select('name,payload,meta').eq('kind', kind).in('meta->>status', statuses).lt('meta->>next_at', before)
-        .order('meta->>next_at').limit(limit)
+    async artifactsDue(kind, statuses, before, limit, { reason, offset = 0 } = {}) {
+      let q = artifacts().select('name,payload,meta').eq('kind', kind).in('meta->>status', statuses).lt('meta->>next_at', before)
+      if (reason != null) q = q.eq('meta->>reason', reason)
+      const { data, error } = await q.order('meta->>next_at').range(offset, offset + limit - 1)
       fail(error, 'artifacts_due')
       return (data ?? []).map((r) => ({ name: r.name, payload: r.payload ?? {}, meta: r.meta ?? {} }))
     },
@@ -130,14 +133,20 @@ export function intakeDb(db) {
       fail(error, 'job_judgment_write')
     },
     async existingRows(source, origin) {
-      const tagged = await db.from('local_jobs').select(MATCH_COLUMNS).like('description', `%[source:${source}]%`)
-      fail(tagged.error, 'existing_rows')
-      const rows = [...(tagged.data ?? [])]
+      // 줄 번호 순서로 끝까지 나눠 읽는다 — 한 번에 받는 상한(1000줄)에서 잘리면 뒤쪽 공고를 '없음(새 공고)'으로 잘못 본다
+      const all = async (column, pattern) => {
+        const out = []
+        for (let from = 0; ; from += PAGE_ROWS) {
+          const { data, error } = await db.from('local_jobs').select(MATCH_COLUMNS).like(column, pattern).order('id').range(from, from + PAGE_ROWS - 1)
+          fail(error, 'existing_rows')
+          out.push(...(data ?? []))
+          if ((data ?? []).length < PAGE_ROWS) return out
+        }
+      }
+      const rows = await all('description', `%[source:${source}]%`)
       if (origin) {
-        const bySite = await db.from('local_jobs').select(MATCH_COLUMNS).like('source_url', `${origin}%`)
-        fail(bySite.error, 'existing_rows')
         const seen = new Set(rows.map((r) => r.id))
-        rows.push(...(bySite.data ?? []).filter((r) => !seen.has(r.id)))
+        rows.push(...(await all('source_url', `${origin}%`)).filter((r) => !seen.has(r.id)))
       }
       return rows
     },
@@ -278,14 +287,25 @@ export async function retryOne(db, { precheck, readAddress, baseUrl = '', reader
   return retryHeld(intakeDb(db), engine, { ...(accepts ? { accepts } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
 }
 
-/** 저장 전 준비(사진 복사·칸 완성)와 저장 뒤 공개 시도 — 받은 글과 보류함 다시 확인이 같이 쓴다. */
+/** 저장 전 준비(사진 복사·칸 완성)와 저장 뒤 공개 시도 — 받은 글과 보류함 다시 확인이 같이 쓴다.
+ *  요청 하나 안에서 같은 사진 목록은 한 번만 복사한다(같은 글의 지점 공고는 사진이 같다 — 지점마다 다시 받아 올리지 않음). */
 function saveHooks(db, { baseUrl, download, finish }) {
+  const copies = new Map()
+  const copyOnce = (branch) => {
+    const key = JSON.stringify(branch.images ?? null)
+    if (!copies.has(key)) {
+      const probe = { images: branch.images }
+      copies.set(key, storeFacebookImages(db, probe, { baseUrl, ...(download ? { download } : {}) }).then((n) => (n ? { images: probe.images, image_url: probe.image_url } : null), () => null))
+    }
+    return copies.get(key)
+  }
   return {
     beforeSave: async (branch) => {
       // 판정 때 읽어 둔 첫 포스터 글자는 다시 읽지 않는다(사진을 우리 저장소로 옮겨도 순서는 그대로)
       const first = typeof branch._poster_text === 'string' && typeof branch.images?.[0] === 'string' && branch.images[0].startsWith('https://') ? branch._poster_text : null
       // 사진 복사 실패는 등록을 막지 않는다(크롤러 입구와 같음)
-      try { await storeFacebookImages(db, branch, { baseUrl, ...(download ? { download } : {}) }) } catch { /* 원래 값 그대로 */ }
+      const copied = await copyOnce(branch)
+      if (copied) { branch.images = [...copied.images]; branch.image_url = copied.image_url }
       if (!finish) return
       const imageUrls = posterUrls(branch.images, baseUrl)
       const parts = first == null ? finish : { ...finish, readImage: (url) => (url === imageUrls[0] ? first : finish.readImage(url)) }

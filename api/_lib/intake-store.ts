@@ -4,6 +4,8 @@
 // 파이썬과 결과가 같은지는 api/_intake-store.test.ts의 대조값(파이썬 함수 출력)으로 확인한다. DB는 좁은 통로(IntakeDb)로만 부른다.
 import criteria from '../../policy/job-criteria.json' with { type: 'json' }
 import { LOCATION_UNFOUND_REASONS, saveBranches, type IntakeEngine, type IntakeJob, type Verdict } from '../../src/lib/intakeEngine.ts'
+import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
+import { keepSourceTag, stripSourceTags } from '../../src/lib/sourceTag.ts'
 
 export const HOLD_KIND = 'location-hold'
 export const SOURCE_KIND = 'crawl-source'
@@ -21,15 +23,16 @@ export type IntakeDb = {
   artifactGet(kind: string, name: string): Promise<ArtifactRow | null>
   /** 같은 (kind, name) 줄이 있으면 아무것도 하지 않는다(덮어쓰지 않음). */
   artifactInsertIfAbsent(kind: string, name: string, payload: Record<string, unknown>, meta: Record<string, unknown>): Promise<void>
-  artifactSetMeta(kind: string, name: string, meta: Record<string, unknown>): Promise<void>
-  /** 다시 볼 때가 된 줄(meta.status가 statuses 중 하나, meta.next_at < before)을 오래된 것부터. */
-  artifactsDue(kind: string, statuses: string[], before: string, limit: number): Promise<(ArtifactRow & { name: string })[]>
+  /** meta를 바꾼다. payload를 주면 그 값으로 원문 칸도 바꾼다(부르는 쪽이 기존 칸을 지우지 않고 빈 칸만 채운 묶음을 준다). */
+  artifactSetMeta(kind: string, name: string, meta: Record<string, unknown>, payload?: Record<string, unknown>): Promise<void>
+  /** 다시 볼 때가 된 줄(meta.status가 statuses 중 하나, meta.next_at < before)을 오래된 것부터. reason을 주면 meta.reason도 같은 줄만, offset = 앞에서 건너뛸 줄 수. */
+  artifactsDue(kind: string, statuses: string[], before: string, limit: number, opt?: { reason?: string; offset?: number }): Promise<(ArtifactRow & { name: string })[]>
   /** meta.next_at이 아직 nextAt 그대로인 줄만 meta를 바꾼다 — 바꿨으면 true(같은 줄을 두 요청이 함께 다시 확인하지 않게). */
   artifactClaim(kind: string, name: string, nextAt: string, meta: Record<string, unknown>): Promise<boolean>
   /** 등록 입구 public.ingest_job — 공고 번호를 돌려준다. */
   ingest(payload: Record<string, unknown>): Promise<number>
   /** 수집원 하나의 기존 공고 줄("[source:<site>]" 표시 + 그 사이트 주소로 시작하는 줄) — 같은 공고 판정에 쓰는 칸만(id·title·company·location·source_url).
-   *  글 한 건마다 부르므로 본문(description)은 싣지 않는다(크롤러 입구는 실행 한 번에 한 번만 읽었다). */
+   *  글 한 건마다 부르므로 본문(description)은 싣지 않는다(크롤러 입구는 실행 한 번에 한 번만 읽었다). 한 번에 받는 줄 수 상한(1000)에 잘리지 않게 끝까지 나눠 읽는다. 실패는 예외로. */
   existingRows(source: string, origin: string | null): Promise<ExistingRow[]>
   /** 찾은 그 공고 한 줄의 보완용 칸(본문·마감·급여·공개 상태·직업코드 포함). 없으면 null. */
   existingRow(id: number): Promise<ExistingRow | null>
@@ -182,11 +185,17 @@ function foldEvent(history: Record<string, unknown>[], entry: Record<string, unk
   return list.length <= SOURCE_HISTORY_LIMIT ? list : [list[0]!, ...list.slice(-(SOURCE_HISTORY_LIMIT - 1))]
 }
 
-/** 원본 1건을 보관하고 처리 이력 한 줄(event)을 더한다. 줄 이름을 돌려준다. 처음 본 원본은 payload에 그대로(덮어쓰지 않음),
- *  다시 받은 원문 글자가 어느 판과도 다르면 versions에 한 번만 더한다. 같은 사건 반복은 이력 한 줄로 접는다. */
+// 원본 줄이 어느 글·어느 수집원의 것인지 알아보는 칸 — 예전에 이 칸 없이 보관된 줄(Facebook 미리보기 등)은 다시 받을 때 빈 칸만 채운다(있는 값은 덮지 않음).
+const IDENTITY_KEYS = ['source', 'source_id', 'source_url', 'branch_location', 'title', 'company']
+const blankValue = (v: unknown) => v == null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length)
+
+/** 원본 1건을 보관하고 처리 이력 한 줄(event)을 더한다. 줄 이름을 돌려준다. 처음 본 원본은 payload에 그대로(덮어쓰지 않음 — 식별 칸이 비어 있으면 그 칸만 채움),
+ *  다시 받은 원문 글자가 어느 판과도 다르면 versions에 한 번만 더한다. 같은 사건 반복은 이력 한 줄로 접는다.
+ *  이력 줄에는 수집원(source)을, 지점 공고의 줄에는 원래 글의 줄 이름(source_name)을 같이 적어 지점·다시 확인 결과를 원래 글과 이어 볼 수 있게 한다. */
 export async function archiveSource(db: IntakeDb, job: IntakeJob, event: Record<string, unknown>): Promise<string> {
   const name = await holdName(job), digest = await textHash(job)
-  const entry: Record<string, unknown> = { at: now(), text_sha256: digest, ...Object.fromEntries(Object.entries(event).filter(([, v]) => v != null && v !== '')) }
+  const link: Record<string, unknown> = { source: str(job.source) || null, ...(str(job.branch_location) ? { source_name: await holdName({ ...job, branch_location: null }) } : {}) }
+  const entry: Record<string, unknown> = { at: now(), text_sha256: digest, ...Object.fromEntries(Object.entries({ ...link, ...event }).filter(([, v]) => v != null && v !== '')) }
   try {
     const row = await db.artifactGet(SOURCE_KIND, name)
     if (row) {
@@ -196,7 +205,9 @@ export async function archiveSource(db: IntakeDb, job: IntakeJob, event: Record<
       meta.versions = vs
       meta.history = foldEvent(Array.isArray(meta.history) ? (meta.history as Record<string, unknown>[]) : [], entry)
       meta.last_at = entry.at
-      await db.artifactSetMeta(SOURCE_KIND, name, meta)
+      const old = row.payload ?? {}
+      const fill = Object.fromEntries(IDENTITY_KEYS.filter((k) => blankValue(old[k]) && !blankValue(job[k])).map((k) => [k, job[k]]))
+      await db.artifactSetMeta(SOURCE_KIND, name, meta, ...(Object.keys(fill).length ? [{ ...old, ...fill }] : []))
     } else {
       await db.artifactInsertIfAbsent(SOURCE_KIND, name, stored(job),
         { first_at: entry.at, last_at: entry.at, text_sha256: digest, versions: [{ sha256: digest, at: entry.at }], history: [entry] })
@@ -288,61 +299,100 @@ function matchExisting(job: IntakeJob, { byUrl, byKey }: ExistingMaps): Existing
   return null
 }
 
+/** 기존 공고 조회 실패 — '없음(새 공고)'으로 보지 않는다. 받는 곳은 '지금 확인 못 함'으로 보류하고(EXISTING_LOOKUP_FAILED) 다시 확인한다. */
+export const EXISTING_LOOKUP_FAILED = 'existing_lookup_failed'
+export class LookupError extends Error {
+  readonly origin: unknown
+  constructor(origin?: unknown) { super(EXISTING_LOOKUP_FAILED); this.origin = origin }
+}
+
 /** 새로 들어온 job이 이미 DB에 있는 같은 공고(같은 원본 글 + 같은 지점)인가. 같은 글이라도 지점이 다르면 다른 공고(null).
- *  조회 실패는 막지 않는다(null) — DB 입구의 같은 공고 판정(원본 글 + 정규화 위치)이 마지막에 그대로 있다. */
+ *  조회 실패는 LookupError — 실패를 '없음'으로 삼켜 같은 공고를 새로 등록하지 않는다. */
 export async function knownJob(db: IntakeDb, job: IntakeJob): Promise<ExistingRow | null> {
   return (await findKnown(db, job))?.row ?? null
 }
 
-/** 같은 공고 줄 + 같은 원본 글에서 나온 줄 전부(새 지점 점검이 기존 지점과 대조한다). */
+/** 같은 공고 줄 + 같은 원본 글에서 나온 줄 전부(새 지점 점검이 기존 지점과 대조한다). 조회 실패는 LookupError. */
 async function findKnown(db: IntakeDb, job: IntakeJob): Promise<{ row: ExistingRow; siblings: ExistingRow[] } | null> {
   const source = str(job.source)
   if (!source) return null
   let rows: ExistingRow[]
   try {
     rows = await db.existingRows(source, sourceOrigin(source, job.source_url))
-  } catch {
-    return null
+  } catch (e) {
+    throw new LookupError(e)
   }
   const row = matchExisting(job, existingMaps(rows))
   if (!row) return null
   const src = canonicalSourceUrl(job.source_url)
   if (src && canonicalSourceUrl(row.source_url) === src && !sameLocation(job.location, row.location)) return null
   const siblings = [...existingMaps(rows).byKey.values()].filter((r) => src && canonicalSourceUrl(r.source_url) === src)
-  // 보완 판정(더 긴 본문·연장된 마감 등)에는 그 줄의 나머지 칸이 필요하다 — 찾은 한 줄만 다시 읽는다. 못 읽으면 조회 실패와 같게(막지 않음).
-  const full = await db.existingRow(row.id).catch(() => null)
-  if (!full) return null
+  // 보완 판정(더 긴 본문·연장된 마감 등)에는 그 줄의 나머지 칸이 필요하다 — 찾은 한 줄만 다시 읽는다. 못 읽으면 조회 실패와 같다.
+  let full: ExistingRow | null
+  try { full = await db.existingRow(row.id) } catch (e) { throw new LookupError(e) }
+  if (!full) throw new LookupError(new Error('existing_row_missing'))  // 방금 목록에 있던 줄이 안 읽힘 — 새 공고로 보지 않는다
   return { row: full, siblings: siblings.length ? siblings : [row] }
 }
 
 // ── 기존 공고 보완(Lee 2026-12-09)  ───────────────────
-const TRACKED = ['salary', 'application_deadline', 'description', 'location', 'source_url', 'preference', 'education', 'work_period', 'num_hires', 'hours', 'work_days', 'recruitment_regions']
+// 비교하는 칸 — crawler/job_quality.UPDATE_TRACKED_FIELDS와 같다. 기존 줄 조회 칸(api/_lib/intake-runtime.mjs LOOKUP_COLUMNS)에 모두 있어야 한다.
+export const TRACKED = ['salary', 'application_deadline', 'description', 'location', 'source_url', 'preference', 'education', 'work_period', 'num_hires', 'hours', 'work_days', 'recruitment_regions']
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
-/** 같은 공고의 새 원문에서 기존 줄에 보완할 칸만: 빈 값·짧아진 설명·날짜 모양이 아닌 마감으로 덮지 않는다(crawler/job_quality.compute_job_updates).
+/** 같은 원문에서 받는 곳이 저장 전에 만드는 것과 같은 상세요강(jobDescriptionBuild, intake-finish completeBranch의 입력에서 AI 줄 번호표만 뺀 것).
+ *  수집기의 description은 원문 그대로라(예: "[source:facebook] …") 저장된 정리본과 길이를 비교할 수 없다 — 같은 틀로 다시 만든 글끼리 비교한다. */
+function curatedDescription(row: Record<string, unknown>, job: IntakeJob): string {
+  const text = stripSourceTags(str(job.source_text) || str(job.description))
+  if (!text.trim()) return ''
+  const current = str(row.description)
+  const built = buildDescriptionFromSources([{ name: 'source_text', text }], {
+    title: str(job.title || row.title), company: str(job.company || row.company), contactName: job.contact_name as string | undefined, salary: str(row.salary || job.salary) || null,
+    dutiesUnspecified: current.split(/\r?\n/).some((line) => line.trim() === UNSPECIFIED_DUTIES_NOTICE),
+    phones: [job.employer_phone, job.contact_zalo].map(str).filter(Boolean), addresses: [str(row.location), str(job.location)].filter(Boolean) }).description
+  return built.trim() ? keepSourceTag(current || str(job.description), built) : ''
+}
+
+/** 같은 공고의 새 원문에서 기존 줄에 보완할 칸만(Lee 2026-12-09 — crawler/job_quality.compute_job_updates와 같은 규칙):
+ *  ① 빈 칸 채우기(급여 등 값이 다르다는 것만으로 바꾸지 않는다) ② 마감은 날짜 모양이고 기존 마감보다 늦을 때(연장)만 ③ 상세요강은 비었거나,
+ *  원문 글자가 저장된 원문과 달라졌고 같은 틀로 다시 만든 글이 더 충분할 때만. 빈 값으로 지우지 않는다. 조회하지 않은 칸(row에 없는 칸)은 모르는 값이라 건드리지 않는다.
  *  위치 글자(위치 확인을 거쳐서만)와 원본 주소는 여기서 빼둔다. */
 export function supplementUpdates(row: Record<string, unknown>, job: IntakeJob): Record<string, unknown> {
   const updates: Record<string, unknown> = {}
   for (const field of TRACKED) {
+    if (field === 'location' || field === 'source_url' || !(field in row)) continue
+    if (field === 'description') {
+      // 저장된 원문을 모르면(조회하지 않음) 비교하지 않는다. 같은 원문이면 더할 정보가 없다.
+      if (!blankValue(row.description) && (!('source_text' in row) || str(row.source_text).trim() === str(job.source_text).trim())) continue
+      const next = curatedDescription(row, job)
+      if (next && (blankValue(row.description) || stripSourceTags(next).length > stripSourceTags(str(row.description)).length)) {
+        updates.description = next
+        // 원문도 같이 — 등록 뒤 보충(detail-fill)이 저장된 원문으로 상세요강을 다시 만들 때 새 글이 예전 원문으로 되돌아가지 않게
+        if (str(job.source_text).trim()) updates.source_text = str(job.source_text)
+      }
+      continue
+    }
     const next = job[field]
-    if (next == null || (typeof next === 'string' && !next.trim()) || field === 'location' || field === 'source_url') continue
-    if (field === 'description' && str(next).length <= str(row[field]).length) continue
-    if (field === 'application_deadline' && !ISO_DAY.test(str(next).slice(0, 10))) continue
-    if (!same(next, row[field])) updates[field] = next
+    if (blankValue(next)) continue
+    if (field === 'application_deadline') {
+      const day = str(next).slice(0, 10), old = str(row.application_deadline).slice(0, 10)
+      if (ISO_DAY.test(day) && (!ISO_DAY.test(old) || day > old)) updates[field] = next
+      continue
+    }
+    if (blankValue(row[field])) updates[field] = next
   }
   return updates
 }
 
-/** 기존 공고(row)를 새 원문으로 보완한다. 고친(또는 새 지점으로 등록한) 공고 번호, 보완할 것이 없으면 null.
+/** 기존 공고(row)를 새 원문으로 보완하고, 같은 글에 새로 생긴 지점도 점검한다(보완이 있어도 지점 점검은 그대로 — 원문 글자가 지난 점검과 같으면 하지 않음).
+ *  updated = 고친 공고 번호, added = 새 지점으로 등록한 첫 공고 번호(각각 없으면 null).
  *  마감으로 닫힌 줄은 마감이 연장될 때만 다시 시도하고(공개 여부는 DB 게이트가 다시 판정), 관리자 숨김·다른 출처 줄은 건드리지 않는다. */
 export async function refreshKnown(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, row: ExistingRow, siblings: ExistingRow[] = [row],
-  hooks: SaveHooks = {}): Promise<number | null> {
+  hooks: SaveHooks = {}): Promise<{ updated: number | null; added: number | null }> {
   const newDl = str(job.application_deadline).slice(0, 10)
-  if (ISO_DAY.test(newDl) && deadlinePassed(newDl)) return null  // 새 원문 마감이 이미 지남 → 갱신 안 함
+  if (ISO_DAY.test(newDl) && deadlinePassed(newDl)) return { updated: null, added: null }  // 새 원문 마감이 이미 지남 → 갱신 안 함
   const updates = supplementUpdates(row, job)
   const oldDl = str(row.application_deadline).slice(0, 10)
-  const extended = ISO_DAY.test(newDl) && (!ISO_DAY.test(oldDl) || newDl > oldDl)
+  const extended = 'application_deadline' in updates
   if (row.active === false && row.admin_hidden !== true && row.origin === 'crawler' && (extended || !deadlinePassed(oldDl))) updates.active = true
   if (!str(row.occupation_code).trim()) {
     const filled = await engine.classify(job)  // 못 부르면 다른 보완은 계속, 코드는 다음에
@@ -368,7 +418,7 @@ export async function refreshKnown(db: IntakeDb, engine: IntakeEngine, job: Inta
       throw e
     }
   }
-  return first ?? await discoverNewBranches(db, engine, job, siblings, hooks)
+  return { updated: first, added: await discoverNewBranches(db, engine, job, siblings, hooks) }
 }
 
 /** 이미 등록된 다지점 글에 새 지점이 생긴 경우: 기존 지점 줄은 그대로 두고, 원문이 적은 지점 가운데 기존 줄과 다른 곳만 위치 확인 → 지점별 독립 공고로 등록한다.
@@ -409,8 +459,8 @@ async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: Inta
 // ① 이미 있는 같은 공고(원본 글 + 지점) → 새로 등록·보류하지 않고 새 정보만 보완 ② 마감 지남 → 제외 줄, 연락처 없음 → 판단 보류 줄(위치 확인·AI를 쓰기 전에)
 // ③ 판정(intakeEngine) ④ 지점마다 따로 저장(실패한 지점만 보류) ⑤ 보류·제외·수집 금지는 같은 보류함·원본 이력에 같은 사유 글자로.
 export type Received =
-  | { status: 'registered'; job_ids: number[]; held_branches: number; published?: number[]; unpublished?: { job_id: number; reason: string }[] }
-  | { status: 'existing' | 'refreshed'; job_id: number }
+  | { status: 'registered'; job_ids: number[]; held_branches: number; published?: number[]; unpublished?: { job_id: number; reason: string }[]; existing?: number[] }
+  | { status: 'existing' | 'refreshed'; job_id: number; new_job_id?: number }
   | { status: 'held' | 'review' | 'unfound' | 'rejected' | 'refused' | 'error'; reason: string }
 
 const DB_RULE = /job_rule_R\d+|job_posting_policy_excluded/
@@ -419,25 +469,36 @@ const DB_RULE = /job_rule_R\d+|job_posting_policy_excluded/
  *  beforeSave·afterSave = 저장 전 준비·저장 뒤 공개 시도(SaveHooks). 공개 시도를 했으면 답과 원본 이력에 공개된 공고·못 한 사유·공개 시각(published_at)을 남긴다.
  *  보관 실패(StoreError)는 그대로 던진다 — 수집기가 다시 보낸다. */
 export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: IntakeJob,
-  opt: { times?: Record<string, string>; route?: string; keep?: typeof holdJob } & SaveHooks = {}): Promise<Received> {
+  opt: { times?: Record<string, string>; route?: string; keep?: typeof holdJob; link?: Record<string, string> } & SaveHooks = {}): Promise<Received> {
   const route = opt.route ?? 'intake', keep = opt.keep ?? holdJob
+  // link = 다시 확인한 보류 줄의 이름(hold_name) 등 — 원본 이력의 받은 줄·결과 줄에 같이 적어 어느 보류 줄의 다시 확인인지 이어 본다.
+  const tags = { ...(opt.times ?? {}), ...(opt.link ?? {}) }
   // 원본 보존(Lee 2026-12-05): 받은 원문은 등록·보류·저장 안 함과 관계없이 먼저 보관한다. 보관 실패는 그대로 던진다 — 수집기가 처리 완료로 세지 않고 다시 보낸다.
   // 보류함 다시 확인(opt.keep)은 새로 수집한 것이 아니다 — 받은 시각을 다시 적지 않고 '다시 확인'으로 남긴다.
-  await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...(opt.times ?? {}) })
+  await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...tags })
   // 처리 결과 이력(수집 저장 payload_save와 같은 낱말: ingested·existing·held …). 이력 실패가 이미 끝난 등록·보류 결과를 뒤집지 않는다.
   // 결과 줄에도 읽은·받은 시각을 같이 적는다(지점 공고는 원문 줄과 다른 줄이라, 결과 줄 하나로 읽음→공개 시간을 셀 수 있게 — 4-5b 집계). 다시 확인에는 받은 시각이 없다.
-  const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, { stage: 'save', route, ...(opt.times ?? {}), ...event }).then(() => undefined, () => undefined)
+  const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, { stage: 'save', route, ...tags, ...event }).then(() => undefined, () => undefined)
   const hold = async (of: IntakeJob, reason: string, status: 'held' | 'review' | 'unfound' | 'rejected', record?: Record<string, unknown>): Promise<Received> => {
     await keep(db, of, reason, status, record)
     await note(of, { outcome: status, reason: reason.slice(0, 300) })
     return { status, reason }
   }
-  const known = await findKnown(db, job)
+  let known: Awaited<ReturnType<typeof findKnown>>
+  try {
+    known = await findKnown(db, job)
+  } catch (e) {
+    if (!(e instanceof LookupError)) throw e
+    // 기존 공고를 지금 확인 못 함 — 새 공고로 보고 등록하지 않는다(같은 공고 중복 등록 방지). 보류(held)했다가 다시 확인한다.
+    return hold(job, EXISTING_LOOKUP_FAILED, 'held')
+  }
   if (known) {
-    // 같은 공고(같은 원본 글·같은 지점)가 이미 있다 — 새로 등록·보류하지 않는다. 새 원문이 더 주는 정보만 기존 공고에 보완한다(Lee 2026-12-09).
-    const refreshed = await refreshKnown(db, engine, job, known.row, known.siblings, opt)
-    await note(job, refreshed ? { outcome: 'refreshed', job_id: refreshed } : { outcome: 'existing', reason: EXISTING_REASON, job_id: known.row.id })
-    return refreshed ? { status: 'refreshed', job_id: refreshed } : { status: 'existing', job_id: known.row.id }
+    // 같은 공고(같은 원본 글·같은 지점)가 이미 있다 — 새로 등록·보류하지 않는다. 새 원문이 더 주는 정보만 기존 공고에 보완하고, 같은 글의 새 지점도 점검한다(Lee 2026-12-09).
+    const { updated, added } = await refreshKnown(db, engine, job, known.row, known.siblings, opt)
+    const id = updated ?? added
+    const extra = updated != null && added != null ? { new_job_id: added } : {}
+    await note(job, id != null ? { outcome: 'refreshed', job_id: id, ...extra } : { outcome: 'existing', reason: EXISTING_REASON, job_id: known.row.id })
+    return id != null ? { status: 'refreshed', job_id: id, ...extra } : { status: 'existing', job_id: known.row.id }
   }
   const core = coreHoldReason(job)
   if (core?.startsWith('deadline_expired')) return hold(job, core, 'rejected')
@@ -465,9 +526,15 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
       await holdJob(db, f.job, f.reason, 'held')  // 못 넣은 지점은 지점마다 자기 보류 줄(다시 확인 중에도 같다)
       await note(f.job, { outcome: 'held', reason: f.reason })
     }
-    const published: number[] = [], unpublished: { job_id: number; reason: string }[] = []
+    const published: number[] = [], unpublished: { job_id: number; reason: string }[] = [], existing: number[] = []
     for (const [i, id] of saved.saved.entries()) {
       const pub = done[i]!._published as Published | undefined
+      if (pub?.reason === 'not_new_intake') {
+        // 입구(ingest_job)가 새 공고가 아니라 이미 있던 공고 번호를 돌려줬다(DB 입구의 같은 공고 판정) — 새 저장으로 세지 않고 기존 공고로 남긴다.
+        existing.push(id)
+        await note(done[i]!, { outcome: 'existing', reason: EXISTING_REASON, job_id: id })
+        continue
+      }
       if (pub?.published) published.push(id)
       else if (pub) unpublished.push({ job_id: id, reason: str(pub.reason).slice(0, 80) || 'unknown' })
       // saved_at = 등록 입구가 돌아온 때, published_at = 공개 함수가 공개를 확인한 때, listed_at = 비로그인 공개 조회에 처음 나온 것을 확인한 때(앱이 다음 다시 받기에서 받는다 — 4-5b).
@@ -476,7 +543,9 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
         ...(pub?.published ? { published_at: str(done[i]!._published_at), ...(done[i]!._listed_at ? { listed_at: str(done[i]!._listed_at) } : pub.listed === false ? { listed: false } : {}) }
           : pub ? { publish_reason: str(pub.reason).slice(0, 80) } : {}) })
     }
-    return { status: 'registered', job_ids: saved.saved, held_branches: saved.failed.length, ...(opt.afterSave ? { published, unpublished } : {}) }
+    const fresh = saved.saved.filter((id) => !existing.includes(id))
+    if (!fresh.length && !saved.failed.length) return { status: 'existing', job_id: existing[0]! }
+    return { status: 'registered', job_ids: fresh, held_branches: saved.failed.length, ...(opt.afterSave ? { published, unpublished } : {}), ...(existing.length ? { existing } : {}) }
   } catch (e) {
     if (e instanceof StoreError) throw e
     const text = message(e), code = DB_RULE.exec(text)?.[0]
@@ -496,8 +565,11 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
 // 받는 곳으로 전환한 수집원의 보류 줄만 본다(전환하지 않은 수집원의 줄은 옛 입구가 다시 확인한다 — 한쪽만).
 // 상한 값은 입구와 같다: 한도 초과·판단 보류 14일, 회사 이름 미확정 30일, 그 밖의 위치 확인 장애 3번, 등록 오류 3번 — 넘으면 종결(줄은 남김).
 const HOLD_MAX_DAYS = 14, UNFOUND_MAX_DAYS = 30, TECH_FAILURE_LIMIT = 3, RETRY_ERROR_LIMIT = 3, HOLD_HISTORY_LIMIT = 10
-const TECH_FAILURE_REASONS = new Set(['provider_failed', 'precheck_unavailable', 'precheck_not_configured'])
-const RETRY_STATUSES = ['held', 'unfound', 'review']
+const TECH_FAILURE_REASONS = new Set(['provider_failed', 'precheck_unavailable', 'precheck_not_configured', 'existing_lookup_failed'])
+// 다시 확인할 수 있는 줄: 보류(held)·못 찾음(unfound) 전부, 판단 보류(review)는 연락처 미기재 줄만 — 그 밖의 판단 보류는 수집기의 판정 코드로 다시 판정해야 해서
+// 받는 곳이 정하지 않는다. 조회에서 미리 거른다(처리 못 할 판단 보류 줄이 맨 앞을 차지해 뒤의 보류 줄이 차례를 못 받는 일이 없게).
+const RETRY_OPEN_STATUSES = ['held', 'unfound']
+const DUE_PAGE = 20, DUE_PAGES = 5
 /** 보류 줄의 수집원 이름: 받는 곳이 보관한 줄은 source 칸, 옛 입구가 보관한 줄은 본문 머리표("[source:이름] "). */
 export const heldSource = (payload: Record<string, unknown>) => str(payload.source).trim() || (/^\[source:([^\]\s]+)\]/.exec(str(payload.description))?.[1] ?? '')
 
@@ -508,12 +580,20 @@ export type Retried = { name: string; status: string; reason: string }
 export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
   opt: { accepts?: (source: string) => boolean } & SaveHooks = {}): Promise<Retried | null> {
   const accepts = opt.accepts ?? ((source: string) => usesIntake(source))
-  const due = await db.artifactsDue(HOLD_KIND, RETRY_STATUSES, now(), 20)
-  const row = due.find((r) => {
+  const at = now()
+  const usable = (r: ArtifactRow) => {
     const source = heldSource(r.payload)
-    // 판단 보류는 연락처 미기재 줄만(그 밖의 판단 보류는 수집기의 판정 코드로 다시 판정해야 해서 받는 곳이 정하지 않는다)
     return !!source && accepts(source) && (r.meta.status !== 'review' || r.meta.reason === NO_CONTACT_REASON)
-  })
+  }
+  // 받지 않는 수집원 줄이 앞을 차지해도 뒤의 줄이 차례를 받게 몇 쪽까지 넘겨 본다(상한 DUE_PAGES쪽 — 요청 하나가 끝없이 읽지 않게)
+  let row: (ArtifactRow & { name: string }) | undefined
+  for (let page = 0; page < DUE_PAGES && !row; page++) {
+    const offset = page * DUE_PAGE
+    const [open, mute] = await Promise.all([db.artifactsDue(HOLD_KIND, RETRY_OPEN_STATUSES, at, DUE_PAGE, { offset }),
+      db.artifactsDue(HOLD_KIND, ['review'], at, DUE_PAGE, { reason: NO_CONTACT_REASON, offset })])
+    row = [...open, ...mute].sort((a, b) => str(a.meta.next_at).localeCompare(str(b.meta.next_at))).find(usable)
+    if (open.length < DUE_PAGE && mute.length < DUE_PAGE) break
+  }
   if (!row) return null
   const meta: Record<string, unknown> = { ...row.meta }
   const before = { status: str(meta.status), reason: str(meta.reason) }
@@ -540,7 +620,7 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
     try {
       got = pending.length ? { status: 'registered', job_ids: pending, held_branches: 0 }
         : await receiveJob(db, engine, { ...job, ...(refresh ? { _recheck: true } : {}), ...(recovering ? { active: false } : {}) },
-          { ...opt, ...(recovering ? { afterSave: undefined } : {}), route: 'intake-retry', keep,
+          { ...opt, ...(recovering ? { afterSave: undefined } : {}), route: 'intake-retry', keep, link: { hold_name: row.name },
             ...(str(meta.read_at) ? { times: { read_at: str(meta.read_at) } } : {}) })  // 수집기가 받는 곳에 닿지 못해 보관한 글: 원문을 읽은 시각 그대로
       if (recovering && got.status === 'registered') {
         meta.hide_pending = got.job_ids
