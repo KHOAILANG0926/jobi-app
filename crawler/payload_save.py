@@ -96,7 +96,7 @@ _POST_KEY = re.compile(r"[a-z]+:[A-Za-z0-9_-]{1,40}")
 
 
 def _site_origin(url: str) -> str | None:
-    """원문 주소의 사이트 앞부분(받는 곳 sourceOrigin과 같은 모양: scheme://host/)."""
+    """원문 주소의 사이트 앞부분(받는 곳 sourceOrigin과 같은 모양: 프로토콜과 사이트 이름까지)."""
     import urllib.parse
     parts = urllib.parse.urlsplit(url or "")
     return f"{parts.scheme.lower()}://{parts.netloc}/" if parts.scheme and parts.netloc else None
