@@ -450,3 +450,14 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(payAll.includes('- Lương 8.000.000-10.000.000đ/tháng') && payAll.includes('- Thưởng 1.050.000.000 năm') && !payAll.some((l) => l.includes('197')), `금액은 그대로·번호만 뺌: ${JSON.stringify(payAll)}`)
   console.log('jobDetailSections: 연락 버튼 번호를 아래 칸에서 뺌 통과')
 }
+
+// 사진 분류 영구 강제(대표 2026-12-14): 상세 ④ 그림은 카드와 같은 입력 — 저장된 사진 분류(photoClass)·대표 직무 코드·고정 배정 번호만 넘기고, 회사 이름·제목·원문 글자는 넘기지 않는다(상세 화면에서 낱말로 종류를 다시 판정하지 않음).
+{
+  const fsModule = 'node:fs'
+  const { readFileSync } = await import(fsModule)
+  const src: string = readFileSync(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
+  const call = src.match(/detailLook\(([^\n]*)\)\n/)?.[1] ?? ''
+  if (!call.includes('job.photoClass') || !call.includes('job.representativeImageId')) throw new Error(`상세 ④ 그림 입력에 저장된 사진 분류·고정 배정 번호가 없음: ${call}`)
+  if (/lookText|job\.description|job\.title|job\.company/.test(call)) throw new Error(`상세 ④ 그림 입력에 글자(낱말 판정용)가 다시 들어감: ${call}`)
+  console.log('jobDetailSections: 상세 ④ 그림은 저장된 사진 분류만 사용 통과')
+}
