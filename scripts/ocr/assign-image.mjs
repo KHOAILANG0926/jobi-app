@@ -6,6 +6,7 @@ import { assignManagedId, jobPhotoInputs, photoManifestData } from '../../src/li
 import { jobRoleInfo } from '../../src/lib/jobRoles.ts'
 import { stripSourceTags } from '../../src/lib/sourceTag.ts'
 import { autoScope } from '../ops/auto-cutoff.mjs'
+import { auditJobs, loadAuditRows, recordNeeds } from './image-audit.mjs'
 
 // dryRun(대표 2026-11-29 "운영 DB 변경 전 dry-run"): 쓰기 없이 같은 계산으로 배정 예정·이미지별 사용 수·후보 없는 업종/환경(= 사진 공급이 필요한 곳)만 기록한다.
 // 켜는 법: 옵션 dryRun 또는 환경 변수 ASSIGN_DRY_RUN=1. 평소 실행(쓰기)은 그대로다.
@@ -61,8 +62,12 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     log(`[dry-run] 사진 공급이 필요한 곳(업종/환경): ${shortageText || '없음'}`)
     log(`[dry-run] 같은 곳을 직무 코드까지 나눈 것(업종/환경/직무): ${shortageRoleText || '없음'}`)
     log(`[dry-run] 대상 중 공고 자체 사진이 있는 공고 ${ownPhoto}건(화면에는 자체 사진이 먼저라 바뀌지 않음) · 배정은 비어 있는 공고에만, 이미 배정된 번호는 안 바꿈`)
-    return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage), ownPhoto }
+    // 전체 점검(대표 2026-12-14 이미지 체계 재설계 B단계): 이미 고정 배정된 사진도 같은 목록 v2 규칙으로 대조한다 — 읽기 전용 계산, 아무것도 바꾸지 않는다.
+    const audit = auditJobs(await loadAuditRows(client), { manifest, log })
+    return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage), ownPhoto, audit: { total: audit.total, fixedUnfit: audit.fixedUnfit, proposals: audit.proposals.length } }
   }
+  // 제작 필요 목록(research_artifacts image-need) 갱신 — 공고·화면은 바꾸지 않고 목록 한 곳만 쓴다(같은 줄 덮어쓰기, 필요 없어진 줄은 closed).
+  await recordNeeds(client, auditJobs(await loadAuditRows(client), { manifest, log }).needs, { log })
   log(`대표 이미지 배정: 대상 ${rows.length}건 · 배정 ${set}건 · 배정할 이미지 없음 ${noCandidate}건 · 이미 정해져 건너뜀 ${missed}건`)
   if (shortageText) log(`배정할 이미지가 없는 곳(업종/환경): ${shortageText}`)
   if (shortageRoleText) log(`같은 곳을 직무 코드까지 나눈 것(업종/환경/직무): ${shortageRoleText}`)

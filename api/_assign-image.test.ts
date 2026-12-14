@@ -13,6 +13,8 @@ function fakeClient(rows: Row[]) {
         for (const r of rows) if (r.representative_image_id) counts.set(r.representative_image_id, (counts.get(r.representative_image_id) ?? 0) + 1)
         return { rows: [...counts].map(([id, n]) => ({ id, n })) }
       }
+      if (sql.includes('research_artifacts')) return { rows: [], rowCount: 0 }   // 제작 필요 목록 기록(B단계)
+      if (sql.includes('google_types')) return { rows: rows.map((r) => ({ ...r, google_types: null })) }   // 전체 점검(B단계) 읽기
       if (sql.includes('select id, title')) { const ex = ((params[0] as number[] | undefined) ?? []); return { rows: rows.filter((r) => !r.representative_image_id && !ex.includes(r.id)) } }
       if (sql.includes('public.job_judgment_write')) {   // 기계 배정 칸 쓰기 입구(#1171 B단계) — 비어 있을 때만(only_if_no_image)
         const p = JSON.parse(String(params[1])) as { representative_image_id: string; only_if_no_image: boolean }
