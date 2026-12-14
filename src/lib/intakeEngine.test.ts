@@ -75,6 +75,18 @@ for (const [over, reason] of [
   if (err.kind === 'register') eq(err.jobs[0]!._ai_asked, undefined, '못 부른 읽기는 기록 없음')
 }
 
+// 4-2) 제목: 사이트 칸이 없는 원문 글(Facebook)만 직업분류 읽기의 직무 이름(원문 글자 그대로)을 제목으로 — 추가 AI 호출 없음.
+//      사이트 공고는 사이트 제목 칸 그대로, 직무 이름이 없거나 분류 불가면 수집기 제목 그대로.
+{
+  const titled = deps({ readOccupation: () => Promise.resolve({ code: '9329', evidence: 'đóng gói', title: 'công nhân đóng gói' }) })
+  const f = await new IntakeEngine(titled).decide(fb({ title: 'BẮC NINH TUYỂN DỤNG GẤP', source_text: 'BẮC NINH TUYỂN DỤNG GẤP\nTuyển công nhân đóng gói' }))
+  if (f.kind === 'register') eq(f.jobs[0]!.title, 'công nhân đóng gói', 'Facebook 제목 = AI 직무 이름')
+  const w = await new IntakeEngine(titled).decide(site())
+  if (w.kind === 'register') eq(w.jobs[0]!.title, 'Tuyển công nhân', '사이트 제목 칸 그대로')
+  const none = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', title: 'x' }) })).decide(fb({ title: 'T0' }))
+  if (none.kind === 'register') eq(none.jobs[0]!.title, 'T0', '분류 불가면 수집기 제목 그대로')
+}
+
 // 5) 위치 못 찾음 = 제외(rejected), 새 근거 없으면 다시 묻지 않는다
 {
   const calls: Calls = []

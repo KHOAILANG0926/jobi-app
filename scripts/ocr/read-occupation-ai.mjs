@@ -3,7 +3,7 @@
 // 키워드 규칙은 쓰지 않는다(AI 판단을 규칙이 바꾸지 않음). 시스템 검증은 둘뿐: ① occupation_master(공식 목록)에 있는 코드 ② 근거 구절이 원문에 실제로 있음
 // (DB 공개 게이트 job_occupation_publish_reason과 같은 기준). 업무와 코드의 뜻이 맞는지는 시험·실제 공고 사례로 본다(별도 의미 검증 AI 없음).
 // 공식 목록이 1,500건이라 한 번에 못 주므로 두 번 묻는다: ① 2단계 큰 묶음(48개) 하나 고르기 ② 그 묶음 안 3~5단계 코드 하나 고르기.
-// 입력(stdin JSON): {"title","text"}. 출력(stdout JSON): {"code","evidence","reason","calls","ms","tokens_in","tokens_out"} — code가 ''이면 분류 불가(reason: ai_none | ai_invalid_code | ai_not_in_source).
+// 입력(stdin JSON): {"title","text"}. 출력(stdout JSON): {"code","evidence","title","reason","calls","ms","tokens_in","tokens_out"} — code가 ''이면 분류 불가(reason: ai_none | ai_invalid_code | ai_not_in_source).
 // 오류(열쇠 없음·HTTP·잘림·JSON 깨짐)면 판정하지 않고 종료 코드 1 → 입구는 '지금 확인 못 함'으로 보류(복구 뒤 다시 판정). 오류를 '분류 불가'로 세지 않는다.
 // 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-occupation-ai.mjs < input.json
 import { readFileSync } from 'node:fs'
@@ -35,8 +35,9 @@ ${list(CODES.filter((c) => c.code.startsWith(group) && c.level >= 3))}
 Rules:
 - Judge by the real duties written in the post, not by a single word. A word like a job title can mean something else; the duties decide.
 - "evidence" must be a short phrase (job title or duty) copied exactly, character for character, from the post text. Do not translate or correct it.
-- Answer {"code": null, "evidence": null} if no code in the list fits the work written in the post.
-Answer only JSON: {"code": "<code from the list>", "evidence": "<exact phrase from the post>"}
+- "title" is the job title of this post: the role being hired as the post names it (a role, not a heading, a place or an address), copied exactly, character for character, from the post text. Use null if the post never names the role.
+- Answer {"code": null, "evidence": null, "title": null} if no code in the list fits the work written in the post.
+Answer only JSON: {"code": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post>"}
 
 Post:
 """
@@ -67,8 +68,11 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
   const ev = String(evidence ?? '').trim()
   if (!ev || !fold(src).includes(fold(ev))) return none('ai_not_in_source')    // ② 근거 구절이 원문에 실제로 있음(DB 게이트와 같은 기준)
   const exact = src.normalize('NFC')
-  const at = fold(exact).indexOf(fold(ev))
-  return { code, evidence: exact.slice(at, at + ev.normalize('NFC').length), reason: 'ok', ...stat } // 근거는 원문 글자 그대로 잘라 낸다
+  const cut = (phrase) => { const at = fold(exact).indexOf(fold(phrase)); return exact.slice(at, at + phrase.normalize('NFC').length) }
+  // 제목(2026-12-14 수집 2단계): 같은 읽기가 모집 직무 이름을 원문 글자 그대로 답하면 함께 돌려준다(추가 호출 없음). 원문에 없거나 이상한 답은 버린다 — 제목은 선택 항목.
+  const t = typeof a?.title === 'string' ? a.title.trim() : ''
+  const named = t.length >= 4 && t.length <= 120 && fold(src).includes(fold(t)) ? cut(t) : ''
+  return { code, evidence: cut(ev), title: named, reason: 'ok', ...stat } // 근거·제목은 원문 글자 그대로 잘라 낸다
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -9,7 +9,7 @@ export type IntakeJob = Record<string, unknown>
 export type Verdict = Record<string, unknown>
 export type NameRead = { name?: string } | null
 export type AddressesRead = { addresses?: unknown[]; pins?: unknown[] } | null
-export type OccupationRead = { code?: string; evidence?: string } | null
+export type OccupationRead = { code?: string; evidence?: string; title?: string } | null
 export type WorkDaysRead = { work_days?: string } | null
 
 /** 엔진이 부르는 기존 부품. null = 지금 부르지 못함(열쇠 없음·AI 오류·장애) — 보류 사유가 된다. */
@@ -189,6 +189,10 @@ export class IntakeEngine {
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
     if (!job.occupation_code) asked(job, 'occupation', `${title}|${text}`)
+    // 사이트 칸이 없는 원문 글(Facebook 등 — 회사 이름도 AI가 읽는 글)은 제목도 같은 읽기의 직무 이름(원문 글자 그대로)을 쓴다 —
+    // 수집기의 첫 줄 규칙은 주소·'BẮC NINH TUYỂN DỤNG GẤP' 같은 줄을 제목으로 잡았다(2026-12-14 10건 시험). 직무 이름을 못 받으면 수집기 제목 그대로.
+    const aiTitle = str(got.title).trim()
+    if (job.occupation_code && aiTitle && companyFromText(job)) job.title = aiTitle
   }
 
   /** 근무일은 선택 항목 — 못 부르면 빈칸 그대로(등록을 막지 않음, 입구와 같음). */

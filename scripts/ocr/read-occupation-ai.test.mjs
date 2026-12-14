@@ -39,6 +39,16 @@ await assert.rejects(readOccupationByAi({ title, text }, async () => ({ group: 5
 s = seq({ group: grp }, { code: cook.code, evidence: 'chế biến món ăn' })
 got = await readOccupationByAi({ title: 'Nhân viên bảo vệ bếp ăn', text }, s.ask)
 assert.equal(got.code, cook.code)
+// 제목(2026-12-14): 같은 두 번째 읽기의 직무 이름을 원문 글자 그대로만 함께 돌려준다 — 원문에 없거나(지어냄) 너무 짧으면 버리고 분류는 그대로.
+//   실제 사례(10건 시험): 첫 줄 'BẮC NINH TUYỂN DỤNG GẤP'·주소 줄이 제목이 됨 → 직무 이름 'nhân viên bếp'.
+s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn', title: 'NHÂN VIÊN BẾP' })
+got = await readOccupationByAi({ title: 'BẮC NINH TUYỂN DỤNG GẤP', text }, s.ask)
+assert.deepEqual([got.code, got.title], [cook.code, 'nhân viên bếp'], '제목은 원문 글자 모양 그대로')
+for (const bad of ['Nhân viên phục vụ bàn', 'ab', null, 5]) {
+  s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn', title: bad })
+  got = await readOccupationByAi({ title, text }, s.ask)
+  assert.deepEqual([got.code, got.title], [cook.code, ''], `제목 버림: ${bad}`)
+}
 // 지시문에 원문이 들어가고, 키워드 규칙·예시 코드는 들어가지 않는다
 assert.ok(GROUP_PROMPT('T', 'CTY ABC').includes('CTY ABC') && CODE_PROMPT('T', 'CTY ABC', grp).includes('CTY ABC'))
 // 실제 실행: 열쇠가 없으면 종료 코드 1, 원문을 출력하지 않는다
