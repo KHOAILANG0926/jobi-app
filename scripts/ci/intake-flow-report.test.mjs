@@ -36,7 +36,7 @@ test('결과 줄을 ①~⑥으로 가른다 — 3분 이내·지연·정상 제�
   assert.deepEqual([...s.excluded.keys()].sort(), ['existing', 'rejected', '규정 비공개:held_by_rule', '수집 금지:no_company'])
   assert.deepEqual([...s.failed].map(([k, g]) => [k, g.n]).sort(), [['미공개 저장:classify_ai_unavailable', 1], ['미공개 저장:not_listed', 1], ['보류 중:provider_failed', 1]])
   const text = renderIntakeFlowReport({ now: NOW, rows, active: [1, 2, 3] })
-  assert.match(text, /① 전체 수집: 원문 10건 · 결과 10줄/)
+  assert.match(text, /① 전체 수집: 원문 10건\(받음 10회\) · 결과 10줄/)
   assert.match(text, /② 정상 제외 4줄/)
   assert.match(text, /③ 공개 대상 6줄 = ④ 3분 이내 공개 1 \(16\.6%\) · ⑤ 지연 2 · ⑥ 처리 실패 3/)
   assert.match(text, /- 수집원 미상: ① 10 · ② 4 · ③ 6 = ④ 1 \(16\.6%\) · ⑤ 2 · ⑥ 3/)
@@ -77,7 +77,8 @@ test('수집 공고 누락: 받은 기록만 있고 결과가 없으면 처리 �
     { name: 'broken', history: [collected(35, 'x4'), saved(35, 'x4', 'ingest_rejected', { reason: 'connection reset by peer' })] },
   ]
   const s = summarizeIntakeFlow({ now: NOW, rows, active: [21] })
-  assert.deepEqual([s.collected, s.pending, s.fast], [5, 1, 1])
+  // 원문은 중복 없이 4건, 받은 횟수는 5회(resent를 두 번 받음)
+  assert.deepEqual([s.collected, s.received, s.pending, s.fast], [4, 5, 1, 1])
   assert.deepEqual([...s.failed].map(([k, g]) => [k, g.n]).sort(), [['결과 없음(누락)', 1], ['등록 오류', 1]])
   assert.doesNotMatch(renderIntakeFlowReport({ now: NOW, rows, active: [21] }), /fetch failed|connection reset/)
 })
@@ -97,4 +98,65 @@ test('창 밖 기록·옛 입구 기록은 세지 않고, 받은 글이 없으�
   assert.equal(renderIntakeFlowReport({ now: NOW, rows: [old, gateway], active: [] }), '받는 곳 처리 집계(최근 24시간, 결과 줄 = 원문 글 × 지점): 받은 글 없음')
   assert.throws(() => renderIntakeFlowReport({ rows: [] }), /형식 오류/)
   assert.throws(() => renderIntakeFlowReport({ now: 'x', rows: [], active: [] }), /기준 시각/)
+})
+
+test('원문별(중복 없이) — 새 등록·기존 보완·기존 그대로·보류·제외·다시 확인·공개를 가르고 공개는 공개 조회 시각 기준이라고 적는다', () => {
+  const rows = [
+    { name: 'new', origin: 'u1', history: [collected(60, 'a'), saved(60, 'a', 'ingested', { job_id: 1, published_at: at(60, 20), listed_at: at(60, 21) })] },
+    { name: 'upd', origin: 'u2', history: [collected(50, 'b'), saved(50, 'b', 'refreshed', { job_id: 2 })] },
+    { name: 'same', origin: 'u3', history: [collected(45, 'c'), saved(45, 'c', 'existing', { reason: 'existing_job', job_id: 3 })] },
+    { name: 'hold', origin: 'u4', history: [collected(40, 'd'), saved(40, 'd', 'held', { reason: 'google_quota' })] },
+    { name: 'rej', origin: 'u5', history: [collected(35, 'e'), saved(35, 'e', 'rejected', { reason: 'not_found' })] },
+    // 보류됐다가 다시 확인(intake-retry)으로 등록·공개
+    { name: 'retry', origin: 'u6', history: [collected(90, 'f'), saved(90, 'f', 'held', { reason: 'provider_failed' }),
+      { at: at(30), stage: 'rechecked', route: 'intake-retry', text_sha256: 'f' },
+      { at: at(30, 5), stage: 'save', route: 'intake-retry', text_sha256: 'f', outcome: 'ingested', job_id: 6, published_at: at(30, 20), listed_at: at(30, 21) }] },
+    // 다시 확인했지만 또 보류
+    { name: 'retry2', origin: 'u7', history: [
+      { at: at(20), stage: 'rechecked', route: 'intake-retry', text_sha256: 'g' },
+      { at: at(20, 5), stage: 'save', route: 'intake-retry', text_sha256: 'g', outcome: 'held', reason: 'provider_failed' }] },
+  ]
+  const s = summarizeIntakeFlow({ now: NOW, rows, active: [1, 6] })
+  assert.deepEqual(s.originals, { total: 7, created: 2, refreshed: 1, existing: 1, held: 2, rejected: 1, retried: 2, published: 2, noResult: 0 })
+  assert.deepEqual([...s.retry].map(([k, g]) => [k, g.n]).sort(), [['등록', 1], ['보류·오류', 1]])
+  const text = renderIntakeFlowReport({ now: NOW, rows, active: [1, 6] })
+  assert.match(text, /원문별\(중복 없이 7건.*\): 새 등록 2 · 기존 공고 보완 1 · 기존 공고 그대로 1 · 보류 중 2 · 제외 1 · 다시 확인 2 · 공개 2 · 결과 없음 0/)
+  assert.match(text, /다시 확인\(보류함\) 결과 2줄: 등록 1 · 보류·오류 1/)
+  assert.match(text, /공개 조회 시각\(listed_at.*\) 기준 — 실제 앱 화면 표시 시각이 아니다/)
+  assert.doesNotMatch(text, /원문 식별자\(origin\)가 없는 줄/)
+})
+
+test('접힌 이력 줄(count)은 그 횟수만큼 센다 — 창 경계에 걸치면 창 안에서 확인되는 1번만', () => {
+  const folded = (m, sha, outcome, count, more = {}) => ({ ...saved(m, sha, outcome, more), count, last_at: at(m - 5) })
+  const rows = [
+    // 원문 줄: 세 번 받음(지점 줄에만 결과가 가서 받은 줄이 이어져 접힘)
+    { name: 'post', origin: 'u1', history: [{ ...collected(60, 'a'), count: 3, last_at: at(20) }] },
+    // 지점 줄: 받을 때마다 '이미 있는 공고'가 세 번
+    { name: 'post|b1', origin: 'u1', history: [folded(59, 'a', 'existing', 3, { job_id: 9 })] },
+    // 창 밖에서 시작해 창 안에서 끝난 접힌 줄 → 1번만
+    { name: 'edge', origin: 'u2', history: [{ ...collected(60 * 30, 'b'), count: 4, last_at: at(30) }, { ...saved(60 * 30, 'b', 'rejected', { reason: 'not_found' }), count: 4, last_at: at(30, 5) }] },
+  ]
+  const s = summarizeIntakeFlow({ now: NOW, rows, active: [] })
+  assert.equal(s.received, 4)
+  assert.equal(s.collected, 2)
+  assert.equal(s.results, 4)
+  assert.deepEqual([...s.excluded].map(([k, g]) => [k, g.n]).sort(), [['existing', 3], ['rejected', 1]])
+  assert.equal(n(s.failed), 0)
+})
+
+test('같은 글자(text_sha256)라도 다른 원문의 결과로 잇지 않는다 — 원문 식별자로만 잇는다', () => {
+  const rows = [
+    // 다른 주소에 올라온 같은 글(복사 글): 결과가 있어도 이 원문의 결과가 아니다
+    { name: 'copy-a', origin: 'u1', history: [collected(30, 'same')] },
+    { name: 'copy-b', origin: 'u2', history: [saved(29, 'same', 'ingested', { job_id: 5, published_at: at(29, 20), listed_at: at(29, 21) })] },
+    // 같은 원문의 지점 줄(origin 같음)은 잇는다
+    { name: 'post', origin: 'u3', history: [collected(25, 'p')] },
+    { name: 'post|b', origin: 'u3', history: [saved(25, 'p', 'ingested', { job_id: 7, published_at: at(25, 20), listed_at: at(25, 21) })] },
+  ]
+  const s = summarizeIntakeFlow({ now: NOW, rows, active: [5, 7] })
+  assert.deepEqual([...s.failed].map(([k, g]) => [k, g.n]), [['결과 없음(누락)', 1]])
+  assert.equal(s.originals.noResult, 1)
+  // 원문 식별자가 없으면 줄 이름으로만 센다고 보고에 적는다
+  const bare = renderIntakeFlowReport({ now: NOW, rows: rows.map(({ origin: _o, ...r }) => r), active: [5, 7] })
+  assert.match(bare, /원문 식별자\(origin\)가 없는 줄 4개/)
 })

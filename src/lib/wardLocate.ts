@@ -2,7 +2,7 @@
 // 핀·KCN 영역이 없고 행정구역(xã/phường)만 아는 공고용 — 그 xã/phường 이름이 VietMap에서 어디인지 서버 API로 한 번 찾아
 // 비공개 저장소(research_artifacts)에 캐시한다. 같은 xã/phường은 다시 부르지 않는다(성공은 영구, 실패는 검색 방식이 바뀔 때만 재시도).
 // 여기서 구한 좌표는 "그 동네가 보이는 지도"의 중심일 뿐 — 핀·길찾기·거리 계산에는 쓰지 않는다.
-// 하루 250회 상한은 서버가 센다(chototAutoLocate와 같은 카운터). 한도에 닿으면 캐시를 저장하고 멈춘다.
+// 하루 250회 상한은 서버가 센다(관리자 VietMap 호출 공통 카운터). 한도에 닿으면 캐시를 저장하고 멈춘다.
 import { normalizePlaceText } from './locationCandidateMatch'
 import { DailyLimitError } from './vietmapErrors'
 import type { WardUnit } from './wardArea'
