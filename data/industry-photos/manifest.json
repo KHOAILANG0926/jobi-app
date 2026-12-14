@@ -3059,7 +3059,9 @@
       "id": "general_electronics_001",
       "file": "/images/industry/general_electronics/general_electronics_001.webp",
       "group": "san_xuat_xay_dung",
-      "roles": [],
+      "roles": [
+        "8202"
+      ],
       "env": "nha_may_dien_tu",
       "kind": "ai",
       "origin": "AI 생성 그림 — 전달 이미지 묶음(electronics, 직무 general·환경 electronics)",
@@ -3069,14 +3071,15 @@
         "at": "2026-12-14",
         "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
       },
-      "fits": "any",
       "sha256": "9ecf41961d81f1fa243037e6071000b293b6c95608bb174b672ce5b9bdcde843"
     },
     {
       "id": "general_electronics_002",
       "file": "/images/industry/general_electronics/general_electronics_002.webp",
       "group": "san_xuat_xay_dung",
-      "roles": [],
+      "roles": [
+        "8202"
+      ],
       "env": "nha_may_dien_tu",
       "kind": "ai",
       "origin": "AI 생성 그림 — 전달 이미지 묶음(electronics, 직무 general·환경 electronics)",
@@ -3086,7 +3089,6 @@
         "at": "2026-12-14",
         "via": "등록 스크립트 이름 규칙 + 사진 눈으로 확인(장면)"
       },
-      "fits": "any",
       "sha256": "392f88ccce2d1012896576f43e091928245f433a70330b8e0366ab2cd2bb2cfc"
     },
     {
