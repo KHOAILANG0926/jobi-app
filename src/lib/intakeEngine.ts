@@ -284,11 +284,15 @@ export class IntakeEngine {
     try {
       verdict = await this.location(job)
     } catch (e) {
-      await sideReads
-      return stopped(e, job)
+      const [occ] = await sideReads
+      // 수집 대상 밖 직무(사무·전문직)는 위치 결과와 상관없이 수집하지 않는다 — 다시 확인할 일이 아니다.
+      const out = occ.status === 'fulfilled' ? outOfScope(job) : null
+      return out ? { kind: 'refused', reason: out, job, verdict: e instanceof Stop ? e.verdict : {} } : stopped(e, job)
     }
     const [occ] = await sideReads
     if (occ.status === 'rejected') return stopped(occ.reason, job)
+    const out = outOfScope(job)
+    if (out) return { kind: 'refused', reason: out, job, verdict }
     const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
     const overflow = (Array.isArray(verdict.overflow) ? verdict.overflow : []).map(str).map((x) => x.trim()).filter(Boolean)
     const stores = branchStores(verdict, str(verdict.location).trim())
@@ -297,6 +301,21 @@ export class IntakeEngine {
       : [job]
     return { kind: 'register', jobs, verdict, unfound, overflow }
   }
+}
+
+/** 수집 대상 직무(대표 2026-12-14 A안): AI가 고른 공식 직업분류의 대분류(코드 첫 숫자)로 정한다 — 낱말 규칙이 AI 판정을 대신하지 않는다.
+ *  대분류 2(전문가)·3(기술자·준전문가)·4(사무 종사자)는 수집하지 않는다(사유 `office_professional: 대분류`).
+ *  대분류 1(관리자)은 수집하되 사유를 원본 이력에 남긴다(job._occupation_scope = 'manager_kept'). 코드가 없으면(분류 불가) 기존 흐름 그대로. */
+export const OUT_OF_SCOPE_GROUPS = new Set(['2', '3', '4'])
+export function occupationGroup(code: unknown): string {
+  const head = str(code).trim().charAt(0)
+  return /\d/.test(head) ? head : ''
+}
+function outOfScope(job: IntakeJob): string | null {
+  const group = occupationGroup(job.occupation_code)
+  if (OUT_OF_SCOPE_GROUPS.has(group)) return `office_professional: ${group}`
+  if (group === '1') job._occupation_scope = 'manager_kept'
+  return null
 }
 
 function stopped(e: unknown, job: IntakeJob): IntakeResult {

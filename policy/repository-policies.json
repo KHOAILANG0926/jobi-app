@@ -486,20 +486,24 @@
         "Lee 2026-10-17",
         "Lee 2026-11-01",
         "결정 0005",
-        "Lee 2026-12-09"
+        "Lee 2026-12-09",
+        "Lee 2026-12-14"
       ],
       "code": [
         "src/lib/businessType.ts",
         "scripts/ocr/occupation-fill.mjs",
         "scripts/ocr/read-occupation-ai.mjs",
-        "src/lib/intakeEngine.ts"
+        "src/lib/intakeEngine.ts",
+        "crawler/crawl_facebook.py"
       ],
       "tests": [
         "supabase/tests/occupation_publication.pglite.test.mjs",
         "src/lib/businessType.test.ts",
         "scripts/ocr/read-occupation-ai.test.mjs",
         "scripts/ocr/occupation-fill.test.mjs",
-        "src/lib/intakeEngine.test.ts"
+        "src/lib/intakeEngine.test.ts",
+        "api/_intake-store.test.ts",
+        "crawler/test_job_error_isolation.py"
       ],
       "guarded": [
         "src/lib/businessType.ts"
