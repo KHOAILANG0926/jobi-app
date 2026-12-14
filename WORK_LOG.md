@@ -1,3 +1,8 @@
+## 2026-12-14 — 크롤링 개선 1단계 ①~⑥·잔재 정리 (Claude)
+- 요청(대표 12-14 "기존 크롤링 구조 정리와 개선안 1단계 ①~⑥ 모두 진행", Codex 추가 결함 3건 포함).
+- 변경: #1557(crawler/·api/_lib/intake-*·auto-location-runtime·intakeEngine) 1단계 ①~⑥·보류함 0건 복구·HOLD_ONLY `{retry_held,company}`·시험 전용 함수 7개 삭제 · #1558(대표 승인) ops-publish-jobs.yml 삭제·고아 함수 7개 drop migration(+setup/local/production_check)·claude-auto 주석.
+- 검증: tsc·`npm test` 185/185·build·크롤러 시험 전부·DOM 시험 16/16(CI crawl-install 성공)·폐기용 PG16 migration 시험.
+- 남은 문제: Geoapify(TopCV 좌표 실제 사용, VPS 열쇠 미확인)·R7 글자 없는 사진(정책)·실제 수집 시험(대표 지시 뒤).
 ## 2026-12-14 — 크롤링 최종 구조 정리·필수 결함 수정 (Claude)
 - 요청(대표 12-14 「JOBI 크롤링 시스템 최종 구조 정리 및 필수 결함 수정」, Codex 최종 전수점검 보고서 C-01~12·A·B·D~H).
 - 변경: #1552 수집기(C-01·02·03·10·11, B-01·04, A-01~03, C-09·12 수집기 쪽) · #1553 받는 곳(C-04~09, B-02·04·05) · #1555 승인분(C-12 워크플로·저녁 보고 origin·집계 원문별·화면 감사 placement 번호 빠짐 제거·잔재 삭제, #1554 합침).
@@ -44,9 +49,3 @@
 - 수정 파일(이 PR): `policy/intake-sources.json`, `crawler/test_address_pipeline_integration.py`(옛 입구 시험을 스위치 꺼진 상태로 고정), 이 문서·HANDOFF.
 - 검증: 파이썬 수집기 시험 전부·`npm test` 186/186 통과. 실제 크롤링 검증은 하지 않음(대표 지시 — 전체 프로세스 완성 뒤).
 - 남은 문제: 실제 크롤링 1차·2차 검증, 옛 경로 삭제(7-5·8단계), 한국 Facebook(7-6)·체인 매장 규정은 대표 결정.
-## 2026-12-12 — 대표 제공 글을 받는 곳(api/intake)으로: 수동 실행·Facebook 전환·지점 번호 (Claude)
-- 요청(대표 12-12 "새 입구를 만들지 말 것. 입구는 api/intake 하나", "GitHub Secrets에 이미 있는 받기 전용 열쇠를 쓰는 실행을 하나 만들어", "Facebook 전환 한 줄", "회사 이름에 지점명이 없으면 지점 주소를 지점 값으로"): 대표 제공 글의 3분 경로 등록.
-- 변경: `.github/workflows/intake-manual.yml`(수동, ops-keys·master만, 입력은 이벤트 파일에서만 읽음) + `crawler/intake_manual.py`(수집기 `parse_post`·`to_db_payload`·`intake_send` 재사용, 판정 없음, 답의 처리 결과·공고 번호·사유 종류·시각만 출력) · `intake_send.ask`(답 그대로·dry_run) · `policy/intake-sources.json`에 `crawler_facebook` · 지점 값 `addressReader.companyBranch`(`applyDuplicateVerdict`·`company-code-assign.mjs` 공통) · 보호 경로 목록·CODEOWNERS·CLAUDE.md·RULES_CORE·정책 색인.
-- 원인(2220): 지점 번호의 지점 값은 주소가 아니라 회사 이름의 브랜드 뒤 글자였다 — "ANTA"뿐인 두 매장은 빈 값 하나로 묶임. 지점 분리(공고 2개·근무지 각각)와 중복 판정은 지점 번호와 무관.
-- 검증: `crawler/test_intake_manual.py`(기준 사례 = 실제 변환 결과, 기록에 입력 없음) · `api/_intake.test.ts`(실제 요청 처리 + 실제 전환 스위치가 같은 묶음을 거절하지 않음) · `addressReader.test.ts`·`api/auto-location-runtime.test.ts`(지점 값) · 수집기 시험 전부 · 격리 E2E `intake-flow-e2e.mjs` 7번(등록·공개·출처·지점 번호 분리 — PR 검사에서 실행).
-- 남은 문제: 운영 받는 곳에 실제로 보내는 시험은 병합 전에는 못 한다(받기 전용 열쇠는 master 실행에만 주어짐) → 병합 뒤 첫 실행에서 확인. 이미 저장된 공고의 지점 번호는 그대로(회사 코드 붙이기를 적용 실행할 때 다시 붙음). 채팅에 붙인 캡처는 실행에 넘길 수 없어 사진은 주소로만.
