@@ -138,7 +138,7 @@ assert [i["job"]["source_text"] for i in v24] == ["A", json.dumps({"bad": 1, "t"
 # 실제 보관 원본에 source가 빠진 결함(B-04)을 가렸다.
 import crawl_facebook as _fb
 fbi = ps._archive_items_of({"jobs": [{"fb_post_key": "id:123", "source_text": "B", "title": "Tuyển", "_company_from_text": True, "fb_time": None}], "groups": []})
-assert fbi == [{"route": "facebook_dryrun", "reason": "", "job": {"source": "facebook", "source_url": "https://www.facebook.com/123", "source_text": "B",
+assert fbi == [{"route": "facebook_dryrun", "reason": "", "post_key": "id:123", "job": {"source": "facebook", "source_url": "https://www.facebook.com/123", "source_text": "B",
                                                                     "title": "Tuyển", "_company_from_text": True}}], fbi
 assert fbi[0]["job"] == _fb.intake_payload({"fb_post_key": "id:123", "source_text": "B", "title": "Tuyển", "_company_from_text": True}), "보내기와 보관이 같은 모양"
 assert ps._archive_items_of({"items": [1]}) == [1] and ps._archive_items_of([1]) is None
@@ -147,6 +147,98 @@ if _real_topcv is None:
 else:
     sys.modules["crawl_topcv"] = _real_topcv
 print("source archive (crawl-source) passed")
+
+# 미리 보기 후보 상태(대표 2026-12-14): 보관 전에 후보마다 새 글·등록된 공고(번호)·보류함(상태)·앞선 실행 수집·이번 실행 처음·조회 실패를 가른다.
+# 가짜 DB: local_jobs(기존 공고 — 받는 곳과 같은 같은 공고 판정) + research_artifacts(보류함·원본 보관, payload.source_url·이름으로 찾음).
+class _PQ:
+    def __init__(self, db, table):
+        self.db, self.table, self.op, self.row, self.f, self.like_ = db, table, None, None, {}, None
+    def select(self, *_): self.op = self.op or "select"; return self
+    def eq(self, k, v): self.f[k] = v; return self
+    def like(self, col, pat): self.like_ = (col, pat.strip("%")); return self
+    def order(self, *_): return self
+    def range(self, a, b): self.rng = (a, b); return self
+    def limit(self, *_): return self
+    def update(self, row): self.op, self.row = "update", row; return self
+    def upsert(self, row, **_): self.op, self.row = "upsert", row; return self
+    def execute(self):
+        if self.db.fail and self.table in self.db.fail:
+            raise RuntimeError("db down")
+        class R: data = None
+        r = R()
+        if self.table == "local_jobs":
+            col, pat = self.like_
+            rows = [j for j in self.db.jobs if pat in str(j.get(col) or "")]
+            r.data = rows[self.rng[0]:self.rng[1] + 1]
+            return r
+        arts = self.db.arts
+        if self.op == "select":
+            def hit(a):
+                return all((a["payload"].get("source_url") if k == "payload->>source_url" else a[k]) == v for k, v in self.f.items())
+            r.data = [{"payload": a["payload"], "meta": a["meta"]} for a in arts if hit(a)]
+        elif self.op == "update":
+            next(a for a in arts if a["kind"] == self.f["kind"] and a["name"] == self.f["name"])["meta"] = self.row["meta"]
+        elif not any(a["kind"] == self.row["kind"] and a["name"] == self.row["name"] for a in arts):
+            arts.append(dict(self.row))
+        return r
+class _PC:
+    def __init__(self, jobs=(), arts=(), fail=()):
+        self.jobs, self.arts, self.fail = list(jobs), [dict(a) for a in arts], set(fail)
+    def table(self, name): return _PQ(self, name)
+U = "https://www.facebook.com/"
+def _cand(n, **kw):
+    return {"route": "facebook_dryrun", "reason": "", "post_key": f"id:{n}",
+            "job": {"source": "facebook", "source_url": U + str(n), "source_text": "Tuyển phục vụ, gọi 0912345678 hr@x.vn", "title": f"Phục vụ {n}", "company": "Quán A", **kw}}
+def _art(kind, n, meta): return {"kind": kind, "name": f"{kind}-{n}", "payload": {"source_url": U + str(n)}, "meta": meta}
+db_jobs = [{"id": 7001, "title": "Phục vụ 1", "company": "Quán A", "location": "", "source_url": U + "1", "description": "[source:facebook] x"},
+           # 같은 원문의 다른 지점(번지가 다른 곳) — 후보 7의 지점과 다르면 등록된 공고가 아니다
+           {"id": 7002, "title": "Phục vụ 7", "company": "Quán A", "location": "12 Lý Thái Tổ, Bắc Ninh", "source_url": U + "7", "description": "x"}]
+arts = [_art(ig.HOLD_KIND, 2, {"status": "unfound"}),
+        _art(ig.SOURCE_KIND, 3, {"history": [{"run_id": "100", "stage": "collected"}]}),        # 앞선 실행
+        _art(ig.SOURCE_KIND, 4, {"history": [{"run_id": "200", "stage": "collected"}]}),        # 이번 실행(같은 실행 다시 돌리기)
+        _art(ig.HOLD_KIND, 1, {"status": "held"})]                                               # 등록된 공고에 보류 줄도 있으면 함께 표시
+cands = [_cand(1), _cand(2), _cand(3), _cand(4), _cand(5), _cand(7, location="88 Trần Hưng Đạo, Bắc Ninh")]
+st = ps.preview_status(cands, client=_PC(db_jobs, arts), run_id="200")
+assert [(r["post_key"], r["status"], r["job_id"], r["hold"]) for r in st] == [
+    ("id:1", "known_job", 7001, "held"), ("id:2", "hold", None, "unfound"), ("id:3", "collected_earlier", None, None),
+    ("id:4", "this_run", None, None), ("id:5", "new", None, None), ("id:7", "new", None, None)], st
+assert ps.preview_status([_cand(7, location="12 Lý Thái Tổ, Bắc Ninh")], client=_PC(db_jobs), run_id="200")[0]["job_id"] == 7002  # 같은 지점이면 등록된 공고
+# 1000줄 넘는 기존 공고도 끝까지 읽는다(load_existing_lookup_maps 나눠 읽기) — 1001번째 줄의 공고를 새 글로 보지 않음
+many = [{"id": i, "title": f"T{i}", "company": "C", "location": "", "source_url": U + f"9{i}", "description": "x"} for i in range(1, 1002)]
+assert ps.preview_status([_cand("91001", title="T1001", company="C")], client=_PC(many), run_id="1")[0]["job_id"] == 1001
+# 실행 번호가 없는 예전 보관 이력·실행 번호를 모를 때는 앞선 수집으로 본다
+assert ps.preview_status([_cand(3)], client=_PC(arts=[_art(ig.SOURCE_KIND, 3, {"history": [{"stage": "collected"}]})]), run_id="200")[0]["status"] == "collected_earlier"
+assert ps.preview_status([_cand(4)], client=_PC(arts=arts), run_id="")[0]["status"] == "collected_earlier"
+# 조회 실패는 새 글이 아니다: 기존 공고 조회 실패 → 전부 unknown, 보류함·보관 조회 실패 → 그 후보 unknown(등록된 공고는 그대로 known_job)
+out_ = io.StringIO()
+with contextlib.redirect_stdout(out_):
+    assert {r["status"] for r in ps.preview_status(cands, client=_PC(db_jobs, arts, fail={"local_jobs"}), run_id="200")} == {"unknown"}
+    st2 = ps.preview_status(cands[:2], client=_PC(db_jobs, arts, fail={"research_artifacts"}), run_id="200")
+assert [(r["status"], r["job_id"], r["hold"]) for r in st2] == [("known_job", 7001, "?"), ("unknown", None, "?")], st2
+# archive_only: 상태는 보관 전에 판정(이번 실행이 방금 보관한 줄을 '앞선 수집'·'이번 실행'으로 착각하지 않음), 요약 표·로그에 원문·번호·이메일·주소·회사 이름 없음
+summary = Path(tempfile.mkdtemp()) / "summary.md"
+os.environ["GITHUB_STEP_SUMMARY"], os.environ["SOURCE_RUN_ID"] = str(summary), "300"
+pc = _PC(db_jobs, arts)
+buf3 = io.StringIO()
+with contextlib.redirect_stdout(buf3):
+    assert ps.archive_only([_cand(5), _cand(6)], client=pc) == 0
+del os.environ["GITHUB_STEP_SUMMARY"], os.environ["SOURCE_RUN_ID"]
+table = summary.read_text(encoding="utf-8")
+assert "| id:5 | new " in table and "| id:6 | new " in table and "new 2" in table, table
+assert sum(a["kind"] == ig.SOURCE_KIND for a in pc.arts) == 4  # 보관은 그대로 됨
+for secret in ("0912345678", "hr@x.vn", "facebook.com", "Quán A", "Phục vụ", "Tuyển"):
+    assert secret not in table and secret not in buf3.getvalue(), secret
+assert buf3.getvalue().count("후보 상태: id:") == 2 and buf3.getvalue().index("후보 상태") < buf3.getvalue().index("보관 확인"), buf3.getvalue()
+assert ps.preview_status([{**_cand(5), "post_key": "https://www.facebook.com/5"}], client=_PC(), run_id="1")[0]["post_key"] == "(키 없음)"  # 키 칸에도 주소를 찍지 않음
+# 다시 돌린 같은 실행(SOURCE_RUN_ID 300)에서는 방금 보관한 후보가 이번 실행 처음, 다른 실행에서는 앞선 수집
+assert [r["status"] for r in ps.preview_status([_cand(5)], client=pc, run_id="300")] == ["this_run"]
+assert [r["status"] for r in ps.preview_status([_cand(5)], client=pc, run_id="301")] == ["collected_earlier"]
+# 다른 수집원 보관(crawl.yml 등)은 상태 표를 만들지 않는다(조회 없음)
+buf4 = io.StringIO()
+with contextlib.redirect_stdout(buf4):
+    assert ps.archive_only([{"route": "ingest", "job": src}], client=_PC(fail={"local_jobs"})) == 0
+assert "후보 상태" not in buf4.getvalue()
+print("preview candidate status passed")
 
 # 이미 본 공고 상태 파일(seen_state, vieclam24h 정기 수집과 같은 형식): 본 주소는 상세를 다시 열지 않음
 import seen_state
