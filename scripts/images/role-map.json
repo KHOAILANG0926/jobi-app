@@ -55,7 +55,10 @@
     "sales": [
       "5223"
     ],
-    "general": []
+    "general": [],
+    "fast_food_prep": [
+      "9401"
+    ]
   },
   "environments": {
     "restaurant": "nha_hang",
