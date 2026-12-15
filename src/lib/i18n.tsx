@@ -6,83 +6,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { kvLocal } from './kvStore'
 
-export type Lang = 'vi' | 'ko' | 'en'
+import { compileDict, lookupIn, onJobPairs, type Dict, type Lang } from './i18nLookup'
+export { compileDict, lookupIn, localizeSalaryUnits, registerJobPairs } from './i18nLookup'
+export type { Lang } from './i18nLookup'
 export const LANGS: readonly { code: Lang; label: string; short: string }[] = [
   { code: 'vi', label: 'Tiếng Việt', short: 'VI' },
   { code: 'ko', label: '한국어', short: 'KO' },
   { code: 'en', label: 'English', short: 'EN' },
 ]
-type Dict = { exact: Record<string, string>; patterns: { re: RegExp; to: string }[] }
 const LOADED: Partial<Record<Exclude<Lang, 'vi'>, Dict>> = {}
 const STORE_KEY = 'vgb:lang'
-
-/** 수치 결합 문구: 열쇠의 {0}·{1} 자리에 들어온 글자(숫자·영문 이름, 또는 그 자체가 사전에 있는 글자)를 맞춘다.
- *  자리가 붙어 있는 열쇠({0}{1})는 어디서 끊을지 알 수 없어 쓰지 않는다. */
-export function compileDict(raw: Record<string, string>): Dict {
-  const patterns: Dict['patterns'] = []
-  for (const [k, v] of Object.entries(raw)) {
-    if (!/\{\d+\}/.test(k) || /\}\{/.test(k)) continue
-    const src = k.split(/(\{\d+\})/).map((p) => /^\{\d+\}$/.test(p) ? `(?<g${p.slice(1, -1)}>.*?)` : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('')
-    try { patterns.push({ re: new RegExp(`^${src}$`, 'su'), to: v }) } catch { /* 같은 자리 번호가 두 번 — 그 열쇠만 쓰지 않음 */ }
-  }
-  // 고정 글자가 긴 열쇠부터(더 구체적인 문구가 먼저 맞도록)
-  const fixedLen = (re: RegExp) => re.source.replace(/\(\?<g\d+>\.\*\?\)/g, '').length
-  patterns.sort((a, b) => fixedLen(b.re) - fixedLen(a.re))
-  return { exact: raw, patterns }
-}
 
 async function loadDict(lang: Exclude<Lang, 'vi'>): Promise<void> {
   if (LOADED[lang]) return
   const raw = lang === 'ko' ? (await import('../data/i18n/ko')).KO : (await import('../data/i18n/en')).EN
-  LOADED[lang] = compileDict(raw)
+  LOADED[lang] = compileDict(raw, lang)
 }
 
-const VI_LETTER = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i
-const SEP = /(\s+·\s+|:\s+|,\s+|;\s+|\s+\/\s+|\s+[—–-]\s+)/
-
-/** 사전 그대로·괄호 안·구분자(· : , ; / —)로 이은 조각. 베트남어 글자가 한 조각이라도 남으면 null(섞인 글자를 만들지 않는다). */
-function exactish(d: Dict, key: string, depth = 0): string | null {
-  const hit = d.exact[key]
-  if (hit !== undefined) return hit
-  const paren = /^\((.+)\)$/.exec(key)
-  if (paren) { const inner = exactish(d, paren[1].trim(), depth); return inner === null ? null : `(${inner})` }
-  if (depth > 0) return null
-  const parts = key.split(SEP)
-  if (parts.length < 3) return null
-  let changed = false
-  const out = parts.map((p, i) => {
-    if (i % 2 === 1 || !VI_LETTER.test(p)) return p
-    const t = exactish(d, p.trim(), 1)
-    if (t === null) return null
-    changed = true
-    return t
-  })
-  return changed && out.every((p) => p !== null) ? out.join('') : null
-}
-
-/** 글자 한 조각(앞뒤 공백 제외)을 사전으로. 맞는 열쇠가 없으면 null. */
-export function lookupIn(d: Dict | undefined, text: string): string | null {
-  const key = text.replace(/\s+/g, ' ').trim()
-  if (!d || !key || !VI_LETTER.test(key)) return null
-  const hit = exactish(d, key)
-  if (hit !== null) return hit
-  for (const p of d.patterns) {
-    const m = p.re.exec(key)
-    if (!m) continue
-    const g = m.groups ?? {}
-    let ok = true
-    // 자리 안의 글자: 베트남어가 있으면 그 자체가 사전에 있어야 한다(공고 제목 같은 자유 글자를 반만 바꾸지 않음)
-    const res = p.to.replace(/\{(\d+)\}/g, (_, n: string) => {
-      const part = (g[`g${n}`] ?? '').trim()
-      if (!VI_LETTER.test(part)) return part
-      const t = exactish(d, part)
-      if (t === null) ok = false
-      return t ?? part
-    })
-    if (ok) return res
-  }
-  return null
-}
 export const lookup = (lang: Lang, text: string): string | null => lang === 'vi' ? null : lookupIn(LOADED[lang], text)
 
 /** 사전 한 곳. vars는 {이름} 자리에 넣는다(사전 열쇠도 같은 {이름} 모양). */
@@ -95,15 +35,6 @@ export function translate(lang: Lang, vi: string, vars?: Record<string, string |
 /** ' · '로 이은 구조화 값(업종 묶음·복리후생 목록)을 조각마다 사전으로 — 사전에 없는 조각은 그대로. */
 export function translateJoined(lang: Lang, text: string, sep = ' · '): string {
   return lang === 'vi' ? text : text.split(sep).map((p) => translate(lang, p.trim())).join(sep)
-}
-
-/** 급여 금액 글자의 단위 낱말만 바꾼다(숫자는 그대로). */
-export function localizeSalaryUnits(lang: Lang, text: string): string {
-  if (lang === 'vi' || !text) return text
-  const U = lang === 'ko'
-    ? [[/triệu/gi, '백만'], [/nghìn|ngàn/gi, '천'], [/\/\s*tháng/gi, '/월'], [/\/\s*ngày/gi, '/일'], [/\/\s*giờ/gi, '/시간'], [/\/\s*ca/gi, '/교대'], [/\s*giờ\b/gi, '시간'], [/Thỏa thuận/gi, '협의']]
-    : [[/triệu/gi, 'million'], [/nghìn|ngàn/gi, 'thousand'], [/\/\s*tháng/gi, '/month'], [/\/\s*ngày/gi, '/day'], [/\/\s*giờ/gi, '/hour'], [/\/\s*ca/gi, '/shift'], [/\s*giờ\b/gi, ' hours'], [/Thỏa thuận/gi, 'Negotiable']]
-  return (U as [RegExp, string][]).reduce((s, [re, to]) => s.replace(re, to), text)
 }
 
 /** lang = 이 화면 조각에 보이는 언어, selected = 사용자가 고른 언어('원문 보기' 안에서도 그대로). */
@@ -180,9 +111,10 @@ function startDomTranslator(lang: Lang): () => void {
     }
     if (!raf) raf = requestAnimationFrame(flush)
   })
+  const offPairs = onJobPairs(() => { walk(document.body); obs.takeRecords() })
   walk(document.body)
   obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...ATTRS, 'data-lang-original'] })
-  return () => { obs.disconnect(); if (raf) cancelAnimationFrame(raf); restore() }
+  return () => { offPairs(); obs.disconnect(); if (raf) cancelAnimationFrame(raf); restore() }
 }
 
 export function LangProvider({ children }: { children: ReactNode }) {

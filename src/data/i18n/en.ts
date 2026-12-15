@@ -2324,4 +2324,10 @@ export const EN: Record<string, string> = {
   "Nhà lãnh đạo": "Managers",
   "Ảnh {0}": "Photo {0}",
   "Xoá {0}": "Delete {0}",
+  // 화면이 공고 글에서 만든 문구(직무별 요약·나이·급여 칸 이름) — 2026-12-15 번역 검증
+  "Thu nhập": "Income",
+  "{0} tuổi": "{0} years old",
+  "tuổi {0}": "age {0}",
+  "{0} bữa": "{0} meals",
+  "Ăn ca: chỉ {0}": "Shift meals: {0} only",
 }

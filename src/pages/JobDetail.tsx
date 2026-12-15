@@ -57,7 +57,7 @@ import { emailApplyUrl, recruitingEmailOf } from '../lib/emailApply'
 import { usesAlbamonLayout, albamonConditionLines, albamonCompose, sourceAgeValue } from '../lib/jobQuyenLoi'
 import { LangScope, T, translateJoined, useLang, useT } from '../lib/i18n'
 import { TranslateNotice } from '../components/TranslateNotice'
-import { useJobTranslation } from '../lib/useJobTranslation'
+import { useJobTitleTranslations, useJobTranslation } from '../lib/useJobTranslation'
 
 const CONDITION_DETAIL_KEY: Record<string, DetailTextKey> = {
   allowance: '04', hours: '03', workDays: '03', workPeriod: '03', shift: '03', jobDuration: '03', weekend: '03', benefits: '05',
@@ -178,6 +178,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const job = previewJob ?? publicJob ?? adminPreview ?? undefined
   // 번역 2단계(대표 2026-12-15): 저장된 AI 번역(Haiku)으로 제목·상세요강 줄·자유 서술 칸을 바꾼다. 없으면 원문 그대로. 미리보기는 번역 없음.
   const tr = useJobTranslation(previewJob ? undefined : job?.id)
+  const titleTr = useJobTitleTranslations()   // 같은 회사 다른 공고 제목: 카드와 같은 저장된 제목 번역
   // Lee 2026-11-08 B안: 간편 템플릿으로 쓴 공고는 ④ 상세요강을 그 모양 그대로. 서버 화면(SSR)과 어긋나지 않게 화면이 뜬 뒤에 정리해서 넣는다.
   const [templateHtml, setTemplateHtml] = useState('')
   useEffect(() => { setTemplateHtml(sanitizeTemplateHtml(job?.descriptionHtml)) }, [job?.descriptionHtml])
@@ -1109,7 +1110,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                 <p className="jd2-box__sub"><T>Tin khác của công ty</T></p>
                 <ul className="jd2-card__body jd2-other-jobs">
                   {otherJobsOfCompany.map((j) => (
-                    <li key={j.id}><Link to={`/viec-lam/${j.id}`}>{j.title}</Link></li>
+                    <li key={j.id}><Link translate="no" to={`/viec-lam/${j.id}`}>{titleTr(j.id) ?? j.title}</Link></li>
                   ))}
                 </ul>
               </div>

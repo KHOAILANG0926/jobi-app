@@ -476,3 +476,26 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(!texts.some((t) => /0987/.test(t)), '번역에 전화번호를 보내지 않음')
   console.log('jobDetailSections: 상세요강 줄 번역 열쇠 일치 통과')
 }
+
+// 번역 2단계 결함 수정(대표 2026-12-15 운영 검증): 여러 직무 공고(#4982 모양)의 근무조건 요약 칸은 화면이 원문에서 만들어 ';'에서 나눠 그린다 —
+// 그 조각마다 번역 짝 + 화면 사전으로 찾혀야 한다(운영에서 'Rửa bát: nghỉ 4 ngày/tháng;'가 베트남어로 남았음). 같은 회사 다른 공고 제목은 저장된 제목 번역.
+{
+  const { translatableTexts } = await import('./jobTranslation.ts')
+  const { roleConditionSummary } = await import('./jobRolePresentation.ts')
+  const { compileDict, lookupIn, registerJobPairs } = await import('./i18nLookup.ts')
+  const { KO } = await import('../data/i18n/ko.ts')
+  const desc = 'CÔ RỬA BÁT FULL TIME — Tháng nghỉ 4 ngày\nCÔ RỬA BÁT FULL TIME — Bao ăn 2 bữa\nNHÂN VIÊN NAM/NỮ CHẠY BÀN PART TIME — Mức lương: 30k-35k/ 1h + thưởng + tip'
+  const texts = translatableTexts({ title: 'Tuyển', company: 'C', description: desc })
+  const off = registerJobPairs('ko', Object.fromEntries(texts.map((t) => [t, `T:${t}`])))
+  const ko = compileDict(KO, 'ko')
+  const days = roleConditionSummary(desc)?.workDays ?? ''
+  const pieces = days.split(/(?<=;)\s+/)   // ConditionLines가 그리는 조각
+  const missing = pieces.filter((p) => lookupIn(ko, p) === null)
+  off()
+  assert(pieces.length >= 2 && missing.length === 0, `근무조건 조각 번역 못 찾음: ${JSON.stringify(missing)}`)
+  const fsName = 'node:fs'
+  const { readFileSync: read } = await import(fsName)
+  const src: string = read(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
+  assert(/titleTr\(j\.id\) \?\? j\.title/.test(src), '같은 회사 다른 공고 제목 번역')
+  console.log('jobDetailSections: 직무별 요약 조각·다른 공고 제목 번역 통과')
+}

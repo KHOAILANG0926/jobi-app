@@ -1,3 +1,10 @@
+## 2026-12-15 — 번역 2단계 검증·결함 수정 (Claude)
+- 요청: 대표 "운영 배포만 완료된 상태 — 기능·품질·비용 검증과 결함 수정까지".
+- 검증(운영 공개 조회): 최초 20건 원문↔번역 대조, 버린 9줄 원인(요일 Thứ 2→월요일·달 tháng 12→December를 숫자로 비교, 버린 줄은 원문 지문이 같아 다시 묻지 않음 — AI 원답은 저장되지 않아 미확인), 화면 스캔(PC·모바일 카드·상세·검색: 급여 단위·직무별 요약 조각·지도 목록 제목·다른 공고 제목 미번역), 매시 예약 0회 실행, 한도·비용 기록 없음.
+- 변경: `jobTranslation.ts`(tr-v2·요일/달 표지 검사·사유 코드·조각/요약/카드 열쇠·shift_type 제외) · `job-translate.mjs`(지시문 단위·요일·달, 공고 사이 재사용, 사전이 바꾸는 글 제외, failed 3번, external_api_reserve, 토큰/비용·상태 요약, card 짝) · `i18nLookup.ts`(사전 찾기 분리 + 공고 짝 올림·급여 금액 단위·끝 부호/+N) · `useJobTranslation.ts`(짝 올림·목록 card 읽기) · JobDetail 다른 공고 제목 · 사전 6줄 · migration `20261215200000`(version·failed·card 칸, 'anthropic_translate' 월 1,500) · job-translate.yml(job-ocr-check 끝날 때 + 매시).
+- 검증: tsc·build·npm test·시험 DB(migration+local+production_check)·정책 검사 모의·로컬 미리보기 화면 스캔(카드 급여 전부 번역).
+- 남은 문제: 병합·적용 뒤 전체 번역 실행과 운영 재검증(품질·버린 줄·2번째 실행 0줄·비용·화면).
+
 ## 2026-12-15 — 웹 번역 2단계: 공고 글 AI 번역(Haiku) (Claude)
 - 요청: 대표 "베트남 사이트 번역이 일부만 됨" → "번역은 같이해, 베트남 사이트는 하이쿠"(한국 앱은 Opus, 별도).
 - 변경: 1단계 데모(고정 사전) 합침 · 번역 표 migration(`20261215160000_job_translations`, RLS = local_job_is_visible) · 번역 실행기 `scripts/translate/job-translate.mjs`+`job-translate.yml` · 열쇠 규칙 `src/lib/jobTranslation.ts` · 화면 `useJobTranslation.ts`(상세 제목·상세요강 줄·조건 칸·직무 제목, 카드 제목) · 안내 줄 'AI 번역'.

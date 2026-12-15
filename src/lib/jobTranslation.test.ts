@@ -1,5 +1,5 @@
 // 공고 내용 번역 2단계(대표 2026-12-15) 시험 — 번역기와 화면이 같은 열쇠를 쓰는지, 번호·숫자가 바뀐 번역을 버리는지.
-import { translatableTexts, translationLookup, acceptTranslation, trKey, withoutPhones } from './jobTranslation.ts'
+import { translatableTexts, cardTexts, translationLookup, acceptTranslation, rejectReason, numberTokens, trKey, withoutPhones } from './jobTranslation.ts'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 
 const job = {
@@ -33,4 +33,31 @@ assert(texts.includes(trKey(job.title)), '4a 원래 제목')
 // 5) 여러 직무 줄: 화면이 나눠 보여 주는 직무 제목·내용도 열쇠(실제 공고 #4982 모양)
 const multi = translatableTexts({ title: 'Tuyển', company: 'X', description: 'NHÂN VIÊN NAM/NỮ CHẠY BÀN PART TIME — Yêu cầu: nhanh nhẹn, dễ hòa nhập' })
 assert(multi.includes('NHÂN VIÊN NAM/NỮ CHẠY BÀN PART TIME') && multi.includes('Yêu cầu: nhanh nhẹn, dễ hòa nhập'), '5 직무 줄 나눔')
+// 6) 요일·달은 숫자가 아니라 표지로 같은지 본다(2026-12-15 운영 검증: 맞는 번역이 숫자 비교에 버려짐) — 검사는 더 엄격해짐
+assert(acceptTranslation('Thứ 2-Thứ 6: 10h-17h', '월요일-금요일: 10h-17h'), '6a 요일 한국어')
+assert(acceptTranslation('Thứ 7-CN: 10h-20h', 'Sat–Sun: 10h–20h'), '6b 요일 영어 줄임')
+assert(acceptTranslation('Thứ Hai đến Thứ Bảy', 'Monday to Saturday'), '6c 글자 요일')
+assert(acceptTranslation('Quà hội nhập 6tr khi nhận việc trong tháng 12', 'Welcome gift of 6 million when starting in December'), '6d 달 이름')
+assert(acceptTranslation('Quà hội nhập 6tr khi nhận việc trong tháng 12', '12월 입사 시 6백만 환영 선물'), '6e 달 한국어')
+assert(rejectReason('Thứ 2-Thứ 6: 10h-17h', 'Tuesday–Friday: 10h–17h') === 'numbers', '6f 다른 요일 거부')
+assert(rejectReason('Thứ 2-Thứ 6: 10h-17h', '월-금: 10시-17시') === 'numbers', '6g 한 글자 요일(달과 헷갈림)은 거부')
+assert(rejectReason('Thử việc 2 tháng', '2월 수습') === 'numbers' && acceptTranslation('Thử việc 2 tháng', '2개월 수습'), '6h 기간을 달로 바꾸면 거부')
+assert(rejectReason('Ca 8h–17h hoặc 14h–23h', 'Shift 8am–5pm or 2pm–11pm') === 'numbers', '6i 12시간제로 바꾸면 거부')
+assert(acceptTranslation('thưởng tháng 13', '13번째 달 급여(연말 보너스)') && acceptTranslation('làm 26 ngày/tháng', '월 26일 근무'), '6j 13월·월 단위')
+assert(JSON.stringify(numberTokens('T2 - T6')) === JSON.stringify(numberTokens('Mon - Fri')), '6k T2 줄임')
+assert(rejectReason('x', null) === 'empty' && rejectReason('Liên hệ', '0912345678') === 'phone' && rejectReason('Ca', 'x'.repeat(200)) === 'long', '6l 사유')
+// 7) 근무조건 칸 값은 구분자 조각도 열쇠(화면이 ';'에서 나눠 그림) · 교대 코드(shift_type)는 번역하지 않음(사전 이름표)
+const cond = translatableTexts({ title: 'T', company: 'C', work_days: 'Rửa bát: nghỉ 4 ngày/tháng; chạy bàn: chưa nêu', shift_type: 'rotating' } as never)
+assert(cond.includes('Rửa bát: nghỉ 4 ngày/tháng; chạy bàn: chưa nêu') && cond.includes('nghỉ 4 ngày/tháng') && cond.includes('chạy bàn'), '7a 조각 열쇠')
+assert(!cond.includes('rotating'), '7b 교대 코드 제외')
+assert(!texts.includes('8.000.000 - 10.000.000đ/tháng'), '7c 상세요강 줄은 조각으로 나누지 않음(통째로 그림)')
+// 8) 여러 직무 공고: 화면이 원문에서 만들어 보여 주는 요약(근무일·식사)·직무 이름도 열쇠(실제 공고 #4982 모양)
+const roles = translatableTexts({ title: 'T', company: 'C', description: 'CÔ RỬA BÁT FULL TIME — Tháng nghỉ 4 ngày\nCÔ RỬA BÁT FULL TIME — Bao ăn 2 bữa\nNHÂN VIÊN NAM/NỮ CHẠY BÀN PART TIME — Mức lương: 30k-35k/ 1h + thưởng + tip' })
+assert(roles.some((t) => /nghỉ 4 ngày\/tháng/.test(t)), '8a 직무별 근무일 요약')
+assert(roles.includes('rửa bát') || roles.includes('chạy bàn'), '8b 짧은 직무 이름')
+// 9) 목록 글자(card): 카드 제목·원래 제목·급여 칸 글자·직무별 급여 줄 — 모두 번역할 글자 안에 있음(목록이 한 번에 읽는 짝)
+const listJob = { title: 'Tuyển nhân viên phục vụ', company: 'Quán A', salary: 'từ 8 đến 12 triệu một tháng, thưởng lễ', description: '' }
+const card = cardTexts(listJob)
+assert(card.includes('từ 8 đến 12 triệu một tháng, thưởng lễ') && card.includes('thưởng lễ') && card.includes(trKey(listJob.title)), '9a 카드 글자')
+assert(card.every((t) => translatableTexts(listJob).includes(t)), '9b 카드 글자는 번역 대상 안')
 console.log('jobTranslation: 시험 통과')
