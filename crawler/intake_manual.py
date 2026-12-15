@@ -29,7 +29,7 @@ DEFAULT_SOURCE = "대표 제공(원문 Facebook 등)"
 FACEBOOK_HOSTS = ("facebook.com", "fb.com", "fb.watch")
 KEPT_QUERY = ("story_fbid", "id", "fbid", "v", "multi_permalinks")  # 글을 가리키는 칸만 남긴다(나머지는 추적 값)
 ANSWER_KEYS = ("status", "kind", "reason", "error", "job_ids", "job_id", "held_branches", "published", "unpublished",
-               "branches", "unfound", "overflow", "occupation", "work_days", "ms", "received_at", "done_at")
+               "branches", "unfound", "deferred", "occupation", "work_days", "ms", "received_at", "done_at")
 
 
 class BadInput(ValueError):
@@ -115,7 +115,7 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
     except Exception as exc:  # noqa: BLE001 — 입력 글이 오류 글자에 섞여 나가지 않게 종류만
         out(f"- 보내지 않음(준비 오류): {type(exc).__name__}")
         return 2
-    if not os.getenv("INTAKE_RECEIVE_KEY") and post is None:
+    if not intake_send.has_key() and post is None:
         out("- 보내지 않음: 받기 전용 열쇠 없음")
         return 2
     lines = [f"- 받는 곳이 받는 수집원인가: {'예' if ingest_gateway.uses_intake(job['source']) else '아니오 — 한국 수집원은 받는 곳이 거절'} ({ingest_gateway.channel_for(job['source'])})",

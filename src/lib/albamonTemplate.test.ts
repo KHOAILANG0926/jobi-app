@@ -22,7 +22,8 @@ eq([a.bar, a.style], [b.bar, 'box'], 'same industry → same color, box style')
 if (detailLook('am_thuc_do_uong', 1).bar === detailLook('san_xuat_xay_dung', 1).bar) throw new Error('different industries → different colors')
 // 2026-11-11: 공장 ④ 그림 = 카드 사진(같은 한 장, 공고 번호로 바뀌지 않음)
 import { industryPhotoUrl } from './cardPhoto.ts'
-for (const seed of [1, 2, 3]) eq(detailLook('san_xuat_xay_dung', seed, null, 'Samsung linh kiện điện tử', '', null, '8212').photo, industryPhotoUrl('san_xuat_xay_dung', null, 'Samsung linh kiện điện tử', undefined, '8212'), `factory detail = card photo (seed ${seed})`)
+// 고정 배정 번호가 있으면 카드·상세가 같은 한 장(같은 환경 후보가 여럿이어도 공고 번호로 바뀌지 않음)
+for (const seed of [1, 2, 3]) eq(detailLook('san_xuat_xay_dung', seed, null, 'Samsung linh kiện điện tử', '', null, '8212', 'template-07-dientu').photo, industryPhotoUrl('san_xuat_xay_dung', null, 'Samsung linh kiện điện tử', undefined, '8212', 'template-07-dientu'), `factory detail = card photo when assigned (seed ${seed})`)
 // Codex #683: 주소의 phố는 쌀국수(phở)가 아니다
 if (detailLook('am_thuc_do_uong', 1, null, '', 'Nhà hàng tuyển phục vụ. Địa chỉ: Thành phố Bắc Ninh').photo.includes('02c')) throw new Error('Thành phố is not phở')
 if (!detailLook('am_thuc_do_uong', 1, null, '', 'Quán phở Hà Nội tuyển phục vụ nhà hàng').photo.includes('02c')) throw new Error('phở shop → noodle kitchen art')

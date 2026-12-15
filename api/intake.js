@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { timingSafeEqual } from 'node:crypto'
+import { bearerToken, namedKey } from './_lib/keyring.js'
 // 서버에서는 빌드 때 묶은 파일(dist/api-intake, vite.api.config.mjs --mode intake)을 쓴다(api/location-hook.js와 같은 이유).
 const loadRuntime = () => import('../dist/api-intake/intake-runtime.js')
 
@@ -18,16 +18,7 @@ const MIN_KEY_LENGTH = 32
 /** 받기 전용 열쇠 확인. 설정 모양: "이름:열쇠,이름2:열쇠2"(수집기마다 따로 주고 따로 뺄 수 있게). 맞으면 그 이름, 아니면 null.
  *  DB 관리자 열쇠로는 열리지 않는다(다른 열쇠로 대신 통과하는 길을 두지 않음). 모든 항목을 끝까지 비교한다(먼저 맞았다고 일찍 끝내지 않음). */
 export function receiveKeyName(token, raw = process.env.INTAKE_RECEIVE_KEYS) {
-  const given = Buffer.from(String(token ?? ''))
-  let found = null
-  for (const entry of String(raw ?? '').split(',')) {
-    const at = entry.indexOf(':')
-    const name = at > 0 ? entry.slice(0, at).trim() : '', key = at > 0 ? entry.slice(at + 1).trim() : ''
-    if (!/^[a-z0-9_-]{1,40}$/.test(name) || key.length < MIN_KEY_LENGTH) continue
-    const want = Buffer.from(key)
-    if (given.length === want.length && timingSafeEqual(given, want) && found === null) found = name
-  }
-  return found
+  return namedKey(token, raw, MIN_KEY_LENGTH)
 }
 
 // 수집기가 보낼 수 없는 칸: 기존 공고 지정 수정(job_id·refresh·update_fields)·경로 이름(channel)은 받는 곳이 정한다.
@@ -91,7 +82,7 @@ export function createIntakeHandler(injected) {
     res.setHeader('Cache-Control', 'no-store')
     if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' })
     const received_at = new Date().toISOString()
-    const token = String(req.headers?.authorization || '').replace(/^Bearer /, '')
+    const token = bearerToken(req)
     if (!token) return res.status(401).json({ error: 'unauthorized' })
     let deps
     try { deps = injected || runtime() } catch { return res.status(503).json({ error: 'not_configured' }) }

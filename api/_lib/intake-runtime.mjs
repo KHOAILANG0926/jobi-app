@@ -362,6 +362,6 @@ export async function tryOne(job, { precheck, readAddress, readers, readPoster, 
   const ask = model ? (p, o = {}) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true, ...o, model }) : undefined
   const decided = await new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, ask })).decide(job)
   if (decided.kind !== 'register') return done(decided.kind, decided.reason)
-  return done('register', '', { branches: decided.jobs.length, unfound: decided.unfound.length, overflow: decided.overflow.length,
+  return done('register', '', { branches: decided.jobs.length, unfound: decided.unfound.length, deferred: decided.deferred.length,
     occupation: decided.jobs.filter((j) => j.occupation_code).length, work_days: decided.jobs.filter((j) => j.work_days).length })
 }

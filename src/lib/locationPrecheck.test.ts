@@ -82,6 +82,13 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   const got = precheckSiteAddresses({ addresses: [tailed, store, ''], label_merged: [true, false, true] })
   if (JSON.stringify(got) !== JSON.stringify([core, store])) throw new Error('only marked merged rows lose the label tail: ' + JSON.stringify(got))
   if (JSON.stringify(precheckSiteAddresses({ addresses: [tailed] })) !== JSON.stringify([tailed])) throw new Error('no mark → unchanged')
+  // 지점 수 상한 없음(2026-12-14): 사이트 칸 6줄·본문 6곳 모두 대상(예전 5곳 상한·overflow 없음)
+  const sixRows = Array.from({ length: 6 }, (_, i) => `${i + 1}0 Trần Phú, Bắc Ninh`)
+  if (precheckSiteAddresses({ addresses: sixRows }).length !== 6) throw new Error('six site rows all kept')
+  const { precheckWorkplaces } = await import('./locationPrecheck.ts')
+  const body = `Cửa hàng B tuyển\n📍 6 cửa hàng:\n${Array.from({ length: 6 }, (_, i) => `- ${i + 1}0 Trần Phú – P. Kinh Bắc`).join('\n')}`
+  const wp = precheckWorkplaces({ source_text: body }) as Record<string, unknown>
+  if ((wp.addresses as string[]).length !== 6 || 'overflow' in wp) throw new Error('six body workplaces all judged: ' + JSON.stringify(wp))
   console.log('locationPrecheck: 합친 줄 표시만 라벨 꼬리 정리 통과')
 }
 

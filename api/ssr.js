@@ -8,7 +8,7 @@ import {
   normalizeSearchQuery,
   countSearchResults,
   buildRepresentativePageCopy,
-  stripSourceTags,
+  publicDescriptionText,
   toPublicJobs,
 } from '../dist/server/entry-server.js'
 import { ssrCacheControl } from './_lib/ssr-cache.mjs'
@@ -63,7 +63,7 @@ function buildJobPostingJsonLd(job, canonicalUrl) {
   // "## Mô tả công việc" 같은 마크다운 헤딩 기호(##)는 화면에서만 카드
   // 제목으로 렌더되는 내부 구분자라, JSON-LD의 순수 텍스트 description에는
   // 기호 없이 줄바꿈만 남긴다(내용 자체는 원문 그대로 — 새로 만들지 않음).
-  const plainDescription = stripSourceTags(job.description ?? '').replace(/^## /gm, '').trim() || job.title
+  const plainDescription = publicDescriptionText(job.description).replace(/^## /gm, '').trim() || job.title
 
   const jsonLd = {
     '@context': 'https://schema.org/',
@@ -221,7 +221,7 @@ export default async function handler(req, res) {
   // 구분·인용할 근거(제목·요약)가 없다. 목록 페이지는 그대로 둔다(공고가
   // 수시로 바뀌어 대표 제목을 정하기 애매함).
   if (foundJob) {
-    const descSnippet = stripSourceTags(foundJob.description ?? '')
+    const descSnippet = publicDescriptionText(foundJob.description)
       .replace(/^##.*$/gm, '')
       .replace(/\s+/g, ' ')
       .trim()

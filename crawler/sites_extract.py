@@ -755,7 +755,7 @@ def recover_undelivered() -> None:
     """정기 운영 모드 첫머리(새 글을 읽기 전 — 새 글이 0건인 실행도): ① 지난 실행에서 받는 곳으로 못 보낸 글 다시 보내기(intake_send.resend)
     ② 받는 곳의 보류함 다시 확인(intake_send.retry_held, 최대 5번). 둘 다 받기 전용 열쇠가 있을 때만이며 수집원 사이트 요청이 아니다.
     기록에는 건수·처리 결과 종류만(원문·번호 없음). 이 실행(VPS)은 DB 열쇠가 없어 Python 판단 보류 다시 판정은 하지 않는다."""
-    if not os.environ.get("INTAKE_RECEIVE_KEY"):
+    if not intake_send.has_key():
         return
     again = intake_send.resend()
     if again["sent"] or again["refused"] or again["left"]:

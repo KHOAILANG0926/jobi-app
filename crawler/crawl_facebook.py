@@ -135,13 +135,8 @@ LOCAL_JOB_TYPES = [
     "theo giờ", "nhận ca", "ca sáng", "ca chiều", "ca tối", "ca đêm",
 ]
 
-# ── 사무/전문직 (우선순위 하향) ──────────────────────────────────────
-OFFICE_JOB_PATTERNS = re.compile(
-    r"kế toán|lập trình|developer|software|kỹ sư|engineer|marketing\s+chuyên|"
-    r"hr manager|trưởng phòng|giám đốc|director|luật sư|bác sĩ|dược sĩ|"
-    r"kiểm toán|tài chính cao cấp",
-    re.IGNORECASE
-)
+# 사무/전문직 거름(OFFICE_JOB_PATTERNS·office_job_term)은 지웠다(대표 2026-12-14 A안): 수집 대상 직무는 받는 곳이 AI 직업분류 대분류로 정한다
+# (src/lib/intakeEngine.ts outOfScope — 2·3·4 수집 금지, 1 유지). 낱말 규칙이 AI 판정을 앞서 바꾸지 않는다.
 
 # 주소는 수집기가 읽지 않는다 — Lee 2026-11-07 "주소 읽기를 한 곳으로"(급여와 같은 방식). 원문 주소는 등록 전 위치 확인 서버가
 # src/lib/addressReader.ts 한 곳에서 읽고, 그 결과(위치 글자)를 공고 위치로 저장한다(받는 곳 api/intake).
@@ -212,22 +207,6 @@ def is_local_priority(text: str) -> bool:
     """생활밀착형 직종이면 True"""
     t = text.lower()
     return any(kw in t for kw in LOCAL_JOB_TYPES)
-
-
-def office_job_term(text: str) -> str | None:
-    """사무/전문직을 모집하는 글이면 그 근거 낱말, 아니면 None.
-    근거 = 모집 직무가 보이는 앞쪽 두 줄의 낱말이고 같은 줄에 생활밀착·현장 직무 낱말이 없을 때만이다(Lee 2026-11-22).
-    예전에는 본문 어디든 낱말이 나오면(공장 모집글의 '상급자 kỹ sư·trưởng phòng' 언급 등) office로 영구 제외했다."""
-    head = "\n".join([line for line in (text or "").splitlines() if line.strip()][:2])
-    found = OFFICE_JOB_PATTERNS.search(head)
-    if not found or has_role_hint(head):
-        return None
-    return found.group(0)
-
-
-def is_office_job(text: str) -> bool:
-    """사무/전문직 모집 글이면 True (수집 범위 밖 — 근거는 office_job_term)"""
-    return office_job_term(text) is not None
 
 
 def extract_zalo(text: str) -> str:
@@ -304,7 +283,7 @@ ROLE_HINTS = [
 
 def has_role_hint(text: str) -> bool:
     """직무 낱말(ROLE_HINTS)이 글에 있는가. 짧은 낱말은 낱말 경계로 본다('kho'가 'khoảng'에 걸리지 않게).
-    is_ambiguous_job·is_office_job·non_job_evidence가 같은 확인을 쓴다(Lee 2026-11-22: 직무 근거 없는 보수 문구와 직무가 있는 구인 글을 가름)."""
+    is_ambiguous_job·non_job_evidence가 같은 확인을 쓴다(Lee 2026-11-22: 직무 근거 없는 보수 문구와 직무가 있는 구인 글을 가름)."""
     key = ascii_key(text)
 
     def matches(hint: str) -> bool:
@@ -872,9 +851,9 @@ FEED_STALL_STEPS = 3  # 새 ID·새 요소·문서 높이 증가가 모두 없�
 # 섞여 '본 글' 기록이 돼 다시 판정할 기회 없이 영구 제외됐다):
 # ① 정상: accepted — 기존 저장 단계(등록 입구)로.
 # ② 명백한 제외(근거를 사유에 기록하고 종결 = 수집 상태에 '본 글'로 기록):
-#    not_job(구인 글 아님 근거) · self_promo(구직자 홍보) · office(사무/전문직 모집 — 수집 범위 밖) · too_old · money(전담 채권) ·
+#    not_job(구인 글 아님 근거) · self_promo(구직자 홍보) · too_old · money(전담 채권) ·  (사무/전문직은 받는 곳의 AI 직업분류가 가름, 12-14)
 #    policy_excluded(공고 정책이 정한 제외, 예: 기업 간 계약 영업) · dup_in_run(같은 게시물 키가 다른 그룹에도 보임 — 한 번만 넘김, merge_group_jobs)
-FINAL_DECISIONS = {"accepted", "not_job", "self_promo", "money", "policy_excluded", "office", "too_old", "dup_in_run"}
+FINAL_DECISIONS = {"accepted", "not_job", "self_promo", "money", "policy_excluded", "too_old", "dup_in_run"}
 # ③ 본문·시각을 못 읽음: 다음 실행에서 같은 글을 다시 읽는다(기록하지 않음)
 RETRY_DECISIONS = {"truncated", "time_unknown"}
 # ④ 인식 실패(원문 정보 부족·모호 — 정책 review·직무 불분명·제목 읽기 실패·연락처 미기재): 부적합이라는 근거가 아니다. 원문·출처·사유를 남겨
@@ -906,9 +885,6 @@ def early_verdict(text: str, full_text_ok: bool) -> tuple[str, list[str]] | None
         return "not_job", [evidence]
     if is_self_promotion(text):
         return "self_promo", ["구직자 자기홍보"]
-    term = office_job_term(text)
-    if term:
-        return "office", [f"사무/전문직 모집(수집 범위 밖): 모집 직무 줄의 '{term}'"]
     if not full_text_ok:
         return "truncated", ["본문 전문 미확보('더 보기' 펼치기 실패)"]
     return None
@@ -1141,7 +1117,7 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                     stats["error_keys"].append(key)  # 파서·수집기 오류 — 보류함도 '본 글'도 아님(JOB_ERRORS에 기록됨), 다음 실행에서 다시 읽음
                 elif not (on_job and decision == "accepted" and job):  # 넘기는 글은 넘기기가 성공한 뒤에만 '본 글'(아래 on_job)
                     (stats["final_keys"] if decision in FINAL_DECISIONS else stats["retry_keys"]).append(key)
-                if decision in ("self_promo", "truncated", "too_old", "time_unknown", "accepted", "review", "policy_excluded", "parser_error", "office", "not_job"):
+                if decision in ("self_promo", "truncated", "too_old", "time_unknown", "accepted", "review", "policy_excluded", "parser_error", "not_job"):
                     print(f"    [{decision}] {key} {label!r}")  # 게시물 키·판정·시각 표시만(공개 저장소 실행 기록 — 본문 첫 줄은 결과 파일에만)
                 if job:
                     job.update({"fb_post_key": key, "fb_time": time_info,

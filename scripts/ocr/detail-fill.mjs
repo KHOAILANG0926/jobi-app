@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { fillMissingLines, KIND_RULES } from '../../src/lib/jobDetailFill.ts'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { fillSalary } from './salary-fill.mjs'
-import { fillStamps, needsFillSql, contentHashSql, contentHashJs, fillStages, kindStamp } from './fill-scope.mjs'
+import { fillStamps, needsFillSql, contentHashSql, contentHashJs, fillStages, kindStamp, intakeAskedSql } from './fill-scope.mjs'
 import { lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { fillUrgent } from './urgent-fill.mjs'
 import { readWorkTime } from '../../src/lib/jobDescriptionExtract.ts'
@@ -41,6 +41,7 @@ async function readWorkDaysOnce(job) {
   const text = [job.source_text, job.ocr_text].filter((x) => String(x ?? '').trim()).join('\n')
   if (!text.trim()) return null
   const key = createHash('md5').update(text).digest('hex')
+  if (job.intake_days === key) { daysReused++; return null }   // 받는 곳이 저장 전에 같은 글로 물어 '근무일 없음'이었다(fill-scope intakeAskedSql)
   if (daysRead.has(key)) { daysReused++; return daysRead.get(key) }
   let got = null
   try { daysAsked++; got = (await readWorkDaysByAi({ text })).work_days || null } catch (e) { daysFailed++; console.log(`#${job.id} 근무일 AI 읽기 못 함: ${String(e?.message ?? '').slice(0, 60)}`) }
@@ -52,7 +53,7 @@ try {
     select j.id, j.origin, j.title, j.company, j.contact_name, j.salary, j.salary_period, j.salary_min, j.salary_max, j.salary_currency, j.salary_negotiable, j.urgent, j.age_requirement, j.gender_requirement, j.education, j.preference, j.num_hires, j.language_requirement, j.required_documents, j.hours, j.work_days, j.shift_type, j.rotating_shifts, j.employer_phone, j.contact_zalo, j.location, j.description, j.source_text, j.images, j.ocr_check->'detail_fill'->>'block' as prev_block, j.ocr_check->'business_type'->>'duty' as duty_line, j.ocr_text as raw_ocr_text, j.ocr_check->'detail_fill' as detail_fill, ${contentHashSql('j')} as content_now,
            case when j.ocr_check->>'reader' = 'ai-v1' then j.ocr_text end as ocr_text,
            coalesce((select array_agg(w.raw_address) from public.job_work_locations w where w.job_id = j.id), '{}') as addresses,
-           ${testJobSql('j')} as test_job
+           ${testJobSql('j')} as test_job, ${intakeAskedSql('j', 'work_days')} as intake_days
     from public.local_jobs j
     -- 시험 공고(관리자 줄 고르기 E2E)도 상세요강 다시 만들기는 한다 — 그 시험이 이 단계를 확인한다. AI 호출(근무일)만 뺀다(readWorkDaysOnce).
     where j.origin in ('crawler','admin') and ${autoScope('j', { testJobs: true })}   -- Lee 2026-11-01: 기존 공고는 건드리지 않는다(수동 all_jobs 한 번 정리만 예외, auto-cutoff.mjs)

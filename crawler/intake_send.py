@@ -38,6 +38,11 @@ def _key() -> str:
     return os.getenv("INTAKE_RECEIVE_KEY", "")
 
 
+def has_key() -> bool:
+    """받기 전용 열쇠가 있는가 — 열쇠를 읽는 곳은 이 모듈 한 곳(값은 돌려주지 않음)."""
+    return bool(_key())
+
+
 def enabled(source: object) -> bool:
     """이 수집원의 글을 받는 곳으로 넘기는가(한국 제외). 받기 전용 열쇠가 없는 실행도 넘기는 경로를 탄다 — send가 보내지 않고 쌓아 두며(retry),
     열쇠가 있는 다음 실행 첫머리(resend)에 다시 보낸다. 추출 시험은 넘기기를 켜지 않는다(호출하는 쪽)."""

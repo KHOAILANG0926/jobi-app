@@ -2,7 +2,7 @@
 // 같은 입력을 넣어 얻은 출력(대조값)이다 — 옛 길과 새 길이 같은 줄 이름·같은 판정을 내야 전환 동안 같은 공고를 두 번 보류·등록하지 않는다.
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { receiveJob, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordOverflow,
+import { receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
   sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
@@ -19,6 +19,15 @@ for (const c of cases.jobs as { job: Job; name: string; hash: string; canon: str
   eq(buildPayload(c.job), c.payload, `입구 묶음(${c.job.source})`)
   eq(buildPayload(c.job, { jobId: 7, updateFields: ['salary'] }), c.refresh, `다시 수집 묶음(${c.job.source})`)
   eq(sourceOrigin(String(c.job.source ?? ''), c.job.source_url), c.origin, `사이트 주소(${c.job.source})`)
+}
+
+// 1-1) 받는 곳이 AI에 물어 값이 없던 입력은 지문만 원본 기록(submitted._ai_reads)에 간다 — 원문 글자를 다시 싣지 않고, 다시 수집(job_id)에는 넣지 않는다.
+{
+  const { askedHash } = await import('../scripts/ocr/fill-scope.mjs')
+  const job: Job = { source: 'facebook', title: 'T', source_text: 'S', _ai_asked: { occupation: 'T|S', work_days: 'S' } }
+  eq(buildPayload(job)._ai_reads, { occupation: askedHash('T|S'), work_days: askedHash('S') }, '물은 입력 지문')
+  eq(buildPayload(job, { jobId: 7 })._ai_reads, undefined, '다시 수집에는 지문 없음')
+  eq('_ai_asked' in buildPayload(job), false, '내부 칸은 입구에 안 감')
 }
 
 // 2) 위치 식별자·같은 지점 판정이 파이썬(pin_guard)과 같다
@@ -133,12 +142,12 @@ function fakeDb(rows: ExistingRow[] = []) {
     await archiveSource(db, { ...pre, source: 'facebook', title: 'Mới', company: 'ABC' }, { stage: 'collected' })
     eq(db.store.get(`${SOURCE_KIND}/${n}`)!.payload, { ...pre, note: 'giữ', source: 'facebook', company: 'ABC' }, '빠진 수집원·회사만 채움(제목 등 있는 값은 그대로)')
   }
-  // 못 찾은 지점·상한 초과 기록, 기록 실패는 막지 않음
-  await recordOverflow(db, job, { unfound: ['A', ' '], unfound_kinds: ['no_number'], overflow: ['F', 'G'], trace: { reasons: ['google:not_found'] } })
+  // 못 찾은 지점 기록(상한 초과 기록은 없음 — 상한 없음, 2026-12-14), 기록 실패는 막지 않음
+  await recordUnfound(db, job, { unfound: ['A', ' '], unfound_kinds: ['no_number'], overflow: ['F', 'G'], trace: { reasons: ['google:not_found'] } })
   const outcomes = (db.store.get(`${SOURCE_KIND}/${name}`)!.meta.history as Job[]).map((h) => h.outcome)
-  eq(outcomes.slice(-2), ['stores_not_found', 'stores_over_limit'], '지점 기록')
+  eq(outcomes.slice(-1), ['stores_not_found'], '지점 기록'); eq(outcomes.includes('stores_over_limit'), false, '상한 초과 기록 없음')
   db.fail = true
-  await recordOverflow(db, job, { unfound: ['A'] })
+  await recordUnfound(db, job, { unfound: ['A'] })
 }
 
 // 8) 받은 공고 1건 처리 — 입구 ingest_job(새 공고)과 같은 순서·같은 사유
@@ -158,7 +167,8 @@ function fakeDb(rows: ExistingRow[] = []) {
     db.ingest = async (p) => { sent.push(p); return 41 }
     const r = await receiveJob(db, engine(), post(), { times: { read_at: '2026-12-11T01:00:00Z', received_at: '2026-12-11T01:00:02Z' } })
     eq(r, { status: 'registered', job_ids: [41], held_branches: 0 }, '정상 등록')
-    eq([sent[0]!.channel, sent[0]!.occupation_code, Object.keys(sent[0]!).some((k) => k.startsWith('_'))], ['crawler_muaban', '9329', false], '입구 묶음')
+    // 밑줄 칸은 원본 기록 전용 두 칸(확인한 좌표 _intake_points·물은 입력 지문 _ai_reads)만 — 공고 칸으로는 가지 않는다(입구가 local_jobs 칸만 받음)
+    eq([sent[0]!.channel, sent[0]!.occupation_code, Object.keys(sent[0]!).filter((k) => k.startsWith('_') && !(RAW_ONLY_FIELDS as readonly string[]).includes(k))], ['crawler_muaban', '9329', []], '입구 묶음')
     const h = db.store.get(`${SOURCE_KIND}/${await holdName(post())}`)!.meta.history as Job[]
     eq([h[0]!.stage, h[0]!.read_at, h[1]!.outcome, h[1]!.job_id, typeof h[1]!.saved_at], ['collected', '2026-12-11T01:00:00Z', 'ingested', 41, 'string'], '이력: 받음 → 저장')
     eq([h[1]!.read_at, h[1]!.received_at], ['2026-12-11T01:00:00Z', '2026-12-11T01:00:02Z'], '결과 줄에도 읽은·받은 시각(결과 줄 하나로 읽음→공개 시간을 센다)')
@@ -203,6 +213,27 @@ function fakeDb(rows: ExistingRow[] = []) {
     const r = await receiveJob(db, engine({ precheck: async () => ({ findable: true, location: 'A', stores: ['A', 'B', 'C'] }) }), j)
     eq(r, { status: 'registered', job_ids: [51, 52], held_branches: 1 }, '지점 일부 실패')
     eq([(await held(db, { ...j, branch_location: 'B' }))!.reason, await held(db, { ...j, branch_location: 'A' })], ['branch_register_failed: Error', undefined], '실패한 지점만 보류')
+  }
+  // 한도·장애로 지금 확인 못 한 지점(2026-12-14 수집 3단계): 찾은 지점은 등록, 막힌 지점만 지점별 보류 줄(사유 그대로) — 다시 확인이 그 지점 하나만 다시 판정
+  {
+    const db = fakeDb(); let n = 60
+    db.ingest = async () => ++n
+    const j = post({ source_url: 'https://muaban.net/c-id9.html' })
+    const r = await receiveJob(db, engine({ precheck: async () => ({ findable: true, location: 'A', stores: ['A', 'B'], deferred_stores: [{ address: 'C', reason: 'google_quota' }, { address: 'D', reason: 'not_a_reason' }] }) }), j)
+    eq(r, { status: 'registered', job_ids: [61, 62], held_branches: 1 }, '찾은 지점 등록 + 막힌 지점 보류')
+    const c = (await held(db, { ...j, branch_location: 'C' }))!
+    eq([c.reason, c.status, await held(db, { ...j, branch_location: 'D' }), await held(db, { ...j, branch_location: 'A' })], ['google_quota', 'held', undefined, undefined], '막힌 지점만, 보류 사유가 아닌 값은 무시')
+  }
+  // 수집 대상 직무(대표 2026-12-14 A안): AI 대분류 2·3·4는 보류함 없이 이력에 사유만(수집 금지), 1(관리자)은 등록하고 이력에 유지 사유
+  {
+    const db = fakeDb(); db.ingest = async () => 71
+    const o = post({ source_url: 'https://muaban.net/o-id11.html' })
+    eq(await receiveJob(db, engine({ readOccupation: async () => ({ code: '2411', evidence: 'kế toán' }) }), o), { status: 'refused', reason: 'office_professional: 2' }, '전문가 수집 금지')
+    eq([await held(db, o), await history(db, o)], [undefined, ['collected', 'ingest_rejected']], '사무·전문직은 보류함 없이 이력만')
+    const m = post({ source_url: 'https://muaban.net/m-id12.html' })
+    eq((await receiveJob(db, engine({ readOccupation: async () => ({ code: '1420', evidence: 'quản lý cửa hàng' }) }), m)).status, 'registered', '관리자 등록')
+    const ev = (db.store.get(`${SOURCE_KIND}/${await holdName(m)}`)!.meta.history as Job[]).filter((h) => h.stage === 'save')
+    eq(ev.length > 0 && ev.every((h) => h.occupation_scope === 'manager_kept'), true, '관리자 유지 사유가 이력에')
   }
   // 입구 규칙 거부 → 제외 줄(사유 코드), 그 밖의 오류 → 오류로 답하고 보류하지 않음(수집기가 다시 보냄)
   {
