@@ -98,3 +98,31 @@ console.log('assign-image: sequential, fixed, add-safe, dry-run and exclude assi
   await assignRepresentativeImages({ query }, { manifest: { images }, log: quiet })
   eq(db.updates, [[77, 'exclusive'], [78, 'g-guard-001']], 'matching brand only, existing fixed writer')
 }
+
+// 맞지 않는 고정 배정 교체(대표 2026-12-15 "그럼 바꿔야지"): 수동 배정 실행(replaceUnfit)에서만 부적합 공용 사진을 맞는 사진(없으면 중립)으로 바꾼다.
+// 기본 호출(30분 자동 실행)은 바꾸지 않고, 사업장·브랜드 사진 배정과 제외 지정 공고는 그대로이며, dry-run은 쓰지 않는다.
+{
+  const office = { ...manifest.images[0], id: 'g-office-001', group: 'van_phong', roles: ['4110'] }
+  const workplace = { ...manifest.images[0], id: 'wp-office', group: 'van_phong', roles: ['4110'], kind: 'real', workplace_ref: 'job-images/x.jpg' }
+  const images = [...manifest.images, office, workplace]
+  const make = () => [
+    { ...guard(61), representative_image_id: 'g-office-001' },   // 경비 공고에 사무실 사진 → 경비 사진으로
+    { ...guard(62), representative_image_id: 'g-guard-002' },    // 맞음 → 그대로
+    { ...guard(63), representative_image_id: 'wp-office' },      // 사업장 사진 → 보호
+    { ...guard(64), representative_image_id: 'g-office-001' },   // 제외 지정 → 그대로
+    { ...guard(65), occupation_code: '5120', title: 'Tuyển phụ bếp', description: 'Công việc\nPhụ bếp', category: 'am_thuc_do_uong', representative_image_id: 'g-guard-001' },   // 맞는 사진 없음 → 중립
+  ]
+  const scoped = (rows: Row[]) => { const c = fakeClient(rows); const q = c.query; return { updates: c.updates, async query(sql: string, p: unknown[] = []) { if (sql.startsWith('select id from public.local_jobs')) { const ex = (p[0] as number[]) ?? []; return { rows: rows.filter((r) => !ex.includes(r.id)).map((r) => ({ id: r.id })) } } return q(sql, p) } } }
+  const plain = make(); const pc = scoped(plain)
+  await assignRepresentativeImages(pc, { manifest: { images }, log: quiet })
+  eq(pc.updates, [], 'default run never replaces an existing id')
+  const dryRows = make(); const dc = scoped(dryRows); const dlog: string[] = []
+  const d = await assignRepresentativeImages(dc, { manifest: { images }, log: (l: string) => dlog.push(l), dryRun: true, exclude: [64], replaceUnfit: true })
+  eq([dc.updates, d.replacePlanned], [[], 2], 'dry-run lists replacements without writing')
+  eq(dlog.some((l) => l.includes('#61 교체 예정: g-office-001 → g-guard')), true, 'dry-run shows from → to')
+  const live = make(); const lc = scoped(live)
+  const r = await assignRepresentativeImages(lc, { manifest: { images }, log: quiet, exclude: [64], replaceUnfit: true })
+  eq(r.replaced, 2, 'apply replaces the unfit ones')
+  eq(live.map((x) => x.representative_image_id).map((v, i) => i === 0 ? String(v).startsWith('g-guard') : v), [true, 'g-guard-002', 'wp-office', 'g-office-001', 'neutral-khac'], 'fit kept, workplace/excluded protected, no-fit → neutral')
+  console.log('assign-image: unfit replacement checks passed')
+}
