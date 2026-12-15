@@ -16,6 +16,7 @@ import { loadApplications } from '../lib/applicationsStorage'
 import { computePreferredCategories, DEFAULT_JOB_SEARCH_PARAMS, filterAndSortJobs } from '../lib/jobSearch'
 import { loadSavedJobIds, toggleSavedJobId } from '../lib/storage'
 import type { Job, JobCategory } from '../types/job'
+import { T } from '../lib/i18n'
 
 /* ── Static data ─────────────────────────────────────────────────── */
 
@@ -323,21 +324,21 @@ export function Home() {
       <section className="home-brand-hero">
         <div className="home-brand-hero__content">
           <h1 className="home-brand-hero__title">
-            Kết nối người Việt<br />
-            <span>với việc làm tại Hàn Quốc</span>
+            <T>Kết nối người Việt</T><br />
+            <span><T>với việc làm tại Hàn Quốc</T></span>
           </h1>
           <p className="home-brand-hero__lead">
-            <span className="home-desktop-copy">Hàng nghìn cơ hội việc làm tốt đang chờ bạn</span>
-            <span className="home-mobile-copy">Khám phá cơ hội việc làm tại Hàn Quốc</span>
+            <span className="home-desktop-copy"><T>Hàng nghìn cơ hội việc làm tốt đang chờ bạn</T></span>
+            <span className="home-mobile-copy"><T>Khám phá cơ hội việc làm tại Hàn Quốc</T></span>
           </p>
           <NavLink to="/viec-han-quoc" className="home-hero-search home-hero-cta">
             <span className="home-hero-cta__icon" aria-hidden>🇰🇷</span>
-            <span className="home-hero-cta__text">Việc làm tại Hàn Quốc</span>
+            <span className="home-hero-cta__text"><T>Việc làm tại Hàn Quốc</T></span>
             <span className="home-hero-cta__arrow" aria-hidden>→</span>
           </NavLink>
           <div className="home-brand-hero__links">
             <span>{filtered.length} việc làm đang mở</span>
-            <NavLink to="/viec-han-quoc">Khám phá việc làm Hàn Quốc →</NavLink>
+            <NavLink to="/viec-han-quoc"><T>Khám phá việc làm Hàn Quốc →</T></NavLink>
           </div>
         </div>
       </section>
@@ -377,8 +378,8 @@ export function Home() {
             {filtered.length === 0 ? (
               <div className="city-result__empty">
                 <span>🔍</span>
-                <p>Chưa có việc làm tại <strong>{cityLabel}</strong></p>
-                <button onClick={() => setSelectedCity(null)}>← Xem tất cả</button>
+                <p><T>Chưa có việc làm tại</T> <strong>{cityLabel}</strong></p>
+                <button onClick={() => setSelectedCity(null)}><T>← Xem tất cả</T></button>
               </div>
             ) : (
               <>
@@ -412,7 +413,7 @@ export function Home() {
       {/* ── Job listings: 전체 결과 (기존 방식 그대로) ─────────────── */}
       {!selectedCity && (
         <section className="home-section" ref={jobResultRef}>
-          <h2 className="home-section__title">Tất cả kết quả</h2>
+          <h2 className="home-section__title"><T>Tất cả kết quả</T></h2>
           {jobs.length === 0 ? (
             <NoPublicJobs />
           ) : filtered.length === 0 ? (
@@ -421,11 +422,11 @@ export function Home() {
             // "로딩이 안 되나?" 오인을 유발했다(실측 확인: ?cat=cafe, ?brand=...).
             <div className="city-result__empty">
               <span>🔍</span>
-              <p>Không tìm thấy việc làm phù hợp với bộ lọc hiện tại.</p>
-              <NavLink to="/">← Xem tất cả việc làm</NavLink>
+              <p><T>Không tìm thấy việc làm phù hợp với bộ lọc hiện tại.</T></p>
+              <NavLink to="/"><T>← Xem tất cả việc làm</T></NavLink>
             </div>
           ) : remaining.length === 0 ? (
-            <p className="home-list-note">Các việc làm hiện có được hiển thị trong mục Việc làm nổi bật phía trên.</p>
+            <p className="home-list-note"><T>Các việc làm hiện có được hiển thị trong mục Việc làm nổi bật phía trên.</T></p>
           ) : (
             <div className="home-jobs-grid">
               {remaining.map((job) => (

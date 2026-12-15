@@ -35,6 +35,7 @@
 /.github/workflows/fetch-occupation-source.yml              @KHOAILANG0926
 /.github/workflows/intake-manual.yml                        @KHOAILANG0926
 /.github/workflows/job-ocr-check.yml                        @KHOAILANG0926
+/.github/workflows/job-translate.yml                        @KHOAILANG0926
 /.github/workflows/job-rules-apply.yml                      @KHOAILANG0926
 /.github/workflows/korea-fb-research.yml                    @KHOAILANG0926
 /.github/workflows/korea-fb-survey.yml                      @KHOAILANG0926

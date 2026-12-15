@@ -11,7 +11,7 @@ import { cardSalary, PAY_LABELS, type PayKind } from '../lib/mainJobCards'
 function PayLine({ kind, text, block }: { kind: PayKind; text: string; block?: boolean }) {
   return (
     <span className="jc__pay" style={block ? { display: 'block' } : undefined}>
-      {kind !== 'other' && <><span className={`jc__pay-label jc__pay-label--${kind}`}>{PAY_LABELS[kind]}</span> </>}<span className="jc__pay-amount">{text}</span>
+      {kind !== 'other' && <><span className={`jc__pay-label jc__pay-label--${kind}`}><T>{PAY_LABELS[kind]}</T></span> </>}<span className="jc__pay-amount">{text}</span>
     </span>
   )
 }
@@ -19,6 +19,8 @@ import { conditionBadges } from '../lib/jobConditions'
 import { AiPhotoBadge } from '../lib/AiPhotoBadge'
 import { shortArea } from '../lib/shortArea'
 import { cardCompanyParts, cardTitle } from '../lib/cardText'
+import { useJobTitleTranslations } from '../lib/useJobTranslation'
+import { T } from '../lib/i18n'
 
 // 2026-11-02 Lee: 로고·포스터가 없거나 깨지면 로고 자리를 업종 대표 사진으로 채운다(카드 틀은 그대로, 사람인 방식).
 // 업종 사진도 깨질 때만 예전처럼 회사 이름 글자.
@@ -55,6 +57,7 @@ interface JobCardProps {
 export default function JobCard({
   job, isApplied, distanceKm, distancePrecise,
 }: JobCardProps) {
+  const titleTr = useJobTitleTranslations()   // 번역 2단계(대표 2026-12-15): 저장된 카드 제목 번역, 없으면 원문
   const salary = cardSalary(job)
   const [expanded, setExpanded] = useState(false)
   const conditionsId = useId()
@@ -76,14 +79,14 @@ export default function JobCard({
       <div className="jc__header">
         <div className="jc__logo-wrap"><CompanyLogo company={job.company} imageUrl={imageUrl} isMark={isMark} photo={photo} /></div>
         <div className="jc__identity">
-          <p className="jc__company">{shown.name}</p>
+          <p translate="no" className="jc__company">{shown.name}</p>
           <p className="jc__meta">
             {shown.place}
             {distanceKm !== undefined && ` · ${formatDistanceLabel(distanceKm, distancePrecise)}`}
           </p>
         </div>
       </div>
-      <h3 className="jc__title">{cardTitle(job.title, job.company)}</h3>
+      <h3 translate="no" className="jc__title">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</h3>
       <div className="jc__footer">
         <span className="jc__salary">
           {salary && !salary.lines ? <PayLine kind={salary.kind ?? 'other'} text={salary.text} />

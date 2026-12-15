@@ -55,6 +55,9 @@ import '../components/template/AlbamonTemplate.css'
 import { activeBenefitText as activeBenefitTextOf, benefitFlags, conditionSalaryLines as conditionSalaryLinesOf, employmentText as employmentTextOf, isAllowanceNote as isAllowanceNoteOf } from '../lib/jobDetailDerive'
 import { emailApplyUrl, recruitingEmailOf } from '../lib/emailApply'
 import { usesAlbamonLayout, albamonConditionLines, albamonCompose, sourceAgeValue } from '../lib/jobQuyenLoi'
+import { LangScope, T, translateJoined, useLang, useT } from '../lib/i18n'
+import { TranslateNotice } from '../components/TranslateNotice'
+import { useJobTranslation } from '../lib/useJobTranslation'
 
 const CONDITION_DETAIL_KEY: Record<string, DetailTextKey> = {
   allowance: '04', hours: '03', workDays: '03', workPeriod: '03', shift: '03', jobDuration: '03', weekend: '03', benefits: '05',
@@ -114,7 +117,17 @@ function ClientOnlyMap({ tapHref, ...props }: JobVietMapProps & { tapHref?: stri
 type InfoField = { key: string; icon: ReactNode; label: string; value: ReactNode; cls?: string }
 
 // previewJob: Lee 2026-11-08 "3 적용" — 공고 등록 화면의 '미리보기'(저장 전 입력값). 화면 틀은 그대로, 단추만 막는다(/xem-truoc-tin).
+// 대표 2026-12-13 번역 1단계: '원문 보기'를 누르면 상세 안만 베트남어로(고른 언어는 그대로) — 안내 줄은 TranslateNotice.
 export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
+  const [original, setOriginal] = useState(false)
+  const { selected } = useLang()
+  return <LangScope lang={original ? 'vi' : selected}>
+    <JobDetailBody previewJob={previewJob} original={original} onToggleOriginal={() => setOriginal((v) => !v)} />
+  </LangScope>
+}
+
+function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?: Job; original: boolean; onToggleOriginal: () => void }) {
+  const { lang } = useLang()
   const brands = useBrandsOptional()
   const { id: routeId } = useParams<{ id: string }>()
   const id = previewJob ? previewJob.id : routeId
@@ -163,6 +176,8 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
     return () => { cancelled = true }
   }, [publicJob, jobsLoading, id, user])
   const job = previewJob ?? publicJob ?? adminPreview ?? undefined
+  // 번역 2단계(대표 2026-12-15): 저장된 AI 번역(Haiku)으로 제목·상세요강 줄·자유 서술 칸을 바꾼다. 없으면 원문 그대로. 미리보기는 번역 없음.
+  const tr = useJobTranslation(previewJob ? undefined : job?.id)
   // Lee 2026-11-08 B안: 간편 템플릿으로 쓴 공고는 ④ 상세요강을 그 모양 그대로. 서버 화면(SSR)과 어긋나지 않게 화면이 뜬 뒤에 정리해서 넣는다.
   const [templateHtml, setTemplateHtml] = useState('')
   useEffect(() => { setTemplateHtml(sanitizeTemplateHtml(job?.descriptionHtml)) }, [job?.descriptionHtml])
@@ -256,22 +271,22 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
   if (!id) {
     return (
       <div className="page page--narrow not-found">
-        <h1>Không tìm thấy tin tuyển dụng</h1>
-        <p>Tin có thể đã gỡ hoặc liên kết không đúng.</p>
-        <Link to="/" className="btn btn--primary">Về trang chủ</Link>
+        <h1><T>Không tìm thấy tin tuyển dụng</T></h1>
+        <p><T>Tin có thể đã gỡ hoặc liên kết không đúng.</T></p>
+        <Link to="/" className="btn btn--primary"><T>Về trang chủ</T></Link>
       </div>
     )
   }
 
   if (!job) {
     if (jobsLoading) {
-      return <div className="page page--narrow" role="status" style={{ textAlign: 'center', padding: '64px 24px' }}>Đang tải...</div>
+      return <div className="page page--narrow" role="status" style={{ textAlign: 'center', padding: '64px 24px' }}><T>Đang tải...</T></div>
     }
     return (
       <div className="page page--narrow not-found">
-        <h1>Không tìm thấy tin tuyển dụng</h1>
-        <p>Tin có thể đã gỡ hoặc liên kết không đúng.</p>
-        <Link to="/" className="btn btn--primary">Về trang chủ</Link>
+        <h1><T>Không tìm thấy tin tuyển dụng</T></h1>
+        <p><T>Tin có thể đã gỡ hoặc liên kết không đúng.</T></p>
+        <Link to="/" className="btn btn--primary"><T>Về trang chủ</T></Link>
       </div>
     )
   }
@@ -375,8 +390,8 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
   // Lee 2026-11-10: 상단 날짜에 "Ngày đăng"(우리 사이트에 올라온 날) 문구 + 같은 줄에 마감일(② 칸 Hạn nộp hồ sơ와 같은 글자 formatDeadlineVi)
   const headerDates = (
     <>
-      Ngày đăng: <time dateTime={job.postedAt}>{new Date(job.postedAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}</time>
-      {' · '}Hạn nộp: {deadlineText}
+      <T>Ngày đăng</T>: <time dateTime={job.postedAt}>{new Date(job.postedAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}</time>
+      {' · '}<T>Hạn nộp</T>: <T>{deadlineText}</T>
     </>
   )
   const tags = jobTags(job)
@@ -423,7 +438,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
   const linesRow = (key: string, icon: ReactNode, label: string, lines: string[] | undefined) =>
     lines?.length ? row(key, icon, label, <span className="jd2-salary-lines">{lines.map((l, i) => <span key={i} className="jd2-salary-line">{l}</span>)}</span>) : null
   const textRow = (key: string, icon: ReactNode, label: string, value: string | undefined) =>
-    value ? row(key, icon, label, <ConditionLines text={value} showPreview={albamonLayout && key === 'benefits'} compactText={roleSummary ? (key === 'hours' ? `${roleSummary.roleCount} vị trí, giờ khác` : key === 'workDays' ? 'Theo từng vị trí' : key === 'benefits' ? 'Theo từng vị trí' : undefined) : undefined} onOverflowChange={(o) => setConditionOverflow(key, label, value, o)} onMore={() => scrollToDetail(CONDITION_DETAIL_KEY[key] ?? '07')} />) : null
+    value ? row(key, icon, label, <ConditionLines text={tr(value)} showPreview={albamonLayout && key === 'benefits'} compactText={roleSummary ? (key === 'hours' ? `${roleSummary.roleCount} vị trí, giờ khác` : key === 'workDays' ? 'Theo từng vị trí' : key === 'benefits' ? 'Theo từng vị trí' : undefined) : undefined} onOverflowChange={(o) => setConditionOverflow(key, label, value, o)} onMore={() => scrollToDetail(CONDITION_DETAIL_KEY[key] ?? '07')} />) : null
   // 급여 2행 전용: 구조화된 급여·급여 메모만 사용. 원문 설명을 임의 추출/환산하지 않는다.
   const salaryNote = nonEmpty(job.salaryNote)
   const isAllowanceNote = isAllowanceNoteOf(salaryNote)
@@ -445,7 +460,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
               2026-11-02 Lee "정렬도 안 되고 모양이 개판": 작은 회색 글씨 스타일(jd2-salary-sub)이 없어 급여처럼 빨간 큰 글씨였음 → 스타일 추가,
               금액과 같은 줄 시작(jd2-salary-lines 안)으로 정렬. 위치·순서는 그대로. */}
           {salaryText && salaryRows.length > 0 && <span className="jd2-salary-rows">{salaryRows.map((r, i) => <span key={i} className="jd2-salary-row"><span className="jd2-salary-row__label">{r.label}</span><span className="jd2-salary-row__amount">{r.amount}</span></span>)}</span>}
-          {salaryText && salaryRows.length === 0 && <span className="jd2-salary-lines">{(conditionSalaryLines.length ? conditionSalaryLines : salaryParts(salaryText)).map((part, i) => <span key={i} className="jd2-salary-line">{part}{i === 0 && albamonLines.overtimeNote ? <span className="jd2-salary-sub"> · {albamonLines.overtimeNote}</span> : null}</span>)}{!compose && albamonLines.salary.map((l, i) => <span key={`a${i}`} className="jd2-salary-line jd2-salary-sub">{l}</span>)}</span>}{salaryText && job.salaryBasis ? ` · ${SALARY_BASIS_LABEL[job.salaryBasis]}` : ''}
+          {salaryText && salaryRows.length === 0 && <span className="jd2-salary-lines">{(conditionSalaryLines.length ? conditionSalaryLines : salaryParts(salaryText)).map((part, i) => <span key={i} className="jd2-salary-line">{part}{i === 0 && albamonLines.overtimeNote ? <span className="jd2-salary-sub"> · {albamonLines.overtimeNote}</span> : null}</span>)}{!compose && albamonLines.salary.map((l, i) => <span key={`a${i}`} className="jd2-salary-line jd2-salary-sub">{l}</span>)}</span>}{salaryText && job.salaryBasis ? <> · <T>{SALARY_BASIS_LABEL[job.salaryBasis]}</T></> : null}
           {salaryNote && !isAllowanceNote && <span>{salaryText ? ' · ' : ''}{salaryNote}</span>}
           {!salaryText && !compose && albamonLines.salary.map((l, i) => <span key={`a${i}`} className="jd2-salary-line jd2-salary-sub">{l}</span>)}
         </>
@@ -455,10 +470,10 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
     hoursText || !compose ? textRow('hours', <Clock size={14} strokeWidth={1.8} />, 'Thời gian làm việc', hoursText)
       : linesRow('hours', <Clock size={14} strokeWidth={1.8} />, 'Thời gian làm việc', compose.hours),
     textRow('workDays', <Calendar size={14} strokeWidth={1.8} />, 'Ngày làm việc', workDaysText),
-    textRow('workPeriod', <Briefcase size={14} strokeWidth={1.8} />, 'Hình thức làm việc', employmentText),
-    textRow('shift', <Clock size={14} strokeWidth={1.8} />, 'Ca làm việc', shift),
+    textRow('workPeriod', <Briefcase size={14} strokeWidth={1.8} />, 'Hình thức làm việc', employmentText && translateJoined(lang, employmentText)),
+    textRow('shift', <Clock size={14} strokeWidth={1.8} />, 'Ca làm việc', shift && translateJoined(lang, shift)),
     textRow('jobDuration', <Timer size={14} strokeWidth={1.8} />, 'Thời hạn làm việc', nonEmpty(job.jobDuration)),
-    textRow('weekend', <Calendar size={14} strokeWidth={1.8} />, 'Cuối tuần', weekend),
+    textRow('weekend', <Calendar size={14} strokeWidth={1.8} />, 'Cuối tuần', weekend && translateJoined(lang, weekend)),
   ].filter(Boolean) as InfoField[]
   const recruitFields = [
     row('roles', <Briefcase size={14} strokeWidth={1.8} />, 'Vị trí tuyển dụng', !roleSummary && sourceRoles.roles.length ? sourceRoles.roles.join(' · ') : undefined),
@@ -472,8 +487,8 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
     row('gender', <Users size={14} strokeWidth={1.8} />, 'Giới tính', nonEmpty(job.genderRequirement)),
     row('docs', <Briefcase size={14} strokeWidth={1.8} />, 'Hồ sơ cần chuẩn bị', job.requiredDocuments),
     row('language', <Award size={14} strokeWidth={1.8} />, 'Ngoại ngữ', job.languageRequirement),
-    row('trip', <MapPin size={14} strokeWidth={1.8} />, 'Đi công tác', job.businessTrip === true ? 'Có thể đi công tác' : job.businessTrip === false ? 'Không đi công tác' : undefined),
-    row('category', <Building2 size={14} strokeWidth={1.8} />, 'Ngành nghề', String(job.category) === 'other' ? undefined : catLabel),
+    row('trip', <MapPin size={14} strokeWidth={1.8} />, 'Đi công tác', job.businessTrip === true ? <T>Có thể đi công tác</T> : job.businessTrip === false ? <T>Không đi công tác</T> : undefined),
+    row('category', <Building2 size={14} strokeWidth={1.8} />, 'Ngành nghề', String(job.category) === 'other' ? undefined : <T>{catLabel}</T>),
   ].filter(Boolean) as InfoField[]
 
   // 2026-09-05 최종 제품 정책: "모든 공개 공고에 근무지역 텍스트, 지도,
@@ -541,9 +556,9 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
   // 확인된 복리후생만(상단 아이콘과 같은 근거). 없으면 행 없음.
   const activeBenefitText = activeBenefitTextOf(benefitIcons)
   const conditionPcFields = [
-    row('category', <Building2 size={14} strokeWidth={1.8} />, 'Ngành nghề', String(job.category) === 'other' ? undefined : catLabel),
+    row('category', <Building2 size={14} strokeWidth={1.8} />, 'Ngành nghề', String(job.category) === 'other' ? undefined : <T>{catLabel}</T>),
     // 2026-11-04 Lee 데모(GPT 디자인 안): 최신 틀은 보험 원문 줄 대신 짧은 표시(BHXH·BHYT·BHTN) — 원문 줄은 상세요강에 그대로.
-    textRow('benefits', <Award size={14} strokeWidth={1.8} />, 'Phúc lợi', [activeBenefitText, ...(albamonLayout ? insuranceTags(albamonLines.insurance) : albamonLines.insurance)].filter(Boolean).join(' · ') || undefined),
+    textRow('benefits', <Award size={14} strokeWidth={1.8} />, 'Phúc lợi', [activeBenefitText && translateJoined(lang, activeBenefitText), ...(albamonLayout ? insuranceTags(albamonLines.insurance) : albamonLines.insurance)].filter(Boolean).join(' · ') || undefined),
   ].filter(Boolean) as InfoField[]
   // 카드와 같은 대표 이미지 순서. 하단 채용 사진 목록은 별개로 유지한다.
   const logoUrl = jobRepresentativeImageUrl(job, brands)
@@ -608,7 +623,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
           </button>
         )}
         {canApplyInternally ? (
-          <span className="jd2-aside-hint">Ứng tuyển nhanh bằng CV đã lưu trong Hồ sơ</span>
+          <span className="jd2-aside-hint"><T>Ứng tuyển nhanh bằng CV đã lưu trong Hồ sơ</T></span>
         ) : !hasContact ? (
           <div id="jd2-apply-unavailable">
             <ApplyUnavailableNotice job={job} onShowDescription={() => scrollToSection('description')} />
@@ -621,7 +636,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
             {contact.phone && (
               <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="jd2-aside-contact__call" title="Gọi nhà tuyển dụng" aria-label="Gọi nhà tuyển dụng">
                 <Phone size={17} strokeWidth={2} />
-                <span className="jd2-contact-action-label">Gọi</span>
+                <span className="jd2-contact-action-label"><T>Gọi</T></span>
               </a>
             )}
             {contact.zalo && (
@@ -633,7 +648,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
             {applyEmail && (
               <a href={emailApplyUrl(applyEmail, job.title, job.company)} className="jd2-aside-contact__zalo jd2-contact-email" title={`Gửi email tới ${applyEmail}`} aria-label={`Gửi email tới ${applyEmail}`}>
                 <Mail size={17} strokeWidth={2} />
-                <span className="jd2-contact-action-label">Gửi email</span>
+                <span className="jd2-contact-action-label"><T>Gửi email</T></span>
               </a>
             )}
           </div>
@@ -654,14 +669,14 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
 
   return (
     <div className={`jd2-page${albamonLayout ? ' jd2-page--v2' : ''}${previewJob ? ' jd2-page--preview' : ''}`} style={{ '--jd-tabs-top': `${tabsTop}px` } as CSSProperties}>
-      {previewJob && <p role="status" className="jd2-preview-note">Xem trước — tin chưa được đăng. Các nút trong bản xem trước không hoạt động.</p>}
+      {previewJob && <p role="status" className="jd2-preview-note"><T>Xem trước — tin chưa được đăng. Các nút trong bản xem trước không hoạt động.</T></p>}
       {!publicJob && adminPreview && <p role="status" style={{ margin: '8px 0', padding: '10px 14px', borderRadius: 8, background: '#fff4f2', color: '#d92d20', fontWeight: 700 }}>
         🔒 Chưa công khai — chỉ quản trị viên xem được (비공개 공고, 관리자만 보임). Lý do: {!adminPreview.occupationCode ? 'thiếu mã nghề' : adminPreview.adminHidden ? 'quản trị viên đã ẩn' : 'xem trang quản trị'}</p>}
 
       {/* ── Back ── */}
       <button type="button" className="jd2-back" onClick={() => navigate(-1)}>
         <ChevronLeft size={16} strokeWidth={2} />
-        Quay lại
+        <T>Quay lại</T>
       </button>
 
       {/* ── Header card: 급여·D-day·태그 강조, 경고는 한 줄 ── */}
@@ -672,19 +687,19 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
           )}
           <div className="jd2-header__info">
             <div className="jd2-header__chips">
-              {catLabel.toLowerCase() !== 'other' && catLabel.toLowerCase() !== 'khác' && <span className="jd2-chip">{catLabel}</span>}
+              {catLabel.toLowerCase() !== 'other' && catLabel.toLowerCase() !== 'khác' && <span className="jd2-chip"><T>{catLabel}</T></span>}
               {job.recruitmentType === 'agency' && <span className="jd2-chip">{RECRUITMENT_LABELS.agency}</span>}
-              {job.urgent && <span className="jd2-chip jd2-chip--urgent">Tuyển gấp</span>}
+              {job.urgent && <span className="jd2-chip jd2-chip--urgent"><T>Tuyển gấp</T></span>}
               {badge && <span className={`jd2-chip jd2-dday jd2-dday--${badge.tone}`}>{badge.label}</span>}
             </div>
-            <h1 className={`jd2-header__title jd2-header__title--${shownTitle.length > 85 ? 'long' : shownTitle.length > 45 ? 'medium' : 'short'}`}>{shownTitle}</h1>
+            <h1 translate="no" className={`jd2-header__title jd2-header__title--${shownTitle.length > 85 ? 'long' : shownTitle.length > 45 ? 'medium' : 'short'}`}>{tr(shownTitle)}</h1>
             {/* 결정 0007(Lee 2026-11-01): 제목에 회사명이 보이면 지점명만, 지점명이 없으면 줄을 그리지 않음 */}
-            {companyText && <p className="jd2-header__company">{companyText}</p>}
+            {companyText && <p translate="no" className="jd2-header__company">{companyText}</p>}
             {(salaryText || job.salaryBasis) && (
               <p className="jd2-hl-salary">
                 {periodLabel && <span className="jd2-pay-badge">{periodLabel}</span>}
                 <span className="jd2-hl-salary__val">{salaryText ?? 'Thỏa thuận'}</span>
-                {job.salaryBasis && <span className="jd2-hl-salary__basis">{SALARY_BASIS_LABEL[job.salaryBasis]}</span>}
+                {job.salaryBasis && <span className="jd2-hl-salary__basis"><T>{SALARY_BASIS_LABEL[job.salaryBasis]}</T></span>}
                 {job.salaryNote && <span className="jd2-hl-salary__note">{job.salaryNote}</span>}
               </p>
             )}
@@ -695,7 +710,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                   {active && hasAnimatedBenefitIcon(key) ? <AnimatedBenefitIcon iconKey={key} /> : <span className="jd2-benefit__icon" style={active ? { color, background: bg } : undefined}>
                     <Icon size={19} strokeWidth={1.9} aria-hidden="true" />
                   </span>}
-                  <span className="jd2-benefit__label">{label}</span>
+                  <span className="jd2-benefit__label"><T>{label}</T></span>
                 </span>
               ))}
             </div>
@@ -724,6 +739,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
         </div>
       </div>
 
+      <TranslateNotice original={original} onToggle={onToggleOriginal} />
       {/* ── Sticky tabs: 내용을 숨기지 않고 구역으로 스크롤만 ── */}
       <nav className="jd2-tabs jd2-tabs--sticky" aria-label="Các phần của tin tuyển dụng">
         {visibleTabs.map((t) => (
@@ -734,7 +750,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
             className={`jd2-tab${activeTab === t.key ? ' jd2-tab--active' : ''}`}
             onClick={() => scrollToSection(t.sections[0])}
           >
-            {t.label}
+            <T>{t.label}</T>
           </button>
         ))}
       </nav>
@@ -748,13 +764,13 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
               연락 버튼은 상자와 상관없이 같은 자리(PC: 첫 상자 제목 줄 오른쪽 끝, 상자가 없으면 그 자리 한 줄)에 남는다. 모바일은 하단 고정 바 그대로. */}
           {conditionShown.length > 0 && <div className="jd2-conditions-with-contact jd2-contact-wrap">
           {<section id={jobSectionId('conditions')} className="jd2-sec jd2-sec--conditions-grid">
-            <h2 className="jd2-sec__title">{JOB_SECTION_LABELS.conditions}</h2>
+            <h2 className="jd2-sec__title"><T>{JOB_SECTION_LABELS.conditions}</T></h2>
             <div className="jd2-box jd2-two-col-card">
               <div className="jd2-two-col-card__grid">
                 {conditionColumnFields.map((fields, i) => (
                   <dl className="jd2-two-col-card__column" key={i}>
                     {fields.map((f) => (
-                      <div className={`jd2-two-col-card__row${CONDITION_PC_ONLY.has(f.key) ? ' jd2-pc-only' : ''}`} key={f.key}><dt>{f.label}</dt><dd className={f.cls}>{f.value}</dd></div>
+                      <div className={`jd2-two-col-card__row${CONDITION_PC_ONLY.has(f.key) ? ' jd2-pc-only' : ''}`} key={f.key}><dt><T>{f.label}</T></dt><dd className={f.cls}>{f.value}</dd></div>
                     ))}
                   </dl>
                 ))}
@@ -769,18 +785,18 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
         <div className="jd2-main jd2-main--full">
           {/* Thông tin tuyển dụng: independent columns on desktop; one column on mobile. */}
           {recruitShown.length > 0 && <section id={jobSectionId('recruit')} className={`jd2-sec jd2-sec--recruit-grid${recruitShown.every((f) => f.key === 'category') ? ' jd2-mobile-only' : ''}${contactHost === 'recruit' ? ' jd2-contact-wrap' : ''}`}>
-            <h2 className="jd2-sec__title">Thông tin tuyển dụng</h2>
+            <h2 className="jd2-sec__title"><T>Thông tin tuyển dụng</T></h2>
             {contactHost === 'recruit' && contactAside}
             <div className="jd2-box jd2-two-col-card">
               <dl className="jd2-two-col-card__grid jd2-two-col-card__column">
-                {recruitRows.map((f) => <div className={`jd2-two-col-card__row${f.key === 'category' ? ' jd2-mobile-only' : ''}`} key={f.key}><dt>{f.label}</dt><dd className={f.cls}>{f.value}</dd></div>)}
+                {recruitRows.map((f) => <div className={`jd2-two-col-card__row${f.key === 'category' ? ' jd2-mobile-only' : ''}`} key={f.key}><dt><T>{f.label}</T></dt><dd className={f.cls}>{f.value}</dd></div>)}
               </dl>
             </div>
           </section>}
 
           {/* ③ 근무지역 */}
           <section id={jobSectionId('location')} className={`jd2-sec${contactHost === 'location' ? ' jd2-contact-wrap' : ''}`}>
-          <h2 className="jd2-sec__title">{JOB_SECTION_LABELS.location}</h2>
+          <h2 className="jd2-sec__title"><T>{JOB_SECTION_LABELS.location}</T></h2>
           {contactHost === 'location' && contactAside}
           <div className="jd2-location-above-map">
             {(job.workLocations?.length ? job.workLocations.map((loc) => loc.rawAddress).filter(Boolean) :
@@ -788,7 +804,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
               <div className="jd2-location-above-map__row" key={i}>
                 <MapPin size={15} strokeWidth={1.8} />
                 <span>{addr}</span>
-                <button type="button" className="jd2-location-copy" onClick={() => { void navigator.clipboard?.writeText(addr) }}>Sao chép</button>
+                <button type="button" className="jd2-location-copy" onClick={() => { void navigator.clipboard?.writeText(addr) }}><T>Sao chép</T></button>
               </div>
             ))}
           </div>
@@ -800,12 +816,12 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
               {mapLocations.source === 'pending' && !hasMapPoints ? (
                 <div className="jd2-location-pending-compact">
                   {job.workLocations?.flatMap((loc) => loc.shuttleRoute ? [loc.shuttleRoute] : []).map((route, i) =>
-                    <p className="jd2-map-extra" key={i}>Tuyến xe đưa đón: <strong>{route}</strong></p>
+                    <p className="jd2-map-extra" key={i}><T>Tuyến xe đưa đón:</T> <strong>{route}</strong></p>
                   )}
                   <div className="jd2-vmap" style={{ height: 280 }} role="status" data-map-unavailable="awaiting-canonical-pin">
-                    <p className="jd2-map-dir-note">Đang xác minh khu vực theo địa chỉ trong tin gốc.</p>
+                    <p className="jd2-map-dir-note"><T>Đang xác minh khu vực theo địa chỉ trong tin gốc.</T></p>
                   </div>
-                  <p className="jd2-map-dir-note">Vị trí chưa xác minh</p>
+                  <p className="jd2-map-dir-note"><T>Vị trí chưa xác minh</T></p>
                   <div className="jd2-map-links">
                     {googleCompanyParkLink ? (
                       <GoogleDirectionsLink href={googleCompanyParkLink} />
@@ -818,14 +834,14 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                       </>
                     )}
                   </div>
-                  <p className="jd2-map-dir-note">Chưa xác minh địa điểm làm việc chính xác. Vui lòng xác nhận với nhà tuyển dụng trước khi đến.</p>
+                  <p className="jd2-map-dir-note"><T>Chưa xác minh địa điểm làm việc chính xác. Vui lòng xác nhận với nhà tuyển dụng trước khi đến.</T></p>
                 </div>
               ) : !hasWorkLocationList && !hasRecruitmentRegionsOnly && !locationText ? (
                 // 근무지도, 모집지역도, 텍스트 위치도 전부 없는 경우에만 안내 문구만
                 // 표시한다(정책: "근무지와 모집지역 모두 없음" — 사실 이 조합은 공개
                 // 게이트 자체가 no_address_text로 막으므로 공개된 공고에서는 거의
                 // 발생하지 않지만, 방어적으로 유지).
-                <p className="jd2-map-unknown">Không thể xác định chính xác khu vực làm việc cho tin tuyển dụng này.</p>
+                <p className="jd2-map-unknown"><T>Không thể xác định chính xác khu vực làm việc cho tin tuyển dụng này.</T></p>
               ) : (
                 <>
                   {hasWorkLocationList ? (
@@ -846,8 +862,8 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                               <MapPin size={13} strokeWidth={1.8} />
                               {loc.rawAddress}
                             </p>
-                            {loc.industrialPark && loc.industrialPark.toLocaleLowerCase('vi').trim() !== loc.rawAddress.toLocaleLowerCase('vi').replace(/^kcn\s+/i, '').trim() && <p className="jd2-map-extra">Khu công nghiệp: <strong>{loc.industrialPark}</strong></p>}
-                            {loc.shuttleRoute && <p className="jd2-map-extra">Tuyến xe đưa đón: <strong>{loc.shuttleRoute}</strong></p>}
+                            {loc.industrialPark && loc.industrialPark.toLocaleLowerCase('vi').trim() !== loc.rawAddress.toLocaleLowerCase('vi').replace(/^kcn\s+/i, '').trim() && <p className="jd2-map-extra"><T>Khu công nghiệp:</T> <strong>{loc.industrialPark}</strong></p>}
+                            {loc.shuttleRoute && <p className="jd2-map-extra"><T>Tuyến xe đưa đón:</T> <strong>{loc.shuttleRoute}</strong></p>}
                             {loc.matchedRecruitmentRegions && loc.matchedRecruitmentRegions.length > 1 && (
                               <p className="jd2-map-recruitment-regions">
                                 Tuyển tại: {loc.matchedRecruitmentRegions.join(', ')}
@@ -877,7 +893,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                               // Tier C/D — 성·시 또는 구·군·동만 있는 텍스트, 구체적
                               // 상세주소가 아니다. 거리검색에도 쓰이지 않는다.
                               <p className="jd2-map-ward-note">
-                                {isWideAreaAddress(loc.rawAddress) && <><strong className="jd2-map-wide-badge">Khu vực rộng</strong>{' — '}</>}
+                                {isWideAreaAddress(loc.rawAddress) && <><strong className="jd2-map-wide-badge"><T>Khu vực rộng</T></strong>{' — '}</>}
                                 Chỉ có khu vực hành chính (tỉnh/thành hoặc quận/huyện) — vị trí nơi làm việc chưa được xác minh.
                               </p>
                             ) : verifiedWard ? (
@@ -894,7 +910,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                             {/* 2026-10-30 Lee: 근무지 1곳이면 길찾기는 기준(KDA)처럼 지도 아래에 — 여러 곳일 때만 각 주소 옆. */}
                             {(job.workLocations?.length ?? 0) > 1 && <MapLinks links={gmaps} />}
                             {isPreciseLoc && !verifiedWard && !approved && (
-                              <p className="jd2-map-exact-note">Vị trí chính xác.</p>
+                              <p className="jd2-map-exact-note"><T>Vị trí chính xác.</T></p>
                             )}
                           </li>
                         )
@@ -960,7 +976,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                       {directionsPlan.links.map((link) => <GoogleDirectionsLink key={link.href} href={link.href} />)}
                     </div>
                   )}
-                  {!hasMapPoints && mapLocations.source !== 'pending' && <p className="jd2-map-pending-note">Vị trí nơi làm việc chưa được xác minh.</p>}
+                  {!hasMapPoints && mapLocations.source !== 'pending' && <p className="jd2-map-pending-note"><T>Vị trí nơi làm việc chưa được xác minh.</T></p>}
                   {/* mapLocations.source === 'pending'일 때는 hasMapPoints가 항상
                       false(points: [])라 위 지도 블록이 아예 렌더되지 않는다 —
                       좌표가 전혀 없다는 이유로 이 카드 전체가 비어 보이지 않도록,
@@ -992,7 +1008,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                   {directionsPlan.tier === 'call' && (
                     <div className="jd2-map-links">
                       <a className="jd2-map-dir" href={directionsPlan.href}>{directionsPlan.label}</a>
-                      <p className="jd2-map-dir-note">Chưa có tọa độ đã xác minh — hãy gọi nhà tuyển dụng để hỏi đường.</p>
+                      <p className="jd2-map-dir-note"><T>Chưa có tọa độ đã xác minh — hãy gọi nhà tuyển dụng để hỏi đường.</T></p>
                     </div>
                   )}
                 </>
@@ -1004,7 +1020,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
           {/* ④ 상세요강 — 제목 반복·소제목 제거, 남은 문장을 행으로. 비면 구역 숨김 */}
           {showDescriptionSection && (
           <section id={jobSectionId('description')} className="jd2-sec">
-            <h2 className="jd2-sec__title">{JOB_SECTION_LABELS.description}</h2>
+            <h2 className="jd2-sec__title"><T>{JOB_SECTION_LABELS.description}</T></h2>
             {templateHtml ? <div className="jd2-box jd2-template-doc" dangerouslySetInnerHTML={{ __html: templateHtml }} /> : descriptionSections.length > 0 && (
               <div className={`jd2-box jd2-detail-sections${albamonLayout ? ` jd2-detail-sections--tpl jd2-detail-sections--${look.style}` : ''}`} style={albamonLayout ? { '--jd2-bar': look.bar, '--jd2-head': look.head, '--jd2-point': look.point } as React.CSSProperties : undefined} data-source-preserved={detail.preserved ? 'true' : 'false'} data-source-fallback={detail.usedFallback ? 'true' : 'false'}>
                 {/* #563 데모: 간편 템플릿 머리(업종 그림 + 왼쪽 흐림 위 회사·제목). 그림은 장식이라 alt 비움 */}
@@ -1013,7 +1029,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                   <img className="jd2-desc-visual__img" src={subPhoto} alt="" loading="lazy" />
                   <AiPhotoBadge url={subPhoto} variant="banner" />
                   {job.company && <p className="jd2-desc-visual__company">{job.company}</p>}
-                  <p className="jd2-desc-visual__title">{shownTitle}</p>
+                  <p className="jd2-desc-visual__title">{tr(shownTitle)}</p>
                 </div>
                 )}
                 {/* Lee 2026-11-10 "이런 식으로 좀 화려하게"(알바몬 쿠팡 공고 참고) — 최신 틀·10-30 구성 공고만. KDA·여러 직무 공고는 아래 기존 모양 */}
@@ -1022,18 +1038,18 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                     pill={richPill(detail.sections.find((sec) => sec.key === '04')?.lines ?? [], salaryAmounts(job.salary), salaryAmounts)}
                     sections={descriptionSections.map((sec) => ({ ...sec, lines: [...(conditionExtras[sec.key]?.map((e) => `${e.label}: ${e.text}`) ?? []), ...sec.lines] }))}
                     benefits={benefitIcons.filter((b) => b.active).map((b) => ({ key: b.key, label: b.label }))}
-                    insurance={insuranceTags(albamonLines.insurance)} />
+                    insurance={insuranceTags(albamonLines.insurance)} tr={tr} />
                 ) : descriptionSections.map((section) => (
                   <section key={section.key} id={`jd2-detail-${section.key}`} className="jd2-detail-section">
-                    <h3 className="jd2-detail-section__title">{section.label}</h3>
-                    <div className="jd2-detail-section__lines">
+                    <h3 className="jd2-detail-section__title"><T>{section.label}</T></h3>
+                    <div translate="no" className="jd2-detail-section__lines">
                       {conditionExtras[section.key]?.map((extra) => (
                         <p key={extra.label} className="jd2-detail-section__line jd2-detail-section__line--condition">{extra.label}: {extra.text}</p>
                       ))}
                       {roleSections.find(s => s.key === section.key)?.groups.map((group, groupIndex) => (
                         <Fragment key={group.role ?? groupIndex}>
-                          {group.role && <p className="jd2-detail-section__line" data-role-heading={group.role}><strong>{group.role}</strong></p>}
-                          {group.lines.map((line, index) => <p key={index} className="jd2-detail-section__line">{line.replace(/^\s*[-•*]\s+/, '')}</p>)}
+                          {group.role && <p className="jd2-detail-section__line" data-role-heading={group.role}><strong>{tr(group.role)}</strong></p>}
+                          {group.lines.map((line, index) => <p key={index} className="jd2-detail-section__line">{tr(line.replace(/^\s*[-•*]\s+/, ''))}</p>)}
                         </Fragment>
                       ))}
                     </div>
@@ -1045,7 +1061,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
             {extraImages.length > 0 && (
               <div className="jd2-box">
                 <div className="jd2-card__body">
-                  <h3 className="jd2-detail-section__title jd2-detail-section__title--plain">{DETAIL_LABELS["08"]}</h3>
+                  <h3 className="jd2-detail-section__title jd2-detail-section__title--plain"><T>{DETAIL_LABELS["08"]}</T></h3>
                   <ImageGallery images={extraImages} title={job.title} />
                 </div>
               </div>
@@ -1056,7 +1072,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
           {/* ⑤ 기업정보 */}
           {showCompanySection && (
           <section id={jobSectionId('company')} className="jd2-sec">
-          <h2 className="jd2-sec__title">{JOB_SECTION_LABELS.company}</h2>
+          <h2 className="jd2-sec__title"><T>{JOB_SECTION_LABELS.company}</T></h2>
           {/* ── Company info ── */}
           {hasCompanyInfo && (
             <div className="jd2-box">
@@ -1070,7 +1086,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                 <div className="jd2-company__body">
                   <p className="jd2-company__name">{job.company}</p>
                   <ul className="jd2-company__facts">
-                    {job.companyVerified && <li>✓ Doanh nghiệp đã xác minh</li>}
+                    {job.companyVerified && <li><T>✓ Doanh nghiệp đã xác minh</T></li>}
                     {job.companyFoundedYear && <li>Thành lập năm {job.companyFoundedYear}</li>}
                     {job.hireCount !== undefined && job.hireCount > 0 && <li>Đã tuyển: {job.hireCount}</li>}
                     {employerJobCount !== undefined && employerJobCount > 0 && (
@@ -1079,8 +1095,8 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                   </ul>
                   {(job.laborContractPledge || job.socialInsurancePledge) && (
                     <ul className="jd2-company__facts jd2-company__pledges">
-                      {job.laborContractPledge && <li>🤝 Cam kết ký hợp đồng lao động rõ ràng</li>}
-                      {job.socialInsurancePledge && <li>🤝 Cam kết đóng BHXH/BHYT đầy đủ theo quy định</li>}
+                      {job.laborContractPledge && <li><T>🤝 Cam kết ký hợp đồng lao động rõ ràng</T></li>}
+                      {job.socialInsurancePledge && <li><T>🤝 Cam kết đóng BHXH/BHYT đầy đủ theo quy định</T></li>}
                     </ul>
                   )}
                 </div>
@@ -1090,7 +1106,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
 
             {otherJobsOfCompany.length > 0 && (
               <div className="jd2-box">
-                <p className="jd2-box__sub">Tin khác của công ty</p>
+                <p className="jd2-box__sub"><T>Tin khác của công ty</T></p>
                 <ul className="jd2-card__body jd2-other-jobs">
                   {otherJobsOfCompany.map((j) => (
                     <li key={j.id}><Link to={`/viec-lam/${j.id}`}>{j.title}</Link></li>
@@ -1295,7 +1311,8 @@ function BikeRide() {
 }
 
 // 2026-10-19 Lee 결정: 글자 물결(글자가 하나씩 위아래로 출렁임). 글자 하나하나를 span으로 나눠 시간차로 움직인다.
-function WaveText({ text, from }: { text: string; from: number }) {
+function WaveText({ text: vi, from }: { text: string; from: number }) {
+  const text = useT()(vi) // 글자마다 쪼개 그리므로 화면 전체 바꾸기가 못 잡는다 — 사전으로 먼저 바꾼다
   return <>{[...text].map((ch, i) => <span key={i} className="jd2-wave-ch" style={{ '--i': from + i } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}</>
 }
 

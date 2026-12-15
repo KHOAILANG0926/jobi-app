@@ -16,6 +16,7 @@ import { loadApplications } from '../lib/applicationsStorage'
 import { computePreferredCategories, DEFAULT_JOB_SEARCH_PARAMS, filterAndSortJobs } from '../lib/jobSearch'
 import { loadSavedJobIds, toggleSavedJobId } from '../lib/storage'
 import type { Job, JobCategory } from '../types/job'
+import { T } from '../lib/i18n'
 
 /* ── Static data ─────────────────────────────────────────────────── */
 
@@ -325,15 +326,15 @@ export function Home() {
       <section className="home-brand-hero">
         <div className="home-brand-hero__content">
           <h1 className="home-brand-hero__title">
-            Kết nối người Việt<br />
-            <span>với việc làm tại Hàn Quốc</span>
+            <T>Kết nối người Việt</T><br />
+            <span><T>với việc làm tại Hàn Quốc</T></span>
           </h1>
           <p className="home-brand-hero__lead">
-            Hàng nghìn cơ hội việc làm tốt đang chờ bạn
+            <T>Hàng nghìn cơ hội việc làm tốt đang chờ bạn</T>
           </p>
           <NavLink to="/viec-han-quoc" className="home-hero-search home-hero-cta">
             <span className="home-hero-cta__icon" aria-hidden>🇰🇷</span>
-            <span className="home-hero-cta__text">Việc làm tại Hàn Quốc</span>
+            <span className="home-hero-cta__text"><T>Việc làm tại Hàn Quốc</T></span>
             <span className="home-hero-cta__arrow" aria-hidden>→</span>
           </NavLink>
           <div className="home-brand-hero__links">

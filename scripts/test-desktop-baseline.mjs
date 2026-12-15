@@ -1,3 +1,4 @@
+// 2026-12-15: HomeDesktop·LayoutDesktop·DesktopHomeMapExplorer·JobDetail — 대표 "번역은 같이해, 베트남 사이트는 하이쿠": 1단계 번역(고정 사전 <T>/t() 글자 감싸기, 메뉴 줄 오른쪽 언어 버튼 LangSwitcher 하나 — 첫 줄 버튼 묶음은 그대로)과 2단계 저장 번역(상세 제목·상세요강 줄을 tr()로). 칸·순서·치수·CSS 변경 없음(index.css·apply.css 기준값 그대로). 기준값 네 개 갱신.
 // 2026-12-14: JobDetail.tsx — 대표 "사진 분류 영구 강제": ④ 그림을 고르는 입력을 저장된 사진 분류(photoClass) 한 인자로 바꿈(회사·제목 낱말 입력 삭제). 틀·칸·CSS·문구 변경 없음. 기준 해시 갱신.
 // 2026-11-30: JobDetail.tsx·index.css — Lee "이메일 지원 기능"(#1294): 기존 연락 박스(PC)·하단 연락 바 안에 Gửi email 버튼 하나만 추가(원문 이메일이 있을 때만, Zalo 버튼과 같은 칸·크기, 색만 구분). 상단 카드·4칸 구성·순서·간격 변경 없음, 전화·Zalo·내부 지원 유지. 이 기준값 두 개만 이번 변경으로 갱신.
 // 2026-11-28: index.css — 웹 휴대폰(≤640px)만: /cong-dong 목록 표(table-layout: fixed)·/ho-so 이력서 칸(격자 최소 폭 0, 미리보기만 안에서 가로 스크롤) 옆으로 밀림 고침(운영 화면 점검에서 가로 659·477px 확인). PC 규칙·승인된 공고 카드·상세 틀 변경 없음.
@@ -77,7 +78,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "2e7e8b6b0427498001bf0e95a5ebb57c1b414c17ef863882ce7de463dc6bf25f",
+    "sha256": "2457ed0d501efb57f09e1622d6d1e7f28605713cf1333c9e2b088ec0af504bd7",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -87,12 +88,12 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "8d5ece123728f3c5d10f7be9d3ce9cd06b4a546a1c14f4a2dc14a49386316a61",
+    "sha256": "f80b1ed846506f7709d570c753aa5e4ff78ef4cc3245d67b0f7f11746562e2b2",
     "restore": []
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "1d31ed7c817dbd0327e2ae6c7e3068e8dae7405de311c391134ed027cc152ab9",
+    "sha256": "4d25ce39b261b80d26959322d49aab34bd7f6f0a574fc5d9fdbc3f05ac39e3e5",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -119,7 +120,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "e1e7ce9fe331d8b911fb24d9753176569f18aaa1c36e503cbaf1354ea61693a0",
+    "sha256": "778c448fbe931ce3450af5c32874fdafefe591fcbef9666cb1a2610fab07faea",
     "restore": []
   },
   {

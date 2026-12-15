@@ -2,6 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { AuthProvider } from './context/AuthContext'
+import { LangProvider } from './lib/i18n'
 import { JobsProvider } from './context/JobsContext'
 import { BrandsProvider } from './context/BrandsContext'
 import { NotificationProvider } from './context/NotificationContext'
@@ -62,6 +63,7 @@ export function countSearchResults(jobs: Job[], search: string): number {
 export function render(url: string, jobs: Job[], jobsError: boolean): string {
   return renderToString(
     <StaticRouter location={url}>
+      <LangProvider>
       <AuthProvider>
         <JobsProvider initialJobs={jobs} initialJobsError={jobsError}>
           <BrandsProvider>
@@ -79,6 +81,7 @@ export function render(url: string, jobs: Job[], jobsError: boolean): string {
           </BrandsProvider>
         </JobsProvider>
       </AuthProvider>
+      </LangProvider>
     </StaticRouter>,
   )
 }

@@ -14,6 +14,7 @@ import { loadJobsViewMode, matchesDateRange, saveJobsViewMode, type DateRangeFil
 import type { Job, JobCategory } from '../types/job'
 import './ServicePages.css'
 import { submitInquiry } from '../lib/supportInquiries'
+import { T, useT } from '../lib/i18n'
 
 const shortDate = (iso?: string) => { if (!iso) return undefined; const d = new Date(iso); return Number.isNaN(d.getTime()) ? undefined : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) }
 
@@ -34,6 +35,7 @@ export const THEMES: { slug: string; label: string; test: (j: Job) => boolean }[
 ]
 
 export function ThemeJobsPage() {
+  const tr = useT()
   const { slug = THEMES[0].slug } = useParams()
   const navigate = useNavigate()
   const { jobs } = useJobs()
@@ -71,7 +73,7 @@ export function ThemeJobsPage() {
       <h1 className="ad-theme__title">{theme.label}</h1>
       <div className="ad-tabs" role="tablist" aria-label="Ngành nghề">
         <button type="button" role="tab" aria-selected={!cat} className={!cat ? 'is-on' : ''} onClick={() => setCat('')}>Tất cả</button>
-        {cats.map((c) => <button key={c} type="button" role="tab" aria-selected={cat === c} className={cat === c ? 'is-on' : ''} onClick={() => setCat(c)}>{CATEGORY_LABELS[c]}</button>)}
+        {cats.map((c) => <button key={c} type="button" role="tab" aria-selected={cat === c} className={cat === c ? 'is-on' : ''} onClick={() => setCat(c)}><T>{CATEGORY_LABELS[c]}</T></button>)}
       </div>
       <div className="ad-filter">
         <select value={region} onChange={(e) => setRegion(e.target.value as JobRegionId | '')} aria-label="Khu vực">
@@ -80,7 +82,7 @@ export function ThemeJobsPage() {
         </select>
         <select value={cat} onChange={(e) => setCat(e.target.value as JobCategory | '')} aria-label="Ngành nghề">
           <option value="">Ngành nghề</option>
-          {cats.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+          {cats.map((c) => <option key={c} value={c}>{tr(CATEGORY_LABELS[c])}</option>)}
         </select>
         <select value={duration} onChange={(e) => setDuration(e.target.value)} aria-label="Thời hạn làm việc">
           <option value="">Thời hạn làm việc</option>

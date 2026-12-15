@@ -25,6 +25,8 @@ function inspectCards(arg) {
     duplicateHrefs: [...new Set(hrefs.filter((href, i) => hrefs.indexOf(href) !== i))],
     // 직무 중심 대표 이미지(2026-11-27): 카드 로고 자리 그림 주소가 깨지지 않았는지(다 받았는데 폭 0인 것만 — 지연 로딩 대기분은 제외).
     // 우리 이미지(/images/…)가 로고 자리에 올 때는 항상 사진 모양(jc__logo--photo, 꽉 채움)이어야 한다 — 고정 배정 이미지가 계산한 사진과 달라도 같은 모양.
+    // 번역 2단계(대표 2026-12-15): 카드 제목은 저장된 AI 번역만 쓴다 — 화면 사전·브라우저 번역이 제목을 반만 바꾸지 않게 translate="no"가 있어야 함.
+    titlesWithoutNoTranslate: [...document.querySelectorAll('.jc__title')].filter((el) => el.getAttribute('translate') !== 'no').length,
     unstyledPhotos: [...document.querySelectorAll('.jc__logo')].filter((img) => (img.getAttribute('src') || '').startsWith('/images/') && !img.classList.contains('jc__logo--photo')).map((img) => img.getAttribute('src')),
     // 카드 썸네일(사용량 정리): 우리 저장소 job-images 그림은 카드 칸(≤96px)에 작은 사본 주소(/storage/v1/render/image/…)로 받는다 — 원본 주소가 그대로 쓰이면
     // 변환 후보가 빠졌거나(회귀) 변환이 실패해 원본으로 넘어간 것이다.
@@ -111,6 +113,7 @@ try {
   if (result.duplicateHrefs.length > 0) {
     failures.push(`Found ${result.duplicateHrefs.length} duplicate job card(s): ${result.duplicateHrefs.slice(0, 10).join(', ')}`)
   }
+  if (result.titlesWithoutNoTranslate) failures.push(`Found ${result.titlesWithoutNoTranslate} card title(s) without translate="no" (AI title translation only)`)
   if (result.unstyledPhotos?.length) failures.push(`Found card picture(s) without photo styling: ${result.unstyledPhotos.slice(0, 10).join(', ')}`)
   if (result.brokenLogos?.length) failures.push(`Found broken card picture(s): ${result.brokenLogos.slice(0, 10).join(', ')}`)
   if (result.unmanagedPhotos?.length) failures.push(`Found card photo(s) outside the photo list: ${result.unmanagedPhotos.slice(0, 10).join(', ')}`)

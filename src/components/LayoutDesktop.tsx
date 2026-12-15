@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { brandImageUrl } from '../lib/brandLogo'
 import { REGION_MENU_LINKS } from '../data/regionMenuLinks'
 import { createPortal } from 'react-dom'
+import { useT } from '../lib/i18n'
+import { LangSwitcher } from './LangSwitcher'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useJobs } from '../context/JobsContext'
@@ -254,6 +256,7 @@ const MENU_ITEMS: MenuItem[] = [
 ]
 
 export function Layout() {
+  const t = useT()
   const { user, logout } = useAuth()
   const { jobs } = useJobs()
   const { brands } = useBrands()
@@ -342,17 +345,17 @@ export function Layout() {
         <>
           <NotificationBell />
           <NavLink to="/ho-so" className="header-tabs__login">{user.name}</NavLink>
-          <button className="header-tabs__logout" onClick={logout}>Đăng xuất</button>
+          <button className="header-tabs__logout" onClick={logout}>{t('Đăng xuất')}</button>
         </>
       ) : (
         <>
-          <NavLink to="/dang-nhap" className="header-tabs__login">Đăng nhập / Đăng ký</NavLink>
+          <NavLink to="/dang-nhap" className="header-tabs__login">{t('Đăng nhập / Đăng ký')}</NavLink>
         </>
       )}
-      <NavLink to="/ho-so?tab=cv" className="header-tabs__cv">Đăng CV</NavLink>
+      <NavLink to="/ho-so?tab=cv" className="header-tabs__cv">{t('Đăng CV')}</NavLink>
       <div className="header-tabs__employer" ref={employerMenuRef}>
         <div className="header-tabs__post-wrap">
-          <NavLink to="/dang-tin" className="header-tabs__post">Nhà tuyển dụng</NavLink>
+          <NavLink to="/dang-tin" className="header-tabs__post">{t('Nhà tuyển dụng')}</NavLink>
           <button
             type="button"
             className="header-tabs__post-arrow"
@@ -376,7 +379,7 @@ export function Layout() {
                   ['Tin nhắn', '/bang-dieu-khien?tab=messages'],
                   ['Làm poster tuyển dụng', '/lam-poster'],
                 ].map(([label, to]) => (
-                  <li key={to}><NavLink className="mega-menu__link" to={to} onClick={() => setEmployerMenuOpen(false)}>{label}</NavLink></li>
+                  <li key={to}><NavLink className="mega-menu__link" to={to} onClick={() => setEmployerMenuOpen(false)}>{t(label)}</NavLink></li>
                 ))}
               </ul>
             </div>
@@ -402,7 +405,7 @@ export function Layout() {
             {/* Lee 2026-11-08 "촌스럽다 → 지금 바꿔": 알바몬처럼 로고 옆 검색 칸. 사용자·등록 버튼은 원래 자리(첫 줄 오른쪽) — 로그인하면 버튼이 늘어 메뉴 줄에 두면 넘침 */}
             <form className="header-search" role="search" onSubmit={(e) => { e.preventDefault(); const q = headerQuery.trim(); navigate(q ? `/viec-lam/tim-kiem?q=${encodeURIComponent(q)}` : '/viec-lam/tim-kiem') }}>
               <input className="header-search__input" value={headerQuery} onChange={(e) => setHeaderQuery(e.target.value)}
-                placeholder="Tìm việc theo tên công việc, công ty..." aria-label="Tìm việc làm" />
+                placeholder={t('Tìm việc theo tên công việc, công ty...')} aria-label="Tìm việc làm" />
               {/* type="button": 다른 화면(로그인 등)의 제출 단추와 겹치지 않게 — 입력 칸 Enter는 그대로 검색 */}
               <button type="button" className="header-search__btn" aria-label="Tìm" onClick={(e) => e.currentTarget.form?.requestSubmit()}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" strokeLinecap="round" /></svg>
@@ -428,7 +431,7 @@ export function Layout() {
                     { label: 'Việc làm', to: '/' },
                   ].map((item, i) => (
                     <NavLink key={i} to={item.to} className={({ isActive }) => tabClass(isActive)}>
-                      {item.label}
+                      {t(item.label)}
                     </NavLink>
                   ))
                 : MENU_ITEMS.map((item, i) => {
@@ -446,7 +449,7 @@ export function Layout() {
                           <div key={si} className="mega-menu__stack">
                           {stack.map((col, ci) => (
                             <div key={ci} className="mega-menu__col">
-                              <h4 className="mega-menu__heading">{col.heading}</h4>
+                              <h4 className="mega-menu__heading">{t(col.heading)}</h4>
                               <ul className={`mega-menu__list${col.inline ? ' mega-menu__list--inline' : ''}`}>
                                 {col.links.map((link, li) => (
                                   <li key={li}>
@@ -455,7 +458,7 @@ export function Layout() {
                                       className="mega-menu__link"
                                       onClick={() => { setOpenMenu(null); navigate(link.to, link.state ? { state: link.state } : undefined) }}
                                     >
-                                      {link.label}
+                                      {t(link.label)}
                                     </button>
                                   </li>
                                 ))}
@@ -518,12 +521,12 @@ export function Layout() {
                           // 항목에 계속 접근할 수 있다.
                           <div className={`${tabClass(location.pathname === item.to || (!!item.end && location.pathname === '/'))} header-tab--split`}>
                             <button type="button" className="header-tab__label" onClick={() => navigate(item.to)}>
-                              {item.label}
+                              {t(item.label)}
                             </button>
                             <button
                               type="button"
                               className="header-tab__arrow-btn"
-                              aria-label={`Mở danh mục ${item.label}`}
+                              aria-label={`Mở danh mục ${t(item.label)}`}
                               aria-expanded={isOpen}
                               onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === i ? null : i) }}
                             >
@@ -536,7 +539,7 @@ export function Layout() {
                             className={tabClass(location.pathname === item.to || (!!item.end && location.pathname === '/'))}
                             onClick={() => navigate(item.to)}
                           >
-                            {item.label}
+                            {t(item.label)}
                           </button>
                         )}
 
@@ -546,6 +549,8 @@ export function Layout() {
                   })
               )}
             </nav>
+            {/* 2026-12-15 번역: 언어 버튼은 메뉴 줄 오른쪽(첫 줄 버튼 묶음은 그대로 — 넣으면 1366 폭에서 첫 줄이 두 줄로 넘침) */}
+            <div className="header-tabs__lang"><LangSwitcher compact /></div>
           </div>
         </div>
       </header>

@@ -34,9 +34,13 @@ export interface DetailRichProps {
   sections: DetailSection[]
   benefits: { key: string; label: string }[]
   insurance: string[]
+  /** 번역 2단계: 화면 글자 번역기(없으면 원문 그대로) */
+  tr?: (text: string) => string
 }
 
 export function DetailRich(p: DetailRichProps) {
+  // 번역 2단계(대표 2026-12-15): 보이는 글자만 저장된 번역으로 — 아이콘·절차 판정은 원문 글자로 그대로
+  const tr = p.tr ?? ((s: string) => s)
   const contact = p.sections.find((s) => s.label === 'Liên hệ')
   const body = p.sections.filter((s) => s !== contact)
   const tiles = [...p.benefits.map((b) => ({ key: b.key, label: b.label, Icon: BENEFIT_ICONS[b.key] ?? Gift })),
@@ -58,12 +62,12 @@ export function DetailRich(p: DetailRichProps) {
             <h3 className="jd2-rich__h"><span>{sec.label}</span></h3>
             {steps.length >= 2 && (
               <div className="jd2-rich__flow">
-                {steps.map((s, i) => <span key={s} className="jd2-rich__step">{i > 0 && <ChevronRight size={14} aria-hidden="true" />}{s}</span>)}
+                {steps.map((s, i) => <span key={s} className="jd2-rich__step">{i > 0 && <ChevronRight size={14} aria-hidden="true" />}{tr(s)}</span>)}
               </div>
             )}
             {sec.lines.map((line, i) => {
               const Icon = ICONS[richLineIcon(line, sec.key)]
-              return <p key={i} className="jd2-rich__card"><Icon size={20} strokeWidth={1.8} aria-hidden="true" /><span>{emphasize(line)}</span></p>
+              return <p key={i} className="jd2-rich__card"><Icon size={20} strokeWidth={1.8} aria-hidden="true" /><span>{emphasize(tr(line))}</span></p>
             })}
           </section>
         )
@@ -80,7 +84,7 @@ export function DetailRich(p: DetailRichProps) {
       {contact && contact.lines.length > 0 && (
         <section id="jd2-detail-07" className="jd2-rich__sec">
           <h3 className="jd2-rich__h"><span>Liên hệ</span></h3>
-          {contact.lines.map((line, i) => <p key={i} className="jd2-rich__contact">{emphasize(line)}</p>)}
+          {contact.lines.map((line, i) => <p key={i} className="jd2-rich__contact">{emphasize(tr(line))}</p>)}
         </section>
       )}
     </div>
