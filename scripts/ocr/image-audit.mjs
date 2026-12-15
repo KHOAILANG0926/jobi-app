@@ -3,7 +3,8 @@
 //  ① 이미 고정 배정된 사진이 지금 공고에 맞는지(auditAssigned) ② 새 규칙이 고를 사진(selectImage) ③ 맞는 사진이 없는 곳 = 제작 필요 목록.
 // 공고 번호·파일 이름별 예외는 없다. 화면·공고·위치는 바꾸지 않는다(이 함수는 계산만 하고, 제작 필요 목록 기록은 recordNeeds가 따로).
 import { assembleBrands } from '../../src/lib/brandRows.ts'
-import { jobPhotoProfile, photoManifestData } from '../../src/lib/cardPhoto.ts'
+import { NEUTRAL_PHOTO, jobPhotoProfile, photoManifestData, resolveImage } from '../../src/lib/cardPhoto.ts'
+import { jobImagePublicUrl, jobRepresentativeImageUrl, jobSubPhoto } from '../../src/lib/companyLogo.ts'
 import { auditAssigned, isExactImage, selectImage } from '../../src/lib/imageMatch.ts'
 
 /** 제작 필요 목록 한 줄의 이름 — `<업종>/<환경|->/<직무코드|->` (같은 곳은 한 줄, 건수는 덮어씀). */
@@ -19,9 +20,28 @@ export async function photoBrands(client) {
   return assembleBrands(brands.rows, aliases.rows).map(b => ({ ...b, id: Number(b.id) }))
 }
 
+const rowJob = (j) => ({ id: j.id, category: j.category, company: j.company, title: j.title, images: j.images, imageUrl: j.image_url ?? undefined,
+  companyDomain: j.company_domain ?? undefined, occupationCode: j.occupation_code, photoClass: j.photo_class, representativeImageId: j.representative_image_id })
 export function rowProfile(j, brands = []) {
-  return jobPhotoProfile({ category: j.category, company: j.company, title: j.title, images: j.images,
-    occupationCode: j.occupation_code, photoClass: j.photo_class }, brands)
+  return jobPhotoProfile(rowJob(j), brands)
+}
+
+/** 서브 사진 부족(대표 2026-12-15): 화면과 같은 순서로 메인 이미지를 정하고(로고 → 사업장 사진 → 사이트 아이콘 → 공용 사진), 메인과 같은 사진을 뺀 뒤의
+ *  서브 사진(companyLogo.jobSubPhoto 한 곳)이 정확한 사진인지 본다. 없으면 제작 필요(needs, 환경 미확인이면 분류 확인 review), 대체 사진이면 정확한 사진 부족(fallbacks). */
+function countSubShortage(out, j, profile, images, brands) {
+  const job = rowJob(j)
+  const seed = Number(String(j.id ?? '').replace(/\D/g, ''))
+  const card = resolveImage(profile, { assignedId: j.representative_image_id, seed, images })
+  const main = jobRepresentativeImageUrl(job, brands, card?.file ?? NEUTRAL_PHOTO)
+  const sub = jobSubPhoto(job, brands, main, images)
+  const key = needKey(profile)
+  const inc = (m) => m.set(key, (m.get(key) ?? 0) + 1)
+  if (!sub) {
+    const rest = images.filter((m) => m.file !== main && !(m.workplace_ref && jobImagePublicUrl(m.workplace_ref) === main))
+    inc(needsClassification(profile, selectImage(profile, rest)) ? out.review : out.needs)
+    return
+  }
+  if (!needsClassification(profile, { missingEnvironment: false }) && !isExactImage(profile, sub, auditAssigned(profile, sub).tier)) inc(out.fallbacks)
 }
 
 /** rows: local_jobs 줄(id,title,company,category,subcategory,occupation_code,description,representative_image_id,google_types). */
@@ -36,6 +56,7 @@ export function auditJobs(rows, { manifest = photoManifestData, log = () => {}, 
     const profile = plan?.profile ?? rowProfile(j, brands)
     // 사진 분류가 없는 공고(AI 분류 전)는 점검·제안·제작 필요에 넣지 않는다 — 임의 판정 금지, 분류가 채워진 뒤에 같은 규칙으로 다시 본다(건수만 기록).
     if (!profile.classified) { out.unclassified++; continue }
+    countSubShortage(out, j, profile, images, brands)
     const fixed = j.representative_image_id ? byId.get(j.representative_image_id) : undefined
     let verdict = null
     if (j.representative_image_id) {
@@ -45,19 +66,13 @@ export function auditJobs(rows, { manifest = photoManifestData, log = () => {}, 
       else { out.fixedUnfit++; out.unfitReasons[verdict.reason] = (out.unfitReasons[verdict.reason] ?? 0) + 1 }
     }
     // 개선 제안: 고정 배정이 맞지 않거나(점검 실패) 배정이 비어 있을 때만 새 사진을 제안한다. 맞는 배정은 바꾸지 않는다(불필요한 변경 금지).
-    // 정확한 사진 부족(대표 2026-12-15): 대체 사진(유사 환경·환경 미특정 직무·환경 일반·업종 일반)을 보여 줘도 정확한 사진이 없다는 것은 따로 센다.
-    const countFallback = (img, tier) => { if (!isExactImage(profile, img, tier) && !needsClassification(profile, { missingEnvironment: false })) { const key = needKey(profile); out.fallbacks.set(key, (out.fallbacks.get(key) ?? 0) + 1) } }
     // 중립 고정 배정은 맞는 사진이 생기면 화면이 비켜 주므로(resolveImage) 아래에서 다시 고른다.
-    if (verdict?.fit && !fixed?.neutral) { out.unchanged++; countFallback(fixed, verdict.tier); continue }
+    if (verdict?.fit && !fixed?.neutral) { out.unchanged++; continue }
     const sel = plan?.selection ?? selectImage(profile, images, usage)
     if (sel.image) {
-      countFallback(sel.image, sel.tier)
       usage.set(sel.image.id, (usage.get(sel.image.id) ?? 0) + 1)
       out.proposals.push({ id: j.id, from: j.representative_image_id ?? null, to: sel.image.id, tier: sel.tier, why: verdict ? `고정 배정 부적합(${verdict.reason})` : '배정 없음', env: profile.env, envConfidence: profile.envConfidence })
     } else {
-      const key = needKey(profile)
-      const target = needsClassification(profile, sel) ? out.review : out.needs
-      target.set(key, (target.get(key) ?? 0) + 1)
       out.proposals.push({ id: j.id, from: j.representative_image_id ?? null, to: null, tier: null, why: verdict ? `고정 배정 부적합(${verdict.reason}) · 맞는 사진 없음 → 중립 이미지` : '맞는 사진 없음 → 중립 이미지', env: profile.env, envConfidence: profile.envConfidence })
     }
   }
@@ -96,7 +111,7 @@ export async function recordNeeds(client, needs, { log = console.log, now = new 
 /** DB에서 점검 대상을 읽는다(읽기 전용). 사진 분류는 저장된 photo_class만 쓴다(새 AI·Google 호출 없음). */
 export async function loadAuditRows(client) {
   const { rows } = await client.query(`
-    select id, title, company, category, subcategory, occupation_code, images, representative_image_id, photo_class
+    select id, title, company, category, subcategory, occupation_code, images, image_url, company_domain, representative_image_id, photo_class
     from public.local_jobs
     where not admin_hidden and active
     order by id`)

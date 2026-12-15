@@ -61,26 +61,31 @@ console.log('image-audit: fixed-assignment audit, proposals, need list lifecycle
   eq([...out.needs.keys()], ['dich_vu/-/540'], 'only uncovered guard role needs supply')
 }
 
-// 대표 2026-12-15 서브 생략 취소: 대체 사진(정확한 환경 사진이 아님)을 보여 줘도 정확한 사진 부족은 따로 센다 — 제작 필요(중립)와 섞지 않고, 분류 확인과도 섞지 않는다.
+// 대표 2026-12-15 서브 생략 취소 + 메인 제외 뒤 서브 부족 집계: 서브 사진은 메인과 같은 사진을 뺀 뒤 고르고(화면 companyLogo.jobSubPhoto 한 곳),
+// 대체 사진이면 정확한 사진 부족(fallbacks), 남은 사진이 없으면 제작 필요(needs) — 중립 표시 건수·분류 확인과 섞지 않는다.
 {
-  const manifest = { ...photoManifestData, images: [
-    { id: 'role-only', group: 'dich_vu', file: 'r', kind: 'stock', roles: ['514'], env: null, review: { by: 't', at: 't' } },
-    { id: 'exact', group: 'dich_vu', file: 'x', kind: 'stock', roles: ['514'], env: 'khach_san', review: { by: 't', at: 't' } },
-  ] }
+  const ph = (id: string, env: string | null) => ({ id, group: 'dich_vu', file: '/p/' + id, kind: 'stock', roles: ['514'], env, review: { by: 't', at: 't' } })
+  const m = (...images: unknown[]) => ({ ...photoManifestData, images })
   const hotel = job({ id: 301, category: 'dich_vu', occupation_code: '5141', photo_class: { env: 'khach_san', product: null, evidence: 'khách sạn', v: 1 } })
-  const fb = auditJobs([hotel], { manifest: { ...manifest, images: [manifest.images[0]] } })
-  eq(fb.proposals.map((p: { to: string | null; tier: string | null }) => [p.to, p.tier]), [['role-only', 'C']], 'same-role fallback shown instead of omitting')
-  eq([[...fb.fallbacks], [...fb.needs]], [[['dich_vu/khach_san/5141', 1]], []], 'exact shortage recorded separately while a fallback is shown')
-  const ex = auditJobs([hotel], { manifest })
-  eq([ex.proposals[0].to, ex.fallbacks.size], ['exact', 0], 'exact photo → no shortage')
-  const kept = auditJobs([{ ...hotel, representative_image_id: 'role-only' }], { manifest: { ...manifest, images: [manifest.images[0]] } })
-  eq([kept.unchanged, [...kept.fallbacks.keys()]], [1, ['dich_vu/khach_san/5141']], 'kept fallback assignment still counts as exact shortage')
+  const s = (o: { needs: Map<string, number>; fallbacks: Map<string, number> }) => [[...o.fallbacks], [...o.needs]]
+  // 정확한 사진 1장: 메인이 쓰면 서브는 남은 사진이 없다 → 제작 필요(메인에만 맞는 사진이 있다고 부족 0으로 세지 않음)
+  eq(s(auditJobs([hotel], { manifest: m(ph('x1', 'khach_san')) })), [[], [['dich_vu/khach_san/5141', 1]]], 'main used the only exact photo → sub need counted')
+  // 정확한 사진 2장: 메인 1장, 서브 다른 1장 → 부족 없음
+  eq(s(auditJobs([hotel], { manifest: m(ph('x1', 'khach_san'), ph('x2', 'khach_san')) })), [[], []], 'two exact photos → no shortage')
+  // 정확한 사진 1장 + 같은 직무 대체 1장: 메인이 정확 사진, 서브는 대체 → 정확한 사진 부족(fallbacks)
+  eq(s(auditJobs([hotel], { manifest: m(ph('x1', 'khach_san'), ph('r1', null)) })), [[['dich_vu/khach_san/5141', 1]], []], 'sub falls back after main exclusion → exact shortage')
+  // 대체 사진만 2장: 메인·서브 모두 대체 → 정확한 사진 부족
+  eq(s(auditJobs([hotel], { manifest: m(ph('r1', null), ph('r2', null)) })), [[['dich_vu/khach_san/5141', 1]], []], 'fallback only → exact shortage')
+  // 메인이 공고 자체 사진(사업장 사진)이면 공용 정확 사진 1장이 서브로 남는다 → 부족 없음
+  eq(s(auditJobs([{ ...hotel, images: ['uploads/own.jpg'] }], { manifest: m(ph('x1', 'khach_san')) })), [[], []], 'own photo as main leaves the exact photo for sub')
+  // 고정 배정이 대체 사진이어도 메인 제외 뒤 서브를 같은 규칙으로 센다
+  eq(s(auditJobs([{ ...hotel, representative_image_id: 'r1' }], { manifest: m(ph('r1', null), ph('r2', null)) })), [[['dich_vu/khach_san/5141', 1]], []], 'kept fallback assignment: sub still counted as exact shortage')
   const rows2: Array<{ name: string; payload: Record<string, unknown> }> = []
   const fake2 = { async query(sql: string, p: unknown[] = []) {
     if (sql.startsWith('select')) return { rows: rows2 }
     if (sql.startsWith('insert')) { rows2.push({ name: p[0] as string, payload: JSON.parse(p[1] as string) }); return { rows: [] } }
     return { rows: [] }
   } }
-  await recordNeeds(fake2, new Map(), { log: () => {}, now: 'T', fallbacks: fb.fallbacks })
+  await recordNeeds(fake2, new Map(), { log: () => {}, now: 'T', fallbacks: new Map([['dich_vu/khach_san/5141', 1]]) })
   eq(rows2.map((r) => [r.name, r.payload.count, r.payload.fallback]), [['dich_vu/khach_san/5141', 0, 1]], 'fallback shortage row: neutral count 0, fallback count kept apart')
 }

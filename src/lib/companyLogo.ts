@@ -79,8 +79,13 @@ export function jobSubPhotoUrl(
   brands: BrandDefinition[],
   mainUrl?: string,
 ): string {
+  return jobSubPhoto(job, brands, mainUrl)?.file ?? NEUTRAL_PHOTO
+}
+
+/** 서브 이미지로 고른 사진 한 장(없으면 null = 중립). 화면(jobSubPhotoUrl)과 부족 집계(image-audit)가 같은 함수를 쓴다 — 메인과 같은 사진을 뺀 뒤의 결과. */
+export function jobSubPhoto(job: Parameters<typeof jobPhotoProfile>[0], brands: BrandDefinition[], mainUrl?: string, all: readonly ManagedImage[] = photoManifestData.images): ManagedImage | null {
   const sameAsMain = (m: ManagedImage) => !!mainUrl && (m.file === mainUrl || (!!m.workplace_ref && jobImagePublicUrl(m.workplace_ref) === mainUrl))
-  const images = photoManifestData.images.filter((m) => !sameAsMain(m))
+  const images = all.filter((m) => !sameAsMain(m))
   const seed = Number(String(job.id ?? '').replace(/\D/g, ''))
-  return resolveImage(jobPhotoProfile(job, brands), { assignedId: job.representativeImageId, seed, images })?.file ?? NEUTRAL_PHOTO
+  return resolveImage(jobPhotoProfile(job, brands), { assignedId: job.representativeImageId, seed, images })
 }
