@@ -341,7 +341,6 @@ export function Layout() {
 
   const headerActions = (
     <div className="header-tabs__actions">
-      <LangSwitcher />
       {user ? (
         <>
           <NotificationBell />
@@ -550,6 +549,8 @@ export function Layout() {
                   })
               )}
             </nav>
+            {/* 2026-12-15 번역: 언어 버튼은 메뉴 줄 오른쪽(첫 줄 버튼 묶음은 그대로 — 넣으면 1366 폭에서 첫 줄이 두 줄로 넘침) */}
+            <div className="header-tabs__lang"><LangSwitcher compact /></div>
           </div>
         </div>
       </header>
