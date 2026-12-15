@@ -1,3 +1,4 @@
+// 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정"(운영 재검증): 상세요강 칸 위 근무조건 줄(이름표: 값)을 tr()로 감쌈(모바일 Thời gian làm việc 등이 번역 안 됨). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정": 같은 회사 다른 공고 제목에 저장된 제목 번역(titleTr, 카드와 같은 함수)만 더함. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: HomeDesktop·LayoutDesktop·DesktopHomeMapExplorer·JobDetail — 대표 "번역은 같이해, 베트남 사이트는 하이쿠": 1단계 번역(고정 사전 <T>/t() 글자 감싸기, 메뉴 줄 오른쪽 언어 버튼 LangSwitcher 하나 — 첫 줄 버튼 묶음은 그대로)과 2단계 저장 번역(상세 제목·상세요강 줄을 tr()로). 칸·순서·치수·CSS 변경 없음(index.css·apply.css 기준값 그대로). 기준값 네 개 갱신.
 // 2026-12-14: JobDetail.tsx — 대표 "사진 분류 영구 강제": ④ 그림을 고르는 입력을 저장된 사진 분류(photoClass) 한 인자로 바꿈(회사·제목 낱말 입력 삭제). 틀·칸·CSS·문구 변경 없음. 기준 해시 갱신.
@@ -121,7 +122,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "7a2ea55f765fb7700fb6bd3b8124fcc767880c06d2bc3568344d58c426ab693b",
+    "sha256": "57c4642c33226b3c13fba2edb4f168ac072d8f790930ec19173f6c85a30ccea5",
     "restore": []
   },
   {

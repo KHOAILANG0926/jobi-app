@@ -1045,7 +1045,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                     <h3 className="jd2-detail-section__title"><T>{section.label}</T></h3>
                     <div translate="no" className="jd2-detail-section__lines">
                       {conditionExtras[section.key]?.map((extra) => (
-                        <p key={extra.label} className="jd2-detail-section__line jd2-detail-section__line--condition">{extra.label}: {extra.text}</p>
+                        <p key={extra.label} className="jd2-detail-section__line jd2-detail-section__line--condition">{tr(extra.label)}: {tr(extra.text)}</p>
                       ))}
                       {roleSections.find(s => s.key === section.key)?.groups.map((group, groupIndex) => (
                         <Fragment key={group.role ?? groupIndex}>

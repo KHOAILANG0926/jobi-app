@@ -10,11 +10,12 @@ import { detailTitle } from './companyBranch'
 import { cardTitle } from './cardText'
 import { PHONE_RE, phonesIn, sourceLines, stripPhones } from './jobDetailSections'
 import { roleConditionSummary, roleSalaryLines, roleSalaryRows, shortRole, splitRoleLine } from './jobRolePresentation'
+import { stripSourceTags } from './sourceTag'
 
 export type TrLang = 'ko' | 'en'
 export const TR_LANGS: readonly TrLang[] = ['ko', 'en']
-/** 지시문·열쇠 규칙이 바뀌면 올린다 → 모든 공고를 다시 번역(원문 지문에 들어감). */
-export const TRANSLATE_VERSION = 'tr-v2'
+/** 지시문·열쇠 규칙이 바뀌면 올린다 → 모든 공고를 다시 번역(원문 지문에 들어감). tr-v3(2026-12-15): 줄마다 따로 번역·이름 밖 낱말 번역·출처 표식 뺀 열쇠. */
+export const TRANSLATE_VERSION = 'tr-v3'
 /** 같은 판에서 검사에 떨어진 줄을 다시 묻는 최대 횟수(그 뒤에는 원문 그대로, 판이 바뀌면 다시). */
 export const TRANSLATE_MAX_TRIES = 3
 
@@ -43,18 +44,21 @@ export type TranslatableJob = {
 // shift_type은 코드(day·night·rotating)라 화면이 사전 이름표로 보여 준다 — 번역하지 않는다(2026-12-15 운영 검증: 'rotating'을 AI에 물었음).
 const FREE_FIELDS = ['salary', 'hours', 'work_days', 'job_duration', 'age_requirement', 'education', 'preference', 'required_documents', 'language_requirement', 'gender_requirement', 'salary_note'] as const
 
-/** 목록 화면(카드·지도 목록·다른 공고)에 보이는 글자: 제목과 카드 급여 글자. 번역 표의 card 칸(목록이 한 번에 읽음)에 이 열쇠만 넣는다. */
+/** 목록 화면(카드·지도 목록·지도 핀·다른 공고)에 보이는 글자: 제목·회사 이름과 카드 급여 글자. 번역 표의 card 칸(목록이 한 번에 읽음)에 이 열쇠만 넣는다. */
 export function cardTexts(job: TranslatableJob): string[] {
   // 카드 급여(mainJobCards.cardSalary)는 직무별 급여 줄 또는 급여 칸 글자(쉼표 등으로 나눈 조각)에서 나온다 — 숫자+단위뿐인 조각은 화면 사전이 바꾼다.
-  const roles = roleSalaryLines(job.description)
+  const roles = roleSalaryLines(stripSourceTags(job.description))
   const salary = String(job.salary ?? '').trim()
-  const out = [cardTitle(job.title, job.company), job.title ?? '', salary, ...salary.split(/\s*[,;|\n]\s*/), ...roles, roles.join(' · ')]
+  // 회사 이름도 넣는다: 지도 핀 글자는 '제목 · 회사 · 위치 표시'로 이어 붙어 있어, 조각마다 짝이 있어야 통째로 바뀐다(이름은 AI가 그대로 둠).
+  const out = [cardTitle(job.title, job.company), job.title ?? '', job.company ?? '', salary, ...salary.split(/\s*[,;|\n]\s*/), ...roles, roles.join(' · ')]
   return [...new Set(out.map((t) => trKey(withoutPhones(t))).filter((t) => t && (VI_LETTER.test(t) || LATIN_WORD.test(t))))]
 }
 
 /** 번역할 글자 목록(중복 없음, 순서 고정). 베트남어·라틴 낱말이 없는 글(숫자뿐)은 뺀다.
  *  줄마다 구분자로 나눈 베트남어 조각도 넣는다 — 화면이 줄을 나누거나 다른 조각과 이어 보여 줄 때(직무별 조건·복리후생 이름표 등) 조각으로 찾는다. */
 export function translatableTexts(job: TranslatableJob): string[] {
+  // 화면은 내부 출처 표식([source:…])을 지운 설명을 보여 준다(sourceTag.stripSourceTags) — 번역 열쇠도 같은 글자로.
+  const description = stripSourceTags(job.description)
   const out: string[] = []
   const seen = new Set<string>()
   const put = (k: string) => {
@@ -73,20 +77,20 @@ export function translatableTexts(job: TranslatableJob): string[] {
   add(detailTitle(job.title, job.company))
   add(job.title)
   // 여러 직무 공고는 화면이 'ROLE — 내용' 줄을 직무 제목과 내용으로 나눠 보여 준다(jobRolePresentation.splitRoleLine) — 나뉜 글자도 열쇠로.
-  for (const line of sourceLines(job.description)) {
+  for (const line of sourceLines(description)) {
     add(line)
     const parts = splitRoleLine(trKey(withoutPhones(line)))
     if (parts.role) { add(parts.role); add(parts.line) }
   }
   for (const f of FREE_FIELDS) for (const line of sourceLines(job[f])) add(line, true)
   // 여러 직무 공고의 요약 칸(근무일·인원·식사)과 직무별 급여 줄은 화면이 원문에서 만들어 보여 준다 — 화면에 나오는 그 글자를 열쇠로.
-  const summary = roleConditionSummary(job.description)
+  const summary = roleConditionSummary(description)
   if (summary) {
     for (const v of [summary.workDays, summary.numHires, summary.mealBenefit]) add(v, true)
-    for (const line of sourceLines(job.description)) { const r = splitRoleLine(line).role; if (r) add(shortRole(r)) }
+    for (const line of sourceLines(description)) { const r = splitRoleLine(line).role; if (r) add(shortRole(r)) }
   }
-  for (const row of roleSalaryRows(job.description)) { add(row.label); add(row.amount) }
-  for (const line of roleSalaryLines(job.description)) add(line)   // 근무조건 급여 칸·카드의 '직무: 급여' 줄
+  for (const row of roleSalaryRows(description)) { add(row.label); add(row.amount) }
+  for (const line of roleSalaryLines(description)) add(line)   // 근무조건 급여 칸·카드의 '직무: 급여' 줄
   for (const t of cardTexts(job)) add(t)
   return out
 }
@@ -102,30 +106,39 @@ export function translationLookup(pairs: Record<string, string> | null | undefin
 }
 
 const NOT_LETTER_BEFORE = '(?<![\\p{L}\\d])'
-// 요일(2=월 … 7=토, 8=일)·달(1~12) 표지. 베트남어·한국어·영어 표기를 같은 표지로 바꾼다. 한국어 한 글자 요일(월·금)은 달(월)과 헷갈려 받지 않는다.
-const DAY_NAMES: [RegExp, number | ((m: RegExpMatchArray) => number)][] = [
-  [new RegExp(NOT_LETTER_BEFORE + 'thứ\\s*([2-7])(?!\\d)', 'giu'), (m) => Number(m[1])],
-  [new RegExp(NOT_LETTER_BEFORE + 'T([2-7])(?![\\p{L}\\d])', 'gu'), (m) => Number(m[1])],
-  [new RegExp(NOT_LETTER_BEFORE + '(?:chủ\\s*nhật|CN)(?![\\p{L}\\d])', 'giu'), 8],
-  ...(['hai', 'ba', 'tư', 'năm', 'sáu', 'bảy'] as const).map((d, i) => [new RegExp(NOT_LETTER_BEFORE + 'thứ\\s+' + d + '(?![\\p{L}\\d])', 'giu'), i + 2] as [RegExp, number]),
-  ...(['월', '화', '수', '목', '금', '토', '일'] as const).map((d, i) => [new RegExp(d + '요일', 'gu'), i + 2] as [RegExp, number]),
-  ...(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const).map((d, i) => [new RegExp(`\\b${d}(?:day|sday|nesday|rsday|urday)?\\b\\.?`, 'g'), i + 2] as [RegExp, number]),
+const NOT_LETTER_AFTER = '(?![\\p{L}\\d])'
+type Mark = [RegExp, (m: RegExpMatchArray) => string]
+// 원문(베트남어)과 번역(한국어·영어)은 각자 자기 말의 표기만 읽는다(2026-12-15: 한 표를 양쪽에 쓰다 원문 'Thu nhập'을 영어 Thu(목요일)로,
+// 'CN Bắc Ninh'(지점)을 일요일로, 'tháng thứ 3'(3개월째)을 화요일로 읽어 맞는 번역 60줄을 버림).
+// 요일은 일반 숫자와 다른 표지(D2=월 … D7=토, D8=일)로 센다 — 일요일이 빠지거나 생기는 것, 요일이 숫자로 바뀌는 것('Thứ 2' → '2')도 거부.
+// 원문 'thứ N'이 서수 낱말 뒤(tháng·lần·ca …)면 요일이 아니라 숫자다. 원문 'CN' 뒤에 대문자 이름이 오면 지점(chi nhánh)이다.
+// 달은 표지(M)로 따로 센다: 원문 'tháng 12' ↔ 번역 '12월'·December. 기간('2 tháng' = 2개월)은 달이 아니다.
+const ORDINAL_BEFORE = '(?<!(?:tháng|lần|năm|ngày|tuần|người|bậc|ca|kỳ|đợt|lớp|tầng|hạng|vị trí|giai đoạn)\\s+)'
+const VI_MARKS: Mark[] = [
+  [new RegExp(NOT_LETTER_BEFORE + ORDINAL_BEFORE + 'thứ\\s*([2-7])(?!\\d)', 'giu'), (m) => 'D' + m[1]],
+  ...(['hai', 'ba', 'tư', 'năm', 'sáu', 'bảy'] as const).map((d, i): Mark => [new RegExp(NOT_LETTER_BEFORE + ORDINAL_BEFORE + 'thứ\\s+' + d + NOT_LETTER_AFTER, 'giu'), () => 'D' + (i + 2)]),
+  [new RegExp(NOT_LETTER_BEFORE + 'T([2-7])' + NOT_LETTER_AFTER, 'gu'), (m) => 'D' + m[1]],
+  [new RegExp(NOT_LETTER_BEFORE + 'chủ\\s*nhật' + NOT_LETTER_AFTER, 'giu'), () => 'D8'],
+  [new RegExp(NOT_LETTER_BEFORE + 'CN(?![\\p{L}\\d])(?!\\s+\\p{Lu})', 'gu'), () => 'D8'],
+  [new RegExp(NOT_LETTER_BEFORE + 'tháng\\s+(1[0-2]|[1-9])(?!\\d)', 'giu'), (m) => 'M' + Number(m[1])],
 ]
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const MONTH_NAMES: [RegExp, number | ((m: RegExpMatchArray) => number)][] = [
-  [new RegExp(NOT_LETTER_BEFORE + 'tháng\\s+(1[0-2]|[1-9])(?!\\d)', 'giu'), (m) => Number(m[1])],
-  [/(?<!\d)(1[0-2]|[1-9])\s*월(?!급)/gu, (m) => Number(m[1])],
-  ...MONTHS_EN.map((d, i) => [new RegExp(`\\b${d}(?:uary|ruary|ch|il|e|y|ust|tember|ober|ember)?\\b\\.?`, 'g'), i + 1] as [RegExp, number]),
+const OUT_MARKS: Mark[] = [
+  // 한국어 한 글자 요일(월·금)은 달(월)과 헷갈려 받지 않는다. 영어 이름 앞뒤는 글자 경계로 본다(\b는 베트남어 글자를 몰라 'Thuận'을 Thu로 읽음).
+  ...(['월', '화', '수', '목', '금', '토', '일'] as const).map((d, i): Mark => [new RegExp(d + '요일', 'gu'), () => 'D' + (i + 2)]),
+  ...(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const).map((d, i): Mark => [new RegExp(`(?<![\\p{L}\\d])${d}(?:day|sday|nesday|rsday|urday)?(?![\\p{L}\\d])\\.?`, 'gu'), () => 'D' + (i + 2)]),
+  [/(?<!\d)(1[0-2]|[1-9])\s*월(?!급)/gu, (m) => 'M' + Number(m[1])],
+  ...MONTHS_EN.map((d, i): Mark => [new RegExp(`(?<![\\p{L}\\d])${d}(?:uary|ruary|ch|il|e|y|ust|tember|ober|ember)?(?![\\p{L}\\d])\\.?`, 'gu'), () => 'M' + (i + 1)]),
 ]
 
-/** 비교할 값 묶음: 요일·달 표지 + 나머지 숫자 묶음(앞의 0 무시). */
-export function numberTokens(text: string): string[] {
+/** 비교할 값 묶음: 요일(D)·달(M) 표지 + 숫자 묶음(앞의 0 무시). side='vi'는 원문(베트남어 표기만), 'out'은 번역(한국어·영어 표기만).
+ *  쪽을 주지 않으면 두 표기를 모두 읽는다(같은 말끼리 비교할 때). */
+export function numberTokens(text: string, side?: 'vi' | 'out'): string[] {
   let s = String(text ?? '')
   const tokens: string[] = []
-  const take = (list: typeof DAY_NAMES, tag: string) => {
-    for (const [re, v] of list) s = s.replace(re, (...a) => { const m = a.slice(0, -2) as unknown as RegExpMatchArray; tokens.push(tag + (typeof v === 'number' ? v : v(m))); return ' ' })
+  for (const [re, v] of side === 'vi' ? VI_MARKS : side === 'out' ? OUT_MARKS : [...VI_MARKS, ...OUT_MARKS]) {
+    s = s.replace(re, (...a) => { tokens.push(v(a.slice(0, -2) as unknown as RegExpMatchArray)); return ' ' })
   }
-  take(DAY_NAMES, 'D'); take(MONTH_NAMES, 'M')
   for (const d of s.match(/\d+/g) ?? []) tokens.push(d.replace(/^0+(?=\d)/, ''))
   return tokens.sort()
 }
@@ -136,7 +149,7 @@ export function rejectReason(src: string, out: unknown): 'empty' | 'long' | 'pho
   const t = out.trim()
   if (t.length > src.length * 4 + 80) return 'long'
   if (new RegExp(PHONE_RE.source).test(t)) return 'phone'
-  return JSON.stringify(numberTokens(src)) === JSON.stringify(numberTokens(t)) ? null : 'numbers'
+  return JSON.stringify(numberTokens(src, 'vi')) === JSON.stringify(numberTokens(t, 'out')) ? null : 'numbers'
 }
 
 /** 번역 한 줄을 받아도 되는가: 비어 있지 않음 · 전화번호 모양 없음 · 숫자·요일·달이 원문과 같음 · 지나치게 길지 않음. */

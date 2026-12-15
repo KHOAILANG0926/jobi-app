@@ -44,7 +44,7 @@ assert(rejectReason('Thứ 2-Thứ 6: 10h-17h', '월-금: 10시-17시') === 'num
 assert(rejectReason('Thử việc 2 tháng', '2월 수습') === 'numbers' && acceptTranslation('Thử việc 2 tháng', '2개월 수습'), '6h 기간을 달로 바꾸면 거부')
 assert(rejectReason('Ca 8h–17h hoặc 14h–23h', 'Shift 8am–5pm or 2pm–11pm') === 'numbers', '6i 12시간제로 바꾸면 거부')
 assert(acceptTranslation('thưởng tháng 13', '13번째 달 급여(연말 보너스)') && acceptTranslation('làm 26 ngày/tháng', '월 26일 근무'), '6j 13월·월 단위')
-assert(JSON.stringify(numberTokens('T2 - T6')) === JSON.stringify(numberTokens('Mon - Fri')), '6k T2 줄임')
+assert(JSON.stringify(numberTokens('T2 - T6', 'vi')) === JSON.stringify(numberTokens('Mon - Fri', 'out')), '6k T2 줄임')
 assert(rejectReason('x', null) === 'empty' && rejectReason('Liên hệ', '0912345678') === 'phone' && rejectReason('Ca', 'x'.repeat(200)) === 'long', '6l 사유')
 // 7) 근무조건 칸 값은 구분자 조각도 열쇠(화면이 ';'에서 나눠 그림) · 교대 코드(shift_type)는 번역하지 않음(사전 이름표)
 const cond = translatableTexts({ title: 'T', company: 'C', work_days: 'Rửa bát: nghỉ 4 ngày/tháng; chạy bàn: chưa nêu', shift_type: 'rotating' } as never)
@@ -58,6 +58,27 @@ assert(roles.includes('rửa bát') || roles.includes('chạy bàn'), '8b 짧은
 // 9) 목록 글자(card): 카드 제목·원래 제목·급여 칸 글자·직무별 급여 줄 — 모두 번역할 글자 안에 있음(목록이 한 번에 읽는 짝)
 const listJob = { title: 'Tuyển nhân viên phục vụ', company: 'Quán A', salary: 'từ 8 đến 12 triệu một tháng, thưởng lễ', description: '' }
 const card = cardTexts(listJob)
-assert(card.includes('từ 8 đến 12 triệu một tháng, thưởng lễ') && card.includes('thưởng lễ') && card.includes(trKey(listJob.title)), '9a 카드 글자')
+assert(card.includes('từ 8 đến 12 triệu một tháng, thưởng lễ') && card.includes('thưởng lễ') && card.includes(trKey(listJob.title)) && card.includes('Quán A'), '9a 카드 글자(회사 이름 포함 — 지도 핀 글자)')
 assert(card.every((t) => translatableTexts(listJob).includes(t)), '9b 카드 글자는 번역 대상 안')
+// 10. 원문과 번역은 각자 자기 말의 표기만 읽는다(2026-12-15 운영 실행 49667291596에서 맞는 번역 60줄이 버려진 원문 그대로).
+assert(acceptTranslation('💰 Thu nhập: 10–19 triệu/tháng', '💰 수입: 10–19백만/월') && acceptTranslation('💰 Thu nhập: 10–19 triệu/tháng', '💰 Income: 10–19 million/month'), '10a Thu nhập은 목요일이 아님')
+assert(acceptTranslation('Thu ngân', '계산원') && acceptTranslation('Thu ngân', 'Cashier'), '10b Thu ngân')
+assert(acceptTranslation('CN Bắc Ninh: Số 37 Đường Lý Thái Tổ, P. Võ Cường, TP. Bắc Ninh', 'Bac Ninh branch: No. 37 Ly Thai To Street, Vo Cuong Ward, Bac Ninh City'), '10c CN 지점은 일요일이 아님')
+assert(acceptTranslation('Thâm niên: 250.000đ - 500.000đ (từ tháng thứ 3)', 'Seniority: 250,000 VND - 500,000 VND (from the 3rd month)'), '10d tháng thứ 3은 화요일이 아님')
+assert(acceptTranslation('Thứ 7-CN: 10h-20h', '토요일-일요일: 10h-20h') && acceptTranslation('Thứ 2 - Chủ nhật', 'Monday - Sunday'), '10e 일요일은 숫자 없음')
+assert(rejectReason('Thu nhập 8 triệu', 'Income 8 million, Thursday') === 'numbers', '10f 번역에 없던 요일이 생기면 거부')
+assert(rejectReason('Ca 8h–17h', 'Shift 8h–17h, Mon') === 'numbers', '10g 번역 쪽 요일은 그대로 셈')
+// 11. 내부 출처 표식([source:…])은 화면처럼 지운 글자로 열쇠를 만든다(표식이 붙은 열쇠는 화면이 찾지 못함).
+{
+  const keys = translatableTexts({ title: 'Tuyển phục vụ', company: 'Quán A', description: '[source:facebook] Công việc\nPhục vụ bàn tại quán' })
+  assert(keys.includes('Công việc') && keys.every((k) => !k.includes('[source:')), '11 출처 표식 뺀 열쇠')
+}
+// 12. 요일 검사 약화 방지(대표 12-15 "일요일 누락·추가, 요일과 일반 숫자 혼동"): 일요일도 표지로 세고, 요일은 일반 숫자와 다른 표지.
+assert(rejectReason('Làm Thứ 2 - CN', 'Work Monday - Saturday') === 'numbers' && rejectReason('Thứ 7, CN nghỉ', 'Saturday off') === 'numbers', '12a 일요일 빠짐·바뀜 거부')
+assert(rejectReason('Làm Thứ 7', 'Work Saturday and Sunday') === 'numbers' && rejectReason('Nghỉ Thứ 7', '토요일·일요일 휴무') === 'numbers', '12b 일요일 추가 거부')
+assert(acceptTranslation('Thứ 7, CN nghỉ', 'Saturday, Sunday off') && acceptTranslation('T2-CN: 8h-17h', '월요일-일요일: 8h-17h') && acceptTranslation('Làm cả Chủ nhật', 'Also work Sunday'), '12c 일요일 맞으면 통과')
+assert(rejectReason('Thứ 2 - Thứ 6', '2 - 6') === 'numbers' && rejectReason('Làm 2 ca', 'Work Monday shift') === 'numbers', '12d 요일↔일반 숫자 혼동 거부')
+assert(acceptTranslation('Ca thứ 2: 14h-22h', 'Second shift (2): 14h-22h') && acceptTranslation('Từ tháng thứ 3', 'From the 3rd month'), '12e 서수 thứ는 숫자')
+assert(rejectReason('CN Bắc Ninh: Số 37', 'Sunday Bac Ninh: No. 37') === 'numbers', '12f 지점 CN을 일요일로 옮기면 거부')
+assert(acceptTranslation('Tuyển quản lý tại Thuận Thành', 'Manager recruitment in Thuận Thành') && acceptTranslation('Huyện Thuận Thành, Bắc Ninh', 'Huyện Thuận Thành, Bắc Ninh'), '12g 번역에 남긴 베트남어 이름(Thuận)은 요일 아님')
 console.log('jobTranslation: 시험 통과')
