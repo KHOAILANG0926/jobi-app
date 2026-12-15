@@ -65,16 +65,14 @@ try {
     // Lee 2026-11-11 "덧대기": 공장 그림은 회사 이름·제목만 본다 — 'ép nhựa'가 본문에만 있는 ZHAN AN은 종류 모름.
     // Lee 2026-11-22 sb-6309 "이공고는 사진안맞아": 종류 모름이면 사무실 기본 그림이 아니라 카드와 같은 공장 업종 사진
     // 대표 2026-12-14 이미지 판정 일원화: 미리보기에는 직무 코드가 없고 회사·제목에서 공장 종류도 못 읽으므로 업종·직무가 다른 사진을 주지 않고 중립 사진(정확 일치)
-    // 대표 2026-12-15 메인·서브 구분: 맞는 업무 사진이 없으면 ④ 머리 그림(서브 이미지)은 생략한다 — 그림이 있다면 중립 사진뿐(추측한 공장 그림 금지는 그대로)
-    const headerPhoto = async () => (await pop.locator('.jd2-desc-visual__img').count()) ? pop.locator('.jd2-desc-visual__img').getAttribute('src') : '/images/industry/khac.jpg'
-    assert.equal(await headerPhoto(), '/images/industry/khac.jpg', 'header photo: unknown factory kind and no job code → neutral photo or none, never a guessed factory/plastics picture')
+    assert.equal(await pop.locator('.jd2-desc-visual__img').getAttribute('src'), '/images/industry/khac.jpg', 'header photo: unknown factory kind and no job code → neutral photo, never a guessed factory/plastics picture')
     // 2026-11-11 Lee "사진 안 맞는다": 커피 가게는 카드와 같은 카페 사진(쌀국수 주방 아님)
     await pop.evaluate(() => { const k = 'vgb:postjob-preview'; const j = JSON.parse(localStorage.getItem(k) || '{}')
       localStorage.setItem(k, JSON.stringify({ ...j, category: 'am_thuc_do_uong', company: 'TRUNG NGUYÊN LEGEND BẮC NINH', title: 'TUYỂN NHÂN VIÊN PHỤC VỤ – TRUNG NGUYÊN LEGEND', description: `${j.description}\nPha chế cà phê, phục vụ khách` })) })
     await pop.reload({ waitUntil: 'domcontentloaded' })
-    await pop.locator('.jd2-desc-visual').waitFor()
-    // 같은 이유로 직무 코드 없는 커피 가게 미리보기도 중립 사진이거나 생략(쌀국수 주방 등 다른 직무 사진은 절대 아님)
-    assert.equal(await headerPhoto(), '/images/industry/khac.jpg', 'header photo: coffee shop without job code → neutral photo or none, not the pho kitchen picture')
+    await pop.locator('.jd2-desc-visual__img').waitFor()
+    // 같은 이유로 직무 코드 없는 커피 가게 미리보기도 중립 사진(쌀국수 주방 등 다른 직무 사진은 절대 아님)
+    assert.equal(await pop.locator('.jd2-desc-visual__img').getAttribute('src'), '/images/industry/khac.jpg', 'header photo: coffee shop without job code → neutral photo, not the pho kitchen picture')
     console.log('PASS job preview', name)
     await ctx.close()
   }
