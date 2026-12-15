@@ -1,9 +1,10 @@
 // 공고 내용 번역 2단계(대표 2026-12-15): 저장된 번역(public.job_translations)을 화면에서 읽는다. 화면은 AI를 부르지 않는다.
 // 베트남어를 고르면 아무것도 읽지 않는다. 번역이 없거나 읽기에 실패하면 원문 그대로(빈칸을 만들지 않음).
-// 열쇠 규칙은 번역기와 같은 src/lib/jobTranslation.ts 한 곳.
+// 열쇠 규칙은 번역기와 같은 src/lib/jobTranslation.ts 한 곳. 읽은 짝은 화면 번역기(i18n)에도 올려, 공고 글을 자르거나 이어 그린 곳
+// (급여 줄·근무조건 조각·복리후생 이름표·요약 칸)도 사전과 같은 길로 바뀐다. tr()은 짝 → 사전(조각·급여 단위) 순으로 찾는다.
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
-import { useLang, type Lang } from './i18n'
+import { lookup, registerJobPairs, useLang, type Lang } from './i18n'
 import { translationLookup, type TrLang } from './jobTranslation'
 import { toDbJobId } from './jobId'
 
@@ -38,10 +39,11 @@ export function useJobTranslation(id: number | string | undefined): (text: strin
     void loadPairs(jobId, lang).then((p) => { if (alive) setPairs(p) })
     return () => { alive = false }
   }, [jobId, lang])
+  useEffect(() => (pairs && isTr(lang) ? registerJobPairs(lang, pairs) : undefined), [pairs, lang])
   return useMemo(() => {
-    if (!pairs || !isTr(lang)) return identity
+    if (!isTr(lang)) return identity
     const look = translationLookup(pairs)
-    return (text: string) => look(text) ?? text
+    return (text: string) => look(text) ?? lookup(lang, text) ?? text
   }, [pairs, lang])
 }
 
