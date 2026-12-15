@@ -11,6 +11,7 @@ import {
 } from '../lib/communityStorage'
 import type { JobCategory } from '../types/job'
 import { timeAgo } from '../lib/timeAgo'
+import { T } from '../lib/i18n'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -62,7 +63,7 @@ function PostRow({ post }: { post: CommunityPost }) {
             {CATEGORY_ICONS[post.jobCategory as JobCategory]}
           </span>
         )}
-        <span className="community-row__title-text">{post.title}</span>
+        <span translate="no" className="community-row__title-text">{post.title}</span>
         {post.rating !== undefined && (
           <span className="community-row__rating">★{post.rating}</span>
         )}
@@ -230,7 +231,7 @@ function CreateModal({ user, onClose, onCreated }: { user: AuthUser; onClose: ()
                 {ALL_CATEGORIES.map(
                   (cat) => (
                     <option key={cat} value={cat}>
-                      {CATEGORY_ICONS[cat]} {CATEGORY_LABELS[cat]}
+                      {CATEGORY_ICONS[cat]} <T>{CATEGORY_LABELS[cat]}</T>
                     </option>
                   ),
                 )}
