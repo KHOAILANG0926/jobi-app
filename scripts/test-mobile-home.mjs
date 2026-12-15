@@ -19,6 +19,9 @@ async function ready(page) {
 async function noOverflow(page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   assert.ok(overflow <= 0, `horizontal overflow: ${overflow}px`)
+  // 폰에서는 내용이 화면보다 넓으면 브라우저가 화면 자체(innerWidth)를 넓혀 축소해 보인다 — 위 비교로는 안 잡힘(#1601: 넘김 점 17개 = 437px)
+  const layout = await page.evaluate(() => innerWidth)
+  assert.equal(layout, page.viewportSize().width, `layout widened to ${layout}px on a ${page.viewportSize().width}px screen`)
 }
 const fixtures = Array.from({ length: 7 }, (_, i) => ({
   id: 900000 + i, title: `TEST ONLY — Công việc kiểm tra ${i + 1}`, company: 'TEST ONLY',

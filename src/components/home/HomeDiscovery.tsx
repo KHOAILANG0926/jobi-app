@@ -23,6 +23,9 @@ function JobSummary({ job }: { job: Job }) {
   </NavLink>
 }
 
+// 대표 2026-12-15(#1601): 넘김 점은 한 줄(폰 360px)에 들어갈 때만. 쪽이 많으면 점 없이 '쪽 번호/전체 + 좌우 화살표'만 — 점 줄이 화면보다 넓어 첫 화면 전체가 넓어지던 결함.
+const MAX_PAGE_DOTS = 7
+
 function ThreeJobCarousel({ jobs }: { jobs: Job[] }) {
   const pages = groupDiscoveryJobs(mainCardJobs(jobs))
   const track = useRef<HTMLDivElement>(null)
@@ -43,7 +46,7 @@ function ThreeJobCarousel({ jobs }: { jobs: Job[] }) {
     </div>
     {pages.length > 1 && <div className="discovery-carousel__paging">
       <button type="button" aria-label="Nhóm công việc trước" disabled={active === 0} onClick={() => go(active - 1)}><ChevronLeft size={18} /></button>
-      <div aria-label="Chọn nhóm công việc">{pages.map((page, index) => <button key={page[0].id} className={index === active ? 'is-active' : ''} aria-label={`Xem nhóm ${index + 1}`} aria-current={index === active ? 'true' : undefined} onClick={() => go(index)} />)}</div>
+      {pages.length <= MAX_PAGE_DOTS && <div aria-label="Chọn nhóm công việc">{pages.map((page, index) => <button key={page[0].id} className={index === active ? 'is-active' : ''} aria-label={`Xem nhóm ${index + 1}`} aria-current={index === active ? 'true' : undefined} onClick={() => go(index)} />)}</div>}
       <span aria-live="polite">{Math.min(active + 1, pages.length)}/{pages.length}</span>
       <button type="button" aria-label="Nhóm công việc tiếp theo" disabled={active >= pages.length - 1} onClick={() => go(active + 1)}><ChevronRight size={18} /></button>
     </div>}
