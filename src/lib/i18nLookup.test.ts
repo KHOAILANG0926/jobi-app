@@ -26,5 +26,14 @@ assert(lookupIn(ko, 'Ăn ca: chỉ rửa bát,') === '교대 식사: 설거지�
 assert(lookupIn(en, 'Làm ca đêm tại nhà máy') === null, '3e 다른 언어 짝은 쓰지 않음')
 assert(lookupIn(ko, 'Làm ca đêm tại nhà máy +2') === '공장 야간 근무 +2', '3g 접힌 줄 수')
 off()
+// 4) 지도 핀 글자 '제목 · 회사 · 위치 표시'(mapR1): 목록 짝에 회사 이름(그대로 두는 짝)이 있어야 통째로 바뀐다
+{
+  const pin = 'MỲ CAY YAGAMI ĐANG TUYỂN NHÂN VIÊN · MỲ CAY YAGAMI · Vị trí làm việc đã xác minh'
+  const o = registerJobPairs('ko', { 'MỲ CAY YAGAMI ĐANG TUYỂN NHÂN VIÊN': 'MỲ CAY YAGAMI 직원 채용 중' })
+  assert(lookupIn(ko, pin) === null, '4a 회사 짝이 없으면 섞지 않음')
+  const o2 = registerJobPairs('ko', { 'MỲ CAY YAGAMI': 'MỲ CAY YAGAMI' })
+  assert(lookupIn(ko, pin) === 'MỲ CAY YAGAMI 직원 채용 중 · MỲ CAY YAGAMI · 확인된 근무지', '4b 회사 짝까지 있으면 통째')
+  o(); o2()
+}
 assert(lookupIn(ko, 'Làm ca đêm tại nhà máy') === null, '3f 내리면 원문')
 console.log('i18nLookup: 시험 통과')

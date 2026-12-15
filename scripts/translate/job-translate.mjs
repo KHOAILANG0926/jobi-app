@@ -35,8 +35,9 @@ Rules:
 - Weekdays: write the full name, never a bare digit ("Thứ 2" = ko "월요일", en "Monday"; "CN"/"Chủ nhật" = ko "일요일", en "Sunday").
 - Months: "tháng 12" = ko "12월", en "December". "thưởng tháng 13" / "lương tháng 13" = ko "13번째 달 급여(연말 보너스)", en "13th-month salary".
   A duration "2 tháng" = ko "2개월", en "2 months" (not "2월").
-- Keep company names, brand names, place names, street names and industrial park names unchanged (do not translate or transliterate them).
-- Translate job terms by meaning (e.g. "tăng ca" = overtime, "bao ăn ở" = meals and accommodation provided, "ca đêm" = night shift, "xoay ca" = rotating shifts, "lương" = salary).
+- Keep company names, brand names, person names, place names, street names and industrial park names unchanged (do not translate or transliterate them). Translate every other Vietnamese word, including technical terms (e.g. "ép nhựa" = plastic injection molding).
+- Translate job terms by meaning (e.g. "tăng ca" = overtime, "bao ăn ở" = meals and accommodation provided, "ca đêm" = night shift, "xoay ca" = rotating shifts, "lương" = salary, "thu nhập" = ko "수입", en "income").
+- Translate each item on its own. Never copy a word, name or fact from another item into it (e.g. a brand named only in another item).
 - Do not add, remove or explain information. Never add phone numbers, links or contact details.
 - Keep each item as one line. If an item is already not Vietnamese, copy it unchanged.
 Answer only JSON: {"ko": [..same number of items..], "en": [..same number of items..]}

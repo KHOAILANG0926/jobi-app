@@ -94,6 +94,8 @@ assert.equal(estimateUsd('claude-haiku-5-5', 1_000_000, 1_000_000), 0.6)
 const p = TRANSLATE_PROMPT(texts)
 assert.ok(/Keep every digit sequence exactly/.test(p) && /triệu \/ tr = ko "백만"/.test(p) && /"Thứ 2" = ko "월요일"/.test(p) && /tháng 12/.test(p))
 assert.ok(/Never add phone numbers/.test(p) && /company names/.test(p) && p.includes(JSON.stringify(texts)))
+// 다른 줄의 낱말이 섞이지 않게(2026-12-15 #7854: 제목 줄의 상표 'LG'가 다른 줄 번역에 들어감) · 이름이 아닌 낱말은 번역('ép nhựa'가 그대로 남음)
+assert.ok(/Translate each item on its own\. Never copy a word, name or fact from another item/.test(p) && /Translate every other Vietnamese word/.test(p))
 console.log('job-translate: 시험 통과')
 // 8) 화면 사전이 바꾸는 글자(화면이 만든 문구·급여 숫자+단위)는 AI에 묻지 않음
 import { jobTexts, dictionaryCovers } from './job-translate.mjs'

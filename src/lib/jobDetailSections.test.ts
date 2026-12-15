@@ -497,5 +497,6 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   const { readFileSync: read } = await import(fsName)
   const src: string = read(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
   assert(/titleTr\(j\.id\) \?\? j\.title/.test(src), '같은 회사 다른 공고 제목 번역')
+  assert(/\{tr\(extra\.label\)\}: \{tr\(extra\.text\)\}/.test(src), '상세요강 칸 위 근무조건 줄(모바일 Thời gian làm việc 등)도 번역')
   console.log('jobDetailSections: 직무별 요약 조각·다른 공고 제목 번역 통과')
 }
