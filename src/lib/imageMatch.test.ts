@@ -25,10 +25,25 @@ eq(reason(prof({ env: null, envConfidence: 'conflict' }), serving), 'env-mismatc
 eq(reason(prof({ env: null, envConfidence: 'unknown' }), serving), 'env-mismatch', 'unknown environment → no environment photo')
 eq(reason(prof({ env: 'nha_may_dien_tu', roleCode: '9321', industry: 'san_xuat_xay_dung' }), img({ id: 'e', group: 'san_xuat_xay_dung', roles: ['9321'], env: 'nha_may', envs: ['nha_may', 'nha_may_dien_tu'] })), 'B', 'explicit substitute environment (data, not code)')
 eq(reason(prof({ env: 'nha_may', roleCode: '9321', industry: 'san_xuat_xay_dung' }), img({ id: 'e2', group: 'san_xuat_xay_dung', roles: ['9321'], env: 'nha_may_dien_tu' })), 'env-mismatch', 'no substitute unless the photo says so')
-// 직무 사진 + 환경 미특정: 환경이 확정되지 않았을 때만
+// 직무 사진 + 환경 미특정: 같은 직무 대체 사진(C) — 환경이 확정된 공고에도 정확한 사진이 없으면 쓰고, 정확한 사진 부족은 따로 기록(대표 2026-12-15 서브 생략 취소)
 const salon = img({ id: 'salon', group: 'dich_vu', roles: ['514'], env: null })
 eq(reason(prof({ roleCode: '5141', industry: 'dich_vu', env: null, envConfidence: 'unknown' }), salon), 'C', 'job photo without environment, environment unknown')
-eq(reason(prof({ roleCode: '5141', industry: 'dich_vu', env: 'khach_san' }), salon), 'env-mismatch', 'job photo without environment, other confirmed environment')
+eq(reason(prof({ roleCode: '5141', industry: 'dich_vu', env: 'khach_san' }), salon), 'C', 'same-role photo without environment is a fallback for a confirmed environment')
+{
+  const { isExactImage } = await import('./imageMatch.ts')
+  const p = prof({ roleCode: '5141', industry: 'dich_vu', env: 'khach_san' })
+  eq(isExactImage(p, salon, 'C'), false, 'fallback on a confirmed environment is not exact (shortage recorded)')
+  eq(isExactImage(prof({ roleCode: '5141', industry: 'dich_vu', env: null, envConfidence: 'unknown' }), salon, 'C'), true, 'same-role photo is the best possible when environment is unknown')
+  const exact = img({ id: 'x', group: 'dich_vu', roles: ['514'], env: 'khach_san' })
+  eq(isExactImage(p, exact, 'A'), true, 'same role + same environment is exact')
+  // 순서: 같은 직무 정확(A) → 같은 직무 유사 환경(B) → 같은 직무 환경 미특정(C) → 같은 환경 일반(D) → 같은 업종(E) → 중립
+  const general = img({ id: 'g', group: 'dich_vu', roles: [], env: null, fits: 'any' })
+  const envGeneral = img({ id: 'eg', group: 'dich_vu', roles: [], env: 'khach_san', fits: 'any' })
+  eq(selectImage(p, [general, envGeneral, salon]).image?.id, 'salon', 'same role before environment-general and industry photos')
+  eq(selectImage(p, [general, envGeneral]).image?.id, 'eg', 'environment-general before industry-general')
+  eq(selectImage(p, [general]).image?.id, 'g', 'industry-general last before neutral')
+  eq(selectImage(p, [exact, salon]).image?.id, 'x', 'exact photo beats the fallback')
+}
 // 환경 일반: fits 필수·환경 일치
 const hall = img({ id: 'hall', env: 'nha_hang', fits: 'any' })
 eq(reason(prof({ roleCode: '4221' }), hall), 'D', 'environment-general photo for a misclassified job (A-2 kept, fits any)')

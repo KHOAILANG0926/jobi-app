@@ -26,7 +26,7 @@ export interface ManagedImage extends ImageEntry {
 }
 const MANIFEST = photoManifest as unknown as { images: ManagedImage[] }
 const MANAGED: ManagedImage[] = MANIFEST.images
-const NEUTRAL_PHOTO = '/images/industry/khac.jpg'
+export const NEUTRAL_PHOTO = '/images/industry/khac.jpg'
 /** 사진 결정 한 곳(대표 2026-12-14): 카드·앱·웹/앱 상세·고정 배정이 모두 이 함수로 고른다. 이미 배정된 사진이 지금 공고에 맞으면 그대로, 맞지 않으면 새로 고르고,
  *  맞는 사진이 없으면 null(= 중립 이미지 + 제작 필요 목록). 사진을 추가해도 이 코드를 고칠 일은 없다 — 목록(manifest.json)의 분류만 본다.
  *  usage가 있으면(고정 배정) 같은 단계에서 가장 적게 쓰인 사진, 없으면(화면) 같은 공고 번호로 카드·상세 모두 같은 한 장. */
@@ -39,10 +39,13 @@ export function resolveImage(profile: PhotoProfile, o: { seed?: number; assigned
     return assigned?.brand_id == null || assigned.brand_id === profile.brandId ? assigned ?? null : null
   }
   const sel = selectImage(profile, images, o.usage)
-  // 이미 배정된 사진이 맞으면 그대로 — 단 배정된 것이 공용 사진이고 지금 그 사업장 사진·브랜드 전용 사진이 맞으면 더 맞는 사진이 이긴다
-  // (사진을 나중에 등록해도 기존 공고에 바로 쓰이게, 대표 2026-12-15. DB 배정 값은 바꾸지 않는다). 같은 단계 이상이면 배정 그대로.
+  // 이미 배정된 사진이 맞으면 그대로 — 단 지금 더 맞는 사진(사업장 사진 > 브랜드 전용 > 공용, 같은 종류면 더 높은 대조 단계)이 있으면 그 사진이 이긴다
+  // (사진을 나중에 등록해도 기존 공고에 바로 쓰이게, 대표 2026-12-15. DB 배정 값은 바꾸지 않는다). 중립 배정은 맞는 사진이 생기면 비켜 준다.
   const level = (m?: ImageEntry | null) => (m?.workplace_ref ? 2 : m?.brand_id != null ? 1 : 0)
-  if (assigned && auditAssigned(profile, assigned).fit && level(assigned) >= level(sel.image)) return assigned
+  const fit = assigned ? auditAssigned(profile, assigned) : null
+  const tierRank = (t?: string | null) => (t ? 'ABCDE'.indexOf(t) : 9)
+  if (assigned && fit?.fit && !(assigned.neutral && sel.image)
+    && (level(assigned) > level(sel.image) || (level(assigned) === level(sel.image) && tierRank(fit.tier) <= tierRank(sel.tier)))) return assigned
   if (o.usage || !sel.image) return sel.image as ManagedImage | null
   return sel.candidates[Math.abs(Math.trunc(o.seed || 0)) % sel.candidates.length] as ManagedImage
 }

@@ -60,3 +60,27 @@ console.log('image-audit: fixed-assignment audit, proposals, need list lifecycle
   eq([...out.review.keys()], ['san_xuat_xay_dung/-/9321'], 'existing packing photos need environment')
   eq([...out.needs.keys()], ['dich_vu/-/540'], 'only uncovered guard role needs supply')
 }
+
+// 대표 2026-12-15 서브 생략 취소: 대체 사진(정확한 환경 사진이 아님)을 보여 줘도 정확한 사진 부족은 따로 센다 — 제작 필요(중립)와 섞지 않고, 분류 확인과도 섞지 않는다.
+{
+  const manifest = { ...photoManifestData, images: [
+    { id: 'role-only', group: 'dich_vu', file: 'r', kind: 'stock', roles: ['514'], env: null, review: { by: 't', at: 't' } },
+    { id: 'exact', group: 'dich_vu', file: 'x', kind: 'stock', roles: ['514'], env: 'khach_san', review: { by: 't', at: 't' } },
+  ] }
+  const hotel = job({ id: 301, category: 'dich_vu', occupation_code: '5141', photo_class: { env: 'khach_san', product: null, evidence: 'khách sạn', v: 1 } })
+  const fb = auditJobs([hotel], { manifest: { ...manifest, images: [manifest.images[0]] } })
+  eq(fb.proposals.map((p: { to: string | null; tier: string | null }) => [p.to, p.tier]), [['role-only', 'C']], 'same-role fallback shown instead of omitting')
+  eq([[...fb.fallbacks], [...fb.needs]], [[['dich_vu/khach_san/5141', 1]], []], 'exact shortage recorded separately while a fallback is shown')
+  const ex = auditJobs([hotel], { manifest })
+  eq([ex.proposals[0].to, ex.fallbacks.size], ['exact', 0], 'exact photo → no shortage')
+  const kept = auditJobs([{ ...hotel, representative_image_id: 'role-only' }], { manifest: { ...manifest, images: [manifest.images[0]] } })
+  eq([kept.unchanged, [...kept.fallbacks.keys()]], [1, ['dich_vu/khach_san/5141']], 'kept fallback assignment still counts as exact shortage')
+  const rows2: Array<{ name: string; payload: Record<string, unknown> }> = []
+  const fake2 = { async query(sql: string, p: unknown[] = []) {
+    if (sql.startsWith('select')) return { rows: rows2 }
+    if (sql.startsWith('insert')) { rows2.push({ name: p[0] as string, payload: JSON.parse(p[1] as string) }); return { rows: [] } }
+    return { rows: [] }
+  } }
+  await recordNeeds(fake2, new Map(), { log: () => {}, now: 'T', fallbacks: fb.fallbacks })
+  eq(rows2.map((r) => [r.name, r.payload.count, r.payload.fallback]), [['dich_vu/khach_san/5141', 0, 1]], 'fallback shortage row: neutral count 0, fallback count kept apart')
+}

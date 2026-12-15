@@ -70,7 +70,8 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage), ownPhoto, audit: { total: audit.total, fixedUnfit: audit.fixedUnfit, proposals: audit.proposals.length } }
   }
   // 제작 필요 목록(research_artifacts image-need) 갱신 — 공고·화면은 바꾸지 않고 목록 한 곳만 쓴다(같은 줄 덮어쓰기, 필요 없어진 줄은 closed).
-  await recordNeeds(client, auditJobs(await loadAuditRows(client), { manifest, log, brands, plans }).needs, { log })
+  const audit = auditJobs(await loadAuditRows(client), { manifest, log, brands, plans })
+  await recordNeeds(client, audit.needs, { log, fallbacks: audit.fallbacks })
   log(`사진 분류가 없어 배정하지 않음 ${unclassified}건`)
   log(`대표 이미지 배정: 대상 ${rows.length}건 · 배정 ${set}건 · 배정할 이미지 없음 ${noCandidate}건 · 이미 정해져 건너뜀 ${missed}건`)
   if (shortageText) log(`배정할 이미지가 없는 곳(업종/환경): ${shortageText}`)

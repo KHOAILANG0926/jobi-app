@@ -99,12 +99,20 @@ console.log('cardPhoto ok')
   eq(resolveImage(profile, { images: [common], assignedId: 'common' })?.id, 'common', 'assigned common photo kept when nothing better')
   eq(resolveImage({ ...profile, images: ['uploads/site.jpg'] }, { images, assignedId: 'brand' })?.id, 'site', 'new workplace photo beats an assigned brand photo')
   eq(resolveImage({ ...profile, images: ['uploads/site.jpg'] }, { images, assignedId: 'site' })?.id, 'site', 'assigned workplace photo kept')
-  // 메인과 같은 사진은 서브에서 빼고 다음 후보(같은 사업장 사진이 메인이면 서브는 브랜드·공용 사진, 없으면 생략).
+  // 메인과 같은 사진은 서브에서 빼고 다음 후보(같은 사업장 사진이 메인이면 서브는 브랜드·공용 사진, 없으면 중립 — 생략하지 않음, 대표 2026-12-15).
   const siteJob = { ...branded, images: ['uploads/site.jpg'] }
   const sub = (main: string | undefined, list: ManagedImage[] = images) => resolveImage(jobPhotoProfile(siteJob, brands), { images: list.filter(m => m.file !== main && !(m.workplace_ref && jobImagePublicUrl(m.workplace_ref) === main)) })?.id
   eq(sub(undefined), 'site', 'sub: workplace first')
   eq(sub(jobImagePublicUrl('uploads/site.jpg')), 'brand', 'sub never repeats the main workplace photo')
-  eq(sub('common', [common]), undefined, 'sub omitted when only the main photo fits')
+  eq(sub('common', [common]), undefined, 'only the main photo fits: no other managed photo')
+  eq(jobSubPhotoUrl({ id: 'sb-1', company: 'X', occupationCode: '99999', photoClass: cls(null) }, []), '/images/industry/khac.jpg', 'sub never omitted: neutral when nothing fits')
+  eq(jobSubPhotoUrl(appliances, [], jobPhotoUrl(appliances)) !== jobPhotoUrl(appliances), true, 'sub not the main photo even as fallback')
+  // 중립 배정은 맞는 사진이 생기면 비켜 주고, 대체(C) 배정은 새로 등록된 정확한 사진(A)에 자리를 내준다(DB 배정 값은 그대로).
+  const neutralImg = { id: 'n', group: 'khac', file: '/images/industry/khac.jpg', kind: 'stock' as const, neutral: true }
+  eq(resolveImage(profile, { images: [neutralImg, common], assignedId: 'n' })?.id, 'common', 'assigned neutral yields to a fitting photo')
+  const fallback = { ...common, id: 'fb', env: null }
+  eq(resolveImage(profile, { images: [fallback, common], assignedId: 'fb' })?.id, 'common', 'exact photo added later beats an assigned fallback')
+  eq(resolveImage(profile, { images: [fallback], assignedId: 'fb' })?.id, 'fb', 'fallback kept while no exact photo exists')
   for (const id of [7543,7544,7545]) eq(jobPhotoUrl({ id, company: 'Jollibee', occupationCode: '9401', category: 'am_thuc_do_uong', photoClass: cls('nha_hang') }).includes('fast_food_prep'), true, 'kitchen role')
   eq(jobPhotoUrl({ id: 7804, company: 'Jollibee', occupationCode: '5131', photoClass: cls('nha_hang') }).includes('fast_food_prep'), false, 'service role')
   for (const company of ['KHVATEC', 'Goertek']) eq(jobPhotoUrl({ company, occupationCode: '82022', photoClass: cls('nha_may_dien_tu') }).includes('general_electronics'), true, 'assembly')

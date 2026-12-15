@@ -21,8 +21,9 @@ const guard = make({ category: 'dich_vu', code: '540', company: 'Công ty Cổ p
 // 원문에서 검색용으로 추정한 직무와 저장된 직무가 달라도 사진은 저장된 값을 따른다.
 eq(jobPhotoProfile(original6337).roleCode, '9112', '6337 stored code cannot be replaced by description keywords')
 eq(jobPhotoProfile(original5994).roleCode, '8322', '5994 stored driver code is preserved')
-eq(jobPhotoUrl(original6337), '/images/template/02c-an-uong.jpg', '6337 does not inherit a waiter photo')
-eq(jobPhotoUrl(original5994), '/images/industry/ban_hang_dien_may.jpg', '5994 driver does not inherit a porter photo')
+// 대표 2026-12-15 대체 순서(동일 직무 → 유사 근무환경 → 동일 업종): 식당 청소(9112)는 식당 정확 사진이 없으므로 같은 직무(청소) 사진이 식당 환경 일반 사진보다 먼저다. 서빙 사진은 여전히 아니다.
+eq(jobPhotoUrl(original6337), '/images/industry/dich_vu.jpg', '6337 does not inherit a waiter photo (same-role cleaning photo first)')
+eq(jobPhotoUrl(original5994), '/images/industry/lai_xe_giao_hang.jpg', '5994 driver does not inherit a porter photo (same-role driver photo first)')
 // 같은 글에서 각각 서빙·배송으로 저장된 경우의 재현
 const yagami = { ...original6337, category: 'am_thuc_do_uong', occupationCode: '5131' }
 const mediamart = { ...original5994, occupationCode: '9621' }

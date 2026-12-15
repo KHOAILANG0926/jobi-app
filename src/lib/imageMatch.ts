@@ -93,8 +93,8 @@ export function matchImage(profile: PhotoProfile, img: ImageEntry): MatchResult 
   }
   // 환경을 말하지 않는 사진
   if (jobSpecific) {
-    // 직무 사진인데 환경 미특정: 공고 환경이 확정됐으면 쓰지 않는다(다른 환경일 수 있음).
-    if (profile.envConfidence === 'confirmed') return { ok: false, reason: 'env-mismatch' }
+    // 직무 사진인데 환경을 말하지 않음: 같은 직무 대체 사진(C) — 정확한 환경 사진(A·B)이 없을 때만 고르고, 정확한 사진 부족은 점검이 따로 기록한다(대표 2026-12-15).
+    // 다른 환경이라고 적힌 직무 사진(예: 가전 판매에 마트 사진)은 위에서 그대로 거부한다.
     return { ok: true, tier: 'C', productMatch: false }
   }
   // 업종 일반(직무·환경을 말하지 않음): 업종이 같아야 한다.
@@ -138,6 +138,13 @@ export function selectImage(profile: PhotoProfile, images: readonly ImageEntry[]
 }
 
 /** 이미 배정된 사진이 지금 공고에 맞는지(기존 고정 배정 점검). */
+/** 정확한 사진인가 — 사업장 실제 사진·브랜드 전용 사진·같은 직무+같은 환경(A), 또는 공고 환경이 미확인일 때 같은 직무 사진(C).
+ *  그 밖의 단계(B 유사 환경·C 환경 확정 공고의 환경 미특정 직무 사진·D 환경 일반·E 업종 일반)는 대체 사진이며, 정확한 사진 부족으로 따로 기록한다(대표 2026-12-15). */
+export function isExactImage(profile: PhotoProfile, img: ImageEntry, tier: Tier | null | undefined): boolean {
+  if (img.neutral) return false
+  return !!img.workplace_ref || img.brand_id != null || tier === 'A' || (tier === 'C' && profile.envConfidence !== 'confirmed')
+}
+
 export function auditAssigned(profile: PhotoProfile, assigned: ImageEntry | undefined): { fit: boolean; reason?: RejectReason | 'image-missing'; tier?: Tier } {
   if (!assigned) return { fit: false, reason: 'image-missing' }
   if (assigned.neutral) return { fit: true }

@@ -584,7 +584,7 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
   // 데모 비교용: ?tpl=table|band|card 로 같은 공고에 다른 모양을 볼 수 있다(없으면 공고 번호로).
   // 사진 결정은 카드와 같은 입력(저장된 사진 분류 + 대표 직무 코드 + 고정 배정 번호) 한 곳(cardPhoto.managedPhoto) — 화면에서 낱말로 다시 판정하지 않는다(대표 2026-12-14)
   const look = detailLook(photoCategory(job), Number(String(job.id).replace(/\D/g, '')), new URLSearchParams(location.search).get('tpl'), job.occupationCode, job.representativeImageId, job.photoClass, brandFor(job, brands)?.id, job.images)
-  // 서브 이미지(④ 업무·근무환경 사진, 대표 2026-12-15): 사업장 사진 → 브랜드 전용 → 같은 직무·환경 공용, 메인(logoUrl)과 같은 사진은 빼고, 맞는 사진이 없으면 그림 생략(글자 머리는 그대로).
+  // 서브 이미지(④ 업무·근무환경 사진, 대표 2026-12-15): 사업장 사진 → 브랜드 전용 → 같은 직무·환경 공용, 메인(logoUrl)과 같은 사진은 빼고, 같은 직무 → 유사 환경 → 같은 업종 → 중립 이미지(생략하지 않음).
   const subPhoto = jobSubPhotoUrl(job, brands, logoUrl)
   const showDescriptionSection = !!templateHtml || descriptionSections.length > 0 || extraImages.length > 0
   const visibleTabs = JOB_TABS.filter((t) => t.key !== 'company' || showCompanySection).filter((t) => t.key !== 'description' || showDescriptionSection)
@@ -1010,8 +1010,8 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
                 {/* #563 데모: 간편 템플릿 머리(업종 그림 + 왼쪽 흐림 위 회사·제목). 그림은 장식이라 alt 비움 */}
                 {albamonLayout && (
                 <div className="jd2-desc-visual">
-                  {subPhoto && <img className="jd2-desc-visual__img" src={subPhoto} alt="" loading="lazy" />}
-                  {subPhoto && <AiPhotoBadge url={subPhoto} variant="banner" />}
+                  <img className="jd2-desc-visual__img" src={subPhoto} alt="" loading="lazy" />
+                  <AiPhotoBadge url={subPhoto} variant="banner" />
                   {job.company && <p className="jd2-desc-visual__company">{job.company}</p>}
                   <p className="jd2-desc-visual__title">{shownTitle}</p>
                 </div>
