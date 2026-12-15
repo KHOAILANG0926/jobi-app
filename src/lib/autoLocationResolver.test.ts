@@ -343,6 +343,18 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   const a3: string[] = []
   const short = await go(lfCompany, 'Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', (t) => ({ places: t.startsWith('lf logistics,') ? [P('lf', 'LF Logistics (Vietnam) Limited- A Maersk Company', 'KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh')] : parkHits }), a3)
   assert(short.kind === 'exact' && a3.join('|') === `${lfCompany}|lf logistics`, 'short company name is the last query: ' + a3.join('|'))
+  // 2026-12-15 Muaban(소개소의 코카콜라 영업 모집): 원문 근무지가 유통 거점 'NPP Minh Đức - Gần cầu Ngà'면 그 이름(Minh Đức)도 맞춰 볼 이름이다 —
+  // 예전에는 찾아갈 곳 이름으로 읽히지 않아 Google 첫 결과에 같은 이름 1곳이 있어도 '이름 없음'으로 제외됐다.
+  const nppAsked: string[] = []
+  const nppAddr = 'NPP Minh Đức - Gần cầu Ngà, Thành phố Bắc Ninh'
+  const npp = await go('Công Ty TNHH Sức Bật', nppAddr, () => ({ places: [P('md', 'Công ty TNHH Minh Đức', '54G2+4F8, P. Tú Mỡ, Phương Liễu, Bắc Ninh', 21.1753, 106.1012),
+    P('may', 'CÔNG TY MAY MINH ĐỨC', 'Thôn Kè, Viet Yen, Bac Ninh', 21.25, 106.1), P('tm', 'Công Ty TNHH Dịch Vụ Và Thương Mại Minh Đức Bắc Ninh', '5534+H3X, Khu I, Quế Võ, Bắc Ninh', 21.154, 106.155)] }), nppAsked, true)
+  assert(npp.kind === 'exact' && /^Google md/.test(String((npp as { source?: string }).source)) && nppAsked.length === 1, 'distributor name in the address is matched: ' + JSON.stringify(npp).slice(0, 200) + ' ' + nppAsked.join('|'))
+  // 같은 이름이 둘 이상이고 원문으로 가를 근거가 없으면 지금처럼 고르지 않는다(근거 부족 위치를 확정하지 않음)
+  const twoAsked: string[] = []
+  const twoNpp = await go('Công Ty TNHH Sức Bật', nppAddr, () => ({ places: [P('md', 'Công ty TNHH Minh Đức', '54G2+4F8, P. Tú Mỡ, Phương Liễu, Bắc Ninh', 21.1753, 106.1012),
+    P('mp', 'Công Ty TNHH Minh Đức Plywood', '7PH88MFJ+83, Đèo Gia, Bắc Ninh', 21.3, 106.6)] }), twoAsked, true)
+  assert(twoNpp.kind === 'unresolved', 'two same-name places without source evidence stay unresolved: ' + JSON.stringify(twoNpp).slice(0, 200))
   // 찾아갈 곳 이름이 창고 단지 이름이면(Mapletree 회사 여럿) 같은 이름이 여럿이라 기존 좁히기가 막는다 — 단지 운영사 사무실을 집지 않음(새 규칙 없음)
   const a4: string[] = []
   const complex = await go(lfCompany, 'Kho Mapletree, Đường Số 6, KCN VSIP, Phù Chẩn, Từ Sơn, Bắc Ninh', () => ({ places: parkHits }), a4)

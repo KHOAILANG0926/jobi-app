@@ -234,11 +234,13 @@ export function readSiteAddresses(addresses: string[], merged: boolean[] = [], s
 
 // 찾아갈 곳 이름(Lee 2026-12-06 2단계 B2): 주소 맨 앞 칸이 장소 종류 낱말(창고·공장·건물·가게)로 시작하면 그 낱말을 뗀 핵심 이름("Kho Maersk" → "Maersk").
 // 가게 종류 낱말은 회사 이름 읽기와 같은 목록(KIND)을 쓰고 창고·공장·건물 낱말만 더한다. 뒤가 도로·번지·공단·행정구역이면 이름이 아니다.
-const PLACE_HEAD = new RegExp(`^(?:nhà kho|kho hàng|kho|nhà máy|nhà xưởng|tòa nhà|toà nhà|tòa|toà|${KIND})\\s+(.{2,60})$`, 'iu')
+// 유통 거점(nhà phân phối, 줄여 NPP — 영업·배송 직원이 출근하는 곳)도 찾아갈 곳 낱말이다(2026-12-15 Muaban "NPP Minh Đức - Gần cầu Ngà": 원문 이름이 검색·판정에서 빠졌다).
+const PLACE_HEAD = new RegExp(`^(?:nhà kho|kho hàng|kho|nhà máy|nhà xưởng|tòa nhà|toà nhà|tòa|toà|nhà phân phối|npp|${KIND})\\s+(.{2,60})$`, 'iu')
 const NOT_PLACE_NAME = /^(?:số|lô|đường|phố|ngõ|kcn|ccn|khu|phường|xã|quận|huyện|thị xã|thị trấn|tp\.?|thành phố|tỉnh|\d)/iu
 export function visitPlaceName(address: string): string {
   const head = String(address ?? '').normalize('NFC').split(',')[0]?.trim() ?? ''
-  const name = head.match(PLACE_HEAD)?.[1]?.trim() ?? ''
+  // 이름 뒤에 줄표로 붙인 설명("Minh Đức - Gần cầu Ngà" — 근처 표지)은 이름이 아니다: 줄표 앞만.
+  const name = head.match(PLACE_HEAD)?.[1]?.split(/\s+[-–]\s+/)[0]?.trim() ?? ''
   return name && !NOT_PLACE_NAME.test(name) ? name : ''
 }
 
