@@ -1147,6 +1147,38 @@
         "photo_class",
         "대표 이미지 배정"
       ]
+    },
+    {
+      "id": "P-PHOTO-MAIN-SUB",
+      "title": "메인 이미지(로고 우선 회사 식별)와 서브 이미지(사업장→브랜드 전용→공용 업무 사진, 없으면 생략·메인과 중복 금지) 구분, 사진 추가 시 기존 공고 자동 매칭, 사진 등록 절차",
+      "doc": "CLAUDE.md",
+      "section": "공고 로고",
+      "decisions": [
+        "대표 2026-12-15"
+      ],
+      "code": [
+        "src/lib/companyLogo.ts",
+        "src/lib/cardPhoto.ts",
+        "src/pages/JobDetail.tsx"
+      ],
+      "tests": [
+        "src/lib/cardPhoto.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/companyLogo.ts",
+          "tests": [
+            "src/lib/cardPhoto.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "메인 이미지",
+        "서브 이미지",
+        "사진 등록"
+      ]
     }
   ],
   "unindexed_decisions": {

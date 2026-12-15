@@ -1,7 +1,7 @@
 import type { Job } from '../types/job'
 import type { BrandDefinition } from '../data/brandDirectory'
 import { brandIconUrl, brandLogoFor } from './brandLogo'
-import { jobPhotoUrl, managedPhotoKind } from './cardPhoto'
+import { jobPhotoProfile, jobPhotoUrl, photoManifestData, resolveImage, type ManagedImage } from './cardPhoto'
 
 // 회사 로고로 보여줄 이미지 주소 (2026-10-06 사용자 결정).
 // 수집 출처 사이트(vieclam24h 등)·Facebook CDN 이미지는 로고로 쓰지 않는다. 로고가 없는 회사에 출처 사이트
@@ -54,19 +54,32 @@ export function companySiteLogoUrl(domain: string | null | undefined): string | 
   return domain && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(domain) ? brandIconUrl(domain) : undefined
 }
 
-/** 공고 대표 이미지 공통 순서. 하단 채용 사진 목록은 이 선택과 별개로 유지한다.
- *  검수된 대표 사진을 우선한다. 중립일 때만 기존 로고·채용 사진·사이트 아이콘을 표시한다. */
+/** 메인 이미지(목록 카드·상세 상단의 회사 식별 이미지, 대표 2026-12-15): ① 브랜드·회사 공식 로고 → ② 해당 사업장의 실제 사진(공고 사진, 우리 저장소)
+ *  → 회사 웹사이트 아이콘 → ③ 맞는 업종 공용 사진(cardPhoto.jobPhotoUrl) → ④ 기본 이미지. 공식 로고를 업무 사진으로 가리지 않는다.
+ *  검사표 출처(logoLookup.photoSource)와 같은 순서. 서브 이미지(상세 업무·근무환경 사진)는 jobSubPhotoUrl. */
 export function jobRepresentativeImageUrl(
   job: Pick<Job, 'company' | 'title' | 'imageUrl' | 'images'> & Partial<Pick<Job, 'category' | 'subcategory' | 'description' | 'companyDomain' | 'occupationCode' | 'photoClass' | 'representativeImageId' | 'id'>>,
   brands: BrandDefinition[],
   fallbackPhoto?: string,
 ): string {
-  const photo = fallbackPhoto ?? jobPhotoUrl(job, brands)
-  // 로고는 별도 표식이다. 적합한 대표 사진이 있으면 로고로 가리지 않는다.
-  if (managedPhotoKind(photo) && photo !== '/images/industry/khac.jpg') return photo
   return brandLogoFor(job, brands)
     ?? companyLogoUrl(job.imageUrl)
     ?? jobImagePublicUrl(job.images?.[0])
     ?? companySiteLogoUrl(job.companyDomain)
-    ?? photo
+    ?? fallbackPhoto
+    ?? jobPhotoUrl(job, brands)
+}
+
+/** 서브 이미지(상세 ④ 업무·근무환경 사진, 대표 2026-12-15): ① 해당 사업장의 실제 업무 사진(목록의 검수된 사업장 사진) → ② 브랜드 전용 직무·매장 사진
+ *  → ③ 같은 직무·근무환경 공용 사진(선택은 cardPhoto.resolveImage 한 곳) → ④ 맞는 사진이 없으면 undefined(생략 — 부족 목록은 image-audit가 기록).
+ *  메인 이미지와 같은 사진(같은 파일이거나 메인이 그 사업장 사진의 원본)은 후보에서 빼고 다음 후보를 쓴다. */
+export function jobSubPhotoUrl(
+  job: Parameters<typeof jobPhotoProfile>[0],
+  brands: BrandDefinition[],
+  mainUrl?: string,
+): string | undefined {
+  const sameAsMain = (m: ManagedImage) => !!mainUrl && (m.file === mainUrl || (!!m.workplace_ref && jobImagePublicUrl(m.workplace_ref) === mainUrl))
+  const images = photoManifestData.images.filter((m) => !sameAsMain(m))
+  const seed = Number(String(job.id ?? '').replace(/\D/g, ''))
+  return resolveImage(jobPhotoProfile(job, brands), { assignedId: job.representativeImageId, seed, images })?.file
 }

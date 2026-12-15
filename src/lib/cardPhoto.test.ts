@@ -1,3 +1,4 @@
+import type { ManagedImage } from './cardPhoto.ts'
 // 업종 대표 사진 주소 — 근무환경·생산 제품은 AI가 원문 전체를 읽어 저장한 사진 분류(photo_class)만 쓴다(대표 2026-12-14).
 // 회사 이름·제목 낱말로 가게·공장 종류를 다시 판정하지 않는다: 분류가 없으면 새로 고르지 않고(중립), 분류가 '미확인'이면 환경 한정 사진을 고르지 않는다.
 import { industryPhotoUrl as u, jobPhotoProfile, photoCategory } from './cardPhoto.ts'
@@ -68,7 +69,7 @@ console.log('cardPhoto ok')
 {
   const { jobPhotoUrl, resolveImage } = await import('./cardPhoto.ts')
   const { checkPhotoClass } = await import('./photoClass.mjs')
-  const { jobRepresentativeImageUrl } = await import('./companyLogo.ts')
+  const { jobRepresentativeImageUrl, jobSubPhotoUrl, jobImagePublicUrl } = await import('./companyLogo.ts')
   const { assembleBrands } = await import('./brandRows.ts')
   const { brandLogoFor } = await import('./brandLogo.ts')
   const brands = assembleBrands([{ id: 8, name: 'Demo', domain: 'example.org', category: 'retail' }], [{ brand_id: 8, alias: 'Demo Store' }])
@@ -82,7 +83,10 @@ console.log('cardPhoto ok')
   eq(jobPhotoUrl({ ...sales, photoClass: cls('ban_hang_sieu_thi') }) !== '/images/industry/khac.jpg', true, 'confirmed supermarket remains eligible')
   const branded = { ...appliances, company: 'Demo Store' }
   eq(!!brandLogoFor(branded, brands), true, 'separate brand logo stays available')
-  eq(jobRepresentativeImageUrl(branded, brands), jobPhotoUrl(branded, brands), 'brand logo cannot cover the representative photo')
+  // 메인(회사 식별) = 공식 로고 먼저, 서브(상세 업무 사진) = 업무·근무환경 사진 — 로고를 업무 사진으로 바꾸지 않는다(대표 2026-12-15).
+  eq(jobRepresentativeImageUrl(branded, brands), brandLogoFor(branded, brands), 'main image = official logo, not a work photo')
+  eq(jobSubPhotoUrl(branded, brands, jobRepresentativeImageUrl(branded, brands)), jobPhotoUrl(branded, brands), 'sub image = work photo')
+  eq(jobRepresentativeImageUrl(appliances, []), jobPhotoUrl(appliances), 'no logo, no own photo: main = matching common photo')
   const profile = jobPhotoProfile(branded, brands)
   const common = { id: 'common', group: sales.category, file: 'common', kind: 'stock' as const, env: 'ban_hang_dien_may' as const, roles: ['5223'], review: { by: 'test', at: '2026-12-15' } }
   const images = [common, { ...common, id: 'brand', brand_id: 8 }, { ...common, id: 'site', workplace_ref: 'uploads/site.jpg' }]
@@ -90,6 +94,17 @@ console.log('cardPhoto ok')
   eq(resolveImage({ ...profile, images: ['other.jpg'] }, { images })?.id, 'brand', 'no cross-site photo')
   eq(resolveImage({ ...profile, brandId: 11 }, { images })?.id, 'common', 'no cross-brand photo')
   eq(resolveImage({ ...profile, roleCode: '5120' }, { images }), null, 'wrong duty: neutral')
+  // 사진을 나중에 등록해도 기존 공고에 쓰인다: 공용 사진이 고정 배정돼 있어도 새 브랜드·사업장 사진이 이긴다. 사업장·브랜드 배정은 공용 사진에 밀리지 않는다.
+  eq(resolveImage(profile, { images, assignedId: 'common' })?.id, 'brand', 'new brand photo beats an assigned common photo')
+  eq(resolveImage(profile, { images: [common], assignedId: 'common' })?.id, 'common', 'assigned common photo kept when nothing better')
+  eq(resolveImage({ ...profile, images: ['uploads/site.jpg'] }, { images, assignedId: 'brand' })?.id, 'site', 'new workplace photo beats an assigned brand photo')
+  eq(resolveImage({ ...profile, images: ['uploads/site.jpg'] }, { images, assignedId: 'site' })?.id, 'site', 'assigned workplace photo kept')
+  // 메인과 같은 사진은 서브에서 빼고 다음 후보(같은 사업장 사진이 메인이면 서브는 브랜드·공용 사진, 없으면 생략).
+  const siteJob = { ...branded, images: ['uploads/site.jpg'] }
+  const sub = (main: string | undefined, list: ManagedImage[] = images) => resolveImage(jobPhotoProfile(siteJob, brands), { images: list.filter(m => m.file !== main && !(m.workplace_ref && jobImagePublicUrl(m.workplace_ref) === main)) })?.id
+  eq(sub(undefined), 'site', 'sub: workplace first')
+  eq(sub(jobImagePublicUrl('uploads/site.jpg')), 'brand', 'sub never repeats the main workplace photo')
+  eq(sub('common', [common]), undefined, 'sub omitted when only the main photo fits')
   for (const id of [7543,7544,7545]) eq(jobPhotoUrl({ id, company: 'Jollibee', occupationCode: '9401', category: 'am_thuc_do_uong', photoClass: cls('nha_hang') }).includes('fast_food_prep'), true, 'kitchen role')
   eq(jobPhotoUrl({ id: 7804, company: 'Jollibee', occupationCode: '5131', photoClass: cls('nha_hang') }).includes('fast_food_prep'), false, 'service role')
   for (const company of ['KHVATEC', 'Goertek']) eq(jobPhotoUrl({ company, occupationCode: '82022', photoClass: cls('nha_may_dien_tu') }).includes('general_electronics'), true, 'assembly')

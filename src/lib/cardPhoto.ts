@@ -38,8 +38,11 @@ export function resolveImage(profile: PhotoProfile, o: { seed?: number; assigned
     if (assigned?.workplace_ref && !profile.images?.includes(assigned.workplace_ref)) return null
     return assigned?.brand_id == null || assigned.brand_id === profile.brandId ? assigned ?? null : null
   }
-  if (assigned && auditAssigned(profile, assigned).fit) return assigned
   const sel = selectImage(profile, images, o.usage)
+  // 이미 배정된 사진이 맞으면 그대로 — 단 배정된 것이 공용 사진이고 지금 그 사업장 사진·브랜드 전용 사진이 맞으면 더 맞는 사진이 이긴다
+  // (사진을 나중에 등록해도 기존 공고에 바로 쓰이게, 대표 2026-12-15. DB 배정 값은 바꾸지 않는다). 같은 단계 이상이면 배정 그대로.
+  const level = (m?: ImageEntry | null) => (m?.workplace_ref ? 2 : m?.brand_id != null ? 1 : 0)
+  if (assigned && auditAssigned(profile, assigned).fit && level(assigned) >= level(sel.image)) return assigned
   if (o.usage || !sel.image) return sel.image as ManagedImage | null
   return sel.candidates[Math.abs(Math.trunc(o.seed || 0)) % sel.candidates.length] as ManagedImage
 }
