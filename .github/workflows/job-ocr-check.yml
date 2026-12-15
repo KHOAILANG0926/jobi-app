@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       assign_images:
-        description: '대표 이미지 배정만 따로(대표 2026-12-02, 다른 단계는 안 돌림): dry-run = 대상·결과만 출력(쓰기 없음) / apply = 기준 시각 이전 공고 포함 비어 있는 공고에만 한 번 배정(이미 배정된 번호·공고 자체 사진·KDA 기준 틀은 안 바꿈, apply는 dry-run 결과를 대표가 승인한 뒤에만)'
+        description: '대표 이미지 배정만 따로(대표 2026-12-02, 다른 단계는 안 돌림): dry-run = 대상·결과만 출력(쓰기 없음) / apply = 기준 시각 이전 공고 포함 비어 있는 공고에 배정 + 맞지 않는 공용 사진 배정 교체(대표 2026-12-15, 맞는 번호·사업장/브랜드 사진·공고 자체 사진·KDA 기준 틀은 안 바꿈, apply는 dry-run 결과를 대표가 승인한 뒤에만)'
         type: choice
         default: 'off'
         options: ['off', 'dry-run', 'apply']

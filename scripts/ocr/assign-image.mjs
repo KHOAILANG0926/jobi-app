@@ -1,5 +1,7 @@
 // 대표 이미지 고정 배정 실행기 — Lee 2026-11-27 (직무 중심 대표 이미지 3단계). 규칙: src/lib/imageMatch.ts (화면과 같은 selectImage).
-// 대상: 기준 시각 이후 공고 중 representative_image_id가 아직 없는 공고(관리자 숨김 제외). 기존 공고는 자동으로 건드리지 않고(autoScope), 한 번 정해진 번호는 다시 바꾸지 않는다.
+// 대상: 기준 시각 이후 공고 중 representative_image_id가 아직 없는 공고(관리자 숨김 제외). 기존 공고는 자동으로 건드리지 않고(autoScope), 맞는 번호는 다시 바꾸지 않는다.
+// 맞지 않는 고정 배정 교체(대표 2026-12-15 "그럼 바꿔야지"): 수동 배정 실행(이 파일 직접 실행 = job-ocr-check assign_images, dry-run → 대표 확인 → apply)에서만
+// 전체 점검(image-audit)이 부적합으로 본 공용 사진 배정을 화면과 같은 선택(맞는 사진, 없으면 중립)으로 바꾼다. 사업장·브랜드 사진 배정·분류 없는 공고·기준 틀·제외 지정 공고는 바꾸지 않는다.
 // 같은 단계 후보 중 가장 적게 배정된 이미지를 순서대로 고른다. 배정할 이미지가 없으면(기존 선택·중립 기본) 비워 둔다 — 화면이 지금처럼 계산한다.
 // 이 파일은 업종 단계(business-type.mjs)가 같은 DB 연결로 부른다(새 워크플로·새 단계 없음). 직접 실행도 가능: SUPABASE_DB_URL=… node … scripts/ocr/assign-image.mjs
 import { selectImage } from '../../src/lib/imageMatch.ts'
@@ -17,7 +19,36 @@ export function parseExclude(text) {
   return [...new Set(t.split(',').map((x) => Number(x.trim())))]
 }
 
-export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData, dryRun = process.env.ASSIGN_DRY_RUN === '1', exclude = parseExclude(process.env.ASSIGN_EXCLUDE) } = {}) {
+export const NEUTRAL_IMAGE_ID = 'neutral-khac'
+
+/** 부적합 고정 배정 교체 계획: 전체 점검의 개선 제안 중 '이미 배정된 공용 사진'만 고른다(사업장·브랜드 사진은 보호, 같은 번호면 그대로). scope = 바꿔도 되는 공고 번호(자동 처리 범위·제외 지정 반영). */
+export function replacementPlan(proposals, { manifest = photoManifestData, scope = new Set() } = {}) {
+  const byId = new Map(manifest.images.map((m) => [m.id, m]))
+  const plan = []
+  for (const p of proposals) {
+    if (!p.from || !scope.has(Number(p.id))) continue
+    const fixed = byId.get(p.from)
+    if (fixed && (fixed.workplace_ref || fixed.brand_id != null)) continue
+    const to = p.to ?? NEUTRAL_IMAGE_ID
+    if (to !== p.from) plan.push({ id: p.id, from: p.from, to, why: p.why })
+  }
+  return plan
+}
+
+async function replaceUnfitAssignments(client, audit, { manifest, dryRun, exclude, log }) {
+  const { rows } = await client.query(`select id from public.local_jobs where not admin_hidden and ${autoScope()} and id <> all($1::bigint[])`, [exclude])
+  const plan = replacementPlan(audit.proposals, { manifest, scope: new Set(rows.map((r) => Number(r.id))) })
+  let replaced = 0
+  for (const r of plan) {
+    if (dryRun) { log(`[dry-run] #${r.id} 교체 예정: ${r.from} → ${r.to} — ${r.why}`); continue }
+    const w = await client.query('select public.job_judgment_write($1, $2::jsonb) as n', [r.id, JSON.stringify({ representative_image_id: r.to })])   // 같은 쓰기 입구, 덮어쓰기
+    if (w.rows[0]?.n) { replaced++; log(`#${r.id} 대표 이미지 교체: ${r.from} → ${r.to}`) }
+  }
+  log(`${dryRun ? '[dry-run] ' : ''}맞지 않는 고정 배정 교체: ${dryRun ? '예정' : '교체'} ${dryRun ? plan.length : replaced}건`)
+  return dryRun ? plan.length : replaced
+}
+
+export async function assignRepresentativeImages(client, { log = console.log, manifest = photoManifestData, dryRun = process.env.ASSIGN_DRY_RUN === '1', exclude = parseExclude(process.env.ASSIGN_EXCLUDE), replaceUnfit = false } = {}) {
   const brands = manifest.images.some(m => m.brand_id != null) ? await photoBrands(client) : []
   const plans = new Map()
   const usage = new Map((await client.query('select representative_image_id as id, count(*)::int as n from public.local_jobs where representative_image_id is not null group by 1')).rows.map((r) => [r.id, Number(r.n)]))
@@ -67,16 +98,19 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     log(`[dry-run] 대상 중 공고 자체 사진이 있는 공고 ${ownPhoto}건(첨부 파일 유지) · 배정은 비어 있는 공고에만, 이미 배정된 번호는 안 바꿈`)
     // 전체 점검(대표 2026-12-14 이미지 체계 재설계 B단계): 이미 고정 배정된 사진도 같은 목록 v2 규칙으로 대조한다 — 읽기 전용 계산, 아무것도 바꾸지 않는다.
     const audit = auditJobs(await loadAuditRows(client), { manifest, log, brands, plans })
-    return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage), ownPhoto, audit: { total: audit.total, fixedUnfit: audit.fixedUnfit, proposals: audit.proposals.length } }
+    const replacePlanned = replaceUnfit ? await replaceUnfitAssignments(client, audit, { manifest, dryRun, exclude, log }) : 0
+    return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage), ownPhoto, replacePlanned, audit: { total: audit.total, fixedUnfit: audit.fixedUnfit, proposals: audit.proposals.length } }
   }
   // 제작 필요 목록(research_artifacts image-need) 갱신 — 공고·화면은 바꾸지 않고 목록 한 곳만 쓴다(같은 줄 덮어쓰기, 필요 없어진 줄은 closed).
-  const audit = auditJobs(await loadAuditRows(client), { manifest, log, brands, plans })
+  let audit = auditJobs(await loadAuditRows(client), { manifest, log, brands, plans })
+  const replaced = replaceUnfit ? await replaceUnfitAssignments(client, audit, { manifest, dryRun, exclude, log }) : 0
+  if (replaced) audit = auditJobs(await loadAuditRows(client), { manifest, brands })   // 교체 뒤 상태로 제작 필요 목록을 기록
   await recordNeeds(client, audit.needs, { log, fallbacks: audit.fallbacks })
   log(`사진 분류가 없어 배정하지 않음 ${unclassified}건`)
   log(`대표 이미지 배정: 대상 ${rows.length}건 · 배정 ${set}건 · 배정할 이미지 없음 ${noCandidate}건 · 이미 정해져 건너뜀 ${missed}건`)
   if (shortageText) log(`배정할 이미지가 없는 곳(업종/환경): ${shortageText}`)
   if (shortageRoleText) log(`같은 곳을 직무 코드까지 나눈 것(업종/환경/직무): ${shortageRoleText}`)
-  return { targets: rows.length, assigned: set }
+  return replaceUnfit ? { targets: rows.length, assigned: set, replaced } : { targets: rows.length, assigned: set }
 }
 
 if (process.argv[1]?.endsWith('/assign-image.mjs')) {
@@ -85,5 +119,5 @@ if (process.argv[1]?.endsWith('/assign-image.mjs')) {
   const { default: pg } = await import('pg')
   const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
   await client.connect()
-  try { await assignRepresentativeImages(client) } finally { await client.end() }
+  try { await assignRepresentativeImages(client, { replaceUnfit: true }) } finally { await client.end() }
 }
