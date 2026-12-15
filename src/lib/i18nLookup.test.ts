@@ -24,6 +24,7 @@ assert(lookupIn(ko, 'Rửa bát: nghỉ 4 ngày/tháng;') === '설거지: 월 4�
 assert(lookupIn(ko, 'chạy bàn: chưa nêu') === '홀 서빙: 미기재', '3c 조각 + 사전')
 assert(lookupIn(ko, 'Ăn ca: chỉ rửa bát,') === '교대 식사: 설거지만,', '3d {0} 자리 + 끝 부호')
 assert(lookupIn(en, 'Làm ca đêm tại nhà máy') === null, '3e 다른 언어 짝은 쓰지 않음')
+assert(lookupIn(ko, 'Làm ca đêm tại nhà máy +2') === '공장 야간 근무 +2', '3g 접힌 줄 수')
 off()
 assert(lookupIn(ko, 'Làm ca đêm tại nhà máy') === null, '3f 내리면 원문')
 console.log('i18nLookup: 시험 통과')

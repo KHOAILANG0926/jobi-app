@@ -1,5 +1,5 @@
 // 공고 내용 번역 2단계(대표 2026-12-15) 시험 — 번역기와 화면이 같은 열쇠를 쓰는지, 번호·숫자가 바뀐 번역을 버리는지.
-import { translatableTexts, translationLookup, acceptTranslation, rejectReason, numberTokens, trKey, withoutPhones } from './jobTranslation.ts'
+import { translatableTexts, cardTexts, translationLookup, acceptTranslation, rejectReason, numberTokens, trKey, withoutPhones } from './jobTranslation.ts'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 
 const job = {
@@ -55,4 +55,9 @@ assert(!texts.includes('8.000.000 - 10.000.000đ/tháng'), '7c 상세요강 줄�
 const roles = translatableTexts({ title: 'T', company: 'C', description: 'CÔ RỬA BÁT FULL TIME — Tháng nghỉ 4 ngày\nCÔ RỬA BÁT FULL TIME — Bao ăn 2 bữa\nNHÂN VIÊN NAM/NỮ CHẠY BÀN PART TIME — Mức lương: 30k-35k/ 1h + thưởng + tip' })
 assert(roles.some((t) => /nghỉ 4 ngày\/tháng/.test(t)), '8a 직무별 근무일 요약')
 assert(roles.includes('rửa bát') || roles.includes('chạy bàn'), '8b 짧은 직무 이름')
+// 9) 목록 글자(card): 카드 제목·원래 제목·급여 칸 글자·직무별 급여 줄 — 모두 번역할 글자 안에 있음(목록이 한 번에 읽는 짝)
+const listJob = { title: 'Tuyển nhân viên phục vụ', company: 'Quán A', salary: 'từ 8 đến 12 triệu một tháng, thưởng lễ', description: '' }
+const card = cardTexts(listJob)
+assert(card.includes('từ 8 đến 12 triệu một tháng, thưởng lễ') && card.includes('thưởng lễ') && card.includes(trKey(listJob.title)), '9a 카드 글자')
+assert(card.every((t) => translatableTexts(listJob).includes(t)), '9b 카드 글자는 번역 대상 안')
 console.log('jobTranslation: 시험 통과')

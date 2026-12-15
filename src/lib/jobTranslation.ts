@@ -9,7 +9,7 @@
 import { detailTitle } from './companyBranch'
 import { cardTitle } from './cardText'
 import { PHONE_RE, phonesIn, sourceLines, stripPhones } from './jobDetailSections'
-import { roleConditionSummary, roleSalaryRows, shortRole, splitRoleLine } from './jobRolePresentation'
+import { roleConditionSummary, roleSalaryLines, roleSalaryRows, shortRole, splitRoleLine } from './jobRolePresentation'
 
 export type TrLang = 'ko' | 'en'
 export const TR_LANGS: readonly TrLang[] = ['ko', 'en']
@@ -42,6 +42,15 @@ export type TranslatableJob = {
 }
 // shift_type은 코드(day·night·rotating)라 화면이 사전 이름표로 보여 준다 — 번역하지 않는다(2026-12-15 운영 검증: 'rotating'을 AI에 물었음).
 const FREE_FIELDS = ['salary', 'hours', 'work_days', 'job_duration', 'age_requirement', 'education', 'preference', 'required_documents', 'language_requirement', 'gender_requirement', 'salary_note'] as const
+
+/** 목록 화면(카드·지도 목록·다른 공고)에 보이는 글자: 제목과 카드 급여 글자. 번역 표의 card 칸(목록이 한 번에 읽음)에 이 열쇠만 넣는다. */
+export function cardTexts(job: TranslatableJob): string[] {
+  // 카드 급여(mainJobCards.cardSalary)는 직무별 급여 줄 또는 급여 칸 글자(쉼표 등으로 나눈 조각)에서 나온다 — 숫자+단위뿐인 조각은 화면 사전이 바꾼다.
+  const roles = roleSalaryLines(job.description)
+  const salary = String(job.salary ?? '').trim()
+  const out = [cardTitle(job.title, job.company), job.title ?? '', salary, ...salary.split(/\s*[,;|\n]\s*/), ...roles, roles.join(' · ')]
+  return [...new Set(out.map((t) => trKey(withoutPhones(t))).filter((t) => t && (VI_LETTER.test(t) || LATIN_WORD.test(t))))]
+}
 
 /** 번역할 글자 목록(중복 없음, 순서 고정). 베트남어·라틴 낱말이 없는 글(숫자뿐)은 뺀다.
  *  줄마다 구분자로 나눈 베트남어 조각도 넣는다 — 화면이 줄을 나누거나 다른 조각과 이어 보여 줄 때(직무별 조건·복리후생 이름표 등) 조각으로 찾는다. */
@@ -77,6 +86,8 @@ export function translatableTexts(job: TranslatableJob): string[] {
     for (const line of sourceLines(job.description)) { const r = splitRoleLine(line).role; if (r) add(shortRole(r)) }
   }
   for (const row of roleSalaryRows(job.description)) { add(row.label); add(row.amount) }
+  for (const line of roleSalaryLines(job.description)) add(line)   // 근무조건 급여 칸·카드의 '직무: 급여' 줄
+  for (const t of cardTexts(job)) add(t)
   return out
 }
 

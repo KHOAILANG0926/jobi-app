@@ -47,19 +47,31 @@ export function useJobTranslation(id: number | string | undefined): (text: strin
   }, [pairs, lang])
 }
 
-// 목록: 카드 제목 번역 전체(언어마다 한 번). 1,000건이면 제목 1,000줄 — 상세 짝은 읽지 않는다.
+// 목록: 카드 제목 번역 + 목록 화면 글자 짝(card: 제목·카드 급여 글자) 전체(언어마다 한 번). 상세 짝(pairs)은 읽지 않는다.
+// card 짝은 화면 번역기에 올려 카드 급여·지도 목록 제목처럼 목록에 보이는 공고 글이 같은 길로 바뀐다(2026-12-15 운영 검증: 목록 글이 베트남어로 남음).
 const titleCache = new Map<TrLang, Promise<Map<number, string>>>()
+async function readTitles(lang: TrLang, cols: string): Promise<{ rows: { job_id: number; title: string | null; card?: Record<string, string> | null }[]; ok: boolean }> {
+  const rows: { job_id: number; title: string | null; card?: Record<string, string> | null }[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('job_translations').select(cols).eq('lang', lang).range(from, from + 999)
+    if (error) return { rows, ok: false }
+    rows.push(...((data ?? []) as unknown as typeof rows))
+    if (!data || data.length < 1000) return { rows, ok: true }
+  }
+}
 function loadTitles(lang: TrLang): Promise<Map<number, string>> {
   let p = titleCache.get(lang)
   if (!p) {
     p = (async () => {
+      let r = await readTitles(lang, 'job_id,title,card')
+      if (!r.ok) r = await readTitles(lang, 'job_id,title')   // card 칸이 아직 없는 DB(배포 순서)면 제목만
       const out = new Map<number, string>()
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from('job_translations').select('job_id,title').eq('lang', lang).not('title', 'is', null).range(from, from + 999)
-        if (error) break
-        for (const r of data ?? []) if (r.title) out.set(Number(r.job_id), String(r.title))
-        if (!data || data.length < 1000) break
+      const card: Record<string, string> = {}
+      for (const row of r.rows) {
+        if (row.title) out.set(Number(row.job_id), String(row.title))
+        Object.assign(card, row.card ?? {})
       }
+      if (Object.keys(card).length) registerJobPairs(lang, card)   // 언어마다 한 번(캐시와 같은 수명)
       return out
     })().catch(() => new Map<number, string>())
     titleCache.set(lang, p)

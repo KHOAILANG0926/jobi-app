@@ -94,7 +94,7 @@ function piece(d: Dict, key: string): string | null {
 }
 
 /** 글자 한 조각(앞뒤 공백 제외)을 사전으로. 맞는 열쇠가 없으면 null.
- *  끝 문장부호(화면이 줄을 나눠 그린 조각의 ';' ',' 등)는 떼고 찾은 뒤 다시 붙인다. */
+ *  끝 문장부호(화면이 줄을 나눠 그린 조각의 ';' ',' 등)·접힌 줄 수(' +2')는 떼고 찾은 뒤 다시 붙인다. */
 export function lookupIn(d: Dict | undefined, text: string): string | null {
   const key = text.replace(/\s+/g, ' ').trim()
   if (!d || !key || !VI_LETTER.test(key)) return null
@@ -102,7 +102,7 @@ export function lookupIn(d: Dict | undefined, text: string): string | null {
   const whole = (k: string) => (d.exact[k] ?? pairHit(d.lang, k)) ?? moneyHit(d, k) ?? exactish(d, k) ?? patternHit(d, k)
   const hit = whole(key)
   if (hit !== null) return hit
-  const tail = /^(.*?[^\s;,.:])([;,.:]+)$/s.exec(key)
+  const tail = /^(.*?[^\s;,.:])([;,.:]+|\s+\+\d+)$/s.exec(key)   // ' +2'(접힌 줄 수)도 떼고 다시 붙임
   if (tail) { const t = whole(tail[1]); if (t !== null) return t + tail[2] }
   return null
 }

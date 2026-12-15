@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { askJSON } from '../ocr/ai-ask.mjs'
-import { translatableTexts, rejectReason, trKey, TRANSLATE_VERSION, TRANSLATE_MAX_TRIES, TR_LANGS } from '../../src/lib/jobTranslation.ts'
+import { translatableTexts, cardTexts, rejectReason, trKey, TRANSLATE_VERSION, TRANSLATE_MAX_TRIES, TR_LANGS } from '../../src/lib/jobTranslation.ts'
 import { cardTitle } from '../../src/lib/cardText.ts'
 import { compileDict, lookupIn } from '../../src/lib/i18nLookup.ts'
 import { KO } from '../../src/data/i18n/ko.ts'
@@ -164,15 +164,17 @@ async function main() {
       n.calls += r.calls; n.inTok += r.inTok; n.outTok += r.outTok
       n.retry += retryKeys.size
       const titleKey = trKey(cardTitle(job.title, job.company))
+      const cardKeys = cardTexts(job)
+      const cardOf = (l) => Object.fromEntries(cardKeys.filter((k) => typeof r.pairs[l][k] === 'string').map((k) => [k, r.pairs[l][k]]))
       // 새로 받은 번역은 다음 공고부터 바로 다시 쓴다(같은 실행 안에서도 같은 글을 두 번 묻지 않음)
       for (const l of TR_LANGS) for (const [k, v] of Object.entries(r.pairs[l])) if (!cache[l].has(k)) cache[l].set(k, v)
       if (!dry) {
         for (const l of TR_LANGS) {
-          await client.query(`insert into public.job_translations (job_id, lang, title, pairs, source_hash, model, version, failed)
-            values ($1, $2, $3, $4, $5, $6, $7, $8)
-            on conflict (job_id, lang) do update set title = excluded.title, pairs = excluded.pairs, source_hash = excluded.source_hash, model = excluded.model,
+          await client.query(`insert into public.job_translations (job_id, lang, title, pairs, card, source_hash, model, version, failed)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            on conflict (job_id, lang) do update set title = excluded.title, pairs = excluded.pairs, card = excluded.card, source_hash = excluded.source_hash, model = excluded.model,
               version = excluded.version, failed = excluded.failed, updated_at = now()`,
-            [job.id, l, r.pairs[l][titleKey] ?? null, r.pairs[l], hash, TRANSLATE_MODEL, TRANSLATE_VERSION, r.fails[l]])
+            [job.id, l, r.pairs[l][titleKey] ?? null, r.pairs[l], cardOf(l), hash, TRANSLATE_MODEL, TRANSLATE_VERSION, r.fails[l]])
         }
       }
       n.done++
