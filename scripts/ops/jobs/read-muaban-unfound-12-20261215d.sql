@@ -23,12 +23,12 @@ with h as (
        'b2ecea1129477360','31f62ef883c788a6','0e97580bc367bfeb','d9a9a5b741bef14a','3864d317893e5362','0dcda23e77996d50')
 )
 select '원문줄 ' || h.k || ' · ' || left(regexp_replace(l.v, '[0-9][0-9 .-]{6,}[0-9]', '(번호)', 'g'), 220)
-  from h, lateral (select v, n from regexp_split_to_table(coalesce(h.p->>'source_text', ''), E'\n') with ordinality t(v, n)) l
+  from h, lateral (select v, n from regexp_split_to_table(coalesce(h.p->>'source_text', ''), chr(10)) with ordinality t(v, n)) l
  where l.v ~* '(kcn|ccn|khu c[oô]ng nghi[eệ]p|c[uụ]m c[oô]ng|qu[eế] v[oõ]|t[uừ] s[oơ]n|y[eê]n phong|vsip|thu[aậ]n th[aà]nh|ti[eê]n du|đ[iị]a ch[iỉ]|l[aà]m vi[eệ]c t[aạ]i|n[oơ]i l[aà]m|đ[iị]a đi[eể]m|l[oô] |đ[uư][oờ]ng|ph[uư][oờ]ng|x[aã] |huy[eệ]n|nh[aà] m[aá]y|x[uư][oở]ng|kho |chi nh[aá]nh|c[oơ] s[oở]|qv|bn)'
    and length(trim(l.v)) > 3
  order by h.k, l.n limit 120;
 select '검색결과 ' || left(a.name, 10) || ' · ' || a.created_at || ' · ' ||
-       left(regexp_replace(coalesce((select string_agg(coalesce(x->'displayName'->>'text', x->'structured_formatting'->>'main_text', x->>'name', '-') || ' | ' || coalesce(x->>'formattedAddress', x->'structured_formatting'->>'secondary_text', x->>'address', x->>'display', '-'), ' ;; ')
+       left(regexp_replace(coalesce((select string_agg(coalesce(x->'displayName'->>'text', x->'structured_formatting'->>'main_text', x->>'name', '-') || ' | ' || coalesce(x->>'formattedAddress', x->'structured_formatting'->>'secondary_text', x->>'address', x->>'display', '-'), ' // ')
          from jsonb_array_elements(case when jsonb_typeof(a.payload->'data'->'places') = 'array' then a.payload->'data'->'places'
                                         when jsonb_typeof(a.payload->'data'->'predictions') = 'array' then a.payload->'data'->'predictions'
                                         when jsonb_typeof(a.payload->'data') = 'array' then a.payload->'data' else '[]'::jsonb end) x), '(빈 결과)'), '[0-9][0-9 .-]{6,}[0-9]', '(번호)', 'g'), 1500)
