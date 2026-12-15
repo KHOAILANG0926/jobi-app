@@ -17,6 +17,10 @@ on:
         type: choice
         default: 'off'
         options: ['off', 'dry-run', 'apply']
+      photo_class_recheck:
+        description: '사진 분류 다시 판정 점검만(대표 2026-12-15, 쓰기 없음·다른 단계 안 돌림): 분류가 비었거나 미확인인 공개 공고를 같은 AI 모듈로 원문 전체에서 다시 읽고, AI 답·분류 실패 사유·기존 사진 재매칭·실제 사진 부족을 로그로만 보인다'
+        type: boolean
+        default: false
       assign_exclude:
         description: '대표 이미지 배정에서 뺄 공고 번호(쉼표로 구분, 예: 4982) — assign_images를 고른 실행에서만 쓰며 기존 보호 공고를 지정한다(숫자·쉼표 외 입력은 실행이 멈춤)'
         type: string
@@ -57,7 +61,7 @@ concurrency:
 
 jobs:
   ocr:
-    if: ${{ !inputs.assign_images || inputs.assign_images == 'off' }}   # assign_images를 고른 수동 실행에서는 아래 assign 잡만 돈다
+    if: ${{ (!inputs.assign_images || inputs.assign_images == 'off') && !inputs.photo_class_recheck }}   # assign_images·photo_class_recheck를 고른 수동 실행에서는 아래 그 잡만 돈다
     environment: ops-keys  # S4: 운영 열쇠는 master에서만 받는 환경(브랜치·PR 코드에는 안 줌)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -169,3 +173,22 @@ jobs:
       - run: npm i --no-save pg@8
       - name: 대표 이미지 배정 (${{ inputs.assign_images }})
         run: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/assign-image.mjs
+  # 사진 분류 다시 판정 점검(대표 2026-12-15 "기존 공고의 AI 사진 분류가 왜 비어 있는지 확인하고 원문 전체로 재판정, 실제 교체 전 결과부터"): 쓰기 없음.
+  # 같은 AI 모듈(read-occupation-ai.mjs readPhotoClassByAi)로 다시 읽고 결과·사유·재매칭을 로그로만 보인다(occupation-fill.mjs recheckPhotoClasses).
+  photo-class-recheck:
+    if: ${{ inputs.photo_class_recheck && (!inputs.assign_images || inputs.assign_images == 'off') }}
+    environment: ops-keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PHOTO_CLASS_RECHECK: dry-run
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save pg@8
+      - name: 사진 분류 다시 판정 점검 (쓰기 없음)
+        run: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/occupation-fill.mjs

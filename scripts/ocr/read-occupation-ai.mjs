@@ -106,7 +106,9 @@ export async function readPhotoClassByAi({ title, text }, ask = (p, o) => askJSO
   const stat = { calls: 1, tokens_in: 0, tokens_out: 0 }
   const a = await ask(PHOTO_CLASS_ONLY_PROMPT(String(title ?? '').slice(0, 300), src), { onUsage: (u) => { stat.tokens_in += u.input_tokens || 0; stat.tokens_out += u.output_tokens || 0 } })
   if (!a || typeof a !== 'object') throw new Error('bad_answer')
-  return { photo_class: checkPhotoClass(a, src), ...stat }
+  // raw = AI가 답한 값 그대로(검증 전) — 다시 판정 점검(occupation-fill recheckPhotoClasses)이 'AI가 모른다고 답함'과 '시스템 검증에서 걸러짐'을 가르는 데만 쓴다.
+  const raw = { env: typeof a.env === 'string' ? a.env : null, product: typeof a.product === 'string' ? a.product : null, class_evidence: typeof a.class_evidence === 'string' ? a.class_evidence : null }
+  return { photo_class: checkPhotoClass(a, src), raw, ...stat }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

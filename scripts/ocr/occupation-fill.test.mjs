@@ -1,7 +1,7 @@
 // 직업분류 채우기 시험 — AI가 정한 것만 저장하고, 키워드·기존 코드는 건드리지 않는다. 실제 DB·AI 없이 가짜 연결·가짜 AI로.
 import assert from 'node:assert/strict'
 import { fillOne, fillOccupations, pendingRows } from './occupation-fill.mjs'
-import { alignSiblingCodes, fillPhotoClasses } from './occupation-fill.mjs'
+import { alignSiblingCodes, fillPhotoClasses, recheckPhotoClasses } from './occupation-fill.mjs'
 
 const calls = []
 const client = (rows = []) => ({ async query(sql, args) {
@@ -173,4 +173,39 @@ console.log('occupation-fill: 8 tests passed')
   await fillOne(c([]), job, async () => ({ code: '52', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1, photo_class: pc }))
   assert.ok(writes.some((w) => w.photo_class && w.only_if_no_photo_class === true), '코드 채울 때 사진 분류도 함께')
   console.log('occupation-fill: 사진 분류 채우기 시험 통과')
+}
+
+// 사진 분류 다시 판정 점검(대표 2026-12-15): 쓰기 없음. AI 답 그대로와 시스템 검증을 나눠(분류 실패 사유) 적고, 새 분류로 기존 사진과 다시 매칭해
+// 맞는 사진 / 실제 사진 부족 / 분류 실패를 가른다.
+{
+  const writes = []
+  const jobs = [
+    { id: 41, title: 'Tuyển phục vụ', text: 'Nhà hàng cần nhân viên phục vụ bàn', photo_class: { v: 1, env: null, product: null } },
+    { id: 42, title: 'HONOR tuyển nhân viên bán điện thoại', text: 'Tư vấn bán hàng tại cửa hàng', photo_class: { v: 1, env: null, product: null } },
+    { id: 43, title: 'Tuyển bán hàng', text: 'Bán rượu tại cửa hàng', photo_class: { v: 1, env: null, product: null } },
+    { id: 44, title: 'Tuyển bếp', text: 'Bếp tại khách sạn', photo_class: null },
+  ]
+  const audit = jobs.map((j) => ({ id: j.id, title: j.title, company: 'C', category: j.id === 44 ? 'am_thuc_do_uong' : 'quan_ly_ban_hang', subcategory: null, occupation_code: j.id === 41 ? '5131' : j.id === 44 ? '5120' : '5223', images: [], image_url: null, company_domain: null, representative_image_id: null, photo_class: j.photo_class }))
+  const c = { async query(sql, args) {
+    if (/job_judgment_write|ingest_job|research_artifacts/.test(sql)) { writes.push(sql); return { rows: [] } }
+    if (/job_brands|job_brand_aliases/.test(sql)) return { rows: [] }
+    if (/occupation_code is not null/.test(sql)) return { rows: jobs }
+    if (/where not admin_hidden and active/.test(sql)) return { rows: audit }
+    throw new Error('unexpected ' + sql.slice(0, 40))
+  } }
+  const answers = {
+    41: { photo_class: { v: 1, env: 'nha_hang', product: null, evidence: 'Nhà hàng' }, raw: { env: 'nha_hang', product: null, class_evidence: 'Nhà hàng' } },
+    42: { photo_class: { v: 1, env: null, product: null, evidence: null }, raw: { env: 'ban_hang_dien_thoai', product: null, class_evidence: 'bán điện thoại' } },
+    43: { photo_class: { v: 1, env: null, product: null, evidence: null }, raw: { env: null, product: null, class_evidence: null } },
+    44: { photo_class: { v: 1, env: 'khach_san', product: null, evidence: 'khách sạn' }, raw: { env: 'khach_san', product: null, class_evidence: 'khách sạn' } },
+  }
+  const log = []
+  const sum = await recheckPhotoClasses(c, { read: async ({ text }) => answers[jobs.find((j) => j.text === text).id], log: (l) => log.push(l) })
+  assert.equal(writes.length, 0, '다시 판정 점검은 쓰지 않는다')
+  assert.deepEqual([sum.checked, sum.classified, sum.failed], [4, 2, 2])
+  assert.deepEqual(sum.classFail, [{ id: 42, status: 'evidence_title_only' }, { id: 43, status: 'ai_null' }], '분류 실패 사유: 근거가 제목에만 / AI가 근거 없다고 답함')
+  assert.deepEqual(sum.matched.map((m) => [m.id, m.to.length > 0]), [[41, true]], '분류되면 기존 사진과 다시 매칭')
+  assert.deepEqual(sum.shortage, [{ id: 44, env: 'khach_san', product: null }], '분류는 됐는데 맞는 사진이 없으면 실제 사진 부족')
+  assert.ok(log.some((l) => l.includes('#42') && l.includes('AI 답 ban_hang_dien_thoai')), 'AI 답 그대로를 로그에 남긴다')
+  console.log('occupation-fill: 사진 분류 다시 판정 점검 시험 통과')
 }
