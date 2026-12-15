@@ -14,7 +14,7 @@ import { coreHoldReason, receiveJob, retryHeld, StoreError } from './intake-stor
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
-import { readOccupationByAi } from '../../scripts/ocr/read-occupation-ai.mjs'
+import { readOccupationByAi, readPhotoClassByAi } from '../../scripts/ocr/read-occupation-ai.mjs'
 import { readWorkDaysByAi } from '../../scripts/ocr/read-workdays-ai.mjs'
 import { readImageAI } from '../../scripts/ocr/ai-reader.mjs'
 import { apiReserve, googlePlacesRequest, goongRequest, precheckLocation, readLocationOnly, vietmapRequest } from './auto-location-runtime.mjs'
@@ -99,11 +99,23 @@ export async function storeFacebookImages(db, job, { download = downloadImage, b
 // 보완 비교 칸(intake-store.ts TRACKED = crawler/job_quality.UPDATE_TRACKED_FIELDS)은 모두 읽어야 한다(안 읽은 칸을 빈 칸으로 보지 않게). 원문(source_text)은 상세요강 보완 판정에.
 // created_at은 보류함 복구 등록이 입구가 돌려준 번호가 새 공고인지 볼 때(intake-store.ts existingIntakeRow).
 const MATCH_COLUMNS = 'id,title,company,location,source_url'
-export const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,preference,education,work_period,num_hires,hours,work_days,recruitment_regions,source_text,active,origin,admin_hidden,occupation_code,created_at`
+export const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,preference,education,work_period,num_hires,hours,work_days,recruitment_regions,source_text,active,origin,admin_hidden,occupation_code,photo_class,created_at`
 const PAGE_ROWS = 1000   // 한 번에 받는 줄 수 상한(PostgREST 기본) — 이보다 많으면 나눠 읽는다
 const fail = (error, what) => { if (error) throw Object.assign(new Error(`${what}: ${error.message ?? ''}`.slice(0, 500)), { code: error.code, details: error.details }) }
 
+import { storedPhotoClass } from '../../src/lib/photoClass.mjs'
+import { brandFor } from '../../src/lib/brandLogo.ts'
+import { assembleBrands } from '../../src/lib/brandRows.ts'
+
 export function intakeDb(db) {
+  let brands
+  async function loadBrands() {
+    const [b, a] = await Promise.all([
+      db.from('job_brands').select('id,name,category,industry,domain,logo_url,initial,color,featured').eq('active', true),
+      db.from('job_brand_aliases').select('brand_id,alias,is_primary').eq('active', true),
+    ])
+    return assembleBrands(b.data ?? [], a.data ?? [])
+  }
   const artifacts = () => db.from('research_artifacts')
   return {
     async artifactGet(kind, name) {
@@ -133,10 +145,29 @@ export function intakeDb(db) {
       return (data ?? []).length > 0
     },
     async ingest(payload) {
-      const { data, error } = await db.rpc('ingest_job', { p: payload })
-      fail(error, 'ingest_job')
-      const id = Number(data)
+      if (payload.photo_class) {
+        const directory = await (brands ??= loadBrands().catch(() => []))
+        const brand = brandFor({ company: payload.company ?? '', title: payload.title ?? '' }, directory)
+        payload = { ...payload, photo_class: storedPhotoClass(payload.photo_class, brand?.id) }
+        if (!payload.photo_class) delete payload.photo_class
+      }
+      // 기존 공고는 조회 뒤 다른 작업자가 먼저 채울 수 있으므로 원자적인 빈칸 쓰기만 사용한다.
+      const fill = payload.refresh && payload.job_id && payload.photo_class
+      if (fill) {
+        delete payload.photo_class
+        payload.update_fields = payload.update_fields.filter(k => k !== 'photo_class')
+      }
+      let id = Number(payload.job_id)
+      if (!fill || payload.update_fields.length) {
+        const { data, error } = await db.rpc('ingest_job', { p: payload })
+        fail(error, 'ingest_job')
+        id = Number(data)
+      }
       if (!Number.isSafeInteger(id) || id <= 0) throw new Error('ingest_job이 공고 번호를 돌려주지 않음')
+      if (fill) {
+        const { error } = await db.rpc('job_judgment_write', { p_job: id, p: { photo_class: fill, only_if_no_photo_class: true } })
+        fail(error, 'job_judgment_write')
+      }
       return id
     },
     async hide(id) {
@@ -202,12 +233,13 @@ async function readWithTrace(reader, input, ask = (prompt, options) => askJSON(p
  *  baseUrl = 우리 저장소 주소: 사진 값이 우리 저장소 경로면 받을 주소로 바꾸고(posterUrls), 그 주소의 403·404는 '없어짐'으로 보지 않는다.
  *  없어진 사진(IMAGE_GONE)은 엔진에 빈 글자로 준다 — 읽을 글자가 없는 사진이라 다음 사진으로 넘어간다(못 읽음 보류가 아님). */
 export function intakeDeps({ precheck, readAddress, readers = {}, readPoster = readPosterText, ask, baseUrl = '' }) {
-  const r = { readCompanyByAi, readWorkplaceByAi, readAddressesByAi, readOccupationByAi, readWorkDaysByAi, ...readers }
+  const r = { readCompanyByAi, readWorkplaceByAi, readAddressesByAi, readOccupationByAi, readPhotoClassByAi, readWorkDaysByAi, ...readers }
   return {
     readCompany: (text) => unavailableAsNull(() => readWithTrace(r.readCompanyByAi, { text }, ask)),
     readWorkplace: (text, company) => unavailableAsNull(() => readWithTrace(r.readWorkplaceByAi, { text, company }, ask)),
     readAddresses: (text, site) => unavailableAsNull(() => readWithTrace(r.readAddressesByAi, { text, site }, ask)),
     readOccupation: (title, text) => unavailableAsNull(() => readWithTrace(r.readOccupationByAi, { title, text }, ask)),
+    readPhotoClass: (title, text) => unavailableAsNull(() => readWithTrace(r.readPhotoClassByAi, { title, text }, ask)),
     readWorkDays: (text) => unavailableAsNull(() => readWithTrace(r.readWorkDaysByAi, { text }, ask)),
     readPoster: async (value) => {
       const text = await readPoster(posterUrls([value], baseUrl)[0], { own: baseUrl })

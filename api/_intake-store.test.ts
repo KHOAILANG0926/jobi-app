@@ -457,6 +457,14 @@ function fakeDb(rows: ExistingRow[] = []) {
   const longer = 'Tuyển công nhân nam nữ, làm ca ngày, có cơm trưa'
   // 보완할 게 없으면 existing(새로 등록·보류 안 함)
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh')], base); eq([x.r.status, x.updated], ['existing', []], '보완할 것 없음') }
+  // 사진 분류(대표 2026-12-14): 코드는 있는데 분류가 비어 있는 기존 공고는 다시 수집될 때 한 번 채운다(이미 분류된 줄은 그대로)
+  { const pc = { env: 'nha_may', product: null, evidence: 'công nhân', v: 1 }
+    const e = engine({ readPhotoClass: async () => ({ photo_class: pc }) })
+    const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh')], base, e)
+    eq([x.r.status, x.updated], ['refreshed', [[1, ['photo_class']]]], '사진 분류 비어 있으면 채움')
+    eq(x.calls[0]!.photo_class, pc, '읽은 분류 그대로')
+    const y = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { photo_class: pc })], base, e)
+    eq([y.r.status, y.updated], ['existing', []], '이미 분류된 줄은 그대로') }
   // 새 공고만(수동 1건 저장, 대표 2026-12-14): 같은 공고가 있으면 보완할 것이 있어도 기존 공고를 바꾸지 않고 existing으로 끝낸다(새 지점 점검·등록도 없음)
   { const db = fakeDb([row(1, 'KCN Quế Võ, Bắc Ninh', { salary: '10 triệu' })]); const calls: Job[] = []
     db.ingest = async (p) => { calls.push(p); return 900 }

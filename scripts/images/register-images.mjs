@@ -3,7 +3,7 @@
 // 폴더에 manifest.csv가 없으면 "느슨한 폴더" 방식(Lee 2026-11-27): 파일 이름이 <직무>_<환경>[_번호].<확장자>(예: cooking_pho_3.png)이면 목록 없이 전부 자동 처리한다 —
 //   이름 해석(role-map.json) → 용량·형식 최적화(webp, 300KB 이하, ImageMagick) → 같은 그림 중복 검사 → 번호 부여(<직무>_<환경>_NNN) → 파일 저장 → 목록 등록.
 //   공고 배정은 기존 30분 파이프라인(scripts/ocr/assign-image.mjs)이 새 공고에 자동으로 한다(이미 배정된 사진은 그대로). 이름을 못 읽은 파일은 role-map.json에 한 줄 더하면 된다(코드 수정 없음). --ai = AI 생성 그림 표시.
-// 폴더 구성: manifest.csv(id,role,environment,group,filename,proposed_repo_path,ai_generated,bytes,sha256) + proposed_repo_path 의 이미지.
+// 폴더 구성: manifest.csv(id,role,environment,group,filename,proposed_repo_path,ai_generated,bytes,sha256,brand_id 선택) + proposed_repo_path 의 이미지.
 // 직무·환경 이름은 role-map.json으로 공식 직업코드·근무환경 키로 옮기고, 매핑이 없는 항목은 등록하지 않고 보고만 한다.
 // 규칙: sha256 검증 → 같은 id·같은 sha256(목록·public/images 전체)은 건너뜀(중복 등록 안 함) → 파일 복사 → 목록에 한 줄 추가. 새 서비스·유료 API 없음.
 import { createHash } from 'node:crypto'
@@ -127,11 +127,15 @@ export function register(srcDir, { dryRun = false, ai = false, root = ROOT } = {
     // 환경 일반 사진(codes가 빈 목록): 업종은 직무 코드가 아니라 근무환경으로 정한다(manifest.json environment_groups)
     const group = codes && (codes.length ? codes.map((c) => categoryOf(c)).find(Boolean) : manifest.environment_groups?.[env])
     if (!codes || env === undefined || !group) { skipped.push(`${r.id} (role-map.json에 ${!codes ? 'role ' + r.role : env === undefined ? 'environment ' + r.environment : '업종'} 매핑 없음)`); continue }
+    const workplace = r.workplace_ref?.trim()
+    if (workplace && (String(r.ai_generated).toLowerCase() !== 'false' || !/^[a-zA-Z0-9_./-]+$/.test(workplace) || workplace.includes('..'))) throw new Error(`${r.id}: workplace_ref 오류`)
+    const brandId = r.brand_id?.trim()
+    if (brandId && (!/^[1-9]\d*$/.test(brandId) || !Number.isSafeInteger(Number(brandId)))) throw new Error(`${r.id}: brand_id 오류`)
     const dest = join(root, r.proposed_repo_path)
     if (existsSync(dest) && sha256(readFileSync(dest)) !== hash) throw new Error(`${r.id}: 다른 그림이 같은 경로에 있음 ${r.proposed_repo_path}`)
     if (!dryRun && !existsSync(dest)) { mkdirSync(dirname(dest), { recursive: true }); r.preloaded ? writeFileSync(dest, r.preloaded) : copyFileSync(src, dest) }
     manifest.images.push({
-      id: r.id, file, group, roles: codes, env, kind: String(r.ai_generated).toLowerCase() === 'true' ? 'ai' : 'stock',
+      id: r.id, file, group, roles: codes, env, ...(workplace ? { workplace_ref: workplace } : {}), ...(brandId ? { brand_id: Number(brandId) } : {}), kind: String(r.ai_generated).toLowerCase() === 'true' ? 'ai' : 'stock',
       ...(String(r.ai_generated).toLowerCase() === 'true' ? { origin: `AI 생성 그림 — 전달 이미지 묶음(${r.group}, 직무 ${r.role}·환경 ${r.environment})` } : {}),
       // 새 대조 칸(대표 2026-12-14): 장면 설명은 이름 규칙에서(확인 기록 via에 '장면 미확인'을 남김 — 눈으로 확인하면 scene·roles를 고쳐 쓴다). 환경 일반 사진(general)은 직무를 말하지 않는 장면으로 만든 것이라 fits 'any'.
       scene: `${r.role} / ${r.environment} (이름 규칙)`, review: { by: 'register', at: new Date().toISOString().slice(0, 10), via: '등록 스크립트 이름 규칙(장면 미확인)' },

@@ -1,7 +1,7 @@
 // 직업분류 채우기 시험 — AI가 정한 것만 저장하고, 키워드·기존 코드는 건드리지 않는다. 실제 DB·AI 없이 가짜 연결·가짜 AI로.
 import assert from 'node:assert/strict'
 import { fillOne, fillOccupations, pendingRows } from './occupation-fill.mjs'
-import { alignSiblingCodes } from './occupation-fill.mjs'
+import { alignSiblingCodes, fillPhotoClasses } from './occupation-fill.mjs'
 
 const calls = []
 const client = (rows = []) => ({ async query(sql, args) {
@@ -140,3 +140,37 @@ seq.length = 0
 assert.equal(await fillOne(txClient(false), job, async () => { throw new Error('ai down') }), 'error')
 assert.deepEqual(seq, [], 'AI를 못 부르면 쓰기·트랜잭션 없음')
 console.log('occupation-fill: 8 tests passed')
+
+// ⑦ 사진 분류 채우기(대표 2026-12-14 "기존 공고도 같은 체계"): 코드는 있고 photo_class가 비어 있는 줄만, 같은 글은 한 번만 읽고, 못 부르면 비워 둔다. 이미 분류된 줄은 덮어쓰지 않는다.
+{
+  const writes = []
+  const pc = { env: 'nha_hang', product: null, evidence: 'Bán hàng', v: 1 }
+  const c = (rows) => ({ async query(sql, args) {
+    if (/from public\.local_jobs/.test(sql)) { assert.match(sql, /photo_class is null and occupation_code is not null/); return { rows } }
+    if (/ingest_job/.test(sql)) return { rows: [{ job_id: JSON.parse(args[0]).job_id }] }
+    if (/job_judgment_write/.test(sql)) { writes.push(JSON.parse(args[1])); return { rows: [{ n: 1 }] } }
+    return { rows: [] }
+  } })
+  const rows = [{ id: 21, title: 'T', text: 'Bán hàng tại quán', grp: 'g1' }, { id: 22, title: 'T', text: 'Bán hàng tại quán', grp: 'g1' }, { id: 23, title: 'T', text: ' ', grp: 'g2' }]
+  let asked = 0
+  const res = await fillPhotoClasses(c(rows), 'true', async () => { asked++; return { photo_class: pc, calls: 1 } })
+  assert.deepEqual([res, asked, writes.length], [{ set: 2, shared: 1, error: 0, skipped: 1 }, 1, 2], '같은 글은 한 번만 읽고 결과 공유, 원문 없는 줄은 건너뜀')
+  assert.ok(writes.every((w) => w.only_if_no_photo_class === true && w.photo_class.env === 'nha_hang'), '이미 분류된 줄은 덮어쓰지 않는 조건으로 쓴다')
+  assert.ok(writes.every(w => !('evidence' in w.photo_class)), '공개 칸에 원문 근거 없음')
+  writes.length = 0
+  const prior = await fillPhotoClasses(c([{ id: 25, title: 'T', text: 'Bán hàng tại quán', previous: { v: 1, env: 'nha_hang', product: null } }]), 'true', async () => { throw new Error('unexpected read') })
+  assert.deepEqual([prior.shared, prior.set, prior.error], [1, 1, 0], '기존 같은 원문 분류 재사용')
+  // 공유 결과의 근거가 이 공고 원문에 없으면 이 공고는 미확인으로
+  writes.length = 0
+  await fillPhotoClasses(c([{ id: 31, title: 'T', text: 'Bán hàng tại quán', grp: 'g3' }, { id: 32, title: 'T', text: 'Công việc khác hẳn', grp: 'g3' }]), 'true', async () => ({ photo_class: pc, calls: 1 }))
+  assert.deepEqual(writes.map((w) => w.photo_class.env), ['nha_hang', null], '근거 구절이 없는 공고는 미확인')
+  // AI 오류는 칸을 비워 두고 다음 실행에(분류 불가로 기록하지 않음)
+  writes.length = 0
+  const bad = await fillPhotoClasses(c([rows[0]]), 'true', async () => { throw new Error('ai_http_529') })
+  assert.deepEqual([bad.error, writes.length], [1, 0])
+  // fillOne: 같은 호출이 읽은 분류를 코드와 함께 저장(덮어쓰기 금지 조건)
+  writes.length = 0
+  await fillOne(c([]), job, async () => ({ code: '52', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1, photo_class: pc }))
+  assert.ok(writes.some((w) => w.photo_class && w.only_if_no_photo_class === true), '코드 채울 때 사진 분류도 함께')
+  console.log('occupation-fill: 사진 분류 채우기 시험 통과')
+}

@@ -76,4 +76,30 @@ const groups = codes.filter((c) => c.level === 2)
 const groupPrompt = GROUP_PROMPT('t', 'x')
 assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.code} | ${g.name_vi}`)), '묶음 질문에 공식 2단계 묶음 전부')
 
+// 사진 분류(대표 2026-12-14): 같은 둘째 호출이 근무환경·생산 제품도 답한다(추가 호출 없음). 목록에 없는 값·원문에 없는 근거는 '미확인'(null)으로 — 오류가 아님.
+{
+  const { PHOTO_ENVS, PHOTO_PRODUCTS, checkPhotoClass } = await import('../../src/lib/photoClass.mjs')
+  assert.ok(PHOTO_ENVS.includes('nha_hang_nuong') && PHOTO_PRODUCTS.includes('baobi-in'), '값 목록은 사진 목록(manifest)에서')
+  assert.ok(CODE_PROMPT('t', 'x', grp).includes('nha_may_nhua') && CODE_PROMPT('t', 'x', grp).includes('"class_evidence"'), '둘째 질문에 환경·제품·근거 항목')
+  s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn', env: 'nha_hang', product: null, class_evidence: 'khu bếp' })
+  got = await readOccupationByAi({ title, text }, s.ask)
+  assert.deepEqual([got.calls, got.photo_class], [2, { env: 'nha_hang', product: null, evidence: 'khu bếp', v: 1 }])
+  // 목록에 없는 환경·원문에 없는 근거 → 미확인(둘 다 null)
+  assert.deepEqual(checkPhotoClass({ env: 'xyz', product: null, class_evidence: 'khu bếp' }, text), { env: null, product: null, evidence: null, v: 1 })
+  assert.deepEqual(checkPhotoClass({ env: 'nha_hang', product: null, class_evidence: 'không có trong bài' }, text), { env: null, product: null, evidence: null, v: 1 })
+  assert.deepEqual(checkPhotoClass({ env: null, product: null, class_evidence: null }, text), { env: null, product: null, evidence: null, v: 1 })
+  // 직업코드가 분류 불가여도 사진 분류는 같은 호출에서 이미 읽었으면 돌려준다
+  s = seq({ group: grp }, { code: null, evidence: null, env: 'nha_hang', product: null, class_evidence: 'khu bếp' })
+  got = await readOccupationByAi({ title, text }, s.ask)
+  assert.deepEqual([got.code, got.photo_class.env], ['', 'nha_hang'])
+  // 단독 호출: 1번, 같은 검증. 오류는 던진다(분류하지 않음)
+  const { readPhotoClassByAi, PHOTO_CLASS_ONLY_PROMPT } = await import('./read-occupation-ai.mjs')
+  s = seq({ env: 'nha_hang', product: null, class_evidence: 'khu bếp' })
+  const only = await readPhotoClassByAi({ title, text }, s.ask)
+  assert.deepEqual([only.calls, only.photo_class.env, s.log.length], [1, 'nha_hang', 1])
+  assert.ok(PHOTO_CLASS_ONLY_PROMPT('t', 'x').includes('nha_may_nhua'))
+  await assert.rejects(readPhotoClassByAi({ title, text }, async () => { throw new Error('AI HTTP 429') }), /429/)
+  await assert.rejects(readPhotoClassByAi({ title, text }, async () => null), /bad_answer/)
+}
+
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')

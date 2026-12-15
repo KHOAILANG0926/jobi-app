@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
+import { PHOTO_CLASS_PROMPT, checkPhotoClass } from '../../src/lib/photoClass.mjs'
 
 // 목록은 파일 읽기가 아니라 가져오기로 둔다 — 서버 묶음(dist/api-lib, 받는 곳 #1503)에도 같은 목록이 함께 들어가게.
 import CODES from '../../data/occupations/34-2020/occupation_codes.json' with { type: 'json' }
@@ -42,7 +43,17 @@ Rules:
 - "evidence" must be a short phrase (job title or duty) copied exactly, character for character, from the post text. Do not translate or correct it.
 - "title" is the job title of this post: the role being hired as the post names it (a role, not a heading, a place or an address), copied exactly, character for character, from the post text. Use null if the post never names the role.
 - Answer {"code": null, "evidence": null, "title": null} if no code in the list fits the work written in the post.
-Answer only JSON: {"code": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post>"}
+${PHOTO_CLASS_PROMPT}
+Answer only JSON: {"code": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post>", "env": "<env or null>", "product": "<product or null>", "class_evidence": "<exact phrase or null>"}
+
+Post:
+"""
+${POST(title, text)}
+"""`
+
+export const PHOTO_CLASS_ONLY_PROMPT = (title, text) => `Read the Vietnamese job post below.
+${PHOTO_CLASS_PROMPT}
+Answer only JSON: {"env": "<env or null>", "product": "<product or null>", "class_evidence": "<exact phrase or null>"}
 
 Post:
 """
@@ -60,7 +71,8 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
     stat.calls++
     return ask(prompt, { onUsage: (u) => { stat.tokens_in += u.input_tokens || 0; stat.tokens_out += u.output_tokens || 0 } })
   }
-  const none = (reason) => ({ code: '', evidence: '', reason, ...stat })
+  let photo_class
+  const none = (reason) => ({ code: '', evidence: '', reason, ...(photo_class ? { photo_class } : {}), ...stat })
   const ga = await call(GROUP_PROMPT(head, src))
   const g = ga?.group
   if (g === null || g === undefined) return none('ai_none')
@@ -71,11 +83,12 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
   const inSource = (phrase) => !!phrase && fold(src).includes(fold(phrase))
   const a = await call(CODE_PROMPT(head, src, g))
   const code = a?.code, evidence = a?.evidence
+  photo_class = checkPhotoClass(a, src)                                        // 같은 호출에서 근무환경·생산 제품도 받는다(추가 호출 없음) — 근거가 원문에 없으면 미확인
   if (code === null || code === undefined) {
     // 세부 코드를 못 골랐어도 AI가 고른 큰 묶음(2단계 공식 코드)과 그 근거가 원문에 있으면 그 단계까지 쓴다(2026-12-14 수집 3단계 —
     //  '원문 근거로 확인 가능한 단계까지의 공식 코드', Lee 2026-10-17·10-18). 근거가 없으면 예전처럼 분류 불가.
     const gev = typeof ga?.evidence === 'string' ? ga.evidence.trim() : ''
-    return inSource(gev) ? { code: g, evidence: cut(gev), title: '', reason: 'ok_group', ...stat } : none('ai_none')
+    return inSource(gev) ? { code: g, evidence: cut(gev), title: '', reason: 'ok_group', photo_class, ...stat } : none('ai_none')
   }
   if (typeof code !== 'string' || (evidence !== null && evidence !== undefined && typeof evidence !== 'string')) throw new Error('bad_answer')
   if (!BY_CODE.has(code)) return none('ai_invalid_code')                       // ① 공식 목록(occupation_master)에 있는 코드
@@ -84,7 +97,16 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
   // 제목(2026-12-14 수집 2단계): 같은 읽기가 모집 직무 이름을 원문 글자 그대로 답하면 함께 돌려준다(추가 호출 없음). 원문에 없거나 이상한 답은 버린다 — 제목은 선택 항목.
   const t = typeof a?.title === 'string' ? a.title.trim() : ''
   const named = t.length >= 4 && t.length <= 120 && fold(src).includes(fold(t)) ? cut(t) : ''
-  return { code, evidence: cut(ev), title: named, reason: 'ok', ...stat } // 근거·제목은 원문 글자 그대로 잘라 낸다
+  return { code, evidence: cut(ev), title: named, reason: 'ok', photo_class, ...stat } // 근거·제목은 원문 글자 그대로 잘라 낸다
+}
+
+/** 사진 분류만 AI 한 번(직업코드는 이미 있는 공고 — 기존 공고 채우기·코드가 먼저 들어온 등록 경로). 오류는 던진다(분류하지 않음). */
+export async function readPhotoClassByAi({ title, text }, ask = (p, o) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true, ...o })) {
+  const src = String(text ?? '').slice(0, 20000)
+  const stat = { calls: 1, tokens_in: 0, tokens_out: 0 }
+  const a = await ask(PHOTO_CLASS_ONLY_PROMPT(String(title ?? '').slice(0, 300), src), { onUsage: (u) => { stat.tokens_in += u.input_tokens || 0; stat.tokens_out += u.output_tokens || 0 } })
+  if (!a || typeof a !== 'object') throw new Error('bad_answer')
+  return { photo_class: checkPhotoClass(a, src), ...stat }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

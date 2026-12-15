@@ -23,7 +23,7 @@ export function receiveKeyName(token, raw = process.env.INTAKE_RECEIVE_KEYS) {
 
 // 수집기가 보낼 수 없는 칸: 기존 공고 지정 수정(job_id·refresh·update_fields)·경로 이름(channel)은 받는 곳이 정한다.
 // 밑줄 칸은 처리 안쪽 표시라 받지 않는다 — 회사 이름을 원문에서 읽으라는 표시(_company_from_text)만 수집기가 정한다.
-const CONTROL_KEYS = new Set(['job_id', 'refresh', 'update_fields', 'channel'])
+const CONTROL_KEYS = new Set(['job_id', 'refresh', 'update_fields', 'channel', 'photo_class'])
 export function cleanJob(job) {
   if (!job || typeof job !== 'object' || Array.isArray(job)) return null
   const out = Object.fromEntries(Object.entries(job).filter(([k]) => !CONTROL_KEYS.has(k) && (!k.startsWith('_') || k === '_company_from_text')))

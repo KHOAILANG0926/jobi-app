@@ -456,3 +456,27 @@ console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시
   same(saved.readings.addresses.processed.addresses, [a,b], '비공개 이력에서 가공값 확인')
   assert(!JSON.stringify([calls.rpc, result]).includes('not-in-source'), '미검증 응답은 등록·공개 응답에 없음')
 }
+
+// AI 근거는 원문 검증에서만 쓰고 공개 저장 payload에는 분류 필드만 허용한다.
+{
+  const rows: Array<Record<string, unknown>> = []
+  const store = intakeDb({
+    from: (table: string) => ({ select: () => ({ eq: () => ({ data: table === 'job_brands'
+      ? [{ id: 7, name: 'Demo', category: 'retail', domain: 'example.org' }] : [{ brand_id: 7, alias: 'Demo Store' }] }) }) }),
+    rpc: (_: string, { p }: { p: Record<string, unknown> }) => { rows.push(p); return { data: 101 } },
+  })
+  await store.ingest({ company: 'Demo Store', photo_class: { v: 1, env: 'cafe', product: null, evidence: 'private', raw: 'private' } })
+  same(rows[0].photo_class, { v: 1, env: 'cafe', product: null, brand_id: 7 }, '원문은 공개되지 않고 브랜드는 재사용')
+}
+{
+  const calls: string[] = []
+  const store = intakeDb({ rpc: (name: string, args: { p: Record<string, unknown> }) => {
+    calls.push(name)
+    if (name === 'job_judgment_write') assert(args.p.only_if_no_photo_class, 'existing class is protected')
+    return { data: 101 }
+  } })
+  const payload = { job_id: 101, refresh: true, photo_class: { v: 1, env: 'cafe', product: null } }
+  await store.ingest({ ...payload, update_fields: ['photo_class'] })
+  await store.ingest({ ...payload, update_fields: ['salary','photo_class'] })
+  same(calls, ['job_judgment_write', 'ingest_job', 'job_judgment_write'], '기존 공고는 사진만 빈칸 조건으로 쓰고 다른 보완은 그대로')
+}

@@ -1,5 +1,5 @@
-import { matchImage, selectImage, auditAssigned, codeStartsWith, combineEnvironment, type ImageEntry, type PhotoProfile } from './imageMatch.ts'
-import { jobPhotoProfile, photoManifestData, googleEnvFromTypes, managedPhoto } from './cardPhoto.ts'
+import { matchImage, selectImage, auditAssigned, codeStartsWith, type ImageEntry, type PhotoProfile } from './imageMatch.ts'
+import { jobPhotoProfile, photoManifestData, managedPhoto } from './cardPhoto.ts'
 
 // 대표 이미지 새 대조(2026-12-14 재설계) — 거부 규칙·단계·Google 근거·12월 8일 규정 보호·실제 목록 자기 선택.
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
@@ -25,10 +25,25 @@ eq(reason(prof({ env: null, envConfidence: 'conflict' }), serving), 'env-mismatc
 eq(reason(prof({ env: null, envConfidence: 'unknown' }), serving), 'env-mismatch', 'unknown environment → no environment photo')
 eq(reason(prof({ env: 'nha_may_dien_tu', roleCode: '9321', industry: 'san_xuat_xay_dung' }), img({ id: 'e', group: 'san_xuat_xay_dung', roles: ['9321'], env: 'nha_may', envs: ['nha_may', 'nha_may_dien_tu'] })), 'B', 'explicit substitute environment (data, not code)')
 eq(reason(prof({ env: 'nha_may', roleCode: '9321', industry: 'san_xuat_xay_dung' }), img({ id: 'e2', group: 'san_xuat_xay_dung', roles: ['9321'], env: 'nha_may_dien_tu' })), 'env-mismatch', 'no substitute unless the photo says so')
-// 직무 사진 + 환경 미특정: 환경이 확정되지 않았을 때만
+// 직무 사진 + 환경 미특정: 같은 직무 대체 사진(C) — 환경이 확정된 공고에도 정확한 사진이 없으면 쓰고, 정확한 사진 부족은 따로 기록(대표 2026-12-15 서브 생략 취소)
 const salon = img({ id: 'salon', group: 'dich_vu', roles: ['514'], env: null })
 eq(reason(prof({ roleCode: '5141', industry: 'dich_vu', env: null, envConfidence: 'unknown' }), salon), 'C', 'job photo without environment, environment unknown')
-eq(reason(prof({ roleCode: '5141', industry: 'dich_vu', env: 'khach_san' }), salon), 'env-mismatch', 'job photo without environment, other confirmed environment')
+eq(reason(prof({ roleCode: '5141', industry: 'dich_vu', env: 'khach_san' }), salon), 'C', 'same-role photo without environment is a fallback for a confirmed environment')
+{
+  const { isExactImage } = await import('./imageMatch.ts')
+  const p = prof({ roleCode: '5141', industry: 'dich_vu', env: 'khach_san' })
+  eq(isExactImage(p, salon, 'C'), false, 'fallback on a confirmed environment is not exact (shortage recorded)')
+  eq(isExactImage(prof({ roleCode: '5141', industry: 'dich_vu', env: null, envConfidence: 'unknown' }), salon, 'C'), true, 'same-role photo is the best possible when environment is unknown')
+  const exact = img({ id: 'x', group: 'dich_vu', roles: ['514'], env: 'khach_san' })
+  eq(isExactImage(p, exact, 'A'), true, 'same role + same environment is exact')
+  // 순서: 같은 직무 정확(A) → 같은 직무 유사 환경(B) → 같은 직무 환경 미특정(C) → 같은 환경 일반(D) → 같은 업종(E) → 중립
+  const general = img({ id: 'g', group: 'dich_vu', roles: [], env: null, fits: 'any' })
+  const envGeneral = img({ id: 'eg', group: 'dich_vu', roles: [], env: 'khach_san', fits: 'any' })
+  eq(selectImage(p, [general, envGeneral, salon]).image?.id, 'salon', 'same role before environment-general and industry photos')
+  eq(selectImage(p, [general, envGeneral]).image?.id, 'eg', 'environment-general before industry-general')
+  eq(selectImage(p, [general]).image?.id, 'g', 'industry-general last before neutral')
+  eq(selectImage(p, [exact, salon]).image?.id, 'x', 'exact photo beats the fallback')
+}
 // 환경 일반: fits 필수·환경 일치
 const hall = img({ id: 'hall', env: 'nha_hang', fits: 'any' })
 eq(reason(prof({ roleCode: '4221' }), hall), 'D', 'environment-general photo for a misclassified job (A-2 kept, fits any)')
@@ -61,30 +76,22 @@ eq(auditAssigned(prof(), undefined), { fit: false, reason: 'image-missing' }, 'a
 eq(auditAssigned(prof(), img({ id: 'n', group: 'khac', neutral: true })).fit, true, 'neutral assignment is fine')
 
 // 환경 근거 합치기(Google 단독 불가)
-const ind = (e: string) => ({ nha_hang: 'am_thuc_do_uong', cafe: 'am_thuc_do_uong', ban_hang_dien_may: 'quan_ly_ban_hang' } as Record<string, string>)[e]
-eq(combineEnvironment('nha_hang', null, ind), { env: 'nha_hang', confidence: 'confirmed', evidence: ['text:nha_hang'] }, 'text evidence')
-eq(combineEnvironment(null, 'nha_hang', ind).confidence, 'unconfirmed', 'Google alone is not confirmation')
-eq(combineEnvironment('nha_hang', 'cafe', ind).confidence, 'confirmed', 'same industry: text wins')
-eq(combineEnvironment('nha_hang', 'ban_hang_dien_may', ind).confidence, 'conflict', 'other industry: conflict')
-eq(combineEnvironment(null, null, ind).confidence, 'unknown', 'no evidence')
-eq(googleEnvFromTypes('restaurant', []), 'nha_hang', 'google restaurant')
-eq(googleEnvFromTypes('barbecue_restaurant', []), 'nha_hang_nuong', 'google bbq')
-eq(googleEnvFromTypes(null, ['electronics_store', 'store']), 'ban_hang_dien_may', 'google types list')
-eq(googleEnvFromTypes('manufacturer', ['store']), null, 'primary type decides: a factory with a side store type is not a shop')
-
-// 공고 프로필 — 12월 8일 확정 규정 보호(#7513): 판매 가게 종류는 회사 이름·제목에서만, Google 종류는 환경을 만들지 못한다
-const vinamilk = { category: 'quan_ly_ban_hang', company: 'Công ty ABC', title: 'Quản lý cửa hàng', description: 'Ưu đãi nhân viên mua hàng tại cửa hàng điện máy / di động', primaryRoleCode: '5223' }
-eq(jobPhotoProfile(vinamilk).env, null, '12-08: body shop words are not the workplace')
-const gOnly = jobPhotoProfile(vinamilk, { primaryType: 'electronics_store', types: [] })
-eq([gOnly.env, gOnly.envConfidence], ['ban_hang_dien_may', 'unconfirmed'], '12-08: Google alone leaves the shop environment unconfirmed')
-eq(reason(gOnly, img({ id: 'em', group: 'quan_ly_ban_hang', roles: ['5223'], env: 'ban_hang_dien_may' })), 'env-unconfirmed', 'unconfirmed shop environment gets no shop-specific photo')
-const named = { ...vinamilk, company: 'Siêu thị điện máy ABC' }
-eq(jobPhotoProfile(named, { primaryType: 'electronics_store', types: [] }).envConfidence, 'confirmed', 'name says electronics shop + Google agrees')
-eq(jobPhotoProfile(named, { primaryType: 'restaurant', types: [] }).envConfidence, 'conflict', 'name says shop but Google says restaurant')
+for (const confidence of ['unknown','unconfirmed','conflict'] as const) {
+  eq(matchImage(prof({ envConfidence: confidence }), img({ id: 'unconfirmed', roles: ['5131'], env: 'nha_hang' })).ok, false, 'no environment inference from unconfirmed input')
+}
+// 공고 프로필 — 저장된 사진 분류만 옮긴다(#7513 Vinamilk: 원문 우대 문구의 가게 낱말·Google 종류는 환경을 만들지 못한다, 대표 2026-12-14)
+const cls = (env: string | null, product: string | null = null) => ({ env, product, evidence: env || product ? '근거' : null, v: 1 })
+const vinamilk = { category: 'quan_ly_ban_hang', company: 'Công ty ABC', title: 'Quản lý cửa hàng', description: 'Ưu đãi nhân viên mua hàng tại cửa hàng điện máy / di động', occupationCode: '5223' }
+eq(jobPhotoProfile(vinamilk).env, null, 'body shop words are not the workplace')
+eq(jobPhotoProfile(vinamilk).classified, false, 'no stored class → not classified (no new pick)')
+eq(jobPhotoProfile({ ...vinamilk, photoClass: cls(null) }).classified, true, 'stored unknown class is classified (unconfirmed environment)')
+const stored = jobPhotoProfile({ ...vinamilk, photoClass: cls('ban_hang_dien_may') })
+eq([stored.env, stored.envConfidence], ['ban_hang_dien_may', 'confirmed'], 'stored environment is confirmed')
+eq(reason(jobPhotoProfile({ ...vinamilk, photoClass: cls(null) }), img({ id: 'em', group: 'quan_ly_ban_hang', roles: ['5223'], env: 'ban_hang_dien_may' })), 'env-mismatch', 'unconfirmed environment gets no shop-specific photo')
 
 // 실제 목록 — 기존 결함 3개가 구조상 사라졌는지
 const all = (photoManifestData as unknown as { images: ImageEntry[] }).images
-const cafeKitchen = jobPhotoProfile({ category: 'am_thuc_do_uong', company: 'Highlands Coffee', title: 'Phụ bếp quán cà phê', primaryRoleCode: '9402' })
+const cafeKitchen = jobPhotoProfile({ category: 'am_thuc_do_uong', company: 'Highlands Coffee', title: 'Phụ bếp quán cà phê', occupationCode: '9402', photoClass: cls('cafe') })
 const sel1 = selectImage(cafeKitchen, all)
 eq(sel1.image, null, 'defect 2: cafe kitchen assistant never gets the barista photo → neutral')
 const shortCode = selectImage(prof({ roleCode: '5' }), all)
@@ -103,7 +110,7 @@ eq(all.filter((m) => m.neutral).map((m) => m.id), ['neutral-khac'], 'one neutral
 for (const code of ['5131', '5230', '9112', '9402', '540', '5223', '4406', '9621', '8344', '25', '22', '9321']) {
   for (const env of [null, 'nha_hang', 'cafe', 'nha_may', 'kho_hang', 'ban_hang_dien_thoai'] as const) {
     for (const g of ['am_thuc_do_uong', 'dich_vu', 'van_phong', 'quan_ly_ban_hang', 'san_xuat_xay_dung', 'lai_xe_giao_hang', 'cntt_ky_thuat']) {
-      const f = managedPhoto(g, code, 1, env)
+      const f = managedPhoto(g, code, 1, cls(env))
       const hit = all.find((m) => m.file === f && !m.neutral)
       if (hit && !matchImage(prof({ industry: g, roleCode: code, env, envConfidence: env ? 'confirmed' : 'unknown' }), hit).ok) throw new Error(`screen picked a non-matching photo: ${g}/${code}/${env} → ${hit.id}`)
     }

@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { readFileSync } from 'node:fs'
 
 // Regression checks for two production bugs found on viecganban.vn:
 // 1. Nested <a> tags in job cards (the whole card is a NavLink <a>, and an
@@ -10,7 +11,11 @@ import { chromium } from 'playwright'
 //    pages.
 const baseUrl = process.argv[2] || 'http://127.0.0.1:4173'
 const CARD_SELECTOR = '.home-featured .home-card-wrap, .home-jobs-grid .home-card-wrap'
-function inspectCards(selector) {
+// 대표 2026-12-14·12-15: 카드 로고 자리 우리 사진은 사진 목록(manifest.json)의 사진이거나 중립 그림뿐이다 — 낱말로 고른 목록 밖 그림이 다시 나오면 회귀.
+const MANAGED_FILES = [...JSON.parse(readFileSync(new URL('../data/industry-photos/manifest.json', import.meta.url), 'utf8')).images.map((m) => m.file), '/images/industry/khac.jpg']
+function inspectCards(arg) {
+  const selector = typeof arg === 'string' ? arg : arg.selector
+  const managed = typeof arg === 'string' ? null : arg.managed
   const links = [...document.querySelectorAll(selector)]
   const hrefs = links.map(el => el.getAttribute('href') || '')
   return {
@@ -27,6 +32,7 @@ function inspectCards(selector) {
     // AI 그림 표시(2026-11-28 대표): 'AI' 칸은 우리 업종 사진(jc__logo--photo) 바로 뒤에만 있어야 한다 — 기업이 올린 사진·로고 뒤에 붙으면 실제 사진을 AI로 표시한 것.
     strayAiBadges: [...document.querySelectorAll('.jc .ai-badge, .home-card-wrap .ai-badge')].filter((b) => !(b.previousElementSibling?.classList.contains('jc__logo--photo'))).length,
     // 카드 사진 크기 통일(대표 2026-12-06, 기준 = 하이랜드 커피 로고 70×70): PC 카드 칸(.jc .jc__logo-wrap)의 그림은 모두 같은 70×70이어야 한다 — 포스터만 크고 로고만 작게 보이면 회귀.
+    unmanagedPhotos: managed ? [...document.querySelectorAll('.jc__logo--photo')].map((img) => img.getAttribute('src') || '').filter((src) => src.startsWith('/images/') && !managed.includes(src)) : [],
     unevenCardPictures: [...document.querySelectorAll('.jc .jc__logo-wrap img')].map((img) => img.getBoundingClientRect()).filter((r) => r.width && (Math.round(r.width) !== 70 || Math.round(r.height) !== 70)).map((r) => Math.round(r.width) + 'x' + Math.round(r.height)),
     brokenLogos: [...document.querySelectorAll('.jc__logo')].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.getAttribute('src')),
   }
@@ -94,7 +100,7 @@ try {
   })
   await page.waitForTimeout(1500)
 
-  const result = await page.evaluate(inspectCards, CARD_SELECTOR)
+  const result = await page.evaluate(inspectCards, { selector: CARD_SELECTOR, managed: MANAGED_FILES })
 
   await page.close()
 
@@ -107,6 +113,7 @@ try {
   }
   if (result.unstyledPhotos?.length) failures.push(`Found card picture(s) without photo styling: ${result.unstyledPhotos.slice(0, 10).join(', ')}`)
   if (result.brokenLogos?.length) failures.push(`Found broken card picture(s): ${result.brokenLogos.slice(0, 10).join(', ')}`)
+  if (result.unmanagedPhotos?.length) failures.push(`Found card photo(s) outside the photo list: ${result.unmanagedPhotos.slice(0, 10).join(', ')}`)
   if (result.unevenCardPictures?.length) failures.push(`Found card picture(s) not 70x70: ${result.unevenCardPictures.slice(0, 10).join(', ')}`)
   if (result.totalCards === 0) {
     failures.push('No job cards rendered at all — page likely failed to load real data')

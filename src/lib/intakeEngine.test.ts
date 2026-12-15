@@ -248,4 +248,23 @@ for (const [over, reason] of [
   eq(paths, ['facebook/abc.jpg'], '저장소 경로는 읽고 http 주소는 읽지 않음')
 }
 
+// 사진 분류(대표 2026-12-14): 직업분류와 같은 AI 호출이 읽은 근무환경·생산 제품이 새 공고에 실리고, 코드가 먼저 있는 글은 단독 호출로 채운다 — 못 불러도 등록은 막지 않는다.
+{
+  const pc = { env: 'nha_may_nhua', product: null, evidence: 'ép nhựa', v: 1 }
+  const calls: Calls = []
+  const r = await new IntakeEngine(deps({ readOccupation: () => { calls.push('occupation'); return Promise.resolve({ code: '9329', evidence: 'đóng gói', photo_class: pc }) }, readPhotoClass: () => { calls.push('photoclass'); return Promise.resolve({ photo_class: { ...pc, env: 'cafe' } }) } }, calls)).decide(site())
+  if (r.kind !== 'register') throw new Error('사진 분류: 등록 아님')
+  eq(r.jobs[0]!.photo_class, pc, '직업분류 호출이 읽은 사진 분류가 공고에 실림')
+  eq(calls.includes('photoclass'), false, '같은 호출에서 받았으면 단독 호출 안 함(중복 AI 호출 없음)')
+  // 코드가 이미 있는 글: 사진 분류만 단독 호출
+  const calls2: Calls = []
+  const r2 = await new IntakeEngine(deps({ readPhotoClass: () => { calls2.push('photoclass'); return Promise.resolve({ photo_class: pc }) } }, calls2)).decide(site({ occupation_code: '9329', occupation_evidence: 'đóng gói' }))
+  if (r2.kind !== 'register') throw new Error('사진 분류: 코드 있는 글 등록 아님')
+  eq([calls2.includes('occupation'), calls2.includes('photoclass'), r2.jobs[0]!.photo_class], [false, true, pc], '코드가 있으면 직업분류는 안 부르고 사진 분류만')
+  // 사진 분류 AI를 못 불러도 등록·공개는 막지 않는다(칸은 비워 둠 → 다음 채우기)
+  const r3 = await new IntakeEngine(deps({ readPhotoClass: () => Promise.resolve(null) })).decide(site({ occupation_code: '9329', occupation_evidence: 'đóng gói' }))
+  if (r3.kind !== 'register') throw new Error('사진 분류 못 불러도 등록은 그대로')
+  eq(r3.jobs[0]!.photo_class, undefined, '못 불렀으면 칸 비움')
+}
+
 console.log('intakeEngine: 판정 흐름 시험 통과')

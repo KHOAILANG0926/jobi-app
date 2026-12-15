@@ -1082,6 +1082,107 @@
         "EX-",
         "예외 등록부"
       ]
+    },
+    {
+      "id": "P-PHOTO-CLASS",
+      "title": "사진 분류는 크롤링·등록 때 AI가 원문 전체에서 읽어 저장(photo_class), 사진 배정은 저장된 분류만 사용 — 낱말 재판정·임의 배정 금지",
+      "doc": "CLAUDE.md",
+      "section": "공고 로고",
+      "decisions": [
+        "대표 2026-12-14"
+      ],
+      "code": [
+        "src/lib/photoClass.mjs",
+        "src/lib/cardPhoto.ts",
+        "src/lib/imageMatch.ts",
+        "scripts/ocr/read-occupation-ai.mjs",
+        "scripts/ocr/occupation-fill.mjs",
+        "scripts/ocr/assign-image.mjs",
+        "scripts/ocr/image-audit.mjs",
+        "src/lib/intakeEngine.ts",
+        "api/_lib/intake-store.ts"
+      ],
+      "tests": [
+        "src/lib/cardPhoto.test.ts",
+        "src/lib/imageMatch.test.ts",
+        "src/lib/representativePhoto.test.ts",
+        "src/lib/albamonTemplate.test.ts",
+        "src/lib/intakeEngine.test.ts",
+        "scripts/ocr/read-occupation-ai.test.mjs",
+        "scripts/ocr/occupation-fill.test.mjs",
+        "api/_image-audit.test.ts",
+        "api/_assign-image.test.ts",
+        "api/_intake-store.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/cardPhoto.ts",
+          "tests": [
+            "src/lib/cardPhoto.test.ts"
+          ]
+        },
+        {
+          "path": "src/lib/photoClass.mjs",
+          "tests": [
+            "scripts/ocr/read-occupation-ai.test.mjs"
+          ]
+        },
+        {
+          "path": "scripts/ocr/assign-image.mjs",
+          "tests": [
+            "api/_assign-image.test.ts"
+          ]
+        },
+        {
+          "path": "scripts/ocr/image-audit.mjs",
+          "tests": [
+            "api/_image-audit.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "사진 분류",
+        "photo_class",
+        "대표 이미지 배정"
+      ]
+    },
+    {
+      "id": "P-PHOTO-MAIN-SUB",
+      "title": "메인 이미지(로고 우선 회사 식별)와 서브 이미지(사업장→브랜드 전용→공용 → 동일 직무·유사 환경·동일 업종 대체 → 중립, 생략 없음·대체 시 정확한 사진 부족 별도 기록·메인과 중복 금지) 구분, 사진 추가 시 기존 공고 자동 매칭, 사진 등록 절차",
+      "doc": "CLAUDE.md",
+      "section": "공고 로고",
+      "decisions": [
+        "대표 2026-12-15"
+      ],
+      "code": [
+        "src/lib/companyLogo.ts",
+        "src/lib/cardPhoto.ts",
+        "src/pages/JobDetail.tsx",
+        "src/lib/imageMatch.ts",
+        "scripts/ocr/image-audit.mjs"
+      ],
+      "tests": [
+        "src/lib/cardPhoto.test.ts",
+        "src/lib/imageMatch.test.ts",
+        "api/_image-audit.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/companyLogo.ts",
+          "tests": [
+            "src/lib/cardPhoto.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "메인 이미지",
+        "서브 이미지",
+        "사진 등록"
+      ]
     }
   ],
   "unindexed_decisions": {
