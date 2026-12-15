@@ -186,13 +186,12 @@ console.log('occupation-fill: 8 tests passed')
     { id: 44, title: 'Tuyển bếp', text: 'Bếp tại khách sạn', photo_class: null },
   ]
   const audit = jobs.map((j) => ({ id: j.id, title: j.title, company: 'C', category: j.id === 44 ? 'am_thuc_do_uong' : 'quan_ly_ban_hang', subcategory: null, occupation_code: j.id === 41 ? '5131' : j.id === 44 ? '5120' : '5223', images: [], image_url: null, company_domain: null, representative_image_id: null, photo_class: j.photo_class }))
-  const c = { async query(sql, args) {
-    if (/job_judgment_write|ingest_job|research_artifacts/.test(sql)) { writes.push(sql); return { rows: [] } }
-    if (/job_brands|job_brand_aliases/.test(sql)) return { rows: [] }
-    if (/occupation_code is not null/.test(sql)) return { rows: jobs }
-    if (/where not admin_hidden and active/.test(sql)) return { rows: audit }
-    throw new Error('unexpected ' + sql.slice(0, 40))
-  } }
+  const answer = (sql) => /job_judgment_write|ingest_job|research_artifacts/.test(sql) ? (writes.push(sql), [])
+    : /job_brands|job_brand_aliases/.test(sql) ? []
+    : /occupation_code is not null/.test(sql) ? jobs
+    : /where not admin_hidden and active/.test(sql) ? audit
+    : assert.fail('unexpected ' + sql.slice(0, 40))
+  const c = { query: async (sql) => ({ rows: answer(sql) }) }
   const answers = {
     41: { photo_class: { v: 1, env: 'nha_hang', product: null, evidence: 'Nhà hàng' }, raw: { env: 'nha_hang', product: null, class_evidence: 'Nhà hàng' } },
     42: { photo_class: { v: 1, env: null, product: null, evidence: null }, raw: { env: 'ban_hang_dien_thoai', product: null, class_evidence: 'bán điện thoại' } },
