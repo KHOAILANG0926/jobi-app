@@ -109,30 +109,35 @@ const NOT_LETTER_BEFORE = '(?<![\\p{L}\\d])'
 const NOT_LETTER_AFTER = '(?![\\p{L}\\d])'
 type Mark = [RegExp, (m: RegExpMatchArray) => string]
 // 원문(베트남어)과 번역(한국어·영어)은 각자 자기 말의 표기만 읽는다(2026-12-15: 한 표를 양쪽에 쓰다 원문 'Thu nhập'을 영어 Thu(목요일)로,
-// 'CN Bắc Ninh'(지점)을 일요일로 읽어 맞는 번역 60줄을 버림). 요일은 베트남어 번호(Thứ 2=월 … Thứ 7=토)로 맞춘다 — 원문 숫자는 그대로 두고,
-// 번역의 요일 이름만 그 번호로 바꾼다. 일요일(CN·Chủ nhật)은 원문에 숫자가 없어 번역에서도 세지 않는다.
+// 'CN Bắc Ninh'(지점)을 일요일로, 'tháng thứ 3'(3개월째)을 화요일로 읽어 맞는 번역 60줄을 버림).
+// 요일은 일반 숫자와 다른 표지(D2=월 … D7=토, D8=일)로 센다 — 일요일이 빠지거나 생기는 것, 요일이 숫자로 바뀌는 것('Thứ 2' → '2')도 거부.
+// 원문 'thứ N'이 서수 낱말 뒤(tháng·lần·ca …)면 요일이 아니라 숫자다. 원문 'CN' 뒤에 대문자 이름이 오면 지점(chi nhánh)이다.
 // 달은 표지(M)로 따로 센다: 원문 'tháng 12' ↔ 번역 '12월'·December. 기간('2 tháng' = 2개월)은 달이 아니다.
+const ORDINAL_BEFORE = '(?<!(?:tháng|lần|năm|ngày|tuần|người|bậc|ca|kỳ|đợt|lớp|tầng|hạng|vị trí|giai đoạn)\\s+)'
 const VI_MARKS: Mark[] = [
-  ...(['hai', 'ba', 'tư', 'năm', 'sáu', 'bảy'] as const).map((d, i): Mark => [new RegExp(NOT_LETTER_BEFORE + 'thứ\\s+' + d + NOT_LETTER_AFTER, 'giu'), () => String(i + 2)]),
+  [new RegExp(NOT_LETTER_BEFORE + ORDINAL_BEFORE + 'thứ\\s*([2-7])(?!\\d)', 'giu'), (m) => 'D' + m[1]],
+  ...(['hai', 'ba', 'tư', 'năm', 'sáu', 'bảy'] as const).map((d, i): Mark => [new RegExp(NOT_LETTER_BEFORE + ORDINAL_BEFORE + 'thứ\\s+' + d + NOT_LETTER_AFTER, 'giu'), () => 'D' + (i + 2)]),
+  [new RegExp(NOT_LETTER_BEFORE + 'T([2-7])' + NOT_LETTER_AFTER, 'gu'), (m) => 'D' + m[1]],
+  [new RegExp(NOT_LETTER_BEFORE + 'chủ\\s*nhật' + NOT_LETTER_AFTER, 'giu'), () => 'D8'],
+  [new RegExp(NOT_LETTER_BEFORE + 'CN(?![\\p{L}\\d])(?!\\s+\\p{Lu})', 'gu'), () => 'D8'],
   [new RegExp(NOT_LETTER_BEFORE + 'tháng\\s+(1[0-2]|[1-9])(?!\\d)', 'giu'), (m) => 'M' + Number(m[1])],
 ]
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const OUT_MARKS: Mark[] = [
-  // 한국어 한 글자 요일(월·금)은 달(월)과 헷갈려 받지 않는다.
-  ...(['월', '화', '수', '목', '금', '토'] as const).map((d, i): Mark => [new RegExp(d + '요일', 'gu'), () => String(i + 2)]),
-  [/일요일/gu, () => ''],
-  ...(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const).map((d, i): Mark => [new RegExp(`\\b${d}(?:day|sday|nesday|rsday|urday)?\\b\\.?`, 'g'), () => String(i + 2)]),
-  [/\bSun(?:day)?\b\.?/g, () => ''],
+  // 한국어 한 글자 요일(월·금)은 달(월)과 헷갈려 받지 않는다. 영어 이름 앞뒤는 글자 경계로 본다(\b는 베트남어 글자를 몰라 'Thuận'을 Thu로 읽음).
+  ...(['월', '화', '수', '목', '금', '토', '일'] as const).map((d, i): Mark => [new RegExp(d + '요일', 'gu'), () => 'D' + (i + 2)]),
+  ...(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const).map((d, i): Mark => [new RegExp(`(?<![\\p{L}\\d])${d}(?:day|sday|nesday|rsday|urday)?(?![\\p{L}\\d])\\.?`, 'gu'), () => 'D' + (i + 2)]),
   [/(?<!\d)(1[0-2]|[1-9])\s*월(?!급)/gu, (m) => 'M' + Number(m[1])],
-  ...MONTHS_EN.map((d, i): Mark => [new RegExp(`\\b${d}(?:uary|ruary|ch|il|e|y|ust|tember|ober|ember)?\\b\\.?`, 'g'), () => 'M' + (i + 1)]),
+  ...MONTHS_EN.map((d, i): Mark => [new RegExp(`(?<![\\p{L}\\d])${d}(?:uary|ruary|ch|il|e|y|ust|tember|ober|ember)?(?![\\p{L}\\d])\\.?`, 'gu'), () => 'M' + (i + 1)]),
 ]
 
-/** 비교할 값 묶음: 달 표지 + 숫자 묶음(앞의 0 무시). side='vi'는 원문(베트남어 표기만), 'out'(기본)은 번역(한국어·영어 요일 이름 → 베트남어 요일 번호). */
-export function numberTokens(text: string, side: 'vi' | 'out' = 'out'): string[] {
+/** 비교할 값 묶음: 요일(D)·달(M) 표지 + 숫자 묶음(앞의 0 무시). side='vi'는 원문(베트남어 표기만), 'out'은 번역(한국어·영어 표기만).
+ *  쪽을 주지 않으면 두 표기를 모두 읽는다(같은 말끼리 비교할 때). */
+export function numberTokens(text: string, side?: 'vi' | 'out'): string[] {
   let s = String(text ?? '')
   const tokens: string[] = []
-  for (const [re, v] of side === 'vi' ? VI_MARKS : OUT_MARKS) {
-    s = s.replace(re, (...a) => { const t = v(a.slice(0, -2) as unknown as RegExpMatchArray); if (t) tokens.push(t); return ' ' })
+  for (const [re, v] of side === 'vi' ? VI_MARKS : side === 'out' ? OUT_MARKS : [...VI_MARKS, ...OUT_MARKS]) {
+    s = s.replace(re, (...a) => { tokens.push(v(a.slice(0, -2) as unknown as RegExpMatchArray)); return ' ' })
   }
   for (const d of s.match(/\d+/g) ?? []) tokens.push(d.replace(/^0+(?=\d)/, ''))
   return tokens.sort()

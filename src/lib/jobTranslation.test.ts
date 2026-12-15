@@ -73,4 +73,12 @@ assert(rejectReason('Ca 8h–17h', 'Shift 8h–17h, Mon') === 'numbers', '10g �
   const keys = translatableTexts({ title: 'Tuyển phục vụ', company: 'Quán A', description: '[source:facebook] Công việc\nPhục vụ bàn tại quán' })
   assert(keys.includes('Công việc') && keys.every((k) => !k.includes('[source:')), '11 출처 표식 뺀 열쇠')
 }
+// 12. 요일 검사 약화 방지(대표 12-15 "일요일 누락·추가, 요일과 일반 숫자 혼동"): 일요일도 표지로 세고, 요일은 일반 숫자와 다른 표지.
+assert(rejectReason('Làm Thứ 2 - CN', 'Work Monday - Saturday') === 'numbers' && rejectReason('Thứ 7, CN nghỉ', 'Saturday off') === 'numbers', '12a 일요일 빠짐·바뀜 거부')
+assert(rejectReason('Làm Thứ 7', 'Work Saturday and Sunday') === 'numbers' && rejectReason('Nghỉ Thứ 7', '토요일·일요일 휴무') === 'numbers', '12b 일요일 추가 거부')
+assert(acceptTranslation('Thứ 7, CN nghỉ', 'Saturday, Sunday off') && acceptTranslation('T2-CN: 8h-17h', '월요일-일요일: 8h-17h') && acceptTranslation('Làm cả Chủ nhật', 'Also work Sunday'), '12c 일요일 맞으면 통과')
+assert(rejectReason('Thứ 2 - Thứ 6', '2 - 6') === 'numbers' && rejectReason('Làm 2 ca', 'Work Monday shift') === 'numbers', '12d 요일↔일반 숫자 혼동 거부')
+assert(acceptTranslation('Ca thứ 2: 14h-22h', 'Second shift (2): 14h-22h') && acceptTranslation('Từ tháng thứ 3', 'From the 3rd month'), '12e 서수 thứ는 숫자')
+assert(rejectReason('CN Bắc Ninh: Số 37', 'Sunday Bac Ninh: No. 37') === 'numbers', '12f 지점 CN을 일요일로 옮기면 거부')
+assert(acceptTranslation('Tuyển quản lý tại Thuận Thành', 'Manager recruitment in Thuận Thành') && acceptTranslation('Huyện Thuận Thành, Bắc Ninh', 'Huyện Thuận Thành, Bắc Ninh'), '12g 번역에 남긴 베트남어 이름(Thuận)은 요일 아님')
 console.log('jobTranslation: 시험 통과')
