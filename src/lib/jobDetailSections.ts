@@ -261,15 +261,6 @@ export function contactDuplicate(line: string, shown: string[]): boolean {
   rest = rest.replace(PHONE_RE, ' ')
   return fold(rest).split(/[^a-z]+/).filter(Boolean).every((w) => CONTACT_WORDS.has(w))
 }
-/** 대표 2026-12-08 전화번호 비노출: 화면 밖 공개 글(SSR 검색 요약·JSON-LD 설명)도 같은 판정으로 번호만 지운다. 번호뿐인 줄은 통째로 뺀다. */
-export function withoutPhonesText(text: string): string {
-  return String(text).split('\n').flatMap((line) => {
-    const found = phonesIn(line)
-    if (!found.length) return [line]
-    const rest = stripPhones(line, new Set(found))
-    return rest ? [rest] : []
-  }).join('\n')
-}
 /** 줄에서 주어진 번호(정규화된 0… 형태)만 지우고 앞뒤 이음 기호를 정리한다. 남는 글자가 연락처 이름표뿐이면 빈 문자열. */
 export function stripPhones(line: string, phones: Set<string>): string {
   const bullet = String(line).match(/^\s*[-•*+]\s+/)?.[0] ?? ''

@@ -19,7 +19,7 @@ import {
 } from './lib/representativeSearchPages'
 import { filterAndSortJobs, parseJobSearchParamsFromQueryString } from './lib/jobSearch'
 import { stripSourceTags, toPublicJobs } from './lib/sourceTag'
-import { withoutPhonesText } from './lib/jobDetailSections'
+import { withoutPhonesText } from './lib/publicText'
 import type { Job } from './types/job'
 
 /** api/ssr.js(순수 컴파일된 JS, Vercel Node 런타임에서 TS 소스를 직접
