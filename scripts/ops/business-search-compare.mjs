@@ -47,7 +47,7 @@ async function call(provider, body) {
     headers: {'content-type': 'application/json', authorization: `Bearer ${token}`}, body: JSON.stringify({provider, ...body})})
   const out = await res.json().catch(() => ({}))
   if (res.status === 503 && out.error === 'not_configured') { missing.add(provider); return null }
-  if (!res.ok) throw new Error(`HTTP ${res.status}${out.upstreamStatus ? ` upstream ${out.upstreamStatus}` : ''}`)
+  if (!res.ok) throw new Error(`HTTP ${res.status}${out.upstreamStatus ? ` upstream ${out.upstreamStatus}` : ''}${out.upstreamReason ? ` ${JSON.stringify(out.upstreamReason)}` : ''}`)
   return out
 }
 async function search(provider, job) {
@@ -104,7 +104,7 @@ for (const job of cases) {
         const m = meters(r, REF); diff = ` 참고점 차이 ${m}m`; errors[name].push(m)
       }
       parts.push(`${name}=${r.found ? '찾음' : `못찾음(${r.why})`}${r.found ? ` 성 안=${r.inside ? '예' : '아니오'} 거리=${r.streetOk === null ? '원문 거리 없음' : r.streetOk ? '일치' : '불일치'} 채택조건=${accepted ? '충족' : '미충족'}${diff}${r.why ? ` ${r.why}` : ''}` : ''} 호출 ${r.calls}`)
-    } catch (e) { total[name].errors++; parts.push(`${name}=오류(${String(e.message).slice(0, 40)})`) }
+    } catch (e) { total[name].errors++; parts.push(`${name}=오류(${String(e.message).slice(0, 700)})`) }
   }
   note(`#${job.id} ${job.company} [${park}] 원문 "${job.address}" → ${parts.join(' | ')}`)
 }
