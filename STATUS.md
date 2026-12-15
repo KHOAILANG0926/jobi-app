@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-15 16:06 (VN)**
-- 기준 커밋: `5cf183e` (사진 분류 영구 강제: 크롤링 AI 분류 저장(photo_class) + 배정은 저장된 분류만 (#1594))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/49503956386
+- 생성 시각: **2026-12-15 20:39 (VN)**
+- 기준 커밋: `f0ec657` (사진: 맞지 않는 공용 사진 고정 배정 교체(수동 배정 실행) (#1603))
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/49553052190
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -52,7 +52,7 @@
 
 ## 2. 배포 (GitHub에 기록된 Vercel 배포)
 
-- 마지막 Production 배포: `5cf183e` · 상태 **success** · 2026-12-15 16:06 (VN)
+- 마지막 Production 배포: `f0ec657` · 상태 **success** · 2026-12-15 20:39 (VN)
 - master 최신 커밋과 ✅ 같음
 - 사이트 응답 https://viecganban.vn/ : **200**
 
@@ -60,6 +60,7 @@
 
 | PR | 병합 시각 | 커밋 | 제목 |
 |---|---|---|---|
+| #1603 | 2026-12-15 20:37 (VN) | `f0ec657` | 사진: 맞지 않는 공용 사진 고정 배정 교체(수동 배정 실행) |
 | #1594 | 2026-12-15 16:05 (VN) | `5cf183e` | 사진 분류 영구 강제: 크롤링 AI 분류 저장(photo_class) + 배정은 저장된 분류만 |
 | #1602 | 2026-12-15 15:24 (VN) | `7baec36` | 첫 화면 추천 공고 넘김: 쪽이 많으면 쪽 번호·좌우 화살표만 (#1601) |
 | #1592 | 2026-12-15 15:08 (VN) | `969c709` | 화면 검사 준비: 과자 공장 카드 입력에 저장된 사진 분류 추가 |
@@ -69,12 +70,11 @@
 | #1598 | 2026-12-15 08:07 (VN) | `775ea90` | 읽기 전용 조회: Muaban 2차 20건 검증 결과 |
 | #1597 | 2026-12-15 07:08 (VN) | `9b51c41` | 전화번호 비노출을 SSR 검색 요약·JSON-LD까지 + admin-geocode 닿지 않는 분기 삭제 |
 | #1596 | 2026-12-15 06:30 (VN) | `404a887` | 크롤링 2·3·4단계 최종(통합 가지 → master): AI 판독 재사용·지점 상한 제거·사무직 AI 판정·키링 |
-| #1591 | 2026-12-15 06:17 (VN) | `a24abd3` | 사진 10장 등록: 전자부품 조립·포장·선별·콜센터(코드 변경 없음) |
 
 ## 4. 공개 중인 공고 (DB 직접 조회)
 
 - 공개 중: **53건** (전체 93건, 숨김·비활성 40건)
-- 출처별: facebook 9 · muaban 12 · 출처 없음 30 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
+- 출처별: muaban 12 · 출처 없음 30 · facebook 9 · manual 1 · Lee 확인(원문 Facebook, 작성자 Ngọc Mai) · Lee 제공 포스터에서 옮김 1
 
 ## 5. 지도에 핀으로 나가는 승인 좌표
 
@@ -107,6 +107,8 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-15 16:07 (VN) | location_candidate.approve | job 7875 |
+| 2026-12-15 16:07 (VN) | location_candidate.add | job 7875 |
 | 2026-12-15 15:26 (VN) | location_candidate.approve | job 7871 |
 | 2026-12-15 15:26 (VN) | location_candidate.add | job 7871 |
 | 2026-12-15 15:09 (VN) | location_candidate.approve | job 7868 |
@@ -115,8 +117,6 @@
 | 2026-12-15 14:15 (VN) | location_candidate.add | job 7866 |
 | 2026-12-15 10:37 (VN) | location_candidate.approve | job 7861 |
 | 2026-12-15 10:37 (VN) | location_candidate.add | job 7861 |
-| 2026-12-15 10:22 (VN) | location_candidate.approve | job 7859 |
-| 2026-12-15 10:22 (VN) | location_candidate.add | job 7859 |
 
 ## 8. 검증 장치 변경 이력
 
