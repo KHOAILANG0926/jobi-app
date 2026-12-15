@@ -127,8 +127,8 @@ const OUT_MARKS: Mark[] = [
   ...MONTHS_EN.map((d, i): Mark => [new RegExp(`\\b${d}(?:uary|ruary|ch|il|e|y|ust|tember|ober|ember)?\\b\\.?`, 'g'), () => 'M' + (i + 1)]),
 ]
 
-/** 비교할 값 묶음: 달 표지 + 숫자 묶음(앞의 0 무시). side='vi'는 원문, 'out'은 번역(요일 이름 → 베트남어 요일 번호). */
-export function numberTokens(text: string, side: 'vi' | 'out' = 'vi'): string[] {
+/** 비교할 값 묶음: 달 표지 + 숫자 묶음(앞의 0 무시). side='vi'는 원문(베트남어 표기만), 'out'(기본)은 번역(한국어·영어 요일 이름 → 베트남어 요일 번호). */
+export function numberTokens(text: string, side: 'vi' | 'out' = 'out'): string[] {
   let s = String(text ?? '')
   const tokens: string[] = []
   for (const [re, v] of side === 'vi' ? VI_MARKS : OUT_MARKS) {
