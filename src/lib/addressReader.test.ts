@@ -129,6 +129,12 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   eq(vp('Nhà máy Samsung, KCN Yên Phong, Bắc Ninh'), 'Samsung', 'factory name')
   eq(vp('Kho số 3, KCN Quế Võ'), '', 'kind word + number is not a name')
   eq(vp('Đường Số 6, KCN VSIP'), '', 'no kind word → no name')
+  // 2026-12-15 Muaban(코카콜라 영업 모집): 유통 거점(NPP·nhà phân phối) 이름도 찾아갈 곳 이름, 줄표 뒤 근처 표지는 이름이 아니다
+  eq(vp('NPP Minh Đức - Gần cầu Ngà, Thành phố Bắc Ninh'), 'Minh Đức', 'distributor (NPP) name, landmark after dash dropped')
+  eq(vp('NPP Minh Đức – gần cầu Ngà, TP. Bắc Ninh'), 'Minh Đức', 'distributor name, en dash')
+  eq(vp('Nhà phân phối Hoàng Long, Phường Võ Cường, Bắc Ninh'), 'Hoàng Long', 'distributor full word')
+  eq(vp('Kho Maersk - Cổng số 2, KCN VSIP'), 'Maersk', 'gate note after dash is not part of the name')
+  eq(vp('NPP Đường 5, Bắc Ninh'), '', 'distributor word + street is not a name')
   console.log('addressReader: 2단계 찾아갈 곳(근무지 → 면접 장소)·본사 제외·찾아갈 곳 이름 통과')
 }
 
