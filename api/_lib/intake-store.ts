@@ -413,11 +413,11 @@ export async function refreshKnown(db: IntakeDb, engine: IntakeEngine, job: Inta
     const filled = await engine.classify(job)  // 못 부르면 다른 보완은 계속, 코드는 다음에
     if (filled?.occupation_code && filled.occupation_evidence) {
       Object.assign(updates, { occupation_code: filled.occupation_code, occupation_evidence: filled.occupation_evidence, source_text: str(job.source_text || job.description) })
-      if (row.photo_class == null && filled.photo_class) updates.photo_class = filled.photo_class
+      if (row.photo_class == null && row.origin === 'crawler' && !row.admin_hidden && filled.photo_class) updates.photo_class = filled.photo_class
     }
   }
   // 사진 분류가 비어 있으면 같이 채운다(코드는 있는 기존 공고 — 사진 배정은 저장된 분류만 쓴다, 대표 2026-12-14). 못 부르면 다음에.
-  if (row.photo_class == null && str(row.occupation_code).trim()) {
+  if (row.photo_class == null && row.origin === 'crawler' && !row.admin_hidden && str(row.occupation_code).trim()) {
     const pc = await engine.classifyPhoto(job)
     if (pc) updates.photo_class = pc
   }

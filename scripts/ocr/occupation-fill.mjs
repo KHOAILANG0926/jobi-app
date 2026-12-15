@@ -6,6 +6,7 @@
 // 기록: 코드·근거는 ingest_job 한 입구(경로 이름은 공고 origin을 따름), 판정 기록은 ocr_check.occupation_ai(판정 칸 쓰기 입구).
 // 필요 환경변수: SUPABASE_DB_URL, ANTHROPIC_API_KEY
 import pg from 'pg'
+import { storedPhotoClass } from '../../src/lib/photoClass.mjs'
 import { pathToFileURL } from 'node:url'
 import { readOccupationByAi, readPhotoClassByAi } from './read-occupation-ai.mjs'
 import { asResultWriter } from './ocr-check-write.mjs'
@@ -47,7 +48,7 @@ export async function fillOne(client, job, read = readOccupationByAi) {
     }
     await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ merge: { occupation_ai: record } })])
     // 같은 AI 호출이 읽은 사진 분류(근무환경·생산 제품)도 함께 저장 — 이미 분류된 줄은 덮어쓰지 않는다(대표 2026-12-14).
-    if (got.photo_class) await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ photo_class: got.photo_class, only_if_no_photo_class: true })])
+    if (got.photo_class && (!got.photo_class.evidence || hasEvidence(job.text, got.photo_class.evidence))) await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ photo_class: storedPhotoClass(got.photo_class), only_if_no_photo_class: true })])
   })
   console.log(`#${job.id} 직업분류 AI: ${got.reason} ${got.code || '-'} (호출 ${got.calls}번·토큰 ${got.tokens_in}/${got.tokens_out})`)
   return got.code && got.evidence ? 'set' : 'none'
@@ -58,26 +59,35 @@ export async function fillOne(client, job, read = readOccupationByAi) {
  *  원문에 근거가 없으면 env·product가 null인 '미확인'으로 저장한다(다시 부르지 않음). 이미 분류된 줄은 덮어쓰지 않는다. */
 export async function fillPhotoClasses(client, scope, read = readPhotoClassByAi) {
   const { rows } = await client.query(`
-    select id, title, coalesce(nullif(source_text, ''), description, '') as text, ${GRP_SQL} as grp
-    from public.local_jobs
-    where photo_class is null and occupation_code is not null and not admin_hidden and ${scope}
-    order by id`)
+    with targets as (
+      select id, title, coalesce(nullif(source_text, ''), description, '') as text
+      from public.local_jobs
+      where photo_class is null and occupation_code is not null and not admin_hidden and ${scope}
+    ), known as (
+      select distinct on (source_text) source_text, photo_class
+      from public.local_jobs
+      where photo_class is not null and not admin_hidden and source_text in (select text from targets)
+      order by source_text, id
+    )
+    select t.*, k.photo_class as previous from targets t left join known k on k.source_text = t.text order by t.id`)
   const count = { set: 0, shared: 0, error: 0, skipped: 0 }
   const shared = new Map()
   for (const job of rows) {
     if (!String(job.text).trim()) { count.skipped++; continue }
-    let got = shared.get(job.grp)
+    const key = job.text
+    if (shared.has(key) && !shared.get(key)) { count.error++; continue }
+    let got = job.previous ? { photo_class: job.previous } : shared.get(key)
     if (got) count.shared++
     else {
       try { got = await read({ title: job.title, text: job.text }) }
-      catch (e) { console.log(`#${job.id} 사진 분류 AI 못 부름(${String(e.message).slice(0, 60)}) — 다음 실행에 다시`); count.error++; continue }
-      shared.set(job.grp, got)
+      catch (e) { shared.set(key, null); console.log(`#${job.id} 사진 분류 AI 못 부름(${String(e.message).slice(0, 60)}) — 다음 실행에 다시`); count.error++; continue }
+      shared.set(key, got)
     }
     // 같은 글이어도 근거 구절이 이 공고 원문에 없으면 이 공고는 미확인으로(근거 없는 분류 금지)
     const pc = got.photo_class
     const ok = !pc.evidence || hasEvidence(job.text, pc.evidence)
     const value = ok ? pc : { env: null, product: null, evidence: null, v: pc.v }
-    const w = await client.query('select public.job_judgment_write($1, $2::jsonb) as n', [job.id, JSON.stringify({ photo_class: value, only_if_no_photo_class: true })])
+    const w = await client.query('select public.job_judgment_write($1, $2::jsonb) as n', [job.id, JSON.stringify({ photo_class: storedPhotoClass(value), only_if_no_photo_class: true })])
     if (w.rows[0]?.n) { count.set++; console.log(`#${job.id} 사진 분류: ${value.env ?? '-'} / ${value.product ?? '-'}`) }
   }
   console.log(`사진 분류 채우기: 저장 ${count.set} · 같은 글 결과 재사용 ${count.shared} · 못 부름 ${count.error} · 원문 없음 ${count.skipped}`)

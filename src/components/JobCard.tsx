@@ -60,7 +60,7 @@ export default function JobCard({
   const conditionsId = useId()
   const conditions = [job.hours, job.workDays, ...conditionBadges(job).map(badge => badge.label)]
     .filter((value): value is string => !!value)
-  // 대표 이미지: 브랜드 → 허용된 imageUrl → 첫 채용 사진 → 업종 사진.
+  // 대표 사진이 없을 때 기존 로고·채용 사진을 사용한다.
   const brands = useBrandsOptional()
   const photo = jobPhotoUrl(job, brands)
   const imageUrl = jobRepresentativeImageUrl(job, brands, photo)

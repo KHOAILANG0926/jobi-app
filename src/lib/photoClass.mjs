@@ -13,7 +13,7 @@ const fold = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase()
 
 /** AI 지시문 조각(직업코드 둘째 호출과 단독 호출이 같이 쓴다 — 지시가 둘로 갈라지지 않게 한 곳). */
 export const PHOTO_CLASS_PROMPT = `Also classify the place and the product, only from what the post says:
-- "env": the work environment the hired person works in, one of: ${PHOTO_ENVS.join(', ')} — or null when the post does not say (never guess from the company name alone; read duties, place, kind of shop or factory).
+- "env": the work environment the hired person works in, one of: ${PHOTO_ENVS.join(', ')} — or null when the post does not say (use the duties and the products actually sold or manufactured in the full post. Never infer from the employer alone, benefits, transport or identity documents. A sales job alone is not a supermarket. ban_hang_sieu_thi requires a supermarket; ban_hang_dien_may requires appliance sales. Distinguish kitchen work from table service).
   nha_hang = restaurant/canteen kitchen or service, nha_hang_nuong = grill/BBQ, nha_hang_lau = hotpot, nha_hang_pho = noodle/pho shop, cafe = cafe/tea/coffee, ban_hang_* = a retail shop of that kind, nha_may = factory in general, nha_may_dien_tu = electronics factory, nha_may_nhua = plastics factory, kho_hang = warehouse/logistics, khach_san = hotel.
 - "product": what a factory makes, one of: ${PHOTO_PRODUCTS.join(', ')} — or null (null for non-factory jobs and when the product is not written).
 - "class_evidence": a short phrase copied exactly, character for character, from the post that shows the env/product. null if env and product are both null.`
@@ -38,5 +38,13 @@ export function readPhotoClass(v) {
   const env = v.env ?? null, product = v.product ?? null
   if (env !== null && !PHOTO_ENVS.includes(env)) return null
   if (product !== null && !PHOTO_PRODUCTS.includes(product)) return null
-  return { env, product, evidence: typeof v.evidence === 'string' ? v.evidence : null, v: PHOTO_CLASS_VERSION }
+  const brand = Number.isSafeInteger(v.brand_id) && v.brand_id > 0 ? { brand_id: v.brand_id } : {}
+  return { ...brand, env, product, evidence: typeof v.evidence === 'string' ? v.evidence : null, v: PHOTO_CLASS_VERSION }
+}
+
+/** 근거는 원문 대조에만 사용한다. 공개 칸에는 목록 값과 확인된 브랜드 번호만 기록한다. */
+export function storedPhotoClass(value, brandId) {
+  const pc = readPhotoClass(value)
+  if (!pc) return null
+  return { v: pc.v, env: pc.env, product: pc.product, ...(Number.isSafeInteger(brandId) && brandId > 0 ? { brand_id: brandId } : {}) }
 }

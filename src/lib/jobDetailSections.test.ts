@@ -457,6 +457,7 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   const { readFileSync } = await import(fsModule)
   const src: string = readFileSync(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
   const call = src.match(/detailLook\(([^\n]*)\)\n/)?.[1] ?? ''
+  if (!call.includes('job.occupationCode') || !call.includes('job.images') || call.includes('primaryRoleCode')) throw new Error('저장된 직무·사업장 사진 사용 필수')
   if (!call.includes('brandFor(job, brands)?.id')) throw new Error('상세 사진에 공통 브랜드 식별 결과가 없음')
   if (!call.includes('job.photoClass') || !call.includes('job.representativeImageId')) throw new Error(`상세 ④ 그림 입력에 저장된 사진 분류·고정 배정 번호가 없음: ${call}`)
   if (/lookText|job\.description|job\.title|job\.company/.test(call)) throw new Error(`상세 ④ 그림 입력에 글자(낱말 판정용)가 다시 들어감: ${call}`)

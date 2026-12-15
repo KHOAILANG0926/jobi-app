@@ -5,8 +5,6 @@
 import { assembleBrands } from '../../src/lib/brandRows.ts'
 import { jobPhotoProfile, photoManifestData } from '../../src/lib/cardPhoto.ts'
 import { auditAssigned, selectImage } from '../../src/lib/imageMatch.ts'
-import { jobRoleInfo } from '../../src/lib/jobRoles.ts'
-import { stripSourceTags } from '../../src/lib/sourceTag.ts'
 
 /** 제작 필요 목록 한 줄의 이름 — `<업종>/<환경|->/<직무코드|->` (같은 곳은 한 줄, 건수는 덮어씀). */
 export const needKey = (p) => `${p.industry ?? '-'}/${p.env ?? '-'}/${p.roleCode ?? '-'}`
@@ -22,10 +20,8 @@ export async function photoBrands(client) {
 }
 
 export function rowProfile(j, brands = []) {
-  const raw = j.description ?? ''
-  const description = /\[\s*source\s*:[^\]]+\]/i.test(raw) ? stripSourceTags(raw) : raw
-  const info = jobRoleInfo({ description, occupationCode: j.occupation_code || undefined })
-  return jobPhotoProfile({ category: j.category, subcategory: j.subcategory, company: j.company, title: j.title, description, occupationCode: j.occupation_code || undefined, ...info, photoClass: j.photo_class ?? undefined }, brands)
+  return jobPhotoProfile({ category: j.category, company: j.company, title: j.title, images: j.images,
+    occupationCode: j.occupation_code, photoClass: j.photo_class }, brands)
 }
 
 /** rows: local_jobs 줄(id,title,company,category,subcategory,occupation_code,description,representative_image_id,google_types). */
@@ -94,7 +90,7 @@ export async function recordNeeds(client, needs, { log = console.log, now = new 
 /** DB에서 점검 대상을 읽는다(읽기 전용). 사진 분류는 저장된 photo_class만 쓴다(새 AI·Google 호출 없음). */
 export async function loadAuditRows(client) {
   const { rows } = await client.query(`
-    select id, title, company, category, subcategory, occupation_code, description, representative_image_id, photo_class
+    select id, title, company, category, subcategory, occupation_code, images, representative_image_id, photo_class
     from public.local_jobs
     where not admin_hidden and active
     order by id`)

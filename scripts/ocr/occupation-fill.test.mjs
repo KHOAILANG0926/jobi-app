@@ -156,6 +156,10 @@ console.log('occupation-fill: 8 tests passed')
   const res = await fillPhotoClasses(c(rows), 'true', async () => { asked++; return { photo_class: pc, calls: 1 } })
   assert.deepEqual([res, asked, writes.length], [{ set: 2, shared: 1, error: 0, skipped: 1 }, 1, 2], '같은 글은 한 번만 읽고 결과 공유, 원문 없는 줄은 건너뜀')
   assert.ok(writes.every((w) => w.only_if_no_photo_class === true && w.photo_class.env === 'nha_hang'), '이미 분류된 줄은 덮어쓰지 않는 조건으로 쓴다')
+  assert.ok(writes.every(w => !('evidence' in w.photo_class)), '공개 칸에 원문 근거 없음')
+  writes.length = 0
+  const prior = await fillPhotoClasses(c([{ id: 25, title: 'T', text: 'Bán hàng tại quán', previous: { v: 1, env: 'nha_hang', product: null } }]), 'true', async () => { throw new Error('unexpected read') })
+  assert.deepEqual([prior.shared, prior.set, prior.error], [1, 1, 0], '기존 같은 원문 분류 재사용')
   // 공유 결과의 근거가 이 공고 원문에 없으면 이 공고는 미확인으로
   writes.length = 0
   await fillPhotoClasses(c([{ id: 31, title: 'T', text: 'Bán hàng tại quán', grp: 'g3' }, { id: 32, title: 'T', text: 'Công việc khác hẳn', grp: 'g3' }]), 'true', async () => ({ photo_class: pc, calls: 1 }))

@@ -127,13 +127,15 @@ export function register(srcDir, { dryRun = false, ai = false, root = ROOT } = {
     // 환경 일반 사진(codes가 빈 목록): 업종은 직무 코드가 아니라 근무환경으로 정한다(manifest.json environment_groups)
     const group = codes && (codes.length ? codes.map((c) => categoryOf(c)).find(Boolean) : manifest.environment_groups?.[env])
     if (!codes || env === undefined || !group) { skipped.push(`${r.id} (role-map.json에 ${!codes ? 'role ' + r.role : env === undefined ? 'environment ' + r.environment : '업종'} 매핑 없음)`); continue }
+    const workplace = r.workplace_ref?.trim()
+    if (workplace && (String(r.ai_generated).toLowerCase() !== 'false' || !/^[a-zA-Z0-9_./-]+$/.test(workplace) || workplace.includes('..'))) throw new Error(`${r.id}: workplace_ref 오류`)
     const brandId = r.brand_id?.trim()
     if (brandId && (!/^[1-9]\d*$/.test(brandId) || !Number.isSafeInteger(Number(brandId)))) throw new Error(`${r.id}: brand_id 오류`)
     const dest = join(root, r.proposed_repo_path)
     if (existsSync(dest) && sha256(readFileSync(dest)) !== hash) throw new Error(`${r.id}: 다른 그림이 같은 경로에 있음 ${r.proposed_repo_path}`)
     if (!dryRun && !existsSync(dest)) { mkdirSync(dirname(dest), { recursive: true }); r.preloaded ? writeFileSync(dest, r.preloaded) : copyFileSync(src, dest) }
     manifest.images.push({
-      id: r.id, file, group, roles: codes, env, ...(brandId ? { brand_id: Number(brandId) } : {}), kind: String(r.ai_generated).toLowerCase() === 'true' ? 'ai' : 'stock',
+      id: r.id, file, group, roles: codes, env, ...(workplace ? { workplace_ref: workplace } : {}), ...(brandId ? { brand_id: Number(brandId) } : {}), kind: String(r.ai_generated).toLowerCase() === 'true' ? 'ai' : 'stock',
       ...(String(r.ai_generated).toLowerCase() === 'true' ? { origin: `AI 생성 그림 — 전달 이미지 묶음(${r.group}, 직무 ${r.role}·환경 ${r.environment})` } : {}),
       // 새 대조 칸(대표 2026-12-14): 장면 설명은 이름 규칙에서(확인 기록 via에 '장면 미확인'을 남김 — 눈으로 확인하면 scene·roles를 고쳐 쓴다). 환경 일반 사진(general)은 직무를 말하지 않는 장면으로 만든 것이라 fits 'any'.
       scene: `${r.role} / ${r.environment} (이름 규칙)`, review: { by: 'register', at: new Date().toISOString().slice(0, 10), via: '등록 스크립트 이름 규칙(장면 미확인)' },

@@ -22,8 +22,8 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
   const plans = new Map()
   const usage = new Map((await client.query('select representative_image_id as id, count(*)::int as n from public.local_jobs where representative_image_id is not null group by 1')).rows.map((r) => [r.id, Number(r.n)]))
   const { rows } = await client.query(`
-    select id, title, company, category, subcategory, occupation_code, description, photo_class,
-           (jsonb_typeof(images) = 'array' and jsonb_array_length(images) > 0) as has_photo   -- 공고 자체 사진 유무(화면은 자체 사진이 먼저라 업종 사진은 보이지 않음 — 건수 안내용, 배정 판단에는 안 씀)
+    select id, title, company, category, subcategory, occupation_code, images, photo_class,
+           (jsonb_typeof(images) = 'array' and jsonb_array_length(images) > 0) as has_photo   -- 공고 자체 사진 유무(첨부 파일 보유 건수. 포스터와 검수된 사업장 사진은 구분한다)
     from public.local_jobs
     where representative_image_id is null and not admin_hidden and ${autoScope()}
       and id <> all($1::bigint[])   -- 수동 실행 입력으로 지정한 제외 공고(없으면 빈 목록)
@@ -64,7 +64,7 @@ export async function assignRepresentativeImages(client, { log = console.log, ma
     log(`[dry-run] 배정 뒤 이미지별 사용 수: ${perImage || '없음'}`)
     log(`[dry-run] 사진 공급이 필요한 곳(업종/환경): ${shortageText || '없음'}`)
     log(`[dry-run] 같은 곳을 직무 코드까지 나눈 것(업종/환경/직무): ${shortageRoleText || '없음'}`)
-    log(`[dry-run] 대상 중 공고 자체 사진이 있는 공고 ${ownPhoto}건(화면에는 자체 사진이 먼저라 바뀌지 않음) · 배정은 비어 있는 공고에만, 이미 배정된 번호는 안 바꿈`)
+    log(`[dry-run] 대상 중 공고 자체 사진이 있는 공고 ${ownPhoto}건(첨부 파일 유지) · 배정은 비어 있는 공고에만, 이미 배정된 번호는 안 바꿈`)
     // 전체 점검(대표 2026-12-14 이미지 체계 재설계 B단계): 이미 고정 배정된 사진도 같은 목록 v2 규칙으로 대조한다 — 읽기 전용 계산, 아무것도 바꾸지 않는다.
     const audit = auditJobs(await loadAuditRows(client), { manifest, log, brands, plans })
     return { targets: rows.length, assigned: 0, planned, noCandidate, shortage: Object.fromEntries(shortage), ownPhoto, audit: { total: audit.total, fixedUnfit: audit.fixedUnfit, proposals: audit.proposals.length } }

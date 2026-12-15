@@ -1,4 +1,4 @@
-import { matchImage, selectImage, auditAssigned, codeStartsWith, combineEnvironment, type ImageEntry, type PhotoProfile } from './imageMatch.ts'
+import { matchImage, selectImage, auditAssigned, codeStartsWith, type ImageEntry, type PhotoProfile } from './imageMatch.ts'
 import { jobPhotoProfile, photoManifestData, managedPhoto } from './cardPhoto.ts'
 
 // 대표 이미지 새 대조(2026-12-14 재설계) — 거부 규칙·단계·Google 근거·12월 8일 규정 보호·실제 목록 자기 선택.
@@ -61,16 +61,12 @@ eq(auditAssigned(prof(), undefined), { fit: false, reason: 'image-missing' }, 'a
 eq(auditAssigned(prof(), img({ id: 'n', group: 'khac', neutral: true })).fit, true, 'neutral assignment is fine')
 
 // 환경 근거 합치기(Google 단독 불가)
-const ind = (e: string) => ({ nha_hang: 'am_thuc_do_uong', cafe: 'am_thuc_do_uong', ban_hang_dien_may: 'quan_ly_ban_hang' } as Record<string, string>)[e]
-eq(combineEnvironment('nha_hang', null, ind), { env: 'nha_hang', confidence: 'confirmed', evidence: ['text:nha_hang'] }, 'text evidence')
-eq(combineEnvironment(null, 'nha_hang', ind).confidence, 'unconfirmed', 'Google alone is not confirmation')
-eq(combineEnvironment('nha_hang', 'cafe', ind).confidence, 'confirmed', 'same industry: text wins')
-eq(combineEnvironment('nha_hang', 'ban_hang_dien_may', ind).confidence, 'conflict', 'other industry: conflict')
-eq(combineEnvironment(null, null, ind).confidence, 'unknown', 'no evidence')
-
+for (const confidence of ['unknown','unconfirmed','conflict'] as const) {
+  eq(matchImage(prof({ envConfidence: confidence }), img({ id: 'unconfirmed', roles: ['5131'], env: 'nha_hang' })).ok, false, 'no environment inference from unconfirmed input')
+}
 // 공고 프로필 — 저장된 사진 분류만 옮긴다(#7513 Vinamilk: 원문 우대 문구의 가게 낱말·Google 종류는 환경을 만들지 못한다, 대표 2026-12-14)
 const cls = (env: string | null, product: string | null = null) => ({ env, product, evidence: env || product ? '근거' : null, v: 1 })
-const vinamilk = { category: 'quan_ly_ban_hang', company: 'Công ty ABC', title: 'Quản lý cửa hàng', description: 'Ưu đãi nhân viên mua hàng tại cửa hàng điện máy / di động', primaryRoleCode: '5223' }
+const vinamilk = { category: 'quan_ly_ban_hang', company: 'Công ty ABC', title: 'Quản lý cửa hàng', description: 'Ưu đãi nhân viên mua hàng tại cửa hàng điện máy / di động', occupationCode: '5223' }
 eq(jobPhotoProfile(vinamilk).env, null, 'body shop words are not the workplace')
 eq(jobPhotoProfile(vinamilk).classified, false, 'no stored class → not classified (no new pick)')
 eq(jobPhotoProfile({ ...vinamilk, photoClass: cls(null) }).classified, true, 'stored unknown class is classified (unconfirmed environment)')
@@ -80,7 +76,7 @@ eq(reason(jobPhotoProfile({ ...vinamilk, photoClass: cls(null) }), img({ id: 'em
 
 // 실제 목록 — 기존 결함 3개가 구조상 사라졌는지
 const all = (photoManifestData as unknown as { images: ImageEntry[] }).images
-const cafeKitchen = jobPhotoProfile({ category: 'am_thuc_do_uong', company: 'Highlands Coffee', title: 'Phụ bếp quán cà phê', primaryRoleCode: '9402', photoClass: cls('cafe') })
+const cafeKitchen = jobPhotoProfile({ category: 'am_thuc_do_uong', company: 'Highlands Coffee', title: 'Phụ bếp quán cà phê', occupationCode: '9402', photoClass: cls('cafe') })
 const sel1 = selectImage(cafeKitchen, all)
 eq(sel1.image, null, 'defect 2: cafe kitchen assistant never gets the barista photo → neutral')
 const shortCode = selectImage(prof({ roleCode: '5' }), all)
@@ -99,7 +95,7 @@ eq(all.filter((m) => m.neutral).map((m) => m.id), ['neutral-khac'], 'one neutral
 for (const code of ['5131', '5230', '9112', '9402', '540', '5223', '4406', '9621', '8344', '25', '22', '9321']) {
   for (const env of [null, 'nha_hang', 'cafe', 'nha_may', 'kho_hang', 'ban_hang_dien_thoai'] as const) {
     for (const g of ['am_thuc_do_uong', 'dich_vu', 'van_phong', 'quan_ly_ban_hang', 'san_xuat_xay_dung', 'lai_xe_giao_hang', 'cntt_ky_thuat']) {
-      const f = managedPhoto(g, code, 1, env)
+      const f = managedPhoto(g, code, 1, cls(env))
       const hit = all.find((m) => m.file === f && !m.neutral)
       if (hit && !matchImage(prof({ industry: g, roleCode: code, env, envConfidence: env ? 'confirmed' : 'unknown' }), hit).ok) throw new Error(`screen picked a non-matching photo: ${g}/${code}/${env} → ${hit.id}`)
     }

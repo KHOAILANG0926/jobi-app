@@ -103,7 +103,19 @@ export const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,desc
 const PAGE_ROWS = 1000   // 한 번에 받는 줄 수 상한(PostgREST 기본) — 이보다 많으면 나눠 읽는다
 const fail = (error, what) => { if (error) throw Object.assign(new Error(`${what}: ${error.message ?? ''}`.slice(0, 500)), { code: error.code, details: error.details }) }
 
+import { storedPhotoClass } from '../../src/lib/photoClass.mjs'
+import { brandFor } from '../../src/lib/brandLogo.ts'
+import { assembleBrands } from '../../src/lib/brandRows.ts'
+
 export function intakeDb(db) {
+  let brands
+  async function loadBrands() {
+    const [b, a] = await Promise.all([
+      db.from('job_brands').select('id,name,category,industry,domain,logo_url,initial,color,featured').eq('active', true),
+      db.from('job_brand_aliases').select('brand_id,alias,is_primary').eq('active', true),
+    ])
+    return assembleBrands(b.data ?? [], a.data ?? [])
+  }
   const artifacts = () => db.from('research_artifacts')
   return {
     async artifactGet(kind, name) {
@@ -133,10 +145,29 @@ export function intakeDb(db) {
       return (data ?? []).length > 0
     },
     async ingest(payload) {
-      const { data, error } = await db.rpc('ingest_job', { p: payload })
-      fail(error, 'ingest_job')
-      const id = Number(data)
+      if (payload.photo_class) {
+        const directory = await (brands ??= loadBrands().catch(() => []))
+        const brand = brandFor({ company: payload.company ?? '', title: payload.title ?? '' }, directory)
+        payload = { ...payload, photo_class: storedPhotoClass(payload.photo_class, brand?.id) }
+        if (!payload.photo_class) delete payload.photo_class
+      }
+      // 기존 공고는 조회 뒤 다른 작업자가 먼저 채울 수 있으므로 원자적인 빈칸 쓰기만 사용한다.
+      const fill = payload.refresh && payload.job_id && payload.photo_class
+      if (fill) {
+        delete payload.photo_class
+        payload.update_fields = payload.update_fields.filter(k => k !== 'photo_class')
+      }
+      let id = Number(payload.job_id)
+      if (!fill || payload.update_fields.length) {
+        const { data, error } = await db.rpc('ingest_job', { p: payload })
+        fail(error, 'ingest_job')
+        id = Number(data)
+      }
       if (!Number.isSafeInteger(id) || id <= 0) throw new Error('ingest_job이 공고 번호를 돌려주지 않음')
+      if (fill) {
+        const { error } = await db.rpc('job_judgment_write', { p_job: id, p: { photo_class: fill, only_if_no_photo_class: true } })
+        fail(error, 'job_judgment_write')
+      }
       return id
     },
     async hide(id) {

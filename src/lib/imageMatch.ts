@@ -10,6 +10,8 @@ export interface ImageEntry {
   id: string
   /** 전용 사진은 활성 브랜드의 고유 번호가 같을 때만 쓴다. */
   brand_id?: number
+  /** 공고에 첨부된 검수 완료 실사 원본의 저장 경로. */
+  workplace_ref?: string
   file: string
   /** 업종(category). 직무 코드가 없는 '업종 일반' 사진의 업종 대조에만 쓴다. */
   group: string
@@ -44,6 +46,7 @@ export type EnvConfidence = 'confirmed' | 'unconfirmed' | 'conflict' | 'unknown'
 /** 공고 쪽 분류(저장하지 않는 계산값). */
 export interface PhotoProfile {
   brandId?: number
+  images?: readonly string[]
   industry: string | null | undefined
   roleCode: string | null | undefined
   env: string | null
@@ -56,7 +59,7 @@ export interface PhotoProfile {
   classified?: boolean
 }
 
-export type RejectReason = 'brand-mismatch' | 'industry-mismatch' | 'job-mismatch' | 'fit-mismatch' | 'product-mismatch' | 'env-mismatch' | 'env-unconfirmed'
+export type RejectReason = 'workplace-mismatch' | 'brand-mismatch' | 'industry-mismatch' | 'job-mismatch' | 'fit-mismatch' | 'product-mismatch' | 'env-mismatch' | 'env-unconfirmed'
 export type Tier = 'A' | 'B' | 'C' | 'D' | 'E'
 export type MatchResult = { ok: true; tier: Tier; productMatch: boolean } | { ok: false; reason: RejectReason }
 
@@ -70,6 +73,7 @@ export function codeStartsWith(roleCode: string | null | undefined, codes: reado
 
 /** 사진 한 장이 이 공고에 쓸 수 있는지. 거부 사유는 코드로 돌려준다(점검 표·시험이 같은 코드를 읽는다). */
 export function matchImage(profile: PhotoProfile, img: ImageEntry): MatchResult {
+  if (img.workplace_ref && (img.kind !== 'stock' || !img.review || !Array.isArray(profile.images) || !profile.images.includes(img.workplace_ref))) return { ok: false, reason: 'workplace-mismatch' }
   if (img.brand_id != null && img.brand_id !== profile.brandId) return { ok: false, reason: 'brand-mismatch' }
   if (img.neutral) return { ok: false, reason: 'industry-mismatch' }
   const roles = img.roles ?? []
@@ -124,8 +128,9 @@ export function selectImage(profile: PhotoProfile, images: readonly ImageEntry[]
   }
   if (!ok.length) return { image: null, tier: null, candidates: [], rejected, missingEnvironment }
   const rank = (x: { img: ImageEntry; tier: Tier; productMatch: boolean }) => TIER_ORDER[x.tier] * 4 + (x.productMatch ? 0 : 2) + (x.img.group === profile.industry ? 0 : 1) // 같은 단계면 만든 종류 일치 → 같은 업종 순
+  const site = ok.filter(x => x.img.workplace_ref)
   const dedicated = ok.filter(x => x.img.brand_id != null)
-  const pool = dedicated.length ? dedicated : ok
+  const pool = site.length ? site : dedicated.length ? dedicated : ok
   const best = Math.min(...pool.map(rank))
   const top = pool.filter((x) => rank(x) === best)
   const image = top.reduce((a, b) => ((usage?.get(b.img.id) ?? 0) < (usage?.get(a.img.id) ?? 0) ? b : a)).img
@@ -138,17 +143,4 @@ export function auditAssigned(profile: PhotoProfile, assigned: ImageEntry | unde
   if (assigned.neutral) return { fit: true }
   const m = matchImage(profile, assigned)
   return m.ok ? { fit: true, tier: m.tier } : { fit: false, reason: m.reason }
-}
-
-/** 공고 환경 근거 합치기(대표 2026-12-14 ④): 문자 근거(회사 이름·제목·원문 낱말, 기존 판정)가 기준이고, Google 업체 종류는 근거 하나일 뿐 단독 확정이 아니다.
- *  문자 근거 있음 + Google 없음/같은 업종 → confirmed(문자 근거 환경) / 문자 근거와 Google이 다른 업종 → conflict / 문자 근거 없음 + Google만 → unconfirmed / 둘 다 없음 → unknown.
- *  `industryOf`: 환경 → 업종(목록 manifest.json environment_groups). */
-export function combineEnvironment(textEnv: string | null, googleEnv: string | null, industryOf: (env: string) => string | undefined): { env: string | null; confidence: EnvConfidence; evidence: string[] } {
-  const evidence: string[] = []
-  if (textEnv) evidence.push(`text:${textEnv}`)
-  if (googleEnv) evidence.push(`google:${googleEnv}`)
-  if (textEnv && googleEnv && textEnv !== googleEnv && industryOf(textEnv) !== industryOf(googleEnv)) return { env: null, confidence: 'conflict', evidence }
-  if (textEnv) return { env: textEnv, confidence: 'confirmed', evidence }
-  if (googleEnv) return { env: googleEnv, confidence: 'unconfirmed', evidence }
-  return { env: null, confidence: 'unknown', evidence }
 }

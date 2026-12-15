@@ -15,7 +15,7 @@ eq(u('quan_ly_ban_hang', null, cls('ban_hang_dien_may')), '/images/industry/ban_
 eq(u('quan_ly_ban_hang', null, cls('ban_hang_noi_that')), '/images/industry/ban_hang_noi_that.jpg', '매트리스·가구 매장')
 eq(u('quan_ly_ban_hang', '5222', cls('ban_hang_dien_thoai')), '/images/industry/ban_hang_dien_thoai.jpg', '휴대전화 매장')
 // ② '미확인'(원문에 근거 없음): 환경 한정 사진은 고르지 않는다 — 업종 기본 사진이나 중립 이미지
-eq(u('quan_ly_ban_hang', '5222', cls(null)), '/images/industry/quan_ly_ban_hang.jpg', '판매 환경 미확인 → 일반 판매 사진(휴대전화·가전으로 추측하지 않음)')
+eq(u('quan_ly_ban_hang', '5222', cls(null)), '/images/industry/khac.jpg', '판매 환경 미확인 → 마트로 추측하지 않음')
 eq(u('san_xuat_xay_dung', '8212', cls(null)), '/images/industry/khac.jpg', '공장 종류 미확인 → 중립(엉뚱한 공장 그림 금지)')
 // ③ 분류 칸이 없거나 모양이 틀림(AI 분류 전): 새로 고르지 않는다 — 임의 배정 금지. 이미 정해진 배정만 그대로.
 eq(u('am_thuc_do_uong', '5132', undefined), '/images/industry/khac.jpg', '분류 없음 → 중립')
@@ -62,4 +62,41 @@ console.log('cardPhoto ok')
   eq(resolveImage({ ...profile, brandId: 8 }, { images, assignedId: 'dedicated' })?.id, 'generic', 'wrong brand cannot leak')
   eq(resolveImage({ ...profile, roleCode: '5120' }, { images }), null, 'brand never overrides role')
   eq(resolveImage({ ...profile, classified: false }, { images }), null, 'no new assignment without class')
+}
+
+// 저장값으로 재현. 외부 AI·운영 DB 호출 없음. 사례의 원문 전체를 대신하지 않는다.
+{
+  const { jobPhotoUrl, resolveImage } = await import('./cardPhoto.ts')
+  const { checkPhotoClass } = await import('./photoClass.mjs')
+  const { jobRepresentativeImageUrl } = await import('./companyLogo.ts')
+  const { assembleBrands } = await import('./brandRows.ts')
+  const { brandLogoFor } = await import('./brandLogo.ts')
+  const brands = assembleBrands([{ id: 8, name: 'Demo', domain: 'example.org', category: 'retail' }], [{ brand_id: 8, alias: 'Demo Store' }])
+  const sales = { id: 'sb-7854', company: 'Spiral / LG', title: 'Nhân viên bán hàng', category: 'quan_ly_ban_hang' as const, occupationCode: '5223', primaryRoleCode: '5131' }
+  const read = (env: string, evidence: string, text: string) => checkPhotoClass({ env, class_evidence: evidence }, text)
+  const appliances = { ...sales, photoClass: read('ban_hang_dien_may', 'bán tủ lạnh', 'Tư vấn bán tủ lạnh tại cửa hàng') }
+  eq(jobPhotoUrl(appliances), '/images/industry/sales_appliances/sales_appliances_001.webp', '7854 appliance sales evidence')
+  for (const representativeImageId of ['legacy-quan_ly_ban_hang', 'template-03-ban-hang', 'template-03b-ban-hang']) {
+    eq(jobPhotoUrl({ ...sales, representativeImageId, photoClass: read('ban_hang_dien_may', 'bán tủ lạnh', sales.title) }), '/images/industry/khac.jpg', '7854 no supermarket without evidence')
+  }
+  eq(jobPhotoUrl({ ...sales, photoClass: cls('ban_hang_sieu_thi') }) !== '/images/industry/khac.jpg', true, 'confirmed supermarket remains eligible')
+  const branded = { ...appliances, company: 'Demo Store' }
+  eq(!!brandLogoFor(branded, brands), true, 'separate brand logo stays available')
+  eq(jobRepresentativeImageUrl(branded, brands), jobPhotoUrl(branded, brands), 'brand logo cannot cover the representative photo')
+  const profile = jobPhotoProfile(branded, brands)
+  const common = { id: 'common', group: sales.category, file: 'common', kind: 'stock' as const, env: 'ban_hang_dien_may' as const, roles: ['5223'], review: { by: 'test', at: '2026-12-15' } }
+  const images = [common, { ...common, id: 'brand', brand_id: 8 }, { ...common, id: 'site', workplace_ref: 'uploads/site.jpg' }]
+  eq(resolveImage({ ...profile, images: ['uploads/site.jpg'] }, { images })?.id, 'site', 'reviewed workplace first')
+  eq(resolveImage({ ...profile, images: ['other.jpg'] }, { images })?.id, 'brand', 'no cross-site photo')
+  eq(resolveImage({ ...profile, brandId: 11 }, { images })?.id, 'common', 'no cross-brand photo')
+  eq(resolveImage({ ...profile, roleCode: '5120' }, { images }), null, 'wrong duty: neutral')
+  for (const id of [7543,7544,7545]) eq(jobPhotoUrl({ id, company: 'Jollibee', occupationCode: '9401', category: 'am_thuc_do_uong', photoClass: cls('nha_hang') }).includes('fast_food_prep'), true, 'kitchen role')
+  eq(jobPhotoUrl({ id: 7804, company: 'Jollibee', occupationCode: '5131', photoClass: cls('nha_hang') }).includes('fast_food_prep'), false, 'service role')
+  for (const company of ['KHVATEC', 'Goertek']) eq(jobPhotoUrl({ company, occupationCode: '82022', photoClass: cls('nha_may_dien_tu') }).includes('general_electronics'), true, 'assembly')
+  for (const company of ['Zhan An', 'Yuzhan']) {
+    const photoClass = checkPhotoClass({ env: 'nha_may', product: 'baobi-in', class_evidence: 'sản xuất bao bì' }, 'Công việc: sản xuất bao bì')
+    eq(jobPhotoProfile({ company, photoClass }).product, 'baobi-in', 'product from a synthetic body')
+  }
+  eq(jobPhotoUrl({ company: 'Woojoen', occupationCode: '82022', description: 'định danh điện tử', photoClass: cls(null) }).includes('electronics'), false, '7422 identity text is not a production line')
+  eq(jobPhotoUrl({ company: 'Bún chả', occupationCode: '5120', photoClass: cls('nha_hang_nuong') }).includes('serving_bbq'), false, '7485 grill cook is not a waiter')
 }

@@ -187,7 +187,7 @@ export class IntakeEngine {
     if (str(job.occupation_code).trim() && str(job.occupation_evidence).trim()) {
       // 코드가 이미 있어도 사진 분류가 없으면 채운다(사진 배정은 저장된 분류만 쓴다 — 대표 2026-12-14). 못 부르면 비워 두고 공개·등록은 막지 않는다.
       if (!job.photo_class && this.deps.readPhotoClass) {
-        const pc = await this.read(job, `photoclass\n${title}\n${text}`, () => this.deps.readPhotoClass!(title, text))
+        const pc = await this.read(job, `photoclass\n${text || title}`, () => this.deps.readPhotoClass!(title, text))
         if (pc?.photo_class) job.photo_class = pc.photo_class
       }
       return
@@ -197,7 +197,7 @@ export class IntakeEngine {
     const code = str(got.code).trim(), evidence = str(got.evidence).trim()
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
-    if (got.photo_class) job.photo_class = got.photo_class
+    if (!job.photo_class && got.photo_class) job.photo_class = got.photo_class
     if (!job.occupation_code) asked(job, 'occupation', `${title}|${text}`)
     // 사이트 칸이 없는 원문 글(Facebook 등 — 회사 이름도 AI가 읽는 글)은 제목도 같은 읽기의 직무 이름(원문 글자 그대로)을 쓴다 —
     // 수집기의 첫 줄 규칙은 주소·'BẮC NINH TUYỂN DỤNG GẤP' 같은 줄을 제목으로 잡았다(2026-12-14 10건 시험). 직무 이름을 못 받으면 수집기 제목 그대로.
@@ -297,9 +297,10 @@ export class IntakeEngine {
 
   /** 사진 분류만(직업코드는 이미 있는 기존 공고 보완). null = 지금 AI를 못 부름 → 분류 칸은 비워 두고 다음에. */
   async classifyPhoto(job: IntakeJob): Promise<unknown | null> {
+    if (job.photo_class) return job.photo_class
     if (!this.deps.readPhotoClass) return null
     const text = str(job.source_text) || str(job.description), title = str(job.title)
-    const pc = await this.read(job, `photoclass\n${title}\n${text}`, () => this.deps.readPhotoClass!(title, text))
+    const pc = await this.read(job, `photoclass\n${text || title}`, () => this.deps.readPhotoClass!(title, text))
     return pc?.photo_class ?? null
   }
 

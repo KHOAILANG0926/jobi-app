@@ -14,16 +14,24 @@ const make = (o: { category: string; code: string; company: string; title: strin
   const info = jobRoleInfo({ description: o.description, occupationCode: o.code })
   return { category: o.category, company: o.company, title: o.title, description: o.description, occupationCode: o.code, photoClass: o.photoClass, ...info }
 }
-const yagami = make({ category: 'dich_vu', code: '9112', company: 'MỲ CAY YAGAMI', title: 'MỲ CAY YAGAMI ĐANG TUYỂN NHÂN VIÊN', description: D6337, photoClass: cls('nha_hang_pho') })
-const mediamart = make({ category: 'lai_xe_giao_hang', code: '8322', company: 'SIÊU THỊ ĐIỆN MÁY MEDIAMART', title: 'HỆ THỐNG SIÊU THỊ ĐIỆN MÁY MEDIAMART TUYỂN DỤNG – KHU VỰC BẮC NINH', description: D5994, photoClass: cls('ban_hang_dien_may') })
+const original6337 = make({ category: 'dich_vu', code: '9112', company: 'MỲ CAY YAGAMI', title: 'MỲ CAY YAGAMI ĐANG TUYỂN NHÂN VIÊN', description: D6337, photoClass: cls('nha_hang_pho') })
+const original5994 = make({ category: 'lai_xe_giao_hang', code: '8322', company: 'SIÊU THỊ ĐIỆN MÁY MEDIAMART', title: 'HỆ THỐNG SIÊU THỊ ĐIỆN MÁY MEDIAMART TUYỂN DỤNG – KHU VỰC BẮC NINH', description: D5994, photoClass: cls('ban_hang_dien_may') })
 const guard = make({ category: 'dich_vu', code: '540', company: 'Công ty Cổ phần Dịch vụ Bảo vệ Bảo An VCC', title: 'Tuyển gấp 200 nhân viên bảo vệ tại Bắc Ninh', description: D5368, photoClass: cls(null) })
 
+// 원문에서 검색용으로 추정한 직무와 저장된 직무가 달라도 사진은 저장된 값을 따른다.
+eq(jobPhotoProfile(original6337).roleCode, '9112', '6337 stored code cannot be replaced by description keywords')
+eq(jobPhotoProfile(original5994).roleCode, '8322', '5994 stored driver code is preserved')
+eq(jobPhotoUrl(original6337), '/images/template/02c-an-uong.jpg', '6337 does not inherit a waiter photo')
+eq(jobPhotoUrl(original5994), '/images/industry/ban_hang_dien_may.jpg', '5994 driver does not inherit a porter photo')
+// 같은 글에서 각각 서빙·배송으로 저장된 경우의 재현
+const yagami = { ...original6337, category: 'am_thuc_do_uong', occupationCode: '5131' }
+const mediamart = { ...original5994, occupationCode: '9621' }
 // 식당 복수 직무(서빙·주문·주방·잡일) → 대표 직무(서빙)의 업종 = 음식 → 식당 그림. 청소 직무는 검색에는 남는다(jobRoles.test).
 eq(photoCategory(yagami), 'am_thuc_do_uong', '6337 representative role decides the photo group')
 eq(jobPhotoUrl(yagami), '/images/industry/ordering_noodle_restaurant/ordering_noodle_restaurant_001.webp', '6337 card = noodle-restaurant ordering picture (role 5131 + env pho)')
 // 카드·상세 ④는 저장된 고정 배정 번호를 같이 쓰므로 같은 사진이다(배정 전 계산값은 목록에 같은 직무·환경 사진이 여럿이면 갈릴 수 있어 이 시험은 배정된 경우로 확인한다).
 for (const assigned of ['ordering_noodle_restaurant_001', 'serving_pho_001']) {
-  eq(detailLook(photoCategory(yagami), 6337, null, yagami.primaryRoleCode, assigned, yagami.photoClass).photo, jobPhotoUrl({ ...yagami, representativeImageId: assigned }), '6337 detail = same picture as the card when assigned (' + assigned + ')')
+  eq(detailLook(photoCategory(yagami), 6337, null, yagami.occupationCode, assigned, yagami.photoClass).photo, jobPhotoUrl({ ...yagami, representativeImageId: assigned }), '6337 detail = same picture as the card when assigned (' + assigned + ')')
 }
 // 가전 마트의 배송·운전·판매 복수 직무 → 직무들을 포괄하는 근무환경(가전 매장).
 eq(photoCategory(mediamart), 'lai_xe_giao_hang', '5994 role-first: delivery group has an appliance-delivery picture for the primary role + environment')
@@ -62,7 +70,7 @@ eq(rowToJob({ id: 9002, title: 't', company: 'c', category: 'dich_vu', occupatio
 // 고정 배정기도 같은 입력(jobPhotoProfile)을 쓰므로 5994 유형은 이제 배정 후보가 있다(이미 배정된 공고는 assignedId가 그대로 이긴다).
 eq(resolveImage(jobPhotoProfile(mediamart), { usage: new Map() })?.id, 'delivery_appliances_001', 'assigner finds the appliance delivery picture')
 // 일반 사례: 직무 중심 — 복수 직무 매장 공고라도 대표 직무·환경에 맞는 사진이 목록에 없으면 기존처럼 근무환경 업종(매장).
-eq(photoCategory({ category: 'lai_xe_giao_hang', company: 'Siêu thị điện máy X', title: 'Tuyển nhân viên', description: 'bán hàng, lái xe', occupationCode: '8322', roleCodes: ['8322', '5223'], primaryRoleCode: '8322', photoClass: cls('ban_hang_dien_may') }), 'quan_ly_ban_hang', 'no photo for the primary role → environment group')
+eq(photoCategory({ category: 'lai_xe_giao_hang', company: 'Siêu thị điện máy X', title: 'Tuyển nhân viên', description: 'bán hàng, lái xe', occupationCode: '8322', roleCodes: ['8322', '5223'], primaryRoleCode: '8322', photoClass: cls('ban_hang_dien_may') }), 'lai_xe_giao_hang', 'no photo must not change stored category')
 // ── 환경 일반 사진(대표 2026-12-02 A-2, 2026-12-14 새 대조): 직무가 정해진 사진은 다른 직무 공고의 후보가 아니고, 환경 일반 사진은 환경과 적합 범위(fits)가 맞을 때만 쓴다.
 const mk = (id: string, group: string, roles: string[], env: string | null, fits?: 'any' | string[]) => ({ id, file: '/' + id, group, roles, env, ...(env ? { envs: [env] } : {}), ...(fits ? { fits } : {}), kind: 'ai' as const, origin: 'test', scene: 'test', review: { by: 't', at: '2026-12-14' } })
 const a2 = [mk('dv-clean-cafe', 'dich_vu', ['9112'], 'cafe'), mk('am-barista-cafe', 'am_thuc_do_uong', ['5132'], 'cafe'),

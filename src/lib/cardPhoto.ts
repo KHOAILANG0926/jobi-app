@@ -5,7 +5,6 @@
  */
 import { brandFor } from './brandLogo'
 import type { BrandDefinition } from '../data/brandDirectory'
-import { categoryForOccupation } from './jobRoles.ts'
 import photoManifest from '../../data/industry-photos/manifest.json' with { type: 'json' }
 import { auditAssigned, selectImage, type PhotoProfile, type ImageEntry } from './imageMatch.ts'
 import { readPhotoClass, type PhotoClass } from './photoClass.mjs'
@@ -19,7 +18,7 @@ export function industryPhotoUrl(category: string | null | undefined, roleCode?:
 /** 대표 이미지 목록(data/industry-photos/manifest.json) — 이미지 추가는 이 목록에 한 줄만(코드 수정 없음, 2026-11-27 Lee 승인).
  *  id = 고유 번호(고정 배정이 이 번호를 저장), file, group = 업종(category), roles = 맞는 공식 직업코드 앞자리, env = 근무환경(ENV_KEYS 중 하나, 없으면 null),
  *  kind = stock(실제 사진)·ai(우리가 만든 그림), source = SOURCES.json 열쇠(stock) 또는 origin = 제작 출처 글(ai). 출처·라이선스는 지우지 않는다(photoManifest.test가 지킴). */
-export const ENV_KEYS = ['nha_hang', 'nha_hang_nuong', 'nha_hang_lau', 'nha_hang_pho', 'cafe', 'ban_hang_dien_may', 'ban_hang_dien_thoai', 'ban_hang_noi_that', 'ban_hang_thoi_trang', 'ban_hang_tien_loi', 'nha_may', 'nha_may_dien_tu', 'nha_may_nhua', 'kho_hang', 'khach_san'] as const
+export const ENV_KEYS = ['nha_hang', 'nha_hang_nuong', 'nha_hang_lau', 'nha_hang_pho', 'cafe', 'ban_hang_sieu_thi', 'ban_hang_dien_may', 'ban_hang_dien_thoai', 'ban_hang_noi_that', 'ban_hang_thoi_trang', 'ban_hang_tien_loi', 'nha_may', 'nha_may_dien_tu', 'nha_may_nhua', 'kho_hang', 'khach_san'] as const
 export type PhotoEnv = (typeof ENV_KEYS)[number]
 export interface ManagedImage extends ImageEntry {
   env?: PhotoEnv | null
@@ -35,26 +34,27 @@ export function resolveImage(profile: PhotoProfile, o: { seed?: number; assigned
   const images = o.images ?? MANAGED
   const assigned = o.assignedId ? images.find((m) => m.id === o.assignedId) : undefined
   // 분류가 아직 없으면(AI 분류 전) 새로 고르지 않는다 — 이미 정해진 배정만 그대로 두고, 없으면 null(= 중립 이미지, 임의 배정 금지).
-  if (profile.classified === false) return assigned?.brand_id == null || assigned.brand_id === profile.brandId ? assigned ?? null : null
+  if (profile.classified === false) {
+    if (assigned?.workplace_ref && !profile.images?.includes(assigned.workplace_ref)) return null
+    return assigned?.brand_id == null || assigned.brand_id === profile.brandId ? assigned ?? null : null
+  }
   if (assigned && auditAssigned(profile, assigned).fit) return assigned
   const sel = selectImage(profile, images, o.usage)
   if (o.usage || !sel.image) return sel.image as ManagedImage | null
   return sel.candidates[Math.abs(Math.trunc(o.seed || 0)) % sel.candidates.length] as ManagedImage
 }
 /** 저장된 사진 분류로 만든 공고 쪽 분류로 사진 파일을 고른다(화면용). 맞는 사진이 없거나 분류가 없으면 중립 이미지. */
-export function managedPhoto(category: string | null | undefined, roleCode: string | null | undefined, seed: number, photoClass?: unknown, assignedId?: string | null, brandId?: number): string {
+export function managedPhoto(category: string | null | undefined, roleCode: string | null | undefined, seed: number, photoClass?: unknown, assignedId?: string | null, brandId?: number, images?: string[]): string {
   const profile = profileFromClass(category, roleCode, photoClass)
-  return resolveImage({ ...profile, brandId }, { assignedId, seed })?.file ?? NEUTRAL_PHOTO
+  return resolveImage({ ...profile, images, brandId: profile.brandId ?? brandId }, { assignedId, seed })?.file ?? NEUTRAL_PHOTO
 }
 /** 공고 쪽 분류 한 곳: 저장된 사진 분류(근무환경·생산 제품)를 그대로 옮긴다. 분류 칸이 없거나 모양이 틀리면 classified=false(새로 고르지 않음), 미확인(env·product 없음)이면 환경 한정 사진은 못 고른다. */
 export function profileFromClass(category: string | null | undefined, roleCode: string | null | undefined, photoClass?: unknown): PhotoProfile {
   const pc: PhotoClass | null = readPhotoClass(photoClass)
-  return { industry: category, roleCode, env: pc?.env ?? null, envConfidence: pc?.env ? 'confirmed' : 'unknown', product: pc?.product ?? null, evidence: pc ? (pc.evidence ? [`ai:${pc.evidence}`] : ['ai:미확인']) : ['분류 없음'], classified: !!pc }
+  return { brandId: pc?.brand_id, industry: category, roleCode, env: pc?.env ?? null, envConfidence: pc?.env ? 'confirmed' : 'unknown', product: pc?.product ?? null, evidence: pc ? (pc.evidence ? [`ai:${pc.evidence}`] : ['ai:미확인']) : ['분류 없음'], classified: !!pc }
 }
 export const photoManifestData = MANIFEST
 
-/** 근무환경 → 업종(목록 manifest.json의 environment_groups 한 곳 — 등록 스크립트도 같은 표를 읽는다). 새 대조가 환경 근거 충돌을 업종 수준으로만 판단하는 데 쓴다. */
-const ENV_INDUSTRY = (photoManifest as unknown as { environment_groups: Record<string, string> }).environment_groups
 /** 이미지 종류(AI 그림/실제 사진) — 목록에 있는 사진만 안다. 표시 방식은 승인된 화면 변경이라 따로 한다. */
 export function managedPhotoKind(file: string): 'stock' | 'ai' | undefined { return MANAGED.find((m) => m.file === file)?.kind }
 /** AI 그림 표시 대상 판정(대표 2026-11-28) — 이미지 목록 kind='ai'인 우리 그림만. 기업 사진·브랜드 로고·실제 사진(stock)은 아니다. */
@@ -63,25 +63,18 @@ export const isAiPhoto = (url?: string | null): boolean => !!url && managedPhoto
 
 export interface PhotoJob {
   id?: string | number
+  images?: string[]
   category?: string | null; subcategory?: string | null; company?: string | null; title?: string | null; description?: string | null
   occupationCode?: string | null; roleCodes?: string[]; primaryRoleCode?: string; representativeImageId?: string | null
   /** 저장된 사진 분류(local_jobs.photo_class, AI가 원문 전체에서 읽음) */ photoClass?: unknown
 }
-// 단일 직무는 저장 업종 그대로, 복수 업종은 대표 직무를 우선한다. 이 단계에서는 사진을 고르지 않는다.
-function mixedIndustries(job: PhotoJob) {
-  return new Set((job.roleCodes ?? []).filter(c => c !== '5').map(categoryForOccupation).filter(Boolean)).size > 1
-}
-export function photoCategory(job: PhotoJob): string | null | undefined {
-  if (!mixedIndustries(job)) return job.category
-  const profile = jobPhotoProfile(job)
-  return resolveImage(profile)?.group ?? (profile.env && ENV_INDUSTRY[profile.env]) ?? profile.industry
-}
+// 검색 메뉴의 복수 직무 판정은 사진에 사용하지 않는다.
+export function photoCategory(job: PhotoJob) { return job.category }
 
 export function jobPhotoProfile(job: PhotoJob, brands: BrandDefinition[] = []): PhotoProfile {
-  const role = job.primaryRoleCode || job.occupationCode
-  const industry = mixedIndustries(job) ? categoryForOccupation(job.primaryRoleCode) ?? job.category : job.category
-  const profile = profileFromClass(industry, role, job.photoClass)
-  if (brands.length) profile.brandId = brandFor({ company: job.company ?? '', title: job.title ?? '' }, brands)?.id
+  const profile = profileFromClass(job.category, job.occupationCode, job.photoClass)
+  profile.images = job.images
+  if (!profile.brandId && brands.length) profile.brandId = brandFor({ company: job.company ?? '', title: job.title ?? '' }, brands)?.id
   return profile
 }
 export function jobPhotoUrl(job: PhotoJob, brands: BrandDefinition[] = []): string {

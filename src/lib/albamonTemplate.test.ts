@@ -24,7 +24,7 @@ console.log('albamonTemplate: industry color, box style, stored-class photos pas
   eq(ph('am_thuc_do_uong', cls('nha_hang_nuong')), '/images/industry/serving_bbq_restaurant/serving_bbq_restaurant_001.webp', 'grill restaurant')
   for (const seed of [1, 2, 3, 4]) if (ph('am_thuc_do_uong', cls('nha_hang'), seed) === '/images/template/02c-an-uong.jpg') throw new Error('plain restaurant never gets the pho kitchen')
   eq(ph('am_thuc_do_uong', cls('nha_hang_pho')), '/images/industry/ordering_noodle_restaurant/ordering_noodle_restaurant_002.webp', 'pho shop → noodle restaurant photo')
-  eq(ph('quan_ly_ban_hang', cls(null), 0, '5223'), '/images/industry/quan_ly_ban_hang.jpg', 'unconfirmed shop kind → general sales photo of the same industry')
+  eq(ph('quan_ly_ban_hang', cls(null), 0, '5223'), '/images/industry/khac.jpg', 'unconfirmed shop kind cannot imply a supermarket')
   eq(ph('san_xuat_xay_dung', cls('nha_may', 'may'), 1, '8212'), '/images/template/07-may.jpg', 'garment factory')
 }
 console.log('albamonTemplate: stored-class detail photos passed')
