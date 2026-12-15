@@ -19,6 +19,7 @@ import { conditionBadges } from '../lib/jobConditions'
 import { AiPhotoBadge } from '../lib/AiPhotoBadge'
 import { shortArea } from '../lib/shortArea'
 import { cardCompanyParts, cardTitle } from '../lib/cardText'
+import { useJobTitleTranslations } from '../lib/useJobTranslation'
 import { T } from '../lib/i18n'
 
 // 2026-11-02 Lee: 로고·포스터가 없거나 깨지면 로고 자리를 업종 대표 사진으로 채운다(카드 틀은 그대로, 사람인 방식).
@@ -56,6 +57,7 @@ interface JobCardProps {
 export default function JobCard({
   job, isApplied, distanceKm, distancePrecise,
 }: JobCardProps) {
+  const titleTr = useJobTitleTranslations()   // 번역 2단계(대표 2026-12-15): 저장된 카드 제목 번역, 없으면 원문
   const salary = cardSalary(job)
   const [expanded, setExpanded] = useState(false)
   const conditionsId = useId()
@@ -84,7 +86,7 @@ export default function JobCard({
           </p>
         </div>
       </div>
-      <h3 translate="no" className="jc__title">{cardTitle(job.title, job.company)}</h3>
+      <h3 translate="no" className="jc__title">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</h3>
       <div className="jc__footer">
         <span className="jc__salary">
           {salary && !salary.lines ? <PayLine kind={salary.kind ?? 'other'} text={salary.text} />

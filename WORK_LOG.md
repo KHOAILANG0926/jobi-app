@@ -1,3 +1,9 @@
+## 2026-12-15 — 웹 번역 2단계: 공고 글 AI 번역(Haiku) (Claude)
+- 요청: 대표 "베트남 사이트 번역이 일부만 됨" → "번역은 같이해, 베트남 사이트는 하이쿠"(한국 앱은 Opus, 별도).
+- 변경: 1단계 데모(고정 사전) 합침 · 번역 표 migration(`20261215160000_job_translations`, RLS = local_job_is_visible) · 번역 실행기 `scripts/translate/job-translate.mjs`+`job-translate.yml` · 열쇠 규칙 `src/lib/jobTranslation.ts` · 화면 `useJobTranslation.ts`(상세 제목·상세요강 줄·조건 칸·직무 제목, 카드 제목) · 안내 줄 'AI 번역'.
+- 검증: tsc·build·npm test 188/188 · 시험 DB(Postgres 16)에서 migration+local+production_check · 카드 무결성 브라우저 시험 · 실제 공고 3건 가짜 번역 대입 PC/모바일 줄 일치(#4982 모바일 조건 요약 2줄만 원문).
+- 남은 문제: 실제 번역 품질은 병합·첫 실행 뒤 확인. 조건 요약(계산된 베트남어 문구)·지도 창 등은 1단계 사전 범위.
+
 ## 2026-12-14 — 사진 분류 영구 강제 (Claude)
 - 요청: 대표 12-14 "일회성이 아니라 시스템에서 영구 강제" — 크롤링 AI가 근무환경·생산 제품을 분류·저장, 사진 배정은 저장된 분류만, 낱말 재판정 제거, 누락 시 임의 배정 금지, 기존 공고도 같은 체계, 위반 시 기존 검사 실패.
 - 변경: DB `local_jobs.photo_class`+판정 쓰기 함수 허용 칸(STRICT, 대표 Approve) · `photoClass.mjs`·직업분류 AI 둘째 호출에 포함+단독 호출 · 받는 곳·기존 공고 보완·`fillPhotoClasses` · `cardPhoto`/`albamonTemplate`/배정기/점검이 저장된 분류만 사용(낱말표·Google 종류 재판정 삭제) · 정책 색인 P-PHOTO-CLASS.
@@ -43,13 +49,3 @@
 - 변경: ① 사이트 수집기(Muaban·Chợ Tốt·Muaban 세션)가 상세를 열기 전에 고른 주소 전부를 '본 공고'로 기록하던 것을 실제로 연 주소만 기록(`sites_extract.py`) ② Facebook 저장 단계의 기존 공고 전체 조회·중복 거름·필수 조건 재검사를 지움 — 판정은 읽을 때(judge_parsed_job), 같은 공고·기존 공고 보완은 받는 곳(`crawl_facebook.py`) ③ 받는 곳에 보내는 시각을 원문을 읽은 시각으로(Facebook·Vieclam24h 상세 결과 `read_at`·사이트 수집기) ④ 받기 전용 열쇠가 없으면 보내지 않고 쌓아 두는 기존 재전송 경로로(`intake_send.py` — 열쇠 생기면 다음 실행 첫머리에 보냄) ⑤ Facebook이 받는 곳 등록 결과(job_ids)를 저장 결과로 돌려줌(0건 표시 해소) ⑥ 사이트 수집기 `report`가 `route_job`을 두 번 부르던 것을 한 번으로.
 - 검증: 크롤러 시험 전부(브라우저 필요한 DOM 시험 1개는 이 환경에서 원래 실패)·`npm test` 185/185. ①은 수정 전 코드에서 새 시험이 실패함을 확인.
 - 남은 문제: 실제 크롤링 통합 시험은 대표 지시대로 보류.
-## 2026-12-13 — 구조 정리 1~4차: 옛 경로·끝난 실험·형식·중복 검사 삭제 (Claude, 통합 가지 group/1503-cleanup)
-- 요청(대표 12-13 "남아 있는 옛 경로와 불필요한 검사·판정·차단 장치를 제거하고, 동일한 목적의 장치는 하나로 통합 … 구조 정리를 먼저 완료하고 실제 크롤링 통합 시험은 그다음").
-- 변경: 1차(#1537) 실행 경로 없는 옛 코드·끝난 실험 워크플로 9개 삭제 · 2차(#1537) 형식·중복·폐지 검사 삭제(규칙 요약 맞추기 검사, 브랜드 이름 검사, Codex 검토 게이트, Vercel 함수 개수, 병합 출처, R7 자체 시험 단계, 허락 질문 차단, 정답 수정의 PR 설명 문구 요구) · 3차(#1538) 옛 지점 등록 `ingest_branches`, 쓰이지 않던 사진 복사, 전환 스위치 파일, Vieclam24h 수동 쓰기 모드, 관리자 원본 조회 실증, 화면 검사의 끝난 이관 분기, 중복 시험 실행 삭제.
-- 4차: `payload_save.py`의 옛 '저장 전 확인' 모드(check_batch·summary·인자 없는 실행)와 결과를 아무도 쓰지 않던 필수 칸·공고 정책 재판정 삭제 — 남은 것은 원본 보관(--archive-only)과 받는 곳 앞 업종 분류(prepare)뿐.
-- 검증: tsc·`npm test` 185/185·수집기 시험·승인 판정·통합 가지·정책 색인 시험 통과.
-- 남은 문제: 통합 가지 → master 최종 PR 대표 Approve 1회. 그 뒤 Anthropic 크레딧 충전(대표)이 끝나면 실제 크롤링 통합 시험(5→20건).
-## 2026-12-13 — 형식 위주 강제 검사 제거 (Claude, 통합 가지 group/1503)
-- 요청(대표 12-13 "PR 본문 형식, 필수 문구, 제목 낱말 일치 같은 형식 위주 강제 검사와 중복·실효성 없는 검사는 … 제거·통합 … 운영 보안, 데이터 보호, 실제 공고 수집→판독→위치→저장→공개 작동 검증만 유지").
-- 변경: `scripts/check-pr-ready.mjs`(본문 칸·검증 SHA 표·READY 줄·변경 파일 선언·지운 것/합친 것·확인한 기록 제목 낱말·작업 그룹 줄·예외 근거 줄·복제 차단)와 그 봇 증명 줄(`pr-bot-proof.mjs`)·작업 그룹 줄 검사(`groupLinkProblems`)·정책 확인 줄(`policyConfirmProblems`)·새 절 색인 강제(`newSectionProblems`) 삭제. 보호 시험(STATUS·파괴적 migration·비밀값·원문 URL·정답 시험)은 `scripts/check-repository-policy.test.mjs`로 그대로 옮김. 규정 문서·PR 템플릿·결정 0008에서 해당 문장 정리.
-- 검증: tsc·`npm test` 186/186·정책 색인·승인 판정·작업 그룹·게시 단계 시험 통과.

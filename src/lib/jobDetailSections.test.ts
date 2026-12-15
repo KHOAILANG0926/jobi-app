@@ -463,3 +463,16 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   if (/lookText|job\.description|job\.title|job\.company/.test(call)) throw new Error(`상세 ④ 그림 입력에 글자(낱말 판정용)가 다시 들어감: ${call}`)
   console.log('jobDetailSections: 상세 ④ 그림은 저장된 사진 분류만 사용 통과')
 }
+
+// 번역 2단계(대표 2026-12-15): 상세요강에 보이는 줄(번호 지운 뒤)은 모두 번역기가 보낸 글자(src/lib/jobTranslation.ts)로 찾을 수 있어야 한다 — 열쇠가 어긋나면 그 줄만 번역 안 됨.
+{
+  const { translatableTexts, translationLookup } = await import('./jobTranslation.ts')
+  const desc = `Mô tả công việc\n- Phục vụ bàn, dọn dẹp.\nQuyền lợi\n- Lương 6.000.000 - 8.000.000đ/tháng\n- Bao ăn trưa\nLiên hệ\n- Chị Lan: 0987 654 321\n- Zalo 0987654321`
+  const texts = translatableTexts({ title: 'Quán Phở Hà Nội tuyển phục vụ', company: 'Quán Phở Hà Nội', description: desc })
+  const look = translationLookup(Object.fromEntries(texts.map((t) => [t, `T:${t}`])))
+  const shown = detailSections(desc).sections.flatMap((sec) => sec.lines)
+  const missing = shown.filter((line) => /[a-zà-ỹđ]{2,}/i.test(line) && look(line) === null)
+  assert(missing.length === 0, `번역 열쇠 불일치: ${JSON.stringify(missing)}`)
+  assert(!texts.some((t) => /0987/.test(t)), '번역에 전화번호를 보내지 않음')
+  console.log('jobDetailSections: 상세요강 줄 번역 열쇠 일치 통과')
+}

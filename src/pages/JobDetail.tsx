@@ -57,6 +57,7 @@ import { emailApplyUrl, recruitingEmailOf } from '../lib/emailApply'
 import { usesAlbamonLayout, albamonConditionLines, albamonCompose, sourceAgeValue } from '../lib/jobQuyenLoi'
 import { LangScope, T, translateJoined, useLang, useT } from '../lib/i18n'
 import { TranslateNotice } from '../components/TranslateNotice'
+import { useJobTranslation } from '../lib/useJobTranslation'
 
 const CONDITION_DETAIL_KEY: Record<string, DetailTextKey> = {
   allowance: '04', hours: '03', workDays: '03', workPeriod: '03', shift: '03', jobDuration: '03', weekend: '03', benefits: '05',
@@ -175,6 +176,8 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
     return () => { cancelled = true }
   }, [publicJob, jobsLoading, id, user])
   const job = previewJob ?? publicJob ?? adminPreview ?? undefined
+  // 번역 2단계(대표 2026-12-15): 저장된 AI 번역(Haiku)으로 제목·상세요강 줄·자유 서술 칸을 바꾼다. 없으면 원문 그대로. 미리보기는 번역 없음.
+  const tr = useJobTranslation(previewJob ? undefined : job?.id)
   // Lee 2026-11-08 B안: 간편 템플릿으로 쓴 공고는 ④ 상세요강을 그 모양 그대로. 서버 화면(SSR)과 어긋나지 않게 화면이 뜬 뒤에 정리해서 넣는다.
   const [templateHtml, setTemplateHtml] = useState('')
   useEffect(() => { setTemplateHtml(sanitizeTemplateHtml(job?.descriptionHtml)) }, [job?.descriptionHtml])
@@ -435,7 +438,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const linesRow = (key: string, icon: ReactNode, label: string, lines: string[] | undefined) =>
     lines?.length ? row(key, icon, label, <span className="jd2-salary-lines">{lines.map((l, i) => <span key={i} className="jd2-salary-line">{l}</span>)}</span>) : null
   const textRow = (key: string, icon: ReactNode, label: string, value: string | undefined) =>
-    value ? row(key, icon, label, <ConditionLines text={value} showPreview={albamonLayout && key === 'benefits'} compactText={roleSummary ? (key === 'hours' ? `${roleSummary.roleCount} vị trí, giờ khác` : key === 'workDays' ? 'Theo từng vị trí' : key === 'benefits' ? 'Theo từng vị trí' : undefined) : undefined} onOverflowChange={(o) => setConditionOverflow(key, label, value, o)} onMore={() => scrollToDetail(CONDITION_DETAIL_KEY[key] ?? '07')} />) : null
+    value ? row(key, icon, label, <ConditionLines text={tr(value)} showPreview={albamonLayout && key === 'benefits'} compactText={roleSummary ? (key === 'hours' ? `${roleSummary.roleCount} vị trí, giờ khác` : key === 'workDays' ? 'Theo từng vị trí' : key === 'benefits' ? 'Theo từng vị trí' : undefined) : undefined} onOverflowChange={(o) => setConditionOverflow(key, label, value, o)} onMore={() => scrollToDetail(CONDITION_DETAIL_KEY[key] ?? '07')} />) : null
   // 급여 2행 전용: 구조화된 급여·급여 메모만 사용. 원문 설명을 임의 추출/환산하지 않는다.
   const salaryNote = nonEmpty(job.salaryNote)
   const isAllowanceNote = isAllowanceNoteOf(salaryNote)
@@ -689,7 +692,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
               {job.urgent && <span className="jd2-chip jd2-chip--urgent"><T>Tuyển gấp</T></span>}
               {badge && <span className={`jd2-chip jd2-dday jd2-dday--${badge.tone}`}>{badge.label}</span>}
             </div>
-            <h1 translate="no" className={`jd2-header__title jd2-header__title--${shownTitle.length > 85 ? 'long' : shownTitle.length > 45 ? 'medium' : 'short'}`}>{shownTitle}</h1>
+            <h1 translate="no" className={`jd2-header__title jd2-header__title--${shownTitle.length > 85 ? 'long' : shownTitle.length > 45 ? 'medium' : 'short'}`}>{tr(shownTitle)}</h1>
             {/* 결정 0007(Lee 2026-11-01): 제목에 회사명이 보이면 지점명만, 지점명이 없으면 줄을 그리지 않음 */}
             {companyText && <p translate="no" className="jd2-header__company">{companyText}</p>}
             {(salaryText || job.salaryBasis) && (
@@ -1026,7 +1029,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                   <img className="jd2-desc-visual__img" src={subPhoto} alt="" loading="lazy" />
                   <AiPhotoBadge url={subPhoto} variant="banner" />
                   {job.company && <p className="jd2-desc-visual__company">{job.company}</p>}
-                  <p className="jd2-desc-visual__title">{shownTitle}</p>
+                  <p className="jd2-desc-visual__title">{tr(shownTitle)}</p>
                 </div>
                 )}
                 {/* Lee 2026-11-10 "이런 식으로 좀 화려하게"(알바몬 쿠팡 공고 참고) — 최신 틀·10-30 구성 공고만. KDA·여러 직무 공고는 아래 기존 모양 */}
@@ -1035,7 +1038,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                     pill={richPill(detail.sections.find((sec) => sec.key === '04')?.lines ?? [], salaryAmounts(job.salary), salaryAmounts)}
                     sections={descriptionSections.map((sec) => ({ ...sec, lines: [...(conditionExtras[sec.key]?.map((e) => `${e.label}: ${e.text}`) ?? []), ...sec.lines] }))}
                     benefits={benefitIcons.filter((b) => b.active).map((b) => ({ key: b.key, label: b.label }))}
-                    insurance={insuranceTags(albamonLines.insurance)} />
+                    insurance={insuranceTags(albamonLines.insurance)} tr={tr} />
                 ) : descriptionSections.map((section) => (
                   <section key={section.key} id={`jd2-detail-${section.key}`} className="jd2-detail-section">
                     <h3 className="jd2-detail-section__title"><T>{section.label}</T></h3>
@@ -1045,8 +1048,8 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                       ))}
                       {roleSections.find(s => s.key === section.key)?.groups.map((group, groupIndex) => (
                         <Fragment key={group.role ?? groupIndex}>
-                          {group.role && <p className="jd2-detail-section__line" data-role-heading={group.role}><strong>{group.role}</strong></p>}
-                          {group.lines.map((line, index) => <p key={index} className="jd2-detail-section__line">{line.replace(/^\s*[-•*]\s+/, '')}</p>)}
+                          {group.role && <p className="jd2-detail-section__line" data-role-heading={group.role}><strong>{tr(group.role)}</strong></p>}
+                          {group.lines.map((line, index) => <p key={index} className="jd2-detail-section__line">{tr(line.replace(/^\s*[-•*]\s+/, ''))}</p>)}
                         </Fragment>
                       ))}
                     </div>

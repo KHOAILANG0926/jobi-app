@@ -9,13 +9,15 @@ import type { Job } from '../../types/job'
 import type { HomeDiscoveryState } from './HomeMapExplorer'
 import { T } from '../../lib/i18n'
 import { LangSwitcher } from '../LangSwitcher'
+import { useJobTitleTranslations } from '../../lib/useJobTranslation'
 
 function JobSummary({ job }: { job: Job }) {
   const salary = cardSalary(job)
+  const titleTr = useJobTitleTranslations()   // 번역 2단계(대표 2026-12-15): 저장된 카드 제목 번역, 없으면 원문
   // 2026-11-01 Lee: 원래 순서(회사 → 제목 → 위치 → 급여) 그대로, 위치는 동/성까지만, 급여 한 줄(단위 색 + 회색 금액).
   return <NavLink to={`/viec-lam/${job.id}`} className="discovery-job">
     <span className="discovery-job__company">{cardCompanyParts(job.company, shortArea(job.location)).name}</span>
-    <strong className="discovery-job__title">{cardTitle(job.title, job.company)}</strong>
+    <strong translate="no" className="discovery-job__title">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
     <span className="discovery-job__meta"><MapPin size={12} aria-hidden />{cardCompanyParts(job.company, shortArea(job.location)).place}</span>
     <span className="discovery-job__salary">
       {salary && !salary.lines
