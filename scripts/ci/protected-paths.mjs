@@ -42,6 +42,7 @@ export const OWNER_PATHS = [
   '/.github/workflows/fetch-occupation-source.yml',
   '/.github/workflows/intake-manual.yml',
   '/.github/workflows/job-ocr-check.yml',
+  '/.github/workflows/job-translate.yml',
   '/.github/workflows/job-rules-apply.yml',
   '/.github/workflows/korea-fb-research.yml',
   '/.github/workflows/korea-fb-survey.yml',

@@ -34,7 +34,8 @@ for(const role of ['guest','seeker','employer']) {
  if(role==='guest') {
   await actions.getByRole('link',{name:'Đăng nhập / Đăng ký',exact:true}).waitFor()
   assert.equal(await actions.locator('.btn-zalo-header,.header-tabs__signup').count(),0)
-  assert.equal(await actions.locator(':scope > *').count(),3)
+  assert.equal(await actions.locator(':scope > *:not(.lang-switch)').count(),3)
+  assert.equal(await actions.locator(':scope > .lang-switch').count(),1) // 2026-12-15 번역: 언어 버튼 1개
  } else {
   await actions.getByRole('link',{name:session.user.user_metadata.name,exact:true}).waitFor()
   assert.equal(await actions.getByRole('button',{name:'Đăng xuất',exact:true}).count(),1)
