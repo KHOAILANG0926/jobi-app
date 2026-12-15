@@ -61,6 +61,7 @@ console.log('admin business-search: no TS import, search/detail split, Goong nor
   const r = googleErrorReason(body)
   assert(r?.status === 'RESOURCE_EXHAUSTED' && r?.reason === 'RATE_LIMIT_EXCEEDED' && r?.quota_limit === 'SearchTextRequestPerMinutePerProject' && r?.quota_limit_value === '600', `reason kept: ${JSON.stringify(r)}`)
   assert(!/123456789012|AIza|a@b\.com/.test(JSON.stringify(r)), `secrets masked: ${JSON.stringify(r)}`)
+  assert(r?.message?.includes('(…9012)'), `project number last 4 kept: ${r?.message}`)
   assert(googleErrorReason(null) === null && googleErrorReason({}) === null, 'no body -> null')
   const r3 = makeRes()
   await createAdminBusinessSearchHandler({ key: () => 'K', async fetchJson() { throw new Error('no') }, async fetchGoogle() { return { ok: false, status: 429, reason: r } } } as any)({ method: 'POST', body: { provider: 'google', company: 'X', area: 'Bắc Ninh' } } as any, r3)
