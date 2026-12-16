@@ -107,6 +107,40 @@ async function run(total) {
   await db.close()
   return out
 }
+// 2026-12-16 감사 F7: 검사는 통과했는데 공개를 요청하자 다른 공개 규정(DB)이 막은 수집 공고는 다시 공개를 시도할 자격(hold)을 잃지 않는다.
+//  관리자 숨김·마감은 publishDecision이, 중복 확정·의심·정책 제외/검토·고용주 공고는 holdSql이 막는다. 공개 여부는 여전히 DB 공개 규정이 정한다.
+{
+  const { holdSql, OTHER_RULE_HOLD } = await import('../ops/inspect-scope.mjs')
+  const { publishDecision } = await import('../../src/lib/jobInspect.ts')
+  const db = new PGlite()
+  await db.exec(`create table public.local_jobs(id bigint primary key, origin text, ocr_check jsonb, active boolean, admin_hidden boolean default false,
+    duplicate_status text, policy_decision text, application_deadline date)`)
+  const rec = (detail, publishable = true) => JSON.stringify({ inspect: { publishable, ok: false, items: [{ key: 'pin', ok: true }, { key: 'public', ok: false, detail }] } })
+  const rows = [
+    [1, 'crawler', rec(OTHER_RULE_HOLD), null, null],          // 게이트·R8 등으로 막힘 → 다시 시도
+    [2, 'crawler', rec(OTHER_RULE_HOLD), 'suspect', null],     // 중복 의심 → 안 함
+    [3, 'crawler', rec(OTHER_RULE_HOLD), 'duplicate', null],   // 중복 확정 → 안 함
+    [4, 'crawler', rec(OTHER_RULE_HOLD), null, 'review:unclear_b2b_role@v1'],   // 정책 검토 → 안 함
+    [5, 'employer', rec(OTHER_RULE_HOLD), null, null],         // 고용주 공고(소유자가 직접 내림·대기 표지로만) → 안 함
+    [6, 'crawler', rec('비공개'), null, null],                  // 검사 통과 뒤 그냥 비공개(공개 요청 기록 없음) → 안 함
+    [7, 'crawler', rec(OTHER_RULE_HOLD, false), null, null],   // 그 뒤 검사 실패 → 이 사유로는 안 함
+    [8, 'crawler', rec(OTHER_RULE_HOLD), 'cleared', null],     // 중복 아님으로 정리됨 → 다시 시도
+  ]
+  for (const [id, origin, check, dup, pol] of rows) {
+    await db.query('insert into public.local_jobs(id, origin, ocr_check, active, duplicate_status, policy_decision) values ($1, $2, $3::jsonb, false, $4, $5)', [id, origin, check, dup, pol])
+  }
+  const held = async () => (await db.query(`select j.id from public.local_jobs j where ${holdSql} order by j.id`)).rows.map((r) => Number(r.id))
+  assert.deepEqual(await held(), [1, 8], 'F7 다른 공개 규정에 막힌 수집 공고만 다시 시도 자격 유지')
+  // 검사 통과 + 자격 → 공개 요청, 관리자 숨김·마감은 그대로 안 함
+  const pass = { ok: true, items: [{ key: 'pin', label: 'pin', ok: true }] }
+  assert.equal(publishDecision(pass, { active: false, hold: true }).active, true, 'F7 자격 있으면 공개 요청')
+  assert.equal(publishDecision(pass, { active: false, hold: true, admin_hidden: true }).active, false, 'F7 관리자 숨김은 안 함')
+  assert.equal(publishDecision(pass, { active: false, hold: true, application_deadline: '2020-01-01' }).active, false, 'F7 마감은 안 함')
+  assert.equal(publishDecision(pass, { active: false, hold: false }).active, false, 'F7 자격 없으면 안 함(예전 결함: 막힌 뒤 자격이 사라짐)')
+  await db.close()
+  console.log('검사표 공개 재시도 자격(F7): 다른 공개 규정에 막힌 수집 공고만 유지, 중복·정책·고용주·숨김·마감 제외 통과')
+}
+
 for (const total of [1000, 10000]) {
   const r = await run(total)
   console.log(`기존 공고 ${total}건: 처리 끝난 공고만 있을 때 고르는 시간 ${r.idle}ms · 새 공고 3건일 때 ${r.newJobs}ms · 줄 하나 추가 때 ${r.oneKind}ms · 예전 방식이면 대상 ${r.oldWouldSelect}건(계산)`)

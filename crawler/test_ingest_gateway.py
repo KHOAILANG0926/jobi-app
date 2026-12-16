@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -180,6 +181,11 @@ def run_hold_job_stored():
     assert by["google_quota"]["status"] == "held" and by["google_quota"]["next_at"] <= g._now() and by["company_unconfirmed"]["next_at"] > g._after(6), by
     # 지점별 독립 공고: 같은 원문의 지점은 지점마다 한 줄
     assert g._hold_name({**job, "branch_location": "A"}) != g._hold_name({**job, "branch_location": "B"}) != g._hold_name(job)
+    # 원문 주소가 없는 글도 지점마다 한 줄(2026-12-16 감사 F1) — 지점이 없는 줄의 이름은 예전 그대로
+    bare = {k: v for k, v in job.items() if k != "source_url"}
+    assert len({g._hold_name({**bare, "branch_location": "A"}), g._hold_name({**bare, "branch_location": "B"}), g._hold_name(bare)}) == 3
+    assert g._hold_name(bare) == hashlib.sha256(json.dumps([bare.get("source"), bare.get("source_id"), bare.get("title"), bare.get("company"), bare.get("source_text")],
+                                                           ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
     # 숨김 표시: 보류하지 않고 원본만
     c = HoldClient()
     g.hold_job(c, {**job, "admin_hidden": True}, "x")
@@ -336,6 +342,21 @@ def run_retry_only():
 
 
 
+def run_match_other_post():
+    """같은 공고 판정(2026-12-16 감사 F6): 양쪽 원문 글 주소가 있고 서로 다르면 제목·회사·위치가 같아도 다른 글(새 공고). 한쪽 주소가 없으면 예전대로 대조."""
+    row = {"id": 5, "title": "Thợ hàn", "company": "Hàn Việt", "location": "KCN Yên Phong, Bắc Ninh", "source_url": "https://muaban.net/d-id5.html"}
+    old = {"id": 6, "title": "Bảo vệ", "company": "An Ninh", "location": "KCN Quế Võ, Bắc Ninh", "source_url": None}
+    by_url = {g.canonical_source_url(r["source_url"]): r for r in (row, old) if r["source_url"]}
+    by_key = {g.existing_branch_key(r): r for r in (row, old)}
+    probe = {k: row[k] for k in ("title", "company", "location")}
+    assert g.match_existing_row({**probe, "source_url": "https://muaban.net/e-id6.html"}, by_url, by_key) is None, "다른 글 주소 → 다른 공고"
+    assert g.match_existing_row({**probe, "location": "Bắc Ninh", "source_url": "https://muaban.net/e-id6.html"}, by_url, by_key) is None, "지역만 같아도 다른 글"
+    assert g.match_existing_row({**probe, "source_url": "https://muaban.net/d-id5.html?x=1"}, by_url, by_key) is row, "같은 글 주소 → 같은 공고"
+    assert g.match_existing_row({**probe, "source_url": None}, by_url, by_key) is row, "새 글에 주소 없음 → 예전대로 대조"
+    assert g.match_existing_row({"title": "Bảo vệ", "company": "An Ninh", "location": "KCN Quế Võ, Bắc Ninh", "source_url": "https://muaban.net/f-id7.html"}, by_url, by_key) is old, "기존 줄에 주소 없음 → 예전대로 대조"
+    print("같은 공고 판정: 다른 글 주소는 다른 공고 통과")
+
+
 def run_intake_switch():
     """받는 곳 판정(api/_lib/intake-store.ts usesIntake와 같다): 베트남 수집원은 모두 받는 곳, 한국 수집원은 아니다."""
     for source in ("muaban", "facebook", "topcv", "chotot", "vieclam24h", "site3", None):
@@ -352,5 +373,6 @@ if __name__ == "__main__":
     run_hold_job_stored()
     run_review_recheck()
     run_retry_only()
+    run_match_other_post()
     run_trace_line()
     run_intake_switch()

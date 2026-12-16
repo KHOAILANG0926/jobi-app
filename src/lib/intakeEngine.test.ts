@@ -267,4 +267,39 @@ for (const [over, reason] of [
   eq(r3.jobs[0]!.photo_class, undefined, '못 불렀으면 칸 비움')
 }
 
+// 2026-12-16 감사 F5: 새 공고는 사이트 근무지 칸이 여러 줄이어도 찾은 지점마다 독립 공고(예전에는 칸 줄 수로 한 공고에 묶었다).
+//  이미 등록된 공고의 위치 보완(locate)만 위치 확인에 keep_site_rows를 보내 기존 다중 근무지 줄을 그대로 둔다.
+{
+  const asked: Record<string, unknown>[] = []
+  const three = ['Số 1 Lê Lợi, Bắc Ninh', 'Số 9 Trần Phú, Bắc Ninh', 'Số 3 Ngô Quyền, Bắc Ninh']
+  const e = new IntakeEngine(deps({ precheck: (input) => { asked.push(input); return Promise.resolve({ findable: true, location: three[0], stores: three }) } }))
+  const r = await e.decide(site({ work_locations: three.map((a) => ({ raw_address: a })) }))
+  if (r.kind !== 'register') throw new Error('F5: ' + r.kind)
+  eq(r.jobs.map((j) => [j.branch_location, (j.work_locations as unknown[]).length]), three.map((a) => [a, 1]), 'F5 새 공고 다중 근무지 칸 → 지점별 3개')
+  eq(asked[0]!.keep_site_rows, undefined, 'F5 새 공고 판정은 칸을 나눔')
+  await e.locate(site({ work_locations: three.map((a) => ({ raw_address: a })) }))
+  eq(asked[1]!.keep_site_rows, true, 'F5 기존 공고 위치 보완은 칸 그대로')
+}
+
+// 2026-12-16 감사 F3: 보류한 지점 하나(branch_location)를 다시 판정할 때 원문 전체를 다시 읽어 다른 지점을 등록 후보로 만들지 않는다 — 그 지점만, 주소 AI도 다시 안 부름
+{
+  const calls: Calls = []
+  const abc = ['Số 1 Lê Lợi, Bắc Ninh', 'Số 9 Trần Phú, Bắc Ninh', 'Số 3 Ngô Quyền, Bắc Ninh']
+  const text = `Tuyển công nhân đóng gói\n${abc.join('\n')}`
+  const asked: Record<string, unknown>[] = []
+  const e = new IntakeEngine(deps({
+    readAddresses: () => { calls.push('addresses'); return Promise.resolve({ addresses: abc }) },
+    precheck: (input) => { asked.push(input); const list = (input.ai_addresses as string[]) ?? []
+      return Promise.resolve({ findable: true, location: list[0], ...(list.length > 1 ? { stores: list } : {}) }) },
+  }, calls))
+  const b = abc[1]!
+  const r = await e.decide(site({ source_text: text, location: b, work_locations: [{ raw_address: b }], branch_location: b }))
+  if (r.kind !== 'register') throw new Error('F3: ' + r.kind)
+  eq(r.jobs.map((j) => j.branch_location), [b], 'F3 보류 지점 하나만 등록 후보')
+  eq([calls.includes('addresses'), asked[0]!.ai_addresses], [false, [b]], 'F3 주소 AI 다시 안 부르고 그 지점만 위치 확인')
+  // 지점이 정해지지 않은 새 글은 예전대로 원문 전체를 읽어 지점마다 나눈다
+  const fresh = await e.decide(site({ source_text: text }))
+  eq(fresh.kind === 'register' ? fresh.jobs.map((j) => j.branch_location) : fresh.kind, abc, 'F3 새 글은 지점 3개')
+}
+
 console.log('intakeEngine: 판정 흐름 시험 통과')

@@ -87,6 +87,8 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
     ...(Array.isArray(job._ai_addresses) ? { ai_addresses: [...job._ai_addresses] } : {}),
     ...(Array.isArray(job._pins) ? { pins: job._pins } : {}),
     recheck: job._recheck === true,
+    // 이미 등록된 공고의 위치 보완(locate)만 사이트 칸 여러 줄을 그대로 둔다 — 새 공고(decide)는 지점별로 나눈다(감사 F5)
+    ...(job._keep_site_rows === true ? { keep_site_rows: true } : {}),
   }
 }
 
@@ -167,8 +169,16 @@ export class IntakeEngine {
     return !!name
   }
 
-  /** 근무지 주소 AI 읽기. 읽은 목록이 바뀌었으면 true. */
+  /** 근무지 주소 AI 읽기. 읽은 목록이 바뀌었으면 true.
+   *  지점 공고(branch_location — 보류한 지점의 다시 확인·기존 글의 새 지점)는 이미 읽어 정한 그 지점 하나만 판정한다: 원문 전체를 다시 읽어
+   *  다른 지점까지 등록 후보로 만들지 않고 AI도 다시 부르지 않는다(2026-12-16 감사 F3). 원문은 판독 근거로 그대로 둔다(회사·직업분류·근무일은 원문 전체로). */
   private async addresses(job: IntakeJob): Promise<boolean> {
+    const branch = str(job.branch_location).trim()
+    if (branch) {
+      const before = JSON.stringify(job._ai_addresses ?? null)
+      job._ai_addresses = [branch]
+      return before !== JSON.stringify(job._ai_addresses)
+    }
     const body = texts(job.source_text, job._poster_text)
     const site = workAddresses(job)
     if (!body.trim() && !site.length) return false
@@ -272,9 +282,10 @@ export class IntakeEngine {
     return verdict
   }
 
-  /** 위치 확인만(기존 공고의 상세 주소 보완·새 지점 점검) — 사본을 고쳐 돌려준다. deferred = 지금 확인 못 함. */
+  /** 위치 확인만(이미 등록된 공고의 상세 주소 보완) — 사본을 고쳐 돌려준다. deferred = 지금 확인 못 함. 기존 다중 근무지 줄은 나누지 않는다(keep_site_rows).
+   *  새 지점은 여기가 아니라 새 공고 판정(decide)으로 간다(감사 F2). */
   async locate(original: IntakeJob): Promise<{ found: true; job: IntakeJob; verdict: Verdict } | { found: false; reason: string; deferred: boolean; verdict: Verdict }> {
-    const job: IntakeJob = structuredClone(original)
+    const job: IntakeJob = { ...structuredClone(original), _keep_site_rows: true }
     try {
       return { found: true, job, verdict: await this.location(job) }
     } catch (e) {
@@ -283,7 +294,7 @@ export class IntakeEngine {
     }
   }
 
-  /** 직업분류만(코드가 없는 기존 공고 보완·새 지점 공고) — 사본에 채워 돌려준다. null = 지금 AI를 못 부름. */
+  /** 직업분류만(코드가 없는 기존 공고 보완) — 사본에 채워 돌려준다. null = 지금 AI를 못 부름. */
   async classify(original: IntakeJob): Promise<IntakeJob | null> {
     const job: IntakeJob = structuredClone(original)
     try {
@@ -335,8 +346,9 @@ export class IntakeEngine {
     const deferred = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
       .map((d) => ({ address: str((d as Record<string, unknown>)?.address).trim(), reason: str((d as Record<string, unknown>)?.reason).trim() }))
       .filter((d) => d.address && DEFERRED_REASONS.has(d.reason))
+    // 새 공고는 사이트 칸이 여러 줄이어도 찾은 지점마다 독립 공고(감사 F5 — 예전에는 칸 줄 수로 묶었다. 기존 다중 근무지 공고 보호는 위치 확인의 keep_site_rows가 맡는다)
     const stores = branchStores(verdict, str(verdict.location).trim())
-    const jobs = stores.length && workAddresses(job).length <= 1
+    const jobs = stores.length
       ? stores.map((address) => ({ ...job, location: address, work_locations: [{ raw_address: address }], branch_location: address }))
       : [job]
     return { kind: 'register', jobs, verdict, unfound, deferred }

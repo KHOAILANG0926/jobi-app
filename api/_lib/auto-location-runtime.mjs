@@ -145,8 +145,9 @@ export async function precheckLocation(db, request, input, goong = null, google 
      google ? async (...a) => { attempts.google++; return google(...a) } : google)
   // 보류함 '못 찾음' 공고를 7일 뒤 다시 확인할 때는 저장된 Google 결과(그때의 '없음')를 다시 쓰지 않고 새로 묻는다(Codex #619).
   const rest = confirmed.length ? { ...job, targets: job.targets.filter((t) => !confirmed.includes(t.address)) } : job
-  // 사이트 칸이 2줄 이상인 기존 다중 근무지 공고는 칸 그대로(나누지 않음) — 한 매장이라도 막히면 예전처럼 공고 전체 보류.
-  const multiSite = Array.isArray(input?.addresses) && input.addresses.length >= 2
+  // 이미 등록된 기존 다중 근무지 공고(사이트 칸 2줄 이상, 부르는 쪽이 keep_site_rows로 표시 — 기존 공고 위치 보완)만 칸 그대로(나누지 않음) — 한 매장이라도 막히면 예전처럼 공고 전체 보류.
+  //  새 공고는 사이트 칸이 여러 줄이어도 지점별 독립 공고로 나눈다(「지점별 독립 공고」, 2026-12-16 감사 F5 — 예전에는 줄 수만 보고 새 공고도 한 공고로 묶었다).
+  const multiSite = input?.keep_site_rows === true && Array.isArray(input?.addresses) && input.addresses.length >= 2
   const found = await resolveAutoLocation(rest, { ...deps, intake: true, holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
   // 확정 위치가 있는 매장은 원문 순서대로 찾은 매장에 넣는다(대표 = 원문 맨 앞의 찾은 매장).
   const foundAddresses = precheckVerdict(found).findable ? [found.address, ...(found.others ?? []).map((o) => o.address)].filter(Boolean) : []

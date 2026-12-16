@@ -74,9 +74,12 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   held(await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, null, async () => { throw new Error('quota_exhausted') }), 'google_quota', 'Google quota')
   held(await precheckLocation(db2, async () => { throw new Error('upstream_failed_500') }, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, null, async () => ({ places: [] })), 'provider_failed', 'VietMap outage')
   held(await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', source_text: src }, async () => { throw new Error('quota_exhausted') }, async () => ({ places: [] })), 'provider_quota', 'Goong quota')
-  // 사이트 칸이 2줄 이상인 기존 다중 근무지 공고는 나누지 않으므로 예전처럼 공고 전체 보류
-  const ms = await precheckLocation(db2, async () => null, { company: 'KRIK', location: 'Bắc Ninh', addresses: ['152 Trần Hưng Đạo - Kinh Bắc - Bắc Ninh', '148 Trần Phú - Từ Sơn - Bắc Ninh'], label_merged: [false, false], source_text: src }, null, async () => { throw new Error('quota_exhausted') })
-  assert.equal(ms.findable, false, 'multi-site rows: whole posting held'); assert.equal(ms.reason, 'google_quota')
+  // 이미 등록된 기존 다중 근무지 공고(사이트 칸 2줄 이상, 기존 공고 위치 보완이 keep_site_rows로 표시)는 나누지 않으므로 예전처럼 공고 전체 보류
+  const siteRows = { company: 'KRIK', location: 'Bắc Ninh', addresses: ['152 Trần Hưng Đạo - Kinh Bắc - Bắc Ninh', '148 Trần Phú - Từ Sơn - Bắc Ninh'], label_merged: [false, false], source_text: src }
+  const ms = await precheckLocation(db2, async () => null, { ...siteRows, keep_site_rows: true }, null, async () => { throw new Error('quota_exhausted') })
+  assert.equal(ms.findable, false, 'existing multi-site rows: whole posting held'); assert.equal(ms.reason, 'google_quota')
+  // 새 공고는 사이트 칸이 여러 줄이어도 지점별 독립 공고(2026-12-16 감사 F5): 확정 매장은 등록 대상, 한도 매장만 지점별 보류
+  held(await precheckLocation(db2, async () => null, siteRows, null, async () => { throw new Error('quota_exhausted') }), 'google_quota', 'new multi-site rows')
   console.log('precheck: confirmed memory per store passed')
 }
 

@@ -10,7 +10,7 @@ import { inspectJob, inspectReport, publishDecision, INSPECT_KEYS, INFO_ONLY, SC
 import { inspectInput } from '../../src/lib/jobInspectInput.ts'
 import { auditTakedown } from '../../src/lib/screenAudit.ts'
 import { afterCutoff } from './auto-cutoff.mjs'
-import { settledSql, canSkipRecord } from './inspect-scope.mjs'
+import { settledSql, canSkipRecord, holdSql, OTHER_RULE_HOLD } from './inspect-scope.mjs'
 import { INSPECT_RECORD_SQL, CLEAR_OCR_HOLD_SQL } from './job-inspect-write.mjs'
 import { SCREEN_CANDIDATES } from './screen-collect.mjs'
 import { photoSource } from '../../src/lib/logoLookup.ts'
@@ -40,12 +40,9 @@ try {
     (await client.query(`select id,name,slug,category,domain,logo_url,initial,color,active,featured from public.job_brands where active`)).rows,
     (await client.query(`select brand_id,alias,is_primary from public.job_brand_aliases where active`)).rows)
   const selectJobs = (where) => client.query(`
-    select public.job_inspect_content_hash(j) as content_hash, (coalesce((j.ocr_check->>'inspect_hold')::boolean, false)
-             -- OCR이 공개 중이던 공고를 내린 표지(ocr-check-write.mjs): OCR이 검사표보다 먼저 정상으로 돌아와도 되살린다(Codex P1, #728 R4)
-             or coalesce((j.ocr_check->>'ocr_hold')::boolean, false)
-             -- 검사 실패로 내린 공고도 다시 통과하면 되살린다(관리자가 직접 내린 공고는 해당 없음)
-             or exists (select 1 from jsonb_array_elements(coalesce(j.ocr_check->'inspect'->'items', '[]'::jsonb)) i
-                        where i->>'key' = 'public' and i->>'detail' = '검사 실패로 비공개 보류')) as hold,
+    select public.job_inspect_content_hash(j) as content_hash,
+           -- 공개를 다시 시도할 자격: 검사 대기·OCR 내림 표지, 검사 실패로 내린 공고, 검사 통과 뒤 다른 공개 규정이 막은 수집 공고(감사 F7) — inspect-scope.mjs holdSql 한 곳
+           ${holdSql} as hold,
            j.origin, j.application_deadline, j.employment_type, j.work_period, j.id, j.title, j.contact_name, j.company, j.salary, j.employer_phone, j.contact_zalo, j.location, j.description, j.source_text,
            j.category, j.occupation_code, j.active, j.admin_hidden, j.shuttle_bus, j.dormitory, j.meal_provided,
            j.age_requirement, j.gender_requirement, j.education, j.preference, j.num_hires, j.language_requirement, j.required_documents, j.hours, j.work_days,
@@ -139,7 +136,7 @@ try {
         // 다른 공개 규정(R4·R7·R8 트리거)이 공개를 막았으면 기록도 실제 상태로 맞춘다.
         if (recorded.rows[0].active !== d.active) {
           const pub = items.find((i) => i.key === 'public')
-          pub.ok = false; pub.detail = '다른 공개 규정이 비공개 유지'
+          pub.ok = false; pub.detail = OTHER_RULE_HOLD
           r.ok = false
           const holdAgain = ['employer', 'legacy'].includes(job.origin) && !job.admin_hidden
           await client.query('select public.job_judgment_write($1, $2::jsonb)',   // 판정 칸 쓰기 입구(#1171 B단계)
