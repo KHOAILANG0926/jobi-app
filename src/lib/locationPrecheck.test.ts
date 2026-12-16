@@ -122,5 +122,7 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   assert(site.targets[0].address === 'KCN Quế Võ, Bắc Ninh', 'AI answer equal to site field kept as site row')
   assert(aiAddressesInSource(['Ngo Gia Tu', 'Gia Tự Ngô'], 'Số 5 đường Ngô Gia Tự').length === 0, 'verbatim check keeps tones and word order (sourceVerbatim, 기준 그대로)')
   assert(aiAddressesInSource(['ngô gia tự', 'Ngô  Gia Tự', 'Hà Nội'], 'Số 5 đường Ngô Gia Tự') .join('|') === 'ngô gia tự', 'verbatim check folds case/space, dedupes, drops missing')
+  // 2026-12-16 ①(AN café): 한 줄에 매장 여러 곳이 쉼표로 적힌 글 — AI가 매장마다 나눠 답한 조각이 원문 글자 그대로라 각각 남는다(한 덩어리로 합치지 않음)
+  assert(aiAddressesInSource(['Võ Cường', 'Ngô Sĩ Liên', 'Lý Thái Tổ (Bắc Ninh)'], 'AN café tuyển pha chế\nCơ sở: Võ Cường, Ngô Sĩ Liên, Lý Thái Tổ (Bắc Ninh)').length === 3, 'list line split into separate verbatim stores')
 }
 console.log('locationPrecheck AI address: ok')

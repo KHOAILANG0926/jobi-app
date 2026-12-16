@@ -1,3 +1,10 @@
+## 2026-12-16 — 크롤링 개발 마무리: 공통 결함 5건 (Claude)
+- 요청: 대표 "추가 조사 종료, 기존 결과로 5개 공통 결함 수정·통합 검증, 한 PR".
+- 변경: `read-occupation-ai.mjs`(직무 이름을 세부 코드와 따로 돌려줌·판독기 판 OCCUPATION_READ_VERSION) · `intakeEngine.ts`(제목 분리·주소 제목은 근거 구절·판 다른 코드 다시 읽기·확정 주소 근무지 줄) · `intake-runtime.mjs`·`intake-store.ts`(판 전달·보류 줄 표지) · `occupation-fill.mjs`(분류 불가 공유) · `businessType.ts`·`business-type.mjs`(같은 글 지점 업종 공유) · CLAUDE.md 2절·RULES_CORE.
+- 검증: 새 시험이 master 엔진에서 실패 확인 → 수정 뒤 tsc·npm test 189/189·build·정책 검사(로컬) 통과. 격리 DB·화면 검사는 CI.
+- 후속(대표 확인 2건): occupation-fill DB 재사용에 판독기 판(v) 조건 추가(판 없는 예전 판정 전파 차단), 목록 줄 매장 분리는 주소 지시문·원문 대조 시험 추가(실제 AI 동작은 운영 미검증).
+- 남은 문제: BOSCH 원문 미확인(원인 미확인 — 수정 안 함), 위치 보완 10분 창은 유실 미확인으로 그대로, 기존 공고(7802~7811) 그대로.
+
 ## 2026-12-16 — 크롤링 독립 감사 F1~F7 수정 (Claude)
 - 요청: 대표(GPT 지시문) "Codex 감사 공통 결함 F1~F7 수정해 크롤링 개발 마무리, 실전 크롤링은 별도 지시".
 - 변경: `api/_lib/intake-store.ts`(holdName 지점 꼬리·matchExisting 다른 원문 제외·registerNew 분리·discoverNewBranches가 새 공고 판정 재사용) · `src/lib/intakeEngine.ts`(branch_location이면 AI 주소 판독 생략·새 공고 지점 분리·기존 보완만 keep_site_rows) · `api/_lib/auto-location-runtime.mjs`(multiSite는 keep_site_rows일 때만) · `crawler/ingest_gateway.py`(같은 두 판정) · `scripts/ops/inspect-scope.mjs`·`job-inspect.mjs`(F7 재시도 자격) · CLAUDE.md 3곳.
@@ -51,9 +58,3 @@
 - 변경: #1557(crawler/·api/_lib/intake-*·auto-location-runtime·intakeEngine) 1단계 ①~⑥·보류함 0건 복구·HOLD_ONLY `{retry_held,company}`·시험 전용 함수 7개 삭제 · #1558(대표 승인) ops-publish-jobs.yml 삭제·고아 함수 7개 drop migration(+setup/local/production_check)·claude-auto 주석.
 - 검증: tsc·`npm test` 185/185·build·크롤러 시험 전부·DOM 시험 16/16(CI crawl-install 성공)·폐기용 PG16 migration 시험.
 - 남은 문제: Geoapify(TopCV 좌표 실제 사용, VPS 열쇠 미확인)·R7 글자 없는 사진(정책)·실제 수집 시험(대표 지시 뒤).
-## 2026-12-14 — 크롤링 최종 구조 정리·필수 결함 수정 (Claude)
-- 요청(대표 12-14 「JOBI 크롤링 시스템 최종 구조 정리 및 필수 결함 수정」, Codex 최종 전수점검 보고서 C-01~12·A·B·D~H).
-- 변경: #1552 수집기(C-01·02·03·10·11, B-01·04, A-01~03, C-09·12 수집기 쪽) · #1553 받는 곳(C-04~09, B-02·04·05) · #1555 승인분(C-12 워크플로·저녁 보고 origin·집계 원문별·화면 감사 placement 번호 빠짐 제거·잔재 삭제, #1554 합침).
-- 검증: tsc·`npm test` 185/185·수집기 시험(브라우저 DOM 시험은 CI)·정책 검사. 공개 실행 기록 점검: 49139816422에 원문 번호 1건·글 제목 번호 1건 노출 확인.
-- commit·deploy: #1552·#1553 병합, deploy-verify 49183257365·49183487553 성공. #1555 대표 Approve 대기.
-- 남은 문제: 실제 운영 수집·저장 시험 미실시(대표 승인 뒤), 글자 없는 사진 공고 자동 공개 불가(R7, 정책 결정), 파이썬 load_existing_lookup_maps 1000줄 상한.

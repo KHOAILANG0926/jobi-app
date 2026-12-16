@@ -117,6 +117,18 @@ export function businessFromGoogle(job: BusinessJob, place: { id: string; types:
     google_types: [place.primaryType, ...place.types].filter((x): x is string => !!x).slice(0, 8) }
 }
 
+/** 같은 글의 다른 지점(원문·회사 이름이 같은 수집 공고)이 이미 정한 업종 판정을 이 공고에 그대로 쓴다(2026-12-16 Jollibee: 같은 글 지점이 지점별 Google 장소로 갈려
+ *  한 지점만 코드 없이 남음). 가게 업종은 회사가 정하므로 지점 위치와 상관없다. 원문·회사가 글자까지 같고 근거(업체 이름)가 이 공고 원문에도 있을 때만 — 다른 글·다른 회사 결과는 쓰지 않는다.
+ *  새 검색 없음, 형제의 판정 출처(method·url 등)를 그대로 남긴다. */
+export function businessFromSibling(job: BusinessJob, sibling: (BusinessJob & { found?: Partial<BusinessType> | null }) | null | undefined): BusinessType | null {
+  const f = sibling?.found
+  if (!f || f.code !== SERVICE_CODE || !f.kind || !f.evidence || !f.method) return null
+  if (nfc(String(sibling!.source_text ?? '')) !== nfc(String(job.source_text ?? '')) || nfc(String(sibling!.company ?? '')).trim() !== nfc(String(job.company ?? '')).trim()) return null
+  const evidence = companyInSource(job)
+  if (!evidence || evidence !== f.evidence || !indirectBusinessAllowed(job)) return null
+  return { ...(f as BusinessType), duty: dutyLine(job.source_text) }
+}
+
 /** 공고 주소의 "번지 + 도로" 부분(예: "216 Nguyễn Trãi"). 없으면 null — 검색 결과를 같은 매장으로 인정할 수 없다. */
 export function streetOf(location: string | null | undefined): string | null {
   const first = nfc(String(location ?? '')).split(',')[0].trim()
