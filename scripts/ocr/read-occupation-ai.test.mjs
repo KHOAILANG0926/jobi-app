@@ -63,6 +63,15 @@ for (const bad of ['Nhân viên phục vụ bàn', 'ab', null, 5]) {
   got = await readOccupationByAi({ title, text }, s.ask)
   assert.deepEqual([got.code, got.title], [cook.code, ''], `제목 버림: ${bad}`)
 }
+// 2026-12-16 Trung Nguyên: 세부 코드 판독 성공과 직무 제목 추출은 따로 — 세부 코드가 없어도(묶음까지·분류 불가) 첫 읽기가 준 직무 이름을 돌려준다(원문 글자 그대로만).
+s = seq({ group: grp, evidence: 'sơ chế, chế biến món ăn', title: 'NHÂN VIÊN BẾP' }, { code: null })
+got = await readOccupationByAi({ title, text }, s.ask)
+assert.deepEqual([got.code, got.reason, got.title], [grp, 'ok_group', 'nhân viên bếp'], '묶음까지여도 제목')
+s = seq({ group: null, title: 'NHÂN VIÊN BẾP' })
+got = await readOccupationByAi({ title, text }, s.ask)
+assert.deepEqual([got.code, got.reason, got.title], ['', 'ai_none', 'nhân viên bếp'], '분류 불가여도 제목')
+s = seq({ group: null, title: 'Nhân viên phục vụ bàn' })
+assert.equal((await readOccupationByAi({ title, text }, s.ask)).title, '', '원문에 없는 직무는 만들지 않음')
 // 지시문에 원문이 들어가고, 키워드 규칙·예시 코드는 들어가지 않는다
 assert.ok(GROUP_PROMPT('T', 'CTY ABC').includes('CTY ABC') && CODE_PROMPT('T', 'CTY ABC', grp).includes('CTY ABC'))
 // 실제 실행: 열쇠가 없으면 종료 코드 1, 원문을 출력하지 않는다

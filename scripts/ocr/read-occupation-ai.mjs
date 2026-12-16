@@ -7,6 +7,7 @@
 // 오류(열쇠 없음·HTTP·잘림·JSON 깨짐)면 판정하지 않고 종료 코드 1 → 입구는 '지금 확인 못 함'으로 보류(복구 뒤 다시 판정). 오류를 '분류 불가'로 세지 않는다.
 // 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-occupation-ai.mjs < input.json
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
 import { PHOTO_CLASS_PROMPT, checkPhotoClass } from '../../src/lib/photoClass.mjs'
@@ -24,11 +25,12 @@ then choose the ONE group of the official Vietnamese occupation list (QĐ 34/202
 A role the post names for the hired person (the position being hired) tells the work even when the duties are not listed: judge that role as it is done at the workplace the post describes.
 The workplace decides the kind of work: serving, selling to or taking payment from customers in a shop, store, restaurant or café is service and sales work (not office or clerical work), even when the role name is also used in offices.
 "evidence" must be a short phrase (the named role or a duty) copied exactly, character for character, from the post text.
+"title" is the job title of this post: the role being hired as the post names it (a role, not a heading, a place, an address or a company name), copied exactly, character for character, from the post text. Use null if the post never names the role.
 
 Groups:
 ${list(GROUPS)}
 
-Answer only JSON: {"group": "<code from the list>", "evidence": "<exact phrase from the post>"} or {"group": null, "evidence": null} if the post names neither the role being hired nor the work done.
+Answer only JSON: {"group": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post or null>"} or {"group": null, "evidence": null, "title": "<exact phrase from the post or null>"} if the post names neither the role being hired nor the work done.
 
 Post:
 """
@@ -62,6 +64,10 @@ ${POST(title, text)}
 
 const fold = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase()
 
+/** 이 판독기의 판(지시문 전체에서 계산) — 지시문이 바뀌면 저절로 바뀐다. 저장 전(받는 곳 보류 줄)·저장 뒤(occupation-fill 공유)에서
+ *  이미 읽은 코드를 다시 쓸 때 같은 판으로 읽은 것만 쓴다(2026-12-16: 예전 지시문이 고른 코드가 다시 확인·같은 글 공고로 그대로 퍼지지 않게, ATINO 계산원 사례). */
+export const OCCUPATION_READ_VERSION = createHash('sha256').update(GROUP_PROMPT('', '') + CODE_PROMPT('', '', '-') + PHOTO_CLASS_ONLY_PROMPT('', '')).digest('hex').slice(0, 12)
+
 /** AI 두 번 → 공식 목록·원문 대조. ask는 시험에서 바꿔 넣는다. 오류는 그대로 던진다(판정하지 않음). */
 export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true, ...o })) {
   const src = String(text ?? '').slice(0, 20000)
@@ -72,32 +78,36 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
     return ask(prompt, { onUsage: (u) => { stat.tokens_in += u.input_tokens || 0; stat.tokens_out += u.output_tokens || 0 } })
   }
   let photo_class
-  const none = (reason) => ({ code: '', evidence: '', reason, ...(photo_class ? { photo_class } : {}), ...stat })
+  const exact = src.normalize('NFC')
+  const cut = (phrase) => { const at = fold(exact).indexOf(fold(phrase)); return exact.slice(at, at + phrase.normalize('NFC').length) }
+  const inSource = (phrase) => !!phrase && fold(src).includes(fold(phrase))
+  // 제목(모집 직무 이름)은 세부 코드 판독 성공 여부와 따로 본다(2026-12-16 Trung Nguyên — 세부 코드를 못 고르면 제목도 버려 수집기 첫 줄(주소)이 제목이 됐다).
+  //  원문에 글자 그대로 있는 답만, 추가 호출 없이 같은 두 번의 읽기에서 받는다(세부 코드 읽기의 답이 먼저, 없으면 큰 묶음 읽기의 답).
+  const named = (t) => { const v = typeof t === 'string' ? t.trim() : ''; return v.length >= 4 && v.length <= 120 && inSource(v) ? cut(v) : '' }
+  let named_title = ''
+  const none = (reason) => ({ code: '', evidence: '', title: named_title, reason, ...(photo_class ? { photo_class } : {}), ...stat })
   const ga = await call(GROUP_PROMPT(head, src))
+  named_title = named(ga?.title)
   const g = ga?.group
   if (g === null || g === undefined) return none('ai_none')
   if (typeof g !== 'string') throw new Error('bad_answer')
   if (!GROUPS.some((x) => x.code === g)) return none('ai_invalid_code')
-  const exact = src.normalize('NFC')
-  const cut = (phrase) => { const at = fold(exact).indexOf(fold(phrase)); return exact.slice(at, at + phrase.normalize('NFC').length) }
-  const inSource = (phrase) => !!phrase && fold(src).includes(fold(phrase))
   const a = await call(CODE_PROMPT(head, src, g))
+  named_title = named(a?.title) || named_title
   const code = a?.code, evidence = a?.evidence
   photo_class = checkPhotoClass(a, src)                                        // 같은 호출에서 근무환경·생산 제품도 받는다(추가 호출 없음) — 근거가 원문에 없으면 미확인
   if (code === null || code === undefined) {
     // 세부 코드를 못 골랐어도 AI가 고른 큰 묶음(2단계 공식 코드)과 그 근거가 원문에 있으면 그 단계까지 쓴다(2026-12-14 수집 3단계 —
     //  '원문 근거로 확인 가능한 단계까지의 공식 코드', Lee 2026-10-17·10-18). 근거가 없으면 예전처럼 분류 불가.
     const gev = typeof ga?.evidence === 'string' ? ga.evidence.trim() : ''
-    return inSource(gev) ? { code: g, evidence: cut(gev), title: '', reason: 'ok_group', photo_class, ...stat } : none('ai_none')
+    return inSource(gev) ? { code: g, evidence: cut(gev), title: named_title, reason: 'ok_group', photo_class, ...stat } : none('ai_none')
   }
   if (typeof code !== 'string' || (evidence !== null && evidence !== undefined && typeof evidence !== 'string')) throw new Error('bad_answer')
   if (!BY_CODE.has(code)) return none('ai_invalid_code')                       // ① 공식 목록(occupation_master)에 있는 코드
   const ev = String(evidence ?? '').trim()
   if (!inSource(ev)) return none('ai_not_in_source')    // ② 근거 구절이 원문에 실제로 있음(DB 게이트와 같은 기준)
   // 제목(2026-12-14 수집 2단계): 같은 읽기가 모집 직무 이름을 원문 글자 그대로 답하면 함께 돌려준다(추가 호출 없음). 원문에 없거나 이상한 답은 버린다 — 제목은 선택 항목.
-  const t = typeof a?.title === 'string' ? a.title.trim() : ''
-  const named = t.length >= 4 && t.length <= 120 && fold(src).includes(fold(t)) ? cut(t) : ''
-  return { code, evidence: cut(ev), title: named, reason: 'ok', photo_class, ...stat } // 근거·제목은 원문 글자 그대로 잘라 낸다
+  return { code, evidence: cut(ev), title: named_title, reason: 'ok', photo_class, ...stat } // 근거·제목은 원문 글자 그대로 잘라 낸다
 }
 
 /** 사진 분류만 AI 한 번(직업코드는 이미 있는 공고 — 기존 공고 채우기·코드가 먼저 들어온 등록 경로). 오류는 던진다(분류하지 않음). */

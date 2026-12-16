@@ -26,6 +26,8 @@ export type IntakeDeps = {
   /** 원문 주소 읽기만(지도 조회 없음) — 다시 판독에서 포스터 글자가 새 주소를 주는지 볼 때 */
   readAddress(input: Record<string, unknown>): Promise<Verdict>
   precheck(input: Record<string, unknown>): Promise<Verdict>
+  /** 직업분류 판독기의 판(read-occupation-ai OCCUPATION_READ_VERSION). 이미 코드가 붙어 들어온 공고(보류 줄 다시 확인 등)는 같은 판으로 읽은 코드만 다시 쓴다. */
+  occupationVersion?: string
 }
 
 // 사유 구분 — crawler/ingest_gateway.py와 같은 글자(보류함 줄이 같은 사유로 보이게).
@@ -51,6 +53,7 @@ class Stop extends Error {
 }
 
 const str = (v: unknown) => (v == null ? '' : String(v))
+const foldText = (v: unknown) => str(v).normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
 const texts = (...xs: unknown[]) => xs.map(str).filter((x) => x.trim()).join('\n')
 /** AI가 답했는데 값이 없었던 읽기의 입력(job._ai_asked) — 저장 때 지문만 원본 기록에 남겨(intake-store buildPayload) 저장 뒤 보충이 같은 입력을 다시 묻지 않게 한다.
  *  오류(못 부름)는 적지 않는다 — 다음 실행에서 다시 물어야 하므로. */
@@ -194,7 +197,10 @@ export class IntakeEngine {
 
   private async occupation(job: IntakeJob): Promise<void> {
     const text = str(job.source_text) || str(job.description), title = str(job.title)
-    if (str(job.occupation_code).trim() && str(job.occupation_evidence).trim()) {
+    const version = str(this.deps.occupationVersion)
+    // 이미 붙은 코드(보류 줄에 남긴 지난 판독)는 같은 판독기 판으로 읽은 것만 다시 쓴다 — 지시문이 바뀐 뒤 예전 판독의 잘못된 코드가
+    //  다시 확인 때 그대로 등록되지 않게(2026-12-16 ATINO 의류 매장 계산원이 사무직 코드로 남은 사례). 판이 같으면 다시 묻지 않는다(정상 판독 재사용).
+    if (str(job.occupation_code).trim() && str(job.occupation_evidence).trim() && str(job._occupation_v) === version) {
       // 코드가 이미 있어도 사진 분류가 없으면 채운다(사진 배정은 저장된 분류만 쓴다 — 대표 2026-12-14). 못 부르면 비워 두고 공개·등록은 막지 않는다.
       if (!job.photo_class && this.deps.readPhotoClass) {
         const pc = await this.read(job, `photoclass\n${text || title}`, () => this.deps.readPhotoClass!(title, text))
@@ -202,17 +208,33 @@ export class IntakeEngine {
       }
       return
     }
+    const fromText = companyFromText(job)
     const got = await this.read(job, `occupation\n${title}\n${text}`, () => this.deps.readOccupation(title, text))
     if (got == null) throw new Stop('occupation_ai_unavailable')
     const code = str(got.code).trim(), evidence = str(got.evidence).trim()
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
+    if (version) job._occupation_v = version
     if (!job.photo_class && got.photo_class) job.photo_class = got.photo_class
-    if (!job.occupation_code) asked(job, 'occupation', `${title}|${text}`)
     // 사이트 칸이 없는 원문 글(Facebook 등 — 회사 이름도 AI가 읽는 글)은 제목도 같은 읽기의 직무 이름(원문 글자 그대로)을 쓴다 —
     // 수집기의 첫 줄 규칙은 주소·'BẮC NINH TUYỂN DỤNG GẤP' 같은 줄을 제목으로 잡았다(2026-12-14 10건 시험). 직무 이름을 못 받으면 수집기 제목 그대로.
+    // 세부 코드를 못 골라도(큰 묶음만·분류 불가) 원문이 직무를 적었으면 제목으로 쓴다 — 코드 판독 성공과 제목 추출은 따로다(2026-12-16 Trung Nguyên).
     const aiTitle = str(got.title).trim()
-    if (job.occupation_code && aiTitle && companyFromText(job)) job.title = aiTitle
+    if (aiTitle && fromText) { job.title = aiTitle; job._title_from_ai = true }
+    // 분류 불가면 물은 입력 지문을 남긴다 — 저장된 제목으로 계산해 저장 뒤 보충(occupation-fill)이 같은 글을 다시 묻지 않게(제목만 AI 직무 이름으로 바뀐 경우 포함).
+    if (!job.occupation_code) asked(job, 'occupation', `${str(job.title)}|${text}`)
+  }
+
+  /** 제목이 주소뿐인 줄이면(AI가 읽은 근무지 주소 안에 제목 전체가 들어 있음 — 수집기 첫 줄 규칙이 주소 줄을 잡은 경우) 같은 직업분류 읽기의 근거 구절(원문 글자 그대로)을 제목으로 쓴다.
+   *  AI가 직무 이름을 준 공고·근거가 없는 공고는 그대로 — 원문에 없는 직무를 만들지 않는다(2026-12-16 Trung Nguyên). 새 판독·글자 규칙 없이 이미 읽은 두 결과만 맞춰 본다. */
+  private titleNotAddress(job: IntakeJob, fromText: boolean): void {
+    if (!fromText || job._title_from_ai === true) return
+    const title = foldText(job.title), evidence = str(job.occupation_evidence).trim()
+    const read = [...(Array.isArray(job._ai_addresses) ? job._ai_addresses : []), str(job.location)].map(foldText).filter(Boolean)
+    if (!title || !evidence || !read.some((a) => a.includes(title))) return
+    job.title = evidence
+    const asks = job._ai_asked as Record<string, string> | undefined
+    if (asks?.occupation) asked(job, 'occupation', `${evidence}|${str(job.source_text) || str(job.description)}`)
   }
 
   /** 근무일은 선택 항목 — 못 부르면 빈칸 그대로(등록을 막지 않음, 입구와 같음). */
@@ -323,6 +345,7 @@ export class IntakeEngine {
   /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다. */
   async decide(original: IntakeJob): Promise<IntakeResult> {
     const job: IntakeJob = structuredClone(original)
+    const fromText = companyFromText(job)  // 회사 이름 읽기가 끝나면 표지가 바뀌므로 먼저 본다
     const occRead = Promise.allSettled([this.occupation(job)]).then(([r]) => r)
     const sideReads = Promise.all([occRead, Promise.allSettled([this.workDays(job)]).then(([r]) => r)])
     // 직업분류는 회사·주소 판독과 동시에 읽고, 지도 검색 전에 수집 대상 밖(사무·전문직)이면 멈춘다 — 수집하지 않을 공고에 지도 호출을 쓰지 않는다.
@@ -341,6 +364,7 @@ export class IntakeEngine {
     if (occ.status === 'rejected') return stopped(occ.reason, job)
     const out = outOfScope(job)
     if (out) return { kind: 'refused', reason: out, job, verdict }
+    this.titleNotAddress(job, fromText)
     const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
     // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 찾은 지점은 등록하고 이 지점만 받는 곳이 지점별로 보류한다.
     const deferred = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
@@ -399,13 +423,22 @@ function applyReadAddresses(job: IntakeJob, read: unknown): void {
   })
 }
 
-/** 사이트 칸 한 줄 + 본문의 다른 근무지 가운데 한 곳만 찾았고 그곳이 칸과 다른 곳이면 그곳을 근무지로 — 입구 apply_single_workplace. */
+/** 사이트 칸 한 줄 + 본문의 다른 근무지 가운데 한 곳만 찾았고 그곳이 칸과 다른 곳이면 그곳을 근무지로 — 입구 apply_single_workplace.
+ *  위치 확인이 좌표를 확정한 근무지가 한 곳이고 그 주소가 사이트 칸 글자와 다르면(AI가 원문에서 읽은 더 자세한 주소 — 예: 칸 'KCN Quế Võ', 원문 'Lô C2, KCN Quế Võ')
+ *  같은 곳이어도 확정한 주소를 근무지 줄로 쓴다: 확정 좌표는 그 주소 글자로 저장 뒤 위치 쓰기에 이어지므로(buildPayload·bindIntakePoints),
+ *  칸 글자를 남기면 확보한 좌표가 버려지고 저장 뒤 칸 글자로 다시 검색했다(2026-12-16 LG·JMT 사례). 다른 지점 좌표는 쓰지 않는다(한 곳일 때만). */
 function applySingleWorkplace(job: IntakeJob, verdict: Verdict, checked: string): void {
-  const found = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean)
+  const stores = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean)
   const rows = workRows(job)
-  if (found.length !== 1 || found[0] !== checked || rows.length !== 1 || samePlace(str(rows[0]!.raw_address), checked)) return
-  job.work_locations = [{ ...rows[0], raw_address: checked, ...(rows[0]!.normalized_address ? { normalized_address: checked.toLowerCase() } : {}) }]
-  job.location = checked
+  if (rows.length !== 1) return
+  const raw = str(rows[0]!.raw_address).trim()
+  const pinned = [...new Set((Array.isArray(verdict.points) ? verdict.points : [])
+    .map((p) => str((p as Record<string, unknown>)?.address).trim()).filter(Boolean))]
+  const place = (stores.length === 1 && stores[0] === checked && !samePlace(raw, checked) ? checked : '')
+    || (stores.length <= 1 && pinned.length === 1 && pinned[0] !== raw ? pinned[0]! : '')
+  if (!place || place === raw) return
+  job.work_locations = [{ ...rows[0], raw_address: place, ...(rows[0]!.normalized_address ? { normalized_address: place.toLowerCase() } : {}) }]
+  job.location = place
 }
 
 // ── 저장 단위 = (글 × 지점) — 일부 실패 원칙(#1503 3-3, 입구 ingest_branches와 같다) ─────────────────────

@@ -14,7 +14,7 @@ import { coreHoldReason, receiveJob, retryHeld, StoreError } from './intake-stor
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
-import { readOccupationByAi, readPhotoClassByAi } from '../../scripts/ocr/read-occupation-ai.mjs'
+import { OCCUPATION_READ_VERSION, readOccupationByAi, readPhotoClassByAi } from '../../scripts/ocr/read-occupation-ai.mjs'
 import { readWorkDaysByAi } from '../../scripts/ocr/read-workdays-ai.mjs'
 import { readImageAI } from '../../scripts/ocr/ai-reader.mjs'
 import { apiReserve, googlePlacesRequest, goongRequest, precheckLocation, readLocationOnly, vietmapRequest } from './auto-location-runtime.mjs'
@@ -247,6 +247,7 @@ export function intakeDeps({ precheck, readAddress, readers = {}, readPoster = r
     },
     readAddress: async (input) => { try { return (await readAddress(input)) ?? {} } catch { return { reason: 'precheck_unavailable' } } },
     precheck: async (input) => { try { return (await precheck(input)) ?? { findable: false, reason: 'precheck_unavailable' } } catch { return { findable: false, reason: 'precheck_unavailable' } } },
+    occupationVersion: OCCUPATION_READ_VERSION,
   }
 }
 

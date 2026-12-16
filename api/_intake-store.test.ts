@@ -92,13 +92,13 @@ function fakeDb(rows: ExistingRow[] = []) {
   eq(failed instanceof LookupError, true, '조회 실패는 오류(새 공고로 진행하지 않음)')
 }
 
-// 6) 보류함: 내부 칸은 빼고(_company_from_text만 남김), 이미 있는 줄은 덮어쓰지 않으며, 보관 실패는 StoreError
+// 6) 보류함: 내부 칸은 빼고(판독 표지 _company_from_text·_occupation_v·_title_from_ai만 남김 — 다시 확인 때 같은 판 코드만 재사용, 2026-12-16 ④), 이미 있는 줄은 덮어쓰지 않으며, 보관 실패는 StoreError
 {
   const db = fakeDb()
-  const job = { source: 'facebook', source_url: 'https://fb.com/p/1', title: 'T', _company_from_text: true, _poster_text: 'x' }
+  const job = { source: 'facebook', source_url: 'https://fb.com/p/1', title: 'T', _company_from_text: true, _occupation_v: 'v1', _poster_text: 'x' }
   await holdJob(db, job, 'google_quota')
   const row = db.store.get(`${HOLD_KIND}/${await holdName(job)}`)!
-  eq(Object.keys(row.payload).sort(), ['_company_from_text', 'source', 'source_url', 'title'], '보류 원본 칸')
+  eq(Object.keys(row.payload).sort(), ['_company_from_text', '_occupation_v', 'source', 'source_url', 'title'], '보류 원본 칸')
   eq([row.meta.status, row.meta.reason, row.meta.attempts, String(row.meta.next_at) > new Date(Date.now() + (HOLD_RETRY_GAP_MINUTES - 1) * 60000).toISOString()], ['held', 'google_quota', 0, true], '보류 상태(다시 확인은 간격 뒤부터)')
   await holdJob(db, job, 'not_found', 'rejected', { stage: 'map' })
   eq(db.store.get(`${HOLD_KIND}/${await holdName(job)}`)!.meta.status, 'held', '이미 있는 보류 줄은 덮어쓰지 않음')

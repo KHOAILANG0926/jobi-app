@@ -65,6 +65,10 @@ assert.equal(asked, 0)
 assert.deepEqual(codes, ['9401', '9401', '9401'])
 // 재사용 대상은 이 AI 판독이 같은 원문으로 정해 기록한 공고뿐 — 기록 없는 예전 코드(키워드·사람)는 다른 공고로 퍼지지 않는다.
 assert.ok(siblingSql.length >= 2 && siblingSql.every((q) => /occupation_ai'->>'result' = 'ok'/.test(q) && /occupation_ai'->>'src_hash' = md5/.test(q)))
+// ⑥-2 같은 원문을 '분류 불가'로 답했으면 이번 실행의 다른 지점도 그 답을 쓴다 — 지점마다 다시 물어 결과가 갈리지 않게(2026-12-16 Jollibee 7802·7803·7805, 같은 원문 3번 물음).
+codes.length = 0; asked = 0
+assert.deepEqual(await fillOccupations(sharedClient([]), 'true', async () => { asked++; return asked === 1 ? { code: '', evidence: '', reason: 'ai_none', calls: 2, tokens_in: 1, tokens_out: 1 } : { code: '51200', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 } }), { set: 0, none: 3, error: 0 })
+assert.equal(asked, 1)
 console.log('occupation-fill: 6 tests passed')
 
 // ⑦ 같은 글의 지점별 공고는 원문(주소 줄)이 달라도 본문(모집 업무)이 같으면 같은 묶음 — AI를 한 번만 부르고 같은 코드(#7543·#7544·#7545 사례).

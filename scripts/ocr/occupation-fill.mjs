@@ -125,9 +125,11 @@ export async function fillOccupations(client, scope, read = readOccupationByAi) 
     const grp = grpOf(job)
     const hit = shared.get(job.src_hash) ?? (grp ? shared.get(grp) : undefined)
     // 공유 결과의 근거 구절이 이 공고 원문에도 있을 때만 재사용(DB 공개 게이트와 같은 기준) — 아니면 이 공고 원문을 AI가 직접 읽는다.
-    const reuse = hit && hasEvidence(job.text, hit.evidence) ? hit : null
+    // 이번 실행에서 같은 원문(전체 지문이 같음)을 읽어 '분류 불가'로 답한 결과도 그대로 쓴다 — 같은 글을 지점마다 다시 물어 결과가 갈리지 않게(2026-12-16 Jollibee 7802·7803·7805: 같은 원문을 3번 물음).
+    const sameNone = hit && !hit.code && !hit.evidence && hit.src_hash === job.src_hash
+    const reuse = hit && (sameNone || hasEvidence(job.text, hit.evidence)) ? hit : null
     if (reuse) stats.reused++
-    const once = reuse ? async () => reuse : async (x) => { stats.asked++; const got = await read(x); stats.api += got.calls ?? 0; stats.tokens_in += got.tokens_in ?? 0; stats.tokens_out += got.tokens_out ?? 0; shared.set(job.src_hash, got); if (grp) shared.set(grp, got); return got }
+    const once = reuse ? async () => reuse : async (x) => { stats.asked++; const got = await read(x); stats.api += got.calls ?? 0; stats.tokens_in += got.tokens_in ?? 0; stats.tokens_out += got.tokens_out ?? 0; const kept = { ...got, src_hash: job.src_hash }; shared.set(job.src_hash, kept); if (grp && (got.code || !shared.has(grp))) shared.set(grp, kept); return got }
     count[await fillOne(client, job, once)]++
   }
   console.log(`직업분류 채우기: 정함 ${count.set} · 분류 불가 ${count.none} · 못 부름 ${count.error} · AI 판독 ${stats.asked}번(API 호출 ${stats.api}번·토큰 ${stats.tokens_in}/${stats.tokens_out}) · 같은 글 결과 재사용 ${stats.reused}번(API 호출 0번)`)

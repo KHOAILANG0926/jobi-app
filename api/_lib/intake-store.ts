@@ -162,7 +162,9 @@ export function coreHoldReason(job: IntakeJob, today?: string): string | null {
 }
 
 // ── 보류함 ──────────────────────────────────────────────────────────────────────────────────────
-const stored = (job: IntakeJob) => publicFields(job, (k) => k === '_company_from_text')
+// 보류 줄에 남기는 판독 표지: 회사 이름 출처·직업분류 판독기 판(다시 확인 때 같은 판으로 읽은 코드만 다시 씀)·AI 직무 이름 제목 여부.
+const HOLD_MARKS = new Set(['_company_from_text', '_occupation_v', '_title_from_ai'])
+const stored = (job: IntakeJob) => publicFields(job, (k) => HOLD_MARKS.has(k))
 
 /** 확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄 — 이미 있으면 상태·횟수를 덮어쓰지 않는다).
  *  held = HOLD_RETRY_GAP_MINUTES 뒤(같은 요청·같은 수집 실행이 방금 보류한 줄을 곧바로 다시 묻지 않는다) / review = 하루 뒤 / 그 밖(unfound·rejected) = 7일 뒤 값. 보관 실패는 StoreError — 글을 처리 완료로 세지 않는다. */

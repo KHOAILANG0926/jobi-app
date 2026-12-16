@@ -2,10 +2,11 @@
 // 대상: 기준 시각 이후 수집 공고 중 직업 코드가 없는 공고, 또는 업종 종류(kind) 기록 없이 코드 5가 된 공고(관리자 숨김 제외). 같은 원문으로 이미 시도했으면 다시 하지 않는다.
 // 기록: 직업 코드·근거는 ingest_job 한 입구로, 판단 출처(이름/검색 URL·인용문)는 ocr_check.business_type에.
 // 순서(Lee 2026-11-08): ① 업체 이름 → ② 위치 확인이 저장해 둔 Google 결과의 장소 종류(새 Google 검색 없음) → ③ Google이 장소를 모를 때만 AI 인터넷 검색.
+// 같은 글의 지점(원문·회사가 같은 수집 공고)은 한 판정을 함께 쓴다(2026-12-16 Jollibee): 이미 정한 지점이 있으면 ②③을 부르지 않고, 이번 실행에서 뒤 지점이 정하면 앞 지점에도 쓴다.
 // 필요 환경변수: SUPABASE_DB_URL (검색에는 ANTHROPIC_API_KEY — 없으면 이름·Google 단계만)
 import pg from 'pg'
 import { createHash } from 'node:crypto'
-import { businessFromName, businessFromGoogle, buildWebPrompt, guardWebAnswer, parseWebResponse, streetOf, WEB_PROMPT_VERSION, businessAttempt } from '../../src/lib/businessType.ts'
+import { businessFromName, businessFromGoogle, businessFromSibling, buildWebPrompt, guardWebAnswer, parseWebResponse, streetOf, WEB_PROMPT_VERSION, businessAttempt } from '../../src/lib/businessType.ts'
 import { cachedGooglePlace } from '../../src/lib/logoLookup.ts'
 import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
 import { autoScope } from '../ops/auto-cutoff.mjs'
@@ -61,11 +62,25 @@ try {
       and ${autoScope()}
     order by id`, [`${WEB_PROMPT_VERSION}|${GOOGLE_STEP_VERSION}`])
   console.log(`업종 확인 대상 ${rows.length}건`)
+  const groupKey = (job) => `${job.company ?? ''}\u0000${job.source_text ?? ''}`
+  const groupFound = new Map()  // 이번 실행에서 같은 글의 지점이 정한 판정
+  /** 같은 글(원문·회사 같음)의 다른 수집 공고가 이미 정한 업종 판정 — 새 검색 없음. */
+  async function siblingFound(job) {
+    const r = (await client.query(`select company, source_text, ocr_check->'business_type' as found from public.local_jobs
+      where origin = 'crawler' and id <> $1 and company = $2 and source_text = $3 and occupation_code = '5' and ocr_check->'business_type'->>'code' = '5'
+      order by id limit 1`, [job.id, job.company ?? '', job.source_text ?? ''])).rows[0]
+    return businessFromSibling(job, r) ?? businessFromSibling(job, groupFound.get(groupKey(job)))
+  }
+  const decided = []
   for (const job of rows) {
     job.lineKinds = LINE_KINDS
     let found = businessFromName(job)
     let note = found ? 'name' : 'name:none'
     let place = null
+    if (!found) {
+      found = await siblingFound(job)
+      if (found) note = `sibling(${found.method})`
+    }
     if (!found) {
       try { place = await googlePlaceFor(job) } catch (e) { note += ' google:error ' + String(e.message).slice(0, 80) }
       // 예전에 저장된 Google 결과에는 장소 종류가 없다 → 종류를 모르면 Google이 모르는 것과 같이 본다(AI 검색으로).
@@ -83,6 +98,13 @@ try {
         note = found ? 'web' : `web:none(${answer?.type ?? 'no-answer'}, 인용 ${citations.length}: ${citations.slice(0, 3).map((c) => String(c.cited_text ?? '').slice(0, 80)).join(' / ')})`
       } catch (e) { note = 'web:error ' + String(e.message).slice(0, 120) }
     } else if (!found && !place) note += streetOf(job.location) ? ' web:no-key' : ' web:no-street'
+    if (found && !groupFound.has(groupKey(job))) groupFound.set(groupKey(job), { company: job.company, source_text: job.source_text, found })
+    decided.push({ job, found, note })
+  }
+  for (const d of decided) {
+    // 앞 지점이 못 정했는데 이번 실행의 뒤 지점이 정했으면 같은 판정을 쓴다(지점 위치 차이로 갈리지 않게).
+    if (!d.found) { const f = businessFromSibling(d.job, groupFound.get(groupKey(d.job))); if (f) { d.found = f; d.note += ` → sibling(${f.method})` } }
+    const { job, found, note } = d
     const attempt = businessAttempt(note, !!found, job.attempts)
     // 일시 오류(settled=false)는 지문을 찍지 않아 다음 실행에 다시, 오류 없이 못 정했으면 지문으로 끝낸다.
     const record = { ...(attempt.settled ? { src_hash: job.src_hash } : {}), attempts: attempt.attempts, at: new Date().toISOString(), result: note, ...(found ?? {}) }

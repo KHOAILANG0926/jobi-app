@@ -76,15 +76,19 @@ for (const [over, reason] of [
 }
 
 // 4-2) 제목: 사이트 칸이 없는 원문 글(Facebook)만 직업분류 읽기의 직무 이름(원문 글자 그대로)을 제목으로 — 추가 AI 호출 없음.
-//      사이트 공고는 사이트 제목 칸 그대로, 직무 이름이 없거나 분류 불가면 수집기 제목 그대로.
+//      사이트 공고는 사이트 제목 칸 그대로, 직무 이름이 없으면 수집기 제목 그대로. 분류 불가여도 직무 이름이 있으면 제목으로(2026-12-16 Trung Nguyên — 코드 판독과 제목 추출은 따로).
 {
   const titled = deps({ readOccupation: () => Promise.resolve({ code: '9329', evidence: 'đóng gói', title: 'công nhân đóng gói' }) })
   const f = await new IntakeEngine(titled).decide(fb({ title: 'BẮC NINH TUYỂN DỤNG GẤP', source_text: 'BẮC NINH TUYỂN DỤNG GẤP\nTuyển công nhân đóng gói' }))
   if (f.kind === 'register') eq(f.jobs[0]!.title, 'công nhân đóng gói', 'Facebook 제목 = AI 직무 이름')
   const w = await new IntakeEngine(titled).decide(site())
   if (w.kind === 'register') eq(w.jobs[0]!.title, 'Tuyển công nhân', '사이트 제목 칸 그대로')
-  const none = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', title: 'x' }) })).decide(fb({ title: 'T0' }))
-  if (none.kind === 'register') eq(none.jobs[0]!.title, 'T0', '분류 불가면 수집기 제목 그대로')
+  const none = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', title: 'nhân viên phục vụ' }) })).decide(fb({ title: 'T0' }))
+  if (none.kind !== 'register') throw new Error('분류 불가 등록')
+  eq(none.jobs[0]!.title, 'nhân viên phục vụ', '분류 불가여도 AI 직무 이름이 제목')
+  eq((none.jobs[0]!._ai_asked as Record<string, string>).occupation, 'nhân viên phục vụ|Tuyển công nhân đóng gói', '물은 입력 지문은 저장될 제목으로(저장 뒤 보충이 다시 묻지 않음)')
+  const untitled = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', title: '' }) })).decide(fb({ title: 'T0' }))
+  if (untitled.kind === 'register') eq(untitled.jobs[0]!.title, 'T0', '직무 이름이 없으면 수집기 제목 그대로')
 }
 // 4-3) 수집 대상 직무(대표 2026-12-14 A안): AI 직업분류 대분류 2·3·4(전문가·기술자·사무)는 수집 금지, 1(관리자)은 유지하고 사유 표시.
 //  낱말이 아니라 AI 코드로만 가른다 — 제목에 'kế toán'이 있어도 AI가 생산직 코드를 주면 수집한다. 위치를 못 찾았어도 사무·전문직이면 '수집 대상 밖'이 사유.
@@ -300,6 +304,61 @@ for (const [over, reason] of [
   // 지점이 정해지지 않은 새 글은 예전대로 원문 전체를 읽어 지점마다 나눈다
   const fresh = await e.decide(site({ source_text: text }))
   eq(fresh.kind === 'register' ? fresh.jobs.map((j) => j.branch_location) : fresh.kind, abc, 'F3 새 글은 지점 3개')
+}
+
+// 2026-12-16 크롤링 마무리 ③(LG·JMT): 사이트 칸이 짧은 지역(공단 이름만)이고 위치 확인이 원문의 자세한 주소로 좌표를 확정했으면
+//  확정한 주소를 근무지 줄로 — 저장 뒤 위치 쓰기가 그 주소 글자로 좌표를 이어 받는다(buildPayload _intake_points). 다른 지점 좌표는 쓰지 않는다.
+{
+  const point = { address: 'Lô C2, KCN Quế Võ, Bắc Ninh', lat: 21.1, lng: 106.1 }
+  const r = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: point.address, points: [point] }) }))
+    .decide(site({ work_locations: [{ raw_address: 'KCN Quế Võ' }] }))
+  if (r.kind !== 'register') throw new Error('③ ' + r.kind)
+  eq([r.jobs[0]!.location, (r.jobs[0]!.work_locations as { raw_address: string }[])[0]!.raw_address, r.jobs[0]!._intake_points], [point.address, point.address, [point]], '③ 확정 주소가 근무지 줄, 좌표 유지')
+  // 여러 지점이면 이 길을 쓰지 않는다(지점 나누기가 맡음)
+  const many = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A', stores: ['A', 'B'], points: [{ address: 'A', lat: 1, lng: 1 }] }) }))
+    .decide(site({ work_locations: [{ raw_address: 'KCN Quế Võ' }] }))
+  if (many.kind === 'register') eq(many.jobs.map((j) => j.branch_location), ['A', 'B'], '③ 여러 지점은 지점별')
+}
+
+// 2026-12-16 ④(ATINO): 보류 줄에 남은 지난 판독의 코드는 같은 판독기 판일 때만 다시 쓴다 — 판이 다르거나 없으면 다시 읽는다.
+{
+  const calls: Calls = []
+  const read = () => { calls.push('occupation'); return Promise.resolve({ code: '52302', evidence: 'Thu ngân' }) }
+  const held = site({ occupation_code: '42119', occupation_evidence: 'Thu ngân' })
+  const old = await new IntakeEngine(deps({ readOccupation: read, occupationVersion: 'v2' })).decide(held)
+  if (old.kind !== 'register') throw new Error('④ ' + old.kind)
+  eq([calls.length, old.jobs[0]!.occupation_code, old.jobs[0]!._occupation_v], [1, '52302', 'v2'], '④ 판이 없는 예전 코드는 다시 읽음')
+  const same = await new IntakeEngine(deps({ readOccupation: read, occupationVersion: 'v2' })).decide({ ...held, _occupation_v: 'v2' })
+  if (same.kind === 'register') eq([calls.length, same.jobs[0]!.occupation_code], [1, '42119'], '④ 같은 판이면 다시 묻지 않음(정상 판독 재사용)')
+}
+
+// 2026-12-16 ⑤(Trung Nguyên): 수집기 제목이 주소 줄이고 AI가 직무 이름을 주지 않았으면 같은 읽기의 근거 구절(원문 그대로)을 제목으로 — 근거도 없으면 그대로.
+{
+  const addr = 'TRUNG NGUYÊN COFFEE - 09 NGỌC HÂN CÔNG CHÚA, TP. BẮC NINH'
+  const text = `${addr}\nTuyển NHÂN VIÊN PHỤC VỤ`
+  const r = await new IntakeEngine(deps({
+    readAddresses: () => Promise.resolve({ addresses: [addr] }),
+    readOccupation: () => Promise.resolve({ code: '51312', evidence: 'NHÂN VIÊN PHỤC VỤ', title: '' }),
+    precheck: () => Promise.resolve({ findable: true, location: addr }),
+  })).decide(fb({ title: addr, source_text: text }))
+  if (r.kind !== 'register') throw new Error('⑤ ' + r.kind)
+  eq(r.jobs[0]!.title, 'NHÂN VIÊN PHỤC VỤ', '⑤ 주소 제목 → 원문 직무 구절')
+  const plain = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '51312', evidence: 'NHÂN VIÊN PHỤC VỤ', title: '' }) }))
+    .decide(fb({ title: 'Quán cà phê tuyển gấp', source_text: 'Quán cà phê tuyển gấp\nNHÂN VIÊN PHỤC VỤ' }))
+  if (plain.kind === 'register') eq(plain.jobs[0]!.title, 'Quán cà phê tuyển gấp', '⑤ 주소가 아닌 제목은 그대로')
+}
+
+// 2026-12-16 ①(AN café·BOSCH): 원문 목록 줄의 매장들을 위치 확인이 각각 찾으면 매장마다 독립 공고 — 주소·좌표는 지점별, 제목·직업분류·급여는 같은 글이라 같다.
+{
+  const shops = ['Số 2 Võ Cường, Bắc Ninh', 'Số 5 Ngô Sĩ Liên, Bắc Ninh', 'Số 7 Lý Thái Tổ, Bắc Ninh', 'Số 1 Trần Phú, Từ Sơn, Bắc Ninh']
+  const r = await new IntakeEngine(deps({
+    readAddresses: () => Promise.resolve({ addresses: shops }),
+    readOccupation: () => Promise.resolve({ code: '51312', evidence: 'pha chế', title: 'nhân viên pha chế' }),
+    precheck: () => Promise.resolve({ findable: true, location: shops[0], stores: shops, points: shops.map((a, i) => ({ address: a, lat: 21 + i / 100, lng: 106 })) }),
+  })).decide(fb({ title: 'AN café tuyển', source_text: `AN café tuyển nhân viên pha chế\n${shops.join('\n')}`, salary_text: '25k/giờ' }))
+  if (r.kind !== 'register') throw new Error('① ' + r.kind)
+  eq(r.jobs.map((j) => (j.work_locations as { raw_address: string }[])[0]!.raw_address), shops, '① 매장마다 공고, 주소 각각')
+  eq([...new Set(r.jobs.map((j) => `${j.title}|${j.occupation_code}|${j.salary_text}`))], ['nhân viên pha chế|51312|25k/giờ'], '① 제목·직업분류·급여 같음')
 }
 
 console.log('intakeEngine: 판정 흐름 시험 통과')
