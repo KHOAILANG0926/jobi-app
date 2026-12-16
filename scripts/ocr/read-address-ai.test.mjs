@@ -18,6 +18,12 @@ await assert.rejects(readAddressesByAi({ text: post }, async () => { throw new E
 // 무엇이 찾아갈 곳이 아닌지는 지시문이 정한다(본사·연락처·이동 경로·지역 목록)
 const p = ADDRESS_PROMPT(post)
 assert.ok(p.includes(post) && /head office/i.test(p) && /travel routes/i.test(p) && /interview/i.test(p) && /exactly/i.test(p))
+// 2026-12-16 ①(AN café): 한 줄에 여러 매장이 쉼표로 이어진 목록은 매장마다 따로 답하라고 지시문이 정한다(한 주소로 합치지 않음), AI가 나눠 준 조각은 각각 남는다
+assert.ok(/several different places/i.test(p) && /each place as its own entry/i.test(p) && /do not answer the whole list as one address/i.test(p))
+{
+  const line = 'AN café tuyển pha chế\nCơ sở: Võ Cường, Ngô Sĩ Liên, Lý Thái Tổ (Bắc Ninh)'
+  assert.deepEqual((await readAddressesByAi({ text: line }, say(['Võ Cường', 'Ngô Sĩ Liên', 'Lý Thái Tổ (Bắc Ninh)']))).addresses, ['Võ Cường', 'Ngô Sĩ Liên', 'Lý Thái Tổ (Bắc Ninh)'])
+}
 console.log('read-address-ai: 시험 통과')
 
 assert.deepEqual((await readAddressesByAi({ text: post }, say(['NPP Minh Đức', 'NPP Minh Đức']))).addresses, ['NPP Minh Đức'])

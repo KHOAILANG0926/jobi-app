@@ -1,6 +1,7 @@
 // 직업분류 채우기 시험 — AI가 정한 것만 저장하고, 키워드·기존 코드는 건드리지 않는다. 실제 DB·AI 없이 가짜 연결·가짜 AI로.
 import assert from 'node:assert/strict'
 import { fillOne, fillOccupations, pendingRows } from './occupation-fill.mjs'
+import { OCCUPATION_READ_VERSION } from './read-occupation-ai.mjs'
 import { alignSiblingCodes, fillPhotoClasses } from './occupation-fill.mjs'
 
 const calls = []
@@ -18,6 +19,8 @@ assert.equal(await fillOne(client(), job, async () => ({ code: '52', evidence: '
 const door = JSON.parse(calls.find((c) => /ingest_job/.test(c.sql)).args[0])
 assert.deepEqual([door.channel, door.job_id, door.update_fields, door.occupation_code, door.occupation_evidence], ['employer', 7, ['occupation_code', 'occupation_evidence'], '52', 'Bán hàng'])
 assert.ok(calls.some((c) => /job_judgment_write/.test(c.sql) && /occupation_ai/.test(c.args[1])))
+// 판정 기록에 판독기 판(v)을 남긴다 — 다른 공고는 같은 판으로 정한 결과만 재사용(2026-12-16 ATINO 오분류 전파 방지)
+assert.equal(JSON.parse(calls.find((c) => /job_judgment_write/.test(c.sql)).args[1]).merge.occupation_ai.v, OCCUPATION_READ_VERSION)
 
 // ② 분류 불가는 코드를 쓰지 않고 기록만(같은 원문은 다시 하지 않음). 키워드로 대신 채우지 않는다.
 calls.length = 0
@@ -65,6 +68,17 @@ assert.equal(asked, 0)
 assert.deepEqual(codes, ['9401', '9401', '9401'])
 // 재사용 대상은 이 AI 판독이 같은 원문으로 정해 기록한 공고뿐 — 기록 없는 예전 코드(키워드·사람)는 다른 공고로 퍼지지 않는다.
 assert.ok(siblingSql.length >= 2 && siblingSql.every((q) => /occupation_ai'->>'result' = 'ok'/.test(q) && /occupation_ai'->>'src_hash' = md5/.test(q)))
+// 재사용은 같은 판독기 판(v)으로 정한 기록만 — 판이 없거나 다른 예전 기록(지시문이 바뀌기 전 오분류)은 새 공고로 퍼지지 않는다.
+assert.ok(siblingSql.every((q) => /occupation_ai'->>'v' = \$3/.test(q)))
+{
+  let versionArg
+  await fillOccupations({ async query(sql, args) {
+    if (/occupation_code is not null/.test(sql)) { versionArg = args[2]; return { rows: [] } }
+    if (/from public\.local_jobs/.test(sql)) return { rows: [{ ...job, id: 31 }] }
+    return { rows: [] }
+  } }, 'true', async () => ({ code: '', evidence: '', reason: 'ai_none', calls: 1, tokens_in: 1, tokens_out: 1 }))
+  assert.equal(versionArg, OCCUPATION_READ_VERSION)
+}
 // ⑥-2 같은 원문을 '분류 불가'로 답했으면 이번 실행의 다른 지점도 그 답을 쓴다 — 지점마다 다시 물어 결과가 갈리지 않게(2026-12-16 Jollibee 7802·7803·7805, 같은 원문 3번 물음).
 codes.length = 0; asked = 0
 assert.deepEqual(await fillOccupations(sharedClient([]), 'true', async () => { asked++; return asked === 1 ? { code: '', evidence: '', reason: 'ai_none', calls: 2, tokens_in: 1, tokens_out: 1 } : { code: '51200', evidence: 'Bán hàng', reason: 'ok', calls: 2, tokens_in: 1, tokens_out: 1 } }), { set: 0, none: 3, error: 0 })

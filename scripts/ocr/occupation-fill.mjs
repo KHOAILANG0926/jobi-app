@@ -8,7 +8,7 @@
 import pg from 'pg'
 import { storedPhotoClass } from '../../src/lib/photoClass.mjs'
 import { pathToFileURL } from 'node:url'
-import { readOccupationByAi, readPhotoClassByAi } from './read-occupation-ai.mjs'
+import { OCCUPATION_READ_VERSION, readOccupationByAi, readPhotoClassByAi } from './read-occupation-ai.mjs'
 import { asResultWriter } from './ocr-check-write.mjs'
 import { intakeAskedSql } from './fill-scope.mjs'
 
@@ -37,7 +37,8 @@ export async function fillOne(client, job, read = readOccupationByAi) {
   let got
   try { got = await read({ title: job.title, text: job.text }) }
   catch (e) { console.log(`#${job.id} 직업분류 AI 못 부름(${String(e.message).slice(0, 60)}) — 다음 실행에 다시`); return 'error' }
-  const record = { src_hash: job.src_hash, at: new Date().toISOString(), result: got.reason, calls: got.calls, tokens_in: got.tokens_in, tokens_out: got.tokens_out }
+  // v = 판독기 판(지시문 지문) — 같은 판으로 정한 결과만 다른 공고가 재사용한다(fillOccupations). 판이 바뀐 뒤 예전 판독의 잘못된 코드가 새 공고로 퍼지지 않게(2026-12-16 ATINO).
+  const record = { src_hash: job.src_hash, v: OCCUPATION_READ_VERSION, at: new Date().toISOString(), result: got.reason, calls: got.calls, tokens_in: got.tokens_in, tokens_out: got.tokens_out }
   // 코드 쓰기와 판정 기록을 한 트랜잭션으로, 후처리 자기 쓰기 표지를 걸고(DB 신호가 이 작업을 다시 부르지 않게)
   await asResultWriter(client, async () => {
     if (got.code && got.evidence) {
@@ -95,7 +96,7 @@ export async function fillPhotoClasses(client, scope, read = readPhotoClassByAi)
 }
 
 /** 같은 원문(제목|본문 전체가 같아 모집 업무도 같음)은 AI 판독을 한 번만 하고 결과를 공유한다 — 같은 글의 지점별 공고가 서로 다른 코드로 갈리지 않게(Lee 2026-12-09, Jollibee #7543·#7544·#7545).
- *  ① 같은 원문을 이 AI 판독이 정해 기록한 공고(ocr_check.occupation_ai: 같은 src_hash·결과 ok)의 코드·근거만 재사용한다 — 예전 키워드·사람이 넣은 코드(기록 없음)는 다른 공고로 퍼뜨리지 않는다.
+ *  ① 같은 원문을 이 AI 판독이 같은 판독기 판(v)으로 정해 기록한 공고(ocr_check.occupation_ai: 같은 src_hash·결과 ok·같은 v)의 코드·근거만 재사용한다 — 판이 다르거나 없는 예전 기록은 퍼뜨리지 않는다 — 예전 키워드·사람이 넣은 코드(기록 없음)는 다른 공고로 퍼뜨리지 않는다.
  *  ② 이번 실행에서 먼저 읽은 결과는 같은 원문 공고가 재사용한다. 오류는 공유하지 않는다. */
 export async function fillOccupations(client, scope, read = readOccupationByAi) {
   const count = { set: 0, none: 0, error: 0 }
@@ -110,10 +111,11 @@ export async function fillOccupations(client, scope, read = readOccupationByAi) 
       from public.local_jobs
       where occupation_code is not null and occupation_evidence is not null
         and ocr_check->'occupation_ai'->>'result' = 'ok'
+        and ocr_check->'occupation_ai'->>'v' = $3
         and ((ocr_check->'occupation_ai'->>'src_hash' = md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, ''))
               and md5(coalesce(title, '') || '|' || coalesce(nullif(source_text, ''), description, '')) = any($1::text[]))
              or (coalesce(description, '') <> '' and ${GRP_SQL} = any($2::text[])))
-      order by h, id`, [[...new Set(jobs.map((j) => j.src_hash))], [...new Set(jobs.map(grpOf).filter(Boolean))]])
+      order by h, id`, [[...new Set(jobs.map((j) => j.src_hash))], [...new Set(jobs.map(grpOf).filter(Boolean))], OCCUPATION_READ_VERSION])
     for (const r of rows) {
       if (!r.occupation_code || !r.occupation_evidence) continue
       const got = { code: r.occupation_code, evidence: r.occupation_evidence, reason: 'shared', calls: 0, tokens_in: 0, tokens_out: 0 }
