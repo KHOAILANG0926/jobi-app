@@ -18,7 +18,7 @@ export const settledSql = (version) => `((j.ocr_check->'inspect'->>'version') = 
 //  ④ 검사는 통과했지만 공개를 요청하자 다른 공개 규정(연락처 게이트·직업분류 R8·위치·R7 등 DB 트리거)이 막은 수집 공고(2026-12-16 감사 F7):
 //     검사 기록(job-inspect.mjs·DB 함수 job_intake_publish)이 공개 요청 때 검사 대기 표지를 지우므로, 이 표시가 없으면 원인이 풀려도 다시 공개를 시도할 근거가 사라졌다.
 //     다시 시도만 할 뿐 공개 여부는 그대로 DB 공개 규정이 판정한다. 자동으로 되살리지 않는 것: 관리자 숨김·마감(publishDecision이 막음)·고용주 공고(소유자가 직접 내림 — 수집 공고만)
-//     ·중복 확정·중복 의심(duplicate_status)·수집 정책 제외·검토(policy_decision). 새 재시도 장치는 없다 — 기존 검사표 실행이 비공개 공고를 매번 다시 판정하는 그대로다(settledSql).
+//     ·중복 확정·중복 의심(duplicate_status)·수집 정책 제외·검토(policy_decision). 칸은 to_jsonb로 읽어 칸이 없는 시험 DB에서도 같은 SQL이 돈다(job_intake_publish와 같은 방식). 새 재시도 장치는 없다 — 기존 검사표 실행이 비공개 공고를 매번 다시 판정하는 그대로다(settledSql).
 export const OTHER_RULE_HOLD = '다른 공개 규정이 비공개 유지'
 export const holdSql = `(coalesce((j.ocr_check->>'inspect_hold')::boolean, false)
   or coalesce((j.ocr_check->>'ocr_hold')::boolean, false)
@@ -27,8 +27,9 @@ export const holdSql = `(coalesce((j.ocr_check->>'inspect_hold')::boolean, false
   or (j.origin = 'crawler' and (j.ocr_check->'inspect'->>'publishable')::boolean is true
       and exists (select 1 from jsonb_array_elements(coalesce(j.ocr_check->'inspect'->'items', '[]'::jsonb)) i
                   where i->>'key' = 'public' and i->>'detail' = '${OTHER_RULE_HOLD}')
-      and j.duplicate_status is distinct from 'suspect' and j.duplicate_status is distinct from 'duplicate'
-      and coalesce(j.policy_decision, '') not like 'exclude:%' and coalesce(j.policy_decision, '') not like 'review:%'))`
+      and coalesce(to_jsonb(j)->>'duplicate_status', '') not in ('suspect', 'duplicate')
+      and coalesce(to_jsonb(j)->>'policy_decision', '') not like 'exclude:%'
+      and coalesce(to_jsonb(j)->>'policy_decision', '') not like 'review:%'))`
 
 // 건너뛰기(같은 결과·같은 내용·공개 상태 그대로) 판정 — 위 SQL과 같은 기준. 보류 표지는 공개 중이거나 관리자가 숨긴 공고에서 지워야 하므로 그 경우만 다시 기록하고, 그 밖의 보류 공고(비공개)는 건너뛴다.
 export const canSkipRecord = ({ prevHash, hash, prevContent, content, decidedActive, active, hold, adminHidden }) =>
