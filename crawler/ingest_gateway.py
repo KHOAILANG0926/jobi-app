@@ -149,13 +149,16 @@ def match_existing_row(job: dict, by_source_url: dict, by_key: dict) -> dict | N
             return same
         if src in by_source_url:
             return by_source_url[src]
+    # 양쪽 모두 원문 글 주소가 있고 서로 다르면 다른 글이다(2026-12-16 감사 F6, 받는 곳 matchExisting과 같다) — 실제 중복 공개는 DB 중복 판정이 막는다.
+    def other_post(row: dict | None) -> bool:
+        return bool(src) and bool((row or {}).get("source_url")) and canonical_source_url((row or {}).get("source_url")) != src
     exact = by_key.get(existing_branch_key(job))
-    if exact is not None:
+    if exact is not None and not other_post(exact):
         return exact
     # 위치를 모르는 쪽(지역만·빈 값)과 예전 2칸 키는 위치가 같은 지점일 수 있을 때만 같은 공고로 본다.
     base = canonical_job_key(job.get("title", ""), job.get("company", ""))
     for key, row in by_key.items():
-        if tuple(key[:2]) == base and same_location(job.get("location"), (row or {}).get("location")):
+        if tuple(key[:2]) == base and not other_post(row) and same_location(job.get("location"), (row or {}).get("location")):
             return row
     return None
 
@@ -299,9 +302,11 @@ _WORK_DAYS_READ: dict[str, str] = {}  # 같은 원문은 한 실행 안에서 AI
 
 def _hold_name(job: dict) -> str:
     # 같은 원문의 지점별 공고(branch_location, 「지점별 독립 공고」)는 지점마다 한 줄 — 원문 주소만 쓰면 형제 지점이 첫 지점 줄에 묻힌다.
+    #  원문 주소가 없는 글도 지점을 붙인다(2026-12-16 감사 F1, 받는 곳 holdName과 같다). 지점이 없는 줄의 이름은 예전 그대로.
     branch = str(job.get("branch_location") or "")
-    key = (str(job.get("source_url") or "") + (f"|{branch}" if branch else "")) if job.get("source_url") else json.dumps([job.get("source"), job.get("source_id"), job.get("title"),
-                                                           job.get("company"), job.get("source_text")], ensure_ascii=False, default=str)
+    tail = f"|{branch}" if branch else ""
+    key = (str(job.get("source_url") or "") + tail) if job.get("source_url") else json.dumps([job.get("source"), job.get("source_id"), job.get("title"),
+                                                           job.get("company"), job.get("source_text")], ensure_ascii=False, default=str) + tail
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 

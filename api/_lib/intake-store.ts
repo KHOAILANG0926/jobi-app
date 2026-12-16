@@ -135,10 +135,11 @@ async function sha256(text: string): Promise<string> {
 /** 파이썬 json.dumps(list, ensure_ascii=False, default=str)와 같은 글자(구분은 ", ") — 주소 없는 글의 줄 이름이 옛 길과 같아야 한다. */
 const pyDumps = (list: unknown[]) => '[' + list.map((v) => JSON.stringify(v === undefined ? null : typeof v === 'object' && v !== null ? str(v) : v)).join(', ') + ']'
 
-/** 보류함·원본 보관의 줄 이름: 원문 주소(+지점). 같은 원문의 지점별 공고는 지점마다 한 줄. */
+/** 보류함·원본 보관의 줄 이름: 원문 주소(+지점). 같은 원문의 지점별 공고는 지점마다 한 줄 — 원문 주소가 없는 글(Facebook 등)도 지점을 붙인다
+ *  (2026-12-16 감사 F1: 주소 없는 글은 지점이 빠져 두 지점 보류가 한 줄로 합쳐졌다). 지점이 없는 줄의 이름은 예전 그대로다. */
 export function holdName(job: IntakeJob): Promise<string> {
-  const branch = str(job.branch_location)
-  return sha256(job.source_url ? str(job.source_url) + (branch ? `|${branch}` : '') : pyDumps([job.source, job.source_id, job.title, job.company, job.source_text]))
+  const branch = str(job.branch_location), tail = branch ? `|${branch}` : ''
+  return sha256(job.source_url ? str(job.source_url) + tail : pyDumps([job.source, job.source_id, job.title, job.company, job.source_text]) + tail)
 }
 export const textHash = (job: IntakeJob) => sha256(str(job.source_text))
 
@@ -300,16 +301,19 @@ export function existingMaps(rows: ExistingRow[]): ExistingMaps {
 
 function matchExisting(job: IntakeJob, { byUrl, byKey }: ExistingMaps): ExistingRow | null {
   const src = canonicalSourceUrl(job.source_url)
+  // 양쪽 모두 원문 글 주소가 있고 서로 다르면 다른 글이다 — 제목·회사·위치가 같아도 같은 공고로 보지 않는다(2026-12-16 감사 F6).
+  //  실제 같은 모집의 중복 공개는 DB 중복 판정(회사·직업코드·좌표)이 그대로 막는다. 원문 주소가 없는 쪽(예전 줄·주소 없는 글)만 제목·회사·위치로 대조한다.
+  const otherPost = (row: ExistingRow) => !!src && !!row.source_url && canonicalSourceUrl(row.source_url) !== src
   const exact = byKey.get(branchKey(job))
   if (src) {
     if (exact && canonicalSourceUrl(exact.source_url) === src) return exact
     if (byUrl.has(src)) return byUrl.get(src)!
   }
-  if (exact) return exact
+  if (exact && !otherPost(exact)) return exact
   const [title, company] = jobKey(job)
   for (const [key, row] of byKey) {
     const k = JSON.parse(key) as string[]
-    if (k[0] === title && k[1] === company && sameLocation(job.location, row.location)) return row
+    if (k[0] === title && k[1] === company && !otherPost(row) && sameLocation(job.location, row.location)) return row
   }
   return null
 }
@@ -402,7 +406,7 @@ export function supplementUpdates(row: Record<string, unknown>, job: IntakeJob):
  *  updated = 고친 공고 번호, added = 새 지점으로 등록한 첫 공고 번호(각각 없으면 null).
  *  마감으로 닫힌 줄은 마감이 연장될 때만 다시 시도하고(공개 여부는 DB 게이트가 다시 판정), 관리자 숨김·다른 출처 줄은 건드리지 않는다. */
 export async function refreshKnown(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, row: ExistingRow, siblings: ExistingRow[] = [row],
-  hooks: SaveHooks = {}): Promise<{ updated: number | null; added: number | null }> {
+  opt: ReceiveOpt = {}): Promise<{ updated: number | null; added: number | null }> {
   const newDl = str(job.application_deadline).slice(0, 10)
   if (ISO_DAY.test(newDl) && deadlinePassed(newDl)) return { updated: null, added: null }  // 새 원문 마감이 이미 지남 → 갱신 안 함
   const updates = supplementUpdates(row, job)
@@ -439,12 +443,14 @@ export async function refreshKnown(db: IntakeDb, engine: IntakeEngine, job: Inta
       throw e
     }
   }
-  return { updated: first, added: await discoverNewBranches(db, engine, job, siblings, hooks) }
+  return { updated: first, added: await discoverNewBranches(db, engine, job, siblings, opt) }
 }
 
-/** 이미 등록된 다지점 글에 새 지점이 생긴 경우: 기존 지점 줄은 그대로 두고, 원문이 적은 지점 가운데 기존 줄과 다른 곳만 위치 확인 → 지점별 독립 공고로 등록한다.
- *  원문 글자가 지난 점검과 같으면 하지 않는다(branches_scanned 기록). 지금 확인 못 함은 기록을 남기지 않아 다음에 다시 한다. 첫 새 공고 번호(없으면 null). */
-async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, known: ExistingRow[], hooks: SaveHooks = {}): Promise<number | null> {
+/** 이미 등록된 다지점 글에 새 지점이 생긴 경우: 기존 지점 줄은 그대로 두고, 원문이 적은 지점 가운데 기존 줄과 다른 곳만 새 공고와 같은 판정(registerNew —
+ *  마감·연락처 사전 검사·직업분류·수집 대상 직무·위치 확인·지점별 보류·저장 뒤 공개)으로 지점별 독립 공고로 등록한다(2026-12-16 감사 F2 — 예전에는 위치 확인·직업분류만 따로 불러
+ *  수집 제외 직무·연락처 없는 지점도 저장됐다). 지점마다 자기 보류 줄을 갖고(감사 F4 — 한도·장애로 지금 확인 못 한 지점이 조용히 빠지지 않게), 이미 보류함에 있는 지점은 그 줄의 다시 확인이 맡는다.
+ *  원문 글자가 지난 점검과 같으면 하지 않는다(branches_scanned 기록 — 지금 확인 못 한 지점·오류가 남으면 기록하지 않아 다음에 다시). 첫 새 공고 번호(없으면 null). */
+async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, known: ExistingRow[], opt: ReceiveOpt = {}): Promise<number | null> {
   const digest = await textHash(job)
   const seen = await db.artifactGet(SOURCE_KIND, await holdName(job))
   const history = (Array.isArray(seen?.meta?.history) ? seen!.meta.history : []) as Record<string, unknown>[]
@@ -453,26 +459,21 @@ async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: Inta
   if (read.reason === 'precheck_unavailable' || read.reason === 'precheck_not_configured') return null
   const locs = (Array.isArray(read.locations) ? read.locations : []).map(str).map((x) => x.trim()).filter(Boolean)
   const fresh = locs.length > 1 ? locs.filter((l) => !known.some((r) => sameLocation(l, r.location))) : []
-  let first: number | null = null
-  if (fresh.length) {
-    const got = await engine.locate({ ...job, work_locations: fresh.map((l) => ({ raw_address: l })) })
-    if (!got.found) {
-      if (!got.deferred) await archiveSource(db, job, { stage: 'branches', outcome: 'branches_scanned', reason: `새 지점 위치 못 찾음: ${got.reason}`.slice(0, 300) }).catch(() => undefined)
-      return null
-    }
-    const listed = (Array.isArray(got.verdict.stores) && got.verdict.stores.length ? got.verdict.stores : [got.verdict.location || got.job.location]).map(str).map((x) => x.trim()).filter(Boolean)
-    const stores = listed.filter((x) => !known.some((r) => sameLocation(x, r.location)))
-    await recordUnfound(db, got.job, got.verdict)
-    if (stores.length) {
-      const probe = await engine.classify(got.job)
-      if (!probe) return null  // 직업분류 AI를 지금 못 부름 → 점검 기록 없이 다음에 다시
-      const saved = await saveBranches(stores.map((address) => ({ ...probe, location: address, work_locations: [{ raw_address: address }], branch_location: address })),
-        (branch) => saveNew(db, branch, hooks))
-      for (const f of saved.failed) await holdJob(db, f.job, f.reason, 'held')
-      first = saved.firstId
-    }
+  // 새 지점의 보류는 그 지점 자기 줄이다 — 다시 확인 중(opt.keep)이어도 다시 확인하는 원래 줄에 섞지 않는다
+  const ctx = receiveContext(db, { ...opt, keep: undefined })
+  let first: number | null = null, pending = false, unfound = 0
+  for (const address of fresh) {
+    const branch: IntakeJob = { ...job, location: address, work_locations: [{ raw_address: address }], branch_location: address }
+    if (await db.artifactGet(HOLD_KIND, await holdName(branch))) continue
+    const got = await registerNew(db, engine, branch, opt, ctx)
+    if (got.status === 'registered') first ??= got.job_ids[0] ?? null
+    else if (got.status === 'held' || got.status === 'error') pending = true
+    else if (got.status === 'rejected' && LOCATION_UNFOUND_REASONS.has(got.reason)) unfound++
   }
-  await archiveSource(db, job, { stage: 'branches', outcome: 'branches_scanned', reason: `원문 지점 ${locs.length}곳 · 새 지점 ${fresh.length}곳` })
+  if (!pending) {
+    await archiveSource(db, job, { stage: 'branches', outcome: 'branches_scanned',
+      reason: `원문 지점 ${locs.length}곳 · 새 지점 ${fresh.length}곳${unfound ? ` · 새 지점 위치 못 찾음 ${unfound}곳` : ''}` })
+  }
   return first
 }
 
@@ -504,17 +505,18 @@ export function publishDiag(pub: Published | undefined): PublishDiag {
   return { ...(blocking ? { blocking } : {}), ...(reference ? { reference } : {}), ...(gate ? { gate } : {}), ...(duplicate ? { duplicate } : {}) }
 }
 
-/** times = 수집기가 읽은 시각(read_at)·받은 시각(received_at) — 원본 이력의 받은 줄과 저장 줄(saved_at)로 '읽음 → 저장'까지 걸린 시간을 센다(새 표 없음).
- *  beforeSave·afterSave = 저장 전 준비·저장 뒤 공개 시도(SaveHooks). 공개 시도를 했으면 답과 원본 이력에 공개된 공고·못 한 사유·공개 시각(published_at)을 남긴다.
- *  보관 실패(StoreError)는 그대로 던진다 — 수집기가 다시 보낸다. */
-export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: IntakeJob,
-  opt: { times?: Record<string, string>; route?: string; keep?: typeof holdJob; link?: Record<string, string>; newOnly?: boolean } & SaveHooks = {}): Promise<Received> {
+/** 받는 곳 한 건 처리의 선택 값 — 기존 공고 보완·새 지점 등록도 같은 값을 이어 받는다. */
+export type ReceiveOpt = { times?: Record<string, string>; route?: string; keep?: typeof holdJob; link?: Record<string, string>; newOnly?: boolean } & SaveHooks
+type ReceiveContext = {
+  note: (of: IntakeJob, event: Record<string, unknown>) => Promise<void>
+  hold: (of: IntakeJob, reason: string, status: 'held' | 'review' | 'unfound' | 'rejected', record?: Record<string, unknown>) => Promise<Received>
+}
+
+/** 처리 결과 이력·보류를 쓰는 두 함수(받은 글과 새 지점이 같이 쓴다). */
+function receiveContext(db: IntakeDb, opt: ReceiveOpt): ReceiveContext {
   const route = opt.route ?? 'intake', keep = opt.keep ?? holdJob
   // link = 다시 확인한 보류 줄의 이름(hold_name) 등 — 원본 이력의 받은 줄·결과 줄에 같이 적어 어느 보류 줄의 다시 확인인지 이어 본다.
   const tags = { ...(opt.times ?? {}), ...(opt.link ?? {}) }
-  // 원본 보존(Lee 2026-12-05): 받은 원문은 등록·보류·저장 안 함과 관계없이 먼저 보관한다. 보관 실패는 그대로 던진다 — 수집기가 처리 완료로 세지 않고 다시 보낸다.
-  // 보류함 다시 확인(opt.keep)은 새로 수집한 것이 아니다 — 받은 시각을 다시 적지 않고 '다시 확인'으로 남긴다.
-  await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...tags })
   // 처리 결과 이력(수집 저장 payload_save와 같은 낱말: ingested·existing·held …). 이력 실패가 이미 끝난 등록·보류 결과를 뒤집지 않는다.
   // 결과 줄에도 읽은·받은 시각을 같이 적는다(지점 공고는 원문 줄과 다른 줄이라, 결과 줄 하나로 읽음→공개 시간을 셀 수 있게 — 4-5b 집계). 다시 확인에는 받은 시각이 없다.
   const note = (of: IntakeJob, event: Record<string, unknown>) => archiveSource(db, of, {
@@ -529,6 +531,20 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
     await note(of, { outcome: status, reason: reason.slice(0, 300) })
     return { status, reason }
   }
+  return { note, hold }
+}
+
+/** times = 수집기가 읽은 시각(read_at)·받은 시각(received_at) — 원본 이력의 받은 줄과 저장 줄(saved_at)로 '읽음 → 저장'까지 걸린 시간을 센다(새 표 없음).
+ *  beforeSave·afterSave = 저장 전 준비·저장 뒤 공개 시도(SaveHooks). 공개 시도를 했으면 답과 원본 이력에 공개된 공고·못 한 사유·공개 시각(published_at)을 남긴다.
+ *  보관 실패(StoreError)는 그대로 던진다 — 수집기가 다시 보낸다. */
+export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, opt: ReceiveOpt = {}): Promise<Received> {
+  const route = opt.route ?? 'intake'
+  const tags = { ...(opt.times ?? {}), ...(opt.link ?? {}) }
+  // 원본 보존(Lee 2026-12-05): 받은 원문은 등록·보류·저장 안 함과 관계없이 먼저 보관한다. 보관 실패는 그대로 던진다 — 수집기가 처리 완료로 세지 않고 다시 보낸다.
+  // 보류함 다시 확인(opt.keep)은 새로 수집한 것이 아니다 — 받은 시각을 다시 적지 않고 '다시 확인'으로 남긴다.
+  await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...tags })
+  const ctx = receiveContext(db, opt)
+  const { note, hold } = ctx
   let known: Awaited<ReturnType<typeof findKnown>>
   try {
     known = await findKnown(db, job)
@@ -550,6 +566,13 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
     await note(job, id != null ? { outcome: 'refreshed', job_id: id, ...extra } : { outcome: 'existing', reason: EXISTING_REASON, job_id: known.row.id })
     return id != null ? { status: 'refreshed', job_id: id, ...extra } : { status: 'existing', job_id: known.row.id }
   }
+  return registerNew(db, engine, job, opt, ctx)
+}
+
+/** 새 공고 판정·저장 — 받은 새 글과 기존 글의 새 지점(discoverNewBranches)이 같은 길을 쓴다(감사 F2).
+ *  ① 마감 지남 → 제외 줄, 연락처 없음 → 판단 보류 줄(위치 확인·AI를 쓰기 전에) ② 판정(intakeEngine — 수집 대상 직무·위치 확인)
+ *  ③ 지점마다 따로 저장(실패한 지점·지금 확인 못 한 지점만 지점별 보류) ④ 보류·제외·수집 금지는 같은 보류함·원본 이력에 같은 사유 글자로. */
+async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, opt: ReceiveOpt, { note, hold }: ReceiveContext): Promise<Received> {
   const core = coreHoldReason(job)
   if (core?.startsWith('deadline_expired')) return hold(job, core, 'rejected')
   if (core === NO_CONTACT_REASON) {

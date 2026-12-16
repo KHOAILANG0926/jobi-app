@@ -3,7 +3,7 @@
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
 import { receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
-  sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
+  sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, NO_CONTACT_REASON, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
 function eq(a: unknown, b: unknown, name: string) {
@@ -563,6 +563,90 @@ function fakeDb(rows: ExistingRow[] = []) {
   }
   // 코드가 없는 줄만 직업분류를 채운다(원문도 새 글로 — 근거가 저장된 원문에 있어야 함)
   { const x = await run([row(1, 'KCN Quế Võ, Bắc Ninh', { occupation_code: '' })], base); eq(x.updated, [[1, ['occupation_code', 'occupation_evidence', 'source_text']]], '직업코드 채움') }
+}
+
+// 2026-12-16 크롤링 독립 감사 F1~F4·F6 — 기존 시험이 놓친 경계 조건(감사 10-2)
+{
+  const engine = (over: Partial<IntakeDeps> = {}) => new IntakeEngine({
+    readCompany: async () => ({ name: 'CTY R' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
+    readOccupation: async () => ({ code: '93', evidence: 'công nhân' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null,
+    readAddress: async () => ({}), precheck: async (input) => ({ findable: true, location: (input.addresses as string[])[0] ?? input.location }), ...over })
+  const A = 'KCN Quế Võ, Bắc Ninh', B = 'KCN VSIP, Từ Sơn, Bắc Ninh', C = 'KCN Yên Phong, Bắc Ninh'
+  const url = 'https://site.invalid/tin/9'
+  const base: Job = { title: 'Công nhân', company: 'CTY R', location: A, source: 'siteX', source_url: url,
+    source_text: `Tuyển công nhân\n${A}\n${B}\n${C}`, description: 'Tuyển công nhân', employer_phone: '0912345678' }
+  const row = (id: number, location: string, over: Job = {}): ExistingRow => ({ id, title: 'Công nhân', company: 'CTY R', location, source_url: url, description: 'Tuyển công nhân',
+    source_text: base.source_text, ...Object.fromEntries(TRACKED.filter((f) => !['description', 'location', 'source_url'].includes(f)).map((f) => [f, null])),
+    occupation_code: '93', active: true, origin: 'crawler', admin_hidden: false, application_deadline: '2099-01-01', ...over })
+  const holds = (db: ReturnType<typeof fakeDb>) => [...db.store].filter(([k]) => k.startsWith(`${HOLD_KIND}/`)).map(([, r]) => r)
+  const scanned = async (db: ReturnType<typeof fakeDb>) => ((db.store.get(`${SOURCE_KIND}/${await holdName(base)}`)?.meta.history ?? []) as Job[]).filter((h) => h.outcome === 'branches_scanned')
+
+  // F1: 원문 주소가 없는 글(Facebook 등)도 지금 확인 못 한 지점마다 자기 보류 줄 — 예전에는 지점이 줄 이름에서 빠져 B·C가 한 줄로 합쳐졌다
+  {
+    const bare: Job = { ...base, source: 'facebook', source_url: null, source_id: 'p77' }
+    eq(new Set([await holdName({ ...bare, branch_location: B }), await holdName({ ...bare, branch_location: C }), await holdName(bare)]).size, 3, 'F1 주소 없는 글의 지점별 줄 이름')
+    const db = fakeDb(); db.ingest = async () => 501
+    const r = await receiveJob(db, engine({ precheck: async () => ({ findable: true, location: A, stores: [A], deferred_stores: [{ address: B, reason: 'google_quota' }, { address: C, reason: 'provider_failed' }] }) }), bare)
+    eq([r.status, (r as { held_branches?: number }).held_branches], ['registered', 2], 'F1 지점 2곳 보류')
+    eq(holds(db).map((h) => [h.payload.branch_location, h.meta.reason]).sort(), [[B, 'google_quota'], [C, 'provider_failed']], 'F1 보류 줄 2개가 각각 남음')
+  }
+
+  // F2: 기존 글에서 새로 발견한 지점도 새 공고와 같은 판정 — 수집 대상 밖 직무(대분류 2·3·4)는 등록하지 않고 지도도 묻지 않는다, 연락처 없으면 판단 보류
+  {
+    let maps = 0
+    const office = engine({ readAddress: async () => ({ locations: [A, B] }), readOccupation: async () => ({ code: '3313', evidence: 'kế toán' }),
+      precheck: async (input) => { maps++; return { findable: true, location: (input.addresses as string[])[0] } } })
+    const db = fakeDb([row(1, A, { occupation_code: '9329' })]); const calls: Job[] = []
+    db.ingest = async (p) => { calls.push(p); return 600 + calls.length }
+    const r = await receiveJob(db, office, base)
+    eq([r.status, calls.filter((p) => !p.job_id).length, maps], ['existing', 0, 0], 'F2 새 지점도 수집 대상 밖 직무는 등록·지도 조회 없음')
+    const noContact = fakeDb([row(1, A)]); const sent: Job[] = []
+    noContact.ingest = async (p) => { sent.push(p); return 700 }
+    await receiveJob(noContact, engine({ readAddress: async () => ({ locations: [A, B] }) }), { ...base, employer_phone: '' })
+    eq([sent.filter((p) => !p.job_id).length, holds(noContact).map((h) => [h.payload.branch_location, h.meta.status, h.meta.reason])], [0, [[B, 'review', NO_CONTACT_REASON]]], 'F2 연락처 없는 새 지점은 판단 보류')
+  }
+
+  // F3: 보류한 지점 B만 다시 판정 — 원문에 A·B·C가 있고 A·C는 이미 등록돼 있어도 B 하나만 등록(주소 AI 다시 안 부름)
+  {
+    let aiAddr = 0
+    const e = engine({ readAddresses: async () => { aiAddr++; return { addresses: [A, B, C] } },
+      precheck: async (input) => { const list = (input.ai_addresses as string[]) ?? []; return { findable: true, location: list[0], ...(list.length > 1 ? { stores: list } : {}) } } })
+    const db = fakeDb([row(1, A), row(3, C)]); const calls: Job[] = []
+    db.ingest = async (p) => { calls.push(p); return 800 + calls.length }
+    const branch: Job = { ...base, location: B, work_locations: [{ raw_address: B }], branch_location: B }
+    await holdJob(db, branch, 'google_quota', 'held')
+    const name = await holdName(branch)
+    db.store.get(`${HOLD_KIND}/${name}`)!.meta.next_at = new Date(Date.now() - 60000).toISOString()
+    const got = await retryHeld(db, e, { accepts: () => true })
+    eq([got?.name, got?.status, calls.map((p) => p.branch_location), aiAddr], [name, 'registered', [B], 0], 'F3 그 지점 하나만 다시 등록')
+  }
+
+  // F4: 기존 글의 새 지점 B·C 중 C만 지도 한도 → B는 등록, C는 자기 보류 줄(예전에는 기록 없이 사라지고 원문 점검 완료로 남았다)
+  {
+    const rows = [row(1, A)]
+    const e = engine({ readAddress: async () => ({ locations: [A, B, C] }),
+      precheck: async (input) => { const a = (input.addresses as string[])[0]!; return a === C ? { findable: false, reason: 'google_quota' } : { findable: true, location: a } } })
+    const db = fakeDb(rows); const calls: Job[] = []
+    db.ingest = async (p) => { calls.push(p); const id = 900 + calls.length; if (!p.job_id) rows.push(row(id, String(p.branch_location))); return id }
+    const r = await receiveJob(db, e, base)
+    eq([r, calls.map((p) => p.branch_location)], [{ status: 'refreshed', job_id: 901 }, [B]], 'F4 찾은 새 지점 B만 등록')
+    eq([holds(db).map((h) => [h.payload.branch_location, h.meta.status, h.meta.reason]), (await scanned(db)).length], [[[C, 'held', 'google_quota']], 0], 'F4 한도 지점 C는 보류 줄, 점검 완료로 남기지 않음')
+    // 같은 원문을 다시 받으면: C는 보류 줄의 다시 확인이 맡는다(다시 지도에 묻지 않음) → 점검 완료 기록
+    let asked = 0
+    const again = engine({ readAddress: async () => ({ locations: [A, B, C] }), precheck: async () => { asked++; return { findable: true, location: C } } })
+    await receiveJob(db, again, base)
+    eq([asked, calls.length, (await scanned(db)).length], [0, 1, 1], 'F4 보류 중인 지점은 다시 판정하지 않고 점검 완료')
+  }
+
+  // F6: 양쪽 원문 글 주소가 있고 서로 다르면 제목·회사·위치가 같아도 다른 글 — 기존 공고 보완이 아니라 새 공고 판정(실제 중복은 DB 중복 판정이 막는다)
+  {
+    const db = fakeDb([row(1, A)])
+    eq(await knownJob(db, { ...base, source_url: 'https://site.invalid/tin/10' }), null, 'F6 다른 글 주소 → 다른 공고')
+    eq((await knownJob(db, base))?.id, 1, 'F6 같은 글 주소 → 같은 공고')
+    eq((await knownJob(fakeDb([row(1, A, { source_url: null })]), { ...base, source_url: 'https://site.invalid/tin/10' }))?.id, 1, 'F6 기존 줄에 글 주소 없음 → 예전대로 대조')
+    const calls: Job[] = []; db.ingest = async (p) => { calls.push(p); return 990 }
+    eq([(await receiveJob(db, engine(), { ...base, source_url: 'https://site.invalid/tin/10' })).status, calls.length], ['registered', 1], 'F6 새 공고로 판정')
+  }
 }
 
 console.log('intakeStore: 파이썬 입구 대조(줄 이름·묶음·사전 검사·제외 기록·같은 공고 판정)·보류함·원본 보관·받은 공고 처리·기존 공고 보완 시험 통과')

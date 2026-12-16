@@ -1,3 +1,9 @@
+## 2026-12-16 — 크롤링 독립 감사 F1~F7 수정 (Claude)
+- 요청: 대표(GPT 지시문) "Codex 감사 공통 결함 F1~F7 수정해 크롤링 개발 마무리, 실전 크롤링은 별도 지시".
+- 변경: `api/_lib/intake-store.ts`(holdName 지점 꼬리·matchExisting 다른 원문 제외·registerNew 분리·discoverNewBranches가 새 공고 판정 재사용) · `src/lib/intakeEngine.ts`(branch_location이면 AI 주소 판독 생략·새 공고 지점 분리·기존 보완만 keep_site_rows) · `api/_lib/auto-location-runtime.mjs`(multiSite는 keep_site_rows일 때만) · `crawler/ingest_gateway.py`(같은 두 판정) · `scripts/ops/inspect-scope.mjs`·`job-inspect.mjs`(F7 재시도 자격) · CLAUDE.md 3곳.
+- 검증: 수정 전 master 사본에서 새 시험 F1~F6 실패·F7 옛 조건 false 재현 → 수정 뒤 tsc·npm test 189/189·build·fill-scope(PGlite)·CI 파이썬 시험 통과. 미검증: Supabase 격리 DB 시험·정책 검사(CI에서).
+- 남은 문제: 이미 '비공개' 상세로 기록된 기존 공고(#7109 등)는 일괄 재처리 금지로 그대로.
+
 ## 2026-12-15 — 번역 2단계 운영 재검증·검사기 구조 수정 (Claude)
 - 요청: 대표 "운영 배포만 완료 — 품질·버린 줄·화면·캐시·자동 처리·비용 검증과 결함 수정까지".
 - 검증(운영): 전체 실행 49667291596(53건·AI 52회·물은 줄 959·재사용 175·버림 60·$0.084), 자동 실행(workflow_run) 49668222216(버린 줄만 33줄 다시 물음·32건 변화 없음·AI 21회) — 다시 묻기·한도 별도 집계(anthropic_translate 한 곳) 정상. 버린 60줄 원문 대조 → 전부 검사기 결함(Thu nhập·Thu ngân=목요일, CN 지점=일요일, tháng thứ 3=화요일). 품질 대조: #7854 다른 줄 상표 'LG' 섞임, 'ép nhựa' 미번역, 출처 표식 열쇠. 화면 스캔(PC·모바일 운영): 지도 핀 글자·모바일 근무조건 줄 미번역.
@@ -51,7 +57,3 @@
 - 검증: tsc·`npm test` 185/185·수집기 시험(브라우저 DOM 시험은 CI)·정책 검사. 공개 실행 기록 점검: 49139816422에 원문 번호 1건·글 제목 번호 1건 노출 확인.
 - commit·deploy: #1552·#1553 병합, deploy-verify 49183257365·49183487553 성공. #1555 대표 Approve 대기.
 - 남은 문제: 실제 운영 수집·저장 시험 미실시(대표 승인 뒤), 글자 없는 사진 공고 자동 공개 불가(R7, 정책 결정), 파이썬 load_existing_lookup_maps 1000줄 상한.
-## 2026-12-13 — 닿지 못한 원문 보류함 충돌 결함 수정 (Claude)
-- 요청(대표 12-13 "④ 충돌 처리 결함 1건 — hold_job ignore_duplicates로 새 원문이 버려지고 send가 KEPT를 돌려줌 … 기존 줄 상태·일정·관리자 결과는 덮지 않음, 기존 보류함·retryHeld 재사용").
-- 변경: `ingest_gateway.hold_job(undelivered=True)` — 닿지 못한 글은 같은 공고 줄 열쇠+읽은 시각+원문 지문으로 만든 자기 줄(`_undelivered_name`)에 넣어 기존 줄과 겹치지 않게 하고, 넣은 뒤 그 줄에 이 원문이 있는지 다시 읽어 확인(못 하면 HoldStoreError → `send`는 kept가 아니라 retry). `intake_send.send`가 이 모드로 부름.
-- 검증: 충돌 시험(기존 registered 줄 그대로·새 원문 held 줄 보존·같은 읽기는 한 줄·보존 미확인이면 retry)·`retryHeld`가 새 줄을 이어받고 기존 줄 불변(TS)·크롤러 시험 전부·`npm test` 185/185. 새 파이썬 시험은 수정 전 코드에서 실패 확인.
