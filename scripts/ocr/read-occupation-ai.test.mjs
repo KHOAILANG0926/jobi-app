@@ -97,6 +97,7 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
   s = seq({ env: 'nha_hang', product: null, class_evidence: 'khu bếp' })
   const only = await readPhotoClassByAi({ title, text }, s.ask)
   assert.deepEqual([only.calls, only.photo_class.env, s.log.length], [1, 'nha_hang', 1])
+  assert.deepEqual(only.raw, { env: 'nha_hang', product: null, class_evidence: 'khu bếp' }, 'AI 답 그대로(검증 전)도 돌려준다 — 다시 판정 점검용')
   assert.ok(PHOTO_CLASS_ONLY_PROMPT('t', 'x').includes('nha_may_nhua'))
   await assert.rejects(readPhotoClassByAi({ title, text }, async () => { throw new Error('AI HTTP 429') }), /429/)
   await assert.rejects(readPhotoClassByAi({ title, text }, async () => null), /bad_answer/)

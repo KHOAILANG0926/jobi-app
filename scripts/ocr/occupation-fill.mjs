@@ -6,7 +6,8 @@
 // 기록: 코드·근거는 ingest_job 한 입구(경로 이름은 공고 origin을 따름), 판정 기록은 ocr_check.occupation_ai(판정 칸 쓰기 입구).
 // 필요 환경변수: SUPABASE_DB_URL, ANTHROPIC_API_KEY
 import pg from 'pg'
-import { storedPhotoClass } from '../../src/lib/photoClass.mjs'
+import { storedPhotoClass, PHOTO_ENVS, PHOTO_PRODUCTS } from '../../src/lib/photoClass.mjs'
+import { auditJobs, loadAuditRows, photoBrands } from './image-audit.mjs'
 import { pathToFileURL } from 'node:url'
 import { readOccupationByAi, readPhotoClassByAi } from './read-occupation-ai.mjs'
 import { asResultWriter } from './ocr-check-write.mjs'
@@ -92,6 +93,64 @@ export async function fillPhotoClasses(client, scope, read = readPhotoClassByAi)
   }
   console.log(`사진 분류 채우기: 저장 ${count.set} · 같은 글 결과 재사용 ${count.shared} · 못 부름 ${count.error} · 원문 없음 ${count.skipped}`)
   return count
+}
+
+/** 사진 분류 다시 판정 점검(대표 2026-12-15 "기존 공고의 AI 사진 분류가 왜 비어 있는지 확인하고 원문 전체로 기존 분류 체계로 재판정 → 기존 사진과 다시 매칭 →
+ *  실제 사진 부족과 분류 실패를 구분해 보고, 실제 교체 전 결과부터"): 쓰기 없음. 공개 중인 공고 중 사진 분류가 비었거나 미확인(env·product 모두 없음)인 줄을
+ *  같은 AI 모듈(readPhotoClassByAi, 원문 전체)로 다시 읽고, AI 답 그대로(raw)와 시스템 검증 결과를 나눠 적는다 —
+ *  ai_null(AI가 원문에 근거 없다고 답함) / not_in_list(목록에 없는 값) / evidence_title_only(근거가 제목에만 있음) / evidence_missing(근거가 원문에 없음) / classified.
+ *  그다음 새 분류로 전체 점검(image-audit auditJobs, 화면과 같은 선택)을 돌려 공고마다 맞는 사진·실제 사진 부족(제작 필요)·분류 실패를 가른다. */
+export async function recheckPhotoClasses(client, { read = readPhotoClassByAi, log = console.log } = {}) {
+  const { rows } = await client.query(`
+    select id, title, coalesce(nullif(source_text, ''), description, '') as text, photo_class
+    from public.local_jobs
+    where active and not admin_hidden and occupation_code is not null
+      and (photo_class is null or (photo_class->>'env' is null and photo_class->>'product' is null))
+    order by id`)
+  const mask = (t) => String(t ?? '').replace(/\d/g, '#').replace(/\s+/g, ' ').slice(0, 80)
+  const has = (hay, ev) => !!ev && String(hay).normalize('NFC').toLowerCase().includes(String(ev).normalize('NFC').toLowerCase().trim())
+  const shared = new Map(), result = new Map()
+  for (const job of rows) {
+    if (!String(job.text).trim()) { result.set(job.id, { status: 'no_text' }); continue }
+    let got = shared.get(job.text)
+    if (!got) {
+      try { got = await read({ title: job.title, text: job.text }) } catch (e) { result.set(job.id, { status: 'ai_error', detail: String(e.message).slice(0, 60) }); continue }
+      shared.set(job.text, got)
+    }
+    const raw = got.raw ?? {}
+    const pc = got.photo_class
+    let status = 'classified'
+    if (!pc.env && !pc.product) {
+      if (!raw.env && !raw.product) status = 'ai_null'
+      else if (!(raw.env === null || PHOTO_ENVS.includes(raw.env)) || !(raw.product === null || PHOTO_PRODUCTS.includes(raw.product))) status = 'not_in_list'
+      else if (!has(job.text, raw.class_evidence) && has(job.title, raw.class_evidence)) status = 'evidence_title_only'
+      else status = 'evidence_missing'
+    }
+    result.set(job.id, { status, raw, photo_class: storedPhotoClass(pc), before: job.photo_class })
+    log(`[recheck] #${job.id} 이전 ${job.photo_class ? `${job.photo_class.env ?? '-'}/${job.photo_class.product ?? '-'}` : '분류 없음'} → AI 답 ${raw.env ?? '-'}/${raw.product ?? '-'} 근거 "${mask(raw.class_evidence)}" → 판정 ${status}${pc.env || pc.product ? ` (${pc.env ?? '-'}/${pc.product ?? '-'})` : ''}`)
+  }
+  for (const [id, r] of result) if (r.status === 'ai_error' || r.status === 'no_text') log(`[recheck] #${id} ${r.status}${r.detail ? ` (${r.detail})` : ''}`)
+  // 새 분류로 다시 매칭(쓰기 없음): 다시 판정한 줄만 새 분류로 바꾼 사본을 전체 점검에 넣는다.
+  const brands = await photoBrands(client)
+  const all = (await loadAuditRows(client)).map((r) => (result.get(r.id)?.photo_class ? { ...r, photo_class: result.get(r.id).photo_class } : r))
+  const audit = auditJobs(all, { brands })
+  const byId = new Map(audit.proposals.map((p) => [Number(p.id), p]))
+  const summary = { checked: rows.length, classified: 0, failed: 0, error: 0, matched: [], fitKept: [], shortage: [], classFail: [] }
+  for (const [id, r] of result) {
+    if (r.status === 'ai_error' || r.status === 'no_text') { summary.error++; continue }
+    if (r.status !== 'classified') { summary.failed++; summary.classFail.push({ id, status: r.status }); continue }
+    summary.classified++
+    const p = byId.get(Number(id))
+    if (!p) summary.fitKept.push({ id })
+    else if (p.to) summary.matched.push({ id, from: p.from, to: p.to })
+    else summary.shortage.push({ id, env: r.photo_class.env, product: r.photo_class.product })
+  }
+  log(`[recheck] 다시 판정 ${summary.checked}건 · 분류됨 ${summary.classified} · 분류 실패 ${summary.failed} · AI 못 부름/원문 없음 ${summary.error} (쓰기 없음)`)
+  log(`[recheck] 기존 사진과 매칭: ${summary.matched.map((m) => `#${m.id} ${m.from ?? '(없음)'} → ${m.to}`).join(', ') || '없음'}`)
+  log(`[recheck] 지금 배정 그대로 맞음: ${summary.fitKept.map((m) => `#${m.id}`).join(', ') || '없음'}`)
+  log(`[recheck] 실제 사진 부족(분류는 됐는데 맞는 사진 없음): ${summary.shortage.map((m) => `#${m.id} ${m.env ?? '-'}/${m.product ?? '-'}`).join(', ') || '없음'}`)
+  log(`[recheck] 분류 실패: ${summary.classFail.map((m) => `#${m.id} ${m.status}`).join(', ') || '없음'}`)
+  return summary
 }
 
 /** 같은 원문(제목|본문 전체가 같아 모집 업무도 같음)은 AI 판독을 한 번만 하고 결과를 공유한다 — 같은 글의 지점별 공고가 서로 다른 코드로 갈리지 않게(Lee 2026-12-09, Jollibee #7543·#7544·#7545).
@@ -180,5 +239,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { autoScope } = await import('../ops/auto-cutoff.mjs')
   const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
   await client.connect()
-  try { await fillOccupations(client, autoScope()); await fillPhotoClasses(client, autoScope()); await alignSiblingCodes(client, autoScope()) } finally { await client.end() }
+  try {
+    if (process.env.PHOTO_CLASS_RECHECK === 'dry-run') await recheckPhotoClasses(client)   // 다시 판정 점검만(쓰기 없음, 다른 단계 안 돌림)
+    else { await fillOccupations(client, autoScope()); await fillPhotoClasses(client, autoScope()); await alignSiblingCodes(client, autoScope()) }
+  } finally { await client.end() }
 }
