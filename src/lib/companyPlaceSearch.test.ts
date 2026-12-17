@@ -185,3 +185,10 @@ console.log('companyPlaceSearch: 회사 이름 오타 허용 통과')
   assert(!find(['1/12']), 'partial number is not a house match')
   assert(find(['98', '12'])?.id === '12', 'single complete house number on the same street')
 }
+
+// 대표 2026-12-17 ⑤ 보관 원문 다시 판정에서 확인한 이름 비교 누락(따르지 않은 후보가 같은 업체였던 글)
+assert(sameCoreName('SẢNH LẨU TỪ SƠN', 'Sảnh Lẩu - Từ Sơn'), '원문 28: 회사 이름이 지점 지역까지 적음 ↔ 지도 이름 줄표 뒤 지점 지역')
+assert(!sameCoreName('SẢNH LẨU TỪ SƠN', 'Sảnh Lẩu - Yên Phong'), '원문 28: 다른 지역 지점은 같은 이름이 아니다')
+assert(sameCoreName('CTY BAO BÌ Yuzhan', 'Công Ty TNHH Công Nghệ Bao Bì Yuzhan Việt Nam'), '원문 44: 법인 이름 앞 업종어(công nghệ)만 다름')
+assert(!sameCoreName('CTY BAO BÌ Yuzhan', 'Công Ty TNHH Bao Bì Minh Phát'), '원문 44: 같은 업종 다른 회사')
+assert(!sameCoreName('CÔNG TY JMT', 'Công ty TNHH JMT VN'), '원문 31: 짧은 약칭은 이름만으로 같다고 보지 않는다(공단·번지 근거 필요 — 그대로)')

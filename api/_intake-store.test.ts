@@ -183,6 +183,20 @@ function fakeDb(rows: ExistingRow[] = []) {
     eq([h[0]!.stage, h[0]!.read_at, h[1]!.outcome, h[1]!.job_id, typeof h[1]!.saved_at], ['collected', '2026-12-11T01:00:00Z', 'ingested', 41, 'string'], '이력: 받음 → 저장')
     eq([h[1]!.read_at, h[1]!.received_at], ['2026-12-11T01:00:00Z', '2026-12-11T01:00:02Z'], '결과 줄에도 읽은·받은 시각(결과 줄 하나로 읽음→공개 시간을 센다)')
   }
+  // 대표 2026-12-17 ⑤: 원본 보관 전에 사진 복사(제외·수집 안 함 글도), 판정 때 읽은 포스터 글자는 원본 보관 줄에 남긴다
+  {
+    const db = fakeDb()
+    const fbPost = post({ source_url: 'https://fb.com/p/77', source: 'facebook', company: '', description: '[source:facebook] x', images: ['https://x.fbcdn.net/a.jpg'] })
+    const order: string[] = []
+    const beforeArchive = async (of: Job) => { order.push(db.store.has(`${SOURCE_KIND}/${await holdName(of)}`) ? 'after' : 'before'); of.images = ['facebook/a.jpg'] }
+    const r = await receiveJob(db, engine({ readCompany: async () => ({ name: '' }), readPoster: async () => 'CÔNG TY POSTER - KCN Quế Võ' }), fbPost, { beforeArchive })
+    const row = db.store.get(`${SOURCE_KIND}/${await holdName(fbPost)}`)!
+    eq([r.status, order, row.payload.images, row.meta.poster_reads], ['refused', ['before'], ['facebook/a.jpg'], { 'facebook/a.jpg': 'CÔNG TY POSTER - KCN Quế Võ' }],
+      '보관 전 사진 복사 → 보관 줄에 우리 사진, 수집 안 함 글도 포스터 글자 보관')
+    const failing = post({ source_url: 'https://fb.com/p/78', source: 'facebook', company: '', description: '[source:facebook] x' })
+    eq((await receiveJob(db, engine({ readCompany: async () => ({ name: '' }) }), failing, { beforeArchive: async () => { throw new Error('storage') } })).status, 'refused', '사진 복사 실패는 보관·판정을 막지 않는다')
+    eq(db.store.get(`${SOURCE_KIND}/${await holdName(failing)}`)!.meta.poster_reads, undefined, '읽은 포스터가 없으면 칸을 만들지 않는다')
+  }
   // 이미 있는 같은 공고: 새로 등록·보류하지 않음(AI·위치 확인도 부르지 않음)
   {
     const db = fakeDb([{ id: 7, title: 'Tuyển công nhân', company: 'ABC', location: 'Bắc Ninh', source_url: 'https://muaban.net/x-id9.html', description: 'Tuyển công nhân đóng gói', occupation_code: '93', active: true, origin: 'crawler' }])

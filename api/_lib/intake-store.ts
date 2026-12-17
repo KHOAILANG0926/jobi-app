@@ -114,7 +114,9 @@ export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields
 export type Published = { published: boolean; reason?: string; [more: string]: unknown }
 /** beforeSave = 저장 직전 준비(사진 복사·칸 완성 — 실패해도 등록을 막지 않는 일). afterSave = 저장 뒤 검사·공개 시도(#1503 5-1) — 결과는 등록 결과를 뒤집지 않는다.
  *  beforeHold = 다시 확인할 보류 줄(held·review·unfound)에 넣기 직전 준비(페이스북 사진 복사 — 만료되는 주소라 다시 확인 때 사진이 없어지지 않게). 실패해도 보류를 막지 않는다. */
-export type SaveHooks = { beforeSave?: (job: IntakeJob) => Promise<void>; afterSave?: (job: IntakeJob, id: number) => Promise<Published>; beforeHold?: (job: IntakeJob) => Promise<void> }
+export type SaveHooks = { beforeSave?: (job: IntakeJob) => Promise<void>; afterSave?: (job: IntakeJob, id: number) => Promise<Published>; beforeHold?: (job: IntakeJob) => Promise<void>
+  /** 원본 보관 직전 준비(대표 2026-12-17 ⑤: 페이스북 사진을 우리 저장소로 — 판정 결과와 관계없이 원본 근거가 만료되지 않게). 실패해도 보관·판정을 막지 않는다. */
+  beforeArchive?: (job: IntakeJob) => Promise<void> }
 
 /** 등록 입구로 새 공고를 저장하고, 공개 시도 결과를 job._published에 남긴다(밑줄 칸이라 입구·보류함에 가지 않는다).
  *  공개 시도가 실패하거나 오류여도 공고는 비공개로 저장돼 있고 기존 처리(등록 뒤 검사)가 이어받는다. */
@@ -253,6 +255,26 @@ export async function archiveSource(db: IntakeDb, job: IntakeJob, event: Record<
     throw new StoreError('source_store_failed', e)
   }
   return name
+}
+
+/** 판정 때 읽은 포스터 글자를 원본 보관 줄에 남긴다(대표 2026-12-17 ⑤) — 등록되지 않은 글도 포스터 근거가 사진 주소 만료와 함께 사라지지 않게.
+ *  사진 값별 글자(job._poster_reads, 엔진이 적음)만, 이미 남긴 글자는 덮지 않는다. 실패해도 판정·저장을 막지 않는다. */
+export async function keepPosterReads(db: IntakeDb, job: IntakeJob, decided: { kind: string; job?: IntakeJob; jobs?: IntakeJob[] }): Promise<void> {
+  const of = decided.kind === 'register' ? decided.jobs?.[0] : decided.job
+  const reads = of?._poster_reads
+  if (!reads || typeof reads !== 'object') return
+  const texts = Object.entries(reads as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== '')
+    .slice(0, 10).map(([k, v]) => [k.slice(0, 300), v.slice(0, 4000)] as const)
+  if (!texts.length) return
+  try {
+    const name = await holdName(job)
+    const row = await db.artifactGet(SOURCE_KIND, name)
+    if (!row) return
+    const old = (row.meta?.poster_reads && typeof row.meta.poster_reads === 'object' ? row.meta.poster_reads : {}) as Record<string, unknown>
+    const add = texts.filter(([k]) => typeof old[k] !== 'string')
+    if (!add.length) return
+    await db.artifactSetMeta(SOURCE_KIND, name, { ...(row.meta ?? {}), poster_reads: { ...old, ...Object.fromEntries(add) } })
+  } catch { /* 보관 실패가 판정을 막지 않는다 */ }
 }
 
 // ── 위치 제외 기록·지점 기록 ─────────────────────────────────────────────────────────────────────
@@ -561,6 +583,7 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   const tags = { ...(opt.times ?? {}), ...(opt.link ?? {}) }
   // 원본 보존(Lee 2026-12-05): 받은 원문은 등록·보류·저장 안 함과 관계없이 먼저 보관한다. 보관 실패는 그대로 던진다 — 수집기가 처리 완료로 세지 않고 다시 보낸다.
   // 보류함 다시 확인(opt.keep)은 새로 수집한 것이 아니다 — 받은 시각을 다시 적지 않고 '다시 확인'으로 남긴다.
+  if (opt.beforeArchive) await opt.beforeArchive(job).catch(() => undefined)
   await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...tags })
   const ctx = receiveContext(db, opt)
   const { note, hold } = ctx
@@ -599,6 +622,7 @@ async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, o
     return hold(open, NO_CONTACT_REASON, 'review')
   }
   const decided = await engine.decide(job)
+  await keepPosterReads(db, job, decided)
   if (decided.kind === 'held') return hold(decided.job, decided.reason, 'held', heldRecord(decided.verdict))
   if (decided.kind === 'rejected') return hold(decided.job, decided.reason, 'rejected', locationRecord(decided.reason, decided.verdict, decided.job))
   if (decided.kind === 'refused') {

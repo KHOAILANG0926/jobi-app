@@ -11,7 +11,7 @@ import { findIndustrialPark, foldText } from './industrialPark'
 import { NAME_HEAD_WORDS } from './shopKinds'
 
 /** 이름 앞뒤 수식어를 뺀 핵심 이름(띄어쓰기 없이). "JoyThai - Thai Cuisine & Hotpot" → "joythai". */
-export function coreName(name: string, opts: { keepShopHead?: boolean } = {}): string {
+export function coreName(name: string, opts: { keepShopHead?: boolean; whole?: boolean } = {}): string {
   return coreWords(name, opts).join('')
 }
 /** 회사 약칭(Lee 2026-12-06 2단계 B3 (나)): 법인 형태 낱말·나라 이름을 뗀 핵심 낱말 그대로("CÔNG TY TNHH LF LOGISTICS (VIỆT NAM)" → "lf logistics").
@@ -19,8 +19,8 @@ export function coreName(name: string, opts: { keepShopHead?: boolean } = {}): s
 export function companyShortName(name: string): string {
   return coreWords(name).join(' ')
 }
-function coreWords(name: string, { keepShopHead = false } = {}): string[] {
-  const head = String(name ?? '').split(/\s[-–|]\s|[|(]/)[0] ?? ''
+function coreWords(name: string, { keepShopHead = false, whole = false } = {}): string[] {
+  const head = whole ? String(name ?? '').split(/[|(]/)[0]!.replace(/\s[-–]\s/g, ' ') : String(name ?? '').split(/\s[-–|]\s|[|(]/)[0] ?? ''
   // 업종 머리말(여러 낱말)은 이름의 핵심이 아니다: "SIÊU THỊ ĐIỆN MÁY MEDIAMART" ↔ "Mediamart Bắc Ninh", "BAR NEW PHOENIX" ↔ "New Phoenix Club"(#560).
   // 낱말 하나씩 빼면(예: 'trang') 사람 이름까지 지워지므로 낱말 묶음으로만 뺀다.
   // 'Việt Nam'(나라 이름)은 빼되, 따로 쓰인 'Việt'·'Nam'은 이름의 일부다("Đại Tân Việt" ≠ "Đại Tân", #560) — 공용 낱말 목록(companyTokens)이
@@ -29,7 +29,8 @@ function coreWords(name: string, { keepShopHead = false } = {}): string[] {
   return companyTokens(bare).map((t) => t.replace(/^(viet|nam|thanh)x$/, '$1')).filter((t) => !CORE_IGNORED.has(t))
 }
 // 업종 일반어·지역 이름(이름의 '핵심'이 아님). 너무 많이 빼면 다른 회사와 같아지므로 짧게 둔다.
-const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|dien tu|khach san|thuong hieu|bar|thanh pho)(?= )/g
+// 'cong nghe'(기술 — 법인 이름 앞 업종어, 대표 2026-12-17 ⑤ 원문 44: "CTY BAO BÌ Yuzhan" ↔ Google "Công Ty TNHH Công Nghệ Bao Bì Yuzhan Việt Nam")
+const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|dien tu|khach san|thuong hieu|bar|thanh pho|cong nghe)(?= )/g
 // 이름 맨 앞에 붙은 가게 종류·소개소 낱말(shopKinds 한 곳): "Siêu Thị Mẹ Bầu & Em Bé Con Cưng" ↔ "CON CƯNG"(2026-11-11). 앞머리만 뗀다(이름 중간 낱말은 이름의 일부).
 const SHOP_HEAD = new RegExp(`^ (?:(?:${NAME_HEAD_WORDS.map((w) => normalizePlaceText(w)).filter(Boolean).join('|')}) )+`)
 // 'thanh'·'pho'는 낱말 하나로 빼지 않는다 — 'Thanh'은 사람 이름(Nhà hàng Thanh Phệ, 2026-11-11). '시'는 'thanh pho' 묶음으로만 뺀다(GENERIC_HEAD).
@@ -39,6 +40,9 @@ const CORE_IGNORED = new Set(['dich', 'vu', 'bao', 've', 'ninh', 'bac', 'giang',
 export function sameCoreName(company: string, placeName: string): boolean {
   // 가게 종류 앞머리를 떼기 전 이름으로 먼저 본다(Codex #674: "Nệm Vạn Thành" ↔ 같은 이름이 앞머리를 떼면 3글자가 되어 탈락하던 것) — 예전 판정 그대로.
   return coreMatch(coreName(company, { keepShopHead: true }), coreName(placeName, { keepShopHead: true })) || coreMatch(coreName(company), coreName(placeName))
+    // 지도 이름 뒤 줄표 부분이 지점 지역이고 공고 회사 이름이 그 지역까지 함께 적은 경우(대표 2026-12-17 ⑤ 원문 28: "SẢNH LẨU TỪ SƠN" ↔ Google "Sảnh Lẩu - Từ Sơn") —
+    // 지도 이름 전체를 같은 규칙으로 한 번 더 본다(공고 이름은 그대로, 길이 조건 coreMatch 그대로)
+    || coreMatch(coreName(company), coreName(placeName, { whole: true }))
 }
 function coreMatch(a: string, b: string): boolean {
   if (a.length < 4 || b.length < 4) return false

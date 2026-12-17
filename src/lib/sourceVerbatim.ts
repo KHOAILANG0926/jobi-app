@@ -14,3 +14,12 @@ export const inSource = (answer: unknown, source: unknown): boolean => {
   const k = foldSource(answer)
   return !!k && foldSource(source).includes(k)
 }
+
+// 꾸밈 글자(수학 굵은 글꼴 𝐓𝐫𝐚̂̀𝐧·전각 문자)를 보통 글자로(대표 2026-12-17 ⑤, Facebook 원문 26 "𝟏𝟐𝟗 𝐓𝐫𝐚̂̀𝐧 𝐇𝐮̛𝐧𝐠 Đ𝐚̣𝐨"):
+//  AI는 보통 글자로 답하는데 원문은 꾸밈 글자라 '원문에 글자 그대로' 대조에서 떨어졌다. 두 범위의 글자만 바꾸고, 바꾼 글이면 성조 부호를 붙여 쓴다(NFC).
+//  그 밖의 글자·성조·낱말 순서는 건드리지 않는다(대조 기준은 그대로). 받는 곳이 판정 전에 한 번 쓴다(원문 보관은 그 전이라 원래 글자 그대로 남는다).
+const STYLED = /[\u{1D400}-\u{1D7FF}\u{FF01}-\u{FF5E}]/gu
+export const plainLetters = (s: string): string => {
+  const out = s.replace(STYLED, (c) => c.normalize('NFKC'))
+  return out === s ? s : out.normalize('NFC')
+}

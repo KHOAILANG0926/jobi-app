@@ -464,3 +464,19 @@ console.log('intakeEngine: 판정 흐름 시험 통과')
   eq(ok.kind, 'register', '③ 채용 글은 그대로 등록 가능')
 }
 console.log('intakeEngine 2026-12-17 판정 구조(근무지 번호·업체 분리·채용 글 아님) — 통과')
+
+// 2026-12-17 ⑤ 꾸밈 글자 원문(Facebook 원문 26 — 실제 글과 같은 모양): AI가 보통 글자로 답한 주소·회사가 원문 대조를 통과한다, 받은 글은 그대로
+{
+  const styled = 'Cửa hàng quần áo tuyển nhân viên\n𝐇𝐈𝐄𝐔 𝐉𝐈𝐆𝐌𝐄𝐍\nĐ𝐢̣𝐚 đ𝐢𝐞̂̉𝐦 : 𝟏𝟐𝟗 𝐓𝐫𝐚̂̀𝐧 𝐇𝐮̛𝐧𝐠 Đ𝐚̣𝐨 - 𝐓𝐢𝐞̂̀𝐧 𝐀𝐧 - 𝐓𝐏 𝐁𝐍'
+  const job = fb({ source_text: styled })
+  const seen: string[] = []
+  const r = await new IntakeEngine(deps({
+    readCompany: (body) => { seen.push(body); return Promise.resolve({ name: 'HIEU JIGMEN' }) },
+    readAddresses: () => Promise.resolve({ addresses: ['129 Trần Hưng Đạo - Tiền An - TP BN'] }),
+    precheck: (input) => Promise.resolve({ findable: true, location: String((input.ai_addresses as string[] | undefined)?.[0] ?? '') }),
+  })).decide(job)
+  eq([r.kind, r.kind === 'register' ? r.jobs[0]!.company : '', r.kind === 'register' ? r.jobs[0]!.location : ''], ['register', 'HIEU JIGMEN', '129 Trần Hưng Đạo - Tiền An - TP BN'], '꾸밈 글자 원문 → 보통 글자 답이 대조 통과')
+  eq(seen[0]?.includes('129 Trần Hưng Đạo'), true, 'AI에는 보통 글자로 보낸다')
+  eq(job.source_text, styled, '받은 글(보관 원문)은 그대로')
+}
+console.log('intakeEngine 2026-12-17 꾸밈 글자 원문 — 통과')
