@@ -382,14 +382,8 @@ export class IntakeEngine {
     if (held) return whole(held as Exclude<IntakeResult, { kind: 'register' }>)
     const regs = results.filter((r): r is Extract<IntakeResult, { kind: 'register' }> => r.kind === 'register')
     if (!regs.length) return whole(results[0] as Exclude<IntakeResult, { kind: 'register' }>)
-    // 업체 공고의 원본 식별자(③): 같은 글의 둘째 업체부터 원문 글 주소 뒤에 업체 순번(#e2…)을 붙인다 — 같은 공단 글자의 서로 다른 업체가
-    //  저장 때 같은 공고 판정(원문 글 주소 + 지점 주소, DB find_existing·받는 곳 findKnown)에 걸려 한 업체가 빠지지 않게. 첫 업체는 원래 주소 그대로(예전에 저장된 공고와 이어짐).
-    //  업체 공고는 지점 공고처럼 자기 지점 글자(branch_location)를 갖는다 — 원본 보관함의 원래 글 줄과 섞이지 않게.
-    const jobs = regs.flatMap((r) => {
-      const n = Number(r.jobs[0]?._segment ?? 1), url = str(original.source_url).trim()
-      return r.jobs.map((j) => ({ ...j, branch_location: str(j.branch_location).trim() || str(j.location).trim(),
-        ...(n > 1 && url ? { source_url: `${url}#e${n}` } : {}) }))
-    })
+    // 업체 공고는 지점 공고처럼 자기 지점 글자(branch_location)를 갖는다 — 원본 보관함의 원래 글 줄과 섞이지 않게. 업체 순번(_segment)은 저장 때 원본 식별자에 쓴다(intake-store segmentIdentity).
+    const jobs = regs.flatMap((r) => r.jobs.map((j) => ({ ...j, branch_location: str(j.branch_location).trim() || str(j.location).trim() })))
     return { kind: 'register', jobs, verdict: regs[0]!.verdict, unfound: regs.flatMap((r) => r.unfound),
       deferred: regs.flatMap((r) => r.deferred), parts: report, workplaces: regs.flatMap((r) => r.workplaces ?? []) }
   }

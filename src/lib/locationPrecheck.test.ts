@@ -125,4 +125,10 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   // 2026-12-16 ①(AN café): 한 줄에 매장 여러 곳이 쉼표로 적힌 글 — AI가 매장마다 나눠 답한 조각이 원문 글자 그대로라 각각 남는다(한 덩어리로 합치지 않음)
   assert(aiAddressesInSource(['Võ Cường', 'Ngô Sĩ Liên', 'Lý Thái Tổ (Bắc Ninh)'], 'AN café tuyển pha chế\nCơ sở: Võ Cường, Ngô Sĩ Liên, Lý Thái Tổ (Bắc Ninh)').length === 3, 'list line split into separate verbatim stores')
 }
+// 2026-12-17 ① 근무지 번호: 위치 확인 대상마다 처음 한 번 번호(w1·w2…)를 붙인다 — 결과·저장 직전까지 이 번호로만 잇는다
+{
+  const { precheckJob: pj } = await import('./locationPrecheck.ts')
+  const j = pj({ company: 'ABC', location: 'Bắc Ninh', addresses: ['Lô 1 KCN Quế Võ', 'Lô 2 KCN Yên Phong'], label_merged: [false, false], source_text: 'Lô 1 KCN Quế Võ\nLô 2 KCN Yên Phong' } as never)
+  if (JSON.stringify(j?.targets.map((t) => t.workplaceId)) !== JSON.stringify(['w1', 'w2'])) throw new Error('근무지 번호: ' + JSON.stringify(j?.targets))
+}
 console.log('locationPrecheck AI address: ok')

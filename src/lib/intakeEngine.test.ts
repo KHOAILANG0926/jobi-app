@@ -416,16 +416,15 @@ console.log('intakeEngine: 판정 흐름 시험 통과')
   eq(r.parts?.map((p) => p.kind), ['register', 'register'], '② 업체별 결과 기록')
   eq(r.jobs.map((j) => (j._workplace as { id: string }).id), ['e1-w1', 'e2-w1'], '② 업체끼리 근무지 번호가 겹치지 않음')
   // ③ 같은 공단 글자의 다른 업체가 저장 때 같은 공고로 판정되지 않게: 둘째 업체부터 원본 식별자에 업체 순번, 업체 공고는 자기 지점 글자를 가짐
-  const url = 'https://www.facebook.com/groups/1/posts/2'
   const same = await new IntakeEngine(deps({
     readCompany: (text) => Promise.resolve(text === body
       ? { name: 'CTY AAA PACK', employers: [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK' }, { name: 'CTY BBB TECH', start: 'CTY BBB TECH' }] }
       : { name: text.startsWith('CTY BBB') ? 'CTY BBB TECH' : 'CTY AAA PACK' }),
     readAddresses: () => Promise.resolve({ addresses: ['KCN Quế Võ 1'] }),
     precheck: () => Promise.resolve({ findable: true, location: 'KCN Quế Võ 1', points: [{ address: 'KCN Quế Võ 1', lat: 1, lng: 1 }] }),
-  })).decide(fb({ source_text: body, source_url: url }))
+  })).decide(fb({ source_text: body }))
   if (same.kind !== 'register') throw new Error('③ ' + same.kind)
-  eq(same.jobs.map((j) => [j.company, j.source_url, j.branch_location]), [['CTY AAA PACK', url, 'KCN Quế Võ 1'], ['CTY BBB TECH', `${url}#e2`, 'KCN Quế Võ 1']], '③ 같은 공단 두 업체 = 서로 다른 원본 식별자')
+  eq(same.jobs.map((j) => [j.company, j._segment, j.branch_location]), [['CTY AAA PACK', 1, 'KCN Quế Võ 1'], ['CTY BBB TECH', 2, 'KCN Quế Võ 1']], '③ 같은 공단 두 업체 = 업체 순번·자기 지점 글자')
   eq(same.workplaces?.map((w) => w.id), ['e1-w1', 'e2-w1'], '③ 처음 확정한 근무지 목록(대조 기준)')
   // 한 업체라도 지금 확인 못 함이면 원래 글 전체를 보류(업체 부분만 남기지 않음)
   const half = await new IntakeEngine(deps({

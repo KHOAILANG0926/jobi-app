@@ -2,7 +2,7 @@
 // 같은 입력을 넣어 얻은 출력(대조값)이다 — 옛 길과 새 길이 같은 줄 이름·같은 판정을 내야 전환 동안 같은 공고를 두 번 보류·등록하지 않는다.
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { intakePoint, receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
+import { intakePoint, segmentIdentity, receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
   sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, NO_CONTACT_REASON, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
@@ -669,5 +669,12 @@ function fakeDb(rows: ExistingRow[] = []) {
   eq(buildPayload({ ...job, _workplace: { id: 'w1', point: null } })._intake_points, undefined, '① 좌표 없는 근무지는 보내지 않음')
   eq(buildPayload({ ...job, work_locations: [{ raw_address: 'A' }, { raw_address: 'B' }] })._intake_points, undefined, '① 줄이 여럿이면 한 좌표를 나눠 주지 않음')
   eq(buildPayload(job, { jobId: 7 })._intake_points, undefined, '① 다시 수집에는 좌표 없음')
+}
+
+// 2026-12-17 ③ 업체 공고 원본 식별자: 둘째 업체부터 원문 글 주소에 업체 순번 — 같은 공단 글자의 다른 업체가 같은 공고 판정에 걸리지 않게
+{
+  const url = 'https://www.facebook.com/groups/1/posts/2'
+  eq([segmentIdentity({ source_url: url, _segment: 1 }).source_url, segmentIdentity({ source_url: url, _segment: 2 }).source_url, segmentIdentity({ source_url: url }).source_url], [url, `${url}#e2`, url], '③ 업체 순번 원본 식별자')
+  eq(segmentIdentity({ source_url: `${url}#e2`, _segment: 2 }).source_url, `${url}#e2`, '③ 두 번 붙이지 않음')
 }
 console.log('intakeStore: 파이썬 입구 대조(줄 이름·묶음·사전 검사·제외 기록·같은 공고 판정)·보류함·원본 보관·받은 공고 처리·기존 공고 보완 시험 통과')

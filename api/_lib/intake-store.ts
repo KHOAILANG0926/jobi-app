@@ -83,6 +83,14 @@ export function intakePoint(job: IntakeJob): Record<string, unknown> | null {
   return address ? { ...point, address } : null
 }
 
+/** 한 글 여러 고용주(대표 2026-12-17 ③)의 업체 공고 원본 식별자: 둘째 업체부터 원문 글 주소 뒤에 업체 순번(#e2…)을 붙인다 — 같은 공단 글자의 서로 다른 업체가
+ *  저장 때 같은 공고 판정(원문 글 주소 + 지점 주소, DB find_existing)에 걸려 한 업체가 빠지지 않게. 첫 업체는 원래 주소 그대로(예전에 저장된 공고와 이어짐).
+ *  원문 글 주소는 DB 안에서만 쓴다(화면 노출 금지 규정 그대로). */
+export function segmentIdentity(job: IntakeJob): IntakeJob {
+  const n = Number(job._segment ?? 1), url = String(job.source_url ?? '').trim()
+  return n > 1 && url && !url.includes('#e') ? { ...job, source_url: `${url}#e${n}` } : job
+}
+
 /** 입구에 보낼 원문 묶음. 밑줄(_)로 시작하는 내부 칸은 보내지 않는다. jobId를 주면 '다시 수집', updateFields를 주면 그 칸만 고친다. */
 export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields?: string[] } = {}): Record<string, unknown> {
   const payload: Record<string, unknown> = publicFields(job)
@@ -598,6 +606,7 @@ async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, o
     await note(decided.job, { outcome: 'ingest_rejected', reason: decided.reason.slice(0, 300) })  // 회사 이름 없음 등 보관하지 않는 수집 금지 — 원본 이력에만
     return { status: 'refused', reason: decided.reason }
   }
+  decided.jobs = decided.jobs.map(segmentIdentity)
   await recordUnfound(db, decided.jobs[0]!, decided.verdict)
   // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 지점마다 자기 보류 줄 — 다시 확인(retryHeld)이 그 지점 하나만 다시 판정한다. 찾은 지점 등록은 막지 않는다.
   for (const d of decided.deferred) {
