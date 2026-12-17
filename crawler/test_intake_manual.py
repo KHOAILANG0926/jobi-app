@@ -118,6 +118,41 @@ def run():
         assert "7001" in body and phone not in body and "MANUALRUNID" not in body and "facebook.com" not in body, body
     finally:
         os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    # 8) 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 수집원·공고 번호만 보내 대상 목록을 받고, 같은 원문(지문)은 한 번만 판정한다.
+    #    등록 가능(판정)과 실제 공개(저장된 공고)를 따로, 실제 AI·지도 호출 수를 원문별·합계로. 숫자·주소는 가린다. 본문 칸은 쓰지 않는다.
+    n1, n2, n3 = "a" * 64, "b" * 64, "c" * 64
+    sent_bodies: list = []
+    one = {"status": "dry_run", "kind": "register", "ms": 1200, "calls": {"anthropic": 4, "google": 1, "vietmap": 0, "goong": 0, "other": 3},
+           "before": [{"id": 7806, "title": "Tuyển NV", "company": "AN café", "location": "Võ Cường, Ngô Sĩ Liên", "occupation_code": "51312", "public": True, "pin": "exact"}],
+           "after": [{"title": "Nhân viên pha chế", "company": "AN café", "location": "Võ Cường, Bắc Ninh", "occupation_code": "51312", "pin": True},
+                     {"title": "Nhân viên pha chế", "company": "AN café", "location": "Ngô Sĩ Liên 0912345678", "occupation_code": None, "pin": False}],
+           "unfound": ["https://x.example/1"]}
+    lone = {"status": "dry_run", "kind": "rejected", "reason": "not_found", "before": [], "calls": {"anthropic": 3, "google": 1, "vietmap": 1, "goong": 1}}
+
+    def fake(body):
+        sent_bodies.append(body)
+        if "replay_list" in body:
+            return 200, {"sources": [{"name": n1, "text_sha256": "t1", "job_ids": [7806, 7807]}, {"name": n2, "text_sha256": "t1", "job_ids": []},
+                                     {"name": n3, "text_sha256": "t3", "job_ids": []}, {"name": "../x", "text_sha256": "t9"}]}
+        return 200, (one if body["replay_name"] == n1 else lone)
+
+    lines = []
+    rc = m.main(event({"text": "", "replay_source": "facebook", "replay_job_ids": "7806, 7807 7806"}), post=fake, out=lines.append)
+    assert rc == 0, lines
+    assert sent_bodies == [{"dry_run": True, "replay_list": {"source": "facebook", "job_ids": [7806, 7807]}},
+                           {"dry_run": True, "replay_name": n1}, {"dry_run": True, "replay_name": n3}], sent_bodies
+    text = "\n".join(lines)
+    assert "대상 원문: 2건" in text and "없음(미등록 원문)" in text, text
+    assert "수정 전(실제, 저장된 공고): 1건 · 실제 공개 1건" in text and "수정 뒤(판정, 저장·공개 안 함): 등록 가능" in text and "지점 2곳 (핀 근거 있음 1, 직업코드 있음 1)" in text, text
+    assert "제외 · 사유 not_found" in text, text
+    assert "실제 호출 합계: AI 7 · Google 2 · VietMap 1 · Goong 1" in text and "등록 가능 지점 2곳 (판정일 뿐 공개 아님)" in text and "실제 공개(지금 저장된 공고): 1건" in text, text
+    assert "0912345678" not in text and "x.example" not in text, text
+    for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}):
+        lines = []
+        assert m.main(event({"text": "", **bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
+    lines = []
+    assert m.main(event({"text": "", "replay_source": "facebook"}), post=lambda body: (503, {"error": "intake_unavailable"}), out=lines.append) == 1, lines
+
     print("intake_manual: 수집기와 같은 묶음·전환 스위치·글 주소·사진 주소·답 그대로·기록에 입력 없음·입력 오류 — 통과")
 
 

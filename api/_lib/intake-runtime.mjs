@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
-import { coreHoldReason, receiveJob, retryHeld, StoreError } from './intake-store.ts'
+import { coreHoldReason, holdName, receiveJob, retryHeld, SOURCE_KIND, StoreError } from './intake-store.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
@@ -397,4 +397,73 @@ export async function tryOne(job, { precheck, readAddress, readers, readPoster, 
   if (decided.kind !== 'register') return done(decided.kind, decided.reason)
   return done('register', '', { branches: decided.jobs.length, unfound: decided.unfound.length, deferred: decided.deferred.length,
     occupation: decided.jobs.filter((j) => j.occupation_code).length, work_days: decided.jobs.filter((j) => j.work_days).length })
+}
+
+/** 보관 원문 다시 판정(저장 없음, 대표 2026-12-17 「기존 원문으로 수정 전후 비교」). 대상은 원문 보관함(crawl-source)의 원래 글 줄이다 —
+ *  공고 번호가 없는(등록되지 않은) 원문도 같은 줄로 다시 판정한다. 지점 공고 줄(branch_location 있음)은 원래 글이 아니라 대상이 아니다.
+ *  replaySources: 대상 줄 목록(이름·원문 지문·이 글에서 나온 공고 번호·처음 받은 시각만 — 원문 글자 없음). 수집원 이름 또는 공고 번호로 고른다. */
+export const REPLAY_LIMIT = 20
+const jobIdsOf = (meta) => [...new Set((Array.isArray(meta?.history) ? meta.history : []).map((e) => Number(e?.job_id)).filter((n) => Number.isSafeInteger(n) && n > 0))]
+const isOriginal = (row) => !String(row?.payload?.branch_location ?? '').trim()
+const sourceEntry = (row) => ({ name: row.name, text_sha256: row.meta?.text_sha256 ?? null, job_ids: jobIdsOf(row.meta), first_at: row.meta?.first_at ?? null })
+export async function replaySources(db, { source = '', jobIds = [] } = {}) {
+  const must = (res, what) => { fail(res.error, what); return res.data }
+  const art = () => db.from('research_artifacts').select('name,payload,meta').eq('kind', SOURCE_KIND)
+  const rows = []
+  if (source) rows.push(...(must(await art().eq('payload->>source', source).order('name'), 'replay_list') ?? []))
+  if (jobIds.length) {
+    const jobs = must(await db.from('local_jobs').select('id,source_url').in('id', jobIds), 'replay_jobs') ?? []
+    for (const j of jobs) {
+      const url = String(j.source_url ?? '').trim()
+      if (!url) continue
+      const row = (must(await art().eq('name', await holdName({ source_url: url })).limit(1), 'replay_row') ?? [])[0]
+      if (row) rows.push(row)
+    }
+  }
+  const seen = new Set()
+  return rows.filter(isOriginal).filter((r) => !seen.has(r.name) && seen.add(r.name)).slice(0, REPLAY_LIMIT).map(sourceEntry)
+}
+
+/** 바깥 호출 세기: 이 판정 하나가 실제로 보낸 요청을 받는 곳(주소)별로 센다 — AI(Anthropic)·지도(Google·VietMap·Goong)·그 밖(DB·사진).
+ *  검색 기록 재사용으로 부르지 않은 것은 세지 않는다(실제 호출만). 다시 판정은 수집기가 한 번에 하나씩 보낸다. */
+const CALL_HOSTS = [['anthropic', 'api.anthropic.com'], ['google', 'places.googleapis.com'], ['google', 'maps.googleapis.com'], ['vietmap', 'maps.vietmap.vn'], ['goong', 'rsapi.goong.io']]
+export async function countingCalls(run) {
+  const calls = { anthropic: 0, google: 0, vietmap: 0, goong: 0, other: 0 }
+  const real = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    let host = ''
+    try { host = new URL(typeof input === 'string' ? input : input?.url ?? String(input)).host } catch { /* 주소 아님 */ }
+    const kind = CALL_HOSTS.find(([, h]) => host === h)?.[0] ?? 'other'
+    calls[kind] += 1
+    return real(input, init)
+  }
+  try { return { value: await run(), calls } } finally { globalThis.fetch = real }
+}
+
+/** 원문 보관 줄 하나를 지금 판정 코드(decide)로 다시 판정하고, 그 글에서 나온 저장된 공고(수정 전·실제 공개 여부)와 나란히 돌려준다.
+ *  원본 보관·보류함·등록·공고 고치기를 하지 않는다(위치 확인의 검색 기록 재사용·월 한도 기록은 저장 없는 시험 실행 tryOne과 같다).
+ *  답에는 원문 글자가 없다 — 제목·회사·근무지·직업코드·핀 여부·실제 호출 수만. 'register'는 등록 가능 판정일 뿐 공개가 아니다(공개는 저장 뒤 검사표·DB 공개 규정). */
+export async function replayOne(db, name, { precheck, readAddress, readers, readPoster } = {}) {
+  const must = (res, what) => { fail(res.error, what); return res.data }
+  const started = Date.now()
+  const done = (kind, more = {}) => ({ status: 'dry_run', kind, name, ...more, ms: Date.now() - started })
+  const row = await intakeDb(db).artifactGet(SOURCE_KIND, name)
+  if (!row?.payload || !Object.keys(row.payload).length) return done('no_source', { reason: 'no_archived_source' })
+  if (!isOriginal(row)) return done('no_source', { reason: 'branch_row' })
+  const url = String(row.payload.source_url ?? '').trim(), ids = jobIdsOf(row.meta)
+  const cols = 'id,title,company,location,occupation_code,active,admin_hidden,job_work_locations(raw_address,point_kind,location_verified,lat)'
+  const saved = new Map()
+  for (const j of [...(url ? must(await db.from('local_jobs').select(cols).eq('source_url', url), 'replay_saved') ?? [] : []),
+    ...(ids.length ? must(await db.from('local_jobs').select(cols).in('id', ids), 'replay_saved_ids') ?? [] : [])]) saved.set(j.id, j)
+  const before = [...saved.values()].sort((a, b) => a.id - b.id).map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location,
+    occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
+  const { value: decided, calls } = await countingCalls(() => new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster })).decide(row.payload))
+  if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls })
+  const points = Array.isArray(decided.verdict?.points) ? decided.verdict.points : []
+  const after = decided.jobs.map((j) => {
+    const rows = Array.isArray(j.work_locations) ? j.work_locations : []
+    const targets = rows.length ? rows.map((w) => w.raw_address) : [j.location]
+    return { title: j.title, company: j.company, location: j.location, occupation_code: j.occupation_code ?? null, pin: points.some((p) => targets.includes(p.address)) }
+  })
+  return done('register', { before, after, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls })
 }

@@ -283,6 +283,18 @@ def ask(job: dict, *, read_at: str | None = None, dry_run: bool = False, post=No
     return (post or _post)(body)
 
 
+def replay_list(*, source: str = "", job_ids: list[int] | None = None, post=None) -> tuple[int, dict]:
+    """보관 원문 다시 판정 대상 목록(저장 없음, 대표 2026-12-17): 수집원 이름 또는 공고 번호로 원문 보관함의 원래 글 줄을 고른다.
+    답 {"sources": [{name, text_sha256, job_ids, first_at}]} — 원문 글자는 오가지 않는다."""
+    pick: dict = {**({"source": source} if source else {}), **({"job_ids": [int(n) for n in job_ids]} if job_ids else {})}
+    return (post or _post)({"dry_run": True, "replay_list": pick})
+
+
+def replay(name: str, *, post=None) -> tuple[int, dict]:
+    """원문 보관 줄 하나(이름)를 받는 곳이 지금 판정 코드로 다시 판정한다(저장 없음). 답: 저장된 공고(수정 전·실제 공개)와 다시 판정한 지점(등록 가능 판정)·실제 호출 수."""
+    return (post or _post)({"dry_run": True, "replay_name": str(name)})
+
+
 UNDELIVERED = "intake_undelivered"  # 서버 보류함에 넣을 때의 사유 글자
 KEPT = "kept"  # 닿지 못했지만 서버 보류함에 넣었다 — 받는 곳이 이어받으므로 수집기가 다시 보낼 필요 없음
 
