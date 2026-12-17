@@ -90,7 +90,8 @@ export function precheckJob(input: PrecheckInput): ResolverJob | null {
   const targets = list.map((address, i) => {
     const values = new Set<string>(pins.filter(p => p?.address === (addresses[i] ?? '') && typeof p.value === 'string'
       && addressSource(input).includes(p.value)).map(p => p.value))
-    return { address, workLocationId: null, ...(values.size === 1 ? { pin: [...values][0] } : {}) }
+    // 근무지 번호(대표 2026-12-17 ①): 위치 확인 대상마다 처음 한 번 붙이고 결과·저장 직전까지 그 번호로만 잇는다
+    return { address, workLocationId: null, workplaceId: `w${i + 1}`, ...(values.size === 1 ? { pin: [...values][0] } : {}) }
   })
   return { id: 0, company, location: location || company, ...(workplace ? { workplace } : {}), targets }
 }

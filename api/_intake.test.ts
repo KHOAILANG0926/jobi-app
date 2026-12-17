@@ -3,8 +3,18 @@
 import { createIntakeHandler, cleanJob, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
 import { readFileSync } from 'node:fs'
 import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
-import { countingCalls, readOnlyDb, workplaceCheck, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
+import { countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
 import { IMAGE_GONE } from './_lib/intake-finish.mjs'
+
+/** 가짜 위치 확인 답에 실제 위치 확인(precheckLocation)처럼 근무지 번호 목록(workplaces)을 붙인다(2026-12-17 ①) — 찾은 지점마다 w1·w2…, 좌표는 가짜 답이 지점마다 준 것. 이미 있으면 그대로. */
+const withWorkplaces = (v: any) => {
+  if (!v || v.findable !== true || Array.isArray(v.workplaces)) return v
+  const stores = (Array.isArray(v.stores) && v.stores.length ? v.stores : [v.location]).map(String)
+  const points = Array.isArray(v.points) ? v.points : []
+  return { ...v, workplaces: stores.map((address: string, i: number) => ({ id: `w${i + 1}`, address,
+    point: points.find((p: any) => p.address === address) ?? (stores.length === 1 && points.length === 1 ? points[0] : null) })) }
+}
+const wpPre = (f: any) => (f ? (input: any) => Promise.resolve(f(input)).then(withWorkplaces) : f)
 
 function assert(c: unknown, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
 const same = (a: unknown, b: unknown, m: string) => assert(JSON.stringify(a) === JSON.stringify(b), `${m}\n  got ${JSON.stringify(a)}\n want ${JSON.stringify(b)}`)
@@ -411,7 +421,7 @@ const readers = {
   const download = async () => { downloads += 1; return { data: jpeg, type: 'image/jpeg' } }
   const job = { ...post(), source_url: 'https://muaban.net/viec-lam/abc-id98.html', images: ['https://x.fbcdn.net/a.jpg', 'https://x.fbcdn.net/b.jpg'] }
   const result = await receiveOne(db, job, { readers, download, readAddress: async () => ({}),
-    precheck: async () => ({ findable: true, kind: 'exact', location: 'A', stores: ['A', 'B', 'C'] }) })
+    precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: 'A', stores: ['A', 'B', 'C'] })) })
   assert(result.status === 'registered' && (result as { job_ids: number[] }).job_ids.length === 3, '세 지점 등록')
   same([downloads, calls.uploads.length], [2, 2], '사진 두 장을 한 번씩만 받아 올림(지점마다 다시 하지 않음)')
   const sent = calls.rpc.map((p) => JSON.stringify(p.images))
@@ -487,7 +497,7 @@ const readers = {
   const before = JSON.stringify(artifacts)
   const two = ['Lô 1 KCN Quế Võ, Bắc Ninh', 'Lô 2 KCN Quế Võ, Bắc Ninh']
   const r = await replayOne(db, name, { readers, readAddress: async () => ({}),
-    precheck: async () => ({ findable: true, kind: 'exact', location: two[0], stores: two, points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
+    precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: two[0], stores: two, points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' })) })
   same([r.status, r.kind, r.name], ['dry_run', 'register', name], '다시 판정 = 저장 없는 시험 실행')
   same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '51312', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고(실제 공개 여부 포함)')
   same(r.after.map((j: Row) => [j.location, j.pin]), [[two[0], true], [two[1], false]], '수정 뒤 = 등록 가능 판정의 지점별 공고·핀은 그 지점 근거가 있을 때만')
@@ -528,8 +538,8 @@ console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시
   same(read.initial, [raw], '최초 AI 답 보존')
   same(read.addresses, [a, b], '가공 뒤 유효 주소')
   const result = await receiveOne(db, post(), { readers: { ...readers, readAddressesByAi: async () => read },
-    precheck: async () => ({ findable: true, location: a, stores: [a, b],
-      points: [a, b].map((address, i) => ({ address, lat: 21 + i, lng: 106 })) }), readAddress: async () => ({}) })
+    precheck: wpPre(async () => ({ findable: true, location: a, stores: [a, b],
+      points: [a, b].map((address, i) => ({ address, lat: 21 + i, lng: 106 })) })), readAddress: async () => ({}) })
   same(calls.rpc.map(p => p._intake_points), [[{address:a,lat:21,lng:106}], [{address:b,lat:22,lng:106}]], '지점별 좌표 연결')
   const events = artifacts.filter(r => r.kind === 'crawl-source').flatMap(r => (r.meta as any).history)
   const saved = events.find(e => e.branch === a)
@@ -562,23 +572,25 @@ console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시
   same(calls, ['job_judgment_write', 'ingest_job', 'job_judgment_write'], '기존 공고는 사진만 빈칸 조건으로 쓰고 다른 보완은 그대로')
 }
 
-// 2026-12-17 ⑤ 무저장 검증: 읽기 전용 DB(쓰기·월 한도 기록 막음)와 근무지 번호별 좌표 대조(운영과 같은 buildPayload)
+// 2026-12-17 ⑤ 무저장 검증: 읽기 전용 DB(쓰기 막음, 지도 월 한도 예약은 운영과 같이 거침)와 근무지 번호별 좌표 대조(운영과 같은 buildPayload)
 {
   const sent: string[] = []
   const real = { from: (t: string) => ({ select: () => ({ eq: async () => ({ data: [t], error: null }) }), upsert: () => { sent.push('upsert'); return Promise.resolve({}) }, insert: () => { sent.push('insert'); return Promise.resolve({}) } }),
-    rpc: async (name: string) => { sent.push(`rpc:${name}`); return { data: 'r', error: null } } }
+    rpc: async (name: string) => { sent.push(`rpc:${name}`); return { data: name === 'external_api_reserve' ? false : 'r', error: null } } }
   const ro = readOnlyDb(real)
   same(await (ro.from('x') as any).select().eq(), { data: ['x'], error: null }, '읽기는 그대로')
   same(await (ro.from('research_artifacts') as any).upsert({}, {}), { data: null, error: null }, '쓰기는 보내지 않음')
   same(await (ro.from('t') as any).insert({}).select('id').single(), { data: null, error: null }, '이어 붙인 쓰기도 보내지 않음')
-  same(await ro.rpc('external_api_reserve', {}), { data: true, error: null }, '월 한도 예약은 기록 없이 예약됨')
+  same(await ro.rpc('external_api_reserve', {}), { data: false, error: null }, '월 한도 예약은 실제 DB가 판정(한도면 지도 안 부름)')
   same((await ro.rpc('location_site_memory', {})).data, 'r', '읽기 함수는 보냄')
   assert((await ro.rpc('ingest_job', {})).error != null, '등록 함수는 막음')
-  same([sent, ro.blocked.writes, ro.blocked.reserve, ro.blocked.rpc], [['rpc:location_site_memory'], 3, 1, ['ingest_job']], '막은 쓰기 수')
-  const p = { address: 'Lô C2, KCN Quế Võ', lat: 21.1, lng: 106.1, kind: 'exact', source: 'google_places' }
-  const job = { title: 'T', company: 'C', source: 'facebook', location: 'KCN Quế Võ', work_locations: [{ raw_address: 'KCN Quế Võ' }], _workplace: { id: 'w1', point: p } }
-  same(workplaceCheck(job), { id: 'w1', status: 'match', kind: 'exact', source: 'google_places' }, '확정 좌표가 근무지 줄로 전달 = 일치')
-  same(workplaceCheck({ ...job, work_locations: [{ raw_address: 'A' }, { raw_address: 'B' }] }).status, 'lost', '확정했는데 안 가면 유실')
-  same(workplaceCheck({ ...job, _workplace: { id: 'w2', point: null } }).status, 'none', '확정 좌표 없음')
+  same([sent, ro.blocked.writes, ro.blocked.reserve, ro.blocked.rpc], [['rpc:external_api_reserve', 'rpc:location_site_memory'], 3, 1, ['ingest_job']], '막은 쓰기 수·예약 수')
+  const p = { address: 'Lô C2, KCN Quế Võ', lat: 21.1, lng: 106.1, kind: 'exact', source: 'google_places' }, q = { ...p, address: 'B', lat: 9 }
+  const job = (id: string, point: unknown, rows = [{ raw_address: 'KCN Quế Võ' }]) => ({ title: 'T', company: 'C', source: 'facebook', location: 'KCN Quế Võ', work_locations: rows, _workplace: { id, point } })
+  same(workplaceAudit({ workplaces: [{ id: 'w1', point: p }], jobs: [job('w1', p)] }).map((a: any) => a.status), ['match'], '확정 좌표가 근무지 줄로 전달 = 일치')
+  same(workplaceAudit({ workplaces: [{ id: 'w1', point: p }], jobs: [job('w1', p, [{ raw_address: 'A' }, { raw_address: 'B' }])] }).map((a: any) => a.status), ['lost'], '전달 안 되면 유실')
+  same(workplaceAudit({ workplaces: [{ id: 'w1', point: p }, { id: 'w2', point: q }], jobs: [job('w1', p)] }).map((a: any) => a.status), ['match', 'lost'], '공고에 안 잡힌 번호도 유실로 셈')
+  same(workplaceAudit({ workplaces: [{ id: 'w1', point: p }], jobs: [job('w1', q)] }).map((a: any) => a.status), ['other_branch'], '다른 좌표 = 다른 지점 연결')
+  same(workplaceAudit({ workplaces: [{ id: 'w1', point: null }], jobs: [job('w1', null)] }).map((a: any) => a.status), ['none'], '확정 좌표 없음')
 }
 console.log('intake 2026-12-17 무저장 검증(읽기 전용 DB·근무지 대조) — 통과')

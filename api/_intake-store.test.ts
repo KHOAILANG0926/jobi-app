@@ -6,6 +6,16 @@ import { intakePoint, receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_R
   sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, NO_CONTACT_REASON, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
+/** 가짜 위치 확인 답에 실제 위치 확인(precheckLocation)처럼 근무지 번호 목록(workplaces)을 붙인다(2026-12-17 ①) — 찾은 지점마다 w1·w2…, 좌표는 가짜 답이 지점마다 준 것. 이미 있으면 그대로. */
+const withWorkplaces = (v: any) => {
+  if (!v || v.findable !== true || Array.isArray(v.workplaces)) return v
+  const stores = (Array.isArray(v.stores) && v.stores.length ? v.stores : [v.location]).map(String)
+  const points = Array.isArray(v.points) ? v.points : []
+  return { ...v, workplaces: stores.map((address: string, i: number) => ({ id: `w${i + 1}`, address,
+    point: points.find((p: any) => p.address === address) ?? (stores.length === 1 && points.length === 1 ? points[0] : null) })) }
+}
+const wpPre = (f: any) => (f ? (input: any) => Promise.resolve(f(input)).then(withWorkplaces) : f)
+
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
 }
@@ -155,7 +165,7 @@ function fakeDb(rows: ExistingRow[] = []) {
   const engine = (over: Partial<IntakeDeps> = {}) => new IntakeEngine({
     readCompany: async () => ({ name: 'ABC' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
     readOccupation: async () => ({ code: '9329', evidence: 'đóng gói' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null,
-    readAddress: async () => ({}), precheck: async () => ({ findable: true, location: 'Số 1 Lê Lợi, Bắc Ninh' }), ...over })
+    readAddress: async () => ({}), ...over, precheck: wpPre(over.precheck ?? (async () => ({ findable: true, location: 'Số 1 Lê Lợi, Bắc Ninh' }))) })
   const post = (over: Job = {}): Job => ({ source: 'muaban', source_url: 'https://muaban.net/x-id9.html', title: 'Tuyển công nhân', company: 'ABC',
     source_text: 'Tuyển công nhân đóng gói', location: 'Bắc Ninh', employer_phone: '0912345678', ...over })
   const history = async (db: ReturnType<typeof fakeDb>, job: Job) => ((db.store.get(`${SOURCE_KIND}/${await holdName(job)}`)?.meta.history ?? []) as Job[]).map((h) => h.outcome ?? h.stage)

@@ -155,12 +155,13 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
         if got.get(key):
             lines.append(f"- {label}: {json.dumps(safe(got.get(key)), ensure_ascii=False)}")
     lines.append("- 실제 호출: " + " · ".join(f"{label} {calls[k]}" for k, label in CALL_KINDS))
-    statuses: dict[str, int] = {}
-    for r in after:
-        st = str((r.get("workplace") or {}).get("status") or "-") if isinstance(r.get("workplace"), dict) else "-"
-        statuses[st] = statuses.get(st, 0) + 1
+    # 근무지 번호별 대조(처음 확정 좌표 → 저장 전달) — 공고 줄에 안 잡힌 번호(유실)까지 받는 곳이 센 값 그대로
+    wp = got.get("workplaces") if isinstance(got.get("workplaces"), dict) else {}
+    statuses = {str(k): int(v) for k, v in (wp.get("statuses") or {}).items() if isinstance(v, int)}
+    if kind == "register":
+        lines.append(f"- 근무지 좌표: 처음 확정 {int(wp.get('confirmed') or 0)} · 저장 전달 {int(wp.get('delivered') or 0)} · 번호별 {json.dumps(statuses, ensure_ascii=False)}")
     return lines, {"ok": status == 200, "kind": kind, "branches": len(after), "before_public": sum(1 for r in before if r.get("public") is True), "calls": calls,
-                   "statuses": statuses, "reason": str(got.get("reason") or "")}
+                   "statuses": statuses, "confirmed": int(wp.get("confirmed") or 0), "delivered": int(wp.get("delivered") or 0), "reason": str(got.get("reason") or "")}
 
 
 def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
@@ -184,6 +185,7 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
     ok, branches, before_public = True, 0, 0
     statuses: dict[str, int] = {}
     reasons: dict[str, int] = {}
+    confirmed = delivered = 0
     for n, e in enumerate(entries, 1):
         try:
             st, answer = intake_send.replay(e["name"], post=post)
@@ -194,6 +196,8 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
         ok = ok and row["ok"]
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
         branches += row["branches"]
+        confirmed += row["confirmed"]
+        delivered += row["delivered"]
         for k, v in row["statuses"].items():
             statuses[k] = statuses.get(k, 0) + v
         if row["reason"]:
@@ -204,7 +208,7 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
     lines += ["## 합계",
               f"- 판정: {json.dumps(kinds, ensure_ascii=False)} · 등록 가능 지점 {branches}곳 (판정일 뿐 공개 아님)",
               f"- 실제 공개(지금 저장된 공고): {before_public}건",
-              f"- 근무지 좌표 대조(근무지 번호별 — match 일치·lost 유실·other_branch 다른 지점·none 확정 좌표 없음): {json.dumps(statuses, ensure_ascii=False)}",
+              f"- 근무지 좌표: 처음 확정 {confirmed} · 저장 전달 {delivered} · 번호별(match 일치·lost 유실·other_branch 다른 지점·address_mismatch 주소 글자 다름·none 확정 좌표 없음·unexpected) {json.dumps(statuses, ensure_ascii=False)}",
               f"- 등록 못 한 사유: {json.dumps(safe(reasons), ensure_ascii=False)}",
               "- 실제 호출 합계: " + " · ".join(f"{label} {totals[k]}" for k, label in CALL_KINDS)]
     for line in lines:

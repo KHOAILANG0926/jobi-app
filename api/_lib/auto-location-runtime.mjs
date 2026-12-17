@@ -133,7 +133,8 @@ export async function precheckLocation(db, request, input, goong = null, google 
   const confirmed = []
   for (const t of job.targets) if (await hasConfirmedPoint(db, company.name, [t.address])) confirmed.push(t.address)
   if (confirmed.length && confirmed.length === job.targets.length)
-    return { findable: true, kind: 'exact', reason: 'confirmed_memory', location: confirmed[0], ...(confirmed.length > 1 ? { stores: confirmed } : {}), ...who, trace: { source: 'confirmed_memory', external_attempts: { vietmap: 0, goong: 0, google: 0 } } }
+    return { findable: true, kind: 'exact', reason: 'confirmed_memory', location: confirmed[0], ...(confirmed.length > 1 ? { stores: confirmed } : {}),
+      workplaces: job.targets.map((t) => ({ id: t.workplaceId, address: t.address, point: null })), ...who, trace: { source: 'confirmed_memory', external_attempts: { vietmap: 0, goong: 0, google: 0 } } }
   let used = 0
   // 외부 호출 '시도' 횟수(VietMap·Goong·Google 함수가 불린 횟수 — 월 한도 예약에서 거절돼 실제로 나가지 않은 것도 센다, 즉 실제 호출 ≤ 이 값).
   // 0이면 이 확인은 외부를 부르지 않았다. 주소·키·응답은 세지도 남기지도 않는다.
@@ -177,7 +178,13 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 다른 매장의 근거를 대표 매장에 복사하지 않는다. 관리자 확정은 기존 DB 재사용 경로가 담당한다.
   const points = verdict.findable ? [found, ...(found.others ?? [])].filter(p => validPoint(p) && p.address)
     .map(({ others, ...point }) => point) : []
-  return { ...verdict, ...(points.length ? { points } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind) } : {}), ...who,
+  // 근무지(대표 2026-12-17 ①): 위치 확인 대상마다 붙인 번호(precheckJob)로 찾은 근무지와 그 확정 좌표를 묶는다 — 결과는 자기 대상의 번호를 달고 온다(resolveAutoLocation),
+  //  우리 확정 위치(관리자 확정 기억)로 찾은 매장은 좌표 없이(저장 뒤 DB 기억이 붙임). 주소 글자로 좌표를 고르지 않는다.
+  const pointOf = (id) => points.find((p) => p.workplaceId === id) ?? null
+  const workplaces = !verdict.findable ? [] : job.targets
+    .filter((t) => confirmed.includes(t.address) || points.some((p) => p.workplaceId === t.workplaceId))
+    .map((t) => ({ id: t.workplaceId, address: t.address, point: pointOf(t.workplaceId) }))
+  return { ...verdict, ...(points.length ? { points } : {}), ...(workplaces.length ? { workplaces } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind) } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 

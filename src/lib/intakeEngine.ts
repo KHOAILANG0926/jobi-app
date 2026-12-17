@@ -47,7 +47,9 @@ export type Workplace = { id: string; address: string; point: Record<string, unk
 export type PartResult = { company: string; kind: string; reason?: string; jobs?: number }
 
 export type IntakeResult =
-  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; deferred: { address: string; reason: string }[]; parts?: PartResult[] }
+  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; deferred: { address: string; reason: string }[]; parts?: PartResult[]
+      /** 위치 확인이 처음 확정한 근무지(번호·좌표) 사본 — 저장 직전 묶음과 번호별로 대조하는 기준(무저장 검증) */
+      workplaces?: Workplace[] }
   | { kind: 'held'; reason: string; job: IntakeJob; verdict?: Verdict }
   | { kind: 'rejected'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
@@ -298,7 +300,7 @@ export class IntakeEngine {
       stores: verdict.stores, reason: verdict.reason, trace: verdict.trace,
     }
     if (verdict.findable !== true) throw new Stop(str(verdict.reason) || 'not_found', verdict)
-    job._workplaces = workplacesOf(verdict)
+    job._workplaces = workplacesOf(verdict, job._segment)
     const checked = str(verdict.location).trim()
     applyReadAddresses(job, verdict.addresses)
     if (checked && !workAddresses(job).length) job.location = checked
@@ -374,12 +376,22 @@ export class IntakeEngine {
     const report: PartResult[] = results.map((r) => ({ company: str(r.kind === 'register' ? r.jobs[0]?.company : r.job.company), kind: r.kind,
       ...(r.kind === 'register' ? { jobs: r.jobs.length } : { reason: r.reason }) }))
     // 한 업체라도 '지금 확인 못 함'이면 글 전체를 보류한다 — 다음에 같은 글을 다시 판정해 업체별로 나눈다(일부만 등록하고 나머지를 잃지 않게).
+    // 보류·제외는 원래 글 전체로 남긴다 — 다시 확인 때 글 전체를 다시 판정해 업체별로 나눈다(업체 부분만 남겨 다른 업체를 잃지 않게)
+    const whole = (r: Exclude<IntakeResult, { kind: 'register' }>) => ({ ...r, job: structuredClone(original) })
     const held = results.find((r) => r.kind === 'held')
-    if (held) return held
+    if (held) return whole(held as Exclude<IntakeResult, { kind: 'register' }>)
     const regs = results.filter((r): r is Extract<IntakeResult, { kind: 'register' }> => r.kind === 'register')
-    if (!regs.length) return results[0]!
-    return { kind: 'register', jobs: regs.flatMap((r) => r.jobs), verdict: regs[0]!.verdict, unfound: regs.flatMap((r) => r.unfound),
-      deferred: regs.flatMap((r) => r.deferred), parts: report }
+    if (!regs.length) return whole(results[0] as Exclude<IntakeResult, { kind: 'register' }>)
+    // 업체 공고의 원본 식별자(③): 같은 글의 둘째 업체부터 원문 글 주소 뒤에 업체 순번(#e2…)을 붙인다 — 같은 공단 글자의 서로 다른 업체가
+    //  저장 때 같은 공고 판정(원문 글 주소 + 지점 주소, DB find_existing·받는 곳 findKnown)에 걸려 한 업체가 빠지지 않게. 첫 업체는 원래 주소 그대로(예전에 저장된 공고와 이어짐).
+    //  업체 공고는 지점 공고처럼 자기 지점 글자(branch_location)를 갖는다 — 원본 보관함의 원래 글 줄과 섞이지 않게.
+    const jobs = regs.flatMap((r) => {
+      const n = Number(r.jobs[0]?._segment ?? 1), url = str(original.source_url).trim()
+      return r.jobs.map((j) => ({ ...j, branch_location: str(j.branch_location).trim() || str(j.location).trim(),
+        ...(n > 1 && url ? { source_url: `${url}#e${n}` } : {}) }))
+    })
+    return { kind: 'register', jobs, verdict: regs[0]!.verdict, unfound: regs.flatMap((r) => r.unfound),
+      deferred: regs.flatMap((r) => r.deferred), parts: report, workplaces: regs.flatMap((r) => r.workplaces ?? []) }
   }
 
   private async decideOne(original: IntakeJob): Promise<IntakeResult> {
@@ -411,31 +423,24 @@ export class IntakeEngine {
       .filter((d) => d.address && DEFERRED_REASONS.has(d.reason))
     // 근무지(①): 위치 확인 한 번의 결과로 근무지마다 번호를 붙여 좌표를 묶었다(location → workplacesOf). 공고마다 자기 근무지 하나를 들고 간다.
     const workplaces = (Array.isArray(job._workplaces) ? job._workplaces : []) as Workplace[]
+    const initial = structuredClone(workplaces)
     delete job._workplaces
     // 새 공고는 사이트 칸이 여러 줄이어도 찾은 지점마다 독립 공고(감사 F5 — 예전에는 칸 줄 수로 묶었다. 기존 다중 근무지 공고 보호는 위치 확인의 keep_site_rows가 맡는다)
-    const stores = branchStores(verdict, str(verdict.location).trim())
-    const jobs = stores.length && workplaces.length === stores.length
+    const jobs = workplaces.length > 1
       ? workplaces.map((w) => ({ ...job, location: w.address, work_locations: [{ raw_address: w.address }], branch_location: w.address, _workplace: { id: w.id, point: w.point } }))
-      : [{ ...job, _workplace: singleWorkplace(workplaces) }]
-    return { kind: 'register', jobs, verdict, unfound, deferred }
+      : [{ ...job, _workplace: workplaces[0] ? { id: workplaces[0].id, point: workplaces[0].point } : null }]
+    return { kind: 'register', jobs, verdict, unfound, deferred, workplaces: initial }
   }
 }
 
-/** 위치 확인 한 번의 결과(verdict)로 근무지 번호를 붙인다: 찾은 지점(stores, 없으면 확인한 위치 하나)마다 w1·w2…, 좌표는 같은 응답의 확정 좌표(points)를 그 지점에 묶는다.
- *  지점이 하나면 응답의 확정 좌표 하나를 그대로 그 근무지에 묶는다(주소 글자를 맞춰 보지 않음 — 확인한 위치 글자와 좌표 주소 표현이 달라도 유실 없음).
- *  지점이 여럿이면 같은 응답 안에서 지점 주소와 좌표 주소가 같은 것끼리(위치 확인이 지점마다 찾은 결과를 같은 글자로 돌려줌) — 다른 지점 좌표를 빌려 쓰지 않는다. */
-export function workplacesOf(verdict: Verdict): Workplace[] {
-  const points = (Array.isArray(verdict.points) ? verdict.points : [])
-    .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object' && str((p as Record<string, unknown>).address).trim() !== '')
-  const listed = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean)
-  const stores = listed.length ? listed : [str(verdict.location).trim()].filter(Boolean)
-  if (stores.length <= 1) return [{ id: 'w1', address: stores[0] ?? str(points[0]?.address).trim(), point: points.length === 1 ? points[0]! : null }]
-  return stores.map((address, i) => ({ id: `w${i + 1}`, address, point: points.find((p) => str(p.address).trim() === address) ?? null }))
-}
-function singleWorkplace(workplaces: Workplace[]): { id: string; point: Record<string, unknown> | null } | null {
-  if (!workplaces.length) return null
-  const w = workplaces.find((x) => x.point) ?? workplaces[0]!
-  return { id: w.id, point: workplaces.filter((x) => x.point).length === 1 ? w.point : null }
+/** 위치 확인 결과의 근무지(대표 2026-12-17 ①): 위치 확인 단계가 대상마다 붙인 번호와, 그 번호로 묶어 돌려준 확정 좌표(verdict.workplaces)를 그대로 쓴다 —
+ *  주소 글자로 좌표를 맞춰 보지 않는다. 한 글을 업체별로 나눴으면(②) 번호 앞에 업체 순번을 붙여 업체끼리 번호가 겹치지 않게 한다. */
+export function workplacesOf(verdict: Verdict, segment?: unknown): Workplace[] {
+  const prefix = segment != null && str(segment) ? `e${str(segment)}-` : ''
+  return (Array.isArray(verdict.workplaces) ? verdict.workplaces : [])
+    .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object' && str((w as Record<string, unknown>).id).trim() !== '')
+    .map((w) => ({ id: prefix + str(w.id), address: str(w.address).trim(),
+      point: w.point && typeof w.point === 'object' ? w.point as Record<string, unknown> : null }))
 }
 
 /** 고용주별 글 부분(②): AI가 답한 업체마다의 시작 구절(원문 글자 그대로)로 원문을 자른다. 첫 업체 앞의 글(머리)과 공통 뒷부분(shared_from부터 — 연락처 등 모든 업체에 해당)은
@@ -477,12 +482,6 @@ function stopped(e: unknown, job: IntakeJob): IntakeResult {
   if (DEFERRED_REASONS.has(e.reason)) return { kind: 'held', reason: e.reason, job, verdict: e.verdict }
   if (LOCATION_UNFOUND_REASONS.has(e.reason)) return { kind: 'rejected', reason: e.reason, job, verdict: e.verdict }
   return { kind: 'refused', reason: e.reason, job, verdict: e.verdict }
-}
-
-/** 여러 매장이면 위치를 찾은 지점 주소(상한 없음, 2026-12-14). 한 곳이거나 첫 지점이 확인한 위치와 다르면(응답 이상) 나누지 않는다 — 입구 branch_stores. */
-export function branchStores(verdict: Verdict, checked: string): string[] {
-  const stores = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean)
-  return stores.length > 1 && stores[0] === checked ? stores : []
 }
 
 /** 위치 확인 서버가 읽은 근무지 칸 주소로 줄을 맞춘다 — 입구 with_read_addresses. */
