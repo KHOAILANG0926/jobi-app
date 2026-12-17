@@ -142,18 +142,21 @@
       "section": "데이터 축적·재사용 원칙",
       "decisions": [
         "Lee 2026-11-26",
-        "Lee 2026-11-27"
+        "Lee 2026-11-27",
+        "대표 2026-12-17"
       ],
       "code": [
         "src/lib/autoLocationResolver.ts",
-        "api/_lib/auto-location-runtime.mjs"
+        "api/_lib/auto-location-runtime.mjs",
+        "src/lib/workplaceIdentity.ts"
       ],
       "tests": [
         "api/auto-location-runtime.test.ts",
         "src/lib/autoLocationResolver.test.ts",
         "src/lib/googleQuotaCache.test.ts",
         "src/lib/locationProcess.test.ts",
-        "src/lib/siteMemory.test.ts"
+        "src/lib/siteMemory.test.ts",
+        "src/lib/workplaceIdentity.test.ts"
       ],
       "guarded": [],
       "status": "정상",
