@@ -428,7 +428,8 @@ const readers = {
   assert(new Set(sent).size === 1 && sent[0]!.includes('facebook/'), '모든 지점이 같은 저장 경로')
 }
 
-// 보류할 때도 페이스북 사진을 우리 저장소로 옮긴다(만료되는 주소 — 다시 확인 때 사진이 없어지지 않게). 제외 줄은 옮기지 않는다.
+// 보류할 때도 페이스북 사진을 우리 저장소로 옮긴다(만료되는 주소 — 다시 확인 때 사진이 없어지지 않게).
+// 2026-12-17 대표 승인 설계 ③-2: 원본 보관 때 판정 결과와 상관없이 옮기므로 제외 줄의 사진도 우리 저장소 경로다(다시 판정 때 포스터를 읽을 수 있게).
 {
   const { db, artifacts, calls } = fakeSupabase()
   const download = async () => ({ data: jpeg, type: 'image/jpeg' })
@@ -437,24 +438,27 @@ const readers = {
   same(result, { status: 'held', reason: 'provider_quota' }, '지도 한도 → 보류')
   const hold = artifacts.find((r) => r.kind === 'location-hold')!
   assert((hold.payload as Row).images && ((hold.payload as Row).images as string[])[0]!.startsWith('facebook/') && calls.uploads.length === 1, '보류 줄 원문의 사진은 우리 저장소 경로')
-  const { db: db2, artifacts: a2, calls: c2 } = fakeSupabase()
+  const { db: db2, artifacts: a2 } = fakeSupabase()
   await receiveOne(db2, { ...job, source_url: 'https://muaban.net/viec-lam/abc-id96.html' }, { readers, download, readAddress: async () => ({}), precheck: async () => ({ findable: false, reason: 'not_found' }) })
-  assert(c2.uploads.length === 0 && ((a2.find((r) => r.kind === 'location-hold')!.payload as Row).images as string[])[0]!.startsWith('https://'), '제외 줄은 옮기지 않는다(다시 확인하지 않음)')
+  assert( ((a2.find((r) => r.kind === 'location-hold')!.payload as Row).images as string[])[0]!.startsWith('facebook/'), '제외 줄도 원본 보관 때 옮긴 저장소 경로')
 }
 // 판정 때 읽은 사진 글자(회사 이름 — 뒤 사진까지)는 저장 전 대조가 다시 읽지 않는다(우리 저장소로 옮긴 뒤에도 원래 주소로 찾는다)
 {
   const { db } = fakeSupabase()
-  const download = async () => ({ data: jpeg, type: 'image/jpeg' })
+  // 2026-12-17 설계 ③-2: 사진은 판정 전(원본 보관 때) 우리 저장소로 옮겨지므로 판정도 옮긴 사진을 읽는다 — 사진마다 다른 내용
+  const download = async (url: string) => ({ data: Buffer.concat([jpeg, Buffer.from(url)]), type: 'image/jpeg' })
+  const stored: string[] = []
   const reread: string[] = []
   const fbJob = { ...post(), source: 'facebook', source_url: 'https://facebook.com/groups/1/posts/2', company: '', description: `[source:facebook] ${TEXT}`, _company_from_text: true,
     source_text: 'Tuyển công nhân may. Liên hệ 0912345678', images: ['https://x.fbcdn.net/1.jpg', 'https://x.fbcdn.net/2.jpg'] }
   const posterText: Record<string, string> = { 'https://x.fbcdn.net/1.jpg': 'Lương 8 triệu', 'https://x.fbcdn.net/2.jpg': 'Công ty TNHH ABC Vina' }
   const finish = { readImage: async (url: string) => { reread.push(url); return 'x' }, readPayTime: async () => { throw new Error('stop here') } }
   const result = await receiveOne(db, fbJob, { readers: { ...readers, readCompanyByAi: async ({ text }: { text: string }) => ({ name: text.includes('ABC Vina') ? 'Công ty TNHH ABC Vina' : '' }) },
-    download, readPoster: async (url: string) => posterText[url] ?? null, finish: finish as never, readAddress: async () => ({}),
+    download, readPoster: async (url: string) => { if (!stored.includes(url)) stored.push(url); return Object.values(posterText)[stored.indexOf(url)] ?? null }, finish: finish as never, readAddress: async () => ({}),
     precheck: async () => ({ findable: true, kind: 'exact', location: 'Lô 5 KCN Quế Võ, Bắc Ninh' }) })
   assert(result.status === 'registered', '뒤 사진의 회사 이름으로 등록: ' + JSON.stringify(result))
   same(reread, [], '판정 때 읽은 두 사진은 저장 전 대조가 다시 읽지 않는다')
+  assert(stored.length === 2 && stored.every((u) => !u.includes('fbcdn')), '판정은 우리 저장소로 옮긴 사진을 읽는다: ' + JSON.stringify(stored))
 }
 
 // ── 저장 없는 시험 실행: 판정은 같고 DB에는 아무것도 쓰지 않는다 ─────────────────────────────────
@@ -502,6 +506,7 @@ const readers = {
   same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '51312', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고(실제 공개 여부 포함)')
   same(r.after.map((j: Row) => [j.location, j.pin]), [[two[0], true], [two[1], false]], '수정 뒤 = 등록 가능 판정의 지점별 공고·핀은 그 지점 근거가 있을 때만')
   same(Object.keys(r.calls).sort(), ['anthropic', 'google', 'goong', 'other', 'vietmap'], '실제 호출 수를 받는 곳별로')
+  same([r.check.company, Array.isArray(r.check.addresses)], ['Công ty TNHH ABC Vina', true], '등록 판정도 읽은 회사·주소를 같이(지역만 위치가 된 글의 원인 확인)')
   assert(!JSON.stringify(r).includes('Liên hệ') && !JSON.stringify(r).includes('0912'), '답에 원문 글자·전화번호를 싣지 않는다')
   same([JSON.stringify(artifacts), calls.rpc.length, calls.uploads.length], [before, 0, 0], '보관·보류함·등록·사진 저장 없음')
   const unreg = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }) })

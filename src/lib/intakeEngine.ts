@@ -4,6 +4,9 @@
 // 바뀌는 것은 연결 방식뿐이다 — 파이썬이 노드를 띄우고 다시 위치 확인 서버를 부르던 두 단계를 한 곳에서 부르고, 서로 기다릴 필요가 없는 AI 읽기는 동시에 돌린다.
 // 이 파일은 DB에 쓰지 않는다(저장 없는 시험 실행·받는 곳이 같은 판정을 쓴다). 결과는 등록할 지점별 공고 또는 보류·제외 사유다.
 import { coversAddress, samePlace } from './addressReader.ts'
+import { plainLetters } from './sourceVerbatim.ts'
+/** 판정 전에 꾸밈 글자를 보통 글자로 바꾸는 칸(원문 글·제목·설명·회사·지역 칸). */
+const PLAIN_FIELDS = ['source_text', 'title', 'description', 'company', 'location'] as const
 
 export type IntakeJob = Record<string, unknown>
 export type Verdict = Record<string, unknown>
@@ -357,7 +360,11 @@ export class IntakeEngine {
   /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다.
    *  한 원문에 서로 다른 고용주가 여럿이면(②, 대표 2026-12-17) 업체마다 그 업체의 글 부분 + 공통 부분으로 따로 판정한다 —
    *  회사 이름·근무지·직무·급여·연락처가 섞이지 않게. 업체 구분은 회사 이름 읽기와 같은 AI 호출이 답한다(추가 호출 없음, scripts/ocr/read-company-ai.mjs). */
-  async decide(original: IntakeJob): Promise<IntakeResult> {
+  async decide(input: IntakeJob): Promise<IntakeResult> {
+    // 꾸밈 글자(수학 굵은 글꼴·전각)는 판정 전에 보통 글자로 — AI 답의 원문 대조가 떨어지지 않게(대표 2026-12-17 ⑤). 원문 보관은 이 전에 끝나 원래 글자로 남고,
+    //  받은 글(input)은 바꾸지 않는다(바꿀 글자가 있을 때만 사본).
+    const plain = Object.fromEntries(PLAIN_FIELDS.flatMap((k) => (typeof input[k] === 'string' && plainLetters(input[k] as string) !== input[k] ? [[k, plainLetters(input[k] as string)]] : [])))
+    const original = Object.keys(plain).length ? { ...input, ...plain } : input
     const parts = original._segment == null ? await this.employerParts(original) : []
     if (parts.length > 1) return this.decideParts(original, parts)
     return this.decideOne(original)

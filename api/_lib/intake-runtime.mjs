@@ -370,6 +370,8 @@ function saveHooks(db, { baseUrl, download, finish }) {
   return {
     // 보류할 때도 페이스북 사진을 우리 저장소로 옮긴다 — 페이스북 사진 주소는 곧 만료돼, 나중에 다시 확인할 때 사진(회사 이름·포스터 대조)이 없어지지 않게
     beforeHold: async (job) => { await copyImages(job) },
+    // 원본 보관 전에도 같은 복사(대표 2026-12-17 ⑤) — 제외·수집 안 함 글의 사진 근거도 남는다. 같은 요청 안에서는 한 번만 받는다(copyOnce).
+    beforeArchive: async (job) => { await copyImages(job) },
     beforeSave: async (branch) => {
       // 판정 때 읽어 둔 포스터 글자는 다시 읽지 않는다(사진을 우리 저장소로 옮겨도 원래 값으로 찾는다)
       const reads = branch._poster_reads && typeof branch._poster_reads === 'object' ? branch._poster_reads : {}
@@ -529,5 +531,6 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   // 처음 확정 좌표 수·저장 전달 좌표 수(번호별 대조)를 답에 그대로 — 공고 줄에 안 잡힌 번호(유실)도 여기 들어 있다
   const workplaces = { confirmed: audit.filter((a) => a.kind).length, delivered: audit.filter((a) => a.status === 'match' || a.status === 'address_mismatch' || a.status === 'other_branch').length,
     statuses: audit.reduce((m, a) => ({ ...m, [a.status]: (m[a.status] ?? 0) + 1 }), {}) }
-  return done('register', { before, after, workplaces, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls, ...(decided.parts ? { parts: decided.parts } : {}) })
+  // 등록 판정도 읽은 회사·주소를 같이 보인다(대표 2026-12-17 ⑤ — 원문 주소가 있는데 지역만 위치가 된 글·지점이 빠진 글의 원인 확인)
+  return done('register', { before, after, workplaces, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
 }
