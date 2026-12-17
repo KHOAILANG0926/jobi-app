@@ -18,6 +18,17 @@ assert.deepEqual(await readCompanyByAi({ text }, ans(null)), { name: '', reason:
 await assert.rejects(readCompanyByAi({ text }, async () => { throw new Error('bad_json') }), /bad_json/)
 // 이름이 글자가 아닌 답(숫자·목록)은 오류
 await assert.rejects(readCompanyByAi({ text }, ans(1)), /bad_answer/)
+// 고용주가 여럿인 글(대표 2026-12-17 ②, GOLDSUN·ALMUSTECH 모양 — 지어낸 이름): 업체마다 이름·시작 구절이 원문 글자 그대로면 목록을 돌려준다
+{
+  const two = 'CTY AAA PACK - KCN QV1\nNgày 350\nCTY BBB TECH - KCN QV1\nNgày 330\nLH/Zalo: 0900000000'
+  const got = await readCompanyByAi({ text: two }, async () => ({ company: 'CTY AAA PACK', employers: [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK - KCN QV1' }, { name: 'CTY BBB TECH', start: 'CTY BBB TECH - KCN QV1' }], shared_from: 'LH/Zalo:' }))
+  assert.deepEqual([got.name, got.employers.map((e) => e.name), got.shared_from], ['CTY AAA PACK', ['CTY AAA PACK', 'CTY BBB TECH'], 'LH/Zalo:'])
+  // 시작 구절 하나라도 원문에 없으면 나누지 않는다(이름 하나만)
+  const bad = await readCompanyByAi({ text: two }, async () => ({ company: 'CTY AAA PACK', employers: [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK - KCN QV1' }, { name: 'CTY CCC', start: 'CTY CCC' }] }))
+  assert.equal(bad.employers, undefined)
+  // 업체 하나(목록 없음)는 예전 답 모양 그대로
+  assert.deepEqual(await readCompanyByAi({ text: two }, async () => ({ company: 'CTY AAA PACK', employers: null })), { name: 'CTY AAA PACK', reason: 'ok' })
+}
 // 지시문에 원문이 들어간다
 assert.ok(PROMPT('CTY ABC tuyển dụng').includes('CTY ABC tuyển dụng'))
 // 실제 실행: 열쇠가 없으면 종료 코드 1, 원문을 출력하지 않는다

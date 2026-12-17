@@ -111,4 +111,14 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
   await assert.rejects(readPhotoClassByAi({ title, text }, async () => null), /bad_answer/)
 }
 
+// 채용 글이 아님(대표 2026-12-17 ③): 첫 읽기가 hiring=false면 분류하지 않고 not_hiring — 두 번째 읽기 없음(추가 호출 없음)
+{
+  const s = seq({ hiring: false, group: null, evidence: null, title: null })
+  const got = await readOccupationByAi({ title: 'Khóa học tiếng Trung', text: 'Khóa học tiếng Trung cấp tốc, đăng ký ngay' }, s.ask)
+  assert.deepEqual([got.not_hiring, got.code, got.reason, s.log.length], [true, '', 'ai_not_hiring', 1])
+  const job = seq({ hiring: true, group: null, evidence: null, title: null })
+  assert.equal((await readOccupationByAi({ title, text }, job.ask)).not_hiring, undefined, '채용 글은 예전대로')
+  assert.ok(GROUP_PROMPT('', '').includes('"hiring"'))
+}
+
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')

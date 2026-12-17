@@ -1,3 +1,10 @@
+## 2026-12-17 — 크롤링 판정 구조 개선 3건 (Claude)
+- 요청: 대표 「JOBI 크롤링 판정 구조 개선 최종 지시서」 ① 주소·좌표 연결을 근무지 번호로 ② 다중 업체 분리 ③ 넓은 지역 오핀·비채용 광고 차단 + 47건 무저장 검증.
+- 변경: `intakeEngine.ts`(`workplacesOf` 근무지 번호·확정 좌표 묶기, `employerSegments`·`decideParts` 업체별 판정, `not_job_posting`) · `intake-store.ts` `buildPayload`(주소 글자 대조 제거 → `intakePoint`) · `read-company-ai.mjs`(같은 호출에 업체 목록·시작 구절) · `read-occupation-ai.mjs`(같은 호출에 채용 글 여부) · `intake-runtime.mjs`(`readOnlyDb` 쓰기 차단·`workplaceCheck` 근무지별 대조, 무저장 재판정이 buildPayload까지) · `intake_manual.py`(근무지 대조·막은 쓰기 표시).
+- 검증: tsc·npm test 189/189 로컬 통과. 47건 재판정은 병합 뒤.
+- 보완(대표 #1624 승인 보류 지적): 근무지 번호를 위치 확인 단계(precheckJob·resolver)에서 붙여 결과에 달고 옴 — 엔진의 주소 글자 짝짓기·branchStores 삭제 · 업체별 공고 원본 식별자 #e2…·branch_location · 무저장 재판정은 월 한도 예약을 운영과 같이 거침 · 처음 확정 대 저장 전달 번호별 대조(workplaceAudit, 유실 포함).
+- 남은 문제: 넓은 지역 오핀 — 핀은 이미 exact/gate만(area는 못 찾음), 공단 정문(gate)은 11-06 규정상 인정이라 그대로(재판정에서 종류 표시).
+
 ## 2026-12-17 — 보관 원문 다시 판정(저장 없음) (Claude)
 - 요청: 대표 "기존 Facebook 원문으로 수정 전후 비교" → 대표 "1"(기존 워크플로에 저장 없는 재판정) → 보완 5건(미등록 원문·같은 원문 1번·AI/지도 실제 호출 수·Facebook 원문 전체·등록 가능 판정과 실제 공개 구분).
 - 변경: `api/intake.js`(시험 실행에 `replay_list`·`replay_name`) · `api/_lib/intake-runtime.mjs` `replaySources`(원문 보관함 crawl-source의 원래 글 줄 목록 — 수집원·공고 번호로, 이름·지문·공고 번호만)·`replayOne`(줄 하나를 지금 `decide`로, 저장된 공고(실제 공개)와 나란히)·`countingCalls`(받는 곳별 실제 요청 수) · `crawler/intake_send.py`·`crawler/intake_manual.py`(입력 `replay_source`·`replay_job_ids`, 같은 지문은 1번, 합계) · `intake-manual.yml` 입력.

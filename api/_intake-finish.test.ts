@@ -221,7 +221,8 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
 {
   const engine = new IntakeEngine({ readCompany: async () => ({ name: 'ABC' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
     readOccupation: async () => ({ code: '9321', evidence: 'đóng gói' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null,
-    readAddress: async () => ({}), precheck: async () => ({ findable: true, location: 'Lô A1, KCN Quế Võ, Bắc Ninh', stores: ['Lô A1, KCN Quế Võ, Bắc Ninh', 'Lô B2, KCN Yên Phong, Bắc Ninh'] }) } as IntakeDeps)
+    readAddress: async () => ({}), precheck: async () => ({ findable: true, location: 'Lô A1, KCN Quế Võ, Bắc Ninh', stores: ['Lô A1, KCN Quế Võ, Bắc Ninh', 'Lô B2, KCN Yên Phong, Bắc Ninh'],
+      workplaces: [{ id: 'w1', address: 'Lô A1, KCN Quế Võ, Bắc Ninh', point: null }, { id: 'w2', address: 'Lô B2, KCN Yên Phong, Bắc Ninh', point: null }] }) } as IntakeDeps)
   const fake = () => {
     const store = new Map<string, ArtifactRow>(); let next = 60
     const d: IntakeDb & { store: typeof store; sent: Job[] } = { store, sent: [],

@@ -7,9 +7,9 @@ import { coversAddress, samePlace } from './addressReader.ts'
 
 export type IntakeJob = Record<string, unknown>
 export type Verdict = Record<string, unknown>
-export type NameRead = { name?: string } | null
+export type NameRead = { name?: string; employers?: unknown; shared_from?: unknown } | null
 export type AddressesRead = { addresses?: unknown[]; pins?: unknown[] } | null
-export type OccupationRead = { code?: string; evidence?: string; title?: string; photo_class?: unknown } | null
+export type OccupationRead = { code?: string; evidence?: string; title?: string; photo_class?: unknown; not_hiring?: boolean } | null
 export type PhotoClassRead = { photo_class?: unknown } | null
 export type WorkDaysRead = { work_days?: string } | null
 
@@ -40,8 +40,19 @@ export const IMAGE_LIMIT = 5
 
 /** 판정 결과. register = 등록할 공고(지점이 여럿이면 지점마다 하나), held = 지금 확인 못 함(보류함 held), rejected = 위치 못 찾음(보류함 rejected),
  *  refused = 보관하지 않는 수집 금지(회사 이름 없음·수수료 소개소 등 — 원본 이력에만). */
+/** 근무지 하나(대표 2026-12-17 판정 구조 개선 ①): 위치 확인이 확정한 좌표·근거를 근무지 번호(id)에 묶는다 — 저장 직전 묶음(intake-store buildPayload)은
+ *  주소 글자를 다시 맞춰 보지 않고 이 번호로 좌표를 넘긴다. 주소 표현이 바뀌어도(근무지 줄 정리·더 자세한 주소) 같은 근무지의 확정 좌표가 따라간다. */
+export type Workplace = { id: string; address: string; point: Record<string, unknown> | null }
+/** 한도·장애로 지금 확인 못 한 지점(2026-12-14) — 보류 줄로 남길 그 지점의 공고(job)를 엔진이 그 업체·근무지 번호로 만들어 준다(대표 2026-12-17:
+ *  다른 업체·다른 지점 공고를 복사해 만들지 않게). */
+export type DeferredBranch = { address: string; reason: string; job: IntakeJob }
+/** 한 원문에 고용주가 여럿일 때(②) 업체별 판정 결과 — 보고용(회사 이름·판정 종류·사유). */
+export type PartResult = { company: string; kind: string; reason?: string; jobs?: number }
+
 export type IntakeResult =
-  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; deferred: { address: string; reason: string }[] }
+  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; deferred: DeferredBranch[]; parts?: PartResult[]
+      /** 위치 확인이 처음 확정한 근무지(번호·좌표) 사본 — 저장 직전 묶음과 번호별로 대조하는 기준(무저장 검증) */
+      workplaces?: Workplace[] }
   | { kind: 'held'; reason: string; job: IntakeJob; verdict?: Verdict }
   | { kind: 'rejected'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
@@ -211,6 +222,7 @@ export class IntakeEngine {
     const fromText = companyFromText(job)
     const got = await this.read(job, `occupation\n${title}\n${text}`, () => this.deps.readOccupation(title, text))
     if (got == null) throw new Stop('occupation_ai_unavailable')
+    if ((got as { not_hiring?: unknown }).not_hiring === true) job._not_hiring = true
     const code = str(got.code).trim(), evidence = str(got.evidence).trim()
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
@@ -291,7 +303,7 @@ export class IntakeEngine {
       stores: verdict.stores, reason: verdict.reason, trace: verdict.trace,
     }
     if (verdict.findable !== true) throw new Stop(str(verdict.reason) || 'not_found', verdict)
-    job._intake_points = verdict.points
+    job._workplaces = workplacesOf(verdict, job._segment)
     const checked = str(verdict.location).trim()
     applyReadAddresses(job, verdict.addresses)
     if (checked && !workAddresses(job).length) job.location = checked
@@ -342,13 +354,49 @@ export class IntakeEngine {
     return this.deps.readAddress(precheckInput(job)).then((r) => r ?? {})
   }
 
-  /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다. */
+  /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다.
+   *  한 원문에 서로 다른 고용주가 여럿이면(②, 대표 2026-12-17) 업체마다 그 업체의 글 부분 + 공통 부분으로 따로 판정한다 —
+   *  회사 이름·근무지·직무·급여·연락처가 섞이지 않게. 업체 구분은 회사 이름 읽기와 같은 AI 호출이 답한다(추가 호출 없음, scripts/ocr/read-company-ai.mjs). */
   async decide(original: IntakeJob): Promise<IntakeResult> {
+    const parts = original._segment == null ? await this.employerParts(original) : []
+    if (parts.length > 1) return this.decideParts(original, parts)
+    return this.decideOne(original)
+  }
+
+  /** 원문을 고용주별 글 부분으로 나눈다. 고용주가 하나이거나 나눌 근거(원문 글자 그대로의 시작 구절)가 없으면 빈 목록. AI를 못 부르면 빈 목록(뒤 회사 이름 읽기가 같은 호출로 보류를 정한다). */
+  private async employerParts(job: IntakeJob): Promise<string[]> {
+    const body = str(job.source_text)
+    if (!companyFromText(job) || !body.trim()) return []
+    const got = await this.read(job, `company\n${body}`, () => this.deps.readCompany(body))
+    return got ? employerSegments(body, (got as { employers?: unknown }).employers, (got as { shared_from?: unknown }).shared_from) : []
+  }
+
+  private async decideParts(original: IntakeJob, parts: string[]): Promise<IntakeResult> {
+    const results: IntakeResult[] = []
+    for (const [i, text] of parts.entries()) {
+      results.push(await this.decideOne({ ...structuredClone(original), source_text: text, description: `[source:facebook] ${text}`, _segment: i + 1 }))
+    }
+    const report: PartResult[] = results.map((r) => ({ company: str(r.kind === 'register' ? r.jobs[0]?.company : r.job.company), kind: r.kind,
+      ...(r.kind === 'register' ? { jobs: r.jobs.length } : { reason: r.reason }) }))
+    // 한 업체라도 '지금 확인 못 함'이면 글 전체를 보류한다 — 다음에 같은 글을 다시 판정해 업체별로 나눈다(일부만 등록하고 나머지를 잃지 않게).
+    // 보류·제외는 원래 글 전체로 남긴다 — 다시 확인 때 글 전체를 다시 판정해 업체별로 나눈다(업체 부분만 남겨 다른 업체를 잃지 않게)
+    const whole = (r: Exclude<IntakeResult, { kind: 'register' }>) => ({ ...r, job: structuredClone(original) })
+    const held = results.find((r) => r.kind === 'held')
+    if (held) return whole(held as Exclude<IntakeResult, { kind: 'register' }>)
+    const regs = results.filter((r): r is Extract<IntakeResult, { kind: 'register' }> => r.kind === 'register')
+    if (!regs.length) return whole(results[0] as Exclude<IntakeResult, { kind: 'register' }>)
+    // 업체 공고는 지점 공고처럼 자기 지점 글자(branch_location)를 갖는다 — 원본 보관함의 원래 글 줄과 섞이지 않게. 업체 순번(_segment)은 저장 때 원본 식별자에 쓴다(intake-store segmentIdentity).
+    const jobs = regs.flatMap((r) => r.jobs.map((j) => ({ ...j, branch_location: str(j.branch_location).trim() || str(j.location).trim() })))
+    return { kind: 'register', jobs, verdict: regs[0]!.verdict, unfound: regs.flatMap((r) => r.unfound),
+      deferred: regs.flatMap((r) => r.deferred), parts: report, workplaces: regs.flatMap((r) => r.workplaces ?? []) }
+  }
+
+  private async decideOne(original: IntakeJob): Promise<IntakeResult> {
     const job: IntakeJob = structuredClone(original)
     const fromText = companyFromText(job)  // 회사 이름 읽기가 끝나면 표지가 바뀌므로 먼저 본다
     const occRead = Promise.allSettled([this.occupation(job)]).then(([r]) => r)
     const sideReads = Promise.all([occRead, Promise.allSettled([this.workDays(job)]).then(([r]) => r)])
-    // 직업분류는 회사·주소 판독과 동시에 읽고, 지도 검색 전에 수집 대상 밖(사무·전문직)이면 멈춘다 — 수집하지 않을 공고에 지도 호출을 쓰지 않는다.
+    // 직업분류는 회사·주소 판독과 동시에 읽고, 지도 검색 전에 수집 대상 밖(사무·전문직·채용 글 아님)이면 멈춘다 — 수집하지 않을 공고에 지도 호출을 쓰지 않는다.
     // 분류를 못 읽었으면(장애) 여기서 막지 않고 기존 흐름(위치 확인 뒤 보류)으로 간다.
     const beforeMap = async () => { const r = await occRead; return r.status === 'fulfilled' ? outOfScope(job) : null }
     let verdict: Verdict
@@ -367,16 +415,52 @@ export class IntakeEngine {
     this.titleNotAddress(job, fromText)
     const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
     // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 찾은 지점은 등록하고 이 지점만 받는 곳이 지점별로 보류한다.
-    const deferred = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
-      .map((d) => ({ address: str((d as Record<string, unknown>)?.address).trim(), reason: str((d as Record<string, unknown>)?.reason).trim() }))
+    // 보류 지점의 공고는 이 판정(이 업체의 글 부분)의 공고에서 만든다 — 업체·근무지 번호가 그 지점 자기 것(위치 확인이 붙인 번호, 업체 순번 포함)
+    const prefix = job._segment != null && str(job._segment) ? `e${str(job._segment)}-` : ''
+    const deferred: DeferredBranch[] = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
+      .map((d) => ({ address: str((d as Record<string, unknown>)?.address).trim(), reason: str((d as Record<string, unknown>)?.reason).trim(),
+        id: str((d as Record<string, unknown>)?.workplaceId).trim() }))
       .filter((d) => d.address && DEFERRED_REASONS.has(d.reason))
+      .map((d) => { const { _workplaces: _w, ...own } = structuredClone(job)
+        return { address: d.address, reason: d.reason, job: { ...own, location: d.address, work_locations: [{ raw_address: d.address }],
+          branch_location: d.address, _workplace: { id: d.id ? prefix + d.id : null, point: null } } } })
+    // 근무지(①): 위치 확인 한 번의 결과로 근무지마다 번호를 붙여 좌표를 묶었다(location → workplacesOf). 공고마다 자기 근무지 하나를 들고 간다.
+    const workplaces = (Array.isArray(job._workplaces) ? job._workplaces : []) as Workplace[]
+    const initial = structuredClone(workplaces)
+    delete job._workplaces
     // 새 공고는 사이트 칸이 여러 줄이어도 찾은 지점마다 독립 공고(감사 F5 — 예전에는 칸 줄 수로 묶었다. 기존 다중 근무지 공고 보호는 위치 확인의 keep_site_rows가 맡는다)
-    const stores = branchStores(verdict, str(verdict.location).trim())
-    const jobs = stores.length
-      ? stores.map((address) => ({ ...job, location: address, work_locations: [{ raw_address: address }], branch_location: address }))
-      : [job]
-    return { kind: 'register', jobs, verdict, unfound, deferred }
+    const jobs = workplaces.length > 1
+      ? workplaces.map((w) => ({ ...job, location: w.address, work_locations: [{ raw_address: w.address }], branch_location: w.address, _workplace: { id: w.id, point: w.point } }))
+      : [{ ...job, _workplace: workplaces[0] ? { id: workplaces[0].id, point: workplaces[0].point } : null }]
+    return { kind: 'register', jobs, verdict, unfound, deferred, workplaces: initial }
   }
+}
+
+/** 위치 확인 결과의 근무지(대표 2026-12-17 ①): 위치 확인 단계가 대상마다 붙인 번호와, 그 번호로 묶어 돌려준 확정 좌표(verdict.workplaces)를 그대로 쓴다 —
+ *  주소 글자로 좌표를 맞춰 보지 않는다. 한 글을 업체별로 나눴으면(②) 번호 앞에 업체 순번을 붙여 업체끼리 번호가 겹치지 않게 한다. */
+export function workplacesOf(verdict: Verdict, segment?: unknown): Workplace[] {
+  const prefix = segment != null && str(segment) ? `e${str(segment)}-` : ''
+  return (Array.isArray(verdict.workplaces) ? verdict.workplaces : [])
+    .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object' && str((w as Record<string, unknown>).id).trim() !== '')
+    .map((w) => ({ id: prefix + str(w.id), address: str(w.address).trim(),
+      point: w.point && typeof w.point === 'object' ? w.point as Record<string, unknown> : null }))
+}
+
+/** 고용주별 글 부분(②): AI가 답한 업체마다의 시작 구절(원문 글자 그대로)로 원문을 자른다. 첫 업체 앞의 글(머리)과 공통 뒷부분(shared_from부터 — 연락처 등 모든 업체에 해당)은
+ *  모든 부분에 붙인다. 시작 구절이 원문에 없거나 순서가 어긋나거나 업체가 하나뿐이면 나누지 않는다(빈 목록 — 글 하나로 판정). */
+export function employerSegments(body: string, employers: unknown, sharedFrom: unknown): string[] {
+  const list = Array.isArray(employers) ? employers : []
+  if (list.length < 2) return []
+  const text = body.normalize('NFC'), fold = text.toLowerCase()
+  const at = (phrase: unknown) => { const p = str(phrase).normalize('NFC').trim(); return p.length >= 3 ? fold.indexOf(p.toLowerCase()) : -1 }
+  const starts = list.map((e) => at((e as Record<string, unknown>)?.start))
+  if (starts.some((x) => x < 0) || starts.some((x, i) => i > 0 && x <= starts[i - 1]!)) return []
+  const shared = at(sharedFrom)
+  const tailAt = shared > starts[starts.length - 1]! ? shared : text.length
+  const head = text.slice(0, starts[0]).trim(), tail = text.slice(tailAt).trim()
+  const names = new Set(list.map((e) => str((e as Record<string, unknown>)?.name).trim().toLowerCase()))
+  if (names.size < 2) return []
+  return starts.map((s, i) => [head, text.slice(s, i + 1 < starts.length ? starts[i + 1] : tailAt).trim(), tail].filter(Boolean).join('\n'))
 }
 
 /** 수집 대상 직무(대표 2026-12-14 A안): AI가 고른 공식 직업분류의 대분류(코드 첫 숫자)로 정한다 — 낱말 규칙이 AI 판정을 대신하지 않는다.
@@ -388,6 +472,8 @@ export function occupationGroup(code: unknown): string {
   return /\d/.test(head) ? head : ''
 }
 function outOfScope(job: IntakeJob): string | null {
+  // 채용 글이 아님(③, 대표 2026-12-17 — 학원·상품·서비스 광고 등): 직업분류와 같은 AI 읽기가 답한다(추가 호출 없음). 수집 대상 밖과 같은 길로 지도 호출 전에 멈춘다.
+  if (job._not_hiring === true) return 'not_job_posting'
   const group = occupationGroup(job.occupation_code)
   if (OUT_OF_SCOPE_GROUPS.has(group)) return `office_professional: ${group}`
   if (group === '1') job._occupation_scope = 'manager_kept'
@@ -399,12 +485,6 @@ function stopped(e: unknown, job: IntakeJob): IntakeResult {
   if (DEFERRED_REASONS.has(e.reason)) return { kind: 'held', reason: e.reason, job, verdict: e.verdict }
   if (LOCATION_UNFOUND_REASONS.has(e.reason)) return { kind: 'rejected', reason: e.reason, job, verdict: e.verdict }
   return { kind: 'refused', reason: e.reason, job, verdict: e.verdict }
-}
-
-/** 여러 매장이면 위치를 찾은 지점 주소(상한 없음, 2026-12-14). 한 곳이거나 첫 지점이 확인한 위치와 다르면(응답 이상) 나누지 않는다 — 입구 branch_stores. */
-export function branchStores(verdict: Verdict, checked: string): string[] {
-  const stores = (Array.isArray(verdict.stores) ? verdict.stores : []).map(str).map((x) => x.trim()).filter(Boolean)
-  return stores.length > 1 && stores[0] === checked ? stores : []
 }
 
 /** 위치 확인 서버가 읽은 근무지 칸 주소로 줄을 맞춘다 — 입구 with_read_addresses. */

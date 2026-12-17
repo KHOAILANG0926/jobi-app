@@ -2,9 +2,19 @@
 // 같은 입력을 넣어 얻은 출력(대조값)이다 — 옛 길과 새 길이 같은 줄 이름·같은 판정을 내야 전환 동안 같은 공고를 두 번 보류·등록하지 않는다.
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
+import { intakePoint, segmentIdentity, receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
   sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, NO_CONTACT_REASON, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
+
+/** 가짜 위치 확인 답에 실제 위치 확인(precheckLocation)처럼 근무지 번호 목록(workplaces)을 붙인다(2026-12-17 ①) — 찾은 지점마다 w1·w2…, 좌표는 가짜 답이 지점마다 준 것. 이미 있으면 그대로. */
+const withWorkplaces = (v: any) => {
+  if (!v || v.findable !== true || Array.isArray(v.workplaces)) return v
+  const stores = (Array.isArray(v.stores) && v.stores.length ? v.stores : [v.location]).map(String)
+  const points = Array.isArray(v.points) ? v.points : []
+  return { ...v, workplaces: stores.map((address: string, i: number) => ({ id: `w${i + 1}`, address,
+    point: points.find((p: any) => p.address === address) ?? (stores.length === 1 && points.length === 1 ? points[0] : null) })) }
+}
+const wpPre = (f: any) => (f ? (input: any) => Promise.resolve(f(input)).then(withWorkplaces) : f)
 
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
@@ -155,7 +165,7 @@ function fakeDb(rows: ExistingRow[] = []) {
   const engine = (over: Partial<IntakeDeps> = {}) => new IntakeEngine({
     readCompany: async () => ({ name: 'ABC' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
     readOccupation: async () => ({ code: '9329', evidence: 'đóng gói' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null,
-    readAddress: async () => ({}), precheck: async () => ({ findable: true, location: 'Số 1 Lê Lợi, Bắc Ninh' }), ...over })
+    readAddress: async () => ({}), ...over, precheck: wpPre(over.precheck ?? (async () => ({ findable: true, location: 'Số 1 Lê Lợi, Bắc Ninh' }))) })
   const post = (over: Job = {}): Job => ({ source: 'muaban', source_url: 'https://muaban.net/x-id9.html', title: 'Tuyển công nhân', company: 'ABC',
     source_text: 'Tuyển công nhân đóng gói', location: 'Bắc Ninh', employer_phone: '0912345678', ...over })
   const history = async (db: ReturnType<typeof fakeDb>, job: Job) => ((db.store.get(`${SOURCE_KIND}/${await holdName(job)}`)?.meta.history ?? []) as Job[]).map((h) => h.outcome ?? h.stage)
@@ -649,4 +659,59 @@ function fakeDb(rows: ExistingRow[] = []) {
   }
 }
 
+
+// 2026-12-17 ① 저장 직전 묶음: 좌표는 근무지 번호로 묶인 것을 저장할 근무지 줄 글자에 맞춰 보낸다(주소 글자 대조 없음)
+{
+  const point = { address: 'Lô C2, KCN Quế Võ, Bắc Ninh', lat: 21.1, lng: 106.1, kind: 'exact' }
+  const job = { title: 'T', company: 'C', source: 'facebook', location: 'KCN Quế Võ', work_locations: [{ raw_address: 'KCN Quế Võ' }], _workplace: { id: 'w1', point } }
+  eq(buildPayload(job)._intake_points, [{ ...point, address: 'KCN Quế Võ' }], '① 표현이 달라도 좌표 전달(근무지 줄 글자로)')
+  eq(intakePoint({ ...job, work_locations: [] }), { ...point, address: 'KCN Quế Võ' }, '① 근무지 줄 없으면 공고 위치 글자로')
+  eq(buildPayload({ ...job, _workplace: { id: 'w1', point: null } })._intake_points, undefined, '① 좌표 없는 근무지는 보내지 않음')
+  eq(buildPayload({ ...job, work_locations: [{ raw_address: 'A' }, { raw_address: 'B' }] })._intake_points, undefined, '① 줄이 여럿이면 한 좌표를 나눠 주지 않음')
+  eq(buildPayload(job, { jobId: 7 })._intake_points, undefined, '① 다시 수집에는 좌표 없음')
+}
+
+// 2026-12-17 ③ 업체 공고 원본 식별자: 둘째 업체부터 원문 글 주소에 업체 순번 — 같은 공단 글자의 다른 업체가 같은 공고 판정에 걸리지 않게
+{
+  const url = 'https://www.facebook.com/groups/1/posts/2'
+  eq([segmentIdentity({ source_url: url, _segment: 1 }).source_url, segmentIdentity({ source_url: url, _segment: 2 }).source_url, segmentIdentity({ source_url: url }).source_url], [url, `${url}#e2`, url], '③ 업체 순번 원본 식별자')
+  eq(segmentIdentity({ source_url: `${url}#e2`, _segment: 2 }).source_url, `${url}#e2`, '③ 두 번 붙이지 않음')
+}
+
+// 2026-12-17 다중 업체 공고에서 두 번째 업체의 일부 지점만 보류 → 보류 줄은 그 업체·지점 자기 정보(첫 업체와 섞이지 않음) → 다시 판정 때 그 지점만 그 업체로 등록
+{
+  const body = 'CTY AAA PACK - KCN QV1\nNgày 350\nCTY BBB TECH - Lô 7 KCN Yên Phong; Lô 9 KCN VSIP\nNgày 330\nLH/Zalo: 0912345678'
+  const url = 'https://www.facebook.com/groups/1/posts/77'
+  let quota = true
+  const eng = () => new IntakeEngine({
+    readCompany: async (text: string) => (text === body
+      ? { name: 'CTY AAA PACK', employers: [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK' }, { name: 'CTY BBB TECH', start: 'CTY BBB TECH' }], shared_from: 'LH/Zalo' }
+      : { name: text.startsWith('CTY BBB') ? 'CTY BBB TECH' : 'CTY AAA PACK' }),
+    readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
+    readOccupation: async () => ({ code: '9329', evidence: 'Ngày' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null, readAddress: async () => ({}),
+    precheck: async (input: Record<string, unknown>) => {
+      const branch = ((input.ai_addresses as string[] | undefined) ?? [])[0]
+      if (branch === 'Lô 9 KCN VSIP') return quota ? { findable: false, reason: 'google_quota' }
+        : { findable: true, location: branch, workplaces: [{ id: 'w1', address: branch, point: { address: branch, lat: 9, lng: 9, kind: 'exact' } }] }
+      return String(input.source_text).startsWith('CTY BBB')
+        ? { findable: true, location: 'Lô 7 KCN Yên Phong', workplaces: [{ id: 'w1', address: 'Lô 7 KCN Yên Phong', point: { address: 'Lô 7 KCN Yên Phong', lat: 7, lng: 7, kind: 'exact' } }],
+            deferred_stores: [{ address: 'Lô 9 KCN VSIP', reason: 'google_quota', workplaceId: 'w2' }] }
+        : { findable: true, location: 'KCN QV1', workplaces: [{ id: 'w1', address: 'KCN QV1', point: { address: 'KCN QV1', lat: 1, lng: 1, kind: 'exact' } }] }
+    } } as unknown as IntakeDeps)
+  const db = fakeDb(); const sent: Job[] = []
+  db.ingest = async (p) => { sent.push(p); return 900 + sent.length }
+  const post: Job = { source: 'facebook', source_url: url, title: 'Tuyển', company: 'Nhà tuyển dụng Facebook', source_text: body,
+    description: `[source:facebook] ${body}`, location: 'Bắc Ninh', employer_phone: '0912345678' }
+  const r = await receiveJob(db, eng(), post)
+  eq([r.status, (r as { held_branches?: number }).held_branches, sent.map((p) => [p.company, p.source_url, p.branch_location])],
+    ['registered', 1, [['CTY AAA PACK', url, 'KCN QV1'], ['CTY BBB TECH', `${url}#e2`, 'Lô 7 KCN Yên Phong']]], '업체별 등록 + 두 번째 업체 한 지점 보류')
+  const hold = [...db.store].filter(([k]) => k.startsWith(`${HOLD_KIND}/`)).map(([, v]) => v)
+  eq(hold.map((h) => [h.payload.company, h.payload.source_url, h.payload.branch_location, String(h.payload.source_text).includes('CTY AAA')]),
+    [['CTY BBB TECH', `${url}#e2`, 'Lô 9 KCN VSIP', false]], '보류 줄 = 두 번째 업체 자기 정보(첫 업체 글·이름 없음)')
+  // 다시 판정: 한도가 풀리면 그 지점 하나만 그 업체로 등록
+  quota = false
+  for (const h of hold) h.meta.next_at = new Date(Date.now() - 60000).toISOString()
+  const got = await retryHeld(db, eng(), { accepts: () => true })
+  eq([got?.status, sent.slice(2).map((p) => [p.company, p.source_url, p.branch_location])], ['registered', [['CTY BBB TECH', `${url}#e2`, 'Lô 9 KCN VSIP']]], '다시 판정 = 그 업체 그 지점만')
+}
 console.log('intakeStore: 파이썬 입구 대조(줄 이름·묶음·사전 검사·제외 기록·같은 공고 판정)·보류함·원본 보관·받은 공고 처리·기존 공고 보완 시험 통과')

@@ -72,17 +72,34 @@ const publicFields = (job: IntakeJob, keep: (k: string) => boolean = () => false
 /** 입구 묶음에 실리는 밑줄 칸 — 원본 기록(job_ingest_raw.submitted) 전용이고 공고 칸이 아니다(입구는 local_jobs 칸만 받음): 확인한 좌표·AI에 물은 입력 지문. */
 export const RAW_ONLY_FIELDS = ['_intake_points', '_ai_reads'] as const
 
+/** 이 공고의 근무지 확정 좌표(근무지 번호로 묶인 것)를 저장할 근무지 줄 글자에 맞춰 돌려준다. 좌표가 없거나 근무지 줄이 여럿이면 null. */
+export function intakePoint(job: IntakeJob): Record<string, unknown> | null {
+  const wp = job._workplace as { id?: unknown; point?: unknown } | null | undefined
+  const point = wp && typeof wp.point === 'object' && wp.point ? wp.point as Record<string, unknown> : null
+  if (!point) return null
+  const rows = (Array.isArray(job.work_locations) ? job.work_locations : []).filter((w) => w && typeof w === 'object' && String(w.raw_address ?? '').trim())
+  if (rows.length > 1) return null
+  const address = rows.length ? String(rows[0]!.raw_address).trim() : String(job.location ?? '').trim()
+  return address ? { ...point, address } : null
+}
+
+/** 한 글 여러 고용주(대표 2026-12-17 ③)의 업체 공고 원본 식별자: 둘째 업체부터 원문 글 주소 뒤에 업체 순번(#e2…)을 붙인다 — 같은 공단 글자의 서로 다른 업체가
+ *  저장 때 같은 공고 판정(원문 글 주소 + 지점 주소, DB find_existing)에 걸려 한 업체가 빠지지 않게. 첫 업체는 원래 주소 그대로(예전에 저장된 공고와 이어짐).
+ *  원문 글 주소는 DB 안에서만 쓴다(화면 노출 금지 규정 그대로). */
+export function segmentIdentity(job: IntakeJob): IntakeJob {
+  const n = Number(job._segment ?? 1), url = String(job.source_url ?? '').trim()
+  return n > 1 && url && !url.includes('#e') ? { ...job, source_url: `${url}#e${n}` } : job
+}
+
 /** 입구에 보낼 원문 묶음. 밑줄(_)로 시작하는 내부 칸은 보내지 않는다. jobId를 주면 '다시 수집', updateFields를 주면 그 칸만 고친다. */
 export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields?: string[] } = {}): Record<string, unknown> {
   const payload: Record<string, unknown> = publicFields(job)
   payload.channel = channelFor(payload.source)
-  // DB 원본 submitted 전용. 신규 지점에는 그 지점의 검증된 근거만 보낸다.
-  if (opt.jobId == null && Array.isArray(job._intake_points)) {
-    const rows = Array.isArray(job.work_locations) ? job.work_locations : []
-    const targets = rows.length ? rows.map(w => w.raw_address) : [job.location]
-    const pins = job._intake_points.filter(p => targets.includes(p.address))
-    if (pins.length) payload._intake_points = pins
-  }
+  // DB 원본 submitted 전용. 새 공고에는 그 공고의 근무지(번호로 묶인 확정 좌표, intakeEngine workplacesOf)만 보낸다(대표 2026-12-17 ①).
+  //  주소 글자를 맞춰 보지 않는다 — 좌표의 주소를 저장할 근무지 줄 글자로 맞춰 보내 저장 뒤 위치 쓰기(bindIntakePoints)가 그 줄에 그대로 잇는다.
+  //  근무지 줄이 여럿인 공고(기존 다중 근무지 모양)는 한 좌표를 여러 줄에 나눠 줄 수 없어 보내지 않는다(저장 뒤 위치 쓰기가 줄마다 찾음).
+  const point = intakePoint(job)
+  if (opt.jobId == null && point) payload._intake_points = [point]
   // 받는 곳이 AI에 물었지만 값이 없었던 읽기의 입력 지문(엔진 job._ai_asked) — 저장 뒤 보충(occupation-fill·detail-fill)이 같은 입력이면 다시 묻지 않는다(fill-scope intakeAskedSql).
   if (opt.jobId == null && job._ai_asked && typeof job._ai_asked === 'object') {
     const reads = Object.fromEntries(Object.entries(job._ai_asked as Record<string, unknown>).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, askedHash(v as string)]))
@@ -589,10 +606,12 @@ async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, o
     await note(decided.job, { outcome: 'ingest_rejected', reason: decided.reason.slice(0, 300) })  // 회사 이름 없음 등 보관하지 않는 수집 금지 — 원본 이력에만
     return { status: 'refused', reason: decided.reason }
   }
+  decided.jobs = decided.jobs.map(segmentIdentity)
   await recordUnfound(db, decided.jobs[0]!, decided.verdict)
   // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 지점마다 자기 보류 줄 — 다시 확인(retryHeld)이 그 지점 하나만 다시 판정한다. 찾은 지점 등록은 막지 않는다.
+  // 보류 지점 공고는 엔진이 그 지점의 업체·근무지 번호로 만든 것 그대로(대표 2026-12-17 — 첫 공고를 복사하면 다른 업체 정보가 섞인다). 업체 공고 원본 식별자도 같은 규칙.
   for (const d of decided.deferred) {
-    const branch = { ...decided.jobs[0]!, location: d.address, work_locations: [{ raw_address: d.address }], branch_location: d.address }
+    const branch = segmentIdentity(d.job)
     await holdJob(db, branch, d.reason, 'held')
     await note(branch, { outcome: 'held', reason: d.reason })
   }

@@ -16,7 +16,11 @@ Rules:
 - If a business-type word is written as part of the name, keep it as written (e.g. "Nhà hàng Hoa Sen", "Công ty ABC Vina").
 - Do not answer: a workplace location only (a mall, industrial park, street address) when the post does not say that place is the employer; a client or partner the employer works for; a slogan, greeting, headline or job title; salary words.
 - Answer null only if no specific employer name is written anywhere in the text.
-Answer only JSON: {"company": "<exact text>" or null}
+Several employers: if the post recruits for two or more different employers (different companies, shops or factories, each with its own job details), also list them in "employers", in the order they appear.
+For each, "name" is its name and "start" is the first few words where its own part of the post begins, both copied exactly from the text.
+"shared_from" is the first few words, copied exactly, where information shared by all of them begins after the last employer's part (for example the common contact line), or null.
+Use "employers": null when the post recruits for one employer (one company with several branches or several positions is one employer).
+Answer only JSON: {"company": "<exact text>" or null, "employers": [{"name": "<exact text>", "start": "<exact text>"}] or null, "shared_from": "<exact text>" or null}
 
 Post:
 """
@@ -29,7 +33,13 @@ export async function readCompanyByAi({ text }, ask = (p) => askJSON(p, { maxTok
   const a = await ask(PROMPT(src))
   const c = a?.company
   if (c !== null && c !== undefined && typeof c !== 'string') throw new Error('bad_answer')
-  return checkAiCompany(c ?? null, src)
+  const got = checkAiCompany(c ?? null, src)
+  // 고용주가 여럿인 글(대표 2026-12-17 ②): 업체마다 이름·시작 구절이 원문 글자 그대로 있어야 인정 — 하나라도 없으면 나누지 않는다(글 하나로 판정).
+  const inSrc = (v) => typeof v === 'string' && v.trim().length >= 3 && src.normalize('NFC').toLowerCase().includes(v.normalize('NFC').trim().toLowerCase())
+  const list = Array.isArray(a?.employers) ? a.employers : []
+  const employers = list.length >= 2 && list.every((e) => inSrc(e?.name) && inSrc(e?.start))
+    ? list.map((e) => ({ name: e.name.trim(), start: e.start.trim() })) : null
+  return employers ? { ...got, employers, shared_from: inSrc(a?.shared_from) ? a.shared_from.trim() : null } : got
 }
 
 // 실제 근무지 이름 AI 읽기(Lee 2026-12-09 "소개소와 실제 근무지 구분"): 소개소·위탁 모집 글은 고용주(소개소)와 일하는 곳(브랜드·매장·공장)이 다르다. 고용주 이름은 위 읽기 그대로 두고

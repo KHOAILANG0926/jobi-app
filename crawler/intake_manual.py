@@ -143,12 +143,25 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
     lines.append(f"- 수정 뒤(판정, 저장·공개 안 함): {verdict}" + (f" · 사유 {safe(got.get('reason'))}" if got.get("reason") else "")
                  + (f" · 지점 {len(after)}곳 (핀 근거 있음 {sum(1 for r in after if r.get('pin') is True)}, 직업코드 있음 {sum(1 for r in after if r.get('occupation_code'))})" if kind == "register" else ""))
     for r in after[:REPLAY_LIMIT]:
-        lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("title", "company", "location", "occupation_code", "pin")))
+        w = r.get("workplace") if isinstance(r.get("workplace"), dict) else {}
+        lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("title", "company", "location", "occupation_code", "pin"))
+                     + f" · 근무지 {safe(w.get('id'))} 좌표 {safe(w.get('status'))} 종류 {safe(w.get('kind'))} 출처 {safe(w.get('source'))}")
+    if got.get("parts"):
+        lines.append(f"- 업체별(한 글에 고용주 여럿): {json.dumps(safe(got.get('parts')), ensure_ascii=False)}")
+    if isinstance(got.get("blocked"), dict):
+        b = got["blocked"]
+        lines.append(f"- 막은 쓰기: DB 쓰기 {safe(b.get('writes'))} · 월 한도 기록 {safe(b.get('reserve'))}" + (f" · 막은 함수 {safe(b.get('rpc'))}" if b.get("rpc") else ""))
     for key, label in (("unfound", "못 찾은 지점"), ("deferred", "지금 확인 못 한 지점")):
         if got.get(key):
             lines.append(f"- {label}: {json.dumps(safe(got.get(key)), ensure_ascii=False)}")
     lines.append("- 실제 호출: " + " · ".join(f"{label} {calls[k]}" for k, label in CALL_KINDS))
-    return lines, {"ok": status == 200, "kind": kind, "branches": len(after), "before_public": sum(1 for r in before if r.get("public") is True), "calls": calls}
+    # 근무지 번호별 대조(처음 확정 좌표 → 저장 전달) — 공고 줄에 안 잡힌 번호(유실)까지 받는 곳이 센 값 그대로
+    wp = got.get("workplaces") if isinstance(got.get("workplaces"), dict) else {}
+    statuses = {str(k): int(v) for k, v in (wp.get("statuses") or {}).items() if isinstance(v, int)}
+    if kind == "register":
+        lines.append(f"- 근무지 좌표: 처음 확정 {int(wp.get('confirmed') or 0)} · 저장 전달 {int(wp.get('delivered') or 0)} · 번호별 {json.dumps(statuses, ensure_ascii=False)}")
+    return lines, {"ok": status == 200, "kind": kind, "branches": len(after), "before_public": sum(1 for r in before if r.get("public") is True), "calls": calls,
+                   "statuses": statuses, "confirmed": int(wp.get("confirmed") or 0), "delivered": int(wp.get("delivered") or 0), "reason": str(got.get("reason") or "")}
 
 
 def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
@@ -170,6 +183,9 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
     totals = {k: 0 for k, _ in CALL_KINDS}
     kinds: dict[str, int] = {}
     ok, branches, before_public = True, 0, 0
+    statuses: dict[str, int] = {}
+    reasons: dict[str, int] = {}
+    confirmed = delivered = 0
     for n, e in enumerate(entries, 1):
         try:
             st, answer = intake_send.replay(e["name"], post=post)
@@ -180,12 +196,20 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
         ok = ok and row["ok"]
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
         branches += row["branches"]
+        confirmed += row["confirmed"]
+        delivered += row["delivered"]
+        for k, v in row["statuses"].items():
+            statuses[k] = statuses.get(k, 0) + v
+        if row["reason"]:
+            reasons[row["reason"]] = reasons.get(row["reason"], 0) + 1
         before_public += row["before_public"]
         for k in totals:
             totals[k] += row["calls"][k]
     lines += ["## 합계",
               f"- 판정: {json.dumps(kinds, ensure_ascii=False)} · 등록 가능 지점 {branches}곳 (판정일 뿐 공개 아님)",
               f"- 실제 공개(지금 저장된 공고): {before_public}건",
+              f"- 근무지 좌표: 처음 확정 {confirmed} · 저장 전달 {delivered} · 번호별(match 일치·lost 유실·other_branch 다른 지점·address_mismatch 주소 글자 다름·none 확정 좌표 없음·unexpected) {json.dumps(statuses, ensure_ascii=False)}",
+              f"- 등록 못 한 사유: {json.dumps(safe(reasons), ensure_ascii=False)}",
               "- 실제 호출 합계: " + " · ".join(f"{label} {totals[k]}" for k, label in CALL_KINDS)]
     for line in lines:
         out(line)

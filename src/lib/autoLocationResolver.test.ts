@@ -146,6 +146,16 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   const others = (multi as { others?: Array<{ kind: string; address?: string; workLocationId?: number | null }> }).others ?? []
   assert(others.length === 1 && others[0].kind === 'exact' && others[0].address === a2 && others[0].workLocationId === 2, 'found second store gets its own verified pin: ' + JSON.stringify(others))
   assert(!others.some((o) => o.address === a3), 'unknown store gets no pin (no ward/city centre guess)')
+  // 2026-12-17 ①: 대상에 근무지 번호가 있으면 그 대상으로 찾은 결과가 그 번호를 단다(주소 글자로 다시 맞추지 않음)
+  const tagged = await resolver.resolveAutoLocation({ id: 22, company: 'Fixture', location: a1, targets: [{ address: a1, workLocationId: null, workplaceId: 'w1' }, { address: a2, workLocationId: null, workplaceId: 'w2' }, { address: a3, workLocationId: null, workplaceId: 'w3' }] }, {
+    ...deps, async reserve() { return true },
+    async request(action: string, params: Record<string, string>) {
+      if (action === 'search') return params.text.includes('Lê Lợi') ? [{ ref_id: 'p2', name: '5 Lê Lợi', address: a2 }] : params.text.includes('Nguyễn Trãi') ? [{ ref_id: 'p1', name: '12 Nguyễn Trãi', address: a1 }] : []
+      const p = places[params.refid]; return p ? { ...p, lat: 21.0, lng: 105.8, ward: 'Thanh Xuân Trung', district: 'Thanh Xuân', city: 'Hà Nội' } : null
+    },
+    async wardCenter() { return { lat: 21.12, lng: 105.96, at: '2026-11-01' } },
+  } as never) as { workplaceId?: string; others?: { workplaceId?: string }[] }
+  assert(tagged.workplaceId === 'w1' && tagged.others?.map((o) => o.workplaceId).join() === 'w2', 'results carry their own target workplace id: ' + JSON.stringify([tagged.workplaceId, tagged.others]))
   const single = await resolver.resolveAutoLocation({ id: 21, company: 'Fixture', location: 'unknown', targets: [] }, deps)
   assert(!('others' in single), 'one-store job unchanged')
   // 지점마다 Google 한 번씩(Codex #697): 첫 지점이 Google을 썼어도 다음 지점은 따로 1번 물을 수 있다

@@ -224,10 +224,16 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.equal(all.verdict.findable, true); assert.equal(all.verdict.stores?.length, 4, JSON.stringify(all.verdict.stores))
   assert.deepEqual(all.verdict.stores.map((s: string) => s.split(', ').slice(0, 2).join(', ')), wanted)
   assert.equal(all.verdict.location, all.verdict.stores[0]); assert.ok(!all.verdict.deferred_stores)
+  // 2026-12-17 ① 근무지 번호: 위치 확인 대상마다 번호(w1~w4)를 붙이고, 지점마다 그 번호로 자기 확정 좌표를 묶어 돌려준다(주소 글자 대조 없음)
+  assert.deepEqual(all.verdict.workplaces.map((w: any) => w.id), ['w1', 'w2', 'w3', 'w4'])
+  assert.ok(all.verdict.workplaces.every((w: any) => w.point && w.point.workplaceId === w.id), '좌표마다 자기 근무지 번호')
+  assert.equal(new Set(all.verdict.workplaces.map((w: any) => `${w.point.lat},${w.point.lng}`)).size, 4, '지점마다 다른 좌표')
   // 일부(쇼핑몰 지점)만 못 찾음 → 위치 절대 원칙: 찾은 3곳만 지점 공고, 못 찾은 지점은 넣지 않는다
   const part = await run(jolli, (q) => !q.includes('Trung tâm thương mại'))
   assert.equal(part.verdict.findable, true); assert.equal(part.verdict.stores?.length, 3, JSON.stringify(part.verdict.stores))
   assert.ok(!part.verdict.stores.some((s: string) => s.includes('Trung tâm thương mại')))
+  assert.equal(part.verdict.workplaces.length, 3, '못 찾은 지점은 근무지 목록에 없음(번호는 원래 대상 번호 그대로)')
+  assert.ok(part.verdict.workplaces.every((w: any) => w.point?.workplaceId === w.id))
   // 못 찾은 지점은 조용히 사라지지 않는다 — 응답이 그 지점 주소를 알려 주고 수집기가 원본 이력에 남긴다(2026-12-09)
   assert.equal(part.verdict.unfound?.length, 1, JSON.stringify(part.verdict.unfound)); assert.ok(part.verdict.unfound[0].includes('Trung tâm thương mại'))
   assert.ok(!all.verdict.unfound, '모두 찾으면 못 찾은 지점 없음')
@@ -254,7 +260,7 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.equal(allSix.stores?.length, 6, JSON.stringify(allSix.stores)); assert.ok(!allSix.overflow && !allSix.deferred_stores)
   const oneQuota = await precheckLocation(db, async () => null, sixInput, null, async (t: string) => { if (t.includes('60 Trần Phú')) throw new Error('quota_exhausted'); return sixPlace(t) })
   assert.equal(oneQuota.findable, true); assert.equal(oneQuota.stores?.length, 5, JSON.stringify(oneQuota.stores))
-  assert.deepEqual(oneQuota.deferred_stores, [{ address: '60 Trần Phú, P. Kinh Bắc, Bắc Ninh', reason: 'google_quota' }], JSON.stringify(oneQuota.deferred_stores)); assert.ok(!oneQuota.unfound)
+  assert.deepEqual(oneQuota.deferred_stores, [{ address: '60 Trần Phú, P. Kinh Bắc, Bắc Ninh', reason: 'google_quota', workplaceId: 'w6' }], JSON.stringify(oneQuota.deferred_stores)); assert.ok(!oneQuota.unfound) // 2026-12-17: 보류 지점도 자기 근무지 번호(w6)를 달고 온다
   console.log('precheck 종단: 실제 Muaban 원문 — Jollibee 4곳 개별 검색·일부 못 찾음·전부 못 찾음, Vinamilk Ninh Xá 반영, 6곳 상한 없음·한도 지점만 보류')
 }
 
