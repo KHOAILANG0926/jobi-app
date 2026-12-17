@@ -111,7 +111,7 @@ export function createIntakeHandler(injected) {
     if (body?.dry_run === true && body.job == null && (body.replay_list != null || body.replay_name != null)) {
       const list = body.replay_list, name = body.replay_name
       const ids = Array.isArray(list?.job_ids) ? list.job_ids : []
-      const okList = list == null || (typeof list === 'object' && (typeof list.source === 'string' ? /^[a-z0-9_]{1,40}$/.test(list.source) : list.source == null)
+      const okList = list == null || (typeof list === 'object' && (typeof list.source === 'string' ? /^[a-z0-9_]{1,40}(:[1-9])?$/.test(list.source) : list.source == null)
         && ids.length <= 20 && ids.every((n) => Number.isSafeInteger(n) && n > 0) && (list.source || ids.length))
       const okName = name == null || (typeof name === 'string' && /^[0-9a-f]{64}$/.test(name))
       if (!okList || !okName || (list != null && name != null) || !deps.replay || !deps.replayList) return res.status(400).json({ error: 'invalid_request' })

@@ -151,14 +151,15 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   const list = await post({ dry_run: true, replay_list: { source: 'facebook' } })
   assert(list.code === 200 && (list.body.sources as unknown[]).length === 1 && got.length === 0, '대상 목록 → replayList만, 저장 처리 없음')
   assert((await post({ dry_run: true, replay_list: { job_ids: [7806, 7807] } })).code === 200, '공고 번호로 고르기')
+  assert((await post({ dry_run: true, replay_list: { source: 'facebook:2' } })).code === 200, '수집원 둘째 묶음(21~40번째)')
   const one = await post({ dry_run: true, replay_name: NAME })
   assert(one.code === 200 && one.body.kind === 'register' && (one.body.calls as Row).anthropic === 3, '원문 줄 하나 다시 판정 + 실제 호출 수')
-  for (const bad of [{ replay_name: 'x' }, { replay_name: NAME.toUpperCase() }, { replay_list: {} }, { replay_list: { source: 'Face Book' } }, { replay_list: { job_ids: ['1'] } },
+  for (const bad of [{ replay_name: 'x' }, { replay_name: NAME.toUpperCase() }, { replay_list: {} }, { replay_list: { source: 'Face Book' } }, { replay_list: { source: 'facebook:0' } }, { replay_list: { source: 'facebook:x' } }, { replay_list: { job_ids: ['1'] } },
     { replay_list: { job_ids: Array.from({ length: 21 }, (_, n) => n + 1) } }, { replay_list: { source: 'facebook' }, replay_name: NAME }])
     assert((await post({ dry_run: true, ...bad })).code === 400, `요청 모양이 아니면 400: ${JSON.stringify(bad).slice(0, 60)}`)
   assert((await post({ dry_run: true, replay_name: NAME }, 'Bearer wrong')).code === 401, '다시 판정도 열쇠 필요')
   assert((await post({ replay_name: NAME })).code === 400 && got.length === 0, '저장 없는 시험 실행 표시(dry_run) 없이는 다시 판정하지 않는다')
-  same(asked, [['list', { source: 'facebook', jobIds: [] }], ['list', { source: '', jobIds: [7806, 7807] }], ['one', NAME]], 'replay는 올바른 요청에만')
+  same(asked, [['list', { source: 'facebook', jobIds: [] }], ['list', { source: '', jobIds: [7806, 7807] }], ['list', { source: 'facebook:2', jobIds: [] }], ['one', NAME]], 'replay는 올바른 요청에만')
   const down = { ...rp, async replay() { throw Object.assign(new Error('x'), { code: 'artifact_get' }) } }
   assert((await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { dry_run: true, replay_name: NAME } }, down)).code === 503, '조회 실패 → 503')
 }
@@ -481,6 +482,8 @@ const readers = {
   assert(!JSON.stringify(listed).includes('Liên hệ') && !JSON.stringify(listed).includes('0987'), '목록에 원문 글자 없음')
   same((await replaySources(db, { jobIds: [7806, 9001] })).map((e: Row) => e.name), [name], '공고 번호로 고르기 — 보관 원본이 없는 공고는 빠짐')
   same((await replaySources(db, { source: 'facebook', jobIds: [7806] })).length, 2, '수집원·번호를 같이 써도 같은 줄은 한 번')
+  same((await replaySources(db, { source: 'facebook:1' })).length, 2, '첫 묶음 = 쪽 번호 없음과 같음')
+  same((await replaySources(db, { source: 'facebook:2' })).length, 0, '둘째 묶음 = 21번째부터(2건뿐이라 없음)')
   const before = JSON.stringify(artifacts)
   const two = ['Lô 1 KCN Quế Võ, Bắc Ninh', 'Lô 2 KCN Quế Võ, Bắc Ninh']
   const r = await replayOne(db, name, { readers, readAddress: async () => ({}),
