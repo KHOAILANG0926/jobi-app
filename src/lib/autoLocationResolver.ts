@@ -10,6 +10,7 @@ import { areaOnly, hasProvince, visitPlaceName } from './addressReader'
 import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
 import { employerPoint } from './employerPoint.ts'
 import { distanceMeters } from './locationCandidateMatch'
+import { sameWorkplace, workplaceAnchor } from './workplaceIdentity'
 
 export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {pin?: string; address: string; workLocationId: number | null; /** 근무지 번호(받는 곳 위치 확인이 붙임, 대표 2026-12-17 ①) — 결과마다 그 근무지 번호를 그대로 단다 */ workplaceId?: string}[] }
 export type LocationDecision = (Omit<LocatedPoint, 'workLocationId'> | {kind: 'unresolved'}) & { address?: string; resolvedAddress?: string; workLocationId?: number | null; workplaceId?: string; evidence?: string; failed?: boolean; deferred?: boolean
@@ -39,6 +40,8 @@ export interface ResolverDeps {
   /** 우리 사업장 위치 기억(Lee 2026-11-26): 같은 회사 + 같은 사업장(DB location_private.same_site_address)에 이미 확정된 좌표(Google·VietMap·관리자 확정).
    *  DB public.location_site_memory 한 곳. 없으면(조회 실패 포함) 기존 순서(Google부터)로 찾는다. */
   siteMemory?(company: string, address: string): Promise<{ lat: number; lng: number; source: string }[]>
+  /** 다른 회사의 같은 근무지(대표 2026-12-17 설계 3): 위치 원본의 확정 줄 중 원문 주소에 이 글자(구역·거리 이름)가 든 줄. 같은 사업장 판정은 workplaceIdentity.sameWorkplace 한 곳. */
+  workplaceMemory?(anchor: string): Promise<{ lat: number; lng: number; source: string; rawAddress: string }[]>
 }
 
 /** 같은 사업장 기억이 서로 다른 곳을 가리키면(300m 넘게) 쓰지 않는다 — 다른 지점을 잘못 합치지 않게(Lee 2026-11-10 다른 지점 병합 금지). */
@@ -180,6 +183,24 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
         if (!hit) { reasons.push('memory:conflict'); continue }
         return { kind: 'exact', lat: hit.lat, lng: hit.lng, source: `${hit.source} (site memory)`, checkedAt: at, address, workLocationId: target.workLocationId,
           evidence: [`[Tự động] Dùng lại vị trí đã xác nhận của cùng công ty, cùng địa điểm (${hits.length})`, `Nguồn gốc: ${hit.source}`, `Địa chỉ trong tin: ${address}`].join('\n') }
+      }
+    }
+    // ⓪-2 다른 회사의 같은 근무지(대표 2026-12-17 「정답표 설계안 승인」 설계 3): 근무지 이름·로트(또는 번지+거리)·구역이 모두 맞고 어긋나는 근거가 없는
+    //    확정 줄만(workplaceIdentity.sameWorkplace) — 같은 건물·공단·주소 글자만으로는 쓰지 않는다. 여러 줄이 300m 넘게 어긋나면 쓰지 않는다(agreedSiteMemory 그대로).
+    if (deps.workplaceMemory) {
+      for (const target of sorted) {
+        const address = target.address.trim()
+        if (!address || hasConflictingProvinces(address) || areaOnly(address)) continue
+        const anchor = workplaceAnchor(address)
+        if (!anchor) continue
+        let rows: { lat: number; lng: number; source: string; rawAddress: string }[] = []
+        try { rows = await deps.workplaceMemory(anchor) } catch { rows = [] }
+        const hits = rows.filter((r) => sameWorkplace(address, r.rawAddress))
+        if (!hits.length) continue
+        const hit = agreedSiteMemory(hits)
+        if (!hit) { reasons.push('workplace_memory:conflict'); continue }
+        return { kind: 'exact', lat: hit.lat, lng: hit.lng, source: `${hit.source} (workplace memory)`, checkedAt: at, address, workLocationId: target.workLocationId,
+          evidence: [`[Tự động] Dùng lại vị trí đã xác nhận của cùng địa điểm làm việc (${hits.length})`, `Nguồn gốc: ${hit.source}`, `Địa chỉ trong tin: ${address}`].join('\n') }
       }
     }
     if (job.company.trim() && deps.google) {

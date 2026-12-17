@@ -3,6 +3,7 @@
 import { ADMINISTRATIVE_CITY_REPRESENTATIVES } from '../data/administrativeCityRepresentatives'
 import { ORIGINAL_PROVINCES } from '../data/originalProvinceBoundaries'
 import { normalizePlaceText } from './locationCandidateMatch'
+import { findIndustrialPark, findNumberedPark } from './industrialPark'
 import { PROVINCE_ALIASES_BY_KEY } from './provinceNames.mjs'
 export interface AdministrativeArea {
  key:string; aliases:string[]; lat:number; lng:number
@@ -94,7 +95,15 @@ export function originalProvincesFor(address:string, context:string):(typeof ORI
 export function originalProvinceFor(address:string, context:string):(typeof ORIGINAL_PROVINCES)[number]|null {
  const area=administrativeAreaForTarget(address,context)
  if(area)return (area.parentKey?ADMINISTRATIVE_AREAS.find(p=>p.key===area.parentKey):area)??null
- return namedOriginalProvince(address)??namedOriginalProvince(context)
+ return namedOriginalProvince(address)??namedOriginalProvince(context)??parkProvince(address,context)
+}
+/** 성 이름이 글에 없고 공단 표의 공단(출처 있는 OSM 좌표)이 적혀 있으면 그 공단 좌표가 든 원래 성(대표 2026-12-17 47건 원문 44 "Quế võ 1" — 성을 못 정해 같은 공단의 Google 장소가 '성 밖'으로 거절되던 것).
+ *  공단 좌표가 어느 성에도 안 들거나 두 성에 걸치면 모름(예전과 같음). */
+function parkProvince(address:string, context:string):(typeof ORIGINAL_PROVINCES)[number]|null {
+ const park=findIndustrialPark(address,context)??findNumberedPark(address,context)
+ if(!park)return null
+ const inside=ADMINISTRATIVE_AREAS.filter(p=>areaContains(p,park))
+ return inside.length===1?inside[0]:null
 }
 /** 성 경계 검사용으로만: 글에 적힌 원래 성 1곳. 2025 통합 뒤 주소는 새 성과 "(…, X cũ)" 옛 성을 함께 적는다
  *  ("Hikari Bình Dương, Phường Bình Dương (Thành phố Thủ Dầu Một | …, Bình Dương cũ)" + TP.HCM, El Gaucho 2026-11-18) — 경계 자료가

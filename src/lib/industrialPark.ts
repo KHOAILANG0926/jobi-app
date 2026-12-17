@@ -66,3 +66,25 @@ export function industrialParkDirectionsNote(d: NonNullable<IndustrialPark['dest
     ? `Điểm đến là cổng khu công nghiệp theo ${src}, chưa phải cổng nhà máy bạn sẽ làm việc.`
     : `Điểm đến là văn phòng Ban quản lý khu công nghiệp theo ${src}, không phải cổng nhà máy.`
 }
+
+/** 공단 낱말(KCN 등) 없이 적힌 순번 공단 이름("CTY BAO BÌ Yuzhan - Quế võ 1", "THUẬN THÀNH 3") — 순번이 붙은 표 이름(que vo 1·thuan thanh 3)만, 뒤에 다른 순번이 붙지 않을 때.
+ *  순번 없는 이름("Quế Võ")은 구·동 이름과 같아 공단으로 보지 않는다. 원래 성 고르기(administrativeArea.originalProvinceFor)에만 쓴다(대표 2026-12-17 47건 원문 44). */
+export function findNumberedPark(...texts: (string | null | undefined)[]): IndustrialPark | undefined {
+  const context = foldText(texts.filter(Boolean).join(' '))
+  for (const raw of texts) {
+    if (!raw) continue
+    const words = ` ${foldText(raw)} `
+    for (const park of INDUSTRIAL_PARKS) {
+      if (park.requires && !park.requires.test(words) && !park.requires.test(context)) continue
+      for (const alias of park.aliases) {
+        if (alias.split(' ').length < 2 || !NUMBERING.test(alias.split(' ').pop() ?? '')) continue
+        const i = words.indexOf(` ${alias} `)
+        if (i < 0) continue
+        const next = words.slice(i + alias.length + 2).split(' ')[0]
+        if (next && NUMBERING.test(next)) continue
+        return park
+      }
+    }
+  }
+  return undefined
+}
