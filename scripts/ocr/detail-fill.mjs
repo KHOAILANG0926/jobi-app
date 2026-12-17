@@ -11,6 +11,7 @@ import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../sr
 import { fillSalary } from './salary-fill.mjs'
 import { fillStamps, needsFillSql, contentHashSql, contentHashJs, fillStages, kindStamp, intakeAskedSql } from './fill-scope.mjs'
 import { lineKey } from '../../src/lib/aiClassifyGuard.ts'
+import { adminLineKinds } from '../../src/lib/adminPicks.ts'   // @admin-picks 관리자 칸 결정(대표 2026-12-17 관리자 분류 재사용) — 이 표시 줄들은 규칙 지문 밖(fill-scope executorRules)
 import { fillUrgent } from './urgent-fill.mjs'
 import { readWorkTime } from '../../src/lib/jobDescriptionExtract.ts'
 import { readWorkDaysByAi } from './read-workdays-ai.mjs'
@@ -30,6 +31,8 @@ await client.connect()
 // 저장된 줄 번호표(AI·Lee가 정한 칸)
 const kindRows = await client.query('select line_key, section, decided_by from public.detail_line_kinds order by line_key').then((r) => r.rows, () => [])
 const LINE_KINDS = Object.fromEntries(kindRows.map((r) => [r.line_key, { section: r.section, by: r.decided_by }]))
+const ADMIN_AT = new Date().toISOString()   // @admin-picks 읽기 전 시각을 기록 — 이 뒤에 생긴 결정은 다음 실행이 그 공고만 다시 만든다(fill-scope adminPickChangedSql)
+const ADMIN_PICKS = (await client.query(`select job_id, field, evidence, value, status, created_at from public.job_ai_suggestions where model = 'lee' and field = 'line_kind'`)).rows   // @admin-picks 못 읽으면 실행 실패(관리자 결정을 빼고 만들지 않음)
 const STAMPS = fillStamps(KIND_RULES, readFileSync(new URL(import.meta.url), 'utf8'))
 let changed = 0, same = 0, failed = 0
 // 근무일 AI 읽기: 같은 원문(지점 형제 공고)은 한 실행 안에서 한 번만 부른다. 열쇠가 없거나 AI 오류면 빈칸 그대로(없음으로 단정하지 않음).
@@ -110,6 +113,7 @@ try {
         dutyLine: job.duty_line || undefined,
         values: [job.age_requirement, job.gender_requirement, job.education, job.preference, job.num_hires, job.language_requirement, job.required_documents],
         valueGroups: [[job.hours, job.work_days]], lineKinds: LINE_KINDS, phones: [job.employer_phone, job.contact_zalo], addresses: [job.location, ...job.addresses] }
+      ctx.lineKinds = adminLineKinds(LINE_KINDS, ADMIN_PICKS, job.id, [job.source_text, job.ocr_text].filter(Boolean).join('\n'))   // @admin-picks 이 공고 결정 > 공통 결정(표현이 글자 그대로 같을 때) > 기존 칸 표
       const sources = [{ name: 'source_text', text: job.source_text }, { name: 'ocr_text', text: job.ocr_text }]
       let next = current, record, usedLines = []
       if (String(job.source_text ?? '').trim()) {
@@ -145,6 +149,7 @@ try {
       // 판정 칸 쓰기 입구(#1171 B단계 2차): 글과 detail_fill 기록을 한 문장으로.
       const fillHash = contentHashJs({ description: next, source_text: job.source_text, ocr_text: job.raw_ocr_text, duty: job.duty_line })
       Object.assign(record, { stamps: STAMPS }, kindStamp(usedLines, LINE_KINDS))
+      record.admin_at = ADMIN_AT   // @admin-picks
       await client.query('select public.job_judgment_write($1, $2::jsonb)',
         [job.id, JSON.stringify({ description: next, merge: { detail_fill: { ...record, hash: fillHash } } })])
       if (descChanged) { changed++; console.log(`#${job.id} ${record.mode === 'rebuild' ? '원문에서 다시 만듦' : '빠진 줄 보충'} (새 종류 ${record.unclassified.length})`) } else same++

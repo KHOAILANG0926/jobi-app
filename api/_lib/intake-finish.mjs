@@ -11,6 +11,7 @@ import { planSalaryAmounts, planSalaryFill } from '../../scripts/ocr/salary-fill
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
 import { appliedFlags, BENEFIT_CODES, buildPrompt, guardAiResult, lineKey } from '../../src/lib/aiClassifyGuard.ts'
+import { adminBenefitReuse, adminLineKinds, reuseRows, strictLine } from '../../src/lib/adminPicks.ts'
 import { benefitHash, benefitHashPrefix, benefitSource, CLASSIFY_MODEL, contentHashJs, kindStamp } from '../../scripts/ocr/fill-scope.mjs'
 import { INFO_ONLY, inspectDiagnosis, inspectJob, publishDecision } from '../../src/lib/jobInspect.ts'
 import { inspectInput } from '../../src/lib/jobInspectInput.ts'
@@ -30,7 +31,8 @@ export const isGoneImage = (v) => v != null && typeof v === 'object' && v.gone =
 
 /** 저장 전 완성: 지점 공고 하나(branch)의 급여·근무시간·상세요강·복리후생 칸을 채우고, 저장 뒤 쓸 기록(branch._finish)을 만든다.
  *  하나라도 지금 못 하면(AI·사진 읽기 실패) 칸을 바꾸지 않고 사유만 남긴다(branch._finish_failed) — 등록은 그대로 하고 공개만 기존 처리에 넘긴다.
- *  parts: readImage(url) → 글자 | null(못 읽음) · readPayTime(원문, 포스터 글자) · classify(지시문) · lineKinds() → {줄 키: {section, by}} · saveLineKinds([{line_key, section, example}]) */
+ *  parts: readImage(url) → 글자 | null(못 읽음) · readPayTime(원문, 포스터 글자) · classify(지시문) · lineKinds() → {줄 키: {section, by}} · saveLineKinds([{line_key, section, example}])
+ *         · adminPicks() → 관리자 결정 기록(job_ai_suggestions model 'lee', 대표 2026-12-17 관리자 분류 재사용 — src/lib/adminPicks.ts, 재판정과 같은 함수) */
 export async function completeBranch(branch, parts, { imageUrls = [], now = () => new Date().toISOString() } = {}) {
   delete branch._finish
   delete branch._finish_failed
@@ -64,18 +66,22 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   // ③ 상세요강: 원문에서 다시 만든다(detail-fill.mjs의 원문 있는 공고와 같은 입력). 업종 한 줄(duty)은 등록 뒤 업종 판정이 정하므로 여기서는 없다.
   const current = str(branch.description)
   const kinds = { ...(await parts.lineKinds()) }
+  // 관리자가 '다음 공고에도'로 정한 칸·복리후생(표현이 글자 그대로 같을 때만). 못 읽으면 관리자 결정을 빼고 판정하지 않는다 — 등록 뒤 보충이 이어서 한다.
+  let picks
+  try { picks = parts.adminPicks ? await parts.adminPicks() : [] } catch { return stop('admin_picks_unavailable') }
+  const rawSource = [source, poster].filter((x) => !blank(x)).join('\n')
   const addresses = [next.location, ...(Array.isArray(next.work_locations) ? next.work_locations : []).map((w) => w?.raw_address)]
   const sources = [{ name: 'source_text', text: source }, { name: 'ocr_text', text: poster || null }]
   const build = () => buildDescriptionFromSources(sources, {
     title: next.title, company: next.company, contactName: next.contact_name, salary: next.salary,
     dutiesUnspecified: current.split(/\r?\n/).some((line) => line.trim() === UNSPECIFIED_DUTIES_NOTICE),
     values: [next.age_requirement, next.gender_requirement, next.education, next.preference, next.num_hires, next.language_requirement, next.required_documents],
-    valueGroups: [[next.hours, next.work_days]], lineKinds: kinds, phones: [next.employer_phone, next.contact_zalo], addresses })
+    valueGroups: [[next.hours, next.work_days]], lineKinds: adminLineKinds(kinds, picks, null, rawSource), phones: [next.employer_phone, next.contact_zalo], addresses })
   let built = build()
 
   // ④ 칸을 못 정한 줄·복리후생: AI 한 번(ai-classify.mjs와 같은 지시문·같은 검사). 새로 정한 칸은 번호표에 저장하고 상세요강을 다시 만든다.
   const fresh = built.unclassified.map((u) => u.line).filter((line) => line && !kinds[lineKey(line)])
-  const aiSource = [source, poster].filter((x) => !blank(x)).join('\n')
+  const aiSource = rawSource
   let guarded
   try { guarded = guardAiResult(await parts.classify(buildPrompt(fresh, aiSource)), { lines: fresh, source: aiSource }) } catch { return stop('classify_ai_unavailable') }
   if (guarded.kinds.length) {
@@ -97,6 +103,8 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
     detail_fill: { mode: 'rebuild', by: 'intake', checked_at: now(), unclassified: built.unclassified.map((u) => u.line), still_missing: [],
       dropped: built.dropped.map(({ line, reason }) => ({ line, reason })), annotations: built.annotations },
     benefits_ai: { by: 'intake', found: guarded.benefits, applied: flags, checked_at: now() },
+    // 공통 관리자 복리후생을 이 공고 몫으로(저장하지 않음 — 저장 뒤 기록 줄로 남기고 반영은 관리자 선택 반영 lee-benefit-picks가 한다, 재판정과 같은 길)
+    admin_reuse: adminBenefitReuse(picks, null, aiSource, next.description),
     // 아래 셋은 저장하지 않는다 — 저장 뒤 '등록 뒤 보충이 다시 하지 않아도 됨' 지문을 만들 때만 쓴다(publishSaved, #1503 5-4)
     built_description: next.description, ai_source: aiSource,
     used: kindStamp([...built.lines, ...built.dropped, ...built.unclassified].map((x) => lineKey(x.line)), kinds),
@@ -111,10 +119,16 @@ export function benefitSuggestions(benefitsAi, description) {
     model: CLASSIFY_MODEL(), status: (benefitsAi.applied ?? []).includes(b.code) ? 'applied_by_rule' : 'suggested' }))
 }
 
+/** 저장 뒤 남길 기록 줄: 관리자 공통 선택을 옮긴 줄(model 'lee')이 먼저, 같은 번호표·근거의 AI 제안은 뺀다(관리자 값 우선). */
+export function suggestionRows(fin) {
+  const lee = reuseRows(fin.admin_reuse ?? [])
+  return [...lee, ...benefitSuggestions(fin.benefits_ai, fin.built_description).filter((r) => !lee.some((l) => l.field === r.field && strictLine(l.evidence) === strictLine(r.evidence)))]
+}
+
 /** 공개 요청에 실을 상세 채우기·복리후생 기록. 저장된 줄(row)이 여기서 만든 것과 같을 때만 등록 뒤 보충의 지문(내용 지문·규칙 지문·줄 번호표 / 복리후생 판정 지문)을 붙인다.
  *  식은 scripts/ocr/fill-scope.mjs 한 곳(needsFillSql·classifyNeedSql이 비교하는 값). 포스터 글자는 이 요청이 DB 함수로 같이 쓰는 값이다. */
 export function doneMarks(fin, row, { stamps = null, suggested = false } = {}) {
-  const { built_description, ai_source, used, ...rest } = fin
+  const { built_description, ai_source, used, admin_reuse, ...rest } = fin
   const ocrText = rest.ocr ? rest.ocr.text : row.ocr_text
   const detail_fill = stamps && str(row.description) === str(built_description)
     ? { ...rest.detail_fill, stamps, ...used, hash: contentHashJs({ description: row.description, source_text: row.source_text, ocr_text: ocrText, duty: row.ocr_check?.business_type?.duty }) }
@@ -139,7 +153,7 @@ export async function publishSaved(id, branch, parts, { now = () => new Date().t
   // 지문은 실제로 같은 일을 했을 때만 적는다: 저장된 글·원문이 여기서 만든 것과 같고(doneMarks), 복리후생 제안 기록까지 남겼을 때만. 아니면 적지 않아 보충이 한 번 더 한다.
   const stamps = await Promise.resolve(parts.fillStamps?.()).catch(() => null)
   const suggested = fin.ai_source != null && parts.saveSuggestions
-    ? await Promise.resolve(parts.saveSuggestions(id, benefitSuggestions(fin.benefits_ai, fin.built_description))).then(() => true, () => false) : false
+    ? await Promise.resolve(parts.saveSuggestions(id, suggestionRows(fin))).then(() => true, () => false) : false
   for (let attempt = 0; attempt < 2; attempt++) {
     const row = await parts.readRow(id)
     if (!row) return { published: false, reason: 'missing' }

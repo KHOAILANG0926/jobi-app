@@ -137,6 +137,14 @@ AI_DISCOVERY_STRATEGY.md는 참고용 배경 문서다. 이 문서를 근거로 
 - 전화번호 화면 비노출(Lee 2026-12-08 "전화번호 노출 다 삭제하고 앞으로도 올리지마 — 우리도 전화번호 따려고 고생하는데 왜 노출해", 11-12 '전화번호 비공개'·12-06 '하단 번호 삭제'를 넓힘): 공고 상세(PC·앱) 화면 글자·버튼 글자·말풍선(title·aria-label) 어디에도 전화번호 숫자를 보이지 않는다. 하단 Liên hệ의 'Gọi ngay 번호' 버튼은 두지 않는다. 연락은 위쪽(PC 요약 박스·앱 하단 고정 바)의 전화·Zalo 버튼으로만 하고 번호는 버튼 링크 안에만 둔다. 상세 칸 줄의 번호는 연락 버튼에 있든 없든 숫자만 지우고(이름표·번호뿐인 줄은 통째로 뺌) 원본은 source_text·detail_fill.dropped(contact_shown)에 남는다(src/lib/jobDetailSections.ts withoutShownPhones). 강제: `src/lib/r2Oracle.test.ts`(실제 공고 사례 전부 상세 칸에 번호 없음)·`jobDetailSections.test.ts`·운영 화면 검사 `scripts/ops/app-smoke.mjs` noVisiblePhone(PC·모바일 웹 상세·앱 상세, 번호가 보이면 배포 검사 실패). 관리자 화면·고용주의 지원자 연락처는 대상이 아니다.
 - 연락 버튼(전화·Zalo)은 구성 요소가 아니라 화면 배치다. KDA(sb-4824)는 기준 공고로 기존 틀 유지. 상세 화면 반영은 공고 하나씩(틀 만드는 단계, Lee 2026-10-30), Lee 지시가 있을 때만.
 
+## 관리자 분류 결과 재사용 — MANDATORY (대표 2026-12-17 지시서)
+- 대상은 상세 항목 분류(01~07)와 복리후생(xe đưa đón·ký túc xá·ăn ca·xăng xe·nhà ở·chuyên cần·năng suất)뿐이다. 직업분류·위치·사진·중복은 대상이 아니다. 기존 관리자 미확인 항목 선택 화면(`AdminLinePicks`)·`detail_line_kinds`·`job_ai_suggestions`·#1503 경로를 그대로 쓰고 새 화면·새 표·새 AI 호출·유사 문장 검색(RAG·임베딩)은 만들지 않는다.
+- 관리자 결정은 `job_ai_suggestions`(model 'lee')에 남긴다: ① 이번 공고에만(기본) ② 다음 공고에도(명시 선택만, 같은 표현에 관리자 값 우선) ③ 수정(새 값·새 시각)·해제(status 'rejected', 기록은 지우지 않음). 예전 관리자 칸(`detail_line_kinds` 'lee')은 그대로 쓰이고 같은 방식으로 수정·해제된다.
+- AI·자동 처리·재판정은 관리자 값을 덮어쓰지 못한다(쓰기 문장의 `decided_by <> 'lee'`·`model <> 'lee'` + 기존 트리거). 겹쳐 저장해도 관리자 값이 남는다.
+- 다른 공고에 옮겨 쓰는 조건: 원문 줄이 글자 그대로 같을 때만(대소문자·띄어쓰기·앞 목록 표시·끝 마침표만 무시 — 숫자·성조·부정어·지급 조건 글자는 그대로). 같은 열쇠의 줄이 다르게 적혔거나 원문에 없으면 쓰지 않는다. 복리후생은 기존 검사(원문 근거·부정문·복수직무 식사·현금 기숙사)를 다시 통과해야 하고 직무별 줄은 공고 전체 칸에 옮기지 않는다. 원문에 없는 정보는 만들지 않는다.
+- 새 등록(`api/_lib/intake-finish.mjs`)과 재판정(`scripts/ocr/detail-fill.mjs`·`ai-classify.mjs`)이 같은 함수(`src/lib/adminPicks.ts`)를 쓴다. 공통 결정·해제는 그 뒤 판정되는 공고에만 쓰이고, 다시 만드는 공고는 결정이 붙은 그 공고 하나뿐이다(`fill-scope.mjs adminPickChangedSql`) — 기존 공개 공고를 한꺼번에 다시 만들지 않는다. 연결 줄(`// @admin-picks`)은 상세요강 규칙 지문 밖이다. 이미 반영된 복리후생 칸은 해제해도 되돌리지 않는다(이후 판정에만 쓰지 않음).
+- 시험 = `src/lib/adminPicks.test.ts`·`api/_admin-line-picks.test.ts`·`api/_intake-finish.test.ts`·`scripts/ocr/fill-scope.test.mjs`·`supabase/tests/admin_pick_protect.pglite.test.mjs`.
+
 ## 대화 중 파일 생성 금지 — MANDATORY (2026-10-29 Lee 지시)
 - 대화로 정하는 중에는 엑셀·문서·그림 파일을 만들지 않는다. 수정 내용은 채팅 글로만 보여 준다.
 - 파일은 Lee가 그 형식(예: "엑셀로 줘")을 달라고 할 때만, 달라고 한 형식으로 한 번 만든다. 시키지 않은 형식으로 바꾸거나 수정할 때마다 새로 만들지 않는다.

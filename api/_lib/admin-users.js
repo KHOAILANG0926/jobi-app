@@ -41,6 +41,7 @@ function runtimeDependencies(token) {
 
 const SECTION_CODES = ['01','02','03','04','05','06','07']
 const BENEFIT_CODES = ['shuttle_bus','dormitory','meal_provided','fuel','housing','attendance','productivity']
+const pickScope = (v) => (v && typeof v === 'object' && (v.scope === 'common' || v.scope === 'reused') ? v.scope : 'job')   // src/lib/adminPicks.ts pickScope와 같은 뜻
 const lineKey = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 
 async function handleLinePicks(req,res,adminClient) {
@@ -48,13 +49,32 @@ async function handleLinePicks(req,res,adminClient) {
     const {data:jobs,error} = await adminClient.from('local_jobs')
       .select('id,title,ocr_check').in('origin',['crawler','admin']).order('id',{ascending:false}).limit(200)
     if(error) throw error
-    const {data:kinds,error:kindError}=await adminClient.from('detail_line_kinds').select('line_key')
+    const {data:kinds,error:kindError}=await adminClient.from('detail_line_kinds').select('line_key,section,example,decided_by')
     if(kindError) throw kindError
-    const known = new Set((kinds||[]).map(k=>k.line_key))
+    // 관리자 결정 기록(대표 2026-12-17 관리자 분류 재사용): 이번 공고만 / 다음 공고에도 / 해제 — 기존 기록 표 job_ai_suggestions(model 'lee')
+    const {data:picks,error:pickError}=await adminClient.from('job_ai_suggestions')
+      .select('job_id,field,evidence,value,status,created_at').eq('model','lee').order('created_at',{ascending:false}).limit(500)
+    if(pickError) throw pickError
+    const lineRows=(picks||[]).filter(p=>p.field==='line_kind')
+    const latestCommon=new Map()
+    for(const p of lineRows) if(pickScope(p.value)==='common'&&!latestCommon.has(lineKey(p.evidence))) latestCommon.set(lineKey(p.evidence),p)
+    const releasedLegacy=new Set([...latestCommon].filter(([,p])=>p.status==='rejected').map(([k])=>k))
+    const known = new Set((kinds||[]).map(k=>k.line_key).filter(k=>!releasedLegacy.has(k)))
     const pending=[]
     for(const job of jobs||[]) for(const line of job.ocr_check?.detail_fill?.unclassified||[]) {
       if(typeof line !== 'string' || !line.trim() || known.has(lineKey(line))) continue
+      if((picks||[]).some(p=>p.job_id===job.id&&p.evidence===line&&p.status!=='rejected')) continue   // 이 공고에서 정함(다시 만들기 대기)
       pending.push({jobId:job.id,title:job.title,line})
+    }
+    const titles=new Map((jobs||[]).map(j=>[j.id,j.title]))
+    const decisions=(picks||[]).filter(p=>p.field==='line_kind'||BENEFIT_CODES.includes(p.field)).map(p=>({
+      jobId:p.job_id,title:titles.get(p.job_id)??null,line:p.evidence,field:p.field,
+      code:p.field==='line_kind'?p.value?.section:p.field,scope:pickScope(p.value),released:p.status==='rejected',at:p.created_at,legacy:false}))
+    // 예전에 고른 칸(detail_line_kinds 'lee' — 다음 공고에도 적용되던 것): 그 줄을 쓴 최근 공고에 묶어 수정·해제할 수 있게 보여 준다(지우지 않음)
+    for(const k of kinds||[]) {
+      if(k.decided_by!=='lee'||latestCommon.has(k.line_key)) continue
+      const job=(jobs||[]).find(j=>(j.ocr_check?.detail_fill?.line_keys||[]).includes(k.line_key))
+      decisions.push({jobId:job?.id??null,title:job?.title??null,line:k.example,field:'line_kind',code:k.section,scope:'common',released:false,at:null,legacy:true})
     }
     // 중복 의심(Lee 2026-11-07): 회사는 같은데 일·위치를 확정 못 한 새 공고 — 같은 게시판에서 「중복 아님/중복」만 고른다.
     const {data:suspects,error:dupError}=await adminClient.from('local_jobs')
@@ -67,7 +87,7 @@ async function handleLinePicks(req,res,adminClient) {
     const byId=new Map((others||[]).map(o=>[o.id,o]))
     const duplicates=(suspects||[]).map(d=>({jobId:d.id,title:d.title,company:d.company,reason:d.duplicate_reason,
       other:byId.get(d.duplicate_of)?{jobId:d.duplicate_of,title:byId.get(d.duplicate_of).title,company:byId.get(d.duplicate_of).company}:null}))
-    return res.status(200).json({pending,duplicates})
+    return res.status(200).json({pending,duplicates,decisions})
   }
   if(req.method === 'POST' && req.body?.action === 'duplicate-decision') {
     const {jobId,decision}=req.body||{}
@@ -77,51 +97,71 @@ async function handleLinePicks(req,res,adminClient) {
     if(decideError) return res.status(409).json({error:decideError.message||'Không thể lưu'})
     return res.status(200).json({ok:true,jobId,result:data})
   }
-  if(req.method !== 'POST' || req.body?.action !== 'line-pick')
+  const action=req.body?.action
+  if(req.method !== 'POST' || (action !== 'line-pick' && action !== 'line-pick-release'))
     return res.status(400).json({error:'Invalid action'})
-  const {jobId,line,code}=req.body||{}
-  if(!Number.isSafeInteger(jobId)||typeof line!=='string'||line.length>2000||
-    typeof code!=='string'||(!SECTION_CODES.includes(code)&&!BENEFIT_CODES.includes(code)))
+  // 관리자 분류 재사용(대표 2026-12-17): 결정은 모두 기존 기록 표 job_ai_suggestions(model 'lee')에 남긴다 — 칸은 field 'line_kind'(value.section), 복리후생은 번호표 이름.
+  //  value.scope: 'job'(기본, 이번 공고에만) / 'common'(다음 공고에도 — 같은 표현만, src/lib/adminPicks.ts). 해제 = status 'rejected'(기록 남김). 수정·해제도 시각을 새로 적는다
+  //  (그 공고 하나만 다시 만들기, fill-scope adminPickChangedSql). 공통 결정을 새로 정해도 이미 만들어진 다른 공고를 한꺼번에 다시 만들지 않는다.
+  //  예전처럼 detail_line_kinds에 'lee'를 새로 쓰지 않는다(그 표가 바뀌면 그 줄을 쓴 공고 전부가 다시 만들어진다). 예전 'lee' 줄은 그대로 쓰이고, 공통 결정·해제가 덮는다.
+  const {jobId,line,code,scope='job'}=req.body||{}
+  const field=action==='line-pick-release'?req.body?.field:(SECTION_CODES.includes(code)?'line_kind':code)
+  if(!Number.isSafeInteger(jobId)||typeof line!=='string'||!line.trim()||line.length>2000||!['job','common'].includes(scope)||
+    (action==='line-pick'&&(typeof code!=='string'||(!SECTION_CODES.includes(code)&&!BENEFIT_CODES.includes(code))))||
+    (action==='line-pick-release'&&field!=='line_kind'&&!BENEFIT_CODES.includes(field)))
     return res.status(400).json({error:'Invalid selection'})
   const {data:job,error}=await adminClient.from('local_jobs')
     .select('id,ocr_check,source_text,ocr_text,benefit_tags').eq('id',jobId).maybeSingle()
   if(error) throw error
   if(!job) return res.status(404).json({error:'Job not found'})
-  const unclassified=job.ocr_check?.detail_fill?.unclassified||[]
-  if(!unclassified.includes(line))return res.status(409).json({error:'Line is no longer pending'})
-  const key=lineKey(line)
-  const {data:existing,error:existingError}=await adminClient.from('detail_line_kinds')
-    .select('line_key,decided_by').eq('line_key',key).maybeSingle()
-  if(existingError) throw existingError
-  if(existing?.decided_by==='lee')return res.status(409).json({error:'Already selected by Lee'})
-  if(SECTION_CODES.includes(code)) {
-    const {error:writeError}=await adminClient.from('detail_line_kinds').upsert({
-      line_key:key,section:code,example:line,decided_by:'lee'
-    },{onConflict:'line_key'})
+  const {data:own,error:ownError}=await adminClient.from('job_ai_suggestions')
+    .select('field,value,status').eq('job_id',jobId).eq('evidence',line).eq('model','lee')
+  if(ownError) throw ownError
+  const {data:legacy,error:legacyError}=await adminClient.from('detail_line_kinds')
+    .select('line_key,section,decided_by').eq('line_key',lineKey(line)).maybeSingle()
+  if(legacyError) throw legacyError
+  const decided=(own||[]).length>0||legacy?.decided_by==='lee'
+  const now=new Date().toISOString()
+  if(action==='line-pick-release') {
+    const mine=(own||[]).find(p=>p.field===field)
+    if(!mine&&!(field==='line_kind'&&legacy?.decided_by==='lee')) return res.status(404).json({error:'Decision not found'})
+    // 예전 'lee' 줄(detail_line_kinds)의 해제는 지우지 않고 해제 기록(공통·rejected)을 남긴다 — 뒤의 판정이 그 줄을 쓰지 않는다.
+    const row=mine?{job_id:jobId,field,evidence:line,value:mine.value,role:null,model:'lee',status:'rejected',created_at:now}
+      :{job_id:jobId,field,evidence:line,value:{section:legacy.section,scope:'common',legacy:true},role:null,model:'lee',status:'rejected',created_at:now}
+    const {error:writeError}=await adminClient.from('job_ai_suggestions').upsert(row,{onConflict:'job_id,field,evidence'})
     if(writeError)throw writeError
-    // R7 reserves ocr_check for the machine DB role. The choice table above
-    // is the regeneration input; enqueue the existing workflow below without
-    // modifying OCR evidence through service_role.
   } else {
-    const source=[job.source_text,job.ocr_text].filter(Boolean).join('\\n')
-    if(!source.includes(line))return res.status(409).json({error:'Evidence not in original source'})
-    // R7: 판정 칸(ocr_check)은 DB 소유자 계정만 쓴다 — 서버 키로 공고 표를 고치지 않고, 선택만 기존 기록 표(job_ai_suggestions)에 남긴다.
-    // 아래 검사 신호로 도는 ai-classify(DB 소유자)가 같은 선택을 공고에 반영한다(lee_benefits 기록·복리후생 칸, #1171 B단계 2차).
-    const {error:writeError}=await adminClient.from('job_ai_suggestions').upsert({
-      job_id:jobId,field:code,value:true,evidence:line,role:null,model:'lee',status:'suggested'
-    },{onConflict:'job_id,field,evidence'})
+    // 새로 고르기는 아직 못 정한 줄만, 수정은 이미 정한 줄(이 공고의 결정 또는 예전 'lee' 줄)만.
+    const unclassified=job.ocr_check?.detail_fill?.unclassified||[]
+    if(!unclassified.includes(line)&&!decided)return res.status(409).json({error:'Line is no longer pending'})
+    if(field!=='line_kind') {
+      const source=[job.source_text,job.ocr_text].filter(Boolean).join('\\n')
+      if(!source.includes(line))return res.status(409).json({error:'Evidence not in original source'})
+    }
+    // 같은 줄의 다른 결정(칸↔복리후생을 바꾼 수정)은 해제로 남긴다 — 한 줄에 관리자 결정은 하나.
+    for(const p of (own||[]).filter(p=>p.field!==field&&p.status!=='rejected')) {
+      const {error:offError}=await adminClient.from('job_ai_suggestions').upsert({job_id:jobId,field:p.field,evidence:line,value:p.value,role:null,model:'lee',status:'rejected',created_at:now},{onConflict:'job_id,field,evidence'})
+      if(offError)throw offError
+    }
+    // R7: 판정 칸(ocr_check)은 DB 소유자 계정만 쓴다 — 서버 키로 공고 표를 고치지 않고 결정만 기록한다. 반영은 아래 검사 신호로 도는 작업(DB 소유자):
+    //  칸 = detail-fill이 그 공고를 원문에서 다시 만듦 / 복리후생 = ai-classify의 관리자 선택 반영(lee-benefit-picks, status 'suggested'만 집음).
+    //  AI 제안 줄(같은 근거)이 먼저 있어도 관리자 값으로 바꾼다(AI 쓰기는 model <> 'lee' 조건이라 반대로는 못 덮는다).
+    const row=field==='line_kind'
+      ?{job_id:jobId,field,evidence:line,value:{section:code,scope},role:null,model:'lee',status:'applied_by_lee',created_at:now}
+      :{job_id:jobId,field,evidence:line,value:{scope},role:null,model:'lee',status:'suggested',created_at:now}
+    const {error:writeError}=await adminClient.from('job_ai_suggestions').upsert(row,{onConflict:'job_id,field,evidence'})
     if(writeError)throw writeError
   }
   // ocr_check/번호표 수정만으로는 local_jobs 입력 트리거가 작동하지 않으므로 검사 신호를 명시적으로 예약한다.
   const {error:queueError}=await adminClient.from('job_signal_queue')
     .upsert({workflow:'job-ocr-check.yml',requested_at:new Date().toISOString()},{onConflict:'workflow'})
   if(queueError)throw queueError
-  return res.status(200).json({ok:true,jobId,code,decided_by:'lee',rebuild_required:true})   // 칸 번호·복리후생 모두 검사 작업이 반영(#1171 B단계 2차)
+  return res.status(200).json({ok:true,jobId,code:action==='line-pick'?code:null,field,scope,released:action==='line-pick-release',decided_by:'lee',rebuild_required:true})   // 칸 번호·복리후생 모두 검사 작업이 반영(#1171 B단계 2차)
 }
 
 export function createAdminUsersHandler(injectedDependencies) {
   return async function adminUsersHandler(req, res) {
-    const isLinePick = req.url?.includes('operation=line-picks') || req.body?.action === 'line-pick' || req.body?.action === 'duplicate-decision'
+    const isLinePick = req.url?.includes('operation=line-picks') || req.body?.action === 'line-pick' || req.body?.action === 'line-pick-release' || req.body?.action === 'duplicate-decision'
     if (!isLinePick && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
     const token = bearerToken(req)
