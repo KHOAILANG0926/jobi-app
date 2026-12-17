@@ -260,7 +260,7 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.equal(allSix.stores?.length, 6, JSON.stringify(allSix.stores)); assert.ok(!allSix.overflow && !allSix.deferred_stores)
   const oneQuota = await precheckLocation(db, async () => null, sixInput, null, async (t: string) => { if (t.includes('60 Trần Phú')) throw new Error('quota_exhausted'); return sixPlace(t) })
   assert.equal(oneQuota.findable, true); assert.equal(oneQuota.stores?.length, 5, JSON.stringify(oneQuota.stores))
-  assert.deepEqual(oneQuota.deferred_stores, [{ address: '60 Trần Phú, P. Kinh Bắc, Bắc Ninh', reason: 'google_quota' }], JSON.stringify(oneQuota.deferred_stores)); assert.ok(!oneQuota.unfound)
+  assert.deepEqual(oneQuota.deferred_stores, [{ address: '60 Trần Phú, P. Kinh Bắc, Bắc Ninh', reason: 'google_quota', workplaceId: 'w6' }], JSON.stringify(oneQuota.deferred_stores)); assert.ok(!oneQuota.unfound) // 2026-12-17: 보류 지점도 자기 근무지 번호(w6)를 달고 온다
   console.log('precheck 종단: 실제 Muaban 원문 — Jollibee 4곳 개별 검색·일부 못 찾음·전부 못 찾음, Vinamilk Ninh Xá 반영, 6곳 상한 없음·한도 지점만 보류')
 }
 

@@ -43,11 +43,14 @@ export const IMAGE_LIMIT = 5
 /** 근무지 하나(대표 2026-12-17 판정 구조 개선 ①): 위치 확인이 확정한 좌표·근거를 근무지 번호(id)에 묶는다 — 저장 직전 묶음(intake-store buildPayload)은
  *  주소 글자를 다시 맞춰 보지 않고 이 번호로 좌표를 넘긴다. 주소 표현이 바뀌어도(근무지 줄 정리·더 자세한 주소) 같은 근무지의 확정 좌표가 따라간다. */
 export type Workplace = { id: string; address: string; point: Record<string, unknown> | null }
+/** 한도·장애로 지금 확인 못 한 지점(2026-12-14) — 보류 줄로 남길 그 지점의 공고(job)를 엔진이 그 업체·근무지 번호로 만들어 준다(대표 2026-12-17:
+ *  다른 업체·다른 지점 공고를 복사해 만들지 않게). */
+export type DeferredBranch = { address: string; reason: string; job: IntakeJob }
 /** 한 원문에 고용주가 여럿일 때(②) 업체별 판정 결과 — 보고용(회사 이름·판정 종류·사유). */
 export type PartResult = { company: string; kind: string; reason?: string; jobs?: number }
 
 export type IntakeResult =
-  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; deferred: { address: string; reason: string }[]; parts?: PartResult[]
+  | { kind: 'register'; jobs: IntakeJob[]; verdict: Verdict; unfound: string[]; deferred: DeferredBranch[]; parts?: PartResult[]
       /** 위치 확인이 처음 확정한 근무지(번호·좌표) 사본 — 저장 직전 묶음과 번호별로 대조하는 기준(무저장 검증) */
       workplaces?: Workplace[] }
   | { kind: 'held'; reason: string; job: IntakeJob; verdict?: Verdict }
@@ -412,9 +415,15 @@ export class IntakeEngine {
     this.titleNotAddress(job, fromText)
     const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
     // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 찾은 지점은 등록하고 이 지점만 받는 곳이 지점별로 보류한다.
-    const deferred = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
-      .map((d) => ({ address: str((d as Record<string, unknown>)?.address).trim(), reason: str((d as Record<string, unknown>)?.reason).trim() }))
+    // 보류 지점의 공고는 이 판정(이 업체의 글 부분)의 공고에서 만든다 — 업체·근무지 번호가 그 지점 자기 것(위치 확인이 붙인 번호, 업체 순번 포함)
+    const prefix = job._segment != null && str(job._segment) ? `e${str(job._segment)}-` : ''
+    const deferred: DeferredBranch[] = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
+      .map((d) => ({ address: str((d as Record<string, unknown>)?.address).trim(), reason: str((d as Record<string, unknown>)?.reason).trim(),
+        id: str((d as Record<string, unknown>)?.workplaceId).trim() }))
       .filter((d) => d.address && DEFERRED_REASONS.has(d.reason))
+      .map((d) => { const { _workplaces: _w, ...own } = structuredClone(job)
+        return { address: d.address, reason: d.reason, job: { ...own, location: d.address, work_locations: [{ raw_address: d.address }],
+          branch_location: d.address, _workplace: { id: d.id ? prefix + d.id : null, point: null } } } })
     // 근무지(①): 위치 확인 한 번의 결과로 근무지마다 번호를 붙여 좌표를 묶었다(location → workplacesOf). 공고마다 자기 근무지 하나를 들고 간다.
     const workplaces = (Array.isArray(job._workplaces) ? job._workplaces : []) as Workplace[]
     const initial = structuredClone(workplaces)

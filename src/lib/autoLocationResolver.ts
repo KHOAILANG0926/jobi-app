@@ -16,7 +16,7 @@ export type LocationDecision = (Omit<LocatedPoint, 'workLocationId'> | {kind: 'u
   /** 다른 매장 핀(찾은 매장만, 2026-11-11). DB map_r1_complete가 매장마다 같은 위치 쓰기 함수로 기록한다. */
   others?: LocationDecision[]
   /** 받는 곳(intake)의 여러 매장 판정에서 한도·장애로 지금 확인 못 한 매장 주소 — 찾은 매장은 등록하고 이 매장들만 보류한다(2026-12-14 수집 3단계). */
-  deferredStores?: { address: string; reason: string }[] }
+  deferredStores?: { address: string; reason: string; workplaceId?: string }[] }
 export interface ResolverDeps {
   /** 등록 전 수집 입구에서만 설정한다. 저장된 공고의 재시도에는 적용하지 않는다. */
   intake?: boolean
@@ -70,7 +70,7 @@ async function resolveAllStores(job: ResolverJob, providedDeps: ResolverDeps): P
   }
   const found = results.filter((r) => r.kind !== 'unresolved' && precheckVerdict(r).findable)
   const blockedAt = results.flatMap((r, i) => (!found.includes(r) && checkBlocked(r) ? [i] : []))
-  const deferredAt = (i: number) => ({ address: stores[i]!.address, reason: checkBlocked(results[i]!)! })
+  const deferredAt = (i: number) => ({ address: stores[i]!.address, reason: checkBlocked(results[i]!)!, ...(stores[i]!.workplaceId ? { workplaceId: stores[i]!.workplaceId } : {}) })
   // 한도·장애로 확인 못 한 매장: 받는 곳이 지점별로 나눌 때(holdPerStore)는 찾은 매장을 등록하고 그 매장만 보류한다(deferredStores).
   //  찾은 매장이 없거나 등록 뒤 위치 찾기·사이트 칸 다중 근무지(한 공고에 여러 근무지 줄)는 예전처럼 공고 전체를 보류(다음에 다시) — 매장을 빠뜨린 채 완료로 두지 않는다(Codex #697).
   if (blockedAt.length && (!providedDeps.holdPerStore || !found.length)) {

@@ -677,4 +677,41 @@ function fakeDb(rows: ExistingRow[] = []) {
   eq([segmentIdentity({ source_url: url, _segment: 1 }).source_url, segmentIdentity({ source_url: url, _segment: 2 }).source_url, segmentIdentity({ source_url: url }).source_url], [url, `${url}#e2`, url], '③ 업체 순번 원본 식별자')
   eq(segmentIdentity({ source_url: `${url}#e2`, _segment: 2 }).source_url, `${url}#e2`, '③ 두 번 붙이지 않음')
 }
+
+// 2026-12-17 다중 업체 공고에서 두 번째 업체의 일부 지점만 보류 → 보류 줄은 그 업체·지점 자기 정보(첫 업체와 섞이지 않음) → 다시 판정 때 그 지점만 그 업체로 등록
+{
+  const body = 'CTY AAA PACK - KCN QV1\nNgày 350\nCTY BBB TECH - Lô 7 KCN Yên Phong; Lô 9 KCN VSIP\nNgày 330\nLH/Zalo: 0912345678'
+  const url = 'https://www.facebook.com/groups/1/posts/77'
+  let quota = true
+  const eng = () => new IntakeEngine({
+    readCompany: async (text: string) => (text === body
+      ? { name: 'CTY AAA PACK', employers: [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK' }, { name: 'CTY BBB TECH', start: 'CTY BBB TECH' }], shared_from: 'LH/Zalo' }
+      : { name: text.startsWith('CTY BBB') ? 'CTY BBB TECH' : 'CTY AAA PACK' }),
+    readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
+    readOccupation: async () => ({ code: '9329', evidence: 'Ngày' }), readWorkDays: async () => ({ work_days: '' }), readPoster: async () => null, readAddress: async () => ({}),
+    precheck: async (input: Record<string, unknown>) => {
+      const branch = ((input.ai_addresses as string[] | undefined) ?? [])[0]
+      if (branch === 'Lô 9 KCN VSIP') return quota ? { findable: false, reason: 'google_quota' }
+        : { findable: true, location: branch, workplaces: [{ id: 'w1', address: branch, point: { address: branch, lat: 9, lng: 9, kind: 'exact' } }] }
+      return String(input.source_text).startsWith('CTY BBB')
+        ? { findable: true, location: 'Lô 7 KCN Yên Phong', workplaces: [{ id: 'w1', address: 'Lô 7 KCN Yên Phong', point: { address: 'Lô 7 KCN Yên Phong', lat: 7, lng: 7, kind: 'exact' } }],
+            deferred_stores: [{ address: 'Lô 9 KCN VSIP', reason: 'google_quota', workplaceId: 'w2' }] }
+        : { findable: true, location: 'KCN QV1', workplaces: [{ id: 'w1', address: 'KCN QV1', point: { address: 'KCN QV1', lat: 1, lng: 1, kind: 'exact' } }] }
+    } } as unknown as IntakeDeps)
+  const db = fakeDb(); const sent: Job[] = []
+  db.ingest = async (p) => { sent.push(p); return 900 + sent.length }
+  const post: Job = { source: 'facebook', source_url: url, title: 'Tuyển', company: 'Nhà tuyển dụng Facebook', source_text: body,
+    description: `[source:facebook] ${body}`, location: 'Bắc Ninh', employer_phone: '0912345678' }
+  const r = await receiveJob(db, eng(), post)
+  eq([r.status, (r as { held_branches?: number }).held_branches, sent.map((p) => [p.company, p.source_url, p.branch_location])],
+    ['registered', 1, [['CTY AAA PACK', url, 'KCN QV1'], ['CTY BBB TECH', `${url}#e2`, 'Lô 7 KCN Yên Phong']]], '업체별 등록 + 두 번째 업체 한 지점 보류')
+  const hold = [...db.store].filter(([k]) => k.startsWith(`${HOLD_KIND}/`)).map(([, v]) => v)
+  eq(hold.map((h) => [h.payload.company, h.payload.source_url, h.payload.branch_location, String(h.payload.source_text).includes('CTY AAA')]),
+    [['CTY BBB TECH', `${url}#e2`, 'Lô 9 KCN VSIP', false]], '보류 줄 = 두 번째 업체 자기 정보(첫 업체 글·이름 없음)')
+  // 다시 판정: 한도가 풀리면 그 지점 하나만 그 업체로 등록
+  quota = false
+  for (const h of hold) h.meta.next_at = new Date(Date.now() - 60000).toISOString()
+  const got = await retryHeld(db, eng(), { accepts: () => true })
+  eq([got?.status, sent.slice(2).map((p) => [p.company, p.source_url, p.branch_location])], ['registered', [['CTY BBB TECH', `${url}#e2`, 'Lô 9 KCN VSIP']]], '다시 판정 = 그 업체 그 지점만')
+}
 console.log('intakeStore: 파이썬 입구 대조(줄 이름·묶음·사전 검사·제외 기록·같은 공고 판정)·보류함·원본 보관·받은 공고 처리·기존 공고 보완 시험 통과')

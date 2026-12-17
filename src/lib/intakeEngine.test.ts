@@ -436,6 +436,25 @@ console.log('intakeEngine: 판정 흐름 시험 통과')
   eq([half.kind, 'job' in half ? half.job.source_text : ''], ['held', body], '③ 보류는 원래 글 전체')
 }
 
+// 2026-12-17 보류 지점은 그 업체·근무지 번호로 만든다 — 두 번째 업체의 일부 지점만 보류돼도 첫 업체 정보가 섞이지 않는다
+{
+  const body = 'CTY AAA PACK - KCN QV1\nNgày 350\nCTY BBB TECH - Lô 7 KCN Yên Phong; Lô 9 KCN VSIP\nNgày 330\nLH/Zalo: 0900000000'
+  const r = await new IntakeEngine(deps({
+    readCompany: (text) => Promise.resolve(text === body
+      ? { name: 'CTY AAA PACK', employers: [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK' }, { name: 'CTY BBB TECH', start: 'CTY BBB TECH' }], shared_from: 'LH/Zalo' }
+      : { name: text.startsWith('CTY BBB') ? 'CTY BBB TECH' : 'CTY AAA PACK' }),
+    precheck: (input) => Promise.resolve(String(input.source_text).startsWith('CTY BBB')
+      ? { findable: true, location: 'Lô 7 KCN Yên Phong', workplaces: [{ id: 'w1', address: 'Lô 7 KCN Yên Phong', point: { lat: 7, lng: 7 } }],
+          deferred_stores: [{ address: 'Lô 9 KCN VSIP', reason: 'google_quota', workplaceId: 'w2' }] }
+      : { findable: true, location: 'KCN QV1', workplaces: [{ id: 'w1', address: 'KCN QV1', point: { lat: 1, lng: 1 } }] }),
+  })).decide(fb({ source_text: body }))
+  if (r.kind !== 'register') throw new Error('보류 지점 ' + r.kind)
+  eq(r.jobs.map((j) => [j.company, (j._workplace as { id: string }).id]), [['CTY AAA PACK', 'e1-w1'], ['CTY BBB TECH', 'e2-w1']], '보류 지점: 찾은 지점은 업체별 등록')
+  const d = r.deferred[0]!
+  eq([r.deferred.length, d.job.company, d.job.branch_location, (d.job._workplace as { id: string }).id, d.job._segment, String(d.job.source_text).includes('CTY AAA')],
+    [1, 'CTY BBB TECH', 'Lô 9 KCN VSIP', 'e2-w2', 2, false], '보류 지점 = 두 번째 업체 자기 정보·자기 근무지 번호(첫 업체 글 없음)')
+}
+
 // ③ 채용 글이 아님(학원·상품 광고): 직업분류 읽기가 not_hiring → 지도 조회 없이 수집 안 함. 채용 글은 그대로.
 {
   const calls: Calls = []

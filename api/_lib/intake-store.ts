@@ -609,8 +609,9 @@ async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, o
   decided.jobs = decided.jobs.map(segmentIdentity)
   await recordUnfound(db, decided.jobs[0]!, decided.verdict)
   // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 지점마다 자기 보류 줄 — 다시 확인(retryHeld)이 그 지점 하나만 다시 판정한다. 찾은 지점 등록은 막지 않는다.
+  // 보류 지점 공고는 엔진이 그 지점의 업체·근무지 번호로 만든 것 그대로(대표 2026-12-17 — 첫 공고를 복사하면 다른 업체 정보가 섞인다). 업체 공고 원본 식별자도 같은 규칙.
   for (const d of decided.deferred) {
-    const branch = { ...decided.jobs[0]!, location: d.address, work_locations: [{ raw_address: d.address }], branch_location: d.address }
+    const branch = segmentIdentity(d.job)
     await holdJob(db, branch, d.reason, 'held')
     await note(branch, { outcome: 'held', reason: d.reason })
   }

@@ -173,7 +173,7 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 지점별 검색 결과 기록(Lee 2026-12-09): 일부 지점만 찾았으면 못 찾은 지점 주소를 돌려줘 수집기가 원본 이력에 남긴다(조용한 누락 금지). 못 찾은 이유 코드는 trace.reasons 그대로.
   // 한도·장애로 지금 확인 못 한 매장(2026-12-14 수집 3단계 — 매장 수 상한 없음): 찾은 매장은 등록하고 이 매장만 수집기가 지점별로 보류(location-hold)한다. '못 찾음'과 섞지 않는다.
   const deferredStores = !verdict.findable ? []
-    : (found.deferredStores ?? (blockedRest ? rest.targets.map((t) => ({ address: t.address, reason: checkBlocked(found) })) : [])).filter((d) => d.address && !ordered.includes(d.address))
+    : (found.deferredStores ?? (blockedRest ? rest.targets.map((t) => ({ address: t.address, reason: checkBlocked(found), workplaceId: t.workplaceId })) : [])).filter((d) => d.address && !ordered.includes(d.address))
   const unfound = verdict.findable && job.targets.length > 1 ? job.targets.map((t) => t.address).filter((a) => a && !ordered.includes(a) && !deferredStores.some((d) => d.address === a) && !(stores.length ? stores : [result.address]).includes(a)) : []
   // 다른 매장의 근거를 대표 매장에 복사하지 않는다. 관리자 확정은 기존 DB 재사용 경로가 담당한다.
   const points = verdict.findable ? [found, ...(found.others ?? [])].filter(p => validPoint(p) && p.address)
