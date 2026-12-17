@@ -18,7 +18,7 @@
   {"key": "province:hai phong", "aliases": ["hai phong"]},
   {"key": "province:hung yen", "aliases": ["hung yen"]},
   {"key": "province:ha noi", "aliases": ["ha noi"]},
-  {"key": "province:bac ninh", "aliases": ["bac ninh"]},
+  {"key": "province:bac ninh", "aliases": ["bac ninh", "tp bn"]},
   {"key": "province:vinh phuc", "aliases": ["vinh phuc"]},
   {"key": "province:ninh binh", "aliases": ["ninh binh"]},
   {"key": "province:ha nam", "aliases": ["ha nam"]},
