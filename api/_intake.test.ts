@@ -2,8 +2,8 @@
 // 실제 AI·지도·DB는 부르지 않는다: 열쇠 확인, 받지 않는 칸, DB 통로가 기존 표·입구를 같은 모양으로 부르는지, 원문 1건이 끝까지 가는지.
 import { createIntakeHandler, cleanJob, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
 import { readFileSync } from 'node:fs'
-import { channelFor, usesIntake } from './_lib/intake-store.ts'
-import { downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
+import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
+import { downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
 import { IMAGE_GONE } from './_lib/intake-finish.mjs'
 
 function assert(c: unknown, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
@@ -137,6 +137,22 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   assert((await call({ method: 'POST', headers: { authorization: 'Bearer wrong' }, body: { job: JOB, dry_run: true } }, dry)).code === 401, '시험 실행도 열쇠 필요')
   await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { job: JOB, model: DRY_RUN_MODELS[2] } }, dry)
   assert(got.length === 1 && Object.keys(got[0]!.times).every((k) => k !== 'model'), '평소 처리는 요청으로 모델을 못 바꾼다')
+}
+
+// 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 글 없이 공고 번호 하나 — 처리(receive)·시험 실행(dryRun)을 부르지 않고 replay만, 같은 열쇠
+{
+  got = []
+  const asked: unknown[] = []
+  const rp = { ...deps, async dryRun() { throw new Error('부르면 안 됨') }, async replay(id: number) { asked.push(id); return { status: 'dry_run', kind: 'register', job_id: id, before: [], after: [], ms: 1 } } }
+  const post = (body: Record<string, unknown>, auth = `Bearer ${KEY_A}`) => call({ method: 'POST', headers: { authorization: auth }, body }, rp)
+  const ok = await post({ dry_run: true, replay_job_id: 7806 })
+  assert(ok.code === 200 && ok.body.kind === 'register' && ok.body.job_id === 7806 && got.length === 0, '공고 번호 다시 판정 → replay만, 저장 처리 없음')
+  for (const bad of ['7806', 0, -1, 1.5]) assert((await post({ dry_run: true, replay_job_id: bad })).code === 400, `번호 모양이 아니면 400: ${bad}`)
+  assert((await post({ dry_run: true, replay_job_id: 7806 }, 'Bearer wrong')).code === 401, '다시 판정도 열쇠 필요')
+  assert((await post({ replay_job_id: 7806 })).code === 400 && got.length === 0, '저장 없는 시험 실행 표시(dry_run) 없이는 다시 판정하지 않는다')
+  same(asked, [7806], 'replay는 올바른 요청에만')
+  const down = { ...rp, async replay() { throw Object.assign(new Error('x'), { code: 'replay_job' }) } }
+  assert((await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { dry_run: true, replay_job_id: 7806 } }, down)).code === 503, '조회 실패 → 503')
 }
 
 // 받는 곳 판정: 받지 않는 수집원(한국)의 글은 저장 처리하지 않는다 — 판정을 못 읽어도 받지 않는다.
@@ -433,6 +449,27 @@ const readers = {
   same([expired.kind, expired.reason], ['rejected', 'deadline_expired'], '마감 지난 글은 위치 확인 전에 제외(받는 곳과 같은 순서)')
   const silent = await tryOne({ ...post(), employer_phone: '', source_text: 'Tuyển công nhân may tại Bắc Ninh', description: '[source:muaban] Tuyển công nhân may tại Bắc Ninh' }, { readers, precheck: async () => ({ findable: true }), readAddress: async () => ({}) })
   same([silent.kind, silent.reason], ['review', 'no_contact'], '연락처 없는 글은 검토 보류')
+}
+
+// ── 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 공고 번호 → 같은 글의 보관 원본을 지금 판정 코드로, 저장된 공고와 나란히. DB에는 아무것도 쓰지 않는다 ──
+{
+  const url = post().source_url
+  const saved = { id: 7806, source_url: url, title: 'Võ Cường, Ngô Sĩ Liên', company: 'Công ty TNHH ABC Vina', location: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', occupation_code: '51312',
+    active: true, admin_hidden: false, job_work_locations: [{ raw_address: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', point_kind: 'exact', location_verified: true, lat: 21.1 }] }
+  const { db, artifacts, calls } = fakeSupabase({ jobs: [saved] })
+  await intakeDb(db).artifactInsertIfAbsent('crawl-source', await holdName({ source_url: url }), post(), { history: [] })
+  const before = JSON.stringify(artifacts)
+  const two = ['Lô 1 KCN Quế Võ, Bắc Ninh', 'Lô 2 KCN Quế Võ, Bắc Ninh']
+  const r = await replayOne(db, 7806, { readers, readAddress: async () => ({}),
+    precheck: async () => ({ findable: true, kind: 'exact', location: two[0], stores: two, points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
+  same([r.status, r.kind, r.job_id], ['dry_run', 'register', 7806], '다시 판정 = 저장 없는 시험 실행')
+  same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '51312', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고')
+  same(r.after.map((j: Record<string, unknown>) => [j.location, j.pin]), [[two[0], true], [two[1], false]], '수정 뒤 = 지점별 공고·핀은 그 지점 근거가 있을 때만')
+  assert(!JSON.stringify(r).includes('Liên hệ') && !JSON.stringify(r).includes('0912'), '답에 원문 글자·전화번호를 싣지 않는다')
+  same([JSON.stringify(artifacts), calls.rpc.length, calls.uploads.length], [before, 0, 0], '보관·보류함·등록·사진 저장 없음')
+  const none = await replayOne(fakeSupabase({ jobs: [{ id: 5, source_url: 'https://muaban.net/x' }] }).db, 5, { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })
+  same([none.kind, none.reason], ['no_source', 'no_archived_source'], '보관 원본이 없으면 판정하지 않는다')
+  same((await replayOne(fakeSupabase().db, 9, { readers, readAddress: async () => ({}), precheck: async () => ({}) })).reason, 'no_job', '없는 공고 번호')
 }
 
 console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시험 실행·DB 통로·사진·엔진 부품·끝에서 끝까지 — all assertions passed')

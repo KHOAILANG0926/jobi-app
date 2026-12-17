@@ -118,6 +118,26 @@ def run():
         assert "7001" in body and phone not in body and "MANUALRUNID" not in body and "facebook.com" not in body, body
     finally:
         os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    # 8) 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 공고 번호만 보내고 본문 칸은 쓰지 않는다. 답의 수정 전·후를 공고별 줄로, 숫자·주소는 가린다.
+    sent_bodies: list = []
+    replay_answer = {"status": "dry_run", "kind": "register", "job_id": 7806, "ms": 1200,
+                     "before": [{"id": 7806, "title": "Tuyển NV", "company": "AN café", "location": "Võ Cường, Ngô Sĩ Liên", "occupation_code": "51312", "public": True, "pin": "exact"}],
+                     "after": [{"title": "Nhân viên pha chế", "company": "AN café", "location": "Võ Cường, Bắc Ninh", "occupation_code": "51312", "pin": True},
+                               {"title": "Nhân viên pha chế", "company": "AN café", "location": "Ngô Sĩ Liên 0912345678", "occupation_code": "51312", "pin": False}],
+                     "unfound": ["https://x.example/1"]}
+    lines = []
+    rc = m.main(event({"text": "", "replay_job_ids": "7806, 7807 7806"}), post=lambda body: (sent_bodies.append(body), (200, replay_answer))[1], out=lines.append)
+    assert rc == 0, lines
+    assert sent_bodies == [{"dry_run": True, "replay_job_id": 7806}, {"dry_run": True, "replay_job_id": 7807}], sent_bodies
+    text = "\n".join(lines)
+    assert "수정 전(저장된 공고): 1건" in text and "수정 뒤(다시 판정): 2건" in text and "Nhân viên pha chế" in text, text
+    assert "0912345678" not in text and "x.example" not in text, text
+    for bad in ("abc", "1,2,x", ",".join(str(i) for i in range(1, 30))):
+        lines = []
+        assert m.main(event({"text": "", "replay_job_ids": bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
+    lines = []
+    assert m.main(event({"text": "", "replay_job_ids": "7806"}), post=lambda body: (503, {"error": "intake_unavailable"}), out=lines.append) == 1, lines
+
     print("intake_manual: 수집기와 같은 묶음·전환 스위치·글 주소·사진 주소·답 그대로·기록에 입력 없음·입력 오류 — 통과")
 
 

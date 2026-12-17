@@ -283,6 +283,12 @@ def ask(job: dict, *, read_at: str | None = None, dry_run: bool = False, post=No
     return (post or _post)(body)
 
 
+def replay(job_id: int, *, post=None) -> tuple[int, dict]:
+    """보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 공고 번호 하나를 보내면 받는 곳이 그 공고 원문 글의 보관 원본을 지금 판정 코드로 다시 판정해
+    저장된 공고(수정 전)와 다시 판정한 결과(수정 뒤)를 답한다. 원문은 오가지 않는다(번호만 보내고 답에는 제목·근무지·직업코드·핀 여부만)."""
+    return (post or _post)({"dry_run": True, "replay_job_id": int(job_id)})
+
+
 UNDELIVERED = "intake_undelivered"  # 서버 보류함에 넣을 때의 사유 글자
 KEPT = "kept"  # 닿지 못했지만 서버 보류함에 넣었다 — 받는 곳이 이어받으므로 수집기가 다시 보낼 필요 없음
 

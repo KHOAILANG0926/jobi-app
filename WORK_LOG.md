@@ -1,3 +1,9 @@
+## 2026-12-17 — 보관 원문 다시 판정(저장 없음) (Claude)
+- 요청: 대표 "기존 Facebook 9건의 보관 원문으로 수정 전후 비교" → 비교 장치 없음 보고 → 대표 "1"(저장 없는 재판정 실행을 기존 워크플로에 추가).
+- 변경: `api/intake.js`(시험 실행에 `replay_job_id` — 글 대신 공고 번호) · `api/_lib/intake-runtime.mjs` `replayOne`(그 공고 원문 글의 보관 원본 crawl-source를 지금 `decide`로 판정, 저장된 같은 글 공고와 나란히 — 제목·회사·근무지·직업코드·핀만, 원문 없음) · `crawler/intake_send.py` `replay`·`crawler/intake_manual.py`(입력 `replay_job_ids`) · `intake-manual.yml` 입력 1칸.
+- 검증: `api/_intake.test.ts`(요청 모양·열쇠·저장 없음·보관 원본 없음)·`crawler/test_intake_manual.py`(번호만 보냄·숫자/주소 가림) 통과, tsc 통과.
+- 남은 문제: 병합 뒤 수동 실행(7802~7811)으로 비교 — 위치 확인은 검색 기록 재사용·한도 기록이 있을 수 있음(기존 시험 실행과 같음).
+
 ## 2026-12-16 — 크롤링 개발 마무리: 공통 결함 5건 (Claude)
 - 요청: 대표 "추가 조사 종료, 기존 결과로 5개 공통 결함 수정·통합 검증, 한 PR".
 - 변경: `read-occupation-ai.mjs`(직무 이름을 세부 코드와 따로 돌려줌·판독기 판 OCCUPATION_READ_VERSION) · `intakeEngine.ts`(제목 분리·주소 제목은 근거 구절·판 다른 코드 다시 읽기·확정 주소 근무지 줄) · `intake-runtime.mjs`·`intake-store.ts`(판 전달·보류 줄 표지) · `occupation-fill.mjs`(분류 불가 공유) · `businessType.ts`·`business-type.mjs`(같은 글 지점 업종 공유) · CLAUDE.md 2절·RULES_CORE.
@@ -53,8 +59,3 @@
 - 변경: #1560 받는 곳·수집기 `new_only`(수동 1건 저장은 같은 공고면 기존 공고 변경 없이 existing, 보류함 다시 확인 없음). 읽기 전용 조회 #1561~#1564.
 - 검증: tsc·`npm test` 185/185·크롤러 시험 통과, #1560 운영 검사 성공. 실전: 미리 보기 26건(기존 등록 0·이전 미리 보기 보관 4) → 1단계 공고 7780 저장(받음→저장 28.5초), 공개 실패 inspect_failed(junk: 교대 줄 이동으로 빈 이름표 — 로컬 재현). 기존 보류 재처리 0(이력 확인).
 - 남은 문제: 상세요강 교대 줄 배치 결함(공통 `jobDescriptionBuild`), 2단계 10건 미실시(대표 결정 대기).
-## 2026-12-14 — 크롤링 개선 1단계 ①~⑥·잔재 정리 (Claude)
-- 요청(대표 12-14 "기존 크롤링 구조 정리와 개선안 1단계 ①~⑥ 모두 진행", Codex 추가 결함 3건 포함).
-- 변경: #1557(crawler/·api/_lib/intake-*·auto-location-runtime·intakeEngine) 1단계 ①~⑥·보류함 0건 복구·HOLD_ONLY `{retry_held,company}`·시험 전용 함수 7개 삭제 · #1558(대표 승인) ops-publish-jobs.yml 삭제·고아 함수 7개 drop migration(+setup/local/production_check)·claude-auto 주석.
-- 검증: tsc·`npm test` 185/185·build·크롤러 시험 전부·DOM 시험 16/16(CI crawl-install 성공)·폐기용 PG16 migration 시험.
-- 남은 문제: Geoapify(TopCV 좌표 실제 사용, VPS 열쇠 미확인)·R7 글자 없는 사진(정책)·실제 수집 시험(대표 지시 뒤).

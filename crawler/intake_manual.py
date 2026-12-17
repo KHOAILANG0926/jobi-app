@@ -30,6 +30,7 @@ FACEBOOK_HOSTS = ("facebook.com", "fb.com", "fb.watch")
 KEPT_QUERY = ("story_fbid", "id", "fbid", "v", "multi_permalinks")  # 글을 가리키는 칸만 남긴다(나머지는 추적 값)
 ANSWER_KEYS = ("status", "kind", "reason", "error", "job_ids", "job_id", "held_branches", "published", "unpublished",
                "branches", "unfound", "deferred", "occupation", "work_days", "ms", "received_at", "done_at")
+REPLAY_LIMIT = 20  # 보관 원문 다시 판정 한 번에 받는 공고 번호 수 상한
 
 
 class BadInput(ValueError):
@@ -104,9 +105,64 @@ def inputs(path: str | None = None) -> dict:
     return {k: ("" if v is None else str(v)) for k, v in (data.get("inputs") or {}).items()}
 
 
+def replay_ids(raw: str) -> list[int]:
+    """보관 원문 다시 판정할 공고 번호(쉼표·공백 구분). 숫자가 아니거나 너무 많으면 입력 오류."""
+    parts = [p for p in re.split(r"[\s,]+", raw or "") if p]
+    if not all(p.isdigit() and 0 < int(p) < 10**9 for p in parts):
+        raise BadInput("replay_not_number")
+    if len(parts) > REPLAY_LIMIT:
+        raise BadInput("replay_too_many")
+    return list(dict.fromkeys(int(p) for p in parts))
+
+
+def replay_lines(job_id: int, status: int, got: dict) -> list[str]:
+    """다시 판정 답 → 공고별 비교 줄(수정 전 = 지금 저장된 같은 글의 공고, 수정 뒤 = 보관 원본을 지금 코드로 판정한 지점 공고). 숫자·주소는 safe로 가린다."""
+    got = got if isinstance(got, dict) else {}
+    head = f"### 공고 {job_id} — HTTP {status or '연결 실패·시간 초과'} · 판정 {safe(got.get('kind', got.get('error', '-')))}" + (f" · 사유 {safe(got.get('reason'))}" if got.get("reason") else "") + f" · {safe(got.get('ms', '-'))}ms"
+    lines = [head]
+    for label, key in (("수정 전(저장된 공고)", "before"), ("수정 뒤(다시 판정)", "after")):
+        rows = got.get(key) if isinstance(got.get(key), list) else []
+        lines.append(f"- {label}: {len(rows)}건")
+        for r in rows[:REPLAY_LIMIT]:
+            r = r if isinstance(r, dict) else {}
+            lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("id", "title", "company", "location", "occupation_code", "pin", "public") if k in r))
+    for key, label in (("unfound", "못 찾은 지점"), ("deferred", "지금 확인 못 한 지점")):
+        if got.get(key):
+            lines.append(f"- {label}: {json.dumps(safe(got.get(key)), ensure_ascii=False)}")
+    return lines
+
+
+def run_replay(ids: list[int], *, post=None, out=print) -> int:
+    lines, ok = [], True
+    for job_id in ids:
+        try:
+            status, got = intake_send.replay(job_id, post=post)
+        except Exception as exc:  # noqa: BLE001
+            status, got = 0, {"error": type(exc).__name__}
+        ok = ok and status == 200
+        lines += replay_lines(job_id, status, got)
+    for line in lines:
+        out(line)
+    summary = os.getenv("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("## 보관 원문 다시 판정(저장 없음)\n\n" + "\n".join(lines) + "\n")
+    return 0 if ok else 1
+
+
 def main(event_path: str | None = None, *, post=None, out=print) -> int:
     try:
         got_in = inputs(event_path)
+        ids = replay_ids(got_in.get("replay_job_ids", ""))
+    except BadInput as exc:
+        out(f"- 보내지 않음(입력 오류): {exc}")
+        return 2
+    if ids:
+        if not intake_send.has_key() and post is None:
+            out("- 보내지 않음: 받기 전용 열쇠 없음")
+            return 2
+        return run_replay(ids, post=post, out=out)
+    try:
         dry_run = got_in.get("dry_run", "").lower() == "true"
         job = build_job(got_in.get("text", ""), got_in.get("link", ""), got_in.get("images", ""), got_in.get("source", ""))
     except BadInput as exc:

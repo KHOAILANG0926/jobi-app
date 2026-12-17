@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
-import { coreHoldReason, receiveJob, retryHeld, StoreError } from './intake-store.ts'
+import { coreHoldReason, holdName, receiveJob, retryHeld, SOURCE_KIND, StoreError } from './intake-store.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
@@ -397,4 +397,32 @@ export async function tryOne(job, { precheck, readAddress, readers, readPoster, 
   if (decided.kind !== 'register') return done(decided.kind, decided.reason)
   return done('register', '', { branches: decided.jobs.length, unfound: decided.unfound.length, deferred: decided.deferred.length,
     occupation: decided.jobs.filter((j) => j.occupation_code).length, work_days: decided.jobs.filter((j) => j.work_days).length })
+}
+
+/** 보관 원문 다시 판정(저장 없음, 대표 2026-12-17 「기존 원문으로 수정 전후 비교」): 공고 번호 → 그 공고가 나온 원문 글의 보관 원본(crawl-source, 받은 그대로)을
+ *  지금 판정 코드(decide)로 다시 판정하고, 지금 저장된 같은 글의 공고(수정 전 결과)와 나란히 돌려준다. 원본 보관·보류함·등록·공고 고치기를 하지 않는다
+ *  (위치 확인의 검색 기록 재사용·한도 기록은 저장 없는 시험 실행 tryOne과 같다). 원문 글자는 돌려주지 않는다 — 제목·회사·근무지·직업코드·핀 여부만. */
+export async function replayOne(db, jobId, { precheck, readAddress, readers, readPoster } = {}) {
+  const must = (res, what) => { fail(res.error, what); return res.data }
+  const started = Date.now()
+  const done = (kind, more = {}) => ({ status: 'dry_run', kind, job_id: jobId, ...more, ms: Date.now() - started })
+  const one = must(await db.from('local_jobs').select('id,source_url').eq('id', jobId).limit(1), 'replay_job')
+  const url = String(one?.[0]?.source_url ?? '').trim()
+  if (!url) return done('no_source', { reason: one?.[0] ? 'no_source_url' : 'no_job' })
+  const row = await intakeDb(db).artifactGet(SOURCE_KIND, await holdName({ source_url: url }))
+  if (!row?.payload || !Object.keys(row.payload).length) return done('no_source', { reason: 'no_archived_source' })
+  const saved = must(await db.from('local_jobs')
+    .select('id,title,company,location,occupation_code,active,admin_hidden,job_work_locations(raw_address,point_kind,location_verified,lat)')
+    .eq('source_url', url).order('id'), 'replay_saved') ?? []
+  const before = saved.map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location, occupation_code: j.occupation_code ?? null,
+    public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
+  const decided = await new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster })).decide(row.payload)
+  if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before })
+  const points = Array.isArray(decided.verdict?.points) ? decided.verdict.points : []
+  const after = decided.jobs.map((j) => {
+    const rows = Array.isArray(j.work_locations) ? j.work_locations : []
+    const targets = rows.length ? rows.map((w) => w.raw_address) : [j.location]
+    return { title: j.title, company: j.company, location: j.location, occupation_code: j.occupation_code ?? null, pin: points.some((p) => targets.includes(p.address)) }
+  })
+  return done('register', { before, after, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason) })
 }
