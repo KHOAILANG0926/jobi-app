@@ -230,7 +230,18 @@ export function inspectJob(j: InspectInput): InspectResult {
 
   // Same start/end is ambiguous, not evidence of a 12-hour or overnight shift.
   const equalHours = [...String(j.source_text ?? '').matchAll(/\b(\d{1,2})\s*h\s*[-–]\s*\1\s*h\b/gi)].map(m => m[0])
-  if (equalHours.length) add('hours_review', '근무시간 관리자 확인', false, '원문 그대로 보존: ' + equalHours.join(' / '))
+  // 직무마다 근무시간이 다른데(상세요강 '직무 — 시간' 줄) 위쪽 공통 근무시간 칸에 시간이 들어 있으면 서로 다른 교대 조건이 한 칸에 섞인 것이다
+  //  (CLAUDE.md 「Lee 제공 공고·지원 결정 우선」 '직무별 시간이 다르면 공통 칸 비움'). 대표 2026-12-17 ⑤ 설계 4: 오표기·섞임은 공개를 막는다(원문은 그대로, 임의 수정 없음).
+  const roleRanges = new Map<string, Set<string>>()
+  for (const line of shown) {
+    const role = line.includes(' — ') ? line.slice(0, line.indexOf(' — ')).trim() : ''
+    if (!role) continue
+    for (const range of timeRanges(line)) roleRanges.set(role, (roleRanges.get(role) ?? new Set()).add(range))
+  }
+  const rangeSets = [...new Set([...roleRanges.values()].map((set) => [...set].sort().join(',')))]
+  const mixedHours = rangeSets.length > 1 && timeRanges(String(j.postingFields?.hours ?? '')).length > 0
+  if (equalHours.length || mixedHours) add('hours_review', '근무시간 오표기·직무별 시간 섞임 없음', false,
+    [equalHours.length ? '원문 그대로 보존(오표기): ' + equalHours.join(' / ') : '', mixedHours ? '직무마다 다른 근무시간이 공통 근무시간 칸에 섞임' : ''].filter(Boolean).join(' · '))
 
   return { ok: items.every((i) => i.ok || INFO_ONLY.includes(i.key)), items }
 }
@@ -248,12 +259,14 @@ export function inspectJob(j: InspectInput): InspectResult {
 /** 근무지 줄 앞 "<성·시>:" 이름표 — crawler/job_quality.py _WORK_LOCATION_REGION_PREFIX_RE와 같은 규칙. */
 const WORK_LOCATION_LABEL = /^[^\d:]{2,25}:\s*/
 export const SCREEN_WAIT = '화면 대조 대기'
-export const REVIEW_ONLY = ['hours_review', 'card']
+// 대표 2026-12-17 ⑤ 설계 4(47건 정답표 승인): 표시·배치 항목(같은 시간 반복·같은 줄 반복·칸 나누기·새 종류 줄·사이트 글자·권유 문구 위치)은 공개 뒤 보완 — 공개를 막지 않는다.
+//  근무시간 오표기·직무별 시간 섞임(hours_review)은 공개를 막는다(2026-10-28 '관리자 확인만'을 바꿈). 급여 불일치·직무·원문 유실·회사·핀·직업분류·포스터·화면 대조는 그대로 막는다.
+export const REVIEW_ONLY = ['card', 'hours_twice', 'duplicate', 'sections', 'new_kind', 'junk', 'promo_in_07']
 /** 표시만 하는 항목: 공개도 연속 통과도 막지 않는다(사진은 등록·공개와 별개, Lee 2026-11-05·11-07). */
 export const INFO_ONLY = ['photo', 'still_missing']
 
 /** 공개를 막는 실패 항목인가 — 공개 판정(publishDecision)과 진단(blockingItems·inspectDiagnosis)이 같이 쓰는 한 곳.
- *  막지 않는 것: 공개 상태 자체(public)·관리자 확인 항목(REVIEW_ONLY: card·hours_review)·표시 항목(INFO_ONLY)·원문에 없는 필수 항목 경고(required_fields + reviewOnly). */
+ *  막지 않는 것: 공개 상태 자체(public)·공개 뒤 보완 항목(REVIEW_ONLY)·표시 항목(INFO_ONLY)·원문에 없는 필수 항목 경고(required_fields + reviewOnly). */
 export function blocksPublish(i: InspectItem): boolean {
   return !i.ok && i.key !== 'public' && !REVIEW_ONLY.includes(i.key) && !INFO_ONLY.includes(i.key) && !(i.key === 'required_fields' && i.reviewOnly === true)
 }
@@ -291,7 +304,7 @@ export function diagItem(i: InspectItem): InspectDiag {
     case 'public': return one(d === '관리자가 숨김' ? 'admin_hidden' : d === '검사 실패로 비공개 보류' ? 'held_by_inspect' : d === '비공개' ? 'inactive' : undefined)
     case 'company': return one('label_as_company')
     case 'card': return one('card_salary_unread')
-    case 'hours_review': return one('equal_hours')
+    case 'hours_review': return one(d.includes('섞임') && !d.includes('오표기') ? 'mixed_roles' : d.includes('섞임') ? 'equal_hours_mixed_roles' : 'equal_hours')
     case 'still_missing': return one(undefined, Number(/^(\d+)줄/.exec(d)?.[1]) || undefined)
     // 같은 줄 반복·칸 못 정한 줄·원문 줄 빠짐·직무·근무시간 반복·권유 문구: 줄 수만(설명은 원문 줄이다)
     case 'duplicate': case 'new_kind': case 'source_lost': case 'hours_twice': case 'promo_in_07': return one(undefined, pieces(d).length || undefined)

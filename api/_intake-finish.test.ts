@@ -272,9 +272,10 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
 {
   const { createIntakeHandler } = await import('./intake.js')
   const PHONE = '0912345678'
-  // 원문 끝에 값 없는 이름표 줄("…(xoay ca):") — 아래에 내용이 없어 상세요강에 빈 이름표로 남는다(#7780 실제 원인 junk와 같은 모양, 가짜 회사·번호)
+  // 원문 끝에 값 없는 이름표 줄("…(xoay ca):") — 아래에 내용이 없어 상세요강에 빈 이름표로 남는다(#7780 실제 원인 junk와 같은 모양, 가짜 회사·번호).
+  // 대표 2026-12-17 ⑤ 설계 4: 빈 이름표(junk)는 이제 공개 뒤 보완(참고)이라, 공개를 막는 원인으로 근무시간 오표기(10h - 10h, hours_review)를 같이 둔다
   const text = ['CỬA HÀNG THỬ NGHIỆM ABC tuyển nhân viên bán hàng', 'Mô tả công việc:', '- Bán hàng, sắp xếp quầy kệ', 'Lương 7 - 9 triệu/tháng',
-    'Thời gian làm việc: 8h - 17h', 'Địa chỉ: Số 12 Đường Lý Thái Tổ, Bắc Ninh', `Liên hệ: ${PHONE}`, 'Làm ca sáng (xoay ca):'].join('\n')
+    'Thời gian làm việc: 10h - 10h', 'Địa chỉ: Số 12 Đường Lý Thái Tổ, Bắc Ninh', `Liên hệ: ${PHONE}`, 'Làm ca sáng (xoay ca):'].join('\n')
   const input = post({ source: 'facebook', source_url: 'https://www.facebook.com/100000000000001', company: 'CỬA HÀNG THỬ NGHIỆM ABC', title: 'Tuyển nhân viên bán hàng',
     description: '[source:facebook] Tuyển nhân viên bán hàng', source_text: text, location: 'Số 12 Đường Lý Thái Tổ, Bắc Ninh', work_locations: undefined, employer_phone: PHONE, occupation_code: '5223', occupation_evidence: 'Bán hàng' })
   const engine = new IntakeEngine({ readCompany: async () => ({ name: 'CỬA HÀNG THỬ NGHIỆM ABC' }), readWorkplace: async () => ({ name: '' }), readAddresses: async () => ({ addresses: [] }),
@@ -300,15 +301,15 @@ function db(row: () => Job | null, answer: (p: Job) => Job = () => ({ published:
   ok(String(sent[0]!.description).includes('Làm ca sáng (xoay ca):'), '상세요강에 값 없는 이름표가 남음(재현 조건)')
   eq(pub.calls.publish.map((p: Job) => p.inspect.publishable), [false], '검사표가 막아 공개 요청 안 함(기록만 남기는 요청)')
   const j = (body.jobs as Job[])[0]!
-  eq([j.job_id, j.stage, j.reason, j.blocking], [7780, 'saved', 'inspect_failed', [{ key: 'junk', sub: 'empty_label', n: 1 }]], '단계 saved(공개 안 됨)·막은 항목 = 빈 이름표')
-  ok((j.reference as Job[]).some((d) => d.key === 'public' && d.sub === 'inactive') && !(j.reference as Job[]).some((d) => d.key === 'junk'), '참고 항목은 따로(공개 상태 등): ' + JSON.stringify(j.reference))
+  eq([j.job_id, j.stage, j.reason, j.blocking], [7780, 'saved', 'inspect_failed', [{ key: 'hours_review', sub: 'equal_hours' }]], '단계 saved(공개 안 됨)·막은 항목 = 근무시간 오표기')
+  ok((j.reference as Job[]).some((d) => d.key === 'public' && d.sub === 'inactive') && (j.reference as Job[]).some((d) => d.key === 'junk' && d.sub === 'empty_label'), '참고 항목은 따로(공개 상태·빈 이름표 — 공개 뒤 보완): ' + JSON.stringify(j.reference))
   ok(typeof j.saved_at === 'string' && j.published_at === undefined && typeof body.received_at === 'string', '저장 시각·받은 시각(공개 시각 없음)')
   eq(body.unpublished, [{ job_id: 7780, reason: 'inspect_failed' }], '기존 칸 그대로')
   const all = JSON.stringify(body)
   ok(!all.includes(PHONE) && !all.includes('xoay') && !all.includes('CỬA') && !all.includes('Lý Thái Tổ') && !all.includes('facebook.com'), '답에 원문·번호·주소·글 주소 없음')
   // 원본 이력(crawl-source)의 저장 줄에도 같은 진단이 코드로 남는다(SQL 없이 관리자 원본 화면에서 보임)
   const hist = ([...store.entries()].find(([k]) => k.startsWith(`${SOURCE_KIND}/`))![1].meta.history as Job[]).find((h) => h.outcome === 'ingested')!
-  eq([hist.publish_reason, hist.publish_diag.blocking], ['inspect_failed', [{ key: 'junk', sub: 'empty_label', n: 1 }]], '원본 이력의 공개 못 한 사유·막은 항목')
+  eq([hist.publish_reason, hist.publish_diag.blocking], ['inspect_failed', [{ key: 'hours_review', sub: 'equal_hours' }]], '원본 이력의 공개 못 한 사유·막은 항목')
   ok(!JSON.stringify(hist.publish_diag).includes(PHONE) && !JSON.stringify(hist.publish_diag).includes('xoay'), '이력 진단에도 원문 없음')
 }
 
