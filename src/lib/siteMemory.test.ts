@@ -59,3 +59,32 @@ const r7 = await resolveAutoLocation(parkJob, deps(async () => { memoryAsked++; 
 assert(memoryAsked === 1 && /site memory/.test(String((r7 as { source?: string }).source ?? '')), 'park address still uses site memory: ' + JSON.stringify(r7))
 
 console.log('siteMemory.test: all assertions passed')
+
+{
+// 8) 다른 회사의 같은 근무지(대표 2026-12-17 설계 3, 47건 원문 16 LG ↔ #7854 Công ty Spiral — 주소는 실제 원문 모양): 같은 사업장 판정은 workplaceIdentity.sameWorkplace(그 파일 시험).
+//    회사가 달라도(LG ↔ #7854 Công ty Spiral) 같은 사업장 확정 줄이면 지도 검색 없이 그 좌표
+let anchorAsked = ''
+const lg = 'Điện Máy Xanh – Lô A1 và A2, Thửa đất 50 và 51, Khu dân cư dịch vụ Đồng Khu, P. Đình Bảng, TX. Từ Sơn, T. Bắc Ninh'
+const spiral = 'Cửa hàng điện máy – Lô A1 & A2, Thửa đất 50 & 51, Khu dân cư dịch vụ Đồng Khu, Phường Từ Sơn, Tỉnh Bắc Ninh'
+asked = 0
+const base = {
+  async cached() { return null }, async cache() {}, async reserve() { return true }, async request() { return [] },
+  async google() { asked++; return { places: [] } }, async withinAdministrativeArea() { return true },
+}
+const lgJob = precheckJob({ company: 'LG', location: 'Bắc Ninh', addresses: [lg] })!
+const w1 = await resolveAutoLocation(lgJob, { ...base, async workplaceMemory(a: string) { anchorAsked = a; return [{ lat: 21.08682, lng: 105.96481, source: 'source_evidence', rawAddress: spiral }] } })
+assert(anchorAsked === 'Đồng Khu' && asked === 0 && precheckVerdict(w1).findable, `workplace memory hit skips map search (asked ${asked}): ` + JSON.stringify(w1))
+assert(w1.kind === 'exact' && /^source_evidence .*workplace memory/.test(String((w1 as { source?: string }).source)), 'origin kept: ' + JSON.stringify(w1))
+// 같은 구역 글자가 든 다른 사업장 줄은 쓰지 않는다 → 지도 검색으로
+asked = 0
+const w2 = await resolveAutoLocation(lgJob, { ...base, async workplaceMemory() { return [{ lat: 21.08, lng: 105.96, source: 'Google', rawAddress: spiral.replace('A1 & A2', 'B7') }] } })
+assert(asked >= 1 && !/workplace memory/.test(String((w2 as { source?: string }).source ?? '')), 'other parcel in the same area is not reused')
+// 같은 사업장 줄끼리 300m 넘게 어긋나면 쓰지 않는다
+asked = 0
+const w3 = await resolveAutoLocation(lgJob, { ...base, async workplaceMemory() { return [{ lat: 21.08682, lng: 105.96481, source: 'a', rawAddress: spiral }, { lat: 21.1, lng: 106.0, source: 'b', rawAddress: spiral }] } })
+assert(asked >= 1 && !/workplace memory/.test(String((w3 as { source?: string }).source ?? '')), 'conflicting memory is not used')
+// 조회 실패는 '없음'
+asked = 0
+await resolveAutoLocation(lgJob, { ...base, async workplaceMemory() { throw new Error('db down') } })
+assert(asked >= 1, 'memory failure falls back to map search')
+}

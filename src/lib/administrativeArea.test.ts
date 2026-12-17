@@ -82,3 +82,13 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   // 크롤러 29개 성이 이 63개 key 안에 드는지는 crawler/test_job_quality.py(test_province_names_single_source)가 같은 파일로 지킨다.
   assert(administrativeArea('Quận 1, Hồ Chí Minh')?.key === 'province:ho chi minh' && administrativeArea('Phong Điền, Thừa Thiên Huế')?.key === 'province:thua thien hue', 'province names still resolve')
 }
+// 대표 2026-12-17 47건 원문 44("CTY BAO BÌ Yuzhan - Quế võ 1", 성 이름 없음·지역 칸 비어 있음): 공단 표의 공단이 적혀 있으면 그 공단 좌표가 든 원래 성.
+// 공단 낱말 없이 적힌 이름은 순번이 붙은 표 이름(que vo 1·thuan thanh 3)만 — 순번 없는 "Quế Võ"는 구 이름과 같아 성을 정하지 않는다.
+{
+  const { originalProvinceFor, withinOriginalProvince } = await import('./administrativeArea.ts')
+  assert(originalProvinceFor('CTY BAO BÌ Yuzhan - Quế võ 1', '')?.key === 'province:bac ninh', 'numbered park name gives its province')
+  assert(originalProvinceFor('AMPHENOL CBS - THUẬN THÀNH 3', '')?.key === 'province:bac ninh', 'numbered park name (Thuận Thành 3)')
+  assert(originalProvinceFor('KCN Quế Võ 1', '')?.key === 'province:bac ninh', 'KCN + table name')
+  assert(originalProvinceFor('huyện Quế Võ', '') === null && originalProvinceFor('Quế Võ 12', '') === null, 'plain district name / other numbering → unknown as before')
+  assert(withinOriginalProvince('Quế võ 1', '', { lat: 21.1542444, lng: 106.1148912 }) && !withinOriginalProvince('Quế võ 1', '', { lat: 10.8, lng: 106.7 }), 'park province drives the boundary check')
+}

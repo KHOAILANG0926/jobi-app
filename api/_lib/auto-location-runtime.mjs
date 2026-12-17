@@ -268,6 +268,17 @@ function resolverDeps(db, request, extra, goong, google) {
       const { data, error } = await db.rpc('location_site_memory', { p_company: company, p_address: address })
       return !error && Array.isArray(data) ? data.map((r) => ({ lat: Number(r.lat), lng: Number(r.lng), source: String(r.source || ''), jobId: Number(r.job_id) || null })) : []
     },
+    // 다른 회사의 같은 근무지(대표 2026-12-17 설계 3): 위치 원본의 확정 줄만 읽는다(같은 사업장 판정은 resolver의 sameWorkplace). 조회 실패는 '없음'.
+    async workplaceMemory(anchor) {
+      const text = String(anchor || '').replace(/[%_*,()\\]/g, ' ').trim()
+      if (!db?.from || text.length < 3) return []
+      const { data, error } = await db.from('job_work_locations').select('lat,lng,raw_address,point_authority,point_evidence')
+        .eq('point_kind', 'exact').eq('location_verified', true).in('point_authority', ['source_verified', 'admin_confirmed', 'auto_reuse'])
+        .ilike('raw_address', `%${text}%`).limit(50)
+      if (error || !Array.isArray(data)) return []
+      return data.filter((r) => validPoint({ lat: Number(r.lat), lng: Number(r.lng) })).map((r) => ({ lat: Number(r.lat), lng: Number(r.lng), rawAddress: String(r.raw_address || ''),
+        source: r.point_authority === 'admin_confirmed' ? 'admin_approved' : String(r.point_evidence?.source || r.point_authority || '') }))
+    },
     request,
     ...(goong ? { goong } : {}),
     ...(google ? { google } : {}),

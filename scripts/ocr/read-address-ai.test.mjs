@@ -24,6 +24,15 @@ assert.ok(/several different places/i.test(p) && /each place as its own entry/i.
   const line = 'AN café tuyển pha chế\nCơ sở: Võ Cường, Ngô Sĩ Liên, Lý Thái Tổ (Bắc Ninh)'
   assert.deepEqual((await readAddressesByAi({ text: line }, say(['Võ Cường', 'Ngô Sĩ Liên', 'Lý Thái Tổ (Bắc Ninh)']))).addresses, ['Võ Cường', 'Ngô Sĩ Liên', 'Lý Thái Tổ (Bắc Ninh)'])
 }
+// 2026-12-17 47건 원문 11(AN café 6곳 중 2곳만): AI가 끝에 한 번 적힌 지역을 앞 매장에도 붙이면 그 답은 원문에 없는 글자라 버려진다 —
+// 지시문이 '앞 매장은 그 자리 글자 그대로, 지역을 옮겨 붙이지 말고, 매장 목록을 모집 지역 목록으로 보지 말라'고 정한다(원문 대조 규칙은 그대로)
+{
+  const line = 'AN café tuyển pha chế\nHệ thống AN café tại Bắc Ninh:\nVõ Cường, Ngô Sĩ Liên, Lý Thái Tổ (Bắc Ninh)'
+  assert.deepEqual((await readAddressesByAi({ text: line }, say(['Võ Cường (Bắc Ninh)', 'Ngô Sĩ Liên (Bắc Ninh)', 'Lý Thái Tổ (Bắc Ninh)']))).addresses, ['Lý Thái Tổ (Bắc Ninh)'])
+  assert.ok(/writes the town once at the end/i.test(p) && /do not copy the town onto the other entries/i.test(p) && /do not treat such a shop list as a recruiting area/i.test(p))
+}
+// 2026-12-17 47건 원문 46(NGUYÊN cafe): 연락처 묶음에 함께 적힌 가게 자신의 'Địa chỉ:' 줄은 근무지다 — 연락처 줄은 전화·Zalo·메일·팬페이지뿐(지시문)
+assert.ok(/contact lines \(phone, Zalo, email, fanpage/i.test(p) && /hiring shop's or workplace's own address is the workplace even when it is written next to the contacts/i.test(p))
 console.log('read-address-ai: 시험 통과')
 
 assert.deepEqual((await readAddressesByAi({ text: post }, say(['NPP Minh Đức', 'NPP Minh Đức']))).addresses, ['NPP Minh Đức'])
