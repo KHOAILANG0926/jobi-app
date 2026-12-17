@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
-import { buildPayload, coreHoldReason, holdName, receiveJob, retryHeld, SOURCE_KIND, StoreError } from './intake-store.ts'
+import { buildPayload, coreHoldReason, holdName, locationRecord, receiveJob, retryHeld, SOURCE_KIND, StoreError } from './intake-store.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
@@ -496,6 +496,15 @@ export function workplaceAudit(decided) {
 /** 원문 보관 줄 하나를 지금 판정 코드(decide)로 다시 판정하고, 그 글에서 나온 저장된 공고(수정 전·실제 공개 여부)와 나란히 돌려준다.
  *  원본 보관·보류함·등록·공고 고치기를 하지 않는다(위치 확인의 검색 기록 재사용·월 한도 기록은 저장 없는 시험 실행 tryOne과 같다).
  *  답에는 원문 글자가 없다 — 제목·회사·근무지·직업코드·핀 여부·실제 호출 수만. 'register'는 등록 가능 판정일 뿐 공개가 아니다(공개는 저장 뒤 검사표·DB 공개 규정). */
+/** 다시 판정의 판정 근거(대표 2026-12-17 ⑤ 원인 확인): 보류함 제외 기록과 같은 값(단계·사유 코드·따르지 않은 지도 후보) + AI가 읽은 회사·주소·근무지 이름.
+ *  원문 글자·연락처는 싣지 않는다(읽은 이름·주소만). */
+export function replayCheck(decided) {
+  const job = decided.job ?? {}
+  const list = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.slice(0, 160)).slice(0, 8)
+  return { ...locationRecord(String(decided.reason ?? ''), decided.verdict ?? {}, job), company: String(job.company ?? '').slice(0, 120),
+    addresses: list(job._ai_addresses), workplace: String(job._workplace_name ?? '').slice(0, 120) }
+}
+
 export async function replayOne(db, name, { precheck, readAddress, readers, readPoster } = {}) {
   const must = (res, what) => { fail(res.error, what); return res.data }
   const started = Date.now()
@@ -511,7 +520,7 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const before = [...saved.values()].sort((a, b) => a.id - b.id).map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location,
     occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
   const { value: decided, calls } = await countingCalls(() => new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster })).decide(row.payload))
-  if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls })
+  if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls, check: replayCheck(decided) })
   const audit = workplaceAudit(decided)
   const after = decided.jobs.map((j) => {
     const w = audit.find((a) => a.id === j._workplace?.id) ?? { id: j._workplace?.id ?? null, status: 'none', kind: null, source: null }

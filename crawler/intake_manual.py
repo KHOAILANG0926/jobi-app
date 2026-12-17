@@ -146,6 +146,11 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
         w = r.get("workplace") if isinstance(r.get("workplace"), dict) else {}
         lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("title", "company", "location", "occupation_code", "pin"))
                      + f" · 근무지 {safe(w.get('id'))} 좌표 {safe(w.get('status'))} 종류 {safe(w.get('kind'))} 출처 {safe(w.get('source'))}")
+    check = got.get("check") if isinstance(got.get("check"), dict) else None
+    if check:
+        lines.append(f"- 판정 근거: 단계 {safe(check.get('stage'))} · 제외 {safe(check.get('exclusion'))} · 코드 {json.dumps(safe(check.get('codes') or []), ensure_ascii=False)}"
+                     + f" · 읽은 회사 {json.dumps(safe(check.get('company') or ''), ensure_ascii=False)} · 읽은 주소 {json.dumps(safe(check.get('addresses') or []), ensure_ascii=False)}"
+                     + f" · 근무지 이름 {json.dumps(safe(check.get('workplace') or ''), ensure_ascii=False)} · 따르지 않은 후보 {json.dumps(safe(check.get('candidates') or []), ensure_ascii=False)}")
     if got.get("parts"):
         lines.append(f"- 업체별(한 글에 고용주 여럿): {json.dumps(safe(got.get('parts')), ensure_ascii=False)}")
     if isinstance(got.get("blocked"), dict):

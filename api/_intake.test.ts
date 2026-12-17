@@ -506,6 +506,8 @@ const readers = {
   same([JSON.stringify(artifacts), calls.rpc.length, calls.uploads.length], [before, 0, 0], '보관·보류함·등록·사진 저장 없음')
   const unreg = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }) })
   same([unreg.kind, unreg.reason, unreg.before], ['rejected', 'not_found', []], '공고 번호 없는 원문도 다시 판정(수정 전 공고 없음)')
+  same([unreg.check.stage, Object.keys(unreg.check).sort()], ['query', ['addresses', 'candidates', 'codes', 'company', 'exclusion', 'reread', 'stage', 'workplace']], '못 찾은 원문은 판정 근거(단계·코드·후보·읽은 회사·주소)를 같이')
+  assert(!JSON.stringify(unreg).includes('Liên hệ') && !JSON.stringify(unreg).includes('0912'), '판정 근거에도 원문 글자·전화번호 없음')
   same((await replayOne(db, 'f'.repeat(64), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'no_archived_source', '보관 줄이 없으면 판정하지 않는다')
   same((await replayOne(db, await holdName({ ...fb, branch_location: 'Lô 1' }), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'branch_row', '지점 줄은 원래 글이 아니다')
 }
