@@ -1,6 +1,6 @@
 // 처리 엔진 판정 흐름 시험 — 예전 크롤러 입구(파이썬, #1503 8단계에서 삭제)의 새 공고 판정 사례를 그대로 옮긴 것이다.
 // 부품(AI 판독·위치 확인)은 가짜로 넣고, 순서·사유·지점 나누기·동시 실행만 본다.
-import { IntakeEngine, saveBranches, withOverloadRetry, type IntakeDeps, type IntakeJob } from './intakeEngine.ts'
+import { IntakeEngine, employerSegments, workplacesOf, saveBranches, withOverloadRetry, type IntakeDeps, type IntakeJob } from './intakeEngine.ts'
 
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
@@ -313,7 +313,7 @@ for (const [over, reason] of [
   const r = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: point.address, points: [point] }) }))
     .decide(site({ work_locations: [{ raw_address: 'KCN Quế Võ' }] }))
   if (r.kind !== 'register') throw new Error('③ ' + r.kind)
-  eq([r.jobs[0]!.location, (r.jobs[0]!.work_locations as { raw_address: string }[])[0]!.raw_address, r.jobs[0]!._intake_points], [point.address, point.address, [point]], '③ 확정 주소가 근무지 줄, 좌표 유지')
+  eq([r.jobs[0]!.location, (r.jobs[0]!.work_locations as { raw_address: string }[])[0]!.raw_address, r.jobs[0]!._workplace], [point.address, point.address, { id: 'w1', point }], '③ 확정 주소가 근무지 줄, 좌표는 근무지 번호에')
   // 여러 지점이면 이 길을 쓰지 않는다(지점 나누기가 맡음)
   const many = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A', stores: ['A', 'B'], points: [{ address: 'A', lat: 1, lng: 1 }] }) }))
     .decide(site({ work_locations: [{ raw_address: 'KCN Quế Võ' }] }))
@@ -362,3 +362,51 @@ for (const [over, reason] of [
 }
 
 console.log('intakeEngine: 판정 흐름 시험 통과')
+
+// 2026-12-17 판정 구조 개선 ① 근무지 번호: 위치 확인 응답 하나로 근무지마다 번호·확정 좌표를 묶는다 — 주소 글자가 달라도 하나뿐인 좌표는 그 근무지, 여러 지점은 같은 응답의 같은 지점끼리만.
+{
+  const p1 = { address: 'Lô C2, KCN Quế Võ, Bắc Ninh', lat: 21.1, lng: 106.1 }
+  eq(workplacesOf({ findable: true, location: 'KCN Quế Võ, Bắc Ninh', points: [p1] }), [{ id: 'w1', address: 'KCN Quế Võ, Bắc Ninh', point: p1 }], '① 지점 하나 = 표현이 달라도 그 좌표')
+  const a = { address: 'A', lat: 1, lng: 1 }, b = { address: 'B', lat: 2, lng: 2 }
+  eq(workplacesOf({ findable: true, location: 'A', stores: ['A', 'B', 'C'], points: [b, a] }).map((w) => [w.id, w.point]), [['w1', a], ['w2', b], ['w3', null]], '① 여러 지점 = 자기 좌표만, 없는 지점은 빈 좌표(빌려 쓰지 않음)')
+  // 사이트 칸이 여러 줄이고 한 곳만 찾았으면 좌표는 그 근무지 번호에 남는다(나중에 줄 글자가 바뀌어도)
+  const r = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'Số 9 Trần Phú, Bắc Ninh', points: [{ address: 'Số 9 Trần Phú, Bắc Ninh, Việt Nam', lat: 3, lng: 3 }] }) }))
+    .decide(site({ work_locations: [{ raw_address: 'Trần Phú' }] }))
+  if (r.kind !== 'register') throw new Error('① ' + r.kind)
+  eq((r.jobs[0]!._workplace as { point: { lat: number } }).point.lat, 3, '① 글자가 달라도 확정 좌표 유지')
+  const many = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A', stores: ['A', 'B'], points: [b, a] }) }))
+    .decide(site({ source_text: 'A và B' }))
+  if (many.kind !== 'register') throw new Error('① many ' + many.kind)
+  eq(many.jobs.map((j) => [j.branch_location, (j._workplace as { point: { lat: number } }).point.lat]), [['A', 1], ['B', 2]], '① 지점별 자기 좌표(순서가 달라도 섞이지 않음)')
+}
+
+// ② 고용주가 여럿인 글: 업체마다 글 부분 + 공통 부분으로 따로 판정 — 회사·근무지·직무가 섞이지 않는다
+{
+  const body = 'CTY AAA PACK - KCN QV1\nNgày 350\nCTY BBB TECH - KCN QV2\nNgày 330\nLH/Zalo: 0900000000'
+  const parts = employerSegments(body, [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK' }, { name: 'CTY BBB TECH', start: 'CTY BBB TECH' }], 'LH/Zalo')
+  eq(parts, ['CTY AAA PACK - KCN QV1\nNgày 350\nLH/Zalo: 0900000000', 'CTY BBB TECH - KCN QV2\nNgày 330\nLH/Zalo: 0900000000'], '② 업체별 부분 + 공통 연락처')
+  eq(employerSegments(body, [{ name: 'X', start: 'CTY BBB TECH' }, { name: 'Y', start: 'CTY AAA PACK' }], null), [], '② 순서가 어긋나면 나누지 않음')
+  eq(employerSegments(body, [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK' }], null), [], '② 업체 하나는 나누지 않음')
+  const seen: string[] = []
+  const r = await new IntakeEngine(deps({
+    readCompany: (text) => Promise.resolve(text === body
+      ? { name: 'CTY AAA PACK', employers: [{ name: 'CTY AAA PACK', start: 'CTY AAA PACK' }, { name: 'CTY BBB TECH', start: 'CTY BBB TECH' }], shared_from: 'LH/Zalo' }
+      : { name: text.startsWith('CTY BBB') ? 'CTY BBB TECH' : 'CTY AAA PACK' }),
+    readAddresses: (text) => { seen.push(text); return Promise.resolve({ addresses: [text.includes('QV2') ? 'KCN QV2' : 'KCN QV1'] }) },
+    precheck: (input) => { const at = (input.ai_addresses as string[])[0]!; return Promise.resolve({ findable: true, location: at, points: [{ address: at, lat: at.endsWith('2') ? 2 : 1, lng: 1 }] }) },
+  })).decide(fb({ source_text: body }))
+  if (r.kind !== 'register') throw new Error('② ' + r.kind)
+  eq(r.jobs.map((j) => [j.company, j.location, (j._workplace as { point: { lat: number } }).point.lat]), [['CTY AAA PACK', 'KCN QV1', 1], ['CTY BBB TECH', 'KCN QV2', 2]], '② 업체별 공고, 근무지·좌표 섞이지 않음')
+  eq(seen.every((t) => !(t.includes('QV1') && t.includes('QV2'))), true, '② 업체마다 자기 부분만 읽음')
+  eq(r.parts?.map((p) => p.kind), ['register', 'register'], '② 업체별 결과 기록')
+}
+
+// ③ 채용 글이 아님(학원·상품 광고): 직업분류 읽기가 not_hiring → 지도 조회 없이 수집 안 함. 채용 글은 그대로.
+{
+  const calls: Calls = []
+  const r = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', not_hiring: true }) }, calls)).decide(fb({ source_text: 'Khóa học tiếng Trung' }))
+  eq([r.kind, 'reason' in r ? r.reason : '', calls.includes('precheck')], ['refused', 'not_job_posting', false], '③ 광고는 수집 안 함, 지도 호출 없음')
+  const ok = await new IntakeEngine(deps({})).decide(fb())
+  eq(ok.kind, 'register', '③ 채용 글은 그대로 등록 가능')
+}
+console.log('intakeEngine 2026-12-17 판정 구조(근무지 번호·업체 분리·채용 글 아님) — 통과')

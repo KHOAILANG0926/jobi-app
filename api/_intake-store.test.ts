@@ -2,7 +2,7 @@
 // 같은 입력을 넣어 얻은 출력(대조값)이다 — 옛 길과 새 길이 같은 줄 이름·같은 판정을 내야 전환 동안 같은 공고를 두 번 보류·등록하지 않는다.
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
-import { receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
+import { intakePoint, receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
   sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, NO_CONTACT_REASON, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
@@ -649,4 +649,15 @@ function fakeDb(rows: ExistingRow[] = []) {
   }
 }
 
+
+// 2026-12-17 ① 저장 직전 묶음: 좌표는 근무지 번호로 묶인 것을 저장할 근무지 줄 글자에 맞춰 보낸다(주소 글자 대조 없음)
+{
+  const point = { address: 'Lô C2, KCN Quế Võ, Bắc Ninh', lat: 21.1, lng: 106.1, kind: 'exact' }
+  const job = { title: 'T', company: 'C', source: 'facebook', location: 'KCN Quế Võ', work_locations: [{ raw_address: 'KCN Quế Võ' }], _workplace: { id: 'w1', point } }
+  eq(buildPayload(job)._intake_points, [{ ...point, address: 'KCN Quế Võ' }], '① 표현이 달라도 좌표 전달(근무지 줄 글자로)')
+  eq(intakePoint({ ...job, work_locations: [] }), { ...point, address: 'KCN Quế Võ' }, '① 근무지 줄 없으면 공고 위치 글자로')
+  eq(buildPayload({ ...job, _workplace: { id: 'w1', point: null } })._intake_points, undefined, '① 좌표 없는 근무지는 보내지 않음')
+  eq(buildPayload({ ...job, work_locations: [{ raw_address: 'A' }, { raw_address: 'B' }] })._intake_points, undefined, '① 줄이 여럿이면 한 좌표를 나눠 주지 않음')
+  eq(buildPayload(job, { jobId: 7 })._intake_points, undefined, '① 다시 수집에는 좌표 없음')
+}
 console.log('intakeStore: 파이썬 입구 대조(줄 이름·묶음·사전 검사·제외 기록·같은 공고 판정)·보류함·원본 보관·받은 공고 처리·기존 공고 보완 시험 통과')

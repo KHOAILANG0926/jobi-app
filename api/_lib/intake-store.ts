@@ -72,17 +72,26 @@ const publicFields = (job: IntakeJob, keep: (k: string) => boolean = () => false
 /** 입구 묶음에 실리는 밑줄 칸 — 원본 기록(job_ingest_raw.submitted) 전용이고 공고 칸이 아니다(입구는 local_jobs 칸만 받음): 확인한 좌표·AI에 물은 입력 지문. */
 export const RAW_ONLY_FIELDS = ['_intake_points', '_ai_reads'] as const
 
+/** 이 공고의 근무지 확정 좌표(근무지 번호로 묶인 것)를 저장할 근무지 줄 글자에 맞춰 돌려준다. 좌표가 없거나 근무지 줄이 여럿이면 null. */
+export function intakePoint(job: IntakeJob): Record<string, unknown> | null {
+  const wp = job._workplace as { id?: unknown; point?: unknown } | null | undefined
+  const point = wp && typeof wp.point === 'object' && wp.point ? wp.point as Record<string, unknown> : null
+  if (!point) return null
+  const rows = (Array.isArray(job.work_locations) ? job.work_locations : []).filter((w) => w && typeof w === 'object' && String(w.raw_address ?? '').trim())
+  if (rows.length > 1) return null
+  const address = rows.length ? String(rows[0]!.raw_address).trim() : String(job.location ?? '').trim()
+  return address ? { ...point, address } : null
+}
+
 /** 입구에 보낼 원문 묶음. 밑줄(_)로 시작하는 내부 칸은 보내지 않는다. jobId를 주면 '다시 수집', updateFields를 주면 그 칸만 고친다. */
 export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields?: string[] } = {}): Record<string, unknown> {
   const payload: Record<string, unknown> = publicFields(job)
   payload.channel = channelFor(payload.source)
-  // DB 원본 submitted 전용. 신규 지점에는 그 지점의 검증된 근거만 보낸다.
-  if (opt.jobId == null && Array.isArray(job._intake_points)) {
-    const rows = Array.isArray(job.work_locations) ? job.work_locations : []
-    const targets = rows.length ? rows.map(w => w.raw_address) : [job.location]
-    const pins = job._intake_points.filter(p => targets.includes(p.address))
-    if (pins.length) payload._intake_points = pins
-  }
+  // DB 원본 submitted 전용. 새 공고에는 그 공고의 근무지(번호로 묶인 확정 좌표, intakeEngine workplacesOf)만 보낸다(대표 2026-12-17 ①).
+  //  주소 글자를 맞춰 보지 않는다 — 좌표의 주소를 저장할 근무지 줄 글자로 맞춰 보내 저장 뒤 위치 쓰기(bindIntakePoints)가 그 줄에 그대로 잇는다.
+  //  근무지 줄이 여럿인 공고(기존 다중 근무지 모양)는 한 좌표를 여러 줄에 나눠 줄 수 없어 보내지 않는다(저장 뒤 위치 쓰기가 줄마다 찾음).
+  const point = intakePoint(job)
+  if (opt.jobId == null && point) payload._intake_points = [point]
   // 받는 곳이 AI에 물었지만 값이 없었던 읽기의 입력 지문(엔진 job._ai_asked) — 저장 뒤 보충(occupation-fill·detail-fill)이 같은 입력이면 다시 묻지 않는다(fill-scope intakeAskedSql).
   if (opt.jobId == null && job._ai_asked && typeof job._ai_asked === 'object') {
     const reads = Object.fromEntries(Object.entries(job._ai_asked as Record<string, unknown>).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, askedHash(v as string)]))

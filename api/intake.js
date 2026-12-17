@@ -63,7 +63,13 @@ function runtime() {
     dryRun: async (job, model) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.tryOne(job, { precheck, readAddress, model }) },
     // 보관 원문 다시 판정(저장 없음): 원문 보관함의 원래 글 줄을 지금 코드로 다시 판정하고 저장된 공고와 나란히 답한다. 목록은 이름·지문·공고 번호만
     replayList: async (pick) => (await loadRuntime()).replaySources(db, pick),
-    replay: async (name) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.replayOne(db, name, { precheck, readAddress }) },
+    // 무저장(대표 2026-12-17 ⑤): 위치 확인이 쓰는 DB를 읽기 전용으로 — 검색 기록 저장·월 한도 기록 같은 부수 쓰기도 막고 막은 수를 답에 적는다
+    replay: async (name) => {
+      const lib = await loadRuntime(), ro = lib.readOnlyDb(db)
+      const { precheck, readAddress } = lib.liveLocation(ro, { vietmap, goong: process.env.GOONG_API_KEY, google: process.env.GOOGLE_PLACES_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY, baseUrl: SUPABASE_URL })
+      const got = await lib.replayOne(ro, name, { precheck, readAddress })
+      return { ...got, blocked: { writes: ro.blocked.writes, reserve: ro.blocked.reserve, rpc: [...new Set(ro.blocked.rpc)] } }
+    },
   }
 }
 

@@ -3,7 +3,7 @@
 import { createIntakeHandler, cleanJob, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
 import { readFileSync } from 'node:fs'
 import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
-import { countingCalls, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
+import { countingCalls, readOnlyDb, workplaceCheck, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
 import { IMAGE_GONE } from './_lib/intake-finish.mjs'
 
 function assert(c: unknown, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
@@ -561,3 +561,24 @@ console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시
   await store.ingest({ ...payload, update_fields: ['salary','photo_class'] })
   same(calls, ['job_judgment_write', 'ingest_job', 'job_judgment_write'], '기존 공고는 사진만 빈칸 조건으로 쓰고 다른 보완은 그대로')
 }
+
+// 2026-12-17 ⑤ 무저장 검증: 읽기 전용 DB(쓰기·월 한도 기록 막음)와 근무지 번호별 좌표 대조(운영과 같은 buildPayload)
+{
+  const sent: string[] = []
+  const real = { from: (t: string) => ({ select: () => ({ eq: async () => ({ data: [t], error: null }) }), upsert: () => { sent.push('upsert'); return Promise.resolve({}) }, insert: () => { sent.push('insert'); return Promise.resolve({}) } }),
+    rpc: async (name: string) => { sent.push(`rpc:${name}`); return { data: 'r', error: null } } }
+  const ro = readOnlyDb(real)
+  same(await (ro.from('x') as any).select().eq(), { data: ['x'], error: null }, '읽기는 그대로')
+  same(await (ro.from('research_artifacts') as any).upsert({}, {}), { data: null, error: null }, '쓰기는 보내지 않음')
+  same(await (ro.from('t') as any).insert({}).select('id').single(), { data: null, error: null }, '이어 붙인 쓰기도 보내지 않음')
+  same(await ro.rpc('external_api_reserve', {}), { data: true, error: null }, '월 한도 예약은 기록 없이 예약됨')
+  same((await ro.rpc('location_site_memory', {})).data, 'r', '읽기 함수는 보냄')
+  assert((await ro.rpc('ingest_job', {})).error != null, '등록 함수는 막음')
+  same([sent, ro.blocked.writes, ro.blocked.reserve, ro.blocked.rpc], [['rpc:location_site_memory'], 3, 1, ['ingest_job']], '막은 쓰기 수')
+  const p = { address: 'Lô C2, KCN Quế Võ', lat: 21.1, lng: 106.1, kind: 'exact', source: 'google_places' }
+  const job = { title: 'T', company: 'C', source: 'facebook', location: 'KCN Quế Võ', work_locations: [{ raw_address: 'KCN Quế Võ' }], _workplace: { id: 'w1', point: p } }
+  same(workplaceCheck(job), { id: 'w1', status: 'match', kind: 'exact', source: 'google_places' }, '확정 좌표가 근무지 줄로 전달 = 일치')
+  same(workplaceCheck({ ...job, work_locations: [{ raw_address: 'A' }, { raw_address: 'B' }] }).status, 'lost', '확정했는데 안 가면 유실')
+  same(workplaceCheck({ ...job, _workplace: { id: 'w2', point: null } }).status, 'none', '확정 좌표 없음')
+}
+console.log('intake 2026-12-17 무저장 검증(읽기 전용 DB·근무지 대조) — 통과')

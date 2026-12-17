@@ -30,7 +30,9 @@ The workplace decides the kind of work: serving, selling to or taking payment fr
 Groups:
 ${list(GROUPS)}
 
-Answer only JSON: {"group": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post or null>"} or {"group": null, "evidence": null, "title": "<exact phrase from the post or null>"} if the post names neither the role being hired nor the work done.
+"hiring" is false only when the post clearly offers no job at all (for example an advertisement for a course, a class, a product, a service or a rental, or a person looking for work); otherwise true.
+
+Answer only JSON: {"hiring": true or false, "group": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post or null>"} or {"hiring": true or false, "group": null, "evidence": null, "title": "<exact phrase from the post or null>"} if the post names neither the role being hired nor the work done.
 
 Post:
 """
@@ -87,6 +89,8 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
   let named_title = ''
   const none = (reason) => ({ code: '', evidence: '', title: named_title, reason, ...(photo_class ? { photo_class } : {}), ...stat })
   const ga = await call(GROUP_PROMPT(head, src))
+  // 채용 글이 아님(대표 2026-12-17 ③ — 학원·상품·서비스 광고 등): 같은 읽기가 답한다(추가 호출 없음). 받는 곳이 수집하지 않는다(not_job_posting).
+  if (ga?.hiring === false) return { code: '', evidence: '', title: '', reason: 'ai_not_hiring', not_hiring: true, ...stat }
   named_title = named(ga?.title)
   const g = ga?.group
   if (g === null || g === undefined) return none('ai_none')

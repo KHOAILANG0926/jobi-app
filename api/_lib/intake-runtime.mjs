@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
-import { coreHoldReason, holdName, receiveJob, retryHeld, SOURCE_KIND, StoreError } from './intake-store.ts'
+import { buildPayload, coreHoldReason, holdName, receiveJob, retryHeld, SOURCE_KIND, StoreError } from './intake-store.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
@@ -445,6 +445,45 @@ export async function countingCalls(run) {
   try { return { value: await run(), calls } } finally { globalThis.fetch = real }
 }
 
+/** 무저장 검증용 DB(대표 2026-12-17 ⑤): 읽기는 그대로, 쓰기(insert·upsert·update·delete)는 보내지 않고 센다. RPC는 읽기 함수만 보낸다 —
+ *  지도 월 한도 예약(external_api_reserve, 세는 쓰기)은 보내지 않고 '예약됨'으로 답한다(지도 조회는 실제로 나감, 한도 기록만 안 남김). 그 밖의 RPC는 막고 센다. */
+export const REPLAY_READ_RPCS = new Set(['location_memory_point', 'location_site_memory'])
+export function readOnlyDb(db, blocked = { writes: 0, reserve: 0, rpc: [] }) {
+  const done = () => { const b = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? (ok) => ok({ data: null, error: null }) : () => b), apply: () => b }); return b }
+  return {
+    blocked,
+    from: (table) => {
+      const q = db.from(table)
+      return new Proxy(q, { get(t, k) {
+        if (['insert', 'upsert', 'update', 'delete'].includes(k)) return () => { blocked.writes++; return done() }
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v
+      } })
+    },
+    rpc: (name, args) => {
+      if (name === 'external_api_reserve') { blocked.reserve++; return Promise.resolve({ data: true, error: null }) }
+      if (REPLAY_READ_RPCS.has(name)) return db.rpc(name, args)
+      blocked.writes++; blocked.rpc.push(String(name).slice(0, 40))
+      return Promise.resolve({ data: null, error: { message: 'blocked_in_replay' } })
+    },
+  }
+}
+
+/** 공고 하나의 근무지 대조(⑤): 위치 확인이 확정한 좌표(근무지 번호에 묶인 것)와 저장 직전 묶음(buildPayload — 운영과 같은 함수)이 보낼 좌표.
+ *  같은 좌표가 그 공고의 근무지 줄 글자로 하나만 가면 일치. 다른 좌표가 가면 '다른 지점', 확정했는데 안 가면 '유실'. */
+export function workplaceCheck(job) {
+  const wp = job._workplace && typeof job._workplace === 'object' ? job._workplace : null
+  const confirmed = wp?.point && typeof wp.point === 'object' ? wp.point : null
+  const sent = buildPayload(job)._intake_points ?? []
+  const rows = (Array.isArray(job.work_locations) ? job.work_locations : []).map((w) => String(w?.raw_address ?? '').trim()).filter(Boolean)
+  const target = rows.length ? rows[0] : String(job.location ?? '').trim()
+  const same = (a, b) => Number(a?.lat) === Number(b?.lat) && Number(a?.lng) === Number(b?.lng)
+  const status = !confirmed ? (sent.length ? 'unexpected' : 'none')
+    : sent.length !== 1 ? 'lost'
+    : !same(sent[0], confirmed) ? 'other_branch'
+    : sent[0].address !== target ? 'address_mismatch' : 'match'
+  return { id: wp?.id ?? null, status, kind: confirmed?.kind ?? null, source: confirmed ? String(confirmed.source ?? '').slice(0, 40) : null }
+}
+
 /** 원문 보관 줄 하나를 지금 판정 코드(decide)로 다시 판정하고, 그 글에서 나온 저장된 공고(수정 전·실제 공개 여부)와 나란히 돌려준다.
  *  원본 보관·보류함·등록·공고 고치기를 하지 않는다(위치 확인의 검색 기록 재사용·월 한도 기록은 저장 없는 시험 실행 tryOne과 같다).
  *  답에는 원문 글자가 없다 — 제목·회사·근무지·직업코드·핀 여부·실제 호출 수만. 'register'는 등록 가능 판정일 뿐 공개가 아니다(공개는 저장 뒤 검사표·DB 공개 규정). */
@@ -464,11 +503,9 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
     occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
   const { value: decided, calls } = await countingCalls(() => new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster })).decide(row.payload))
   if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls })
-  const points = Array.isArray(decided.verdict?.points) ? decided.verdict.points : []
   const after = decided.jobs.map((j) => {
-    const rows = Array.isArray(j.work_locations) ? j.work_locations : []
-    const targets = rows.length ? rows.map((w) => w.raw_address) : [j.location]
-    return { title: j.title, company: j.company, location: j.location, occupation_code: j.occupation_code ?? null, pin: points.some((p) => targets.includes(p.address)) }
+    const w = workplaceCheck(j)
+    return { title: j.title, company: j.company, location: j.location, occupation_code: j.occupation_code ?? null, pin: w.status === 'match', workplace: w }
   })
-  return done('register', { before, after, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls })
+  return done('register', { before, after, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls, ...(decided.parts ? { parts: decided.parts } : {}) })
 }
