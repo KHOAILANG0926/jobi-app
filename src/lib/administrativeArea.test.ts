@@ -92,3 +92,11 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(originalProvinceFor('huyện Quế Võ', '') === null && originalProvinceFor('Quế Võ 12', '') === null, 'plain district name / other numbering → unknown as before')
   assert(withinOriginalProvince('Quế võ 1', '', { lat: 21.1542444, lng: 106.1148912 }) && !withinOriginalProvince('Quế võ 1', '', { lat: 10.8, lng: 106.7 }), 'park province drives the boundary check')
 }
+// 같은 47건 원문 26("129 Trần Hưng Đạo - Tiền An - TP BN"): 성 약칭 "TP BN"도 성 이름(별칭 원천 policy/province-names.json) — 성을 못 정해 박닌 안의 Google 장소를 '성 밖'으로 거절하던 것.
+{
+  const { originalProvinceFor, withinOriginalProvince } = await import('./administrativeArea.ts')
+  assert(originalProvinceFor('129 Trần Hưng Đạo - Tiền An - TP BN', '')?.key === 'province:bac ninh', 'TP BN abbreviation names Bắc Ninh')
+  assert(originalProvinceFor('TP.BN', '')?.key === 'province:bac ninh', 'TP.BN with dot')
+  assert(originalProvinceFor('BN Group', '') === null, 'bare BN is not a province')
+  assert(withinOriginalProvince('129 Trần Hưng Đạo - Tiền An - TP BN', '', { lat: 21.1834, lng: 106.0606 }) && !withinOriginalProvince('129 Trần Hưng Đạo - Tiền An - TP BN', '', { lat: 21.0285, lng: 105.8542 }), 'boundary check uses Bắc Ninh')
+}
