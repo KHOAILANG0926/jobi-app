@@ -3,7 +3,7 @@
 import { createIntakeHandler, cleanJob, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
 import { readFileSync } from 'node:fs'
 import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
-import { downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
+import { countingCalls, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
 import { IMAGE_GONE } from './_lib/intake-finish.mjs'
 
 function assert(c: unknown, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
@@ -139,20 +139,28 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   assert(got.length === 1 && Object.keys(got[0]!.times).every((k) => k !== 'model'), '평소 처리는 요청으로 모델을 못 바꾼다')
 }
 
-// 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 글 없이 공고 번호 하나 — 처리(receive)·시험 실행(dryRun)을 부르지 않고 replay만, 같은 열쇠
+// 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 글 없이 ① 대상 목록(수집원·공고 번호) ② 원문 보관 줄 이름 하나 — 처리(receive)·시험 실행(dryRun)을 부르지 않는다, 같은 열쇠
 {
   got = []
   const asked: unknown[] = []
-  const rp = { ...deps, async dryRun() { throw new Error('부르면 안 됨') }, async replay(id: number) { asked.push(id); return { status: 'dry_run', kind: 'register', job_id: id, before: [], after: [], ms: 1 } } }
+  const NAME = 'a'.repeat(64)
+  const rp = { ...deps, async dryRun() { throw new Error('부르면 안 됨') },
+    async replayList(pick: unknown) { asked.push(['list', pick]); return [{ name: NAME, text_sha256: 'h', job_ids: [], first_at: null }] },
+    async replay(name: string) { asked.push(['one', name]); return { status: 'dry_run', kind: 'register', name, before: [], after: [], calls: { anthropic: 3 }, ms: 1 } } }
   const post = (body: Record<string, unknown>, auth = `Bearer ${KEY_A}`) => call({ method: 'POST', headers: { authorization: auth }, body }, rp)
-  const ok = await post({ dry_run: true, replay_job_id: 7806 })
-  assert(ok.code === 200 && ok.body.kind === 'register' && ok.body.job_id === 7806 && got.length === 0, '공고 번호 다시 판정 → replay만, 저장 처리 없음')
-  for (const bad of ['7806', 0, -1, 1.5]) assert((await post({ dry_run: true, replay_job_id: bad })).code === 400, `번호 모양이 아니면 400: ${bad}`)
-  assert((await post({ dry_run: true, replay_job_id: 7806 }, 'Bearer wrong')).code === 401, '다시 판정도 열쇠 필요')
-  assert((await post({ replay_job_id: 7806 })).code === 400 && got.length === 0, '저장 없는 시험 실행 표시(dry_run) 없이는 다시 판정하지 않는다')
-  same(asked, [7806], 'replay는 올바른 요청에만')
-  const down = { ...rp, async replay() { throw Object.assign(new Error('x'), { code: 'replay_job' }) } }
-  assert((await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { dry_run: true, replay_job_id: 7806 } }, down)).code === 503, '조회 실패 → 503')
+  const list = await post({ dry_run: true, replay_list: { source: 'facebook' } })
+  assert(list.code === 200 && (list.body.sources as unknown[]).length === 1 && got.length === 0, '대상 목록 → replayList만, 저장 처리 없음')
+  assert((await post({ dry_run: true, replay_list: { job_ids: [7806, 7807] } })).code === 200, '공고 번호로 고르기')
+  const one = await post({ dry_run: true, replay_name: NAME })
+  assert(one.code === 200 && one.body.kind === 'register' && (one.body.calls as Row).anthropic === 3, '원문 줄 하나 다시 판정 + 실제 호출 수')
+  for (const bad of [{ replay_name: 'x' }, { replay_name: NAME.toUpperCase() }, { replay_list: {} }, { replay_list: { source: 'Face Book' } }, { replay_list: { job_ids: ['1'] } },
+    { replay_list: { job_ids: Array.from({ length: 21 }, (_, n) => n + 1) } }, { replay_list: { source: 'facebook' }, replay_name: NAME }])
+    assert((await post({ dry_run: true, ...bad })).code === 400, `요청 모양이 아니면 400: ${JSON.stringify(bad).slice(0, 60)}`)
+  assert((await post({ dry_run: true, replay_name: NAME }, 'Bearer wrong')).code === 401, '다시 판정도 열쇠 필요')
+  assert((await post({ replay_name: NAME })).code === 400 && got.length === 0, '저장 없는 시험 실행 표시(dry_run) 없이는 다시 판정하지 않는다')
+  same(asked, [['list', { source: 'facebook', jobIds: [] }], ['list', { source: '', jobIds: [7806, 7807] }], ['one', NAME]], 'replay는 올바른 요청에만')
+  const down = { ...rp, async replay() { throw Object.assign(new Error('x'), { code: 'artifact_get' }) } }
+  assert((await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { dry_run: true, replay_name: NAME } }, down)).code === 503, '조회 실패 → 503')
 }
 
 // 받는 곳 판정: 받지 않는 수집원(한국)의 글은 저장 처리하지 않는다 — 판정을 못 읽어도 받지 않는다.
@@ -192,13 +200,13 @@ function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown
     const among: [string, unknown[]][] = [], below: [string, string][] = []
     const run = () => {
       if (opt.failTable === name) return { data: null, error: { message: 'boom', code: 'XX000' } }
-      if (name === 'local_jobs' && !like) return { data: (opt.jobs ?? []).filter((r) => where.every(([k, v]) => r[k] === v)), error: null }
+      if (name === 'local_jobs' && !like) return { data: (opt.jobs ?? []).filter((r) => where.every(([k, v]) => r[k] === v) && among.every(([k, v]) => v.includes(r[k]))), error: null }
       if (name === 'local_jobs') {
         calls.likes.push(`${like?.[0]}:${like?.[1]}`)
         const pattern = String(like?.[1] ?? '').replaceAll('%', '')
         return { data: page((opt.jobs ?? []).filter((r) => (like?.[1].startsWith('%') ? String(r[like[0]] ?? '').includes(pattern) : String(r[like?.[0] ?? ''] ?? '').startsWith(pattern)))), error: null }
       }
-      const cell = (r: Row, k: string) => (k.startsWith('meta->>') ? (r.meta as Row | undefined)?.[k.slice(7)] : r[k])
+      const cell = (r: Row, k: string) => (k.startsWith('meta->>') ? (r.meta as Row | undefined)?.[k.slice(7)] : k.startsWith('payload->>') ? (r.payload as Row | undefined)?.[k.slice(10)] : r[k])
       const hit = (r: Row) => where.every(([k, v]) => cell(r, k) === v) && among.every(([k, v]) => v.includes(cell(r, k))) && below.every(([k, v]) => cell(r, k) != null && String(cell(r, k)) < v)
       if (op === 'upsert') { if (!artifacts.some((r) => r.kind === value.kind && r.name === value.name)) artifacts.push(structuredClone(value)); return { data: null, error: null } }
       if (op === 'update') { const rows = artifacts.filter(hit); for (const r of rows) Object.assign(r, structuredClone(value)); return { data: rows.map((r) => ({ name: r.name })), error: null } }
@@ -451,25 +459,58 @@ const readers = {
   same([silent.kind, silent.reason], ['review', 'no_contact'], '연락처 없는 글은 검토 보류')
 }
 
-// ── 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 공고 번호 → 같은 글의 보관 원본을 지금 판정 코드로, 저장된 공고와 나란히. DB에는 아무것도 쓰지 않는다 ──
+// ── 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 원문 보관함의 원래 글 줄 → 지금 판정 코드로, 저장된 공고(실제 공개)와 나란히. DB에는 아무것도 쓰지 않는다 ──
 {
   const url = post().source_url
   const saved = { id: 7806, source_url: url, title: 'Võ Cường, Ngô Sĩ Liên', company: 'Công ty TNHH ABC Vina', location: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', occupation_code: '51312',
     active: true, admin_hidden: false, job_work_locations: [{ raw_address: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', point_kind: 'exact', location_verified: true, lat: 21.1 }] }
-  const { db, artifacts, calls } = fakeSupabase({ jobs: [saved] })
-  await intakeDb(db).artifactInsertIfAbsent('crawl-source', await holdName({ source_url: url }), post(), { history: [] })
+  const { db, artifacts, calls } = fakeSupabase({ jobs: [saved, { id: 9001, source_url: 'https://facebook.com/other' }] })
+  const store = intakeDb(db)
+  const fb = { ...post(), source: 'facebook' }
+  const name = await holdName({ source_url: url })
+  await store.artifactInsertIfAbsent('crawl-source', name, fb, { text_sha256: 't1', first_at: '2026-12-14T10:18:00Z', history: [{ stage: 'save', job_id: 7806 }, { stage: 'save', job_id: 7806 }] })
+  // 등록되지 않은 원문(공고 번호 없음)·지점 줄·다른 수집원
+  const lone = { ...fb, source_url: '', source_id: 'p2', title: 'Tuyển phụ bếp', source_text: 'Tuyển phụ bếp. Liên hệ 0987654321' }
+  const loneName = await holdName(lone)
+  await store.artifactInsertIfAbsent('crawl-source', loneName, lone, { text_sha256: 't2', history: [{ stage: 'save', outcome: 'rejected' }] })
+  await store.artifactInsertIfAbsent('crawl-source', await holdName({ ...fb, branch_location: 'Lô 1' }), { ...fb, branch_location: 'Lô 1' }, { history: [{ job_id: 7806 }] })
+  await store.artifactInsertIfAbsent('crawl-source', 'm1', { ...post() }, { history: [] })
+  const listed = await replaySources(db, { source: 'facebook' })
+  same(listed.map((e: Row) => e.name).sort(), [name, loneName].sort(), '수집원 이름으로 원래 글 줄만(지점 줄·다른 수집원 빼고, 공고 번호 없는 원문 포함)')
+  same(listed.find((e: Row) => e.name === name), { name, text_sha256: 't1', job_ids: [7806], first_at: '2026-12-14T10:18:00Z' }, '목록에는 이름·지문·공고 번호(한 번씩)·처음 받은 시각만')
+  assert(!JSON.stringify(listed).includes('Liên hệ') && !JSON.stringify(listed).includes('0987'), '목록에 원문 글자 없음')
+  same((await replaySources(db, { jobIds: [7806, 9001] })).map((e: Row) => e.name), [name], '공고 번호로 고르기 — 보관 원본이 없는 공고는 빠짐')
+  same((await replaySources(db, { source: 'facebook', jobIds: [7806] })).length, 2, '수집원·번호를 같이 써도 같은 줄은 한 번')
   const before = JSON.stringify(artifacts)
   const two = ['Lô 1 KCN Quế Võ, Bắc Ninh', 'Lô 2 KCN Quế Võ, Bắc Ninh']
-  const r = await replayOne(db, 7806, { readers, readAddress: async () => ({}),
+  const r = await replayOne(db, name, { readers, readAddress: async () => ({}),
     precheck: async () => ({ findable: true, kind: 'exact', location: two[0], stores: two, points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
-  same([r.status, r.kind, r.job_id], ['dry_run', 'register', 7806], '다시 판정 = 저장 없는 시험 실행')
-  same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '51312', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고')
-  same(r.after.map((j: Record<string, unknown>) => [j.location, j.pin]), [[two[0], true], [two[1], false]], '수정 뒤 = 지점별 공고·핀은 그 지점 근거가 있을 때만')
+  same([r.status, r.kind, r.name], ['dry_run', 'register', name], '다시 판정 = 저장 없는 시험 실행')
+  same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '51312', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고(실제 공개 여부 포함)')
+  same(r.after.map((j: Row) => [j.location, j.pin]), [[two[0], true], [two[1], false]], '수정 뒤 = 등록 가능 판정의 지점별 공고·핀은 그 지점 근거가 있을 때만')
+  same(Object.keys(r.calls).sort(), ['anthropic', 'google', 'goong', 'other', 'vietmap'], '실제 호출 수를 받는 곳별로')
   assert(!JSON.stringify(r).includes('Liên hệ') && !JSON.stringify(r).includes('0912'), '답에 원문 글자·전화번호를 싣지 않는다')
   same([JSON.stringify(artifacts), calls.rpc.length, calls.uploads.length], [before, 0, 0], '보관·보류함·등록·사진 저장 없음')
-  const none = await replayOne(fakeSupabase({ jobs: [{ id: 5, source_url: 'https://muaban.net/x' }] }).db, 5, { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })
-  same([none.kind, none.reason], ['no_source', 'no_archived_source'], '보관 원본이 없으면 판정하지 않는다')
-  same((await replayOne(fakeSupabase().db, 9, { readers, readAddress: async () => ({}), precheck: async () => ({}) })).reason, 'no_job', '없는 공고 번호')
+  const unreg = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }) })
+  same([unreg.kind, unreg.reason, unreg.before], ['rejected', 'not_found', []], '공고 번호 없는 원문도 다시 판정(수정 전 공고 없음)')
+  same((await replayOne(db, 'f'.repeat(64), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'no_archived_source', '보관 줄이 없으면 판정하지 않는다')
+  same((await replayOne(db, await holdName({ ...fb, branch_location: 'Lô 1' }), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'branch_row', '지점 줄은 원래 글이 아니다')
+}
+// 실제 호출 세기: 받는 곳(주소)별, 끝나면 원래 fetch로 돌아간다
+{
+  const real = globalThis.fetch
+  globalThis.fetch = (async () => new Response('{}')) as typeof fetch
+  const inner = globalThis.fetch
+  try {
+    const { value, calls } = await countingCalls(async () => {
+      for (const u of ['https://api.anthropic.com/v1/messages', 'https://api.anthropic.com/v1/messages', 'https://places.googleapis.com/v1/places:searchText', 'https://maps.vietmap.vn/api/search/v4?x', 'https://rsapi.goong.io/Place', 'https://x.supabase.co/rest/v1/a'])
+        await fetch(u)
+      await fetch(new Request('https://maps.googleapis.com/maps/api/geocode/json'))
+      return 7
+    })
+    same([value, calls], [7, { anthropic: 2, google: 2, vietmap: 1, goong: 1, other: 1 }], 'AI·지도 실제 호출 수')
+    assert(globalThis.fetch === inner, '세기가 끝나면 원래 fetch')
+  } finally { globalThis.fetch = real }
 }
 
 console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시험 실행·DB 통로·사진·엔진 부품·끝에서 끝까지 — all assertions passed')

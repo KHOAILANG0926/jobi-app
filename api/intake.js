@@ -61,8 +61,9 @@ function runtime() {
     },
     // 저장 없는 시험 실행: 원본 보관·보류함·등록을 하지 않고 판정 종류와 걸린 시간만 답한다
     dryRun: async (job, model) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.tryOne(job, { precheck, readAddress, model }) },
-    // 보관 원문 다시 판정(저장 없음): 공고 번호의 원문 글 보관 원본을 지금 코드로 다시 판정하고 저장된 공고와 나란히 답한다
-    replay: async (jobId) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.replayOne(db, jobId, { precheck, readAddress }) },
+    // 보관 원문 다시 판정(저장 없음): 원문 보관함의 원래 글 줄을 지금 코드로 다시 판정하고 저장된 공고와 나란히 답한다. 목록은 이름·지문·공고 번호만
+    replayList: async (pick) => (await loadRuntime()).replaySources(db, pick),
+    replay: async (name) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.replayOne(db, name, { precheck, readAddress }) },
   }
 }
 
@@ -105,12 +106,18 @@ export function createIntakeHandler(injected) {
         return res.status(503).json({ error: 'intake_unavailable', received_at })
       }
     }
-    // 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 글 대신 공고 번호 하나 — 그 공고 원문 글의 보관 원본을 지금 판정 코드로 다시 판정한다. 등록·보류·보관·고치기 없음.
-    if (body?.dry_run === true && body.job == null && body.replay_job_id != null) {
-      const id = body.replay_job_id
-      if (!Number.isSafeInteger(id) || id <= 0 || !deps.replay) return res.status(400).json({ error: 'invalid_request' })
+    // 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 글 대신 ① 대상 목록(replay_list: 수집원 이름 또는 공고 번호) ② 원문 보관 줄 하나(replay_name)를 지금 판정 코드로.
+    // 등록·보류·보관·공고 고치기 없음, 답에 원문 글자 없음. 공고 번호가 없는(등록 안 된) 원문도 보관 줄 이름으로 다시 판정한다.
+    if (body?.dry_run === true && body.job == null && (body.replay_list != null || body.replay_name != null)) {
+      const list = body.replay_list, name = body.replay_name
+      const ids = Array.isArray(list?.job_ids) ? list.job_ids : []
+      const okList = list == null || (typeof list === 'object' && (typeof list.source === 'string' ? /^[a-z0-9_]{1,40}$/.test(list.source) : list.source == null)
+        && ids.length <= 20 && ids.every((n) => Number.isSafeInteger(n) && n > 0) && (list.source || ids.length))
+      const okName = name == null || (typeof name === 'string' && /^[0-9a-f]{64}$/.test(name))
+      if (!okList || !okName || (list != null && name != null) || !deps.replay || !deps.replayList) return res.status(400).json({ error: 'invalid_request' })
       try {
-        return res.status(200).json({ ...(await deps.replay(id)), received_at, done_at: new Date().toISOString() })
+        const got = list != null ? { status: 'dry_run', sources: await deps.replayList({ source: list.source ?? '', jobIds: ids }) } : await deps.replay(name)
+        return res.status(200).json({ ...got, received_at, done_at: new Date().toISOString() })
       } catch (e) {
         console.error('api/intake: replay failed', String(e?.code ?? e?.name ?? 'error').slice(0, 40))
         return res.status(503).json({ error: 'intake_unavailable', received_at })

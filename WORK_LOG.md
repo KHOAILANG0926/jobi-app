@@ -1,8 +1,8 @@
 ## 2026-12-17 — 보관 원문 다시 판정(저장 없음) (Claude)
-- 요청: 대표 "기존 Facebook 9건의 보관 원문으로 수정 전후 비교" → 비교 장치 없음 보고 → 대표 "1"(저장 없는 재판정 실행을 기존 워크플로에 추가).
-- 변경: `api/intake.js`(시험 실행에 `replay_job_id` — 글 대신 공고 번호) · `api/_lib/intake-runtime.mjs` `replayOne`(그 공고 원문 글의 보관 원본 crawl-source를 지금 `decide`로 판정, 저장된 같은 글 공고와 나란히 — 제목·회사·근무지·직업코드·핀만, 원문 없음) · `crawler/intake_send.py` `replay`·`crawler/intake_manual.py`(입력 `replay_job_ids`) · `intake-manual.yml` 입력 1칸.
-- 검증: `api/_intake.test.ts`(요청 모양·열쇠·저장 없음·보관 원본 없음)·`crawler/test_intake_manual.py`(번호만 보냄·숫자/주소 가림) 통과, tsc 통과.
-- 남은 문제: 병합 뒤 수동 실행(7802~7811)으로 비교 — 위치 확인은 검색 기록 재사용·한도 기록이 있을 수 있음(기존 시험 실행과 같음).
+- 요청: 대표 "기존 Facebook 원문으로 수정 전후 비교" → 대표 "1"(기존 워크플로에 저장 없는 재판정) → 보완 5건(미등록 원문·같은 원문 1번·AI/지도 실제 호출 수·Facebook 원문 전체·등록 가능 판정과 실제 공개 구분).
+- 변경: `api/intake.js`(시험 실행에 `replay_list`·`replay_name`) · `api/_lib/intake-runtime.mjs` `replaySources`(원문 보관함 crawl-source의 원래 글 줄 목록 — 수집원·공고 번호로, 이름·지문·공고 번호만)·`replayOne`(줄 하나를 지금 `decide`로, 저장된 공고(실제 공개)와 나란히)·`countingCalls`(받는 곳별 실제 요청 수) · `crawler/intake_send.py`·`crawler/intake_manual.py`(입력 `replay_source`·`replay_job_ids`, 같은 지문은 1번, 합계) · `intake-manual.yml` 입력.
+- 검증: `api/_intake.test.ts`·`crawler/test_intake_manual.py` 통과, tsc·build·정책 검사.
+- 남은 문제: 병합 뒤 `replay_source=facebook` 실행으로 비교. 호출 수는 같은 함수 인스턴스에 다른 요청이 겹치면 섞일 수 있음.
 
 ## 2026-12-16 — 크롤링 개발 마무리: 공통 결함 5건 (Claude)
 - 요청: 대표 "추가 조사 종료, 기존 결과로 5개 공통 결함 수정·통합 검증, 한 PR".

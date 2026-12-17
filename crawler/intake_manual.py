@@ -115,32 +115,78 @@ def replay_ids(raw: str) -> list[int]:
     return list(dict.fromkeys(int(p) for p in parts))
 
 
-def replay_lines(job_id: int, status: int, got: dict) -> list[str]:
-    """다시 판정 답 → 공고별 비교 줄(수정 전 = 지금 저장된 같은 글의 공고, 수정 뒤 = 보관 원본을 지금 코드로 판정한 지점 공고). 숫자·주소는 safe로 가린다."""
+def replay_source(raw: str) -> str:
+    """보관 원문 다시 판정할 수집원 이름(예: facebook) — 영문 소문자·숫자·밑줄만."""
+    raw = (raw or "").strip()
+    if raw and not re.fullmatch(r"[a-z0-9_]{1,40}", raw):
+        raise BadInput("replay_source_bad")
+    return raw
+
+
+CALL_KINDS = (("anthropic", "AI"), ("google", "Google"), ("vietmap", "VietMap"), ("goong", "Goong"))
+
+
+def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str], dict]:
+    """원문 하나의 다시 판정 답 → 비교 줄. 등록 가능(판정)과 실제 공개(저장된 공고)를 따로 적는다. 숫자·주소는 safe로 가린다.
+    돌려줌: (줄, 집계용 값)."""
     got = got if isinstance(got, dict) else {}
-    head = f"### 공고 {job_id} — HTTP {status or '연결 실패·시간 초과'} · 판정 {safe(got.get('kind', got.get('error', '-')))}" + (f" · 사유 {safe(got.get('reason'))}" if got.get("reason") else "") + f" · {safe(got.get('ms', '-'))}ms"
-    lines = [head]
-    for label, key in (("수정 전(저장된 공고)", "before"), ("수정 뒤(다시 판정)", "after")):
-        rows = got.get(key) if isinstance(got.get(key), list) else []
-        lines.append(f"- {label}: {len(rows)}건")
-        for r in rows[:REPLAY_LIMIT]:
-            r = r if isinstance(r, dict) else {}
-            lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("id", "title", "company", "location", "occupation_code", "pin", "public") if k in r))
+    kind = str(got.get("kind") or got.get("error") or "-")
+    before = [r for r in (got.get("before") or []) if isinstance(r, dict)]
+    after = [r for r in (got.get("after") or []) if isinstance(r, dict)]
+    calls = {k: int((got.get("calls") or {}).get(k) or 0) for k, _ in CALL_KINDS}
+    ids = ", ".join(str(i) for i in entry.get("job_ids") or []) or "없음(미등록 원문)"
+    lines = [f"### 원문 {n} — 이 글의 공고 번호 {ids} · HTTP {status or '연결 실패·시간 초과'} · {safe(got.get('ms', '-'))}ms"]
+    lines.append(f"- 수정 전(실제, 저장된 공고): {len(before)}건 · 실제 공개 {sum(1 for r in before if r.get('public') is True)}건")
+    for r in before[:REPLAY_LIMIT]:
+        lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("id", "title", "company", "location", "occupation_code", "pin", "public")))
+    verdict = {"register": "등록 가능", "held": "보류", "review": "검토 보류", "rejected": "제외", "refused": "수집 안 함"}.get(kind, kind)
+    lines.append(f"- 수정 뒤(판정, 저장·공개 안 함): {verdict}" + (f" · 사유 {safe(got.get('reason'))}" if got.get("reason") else "")
+                 + (f" · 지점 {len(after)}곳 (핀 근거 있음 {sum(1 for r in after if r.get('pin') is True)}, 직업코드 있음 {sum(1 for r in after if r.get('occupation_code'))})" if kind == "register" else ""))
+    for r in after[:REPLAY_LIMIT]:
+        lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("title", "company", "location", "occupation_code", "pin")))
     for key, label in (("unfound", "못 찾은 지점"), ("deferred", "지금 확인 못 한 지점")):
         if got.get(key):
             lines.append(f"- {label}: {json.dumps(safe(got.get(key)), ensure_ascii=False)}")
-    return lines
+    lines.append("- 실제 호출: " + " · ".join(f"{label} {calls[k]}" for k, label in CALL_KINDS))
+    return lines, {"ok": status == 200, "kind": kind, "branches": len(after), "before_public": sum(1 for r in before if r.get("public") is True), "calls": calls}
 
 
-def run_replay(ids: list[int], *, post=None, out=print) -> int:
-    lines, ok = [], True
-    for job_id in ids:
+def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
+    """대상 목록을 받아(수집원·공고 번호) 같은 원문(지문)은 한 번만 다시 판정한다."""
+    status, got = intake_send.replay_list(source=source, job_ids=ids, post=post)
+    if status != 200:
+        out(f"- 대상 목록 못 받음: HTTP {status or '연결 실패·시간 초과'} {safe((got or {}).get('error', ''))}")
+        return 1
+    entries, seen = [], set()
+    for e in (got or {}).get("sources") or []:
+        if not isinstance(e, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(e.get("name") or "")):
+            continue
+        key = e.get("text_sha256") or e["name"]
+        if key in seen:
+            continue
+        seen.add(key)
+        entries.append(e)
+    lines = [f"- 대상 원문: {len(entries)}건(같은 원문은 한 번만) · 수집원 {source or '-'} · 공고 번호 {len(ids)}개"]
+    totals = {k: 0 for k, _ in CALL_KINDS}
+    kinds: dict[str, int] = {}
+    ok, branches, before_public = True, 0, 0
+    for n, e in enumerate(entries, 1):
         try:
-            status, got = intake_send.replay(job_id, post=post)
+            st, answer = intake_send.replay(e["name"], post=post)
         except Exception as exc:  # noqa: BLE001
-            status, got = 0, {"error": type(exc).__name__}
-        ok = ok and status == 200
-        lines += replay_lines(job_id, status, got)
+            st, answer = 0, {"error": type(exc).__name__}
+        part, row = replay_lines(n, e, st, answer)
+        lines += part
+        ok = ok and row["ok"]
+        kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
+        branches += row["branches"]
+        before_public += row["before_public"]
+        for k in totals:
+            totals[k] += row["calls"][k]
+    lines += ["## 합계",
+              f"- 판정: {json.dumps(kinds, ensure_ascii=False)} · 등록 가능 지점 {branches}곳 (판정일 뿐 공개 아님)",
+              f"- 실제 공개(지금 저장된 공고): {before_public}건",
+              "- 실제 호출 합계: " + " · ".join(f"{label} {totals[k]}" for k, label in CALL_KINDS)]
     for line in lines:
         out(line)
     summary = os.getenv("GITHUB_STEP_SUMMARY")
@@ -154,14 +200,15 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
     try:
         got_in = inputs(event_path)
         ids = replay_ids(got_in.get("replay_job_ids", ""))
+        source = replay_source(got_in.get("replay_source", ""))
     except BadInput as exc:
         out(f"- 보내지 않음(입력 오류): {exc}")
         return 2
-    if ids:
+    if ids or source:
         if not intake_send.has_key() and post is None:
             out("- 보내지 않음: 받기 전용 열쇠 없음")
             return 2
-        return run_replay(ids, post=post, out=out)
+        return run_replay(source, ids, post=post, out=out)
     try:
         dry_run = got_in.get("dry_run", "").lower() == "true"
         job = build_job(got_in.get("text", ""), got_in.get("link", ""), got_in.get("images", ""), got_in.get("source", ""))
