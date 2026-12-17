@@ -127,7 +127,9 @@ def run():
            "after": [{"title": "Nhân viên pha chế", "company": "AN café", "location": "Võ Cường, Bắc Ninh", "occupation_code": "51312", "pin": True},
                      {"title": "Nhân viên pha chế", "company": "AN café", "location": "Ngô Sĩ Liên 0912345678", "occupation_code": None, "pin": False}],
            "unfound": ["https://x.example/1"]}
-    lone = {"status": "dry_run", "kind": "rejected", "reason": "not_found", "before": [], "calls": {"anthropic": 3, "google": 1, "vietmap": 1, "goong": 1}}
+    lone = {"status": "dry_run", "kind": "rejected", "reason": "not_found", "before": [], "calls": {"anthropic": 3, "google": 1, "vietmap": 1, "goong": 1},
+            "check": {"stage": "judge", "exclusion": "address_not_found", "codes": ["google:no_core_name"], "company": "CÔNG TY JMT",
+                      "addresses": ["KCN Quế Võ 2, Bắc Ninh"], "workplace": "", "candidates": ["Công ty TNHH JMT VN | Lô VI-4.1, KCN | 21.13039,106.22188"]}}
 
     def fake(body):
         sent_bodies.append(body)
@@ -145,6 +147,7 @@ def run():
     assert "대상 원문: 2건" in text and "없음(미등록 원문)" in text, text
     assert "수정 전(실제, 저장된 공고): 1건 · 실제 공개 1건" in text and "수정 뒤(판정, 저장·공개 안 함): 등록 가능" in text and "지점 2곳 (핀 근거 있음 1, 직업코드 있음 1)" in text, text
     assert "제외 · 사유 not_found" in text, text
+    assert "판정 근거: 단계 judge · 제외 address_not_found · 코드 [\"google:no_core_name\"] · 읽은 회사 \"CÔNG TY JMT\"" in text and "21.13039" not in text, text
     assert "실제 호출 합계: AI 7 · Google 2 · VietMap 1 · Goong 1" in text and "등록 가능 지점 2곳 (판정일 뿐 공개 아님)" in text and "실제 공개(지금 저장된 공고): 1건" in text, text
     assert "0912345678" not in text and "x.example" not in text, text
     for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}, {"replay_source": "facebook:0"}, {"replay_source": "facebook:12"}):
