@@ -3,9 +3,9 @@
 > **이 파일은 GitHub Actions가 DB·GitHub를 직접 조회해 만든다. 사람·AI가 손으로 고치지 않는다.**
 > AI(GPT·Cursor·Claude)의 작업 보고가 이 파일과 다르면, 이 파일이 맞다.
 
-- 생성 시각: **2026-12-17 06:55 (VN)**
+- 생성 시각: **2026-12-17 10:34 (VN)**
 - 기준 커밋: `94652c2` (크롤링 개발 마무리: 공통 결함 5건 수정 (#1621))
-- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/49936075051
+- 실행 기록: https://github.com/KHOAILANG0926/jobi-app/actions/runs/49968609570
 - 검증 스크립트 지문(SHA-256): `a7387291a9c75cc7`
 
 ## 한눈에 보기
@@ -107,6 +107,8 @@
 
 | 시각 | 작업 | 대상 |
 |---|---|---|
+| 2026-12-17 06:56 (VN) | location_candidate.approve | job 7930 |
+| 2026-12-17 06:56 (VN) | location_candidate.add | job 7930 |
 | 2026-12-16 14:35 (VN) | location_candidate.approve | job 7927 |
 | 2026-12-16 14:35 (VN) | location_candidate.add | job 7927 |
 | 2026-12-16 14:27 (VN) | location_candidate.approve | job 7924 |
@@ -115,8 +117,6 @@
 | 2026-12-16 12:29 (VN) | location_candidate.add | job 7921 |
 | 2026-12-16 10:42 (VN) | location_candidate.approve | job 7918 |
 | 2026-12-16 10:42 (VN) | location_candidate.add | job 7918 |
-| 2026-12-16 10:40 (VN) | location_candidate.approve | job 7916 |
-| 2026-12-16 10:40 (VN) | location_candidate.add | job 7916 |
 
 ## 8. 검증 장치 변경 이력
 
