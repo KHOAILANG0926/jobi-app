@@ -116,9 +116,9 @@ def replay_ids(raw: str) -> list[int]:
 
 
 def replay_source(raw: str) -> str:
-    """보관 원문 다시 판정할 수집원 이름(예: facebook) — 영문 소문자·숫자·밑줄만."""
+    """보관 원문 다시 판정할 수집원 이름(예: facebook) — 영문 소문자·숫자·밑줄만. 'facebook:2' = 이름 순 둘째 묶음(21~40번째)."""
     raw = (raw or "").strip()
-    if raw and not re.fullmatch(r"[a-z0-9_]{1,40}", raw):
+    if raw and not re.fullmatch(r"[a-z0-9_]{1,40}(:[1-9])?", raw):
         raise BadInput("replay_source_bad")
     return raw
 

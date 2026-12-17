@@ -406,8 +406,12 @@ export const REPLAY_LIMIT = 20
 const jobIdsOf = (meta) => [...new Set((Array.isArray(meta?.history) ? meta.history : []).map((e) => Number(e?.job_id)).filter((n) => Number.isSafeInteger(n) && n > 0))]
 const isOriginal = (row) => !String(row?.payload?.branch_location ?? '').trim()
 const sourceEntry = (row) => ({ name: row.name, text_sha256: row.meta?.text_sha256 ?? null, job_ids: jobIdsOf(row.meta), first_at: row.meta?.first_at ?? null })
+/** source 'facebook:2' = 그 수집원 원래 글을 이름 순으로 REPLAY_LIMIT개씩 나눈 둘째 묶음(21~40번째). 쪽 번호 없으면 첫 묶음. */
 export async function replaySources(db, { source = '', jobIds = [] } = {}) {
   const must = (res, what) => { fail(res.error, what); return res.data }
+  const [srcName, pageText] = String(source).split(':')
+  const page = Math.max(1, Number(pageText) || 1)
+  source = srcName
   const art = () => db.from('research_artifacts').select('name,payload,meta').eq('kind', SOURCE_KIND)
   const rows = []
   if (source) rows.push(...(must(await art().eq('payload->>source', source).order('name'), 'replay_list') ?? []))
@@ -421,7 +425,8 @@ export async function replaySources(db, { source = '', jobIds = [] } = {}) {
     }
   }
   const seen = new Set()
-  return rows.filter(isOriginal).filter((r) => !seen.has(r.name) && seen.add(r.name)).slice(0, REPLAY_LIMIT).map(sourceEntry)
+  const start = (page - 1) * REPLAY_LIMIT
+  return rows.filter(isOriginal).filter((r) => !seen.has(r.name) && seen.add(r.name)).slice(start, start + REPLAY_LIMIT).map(sourceEntry)
 }
 
 /** 바깥 호출 세기: 이 판정 하나가 실제로 보낸 요청을 받는 곳(주소)별로 센다 — AI(Anthropic)·지도(Google·VietMap·Goong)·그 밖(DB·사진).

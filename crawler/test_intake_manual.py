@@ -147,10 +147,11 @@ def run():
     assert "제외 · 사유 not_found" in text, text
     assert "실제 호출 합계: AI 7 · Google 2 · VietMap 1 · Goong 1" in text and "등록 가능 지점 2곳 (판정일 뿐 공개 아님)" in text and "실제 공개(지금 저장된 공고): 1건" in text, text
     assert "0912345678" not in text and "x.example" not in text, text
-    for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}):
+    for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}, {"replay_source": "facebook:0"}, {"replay_source": "facebook:12"}):
         lines = []
         assert m.main(event({"text": "", **bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
     lines = []
+    assert m.replay_source("facebook:2") == "facebook:2", "둘째 묶음(21~40번째) 입력"
     assert m.main(event({"text": "", "replay_source": "facebook"}), post=lambda body: (503, {"error": "intake_unavailable"}), out=lines.append) == 1, lines
 
     print("intake_manual: 수집기와 같은 묶음·전환 스위치·글 주소·사진 주소·답 그대로·기록에 입력 없음·입력 오류 — 통과")
