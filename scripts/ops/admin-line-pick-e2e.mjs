@@ -36,7 +36,7 @@ try {
   await text.waitFor({ state:'visible', timeout:30000 })
   console.log('PASS: 비공개 시험 줄이 관리자 목록에 표시됨 #' + jobId)
   const item = text.locator('xpath=..')
-  await item.locator('select').selectOption('02')
+  await item.getByLabel(/^Chọn loại cho tin /).selectOption('02')   // 항목마다 종류·적용 범위 선택 칸 2개(#1633) — 종류 칸만, 범위는 기본 '이번 공고만'
   await item.getByRole('button',{ name:'Lưu lựa chọn' }).click()
   await page.getByText(line, { exact:true }).waitFor({ state:'detached', timeout:30000 })
   // 관리자 분류 재사용(대표 2026-12-17): 결정은 기록 표 job_ai_suggestions(model 'lee')에, 기본 범위는 이번 공고만 — 모든 공고에 퍼지는 detail_line_kinds에는 쓰지 않는다
