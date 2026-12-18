@@ -14,7 +14,7 @@ const ocr = (f) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')
 export function fillStamps(kindRules, executorSource) {
   const s = (parts) => md5(parts.join('\n')).slice(0, 8)
   return {
-    build: s([JSON.stringify(kindRules.map((r) => [r.id, r.re.source, r.key])), executorSource,
+    build: s([JSON.stringify(kindRules.map((r) => [r.id, r.re.source, r.key])), executorRules(executorSource),
       ...['jobDescriptionBuild.ts', 'jobDetailFill.ts', 'jobDetailSections.ts', 'jobRolePresentation.ts', 'aiClassifyGuard.ts'].map(lib)]),
     // 급여·근무시간은 AI가 읽는다(Lee 2026-12-10, read-pay-time-ai.mjs) — 지시문이 바뀌면 그 단계만 다시
     salary: s([...['sourceSalary.ts', 'salaryReader.ts'].map(lib), ocr('salary-fill.mjs'), ocr('read-pay-time-ai.mjs')]),
@@ -22,11 +22,25 @@ export function fillStamps(kindRules, executorSource) {
   }
 }
 
+/** 관리자 선택 반영 줄(끝에 「// @admin-picks」 표시)은 규칙 지문에서 뺀다(대표 2026-12-17 관리자 분류 재사용).
+ *  그 줄은 규칙이 아니라 관리자 결정을 넘기는 연결이고, 결정이 바뀐 공고는 아래 needsFillSql의 관리자 선택 조건이 그 공고 하나만 다시 고른다.
+ *  이 줄들이 지문에 들어가면 연결을 넣는 것만으로 기준 시각 이후 공고 전부를 다시 만들고 AI(급여·근무시간)를 다시 부른다 — 일괄 재처리 금지. */
+export const executorRules = (source) => String(source).split('\n').filter((line) => !line.includes('// @admin-picks')).join('\n')
+
+/** 이 공고에 붙은 관리자 칸 결정(job_ai_suggestions model 'lee', field 'line_kind')이 지난 상세요강 만들기 뒤에 생기거나 바뀌었나(SQL, 별칭 a).
+ *  수정·해제도 created_at을 새로 적는다(api/_lib/admin-users.js). 지난 만들기 때 읽은 시각(admin_at)이 없으면 그때 시각(checked_at)과 비교한다.
+ *  공고 번호 없는 관리자 결정(research_artifacts admin-line-pick, 대표 2026-12-18)은 공고에 붙지 않으므로 여기서 보지 않는다 — 다시 만드는 공고 없음.
+ *  unlinked 표시 줄(#1633 중간 커밋이 그 줄이 없는 공고에 붙이던 기록 — 지금은 만들지 않음)은 혹시 남아 있어도 다시 만들 이유로 보지 않는다(기존 기록 호환). */
+export const adminPickChangedSql = (a) => `exists (select 1 from public.job_ai_suggestions s
+               where s.job_id = ${a}.id and s.model = 'lee' and s.field = 'line_kind'
+                 and coalesce(s.value->>'unlinked', '') <> 'true'
+                 and s.created_at > coalesce((${a}.ocr_check->'detail_fill'->>'admin_at')::timestamptz, (${a}.ocr_check->'detail_fill'->>'checked_at')::timestamptz, '-infinity'::timestamptz))`
+
 /** 내용 지문(SQL). 저장된 결과 글(description)까지 넣어서 글이 바뀌면 다시 본다. 규칙 지문은 넣지 않는다(따로 비교). */
 export const contentHashSql = (a = 'j') => `md5(coalesce(${a}.description,'') || '|' || coalesce(${a}.source_text,'') || '|' || coalesce(${a}.ocr_text,'') || '|' || coalesce(${a}.ocr_check->'business_type'->>'duty',''))`
 export const contentHashJs = ({ description, source_text, ocr_text, duty }) => md5(`${description ?? ''}|${source_text ?? ''}|${ocr_text ?? ''}|${duty ?? ''}`)
 
-/** 다시 처리할 이유가 있는 공고 조건(SQL, 별칭 a). 이유 = 처음 / 내용 바뀜 / 규칙 지문 바뀜 / 자기가 쓴 줄의 칸 번호표가 바뀜. */
+/** 다시 처리할 이유가 있는 공고 조건(SQL, 별칭 a). 이유 = 처음 / 내용 바뀜 / 규칙 지문 바뀜 / 자기가 쓴 줄의 칸 번호표가 바뀜 / 이 공고에 붙은 관리자 칸 결정이 바뀜. */
 export function needsFillSql(a, stamps) {
   const df = `${a}.ocr_check->'detail_fill'`
   const q = (v) => `'${String(v).replace(/[^a-f0-9]/g, '')}'`   // 고정 지문 글자(16진수)만
@@ -38,6 +52,7 @@ export function needsFillSql(a, stamps) {
     or exists (select 1 from jsonb_array_elements_text(coalesce(${df}->'line_keys', '[]'::jsonb)) lk(key)
                join public.detail_line_kinds k on k.line_key = lk.key
                where (${df}->'kinds'->>lk.key) is distinct from (k.section || ':' || k.decided_by))
+    or ${adminPickChangedSql(a)}
   )`
 }
 

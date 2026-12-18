@@ -39,10 +39,12 @@ try {
   await item.locator('select').selectOption('02')
   await item.getByRole('button',{ name:'Lưu lựa chọn' }).click()
   await page.getByText(line, { exact:true }).waitFor({ state:'detached', timeout:30000 })
-  const kindKey = line.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
-  const kind = await db.query('select section, decided_by from public.detail_line_kinds where line_key=$1',[kindKey])
-  if(kind.rows[0]?.section!=='02' || kind.rows[0]?.decided_by!=='lee') throw Error('DB decided_by=lee 검사 실패')
-  console.log('PASS: 클릭 선택이 DB section=02 / decided_by=lee에 저장됨')
+  // 관리자 분류 재사용(대표 2026-12-17): 결정은 기록 표 job_ai_suggestions(model 'lee')에, 기본 범위는 이번 공고만 — 모든 공고에 퍼지는 detail_line_kinds에는 쓰지 않는다
+  const kind = await db.query(`select value->>'section' as section, value->>'scope' as scope from public.job_ai_suggestions where job_id=$1 and field='line_kind' and evidence=$2 and model='lee' and status<>'rejected'`,[jobId,line])
+  if(kind.rows[0]?.section!=='02' || kind.rows[0]?.scope!=='job') throw Error('DB 관리자 결정(section=02, 이번 공고만) 검사 실패')
+  const spread = await db.query('select count(*)::int as n from public.detail_line_kinds where example=$1',[line])
+  if(spread.rows[0]?.n!==0) throw Error('이번 공고만 선택이 공통 번호표(detail_line_kinds)에 퍼짐')
+  console.log('PASS: 클릭 선택이 DB 관리자 결정(section=02, 이번 공고만)으로 저장되고 다른 공고로 퍼지지 않음')
   // Existing job-ocr-check workflow regenerates description from original, not manual edits.
   let desc = ''
   for(let i=0;i<45;i++) {

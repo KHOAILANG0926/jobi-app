@@ -10,7 +10,7 @@ const rows:Record<string,unknown[]>={
 function query(table:string) {
   let mode=''
   const q={
-    select() {return q}, order() {return q}, limit() {return q},
+    select() {return q}, order() {return q}, limit() {return q}, range() {return q}, neq() {return q}, ilike() {return q},   // 결정 목록 페이지·검색(#1633 보완)
     in() {mode='others';return q},
     eq(col:string,val:unknown) {if(col==='duplicate_status'&&val==='suspect')mode='suspect';return q},
     then(resolve:(v:unknown)=>void) {

@@ -1186,6 +1186,56 @@
         "서브 이미지",
         "사진 등록"
       ]
+    },
+    {
+      "id": "P-ADMIN-PICK-REUSE",
+      "title": "관리자 분류 결과 재사용(상세 칸·복리후생): 이번 공고만(기본)/다음 공고에도/수정/해제, AI가 관리자 값을 못 덮음, 같은 표현(글자 그대로)만 옮김, 새 등록·재판정 같은 함수, 일괄 재처리 없음",
+      "doc": "CLAUDE.md",
+      "section": "관리자 분류 결과 재사용",
+      "decisions": [
+        "대표 2026-12-17",
+        "대표 2026-12-18"
+      ],
+      "code": [
+        "src/lib/adminPicks.ts",
+        "api/_lib/admin-users.js",
+        "scripts/ocr/ai-classify.mjs",
+        "scripts/ocr/detail-fill.mjs",
+        "scripts/ocr/fill-scope.mjs",
+        "api/_lib/intake-finish.mjs",
+        "api/_lib/intake-runtime.mjs",
+        "src/components/admin/AdminLinePicks.tsx"
+      ],
+      "tests": [
+        "src/lib/adminPicks.test.ts",
+        "api/_admin-line-picks.test.ts",
+        "api/_intake-finish.test.ts",
+        "scripts/ocr/fill-scope.test.mjs",
+        "supabase/tests/admin_pick_protect.pglite.test.mjs"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/adminPicks.ts",
+          "tests": [
+            "src/lib/adminPicks.test.ts"
+          ]
+        },
+        {
+          "path": "api/_lib/admin-users.js",
+          "tests": [
+            "api/_admin-line-picks.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "관리자 분류",
+        "재사용",
+        "line-pick",
+        "다음 공고에도",
+        "해제"
+      ]
     }
   ],
   "unindexed_decisions": {

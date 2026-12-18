@@ -24,6 +24,7 @@ import { applyDuplicateVerdict, applyLocationVerdict, runLocationJob } from './a
 import { completeBranch, IMAGE_GONE, isGoneImage, publishSaved } from './intake-finish.mjs'
 import { imageFetchPermanent } from '../../scripts/ocr/ocr-check-write.mjs'
 import { supabaseServer } from '../../src/lib/supabaseServer.ts'  // 공개용 연결(앱·SSR과 같은 공개 열쇠, RLS로 공개 공고만 보임) — 공개 조회 확인(4-5b)에만 쓴다
+import { decisionArtifactPicks, DECISION_ARTIFACT_KIND } from '../../src/lib/adminPicks.ts'   // 공고 번호 없는 관리자 결정(대표 2026-12-18)
 
 export { StoreError as IntakeStoreError }
 
@@ -291,6 +292,21 @@ export function finishParts(db, { request, goong = null, google = null, publicDb
         const rows = must(await db.from('detail_line_kinds').select('line_key,section,decided_by').order('line_key').range(from, from + 999), 'line_kinds') ?? []
         for (const r of rows) kinds[r.line_key] = { section: r.section, by: r.decided_by }
         if (rows.length < 1000) return kinds
+      }
+    }),
+    // 관리자가 '다음 공고에도'로 정한 결정(대표 2026-12-17 관리자 분류 재사용, src/lib/adminPicks.ts). 새 공고에는 자기 결정이 없으므로 공통 결정만 읽는다.
+    adminPicks: () => once('admin_picks', async () => {
+      const out = []
+      for (let from = 0; ; from += 1000) {
+        const rows = must(await db.from('job_ai_suggestions').select('job_id,field,evidence,value,status,created_at').eq('model', 'lee').eq('value->>scope', 'common').order('created_at').range(from, from + 999), 'admin_picks') ?? []
+        out.push(...rows)
+        if (rows.length < 1000) break
+      }
+      // 공고 번호 없는 관리자 결정(예전 관리자 칸의 수정·해제, 대표 2026-12-18) — 같은 공통 결정 모양으로
+      for (let from = 0; ; from += 1000) {
+        const rows = must(await db.from('research_artifacts').select('payload').eq('kind', DECISION_ARTIFACT_KIND).order('name').range(from, from + 999), 'admin_decisions') ?? []
+        out.push(...decisionArtifactPicks(rows))
+        if (rows.length < 1000) return out
       }
     }),
     // 이미 정해진 줄(대표·AI)은 덮어쓰지 않는다 — 새 줄만 넣는다

@@ -2,7 +2,7 @@
 // 실행: npm i --no-save @electric-sql/pglite@0.5.8 && node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/fill-scope.test.mjs
 import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
-import { needsFillSql, contentHashSql, fillStages, kindStamp, classifyNeedSql, fillStamps } from './fill-scope.mjs'
+import { needsFillSql, contentHashSql, fillStages, kindStamp, classifyNeedSql, fillStamps, executorRules } from './fill-scope.mjs'
 import { settledSql } from '../ops/inspect-scope.mjs'
 import { canSkipRecord } from '../ops/inspect-scope.mjs'
 import { KIND_RULES } from '../../src/lib/jobDetailFill.ts'
@@ -21,6 +21,16 @@ const real = fillStamps(KIND_RULES, 'executor v1')
 assert.match(real.build + real.salary + real.hours, /^[0-9a-f]{24}$/)
 assert.notEqual(fillStamps(KIND_RULES, 'executor v2').build, real.build, '실행기 글이 바뀌면 build 지문이 바뀜')
 assert.equal(fillStamps(KIND_RULES, 'executor v2').salary, real.salary, '실행기 글은 급여·시간 지문에 영향 없음')
+// 관리자 분류 재사용(대표 2026-12-17): 관리자 선택 연결 줄(// @admin-picks)은 규칙 지문에 들어가지 않는다 — 연결을 넣어도 기존 공고 전부를 다시 만들지 않는다(일괄 재처리 금지).
+assert.equal(fillStamps(KIND_RULES, 'executor v1\nconst x = 1   // @admin-picks').build, real.build, '관리자 선택 연결 줄은 지문 밖')
+assert.notEqual(fillStamps(KIND_RULES, 'executor v1\nconst x = 1').build, real.build, '표시 없는 줄은 지문 안')
+{
+  const executor = readFileSync(new URL('./detail-fill.mjs', import.meta.url), 'utf8')
+  const marked = executor.split('\n').filter((l) => l.includes('// @admin-picks'))
+  assert.ok(marked.length >= 3, '상세요강 실행기에 관리자 선택 연결 줄이 있음')
+  for (const l of marked) assert.doesNotMatch(l.replace(/\/\/ @admin-picks.*$/, ''), /\bLINE_KINDS\s*=|\bSTAMPS\b|kindStamp|job_judgment_write/, '연결 줄은 규칙·지문·저장을 바꾸지 않는다: ' + l.trim())
+  assert.equal(executorRules(executor).split('\n').length, executor.split('\n').length - marked.length)
+}
 
 // ── 검사표 건너뛰기(2026-12-10): 같은 결과·내용·공개 상태면 보류 공고(비공개)도 다시 기록하지 않는다
 const K = { prevHash: 'h', hash: 'h', prevContent: 'c', content: 'c', decidedActive: false, active: false, hold: true }
@@ -41,6 +51,7 @@ async function run(total) {
     create table public.local_jobs(id bigint primary key, origin text, description text, source_text text, ocr_text text, ocr_check jsonb, active boolean, created_at timestamptz default now());
     create function public.job_inspect_content_hash(j public.local_jobs) returns text language sql stable as $$ select md5(coalesce(j.description,'') || coalesce(j.source_text,'')) $$;`)
   await db.exec(`alter table public.local_jobs add column admin_hidden boolean default false`)
+  await db.exec(`create table public.job_ai_suggestions(job_id bigint, field text, value jsonb, evidence text, role text, model text, status text, created_at timestamptz default now(), primary key (job_id, field, evidence))`)
   await db.exec(`insert into public.detail_line_kinds select 'k' || g, '03', 'ai' from generate_series(1, 300) g`)
   // 공고마다 자기 줄 키 30개(k1~k300 중 겹쳐서) — 처리 끝난 기록
   const stampsJson = JSON.stringify(S)
@@ -66,6 +77,29 @@ async function run(total) {
   // 번호표 칸이 바뀜(Lee가 고침): 그 줄을 쓰는 공고만
   await db.exec(`update public.detail_line_kinds set section = '09', decided_by = 'lee' where line_key = 'knew'`)
   assert.equal(await count(), 2, '칸이 바뀐 줄을 쓰는 공고 2건')
+  // 관리자 분류 재사용(대표 2026-12-17): 관리자가 한 공고의 줄 칸을 정하면(이번 공고만·다음에도 모두) 그 공고 하나만 다시 만든다.
+  // 복리후생 선택(field = 복리후생 번호표)과 AI 제안은 상세요강을 다시 만들 이유가 아니다. 지난 만들기 뒤의 결정만(수정·해제는 시각을 새로 적음).
+  await db.exec(`update public.local_jobs set ocr_check = jsonb_set(ocr_check, '{detail_fill,checked_at}', '"2026-12-17T00:00:00Z"') where id in (7, 8, 10)`)
+  await db.exec(`insert into public.job_ai_suggestions values (7, 'line_kind', '{"section":"02","scope":"common"}', 'x', null, 'lee', 'applied_by_lee', '2026-12-17T01:00:00Z'),
+    (8, 'line_kind', '{"section":"02","scope":"job"}', 'x', null, 'lee', 'applied_by_lee', '2026-12-16T23:00:00Z'),
+    (10, 'meal_provided', '{"scope":"common"}', 'y', null, 'lee', 'suggested', '2026-12-17T01:00:00Z'),
+    (10, 'line_kind', '{"section":"02"}', 'z', null, 'claude-haiku-5-5', 'suggested', '2026-12-17T01:00:00Z')`)
+  assert.equal(await count(), 3, '지난 만들기 뒤 관리자 칸 결정이 붙은 공고 1건(7번)만 추가 — 공통 선택이라도 다른 공고는 다시 만들지 않는다')
+  await db.exec(`update public.local_jobs set ocr_check = jsonb_set(ocr_check, '{detail_fill,admin_at}', '"2026-12-17T02:00:00Z"') where id = 7`)
+  assert.equal(await count(), 2, '다시 만든 뒤(읽은 시각 기록)에는 대상 아님')
+  await db.exec(`update public.job_ai_suggestions set status = 'rejected', created_at = '2026-12-17T03:00:00Z' where job_id = 7`)
+  assert.equal(await count(), 3, '해제하면 그 공고만 다시 만든다')
+  // 기존 기록 호환: #1633 중간 커밋이 만들던 unlinked 표시 줄(지금은 만들지 않음)이 남아 있어도 그 공고를 다시 만들지 않는다
+  await db.exec(`insert into public.job_ai_suggestions values (8, 'line_kind', '{"section":"05","scope":"common","legacy":true,"unlinked":true}', 'old line', null, 'lee', 'rejected', '2026-12-17T05:00:00Z'),
+    (10, 'line_kind', '{"section":"04","scope":"common","unlinked":true}', 'old line 2', null, 'lee', 'applied_by_lee', '2026-12-17T05:00:00Z')`)
+  assert.equal(await count(), 3, '번호 없는 예전 칸 수정·해제 기록(unlinked)은 다시 만들 이유가 아님')
+  // 대표 2026-12-18 #1633 최종 수정: 공고 번호 없는 관리자 결정(research_artifacts admin-line-pick)은 어떤 공고도 다시 만들지 않는다
+  await db.exec(`create table if not exists public.research_artifacts (kind text not null, name text not null, payload jsonb, meta jsonb, unique (kind, name));
+    insert into public.research_artifacts values ('admin-line-pick', 'old line', '{"line":"old line","section":"03","released":false,"at":"2026-12-18T05:00:00Z"}', '{}'),
+      ('admin-line-pick', 'old line 2', '{"line":"old line 2","section":"04","released":true,"at":"2026-12-18T05:00:00Z"}', '{}')`)
+  assert.equal(await count(), 3, '공고 번호 없는 결정의 수정·해제는 다시 만들 이유가 아님')
+  await db.exec(`delete from public.job_ai_suggestions; update public.local_jobs set ocr_check = ocr_check #- '{detail_fill,admin_at}' #- '{detail_fill,checked_at}' where id in (7, 8, 10)`)
+  assert.equal(await count(), 2, '원래대로')
   // 내용 변경 1건
   await db.exec(`update public.local_jobs set description = 'changed' where id = 9`)
   assert.equal(await count(), 3, '내용이 바뀐 1건 추가')

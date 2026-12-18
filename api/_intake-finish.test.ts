@@ -432,4 +432,36 @@ eq([pinKind([{ point_kind: 'exact', location_verified: true }], null), pinKind([
   eq(failing.calls.publish[0].benefits_ai.hash, undefined, '대신 복리후생 지문을 적지 않아 등록 뒤 판정이 한 번 더 한다')
 }
 
+// ── 관리자 분류 재사용(대표 2026-12-17): 새 등록도 재판정(detail-fill·ai-classify)과 같은 함수(src/lib/adminPicks.ts)로 관리자 '다음 공고에도' 결정을 쓴다 ──
+{
+  const odd = SOURCE.split('\n')[0]!   // 단어 규칙이 칸을 못 정하는 줄
+  const picks = [
+    { job_id: 50, field: 'line_kind', evidence: odd, value: { section: '01', scope: 'common' }, status: 'applied_by_lee', created_at: '2026-12-17T01:00:00Z' },
+    { job_id: 50, field: 'shuttle_bus', evidence: 'Có xe đưa đón công nhân', value: { scope: 'common' }, status: 'applied_by_lee', created_at: '2026-12-17T01:00:00Z' },
+    { job_id: 51, field: 'fuel', evidence: 'Liên hệ: 0912345678', value: { scope: 'job' }, status: 'suggested', created_at: '2026-12-17T01:00:00Z' },
+  ]
+  const job = post(), p = parts({ adminPicks: async () => picks })
+  eq(await completeBranch(job, p, { now: NOW }), true, '완성됨')
+  eq(p.calls.classify.length, 1, '추가 AI 호출 없음(칸·복리후생 1번 그대로)')
+  ok(!asked(p.calls.classify[0]).includes(odd), '관리자가 정한 줄은 AI에 묻지 않는다')
+  ok(!p.calls.kinds.some((k: Job) => k.example === odd), '관리자 값 줄을 AI 값으로 번호표에 저장하지 않는다')
+  const { FILL_HEADINGS } = await import('../src/lib/jobDetailFill.ts')
+  const lines = job.description.split('\n'), at = lines.findIndex((l: string) => l.endsWith(odd))
+  const heads = Object.entries(FILL_HEADINGS).filter(([, h]) => lines.slice(0, at).some((l: string) => l === h || l.endsWith('] ' + h)))
+  eq(heads.length ? heads[heads.length - 1]![0] : null, '01', '관리자 공통 결정 칸(01)에 원문 글자 그대로')
+  eq(job._finish.used.kinds[lineKey(odd)], undefined, '규칙 지문(번호표 기록)은 기존 표만 — 관리자 값으로 재처리 고리가 생기지 않음')
+  eq(job._finish.admin_reuse, [{ field: 'shuttle_bus', evidence: 'Có xe đưa đón công nhân', from: 50 }], '공통 복리후생만 옮김(이번 공고만 결정은 안 옮김)')
+  const saved: Job[] = []
+  const d = { ...db(() => stored(job)), fillStamps: () => null, saveSuggestions: async (_id: number, rows: Job[]) => { saved.push(...rows) } }
+  await publishSaved(8, job, d, { now: NOW })
+  eq(saved.map((r) => [r.field, r.model, r.status, JSON.stringify(r.value)]), [['shuttle_bus', 'lee', 'suggested', '{"scope":"reused","from":50}']], '관리자 몫 기록이 먼저, 같은 근거의 AI 제안은 빼고(관리자 값 우선) — 반영은 lee-benefit-picks(재판정과 같은 길)')
+  eq(Object.keys(doneMarks(job._finish, stored(job))).sort(), ['benefits_ai', 'detail_fill'], '옮김 기록은 공고 판정 칸에 따로 저장하지 않음')
+  // 관리자 결정을 못 읽으면 관리자 값을 빼고 판정하지 않는다(등록 뒤 보충이 이어서)
+  const down = post()
+  eq([await completeBranch(down, parts({ adminPicks: async () => { throw new Error('db') } }), { now: NOW }), down._finish_failed], [false, 'admin_picks_unavailable'], '결정 못 읽음')
+  // 같은 원문·같은 결정이면 새 등록과 재판정이 같은 상세요강(재판정 detail-fill은 jobId만 다름)
+  const { adminLineKinds } = await import('../src/lib/adminPicks.ts')
+  eq(adminLineKinds({}, picks as never, null, SOURCE), adminLineKinds({}, picks as never, 777, SOURCE), '새 등록 칸 표 = 재판정 칸 표')
+}
+
 console.log('intake-finish: 통과')

@@ -8,6 +8,7 @@
 import pg from 'pg'
 import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, appliedFlags } from '../../src/lib/aiClassifyGuard.ts'
 import { applyLeeBenefitPicks } from './lee-benefit-picks.mjs'
+import { adminDecidedKeys, adminBenefitReuse, reuseRows, decisionArtifactPicks, DECISION_ARTIFACT_KIND } from '../../src/lib/adminPicks.ts'
 import { autoScope } from '../ops/auto-cutoff.mjs'
 import { askJSON } from './ai-ask.mjs'
 import { classifyNeedSql, benefitHashPrefix, benefitSource, benefitHash, CLASSIFY_MODEL } from './fill-scope.mjs'
@@ -26,12 +27,15 @@ const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
 await client.connect()
 // 2026-11-02 Lee: 식비 수당도 식사 혜택으로 확인(lib/mealBenefit.ts). 규칙이 바뀌었으니 기준 시각 이후 공고는 한 번 다시 판정한다.
 const HASH_PREFIX = benefitHashPrefix(MODEL, BENEFIT_CODES)   // 식·규칙 판은 fill-scope.mjs 한 곳(받는 곳과 같이 씀, #1503 5-4)
-let kinds = 0, benefits = 0, failed = 0, leePicks = 0
+let kinds = 0, benefits = 0, failed = 0, leePicks = 0, reused = 0
 try {
   // 관리자가 고른 복리후생 반영(#1171 B단계 2차) — R7 때문에 관리자 API는 선택만 기록하고 이 작업(DB 소유자)이 반영한다(lee-benefit-picks.mjs)
   const picked = await applyLeeBenefitPicks(client, { flags: FLAG })
   leePicks = picked.applied; failed += picked.failed
   const known = new Set((await client.query('select line_key from public.detail_line_kinds')).rows.map((r) => r.line_key))
+  // 관리자 분류 재사용(대표 2026-12-17, src/lib/adminPicks.ts): 관리자가 정한 줄은 AI에 다시 묻지 않고, 공통으로 정한 복리후생은 재판정하는 공고에 옮겨 단다.
+  const adminPicks = (await client.query(`select job_id, field, evidence, value, status, created_at from public.job_ai_suggestions where model = 'lee'`)).rows
+    .concat(decisionArtifactPicks((await client.query(`select payload from public.research_artifacts where kind = $1`, [DECISION_ARTIFACT_KIND])).rows))   // 공고 번호 없는 관리자 결정
   const { rows } = await client.query(`
     select id, source_text, ocr_text, description, shuttle_bus, dormitory, meal_provided, benefit_tags,
            coalesce(ocr_check->'detail_fill'->'unclassified', '[]'::jsonb) as unclassified,
@@ -45,7 +49,8 @@ try {
   for (const job of rows) {
     const source = benefitSource(job.source_text, job.ocr_text)
     const hash = benefitHash(HASH_PREFIX, source)
-    const lines = job.unclassified.filter((l) => l && !known.has(lineKey(l)))
+    const decided = adminDecidedKeys(adminPicks, job.id, source)
+    const lines = job.unclassified.filter((l) => l && !known.has(lineKey(l)) && !decided.has(lineKey(l)))
     const needBenefits = job.benefits_hash !== hash
     if (!lines.length && !needBenefits) continue
     try {
@@ -54,7 +59,8 @@ try {
       for (const k of g.kinds) {
         await client.query(
           `insert into public.detail_line_kinds(line_key, section, example, decided_by) values ($1, $2, $3, 'ai')
-           on conflict (line_key) do update set section = excluded.section, example = excluded.example, decided_by = 'ai'`,
+           on conflict (line_key) do update set section = excluded.section, example = excluded.example, decided_by = 'ai'
+           where public.detail_line_kinds.decided_by <> 'lee'`,   // 관리자가 정한 칸은 AI가 덮어쓰지 않는다(DB 트리거 detail_line_kinds_keep_lee와 같은 원칙을 쓰기 문장에서도)
           [lineKey(k.line), k.section, k.line])
         known.add(lineKey(k.line)); kinds++
       }
@@ -73,6 +79,16 @@ try {
              where public.job_ai_suggestions.model <> 'lee'`,   // 대표가 고른 줄은 AI가 덮어쓰지 않는다(detail_line_kinds와 같은 원칙)
             [job.id, b.code, b.evidence, roles.size >= 2 ? 'multi_role' : null, MODEL, applied ? 'applied_by_rule' : 'suggested'])
         }
+        // 공통으로 정한 관리자 복리후생(같은 표현·원문 근거·부정문·직무별 조건 검사 통과)을 이 공고 몫으로 남긴다 — 반영은 아래 applyLeeBenefitPicks(관리자 선택과 같은 길)
+        for (const r of reuseRows(adminBenefitReuse(adminPicks, job.id, source, job.description))) {
+          await client.query(
+            `insert into public.job_ai_suggestions(job_id, field, value, evidence, role, model, status)
+             values ($1, $2, $3::jsonb, $4, null, 'lee', 'suggested')
+             on conflict (job_id, field, evidence) do update set value = excluded.value, model = 'lee', status = 'suggested', created_at = now()
+             where public.job_ai_suggestions.model <> 'lee'`,   // 이 공고에서 관리자가 이미 정하거나 해제한 줄은 그대로
+            [job.id, r.field, JSON.stringify(r.value), r.evidence])
+          reused++
+        }
         // AI 복리후생 판정 칸과 판정 기록을 한 문장으로 — 판정 칸 쓰기 입구(#1171 B단계)
         await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({
           ...Object.fromEntries(flags.map((c) => [FLAG[c], true])),
@@ -85,7 +101,8 @@ try {
       console.log(`::warning::#${job.id} AI 판정 실패: ${String(e.message).slice(0, 300)}`)
     }
   }
+  if (reused) { const again = await applyLeeBenefitPicks(client, { flags: FLAG }); leePicks += again.applied; failed += again.failed }
 } finally {
   await client.end()
 }
-console.log(`::notice::AI 판정 완료: 줄 칸 ${kinds} · 복리후생 ${benefits} · 관리자 선택 반영 ${leePicks} · 실패 ${failed}`)
+console.log(`::notice::AI 판정 완료: 줄 칸 ${kinds} · 복리후생 ${benefits} · 관리자 선택 반영 ${leePicks}(공통 선택 옮김 ${reused}) · 실패 ${failed}`)

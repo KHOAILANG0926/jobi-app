@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 
 type Pending = { jobId: number; title: string; line: string }
+// 관리자 결정(대표 2026-12-17 관리자 분류 재사용): 이번 공고만(job) / 다음 공고에도(common) / 옮겨 단 기록(reused) — 수정·해제
+type Decision = { jobId: number | null; title: string | null; line: string; field: string; code: string; scope: 'job' | 'common' | 'reused'; released: boolean; at: string | null; legacy: boolean }
+const SCOPES = [['job', 'Chỉ tin này (이번 공고에만)'], ['common', 'Cả các tin sau (다음 공고에도)']] as const
+const SCOPE_LABEL: Record<Decision['scope'], string> = { job: 'Chỉ tin này', common: 'Cả các tin sau', reused: 'Dùng lại từ lựa chọn chung' }
 // 중복 의심(Lee 2026-11-07): 회사는 같은데 일·위치를 확정 못 한 새 공고(비공개 대기)
 type DupSuspect = { jobId: number; title: string; company: string | null; reason: string | null; other: { jobId: number; title: string; company: string | null } | null }
 const DUP_REASON: Record<string, string> = {
@@ -16,11 +20,11 @@ const choices = [
   ['fuel','Xăng xe'],['housing','Nhà ở'],['attendance','Chuyên cần'],['productivity','Năng suất'],
 ] as const
 
-async function api(method: 'GET' | 'POST', body?: object) {
+async function api(method: 'GET' | 'POST', body?: object, query = '') {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) throw new Error('Phiên đăng nhập đã hết hạn')
-  const res = await fetch('/api/admin?action=users&operation=line-picks', {
+  const res = await fetch('/api/admin?action=users&operation=line-picks' + query, {
     method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
@@ -32,14 +36,22 @@ async function api(method: 'GET' | 'POST', body?: object) {
 export function AdminLinePicks() {
   const [items, setItems] = useState<Pending[]>([])
   const [dups, setDups] = useState<DupSuspect[]>([])
+  const [decisions, setDecisions] = useState<Decision[]>([])
   const [selected, setSelected] = useState<Record<string,string>>({})
+  const [scopes, setScopes] = useState<Record<string,string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const load = async () => {
-    try { const r = await api('GET'); setItems(r.pending); setDups(r.duplicates ?? []); setError('') }
+  // 결정 목록 찾기(#1633 보완 ①): 줄 글자 검색·자동 적용 중인 공통만·페이지(100건씩) — 쌓인 건수와 관계없이 모든 결정을 찾는다
+  const [search, setSearch] = useState('')
+  const [view, setView] = useState({ q: '', common: false, page: 0 })
+  const [more, setMore] = useState(false)
+  const load = async (v = view) => {
+    const query = `&page=${v.page}${v.q ? `&q=${encodeURIComponent(v.q)}` : ''}${v.common ? '&scope=common' : ''}`
+    try { const r = await api('GET', undefined, query); setItems(r.pending); setDups(r.duplicates ?? []); setDecisions(r.decisions ?? []); setMore(!!r.decisionPage?.more); setError('') }
     catch (e) { setError(e instanceof Error ? e.message : 'Lỗi tải danh sách') }
   }
+  const go = (v: typeof view) => { setView(v); void load(v) }
   useEffect(() => { void load() }, [])
   const save = async (item: Pending) => {
     const key = `${item.jobId}:${item.line}`
@@ -47,10 +59,26 @@ export function AdminLinePicks() {
     if (!code || busy) return
     setBusy(true); setError(''); setNotice('')
     try {
-      const result = await api('POST', { action:'line-pick', jobId:item.jobId, line:item.line, code })
+      const result = await api('POST', { action:'line-pick', jobId:item.jobId, line:item.line, code, scope: scopes[key] || 'job' })
       setNotice(result.rebuild_required
         ? 'Đã lưu lựa chọn. Đang chờ hệ thống tạo lại nội dung từ bài gốc.'
         : 'Đã lưu phúc lợi từ bài gốc.')
+      await load()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Không thể lưu') }
+    finally { setBusy(false) }
+  }
+  const change = async (d: Decision, release: boolean) => {
+    const key = `d:${d.jobId}:${d.field}:${d.line}`
+    const code = selected[key] || d.code
+    if (busy || (d.jobId == null && !d.legacy)) return
+    setBusy(true); setError(''); setNotice('')
+    // 공고 번호 없는 예전 칸(대표 2026-12-18 #1633 최종 수정): legacy로 보내면 서버가 어떤 공고에도 붙이지 않고 결정 자체를 고친다
+    const target = d.jobId == null ? { jobId: null, legacy: true } : { jobId: d.jobId }
+    try {
+      await api('POST', release
+        ? { action:'line-pick-release', ...target, line:d.line, field:d.field }
+        : { action:'line-pick', ...target, line:d.line, code, scope: scopes[key] || (d.scope === 'common' ? 'common' : 'job') })
+      setNotice(release ? 'Đã bỏ áp dụng. Các tin đã công khai không bị đổi hàng loạt.' : 'Đã sửa lựa chọn. Áp dụng từ lần xét tiếp theo.')
       await load()
     } catch (e) { setError(e instanceof Error ? e.message : 'Không thể lưu') }
     finally { setBusy(false) }
@@ -81,9 +109,47 @@ export function AdminLinePicks() {
           <option value="">Chọn một mục</option>
           {choices.map(([value,label])=><option key={value} value={value}>{value} — {label}</option>)}
         </select>
+        <select aria-label={`Phạm vi áp dụng cho tin ${item.jobId}`} value={scopes[key] || 'job'}
+          onChange={e=>setScopes(prev=>({...prev,[key]:e.target.value}))}>
+          {SCOPES.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select>
         <button className="admin-action" disabled={!selected[key] || busy} onClick={()=>void save(item)}>Lưu lựa chọn</button>
       </div>
     })}
+    <div style={{borderTop:'2px solid #ddd',marginTop:'8px',paddingTop:'8px'}}>
+      <h3>Lựa chọn đã lưu — sửa hoặc bỏ áp dụng (trang {view.page + 1})</h3>
+      <p>Chỉ dùng lại khi câu giống hệt (số, dấu, phủ định giữ nguyên). Bỏ áp dụng không đổi hàng loạt các tin đã công khai.</p>
+      <form onSubmit={e=>{e.preventDefault();go({ ...view, q: search.trim(), page: 0 })}}>
+        <input aria-label="Tìm lựa chọn đã lưu" placeholder="Tìm theo nội dung dòng" value={search} onChange={e=>setSearch(e.target.value)} />
+        <button className="admin-action" type="submit" disabled={busy}>Tìm</button>{' '}
+        <label><input type="checkbox" checked={view.common} onChange={e=>go({ ...view, common: e.target.checked, page: 0 })} /> Chỉ lựa chọn chung đang áp dụng</label>
+      </form>
+      {decisions.length === 0 && <p>Không có lựa chọn nào.</p>}
+      {decisions.map(d => {
+        const key = `d:${d.jobId}:${d.field}:${d.line}`
+        return <div key={key} style={{borderTop:'1px solid #ddd',padding:'12px 0'}}>
+          <p>{d.jobId != null ? <a href={`/viec-lam/sb-${d.jobId}`} target="_blank" rel="noreferrer">#{d.jobId}{d.title ? ` — ${d.title}` : ''}</a> : <span>(không gắn tin)</span>}
+            {' · '}{SCOPE_LABEL[d.scope]}{d.legacy ? ' · lựa chọn cũ' : ''}{d.released ? ' · ĐÃ BỎ ÁP DỤNG' : ''}</p>
+          <p style={{whiteSpace:'pre-wrap'}}>{d.line} → <b>{d.code}</b></p>
+          {(d.jobId != null || d.legacy) && <>
+            <select aria-label={`Sửa loại cho tin ${d.jobId}`} value={selected[key] || d.code}
+              onChange={e=>setSelected(prev=>({...prev,[key]:e.target.value}))}>
+              {(d.jobId == null ? choices.filter(([value]) => /^0/.test(value)) : choices).map(([value,label])=><option key={value} value={value}>{value} — {label}</option>)}
+            </select>
+            {d.jobId != null ? <select aria-label={`Sửa phạm vi cho tin ${d.jobId}`} value={scopes[key] || (d.scope === 'common' ? 'common' : 'job')}
+              onChange={e=>setScopes(prev=>({...prev,[key]:e.target.value}))}>
+              {SCOPES.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+            </select> : <span> (lựa chọn chung — áp dụng cho các tin sau)</span>}
+            <button className="admin-action" disabled={busy} onClick={()=>void change(d,false)}>Sửa</button>{' '}
+            {!d.released && <button className="admin-action" disabled={busy} onClick={()=>void change(d,true)}>Bỏ áp dụng</button>}
+          </>}
+        </div>
+      })}
+      <p>
+        <button className="admin-action" disabled={busy || view.page === 0} onClick={()=>go({ ...view, page: view.page - 1 })}>← Trang trước</button>{' '}
+        <button className="admin-action" disabled={busy || !more} onClick={()=>go({ ...view, page: view.page + 1 })}>Trang sau →</button>
+      </p>
+    </div>
     {dups.length > 0 && <div style={{borderTop:'2px solid #ddd',marginTop:'8px',paddingTop:'8px'}}>
       <h3>🔁 Nghi trùng lặp ({dups.length})</h3>
       {dups.map(d => <div key={d.jobId} style={{borderTop:'1px solid #ddd',padding:'12px 0'}}>
