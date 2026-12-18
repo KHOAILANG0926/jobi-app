@@ -2,8 +2,8 @@
 -- 별도 중복 처리 시스템을 만들지 않고 기존 중복 판정(dedupe_private.verdict → job_duplicate_check·공개 순간 hold_on_publish·관리자 job_duplicate_decide)을 고친다.
 -- ① 같은 공고 = 같은 회사 + 같은 지점 + 겹치는 모집 직무. 같은 공고면 더 최신 글을 남기고 예전 공고를 내린다(새 공고가 실제로 공개된 뒤에만).
 --    최신 = 원문 게시일(source_posted_on, 원문에서 확인한 날짜만 — 비공개 칸, 화면에 내지 않음)이 둘 다 있으면 그 날짜, 아니면 받는 곳에 들어온 차례(공고 번호).
--- ② 직무: 3자리 코드 일치만으로 확정하지 않는다. 같은 세부 코드(4자리 이상) + 같은 직무 이름(원문 글자, 대소문자·띄어쓰기만 무시)일 때만 같은 직무.
---    3자리만 같으면 애매(관리자 확인). 직무 목록(occupation_roles)이 없는 공고(이 판정 전 등록)는 대표 코드만 있으므로 확정하지 않는다(애매 또는 다름).
+-- ② 직무: 3자리 코드 일치만으로 확정하지 않는다. 같은 최세분(5자리) 코드면 같은 직무(직무 이름 표현 차이로 다시 가르지 않음),
+--    4자리 코드는 직무 이름(원문 글자, 대소문자·띄어쓰기만 무시)까지 같을 때만 같은 직무, 3자리만 같으면 애매(관리자 확인). 직무 목록(occupation_roles)이 없는 공고(이 판정 전 등록)는 대표 코드만 있으므로 같은 일·다른 일을 확정하지 않는다(애매 → 관리자 확인).
 -- ③ 지점: 좌표 200m만으로 확정하지 않는다. 회사 코드표의 지점 값(company_branch_id — 지점명, 없으면 지점 주소의 자리: 로트·구역 또는 번지+거리,
 --    src/lib/addressReader.companyBranch 한 곳)이 같고 정확한 점이 200m 안일 때만 같은 지점. 지점 값이 다르거나 비었거나 점이 없으면 애매, 정확한 점이 200m 넘게 떨어지면 다른 지점.
 --    공단 이름이 같다는 것만으로는 같은 지점이 아니다(예전 규칙 폐기 — 같은 공단의 다른 공장).
@@ -66,23 +66,24 @@ begin
                          and (ca.core ~ '^p0[0-9]{8,10}$' or cb.core ~ '^p0[0-9]{8,10}$')))   -- 한쪽이 이름 없는 공고면 번호로 같은 회사
      order by j.id
   loop
-    -- 같은 일: 직무 목록이 둘 다 있으면 세부 코드 + 직무 이름(원문 글자)이 함께 같은 직무가 하나라도 있어야 같은 일. 3자리만 같으면 애매.
+    -- 같은 일(직무의 실질적 동일성): 직무 목록이 둘 다 있으면 같은 최세분(5자리) 공식 코드의 직무가 하나라도 있으면 같은 일 —
+    -- 5자리 코드는 공식 직업분류에서 업무 정의가 하나인 직무이고, AI가 원문 글자 그대로의 직무 이름을 읽고 고른 것이라 이름 표현 차이
+    -- ("Nhân viên phục vụ"·"Phục vụ")로 다시 갈라 보지 않는다. 5자리까지 정해지지 않은(4자리) 코드는 직무 이름(대소문자·띄어쓰기만 무시)까지
+    -- 같아야 같은 일. 3자리만 같으면 애매(관리자 확인).
     if jsonb_array_length(me.roles) > 0 and jsonb_array_length(o.roles) > 0 then
       if exists (select 1 from jsonb_array_elements(me.roles) a, jsonb_array_elements(o.roles) b
-                  where length(a->>'code') >= 4 and a->>'code' = b->>'code'
-                    and lower(regexp_replace(btrim(normalize(a->>'role', NFC)), '\s+', ' ', 'g')) = lower(regexp_replace(btrim(normalize(b->>'role', NFC)), '\s+', ' ', 'g'))) then
+                  where a->>'code' = b->>'code'
+                    and (length(a->>'code') = 5
+                         or (length(a->>'code') = 4
+                             and lower(regexp_replace(btrim(normalize(a->>'role', NFC)), '\s+', ' ', 'g')) = lower(regexp_replace(btrim(normalize(b->>'role', NFC)), '\s+', ' ', 'g'))))) then
         job_v := 'same';
       elsif exists (select 1 from jsonb_array_elements(me.roles) a, jsonb_array_elements(o.roles) b where left(a->>'code', 3) = left(b->>'code', 3)) then
         job_v := 'unknown';
       else job_v := 'different';
       end if;
-    -- 직무 목록이 없는 공고(이 판정 전 등록): 대표 코드 하나뿐이라 같은 일로 확정하지 않는다. 다른 3자리 묶음(직무 목록 코드 포함)이면 다른 일.
-    elsif me.occ is null or o.occ is null then job_v := 'unknown';
-    elsif exists (select 1 from (select me.occ c union select x->>'code' from jsonb_array_elements(me.roles) x) a,
-                                (select o.occ c union select x->>'code' from jsonb_array_elements(o.roles) x) b
-                   where length(a.c) >= 3 and length(b.c) >= 3 and left(a.c, 3) = left(b.c, 3)) then job_v := 'unknown';
-    elsif length(me.occ) >= 4 and length(o.occ) >= 4 then job_v := 'different';
-    else job_v := case when left(me.occ, 1) = left(o.occ, 1) then 'unknown' else 'different' end;
+    -- 직무 목록이 한쪽이라도 없으면(이 판정 전 등록된 예전 공고 등 — 대표 코드 하나뿐) 대표 코드가 같든 다르든 같은 일·다른 일을 확정하지 않는다:
+    -- 여러 직무를 뽑은 예전 공고의 대표 코드는 그중 한 직무일 뿐이다(JoyThai #5342 대표 코드 5131 = 서빙, 새 공고는 주방). 애매 → 관리자 확인(대표 2026-12-18 보완).
+    else job_v := 'unknown';
     end if;
     continue when job_v = 'different';
     -- 같은 지점: 정확한 점이 200m 넘게 떨어지면 다른 지점. 같은 지점 값(빈 값 아님) + 정확한 점 200m 안일 때만 같은 지점, 그 밖은 애매.

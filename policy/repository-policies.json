@@ -1239,7 +1239,7 @@
     },
     {
       "id": "P-DEDUP-LATEST",
-      "title": "같은 지점 최신 공고 우선 중복 판정: 같은 회사+같은 지점(지점 번호+정확한 점 200m)+겹치는 직무(세부 코드+원문 직무 이름)면 최신 글 유지·예전 공고는 새 공고 공개 뒤에만 비공개, 연쇄·애매는 관리자 게시판 3가지, 일괄 재처리 없음",
+      "title": "같은 지점 최신 공고 우선 중복 판정: 같은 회사+같은 지점(지점 번호+정확한 점 200m)+겹치는 직무(같은 5자리 코드, 4자리는 원문 직무 이름까지, 직무 목록 없는 예전 공고는 관리자 확인)면 최신 글 유지·예전 공고는 새 공고 공개 뒤에만 비공개, 연쇄·애매는 관리자 게시판 3가지, 일괄 재처리 없음",
       "doc": "CLAUDE.md",
       "section": "같은 지점 최신 공고 우선 중복 판정",
       "decisions": [
@@ -1255,7 +1255,8 @@
         "api/_lib/admin-users.js",
         "src/components/admin/AdminLinePicks.tsx",
         "scripts/ops/inspect-scope.mjs",
-        "crawler/intake_manual.py"
+        "crawler/intake_manual.py",
+        "crawler/crawl_facebook.py"
       ],
       "tests": [
         "supabase/tests/job_duplicate_check.pglite.test.mjs",
@@ -1265,7 +1266,8 @@
         "src/lib/companyPlaceSearch.test.ts",
         "api/_intake.test.ts",
         "api/_admin-duplicates.test.ts",
-        "crawler/test_intake_manual.py"
+        "crawler/test_intake_manual.py",
+        "crawler/test_facebook_quality.py"
       ],
       "guarded": [
         {

@@ -123,12 +123,39 @@ await job(182, { roles: R(['5131', 'Phục vụ']), posted: '2026-12-15', pts: [
 await job(183, { roles: R(['5131', 'Phục vụ']), active: false, pts: [[26.5, 105.0, 'exact']] }); await attach(183, 'haidilao', '6 c')
 assert.match(await check(183), /^replaces:182:/, '새 공고 게시일을 모르면 들어온 차례')
 
-// ── 직무 목록이 없는 예전 공고(이 판정 전 등록): 대표 코드만 같아도 확정하지 않는다(소급 자동 교체 없음)
+// ── 직무 목록이 없는 예전 공고(이 판정 전 등록): 대표 코드가 같든 다르든 같은 일·다른 일을 확정하지 않는다 → 관리자 확인(소급 자동 교체 없음)
 await job(190, { occ: '5131', pts: [[27.0, 105.0, 'exact']] }); await attach(190, 'haidilao', '8 d')
 await job(191, { roles: R(['5131', 'Phục vụ']), active: false, pts: [[27.0, 105.0, 'exact']] }); await attach(191, 'haidilao', '8 d')
 assert.match(await check(191), /^suspect:190:job_unclear$/)
 await job(192, { occ: '5120', roles: R(['5120', 'Bếp']), active: false, pts: [[27.0, 105.0, 'exact']] }); await attach(192, 'haidilao', '8 d')
-assert.equal(await check(192), 'new', '예전 공고 대표 코드와 다른 3자리 묶음 = 다른 일(JoyThai #5342처럼 대표 코드가 다른 직무면 잡지 못함 — 소급 없음)')
+assert.match(await check(192), /^suspect:190:job_unclear$/, '예전 공고의 대표 코드가 다르다는 이유만으로 비교를 끝내지 않는다(대표 2026-12-18 보완)')
+
+// ── JoyThai 실제 예전 공고 구조(#5342 — 2026-11-03 등록, 2026-11-06 회사 코드 붙이기 실행 기록: 회사 joythai·지점 값 "-"(빈 값),
+//    대표 코드 5131 하나·직무 목록 없음·게시일 없음, 서빙·바리스타·주방 모집) → 새 글(#7970 — 주방만, 세부 코드 51200, 지점 값 '100 huyen quang')
+const JP = [27.5, 105.5]
+await job(195, { company: 'JOY THÁI', occ: '5131', created: `'2026-11-03 09:00+07'`, pts: [[...JP, 'exact']] }); await attach(195, 'joythaix', '')
+await job(196, { company: 'JOYTHAI', occ: '51200', roles: R(['51200', 'Bếp phụ'], ['51200', 'Bếp chính']), active: false, pts: [[JP[0] + 3 / 111320, JP[1], 'exact']] })
+await attach(196, 'joythaix', '100 huyen quang')
+assert.match(await check(196), /^suspect:195:job_and_location_unclear$/, '예전 공고(직무 목록·지점 값 없음)는 new로 통과시키지 않고 관리자 확인')
+assert.deepEqual(await state(195), { active: true, s: null, o: null }, '관리자 결정 전에는 예전 공고 그대로')
+assert.equal(await decide(196, 'keep_new'), 'replaces')
+assert.deepEqual(await state(196), { active: true, s: 'cleared', o: '195' }); assert.deepEqual(await state(195), { active: false, s: 'duplicate', o: '196' }, '신규 유지 → 예전 공고 비공개(기록 남김)')
+// 예전 공고에 정확한 점이 없어도(지역만) 관리자 확인
+await job(197, { company: 'JOY THÁI', occ: '5131', created: `'2026-11-03 09:00+07'` }); await attach(197, 'joythaiy', '')
+await job(198, { company: 'JOYTHAI', occ: '51200', roles: R(['51200', 'Bếp phụ']), active: false, pts: [[27.6, 105.6, 'exact']] }); await attach(198, 'joythaiy', '100 huyen quang')
+assert.match(await check(198), /^suspect:197:/)
+
+// ── 직무의 실질적 동일성: 같은 최세분(5자리) 코드면 직무 이름 표현이 달라도 같은 직무(관리자 확인 반복 없음), 4자리는 이름까지 같아야
+await job(185, { roles: R(['51310', 'NHÂN VIÊN PHỤC VỤ']), pts: [[27.8, 105.0, 'exact']] }); await attach(185, 'haidilao', '3 x')
+await job(186, { roles: R(['51310', 'Phục vụ bàn']), active: false, pts: [[27.8, 105.0, 'exact']] }); await attach(186, 'haidilao', '3 x')
+assert.match(await check(186), /^replaces:185:same_job_branch_latest_post$/, '같은 5자리 코드 = 같은 직무')
+await job(187, { roles: R(['51310', 'Phục vụ'], ['51320', 'Pha chế']), pts: [[27.9, 105.0, 'exact']] }); await attach(187, 'haidilao', '4 x')
+await job(188, { roles: R(['51320', 'Barista']), active: false, pts: [[27.9, 105.0, 'exact']] }); await attach(188, 'haidilao', '4 x')
+assert.match(await check(188), /^replaces:187:/, '여러 직무 중 하나라도 같은 5자리 코드면 겹침')
+await job(189, { roles: R(['51390', 'Thu ngân']), active: false, pts: [[27.9, 105.0, 'exact']] }); await attach(189, 'haidilao', '4 x')
+assert.match(await check(189), /^suspect:187:job_unclear$/, '다른 5자리 코드·같은 3자리 묶음 = 애매')
+await job(184, { roles: R(['51200', 'Bếp']), active: false, pts: [[27.9, 105.0, 'exact']] }); await attach(184, 'haidilao', '4 x')
+assert.equal(await check(184), 'new', '다른 3자리 묶음(512 주방 vs 513 서빙·바리스타) = 다른 일')
 
 // ── 채용대행사: 같은 소개소·같은 사무실이라도 실제 근무 공장이 다르면 다른 공고, 같으면 최신 우선, 모르면 애매. 다른 소개소는 다른 회사.
 const agency = async (id, plant, core = 'nhanlucminhanh', active = true) => {
