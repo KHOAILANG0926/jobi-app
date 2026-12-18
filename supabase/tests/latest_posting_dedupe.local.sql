@@ -19,7 +19,7 @@ begin
   if not a then raise exception 'latest posting local: 새 공고 공개 전에 기존 공고가 내려감'; end if;
   update public.local_jobs set active = true where id = 9100002;
   select active, duplicate_status, duplicate_of into a, s, o from public.local_jobs where id = 9100001;
-  if a or s <> 'replaced' or o <> 9100002 then raise exception 'latest posting local: 기존 공고 교체 안 됨 % % %', a, s, o; end if;
+  if a or s <> 'duplicate' or o <> 9100002 then raise exception 'latest posting local: 기존 공고 교체 안 됨 % % %', a, s, o; end if;
   -- 관리자 '신규 유지'는 게시판(suspect) 공고에만
   begin
     perform public.job_duplicate_decide(9100002, 'keep_new');

@@ -9,7 +9,7 @@
 --    공단 이름이 같다는 것만으로는 같은 지점이 아니다(예전 규칙 폐기 — 같은 공단의 다른 공장).
 -- ④ 연쇄 교체 금지: 같은 공고 후보가 둘 이상이거나 애매한 후보가 함께 있으면 자동 교체하지 않고 관리자 중복 게시판(suspect)으로 보낸다.
 -- ⑤ 관리자 게시판: 신규 유지(keep_new → 신규 공개 뒤 기존 비공개) / 기존 유지(duplicate → 신규 제외) / 중복 아님(not_duplicate → 모두 유지).
--- 기존 공고 일괄 재처리 없음(이 판정은 새로 들어오는 공고에서만 돈다), 운영 데이터 직접 수정 없음. 새 칸 2개는 비공개(공개 조회 권한 없음).
+-- 기존 공고 일괄 재처리 없음(이 판정은 새로 들어오는 공고에서만 돈다), 운영 데이터 직접 수정 없음. 구조 변경은 비공개 새 칸 2개뿐(공개 조회 권한 없음, 기존 칸·검사 조건 그대로).
 do $pre$
 begin
   if to_regprocedure('dedupe_private.verdict(bigint)') is null or to_regprocedure('dedupe_private.hold_on_publish()') is null
@@ -38,10 +38,9 @@ alter table public.local_jobs add constraint local_jobs_source_posted_on_range
 comment on column public.local_jobs.source_posted_on is '원문 게시일(원문에서 날짜로 확인한 것만, 상대시간 계산 없음 — 2026-10-28 게시 시각 결정은 그대로: 화면 표시·정렬에 쓰지 않는다). 중복 판정의 최신 판단에만 쓴다. 비공개(대표 2026-12-18).';
 revoke select (occupation_roles, source_posted_on), update (occupation_roles, source_posted_on) on public.local_jobs from anon, authenticated;
 
--- 중복 상태: replaces(이 공고가 duplicate_of 공고를 대신함 — 공개되는 순간 그 공고를 내림) / replaced(더 최신 공고 duplicate_of가 대신함 — 비공개 유지)
-alter table public.local_jobs drop constraint local_jobs_duplicate_status_check;
-alter table public.local_jobs add constraint local_jobs_duplicate_status_check
-  check (duplicate_status = any (array['suspect', 'duplicate', 'cleared', 'replaces', 'replaced']));
+-- 중복 상태 값은 그대로(suspect·duplicate·cleared — 검사 조건을 바꾸지 않음). 교체는 판정 사유로 적는다:
+--  새 공고 = cleared + duplicate_of(대신하는 예전 공고) + 사유 same_job_branch_latest_post(자동) 또는 …:admin_keep_new(관리자 신규 유지)
+--  예전 공고 = duplicate + duplicate_of(대신한 새 공고) + 사유 replaced_by_latest:… (비공개 유지, 기록 남김)
 
 create or replace function dedupe_private.verdict(p_job bigint, out verdict text, out other bigint, out reason text)
 language plpgsql stable set search_path = pg_catalog, public as $$
@@ -130,9 +129,8 @@ begin
   if j.created_at < timestamptz '2026-11-07 07:00:00+07' then return 'before_rule'; end if;   -- 기존 공고는 건드리지 않음
   select * into v from dedupe_private.verdict(p_job);
   if v.verdict = 'new' then return 'new'; end if;
-  if v.verdict = 'replaces' then
-    update public.local_jobs set duplicate_status = 'replaces', duplicate_of = v.other, duplicate_reason = v.reason where id = p_job;
-  else
+  -- 교체(최신 공고): 여기서는 적지 않는다 — 공개되는 순간 hold_on_publish가 그때의 후보로 다시 판정해 적고, 공개된 뒤에만 예전 공고를 내린다.
+  if v.verdict <> 'replaces' then
     update public.local_jobs set duplicate_status = v.verdict, duplicate_of = v.other, duplicate_reason = v.reason, active = false where id = p_job;
   end if;
   return v.verdict || ':' || v.other || ':' || v.reason;
@@ -140,7 +138,7 @@ end $$;
 revoke all on function public.job_duplicate_check(bigint) from public, anon, authenticated;
 grant execute on function public.job_duplicate_check(bigint) to service_role;
 
--- 공개 순간: 중복·애매·교체된(replaced) 공고는 비공개 유지. 판정 전이면 판정하고, 교체(replaces)면 표시하고 공개를 그대로 둔다.
+-- 공개 순간: 중복·애매(교체된 예전 공고 포함 — duplicate) 공고는 비공개 유지. 판정 전이면 판정하고, 교체(replaces)면 cleared로 적고 공개를 그대로 둔다.
 create or replace function dedupe_private.hold_on_publish() returns trigger
 language plpgsql security definer set search_path = pg_catalog, public as $$
 declare v record;
@@ -151,11 +149,11 @@ begin
     return new;
   end if;
   if new.active and not coalesce(old.active, false) then
-    if new.duplicate_status in ('suspect', 'duplicate', 'replaced') then new.active := false; return new; end if;
+    if new.duplicate_status in ('suspect', 'duplicate') then new.active := false; return new; end if;
     if new.duplicate_status is null and new.company_id is not null and new.created_at >= timestamptz '2026-11-07 07:00:00+07' then
       select * into v from dedupe_private.verdict(new.id);
       if v.verdict = 'replaces' then
-        new.duplicate_status := 'replaces'; new.duplicate_of := v.other; new.duplicate_reason := v.reason;
+        new.duplicate_status := 'cleared'; new.duplicate_of := v.other; new.duplicate_reason := v.reason;
       elsif v.verdict <> 'new' then
         new.active := false; new.duplicate_status := v.verdict; new.duplicate_of := v.other; new.duplicate_reason := v.reason;
       end if;
@@ -168,8 +166,9 @@ end $$;
 create function dedupe_private.retire_replaced() returns trigger
 language plpgsql security definer set search_path = pg_catalog, public as $$
 begin
-  if new.active and not coalesce(old.active, false) and new.duplicate_status = 'replaces' and new.duplicate_of is not null then
-    update public.local_jobs set active = false, duplicate_status = 'replaced', duplicate_of = new.id,
+  if new.active and not coalesce(old.active, false) and new.duplicate_status = 'cleared' and new.duplicate_of is not null
+     and (new.duplicate_reason = 'same_job_branch_latest_post' or new.duplicate_reason like '%:admin_keep_new') then
+    update public.local_jobs set active = false, duplicate_status = 'duplicate', duplicate_of = new.id,
            duplicate_reason = 'replaced_by_latest:' || coalesce(new.duplicate_reason, '')
      where id = new.duplicate_of and id <> new.id and active;
   end if;
@@ -198,7 +197,7 @@ begin
     return 'duplicate';
   elsif p_decision = 'keep_new' then
     if prev is null then raise exception 'duplicate decide: 비교한 기존 공고가 없음'; end if;
-    update public.local_jobs set duplicate_status = 'replaces', duplicate_reason = coalesce(duplicate_reason, '') || ':admin_keep_new' where id = p_job;
+    update public.local_jobs set duplicate_status = 'cleared', duplicate_reason = coalesce(duplicate_reason, '') || ':admin_keep_new' where id = p_job;
     update public.local_jobs set active = true where id = p_job;   -- 다른 공개 규칙이 막으면 비공개로 남고 기존 공고도 그대로(공개되는 순간 내림)
     select active into now_active from public.local_jobs where id = p_job;
     return case when now_active then 'replaces' else 'replaces_pending' end;
