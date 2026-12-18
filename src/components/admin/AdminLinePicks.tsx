@@ -72,7 +72,7 @@ export function AdminLinePicks() {
     const code = selected[key] || d.code
     if (busy || (d.jobId == null && !d.legacy)) return
     setBusy(true); setError(''); setNotice('')
-    // 공고 번호 없는 예전 칸(#1633 보완 ②): legacy로 보내면 서버가 기록을 붙일 공고를 찾고 공통 결정으로 고친다
+    // 공고 번호 없는 예전 칸(대표 2026-12-18 #1633 최종 수정): legacy로 보내면 서버가 어떤 공고에도 붙이지 않고 결정 자체를 고친다
     const target = d.jobId == null ? { jobId: null, legacy: true } : { jobId: d.jobId }
     try {
       await api('POST', release

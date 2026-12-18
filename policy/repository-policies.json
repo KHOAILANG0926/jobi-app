@@ -1193,7 +1193,8 @@
       "doc": "CLAUDE.md",
       "section": "관리자 분류 결과 재사용",
       "decisions": [
-        "대표 2026-12-17"
+        "대표 2026-12-17",
+        "대표 2026-12-18"
       ],
       "code": [
         "src/lib/adminPicks.ts",

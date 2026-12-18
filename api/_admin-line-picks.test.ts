@@ -2,13 +2,14 @@
 // cannot modify ocr_check. Choices are recorded and regeneration is queued separately.
 // 관리자 분류 재사용(대표 2026-12-17): 이번 공고만(기본)·다음 공고에도·수정·해제 — 결정은 기존 기록 표 job_ai_suggestions(model 'lee')에만 쓴다.
 // #1633 보완(대표 2026-12-17): 결정 목록은 건수 제한 없이 페이지·검색으로, 공고 번호 없는 예전 관리자 칸도 수정·해제.
+// #1633 최종 수정(대표 2026-12-18): 공고 번호 없는 결정은 어떤 공고에도 붙이지 않고 결정 자체(research_artifacts admin-line-pick)를 고친다.
 import assert from 'node:assert/strict'
 import {mock} from 'node:test'
 
 const line='E2E original line'
 type Row=Record<string,unknown>
 const writes:{table:string;value:Row}[]=[]
-const tables:Record<string,Row[]>={local_jobs:[],detail_line_kinds:[],job_ai_suggestions:[],job_signal_queue:[]}
+const tables:Record<string,Row[]>={local_jobs:[],detail_line_kinds:[],job_ai_suggestions:[],job_signal_queue:[],research_artifacts:[]}
 let suggestions:Row[]=[]
 let legacyKind:Row|null=null
 let unclassified=[line]
@@ -42,11 +43,16 @@ const service={from(table:string) {
     range(a:number,b:number) {window=[a,b];return builder},
     async maybeSingle() {return {data:run()[0]??null,error:null}},
     then(resolve:(v:unknown)=>void) {resolve({data:run(),error:null})},
-    async upsert(value:Row) {
+    async upsert(value:Row,opt?:{onConflict?:string}) {
       writes.push({table,value})
       if(table==='job_ai_suggestions') {
         suggestions=suggestions.filter(r=>!(r.job_id===value.job_id&&r.field===value.field&&r.evidence===value.evidence))
         suggestions.push(value)
+      }
+      if(table==='research_artifacts') {
+        assert.equal(opt?.onConflict,'kind,name')
+        tables.research_artifacts=tables.research_artifacts.filter(r=>!(r.kind===value.kind&&r.name===value.name))
+        tables.research_artifacts.push(structuredClone(value))
       }
       return {error:null}
     },
@@ -120,10 +126,15 @@ const strip=(v:Row)=>{const {created_at,...rest}=v;assert.match(String(created_a
   assert.equal(writes[0].table,'job_ai_suggestions','detail_line_kinds는 건드리지 않음')
   assert.deepEqual((writes[0].value as {value:Row}).value,{section:'07',scope:'common'},'이 공고의 결정(앞에서 고친 값)이 있으면 그것을 해제')
   suggestions=[]; writes.length=0
+  // 이 공고의 결정이 없으면 예전 칸 결정 자체를 해제한다 — 공고 123에 붙이지 않음·다시 만들기 신호 없음(대표 2026-12-18 #1633 최종 수정)
   const legacyOnly=await post({action:'line-pick-release',jobId:123,line,field:'line_kind'})
   assert.equal(legacyOnly.statusCode,200)
-  assert.deepEqual(strip(writes[0].value),{job_id:123,field:'line_kind',evidence:line,value:{section:'05',scope:'common',legacy:true},role:null,model:'lee',status:'rejected'})
-  legacyKind=null
+  assert.deepEqual(writes.map(w=>w.table),['research_artifacts'])
+  const {at:releasedAt,...state}=(writes[0].value as {payload:Row}).payload
+  assert.match(String(releasedAt),/^\d{4}-/)
+  assert.deepEqual([writes[0].value.kind,writes[0].value.name,state],['admin-line-pick','e2e original line',{line,line_key:'e2e original line',section:'05',released:true,by:'lee'}])
+  assert.equal((legacyOnly.body as Row).jobId,null)
+  legacyKind=null; tables.research_artifacts=[]
 }
 // ⑤ 복리후생 선택: 원문 근거가 있어야 하고, 반영은 검사 작업(status 'suggested')
 {
@@ -175,10 +186,12 @@ const get=async(query='')=>{const r=response();await admin({method:'GET',url:'/a
   assert.deepEqual([after.code,after.released],['07',true],'수정 뒤 해제까지 반영')
   tables.detail_line_kinds=[]; tables.local_jobs=[]
 }
-// ⑦ #1633 보완 ②: 공고 번호가 없는 예전 관리자 칸(detail_line_kinds 'lee')도 수정·해제 — 번호 없는 결정이 영구히 남지 않음
+// ⑦ #1633 최종 수정(대표 2026-12-18): 공고 번호가 없는 예전 관리자 칸(detail_line_kinds 'lee')은 어떤 공고에도 붙이지 않고 결정 자체를 수정 → 재수정 → 해제
+//    관련 없는 공고 변경 0건·다시 만들기 신호 0건·해제한 결정의 새 공고 재사용 0건·예전 칸 표 그대로·AI 부르기 없음(이 API는 AI를 부르지 않음)
 {
-  const {adminLineKinds}=await import('../src/lib/adminPicks.ts')
-  suggestions=[]; unclassified=[]
+  const {adminLineKinds,decisionArtifactPicks,DECISION_ARTIFACT_KIND}=await import('../src/lib/adminPicks.ts')
+  suggestions=[{job_id:50,field:'line_kind',evidence:'Dòng riêng tin 50',value:{section:'03',scope:'job'},role:null,model:'lee',status:'applied_by_lee',created_at:'2026-12-01T00:00:00Z'}]
+  unclassified=[]; tables.research_artifacts=[]
   const lines={a:'Được nghỉ chủ nhật',b:'Có xe đưa đón ca đêm',c:'Ưu tiên biết tiếng Hàn'}
   const key=(l:string)=>l.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
   tables.detail_line_kinds=[
@@ -188,37 +201,69 @@ const get=async(query='')=>{const r=response();await admin({method:'GET',url:'/a
     {line_key:'ai line',section:'02',example:'AI line',decided_by:'ai',decided_at:'2026-10-03T00:00:00Z'}]
   // 900 = 가장 최근 공고(그 줄 없음), 50 = 줄 c를 쓴 공고
   tables.local_jobs=[{id:900,origin:'crawler',title:'Tin 900',ocr_check:{detail_fill:{line_keys:['khac']}}},{id:50,origin:'admin',title:'Tin 50',ocr_check:{detail_fill:{line_keys:[key(lines.c)]}}}]
+  const snapshot=()=>JSON.stringify({jobs:tables.local_jobs,job123:job123(),suggestions,kinds:tables.detail_line_kinds,queue:tables.job_signal_queue})
+  const before=snapshot()
   const listed=(await get()).decisions.filter(d=>d.legacy)
-  assert.deepEqual(listed.map(d=>[d.line,d.jobId]).sort(),[[lines.a,null],[lines.b,null],[lines.c,50]].sort(),'번호 없는 예전 칸도 목록에 보임(줄을 쓴 공고가 있으면 그 번호)')
+  assert.deepEqual(listed.map(d=>[d.line,d.jobId,d.code]).sort(),[[lines.a,null,'05'],[lines.b,null,'07'],[lines.c,null,'02']].sort(),'예전 칸은 공고 번호 없이(줄을 쓴 공고가 있어도) 결정으로 보임')
   const base=Object.fromEntries(tables.detail_line_kinds.map(k=>[k.line_key,{section:k.section,by:k.decided_by}])) as Parameters<typeof adminLineKinds>[0]
-  const kindNow=(l:string)=>adminLineKinds(base,suggestions as never,null,`Tin mới\n${l}`)[key(l)]
-  assert.deepEqual(kindNow(lines.a),{section:'05',by:'lee'},'해제 전: 새 공고에 예전 칸 적용')
-  // 해제: 기록은 가장 최근 공고(900)에 공통 해제로 붙고(unlinked — 그 공고는 다시 만들지 않음), 예전 칸 표는 그대로(지우지 않음)
+  const picksNow=()=>[...suggestions,...decisionArtifactPicks(tables.research_artifacts)] as never
+  const kindNow=(l:string)=>adminLineKinds(base,picksNow(),null,`Tin mới\n${l}`)[key(l)]
+  const decision=(l:string)=>tables.research_artifacts.find(r=>r.kind===DECISION_ARTIFACT_KIND&&r.name===key(l)) as {payload:Row;meta:{history:Row[]}}|undefined
+  const onlyDecisionWrites=(what:string)=>{
+    assert.deepEqual(writes.map(w=>w.table),['research_artifacts'],`${what}: 결정 자체만 씀 — 공고 표·공고 기록 표·다시 만들기 신호 없음`)
+    assert.equal(snapshot(),before,`${what}: 관련 없는 공고·기록 변경 0건, 예전 칸 표 그대로`)
+  }
+  assert.deepEqual(kindNow(lines.a),{section:'05',by:'lee'},'처음: 새 공고에 예전 칸 적용')
+  // 수정 05 → 03
+  writes.length=0
+  const m1=await post({action:'line-pick',jobId:null,legacy:true,line:lines.a,code:'03',scope:'job'})
+  assert.equal(m1.statusCode,200,JSON.stringify(m1.body))
+  assert.deepEqual([(m1.body as Row).jobId,(m1.body as Row).scope,(m1.body as Row).rebuild_required],[null,'common',false],'공고 번호 없음·공통 결정·다시 만드는 공고 없음')
+  onlyDecisionWrites('수정')
+  assert.deepEqual(kindNow(lines.a),{section:'03',by:'lee'},'수정한 값이 새 공고에 쓰임')
+  assert.deepEqual(decision(lines.a)!.meta.history.map(h=>[h.section,h.released]),[['05',false]],'지난 상태(예전 칸)를 기록으로 남김')
+  // 재수정 03 → 06
+  writes.length=0
+  assert.equal((await post({action:'line-pick',jobId:null,legacy:true,line:lines.a,code:'06'})).statusCode,200)
+  onlyDecisionWrites('재수정')
+  assert.deepEqual(kindNow(lines.a),{section:'06',by:'lee'})
+  // 해제
   writes.length=0
   const rel=await post({action:'line-pick-release',jobId:null,legacy:true,line:lines.a,field:'line_kind'})
   assert.equal(rel.statusCode,200,JSON.stringify(rel.body))
-  assert.deepEqual(writes.map(w=>w.table),['job_ai_suggestions','job_signal_queue'],'detail_line_kinds는 바꾸지 않음')
-  assert.deepEqual(strip(writes[0].value),{job_id:900,field:'line_kind',evidence:lines.a,value:{section:'05',scope:'common',legacy:true,unlinked:true},role:null,model:'lee',status:'rejected'})
-  assert.equal(kindNow(lines.a),undefined,'해제 뒤 새 공고에 예전 칸을 쓰지 않음')
-  // 수정: 번호 없는 예전 칸을 다른 칸으로 — 공통 결정으로(새 공고부터)
+  onlyDecisionWrites('해제')
+  assert.equal(kindNow(lines.a),undefined,'해제 뒤 새 공고는 그 결정을 쓰지 않음(예전 칸도 쓰지 않음)')
+  assert.deepEqual(decision(lines.a)!.meta.history.map(h=>[h.section,h.released]),[['05',false],['03',false],['06',false]],'수정·재수정 기록이 지워지지 않고 쌓임')
+  assert.deepEqual([decision(lines.a)!.payload.section,decision(lines.a)!.payload.released],['06',true])
+  // 해제한 결정은 목록에 해제로 남고(공고 번호 없음), 자동 적용 중만 보기에서는 빠짐
+  const a1=(await get('&q='+encodeURIComponent('chủ nhật'))).decisions
+  assert.deepEqual(a1.map(d=>[d.jobId,d.code,d.released,d.legacy]),[[null,'06',true,true]])
+  assert.equal((await get('&scope=common&q='+encodeURIComponent('chủ nhật'))).decisions.length,0)
+  // 다시 정하기(해제 뒤 재수정)도 결정 자체로
   writes.length=0
-  const mod=await post({action:'line-pick',jobId:null,legacy:true,line:lines.b,code:'05',scope:'job'})
-  assert.equal(mod.statusCode,200,JSON.stringify(mod.body))
-  assert.deepEqual(strip(writes[0].value),{job_id:900,field:'line_kind',evidence:lines.b,value:{section:'05',scope:'common',unlinked:true},role:null,model:'lee',status:'applied_by_lee'},'예전 칸 수정은 공통 결정')
-  assert.deepEqual(kindNow(lines.b),{section:'05',by:'lee'},'수정한 값이 새 공고에 쓰임')
-  // 번호 없이 와도 그 줄을 쓴 공고를 전체 공고에서 찾으면(목록의 최근 200건 밖이어도) 그 공고에 붙인다 — 그 공고 하나만 다시 만든다(unlinked 아님)
+  assert.equal((await post({action:'line-pick',jobId:null,legacy:true,line:lines.a,code:'04'})).statusCode,200)
+  onlyDecisionWrites('해제 뒤 다시 정하기')
+  assert.deepEqual(kindNow(lines.a),{section:'04',by:'lee'})
+  // 줄 c는 공고 50이 쓰지만 결정은 공고 50에 붙지 않는다(관련 없는 최신 공고 900에도 안 붙음)
   writes.length=0
   assert.equal((await post({action:'line-pick-release',jobId:null,legacy:true,line:lines.c,field:'line_kind'})).statusCode,200)
-  assert.deepEqual(strip(writes[0].value),{job_id:50,field:'line_kind',evidence:lines.c,value:{section:'02',scope:'common',legacy:true},role:null,model:'lee',status:'rejected'})
+  onlyDecisionWrites('줄을 쓴 공고가 있는 예전 칸 해제')
   assert.equal(kindNow(lines.c),undefined)
-  const now=(await get()).decisions
-  assert.equal(now.filter(d=>d.legacy).length,0,'해제·수정한 예전 칸은 일반 결정으로 보임(번호 있음)')
-  assert.deepEqual(now.map(d=>[d.line,d.jobId,d.code,d.released]).sort(),[[lines.a,900,'05',true],[lines.b,900,'05',false],[lines.c,50,'02',true]].sort())
-  // 거부: 예전 칸이 아닌 줄(AI 칸)·없는 줄 → 404, 복리후생으로 바꾸기·잘못된 칸 → 400
+  // 공고 번호를 주고 해제해도(그 공고 자기 결정 없음) 예전 칸 해제는 결정 자체로 — 공고에 붙이지 않음
+  writes.length=0
+  assert.equal((await post({action:'line-pick-release',jobId:50,line:lines.b,field:'line_kind'})).statusCode,200)
+  onlyDecisionWrites('공고 번호와 함께 온 예전 칸 해제')
+  assert.equal(kindNow(lines.b),undefined)
+  // 공고 50의 자기 결정(이번 공고만)은 그대로 이긴다 — 공통 결정이 공고 하나의 결정을 덮지 않음
+  assert.deepEqual(adminLineKinds({},picksNow(),50,'Dòng riêng tin 50')[key('Dòng riêng tin 50')],{section:'03',by:'lee'})
+  // 거부: 예전 관리자 칸이 아닌 줄(AI 칸)·없는 줄 → 404(결정 없음), 예전 칸을 복리후생으로·예전 칸 표시 없이 번호 없음 → 400(잘못된 요청)
+  writes.length=0
   assert.equal((await post({action:'line-pick-release',jobId:null,legacy:true,line:'AI line',field:'line_kind'})).statusCode,404)
   assert.equal((await post({action:'line-pick',jobId:null,legacy:true,line:'Không có',code:'02'})).statusCode,404)
   assert.equal((await post({action:'line-pick',jobId:null,legacy:true,line:lines.b,code:'fuel'})).statusCode,400)
   assert.equal((await post({action:'line-pick',jobId:null,line:lines.b,code:'02'})).statusCode,400,'예전 칸 표시 없이 번호 없으면 거부')
-  tables.detail_line_kinds=[]; tables.local_jobs=[]
+  assert.equal(writes.length,0,'거부한 요청은 아무것도 쓰지 않음')
+  assert.equal(snapshot(),before,'전 과정에서 공고·공고 기록·예전 칸 표·신호 변경 0건')
+  tables.detail_line_kinds=[]; tables.local_jobs=[]; tables.research_artifacts=[]
 }
-console.log('admin line picks: scope job(default)/common, modify, release(no delete), R7 respected, non-admin denied, 500+ paged/search, jobless legacy modify/release')
+console.log('admin line picks: scope job(default)/common, modify, release(no delete), R7 respected, non-admin denied, 500+ paged/search, jobless legacy decision modify/re-modify/release without any job')

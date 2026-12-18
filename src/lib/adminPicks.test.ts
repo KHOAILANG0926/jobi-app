@@ -6,7 +6,7 @@ const assert = {
   deepEqual(a: unknown, b: unknown, m = '') { if (!same(a, b)) throw new Error(`${m}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) },
   ok(v: unknown, m = '') { if (!v) throw new Error(m) },
 }
-import { adminLineKinds, adminBenefitReuse, adminDecidedKeys, strictLine, pickScope, reuseRows, type PickRow } from './adminPicks.ts'
+import { adminLineKinds, adminBenefitReuse, adminDecidedKeys, decisionArtifactPicks, strictLine, pickScope, reuseRows, type PickRow } from './adminPicks.ts'
 import { buildDescriptionFromSources } from './jobDescriptionBuild.ts'
 import { lineKey } from './aiClassifyGuard.ts'
 
@@ -90,5 +90,26 @@ assert.ok(build({}).unclassified.some((u) => u.line === LINE), '시험 줄은 �
   // 이 공고에서 관리자가 이미 정하거나 해제한 줄은 다시 옮기지 않음
   assert.deepEqual(adminBenefitReuse([meal(), meal({ job_id: 5, value: { scope: 'job' }, status: 'rejected' })], 5, src, src), [], '이 공고 해제 우선')
   assert.equal(strictLine('  - Bao ăn TRƯA.  '), 'bao ăn trưa')
+}
+// 공고 번호 없는 관리자 결정(대표 2026-12-18 #1633 최종 수정): research_artifacts admin-line-pick 줄 → 공통 결정 모양(job_id null)
+{
+  const line = 'Được nghỉ chủ nhật'
+  const k = lineKey(line)
+  const base = { [k]: { section: '05' as const, by: 'lee' as const } }
+  const art = (payload: Record<string, unknown>) => ({ payload: { line, section: '03', released: false, at: '2026-12-18T01:00:00Z', ...payload } })
+  assert.deepEqual(decisionArtifactPicks([art({})]), [{ job_id: null, field: 'line_kind', evidence: line, value: { section: '03', scope: 'common', legacy: true }, status: 'applied_by_lee', created_at: '2026-12-18T01:00:00Z' }])
+  assert.deepEqual(decisionArtifactPicks([art({ section: '99' }), art({ line: '' }), { payload: null }]), [], '칸 번호·줄 글자가 없으면 쓰지 않음')
+  const mine = adminLineKinds(base, decisionArtifactPicks([art({})]), null, `x\n${line}`)
+  assert.deepEqual(mine[k], { section: '03', by: 'lee' }, '공고 번호 없는 수정이 예전 칸을 덮음')
+  assert.equal(adminLineKinds(base, decisionArtifactPicks([art({ released: true })]), null, line)[k], undefined, '해제하면 예전 칸도 새 공고에 쓰지 않음')
+  assert.deepEqual(adminLineKinds(base, decisionArtifactPicks([art({})]), null, 'Được nghỉ chủ nhật 2 ngày')[k], { section: '05', by: 'lee' }, '표현이 다르면(숫자 등) 공통 결정을 옮기지 않음 — 예전 칸 그대로')
+  // 더 최근 결정이 이긴다: 공고에 붙은 공통 결정 ↔ 공고 번호 없는 결정
+  const jobCommon: PickRow = { job_id: 7, field: 'line_kind', evidence: line, value: { section: '06', scope: 'common' }, status: 'applied_by_lee', created_at: '2026-12-18T02:00:00Z' }
+  assert.deepEqual(adminLineKinds(base, [jobCommon, ...decisionArtifactPicks([art({ released: true })])], null, line)[k], { section: '06', by: 'lee' }, '더 최근 공고 결정')
+  assert.equal(adminLineKinds(base, [jobCommon, ...decisionArtifactPicks([art({ released: true, at: '2026-12-18T03:00:00Z' })])], null, line)[k], undefined, '더 최근 해제')
+  // 어떤 공고의 자기 결정도 아니다: 공고 7의 이번 공고만 결정이 그대로 이김
+  const own: PickRow = { ...jobCommon, value: { section: '02', scope: 'job' }, created_at: '2026-12-01T00:00:00Z' }
+  assert.deepEqual(adminLineKinds(base, [own, ...decisionArtifactPicks([art({ released: true, at: '2026-12-18T03:00:00Z' })])], 7, line)[k], { section: '02', by: 'lee' })
+  assert.ok(adminDecidedKeys(decisionArtifactPicks([art({})]), null, line).has(k), '정한 줄은 AI에 다시 묻지 않음')
 }
 console.log('adminPicks: all assertions passed')

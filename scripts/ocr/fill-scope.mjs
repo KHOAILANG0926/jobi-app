@@ -28,7 +28,9 @@ export function fillStamps(kindRules, executorSource) {
 export const executorRules = (source) => String(source).split('\n').filter((line) => !line.includes('// @admin-picks')).join('\n')
 
 /** 이 공고에 붙은 관리자 칸 결정(job_ai_suggestions model 'lee', field 'line_kind')이 지난 상세요강 만들기 뒤에 생기거나 바뀌었나(SQL, 별칭 a).
- *  수정·해제도 created_at을 새로 적는다(api/_lib/admin-users.js). 지난 만들기 때 읽은 시각(admin_at)이 없으면 그때 시각(checked_at)과 비교한다. */
+ *  수정·해제도 created_at을 새로 적는다(api/_lib/admin-users.js). 지난 만들기 때 읽은 시각(admin_at)이 없으면 그때 시각(checked_at)과 비교한다.
+ *  공고 번호 없는 관리자 결정(research_artifacts admin-line-pick, 대표 2026-12-18)은 공고에 붙지 않으므로 여기서 보지 않는다 — 다시 만드는 공고 없음.
+ *  unlinked 표시 줄(#1633 중간 커밋이 그 줄이 없는 공고에 붙이던 기록 — 지금은 만들지 않음)은 혹시 남아 있어도 다시 만들 이유로 보지 않는다(기존 기록 호환). */
 export const adminPickChangedSql = (a) => `exists (select 1 from public.job_ai_suggestions s
                where s.job_id = ${a}.id and s.model = 'lee' and s.field = 'line_kind'
                  and coalesce(s.value->>'unlinked', '') <> 'true'

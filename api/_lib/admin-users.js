@@ -59,17 +59,31 @@ async function allCommonLinePicks(client) {
     if(!data||data.length<1000) return out
   }
 }
-// 공고 번호가 없는 예전 관리자 칸(detail_line_kinds 'lee')의 수정·해제 기록을 붙일 공고(대표 2026-12-17 #1633 보완 ②).
-// 그 줄을 쓴 공고(전체 공고에서 찾음)가 있으면 그 공고 — 그 공고 하나만 다시 만든다. 없으면 가장 최근 공고에 기록만 붙이고(unlinked, 다시 만들지 않음 — fill-scope adminPickChangedSql)
-// 공통 해제·수정으로 다음 판정부터 적용한다. 예전 칸 표는 지우거나 바꾸지 않는다(바꾸면 그 줄을 쓴 공고 전부가 다시 만들어짐).
-async function legacyCarrier(client,key) {
-  const {data:linked,error}=await client.from('local_jobs').select('id')
-    .filter('ocr_check->detail_fill->line_keys','cs',JSON.stringify([key])).order('id',{ascending:false}).limit(1)
+// 공고 번호 없는 관리자 결정(대표 2026-12-18 #1633 최종 수정 「공통 분류 결정과 개별 공고 분리」): 예전 관리자 칸(detail_line_kinds 'lee')의 수정·해제는
+// 어떤 공고에도 붙이지 않고 결정 자체를 기존 비공개 표 research_artifacts(이 종류, 줄 이름 = 줄 열쇠)에 남긴다 — src/lib/adminPicks.ts DECISION_ARTIFACT_KIND와 같은 값.
+// 지금 상태는 payload, 지난 상태는 meta.history에 쌓는다(지우지 않음). 예전 칸 표는 지우거나 바꾸지 않는다(바꾸면 그 줄을 쓴 공고 전부가 다시 만들어짐).
+// 다시 만드는 공고는 없다 — 그 뒤 판정되는 공고에만 쓰인다(detail-fill·ai-classify·새 등록이 공통 결정과 같은 모양으로 읽음).
+const DECISION_ARTIFACT_KIND='admin-line-pick'
+async function allDecisionArtifacts(client) {
+  const out=[]
+  for(let from=0;;from+=1000) {
+    const {data,error}=await client.from('research_artifacts').select('name,payload,meta').eq('kind',DECISION_ARTIFACT_KIND).order('name').range(from,from+999)
+    if(error) throw error
+    out.push(...(data||[]))
+    if(!data||data.length<1000) return out
+  }
+}
+async function writeDecision(client,{line,legacy,release,code,now}) {
+  const key=lineKey(line)
+  const {data:had,error}=await client.from('research_artifacts').select('payload,meta').eq('kind',DECISION_ARTIFACT_KIND).eq('name',key).maybeSingle()
   if(error) throw error
-  if(linked?.[0]) return {jobId:linked[0].id,unlinked:false}
-  const {data:latest,error:latestError}=await client.from('local_jobs').select('id').order('id',{ascending:false}).limit(1)
-  if(latestError) throw latestError
-  return latest?.[0]?{jobId:latest[0].id,unlinked:true}:null
+  const prev=had?.payload??null
+  const section=release?(prev?.section??legacy?.section):code
+  const payload={line,line_key:key,section,released:release,at:now,by:'lee'}
+  const history=[...(Array.isArray(had?.meta?.history)?had.meta.history:[]),...(prev?[prev]:[{line:legacy?.example??line,section:legacy?.section??null,released:false,at:legacy?.decided_at??null,by:'lee',from:'detail_line_kinds'}])]
+  const {error:writeError}=await client.from('research_artifacts').upsert({kind:DECISION_ARTIFACT_KIND,name:key,payload,meta:{history}},{onConflict:'kind,name'})
+  if(writeError) throw writeError
+  return payload
 }
 
 async function handleLinePicks(req,res,adminClient) {
@@ -87,7 +101,15 @@ async function handleLinePicks(req,res,adminClient) {
     const common=await allCommonLinePicks(adminClient)
     const latestCommon=new Map()
     for(const p of common) if(!latestCommon.has(lineKey(p.evidence))) latestCommon.set(lineKey(p.evidence),p)
-    const releasedLegacy=new Set([...latestCommon].filter(([,p])=>p.status==='rejected').map(([k])=>k))
+    // 공고 번호 없는 결정(예전 칸의 수정·해제)도 같은 공통 결정 — 줄마다 가장 최근 것이 이긴다(src/lib/adminPicks.ts adminLineKinds와 같은 순서)
+    const jobless=new Map((await allDecisionArtifacts(adminClient)).map(a=>[a.name,a.payload||{}]))
+    const ms=(v)=>Date.parse(String(v??''))||0
+    const latestOf=(k)=>{
+      const p=latestCommon.get(k), d=jobless.get(k)
+      if(d&&(!p||ms(d.at)>=ms(p.created_at))) return {released:d.released===true,jobless:true}
+      return p?{released:p.status==='rejected',jobless:false}:null
+    }
+    const releasedLegacy=new Set([...latestCommon.keys(),...jobless.keys()].filter(k=>latestOf(k)?.released))
     const known = new Set((kinds||[]).map(k=>k.line_key).filter(k=>!releasedLegacy.has(k)))
     const jobIds=(jobs||[]).map(j=>j.id)
     const {data:own,error:ownError}=jobIds.length
@@ -116,15 +138,15 @@ async function handleLinePicks(req,res,adminClient) {
     const decisions=shown.map(p=>({
       jobId:p.job_id,title:titles.get(p.job_id)??null,line:p.evidence,field:p.field,
       code:p.field==='line_kind'?p.value?.section:p.field,scope:pickScope(p.value),released:p.status==='rejected',at:p.created_at,legacy:false}))
-    // 예전에 고른 칸(detail_line_kinds 'lee' — 다음 공고에도 적용되던 것): 같은 페이지·검색으로 보여 준다. 최근 공고에 그 줄이 있으면 그 공고 번호를,
-    // 없으면 번호 없이(jobId null) — 번호가 없어도 수정·해제할 수 있다(POST legacy, 기록을 붙일 공고는 서버가 찾음).
+    // 예전에 고른 칸(detail_line_kinds 'lee' — 다음 공고에도 적용되던 것): 같은 페이지·검색으로 보여 준다. 공고 번호 없이(jobId null) 결정 자체를 수정·해제한다
+    // (POST legacy — 공고에 붙이지 않음). 지금 상태는 공고 번호 없는 결정(있으면)이 정한다. 공고에 붙은 공통 결정이 더 최근이면 그 결정 줄이 목록에 있으므로 뺀다.
     const needle=q.toLowerCase()
-    const legacyAll=(kinds||[]).filter(k=>k.decided_by==='lee'&&!latestCommon.has(k.line_key)&&(!needle||String(k.example).toLowerCase().includes(needle)))
-      .sort((a,b)=>String(b.decided_at??'').localeCompare(String(a.decided_at??''))||String(a.line_key).localeCompare(String(b.line_key)))
-    for(const k of legacyAll.slice(page*DECISION_PAGE,(page+1)*DECISION_PAGE)) {
-      const job=(jobs||[]).find(j=>(j.ocr_check?.detail_fill?.line_keys||[]).includes(k.line_key))
-      decisions.push({jobId:job?.id??null,title:job?.title??null,line:k.example,field:'line_kind',code:k.section,scope:'common',released:false,at:k.decided_at??null,legacy:true})
-    }
+    const legacyAll=(kinds||[]).filter(k=>k.decided_by==='lee'&&latestOf(k.line_key)?.jobless!==false&&(!needle||String(k.example).toLowerCase().includes(needle)))
+      .map(k=>{const d=jobless.get(k.line_key); return {k,code:d?.section??k.section,released:d?.released===true,at:d?.at??k.decided_at??null}})
+      .filter(r=>!onlyCommon||!r.released)
+      .sort((a,b)=>String(b.at??'').localeCompare(String(a.at??''))||String(a.k.line_key).localeCompare(String(b.k.line_key)))
+    for(const r of legacyAll.slice(page*DECISION_PAGE,(page+1)*DECISION_PAGE))
+      decisions.push({jobId:null,title:null,line:r.k.example,field:'line_kind',code:r.code,scope:'common',released:r.released,at:r.at,legacy:true})
     const decisionPage={page,size:DECISION_PAGE,q,scope:onlyCommon?'common':'all',
       more:(picks||[]).length>DECISION_PAGE||legacyAll.length>(page+1)*DECISION_PAGE}
     // 중복 의심(Lee 2026-11-07): 회사는 같은데 일·위치를 확정 못 한 새 공고 — 같은 게시판에서 「중복 아님/중복」만 고른다.
@@ -156,22 +178,26 @@ async function handleLinePicks(req,res,adminClient) {
   //  (그 공고 하나만 다시 만들기, fill-scope adminPickChangedSql). 공통 결정을 새로 정해도 이미 만들어진 다른 공고를 한꺼번에 다시 만들지 않는다.
   //  예전처럼 detail_line_kinds에 'lee'를 새로 쓰지 않는다(그 표가 바뀌면 그 줄을 쓴 공고 전부가 다시 만들어진다). 예전 'lee' 줄은 그대로 쓰이고, 공통 결정·해제가 덮는다.
   const {line,code}=req.body||{}
-  const legacyOnly=req.body?.legacy===true&&req.body?.jobId==null   // 공고 번호 없는 예전 관리자 칸(#1633 보완 ②)
-  let jobId=req.body?.jobId, scope=req.body?.scope??'job', unlinked=false
+  const legacyOnly=req.body?.legacy===true&&req.body?.jobId==null   // 공고 번호 없는 예전 관리자 칸 — 결정 자체를 고친다(대표 2026-12-18 #1633 최종 수정)
+  const jobId=req.body?.jobId, scope=req.body?.scope??'job'
   const field=action==='line-pick-release'?req.body?.field:(SECTION_CODES.includes(code)?'line_kind':code)
   if((!legacyOnly&&!Number.isSafeInteger(jobId))||typeof line!=='string'||!line.trim()||line.length>2000||!['job','common'].includes(scope)||
     (action==='line-pick'&&(typeof code!=='string'||(!SECTION_CODES.includes(code)&&!BENEFIT_CODES.includes(code))))||
     (action==='line-pick-release'&&field!=='line_kind'&&!BENEFIT_CODES.includes(field))||
-    (legacyOnly&&field!=='line_kind'))   // 예전 칸은 칸 번호로만 고친다(복리후생은 그 공고 원문 근거가 필요)
+    (legacyOnly&&field!=='line_kind'))   // 예전 칸 결정은 상세요강 칸(01~07) 결정뿐이다(복리후생 결정은 늘 공고 원문 근거와 함께 공고에 붙음)
     return res.status(400).json({error:'Invalid selection'})
+  const {data:legacy,error:legacyError}=await adminClient.from('detail_line_kinds')
+    .select('line_key,section,example,decided_by,decided_at').eq('line_key',lineKey(line)).maybeSingle()
+  if(legacyError) throw legacyError
+  const now=new Date().toISOString()
+  // 공고와 독립된 결정 저장: 다시 만드는 공고 없음·검사 신호 예약 없음(공고 표·기록 표에 쓰지 않는다)
+  const decideJobless=async(release)=>{
+    const d=await writeDecision(adminClient,{line,legacy,release,code,now})
+    return res.status(200).json({ok:true,jobId:null,code:release?null:code,field:'line_kind',scope:'common',released:release,section:d.section,decided_by:'lee',rebuild_required:false})
+  }
   if(legacyOnly) {
-    const {data:kind,error:kindError}=await adminClient.from('detail_line_kinds')
-      .select('line_key,section,decided_by').eq('line_key',lineKey(line)).maybeSingle()
-    if(kindError) throw kindError
-    if(kind?.decided_by!=='lee') return res.status(404).json({error:'Decision not found'})
-    const carrier=await legacyCarrier(adminClient,kind.line_key)
-    if(!carrier) return res.status(409).json({error:'No job to record the decision'})
-    jobId=carrier.jobId; unlinked=carrier.unlinked; scope='common'   // 예전 칸은 다음 공고에도 적용되던 결정 — 수정도 공통으로
+    if(legacy?.decided_by!=='lee') return res.status(404).json({error:'Decision not found'})   // 예전 관리자 칸이 아닌 줄(AI 칸·없는 줄)은 이 길로 정하지 않는다
+    return decideJobless(action==='line-pick-release')
   }
   const {data:job,error}=await adminClient.from('local_jobs')
     .select('id,ocr_check,source_text,ocr_text,benefit_tags').eq('id',jobId).maybeSingle()
@@ -180,18 +206,13 @@ async function handleLinePicks(req,res,adminClient) {
   const {data:own,error:ownError}=await adminClient.from('job_ai_suggestions')
     .select('field,value,status').eq('job_id',jobId).eq('evidence',line).eq('model','lee')
   if(ownError) throw ownError
-  const {data:legacy,error:legacyError}=await adminClient.from('detail_line_kinds')
-    .select('line_key,section,decided_by').eq('line_key',lineKey(line)).maybeSingle()
-  if(legacyError) throw legacyError
   const decided=(own||[]).length>0||legacy?.decided_by==='lee'
-  const now=new Date().toISOString()
   if(action==='line-pick-release') {
-    const mine=legacyOnly?null:(own||[]).find(p=>p.field===field)   // 예전 칸 해제는 늘 공통 해제 기록
-    if(!mine&&!(field==='line_kind'&&legacy?.decided_by==='lee')) return res.status(404).json({error:'Decision not found'})
-    const mark=unlinked?{unlinked:true}:{}
-    // 예전 'lee' 줄(detail_line_kinds)의 해제는 지우지 않고 해제 기록(공통·rejected)을 남긴다 — 뒤의 판정이 그 줄을 쓰지 않는다.
-    const row=mine?{job_id:jobId,field,evidence:line,value:{...mine.value,...mark},role:null,model:'lee',status:'rejected',created_at:now}
-      :{job_id:jobId,field,evidence:line,value:{section:legacy.section,scope:'common',legacy:true,...mark},role:null,model:'lee',status:'rejected',created_at:now}
+    const mine=(own||[]).find(p=>p.field===field)
+    // 이 공고의 결정이 없고 예전 관리자 칸만 있으면 그 결정 자체를 해제한다(공고에 붙이지 않음 — 대표 2026-12-18)
+    if(!mine&&field==='line_kind'&&legacy?.decided_by==='lee') return decideJobless(true)
+    if(!mine) return res.status(404).json({error:'Decision not found'})
+    const row={job_id:jobId,field,evidence:line,value:mine.value,role:null,model:'lee',status:'rejected',created_at:now}
     const {error:writeError}=await adminClient.from('job_ai_suggestions').upsert(row,{onConflict:'job_id,field,evidence'})
     if(writeError)throw writeError
   } else {
@@ -210,9 +231,8 @@ async function handleLinePicks(req,res,adminClient) {
     // R7: 판정 칸(ocr_check)은 DB 소유자 계정만 쓴다 — 서버 키로 공고 표를 고치지 않고 결정만 기록한다. 반영은 아래 검사 신호로 도는 작업(DB 소유자):
     //  칸 = detail-fill이 그 공고를 원문에서 다시 만듦 / 복리후생 = ai-classify의 관리자 선택 반영(lee-benefit-picks, status 'suggested'만 집음).
     //  AI 제안 줄(같은 근거)이 먼저 있어도 관리자 값으로 바꾼다(AI 쓰기는 model <> 'lee' 조건이라 반대로는 못 덮는다).
-    // unlinked = 그 줄이 없는 공고에 붙인 예전 칸 수정 기록(그 공고는 다시 만들지 않음)
     const row=field==='line_kind'
-      ?{job_id:jobId,field,evidence:line,value:unlinked?{section:code,scope,unlinked:true}:{section:code,scope},role:null,model:'lee',status:'applied_by_lee',created_at:now}
+      ?{job_id:jobId,field,evidence:line,value:{section:code,scope},role:null,model:'lee',status:'applied_by_lee',created_at:now}
       :{job_id:jobId,field,evidence:line,value:{scope},role:null,model:'lee',status:'suggested',created_at:now}
     const {error:writeError}=await adminClient.from('job_ai_suggestions').upsert(row,{onConflict:'job_id,field,evidence'})
     if(writeError)throw writeError
@@ -221,7 +241,7 @@ async function handleLinePicks(req,res,adminClient) {
   const {error:queueError}=await adminClient.from('job_signal_queue')
     .upsert({workflow:'job-ocr-check.yml',requested_at:new Date().toISOString()},{onConflict:'workflow'})
   if(queueError)throw queueError
-  return res.status(200).json({ok:true,jobId,unlinked,code:action==='line-pick'?code:null,field,scope,released:action==='line-pick-release',decided_by:'lee',rebuild_required:true})   // 칸 번호·복리후생 모두 검사 작업이 반영(#1171 B단계 2차)
+  return res.status(200).json({ok:true,jobId,code:action==='line-pick'?code:null,field,scope,released:action==='line-pick-release',decided_by:'lee',rebuild_required:true})   // 칸 번호·복리후생 모두 검사 작업이 반영(#1171 B단계 2차)
 }
 
 export function createAdminUsersHandler(injectedDependencies) {

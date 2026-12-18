@@ -8,7 +8,7 @@
 import pg from 'pg'
 import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, appliedFlags } from '../../src/lib/aiClassifyGuard.ts'
 import { applyLeeBenefitPicks } from './lee-benefit-picks.mjs'
-import { adminDecidedKeys, adminBenefitReuse, reuseRows } from '../../src/lib/adminPicks.ts'
+import { adminDecidedKeys, adminBenefitReuse, reuseRows, decisionArtifactPicks, DECISION_ARTIFACT_KIND } from '../../src/lib/adminPicks.ts'
 import { autoScope } from '../ops/auto-cutoff.mjs'
 import { askJSON } from './ai-ask.mjs'
 import { classifyNeedSql, benefitHashPrefix, benefitSource, benefitHash, CLASSIFY_MODEL } from './fill-scope.mjs'
@@ -35,6 +35,7 @@ try {
   const known = new Set((await client.query('select line_key from public.detail_line_kinds')).rows.map((r) => r.line_key))
   // 관리자 분류 재사용(대표 2026-12-17, src/lib/adminPicks.ts): 관리자가 정한 줄은 AI에 다시 묻지 않고, 공통으로 정한 복리후생은 재판정하는 공고에 옮겨 단다.
   const adminPicks = (await client.query(`select job_id, field, evidence, value, status, created_at from public.job_ai_suggestions where model = 'lee'`)).rows
+    .concat(decisionArtifactPicks((await client.query(`select payload from public.research_artifacts where kind = $1`, [DECISION_ARTIFACT_KIND])).rows))   // 공고 번호 없는 관리자 결정
   const { rows } = await client.query(`
     select id, source_text, ocr_text, description, shuttle_bus, dormitory, meal_provided, benefit_tags,
            coalesce(ocr_check->'detail_fill'->'unclassified', '[]'::jsonb) as unclassified,

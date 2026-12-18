@@ -20,7 +20,7 @@ import { splitRoleLine } from './jobRolePresentation.ts'
 export const LINE_KIND_FIELD = 'line_kind'
 export type PickScope = 'job' | 'common' | 'reused'
 export interface PickRow {
-  job_id: number
+  job_id: number | null
   field: string
   evidence: string
   value: unknown
@@ -28,6 +28,25 @@ export interface PickRow {
   created_at?: string | Date | null
 }
 export type LineKinds = Record<string, { section: SectionKey; by: 'ai' | 'lee' }>
+
+/**
+ * 공고 번호 없는 관리자 결정(대표 2026-12-18 #1633 최종 수정 「공통 분류 결정과 개별 공고 분리」): 예전 관리자 칸(detail_line_kinds 'lee')의 수정·해제는
+ * 어떤 공고에도 붙이지 않고 기존 비공개 표 research_artifacts의 한 종류(이 이름, 줄 이름 = 줄 열쇠 lineKey)에 결정 하나로 남긴다 — 새 표·migration 없음.
+ * payload = 지금 상태 { line, section, released, at }, meta.history = 지난 상태(지우지 않고 쌓음). 쓰기는 관리자 API(api/_lib/admin-users.js)만 한다.
+ * 읽는 쪽은 아래 함수로 공통 결정과 같은 모양(job_id null)으로 바꿔 쓴다 — 어떤 공고의 자기 결정도 아니고, 이 결정 때문에 다시 만드는 공고는 없다
+ * (fill-scope adminPickChangedSql은 공고에 붙은 기록만 본다). 그 뒤 판정되는 공고에만 쓰인다.
+ */
+export const DECISION_ARTIFACT_KIND = 'admin-line-pick'
+export function decisionArtifactPicks(rows: Array<{ payload: unknown }> | null | undefined): PickRow[] {
+  const out: PickRow[] = []
+  for (const r of rows ?? []) {
+    const p = (r?.payload && typeof r.payload === 'object' ? r.payload : {}) as { line?: unknown; section?: unknown; released?: unknown; at?: unknown }
+    if (typeof p.line !== 'string' || !p.line.trim() || !SECTION_KEYS.includes(p.section as SectionKey)) continue
+    out.push({ job_id: null, field: LINE_KIND_FIELD, evidence: p.line, value: { section: p.section, scope: 'common', legacy: true },
+      status: p.released === true ? 'rejected' : 'applied_by_lee', created_at: typeof p.at === 'string' ? p.at : null })
+  }
+  return out
+}
 
 /** 표현 비교 열쇠: 대소문자·띄어쓰기·앞의 목록 표시·끝의 마침표류만 무시한다. 숫자·성조·부정어·조건 글자는 그대로 비교한다. */
 export const strictLine = (s: unknown) => String(s ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -112,7 +131,7 @@ export function adminBenefitReuse(picks: PickRow[], jobId: number | null, source
     const g = guardAiResult({ benefits: [{ code, evidence: hit }] }, { lines: [], source })
     if (!g.benefits.length) continue   // 원문 근거·부정문 검사
     if (code in { shuttle_bus: 1, dormitory: 1, meal_provided: 1 } && !appliedFlags(g.benefits, description).includes(code as 'shuttle_bus')) continue   // 복수직무 식사·현금 기숙사
-    if (!out.some((x) => x.field === code && x.evidence === hit)) out.push({ field: code, evidence: hit, from: pick.job_id })
+    if (pick.job_id != null && !out.some((x) => x.field === code && x.evidence === hit)) out.push({ field: code, evidence: hit, from: pick.job_id })
   }
   return out
 }
