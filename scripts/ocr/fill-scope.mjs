@@ -31,6 +31,7 @@ export const executorRules = (source) => String(source).split('\n').filter((line
  *  수정·해제도 created_at을 새로 적는다(api/_lib/admin-users.js). 지난 만들기 때 읽은 시각(admin_at)이 없으면 그때 시각(checked_at)과 비교한다. */
 export const adminPickChangedSql = (a) => `exists (select 1 from public.job_ai_suggestions s
                where s.job_id = ${a}.id and s.model = 'lee' and s.field = 'line_kind'
+                 and coalesce(s.value->>'unlinked', '') <> 'true'
                  and s.created_at > coalesce((${a}.ocr_check->'detail_fill'->>'admin_at')::timestamptz, (${a}.ocr_check->'detail_fill'->>'checked_at')::timestamptz, '-infinity'::timestamptz))`
 
 /** 내용 지문(SQL). 저장된 결과 글(description)까지 넣어서 글이 바뀌면 다시 본다. 규칙 지문은 넣지 않는다(따로 비교). */

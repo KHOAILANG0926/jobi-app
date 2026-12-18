@@ -89,6 +89,10 @@ async function run(total) {
   assert.equal(await count(), 2, '다시 만든 뒤(읽은 시각 기록)에는 대상 아님')
   await db.exec(`update public.job_ai_suggestions set status = 'rejected', created_at = '2026-12-17T03:00:00Z' where job_id = 7`)
   assert.equal(await count(), 3, '해제하면 그 공고만 다시 만든다')
+  // #1633 보완 ②: 공고 번호 없는 예전 관리자 칸의 수정·해제 기록을 그 줄이 없는 공고에 붙였으면(unlinked) 그 공고도 다시 만들지 않는다
+  await db.exec(`insert into public.job_ai_suggestions values (8, 'line_kind', '{"section":"05","scope":"common","legacy":true,"unlinked":true}', 'old line', null, 'lee', 'rejected', '2026-12-17T05:00:00Z'),
+    (10, 'line_kind', '{"section":"04","scope":"common","unlinked":true}', 'old line 2', null, 'lee', 'applied_by_lee', '2026-12-17T05:00:00Z')`)
+  assert.equal(await count(), 3, '번호 없는 예전 칸 수정·해제 기록(unlinked)은 다시 만들 이유가 아님')
   await db.exec(`delete from public.job_ai_suggestions; update public.local_jobs set ocr_check = ocr_check #- '{detail_fill,admin_at}' #- '{detail_fill,checked_at}' where id in (7, 8, 10)`)
   assert.equal(await count(), 2, '원래대로')
   // 내용 변경 1건
