@@ -1236,6 +1236,62 @@
         "다음 공고에도",
         "해제"
       ]
+    },
+    {
+      "id": "P-DEDUP-LATEST",
+      "title": "같은 지점 최신 공고 우선 중복 판정: 같은 회사+같은 지점(지점 번호+정확한 점 200m)+겹치는 직무(세부 코드+원문 직무 이름)면 최신 글 유지·예전 공고는 새 공고 공개 뒤에만 비공개, 연쇄·애매는 관리자 게시판 3가지, 일괄 재처리 없음",
+      "doc": "CLAUDE.md",
+      "section": "같은 지점 최신 공고 우선 중복 판정",
+      "decisions": [
+        "대표 2026-12-18"
+      ],
+      "code": [
+        "supabase/migrations/20261218120000_latest_posting_dedupe.sql",
+        "scripts/ocr/read-occupation-ai.mjs",
+        "src/lib/intakeEngine.ts",
+        "src/lib/addressReader.ts",
+        "src/lib/companyPlaceSearch.ts",
+        "api/intake.js",
+        "api/_lib/admin-users.js",
+        "src/components/admin/AdminLinePicks.tsx",
+        "scripts/ops/inspect-scope.mjs",
+        "crawler/intake_manual.py"
+      ],
+      "tests": [
+        "supabase/tests/job_duplicate_check.pglite.test.mjs",
+        "scripts/ocr/read-occupation-ai.test.mjs",
+        "src/lib/intakeEngine.test.ts",
+        "src/lib/addressReader.test.ts",
+        "src/lib/companyPlaceSearch.test.ts",
+        "api/_intake.test.ts",
+        "api/_admin-duplicates.test.ts",
+        "crawler/test_intake_manual.py"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/addressReader.ts",
+          "tests": [
+            "src/lib/addressReader.test.ts"
+          ]
+        },
+        {
+          "path": "src/lib/companyPlaceSearch.ts",
+          "tests": [
+            "src/lib/companyPlaceSearch.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "중복",
+        "최신 공고",
+        "같은 지점",
+        "직무 목록",
+        "게시일",
+        "keep_new",
+        "JoyThai"
+      ]
     }
   ],
   "unindexed_decisions": {

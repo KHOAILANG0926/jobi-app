@@ -28,6 +28,10 @@ on:
         description: '출처 기록'
         required: false
         default: '대표 제공(원문 Facebook 등)'
+      posted_on:
+        description: '원문 게시일(YYYY-MM-DD, 원문에서 날짜를 확인한 경우만 — 비우면 들어온 차례로 최신 판단). 중복 판정에만 쓰고 화면에 내지 않는다'
+        required: false
+        default: ''
       dry_run:
         description: '저장 없는 시험 실행(받는 곳이 판정 종류·걸린 시간만 답함)'
         type: boolean

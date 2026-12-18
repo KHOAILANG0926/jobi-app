@@ -3,7 +3,7 @@
 // 키워드 규칙은 쓰지 않는다(AI 판단을 규칙이 바꾸지 않음). 시스템 검증은 둘뿐: ① occupation_master(공식 목록)에 있는 코드 ② 근거 구절이 원문에 실제로 있음
 // (DB 공개 게이트 job_occupation_publish_reason과 같은 기준). 업무와 코드의 뜻이 맞는지는 시험·실제 공고 사례로 본다(별도 의미 검증 AI 없음).
 // 공식 목록이 1,500건이라 한 번에 못 주므로 두 번 묻는다: ① 2단계 큰 묶음(48개) 하나 고르기 ② 그 묶음 안 3~5단계 코드 하나 고르기.
-// 입력(stdin JSON): {"title","text"}. 출력(stdout JSON): {"code","evidence","title","reason","calls","ms","tokens_in","tokens_out"} — code가 ''이면 분류 불가(reason: ai_none | ai_invalid_code | ai_not_in_source).
+// 입력(stdin JSON): {"title","text"}. 출력(stdout JSON): {"code","evidence","title","roles":[{code,role}],"reason","calls","ms","tokens_in","tokens_out"} — code가 ''이면 분류 불가(reason: ai_none | ai_invalid_code | ai_not_in_source).
 // 오류(열쇠 없음·HTTP·잘림·JSON 깨짐)면 판정하지 않고 종료 코드 1 → 입구는 '지금 확인 못 함'으로 보류(복구 뒤 다시 판정). 오류를 '분류 불가'로 세지 않는다.
 // 실행: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ocr/read-occupation-ai.mjs < input.json
 import { readFileSync } from 'node:fs'
@@ -31,15 +31,18 @@ Groups:
 ${list(GROUPS)}
 
 "hiring" is false only when the post clearly offers no job at all (for example an advertisement for a course, a class, a product, a service or a rental, or a person looking for work); otherwise true.
+"roles" lists every distinct position this post hires, one entry per position (at most 8): "role" is the position's name copied exactly, character for character, from the post text (a position, not a duty, a heading, a benefit or a pay line), and "group" is the group from the list that contains that position's work. Use [] if the post names no position.
 
-Answer only JSON: {"hiring": true or false, "group": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post or null>"} or {"hiring": true or false, "group": null, "evidence": null, "title": "<exact phrase from the post or null>"} if the post names neither the role being hired nor the work done.
+Answer only JSON: {"hiring": true or false, "group": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post or null>", "roles": [{"group": "<code from the list>", "role": "<exact phrase from the post>"}]} or {"hiring": true or false, "group": null, "evidence": null, "title": "<exact phrase from the post or null>", "roles": []} if the post names neither the role being hired nor the work done.
 
 Post:
 """
 ${POST(title, text)}
 """`
 
-export const CODE_PROMPT = (title, text, group) => `Read the Vietnamese job post below. Decide what work the hired person will actually do, then choose the ONE most specific code that fits that work from this official list.
+const ROLE_RULE = (roles) => `- "roles": for each of these positions named in the post — ${roles.length ? roles.map((r) => JSON.stringify(r)).join(', ') : '(none)'} — give {"role": "<the position exactly as listed>", "code": "<the most specific code from the list for the work of that position as the post describes it, or null>"}. Use [] if there are none.`
+
+export const CODE_PROMPT = (title, text, group, roles = []) => `Read the Vietnamese job post below. Decide what work the hired person will actually do, then choose the ONE most specific code that fits that work from this official list.
 Codes:
 ${list(CODES.filter((c) => c.code.startsWith(group) && c.level >= 3))}
 Rules:
@@ -47,8 +50,23 @@ Rules:
 - "evidence" must be a short phrase (job title or duty) copied exactly, character for character, from the post text. Do not translate or correct it.
 - "title" is the job title of this post: the role being hired as the post names it (a role, not a heading, a place or an address), copied exactly, character for character, from the post text. Use null if the post never names the role.
 - Answer {"code": null, "evidence": null, "title": null} if no code in the list fits the work written in the post.
+${ROLE_RULE(roles)}
 ${PHOTO_CLASS_PROMPT}
-Answer only JSON: {"code": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post>", "env": "<env or null>", "product": "<product or null>", "class_evidence": "<exact phrase or null>"}
+Answer only JSON: {"code": "<code from the list>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post>", "roles": [{"role": "<position>", "code": "<code or null>"}], "env": "<env or null>", "product": "<product or null>", "class_evidence": "<exact phrase or null>"}
+
+Post:
+"""
+${POST(title, text)}
+"""`
+
+/** 다른 큰 묶음에 속한 직무들(첫 읽기가 고른 묶음 밖)의 세부 코드만 묻는다 — 한 글이 여러 묶음의 직무를 뽑을 때만, 묶음마다 한 번(최대 ROLE_GROUPS_MAX). */
+export const ROLE_CODE_PROMPT = (title, text, group, roles) => `Read the Vietnamese job post below. For each listed position, choose the most specific code from this official list that fits the work of that position as the post describes it.
+Codes:
+${list(CODES.filter((c) => c.code.startsWith(group) && c.level >= 3))}
+Rules:
+- Judge by the real duties written in the post, not by a single word.
+${ROLE_RULE(roles)}
+Answer only JSON: {"roles": [{"role": "<position>", "code": "<code or null>"}]}
 
 Post:
 """
@@ -65,10 +83,12 @@ ${POST(title, text)}
 """`
 
 const fold = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase()
+export const ROLES_MAX = 8          // 한 글에서 받는 직무 수
+export const ROLE_GROUPS_MAX = 3    // 첫 읽기 묶음 밖의 묶음에 대해 더 묻는 횟수 상한(묶음당 한 번)
 
 /** 이 판독기의 판(지시문 전체에서 계산) — 지시문이 바뀌면 저절로 바뀐다. 저장 전(받는 곳 보류 줄)·저장 뒤(occupation-fill 공유)에서
  *  이미 읽은 코드를 다시 쓸 때 같은 판으로 읽은 것만 쓴다(2026-12-16: 예전 지시문이 고른 코드가 다시 확인·같은 글 공고로 그대로 퍼지지 않게, ATINO 계산원 사례). */
-export const OCCUPATION_READ_VERSION = createHash('sha256').update(GROUP_PROMPT('', '') + CODE_PROMPT('', '', '-') + PHOTO_CLASS_ONLY_PROMPT('', '')).digest('hex').slice(0, 12)
+export const OCCUPATION_READ_VERSION = createHash('sha256').update(GROUP_PROMPT('', '') + CODE_PROMPT('', '', '-') + ROLE_CODE_PROMPT('', '', '-', []) + PHOTO_CLASS_ONLY_PROMPT('', '')).digest('hex').slice(0, 12)
 
 /** AI 두 번 → 공식 목록·원문 대조. ask는 시험에서 바꿔 넣는다. 오류는 그대로 던진다(판정하지 않음). */
 export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true, ...o })) {
@@ -96,7 +116,31 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
   if (g === null || g === undefined) return none('ai_none')
   if (typeof g !== 'string') throw new Error('bad_answer')
   if (!GROUPS.some((x) => x.code === g)) return none('ai_invalid_code')
-  const a = await call(CODE_PROMPT(head, src, g))
+  // 모집 직무 목록(대표 2026-12-18 「최신 공고 우선 중복 판정」): 같은 첫 읽기가 직무마다 이름(원문 글자 그대로)과 큰 묶음을 답한다.
+  //  세부 코드는 그 묶음의 코드 읽기가 같이 고른다(첫 읽기 묶음은 추가 호출 없음, 다른 묶음만 묶음당 한 번). 중복 판정이 세부 코드와 직무 이름을 함께 비교한다.
+  const asked = []
+  for (const r of Array.isArray(ga?.roles) ? ga.roles : []) {
+    const role = typeof r?.role === 'string' ? r.role.trim() : ''
+    if (role.length < 2 || role.length > 120 || !inSource(role) || !GROUPS.some((x) => x.code === r?.group)) continue
+    if (asked.some((x) => fold(x.role) === fold(role))) continue
+    if (asked.length < ROLES_MAX) asked.push({ group: r.group, role: cut(role) })
+  }
+  const roles = []
+  const takeRoles = (answer, group, wanted) => {
+    for (const x of Array.isArray(answer?.roles) ? answer.roles : []) {
+      const want = wanted.find((w) => fold(w) === fold(x?.role))
+      const code = typeof x?.code === 'string' ? x.code.trim() : ''
+      if (!want || !BY_CODE.has(code) || !code.startsWith(group) || BY_CODE.get(code).level < 3) continue
+      if (!roles.some((y) => y.code === code && fold(y.role) === fold(want))) roles.push({ code, role: want })
+    }
+  }
+  const inGroup = (gr) => asked.filter((x) => x.group === gr).map((x) => x.role)
+  const a = await call(CODE_PROMPT(head, src, g, inGroup(g)))
+  takeRoles(a, g, inGroup(g))
+  for (const gr of [...new Set(asked.map((x) => x.group))].filter((x) => x !== g).slice(0, ROLE_GROUPS_MAX)) {
+    // 다른 묶음 직무의 세부 코드 — 못 받으면 그 직무만 빠진다(직업코드·공개 판정은 그대로, 중복 판정은 빠진 직무를 겹친다고 보지 않음)
+    try { takeRoles(await call(ROLE_CODE_PROMPT(head, src, gr, inGroup(gr))), gr, inGroup(gr)) } catch { /* 직무 목록만 덜 채운다 */ }
+  }
   named_title = named(a?.title) || named_title
   const code = a?.code, evidence = a?.evidence
   photo_class = checkPhotoClass(a, src)                                        // 같은 호출에서 근무환경·생산 제품도 받는다(추가 호출 없음) — 근거가 원문에 없으면 미확인
@@ -104,14 +148,14 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
     // 세부 코드를 못 골랐어도 AI가 고른 큰 묶음(2단계 공식 코드)과 그 근거가 원문에 있으면 그 단계까지 쓴다(2026-12-14 수집 3단계 —
     //  '원문 근거로 확인 가능한 단계까지의 공식 코드', Lee 2026-10-17·10-18). 근거가 없으면 예전처럼 분류 불가.
     const gev = typeof ga?.evidence === 'string' ? ga.evidence.trim() : ''
-    return inSource(gev) ? { code: g, evidence: cut(gev), title: named_title, reason: 'ok_group', photo_class, ...stat } : none('ai_none')
+    return inSource(gev) ? { code: g, evidence: cut(gev), title: named_title, reason: 'ok_group', photo_class, roles, ...stat } : none('ai_none')
   }
   if (typeof code !== 'string' || (evidence !== null && evidence !== undefined && typeof evidence !== 'string')) throw new Error('bad_answer')
   if (!BY_CODE.has(code)) return none('ai_invalid_code')                       // ① 공식 목록(occupation_master)에 있는 코드
   const ev = String(evidence ?? '').trim()
   if (!inSource(ev)) return none('ai_not_in_source')    // ② 근거 구절이 원문에 실제로 있음(DB 게이트와 같은 기준)
   // 제목(2026-12-14 수집 2단계): 같은 읽기가 모집 직무 이름을 원문 글자 그대로 답하면 함께 돌려준다(추가 호출 없음). 원문에 없거나 이상한 답은 버린다 — 제목은 선택 항목.
-  return { code, evidence: cut(ev), title: named_title, reason: 'ok', photo_class, ...stat } // 근거·제목은 원문 글자 그대로 잘라 낸다
+  return { code, evidence: cut(ev), title: named_title, reason: 'ok', photo_class, roles, ...stat } // 근거·제목·직무 이름은 원문 글자 그대로 잘라 낸다
 }
 
 /** 사진 분류만 AI 한 번(직업코드는 이미 있는 공고 — 기존 공고 채우기·코드가 먼저 들어온 등록 경로). 오류는 던진다(분류하지 않음). */

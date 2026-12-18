@@ -23,10 +23,21 @@ export function receiveKeyName(token, raw = process.env.INTAKE_RECEIVE_KEYS) {
 
 // 수집기가 보낼 수 없는 칸: 기존 공고 지정 수정(job_id·refresh·update_fields)·경로 이름(channel)은 받는 곳이 정한다.
 // 밑줄 칸은 처리 안쪽 표시라 받지 않는다 — 회사 이름을 원문에서 읽으라는 표시(_company_from_text)만 수집기가 정한다.
-const CONTROL_KEYS = new Set(['job_id', 'refresh', 'update_fields', 'channel', 'photo_class'])
+// 모집 직무 목록(occupation_roles)은 받는 곳의 직업분류 읽기만 정한다(중복 판정 근거 — 수집기가 써 넣지 못하게, 대표 2026-12-18).
+const CONTROL_KEYS = new Set(['job_id', 'refresh', 'update_fields', 'channel', 'photo_class', 'occupation_roles'])
+// 원문 게시일(source_posted_on): 원문에서 날짜로 확인한 것만 'YYYY-MM-DD'로 받는다(상대시간 계산 없음 — 2026-10-28 결정). 모양이 다르거나
+// 2020년 전·내일 이후면 칸을 버린다(공고는 그대로 받음 — 날짜가 없으면 중복 판정이 들어온 차례로 최신을 정한다).
+export function postedOn(v, now = new Date()) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null
+  const d = new Date(`${v}T00:00:00Z`)
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v || v < '2020-01-01') return null
+  const today = new Date(now.getTime() + 7 * 3600e3).toISOString().slice(0, 10)   // 베트남 날짜(DB 검사와 같은 기준)
+  return v <= today ? v : null
+}
 export function cleanJob(job) {
   if (!job || typeof job !== 'object' || Array.isArray(job)) return null
   const out = Object.fromEntries(Object.entries(job).filter(([k]) => !CONTROL_KEYS.has(k) && (!k.startsWith('_') || k === '_company_from_text')))
+  if ('source_posted_on' in out) { const d = postedOn(out.source_posted_on); if (d) out.source_posted_on = d; else delete out.source_posted_on }
   const text = (v) => typeof v === 'string' && v.trim() !== ''
   if (!text(out.source) || !(text(out.source_text) || text(out.description))) return null
   return out

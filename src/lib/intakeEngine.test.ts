@@ -100,6 +100,18 @@ for (const [over, reason] of [
   const untitled = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', title: '' }) })).decide(fb({ title: 'T0' }))
   if (untitled.kind === 'register') eq(untitled.jobs[0]!.title, 'T0', '직무 이름이 없으면 수집기 제목 그대로')
 }
+// 4-2b) 모집 직무 목록(대표 2026-12-18 최신 공고 우선 중복 판정): 같은 읽기의 직무 목록(세부 코드 + 원문 직무 이름)을 저장 칸으로 넘긴다(추가 AI 호출 없음).
+//       코드가 없으면(분류 불가) 직무 목록도 없음 — DB 중복 판정이 직무 목록 없는 공고를 자동 교체하지 않는다. 모양이 틀린 항목은 버린다.
+{
+  const roles = [{ code: '5120', role: 'Bếp phụ' }, { code: '5120', role: 'Bếp chính' }]
+  const r = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '5120', evidence: 'Bếp', roles: [...roles, { code: 5120, role: 'x' }, 'Bếp'] }) })).decide(site())
+  if (r.kind !== 'register') throw new Error(`직무 목록 등록: ${r.kind}`)
+  eq(r.jobs[0]!.occupation_roles, roles, '직무 목록 = 같은 읽기의 답(모양 틀린 항목 버림)')
+  const none = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', roles }) })).decide(site())
+  if (none.kind === 'register') eq(none.jobs[0]!.occupation_roles, null, '분류 불가면 직무 목록 없음')
+  const empty = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '5120', evidence: 'Bếp' }) })).decide(site())
+  if (empty.kind === 'register') eq(empty.jobs[0]!.occupation_roles, null, '직무 목록을 못 받으면 없음')
+}
 // 4-3) 수집 대상 직무(대표 2026-12-14 A안): AI 직업분류 대분류 2·3·4(전문가·기술자·사무)는 수집 금지, 1(관리자)은 유지하고 사유 표시.
 //  낱말이 아니라 AI 코드로만 가른다 — 제목에 'kế toán'이 있어도 AI가 생산직 코드를 주면 수집한다. 위치를 못 찾았어도 사무·전문직이면 '수집 대상 밖'이 사유.
 {

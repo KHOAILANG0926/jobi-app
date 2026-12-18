@@ -1,6 +1,6 @@
 // 크롤링 받는 곳(api/intake.js)·실행부(api/_lib/intake-runtime.mjs) 시험 — 작업 그룹 #1503 4단계.
 // 실제 AI·지도·DB는 부르지 않는다: 열쇠 확인, 받지 않는 칸, DB 통로가 기존 표·입구를 같은 모양으로 부르는지, 원문 1건이 끝까지 가는지.
-import { createIntakeHandler, cleanJob, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
+import { createIntakeHandler, cleanJob, postedOn, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
 import { readFileSync } from 'node:fs'
 import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
 import { countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storeFacebookImages, tryOne } from './_lib/intake-runtime.mjs'
@@ -38,6 +38,16 @@ same(cleanJob({ source: 'muaban', title: 't' }), null, '원문 없는 요청 거
 same(cleanJob({ source_text: '원문' }), null, '수집원 없는 요청 거절')
 same(cleanJob([{ source: 'x', source_text: 'y' }]), null, '목록은 받지 않는다(한 번에 1건)')
 same(cleanJob(null), null, '빈 요청 거절')
+same(cleanJob({ source: 'facebook', source_text: '원문', occupation_roles: [{ code: '5120', role: 'Bếp' }] }), { source: 'facebook', source_text: '원문' }, '직무 목록은 받는 곳의 직업분류 읽기만 정한다(수집기 값 버림)')
+same(cleanJob({ source: 'facebook', source_text: '원문', source_posted_on: '2026-12-15' })?.source_posted_on, '2026-12-15', '원문 게시일은 날짜 모양이면 받는다')
+same('source_posted_on' in (cleanJob({ source: 'facebook', source_text: '원문', source_posted_on: '3 ngày trước' }) ?? {}), false, '상대시간·다른 모양은 버린다(공고는 받음)')
+{
+  const now = new Date('2026-12-18T20:00:00Z')   // 베트남 12-19 03:00
+  same(postedOn('2026-12-19', now), '2026-12-19', '베트남 날짜 기준 오늘까지')
+  same(postedOn('2026-12-20', now), null, '미래 날짜 버림')
+  same(postedOn('2019-12-31', now), null, '2020년 전 버림')
+  same(postedOn('2026-02-30', now), null, '없는 날짜 버림')
+}
 
 // ── 받는 곳 요청 처리 ──────────────────────────────────────────────────────────────────────────────
 function makeRes() {

@@ -216,12 +216,19 @@ eq(readAddress('Tuyển NV bán hàng\nĐịa điểm:\n- Nhà phân phối: cô
 {
   const vincom = companyBranch('ANTA', 'L1 TTTM Vincom Bắc Ninh'), street = companyBranch('ANTA', '255 Nguyễn Gia Thiều, Tiền An, Kinh Bắc, Bắc Ninh')
   eq(vincom, 'l1 tttm vincom bac ninh', 'ANTA Vincom: 지점 주소가 지점 값')
-  eq(street, '255 nguyen gia thieu tien an kinh bac bac ninh', 'ANTA Nguyễn Gia Thiều: 지점 주소가 지점 값')
+  eq(street, '255 nguyen gia thieu', 'ANTA Nguyễn Gia Thiều: 지점 주소의 자리(번지+거리)가 지점 값(대표 2026-12-18)')
   eq(String(vincom !== street), 'true', '같은 회사의 두 매장은 지점 값이 다르다')
   eq(companyBranch('ANTA', '255  NGUYỄN GIA THIỀU - Tiền An, Kinh Bắc, Bắc Ninh'), street, '표기(대소문자·기호·띄어쓰기)만 다른 같은 주소는 같은 지점 값')
   eq(companyBranch('Highlands Coffee Mường Thanh Bắc Ninh', '12 Lý Thái Tổ, Bắc Ninh'), 'muong thanh bac ninh', '회사 이름에 지점명이 있으면 그 지점명 그대로(주소로 바꾸지 않음)')
   eq(companyBranch('ANTA', 'Bắc Ninh'), '', '지역만 적힌 주소는 지점이 아니다(성)')
   eq(companyBranch('ANTA', 'Huyện Thuận Thành, Bắc Ninh'), '', '지역만 적힌 주소는 지점이 아니다(군, 성)')
   eq(companyBranch('ANTA', ''), '', '주소가 없으면 빈 값')
-  eq(companyBranch('', '12 Lý Thái Tổ, Bắc Ninh'), '12 ly thai to bac ninh', '회사 이름이 없어도(번호가 곧 회사) 지점 주소는 지점 값')
+  eq(companyBranch('', '12 Lý Thái Tổ, Bắc Ninh'), '12 ly thai to', '회사 이름이 없어도(번호가 곧 회사) 지점 주소의 자리가 지점 값')
+  // 대표 2026-12-18 최신 공고 우선 중복 판정 3: 같은 자리를 다르게 적은 주소는 같은 지점 값, 이웃 번지·다른 로트는 다른 값
+  eq(companyBranch('JOYTHAI', '100 Huyền Quang, P.Kinh Bắc, TP. Bắc Ninh'), companyBranch('JOY THÁI', '100 Huyền Quang, Kinh Bắc, Bắc Ninh'), 'JoyThai: 행정구역 표기만 다른 같은 번지·거리 = 같은 지점')
+  eq(companyBranch('JOYTHAI', '100 Huyền Quang, Kinh Bắc, Bắc Ninh'), '100 huyen quang', 'JoyThai 지점 값 = 번지+거리')
+  eq(String(companyBranch('ANTA', '102 Huyền Quang, Kinh Bắc, Bắc Ninh') !== companyBranch('ANTA', '100 Huyền Quang, Kinh Bắc, Bắc Ninh')), 'true', '이웃 번지는 다른 지점')
+  eq(companyBranch('Hojeong', 'Lô A1, KCN Quế Võ, Bắc Ninh'), 'lo a1 que vo', '로트+공단 = 지점 값')
+  eq(String(companyBranch('Hojeong', 'Lô A2, KCN Quế Võ, Bắc Ninh') !== companyBranch('Hojeong', 'Lô A1, KCN Quế Võ, Bắc Ninh')), 'true', '같은 공단의 다른 로트는 다른 지점')
+  eq(companyBranch('Hojeong', 'KCN Quế Võ, Bắc Ninh'), 'kcn que vo bac ninh', '로트 없는 공단 이름뿐 = 예전처럼 주소 글자(자리 미확인)')
 }

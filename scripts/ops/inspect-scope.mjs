@@ -27,7 +27,7 @@ export const holdSql = `(coalesce((j.ocr_check->>'inspect_hold')::boolean, false
   or (j.origin = 'crawler' and (j.ocr_check->'inspect'->>'publishable')::boolean is true
       and exists (select 1 from jsonb_array_elements(coalesce(j.ocr_check->'inspect'->'items', '[]'::jsonb)) i
                   where i->>'key' = 'public' and i->>'detail' = '${OTHER_RULE_HOLD}')
-      and coalesce(to_jsonb(j)->>'duplicate_status', '') not in ('suspect', 'duplicate')
+      and coalesce(to_jsonb(j)->>'duplicate_status', '') not in ('suspect', 'duplicate', 'replaced')
       and coalesce(to_jsonb(j)->>'policy_decision', '') not like 'exclude:%'
       and coalesce(to_jsonb(j)->>'policy_decision', '') not like 'review:%'))`
 

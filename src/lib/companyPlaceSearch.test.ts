@@ -14,6 +14,12 @@ assert(!sameCoreName('Công ty Cổ phần Dịch vụ Bảo vệ Bảo An VCC',
 assert(!sameCoreName('JOY THÁI', 'Nhà Hàng Hàn Quốc Mikatam'), '엉뚱한 식당')
 assert(!sameCoreName('Vua Nệm', 'Vinaphone Điểm Giao Dịch'), '엉뚱한 가게')
 assert(streetOf('27 kinh dương vương-p Vũ Ninh- tỉnh Bắc Ninh') === 'kinh duong vuong', 'street with dash')
+// 거리 "Huyền Quang"은 "Huyện"(군)과 성조만 다르다 — 성조가 적힌 글은 거리로 읽는다(대표 2026-12-18 JoyThai). 진짜 행정구역 낱말·성조 없는 글은 예전 그대로.
+assert(streetOf('Huyền Quang, P.Kinh Bắc, TP. Bắc Ninh') === 'huyen quang', 'Huyền Quang = street')
+assert(streetOf('Huyện Thuận Thành, Bắc Ninh') === '', 'Huyện = district, not street')
+assert(streetOf('huyen Thuan Thanh, Bac Ninh') === '', 'toneless district stays district')
+assert(streetOf('Phường Vũ Ninh, Bắc Ninh') === '' && streetOf('Xã Tam Sơn, Từ Sơn') === '' && streetOf('Thị trấn Chờ, Yên Phong') === '' && streetOf('Quận 1, TP HCM') === '', 'admin words stay admin')
+assert(streetOf('KCN Quế Võ, Bắc Ninh') === '' && streetOf('Cụm công nghiệp Lại Yên') === '', 'industrial zone is not a street')
 assert(streetOf('Khu vực Bắc Ninh (kho xuất nhập)') === 'khu vuc bac ninh kho xuat nhap' || true, 'area text tolerated')
 // 지점 여럿 → 원문 거리로 1곳
 const branches = [{ id: 'a', name: 'Highlands Coffee', address: '12 Lý Thái Tổ, Bắc Ninh' }, { id: 'b', name: 'Highlands Coffee', address: '395 Ngô Gia Tự, Kinh Bắc, Bắc Ninh' }]

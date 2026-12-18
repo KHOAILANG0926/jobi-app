@@ -66,16 +66,30 @@ def image_urls(raw: str) -> list[str]:
     return urls
 
 
-def build_job(text: str, link: str = "", images: str = "", source: str = DEFAULT_SOURCE) -> dict:
+def posted_on(raw: str) -> str | None:
+    """원문 게시일(원문에서 날짜로 확인한 것만, 'YYYY-MM-DD'). 비면 없음. 상대시간('3 ngày trước')·다른 모양은 입력 오류 —
+    중복 판정의 최신 판단에만 쓰이고 화면에 나가지 않는다(대표 2026-12-18, 2026-10-28 게시 시각 결정 그대로). 범위는 받는 곳·DB가 다시 본다."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        raise BadInput("posted_on_not_date")
+    return raw
+
+
+def build_job(text: str, link: str = "", images: str = "", source: str = DEFAULT_SOURCE, posted: str = "") -> dict:
     """수집기가 받는 곳에 넘기는 것과 같은 묶음(save_to_supabase의 넘기기 줄과 같은 조립). 회사 이름은 받는 곳이 원문에서 읽는다."""
     text, source = (text or "").strip(), (source or "").strip() or DEFAULT_SOURCE
     if not text:
         raise BadInput("text_empty")
+    day = posted_on(posted)
     job = crawl_facebook.parse_post({"text": text, "images": image_urls(images), "location": ""})
     payload = crawl_facebook.to_db_payload(job)
     url = source_url(link)
     if url:
         payload["source_url"] = url
+    if day:
+        payload["source_posted_on"] = day
     return {**payload, "source": source, "_company_from_text": True}
 
 
@@ -240,7 +254,7 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
         return run_replay(source, ids, post=post, out=out)
     try:
         dry_run = got_in.get("dry_run", "").lower() == "true"
-        job = build_job(got_in.get("text", ""), got_in.get("link", ""), got_in.get("images", ""), got_in.get("source", ""))
+        job = build_job(got_in.get("text", ""), got_in.get("link", ""), got_in.get("images", ""), got_in.get("source", ""), got_in.get("posted_on", ""))
     except BadInput as exc:
         out(f"- 보내지 않음(입력 오류): {exc}")
         return 2

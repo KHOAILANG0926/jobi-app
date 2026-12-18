@@ -164,7 +164,8 @@ async function handleLinePicks(req,res,adminClient) {
   }
   if(req.method === 'POST' && req.body?.action === 'duplicate-decision') {
     const {jobId,decision}=req.body||{}
-    if(!Number.isSafeInteger(jobId)||!['not_duplicate','duplicate'].includes(decision))
+    // 관리자 중복 게시판 3가지(대표 2026-12-18): keep_new 신규 유지(신규 공개 뒤 기존 비공개) / duplicate 기존 유지(신규 제외) / not_duplicate 중복 아님(모두 유지) — 판정·처리는 DB 함수 하나
+    if(!Number.isSafeInteger(jobId)||!['keep_new','not_duplicate','duplicate'].includes(decision))
       return res.status(400).json({error:'Invalid selection'})
     const {data,error:decideError}=await adminClient.rpc('job_duplicate_decide',{p_job:jobId,p_decision:decision})
     if(decideError) return res.status(409).json({error:decideError.message||'Không thể lưu'})
