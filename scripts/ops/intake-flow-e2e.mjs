@@ -263,7 +263,7 @@ try {
     const jmap = async (query) => {
       mapCalls.google += 1
       if (!String(query).includes(J)) return google(query)
-      const near = String(query).includes('102 Huyền Quang'), b = String(query).includes('200 Huyền Quang')
+      const near = String(query).includes('102 Huyền Quang'), b = String(query).includes('200 Huyền Quang') || String(query).includes(`${J}B`)
       if (b) return { places: [{ id: `joy-${RUN}-200`, displayName: { text: `${J}B Thái` }, formattedAddress: POSTS.kitchen.addr,
         location: { latitude: 21.1802, longitude: 106.0701 }, types: ['restaurant'], primaryType: 'thai_restaurant' }] }
       return { places: [{ id: `joy-${RUN}-${near ? 102 : 100}`, displayName: { text: `${J} Thái` }, formattedAddress: near ? POSTS.near.addr : POSTS.new.addr,
@@ -273,7 +273,7 @@ try {
       readCompanyByAi: async (a = {}) => (String(a.text ?? '').includes(J) ? { name: POSTS[which(a.text)].name } : readers.readCompanyByAi(a)),
       readAddressesByAi: async (a = {}) => (String(a.text ?? '').includes(J) ? { addresses: [POSTS[which(a.text)].addr] } : readers.readAddressesByAi(a)),
       readOccupationByAi: async (a = {}) => { if (!String(a.text ?? '').includes(J)) return readers.readOccupationByAi(a)
-        const p = POSTS[which(a.text)]; return { code: p.roles[0][0], evidence: p.roles[0][1], roles: p.roles.map(([code, role]) => ({ role, code })) } } }
+        const p = POSTS[which(a.text)]; return { code: p.roles[0][0], evidence: p.roles[0][1], roles: p.noRoles ? [] : p.roles.map(([code, role]) => ({ role, code })) } } }
     const jhandler = createIntakeHandler({ keyName: (token) => (token === KEY ? 'e2e' : null), accepts: (source) => usesIntake(source),
       receive: (job, times) => receiveOne(db, job, { times, baseUrl: API, readers: jreaders, readPoster: async () => null,
         precheck: (input) => precheckLocation(db, request, input, null, jmap), readAddress: async (input) => readLocationOnly(input),
@@ -306,15 +306,12 @@ try {
     rec('J5', "관리자 '신규 유지'(같은 DB 함수): 신규가 공개 규정을 통과해 공개된 뒤 기존 공고 비공개",
       !decideError && decided === 'replaces' && nbs2?.active === true && ns3?.active === false && ns3.s === 'duplicate' && Number(ns3.of) === nb.id,
       `${decideError?.message ?? decided} · 신규 #${nb.id} ${nbs2?.active} · 기존 #${n.id} ${JSON.stringify({ a: ns3?.active, s: ns3?.s, of: ns3?.of })}`)
-    // J6 — 실제 예전 공고 구조(JoyThai #5342: 2026-11-03 등록, 회사 코드 붙이기 기록 = 지점 값 빈 칸, 대표 코드 5131 하나·직무 목록·게시일 없음).
-    //  다른 식당(200 Huyền Quang)의 예전 글을 받는 곳으로 등록한 뒤 그 구조로 되돌려 두고(격리 DB 시험 준비), 새 글(주방만, 5자리 51200)을 받는 곳에 보낸다.
-    //  → 대표 코드가 다르다는 이유로 new 통과하지 않고 관리자 게시판(suspect), 예전 공고는 관리자 결정 전까지 공개 그대로.
-    POSTS.legacy = { name: `${J}B THÁI`, addr: '200 Huyền Quang, P.Kinh Bắc, TP. Bắc Ninh', roles: [['5131', 'Nhân viên phục vụ'], ['5132', 'Pha chế'], ['5120', 'Bếp phụ']] }
+    // J6 — 실제 예전 공고 구조(JoyThai #5342: 2026-11-06 회사 코드 붙이기 기록 = 지점 값 빈 칸, 대표 코드 5131 하나·직무 목록·게시일 없음).
+    //  다른 식당의 예전 글을 같은 받는 곳 경로로 그 구조 그대로 만든다(근무지가 지역만 적힘 → 지점 값 빈 칸, 직업분류 읽기가 직무 목록 없이 대표 코드 5131만).
+    //  새 글(주방만, 5자리 51200) → 대표 코드가 다르다는 이유로 new 통과하지 않고 관리자 게시판(suspect), 예전 공고는 관리자 결정 전까지 공개 그대로.
+    POSTS.legacy = { name: `${J}B THÁI`, addr: 'TP. Bắc Ninh', roles: [['5131', 'Nhân viên phục vụ'], ['5132', 'Pha chế'], ['5120', 'Bếp phụ']], noRoles: true }
     POSTS.kitchen = { name: `${J}BTHAI`, addr: '200 Huyền Quang, Kinh Bắc, Bắc Ninh', roles: [['51200', 'Phụ bếp']] }
     const lg = await send('legacy')
-    sql(`insert into public.job_company_branches(company_id, branch) select company_id, '' from public.local_jobs where id = ${lg.id} on conflict do nothing;
-      update public.local_jobs j set occupation_roles = null, occupation_code = '5131', created_at = timestamptz '2026-11-03 09:00+07',
-        company_branch_id = (select b.id from public.job_company_branches b where b.company_id = j.company_id and b.branch = '') where id = ${lg.id}`)
     const lgs = stateOf(lg.id)
     const kn = await send('kitchen'), kns = stateOf(kn.id), lgs2 = stateOf(lg.id)
     rec('J6', '실제 예전 공고 구조(#5342 — 지점 값 빈 칸·대표 코드 5131·직무 목록 없음) + 새 글(주방만 51200): new로 통과하지 않고 관리자 게시판, 예전 공고 그대로 공개',
