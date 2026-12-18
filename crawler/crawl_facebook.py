@@ -527,14 +527,20 @@ def parse_time_label(label: str, now: datetime | None = None) -> dict | None:
     결과는 {"estimate": ISO, "precision": minute|hour|day|week} — 상대시간은
     본질적으로 근사값이라 DB의 posted_at(수집일, 사이트 정렬 기준)에는 쓰지
     않고 로그/결과 파일에만 남긴다. 해석 못 하면 None(추측하지 않음).
+    "day"(YYYY-MM-DD)는 표시가 가리킬 수 있는 시각 범위 전체가 한 달력 날짜 안일 때만 붙는다 — 날짜 표시·"hôm qua"·
+    "vừa xong"은 그 날짜, "N phút/giờ"는 [now-(N+1)단위, now-N단위]가 같은 날일 때만, "N ngày/tuần"은 날짜가 둘 이상 가능해 붙지 않는다
+    (원문 게시일 source_posted_on — 중복 판정의 최신 판단에만, 대표 2026-12-18. 날짜를 지어내지 않는다).
     """
     if not label:
         return None
     now = now or datetime.now()
     s = label.strip().lower()
 
-    def out(dt: datetime, precision: str) -> dict:
-        return {"estimate": dt.isoformat(timespec="minutes"), "precision": precision}
+    def out(dt: datetime, precision: str, span: timedelta = timedelta(0)) -> dict:
+        res = {"estimate": dt.isoformat(timespec="minutes"), "precision": precision}
+        if (dt - span).date() == dt.date():   # 가능한 시각 범위 [dt-span, dt]가 한 날짜 안일 때만 그 날짜
+            res["day"] = dt.date().isoformat()
+        return res
 
     # 절대 날짜 먼저("9월 20일"의 "20일"이 상대 N일로 잡히지 않도록)
     m = re.search(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일", s)
@@ -562,17 +568,23 @@ def parse_time_label(label: str, now: datetime | None = None) -> dict | None:
         return out(now - timedelta(days=1), "day")
     m = re.search(r"(\d+)\s*(분|phút|mins?\b|minutes?\b|m\b)", s)
     if m:
-        return out(now - timedelta(minutes=int(m.group(1))), "minute")
+        return out(now - timedelta(minutes=int(m.group(1))), "minute", timedelta(minutes=1))
     m = re.search(r"(\d+)\s*(시간|giờ|hrs?\b|hours?\b|h\b)", s)
     if m:
-        return out(now - timedelta(hours=int(m.group(1))), "hour")
+        return out(now - timedelta(hours=int(m.group(1))), "hour", timedelta(hours=1))
     m = re.search(r"(\d+)\s*(일|ngày|days?\b|d\b)", s)
     if m:
-        return out(now - timedelta(days=int(m.group(1))), "day")
+        return out(now - timedelta(days=int(m.group(1))), "day", timedelta(days=1))
     m = re.search(r"(\d+)\s*(주|tuần|weeks?\b|w\b)", s)
     if m:
-        return out(now - timedelta(weeks=int(m.group(1))), "week")
+        return out(now - timedelta(weeks=int(m.group(1))), "week", timedelta(weeks=1))
     return None
+
+
+def posted_day(label: str, now_vn: datetime | None = None) -> str | None:
+    """Facebook 글 시각 표시 → 원문 게시일(베트남 날짜, 'YYYY-MM-DD') 또는 None. 한 날짜로 정해질 때만(parse_time_label "day")."""
+    now_vn = now_vn or datetime.now(timezone(timedelta(hours=7))).replace(tzinfo=None)
+    return (parse_time_label(label, now_vn) or {}).get("day")
 
 
 # ── 이전 실행 상태 (그룹별 이미 처리한 게시물 키) ──────────────────────
@@ -1123,6 +1135,9 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                     job.update({"fb_post_key": key, "fb_time": time_info,
                                 "fb_age_hours": None if age_h is None else round(age_h, 1),
                                 "_read_at": datetime.now(timezone.utc).isoformat()})  # 원문을 읽어 낸 시각(받는 곳에 넘길 때 그대로)
+                    day = posted_day(label)  # 원문 게시일 — 글 시각 표시가 한 날짜로 정해질 때만(대표 2026-12-18, 중복 판정의 최신 판단)
+                    if day:
+                        job["source_posted_on"] = day
                     if decision in HOLD_DECISIONS:
                         job["_hold_reason"] = "; ".join(reasons)[:80]
                         job["_hold_reasons"] = list(reasons)
@@ -1394,6 +1409,7 @@ FB_DB_COLUMNS = {
     "posted_at",
     "preference",
     "source",
+    "source_posted_on",
     "source_text",
     "title",
     "urgent",

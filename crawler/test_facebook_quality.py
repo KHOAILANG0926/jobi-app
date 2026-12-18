@@ -21,6 +21,7 @@ from crawl_facebook import (
     merge_seen_keys,
     missing_required,
     parse_time_label,
+    posted_day,
     post_key,
     non_job_evidence,
     is_ambiguous_job,
@@ -104,6 +105,22 @@ def test_time_label_relative() -> None:
     assert_equal(parse_time_label("Hôm qua lúc 14:20", NOW)["precision"], "day", "vi yesterday")
     assert_equal(parse_time_label("2d", NOW)["estimate"], "2026-09-26T12:00", "en days")
     assert_equal(parse_time_label("1주", NOW)["precision"], "week", "ko week")
+
+
+def test_posted_day_only_when_one_calendar_day() -> None:
+    """원문 게시일(대표 2026-12-18): 글 시각 표시가 가리킬 수 있는 시각 범위 전체가 한 날짜 안일 때만 날짜, 아니면 None(지어내지 않음)."""
+    at = datetime(2026, 12, 18, 9, 30)  # 베트남 시각
+    assert_equal(posted_day("20 tháng 9", at), "2026-09-20", "날짜 표시 = 그 날짜")
+    assert_equal(posted_day("Hôm qua lúc 14:20", at), "2026-12-17", "어제 = 어제 날짜")
+    assert_equal(posted_day("Vừa xong", at), "2026-12-18", "방금 = 오늘")
+    assert_equal(posted_day("15 phút", at), "2026-12-18", "분 단위 — 범위가 오늘 안")
+    assert_equal(posted_day("3 giờ", at), "2026-12-18", "3~4시간 전 = 05:30~06:30 오늘")
+    assert_equal(posted_day("9 giờ", at), None, "9~10시간 전 = 어제 23:30~오늘 00:30 — 날짜 둘")
+    assert_equal(posted_day("12 giờ", at), "2026-12-17", "12~13시간 전 = 어제 20:30~21:30")
+    assert_equal(posted_day("2 ngày", at), None, "N일 전은 날짜가 둘 이상 가능")
+    assert_equal(posted_day("1 tuần", at), None, "주 단위는 날짜 없음")
+    assert_equal(posted_day("", at), None, "표시 없음")
+    assert_equal(posted_day("Được tài trợ", at), None, "해석 못 하는 표시")
 
 
 def test_time_label_absolute_dates() -> None:
@@ -412,6 +429,7 @@ def main() -> int:
         test_post_key_without_link_is_stable_text_hash,
         test_time_label_relative,
         test_time_label_absolute_dates,
+        test_posted_day_only_when_one_calendar_day,
         test_time_label_unknown_is_none,
         test_page_state_classification,
         test_merge_seen_keys_newest_first_and_capped,

@@ -121,4 +121,35 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
   assert.ok(GROUP_PROMPT('', '').includes('"hiring"'))
 }
 
+// 모집 직무 목록(대표 2026-12-18 최신 공고 우선 중복 판정): 직무마다 원문 글자 그대로의 이름 + 그 묶음의 세부 코드.
+//  첫 읽기 묶음의 직무는 코드 읽기가 같이 고르고(추가 호출 없음), 다른 묶음 직무만 묶음당 한 번 더 묻는다. 원문에 없는 직무·목록 밖 코드·다른 묶음 코드는 버린다.
+{
+  const { ROLE_CODE_PROMPT, ROLES_MAX } = await import('./read-occupation-ai.mjs')
+  const waiter = codes.find((c) => c.code === '5131'), chef = codes.find((c) => c.code === '5120'), cashier = codes.find((c) => c.code === '5230')
+  assert.ok(waiter && chef && cashier, '시험 코드가 공식 목록에 있음')
+  const post = 'JOYTHAI TUYỂN GẤP NHÂN VIÊN KHỐI BẾP\nBếp Phụ: 8.000.000 - 11.400.000 VNĐ/tháng\nBếp chính: 9.600.000 VNĐ/tháng\nThu ngân: 8 triệu\nPhục vụ bàn'
+  const s2 = seq(
+    { hiring: true, group: '51', evidence: 'Bếp Phụ', title: 'NHÂN VIÊN KHỐI BẾP',
+      roles: [{ group: '51', role: 'bếp phụ' }, { group: '51', role: 'Bếp chính' }, { group: '52', role: 'Thu ngân' }, { group: '51', role: 'Phụ bếp trưởng ca' }, { group: '99', role: 'Phục vụ bàn' }] },
+    { code: chef.code, evidence: 'Bếp Phụ', title: 'NHÂN VIÊN KHỐI BẾP', roles: [{ role: 'Bếp Phụ', code: chef.code }, { role: 'Bếp chính', code: chef.code }, { role: 'Bếp chính', code: '9999' }] },
+    { roles: [{ role: 'Thu ngân', code: cashier.code }, { role: 'Thu ngân', code: waiter.code }] })
+  const r = await readOccupationByAi({ title: 'x', text: post }, s2.ask)
+  assert.deepEqual(r.roles, [{ code: chef.code, role: 'Bếp Phụ' }, { code: chef.code, role: 'Bếp chính' }, { code: cashier.code, role: 'Thu ngân' }],
+    '직무 이름은 원문 글자 그대로(대소문자 포함), 원문에 없는 직무·목록 밖 묶음·목록 밖 코드·다른 묶음 코드는 버림')
+  assert.equal(r.calls, 3, '첫 읽기 묶음 밖 묶음(52)만 한 번 더')
+  const roleLine = (p) => p.split('\n').find((l) => l.startsWith('- "roles"'))
+  assert.ok(roleLine(s2.log[1]).includes('"Bếp Phụ", "Bếp chính"') && !roleLine(s2.log[1]).includes('Thu ngân'), '코드 읽기에는 그 묶음 직무만(원문 표기)')
+  assert.ok(roleLine(s2.log[2]).includes('"Thu ngân"') && s2.log[2].includes(cashier.code), '다른 묶음 직무는 그 묶음 코드 목록으로')
+  // 다른 묶음 읽기가 실패해도 직업코드·첫 묶음 직무는 그대로
+  const s3 = { n: 0, ask: async (p) => { s3.n++; if (s3.n === 1) return { hiring: true, group: '51', evidence: 'Bếp Phụ', roles: [{ group: '51', role: 'Bếp Phụ' }, { group: '52', role: 'Thu ngân' }] }
+    if (s3.n === 2) return { code: chef.code, evidence: 'Bếp Phụ', roles: [{ role: 'Bếp Phụ', code: chef.code }] }
+    throw new Error('http_529') } }
+  const r3 = await readOccupationByAi({ title: 'x', text: post }, s3.ask)
+  assert.deepEqual([r3.code, r3.roles], [chef.code, [{ code: chef.code, role: 'Bếp Phụ' }]])
+  // 직무 목록이 없으면 빈 목록(중복 판정은 예전 공고처럼 다룸), 직무 수 상한
+  assert.deepEqual((await readOccupationByAi({ title, text }, seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn' }).ask)).roles, [])
+  assert.equal(ROLES_MAX, 8)
+  assert.ok(GROUP_PROMPT('', '').includes('"roles"') && CODE_PROMPT('', '', '51', ['Bếp Phụ']).includes('"Bếp Phụ"') && ROLE_CODE_PROMPT('', '', '52', ['Thu ngân']).includes('5230'))
+}
+
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')

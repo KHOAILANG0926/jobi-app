@@ -278,7 +278,7 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   const vincom = await attach({ company: 'ANTA', location: 'L1 TTTM Vincom Bắc Ninh', employer_phone: '0912345678' })
   const street = await attach({ company: 'ANTA', location: '255 Nguyễn Gia Thiều, Tiền An, Kinh Bắc, Bắc Ninh', employer_phone: '0912345678' })
   assert.equal(vincom.p_core, 'anta'); assert.equal(street.p_core, 'anta')
-  assert.equal(vincom.p_branch, 'l1 tttm vincom bac ninh'); assert.equal(street.p_branch, '255 nguyen gia thieu tien an kinh bac bac ninh')
+  assert.equal(vincom.p_branch, 'l1 tttm vincom bac ninh'); assert.equal(street.p_branch, '255 nguyen gia thieu', '지점 주소의 자리(번지+거리, 대표 2026-12-18)')
   assert.notEqual(vincom.p_branch, street.p_branch, '같은 회사의 두 매장은 다른 지점 값')
   assert.equal((await attach({ company: 'Highlands Coffee Mường Thanh Bắc Ninh', location: '12 Lý Thái Tổ, Bắc Ninh' })).p_branch, 'muong thanh bac ninh', '회사 이름의 지점명 우선')
   assert.equal((await attach({ company: 'ANTA', location: 'Bắc Ninh' })).p_branch, '', '지역만 적힌 주소는 지점 값이 아니다')

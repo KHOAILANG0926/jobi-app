@@ -245,6 +245,80 @@ try {
     const count = sql(`select count(*) from public.local_jobs where source_url = '${manualPost.source_url}'`)
     rec('F6', '같은 글 다시 보내기: 새 공고가 늘지 않는다(이 글의 공고 2건 그대로)', again.status === 200 && count === '2' && again.body?.status !== 'registered', `HTTP ${again.status} · ${again.body?.status} · 공고 ${count}건`)
   }
+
+  // ── 8. 같은 지점 최신 공고 우선(대표 2026-12-18, JoyThai 사례): 같은 식당·같은 지점(주소 표기만 다름)의 새 글이 겹치는 직무(세부 코드 + 원문 직무 이름)를 다시 뽑으면
+  //  새 공고가 실제로 공개된 뒤에만 예전 공고가 비공개(duplicate·대신한 공고 번호 기록)로 바뀐다. 이웃 번지(80m 안)는 자동 교체하지 않고 관리자 게시판(suspect),
+  //  관리자 '신규 유지'(같은 DB 함수 job_duplicate_decide)는 실제 공개 규정을 통과해 공개된 뒤에만 기존 공고를 내린다. 실제: 받는 곳·엔진·위치 쓰기·중복 판정·공개 함수·공개 조회.
+  {
+    const J = `JOY${RUN}`, JPHONE = '0912345670'
+    const POSTS = {
+      old: { name: `${J} THÁI`, addr: '100 Huyền Quang, P.Kinh Bắc, TP. Bắc Ninh', roles: [['5131', 'Nhân viên phục vụ'], ['5120', 'Bếp phụ']] },
+      new: { name: `${J}THAI`, addr: '100 Huyền Quang, Kinh Bắc, Bắc Ninh', roles: [['5120', 'Bếp Phụ'], ['5120', 'Bếp chính']] },
+      near: { name: `${J} THÁI`, addr: '102 Huyền Quang, Kinh Bắc, Bắc Ninh', roles: [['5120', 'Bếp phụ']] },
+    }
+    const textOf = (p) => [`${p.name} tuyển ${p.roles.map((r) => r[1]).join(', ')}`, ...p.roles.map((r) => `- ${r[1]}: 7 triệu/tháng`), 'Thời gian làm việc: 10h - 22h', `Địa chỉ: ${p.addr}`, `Liên hệ: ${JPHONE}`].join('\n')
+    const postOf = (tag) => { const p = POSTS[tag], text = textOf(p)
+      return { source: 'facebook', source_url: `https://src.example/joy/${RUN}/${tag}`, title: `Tuyển ${p.roles[0][1]}`, company: '', location: 'Bắc Ninh', description: text, source_text: text, employer_phone: JPHONE, images: [], _company_from_text: true } }
+    const which = (text) => Object.keys(POSTS).find((k) => String(text ?? '').includes(POSTS[k].addr)) ?? 'old'
+    const jmap = async (query) => {
+      mapCalls.google += 1
+      if (!String(query).includes(J)) return google(query)
+      const near = String(query).includes('102 Huyền Quang'), b = String(query).includes('200 Huyền Quang') || String(query).includes(`${J}B`)
+      if (b) return { places: [{ id: `joy-${RUN}-200`, displayName: { text: `${J}B Thái` }, formattedAddress: POSTS.kitchen.addr,
+        location: { latitude: 21.1802, longitude: 106.0701 }, types: ['restaurant'], primaryType: 'thai_restaurant' }] }
+      return { places: [{ id: `joy-${RUN}-${near ? 102 : 100}`, displayName: { text: `${J} Thái` }, formattedAddress: near ? POSTS.near.addr : POSTS.new.addr,
+        location: near ? { latitude: 21.1758, longitude: 106.0643 } : { latitude: 21.1752386, longitude: 106.0643009 }, types: ['restaurant'], primaryType: 'thai_restaurant' }] }
+    }
+    const jreaders = { ...readers,
+      readCompanyByAi: async (a = {}) => (String(a.text ?? '').includes(J) ? { name: POSTS[which(a.text)].name } : readers.readCompanyByAi(a)),
+      readAddressesByAi: async (a = {}) => (String(a.text ?? '').includes(J) ? { addresses: [POSTS[which(a.text)].addr] } : readers.readAddressesByAi(a)),
+      readOccupationByAi: async (a = {}) => { if (!String(a.text ?? '').includes(J)) return readers.readOccupationByAi(a)
+        const p = POSTS[which(a.text)]; return { code: p.roles[0][0], evidence: p.roles[0][1], roles: p.noRoles ? [] : p.roles.map(([code, role]) => ({ role, code })) } } }
+    const jhandler = createIntakeHandler({ keyName: (token) => (token === KEY ? 'e2e' : null), accepts: (source) => usesIntake(source),
+      receive: (job, times) => receiveOne(db, job, { times, baseUrl: API, readers: jreaders, readPoster: async () => null,
+        precheck: (input) => precheckLocation(db, request, input, null, jmap), readAddress: async (input) => readLocationOnly(input),
+        finish: { ...finishParts(db, { request, google: jmap }),
+          readPayTime: async () => ({ salary: { salary: '7 triệu/tháng', period: 'month', evidence: ['7 triệu/tháng'] }, work: { hours: '10h - 22h', shiftType: 'day' }, reason: 'ok' }),
+          classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [] }),
+          fillStamps: () => STAMPS } }),
+      dryRun: async () => { throw new Error('이 검증에서는 쓰지 않는다') } })
+    const send = async (tag) => { const got = await call(jhandler, { token: KEY, body: { job: postOf(tag), read_at: new Date().toISOString() } }); return { ...got, id: Number((got.body?.job_ids ?? [])[0]) || 0 } }
+    const stateOf = (id) => JSON.parse(sql(`select coalesce((select jsonb_build_object('active', active, 's', duplicate_status, 'of', duplicate_of, 'reason', duplicate_reason, 'roles', occupation_roles,
+      'branch', (select b.branch from public.job_company_branches b where b.id = j.company_branch_id)) from public.local_jobs j where id = ${Number(id) || 0}), 'null')`))
+    const o = await send('old'), os = stateOf(o.id)
+    rec('J1', '예전 글(서빙·주방): 등록·공개, 직무 목록(세부 코드 + 원문 직무 이름)과 지점 값(번지+거리) 저장', o.status === 200 && o.body?.status === 'registered' && os?.active === true
+      && Array.isArray(os.roles) && os.roles.length === 2 && os.branch === '100 huyen quang', `${o.body?.status} #${o.id} · ${JSON.stringify({ active: os?.active, roles: os?.roles?.length, branch: os?.branch, s: os?.s })}`)
+    const n = await send('new'), ns = stateOf(n.id), os2 = stateOf(o.id)
+    const seen = await anon(`local_jobs?select=id&id=in.(${o.id},${n.id})`)
+    rec('J2', '새 글(같은 지점·주소 표기만 다름·주방만): 새 공고 공개 → 예전 공고 비공개(대신한 공고 번호 기록), 공개 조회에는 새 공고만',
+      n.body?.status === 'registered' && ns?.active === true && ns.s === 'cleared' && Number(ns.of) === o.id && ns.reason === 'same_job_branch_latest_post'
+        && os2?.active === false && os2.s === 'duplicate' && Number(os2.of) === n.id && String(os2.reason).startsWith('replaced_by_latest')
+        && Array.isArray(seen) && seen.length === 1 && seen[0].id === n.id,
+      `새 #${n.id} ${JSON.stringify({ a: ns?.active, s: ns?.s, of: ns?.of })} · 예전 #${o.id} ${JSON.stringify({ a: os2?.active, s: os2?.s, of: os2?.of })} · 공개 조회 ${JSON.stringify(seen)}`)
+    const leaked = await anon(`local_jobs?select=occupation_roles,source_posted_on&id=eq.${n.id}`)
+    rec('J3', '직무 목록·원문 게시일은 공개 조회로 읽지 못한다', leaked === null || leaked.every((x) => x.occupation_roles == null && x.source_posted_on == null), leaked === null ? '칸 거절' : '빈 값')
+    const nb = await send('near'), nbs = stateOf(nb.id), ns2 = stateOf(n.id)
+    rec('J4', '이웃 번지(80m 안·같은 직무): 자동 교체하지 않고 관리자 게시판(비공개 suspect), 새 공고는 그대로 공개',
+      nb.body?.status === 'registered' && nbs?.active === false && nbs.s === 'suspect' && Number(nbs.of) === n.id && nbs.branch === '102 huyen quang' && ns2?.active === true,
+      `#${nb.id} ${JSON.stringify({ a: nbs?.active, s: nbs?.s, of: nbs?.of, reason: nbs?.reason, branch: nbs?.branch })} · 새 공고 공개 ${ns2?.active}`)
+    const { data: decided, error: decideError } = await db.rpc('job_duplicate_decide', { p_job: nb.id, p_decision: 'keep_new' })
+    const nbs2 = stateOf(nb.id), ns3 = stateOf(n.id)
+    rec('J5', "관리자 '신규 유지'(같은 DB 함수): 신규가 공개 규정을 통과해 공개된 뒤 기존 공고 비공개",
+      !decideError && decided === 'replaces' && nbs2?.active === true && ns3?.active === false && ns3.s === 'duplicate' && Number(ns3.of) === nb.id,
+      `${decideError?.message ?? decided} · 신규 #${nb.id} ${nbs2?.active} · 기존 #${n.id} ${JSON.stringify({ a: ns3?.active, s: ns3?.s, of: ns3?.of })}`)
+    // J6 — 실제 예전 공고 구조(JoyThai #5342: 2026-11-06 회사 코드 붙이기 기록 = 지점 값 빈 칸, 대표 코드 5131 하나·직무 목록·게시일 없음).
+    //  다른 식당의 예전 글을 같은 받는 곳 경로로 그 구조 그대로 만든다(근무지가 지역만 적힘 → 지점 값 빈 칸, 직업분류 읽기가 직무 목록 없이 대표 코드 5131만).
+    //  새 글(주방만, 5자리 51200) → 대표 코드가 다르다는 이유로 new 통과하지 않고 관리자 게시판(suspect), 예전 공고는 관리자 결정 전까지 공개 그대로.
+    POSTS.legacy = { name: `${J}B THÁI`, addr: 'TP. Bắc Ninh', roles: [['5131', 'Nhân viên phục vụ'], ['5132', 'Pha chế'], ['5120', 'Bếp phụ']], noRoles: true }
+    POSTS.kitchen = { name: `${J}BTHAI`, addr: '200 Huyền Quang, Kinh Bắc, Bắc Ninh', roles: [['51200', 'Phụ bếp']] }
+    const lg = await send('legacy')
+    const lgs = stateOf(lg.id)
+    const kn = await send('kitchen'), kns = stateOf(kn.id), lgs2 = stateOf(lg.id)
+    rec('J6', '실제 예전 공고 구조(#5342 — 지점 값 빈 칸·대표 코드 5131·직무 목록 없음) + 새 글(주방만 51200): new로 통과하지 않고 관리자 게시판, 예전 공고 그대로 공개',
+      lgs?.active === true && lgs.roles === null && lgs.branch === '' && kn.body?.status === 'registered' && kns?.active === false && kns.s === 'suspect' && Number(kns.of) === lg.id
+        && kns.reason === 'job_and_location_unclear' && lgs2?.active === true,
+      `예전 #${lg.id} ${JSON.stringify({ a: lgs?.active, roles: lgs?.roles, branch: lgs?.branch })} · 새 #${kn.id} ${JSON.stringify({ a: kns?.active, s: kns?.s, of: kns?.of, reason: kns?.reason, branch: kns?.branch })} · 예전 공개 ${lgs2?.active}`)
+  }
 } catch (e) { rec('X0', '검증 실행', false, String(e?.stack ?? e?.message ?? e).slice(0, 500)) } finally { await browser?.close().catch(() => {}) }
 
 finish('받는 곳 종단: 가짜 원문 → 공개 조회 → 앱 화면(격리 스택)')

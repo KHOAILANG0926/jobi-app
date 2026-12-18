@@ -7,6 +7,7 @@ import { ADMINISTRATIVE_AREAS } from './administrativeArea'
 import { normalizePlaceText } from './locationCandidateMatch'
 import { KIND, postBody } from './companyReader'
 import { companyCore, fold } from './jobIdentity'
+import { workplaceSite } from './workplaceIdentity'
 
 const WORD = '\\p{L}\\p{N}_'
 // ① "Địa điểm: Số 395 Ngô Gia Tự, Phường Kinh Bắc, Tỉnh Bắc Ninh" — 그 줄 값을 그대로(번지 포함). Lee 2026-10-30 #5157.
@@ -37,6 +38,12 @@ export function companyBranch(company: string | null | undefined, location: stri
   const named = companyCore(company).branch
   const address = String(location ?? '').trim()
   if (named || !address || areaOnly(address)) return named
+  // 지점 주소의 자리(대표 2026-12-18 「최신 공고 우선 중복 판정」 3 — 같은 지점은 좌표만이 아니라 주소의 자리로도 맞춘다):
+  //  로트가 있으면 로트·구역(필지), 없으면 번지+거리 — 다른 회사의 같은 근무지 판정(workplaceIdentity.sameWorkplace)과 같은 읽기.
+  //  같은 자리를 다르게 적은 주소("100 Huyền Quang, Kinh Bắc, Bắc Ninh" / "100 Huyền Quang, P.Kinh Bắc, TP. Bắc Ninh")가 같은 지점 값이 된다. 자리를 못 읽으면 예전처럼 주소 글자 그대로.
+  const site = workplaceSite(address)
+  if (site.lots.length && site.area) return [`lo ${site.lots.join(' ')}`, site.area, site.plots.length ? `thua ${site.plots.join(' ')}` : ''].filter(Boolean).join(' ')
+  if (site.house && site.street) return `${site.house} ${site.street}`
   return fold(address).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 // 줄 앞의 안내 동사구("Làm việc tại Ninh Xá, TP. Bắc Ninh")는 주소가 아니다 — 이름표(콜론) 앞 문구를 떼는 것과 같은 방식으로 뗀다.

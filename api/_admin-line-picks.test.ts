@@ -266,4 +266,11 @@ const get=async(query='')=>{const r=response();await admin({method:'GET',url:'/a
   assert.equal(snapshot(),before,'전 과정에서 공고·공고 기록·예전 칸 표·신호 변경 0건')
   tables.detail_line_kinds=[]; tables.local_jobs=[]; tables.research_artifacts=[]
 }
+// 같은 게시판의 중복 결정(대표 2026-12-18): 신규 유지·기존 유지·중복 아님 3가지만 받고(그 밖은 DB를 부르기 전에 거부), 줄 고르기 기록은 건드리지 않는다
+{
+  const before=writes.length
+  for(const decision of ['merge','publish_all','',null]) assert.equal((await post({action:'duplicate-decision',jobId:123,decision})).statusCode,400,`목록 밖 중복 결정 거부: ${decision}`)
+  assert.equal((await post({action:'duplicate-decision',jobId:'123',decision:'keep_new'})).statusCode,400,'공고 번호 모양 확인')
+  assert.equal(writes.length,before,'거부한 중복 결정은 아무것도 쓰지 않음')
+}
 console.log('admin line picks: scope job(default)/common, modify, release(no delete), R7 respected, non-admin denied, 500+ paged/search, jobless legacy decision modify/re-modify/release without any job')

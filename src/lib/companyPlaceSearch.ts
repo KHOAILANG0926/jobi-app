@@ -73,7 +73,11 @@ export function streetOf(address: string): string {
   const raw = (String(address ?? '').split(/,|\s[-–]\s|\s*[-–]\s*(?=(?:p\.?|phường|xã|tp\.?|tỉnh|q\.?|quận|huyện)\s)/iu)[0] ?? '').replace(/^\s*(?:số\s*)?\d+\p{L}?(?:\s*[\/-]\s*\d+\p{L}?)+\s+/iu, '')
   const first = normalizePlaceText(raw)
   const street = first.replace(/^(?:so\s+)?\d+[a-z]?(?:\/\d+)*\s+/, '').replace(/^(?:duong|pho|d)\s+/, '').trim() // "Đ. Triệu Việt Vương"의 Đ.(đường 줄임)도 뗀다
-  return street.length > 2 && !/^(?:kcn|ccn|khu|cum|phuong|p|xa|thi tran|tt|quan|q|huyen|h|thi xa|tx|thanh pho|tp|tinh|t)\b/.test(first) ? street : ''
+  // 행정구역 낱말로 시작하면 거리가 아니다. 성조가 적힌 글은 성조까지 본다 — 거리 "Huyền Quang"은 "Huyện"(군)과 성조만 달라
+  //  성조를 지우면 같은 글자가 되어 거리 이름을 잃었다(대표 2026-12-18 JoyThai "100 Huyền Quang"). 성조 없이 쓴 글은 예전처럼 본다.
+  const head = raw.trim().normalize('NFC').toLowerCase().replace(/^(?:số\s*)?\d+\p{L}?(?:\/\d+)*\s+/u, '').replace(/^(?:đường|phố|đ\.)\s*/u, '').split(/[\s.]+/)[0] ?? ''
+  const toned = /[^\x00-\x7f]/.test(head) && !/^(?:khu|cụm|phường|xã|thị|quận|huyện|thành|tỉnh)$/u.test(head)
+  return street.length > 2 && (toned || !/^(?:kcn|ccn|khu|cum|phuong|p|xa|thi tran|tt|quan|q|huyen|h|thi xa|tx|thanh pho|tp|tinh|t)\b/.test(first)) ? street : ''
 }
 
 export interface PlaceHit { id: string; name: string; address: string }

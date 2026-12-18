@@ -34,6 +34,14 @@ def run():
     assert job["source"] == m.DEFAULT_SOURCE == "대표 제공(원문 Facebook 등)" and job["_company_from_text"] is True and job["origin"] == "crawler"
     assert job["description"] == fb.FACEBOOK_DESCRIPTION_PREFIX + inp["text"] and job["source_text"] == inp["text"], "원문 글자 그대로"
     assert m.build_job(inp["text"], "", "", "")["source"] == m.DEFAULT_SOURCE and "source_url" not in m.build_job(inp["text"]), "출처 비면 기본값 · 글 주소 없으면 칸 없음"
+    # 원문 게시일(대표 2026-12-18): 원문에서 확인한 날짜만 보내고, 없으면 칸 없음(중복 판정은 들어온 차례), 상대시간은 입력 오류
+    assert m.build_job(inp["text"], posted="2026-12-15")["source_posted_on"] == "2026-12-15" and "source_posted_on" not in job
+    for bad in ("3 ngày trước", "15/12/2026"):
+        try:
+            m.build_job(inp["text"], posted=bad)
+            raise AssertionError(bad)
+        except m.BadInput as exc:
+            assert str(exc) == "posted_on_not_date"
 
     # 2) 받는 곳 판정: 기본 출처는 Facebook 경로이고 받는 곳이 받는다(한국 수집원만 거절)
     assert g.channel_for(m.DEFAULT_SOURCE) == "crawler_facebook" and g.uses_intake(m.DEFAULT_SOURCE) and not g.uses_intake("korea_facebook")

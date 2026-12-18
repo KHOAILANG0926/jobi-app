@@ -12,6 +12,15 @@ const DUP_REASON: Record<string, string> = {
   job_unclear: 'chưa rõ công việc cụ thể (업무 불명확)',
   location_unclear: 'chưa xác định được vị trí chính xác (위치 불명확)',
   job_and_location_unclear: 'chưa rõ công việc và vị trí (업무·위치 불명확)',
+  multiple_same: 'trùng với nhiều tin đang công khai (같은 공고 후보 여럿)',
+  same_with_unclear: 'trùng một tin, còn tin khác chưa rõ (같은 공고 + 애매한 후보)',
+}
+// 관리자 중복 게시판 3가지(대표 2026-12-18): 신규 유지 → 기존 비공개(신규가 실제로 공개된 뒤) / 기존 유지 → 신규 제외 / 중복 아님 → 모두 유지
+type DupDecision = 'keep_new' | 'duplicate' | 'not_duplicate'
+const DUP_DONE: Record<DupDecision, (id: number, r: unknown) => string> = {
+  keep_new: (id, r) => r === 'replaces' ? `#${id}: giữ tin mới — đã công khai, tin cũ đã ẩn.` : `#${id}: giữ tin mới — chưa công khai được (quy tắc khác); tin cũ sẽ ẩn khi tin mới công khai.`,
+  duplicate: (id) => `#${id}: giữ tin cũ — bỏ tin mới (giữ ẩn).`,
+  not_duplicate: (id) => `#${id}: không trùng — giữ cả hai (các quy tắc công khai khác vẫn áp dụng).`,
 }
 const choices = [
   ['01','Công việc'],['02','Yêu cầu'],['03','Thời gian'],['04','Lương'],
@@ -83,12 +92,12 @@ export function AdminLinePicks() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Không thể lưu') }
     finally { setBusy(false) }
   }
-  const decide = async (d: DupSuspect, decision: 'not_duplicate' | 'duplicate') => {
+  const decide = async (d: DupSuspect, decision: DupDecision) => {
     if (busy) return
     setBusy(true); setError(''); setNotice('')
     try {
-      await api('POST', { action: 'duplicate-decision', jobId: d.jobId, decision })
-      setNotice(decision === 'not_duplicate' ? `#${d.jobId}: không trùng — đã công khai (các quy tắc công khai khác vẫn áp dụng).` : `#${d.jobId}: trùng — giữ ẩn.`)
+      const got = await api('POST', { action: 'duplicate-decision', jobId: d.jobId, decision }) as { result?: unknown } | undefined
+      setNotice(DUP_DONE[decision](d.jobId, got?.result))
       await load()
     } catch (e) { setError(e instanceof Error ? e.message : 'Không thể lưu') }
     finally { setBusy(false) }
@@ -156,8 +165,9 @@ export function AdminLinePicks() {
         <p><a href={`/viec-lam/sb-${d.jobId}`} target="_blank" rel="noreferrer">#{d.jobId} — {d.title}</a> <span>(tin mới, đang ẩn)</span></p>
         {d.other && <p><a href={`/viec-lam/sb-${d.other.jobId}`} target="_blank" rel="noreferrer">#{d.other.jobId} — {d.other.title}</a> <span>(tin đã công khai)</span></p>}
         <p>Lý do: {DUP_REASON[d.reason ?? ''] ?? d.reason ?? '—'}</p>
-        <button className="admin-action" disabled={busy} onClick={()=>void decide(d,'not_duplicate')}>Không trùng → Công khai</button>{' '}
-        <button className="admin-action" disabled={busy} onClick={()=>void decide(d,'duplicate')}>Trùng → Bỏ</button>
+        <button className="admin-action" disabled={busy || !d.other} onClick={()=>void decide(d,'keep_new')}>Giữ tin mới → Ẩn tin cũ</button>{' '}
+        <button className="admin-action" disabled={busy} onClick={()=>void decide(d,'duplicate')}>Giữ tin cũ → Bỏ tin mới</button>{' '}
+        <button className="admin-action" disabled={busy} onClick={()=>void decide(d,'not_duplicate')}>Không trùng → Giữ cả hai</button>
       </div>)}
     </div>}
   </section>

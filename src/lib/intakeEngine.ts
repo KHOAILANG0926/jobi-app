@@ -12,7 +12,7 @@ export type IntakeJob = Record<string, unknown>
 export type Verdict = Record<string, unknown>
 export type NameRead = { name?: string; employers?: unknown; shared_from?: unknown } | null
 export type AddressesRead = { addresses?: unknown[]; pins?: unknown[] } | null
-export type OccupationRead = { code?: string; evidence?: string; title?: string; photo_class?: unknown; not_hiring?: boolean } | null
+export type OccupationRead = { code?: string; evidence?: string; title?: string; photo_class?: unknown; not_hiring?: boolean; roles?: unknown } | null
 export type PhotoClassRead = { photo_class?: unknown } | null
 export type WorkDaysRead = { work_days?: string } | null
 
@@ -229,6 +229,9 @@ export class IntakeEngine {
     const code = str(got.code).trim(), evidence = str(got.evidence).trim()
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
+    // 모집 직무 목록(세부 코드 + 원문 글자 그대로의 직무 이름) — DB 중복 판정(dedupe_private.verdict)이 같은 지점의 최신 공고를 가를 때만 쓴다(대표 2026-12-18). 화면에 나가지 않는다.
+    const roles = Array.isArray(got.roles) ? got.roles.filter((r): r is { code: string; role: string } => typeof r?.code === 'string' && typeof r?.role === 'string').map((r) => ({ code: r.code, role: r.role })) : []
+    job.occupation_roles = job.occupation_code && roles.length ? roles : null
     if (version) job._occupation_v = version
     if (!job.photo_class && got.photo_class) job.photo_class = got.photo_class
     // 사이트 칸이 없는 원문 글(Facebook 등 — 회사 이름도 AI가 읽는 글)은 제목도 같은 읽기의 직무 이름(원문 글자 그대로)을 쓴다 —
