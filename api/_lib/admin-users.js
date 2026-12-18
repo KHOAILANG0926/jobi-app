@@ -74,7 +74,7 @@ async function legacyCarrier(client,key) {
 
 async function handleLinePicks(req,res,adminClient) {
   if (req.method === 'GET') {
-    const params=new URL(req.url||'/','http://local').searchParams
+    const params=new URLSearchParams(String(req.url||'').split('?')[1]||'')
     const page=Math.min(100000,Math.max(0,Number.parseInt(params.get('page')||'0',10)||0))
     const q=String(params.get('q')||'').trim().slice(0,200)
     const onlyCommon=params.get('scope')==='common'
