@@ -7,6 +7,6 @@ begin
  if to_regprocedure('ingest_private.branch_key(text)') is null then raise exception 'branch identity: branch_key 없음'; end if;
  if position('ingest_private.branch_key(p->>''branch_location'')' in pg_get_functiondef('public.ingest_job(jsonb)'::regprocedure)) = 0 then raise exception 'branch identity: ingest_job 해시에 지점 위치 없음'; end if;
  if position('p->>''source_text'', p->>''branch_location'')' in pg_get_functiondef('public.ingest_job(jsonb)'::regprocedure)) = 0 then raise exception 'branch identity: ingest_job이 지점 위치를 find_existing에 넘기지 않음'; end if;
- if position('s.source_url' in pg_get_functiondef('dedupe_private.verdict(bigint)'::regprocedure)) = 0 then raise exception 'branch identity: 중복 판정에 같은 글 형제 면제 없음'; end if;
+ if position('j.source_url = me.source_url' in pg_get_functiondef('dedupe_private.verdict(bigint)'::regprocedure)) = 0 then raise exception 'branch identity: 중복 판정에 같은 글 형제 면제 없음'; end if;
 end $$;
 select 'PASS: branch_job_identity production check' as result;

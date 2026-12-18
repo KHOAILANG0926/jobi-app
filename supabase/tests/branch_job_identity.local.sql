@@ -22,7 +22,7 @@ begin
  if got is not null then raise exception 'branch identity: 새 지점 C는 기존 공고가 없어야 함(새 공고), 실제 %', got; end if;
  if to_regprocedure('ingest_private.find_existing(bigint,text,text,text,text,text)') is not null then raise exception 'branch identity: 6개 자리 find_existing이 남아 있음'; end if;
  if position('branch_location' in pg_get_functiondef('public.ingest_job(jsonb)'::regprocedure)) = 0 then raise exception 'branch identity: ingest_job에 지점 위치가 없음'; end if;
- if position('s.source_url' in pg_get_functiondef('dedupe_private.verdict(bigint)'::regprocedure)) = 0 then raise exception 'branch identity: verdict에 형제 지점 면제가 없음'; end if;
+ if position('j.source_url = me.source_url' in pg_get_functiondef('dedupe_private.verdict(bigint)'::regprocedure)) = 0 then raise exception 'branch identity: verdict에 형제 지점 면제가 없음'; end if;
 end $$;
 do $$
 declare v text;
