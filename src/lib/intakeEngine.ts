@@ -230,7 +230,7 @@ export class IntakeEngine {
     job.occupation_code = code && evidence ? code : null
     job.occupation_evidence = code && evidence ? evidence : null
     // 모집 직무 목록(세부 코드 + 원문 글자 그대로의 직무 이름) — DB 중복 판정(dedupe_private.verdict)이 같은 지점의 최신 공고를 가를 때만 쓴다(대표 2026-12-18). 화면에 나가지 않는다.
-    const roles = Array.isArray(got.roles) ? got.roles.filter((r): r is { code: string; role: string } => typeof r?.code === 'string' && typeof r?.role === 'string') : []
+    const roles = Array.isArray(got.roles) ? got.roles.filter((r): r is { code: string; role: string } => typeof r?.code === 'string' && typeof r?.role === 'string').map((r) => ({ code: r.code, role: r.role })) : []
     job.occupation_roles = job.occupation_code && roles.length ? roles : null
     if (version) job._occupation_v = version
     if (!job.photo_class && got.photo_class) job.photo_class = got.photo_class
