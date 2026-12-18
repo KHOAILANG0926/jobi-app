@@ -263,7 +263,9 @@ try {
     const jmap = async (query) => {
       mapCalls.google += 1
       if (!String(query).includes(J)) return google(query)
-      const near = String(query).includes('102 Huyền Quang')
+      const near = String(query).includes('102 Huyền Quang'), b = String(query).includes('200 Huyền Quang')
+      if (b) return { places: [{ id: `joy-${RUN}-200`, displayName: { text: `${J}B Thái` }, formattedAddress: POSTS.kitchen.addr,
+        location: { latitude: 21.1802, longitude: 106.0701 }, types: ['restaurant'], primaryType: 'thai_restaurant' }] }
       return { places: [{ id: `joy-${RUN}-${near ? 102 : 100}`, displayName: { text: `${J} Thái` }, formattedAddress: near ? POSTS.near.addr : POSTS.new.addr,
         location: near ? { latitude: 21.1758, longitude: 106.0643 } : { latitude: 21.1752386, longitude: 106.0643009 }, types: ['restaurant'], primaryType: 'thai_restaurant' }] }
     }
@@ -304,6 +306,21 @@ try {
     rec('J5', "관리자 '신규 유지'(같은 DB 함수): 신규가 공개 규정을 통과해 공개된 뒤 기존 공고 비공개",
       !decideError && decided === 'replaces' && nbs2?.active === true && ns3?.active === false && ns3.s === 'duplicate' && Number(ns3.of) === nb.id,
       `${decideError?.message ?? decided} · 신규 #${nb.id} ${nbs2?.active} · 기존 #${n.id} ${JSON.stringify({ a: ns3?.active, s: ns3?.s, of: ns3?.of })}`)
+    // J6 — 실제 예전 공고 구조(JoyThai #5342: 2026-11-03 등록, 회사 코드 붙이기 기록 = 지점 값 빈 칸, 대표 코드 5131 하나·직무 목록·게시일 없음).
+    //  다른 식당(200 Huyền Quang)의 예전 글을 받는 곳으로 등록한 뒤 그 구조로 되돌려 두고(격리 DB 시험 준비), 새 글(주방만, 5자리 51200)을 받는 곳에 보낸다.
+    //  → 대표 코드가 다르다는 이유로 new 통과하지 않고 관리자 게시판(suspect), 예전 공고는 관리자 결정 전까지 공개 그대로.
+    POSTS.legacy = { name: `${J}B THÁI`, addr: '200 Huyền Quang, P.Kinh Bắc, TP. Bắc Ninh', roles: [['5131', 'Nhân viên phục vụ'], ['5132', 'Pha chế'], ['5120', 'Bếp phụ']] }
+    POSTS.kitchen = { name: `${J}BTHAI`, addr: '200 Huyền Quang, Kinh Bắc, Bắc Ninh', roles: [['51200', 'Phụ bếp']] }
+    const lg = await send('legacy')
+    sql(`insert into public.job_company_branches(company_id, branch) select company_id, '' from public.local_jobs where id = ${lg.id} on conflict do nothing;
+      update public.local_jobs j set occupation_roles = null, occupation_code = '5131', created_at = timestamptz '2026-11-03 09:00+07',
+        company_branch_id = (select b.id from public.job_company_branches b where b.company_id = j.company_id and b.branch = '') where id = ${lg.id}`)
+    const lgs = stateOf(lg.id)
+    const kn = await send('kitchen'), kns = stateOf(kn.id), lgs2 = stateOf(lg.id)
+    rec('J6', '실제 예전 공고 구조(#5342 — 지점 값 빈 칸·대표 코드 5131·직무 목록 없음) + 새 글(주방만 51200): new로 통과하지 않고 관리자 게시판, 예전 공고 그대로 공개',
+      lgs?.active === true && lgs.roles === null && lgs.branch === '' && kn.body?.status === 'registered' && kns?.active === false && kns.s === 'suspect' && Number(kns.of) === lg.id
+        && kns.reason === 'job_and_location_unclear' && lgs2?.active === true,
+      `예전 #${lg.id} ${JSON.stringify({ a: lgs?.active, roles: lgs?.roles, branch: lgs?.branch })} · 새 #${kn.id} ${JSON.stringify({ a: kns?.active, s: kns?.s, of: kns?.of, reason: kns?.reason, branch: kns?.branch })} · 예전 공개 ${lgs2?.active}`)
   }
 } catch (e) { rec('X0', '검증 실행', false, String(e?.stack ?? e?.message ?? e).slice(0, 500)) } finally { await browser?.close().catch(() => {}) }
 
