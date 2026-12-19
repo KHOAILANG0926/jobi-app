@@ -20,7 +20,7 @@ create table public.job_work_locations (
   lat double precision, lng double precision, point_kind text not null default 'unresolved',
   point_authority text not null default 'unresolved', industrial_park text);
 `)
-for (const f of ['20261106230000_job_company_codes.sql', '20261107070000_job_duplicate_check.sql', '20261108000000_agency_workplace_dedup.sql', '20261218120000_latest_posting_dedupe.sql'])
+for (const f of ['20261106230000_job_company_codes.sql', '20261107070000_job_duplicate_check.sql', '20261108000000_agency_workplace_dedup.sql', '20261218120000_latest_posting_dedupe.sql', '20261218160000_workplace_dedupe.sql'])
   await db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
 // 다른 공개 규칙의 대역: 제목이 'blocked'인 공고는 공개되지 못한다(연락처·직업분류 게이트처럼 BEFORE에서 active를 끔)
 await db.exec(`create function public.fake_gate() returns trigger language plpgsql as $$ begin if new.title = 'blocked' then new.active := false; end if; return new; end $$;
@@ -100,6 +100,12 @@ assert.match(await check(152), /^suspect:150:location_unclear$/, '공단 이름�
 await job(160, { roles: R(['5131', 'Phục vụ']), url: 'https://fb.example/post/1', pts: [[24.0, 105.0, 'exact']] }); await attach(160, 'haidilao', '1 a')
 await job(161, { roles: R(['5131', 'Phục vụ']), url: 'https://fb.example/post/1', active: false, pts: [[24.0, 105.0, 'exact']] }); await attach(161, 'haidilao', '1 a')
 assert.equal(await check(161), 'new')
+for (const [id, oldUrl, url] of [[162, 'https://fb.example/post/1', null], [163, null, 'https://zalo.example/2'], [164, '', '']]) {
+  await db.query('update public.local_jobs set source_url = $1 where id = 160', [oldUrl])
+  await job(id, { roles: R(['5131', 'Phục vụ']), url, active: false, pts: [[24.0, 105.0, 'exact']] })
+  await attach(id, 'haidilao', '1 a')
+  assert.match(await check(id), /^replaces:160:/, 'URL 누락은 형제 지점 면제 근거가 아님')
+}
 
 // ── 연쇄 교체 금지: 같은 공고 후보가 둘이면 게시판
 await job(170, { roles: R(['5131', 'Phục vụ']), pts: [[25.0, 105.0, 'exact']] }); await attach(170, 'haidilao', '3 b')
@@ -157,17 +163,33 @@ assert.match(await check(189), /^suspect:187:job_unclear$/, '다른 5자리 코�
 await job(184, { roles: R(['51200', 'Bếp']), active: false, pts: [[27.9, 105.0, 'exact']] }); await attach(184, 'haidilao', '4 x')
 assert.equal(await check(184), 'new', '다른 3자리 묶음(512 주방 vs 513 서빙·바리스타) = 다른 일')
 
-// ── 채용대행사: 같은 소개소·같은 사무실이라도 실제 근무 공장이 다르면 다른 공고, 같으면 최신 우선, 모르면 애매. 다른 소개소는 다른 회사.
-const agency = async (id, plant, core = 'nhanlucminhanh', active = true) => {
-  await job(id, { company: 'Nhân lực Minh Anh', occ: '8212', roles: R(['8212', 'Công nhân lắp ráp']), active, pts: [[21.3, 106.3, 'exact']] })
+// ── 채용대행사: 같은 소개소·같은 사무실이라도 실제 근무 공장이 다르면 다른 공고, 같으면 최신 우선, 모르면 애매. 다른 소개소도 실제 회사·지점·직무로 비교.
+const agency = async (id, plant, core = 'nhanlucminhanh', active = true, branch = '12 nguyen trai', url = null) => {
+  await job(id, { url, company: 'Nhân lực Minh Anh', occ: '8212', roles: R(['8212', 'Công nhân lắp ráp']), active, pts: [[21.3, 106.3, 'exact']] })
   await db.exec(`update public.local_jobs set recruitment_type = 'agency', agency_workplace_key = ${plant ? `'${plant}'` : 'null'} where id = ${id}`)
-  await attach(id, core, '12 nguyen trai', null, null)
+  await attach(id, core, branch, null, null)
 }
-await agency(200, 'samsung')
+await agency(200, 'samsung', undefined, true, undefined, 'https://fb.example/post/200')
 await agency(201, 'canon', undefined, false); assert.equal(await check(201), 'new')
 await agency(202, 'samsung', undefined, false); assert.match(await check(202), /^replaces:200:/)
 await agency(203, null, undefined, false); assert.match(await check(203), /^suspect:200:location_unclear$/)
-await agency(204, 'samsung', 'nhanlucthanhcong', false); assert.equal(await check(204), 'new', '다른 소개소 = 다른 회사')
+await agency(204, 'samsung', 'nhanlucthanhcong', false, undefined, 'https://zalo.example/204')
+assert.match(await check(204), /^replaces:200:/, 'Facebook ↔ Zalo, 다른 소개소·같은 근무 회사와 지점')
+await agency(205, 'samsung', 'otheragency', false, '14 nguyen trai')
+assert.match(await check(205), /^suspect:200:location_unclear$/)
+await agency(206, 'canon', 'otheragency', false)
+assert.equal(await check(206), 'new')
+await agency(207, 'kcn que vo', 'agencypark', true)
+await agency(208, 'kcn que vo', 'agencypark', false)
+assert.match(await check(208), /^suspect:207:/, '공단만 같으면 같은 소개소도 확정 금지')
+await agency(209, 'kcn que vo', 'agencyotherpark', false)
+assert.equal(await check(209), 'new')
+await job(250, { roles: R(['8212', 'Công nhân lắp ráp']), active: false, pts: [[21.3, 106.3, 'exact']] })
+await attach(250, 'samsung', '12 nguyen trai', null, null)
+assert.match(await check(250), /^replaces:200:/, '직접 채용과 대행사')
+await job(251, { roles: R(['51200', 'Bếp']), active: false, pts: [[21.3, 106.3, 'exact']] })
+await attach(251, 'samsung', '12 nguyen trai', null, null)
+assert.equal(await check(251), 'new')
 
 // ── 관리자 게시판 3가지: 신규 유지(기존 비공개) / 기존 유지(신규 제외) / 중복 아님(모두 유지)
 assert.equal(await decide(141, 'keep_new'), 'replaces')
@@ -187,10 +209,10 @@ assert.deepEqual(await state(210), { active: false, s: 'duplicate', o: '211' }, 
 await assert.rejects(db.query(`select public.job_duplicate_decide(100, 'keep_new')`), /중복 의심 공고가 아님/)
 await assert.rejects(db.query(`select public.job_duplicate_decide(175, 'merge')`), /알 수 없는 결정/)
 
-// ── 예전 규칙 유지: 이름 없는 공고는 번호로 같은 회사, 다른 업종 같은 이름은 다른 회사, 규칙 전 공고 제외, 공개 순간 판정, 등록 때 판정 칸 무시
+// ── 예전 규칙 유지: 이름 없는 공고는 번호로 후보만 찾음, 다른 업종 같은 이름은 다른 회사, 규칙 전 공고 제외, 공개 순간 판정, 등록 때 판정 칸 무시
 await job(220, { company: 'Quán Phở X', occ: '5131', roles: R(['5131', 'Phục vụ']), pts: [[29.0, 105.9, 'exact']] }); await attach(220, 'phox', '1 pho', 'quan_an_binh_dan', 'am_thuc_do_uong', '{0912345678}')
 await job(221, { company: '', occ: '5131', roles: R(['5131', 'Phục vụ']), active: false, pts: [[29.0, 105.9001, 'exact']] }); await attach(221, 'p0912345678', '1 pho', null, null, '{0912345678}')
-assert.match(await check(221), /^replaces:220:/, '이름 없는 공고는 번호로 같은 회사(같은 지점 값·같은 직무 → 최신 우선)')
+assert.match(await check(221), /^suspect:220:/, '이름 없는 공고는 번호로 후보만 찾음(같은 지점 값·같은 직무라도 회사 불명)')
 await job(222, { roles: R(['5131', 'Phục vụ']), active: false, pts: [[21.0, 105.8, 'exact']] }); await attach(222, 'haidilao', '12 ly thai to', 'quan_ca_phe', 'am_thuc_do_uong')
 assert.equal(await check(222), 'new', '다른 업종 같은 이름(카페 vs 식당) = 다른 회사')
 await job(223, { created: `'2026-11-01 10:00+07'`, roles: R(['5131', 'Phục vụ']), pts: [[30.0, 105.8, 'exact']] }); await attach(223, 'haidilao', '12 ly thai to')
