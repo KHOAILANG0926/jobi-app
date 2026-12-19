@@ -16,6 +16,8 @@ type JobPeek = Record<string, unknown>
 function hiddenReasons(j: JobPeek): string[] {
   const r: string[] = []
   if (j.admin_hidden) r.push('Quản trị viên đã ẩn (관리자가 숨김)')
+  const deadline = typeof j.application_deadline === 'string' ? j.application_deadline.slice(0, 10) : ''
+  if (deadline && deadline < today()) r.push(`Đã quá hạn nộp hồ sơ ${deadline} (마감일 지남 → 공개 게이트가 비공개)`)
   if (!j.occupation_code) r.push('Thiếu mã nghề occupation_code (직업코드 없음 → 공개 게이트가 비공개)')
   else if (!j.occupation_evidence) r.push('Thiếu bằng chứng nghề occupation_evidence (원문 근거 없음)')
   if (!j.employer_phone) r.push('Không có số liên hệ (연락처 없음)')
@@ -37,7 +39,7 @@ function JobPeekPanel({ id }: { id: number }) {
     setR7Error('')
     void (async () => {
       const [base, evidence] = await Promise.all([
-        supabase.from('local_jobs').select('title,company,salary,location,hours,employer_phone,occupation_code,occupation_evidence,description,active,admin_hidden').eq('id', id).single(),
+        supabase.from('local_jobs').select('title,company,salary,location,hours,employer_phone,occupation_code,occupation_evidence,description,active,admin_hidden,application_deadline').eq('id', id).single(),
         supabase.rpc('admin_job_r7_read', { p_job_id: id }),
       ])
       if (cancelled) return
@@ -57,7 +59,7 @@ function JobPeekPanel({ id }: { id: number }) {
   return <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, display: 'grid', gap: 6 }}>
     <p style={{ margin: 0, fontWeight: 700, color: reasons.length ? '#d92d20' : '#15803d' }}>
       {data.active && !data.admin_hidden ? '🟢 Đang công khai' : `🔴 Chưa công khai — ${reasons.join(' · ') || 'lý do khác (xem nhật ký)'}`}</p>
-    {(['title', 'company', 'salary', 'location', 'hours', 'employer_phone', 'occupation_code', 'occupation_evidence'] as const).map((k) =>
+    {(['title', 'company', 'salary', 'location', 'hours', 'employer_phone', 'occupation_code', 'occupation_evidence', 'application_deadline'] as const).map((k) =>
       <p key={k} style={{ margin: 0 }}><b>{k}:</b> {String(data[k] ?? '—')}</p>)}
     <p style={{ margin: 0 }}><b>R7 — Đối chiếu ảnh:</b> {String(check?.status ?? 'chưa có kết quả')}</p>
     {r7Error && <p className="admin-error" role="alert">Không đọc được R7: {r7Error}</p>}
@@ -173,7 +175,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
           </td>
           <td>{verified.has(job.id)?'Đã xác nhận':'Chờ xác nhận'}</td>
           <td>{job.employer_phone || '—'}</td>
-          <td>{job.admin_hidden ? 'Đã ẩn' : job.active ? 'Hoạt động' : section === 'closed' ? 'Hết hạn' : 'Chưa công khai'}</td>
+          <td>{job.admin_hidden ? 'Đã ẩn' : job.active ? 'Hoạt động' : section === 'closed' ? `Hết hạn ${job.application_deadline?.slice(0, 10) ?? ''}` : 'Chưa công khai'}</td>
           <td><button className="admin-action" onClick={() => toggle(job)}>{job.admin_hidden ? 'Hiện lại' : 'Ẩn tin'}</button></td>
         </tr>{peekId === job.id && <tr><td colSpan={6}><JobPeekPanel id={job.id} /></td></tr>}</Fragment>)}</tbody></table></div>
       </section>
