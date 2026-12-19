@@ -17,6 +17,7 @@ begin
     with jobs as not materialized (
       select j.id, j.company_id, j.active, j.admin_hidden, j.source_url, j.source_posted_on as posted,
              coalesce(j.occupation_roles, '[]'::jsonb) as roles, j.recruitment_type = 'agency' as agency,
+             nullif(btrim(j.agency_workplace_key), '') as workplace,
              nullif(btrim(b.branch), '') as branch, c.core,
              case when j.recruitment_type = 'agency' then
                     case when btrim(j.agency_workplace_key) !~* '^(kcn|ccn|khu cong nghiep|cum cong nghiep)( |$)'
@@ -37,6 +38,10 @@ begin
             or ((me.core ~ '^p0[0-9]{8,10}$' or j.core ~ '^p0[0-9]{8,10}$') and exists (
                 select 1 from public.job_company_phones a join public.job_company_phones b on a.phone = b.phone
                  where a.company_id = me.company_id and b.company_id = j.company_id)))
+       -- 서로 다른 공단은 별개다. 같은 공단은 회사 일치의 근거가 되지 않는다.
+       and not (me.agency is true and j.agency is true
+                and me.employer is null and j.employer is null
+                and me.workplace is not null and j.workplace is not null and me.workplace <> j.workplace)
        and (me.employer is null or j.employer is null or me.employer = j.employer)
      order by j.id
   loop
