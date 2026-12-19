@@ -6,6 +6,7 @@ python crawler/crawl_zalo.py --group "그룹명"
 """
 import argparse
 import hashlib
+import re
 import shutil
 from datetime import date
 from urllib.parse import urlsplit
@@ -68,16 +69,32 @@ def jobs(rows, group):
             break
 
 
+def invite_url(value):
+    if not re.fullmatch(r"https://zalo[.]me/g/[A-Za-z0-9_-]+/?", value):
+        raise argparse.ArgumentTypeError("https://zalo.me/g/ 형식의 그룹 초대 링크가 필요합니다")
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--group", required=True)
+    parser.add_argument("--group", help="Zalo에 표시된 정확한 그룹 이름")
+    parser.add_argument("--invite", type=invite_url, help="그룹 초대 링크를 별도 탭에 열기 (자동 가입 없음)")
     parser.add_argument("--check", action="store_true", help="접수 서버에 저장 없는 판정 요청")
     args = parser.parse_args()
-    group = args.group.strip()
-    if not group or (args.check and not intake_send.has_key()):
+    group = (args.group or "").strip()
+    if (not group and not args.invite) or (args.check and not intake_send.has_key()):
         parser.error("그룹 이름과 --check 사용 시 INTAKE_RECEIVE_KEY가 필요합니다")
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=False, executable_path=shutil.which("chromium"))
+        if args.invite:
+            preview = browser.new_page()
+            reply = preview.goto(args.invite, wait_until="domcontentloaded")
+            if not reply or not reply.ok:
+                raise ValueError("invite_unavailable")
+            if not group:
+                group = input("초대 화면에 표시된 그룹 이름을 정확히 입력하세요: ").strip()
+                if not group:
+                    raise ValueError("missing_group")
         page = browser.new_page()
         page.goto("https://chat.zalo.me/", wait_until="domcontentloaded")
         input("Zalo에 로그인하고 지정한 채용 그룹을 열어 글이 표시되면 Enter를 누르세요. ")
