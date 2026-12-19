@@ -23,9 +23,10 @@ def read_group(page, group):
     # 한 번에 제목과 메시지를 읽어 대화 전환 중 다른 창의 글이 섞이지 않게 한다.
     rows = page.evaluate(r"""group => {
       const visible = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
-      const titles = [...document.querySelectorAll('#header-title, .header-title .truncate, #chatView .title-name')].filter(visible)
+      const titles = [...document.querySelectorAll('#header-title, #chatViewContainer .header-title, .header-title .truncate, #chatView .title-name')].filter(visible)
+      const normalize = text => text.replace(/\u00a0/g, ' ').trim()
       const panes = [...document.querySelectorAll('#messageView')].filter(visible)
-      if (!titles.length || titles.some(t => t.innerText.trim() !== group) || panes.length !== 1) return null
+      if (!titles.length || titles.some(t => normalize(t.innerText) !== normalize(group)) || panes.length !== 1) return null
       return [...panes[0].querySelectorAll('.chat-item')].filter(visible).slice(-100).map(row => {
         const text = [...row.querySelectorAll('.text-message, .text-message__content')]
           .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message'))

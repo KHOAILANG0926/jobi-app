@@ -37,6 +37,14 @@ def sample_requests():
         except ValueError:
             pass
         rows = read_group(page, "Test")
+        page.set_content(f'<main id="chatViewContainer"><div-b18 class="header-title">'
+                         f'⚡Test&nbsp;Group</div-b18><div id="messageView">{messages}</div></main>')
+        assert len(read_group(page, "⚡Test Group")) == 20
+        try:
+            read_group(page, "⚡Test Group 2")
+            raise AssertionError("similar group")
+        except ValueError as exc:
+            assert str(exc) == "group_or_layout_mismatch"
         browser.close()
     batch = list(jobs(rows + [rows[0]], "Test"))
     assert len(batch) == len({j["source_id"] for j in batch}) == 20
