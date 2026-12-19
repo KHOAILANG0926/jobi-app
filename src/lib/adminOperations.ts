@@ -16,6 +16,7 @@ export interface AdminJob {
   admin_hidden: boolean
   employer_id: string | null
   employer_phone: string | null
+  application_deadline: string | null
   created_at: string
 }
 
@@ -27,6 +28,11 @@ export interface AdminUser {
   display_name: string
   job_count: number
   application_count: number
+  email: string | null
+  phone: string | null
+  last_sign_in_at: string | null
+  /** 시험용 예약 주소(example.com·.invalid·.test 등) 계정 — DB 함수가 판정(20261219120000) */
+  is_test: boolean
 }
 
 export interface UserReport {
@@ -61,7 +67,7 @@ function unwrap<T>(data: T | null, error: { message: string } | null): T {
 export async function listAdminJobs(): Promise<AdminJob[]> {
   const { data, error } = await supabase
     .from('local_jobs')
-    .select('id,title,company,origin,active,admin_hidden,employer_id,employer_phone,created_at')
+    .select('id,title,company,origin,active,admin_hidden,employer_id,employer_phone,application_deadline,created_at')
     .order('created_at', { ascending: false })
   return unwrap((data ?? []) as AdminJob[], error)
 }

@@ -142,15 +142,17 @@ export default function AdminDashboard() {
       setKoreaJobsError(!!koreaRes.error)
       setUsersError(users === null)
       setLocalJobsError(jobs === null)
+      // 대시보드 숫자·최근 가입도 실제 가입자만(시험 스크립트 계정 제외, 대표 2026-12-19)
+      const realUsers = users ? users.filter((u) => !u.is_test) : null
       setStats({
         koreaJobs: koreaRes.count ?? 0,
-        localUsers: users ? users.filter((u) => u.role === 'seeker').length : 0,
-        localEmployers: users ? users.filter((u) => u.role === 'employer').length : 0,
+        localUsers: realUsers ? realUsers.filter((u) => u.role === 'seeker').length : 0,
+        localEmployers: realUsers ? realUsers.filter((u) => u.role === 'employer').length : 0,
         localJobs: jobs ? jobs.filter((j) => j.active && !j.admin_hidden).length : 0,
       })
       setRecentAccounts(
-        users
-          ? users.slice(0, 10).map((u) => ({
+        realUsers
+          ? realUsers.slice(0, 10).map((u) => ({
               id: u.user_id,
               name: u.display_name || '(Chưa đặt tên)',
               role: u.role ?? 'seeker',
@@ -353,8 +355,7 @@ export default function AdminDashboard() {
 
         {/* ── POST JOB TAB ── */}
         {tab === 'jobs' && (
-          <div>
-            <AdminJobs key={`${jobsRevision}:${jobsView}`} view={jobsView} />
+          <AdminJobs key={jobsView} view={jobsView} revision={jobsRevision} register={<div>
             {/* Step 1: Paste */}
             <div style={{ background: '#fff', borderRadius: '16px', padding: '24px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', marginBottom: '20px' }}>
               <h2 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 6px', color: '#1a1a1a' }}>
@@ -572,7 +573,7 @@ export default function AdminDashboard() {
                 }}>🗑️ Xóa</button>
               </div>
             </div>
-          </div>
+          </div>} />
         )}
 
         {tab === 'users' && <AdminUsers initialRole={usersView} />}
