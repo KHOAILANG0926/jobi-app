@@ -1,3 +1,9 @@
+## 2026-12-19 — 관리자 화면 정리: 공고 구역·실제 사용자·브랜드 수정 칸 (Claude)
+- 요청: 대표 "관리해야 되는 항목 따로, 완료된 공고 일렬로 둘 필요 없음 / 유저는 실제 유저 / 브랜드 수정 눌러도 뭐 하는 게 없어" → "수정해".
+- 변경: `AdminJobs.tsx` 처리 필요(비공개·숨김 아님·마감 전 + 확인할 줄)·운영 중·종료·숨김·직접 등록 구역 · `AdminDashboard.tsx` 등록 양식을 직접 등록 구역으로, 대시보드 숫자 실제 가입자만 · `AdminUsers.tsx` 이메일·전화·최근 로그인, 시험 계정 기본 숨김 · `AdminBrands.tsx` 수정 칸을 누른 줄 아래 · migration `20261219120000_admin_list_users_contact.sql`(+setup·local·production_check) · 선행 PR #1644 검사기(`admin-navigation-check.mjs`) 구역 화면 대응.
+- 검증: tsc·npm test 191/191, 시험 PostgreSQL(16) setup→migration→local·production_check 통과(예전 함수로는 local 실패 확인), 관리자 화면 검사 새 화면·master 화면 둘 다 PASS, 화면 캡처 확인.
+- 남은 문제: 대표 지시로 정기 실행을 끈 상태(승인 검사·봇 병합만 다시 켬). 처리 필요 구역에는 공개 규정에 막힌 공고 전체가 들어감(비공개 이유는 내용 보기에서).
+
 ## 2026-12-17 — 크롤링 판정 구조 개선 3건 (Claude)
 - 요청: 대표 「JOBI 크롤링 판정 구조 개선 최종 지시서」 ① 주소·좌표 연결을 근무지 번호로 ② 다중 업체 분리 ③ 넓은 지역 오핀·비채용 광고 차단 + 47건 무저장 검증.
 - 변경: `intakeEngine.ts`(`workplacesOf` 근무지 번호·확정 좌표 묶기, `employerSegments`·`decideParts` 업체별 판정, `not_job_posting`) · `intake-store.ts` `buildPayload`(주소 글자 대조 제거 → `intakePoint`) · `read-company-ai.mjs`(같은 호출에 업체 목록·시작 구절) · `read-occupation-ai.mjs`(같은 호출에 채용 글 여부) · `intake-runtime.mjs`(`readOnlyDb` 쓰기 차단·`workplaceCheck` 근무지별 대조, 무저장 재판정이 buildPayload까지) · `intake_manual.py`(근무지 대조·막은 쓰기 표시).
@@ -56,13 +62,3 @@
 - 검증: 각 가지 `tsc`·`npm test` 전부 통과, 크롤러 `python -I` 시험 통과, 저장소 정책 검사(로컬) 통과. 실제 AI·실제 수집 검증은 5단계(별도 지시).
 - commit·deploy: 미병합(app-screen 기준 검사기가 #1579 대기, #1587은 교정 실행 대기).
 - 남은 문제: 지점별 상세요강에 다른 지점 주소 줄(대표 결정 필요) · SSR JSON-LD 설명에 전화번호(sb-7809, 확인 필요) · 사무 대분류 판정이 위치 확인 뒤라 사무 공고도 지도 호출 1회 사용.
-## 2026-12-14 — 처리 결과 진단·미리보기 후보 상태·상세요강 교대 줄 (Claude)
-- 요청: 대표 지시 ①②③ 분리 수정(실제 수집·저장 금지).
-- 변경: ① #1568 받는 곳 공고별 결과·실패 진단 코드(원문·번호 없음), 막는 항목 판정 공통화 ③ #1566 `payload_save.py` 미리보기 후보 상태 표 ② #1567 `jobDescriptionBuild.keepListBlocks` 시각 줄 묶기.
-- 검증: npm test 185/185·tsc·build·수집기 시험·#7780 같은 실패 격리 재현(별도 SQL 없이 junk:empty_label 확인).
-- 남은 문제: #1567 AI 판독 교정 실행(사람 수동) 필요, 실제 Facebook 실행 미검증.
-## 2026-12-14 — Facebook 실전 검증 1단계 (Claude)
-- 요청(대표 12-14 「Facebook 크롤링 최종 실전 검증」, (나)안 격리 수정 포함).
-- 변경: #1560 받는 곳·수집기 `new_only`(수동 1건 저장은 같은 공고면 기존 공고 변경 없이 existing, 보류함 다시 확인 없음). 읽기 전용 조회 #1561~#1564.
-- 검증: tsc·`npm test` 185/185·크롤러 시험 통과, #1560 운영 검사 성공. 실전: 미리 보기 26건(기존 등록 0·이전 미리 보기 보관 4) → 1단계 공고 7780 저장(받음→저장 28.5초), 공개 실패 inspect_failed(junk: 교대 줄 이동으로 빈 이름표 — 로컬 재현). 기존 보류 재처리 0(이력 확인).
-- 남은 문제: 상세요강 교대 줄 배치 결함(공통 `jobDescriptionBuild`), 2단계 10건 미실시(대표 결정 대기).
