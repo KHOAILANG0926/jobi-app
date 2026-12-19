@@ -216,7 +216,7 @@ export function AdminBrands() {
         </div>
   )
   const editingCandidate = form?.clearCandidateKeys?.[0]
-  const editRow = (cols: number) => <tr className="admin-edit-row"><td colSpan={cols}>{formPanel}</td></tr>
+  const editRow = (cols: number) => <tr><td colSpan={cols} style={{ background: '#f8fafc' }}>{formPanel}</td></tr>
 
   return (
     <section className="admin-panel">

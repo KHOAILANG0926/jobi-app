@@ -142,8 +142,9 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
     ...(register ? [['register', 'Đăng tin trực tiếp (직접 등록)'] as [Section, string]] : []),
   ]
   return <>
-    <div className="admin-segments" role="group" aria-label="Phân loại tin">
-      {segments.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => { setSection(key); setPeekId(null) }}>{label}</button>)}
+    <div className="admin-segments" role="group" aria-label="Phân loại tin" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
+      {segments.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => { setSection(key); setPeekId(null) }}
+        style={{ border: `1px solid ${section === key ? '#e74c3c' : '#d8dee8'}`, background: section === key ? '#e74c3c' : '#fff', color: section === key ? '#fff' : '#4a5568', fontWeight: section === key ? 700 : 400, borderRadius: 999, padding: '8px 14px', font: 'inherit', fontSize: 13, cursor: 'pointer' }}>{label}</button>)}
     </div>
     {section === 'register' ? register : <>
       {section === 'todo' && <AdminLinePicks />}
