@@ -139,8 +139,23 @@ for(const viewport of [{width:1366,height:900},{width:390,height:844}]) {
   await candidate.waitFor({state:'detached'})
   await assertScroll(page,candidateBefore,'candidate approval')
   await jobsTab().click()
-  await page.locator('a[href*="/viec-"]').nth(2).waitFor()
-  const jobLinks=await page.locator('a[href*="/viec-"]').evaluateAll(links=>links.map(a=>({href:a.href,target:a.target})))
+  // 공고 탭이 구역(처리 필요·운영 중·종료·숨김·직접 등록)으로 나뉜 화면(대표 2026-12-19)은 구역을 하나씩 눌러 상세 링크를 모은다.
+  // 구역 버튼이 없는 예전 화면은 예전 그대로 한 화면에서 본다. 확인 기준(베트남·한국·확인할 줄 링크 3개 이상, 모두 새 탭)은 같다.
+  const bySection=new Map()
+  const read=()=>page.locator('a[href*="/viec-"]').evaluateAll(links=>links.map(a=>({href:a.href,target:a.target})))
+  const segments=page.locator('.admin-segments button')
+  await page.getByRole('heading',{name:'Chọn mục cho dòng chưa xác định'}).waitFor()
+  if(await segments.count()) {
+    const total=()=>[...bySection.values()].reduce((n,l)=>n+l.length,0)
+    for(let round=0;round<20 && total()<3;round++) {
+      for(let i=0;i<await segments.count();i++) {await segments.nth(i).click(); await settled(page); bySection.set(i,await read())}
+      if(total()<3) await page.waitForTimeout(500)
+    }
+  } else {
+    await page.locator('a[href*="/viec-"]').nth(2).waitFor()
+    bySection.set(0,await read())
+  }
+  const jobLinks=[...bySection.values()].flat()
   assert.ok(jobLinks.length>=3,'fixture must exercise VN, Korea and line-pick detail links')
   for(const link of jobLinks) assert.equal(link.target,'_blank',link.href)
   await page.goto(base+'/admin?tab=invalid')
