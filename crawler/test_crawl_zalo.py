@@ -1,11 +1,20 @@
 """가짜 그룹 화면에서 실제 브라우저 판독 → 기존 접수 요청까지. 외부 요청 없음."""
+import argparse
 import json
 import shutil
 import sys
-from crawl_zalo import jobs, read_group, sync_playwright, intake_send
+from crawl_zalo import invite_url, jobs, read_group, sync_playwright, intake_send
 
 
 def sample_requests():
+    url = "https://zalo.me/g/example"
+    assert invite_url(url) == url
+    for invalid in ["https://zalo.me.example/g/test", url + "?next=other", url + "/../other"]:
+        try:
+            invite_url(invalid)
+            raise AssertionError("invalid invite")
+        except argparse.ArgumentTypeError:
+            pass
     messages = "".join(f"""<div class="chat-item" data-message-id="{i}">
       <time datetime="2026-12-17"></time>
       <div class="quote"><div class="text-message">IN QUOTE</div></div>
