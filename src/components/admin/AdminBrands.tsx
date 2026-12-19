@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useJobs } from '../../context/JobsContext'
 import { useBrands } from '../../context/BrandsContext'
 import { BRAND_CATEGORY_LABELS } from '../../data/brandDirectory'
@@ -186,63 +186,8 @@ export function AdminBrands() {
 
   if (loading) return <section className="admin-panel"><p>Đang tải...</p></section>
 
-  return (
-    <section className="admin-panel">
-      {error && <p className="admin-error">{error}</p>}
-
-      <div className="admin-toolbar">
-        <strong>Brands đã đăng ký ({brands.length})</strong>
-        <button onClick={openCreateForm}>+ Thêm brand thủ công</button>
-      </div>
-      <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead><tr><th>Tên</th><th>Ngành</th><th>Aliases</th><th>Active</th><th>Featured</th><th title="Logo cũng dùng làm ảnh đại diện của tin">Ảnh tin</th><th>Sửa</th></tr></thead>
-          <tbody>
-            {brands.map((b) => (
-              <tr key={b.id}>
-                <td><strong>{b.name}</strong></td>
-                <td>{BRAND_CATEGORY_LABELS[brandIndustryOf(b) as keyof typeof BRAND_CATEGORY_LABELS] ?? '—'}</td>
-                <td><small>{b.aliases.map((a) => a.alias).join(', ')}</small></td>
-                <td>{b.active ? '✅' : '⛔'}</td>
-                <td>{b.featured ? '⭐' : '—'}</td>
-                <td>{b.domain ? '✅' : '—'}</td>
-                <td className="admin-actions">
-                  <button onClick={() => openEditForm(b)}>Sửa</button>
-                  <button onClick={() => toggleActive(b)}>{b.active ? 'Ẩn' : 'Bật lại'}</button>
-                  <button onClick={() => toggleFeatured(b)}>{b.featured ? 'Bỏ nổi bật' : 'Đặt nổi bật'}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="admin-toolbar">
-        <strong>Brand ứng viên mới ({candidates.length})</strong>
-      </div>
-      <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead><tr><th>Công ty</th><th>Số tin</th><th>Nơi làm việc</th><th>Tín hiệu chuỗi</th><th>Tin mẫu</th><th>Xử lý</th></tr></thead>
-          <tbody>
-            {candidates.length === 0 && <tr><td colSpan={6}><em>Không có ứng viên mới.</em></td></tr>}
-            {candidates.map((c) => (
-              <tr key={c.companyKey}>
-                <td><strong>{c.companyName}</strong></td>
-                <td>{c.jobCount}</td>
-                <td><small>{c.locations.join(', ') || '—'}</small></td>
-                <td>{c.chainSignal ? '🔗 có' : '—'}</td>
-                <td><small>{c.sampleJob.title}</small></td>
-                <td className="admin-actions">
-                  <button onClick={() => openApproveForm(c)}>Duyệt</button>
-                  <button onClick={() => handleDismiss(c)}>Bỏ qua</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {form && (
+  // 수정 칸은 누른 줄 바로 아래에 연다(대표 2026-12-19 "수정 눌러도 뭐 하는 게 없어" — 예전엔 페이지 맨 아래 후보 목록 밑에 열려 안 보였음).
+  const formPanel = form && (
         <div className="admin-panel" style={{ border: '1px solid #e5e7eb', marginTop: '1rem', padding: '1rem' }}>
           <h3>{form.id ? 'Sửa brand' : 'Brand mới'}</h3>
           <p><label>Tên: <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label></p>
@@ -269,7 +214,73 @@ export function AdminBrands() {
             <button disabled={saving} onClick={() => setForm(null)}>Hủy</button>
           </div>
         </div>
-      )}
+  )
+  const editingCandidate = form?.clearCandidateKeys?.[0]
+  const editRow = (cols: number) => <tr className="admin-edit-row"><td colSpan={cols}>{formPanel}</td></tr>
+
+  return (
+    <section className="admin-panel">
+      {error && <p className="admin-error">{error}</p>}
+
+      <div className="admin-toolbar">
+        <strong>Brands đã đăng ký ({brands.length})</strong>
+        <button onClick={openCreateForm}>+ Thêm brand thủ công</button>
+      </div>
+      {form && !form.id && !editingCandidate && formPanel}
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead><tr><th>Tên</th><th>Ngành</th><th>Aliases</th><th>Active</th><th>Featured</th><th title="Logo cũng dùng làm ảnh đại diện của tin">Ảnh tin</th><th>Sửa</th></tr></thead>
+          <tbody>
+            {brands.map((b) => (
+              <Fragment key={b.id}>
+              <tr>
+                <td><strong>{b.name}</strong></td>
+                <td>{BRAND_CATEGORY_LABELS[brandIndustryOf(b) as keyof typeof BRAND_CATEGORY_LABELS] ?? '—'}</td>
+                <td><small>{b.aliases.map((a) => a.alias).join(', ')}</small></td>
+                <td>{b.active ? '✅' : '⛔'}</td>
+                <td>{b.featured ? '⭐' : '—'}</td>
+                <td>{b.domain ? '✅' : '—'}</td>
+                <td className="admin-actions">
+                  <button aria-expanded={form?.id === b.id} onClick={() => form?.id === b.id ? setForm(null) : openEditForm(b)}>{form?.id === b.id ? 'Đóng' : 'Sửa'}</button>
+                  <button onClick={() => toggleActive(b)}>{b.active ? 'Ẩn' : 'Bật lại'}</button>
+                  <button onClick={() => toggleFeatured(b)}>{b.featured ? 'Bỏ nổi bật' : 'Đặt nổi bật'}</button>
+                </td>
+              </tr>
+              {form?.id === b.id && editRow(7)}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="admin-toolbar">
+        <strong>Brand ứng viên mới ({candidates.length})</strong>
+      </div>
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead><tr><th>Công ty</th><th>Số tin</th><th>Nơi làm việc</th><th>Tín hiệu chuỗi</th><th>Tin mẫu</th><th>Xử lý</th></tr></thead>
+          <tbody>
+            {candidates.length === 0 && <tr><td colSpan={6}><em>Không có ứng viên mới.</em></td></tr>}
+            {candidates.map((c) => (
+              <Fragment key={c.companyKey}>
+              <tr>
+                <td><strong>{c.companyName}</strong></td>
+                <td>{c.jobCount}</td>
+                <td><small>{c.locations.join(', ') || '—'}</small></td>
+                <td>{c.chainSignal ? '🔗 có' : '—'}</td>
+                <td><small>{c.sampleJob.title}</small></td>
+                <td className="admin-actions">
+                  <button onClick={() => openApproveForm(c)}>Duyệt</button>
+                  <button onClick={() => handleDismiss(c)}>Bỏ qua</button>
+                </td>
+              </tr>
+              {editingCandidate === c.companyKey && editRow(6)}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
     </section>
   )
 }

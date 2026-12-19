@@ -1,5 +1,5 @@
 import { AdminLinePicks } from './AdminLinePicks'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
 import { fetchKoreaJobs } from '../../lib/koreaJobsApi'
 import type { KoreaJob } from '../../types/koreaJob'
@@ -77,20 +77,31 @@ function isGuestPost(job: AdminJob): boolean {
   return job.origin === 'employer' && job.employer_id === null
 }
 
-export function AdminJobs({view='all'}:{view?:'all'|'public'|'korea'}) {
+// 관리자 공고 화면 나누기(대표 2026-12-19 "관리해야 되는 항목 따로", "완료된 공고를 일렬로 둘 필요 없음"):
+// ① 처리 필요 = 비공개인데 관리자가 숨기지도, 마감되지도 않은 공고 + 확인할 줄·중복 게시판(AdminLinePicks)
+// ② 운영 중 = 앱에 보이는 공고 ③ 종료·숨김 = 마감일이 지난 비공개·관리자 숨김 ④ 직접 등록 = 기존 등록 양식. 한 번에 하나만 보인다.
+type Section = 'todo' | 'live' | 'closed' | 'register'
+const today = () => new Date().toISOString().slice(0, 10)
+export function jobSection(job: Pick<AdminJob, 'active' | 'admin_hidden' | 'application_deadline'>, day = today()): Exclude<Section, 'register'> {
+  if (job.admin_hidden) return 'closed'
+  if (job.active) return 'live'
+  return job.application_deadline && job.application_deadline.slice(0, 10) < day ? 'closed' : 'todo'
+}
+
+export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'public'|'korea'; revision?: number; register?: ReactNode}) {
   const [jobs, setJobs] = useState<AdminJob[]>([])
   const [koreaJobs,setKoreaJobs]=useState<KoreaJob[]>([])
   const [verified,setVerified]=useState<Set<number>>(new Set())
+  const [section, setSection] = useState<Section>(view === 'public' || view === 'korea' ? 'live' : 'todo')
   const [search, setSearch] = useState('')
   const [origin, setOrigin] = useState<JobOrigin | 'all'>('all')
-  const [visibility, setVisibility] = useState<'all' | 'active' | 'inactive' | 'hidden'>('all')
   const [guestOnly, setGuestOnly] = useState(false)
   const [peekId, setPeekId] = useState<number | null>(null)
   const [error, setError] = useState('')
 
   const reload = () => listAdminJobs().then(setJobs).catch((e: Error) => setError(e.message))
+  useEffect(() => { void reload() }, [revision])
   useEffect(() => {
-    void reload()
     void fetchKoreaJobs().then(setKoreaJobs)
     void Promise.all([
       supabase.from('job_work_locations').select('job_id').eq('location_verified',true),
@@ -100,53 +111,72 @@ export function AdminJobs({view='all'}:{view?:'all'|'public'|'korea'}) {
       setVerified(new Set([...(w.data||[]),...(c.data||[])].map(p=>p.job_id)))
     })
   }, [])
-  const filtered = useMemo(() => jobs.filter(job => {
+  const counts = useMemo(() => {
+    const day = today()
+    const n = { todo: 0, live: 0, closed: 0 }
+    for (const job of jobs) n[jobSection(job, day)]++
+    return n
+  }, [jobs])
+  const filtered = useMemo(() => {
+    if (section === 'register') return []
+    const day = today()
     const q = search.trim().toLowerCase()
-    return (!q || `${job.title} ${job.company}`.toLowerCase().includes(q))
+    return jobs.filter(job => jobSection(job, day) === section
+      && (!q || `${job.title} ${job.company}`.toLowerCase().includes(q))
       && (origin === 'all' || job.origin === origin)
-      && (visibility === 'all'
-        || (visibility === 'active' && job.active && !job.admin_hidden)
-        || (visibility === 'inactive' && !job.active)
-        || (visibility === 'hidden' && job.admin_hidden))
-      && (view !== 'public' || (job.active && !job.admin_hidden))
-      && (!guestOnly || isGuestPost(job))
-  }), [jobs, search, origin, visibility, guestOnly, view])
+      && (!guestOnly || isGuestPost(job)))
+  }, [jobs, section, search, origin, guestOnly])
 
   async function toggle(job: AdminJob) {
     try { await setJobHidden(job.id, !job.admin_hidden); await reload() }
     catch (e) { setError(e instanceof Error ? e.message : 'Không thể cập nhật tin.') }
   }
 
-  return <>{(view === 'korea'||view === 'all') && <section className="admin-panel"><h2>Tin Hàn Quốc ({koreaJobs.length})</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Mã / Tiêu đề</th><th>Vị trí</th><th>Trạng thái</th></tr></thead><tbody>{koreaJobs.map(j=><tr key={j.id}><td><a href={`/viec-han-quoc/${j.id}`} target="_blank" rel="noreferrer">#{j.id} — {j.title_vi||j.title||'Chưa có tiêu đề'}</a></td><td>{j.region||j.province||'—'}</td><td>Công khai</td></tr>)}</tbody></table></div></section>}{view !== 'korea' && <><AdminLinePicks /><section className="admin-panel">
-    <div className="admin-toolbar">
-      <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm tiêu đề hoặc công ty" />
-      <select value={origin} onChange={e => setOrigin(e.target.value as JobOrigin | 'all')}>
-        <option value="all">Tất cả nguồn</option><option value="crawler">Crawler</option>
-        <option value="employer">Doanh nghiệp</option><option value="admin">Admin</option><option value="legacy">Legacy</option>
-      </select>
-      <select value={visibility} onChange={e => setVisibility(e.target.value as typeof visibility)}>
-        <option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option>
-        <option value="inactive">Đã ngừng</option><option value="hidden">Đã ẩn</option>
-      </select>
-      <label className="admin-checkbox">
-        <input type="checkbox" checked={guestOnly} onChange={e => setGuestOnly(e.target.checked)} />
-        Chỉ tin đăng nhanh (không đăng ký)
-      </label>
+  const korea = <section className="admin-panel"><h2>Tin Hàn Quốc ({koreaJobs.length})</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Mã / Tiêu đề</th><th>Vị trí</th><th>Trạng thái</th></tr></thead><tbody>{koreaJobs.map(j=><tr key={j.id}><td><a href={`/viec-han-quoc/${j.id}`} target="_blank" rel="noreferrer">#{j.id} — {j.title_vi||j.title||'Chưa có tiêu đề'}</a></td><td>{j.region||j.province||'—'}</td><td>Công khai</td></tr>)}</tbody></table></div></section>
+  if (view === 'korea') return korea
+
+  const segments: [Section, string][] = [
+    ['todo', `Cần xử lý (처리 필요) ${counts.todo}`],
+    ['live', `Đang công khai (운영 중) ${counts.live}`],
+    ['closed', `Đã kết thúc · Đã ẩn (종료·숨김) ${counts.closed}`],
+    ...(register ? [['register', 'Đăng tin trực tiếp (직접 등록)'] as [Section, string]] : []),
+  ]
+  return <>
+    <div className="admin-segments" role="group" aria-label="Phân loại tin">
+      {segments.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => { setSection(key); setPeekId(null) }}>{label}</button>)}
     </div>
-    {error && <p className="admin-error">{error}</p>}
-    <div className="admin-table-wrap"><table className="admin-table"><thead><tr>
-      <th>Tin tuyển dụng</th><th>Nguồn</th><th>Vị trí</th><th>SĐT liên hệ</th><th>Trạng thái</th><th>Vận hành</th>
-    </tr></thead><tbody>{filtered.map(job => <Fragment key={job.id}><tr>
-      <td><a href={`/viec-lam/sb-${job.id}`} target="_blank" rel="noreferrer"><strong>{job.title}</strong></a><small>{job.company} · #{job.id}</small>
-        <br /><button type="button" className="admin-action" aria-expanded={peekId === job.id} onClick={() => setPeekId(peekId === job.id ? null : job.id)}>{peekId === job.id ? 'Đóng' : 'Xem nội dung (내용 보기)'}</button></td>
-      <td>
-        {job.origin}
-        {isGuestPost(job) && <><br /><span className="admin-badge admin-badge--guest">⚡ Không đăng ký</span></>}
-      </td>
-      <td>{verified.has(job.id)?'Đã xác nhận':'Chờ xác nhận'}</td>
-      <td>{job.employer_phone || '—'}</td>
-      <td>{job.admin_hidden ? 'Đã ẩn' : job.active ? 'Hoạt động' : 'Ngừng tuyển'}</td>
-      <td><button className="admin-action" onClick={() => toggle(job)}>{job.admin_hidden ? 'Hiện lại' : 'Ẩn tin'}</button></td>
-    </tr>{peekId === job.id && <tr><td colSpan={6}><JobPeekPanel id={job.id} /></td></tr>}</Fragment>)}</tbody></table></div>
-  </section></>}</>
+    {section === 'register' ? register : <>
+      {section === 'todo' && <AdminLinePicks />}
+      <section className="admin-panel">
+        <div className="admin-toolbar">
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm tiêu đề hoặc công ty" />
+          <select value={origin} onChange={e => setOrigin(e.target.value as JobOrigin | 'all')}>
+            <option value="all">Tất cả nguồn</option><option value="crawler">Crawler</option>
+            <option value="employer">Doanh nghiệp</option><option value="admin">Admin</option><option value="legacy">Legacy</option>
+          </select>
+          <label className="admin-checkbox">
+            <input type="checkbox" checked={guestOnly} onChange={e => setGuestOnly(e.target.checked)} />
+            Chỉ tin đăng nhanh (không đăng ký)
+          </label>
+        </div>
+        {section === 'todo' && <p style={{ margin: '0 0 10px', fontSize: 13, color: '#7b8494' }}>Tin chưa công khai, chưa bị ẩn và chưa hết hạn — mở "Xem nội dung" để xem lý do. (비공개 이유는 내용 보기에서)</p>}
+        {error && <p className="admin-error">{error}</p>}
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr>
+          <th>Tin tuyển dụng</th><th>Nguồn</th><th>Vị trí</th><th>SĐT liên hệ</th><th>Trạng thái</th><th>Vận hành</th>
+        </tr></thead><tbody>{filtered.length === 0 && <tr><td colSpan={6}><em>Không có tin.</em></td></tr>}{filtered.map(job => <Fragment key={job.id}><tr>
+          <td><a href={`/viec-lam/sb-${job.id}`} target="_blank" rel="noreferrer"><strong>{job.title}</strong></a><small>{job.company} · #{job.id}</small>
+            <br /><button type="button" className="admin-action" aria-expanded={peekId === job.id} onClick={() => setPeekId(peekId === job.id ? null : job.id)}>{peekId === job.id ? 'Đóng' : 'Xem nội dung (내용 보기)'}</button></td>
+          <td>
+            {job.origin}
+            {isGuestPost(job) && <><br /><span className="admin-badge admin-badge--guest">⚡ Không đăng ký</span></>}
+          </td>
+          <td>{verified.has(job.id)?'Đã xác nhận':'Chờ xác nhận'}</td>
+          <td>{job.employer_phone || '—'}</td>
+          <td>{job.admin_hidden ? 'Đã ẩn' : job.active ? 'Hoạt động' : section === 'closed' ? 'Hết hạn' : 'Chưa công khai'}</td>
+          <td><button className="admin-action" onClick={() => toggle(job)}>{job.admin_hidden ? 'Hiện lại' : 'Ẩn tin'}</button></td>
+        </tr>{peekId === job.id && <tr><td colSpan={6}><JobPeekPanel id={job.id} /></td></tr>}</Fragment>)}</tbody></table></div>
+      </section>
+      {section === 'live' && view === 'all' && korea}
+    </>}
+  </>
 }

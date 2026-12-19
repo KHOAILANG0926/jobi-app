@@ -11147,6 +11147,10 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .admin-checkbox { display:flex; align-items:center; gap:6px; font-size:13px; color:#4a5568; white-space:nowrap; }
 .admin-badge { display:inline-block; font-size:11px; font-weight:700; padding:1px 6px; border-radius:999px; margin-top:2px; }
 .admin-badge--guest { background:#fff5cc; color:#8a6d00; }
+.admin-segments { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
+.admin-segments button { border:1px solid #d8dee8; background:#fff; border-radius:999px; padding:8px 14px; font:inherit; font-size:13px; cursor:pointer; color:#4a5568; }
+.admin-segments button[aria-pressed="true"] { background:#e74c3c; border-color:#e74c3c; color:#fff; font-weight:700; }
+.admin-edit-row td { background:#f8fafc; }
 .report-control { position:relative; }
 .report-button { border:0; background:none; color:#7b8494; text-decoration:underline; cursor:pointer; padding:5px 0; }
 .report-confirmation { color:#27854a; font-size:13px; }
