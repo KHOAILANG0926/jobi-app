@@ -4,16 +4,10 @@
     "name": "home",
     "path": "/",
     "vw": 390,
-    "scrollW": 405,
-    "height": 7913,
-    "wide": [
-      "button 16px",
-      "svg 10px",
-      "button 404px",
-      "svg 398px",
-      "a\"Cá nhân\" 397px"
-    ],
-    "smallText": 48,
+    "scrollW": 390,
+    "height": 9520,
+    "wide": [],
+    "smallText": 65,
     "errors": []
   },
   {
@@ -22,9 +16,9 @@
     "path": "/viec-lam/tim-kiem",
     "vw": 390,
     "scrollW": 390,
-    "height": 5842,
+    "height": 5903,
     "wide": [],
-    "smallText": 6,
+    "smallText": 9,
     "errors": []
   },
   {
@@ -33,9 +27,9 @@
     "path": "/viec-lam/khu-vuc",
     "vw": 390,
     "scrollW": 390,
-    "height": 7290,
+    "height": 7350,
     "wide": [],
-    "smallText": 8,
+    "smallText": 11,
     "errors": []
   },
   {
@@ -44,7 +38,7 @@
     "path": "/ban-do",
     "vw": 390,
     "scrollW": 390,
-    "height": 1655,
+    "height": 1661,
     "wide": [],
     "smallText": 6,
     "errors": []
@@ -55,9 +49,9 @@
     "path": "/viec-han-quoc",
     "vw": 390,
     "scrollW": 390,
-    "height": 2074,
+    "height": 996,
     "wide": [],
-    "smallText": 22,
+    "smallText": 0,
     "errors": []
   },
   {
@@ -66,7 +60,7 @@
     "path": "/dang-tin",
     "vw": 390,
     "scrollW": 390,
-    "height": 9369,
+    "height": 9375,
     "wide": [],
     "smallText": 4,
     "errors": []
@@ -77,7 +71,7 @@
     "path": "/viec-lam/da-luu",
     "vw": 390,
     "scrollW": 390,
-    "height": 1073,
+    "height": 1079,
     "wide": [],
     "smallText": 4,
     "errors": []
@@ -88,51 +82,51 @@
     "path": "/viec-lam/sb-4824",
     "vw": 390,
     "scrollW": 390,
-    "height": 3731,
+    "height": 3737,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "iphone",
-    "name": "detail-7545",
-    "path": "/viec-lam/sb-7545",
+    "name": "detail-7971",
+    "path": "/viec-lam/sb-7971",
     "vw": 390,
     "scrollW": 390,
-    "height": 5254,
+    "height": 5313,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "iphone",
-    "name": "detail-7544",
-    "path": "/viec-lam/sb-7544",
+    "name": "detail-7970",
+    "path": "/viec-lam/sb-7970",
     "vw": 390,
     "scrollW": 390,
-    "height": 5254,
+    "height": 5284,
+    "wide": [],
+    "smallText": 16,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "detail-7969",
+    "path": "/viec-lam/sb-7969",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 3676,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "iphone",
-    "name": "detail-7543",
-    "path": "/viec-lam/sb-7543",
+    "name": "detail-7854",
+    "path": "/viec-lam/sb-7854",
     "vw": 390,
     "scrollW": 390,
-    "height": 5254,
-    "wide": [],
-    "smallText": 13,
-    "errors": []
-  },
-  {
-    "device": "iphone",
-    "name": "detail-7520",
-    "path": "/viec-lam/sb-7520",
-    "vw": 390,
-    "scrollW": 390,
-    "height": 4675,
+    "height": 5068,
     "wide": [],
     "smallText": 13,
     "errors": []
@@ -142,18 +136,10 @@
     "name": "home",
     "path": "/",
     "vw": 360,
-    "scrollW": 389,
-    "height": 8039,
-    "wide": [
-      "button 375px",
-      "svg 366px",
-      "button 1px",
-      "svg -5px",
-      "button 389px",
-      "svg 383px",
-      "a\"Cá nhân\" 381px"
-    ],
-    "smallText": 48,
+    "scrollW": 360,
+    "height": 9664,
+    "wide": [],
+    "smallText": 65,
     "errors": []
   },
   {
@@ -162,9 +148,9 @@
     "path": "/viec-lam/tim-kiem",
     "vw": 360,
     "scrollW": 360,
-    "height": 5842,
+    "height": 5903,
     "wide": [],
-    "smallText": 6,
+    "smallText": 9,
     "errors": []
   },
   {
@@ -173,9 +159,9 @@
     "path": "/viec-lam/khu-vuc",
     "vw": 360,
     "scrollW": 360,
-    "height": 7290,
+    "height": 7350,
     "wide": [],
-    "smallText": 8,
+    "smallText": 11,
     "errors": []
   },
   {
@@ -184,7 +170,7 @@
     "path": "/ban-do",
     "vw": 360,
     "scrollW": 360,
-    "height": 1679,
+    "height": 1685,
     "wide": [],
     "smallText": 6,
     "errors": []
@@ -194,13 +180,10 @@
     "name": "korea",
     "path": "/viec-han-quoc",
     "vw": 360,
-    "scrollW": 390,
-    "height": 2146,
-    "wide": [
-      "button.kh-discovery__cta 390px",
-      "a\"Cá nhân\" 382px"
-    ],
-    "smallText": 22,
+    "scrollW": 360,
+    "height": 941,
+    "wide": [],
+    "smallText": 0,
     "errors": []
   },
   {
@@ -209,7 +192,7 @@
     "path": "/dang-tin",
     "vw": 360,
     "scrollW": 360,
-    "height": 9510,
+    "height": 9516,
     "wide": [],
     "smallText": 4,
     "errors": []
@@ -220,7 +203,7 @@
     "path": "/viec-lam/da-luu",
     "vw": 360,
     "scrollW": 360,
-    "height": 1097,
+    "height": 1103,
     "wide": [],
     "smallText": 4,
     "errors": []
@@ -231,51 +214,51 @@
     "path": "/viec-lam/sb-4824",
     "vw": 360,
     "scrollW": 360,
-    "height": 3851,
+    "height": 3857,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "galaxy",
-    "name": "detail-7545",
-    "path": "/viec-lam/sb-7545",
+    "name": "detail-7971",
+    "path": "/viec-lam/sb-7971",
     "vw": 360,
     "scrollW": 360,
-    "height": 5544,
+    "height": 5639,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "galaxy",
-    "name": "detail-7544",
-    "path": "/viec-lam/sb-7544",
+    "name": "detail-7970",
+    "path": "/viec-lam/sb-7970",
     "vw": 360,
     "scrollW": 360,
-    "height": 5544,
+    "height": 5584,
+    "wide": [],
+    "smallText": 16,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "detail-7969",
+    "path": "/viec-lam/sb-7969",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 3819,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "galaxy",
-    "name": "detail-7543",
-    "path": "/viec-lam/sb-7543",
+    "name": "detail-7854",
+    "path": "/viec-lam/sb-7854",
     "vw": 360,
     "scrollW": 360,
-    "height": 5544,
-    "wide": [],
-    "smallText": 13,
-    "errors": []
-  },
-  {
-    "device": "galaxy",
-    "name": "detail-7520",
-    "path": "/viec-lam/sb-7520",
-    "vw": 360,
-    "scrollW": 360,
-    "height": 4818,
+    "height": 5346,
     "wide": [],
     "smallText": 13,
     "errors": []
