@@ -1,4 +1,12 @@
-# HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
+# HANDOFF — 2026-12-13 (Claude) · 최신 스냅샷(아래 5항목) + 이전 기록
+## 최신 스냅샷 (2026-12-13)
+- 현재 작업: PR #1544 대체 — 관리자 전용 `/test`(TopCV 공개 공고 읽기·임시 초안 화면) 재제출. 요청자 전달: 대표가 12-13 채팅에서 화면 디자인·봇 PR 제출 승인, GitHub 공식 Approve는 대표가 별도.
+- 변경 내용: `api/_lib/admin-topcv-preview.js`(+시험)·`api/admin.js` 액션 등록·`src/App.tsx` 라우트·`src/pages/TopcvTest.tsx/.css`·`vercel.json` noindex 헤더. 그 밖 변경 없음.
+- 테스트 결과: 미실행 — 샌드박스 검사 스크립트(작업 디렉터리 밖)와 저장소 내 tsc 직접 실행이 권한 설정으로 막힘. CI 결과로 확인 필요.
+- 발견된 문제: `api/admin.js` 변경은 approval-gate 대표 Approve 대상일 수 있음. TopCV 읽기는 로봇 확인이 나오면 우회 없이 실패 처리.
+- 다음 결정사항: 대표 Preview 확인·공식 Approve, 필수 검사 통과 확인, #1544 닫기 여부.
+
+## (이전 기록 — 참고)
 ## 현재 작업
 - 12-17(Claude): 크롤링 판정 구조 개선(대표 최종 지시서) — 근무지 번호로 좌표 전달(buildPayload 주소 글자 대조 제거)·한 글 여러 고용주 업체별 판정·채용 글 아님(not_job_posting) 수집 안 함. 무저장 재판정이 buildPayload까지 돌고 DB 쓰기를 막음. 병합 뒤 47건 재판정으로 전후 비교.
 - 12-17(Claude): 보관 원문 다시 판정(저장 없음, 대표 "1"·보완 5건) — `intake-manual.yml` 입력 `replay_source`(수집원)·`replay_job_ids` → 받는 곳이 원문 보관함의 원래 글(공고 번호 없는 원문 포함, 같은 원문은 1번)을 지금 판정 코드로 다시 판정해 저장된 공고(실제 공개)·등록 가능 판정·실제 AI/지도 호출 수를 실행 요약에(등록·보류·보관·고치기 없음, 원문 출력 없음). 병합 뒤 `replay_source=facebook` 실행.
