@@ -1215,7 +1215,7 @@ def _place_key(value: str) -> str:
     return " " + " ".join(re.sub(r"[^0-9a-z]+", " ", plain).split()) + " "
 
 
-def parse_post(post: dict) -> dict:
+def parse_post(post: dict, *, source: str = "facebook") -> dict:
     text = post["text"]
     images = post.get("images", [])
     location = post["location"]
@@ -1236,13 +1236,13 @@ def parse_post(post: dict) -> dict:
 
     job = {
         "title": title,
-        "company": company or "Nhà tuyển dụng Facebook",
+        "company": company or ("Nhà tuyển dụng Facebook" if source == "facebook" else ""),
         "_company_from_text": True,
         "location": region,
         "employer_phone": phone,
         "zalo": zalo,
         "contact_zalo": explicit_zalo,  # DB 입구 칸(local_jobs.contact_zalo) — 전화 없이 Zalo만 있는 글의 연락처가 사라지지 않게(연락처 정책: 공개 기준 8자리)
-        "description": f"[source:facebook] {text}",
+        "description": f"[source:{source}] {text}",
         **source_fields("", text),  # 원문 근거 칸: 게시글 전문 그대로(요약·가공 없음)
         "category": category,
         "subcategory": subcategory,
