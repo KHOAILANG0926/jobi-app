@@ -173,12 +173,14 @@ def save_seen(keys: set) -> None:
 def browser(pw):
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
+    # 대표 집 PC(ZALO_HEADED=1): 화면에 보이는 창으로 열어 대표가 그 화면에서 직접 로그인한다(회사 PC에서 됐던 방식, 대표 2026-12-20).
+    # VPS: 예전 화면 없는 모드(headless shell)에서는 Zalo QR이 '잘못된 QR'로 거절돼 --headless=new로 연다.
+    headed = os.getenv("ZALO_HEADED") == "1"
     ctx = pw.chromium.launch_persistent_context(
-        # 예전 화면 없는 모드(headless shell)에서는 Zalo QR이 '잘못된 QR'로 거절됐다(대표 2026-12-20 휴대폰 화면) →
-        # 진짜 크롬 엔진의 새 화면 없는 모드(--headless=new)로 연다(화면 장치 없이 같은 브라우저).
         str(profile_dir()), headless=False, executable_path=os.getenv("ZALO_CHROMIUM") or None,
-        args=["--headless=new", "--disable-blink-features=AutomationControlled"],
-        user_agent=UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
+        args=(["--disable-blink-features=AutomationControlled"] if headed
+              else ["--headless=new", "--disable-blink-features=AutomationControlled"]),
+        user_agent=None if headed else UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
     ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
     return ctx
 
