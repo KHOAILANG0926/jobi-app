@@ -266,6 +266,20 @@ const get=async(query='')=>{const r=response();await admin({method:'GET',url:'/a
   assert.equal(snapshot(),before,'전 과정에서 공고·공고 기록·예전 칸 표·신호 변경 0건')
   tables.detail_line_kinds=[]; tables.local_jobs=[]; tables.research_artifacts=[]
 }
+// 같은 게시판의 중복 의심 목록(대표 2026-12-20 졸리비 사례): 두 공고의 모집 직무(코드+원문 직무 이름)·대표 코드를 함께 돌려준다 —
+// 직무 목록이 없는 예전 공고는 빈 목록. 목록 보기는 아무것도 쓰지 않는다.
+{
+  tables.local_jobs=[
+    {id:7990,origin:'crawler',title:'Jollibee mới',company:'Jollibee',duplicate_status:'suspect',duplicate_of:7802,duplicate_reason:'job_unclear',occupation_code:'5131',occupation_roles:[{code:'51310',role:'Nhân viên phục vụ'}]},
+    {id:7802,origin:'crawler',title:'Jollibee cũ',company:'Jollibee',occupation_code:'5131',occupation_roles:null},
+  ]
+  const before=writes.length
+  const body=await get() as unknown as {duplicates:Row[]}
+  assert.deepEqual(body.duplicates,[{jobId:7990,title:'Jollibee mới',company:'Jollibee',reason:'job_unclear',code:'5131',roles:[{code:'51310',role:'Nhân viên phục vụ'}],
+    other:{jobId:7802,title:'Jollibee cũ',company:'Jollibee',code:'5131',roles:[]}}],'두 공고 직무·대표 코드, 목록 없는 예전 공고는 빈 목록')
+  assert.equal(writes.length,before,'중복 목록 보기는 쓰기 0건')
+  tables.local_jobs=[]
+}
 // 같은 게시판의 중복 결정(대표 2026-12-18): 신규 유지·기존 유지·중복 아님 3가지만 받고(그 밖은 DB를 부르기 전에 거부), 줄 고르기 기록은 건드리지 않는다
 {
   const before=writes.length
