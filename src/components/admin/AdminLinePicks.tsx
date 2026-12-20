@@ -4,18 +4,18 @@ import { supabase } from '../../lib/supabase'
 type Pending = { jobId: number; title: string; line: string }
 // 관리자 결정(대표 2026-12-17 관리자 분류 재사용): 이번 공고만(job) / 다음 공고에도(common) / 옮겨 단 기록(reused) — 수정·해제
 type Decision = { jobId: number | null; title: string | null; line: string; field: string; code: string; scope: 'job' | 'common' | 'reused'; released: boolean; at: string | null; legacy: boolean }
-const SCOPES = [['job', 'Chỉ tin này (이번 공고에만)'], ['common', 'Cả các tin sau (다음 공고에도)']] as const
+const SCOPES = [['job', 'Chỉ tin này'], ['common', 'Cả các tin sau']] as const
 const SCOPE_LABEL: Record<Decision['scope'], string> = { job: 'Chỉ tin này', common: 'Cả các tin sau', reused: 'Dùng lại từ lựa chọn chung' }
 // 중복 의심(Lee 2026-11-07): 회사는 같은데 일·위치를 확정 못 한 새 공고(비공개 대기)
 type DupSuspect = { jobId: number; title: string; company: string | null; reason: string | null; other: { jobId: number; title: string; company: string | null } | null }
 const DUP_REASON: Record<string, string> = {
-  job_unclear: 'chưa rõ công việc cụ thể (업무 불명확)',
-  location_unclear: 'chưa xác định được vị trí chính xác (위치 불명확)',
-  job_and_location_unclear: 'chưa rõ công việc và vị trí (업무·위치 불명확)',
-  multiple_same: 'trùng với nhiều tin đang công khai (같은 공고 후보 여럿)',
-  same_with_unclear: 'trùng một tin, còn tin khác chưa rõ (같은 공고 + 애매한 후보)',
-  partial_role_overlap: 'chỉ trùng một phần vị trí — tin cũ còn vị trí khác (일부 직무만 겹침)',
-  posted_unclear: 'không xác định được tin nào mới hơn — thiếu ngày đăng hoặc cùng ngày (게시일 불확실)',
+  job_unclear: 'Chưa rõ công việc cụ thể',
+  location_unclear: 'Chưa xác định được vị trí chính xác',
+  job_and_location_unclear: 'Chưa rõ công việc và vị trí',
+  multiple_same: 'Trùng với nhiều tin đang công khai',
+  same_with_unclear: 'Trùng một tin, còn tin khác chưa rõ',
+  partial_role_overlap: 'Chỉ trùng một phần vị trí — tin cũ còn vị trí khác',
+  posted_unclear: 'Không xác định được tin nào mới hơn — thiếu ngày đăng hoặc cùng ngày',
 }
 // 사유 뒤의 덧붙임(':겹친 코드', ':admin_…')은 원래 글자 그대로 함께 보인다 — 사유 글자와 덧붙임을 따로 그려 사전(ko·en)이 사유 글자를 통째로 찾게 한다
 const dupReason = (r: string | null): [string, string] => { const [key, ...rest] = (r ?? '').split(':'); return DUP_REASON[key] ? [DUP_REASON[key], rest.map(x => ` · ${x}`).join('')] : [r || '—', ''] }
