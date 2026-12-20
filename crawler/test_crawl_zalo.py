@@ -121,15 +121,27 @@ def cookie_forms():
     assert crawl_zalo.cookies_from("") == []
 
 
-def phone_forms():
-    assert crawl_zalo.phone_parts("0912 345 678") == ("+84", "912345678")
-    assert crawl_zalo.phone_parts("+84912345678") == ("+84", "912345678")
-    assert crawl_zalo.phone_parts("+82 010-1234-5678") == ("+82", "1012345678")
-    assert crawl_zalo.phone_parts("") == ("+84", "")
+def session_reuse():
+    """이미 로그인된 세션이면 login이 로그인 화면(id.zalo.me)을 열지 않고 끝난다 — QR·새 로그인 없음."""
+    os.environ["ZALO_QR_DIR"] = tempfile.mkdtemp()
+    visited = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("ZALO_CHROMIUM") or None)
+        ctx = browser.new_context()
+        def answer(route):
+            if route.request.resource_type != "document":
+                return route.abort()
+            visited.append(route.request.url)
+            route.fulfill(content_type="text/html; charset=utf-8", body='<input placeholder="Tìm kiếm">')
+        ctx.route("**/*", answer)
+        assert crawl_zalo.login(ctx, 5)
+        browser.close()
+    assert visited and not any("id.zalo.me" in u for u in visited), visited
+    assert os.path.exists(os.path.join(os.environ["ZALO_QR_DIR"], "LOGGED_IN"))
 
 
-def test_phone_forms():
-    phone_forms()
+def test_session_reuse():
+    session_reuse()
 
 
 def test_cookie_forms():
@@ -144,7 +156,7 @@ if __name__ == "__main__":
     bodies = sample_requests()
     sidebar_flow()
     cookie_forms()
-    phone_forms()
+    session_reuse()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")
     if "--json" in sys.argv:
         print(json.dumps(bodies))
