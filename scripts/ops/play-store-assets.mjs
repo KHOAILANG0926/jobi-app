@@ -37,7 +37,7 @@ h1{position:absolute;left:64px;top:186px;font-size:60px;line-height:1.05;font-we
 .phone .scr img{width:100%;height:auto;display:block}
 </style></head><body>
 <div class="logo"><img src="data:image/png;base64,${logoB64}" alt=""></div>
-<h1>Việc gần Bạn</h1>
+<h1>Việc gần Tôi</h1>
 <div class="tag">Tìm việc làm ngay gần nơi bạn sống và làm việc</div>
 <div class="feats"><span>Bản đồ việc làm</span><span>Ứng tuyển nhanh</span><span>Nhắn tin với nhà tuyển dụng</span></div>
 <div class="phone"><div class="scr"><img src="data:image/jpeg;base64,${shotB64}" alt=""></div></div>

@@ -1,3 +1,10 @@
+## 2026-12-20 — 서비스 이름 Việc gần Bạn → Việc gần Tôi (Claude)
+- 요청: 대표 "우리 이름도 전체적으로 다 바꾸자. Việc gần Tôi로" (새 도메인 việcgầntôi.com 구입, viecgantoi.com 내일 구입 예정).
+- 변경: 화면·SEO·앱 설치 정보에 나오는 서비스 이름 글자만 교체(src·api/ssr.js·index.html·app.html·public/manifest.json·offline.html·android/twa-manifest.json·play-store-assets, 번역 사전 ko·en 키·값 함께, 한국어 조사 는/가/로 맞춤). 틀·CSS 변경 없음. `test-desktop-baseline.mjs` 기준값 3개 갱신.
+- 손대지 않음: 도메인 주소(viecganban.vn — 새 도메인 DNS 연결 전), 앱 패키지 이름(vn.viecganban.app — 바꾸면 Play 새 앱), 규정·기록 문서, 지난 migration, 일반 문구 "tìm việc gần bạn".
+- 검증: tsc·build·npm test 191/191 로컬 통과.
+- 남은 문제: 도메인 연결 뒤 주소 교체 별도 작업. Play 스토어 앱 이름·Zalo 앱·Facebook 페이지 이름은 각 관리 화면에서 바꿔야 함.
+
 ## 2026-12-19 — 관리자 화면 정리: 공고 구역·실제 사용자·브랜드 수정 칸 (Claude)
 - 요청: 대표 "관리해야 되는 항목 따로, 완료된 공고 일렬로 둘 필요 없음 / 유저는 실제 유저 / 브랜드 수정 눌러도 뭐 하는 게 없어" → "수정해".
 - 변경: `AdminJobs.tsx` 처리 필요(비공개·숨김 아님·마감 전 + 확인할 줄)·운영 중·종료·숨김·직접 등록 구역 · `AdminDashboard.tsx` 등록 양식을 직접 등록 구역으로, 대시보드 숫자 실제 가입자만 · `AdminUsers.tsx` 이메일·전화·최근 로그인, 시험 계정 기본 숨김 · `AdminBrands.tsx` 수정 칸을 누른 줄 아래 · migration `20261219120000_admin_list_users_contact.sql`(+setup·local·production_check) · 선행 PR #1644 검사기(`admin-navigation-check.mjs`) 구역 화면 대응.
