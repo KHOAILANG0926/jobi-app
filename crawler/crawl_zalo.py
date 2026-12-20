@@ -180,27 +180,38 @@ def login(ctx, wait: int) -> bool:
     qr.mkdir(parents=True, exist_ok=True)
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
     failed = watch_hosts(page)
-    page.goto(LOGIN, wait_until="domcontentloaded")
-    end, host, tries = time.time() + wait, "", 0
+    page.goto(LOGIN, wait_until="domcontentloaded", timeout=60000)
+    end, host, tries, errors = time.time() + wait, "", 0, {}
+
+    def step(name, fn):
+        """한 동작이 시간 초과·화면 바뀜으로 실패해도 로그인 대기를 끝내지 않는다(단계 이름과 오류 종류만 처음 한 번 찍음)."""
+        try:
+            return fn()
+        except Error as exc:
+            if name not in errors:
+                print(f"단계 {name} 실패: {type(exc).__name__}")
+            errors[name] = errors.get(name, 0) + 1
+            return None
+
     while time.time() < end:
         page.wait_for_timeout(5000)
         tries += 1
         if urlsplit(page.url).netloc != host:
             host = urlsplit(page.url).netloc
             print(f"화면 호스트: {host}")
-        if tries % 6 == 0 and "Đang đăng nhập" in page.inner_text("body"):  # '로그인 중'에서 30초 넘게 멈춤
+        body = step("read", lambda: page.inner_text("body", timeout=5000)) or ""
+        if tries % 6 == 0 and "Đang đăng nhập" in body:  # '로그인 중'에서 30초 넘게 멈춤
             print(f"로그인 중 화면에서 멈춤 — 다시 엶(실패 요청 호스트: {json.dumps(failed)})")
-            page.goto(LOGIN, wait_until="domcontentloaded")
-        if logged_in(page):
+            step("reopen", lambda: page.goto(LOGIN, wait_until="domcontentloaded", timeout=30000))
+        if step("check", lambda: logged_in(page)):
             (qr / "LOGGED_IN").write_text("ok")
             print("Zalo 로그인됨 — 로그인 상태를 수집용 컴퓨터에 저장했습니다")
             return True
-        for word in ("Lấy mã mới", "Get new code", "Làm mới"):  # QR 만료 화면
-            btn = page.get_by_text(word, exact=False)
-            if btn.count():
-                btn.first.click()
-                page.wait_for_timeout(3000)
-        page.screenshot(path=str(qr / "qr.png"))
+        for word in ("Lấy mã mới", "Get new code"):  # QR 만료 화면
+            if word in body:
+                step("refresh", lambda: page.get_by_text(word, exact=False).first.click(timeout=3000))
+        step("shot", lambda: page.screenshot(path=str(qr / "qr.png"), timeout=10000, animations="disabled"))
+    print(f"실패 단계 횟수: {json.dumps(errors)} · 실패 요청 호스트: {json.dumps(failed)}")
     print("로그인 대기 시간 끝 — 로그인되지 않음")
     return False
 
