@@ -274,21 +274,24 @@ MENU_JS = r"""() => {
 }"""
 
 
-def login_menu(page) -> None:
+def login_menu(page) -> str:
     """QR 화면 오른쪽 위 메뉴(≡)를 열어 다른 로그인 방법(전화번호 등)의 이름만 찍고 닫는다 — QR 대신 쓸 방법 확인(대표 2026-12-20). 화면 글자만, 값 없음."""
     try:
         before = set(page.inner_text("body", timeout=5000).splitlines())
         if not page.evaluate(MENU_JS):
             print("로그인 메뉴 버튼 못 찾음")
-            return
+            return "로그인 메뉴 버튼 못 찾음"
         page.wait_for_timeout(1500)
         new = [t.strip() for t in page.inner_text("body", timeout=5000).splitlines() if t.strip() and t not in before]
-        print(f"로그인 메뉴 항목: {json.dumps(new[:10], ensure_ascii=False)}")
+        line = f"로그인 메뉴 항목: {json.dumps(new[:10], ensure_ascii=False)}"
+        print(line)
         page.screenshot(path=str(Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr")) / "menu.png"), timeout=10000)
         page.keyboard.press("Escape")
         page.wait_for_timeout(800)
+        return line
     except Error as exc:
         print(f"로그인 메뉴 확인 실패: {type(exc).__name__}")
+        return f"로그인 메뉴 확인 실패: {type(exc).__name__}"
 
 
 def login(ctx, wait: int) -> bool:
@@ -300,7 +303,7 @@ def login(ctx, wait: int) -> bool:
     print(f"브라우저: {'화면 없는 표시 있음' if 'Headless' in ua else '일반 크롬 표시'} · webdriver={page.evaluate('navigator.webdriver')}")
     page.goto(LOGIN, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_timeout(5000)
-    login_menu(page)
+    menu = login_menu(page)
     start, last_state = time.time(), None
     end, host, tries, errors = time.time() + wait, "", 0, {}
 
@@ -338,6 +341,7 @@ def login(ctx, wait: int) -> bool:
         step("shot", lambda: page.screenshot(path=str(qr / "qr.png"), timeout=10000, animations="disabled"))
     print(f"실패 단계 횟수: {json.dumps(errors)} · 실패 요청 호스트: {json.dumps(failed)}")
     print("Zalo 응답(많은 순): " + json.dumps(dict(sorted(answers.items(), key=lambda kv: -kv[1])[:15]), ensure_ascii=False))
+    print(menu)  # 실행 결과는 끝 5줄만 보이므로 메뉴 항목을 끝에 한 번 더
     print("로그인 대기 시간 끝 — 로그인되지 않음")
     return False
 
