@@ -411,8 +411,6 @@ export const EN: Record<string, string> = {
   "Chỉ lựa chọn chung đang áp dụng": "Only shared choices in effect",
   "Không có lựa chọn nào.": "No choices.",
   "(không gắn tin)": "(not linked to a job)",
-  "· lựa chọn cũ": "· old choice",
-  "· ĐÃ BỎ ÁP DỤNG": "· UNAPPLIED",
   "(lựa chọn chung — áp dụng cho các tin sau)": "(shared choice — applies to future jobs)",
   "Bỏ áp dụng": "Unapply",
   "← Trang trước": "← Previous page",
