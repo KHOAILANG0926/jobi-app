@@ -73,9 +73,11 @@ def sidebar_flow():
     msg = '<div class="chat-item" data-message-id="m1"><div class="text-message">Tuyển công nhân lắp ráp tại nhà máy ABC, Bắc Ninh, lương 10 triệu.</div></div>'
     html = f"""<input placeholder="Tìm kiếm">
       <div style="position:absolute;left:0;top:100px;width:400px">
-        <div onclick="show('Việc làm Bắc Ninh')"><span>Việc làm Bắc Ninh</span></div>
-        <div><span>Gia đình</span></div>
-        <div onclick="show('x')"><span>Tuyển gấp 5 bạn nữ</span></div>
+        <div onclick="show('JOB VIỆC LÀM LƯƠNG CAO')"><div class="name"><img alt=""><span>JOB VIỆC LÀM LƯƠNG CAO</span></div><div>Long Nhật: TUYỂN DỤNG NHIỀU</div></div>
+        <div onclick="show('⚡JOB CÁC CTY TRUNG')"><div class="name">⚡JOB CÁC CTY TRUNG</div><div>Long Nhật: KCN KIM BẢNG</div></div>
+        <div onclick="show('⚡SHARE CV MIỀN BẮC')"><div class="name">⚡SHARE CV MIỀN BẮC</div></div>
+        <div><span>Gia đình</span></div><div><span>Tuyển gấp việc làm</span></div>
+        <div onclick="show('x')"><span>JOB mới: tuyển 5 bạn nữ</span></div>
       </div>
       <div style="position:absolute;left:600px;top:0"><div id="header-title"></div><div id="messageView"></div></div>
       <script>function show(t){{document.getElementById('header-title').innerText=t;
@@ -90,11 +92,13 @@ def sidebar_flow():
         page.goto("https://chat.zalo.me/")
         assert crawl_zalo.logged_in(page)
         names = crawl_zalo.group_names(page)
-        assert names == ["Việc làm Bắc Ninh", "Tuyển gấp 5 bạn nữ"], names
+        assert names == ["JOB VIỆC LÀM LƯƠNG CAO", "⚡JOB CÁC CTY TRUNG", "⚡SHARE CV MIỀN BẮC", "JOB mới: tuyển 5 bạn nữ"], names  # 일반 대화 제외
+        assert all(crawl_zalo.job_room(n) for n in ["⚡SHARE CV MIỀN BẮC", "⚡JOB KHỐI VP MIỀN BẮC", "⚡JOB TIẾNG HOA", "SHARE CV MIỀN NAM"])
+        assert not any(crawl_zalo.job_room(n) for n in ["Gia đình", "Tuyển gấp việc làm", "Game Center", "사출/조립 잘로 방"])
         assert not crawl_zalo.open_group(page, "Không có")
         got, opened = crawl_zalo.collect(page, names, 5)
-        assert opened == 1 and len(got) == 1  # 미리 보기 조각은 제목이 달라 읽지 않음
-        crawl_zalo.save_seen({got[0]["source_id"]})
+        assert opened == 3 and len(got) == 3  # JOB 방 2곳·SHARE CV 방에서 1건씩(방 이름이 글 식별에 들어감), 미리 보기 조각은 읽지 않음
+        crawl_zalo.save_seen({j["source_id"] for j in got})
         again, _ = crawl_zalo.collect(page, names, 5)
         assert again == []  # 본 글은 다시 보내지 않음
         page.set_content('<div class="qr"><img alt="QR"></div>')

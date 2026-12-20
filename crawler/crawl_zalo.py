@@ -28,7 +28,16 @@ ZALO = "https://chat.zalo.me/"
 LOGIN = "https://id.zalo.me/account?continue=https%3A%2F%2Fchat.zalo.me%2F"  # QR 로그인 화면(대화 화면은 로그인이 없으면 '로그인 중'에서 멈출 수 있음)
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/124.0.0.0 Safari/537.36")
-GROUP_WORDS = re.compile(r"tuyển|tuyen|việc làm|viec lam|việc|lao động|lao dong|công nhân|cong nhan|thợ|job|kcn|khu công nghiệp", re.I)
+# 수집 대상 = HIỆP HỘI NHÂN SỰ의 ⚡ 채용 방 5곳: 이름이 ⚡로 시작하거나 JOB·SHARE CV로 시작하는 방(대표 2026-12-20 —
+# SHARE CV 방에도 실제 채용 공고가 올라오므로 포함. 이력서 글과 채용 공고 구분은 기존 판정(early_verdict·받는 곳)이 한다).
+# ⚡가 그림 이모지로 들어가 글자에 없을 때도 JOB·SHARE CV 머리로 찾는다. 그 밖의 대화(개인·게임·다른 그룹)는 열지 않는다.
+ROOM = re.compile(r"^\s*⚡|^[^0-9A-Za-zÀ-ỹ]*(JOB|SHARE\s*CV)\b", re.I)
+
+
+def job_room(name: str) -> bool:
+    return bool(ROOM.search(name))
+
+
 MAX_GROUPS = 10
 
 
@@ -112,28 +121,32 @@ def logged_in(page) -> bool:
 
 
 def group_names(page) -> list[str]:
-    """왼쪽 대화 목록(화면 왼쪽 460px 안)에서 채용 낱말이 든 짧은 글자 조각 — 대화 이름 후보. 열어서 제목이 같을 때만 읽으므로 미리 보기 글이 섞여도 안전하다."""
+    """왼쪽 대화 목록(화면 왼쪽 460px 안)에서 채용 공고 방 이름(job_room) — 이름 안에 그림 이모지(⚡)가 끼어 있어도 이름 칸 전체 글자로 본다.
+    같은 글자를 가진 안쪽 칸이 있으면 가장 안쪽 칸만. 열어서 제목이 같을 때만 읽으므로 미리 보기 글이 섞여도 안전하다."""
     names = page.evaluate(r"""() => {
       const out = []
       for (const e of document.querySelectorAll('div, span')) {
-        if (e.children.length || !e.getClientRects().length) continue
+        if (!e.getClientRects().length || e.querySelectorAll('*').length > 4) continue
         const r = e.getBoundingClientRect(), t = (e.innerText || '').replace(/\u00a0/g, ' ').trim()
-        if (r.left < 460 && r.top > 60 && t.length >= 3 && t.length <= 90 && !out.includes(t)) out.push(t)
+        if (r.left < 460 && r.top > 60 && t.length >= 3 && t.length <= 90 && !t.includes('\n') && !out.includes(t)) out.push(t)
       }
       return out
     }""")
-    return [n for n in names if GROUP_WORDS.search(n)][:MAX_GROUPS]
+    return [n for n in names if job_room(n)][:MAX_GROUPS]
 
 
 def open_group(page, name: str) -> bool:
     """대화 목록에서 이름이 정확히 같은 조각을 누르고 제목이 바뀔 때까지 기다린다."""
     clicked = page.evaluate(r"""name => {
-      for (const e of document.querySelectorAll('div, span')) {
-        if (e.children.length || !e.getClientRects().length) continue
+      const hits = [...document.querySelectorAll('div, span')].filter(e => {
+        if (!e.getClientRects().length) return false
         const r = e.getBoundingClientRect(), t = (e.innerText || '').replace(/\u00a0/g, ' ').trim()
-        if (r.left < 460 && r.top > 60 && t === name) { e.click(); return true }
-      }
-      return false
+        return r.left < 460 && r.top > 60 && t === name
+      })
+      const inner = hits.find(e => !hits.some(o => o !== e && e.contains(o)))  // 가장 안쪽 칸
+      if (!inner) return false
+      inner.click()
+      return true
     }""", name)
     if not clicked:
         return False
@@ -161,8 +174,10 @@ def browser(pw):
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
     ctx = pw.chromium.launch_persistent_context(
-        str(profile_dir()), headless=True, executable_path=os.getenv("ZALO_CHROMIUM") or None,
-        args=["--disable-blink-features=AutomationControlled"],
+        # 예전 화면 없는 모드(headless shell)에서는 Zalo QR이 '잘못된 QR'로 거절됐다(대표 2026-12-20 휴대폰 화면) →
+        # 진짜 크롬 엔진의 새 화면 없는 모드(--headless=new)로 연다(화면 장치 없이 같은 브라우저).
+        str(profile_dir()), headless=False, executable_path=os.getenv("ZALO_CHROMIUM") or None,
+        args=["--headless=new", "--disable-blink-features=AutomationControlled"],
         user_agent=UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
     ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
     return ctx
@@ -175,12 +190,40 @@ def watch_hosts(page) -> dict:
     return failed
 
 
+def watch_answers(page) -> dict:
+    """진단: Zalo 쪽 응답을 '호스트+경로 HTTP상태'로만 센다(물음표 뒤 값·내용 없음) — QR 대기 요청이 실제로 오가는지 본다."""
+    seen: dict = {}
+
+    def on(r):
+        u = urlsplit(r.url)
+        if u.netloc.endswith("zalo.me"):
+            k = f"{u.netloc}{u.path[:60]} {r.status}"
+            seen[k] = seen.get(k, 0) + 1
+    page.on("response", on)
+    return seen
+
+
+QR_STATE = r"""() => {
+  const q = document.querySelector('canvas') || [...document.querySelectorAll('img')].find(i => /qr|data:image/i.test(i.src) && i.naturalWidth > 100)
+  let mark = ''
+  try { mark = q ? (q.tagName === 'CANVAS' ? q.toDataURL() : q.src) : '' } catch (e) { mark = 'unreadable' }
+  let h = 0
+  for (let i = 0; i < mark.length; i++) h = (h * 31 + mark.charCodeAt(i)) | 0
+  const text = document.body ? document.body.innerText : ''
+  const words = ['hết hạn', 'Lấy mã mới', 'quét', 'Xác nhận', 'expired', 'không hợp lệ'].filter(w => text.toLowerCase().includes(w.toLowerCase()))
+  return {qr: q ? h : null, words}
+}"""
+
+
 def login(ctx, wait: int) -> bool:
     qr = Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr"))
     qr.mkdir(parents=True, exist_ok=True)
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
-    failed = watch_hosts(page)
+    failed, answers = watch_hosts(page), watch_answers(page)
+    ua = page.evaluate("navigator.userAgent")
+    print(f"브라우저: {'화면 없는 표시 있음' if 'Headless' in ua else '일반 크롬 표시'} · webdriver={page.evaluate('navigator.webdriver')}")
     page.goto(LOGIN, wait_until="domcontentloaded", timeout=60000)
+    start, last_state = time.time(), None
     end, host, tries, errors = time.time() + wait, "", 0, {}
 
     def step(name, fn):
@@ -200,6 +243,10 @@ def login(ctx, wait: int) -> bool:
             host = urlsplit(page.url).netloc
             print(f"화면 호스트: {host}")
         body = step("read", lambda: page.inner_text("body", timeout=5000)) or ""
+        state = step("qr", lambda: page.evaluate(QR_STATE))
+        if state and state != last_state:
+            last_state = state
+            print(f"{int(time.time() - start)}초: QR {'있음 #' + str(state['qr'] % 10000) if state['qr'] is not None else '없음'} · 화면 낱말 {state['words']}")
         if tries % 6 == 0 and "Đang đăng nhập" in body:  # '로그인 중'에서 30초 넘게 멈춤
             print(f"로그인 중 화면에서 멈춤 — 다시 엶(실패 요청 호스트: {json.dumps(failed)})")
             step("reopen", lambda: page.goto(LOGIN, wait_until="domcontentloaded", timeout=30000))
@@ -212,6 +259,7 @@ def login(ctx, wait: int) -> bool:
                 step("refresh", lambda: page.get_by_text(word, exact=False).first.click(timeout=3000))
         step("shot", lambda: page.screenshot(path=str(qr / "qr.png"), timeout=10000, animations="disabled"))
     print(f"실패 단계 횟수: {json.dumps(errors)} · 실패 요청 호스트: {json.dumps(failed)}")
+    print("Zalo 응답(많은 순): " + json.dumps(dict(sorted(answers.items(), key=lambda kv: -kv[1])[:15]), ensure_ascii=False))
     print("로그인 대기 시간 끝 — 로그인되지 않음")
     return False
 
