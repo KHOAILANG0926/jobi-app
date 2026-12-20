@@ -384,8 +384,6 @@ export const KO: Record<string, string> = {
   "Chọn loại cho tin {0}": "공고 {0}의 유형 선택",
   "Chọn một mục": "항목 선택",
   "Lưu lựa chọn": "선택 저장",
-  "Khớp": "일치",
-  "Không khớp": "불일치",
   "· lựa chọn cũ": "· 예전 선택",
   "· ĐÃ BỎ ÁP DỤNG": "· 적용 해제됨",
   "🔁 Nghi trùng lặp (": "🔁 중복 의심 (",
