@@ -25,6 +25,7 @@ import intake_send
 import seen_state
 
 ZALO = "https://chat.zalo.me/"
+LOGIN = "https://id.zalo.me/account?continue=https%3A%2F%2Fchat.zalo.me%2F"  # QR 로그인 화면(대화 화면은 로그인이 없으면 '로그인 중'에서 멈출 수 있음)
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/124.0.0.0 Safari/537.36")
 GROUP_WORDS = re.compile(r"tuyển|tuyen|việc làm|viec lam|việc|lao động|lao dong|công nhân|cong nhan|thợ|job|kcn|khu công nghiệp", re.I)
@@ -159,19 +160,37 @@ def save_seen(keys: set) -> None:
 def browser(pw):
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
-    return pw.chromium.launch_persistent_context(
+    ctx = pw.chromium.launch_persistent_context(
         str(profile_dir()), headless=True, executable_path=os.getenv("ZALO_CHROMIUM") or None,
+        args=["--disable-blink-features=AutomationControlled"],
         user_agent=UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
+    ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+    return ctx
+
+
+def watch_hosts(page) -> dict:
+    """진단: 실패한 요청의 호스트 이름만 센다(주소 뒤쪽·내용 없음)."""
+    failed: dict = {}
+    page.on("requestfailed", lambda r: failed.__setitem__(urlsplit(r.url).netloc, failed.get(urlsplit(r.url).netloc, 0) + 1))
+    return failed
 
 
 def login(ctx, wait: int) -> bool:
     qr = Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr"))
     qr.mkdir(parents=True, exist_ok=True)
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
-    page.goto(ZALO, wait_until="domcontentloaded")
-    end = time.time() + wait
+    failed = watch_hosts(page)
+    page.goto(LOGIN, wait_until="domcontentloaded")
+    end, host, tries = time.time() + wait, "", 0
     while time.time() < end:
         page.wait_for_timeout(5000)
+        tries += 1
+        if urlsplit(page.url).netloc != host:
+            host = urlsplit(page.url).netloc
+            print(f"화면 호스트: {host}")
+        if tries % 6 == 0 and "Đang đăng nhập" in page.inner_text("body"):  # '로그인 중'에서 30초 넘게 멈춤
+            print(f"로그인 중 화면에서 멈춤 — 다시 엶(실패 요청 호스트: {json.dumps(failed)})")
+            page.goto(LOGIN, wait_until="domcontentloaded")
         if logged_in(page):
             (qr / "LOGGED_IN").write_text("ok")
             print("Zalo 로그인됨 — 로그인 상태를 수집용 컴퓨터에 저장했습니다")
