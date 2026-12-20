@@ -108,6 +108,23 @@ def sidebar_flow():
     assert open(os.path.join(state, "seen.json")).read().count(got[0]["source_id"]) == 1
 
 
+def cookie_forms():
+    exported = json.dumps([
+        {"domain": ".zalo.me", "name": "zpsid", "value": "A", "path": "/", "secure": True, "httpOnly": True, "sameSite": "no_restriction", "expirationDate": 1893456000},
+        {"domain": "chat.zalo.me", "name": "zpw_sek", "value": "B", "path": "/", "secure": True, "httpOnly": True, "sameSite": "lax", "session": True},
+        {"domain": ".example.com", "name": "x", "value": "C"}])
+    got = crawl_zalo.cookies_from(exported)
+    assert [c["name"] for c in got] == ["zpsid", "zpw_sek"]  # zalo.me 쿠키만
+    assert got[0]["sameSite"] == "None" and got[0]["expires"] == 1893456000 and "expires" not in got[1] and got[1]["sameSite"] == "Lax"
+    plain = crawl_zalo.cookies_from("zpsid=A; zpw_sek=B; bad")
+    assert [(c["name"], c["domain"]) for c in plain] == [("zpsid", ".zalo.me"), ("zpw_sek", ".zalo.me")]
+    assert crawl_zalo.cookies_from("") == []
+
+
+def test_cookie_forms():
+    cookie_forms()
+
+
 def test_sidebar():
     sidebar_flow()
 
@@ -115,6 +132,7 @@ def test_sidebar():
 if __name__ == "__main__":
     bodies = sample_requests()
     sidebar_flow()
+    cookie_forms()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")
     if "--json" in sys.argv:
         print(json.dumps(bodies))

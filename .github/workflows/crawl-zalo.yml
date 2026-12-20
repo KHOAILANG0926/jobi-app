@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'login = QR 로그인(한 번) / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
+        description: 'import = PC에서 로그인한 Zalo 쿠키(Secret ZALO_COOKIES) 옮기기 / login = QR 로그인 / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
         type: choice
-        options: [login, probe, dryrun, save]
+        options: [import, login, probe, dryrun, save]
         default: probe
       max:
         description: 'save: 이번에 보낼 새 글 수(1~20)'
@@ -115,9 +115,19 @@ jobs:
           rm -rf "$ZALO_QR_DIR"/qr.png /tmp/qr[1-5]
           [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { echo "::error title=Zalo 로그인 안 됨::QR을 찍지 않았거나 시간이 지났습니다. login을 다시 실행해 주세요"; exit 1; }
 
+      # ── import: 대표 PC 브라우저에서 로그인한 Zalo Web 쿠키를 VPS 브라우저 폴더에 옮긴다(QR 없이, 대표 2026-12-20) ──
+      - name: PC 로그인 옮기기
+        if: env.MODE == 'import'
+        working-directory: crawler
+        env:
+          ZALO_COOKIES: ${{ secrets.ZALO_COOKIES }}  # PC에서 내보낸 Zalo 로그인 쿠키. 값은 출력하지 않음
+        run: |
+          [ -n "$ZALO_COOKIES" ] || { echo "::error title=ZALO_COOKIES 없음::GitHub Secrets에 ZALO_COOKIES를 넣어 주세요"; exit 1; }
+          python -u crawl_zalo.py --import-cookies
+
       # ── probe / dryrun / save ──
       - name: Zalo 수집
-        if: env.MODE != 'login' && steps.gate.outputs.skip != '1'
+        if: env.MODE != 'login' && env.MODE != 'import' && steps.gate.outputs.skip != '1'
         working-directory: crawler
         env:
           INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만). 값은 출력하지 않음
