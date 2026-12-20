@@ -171,8 +171,10 @@ def browser(pw):
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
     ctx = pw.chromium.launch_persistent_context(
-        str(profile_dir()), headless=True, executable_path=os.getenv("ZALO_CHROMIUM") or None,
-        args=["--disable-blink-features=AutomationControlled"],
+        # 예전 화면 없는 모드(headless shell)에서는 Zalo QR이 '잘못된 QR'로 거절됐다(대표 2026-12-20 휴대폰 화면) →
+        # 진짜 크롬 엔진의 새 화면 없는 모드(--headless=new)로 연다(화면 장치 없이 같은 브라우저).
+        str(profile_dir()), headless=False, executable_path=os.getenv("ZALO_CHROMIUM") or None,
+        args=["--headless=new", "--disable-blink-features=AutomationControlled"],
         user_agent=UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
     ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
     return ctx
@@ -185,12 +187,40 @@ def watch_hosts(page) -> dict:
     return failed
 
 
+def watch_answers(page) -> dict:
+    """진단: Zalo 쪽 응답을 '호스트+경로 HTTP상태'로만 센다(물음표 뒤 값·내용 없음) — QR 대기 요청이 실제로 오가는지 본다."""
+    seen: dict = {}
+
+    def on(r):
+        u = urlsplit(r.url)
+        if u.netloc.endswith("zalo.me"):
+            k = f"{u.netloc}{u.path[:60]} {r.status}"
+            seen[k] = seen.get(k, 0) + 1
+    page.on("response", on)
+    return seen
+
+
+QR_STATE = r"""() => {
+  const q = document.querySelector('canvas') || [...document.querySelectorAll('img')].find(i => /qr|data:image/i.test(i.src) && i.naturalWidth > 100)
+  let mark = ''
+  try { mark = q ? (q.tagName === 'CANVAS' ? q.toDataURL() : q.src) : '' } catch (e) { mark = 'unreadable' }
+  let h = 0
+  for (let i = 0; i < mark.length; i++) h = (h * 31 + mark.charCodeAt(i)) | 0
+  const text = document.body ? document.body.innerText : ''
+  const words = ['hết hạn', 'Lấy mã mới', 'quét', 'Xác nhận', 'expired', 'không hợp lệ'].filter(w => text.toLowerCase().includes(w.toLowerCase()))
+  return {qr: q ? h : null, words}
+}"""
+
+
 def login(ctx, wait: int) -> bool:
     qr = Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr"))
     qr.mkdir(parents=True, exist_ok=True)
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
-    failed = watch_hosts(page)
+    failed, answers = watch_hosts(page), watch_answers(page)
+    ua = page.evaluate("navigator.userAgent")
+    print(f"브라우저: {'화면 없는 표시 있음' if 'Headless' in ua else '일반 크롬 표시'} · webdriver={page.evaluate('navigator.webdriver')}")
     page.goto(LOGIN, wait_until="domcontentloaded", timeout=60000)
+    start, last_state = time.time(), None
     end, host, tries, errors = time.time() + wait, "", 0, {}
 
     def step(name, fn):
@@ -210,6 +240,10 @@ def login(ctx, wait: int) -> bool:
             host = urlsplit(page.url).netloc
             print(f"화면 호스트: {host}")
         body = step("read", lambda: page.inner_text("body", timeout=5000)) or ""
+        state = step("qr", lambda: page.evaluate(QR_STATE))
+        if state and state != last_state:
+            last_state = state
+            print(f"{int(time.time() - start)}초: QR {'있음 #' + str(state['qr'] % 10000) if state['qr'] is not None else '없음'} · 화면 낱말 {state['words']}")
         if tries % 6 == 0 and "Đang đăng nhập" in body:  # '로그인 중'에서 30초 넘게 멈춤
             print(f"로그인 중 화면에서 멈춤 — 다시 엶(실패 요청 호스트: {json.dumps(failed)})")
             step("reopen", lambda: page.goto(LOGIN, wait_until="domcontentloaded", timeout=30000))
@@ -222,6 +256,7 @@ def login(ctx, wait: int) -> bool:
                 step("refresh", lambda: page.get_by_text(word, exact=False).first.click(timeout=3000))
         step("shot", lambda: page.screenshot(path=str(qr / "qr.png"), timeout=10000, animations="disabled"))
     print(f"실패 단계 횟수: {json.dumps(errors)} · 실패 요청 호스트: {json.dumps(failed)}")
+    print("Zalo 응답(많은 순): " + json.dumps(dict(sorted(answers.items(), key=lambda kv: -kv[1])[:15]), ensure_ascii=False))
     print("로그인 대기 시간 끝 — 로그인되지 않음")
     return False
 
