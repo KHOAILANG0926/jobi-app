@@ -151,15 +151,19 @@ async function handleLinePicks(req,res,adminClient) {
       more:(picks||[]).length>DECISION_PAGE||legacyAll.length>(page+1)*DECISION_PAGE}
     // 중복 의심(Lee 2026-11-07): 회사는 같은데 일·위치를 확정 못 한 새 공고 — 같은 게시판에서 「중복 아님/중복」만 고른다.
     const {data:suspects,error:dupError}=await adminClient.from('local_jobs')
-      .select('id,title,company,duplicate_of,duplicate_reason').eq('duplicate_status','suspect').order('id',{ascending:false}).limit(100)
+      .select('id,title,company,duplicate_of,duplicate_reason,occupation_code,occupation_roles').eq('duplicate_status','suspect').order('id',{ascending:false}).limit(100)
     if(dupError) throw dupError
     const otherIds=[...new Set((suspects||[]).map(d=>d.duplicate_of).filter(Boolean))]
     const {data:others,error:otherError}=otherIds.length
-      ? await adminClient.from('local_jobs').select('id,title,company').in('id',otherIds) : {data:[],error:null}
+      ? await adminClient.from('local_jobs').select('id,title,company,occupation_code,occupation_roles').in('id',otherIds) : {data:[],error:null}
     if(otherError) throw otherError
     const byId=new Map((others||[]).map(o=>[o.id,o]))
-    const duplicates=(suspects||[]).map(d=>({jobId:d.id,title:d.title,company:d.company,reason:d.duplicate_reason,
-      other:byId.get(d.duplicate_of)?{jobId:d.duplicate_of,title:byId.get(d.duplicate_of).title,company:byId.get(d.duplicate_of).company}:null}))
+    // 두 공고의 모집 직무(occupation_roles: 공식 코드 + 원문 직무 이름)와 대표 코드를 함께 보여 관리자가 '같은 직무인지 확인 못 함'의 실제 이유
+    // (한쪽에 직무 목록 없음 / 코드 앞 3자리만 같음)를 보고 고르게 한다(대표 2026-12-20 졸리비 사례). 판정은 그대로 DB 함수.
+    const rolesOf=j=>Array.isArray(j?.occupation_roles)?j.occupation_roles.map(r=>({code:String(r?.code??''),role:String(r?.role??'')})):[]
+    const duplicates=(suspects||[]).map(d=>{const o=byId.get(d.duplicate_of)
+      return {jobId:d.id,title:d.title,company:d.company,reason:d.duplicate_reason,code:d.occupation_code??null,roles:rolesOf(d),
+        other:o?{jobId:d.duplicate_of,title:o.title,company:o.company,code:o.occupation_code??null,roles:rolesOf(o)}:null}})
     return res.status(200).json({pending,duplicates,decisions,decisionPage})
   }
   if(req.method === 'POST' && req.body?.action === 'duplicate-decision') {

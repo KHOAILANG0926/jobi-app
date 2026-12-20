@@ -4,6 +4,7 @@
 - 검증: tsc·build 통과, i18nLookup 시험 통과, 두 파일 문구 사전 대조 스크립트 누락 0(따옴표 안 조각 1건 제외).
 - 추가 전수 대조: 혼용된 사유·관리자 판정 문구를 베트남어 원문으로 정리하고, 펼쳐보기 패널의 제목·회사·OCR·상세요강에 `translate="no"`를 보강. R7 상태 문구·저장 선택 꼬리표 사전 키 추가. 실제 브라우저 확인은 관리자 페이지 로그인 세션 부재로 미완료.
 
+- 추가(대표 졸리비 중복 의심 지적): 사유 `job_unclear`·`location_unclear`·`job_and_location_unclear` 문구를 판정 뜻대로(같은 직무/지점인지 확인 못 함), 중복 카드에 두 공고의 모집 직무(코드+원문 직무 이름)·대표 코드와 실제 이유(한쪽 직무 목록 없음 / 코드 앞 3자리만 같음) 표시 — `api/_lib/admin-users.js`·`AdminLinePicks.tsx`·`api/_admin-duplicates.test.ts`, 판정(DB 함수)은 그대로. 빠졌던 `Khớp`·`Không khớp` 사전 키 복원.
 ## 2026-12-19 — 관리자 화면 정리: 공고 구역·실제 사용자·브랜드 수정 칸 (Claude)
 - 요청: 대표 "관리해야 되는 항목 따로, 완료된 공고 일렬로 둘 필요 없음 / 유저는 실제 유저 / 브랜드 수정 눌러도 뭐 하는 게 없어" → "수정해".
 - 변경: `AdminJobs.tsx` 처리 필요(비공개·숨김 아님·마감 전 + 확인할 줄)·운영 중·종료·숨김·직접 등록 구역 · `AdminDashboard.tsx` 등록 양식을 직접 등록 구역으로, 대시보드 숫자 실제 가입자만 · `AdminUsers.tsx` 이메일·전화·최근 로그인, 시험 계정 기본 숨김 · `AdminBrands.tsx` 수정 칸을 누른 줄 아래 · migration `20261219120000_admin_list_users_contact.sql`(+setup·local·production_check) · 선행 PR #1644 검사기(`admin-navigation-check.mjs`) 구역 화면 대응.
