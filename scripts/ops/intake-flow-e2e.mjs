@@ -251,14 +251,15 @@ try {
   //  관리자 '신규 유지'(같은 DB 함수 job_duplicate_decide)는 실제 공개 규정을 통과해 공개된 뒤에만 기존 공고를 내린다. 실제: 받는 곳·엔진·위치 쓰기·중복 판정·공개 함수·공개 조회.
   {
     const J = `JOY${RUN}`, JPHONE = '0912345670'
+    const dayAgo = (d) => new Date(Date.now() + 7 * 3600000 - d * 86400000).toISOString().slice(0, 10)   // 베트남 날짜 기준 d일 전(원문 게시일)
     const POSTS = {
-      old: { name: `${J} THÁI`, addr: '100 Huyền Quang, P.Kinh Bắc, TP. Bắc Ninh', roles: [['5131', 'Nhân viên phục vụ'], ['5120', 'Bếp phụ']] },
-      new: { name: `${J}THAI`, addr: '100 Huyền Quang, Kinh Bắc, Bắc Ninh', roles: [['5120', 'Bếp Phụ'], ['5120', 'Bếp chính']] },
+      old: { name: `${J} THÁI`, addr: '100 Huyền Quang, P.Kinh Bắc, TP. Bắc Ninh', roles: [['5131', 'Nhân viên phục vụ'], ['5120', 'Bếp phụ']], posted: dayAgo(10) },
+      new: { name: `${J}THAI`, addr: '100 Huyền Quang, Kinh Bắc, Bắc Ninh', roles: [['5120', 'Bếp Phụ'], ['5120', 'Bếp chính']], posted: dayAgo(1) },
       near: { name: `${J} THÁI`, addr: '102 Huyền Quang, Kinh Bắc, Bắc Ninh', roles: [['5120', 'Bếp phụ']] },
     }
     const textOf = (p) => [`${p.name} tuyển ${p.roles.map((r) => r[1]).join(', ')}`, ...p.roles.map((r) => `- ${r[1]}: 7 triệu/tháng`), 'Thời gian làm việc: 10h - 22h', `Địa chỉ: ${p.addr}`, `Liên hệ: ${JPHONE}`].join('\n')
     const postOf = (tag) => { const p = POSTS[tag], text = textOf(p)
-      return { source: 'facebook', source_url: `https://src.example/joy/${RUN}/${tag}`, title: `Tuyển ${p.roles[0][1]}`, company: '', location: 'Bắc Ninh', description: text, source_text: text, employer_phone: JPHONE, images: [], _company_from_text: true } }
+      return { source: 'facebook', source_url: `https://src.example/joy/${RUN}/${tag}`, title: `Tuyển ${p.roles[0][1]}`, company: '', location: 'Bắc Ninh', description: text, source_text: text, employer_phone: JPHONE, images: [], _company_from_text: true, ...(p.posted ? { source_posted_on: p.posted } : {}) } }
     const which = (text) => Object.keys(POSTS).find((k) => String(text ?? '').includes(POSTS[k].addr)) ?? 'old'
     const jmap = async (query) => {
       mapCalls.google += 1
@@ -288,13 +289,18 @@ try {
     const o = await send('old'), os = stateOf(o.id)
     rec('J1', '예전 글(서빙·주방): 등록·공개, 직무 목록(세부 코드 + 원문 직무 이름)과 지점 값(번지+거리) 저장', o.status === 200 && o.body?.status === 'registered' && os?.active === true
       && Array.isArray(os.roles) && os.roles.length === 2 && os.branch === '100 huyen quang', `${o.body?.status} #${o.id} · ${JSON.stringify({ active: os?.active, roles: os?.roles?.length, branch: os?.branch, s: os?.s })}`)
+    // J2 — 일부 직무만 겹침(대표 2026-12-20 가안): 예전 글(서빙·주방) → 새 글(주방만, 게시일이 더 늦음) = 자동 교체하지 않고 관리자 게시판(겹친 코드 기록), 예전 공고 그대로 공개
     const n = await send('new'), ns = stateOf(n.id), os2 = stateOf(o.id)
+    rec('J2', '새 글(같은 지점·주소 표기만 다름·주방만): 일부 직무만 겹침 → 관리자 게시판(비공개 suspect, 겹친 코드), 예전 공고 그대로 공개',
+      n.body?.status === 'registered' && ns?.active === false && ns.s === 'suspect' && Number(ns.of) === o.id && ns.reason === 'partial_role_overlap:5120' && os2?.active === true,
+      `새 #${n.id} ${JSON.stringify({ a: ns?.active, s: ns?.s, of: ns?.of, reason: ns?.reason })} · 예전 #${o.id} 공개 ${os2?.active}`)
+    const { data: kept, error: keepError } = await db.rpc('job_duplicate_decide', { p_job: n.id, p_decision: 'keep_new' })
+    const ns1 = stateOf(n.id), os3 = stateOf(o.id)
     const seen = await anon(`local_jobs?select=id&id=in.(${o.id},${n.id})`)
-    rec('J2', '새 글(같은 지점·주소 표기만 다름·주방만): 새 공고 공개 → 예전 공고 비공개(대신한 공고 번호 기록), 공개 조회에는 새 공고만',
-      n.body?.status === 'registered' && ns?.active === true && ns.s === 'cleared' && Number(ns.of) === o.id && ns.reason === 'same_job_branch_latest_post'
-        && os2?.active === false && os2.s === 'duplicate' && Number(os2.of) === n.id && String(os2.reason).startsWith('replaced_by_latest')
+    rec('J2b', "관리자 '신규 유지'(일부 겹침): 새 공고 공개 → 예전 공고 비공개(대신한 공고 번호 기록), 공개 조회에는 새 공고만",
+      !keepError && kept === 'replaces' && ns1?.active === true && os3?.active === false && os3.s === 'duplicate' && Number(os3.of) === n.id && String(os3.reason).startsWith('replaced_by_latest')
         && Array.isArray(seen) && seen.length === 1 && seen[0].id === n.id,
-      `새 #${n.id} ${JSON.stringify({ a: ns?.active, s: ns?.s, of: ns?.of })} · 예전 #${o.id} ${JSON.stringify({ a: os2?.active, s: os2?.s, of: os2?.of })} · 공개 조회 ${JSON.stringify(seen)}`)
+      `${keepError?.message ?? kept} · 새 #${n.id} ${ns1?.active} · 예전 #${o.id} ${JSON.stringify({ a: os3?.active, s: os3?.s, of: os3?.of })} · 공개 조회 ${JSON.stringify(seen)}`)
     const leaked = await anon(`local_jobs?select=occupation_roles,source_posted_on&id=eq.${n.id}`)
     rec('J3', '직무 목록·원문 게시일은 공개 조회로 읽지 못한다', leaked === null || leaked.every((x) => x.occupation_roles == null && x.source_posted_on == null), leaked === null ? '칸 거절' : '빈 값')
     const nb = await send('near'), nbs = stateOf(nb.id), ns2 = stateOf(n.id)
