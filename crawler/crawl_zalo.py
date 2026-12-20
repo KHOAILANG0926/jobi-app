@@ -28,13 +28,16 @@ ZALO = "https://chat.zalo.me/"
 LOGIN = "https://id.zalo.me/account?continue=https%3A%2F%2Fchat.zalo.me%2F"  # QR 로그인 화면(대화 화면은 로그인이 없으면 '로그인 중'에서 멈출 수 있음)
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/124.0.0.0 Safari/537.36")
-# 수집 대상 = 이름이 JOB으로 시작하는 채용 공고 방(앞의 ⚡ 같은 표시는 무시), 이력서 공유 방(SHARE CV·CV)은 제외(대표 2026-12-20)
-JOB_ROOM = re.compile(r"^[^0-9A-Za-zÀ-ỹ]*JOB\b", re.I)
-CV_ROOM = re.compile(r"share\s*cv|\bcv\b", re.I)
+# 수집 대상 = HIỆP HỘI NHÂN SỰ의 ⚡ 채용 방 5곳: 이름이 ⚡로 시작하거나 JOB·SHARE CV로 시작하는 방(대표 2026-12-20 —
+# SHARE CV 방에도 실제 채용 공고가 올라오므로 포함. 이력서 글과 채용 공고 구분은 기존 판정(early_verdict·받는 곳)이 한다).
+# ⚡가 그림 이모지로 들어가 글자에 없을 때도 JOB·SHARE CV 머리로 찾는다. 그 밖의 대화(개인·게임·다른 그룹)는 열지 않는다.
+ROOM = re.compile(r"^\s*⚡|^[^0-9A-Za-zÀ-ỹ]*(JOB|SHARE\s*CV)\b", re.I)
 
 
 def job_room(name: str) -> bool:
-    return bool(JOB_ROOM.search(name)) and not CV_ROOM.search(name)
+    return bool(ROOM.search(name))
+
+
 MAX_GROUPS = 10
 
 

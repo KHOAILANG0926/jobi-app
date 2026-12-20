@@ -92,11 +92,12 @@ def sidebar_flow():
         page.goto("https://chat.zalo.me/")
         assert crawl_zalo.logged_in(page)
         names = crawl_zalo.group_names(page)
-        assert names == ["JOB VIỆC LÀM LƯƠNG CAO", "⚡JOB CÁC CTY TRUNG", "JOB mới: tuyển 5 bạn nữ"], names  # SHARE CV·일반 대화 제외
-        assert not crawl_zalo.job_room("⚡SHARE CV MIỀN BẮC") and crawl_zalo.job_room("⚡JOB KHỐI VP MIỀN BẮC")
+        assert names == ["JOB VIỆC LÀM LƯƠNG CAO", "⚡JOB CÁC CTY TRUNG", "⚡SHARE CV MIỀN BẮC", "JOB mới: tuyển 5 bạn nữ"], names  # 일반 대화 제외
+        assert all(crawl_zalo.job_room(n) for n in ["⚡SHARE CV MIỀN BẮC", "⚡JOB KHỐI VP MIỀN BẮC", "⚡JOB TIẾNG HOA", "SHARE CV MIỀN NAM"])
+        assert not any(crawl_zalo.job_room(n) for n in ["Gia đình", "Tuyển gấp việc làm", "Game Center", "사출/조립 잘로 방"])
         assert not crawl_zalo.open_group(page, "Không có")
         got, opened = crawl_zalo.collect(page, names, 5)
-        assert opened == 2 and len(got) == 2  # JOB 방 2곳에서 1건씩(방 이름이 글 식별에 들어감), SHARE CV 방·미리 보기 조각은 읽지 않음
+        assert opened == 3 and len(got) == 3  # JOB 방 2곳·SHARE CV 방에서 1건씩(방 이름이 글 식별에 들어감), 미리 보기 조각은 읽지 않음
         crawl_zalo.save_seen({j["source_id"] for j in got})
         again, _ = crawl_zalo.collect(page, names, 5)
         assert again == []  # 본 글은 다시 보내지 않음
