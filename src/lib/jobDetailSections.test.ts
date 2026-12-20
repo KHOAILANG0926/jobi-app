@@ -500,3 +500,13 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(/\{tr\(extra\.label\)\}: \{tr\(extra\.text\)\}/.test(src), '상세요강 칸 위 근무조건 줄(모바일 Thời gian làm việc 등)도 번역')
   console.log('jobDetailSections: 직무별 요약 조각·다른 공고 제목 번역 통과')
 }
+
+{ // 대표 2026-12-20 「우리 이름도 전체적으로 다 바꾸자. Việc gần Tôi로」 — 상세 화면 글자 속 서비스 이름(수수료 경고·같은 회사 공고 수)
+  const fsName = 'node:fs'
+  const { readFileSync: read } = await import(fsName)
+  const src: string = read(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
+  assert(!src.includes('Việc gần Bạn'), '상세 화면에 옛 서비스 이름이 남아 있으면 안 됨')
+  assert(src.includes('Việc gần Tôi không thu phí'), '수수료 경고 문구의 서비스 이름')
+  assert(src.includes('tin tuyển dụng trên Việc gần Tôi'), '같은 회사 공고 수 문구의 서비스 이름')
+  console.log('jobDetailSections: 상세 화면 서비스 이름 Việc gần Tôi 통과')
+}
