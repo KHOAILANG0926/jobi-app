@@ -17,8 +17,8 @@ const DUP_REASON: Record<string, string> = {
   partial_role_overlap: 'chỉ trùng một phần vị trí — tin cũ còn vị trí khác (일부 직무만 겹침)',
   posted_unclear: 'không xác định được tin nào mới hơn — thiếu ngày đăng hoặc cùng ngày (게시일 불확실)',
 }
-// 사유 뒤의 덧붙임(':겹친 코드', ':admin_…')은 원래 글자 그대로 함께 보인다
-const dupReason = (r: string | null) => { const [key, ...rest] = (r ?? '').split(':'); return DUP_REASON[key] ? [DUP_REASON[key], ...rest].join(' · ') : (r || '—') }
+// 사유 뒤의 덧붙임(':겹친 코드', ':admin_…')은 원래 글자 그대로 함께 보인다 — 사유 글자와 덧붙임을 따로 그려 사전(ko·en)이 사유 글자를 통째로 찾게 한다
+const dupReason = (r: string | null): [string, string] => { const [key, ...rest] = (r ?? '').split(':'); return DUP_REASON[key] ? [DUP_REASON[key], rest.map(x => ` · ${x}`).join('')] : [r || '—', ''] }
 // 관리자 중복 게시판 3가지(대표 2026-12-18): 신규 유지 → 기존 비공개(신규가 실제로 공개된 뒤) / 기존 유지 → 신규 제외 / 중복 아님 → 모두 유지
 type DupDecision = 'keep_new' | 'duplicate' | 'not_duplicate'
 const DUP_DONE: Record<DupDecision, (id: number, r: unknown) => string> = {
@@ -115,8 +115,8 @@ export function AdminLinePicks() {
     {items.map(item => {
       const key = `${item.jobId}:${item.line}`
       return <div key={key} style={{borderTop:'1px solid #ddd',padding:'12px 0'}}>
-        <p><a href={`/viec-lam/sb-${item.jobId}`} target="_blank" rel="noreferrer">#{item.jobId} — {item.title}</a></p>
-        <p style={{whiteSpace:'pre-wrap'}}>{item.line}</p>
+        <p><a href={`/viec-lam/sb-${item.jobId}`} target="_blank" rel="noreferrer">#{item.jobId} — <span translate="no">{item.title}</span></a></p>
+        <p translate="no" style={{whiteSpace:'pre-wrap'}}>{item.line}</p>
         <select aria-label={`Chọn loại cho tin ${item.jobId}`} value={selected[key] || ''}
           onChange={e=>setSelected(prev=>({...prev,[key]:e.target.value}))}>
           <option value="">Chọn một mục</option>
@@ -141,9 +141,9 @@ export function AdminLinePicks() {
       {decisions.map(d => {
         const key = `d:${d.jobId}:${d.field}:${d.line}`
         return <div key={key} style={{borderTop:'1px solid #ddd',padding:'12px 0'}}>
-          <p>{d.jobId != null ? <a href={`/viec-lam/sb-${d.jobId}`} target="_blank" rel="noreferrer">#{d.jobId}{d.title ? ` — ${d.title}` : ''}</a> : <span>(không gắn tin)</span>}
+          <p>{d.jobId != null ? <a href={`/viec-lam/sb-${d.jobId}`} target="_blank" rel="noreferrer">#{d.jobId}{d.title && <> — <span translate="no">{d.title}</span></>}</a> : <span>(không gắn tin)</span>}
             {' · '}{SCOPE_LABEL[d.scope]}{d.legacy ? ' · lựa chọn cũ' : ''}{d.released ? ' · ĐÃ BỎ ÁP DỤNG' : ''}</p>
-          <p style={{whiteSpace:'pre-wrap'}}>{d.line} → <b>{d.code}</b></p>
+          <p style={{whiteSpace:'pre-wrap'}}><span translate="no">{d.line}</span> → <b>{d.code}</b></p>
           {(d.jobId != null || d.legacy) && <>
             <select aria-label={`Sửa loại cho tin ${d.jobId}`} value={selected[key] || d.code}
               onChange={e=>setSelected(prev=>({...prev,[key]:e.target.value}))}>
@@ -166,9 +166,9 @@ export function AdminLinePicks() {
     {dups.length > 0 && <div style={{borderTop:'2px solid #ddd',marginTop:'8px',paddingTop:'8px'}}>
       <h3>🔁 Nghi trùng lặp ({dups.length})</h3>
       {dups.map(d => <div key={d.jobId} style={{borderTop:'1px solid #ddd',padding:'12px 0'}}>
-        <p><a href={`/viec-lam/sb-${d.jobId}`} target="_blank" rel="noreferrer">#{d.jobId} — {d.title}</a> <span>(tin mới, đang ẩn)</span></p>
-        {d.other && <p><a href={`/viec-lam/sb-${d.other.jobId}`} target="_blank" rel="noreferrer">#{d.other.jobId} — {d.other.title}</a> <span>(tin đã công khai)</span></p>}
-        <p>Lý do: {dupReason(d.reason)}</p>
+        <p><a href={`/viec-lam/sb-${d.jobId}`} target="_blank" rel="noreferrer">#{d.jobId} — <span translate="no">{d.title}</span></a> <span>(tin mới, đang ẩn)</span></p>
+        {d.other && <p><a href={`/viec-lam/sb-${d.other.jobId}`} target="_blank" rel="noreferrer">#{d.other.jobId} — <span translate="no">{d.other.title}</span></a> <span>(tin đã công khai)</span></p>}
+        <p>Lý do: <span>{dupReason(d.reason)[0]}</span>{dupReason(d.reason)[1]}</p>
         <button className="admin-action" disabled={busy || !d.other} onClick={()=>void decide(d,'keep_new')}>Giữ tin mới → Ẩn tin cũ</button>{' '}
         <button className="admin-action" disabled={busy} onClick={()=>void decide(d,'duplicate')}>Giữ tin cũ → Bỏ tin mới</button>{' '}
         <button className="admin-action" disabled={busy} onClick={()=>void decide(d,'not_duplicate')}>Không trùng → Giữ cả hai</button>

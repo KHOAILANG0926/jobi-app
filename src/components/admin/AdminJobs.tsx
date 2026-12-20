@@ -165,7 +165,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr>
           <th>Tin tuyển dụng</th><th>Nguồn</th><th>Vị trí</th><th>SĐT liên hệ</th><th>Trạng thái</th><th>Vận hành</th>
         </tr></thead><tbody>{filtered.length === 0 && <tr><td colSpan={6}><em>Không có tin.</em></td></tr>}{filtered.map(job => <Fragment key={job.id}><tr>
-          <td><a href={`/viec-lam/sb-${job.id}`} target="_blank" rel="noreferrer"><strong>{job.title}</strong></a><small>{job.company} · #{job.id}</small>
+          <td><a href={`/viec-lam/sb-${job.id}`} target="_blank" rel="noreferrer"><strong translate="no">{job.title}</strong></a><small><span translate="no">{job.company}</span> · #{job.id}</small>
             <br /><button type="button" className="admin-action" aria-expanded={peekId === job.id} onClick={() => setPeekId(peekId === job.id ? null : job.id)}>{peekId === job.id ? 'Đóng' : 'Xem nội dung (내용 보기)'}</button></td>
           <td>
             {job.origin}
