@@ -411,8 +411,6 @@ export const KO: Record<string, string> = {
   "Chỉ lựa chọn chung đang áp dụng": "적용 중인 공통 선택만",
   "Không có lựa chọn nào.": "선택이 없습니다.",
   "(không gắn tin)": "(공고 미연결)",
-  "· lựa chọn cũ": "· 예전 선택",
-  "· ĐÃ BỎ ÁP DỤNG": "· 적용 해제됨",
   "(lựa chọn chung — áp dụng cho các tin sau)": "(공통 선택 — 이후 공고에 적용)",
   "Bỏ áp dụng": "적용 해제",
   "← Trang trước": "← 이전 페이지",
