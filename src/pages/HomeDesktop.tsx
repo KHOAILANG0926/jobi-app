@@ -6,7 +6,7 @@ import MapSummaryResults from '../components/home/MapSummaryResults'
 import FeaturedJobsSection, { selectFeaturedJobs } from '../components/FeaturedJobsSection'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
 import JobCard from '../components/JobCard'
-import HomeJobFilters, { useHomeJobConditions } from '../components/home/HomeJobFilters'
+import { useHomeJobConditions } from '../components/home/HomeJobFilters'
 import { NoPublicJobs } from '../components/NoPublicJobs'
 import { useApply } from '../components/useApply'
 import { useAuth } from '../context/AuthContext'
@@ -166,7 +166,7 @@ function AdSlot({ slotId }: AdSlotProps) {
 /* ── Main component ──────────────────────────────────────────────── */
 
 export function Home() {
-  const { jobs, jobsError, loading } = useJobs()
+  const { jobs, jobsError } = useJobs()
   const conditions = useHomeJobConditions()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -355,8 +355,6 @@ export function Home() {
         onClear={() => setClearMapCategoryRequest(v => v + 1)}
         isApplied={isApplied} onApply={handleApply}
         isSaved={(id) => savedIds.has(id)} onToggleSave={handleToggleSave} />}
-
-      <HomeJobFilters count={conditionMatches.length} loading={loading} />
 
       <FeaturedJobsSection
         jobs={featured}

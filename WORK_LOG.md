@@ -1,3 +1,9 @@
+## 2026-12-20 — 메인 "조건으로 일자리 찾기" 칸 제거 (Claude)
+- 요청: 대표 "지도 아래 조건으로 일자리 찾기 칸 빼자 — 그 자리에 안 어울림"(캡처: PC 메인 지도 아래 칸).
+- 변경: `HomeDesktop.tsx`·`HomeMobile.tsx`에서 칸 제거(같은 칸이라 PC·모바일 웹 둘 다) · `HomeJobFilters.tsx`는 메뉴 링크 조건 읽기(`useHomeJobConditions`)만 남김 · `home-job-filters.css` 삭제 · `HomeDiscovery` 안 쓰게 된 `beforeJobs` 삭제 · 메뉴 검색 검사에 '칸 없음' 확인 추가(선행 PR #1664가 칸 확인을 지움 — 같은 PR이면 필수 화면 검사가 기준 사본으로 돌아 항상 실패).
+- 검증: tsc·build 통과. 브라우저 검사는 이 세션에서 못 돌려 PR 필수 검사·deploy-verify가 함.
+- 남은 문제: 머리 메뉴 Theo thời gian 4개·Có cam kết hợp đồng / BHXH 링크는 그대로(지시 범위 밖) — 누르면 목록은 걸러지지만 무엇으로 걸렀는지 보이는 곳이 없어짐.
+
 ## 2026-12-19 — 관리자 화면 정리: 공고 구역·실제 사용자·브랜드 수정 칸 (Claude)
 - 요청: 대표 "관리해야 되는 항목 따로, 완료된 공고 일렬로 둘 필요 없음 / 유저는 실제 유저 / 브랜드 수정 눌러도 뭐 하는 게 없어" → "수정해".
 - 변경: `AdminJobs.tsx` 처리 필요(비공개·숨김 아님·마감 전 + 확인할 줄)·운영 중·종료·숨김·직접 등록 구역 · `AdminDashboard.tsx` 등록 양식을 직접 등록 구역으로, 대시보드 숫자 실제 가입자만 · `AdminUsers.tsx` 이메일·전화·최근 로그인, 시험 계정 기본 숨김 · `AdminBrands.tsx` 수정 칸을 누른 줄 아래 · migration `20261219120000_admin_list_users_contact.sql`(+setup·local·production_check) · 선행 PR #1644 검사기(`admin-navigation-check.mjs`) 구역 화면 대응.
