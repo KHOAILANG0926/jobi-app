@@ -14,7 +14,7 @@ try {
   await skipImages(context,new URL(base).origin)
   const page=await context.newPage()
   const errors=[];page.on('pageerror',e=>errors.push(e.message))
-  // 메인 주소 조건(duration·pledge)으로 메인이 열리는지 본다(메인의 조건 칸·기간/계약 메뉴는 Lee 2026-12-20 지시로 뺌).
+  // 메뉴 링크가 메인 주소 조건(duration·pledge)으로 가는지 본다(메인의 조건 칸은 Lee 2026-12-20 지시로 뺌).
   const verify=async (selected='',checked=false)=>{
    await page.waitForFunction(({selected,checked})=>{
     const p=new URL(location.href).searchParams
@@ -26,8 +26,13 @@ try {
    await page.getByRole('button',{name,exact:true}).click()
   }
   await page.goto(base+'/',{waitUntil:'domcontentloaded'})
-  await page.goto(base+'/?duration='+encodeURIComponent('Một ngày'),{waitUntil:'domcontentloaded'})
-  await verify('Một ngày')
+  if(width===1366){
+   await menu('Một ngày');await verify('Một ngày')
+   await menu('Có cam kết hợp đồng / BHXH');await verify('',true)
+  }else {
+   await page.goto(base+'/?duration='+encodeURIComponent('Một ngày'),{waitUntil:'domcontentloaded'})
+   await verify('Một ngày')
+  }
   await page.screenshot({path:out+`/viewport-${width}.png`})
   {
    if(width===390) {
@@ -72,7 +77,7 @@ try {
    else {await menu('Việc làm theo khu vực');await page.waitForURL('**/viec-lam/khu-vuc')}
   }
   assert.deepEqual(errors,[])
-  checks.push({width,ok:true,scope:'home URL conditions, salary ticket'})
+  checks.push({width,ok:true,scope:'menu route, salary ticket'})
   await context.close()
  }
 }finally {await browser.close();writeFileSync(out+'/result.json',JSON.stringify({base,checks},null,2))}
