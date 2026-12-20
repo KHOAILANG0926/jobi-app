@@ -28,7 +28,13 @@ ZALO = "https://chat.zalo.me/"
 LOGIN = "https://id.zalo.me/account?continue=https%3A%2F%2Fchat.zalo.me%2F"  # QR 로그인 화면(대화 화면은 로그인이 없으면 '로그인 중'에서 멈출 수 있음)
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/124.0.0.0 Safari/537.36")
-GROUP_WORDS = re.compile(r"tuyển|tuyen|việc làm|viec lam|việc|lao động|lao dong|công nhân|cong nhan|thợ|job|kcn|khu công nghiệp", re.I)
+# 수집 대상 = 이름이 JOB으로 시작하는 채용 공고 방(앞의 ⚡ 같은 표시는 무시), 이력서 공유 방(SHARE CV·CV)은 제외(대표 2026-12-20)
+JOB_ROOM = re.compile(r"^[^0-9A-Za-zÀ-ỹ]*JOB\b", re.I)
+CV_ROOM = re.compile(r"share\s*cv|\bcv\b", re.I)
+
+
+def job_room(name: str) -> bool:
+    return bool(JOB_ROOM.search(name)) and not CV_ROOM.search(name)
 MAX_GROUPS = 10
 
 
@@ -112,28 +118,32 @@ def logged_in(page) -> bool:
 
 
 def group_names(page) -> list[str]:
-    """왼쪽 대화 목록(화면 왼쪽 460px 안)에서 채용 낱말이 든 짧은 글자 조각 — 대화 이름 후보. 열어서 제목이 같을 때만 읽으므로 미리 보기 글이 섞여도 안전하다."""
+    """왼쪽 대화 목록(화면 왼쪽 460px 안)에서 채용 공고 방 이름(job_room) — 이름 안에 그림 이모지(⚡)가 끼어 있어도 이름 칸 전체 글자로 본다.
+    같은 글자를 가진 안쪽 칸이 있으면 가장 안쪽 칸만. 열어서 제목이 같을 때만 읽으므로 미리 보기 글이 섞여도 안전하다."""
     names = page.evaluate(r"""() => {
       const out = []
       for (const e of document.querySelectorAll('div, span')) {
-        if (e.children.length || !e.getClientRects().length) continue
+        if (!e.getClientRects().length || e.querySelectorAll('*').length > 4) continue
         const r = e.getBoundingClientRect(), t = (e.innerText || '').replace(/\u00a0/g, ' ').trim()
-        if (r.left < 460 && r.top > 60 && t.length >= 3 && t.length <= 90 && !out.includes(t)) out.push(t)
+        if (r.left < 460 && r.top > 60 && t.length >= 3 && t.length <= 90 && !t.includes('\n') && !out.includes(t)) out.push(t)
       }
       return out
     }""")
-    return [n for n in names if GROUP_WORDS.search(n)][:MAX_GROUPS]
+    return [n for n in names if job_room(n)][:MAX_GROUPS]
 
 
 def open_group(page, name: str) -> bool:
     """대화 목록에서 이름이 정확히 같은 조각을 누르고 제목이 바뀔 때까지 기다린다."""
     clicked = page.evaluate(r"""name => {
-      for (const e of document.querySelectorAll('div, span')) {
-        if (e.children.length || !e.getClientRects().length) continue
+      const hits = [...document.querySelectorAll('div, span')].filter(e => {
+        if (!e.getClientRects().length) return false
         const r = e.getBoundingClientRect(), t = (e.innerText || '').replace(/\u00a0/g, ' ').trim()
-        if (r.left < 460 && r.top > 60 && t === name) { e.click(); return true }
-      }
-      return false
+        return r.left < 460 && r.top > 60 && t === name
+      })
+      const inner = hits.find(e => !hits.some(o => o !== e && e.contains(o)))  // 가장 안쪽 칸
+      if (!inner) return false
+      inner.click()
+      return true
     }""", name)
     if not clicked:
         return False
