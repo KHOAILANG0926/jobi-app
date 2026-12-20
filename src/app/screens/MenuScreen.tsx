@@ -37,7 +37,7 @@ export default function MenuScreen() {
       <Row href={appWebHref('/tinh-luong')} icon={<ChartNoAxesColumnIncreasing size={20} aria-hidden />}>Tính lương Gross ↔ Net</Row>
       <Row href={appWebHref('/cau-hoi-phong-van')} icon={<MessageSquare size={20} aria-hidden />}>Câu hỏi phỏng vấn</Row>
       <h2 className="app-menu__group">Cộng đồng · Hỗ trợ</h2>
-      <Row to="/cong-dong" icon={<MessageSquare size={20} aria-hidden />}>Cộng đồng Việc gần Bạn</Row>
+      <Row to="/cong-dong" icon={<MessageSquare size={20} aria-hidden />}>Cộng đồng Việc gần Tôi</Row>
       <Row href={appWebHref('/ho-tro')} icon={<Phone size={20} aria-hidden />}>Hỗ trợ</Row>
       <Row href={appWebHref('/dieu-khoan')} icon={<Check size={20} aria-hidden />}>Điều khoản · Chính sách bảo mật</Row>
       <Row href={appWebHref('/xoa-tai-khoan')} icon={<FileText size={20} aria-hidden />}>Xóa tài khoản và dữ liệu</Row>

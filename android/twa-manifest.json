@@ -1,8 +1,8 @@
 {
   "packageId": "vn.viecganban.app",
   "host": "www.viecganban.vn",
-  "name": "Việc gần Bạn",
-  "launcherName": "Việc gần Bạn",
+  "name": "Việc gần Tôi",
+  "launcherName": "Việc gần Tôi",
   "display": "standalone",
   "orientation": "portrait",
   "themeColor": "#e53935",

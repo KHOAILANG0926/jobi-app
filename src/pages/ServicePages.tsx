@@ -112,14 +112,14 @@ export function ThemeJobsPage() {
 type Faq = { cat: string; q: string; a: string }
 const FAQ_SEEKER: Faq[] = [
   { cat: 'Ứng tuyển', q: 'Làm sao để ứng tuyển một công việc?', a: 'Mở tin tuyển dụng rồi bấm "Ứng tuyển ngay", hoặc gọi điện/nhắn Zalo theo số trong tin. Muốn ứng tuyển trên trang cần đăng nhập.' },
-  { cat: 'Ứng tuyển', q: 'Việc gần Bạn có thu phí người tìm việc không?', a: 'Không. Nếu ai đó yêu cầu đặt cọc, mã OTP hoặc chuyển tiền để nhận việc, hãy dừng lại và bấm "Báo cáo" ở cuối tin.' },
+  { cat: 'Ứng tuyển', q: 'Việc gần Tôi có thu phí người tìm việc không?', a: 'Không. Nếu ai đó yêu cầu đặt cọc, mã OTP hoặc chuyển tiền để nhận việc, hãy dừng lại và bấm "Báo cáo" ở cuối tin.' },
   { cat: 'Hồ sơ', q: 'Tạo hồ sơ (CV) ở đâu?', a: 'Vào Hồ sơ của tôi, chọn "Tạo CV" để điền thông tin. Đăng nhập để dùng đầy đủ.' },
   { cat: 'Tìm việc', q: 'Tin đã lưu có xem được trên máy khác không?', a: 'Hiện tin đã lưu chỉ được giữ trên trình duyệt bạn đang dùng.' },
   { cat: 'Tìm việc', q: 'Vị trí ghi "chưa xác minh" là gì?', a: 'Địa điểm được lấy từ nội dung tin nhưng chưa được xác nhận đúng điểm làm việc. Hãy gọi nhà tuyển dụng để hỏi đường trước khi đi.' },
   { cat: 'Báo cáo', q: 'Tin sai thông tin hoặc đã hết hạn thì làm sao?', a: 'Bấm "Báo cáo" ở cuối trang tin. Quản trị viên sẽ kiểm tra và xử lý.' },
 ]
 const FAQ_EMPLOYER: Faq[] = [
-  { cat: 'Đăng tin', q: 'Đăng tin có mất phí không?', a: 'Đăng tin tuyển dụng trên Việc gần Bạn miễn phí.' },
+  { cat: 'Đăng tin', q: 'Đăng tin có mất phí không?', a: 'Đăng tin tuyển dụng trên Việc gần Tôi miễn phí.' },
   { cat: 'Đăng tin', q: 'Không có tài khoản có đăng tin được không?', a: 'Được. Chọn "Đăng nhanh, không cần đăng ký": tin hiển thị ngay và tự hết hạn sau 7 ngày nếu không chọn hạn nộp. Bạn nhận một link riêng để sửa hoặc ngừng đăng — hãy lưu link đó.' },
   { cat: 'Đăng tin', q: 'Đăng ký bằng email thì sao?', a: 'Chúng tôi gửi email để bạn đặt mật khẩu, sau đó đăng nhập để quản lý tin trong bảng điều khiển nhà tuyển dụng.' },
   { cat: 'Quản lý tin', q: 'Sửa hoặc ngừng đăng tin ở đâu?', a: 'Tài khoản nhà tuyển dụng: vào Bảng điều khiển. Đăng nhanh không tài khoản: mở link quản lý tin đã nhận lúc đăng.' },
@@ -296,7 +296,7 @@ export function PosterMakerPage() {
               {val('hours', job.hours ?? '') && <><dt>Giờ làm việc</dt><dd>{val('hours', job.hours ?? '').slice(0, 30)}</dd></>}
             </dl>
             <p className="ad-poster__call">Liên hệ: <b>{val('contact', job.employerPhone || job.zalo || '').slice(0, 30)}</b></p>
-            <p className="ad-poster__foot">Xem tin trên <b>Việc gần Bạn</b> · viecganban.vn</p>
+            <p className="ad-poster__foot">Xem tin trên <b>Việc gần Tôi</b> · viecganban.vn</p>
           </div>
         </div>
       )}

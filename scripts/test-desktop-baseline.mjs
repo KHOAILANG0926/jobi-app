@@ -1,3 +1,4 @@
+// 2026-12-20: HomeDesktop·LayoutDesktop·JobDetail — 대표 "우리 이름도 전체적으로 다 바꾸자. Việc gần Tôi로": 화면 글자 속 서비스 이름 Việc gần Bạn → Việc gần Tôi(글자만). 틀·칸·CSS 변경 없음.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정"(운영 재검증): 상세요강 칸 위 근무조건 줄(이름표: 값)을 tr()로 감쌈(모바일 Thời gian làm việc 등이 번역 안 됨). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정": 같은 회사 다른 공고 제목에 저장된 제목 번역(titleTr, 카드와 같은 함수)만 더함. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: HomeDesktop·LayoutDesktop·DesktopHomeMapExplorer·JobDetail — 대표 "번역은 같이해, 베트남 사이트는 하이쿠": 1단계 번역(고정 사전 <T>/t() 글자 감싸기, 메뉴 줄 오른쪽 언어 버튼 LangSwitcher 하나 — 첫 줄 버튼 묶음은 그대로)과 2단계 저장 번역(상세 제목·상세요강 줄을 tr()로). 칸·순서·치수·CSS 변경 없음(index.css·apply.css 기준값 그대로). 기준값 네 개 갱신.
@@ -80,7 +81,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "2457ed0d501efb57f09e1622d6d1e7f28605713cf1333c9e2b088ec0af504bd7",
+    "sha256": "98366872a2990ee4d27e55548395d04c9dbf242b05d55793e3f40d7d72f38c9b",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -90,7 +91,7 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "f80b1ed846506f7709d570c753aa5e4ff78ef4cc3245d67b0f7f11746562e2b2",
+    "sha256": "50742c1f5b5d3b4ccfc67369c07275d5db2d7431eea01ce1374d79280be4b3a5",
     "restore": []
   },
   {
@@ -122,7 +123,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "57c4642c33226b3c13fba2edb4f168ac072d8f790930ec19173f6c85a30ccea5",
+    "sha256": "9c9ece274ede1d030fb514ec897bb14dee1540aa81bb26460f3ec28671d4b51e",
     "restore": []
   },
   {
