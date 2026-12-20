@@ -121,6 +121,17 @@ def cookie_forms():
     assert crawl_zalo.cookies_from("") == []
 
 
+def phone_forms():
+    assert crawl_zalo.phone_parts("0912 345 678") == ("+84", "912345678")
+    assert crawl_zalo.phone_parts("+84912345678") == ("+84", "912345678")
+    assert crawl_zalo.phone_parts("+82 010-1234-5678") == ("+82", "1012345678")
+    assert crawl_zalo.phone_parts("") == ("+84", "")
+
+
+def test_phone_forms():
+    phone_forms()
+
+
 def test_cookie_forms():
     cookie_forms()
 
@@ -133,6 +144,7 @@ if __name__ == "__main__":
     bodies = sample_requests()
     sidebar_flow()
     cookie_forms()
+    phone_forms()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")
     if "--json" in sys.argv:
         print(json.dumps(bodies))
