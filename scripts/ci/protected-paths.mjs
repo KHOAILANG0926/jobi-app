@@ -32,6 +32,7 @@ export const OWNER_PATHS = [
   '/.github/workflows/company-reread.yml',
   '/.github/workflows/crawl-chotot-probe.yml',
   '/.github/workflows/crawl-facebook-one.yml',
+  '/.github/workflows/crawl-zalo.yml',
   '/.github/workflows/crawl-guard.yml',
   '/.github/workflows/crawl.yml',
   '/.github/workflows/crawler-cli-tests.yml',

@@ -1,0 +1,116 @@
+"""가짜 그룹 화면에서 실제 브라우저 판독 → 기존 접수 요청까지. 외부 요청 없음."""
+import argparse
+import json
+import os
+import tempfile
+import sys
+import crawl_zalo
+from crawl_zalo import invite_url, jobs, read_group, sync_playwright, intake_send
+
+
+def sample_requests():
+    url = "https://zalo.me/g/example"
+    assert invite_url(url) == url
+    for invalid in ["https://zalo.me.example/g/test", url + "?next=other", url + "/../other"]:
+        try:
+            invite_url(invalid)
+            raise AssertionError("invalid invite")
+        except argparse.ArgumentTypeError:
+            pass
+    messages = "".join(f"""<div class="chat-item" data-message-id="{i}">
+      <time datetime="2026-12-17"></time>
+      <div class="quote"><div class="text-message">IN QUOTE</div></div>
+      <div class="text-message">Tuyển công nhân lắp ráp tại nhà máy ABC, Bắc Ninh, lương 10 triệu. Ca {i}</div>
+      <div class="image-message"><img src="https://photo.zadn.vn/{i}.jpg"></div>
+    </div>""" for i in range(20))
+    html = f"""<div id="header-title">Test</div><div id="messageView">{messages}
+      <div class="chat-item" id="other"><div class="text-message">Xin chào</div></div>
+      <div class="chat-item" id="short"><div class="text-message">Tuyển công nhân…</div></div>
+      </div>"""
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("ZALO_CHROMIUM") or None)
+        page = browser.new_page()
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=html)
+                   if route.request.resource_type == "document" else route.abort())
+        page.goto("https://chat.zalo.me/")
+        try:
+            read_group(page, "Other")
+            raise AssertionError("wrong group")
+        except ValueError:
+            pass
+        rows = read_group(page, "Test")
+        page.set_content(f'<main id="chatViewContainer"><div-b18 class="header-title">'
+                         f'⚡Test&nbsp;Group</div-b18><div id="messageView">{messages}</div></main>')
+        assert len(read_group(page, "⚡Test Group")) == 20
+        try:
+            read_group(page, "⚡Test Group 2")
+            raise AssertionError("similar group")
+        except ValueError as exc:
+            assert str(exc) == "group_or_layout_mismatch"
+        browser.close()
+    batch = list(jobs(rows + [rows[0]], "Test"))
+    assert len(batch) == len({j["source_id"] for j in batch}) == len({j["source_url"] for j in batch}) == 20
+    assert len(list(jobs(rows + [dict(rows[0], id="extra")], "Test"))) == 20
+    assert not list(jobs([dict(rows[0], id="")], "Test"))
+    sent = []
+    for job in batch:
+        assert job["source"] == "zalo" and job["source_url"].startswith("https://chat.zalo.me/?zg=")
+        assert job["source_url"].endswith(job["source_id"][:16]) and "#" not in job["source_url"]
+        assert job["description"].startswith("[source:zalo] ") and not job["company"]
+        assert "IN QUOTE" not in job["source_text"] and job["source_posted_on"] == "2026-12-17"
+        assert len(job["images"]) == 1
+        intake_send.ask(job, dry_run=True, post=lambda body: sent.append(body))
+    assert all(b["dry_run"] and b["job"]["_company_from_text"] for b in sent)
+    return sent
+
+
+def test_group():
+    assert len(sample_requests()) == 20
+
+
+def sidebar_flow():
+    """로그인 판정 → 왼쪽 목록에서 채용 그룹 찾기 → 이름이 같은 조각만 열기 → 본 글은 다시 안 보냄(가짜 화면)."""
+    msg = '<div class="chat-item" data-message-id="m1"><div class="text-message">Tuyển công nhân lắp ráp tại nhà máy ABC, Bắc Ninh, lương 10 triệu.</div></div>'
+    html = f"""<input placeholder="Tìm kiếm">
+      <div style="position:absolute;left:0;top:100px;width:400px">
+        <div onclick="show('Việc làm Bắc Ninh')"><span>Việc làm Bắc Ninh</span></div>
+        <div><span>Gia đình</span></div>
+        <div onclick="show('x')"><span>Tuyển gấp 5 bạn nữ</span></div>
+      </div>
+      <div style="position:absolute;left:600px;top:0"><div id="header-title"></div><div id="messageView"></div></div>
+      <script>function show(t){{document.getElementById('header-title').innerText=t;
+        document.getElementById('messageView').innerHTML=t==='x'?'':`{msg}`}}</script>"""
+    state = tempfile.mkdtemp()
+    os.environ["ZALO_STATE_DIR"] = state
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("ZALO_CHROMIUM") or None)
+        page = browser.new_page()
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=html)
+                   if route.request.resource_type == "document" else route.abort())
+        page.goto("https://chat.zalo.me/")
+        assert crawl_zalo.logged_in(page)
+        names = crawl_zalo.group_names(page)
+        assert names == ["Việc làm Bắc Ninh", "Tuyển gấp 5 bạn nữ"], names
+        assert not crawl_zalo.open_group(page, "Không có")
+        got, opened = crawl_zalo.collect(page, names, 5)
+        assert opened == 1 and len(got) == 1  # 미리 보기 조각은 제목이 달라 읽지 않음
+        crawl_zalo.save_seen({got[0]["source_id"]})
+        again, _ = crawl_zalo.collect(page, names, 5)
+        assert again == []  # 본 글은 다시 보내지 않음
+        page.set_content('<div class="qr"><img alt="QR"></div>')
+        assert not crawl_zalo.logged_in(page)
+        browser.close()
+    assert crawl_zalo.profile_dir() == crawl_zalo.Path(state) / "profile"
+    assert open(os.path.join(state, "seen.json")).read().count(got[0]["source_id"]) == 1
+
+
+def test_sidebar():
+    sidebar_flow()
+
+
+if __name__ == "__main__":
+    bodies = sample_requests()
+    sidebar_flow()
+    print(f"Zalo fixture: {len(bodies)} dry-run requests")
+    if "--json" in sys.argv:
+        print(json.dumps(bodies))

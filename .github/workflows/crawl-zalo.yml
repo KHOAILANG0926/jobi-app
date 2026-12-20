@@ -1,0 +1,129 @@
+name: Zalo 채용 그룹 수집 (수집용 컴퓨터, 로그인 1회 유지)
+
+# 대표 2026-12-20 "자동으로 돌아가게 — 클라우드로. 언제까지 PC에서 내가 로그인하기만 하면 안 되잖아".
+# Zalo는 베트남 밖 IP를 막으므로 Facebook과 같은 수집용 컴퓨터(AZDIGI VPS, 베트남)의 실행기에서 돈다.
+# 로그인은 한 번: login으로 돌리면 QR 사진이 실행 결과 파일(qr-1~5, 1일 보관)로 올라오고, 휴대폰 Zalo로 찍으면
+# 로그인 상태가 VPS의 실행 사이 유지 폴더(~/jobi-crawler-state/zalo/profile)에 남는다. 그 뒤로는 3시간마다 자동 저장.
+# 글은 받는 곳(api/intake)으로만 보낸다 — 판정·저장·공개는 받는 곳이 한다. 받기 전용 열쇠만 쓰고 DB 열쇠는 없다.
+# 로그에는 건수·처리 결과 코드·공고 번호만 남긴다(대화 원문·전화번호·주소 없음, 공개 저장소).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'login = QR 로그인(한 번) / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
+        type: choice
+        options: [login, probe, dryrun, save]
+        default: probe
+      max:
+        description: 'save: 이번에 보낼 새 글 수(1~20)'
+        required: false
+        default: '5'
+      group:
+        description: '선택: 읽을 그룹 이름 1개(정확히). 비우면 왼쪽 대화 목록에서 채용 그룹을 찾음'
+        required: false
+        default: ''
+  schedule:
+    - cron: '23 */3 * * *'  # 3시간마다 save 5건 — 첫 save가 끝난 뒤(READY 표시)부터만 돈다
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crawl-zalo
+  cancel-in-progress: false
+
+jobs:
+  zalo:
+    if: github.ref == 'refs/heads/master'
+    environment: ops-keys  # 운영 열쇠는 master에서만 받는 환경
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 20
+    env:
+      MODE: ${{ inputs.mode || 'save' }}
+      MAX: ${{ inputs.max || '5' }}
+      GROUP: ${{ inputs.group }}
+      ZALO_QR_DIR: /tmp/zalo-qr
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 입력 확인·정기 실행 대기 여부
+        id: gate
+        run: |
+          echo "$MAX" | grep -Eq '^([1-9]|1[0-9]|20)$' || { echo "::error::max는 1~20"; exit 1; }
+          [ ${#GROUP} -le 90 ] || { echo "::error::group 이름이 너무 깁니다"; exit 1; }
+          d="$HOME/jobi-crawler-state/zalo"; mkdir -p "$d"; chmod 700 "$d"
+          echo "ZALO_STATE_DIR=$d" >> "$GITHUB_ENV"
+          if [ "${{ github.event_name }}" = schedule ] && [ ! -f "$d/READY" ]; then
+            echo "첫 저장 실행 전 — 정기 실행 건너뜀"; echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.skip != '1'
+        with:
+          python-version: '3.12'
+      - name: 의존성 설치
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          set -o pipefail
+          { python -m pip install -r crawler/requirements.txt && python -m playwright install chromium; } 2>&1 | tee /tmp/deps.log >/dev/null || {
+            echo "::error title=의존성 설치 실패::$(tail -c 1500 /tmp/deps.log | tr '\n' ' ')"; exit 1; }
+
+      # ── login: 뒤에서 QR 화면을 계속 찍고, 1분마다 최신 QR을 실행 결과 파일로 올린다 ──
+      - name: 로그인 시작(QR)
+        if: env.MODE == 'login'
+        working-directory: crawler
+        run: |
+          rm -rf "$ZALO_QR_DIR"; mkdir -p "$ZALO_QR_DIR"
+          nohup python -u crawl_zalo.py --login --wait 330 > /tmp/zalo-login.log 2>&1 &
+          echo $! > /tmp/zalo-login.pid
+          sleep 25
+      - name: QR 1 준비
+        if: env.MODE == 'login'
+        run: mkdir -p /tmp/qr1 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr1/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: env.MODE == 'login'
+        with: { name: qr-1, path: /tmp/qr1, retention-days: 1, if-no-files-found: ignore }
+      - name: QR 2 준비
+        if: env.MODE == 'login'
+        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr2 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr2/ 2>/dev/null || true; }
+      - uses: actions/upload-artifact@v4
+        if: env.MODE == 'login'
+        with: { name: qr-2, path: /tmp/qr2, retention-days: 1, if-no-files-found: ignore }
+      - name: QR 3 준비
+        if: env.MODE == 'login'
+        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr3 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr3/ 2>/dev/null || true; }
+      - uses: actions/upload-artifact@v4
+        if: env.MODE == 'login'
+        with: { name: qr-3, path: /tmp/qr3, retention-days: 1, if-no-files-found: ignore }
+      - name: QR 4 준비
+        if: env.MODE == 'login'
+        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr4 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr4/ 2>/dev/null || true; }
+      - uses: actions/upload-artifact@v4
+        if: env.MODE == 'login'
+        with: { name: qr-4, path: /tmp/qr4, retention-days: 1, if-no-files-found: ignore }
+      - name: QR 5 준비
+        if: env.MODE == 'login'
+        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr5 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr5/ 2>/dev/null || true; }
+      - uses: actions/upload-artifact@v4
+        if: env.MODE == 'login'
+        with: { name: qr-5, path: /tmp/qr5, retention-days: 1, if-no-files-found: ignore }
+      - name: 로그인 결과
+        if: env.MODE == 'login'
+        run: |
+          while kill -0 "$(cat /tmp/zalo-login.pid)" 2>/dev/null; do sleep 5; done
+          tail -n 5 /tmp/zalo-login.log
+          rm -rf "$ZALO_QR_DIR"/qr.png /tmp/qr[1-5]
+          [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { echo "::error title=Zalo 로그인 안 됨::QR을 찍지 않았거나 시간이 지났습니다. login을 다시 실행해 주세요"; exit 1; }
+
+      # ── probe / dryrun / save ──
+      - name: Zalo 수집
+        if: env.MODE != 'login' && steps.gate.outputs.skip != '1'
+        working-directory: crawler
+        env:
+          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만). 값은 출력하지 않음
+        run: |
+          set -o pipefail
+          args=()
+          case "$MODE" in probe) args=(--probe);; dryrun) args=(--dry-run);; save) args=(--save "$MAX");; *) exit 1;; esac
+          [ -z "$GROUP" ] || args+=(--group "$GROUP")
+          python -u crawl_zalo.py "${args[@]}" 2>&1 | tee /tmp/zalo.log

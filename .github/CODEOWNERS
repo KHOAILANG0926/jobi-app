@@ -25,6 +25,7 @@
 /.github/workflows/company-reread.yml                       @KHOAILANG0926
 /.github/workflows/crawl-chotot-probe.yml                   @KHOAILANG0926
 /.github/workflows/crawl-facebook-one.yml                   @KHOAILANG0926
+/.github/workflows/crawl-zalo.yml                           @KHOAILANG0926
 /.github/workflows/crawl-guard.yml                          @KHOAILANG0926
 /.github/workflows/crawl.yml                                @KHOAILANG0926
 /.github/workflows/crawler-cli-tests.yml                    @KHOAILANG0926
