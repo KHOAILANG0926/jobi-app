@@ -170,15 +170,37 @@ def save_seen(keys: set) -> None:
     seen_path().write_text(json.dumps(sorted(keys)[-5000:]), "utf-8")
 
 
+def storage_from(text: str) -> tuple[str, dict]:
+    """대표 PC 브라우저 콘솔에서 복사한 {ua: 브라우저 정보, storage: localStorage} — Zalo Web은 쿠키만으로는 로그인을 이어 주지 않는다
+    (2026-12-20 import 실행: 쿠키 4개를 넣어도 로그인 화면). 값은 찍지 않는다."""
+    try:
+        data = json.loads(text or "{}")
+    except ValueError:
+        return "", {}
+    ua = str(data.get("ua") or "") if isinstance(data, dict) else ""
+    store = data.get("storage") if isinstance(data, dict) else None
+    return (ua if ua.startswith("Mozilla/") else ""), ({str(k): str(v) for k, v in store.items()} if isinstance(store, dict) else {})
+
+
+def ua_path() -> Path:
+    return state_dir() / "ua.txt"
+
+
 def browser(pw):
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
+    # 로그인을 옮겨 온 PC 브라우저와 같은 브라우저 정보로 연다(옮긴 뒤 실행마다 같은 값 — ua.txt)
+    ua = storage_from(os.getenv("ZALO_STORAGE", ""))[0]
+    if ua:
+        ua_path().write_text(ua, "utf-8")
+    elif ua_path().exists():
+        ua = ua_path().read_text("utf-8").strip()
     ctx = pw.chromium.launch_persistent_context(
         # 예전 화면 없는 모드(headless shell)에서는 Zalo QR이 '잘못된 QR'로 거절됐다(대표 2026-12-20 휴대폰 화면) →
         # 진짜 크롬 엔진의 새 화면 없는 모드(--headless=new)로 연다(화면 장치 없이 같은 브라우저).
         str(profile_dir()), headless=False, executable_path=os.getenv("ZALO_CHROMIUM") or None,
         args=["--headless=new", "--disable-blink-features=AutomationControlled"],
-        user_agent=UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
+        user_agent=ua or UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
     ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
     return ctx
 
@@ -252,6 +274,14 @@ def import_cookies(ctx, text: str) -> bool:
         return False
     ctx.add_cookies(items)
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
+    ua, store = storage_from(os.getenv("ZALO_STORAGE", ""))
+    print(f"받은 저장소 항목 {len(store)}개 · 브라우저 정보 {'있음' if ua else '없음'}")
+    if store:
+        # 대화 화면 주소에서 저장소를 먼저 채운 뒤 다시 연다(같은 사이트 저장소라야 Zalo가 읽음)
+        page.goto(ZALO, wait_until="domcontentloaded", timeout=60000)
+        if urlsplit(page.url).netloc != "chat.zalo.me":
+            page.goto(ZALO + "robots.txt", wait_until="domcontentloaded", timeout=60000)
+        page.evaluate("s => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v) }", store)
     page.goto(ZALO, wait_until="domcontentloaded", timeout=60000)
     for _ in range(6):
         page.wait_for_timeout(5000)

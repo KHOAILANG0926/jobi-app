@@ -121,6 +121,7 @@ jobs:
         working-directory: crawler
         env:
           ZALO_COOKIES: ${{ secrets.ZALO_COOKIES }}  # PC에서 내보낸 Zalo 로그인 쿠키. 값은 출력하지 않음
+          ZALO_STORAGE: ${{ secrets.ZALO_STORAGE }}  # PC 브라우저 콘솔에서 복사한 브라우저 정보·저장소(쿠키만으로는 로그인이 이어지지 않음). 값은 출력하지 않음
         run: |
           [ -n "$ZALO_COOKIES" ] || { echo "::error title=ZALO_COOKIES 없음::GitHub Secrets에 ZALO_COOKIES를 넣어 주세요"; exit 1; }
           python -u crawl_zalo.py --import-cookies

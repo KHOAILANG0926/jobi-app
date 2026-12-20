@@ -119,6 +119,9 @@ def cookie_forms():
     plain = crawl_zalo.cookies_from("zpsid=A; zpw_sek=B; bad")
     assert [(c["name"], c["domain"]) for c in plain] == [("zpsid", ".zalo.me"), ("zpw_sek", ".zalo.me")]
     assert crawl_zalo.cookies_from("") == []
+    ua, store = crawl_zalo.storage_from(json.dumps({"ua": "Mozilla/5.0 (Windows NT 10.0)", "storage": {"z_uuid": "u", "n": 1}}))
+    assert ua.startswith("Mozilla/") and store == {"z_uuid": "u", "n": "1"}
+    assert crawl_zalo.storage_from("not json") == ("", {}) and crawl_zalo.storage_from('{"ua": "x"}') == ("", {})
 
 
 def test_cookie_forms():
