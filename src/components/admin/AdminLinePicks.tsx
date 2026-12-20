@@ -14,7 +14,11 @@ const DUP_REASON: Record<string, string> = {
   job_and_location_unclear: 'chưa rõ công việc và vị trí (업무·위치 불명확)',
   multiple_same: 'trùng với nhiều tin đang công khai (같은 공고 후보 여럿)',
   same_with_unclear: 'trùng một tin, còn tin khác chưa rõ (같은 공고 + 애매한 후보)',
+  partial_role_overlap: 'chỉ trùng một phần vị trí — tin cũ còn vị trí khác (일부 직무만 겹침)',
+  posted_unclear: 'không xác định được tin nào mới hơn — thiếu ngày đăng hoặc cùng ngày (게시일 불확실)',
 }
+// 사유 뒤의 덧붙임(':겹친 코드', ':admin_…')은 원래 글자 그대로 함께 보인다
+const dupReason = (r: string | null) => { const [key, ...rest] = (r ?? '').split(':'); return DUP_REASON[key] ? [DUP_REASON[key], ...rest].join(' · ') : (r || '—') }
 // 관리자 중복 게시판 3가지(대표 2026-12-18): 신규 유지 → 기존 비공개(신규가 실제로 공개된 뒤) / 기존 유지 → 신규 제외 / 중복 아님 → 모두 유지
 type DupDecision = 'keep_new' | 'duplicate' | 'not_duplicate'
 const DUP_DONE: Record<DupDecision, (id: number, r: unknown) => string> = {
@@ -164,7 +168,7 @@ export function AdminLinePicks() {
       {dups.map(d => <div key={d.jobId} style={{borderTop:'1px solid #ddd',padding:'12px 0'}}>
         <p><a href={`/viec-lam/sb-${d.jobId}`} target="_blank" rel="noreferrer">#{d.jobId} — {d.title}</a> <span>(tin mới, đang ẩn)</span></p>
         {d.other && <p><a href={`/viec-lam/sb-${d.other.jobId}`} target="_blank" rel="noreferrer">#{d.other.jobId} — {d.other.title}</a> <span>(tin đã công khai)</span></p>}
-        <p>Lý do: {DUP_REASON[d.reason ?? ''] ?? d.reason ?? '—'}</p>
+        <p>Lý do: {dupReason(d.reason)}</p>
         <button className="admin-action" disabled={busy || !d.other} onClick={()=>void decide(d,'keep_new')}>Giữ tin mới → Ẩn tin cũ</button>{' '}
         <button className="admin-action" disabled={busy} onClick={()=>void decide(d,'duplicate')}>Giữ tin cũ → Bỏ tin mới</button>{' '}
         <button className="admin-action" disabled={busy} onClick={()=>void decide(d,'not_duplicate')}>Không trùng → Giữ cả hai</button>

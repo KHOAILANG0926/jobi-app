@@ -1,4 +1,4 @@
-// 중복 판정 사전 점검(PGlite, 운영 DB 접속 없음). Lee 2026-11-07 중복 4단계 + 대표 2026-12-18 최신 공고 우선(20261218120000_latest_posting_dedupe.sql).
+// 중복 판정 사전 점검(PGlite, 운영 DB 접속 없음). Lee 2026-11-07 중복 4단계 + 대표 2026-12-18 최신 공고 우선(20261218120000_latest_posting_dedupe.sql) + 2026-12-20 일부 직무·게시일 불확실(20261220120000_dedupe_partial_posted.sql).
 // 실행: npm i --no-save @electric-sql/pglite@0.5.8 && node supabase/tests/job_duplicate_check.pglite.test.mjs
 // 필요한 칸만 재구성했다(실제 운영 확인은 job_duplicate_check_production_check.sql·latest_posting_dedupe_production_check.sql).
 import { PGlite } from '@electric-sql/pglite'
@@ -20,15 +20,18 @@ create table public.job_work_locations (
   lat double precision, lng double precision, point_kind text not null default 'unresolved',
   point_authority text not null default 'unresolved', industrial_park text);
 `)
-for (const f of ['20261106230000_job_company_codes.sql', '20261107070000_job_duplicate_check.sql', '20261108000000_agency_workplace_dedup.sql', '20261218120000_latest_posting_dedupe.sql', '20261218160000_workplace_dedupe.sql'])
+for (const f of ['20261106230000_job_company_codes.sql', '20261107070000_job_duplicate_check.sql', '20261108000000_agency_workplace_dedup.sql', '20261218120000_latest_posting_dedupe.sql', '20261218160000_workplace_dedupe.sql', '20261220120000_dedupe_partial_posted.sql'])
   await db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
 // 다른 공개 규칙의 대역: 제목이 'blocked'인 공고는 공개되지 못한다(연락처·직업분류 게이트처럼 BEFORE에서 active를 끔)
 await db.exec(`create function public.fake_gate() returns trigger language plpgsql as $$ begin if new.title = 'blocked' then new.active := false; end if; return new; end $$;
   create trigger trg_a_fake_gate before update of active on public.local_jobs for each row execute function public.fake_gate();`)
 
 const NEW = `'2026-12-18 10:00+07'`
+// 원문 게시일 기본값: 공고 번호 차례의 서로 다른 날(새 공고가 더 늦음) — 대표 2026-12-20 A안은 게시일이 둘 다 있고 다를 때만 자동 교체하므로,
+// 다른 조건(직무·지점·소개소)을 보는 사례는 날짜를 주고, 게시일 없음·같은 날 사례는 posted: null·같은 날짜를 직접 적는다.
+const day = (id) => new Date(Date.UTC(2026, 5, 1) + (id - 100) * 86400000).toISOString().slice(0, 10)
 const R = (...pairs) => JSON.stringify(pairs.map(([code, role]) => ({ code, role })))
-async function job(id, { company = 'Haidilao', occ = '5131', roles = null, active = true, created = NEW, pts = [], park = null, url = null, posted = null, title = `t${id}` } = {}) {
+async function job(id, { company = 'Haidilao', occ = '5131', roles = null, active = true, created = NEW, pts = [], park = null, url = null, posted = day(id), title = `t${id}` } = {}) {
   await db.query(`insert into public.local_jobs(id,title,company,occupation_code,occupation_roles,active,created_at,source_url,source_posted_on)
     values ($1,$2,$3,$4,$5::jsonb,$6,${created},$7,$8)`, [id, title, company, occ, roles, active, url, posted])
   for (const [lat, lng, kind] of pts) await db.exec(`insert into public.job_work_locations(job_id,lat,lng,point_kind,industrial_park) values (${id},${lat},${lng},'${kind}',${park ? `'${park}'` : 'null'})`)
@@ -43,19 +46,32 @@ const decide = async (id, d) => (await db.query(`select public.job_duplicate_dec
 const P = [21.1752386, 106.0643009]                 // JoyThai 100 Huyền Quang
 const near = (m) => [P[0] + m / 111320, P[1], 'exact']   // 북쪽으로 m미터
 
-// ── JoyThai(대표 2026-12-18 사례): 같은 식당·같은 지점의 예전 공고(서빙·바리스타·주방) → 새 공고(주방만, 직급 같음) = 같은 공고, 최신 공고가 남는다
+// ── JoyThai(대표 2026-12-18 사례, 2026-12-20 가안): 같은 식당·같은 지점의 예전 공고(서빙·바리스타·주방) → 새 공고(주방만) = 일부 직무만 겹침.
+//    자동 교체하지 않고 관리자 확인(겹친 직무 코드 기록), 기존 공고는 그대로 공개. 관리자 '신규 유지'면 새 공고 공개 순간 기존 공고 비공개.
 await job(100, { company: 'JOY THÁI', roles: R(['5131', 'NHÂN VIÊN PHỤC VỤ'], ['5132', 'NHÂN VIÊN PHA CHẾ'], ['5120', 'Bếp phụ'], ['5120', 'Bếp chính']), pts: [[...P, 'exact']] })
 await attach(100, 'joythai', '100 huyen quang')
 await job(101, { company: 'JOYTHAI', occ: '5120', roles: R(['5120', 'Bếp Phụ'], ['5120', 'Bếp chính'], ['5120', 'Bếp Trưởng']), active: false, pts: [near(3)] })
 await attach(101, 'joythai', '100 huyen quang')
-assert.match(await check(101), /^replaces:100:same_job_branch_latest_post$/)
-assert.deepEqual(await state(100), { active: true, s: null, o: null }, '새 공고가 공개되기 전에는 기존 공고를 내리지 않는다')
-assert.deepEqual(await state(101), { active: false, s: null, o: null }, '교체는 공개 순간에 다시 판정해 적는다(등록 뒤 판정은 적지 않음)')
+assert.equal(await check(101), 'suspect:100:partial_role_overlap:5120', '일부 직무만 겹침 → 관리자 확인(겹친 코드)')
+assert.deepEqual(await state(100), { active: true, s: null, o: null }, '관리자 결정 전에는 기존 공고를 내리지 않는다')
 await publish(101)
-assert.deepEqual(await state(101), { active: true, s: 'cleared', o: '100' })
-assert.deepEqual(await state(100), { active: false, s: 'duplicate', o: '101' }, '새 공고 공개 뒤 기존 공고 비공개(기록 남김)')
-await publish(100)
-assert.equal((await state(100)).active, false, '교체된 공고는 다른 작업이 공개로 바꿔도 비공개 유지')
+assert.equal((await state(101)).active, false, '중복 의심은 공개되지 않는다')
+assert.equal(await decide(101, 'keep_new'), 'replaces')
+assert.deepEqual(await state(100), { active: false, s: 'duplicate', o: '101' }, '신규 유지 → 새 공고 공개 뒤 기존 공고 비공개(기록 남김)')
+
+// ── 기존 공고의 직무가 모두 새 공고에 있음 + 새 글 게시일이 더 늦음 → 자동 교체(공개 순간)
+await job(102, { company: 'JOY THÁI', roles: R(['5120', 'Bếp phụ']), pts: [[22.0, 106.0, 'exact']] })
+await attach(102, 'joythai', '7 tran phu')
+await job(103, { company: 'JOYTHAI', occ: '5120', roles: R(['5120', 'Bếp Phụ'], ['5131', 'Phục vụ']), active: false, pts: [[22.0, 106.0, 'exact']] })
+await attach(103, 'joythai', '7 tran phu')
+assert.match(await check(103), /^replaces:102:same_job_branch_latest_post$/)
+assert.deepEqual(await state(102), { active: true, s: null, o: null }, '새 공고가 공개되기 전에는 기존 공고를 내리지 않는다')
+assert.deepEqual(await state(103), { active: false, s: null, o: null }, '교체는 공개 순간에 다시 판정해 적는다(등록 뒤 판정은 적지 않음)')
+await publish(103)
+assert.deepEqual(await state(103), { active: true, s: 'cleared', o: '102' })
+assert.deepEqual(await state(102), { active: false, s: 'duplicate', o: '103' }, '새 공고 공개 뒤 기존 공고 비공개(기록 남김)')
+await publish(102)
+assert.equal((await state(102)).active, false, '교체된 공고는 다른 작업이 공개로 바꿔도 비공개 유지')
 
 // ── 새 공고가 다른 공개 규칙에 막히면 기존 공고는 그대로
 await job(110, { roles: R(['5131', 'Phục vụ']), pts: [[21.0, 105.8, 'exact']] }); await attach(110, 'haidilao', '12 ly thai to')
@@ -74,10 +90,10 @@ assert.match(await check(123), /^suspect:122:job_unclear$/, '3자리(513)만 같
 await job(124, { roles: R(['8211', 'Công nhân lắp ráp']), occ: '8211', active: false, pts: [[22.1, 105.0, 'exact']] }); await attach(124, 'haidilao', '7 tran phu')
 assert.equal(await check(124), 'new', '겹치는 직무 없음 = 다른 공고(모두 유지)')
 
-// ── 다중 직무: 하나라도 같은 직무(세부 코드 + 이름)가 있으면 같은 공고
+// ── 다중 직무: 겹치는 직무(세부 코드 + 이름)가 있어도 기존 공고에 새 공고가 다루지 않는 직무(서빙)가 남으면 일부 겹침 → 관리자 확인(대표 2026-12-20 가안)
 await job(130, { roles: R(['5131', 'Phục vụ'], ['5230', 'Thu ngân']), pts: [[22.2, 105.0, 'exact']] }); await attach(130, 'haidilao', '9 tran phu')
 await job(131, { roles: R(['5230', 'Thu ngân'], ['5120', 'Bếp']), active: false, pts: [[22.2, 105.0, 'exact']] }); await attach(131, 'haidilao', '9 tran phu')
-assert.match(await check(131), /^replaces:130:/)
+assert.equal(await check(131), 'suspect:130:partial_role_overlap:5230')
 
 // ── 지점: 좌표 200m만으로 확정하지 않는다
 await job(140, { roles: R(['5131', 'Phục vụ']), pts: [[23.0, 105.0, 'exact']] }); await attach(140, 'haidilao', '100 le loi')
@@ -120,14 +136,25 @@ await job(174, { roles: R(['5132', 'Pha chế']), pts: [[25.5, 105.0, 'exact']] 
 await job(175, { roles: R(['5131', 'Phục vụ']), active: false, pts: [[25.5, 105.0, 'exact']] }); await attach(175, 'haidilao', '4 b')
 assert.match(await check(175), /^suspect:173:same_with_unclear$/)
 
-// ── 원문 게시일: 둘 다 있으면 날짜가 최신 판단(나중에 수집된 옛 글은 기존을 이기지 못함), 한쪽만 있으면 들어온 차례
+// ── 원문 게시일(대표 2026-12-20 A안): 둘 다 있고 다르면 날짜가 최신 판단(나중에 수집된 옛 글은 기존을 이기지 못함).
+//    한쪽이라도 없거나 같은 날이면 들어온 차례로 정하지 않고 관리자 확인(posted_unclear) — 기존 공고는 그대로
 await job(180, { roles: R(['5131', 'Phục vụ']), posted: '2026-12-15', pts: [[26.0, 105.0, 'exact']] }); await attach(180, 'haidilao', '5 c')
 await job(181, { roles: R(['5131', 'Phục vụ']), posted: '2026-12-10', active: false, pts: [[26.0, 105.0, 'exact']] }); await attach(181, 'haidilao', '5 c')
 assert.match(await check(181), /^duplicate:180:same_job_branch_newer_existing$/); assert.equal((await state(181)).active, false)
 assert.equal((await state(180)).active, true, '더 최신 원문인 기존 공고 유지')
 await job(182, { roles: R(['5131', 'Phục vụ']), posted: '2026-12-15', pts: [[26.5, 105.0, 'exact']] }); await attach(182, 'haidilao', '6 c')
-await job(183, { roles: R(['5131', 'Phục vụ']), active: false, pts: [[26.5, 105.0, 'exact']] }); await attach(183, 'haidilao', '6 c')
-assert.match(await check(183), /^replaces:182:/, '새 공고 게시일을 모르면 들어온 차례')
+await job(183, { roles: R(['5131', 'Phục vụ']), posted: null, active: false, pts: [[26.5, 105.0, 'exact']] }); await attach(183, 'haidilao', '6 c')
+assert.equal(await check(183), 'suspect:182:posted_unclear', '새 공고 게시일을 모르면 관리자 확인')
+await publish(183)
+assert.equal((await state(183)).active, false); assert.equal((await state(182)).active, true, '관리자 결정 전 기존 공고 유지')
+await job(176, { roles: R(['5131', 'Phục vụ']), posted: null, pts: [[26.6, 105.0, 'exact']] }); await attach(176, 'haidilao', '6 d')
+await job(177, { roles: R(['5131', 'Phục vụ']), posted: '2026-12-15', active: false, pts: [[26.6, 105.0, 'exact']] }); await attach(177, 'haidilao', '6 d')
+assert.equal(await check(177), 'suspect:176:posted_unclear', '기존 공고 게시일을 모르면(수집일만) 관리자 확인')
+await job(178, { roles: R(['5131', 'Phục vụ']), posted: '2026-12-15', pts: [[26.7, 105.0, 'exact']] }); await attach(178, 'haidilao', '6 e')
+await job(179, { roles: R(['5131', 'Phục vụ']), posted: '2026-12-15', active: false, pts: [[26.7, 105.0, 'exact']] }); await attach(179, 'haidilao', '6 e')
+assert.equal(await check(179), 'suspect:178:posted_unclear', '같은 날 게시 = 최신을 정하지 못함 → 관리자 확인')
+assert.equal(await decide(179, 'keep_new'), 'replaces')
+assert.deepEqual(await state(178), { active: false, s: 'duplicate', o: '179' }, '관리자 신규 유지 → 기존 비공개')
 
 // ── 직무 목록이 없는 예전 공고(이 판정 전 등록): 대표 코드가 같든 다르든 같은 일·다른 일을 확정하지 않는다 → 관리자 확인(소급 자동 교체 없음)
 await job(190, { occ: '5131', pts: [[27.0, 105.0, 'exact']] }); await attach(190, 'haidilao', '8 d')
@@ -157,7 +184,7 @@ await job(186, { roles: R(['51310', 'Phục vụ bàn']), active: false, pts: [[
 assert.match(await check(186), /^replaces:185:same_job_branch_latest_post$/, '같은 5자리 코드 = 같은 직무')
 await job(187, { roles: R(['51310', 'Phục vụ'], ['51320', 'Pha chế']), pts: [[27.9, 105.0, 'exact']] }); await attach(187, 'haidilao', '4 x')
 await job(188, { roles: R(['51320', 'Barista']), active: false, pts: [[27.9, 105.0, 'exact']] }); await attach(188, 'haidilao', '4 x')
-assert.match(await check(188), /^replaces:187:/, '여러 직무 중 하나라도 같은 5자리 코드면 겹침')
+assert.equal(await check(188), 'suspect:187:partial_role_overlap:51320', '같은 5자리 코드로 겹치지만 기존 공고에 서빙이 남음 = 일부 겹침 → 관리자 확인')
 await job(189, { roles: R(['51390', 'Thu ngân']), active: false, pts: [[27.9, 105.0, 'exact']] }); await attach(189, 'haidilao', '4 x')
 assert.match(await check(189), /^suspect:187:job_unclear$/, '다른 5자리 코드·같은 3자리 묶음 = 애매')
 await job(184, { roles: R(['51200', 'Bếp']), active: false, pts: [[27.9, 105.0, 'exact']] }); await attach(184, 'haidilao', '4 x')
@@ -236,4 +263,4 @@ for (const c of ['occupation_roles', 'source_posted_on'])
   assert.equal((await db.query(`select has_column_privilege('anon', 'public.local_jobs', '${c}', 'select') p`)).rows[0].p, false, `${c} 비공개`)
 assert.equal((await db.query(`select has_function_privilege('anon', 'public.job_duplicate_check(bigint)', 'execute') p`)).rows[0].p, false)
 assert.equal((await db.query(`select has_function_privilege('anon', 'public.job_identity_attach(bigint,text,text,text,text,text,text[])', 'execute') p`)).rows[0].p, false)
-console.log('job_duplicate_check: 최신 공고 우선(JoyThai)·공개 뒤에만 기존 비공개·직무(세부 코드+이름)·지점(지점 값+좌표)·다중 직무·다중 지점·채용대행사·연쇄 금지·게시일·예전 공고 소급 없음·관리자 3가지 통과')
+console.log('job_duplicate_check: 최신 공고 우선·일부 직무 겹침(JoyThai)·게시일 불확실 관리자 확인·공개 뒤에만 기존 비공개·직무(세부 코드+이름)·지점(지점 값+좌표)·다중 직무·다중 지점·채용대행사·연쇄 금지·게시일·예전 공고 소급 없음·관리자 3가지 통과')
