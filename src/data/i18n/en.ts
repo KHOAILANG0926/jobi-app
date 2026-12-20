@@ -384,8 +384,6 @@ export const EN: Record<string, string> = {
   "Chọn loại cho tin {0}": "Select type for post {0}",
   "Chọn một mục": "Select an item",
   "Lưu lựa chọn": "Save selection",
-  "Khớp": "Match",
-  "Không khớp": "Mismatch",
   "· lựa chọn cũ": "· old choice",
   "· ĐÃ BỎ ÁP DỤNG": "· UNAPPLIED",
   "🔁 Nghi trùng lặp (": "🔁 Suspected duplicates (",
