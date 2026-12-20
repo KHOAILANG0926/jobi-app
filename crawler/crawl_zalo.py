@@ -1,20 +1,42 @@
-"""Zalo Web에서 직접 선택한 채용 그룹의 현재 로드된 글 최대 20건을 한 번만 읽는다.
+"""Zalo Web 채용 그룹 자동 수집 — 수집용 컴퓨터(VPS, 베트남 IP)에서 돈다(대표 2026-12-20 "자동으로, 클라우드로, 로그인은 한 번").
 
-python crawler/crawl_zalo.py --group "그룹명"
-기본은 로컬 확인. --check는 기존 받는 곳에 dry_run으로만 보낸다.
-로그인 정보·대화 원문을 파일에 저장하지 않는다.
+로그인 상태는 실행 사이 유지되는 브라우저 폴더(ZALO_PROFILE_DIR, 기본 ~/jobi-crawler-state/zalo/profile)에 남는다.
+  python crawl_zalo.py --login            QR 화면을 ZALO_QR_DIR(기본 /tmp/zalo-qr)/qr.png로 계속 찍고 로그인되면 끝(최대 --wait초)
+  python crawl_zalo.py --probe            로그인 여부와 채용 그룹 후보 이름 수만 찍는다(글 원문 없음)
+  python crawl_zalo.py --dry-run          채용 그룹을 열어 새 글을 받는 곳에 저장 없는 시험으로 보낸다
+  python crawl_zalo.py --save 5           새 글 최대 5건을 받는 곳(api/intake)에 보낸다 — 판정·저장·공개는 받는 곳이 한다
+그룹은 --group(여러 번 가능)으로 정하거나, 비우면 왼쪽 대화 목록에서 채용 낱말이 든 대화 이름을 찾아 연다(제목이 그 이름과 같을 때만 읽음).
+로그·파일에 대화 원문·전화번호·주소를 남기지 않는다(본 글 기록은 글 식별 해시만).
 """
 import argparse
 import hashlib
+import json
+import os
 import re
-import shutil
-from datetime import date
+import time
+from datetime import date, datetime, timezone
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, Error
 import crawl_facebook as social
 import intake_manual
 import intake_send
+import seen_state
+
+ZALO = "https://chat.zalo.me/"
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/124.0.0.0 Safari/537.36")
+GROUP_WORDS = re.compile(r"tuyển|tuyen|việc làm|viec lam|việc|lao động|lao dong|công nhân|cong nhan|thợ|job|kcn|khu công nghiệp", re.I)
+MAX_GROUPS = 10
+
+
+def state_dir() -> Path:
+    return Path(os.path.expanduser(os.getenv("ZALO_STATE_DIR", f"{seen_state.STATE_DIR}/zalo")))
+
+
+def profile_dir() -> Path:
+    return Path(os.path.expanduser(os.getenv("ZALO_PROFILE_DIR", str(state_dir() / "profile"))))
 
 
 def read_group(page, group):
@@ -44,6 +66,10 @@ def read_group(page, group):
     return rows
 
 
+def _hash(*parts) -> str:
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
+
+
 def jobs(rows, group):
     seen = set()
     for row in reversed(rows):
@@ -64,7 +90,9 @@ def jobs(rows, group):
         except ValueError:
             posted = ""
         job = intake_manual.build_job(text, images="\n".join(images), source="zalo", posted=posted)
-        job["source_id"] = hashlib.sha256(f"{group}\0{key}".encode()).hexdigest()
+        job["source_id"] = _hash(group, key)
+        # 글 하나 = 원문 글 주소 하나(DB 출처 규칙 R3·같은 공고 판정의 원본 식별자). 대화·글 이름은 해시만 — 원문·전화번호 없음. 화면에 내지 않는다.
+        job["source_url"] = f"{ZALO}?zg={_hash(group)[:16]}&zm={job['source_id'][:16]}"
         yield job
         if len(seen) == 20:
             break
@@ -76,43 +104,165 @@ def invite_url(value):
     return value
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--group", help="Zalo에 표시된 정확한 그룹 이름")
-    parser.add_argument("--invite", type=invite_url, help="그룹 초대 링크를 별도 탭에 열기 (자동 가입 없음)")
-    parser.add_argument("--check", action="store_true", help="접수 서버에 저장 없는 판정 요청")
-    args = parser.parse_args()
-    group = (args.group or "").strip()
-    if (not group and not args.invite) or (args.check and not intake_send.has_key()):
-        parser.error("그룹 이름과 --check 사용 시 INTAKE_RECEIVE_KEY가 필요합니다")
+def logged_in(page) -> bool:
+    """대화 검색 칸이 보이면 로그인된 화면(QR 화면에는 없음)."""
+    return bool(page.evaluate(r"""() => [...document.querySelectorAll('input')].some(i =>
+      i.getClientRects().length && /tìm kiếm|search/i.test(i.placeholder || ''))"""))
+
+
+def group_names(page) -> list[str]:
+    """왼쪽 대화 목록(화면 왼쪽 460px 안)에서 채용 낱말이 든 짧은 글자 조각 — 대화 이름 후보. 열어서 제목이 같을 때만 읽으므로 미리 보기 글이 섞여도 안전하다."""
+    names = page.evaluate(r"""() => {
+      const out = []
+      for (const e of document.querySelectorAll('div, span')) {
+        if (e.children.length || !e.getClientRects().length) continue
+        const r = e.getBoundingClientRect(), t = (e.innerText || '').replace(/\u00a0/g, ' ').trim()
+        if (r.left < 460 && r.top > 60 && t.length >= 3 && t.length <= 90 && !out.includes(t)) out.push(t)
+      }
+      return out
+    }""")
+    return [n for n in names if GROUP_WORDS.search(n)][:MAX_GROUPS]
+
+
+def open_group(page, name: str) -> bool:
+    """대화 목록에서 이름이 정확히 같은 조각을 누르고 제목이 바뀔 때까지 기다린다."""
+    clicked = page.evaluate(r"""name => {
+      for (const e of document.querySelectorAll('div, span')) {
+        if (e.children.length || !e.getClientRects().length) continue
+        const r = e.getBoundingClientRect(), t = (e.innerText || '').replace(/\u00a0/g, ' ').trim()
+        if (r.left < 460 && r.top > 60 && t === name) { e.click(); return true }
+      }
+      return false
+    }""", name)
+    if not clicked:
+        return False
+    page.wait_for_timeout(4000)
+    return True
+
+
+def seen_path() -> Path:
+    return state_dir() / "seen.json"
+
+
+def load_seen() -> set:
+    try:
+        return set(json.loads(seen_path().read_text("utf-8")))
+    except (OSError, ValueError):
+        return set()
+
+
+def save_seen(keys: set) -> None:
+    seen_path().parent.mkdir(parents=True, exist_ok=True)
+    seen_path().write_text(json.dumps(sorted(keys)[-5000:]), "utf-8")
+
+
+def browser(pw):
+    profile_dir().mkdir(parents=True, exist_ok=True)
+    os.chmod(profile_dir(), 0o700)
+    return pw.chromium.launch_persistent_context(
+        str(profile_dir()), headless=True, executable_path=os.getenv("ZALO_CHROMIUM") or None,
+        user_agent=UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
+
+
+def login(ctx, wait: int) -> bool:
+    qr = Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr"))
+    qr.mkdir(parents=True, exist_ok=True)
+    page = ctx.pages[0] if ctx.pages else ctx.new_page()
+    page.goto(ZALO, wait_until="domcontentloaded")
+    end = time.time() + wait
+    while time.time() < end:
+        page.wait_for_timeout(5000)
+        if logged_in(page):
+            (qr / "LOGGED_IN").write_text("ok")
+            print("Zalo 로그인됨 — 로그인 상태를 수집용 컴퓨터에 저장했습니다")
+            return True
+        for word in ("Lấy mã mới", "Get new code", "Làm mới"):  # QR 만료 화면
+            btn = page.get_by_text(word, exact=False)
+            if btn.count():
+                btn.first.click()
+                page.wait_for_timeout(3000)
+        page.screenshot(path=str(qr / "qr.png"))
+    print("로그인 대기 시간 끝 — 로그인되지 않음")
+    return False
+
+
+def collect(page, groups: list[str], limit: int):
+    """채용 그룹을 하나씩 열어 아직 안 본 글을 limit건까지 돌려준다. (글 목록, 읽은 그룹 수)"""
+    seen, out, opened = load_seen(), [], 0
+    for name in groups:
+        if len(out) >= limit:
+            break
+        if not open_group(page, name):
+            continue
+        try:
+            rows = read_group(page, name)
+        except ValueError:
+            continue  # 미리 보기 글을 눌렀거나 글 없음 — 대화 이름이 아님
+        opened += 1
+        for job in jobs(rows, name):
+            if job["source_id"] in seen:
+                continue
+            out.append(job)
+            if len(out) >= limit:
+                break
+    return out, opened
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--login", action="store_true")
+    mode.add_argument("--probe", action="store_true")
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--save", type=int, metavar="N")
+    p.add_argument("--group", action="append", default=[], help="Zalo에 표시된 정확한 그룹 이름(여러 번 가능, 비우면 자동으로 찾음)")
+    p.add_argument("--wait", type=int, default=300, help="--login 대기 초")
+    args = p.parse_args(argv)
+    if (args.dry_run or args.save) and not intake_send.has_key():
+        p.error("INTAKE_RECEIVE_KEY가 필요합니다")
+    limit = max(1, min(args.save or 5, 20))  # 시험 실행도 5건(받는 곳의 AI 판독 비용)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=False, executable_path=shutil.which("chromium"))
-        if args.invite:
-            preview = browser.new_page()
-            reply = preview.goto(args.invite, wait_until="domcontentloaded")
-            if not reply or not reply.ok:
-                raise ValueError("invite_unavailable")
-            if not group:
-                group = input("초대 화면에 표시된 그룹 이름을 정확히 입력하세요: ").strip()
-                if not group:
-                    raise ValueError("missing_group")
-        page = browser.new_page()
-        page.goto("https://chat.zalo.me/", wait_until="domcontentloaded")
-        input("Zalo에 로그인하고 지정한 채용 그룹을 열어 글이 표시되면 Enter를 누르세요. ")
-        rows = read_group(page, group)
-        browser.close()
-    count = 0
-    for job in jobs(rows, group):
-        count += 1
-        if args.check:
-            status, result = intake_send.ask(job, dry_run=True)
-            if status != 200 or result.get("status") != "dry_run":
-                raise ValueError("dry_run_failed")
-    print(f"읽은 메시지 {len(rows)}건 · 채용 후보 {count}건 · 서버 시험 {count if args.check else 0}건 · 저장 0건")
+        ctx = browser(pw)
+        try:
+            if args.login:
+                return 0 if login(ctx, args.wait) else 1
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.goto(ZALO, wait_until="domcontentloaded")
+            page.wait_for_timeout(8000)
+            if not logged_in(page):
+                print("::error title=Zalo 로그인 필요::로그인 상태가 없거나 끝났습니다 — crawl-zalo 실행을 login으로 한 번 돌려 QR을 찍어 주세요")
+                return 2
+            groups = [g.strip() for g in args.group if g.strip()] or group_names(page)
+            if args.probe:
+                print(f"로그인됨 · 채용 그룹 후보 {len(groups)}개")
+                return 0
+            batch, opened = collect(page, groups, limit)
+        finally:
+            ctx.close()
+    print(f"채용 그룹 후보 {len(groups)}개 · 연 그룹 {opened}개 · 새 글 {len(batch)}건")
+    if args.dry_run:
+        kinds = {}
+        for job in batch:
+            status, got = intake_send.ask(job, dry_run=True)
+            k = f"{status}:{got.get('status') or got.get('error') or '-'}"
+            kinds[k] = kinds.get(k, 0) + 1
+        print(f"저장 없는 시험 답: {json.dumps(kinds, ensure_ascii=False)}")
+        return 0
+    resent = intake_send.resend()
+    print(f"지난번 못 보낸 글 다시 보냄: {json.dumps(resent)}")
+    seen = load_seen()
+    for job in batch:
+        read_at = datetime.now(timezone.utc).isoformat()
+        out = intake_send.send(job, read_at=read_at)
+        intake_send.report(out, source="zalo", read_at=read_at)
+        seen.add(job["source_id"])  # 못 보낸 글은 보내기 쪽이 쌓아 두고 다음 실행 첫머리에 다시 보낸다
+    save_seen(seen)
+    (state_dir() / "READY").write_text("ok")  # 첫 저장 실행이 끝나면 정기 실행이 돈다
+    return 0
 
 
 if __name__ == "__main__":
     try:
-        main()
-    except (Error, ValueError, EOFError) as exc:
-        raise SystemExit(f"Zalo 수집 중단: {type(exc).__name__} (연결·그룹명·메시지 화면·접수 설정 확인)") from None
+        raise SystemExit(main())
+    except (Error, ValueError) as exc:
+        raise SystemExit(f"Zalo 수집 중단: {type(exc).__name__} (연결·로그인·화면 구조·접수 설정 확인)") from None
