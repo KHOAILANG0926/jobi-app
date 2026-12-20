@@ -215,6 +215,53 @@ QR_STATE = r"""() => {
 }"""
 
 
+SAME_SITE = {"no_restriction": "None", "none": "None", "lax": "Lax", "strict": "Strict"}
+
+
+def cookies_from(text: str) -> list[dict]:
+    """대표 PC 브라우저의 Zalo 로그인 쿠키(Cookie-Editor 'JSON' 내보내기 또는 'a=b; c=d' 글자)를 브라우저에 넣을 모양으로.
+    zalo.me 쿠키만 받는다. 값은 돌려주기만 하고 찍지 않는다."""
+    text = (text or "").strip()
+    out = []
+    if text.startswith("["):
+        for c in json.loads(text):
+            domain = str(c.get("domain") or "")
+            if not (domain.lstrip(".") == "zalo.me" or domain.endswith(".zalo.me")) or not c.get("name"):
+                continue
+            item = {"name": str(c["name"]), "value": str(c.get("value") or ""), "domain": domain, "path": c.get("path") or "/",
+                    "secure": bool(c.get("secure")), "httpOnly": bool(c.get("httpOnly"))}
+            same = SAME_SITE.get(str(c.get("sameSite") or "").lower())
+            if same:
+                item["sameSite"] = same
+            if c.get("expirationDate") and not c.get("session"):
+                item["expires"] = float(c["expirationDate"])
+            out.append(item)
+    else:
+        for part in text.split(";"):
+            name, _, value = part.strip().partition("=")
+            if name and value:
+                out.append({"name": name, "value": value, "domain": ".zalo.me", "path": "/", "secure": True})
+    return out
+
+
+def import_cookies(ctx, text: str) -> bool:
+    """PC에서 로그인한 Zalo Web 상태를 수집용 컴퓨터 브라우저에 옮긴다(QR 없이, 대표 2026-12-20 '안 했던 방법')."""
+    items = cookies_from(text)
+    print(f"받은 Zalo 쿠키 {len(items)}개")
+    if not items:
+        return False
+    ctx.add_cookies(items)
+    page = ctx.pages[0] if ctx.pages else ctx.new_page()
+    page.goto(ZALO, wait_until="domcontentloaded", timeout=60000)
+    for _ in range(6):
+        page.wait_for_timeout(5000)
+        if logged_in(page):
+            print("Zalo 로그인 옮기기 성공 — 로그인 상태를 수집용 컴퓨터에 저장했습니다")
+            return True
+    print(f"옮긴 뒤에도 로그인 화면 — 화면 호스트 {urlsplit(page.url).netloc}")
+    return False
+
+
 def login(ctx, wait: int) -> bool:
     qr = Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr"))
     qr.mkdir(parents=True, exist_ok=True)
@@ -290,6 +337,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--login", action="store_true")
+    mode.add_argument("--import-cookies", action="store_true", help="환경 값 ZALO_COOKIES의 PC 로그인 쿠키를 옮김")
     mode.add_argument("--probe", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--save", type=int, metavar="N")
@@ -304,6 +352,8 @@ def main(argv=None):
         try:
             if args.login:
                 return 0 if login(ctx, args.wait) else 1
+            if args.import_cookies:
+                return 0 if import_cookies(ctx, os.getenv("ZALO_COOKIES", "")) else 1
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
             page.goto(ZALO, wait_until="domcontentloaded")
             page.wait_for_timeout(8000)
