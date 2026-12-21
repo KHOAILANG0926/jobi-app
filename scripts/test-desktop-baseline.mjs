@@ -1,3 +1,4 @@
+// 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 시안 "PC 지도 화면 지도 60%·공고 목록 40%": PC(1101px 이상) 메인 지도를 위쪽 필터 한 줄 + 왼쪽 지도 안 공고 목록(기존 JobCard 그대로) + 오른쪽 지도로(.hme--pc). 모바일·태블릿 배치·상단 배너·공고 카드 틀·필터·지도 기능 변경 없음. 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx — 대표 "한 번 위치를 정하면 다음에 Hoàn Kiếm으로 가지 말고 그 위치로": 지도 출발 위치(지역 선택·지도에서 고른 곳·Gần tôi)를 이 브라우저에 기억해 다음 방문 때 씀(lib/mapOrigin.ts). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정"(운영 재검증): 상세요강 칸 위 근무조건 줄(이름표: 값)을 tr()로 감쌈(모바일 Thời gian làm việc 등이 번역 안 됨). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정": 같은 회사 다른 공고 제목에 저장된 제목 번역(titleTr, 카드와 같은 함수)만 더함. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
@@ -96,7 +97,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "a43d7a5908b6bb7139c5bf6e46d290270ae6953d6a23c4f29b6664252acd2f22",
+    "sha256": "23359bbc8789ab301cb525eb3eb6c1acbd4fcce2ca65994d1df2dc1dc23798ca",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -128,7 +129,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "a810ef706cfda2d2493fd8ddce0c8c78adcbfa4140876dee8106b5bfc149433e",
+    "sha256": "17214b49a88b6741094c8a323adcbb460bd1e87072ee36ad2260559b91f0753c",
     "restore": []
   },
   {

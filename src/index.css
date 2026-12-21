@@ -12044,6 +12044,39 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
   .home-top-bg { padding-bottom: 12px; margin-bottom: 12px; }
   .hme { margin: 8px auto; }
 }
+/* 대표 2026-12-21 시안 — PC(1101px 이상) 메인 지도: 위쪽 필터 한 줄 + 왼쪽 공고 목록 40% · 오른쪽 지도 60%.
+   모바일(760px 이하)·태블릿 배치, 필터 기능, 지도 기능, 공고 카드(JobCard) 틀은 그대로. */
+@media (min-width: 1101px) {
+  .hme--pc {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "controls controls" "panel map";
+    height: clamp(640px, calc(100vh - 140px), 820px);
+  }
+  .hme--pc .hme__controls {
+    grid-area: controls; height: auto; overflow: visible;
+    flex-direction: row; align-items: flex-start; gap: 20px;
+    padding: 12px 16px; border-right: 0; border-bottom: 1px solid #eef0f3;
+  }
+  .hme--pc .hme__controls > .hme-block { flex: 1 1 0; min-width: 0; }
+  .hme--pc .hme__controls > .hme-block + .hme-block { border-top: 0; padding-top: 0; border-left: 1px solid #f1f2f4; padding-left: 20px; }
+  .hme--pc .hme__controls .hme-loc__menu { margin-top: 0; padding: 0; border: 0; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .hme--pc .hme__controls .hme-loc__select { width: auto; min-width: 160px; }
+  .hme--pc .hme__controls .hme-radius { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .hme--pc .hme__controls .hme-radius input[type="range"] { width: 160px; }
+  .hme--pc .hme__controls .hme-radius__scale { display: none; }
+  .hme--pc .hme__controls .hme-radius__quick button { flex: 0 0 auto; padding: 5px 10px; }
+  .hme--pc .salary-ticket .salary-ticket__paper { margin-top: 8px; display: flex; align-items: stretch; }
+  .hme--pc .salary-ticket .salary-ticket__amounts { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 6px; flex: 3 1 0; }
+  .hme--pc .salary-ticket .salary-ticket__amounts button { min-height: 44px; padding: 6px 2px; }
+  .hme--pc .salary-ticket .salary-ticket__footer { border-top: 0; border-left: 1px solid #e3e8ed; flex: 1 1 0; grid-template-columns: 1fr; padding: 6px; }
+  .hme--pc .salary-ticket .salary-ticket__footer button { min-height: 0; padding: 4px; }
+  .hme--pc .salary-ticket .salary-ticket__hint { display: none; }
+  .hme--pc .hme__map { grid-area: map; }
+  .hme--pc .hme__panel { grid-area: panel; border-left: 0; border-right: 1px solid #eef0f3; padding: 14px; }
+  .hme--pc .hme-list { display: flex; flex-direction: column; gap: 12px; }
+  .hme--pc .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
+}
 @media (max-width: 760px) {
   .hme { margin: 12px 12px 20px; display: flex; flex-direction: column; height: auto; border-radius: 14px; }
   .hme__controls { height: min(420px, 55vh); border-right: 0; overflow-y: auto; }

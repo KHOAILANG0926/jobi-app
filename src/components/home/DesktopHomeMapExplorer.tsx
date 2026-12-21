@@ -13,7 +13,8 @@ import { Briefcase, Clock, LocateFixed, MapPin, X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
 import { CATEGORY_SHORT } from '../../data/categories'
 import { REGION_MACRO_TABS } from '../../data/jobRegions'
-import { findRegionCenter } from '../../lib/jobCoords'
+import { calcDistanceKm, findRegionCenter } from '../../lib/jobCoords'
+import JobCard from '../JobCard'
 import { conditionBadges } from '../../lib/jobConditions'
 import {
   DEFAULT_FILTERS, RADIUS_MAX_KM, RADIUS_MIN_KM,
@@ -262,7 +263,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
   ) : null
 
   return (
-    <section className="hme" aria-label="Tìm việc quanh bạn trên bản đồ">
+    <section className="hme hme--pc" aria-label="Tìm việc quanh bạn trên bản đồ">
       <div className="hme__controls" ref={controlsRef}>
         {/* 위치 + 검색 반경 — 하나의 기능 */}
         <div className="hme-block">
@@ -324,9 +325,19 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
 
       <aside className="hme__panel" aria-live="polite" ref={panelRef}>
         {detail && !isMobileLayout ? detail : !isMobileLayout ? (
-          <MapAreaSummary entries={result.visibleEntries} radiusLabel={radiusActive ? formatSearchRadius(filters.radiusKm) : undefined}
-            selectedCategories={filters.categories} onCategory={(category) => { update({ categories: filters.categories.includes(category) ? [] : [category] }); setSelectionVersion(v => v + 1) }}
-            onClearCategory={() => update({ categories: [] })} loading={loading} error={!!jobsError} />
+          // 대표 2026-12-21 시안: PC는 왼쪽 공고 목록(40%)·오른쪽 지도(60%). 지도 안 공고를 기존 공고 카드(JobCard) 그대로 나열한다.
+          <div className="hme-list">
+            <MapAreaSummary entries={result.visibleEntries} radiusLabel={radiusActive ? formatSearchRadius(filters.radiusKm) : undefined}
+              selectedCategories={filters.categories} onCategory={(category) => { update({ categories: filters.categories.includes(category) ? [] : [category] }); setSelectionVersion(v => v + 1) }}
+              onClearCategory={() => update({ categories: [] })} loading={loading} error={!!jobsError} />
+            <div className="hme-list__cards" data-testid="map-job-list">
+              {listEntries.map(e => (
+                <NavLink key={e.job.id} className="home-card-wrap" to={`/viec-lam/${e.job.id}${e.job.id.startsWith('acceptance-') ? '?mapAcceptance=1' : ''}`}>
+                  <JobCard job={e.job} isApplied={false} distanceKm={origin.kind !== 'region' && e.point ? calcDistanceKm(origin.point.lat, origin.point.lng, e.point.lat, e.point.lng) : undefined} distancePrecise={e.point?.kind === 'exact'} />
+                </NavLink>
+              ))}
+            </div>
+          </div>
         ) : (
           <div className="hme-intro">
             <h2 className="hme-intro__title"><T>Tìm việc quanh bạn</T></h2>
