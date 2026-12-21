@@ -51,28 +51,36 @@ try {
     const box=await chip.boundingBox()
     await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
    }
+   if(width!==390 && await page.locator('.hmx-bar').count()>0) {
+    // 대표 2026-12-21 PC 시안: 새 PC 화면은 최소~최대 월급 펼침 메뉴, 예전 화면·모바일은 급여 표 칸(두 화면 모두 통과).
+    const min=page.getByRole('combobox',{name:'Lương tối thiểu',exact:true}),max=page.getByRole('combobox',{name:'Lương tối đa',exact:true})
+    await min.selectOption('8000000');await max.selectOption('15000000')
+    assert.equal(await min.inputValue(),'8000000');assert.equal(await max.inputValue(),'15000000')
+    await page.locator('.hmx-bar').screenshot({path:out+`/salary-${width}.png`})
+   } else {
    const ticket=page.locator('.salary-ticket')
-   const fontSizes=await ticket.evaluate(el=>({
-    title:getComputedStyle(el.querySelector('.hme-block__head')).fontSize,
-    labels:[...el.querySelectorAll('.salary-ticket__amounts strong, .salary-ticket__footer button')].map(node=>getComputedStyle(node).fontSize)
-   }))
-   assert.ok(fontSizes.labels.every(size=>size===fontSizes.title),'all salary labels use the title font size')
-   const salary=ticket.getByRole('button',{name:'15M+',exact:true})
-   await salary.click();await salary.click()
-   assert.equal(await salary.getAttribute('aria-pressed'),'true')
-   assert.equal(await ticket.locator('.salary-ticket__header').count(),0,'no duplicate dark salary heading')
-   assert.equal(await ticket.getByText('MỨC LƯƠNG MONG MUỐN',{exact:true}).count(),0)
-   for(const name of ['Lương ngày / giờ','Thỏa thuận','Tất cả mức lương']) {
-    const button=ticket.getByRole('button',{name,exact:true})
-    await button.click();await button.click();assert.equal(await button.getAttribute('aria-pressed'),'true')
-    assert.equal(await salary.getAttribute('aria-pressed'),'false')
+    const fontSizes=await ticket.evaluate(el=>({
+     title:getComputedStyle(el.querySelector('.hme-block__head')).fontSize,
+     labels:[...el.querySelectorAll('.salary-ticket__amounts strong, .salary-ticket__footer button')].map(node=>getComputedStyle(node).fontSize)
+    }))
+    assert.ok(fontSizes.labels.every(size=>size===fontSizes.title),'all salary labels use the title font size')
+    const salary=ticket.getByRole('button',{name:'15M+',exact:true})
+    await salary.click();await salary.click()
+    assert.equal(await salary.getAttribute('aria-pressed'),'true')
+    assert.equal(await ticket.locator('.salary-ticket__header').count(),0,'no duplicate dark salary heading')
+    assert.equal(await ticket.getByText('MỨC LƯƠNG MONG MUỐN',{exact:true}).count(),0)
+    for(const name of ['Lương ngày / giờ','Thỏa thuận','Tất cả mức lương']) {
+     const button=ticket.getByRole('button',{name,exact:true})
+     await button.click();await button.click();assert.equal(await button.getAttribute('aria-pressed'),'true')
+     assert.equal(await salary.getAttribute('aria-pressed'),'false')
+    }
+    await ticket.screenshot({path:out+`/salary-all-${width}.png`})
+    await ticket.getByRole('button',{name:'Lương ngày / giờ',exact:true}).click()
+    await ticket.getByRole('button',{name:'← Lương tháng',exact:true}).click()
+    assert.equal(await salary.getAttribute('aria-pressed'),'true','return to last selected monthly amount')
+    await ticket.getByRole('button',{name:'8M+',exact:true}).click()
+    await ticket.screenshot({path:out+`/salary-${width}.png`})
    }
-   await ticket.screenshot({path:out+`/salary-all-${width}.png`})
-   await ticket.getByRole('button',{name:'Lương ngày / giờ',exact:true}).click()
-   await ticket.getByRole('button',{name:'← Lương tháng',exact:true}).click()
-   assert.equal(await salary.getAttribute('aria-pressed'),'true','return to last selected monthly amount')
-   await ticket.getByRole('button',{name:'8M+',exact:true}).click()
-   await ticket.screenshot({path:out+`/salary-${width}.png`})
    if(width===390) await page.getByRole('button',{name:'Đóng bộ lọc',exact:true}).click()
    else {await menu('Việc làm theo khu vực');await page.waitForURL('**/viec-lam/khu-vuc')}
   }
