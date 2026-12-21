@@ -1,3 +1,4 @@
+// 2026-12-21: index.css — 대표 시안 확인 "PC 지도 화면 지도 60%·공고 목록 40%": /ban-do PC(≥900px)의 왼쪽 목록·오른쪽 지도 칸 비율만 380px:나머지 → 40%:60%. 모바일·상단 배너·공고 카드 틀·지도 기능 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정"(운영 재검증): 상세요강 칸 위 근무조건 줄(이름표: 값)을 tr()로 감쌈(모바일 Thời gian làm việc 등이 번역 안 됨). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정": 같은 회사 다른 공고 제목에 저장된 제목 번역(titleTr, 카드와 같은 함수)만 더함. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: HomeDesktop·LayoutDesktop·DesktopHomeMapExplorer·JobDetail — 대표 "번역은 같이해, 베트남 사이트는 하이쿠": 1단계 번역(고정 사전 <T>/t() 글자 감싸기, 메뉴 줄 오른쪽 언어 버튼 LangSwitcher 하나 — 첫 줄 버튼 묶음은 그대로)과 2단계 저장 번역(상세 제목·상세요강 줄을 tr()로). 칸·순서·치수·CSS 변경 없음(index.css·apply.css 기준값 그대로). 기준값 네 개 갱신.
@@ -127,7 +128,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "a810ef706cfda2d2493fd8ddce0c8c78adcbfa4140876dee8106b5bfc149433e",
+    "sha256": "72e9faf5bd50a9c268fb6a11e4d2040e672b1179b1f668abf838d586fb470e8b",
     "restore": []
   },
   {
