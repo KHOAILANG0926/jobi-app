@@ -419,3 +419,30 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   assert(!calls.length, 'province-only address is not searched: ' + calls.join(','))
   console.log('autoLocationResolver: 실제 근무지 이름 검색어·같은 이름 여럿은 고르지 않음·VietMap 검색 가능 조건(동·구·성)과 확정 조건 구분 통과')
 }
+
+// #1681 3단계(대표 2026-12-21): Google이 원래 성 밖의 같은 이름 지점을 집으면 '못 찾음'으로 보고 VietMap → Goong으로 이어 간다(Facebook 원문 OK MOKCHANG — Google은 옛 Bắc Giang 지점).
+{
+  const { withinOriginalProvince } = await import('./administrativeArea.ts')
+  const address = '35 Lý Nhân Tông, P. Võ Cường, TP. Bắc Ninh'
+  const other = { id: 'g1', displayName: { text: 'Ok Mokchang Bắc Giang' }, formattedAddress: '342, 344 Nguyễn Thị Lưu, Bắc Giang, Bắc Ninh 230000', location: { latitude: 21.2839494, longitude: 106.2038184 } }
+  const run = async (vietmap: boolean, goongAt: [number, number] | null) => {
+    const order: string[] = []
+    const r = await resolver.resolveAutoLocation({ id: 0, company: 'OK MOKCHANG', location: address, targets: [{ address, workLocationId: null }] }, {
+      ...deps, intake: true, async reserve() { return true },
+      async withinAdministrativeArea(a: string[], p: { lat: number; lng: number }) { return withinOriginalProvince(a[0]!, a[1] ?? '', p) },
+      async google() { order.push('google'); return { places: [other] } },
+      async request(action: string) { order.push('vietmap'); return !vietmap ? [] : action === 'search' ? [{ ref_id: 'v1', name: '35 Lý Nhân Tông', address: 'Phường Võ Cường, Thành phố Bắc Ninh, Tỉnh Bắc Ninh', display: '35 Lý Nhân Tông, Phường Võ Cường, Thành phố Bắc Ninh, Tỉnh Bắc Ninh' }]
+        : { name: '35 Lý Nhân Tông', display: '35 Lý Nhân Tông, Phường Võ Cường, Thành phố Bắc Ninh, Tỉnh Bắc Ninh', lat: 21.17, lng: 106.05, ward: 'Phường Võ Cường', district: 'Thành phố Bắc Ninh', city: 'Tỉnh Bắc Ninh' } },
+      async goong(action: string) { order.push('goong'); return action === 'geocode' && goongAt ? { results: [{ place_id: 'o1', name: '35 Lý Nhân Tông', formatted_address: '35 Lý Nhân Tông, Võ Cường, Bắc Ninh, Bắc Ninh', geometry: { location: { lat: goongAt[0], lng: goongAt[1] } }, compound: { commune: 'Võ Cường', district: 'Bắc Ninh', province: 'Bắc Ninh' } }] } : {} },
+    } as never)
+    return { r, order: [...new Set(order)] }
+  }
+  const viaVietmap = await run(true, null)
+  assert(viaVietmap.r.kind === 'exact' && /VietMap v1/.test(String((viaVietmap.r as { source?: string }).source)) && viaVietmap.order.join() === 'google,vietmap', '성 밖 Google 뒤 VietMap: ' + JSON.stringify(viaVietmap))
+  const viaGoong = await run(false, [21.17, 106.05])
+  assert(viaGoong.r.kind === 'exact' && /Goong o1/.test(String((viaGoong.r as { source?: string }).source)) && viaGoong.order.join() === 'google,vietmap,goong', 'VietMap도 없으면 Goong: ' + JSON.stringify(viaGoong))
+  const none = await run(false, null)
+  assert(none.r.kind === 'unresolved' && !('lat' in none.r) && String(none.r.evidence).includes('administrative_boundary:mismatch') && String(none.r.evidence).includes('Ok Mokchang Bắc Giang'), '모두 없으면 핀 없음·이유 남김: ' + JSON.stringify(none))
+  const outside = await run(false, [21.2839494, 106.2038184])
+  assert(outside.r.kind === 'unresolved' && !('lat' in outside.r), 'Goong도 성 밖이면 따르지 않음: ' + JSON.stringify(outside))
+}

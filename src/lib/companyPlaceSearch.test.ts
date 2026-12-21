@@ -209,3 +209,13 @@ assert(!sameCoreName('Văn Phòng Phẩm Hồng Hà', 'Văn Phòng Phẩm Thiên
 assert(sameCoreName('Văn Phòng Phẩm Hồng Hà', 'Văn phòng phẩm Hồng Hà Bắc Ninh'), '문구점: 같은 가게')
 // 약칭 규정(짧은 약칭만으로는 확정하지 않음, Lee 2026-11-23)은 그대로 — 이번 변경과 무관하게 RRD는 여전히 같은 이름이 아니다
 assert(!sameCoreName('RRD', 'Công ty TNHH RR Donnelley (Bắc Ninh)'), 'RRD 약칭 규정 그대로')
+
+// #1681 3단계: 번지 뒤 쉼표 주소도 같은 거리·번지로 후보를 좁힌다(읽기는 addressParse.joinHouseNumber 한 곳).
+{
+  const at = (id: string, address: string) => ({ id, name: 'Yakult Việt Nam', address })
+  const hits = [at('a', '23 Thanh Niên, Bắc Giang'), at('b', '40 Thanh Niên, Bắc Giang'), at('c', '40 Hồ Đắc Di, Võ Cường, Bắc Ninh')]
+  for (const address of ['Số 23, đường Thanh Niên, Bắc Giang, Bắc Ninh', 'Số 23 đường Thanh Niên, Bắc Giang, Bắc Ninh']) {
+    const pick = pickCompanyPlace('Công Ty TNHH Yakult Việt Nam', address, hits, { googleSingle: true, intake: true })
+    assert(pick.hit?.id === 'a' && pick.reason === 'multiple_house_number_match', address + ': ' + JSON.stringify(pick))
+  }
+}

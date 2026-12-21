@@ -68,3 +68,12 @@ const A1 = '374 Trần Phú, Phường Tam Sơn, Thị xã Từ Sơn, Bắc Ninh
   assert(ADDRESS_STRATEGY.precheck?.('Số 354 Đường Thanh Niên, Phường Tân Hưng, Thành phố Hải Phòng, Phường Võ Cường, Thành phố Bắc Ninh, Bắc Ninh') === 'address_conflict', 'two provinces → address_conflict')
 }
 console.log('addressLocate tests: all assertions passed')
+
+// #1681 3단계(대표 2026-12-21): 번지 뒤 쉼표가 있어도 번지 주소(CareerLink Yakult "Số 23, đường Thanh Niên"). 다음 조각이 행정구역·공단이면 거리 이름이 아니다.
+{
+  const p = parseStreetAddress('Số 23, đường Thanh Niên, Bắc Giang, Bắc Ninh')
+  assert(p.searchable && p.numbers[0] === '23' && p.nameTokens.join(' ') === 'thanh nien', '번지 뒤 쉼표: ' + JSON.stringify(p))
+  assert(JSON.stringify(p) === JSON.stringify(parseStreetAddress('Số 23 đường Thanh Niên, Bắc Giang, Bắc Ninh')), '쉼표 유무가 같은 답')
+  assert(parseStreetAddress('10/2, Trần Phú, P. Đình Bảng, Bắc Ninh').searchable, '슬래시 번지 뒤 쉼표')
+  for (const x of ['Số 23, Phường Võ Cường, Bắc Ninh', '23, KCN Quế Võ, Bắc Ninh', '23']) assert(!parseStreetAddress(x).searchable, '거리 이름이 없으면 번지 주소 아님: ' + x)
+}
