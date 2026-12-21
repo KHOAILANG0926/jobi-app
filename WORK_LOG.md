@@ -1,3 +1,11 @@
+## 2026-12-22 — 공개 응답 연락처 노출 차단(중대 장애, Claude, #1692)
+- 요청: 대표 "페이지 소스·API 응답에서 전화·Zalo·담당자·번호 든 원문이 나오지 않게, 화면에서만 숨기지 말고, 버튼을 누른 뒤에만 연락, 관리자 화면 유지, 시험 전 배포 금지".
+- 확인: 운영 공개 공고 56건 전부 번호 노출(전화 56·Zalo 9·담당자 9·설명 54), 번역 표에 담당자 8건, 로그인만 하면 같은 칸을 읽을 수 있었음.
+- 변경: migration `20261221160000_public_contact_hide.sql`(anon·authenticated 칸 조회 회수, 함수 4개) · `JobContactLink`(웹·앱 전화·Zalo 단추, 누를 때 한 건) · 본인·관리자 읽기는 `withPrivateFields` · 번역 짝은 함수로 · 등록 직후 화면은 방금 올린 값 사용.
+- 함께 고침: 휴대폰 웹 상세의 전화·Zalo 막대가 아래 메뉴에 완전히 가려 누를 수 없던 것(운영 확인) → 메뉴 바로 위로(`homeDiscovery.css` 한 줄).
+- 검증: 운영 공개 공고 56건 원문을 시험 DB에 넣어 번호·담당자 0건, 연락 줄 말고는 글자 그대로. npm test·tsc·build·pglite. 격리 실제 스택 `public-contact-e2e.mjs`.
+- 남은 문제: 연락 함수는 공고 번호를 차례로 불러 한 건씩 모을 수 있음(버튼이 있는 한 완전히 막을 수 없음, 횟수 제한은 없음). 포스터 사진 속 번호는 범위 밖.
+
 ## 2026-12-21 — 관리자 고르기 E2E: 이미지 대조 작업이 꺼져 있으면 상세 반영만 건너뜀 (Claude)
 - 요청: 대표 "이미지 대조 자동 작업은 다시 켜지 말고, 꺼져 있으면 상세 반영 확인만 건너뛰고 저장 검사는 계속, 켜져 있으면 기존 검사도 수행".
 - 변경: `scripts/ops/admin-line-pick-detail.mjs`(작업 상태 조회·상세 반영 확인), `admin-line-pick-e2e.mjs`의 확인 반복문을 옮김. 상태를 읽지 못하면 건너뛰지 않는다. 워크플로·권한 변경 없음.
@@ -54,16 +62,3 @@
 - 검증: tsc·npm test 189/189 로컬 통과. 47건 재판정은 병합 뒤.
 - 보완(대표 #1624 승인 보류 지적): 근무지 번호를 위치 확인 단계(precheckJob·resolver)에서 붙여 결과에 달고 옴 — 엔진의 주소 글자 짝짓기·branchStores 삭제 · 업체별 공고 원본 식별자 #e2…·branch_location · 무저장 재판정은 월 한도 예약을 운영과 같이 거침 · 처음 확정 대 저장 전달 번호별 대조(workplaceAudit, 유실 포함).
 - 남은 문제: 넓은 지역 오핀 — 핀은 이미 exact/gate만(area는 못 찾음), 공단 정문(gate)은 11-06 규정상 인정이라 그대로(재판정에서 종류 표시).
-
-## 2026-12-17 — 보관 원문 다시 판정(저장 없음) (Claude)
-- 요청: 대표 "기존 Facebook 원문으로 수정 전후 비교" → 대표 "1"(기존 워크플로에 저장 없는 재판정) → 보완 5건(미등록 원문·같은 원문 1번·AI/지도 실제 호출 수·Facebook 원문 전체·등록 가능 판정과 실제 공개 구분).
-- 변경: `api/intake.js`(시험 실행에 `replay_list`·`replay_name`) · `api/_lib/intake-runtime.mjs` `replaySources`(원문 보관함 crawl-source의 원래 글 줄 목록 — 수집원·공고 번호로, 이름·지문·공고 번호만)·`replayOne`(줄 하나를 지금 `decide`로, 저장된 공고(실제 공개)와 나란히)·`countingCalls`(받는 곳별 실제 요청 수) · `crawler/intake_send.py`·`crawler/intake_manual.py`(입력 `replay_source`·`replay_job_ids`, 같은 지문은 1번, 합계) · `intake-manual.yml` 입력.
-- 검증: `api/_intake.test.ts`·`crawler/test_intake_manual.py` 통과, tsc·build·정책 검사.
-- 남은 문제: 병합 뒤 `replay_source=facebook` 실행으로 비교. 호출 수는 같은 함수 인스턴스에 다른 요청이 겹치면 섞일 수 있음.
-
-## 2026-12-16 — 크롤링 개발 마무리: 공통 결함 5건 (Claude)
-- 요청: 대표 "추가 조사 종료, 기존 결과로 5개 공통 결함 수정·통합 검증, 한 PR".
-- 변경: `read-occupation-ai.mjs`(직무 이름을 세부 코드와 따로 돌려줌·판독기 판 OCCUPATION_READ_VERSION) · `intakeEngine.ts`(제목 분리·주소 제목은 근거 구절·판 다른 코드 다시 읽기·확정 주소 근무지 줄) · `intake-runtime.mjs`·`intake-store.ts`(판 전달·보류 줄 표지) · `occupation-fill.mjs`(분류 불가 공유) · `businessType.ts`·`business-type.mjs`(같은 글 지점 업종 공유) · CLAUDE.md 2절·RULES_CORE.
-- 검증: 새 시험이 master 엔진에서 실패 확인 → 수정 뒤 tsc·npm test 189/189·build·정책 검사(로컬) 통과. 격리 DB·화면 검사는 CI.
-- 후속(대표 확인 2건): occupation-fill DB 재사용에 판독기 판(v) 조건 추가(판 없는 예전 판정 전파 차단), 목록 줄 매장 분리는 주소 지시문·원문 대조 시험 추가(실제 AI 동작은 운영 미검증).
-- 남은 문제: BOSCH 원문 미확인(원인 미확인 — 수정 안 함), 위치 보완 10분 창은 유실 미확인으로 그대로, 기존 공고(7802~7811) 그대로.

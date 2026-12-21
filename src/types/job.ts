@@ -132,6 +132,9 @@ export interface Job {
   postedAt: string
   employerPhone: string
   zalo?: string
+  /** 공개 공고에는 번호가 없고 연락 가능 여부만 있다 — 번호는 버튼을 누를 때 한 건씩(lib/jobContact, 대표 2026-12-22) */
+  hasContact?: boolean
+  hasPhone?: boolean
   applicationDeadline: string
   urgent?: boolean
   hours?: string

@@ -114,6 +114,12 @@ export function contactOf(job: Pick<Job, 'employerPhone' | 'zalo'>): { phone?: s
   return { phone, zalo }
 }
 
+/** 그릴 연락 버튼 종류 — 공개 공고는 번호 없이 가능 여부(hasPhone·hasContact)로 정한다(대표 2026-12-22). 판정은 contactOf와 같다(Zalo가 없으면 전화로). */
+export function contactKindsOf(job: Partial<Pick<Job, 'employerPhone' | 'zalo' | 'hasPhone' | 'hasContact'>>): { phone: boolean; zalo: boolean } {
+  const phone = !!job.employerPhone?.trim() || job.hasPhone === true
+  return { phone, zalo: phone || !!job.zalo?.trim() || job.hasContact === true }
+}
+
 /** 수집 출처가 회사명 대신 넣는 자리표시자("Nhà tuyển dụng Facebook" 등) — 같은 이름이어도 같은 회사가 아니다. */
 export function isGenericCompanyName(name: string | null | undefined): boolean {
   const n = (name ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()

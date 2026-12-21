@@ -114,6 +114,7 @@ export const SERVER_JOB_WRITE_ENTRIES: Record<string, string> = {
 // ② 시험 도구·migration 생성기: 자기가 만든 시험 공고(격리 DB 또는 표지 붙은 비공개 공고)만 쓰거나, 운영에 직접 쓰지 않고 migration SQL을 만든다.
 export const SERVER_JOB_WRITE_TOOLING: Record<string, string> = {
   'scripts/ops/isolated-stack-e2e.mjs': '격리 스택 시험 DB',
+  'scripts/ops/public-contact-e2e.mjs': '격리 스택 시험 DB',
   'scripts/ops/e2e-cleanup.mjs': '격리 스택 시험 공고 정리',
   'scripts/e2e-admin-operations.mjs': '시험 공고(표지) 준비·정리',
   'scripts/e2e-p0-foundation.mjs': '시험 공고(표지) 준비·정리',

@@ -28,10 +28,10 @@ export function resolveApplyRoute(job: Pick<Job, 'employerId'>): ApplyRoute {
  */
 export type ApplyAction = 'internal' | 'contact' | 'none'
 
-export function resolveApplyAction(job: Pick<Job, 'employerId' | 'employerPhone' | 'zalo'> & Partial<Pick<Job, 'description'>>): ApplyAction {
+export function resolveApplyAction(job: Pick<Job, 'employerId' | 'employerPhone' | 'zalo'> & Partial<Pick<Job, 'description' | 'hasContact'>>): ApplyAction {
   if (job.employerId) return 'internal'
   // 이메일만 있어도 연락 가능(Lee 2026-11-30, 공통 이메일 기준) — 목록·상세·앱이 이 한 곳을 따른다.
-  return job.employerPhone?.trim() || job.zalo?.trim() || recruitingEmailOf(job.description) ? 'contact' : 'none'
+  return job.employerPhone?.trim() || job.zalo?.trim() || job.hasContact || recruitingEmailOf(job.description) ? 'contact' : 'none'
 }
 
 /** 상세 페이지 연락 안내 위치(목록의 '연락 방법 보기'가 이 해시로 이동) */

@@ -16,6 +16,7 @@ on:
       - '.github/workflows/isolated-stack-e2e.yml'
       - 'scripts/ci/isolated-stack-setup.mjs'
       - 'scripts/ops/isolated-stack-e2e.mjs'
+      - 'scripts/ops/public-contact-*.mjs'
       # 받는 곳 공개 → 공개 뒤 화면 감사 → 자동 비공개(#1503 5-1·5-2): 검증 스크립트와 그 검증이 그대로 돌리는 운영 실행기·부품
       - 'scripts/ops/intake-audit-e2e.mjs'
       - 'scripts/ops/intake-flow-e2e.mjs'
@@ -125,6 +126,10 @@ jobs:
           cat preview.log "$RUNNER_TEMP/preview-old.log" "$RUNNER_TEMP/proxy.log"; exit 1
       - name: 실제 로그인·PostgREST 권한·is_account_active·웹/앱 교차 E2E
         run: BASE_URL=http://localhost:4173 UPDATE_BASE=http://localhost:4180 SCREENSHOT_DIR=isolated-stack-proof node scripts/ops/isolated-stack-e2e.mjs
+      # 공개 응답 연락처 노출 차단(대표 2026-12-22): 페이지 소스·공개 API·목록·지도·검색·상세 응답에 번호·담당자가 없고, 버튼을 누른 뒤에만 연락되며, 관리자·기업 기능은 그대로인지.
+      - name: 연락처 노출 차단 — 공개 API·페이지 소스·화면 클릭·관리자
+        if: ${{ !cancelled() }}
+        run: BASE_URL=http://localhost:4173 node scripts/ops/public-contact-e2e.mjs
       # 받는 곳이 저장하면서 공개한 공고(5-1)를 운영과 같은 실행기(검사표 → 화면 대조 → 검사표)가 실제 브라우저로 감사해, 전화번호 노출·상세 화면 안 뜸만 자동으로 내리는지(5-2).
       # 조회 장애 때 여러 공고를 한꺼번에 내리지 않는지, 예전 경로 공고는 그대로인지도 같이 본다. 운영 DB·운영 열쇠 없음(같은 격리 스택·같은 빌드).
       - name: 받는 곳 공개 → 공개 뒤 화면 감사 → 자동 비공개 (#1503 5-1·5-2)

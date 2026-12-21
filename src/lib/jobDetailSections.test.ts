@@ -500,3 +500,15 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(/\{tr\(extra\.label\)\}: \{tr\(extra\.text\)\}/.test(src), '상세요강 칸 위 근무조건 줄(모바일 Thời gian làm việc 등)도 번역')
   console.log('jobDetailSections: 직무별 요약 조각·다른 공고 제목 번역 통과')
 }
+
+// 대표 2026-12-22: 연락 버튼 번호는 누른 순간에만 받는다 — 상세·카드 화면 코드에 번호 링크를 미리 만드는 곳이 없어야 한다.
+{
+  const { readFileSync: read } = await import('node:' + 'fs')
+  for (const f of ['../pages/JobDetail.tsx', '../app/detail/DetailScreen.tsx', '../app/ui/AppJobCard.tsx', '../app/map/MapScreen.tsx', '../app/data/applyAction.ts']) {
+    const src: string = read(new URL(f, import.meta.url), 'utf8')
+    assert(!/tel:|zaloMeUrl|public_job_contact/.test(src), `${f}: 번호 링크를 미리 만들지 않는다`)
+  }
+  const link: string = read(new URL('./JobContactLink.tsx', import.meta.url), 'utf8')
+  assert(/onClick/.test(link) && !/useEffect/.test(link), '번호는 누를 때만 받는다')
+  console.log('jobDetailSections: 연락 버튼은 누를 때만 번호를 받음 통과')
+}
