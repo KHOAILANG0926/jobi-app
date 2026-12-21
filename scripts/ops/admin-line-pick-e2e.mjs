@@ -52,6 +52,7 @@ try {
   console.log(detail === 'skipped' ? `SKIP: 상세 반영 확인 — 상세를 다시 만드는 작업(job-ocr-check)이 꺼져 있음(${state})` : 'PASS: DB 상세 내용에 Yêu cầu 영역의 원문 줄 반영됨')
   // #701 D(2026-11-26, #1083): 원문 붙여 넣기 → 'Phân tích tự động'이 공통 판독기로 칸을 채우는지(저장하지 않음 — DB 쓰기 없음).
   const sample = 'CTY KDA tuyển nam, nữ làm linh kiện tai nghe tại KCN Yên Phong\nCông ty TNHH KDA\nĐịa chỉ: Lô A1, KCN Yên Phong, Bắc Ninh\nLương: 8.000.000đ/tháng\nLH: 0877 880 756'
+  await page.getByRole('button',{ name:/^Đăng tin trực tiếp/ }).click()   // 등록 양식은 '직접 등록' 구역 안(#1645)
   await page.locator('textarea[placeholder^="Dán nội dung bài đăng"]').fill(sample)
   await page.getByRole('button',{ name:/Phân tích tự động/ }).click()
   const filled = async (placeholder) => page.locator(`input[placeholder="${placeholder}"]`).inputValue()
