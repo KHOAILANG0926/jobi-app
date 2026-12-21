@@ -625,6 +625,8 @@ async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, o
   await keepPosterReads(db, job, decided)
   if (decided.kind === 'held') return hold(decided.job, decided.reason, 'held', heldRecord(decided.verdict))
   if (decided.kind === 'rejected') return hold(decided.job, decided.reason, 'rejected', locationRecord(decided.reason, decided.verdict, decided.job))
+  // 사람 확인 대기(같은 이름 장소 여러 곳·직업분류 판정 불일치, 대표 2026-12-21): 판단 보류 줄 — 다시 확인(retryHeld)이 자동으로 다시 묻지 않는다(연락처 미기재 줄만 다시 봄).
+  if (decided.kind === 'review') return hold(decided.job, decided.reason, 'review', locationRecord(decided.reason, decided.verdict, decided.job))
   if (decided.kind === 'refused') {
     if (decided.reason === 'company_unconfirmed') return hold(decided.job, decided.reason, 'unfound')
     await note(decided.job, { outcome: 'ingest_rejected', reason: decided.reason.slice(0, 300) })  // 회사 이름 없음 등 보관하지 않는 수집 금지 — 원본 이력에만

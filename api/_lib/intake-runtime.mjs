@@ -549,6 +549,16 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const before = [...saved.values()].sort((a, b) => a.id - b.id).map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location,
     occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
   const { value: decided, calls } = await countingCalls(() => new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster })).decide(row.payload))
+  // 판정 불일치(대표 2026-12-21): 같은 원문으로 저장된 공고의 직업 대분류와 이번 판정의 대분류가 다르면 등록 가능으로 세지 않고 불일치로 적는다
+  //  (받는 곳의 보류 줄 다시 확인과 같은 기준 — intakeEngine occupation). 저장된 공고가 없거나 어느 쪽이든 코드가 없으면 비교하지 않는다.
+  const group = (c) => (/^\d/.test(String(c ?? '').trim()) ? String(c).trim().charAt(0) : '')
+  const savedCodes = before.map((b) => b.occupation_code).filter((c) => group(c))
+  const newCodes = (decided.kind === 'register' ? decided.jobs.map((j) => j.occupation_code) : [decided.job?.occupation_code]).filter((c) => group(c))
+  if (savedCodes.length && newCodes.length && newCodes.some((c) => !savedCodes.some((b) => group(b) === group(c)))) {
+    const job = decided.kind === 'register' ? decided.jobs[0] : decided.job
+    return done('review', { reason: 'occupation_inconsistent', occupation_mismatch: { before: [...new Set(savedCodes)], after: [...new Set(newCodes)] }, before, calls,
+      check: replayCheck({ verdict: decided.verdict, job, reason: decided.reason }) })
+  }
   if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls, check: replayCheck(decided) })
   const audit = workplaceAudit(decided)
   const after = decided.jobs.map((j) => {

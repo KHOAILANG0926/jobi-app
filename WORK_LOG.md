@@ -1,8 +1,20 @@
 ## 2026-12-21 — AMA 사무실 이름 대조 되돌림 (Claude, #1681 3단계)
 - 요청: 대표 "되돌려" — #1683의 'Văn phòng' 일반어 처리만. 다시 판정 답의 거절 장소·AI 직무 기록은 그대로.
 - 변경: `companyPlaceSearch.ts` GENERIC_HEAD에서 'van phong' 뺌, 시험을 '사무실을 근무지로 잡지 않음'으로 바꿈.
-- 검증: npm test·tsc·build. 병합 뒤 Chợ Tốt 보관 원문 무저장 재판정.
+- 검증: npm test·tsc·build. Chợ Tốt 보관 원문 무저장 재판정은 Google 한도 회복을 확인한 뒤에만(대표 2026-12-21).
 - 남은 문제: 없음(두 공장 공고는 예전처럼 위치 못 찾음).
+
+## 2026-12-21 — 다시 판정에서 고른 원문만·지도 한도 안 풀리면 멈춤 (Claude, #1681)
+- 요청: 대표 "Chợ Tốt은 Google 429가 풀린 것을 확인한 뒤 미확인 12~13건만 같은 표본으로 무저장 재판정, 안 풀렸으면 추가 호출 말 것".
+- 변경: `crawler/intake_manual.py` 입력 `replay_source`에 `chotot@3,5,7-15`(이전 보고의 원문 번호) — 고른 원문만 다시 판정, 고른 원문이 지도 한도(google_quota·provider_quota)로 보류되면 나머지는 부르지 않고 멈춘 줄을 남김. 워크플로·받는 곳은 그대로.
+- 검증: test_intake_manual 통과(고른 번호·잘못된 번호·한도 멈춤).
+- 남은 문제: 병합 뒤 Chợ Tốt 미확인 원문만 실행.
+
+## 2026-12-21 — #1681 3단계 대표 결정: 2025 통합 성·같은 이름 여러 곳 보류·직업분류 판정 불일치 (Claude)
+- 요청: 대표 결정 — 새 박닌으로 통합된 옛 박장 지역도 박닌 안, 같은 이름 장소 여러 곳은 자동 확정 말고 보류 / 직업분류는 공식 코드로만, 대분류 3 제외 유지·5·9 그대로, 같은 원문이 실행마다 다른 코드면 판정 불일치로 기록.
+- 변경: `administrativeArea.originalProvincesFor` — 원문에 합쳐 들어온 옛 성의 동·군 이름이 있을 때만 그 옛 성 땅 포함(공식 대응표에서 만든 `src/data/vnMergedWards.ts`, 생성 `scripts/data/gen-merged-wards.mjs`, 성 이름만이면 안 넓힘 — OK MOKCHANG 다른 지점 방지) · `intakeEngine` 같은 이름 여러 곳 → 판단 보류 `location_ambiguous`, 지난 판정과 대분류가 다르면 `occupation_inconsistent`(review, 자동 재판정 없음) · 다시 판정은 저장 공고와 대분류 비교 · CLAUDE.md·RULES_CORE·정책 색인.
+- 검증: administrativeArea·intakeEngine·_intake·_intake-store·test_intake_manual 통과, tsc·build, test:changed 191/191.
+- 남은 문제: 판단 보류 줄을 관리자가 골라 확정하는 화면은 없음(보류함 줄만 남음). 처음 들어온 글은 비교할 지난 판정이 없어 불일치 검사 없음. CLAUDE.md 변경이라 대표 Approve.
 
 ## 2026-12-21 — 성 밖 Google 후보 뒤 VietMap·Goong 이어 찾기 · 번지 뒤 쉼표 주소 (Claude, #1681 3단계)
 - 요청: 대표 "OK MOKCHANG과 Yakult 오류 수정 2건 바로 진행. DMX·AMA·RRD·직업분류 기준은 건드리지 말 것".
@@ -48,17 +60,3 @@
 - 검증: 새 시험이 master 엔진에서 실패 확인 → 수정 뒤 tsc·npm test 189/189·build·정책 검사(로컬) 통과. 격리 DB·화면 검사는 CI.
 - 후속(대표 확인 2건): occupation-fill DB 재사용에 판독기 판(v) 조건 추가(판 없는 예전 판정 전파 차단), 목록 줄 매장 분리는 주소 지시문·원문 대조 시험 추가(실제 AI 동작은 운영 미검증).
 - 남은 문제: BOSCH 원문 미확인(원인 미확인 — 수정 안 함), 위치 보완 10분 창은 유실 미확인으로 그대로, 기존 공고(7802~7811) 그대로.
-
-## 2026-12-16 — 크롤링 독립 감사 F1~F7 수정 (Claude)
-- 요청: 대표(GPT 지시문) "Codex 감사 공통 결함 F1~F7 수정해 크롤링 개발 마무리, 실전 크롤링은 별도 지시".
-- 변경: `api/_lib/intake-store.ts`(holdName 지점 꼬리·matchExisting 다른 원문 제외·registerNew 분리·discoverNewBranches가 새 공고 판정 재사용) · `src/lib/intakeEngine.ts`(branch_location이면 AI 주소 판독 생략·새 공고 지점 분리·기존 보완만 keep_site_rows) · `api/_lib/auto-location-runtime.mjs`(multiSite는 keep_site_rows일 때만) · `crawler/ingest_gateway.py`(같은 두 판정) · `scripts/ops/inspect-scope.mjs`·`job-inspect.mjs`(F7 재시도 자격) · CLAUDE.md 3곳.
-- 검증: 수정 전 master 사본에서 새 시험 F1~F6 실패·F7 옛 조건 false 재현 → 수정 뒤 tsc·npm test 189/189·build·fill-scope(PGlite)·CI 파이썬 시험 통과. 미검증: Supabase 격리 DB 시험·정책 검사(CI에서).
-- 남은 문제: 이미 '비공개' 상세로 기록된 기존 공고(#7109 등)는 일괄 재처리 금지로 그대로.
-
-## 2026-12-15 — 번역 2단계 운영 재검증·검사기 구조 수정 (Claude)
-- 요청: 대표 "운영 배포만 완료 — 품질·버린 줄·화면·캐시·자동 처리·비용 검증과 결함 수정까지".
-- 검증(운영): 전체 실행 49667291596(53건·AI 52회·물은 줄 959·재사용 175·버림 60·$0.084), 자동 실행(workflow_run) 49668222216(버린 줄만 33줄 다시 물음·32건 변화 없음·AI 21회) — 다시 묻기·한도 별도 집계(anthropic_translate 한 곳) 정상. 버린 60줄 원문 대조 → 전부 검사기 결함(Thu nhập·Thu ngân=목요일, CN 지점=일요일, tháng thứ 3=화요일). 품질 대조: #7854 다른 줄 상표 'LG' 섞임, 'ép nhựa' 미번역, 출처 표식 열쇠. 화면 스캔(PC·모바일 운영): 지도 핀 글자·모바일 근무조건 줄 미번역.
-- 변경: `jobTranslation.ts`(원문/번역 각자 표기만 읽는 numberTokens(side), 출처 표식 지운 열쇠, 카드 짝에 회사 이름, tr-v3) · `job-translate.mjs` 지시문(줄마다 따로·이름 밖 낱말 번역·thu nhập) · JobDetail 근무조건 줄 tr() · 시험(운영 실패 원문 그대로 10a~g·11, 핀 글자 4a·b, 지시문, P-FRAME 회귀) · 데스크톱 기준값.
-- 검증: tsc·npm test·데스크톱 기준값.
-- 후속(대표 "검사 약화 확인"): 첫 수정이 일요일을 세지 않고 요일을 일반 숫자로 바꿔 일요일 누락·추가, 'Thứ 2'→'2'·'2 ca'→Monday를 통과시킴 → 요일 표지(D2~D8) 복원, 원문 서수 thứ·지점 CN 구분, 영어 이름 글자 경계(\b가 'Thuận'을 Thu로 읽음). 운영 저장 번역 2,218줄 재검사 오거부 0.
-- 남은 문제: 병합 뒤 tr-v3 전체 번역 → 2번째 실행 AI 0회 → 화면 재검사. 별건: 상세 카드 강조가 '393 Trần'을 '393 Tr'(금액)로 끊음(#7543, 번역과 무관·기존 화면).

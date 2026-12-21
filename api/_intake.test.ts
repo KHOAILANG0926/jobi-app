@@ -487,7 +487,7 @@ const readers = {
 // ── 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 원문 보관함의 원래 글 줄 → 지금 판정 코드로, 저장된 공고(실제 공개)와 나란히. DB에는 아무것도 쓰지 않는다 ──
 {
   const url = post().source_url
-  const saved = { id: 7806, source_url: url, title: 'Võ Cường, Ngô Sĩ Liên', company: 'Công ty TNHH ABC Vina', location: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', occupation_code: '51312',
+  const saved = { id: 7806, source_url: url, title: 'Võ Cường, Ngô Sĩ Liên', company: 'Công ty TNHH ABC Vina', location: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', occupation_code: '81530',
     active: true, admin_hidden: false, job_work_locations: [{ raw_address: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', point_kind: 'exact', location_verified: true, lat: 21.1 }] }
   const { db, artifacts, calls } = fakeSupabase({ jobs: [saved, { id: 9001, source_url: 'https://facebook.com/other' }] })
   const store = intakeDb(db)
@@ -513,7 +513,7 @@ const readers = {
   const r = await replayOne(db, name, { readers, readAddress: async () => ({}),
     precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: two[0], stores: two, points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' })) })
   same([r.status, r.kind, r.name], ['dry_run', 'register', name], '다시 판정 = 저장 없는 시험 실행')
-  same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '51312', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고(실제 공개 여부 포함)')
+  same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '81530', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고(실제 공개 여부 포함)')
   same(r.after.map((j: Row) => [j.location, j.pin]), [[two[0], true], [two[1], false]], '수정 뒤 = 등록 가능 판정의 지점별 공고·핀은 그 지점 근거가 있을 때만')
   same(Object.keys(r.calls).sort(), ['anthropic', 'google', 'goong', 'other', 'vietmap'], '실제 호출 수를 받는 곳별로')
   same([r.check.company, Array.isArray(r.check.addresses)], ['Công ty TNHH ABC Vina', true], '등록 판정도 읽은 회사·주소를 같이(지역만 위치가 된 글의 원인 확인)')
@@ -532,6 +532,11 @@ const readers = {
   same([office.kind, office.reason], ['refused', 'office_professional: 3'], '대분류 3은 수집하지 않음(판정 그대로)')
   same(office.check.occupation, { code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD (숫자 가림)' }] }, 'AI 직업분류 답(코드·근거 구절·직무)을 같이, 전화번호 모양은 가림')
   assert(!JSON.stringify(unreg).includes('Liên hệ') && !JSON.stringify(unreg).includes('0912'), '판정 근거에도 원문 글자·전화번호 없음')
+  // 판정 불일치(대표 2026-12-21): 저장된 같은 글 공고의 직업 대분류(8 — 81530)와 이번 판정(3)이 다르면 등록 가능·수집 안 함으로 세지 않고 불일치로
+  const flip = await replayOne(db, name, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp' }) }, readAddress: async () => ({}),
+    precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: two[0], points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' })) })
+  same([flip.kind, flip.reason, flip.occupation_mismatch], ['review', 'occupation_inconsistent', { before: ['81530'], after: ['33220'] }], '저장된 공고와 대분류가 다르면 판정 불일치')
+  same(r.kind, 'register', '같은 대분류(저장 81530·판정 8153)면 불일치 아님')
   same((await replayOne(db, 'f'.repeat(64), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'no_archived_source', '보관 줄이 없으면 판정하지 않는다')
   same((await replayOne(db, await holdName({ ...fb, branch_location: 'Lô 1' }), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'branch_row', '지점 줄은 원래 글이 아니다')
 }
