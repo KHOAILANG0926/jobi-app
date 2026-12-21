@@ -438,7 +438,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
         {detail ?? (
           <div className="hme-list__cards" data-testid="map-job-list">
             {jobsError ? <p role="status"><T>Chưa tải được đầy đủ việc làm. Vui lòng thử lại sau.</T></p>
-              : sortedEntries.length === 0 ? <p className="hmx-empty">{loading ? tr('Đang tải việc làm…') : tr('Chưa có việc làm phù hợp với điều kiện đã chọn.')}</p>
+              : sortedEntries.length === 0 ? <p className="hmx-empty">{loading ? tr('Đang tải danh sách việc làm…') : tr('Chưa có việc làm phù hợp với điều kiện đã chọn.')}</p>
               : sortedEntries.map(e => (
                 <NavLink key={e.job.id} className="home-card-wrap" to={`/viec-lam/${e.job.id}${e.job.id.startsWith('acceptance-') ? '?mapAcceptance=1' : ''}`}>
                   <JobCard job={e.job} isApplied={false} />

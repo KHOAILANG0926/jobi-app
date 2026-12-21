@@ -1,3 +1,4 @@
+// 2026-12-21: DesktopHomeMapExplorer.tsx — PC 목록 불러오는 중 글자를 아래 조건 칸과 겹치지 않게(Đang tải danh sách việc làm…). 기준값 갱신.
 // 2026-12-21: index.css — 대표 "공고 4개 정도 들어가는 크기": PC 메인 지도 왼쪽 목록(.hmx) 안에서만 공고 카드를 가로 한 줄형(그림 왼쪽 84px·회사·제목·지역·급여 오른쪽)으로. 카드 내용·순서·다른 화면 카드 변경 없음. 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 "크게 보기가 왜 2개나 있어? 수정해": 지도 카드 머리의 중복 지도 크게 보기 버튼(.hmx-big) 삭제, 위쪽 목록 보기/지도 크게 보기 한 쌍만 남김. 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 시안(이미지) 그대로: PC 메인 지도를 위쪽 필터 한 줄(위치·검색 반경·최소~최대 월급·근무 형태·일자리 검색) → 제목·정렬·목록/지도 크게 보기 → 왼쪽 공고 목록 40%(기존 JobCard) · 오른쪽 일자리 지도 60%(제목·범례) → 화면 안내 줄(.hmx). 모바일 배치·공고 카드 틀·지도 기능 변경 없음. 기준값 갱신.
@@ -99,7 +100,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "dfc39e10a2c0bcfc58f8cb80ec2d08f076dfd5422f960feff2a07ec8a991ffcd",
+    "sha256": "b8cf223e606f0fe0d21cbde237aab7450c348f0482f9a98135975b980e49ae89",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
