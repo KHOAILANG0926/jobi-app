@@ -92,6 +92,7 @@ export function rowToJob(r: Record<string, unknown>, workLocations?: Job['workLo
     hours: (r.hours as string) ?? '',
     employerPhone: (r.employer_phone as string) ?? '',
     zalo: ((r.contact_zalo ?? r.zalo) as string | null | undefined)?.trim() || undefined,
+    hasContact: typeof r.has_contact === 'boolean' ? r.has_contact : undefined,
     applicationDeadline: (r.application_deadline as string) ?? '',
     urgent: (r.urgent as boolean) ?? false,
     description,

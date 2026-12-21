@@ -500,3 +500,19 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(/\{tr\(extra\.label\)\}: \{tr\(extra\.text\)\}/.test(src), '상세요강 칸 위 근무조건 줄(모바일 Thời gian làm việc 등)도 번역')
   console.log('jobDetailSections: 직무별 요약 조각·다른 공고 제목 번역 통과')
 }
+
+// 대표 2026-12-21 공개 응답 번호 차단: 공개 설명은 DB(public_job_texts)가 번호를 지워 준다 — 화면의 같은 판정을 한 번 더 거쳐도 글이 바뀌지 않아야 한다.
+// 상세 화면의 연락 버튼 번호는 공고 한 건씩 받는다(useJobContact — 목록 응답에는 번호가 없다).
+{
+  const { withoutPhonesText } = await import('./publicText.ts')
+  const { readFileSync: read } = await import('node:' + 'fs')
+  for (const raw of ['Làm ca ngày\nLiên hệ: 0912 345 678\nĐịa chỉ KCN Quế Võ, gọi 0912.345.678 gặp chị Lan', '- Zalo/ĐT: 0987654321 (anh Nam)', 'Lương 8.500.000đ - 10.000.000đ']) {
+    const once = withoutPhonesText(raw)
+    assert(withoutPhonesText(once) === once, `번호 지운 글은 다시 거쳐도 그대로: ${once}`)
+  }
+  const src: string = read(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
+  assert(/useJobContact\(/.test(src), '웹 상세는 연락 버튼 번호를 공고 한 건씩 받는다(useJobContact)')
+  const app: string = read(new URL('../app/detail/DetailScreen.tsx', import.meta.url), 'utf8')
+  assert(/useJobContact\(/.test(app), '앱 상세도 같은 함수로 받는다')
+  console.log('jobDetailSections: DB 번호 지운 글 안정·상세 연락처 한 건씩 통과')
+}

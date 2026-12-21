@@ -14,6 +14,7 @@ import { zaloMeUrl } from '../../lib/jobUtils'
 import { emailApplyUrl, recruitingEmailOf } from '../../lib/emailApply'
 import { useAppliedJobIds, useSavedJobIds } from '../data/useAppData'
 import { appApplyButton } from '../data/applyAction'
+import { useJobContact } from '../../lib/useJobContact'
 import { useAppApply } from '../account/useAppApply'
 import { buildDetailModel, DETAIL_LABELS, type DetailRow } from './detailModel'
 import DetailRich from './DetailRich'
@@ -54,7 +55,7 @@ export default function DetailScreen() {
   const saved = useSavedJobIds()
   const applied = useAppliedJobIds()
   const apply = useAppApply()
-  const job = jobs.find((j) => j.id === id)
+  const job = useJobContact(jobs.find((j) => j.id === id))
   const model = useMemo(() => (job ? buildDetailModel(job) : null), [job])
   useEffect(() => { if (job) recordJobView(job.id) }, [job])
   useEffect(() => { window.scrollTo(0, 0) }, [id])

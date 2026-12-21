@@ -132,6 +132,8 @@ export interface Job {
   postedAt: string
   employerPhone: string
   zalo?: string
+  /** 공개 목록용 연락 가능 여부(전화·Zalo 번호 자체는 공개 목록에 없음 — 상세가 한 건씩 받음, 대표 2026-12-21) */
+  hasContact?: boolean
   applicationDeadline: string
   urgent?: boolean
   hours?: string

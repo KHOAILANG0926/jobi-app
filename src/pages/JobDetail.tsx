@@ -58,6 +58,7 @@ import { usesAlbamonLayout, albamonConditionLines, albamonCompose, sourceAgeValu
 import { LangScope, T, translateJoined, useLang, useT } from '../lib/i18n'
 import { TranslateNotice } from '../components/TranslateNotice'
 import { useJobTitleTranslations, useJobTranslation } from '../lib/useJobTranslation'
+import { useJobContact } from '../lib/useJobContact'
 
 const CONDITION_DETAIL_KEY: Record<string, DetailTextKey> = {
   allowance: '04', hours: '03', workDays: '03', workPeriod: '03', shift: '03', jobDuration: '03', weekend: '03', benefits: '05',
@@ -175,7 +176,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
     }).catch(() => {})
     return () => { cancelled = true }
   }, [publicJob, jobsLoading, id, user])
-  const job = previewJob ?? publicJob ?? adminPreview ?? undefined
+  const job = useJobContact(previewJob ?? publicJob ?? adminPreview ?? undefined)
   // 번역 2단계(대표 2026-12-15): 저장된 AI 번역(Haiku)으로 제목·상세요강 줄·자유 서술 칸을 바꾼다. 없으면 원문 그대로. 미리보기는 번역 없음.
   const tr = useJobTranslation(previewJob ? undefined : job?.id)
   const titleTr = useJobTitleTranslations()   // 같은 회사 다른 공고 제목: 카드와 같은 저장된 제목 번역

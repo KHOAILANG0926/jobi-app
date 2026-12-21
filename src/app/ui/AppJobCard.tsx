@@ -69,7 +69,7 @@ export default function AppJobCard({ job, saved, onToggleSave, distanceKm, reaso
         </button>
       )}
       {action.kind === 'internal' && <Link to={`/viec-lam/${job.id}`} className="app-card__action">{action.label}</Link>}
-      {action.kind === 'contact' && <a href={action.href} className="app-card__action">{action.label}</a>}
+      {action.kind === 'contact' && (action.to ? <Link to={action.to} className="app-card__action">{action.label}</Link> : <a href={action.href} className="app-card__action">{action.label}</a>)}
     </article>
   )
 }
