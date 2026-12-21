@@ -51,6 +51,8 @@ export function agreedSiteMemory(hits: { lat: number; lng: number; source: strin
   if (!valid.length) return null
   return valid.every((h) => distanceMeters(valid[0], h) <= SITE_MEMORY_AGREE_M) ? valid[0] : null
 }
+/** 찾은 자리가 원래 성 안이면 그대로, 밖이면 null(이유를 남기고 다음 단계로) — resolveEvidence 한 곳에서 만든다. */
+type Inside = (found: Exclude<LocationDecision, { kind: 'unresolved' }>) => Promise<LocationDecision | null>
 /** 매장(근무지)이 여러 곳이면(Lee 2026-11-11 KRIK·MediaMart) 매장 구분 없이 매장마다 같은 위치 찾기를 한 번씩 돌리고,
  *  수집 기준으로 '찾음'(번지·공단 정문·회사 장소, precheckVerdict)인 매장만 남긴다 — 맨 앞 찾은 매장이 대표 핀, 나머지는 others.
  *  위치를 모르는 매장에는 핀을 찍지 않는다(Lee 2026-11-11 절대 원칙). 지도 호출 수는 매장마다 따로(월 한도·DB 예약은 그대로).
@@ -118,16 +120,7 @@ async function resolveMain(job: ResolverJob, deps: ResolverDeps): Promise<Locati
     if (point) return { kind: 'exact', ...point, address: target.address, workLocationId: target.workLocationId,
       source: 'employer', checkedAt: new Date().toISOString(), evidence: 'Employer workplace pin in source' }
   }
-  const result=await resolveEvidence(job,deps)
-  if(result.kind==='unresolved')return result
-  const targets=job.targets.length?job.targets:[{address:job.location,workLocationId:null}]
-  const candidates=result.address?targets.filter(t=>t.address===result.address):result.workLocationId!=null?targets.filter(t=>t.workLocationId===result.workLocationId):targets
-  for(const target of candidates) {
-    if(!deps.withinAdministrativeArea||await deps.withinAdministrativeArea([target.address,job.location],result))return {...result,address:target.address,workLocationId:target.workLocationId}
-  }
-  // 원래 성 밖이면 따르지 않는다 — 대략 위치 핀 없이 못 찾음(기록은 남김). 따르지 않은 자리의 좌표도 근거에 남긴다(대표 2026-12-21 #1681 3단계 — 성 경계 원인 확인용, 판정은 그대로)
-  const outside=Number.isFinite(result.lat)&&Number.isFinite(result.lng)?`administrative_boundary:point ${result.lat},${result.lng}`:''
-  return {kind:'unresolved',failed:result.failed,deferred:result.deferred,evidence:[result.evidence,'administrative_boundary:mismatch',outside].filter(Boolean).join('\n')}
+  return resolveEvidence(job, deps)
 }
 
 /** 못 찾은 지점 하나의 원인 구분(Lee 2026-12-09) — 지도를 더 부르지 않고 주소 글자로만 가른다: 성이 서로 충돌(conflicting_provinces) / 번지·도로가 없어 주소 검색을 못 함(no_street_address) / 검색했으나 같은 곳으로 확인 못 함(not_matched). 공고 전체의 단계별 이유는 trace.reasons 그대로. */
@@ -163,6 +156,16 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
     } catch (e) { failed = true; reasons.push(`vietmap:${errorKind(e)}`); return null }
   }
   const targets = job.targets.length ? job.targets : [{ address: job.location, workLocationId: null }]
+  // '원래 성 안' 검사 한 곳: 어느 단계든 찾은 자리가 원래 성 밖이면 '그 단계에서 못 찾음'으로 보고 다음 단계로 이어 간다(CLAUDE.md 「공고 위치 확인 프로세스」 —
+  //  "Google이 못 찾은 경우: … 원래 성 밖(동명 다른 회사). 이때 VietMap → Goong"). 예전에는 끝에서 한 번만 봐서 Google이 옆 성의 지점을 집으면 뒤 단계를 묻지 않았다(#1681 OK MOKCHANG).
+  const outside: string[] = []
+  const inside: Inside = async (found) => {
+    const own = found.address ? targets.filter((t) => t.address === found.address) : found.workLocationId != null ? targets.filter((t) => t.workLocationId === found.workLocationId) : targets
+    for (const t of own) if (!deps.withinAdministrativeArea || await deps.withinAdministrativeArea([t.address, job.location], found)) return { ...found, address: t.address, workLocationId: t.workLocationId }
+    // 따르지 않은 자리의 이름·주소·좌표는 근거 맨 뒤에 남긴다(성 경계 원인 확인용)
+    outside.push(found.evidence ?? '', 'administrative_boundary:mismatch', `administrative_boundary:point ${found.lat},${found.lng}`)
+    return null
+  }
   // Detailed street first across ALL workplaces. Max two actual requests across the whole job.
   const sorted = [...targets].sort((a,b) => Number(parseStreetAddress(b.address).searchable) - Number(parseStreetAddress(a.address).searchable))
   try {
@@ -182,8 +185,9 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
         if (!hits.length) continue
         const hit = agreedSiteMemory(hits)
         if (!hit) { reasons.push('memory:conflict'); continue }
-        return { kind: 'exact', lat: hit.lat, lng: hit.lng, source: `${hit.source} (site memory)`, checkedAt: at, address, workLocationId: target.workLocationId,
-          evidence: [`[Tự động] Dùng lại vị trí đã xác nhận của cùng công ty, cùng địa điểm (${hits.length})`, `Nguồn gốc: ${hit.source}`, `Địa chỉ trong tin: ${address}`].join('\n') }
+        const kept = await inside({ kind: 'exact', lat: hit.lat, lng: hit.lng, source: `${hit.source} (site memory)`, checkedAt: at, address, workLocationId: target.workLocationId,
+          evidence: [`[Tự động] Dùng lại vị trí đã xác nhận của cùng công ty, cùng địa điểm (${hits.length})`, `Nguồn gốc: ${hit.source}`, `Địa chỉ trong tin: ${address}`].join('\n') })
+        if (kept) return kept
       }
     }
     // ⓪-2 다른 회사의 같은 근무지(대표 2026-12-17 「정답표 설계안 승인」 설계 3): 근무지 이름·로트(또는 번지+거리)·구역이 모두 맞고 어긋나는 근거가 없는
@@ -200,12 +204,13 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
         if (!hits.length) continue
         const hit = agreedSiteMemory(hits)
         if (!hit) { reasons.push('workplace_memory:conflict'); continue }
-        return { kind: 'exact', lat: hit.lat, lng: hit.lng, source: `${hit.source} (workplace memory)`, checkedAt: at, address, workLocationId: target.workLocationId,
-          evidence: [`[Tự động] Dùng lại vị trí đã xác nhận của cùng địa điểm làm việc (${hits.length})`, `Nguồn gốc: ${hit.source}`, `Địa chỉ trong tin: ${address}`].join('\n') }
+        const kept = await inside({ kind: 'exact', lat: hit.lat, lng: hit.lng, source: `${hit.source} (workplace memory)`, checkedAt: at, address, workLocationId: target.workLocationId,
+          evidence: [`[Tự động] Dùng lại vị trí đã xác nhận của cùng địa điểm làm việc (${hits.length})`, `Nguồn gốc: ${hit.source}`, `Địa chỉ trong tin: ${address}`].join('\n') })
+        if (kept) return kept
       }
     }
     if (job.company.trim() && deps.google) {
-      const found = await resolveByCompanyName(job, sorted, deps, at, reason => reasons.push(reason), { goong: false })
+      const found = await resolveByCompanyName(job, sorted, deps, at, reason => reasons.push(reason), inside, { goong: false })
       if (found) return found
     }
     let vmQueried = false // 실제로 VietMap에 물어본 적이 있는지 — 주소가 검색 가능한 모양이 아니면 0번(위치 못 찾은 이유를 '못 맞춤'과 '안 물어봄'으로 가른다, 2026-11-28 #701)
@@ -226,12 +231,13 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       // Confirm the resolved Place still identifies the street; a correct search hit alone is insufficient.
       if (strategy === ADDRESS_STRATEGY && !strategy.pick(job.company, address, [{...place, ref_id:poi.refId}]).hit) continue
       const verdict = strategy.judge(job.company, {address, location:job.location}, {hits:Array.isArray(hits) ? hits.length : 0, pois:[poi]})
-      if (verdict.approvePoi) return {kind:'exact', lat:poi.lat, lng:poi.lng, source:`VietMap ${poi.refId}`, checkedAt:at, address, workLocationId:target.workLocationId,
-        evidence:strategy.evidence({company:job.company,address,poi,distanceM:null})}
+      const kept = verdict.approvePoi ? await inside({kind:'exact', lat:poi.lat, lng:poi.lng, source:`VietMap ${poi.refId}`, checkedAt:at, address, workLocationId:target.workLocationId,
+        evidence:strategy.evidence({company:job.company,address,poi,distanceM:null})}) : null
+      if (kept) return kept
     }
     // ③ Goong: Google·VietMap이 모두 못 찾았을 때만, 같은 판정 규칙으로.
     if (deps.goong) {
-      const found = await resolveWithGoong(job, sorted, deps, at, r => reasons.push(r))
+      const found = await resolveWithGoong(job, sorted, deps, at, inside, r => reasons.push(r))
       if (found) return found
     }
     const park = findIndustrialPark(...targets.map(t => t.address), job.location)
@@ -240,21 +246,24 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       reasons.push(failed ? 'vietmap:provider_failed' : deferred ? 'vietmap:budget_deferred' : vmQueried ? 'vietmap:no_verified_match' : 'vietmap:no_address_query')
       if (!deps.goong) reasons.push('goong:not_configured')
       if (!deps.google) reasons.push('google:not_configured')
-      const found = await resolveByCompanyName(job, sorted, deps, at, reason => reasons.push(reason), { google: false })
+      const found = await resolveByCompanyName(job, sorted, deps, at, reason => reasons.push(reason), inside, { google: false })
       if (found) return found
     }
     const gate = park?.destination
-    if (gate?.kind === 'gate' && gate.source.ref && gate.satelliteChecked && validPoint(gate)) return {kind:'gate',lat:gate.lat,lng:gate.lng,source:`${gate.source.provider} ${gate.source.ref}`,checkedAt:gate.satelliteChecked,failed,deferred,evidence:reasons.join('\n')}
+    if (gate?.kind === 'gate' && gate.source.ref && gate.satelliteChecked && validPoint(gate)) {
+      const kept = await inside({kind:'gate',lat:gate.lat,lng:gate.lng,source:`${gate.source.provider} ${gate.source.ref}`,checkedAt:gate.satelliteChecked,failed,deferred,evidence:reasons.join('\n')})
+      if (kept) return kept
+    }
     // 공단 중심·표에 없는 공단·동 중심·행정구역 중심 같은 대략 위치는 찾지도 찍지도 않는다(Lee 2026-11-11 절대 원칙, Codex #702 — 버릴 결과를 만들려고 지도 호출을 쓰지 않음).
   } catch (e) { failed = true; reasons.push(`resolve:${errorKind(e)}`) } // Cache/reservation unavailable: fail closed; no more requests. 어느 단계 뒤였는지는 앞의 근거 줄 순서로 본다.
   // 지도 정상화 W3a: Google·Goong 장애·한도는 근거 문자열에만 남고 failed/deferred가 안 서서 '못 찾음(done)'으로 저장됐다 — 같은 판정 한 곳(checkBlocked)으로 플래그를 세운다.
-  const evidence = reasons.join('\n')
+  const evidence = [...reasons, ...outside].filter(Boolean).join('\n')
   const blocked = checkBlocked({failed, deferred, evidence})
   return {kind:'unresolved',failed: failed || blocked === 'provider_failed',deferred: deferred || blocked === 'google_quota' || blocked === 'provider_quota',evidence}
 }
 
 /** ① 번지: 번지·도로명이 결과에 그대로 + 원문 동/구 일치 / ② 회사+공단: 회사명 정확 일치 1곳 + 공단 경계 안. 실패는 조용히 다음 단계로. */
-async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'], deps: ResolverDeps, at: string, reason: (reason: string) => void = () => {}): Promise<LocationDecision | null> {
+async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'], deps: ResolverDeps, at: string, inside: Inside, reason: (reason: string) => void = () => {}): Promise<LocationDecision | null> {
   let calls = 0
   const ask = async (action: 'geocode' | 'autocomplete' | 'detail', params: Record<string, string>) => {
     const key = JSON.stringify(['goong-v1', action, params])
@@ -278,8 +287,9 @@ async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'
       if (hit && validPoint(hit)) {
         const poi: PoiCandidate = { name: hit.name, address: hit.address, lat: hit.lat, lng: hit.lng, refId: hit.ref_id, units: hit.units }
         const verdict = judgeAddressPois({ address }, { hits: hits.length, pois: [poi] })
-        if (verdict.approvePoi) return { kind: 'exact', lat: poi.lat, lng: poi.lng, source: `Goong ${poi.refId}`, checkedAt: at, address, workLocationId: target.workLocationId,
-          evidence: [`[Tự động] Tìm theo địa chỉ chi tiết trên Goong: ${poi.address}`, `Địa chỉ trong tin: ${address}`, `Goong place: ${poi.refId}`].join('\n') }
+        const kept = verdict.approvePoi ? await inside({ kind: 'exact', lat: poi.lat, lng: poi.lng, source: `Goong ${poi.refId}`, checkedAt: at, address, workLocationId: target.workLocationId,
+          evidence: [`[Tự động] Tìm theo địa chỉ chi tiết trên Goong: ${poi.address}`, `Địa chỉ trong tin: ${address}`, `Goong place: ${poi.refId}`].join('\n') }) : null
+        if (kept) return kept
       }
       continue
     }
@@ -288,9 +298,10 @@ async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'
       const pick = pickGoongCompany(job.company, await ask('autocomplete', { input: `${job.company} ${districtOf(address)}`.trim() }))
       if (!pick.placeId) continue
       const place = goongPlace(await ask('detail', { place_id: pick.placeId }))
-      if (place && validPoint(place) && insideParkOutline(park, place)) return { kind: 'exact', lat: place.lat, lng: place.lng, source: `Goong ${pick.placeId}`, checkedAt: at, address,
+      const kept = place && validPoint(place) && insideParkOutline(park, place) ? await inside({ kind: 'exact', lat: place.lat, lng: place.lng, source: `Goong ${pick.placeId}`, checkedAt: at, address,
         workLocationId: target.workLocationId,
-        evidence: [`[Tự động] Tên công ty khớp chính xác trên Goong: ${place.name}`, `Nằm trong ranh giới ${park.name} (OpenStreetMap ${park.source.ref})`, `Địa chỉ trong tin: ${address}`, `Goong place: ${pick.placeId}`].join('\n') }
+        evidence: [`[Tự động] Tên công ty khớp chính xác trên Goong: ${place.name}`, `Nằm trong ranh giới ${park.name} (OpenStreetMap ${park.source.ref})`, `Địa chỉ trong tin: ${address}`, `Goong place: ${pick.placeId}`].join('\n') }) : null
+      if (kept) return kept
     }
   }
   reason(calls > 0 ? 'goong:no_verified_match' : 'goong:no_address_query') // 실제로 물어본 뒤 못 맞춘 것과 안 물어본 것을 구분
@@ -300,7 +311,7 @@ async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'
 /** 회사 이름으로 찾기. Google이 같은 이름 1곳을 알면 그 장소 좌표를 추가 검증 없이 확정(exact)으로 채택한다(Lee 2026-11-23 확정 —
  * 예전에는 VietMap·Goong 번지 확인이 없으면 대략 위치(area)로 낮췄다). Goong 같은 이름 1곳도 같은 방식. 못 찾으면 null. */
 async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targets'], deps: ResolverDeps, at: string,
-  reason: (reason: string) => void,
+  reason: (reason: string) => void, inside: Inside,
   use: { goong?: boolean; google?: boolean } = {}): Promise<LocationDecision | null> {
   // keys: 첫 열쇠에 저장, 읽을 때는 차례로(Google 열쇠는 googleCacheKeys 한 곳 — 검색 글자 완전 일치).
   const ask = async (key: unknown[] | string[], call: () => Promise<unknown>, provider = String(key[1])) => {
@@ -336,8 +347,9 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
         if (!pick.hit) reason(`goong:${pick.reason}`)
         if (pick.hit) {
           const place = goongPlace(await ask(['company-v1', 'goong-detail', pick.hit.id], () => deps.goong!('detail', { place_id: pick.hit!.id })))
-          if (place && validPoint(place)) return { kind: 'exact', lat: place.lat, lng: place.lng, source: `Goong ${pick.hit.id} (company)`, checkedAt: at, address, workLocationId: target.workLocationId,
-            evidence: [`[Tự động] Tìm theo tên công ty trên Goong: ${place.name}`, `Địa chỉ Goong: ${place.address}`, `Địa chỉ trong tin: ${address}`, `Tên tìm: ${q}`, `Cách chọn: ${pick.reason}`].join('\n') }
+          const kept = place && validPoint(place) ? await inside({ kind: 'exact', lat: place.lat, lng: place.lng, source: `Goong ${pick.hit.id} (company)`, checkedAt: at, address, workLocationId: target.workLocationId,
+            evidence: [`[Tự động] Tìm theo tên công ty trên Goong: ${place.name}`, `Địa chỉ Goong: ${place.address}`, `Địa chỉ trong tin: ${address}`, `Tên tìm: ${q}`, `Cách chọn: ${pick.reason}`].join('\n') }) : null
+          if (kept) return kept
         }
       }
       if (deps.google && use.google !== false) {
@@ -352,10 +364,11 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
         }
         const hit = pick.hit ? hits.find((h) => h.id === pick.hit!.id) : null
         if (hit) {
-          // Lee 2026-11-23: Google이 찾은 회사·사업장 위치는 의심·추가 검증 없이 확정 좌표. 원래 성 밖(동명 다른 회사)은 resolveMain의 기존 검사가 거른다.
-          if (validPoint(hit)) return { kind: 'exact', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (company)`, checkedAt: at, address, resolvedAddress: hit.address, workLocationId: target.workLocationId,
-            evidence: [`[Tự động] Tìm theo tên công ty trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, `Tên tìm: ${q}`, `Cách chọn: ${pick.reason}`, 'Google: place location'].join('\n') }
-          reason('google:invalid_point')
+          // Lee 2026-11-23: Google이 찾은 회사·사업장 위치는 의심·추가 검증 없이 확정 좌표. 원래 성 밖(동명 다른 회사)이면 다음 검색어·단계로(inside).
+          const kept = validPoint(hit) ? await inside({ kind: 'exact', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (company)`, checkedAt: at, address, resolvedAddress: hit.address, workLocationId: target.workLocationId,
+            evidence: [`[Tự động] Tìm theo tên công ty trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, `Tên tìm: ${q}`, `Cách chọn: ${pick.reason}`, 'Google: place location'].join('\n') }) : null
+          if (kept) return kept
+          if (!validPoint(hit)) reason('google:invalid_point')
         }
       }
     }
