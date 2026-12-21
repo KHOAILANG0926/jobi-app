@@ -1,3 +1,4 @@
+// 2026-12-21: DesktopHomeMapExplorer.tsx — 대표 "한 번 위치를 정하면 다음에 Hoàn Kiếm으로 가지 말고 그 위치로": 지도 출발 위치(지역 선택·지도에서 고른 곳·Gần tôi)를 이 브라우저에 기억해 다음 방문 때 씀(lib/mapOrigin.ts). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정"(운영 재검증): 상세요강 칸 위 근무조건 줄(이름표: 값)을 tr()로 감쌈(모바일 Thời gian làm việc 등이 번역 안 됨). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정": 같은 회사 다른 공고 제목에 저장된 제목 번역(titleTr, 카드와 같은 함수)만 더함. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: HomeDesktop·LayoutDesktop·DesktopHomeMapExplorer·JobDetail — 대표 "번역은 같이해, 베트남 사이트는 하이쿠": 1단계 번역(고정 사전 <T>/t() 글자 감싸기, 메뉴 줄 오른쪽 언어 버튼 LangSwitcher 하나 — 첫 줄 버튼 묶음은 그대로)과 2단계 저장 번역(상세 제목·상세요강 줄을 tr()로). 칸·순서·치수·CSS 변경 없음(index.css·apply.css 기준값 그대로). 기준값 네 개 갱신.
@@ -95,7 +96,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "4d25ce39b261b80d26959322d49aab34bd7f6f0a574fc5d9fdbc3f05ac39e3e5",
+    "sha256": "a43d7a5908b6bb7139c5bf6e46d290270ae6953d6a23c4f29b6664252acd2f22",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",

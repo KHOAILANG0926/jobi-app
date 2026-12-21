@@ -31,6 +31,7 @@ import MobileDetailSheet from './MobileDetailSheet'
 import { jobsNearPlace, type PickedPlace } from '../../lib/mapPlace'
 import { DEFAULT_VIEWPORT, VIEWPORT_KEY, readViewport, mapSearch, selectedMapEntry, LOCATION_LABELS, validPoint, type RepresentativePoints, type MapBounds } from '../../lib/mapR1'
 import type { HomeMapViewport } from './map/HomeMapTypes'
+import { loadOrigin, saveOrigin, type MapOrigin } from '../../lib/mapOrigin'
 import { observeInViewOnce } from '../../lib/inViewOnce'
 import SalaryText from '../SalaryText'
 import { T } from '../../lib/i18n'
@@ -42,10 +43,7 @@ const DEFAULT_REGION = 'Hà Nội'
 /** index.css의 .hme 모바일 레이아웃 기준과 같은 값. */
 const MOBILE_LAYOUT_QUERY = '(max-width: 760px)'
 
-type Origin =
-  | { kind: 'user'; point: MapJobPoint; accuracyMeters: number }
-  | { kind: 'region'; label: string; point: MapJobPoint }
-  | { kind: 'chosen'; point: MapJobPoint }
+type Origin = MapOrigin
 
 function regionOrigin(label: string): Origin | null {
   const point = findRegionCenter(label)
@@ -64,12 +62,16 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
 } = {}) {
   const { jobs, mapAcceptanceJobs, loading, jobsError } = useJobs()
   const mapJobs = useMemo(() => [...jobs, ...mapAcceptanceJobs], [jobs, mapAcceptanceJobs])
-  const [origin, setOrigin] = useState<Origin>(() => regionOrigin(DEFAULT_REGION) ?? { kind: 'region', label: 'Hà Nội', point: { lat: 21.0285, lng: 105.8542 } })
+  // 한 번 정한 위치는 다음 방문 때 그대로(대표 2026-12-21). 없으면 기본 Hà Nội(Hoàn Kiếm 좌표).
+  const [savedOrigin] = useState<Origin | null>(() => loadOrigin())
+  const [origin, setOrigin] = useState<Origin>(() => savedOrigin ?? regionOrigin(DEFAULT_REGION) ?? { kind: 'region', label: 'Hà Nội', point: { lat: 21.0285, lng: 105.8542 } })
+  const originSaveReady = useRef(false)
+  useEffect(() => { if (!originSaveReady.current) { originSaveReady.current = true; return } saveOrigin(origin) }, [origin])
   const [initialViewport, setInitialViewport] = useState<HomeMapViewport>(DEFAULT_VIEWPORT)
   const [viewportReady, setViewportReady] = useState(false)
   const [bounds, setBounds] = useState<MapBounds | null>(null)
   const [cameraRequest, setCameraRequest] = useState<HomeMapViewport | undefined>()
-  const [radiusActive, setRadiusActive] = useState(false)
+  const [radiusActive, setRadiusActive] = useState(() => savedOrigin?.kind === 'user' || savedOrigin?.kind === 'chosen')
   const [pickingOrigin, setPickingOrigin] = useState(false)
   const representatives = useMemo<RepresentativePoints>(() => ({}), [])
   useEffect(() => {
