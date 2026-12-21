@@ -226,6 +226,11 @@ function fakeDb(rows: ExistingRow[] = []) {
     const d = post({ source_url: 'https://muaban.net/a-id9.html' })
     await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'provider_failed', trace: { reasons: ['google:no_exact_name', 'vietmap:error_typeerror'] } }) }), d)
     eq([(await held(db, d))!.location_check, (await held(db, a))!.location_check ?? null], [{ stage: 'map', codes: ['google:no_exact_name', 'vietmap:error_typeerror'] }, null], '보류 줄의 장애 기록')
+    // 같은 이름의 장소가 여러 곳(대표 2026-12-21): 제외가 아니라 판단 보류(review) 줄 — 후보 기록과 함께, 다시 확인이 자동으로 다시 묻지 않는다
+    const amb = post({ source_url: 'https://muaban.net/a-id11.html' })
+    eq(await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'not_found', location: 'Cụm CN Hiệp Hòa', trace: { reasons: ['google:short_name_ambiguous'], google_candidates: ['CPT 02 | Hiệp Hòa'] } }) }), amb),
+      { status: 'review', reason: 'location_ambiguous' }, '같은 이름 여러 곳 → 판단 보류')
+    eq([(await held(db, amb))!.status, ((await held(db, amb))!.location_check as Job).candidates], ['review', ['CPT 02 | Hiệp Hòa']], '판단 보류 줄에 지도 후보')
     eq(await receiveJob(db, engine({ readCompany: async () => ({ name: '' }) }), c), { status: 'refused', reason: 'no_company_text' }, '회사 이름 없음')
     eq([await held(db, c), await history(db, c)], [undefined, ['collected', 'ingest_rejected']], '수집 금지는 보류함 없이 이력만')
   }

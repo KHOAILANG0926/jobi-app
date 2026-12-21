@@ -349,11 +349,31 @@ for (const [over, reason] of [
   const calls: Calls = []
   const read = () => { calls.push('occupation'); return Promise.resolve({ code: '52302', evidence: 'Thu ngân' }) }
   const held = site({ occupation_code: '42119', occupation_evidence: 'Thu ngân' })
+  // 대표 2026-12-21: 다시 읽은 코드의 대분류(5)가 지난 판정(4)과 다르면 등록 가능으로 넘기지 않고 판정 불일치(사람 확인 review)
   const old = await new IntakeEngine(deps({ readOccupation: read, occupationVersion: 'v2' })).decide(held)
-  if (old.kind !== 'register') throw new Error('④ ' + old.kind)
-  eq([calls.length, old.jobs[0]!.occupation_code, old.jobs[0]!._occupation_v], [1, '52302', 'v2'], '④ 판이 없는 예전 코드는 다시 읽음')
+  eq([old.kind, 'reason' in old ? old.reason : '', calls.length, old.kind === 'review' ? old.job._occupation_inconsistent : ''],
+    ['review', 'occupation_inconsistent', 1, '42119→52302'], '④ 판이 없는 예전 코드는 다시 읽고, 대분류가 다르면 판정 불일치')
+  const sameGroup = await new IntakeEngine(deps({ readOccupation: read, occupationVersion: 'v2' })).decide(site({ occupation_code: '52301', occupation_evidence: 'Thu ngân' }))
+  if (sameGroup.kind !== 'register') throw new Error('④ 같은 대분류 ' + sameGroup.kind)
+  eq([calls.length, sameGroup.jobs[0]!.occupation_code, sameGroup.jobs[0]!._occupation_v], [2, '52302', 'v2'], '④ 같은 대분류면 다시 읽은 코드로 등록')
   const same = await new IntakeEngine(deps({ readOccupation: read, occupationVersion: 'v2' })).decide({ ...held, _occupation_v: 'v2' })
   if (same.kind === 'register') eq([calls.length, same.jobs[0]!.occupation_code], [1, '42119'], '④ 같은 판이면 다시 묻지 않음(정상 판독 재사용)')
+}
+
+// 대표 2026-12-21 #1681 3단계: 같은 이름의 장소가 여러 곳이라 못 찾았으면 '못 찾음 제외'가 아니라 사람 확인(review — 자동 재검색 없음).
+//  같은 이름 후보 여럿이 아닌 못 찾음(이름 없음 등)은 그대로 제외. (CPT Group 원문 — Google 후보 공장 02·03·STEEL)
+{
+  const miss = (codes: string[]) => () => Promise.resolve({ findable: false, reason: 'not_found', trace: { reasons: codes } })
+  const many = await new IntakeEngine(deps({ precheck: miss(['google:short_name_ambiguous', 'goong:no_address_query', 'administrative_boundary:mismatch']) })).decide(site())
+  eq([many.kind, 'reason' in many ? many.reason : ''], ['review', 'location_ambiguous'], '같은 이름 여러 곳 → 사람 확인')
+  for (const c of ['google:multiple_no_street', 'goong:multiple_no_street_match', 'vietmap:multiple_same_street', 'google:multiple_typo_name']) {
+    const r = await new IntakeEngine(deps({ precheck: miss([c]) })).decide(site())
+    eq([r.kind, 'reason' in r ? r.reason : ''], ['review', 'location_ambiguous'], `같은 이름 여러 곳 ${c}`)
+  }
+  const none = await new IntakeEngine(deps({ precheck: miss(['google:no_core_name', 'vietmap:no_verified_match']) })).decide(site())
+  eq([none.kind, 'reason' in none ? none.reason : ''], ['rejected', 'not_found'], '이름 없는 못 찾음은 그대로 제외')
+  const quota = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: false, reason: 'google_quota', trace: { reasons: ['google:short_name_ambiguous'] } }) })).decide(site())
+  eq([quota.kind, 'reason' in quota ? quota.reason : ''], ['held', 'google_quota'], '한도·장애는 그대로 보류')
 }
 
 // 2026-12-16 ⑤(Trung Nguyên): 수집기 제목이 주소 줄이고 AI가 직무 이름을 주지 않았으면 같은 읽기의 근거 구절(원문 그대로)을 제목으로 — 근거도 없으면 그대로.

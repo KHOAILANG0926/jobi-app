@@ -37,6 +37,12 @@ export type IntakeDeps = {
 export const DEFERRED_REASONS = new Set(['google_quota', 'provider_quota', 'precheck_unavailable', 'precheck_not_configured', 'provider_failed', 'poster_read_failed',
   'company_ai_unavailable', 'occupation_ai_unavailable', 'address_ai_unavailable'])
 export const LOCATION_UNFOUND_REASONS = new Set(['approximate_only', 'not_found', 'outside_original_province', 'no_location_text'])
+/** 사람 확인 대기(판단 보류 review — 자동 재검색·재판정 없이 관리자가 정함, 대표 2026-12-21 #1681 3단계):
+ *  location_ambiguous = 같은 이름의 장소가 여러 곳이라 위치를 자동 확정하지 못함(못 찾음 '제외'로 끝내지 않음) /
+ *  occupation_inconsistent = 같은 원문의 지난 판정과 이번 판정의 직업 대분류가 다름(등록 가능으로 넘기지 않음). */
+export const REVIEW_REASONS = new Set(['location_ambiguous', 'occupation_inconsistent'])
+/** 지도 판정 근거 중 '같은 이름 후보가 여러 곳' — companyPlaceSearch.pickCompanyPlace의 사유 글자(제공처 이름 뒤). */
+const AMBIGUOUS_PLACE = /:(?:short_name_ambiguous|multiple_typo_name|multiple_no_street|multiple_no_street_match|multiple_same_street)$/
 const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
 /** 공고 하나에서 다루는 사진 수 상한 — 페이스북 사진 복사(api/_lib/intake-runtime.mjs storeFacebookImages)와 같은 값(그쪽이 이 값을 쓴다). */
 export const IMAGE_LIMIT = 5
@@ -58,6 +64,7 @@ export type IntakeResult =
       workplaces?: Workplace[] }
   | { kind: 'held'; reason: string; job: IntakeJob; verdict?: Verdict }
   | { kind: 'rejected'; reason: string; job: IntakeJob; verdict: Verdict }
+  | { kind: 'review'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
 
 class Stop extends Error {
@@ -212,6 +219,7 @@ export class IntakeEngine {
   private async occupation(job: IntakeJob): Promise<void> {
     const text = str(job.source_text) || str(job.description), title = str(job.title)
     const version = str(this.deps.occupationVersion)
+    const prior = str(job.occupation_code).trim()
     // 이미 붙은 코드(보류 줄에 남긴 지난 판독)는 같은 판독기 판으로 읽은 것만 다시 쓴다 — 지시문이 바뀐 뒤 예전 판독의 잘못된 코드가
     //  다시 확인 때 그대로 등록되지 않게(2026-12-16 ATINO 의류 매장 계산원이 사무직 코드로 남은 사례). 판이 같으면 다시 묻지 않는다(정상 판독 재사용).
     if (str(job.occupation_code).trim() && str(job.occupation_evidence).trim() && str(job._occupation_v) === version) {
@@ -232,6 +240,8 @@ export class IntakeEngine {
     // 모집 직무 목록(세부 코드 + 원문 글자 그대로의 직무 이름) — DB 중복 판정(dedupe_private.verdict)이 같은 지점의 최신 공고를 가를 때만 쓴다(대표 2026-12-18). 화면에 나가지 않는다.
     const roles = Array.isArray(got.roles) ? got.roles.filter((r): r is { code: string; role: string } => typeof r?.code === 'string' && typeof r?.role === 'string').map((r) => ({ code: r.code, role: r.role })) : []
     job.occupation_roles = job.occupation_code && roles.length ? roles : null
+    // 같은 원문의 지난 판정(보류 줄에 남은 예전 판의 코드)과 대분류가 다르면 판정 불일치 — 어느 쪽도 맞다고 고르지 않고 사람 확인으로(대표 2026-12-21).
+    if (prior && job.occupation_code && occupationGroup(prior) !== occupationGroup(job.occupation_code)) job._occupation_inconsistent = `${prior}→${str(job.occupation_code)}`
     if (version) job._occupation_v = version
     if (!job.photo_class && got.photo_class) job.photo_class = got.photo_class
     // 사이트 칸이 없는 원문 글(Facebook 등 — 회사 이름도 AI가 읽는 글)은 제목도 같은 읽기의 직무 이름(원문 글자 그대로)을 쓴다 —
@@ -308,7 +318,12 @@ export class IntakeEngine {
       addresses: job._ai_addresses, company: verdict.company, location: verdict.location,
       stores: verdict.stores, reason: verdict.reason, trace: verdict.trace,
     }
-    if (verdict.findable !== true) throw new Stop(str(verdict.reason) || 'not_found', verdict)
+    if (verdict.findable !== true) {
+      const reason = str(verdict.reason) || 'not_found'
+      // 같은 이름의 장소가 여러 곳이면(원래 성을 넓혀 후보가 늘어난 경우 포함) 자동 확정도 '못 찾음' 제외도 하지 않고 사람 확인으로(대표 2026-12-21).
+      const codes = Array.isArray((verdict.trace as Record<string, unknown> | undefined)?.reasons) ? ((verdict.trace as Record<string, unknown>).reasons as unknown[]).map(str) : []
+      throw new Stop(LOCATION_UNFOUND_REASONS.has(reason) && codes.some((c) => AMBIGUOUS_PLACE.test(c)) ? 'location_ambiguous' : reason, verdict)
+    }
     job._workplaces = workplacesOf(verdict, job._segment)
     const checked = str(verdict.location).trim()
     applyReadAddresses(job, verdict.addresses)
@@ -416,12 +431,12 @@ export class IntakeEngine {
       const [occ] = await sideReads
       // 수집 대상 밖 직무(사무·전문직)는 위치 결과와 상관없이 수집하지 않는다 — 다시 확인할 일이 아니다.
       const out = occ.status === 'fulfilled' ? outOfScope(job) : null
-      return out ? { kind: 'refused', reason: out, job, verdict: e instanceof Stop ? e.verdict : {} } : stopped(e, job)
+      return out ? scoped(out, job, e instanceof Stop ? e.verdict : {}) : stopped(e, job)
     }
     const [occ] = await sideReads
     if (occ.status === 'rejected') return stopped(occ.reason, job)
     const out = outOfScope(job)
-    if (out) return { kind: 'refused', reason: out, job, verdict }
+    if (out) return scoped(out, job, verdict)
     this.titleNotAddress(job, fromText)
     const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
     // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 찾은 지점은 등록하고 이 지점만 받는 곳이 지점별로 보류한다.
@@ -484,14 +499,21 @@ export function occupationGroup(code: unknown): string {
 function outOfScope(job: IntakeJob): string | null {
   // 채용 글이 아님(③, 대표 2026-12-17 — 학원·상품·서비스 광고 등): 직업분류와 같은 AI 읽기가 답한다(추가 호출 없음). 수집 대상 밖과 같은 길로 지도 호출 전에 멈춘다.
   if (job._not_hiring === true) return 'not_job_posting'
+  if (job._occupation_inconsistent) return 'occupation_inconsistent'
   const group = occupationGroup(job.occupation_code)
   if (OUT_OF_SCOPE_GROUPS.has(group)) return `office_professional: ${group}`
   if (group === '1') job._occupation_scope = 'manager_kept'
   return null
 }
 
+/** 수집 대상 판정의 결과 — 판정 불일치는 사람 확인(review), 그 밖(사무·전문직·채용 글 아님)은 수집 안 함. */
+function scoped(reason: string, job: IntakeJob, verdict: Verdict): IntakeResult {
+  return REVIEW_REASONS.has(reason) ? { kind: 'review', reason, job, verdict } : { kind: 'refused', reason, job, verdict }
+}
+
 function stopped(e: unknown, job: IntakeJob): IntakeResult {
   if (!(e instanceof Stop)) throw e
+  if (REVIEW_REASONS.has(e.reason)) return { kind: 'review', reason: e.reason, job, verdict: e.verdict }
   if (DEFERRED_REASONS.has(e.reason)) return { kind: 'held', reason: e.reason, job, verdict: e.verdict }
   if (LOCATION_UNFOUND_REASONS.has(e.reason)) return { kind: 'rejected', reason: e.reason, job, verdict: e.verdict }
   return { kind: 'refused', reason: e.reason, job, verdict: e.verdict }

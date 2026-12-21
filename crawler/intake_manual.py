@@ -174,6 +174,9 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
             lines.append(f"- {label}: {json.dumps(safe(place), ensure_ascii=False)}")
         if isinstance(check.get("occupation"), dict):
             lines.append(f"- AI 직업분류 답: {json.dumps(safe(check['occupation']), ensure_ascii=False)}")
+    if isinstance(got.get("occupation_mismatch"), dict):
+        mm = got["occupation_mismatch"]
+        lines.append(f"- 직업분류 판정 불일치: 저장된 공고 {json.dumps(safe(mm.get('before') or []), ensure_ascii=False)} → 이번 판정 {json.dumps(safe(mm.get('after') or []), ensure_ascii=False)}")
     if got.get("parts"):
         lines.append(f"- 업체별(한 글에 고용주 여럿): {json.dumps(safe(got.get('parts')), ensure_ascii=False)}")
     if isinstance(got.get("blocked"), dict):
