@@ -268,8 +268,6 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
   // 왼쪽 공고 목록 40%(기존 JobCard) · 오른쪽 일자리 지도 60%(제목·지도 크게 보기·범례) → 화면 안내 줄. 모바일 배치는 예전 그대로.
   const regionValue = origin.kind === 'region' ? origin.label : origin.kind === 'user' ? '__user' : '__chosen'
   const onLocationSelect = (v: string) => { if (v === '__user') useCurrentLocation(); else if (v !== '__chosen') chooseRegion(v) }
-  const radiusValue = radiusActive ? String(filters.radiusKm) : ''
-  const onRadiusSelect = (v: string) => { if (!v) clearRadius(); else setRadius(Number(v)) }
   const sortedEntries = useMemo(() => {
     if (sortBy === 'salary') return [...listEntries].sort((a, b) => (monthlySalaryAmount(b.job) ?? -1) - (monthlySalaryAmount(a.job) ?? -1))
     const d = (e: typeof listEntries[number]) => e.point ? calcDistanceKm(origin.point.lat, origin.point.lng, e.point.lat, e.point.lng) : Number.POSITIVE_INFINITY
@@ -388,13 +386,14 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
             ))}
           </select>
         </label>
-        <label className="hmx-field">
+        {/* 대표 2026-12-21: 반경은 숫자 메뉴가 아니라 기존처럼 마우스로 끄는 막대. 끌면 그 반경으로 거리 검색을 켠다. */}
+        <div className="hmx-field hmx-radius">
           <span className="hmx-field__label"><LocateFixed size={18} aria-hidden /> <T>Bán kính tìm kiếm</T></span>
-          <select aria-label="Bán kính tìm kiếm" value={radiusValue} onChange={(e) => onRadiusSelect(e.target.value)}>
-            <option value="">{tr('Không giới hạn')}</option>
-            {[1, 3, 5, 8, 10, 20].map((km) => <option key={km} value={km}>{km} km</option>)}
-          </select>
-        </label>
+          <input type="range" min={RADIUS_MIN_KM} max={RADIUS_MAX_KM} step={0.1} value={filters.radiusKm}
+            aria-label="Bán kính tìm kiếm (km)" aria-valuetext={formatSearchRadius(filters.radiusKm)} onChange={(e) => setRadius(normalizeSearchRadius(Number(e.target.value)))} />
+          <span className="hmx-radius__value">{radiusActive ? formatSearchRadius(filters.radiusKm) : tr('Không giới hạn')}</span>
+          {radiusActive && <button type="button" className="hmx-radius__clear" aria-label="Bỏ giới hạn bán kính" onClick={clearRadius}><X size={14} aria-hidden /></button>}
+        </div>
         <div className="hmx-field">
           <span className="hmx-field__label"><Wallet size={18} aria-hidden /> <T>Lương</T></span>
           <select aria-label="Lương tối thiểu" value={filters.minSalary ?? ''} onChange={(e) => update({ minSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>

@@ -12069,17 +12069,20 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .hmx-head__sort { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; font-size: 14px; color: #475569; }
 .hmx-head__views { display: inline-flex; gap: 10px; }
 .hmx-head__views button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid #d9dee5; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #0f172a; cursor: pointer; }
+.hmx-radius input[type="range"] { width: 160px; accent-color: #2563eb; }
+.hmx-radius__value { min-width: 64px; font-size: 14px; color: #0f172a; }
+.hmx-radius__clear { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
 .hmx-head__views button.is-active { background: #fff1f1; border-color: #fecaca; color: var(--color-primary); }
-.hme.hmx .hme__panel { grid-area: panel; height: clamp(560px, calc(100vh - 220px), 720px); border: 0; padding: 0 4px 0 0; overflow-y: auto; }
+.hme.hmx .hme__panel { grid-area: panel; height: calc(clamp(425px, calc(25vh + 215px), 485px) + 142px); border: 0; padding: 0 4px 0 0; overflow-y: auto; }
 .hmx .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
 .hmx-empty { margin: 0; padding: 24px; text-align: center; color: #64748b; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; }
-.hmx-mapcard { grid-area: map; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; height: clamp(560px, calc(100vh - 220px), 720px); box-sizing: border-box; }
+.hmx-mapcard { grid-area: map; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-sizing: border-box; }
 .hmx-mapcard__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .hmx-mapcard__head h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; color: #0f172a; }
 .hmx-mapcard__head h2 svg { color: var(--color-primary); }
 .hmx-mapcard__head p { margin: 4px 0 0; font-size: 14px; color: #475569; }
 .hmx-big { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--color-primary); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-.hme.hmx .hme__map { flex: 1; height: auto; min-height: 0; border-radius: 10px; }
+.hme.hmx .hme__map { flex: none; height: clamp(425px, calc(25vh + 215px), 485px); min-height: 0; border-radius: 10px; }  /* 대표 2026-12-21: 지도 크기는 기존과 같게 */
 .hmx-legend { display: flex; gap: 24px; font-size: 14px; color: #0f172a; }
 .hmx-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .hmx-legend svg { color: var(--color-primary); }
@@ -12087,7 +12090,7 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .hmx-guide strong { margin-right: 18px; color: #0f172a; }
 .hme.hmx.hmx--big { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "hint" "head" "map" "guide"; }
 .hmx--big .hme__panel { display: none; }
-.hmx--big .hmx-mapcard { height: clamp(620px, calc(100vh - 180px), 860px); }
+.hmx--big .hme__map { height: clamp(620px, calc(100vh - 260px), 820px); }
 @media (max-width: 760px) {
   .hme { margin: 12px 12px 20px; display: flex; flex-direction: column; height: auto; border-radius: 14px; }
   .hme__controls { height: min(420px, 55vh); border-right: 0; overflow-y: auto; }

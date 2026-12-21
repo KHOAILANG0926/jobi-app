@@ -130,9 +130,9 @@ try {
  assert.equal(await page.getByTestId('map-job-list').locator('.jc').count(),listed,'list cards equal the header count')
  await page.getByRole('combobox',{name:'Vị trí',exact:true}).selectOption('__user')
  await page.waitForFunction(()=>document.querySelector('.hme')?.textContent.includes('Vị trí hiện tại của bạn'),null,{timeout:30000})
- const radius=page.getByRole('combobox',{name:'Bán kính tìm kiếm',exact:true})
- await radius.selectOption('20')
- assert.equal(await radius.inputValue(),'20','radius choice kept')
+ const radius=page.getByRole('slider',{name:'Bán kính tìm kiếm (km)',exact:true})
+ await radius.fill('20')
+ assert.equal(await radius.inputValue(),'20','radius slider value kept')
  await page.waitForFunction(()=>document.querySelector('[data-in-radius]')?.dataset.radiusActive==='true')
  const target=snapshot.flatMap(j=>j.points)[0]
  if(target) {
@@ -167,6 +167,6 @@ try {
  await page.setViewportSize({width:390,height:844})
  await page.waitForFunction(()=>!document.querySelector('[data-testid="map-area-summary"]'))
  assert.deepEqual(errors,[])
- await writeFile(out+'/result.json',JSON.stringify({base,ok:true,publicJobs:snapshot.length,excludedByPublicAdmission:excluded,verifiedJobs,sourcePoints:snapshot.reduce((n,j)=>n+j.points.length,0),checks:['paginated independent public source','all main/group point sets','all detail point sets','kind precision revision','list matches header count','location and radius selects','mobile summary absent']},null,2))
+ await writeFile(out+'/result.json',JSON.stringify({base,ok:true,publicJobs:snapshot.length,excludedByPublicAdmission:excluded,verifiedJobs,sourcePoints:snapshot.reduce((n,j)=>n+j.points.length,0),checks:['paginated independent public source','all main/group point sets','all detail point sets','kind precision revision','list matches header count','location select and radius slider','mobile summary absent']},null,2))
  console.log('PASS: independent public source, main and detail point sets agree')
 }finally{await writeFile(out+'/map-style-requests.json',JSON.stringify(styleRequests,null,2)).catch(()=>{});await browser.close()}
