@@ -51,8 +51,8 @@ try {
     const box=await chip.boundingBox()
     await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
    }
-   if(width!==390) {
-    // 대표 2026-12-21 PC 시안: 급여는 최소~최대 월급 펼침 메뉴(급여 표 칸은 모바일만).
+   if(width!==390 && await page.locator('.hmx-bar').count()>0) {
+    // 대표 2026-12-21 PC 시안: 새 PC 화면은 최소~최대 월급 펼침 메뉴, 예전 화면·모바일은 급여 표 칸(두 화면 모두 통과).
     const min=page.getByRole('combobox',{name:'Lương tối thiểu',exact:true}),max=page.getByRole('combobox',{name:'Lương tối đa',exact:true})
     await min.selectOption('8000000');await max.selectOption('15000000')
     assert.equal(await min.inputValue(),'8000000');assert.equal(await max.inputValue(),'15000000')
