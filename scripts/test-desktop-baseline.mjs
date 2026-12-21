@@ -97,7 +97,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "98e97d1a9880ac723be0f58e60cddf103333a2479f332797a9457b08019d372c",
+    "sha256": "fa536707a922800b433d259a0a4c6068b6d50f1efd1628c38ec356a62542dd9d",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -129,7 +129,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "3b9f6ffef2cfa196cc0e49070e5165f587db86a6c91d92b33de605b531ac3645",
+    "sha256": "ceaa14c520582539146b646bd0b5dac7ab87639045dd5ada28e3e118a6cd56f1",
     "restore": []
   },
   {

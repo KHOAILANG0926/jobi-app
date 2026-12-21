@@ -375,7 +375,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
     <section className={`hme hme--pc hmx${bigMap ? ' hmx--big' : ''}`} aria-label="Tìm việc quanh bạn trên bản đồ">
       <div className="hmx-bar" ref={controlsRef}>
         <label className="hmx-field">
-          <span className="hmx-field__label"><MapPin size={18} aria-hidden /> <T>Vị trí</T></span>
+          <span className="hmx-field__label"><MapPin size={15} aria-hidden /> <T>Vị trí</T></span>
           <select aria-label="Vị trí" value={regionValue} onChange={(e) => onLocationSelect(e.target.value)} disabled={geoState === 'loading'}>
             <option value="__user">{tr(geoState === 'loading' ? 'Đang xác định vị trí…' : 'Vị trí hiện tại')}</option>
             {origin.kind === 'chosen' && <option value="__chosen">{tr('Điểm đã chọn')}</option>}
@@ -388,14 +388,14 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
         </label>
         {/* 대표 2026-12-21: 반경은 숫자 메뉴가 아니라 기존처럼 마우스로 끄는 막대. 끌면 그 반경으로 거리 검색을 켠다. */}
         <div className="hmx-field hmx-radius">
-          <span className="hmx-field__label"><LocateFixed size={18} aria-hidden /> <T>Bán kính tìm kiếm</T></span>
+          <span className="hmx-field__label"><LocateFixed size={15} aria-hidden /> <T>Bán kính tìm kiếm</T></span>
           <input type="range" min={RADIUS_MIN_KM} max={RADIUS_MAX_KM} step={0.1} value={filters.radiusKm}
             aria-label="Bán kính tìm kiếm (km)" aria-valuetext={formatSearchRadius(filters.radiusKm)} onChange={(e) => setRadius(normalizeSearchRadius(Number(e.target.value)))} />
           <span className="hmx-radius__value">{radiusActive ? formatSearchRadius(filters.radiusKm) : tr('Không giới hạn')}</span>
           {radiusActive && <button type="button" className="hmx-radius__clear" aria-label="Bỏ giới hạn bán kính" onClick={clearRadius}><X size={14} aria-hidden /></button>}
         </div>
         <div className="hmx-field">
-          <span className="hmx-field__label"><Wallet size={18} aria-hidden /> <T>Lương</T></span>
+          <span className="hmx-field__label"><Wallet size={15} aria-hidden /> <T>Lương</T></span>
           <select aria-label="Lương tối thiểu" value={filters.minSalary ?? ''} onChange={(e) => update({ minSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>
             <option value="">{tr('Lương tối thiểu')}</option>
             {salaryOptions.map((v) => <option key={v} value={v}>{formatSalaryOption(v)}</option>)}
@@ -407,7 +407,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
           </select>
         </div>
         <label className="hmx-field">
-          <span className="hmx-field__label"><CalendarDays size={18} aria-hidden /> <T>Hình thức làm việc</T></span>
+          <span className="hmx-field__label"><CalendarDays size={15} aria-hidden /> <T>Hình thức làm việc</T></span>
           <select aria-label="Hình thức làm việc" value={filters.workType ?? ''} onChange={(e) => update({ workType: (e.target.value || null) as HomeMapFilterState['workType'] })}>
             <option value="">{tr('Tất cả')}</option>
             <option value="full_time">{tr('Toàn thời gian')}</option>
@@ -415,7 +415,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
             <option value="seasonal">{tr('Thời vụ')}</option>
           </select>
         </label>
-        <button type="button" className="hmx-search" onClick={fitToResults}><Search size={18} aria-hidden /> <T>Tìm việc làm</T></button>
+        <button type="button" className="hmx-search" onClick={fitToResults}><Search size={15} aria-hidden /> <T>Tìm việc làm</T></button>
       </div>
       {geoState === 'denied' && <p className="hme-loc__hint hmx-hint"><T>Không lấy được vị trí. Hãy chọn khu vực bên dưới.</T></p>}
 
@@ -429,8 +429,8 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
           </select>
         </label>
         <div className="hmx-head__views">
-          <button type="button" className={bigMap ? '' : 'is-active'} aria-pressed={!bigMap} onClick={() => setBigMap(false)}><List size={18} aria-hidden /> <T>Xem danh sách</T></button>
-          <button type="button" className={bigMap ? 'is-active' : ''} aria-pressed={bigMap} onClick={() => setBigMap(true)}><MapIcon size={18} aria-hidden /> <T>Xem bản đồ lớn</T></button>
+          <button type="button" className={bigMap ? '' : 'is-active'} aria-pressed={!bigMap} onClick={() => setBigMap(false)}><List size={15} aria-hidden /> <T>Xem danh sách</T></button>
+          <button type="button" className={bigMap ? 'is-active' : ''} aria-pressed={bigMap} onClick={() => setBigMap(true)}><MapIcon size={15} aria-hidden /> <T>Xem bản đồ lớn</T></button>
         </div>
       </div>
 
@@ -451,10 +451,10 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
       <div className="hmx-mapcard">
         <div className="hmx-mapcard__head">
           <div>
-            <h2><MapPin size={20} aria-hidden /> <T>Bản đồ việc làm</T></h2>
+            <h2><MapPin size={16} aria-hidden /> <T>Bản đồ việc làm</T></h2>
             <p><T>Xem việc làm phù hợp với điều kiện đã chọn trên bản đồ.</T></p>
           </div>
-          <button type="button" className="hmx-big" onClick={() => setBigMap(v => !v)}><Maximize size={18} aria-hidden /> <T>{bigMap ? 'Xem danh sách' : 'Xem bản đồ lớn'}</T></button>
+          <button type="button" className="hmx-big" onClick={() => setBigMap(v => !v)}><Maximize size={15} aria-hidden /> <T>{bigMap ? 'Xem danh sách' : 'Xem bản đồ lớn'}</T></button>
         </div>
         <div className="hme__map" ref={mapBoxRef}>
         {!mapInView || !viewportReady ? <div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div> : (
@@ -466,8 +466,8 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
         )}
       </div>
         <div className="hmx-legend">
-          <span><MapPin size={16} aria-hidden /> <T>Vị trí việc làm</T></span>
-          <span><BadgeCheck size={16} aria-hidden /> <T>Việc làm đã xác minh vị trí</T></span>
+          <span><MapPin size={14} aria-hidden /> <T>Vị trí việc làm</T></span>
+          <span><BadgeCheck size={14} aria-hidden /> <T>Việc làm đã xác minh vị trí</T></span>
         </div>
       </div>
 

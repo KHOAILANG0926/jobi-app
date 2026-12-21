@@ -12052,41 +12052,41 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   grid-template-areas: "bar bar" "hint hint" "head head" "panel map" "guide guide";
-  column-gap: 20px; row-gap: 14px;
+  column-gap: 16px; row-gap: 10px;
 }
-.hmx-bar { grid-area: bar; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 14px 18px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, .04); }
-.hmx-field { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: #0f172a; }
-.hmx-field + .hmx-field { padding-left: 18px; border-left: 1px solid #eef0f3; }
+.hmx-bar { grid-area: bar; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 14px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, .04); }
+.hmx-field { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #0f172a; }
+.hmx-field + .hmx-field { padding-left: 14px; border-left: 1px solid #eef0f3; }
 .hmx-field__label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .hmx-field__label svg { color: var(--color-primary); }
-.hmx-field select, .hmx-head__sort select { height: 40px; padding: 0 30px 0 12px; border: 1px solid #d9dee5; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #0f172a; min-width: 120px; }
-.hmx-search { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 26px; border: 0; border-radius: 8px; background: var(--color-primary); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.hmx-field select, .hmx-head__sort select { height: 32px; padding: 0 24px 0 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: 400; color: #0f172a; min-width: 100px; }
+.hmx-search { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--color-primary); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .hmx-hint { grid-area: hint; margin: 0; }
 .hmx-head { grid-area: head; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.hmx-head__title { margin: 0; font-size: 24px; font-weight: 800; color: #0f172a; }
+.hmx-head__title { margin: 0; font-size: 18px; font-weight: 800; color: #0f172a; }
 .hmx-head__title strong { color: var(--color-primary); }
 .hmx-head__origin { font-size: 13px; color: #64748b; }
-.hmx-head__sort { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; font-size: 14px; color: #475569; }
+.hmx-head__sort { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: #475569; }
 .hmx-head__views { display: inline-flex; gap: 10px; }
-.hmx-head__views button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid #d9dee5; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #0f172a; cursor: pointer; }
+.hmx-head__views button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: #0f172a; cursor: pointer; }
 .hmx-radius input[type="range"] { width: 160px; accent-color: #2563eb; }
-.hmx-radius__value { min-width: 64px; font-size: 14px; color: #0f172a; }
+.hmx-radius__value { min-width: 64px; font-size: 13px; font-weight: 400; color: #0f172a; }
 .hmx-radius__clear { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
 .hmx-head__views button.is-active { background: #fff1f1; border-color: #fecaca; color: var(--color-primary); }
-.hme.hmx .hme__panel { grid-area: panel; height: calc(clamp(425px, calc(25vh + 215px), 485px) + 142px); border: 0; padding: 0 4px 0 0; overflow-y: auto; }
+.hme.hmx .hme__panel { grid-area: panel; height: calc(clamp(425px, calc(25vh + 215px), 485px) + 100px); border: 0; padding: 0 4px 0 0; overflow-y: auto; }
 .hmx .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
 .hmx-empty { margin: 0; padding: 24px; text-align: center; color: #64748b; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; }
-.hmx-mapcard { grid-area: map; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-sizing: border-box; }
+.hmx-mapcard { grid-area: map; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-sizing: border-box; }
 .hmx-mapcard__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.hmx-mapcard__head h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; color: #0f172a; }
+.hmx-mapcard__head h2 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; color: #0f172a; }
 .hmx-mapcard__head h2 svg { color: var(--color-primary); }
-.hmx-mapcard__head p { margin: 4px 0 0; font-size: 14px; color: #475569; }
-.hmx-big { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--color-primary); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.hmx-mapcard__head p { margin: 2px 0 0; font-size: 12px; color: #475569; }
+.hmx-big { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--color-primary); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .hme.hmx .hme__map { flex: none; height: clamp(425px, calc(25vh + 215px), 485px); min-height: 0; border-radius: 10px; }  /* 대표 2026-12-21: 지도 크기는 기존과 같게 */
-.hmx-legend { display: flex; gap: 24px; font-size: 14px; color: #0f172a; }
+.hmx-legend { display: flex; gap: 18px; font-size: 12px; color: #0f172a; }
 .hmx-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .hmx-legend svg { color: var(--color-primary); }
-.hmx-guide { grid-area: guide; margin: 0; display: flex; align-items: center; gap: 10px; padding: 12px 18px; background: #f3f4f6; border-radius: 10px; font-size: 14px; color: #334155; }
+.hmx-guide { grid-area: guide; margin: 0; display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #f3f4f6; border-radius: 10px; font-size: 12px; color: #334155; }
 .hmx-guide strong { margin-right: 18px; color: #0f172a; }
 .hme.hmx.hmx--big { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "hint" "head" "map" "guide"; }
 .hmx--big .hme__panel { display: none; }
