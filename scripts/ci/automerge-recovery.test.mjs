@@ -57,6 +57,7 @@ else if ((r = m(/^repos\/[^/]+\/[^/]+\/commits\/([^/]+)\/check-runs$/))) v = { t
 else if ((r = m(/^repos\/[^/]+\/[^/]+\/commits\/master$/))) v = { sha: fx.masterHead }
 else if ((r = m(/^repos\/[^/]+\/[^/]+\/commits\/([^/]+)$/))) v = { sha: r[1], commit: { committer: { date: fx.headDate } } }
 else if (m(/^repos\/[^/]+\/[^/]+\/actions\/workflows\/deploy-verify\.yml\/runs$/)) v = { workflow_runs: fx.dvRuns || [] }
+else if (m(/^repos\/[^/]+\/[^/]+\/actions\/workflows\/claude-auto\.yml$/)) v = { state: fx.queueState || 'active' }
 else { log('unrouted ' + method + ' ' + path); process.exit(1) }
 out(slurp ? [v] : v, q)
 `
@@ -188,6 +189,15 @@ const pick = (fx, env) => exec(PICK, fx, { SHA, RUN_ID: '100', RUN_ATTEMPT: '1',
   const err = pick({ masterHead: SHA, dvRuns: [], failPaths: ['deploy-verify.yml/runs'] })
   assert.doesNotMatch(err.calls, /claude-auto/, '조회 실패 → 부르지 않음(닫힌 방향)')
   assert.equal(err.status, 0, '조회 실패해도 운영 검사 결과(성공)는 바꾸지 않음')
+  // 4a. 작업 큐를 대표가 꺼 두었으면 부르지 않고 성공으로 끝난다(2026-12-21 #1681: 꺼진 큐 호출 실패가 배포·화면 검사를 통과한 커밋을 '운영 배포 검증 실패'로 만들어 자동 병합을 잠갔다)
+  const off = pick({ masterHead: SHA, dvRuns: [], queueState: 'disabled_manually' })
+  assert.equal(off.status, 0, '작업 큐가 꺼져 있으면 운영 검사 실패로 만들지 않음')
+  assert.doesNotMatch(off.calls, /workflow run claude-auto/, '꺼진 작업 큐는 부르지 않음')
+  assert.match(off.summary, /작업 큐\(claude-auto\.yml\)가 꺼져 있음\(disabled_manually\)/, '부르지 않은 이유를 실행 요약에 남김')
+  const qerr = pick({ masterHead: SHA, dvRuns: [], failPaths: ['workflows/claude-auto.yml'] })
+  assert.equal(qerr.status, 0, '작업 큐 상태 조회 실패 → 운영 검사 결과는 그대로'); assert.doesNotMatch(qerr.calls, /workflow run claude-auto/, '조회 실패 → 부르지 않음(닫힌 방향)')
+  const dispFail = pick({ masterHead: SHA, dvRuns: [], failDispatch: true })
+  assert.equal(dispFail.status, 1, '켜져 있는데 호출이 실패하면 지금처럼 실패로 알림')
   // 4b. 전체 완료 판정은 다음 작업 호출 보호와 별개 — 운영 검사 성공 뒤 체크리스트가 다 채워진 그룹은 같은 커밋의 재실행·두 번째 성공에서도 닫는다
   // (2026-12-04 #1384: 성공한 운영 검사가 지나간 뒤 마지막 항목을 채우면, 다음 master 커밋의 성공을 기다려야만 닫히던 결함). 단 이 커밋이 master 맨 위가 아니면 닫지 않는다.
   const grp = { issues: [{ number: 970, title: '끝난 그룹', body: '- [x] 구현\n- [x] 시험', state: 'open', pull_request: null, user: { login: 'KHOAILANG0926' }, labels: [{ name: 'work-group' }] }] }

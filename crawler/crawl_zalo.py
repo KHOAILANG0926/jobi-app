@@ -1,0 +1,441 @@
+"""Zalo Web 채용 그룹 자동 수집 — 수집용 컴퓨터(VPS, 베트남 IP)에서 돈다(대표 2026-12-20 "자동으로, 클라우드로, 로그인은 한 번").
+
+로그인 상태는 실행 사이 유지되는 브라우저 폴더(ZALO_PROFILE_DIR, 기본 ~/jobi-crawler-state/zalo/profile)에 남는다.
+  python crawl_zalo.py --login            QR 화면을 ZALO_QR_DIR(기본 /tmp/zalo-qr)/qr.png로 계속 찍고 로그인되면 끝(최대 --wait초)
+  python crawl_zalo.py --probe            로그인 여부와 채용 그룹 후보 이름 수만 찍는다(글 원문 없음)
+  python crawl_zalo.py --dry-run          채용 그룹을 열어 새 글을 받는 곳에 저장 없는 시험으로 보낸다
+  python crawl_zalo.py --save 5           새 글 최대 5건을 받는 곳(api/intake)에 보낸다 — 판정·저장·공개는 받는 곳이 한다
+그룹은 --group(여러 번 가능)으로 정하거나, 비우면 왼쪽 대화 목록에서 채용 낱말이 든 대화 이름을 찾아 연다(제목이 그 이름과 같을 때만 읽음).
+로그·파일에 대화 원문·전화번호·주소를 남기지 않는다(본 글 기록은 글 식별 해시만).
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import time
+from datetime import date, datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright, Error
+import crawl_facebook as social
+import intake_manual
+import intake_send
+import seen_state
+
+ZALO = "https://chat.zalo.me/"
+LOGIN = "https://id.zalo.me/account?continue=https%3A%2F%2Fchat.zalo.me%2F"  # QR 로그인 화면(대화 화면은 로그인이 없으면 '로그인 중'에서 멈출 수 있음)
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/124.0.0.0 Safari/537.36")
+# 수집 대상 = HIỆP HỘI NHÂN SỰ의 ⚡ 채용 방 5곳: 이름이 ⚡로 시작하거나 JOB·SHARE CV로 시작하는 방(대표 2026-12-20 —
+# SHARE CV 방에도 실제 채용 공고가 올라오므로 포함. 이력서 글과 채용 공고 구분은 기존 판정(early_verdict·받는 곳)이 한다).
+# ⚡가 그림 이모지로 들어가 글자에 없을 때도 JOB·SHARE CV 머리로 찾는다. 그 밖의 대화(개인·게임·다른 그룹)는 열지 않는다.
+ROOM = re.compile(r"^\s*⚡|^[^0-9A-Za-zÀ-ỹ]*(JOB|SHARE\s*CV)\b", re.I)
+
+
+def job_room(name: str) -> bool:
+    return bool(ROOM.search(name))
+
+
+MAX_GROUPS = 10
+
+
+def state_dir() -> Path:
+    return Path(os.path.expanduser(os.getenv("ZALO_STATE_DIR", f"{seen_state.STATE_DIR}/zalo")))
+
+
+def profile_dir() -> Path:
+    return Path(os.path.expanduser(os.getenv("ZALO_PROFILE_DIR", str(state_dir() / "profile"))))
+
+
+def read_group(page, group):
+    if urlsplit(page.url).netloc != "chat.zalo.me" or not page.url.startswith("https://"):
+        raise ValueError("wrong_origin")
+    # 한 번에 제목과 메시지를 읽어 대화 전환 중 다른 창의 글이 섞이지 않게 한다.
+    rows = page.evaluate(r"""group => {
+      const visible = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
+      const titles = [...document.querySelectorAll('#header-title, #chatViewContainer .header-title, .header-title .truncate, #chatView .title-name')].filter(visible)
+      const normalize = text => text.replace(/\u00a0/g, ' ').trim()
+      const panes = [...document.querySelectorAll('#messageView')].filter(visible)
+      if (!titles.length || titles.some(t => normalize(t.innerText) !== normalize(group)) || panes.length !== 1) return null
+      return [...panes[0].querySelectorAll('.chat-item')].filter(visible).slice(-100).map(row => {
+        const text = [...row.querySelectorAll('.text-message, .text-message__content')]
+          .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message'))
+          .map(t => t.innerText.trim()).join('\n')
+        return {id: row.dataset.messageId || row.id, text,
+          day: row.querySelector('time[datetime]')?.getAttribute('datetime') || '',
+          images: [...row.querySelectorAll('.image-message img, img.message-image')]
+            .filter(t => visible(t) && !t.closest('.quote, .reply-message')).map(i => i.src)}
+      })
+    }""", group)
+    if rows is None:
+        raise ValueError("group_or_layout_mismatch")
+    if not rows or not any(row["text"] for row in rows):
+        raise ValueError("no_readable_messages")
+    return rows
+
+
+def _hash(*parts) -> str:
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
+
+
+def jobs(rows, group):
+    seen = set()
+    for row in reversed(rows):
+        text = row["text"]
+        if social.early_verdict(text, not social.is_truncated_post(text)):
+            continue
+        key = row["id"]
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        images = []
+        for src in row["images"]:
+            url = urlsplit(src)
+            if url.scheme == "https" and url.netloc.endswith(".zadn.vn") and not url.username:
+                images.append(src)
+        try:
+            posted = date.fromisoformat(row["day"]).isoformat()
+        except ValueError:
+            posted = ""
+        job = intake_manual.build_job(text, images="\n".join(images), source="zalo", posted=posted)
+        job["source_id"] = _hash(group, key)
+        # 글 하나 = 원문 글 주소 하나(DB 출처 규칙 R3·같은 공고 판정의 원본 식별자). 대화·글 이름은 해시만 — 원문·전화번호 없음. 화면에 내지 않는다.
+        job["source_url"] = f"{ZALO}?zg={_hash(group)[:16]}&zm={job['source_id'][:16]}"
+        yield job
+        if len(seen) == 20:
+            break
+
+
+def invite_url(value):
+    if not re.fullmatch(r"https://zalo[.]me/g/[A-Za-z0-9_-]+/?", value):
+        raise argparse.ArgumentTypeError("https://zalo.me/g/ 형식의 그룹 초대 링크가 필요합니다")
+    return value
+
+
+def logged_in(page) -> bool:
+    """대화 검색 칸이 보이면 로그인된 화면(QR 화면에는 없음)."""
+    return bool(page.evaluate(r"""() => [...document.querySelectorAll('input')].some(i =>
+      i.getClientRects().length && /tìm kiếm|search/i.test(i.placeholder || ''))"""))
+
+
+def group_names(page) -> list[str]:
+    """왼쪽 대화 목록(화면 왼쪽 460px 안)에서 채용 공고 방 이름(job_room) — 이름 안에 그림 이모지(⚡)가 끼어 있어도 이름 칸 전체 글자로 본다.
+    같은 글자를 가진 안쪽 칸이 있으면 가장 안쪽 칸만. 열어서 제목이 같을 때만 읽으므로 미리 보기 글이 섞여도 안전하다."""
+    names = page.evaluate(r"""() => {
+      const out = []
+      for (const e of document.querySelectorAll('div, span')) {
+        if (!e.getClientRects().length || e.querySelectorAll('*').length > 4) continue
+        const r = e.getBoundingClientRect(), t = (e.innerText || '').replace(/\u00a0/g, ' ').trim()
+        if (r.left < 460 && r.top > 60 && t.length >= 3 && t.length <= 90 && !t.includes('\n') && !out.includes(t)) out.push(t)
+      }
+      return out
+    }""")
+    return [n for n in names if job_room(n)][:MAX_GROUPS]
+
+
+def open_group(page, name: str) -> bool:
+    """대화 목록에서 이름이 정확히 같은 조각을 누르고 제목이 바뀔 때까지 기다린다."""
+    clicked = page.evaluate(r"""name => {
+      const hits = [...document.querySelectorAll('div, span')].filter(e => {
+        if (!e.getClientRects().length) return false
+        const r = e.getBoundingClientRect(), t = (e.innerText || '').replace(/\u00a0/g, ' ').trim()
+        return r.left < 460 && r.top > 60 && t === name
+      })
+      const inner = hits.find(e => !hits.some(o => o !== e && e.contains(o)))  // 가장 안쪽 칸
+      if (!inner) return false
+      inner.click()
+      return true
+    }""", name)
+    if not clicked:
+        return False
+    page.wait_for_timeout(4000)
+    return True
+
+
+def seen_path() -> Path:
+    return state_dir() / "seen.json"
+
+
+def load_seen() -> set:
+    try:
+        return set(json.loads(seen_path().read_text("utf-8")))
+    except (OSError, ValueError):
+        return set()
+
+
+def save_seen(keys: set) -> None:
+    seen_path().parent.mkdir(parents=True, exist_ok=True)
+    seen_path().write_text(json.dumps(sorted(keys)[-5000:]), "utf-8")
+
+
+def browser(pw):
+    profile_dir().mkdir(parents=True, exist_ok=True)
+    os.chmod(profile_dir(), 0o700)
+    # 대표 집 PC(ZALO_HEADED=1): 화면에 보이는 창으로 열어 대표가 그 화면에서 직접 로그인한다(회사 PC에서 됐던 방식, 대표 2026-12-20).
+    # VPS: 예전 화면 없는 모드(headless shell)에서는 Zalo QR이 '잘못된 QR'로 거절돼 --headless=new로 연다.
+    headed = os.getenv("ZALO_HEADED") == "1"
+    ctx = pw.chromium.launch_persistent_context(
+        str(profile_dir()), headless=False, executable_path=os.getenv("ZALO_CHROMIUM") or None,
+        args=(["--disable-blink-features=AutomationControlled"] if headed
+              else ["--headless=new", "--disable-blink-features=AutomationControlled"]),
+        user_agent=None if headed else UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
+    ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+    return ctx
+
+
+def watch_hosts(page) -> dict:
+    """진단: 실패한 요청의 호스트 이름만 센다(주소 뒤쪽·내용 없음)."""
+    failed: dict = {}
+    page.on("requestfailed", lambda r: failed.__setitem__(urlsplit(r.url).netloc, failed.get(urlsplit(r.url).netloc, 0) + 1))
+    return failed
+
+
+def watch_answers(page) -> dict:
+    """진단: Zalo 쪽 응답을 '호스트+경로 HTTP상태'로만 센다(물음표 뒤 값·내용 없음) — QR 대기 요청이 실제로 오가는지 본다."""
+    seen: dict = {}
+
+    def on(r):
+        u = urlsplit(r.url)
+        if u.netloc.endswith("zalo.me"):
+            k = f"{u.netloc}{u.path[:60]} {r.status}"
+            seen[k] = seen.get(k, 0) + 1
+    page.on("response", on)
+    return seen
+
+
+QR_STATE = r"""() => {
+  const q = document.querySelector('canvas') || [...document.querySelectorAll('img')].find(i => /qr|data:image/i.test(i.src) && i.naturalWidth > 100)
+  let mark = ''
+  try { mark = q ? (q.tagName === 'CANVAS' ? q.toDataURL() : q.src) : '' } catch (e) { mark = 'unreadable' }
+  let h = 0
+  for (let i = 0; i < mark.length; i++) h = (h * 31 + mark.charCodeAt(i)) | 0
+  const text = document.body ? document.body.innerText : ''
+  const words = ['hết hạn', 'Lấy mã mới', 'quét', 'Xác nhận', 'expired', 'không hợp lệ'].filter(w => text.toLowerCase().includes(w.toLowerCase()))
+  return {qr: q ? h : null, words}
+}"""
+
+
+SAME_SITE = {"no_restriction": "None", "none": "None", "lax": "Lax", "strict": "Strict"}
+
+
+def cookies_from(text: str) -> list[dict]:
+    """대표 PC 브라우저의 Zalo 로그인 쿠키(Cookie-Editor 'JSON' 내보내기 또는 'a=b; c=d' 글자)를 브라우저에 넣을 모양으로.
+    zalo.me 쿠키만 받는다. 값은 돌려주기만 하고 찍지 않는다."""
+    text = (text or "").strip()
+    out = []
+    if text.startswith("["):
+        for c in json.loads(text):
+            domain = str(c.get("domain") or "")
+            if not (domain.lstrip(".") == "zalo.me" or domain.endswith(".zalo.me")) or not c.get("name"):
+                continue
+            item = {"name": str(c["name"]), "value": str(c.get("value") or ""), "domain": domain, "path": c.get("path") or "/",
+                    "secure": bool(c.get("secure")), "httpOnly": bool(c.get("httpOnly"))}
+            same = SAME_SITE.get(str(c.get("sameSite") or "").lower())
+            if same:
+                item["sameSite"] = same
+            if c.get("expirationDate") and not c.get("session"):
+                item["expires"] = float(c["expirationDate"])
+            out.append(item)
+    else:
+        for part in text.split(";"):
+            name, _, value = part.strip().partition("=")
+            if name and value:
+                out.append({"name": name, "value": value, "domain": ".zalo.me", "path": "/", "secure": True})
+    return out
+
+
+def import_cookies(ctx, text: str) -> bool:
+    """PC에서 로그인한 Zalo Web 상태를 수집용 컴퓨터 브라우저에 옮긴다(QR 없이, 대표 2026-12-20 '안 했던 방법')."""
+    items = cookies_from(text)
+    print(f"받은 Zalo 쿠키 {len(items)}개")
+    if not items:
+        return False
+    ctx.add_cookies(items)
+    page = ctx.pages[0] if ctx.pages else ctx.new_page()
+    page.goto(ZALO, wait_until="domcontentloaded", timeout=60000)
+    for _ in range(6):
+        page.wait_for_timeout(5000)
+        if logged_in(page):
+            print("Zalo 로그인 옮기기 성공 — 로그인 상태를 수집용 컴퓨터에 저장했습니다")
+            return True
+    print(f"옮긴 뒤에도 로그인 화면 — 화면 호스트 {urlsplit(page.url).netloc}")
+    return False
+
+
+MENU_JS = r"""() => {
+  const head = [...document.querySelectorAll('div, span, h1, h2, h3, p')].find(e => e.children.length === 0 && /Đăng nhập qua mã QR|Log in with QR/i.test(e.innerText || ''))
+  if (!head) return false
+  let box = head.parentElement
+  for (let i = 0; i < 3 && box; i++, box = box.parentElement) {
+    const btn = [...box.querySelectorAll('button, a, i, svg, span, div')].filter(e => e !== head && !e.contains(head) && e.getClientRects().length && !(e.innerText || '').trim()).pop()
+    if (btn) { (btn.closest('button, a, div, span') || btn).dispatchEvent(new MouseEvent('click', {bubbles: true})); return true }
+  }
+  return false
+}"""
+
+
+def login_menu(page) -> str:
+    """QR 화면 오른쪽 위 메뉴(≡)를 열어 다른 로그인 방법(전화번호 등)의 이름만 찍고 닫는다 — QR 대신 쓸 방법 확인(대표 2026-12-20). 화면 글자만, 값 없음."""
+    try:
+        before = set(page.inner_text("body", timeout=5000).splitlines())
+        if not page.evaluate(MENU_JS):
+            print("로그인 메뉴 버튼 못 찾음")
+            return "로그인 메뉴 버튼 못 찾음"
+        page.wait_for_timeout(1500)
+        new = [t.strip() for t in page.inner_text("body", timeout=5000).splitlines() if t.strip() and t not in before]
+        line = f"로그인 메뉴 항목: {json.dumps(new[:10], ensure_ascii=False)}"
+        print(line)
+        page.screenshot(path=str(Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr")) / "menu.png"), timeout=10000)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(800)
+        return line
+    except Error as exc:
+        print(f"로그인 메뉴 확인 실패: {type(exc).__name__}")
+        return f"로그인 메뉴 확인 실패: {type(exc).__name__}"
+
+
+def login(ctx, wait: int) -> bool:
+    qr = Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr"))
+    qr.mkdir(parents=True, exist_ok=True)
+    page = ctx.pages[0] if ctx.pages else ctx.new_page()
+    failed, answers = watch_hosts(page), watch_answers(page)
+    ua = page.evaluate("navigator.userAgent")
+    print(f"브라우저: {'화면 없는 표시 있음' if 'Headless' in ua else '일반 크롬 표시'} · webdriver={page.evaluate('navigator.webdriver')}")
+    page.goto(ZALO, wait_until="domcontentloaded", timeout=60000)  # 이미 로그인된 세션이면 새 로그인을 하지 않는다(계정 보호, 대표 2026-12-20)
+    page.wait_for_timeout(8000)
+    if logged_in(page):
+        (qr / "LOGGED_IN").write_text("ok")
+        print("이미 로그인된 세션이 있음 — 새 로그인 안 함")
+        return True
+    page.goto(LOGIN, wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(5000)
+    menu = login_menu(page)
+    start, last_state = time.time(), None
+    end, host, tries, errors = time.time() + wait, "", 0, {}
+    refreshed = 0
+
+    def step(name, fn):
+        """한 동작이 시간 초과·화면 바뀜으로 실패해도 로그인 대기를 끝내지 않는다(단계 이름과 오류 종류만 처음 한 번 찍음)."""
+        try:
+            return fn()
+        except Error as exc:
+            if name not in errors:
+                print(f"단계 {name} 실패: {type(exc).__name__}")
+            errors[name] = errors.get(name, 0) + 1
+            return None
+
+    while time.time() < end:
+        page.wait_for_timeout(5000)
+        tries += 1
+        if urlsplit(page.url).netloc != host:
+            host = urlsplit(page.url).netloc
+            print(f"화면 호스트: {host}")
+        body = step("read", lambda: page.inner_text("body", timeout=5000)) or ""
+        state = step("qr", lambda: page.evaluate(QR_STATE))
+        if state and state != last_state:
+            last_state = state
+            print(f"{int(time.time() - start)}초: QR {'있음 #' + str(state['qr'] % 10000) if state['qr'] is not None else '없음'} · 화면 낱말 {state['words']}")
+        if tries % 6 == 0 and "Đang đăng nhập" in body:  # '로그인 중'에서 30초 넘게 멈춤
+            print(f"로그인 중 화면에서 멈춤 — 다시 엶(실패 요청 호스트: {json.dumps(failed)})")
+            step("reopen", lambda: page.goto(LOGIN, wait_until="domcontentloaded", timeout=30000))
+        if step("check", lambda: logged_in(page)):
+            (qr / "LOGGED_IN").write_text("ok")
+            print("Zalo 로그인됨 — 로그인 상태를 수집용 컴퓨터에 저장했습니다")
+            return True
+        for word in ("Lấy mã mới", "Get new code"):  # QR 만료 화면 — 한 실행에 새 QR은 최대 2번(반복 시도 금지)
+            if word in body and refreshed < 2:
+                refreshed += 1
+                step("refresh", lambda: page.get_by_text(word, exact=False).first.click(timeout=3000))
+        step("shot", lambda: page.screenshot(path=str(qr / "qr.png"), timeout=10000, animations="disabled"))
+    print(f"실패 단계 횟수: {json.dumps(errors)} · 실패 요청 호스트: {json.dumps(failed)}")
+    print("Zalo 응답(많은 순): " + json.dumps(dict(sorted(answers.items(), key=lambda kv: -kv[1])[:15]), ensure_ascii=False))
+    print(menu)  # 실행 결과는 끝 5줄만 보이므로 메뉴 항목을 끝에 한 번 더
+    print("로그인 대기 시간 끝 — 로그인되지 않음")
+    return False
+
+
+def collect(page, groups: list[str], limit: int):
+    """채용 그룹을 하나씩 열어 아직 안 본 글을 limit건까지 돌려준다. (글 목록, 읽은 그룹 수)"""
+    seen, out, opened = load_seen(), [], 0
+    for name in groups:
+        if len(out) >= limit:
+            break
+        if not open_group(page, name):
+            continue
+        try:
+            rows = read_group(page, name)
+        except ValueError:
+            continue  # 미리 보기 글을 눌렀거나 글 없음 — 대화 이름이 아님
+        opened += 1
+        for job in jobs(rows, name):
+            if job["source_id"] in seen:
+                continue
+            out.append(job)
+            if len(out) >= limit:
+                break
+    return out, opened
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--login", action="store_true")
+    mode.add_argument("--import-cookies", action="store_true", help="환경 값 ZALO_COOKIES의 PC 로그인 쿠키를 옮김")
+    mode.add_argument("--probe", action="store_true")
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--save", type=int, metavar="N")
+    p.add_argument("--group", action="append", default=[], help="Zalo에 표시된 정확한 그룹 이름(여러 번 가능, 비우면 자동으로 찾음)")
+    p.add_argument("--wait", type=int, default=300, help="--login 대기 초")
+    args = p.parse_args(argv)
+    if (args.dry_run or args.save) and not intake_send.has_key():
+        p.error("INTAKE_RECEIVE_KEY가 필요합니다")
+    limit = max(1, min(args.save or 5, 20))  # 시험 실행도 5건(받는 곳의 AI 판독 비용)
+    with sync_playwright() as pw:
+        ctx = browser(pw)
+        try:
+            if args.login:
+                return 0 if login(ctx, args.wait) else 1
+            if args.import_cookies:
+                return 0 if import_cookies(ctx, os.getenv("ZALO_COOKIES", "")) else 1
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.goto(ZALO, wait_until="domcontentloaded")
+            page.wait_for_timeout(8000)
+            if not logged_in(page):
+                print("::error title=Zalo 로그인 필요::로그인 상태가 없거나 끝났습니다 — crawl-zalo 실행을 login으로 한 번 돌려 QR을 찍어 주세요")
+                return 2
+            groups = [g.strip() for g in args.group if g.strip()] or group_names(page)
+            if args.probe:
+                print(f"로그인됨 · 채용 그룹 후보 {len(groups)}개")
+                return 0
+            batch, opened = collect(page, groups, limit)
+        finally:
+            ctx.close()
+    print(f"채용 그룹 후보 {len(groups)}개 · 연 그룹 {opened}개 · 새 글 {len(batch)}건")
+    if args.dry_run:
+        kinds = {}
+        for job in batch:
+            status, got = intake_send.ask(job, dry_run=True)
+            k = f"{status}:{got.get('status') or got.get('error') or '-'}"
+            kinds[k] = kinds.get(k, 0) + 1
+        print(f"저장 없는 시험 답: {json.dumps(kinds, ensure_ascii=False)}")
+        return 0
+    resent = intake_send.resend()
+    print(f"지난번 못 보낸 글 다시 보냄: {json.dumps(resent)}")
+    seen = load_seen()
+    for job in batch:
+        read_at = datetime.now(timezone.utc).isoformat()
+        out = intake_send.send(job, read_at=read_at)
+        intake_send.report(out, source="zalo", read_at=read_at)
+        seen.add(job["source_id"])  # 못 보낸 글은 보내기 쪽이 쌓아 두고 다음 실행 첫머리에 다시 보낸다
+    save_seen(seen)
+    (state_dir() / "READY").write_text("ok")  # 첫 저장 실행이 끝나면 정기 실행이 돈다
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (Error, ValueError) as exc:
+        raise SystemExit(f"Zalo 수집 중단: {type(exc).__name__} (연결·로그인·화면 구조·접수 설정 확인)") from None

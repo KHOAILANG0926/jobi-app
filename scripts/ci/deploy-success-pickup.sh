@@ -6,6 +6,8 @@
 #   ① 같은 실행의 재실행(run_attempt>1)이면 안 부른다
 #   ② 같은 커밋의 deploy-verify가 이미 성공한 적 있으면(다른 실행) 안 부른다 — 그 성공이 이미 불렀다
 #   ③ 이 커밋이 지금 master 맨 위가 아니면 안 부른다 — 뒤 커밋의 운영 검사가 판단한다(옛 성공으로 다음 작업을 열지 않음)
+#   ④ 작업 큐(claude-auto.yml)를 대표가 꺼 두었으면 부르지 않는다 — 꺼 둔 것은 실패가 아니다(2026-12-21 #1681: 12-19 정지 뒤 이 단계만 실패해
+#      배포·화면 검사가 통과한 커밋 14개가 '운영 배포 검증 실패' 경보와 자동 병합 잠금을 만들었다)
 # 조회 실패는 부르지 않는 쪽(닫힌 방향)이며, 이유를 실행 요약에 남긴다. 운영 검사 자체의 결과(성공)는 바꾸지 않는다.
 # 필요한 환경: GH_TOKEN, REPO, SHA, RUN_ID, RUN_ATTEMPT, GITHUB_STEP_SUMMARY
 set -uo pipefail
@@ -22,6 +24,8 @@ prior=$(gh api "repos/$REPO/actions/workflows/deploy-verify.yml/runs?head_sha=$S
 [ "$prior" = 0 ] || { say "커밋 ${SHA:0:7}의 운영 검사가 이미 ${prior}번 성공함 — 그때 이미 판단했으므로 부르지 않음"; exit 0; }
 [ -n "$head" ] || exit 0
 [ "$head" = "$SHA" ] || { say "master 맨 위(${head:0:7})가 이 커밋(${SHA:0:7})이 아님 — 뒤 커밋의 운영 검사가 판단"; exit 0; }
+qstate=$(gh api "repos/$REPO/actions/workflows/claude-auto.yml" --jq .state) || { say "작업 큐 상태 조회 실패 — 부르지 않음"; exit 0; }
+[ "$qstate" = active ] || { say "작업 큐(claude-auto.yml)가 꺼져 있음(${qstate}) — 부르지 않음(꺼 둔 것은 실패가 아님)"; exit 0; }
 if gh workflow run claude-auto.yml --repo "$REPO" --ref master -f pickup=true -f pickup_reason="운영 검사 성공 커밋 ${SHA:0:7} (deploy-verify 실행 $RUN_ID)"; then
   say "운영 검사 성공(${SHA:0:7}) → 작업 큐(task-pickup) 1회 호출"
 else

@@ -83,7 +83,8 @@ def build_job(text: str, link: str = "", images: str = "", source: str = DEFAULT
     if not text:
         raise BadInput("text_empty")
     day = posted_on(posted)
-    job = crawl_facebook.parse_post({"text": text, "images": image_urls(images), "location": ""})
+    job = crawl_facebook.parse_post({"text": text, "images": image_urls(images), "location": ""},
+                                    source="zalo" if source == "zalo" else "facebook")
     payload = crawl_facebook.to_db_payload(job)
     url = source_url(link)
     if url:

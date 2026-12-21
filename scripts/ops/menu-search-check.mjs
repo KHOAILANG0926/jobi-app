@@ -14,57 +14,26 @@ try {
   await skipImages(context,new URL(base).origin)
   const page=await context.newPage()
   const errors=[];page.on('pageerror',e=>errors.push(e.message))
-  const panel=page.locator('#home-job-filters')
-  const duration=panel.getByRole('combobox',{name:'Thời gian làm việc',exact:true})
-  const pledge=panel.getByRole('checkbox',{name:'Có cam kết hợp đồng / BHXH',exact:true})
+  // 메뉴 링크가 메인 주소 조건(duration·pledge)으로 가는지 본다(메인의 조건 칸은 Lee 2026-12-20 지시로 뺌).
   const verify=async (selected='',checked=false)=>{
    await page.waitForFunction(({selected,checked})=>{
     const p=new URL(location.href).searchParams
-    const root=document.querySelector('#home-job-filters')
-    return location.pathname==='/' && root?.querySelector('select')?.value===selected
-     && root?.querySelector('input[type=checkbox]')?.checked===checked
-     && (p.get('duration')||'')===selected && (p.get('pledge')==='1')===checked
+    return location.pathname==='/' && (p.get('duration')||'')===selected && (p.get('pledge')==='1')===checked
    },{selected,checked},{timeout:45000})
-   await panel.getByRole('status').filter({hasText:/\d+ việc làm/}).waitFor({timeout:45000})
-   assert.equal(await panel.getByRole('checkbox',{name:'Chỉ tuyển gấp',exact:true}).count(),0)
-   assert.equal(await panel.evaluate(el=>{
-    const card=document.querySelector('.discovery-featured, .home-discovery-section, .home-featured, .home-section')
-    return Boolean(card && el.compareDocumentPosition(card)&Node.DOCUMENT_POSITION_FOLLOWING)
-   }),true,'conditions precede existing home job listings')
   }
   const menu=async name=>{
    await page.getByRole('button',{name:'Mở danh mục Việc làm',exact:true}).hover()
    await page.getByRole('button',{name,exact:true}).click()
   }
   await page.goto(base+'/',{waitUntil:'domcontentloaded'})
-  await panel.waitFor()
-  if(width===1366)await menu('Một ngày')
-  else await page.goto(base+'/?duration='+encodeURIComponent('Một ngày')+'#home-job-filters',{waitUntil:'domcontentloaded'})
-  await verify('Một ngày')
-  // Menu entry brings the condition panel into view below the sticky header.
-  await page.waitForFunction(()=>{
-   const r=document.querySelector('#home-job-filters')?.getBoundingClientRect()
-   const bottom=Math.max(0,...[...document.querySelectorAll('.layout__header, .home-mobile-header')].map(e=>e.getBoundingClientRect().bottom))
-   return r && r.top>=bottom-2 && r.top<innerHeight-100
-  },null,{timeout:15000})
-  await page.screenshot({path:out+`/viewport-${width}.png`})
-  await panel.screenshot({path:out+`/duration-${width}.png`})
   if(width===1366){
-   await menu('Dưới 1 tuần');await verify('Dưới 1 tuần')
+   await menu('Một ngày');await verify('Một ngày')
    await menu('Có cam kết hợp đồng / BHXH');await verify('',true)
   }else {
-   await duration.selectOption('');await verify()
-   await pledge.click();await verify('',true)
+   await page.goto(base+'/?duration='+encodeURIComponent('Một ngày'),{waitUntil:'domcontentloaded'})
+   await verify('Một ngày')
   }
-  if(await panel.locator('.home-job-filters__notice').count()) {
-   const cards=page.locator(width===1366 ? '.jc[data-job-id]' : '.discovery-job')
-   assert.ok(await cards.count()>0,'zero condition matches retain the existing actual postings')
-  }
-  await panel.screenshot({path:out+`/pledge-${width}.png`})
-  // Combining and clearing filters stays on Home and changes the visible summary.
-  await duration.selectOption('Một ngày');await verify('Một ngày',true)
-  await panel.getByRole('button',{name:'Xóa điều kiện',exact:true}).click();await verify()
-  assert.equal(await panel.getByRole('button',{name:'Xóa điều kiện',exact:true}).count(),0)
+  await page.screenshot({path:out+`/viewport-${width}.png`})
   {
    if(width===390) {
     // 모바일 필터 칸은 첫 화면 아래(약 1660px)에 있다. Playwright 자동 스크롤은 칸을 옮겨 놓고도 그 자리에서 고정 머리줄·nav·하단 탭이 칸을 가린다고 판정해
@@ -108,7 +77,7 @@ try {
    else {await menu('Việc làm theo khu vực');await page.waitForURL('**/viec-lam/khu-vuc')}
   }
   assert.deepEqual(errors,[])
-  checks.push({width,ok:true,scope:'home condition controls, placement, menu route, combine and clear; real matching-data acceptance deferred'})
+  checks.push({width,ok:true,scope:'menu route, salary ticket'})
   await context.close()
  }
 }finally {await browser.close();writeFileSync(out+'/result.json',JSON.stringify({base,checks},null,2))}
