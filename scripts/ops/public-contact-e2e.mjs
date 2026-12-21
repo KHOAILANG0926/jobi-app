@@ -51,7 +51,6 @@ rec('본인·관리자 함수: 비로그인 거절', (await list()).status >= 40
 rec('본인·관리자 함수: 구직자 0건', (await list(seeker.token)).json?.length === 0)
 const own = await list(owner.token); rec('본인·관리자 함수: 기업은 자기 공고만', own.json?.length === 1 && own.json[0].employer_phone === `0${PH[3]}`)
 rec('본인·관리자 함수: 관리자는 비공개까지 4건', (await list(admin.token)).json?.length === 4)
-const up = await call('PATCH', `/rest/v1/local_jobs?id=eq.${mine}`, { token: owner.token, body: { title: 'Contact E2E Owner 2' } }); rec('기업 본인 공고 고치기 유지', up.status === 204 && sql(`select title from public.local_jobs where id=${mine}`) === 'Contact E2E Owner 2', `status ${up.status}`)
 
 // ── 2. 페이지 소스: 실제 SSR 처리기(api/ssr.js)를 격리 스택 자료로 ──
 const realFetch = globalThis.fetch
@@ -95,6 +94,8 @@ try {
   await page.goto(`${BASE}/viec-lam/sb-${hidden}`, { waitUntil: 'domcontentloaded' })
   rec('관리자 비공개 공고 미리보기 유지', await page.locator('a[data-contact="phone"]:visible').first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false))
   await context.close()
+  // 고치면 공개 판정이 다시 돌아 비공개가 될 수 있어 화면 확인 뒤에 한다
+  const up = await call('PATCH', `/rest/v1/local_jobs?id=eq.${mine}`, { token: owner.token, body: { title: 'Contact E2E Owner 2' } }); rec('기업 본인 공고 고치기 유지', up.status === 204 && sql(`select title from public.local_jobs where id=${mine}`) === 'Contact E2E Owner 2', `status ${up.status}`)
 } finally { await browser.close(); sql(`delete from public.job_translations where job_id=${a}; delete from public.local_jobs where id in (${a},${b},${mine},${hidden})`) }
 console.log(`합계 ${results.filter((x) => x).length} 통과 / ${results.filter((x) => x === false).length} 실패`)
 if (results.includes(false)) process.exitCode = 1

@@ -9,6 +9,7 @@ export const SUPA = 'edhuesdnuxlbcfephutq.supabase.co'
 export const DENIED = ['employer_phone', 'contact_zalo', 'contact_name', 'description', 'description_html']
 /** 글에 번호·시험용 비밀 글자가 있으면 어디인지(번호는 가려서). */
 export function leak(text, secrets = []) {
+  text = String(text).replace(/ (?:d|points|viewBox)="[^"]*"/g, '')   // 아이콘 그림 좌표는 번호가 아니다
   const digits = String(text).replace(/[\s.\-–]/g, '')
   for (const s of secrets) if (/^\d+$/.test(s) ? digits.includes(s) : String(text).includes(s)) return `시험 값(${s.replace(/\d/g, '#')})`
   const m = PHONE.exec(String(text))
@@ -20,7 +21,7 @@ export async function browse(browser, { base, jobId, secrets = [], prepare = asy
   const out = []
   for (const [name, path, width] of [['메인·목록·지도(PC)', '/', 1366], ['메인·목록·지도(휴대폰)', '/', 390], ['검색', '/viec-lam/tim-kiem', 1366], ['지역별', '/viec-lam/khu-vuc', 1366], ['상세(PC)', `/viec-lam/sb-${jobId}`, 1366], ['상세(휴대폰)', `/viec-lam/sb-${jobId}`, 390],
     ['앱 메인', '/app/', 390], ['앱 검색', '/app/tim-kiem', 390], ['앱 지도', '/app/ban-do', 390], ['앱 상세', `/app/viec-lam/sb-${jobId}`, 390]]) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, permissions: [], serviceWorkers: 'block' })
+    const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: width === 390, hasTouch: width === 390, permissions: [], serviceWorkers: 'block' })
     await prepare(context)
     const page = await context.newPage()
     const seen = [], jobs = []
@@ -69,7 +70,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   let bad = 0; for (const id of ids) { const r = await fetch(`${base}/viec-lam/sb-${id}`); if (!r.ok || leak(await r.text())) bad++ }
   rec(`상세 페이지 소스 ${ids.length}건에 번호 없음`, ids.length > 0 && bad === 0, bad ? `${bad}건` : '')
   const sample = texts.find((t) => t.has_phone)?.id
-  const browser = await chromium.launch()
+  const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, args: ['--no-sandbox'] } : {})
   try { for (const r of await browse(browser, { base, jobId: sample, prepare: (c) => c.route(/^https:\/\/zalo\.me\//, (x) => x.abort()) })) rec(r.name, r.pass, r.note) } finally { await browser.close() }
   if (results.includes(false)) process.exitCode = 1
 }

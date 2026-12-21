@@ -15,17 +15,14 @@ export function ownContact(job: ContactJob, kind: ContactKind): string | undefin
 }
 
 /** 대표 2026-12-22 「버튼을 누른 뒤에만」: 누른 순간 공고 하나의 값 하나만 받아 전화·Zalo로 잇는다. 받은 번호는 화면·상태에 남기지 않는다. */
-export async function openJobContact(job: ContactJob, kind: ContactKind): Promise<boolean> {
+export async function openJobContact(job: Pick<Job, 'id'>, kind: ContactKind): Promise<boolean> {
   // 새 창은 누른 순간에 열어야 막히지 않는다(번호를 받은 뒤에 열면 브라우저가 팝업으로 막음).
   const win = kind === 'zalo' ? window.open('', '_blank') : null
   if (win) win.opener = null
   try {
-    let value = ownContact(job, kind)
-    if (!value) {
-      const { data, error } = await supabase.rpc('public_job_contact', { p_id: toDbJobId(job.id), p_kind: kind })
-      if (error) throw error
-      value = typeof data === 'string' ? data.trim() : ''
-    }
+    const { data, error } = await supabase.rpc('public_job_contact', { p_id: toDbJobId(job.id), p_kind: kind })
+    if (error) throw error
+    const value = typeof data === 'string' ? data.trim() : ''
     if (!value) throw new Error('no contact')
     const href = contactHref(kind, value)
     if (win) win.location.replace(href)
