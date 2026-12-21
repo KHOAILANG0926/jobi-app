@@ -47,7 +47,7 @@ export async function fetchJobsData(client: SupabaseClient): Promise<FetchJobsRe
   rows.push(...dedupedRows)
 
   // 대표 2026-12-21 공개 응답 전화번호 노출 차단: 전화·Zalo·원문 설명 칸은 공개 조회에서 읽지 않는다(비로그인은 DB가 거부).
-  // 설명은 DB 함수가 상세 화면과 같은 판정으로 번호를 지운 글을, 연락처는 있는지 여부만 준다. 연락 버튼의 번호는 상세에서 한 건씩(useJobContact).
+  // 설명은 DB 함수가 번호가 든 문장·담당자 이름을 뺀 글을, 연락처는 있는지 여부만 준다. 연락 버튼의 번호는 누른 순간에 한 건씩(jobContact).
   try {
     await mergePublicTexts(client, rows)
   } catch (error) {
@@ -80,19 +80,20 @@ async function mergePublicTexts(client: SupabaseClient, rows: Record<string, unk
     const { data, error } = await client.rpc('public_job_texts', { p_ids: ids })
     if (error && isMissingFunction(error)) { await mergeLegacyTexts(client, ids, byId); continue }
     if (error) throw error
-    for (const t of (data ?? []) as { id: number; description: string | null; description_html: string | null; has_contact: boolean }[]) {
+    for (const t of (data ?? []) as { id: number; description: string | null; description_html: string | null; has_phone: boolean; has_contact: boolean }[]) {
       const r = byId.get(t.id)
       if (!r) continue
       r.description = t.description ?? ''
       r.description_html = t.description_html
       r.has_contact = t.has_contact === true
+      r.has_phone = t.has_phone === true
     }
   }
 }
 
 /** migration(20261221160000_public_contact_hide) 적용 전 운영 DB에는 함수가 없다 — 배포가 migration보다 먼저 끝나는 몇 분과
  *  운영 DB에 붙여 도는 PR 화면 검사가 공개 목록을 잃지 않게 그때만 예전 조회(번호 칸 포함)로 읽는다.
- *  migration 뒤에는 함수가 있어 이 길을 타지 않고, 비로그인은 이 칸을 읽을 권한도 없다. 다음 단계(로그인 역할 차단) 때 지운다. */
+ *  migration 뒤에는 함수가 있어 이 길을 타지 않고, 이 칸을 읽을 권한도 없다. */
 function isMissingFunction(error: unknown): boolean {
   const e = error as { code?: string; message?: string }
   return e?.code === 'PGRST202' || e?.code === '42883' || /public_job_texts/.test(String(e?.message ?? '')) && /could not find|does not exist/i.test(String(e?.message ?? ''))

@@ -5,6 +5,7 @@ import type { HomeMapViewport, MapPoint } from '../../components/home/map/HomeMa
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
 import { formatDistanceLabel } from '../../lib/jobCoords'
 import { planJobDirections } from '../../lib/directionsPlan'
+import JobContactLink from '../../lib/JobContactLink'
 import { cardSalary, PAY_LABELS } from '../../lib/mainJobCards'
 import { selectedMapEntry, validPoint, type MapBounds } from '../../lib/mapR1'
 import { shortArea } from '../../lib/shortArea'
@@ -115,7 +116,7 @@ export default function MapScreen() {
               <div className="app-mapcard__actions">
                 {route && <a className="app-btn app-btn--ghost" href={route.href} target="_blank" rel="noopener noreferrer">{route.label}</a>}
                 {action?.kind === 'internal' && <Link className="app-btn app-btn--primary" to={`/viec-lam/${job.id}`}>{action.label}</Link>}
-                {action?.kind === 'contact' && (action.to ? <Link className="app-btn app-btn--primary" to={action.to}>{action.label}</Link> : <a className="app-btn app-btn--primary" href={action.href}>{action.label}</a>)}
+                {action?.kind === 'contact' && (action.contact ? <JobContactLink job={job} kind={action.contact} className="app-btn app-btn--primary">{action.label}</JobContactLink> : <a className="app-btn app-btn--primary" href={action.href}>{action.label}</a>)}
               </div>
             </article>
           )}

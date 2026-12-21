@@ -8,6 +8,12 @@ alter table public.local_jobs add column if not exists title text,
   add column if not exists employer_phone text, add column if not exists contact_zalo text,
   add column if not exists contact_name text, add column if not exists description text,
   add column if not exists description_html text;
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $f$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $f$;
+create or replace function public.is_admin() returns boolean language sql stable as $f$ select coalesce(current_setting('t.admin', true), '') = '1' $f$;
+grant usage on schema auth to anon, authenticated;
+create table if not exists public.job_translations (job_id bigint, lang text, title text, card jsonb, pairs jsonb);
+grant select (job_id, lang, title, card, pairs) on public.job_translations to anon, authenticated;
 create or replace function public.local_job_is_visible(p_active boolean, p_admin_hidden boolean, p_employer_id uuid)
 returns boolean language sql stable as $f$ select p_active and not p_admin_hidden $f$;
 grant select (id, title, active, admin_hidden, employer_phone, contact_zalo, contact_name, description, description_html)

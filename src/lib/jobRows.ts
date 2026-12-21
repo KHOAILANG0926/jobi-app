@@ -93,6 +93,7 @@ export function rowToJob(r: Record<string, unknown>, workLocations?: Job['workLo
     employerPhone: (r.employer_phone as string) ?? '',
     zalo: ((r.contact_zalo ?? r.zalo) as string | null | undefined)?.trim() || undefined,
     hasContact: typeof r.has_contact === 'boolean' ? r.has_contact : undefined,
+    hasPhone: typeof r.has_phone === 'boolean' ? r.has_phone : undefined,
     applicationDeadline: (r.application_deadline as string) ?? '',
     urgent: (r.urgent as boolean) ?? false,
     description,
@@ -169,10 +170,22 @@ export interface JobsQueryBuilder {
 }
 export interface JobsQueryClient {
   from: (table: string) => JobsQueryBuilder
+  rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>
+}
+
+/** 연락처·원문 설명 칸은 표에서 직접 읽지 못한다(대표 2026-12-22, 가입만 하면 읽던 길 차단). 기업 본인 공고·관리자만 DB 함수로 받아 붙인다. */
+export async function withPrivateFields<T extends Record<string, unknown>>(client: Pick<JobsQueryClient, 'rpc'>, rows: T[]): Promise<T[]> {
+  const byId = new Map<number, Record<string, unknown>>()
+  for (let i = 0; i < rows.length; i += 1000) {
+    const { data, error } = await client.rpc('job_private_fields', { p_ids: rows.slice(i, i + 1000).map((r) => Number(r.id)) })
+    if (error) throw error
+    for (const f of (data ?? []) as Record<string, unknown>[]) byId.set(Number(f.id), f)
+  }
+  return rows.map((r) => { const f = byId.get(Number(r.id)); return f ? { ...r, ...f, id: r.id } : r })
 }
 
 export const EMPLOYER_JOBS_SELECT_COLUMNS =
-  'id,title,company,category,subcategory,occupation_code,occupation_evidence,salary,location,hours,employer_phone,employer_id,application_deadline,urgent,description,posted_at,lat,lng,active,admin_hidden,created_at,image_url,company_domain,source,work_period,job_duration,gender_requirement,age_requirement,age_min,age_max,work_days,education,preference,num_hires,company_verified,company_founded_year,hire_count,labor_contract_pledge,social_insurance_pledge,images,recruitment_regions,shift_type,shuttle_bus,dormitory,meal_provided,immediate_start,recruitment_type,work_schedule,weekend_work,salary_basis,salary_note,employment_type,employment_type_extra,description_html,rotating_shifts,benefit_tags,required_documents,contact_zalo,salary_period,language_requirement,business_trip,representative_image_id,photo_class'
+  'id,title,company,category,subcategory,occupation_code,occupation_evidence,salary,location,hours,employer_id,application_deadline,urgent,posted_at,lat,lng,active,admin_hidden,created_at,image_url,company_domain,source,work_period,job_duration,gender_requirement,age_requirement,age_min,age_max,work_days,education,preference,num_hires,company_verified,company_founded_year,hire_count,labor_contract_pledge,social_insurance_pledge,images,recruitment_regions,shift_type,shuttle_bus,dormitory,meal_provided,immediate_start,recruitment_type,work_schedule,weekend_work,salary_basis,salary_note,employment_type,employment_type_extra,rotating_shifts,benefit_tags,required_documents,salary_period,language_requirement,business_trip,representative_image_id,photo_class'
 export const JOB_WORK_LOCATIONS_SELECT_COLUMNS =
   'id,job_id,raw_address,normalized_address,lat,lng,sort_order,address_accuracy,coordinate_accuracy,location_verified,point_kind,point_precision,point_evidence,point_revision,matched_recruitment_regions,geocode_status,resolved_province,resolved_wards,industrial_park,shuttle_route'
 
@@ -228,7 +241,7 @@ export async function fetchEmployerJobs(
     .order('posted_at', { ascending: false })
     .order('id', { ascending: false })
   if (error) throw error
-  const rows = (data ?? []) as Record<string, unknown>[]
+  const rows = await withPrivateFields(client, (data ?? []) as Record<string, unknown>[])
   if (rows.length === 0) return []
 
   const jobIds = rows.map((r) => r.id as number)

@@ -5,16 +5,15 @@ import { useBrandsOptional } from '../../context/BrandsContext'
 import { useJobs } from '../../context/JobsContext'
 import { AiPhotoBadge } from '../../lib/AiPhotoBadge'
 import { jobImagePublicUrl, jobRepresentativeImageUrl } from '../../lib/companyLogo'
-import { DIRECTIONS_LABEL, planJobDirections } from '../../lib/directionsPlan'
-import { JOB_SECTION_LABELS, contactOf } from '../../lib/jobDetailView'
+import { planJobDirections } from '../../lib/directionsPlan'
+import { JOB_SECTION_LABELS, contactKindsOf } from '../../lib/jobDetailView'
 import { LOCATION_LABELS, mapPointAccuracyNote } from '../../lib/mapR1'
 import { resolveMapLocations } from '../../lib/jobCoords'
 import { recordJobView } from '../../lib/viewHistoryStorage'
-import { zaloMeUrl } from '../../lib/jobUtils'
+import JobContactLink from '../../lib/JobContactLink'
 import { emailApplyUrl, recruitingEmailOf } from '../../lib/emailApply'
 import { useAppliedJobIds, useSavedJobIds } from '../data/useAppData'
 import { appApplyButton } from '../data/applyAction'
-import { useJobContact } from '../../lib/useJobContact'
 import { useAppApply } from '../account/useAppApply'
 import { buildDetailModel, DETAIL_LABELS, type DetailRow } from './detailModel'
 import DetailRich from './DetailRich'
@@ -55,7 +54,7 @@ export default function DetailScreen() {
   const saved = useSavedJobIds()
   const applied = useAppliedJobIds()
   const apply = useAppApply()
-  const job = useJobContact(jobs.find((j) => j.id === id))
+  const job = jobs.find((j) => j.id === id)
   const model = useMemo(() => (job ? buildDetailModel(job) : null), [job])
   useEffect(() => { if (job) recordJobView(job.id) }, [job])
   useEffect(() => { window.scrollTo(0, 0) }, [id])
@@ -71,7 +70,7 @@ export default function DetailScreen() {
   }
 
   const logo = jobRepresentativeImageUrl(job, brands)
-  const contact = contactOf(job)
+  const contact = contactKindsOf(job)
   const applyEmail = recruitingEmailOf(job.description)
   const action = appApplyButton(job)
   const isSaved = saved.set.has(job.id)
@@ -158,11 +157,10 @@ export default function DetailScreen() {
           {plan.tier === 'address' && (
             <div className="app-map-links">
               {plan.links.map((l) => <a key={l.href} className="app-map-dir" href={l.href} target="_blank" rel="noopener noreferrer"><span><MapPin size={15} aria-hidden />{dirLabel(l.label)}</span><span className="app-map-dir__go" aria-hidden>↗</span></a>)}
-              {plan.call && !(contact.phone || contact.zalo) && <a className="app-map-dir" href={plan.call.href}>{DIRECTIONS_LABEL.call}</a>}
               <p className="app-map-note">{plan.note}</p>
             </div>
           )}
-          {plan.tier === 'call' && <div className="app-map-links"><a className="app-map-dir" href={plan.href}>{plan.label}</a><p className="app-map-note">Chưa có tọa độ đã xác minh — hãy gọi nhà tuyển dụng để hỏi đường.</p></div>}
+          {plan.tier === 'call' && <div className="app-map-links"><JobContactLink job={job} kind="phone" className="app-map-dir">{plan.label}</JobContactLink><p className="app-map-note">Chưa có tọa độ đã xác minh — hãy gọi nhà tuyển dụng để hỏi đường.</p></div>}
           {!hasMapPoints && mapLocations.source !== 'pending' && <p className="app-map-note">Vị trí nơi làm việc chưa được xác minh.</p>}
         </div>
       </section>
@@ -197,8 +195,8 @@ export default function DetailScreen() {
 
       <div className="app-actionbar" data-testid="app-actionbar" data-action={action.kind}>
         <button type="button" className={'app-actionbar__save' + (isSaved ? ' app-on' : '')} aria-label={isSaved ? 'Bỏ lưu tin' : 'Lưu tin'} aria-pressed={isSaved} onClick={() => saved.toggle(job.id)}>{isSaved ? <BookmarkCheck size={22} aria-hidden /> : <Bookmark size={22} aria-hidden />}</button>
-        {contact.phone && <a className="app-actionbar__btn" href={`tel:${contact.phone.replace(/\s/g, '')}`} aria-label="Gọi nhà tuyển dụng"><Phone size={17} aria-hidden />Gọi</a>}
-        {contact.zalo && <a className="app-actionbar__btn" href={zaloMeUrl(contact.zalo)} target="_blank" rel="noopener noreferrer" aria-label="Liên hệ qua Zalo"><MessageCircle size={17} aria-hidden />Zalo</a>}
+        {contact.phone && <JobContactLink job={job} kind="phone" className="app-actionbar__btn" label="Gọi nhà tuyển dụng"><Phone size={17} aria-hidden />Gọi</JobContactLink>}
+        {contact.zalo && <JobContactLink job={job} kind="zalo" className="app-actionbar__btn" label="Liên hệ qua Zalo"><MessageCircle size={17} aria-hidden />Zalo</JobContactLink>}
         {applyEmail && <a className="app-actionbar__btn" href={emailApplyUrl(applyEmail, job.title, job.company)} aria-label={`Gửi email tới ${applyEmail}`}><Mail size={17} aria-hidden />Gửi email</a>}
         {action.kind === 'internal' && (
           applied.has(job.id)

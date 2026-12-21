@@ -1,5 +1,5 @@
 import { isVerifiedWorkLocation, workLocationExternalLinks } from './jobCoords'
-import { contactOf, isGenericCompanyName } from './jobDetailView'
+import { contactKindsOf, isGenericCompanyName } from './jobDetailView'
 import type { Job } from '../types/job'
 import { googleSearchText } from './companyPlaceSearch'
 
@@ -24,8 +24,8 @@ export interface DirectionsLink { label: string; href: string; viewHref?: string
 export type DirectionsPlan =
   | { tier: 'approved'; links: DirectionsLink[] }
   | { tier: 'gate'; link: DirectionsLink; note?: string }
-  | { tier: 'address'; links: DirectionsLink[]; note: string; call?: { href: string; phone: string } }
-  | { tier: 'call'; label: string; href: string; phone: string }
+  | { tier: 'address'; links: DirectionsLink[]; note: string }
+  | { tier: 'call'; label: string }
   | { tier: 'none' }
 
 export function planDirections(input: {
@@ -36,7 +36,8 @@ export function planDirections(input: {
   googlePoint?: { lat: number; lng: number } | null
   addressQuery?: string | null
   addressNote?: string
-  phone?: string | null
+  /** 전화 연락 가능 여부 — 번호는 누를 때 받는다(JobContactLink, 대표 2026-12-22) */
+  callable?: boolean
 }): DirectionsPlan {
   const links = input.approvedLinks.flatMap((link) => {
     const coordinates = googleDestination(link.href)
@@ -44,20 +45,15 @@ export function planDirections(input: {
   })
   if (links.length > 0) return { tier: 'approved', links }
   if (input.gateHref && googleDestination(input.gateHref)) return { tier: 'gate', link: { label: DIRECTIONS_LABEL.gate, href: input.gateHref }, note: input.gateNote }
-  const digits = (input.phone ?? '').replace(/[^\d+]/g, '')
-  const hasPhone = digits.replace(/\D/g, '').length >= 8
-  // 목적지 선택만 다르고 링크·전화 구성은 한 경로로 공유(Google 좌표 우선, 없으면 주소 글자).
+  // 목적지 선택만 다르고 링크 구성은 한 경로로 공유(Google 좌표 우선, 없으면 주소 글자).
   const gp = input.googlePoint
   const hasGooglePoint = !!gp && Number.isFinite(gp.lat) && Number.isFinite(gp.lng)
   if (hasGooglePoint || input.addressQuery) {
     const q = hasGooglePoint ? `${gp!.lat},${gp!.lng}` : encodeURIComponent(input.addressQuery!)
     return { tier: 'address', note: input.addressNote ?? (hasGooglePoint ? COMPANY_AREA_NOTE : ADDRESS_NOTE), links: [{ label: DIRECTIONS_LABEL.approved,
-      href: `https://www.google.com/maps/dir/?api=1&destination=${q}`, viewHref: `https://www.google.com/maps/search/?api=1&query=${q}` }],
-      ...(hasPhone ? { call: { href: `tel:${digits}`, phone: input.phone!.trim() } } : {}) }
+      href: `https://www.google.com/maps/dir/?api=1&destination=${q}`, viewHref: `https://www.google.com/maps/search/?api=1&query=${q}` }] }
   }
-  if (hasPhone) {
-    return { tier: 'call', label: DIRECTIONS_LABEL.call, href: `tel:${digits}`, phone: input.phone!.trim() }
-  }
+  if (input.callable) return { tier: 'call', label: DIRECTIONS_LABEL.call }
   return { tier: 'none' }
 }
 
@@ -91,7 +87,7 @@ export function planJobDirections(job: Job): DirectionsPlan {
     && typeof only.lat === 'number' && typeof only.lng === 'number' ? { lat: only.lat, lng: only.lng } : null
   return planDirections({ approvedLinks, gateHref: gate ? `https://www.google.com/maps/dir/?api=1&destination=${gate.lat},${gate.lng}` : null,
     gateNote: gate ? 'Cổng KCN — chưa xác minh vị trí nhà xưởng.' : undefined, googlePoint: addressQuery ? null : googlePoint,
-    addressQuery: addressQuery ?? searchQuery?.query, addressNote: addressQuery ? undefined : searchQuery?.note, phone: contactOf(job).phone })
+    addressQuery: addressQuery ?? searchQuery?.query, addressNote: addressQuery ? undefined : searchQuery?.note, callable: contactKindsOf(job).phone })
 }
 
 export const COMPANY_AREA_NOTE = 'Vị trí do Google Maps tìm theo tên công ty và khu vực — chưa xác minh, nên gọi nhà tuyển dụng để xác nhận.'

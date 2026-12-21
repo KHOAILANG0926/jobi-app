@@ -4,12 +4,16 @@ import { assertJobPublishable, assertPublicJobWrite } from './jobPostingPolicy.m
 // App-side preflight only: separate read/write is NOT atomic DB enforcement.
 export async function readJobForPolicy(client: SupabaseClient, id: string | number) {
   const { data, error } = await client.from('local_jobs')
-    .select('title,company,category,salary,description,active,admin_hidden')
+    .select('title,company,category,salary,active,admin_hidden')
     .eq('id', id).single()
   if (error || !data) throw new Error(error?.message ?? 'Không đọc được tin để kiểm tra.')
   if (typeof data.active !== 'boolean' || typeof data.admin_hidden !== 'boolean')
     throw new Error('Không xác định được trạng thái công khai của tin.')
-  return data
+  // 설명은 기업 본인·관리자만 읽는 함수로(대표 2026-12-22). 못 읽으면 빈 글로 검사하지 않고 멈춘다.
+  const own = await client.rpc('job_private_fields', { p_ids: [Number(id)] })
+  const row = own.data?.[0]
+  if (own.error || !row) throw new Error('Không đọc được tin để kiểm tra.')
+  return { ...data, description: row.description as string | null }
 }
 export async function checkedLocalJobUpdate(
   client: SupabaseClient, id: string | number, patch: Record<string, unknown>,

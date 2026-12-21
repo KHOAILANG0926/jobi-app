@@ -16,8 +16,8 @@ import { addApplication, hasAppliedToJob } from '../lib/applicationsStorage'
 import { buildProfile } from '../components/useApply'
 import { ApplyUnavailableNotice } from '../components/ApplyUnavailableNotice'
 import { snapshotCvPhotoForApplication } from '../lib/accountCvStorage'
-import { formatDeadlineVi, JOB_CONTACT_HASH, resolveApplyAction, resolveApplyRoute, zaloMeUrl } from '../lib/jobUtils'
-import { fetchEmployerJobCount, rowToJob, rowToWorkLocation, EMPLOYER_JOBS_SELECT_COLUMNS, JOB_WORK_LOCATIONS_SELECT_COLUMNS } from '../lib/jobRows'
+import { formatDeadlineVi, JOB_CONTACT_HASH, resolveApplyAction, resolveApplyRoute } from '../lib/jobUtils'
+import { fetchEmployerJobCount, rowToJob, rowToWorkLocation, withPrivateFields, type JobsQueryClient, EMPLOYER_JOBS_SELECT_COLUMNS, JOB_WORK_LOCATIONS_SELECT_COLUMNS } from '../lib/jobRows'
 import { checkIsAdmin } from '../lib/accountRoles'
 import { AnimatedBenefitIcon, hasAnimatedBenefitIcon } from '../components/AnimatedBenefitIcon'
 import { supabase as adminPreviewClient } from '../lib/supabase'
@@ -30,14 +30,14 @@ import { useBrandsOptional } from '../context/BrandsContext'
 import { ConditionLines } from '../components/ConditionLines'
 import { conditionItems, itemsCoveredBy, salaryParts } from '../lib/conditionLines'
 import { companyKeyFromName } from '../lib/reviewsStorage'
-import { JOB_SECTION_LABELS, JOB_SECTION_ORDER, JOB_TABS, SALARY_BASIS_LABEL, contactOf, deadlineBadge, isGenericCompanyName, salaryPeriodLabel, jobSectionId, jobTags, shiftLabel, tabOfSection, weekendLabel, type JobTabKey } from '../lib/jobDetailView'
+import { JOB_SECTION_LABELS, JOB_SECTION_ORDER, JOB_TABS, SALARY_BASIS_LABEL, contactKindsOf, deadlineBadge, isGenericCompanyName, salaryPeriodLabel, jobSectionId, jobTags, shiftLabel, tabOfSection, weekendLabel, type JobTabKey } from '../lib/jobDetailView'
 import { contactHostFor, balanceConditionColumns, detailSections, salaryAmounts, DETAIL_LABELS, sourceRecruitmentEligibility, type DetailTextKey } from '../lib/jobDetailSections'
 import { descriptionRoleGroups, roleConditionSummary, roleSalaryLines, roleSalaryRows } from '../lib/jobRolePresentation'
 import { insuranceTags } from '../lib/jobQuyenLoi'
 import { sourceRecruitmentRoles } from '../lib/sourceRecruitmentRoles'
 import { companyLine, detailTitle } from '../lib/companyBranch'
 import { recruitOrdered } from '../lib/recruitColumns'
-import { planJobDirections, DIRECTIONS_LABEL } from '../lib/directionsPlan'
+import { planJobDirections } from '../lib/directionsPlan'
 import { isWideAreaAddress } from '../lib/addressParse'
 import { RECRUITMENT_LABELS } from '../lib/jobConditions'
 import type { JobSection } from '../data/jobSchema'
@@ -58,7 +58,7 @@ import { usesAlbamonLayout, albamonConditionLines, albamonCompose, sourceAgeValu
 import { LangScope, T, translateJoined, useLang, useT } from '../lib/i18n'
 import { TranslateNotice } from '../components/TranslateNotice'
 import { useJobTitleTranslations, useJobTranslation } from '../lib/useJobTranslation'
-import { useJobContact } from '../lib/useJobContact'
+import JobContactLink from '../lib/JobContactLink'
 
 const CONDITION_DETAIL_KEY: Record<string, DetailTextKey> = {
   allowance: '04', hours: '03', workDays: '03', workPeriod: '03', shift: '03', jobDuration: '03', weekend: '03', benefits: '05',
@@ -172,11 +172,13 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
         adminPreviewClient.from('local_jobs').select(EMPLOYER_JOBS_SELECT_COLUMNS).eq('id', num).maybeSingle(),
         adminPreviewClient.from('job_work_locations').select(JOB_WORK_LOCATIONS_SELECT_COLUMNS).eq('job_id', num),
       ])
-      if (!cancelled && row) setAdminPreview(rowToJob(row as Record<string, unknown>, (locs ?? []).map((l) => rowToWorkLocation(l as Record<string, unknown>))))
+      if (cancelled || !row) return
+      const [full] = await withPrivateFields(adminPreviewClient as unknown as JobsQueryClient, [row as Record<string, unknown>])
+      if (!cancelled) setAdminPreview(rowToJob(full, (locs ?? []).map((l) => rowToWorkLocation(l as Record<string, unknown>))))
     }).catch(() => {})
     return () => { cancelled = true }
   }, [publicJob, jobsLoading, id, user])
-  const job = useJobContact(previewJob ?? publicJob ?? adminPreview ?? undefined)
+  const job = previewJob ?? publicJob ?? adminPreview ?? undefined
   // 번역 2단계(대표 2026-12-15): 저장된 AI 번역(Haiku)으로 제목·상세요강 줄·자유 서술 칸을 바꾼다. 없으면 원문 그대로. 미리보기는 번역 없음.
   const tr = useJobTranslation(previewJob ? undefined : job?.id)
   const titleTr = useJobTitleTranslations()   // 같은 회사 다른 공고 제목: 카드와 같은 저장된 제목 번역
@@ -365,7 +367,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const applyDisabled = canApplyInternally ? (applied || applying) : applyAction === 'none'
   // 연락처가 있으면(Gọi/Zalo) 별도 지원·'연락 방법' 버튼과 안내 박스를 두지 않는다 — 내부 지원(기업 계정 공고)이거나 연락처가 아예 없을 때만 지원 영역을 그린다.
   const applyEmail = recruitingEmailOf(job.description)
-  const hasContact = !!(contactOf(job).phone || contactOf(job).zalo || applyEmail)
+  const hasContact = contactKindsOf(job).zalo || !!applyEmail
   const showApply = canApplyInternally || !hasContact
 
   const catLabel = CATEGORY_LABELS[job.category] ?? job.category
@@ -423,7 +425,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const shownTitle = detailTitle(job.title, job.company)
   const companyText = companyLine(shownTitle, job.company)
   const sourceEligibility = sourceRecruitmentEligibility(job.description)
-  const contact = contactOf(job)
+  const contact = contactKindsOf(job)
   const shift = shiftLabel(job)
   const weekend = weekendLabel(job.weekendWork)
   const employmentText = employmentTextOf(job, roleSummary, sourceRoles, workPeriodText)
@@ -636,16 +638,16 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
         {hasContact && (
           <div className="jd2-aside-contact">
             {contact.phone && (
-              <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="jd2-aside-contact__call" title="Gọi nhà tuyển dụng" aria-label="Gọi nhà tuyển dụng">
+              <JobContactLink job={job} kind="phone" className="jd2-aside-contact__call" title="Gọi nhà tuyển dụng" label="Gọi nhà tuyển dụng">
                 <Phone size={17} strokeWidth={2} />
                 <span className="jd2-contact-action-label"><T>Gọi</T></span>
-              </a>
+              </JobContactLink>
             )}
             {contact.zalo && (
-              <a href={zaloMeUrl(contact.zalo)} target="_blank" rel="noopener noreferrer" className="jd2-aside-contact__zalo" title="Liên hệ qua Zalo" aria-label="Liên hệ qua Zalo">
+              <JobContactLink job={job} kind="zalo" className="jd2-aside-contact__zalo" title="Liên hệ qua Zalo" label="Liên hệ qua Zalo">
                 <MessageCircle size={17} strokeWidth={2} />
                 <span className="jd2-contact-action-label">Zalo</span>
-              </a>
+              </JobContactLink>
             )}
             {applyEmail && (
               <a href={emailApplyUrl(applyEmail, job.title, job.company)} className="jd2-aside-contact__zalo jd2-contact-email" title={`Gửi email tới ${applyEmail}`} aria-label={`Gửi email tới ${applyEmail}`}>
@@ -832,7 +834,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                         {directionsPlan.tier === 'address' && directionsPlan.links.map((link) =>
                           <GoogleDirectionsLink key={link.href} href={link.href} />
                         )}
-                        {directionsPlan.tier === 'call' && <a className="jd2-map-dir" href={directionsPlan.href}>{directionsPlan.label}</a>}
+                        {directionsPlan.tier === 'call' && <JobContactLink job={job} kind="phone" className="jd2-map-dir">{directionsPlan.label}</JobContactLink>}
                       </>
                     )}
                   </div>
@@ -1003,13 +1005,12 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                           <GoogleDirectionsLink key={link.href} href={link.href} />
                         </span>
                       ))}
-                      {directionsPlan.tier === 'address' && directionsPlan.call && !hasContact && <a className="jd2-map-dir" href={directionsPlan.call.href}>{DIRECTIONS_LABEL.call}</a>}
                       {!hasMapPoints && <p className="jd2-map-dir-note">{directionsPlan.tier === 'address' ? directionsPlan.note : 'Địa chỉ từ tin tuyển dụng; chưa xác minh điểm làm việc chính xác.'}</p>}
                     </div>
                   )}
                   {directionsPlan.tier === 'call' && (
                     <div className="jd2-map-links">
-                      <a className="jd2-map-dir" href={directionsPlan.href}>{directionsPlan.label}</a>
+                      <JobContactLink job={job} kind="phone" className="jd2-map-dir">{directionsPlan.label}</JobContactLink>
                       <p className="jd2-map-dir-note"><T>Chưa có tọa độ đã xác minh — hãy gọi nhà tuyển dụng để hỏi đường.</T></p>
                     </div>
                   )}
@@ -1144,16 +1145,16 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
       <div className="jd2-mobile-cta" role="region" aria-label="Liên hệ nhanh">
         <div className="jd2-mobile-cta__inner">
           {contact.phone && (
-            <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="jd2-mobile-cta__call">
+            <JobContactLink job={job} kind="phone" className="jd2-mobile-cta__call">
               <Phone size={17} strokeWidth={2} />
               Gọi
-            </a>
+            </JobContactLink>
           )}
           {contact.zalo && (
-            <a href={zaloMeUrl(contact.zalo)} target="_blank" rel="noopener noreferrer" className="jd2-mobile-cta__zalo">
+            <JobContactLink job={job} kind="zalo" className="jd2-mobile-cta__zalo">
               <MessageCircle size={18} strokeWidth={2} />
               Zalo
-            </a>
+            </JobContactLink>
           )}
           {applyEmail && (
             <a href={emailApplyUrl(applyEmail, job.title, job.company)} className="jd2-mobile-cta__zalo jd2-contact-email" aria-label={`Gửi email tới ${applyEmail}`}>

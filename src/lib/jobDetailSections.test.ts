@@ -501,18 +501,14 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   console.log('jobDetailSections: 직무별 요약 조각·다른 공고 제목 번역 통과')
 }
 
-// 대표 2026-12-21 공개 응답 번호 차단: 공개 설명은 DB(public_job_texts)가 번호를 지워 준다 — 화면의 같은 판정을 한 번 더 거쳐도 글이 바뀌지 않아야 한다.
-// 상세 화면의 연락 버튼 번호는 공고 한 건씩 받는다(useJobContact — 목록 응답에는 번호가 없다).
+// 대표 2026-12-22: 연락 버튼 번호는 누른 순간에만 받는다 — 상세·카드 화면 코드에 번호 링크를 미리 만드는 곳이 없어야 한다.
 {
-  const { withoutPhonesText } = await import('./publicText.ts')
   const { readFileSync: read } = await import('node:' + 'fs')
-  for (const raw of ['Làm ca ngày\nLiên hệ: 0912 345 678\nĐịa chỉ KCN Quế Võ, gọi 0912.345.678 gặp chị Lan', '- Zalo/ĐT: 0987654321 (anh Nam)', 'Lương 8.500.000đ - 10.000.000đ']) {
-    const once = withoutPhonesText(raw)
-    assert(withoutPhonesText(once) === once, `번호 지운 글은 다시 거쳐도 그대로: ${once}`)
+  for (const f of ['../pages/JobDetail.tsx', '../app/detail/DetailScreen.tsx', '../app/ui/AppJobCard.tsx', '../app/map/MapScreen.tsx', '../app/data/applyAction.ts']) {
+    const src: string = read(new URL(f, import.meta.url), 'utf8')
+    assert(!/tel:|zaloMeUrl|public_job_contact/.test(src), `${f}: 번호 링크를 미리 만들지 않는다`)
   }
-  const src: string = read(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
-  assert(/useJobContact\(/.test(src), '웹 상세는 연락 버튼 번호를 공고 한 건씩 받는다(useJobContact)')
-  const app: string = read(new URL('../app/detail/DetailScreen.tsx', import.meta.url), 'utf8')
-  assert(/useJobContact\(/.test(app), '앱 상세도 같은 함수로 받는다')
-  console.log('jobDetailSections: DB 번호 지운 글 안정·상세 연락처 한 건씩 통과')
+  const link: string = read(new URL('./JobContactLink.tsx', import.meta.url), 'utf8')
+  assert(/onClick/.test(link) && !/useEffect/.test(link), '번호는 누를 때만 받는다')
+  console.log('jobDetailSections: 연락 버튼은 누를 때만 번호를 받음 통과')
 }

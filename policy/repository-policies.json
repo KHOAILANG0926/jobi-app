@@ -696,7 +696,7 @@
         "src/lib/jobDescriptionBuild.ts",
         "src/lib/jobDetailSections.ts",
         "supabase/migrations/20261221160000_public_contact_hide.sql",
-        "src/lib/useJobContact.ts",
+        "src/lib/JobContactLink.tsx",
         "src/lib/fetchJobsData.ts"
       ],
       "tests": [

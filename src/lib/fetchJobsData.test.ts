@@ -73,11 +73,11 @@ console.log('fetchJobsData: expired deadline exclusion passed')
     ? { data: [{ id: 7, title: 'Fixture', company: 'C', location: '', active: true, admin_hidden: false }], error: null }
     : { data: [], error: null })
   const mk = (rpcError: unknown) => ({ from: (t: string) => { table = t; return chain },
-    rpc: async () => rpcError ? { data: null, error: rpcError } : { data: [{ id: 7, description: 'Làm ca ngày', description_html: null, has_contact: true }], error: null } }) as unknown as SupabaseClient
+    rpc: async () => rpcError ? { data: null, error: rpcError } : { data: [{ id: 7, description: 'Làm ca ngày', description_html: null, has_phone: true, has_contact: true }], error: null } }) as unknown as SupabaseClient
   const ok = await fetchJobsData(mk(null))
   const jobCols = selects.find(s => s.includes('title')) ?? ''
   for (const col of ['employer_phone', 'contact_zalo', 'contact_name', 'description']) assert(!new RegExp(`\\b${col}\\b`).test(jobCols), `public select must not read ${col}`)
-  assert(ok.jobs.length === 1 && ok.jobs[0].description === 'Làm ca ngày' && ok.jobs[0].hasContact === true && !ok.jobs[0].employerPhone, 'text and contact flag come from public_job_texts, no phone')
+  assert(ok.jobs.length === 1 && ok.jobs[0].description === 'Làm ca ngày' && ok.jobs[0].hasContact === true && ok.jobs[0].hasPhone === true && !ok.jobs[0].employerPhone, 'text and contact flag come from public_job_texts, no phone')
   const bad = await fetchJobsData(mk({ message: 'denied' }))
   assert(bad.jobsError && bad.jobs.length === 0, 'public_job_texts failure fails closed')
   console.log('fetchJobsData: phone columns excluded, texts merged from public_job_texts')
