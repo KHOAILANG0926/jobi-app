@@ -519,8 +519,19 @@ export function workplaceAudit(decided) {
 export function replayCheck(decided) {
   const job = decided.job ?? {}
   const list = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.slice(0, 160)).slice(0, 8)
+  // 원인 확인용(대표 2026-12-21 #1681 3단계): 따르지 않은 Google 장소(이름·주소·좌표)와 AI 직업분류 답(코드·근거 구절·직무). 원문 글자·전화번호는 넣지 않는다 —
+  // 근거·직무는 원문에서 그대로 옮긴 짧은 구절이라 6자리 이상 숫자는 가린다. 보류함·원본 이력 기록(locationRecord)은 바꾸지 않는다(다시 판정 답에만).
+  const trace = decided.verdict?.trace && typeof decided.verdict.trace === 'object' ? decided.verdict.trace : {}
+  const place = trace.google_place && typeof trace.google_place === 'object' ? trace.google_place : null
+  const masked = (v, cut) => String(v ?? '').replace(/\d[\d .\-]{4,}\d/g, '(숫자 가림)').slice(0, cut)
+  const roles = (Array.isArray(job.occupation_roles) ? job.occupation_roles : []).filter((r) => r && typeof r === 'object').slice(0, 8)
+    .map((r) => ({ code: String(r.code ?? '').slice(0, 8), role: masked(r.role, 80) }))
+  const occupation = job.occupation_code || job.occupation_evidence || roles.length
+    ? { occupation: { code: String(job.occupation_code ?? '').slice(0, 8), evidence: masked(job.occupation_evidence, 120), roles } } : {}
   return { ...locationRecord(String(decided.reason ?? ''), decided.verdict ?? {}, job), company: String(job.company ?? '').slice(0, 120),
-    addresses: list(job._ai_addresses), workplace: String(job._workplace_name ?? '').slice(0, 120) }
+    addresses: list(job._ai_addresses), workplace: String(job._workplace_name ?? '').slice(0, 120),
+    ...(place ? { google_place: { name: masked(place.name, 120), address: masked(place.address, 160),
+      ...(Number.isFinite(place.lat) && Number.isFinite(place.lng) ? { lat: place.lat, lng: place.lng } : {}) } } : {}), ...occupation }
 }
 
 export async function replayOne(db, name, { precheck, readAddress, readers, readPoster } = {}) {

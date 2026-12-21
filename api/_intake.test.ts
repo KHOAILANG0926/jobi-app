@@ -521,7 +521,16 @@ const readers = {
   same([JSON.stringify(artifacts), calls.rpc.length, calls.uploads.length], [before, 0, 0], '보관·보류함·등록·사진 저장 없음')
   const unreg = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }) })
   same([unreg.kind, unreg.reason, unreg.before], ['rejected', 'not_found', []], '공고 번호 없는 원문도 다시 판정(수정 전 공고 없음)')
-  same([unreg.check.stage, Object.keys(unreg.check).sort()], ['query', ['addresses', 'candidates', 'codes', 'company', 'exclusion', 'reread', 'stage', 'workplace']], '못 찾은 원문은 판정 근거(단계·코드·후보·읽은 회사·주소)를 같이')
+  same([unreg.check.stage, Object.keys(unreg.check).filter((k) => k !== 'occupation').sort()], ['query', ['addresses', 'candidates', 'codes', 'company', 'exclusion', 'reread', 'stage', 'workplace']], '못 찾은 원문은 판정 근거(단계·코드·후보·읽은 회사·주소)를 같이')
+  // 원인 확인용(대표 2026-12-21 #1681 3단계): 따르지 않은 Google 장소(이름·주소·좌표)와 AI 직업분류 답(코드·근거·직무) — 다시 판정 답에만, 전화번호 모양은 가림
+  const outside = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '',
+    trace: { reasons: ['administrative_boundary:mismatch'], google_place: { name: 'OK Mokchang Hà Nội', address: '12 Phố X, Hà Nội', lat: 21.0285, lng: 105.8542 } } }) })
+  same(outside.check.google_place, { name: 'OK Mokchang Hà Nội', address: '12 Phố X, Hà Nội', lat: 21.0285, lng: 105.8542 }, '따르지 않은 Google 장소의 이름·주소·좌표')
+  same(Object.keys(unreg.check).includes('google_place'), false, 'Google 장소가 없으면 싣지 않음')
+  const office = await replayOne(db, loneName, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD 0987654321' }] }) },
+    readAddress: async () => ({}), precheck: async () => ({ findable: true, kind: 'exact', location: 'Lô 5 KCN Quế Võ, Bắc Ninh', points: [{ address: 'Lô 5 KCN Quế Võ, Bắc Ninh', lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
+  same([office.kind, office.reason], ['refused', 'office_professional: 3'], '대분류 3은 수집하지 않음(판정 그대로)')
+  same(office.check.occupation, { code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD (숫자 가림)' }] }, 'AI 직업분류 답(코드·근거 구절·직무)을 같이, 전화번호 모양은 가림')
   assert(!JSON.stringify(unreg).includes('Liên hệ') && !JSON.stringify(unreg).includes('0912'), '판정 근거에도 원문 글자·전화번호 없음')
   same((await replayOne(db, 'f'.repeat(64), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'no_archived_source', '보관 줄이 없으면 판정하지 않는다')
   same((await replayOne(db, await holdName({ ...fb, branch_location: 'Lô 1' }), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'branch_row', '지점 줄은 원래 글이 아니다')

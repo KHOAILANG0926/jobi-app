@@ -185,6 +185,13 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   } as never)
   assert(ctx.length > 0 && ctx.every((c) => c.includes('Bắc Ninh')), 'province context kept per store: ' + JSON.stringify(ctx))
   assert(pv.kind !== 'unresolved', 'store without province still found with job region')
+  // 원래 성 밖이라 따르지 않은 Google 자리: 핀 없이 못 찾음 그대로, 그 자리의 좌표는 근거 줄에만(대표 2026-12-21 #1681 3단계 — 성 경계 원인 확인용)
+  const ob = await resolver.resolveAutoLocation({ id: 27, company: 'Fixture Cafe', location: '35 Lý Nhân Tông, Bắc Ninh', targets: [{ address: '35 Lý Nhân Tông, Bắc Ninh', workLocationId: 1 }] }, {
+    ...deps, async reserve() { return true }, async request() { return [] },
+    async google() { return { places: [{ id: 'ob1', displayName: { text: 'Fixture Cafe' }, formattedAddress: '35 Lý Nhân Tông, Hà Nội', location: { latitude: 21.0285, longitude: 105.8542 } }] } },
+    async withinAdministrativeArea() { return false },
+  } as never)
+  assert(ob.kind === 'unresolved' && !('lat' in ob) && /administrative_boundary:mismatch\nadministrative_boundary:point 21\.0285,105\.8542$/.test(String(ob.evidence)), 'outside point kept in evidence only: ' + JSON.stringify(ob).slice(0, 300))
   // Codex #697: 매장을 하나도 못 찾으면 행정구역 중심 핀 없이 '못 찾음'
   const none = await resolver.resolveAutoLocation({ id: 25, company: 'Fixture Cafe', location: 'Bắc Ninh', targets: [{ address: '1 Phố M, Bắc Ninh', workLocationId: 1 }, { address: '2 Phố N, Bắc Ninh', workLocationId: 2 }] }, {
     ...deps, async reserve() { return true }, async request() { return [] }, async google() { return { places: [] } },

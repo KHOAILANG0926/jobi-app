@@ -137,7 +137,9 @@ def run():
            "unfound": ["https://x.example/1"]}
     lone = {"status": "dry_run", "kind": "rejected", "reason": "not_found", "before": [], "calls": {"anthropic": 3, "google": 1, "vietmap": 1, "goong": 1},
             "check": {"stage": "judge", "exclusion": "address_not_found", "codes": ["google:no_core_name"], "company": "CÔNG TY JMT",
-                      "addresses": ["KCN Quế Võ 2, Bắc Ninh"], "workplace": "", "candidates": ["Công ty TNHH JMT VN | Lô VI-4.1, KCN | 21.13039,106.22188"]}}
+                      "addresses": ["KCN Quế Võ 2, Bắc Ninh"], "workplace": "", "candidates": ["Công ty TNHH JMT VN | Lô VI-4.1, KCN | 21.13039,106.22188"],
+                      "google_place": {"name": "OK Mokchang", "address": "12 Đường X, Hà Nội", "lat": 21.0285, "lng": 105.8542},
+                      "occupation": {"code": "33220", "evidence": "Nhân viên kinh doanh 0912345678", "roles": [{"code": "33220", "role": "NVKD thị trường"}]}}}
 
     def fake(body):
         sent_bodies.append(body)
@@ -158,6 +160,9 @@ def run():
     assert "판정 근거: 단계 judge · 제외 address_not_found · 코드 [\"google:no_core_name\"] · 읽은 회사 \"CÔNG TY JMT\"" in text and "21.13039" not in text, text
     assert "실제 호출 합계: AI 7 · Google 2 · VietMap 1 · Goong 1" in text and "등록 가능 지점 2곳 (판정일 뿐 공개 아님)" in text and "실제 공개(지금 저장된 공고): 1건" in text, text
     assert "0912345678" not in text and "x.example" not in text, text
+    # 원인 확인용(대표 2026-12-21 #1681 3단계): 따르지 않은 Google 장소(좌표는 숫자 그대로)·AI 직업분류 답(전화번호 모양은 가림)
+    assert '따르지 않은 Google 장소: {"name": "OK Mokchang", "address": "12 Đường X, Hà Nội", "lat": 21.0285, "lng": 105.8542}' in text, text
+    assert 'AI 직업분류 답: {"code": "33220", "evidence": "Nhân viên kinh doanh (숫자 가림)", "roles": [{"code": "33220", "role": "NVKD thị trường"}]}' in text, text
     for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}, {"replay_source": "facebook:0"}, {"replay_source": "facebook:12"}):
         lines = []
         assert m.main(event({"text": "", **bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
