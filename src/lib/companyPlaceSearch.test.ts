@@ -198,13 +198,9 @@ assert(!sameCoreName('SẢNH LẨU TỪ SƠN', 'Sảnh Lẩu - Yên Phong'), '�
 assert(sameCoreName('CTY BAO BÌ Yuzhan', 'Công Ty TNHH Công Nghệ Bao Bì Yuzhan Việt Nam'), '원문 44: 법인 이름 앞 업종어(công nghệ)만 다름')
 assert(!sameCoreName('CTY BAO BÌ Yuzhan', 'Công Ty TNHH Bao Bì Minh Phát'), '원문 44: 같은 업종 다른 회사')
 assert(!sameCoreName('CÔNG TY JMT', 'Công ty TNHH JMT VN'), '원문 31: 짧은 약칭은 이름만으로 같다고 보지 않는다(공단·번지 근거 필요 — 그대로)')
-// 지도 이름 앞 '사무실' 표기(대표 2026-12-21 #1681 3단계, Chợ Tốt 보관 원문 다시 판정 2건): 회사 이름 ↔ "Văn Phòng Công Ty …"
-assert(sameCoreName('Công ty cổ phần nhân lực AMA', 'Văn Phòng Công Ty Cổ Phần Nhân Lực AMA Quế Võ'), 'AMA: 지도 이름 앞 Văn Phòng만 다름')
-assert(sameCoreName('Công ty CP Nhân lực AMA', 'Văn Phòng Công Ty Cổ Phần Nhân Lực AMA Quế Võ'), 'AMA: CP 약칭 + Văn Phòng')
+// 채용대행사 사무실(대표 2026-12-21 "되돌려"): 지도 이름 앞 'Văn Phòng'을 떼지 않는다 — 떼면 서로 다른 공장(Suga·Bao Bì Cẩm Nghiệp) 공고가 같은 AMA 사무실에 찍힌다
+assert(!sameCoreName('Công ty cổ phần nhân lực AMA', 'Văn Phòng Công Ty Cổ Phần Nhân Lực AMA Quế Võ'), 'AMA: 대행사 사무실을 근무지로 잡지 않음')
 assert(!sameCoreName('Công ty cổ phần nhân lực AMA', 'Văn Phòng Công Ty Cổ Phần Nhân Lực Hoàng Long'), 'AMA: 같은 업종 다른 대행사 사무실')
-assert(pickCompanyPlace(['Công ty cổ phần nhân lực AMA'], 'KCN Quế Võ 3, Xã Phương Liễu, Huyện Quế Võ, Bắc Ninh',
-  [{ id: 'ama', name: 'Văn Phòng Công Ty Cổ Phần Nhân Lực AMA Quế Võ', address: 'Đ. Trần Hưng Đạo, thôn Guột, Quế Võ, Bắc Ninh' }], { googleSingle: true, intake: true }).reason === 'single_core_name', 'AMA: Google 같은 이름 1곳 채택(기존 규정 그대로)')
-// 문구점 이름의 'Văn phòng phẩm'은 이름의 일부 — 다른 문구점과 같아지지 않는다
 assert(!sameCoreName('Văn Phòng Phẩm Hồng Hà', 'Văn Phòng Phẩm Thiên Long'), '문구점: 다른 가게')
 assert(sameCoreName('Văn Phòng Phẩm Hồng Hà', 'Văn phòng phẩm Hồng Hà Bắc Ninh'), '문구점: 같은 가게')
 // 약칭 규정(짧은 약칭만으로는 확정하지 않음, Lee 2026-11-23)은 그대로 — 이번 변경과 무관하게 RRD는 여전히 같은 이름이 아니다
