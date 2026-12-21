@@ -5,6 +5,12 @@
 - 검증: 운영 공개 공고 56건(1242줄) DB 판정 = 화면 판정, pglite 시험·실제 PostgreSQL 16 setup→migration→local→production_check 통과, test:changed 191/191, tsc·build.
 - 남은 문제: 로그인 역할(authenticated)은 아직 원래 표에서 번호를 읽을 수 있음(누구나 가입 가능) — 기업 본인·관리자 경로를 함수로 옮긴 뒤 다음 단계. 대표 Approve·병합 뒤 운영 재확인.
 
+## 2026-12-21 — 관리자 고르기 E2E: 이미지 대조 작업이 꺼져 있으면 상세 반영만 건너뜀 (Claude)
+- 요청: 대표 "이미지 대조 자동 작업은 다시 켜지 말고, 꺼져 있으면 상세 반영 확인만 건너뛰고 저장 검사는 계속, 켜져 있으면 기존 검사도 수행".
+- 변경: `scripts/ops/admin-line-pick-detail.mjs`(작업 상태 조회·상세 반영 확인), `admin-line-pick-e2e.mjs`의 확인 반복문을 옮김. 상태를 읽지 못하면 건너뛰지 않는다. 워크플로·권한 변경 없음.
+- 검증: `api/_admin-line-pick-detail.test.ts`(꺼짐·켜짐·모름). 병합 뒤 운영 E2E 실행으로 꺼짐 상태 확인.
+- 남은 문제: 작업이 꺼진 동안 관리자 선택은 저장되지만 상세에는 자동 반영되지 않음.
+
 ## 2026-12-21 — AMA 사무실 이름 대조 되돌림 (Claude, #1681 3단계)
 - 요청: 대표 "되돌려" — #1683의 'Văn phòng' 일반어 처리만. 다시 판정 답의 거절 장소·AI 직무 기록은 그대로.
 - 변경: `companyPlaceSearch.ts` GENERIC_HEAD에서 'van phong' 뺌, 시험을 '사무실을 근무지로 잡지 않음'으로 바꿈.
@@ -54,9 +60,3 @@
 - 검증: tsc·npm test 189/189 로컬 통과. 47건 재판정은 병합 뒤.
 - 보완(대표 #1624 승인 보류 지적): 근무지 번호를 위치 확인 단계(precheckJob·resolver)에서 붙여 결과에 달고 옴 — 엔진의 주소 글자 짝짓기·branchStores 삭제 · 업체별 공고 원본 식별자 #e2…·branch_location · 무저장 재판정은 월 한도 예약을 운영과 같이 거침 · 처음 확정 대 저장 전달 번호별 대조(workplaceAudit, 유실 포함).
 - 남은 문제: 넓은 지역 오핀 — 핀은 이미 exact/gate만(area는 못 찾음), 공단 정문(gate)은 11-06 규정상 인정이라 그대로(재판정에서 종류 표시).
-
-## 2026-12-17 — 보관 원문 다시 판정(저장 없음) (Claude)
-- 요청: 대표 "기존 Facebook 원문으로 수정 전후 비교" → 대표 "1"(기존 워크플로에 저장 없는 재판정) → 보완 5건(미등록 원문·같은 원문 1번·AI/지도 실제 호출 수·Facebook 원문 전체·등록 가능 판정과 실제 공개 구분).
-- 변경: `api/intake.js`(시험 실행에 `replay_list`·`replay_name`) · `api/_lib/intake-runtime.mjs` `replaySources`(원문 보관함 crawl-source의 원래 글 줄 목록 — 수집원·공고 번호로, 이름·지문·공고 번호만)·`replayOne`(줄 하나를 지금 `decide`로, 저장된 공고(실제 공개)와 나란히)·`countingCalls`(받는 곳별 실제 요청 수) · `crawler/intake_send.py`·`crawler/intake_manual.py`(입력 `replay_source`·`replay_job_ids`, 같은 지문은 1번, 합계) · `intake-manual.yml` 입력.
-- 검증: `api/_intake.test.ts`·`crawler/test_intake_manual.py` 통과, tsc·build·정책 검사.
-- 남은 문제: 병합 뒤 `replay_source=facebook` 실행으로 비교. 호출 수는 같은 함수 인스턴스에 다른 요청이 겹치면 섞일 수 있음.
