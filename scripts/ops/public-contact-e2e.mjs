@@ -29,7 +29,7 @@ const add = (title, phone, zalo, owner_id, active) => {
   return id
 }
 const a = add('Contact E2E Phone', PH[0], PH[1], null, true), b = add('Contact E2E Zalo', '', PH[2], null, true), mine = add('Contact E2E Owner', PH[3], '', owner.id, true), hidden = add('Contact E2E Hidden', PH[4], '', null, false)
-sql(`insert into public.job_translations (job_id, lang, title, pairs, card, source_hash, model, version) values (${a}, 'ko', '연락처 시험', '${JSON.stringify({ 'Bốc xếp hàng hóa trong kho': '창고 하역', [`Liên hệ ${NAME}`]: `${NAME} 연락` })}', '{}', '${'a'.repeat(32)}', 'x', 1)`)
+sql(`insert into public.job_translations (job_id, lang, title, pairs, card, source_hash, model) values (${a}, 'ko', '연락처 시험', '${JSON.stringify({ 'Bốc xếp hàng hóa trong kho': '창고 하역', [`Liên hệ ${NAME}`]: `${NAME} 연락` })}', '{}', '${'a'.repeat(32)}', 'x')`)
 const secrets = [...PH, NAME]
 
 // ── 1. 공개 API(실제 PostgREST) ──

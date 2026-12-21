@@ -42,7 +42,7 @@ try {
       const url = new URL(route.request().url())
       if (url.pathname.includes('/storage/')) return route.fulfill({ contentType: 'image/png', body: readFileSync('public/logo.png') })
       const name = url.pathname.split('/').at(-1)
-      return route.fulfill({ json: name === 'local_jobs' ? [row] : name === 'public_job_texts' ? [{ id: row.id, description: row.description, description_html: null, has_phone: !!row.employer_phone, has_contact: !!row.employer_phone || o.ctx.phones.length > 0 }] : [], headers: { 'content-range': '0-0/1' } })
+      return route.fulfill({ json: name === 'local_jobs' ? [row] : name === 'public_job_texts' ? [{ id: row.id, description: row.description, description_html: null, has_phone: !!row.employer_phone, has_contact: phonesIn(o.source).length > 0 }] : [], headers: { 'content-range': '0-0/1' } })
     })
     await context.route('**/api/map-locations?**', (r) => r.fulfill({ json: { points: {} } }))
     const page = await context.newPage()
