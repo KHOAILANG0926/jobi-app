@@ -9,7 +9,7 @@ import { fitWithNearest } from '../../lib/fitPins'
 // 조건은 비활성으로만 보여주고 가짜 판정을 하지 않는다.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { BadgeCheck, Briefcase, CalendarDays, Clock, Info, List, LocateFixed, Map as MapIcon, MapPin, Maximize, Search, Wallet, X } from 'lucide-react'
+import { BadgeCheck, Briefcase, CalendarDays, Clock, Info, List, LocateFixed, Map as MapIcon, MapPin, Search, Wallet, X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
 import { CATEGORY_SHORT } from '../../data/categories'
 import { REGION_MACRO_TABS } from '../../data/jobRegions'
@@ -454,7 +454,6 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
             <h2><MapPin size={16} aria-hidden /> <T>Bản đồ việc làm</T></h2>
             <p><T>Xem việc làm phù hợp với điều kiện đã chọn trên bản đồ.</T></p>
           </div>
-          <button type="button" className="hmx-big" onClick={() => setBigMap(v => !v)}><Maximize size={15} aria-hidden /> <T>{bigMap ? 'Xem danh sách' : 'Xem bản đồ lớn'}</T></button>
         </div>
         <div className="hme__map" ref={mapBoxRef}>
         {!mapInView || !viewportReady ? <div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div> : (

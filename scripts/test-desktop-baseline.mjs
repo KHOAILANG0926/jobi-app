@@ -1,3 +1,4 @@
+// 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 "크게 보기가 왜 2개나 있어? 수정해": 지도 카드 머리의 중복 지도 크게 보기 버튼(.hmx-big) 삭제, 위쪽 목록 보기/지도 크게 보기 한 쌍만 남김. 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 시안(이미지) 그대로: PC 메인 지도를 위쪽 필터 한 줄(위치·검색 반경·최소~최대 월급·근무 형태·일자리 검색) → 제목·정렬·목록/지도 크게 보기 → 왼쪽 공고 목록 40%(기존 JobCard) · 오른쪽 일자리 지도 60%(제목·범례) → 화면 안내 줄(.hmx). 모바일 배치·공고 카드 틀·지도 기능 변경 없음. 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx — 대표 "한 번 위치를 정하면 다음에 Hoàn Kiếm으로 가지 말고 그 위치로": 지도 출발 위치(지역 선택·지도에서 고른 곳·Gần tôi)를 이 브라우저에 기억해 다음 방문 때 씀(lib/mapOrigin.ts). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정"(운영 재검증): 상세요강 칸 위 근무조건 줄(이름표: 값)을 tr()로 감쌈(모바일 Thời gian làm việc 등이 번역 안 됨). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
@@ -97,7 +98,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "fa536707a922800b433d259a0a4c6068b6d50f1efd1628c38ec356a62542dd9d",
+    "sha256": "dfc39e10a2c0bcfc58f8cb80ec2d08f076dfd5422f960feff2a07ec8a991ffcd",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -129,7 +130,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "ceaa14c520582539146b646bd0b5dac7ab87639045dd5ada28e3e118a6cd56f1",
+    "sha256": "c0c5ae397338a57c676798602bbfa245e4c925d32f3ce1985f9e26f664769121",
     "restore": []
   },
   {
