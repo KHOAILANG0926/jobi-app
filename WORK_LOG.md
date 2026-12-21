@@ -5,6 +5,12 @@
 - 검증: 운영 공개 공고 56건(1242줄) DB 판정 = 화면 판정, pglite 시험·실제 PostgreSQL 16 setup→migration→local→production_check 통과, test:changed 191/191, tsc·build.
 - 남은 문제: 로그인 역할(authenticated)은 아직 원래 표에서 번호를 읽을 수 있음(누구나 가입 가능) — 기업 본인·관리자 경로를 함수로 옮긴 뒤 다음 단계. 대표 Approve·병합 뒤 운영 재확인.
 
+## 2026-12-21 — AMA 사무실 이름 대조 되돌림 (Claude, #1681 3단계)
+- 요청: 대표 "되돌려" — #1683의 'Văn phòng' 일반어 처리만. 다시 판정 답의 거절 장소·AI 직무 기록은 그대로.
+- 변경: `companyPlaceSearch.ts` GENERIC_HEAD에서 'van phong' 뺌, 시험을 '사무실을 근무지로 잡지 않음'으로 바꿈.
+- 검증: npm test·tsc·build. Chợ Tốt 보관 원문 무저장 재판정은 Google 한도 회복을 확인한 뒤에만(대표 2026-12-21).
+- 남은 문제: 없음(두 공장 공고는 예전처럼 위치 못 찾음).
+
 ## 2026-12-21 — 다시 판정에서 고른 원문만·지도 한도 안 풀리면 멈춤 (Claude, #1681)
 - 요청: 대표 "Chợ Tốt은 Google 429가 풀린 것을 확인한 뒤 미확인 12~13건만 같은 표본으로 무저장 재판정, 안 풀렸으면 추가 호출 말 것".
 - 변경: `crawler/intake_manual.py` 입력 `replay_source`에 `chotot@3,5,7-15`(이전 보고의 원문 번호) — 고른 원문만 다시 판정, 고른 원문이 지도 한도(google_quota·provider_quota)로 보류되면 나머지는 부르지 않고 멈춘 줄을 남김. 워크플로·받는 곳은 그대로.
@@ -54,10 +60,3 @@
 - 변경: `api/intake.js`(시험 실행에 `replay_list`·`replay_name`) · `api/_lib/intake-runtime.mjs` `replaySources`(원문 보관함 crawl-source의 원래 글 줄 목록 — 수집원·공고 번호로, 이름·지문·공고 번호만)·`replayOne`(줄 하나를 지금 `decide`로, 저장된 공고(실제 공개)와 나란히)·`countingCalls`(받는 곳별 실제 요청 수) · `crawler/intake_send.py`·`crawler/intake_manual.py`(입력 `replay_source`·`replay_job_ids`, 같은 지문은 1번, 합계) · `intake-manual.yml` 입력.
 - 검증: `api/_intake.test.ts`·`crawler/test_intake_manual.py` 통과, tsc·build·정책 검사.
 - 남은 문제: 병합 뒤 `replay_source=facebook` 실행으로 비교. 호출 수는 같은 함수 인스턴스에 다른 요청이 겹치면 섞일 수 있음.
-
-## 2026-12-16 — 크롤링 개발 마무리: 공통 결함 5건 (Claude)
-- 요청: 대표 "추가 조사 종료, 기존 결과로 5개 공통 결함 수정·통합 검증, 한 PR".
-- 변경: `read-occupation-ai.mjs`(직무 이름을 세부 코드와 따로 돌려줌·판독기 판 OCCUPATION_READ_VERSION) · `intakeEngine.ts`(제목 분리·주소 제목은 근거 구절·판 다른 코드 다시 읽기·확정 주소 근무지 줄) · `intake-runtime.mjs`·`intake-store.ts`(판 전달·보류 줄 표지) · `occupation-fill.mjs`(분류 불가 공유) · `businessType.ts`·`business-type.mjs`(같은 글 지점 업종 공유) · CLAUDE.md 2절·RULES_CORE.
-- 검증: 새 시험이 master 엔진에서 실패 확인 → 수정 뒤 tsc·npm test 189/189·build·정책 검사(로컬) 통과. 격리 DB·화면 검사는 CI.
-- 후속(대표 확인 2건): occupation-fill DB 재사용에 판독기 판(v) 조건 추가(판 없는 예전 판정 전파 차단), 목록 줄 매장 분리는 주소 지시문·원문 대조 시험 추가(실제 AI 동작은 운영 미검증).
-- 남은 문제: BOSCH 원문 미확인(원인 미확인 — 수정 안 함), 위치 보완 10분 창은 유실 미확인으로 그대로, 기존 공고(7802~7811) 그대로.
