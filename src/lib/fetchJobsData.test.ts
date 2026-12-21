@@ -82,3 +82,21 @@ console.log('fetchJobsData: expired deadline exclusion passed')
   assert(bad.jobsError && bad.jobs.length === 0, 'public_job_texts failure fails closed')
   console.log('fetchJobsData: phone columns excluded, texts merged from public_job_texts')
 }
+
+// migration 적용 전(함수 없음)에는 예전 조회로 공개 목록을 잃지 않는다. 다른 오류는 그대로 조회 실패.
+{
+  let legacyCols = ''
+  const chain: Record<string, unknown> = {}
+  for (const m of ['eq', 'order', 'range', 'in']) chain[m] = () => chain
+  let table = ''; let cols = ''
+  chain.select = (c: string) => { cols = c; return chain }
+  chain.then = (resolve: (v: unknown) => unknown) => {
+    if (table === 'local_jobs' && cols.includes('employer_phone')) { legacyCols = cols; return resolve({ data: [{ id: 9, description: 'Mô tả', employer_phone: '0912345678' }], error: null }) }
+    return resolve(table === 'local_jobs' ? { data: [{ id: 9, title: 'Fixture', company: 'C', location: '' }], error: null } : { data: [], error: null })
+  }
+  const client = { from: (t: string) => { table = t; return chain },
+    rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.public_job_texts(p_ids) in the schema cache' } }) } as unknown as SupabaseClient
+  const r = await fetchJobsData(client)
+  assert(!r.jobsError && r.jobs.length === 1 && r.jobs[0].description === 'Mô tả' && r.jobs[0].employerPhone === '0912345678' && legacyCols.length > 0, 'missing function → legacy read keeps the public list')
+  console.log('fetchJobsData: before migration the legacy read keeps the list')
+}

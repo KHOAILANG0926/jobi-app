@@ -78,6 +78,7 @@ async function mergePublicTexts(client: SupabaseClient, rows: Record<string, unk
   for (let i = 0; i < rows.length; i += CHUNK) {
     const ids = rows.slice(i, i + CHUNK).map((r) => r.id as number)
     const { data, error } = await client.rpc('public_job_texts', { p_ids: ids })
+    if (error && isMissingFunction(error)) { await mergeLegacyTexts(client, ids, byId); continue }
     if (error) throw error
     for (const t of (data ?? []) as { id: number; description: string | null; description_html: string | null; has_contact: boolean }[]) {
       const r = byId.get(t.id)
@@ -86,5 +87,22 @@ async function mergePublicTexts(client: SupabaseClient, rows: Record<string, unk
       r.description_html = t.description_html
       r.has_contact = t.has_contact === true
     }
+  }
+}
+
+/** migration(20261221160000_public_contact_hide) 적용 전 운영 DB에는 함수가 없다 — 배포가 migration보다 먼저 끝나는 몇 분과
+ *  운영 DB에 붙여 도는 PR 화면 검사가 공개 목록을 잃지 않게 그때만 예전 조회(번호 칸 포함)로 읽는다.
+ *  migration 뒤에는 함수가 있어 이 길을 타지 않고, 비로그인은 이 칸을 읽을 권한도 없다. 다음 단계(로그인 역할 차단) 때 지운다. */
+function isMissingFunction(error: unknown): boolean {
+  const e = error as { code?: string; message?: string }
+  return e?.code === 'PGRST202' || e?.code === '42883' || /public_job_texts/.test(String(e?.message ?? '')) && /could not find|does not exist/i.test(String(e?.message ?? ''))
+}
+
+async function mergeLegacyTexts(client: SupabaseClient, ids: number[], byId: Map<unknown, Record<string, unknown>>): Promise<void> {
+  const { data, error } = await client.from('local_jobs').select('id,description,description_html,employer_phone,contact_zalo').in('id', ids)
+  if (error) throw error
+  for (const t of (data ?? []) as Record<string, unknown>[]) {
+    const r = byId.get(t.id)
+    if (r) Object.assign(r, t)
   }
 }
