@@ -100,3 +100,22 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(originalProvinceFor('BN Group', '') === null, 'bare BN is not a province')
   assert(withinOriginalProvince('129 Trần Hưng Đạo - Tiền An - TP BN', '', { lat: 21.1834, lng: 106.0606 }) && !withinOriginalProvince('129 Trần Hưng Đạo - Tiền An - TP BN', '', { lat: 21.0285, lng: 105.8542 }), 'boundary check uses Bắc Ninh')
 }
+// 대표 2026-12-21 #1681 3단계(CPT Group 원문 "Cụm công nghiệp Hiệp Hoà, Phường Hiệp Hòa, TP Bắc Ninh"): 2025 통합으로 새 박닌 성이 된 옛 박장 땅도 '원래 성' 안.
+// "cũ"로 옛 성을 가리켰거나 지금은 없는 옛 성 이름만 적었으면 그 옛 성 하나 그대로, 통합과 상관없는 성은 그대로 성 밖.
+{
+  const { withinOriginalProvince, originalProvincesFor } = await import('./administrativeArea.ts')
+  const cpt = 'Cụm công nghiệp Hiệp Hoà, Phường Hiệp Hòa, TP Bắc Ninh, Việt Nam'
+  assert(JSON.stringify(originalProvincesFor(cpt, '').map((p) => p.key)) === '["province:bac ninh","province:bac giang"]', 'new Bắc Ninh covers old Bắc Giang')
+  assert(withinOriginalProvince(cpt, '', { lat: 21.2783593, lng: 105.9916768 }), 'old Bắc Giang point (Hiệp Hòa) passes for a new Bắc Ninh address')
+  assert(withinOriginalProvince('Phường Cảnh Thụy, Bắc Ninh', '', { lat: 21.1855237, lng: 106.2664681 }), 'old Bắc Giang ward named (Cảnh Thụy) passes')
+  assert(withinOriginalProvince('Thôn Chung, H. Hiệp Hòa, Bắc Ninh', '', { lat: 21.2783593, lng: 105.9916768 }), 'abbreviated old district name (H. Hiệp Hòa) passes')
+  // OK MOKCHANG: 원문은 옛 박닌 동(Võ Cường) — Google이 돌려준 옛 박장 Bắc Giang 지점은 같은 체인의 다른 지점이라 그대로 성 밖
+  const ok = '35 Lý Nhân Tông, P. Võ Cường, TP. Bắc Ninh'
+  assert(JSON.stringify(originalProvincesFor(ok, '').map((p) => p.key)) === '["province:bac ninh"]' && !withinOriginalProvince(ok, '', { lat: 21.2839494, lng: 106.2038184 }), 'old Bắc Ninh ward: Bắc Giang branch still outside')
+  assert(JSON.stringify(originalProvincesFor('KCN Quế Võ, Bắc Ninh', '').map((p) => p.key)) === '["province:bac ninh"]', 'no merged-in ward or district named: not widened')
+  assert(!withinOriginalProvince(cpt, '', { lat: 21.0285, lng: 105.8542 }), 'Hà Nội point still outside')
+  assert(JSON.stringify(originalProvincesFor('Thôn X, Bắc Giang', '').map((p) => p.key)) === '["province:bac giang"]', 'old name alone stays the old province')
+  assert(!withinOriginalProvince('Thôn X, Bắc Giang', '', { lat: 21.1834, lng: 106.0606 }), 'old Bắc Giang address: old Bắc Ninh point still outside')
+  assert(JSON.stringify(originalProvincesFor('Phường Võ Cường (TP Bắc Ninh, Bắc Ninh cũ)', '').map((p) => p.key)) === '["province:bac ninh"]', 'cũ keeps the old province only')
+  assert(originalProvincesFor('Phường Lam Sơn, Thanh Hóa', '').length === 1, 'unmerged province unchanged')
+}

@@ -1,3 +1,9 @@
+## 2026-12-21 — #1681 3단계 대표 결정: 2025 통합 성·같은 이름 여러 곳 보류·직업분류 판정 불일치 (Claude)
+- 요청: 대표 결정 — 새 박닌으로 통합된 옛 박장 지역도 박닌 안, 같은 이름 장소 여러 곳은 자동 확정 말고 보류 / 직업분류는 공식 코드로만, 대분류 3 제외 유지·5·9 그대로, 같은 원문이 실행마다 다른 코드면 판정 불일치로 기록.
+- 변경: `administrativeArea.originalProvincesFor` — 원문에 합쳐 들어온 옛 성의 동·군 이름이 있을 때만 그 옛 성 땅 포함(공식 대응표에서 만든 `src/data/vnMergedWards.ts`, 생성 `scripts/data/gen-merged-wards.mjs`, 성 이름만이면 안 넓힘 — OK MOKCHANG 다른 지점 방지) · `intakeEngine` 같은 이름 여러 곳 → 판단 보류 `location_ambiguous`, 지난 판정과 대분류가 다르면 `occupation_inconsistent`(review, 자동 재판정 없음) · 다시 판정은 저장 공고와 대분류 비교 · CLAUDE.md·RULES_CORE·정책 색인.
+- 검증: administrativeArea·intakeEngine·_intake·_intake-store·test_intake_manual 통과, tsc·build, test:changed 191/191.
+- 남은 문제: 판단 보류 줄을 관리자가 골라 확정하는 화면은 없음(보류함 줄만 남음). 처음 들어온 글은 비교할 지난 판정이 없어 불일치 검사 없음. CLAUDE.md 변경이라 대표 Approve.
+
 ## 2026-12-21 — 성 밖 Google 후보 뒤 VietMap·Goong 이어 찾기 · 번지 뒤 쉼표 주소 (Claude, #1681 3단계)
 - 요청: 대표 "OK MOKCHANG과 Yakult 오류 수정 2건 바로 진행. DMX·AMA·RRD·직업분류 기준은 건드리지 말 것".
 - 변경: `autoLocationResolver.ts` 원래 성 안 검사를 끝의 한 번에서 단계마다 같은 검사 하나(`inside`)로 옮김 — 성 밖이면 그 단계 '못 찾음'으로 다음 검색어·VietMap·Goong 진행(기존 규정 그대로) · `addressParse.joinHouseNumber` 번지 뒤 쉼표 처리 한 곳, `companyPlaceSearch`의 따로 있던 쉼표 처리는 지움.
@@ -56,10 +62,3 @@
 - 검증: tsc·npm test·데스크톱 기준값.
 - 후속(대표 "검사 약화 확인"): 첫 수정이 일요일을 세지 않고 요일을 일반 숫자로 바꿔 일요일 누락·추가, 'Thứ 2'→'2'·'2 ca'→Monday를 통과시킴 → 요일 표지(D2~D8) 복원, 원문 서수 thứ·지점 CN 구분, 영어 이름 글자 경계(\b가 'Thuận'을 Thu로 읽음). 운영 저장 번역 2,218줄 재검사 오거부 0.
 - 남은 문제: 병합 뒤 tr-v3 전체 번역 → 2번째 실행 AI 0회 → 화면 재검사. 별건: 상세 카드 강조가 '393 Trần'을 '393 Tr'(금액)로 끊음(#7543, 번역과 무관·기존 화면).
-
-## 2026-12-15 — 번역 2단계 검증·결함 수정 (Claude)
-- 요청: 대표 "운영 배포만 완료된 상태 — 기능·품질·비용 검증과 결함 수정까지".
-- 검증(운영 공개 조회): 최초 20건 원문↔번역 대조, 버린 9줄 원인(요일 Thứ 2→월요일·달 tháng 12→December를 숫자로 비교, 버린 줄은 원문 지문이 같아 다시 묻지 않음 — AI 원답은 저장되지 않아 미확인), 화면 스캔(PC·모바일 카드·상세·검색: 급여 단위·직무별 요약 조각·지도 목록 제목·다른 공고 제목 미번역), 매시 예약 0회 실행, 한도·비용 기록 없음.
-- 변경: `jobTranslation.ts`(tr-v2·요일/달 표지 검사·사유 코드·조각/요약/카드 열쇠·shift_type 제외) · `job-translate.mjs`(지시문 단위·요일·달, 공고 사이 재사용, 사전이 바꾸는 글 제외, failed 3번, external_api_reserve, 토큰/비용·상태 요약, card 짝) · `i18nLookup.ts`(사전 찾기 분리 + 공고 짝 올림·급여 금액 단위·끝 부호/+N) · `useJobTranslation.ts`(짝 올림·목록 card 읽기) · JobDetail 다른 공고 제목 · 사전 6줄 · migration `20261215200000`(version·failed·card 칸, 'anthropic_translate' 월 1,500) · job-translate.yml(job-ocr-check 끝날 때 + 매시).
-- 검증: tsc·build·npm test·시험 DB(migration+local+production_check)·정책 검사 모의·로컬 미리보기 화면 스캔(카드 급여 전부 번역).
-- 남은 문제: 병합·적용 뒤 전체 번역 실행과 운영 재검증(품질·버린 줄·2번째 실행 0줄·비용·화면).

@@ -167,6 +167,10 @@ def run():
     kept = {**lone, "kind": "register", "check": {**lone["check"], "google_place": {"name": "Foxconn", "address": "Lô B KCN Quế Võ"}}}
     rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, kept)[0])
     assert '판정 기록의 Google 장소: {"name": "Foxconn"' in rows and "따르지 않은 Google 장소" not in rows, rows
+    # 판정 불일치(대표 2026-12-21): 저장된 공고와 이번 판정의 직업코드를 한 줄로
+    flip = {"kind": "review", "reason": "occupation_inconsistent", "occupation_mismatch": {"before": ["52490"], "after": ["33220"]}, "before": [], "calls": {}}
+    rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, flip)[0])
+    assert "검토 보류 · 사유 occupation_inconsistent" in rows and '직업분류 판정 불일치: 저장된 공고 ["52490"] → 이번 판정 ["33220"]' in rows, rows
     for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}, {"replay_source": "facebook:0"}, {"replay_source": "facebook:12"}):
         lines = []
         assert m.main(event({"text": "", **bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
