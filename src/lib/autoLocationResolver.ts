@@ -125,8 +125,9 @@ async function resolveMain(job: ResolverJob, deps: ResolverDeps): Promise<Locati
   for(const target of candidates) {
     if(!deps.withinAdministrativeArea||await deps.withinAdministrativeArea([target.address,job.location],result))return {...result,address:target.address,workLocationId:target.workLocationId}
   }
-  // 원래 성 밖이면 따르지 않는다 — 대략 위치 핀 없이 못 찾음(기록은 남김)
-  return {kind:'unresolved',failed:result.failed,deferred:result.deferred,evidence:[result.evidence,'administrative_boundary:mismatch'].filter(Boolean).join('\n')}
+  // 원래 성 밖이면 따르지 않는다 — 대략 위치 핀 없이 못 찾음(기록은 남김). 따르지 않은 자리의 좌표도 근거에 남긴다(대표 2026-12-21 #1681 3단계 — 성 경계 원인 확인용, 판정은 그대로)
+  const outside=Number.isFinite(result.lat)&&Number.isFinite(result.lng)?`administrative_boundary:point ${result.lat},${result.lng}`:''
+  return {kind:'unresolved',failed:result.failed,deferred:result.deferred,evidence:[result.evidence,'administrative_boundary:mismatch',outside].filter(Boolean).join('\n')}
 }
 
 /** 못 찾은 지점 하나의 원인 구분(Lee 2026-12-09) — 지도를 더 부르지 않고 주소 글자로만 가른다: 성이 서로 충돌(conflicting_provinces) / 번지·도로가 없어 주소 검색을 못 함(no_street_address) / 검색했으나 같은 곳으로 확인 못 함(not_matched). 공고 전체의 단계별 이유는 trace.reasons 그대로. */

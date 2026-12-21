@@ -166,6 +166,11 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
         lines.append(f"- 판정 근거: 단계 {safe(check.get('stage'))} · 제외 {safe(check.get('exclusion'))} · 코드 {json.dumps(safe(check.get('codes') or []), ensure_ascii=False)}"
                      + f" · 읽은 회사 {json.dumps(safe(check.get('company') or ''), ensure_ascii=False)} · 읽은 주소 {json.dumps(safe(check.get('addresses') or []), ensure_ascii=False)}"
                      + f" · 근무지 이름 {json.dumps(safe(check.get('workplace') or ''), ensure_ascii=False)} · 따르지 않은 후보 {json.dumps(safe(check.get('candidates') or []), ensure_ascii=False)}")
+        # 원인 확인용(대표 2026-12-21 #1681 3단계): 따르지 않은 Google 장소(이름·주소·좌표)와 AI 직업분류 답(코드·근거 구절·직무) — 숫자는 safe로 가린다(좌표는 숫자 값 그대로)
+        if isinstance(check.get("google_place"), dict):
+            lines.append(f"- 따르지 않은 Google 장소: {json.dumps(safe(check['google_place']), ensure_ascii=False)}")
+        if isinstance(check.get("occupation"), dict):
+            lines.append(f"- AI 직업분류 답: {json.dumps(safe(check['occupation']), ensure_ascii=False)}")
     if got.get("parts"):
         lines.append(f"- 업체별(한 글에 고용주 여럿): {json.dumps(safe(got.get('parts')), ensure_ascii=False)}")
     if isinstance(got.get("blocked"), dict):
