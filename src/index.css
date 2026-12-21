@@ -12075,6 +12075,18 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .hmx-head__views button.is-active { background: #fff1f1; border-color: #fecaca; color: var(--color-primary); }
 .hme.hmx .hme__panel { grid-area: panel; height: calc(clamp(425px, calc(25vh + 215px), 485px) + 100px); border: 0; padding: 0 4px 0 0; overflow-y: auto; }
 .hmx .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
+.hmx .hme-list__cards { gap: 8px; }
+/* 대표 2026-12-21 "공고가 4개 정도 들어가는 크기": 이 목록 안에서만 카드를 가로 한 줄형으로(그림 왼쪽·글 오른쪽). 카드 내용·순서는 그대로. */
+.hme.hmx .hme-list__cards .jc { display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-areas: "logo company" "logo title" "logo meta" "logo pay"; column-gap: 12px; row-gap: 1px; align-items: center; padding: 10px 12px; height: auto; min-height: 0; }
+.hme.hmx .hme-list__cards .jc__header, .hme.hmx .hme-list__cards .jc__identity { display: contents; }
+.hme.hmx .hme-list__cards .jc__logo-wrap { grid-area: logo; align-self: center; width: 84px; height: 84px; margin: 0; overflow: hidden; border-radius: 8px; }
+.hme.hmx .hme-list__cards .jc__logo-wrap img, .hme.hmx .hme-list__cards .jc__logo-text { width: 84px !important; height: 84px !important; max-width: none; border-radius: 8px; object-fit: cover; padding: 0; margin: 0; }
+.hme.hmx .hme-list__cards .jc__logo--mark { object-fit: contain; padding: 4px; }
+.hme.hmx .hme-list__cards .jc__company { grid-area: company; margin: 0; font-size: 12px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hme.hmx .hme-list__cards .jc__title { grid-area: title; margin: 0; min-height: 0; font-size: 14px; line-height: 1.35; -webkit-line-clamp: 1; }
+.hme.hmx .hme-list__cards .jc__meta { grid-area: meta; margin: 0; font-size: 12px; line-height: 1.35; }
+.hme.hmx .hme-list__cards .jc__footer { grid-area: pay; margin: 0; padding: 0; border: 0; min-height: 0; }
+.hme.hmx .hme-list__cards .jc__salary { font-size: 13px; line-height: 1.35; }
 .hmx-empty { margin: 0; padding: 24px; text-align: center; color: #64748b; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; }
 .hmx-mapcard { grid-area: map; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-sizing: border-box; }
 .hmx-mapcard__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
