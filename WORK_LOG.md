@@ -1,3 +1,28 @@
+## 2026-12-21 — #1681 3단계 대표 결정: 2025 통합 성·같은 이름 여러 곳 보류·직업분류 판정 불일치 (Claude)
+- 요청: 대표 결정 — 새 박닌으로 통합된 옛 박장 지역도 박닌 안, 같은 이름 장소 여러 곳은 자동 확정 말고 보류 / 직업분류는 공식 코드로만, 대분류 3 제외 유지·5·9 그대로, 같은 원문이 실행마다 다른 코드면 판정 불일치로 기록.
+- 변경: `administrativeArea.originalProvincesFor` — 원문에 합쳐 들어온 옛 성의 동·군 이름이 있을 때만 그 옛 성 땅 포함(공식 대응표에서 만든 `src/data/vnMergedWards.ts`, 생성 `scripts/data/gen-merged-wards.mjs`, 성 이름만이면 안 넓힘 — OK MOKCHANG 다른 지점 방지) · `intakeEngine` 같은 이름 여러 곳 → 판단 보류 `location_ambiguous`, 지난 판정과 대분류가 다르면 `occupation_inconsistent`(review, 자동 재판정 없음) · 다시 판정은 저장 공고와 대분류 비교 · CLAUDE.md·RULES_CORE·정책 색인.
+- 검증: administrativeArea·intakeEngine·_intake·_intake-store·test_intake_manual 통과, tsc·build, test:changed 191/191.
+- 남은 문제: 판단 보류 줄을 관리자가 골라 확정하는 화면은 없음(보류함 줄만 남음). 처음 들어온 글은 비교할 지난 판정이 없어 불일치 검사 없음. CLAUDE.md 변경이라 대표 Approve.
+
+## 2026-12-21 — 성 밖 Google 후보 뒤 VietMap·Goong 이어 찾기 · 번지 뒤 쉼표 주소 (Claude, #1681 3단계)
+- 요청: 대표 "OK MOKCHANG과 Yakult 오류 수정 2건 바로 진행. DMX·AMA·RRD·직업분류 기준은 건드리지 말 것".
+- 변경: `autoLocationResolver.ts` 원래 성 안 검사를 끝의 한 번에서 단계마다 같은 검사 하나(`inside`)로 옮김 — 성 밖이면 그 단계 '못 찾음'으로 다음 검색어·VietMap·Goong 진행(기존 규정 그대로) · `addressParse.joinHouseNumber` 번지 뒤 쉼표 처리 한 곳, `companyPlaceSearch`의 따로 있던 쉼표 처리는 지움.
+- 검증: 원문 두 사례 시험이 수정 전 코드로 실패·수정 뒤 통과, npm test 191/191, tsc·build.
+- 남은 문제: 병합 뒤 Facebook·CareerLink 보관 원문 무저장 재판정으로 전후 비교.
+
+## 2026-12-21 — #1681 3단계: AMA 사무실 이름·다시 판정 답에 거절 장소·AI 직무 (Claude)
+- 요청: 대표 "3단계에서 승인 없이 가능한 작업부터" — AMA 이름 대조에 'Văn phòng' 일반어, 다시 판정 결과에 거절된 Google 장소·AI 직무·근거(개인정보·번호 제외). RRD·DMX 약칭·현장 영업 기준은 그대로.
+- 변경: `companyPlaceSearch.ts` 앞머리 일반어에 'van phong'(문구점 'văn phòng phẩm' 제외) · `autoLocationResolver.ts` 원래 성 밖 거절 근거에 장소 좌표 한 줄 · `auto-location-runtime.mjs locationTracePlace`가 거절 장소의 이름·주소·좌표 · `intake-runtime.mjs replayCheck` 답에만 google_place·occupation(6자리 이상 숫자 가림, 보류함 기록은 그대로) · `intake_manual.py` 실행 요약 두 줄.
+- 검증: companyPlaceSearch·autoLocationResolver·_intake·auto-location-runtime·test_intake_manual 통과, tsc·build, test:changed 191/191, 승인 판정기(로컬 변경 목록) 자동.
+- 후속(#1683 병합 뒤 다시 판정에서 발견): 실행 요약의 Google 장소 이름표 — 좌표가 있을 때만 '원래 성 밖이라 따르지 않은', 없으면 '판정 기록의'(채택된 장소에 '따르지 않은'이 붙던 결함).
+- 남은 문제: 병합 뒤 같은 표본 다시 판정으로 성 경계(Facebook·site8)·직업분류(Zalo·Muaban) 원인 확인. RRD·DMX 약칭과 현장 영업 분류는 대표 결정.
+
+## 2026-12-21 — 베트남 상용화 작업 그룹 #1681·이슈 1단계 정리·거짓 경보 수정 (Claude)
+- 요청: 대표 상용화 범위·완료 조건 확정 → #1681 등록 → 1단계 이슈 분류(읽기만) → "권고대로 진행".
+- 변경: 이슈 39건 닫음(거짓 경보 14·대체된 경보 13·해결 기록 4·#1508·#1681로 합침 6, 근거 댓글) · 작업 중 표시 6건 뗌 · 저녁 8시 보고(admin-location-evening-report) 다시 켬 · `deploy-success-pickup.sh` 작업 큐가 꺼져 있으면 부르지 않고 성공으로 끝냄(조회 실패도 부르지 않음) + 시험 `automerge-recovery.test.mjs` 4a.
+- 검증: tsc·build 통과, automerge-recovery·work-group 시험 통과, 고치기 전 코드로 4a 실패 재현.
+- 남은 문제: 등록 뒤 보충(job-ocr-check)은 2단계 시험 수집과 함께 켬. 작업 중 표시를 뗀 ai-task 이슈 6건은 작업 큐를 다시 켜면 다시 집힘.
+
 ## 2026-12-20 — 메인 "조건으로 일자리 찾기" 칸 제거 (Claude)
 - 요청: 대표 "지도 아래 조건으로 일자리 찾기 칸 빼자 — 그 자리에 안 어울림"(캡처: PC 메인 지도 아래 칸).
 - 변경: `HomeDesktop.tsx`·`HomeMobile.tsx`에서 칸 제거(같은 칸이라 PC·모바일 웹 둘 다) · `HomeJobFilters.tsx`는 메뉴 링크 조건 읽기(`useHomeJobConditions`)만 남김 · `home-job-filters.css` 삭제 · `HomeDiscovery` 안 쓰게 된 `beforeJobs` 삭제 · 메뉴 검색 검사에 '칸 없음' 확인 추가(선행 PR #1664가 칸 확인을 지움 — 같은 PR이면 필수 화면 검사가 기준 사본으로 돌아 항상 실패).
@@ -43,28 +68,3 @@
 - 검증: tsc·npm test·데스크톱 기준값.
 - 후속(대표 "검사 약화 확인"): 첫 수정이 일요일을 세지 않고 요일을 일반 숫자로 바꿔 일요일 누락·추가, 'Thứ 2'→'2'·'2 ca'→Monday를 통과시킴 → 요일 표지(D2~D8) 복원, 원문 서수 thứ·지점 CN 구분, 영어 이름 글자 경계(\b가 'Thuận'을 Thu로 읽음). 운영 저장 번역 2,218줄 재검사 오거부 0.
 - 남은 문제: 병합 뒤 tr-v3 전체 번역 → 2번째 실행 AI 0회 → 화면 재검사. 별건: 상세 카드 강조가 '393 Trần'을 '393 Tr'(금액)로 끊음(#7543, 번역과 무관·기존 화면).
-
-## 2026-12-15 — 번역 2단계 검증·결함 수정 (Claude)
-- 요청: 대표 "운영 배포만 완료된 상태 — 기능·품질·비용 검증과 결함 수정까지".
-- 검증(운영 공개 조회): 최초 20건 원문↔번역 대조, 버린 9줄 원인(요일 Thứ 2→월요일·달 tháng 12→December를 숫자로 비교, 버린 줄은 원문 지문이 같아 다시 묻지 않음 — AI 원답은 저장되지 않아 미확인), 화면 스캔(PC·모바일 카드·상세·검색: 급여 단위·직무별 요약 조각·지도 목록 제목·다른 공고 제목 미번역), 매시 예약 0회 실행, 한도·비용 기록 없음.
-- 변경: `jobTranslation.ts`(tr-v2·요일/달 표지 검사·사유 코드·조각/요약/카드 열쇠·shift_type 제외) · `job-translate.mjs`(지시문 단위·요일·달, 공고 사이 재사용, 사전이 바꾸는 글 제외, failed 3번, external_api_reserve, 토큰/비용·상태 요약, card 짝) · `i18nLookup.ts`(사전 찾기 분리 + 공고 짝 올림·급여 금액 단위·끝 부호/+N) · `useJobTranslation.ts`(짝 올림·목록 card 읽기) · JobDetail 다른 공고 제목 · 사전 6줄 · migration `20261215200000`(version·failed·card 칸, 'anthropic_translate' 월 1,500) · job-translate.yml(job-ocr-check 끝날 때 + 매시).
-- 검증: tsc·build·npm test·시험 DB(migration+local+production_check)·정책 검사 모의·로컬 미리보기 화면 스캔(카드 급여 전부 번역).
-- 남은 문제: 병합·적용 뒤 전체 번역 실행과 운영 재검증(품질·버린 줄·2번째 실행 0줄·비용·화면).
-
-## 2026-12-15 — 웹 번역 2단계: 공고 글 AI 번역(Haiku) (Claude)
-- 요청: 대표 "베트남 사이트 번역이 일부만 됨" → "번역은 같이해, 베트남 사이트는 하이쿠"(한국 앱은 Opus, 별도).
-- 변경: 1단계 데모(고정 사전) 합침 · 번역 표 migration(`20261215160000_job_translations`, RLS = local_job_is_visible) · 번역 실행기 `scripts/translate/job-translate.mjs`+`job-translate.yml` · 열쇠 규칙 `src/lib/jobTranslation.ts` · 화면 `useJobTranslation.ts`(상세 제목·상세요강 줄·조건 칸·직무 제목, 카드 제목) · 안내 줄 'AI 번역'.
-- 검증: tsc·build·npm test 188/188 · 시험 DB(Postgres 16)에서 migration+local+production_check · 카드 무결성 브라우저 시험 · 실제 공고 3건 가짜 번역 대입 PC/모바일 줄 일치(#4982 모바일 조건 요약 2줄만 원문).
-- 남은 문제: 실제 번역 품질은 병합·첫 실행 뒤 확인. 조건 요약(계산된 베트남어 문구)·지도 창 등은 1단계 사전 범위.
-
-## 2026-12-14 — 사진 분류 영구 강제 (Claude)
-- 요청: 대표 12-14 "일회성이 아니라 시스템에서 영구 강제" — 크롤링 AI가 근무환경·생산 제품을 분류·저장, 사진 배정은 저장된 분류만, 낱말 재판정 제거, 누락 시 임의 배정 금지, 기존 공고도 같은 체계, 위반 시 기존 검사 실패.
-- 변경: DB `local_jobs.photo_class`+판정 쓰기 함수 허용 칸(STRICT, 대표 Approve) · `photoClass.mjs`·직업분류 AI 둘째 호출에 포함+단독 호출 · 받는 곳·기존 공고 보완·`fillPhotoClasses` · `cardPhoto`/`albamonTemplate`/배정기/점검이 저장된 분류만 사용(낱말표·Google 종류 재판정 삭제) · 정책 색인 P-PHOTO-CLASS.
-- 검증: tsc·build·`npm test` 188/188(관련 시험 개정·추가). 폐기용 DB migration 시험은 CI.
-- 남은 문제: 병합 뒤 `job-ocr-check`(all_jobs)로 기존 공고 분류 채우기 → 배정 dry-run/적용 → 운영 검사.
-## 2026-12-14 — 크롤링 2·3·4단계(AI 판독 통합·다중 지점·직업분류·보안 열쇠·잔재) (Claude, 통합 가지 group/1503-stage2-4)
-- 요청: 대표 12-14 "2·3·4단계를 중단 없이 연속 진행" + A안(사무 제외 = AI 대분류 2·3·4, 지점 상한 없음, 키링 공통 모듈).
-- 변경: #1583 AI 판독 결과 재사용(저장 뒤 보충이 같은 원문을 다시 묻지 않음)·직업 대분류 근거 채택 · #1584 검사 기록 전용 경로 · #1585 지점 상한 제거·한도 넘은 지점만 보류 · #1586 사무·전문직 제외를 AI 분류로 · #1587 직무 머리글 인식 · #1588 keyring · #1589 동 중심 경로 삭제.
-- 검증: 각 가지 `tsc`·`npm test` 전부 통과, 크롤러 `python -I` 시험 통과, 저장소 정책 검사(로컬) 통과. 실제 AI·실제 수집 검증은 5단계(별도 지시).
-- commit·deploy: 미병합(app-screen 기준 검사기가 #1579 대기, #1587은 교정 실행 대기).
-- 남은 문제: 지점별 상세요강에 다른 지점 주소 줄(대표 결정 필요) · SSR JSON-LD 설명에 전화번호(sb-7809, 확인 필요) · 사무 대분류 판정이 위치 확인 뒤라 사무 공고도 지도 호출 1회 사용.

@@ -519,8 +519,19 @@ export function workplaceAudit(decided) {
 export function replayCheck(decided) {
   const job = decided.job ?? {}
   const list = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.slice(0, 160)).slice(0, 8)
+  // 원인 확인용(대표 2026-12-21 #1681 3단계): 따르지 않은 Google 장소(이름·주소·좌표)와 AI 직업분류 답(코드·근거 구절·직무). 원문 글자·전화번호는 넣지 않는다 —
+  // 근거·직무는 원문에서 그대로 옮긴 짧은 구절이라 6자리 이상 숫자는 가린다. 보류함·원본 이력 기록(locationRecord)은 바꾸지 않는다(다시 판정 답에만).
+  const trace = decided.verdict?.trace && typeof decided.verdict.trace === 'object' ? decided.verdict.trace : {}
+  const place = trace.google_place && typeof trace.google_place === 'object' ? trace.google_place : null
+  const masked = (v, cut) => String(v ?? '').replace(/\d[\d .\-]{4,}\d/g, '(숫자 가림)').slice(0, cut)
+  const roles = (Array.isArray(job.occupation_roles) ? job.occupation_roles : []).filter((r) => r && typeof r === 'object').slice(0, 8)
+    .map((r) => ({ code: String(r.code ?? '').slice(0, 8), role: masked(r.role, 80) }))
+  const occupation = job.occupation_code || job.occupation_evidence || roles.length
+    ? { occupation: { code: String(job.occupation_code ?? '').slice(0, 8), evidence: masked(job.occupation_evidence, 120), roles } } : {}
   return { ...locationRecord(String(decided.reason ?? ''), decided.verdict ?? {}, job), company: String(job.company ?? '').slice(0, 120),
-    addresses: list(job._ai_addresses), workplace: String(job._workplace_name ?? '').slice(0, 120) }
+    addresses: list(job._ai_addresses), workplace: String(job._workplace_name ?? '').slice(0, 120),
+    ...(place ? { google_place: { name: masked(place.name, 120), address: masked(place.address, 160),
+      ...(Number.isFinite(place.lat) && Number.isFinite(place.lng) ? { lat: place.lat, lng: place.lng } : {}) } } : {}), ...occupation }
 }
 
 export async function replayOne(db, name, { precheck, readAddress, readers, readPoster } = {}) {
@@ -538,6 +549,16 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const before = [...saved.values()].sort((a, b) => a.id - b.id).map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location,
     occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
   const { value: decided, calls } = await countingCalls(() => new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster })).decide(row.payload))
+  // 판정 불일치(대표 2026-12-21): 같은 원문으로 저장된 공고의 직업 대분류와 이번 판정의 대분류가 다르면 등록 가능으로 세지 않고 불일치로 적는다
+  //  (받는 곳의 보류 줄 다시 확인과 같은 기준 — intakeEngine occupation). 저장된 공고가 없거나 어느 쪽이든 코드가 없으면 비교하지 않는다.
+  const group = (c) => (/^\d/.test(String(c ?? '').trim()) ? String(c).trim().charAt(0) : '')
+  const savedCodes = before.map((b) => b.occupation_code).filter((c) => group(c))
+  const newCodes = (decided.kind === 'register' ? decided.jobs.map((j) => j.occupation_code) : [decided.job?.occupation_code]).filter((c) => group(c))
+  if (savedCodes.length && newCodes.length && newCodes.some((c) => !savedCodes.some((b) => group(b) === group(c)))) {
+    const job = decided.kind === 'register' ? decided.jobs[0] : decided.job
+    return done('review', { reason: 'occupation_inconsistent', occupation_mismatch: { before: [...new Set(savedCodes)], after: [...new Set(newCodes)] }, before, calls,
+      check: replayCheck({ verdict: decided.verdict, job, reason: decided.reason }) })
+  }
   if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls, check: replayCheck(decided) })
   const audit = workplaceAudit(decided)
   const after = decided.jobs.map((j) => {

@@ -9,6 +9,7 @@
 import { companyTokens, normalizePlaceText } from './locationCandidateMatch'
 import { findIndustrialPark, foldText } from './industrialPark'
 import { NAME_HEAD_WORDS } from './shopKinds'
+import { joinHouseNumber } from './addressParse'
 
 /** 이름 앞뒤 수식어를 뺀 핵심 이름(띄어쓰기 없이). "JoyThai - Thai Cuisine & Hotpot" → "joythai". */
 export function coreName(name: string, opts: { keepShopHead?: boolean; whole?: boolean } = {}): string {
@@ -30,7 +31,9 @@ function coreWords(name: string, { keepShopHead = false, whole = false } = {}): 
 }
 // 업종 일반어·지역 이름(이름의 '핵심'이 아님). 너무 많이 빼면 다른 회사와 같아지므로 짧게 둔다.
 // 'cong nghe'(기술 — 법인 이름 앞 업종어, 대표 2026-12-17 ⑤ 원문 44: "CTY BAO BÌ Yuzhan" ↔ Google "Công Ty TNHH Công Nghệ Bao Bì Yuzhan Việt Nam")
-const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|dien tu|khach san|thuong hieu|bar|thanh pho|cong nghe)(?= )/g
+// 'van phong'(사무실 — 지도 이름이 회사 사무실을 "Văn Phòng Công Ty …"로 적음, 대표 2026-12-21 #1681 3단계: Chợ Tốt "Công ty cổ phần nhân lực AMA" ↔ Google "Văn Phòng Công Ty Cổ Phần Nhân Lực AMA Quế Võ").
+// 'văn phòng phẩm'(문구점)은 가게 이름이라 빼지 않는다.
+const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|dien tu|khach san|thuong hieu|bar|thanh pho|cong nghe|van phong(?! pham))(?= )/g
 // 이름 맨 앞에 붙은 가게 종류·소개소 낱말(shopKinds 한 곳): "Siêu Thị Mẹ Bầu & Em Bé Con Cưng" ↔ "CON CƯNG"(2026-11-11). 앞머리만 뗀다(이름 중간 낱말은 이름의 일부).
 const SHOP_HEAD = new RegExp(`^ (?:(?:${NAME_HEAD_WORDS.map((w) => normalizePlaceText(w)).filter(Boolean).join('|')}) )+`)
 // 'thanh'·'pho'는 낱말 하나로 빼지 않는다 — 'Thanh'은 사람 이름(Nhà hàng Thanh Phệ, 2026-11-11). '시'는 'thanh pho' 묶음으로만 뺀다(GENERIC_HEAD).
@@ -104,8 +107,8 @@ export function parkNameOf(address: string): string {
 function numberedStreet(address: string): string {
   const text = String(address ?? '')
   if (!/^\s*(?:số\s*)?\d/iu.test(text)) return ''
-  // 번지 전체("10/2", "25-27", "Số 10,")를 먼저 떼고 거리 이름을 읽는다(Codex #616: 슬래시·쉼표 번지).
-  const rest = text.replace(/^\s*(?:số\s*)?\d+\p{L}?(?:\s*[\/-]\s*\d+\p{L}?)*\s*,?\s*/iu, '')
+  // 번지 전체("10/2", "25-27")를 먼저 떼고 거리 이름을 읽는다(Codex #616). 번지 뒤 쉼표는 pickCompanyPlace가 joinHouseNumber로 이미 뗐다.
+  const rest = text.replace(/^\s*(?:số\s*)?\d+\p{L}?(?:\s*[\/-]\s*\d+\p{L}?)*\s*/iu, '')
   const s = rest ? streetOf(rest) : ''
   return s && !/^\d/.test(s) ? s : ''
 }
@@ -123,7 +126,8 @@ function atHouseNumber(address: string, street: string, onStreet: PlaceHit[]): P
  *  다른 지점·다른 회사를 잘못 확정하지 않게(#560, Lee "잘못된 위치 확정은 0건"): 원문이 번지 주소인데 후보 주소에 그 거리가 없거나,
  *  원문 공단과 후보 주소의 공단이 다르면 고르지 않는다(보류). */
 // names: 맞춰 볼 이름 — 회사 이름과 찾아갈 곳 핵심 이름(Lee 2026-12-06 2단계 B4: 검색어마다 판정을 따로 두지 않고 맞춰 볼 이름만 함께 넣는다).
-export function pickCompanyPlace(names: string | string[], address: string, hits: PlaceHit[], { googleSingle = false, intake = false }: { googleSingle?: boolean; intake?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
+export function pickCompanyPlace(names: string | string[], rawAddress: string, hits: PlaceHit[], { googleSingle = false, intake = false }: { googleSingle?: boolean; intake?: boolean } = {}): { hit: PlaceHit | null; reason: string } {
+  const address = joinHouseNumber(rawAddress)
   const list = (Array.isArray(names) ? names : [names]).filter((n) => String(n ?? '').trim())
   const exact = hits.filter((h) => h.id && list.some((n) => sameCoreName(n, h.name)))
   // 회사 이름 오타 허용(Lee 2026-12-06 WOOJOEN ↔ Google "Woojeon Vina", #1428): 같은 이름이 하나도 없을 때만, 같은 공단 안의 후보 중 이름이 1~2글자 다르거나 순서만 다른 곳을 같은 이름으로 본다.

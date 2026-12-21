@@ -56,14 +56,16 @@
         "2026-12-14 #1574 신규 수집 판정과 기존 공고 재시도 구분",
         "2026-12-14 크롤링 1단계 — 채용자 제공 근무지 우선, 지점별 판정 재사용",
         "Lee 2026-11-23",
-        "Lee 2026-12-06 #1428 회사 이름 오타 허용(같은 공단·같은 이름 없을 때만, 원문 이름 불변 R5)"
+        "Lee 2026-12-06 #1428 회사 이름 오타 허용(같은 공단·같은 이름 없을 때만, 원문 이름 불변 R5)",
+        "대표 2026-12-21 #1681 2025 통합 성(지금 성 이름 = 합쳐진 옛 성 땅 포함)·같은 이름 장소 여러 곳은 판단 보류"
       ],
       "code": [
         "api/location-hook.js",
         "src/lib/employerPoint.ts",
         "src/lib/autoLocationResolver.ts",
         "src/lib/companyPlaceSearch.ts",
-        "api/_lib/auto-location-runtime.mjs"
+        "api/_lib/auto-location-runtime.mjs",
+        "src/lib/administrativeArea.ts"
       ],
       "tests": [
         "api/_location-hook.test.ts",
@@ -73,7 +75,8 @@
         "src/lib/companyPlaceSearch.test.ts",
         "src/lib/googleQuotaCache.test.ts",
         "src/lib/locationProcess.test.ts",
-        "src/lib/siteMemory.test.ts"
+        "src/lib/siteMemory.test.ts",
+        "src/lib/administrativeArea.test.ts"
       ],
       "guarded": [
         "src/lib/autoLocationResolver.ts",
@@ -90,7 +93,8 @@
         "no_core_name",
         "single_typo_name",
         "multiple_typo_name",
-        "회사 이름 오타"
+        "회사 이름 오타",
+        "location_ambiguous"
       ],
       "also_sections": [
         "위치 못 찾을 때 Google 지도",
@@ -492,7 +496,8 @@
         "Lee 2026-11-01",
         "결정 0005",
         "Lee 2026-12-09",
-        "Lee 2026-12-14"
+        "Lee 2026-12-14",
+        "대표 2026-12-21 #1681 직업분류 판정 불일치(지난 판정과 대분류가 다르면 판단 보류)"
       ],
       "code": [
         "src/lib/businessType.ts",
@@ -508,7 +513,8 @@
         "scripts/ocr/occupation-fill.test.mjs",
         "src/lib/intakeEngine.test.ts",
         "api/_intake-store.test.ts",
-        "crawler/test_job_error_isolation.py"
+        "crawler/test_job_error_isolation.py",
+        "api/_intake.test.ts"
       ],
       "guarded": [
         "src/lib/businessType.ts"
@@ -517,7 +523,8 @@
       "issue": null,
       "keywords": [
         "직업분류",
-        "occupation"
+        "occupation",
+        "occupation_inconsistent"
       ]
     },
     {

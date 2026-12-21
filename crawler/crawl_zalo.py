@@ -1,7 +1,6 @@
 """Zalo Web 채용 그룹 자동 수집 — 수집용 컴퓨터(VPS, 베트남 IP)에서 돈다(대표 2026-12-20 "자동으로, 클라우드로, 로그인은 한 번").
 
 로그인 상태는 실행 사이 유지되는 브라우저 폴더(ZALO_PROFILE_DIR, 기본 ~/jobi-crawler-state/zalo/profile)에 남는다.
-  python crawl_zalo.py --password         ZALO_PHONE·ZALO_PASSWORD로 비밀번호 로그인(확인 화면은 qr.png로 찍음)
   python crawl_zalo.py --login            QR 화면을 ZALO_QR_DIR(기본 /tmp/zalo-qr)/qr.png로 계속 찍고 로그인되면 끝(최대 --wait초)
   python crawl_zalo.py --probe            로그인 여부와 채용 그룹 후보 이름 수만 찍는다(글 원문 없음)
   python crawl_zalo.py --dry-run          채용 그룹을 열어 새 글을 받는 곳에 저장 없는 시험으로 보낸다
@@ -174,12 +173,14 @@ def save_seen(keys: set) -> None:
 def browser(pw):
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
+    # 대표 집 PC(ZALO_HEADED=1): 화면에 보이는 창으로 열어 대표가 그 화면에서 직접 로그인한다(회사 PC에서 됐던 방식, 대표 2026-12-20).
+    # VPS: 예전 화면 없는 모드(headless shell)에서는 Zalo QR이 '잘못된 QR'로 거절돼 --headless=new로 연다.
+    headed = os.getenv("ZALO_HEADED") == "1"
     ctx = pw.chromium.launch_persistent_context(
-        # 예전 화면 없는 모드(headless shell)에서는 Zalo QR이 '잘못된 QR'로 거절됐다(대표 2026-12-20 휴대폰 화면) →
-        # 진짜 크롬 엔진의 새 화면 없는 모드(--headless=new)로 연다(화면 장치 없이 같은 브라우저).
         str(profile_dir()), headless=False, executable_path=os.getenv("ZALO_CHROMIUM") or None,
-        args=["--headless=new", "--disable-blink-features=AutomationControlled"],
-        user_agent=UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
+        args=(["--disable-blink-features=AutomationControlled"] if headed
+              else ["--headless=new", "--disable-blink-features=AutomationControlled"]),
+        user_agent=None if headed else UA, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", viewport={"width": 1366, "height": 900})
     ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
     return ctx
 
@@ -302,11 +303,18 @@ def login(ctx, wait: int) -> bool:
     failed, answers = watch_hosts(page), watch_answers(page)
     ua = page.evaluate("navigator.userAgent")
     print(f"브라우저: {'화면 없는 표시 있음' if 'Headless' in ua else '일반 크롬 표시'} · webdriver={page.evaluate('navigator.webdriver')}")
+    page.goto(ZALO, wait_until="domcontentloaded", timeout=60000)  # 이미 로그인된 세션이면 새 로그인을 하지 않는다(계정 보호, 대표 2026-12-20)
+    page.wait_for_timeout(8000)
+    if logged_in(page):
+        (qr / "LOGGED_IN").write_text("ok")
+        print("이미 로그인된 세션이 있음 — 새 로그인 안 함")
+        return True
     page.goto(LOGIN, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_timeout(5000)
     menu = login_menu(page)
     start, last_state = time.time(), None
     end, host, tries, errors = time.time() + wait, "", 0, {}
+    refreshed = 0
 
     def step(name, fn):
         """한 동작이 시간 초과·화면 바뀜으로 실패해도 로그인 대기를 끝내지 않는다(단계 이름과 오류 종류만 처음 한 번 찍음)."""
@@ -336,74 +344,15 @@ def login(ctx, wait: int) -> bool:
             (qr / "LOGGED_IN").write_text("ok")
             print("Zalo 로그인됨 — 로그인 상태를 수집용 컴퓨터에 저장했습니다")
             return True
-        for word in ("Lấy mã mới", "Get new code"):  # QR 만료 화면
-            if word in body:
+        for word in ("Lấy mã mới", "Get new code"):  # QR 만료 화면 — 한 실행에 새 QR은 최대 2번(반복 시도 금지)
+            if word in body and refreshed < 2:
+                refreshed += 1
                 step("refresh", lambda: page.get_by_text(word, exact=False).first.click(timeout=3000))
         step("shot", lambda: page.screenshot(path=str(qr / "qr.png"), timeout=10000, animations="disabled"))
     print(f"실패 단계 횟수: {json.dumps(errors)} · 실패 요청 호스트: {json.dumps(failed)}")
     print("Zalo 응답(많은 순): " + json.dumps(dict(sorted(answers.items(), key=lambda kv: -kv[1])[:15]), ensure_ascii=False))
     print(menu)  # 실행 결과는 끝 5줄만 보이므로 메뉴 항목을 끝에 한 번 더
     print("로그인 대기 시간 끝 — 로그인되지 않음")
-    return False
-
-
-def phone_parts(raw: str) -> tuple[str, str]:
-    """'+84 912 345 678'·'0912345678' → ('+84', '912345678'). 나라 번호가 없으면 베트남(+84)."""
-    digits = re.sub(r"[^0-9+]", "", raw or "")
-    if digits.startswith("+"):
-        for code in ("+84", "+82", "+1", "+86", "+81"):
-            if digits.startswith(code):
-                return code, digits[len(code):].lstrip("0")
-        return digits[:3], digits[3:].lstrip("0")
-    return "+84", digits.lstrip("0")
-
-
-def password_login(ctx, phone: str, password: str, wait: int) -> bool:
-    """QR 대신 Zalo의 '비밀번호로 로그인'(대표 2026-12-20, 수집 전용 계정). 번호·비밀번호는 출력하지 않고 화면 낱말만 찍는다."""
-    qr = Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr"))
-    qr.mkdir(parents=True, exist_ok=True)
-    page = ctx.pages[0] if ctx.pages else ctx.new_page()
-    code, number = phone_parts(phone)
-    if not number or not password:
-        print("::error title=번호·비밀번호 없음::GitHub Secrets에 ZALO_PHONE·ZALO_PASSWORD를 넣어 주세요")
-        return False
-    page.goto(LOGIN, wait_until="domcontentloaded", timeout=60000)
-    page.wait_for_timeout(5000)
-    try:
-        if page.evaluate(MENU_JS):
-            page.wait_for_timeout(1500)
-        page.get_by_text("Đăng nhập với mật khẩu", exact=False).first.click(timeout=8000)
-        page.wait_for_timeout(2500)
-        if code != "+84":  # 나라 번호 고르기
-            page.get_by_text("+84", exact=False).first.click(timeout=5000)
-            page.wait_for_timeout(1000)
-            page.get_by_text(f"({code})", exact=False).or_(page.get_by_text(code, exact=True)).first.click(timeout=5000)
-            page.wait_for_timeout(1000)
-        page.locator("input[type=tel], input[name=phone], input[placeholder*='điện thoại'], input[placeholder*='phone' i]").first.fill(number, timeout=8000)
-        page.locator("input[type=password]").first.fill(password, timeout=8000)
-        page.locator("input[type=password]").first.press("Enter")
-    except Error as exc:
-        print(f"비밀번호 로그인 칸 찾기 실패: {type(exc).__name__}")
-        page.screenshot(path=str(qr / "qr.png"), timeout=10000)
-        print("화면 낱말: " + json.dumps([t for t in page.inner_text("body").splitlines() if t.strip()][:15], ensure_ascii=False))
-        return False
-    start, seen = time.time(), set()
-    while time.time() - start < wait:
-        page.wait_for_timeout(5000)
-        try:
-            if logged_in(page):
-                (qr / "LOGGED_IN").write_text("ok")
-                print("Zalo 로그인됨 — 로그인 상태를 수집용 컴퓨터에 저장했습니다")
-                return True
-            lines = [t.strip() for t in page.inner_text("body", timeout=5000).splitlines() if t.strip() and len(t) < 120]
-            fresh = [t for t in lines if t not in seen and not re.search(r"\d{6,}", t)]
-            if fresh:
-                seen.update(fresh)
-                print(f"{int(time.time() - start)}초 화면: {json.dumps(fresh[:8], ensure_ascii=False)}")
-            page.screenshot(path=str(qr / "qr.png"), timeout=10000, animations="disabled")
-        except Error as exc:
-            print(f"확인 실패: {type(exc).__name__}")
-    print("비밀번호 로그인 대기 시간 끝 — 로그인되지 않음 (위 화면 낱말 참고)")
     return False
 
 
@@ -433,7 +382,6 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--login", action="store_true")
-    mode.add_argument("--password", action="store_true", help="환경 값 ZALO_PHONE·ZALO_PASSWORD로 비밀번호 로그인")
     mode.add_argument("--import-cookies", action="store_true", help="환경 값 ZALO_COOKIES의 PC 로그인 쿠키를 옮김")
     mode.add_argument("--probe", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
@@ -449,8 +397,6 @@ def main(argv=None):
         try:
             if args.login:
                 return 0 if login(ctx, args.wait) else 1
-            if args.password:
-                return 0 if password_login(ctx, os.getenv("ZALO_PHONE", ""), os.getenv("ZALO_PASSWORD", ""), args.wait) else 1
             if args.import_cookies:
                 return 0 if import_cookies(ctx, os.getenv("ZALO_COOKIES", "")) else 1
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
