@@ -9,20 +9,21 @@ function assert(cond: boolean, msg: string) {
 const approved = [{ label: 'Chỉ đường', href: 'https://www.google.com/maps/dir/?api=1&destination=21.1,105.9' }]
 const gate = 'https://www.google.com/maps/dir/?api=1&destination=21.08,105.97'
 
-const t1 = planDirections({ approvedLinks: approved, gateHref: gate, callable: true })
+const t1 = planDirections({ approvedLinks: approved, gateHref: gate, phone: '0344849982' })
 assert(t1.tier === 'approved' && t1.links[0].label === 'Chỉ đường', '승인 좌표가 있으면 1단계 Chỉ đường (정문·전화보다 우선)')
 
-const t2 = planDirections({ approvedLinks: [], gateHref: gate, callable: true })
+const t2 = planDirections({ approvedLinks: [], gateHref: gate, phone: '0344849982' })
 assert(t2.tier === 'gate' && t2.link.label === 'Đến cổng KCN' && t2.link.href === gate, '승인 좌표 없고 정문 좌표 있으면 2단계 Đến cổng KCN')
 
-const t3 = planDirections({ approvedLinks: [], gateHref: null, callable: true })
-assert(t3.tier === 'call' && t3.label === 'Gọi hỏi đường' && !JSON.stringify(t3).includes('tel:'), '둘 다 없으면 3단계 전화 버튼 — 번호는 누를 때 받는다(대표 2026-12-22)')
+const t3 = planDirections({ approvedLinks: [], gateHref: null, phone: '0344 849 982' })
+assert(t3.tier === 'call' && t3.label === 'Gọi hỏi đường' && t3.href === 'tel:0344849982', '둘 다 없으면 3단계 전화 버튼')
 
-assert(planDirections({ approvedLinks: [], gateHref: null, callable: false }).tier === 'none', '연락처도 없으면 아무것도 보이지 않음')
+assert(planDirections({ approvedLinks: [], gateHref: null, phone: '' }).tier === 'none', '연락처도 없으면 아무것도 보이지 않음')
+assert(planDirections({ approvedLinks: [], gateHref: null, phone: '12' }).tier === 'none', '전화번호로 볼 수 없는 값은 버튼을 만들지 않음')
 
 for (const plan of [t1, t2, t3]) {
-  const hrefs = plan.tier === 'approved' ? plan.links.map((l) => l.href) : plan.tier === 'gate' ? [plan.link.href] : []
-  assert(hrefs.every((h) => /destination=-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(h)), '링크는 좌표뿐 — 이름 검색 없음')
+  const hrefs = plan.tier === 'approved' ? plan.links.map((l) => l.href) : plan.tier === 'gate' ? [plan.link.href] : plan.tier === 'call' ? [plan.href] : []
+  assert(hrefs.every((h) => h.startsWith('tel:') || /destination=-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(h)), '링크는 좌표 또는 tel: 뿐 — 이름 검색 없음')
 }
 
 const parkBase = { kind: 'gate' as const, lat: 21.08, lng: 105.97, source: { provider: 'OpenStreetMap' as const, ref: 'node/1' }, satelliteChecked: '2026-10-08' }
@@ -34,7 +35,7 @@ console.log('directionsPlan tests: all assertions passed')
 
 assert(t1.tier === 'approved' && t1.links[0].viewHref === 'https://www.google.com/maps/search/?api=1&query=21.1,105.9', 'approved coordinate has a Google view link')
 for (const href of ['https://www.google.com/maps/dir/?api=1&destination=Company', 'https://evil.example/?destination=21.1,105.9', 'https://www.google.com/maps/dir/?api=1&destination=91,105.9']) {
-  assert(planDirections({ approvedLinks: [{ label: 'Chỉ đường', href }], gateHref: null, callable: true }).tier === 'call', 'invalid/text coordinates must fall back to telephone')
+  assert(planDirections({ approvedLinks: [{ label: 'Chỉ đường', href }], gateHref: null, phone: '0344849982' }).tier === 'call', 'invalid/text coordinates must fall back to telephone')
 }
 assert(planDirections({ approvedLinks: [], gateHref: 'https://www.google.com/maps/dir/?api=1&destination=Park' }).tier === 'none', 'text gate destination forbidden')
 
@@ -70,12 +71,12 @@ const rejected: [string, string | null][] = [
 ]
 for (const [raw, park] of rejected) assert(preciseStreetAddressQuery(raw, park) === null, 'not precise → no address link: ' + raw)
 
-const addr = planDirections({ approvedLinks: [], gateHref: null, addressQuery: '37 Lý Thái Tổ, Phường Võ Cường, Thành phố Bắc Ninh, Bắc Ninh', callable: true })
+const addr = planDirections({ approvedLinks: [], gateHref: null, addressQuery: '37 Lý Thái Tổ, Phường Võ Cường, Thành phố Bắc Ninh, Bắc Ninh', phone: '0344849982' })
 assert(addr.tier === 'address' && addr.note === ADDRESS_NOTE && addr.links[0].href.startsWith('https://www.google.com/maps/dir/?api=1&destination=37%20L')
   && addr.links[0].viewHref!.startsWith('https://www.google.com/maps/search/?api=1&query=37%20L'), 'address tier → Google dir/search with encoded address and unverified note')
-assert(planDirections({ approvedLinks: approved, gateHref: null, addressQuery: 'x', callable: false }).tier === 'approved', 'approved coordinate beats address')
-assert(planDirections({ approvedLinks: [], gateHref: gate, addressQuery: 'x', callable: false }).tier === 'gate', 'KCN gate beats address')
-assert(planDirections({ approvedLinks: [], gateHref: null, addressQuery: null, callable: true }).tier === 'call', 'no precise address → telephone')
+assert(planDirections({ approvedLinks: approved, gateHref: null, addressQuery: 'x', phone: '' }).tier === 'approved', 'approved coordinate beats address')
+assert(planDirections({ approvedLinks: [], gateHref: gate, addressQuery: 'x', phone: '' }).tier === 'gate', 'KCN gate beats address')
+assert(planDirections({ approvedLinks: [], gateHref: null, addressQuery: null, phone: '0344849982' }).tier === 'call', 'no precise address → telephone')
 console.log('address tier (A안) tests: all assertions passed')
 
 // 2026-10-13: 길찾기를 숨기지 않는다 — 정확한 위치가 없으면 회사명+지역으로 Google
@@ -83,9 +84,9 @@ import { companyAreaQuery, COMPANY_AREA_NOTE, AREA_ONLY_NOTE } from './direction
 const wardJob = { title: 'x', company: 'Công ty Cổ phần In và Bao bì Goldsun', rawLocation: '', employerPhone: '0393708349',
   workLocations: [{ rawAddress: 'Phường Phương Liễu, Huyện Quế Võ, Bắc Ninh', locationVerified: false }] } as unknown as Job
 const ward = planJobDirections(wardJob)
-assert(ward.tier === 'address' && ward.note === COMPANY_AREA_NOTE && ward.links.length === 1
+assert(ward.tier === 'address' && ward.note === COMPANY_AREA_NOTE && ward.links.length === 1 && ward.call?.href === 'tel:0393708349'
   && decodeURIComponent(ward.links[0].href).endsWith('destination=Công ty Cổ phần In và Bao bì Goldsun, Phường Phương Liễu, Huyện Quế Võ, Bắc Ninh'),
-  'ward-only job still gets Google directions (company + area)')
+  'ward-only job still gets Google directions (company + area) and keeps the phone button')
 assert(companyAreaQuery({ ...wardJob, company: 'Nhà tuyển dụng ẩn danh' })?.note === AREA_ONLY_NOTE, 'generic company → area-only query with explicit note')
 assert(companyAreaQuery({ ...wardJob, rawLocation: '', workLocations: [] }) === null, 'no location at all → no Google link')
 // 2026-11-10 #5876: 버튼 검색어 = 위치 확인 Google 검색어(회사 이름, 원문 주소 전체) — 앞부분(Khu vực …)을 빼지 않는다
@@ -98,7 +99,7 @@ assert(companyAreaQuery({ ...wardJob, rawLocation: '', workLocations: [] }) === 
   const base = { ...wardJob, company: 'CÔNG TY TNHH ZHAN AN' } as unknown as Job
   const wl = { rawAddress: 'Khu vực Khắc Niệm, phường Hạp Lĩnh, Bắc Ninh, Bắc Ninh', locationVerified: false, pointKind: 'area', lat: 21.1585515, lng: 106.0664443 }
   const g = planJobDirections({ ...base, workLocations: [{ ...wl, pointEvidence: { source: 'Google' } }] } as unknown as Job)
-  assert(g.tier === 'address' && g.links[0].href.endsWith('destination=21.1585515,106.0664443') && g.note === COMPANY_AREA_NOTE, 'Google place pin → directions to the same point')
+  assert(g.tier === 'address' && g.links[0].href.endsWith('destination=21.1585515,106.0664443') && g.note === COMPANY_AREA_NOTE && !!g.call, 'Google place pin → directions to the same point')
   const w = planJobDirections({ ...base, workLocations: [{ ...wl, pointEvidence: { source: 'VietMap' } }] } as unknown as Job)
   assert(w.tier === 'address' && !w.links[0].href.includes('21.1585515'), 'non-Google approximate pin is never a destination')
 }

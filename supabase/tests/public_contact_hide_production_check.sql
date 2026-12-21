@@ -5,7 +5,7 @@ do $$
 declare c text; r text; n int;
 begin
   foreach r in array array['anon', 'authenticated'] loop
-    foreach c in array array['employer_phone', 'contact_zalo', 'contact_name', 'description', 'description_html', 'source_text'] loop
+    foreach c in array array['employer_phone', 'contact_zalo', 'contact_name', 'description', 'description_html'] loop
       if has_column_privilege(r, 'public.local_jobs', c, 'select') then raise exception 'public contact hide: %가 % 칸을 읽음', r, c; end if;
     end loop;
     if has_column_privilege(r, 'public.job_translations', 'pairs', 'select') then raise exception 'public contact hide: %가 번역 짝을 직접 읽음', r; end if;

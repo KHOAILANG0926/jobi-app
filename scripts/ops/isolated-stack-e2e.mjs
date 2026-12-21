@@ -762,6 +762,9 @@ if (BASE && jobId) {
     let navs = 0; page.on('framenavigated', (f) => { if (f === page.mainFrame()) { navs++; errors.length = 0 } })  // 새로고침 전 옛 탭에서 난 오류는 복구 전 순간 오류라 새로고침 뒤 상태만 본다
     const mainScript = () => page.evaluate(() => [...document.scripts].map((x) => x.src).find((x) => /\/assets\/.*\.js/.test(x)) ?? '')
     try {
+      // 옛 버전은 연락처·설명 칸을 표에서 직접 읽던 때의 DB와 함께 돌았다 — 그 권한은 옛 버전 동안만 되살리고 배포(new) 순간 다시 회수한다(대표 2026-12-22 연락처 노출 차단).
+      const OLD_COLS = '(employer_phone, contact_zalo, contact_name, description, description_html)'
+      sql(`grant select ${OLD_COLS} on public.local_jobs to anon, authenticated`)
       await sw('old')
       await page.goto(`${UB}/dang-nhap`, { waitUntil: 'domcontentloaded' })
       await page.locator('input[type="email"]').fill(users.upd.email); await page.locator('input[type="password"]').fill(PW)
@@ -778,6 +781,7 @@ if (BASE && jobId) {
       // 홈이 지도 조각(HomeMapCanvas) 등 다른 지연 조각을 다 받은 뒤에 배포로 바꾼다 — 안 받은 조각이 배포 뒤에 요청되면 이 시험이 보려는 '메시지 화면 조각'이 아닌 다른 조각 오류가 끼어
       // 옛 홈이 다시 그려지는 동안 탭 클릭이 30초 내내 못 눌리던 간헐 실패(U0, 같은 SHA에서 성공·실패가 섞임)의 원인이다. 시험 대상(안 받은 화면으로 이동)은 그대로다.
       await page.waitForLoadState('networkidle')
+      sql(`revoke select ${OLD_COLS} on public.local_jobs from anon, authenticated`)
       await sw('new')   // ← 배포: 같은 주소가 이제 새 빌드를 준다. 열려 있는 탭은 옛 코드 그대로.
       // (a) 옛 탭에서 아직 안 받은 화면(앱 메시지)으로 이동 — 옛 조각 파일이 새 배포에는 없다
       errors.length = 0

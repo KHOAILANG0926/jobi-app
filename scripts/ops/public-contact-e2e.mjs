@@ -21,12 +21,15 @@ const seeker = await user('seeker'), owner = await user('owner', {}, 'employer')
 
 // 시험 공고: ① 수집 공고(전화+Zalo+담당자) ② Zalo만 ③ 기업 본인 공고 ④ 비공개
 const PH = ['912340001', '912340002', '912340003', '912340004', '912340005'], NAME = 'Lan Phương Kiểm Thử'
-const add = (title, phone, zalo, owner_id, active) => Number(sql(`insert into public.local_jobs (title, company, category, location, salary, salary_min, salary_max, salary_period, employer_phone, contact_zalo, contact_name, active, origin, publish_gate_reason, source_text, description, lat, lng, occupation_code, occupation_evidence, employer_id)
-  values ('${title}', 'Contact E2E Co', 'dich_vu', 'KCN Yên Phong, Bắc Ninh', '8 triệu/tháng', 8000000, 8000000, 'month', ${phone ? `'0${phone}'` : 'null'}, ${zalo ? `'0${zalo}'` : 'null'}, '${NAME}', ${active}, '${owner_id ? 'employer' : 'crawler'}', 'ok', 'x 0${phone || zalo}', E'## Mô tả công việc\\nBốc xếp hàng hóa trong kho\\nLiên hệ ${NAME}: 0${phone || zalo}', 21.2, 106.0, '5', 'NHÂN VIÊN CHẠY BÀN', ${owner_id ? `'${owner_id}'` : 'null'}) returning id`).split('\n')[0])
-sql('alter table public.local_jobs disable trigger user')
+const add = (title, phone, zalo, owner_id, active) => {
+  const vars = { title, phone: phone && `0${phone}`, zalo: zalo && `0${zalo}`, name: NAME, owner: owner_id ?? '', active: String(active), origin: owner_id ? 'employer' : 'crawler' }
+  const r = spawnSync('psql', [DB, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', ...Object.entries(vars).flatMap(([k, v]) => ['-v', `${k}=${v}`]), '-f', 'supabase/tests/baseline/public_contact_fixture.sql'], { encoding: 'utf8' })
+  const id = Number(r.stdout.split('\n').find((l) => /^\d+$/.test(l)))
+  if (r.status !== 0 || !id) throw new Error(`시험 공고 준비 실패: ${r.stderr.slice(0, 300)}`)
+  return id
+}
 const a = add('Contact E2E Phone', PH[0], PH[1], null, true), b = add('Contact E2E Zalo', '', PH[2], null, true), mine = add('Contact E2E Owner', PH[3], '', owner.id, true), hidden = add('Contact E2E Hidden', PH[4], '', null, false)
-sql('alter table public.local_jobs enable trigger user')
-sql(`insert into public.job_translations (job_id, lang, title, pairs, card, source_hash, model, version) values (${a}, 'ko', '연락처 시험', '${JSON.stringify({ 'Bốc xếp hàng hóa trong kho': '창고 하역', [`Liên hệ ${NAME}`]: `${NAME} 연락` })}', '{}', 'x', 'x', 1)`)
+sql(`insert into public.job_translations (job_id, lang, title, pairs, card, source_hash, model, version) values (${a}, 'ko', '연락처 시험', '${JSON.stringify({ 'Bốc xếp hàng hóa trong kho': '창고 하역', [`Liên hệ ${NAME}`]: `${NAME} 연락` })}', '{}', '${'a'.repeat(32)}', 'x', 1)`)
 const secrets = [...PH, NAME]
 
 // ── 1. 공개 API(실제 PostgREST) ──
