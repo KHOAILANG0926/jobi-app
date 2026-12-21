@@ -69,9 +69,12 @@ jobs:
             echo "첫 저장 실행 전 — 정기 실행 건너뜀"; echo "skip=1" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-python@v5
-        if: steps.gate.outputs.skip != '1'
+        if: steps.gate.outputs.skip != '1' && env.RUNNER == 'vps'  # 집 PC는 이 설치가 Windows 등록 정보 권한에서 실패 → PC에 깔린 파이썬을 씀
         with:
           python-version: '3.12'
+      - name: 파이썬 확인(집 PC)
+        if: steps.gate.outputs.skip != '1' && env.RUNNER == 'home'
+        run: python --version || { echo "::error title=파이썬 없음::집 PC에 Python 3.12를 설치해 주세요(python.org, 'Add python.exe to PATH' 체크)"; exit 1; }
       - name: 의존성 설치
         if: steps.gate.outputs.skip != '1'
         run: |
