@@ -2330,4 +2330,17 @@ export const KO: Record<string, string> = {
   "tuổi {0}": "{0}세",
   "{0} bữa": "{0}끼",
   "Ăn ca: chỉ {0}": "교대 식사: {0}만",
+  // 대표 2026-12-21 PC 메인 지도 시안
+  "Lương tối thiểu": "최소 월급",
+  "Lương tối đa": "최대 월급",
+  "Lương cao nhất": "급여 높은 순",
+  "Xem danh sách": "목록 보기",
+  "Xem bản đồ lớn": "지도 크게 보기",
+  "Bản đồ việc làm": "일자리 지도",
+  "Xem việc làm phù hợp với điều kiện đã chọn trên bản đồ.": "선택한 조건에 맞는 일자리를 지도에서 확인하세요.",
+  "Vị trí việc làm": "일자리 위치",
+  "Việc làm đã xác minh vị trí": "위치 확인된 일자리",
+  "Hướng dẫn": "화면 안내",
+  "Đang ở chế độ danh sách (mặc định). Bấm “Xem bản đồ lớn” để xem bản đồ toàn màn hình rộng hơn.": "지금은 '목록 보기(기본)' 모드입니다. '지도 크게 보기'를 누르면 지도를 더 넓게 볼 수 있습니다.",
+  "Đang ở chế độ bản đồ lớn. Bấm “Xem danh sách” để xem lại danh sách việc làm bên cạnh bản đồ.": "지금은 '지도 크게 보기' 모드입니다. '목록 보기'를 누르면 지도 옆에 일자리 목록이 다시 나옵니다.",
 }

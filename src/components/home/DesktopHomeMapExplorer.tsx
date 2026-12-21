@@ -9,7 +9,7 @@ import { fitWithNearest } from '../../lib/fitPins'
 // 조건은 비활성으로만 보여주고 가짜 판정을 하지 않는다.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { Briefcase, Clock, LocateFixed, MapPin, X } from 'lucide-react'
+import { BadgeCheck, Briefcase, CalendarDays, Clock, Info, List, LocateFixed, Map as MapIcon, MapPin, Maximize, Search, Wallet, X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
 import { CATEGORY_SHORT } from '../../data/categories'
 import { REGION_MACRO_TABS } from '../../data/jobRegions'
@@ -18,13 +18,12 @@ import JobCard from '../JobCard'
 import { conditionBadges } from '../../lib/jobConditions'
 import {
   DEFAULT_FILTERS, RADIUS_MAX_KM, RADIUS_MIN_KM,
-  verifiedJobPoints,
+  formatSalaryOption, monthlySalaryAmount, verifiedJobPoints,
   type HomeMapFilterState, type MapJobPoint,
 } from '../../lib/homeMapFilters'
 import { formatSearchRadius, normalizeSearchRadius } from '../../lib/homeMapSearch'
 import type { HomeMapMode, NearbyState } from './map/HomeMapTypes'
 import NearbyLifePanel from './NearbyLifePanel'
-import MapAreaSummary from './MapAreaSummary'
 import SearchRadiusInput from './SearchRadiusInput'
 import PlaceDetailPanel from './PlaceDetailPanel'
 import { chainWheelToPage } from './pageScrollChain'
@@ -35,7 +34,7 @@ import type { HomeMapViewport } from './map/HomeMapTypes'
 import { loadOrigin, saveOrigin, type MapOrigin } from '../../lib/mapOrigin'
 import { observeInViewOnce } from '../../lib/inViewOnce'
 import SalaryText from '../SalaryText'
-import { T } from '../../lib/i18n'
+import { T, useT } from '../../lib/i18n'
 
 const HomeMapCanvas = lazy(() => import('./DesktopHomeMapCanvas'))
 /** 'Ngành nghề'에 처음부터 보이는 그룹 수(공고 많은 순). 나머지는 'Xem thêm'. */
@@ -62,6 +61,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
   clearCategoryRequest?: number
 } = {}) {
   const { jobs, mapAcceptanceJobs, loading, jobsError } = useJobs()
+  const tr = useT()
   const mapJobs = useMemo(() => [...jobs, ...mapAcceptanceJobs], [jobs, mapAcceptanceJobs])
   // 한 번 정한 위치는 다음 방문 때 그대로(대표 2026-12-21). 없으면 기본 Hà Nội(Hoàn Kiếm 좌표).
   const [savedOrigin] = useState<Origin | null>(() => loadOrigin())
@@ -85,7 +85,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
     try { if (validPoint(v.center)) localStorage.setItem(VIEWPORT_KEY, JSON.stringify({ center: v.center, zoom: v.zoom })) } catch { /* optional persistence */ }
   }
   const [filters, setFilters] = useState<HomeMapFilterState>(DEFAULT_FILTERS)
-  const [selectionVersion, setSelectionVersion] = useState(0)
+  const [selectionVersion] = useState(0)
   useEffect(() => {
     if (clearCategoryRequest > 0) setFilters(f => ({ ...f, categories: [] }))
   }, [clearCategoryRequest])
@@ -97,6 +97,8 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
   const [pickedPlace, setPickedPlace] = useState<PickedPlace | null>(null)
   const [placeZoomRequest, setPlaceZoomRequest] = useState(0)
   const [mapMode, setMapMode] = useState<HomeMapMode>('street')
+  const [sortBy, setSortBy] = useState<'distance' | 'salary'>('distance')
+  const [bigMap, setBigMap] = useState(false)
   const locationRequest = useRef(0)
   // 지도는 화면 근처에 처음 보일 때만 불러온다(그 전엔 타일 요청 0). 한 번 불러오면 유지.
   const mapBoxRef = useRef<HTMLDivElement>(null)
@@ -262,7 +264,21 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
     </div>
   ) : null
 
-  return (
+  // 대표 2026-12-21 시안(PC): 위쪽 필터 한 줄(위치·검색 반경·급여 최소~최대·근무 형태·일자리 검색) → 제목·정렬·보기 전환 줄 →
+  // 왼쪽 공고 목록 40%(기존 JobCard) · 오른쪽 일자리 지도 60%(제목·지도 크게 보기·범례) → 화면 안내 줄. 모바일 배치는 예전 그대로.
+  const regionValue = origin.kind === 'region' ? origin.label : origin.kind === 'user' ? '__user' : '__chosen'
+  const onLocationSelect = (v: string) => { if (v === '__user') useCurrentLocation(); else if (v !== '__chosen') chooseRegion(v) }
+  const radiusValue = radiusActive ? String(filters.radiusKm) : ''
+  const onRadiusSelect = (v: string) => { if (!v) clearRadius(); else setRadius(Number(v)) }
+  const sortedEntries = useMemo(() => {
+    if (sortBy === 'salary') return [...listEntries].sort((a, b) => (monthlySalaryAmount(b.job) ?? -1) - (monthlySalaryAmount(a.job) ?? -1))
+    const d = (e: typeof listEntries[number]) => e.point ? calcDistanceKm(origin.point.lat, origin.point.lng, e.point.lat, e.point.lng) : Number.POSITIVE_INFINITY
+    return [...listEntries].sort((a, b) => d(a) - d(b))
+  }, [listEntries, sortBy, origin])
+  const fitToResults = () => { if (markers.length) setCameraRequest(fitWithNearest(origin.point, markers)) }
+  const salaryOptions = [5, 6, 7, 8, 9, 10, 12, 15, 20].map(m => m * 1_000_000)
+
+  if (isMobileLayout) return (
     <section className="hme hme--pc" aria-label="Tìm việc quanh bạn trên bản đồ">
       <div className="hme__controls" ref={controlsRef}>
         {/* 위치 + 검색 반경 — 하나의 기능 */}
@@ -324,21 +340,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
       </div>
 
       <aside className="hme__panel" aria-live="polite" ref={panelRef}>
-        {detail && !isMobileLayout ? detail : !isMobileLayout ? (
-          // 대표 2026-12-21 시안: PC는 왼쪽 공고 목록(40%)·오른쪽 지도(60%). 지도 안 공고를 기존 공고 카드(JobCard) 그대로 나열한다.
-          <div className="hme-list">
-            <MapAreaSummary entries={result.visibleEntries} radiusLabel={radiusActive ? formatSearchRadius(filters.radiusKm) : undefined}
-              selectedCategories={filters.categories} onCategory={(category) => { update({ categories: filters.categories.includes(category) ? [] : [category] }); setSelectionVersion(v => v + 1) }}
-              onClearCategory={() => update({ categories: [] })} loading={loading} error={!!jobsError} />
-            <div className="hme-list__cards" data-testid="map-job-list">
-              {listEntries.map(e => (
-                <NavLink key={e.job.id} className="home-card-wrap" to={`/viec-lam/${e.job.id}${e.job.id.startsWith('acceptance-') ? '?mapAcceptance=1' : ''}`}>
-                  <JobCard job={e.job} isApplied={false} distanceKm={origin.kind !== 'region' && e.point ? calcDistanceKm(origin.point.lat, origin.point.lng, e.point.lat, e.point.lng) : undefined} distancePrecise={e.point?.kind === 'exact'} />
-                </NavLink>
-              ))}
-            </div>
-          </div>
-        ) : (
+        {detail ? null : (
           <div className="hme-intro">
             <h2 className="hme-intro__title"><T>Tìm việc quanh bạn</T></h2>
             <p className="hme-intro__summary">{radiusActive ? `${originLabel} · ${formatSearchRadius(filters.radiusKm)}` : 'Hà Nội · Bắc Ninh / Khu vực trên bản đồ · Không giới hạn khoảng cách'}</p>
@@ -366,6 +368,111 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
           {detail}
         </MobileDetailSheet>
       )}
+      <span hidden data-testid="home-map-job-counts" data-loaded={new Set(mapJobs.map(j => j.id)).size}
+        data-in-radius={result.radiusJobs.length} data-matched={result.visibleCount} data-unverified={result.unresolvedCount} data-radius-active={radiusActive} />
+    </section>
+  )
+
+  return (
+    <section className={`hme hme--pc hmx${bigMap ? ' hmx--big' : ''}`} aria-label="Tìm việc quanh bạn trên bản đồ">
+      <div className="hmx-bar" ref={controlsRef}>
+        <label className="hmx-field">
+          <span className="hmx-field__label"><MapPin size={18} aria-hidden /> <T>Vị trí</T></span>
+          <select aria-label="Vị trí" value={regionValue} onChange={(e) => onLocationSelect(e.target.value)} disabled={geoState === 'loading'}>
+            <option value="__user">{tr(geoState === 'loading' ? 'Đang xác định vị trí…' : 'Vị trí hiện tại')}</option>
+            {origin.kind === 'chosen' && <option value="__chosen">{tr('Điểm đã chọn')}</option>}
+            {REGION_MACRO_TABS.map((t) => (
+              <optgroup key={t.id} label={t.label}>
+                {t.provinces.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <label className="hmx-field">
+          <span className="hmx-field__label"><LocateFixed size={18} aria-hidden /> <T>Bán kính tìm kiếm</T></span>
+          <select aria-label="Bán kính tìm kiếm" value={radiusValue} onChange={(e) => onRadiusSelect(e.target.value)}>
+            <option value="">{tr('Không giới hạn')}</option>
+            {[1, 3, 5, 8, 10, 20].map((km) => <option key={km} value={km}>{km} km</option>)}
+          </select>
+        </label>
+        <div className="hmx-field">
+          <span className="hmx-field__label"><Wallet size={18} aria-hidden /> <T>Lương</T></span>
+          <select aria-label="Lương tối thiểu" value={filters.minSalary ?? ''} onChange={(e) => update({ minSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>
+            <option value="">{tr('Lương tối thiểu')}</option>
+            {salaryOptions.map((v) => <option key={v} value={v}>{formatSalaryOption(v)}</option>)}
+          </select>
+          <span aria-hidden>~</span>
+          <select aria-label="Lương tối đa" value={filters.maxSalary ?? ''} onChange={(e) => update({ maxSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>
+            <option value="">{tr('Lương tối đa')}</option>
+            {salaryOptions.map((v) => <option key={v} value={v}>{formatSalaryOption(v)}</option>)}
+          </select>
+        </div>
+        <label className="hmx-field">
+          <span className="hmx-field__label"><CalendarDays size={18} aria-hidden /> <T>Hình thức làm việc</T></span>
+          <select aria-label="Hình thức làm việc" value={filters.workType ?? ''} onChange={(e) => update({ workType: (e.target.value || null) as HomeMapFilterState['workType'] })}>
+            <option value="">{tr('Tất cả')}</option>
+            <option value="full_time">{tr('Toàn thời gian')}</option>
+            <option value="part_time">{tr('Bán thời gian')}</option>
+            <option value="seasonal">{tr('Thời vụ')}</option>
+          </select>
+        </label>
+        <button type="button" className="hmx-search" onClick={fitToResults}><Search size={18} aria-hidden /> <T>Tìm việc làm</T></button>
+      </div>
+      {geoState === 'denied' && <p className="hme-loc__hint hmx-hint"><T>Không lấy được vị trí. Hãy chọn khu vực bên dưới.</T></p>}
+
+      <div className="hmx-head">
+        <h2 className="hmx-head__title"><T>Việc làm gần bạn</T> <strong data-testid="map-summary-total">{loading ? '…' : sortedEntries.length}</strong></h2>
+        <span className="hmx-head__origin">{originLabel}{radiusActive ? ` · ${formatSearchRadius(filters.radiusKm)}` : ''}</span>
+        <label className="hmx-head__sort"><T>Sắp xếp</T>
+          <select aria-label="Sắp xếp" value={sortBy} onChange={(e) => setSortBy(e.target.value as 'distance' | 'salary')}>
+            <option value="distance">{tr('Gần nhất')}</option>
+            <option value="salary">{tr('Lương cao nhất')}</option>
+          </select>
+        </label>
+        <div className="hmx-head__views">
+          <button type="button" className={bigMap ? '' : 'is-active'} aria-pressed={!bigMap} onClick={() => setBigMap(false)}><List size={18} aria-hidden /> <T>Xem danh sách</T></button>
+          <button type="button" className={bigMap ? 'is-active' : ''} aria-pressed={bigMap} onClick={() => setBigMap(true)}><MapIcon size={18} aria-hidden /> <T>Xem bản đồ lớn</T></button>
+        </div>
+      </div>
+
+      <aside className="hme__panel" aria-live="polite" ref={panelRef}>
+        {detail ?? (
+          <div className="hme-list__cards" data-testid="map-job-list">
+            {jobsError ? <p role="status"><T>Chưa tải được đầy đủ việc làm. Vui lòng thử lại sau.</T></p>
+              : sortedEntries.length === 0 ? <p className="hmx-empty">{loading ? tr('Đang tải việc làm…') : tr('Chưa có việc làm phù hợp với điều kiện đã chọn.')}</p>
+              : sortedEntries.map(e => (
+                <NavLink key={e.job.id} className="home-card-wrap" to={`/viec-lam/${e.job.id}${e.job.id.startsWith('acceptance-') ? '?mapAcceptance=1' : ''}`}>
+                  <JobCard job={e.job} isApplied={false} />
+                </NavLink>
+              ))}
+          </div>
+        )}
+      </aside>
+
+      <div className="hmx-mapcard">
+        <div className="hmx-mapcard__head">
+          <div>
+            <h2><MapPin size={20} aria-hidden /> <T>Bản đồ việc làm</T></h2>
+            <p><T>Xem việc làm phù hợp với điều kiện đã chọn trên bản đồ.</T></p>
+          </div>
+          <button type="button" className="hmx-big" onClick={() => setBigMap(v => !v)}><Maximize size={18} aria-hidden /> <T>{bigMap ? 'Xem danh sách' : 'Xem bản đồ lớn'}</T></button>
+        </div>
+        <div className="hme__map" ref={mapBoxRef}>
+        {!mapInView || !viewportReady ? <div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div> : (
+        <Suspense fallback={<div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div>}>
+          <HomeMapCanvas initialViewport={initialViewport} cameraRequest={cameraRequest} onViewportChange={onViewportChange} radiusActive={radiusActive} pickingOrigin={pickingOrigin} onOriginPick={pickOrigin} origin={origin.point} originIsUser={origin.kind === 'user'} radiusKm={filters.radiusKm} recenterRequest={recenterRequest}
+            markers={markers} selectedId={selectedId} selectedPoint={selected?.point} onSelect={selectJob} onNearbyChange={setNearbyState}
+            mapMode={mapMode} onMapModeChange={setMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
+        </Suspense>
+        )}
+      </div>
+        <div className="hmx-legend">
+          <span><MapPin size={16} aria-hidden /> <T>Vị trí việc làm</T></span>
+          <span><BadgeCheck size={16} aria-hidden /> <T>Việc làm đã xác minh vị trí</T></span>
+        </div>
+      </div>
+
+      <p className="hmx-guide"><Info size={16} aria-hidden /> <strong><T>Hướng dẫn</T></strong> <span><T>{bigMap ? 'Đang ở chế độ bản đồ lớn. Bấm “Xem danh sách” để xem lại danh sách việc làm bên cạnh bản đồ.' : 'Đang ở chế độ danh sách (mặc định). Bấm “Xem bản đồ lớn” để xem bản đồ toàn màn hình rộng hơn.'}</T></span></p>
       <span hidden data-testid="home-map-job-counts" data-loaded={new Set(mapJobs.map(j => j.id)).size}
         data-in-radius={result.radiusJobs.length} data-matched={result.visibleCount} data-unverified={result.unresolvedCount} data-radius-active={radiusActive} />
     </section>

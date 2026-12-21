@@ -88,7 +88,8 @@ try {
       if (new URL(base).hostname !== 'localhost') await page.waitForTimeout(15000)
       if (process.env.MAP_CLEANUP_CHECK === '1') {
         // Real radius controls must filter representative pins and list together.
-        const preset = (text) => page.locator('.hme').getByRole('button', {name:text, exact:true})
+        // 대표 2026-12-21 PC 시안: PC 반경은 펼침 메뉴(1 km가 가장 작음), 모바일은 예전 버튼.
+        const preset = (text) => ({ click: () => width === 390 ? page.locator('.hme').getByRole('button', {name:text, exact:true}).click() : page.getByRole('combobox', {name:'Bán kính tìm kiếm', exact:true}).selectOption(text === '100 m' ? '1' : String(parseFloat(text))) })
         if (width === 390) await page.getByRole('button', {name:'Mở bộ lọc bản đồ'}).click()
         await preset('100 m').click()
         if (width === 390) await page.getByRole('button', {name:'Đóng bộ lọc',exact:true}).click()

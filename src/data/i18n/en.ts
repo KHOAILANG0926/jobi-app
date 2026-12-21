@@ -2330,4 +2330,17 @@ export const EN: Record<string, string> = {
   "tuổi {0}": "age {0}",
   "{0} bữa": "{0} meals",
   "Ăn ca: chỉ {0}": "Shift meals: {0} only",
+  // 대표 2026-12-21 PC 메인 지도 시안
+  "Lương tối thiểu": "Min salary",
+  "Lương tối đa": "Max salary",
+  "Lương cao nhất": "Highest salary",
+  "Xem danh sách": "List view",
+  "Xem bản đồ lớn": "Large map",
+  "Bản đồ việc làm": "Job map",
+  "Xem việc làm phù hợp với điều kiện đã chọn trên bản đồ.": "See jobs matching your filters on the map.",
+  "Vị trí việc làm": "Job location",
+  "Việc làm đã xác minh vị trí": "Verified location",
+  "Hướng dẫn": "Guide",
+  "Đang ở chế độ danh sách (mặc định). Bấm “Xem bản đồ lớn” để xem bản đồ toàn màn hình rộng hơn.": "List view (default). Click \"Large map\" to see a wider map.",
+  "Đang ở chế độ bản đồ lớn. Bấm “Xem danh sách” để xem lại danh sách việc làm bên cạnh bản đồ.": "Large map view. Click \"List view\" to show the job list next to the map again.",
 }

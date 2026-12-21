@@ -123,26 +123,17 @@ try {
  for(const job of snapshot) if(!changed.has(job.id)) assertPoints(job.points,pointsForJob([[...observed.values()]],job.id),'full observed main point set '+job.id)
  await page.goto(base,{waitUntil:'domcontentloaded'})
  await page.locator('.hme__map').scrollIntoViewIfNeeded()
- const category=page.locator('[data-category]').filter({has:page.locator('strong')})
- await page.getByTestId('map-area-summary').waitFor()
- const choices=await category.evaluateAll(els=>els.filter(el=>Number(el.querySelector('strong')?.textContent)>0).map(el=>el.getAttribute('data-category')))
- if(choices.length) {
-  const selected=page.locator('[data-category="'+choices[0]+'"]')
-  await selected.click()
-  assert.equal(await selected.getAttribute('aria-pressed'),'true')
-  const results=page.getByTestId('map-summary-results')
-  await results.waitFor()
-  assert.ok(await results.locator('.jc').count()>0,'selected actual category has results')
-  await results.getByRole('button',{name:'Bỏ lọc ngành',exact:true}).click()
-  await results.waitFor({state:'detached'})
- }
- await page.getByRole('button',{name:'Gần tôi',exact:true}).first().click()
- const radius=page.getByRole('spinbutton',{name:'Nhập bán kính (m)',exact:true})
- await radius.fill('400')
- await radius.press('Enter')
- assert.equal(await radius.inputValue(),'400','typed meters preserved')
- await page.locator('.hme').getByRole('button',{name:'20 km',exact:true}).click()
- assert.equal(await radius.inputValue(),'20000','kilometer preset converts to meters')
+ // 대표 2026-12-21 PC 시안: 업종별 요약 칸 대신 '내 주변 일자리 N건' + 왼쪽 공고 목록, 위치·반경은 펼침 메뉴.
+ const total=page.getByTestId('map-summary-total')
+ await page.waitForFunction(()=>{const t=document.querySelector('[data-testid="map-summary-total"]')?.textContent;return t&&t!=='…'},null,{timeout:60000})
+ const listed=Number(await total.textContent())
+ assert.equal(await page.getByTestId('map-job-list').locator('.jc').count(),listed,'list cards equal the header count')
+ await page.getByRole('combobox',{name:'Vị trí',exact:true}).selectOption('__user')
+ await page.waitForFunction(()=>document.querySelector('.hme')?.textContent.includes('Vị trí hiện tại của bạn'),null,{timeout:30000})
+ const radius=page.getByRole('combobox',{name:'Bán kính tìm kiếm',exact:true})
+ await radius.selectOption('20')
+ assert.equal(await radius.inputValue(),'20','radius choice kept')
+ await page.waitForFunction(()=>document.querySelector('[data-in-radius]')?.dataset.radiusActive==='true')
  const target=snapshot.flatMap(j=>j.points)[0]
  if(target) {
   // Fresh document resets transient radius/category selection, keeping the real source camera.
@@ -176,6 +167,6 @@ try {
  await page.setViewportSize({width:390,height:844})
  await page.waitForFunction(()=>!document.querySelector('[data-testid="map-area-summary"]'))
  assert.deepEqual(errors,[])
- await writeFile(out+'/result.json',JSON.stringify({base,ok:true,publicJobs:snapshot.length,excludedByPublicAdmission:excluded,verifiedJobs,sourcePoints:snapshot.reduce((n,j)=>n+j.points.length,0),checks:['paginated independent public source','all main/group point sets','all detail point sets','kind precision revision','dynamic category selection','mobile summary absent']},null,2))
+ await writeFile(out+'/result.json',JSON.stringify({base,ok:true,publicJobs:snapshot.length,excludedByPublicAdmission:excluded,verifiedJobs,sourcePoints:snapshot.reduce((n,j)=>n+j.points.length,0),checks:['paginated independent public source','all main/group point sets','all detail point sets','kind precision revision','list matches header count','location and radius selects','mobile summary absent']},null,2))
  console.log('PASS: independent public source, main and detail point sets agree')
 }finally{await writeFile(out+'/map-style-requests.json',JSON.stringify(styleRequests,null,2)).catch(()=>{});await browser.close()}

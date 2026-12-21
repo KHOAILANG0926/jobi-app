@@ -12044,39 +12044,50 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
   .home-top-bg { padding-bottom: 12px; margin-bottom: 12px; }
   .hme { margin: 8px auto; }
 }
-/* 대표 2026-12-21 시안 — PC(1101px 이상) 메인 지도: 위쪽 필터 한 줄 + 왼쪽 공고 목록 40% · 오른쪽 지도 60%.
-   모바일(760px 이하)·태블릿 배치, 필터 기능, 지도 기능, 공고 카드(JobCard) 틀은 그대로. */
-@media (min-width: 1101px) {
-  .hme--pc {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: "controls controls" "panel map";
-    height: clamp(640px, calc(100vh - 140px), 820px);
-  }
-  .hme--pc .hme__controls {
-    grid-area: controls; height: auto; overflow: visible;
-    flex-direction: row; align-items: flex-start; gap: 20px;
-    padding: 12px 16px; border-right: 0; border-bottom: 1px solid #eef0f3;
-  }
-  .hme--pc .hme__controls > .hme-block { flex: 1 1 0; min-width: 0; }
-  .hme--pc .hme__controls > .hme-block + .hme-block { border-top: 0; padding-top: 0; border-left: 1px solid #f1f2f4; padding-left: 20px; }
-  .hme--pc .hme__controls .hme-loc__menu { margin-top: 0; padding: 0; border: 0; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .hme--pc .hme__controls .hme-loc__select { width: auto; min-width: 160px; }
-  .hme--pc .hme__controls .hme-radius { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-  .hme--pc .hme__controls .hme-radius input[type="range"] { width: 160px; }
-  .hme--pc .hme__controls .hme-radius__scale { display: none; }
-  .hme--pc .hme__controls .hme-radius__quick button { flex: 0 0 auto; padding: 5px 10px; }
-  .hme--pc .salary-ticket .salary-ticket__paper { margin-top: 8px; display: flex; align-items: stretch; }
-  .hme--pc .salary-ticket .salary-ticket__amounts { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 6px; flex: 3 1 0; }
-  .hme--pc .salary-ticket .salary-ticket__amounts button { min-height: 44px; padding: 6px 2px; }
-  .hme--pc .salary-ticket .salary-ticket__footer { border-top: 0; border-left: 1px solid #e3e8ed; flex: 1 1 0; grid-template-columns: 1fr; padding: 6px; }
-  .hme--pc .salary-ticket .salary-ticket__footer button { min-height: 0; padding: 4px; }
-  .hme--pc .salary-ticket .salary-ticket__hint { display: none; }
-  .hme--pc .hme__map { grid-area: map; }
-  .hme--pc .hme__panel { grid-area: panel; border-left: 0; border-right: 1px solid #eef0f3; padding: 14px; }
-  .hme--pc .hme-list { display: flex; flex-direction: column; gap: 12px; }
-  .hme--pc .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
+/* 대표 2026-12-21 시안 — PC 메인 지도(.hmx, DesktopHomeMapExplorer가 모바일 배치가 아닐 때만 씀):
+   위쪽 필터 한 줄 → 제목·정렬·보기 전환 줄 → 왼쪽 공고 목록 40% · 오른쪽 일자리 지도 60% → 화면 안내 줄.
+   모바일(760px 이하) 배치·공고 카드(JobCard) 틀·지도 기능은 그대로. */
+.hme.hmx {
+  display: grid; height: auto; overflow: visible; background: transparent; border: 0; border-radius: 0;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "bar bar" "hint hint" "head head" "panel map" "guide guide";
+  column-gap: 20px; row-gap: 14px;
 }
+.hmx-bar { grid-area: bar; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 14px 18px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, .04); }
+.hmx-field { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: #0f172a; }
+.hmx-field + .hmx-field { padding-left: 18px; border-left: 1px solid #eef0f3; }
+.hmx-field__label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hmx-field__label svg { color: var(--color-primary); }
+.hmx-field select, .hmx-head__sort select { height: 40px; padding: 0 30px 0 12px; border: 1px solid #d9dee5; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #0f172a; min-width: 120px; }
+.hmx-search { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 26px; border: 0; border-radius: 8px; background: var(--color-primary); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.hmx-hint { grid-area: hint; margin: 0; }
+.hmx-head { grid-area: head; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.hmx-head__title { margin: 0; font-size: 24px; font-weight: 800; color: #0f172a; }
+.hmx-head__title strong { color: var(--color-primary); }
+.hmx-head__origin { font-size: 13px; color: #64748b; }
+.hmx-head__sort { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; font-size: 14px; color: #475569; }
+.hmx-head__views { display: inline-flex; gap: 10px; }
+.hmx-head__views button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid #d9dee5; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #0f172a; cursor: pointer; }
+.hmx-head__views button.is-active { background: #fff1f1; border-color: #fecaca; color: var(--color-primary); }
+.hme.hmx .hme__panel { grid-area: panel; height: clamp(560px, calc(100vh - 220px), 720px); border: 0; padding: 0 4px 0 0; overflow-y: auto; }
+.hmx .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
+.hmx-empty { margin: 0; padding: 24px; text-align: center; color: #64748b; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; }
+.hmx-mapcard { grid-area: map; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; height: clamp(560px, calc(100vh - 220px), 720px); box-sizing: border-box; }
+.hmx-mapcard__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hmx-mapcard__head h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; color: #0f172a; }
+.hmx-mapcard__head h2 svg { color: var(--color-primary); }
+.hmx-mapcard__head p { margin: 4px 0 0; font-size: 14px; color: #475569; }
+.hmx-big { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--color-primary); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.hme.hmx .hme__map { flex: 1; height: auto; min-height: 0; border-radius: 10px; }
+.hmx-legend { display: flex; gap: 24px; font-size: 14px; color: #0f172a; }
+.hmx-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.hmx-legend svg { color: var(--color-primary); }
+.hmx-guide { grid-area: guide; margin: 0; display: flex; align-items: center; gap: 10px; padding: 12px 18px; background: #f3f4f6; border-radius: 10px; font-size: 14px; color: #334155; }
+.hmx-guide strong { margin-right: 18px; color: #0f172a; }
+.hme.hmx.hmx--big { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "hint" "head" "map" "guide"; }
+.hmx--big .hme__panel { display: none; }
+.hmx--big .hmx-mapcard { height: clamp(620px, calc(100vh - 180px), 860px); }
 @media (max-width: 760px) {
   .hme { margin: 12px 12px 20px; display: flex; flex-direction: column; height: auto; border-radius: 14px; }
   .hme__controls { height: min(420px, 55vh); border-right: 0; overflow-y: auto; }
