@@ -16,4 +16,11 @@ assert.equal(em.label, 'Gửi email', 'email only → Gửi email label (same bu
 assert.equal(em.href?.startsWith('mailto:hr@congty.vn?subject='), true, 'mailto recipient + subject')
 assert.equal(appApplyButton({ employerPhone: '0912345678', description: 'hr@congty.vn' }).label, 'Gọi', 'phone + email → phone stays primary')
 assert.equal(appApplyButton({ description: 'không có' }).kind, 'none', 'no email → none')
+// 대표 2026-12-21: 공개 목록에는 번호가 없다 — 연락처가 있는 공고는 상세로 가서 연락(버튼 번호는 상세에서 한 건씩).
+const listed = appApplyButton({ id: 'sb-7', hasContact: true, description: 'Làm ca ngày' })
+assert.equal(listed.kind, 'contact', 'has_contact without phone in list → contact')
+assert.equal(listed.label, 'Liên hệ', 'label goes to detail')
+assert.equal(listed.to, '/viec-lam/sb-7', 'routes to detail')
+assert.equal(listed.href, undefined, 'no tel link without the number')
+assert.equal(appApplyButton({ id: 'sb-8', hasContact: false }).kind, 'none', 'no contact flag → none')
 console.log('app applyAction: internal / contact(phone, zalo) / none follow resolveApplyAction passed')

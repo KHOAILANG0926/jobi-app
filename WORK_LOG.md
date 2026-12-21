@@ -1,3 +1,10 @@
+## 2026-12-21 — 공개 응답 전화번호 노출 차단(중대 장애, Claude, #1681)
+- 요청: 대표 "전화번호가 공개 페이지 소스(__INITIAL_STATE__)와 공개 API 응답에 포함되는 문제를 중대한 장애로 처리" — 경로·범위 확인, 최소 수정, 승인 대상이면 PR에서 멈춤.
+- 확인: 운영 SSR 소스와 비로그인 REST에 공개 공고 56건 전부의 employer_phone, Zalo 9, 번호 든 설명 54(화면 글자에는 없음). 비공개 행·source_text·지원서는 막혀 있음.
+- 변경: migration `20261221160000_public_contact_hide.sql`(anon의 번호·담당자·설명 칸 조회 회수, `public_job_texts` 번호 지운 설명·연락 여부, `public_job_contact` 공고 하나 연락처) · `fetchJobsData` 번호 칸 안 읽고 함수로 설명 · 상세(웹·앱) `useJobContact`로 버튼 번호 한 건씩 · 앱 카드·지도 카드 연락 버튼은 상세로 이동 · CLAUDE.md·RULES_CORE·정책 색인 한 줄.
+- 검증: 운영 공개 공고 56건(1242줄) DB 판정 = 화면 판정, pglite 시험·실제 PostgreSQL 16 setup→migration→local→production_check 통과, test:changed 191/191, tsc·build.
+- 남은 문제: 로그인 역할(authenticated)은 아직 원래 표에서 번호를 읽을 수 있음(누구나 가입 가능) — 기업 본인·관리자 경로를 함수로 옮긴 뒤 다음 단계. 대표 Approve·병합 뒤 운영 재확인.
+
 ## 2026-12-21 — 다시 판정에서 고른 원문만·지도 한도 안 풀리면 멈춤 (Claude, #1681)
 - 요청: 대표 "Chợ Tốt은 Google 429가 풀린 것을 확인한 뒤 미확인 12~13건만 같은 표본으로 무저장 재판정, 안 풀렸으면 추가 호출 말 것".
 - 변경: `crawler/intake_manual.py` 입력 `replay_source`에 `chotot@3,5,7-15`(이전 보고의 원문 번호) — 고른 원문만 다시 판정, 고른 원문이 지도 한도(google_quota·provider_quota)로 보류되면 나머지는 부르지 않고 멈춘 줄을 남김. 워크플로·받는 곳은 그대로.
@@ -54,9 +61,3 @@
 - 검증: 새 시험이 master 엔진에서 실패 확인 → 수정 뒤 tsc·npm test 189/189·build·정책 검사(로컬) 통과. 격리 DB·화면 검사는 CI.
 - 후속(대표 확인 2건): occupation-fill DB 재사용에 판독기 판(v) 조건 추가(판 없는 예전 판정 전파 차단), 목록 줄 매장 분리는 주소 지시문·원문 대조 시험 추가(실제 AI 동작은 운영 미검증).
 - 남은 문제: BOSCH 원문 미확인(원인 미확인 — 수정 안 함), 위치 보완 10분 창은 유실 미확인으로 그대로, 기존 공고(7802~7811) 그대로.
-
-## 2026-12-16 — 크롤링 독립 감사 F1~F7 수정 (Claude)
-- 요청: 대표(GPT 지시문) "Codex 감사 공통 결함 F1~F7 수정해 크롤링 개발 마무리, 실전 크롤링은 별도 지시".
-- 변경: `api/_lib/intake-store.ts`(holdName 지점 꼬리·matchExisting 다른 원문 제외·registerNew 분리·discoverNewBranches가 새 공고 판정 재사용) · `src/lib/intakeEngine.ts`(branch_location이면 AI 주소 판독 생략·새 공고 지점 분리·기존 보완만 keep_site_rows) · `api/_lib/auto-location-runtime.mjs`(multiSite는 keep_site_rows일 때만) · `crawler/ingest_gateway.py`(같은 두 판정) · `scripts/ops/inspect-scope.mjs`·`job-inspect.mjs`(F7 재시도 자격) · CLAUDE.md 3곳.
-- 검증: 수정 전 master 사본에서 새 시험 F1~F6 실패·F7 옛 조건 false 재현 → 수정 뒤 tsc·npm test 189/189·build·fill-scope(PGlite)·CI 파이썬 시험 통과. 미검증: Supabase 격리 DB 시험·정책 검사(CI에서).
-- 남은 문제: 이미 '비공개' 상세로 기록된 기존 공고(#7109 등)는 일괄 재처리 금지로 그대로.

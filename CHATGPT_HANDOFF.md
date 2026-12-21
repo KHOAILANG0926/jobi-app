@@ -1,5 +1,6 @@
 # HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
 ## 현재 작업
+- 12-21(Claude): 공개 응답 전화번호 노출 차단(대표 '중대 장애') — 비로그인 공개 조회·SSR 소스에서 전화·Zalo·담당자·원문 설명 칸 제거(migration `20261221160000_public_contact_hide`, `public_job_texts`·`public_job_contact`, 상세 `useJobContact`, 앱 카드 연락 버튼은 상세로). 대기: 대표 Approve(DB 권한·CLAUDE.md·앱 화면). 다음 단계: 로그인 역할 직접 조회 차단.
 - 12-21(Claude): 다시 판정 입력 `replay_source=chotot@번호`로 고른 원문만, 지도 한도 안 풀리면 나머지 멈춤(#1681 Chợ Tốt 미확인 12~13건용).
 - 12-21(Claude): #1681 3단계 대표 결정 PR — 2025 통합 성(합쳐 들어온 옛 성 동·군 이름이 원문에 있을 때만 성 안)·같은 이름 장소 여러 곳은 판단 보류(location_ambiguous)·직업분류 지난 판정과 대분류 다르면 판단 보류(occupation_inconsistent). 대기: 대표 Approve(CLAUDE.md).
 - 12-21(Claude): #1681 3단계 오류 수정 2건 — 성 밖 Google 후보 뒤 VietMap→Goong 이어 찾기, 번지 뒤 쉼표 주소. 병합 뒤 무저장 재판정으로 전후 비교. DMX·RRD·직업분류(3322 제외)는 대표 지시로 그대로.
