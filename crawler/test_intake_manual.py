@@ -174,6 +174,28 @@ def run():
     for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}, {"replay_source": "facebook:0"}, {"replay_source": "facebook:12"}):
         lines = []
         assert m.main(event({"text": "", **bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
+    # 고른 원문만(대표 2026-12-21 #1681): 'chotot@2-3' = 2·3번째 원문만, 한도가 안 풀렸으면 나머지는 부르지 않는다
+    for bad in ("chotot@0", "chotot@21", "chotot@5-3", "chotot@a", "chotot@"):
+        lines = []
+        assert m.main(event({"text": "", "replay_source": bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
+    assert m.replay_picks("chotot:1@3,5,7-9") == ("chotot:1", {3, 5, 7, 8, 9})
+    names = ["%064x" % i for i in range(1, 6)]
+    asked = []
+
+    def pick_fake(body):
+        asked.append(body)
+        if "replay_list" in body:
+            return 200, {"sources": [{"name": n, "text_sha256": n, "job_ids": []} for n in names]}
+        quota = body["replay_name"] == names[2]
+        return 200, {"kind": "held" if quota else "rejected", "reason": "google_quota" if quota else "not_found", "before": [], "calls": {"google": 1}}
+
+    lines = []
+    m.main(event({"text": "", "replay_source": "chotot@2-5"}), post=pick_fake, out=lines.append)
+    text = "\n".join(lines)
+    assert asked[0] == {"dry_run": True, "replay_list": {"source": "chotot"}}, asked
+    assert [b.get("replay_name") for b in asked[1:]] == [names[1], names[2]], asked
+    assert "고른 원문 4건 [2, 3, 4, 5]" in text and "### 원문 2 " in text and "### 원문 1 " not in text, text
+    assert "지도 한도 아직 안 풀림: 원문 3이 google_quota — 나머지 2건 [4, 5]은 부르지 않음" in text and "Google 2" in text, text
     lines = []
     assert m.replay_source("facebook:2") == "facebook:2", "둘째 묶음(21~40번째) 입력"
     assert m.main(event({"text": "", "replay_source": "facebook"}), post=lambda body: (503, {"error": "intake_unavailable"}), out=lines.append) == 1, lines
