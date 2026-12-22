@@ -12077,10 +12077,10 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .hmx .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
 .hmx .hme-list__cards { gap: 8px; }
 /* 대표 2026-12-21 "공고가 4개 정도 들어가는 크기": 이 목록 안에서만 카드를 가로 한 줄형으로(그림 왼쪽·글 오른쪽). 카드 내용·순서는 그대로. */
-.hme.hmx .hme-list__cards .jc { display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-areas: "logo company" "logo title" "logo meta" "logo pay"; column-gap: 12px; row-gap: 1px; align-items: center; padding: 10px 12px; height: auto; min-height: 0; }
+.hme.hmx .hme-list__cards .jc { display: grid; grid-template-columns: 70px minmax(0, 1fr); grid-template-areas: "logo company" "logo title" "logo meta" "logo pay"; column-gap: 12px; row-gap: 1px; align-items: center; padding: 10px 12px; height: auto; min-height: 0; }
 .hme.hmx .hme-list__cards .jc__header, .hme.hmx .hme-list__cards .jc__identity { display: contents; }
-.hme.hmx .hme-list__cards .jc__logo-wrap { grid-area: logo; align-self: center; width: 84px; height: 84px; margin: 0; overflow: hidden; border-radius: 8px; }
-.hme.hmx .hme-list__cards .jc__logo-wrap img, .hme.hmx .hme-list__cards .jc__logo-text { width: 84px !important; height: 84px !important; max-width: none; border-radius: 8px; object-fit: cover; padding: 0; margin: 0; }
+.hme.hmx .hme-list__cards .jc__logo-wrap { grid-area: logo; align-self: center; width: 70px; height: 70px; margin: 0; overflow: hidden; border-radius: 8px; }
+.hme.hmx .hme-list__cards .jc__logo-wrap img, .hme.hmx .hme-list__cards .jc__logo-text { width: 70px !important; height: 70px !important; max-width: none; border-radius: 8px; object-fit: cover; padding: 0; margin: 0; }
 .hme.hmx .hme-list__cards .jc__logo--mark { object-fit: contain; padding: 4px; }
 .hme.hmx .hme-list__cards .jc__company { grid-area: company; margin: 0; font-size: 12px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hme.hmx .hme-list__cards .jc__title { grid-area: title; margin: 0; min-height: 0; font-size: 14px; line-height: 1.35; -webkit-line-clamp: 1; }
