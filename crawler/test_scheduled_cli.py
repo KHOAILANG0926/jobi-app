@@ -347,8 +347,14 @@ class ScheduledCallerTests(unittest.TestCase):
         login = step("수집 서버 로그인")
         self.assertEqual(set(re.findall(r"secrets\.(\w+)", login)), {"FB_LOGIN_ID", "FB_LOGIN_PW"})
         self.assertIn("if: inputs.mode == 'login'", login)
+        remote = step("Facebook 원격 로그인")
+        self.assertEqual(set(re.findall(r"secrets\.(\w+)", remote)), {"ZALO_VNC_PASSWORD", "FB_LOGIN_ID", "FB_LOGIN_PW"})
+        self.assertIn("if: inputs.mode == 'remote_login'", remote)
+        self.assertIn("FB_HEADED=1", remote)
+        self.assertNotIn("SUPABASE_SERVICE_ROLE_KEY", remote)
+        self.assertNotIn("INTAKE_RECEIVE_KEY", remote)
         self.assertNotIn("inputs.mode != 'dryrun'", src)
-        others = [b for b in steps if b not in (dry, save, keep, login)]
+        others = [b for b in steps if b not in (dry, save, keep, login, remote)]
         for b in others:
             self.assertNotRegex(b, r"secrets\.(?!GITHUB_TOKEN)", b.split("\n", 1)[0])
 
