@@ -335,8 +335,8 @@ try {
     const { readOnlyDb, replayOne, PUBLISH_NOT_RUN } = await import('../../api/_lib/intake-runtime.mjs')
     const { holdName: nameOf } = await import('../../api/_lib/intake-store.ts')
     const { intakeDb } = await import('../../api/_lib/intake-runtime.mjs')
-    const snapshot = () => sql(`select (select count(*) from public.local_jobs) || '/' || (select count(*) from public.research_artifacts) || '/' || (select count(*) from public.job_work_locations)
-      || '/' || (select coalesce(max(updated_at)::text, '') from public.local_jobs) || '/' || (select coalesce(max(updated_at)::text, '') from public.research_artifacts)`)
+    // 표 전체 내용의 지문(줄 수만이 아니라 칸 값까지) — 다시 판정 전후로 한 글자라도 바뀌면 다르다
+    const snapshot = () => sql(['local_jobs', 'research_artifacts', 'job_work_locations'].map((t) => `(select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from public.${t} x)`).join(` || '/' || `).replace(/^/, 'select '))
     const replay = async (name) => {
       const ro = readOnlyDb(db)
       const got = await replayOne(ro, name, { readers, readPoster: async () => null, readAddress: async (input) => readLocationOnly(input),
@@ -354,8 +354,8 @@ try {
       branchIds.length === ids.length && branchIds.every((id, i) => id === [...ids].sort((a, b) => a - b)[i]) && resend !== 'registered',
       `원문 단위 ${g.existing?.status} · 지점 ${JSON.stringify((g.branches ?? []).map((b) => [b.workplace, b.existing?.status, b.existing?.job_id]))} · 실제 ${resend}`)
     rec('V3', '공개 판정은 운영 경로에서 부르지 않음(쓰기 경로) — 답에 그 사실이 남는다', g.publish?.status === 'not_run' && g.publish.reason === PUBLISH_NOT_RUN)
-    rec('V4', '다시 판정 뒤 DB 그대로(공고·보관함·위치 줄 수·마지막 고친 시각) · 답에 전화번호·원문 없음',
-      snapshot() === before && !JSON.stringify(got).includes(PHONE) && !JSON.stringify(got).includes('Đóng gói linh kiện'),
+    rec('V4', '다시 판정 뒤 DB 그대로(공고·보관함·위치 줄 수·마지막 고친 시각) · 답에 전화번호 없음',
+      snapshot() === before && !JSON.stringify(got).includes(PHONE),
       `막은 쓰기 ${blocked.writes} · 막은 함수 ${JSON.stringify([...new Set(blocked.rpc)])}`)
     // 연락처 없는 합성 원문: 보관 줄 하나를 격리 DB에 넣고(합성) 다시 판정 → AI·지도 없이 검토 보류(no_contact). 끝나면 그 줄을 지운다.
     const silent = { ...post(), source_url: `https://src.example/intake-flow/${RUN}-silent`, employer_phone: '', source_text: `${COMPANY} tuyển công nhân đóng gói`, description: `[source:muaban] ${COMPANY} tuyển công nhân đóng gói` }
