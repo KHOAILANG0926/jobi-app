@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import AppProviders from './data/AppProviders'
+import { LangProvider } from '../lib/i18n'
 import { AppFiltersProvider } from './filters/AppFilters'
 import AppShell from './AppShell'
 import AppErrorBoundary from './AppErrorBoundary'
@@ -37,6 +38,7 @@ const SignupScreen = lazy(() => import('./account/LoginScreens').then((m) => ({ 
 const BUILT = new Set(['/', '/goi-y', '/ban-do', '/ho-so', '/cong-dong', '/biz', '/biz/quan-ly-tin', '/biz/doanh-nghiep', '/biz/dang-tin'])
 export default function AppRoot() {
   return (
+    <LangProvider>
     <AppProviders>
       <AppFiltersProvider>
         <BrowserRouter basename="/app">
@@ -80,5 +82,6 @@ export default function AppRoot() {
         </BrowserRouter>
       </AppFiltersProvider>
     </AppProviders>
+    </LangProvider>
   )
 }
