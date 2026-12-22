@@ -90,7 +90,7 @@ jobs:
           fi
           [ -x "$HOME/vnc/usr/bin/x11vnc" ] && ln -sf "$HOME/vnc/usr/bin/x11vnc" "$HOME/bin/x11vnc"
           command -v Xvfb >/dev/null || { [ -x "$HOME/vnc/usr/bin/Xvfb" ] && ln -sf "$HOME/vnc/usr/bin/Xvfb" "$HOME/bin/Xvfb"; }
-          echo "LD_LIBRARY_PATH=$HOME/vnc/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          echo "VNC_LIB=$HOME/vnc/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"  # x11vnc에만 줌(파이썬·크롬 라이브러리 경로는 그대로)
           command -v websockify >/dev/null || python -m pip install -q websockify==0.12.0 >/dev/null 2>&1 || true
           [ -f "$HOME/novnc/vnc.html" ] || { mkdir -p "$HOME/novnc" && curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz | tar xz -C "$HOME/novnc" --strip-components=1; }
           echo "NOVNC_DIR=$HOME/novnc" >> "$GITHUB_ENV"
@@ -108,14 +108,14 @@ jobs:
         run: |
           set +e  # 어느 도구가 멈췄는지 기록을 남기려고 자동 종료를 끔(2026-12-22 실행 51096822336이 기록 없이 실패)
           show() { for f in /tmp/rv-*.log; do echo "── $f"; tail -n 8 "$f" | grep -v -i passwd; done; }
-          CHROME=$(LD_LIBRARY_PATH= python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()" 2>/tmp/rv-chrome-path.log)
+          CHROME=$(python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()" 2>/tmp/rv-chrome-path.log)
           [ -x "$CHROME" ] || { echo "::error title=크롬 경로 못 찾음::"; show; exit 1; }
           PROFILE="$ZALO_STATE_DIR/profile"; mkdir -p "$PROFILE"; chmod 700 "$PROFILE"
           Xvfb :77 -screen 0 1366x900x24 >/tmp/rv-xvfb.log 2>&1 & XV=$!
           sleep 2; export DISPLAY=:77
           kill -0 $XV 2>/dev/null || { echo "::error title=가상 화면(Xvfb) 실패::"; show; exit 1; }
-          LD_LIBRARY_PATH= "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/tmp/rv-chrome.log 2>&1 & CH=$!
-          x11vnc -display :77 -forever -shared -localhost -passwd "$VNC_PW" -rfbport 5977 -o /tmp/rv-x11vnc.log -bg >/dev/null 2>&1
+          "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/tmp/rv-chrome.log 2>&1 & CH=$!
+          LD_LIBRARY_PATH="$VNC_LIB:${LD_LIBRARY_PATH:-}" x11vnc -display :77 -forever -shared -localhost -passwd "$VNC_PW" -rfbport 5977 -o /tmp/rv-x11vnc.log -bg >/dev/null 2>&1
           sleep 2; pgrep -f "x11vnc -display :77" >/dev/null || { echo "::error title=x11vnc 실패::"; show; kill $CH $XV 2>/dev/null; exit 1; }
           websockify --web "$NOVNC_DIR" 6977 localhost:5977 >/tmp/rv-ws.log 2>&1 & WS=$!
           sleep 2; kill -0 $WS 2>/dev/null || { echo "::error title=websockify 실패::"; show; kill $CH $XV 2>/dev/null; exit 1; }
