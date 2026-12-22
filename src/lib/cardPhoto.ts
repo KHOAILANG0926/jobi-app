@@ -66,6 +66,18 @@ export function managedPhotoKind(file: string): 'stock' | 'ai' | undefined { ret
 /** AI 그림 표시 대상 판정(대표 2026-11-28) — 이미지 목록 kind='ai'인 우리 그림만. 기업 사진·브랜드 로고·실제 사진(stock)은 아니다. */
 export const AI_PHOTO_LABEL = 'Ảnh minh họa (AI)'
 export const isAiPhoto = (url?: string | null): boolean => !!url && managedPhotoKind(url) === 'ai'
+/** 실제 공용 사진 표시(대표 2026-12-22 A안): 다른 곳에서 찍은 공용 사진(목록 kind='stock')을 그 회사 사업장으로 오해하지 않게 '참고 이미지' 표시.
+ * 사업장 실제 사진(workplace_ref)·브랜드 전용 사진(brand_id)·중립 기본 이미지(khac)·기업이 올린 사진·로고는 표시하지 않는다. */
+export const STOCK_PHOTO_LABEL = 'Ảnh minh họa'
+/** 사진 표시 문구 한 곳 — AI 그림이면 'Ảnh minh họa (AI)', 실제 공용 사진이면 'Ảnh minh họa', 그 밖에는 없음. */
+export function photoLabel(url?: string | null): string | null {
+  if (!url || url === NEUTRAL_PHOTO) return null
+  const m = MANAGED.find((x) => x.file === url)
+  if (!m) return null
+  if (m.kind === 'ai') return AI_PHOTO_LABEL
+  const own = m as ManagedImage & { workplace_ref?: string; brand_id?: number }
+  return own.workplace_ref || own.brand_id ? null : STOCK_PHOTO_LABEL
+}
 
 export interface PhotoJob {
   id?: string | number
