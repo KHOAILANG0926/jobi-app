@@ -123,3 +123,12 @@ console.log('cardPhoto ok')
   eq(jobPhotoUrl({ company: 'Woojoen', occupationCode: '82022', description: 'định danh điện tử', photoClass: cls(null) }).includes('electronics'), false, '7422 identity text is not a production line')
   eq(jobPhotoUrl({ company: 'Bún chả', occupationCode: '5120', photoClass: cls('nha_hang_nuong') }).includes('serving_bbq'), false, '7485 grill cook is not a waiter')
 }
+
+// ⑨ 참고 이미지 표시(대표 2026-12-22 A안): 전자 공장 엔지니어(#8076 모양) → 전자 공장 일반 실제 사진 + 'Ảnh minh họa'(다른 공장 사진을 그 회사로 오해하지 않게)
+{
+  const { photoLabel } = await import('./cardPhoto.ts')
+  const url = u('cntt_ky_thuat', '21410', cls('nha_may_dien_tu'))
+  eq(url, '/images/industry/general_electronics/general_electronics_003.webp', '전자 공장 엔지니어 → 전자 공장 일반 사진')
+  eq(photoLabel(url), 'Ảnh minh họa', '실제 공용 사진 → 참고 이미지 표시')
+  eq(photoLabel('/images/industry/khac.jpg'), null, '중립 이미지 → 표시 없음')
+}
