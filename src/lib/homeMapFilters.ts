@@ -79,6 +79,10 @@ export interface HomeMapFilterState {
   radiusKm: number
   salaryMode?: 'daily_hourly' | 'negotiable'
   minSalary: number | null
+  /** PC 메인 지도 최대 월급(대표 2026-12-21 시안). 공고 월급 시작 금액이 이 값 이하. 없으면 제한 없음. */
+  maxSalary?: number | null
+  /** PC 메인 지도 근무 형태(대표 2026-12-21 시안). 공고에 적힌 근무 형태만 — 값이 없는 공고는 고르면 빠짐. */
+  workType?: 'full_time' | 'part_time' | 'seasonal' | null
   includeNegotiable: boolean
   categories: JobCategory[]
   /** 공식 직업분류 2단계 그룹 코드(예: '82' Thợ lắp ráp). 비어 있으면 전체. 미분류 공고는 그룹 선택 시 제외. */
@@ -105,7 +109,7 @@ export function verifiedJobPoints(job: Job): MapJobPoint[] {
 }
 
 /** Compare stated monthly amounts; never convert daily/hourly pay. Ranges use the lower endpoint. */
-function monthlySalaryAmount(job: Job): number | null {
+export function monthlySalaryAmount(job: Job): number | null {
   const basics: number[] = []
   const number = String.raw`(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)`
   const money = new RegExp(`(${number})(?:\\s*(?:-|–|—|den|toi)\\s*(${number}))?\\s*(trieu|tr\\b|k\\b|dong|vnd|đ)`)
@@ -146,6 +150,8 @@ export function matchesSalary(job: Job, minSalary: number | null, _includeNegoti
 
 export function matchesFilters(job: Job, f: HomeMapFilterState): boolean {
   if (!matchesSalary(job, f.minSalary, f.includeNegotiable, f.salaryMode)) return false
+  if (f.maxSalary != null) { const amount = monthlySalaryAmount(job); if (amount === null || amount > f.maxSalary) return false }
+  if (f.workType && job.employmentType !== f.workType) return false
   if (f.categories.length > 0 && !jobCategories(job).some((c) => f.categories.includes(c as never))) return false
   if (!matchesOccupationGroups(job, f.occupationGroups ?? [])) return false
   for (const key of f.extras) {

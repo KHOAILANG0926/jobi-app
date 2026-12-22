@@ -1,3 +1,17 @@
+## 2026-12-22 — 메인 지도 위치 저장 방식 변경 #1691: 브라우저 저장 삭제, 로그인 계정에 지역 이름만 (Claude)
+- 요청: 대표 "위치를 PC 브라우저 localStorage에 저장하면 안 됩니다. 로그인 사용자가 직접 고른 지역만 서버의 계정 설정에 저장, GPS 좌표는 저장·전송 금지, 비로그인은 기억 안 해도 됨".
+- 변경: `user_profiles.map_region` 칸 하나 추가(`20261222120000_user_map_region.sql`, 숫자=좌표 거부, 본인 줄만). PC·모바일 웹 지도가 `useAccountMapRegion.ts`로 저장·복원. 예전부터 있던 지도 화면 자리 저장(`vgb:map-r1:viewport`)도 같은 이유로 삭제 — 같은 방문 안에서만 메모리로 유지. 핀 검사기는 주소 `?map=위도,경도,확대`로 자리를 엶. 개인정보처리방침에 한 문장 추가.
+- user_metadata를 안 쓴 이유: 로그인 세션 사본이 localStorage에 남아 지역 이름이 같이 저장됨.
+- 검증: tsc·build·npm test 193/193, 모바일 홈 검사(PC·모바일 × 로그인·비로그인: 저장소에 위치 없음, GPS 미전송, 복원), 격리 핀 검사, 실제 PostgreSQL에서 migration·권한 시험.
+- 남은 문제: 대표 승인 → 병합 → migration 적용 → 운영 확인. 예전 방문자의 브라우저에 이미 남은 값은 읽지 않지만 지우지도 않음.
+
+## 2026-12-22 — PC 메인 지도 시안 배치 #1691: master 충돌·모바일 홈 검사 정리 (Claude)
+- 요청: 대표 "이거 왜 그대로지?"(승인한 #1691이 운영에 안 보임) → "진행".
+- 원인: 승인 전에 #1692가 병합돼 `test-desktop-baseline.mjs` 기록 줄이 충돌. #1696이 검사기 4개를 새 화면에 맞췄지만 `test-mobile-home.mjs`의 PC 폭 확인은 빠짐.
+- 변경: 충돌은 양쪽 줄 유지. `scripts/test-mobile-home.mjs` — PC 폭은 위쪽 필터 한 줄·목록 40%/지도 60%·위치 선택 확인, 새로고침 뒤 위치 기억 확인 추가. 화면은 PC 지도 목록의 공고 그림만 84×70 → 70×70(`index.css`, 모든 공고 카드 그림 70×70 검사 기준).
+- 검증: tsc·build·npm test 193개, 모바일 홈·WebGL 없음·메뉴·카드·머리·반경·기준값 검사 통과(로컬).
+- 남은 문제: 대표 재승인 뒤 병합·운영 확인. `map-pin-fit-check`(수동 검사)는 로컬에서 시간 초과(지도 타일 접속이 막힌 환경) — 미확인.
+
 ## 2026-12-22 — 지도 운영 검사기: 막힌 설명 칸 대신 공개 글 함수로 읽기 (Claude, #1701)
 - 요청: 대표 "#1692 운영 적용·배포·노출 차단 확인".
 - 확인: migration은 적용됐고 운영 점검은 #1698 뒤 통과. deploy-verify는 #1698에서 지도·메뉴 검사를 건너뛰어 성공했고, #1700에서 처음 돌아 `permission denied for table local_jobs`로 실패.
@@ -50,16 +64,3 @@
 - 검증: companyPlaceSearch·autoLocationResolver·_intake·auto-location-runtime·test_intake_manual 통과, tsc·build, test:changed 191/191, 승인 판정기(로컬 변경 목록) 자동.
 - 후속(#1683 병합 뒤 다시 판정에서 발견): 실행 요약의 Google 장소 이름표 — 좌표가 있을 때만 '원래 성 밖이라 따르지 않은', 없으면 '판정 기록의'(채택된 장소에 '따르지 않은'이 붙던 결함).
 - 남은 문제: 병합 뒤 같은 표본 다시 판정으로 성 경계(Facebook·site8)·직업분류(Zalo·Muaban) 원인 확인. RRD·DMX 약칭과 현장 영업 분류는 대표 결정.
-
-## 2026-12-21 — 베트남 상용화 작업 그룹 #1681·이슈 1단계 정리·거짓 경보 수정 (Claude)
-- 요청: 대표 상용화 범위·완료 조건 확정 → #1681 등록 → 1단계 이슈 분류(읽기만) → "권고대로 진행".
-- 변경: 이슈 39건 닫음(거짓 경보 14·대체된 경보 13·해결 기록 4·#1508·#1681로 합침 6, 근거 댓글) · 작업 중 표시 6건 뗌 · 저녁 8시 보고(admin-location-evening-report) 다시 켬 · `deploy-success-pickup.sh` 작업 큐가 꺼져 있으면 부르지 않고 성공으로 끝냄(조회 실패도 부르지 않음) + 시험 `automerge-recovery.test.mjs` 4a.
-- 검증: tsc·build 통과, automerge-recovery·work-group 시험 통과, 고치기 전 코드로 4a 실패 재현.
-- 남은 문제: 등록 뒤 보충(job-ocr-check)은 2단계 시험 수집과 함께 켬. 작업 중 표시를 뗀 ai-task 이슈 6건은 작업 큐를 다시 켜면 다시 집힘.
-
-## 2026-12-19 — 관리자 화면 정리: 공고 구역·실제 사용자·브랜드 수정 칸 (Claude)
-- 요청: 대표 "관리해야 되는 항목 따로, 완료된 공고 일렬로 둘 필요 없음 / 유저는 실제 유저 / 브랜드 수정 눌러도 뭐 하는 게 없어" → "수정해".
-- 변경: `AdminJobs.tsx` 처리 필요(비공개·숨김 아님·마감 전 + 확인할 줄)·운영 중·종료·숨김·직접 등록 구역 · `AdminDashboard.tsx` 등록 양식을 직접 등록 구역으로, 대시보드 숫자 실제 가입자만 · `AdminUsers.tsx` 이메일·전화·최근 로그인, 시험 계정 기본 숨김 · `AdminBrands.tsx` 수정 칸을 누른 줄 아래 · migration `20261219120000_admin_list_users_contact.sql`(+setup·local·production_check) · 선행 PR #1644 검사기(`admin-navigation-check.mjs`) 구역 화면 대응.
-- 검증: tsc·npm test 191/191, 시험 PostgreSQL(16) setup→migration→local·production_check 통과(예전 함수로는 local 실패 확인), 관리자 화면 검사 새 화면·master 화면 둘 다 PASS, 화면 캡처 확인.
-- 남은 문제: 대표 지시로 정기 실행을 끈 상태(승인 검사·봇 병합만 다시 켬). 처리 필요 구역에는 공개 규정에 막힌 공고 전체가 들어감(비공개 이유는 내용 보기에서).
-

@@ -1,3 +1,10 @@
+// 2026-12-22: DesktopHomeMapExplorer.tsx — 대표 "위치를 PC 브라우저 localStorage에 저장하면 안 됨": 아래 12-21 '이 브라우저에 기억'을 없애고, 로그인 사용자가 직접 고른 지역 이름만 계정에 저장·복원(components/home/useAccountMapRegion.ts). GPS 좌표는 저장·전송 없음. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
+// 2026-12-22: index.css — PC 메인 지도 목록(.hmx) 공고 그림을 84px → 70px(모든 공고 카드 그림 70×70 검사 기준, 84×70으로 비율이 틀어져 있던 것). 기준값 갱신.
+// 2026-12-21: DesktopHomeMapExplorer.tsx — PC 목록 불러오는 중 글자를 아래 조건 칸과 겹치지 않게(Đang tải danh sách việc làm…). 기준값 갱신.
+// 2026-12-21: index.css — 대표 "공고 4개 정도 들어가는 크기": PC 메인 지도 왼쪽 목록(.hmx) 안에서만 공고 카드를 가로 한 줄형(그림 왼쪽 84px·회사·제목·지역·급여 오른쪽)으로. 카드 내용·순서·다른 화면 카드 변경 없음. 기준값 갱신.
+// 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 "크게 보기가 왜 2개나 있어? 수정해": 지도 카드 머리의 중복 지도 크게 보기 버튼(.hmx-big) 삭제, 위쪽 목록 보기/지도 크게 보기 한 쌍만 남김. 기준값 갱신.
+// 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 시안(이미지) 그대로: PC 메인 지도를 위쪽 필터 한 줄(위치·검색 반경·최소~최대 월급·근무 형태·일자리 검색) → 제목·정렬·목록/지도 크게 보기 → 왼쪽 공고 목록 40%(기존 JobCard) · 오른쪽 일자리 지도 60%(제목·범례) → 화면 안내 줄(.hmx). 모바일 배치·공고 카드 틀·지도 기능 변경 없음. 기준값 갱신.
+// 2026-12-21: DesktopHomeMapExplorer.tsx — 대표 "한 번 위치를 정하면 다음에 Hoàn Kiếm으로 가지 말고 그 위치로": 지도 출발 위치(지역 선택·지도에서 고른 곳·Gần tôi)를 이 브라우저에 기억해 다음 방문 때 씀(lib/mapOrigin.ts). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-22: JobDetail.tsx — 대표 「연락처 공개 응답 노출 중대 장애」: 전화·Zalo 단추를 누를 때만 번호를 받는 JobContactLink로 바꿈(같은 a 태그·className·글자). 칸·순서·치수·CSS·문구 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정"(운영 재검증): 상세요강 칸 위 근무조건 줄(이름표: 값)을 tr()로 감쌈(모바일 Thời gian làm việc 등이 번역 안 됨). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정": 같은 회사 다른 공고 제목에 저장된 제목 번역(titleTr, 카드와 같은 함수)만 더함. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
@@ -96,7 +103,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "4d25ce39b261b80d26959322d49aab34bd7f6f0a574fc5d9fdbc3f05ac39e3e5",
+    "sha256": "bcdca6c6474296e024c2d6e05597287dedcb0693836a9368c196069d95e9e78a",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -128,7 +135,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "a810ef706cfda2d2493fd8ddce0c8c78adcbfa4140876dee8106b5bfc149433e",
+    "sha256": "c1c8078f6fc4575cb453c52587882843b0e3c90cb9e03058b67e413c72544876",
     "restore": []
   },
   {

@@ -64,11 +64,14 @@ try {
     } else {
       assert.equal(await page.locator('.layout__header').isVisible(), true)
       assert.equal(await page.locator('.home-brand-hero').isVisible(), true)
-      assert.equal(await page.locator('.hme__controls').isVisible(), true)
+      // 대표 2026-12-21 PC 시안: 왼쪽 필터 칸·지도 요약 대신 위쪽 필터 한 줄 + 왼쪽 공고 목록 + 오른쪽 지도.
+      assert.equal(await page.locator('.hmx-bar').isVisible(), true)
       assert.equal(await page.locator('.home-location-notice').isVisible(), false, 'desktop added notice removed')
       assert.equal((await page.locator('.home-brand-hero__lead').innerText()).trim(), 'Hàng nghìn cơ hội việc làm tốt đang chờ bạn')
-      assert.equal(await page.locator('[data-testid="map-area-summary"] h2').innerText(), 'Trong khung bản đồ')
-          assert.equal(await page.locator('#hme-region').inputValue(), 'Hà Nội')
+      assert.equal((await page.locator('.hmx-head__title').innerText()).startsWith('Việc làm gần bạn'), true)
+      const [list, map] = await Promise.all(['.hmx .hme__panel', '.hmx-mapcard'].map(q => page.locator(q).boundingBox()))
+      assert.ok(list.x + list.width <= map.x + 1 && Math.abs(map.width / (list.width + map.width) - 0.6) < 0.02, `PC 목록 40% · 지도 60%: ${list.width} / ${map.width}`)
+      assert.equal(await page.getByRole('combobox', { name: 'Vị trí', exact: true }).inputValue(), 'Hà Nội')
     }
     assert.deepEqual(errors, [], 'no uncaught page errors')
     results.push({ kind: 'public-live', width, ok: true })
@@ -126,6 +129,11 @@ try {
   assert.match(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/)
   results.push({ kind: 'browser-only-fixture', case: 'carousel/filter/reset/manual-region/GPS-allow-deny', ok: true })
 
+  // 대표 2026-12-22: 현재 위치(GPS)는 방문 간 기억하지 않는다 — 새로고침하면 처음 상태로.
+  await page.reload()
+  await ready(page)
+  assert.doesNotMatch(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/, 'GPS is not remembered')
+
   for (const count of [0, 1, 2, 3, 4]) {
     rows = fixtures.slice(0, count)
     await page.reload()
@@ -148,6 +156,70 @@ try {
   assert.equal(await page.locator('.home-discovery-empty').isVisible(), false, 'query error is not an empty result')
   results.push({ kind: 'browser-only-fixture', case: 'API-error-distinct-from-empty', ok: true })
   await context.close()
+  // 대표 2026-12-22: 위치는 브라우저 저장소에 두지 않고, 로그인 사용자가 직접 고른 지역 '이름'만 계정(user_profiles.map_region)에 저장해 다음 방문 때 되살린다.
+  // 현재 위치(GPS) 좌표는 저장하지도 보내지도 않는다(지도 그림 회사의 타일 요청은 우리 서버가 아니라 제외). 비로그인은 계정에 아무것도 보내지 않는다. 서버 응답은 가짜다(운영 쓰기 없음).
+  for (const mobile of [true, false]) for (const signedIn of [true, false]) {
+    const label = `${mobile ? 'mobile' : 'desktop'}-${signedIn ? 'signed-in' : 'guest'}`
+    const ctx = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 900 }, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block', geolocation: { latitude: 21.123457, longitude: 105.987653 }, permissions: ['geolocation'] })
+    const uid = '00000000-0000-4000-8000-0000000000a1'
+    let account = null  // 계정 줄(없음에서 시작 — 프로필을 아직 안 쓴 계정)
+    const writes = []
+    const sent = []
+    ctx.on('request', r => { if (/supabase\.co|\/api\//.test(r.url())) sent.push(decodeURIComponent(r.url()) + ' ' + (r.postData() ?? '')) })
+    if (signedIn) await ctx.addInitScript(id => {
+      const b64 = v => btoa(JSON.stringify(v)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
+      const exp = Math.floor(Date.now() / 1000) + 3600
+      const user = { id, aud: 'authenticated', role: 'authenticated', email: 'test-only@example.com', app_metadata: {}, user_metadata: { name: 'TEST ONLY', role: 'seeker' }, created_at: '2026-12-22T00:00:00Z' }
+      localStorage.setItem('sb-edhuesdnuxlbcfephutq-auth-token', JSON.stringify({ access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, role: 'authenticated', exp })}.dGVzdA`, refresh_token: 'test-only', token_type: 'bearer', expires_in: 3600, expires_at: exp, user }))
+    }, uid)
+    await ctx.addInitScript(() => {
+      window.__stored = []
+      const set = Storage.prototype.setItem
+      Storage.prototype.setItem = function (k, v) { window.__stored.push(`${k}=${v}`); return set.call(this, k, v) }
+    })
+    await ctx.route('**/auth/v1/**', route => route.fulfill({ json: {} }))
+    await ctx.route('**/rest/v1/**', route => {
+      const req = route.request(), table = new URL(req.url()).pathname.split('/').pop(), single = /pgrst\.object/.test(req.headers().accept ?? '')
+      if (table !== 'user_profiles') return route.fulfill({ json: table === 'local_jobs' ? fixtures : single ? null : [] })
+      if (req.method() === 'GET') return single && !account ? route.fulfill({ status: 200, json: [] }) : route.fulfill({ json: single ? account : account ? [account] : [] })
+      const body = JSON.parse(req.postData()); writes.push(body)
+      if (req.method() === 'PATCH' && !account) return route.fulfill({ json: [] })
+      account = { ...account, ...body }
+      return route.fulfill({ status: req.method() === 'POST' ? 201 : 200, json: [{ user_id: uid }] })
+    })
+    await ctx.route('**/api/map-locations?**', route => route.fulfill({ json: { points: {} } }))
+    const p = await ctx.newPage()
+    const where = () => mobile ? p.locator('.home-mobile-header__location').innerText() : p.getByRole('combobox', { name: 'Vị trí', exact: true }).evaluate(el => el.selectedOptions[0].textContent)
+    const showing = async re => { for (let i = 0; i < 50 && !re.test(await where()); i++) await p.waitForTimeout(200); assert.match(await where(), re, label) }
+    await p.goto(base); await ready(p)
+    // ① 현재 위치를 써도 저장·전송 없음
+    if (mobile) { await p.locator('.home-mobile-header__location').click(); await p.locator('.hme-loc__menu').getByRole('button', { name: 'Gần tôi', exact: true }).click(); await p.getByRole('button', { name: 'Đóng bộ lọc', exact: true }).click() }
+    else await p.getByRole('combobox', { name: 'Vị trí', exact: true }).selectOption('__user')
+    await showing(/Vị trí hiện tại/)
+    await p.waitForTimeout(1500)
+    assert.deepEqual(writes, [], `${label}: GPS writes nothing to the account`)
+    // ② 지역을 직접 고르면 로그인일 때만 이름이 계정에
+    if (mobile) { await p.locator('.home-mobile-header__location').click(); await p.locator('#hme-region').selectOption({ label: 'Bắc Ninh' }); await p.getByRole('dialog', { name: 'Bộ lọc việc làm' }).getByRole('button', { name: /Xem 2 việc làm/ }).click() }
+    else await p.getByRole('combobox', { name: 'Vị trí', exact: true }).selectOption({ label: 'Bắc Ninh' })
+    await showing(/Bắc Ninh/)
+    for (let i = 0; i < 25 && signedIn && !account; i++) await p.waitForTimeout(200)
+    await p.waitForTimeout(500)
+    assert.ok(writes.every(w => JSON.stringify(Object.keys(w).filter(k => k !== 'user_id')) === '["map_region"]' && w.map_region === 'Bắc Ninh'), `${label}: only the region name is sent ${JSON.stringify(writes)}`)
+    assert.equal(account?.map_region ?? null, signedIn ? 'Bắc Ninh' : null, `${label}: account region`)
+    // ③ 다음 방문: 로그인은 계정에서 복원(다시 저장하지 않음), 비로그인은 처음 상태
+    const before = writes.length
+    const stored = await p.evaluate(() => window.__stored)
+    await p.reload(); await ready(p)
+    if (signedIn) await showing(/Bắc Ninh/)
+    else { await p.waitForTimeout(1500); assert.match(await where(), mobile ? /Chọn khu vực/ : /Hà Nội/, `${label}: not remembered`) }
+    assert.equal(writes.length, before, `${label}: restoring does not write`)
+    // ④ 브라우저 저장소·우리 서버 요청에 위치가 없음
+    stored.push(...await p.evaluate(() => [...window.__stored, ...[localStorage, sessionStorage].flatMap(s => Object.entries(s).map(e => e.join('=')))]))
+    assert.deepEqual(stored.filter(v => /Bắc Ninh|viewport|mapOrigin|21\.12\d|105\.98\d/.test(v)), [], `${label}: no location in browser storage`)
+    assert.deepEqual(sent.filter(v => /21\.12\d|105\.98\d/.test(v)), [], `${label}: GPS never sent to our servers`)
+    results.push({ kind: 'browser-only-fixture', case: `map-region-account-${label}`, ok: true })
+    await ctx.close()
+  }
   const desktopContext = await browser.newContext({ viewport: { width: 1366, height: 900 } })
   await desktopContext.route('**/rest/v1/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/local_jobs') ? fixtures : [] }))
   await desktopContext.route('**/api/map-locations?**', route => route.fulfill({ json: { points: {} } }))
@@ -155,7 +227,7 @@ try {
   await desktopPage.goto(`${base}/?q=NO_MATCH_DESKTOP_TEST`)
   await ready(desktopPage)
   assert.equal(await desktopPage.locator('[data-testid="home-map-job-counts"]').getAttribute('data-loaded'), '7', 'desktop map retains previous independent job source')
-  await desktopPage.locator('#hme-region').selectOption({ label: 'Bắc Ninh' })
+  await desktopPage.getByRole('combobox', { name: 'Vị trí', exact: true }).selectOption({ label: 'Bắc Ninh' })
   assert.equal(await desktopPage.locator('[data-testid="home-map-job-counts"]').getAttribute('data-loaded'), '7', 'desktop region restores previous camera-only behavior')
   results.push({ kind: 'browser-only-fixture', case: 'desktop-previous-copy-notice-region-search-scope', ok: true })
   await desktopContext.close()
