@@ -80,37 +80,37 @@ jobs:
           echo $! > /tmp/zalo-login.pid
           sleep 25
       - name: QR 1 준비
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         run: mkdir -p /tmp/qr1 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr1/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         with: { name: qr-1, path: /tmp/qr1, retention-days: 1, if-no-files-found: ignore }
       - name: QR 2 준비
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr2 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr2/ 2>/dev/null || true; }
       - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         with: { name: qr-2, path: /tmp/qr2, retention-days: 1, if-no-files-found: ignore }
       - name: QR 3 준비
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr3 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr3/ 2>/dev/null || true; }
       - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         with: { name: qr-3, path: /tmp/qr3, retention-days: 1, if-no-files-found: ignore }
       - name: QR 4 준비
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr4 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr4/ 2>/dev/null || true; }
       - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         with: { name: qr-4, path: /tmp/qr4, retention-days: 1, if-no-files-found: ignore }
       - name: QR 5 준비
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr5 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr5/ 2>/dev/null || true; }
       - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         with: { name: qr-5, path: /tmp/qr5, retention-days: 1, if-no-files-found: ignore }
       - name: 로그인 결과
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         run: |
           while kill -0 "$(cat /tmp/zalo-login.pid)" 2>/dev/null; do sleep 5; done
           tail -n 5 /tmp/zalo-login.log
