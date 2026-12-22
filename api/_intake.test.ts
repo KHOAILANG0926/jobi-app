@@ -537,6 +537,31 @@ const readers = {
     precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: two[0], points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' })) })
   same([flip.kind, flip.reason, flip.occupation_mismatch], ['review', 'occupation_inconsistent', { before: ['81530'], after: ['33220'] }], '저장된 공고와 대분류가 다르면 판정 불일치')
   same(r.kind, 'register', '같은 대분류(저장 81530·판정 8153)면 불일치 아님')
+  // 단계별 결과(대표 2026-12-22 #1681 2단계): 기존 공고 → 연락처 → 지점별 기존 공고 → 공개 판정(쓰기 경로라 부르지 않음)
+  same([r.gates.contact, r.gates.publish, r.gates.branches.length], [{ ok: true, reason: 'ok' }, { status: 'not_run', reason: 'write_path_isolated_only' }, 2], '단계별 결과: 연락처 통과·공개 판정은 격리 DB에서만·지점마다 기존 공고 대조')
+  assert(['existing', 'new'].includes(r.gates.existing.status) && r.gates.branches.every((b: Row) => ['existing', 'new'].includes(b.existing.status)), '기존 공고 대조 결과는 기존/새 공고 둘 중 하나')
+  same([flip.gates.contact.ok, unreg.gates.publish.status], [true, 'not_run'], '불일치·제외 판정에도 단계별 결과')
+  const silent = { ...lone, source_id: 'p3', employer_phone: '', source_text: 'Tuyển phụ bếp', description: '[source:facebook] Tuyển phụ bếp' }
+  const silentName = await holdName(silent)
+  await store.artifactInsertIfAbsent('crawl-source', silentName, silent, { history: [] })
+  const quiet = await replayOne(db, silentName, { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('연락처 없으면 위치 확인을 부르지 않는다') } })
+  same([quiet.kind, quiet.reason, quiet.gates.contact, quiet.gates.existing.status, quiet.calls], ['review', 'no_contact', { ok: false, reason: 'no_contact', hold: 'review' }, 'new', undefined], '연락처 없는 원문: 받는 곳처럼 AI·지도 없이 검토 보류')
+  const expired = { ...lone, source_id: 'p4', application_deadline: '2020-01-01' }
+  const expiredName = await holdName(expired)
+  await store.artifactInsertIfAbsent('crawl-source', expiredName, expired, { history: [] })
+  same((await replayOne(db, expiredName, { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).gates.contact, { ok: false, reason: 'deadline_expired', hold: 'rejected' }, '마감 지남: 제외(날짜 글자 없이 사유 코드만)')
+  // 읽기 전용 DB: 기존 공고 조회(select)는 그대로, 쓰기 함수·쓰기 요청은 보내지 않고 센다
+  {
+    const { db: raw, calls: rawCalls } = fakeSupabase({ jobs: [saved] })
+    const ro = readOnlyDb(raw)
+    const before = rawCalls.rpc.length
+    const tries = await Promise.all(['ingest_job', 'job_intake_publish', 'job_duplicate_check', 'job_judgment_write'].map((fn) => ro.rpc(fn, { p_job: 7806 })))
+    await ro.from('local_jobs').update({ active: false }).eq('id', 7806)
+    await ro.from('research_artifacts').insert({ kind: 'location-hold' })
+    same([tries.map((t: Row) => (t.error as Row)?.message), ro.blocked.writes, ro.blocked.rpc, rawCalls.rpc.length - before],
+      [Array(4).fill('blocked_in_replay'), 6, ['ingest_job', 'job_intake_publish', 'job_duplicate_check', 'job_judgment_write'], 0], '쓰기 경로는 실제로 부르지 않고 막은 수를 센다')
+    same(saved.active, true, '막은 고치기는 공고에 닿지 않는다')
+  }
   same((await replayOne(db, 'f'.repeat(64), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'no_archived_source', '보관 줄이 없으면 판정하지 않는다')
   same((await replayOne(db, await holdName({ ...fb, branch_location: 'Lô 1' }), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'branch_row', '지점 줄은 원래 글이 아니다')
 }

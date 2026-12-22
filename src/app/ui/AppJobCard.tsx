@@ -1,3 +1,4 @@
+import JobContactLink from '../../lib/JobContactLink'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bookmark, MapPin } from 'lucide-react'
@@ -69,7 +70,7 @@ export default function AppJobCard({ job, saved, onToggleSave, distanceKm, reaso
         </button>
       )}
       {action.kind === 'internal' && <Link to={`/viec-lam/${job.id}`} className="app-card__action">{action.label}</Link>}
-      {action.kind === 'contact' && <a href={action.href} className="app-card__action">{action.label}</a>}
+      {action.kind === 'contact' && (action.contact ? <JobContactLink job={job} kind={action.contact} className="app-card__action">{action.label}</JobContactLink> : <a href={action.href} className="app-card__action">{action.label}</a>)}
     </article>
   )
 }

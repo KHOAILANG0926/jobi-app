@@ -64,11 +64,14 @@ try {
     } else {
       assert.equal(await page.locator('.layout__header').isVisible(), true)
       assert.equal(await page.locator('.home-brand-hero').isVisible(), true)
-      assert.equal(await page.locator('.hme__controls').isVisible(), true)
+      // 대표 2026-12-21 PC 시안: 왼쪽 필터 칸·지도 요약 대신 위쪽 필터 한 줄 + 왼쪽 공고 목록 + 오른쪽 지도.
+      assert.equal(await page.locator('.hmx-bar').isVisible(), true)
       assert.equal(await page.locator('.home-location-notice').isVisible(), false, 'desktop added notice removed')
       assert.equal((await page.locator('.home-brand-hero__lead').innerText()).trim(), 'Hàng nghìn cơ hội việc làm tốt đang chờ bạn')
-      assert.equal(await page.locator('[data-testid="map-area-summary"] h2').innerText(), 'Trong khung bản đồ')
-          assert.equal(await page.locator('#hme-region').inputValue(), 'Hà Nội')
+      assert.equal((await page.locator('.hmx-head__title').innerText()).startsWith('Việc làm gần bạn'), true)
+      const [list, map] = await Promise.all(['.hmx .hme__panel', '.hmx-mapcard'].map(q => page.locator(q).boundingBox()))
+      assert.ok(list.x + list.width <= map.x + 1 && Math.abs(map.width / (list.width + map.width) - 0.6) < 0.02, `PC 목록 40% · 지도 60%: ${list.width} / ${map.width}`)
+      assert.equal(await page.getByRole('combobox', { name: 'Vị trí', exact: true }).inputValue(), 'Hà Nội')
     }
     assert.deepEqual(errors, [], 'no uncaught page errors')
     results.push({ kind: 'public-live', width, ok: true })
@@ -126,6 +129,12 @@ try {
   assert.match(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/)
   results.push({ kind: 'browser-only-fixture', case: 'carousel/filter/reset/manual-region/GPS-allow-deny', ok: true })
 
+  // 대표 2026-12-21 "한 번 정한 위치는 다음 방문 때 그대로": 새로고침해도 유지. 아래 건수 시험은 위치 없이 하므로 기억을 비운다.
+  await page.reload()
+  await ready(page)
+  assert.match(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/, 'chosen location is remembered')
+  await page.evaluate(() => localStorage.removeItem('jobi.mapOrigin.v1'))
+
   for (const count of [0, 1, 2, 3, 4]) {
     rows = fixtures.slice(0, count)
     await page.reload()
@@ -155,7 +164,7 @@ try {
   await desktopPage.goto(`${base}/?q=NO_MATCH_DESKTOP_TEST`)
   await ready(desktopPage)
   assert.equal(await desktopPage.locator('[data-testid="home-map-job-counts"]').getAttribute('data-loaded'), '7', 'desktop map retains previous independent job source')
-  await desktopPage.locator('#hme-region').selectOption({ label: 'Bắc Ninh' })
+  await desktopPage.getByRole('combobox', { name: 'Vị trí', exact: true }).selectOption({ label: 'Bắc Ninh' })
   assert.equal(await desktopPage.locator('[data-testid="home-map-job-counts"]').getAttribute('data-loaded'), '7', 'desktop region restores previous camera-only behavior')
   results.push({ kind: 'browser-only-fixture', case: 'desktop-previous-copy-notice-region-search-scope', ok: true })
   await desktopContext.close()

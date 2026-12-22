@@ -1,3 +1,4 @@
+import { withPrivateFields, type JobsQueryClient } from './jobRows'
 import { checkedAdminUnhide } from './jobPolicyWrite'
 import { supabase } from './supabase'
 import { brandCategoryFamily, type BrandIndustryId, type LegacyBrandCategoryId } from '../data/brandIndustries'
@@ -67,9 +68,9 @@ function unwrap<T>(data: T | null, error: { message: string } | null): T {
 export async function listAdminJobs(): Promise<AdminJob[]> {
   const { data, error } = await supabase
     .from('local_jobs')
-    .select('id,title,company,origin,active,admin_hidden,employer_id,employer_phone,application_deadline,created_at')
+    .select('id,title,company,origin,active,admin_hidden,employer_id,application_deadline,created_at')
     .order('created_at', { ascending: false })
-  return unwrap((data ?? []) as AdminJob[], error)
+  return await withPrivateFields(supabase as unknown as JobsQueryClient, unwrap(data ?? [], error)) as unknown as AdminJob[]
 }
 
 export async function setJobHidden(jobId: number, hidden: boolean, reason = ''): Promise<void> {

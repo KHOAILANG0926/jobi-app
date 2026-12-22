@@ -3,6 +3,7 @@
 // 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 "크게 보기가 왜 2개나 있어? 수정해": 지도 카드 머리의 중복 지도 크게 보기 버튼(.hmx-big) 삭제, 위쪽 목록 보기/지도 크게 보기 한 쌍만 남김. 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx·index.css — 대표 시안(이미지) 그대로: PC 메인 지도를 위쪽 필터 한 줄(위치·검색 반경·최소~최대 월급·근무 형태·일자리 검색) → 제목·정렬·목록/지도 크게 보기 → 왼쪽 공고 목록 40%(기존 JobCard) · 오른쪽 일자리 지도 60%(제목·범례) → 화면 안내 줄(.hmx). 모바일 배치·공고 카드 틀·지도 기능 변경 없음. 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx — 대표 "한 번 위치를 정하면 다음에 Hoàn Kiếm으로 가지 말고 그 위치로": 지도 출발 위치(지역 선택·지도에서 고른 곳·Gần tôi)를 이 브라우저에 기억해 다음 방문 때 씀(lib/mapOrigin.ts). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
+// 2026-12-22: JobDetail.tsx — 대표 「연락처 공개 응답 노출 중대 장애」: 전화·Zalo 단추를 누를 때만 번호를 받는 JobContactLink로 바꿈(같은 a 태그·className·글자). 칸·순서·치수·CSS·문구 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정"(운영 재검증): 상세요강 칸 위 근무조건 줄(이름표: 값)을 tr()로 감쌈(모바일 Thời gian làm việc 등이 번역 안 됨). 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: JobDetail.tsx — 대표 "번역 2단계 검증·결함 수정": 같은 회사 다른 공고 제목에 저장된 제목 번역(titleTr, 카드와 같은 함수)만 더함. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-15: HomeDesktop·LayoutDesktop·DesktopHomeMapExplorer·JobDetail — 대표 "번역은 같이해, 베트남 사이트는 하이쿠": 1단계 번역(고정 사전 <T>/t() 글자 감싸기, 메뉴 줄 오른쪽 언어 버튼 LangSwitcher 하나 — 첫 줄 버튼 묶음은 그대로)과 2단계 저장 번역(상세 제목·상세요강 줄을 tr()로). 칸·순서·치수·CSS 변경 없음(index.css·apply.css 기준값 그대로). 기준값 네 개 갱신.
@@ -127,7 +128,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "57c4642c33226b3c13fba2edb4f168ac072d8f790930ec19173f6c85a30ccea5",
+    "sha256": "0173a01074e5e6c46eae3454dfd1d9e5549086fb8fb6b1d04aacbf8f39c5be60",
     "restore": []
   },
   {

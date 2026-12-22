@@ -131,13 +131,29 @@ def replay_ids(raw: str) -> list[int]:
 
 
 def replay_source(raw: str) -> str:
-    """보관 원문 다시 판정할 수집원 이름(예: facebook) — 영문 소문자·숫자·밑줄만. 'facebook:2' = 이름 순 둘째 묶음(21~40번째)."""
+    """보관 원문 다시 판정할 수집원 이름(예: facebook) — 영문 소문자·숫자·밑줄만. 'facebook:2' = 이름 순 둘째 묶음(21~40번째).
+    'chotot@3,5,7-15' = 그 묶음 안에서 고른 원문 번호만(이전 실행 보고의 '원문 N' 번호, 대표 2026-12-21 #1681 — 미확인 원문만 다시)."""
     raw = (raw or "").strip()
-    if raw and not re.fullmatch(r"[a-z0-9_]{1,40}(:[1-9])?", raw):
+    if raw and not re.fullmatch(r"[a-z0-9_]{1,40}(:[1-9])?(@[0-9]{1,2}(-[0-9]{1,2})?(,[0-9]{1,2}(-[0-9]{1,2})?)*)?", raw):
         raise BadInput("replay_source_bad")
+    replay_picks(raw)
     return raw
 
 
+def replay_picks(source: str) -> tuple[str, set[int]]:
+    """'chotot:1@3,5,7-9' → ('chotot:1', {3,5,7,8,9}). 고른 번호가 없으면 빈 집합(묶음 전부)."""
+    name, _, spec = (source or "").partition("@")
+    picks: set[int] = set()
+    for part in filter(None, spec.split(",")):
+        a, _, b = part.partition("-")
+        lo, hi = int(a), int(b or a)
+        if not 1 <= lo <= hi <= REPLAY_LIMIT:
+            raise BadInput("replay_source_bad")
+        picks.update(range(lo, hi + 1))
+    return name, picks
+
+
+QUOTA_REASONS = ("google_quota", "provider_quota")
 CALL_KINDS = (("anthropic", "AI"), ("google", "Google"), ("vietmap", "VietMap"), ("goong", "Goong"))
 
 
@@ -161,6 +177,15 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
         w = r.get("workplace") if isinstance(r.get("workplace"), dict) else {}
         lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("title", "company", "location", "occupation_code", "pin"))
                      + f" · 근무지 {safe(w.get('id'))} 좌표 {safe(w.get('status'))} 종류 {safe(w.get('kind'))} 출처 {safe(w.get('source'))}")
+    # 단계별 결과(대표 2026-12-22 #1681 2단계): 받는 곳과 같은 차례 — 기존 공고 → 연락처 사전 검사 → 지점별 기존 공고 → 공개 판정(쓰기 경로라 운영에서는 안 부름)
+    gates = got.get("gates") if isinstance(got.get("gates"), dict) else None
+    if gates:
+        g = lambda k: gates.get(k) if isinstance(gates.get(k), dict) else {}
+        branches = [b for b in (gates.get("branches") or []) if isinstance(b, dict)]
+        lines.append(f"- 단계: 기존 공고 {safe(g('existing').get('status'))}" + (f"(#{safe(g('existing').get('job_id'))})" if g("existing").get("job_id") else "")
+                     + f" → 연락처 {safe(g('contact').get('reason'))}"
+                     + (" → 지점별 기존 공고 " + json.dumps([[safe(b.get('workplace')), safe((b.get('existing') or {}).get('status')), safe((b.get('existing') or {}).get('job_id'))] for b in branches], ensure_ascii=False) if branches else "")
+                     + f" → 공개 판정 {safe(g('publish').get('status'))}({safe(g('publish').get('reason'))})")
     check = got.get("check") if isinstance(got.get("check"), dict) else None
     if check:
         lines.append(f"- 판정 근거: 단계 {safe(check.get('stage'))} · 제외 {safe(check.get('exclusion'))} · 코드 {json.dumps(safe(check.get('codes') or []), ensure_ascii=False)}"
@@ -192,11 +217,13 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
     if kind == "register":
         lines.append(f"- 근무지 좌표: 처음 확정 {int(wp.get('confirmed') or 0)} · 저장 전달 {int(wp.get('delivered') or 0)} · 번호별 {json.dumps(statuses, ensure_ascii=False)}")
     return lines, {"ok": status == 200, "kind": kind, "branches": len(after), "before_public": sum(1 for r in before if r.get("public") is True), "calls": calls,
-                   "statuses": statuses, "confirmed": int(wp.get("confirmed") or 0), "delivered": int(wp.get("delivered") or 0), "reason": str(got.get("reason") or "")}
+                   "statuses": statuses, "confirmed": int(wp.get("confirmed") or 0), "delivered": int(wp.get("delivered") or 0), "reason": str(got.get("reason") or ""),
+                   "existing": str(((gates or {}).get("existing") or {}).get("status") or ""), "contact": str(((gates or {}).get("contact") or {}).get("reason") or "")}
 
 
 def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
     """대상 목록을 받아(수집원·공고 번호) 같은 원문(지문)은 한 번만 다시 판정한다."""
+    source, picks = replay_picks(source)
     status, got = intake_send.replay_list(source=source, job_ids=ids, post=post)
     if status != 200:
         out(f"- 대상 목록 못 받음: HTTP {status or '연결 실패·시간 초과'} {safe((got or {}).get('error', ''))}")
@@ -210,7 +237,8 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
             continue
         seen.add(key)
         entries.append(e)
-    lines = [f"- 대상 원문: {len(entries)}건(같은 원문은 한 번만) · 수집원 {source or '-'} · 공고 번호 {len(ids)}개"]
+    lines = [f"- 대상 원문: {len(entries)}건(같은 원문은 한 번만) · 수집원 {source or '-'} · 공고 번호 {len(ids)}개"
+             + (f" · 고른 원문 {len([n for n in range(1, len(entries) + 1) if n in picks])}건 {sorted(picks)}" if picks else "")]
     totals = {k: 0 for k, _ in CALL_KINDS}
     kinds: dict[str, int] = {}
     ok, branches, before_public = True, 0, 0
@@ -218,6 +246,8 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
     reasons: dict[str, int] = {}
     confirmed = delivered = 0
     for n, e in enumerate(entries, 1):
+        if picks and n not in picks:
+            continue
         try:
             st, answer = intake_send.replay(e["name"], post=post)
         except Exception as exc:  # noqa: BLE001
@@ -236,6 +266,11 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
         before_public += row["before_public"]
         for k in totals:
             totals[k] += row["calls"][k]
+        # 고른 원문만 다시 판정할 때 지도 한도가 아직 안 풀렸으면 나머지는 부르지 않는다(대표 2026-12-21 — 한도 회복 전 추가 호출 금지)
+        if picks and row["reason"] in QUOTA_REASONS:
+            rest = [k for k in sorted(picks) if n < k <= len(entries)]
+            lines.append(f"- 지도 한도 아직 안 풀림: 원문 {n}이 {row['reason']} — 나머지 {len(rest)}건 {rest}은 부르지 않음")
+            break
     lines += ["## 합계",
               f"- 판정: {json.dumps(kinds, ensure_ascii=False)} · 등록 가능 지점 {branches}곳 (판정일 뿐 공개 아님)",
               f"- 실제 공개(지금 저장된 공고): {before_public}건",

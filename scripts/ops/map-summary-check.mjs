@@ -22,7 +22,15 @@ async function allRows(table,columns,filter) {
   if(data.length<500)return rows
  }
 }
-const admitted=await allRows('local_jobs','id,title,company,description,category',q=>q.eq('active',true).eq('admin_hidden',false))
+const admitted=await allRows('local_jobs','id,title,company,category',q=>q.eq('active',true).eq('admin_hidden',false))
+// 설명 칸은 비로그인 직접 조회가 막혀 있다(20261221160000_public_contact_hide) — 화면과 같은 공개 글 함수로 읽는다.
+for(let from=0;from<admitted.length;from+=500) {
+ const batch=admitted.slice(from,from+500)
+ const {data,error}=await db.rpc('public_job_texts',{p_ids:batch.map(j=>j.id)})
+ if(error)throw Error(`Independent public_job_texts oracle failed: ${error.message}`)
+ const texts=new Map(data.map(t=>[Number(t.id),t.description]))
+ for(const job of batch)job.description=texts.get(Number(job.id))??''
+}
 const excluded=admitted.filter(hasExcludedMoneyRole).map(j=>j.id)
 const jobs=admitted.filter(j=>!hasExcludedMoneyRole(j))
 // Query each public job rather than use an IN expression with a URL length ceiling.

@@ -31,9 +31,7 @@ function coreWords(name: string, { keepShopHead = false, whole = false } = {}): 
 }
 // 업종 일반어·지역 이름(이름의 '핵심'이 아님). 너무 많이 빼면 다른 회사와 같아지므로 짧게 둔다.
 // 'cong nghe'(기술 — 법인 이름 앞 업종어, 대표 2026-12-17 ⑤ 원문 44: "CTY BAO BÌ Yuzhan" ↔ Google "Công Ty TNHH Công Nghệ Bao Bì Yuzhan Việt Nam")
-// 'van phong'(사무실 — 지도 이름이 회사 사무실을 "Văn Phòng Công Ty …"로 적음, 대표 2026-12-21 #1681 3단계: Chợ Tốt "Công ty cổ phần nhân lực AMA" ↔ Google "Văn Phòng Công Ty Cổ Phần Nhân Lực AMA Quế Võ").
-// 'văn phòng phẩm'(문구점)은 가게 이름이라 빼지 않는다.
-const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|dien tu|khach san|thuong hieu|bar|thanh pho|cong nghe|van phong(?! pham))(?= )/g
+const GENERIC_HEAD = / (?:he thong|sieu thi|dien may|dien tu|khach san|thuong hieu|bar|thanh pho|cong nghe)(?= )/g
 // 이름 맨 앞에 붙은 가게 종류·소개소 낱말(shopKinds 한 곳): "Siêu Thị Mẹ Bầu & Em Bé Con Cưng" ↔ "CON CƯNG"(2026-11-11). 앞머리만 뗀다(이름 중간 낱말은 이름의 일부).
 const SHOP_HEAD = new RegExp(`^ (?:(?:${NAME_HEAD_WORDS.map((w) => normalizePlaceText(w)).filter(Boolean).join('|')}) )+`)
 // 'thanh'·'pho'는 낱말 하나로 빼지 않는다 — 'Thanh'은 사람 이름(Nhà hàng Thanh Phệ, 2026-11-11). '시'는 'thanh pho' 묶음으로만 뺀다(GENERIC_HEAD).
