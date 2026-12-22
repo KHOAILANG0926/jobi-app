@@ -106,16 +106,22 @@ jobs:
         env:
           VNC_PW: ${{ secrets.ZALO_VNC_PASSWORD }}  # 값은 출력하지 않음
         run: |
-          CHROME=$(python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()")
+          set +e  # 어느 도구가 멈췄는지 기록을 남기려고 자동 종료를 끔(2026-12-22 실행 51096822336이 기록 없이 실패)
+          show() { for f in /tmp/rv-*.log; do echo "── $f"; tail -n 8 "$f" | grep -v -i passwd; done; }
+          CHROME=$(LD_LIBRARY_PATH= python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()" 2>/tmp/rv-chrome-path.log)
+          [ -x "$CHROME" ] || { echo "::error title=크롬 경로 못 찾음::"; show; exit 1; }
           PROFILE="$ZALO_STATE_DIR/profile"; mkdir -p "$PROFILE"; chmod 700 "$PROFILE"
-          Xvfb :77 -screen 0 1366x900x24 >/dev/null 2>&1 & XV=$!
+          Xvfb :77 -screen 0 1366x900x24 >/tmp/rv-xvfb.log 2>&1 & XV=$!
           sleep 2; export DISPLAY=:77
-          "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/dev/null 2>&1 & CH=$!
-          x11vnc -display :77 -forever -shared -localhost -passwd "$VNC_PW" -rfbport 5977 -quiet -bg >/dev/null 2>&1
-          websockify --web "$NOVNC_DIR" 6977 localhost:5977 >/dev/null 2>&1 & WS=$!
+          kill -0 $XV 2>/dev/null || { echo "::error title=가상 화면(Xvfb) 실패::"; show; exit 1; }
+          LD_LIBRARY_PATH= "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/tmp/rv-chrome.log 2>&1 & CH=$!
+          x11vnc -display :77 -forever -shared -localhost -passwd "$VNC_PW" -rfbport 5977 -o /tmp/rv-x11vnc.log -bg >/dev/null 2>&1
+          sleep 2; pgrep -f "x11vnc -display :77" >/dev/null || { echo "::error title=x11vnc 실패::"; show; kill $CH $XV 2>/dev/null; exit 1; }
+          websockify --web "$NOVNC_DIR" 6977 localhost:5977 >/tmp/rv-ws.log 2>&1 & WS=$!
+          sleep 2; kill -0 $WS 2>/dev/null || { echo "::error title=websockify 실패::"; show; kill $CH $XV 2>/dev/null; exit 1; }
           cloudflared tunnel --no-autoupdate --url http://localhost:6977 > /tmp/cf.log 2>&1 & CF=$!
           URL=""; for i in $(seq 1 30); do URL=$(grep -o 'https://[a-z0-9-]*[.]trycloudflare[.]com' /tmp/cf.log | head -1); [ -n "$URL" ] && break; sleep 2; done
-          [ -n "$URL" ] || { echo "::error title=링크 만들기 실패::임시 터널 주소를 받지 못함"; kill $CH $WS $CF $XV 2>/dev/null; exit 1; }
+          [ -n "$URL" ] || { echo "::error title=링크 만들기 실패::임시 터널 주소를 받지 못함"; tail -n 8 /tmp/cf.log; kill $CH $WS $CF $XV 2>/dev/null; exit 1; }
           echo "::notice title=Zalo 원격 화면 (암호 = ZALO_VNC_PASSWORD)::$URL/vnc.html?autoconnect=1&resize=scale"
           echo "▼ PC에서 링크 열기 → 암호 입력 → 크롬의 QR을 휴대폰 Zalo로 찍기 → 로그인되면 크롬 창 닫기(X)"
           for i in $(seq 1 180); do kill -0 $CH 2>/dev/null || break; sleep 5; done
