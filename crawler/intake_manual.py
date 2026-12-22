@@ -177,6 +177,15 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
         w = r.get("workplace") if isinstance(r.get("workplace"), dict) else {}
         lines.append("  - " + " · ".join(f"{k} {json.dumps(safe(r.get(k)), ensure_ascii=False)}" for k in ("title", "company", "location", "occupation_code", "pin"))
                      + f" · 근무지 {safe(w.get('id'))} 좌표 {safe(w.get('status'))} 종류 {safe(w.get('kind'))} 출처 {safe(w.get('source'))}")
+    # 단계별 결과(대표 2026-12-22 #1681 2단계): 받는 곳과 같은 차례 — 기존 공고 → 연락처 사전 검사 → 지점별 기존 공고 → 공개 판정(쓰기 경로라 운영에서는 안 부름)
+    gates = got.get("gates") if isinstance(got.get("gates"), dict) else None
+    if gates:
+        g = lambda k: gates.get(k) if isinstance(gates.get(k), dict) else {}
+        branches = [b for b in (gates.get("branches") or []) if isinstance(b, dict)]
+        lines.append(f"- 단계: 기존 공고 {safe(g('existing').get('status'))}" + (f"(#{safe(g('existing').get('job_id'))})" if g("existing").get("job_id") else "")
+                     + f" → 연락처 {safe(g('contact').get('reason'))}"
+                     + (" → 지점별 기존 공고 " + json.dumps([[safe(b.get('workplace')), safe((b.get('existing') or {}).get('status')), safe((b.get('existing') or {}).get('job_id'))] for b in branches], ensure_ascii=False) if branches else "")
+                     + f" → 공개 판정 {safe(g('publish').get('status'))}({safe(g('publish').get('reason'))})")
     check = got.get("check") if isinstance(got.get("check"), dict) else None
     if check:
         lines.append(f"- 판정 근거: 단계 {safe(check.get('stage'))} · 제외 {safe(check.get('exclusion'))} · 코드 {json.dumps(safe(check.get('codes') or []), ensure_ascii=False)}"
@@ -208,7 +217,8 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
     if kind == "register":
         lines.append(f"- 근무지 좌표: 처음 확정 {int(wp.get('confirmed') or 0)} · 저장 전달 {int(wp.get('delivered') or 0)} · 번호별 {json.dumps(statuses, ensure_ascii=False)}")
     return lines, {"ok": status == 200, "kind": kind, "branches": len(after), "before_public": sum(1 for r in before if r.get("public") is True), "calls": calls,
-                   "statuses": statuses, "confirmed": int(wp.get("confirmed") or 0), "delivered": int(wp.get("delivered") or 0), "reason": str(got.get("reason") or "")}
+                   "statuses": statuses, "confirmed": int(wp.get("confirmed") or 0), "delivered": int(wp.get("delivered") or 0), "reason": str(got.get("reason") or ""),
+                   "existing": str(((gates or {}).get("existing") or {}).get("status") or ""), "contact": str(((gates or {}).get("contact") or {}).get("reason") or "")}
 
 
 def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:

@@ -213,8 +213,10 @@ try {
   }
 
   // ── 6. 같은 원문을 다시 보내면 새로 등록하지 않는다 ──
+  let resend = null   // 9번(무저장 검증)이 같은 원문의 실제 받는 곳 결과와 대조한다
   {
     const again = await call(handler, { token: KEY, body: { job: post(), read_at: new Date().toISOString() } })
+    resend = again.body?.status ?? null
     const count = sql(`select count(*) from public.local_jobs where source_url like '%intake-flow/${RUN}%'`)
     rec('G1', '같은 원문 다시 보내기: 새 공고가 늘지 않는다(이 원문의 공고 2건 그대로)', again.status === 200 && count === '2' && again.body?.status !== 'registered', `HTTP ${again.status} · ${again.body?.status} · 공고 ${count}건`)
   }
@@ -324,6 +326,64 @@ try {
       lgs?.active === true && lgs.roles === null && lgs.branch === '' && kn.body?.status === 'registered' && kns?.active === false && kns.s === 'suspect' && Number(kns.of) === lg.id
         && kns.reason === 'job_and_location_unclear' && lgs2?.active === true,
       `예전 #${lg.id} ${JSON.stringify({ a: lgs?.active, roles: lgs?.roles, branch: lgs?.branch })} · 새 #${kn.id} ${JSON.stringify({ a: kns?.active, s: kns?.s, of: kns?.of, reason: kns?.reason, branch: kns?.branch })} · 예전 공개 ${lgs2?.active}`)
+  }
+
+  // ── 9. 무저장 검증 단계(대표 2026-12-22 #1681 2단계): 보관 원문 다시 판정(replayOne)이 받는 곳과 같은 차례로 단계별 결과를 낸다 —
+  //    ① 기존 공고(같은 원본 글·같은 지점) ② 연락처 사전 검사 ③ 판정 뒤 지점별 기존 공고 ④ 공개 판정은 쓰기 경로라 부르지 않음.
+  //    읽기 전용 DB(readOnlyDb)로만 돌리고, 쓰기 함수는 막힌 것을 확인한다. 공개 판정(DB 공개 규정·중복 판정)은 격리 DB의 합성 공고에서만 읽기 함수로 본다.
+  {
+    const { readOnlyDb, replayOne, PUBLISH_NOT_RUN } = await import('../../api/_lib/intake-runtime.mjs')
+    const { holdName: nameOf } = await import('../../api/_lib/intake-store.ts')
+    const { intakeDb } = await import('../../api/_lib/intake-runtime.mjs')
+    const snapshot = () => sql(`select (select count(*) from public.local_jobs) || '/' || (select count(*) from public.research_artifacts) || '/' || (select count(*) from public.job_work_locations)
+      || '/' || (select coalesce(max(updated_at)::text, '') from public.local_jobs) || '/' || (select coalesce(max(updated_at)::text, '') from public.research_artifacts)`)
+    const replay = async (name) => {
+      const ro = readOnlyDb(db)
+      const got = await replayOne(ro, name, { readers, readPoster: async () => null, readAddress: async (input) => readLocationOnly(input),
+        precheck: (input) => precheckLocation(ro, request, input, null, google) })
+      return { got, blocked: ro.blocked }
+    }
+    const before = snapshot()
+    const { got, blocked } = await replay(await nameOf(post()))
+    const g = got.gates ?? {}
+    const branchIds = (g.branches ?? []).map((b) => b.existing?.job_id).filter(Boolean).sort((a, b) => a - b)
+    rec('V1', '같은 보관 원문 다시 판정: 연락처 통과 → 등록 가능 판정 지점 수가 실제 등록(2번)과 같음',
+      got.kind === 'register' && g.contact?.ok === true && g.contact.reason === 'ok' && (got.after ?? []).length === ids.length,
+      `판정 ${got.kind} · 연락처 ${g.contact?.reason} · 지점 ${(got.after ?? []).length}/실제 ${ids.length}`)
+    rec('V2', '지점별 기존 공고 대조 = 실제 다시 보내기(6번) 결과: 두 지점 모두 기존 공고(새 등록 아님)',
+      branchIds.length === ids.length && branchIds.every((id, i) => id === [...ids].sort((a, b) => a - b)[i]) && resend !== 'registered',
+      `원문 단위 ${g.existing?.status} · 지점 ${JSON.stringify((g.branches ?? []).map((b) => [b.workplace, b.existing?.status, b.existing?.job_id]))} · 실제 ${resend}`)
+    rec('V3', '공개 판정은 운영 경로에서 부르지 않음(쓰기 경로) — 답에 그 사실이 남는다', g.publish?.status === 'not_run' && g.publish.reason === PUBLISH_NOT_RUN)
+    rec('V4', '다시 판정 뒤 DB 그대로(공고·보관함·위치 줄 수·마지막 고친 시각) · 답에 전화번호·원문 없음',
+      snapshot() === before && !JSON.stringify(got).includes(PHONE) && !JSON.stringify(got).includes('Đóng gói linh kiện'),
+      `막은 쓰기 ${blocked.writes} · 막은 함수 ${JSON.stringify([...new Set(blocked.rpc)])}`)
+    // 연락처 없는 합성 원문: 보관 줄 하나를 격리 DB에 넣고(합성) 다시 판정 → AI·지도 없이 검토 보류(no_contact). 끝나면 그 줄을 지운다.
+    const silent = { ...post(), source_url: `https://src.example/intake-flow/${RUN}-silent`, employer_phone: '', source_text: `${COMPANY} tuyển công nhân đóng gói`, description: `[source:muaban] ${COMPANY} tuyển công nhân đóng gói` }
+    const silentName = await nameOf(silent)
+    await intakeDb(db).artifactInsertIfAbsent('crawl-source', silentName, silent, { text_sha256: 'synthetic', history: [] })
+    const mid = snapshot(), callsBefore = mapCalls.google
+    const quiet = await replay(silentName)
+    rec('V5', '연락처 없는 합성 원문: 연락처 사전 검사에서 검토 보류(no_contact), 지도·AI·기존 공고 보완 없이 끝, DB 그대로',
+      quiet.got.kind === 'review' && quiet.got.reason === 'no_contact' && quiet.got.gates?.contact?.ok === false && quiet.got.gates?.existing?.status === 'new' && !quiet.got.calls
+        && mapCalls.google === callsBefore && snapshot() === mid, `${quiet.got.kind}/${quiet.got.reason} · 기존 ${quiet.got.gates?.existing?.status}`)
+    sql(`delete from public.research_artifacts where kind = 'crawl-source' and name = '${silentName}'`)
+    rec('V6', '합성 보관 줄 정리 뒤 DB가 이 단계 시작 때와 같다', snapshot() === before)
+    // 쓰기 경로를 부르면 실제로 보내지 않고 막힌 것으로 센다(등록·공개·중복 판정·위치 쓰기·보류함·공고 고치기)
+    const ro = readOnlyDb(db)
+    const tries = await Promise.all(['ingest_job', 'job_intake_publish', 'job_duplicate_check', 'job_judgment_write'].map((fn) => ro.rpc(fn, { p_job: ids[0], p: { active: false } })))
+    await ro.from('research_artifacts').update({ status: 'x' }).eq('kind', 'crawl-source')
+    await ro.from('research_artifacts').insert({ kind: 'location-hold', name: `x${RUN}`, payload: {}, meta: {} })
+    rec('V7', '쓰기 함수·쓰기 요청은 막힌다(보내지 않음) — 공고는 공개 그대로, 보관함 줄 없음',
+      tries.every((t) => t.error?.message === 'blocked_in_replay') && ro.blocked.writes === 6 && sql(`select bool_and(active) from public.local_jobs where id in (${ids.join(',')})`) === 't'
+        && sql(`select count(*) from public.research_artifacts where name = 'x${RUN}'`) === '0' && snapshot() === before, `막은 함수 ${JSON.stringify(ro.blocked.rpc)} · 막은 쓰기 ${ro.blocked.writes}`)
+    // 공개 판정(격리 DB, 읽기 함수만): 저장된 합성 공고의 공개 규정(job_publish_gate_reason)·중복 판정(dedupe_private.verdict) — 실제 공개 결과와 같아야 한다.
+    //  연락처 없는 합성 줄(저장하지 않은 값)은 공개 규정이 no_application_path로 막는다.
+    const gate = JSON.parse(sql(`select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'gate', public.job_publish_gate_reason(j), 'verdict', (dedupe_private.verdict(j.id)).verdict, 'active', j.active) order by j.id), '[]')
+      from public.local_jobs j where j.id in (${ids.join(',')})`))
+    const unsaved = sql(`select public.job_publish_gate_reason(jsonb_populate_record(null::public.local_jobs, '{"id": -1, "location": "Bắc Ninh", "description": "tuyển công nhân", "employer_phone": ""}'::jsonb))`)
+    rec('V8', '격리 DB 공개 판정: 저장된 합성 공고 = 공개 규정 ok·중복 new·실제 공개, 연락처 없는 합성 값 = no_application_path',
+      gate.length === ids.length && gate.every((x) => x.gate === 'ok' && x.verdict === 'new' && x.active === true) && unsaved === 'no_application_path' && snapshot() === before,
+      `${JSON.stringify(gate.map((x) => [x.id, x.gate, x.verdict]))} · 합성 ${unsaved}`)
   }
 } catch (e) { rec('X0', '검증 실행', false, String(e?.stack ?? e?.message ?? e).slice(0, 500)) } finally { await browser?.close().catch(() => {}) }
 

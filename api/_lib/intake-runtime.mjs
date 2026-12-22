@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
-import { buildPayload, coreHoldReason, holdName, locationRecord, receiveJob, retryHeld, SOURCE_KIND, StoreError } from './intake-store.ts'
+import { buildPayload, coreHoldReason, holdName, knownJob, locationRecord, LookupError, receiveJob, retryHeld, segmentIdentity, SOURCE_KIND, StoreError } from './intake-store.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
@@ -408,8 +408,8 @@ function saveHooks(db, { baseUrl, download, finish }) {
 export async function tryOne(job, { precheck, readAddress, readers, readPoster, model } = {}) {
   const started = Date.now()
   const done = (kind, reason = '', more = {}) => ({ status: 'dry_run', kind, reason, ...more, ms: Date.now() - started })
-  const core = coreHoldReason(job)  // 마감 지남(제외)·연락처 없음(검토 보류) — 받는 곳과 같은 순서로 먼저 본다
-  if (core) return done(core.startsWith('deadline_expired') ? 'rejected' : 'review', core.split(':')[0])
+  const contact = contactGate(job)  // 마감 지남(제외)·연락처 없음(검토 보류) — 받는 곳과 같은 순서로 먼저 본다
+  if (!contact.ok) return done(contact.hold, contact.reason)
   const ask = model ? (p, o = {}) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true, ...o, model }) : undefined
   const decided = await new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, ask })).decide(job)
   if (decided.kind !== 'register') return done(decided.kind, decided.reason)
@@ -534,6 +534,32 @@ export function replayCheck(decided) {
       ...(Number.isFinite(place.lat) && Number.isFinite(place.lng) ? { lat: place.lat, lng: place.lng } : {}) } } : {}), ...occupation }
 }
 
+/** 다시 판정의 단계별 결과(대표 2026-12-22 #1681 2단계 「연락처·중복·공개 가능 단계 무저장 검증」) — 받는 곳(receiveJob·registerNew)과 같은 함수·같은 차례:
+ *  ① 기존 공고(findKnown과 같은 knownJob — 같은 원본 글 + 같은 지점이면 새 등록이 아니라 기존 공고 보완 refreshKnown) ② 연락처 사전 검사(coreHoldReason)
+ *  ③ 판정 뒤 지점 공고마다 기존 공고 대조(입구 ingest_job의 같은 공고 판정 전에 받는 곳이 보는 것) ④ 공개 판정(DB 중복 판정·공개 규정·job_intake_publish)은
+ *  저장된 줄에서 도는 쓰기 경로라 운영에서 부르지 않는다 — 합성 공고로 격리 DB에서만 검증한다(supabase/tests/intake_dryrun_gates.pglite.test.mjs).
+ *  db는 읽기 전용(readOnlyDb)이어야 한다: 기존 공고 조회는 select만. 답은 사유 코드·공고 번호뿐(원문·전화번호·담당자 없음). */
+export const PUBLISH_NOT_RUN = 'write_path_isolated_only'
+async function existingOf(db, job) {
+  try {
+    const row = await knownJob(intakeDb(db), job)
+    return row ? { status: 'existing', job_id: row.id } : { status: 'new' }
+  } catch (e) {
+    if (e instanceof LookupError) return { status: 'lookup_failed', reason: 'existing_lookup_failed' }
+    throw e
+  }
+}
+export function contactGate(job) {
+  const core = coreHoldReason(job)
+  return core ? { ok: false, reason: core.split(':')[0], hold: core.startsWith('deadline_expired') ? 'rejected' : 'review' } : { ok: true, reason: 'ok' }
+}
+async function branchGates(db, decided) {
+  if (decided.kind !== 'register') return []
+  const out = []
+  for (const j of decided.jobs.map(segmentIdentity)) out.push({ workplace: j._workplace?.id ?? null, existing: await existingOf(db, j) })
+  return out
+}
+
 export async function replayOne(db, name, { precheck, readAddress, readers, readPoster } = {}) {
   const must = (res, what) => { fail(res.error, what); return res.data }
   const started = Date.now()
@@ -548,7 +574,11 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
     ...(ids.length ? must(await db.from('local_jobs').select(cols).in('id', ids), 'replay_saved_ids') ?? [] : [])]) saved.set(j.id, j)
   const before = [...saved.values()].sort((a, b) => a.id - b.id).map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location,
     occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
+  // 단계 ①②(받는 곳과 같은 차례). 연락처 사전 검사에서 막히면 받는 곳처럼 AI·지도를 부르지 않는다(판정 종류는 보류함 상태 이름 그대로).
+  const gates = { existing: await existingOf(db, row.payload), contact: contactGate(row.payload), publish: { status: 'not_run', reason: PUBLISH_NOT_RUN } }
+  if (!gates.contact.ok) return done(gates.contact.hold, { reason: gates.contact.reason, before, gates })
   const { value: decided, calls } = await countingCalls(() => new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster })).decide(row.payload))
+  gates.branches = await branchGates(db, decided)
   // 판정 불일치(대표 2026-12-21): 같은 원문으로 저장된 공고의 직업 대분류와 이번 판정의 대분류가 다르면 등록 가능으로 세지 않고 불일치로 적는다
   //  (받는 곳의 보류 줄 다시 확인과 같은 기준 — intakeEngine occupation). 저장된 공고가 없거나 어느 쪽이든 코드가 없으면 비교하지 않는다.
   const group = (c) => (/^\d/.test(String(c ?? '').trim()) ? String(c).trim().charAt(0) : '')
@@ -556,10 +586,10 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const newCodes = (decided.kind === 'register' ? decided.jobs.map((j) => j.occupation_code) : [decided.job?.occupation_code]).filter((c) => group(c))
   if (savedCodes.length && newCodes.length && newCodes.some((c) => !savedCodes.some((b) => group(b) === group(c)))) {
     const job = decided.kind === 'register' ? decided.jobs[0] : decided.job
-    return done('review', { reason: 'occupation_inconsistent', occupation_mismatch: { before: [...new Set(savedCodes)], after: [...new Set(newCodes)] }, before, calls,
+    return done('review', { reason: 'occupation_inconsistent', occupation_mismatch: { before: [...new Set(savedCodes)], after: [...new Set(newCodes)] }, before, calls, gates,
       check: replayCheck({ verdict: decided.verdict, job, reason: decided.reason }) })
   }
-  if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls, check: replayCheck(decided) })
+  if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls, gates, check: replayCheck(decided) })
   const audit = workplaceAudit(decided)
   const after = decided.jobs.map((j) => {
     const w = audit.find((a) => a.id === j._workplace?.id) ?? { id: j._workplace?.id ?? null, status: 'none', kind: null, source: null }
@@ -569,5 +599,5 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const workplaces = { confirmed: audit.filter((a) => a.kind).length, delivered: audit.filter((a) => a.status === 'match' || a.status === 'address_mismatch' || a.status === 'other_branch').length,
     statuses: audit.reduce((m, a) => ({ ...m, [a.status]: (m[a.status] ?? 0) + 1 }), {}) }
   // 등록 판정도 읽은 회사·주소를 같이 보인다(대표 2026-12-17 ⑤ — 원문 주소가 있는데 지역만 위치가 된 글·지점이 빠진 글의 원인 확인)
-  return done('register', { before, after, workplaces, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
+  return done('register', { before, after, workplaces, gates, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
 }
