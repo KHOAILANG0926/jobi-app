@@ -23,8 +23,11 @@ export function AiPhotoBadge({ url, variant }: { url?: string | null; variant: V
   if (!label) return null
   const full = variant === 'banner'
   // 좁은 칸(카드·로고)은 짧게: AI 그림 'AI', 실제 공용 사진 'Minh họa'
-  const text = full ? label : label === AI_PHOTO_LABEL ? 'AI' : 'Minh họa'
+  const ai = label === AI_PHOTO_LABEL
+  const text = full ? label : ai ? 'AI' : 'Minh họa'
+  // 이름표: AI 그림은 기존 ai-badge(기존 화면 검사 대상 그대로), 실제 공용 사진은 photo-badge(같은 모양·자리)
+  const cls = ai ? 'ai-badge' : 'photo-badge'
   // 웹 카드(flow): 폭 0 껍데기 안에서 오른쪽 끝에 맞춰 왼쪽(그림 위)으로 넘치게 — 글자 길이와 상관없이 그림 칸(70x70)을 줄이지 않는다.
-  if (variant === 'flow') return <span data-testid="ai-badge" className="ai-badge ai-badge--flow" title={label} aria-label={label} style={FLOW_SHELL}><span style={STYLE.flow}>{text}</span></span>
-  return <span data-testid="ai-badge" className={`ai-badge ai-badge--${variant}`} style={STYLE[variant]} title={label} aria-label={label}>{text}</span>
+  if (variant === 'flow') return <span data-testid={cls} className={`${cls} ${cls}--flow`} title={label} aria-label={label} style={FLOW_SHELL}><span style={STYLE.flow}>{text}</span></span>
+  return <span data-testid={cls} className={`${cls} ${cls}--${variant}`} style={STYLE[variant]} title={label} aria-label={label}>{text}</span>
 }
