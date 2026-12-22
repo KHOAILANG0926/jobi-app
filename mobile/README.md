@@ -1,26 +1,26 @@
-# 모바일 화면 캡처 (2026-12-19T02:44:04.247Z)
+# 모바일 화면 캡처 (2026-12-22T04:25:44.359Z)
 
-- iphone home (/): 폭 390/390, 높이 9520, 11px 미만 글자 65곳
+- iphone home (/): 폭 390/390, 높이 9539, 11px 미만 글자 65곳
 - iphone search (/viec-lam/tim-kiem): 폭 390/390, 높이 5903, 11px 미만 글자 9곳
 - iphone area (/viec-lam/khu-vuc): 폭 390/390, 높이 7350, 11px 미만 글자 11곳
 - iphone map (/ban-do): 폭 390/390, 높이 1661, 11px 미만 글자 6곳
-- iphone korea (/viec-han-quoc): 폭 390/390, 높이 996, 11px 미만 글자 0곳
+- iphone korea (/viec-han-quoc): 폭 390/390, 높이 1063, 11px 미만 글자 0곳
 - iphone post (/dang-tin): 폭 390/390, 높이 9375, 11px 미만 글자 4곳
 - iphone saved (/viec-lam/da-luu): 폭 390/390, 높이 1079, 11px 미만 글자 4곳
-- iphone detail-kda (/viec-lam/sb-4824): 폭 390/390, 높이 3737, 11px 미만 글자 13곳
+- iphone detail-kda (/viec-lam/sb-4824): 폭 390/390, 높이 3649, 11px 미만 글자 13곳
+- iphone detail-7977 (/viec-lam/sb-7977): 폭 390/390, 높이 5426, 11px 미만 글자 13곳
 - iphone detail-7971 (/viec-lam/sb-7971): 폭 390/390, 높이 5313, 11px 미만 글자 13곳
-- iphone detail-7970 (/viec-lam/sb-7970): 폭 390/390, 높이 5284, 11px 미만 글자 16곳
+- iphone detail-7970 (/viec-lam/sb-7970): 폭 390/390, 높이 5228, 11px 미만 글자 16곳
 - iphone detail-7969 (/viec-lam/sb-7969): 폭 390/390, 높이 3676, 11px 미만 글자 13곳
-- iphone detail-7854 (/viec-lam/sb-7854): 폭 390/390, 높이 5068, 11px 미만 글자 13곳
-- galaxy home (/): 폭 360/360, 높이 9664, 11px 미만 글자 65곳
+- galaxy home (/): 폭 360/360, 높이 9683, 11px 미만 글자 65곳
 - galaxy search (/viec-lam/tim-kiem): 폭 360/360, 높이 5903, 11px 미만 글자 9곳
 - galaxy area (/viec-lam/khu-vuc): 폭 360/360, 높이 7350, 11px 미만 글자 11곳
 - galaxy map (/ban-do): 폭 360/360, 높이 1685, 11px 미만 글자 6곳
-- galaxy korea (/viec-han-quoc): 폭 360/360, 높이 941, 11px 미만 글자 0곳
+- galaxy korea (/viec-han-quoc): 폭 360/360, 높이 1008, 11px 미만 글자 2곳
 - galaxy post (/dang-tin): 폭 360/360, 높이 9516, 11px 미만 글자 4곳
 - galaxy saved (/viec-lam/da-luu): 폭 360/360, 높이 1103, 11px 미만 글자 4곳
-- galaxy detail-kda (/viec-lam/sb-4824): 폭 360/360, 높이 3857, 11px 미만 글자 13곳
+- galaxy detail-kda (/viec-lam/sb-4824): 폭 360/360, 높이 3769, 11px 미만 글자 13곳
+- galaxy detail-7977 (/viec-lam/sb-7977): 폭 360/360, 높이 5683, 11px 미만 글자 13곳
 - galaxy detail-7971 (/viec-lam/sb-7971): 폭 360/360, 높이 5639, 11px 미만 글자 13곳
-- galaxy detail-7970 (/viec-lam/sb-7970): 폭 360/360, 높이 5584, 11px 미만 글자 16곳
+- galaxy detail-7970 (/viec-lam/sb-7970): 폭 360/360, 높이 5528, 11px 미만 글자 16곳
 - galaxy detail-7969 (/viec-lam/sb-7969): 폭 360/360, 높이 3819, 11px 미만 글자 13곳
-- galaxy detail-7854 (/viec-lam/sb-7854): 폭 360/360, 높이 5346, 11px 미만 글자 13곳

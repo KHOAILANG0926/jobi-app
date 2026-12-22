@@ -5,7 +5,7 @@
     "path": "/",
     "vw": 390,
     "scrollW": 390,
-    "height": 9520,
+    "height": 9539,
     "wide": [],
     "smallText": 65,
     "errors": []
@@ -49,7 +49,7 @@
     "path": "/viec-han-quoc",
     "vw": 390,
     "scrollW": 390,
-    "height": 996,
+    "height": 1063,
     "wide": [],
     "smallText": 0,
     "errors": []
@@ -82,7 +82,18 @@
     "path": "/viec-lam/sb-4824",
     "vw": 390,
     "scrollW": 390,
-    "height": 3737,
+    "height": 3649,
+    "wide": [],
+    "smallText": 13,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "detail-7977",
+    "path": "/viec-lam/sb-7977",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 5426,
     "wide": [],
     "smallText": 13,
     "errors": []
@@ -104,7 +115,7 @@
     "path": "/viec-lam/sb-7970",
     "vw": 390,
     "scrollW": 390,
-    "height": 5284,
+    "height": 5228,
     "wide": [],
     "smallText": 16,
     "errors": []
@@ -121,23 +132,12 @@
     "errors": []
   },
   {
-    "device": "iphone",
-    "name": "detail-7854",
-    "path": "/viec-lam/sb-7854",
-    "vw": 390,
-    "scrollW": 390,
-    "height": 5068,
-    "wide": [],
-    "smallText": 13,
-    "errors": []
-  },
-  {
     "device": "galaxy",
     "name": "home",
     "path": "/",
     "vw": 360,
     "scrollW": 360,
-    "height": 9664,
+    "height": 9683,
     "wide": [],
     "smallText": 65,
     "errors": []
@@ -181,9 +181,9 @@
     "path": "/viec-han-quoc",
     "vw": 360,
     "scrollW": 360,
-    "height": 941,
+    "height": 1008,
     "wide": [],
-    "smallText": 0,
+    "smallText": 2,
     "errors": []
   },
   {
@@ -214,7 +214,18 @@
     "path": "/viec-lam/sb-4824",
     "vw": 360,
     "scrollW": 360,
-    "height": 3857,
+    "height": 3769,
+    "wide": [],
+    "smallText": 13,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "detail-7977",
+    "path": "/viec-lam/sb-7977",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 5683,
     "wide": [],
     "smallText": 13,
     "errors": []
@@ -236,7 +247,7 @@
     "path": "/viec-lam/sb-7970",
     "vw": 360,
     "scrollW": 360,
-    "height": 5584,
+    "height": 5528,
     "wide": [],
     "smallText": 16,
     "errors": []
@@ -248,17 +259,6 @@
     "vw": 360,
     "scrollW": 360,
     "height": 3819,
-    "wide": [],
-    "smallText": 13,
-    "errors": []
-  },
-  {
-    "device": "galaxy",
-    "name": "detail-7854",
-    "path": "/viec-lam/sb-7854",
-    "vw": 360,
-    "scrollW": 360,
-    "height": 5346,
     "wide": [],
     "smallText": 13,
     "errors": []
