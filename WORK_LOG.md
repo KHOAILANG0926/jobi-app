@@ -1,3 +1,10 @@
+## 2026-12-22 — 운영 검사 실패 수정: 업종 메뉴 검사가 급여 금액 없는 공고를 메인에서 찾던 것 (Claude)
+- 요청: 대표 "검사 실패 고치기"(#1706·#1708·#1714).
+- 원인: 메인 목록은 급여 금액이 없는 공고를 뺀다(`mainCardJobs`, 10-14부터·시험 있음). 08:12 UTC에 등록된 생산직 공고 #8077의 급여가 'thỏa thuận'이라 메인에 없는데 검사는 업종 공고 전부가 메인에 있어야 한다고 봄.
+- 변경: `scripts/ops/occupation-category-proof.mjs` — 메인에 나와야 할 공고를 화면과 같은 `mainCardJobs`로 정함. 업종 검색 화면은 기존대로 전부 확인. 화면 코드 변경 없음.
+- 검증: 운영 데이터로 예전 검사 실패 재현 → 새 검사 PC·모바일 통과.
+- 남은 문제: 병합 뒤 deploy-verify 성공 확인. 급여 협의 공고는 메인에 안 나오고 검색·지도에만 나옴(기존 동작 그대로).
+
 ## 2026-12-22 — 메인 "조건으로 일자리 찾기" 칸 제거, 최신 master에 다시 맞춤 (Claude)
 - 요청: 대표 12-20 "칸 빼자" → 12-22 "이 칸 지우자니까?"(운영에 그대로 보임).
 - 원인: #1665가 승인을 기다리는 사이 #1691이 먼저 병합돼 `test-desktop-baseline.mjs`·`WORK_LOG.md`가 충돌.
@@ -57,9 +64,3 @@
 - 변경: `administrativeArea.originalProvincesFor` — 원문에 합쳐 들어온 옛 성의 동·군 이름이 있을 때만 그 옛 성 땅 포함(공식 대응표에서 만든 `src/data/vnMergedWards.ts`, 생성 `scripts/data/gen-merged-wards.mjs`, 성 이름만이면 안 넓힘 — OK MOKCHANG 다른 지점 방지) · `intakeEngine` 같은 이름 여러 곳 → 판단 보류 `location_ambiguous`, 지난 판정과 대분류가 다르면 `occupation_inconsistent`(review, 자동 재판정 없음) · 다시 판정은 저장 공고와 대분류 비교 · CLAUDE.md·RULES_CORE·정책 색인.
 - 검증: administrativeArea·intakeEngine·_intake·_intake-store·test_intake_manual 통과, tsc·build, test:changed 191/191.
 - 남은 문제: 판단 보류 줄을 관리자가 골라 확정하는 화면은 없음(보류함 줄만 남음). 처음 들어온 글은 비교할 지난 판정이 없어 불일치 검사 없음. CLAUDE.md 변경이라 대표 Approve.
-
-## 2026-12-21 — 성 밖 Google 후보 뒤 VietMap·Goong 이어 찾기 · 번지 뒤 쉼표 주소 (Claude, #1681 3단계)
-- 요청: 대표 "OK MOKCHANG과 Yakult 오류 수정 2건 바로 진행. DMX·AMA·RRD·직업분류 기준은 건드리지 말 것".
-- 변경: `autoLocationResolver.ts` 원래 성 안 검사를 끝의 한 번에서 단계마다 같은 검사 하나(`inside`)로 옮김 — 성 밖이면 그 단계 '못 찾음'으로 다음 검색어·VietMap·Goong 진행(기존 규정 그대로) · `addressParse.joinHouseNumber` 번지 뒤 쉼표 처리 한 곳, `companyPlaceSearch`의 따로 있던 쉼표 처리는 지움.
-- 검증: 원문 두 사례 시험이 수정 전 코드로 실패·수정 뒤 통과, npm test 191/191, tsc·build.
-- 남은 문제: 병합 뒤 Facebook·CareerLink 보관 원문 무저장 재판정으로 전후 비교.
