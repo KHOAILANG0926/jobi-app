@@ -8,11 +8,6 @@ name: Zalo 채용 그룹 수집 (클라우드 VPS, QR 로그인 1회 유지)
 on:
   workflow_dispatch:
     inputs:
-      runner:
-        description: 'home = 대표 집 PC(이미 로그인된 화면, PC가 켜져 있을 때만) / vps = 수집용 VPS'
-        type: choice
-        options: [home, vps]
-        default: home
       mode:
         description: 'login = VPS QR 로그인 / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
         type: choice
