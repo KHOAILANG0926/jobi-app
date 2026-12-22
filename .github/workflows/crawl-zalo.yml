@@ -11,7 +11,7 @@ on:
       mode:
         description: 'import = PC에서 로그인한 Zalo 쿠키(Secret ZALO_COOKIES) 옮기기 / login = VPS QR 로그인 / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
         type: choice
-        options: [import, login, probe, dryrun, save]
+        options: [remote, import, login, probe, dryrun, save]
         default: probe
       max:
         description: 'save: 이번에 보낼 새 글 수(1~20)'
@@ -70,51 +70,70 @@ jobs:
           { python -m pip install -r crawler/requirements.txt && python -m playwright install chromium; } 2>&1 | tee /tmp/deps.log >/dev/null || {
             echo "::error title=의존성 설치 실패::$(tail -c 1500 /tmp/deps.log | tr '\n' ' ')"; exit 1; }
 
-      # ── login: 뒤에서 QR 화면을 계속 찍고, 1분마다 최신 QR을 실행 결과 파일로 올린다 ──
+      # ── remote: VPS 가상 화면에 자동화 없는 일반 크롬(수집기와 같은 프로필)을 띄우고, 그 화면을 웹 링크(noVNC, 임시 터널)로 연다(대표 2026-12-22).
+      #    대표가 PC에서 링크를 열고 대표만 아는 암호(Secret ZALO_VNC_PASSWORD, 실행 기록에 찍지 않음)로 들어가 평소처럼 QR을 찍고 크롬 창을 닫으면 끝.
+      #    크롬 창이 닫히거나 15분이 지나면 화면·터널을 바로 끈다. 로그인된 프로필은 수집기가 그대로 쓴다.
+      - name: 원격 화면 준비
+        if: env.MODE == 'remote'
+        env:
+          VNC_PW: ${{ secrets.ZALO_VNC_PASSWORD }}  # 대표만 아는 원격 화면 암호. 값은 출력하지 않음
+        run: |
+          [ ${#VNC_PW} -ge 6 ] || { echo "::error title=ZALO_VNC_PASSWORD 없음::GitHub Secrets에 6자 이상 암호를 넣어 주세요"; exit 1; }
+          for c in Xvfb x11vnc websockify; do command -v $c >/dev/null || sudo -n apt-get install -y -q xvfb x11vnc novnc websockify >/dev/null 2>&1 || true; done
+          mkdir -p "$HOME/bin"
+          [ -x "$HOME/bin/cloudflared" ] || command -v cloudflared >/dev/null || { curl -fsSL -o "$HOME/bin/cloudflared" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x "$HOME/bin/cloudflared"; }
+          export PATH="$HOME/bin:$PATH"
+          for c in Xvfb x11vnc websockify cloudflared; do command -v $c >/dev/null || { echo "::error title=원격 화면 도구 없음::$c 설치 실패(VPS sudo 권한 필요)"; exit 1; }; done
+          echo "PATH=$PATH" >> "$GITHUB_ENV"
+      - name: 원격 화면 열기 (아래 링크를 PC에서 여세요)
+        if: env.MODE == 'remote'
+        working-directory: crawler
+        env:
+          VNC_PW: ${{ secrets.ZALO_VNC_PASSWORD }}  # 값은 출력하지 않음
+        run: |
+          CHROME=$(python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()")
+          PROFILE="$ZALO_STATE_DIR/profile"; mkdir -p "$PROFILE"; chmod 700 "$PROFILE"
+          Xvfb :77 -screen 0 1366x900x24 >/dev/null 2>&1 & XV=$!
+          sleep 2; export DISPLAY=:77
+          "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/dev/null 2>&1 & CH=$!
+          x11vnc -display :77 -forever -shared -localhost -passwd "$VNC_PW" -rfbport 5977 -quiet -bg >/dev/null 2>&1
+          websockify --web /usr/share/novnc 6977 localhost:5977 >/dev/null 2>&1 & WS=$!
+          cloudflared tunnel --no-autoupdate --url http://localhost:6977 > /tmp/cf.log 2>&1 & CF=$!
+          URL=""; for i in $(seq 1 30); do URL=$(grep -o 'https://[a-z0-9-]*[.]trycloudflare[.]com' /tmp/cf.log | head -1); [ -n "$URL" ] && break; sleep 2; done
+          [ -n "$URL" ] || { echo "::error title=링크 만들기 실패::임시 터널 주소를 받지 못함"; kill $CH $WS $CF $XV 2>/dev/null; exit 1; }
+          echo "::notice title=Zalo 원격 화면 (암호 = ZALO_VNC_PASSWORD)::$URL/vnc.html?autoconnect=1&resize=scale"
+          echo "▼ PC에서 링크 열기 → 암호 입력 → 크롬의 QR을 휴대폰 Zalo로 찍기 → 로그인되면 크롬 창 닫기(X)"
+          for i in $(seq 1 180); do kill -0 $CH 2>/dev/null || break; sleep 5; done
+          kill $CH 2>/dev/null; sleep 3
+          kill $WS $CF 2>/dev/null; pkill -f "x11vnc -display :77" 2>/dev/null; kill $XV 2>/dev/null
+          echo "원격 화면 닫음 — 로그인 여부 확인"
+          python -u crawl_zalo.py --probe || true
+
+      # ── login: 실제 브라우저 창(가상 화면 xvfb, 자동화 표시 끔)으로 QR을 띄우고, QR이 바뀔 때마다 이 실행 기록에 글자 QR로 바로 찍는다 ──
+      # 대표 2026-12-22: 실행 결과 파일(zip)로 받으면 1분 넘게 걸려 만료 → 실행 화면 로그를 PC에서 열어 두고 휴대폰으로 찍는다.
       - name: 로그인 시작(QR)
         if: env.MODE == 'login'
         working-directory: crawler
         run: |
+          python -m pip install -q opencv-python-headless==4.10.0.84 zxing-cpp==3.2.2 qrcode==7.4.2 >/dev/null 2>&1 || echo "::warning::QR 글자 도구 설치 실패 — 사진 파일만"
+          command -v xvfb-run >/dev/null || sudo -n apt-get install -y -q xvfb >/dev/null 2>&1 || true
           rm -rf "$ZALO_QR_DIR"; mkdir -p "$ZALO_QR_DIR"
-          nohup python -u crawl_zalo.py --login --wait 330 > /tmp/zalo-login.log 2>&1 &
+          if command -v xvfb-run >/dev/null; then
+            echo "실제 브라우저 창(가상 화면)으로 엽니다"
+            ZALO_HEADED=1 nohup xvfb-run -a -s "-screen 0 1366x900x24" python -u crawl_zalo.py --login --wait 330 > /tmp/zalo-login.log 2>&1 &
+          else
+            echo "::warning::xvfb 없음 — 화면 없는 모드로 엽니다"
+            nohup python -u crawl_zalo.py --login --wait 330 > /tmp/zalo-login.log 2>&1 &
+          fi
           echo $! > /tmp/zalo-login.pid
-          sleep 25
-      - name: QR 1 준비
+      - name: 지금 QR (이 단계를 펼쳐 두고 찍으세요)
         if: env.MODE == 'login'
-        run: mkdir -p /tmp/qr1 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr1/ 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-1, path: /tmp/qr1, retention-days: 1, if-no-files-found: ignore }
-      - name: QR 2 준비
-        if: env.MODE == 'login'
-        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr2 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr2/ 2>/dev/null || true; }
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-2, path: /tmp/qr2, retention-days: 1, if-no-files-found: ignore }
-      - name: QR 3 준비
-        if: env.MODE == 'login'
-        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr3 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr3/ 2>/dev/null || true; }
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-3, path: /tmp/qr3, retention-days: 1, if-no-files-found: ignore }
-      - name: QR 4 준비
-        if: env.MODE == 'login'
-        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr4 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr4/ 2>/dev/null || true; }
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-4, path: /tmp/qr4, retention-days: 1, if-no-files-found: ignore }
-      - name: QR 5 준비
-        if: env.MODE == 'login'
-        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr5 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr5/ 2>/dev/null || true; }
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-5, path: /tmp/qr5, retention-days: 1, if-no-files-found: ignore }
+        run: tail --pid="$(cat /tmp/zalo-login.pid)" -n +1 -f /tmp/zalo-login.log || true
       - name: 로그인 결과
         if: env.MODE == 'login'
         run: |
           while kill -0 "$(cat /tmp/zalo-login.pid)" 2>/dev/null; do sleep 5; done
-          tail -n 5 /tmp/zalo-login.log
-          rm -rf "$ZALO_QR_DIR"/qr.png /tmp/qr[1-5]
+          rm -rf "$ZALO_QR_DIR"/qr.png
           [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { echo "::error title=Zalo 로그인 안 됨::QR을 찍지 않았거나 시간이 지났습니다. login을 다시 실행해 주세요"; exit 1; }
 
       # ── import: 대표 PC 브라우저에서 로그인한 Zalo Web 쿠키를 VPS 브라우저 폴더에 옮긴다(QR 없이). QR은 전달 지연으로 만료돼 실패(대표 2026-12-22) ──
@@ -129,7 +148,7 @@ jobs:
 
       # ── probe / dryrun / save ──
       - name: Zalo 수집
-        if: env.MODE != 'login' && env.MODE != 'import' && steps.gate.outputs.skip != '1'
+        if: env.MODE != 'login' && env.MODE != 'import' && env.MODE != 'remote' && steps.gate.outputs.skip != '1'
         working-directory: crawler
         env:
           INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만). 값은 출력하지 않음
