@@ -70,51 +70,31 @@ jobs:
           { python -m pip install -r crawler/requirements.txt && python -m playwright install chromium; } 2>&1 | tee /tmp/deps.log >/dev/null || {
             echo "::error title=의존성 설치 실패::$(tail -c 1500 /tmp/deps.log | tr '\n' ' ')"; exit 1; }
 
-      # ── login: 뒤에서 QR 화면을 계속 찍고, 1분마다 최신 QR을 실행 결과 파일로 올린다 ──
+      # ── login: 실제 브라우저 창(가상 화면 xvfb, 자동화 표시 끔)으로 QR을 띄우고, QR이 바뀔 때마다 이 실행 기록에 글자 QR로 바로 찍는다 ──
+      # 대표 2026-12-22: 실행 결과 파일(zip)로 받으면 1분 넘게 걸려 만료 → 실행 화면 로그를 PC에서 열어 두고 휴대폰으로 찍는다.
       - name: 로그인 시작(QR)
         if: env.MODE == 'login'
         working-directory: crawler
         run: |
+          python -m pip install -q opencv-python-headless==4.10.0.84 zxing-cpp==3.2.2 qrcode==7.4.2 >/dev/null 2>&1 || echo "::warning::QR 글자 도구 설치 실패 — 사진 파일만"
+          command -v xvfb-run >/dev/null || sudo -n apt-get install -y -q xvfb >/dev/null 2>&1 || true
           rm -rf "$ZALO_QR_DIR"; mkdir -p "$ZALO_QR_DIR"
-          nohup python -u crawl_zalo.py --login --wait 330 > /tmp/zalo-login.log 2>&1 &
+          if command -v xvfb-run >/dev/null; then
+            echo "실제 브라우저 창(가상 화면)으로 엽니다"
+            ZALO_HEADED=1 nohup xvfb-run -a -s "-screen 0 1366x900x24" python -u crawl_zalo.py --login --wait 330 > /tmp/zalo-login.log 2>&1 &
+          else
+            echo "::warning::xvfb 없음 — 화면 없는 모드로 엽니다"
+            nohup python -u crawl_zalo.py --login --wait 330 > /tmp/zalo-login.log 2>&1 &
+          fi
           echo $! > /tmp/zalo-login.pid
-          sleep 25
-      - name: QR 1 준비
+      - name: 지금 QR (이 단계를 펼쳐 두고 찍으세요)
         if: env.MODE == 'login'
-        run: mkdir -p /tmp/qr1 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr1/ 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-1, path: /tmp/qr1, retention-days: 1, if-no-files-found: ignore }
-      - name: QR 2 준비
-        if: env.MODE == 'login'
-        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr2 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr2/ 2>/dev/null || true; }
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-2, path: /tmp/qr2, retention-days: 1, if-no-files-found: ignore }
-      - name: QR 3 준비
-        if: env.MODE == 'login'
-        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr3 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr3/ 2>/dev/null || true; }
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-3, path: /tmp/qr3, retention-days: 1, if-no-files-found: ignore }
-      - name: QR 4 준비
-        if: env.MODE == 'login'
-        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr4 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr4/ 2>/dev/null || true; }
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-4, path: /tmp/qr4, retention-days: 1, if-no-files-found: ignore }
-      - name: QR 5 준비
-        if: env.MODE == 'login'
-        run: sleep 60; [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { mkdir -p /tmp/qr5 && cp "$ZALO_QR_DIR/qr.png" /tmp/qr5/ 2>/dev/null || true; }
-      - uses: actions/upload-artifact@v4
-        if: env.MODE == 'login'
-        with: { name: qr-5, path: /tmp/qr5, retention-days: 1, if-no-files-found: ignore }
+        run: tail --pid="$(cat /tmp/zalo-login.pid)" -n +1 -f /tmp/zalo-login.log || true
       - name: 로그인 결과
         if: env.MODE == 'login'
         run: |
           while kill -0 "$(cat /tmp/zalo-login.pid)" 2>/dev/null; do sleep 5; done
-          tail -n 5 /tmp/zalo-login.log
-          rm -rf "$ZALO_QR_DIR"/qr.png /tmp/qr[1-5]
+          rm -rf "$ZALO_QR_DIR"/qr.png
           [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { echo "::error title=Zalo 로그인 안 됨::QR을 찍지 않았거나 시간이 지났습니다. login을 다시 실행해 주세요"; exit 1; }
 
       # ── import: 대표 PC 브라우저에서 로그인한 Zalo Web 쿠키를 VPS 브라우저 폴더에 옮긴다(QR 없이). QR은 전달 지연으로 만료돼 실패(대표 2026-12-22) ──

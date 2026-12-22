@@ -296,6 +296,25 @@ def login_menu(page) -> str:
         return f"로그인 메뉴 확인 실패: {type(exc).__name__}"
 
 
+def qr_text(png: bytes) -> str:
+    """화면 사진에서 QR 내용을 읽어 실행 기록에 바로 찍을 글자 QR로(대표 2026-12-22: 파일로 받으면 1분 넘게 걸려 만료).
+    읽기 도구(opencv·qrcode)가 없거나 못 읽으면 빈 글자 — 로그인 대기는 그대로."""
+    try:
+        import cv2, numpy as np, qrcode, io, zxingcpp  # Zalo QR은 점 모양이라 opencv 기본 판독기로는 못 읽음 — zxing으로 읽는다
+        img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+        found = [r.text for r in zxingcpp.read_barcodes(img) if r.text]
+        if not found:
+            return ""
+        data = found[0]
+        q = qrcode.QRCode(border=2)
+        q.add_data(data)
+        out = io.StringIO()
+        q.print_ascii(out=out, invert=True)
+        return out.getvalue()
+    except Exception:
+        return ""
+
+
 def login(ctx, wait: int) -> bool:
     qr = Path(os.getenv("ZALO_QR_DIR", "/tmp/zalo-qr"))
     qr.mkdir(parents=True, exist_ok=True)
@@ -337,6 +356,10 @@ def login(ctx, wait: int) -> bool:
         if state and state != last_state:
             last_state = state
             print(f"{int(time.time() - start)}초: QR {'있음 #' + str(state['qr'] % 10000) if state['qr'] is not None else '없음'} · 화면 낱말 {state['words']}")
+            if state.get("qr") is not None:
+                png = step("shot", lambda: page.screenshot(timeout=10000, animations="disabled"))
+                art = qr_text(png) if png else ""
+                print(("▼ 지금 QR — 휴대폰 Zalo로 바로 찍으세요\n" + art) if art else "QR 글자 변환 실패(사진 파일로만)", flush=True)
         if tries % 6 == 0 and "Đang đăng nhập" in body:  # '로그인 중'에서 30초 넘게 멈춤
             print(f"로그인 중 화면에서 멈춤 — 다시 엶(실패 요청 호스트: {json.dumps(failed)})")
             step("reopen", lambda: page.goto(LOGIN, wait_until="domcontentloaded", timeout=30000))
