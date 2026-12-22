@@ -424,8 +424,13 @@ def main(argv=None):
                 return 0 if import_cookies(ctx, os.getenv("ZALO_COOKIES", "")) else 1
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
             page.goto(ZALO, wait_until="domcontentloaded")
-            page.wait_for_timeout(8000)
+            for _ in range(10):  # VPS에서 Zalo 첫 화면이 8초보다 늦게 뜸(2026-12-22 원격 로그인 직후 확인 실패) — 최대 50초 기다림
+                page.wait_for_timeout(5000)
+                if logged_in(page):
+                    break
             if not logged_in(page):
+                state = page.evaluate(QR_STATE)
+                print(f"로그인 화면 확인: 호스트 {urlsplit(page.url).netloc} · QR {'있음' if state['qr'] is not None else '없음'} · 화면 낱말 {state['words']}")
                 print("::error title=Zalo 로그인 필요::로그인 상태가 없거나 끝났습니다 — crawl-zalo 실행을 login으로 한 번 돌려 QR을 찍어 주세요")
                 return 2
             groups = [g.strip() for g in args.group if g.strip()] or group_names(page)
