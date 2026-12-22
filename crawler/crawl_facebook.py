@@ -356,7 +356,7 @@ async def open_profile(browser, locale: str):
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
     os.chmod(PROFILE_DIR, 0o700)
     return await browser.browser_type.launch_persistent_context(
-        str(PROFILE_DIR), headless=True, args=BROWSER_ARGS, viewport={"width": 1280, "height": 800},
+        str(PROFILE_DIR), headless=os.getenv("FB_HEADED") != "1", args=BROWSER_ARGS, viewport={"width": 1280, "height": 800},
         user_agent=browser_user_agent(browser.version), locale=locale)
 
 
@@ -385,7 +385,7 @@ async def login_cli(wait_sec: int) -> int:
     """수집 서버에서 한 번 로그인해 브라우저 폴더에 남긴다(수동 실행 전용). 아이디·비밀번호는 Secrets(FB_LOGIN_ID·FB_LOGIN_PW)에서만 받고 찍지 않는다.
     비밀번호는 실행마다 한 번만 넣는다. 보안 확인은 풀거나 우회하지 않고 사람이 휴대폰에서 승인하기를 기다리며, 안 되면 멈춘다."""
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True, args=BROWSER_ARGS)
+        browser = await p.chromium.launch(headless=os.getenv("FB_HEADED") != "1", args=BROWSER_ARGS)
         context = await open_profile(browser, "vi-VN")
         try:
             page = await context.new_page()
@@ -394,17 +394,18 @@ async def login_cli(wait_sec: int) -> int:
             await page.wait_for_timeout(5000)
             state = await read_login_step(page)
             if state != "done":
-                user, password = os.getenv("FB_LOGIN_ID", ""), os.getenv("FB_LOGIN_PW", "")
-                if not user or not password:
-                    print("::error title=Facebook 로그인 정보 없음::GitHub Secrets에 FB_LOGIN_ID·FB_LOGIN_PW가 필요합니다")
-                    return 1
-                if state != "form":
+                if state == "form":
+                    user, password = os.getenv("FB_LOGIN_ID", ""), os.getenv("FB_LOGIN_PW", "")
+                    if not user or not password:
+                        print("::error title=Facebook 로그인 정보 없음::GitHub Secrets에 FB_LOGIN_ID·FB_LOGIN_PW가 필요합니다")
+                        return 1
+                    await page.locator('input[name="email"]').first.fill(user)
+                    await page.locator(LOGIN_FORM).first.fill(password)
+                    await page.locator(LOGIN_FORM).first.press("Enter")
+                elif state != "approve":
                     print(f"::error title=Facebook 로그인 칸 없음::화면 상태 {state} — 비밀번호를 넣지 않고 멈춤")
                     await save_evidence(page, "login", f"login_{state}")
                     return 2
-                await page.locator('input[name="email"]').first.fill(user)
-                await page.locator(LOGIN_FORM).first.fill(password)
-                await page.locator(LOGIN_FORM).first.press("Enter")
                 started, last, form_since = time.monotonic(), "", None
                 while time.monotonic() - started < wait_sec:
                     await page.wait_for_timeout(3000)
