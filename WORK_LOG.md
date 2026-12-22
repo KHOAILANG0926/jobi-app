@@ -1,3 +1,9 @@
+## 2026-12-22 — 메인 "조건으로 일자리 찾기" 칸 제거, 최신 master에 다시 맞춤 (Claude)
+- 요청: 대표 12-20 "칸 빼자" → 12-22 "이 칸 지우자니까?"(운영에 그대로 보임).
+- 원인: #1665가 승인을 기다리는 사이 #1691이 먼저 병합돼 `test-desktop-baseline.mjs`·`WORK_LOG.md`가 충돌.
+- 변경: #1665 내용 그대로(PC·모바일 웹 메인의 칸, `home-job-filters.css`, 안 쓰는 `beforeJobs` 삭제, 메뉴 검사에 '칸 없음' 확인), 충돌은 양쪽 기록 유지.
+- 남은 문제: 대표 Approve → 병합 → 운영 확인. 머리 메뉴의 근무시간·계약 링크는 그대로(목록 거르기 동작).
+
 ## 2026-12-22 — 메인 지도 위치 저장 방식 변경 #1691: 브라우저 저장 삭제, 로그인 계정에 지역 이름만 (Claude)
 - 요청: 대표 "위치를 PC 브라우저 localStorage에 저장하면 안 됩니다. 로그인 사용자가 직접 고른 지역만 서버의 계정 설정에 저장, GPS 좌표는 저장·전송 금지, 비로그인은 기억 안 해도 됨".
 - 변경: `user_profiles.map_region` 칸 하나 추가(`20261222120000_user_map_region.sql`, 숫자=좌표 거부, 본인 줄만). PC·모바일 웹 지도가 `useAccountMapRegion.ts`로 저장·복원. 예전부터 있던 지도 화면 자리 저장(`vgb:map-r1:viewport`)도 같은 이유로 삭제 — 같은 방문 안에서만 메모리로 유지. 핀 검사기는 주소 `?map=위도,경도,확대`로 자리를 엶. 개인정보처리방침에 한 문장 추가.
@@ -57,10 +63,3 @@
 - 변경: `autoLocationResolver.ts` 원래 성 안 검사를 끝의 한 번에서 단계마다 같은 검사 하나(`inside`)로 옮김 — 성 밖이면 그 단계 '못 찾음'으로 다음 검색어·VietMap·Goong 진행(기존 규정 그대로) · `addressParse.joinHouseNumber` 번지 뒤 쉼표 처리 한 곳, `companyPlaceSearch`의 따로 있던 쉼표 처리는 지움.
 - 검증: 원문 두 사례 시험이 수정 전 코드로 실패·수정 뒤 통과, npm test 191/191, tsc·build.
 - 남은 문제: 병합 뒤 Facebook·CareerLink 보관 원문 무저장 재판정으로 전후 비교.
-
-## 2026-12-21 — #1681 3단계: AMA 사무실 이름·다시 판정 답에 거절 장소·AI 직무 (Claude)
-- 요청: 대표 "3단계에서 승인 없이 가능한 작업부터" — AMA 이름 대조에 'Văn phòng' 일반어, 다시 판정 결과에 거절된 Google 장소·AI 직무·근거(개인정보·번호 제외). RRD·DMX 약칭·현장 영업 기준은 그대로.
-- 변경: `companyPlaceSearch.ts` 앞머리 일반어에 'van phong'(문구점 'văn phòng phẩm' 제외) · `autoLocationResolver.ts` 원래 성 밖 거절 근거에 장소 좌표 한 줄 · `auto-location-runtime.mjs locationTracePlace`가 거절 장소의 이름·주소·좌표 · `intake-runtime.mjs replayCheck` 답에만 google_place·occupation(6자리 이상 숫자 가림, 보류함 기록은 그대로) · `intake_manual.py` 실행 요약 두 줄.
-- 검증: companyPlaceSearch·autoLocationResolver·_intake·auto-location-runtime·test_intake_manual 통과, tsc·build, test:changed 191/191, 승인 판정기(로컬 변경 목록) 자동.
-- 후속(#1683 병합 뒤 다시 판정에서 발견): 실행 요약의 Google 장소 이름표 — 좌표가 있을 때만 '원래 성 밖이라 따르지 않은', 없으면 '판정 기록의'(채택된 장소에 '따르지 않은'이 붙던 결함).
-- 남은 문제: 병합 뒤 같은 표본 다시 판정으로 성 경계(Facebook·site8)·직업분류(Zalo·Muaban) 원인 확인. RRD·DMX 약칭과 현장 영업 분류는 대표 결정.
