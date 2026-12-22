@@ -1,3 +1,10 @@
+## 2026-12-22 — 지도 운영 검사기: 막힌 설명 칸 대신 공개 글 함수로 읽기 (Claude, #1701)
+- 요청: 대표 "#1692 운영 적용·배포·노출 차단 확인".
+- 확인: migration은 적용됐고 운영 점검은 #1698 뒤 통과. deploy-verify는 #1698에서 지도·메뉴 검사를 건너뛰어 성공했고, #1700에서 처음 돌아 `permission denied for table local_jobs`로 실패.
+- 변경: `scripts/ops/map-summary-check.mjs` — 공개 공고의 설명을 `public_job_texts`로 읽음(판정 기준은 그대로). 같은 PR에 고용주 화면 가입 시험 추가(`isolated-stack-e2e.mjs` S1~S4, #1681).
+- 검증: tsc·build. 비로그인 열쇠로 운영에 실행해 공개 공고 56건의 원본·메인·상세 핀이 모두 일치(통과). `public-contact-check.mjs` 운영 실행 번호 0건.
+- 남은 문제: 시험 브라우저는 `tel:` 이동 몇 초 뒤의 첫 클릭을 삼켜 연락처 검사의 Zalo 항목이 가끔 거짓 실패함(우리 코드 없는 빈 페이지에서도 재현, Zalo 단독 클릭은 정상).
+
 ## 2026-12-22 — 공개 응답 연락처 노출 차단(중대 장애, Claude, #1692)
 - 요청: 대표 "페이지 소스·API 응답에서 전화·Zalo·담당자·번호 든 원문이 나오지 않게, 화면에서만 숨기지 말고, 버튼을 누른 뒤에만 연락, 관리자 화면 유지, 시험 전 배포 금지".
 - 확인: 운영 공개 공고 56건 전부 번호 노출(전화 56·Zalo 9·담당자 9·설명 54), 번역 표에 담당자 8건, 로그인만 하면 같은 칸을 읽을 수 있었음.
@@ -56,9 +63,3 @@
 - 검증: tsc·npm test 191/191, 시험 PostgreSQL(16) setup→migration→local·production_check 통과(예전 함수로는 local 실패 확인), 관리자 화면 검사 새 화면·master 화면 둘 다 PASS, 화면 캡처 확인.
 - 남은 문제: 대표 지시로 정기 실행을 끈 상태(승인 검사·봇 병합만 다시 켬). 처리 필요 구역에는 공개 규정에 막힌 공고 전체가 들어감(비공개 이유는 내용 보기에서).
 
-## 2026-12-17 — 크롤링 판정 구조 개선 3건 (Claude)
-- 요청: 대표 「JOBI 크롤링 판정 구조 개선 최종 지시서」 ① 주소·좌표 연결을 근무지 번호로 ② 다중 업체 분리 ③ 넓은 지역 오핀·비채용 광고 차단 + 47건 무저장 검증.
-- 변경: `intakeEngine.ts`(`workplacesOf` 근무지 번호·확정 좌표 묶기, `employerSegments`·`decideParts` 업체별 판정, `not_job_posting`) · `intake-store.ts` `buildPayload`(주소 글자 대조 제거 → `intakePoint`) · `read-company-ai.mjs`(같은 호출에 업체 목록·시작 구절) · `read-occupation-ai.mjs`(같은 호출에 채용 글 여부) · `intake-runtime.mjs`(`readOnlyDb` 쓰기 차단·`workplaceCheck` 근무지별 대조, 무저장 재판정이 buildPayload까지) · `intake_manual.py`(근무지 대조·막은 쓰기 표시).
-- 검증: tsc·npm test 189/189 로컬 통과. 47건 재판정은 병합 뒤.
-- 보완(대표 #1624 승인 보류 지적): 근무지 번호를 위치 확인 단계(precheckJob·resolver)에서 붙여 결과에 달고 옴 — 엔진의 주소 글자 짝짓기·branchStores 삭제 · 업체별 공고 원본 식별자 #e2…·branch_location · 무저장 재판정은 월 한도 예약을 운영과 같이 거침 · 처음 확정 대 저장 전달 번호별 대조(workplaceAudit, 유실 포함).
-- 남은 문제: 넓은 지역 오핀 — 핀은 이미 exact/gate만(area는 못 찾음), 공단 정문(gate)은 11-06 규정상 인정이라 그대로(재판정에서 종류 표시).
