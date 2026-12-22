@@ -61,6 +61,25 @@
     ],
     "call_center": [
       "4222"
+    ],
+    "engineer": [
+      "214"
+    ],
+    "technician": [
+      "311"
+    ],
+    "production_supervisor": [
+      "3122"
+    ],
+    "production_planning": [
+      "4322"
+    ],
+    "software_developer": [
+      "251"
+    ],
+    "sales_b2b": [
+      "2433",
+      "3322"
     ]
   },
   "environments": {
