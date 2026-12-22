@@ -23,10 +23,13 @@ begin
   if (select count(*) from public.job_premium) <> 1 then raise exception '지정 줄 수가 다름'; end if;
   if (select count(*) from public.admin_audit_logs where action = 'job.premium_on' and target_id = '990001') <> 1 then raise exception '기록이 한 번이 아님'; end if;
   perform public.admin_set_job_premium(990001, false);
-  if exists (select 1 from public.job_premium) then raise exception '해제 안 됨'; end if;
+  if (select count(*) from public.job_premium where ended_at is not null) <> 1 then raise exception '해제 안 됨(줄은 남고 끝난 시각이 있어야 함)'; end if;
+  update public.job_premium set started_at = '2026-01-01';
+  perform public.admin_set_job_premium(990001, true);
+  if (select count(*) from public.job_premium where ended_at is null and started_at > '2026-01-02') <> 1 then raise exception '다시 지정하면 맨 앞이 되지 않음'; end if;
   perform public.admin_set_job_premium(990002, true);
   delete from public.local_jobs where id = 990002;
-  if exists (select 1 from public.job_premium) then raise exception '지운 공고의 지정이 남음'; end if;
+  if exists (select 1 from public.job_premium where job_id = 990002) then raise exception '지운 공고의 지정이 남음'; end if;
 end $$;
 rollback;
 select 'PASS: job_premium local' as result;
