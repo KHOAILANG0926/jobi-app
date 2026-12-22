@@ -1,5 +1,5 @@
 """
-Facebook 그룹 채용공고 크롤러 (쿠키 세션 방식)
+Facebook 그룹 채용공고 크롤러 (수집 서버에 로그인 유지 — 로그인 전에는 Secrets 쿠키)
 - 생활밀착형 일자리(Việc làm gần bạn) 우선 수집
 - 구/군/동 상세 위치 + Zalo/전화번호 필수 추출
 """
@@ -44,6 +44,8 @@ FB_XS     = os.getenv("FB_XS", "")
 FB_DATR   = os.getenv("FB_DATR", "")
 FB_FR     = os.getenv("FB_FR", "")
 
+BROWSER_ARGS = ["--no-sandbox", "--disable-setuid-sandbox"]
+
 TODAY = today_vn()  # 1-B(F2): 서버 시간대가 아니라 베트남 날짜(화면·DB와 같은 기준)
 TARGET_PER_GROUP = 30
 
@@ -71,13 +73,17 @@ LAST_RUN_PATH = STATE_DIR / "facebook_last_run.json"  # 마지막 실행 요약(
 # 직접 지워야 풀린다. (2026-09-28 17:15 VPS에서 세션 만료 — 반복 접속으로 계정 위험을
 # 키우지 않도록 정기 실행이든 수동 실행이든 여기서 막는다.)
 ACCOUNT_LOCK_PATH = STATE_DIR / "FACEBOOK_ACCOUNT_LOCK"
+# 로그인 유지(대표 2026-12-22 "클라우드로"): 수집 서버에서 한 번 로그인(--login)한 브라우저 폴더를 실행 사이에 그대로 쓴다.
+# SESSION_PATH는 로그인이 실제로 확인된 뒤에만 생긴다 — 있으면 이 폴더만 쓰고 예전 Secrets 쿠키는 넣지 않는다.
+PROFILE_DIR = STATE_DIR / "profile"
+SESSION_PATH = STATE_DIR / "FACEBOOK_SESSION"
 
 
 def write_account_lock(state: str, group_url: str, path: Path = ACCOUNT_LOCK_PATH) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         f"state={state}\ngroup={group_url}\nat={datetime.now().isoformat(timespec='seconds')}\n"
-        "해제: 일반 브라우저로 계정 상태 확인 → 필요 시 쿠키 갱신 → 이 파일 삭제\n",
+        "해제: 계정 상태 확인 → 수집 서버 로그인(crawl-facebook-one.yml mode=login, 성공하면 자동 해제)\n",
         encoding="utf-8")
 
 
@@ -336,11 +342,102 @@ def browser_user_agent(chromium_version: str, machine: str | None = None) -> str
 
 
 async def new_facebook_context(browser, locale: str):
-    """Facebook 수집·조사가 같이 쓰는 브라우저 문맥 한 곳 — 실제 환경의 브라우저 정보 + Secrets 쿠키(값은 출력하지 않는다)."""
+    """Facebook 수집·조사가 같이 쓰는 브라우저 문맥 한 곳 — 실제 환경의 브라우저 정보 + 수집 서버에 유지된 로그인.
+    서버 로그인이 아직 없을 때만 예전처럼 Secrets 쿠키를 넣는다(값은 출력하지 않는다). 다 쓰면 context.close()로 닫아야 바뀐 세션이 폴더에 남는다."""
+    if SESSION_PATH.exists():
+        return await open_profile(browser, locale)
     context = await browser.new_context(viewport={"width": 1280, "height": 800},
                                         user_agent=browser_user_agent(browser.version), locale=locale)
     await context.add_cookies(build_cookies())
     return context
+
+
+async def open_profile(browser, locale: str):
+    PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(PROFILE_DIR, 0o700)
+    return await browser.browser_type.launch_persistent_context(
+        str(PROFILE_DIR), headless=True, args=BROWSER_ARGS, viewport={"width": 1280, "height": 800},
+        user_agent=browser_user_agent(browser.version), locale=locale)
+
+
+LOGIN_FORM = 'input[name="pass"]'
+
+
+def login_step(url: str, cookie_names: set, has_form: bool) -> str:
+    """로그인 진행 상태: done(로그인됨) / approve(휴대폰 승인·보안 확인 화면) / form(로그인 칸이 남아 있음) / wait(넘어가는 중)."""
+    from urllib.parse import urlsplit
+    path = urlsplit(url or "").path.lower()
+    if any(k in path for k in ("/checkpoint", "/two_step", "/two_factor", "/auth_platform")):
+        return "approve"
+    if has_form:
+        return "form"
+    if {"c_user", "xs"} <= set(cookie_names) and "/login" not in path:
+        return "done"
+    return "wait"
+
+
+async def read_login_step(page) -> str:
+    names = {c.get("name") for c in await page.context.cookies("https://www.facebook.com") if c.get("value")}
+    return login_step(page.url, names, (await page.locator(LOGIN_FORM).count()) > 0)
+
+
+async def login_cli(wait_sec: int) -> int:
+    """수집 서버에서 한 번 로그인해 브라우저 폴더에 남긴다(수동 실행 전용). 아이디·비밀번호는 Secrets(FB_LOGIN_ID·FB_LOGIN_PW)에서만 받고 찍지 않는다.
+    비밀번호는 실행마다 한 번만 넣는다. 보안 확인은 풀거나 우회하지 않고 사람이 휴대폰에서 승인하기를 기다리며, 안 되면 멈춘다."""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=BROWSER_ARGS)
+        context = await open_profile(browser, "vi-VN")
+        try:
+            page = await context.new_page()
+            await stealth_async(page)
+            await page.goto("https://www.facebook.com/", wait_until="domcontentloaded", timeout=60000)
+            await page.wait_for_timeout(5000)
+            state = await read_login_step(page)
+            if state != "done":
+                user, password = os.getenv("FB_LOGIN_ID", ""), os.getenv("FB_LOGIN_PW", "")
+                if not user or not password:
+                    print("::error title=Facebook 로그인 정보 없음::GitHub Secrets에 FB_LOGIN_ID·FB_LOGIN_PW가 필요합니다")
+                    return 1
+                if state != "form":
+                    print(f"::error title=Facebook 로그인 칸 없음::화면 상태 {state} — 비밀번호를 넣지 않고 멈춤")
+                    await save_evidence(page, "login", f"login_{state}")
+                    return 2
+                await page.locator('input[name="email"]').first.fill(user)
+                await page.locator(LOGIN_FORM).first.fill(password)
+                await page.locator(LOGIN_FORM).first.press("Enter")
+                started, last, form_since = time.monotonic(), "", None
+                while time.monotonic() - started < wait_sec:
+                    await page.wait_for_timeout(3000)
+                    try:
+                        state = await read_login_step(page)
+                    except Exception:  # 화면이 넘어가는 순간 — 다음 번에 다시 본다
+                        continue
+                    if state != last:
+                        print(f"{int(time.monotonic() - started)}초: {state}", flush=True)
+                        if state == "approve":
+                            print("::notice title=휴대폰 승인 필요::휴대폰 Facebook 앱 알림에서 로그인을 승인해 주세요", flush=True)
+                        last = state
+                    form_since = (form_since or time.monotonic()) if state == "form" else None
+                    if state == "done" or (form_since and time.monotonic() - form_since > 30):
+                        break
+            if state == "done":  # 첫 화면을 다시 열어 로그인이 실제로 유지되는지 확인한 뒤에만 기록한다
+                await page.goto("https://www.facebook.com/", wait_until="domcontentloaded", timeout=60000)
+                await page.wait_for_timeout(5000)
+                state = await read_login_step(page)
+            if state != "done":
+                reason = {"form": "아이디·비밀번호가 거절됐거나 보안 확인 필요", "approve": "휴대폰 승인·보안 확인이 끝나지 않음"}.get(state, "로그인 확인 안 됨")
+                print(f"::error title=Facebook 로그인 안 됨::{reason} — 다시 시도하지 않고 멈춤")
+                await save_evidence(page, "login", f"login_{state}")
+                write_account_lock(f"login_{state}", "login")
+                return 2
+        finally:
+            await context.close()
+            await browser.close()
+    SESSION_PATH.write_text(f"at={datetime.now().isoformat(timespec='seconds')}\n", encoding="utf-8")
+    for lock in (ACCOUNT_LOCK_PATH, LEGACY_STATE_DIR / ACCOUNT_LOCK_PATH.name):
+        lock.unlink(missing_ok=True)
+    print("✅ Facebook 로그인 확인 — 수집 서버에 저장(다음 실행부터 이 로그인을 그대로 씀)")
+    return 0
 
 
 def build_cookies() -> list[dict]:
@@ -1662,6 +1759,8 @@ def parse_args(argv=None):
     parser.add_argument("--post-keys", default="", help="쉼표 구분 게시물 키(예: id:123,id:456)")
     parser.add_argument("--retry-held", action="store_true",
                         help="보류함 공고만 다시 확인(Facebook 접속·쿠키 없음, 한 번에 5건) — 정기 수집 없이도 보류 공고가 끊기지 않게")
+    parser.add_argument("--login", type=int, default=0, metavar="초",
+                        help="수집 서버에서 한 번 로그인해 브라우저 폴더에 남긴다 — 휴대폰 승인을 이 시간까지 기다림(수집·저장 없음)")
     parser.add_argument("--max-save", type=int, default=None,
                         help="저장 상한(--save-from 기본 2, 정기 실행 기본 무제한)")
     return parser.parse_args(argv)
@@ -1703,6 +1802,8 @@ def hand_off(job: dict, stats: dict, run: dict) -> bool:
 
 async def main(argv=None) -> int:
     args = parse_args(argv)
+    if args.login:
+        return await login_cli(args.login)
     if args.retry_held:
         return retry_held_cli()
     if args.save_from:
@@ -1714,8 +1815,8 @@ async def main(argv=None) -> int:
     print("🚀 Facebook 그룹 크롤링 시작 (생활밀착형 우선)" + (" [DRY-RUN: DB 저장 안 함]" if args.dry_run else ""))
     print("─" * 50)
 
-    if not FB_C_USER or not FB_XS:
-        print("  ⚠️  FB_C_USER, FB_XS 쿠키가 .env에 없습니다.")
+    if not SESSION_PATH.exists() and (not FB_C_USER or not FB_XS):
+        print("  ⚠️  수집 서버 로그인도, FB_C_USER·FB_XS 쿠키도 없습니다.")
         return 1
 
     lock = account_lock_reason()
@@ -1741,7 +1842,7 @@ async def main(argv=None) -> int:
     async with async_playwright() as p:
         browser = await p.chromium.launch(
             headless=True,
-            args=["--no-sandbox", "--disable-setuid-sandbox"],
+            args=BROWSER_ARGS,
         )
         context = await new_facebook_context(browser, "vi-VN")
         page = await context.new_page()
@@ -1777,6 +1878,7 @@ async def main(argv=None) -> int:
                 print(f"    … 다음 그룹까지 {pause}초 대기")
                 await page.wait_for_timeout(pause * 1000)
 
+        await context.close()  # 바뀐 세션을 브라우저 폴더에 남긴다
         await browser.close()
 
     print(f"\n📊 저장 후보: {len(all_jobs)}개")

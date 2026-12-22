@@ -661,6 +661,7 @@ async def main(argv=None) -> int:
             print(f"::error title=Facebook 계정 이상({e})::잠금을 만들고 멈춥니다. 일반 브라우저로 계정 확인 후 쿠키 갱신이 필요합니다.")
             result["stopped"] = str(e)
         finally:
+            await ctx.close()  # 바뀐 세션을 브라우저 폴더에 남긴다
             await browser.close()
 
     save_json(a.out, result)

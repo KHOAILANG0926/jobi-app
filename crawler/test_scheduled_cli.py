@@ -343,7 +343,12 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertIn("--archive-only", keep)
         self.assertNotIn("secrets.FB_", keep)
         self.assertNotIn("ANTHROPIC_API_KEY", keep)
-        others = [b for b in steps if b not in (dry, save, keep)]
+        # 수집 서버 로그인(대표 2026-12-22): 아이디·비밀번호는 로그인 단계에만, DB·쿠키 열쇠는 없음. VPS에서만 돈다.
+        login = step("수집 서버 로그인")
+        self.assertEqual(set(re.findall(r"secrets\.(\w+)", login)), {"FB_LOGIN_ID", "FB_LOGIN_PW"})
+        self.assertIn("if: inputs.mode == 'login'", login)
+        self.assertNotIn("inputs.mode != 'dryrun'", src)
+        others = [b for b in steps if b not in (dry, save, keep, login)]
         for b in others:
             self.assertNotRegex(b, r"secrets\.(?!GITHUB_TOKEN)", b.split("\n", 1)[0])
 
