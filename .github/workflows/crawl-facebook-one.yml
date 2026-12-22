@@ -99,6 +99,8 @@ jobs:
         working-directory: crawler
         env:
           VNC_PW: ${{ secrets.ZALO_VNC_PASSWORD }}
+          FB_LOGIN_ID: ${{ secrets.FB_LOGIN_ID }}
+          FB_LOGIN_PW: ${{ secrets.FB_LOGIN_PW }}
         run: |
           set -euo pipefail
           [ ${#VNC_PW} -ge 6 ] || { echo "::error title=원격 화면 암호 없음::GitHub Secrets에 ZALO_VNC_PASSWORD(6자 이상)가 필요합니다"; exit 1; }
@@ -107,6 +109,7 @@ jobs:
           mkdir -p "$HOME/bin"
           [ -x "$HOME/bin/cloudflared" ] || { curl -fsSL -o "$HOME/bin/cloudflared" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x "$HOME/bin/cloudflared"; }
           export PATH="$HOME/bin:$PATH"
+          FB="" WS="" CF="" XV=""
           Xvfb :77 -screen 0 1366x900x24 >/dev/null 2>&1 & XV=$!
           trap 'kill "$FB" "$WS" "$CF" "$XV" 2>/dev/null || true; pkill -f "x11vnc -display :77" 2>/dev/null || true' EXIT
           sleep 2
