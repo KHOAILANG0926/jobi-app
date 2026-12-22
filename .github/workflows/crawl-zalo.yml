@@ -1,9 +1,8 @@
-name: Zalo 채용 그룹 수집 (수집용 컴퓨터, 로그인 1회 유지)
+name: Zalo 채용 그룹 수집 (클라우드 VPS, QR 로그인 1회 유지)
 
-# 대표 2026-12-20 "자동으로 돌아가게 — 클라우드로. 언제까지 PC에서 내가 로그인하기만 하면 안 되잖아".
-# Zalo는 베트남 밖 IP를 막으므로 Facebook과 같은 수집용 컴퓨터(AZDIGI VPS, 베트남)의 실행기에서 돈다.
-# 로그인은 한 번: login으로 돌리면 QR 사진이 실행 결과 파일(qr-1~5, 1일 보관)로 올라오고, 휴대폰 Zalo로 찍으면
-# 로그인 상태가 VPS의 실행 사이 유지 폴더(~/jobi-crawler-state/zalo/profile)에 남는다. 그 뒤로는 3시간마다 자동 저장.
+# Zalo 수집은 베트남 AZDIGI VPS 실행기에서만 돈다. 집 PC 실행 경로는 두지 않는다.
+# login 실행에서 QR이 실행 결과 파일(qr-1~5, 1일 보관)로 올라오면 휴대폰 Zalo로 승인한다.
+# 로그인 프로필은 VPS의 실행 사이 유지 폴더(~/jobi-crawler-state/zalo/profile)에 남고, 이후 예약 실행이 같은 세션을 쓴다.
 # 글은 받는 곳(api/intake)으로만 보낸다 — 판정·저장·공개는 받는 곳이 한다. 받기 전용 열쇠만 쓰고 DB 열쇠는 없다.
 # 로그에는 건수·처리 결과 코드·공고 번호만 남긴다(대화 원문·전화번호·주소 없음, 공개 저장소).
 on:
@@ -15,9 +14,9 @@ on:
         options: [home, vps]
         default: home
       mode:
-        description: 'import = PC에서 로그인한 Zalo 쿠키(Secret ZALO_COOKIES) 옮기기 / login = QR 로그인 / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
+        description: 'login = VPS QR 로그인 / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
         type: choice
-        options: [import, login, probe, dryrun, save]
+        options: [login, probe, dryrun, save]
         default: probe
       max:
         description: 'save: 이번에 보낼 새 글 수(1~20)'
@@ -28,7 +27,7 @@ on:
         required: false
         default: ''
   schedule:
-    - cron: '23 */3 * * *'  # 3시간마다 save 5건(집 PC) — 첫 save가 끝난 뒤(READY 표시)부터만, PC가 꺼져 있으면 다음 차례에
+    - cron: '23 */3 * * *'  # 3시간마다 VPS에서 save 5건 — VPS 로그인 뒤 첫 저장이 성공해 READY가 생긴 다음부터 실제 수집
 
 permissions:
   contents: read
@@ -41,15 +40,12 @@ jobs:
   zalo:
     if: github.ref == 'refs/heads/master'
     environment: ops-keys  # 운영 열쇠는 master에서만 받는 환경
-    # 대표 2026-12-20: VPS의 QR 로그인이 계속 거절돼 대표 집 PC 실행기(라벨 jobi-home)에서 돈다. 예약 실행도 집 PC.
-    runs-on: ${{ (inputs.runner || 'home') == 'home' && fromJSON('["self-hosted","jobi-home"]') || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 20
     defaults:
       run:
-        shell: bash  # 집 PC(Windows)는 Git Bash
+        shell: bash
     env:
-      RUNNER: ${{ inputs.runner || 'home' }}
-      ZALO_HEADED: ${{ (inputs.runner || 'home') == 'home' && '1' || '' }}
       MODE: ${{ inputs.mode || 'save' }}
       MAX: ${{ inputs.max || '5' }}
       GROUP: ${{ inputs.group }}
@@ -79,17 +75,9 @@ jobs:
           { python -m pip install -r crawler/requirements.txt && python -m playwright install chromium; } 2>&1 | tee /tmp/deps.log >/dev/null || {
             echo "::error title=의존성 설치 실패::$(tail -c 1500 /tmp/deps.log | tr '\n' ' ')"; exit 1; }
 
-      # ── login(집 PC): 화면에 Zalo 창이 뜨면 대표가 그 화면에서 로그인한다(10분 대기). 로그인 상태는 집 PC의 유지 폴더에 남는다 ──
-      - name: 로그인(집 PC 화면)
-        if: env.MODE == 'login' && env.RUNNER == 'home'
-        working-directory: crawler
-        run: |
-          rm -rf "$ZALO_QR_DIR"; mkdir -p "$ZALO_QR_DIR"
-          python -u crawl_zalo.py --login --wait 600 | grep -Ev '^[0-9]+초: QR'
-
       # ── login: 뒤에서 QR 화면을 계속 찍고, 1분마다 최신 QR을 실행 결과 파일로 올린다 ──
       - name: 로그인 시작(QR)
-        if: env.MODE == 'login' && env.RUNNER == 'vps'
+        if: env.MODE == 'login'
         working-directory: crawler
         run: |
           rm -rf "$ZALO_QR_DIR"; mkdir -p "$ZALO_QR_DIR"
@@ -134,19 +122,9 @@ jobs:
           rm -rf "$ZALO_QR_DIR"/qr.png /tmp/qr[1-5]
           [ -f "$ZALO_QR_DIR/LOGGED_IN" ] || { echo "::error title=Zalo 로그인 안 됨::QR을 찍지 않았거나 시간이 지났습니다. login을 다시 실행해 주세요"; exit 1; }
 
-      # ── import: 대표 PC 브라우저에서 로그인한 Zalo Web 쿠키를 VPS 브라우저 폴더에 옮긴다(QR 없이, 대표 2026-12-20) ──
-      - name: PC 로그인 옮기기
-        if: env.MODE == 'import'
-        working-directory: crawler
-        env:
-          ZALO_COOKIES: ${{ secrets.ZALO_COOKIES }}  # PC에서 내보낸 Zalo 로그인 쿠키. 값은 출력하지 않음
-        run: |
-          [ -n "$ZALO_COOKIES" ] || { echo "::error title=ZALO_COOKIES 없음::GitHub Secrets에 ZALO_COOKIES를 넣어 주세요"; exit 1; }
-          python -u crawl_zalo.py --import-cookies
-
       # ── probe / dryrun / save ──
       - name: Zalo 수집
-        if: env.MODE != 'login' && env.MODE != 'import' && steps.gate.outputs.skip != '1'
+        if: env.MODE != 'login' && steps.gate.outputs.skip != '1'
         working-directory: crawler
         env:
           INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만). 값은 출력하지 않음
