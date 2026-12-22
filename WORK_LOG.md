@@ -1,3 +1,9 @@
+## 2026-12-22 — PC 메인 목록·일자리 지도 높이 3분의 1 (Claude)
+- 요청: 대표 "이거 사이즈 3분의 1로 줄이자, 높이를 … 현재 기준의 3분의 1"(캡처: 내 주변 일자리 목록 + 일자리 지도).
+- 변경: `index.css` — `.hmx` 목록·지도 칸이 같은 높이 값(`--hmx-h`, 예전 높이 ÷ 3)을 씀. 지도 크게 보기·모바일은 그대로. PC 기준값 갱신.
+- 검증: PC 1000·1350·1920 폭 실제 높이 측정, 크게 보기 640px 유지, tsc·build·시험.
+- 남은 문제: 대표 Approve → 병합 → 운영 확인. 제목·범례가 자리를 차지해 지도 그림 자체는 약 80~90px.
+
 ## 2026-12-22 — 운영 검사 실패 수정: 업종 메뉴 검사가 급여 금액 없는 공고를 메인에서 찾던 것 (Claude)
 - 요청: 대표 "검사 실패 고치기"(#1706·#1708·#1714).
 - 원인: 메인 목록은 급여 금액이 없는 공고를 뺀다(`mainCardJobs`, 10-14부터·시험 있음). 08:12 UTC에 등록된 생산직 공고 #8077의 급여가 'thỏa thuận'이라 메인에 없는데 검사는 업종 공고 전부가 메인에 있어야 한다고 봄.
@@ -58,9 +64,3 @@
 - 변경: `crawler/intake_manual.py` 입력 `replay_source`에 `chotot@3,5,7-15`(이전 보고의 원문 번호) — 고른 원문만 다시 판정, 고른 원문이 지도 한도(google_quota·provider_quota)로 보류되면 나머지는 부르지 않고 멈춘 줄을 남김. 워크플로·받는 곳은 그대로.
 - 검증: test_intake_manual 통과(고른 번호·잘못된 번호·한도 멈춤).
 - 남은 문제: 병합 뒤 Chợ Tốt 미확인 원문만 실행.
-
-## 2026-12-21 — #1681 3단계 대표 결정: 2025 통합 성·같은 이름 여러 곳 보류·직업분류 판정 불일치 (Claude)
-- 요청: 대표 결정 — 새 박닌으로 통합된 옛 박장 지역도 박닌 안, 같은 이름 장소 여러 곳은 자동 확정 말고 보류 / 직업분류는 공식 코드로만, 대분류 3 제외 유지·5·9 그대로, 같은 원문이 실행마다 다른 코드면 판정 불일치로 기록.
-- 변경: `administrativeArea.originalProvincesFor` — 원문에 합쳐 들어온 옛 성의 동·군 이름이 있을 때만 그 옛 성 땅 포함(공식 대응표에서 만든 `src/data/vnMergedWards.ts`, 생성 `scripts/data/gen-merged-wards.mjs`, 성 이름만이면 안 넓힘 — OK MOKCHANG 다른 지점 방지) · `intakeEngine` 같은 이름 여러 곳 → 판단 보류 `location_ambiguous`, 지난 판정과 대분류가 다르면 `occupation_inconsistent`(review, 자동 재판정 없음) · 다시 판정은 저장 공고와 대분류 비교 · CLAUDE.md·RULES_CORE·정책 색인.
-- 검증: administrativeArea·intakeEngine·_intake·_intake-store·test_intake_manual 통과, tsc·build, test:changed 191/191.
-- 남은 문제: 판단 보류 줄을 관리자가 골라 확정하는 화면은 없음(보류함 줄만 남음). 처음 들어온 글은 비교할 지난 판정이 없어 불일치 검사 없음. CLAUDE.md 변경이라 대표 Approve.

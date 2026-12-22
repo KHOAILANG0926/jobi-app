@@ -1,3 +1,4 @@
+// 2026-12-22: index.css — 대표 "이거 사이즈 3분의 1로 줄이자, 높이를 … 현재 기준의 3분의 1"(캡처: PC 메인 왼쪽 목록·일자리 지도): 두 칸 높이를 3분의 1로(--hmx-h). 지도 크게 보기·모바일·칸 순서 변경 없음. 기준값 갱신.
 // 2026-12-22: DesktopHomeMapExplorer.tsx — 대표 "위치를 PC 브라우저 localStorage에 저장하면 안 됨": 아래 12-21 '이 브라우저에 기억'을 없애고, 로그인 사용자가 직접 고른 지역 이름만 계정에 저장·복원(components/home/useAccountMapRegion.ts). GPS 좌표는 저장·전송 없음. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-22: index.css — PC 메인 지도 목록(.hmx) 공고 그림을 84px → 70px(모든 공고 카드 그림 70×70 검사 기준, 84×70으로 비율이 틀어져 있던 것). 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx — PC 목록 불러오는 중 글자를 아래 조건 칸과 겹치지 않게(Đang tải danh sách việc làm…). 기준값 갱신.
@@ -136,7 +137,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "c1c8078f6fc4575cb453c52587882843b0e3c90cb9e03058b67e413c72544876",
+    "sha256": "0d1cc2b3f59e59d964be6385035344e5d63c4c08ece69f152c6c822a3bc43c34",
     "restore": []
   },
   {
