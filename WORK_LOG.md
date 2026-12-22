@@ -1,3 +1,9 @@
+## 2026-12-22 — Facebook 수집: 클라우드 서버(VPS) 로그인 유지 (Claude)
+- 요청: 대표 "PC로 하지 말고 클라우드로". 쿠키를 새로 넣어도 하루 안에 만료(12-08·12-14)되어 멈춰 있었음.
+- 변경: `crawl-facebook-one.yml` mode=login 추가, `crawl_facebook.py --login`(비밀번호 1회 입력·휴대폰 승인 대기·보안 확인은 멈춤), 로그인 확인 뒤에는 서버 브라우저 폴더만 사용(예전 쿠키는 로그인 전까지만). 한국 조사도 같은 함수를 씀.
+- 검증: 가짜 Facebook 화면 + 실제 Chromium으로 승인 뒤 로그인·다음 실행 유지·틀린 비밀번호 1회 뒤 멈춤, 크롤러 시험 5개 파일 통과.
+- 남은 문제: 실제 Facebook 로그인 성공과 유지 기간 미확인. 대표 Approve·Secrets `FB_LOGIN_ID`·`FB_LOGIN_PW` 필요.
+
 ## 2026-12-22 — 운영 검사 실패 수정: 업종 메뉴 검사가 급여 금액 없는 공고를 메인에서 찾던 것 (Claude)
 - 요청: 대표 "검사 실패 고치기"(#1706·#1708·#1714).
 - 원인: 메인 목록은 급여 금액이 없는 공고를 뺀다(`mainCardJobs`, 10-14부터·시험 있음). 08:12 UTC에 등록된 생산직 공고 #8077의 급여가 'thỏa thuận'이라 메인에 없는데 검사는 업종 공고 전부가 메인에 있어야 한다고 봄.
@@ -59,8 +65,3 @@
 - 검증: test_intake_manual 통과(고른 번호·잘못된 번호·한도 멈춤).
 - 남은 문제: 병합 뒤 Chợ Tốt 미확인 원문만 실행.
 
-## 2026-12-21 — #1681 3단계 대표 결정: 2025 통합 성·같은 이름 여러 곳 보류·직업분류 판정 불일치 (Claude)
-- 요청: 대표 결정 — 새 박닌으로 통합된 옛 박장 지역도 박닌 안, 같은 이름 장소 여러 곳은 자동 확정 말고 보류 / 직업분류는 공식 코드로만, 대분류 3 제외 유지·5·9 그대로, 같은 원문이 실행마다 다른 코드면 판정 불일치로 기록.
-- 변경: `administrativeArea.originalProvincesFor` — 원문에 합쳐 들어온 옛 성의 동·군 이름이 있을 때만 그 옛 성 땅 포함(공식 대응표에서 만든 `src/data/vnMergedWards.ts`, 생성 `scripts/data/gen-merged-wards.mjs`, 성 이름만이면 안 넓힘 — OK MOKCHANG 다른 지점 방지) · `intakeEngine` 같은 이름 여러 곳 → 판단 보류 `location_ambiguous`, 지난 판정과 대분류가 다르면 `occupation_inconsistent`(review, 자동 재판정 없음) · 다시 판정은 저장 공고와 대분류 비교 · CLAUDE.md·RULES_CORE·정책 색인.
-- 검증: administrativeArea·intakeEngine·_intake·_intake-store·test_intake_manual 통과, tsc·build, test:changed 191/191.
-- 남은 문제: 판단 보류 줄을 관리자가 골라 확정하는 화면은 없음(보류함 줄만 남음). 처음 들어온 글은 비교할 지난 판정이 없어 불일치 검사 없음. CLAUDE.md 변경이라 대표 Approve.

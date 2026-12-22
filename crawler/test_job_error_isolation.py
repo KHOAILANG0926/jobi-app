@@ -372,7 +372,7 @@ class FacebookRegularRunHoldRetry(unittest.TestCase):
         async def context(browser, locale):
             async def new_page():
                 return types.SimpleNamespace(wait_for_timeout=lambda ms: asyncio.sleep(0))
-            return types.SimpleNamespace(new_page=new_page)
+            return types.SimpleNamespace(new_page=new_page, close=none)
 
         async def none(*a, **k):
             return None
@@ -462,6 +462,50 @@ class FacebookSessionEvidenceAndBrowser(unittest.TestCase):
         self.assertIn("crawl_facebook.new_facebook_context(browser", src)
         self.assertNotIn("Chrome/124", src)
         self.assertIn('new_facebook_context(browser, "vi-VN")', inspect.getsource(fb.main))
+
+
+class FacebookServerLogin(unittest.TestCase):
+    """수집 서버 로그인 유지(대표 2026-12-22): 로그인이 확인된 뒤에만 서버 폴더를 쓰고, 그때는 예전 쿠키를 넣지 않는다."""
+
+    def test_login_step(self):
+        both = {"c_user", "xs", "datr"}
+        self.assertEqual(fb.login_step("https://www.facebook.com/", both, False), "done")
+        self.assertEqual(fb.login_step("https://www.facebook.com/", {"datr"}, True), "form")
+        self.assertEqual(fb.login_step("https://www.facebook.com/", {"datr"}, False), "wait")
+        self.assertEqual(fb.login_step("https://www.facebook.com/login/", both, False), "wait")
+        for path in ("checkpoint/123/", "two_step_verification/authentication/?x=1", "auth_platform/codesubmit/"):
+            self.assertEqual(fb.login_step("https://www.facebook.com/" + path, both, False), "approve", path)
+
+    def test_context_uses_profile_only_after_confirmed_login(self):
+        from pathlib import Path
+        used = []
+
+        class Ctx:
+            async def add_cookies(self, cookies):
+                used.append("cookies")
+
+        class Kind:
+            async def launch_persistent_context(self, folder, **kwargs):
+                used.append(("profile", Path(folder).name))
+                return Ctx()
+
+        class Browser:
+            version, browser_type = "125.0", Kind()
+
+            async def new_context(self, **kwargs):
+                used.append("blank")
+                return Ctx()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            session = Path(tmp) / "FACEBOOK_SESSION"
+            with mock.patch.object(fb, "SESSION_PATH", session), mock.patch.object(fb, "PROFILE_DIR", Path(tmp) / "profile"), \
+                    mock.patch.object(fb, "FB_C_USER", "u"), mock.patch.object(fb, "FB_XS", "x"):
+                asyncio.run(fb.new_facebook_context(Browser(), "vi-VN"))
+                self.assertEqual(used, ["blank", "cookies"])
+                used.clear()
+                session.write_text("ok", encoding="utf-8")
+                asyncio.run(fb.new_facebook_context(Browser(), "vi-VN"))
+                self.assertEqual(used, [("profile", "profile")])
 
 
 class FacebookRetryNextRun(unittest.TestCase):
