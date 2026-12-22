@@ -3,7 +3,10 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer, { type MapSummaryResult } from '../components/home/DesktopHomeMapExplorer'
 import MapSummaryResults from '../components/home/MapSummaryResults'
-import FeaturedJobsSection, { selectFeaturedJobs } from '../components/FeaturedJobsSection'
+import PremiumJobsSection from '../components/home/PremiumJobsSection'
+import { pickPremiumJobs } from '../lib/premiumJobs'
+import { usePremiumJobIds } from '../lib/usePremiumJobIds'
+import { useBrandsOptional } from '../context/BrandsContext'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
 import JobCard from '../components/JobCard'
 import { useHomeJobConditions } from '../components/home/HomeJobFilters'
@@ -167,6 +170,8 @@ function AdSlot({ slotId }: AdSlotProps) {
 
 export function Home() {
   const { jobs, jobsError } = useJobs()
+  const brands = useBrandsOptional()
+  const premiumIds = usePremiumJobIds()
   const conditions = useHomeJobConditions()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -263,8 +268,11 @@ export function Home() {
 
 
   const { featured, remaining } = useMemo(
-    // 2026-10-29 Lee: PC는 추천 4칸 한 줄(화살표 없음), 나머지는 아래 전체 결과에 4칸씩. 모바일은 그대로.
-    () => partitionMainCards(filtered, selectFeaturedJobs(filtered).slice(0, 4)), [filtered],
+    // 대표 2026-12-22: PC 상단은 유료 공고 먼저, 빈 칸은 일반 공고로 채움. 나머지는 아래 전체 결과에 4칸씩. 모바일은 그대로.
+    () => {
+      const selected = pickPremiumJobs(filtered, premiumIds, brands)
+      return { featured: selected, remaining: partitionMainCards(filtered, selected).remaining }
+    }, [filtered, premiumIds, brands],
   )
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
@@ -356,13 +364,7 @@ export function Home() {
         isApplied={isApplied} onApply={handleApply}
         isSaved={(id) => savedIds.has(id)} onToggleSave={handleToggleSave} />}
 
-      <FeaturedJobsSection
-        jobs={featured}
-        isApplied={isApplied}
-        onApply={handleApply}
-        isSaved={(id) => savedIds.has(id)}
-        onToggleSave={handleToggleSave}
-      />
+      <PremiumJobsSection jobs={featured} />
 
       {/* ── City filtered results ──────────────────────────────── */}
       {!mapCategorySelected && selectedCity && (() => {
