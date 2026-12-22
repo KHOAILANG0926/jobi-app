@@ -383,9 +383,11 @@ async def read_login_step(page) -> str:
 
 async def login_cli(wait_sec: int) -> int:
     """수집 서버에서 한 번 로그인해 브라우저 폴더에 남긴다(수동 실행 전용). 아이디·비밀번호는 Secrets(FB_LOGIN_ID·FB_LOGIN_PW)에서만 받고 찍지 않는다.
-    비밀번호는 실행마다 한 번만 넣는다. 보안 확인은 풀거나 우회하지 않고 사람이 휴대폰에서 승인하기를 기다리며, 안 되면 멈춘다."""
+    비밀번호는 실행마다 한 번만 넣는다. 보안 확인은 풀거나 우회하지 않고 사람이 휴대폰에서 승인하기를 기다리며, 안 되면 멈춘다.
+    FB_HEADED=1(원격 화면)이면 사람이 그 화면에서 직접 마치도록 제한 시간까지 창을 열어 둔다."""
+    headed = os.getenv("FB_HEADED") == "1"
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=os.getenv("FB_HEADED") != "1", args=BROWSER_ARGS)
+        browser = await p.chromium.launch(headless=True, args=BROWSER_ARGS)  # 판 번호만 쓴다 — 원격 화면에는 로그인 창 하나만
         context = await open_profile(browser, "vi-VN")
         try:
             page = await context.new_page()
@@ -396,13 +398,14 @@ async def login_cli(wait_sec: int) -> int:
             if state != "done":
                 if state == "form":
                     user, password = os.getenv("FB_LOGIN_ID", ""), os.getenv("FB_LOGIN_PW", "")
-                    if not user or not password:
+                    if (not user or not password) and not headed:
                         print("::error title=Facebook 로그인 정보 없음::GitHub Secrets에 FB_LOGIN_ID·FB_LOGIN_PW가 필요합니다")
                         return 1
-                    await page.locator('input[name="email"]').first.fill(user)
-                    await page.locator(LOGIN_FORM).first.fill(password)
-                    await page.locator(LOGIN_FORM).first.press("Enter")
-                elif state != "approve":
+                    if user and password:
+                        await page.locator('input[name="email"]').first.fill(user)
+                        await page.locator(LOGIN_FORM).first.fill(password)
+                        await page.locator(LOGIN_FORM).first.press("Enter")
+                elif state != "approve" and not headed:
                     print(f"::error title=Facebook 로그인 칸 없음::화면 상태 {state} — 비밀번호를 넣지 않고 멈춤")
                     await save_evidence(page, "login", f"login_{state}")
                     return 2
@@ -419,7 +422,7 @@ async def login_cli(wait_sec: int) -> int:
                             print("::notice title=휴대폰 승인 필요::휴대폰 Facebook 앱 알림에서 로그인을 승인해 주세요", flush=True)
                         last = state
                     form_since = (form_since or time.monotonic()) if state == "form" else None
-                    if state == "done" or (form_since and time.monotonic() - form_since > 30):
+                    if state == "done" or (not headed and form_since and time.monotonic() - form_since > 30):
                         break
             if state == "done":  # 첫 화면을 다시 열어 로그인이 실제로 유지되는지 확인한 뒤에만 기록한다
                 await page.goto("https://www.facebook.com/", wait_until="domcontentloaded", timeout=60000)

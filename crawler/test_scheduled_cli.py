@@ -353,6 +353,8 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertIn("FB_HEADED=1", remote)
         self.assertNotIn("SUPABASE_SERVICE_ROLE_KEY", remote)
         self.assertNotIn("INTAKE_RECEIVE_KEY", remote)
+        self.assertNotRegex(remote, r"\bsudo -|--dry-run|--save|--retry-held|-passwd \"")  # VPS에 sudo 없음 · 수집·저장 없음 · 암호는 명령 줄에 두지 않음
+        self.assertNotIn("LD_LIBRARY_PATH=", remote.split("FB_HEADED=1", 1)[1])
         self.assertNotIn("inputs.mode != 'dryrun'", src)
         others = [b for b in steps if b not in (dry, save, keep, login, remote)]
         for b in others:
