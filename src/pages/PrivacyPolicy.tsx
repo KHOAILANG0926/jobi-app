@@ -14,7 +14,7 @@ export function PrivacyPolicy() {
         <li>Cộng đồng: bài viết, bình luận và lượt thích bạn đăng. Bài viết và bình luận hiển thị công khai kèm tên hiển thị của bạn.</li>
         <li>Báo cáo vi phạm và yêu cầu hỗ trợ bạn gửi (tên, thông tin liên hệ, nội dung).</li>
         <li>Với tài khoản nhà tuyển dụng: thông tin công ty và nội dung tin tuyển dụng bạn đăng.</li>
-        <li>Vị trí: khi bạn cho phép, vị trí hiện tại chỉ được dùng trên thiết bị của bạn để tính khoảng cách và không được gửi về máy chủ của chúng tôi. Nếu bạn bật thông báo việc làm gần nhà, chúng tôi lưu vị trí nhà đã làm tròn (khoảng 110 m) cùng thời điểm bạn đồng ý.</li>
+        <li>Vị trí: khi bạn cho phép, vị trí hiện tại chỉ được dùng trên thiết bị của bạn để tính khoảng cách và không được gửi về máy chủ của chúng tôi. Khi bạn đã đăng nhập và tự chọn khu vực trên bản đồ, chúng tôi lưu tên khu vực đó (không phải tọa độ) trong tài khoản để mở lại ở lần sau. Nếu bạn bật thông báo việc làm gần nhà, chúng tôi lưu vị trí nhà đã làm tròn (khoảng 110 m) cùng thời điểm bạn đồng ý.</li>
         <li>Dữ liệu sử dụng: từ khóa tìm kiếm được thống kê gộp theo ngày, không gắn với tài khoản; log máy chủ và cookie.</li>
         <li>Thông tin thiết bị: loại trình duyệt, hệ điều hành, địa chỉ IP.</li>
         <li>Lưu trên thiết bị của bạn: việc đã lưu, việc đã xem, bản nháp hồ sơ và tin đăng, thông tin liên hệ đã lưu khi đăng tin (có thể bỏ chọn ô &quot;Lưu thông tin người liên hệ&quot;), khu vực đã chọn. Xóa dữ liệu trình duyệt hoặc ứng dụng sẽ xóa các mục này.</li>

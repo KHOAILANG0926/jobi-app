@@ -487,7 +487,7 @@ const readers = {
 // ── 보관 원문 다시 판정(저장 없음, 대표 2026-12-17): 원문 보관함의 원래 글 줄 → 지금 판정 코드로, 저장된 공고(실제 공개)와 나란히. DB에는 아무것도 쓰지 않는다 ──
 {
   const url = post().source_url
-  const saved = { id: 7806, source_url: url, title: 'Võ Cường, Ngô Sĩ Liên', company: 'Công ty TNHH ABC Vina', location: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', occupation_code: '51312',
+  const saved = { id: 7806, source_url: url, title: 'Võ Cường, Ngô Sĩ Liên', company: 'Công ty TNHH ABC Vina', location: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', occupation_code: '81530',
     active: true, admin_hidden: false, job_work_locations: [{ raw_address: 'Võ Cường, Ngô Sĩ Liên, Bắc Ninh', point_kind: 'exact', location_verified: true, lat: 21.1 }] }
   const { db, artifacts, calls } = fakeSupabase({ jobs: [saved, { id: 9001, source_url: 'https://facebook.com/other' }] })
   const store = intakeDb(db)
@@ -513,7 +513,7 @@ const readers = {
   const r = await replayOne(db, name, { readers, readAddress: async () => ({}),
     precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: two[0], stores: two, points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' })) })
   same([r.status, r.kind, r.name], ['dry_run', 'register', name], '다시 판정 = 저장 없는 시험 실행')
-  same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '51312', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고(실제 공개 여부 포함)')
+  same(r.before, [{ id: 7806, title: saved.title, company: saved.company, location: saved.location, occupation_code: '81530', public: true, pin: 'exact' }], '수정 전 = 지금 저장된 같은 글의 공고(실제 공개 여부 포함)')
   same(r.after.map((j: Row) => [j.location, j.pin]), [[two[0], true], [two[1], false]], '수정 뒤 = 등록 가능 판정의 지점별 공고·핀은 그 지점 근거가 있을 때만')
   same(Object.keys(r.calls).sort(), ['anthropic', 'google', 'goong', 'other', 'vietmap'], '실제 호출 수를 받는 곳별로')
   same([r.check.company, Array.isArray(r.check.addresses)], ['Công ty TNHH ABC Vina', true], '등록 판정도 읽은 회사·주소를 같이(지역만 위치가 된 글의 원인 확인)')
@@ -521,8 +521,47 @@ const readers = {
   same([JSON.stringify(artifacts), calls.rpc.length, calls.uploads.length], [before, 0, 0], '보관·보류함·등록·사진 저장 없음')
   const unreg = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }) })
   same([unreg.kind, unreg.reason, unreg.before], ['rejected', 'not_found', []], '공고 번호 없는 원문도 다시 판정(수정 전 공고 없음)')
-  same([unreg.check.stage, Object.keys(unreg.check).sort()], ['query', ['addresses', 'candidates', 'codes', 'company', 'exclusion', 'reread', 'stage', 'workplace']], '못 찾은 원문은 판정 근거(단계·코드·후보·읽은 회사·주소)를 같이')
+  same([unreg.check.stage, Object.keys(unreg.check).filter((k) => k !== 'occupation').sort()], ['query', ['addresses', 'candidates', 'codes', 'company', 'exclusion', 'reread', 'stage', 'workplace']], '못 찾은 원문은 판정 근거(단계·코드·후보·읽은 회사·주소)를 같이')
+  // 원인 확인용(대표 2026-12-21 #1681 3단계): 따르지 않은 Google 장소(이름·주소·좌표)와 AI 직업분류 답(코드·근거·직무) — 다시 판정 답에만, 전화번호 모양은 가림
+  const outside = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '',
+    trace: { reasons: ['administrative_boundary:mismatch'], google_place: { name: 'OK Mokchang Hà Nội', address: '12 Phố X, Hà Nội', lat: 21.0285, lng: 105.8542 } } }) })
+  same(outside.check.google_place, { name: 'OK Mokchang Hà Nội', address: '12 Phố X, Hà Nội', lat: 21.0285, lng: 105.8542 }, '따르지 않은 Google 장소의 이름·주소·좌표')
+  same(Object.keys(unreg.check).includes('google_place'), false, 'Google 장소가 없으면 싣지 않음')
+  const office = await replayOne(db, loneName, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD 0987654321' }] }) },
+    readAddress: async () => ({}), precheck: async () => ({ findable: true, kind: 'exact', location: 'Lô 5 KCN Quế Võ, Bắc Ninh', points: [{ address: 'Lô 5 KCN Quế Võ, Bắc Ninh', lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
+  same([office.kind, office.reason], ['refused', 'office_professional: 3'], '대분류 3은 수집하지 않음(판정 그대로)')
+  same(office.check.occupation, { code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD (숫자 가림)' }] }, 'AI 직업분류 답(코드·근거 구절·직무)을 같이, 전화번호 모양은 가림')
   assert(!JSON.stringify(unreg).includes('Liên hệ') && !JSON.stringify(unreg).includes('0912'), '판정 근거에도 원문 글자·전화번호 없음')
+  // 판정 불일치(대표 2026-12-21): 저장된 같은 글 공고의 직업 대분류(8 — 81530)와 이번 판정(3)이 다르면 등록 가능·수집 안 함으로 세지 않고 불일치로
+  const flip = await replayOne(db, name, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp' }) }, readAddress: async () => ({}),
+    precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: two[0], points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' })) })
+  same([flip.kind, flip.reason, flip.occupation_mismatch], ['review', 'occupation_inconsistent', { before: ['81530'], after: ['33220'] }], '저장된 공고와 대분류가 다르면 판정 불일치')
+  same(r.kind, 'register', '같은 대분류(저장 81530·판정 8153)면 불일치 아님')
+  // 단계별 결과(대표 2026-12-22 #1681 2단계): 기존 공고 → 연락처 → 지점별 기존 공고 → 공개 판정(쓰기 경로라 부르지 않음)
+  same([r.gates.contact, r.gates.publish, r.gates.branches.length], [{ ok: true, reason: 'ok' }, { status: 'not_run', reason: 'write_path_isolated_only' }, 2], '단계별 결과: 연락처 통과·공개 판정은 격리 DB에서만·지점마다 기존 공고 대조')
+  assert(['existing', 'new'].includes(r.gates.existing.status) && r.gates.branches.every((b: Row) => ['existing', 'new'].includes(b.existing.status)), '기존 공고 대조 결과는 기존/새 공고 둘 중 하나')
+  same([flip.gates.contact.ok, unreg.gates.publish.status], [true, 'not_run'], '불일치·제외 판정에도 단계별 결과')
+  const silent = { ...lone, source_id: 'p3', employer_phone: '', source_text: 'Tuyển phụ bếp', description: '[source:facebook] Tuyển phụ bếp' }
+  const silentName = await holdName(silent)
+  await store.artifactInsertIfAbsent('crawl-source', silentName, silent, { history: [] })
+  const quiet = await replayOne(db, silentName, { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('연락처 없으면 위치 확인을 부르지 않는다') } })
+  same([quiet.kind, quiet.reason, quiet.gates.contact, quiet.gates.existing.status, quiet.calls], ['review', 'no_contact', { ok: false, reason: 'no_contact', hold: 'review' }, 'new', undefined], '연락처 없는 원문: 받는 곳처럼 AI·지도 없이 검토 보류')
+  const expired = { ...lone, source_id: 'p4', application_deadline: '2020-01-01' }
+  const expiredName = await holdName(expired)
+  await store.artifactInsertIfAbsent('crawl-source', expiredName, expired, { history: [] })
+  same((await replayOne(db, expiredName, { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).gates.contact, { ok: false, reason: 'deadline_expired', hold: 'rejected' }, '마감 지남: 제외(날짜 글자 없이 사유 코드만)')
+  // 읽기 전용 DB: 기존 공고 조회(select)는 그대로, 쓰기 함수·쓰기 요청은 보내지 않고 센다
+  {
+    const { db: raw, calls: rawCalls } = fakeSupabase({ jobs: [saved] })
+    const ro = readOnlyDb(raw)
+    const before = rawCalls.rpc.length
+    const tries = await Promise.all(['ingest_job', 'job_intake_publish', 'job_duplicate_check', 'job_judgment_write'].map((fn) => ro.rpc(fn, { p_job: 7806 })))
+    await ro.from('local_jobs').update({ active: false }).eq('id', 7806)
+    await ro.from('research_artifacts').insert({ kind: 'location-hold' })
+    same([tries.map((t: Row) => (t.error as Row)?.message), ro.blocked.writes, ro.blocked.rpc, rawCalls.rpc.length - before],
+      [Array(4).fill('blocked_in_replay'), 6, ['ingest_job', 'job_intake_publish', 'job_duplicate_check', 'job_judgment_write'], 0], '쓰기 경로는 실제로 부르지 않고 막은 수를 센다')
+    same(saved.active, true, '막은 고치기는 공고에 닿지 않는다')
+  }
   same((await replayOne(db, 'f'.repeat(64), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'no_archived_source', '보관 줄이 없으면 판정하지 않는다')
   same((await replayOne(db, await holdName({ ...fb, branch_location: 'Lô 1' }), { readers, readAddress: async () => ({}), precheck: async () => { throw new Error('부르면 안 됨') } })).reason, 'branch_row', '지점 줄은 원래 글이 아니다')
 }

@@ -37,6 +37,8 @@ export function planDirections(input: {
   addressQuery?: string | null
   addressNote?: string
   phone?: string | null
+  /** 공개 공고: 번호 없이 전화 가능 여부만(번호는 누를 때 받는다, 대표 2026-12-22) */
+  callable?: boolean
 }): DirectionsPlan {
   const links = input.approvedLinks.flatMap((link) => {
     const coordinates = googleDestination(link.href)
@@ -58,7 +60,7 @@ export function planDirections(input: {
   if (hasPhone) {
     return { tier: 'call', label: DIRECTIONS_LABEL.call, href: `tel:${digits}`, phone: input.phone!.trim() }
   }
-  return { tier: 'none' }
+  return input.callable ? { tier: 'call', label: DIRECTIONS_LABEL.call, href: '', phone: '' } : { tier: 'none' }
 }
 
 // Accept only coordinate directions URLs from the existing approval/gate helpers.
@@ -91,7 +93,7 @@ export function planJobDirections(job: Job): DirectionsPlan {
     && typeof only.lat === 'number' && typeof only.lng === 'number' ? { lat: only.lat, lng: only.lng } : null
   return planDirections({ approvedLinks, gateHref: gate ? `https://www.google.com/maps/dir/?api=1&destination=${gate.lat},${gate.lng}` : null,
     gateNote: gate ? 'Cổng KCN — chưa xác minh vị trí nhà xưởng.' : undefined, googlePoint: addressQuery ? null : googlePoint,
-    addressQuery: addressQuery ?? searchQuery?.query, addressNote: addressQuery ? undefined : searchQuery?.note, phone: contactOf(job).phone })
+    addressQuery: addressQuery ?? searchQuery?.query, addressNote: addressQuery ? undefined : searchQuery?.note, phone: contactOf(job).phone, callable: job.hasPhone })
 }
 
 export const COMPANY_AREA_NOTE = 'Vị trí do Google Maps tìm theo tên công ty và khu vực — chưa xác minh, nên gọi nhà tuyển dụng để xác nhận.'

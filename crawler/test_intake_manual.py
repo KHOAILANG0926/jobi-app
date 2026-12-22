@@ -137,7 +137,9 @@ def run():
            "unfound": ["https://x.example/1"]}
     lone = {"status": "dry_run", "kind": "rejected", "reason": "not_found", "before": [], "calls": {"anthropic": 3, "google": 1, "vietmap": 1, "goong": 1},
             "check": {"stage": "judge", "exclusion": "address_not_found", "codes": ["google:no_core_name"], "company": "CÔNG TY JMT",
-                      "addresses": ["KCN Quế Võ 2, Bắc Ninh"], "workplace": "", "candidates": ["Công ty TNHH JMT VN | Lô VI-4.1, KCN | 21.13039,106.22188"]}}
+                      "addresses": ["KCN Quế Võ 2, Bắc Ninh"], "workplace": "", "candidates": ["Công ty TNHH JMT VN | Lô VI-4.1, KCN | 21.13039,106.22188"],
+                      "google_place": {"name": "OK Mokchang", "address": "12 Đường X, Hà Nội", "lat": 21.0285, "lng": 105.8542},
+                      "occupation": {"code": "33220", "evidence": "Nhân viên kinh doanh 0912345678", "roles": [{"code": "33220", "role": "NVKD thị trường"}]}}}
 
     def fake(body):
         sent_bodies.append(body)
@@ -158,9 +160,51 @@ def run():
     assert "판정 근거: 단계 judge · 제외 address_not_found · 코드 [\"google:no_core_name\"] · 읽은 회사 \"CÔNG TY JMT\"" in text and "21.13039" not in text, text
     assert "실제 호출 합계: AI 7 · Google 2 · VietMap 1 · Goong 1" in text and "등록 가능 지점 2곳 (판정일 뿐 공개 아님)" in text and "실제 공개(지금 저장된 공고): 1건" in text, text
     assert "0912345678" not in text and "x.example" not in text, text
+    # 원인 확인용(대표 2026-12-21 #1681 3단계): 따르지 않은 Google 장소(좌표는 숫자 그대로)·AI 직업분류 답(전화번호 모양은 가림)
+    assert '원래 성 밖이라 따르지 않은 Google 장소: {"name": "OK Mokchang", "address": "12 Đường X, Hà Nội", "lat": 21.0285, "lng": 105.8542}' in text, text
+    assert 'AI 직업분류 답: {"code": "33220", "evidence": "Nhân viên kinh doanh (숫자 가림)", "roles": [{"code": "33220", "role": "NVKD thị trường"}]}' in text, text
+    # 좌표 없는 장소(채택됐거나 다른 이유의 판정 기록)는 '따르지 않은'이라고 적지 않는다
+    kept = {**lone, "kind": "register", "check": {**lone["check"], "google_place": {"name": "Foxconn", "address": "Lô B KCN Quế Võ"}}}
+    rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, kept)[0])
+    assert '판정 기록의 Google 장소: {"name": "Foxconn"' in rows and "따르지 않은 Google 장소" not in rows, rows
+    # 판정 불일치(대표 2026-12-21): 저장된 공고와 이번 판정의 직업코드를 한 줄로
+    flip = {"kind": "review", "reason": "occupation_inconsistent", "occupation_mismatch": {"before": ["52490"], "after": ["33220"]}, "before": [], "calls": {}}
+    rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, flip)[0])
+    assert "검토 보류 · 사유 occupation_inconsistent" in rows and '직업분류 판정 불일치: 저장된 공고 ["52490"] → 이번 판정 ["33220"]' in rows, rows
+    # 단계별 결과(대표 2026-12-22 #1681 2단계): 기존 공고 → 연락처 → 지점별 기존 공고 → 공개 판정(운영에서는 부르지 않음) — 사유 코드·공고 번호만
+    staged = {"kind": "register", "before": [], "after": [{}, {}], "calls": {}, "gates": {"existing": {"status": "new"}, "contact": {"ok": True, "reason": "ok"},
+              "branches": [{"workplace": "w1", "existing": {"status": "existing", "job_id": 7806}}, {"workplace": "w2", "existing": {"status": "new"}}],
+              "publish": {"status": "not_run", "reason": "write_path_isolated_only"}}}
+    rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, staged)[0])
+    assert '단계: 기존 공고 new → 연락처 ok → 지점별 기존 공고 [["w1", "existing", 7806], ["w2", "new", null]] → 공개 판정 not_run(write_path_isolated_only)' in rows, rows
+    quiet = {"kind": "review", "reason": "no_contact", "before": [], "gates": {"existing": {"status": "existing", "job_id": 7806}, "contact": {"ok": False, "reason": "no_contact"}, "publish": {"status": "not_run", "reason": "write_path_isolated_only"}}}
+    part, row = m.replay_lines(1, {"name": n1, "job_ids": []}, 200, quiet)
+    assert "단계: 기존 공고 existing(#7806) → 연락처 no_contact → 공개 판정 not_run" in "\n".join(part) and row["contact"] == "no_contact" and row["existing"] == "existing", (part, row)
     for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}, {"replay_source": "facebook:0"}, {"replay_source": "facebook:12"}):
         lines = []
         assert m.main(event({"text": "", **bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
+    # 고른 원문만(대표 2026-12-21 #1681): 'chotot@2-3' = 2·3번째 원문만, 한도가 안 풀렸으면 나머지는 부르지 않는다
+    for bad in ("chotot@0", "chotot@21", "chotot@5-3", "chotot@a", "chotot@"):
+        lines = []
+        assert m.main(event({"text": "", "replay_source": bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
+    assert m.replay_picks("chotot:1@3,5,7-9") == ("chotot:1", {3, 5, 7, 8, 9})
+    names = ["%064x" % i for i in range(1, 6)]
+    asked = []
+
+    def pick_fake(body):
+        asked.append(body)
+        if "replay_list" in body:
+            return 200, {"sources": [{"name": n, "text_sha256": n, "job_ids": []} for n in names]}
+        quota = body["replay_name"] == names[2]
+        return 200, {"kind": "held" if quota else "rejected", "reason": "google_quota" if quota else "not_found", "before": [], "calls": {"google": 1}}
+
+    lines = []
+    m.main(event({"text": "", "replay_source": "chotot@2-5"}), post=pick_fake, out=lines.append)
+    text = "\n".join(lines)
+    assert asked[0] == {"dry_run": True, "replay_list": {"source": "chotot"}}, asked
+    assert [b.get("replay_name") for b in asked[1:]] == [names[1], names[2]], asked
+    assert "고른 원문 4건 [2, 3, 4, 5]" in text and "### 원문 2 " in text and "### 원문 1 " not in text, text
+    assert "지도 한도 아직 안 풀림: 원문 3이 google_quota — 나머지 2건 [4, 5]은 부르지 않음" in text and "Google 2" in text, text
     lines = []
     assert m.replay_source("facebook:2") == "facebook:2", "둘째 묶음(21~40번째) 입력"
     assert m.main(event({"text": "", "replay_source": "facebook"}), post=lambda body: (503, {"error": "intake_unavailable"}), out=lines.append) == 1, lines

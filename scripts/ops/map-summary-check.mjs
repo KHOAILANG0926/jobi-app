@@ -22,7 +22,15 @@ async function allRows(table,columns,filter) {
   if(data.length<500)return rows
  }
 }
-const admitted=await allRows('local_jobs','id,title,company,description,category',q=>q.eq('active',true).eq('admin_hidden',false))
+const admitted=await allRows('local_jobs','id,title,company,category',q=>q.eq('active',true).eq('admin_hidden',false))
+// 설명 칸은 비로그인 직접 조회가 막혀 있다(20261221160000_public_contact_hide) — 화면과 같은 공개 글 함수로 읽는다.
+for(let from=0;from<admitted.length;from+=500) {
+ const batch=admitted.slice(from,from+500)
+ const {data,error}=await db.rpc('public_job_texts',{p_ids:batch.map(j=>j.id)})
+ if(error)throw Error(`Independent public_job_texts oracle failed: ${error.message}`)
+ const texts=new Map(data.map(t=>[Number(t.id),t.description]))
+ for(const job of batch)job.description=texts.get(Number(job.id))??''
+}
 const excluded=admitted.filter(hasExcludedMoneyRole).map(j=>j.id)
 const jobs=admitted.filter(j=>!hasExcludedMoneyRole(j))
 // Query each public job rather than use an IN expression with a URL length ceiling.
@@ -90,8 +98,7 @@ try {
   if(changed.has(job.id))continue
   try {
   for(const target of job.points) {
-   await page.evaluate(point=>localStorage.setItem('vgb:map-r1:viewport',JSON.stringify({center:{lat:Number(point.lat),lng:Number(point.lng)},zoom:16})),target)
-   await page.goto(base,{waitUntil:'domcontentloaded'})
+   await page.goto(`${base}/?map=${Number(target.lat)},${Number(target.lng)},16`,{waitUntil:'domcontentloaded'})
    await page.locator('.hme__map').scrollIntoViewIfNeeded()
    await page.waitForFunction(({id,work})=>[...document.querySelectorAll('.hme-map [data-location-points]')].some(el=>JSON.parse(el.getAttribute('data-location-points')).some(p=>String(p.jobId).replace(/^sb-/,'')===String(id)&&String(p.workLocationId)===String(work))),{id:job.id,work:target.workLocationId},{timeout:60000})
    for(const point of (await rendered(main)).flat()) {
@@ -123,31 +130,44 @@ try {
  for(const job of snapshot) if(!changed.has(job.id)) assertPoints(job.points,pointsForJob([[...observed.values()]],job.id),'full observed main point set '+job.id)
  await page.goto(base,{waitUntil:'domcontentloaded'})
  await page.locator('.hme__map').scrollIntoViewIfNeeded()
- const category=page.locator('[data-category]').filter({has:page.locator('strong')})
- await page.getByTestId('map-area-summary').waitFor()
- const choices=await category.evaluateAll(els=>els.filter(el=>Number(el.querySelector('strong')?.textContent)>0).map(el=>el.getAttribute('data-category')))
- if(choices.length) {
-  const selected=page.locator('[data-category="'+choices[0]+'"]')
-  await selected.click()
-  assert.equal(await selected.getAttribute('aria-pressed'),'true')
-  const results=page.getByTestId('map-summary-results')
-  await results.waitFor()
-  assert.ok(await results.locator('.jc').count()>0,'selected actual category has results')
-  await results.getByRole('button',{name:'Bỏ lọc ngành',exact:true}).click()
-  await results.waitFor({state:'detached'})
+ if(await page.locator('.hmx').count()>0) {
+  // 대표 2026-12-21 PC 시안: 업종별 요약 칸 대신 '내 주변 일자리 N건' + 왼쪽 공고 목록, 위치·반경은 펼침 메뉴.
+  const total=page.getByTestId('map-summary-total')
+  await page.waitForFunction(()=>{const t=document.querySelector('[data-testid="map-summary-total"]')?.textContent;return t&&t!=='…'},null,{timeout:60000})
+  const listed=Number(await total.textContent())
+  assert.equal(await page.getByTestId('map-job-list').locator('.jc').count(),listed,'list cards equal the header count')
+  await page.getByRole('combobox',{name:'Vị trí',exact:true}).selectOption('__user')
+  await page.waitForFunction(()=>document.querySelector('.hme')?.textContent.includes('Vị trí hiện tại của bạn'),null,{timeout:30000})
+  const radius=page.getByRole('slider',{name:'Bán kính tìm kiếm (km)',exact:true})
+  await radius.fill('20')
+  assert.equal(await radius.inputValue(),'20','radius slider value kept')
+  await page.waitForFunction(()=>document.querySelector('[data-in-radius]')?.dataset.radiusActive==='true')
+ } else {
+  const category=page.locator('[data-category]').filter({has:page.locator('strong')})
+  await page.getByTestId('map-area-summary').waitFor()
+  const choices=await category.evaluateAll(els=>els.filter(el=>Number(el.querySelector('strong')?.textContent)>0).map(el=>el.getAttribute('data-category')))
+  if(choices.length) {
+   const selected=page.locator('[data-category="'+choices[0]+'"]')
+   await selected.click()
+   assert.equal(await selected.getAttribute('aria-pressed'),'true')
+   const results=page.getByTestId('map-summary-results')
+   await results.waitFor()
+   assert.ok(await results.locator('.jc').count()>0,'selected actual category has results')
+   await results.getByRole('button',{name:'Bỏ lọc ngành',exact:true}).click()
+   await results.waitFor({state:'detached'})
+  }
+  await page.getByRole('button',{name:'Gần tôi',exact:true}).first().click()
+  const radius=page.getByRole('spinbutton',{name:'Nhập bán kính (m)',exact:true})
+  await radius.fill('400')
+  await radius.press('Enter')
+  assert.equal(await radius.inputValue(),'400','typed meters preserved')
+  await page.locator('.hme').getByRole('button',{name:'20 km',exact:true}).click()
+  assert.equal(await radius.inputValue(),'20000','kilometer preset converts to meters')
  }
- await page.getByRole('button',{name:'Gần tôi',exact:true}).first().click()
- const radius=page.getByRole('spinbutton',{name:'Nhập bán kính (m)',exact:true})
- await radius.fill('400')
- await radius.press('Enter')
- assert.equal(await radius.inputValue(),'400','typed meters preserved')
- await page.locator('.hme').getByRole('button',{name:'20 km',exact:true}).click()
- assert.equal(await radius.inputValue(),'20000','kilometer preset converts to meters')
  const target=snapshot.flatMap(j=>j.points)[0]
  if(target) {
   // Fresh document resets transient radius/category selection, keeping the real source camera.
-  await page.evaluate(point=>localStorage.setItem('vgb:map-r1:viewport',JSON.stringify({center:{lat:Number(point.lat),lng:Number(point.lng)},zoom:16})),target)
-  await page.goto(base,{waitUntil:'domcontentloaded'})
+  await page.goto(`${base}/?map=${Number(target.lat)},${Number(target.lng)},16`,{waitUntil:'domcontentloaded'})
   await page.locator('.hme__map').scrollIntoViewIfNeeded()
   // 클릭할 마커 = 시험 대상 지점(target)이 든 마커다. 예전에는 DOM 첫 마커(.first())를 force 클릭했는데, 그 자리가 옆 패널의 카테고리 버튼에 덮여 있으면
   // 마커가 아니라 그 버튼이 눌렸다(#934, 운영 화면 읽기 전용 관찰: 상세·선택 목록이 안 나와 timeout, 또는 엉뚱한 목록의 상세 링크로 통과). 대기 시간·검사 조건은 그대로.
@@ -176,6 +196,6 @@ try {
  await page.setViewportSize({width:390,height:844})
  await page.waitForFunction(()=>!document.querySelector('[data-testid="map-area-summary"]'))
  assert.deepEqual(errors,[])
- await writeFile(out+'/result.json',JSON.stringify({base,ok:true,publicJobs:snapshot.length,excludedByPublicAdmission:excluded,verifiedJobs,sourcePoints:snapshot.reduce((n,j)=>n+j.points.length,0),checks:['paginated independent public source','all main/group point sets','all detail point sets','kind precision revision','dynamic category selection','mobile summary absent']},null,2))
+ await writeFile(out+'/result.json',JSON.stringify({base,ok:true,publicJobs:snapshot.length,excludedByPublicAdmission:excluded,verifiedJobs,sourcePoints:snapshot.reduce((n,j)=>n+j.points.length,0),checks:['paginated independent public source','all main/group point sets','all detail point sets','kind precision revision','list matches header count or category selection','location and radius controls','mobile summary absent']},null,2))
  console.log('PASS: independent public source, main and detail point sets agree')
 }finally{await writeFile(out+'/map-style-requests.json',JSON.stringify(styleRequests,null,2)).catch(()=>{});await browser.close()}

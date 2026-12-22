@@ -104,3 +104,10 @@ assert(companyAreaQuery({ ...wardJob, rawLocation: '', workLocations: [] }) === 
   assert(w.tier === 'address' && !w.links[0].href.includes('21.1585515'), 'non-Google approximate pin is never a destination')
 }
 console.log('directions never hidden (2026-10-13): all assertions passed')
+// 대표 2026-12-22: 공개 공고에는 번호가 없고 전화 가능 여부만 있다 — 번호 없이도 전화 단추 단계는 유지, 링크에는 번호를 넣지 않는다
+{
+  const none = { title: 'x', company: 'Nhà tuyển dụng ẩn danh', rawLocation: '', employerPhone: '', workLocations: [] } as unknown as Job
+  const p = planJobDirections({ ...none, hasContact: true, hasPhone: true } as unknown as Job)
+  assert(p.tier === 'call' && p.href === '' && p.phone === '', 'public posting without a number keeps the call step, no number in the link')
+  assert(planJobDirections({ ...none, hasContact: true, hasPhone: false } as unknown as Job).tier === 'none', 'no phone → no call step')
+}

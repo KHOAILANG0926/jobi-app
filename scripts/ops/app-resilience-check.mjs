@@ -92,6 +92,8 @@ async function main() {
         const links = await page.$$eval('a[href^="tel:"], a[href*="zalo.me"], a[href*="google.com/maps"]', (as) => as.map((a) => ({ href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel') })))
         const typed = links.map((l) => ({ ...l, kind: l.href.startsWith('tel:') ? 'tel' : /zalo\.me/.test(l.href) ? 'zalo' : 'map' }))
         for (const l of typed) seen[l.kind] = true
+        // 연락 버튼은 번호 없이 그려지고 누를 때만 받는다(대표 2026-12-22, 누른 뒤 동작은 public-contact-e2e) — 종류만 센다
+        for (const k of await page.$$eval('a[data-contact]', (as) => as.map((a) => a.getAttribute('data-contact')))) seen[k === 'phone' ? 'tel' : 'zalo'] = true
         const probs = contactLinkProblems(typed)
         if (typed.length) rec('전화·Zalo·지도', `sb-${id} 링크 ${typed.map((l) => l.kind).join('/')}`, probs.length === 0, probs.join(' / '))
         if (!backChecked) {

@@ -1,6 +1,7 @@
 import { AdminLinePicks } from './AdminLinePicks'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
+import { withPrivateFields, type JobsQueryClient } from '../../lib/jobRows'
 import { fetchKoreaJobs } from '../../lib/koreaJobsApi'
 import type { KoreaJob } from '../../types/koreaJob'
 import { listAdminJobs, setJobHidden, type AdminJob, type JobOrigin } from '../../lib/adminOperations'
@@ -37,14 +38,16 @@ function JobPeekPanel({ id }: { id: number }) {
     setR7Error('')
     void (async () => {
       const [base, evidence] = await Promise.all([
-        supabase.from('local_jobs').select('title,company,salary,location,hours,employer_phone,occupation_code,occupation_evidence,description,active,admin_hidden').eq('id', id).single(),
+        supabase.from('local_jobs').select('id,title,company,salary,location,hours,occupation_code,occupation_evidence,active,admin_hidden').eq('id', id).single(),
         supabase.rpc('admin_job_r7_read', { p_job_id: id }),
       ])
       if (cancelled) return
       if (base.error) { setErr(base.error.message); return }
       if (evidence.error) setR7Error(evidence.error.message)
-      setData({ ...(base.data as JobPeek), ...(evidence.error || !evidence.data ? {} : evidence.data as JobPeek) })
-    })()
+      const [full] = await withPrivateFields(supabase as unknown as JobsQueryClient, [base.data as JobPeek])
+      if (cancelled) return
+      setData({ ...full, ...(evidence.error || !evidence.data ? {} : evidence.data as JobPeek) })
+    })().catch((e: Error) => { if (!cancelled) setErr(e.message) })
     return () => { cancelled = true }
   }, [id])
   if (err) return <p className="admin-error">{err}</p>

@@ -5,6 +5,7 @@ import { ORIGINAL_PROVINCES } from '../data/originalProvinceBoundaries'
 import { normalizePlaceText } from './locationCandidateMatch'
 import { findIndustrialPark, findNumberedPark } from './industrialPark'
 import { PROVINCE_ALIASES_BY_KEY } from './provinceNames.mjs'
+import { VN_MERGED_WARDS } from '../data/vnMergedWards'
 export interface AdministrativeArea {
  key:string; aliases:string[]; lat:number; lng:number
  geometry:{type:string;coordinates:unknown}; proofType?:string; parentKey?:string
@@ -86,7 +87,7 @@ export function withinOriginalProvince(address:string, context:string, point:{la
  *  성이 하나로 가려지면(시 이름·"cũ" 표시 포함) 예전과 똑같이 그 성 하나만 쓴다. 위치 확인 서버(withinOriginalProvince)와 운영 뒤 검사(location-administrative-oracle)가 같이 쓴다. */
 export function originalProvincesFor(address:string, context:string):(typeof ORIGINAL_PROVINCES)[number][] {
  const one=originalProvinceFor(address,context)
- if(one)return [one]
+ if(one)return mergedProvinces(one,address,context)
  const text=namedOriginalProvinces(address).length?address:context
  const named=namedOriginalProvinces(text)
  return named.length>1?named:[]
@@ -119,4 +120,32 @@ function namedOriginalProvince(text:string):(typeof ORIGINAL_PROVINCES)[number]|
  if(named.length===1)return named[0]
  const old=named.filter(a=>a.aliases.some(alias=>normalized.includes(' '+alias+' cu ')))
  return old.length===1?old[0]:null
+}
+/** 2025-07-01 통합(대표 2026-12-21 #1681 3단계 — CPT Group "Phường Hiệp Hòa, TP Bắc Ninh": 옛 박장 Hiệp Hòa의 Google 장소가 옛 박닌 경계 밖이라 거절되던 것):
+ *  글의 성 이름이 지금 성의 이름이고 글에 그 성으로 합쳐 들어온 옛 성의 동·군 이름(지금 동 이름·옛 군/구 이름, 접두어 포함 — 공식 대응표에서 만든 vnMergedWards)이 있으면
+ *  그 옛 성 땅도 '원래 성' 안이다. 동·군 이름 없이 성 이름만 있으면 넓히지 않는다 — 같은 체인의 다른 성 지점(OK MOKCHANG "P. Võ Cường, TP. Bắc Ninh" ↔ Google의 옛 박장 지점)을 받지 않게.
+ *  글이 옛 성을 "cũ"로 가리켰으면 그 옛 성 하나 그대로. */
+// 동 종류 앞말(Phường·Xã·Thị trấn)·군 종류 앞말(Huyện·Thị xã·Thành phố·Quận)은 글마다 섞어 쓴다("Phường Hiệp Hòa" ↔ 공식 "Xã Hiệp Hoà") — 같은 갈래 안에서는 어느 앞말이든(줄임 포함) 같은 이름.
+const WARD_HEADS=['phuong','xa','thi tran','p','x','tt'], DISTRICT_HEADS=['huyen','thi xa','thanh pho','quan','h','tx','tp','q']
+const MERGED_CORES=new Map<string,{heads:string[];core:string;olds:string[]}[]>()
+function mergedCores(key:string){
+ let got=MERGED_CORES.get(key)
+ if(!got){
+  got=Object.entries(VN_MERGED_WARDS[key]??{}).flatMap(([name,olds])=>{
+   const head=[...WARD_HEADS,...DISTRICT_HEADS].find(h=>name.startsWith(h+' '))
+   if(!head)return []
+   return [{heads:WARD_HEADS.includes(head)?WARD_HEADS:DISTRICT_HEADS,core:name.slice(head.length+1),olds}]
+  })
+  MERGED_CORES.set(key,got)
+ }
+ return got
+}
+function mergedProvinces(one:(typeof ORIGINAL_PROVINCES)[number], address:string, context:string):(typeof ORIGINAL_PROVINCES)[number][] {
+ const names=mergedCores(one.key)
+ if(!names.length)return [one]
+ const text=' '+normalizePlaceText(address+' '+context)+' '
+ if(one.aliases.some(alias=>text.includes(' '+alias+' cu ')))return [one]
+ const hits=new Set<string>()
+ for(const {heads,core,olds} of names)if(heads.some(h=>text.includes(' '+h+' '+core+' ')))for(const k of olds)hits.add(k)
+ return [one,...ADMINISTRATIVE_AREAS.filter(a=>a.key!==one.key&&hits.has(a.key))]
 }

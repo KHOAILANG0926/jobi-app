@@ -198,3 +198,20 @@ assert(!sameCoreName('SẢNH LẨU TỪ SƠN', 'Sảnh Lẩu - Yên Phong'), '�
 assert(sameCoreName('CTY BAO BÌ Yuzhan', 'Công Ty TNHH Công Nghệ Bao Bì Yuzhan Việt Nam'), '원문 44: 법인 이름 앞 업종어(công nghệ)만 다름')
 assert(!sameCoreName('CTY BAO BÌ Yuzhan', 'Công Ty TNHH Bao Bì Minh Phát'), '원문 44: 같은 업종 다른 회사')
 assert(!sameCoreName('CÔNG TY JMT', 'Công ty TNHH JMT VN'), '원문 31: 짧은 약칭은 이름만으로 같다고 보지 않는다(공단·번지 근거 필요 — 그대로)')
+// 채용대행사 사무실(대표 2026-12-21 "되돌려"): 지도 이름 앞 'Văn Phòng'을 떼지 않는다 — 떼면 서로 다른 공장(Suga·Bao Bì Cẩm Nghiệp) 공고가 같은 AMA 사무실에 찍힌다
+assert(!sameCoreName('Công ty cổ phần nhân lực AMA', 'Văn Phòng Công Ty Cổ Phần Nhân Lực AMA Quế Võ'), 'AMA: 대행사 사무실을 근무지로 잡지 않음')
+assert(!sameCoreName('Công ty cổ phần nhân lực AMA', 'Văn Phòng Công Ty Cổ Phần Nhân Lực Hoàng Long'), 'AMA: 같은 업종 다른 대행사 사무실')
+assert(!sameCoreName('Văn Phòng Phẩm Hồng Hà', 'Văn Phòng Phẩm Thiên Long'), '문구점: 다른 가게')
+assert(sameCoreName('Văn Phòng Phẩm Hồng Hà', 'Văn phòng phẩm Hồng Hà Bắc Ninh'), '문구점: 같은 가게')
+// 약칭 규정(짧은 약칭만으로는 확정하지 않음, Lee 2026-11-23)은 그대로 — 이번 변경과 무관하게 RRD는 여전히 같은 이름이 아니다
+assert(!sameCoreName('RRD', 'Công ty TNHH RR Donnelley (Bắc Ninh)'), 'RRD 약칭 규정 그대로')
+
+// #1681 3단계: 번지 뒤 쉼표 주소도 같은 거리·번지로 후보를 좁힌다(읽기는 addressParse.joinHouseNumber 한 곳).
+{
+  const at = (id: string, address: string) => ({ id, name: 'Yakult Việt Nam', address })
+  const hits = [at('a', '23 Thanh Niên, Bắc Giang'), at('b', '40 Thanh Niên, Bắc Giang'), at('c', '40 Hồ Đắc Di, Võ Cường, Bắc Ninh')]
+  for (const address of ['Số 23, đường Thanh Niên, Bắc Giang, Bắc Ninh', 'Số 23 đường Thanh Niên, Bắc Giang, Bắc Ninh']) {
+    const pick = pickCompanyPlace('Công Ty TNHH Yakult Việt Nam', address, hits, { googleSingle: true, intake: true })
+    assert(pick.hit?.id === 'a' && pick.reason === 'multiple_house_number_match', address + ': ' + JSON.stringify(pick))
+  }
+}

@@ -17,8 +17,9 @@ function loadPairs(jobId: number, lang: TrLang): Promise<Record<string, string> 
   const key = `${lang}:${jobId}`
   let p = pairsCache.get(key)
   if (!p) {
-    p = Promise.resolve(supabase.from('job_translations').select('pairs').eq('job_id', jobId).eq('lang', lang).maybeSingle())
-      .then(({ data, error }) => (error || !data ? null : (data.pairs as Record<string, string>)))
+    p = Promise.resolve(supabase.rpc('public_job_pairs', { p_id: jobId, p_lang: lang }))   // 번호·담당자 줄의 짝은 DB가 뺀다(대표 2026-12-22)
+     
+      .then(({ data, error }) => (error || !data ? null : (data as Record<string, string>)))
       .catch(() => null)
     p.then((v) => { if (v === null) pairsCache.delete(key) }) // 없음·실패는 다음 방문에 다시 읽음(번역은 주기적으로 생김)
     pairsCache.set(key, p)

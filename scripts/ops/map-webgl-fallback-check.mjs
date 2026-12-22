@@ -49,7 +49,9 @@ try {
   await page.locator('.hme-job__title').filter({hasText:job.title}).waitFor({state:'visible'})
   await page.locator(width < 760 ? '.hme-sheet__close' : '.hme-job__close').click()
   if(width<760) await page.getByRole('button',{name:'Mở bộ lọc bản đồ',exact:true}).click()
-  await page.getByRole('button',{name:'15M+',exact:true}).click()
+  // 대표 2026-12-21 PC 시안: 새 PC 화면(.hmx-bar)은 최소 월급 펼침 메뉴, 예전 화면·모바일은 15M+ 버튼.
+  if(await page.locator('.hmx-bar').count()>0) await page.getByRole('combobox',{name:'Lương tối thiểu',exact:true}).selectOption('15000000')
+  else await page.getByRole('button',{name:'15M+',exact:true}).click()
   if(width<760) await page.getByRole('button',{name:'Đóng bộ lọc',exact:true}).click()
   await marker.waitFor({state:'visible'})
   assert(await page.locator('header').count()>0,'site header remains mounted')

@@ -179,6 +179,13 @@ if (jobId) {
     const forge = await own('user_profiles', s3t, S.id, { full_name: 'HACK', updated_at: new Date().toISOString() })
     const still = await call('GET', `/rest/v1/user_profiles?select=full_name&user_id=eq.${S.id}`, { token: st })
     rec('I2', '다른 구직자는 남의 프로필을 읽지도 덮어쓰지도 못함', (other.json ?? []).length === 0 && forge.status >= 400 && still.json?.[0]?.full_name === 'E2E Seeker', `읽기 ${(other.json ?? []).length}건 / 덮어쓰기 status ${forge.status}`)
+    // 메인 지도에서 고른 지역(#1691, lib/accountProfileStorage.saveMapRegion과 같은 호출): 이름만 본인 줄에 저장, 좌표는 DB가 거부, 프로필 값은 그대로
+    const region = await own('user_profiles', st, S.id, { map_region: 'Bắc Ninh' })
+    const coord = await call('PATCH', `/rest/v1/user_profiles?user_id=eq.${S.id}`, { token: st, body: { map_region: '21.0285,105.8542' } })
+    const regionRead = await call('GET', `/rest/v1/user_profiles?select=map_region,full_name&user_id=eq.${S.id}`, { token: st })
+    const regionAnon = await call('GET', '/rest/v1/user_profiles?select=map_region')
+    const regionOther = await call('GET', `/rest/v1/user_profiles?select=map_region&user_id=eq.${S.id}`, { token: s3t })
+    rec('I2a', '지도에서 고른 지역 이름은 본인 계정에 저장·읽기, 좌표는 거부, 남·비로그인은 못 읽음', region.status < 300 && coord.status === 400 && regionRead.json?.[0]?.map_region === 'Bắc Ninh' && regionRead.json[0].full_name === 'E2E Seeker' && regionAnon.status >= 400 && (regionOther.json ?? []).length === 0, `저장 ${region.status} ${region.code} / 좌표 ${coord.status} ${coord.code} / 비로그인 ${regionAnon.status}`)
     const ups = await rawUpsert('user_cvs', st, { user_id: S.id, cv_data: { summary: 'x' }, photo_path: null, updated_at: new Date().toISOString() })
     observe('I2b', '이력서를 upsert(ON CONFLICT)로 저장하면', `status ${ups.status} ${ups.code} — 웹·앱은 고치고→넣기(saveOwnRow)를 씀`)
     const cvData = { fullName: 'E2E Seeker', summary: 'e2e cv', experiences: [] }
@@ -413,6 +420,35 @@ if (BASE && jobId) {
       const card = page.locator(`[data-job-id="sb-${jobId}"], a[href$="/viec-lam/sb-${jobId}"]`)
       await card.first().waitFor({ state: 'attached', timeout: 30_000 }).then(() => rec('F5', `앱(${name}) 홈에 시험 공고 카드가 보임`, true), async () => rec('F5', `앱(${name}) 홈에 시험 공고 카드가 보임`, false, `홈에 나온 공고 카드 ${await page.locator('[data-job-id]').count()}개 중 없음`))
     } catch (e) { rec('F0', `웹·앱 화면(${name})`, false, e.message.split('\n')[0]) }
+    await context.close()
+  }
+  // ── 고용주 화면 가입 → 공고 작성(#1681): 가입 화면(/dang-ky)을 실제로 눌러 만든 새 계정이 기업 역할을 받고, 그 로그인 그대로 공고를 등록할 수 있는지. 등록 뒤 검사·공개 단계는 아래 J·P 검사가 본다.
+  {
+    const email = `e2e-signup-${RUN}@example.com`, title = `Nhan vien kho ${RUN}`
+    const context = await browser.newContext({ viewport: { width: 1366, height: 900 } }); await prepare(context)
+    const page = await context.newPage()
+    try {
+      await page.goto(`${BASE}/dang-ky`, { waitUntil: 'domcontentloaded' })
+      await page.locator('button.signup-role-card--employer').click()
+      await page.locator('input[autocomplete="name"]').fill('E2E Signup Co')
+      await page.locator('input[type="email"]').fill(email)
+      const passwords = page.locator('input[autocomplete="new-password"]')
+      await passwords.nth(0).fill(PW); await passwords.nth(1).fill(PW + 'x')
+      await page.locator('button[type="submit"]').click()
+      const mismatch = await page.locator('.form-error').waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false)
+      rec('S1', '가입 화면: 비밀번호 확인이 다르면 계정을 만들지 않고 안내', mismatch && sql(`select count(*) from auth.users where email = '${email}'`) === '0')
+      await passwords.nth(1).fill(PW)
+      await page.locator('button[type="submit"]').click()
+      await page.waitForURL(/\/bang-dieu-khien/, { timeout: 30_000 })
+      const session = await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /auth-token/.test(x)); try { const v = JSON.parse(localStorage.getItem(k)); return { id: v.user?.id, email: v.user?.email, token: v.access_token } } catch { return null } })
+      rec('S2', '가입 화면에서 기업 계정 생성 → 바로 로그인되어 기업 관리 화면으로 이동', session?.email === email)
+      const role = sql(`select r.role || '/' || s.status from public.account_roles r join public.account_statuses s using (user_id) join auth.users u on u.id = r.user_id where u.email = '${email}'`)
+      rec('S3', '새 계정의 역할은 기업, 상태는 사용 중', role === 'employer/active', role)
+      const reg = await call('POST', '/rest/v1/rpc/ingest_job', { token: session.token, body: { p: { channel: 'employer', employer_id: session.id, source_text: `E2E Signup Co\nTuyen nhan vien kho\nKCN Yen Phong, Bac Ninh\nLH 0912345678`, company: 'E2E Signup Co', title, description: 'Sap xep hang trong kho', location: 'KCN Yen Phong, Bac Ninh', employer_phone: '0912345678', active: true } } })
+      const own = await call('GET', `/rest/v1/local_jobs?select=id,active,employer_id&id=eq.${reg.json}`, { token: session.token })
+      const anon = await call('GET', `/rest/v1/local_jobs?select=id&id=eq.${reg.json}`)
+      rec('S4', '화면으로 가입한 로그인 그대로 공고 등록 → 본인 공고로 저장되고 검사 전에는 비로그인에게 안 보임', reg.status === 200 && own.json?.length === 1 && own.json[0].employer_id === session.id && anon.status === 200 && (anon.json ?? []).length === 0, `등록 ${reg.status} ${reg.code} ${reg.msg}`)
+    } catch (e) { rec('S0', '고용주 화면 가입 → 공고 등록', false, e.message.split('\n')[0]) }
     await context.close()
   }
   // ── 앱 등록 → 웹 확인 교차(실제 브라우저·실제 로컬 스택): 기업이 앱(/app/biz/dang-tin)에서 공고를 등록하면 같은 계정의 앱 관리 화면·웹 관리 화면·DB에 같은 공고가 보이고, 비로그인에게는 검사 전이라 안 보인다.
@@ -762,6 +798,9 @@ if (BASE && jobId) {
     let navs = 0; page.on('framenavigated', (f) => { if (f === page.mainFrame()) { navs++; errors.length = 0 } })  // 새로고침 전 옛 탭에서 난 오류는 복구 전 순간 오류라 새로고침 뒤 상태만 본다
     const mainScript = () => page.evaluate(() => [...document.scripts].map((x) => x.src).find((x) => /\/assets\/.*\.js/.test(x)) ?? '')
     try {
+      // 옛 버전은 연락처·설명 칸을 표에서 직접 읽던 때의 DB와 함께 돌았다 — 그 권한은 옛 버전 동안만 되살리고 배포(new) 순간 다시 회수한다(대표 2026-12-22 연락처 노출 차단).
+      const OLD_COLS = '(employer_phone, contact_zalo, contact_name, description, description_html)'
+      sql(`grant select ${OLD_COLS} on public.local_jobs to anon, authenticated`)
       await sw('old')
       await page.goto(`${UB}/dang-nhap`, { waitUntil: 'domcontentloaded' })
       await page.locator('input[type="email"]').fill(users.upd.email); await page.locator('input[type="password"]').fill(PW)
@@ -778,6 +817,7 @@ if (BASE && jobId) {
       // 홈이 지도 조각(HomeMapCanvas) 등 다른 지연 조각을 다 받은 뒤에 배포로 바꾼다 — 안 받은 조각이 배포 뒤에 요청되면 이 시험이 보려는 '메시지 화면 조각'이 아닌 다른 조각 오류가 끼어
       // 옛 홈이 다시 그려지는 동안 탭 클릭이 30초 내내 못 눌리던 간헐 실패(U0, 같은 SHA에서 성공·실패가 섞임)의 원인이다. 시험 대상(안 받은 화면으로 이동)은 그대로다.
       await page.waitForLoadState('networkidle')
+      sql(`revoke select ${OLD_COLS} on public.local_jobs from anon, authenticated`)
       await sw('new')   // ← 배포: 같은 주소가 이제 새 빌드를 준다. 열려 있는 탭은 옛 코드 그대로.
       // (a) 옛 탭에서 아직 안 받은 화면(앱 메시지)으로 이동 — 옛 조각 파일이 새 배포에는 없다
       errors.length = 0

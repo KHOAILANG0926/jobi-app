@@ -111,7 +111,10 @@ export function locationTracePlace(found) {
   if (!(/^google/i.test(String(found?.source ?? '')) || found?.kind === 'unresolved') || typeof found?.evidence !== 'string') return null
   const pick = (label) => found.evidence.split('\n').map((l) => l.trim()).find((l) => l.includes(label))?.split(label)[1]?.trim().slice(0, 160) || ''
   const name = pick('trên Google:'), address = pick('Địa chỉ Google:')
-  return name || address ? { name, address } : null
+  // 원래 성 밖이라 따르지 않은 자리의 좌표(resolver 'administrative_boundary:point 위도,경도' 줄) — 성 경계 원인 확인용(대표 2026-12-21 #1681)
+  const [lat, lng] = (pick('administrative_boundary:point') || '').split(',').map(Number)
+  const point = found?.kind === 'unresolved' && Number.isFinite(lat) && Number.isFinite(lng) && pick('administrative_boundary:point') ? { lat, lng } : {}
+  return name || address ? { name, address, ...point } : null
 }
 
 export async function precheckLocation(db, request, input, goong = null, google = null) {
