@@ -3,7 +3,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer, { type MapSummaryResult } from '../components/home/DesktopHomeMapExplorer'
 import MapSummaryResults from '../components/home/MapSummaryResults'
-import FeaturedJobsSection, { selectFeaturedJobs } from '../components/FeaturedJobsSection'
+import PremiumJobsSection, { demoPremiumJobs } from '../components/home/PremiumJobsSection'
+import { useBrandsOptional } from '../context/BrandsContext'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
 import JobCard from '../components/JobCard'
 import { useHomeJobConditions } from '../components/home/HomeJobFilters'
@@ -167,6 +168,7 @@ function AdSlot({ slotId }: AdSlotProps) {
 
 export function Home() {
   const { jobs, jobsError } = useJobs()
+  const brands = useBrandsOptional()
   const conditions = useHomeJobConditions()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -264,7 +266,7 @@ export function Home() {
 
   const { featured, remaining } = useMemo(
     // 2026-10-29 Lee: PC는 추천 4칸 한 줄(화살표 없음), 나머지는 아래 전체 결과에 4칸씩. 모바일은 그대로.
-    () => partitionMainCards(filtered, selectFeaturedJobs(filtered).slice(0, 4)), [filtered],
+    () => partitionMainCards(filtered, demoPremiumJobs(filtered, brands)), [filtered, brands],
   )
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
@@ -356,13 +358,7 @@ export function Home() {
         isApplied={isApplied} onApply={handleApply}
         isSaved={(id) => savedIds.has(id)} onToggleSave={handleToggleSave} />}
 
-      <FeaturedJobsSection
-        jobs={featured}
-        isApplied={isApplied}
-        onApply={handleApply}
-        isSaved={(id) => savedIds.has(id)}
-        onToggleSave={handleToggleSave}
-      />
+      <PremiumJobsSection jobs={featured} />
 
       {/* ── City filtered results ──────────────────────────────── */}
       {!mapCategorySelected && selectedCity && (() => {
