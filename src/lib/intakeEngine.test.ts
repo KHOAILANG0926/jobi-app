@@ -112,26 +112,20 @@ for (const [over, reason] of [
   const empty = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '5120', evidence: 'Bếp' }) })).decide(site())
   if (empty.kind === 'register') eq(empty.jobs[0]!.occupation_roles, null, '직무 목록을 못 받으면 없음')
 }
-// 4-3) 수집 대상 직무(대표 2026-12-14 A안): AI 직업분류 대분류 2·3·4(전문가·기술자·사무)는 수집 금지, 1(관리자)은 유지하고 사유 표시.
-//  낱말이 아니라 AI 코드로만 가른다 — 제목에 'kế toán'이 있어도 AI가 생산직 코드를 주면 수집한다. 위치를 못 찾았어도 사무·전문직이면 '수집 대상 밖'이 사유.
+// 4-3) 수집 대상 직무(대표 2026-12-22 — 12-14 A안 폐기): 대분류로 가르지 않는다. 전문가·기술자·사무·관리자·생산·서비스 모두 수집하고 위치 결과를 그대로 따른다.
 {
   const occ = (code: string) => deps({ readOccupation: () => Promise.resolve({ code, evidence: 'x' }) })
-  for (const [code, group] of [['2411', '2'], ['3313', '3'], ['4110', '4'], ['4', '4']] as const) {
-    const r = await new IntakeEngine(occ(code)).decide(site())
-    eq([r.kind, 'reason' in r ? r.reason : ''], ['refused', `office_professional: ${group}`], `대분류 ${group} 수집 금지`)
-  }
-  const m = await new IntakeEngine(occ('1420')).decide(site())
-  eq([m.kind, m.kind === 'register' ? m.jobs[0]!._occupation_scope : ''], ['register', 'manager_kept'], '관리자는 유지 + 사유')
-  for (const code of ['5131', '9329', '7', '']) {
+  for (const code of ['2411', '3313', '4110', '4', '1420', '5131', '9329', '7', '']) {
     const r = await new IntakeEngine(occ(code)).decide(site({ title: 'Tuyển kế toán kho' }))
-    eq([r.kind, r.kind === 'register' ? r.jobs[0]!._occupation_scope : 'x'], ['register', undefined], `대분류 ${code || '없음'} 수집(제목 낱말 무관)`)
+    eq(r.kind, 'register', `대분류 ${code || '없음'} 수집`)
   }
   const lost = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '2512', evidence: 'x' }), precheck: () => Promise.resolve({ findable: false, reason: 'not_found' }) })).decide(site())
-  eq([lost.kind, 'reason' in lost ? lost.reason : ''], ['refused', 'office_professional: 2'], '위치 못 찾음보다 수집 대상 밖이 먼저')
+  eq(lost.kind === 'register', false, '전문가도 위치 못 찾음은 위치 결과대로')
+  eq('reason' in lost && String(lost.reason).startsWith('office_professional'), false, '사무·전문직 사유 없음')
   const quota = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '3', evidence: 'x' }), precheck: () => Promise.resolve({ findable: false, reason: 'google_quota' }) })).decide(site())
-  eq([quota.kind, 'reason' in quota ? quota.reason : ''], ['refused', 'office_professional: 3'], '한도 보류 대신 수집 대상 밖')
-  // 지도 비용: 수집 대상 밖이면 위치 확인(지도·장소 검색)을 부르지 않는다. 관리자·생산직은 그대로 부른다. 분류 장애면 막지 않고 기존 흐름.
-  for (const [code, want] of [['4110', 0], ['1420', 1], ['8121', 1]] as const) {
+  eq(quota.kind, 'held', '기술자도 한도면 보류')
+  // 지도 호출: 대분류와 상관없이 위치 확인을 부른다. 분류 장애면 막지 않고 기존 흐름.
+  for (const [code, want] of [['4110', 1], ['1420', 1], ['8121', 1]] as const) {
     let maps = 0
     await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code, evidence: 'x' }), precheck: () => { maps++; return Promise.resolve({ findable: true, location: 'Số 9 Trần Phú, Bắc Ninh' }) } })).decide(site())
     eq(String(maps), String(want), `대분류 ${code[0]} 지도 호출 ${want}번`)
@@ -357,7 +351,8 @@ for (const [over, reason] of [
   if (sameGroup.kind !== 'register') throw new Error('④ 같은 대분류 ' + sameGroup.kind)
   eq([calls.length, sameGroup.jobs[0]!.occupation_code, sameGroup.jobs[0]!._occupation_v], [2, '52302', 'v2'], '④ 같은 대분류면 다시 읽은 코드로 등록')
   const same = await new IntakeEngine(deps({ readOccupation: read, occupationVersion: 'v2' })).decide({ ...held, _occupation_v: 'v2' })
-  if (same.kind === 'register') eq([calls.length, same.jobs[0]!.occupation_code], [1, '42119'], '④ 같은 판이면 다시 묻지 않음(정상 판독 재사용)')
+  if (same.kind !== 'register') throw new Error('④ 같은 판 ' + same.kind)
+  eq([calls.length, same.jobs[0]!.occupation_code], [2, '42119'], '④ 같은 판이면 다시 묻지 않음(정상 판독 재사용)')
 }
 
 // 대표 2026-12-21 #1681 3단계: 같은 이름의 장소가 여러 곳이라 못 찾았으면 '못 찾음 제외'가 아니라 사람 확인(review — 자동 재검색 없음).

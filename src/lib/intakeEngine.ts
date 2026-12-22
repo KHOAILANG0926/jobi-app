@@ -298,7 +298,7 @@ export class IntakeEngine {
   }
 
   /** 수집 첫 단계 = 위치 확인. 회사 이름·주소 읽기를 먼저 동시에, 근무지 이름은 회사 이름 뒤에. */
-  /** beforeMap: 지도 검색 직전 확인(수집 대상 밖 직무면 사유) — 지도·장소 호출을 쓰기 전에 멈춘다(비용). */
+  /** beforeMap: 지도 검색 직전 확인(채용 글 아님·판정 불일치면 사유) — 지도·장소 호출을 쓰기 전에 멈춘다(비용). */
   private async location(job: IntakeJob, beforeMap?: () => Promise<string | null>): Promise<Verdict> {
     await Promise.all([this.company(job), this.addresses(job)])
     await this.workplace(job)
@@ -421,7 +421,7 @@ export class IntakeEngine {
     const fromText = companyFromText(job)  // 회사 이름 읽기가 끝나면 표지가 바뀌므로 먼저 본다
     const occRead = Promise.allSettled([this.occupation(job)]).then(([r]) => r)
     const sideReads = Promise.all([occRead, Promise.allSettled([this.workDays(job)]).then(([r]) => r)])
-    // 직업분류는 회사·주소 판독과 동시에 읽고, 지도 검색 전에 수집 대상 밖(사무·전문직·채용 글 아님)이면 멈춘다 — 수집하지 않을 공고에 지도 호출을 쓰지 않는다.
+    // 직업분류는 회사·주소 판독과 동시에 읽고, 지도 검색 전에 채용 글 아님·판정 불일치면 멈춘다 — 수집하지 않을 공고에 지도 호출을 쓰지 않는다.
     // 분류를 못 읽었으면(장애) 여기서 막지 않고 기존 흐름(위치 확인 뒤 보류)으로 간다.
     const beforeMap = async () => { const r = await occRead; return r.status === 'fulfilled' ? outOfScope(job) : null }
     let verdict: Verdict
@@ -429,7 +429,7 @@ export class IntakeEngine {
       verdict = await this.location(job, beforeMap)
     } catch (e) {
       const [occ] = await sideReads
-      // 수집 대상 밖 직무(사무·전문직)는 위치 결과와 상관없이 수집하지 않는다 — 다시 확인할 일이 아니다.
+      // 채용 글 아님·판정 불일치는 위치 결과와 상관없이 그 사유로 끝낸다 — 다시 확인할 일이 아니다.
       const out = occ.status === 'fulfilled' ? outOfScope(job) : null
       return out ? scoped(out, job, e instanceof Stop ? e.verdict : {}) : stopped(e, job)
     }
@@ -488,10 +488,8 @@ export function employerSegments(body: string, employers: unknown, sharedFrom: u
   return starts.map((s, i) => [head, text.slice(s, i + 1 < starts.length ? starts[i + 1] : tailAt).trim(), tail].filter(Boolean).join('\n'))
 }
 
-/** 수집 대상 직무(대표 2026-12-14 A안): AI가 고른 공식 직업분류의 대분류(코드 첫 숫자)로 정한다 — 낱말 규칙이 AI 판정을 대신하지 않는다.
- *  대분류 2(전문가)·3(기술자·준전문가)·4(사무 종사자)는 수집하지 않는다(사유 `office_professional: 대분류`).
- *  대분류 1(관리자)은 수집하되 사유를 원본 이력에 남긴다(job._occupation_scope = 'manager_kept'). 코드가 없으면(분류 불가) 기존 흐름 그대로. */
-export const OUT_OF_SCOPE_GROUPS = new Set(['2', '3', '4'])
+/** 수집 대상 직무(대표 2026-12-22 — 12-14 A안 폐기): 직업분류 대분류로 수집 대상을 가르지 않는다(전문가·기술자·사무·관리자 모두 수집).
+ *  대분류는 같은 원문의 지난 판정과의 일관성 검사(occupation_inconsistent)에만 쓴다. */
 export function occupationGroup(code: unknown): string {
   const head = str(code).trim().charAt(0)
   return /\d/.test(head) ? head : ''
@@ -500,13 +498,10 @@ function outOfScope(job: IntakeJob): string | null {
   // 채용 글이 아님(③, 대표 2026-12-17 — 학원·상품·서비스 광고 등): 직업분류와 같은 AI 읽기가 답한다(추가 호출 없음). 수집 대상 밖과 같은 길로 지도 호출 전에 멈춘다.
   if (job._not_hiring === true) return 'not_job_posting'
   if (job._occupation_inconsistent) return 'occupation_inconsistent'
-  const group = occupationGroup(job.occupation_code)
-  if (OUT_OF_SCOPE_GROUPS.has(group)) return `office_professional: ${group}`
-  if (group === '1') job._occupation_scope = 'manager_kept'
   return null
 }
 
-/** 수집 대상 판정의 결과 — 판정 불일치는 사람 확인(review), 그 밖(사무·전문직·채용 글 아님)은 수집 안 함. */
+/** 수집 대상 판정의 결과 — 판정 불일치는 사람 확인(review), 채용 글 아님은 수집 안 함. */
 function scoped(reason: string, job: IntakeJob, verdict: Verdict): IntakeResult {
   return REVIEW_REASONS.has(reason) ? { kind: 'review', reason, job, verdict } : { kind: 'refused', reason, job, verdict }
 }
