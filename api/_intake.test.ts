@@ -529,7 +529,7 @@ const readers = {
   same(Object.keys(unreg.check).includes('google_place'), false, 'Google 장소가 없으면 싣지 않음')
   const office = await replayOne(db, loneName, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD 0987654321' }] }) },
     readAddress: async () => ({}), precheck: async () => ({ findable: true, kind: 'exact', location: 'Lô 5 KCN Quế Võ, Bắc Ninh', points: [{ address: 'Lô 5 KCN Quế Võ, Bắc Ninh', lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
-  same([office.kind, office.reason], ['refused', 'office_professional: 3'], '대분류 3은 수집하지 않음(판정 그대로)')
+  same(office.kind, 'register', '대분류 3도 수집(대표 2026-12-22)')
   same(office.check.occupation, { code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD (숫자 가림)' }] }, 'AI 직업분류 답(코드·근거 구절·직무)을 같이, 전화번호 모양은 가림')
   assert(!JSON.stringify(unreg).includes('Liên hệ') && !JSON.stringify(unreg).includes('0912'), '판정 근거에도 원문 글자·전화번호 없음')
   // 판정 불일치(대표 2026-12-21): 저장된 같은 글 공고의 직업 대분류(8 — 81530)와 이번 판정(3)이 다르면 등록 가능·수집 안 함으로 세지 않고 불일치로
