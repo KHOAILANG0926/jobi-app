@@ -171,6 +171,15 @@ def run():
     flip = {"kind": "review", "reason": "occupation_inconsistent", "occupation_mismatch": {"before": ["52490"], "after": ["33220"]}, "before": [], "calls": {}}
     rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, flip)[0])
     assert "검토 보류 · 사유 occupation_inconsistent" in rows and '직업분류 판정 불일치: 저장된 공고 ["52490"] → 이번 판정 ["33220"]' in rows, rows
+    # 단계별 결과(대표 2026-12-22 #1681 2단계): 기존 공고 → 연락처 → 지점별 기존 공고 → 공개 판정(운영에서는 부르지 않음) — 사유 코드·공고 번호만
+    staged = {"kind": "register", "before": [], "after": [{}, {}], "calls": {}, "gates": {"existing": {"status": "new"}, "contact": {"ok": True, "reason": "ok"},
+              "branches": [{"workplace": "w1", "existing": {"status": "existing", "job_id": 7806}}, {"workplace": "w2", "existing": {"status": "new"}}],
+              "publish": {"status": "not_run", "reason": "write_path_isolated_only"}}}
+    rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, staged)[0])
+    assert '단계: 기존 공고 new → 연락처 ok → 지점별 기존 공고 [["w1", "existing", 7806], ["w2", "new", null]] → 공개 판정 not_run(write_path_isolated_only)' in rows, rows
+    quiet = {"kind": "review", "reason": "no_contact", "before": [], "gates": {"existing": {"status": "existing", "job_id": 7806}, "contact": {"ok": False, "reason": "no_contact"}, "publish": {"status": "not_run", "reason": "write_path_isolated_only"}}}
+    part, row = m.replay_lines(1, {"name": n1, "job_ids": []}, 200, quiet)
+    assert "단계: 기존 공고 existing(#7806) → 연락처 no_contact → 공개 판정 not_run" in "\n".join(part) and row["contact"] == "no_contact" and row["existing"] == "existing", (part, row)
     for bad in ({"replay_job_ids": "abc"}, {"replay_job_ids": ",".join(str(i) for i in range(1, 30))}, {"replay_source": "Face Book"}, {"replay_source": "facebook:0"}, {"replay_source": "facebook:12"}):
         lines = []
         assert m.main(event({"text": "", **bad}), post=lambda body: (500, {}), out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
