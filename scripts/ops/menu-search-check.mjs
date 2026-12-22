@@ -20,6 +20,7 @@ try {
     const p=new URL(location.href).searchParams
     return location.pathname==='/' && (p.get('duration')||'')===selected && (p.get('pledge')==='1')===checked
    },{selected,checked},{timeout:45000})
+   assert.equal(await page.locator('#home-job-filters').count(),0,'home condition box removed')
   }
   const menu=async name=>{
    await page.getByRole('button',{name:'Mở danh mục Việc làm',exact:true}).hover()

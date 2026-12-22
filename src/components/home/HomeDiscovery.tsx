@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { Briefcase, ChevronLeft, ChevronRight, LocateFixed, MapPin, MapPinned, Menu, Search, SlidersHorizontal, Timer, X } from 'lucide-react'
 import { cardSalary, mainCardJobs, PAY_LABELS } from '../../lib/mainJobCards'
@@ -72,7 +72,7 @@ function HomeMenu({ onClose }: { onClose: () => void }) {
   </dialog>
 }
 
-export function HomeDiscovery({ state, beforeJobs }: { state: HomeDiscoveryState; beforeJobs?: ReactNode }) {
+export function HomeDiscovery({ state }: { state: HomeDiscoveryState }) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState(false)
@@ -95,7 +95,6 @@ export function HomeDiscovery({ state, beforeJobs }: { state: HomeDiscoveryState
     </aside>}
     <div className="home-mobile-discovery">
       <h1 className="home-discovery-sr"><T>Việc làm gần bạn</T></h1>
-      {beforeJobs}
       <ThreeJobCarousel jobs={state.jobs} />
       <nav className="home-shortcuts" aria-label="Khám phá việc làm">
         <button type="button" onClick={state.showMap}><MapPin /><span><T>Gần tôi</T></span></button>
