@@ -98,8 +98,7 @@ try {
   if(changed.has(job.id))continue
   try {
   for(const target of job.points) {
-   await page.evaluate(point=>localStorage.setItem('vgb:map-r1:viewport',JSON.stringify({center:{lat:Number(point.lat),lng:Number(point.lng)},zoom:16})),target)
-   await page.goto(base,{waitUntil:'domcontentloaded'})
+   await page.goto(`${base}/?map=${Number(target.lat)},${Number(target.lng)},16`,{waitUntil:'domcontentloaded'})
    await page.locator('.hme__map').scrollIntoViewIfNeeded()
    await page.waitForFunction(({id,work})=>[...document.querySelectorAll('.hme-map [data-location-points]')].some(el=>JSON.parse(el.getAttribute('data-location-points')).some(p=>String(p.jobId).replace(/^sb-/,'')===String(id)&&String(p.workLocationId)===String(work))),{id:job.id,work:target.workLocationId},{timeout:60000})
    for(const point of (await rendered(main)).flat()) {
@@ -168,8 +167,7 @@ try {
  const target=snapshot.flatMap(j=>j.points)[0]
  if(target) {
   // Fresh document resets transient radius/category selection, keeping the real source camera.
-  await page.evaluate(point=>localStorage.setItem('vgb:map-r1:viewport',JSON.stringify({center:{lat:Number(point.lat),lng:Number(point.lng)},zoom:16})),target)
-  await page.goto(base,{waitUntil:'domcontentloaded'})
+  await page.goto(`${base}/?map=${Number(target.lat)},${Number(target.lng)},16`,{waitUntil:'domcontentloaded'})
   await page.locator('.hme__map').scrollIntoViewIfNeeded()
   // 클릭할 마커 = 시험 대상 지점(target)이 든 마커다. 예전에는 DOM 첫 마커(.first())를 force 클릭했는데, 그 자리가 옆 패널의 카테고리 버튼에 덮여 있으면
   // 마커가 아니라 그 버튼이 눌렸다(#934, 운영 화면 읽기 전용 관찰: 상세·선택 목록이 안 나와 timeout, 또는 엉뚱한 목록의 상세 링크로 통과). 대기 시간·검사 조건은 그대로.

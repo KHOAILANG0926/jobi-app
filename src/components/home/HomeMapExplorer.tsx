@@ -28,9 +28,10 @@ import MobileDetailSheet from './MobileDetailSheet'
 import { jobsNearPlace, type PickedPlace } from '../../lib/mapPlace'
 import { occupationGroupsInJobs, useOccupationNames } from '../../lib/occupations'
 import { mainCardOccupationGroups } from '../../lib/mainJobCards'
-import { DEFAULT_VIEWPORT, VIEWPORT_KEY, readViewport, mapSearch, selectedMapEntry, LOCATION_LABELS, validPoint, type RepresentativePoints, type MapBounds } from '../../lib/mapR1'
+import { DEFAULT_VIEWPORT, viewportFromSearch, mapSearch, selectedMapEntry, LOCATION_LABELS, validPoint, type RepresentativePoints, type MapBounds } from '../../lib/mapR1'
 import type { HomeMapViewport } from './map/HomeMapTypes'
-import { loadOrigin, saveOrigin, type MapOrigin } from '../../lib/mapOrigin'
+import { mapVisit, type MapOrigin } from '../../lib/mapOrigin'
+import { useAccountMapRegion } from './useAccountMapRegion'
 import { observeInViewOnce } from '../../lib/inViewOnce'
 import type { Job } from '../../types/job'
 import SalaryText from '../SalaryText'
@@ -75,33 +76,31 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
   const tr = useT()
   const { jobs, mapAcceptanceJobs, loading, jobsError } = useJobs()
   const [isMobileLayout, setIsMobileLayout] = useState(false)
-  const [chosenRegion, setChosenRegion] = useState<string | null>(() => { const o = loadOrigin(); return o?.kind === 'region' ? o.label : null })
+  const [chosenRegion, setChosenRegion] = useState<string | null>(() => (mapVisit.origin?.kind === 'region' ? mapVisit.origin.label : null))
   const mapJobs = useMemo(() => {
     if (!isMobileLayout) return [...jobs, ...mapAcceptanceJobs]
     const source = [...(jobsOverride ?? jobs), ...mapAcceptanceJobs]
     const region = REGION_MACRO_TABS.flatMap(tab => tab.provinces).find(item => item.label === chosenRegion)
     return region ? source.filter(job => jobMatchesRegion(job.location, region.id, job.workLocations)) : source
   }, [jobsOverride, jobs, mapAcceptanceJobs, chosenRegion, isMobileLayout])
-  // 한 번 정한 위치는 다음 방문 때 그대로(대표 2026-12-21). 없으면 기본 Hà Nội(Hoàn Kiếm 좌표).
-  const [savedOrigin] = useState<Origin | null>(() => loadOrigin())
-  const [origin, setOrigin] = useState<Origin>(() => savedOrigin ?? regionOrigin(DEFAULT_REGION) ?? { kind: 'region', label: 'Hà Nội', point: { lat: 21.0285, lng: 105.8542 } })
-  const originSaveReady = useRef(false)
-  useEffect(() => { if (!originSaveReady.current) { originSaveReady.current = true; return } saveOrigin(origin) }, [origin])
+  // 출발 위치: 이번 방문에서 정한 위치(메모리) → 없으면 기본 Hà Nội(Hoàn Kiếm). 로그인 사용자가 고른 지역은 계정에서 되살린다(대표 2026-12-22, lib/mapOrigin.ts).
+  const [origin, setOriginState] = useState<Origin>(() => mapVisit.origin ?? regionOrigin(DEFAULT_REGION) ?? { kind: 'region', label: 'Hà Nội', point: { lat: 21.0285, lng: 105.8542 } })
+  const setOrigin = (next: Origin) => { mapVisit.origin = next; setOriginState(next) }
   const [initialViewport, setInitialViewport] = useState<HomeMapViewport>(DEFAULT_VIEWPORT)
   const [viewportReady, setViewportReady] = useState(false)
   const [bounds, setBounds] = useState<MapBounds | null>(null)
   const [cameraRequest, setCameraRequest] = useState<HomeMapViewport | undefined>()
-  const [radiusActive, setRadiusActive] = useState(() => savedOrigin?.kind === 'user' || savedOrigin?.kind === 'chosen')
+  const [radiusActive, setRadiusActive] = useState(() => mapVisit.origin?.kind === 'user' || mapVisit.origin?.kind === 'chosen')
   const [pickingOrigin, setPickingOrigin] = useState(false)
   const representatives = useMemo<RepresentativePoints>(() => ({}), [])
   useEffect(() => {
-    try { setInitialViewport(readViewport(localStorage.getItem(VIEWPORT_KEY)) ?? DEFAULT_VIEWPORT) } catch { /* storage disabled */ }
+    setInitialViewport(viewportFromSearch(window.location.search) ?? mapVisit.viewport ?? DEFAULT_VIEWPORT)
     setViewportReady(true)
   }, [])
   // Public job coordinates only. Never send camera/GPS/selected origin to our server.
   const onViewportChange = (v: HomeMapViewport) => {
     setBounds(v.bounds ?? null)
-    try { if (validPoint(v.center)) localStorage.setItem(VIEWPORT_KEY, JSON.stringify({ center: v.center, zoom: v.zoom })) } catch { /* optional persistence */ }
+    if (validPoint(v.center)) mapVisit.viewport = { center: v.center, zoom: v.zoom }
   }
   const [filters, setFilters] = useState<HomeMapFilterState>(DEFAULT_FILTERS)
   const [selectedPoint, setSelectedPoint] = useState<MapJobPoint | null>(null)
@@ -259,9 +258,14 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
     )
   }
 
+  // 계정에 저장된 지역 되살리기 — 직접 고른 것과 달리 다시 저장하지 않고, 진행 중인 '내 위치' 요청도 끊지 않는다.
+  const saveRegion = useAccountMapRegion((label) => {
+    const next = regionOrigin(label)
+    if (next) { setChosenRegion(label); setOrigin(next); if (!viewportFromSearch(window.location.search)) setCameraRequest({ center: next.point, zoom: 10 }) }
+  })
   const chooseRegion = (label: string) => {
     const next = regionOrigin(label)
-    if (next) { locationRequest.current += 1; setChosenRegion(label); setRadiusActive(false); setPickingOrigin(false); setOrigin(next); setCameraRequest({center: next.point, zoom: 10}); setGeoState('idle'); setLocMenuOpen(false) }
+    if (next) { saveRegion(label); locationRequest.current += 1; setChosenRegion(label); setRadiusActive(false); setPickingOrigin(false); setOrigin(next); setCameraRequest({center: next.point, zoom: 10}); setGeoState('idle'); setLocMenuOpen(false) }
   }
 
   const update = (patch: Partial<HomeMapFilterState>) => setFilters((f) => ({ ...f, ...patch }))

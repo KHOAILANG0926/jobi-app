@@ -20,6 +20,7 @@ const MUST_MENTION: Array<[string, RegExp]> = [
   ['커뮤니티 공개 게시', /Cộng đồng[\s\S]*hiển thị công khai/],
   ['신고·문의', /Báo cáo vi phạm và yêu cầu hỗ trợ/],
   ['기기 안에서만 쓰는 위치(서버 미전송)', /không được gửi về máy chủ/],
+  ['지도에서 고른 지역(계정에 이름만)', /tên khu vực đó \(không phải tọa độ\) trong tài khoản/],
   ['알림용 집 위치(반올림·동의)', /khoảng 110 m/],
   ['검색어 집계(계정 미연결)', /không gắn với tài khoản/],
   ['기기 저장소', /Lưu trên thiết bị của bạn/],

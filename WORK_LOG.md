@@ -1,3 +1,10 @@
+## 2026-12-22 — 메인 지도 위치 저장 방식 변경 #1691: 브라우저 저장 삭제, 로그인 계정에 지역 이름만 (Claude)
+- 요청: 대표 "위치를 PC 브라우저 localStorage에 저장하면 안 됩니다. 로그인 사용자가 직접 고른 지역만 서버의 계정 설정에 저장, GPS 좌표는 저장·전송 금지, 비로그인은 기억 안 해도 됨".
+- 변경: `user_profiles.map_region` 칸 하나 추가(`20261222120000_user_map_region.sql`, 숫자=좌표 거부, 본인 줄만). PC·모바일 웹 지도가 `useAccountMapRegion.ts`로 저장·복원. 예전부터 있던 지도 화면 자리 저장(`vgb:map-r1:viewport`)도 같은 이유로 삭제 — 같은 방문 안에서만 메모리로 유지. 핀 검사기는 주소 `?map=위도,경도,확대`로 자리를 엶. 개인정보처리방침에 한 문장 추가.
+- user_metadata를 안 쓴 이유: 로그인 세션 사본이 localStorage에 남아 지역 이름이 같이 저장됨.
+- 검증: tsc·build·npm test 193/193, 모바일 홈 검사(PC·모바일 × 로그인·비로그인: 저장소에 위치 없음, GPS 미전송, 복원), 격리 핀 검사, 실제 PostgreSQL에서 migration·권한 시험.
+- 남은 문제: 대표 승인 → 병합 → migration 적용 → 운영 확인. 예전 방문자의 브라우저에 이미 남은 값은 읽지 않지만 지우지도 않음.
+
 ## 2026-12-22 — PC 메인 지도 시안 배치 #1691: master 충돌·모바일 홈 검사 정리 (Claude)
 - 요청: 대표 "이거 왜 그대로지?"(승인한 #1691이 운영에 안 보임) → "진행".
 - 원인: 승인 전에 #1692가 병합돼 `test-desktop-baseline.mjs` 기록 줄이 충돌. #1696이 검사기 4개를 새 화면에 맞췄지만 `test-mobile-home.mjs`의 PC 폭 확인은 빠짐.
@@ -57,10 +64,3 @@
 - 검증: companyPlaceSearch·autoLocationResolver·_intake·auto-location-runtime·test_intake_manual 통과, tsc·build, test:changed 191/191, 승인 판정기(로컬 변경 목록) 자동.
 - 후속(#1683 병합 뒤 다시 판정에서 발견): 실행 요약의 Google 장소 이름표 — 좌표가 있을 때만 '원래 성 밖이라 따르지 않은', 없으면 '판정 기록의'(채택된 장소에 '따르지 않은'이 붙던 결함).
 - 남은 문제: 병합 뒤 같은 표본 다시 판정으로 성 경계(Facebook·site8)·직업분류(Zalo·Muaban) 원인 확인. RRD·DMX 약칭과 현장 영업 분류는 대표 결정.
-
-## 2026-12-21 — 베트남 상용화 작업 그룹 #1681·이슈 1단계 정리·거짓 경보 수정 (Claude)
-- 요청: 대표 상용화 범위·완료 조건 확정 → #1681 등록 → 1단계 이슈 분류(읽기만) → "권고대로 진행".
-- 변경: 이슈 39건 닫음(거짓 경보 14·대체된 경보 13·해결 기록 4·#1508·#1681로 합침 6, 근거 댓글) · 작업 중 표시 6건 뗌 · 저녁 8시 보고(admin-location-evening-report) 다시 켬 · `deploy-success-pickup.sh` 작업 큐가 꺼져 있으면 부르지 않고 성공으로 끝냄(조회 실패도 부르지 않음) + 시험 `automerge-recovery.test.mjs` 4a.
-- 검증: tsc·build 통과, automerge-recovery·work-group 시험 통과, 고치기 전 코드로 4a 실패 재현.
-- 남은 문제: 등록 뒤 보충(job-ocr-check)은 2단계 시험 수집과 함께 켬. 작업 중 표시를 뗀 ai-task 이슈 6건은 작업 큐를 다시 켜면 다시 집힘.
-

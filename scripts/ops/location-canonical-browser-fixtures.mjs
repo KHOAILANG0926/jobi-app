@@ -44,8 +44,6 @@ try {
   const proofName=`${fixture.name}-${viewport.width}`
   const context=await browser.newContext({viewport,isMobile:viewport.width<760,hasTouch:viewport.width<760})
   const errors=[]
-  // 격리 DB 결과는 점마다 지도를 옮겨 보므로(아래) 처음 화면 위치를 고정하지 않는다.
-  if(!fixture.db)await context.addInitScript(()=>localStorage.setItem('vgb:map-r1:viewport',JSON.stringify({center:{lat:21.1865,lng:106.077},zoom:16})))
   await context.route('**/rest/v1/**',async route=>{
    const url=new URL(route.request().url())
    const table=url.pathname.split('/').at(-1)
@@ -68,7 +66,8 @@ try {
   const page=await context.newPage()
   page.on('pageerror',e=>errors.push(e.message))
   try {
-   await page.goto(base,{waitUntil:'domcontentloaded'})
+   // 격리 DB 결과는 점마다 지도를 옮겨 보므로(아래) 처음 화면 위치를 고정하지 않는다.
+   await page.goto(fixture.db?base:`${base}/?map=21.1865,106.077,16`,{waitUntil:'domcontentloaded'})
    await page.locator('.hme__map').scrollIntoViewIfNeeded()
    await page.waitForFunction(n=>{const counts=document.querySelector('[data-testid="home-map-job-counts"]');return counts && counts.getAttribute('data-loading')!=='true' && Number(counts.getAttribute('data-loaded'))===n},fixture.jobs.length,{timeout:30000})
    const expected=sourcePoints(fixture.locations)
@@ -78,8 +77,7 @@ try {
     // 지도 핀: 점마다 그 자리로 지도를 옮겨 그 공고·근무지 줄의 핀이 나오는지(map-summary-check와 같은 방식)
     for(const target of expected) {
      const owner=fixture.locations.find(w=>String(w.id)===String(target.workLocationId)).job_id
-     await page.evaluate(p=>localStorage.setItem('vgb:map-r1:viewport',JSON.stringify({center:{lat:Number(p.lat),lng:Number(p.lng)},zoom:16})),target)
-     await page.goto(base,{waitUntil:'domcontentloaded'})
+     await page.goto(`${base}/?map=${Number(target.lat)},${Number(target.lng)},16`,{waitUntil:'domcontentloaded'})
      await page.locator('.hme__map').scrollIntoViewIfNeeded()
      await page.waitForFunction(({id,work})=>[...document.querySelectorAll('.hme-map [data-location-points]')].some(el=>JSON.parse(el.dataset.locationPoints).some(p=>String(p.jobId).replace(/^sb-/,'')===String(id)&&String(p.workLocationId)===String(work))),{id:owner,work:target.workLocationId},{timeout:30000})
      const shown=(await page.locator('.hme-map [data-location-points]').evaluateAll(els=>els.flatMap(el=>JSON.parse(el.dataset.locationPoints)))).filter(p=>String(p.workLocationId)===String(target.workLocationId))

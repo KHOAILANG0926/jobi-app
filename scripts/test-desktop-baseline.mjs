@@ -1,3 +1,4 @@
+// 2026-12-22: DesktopHomeMapExplorer.tsx — 대표 "위치를 PC 브라우저 localStorage에 저장하면 안 됨": 아래 12-21 '이 브라우저에 기억'을 없애고, 로그인 사용자가 직접 고른 지역 이름만 계정에 저장·복원(components/home/useAccountMapRegion.ts). GPS 좌표는 저장·전송 없음. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-22: index.css — PC 메인 지도 목록(.hmx) 공고 그림을 84px → 70px(모든 공고 카드 그림 70×70 검사 기준, 84×70으로 비율이 틀어져 있던 것). 기준값 갱신.
 // 2026-12-21: DesktopHomeMapExplorer.tsx — PC 목록 불러오는 중 글자를 아래 조건 칸과 겹치지 않게(Đang tải danh sách việc làm…). 기준값 갱신.
 // 2026-12-21: index.css — 대표 "공고 4개 정도 들어가는 크기": PC 메인 지도 왼쪽 목록(.hmx) 안에서만 공고 카드를 가로 한 줄형(그림 왼쪽 84px·회사·제목·지역·급여 오른쪽)으로. 카드 내용·순서·다른 화면 카드 변경 없음. 기준값 갱신.
@@ -102,7 +103,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "ddb3183704addf17e367e37d14f2fdf4397d21a355ada2d64633d70150b702d6",
+    "sha256": "bcdca6c6474296e024c2d6e05597287dedcb0693836a9368c196069d95e9e78a",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",

@@ -179,6 +179,13 @@ if (jobId) {
     const forge = await own('user_profiles', s3t, S.id, { full_name: 'HACK', updated_at: new Date().toISOString() })
     const still = await call('GET', `/rest/v1/user_profiles?select=full_name&user_id=eq.${S.id}`, { token: st })
     rec('I2', '다른 구직자는 남의 프로필을 읽지도 덮어쓰지도 못함', (other.json ?? []).length === 0 && forge.status >= 400 && still.json?.[0]?.full_name === 'E2E Seeker', `읽기 ${(other.json ?? []).length}건 / 덮어쓰기 status ${forge.status}`)
+    // 메인 지도에서 고른 지역(#1691, lib/accountProfileStorage.saveMapRegion과 같은 호출): 이름만 본인 줄에 저장, 좌표는 DB가 거부, 프로필 값은 그대로
+    const region = await own('user_profiles', st, S.id, { map_region: 'Bắc Ninh' })
+    const coord = await call('PATCH', `/rest/v1/user_profiles?user_id=eq.${S.id}`, { token: st, body: { map_region: '21.0285,105.8542' } })
+    const regionRead = await call('GET', `/rest/v1/user_profiles?select=map_region,full_name&user_id=eq.${S.id}`, { token: st })
+    const regionAnon = await call('GET', '/rest/v1/user_profiles?select=map_region')
+    const regionOther = await call('GET', `/rest/v1/user_profiles?select=map_region&user_id=eq.${S.id}`, { token: s3t })
+    rec('I2a', '지도에서 고른 지역 이름은 본인 계정에 저장·읽기, 좌표는 거부, 남·비로그인은 못 읽음', region.status < 300 && coord.status === 400 && regionRead.json?.[0]?.map_region === 'Bắc Ninh' && regionRead.json[0].full_name === 'E2E Seeker' && regionAnon.status >= 400 && (regionOther.json ?? []).length === 0, `저장 ${region.status} ${region.code} / 좌표 ${coord.status} ${coord.code} / 비로그인 ${regionAnon.status}`)
     const ups = await rawUpsert('user_cvs', st, { user_id: S.id, cv_data: { summary: 'x' }, photo_path: null, updated_at: new Date().toISOString() })
     observe('I2b', '이력서를 upsert(ON CONFLICT)로 저장하면', `status ${ups.status} ${ups.code} — 웹·앱은 고치고→넣기(saveOwnRow)를 씀`)
     const cvData = { fullName: 'E2E Seeker', summary: 'e2e cv', experiences: [] }
