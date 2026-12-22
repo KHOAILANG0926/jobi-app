@@ -1,8 +1,8 @@
 ## 2026-12-22 — 지도 운영 검사기: 막힌 설명 칸 대신 공개 글 함수로 읽기 (Claude, #1701)
 - 요청: 대표 "#1692 운영 적용·배포·노출 차단 확인".
 - 확인: migration은 적용됐고 운영 점검은 #1698 뒤 통과. deploy-verify는 #1698에서 지도·메뉴 검사를 건너뛰어 성공했고, #1700에서 처음 돌아 `permission denied for table local_jobs`로 실패.
-- 변경: `scripts/ops/map-summary-check.mjs` — 공개 공고의 설명을 `public_job_texts`로 읽음(판정 기준은 그대로).
-- 검증: tsc·build. 비로그인 열쇠로 운영에 실행해 공고 읽기 통과, 지도 대조까지 진행. `public-contact-check.mjs` 운영 실행 번호 0건.
+- 변경: `scripts/ops/map-summary-check.mjs` — 공개 공고의 설명을 `public_job_texts`로 읽음(판정 기준은 그대로). 같은 PR에 고용주 화면 가입 시험 추가(`isolated-stack-e2e.mjs` S1~S4, #1681).
+- 검증: tsc·build. 비로그인 열쇠로 운영에 실행해 공개 공고 56건의 원본·메인·상세 핀이 모두 일치(통과). `public-contact-check.mjs` 운영 실행 번호 0건.
 - 남은 문제: 시험 브라우저는 `tel:` 이동 몇 초 뒤의 첫 클릭을 삼켜 연락처 검사의 Zalo 항목이 가끔 거짓 실패함(우리 코드 없는 빈 페이지에서도 재현, Zalo 단독 클릭은 정상).
 
 ## 2026-12-22 — 공개 응답 연락처 노출 차단(중대 장애, Claude, #1692)
