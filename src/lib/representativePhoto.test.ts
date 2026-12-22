@@ -1,4 +1,4 @@
-import { resolveImage, jobPhotoProfile, photoCategory, jobPhotoUrl, industryPhotoUrl, managedPhoto, managedPhotoKind, isAiPhoto } from './cardPhoto.ts'
+import { resolveImage, jobPhotoProfile, photoCategory, jobPhotoUrl, industryPhotoUrl, managedPhoto, managedPhotoKind, isAiPhoto, photoLabel } from './cardPhoto.ts'
 import { detailLook } from './albamonTemplate.ts'
 import { jobRoleInfo } from './jobRoles.ts'
 import { rowToJob } from './jobRows.ts'
@@ -54,6 +54,9 @@ eq(managedPhotoKind('/images/template/04-dich-vu.jpg'), 'ai', 'AI picture is mar
 eq(managedPhotoKind('/images/industry/dich_vu.jpg'), 'stock', 'stock photo is marked')
 // AI 표시(대표 2026-11-28): AI 그림에만. 실제 사진·기업이 올린 사진·브랜드 로고·빈 값에는 없다. 중립 기본 이미지(khac)도 표시 대상이 아니다.
 eq([isAiPhoto('/images/template/04-dich-vu.jpg'), isAiPhoto('/images/industry/dich_vu.jpg'), isAiPhoto('https://x.supabase.co/storage/v1/object/public/job-images/a.jpg'), isAiPhoto('/brand-logos/x.png'), isAiPhoto(undefined), isAiPhoto('/images/industry/khac.jpg')], [true, false, false, false, false, false], 'AI badge only on AI pictures')
+// 실제 공용 사진 표시(대표 2026-12-22 A안): AI 그림은 (AI), 실제 공용 사진은 참고 이미지, 중립·기업 사진·로고·빈 값은 없음. 사업장·브랜드 전용 사진도 없음.
+eq([photoLabel('/images/template/04-dich-vu.jpg'), photoLabel('/images/industry/dich_vu.jpg'), photoLabel('/images/industry/khac.jpg'), photoLabel('https://x.supabase.co/storage/v1/object/public/job-images/a.jpg'), photoLabel('/brand-logos/x.png'), photoLabel(undefined)],
+    ['Ảnh minh họa (AI)', 'Ảnh minh họa', null, null, null, null], 'photo label: AI picture, stock photo, none for neutral/company/logo')
 // 고정 배정: 저장된 이미지 번호가 있으면 이미지가 추가돼도 그 이미지 그대로(번호만 목록에 있으면 된다).
 eq(managedPhoto('dich_vu', '5141', 7, cls(null), 'dich_vu-salon-002'), '/images/template/04b-dich-vu.jpg', 'fitting assigned id is honoured')
 eq(managedPhoto('dich_vu', '9112', 7, cls(null), 'dich_vu-salon-002'), '/images/industry/dich_vu.jpg', 'assigned photo that no longer fits the job is replaced by a fitting one')

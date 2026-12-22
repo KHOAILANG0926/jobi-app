@@ -1236,7 +1236,7 @@ class OverExclusionOfRealPosts(unittest.TestCase):
     """not_job·office(12-14 삭제) 사전 거름이 실제 유효 구인 글을 보류함·등록 도달 전에 영구 제외하던 것 — 명백한 근거가 있을 때만 종결."""
 
     def test_office_words_no_longer_decide_in_the_collector(self):
-        # 사무/전문직 낱말 거름은 지웠다(대표 2026-12-14 A안) — 수집 대상 직무는 받는 곳의 AI 직업분류(대분류 2·3·4 금지)가 정한다
+        # 사무/전문직 낱말 거름은 지웠다(대표 2026-12-14 A안) — 대분류로 가르지도 않는다(대표 2026-12-22, 전 직무 수집)
         self.assertFalse(hasattr(fb, "office_job_term") or hasattr(fb, "is_office_job") or hasattr(fb, "OFFICE_JOB_PATTERNS"))
         self.assertNotIn("office", fb.FINAL_DECISIONS)
 

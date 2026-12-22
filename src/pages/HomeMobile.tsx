@@ -6,7 +6,7 @@ import { HomeDiscovery, HomeDiscoverySections } from '../components/home/HomeDis
 import FeaturedJobsSection, { selectFeaturedJobs } from '../components/FeaturedJobsSection'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
 import JobCard from '../components/JobCard'
-import HomeJobFilters, { useHomeJobConditions } from '../components/home/HomeJobFilters'
+import { useHomeJobConditions } from '../components/home/HomeJobFilters'
 import { NoPublicJobs } from '../components/NoPublicJobs'
 import { useApply } from '../components/useApply'
 import { useAuth } from '../context/AuthContext'
@@ -166,7 +166,7 @@ function AdSlot({ slotId }: AdSlotProps) {
 /* ── Main component ──────────────────────────────────────────────── */
 
 export function Home() {
-  const { jobs, jobsError, loading } = useJobs()
+  const { jobs, jobsError } = useJobs()
   const conditions = useHomeJobConditions()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -345,8 +345,7 @@ export function Home() {
 
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
       <HomeMapExplorer jobsOverride={searchResults}
-        renderBeforeMap={(state) => <HomeDiscovery state={{ ...state, jobs: displayHomeJobs(state.jobs) }}
-          beforeJobs={<HomeJobFilters count={filterHomeJobs(state.jobs).length} loading={loading} />} />}
+        renderBeforeMap={(state) => <HomeDiscovery state={{ ...state, jobs: displayHomeJobs(state.jobs) }} />}
         renderAfterMap={(state) => <HomeDiscoverySections jobs={displayHomeJobs(state.jobs)} />} />
 
       </div>{/* /.home-top-bg */}

@@ -2348,6 +2348,8 @@ export const KO: Record<string, string> = {
   "sắp có": "준비 중",
   "tuỳ chọn": "선택",
   "Ảnh minh họa (AI)": "참고 이미지(AI)",
+  "Ảnh minh họa": "참고 이미지",
+  "Minh họa": "참고",
   "Cơ bản {0}": "기본 {0}",
   "1 tuần~1 tháng": "1주~1개월",
   "1~3 tháng": "1~3개월",

@@ -253,16 +253,13 @@ function fakeDb(rows: ExistingRow[] = []) {
     const c = (await held(db, { ...j, branch_location: 'C' }))!
     eq([c.reason, c.status, await held(db, { ...j, branch_location: 'D' }), await held(db, { ...j, branch_location: 'A' })], ['google_quota', 'held', undefined, undefined], '막힌 지점만, 보류 사유가 아닌 값은 무시')
   }
-  // 수집 대상 직무(대표 2026-12-14 A안): AI 대분류 2·3·4는 보류함 없이 이력에 사유만(수집 금지), 1(관리자)은 등록하고 이력에 유지 사유
+  // 수집 대상 직무(대표 2026-12-22 — 12-14 A안 폐기): 전문가·관리자도 등록한다
   {
     const db = fakeDb(); db.ingest = async () => 71
     const o = post({ source_url: 'https://muaban.net/o-id11.html' })
-    eq(await receiveJob(db, engine({ readOccupation: async () => ({ code: '2411', evidence: 'kế toán' }) }), o), { status: 'refused', reason: 'office_professional: 2' }, '전문가 수집 금지')
-    eq([await held(db, o), await history(db, o)], [undefined, ['collected', 'ingest_rejected']], '사무·전문직은 보류함 없이 이력만')
+    eq((await receiveJob(db, engine({ readOccupation: async () => ({ code: '2411', evidence: 'kế toán' }) }), o)).status, 'registered', '전문가 등록')
     const m = post({ source_url: 'https://muaban.net/m-id12.html' })
     eq((await receiveJob(db, engine({ readOccupation: async () => ({ code: '1420', evidence: 'quản lý cửa hàng' }) }), m)).status, 'registered', '관리자 등록')
-    const ev = (db.store.get(`${SOURCE_KIND}/${await holdName(m)}`)!.meta.history as Job[]).filter((h) => h.stage === 'save')
-    eq(ev.length > 0 && ev.every((h) => h.occupation_scope === 'manager_kept'), true, '관리자 유지 사유가 이력에')
   }
   // 입구 규칙 거부 → 제외 줄(사유 코드), 그 밖의 오류 → 오류로 답하고 보류하지 않음(수집기가 다시 보냄)
   {
@@ -620,7 +617,7 @@ function fakeDb(rows: ExistingRow[] = []) {
     eq(holds(db).map((h) => [h.payload.branch_location, h.meta.reason]).sort(), [[B, 'google_quota'], [C, 'provider_failed']], 'F1 보류 줄 2개가 각각 남음')
   }
 
-  // F2: 기존 글에서 새로 발견한 지점도 새 공고와 같은 판정 — 수집 대상 밖 직무(대분류 2·3·4)는 등록하지 않고 지도도 묻지 않는다, 연락처 없으면 판단 보류
+  // F2: 기존 글에서 새로 발견한 지점도 새 공고와 같은 판정 — 기술자(대분류 3)도 새 지점 등록(대표 2026-12-22), 연락처 없으면 판단 보류
   {
     let maps = 0
     const office = engine({ readAddress: async () => ({ locations: [A, B] }), readOccupation: async () => ({ code: '3313', evidence: 'kế toán' }),
@@ -628,7 +625,7 @@ function fakeDb(rows: ExistingRow[] = []) {
     const db = fakeDb([row(1, A, { occupation_code: '9329' })]); const calls: Job[] = []
     db.ingest = async (p) => { calls.push(p); return 600 + calls.length }
     const r = await receiveJob(db, office, base)
-    eq([r.status, calls.filter((p) => !p.job_id).length, maps], ['existing', 0, 0], 'F2 새 지점도 수집 대상 밖 직무는 등록·지도 조회 없음')
+    eq([r.status, calls.filter((p) => !p.job_id).length, maps], ['refreshed', 1, 1], 'F2 새 지점은 대분류와 상관없이 같은 판정으로 등록')
     const noContact = fakeDb([row(1, A)]); const sent: Job[] = []
     noContact.ingest = async (p) => { sent.push(p); return 700 }
     await receiveJob(noContact, engine({ readAddress: async () => ({ locations: [A, B] }) }), { ...base, employer_phone: '' })

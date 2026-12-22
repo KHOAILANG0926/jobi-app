@@ -135,7 +135,7 @@ LOCAL_JOB_TYPES = [
     "theo giờ", "nhận ca", "ca sáng", "ca chiều", "ca tối", "ca đêm",
 ]
 
-# 사무/전문직 거름(OFFICE_JOB_PATTERNS·office_job_term)은 지웠다(대표 2026-12-14 A안): 수집 대상 직무는 받는 곳이 AI 직업분류 대분류로 정한다
+# 사무/전문직 거름(OFFICE_JOB_PATTERNS·office_job_term)은 지웠다(대표 2026-12-14 A안): 대표 2026-12-22부터 직무 대분류로 가르지 않는다(전 직무 수집)
 # (src/lib/intakeEngine.ts outOfScope — 2·3·4 수집 금지, 1 유지). 낱말 규칙이 AI 판정을 앞서 바꾸지 않는다.
 
 # 주소는 수집기가 읽지 않는다 — Lee 2026-11-07 "주소 읽기를 한 곳으로"(급여와 같은 방식). 원문 주소는 등록 전 위치 확인 서버가
@@ -863,7 +863,7 @@ FEED_STALL_STEPS = 3  # 새 ID·새 요소·문서 높이 증가가 모두 없�
 # 섞여 '본 글' 기록이 돼 다시 판정할 기회 없이 영구 제외됐다):
 # ① 정상: accepted — 기존 저장 단계(등록 입구)로.
 # ② 명백한 제외(근거를 사유에 기록하고 종결 = 수집 상태에 '본 글'로 기록):
-#    not_job(구인 글 아님 근거) · self_promo(구직자 홍보) · too_old · money(전담 채권) ·  (사무/전문직은 받는 곳의 AI 직업분류가 가름, 12-14)
+#    not_job(구인 글 아님 근거) · self_promo(구직자 홍보) · too_old · money(전담 채권) ·  (사무/전문직도 수집, 12-22)
 #    policy_excluded(공고 정책이 정한 제외, 예: 기업 간 계약 영업) · dup_in_run(같은 게시물 키가 다른 그룹에도 보임 — 한 번만 넘김, merge_group_jobs)
 FINAL_DECISIONS = {"accepted", "not_job", "self_promo", "money", "policy_excluded", "too_old", "dup_in_run"}
 # ③ 본문·시각을 못 읽음: 다음 실행에서 같은 글을 다시 읽는다(기록하지 않음)
