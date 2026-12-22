@@ -12073,7 +12073,7 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .hmx-radius__value { min-width: 64px; font-size: 13px; font-weight: 400; color: #0f172a; }
 .hmx-radius__clear { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
 .hmx-head__views button.is-active { background: #fff1f1; border-color: #fecaca; color: var(--color-primary); }
-.hme.hmx { --hmx-h: calc((clamp(425px, calc(25vh + 215px), 485px) + 100px) / 3); }  /* 대표 2026-12-22: 목록·지도 칸 높이를 3분의 1로 */
+.hme.hmx { --hmx-h: calc((clamp(425px, calc(25vh + 215px), 485px) + 100px) * 2 / 3); }  /* 대표 2026-12-22: 목록·지도 칸 높이 = 처음(12-21)의 3분의 2 */
 .hme.hmx .hme__panel { grid-area: panel; height: var(--hmx-h); border: 0; padding: 0 4px 0 0; overflow-y: auto; }
 .hmx .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
 .hmx .hme-list__cards { gap: 8px; }
