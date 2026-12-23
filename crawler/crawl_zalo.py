@@ -129,7 +129,7 @@ def jobs(rows, group):
             print(f"사진 칸 진단 실패: {type(exc).__name__}")
         # 진단 2(실행 51234659569 — 방을 열어도 그림 응답 0): 포스터 원래 주소를 화면 속 자료에서 찾는다. 호스트·위치 이름만 기록(경로 없음)
         try:
-            print("포스터 주소 진단: " + json.dumps(_PAGE.evaluate(r"""() => {
+            print("포스터 주소 진단: " + json.dumps(_PAGE.evaluate(r"""async () => {
               const host = (u) => { try { return new URL(u).hostname } catch { return '' } }
               const res = {}
               for (const e of performance.getEntriesByType('resource')) { const k = e.initiatorType + '|' + host(e.name); res[k] = (res[k] || 0) + 1 }
@@ -137,20 +137,14 @@ def jobs(rows, group):
               const found = {}
               if (img) {
                 for (const a of img.getAttributeNames()) found['attr:' + a] = host(img.getAttribute(a)) || String(img.getAttribute(a)).slice(0, 12)
-                const fk = Object.keys(img).find(k => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'))
-                let f = fk ? img[fk] : null, depth = 0
-                const seen = new Set()
-                const walk = (o, path, d) => {
-                  if (!o || typeof o !== 'object' || d > 4 || seen.has(o)) return
-                  seen.add(o)
-                  for (const [k, v] of Object.entries(o)) {
-                    if (typeof v === 'string' && /^https?:\/\//.test(v) && !/ava-talk|res-zalo/.test(v)) found[path + '.' + k] = host(v)
-                    else if (v && typeof v === 'object' && !(v instanceof Node) && k !== '_owner' && k !== 'return') walk(v, path + '.' + k, d + 1)
-                  }
-                }
-                while (f && depth < 15) { walk(f.memoizedProps, 'p' + depth, 0); f = f.return; depth++ }
+                // 사진 칸 바깥 4단계의 속성 이름·주소 호스트(화면 자료 탐색은 실행 51235711000에서 멈춰 뺐다)
+                let el = img.parentElement
+                for (let d = 0; el && d < 4; d++, el = el.parentElement)
+                  for (const a of el.getAttributeNames()) if (a !== 'class' && a !== 'style') found['up' + d + ':' + a] = host(el.getAttribute(a)) || String(el.getAttribute(a)).slice(0, 12)
               }
-              return { resources: res, found: Object.fromEntries(Object.entries(found).slice(0, 30)) }
+              let blob = ''
+              if (img && img.src.startsWith('blob:')) try { const b = await fetch(img.src).then(r => r.blob()); blob = b.size + ' ' + b.type + ' ' + img.naturalWidth + 'x' + img.naturalHeight } catch (e) { blob = 'fail ' + e.name }
+              return { blob, resources: res, found: Object.fromEntries(Object.entries(found).slice(0, 30)) }
             }"""), ensure_ascii=False))
         except Exception as exc:
             print(f"포스터 주소 진단 실패: {type(exc).__name__}")
