@@ -25,7 +25,7 @@ import { LOCATION_LABELS, mapPointAccuracyNote } from '../lib/mapR1'
 import { externalMapLinks, isVerifiedWorkLocation, resolveMapLocations, workLocationExternalLinks, type ExternalMapLinks } from '../lib/jobCoords'
 import { isJobSaved, toggleSavedJobId } from '../lib/storage'
 import { recordJobView } from '../lib/viewHistoryStorage'
-import { jobRepresentativeImageUrl, jobImagePublicUrl, jobSubPhotoUrl } from '../lib/companyLogo'
+import { brandBackdropColor, jobRepresentativeImageUrl, jobImagePublicUrl, jobSubPhotoUrl } from '../lib/companyLogo'
 import { useBrandsOptional } from '../context/BrandsContext'
 import { ConditionLines } from '../components/ConditionLines'
 import { conditionItems, itemsCoveredBy, salaryParts } from '../lib/conditionLines'
@@ -605,6 +605,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const look = detailLook(photoCategory(job), Number(String(job.id).replace(/\D/g, '')), new URLSearchParams(location.search).get('tpl'), job.occupationCode, job.representativeImageId, job.photoClass, brandFor(job, brands)?.id, job.images)
   // 서브 이미지(④ 업무·근무환경 사진, 대표 2026-12-15): 사업장 사진 → 브랜드 전용 → 같은 직무·환경 공용, 메인(logoUrl)과 같은 사진은 빼고, 같은 직무 → 유사 환경 → 같은 업종 → 중립 이미지(생략하지 않음).
   const subPhoto = jobSubPhotoUrl(job, brands, logoUrl)
+  const brandColor = brandBackdropColor(job, brands, logoUrl)   // 전용 사진 없는 프랜차이즈: 공용 사진 대신 브랜드 색 + 로고
   const showDescriptionSection = !!templateHtml || descriptionSections.length > 0 || extraImages.length > 0
   const visibleTabs = JOB_TABS.filter((t) => t.key !== 'company' || showCompanySection).filter((t) => t.key !== 'description' || showDescriptionSection)
 
@@ -1028,9 +1029,11 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
               <div className={`jd2-box jd2-detail-sections${albamonLayout ? ` jd2-detail-sections--tpl jd2-detail-sections--${look.style}` : ''}`} style={albamonLayout ? { '--jd2-bar': look.bar, '--jd2-head': look.head, '--jd2-point': look.point } as React.CSSProperties : undefined} data-source-preserved={detail.preserved ? 'true' : 'false'} data-source-fallback={detail.usedFallback ? 'true' : 'false'}>
                 {/* #563 데모: 간편 템플릿 머리(업종 그림 + 왼쪽 흐림 위 회사·제목). 그림은 장식이라 alt 비움 */}
                 {albamonLayout && (
-                <div className="jd2-desc-visual">
-                  <img className="jd2-desc-visual__img" src={subPhoto} alt="" loading="lazy" />
-                  <AiPhotoBadge url={subPhoto} variant="banner" />
+                <div className="jd2-desc-visual" style={brandColor ? { background: brandColor } : undefined}>
+                  {brandColor ? <span className="jd2-desc-visual__logo"><img src={logoUrl} alt="" loading="lazy" /></span> : <>
+                    <img className="jd2-desc-visual__img" src={subPhoto} alt="" loading="lazy" />
+                    <AiPhotoBadge url={subPhoto} variant="banner" />
+                  </>}
                   {job.company && <p className="jd2-desc-visual__company">{job.company}</p>}
                   <p className="jd2-desc-visual__title">{tr(shownTitle)}</p>
                 </div>

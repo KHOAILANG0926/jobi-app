@@ -33,3 +33,6 @@
 .pjs__open .ai-badge, .pjs__open .photo-badge { position: absolute; }
 .pjs__card .ai-badge, .pjs__card .photo-badge { left: auto !important; right: 8px; bottom: 12px !important; }
 .pjs__card:nth-last-child(n+5) { --pjs-open: 534px; }
+.pjs__card--brand .pjs__photo { background: linear-gradient(135deg, rgba(255, 255, 255, .16), rgba(0, 0, 0, .22)) var(--brand-color); }
+.pjs__card--brand .pjs__open { background: var(--brand-color); }
+.pjs__card--brand .pjs__open::before { background: linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, .55)); }
