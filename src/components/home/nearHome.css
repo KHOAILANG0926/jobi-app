@@ -59,7 +59,7 @@
 .hmx-hint { grid-area: hint; margin: 0; }
 .hmx-mapcard { grid-area: map; height: var(--hmx-h); min-width: 0; }
 .hme.hmx .hme__map { isolation: isolate; height: 100%; min-height: 0; border-radius: 16px; }
-.hmx .maplibregl-ctrl-top-left, .hmx .leaflet-top.leaflet-left { top: 48px; }   /* 확대 단추를 건수 표시 아래로 */
+.hmx .vietmapgl-ctrl-top-left, .hmx .maplibregl-ctrl-top-left, .hmx .leaflet-top.leaflet-left { top: 48px; }   /* 확대 단추를 건수 표시 아래로 */
 .near-side { min-width: 0; }
 .hmx .near-side { grid-area: panel; height: var(--hmx-h); display: flex; flex-direction: column; }
 .hme.hmx .hme__panel { flex: 1; min-height: 0; height: auto; border: 0; padding: 0 8px 0 0; overflow-y: auto; }

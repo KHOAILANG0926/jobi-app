@@ -7,6 +7,12 @@
 - 검증: tsc·build·단위 시험 195개, 로컬 PostgreSQL 시험, 메인 화면 시험(PC·모바일, 유료 있음/없음).
 - 남은 문제: 대표 디자인 확인·Approve 뒤 병합·운영 확인.
 
+## 2026-12-23 — 보관 원문 한 건 등록 (Claude)
+- 요청: 대표 "TRẠNG BÙNG 등록". Zalo 글은 글 주소도 옮겨 적을 본문도 없어 기존 1건 등록 실행으로 보낼 수 없었음.
+- 변경: 1건 등록 실행(`intake-manual.yml`) 글 주소 칸에 `archive:zalo@1`을 넣으면 원문 보관함의 그 글 하나를 받는 곳이 새 글과 같은 처리로 등록. 새 공고만, 이미 나온 공고가 있으면 번호만 답함. `api/intake.js`·`intake-runtime.archivedSource`·`intake_send.register`·`intake_manual.run_register`.
+- 검증: 받는 곳·수동 실행 시험, tsc, build.
+- 남은 문제: 실제 등록은 병합·배포 뒤. Zalo 자동 수집은 꺼 둠.
+
 ## 2026-12-23 — 성 경계 검사: 같은 공단·같은 성 인정 (Claude)
 - 요청: 대표 "경계 검사 수정". 단순화한 경계 지도가 KCN Nam Đình Vũ(하이퐁)를 6km 밖 꽝닌으로 봐 TRẠNG BÙNG 2건이 이름 대조 통과 뒤에도 제외됨(#1760 병합 뒤 저장 없는 다시 판정).
 - 변경: `administrativeArea.withinOriginalProvince`가 Google 주소의 공단·성이 원문과 모두 같으면 경계선 10km 안까지 인정. 공단 이름 읽기는 `industrialPark.parkWordsOf` 한 곳. 운영 뒤 검사도 같은 함수로 맞추고 해당 공고를 따로 보고. CLAUDE.md·정책 색인 맞춤.
@@ -57,9 +63,3 @@
 - 파일: `crawler/korea_fb_survey.py`, `crawler/test_korea_fb_survey.py`, `crawler/test_scheduled_cli.py`, `.github/workflows/korea-fb-research.yml`.
 - 검증: 크롤러 시험 3개 파일(가짜 저장소·가짜 받는 곳으로 한 바퀴 포함).
 - 남은 문제: 실제 AI 판독·보내기는 두 PR 병합 뒤 1회 실행으로 확인.
-
-## 2026-12-23 — 프랜차이즈는 공용 사진 대신 브랜드 색 배경 (Claude)
-- 요청: 대표 "프랜차이즈를 일반 사진으로 넣는 게 맞나" → 데모 확인 뒤 "브랜드 색 배경 적용".
-- 변경: 등록 브랜드 공고는 전용 사진이 없으면 브랜드 색 + 로고(`companyLogo.brandBackdropColor`) — PC 메인 상단 칸·상세 ④ 머리. 규정(CLAUDE.md 메인·서브 이미지) 갱신.
-- 검증: tsc·build·변경 시험 통과, 실제 공고로 PC·모바일 화면 확인.
-- 남은 문제: 브랜드 전용 사진은 아직 0장 — 대표가 보내면 `image-register.yml`로 등록.
