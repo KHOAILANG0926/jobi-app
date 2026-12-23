@@ -13,8 +13,8 @@ with src as (
 ), tok as (
   select name, n, t.k, t.w from line, lateral regexp_split_to_table(v, '[[:space:]]+') with ordinality t(w, k)
 ), shape as (
-  select name, n, k, case when w ~* '^[^[:alnum:]]*(zalo|liên|hệ|hotline|email|sđt|inbox|ib|qua|số|kết|bạn|link|cv|gửi)[^[:alnum:]]*$' then lower(w)
-    else (select string_agg(case when c ~ '^[0-9]$' then '9' when c ~ '^[A-Za-zÀ-ỹĐđ]$' then 'a' when ascii(c) < 128 then c else '<U' || to_hex(ascii(c) / 16) || '>' end, '' order by i)
+  select name, n, k, case when lower(btrim(w, ' :.,-–()!/')) in ('zalo','liên','hệ','hotline','email','sđt','inbox','ib','qua','số','kết','bạn','link','cv','gửi') then lower(w)
+    else (select string_agg(case when c between '0' and '9' and ascii(c) < 128 then '9' when c ~ '[A-Za-zÀ-ỹĐđ]' then 'a' when ascii(c) < 128 then c else '<U' || to_hex(ascii(c) / 16) || '>' end, '' order by i)
             from regexp_split_to_table(w, '') with ordinality x(c, i)) end as s from tok
 )
 select left(name, 8) || ' · ' || n || ': ' || left(string_agg(s, ' ' order by k), 260) from shape group by name, n order by name, n;
