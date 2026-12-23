@@ -6,7 +6,7 @@ import { fitWithNearest } from '../../lib/fitPins'
 // 왼쪽: 탐색 조건(위치·반경 / 급여 / 업종 / Thêm điều kiện) + 지도, 오른쪽: 선택 공고 1차 판단 패널.
 // 지도·거리에는 확인된 근무지만 쓴다(homeMapFilters.verifiedJobPoints). 데이터 필드가 아직 없는
 // 조건은 비활성으로만 보여주고 가짜 판정을 하지 않는다.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Briefcase, Clock, LocateFixed, MapPin, X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
@@ -57,10 +57,12 @@ export interface MapSummaryResult {
   selectionVersion: number
 }
 
-export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest = 0, showNewToday = true }: {
+export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest = 0, showNewToday = true, afterMap }: {
   onResultsChange?: (result: MapSummaryResult) => void
   clearCategoryRequest?: number
   showNewToday?: boolean
+  /** 지도와 오늘 신규 사이에 두는 칸(주요 일자리) */
+  afterMap?: ReactNode
 } = {}) {
   const { jobs, mapAcceptanceJobs, loading, jobsError } = useJobs()
   const tr = useT()
@@ -349,6 +351,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
       <span hidden data-testid="home-map-job-counts" data-loaded={new Set(mapJobs.map(j => j.id)).size}
         data-in-radius={result.radiusJobs.length} data-matched={result.visibleCount} data-unverified={result.unresolvedCount} data-radius-active={radiusActive} />
     </section>
+    {afterMap}
     {showNewToday && <NewTodaySection entries={listEntries} published={published} href={allHref(true)} />}
     </>
   )

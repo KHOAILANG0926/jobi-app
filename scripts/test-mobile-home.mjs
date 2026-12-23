@@ -262,7 +262,7 @@ try {
     await p.waitForFunction(() => document.querySelector('.near-list__label'))
     await p.getByRole('combobox', { name: 'Sắp xếp', exact: true }).selectOption('distance')
     // 구역 순서, 유료·신규가 없으면 숨김, 메인에 긴 전체 목록 없음
-    const order = ['.hme__map', '.new-today', ...(mobile ? [] : ['.pjs']), '.ad-image', '.ad-basic']   // PC 주요 일자리는 지도·오늘 신규 아래(대표 2026-12-23 "이 순서로 확정")
+    const order = ['.hme__map', ...(mobile ? [] : ['.pjs']), '.new-today', '.ad-image', '.ad-basic']   // PC 주요 일자리는 지도와 오늘 신규 사이(대표 2026-12-23)
     const tops = await p.evaluate(list => list.map(q => { const el = document.querySelector(q); return el ? el.getBoundingClientRect().top + scrollY : null }), order)
     if (paid) assert.ok(tops.every((y, i) => y !== null && (i === 0 || y > tops[i - 1])), `${label}: 순서 ${tops}`)
     else assert.deepEqual(tops.filter((_, i) => ['.new-today', '.ad-image', '.ad-basic'].includes(order[i])), [null, null, null], `${label}: 빈 구역은 숨김`)
