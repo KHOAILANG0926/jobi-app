@@ -254,3 +254,17 @@ assert(!sameCoreName('RRD', 'Công ty TNHH RR Donnelley (Bắc Ninh)'), 'RRD 약
   is(find('TRẠNG BÙNG METAL', LOT, [tb], false), null, 'no_core_name', 'saved job keeps previous matching rules')
 }
 console.log('companyPlaceSearch: 공통 고유명 일반 절차 통과')
+
+// 공단 이름 읽기를 industrialPark.parkWordsOf 한 곳으로 옮김(2026-12-23): 후보 대조가 쓰는 앞 2낱말(+번호)은 예전 결과 그대로, 성 경계 검사는 이름 전체를 쓴다.
+{
+  const { parkNameOf } = await import('./companyPlaceSearch.ts')
+  const { parkWordsOf } = await import('./industrialPark.ts')
+  for (const [address, short, full] of [
+    ['Lô CN3-03, KCN Nam Đình Vũ, Hải Phòng', 'nam dinh', 'nam dinh vu'],
+    ['KCN Quế Võ 2, Bắc Ninh', 'que vo 2', 'que vo 2'],
+    ['Lô B, KCN Yên Phong Bắc Ninh', 'yen phong', 'yen phong'],
+    ['CCN Tân Chi (Tiên Du)', 'tan chi', 'tan chi'],
+    ['12 Lý Thái Tổ, Bắc Ninh', '', ''],
+  ] as const) assert(parkNameOf(address) === short && parkWordsOf(address).join(' ') === full, `park name: ${address} → ${parkNameOf(address)} / ${parkWordsOf(address).join(' ')}`)
+}
+console.log('companyPlaceSearch: 공단 이름 읽기 예전 결과 유지 통과')

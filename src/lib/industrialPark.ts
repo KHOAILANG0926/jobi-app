@@ -88,3 +88,17 @@ export function findNumberedPark(...texts: (string | null | undefined)[]): Indus
   }
   return undefined
 }
+
+/** 주소에 공단 낱말(KCN/CCN/khu công nghiệp…)과 함께 적힌 공단 이름 전체의 낱말 — 쉼표·괄호·지역 말에서 끊는다. 없으면 []. */
+export function parkWordsOf(address: string): string[] {
+  for (const part of String(address ?? '').split(/[,(;]|\s[-–]\s/)) {
+    const m = ` ${foldText(part)} `.match(/ (?:kcn|ccn|khu cong nghiep|cum cong nghiep|khu cn|cum cn) (.+)$/)
+    if (!m) continue
+    const words = m[1]!.trim().split(' ').filter(Boolean)
+    const stop = words.findIndex((w, i) => /^(?:tinh|tp|phuong|xa|huyen|quan|khu|mo|lo|so)$/.test(w) ||
+      /^(?:thanh pho|thi xa|thi tran|bac ninh|bac giang|ha noi|hai duong|hung yen)$/.test(`${w} ${words[i + 1] ?? ''}`))
+    const name = stop >= 0 ? words.slice(0, stop) : words
+    if (name.length) return name
+  }
+  return []
+}
