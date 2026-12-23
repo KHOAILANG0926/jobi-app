@@ -295,6 +295,11 @@ def replay(name: str, *, post=None) -> tuple[int, dict]:
     return (post or _post)({"dry_run": True, "replay_name": str(name)})
 
 
+def register(name: str, *, read_at: str | None = None, post=None) -> tuple[int, dict]:
+    """원문 보관 줄 하나(이름)를 받는 곳이 새 글과 같은 처리로 등록한다(대표 2026-12-23). 이미 이 원문에서 나온 공고가 있으면 existing. 원문 글자는 오가지 않는다."""
+    return (post or _post)({"register_name": str(name), "read_at": read_at or datetime.now(timezone.utc).isoformat()})
+
+
 UNDELIVERED = "intake_undelivered"  # 서버 보류함에 넣을 때의 사유 글자
 KEPT = "kept"  # 닿지 못했지만 서버 보류함에 넣었다 — 받는 곳이 이어받으므로 수집기가 다시 보낼 필요 없음
 
