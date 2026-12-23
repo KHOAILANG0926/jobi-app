@@ -1169,16 +1169,18 @@
     },
     {
       "id": "P-PHOTO-MAIN-SUB",
-      "title": "메인 이미지(로고 우선 회사 식별)와 서브 이미지(사업장→브랜드 전용→공용 → 동일 직무·유사 환경·동일 업종 대체 → 중립, 생략 없음·대체 시 정확한 사진 부족 별도 기록·메인과 중복 금지) 구분, 사진 추가 시 기존 공고 자동 매칭, 사진 등록 절차",
+      "title": "메인 이미지(로고 우선 회사 식별)와 서브 이미지(사업장→브랜드 전용→공용 → 동일 직무·유사 환경·동일 업종 대체 → 중립, 생략 없음·대체 시 정확한 사진 부족 별도 기록·메인과 중복 금지, 프랜차이즈는 전용 사진 없으면 브랜드 색) 구분, 사진 추가 시 기존 공고 자동 매칭, 사진 등록 절차",
       "doc": "CLAUDE.md",
       "section": "공고 로고",
       "decisions": [
-        "대표 2026-12-15"
+        "대표 2026-12-15",
+        "대표 2026-12-23"
       ],
       "code": [
         "src/lib/companyLogo.ts",
         "src/lib/cardPhoto.ts",
         "src/pages/JobDetail.tsx",
+        "src/components/home/PremiumJobsSection.tsx",
         "src/lib/imageMatch.ts",
         "scripts/ocr/image-audit.mjs"
       ],
