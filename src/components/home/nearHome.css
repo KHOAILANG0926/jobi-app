@@ -101,18 +101,19 @@
 .new-card > strong { font-size: 16px; font-weight: 600; line-height: 24px; }
 .new-card__meta { color: #6b7280; }
 
-.ad-badge { display: inline-block; padding: 4px 9px; border-radius: 7px; background: var(--near-green-soft); color: var(--near-green); font-size: 12px; font-weight: 500; line-height: 16px; vertical-align: middle; }
-.ad-image__card { position: relative; display: block; height: 200px; border-radius: 14px; overflow: hidden; }
+.ad-badge { width: fit-content; margin: 10px 0 0 auto; padding: 2px 8px; border: 1px solid #dfe3e8; border-radius: 6px; background: #fff; color: #8a929c; font-size: 11px; line-height: 16px; }
+.ad-image__card { position: relative; display: block; height: 250px; border-radius: 18px; overflow: hidden; background: #1f2937; }
 .ad-image__card > .job-photo { height: 100%; }
-.ad-image__card::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(5, 52, 32, .92) 72%); }
-.ad-image .job-photo .ai-badge, .ad-image .job-photo .photo-badge { left: auto !important; right: 10px; top: 10px; bottom: auto !important; }
-.ad-image__company { position: absolute; z-index: 1; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 7px; max-width: calc(100% - 90px); height: 30px; padding: 0 12px; box-sizing: border-box; border-radius: 999px; background: #fff; font-size: 13px; font-weight: 600; }
-.ad-image__company img { flex: none; max-width: 46px; height: 20px; object-fit: contain; }
-.ad-image__company span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ad-image__text { position: absolute; z-index: 1; left: 14px; right: 14px; bottom: 12px; display: flex; flex-direction: column; gap: 2px; }
-.ad-image__text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ad-image__text strong { color: #fff; font-size: 16px; }
-.ad-image__text b { color: #ffe45c; font-size: 14px; }
+.ad-image__card::after { content: ''; position: absolute; inset: 0; background: rgba(15, 23, 42, .38); }
+.ad-image .job-photo .ai-badge, .ad-image .job-photo .photo-badge { z-index: 2; left: 10px !important; right: auto !important; top: 10px; bottom: auto !important; }
+.ad-image__logo { position: absolute; z-index: 1; top: 10px; right: 10px; display: flex; align-items: center; justify-content: center; width: 116px; height: 64px; padding: 8px 10px; box-sizing: border-box; border-radius: 14px; background: #fff; }
+.ad-image__logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ad-image__logo b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: #1f2937; font-size: 13px; line-height: 18px; text-align: center; }
+.ad-image__text { position: absolute; z-index: 1; left: 14px; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border-radius: 14px; background: rgba(15, 23, 42, .55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; }
+.ad-image__text strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 17px; line-height: 24px; }
+.ad-image__text > span { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 20px; color: #e2e8f0; }
+.ad-image__text > span > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-image__text b { flex: none; max-width: 65%; color: #fff; font-weight: 600; }
 
 .home-row.ad-basic { --cols: 4; --gap: 14px; border-top: 0; padding-top: 0; }   /* 기존 공고 목록과 같은 카드·같은 칸 폭 */
 .ad-basic .home-row__track { grid-template-columns: none; }
@@ -138,10 +139,13 @@
   .new-card__pic .job-photo { height: 118px; }
   .new-card__pic > b { top: 8px; left: 8px; padding: 3px 9px; font-size: 11px; }
   .new-card > strong, .ad-image__text strong { font-size: 14px; }
-  .new-card__meta, .new-card__pay, .ad-image__text b { font-size: 13px; }
+  .new-card__meta, .new-card__pay { font-size: 13px; }
   .home-row.ad-image { --cols: 1.4; }
   .home-row.ad-image .home-row__track { grid-template-rows: repeat(2, auto); }
-  .ad-image__card { height: 148px; }
+  .ad-image__card { height: 180px; }
+  .ad-image__logo { width: 92px; height: 50px; border-radius: 11px; }
+  .ad-image__text { left: 8px; right: 8px; bottom: 8px; padding: 10px 12px; gap: 3px; }
+  .ad-image__text strong { line-height: 20px; }
 }
 
 /* ── 전체 목록 화면으로 넘어온 조건 ── */

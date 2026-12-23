@@ -2358,7 +2358,7 @@ export const KO: Record<string, string> = {
   "Mới hôm nay": "오늘 신규",
   "Nhà tuyển dụng nổi bật": "주목할 기업",
   "Quảng cáo": "광고",
-  "Việc làm quảng cáo": "광고 일자리",
+  "Việc làm bạn nên xem": "꼭 봐야 할 공고",
   "Không lấy được vị trí. Bạn có thể chọn khu vực ở mục Đổi vị trí.": "위치를 가져오지 못했습니다. '위치 변경'에서 지역을 고를 수 있습니다.",
   "Vị trí đã chọn không còn được lưu sau khi tải lại trang — đang hiển thị mọi khu vực.": "새로고침으로 고른 위치가 지워져 모든 지역을 보여 주고 있습니다.",
   "Chọn lại vị trí": "위치 다시 고르기",

@@ -16,7 +16,7 @@ import JobPhoto from './JobPhoto'
 import PayLine from './PayLine'
 
 /** 메인 아래쪽 가로 줄(대표 2026-12-23 시안): 오늘 신규 · B등급 · C등급. 넘치는 카드는 가로로 넘긴다. */
-function Row({ className, track: trackClass = '', head, aside, arrows, children }: { className: string; track?: string; head: ReactNode; aside?: ReactNode; arrows?: boolean; children: ReactNode }) {
+function Row({ className, track: trackClass = '', head, aside, arrows, ad, children }: { className: string; track?: string; ad?: boolean; head: ReactNode; aside?: ReactNode; arrows?: boolean; children: ReactNode }) {
   const track = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState({ start: true, end: true })
   const measure = useCallback(() => {
@@ -40,6 +40,7 @@ function Row({ className, track: trackClass = '', head, aside, arrows, children 
       {aside}
     </div>
     <div className={`home-row__track ${trackClass}`} ref={track} onScroll={measure}>{children}</div>
+    {ad && <p className="ad-badge"><T>Quảng cáo</T></p>}
   </section>
 }
 
@@ -65,23 +66,23 @@ export function NewTodaySection({ entries, published, href }: { entries: MapEntr
   </Row>
 }
 
-const AdBadge = () => <span className="ad-badge"><T>Quảng cáo</T></span>
-
+/** 오른쪽 위 흰 상자: 로고, 없으면 업체명 */
 function Logo({ job }: { job: Job }) {
   const logo = brandLogoFor(job, useBrandsOptional())
   const [failed, setFailed] = useState(false)
-  return logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : null
+  return <span translate="no" className="ad-image__logo">{logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : <b>{cardCompanyParts(job.company, '').name}</b>}</span>
 }
 
-/** B등급(이미지형): 업체 사진 배경 + 로고·업체명·제목·급여. 유료 공고가 없으면 숨긴다. */
+/** B등급(이미지형, 대표가 고른 사람인 방식): 어두운 업체 사진 + 오른쪽 위 로고 상자 + 아래 글 상자(제목·업체명·급여). 유료 공고가 없으면 숨긴다. */
 export function AdImageSection({ jobs }: { jobs: Job[] }) {
   const titleTr = useJobTitleTranslations()
   if (!jobs.length) return null
-  return <Row className="ad-image" arrows head={<h2><T>Nhà tuyển dụng nổi bật</T> <AdBadge /></h2>}>
+  return <Row className="ad-image" ad arrows head={<h2><T>Nhà tuyển dụng nổi bật</T></h2>}>
     {jobs.map(job => <NavLink key={job.id} className="ad-image__card" to={`/viec-lam/${job.id}`}>
       <JobPhoto job={job} showLogo={false} />
-      <span translate="no" className="ad-image__company"><Logo job={job} /><span>{cardCompanyParts(job.company, '').name}</span></span>
-      <span className="ad-image__text"><strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong><b><PayLine job={job} /></b></span>
+      <Logo job={job} />
+      <span className="ad-image__text"><strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
+        <span><span translate="no">{cardCompanyParts(job.company, '').name}</span><b><PayLine job={job} /></b></span></span>
     </NavLink>)}
   </Row>
 }
@@ -89,7 +90,7 @@ export function AdImageSection({ jobs }: { jobs: Job[] }) {
 /** C등급(기본형): 기존 공고 카드(JobCard) 그대로, 가로로 넘긴다(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 유료 공고가 없으면 숨긴다. */
 export function AdBasicSection({ jobs }: { jobs: Job[] }) {
   if (!jobs.length) return null
-  return <Row className="ad-basic" track="home-jobs-grid" arrows head={<h2><T>Việc làm quảng cáo</T> <AdBadge /></h2>}>
+  return <Row className="ad-basic" track="home-jobs-grid" ad arrows head={<h2><T>Việc làm bạn nên xem</T></h2>}>
     {jobs.map(job => <NavLink key={job.id} className="home-card-wrap" to={`/viec-lam/${job.id}`}><JobCard job={job} isApplied={false} /></NavLink>)}
   </Row>
 }
