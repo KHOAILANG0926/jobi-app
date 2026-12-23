@@ -41,7 +41,7 @@ export default function PremiumJobsSection({ jobs }: { jobs: Job[] }) {
           const photo = jobSubPhotoUrl(job, brands, logo)
           const brandColor = brandBackdropColor(job, brands, logo)   // 전용 사진 없는 프랜차이즈: 공용 사진 대신 브랜드 색
           const shown = cardCompanyParts(job.company, shortArea(job.location))
-          const title = titleTr(job.id) ?? cardTitle(job.title, job.company).replace(/^[\])\s–-]+/, '')
+          const title = titleTr(job.id) ?? cardTitle(job.title, job.company)
           const tags = [...new Set([job.hours, job.workDays, ...conditionBadges(job).map(b => b.label)].filter((v): v is string => !!v && v.length <= 28))].slice(0, 3)
           const mark = <Mark logo={logo} name={shown.name} />
           return (
