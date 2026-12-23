@@ -132,3 +132,18 @@ console.log('cardPhoto ok')
   eq(photoLabel(url), 'Ảnh minh họa', '실제 공용 사진 → 참고 이미지 표시')
   eq(photoLabel('/images/industry/khac.jpg'), null, '중립 이미지 → 표시 없음')
 }
+
+// 대표 2026-12-23: 프랜차이즈는 전용 사진이 있으면 사진, 없으면 공용 사진 대신 브랜드 색
+import { brandBackdropColor } from './companyLogo.ts'
+const ok = (value: boolean, name: string) => eq(value, true, name)
+{
+  const brand = { id: 99, name: 'Haidilao', matchKeys: ['Haidilao'], category: 'restaurant', linkTo: 'Haidilao', domain: 'haidilao.com', logoUrl: '/brand-logos/haidilao.png', initial: 'H', color: '#e50014', featured: false } as unknown as Parameters<typeof brandBackdropColor>[1][number]
+  const job = { id: 'sb-5942', company: 'HAIDILAO VINCOM BẮC NINH', title: 'Tuyển dụng', category: 'am_thuc_do_uong', occupationCode: '9402', photoClass: { v: 1, env: 'nha_hang', product: null }, representativeImageId: 'dishwashing_restaurant_001' }
+  const review = { by: 'test', at: '2026-12-23' }
+  const own = { id: 'haidilao-001', brand_id: 99, file: '/images/industry/x.webp', group: 'am_thuc_do_uong', roles: [], fits: 'any' as const, env: null, kind: 'stock' as const, review }
+  ok(brandBackdropColor(job, [brand]) === '#e50014', 'brand without its own photo uses the brand colour')
+  ok(brandBackdropColor(job, [brand], undefined, [own]) === undefined, 'brand photo wins over the colour')
+  ok(brandBackdropColor(job, [brand], undefined, [{ ...own, brand_id: 98 }]) === '#e50014', "another brand's photo is not used")
+  ok(brandBackdropColor({ ...job, company: 'Quán lẩu A' }, [brand]) === undefined, 'non-franchise keeps the shared photo')
+  ok(brandBackdropColor(job, [{ ...brand, color: '' }]) === undefined, 'invalid colour falls back to the photo')
+}
