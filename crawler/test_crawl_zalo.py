@@ -53,7 +53,9 @@ def sample_requests():
     batch = list(jobs(rows + [rows[0]], "Test"))
     assert len(batch) == len({j["source_id"] for j in batch}) == len({j["source_url"] for j in batch}) == 20
     assert len(list(jobs(rows + [dict(rows[0], id="extra")], "Test"))) == 20
-    assert not list(jobs([dict(rows[0], id="")], "Test"))
+    # 글 번호를 못 찾은 글도 말없이 버리지 않는다 — 글자로 갈라 같은 글은 늘 같은 번호(2026-12-23 실행 51287914942에서 글자 있는 글 15개가 모두 빠짐)
+    bare = [next(jobs([dict(rows[0], id="")], "Test"))["source_id"] for _ in range(2)]
+    assert bare[0] == bare[1] and not list(jobs([dict(rows[0], id="")], "Test", set(bare)))
     sent = []
     for job in batch:
         assert job["source"] == "zalo" and job["source_url"].startswith("https://chat.zalo.me/?zg=")
@@ -114,14 +116,20 @@ def photo_only():
     """본문 없이 사진만 있는 글(대표 2026-12-23): 주소 없는(blob) 포스터를 화면에서 떠서 받는 곳 요청까지 — 묶음 모양은 받는 곳 시험(api/_intake.test.ts)과 같은 기준 파일."""
     html = """<input placeholder="Tìm kiếm">
       <div style="position:absolute;left:0;top:100px;width:400px"><div onclick="show()"><div class="name">⚡JOB Test</div></div></div>
-      <div style="position:absolute;left:600px;top:0"><div id="header-title"></div><div id="messageView"></div></div>
+      <div style="position:absolute;left:600px;top:0"><div id="header-title"></div><div id="messageView" style="height:600px;overflow:auto"></div></div>
       <script>
+      let icon
       const shot = (w, h) => new Promise(r => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')
         g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#c00'; g.fillRect(0, 0, w / 2, h / 2); c.toBlob(b => r(URL.createObjectURL(b))) })
       async function show() {
-        const row = (id, src) => `<div class="chat-item" data-message-id="${id}"><time datetime="2026-12-22"></time><div class="album__item"><img src="${src}"></div></div>`
-        const poster = await shot(936, 1800), icon = await shot(40, 40)
-        document.getElementById('messageView').innerHTML = row('icon', icon) + row('p1', poster) + '<div class="chat-item" data-message-id="none"></div>'
+        const row = (id, src) => `<div class="chat-item" style="min-height:900px"><time datetime="2026-12-22"></time><div id="uid_9999999999999"></div><div id="bb_msg_id_${id}">
+          <div class="image-box__preview-thumb"><img src="${icon}" width="300"></div><div class="img-center-box bg-color" data-src="${src}" style="height:300px"></div></div></div>`
+        const poster = await shot(936, 1800); icon = await shot(40, 40)
+        document.getElementById('messageView').innerHTML = row('1766400000001', poster) + row('1766400000002', icon) + '<div class="chat-item" style="min-height:900px">x</div>'
+        // 실제 화면처럼 포스터 칸이 보일 때에야 그림이 생긴다
+        const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !e.target.firstChild) e.target.innerHTML = `<img class="fit_contain zimg-el" src="${e.target.dataset.src}">` }))
+        document.getElementById('messageView').scrollTop = 1e6
+        document.querySelectorAll('.img-center-box').forEach(b => io.observe(b))
         document.getElementById('header-title').innerText = '⚡JOB Test'
       }</script>"""
     os.environ["ZALO_STATE_DIR"] = tempfile.mkdtemp()
