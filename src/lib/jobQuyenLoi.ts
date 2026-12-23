@@ -100,7 +100,7 @@ export function insuranceTags(lines: string[]): string[] {
  * - ④ 상세요강(Lee 2026-11-22 "상단내용 포함"): 원문 줄 전부 — Nội dung công việc(01 + 07 설명 줄 + 근무시간·형태 줄) · Yêu cầu ứng viên(02)
  *   · Tăng ca(연장 줄) · Thu nhập và phụ cấp(04) · Môi trường làm việc(05) · Quy trình tuyển dụng(06 연락처 외) · Liên hệ(전화·Zalo·이메일 줄)
  * - 위쪽(①②·제목·주소·급여)에 이미 나온 줄도 ④에서 빼지 않는다(①②는 같은 줄을 따로 보여 줄 뿐).
- * - 근무시간·형태 줄(03 연장 외)은 ① 근무시간이 비어 있으면 그 칸에도(최대 3줄) 보인다.
+ * - 근무시간·형태 줄(03 연장·연차 외)은 ① 근무시간이 비어 있으면 그 칸에도(최대 3줄) 보인다.
  */
 export interface Compose1030 {
   experience?: string
@@ -112,6 +112,8 @@ export interface Compose1030 {
 }
 const CONTACT_LINE = /(?:điện thoại|đt|sđt|hotline|zalo|email|e-mail|liên hệ)\s*[:：]|(?:\+?84|0)[\d .-]{8,}\d|@[\w-]+\.[a-z]{2,}/iu
 const OT_LINE = /tăng ca|tang ca|làm thêm giờ|ngoài giờ/iu
+// 연차 줄("14–16 ngày phép năm")은 근무시간이 아니라 복리후생이다(대표 2026-12-23, #8235 — 줄 칸 AI가 03으로 답함). 근무 시각·요일이 같이 적힌 줄은 근무시간 줄로 둔다.
+const isLeaveLine = (l: string) => /ngày\s+phép|phép\s*\/?\s*năm|nghỉ\s+phép/iu.test(l) && !/\d\s*(?:h|:|giờ|tiếng)|(?<!\p{L})(?:ca|chủ nhật|cn|thứ|t[2-7]|ngày làm|giờ làm)(?!\p{L})/iu.test(l)
 export function albamonCompose(sections: DetailSection[], ctx: { title?: string | null; company?: string | null; addresses?: (string | null | undefined)[]; salary?: string | null; hasHours?: boolean; preference?: string | null }): Compose1030 {
   const at = (k: string) => sections.find((s) => s.key === k)?.lines.map((l) => l.trim()) ?? []
   const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
@@ -123,14 +125,14 @@ export function albamonCompose(sections: DetailSection[], ctx: { title?: string 
   const expIdx = pref ? -1 : req.findIndex((l) => /kinh nghiệm|kinh nghiem/iu.test(l))
   const experience = expIdx >= 0 ? req[expIdx] : undefined
   const otherRequirements = req.filter((l, i) => i !== expIdx && !(pref && fold(l) === pref))
-  // 03·04 → 연장 줄은 ④ Tăng ca, 나머지 03은 ① 근무시간(비었을 때)
-  const ot: string[] = [], timeLines: string[] = []
-  for (const l of at('03')) (OT_LINE.test(l) ? ot : timeLines).push(l)
+  // 03·04 → 연장 줄은 ④ Tăng ca, 연차 줄은 ④ 05, 나머지 03은 ① 근무시간(비었을 때)
+  const ot: string[] = [], timeLines: string[] = [], leave: string[] = []
+  for (const l of at('03')) (OT_LINE.test(l) ? ot : isLeaveLine(l) ? leave : timeLines).push(l)
   const top = salaryAmounts(ctx.salary)
   const pay: string[] = []
   for (const l of at('04')) (OT_LINE.test(l) && !repeatsTop(l, top) ? ot : pay).push(l)
   const hours = !ctx.hasHours ? timeLines.slice(0, SALARY_CELL_MAX) : []
-  const env = at('05') // 보험 문장(시용 조건 등)은 모바일에서 ① 복리후생이 숨겨지므로 원문 그대로 남긴다
+  const env = [...at('05'), ...leave] // 보험 문장(시용 조건 등)은 모바일에서 ① 복리후생이 숨겨지므로 원문 그대로 남긴다
   const contact: string[] = [], process: string[] = []
   for (const l of at('06')) (CONTACT_LINE.test(l) ? contact : process).push(l)
   const extra: string[] = []
