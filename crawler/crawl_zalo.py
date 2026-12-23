@@ -72,7 +72,12 @@ def read_group(page, group):
     if rows is None:
         raise ValueError("group_or_layout_mismatch")
     if not rows or not any(row["text"] for row in rows):
-        raise ValueError("no_readable_messages")
+        # 진단(2026-12-23 실행 51224772449 — 5곳 모두 읽을 글 없음): 개수만 기록(내용 없음)
+        counts = page.evaluate(r"""() => ({panes: document.querySelectorAll('#messageView').length,
+          items: document.querySelectorAll('#messageView .chat-item').length,
+          texts: document.querySelectorAll('#messageView .text-message, #messageView .text-message__content').length,
+          imgs: document.querySelectorAll('#messageView img').length})""")
+        raise ValueError(f"no_readable_messages 글줄 {len(rows or [])}·사진줄 {sum(1 for r in rows or [] if r['images'])} · 화면 {counts}")
     return rows
 
 
