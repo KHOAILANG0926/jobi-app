@@ -43,7 +43,7 @@ export const LOCATION_UNFOUND_REASONS = new Set(['approximate_only', 'not_found'
  *  occupation_inconsistent = 같은 원문의 지난 판정과 이번 판정의 직업 대분류가 다름(등록 가능으로 넘기지 않음). */
 export const REVIEW_REASONS = new Set(['location_ambiguous', 'occupation_inconsistent'])
 /** 지도 판정 근거 중 '같은 이름 후보가 여러 곳' — companyPlaceSearch.pickCompanyPlace의 사유 글자(제공처 이름 뒤). */
-const AMBIGUOUS_PLACE = /:(?:short_name_ambiguous|multiple_typo_name|multiple_no_street|multiple_no_street_match|multiple_same_street)$/
+const AMBIGUOUS_PLACE = /:(?:short_name_ambiguous|multiple_typo_name|multiple_shared_name|shared_name_unclear|multiple_no_street|multiple_no_street_match|multiple_same_street)$/
 const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
 /** 공고 하나에서 다루는 사진 수 상한 — 수집 사진 복사(api/_lib/intake-runtime.mjs storePostImages)와 같은 값(그쪽이 이 값을 쓴다). */
 export const IMAGE_LIMIT = 5
