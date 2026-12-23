@@ -37,6 +37,7 @@ except ImportError:
 NOT_IN_KOREA = re.compile(r"thợ hàn|bắc ninh|quế võ|hà nội|tp\.?hcm|hồ chí minh|đà nẵng", re.I)
 KOREA_NAME = re.compile(r"korea|hàn quốc|tại hàn\b|ở hàn\b|seoul|busan|incheon|inchoen|ulsan|ansan|suwon|daegu|daejeon|대전|gwangju|gimhae|changwon|hwaseong|pyeongtaek", re.I)
 PHONE = re.compile(r"(?<!\d)(?:\+?\d[\d .\-]{7,}\d)")
+PAY = re.compile(r"\d[\d.,]*\s*(?:won|원|만원|만|man|w\b|k\b|tr\b|triệu)|\d[\d.,]*\s*/\s*(?:h|1h|giờ|ngày|tháng)\b", re.I)
 
 VISA_RE = re.compile(r"\b(E-?9|E-?7|E-?8|H-?2|D-?2|D-?4|D-?10|F-?2|F-?4|F-?5|F-?6)\b", re.I)
 NO_VISA_RE = re.compile(r"không (cần|yêu cầu) visa|ko cần visa|k cần visa|bất hợp pháp|bhp|không giấy tờ", re.I)
@@ -122,6 +123,12 @@ def is_korea_group(name: str) -> bool:
 
 def mask(text: str) -> str:
     return PHONE.sub("[số]", text)
+
+
+def job_stats(posts: list[dict]) -> dict:
+    """구인 글이 쓸 만한지 건수만 센다(전화번호를 가리기 전 원문으로, 번호는 남기지 않음)."""
+    rows = [(bool(PHONE.search(p["text"])), bool(PAY.search(p["text"]))) for p in posts if p.get("class") == "job_offer"]
+    return {"posts": len(rows), "contact": sum(c for c, _ in rows), "pay": sum(w for _, w in rows), "both": sum(c and w for c, w in rows)}
 
 
 def parse_members(line: str) -> int:
@@ -580,6 +587,7 @@ def report(out_path: str) -> dict:
 async def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--queries", default="người việt tại hàn quốc|việc làm hàn quốc|cộng đồng việt nam hàn quốc")
+    ap.add_argument("--group", default="", help="이 그룹 1개만(그룹 검색 생략)")
     ap.add_argument("--top", type=int, default=10, help="자세히 볼 큰 그룹 수(한국 이름 그룹, 회원 수 순)")
     ap.add_argument("--posts", type=int, default=100)
     ap.add_argument("--out", default="/tmp/korea_fb_survey.json")
@@ -609,7 +617,9 @@ async def main(argv=None) -> int:
                 result["collect"] = await collect(page, ctx, a.groups_per_run, a.posts, a.comment_posts)
                 raise StopAsyncIteration
             found = {}
-            for q in [x.strip() for x in a.queries.split("|") if x.strip()]:
+            if a.group:
+                found[a.group] = {"id": a.group, "name": a.group, "members": 0, "daily": "", "korea_name": True}
+            for q in [] if a.group else [x.strip() for x in a.queries.split("|") if x.strip()]:
                 page, rows = await search_limited(page, ctx, q)
                 rows = rows or []
                 print(f"검색 '{q}': 그룹 {len(rows)}개")
@@ -622,7 +632,7 @@ async def main(argv=None) -> int:
                 result["stopped"] = "search_failed"
             result["groups"] = sorted(found.values(), key=lambda r: -r["members"])
             result["summary"] = summarize(result["groups"])
-            targets = [g for g in result["groups"] if g["korea_name"] and g.get("members", 0) >= MIN_MEMBERS][: a.top]
+            targets = result["groups"] if a.group else [g for g in result["groups"] if g["korea_name"] and g.get("members", 0) >= MIN_MEMBERS][: a.top]
             fails = 0
             for g in targets:
                 print(f"그룹 {g['name'][:40]} ({g['members']:,}명)")
@@ -639,7 +649,7 @@ async def main(argv=None) -> int:
                 for x in posts:
                     counts[x["class"]] = counts.get(x["class"], 0) + 1
                 result["detail"].append({**about, "name": g["name"], "members": g["members"], "daily": g["daily"],
-                                         "post_counts": counts, "posts_read": len(posts),
+                                         "post_counts": counts, "jobs": job_stats(posts), "posts_read": len(posts),
                                          "read_how": how, "truncated": sum(1 for x in posts if x.get("truncated")),
                                          "writers": {w: sum(1 for x in posts if x.get("writer") == w) for w in WRITERS},
                                          "jobs_with_visa": sum(1 for x in posts if x["class"] == "job_offer" and x["visa"]),

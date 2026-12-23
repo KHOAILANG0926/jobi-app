@@ -115,9 +115,11 @@ def invite_url(value):
 
 
 def logged_in(page) -> bool:
-    """대화 검색 칸이 보이면 로그인된 화면(QR 화면에는 없음)."""
+    """대화 검색 칸 또는 대화 목록 탭(Tất cả·Chưa đọc)이 보이면 로그인된 화면(QR 화면에는 없음).
+    2026-12-22: 로그인된 화면인데 검색 칸이 입력칸이 아니라 글자로만 보여 '로그인 없음'으로 잘못 판정(실행 51209867111)."""
     return bool(page.evaluate(r"""() => [...document.querySelectorAll('input')].some(i =>
-      i.getClientRects().length && /tìm kiếm|search/i.test(i.placeholder || ''))"""))
+      i.getClientRects().length && /tìm kiếm|search/i.test(i.placeholder || ''))
+      || /(^|\n)\s*(Tất cả|All)\s*\n[\s\S]{0,40}(Chưa đọc|Unread)/.test(document.body ? document.body.innerText : '')"""))
 
 
 def group_names(page) -> list[str]:
@@ -135,8 +137,53 @@ def group_names(page) -> list[str]:
     return [n for n in names if job_room(n)][:MAX_GROUPS]
 
 
+def search(page, query: str) -> bool:
+    """왼쪽 검색 칸에 글자를 넣어 대화를 찾는다. 웹 대화 목록에는 이 브라우저에 동기화된 대화만 보여
+    ⚡ 채용 방이 목록에서 빠질 수 있다(2026-12-22 실행 51211136829 — 로그인됐는데 채용 그룹 후보 0개)."""
+    try:
+        box = page.get_by_placeholder(re.compile("Tìm kiếm|Search", re.I)).first
+        if not box.count():
+            box = page.get_by_text(re.compile(r"^\s*(Tìm kiếm|Search)\s*$", re.I)).first
+        box.click(timeout=5000)
+        page.keyboard.press("Control+A")
+        page.keyboard.type(query, delay=60)
+        page.wait_for_timeout(3500)
+        return True
+    except Error:
+        return False
+
+
+def clear_search(page) -> None:
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(1000)
+
+
+def find_groups(page) -> list[str]:
+    """목록에 채용 방이 없으면 검색(JOB·SHARE CV·⚡)으로 찾는다."""
+    names = group_names(page)
+    if names:
+        return names
+    found: list[str] = []
+    for q in ("JOB", "SHARE CV", "⚡"):
+        if search(page, q):
+            found += [n for n in group_names(page) if n not in found]
+        clear_search(page)
+    return found
+
+
 def open_group(page, name: str) -> bool:
-    """대화 목록에서 이름이 정확히 같은 조각을 누르고 제목이 바뀔 때까지 기다린다."""
+    """대화 목록에서 이름이 정확히 같은 조각을 누르고 제목이 바뀔 때까지 기다린다. 목록에 없으면 검색해서 누른다."""
+    if click_name(page, name):
+        return True
+    # 이름 전체(⚡ 그림 글자 포함)를 입력하면 검색이 안 될 수 있어 글자·숫자 부분 앞쪽만 넣는다
+    query = re.sub(r"^[^0-9A-Za-zÀ-ỹ]+", "", name)[:20].strip() or name
+    if search(page, query) and click_name(page, name):
+        return True
+    clear_search(page)
+    return False
+
+
+def click_name(page, name: str) -> bool:
     clicked = page.evaluate(r"""name => {
       const hits = [...document.querySelectorAll('div, span')].filter(e => {
         if (!e.getClientRects().length) return false
@@ -171,6 +218,11 @@ def save_seen(keys: set) -> None:
 
 
 def browser(pw):
+    # 대표가 원격 화면에서 로그인한 일반 크롬에 그대로 붙는다(ZALO_CDP=그 크롬의 디버그 주소).
+    # Playwright가 같은 프로필을 새로 열면 Zalo가 다른 기기로 보고 QR을 다시 띄움(2026-12-22 실행 51200932938·51204164360).
+    cdp = os.getenv("ZALO_CDP")
+    if cdp:
+        return pw.chromium.connect_over_cdp(cdp).contexts[0]
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
     # 대표 집 PC(ZALO_HEADED=1): 화면에 보이는 창으로 열어 대표가 그 화면에서 직접 로그인한다(회사 PC에서 됐던 방식, 대표 2026-12-20).
@@ -386,10 +438,12 @@ def collect(page, groups: list[str], limit: int):
         if len(out) >= limit:
             break
         if not open_group(page, name):
+            print(f"방 열기 실패: {name}")
             continue
         try:
             rows = read_group(page, name)
-        except ValueError:
+        except ValueError as exc:
+            print(f"방 읽기 실패: {name} — {exc}")
             continue  # 미리 보기 글을 눌렀거나 글 없음 — 대화 이름이 아님
         opened += 1
         for job in jobs(rows, name):
@@ -431,15 +485,20 @@ def main(argv=None):
             if not logged_in(page):
                 state = page.evaluate(QR_STATE)
                 print(f"로그인 화면 확인: 호스트 {urlsplit(page.url).netloc} · QR {'있음' if state['qr'] is not None else '없음'} · 화면 낱말 {state['words']}")
+                # 진단(2026-12-22 로그인된 크롬에 붙어도 QR): 로그인 안 된 화면의 안내 글만(숫자는 가림) — 로그인 화면에는 대화 내용이 없다
+                text = re.sub(r"\d", "#", (page.inner_text("body", timeout=5000) or "")[:400]).replace("\n", " / ")
+                print(f"화면 경로 {urlsplit(page.url).path} · 제목 {page.title()!r} · 탭 {len(page.context.pages)}개 · 화면 글: {text}")
                 print("::error title=Zalo 로그인 필요::로그인 상태가 없거나 끝났습니다 — crawl-zalo 실행을 login으로 한 번 돌려 QR을 찍어 주세요")
                 return 2
-            groups = [g.strip() for g in args.group if g.strip()] or group_names(page)
+            groups = [g.strip() for g in args.group if g.strip()] or find_groups(page)
+            print(f"채용 방 이름: {groups}")
             if args.probe:
                 print(f"로그인됨 · 채용 그룹 후보 {len(groups)}개")
                 return 0
             batch, opened = collect(page, groups, limit)
         finally:
-            ctx.close()
+            if not os.getenv("ZALO_CDP"):  # 붙은 크롬은 워크플로가 닫는다(로그인 프로필을 정상 종료로 저장)
+                ctx.close()
     print(f"채용 그룹 후보 {len(groups)}개 · 연 그룹 {opened}개 · 새 글 {len(batch)}건")
     if args.dry_run:
         kinds = {}
