@@ -49,6 +49,25 @@ def profile_dir() -> Path:
     return Path(os.path.expanduser(os.getenv("ZALO_PROFILE_DIR", str(state_dir() / "profile"))))
 
 
+# 포스터 칸(.img-center-box)의 그림(img.zimg-el)은 화면에 보일 때 불러온다 — 아직 없는 칸만 차례로 화면에 올린다(누르기·입력 없음).
+LOAD_PHOTOS_JS = r"""async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms))
+  const ready = box => [...box.querySelectorAll('img.zimg-el')].some(i => i.complete && i.naturalWidth)
+  const pane = document.querySelector('#messageView')
+  const boxes = pane ? [...pane.querySelectorAll('.chat-item .img-center-box')].slice(-60).reverse() : []
+  const end = Date.now() + 40000
+  let loaded = 0
+  for (const box of boxes) {
+    if (!ready(box) && Date.now() < end) {
+      box.scrollIntoView({block: 'center'})
+      for (let i = 0; i < 10 && !ready(box); i++) await wait(200)
+    }
+    if (ready(box)) loaded++
+  }
+  return [loaded, boxes.length]
+}"""
+
+
 def read_group(page, group):
     if urlsplit(page.url).netloc != "chat.zalo.me" or not page.url.startswith("https://"):
         raise ValueError("wrong_origin")
@@ -59,15 +78,21 @@ def read_group(page, group):
       const normalize = text => text.replace(/\u00a0/g, ' ').trim()
       const panes = [...document.querySelectorAll('#messageView')].filter(visible)
       if (!titles.length || titles.some(t => normalize(t.innerText) !== normalize(group)) || panes.length !== 1) return null
-      return [...panes[0].querySelectorAll('.chat-item')].filter(visible).slice(-100).map(row => {
+      const items = [...panes[0].querySelectorAll('.chat-item')].filter(visible).slice(-100)
+      // 글 번호: 글 줄에 없으면 안쪽 칸의 번호(긴 숫자)를 쓴다. 여러 글에 똑같이 나오는 값(보낸 사람 번호 등)은 글 번호가 아니다
+      const inner = items.map(row => [...row.querySelectorAll('[id], [data-qid], [data-message-id], [data-msg-id]')]
+        .flatMap(e => [e.dataset.messageId, e.dataset.msgId, e.dataset.qid, e.id]).filter(v => /\d{10}/.test(v || '')))
+      const count = {}
+      for (const ids of inner) for (const v of new Set(ids)) count[v] = (count[v] || 0) + 1
+      return items.map((row, n) => {
         // 채용 방 글은 대부분 사진 묶음(album)+설명 글(.text)이다(2026-12-23 실행 51227713675 — 글 칸 0·사진 묶음 12)
         const text = [...row.querySelectorAll('.text-message, .text-message__content, .chat-message .text')]
           .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message, .text'))
           .map(t => t.innerText.trim()).join('\n')
-        return {id: row.dataset.messageId || row.id, text,
+        return {id: row.dataset.messageId || row.id || inner[n].find(v => count[v] === 1) || '', text,
           day: row.querySelector('time[datetime]')?.getAttribute('datetime') || '',
-          images: [...row.querySelectorAll('.image-message img, img.message-image, .album__item img, .card--group-photo img, .chat-message-picture__photooverlay img, .image-box__preview-thumb img, img.image-box__preview-thumb')]
-            .filter(t => visible(t) && !t.closest('.quote, .reply-message')).map(i => i.src)}
+          images: [...row.querySelectorAll('img.zimg-el, .image-message img, img.message-image, .album__item img, .card--group-photo img')]
+            .filter(t => visible(t) && !t.closest('.image-box__preview-thumb') && !t.closest('.quote, .reply-message')).map(i => i.src)}
       })
     }""", group)
     if rows is None:
@@ -141,14 +166,22 @@ def jobs(rows, group, known=(), photo=None):
         if verdict:
             skip(verdict[0])
             continue
-        key = row["id"]
-        if not key or key in seen:
+        # 글 번호를 못 찾은 글은 글자(사진만 있으면 뜬 사진)로 가른다 — 말없이 빠지지 않게
+        images = None
+        key = row["id"] or (_hash(text) if text else "")
+        if not key:
+            images = _photos(row["images"], photo)
+            key = _hash(*images) if images else ""
+        if not key:
+            skip("사진 못 뜸")
+            continue
+        if key in seen:
             continue
         source_id = _hash(group, key)
         if source_id in known:
             seen.add(key)
             continue
-        images = _photos(row["images"], photo)
+        images = _photos(row["images"], photo) if images is None else images
         if not text and not images:
             skip("사진 못 뜸")  # 본 글로 기록하지 않는다 — 다음 실행에서 다시 만난다
             continue
@@ -164,7 +197,7 @@ def jobs(rows, group, known=(), photo=None):
         yield job
         if len(seen) >= 20:
             break
-    print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
+    print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 글 번호 없는 글 {sum(1 for r in rows if not r['id'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
 
 
 def invite_url(value):
@@ -281,13 +314,14 @@ def reopen_tabs(cdp: str) -> None:
     import urllib.request
     with urllib.request.urlopen(f"{cdp}/json/list", timeout=20) as r:
         targets = json.loads(r.read())
+    # 새 탭을 먼저 연다 — 하나뿐인 탭을 먼저 닫으면 크롬까지 꺼진다(2026-12-23 실행 51267618962)
+    urllib.request.urlopen(urllib.request.Request(f"{cdp}/json/new?https://chat.zalo.me/", method="PUT"), timeout=30).read()
     for t in targets:
         if t.get("type") == "page":
             try:
                 urllib.request.urlopen(f"{cdp}/json/close/{t['id']}", timeout=20).read()
             except Exception:
                 pass
-    urllib.request.urlopen(urllib.request.Request(f"{cdp}/json/new?https://chat.zalo.me/", method="PUT"), timeout=30).read()
     time.sleep(20)
 
 
@@ -522,6 +556,8 @@ def collect(page, groups: list[str], limit: int):
             print(f"방 열기 실패: {name}")
             continue
         try:
+            loaded, boxes = page.evaluate(LOAD_PHOTOS_JS)
+            print(f"{name}: 포스터 칸 {boxes}개 중 {loaded}개 불러옴")
             rows = read_group(page, name)
         except ValueError as exc:
             print(f"방 읽기 실패: {name} — {exc}")
