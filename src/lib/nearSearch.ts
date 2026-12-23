@@ -6,8 +6,8 @@ import { DEFAULT_FILTERS, EXTRA_CONDITION_GROUPS, formatSalaryOption, type Extra
 import { isNewToday, type FirstPublished } from './firstPublished'
 import { mapSearch, type MapBounds, type MapEntry } from './mapR1'
 import { mapRegionLabel, type MapOrigin } from './mapOrigin'
-import { PAY_LABELS, cardSalary } from './mainJobCards'
-import { groupJobsForSalarySort, parseSalaryInfo, salaryTierLabel } from './salaryParse'
+import { PAY_LABELS } from './mainJobCards'
+import { groupJobsForSalarySort, salaryTierLabel } from './salaryParse'
 import type { Job } from '../types/job'
 
 export type NearSort = 'distance' | 'salary' | 'newest'
@@ -35,25 +35,6 @@ export function sortNear(entries: MapEntry[], by: NearSort, origin: MapJobPoint,
 /** '350 m' · '1,2 km' */
 export function formatDistance(km: number): string {
   return km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : `${(Math.round(km * 10) / 10).toString().replace('.', ',')} km`
-}
-
-const shortVnd = (n: number) => n >= 1_000_000 ? `${String(Math.round(n / 100_000) / 10).replace('.', ',')}tr` : `${String(Math.round(n / 100) / 10).replace('.', ',')}k`
-
-/** 지도 위 짧은 급여: '9–12tr' · '30k/giờ'. 원문 금액만 줄여 쓰고 환산하지 않는다. 직무마다 다르면 금액을 합치지 않는다. */
-export function payPinText(job: Job): string {
-  const salary = cardSalary(job)
-  if (!salary) return 'Xem tin'
-  if (salary.lines) return 'Theo vị trí'
-  const short = salary.text.split('/')[0].replace(/(\d)\s*tr(?![\p{L}])/giu, '$1 triệu').replace(/(\d)\s*(?:nghìn|ngàn)/giu, '$1k')
-  const amount = /triệu/iu.test(short) ? short.replace(/(\d+)\s*k(?![\p{L}])/giu, (_, n) => `${n}000`) : short   // '800k - 1 triệu'
-  const { range, currency } = parseSalaryInfo(amount)
-  if (!range || currency !== 'VND' || range.min < 1000) return 'Xem tin'
-  const low = shortVnd(range.min), high = shortVnd(range.max)
-  const unit = low.endsWith('k') ? 'k' : 'tr'
-  const text = low === high
-    ? /^\s*(?:lên đến|tối đa|đến)/iu.test(amount) ? `≤${high}` : /^\s*từ(?!\p{L})|trở lên|\+\s*$/iu.test(amount) ? `${low}+` : low
-    : `${high.endsWith(unit) ? low.slice(0, -unit.length) : low}–${high}`
-  return text + (salary.kind === 'hour' ? '/giờ' : salary.kind === 'day' ? '/ngày' : salary.kind === 'year' ? '/năm' : '')
 }
 
 /** scope: radius = 반경 안 · map = 지도 화면 안 · all = 위치 제한 없음 */

@@ -2303,8 +2303,6 @@ export const KO: Record<string, string> = {
   "sắp có": "준비 중",
   "tuỳ chọn": "선택",
   "Ảnh minh họa (AI)": "참고 이미지(AI)",
-  "Theo vị trí": "직무별",
-  "Xem tin": "공고 보기",
   "Ảnh minh họa": "참고 이미지",
   "Minh họa": "참고",
   "Cơ bản {0}": "기본 {0}",

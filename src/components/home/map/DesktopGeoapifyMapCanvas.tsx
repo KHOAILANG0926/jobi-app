@@ -6,7 +6,6 @@ import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { HomeMapProviderProps, MapViewportSize } from './HomeMapTypes'
 import { groupHomeMapMarkers } from './groupHomeMapMarkers'
-import { fillJobPin } from './jobPin'
 import { calculateInitialZoom, createRadiusPolygon } from './homeMapGeometry'
 import { HOME_MAP_GESTURE_OPTIONS, applyTouchMapDefaults, isTouchDevice } from './homeMapGestures'
 
@@ -73,15 +72,23 @@ export default function GeoapifyMapCanvas(props: HomeMapProviderProps) {
       const element = document.createElement('div')
       element.className = 'hme-map__job-marker'
     element.dataset.locationPoints = JSON.stringify(group.map(m => ({ ...m, jobId: m.id })))
-      const size = fillJobPin(element, group, selected)
-      element.style.width = `${size.width}px`
-      element.style.height = `${size.height}px`
+      element.style.width = selected ? '30px' : '24px'
+      element.style.height = selected ? '30px' : '24px'
       element.style.zIndex = selected ? '2' : '1'
       element.title = job.label
       element.setAttribute('role', 'button')
       element.setAttribute('aria-label', job.label)
       element.tabIndex = 0
+      const pin = document.createElement('span')
+      pin.className = `hme-pin${selected ? ' is-selected' : ''}${group.some(m => m.kind && m.kind !== 'exact') ? ' hme-pin--representative' : ''}`
       element.dataset.locationKind = job.kind ?? 'exact'
+      element.appendChild(pin)
+      if (group.length > 1) {
+        const count = document.createElement('span')
+        count.className = 'hme-map__job-count'
+        count.textContent = String(group.length)
+        element.appendChild(count)
+      }
       const choose = () => {
         if (group.length === 1) { propsRef.current.onSelect(job.id, job); return }
         jobPickerRef.current?.remove()

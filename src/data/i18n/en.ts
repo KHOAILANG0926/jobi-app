@@ -2303,8 +2303,6 @@ export const EN: Record<string, string> = {
   "sắp có": "coming soon",
   "tuỳ chọn": "optional",
   "Ảnh minh họa (AI)": "Illustration (AI)",
-  "Theo vị trí": "By position",
-  "Xem tin": "View job",
   "Ảnh minh họa": "Illustration",
   "Minh họa": "Illustration",
   "Cơ bản {0}": "Basic {0}",

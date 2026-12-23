@@ -134,7 +134,8 @@ console.log('cardPhoto ok')
 }
 
 // 대표 2026-12-23: 프랜차이즈는 전용 사진이 있으면 사진, 없으면 공용 사진 대신 브랜드 색
-import { brandBackdropColor } from './companyLogo.ts'
+import { brandBackdropColor, jobSubPhoto } from './companyLogo.ts'
+import { photoLabel } from './cardPhoto.ts'
 const ok = (value: boolean, name: string) => eq(value, true, name)
 {
   const brand = { id: 99, name: 'Haidilao', matchKeys: ['Haidilao'], category: 'restaurant', linkTo: 'Haidilao', domain: 'haidilao.com', logoUrl: '/brand-logos/haidilao.png', initial: 'H', color: '#e50014', featured: false } as unknown as Parameters<typeof brandBackdropColor>[1][number]
@@ -145,5 +146,12 @@ const ok = (value: boolean, name: string) => eq(value, true, name)
   ok(brandBackdropColor(job, [brand], undefined, [own]) === undefined, 'brand photo wins over the colour')
   ok(brandBackdropColor(job, [brand], undefined, [{ ...own, brand_id: 98 }]) === '#e50014', "another brand's photo is not used")
   ok(brandBackdropColor({ ...job, company: 'Quán lẩu A' }, [brand]) === undefined, 'non-franchise keeps the shared photo')
+  // 대표 2026-12-23: 브랜드에 맞춰 고른 공용 사진 — 색 대신 쓰되 참고 이미지로 표시하고, 실제 브랜드 사진이 오면 비켜 준다
+  const mood = { ...own, id: 'haidilao-mood', file: '/images/industry/y.webp', illustrative: true }
+  ok(brandBackdropColor(job, [brand], undefined, [mood]) === undefined, 'illustrative brand photo replaces the colour')
+  ok(jobSubPhoto({ ...job, representativeImageId: 'haidilao-mood' }, [brand], undefined, [mood, own])?.id === 'haidilao-001', 'a real brand photo wins over the illustrative one')
+  eq(photoLabel('/images/industry/brand/brand_haidilao_001.webp'), 'Ảnh minh họa', 'illustrative brand photo is labelled')
+  for (const [brandId, category] of [[1, 'am_thuc_do_uong'], [74, 'am_thuc_do_uong'], [17, 'am_thuc_do_uong'], [11, 'san_xuat_xay_dung'], [16, 'am_thuc_do_uong']] as const)
+    eq(jobSubPhoto({ ...job, category }, [{ ...brand, id: brandId }])?.brand_id, brandId, `registered picture for brand ${brandId}`)
   ok(brandBackdropColor(job, [{ ...brand, color: '' }]) === undefined, 'invalid colour falls back to the photo')
 }

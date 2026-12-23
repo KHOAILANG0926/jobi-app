@@ -41,7 +41,7 @@ export function resolveImage(profile: PhotoProfile, o: { seed?: number; assigned
   const sel = selectImage(profile, images, o.usage)
   // 이미 배정된 사진이 맞으면 그대로 — 단 지금 더 맞는 사진(사업장 사진 > 브랜드 전용 > 공용, 같은 종류면 더 높은 대조 단계)이 있으면 그 사진이 이긴다
   // (사진을 나중에 등록해도 기존 공고에 바로 쓰이게, 대표 2026-12-15. DB 배정 값은 바꾸지 않는다). 중립 배정은 맞는 사진이 생기면 비켜 준다.
-  const level = (m?: ImageEntry | null) => (m?.workplace_ref ? 2 : m?.brand_id != null ? 1 : 0)
+  const level = (m?: ImageEntry | null) => (m?.workplace_ref ? 3 : m?.brand_id != null ? (m.illustrative ? 1 : 2) : 0)
   const fit = assigned ? auditAssigned(profile, assigned) : null
   const tierRank = (t?: string | null) => (t ? 'ABCDE'.indexOf(t) : 9)
   if (assigned && fit?.fit && !(assigned.neutral && sel.image)
@@ -67,7 +67,7 @@ export function managedPhotoKind(file: string): 'stock' | 'ai' | undefined { ret
 export const AI_PHOTO_LABEL = 'Ảnh minh họa (AI)'
 export const isAiPhoto = (url?: string | null): boolean => !!url && managedPhotoKind(url) === 'ai'
 /** 실제 공용 사진 표시(대표 2026-12-22 A안): 다른 곳에서 찍은 공용 사진(목록 kind='stock')을 그 회사 사업장으로 오해하지 않게 '참고 이미지' 표시.
- * 사업장 실제 사진(workplace_ref)·브랜드 전용 사진(brand_id)·중립 기본 이미지(khac)·기업이 올린 사진·로고는 표시하지 않는다. */
+ * 사업장 실제 사진(workplace_ref)·브랜드 전용 사진(brand_id)·중립 기본 이미지(khac)·기업이 올린 사진·로고는 표시하지 않는다. 브랜드에 맞춰 고른 공용 사진(illustrative)은 표시한다. */
 export const STOCK_PHOTO_LABEL = 'Ảnh minh họa'
 /** 사진 표시 문구 한 곳 — AI 그림이면 'Ảnh minh họa (AI)', 실제 공용 사진이면 'Ảnh minh họa', 그 밖에는 없음. */
 export function photoLabel(url?: string | null): string | null {
@@ -75,8 +75,7 @@ export function photoLabel(url?: string | null): string | null {
   const m = MANAGED.find((x) => x.file === url)
   if (!m) return null
   if (m.kind === 'ai') return AI_PHOTO_LABEL
-  const own = m as ManagedImage & { workplace_ref?: string; brand_id?: number }
-  return own.workplace_ref || own.brand_id ? null : STOCK_PHOTO_LABEL
+  return m.workplace_ref || (m.brand_id && !m.illustrative) ? null : STOCK_PHOTO_LABEL
 }
 
 export interface PhotoJob {
