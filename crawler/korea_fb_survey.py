@@ -24,7 +24,7 @@ import hashlib
 from datetime import timedelta, timezone
 
 import crawl_facebook
-from crawl_facebook import (TOP_LEVEL_POSTS_JS, account_lock_reason, advance_feed, expand_and_reread,
+from crawl_facebook import (TOP_LEVEL_POSTS_JS, account_lock_reason, expand_and_reread,
                             expand_visible_posts, extract_visible_posts, inspect_page_state, is_truncated_post,
                             mobile_group_url, parse_time_label, write_account_lock)
 
@@ -239,6 +239,38 @@ async def own_text(page, idx: int) -> dict | None:
     return r
 
 
+# 화면에 있는 글 칸마다: 순서 번호·글자 수·글 링크 여부(본문은 넘기지 않음) — 읽지 못하고 지나간 글을 세기 위한 것.
+SLOTS_JS = "() => {" + TOP_LEVEL_POSTS_JS + """
+    return tops.map(el => ({ pos: Number(el.getAttribute('aria-posinset')) || 0, len: textOf(el).length, link: !!el.querySelector(LINK) }))
+}"""
+
+
+def note_slots(seen: dict, slots: list[dict]) -> None:
+    """글 칸 순서 번호마다 가장 많이 읽힌 상태를 남긴다: read(30자 이상)·short(짧거나 사진뿐)·empty(한 번도 안 채워짐)."""
+    rank = {"empty": 0, "short": 1, "read": 2}
+    for x in slots:
+        if not x.get("pos"):
+            continue
+        st = "read" if x["len"] >= 30 else "short" if x["len"] or x["link"] else "empty"
+        if x["pos"] not in seen or rank[st] > rank[seen[x["pos"]]]:
+            seen[x["pos"]] = st
+
+
+def slot_summary(seen: dict) -> str:
+    last = max((k for k, v in seen.items() if v != "empty"), default=0)
+    n = {st: sum(1 for k, v in seen.items() if v == st and k <= last) for st in ("read", "short", "empty")}
+    return f"글 칸 {last}개 중 읽음 {n['read']} · 짧거나 사진뿐 {n['short']} · 못 읽고 지나감 {last - n['read'] - n['short']}"
+
+
+async def scroll_slowly(page) -> bool:
+    """화면 높이보다 조금씩만 내린다. 수집기 advance_feed처럼 맨 아래로 바로 뛰면 그 사이 글이 채워지기 전에 지나칠 수 있다
+    (2026-12-23 한국 그룹: 하루 13개 올라온 그룹에서 이틀 치 4개만 읽힘). 맨 아래에 닿아 있으면 True."""
+    await page.mouse.move(640, 450)
+    await page.mouse.wheel(0, random.randint(500, 700))
+    await page.wait_for_timeout(random.randint(1200, 2200))
+    return await page.evaluate("() => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 5")
+
+
 async def read_recent_posts(page, gid: str, want: int, mobile: bool = False) -> list[dict] | None:
     """그룹 최근 글(글쓴이 본문만, 접힌 글은 펼쳐서). 시험 조사·장기 수집이 함께 쓴다.
     화면이 안 열리면 None(정상적으로 글이 없는 빈 그룹의 [] 와 구분). 갈래는 ai_classify가 따로 채운다."""
@@ -248,10 +280,12 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False) -> 
     state = await inspect_page_state(page)
     if state in ("checkpoint", "session_expired"):
         raise RuntimeError(state)
-    seen_raw, seen_own, out, stall = set(), set(), [], 0
-    for _ in range(40):
+    seen_raw, seen_own, out, stall, slots = set(), set(), [], 0, {}
+    until = datetime.now() + timedelta(seconds=READ_LIMIT_S)
+    while datetime.now() < until:  # 시간 한도 안에서 읽은 데까지 돌려준다
         await expand_visible_posts(page)
         await page.wait_for_timeout(random.randint(800, 1500))
+        note_slots(slots, await page.evaluate(SLOTS_JS))
         got = await extract_visible_posts(page)
         before = len(out)
         for p in got.get("posts", []):
@@ -275,10 +309,11 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False) -> 
                         "est": (t or {}).get("estimate"), "images": len(p.get("images") or [])})
         if len(out) >= want:
             break
-        stall = stall + 1 if len(out) == before else 0
-        if stall >= 3:
+        bottom = await scroll_slowly(page)
+        stall = stall + 1 if bottom and len(out) == before else 0  # 맨 아래에서 새 글이 더 안 나올 때만 끝
+        if stall >= 4:
             break
-        await advance_feed(page)
+    print(f"  · {slot_summary(slots)}")
     return out[:want]
 
 
@@ -441,6 +476,7 @@ async def read_comments(page, url: str, cap: int = 40) -> list[str]:
     return [mask(re.sub(r"\s+", " ", t))[:300] for t in texts[:cap]]
 
 
+READ_LIMIT_S = 780  # 글 읽기 전체 한도(900초)보다 먼저 멈춰 읽은 글을 살린다
 SEARCH_LIMIT_S = 300
 
 

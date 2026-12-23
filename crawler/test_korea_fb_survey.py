@@ -76,6 +76,11 @@ check("구인 글만 연락처·급여를 센다", k.job_stats([
     {"class": "job_offer", "text": "Cần người làm công ty Ansan, ib"},
     {"class": "sell", "text": "Bán gà 20.000w 010-0000-0000"}]) == {"posts": 2, "contact": 1, "pay": 1, "both": 1})
 
+seen = {}
+k.note_slots(seen, [{"pos": 1, "len": 80, "link": True}, {"pos": 2, "len": 0, "link": False}, {"pos": 3, "len": 5, "link": True}])
+k.note_slots(seen, [{"pos": 1, "len": 0, "link": False}, {"pos": 5, "len": 90, "link": True}, {"pos": 6, "len": 0, "link": False}])
+check("못 읽고 지나간 글을 센다", k.slot_summary(seen) == "글 칸 5개 중 읽음 2 · 짧거나 사진뿐 1 · 못 읽고 지나감 2")
+
 # 4. 검색 화면 시간 한도 — 2026-11-12 첫 검색에서 215분 멈춘 사고
 import asyncio  # noqa: E402
 
