@@ -101,7 +101,7 @@ function checkInvariants(href, d, truth) {
   }
   // Current UI distinguishes an explicitly unverified area map from a verified workplace.
   // Area maps are permitted by the current rules; they must not claim an exact workplace.
-  for (const v of d.visualKinds) if (v.photos + v.logos !== 1 || (v.logos && (v.badge || !v.colored))) failures.push(`${href}: detail ④ picture must be one photo, or a brand logo on its brand colour without a photo label: ${JSON.stringify(v)}`)
+  for (const v of d.visualKinds ?? []) if (v.photos + v.logos !== 1 || (v.logos && (v.badge || !v.colored))) failures.push(`${href}: detail ④ picture must be one photo, or a brand logo on its brand colour without a photo label: ${JSON.stringify(v)}`)
   if (typeof d.detailPhotoSrc === 'string' && !d.detailPhotoSrc.startsWith('/images/')) failures.push(`${href}: detail ④ picture is not one of our images: ${d.detailPhotoSrc}`)
   if (d.aiBadges?.length > 1 || d.aiBadges?.some((b) => !b.inVisual || b.text !== 'Ảnh minh họa (AI)')) failures.push(`${href}: AI badge misplaced or wrong text: ${JSON.stringify(d.aiBadges)}`)
   if (d.brokenDetailPhotos?.length) failures.push(`${href}: detail ④ picture failed to load: ${d.brokenDetailPhotos.join(', ')}`)
@@ -192,6 +192,8 @@ if(baseUrl==='--self-test') {
   ['approximate (area) row drawn as a pin',{...area,markerCount:2,actualPoints:[...one.points,{workLocationId:2,lat:21.1002,lng:106.1,kind:'area',precision:'commune',revision:2}]},multi,false],
   ['approximate without warning',{...area,areaNotes:''},multi,false],
   ['approximate falsely verified',{...area,note:'verified',markerCount:1,actualPoints:sourcePoints([row(2,'area')])},locationGroundTruth([row(2,'area')]),false],
+  ['brand logo on its colour',{...base,visualKinds:[{photos:0,logos:1,badge:false,colored:true}]},one,true],
+  ['empty ④ picture',{...base,visualKinds:[{photos:0,logos:0,badge:false,colored:false}]},one,false],
   ['unknown map contradicts source',{...base,addrItems:[],unknownMsg:'unknown'},one,false],
  ]
  for(const [name,dom,truth,pass]of cases) {
