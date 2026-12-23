@@ -57,13 +57,15 @@
         "2026-12-14 크롤링 1단계 — 채용자 제공 근무지 우선, 지점별 판정 재사용",
         "Lee 2026-11-23",
         "Lee 2026-12-06 #1428 회사 이름 오타 허용(같은 공단·같은 이름 없을 때만, 원문 이름 불변 R5)",
-        "대표 2026-12-21 #1681 2025 통합 성(지금 성 이름 = 합쳐진 옛 성 땅 포함)·같은 이름 장소 여러 곳은 판단 보류"
+        "대표 2026-12-21 #1681 2025 통합 성(지금 성 이름 = 합쳐진 옛 성 땅 포함)·같은 이름 장소 여러 곳은 판단 보류",
+        "대표 2026-12-23 회사 이름 대조 일반 절차: 공통 고유명 + 공단/번지·로트 일치 + 후보 하나일 때만 확정, 여럿·불분명은 사람 확인"
       ],
       "code": [
         "api/location-hook.js",
         "src/lib/employerPoint.ts",
         "src/lib/autoLocationResolver.ts",
         "src/lib/companyPlaceSearch.ts",
+        "src/lib/companyNameEvidence.ts",
         "api/_lib/auto-location-runtime.mjs",
         "src/lib/administrativeArea.ts"
       ],
@@ -80,7 +82,8 @@
       ],
       "guarded": [
         "src/lib/autoLocationResolver.ts",
-        "src/lib/companyPlaceSearch.ts"
+        "src/lib/companyPlaceSearch.ts",
+        "src/lib/companyNameEvidence.ts"
       ],
       "status": "정상",
       "issue": null,
@@ -94,7 +97,10 @@
         "single_typo_name",
         "multiple_typo_name",
         "회사 이름 오타",
-        "location_ambiguous"
+        "location_ambiguous",
+        "single_shared_name",
+        "shared_name_unclear",
+        "공통 고유명"
       ],
       "also_sections": [
         "위치 못 찾을 때 Google 지도",

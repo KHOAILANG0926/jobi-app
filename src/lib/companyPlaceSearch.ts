@@ -10,6 +10,8 @@ import { companyTokens, normalizePlaceText } from './locationCandidateMatch'
 import { findIndustrialPark, foldText } from './industrialPark'
 import { NAME_HEAD_WORDS } from './shopKinds'
 import { joinHouseNumber } from './addressParse'
+import { sharedName } from './companyNameEvidence'
+import { workplaceSite } from './workplaceIdentity'
 
 /** 이름 앞뒤 수식어를 뺀 핵심 이름(띄어쓰기 없이). "JoyThai - Thai Cuisine & Hotpot" → "joythai". */
 export function coreName(name: string, opts: { keepShopHead?: boolean; whole?: boolean } = {}): string {
@@ -120,6 +122,45 @@ function atHouseNumber(address: string, street: string, onStreet: PlaceHit[]): P
   return no ? onStreet.filter((h) => houseOf(h) === no) : []
 }
 
+type NearName = 'short' | 'typo' | 'same' | 'unclear'
+// 근거별 사유 글자: [후보 1곳 확정, 후보 여럿(사람 확인)]
+const NEAR_REASON = { short: ['short_name_address', 'short_name_ambiguous'], typo: ['single_typo_name', 'multiple_typo_name'], shared: ['single_shared_name', 'multiple_shared_name'] } as const
+
+/** 같은 이름이 하나도 없을 때의 한 절차(대표 2026-12-23): ① 이름 근거 ② 공단 또는 번지·로트 일치 ③ 후보 하나 — 셋이 모두 맞을 때만 확정한다.
+ *  이름 근거는 약칭이 글자까지 같음(4글자 미만, Lee 2026-11-23) · 1~2글자 오타(같은 공단에서만, Lee 2026-12-06 #1428, 원문 이름은 바꾸지 않음 R5) · 공통 고유명(sharedName).
+ *  약칭·공통 고유명은 신규 수집에만 쓴다(기존 공고 재시도는 종전 판정 유지). 후보가 여럿이거나 고유명이 불분명하면 사람 확인, 공단만 같으면 근거가 아니다. */
+function pickNearName(names: string[], address: string, hits: PlaceHit[], at: { parkInAddress: boolean; numbered: string; samePlace: (h: PlaceHit) => boolean; intake: boolean }): { hit: PlaceHit | null; reason: string } {
+  const basisOf = (n: string, h: PlaceHit): NearName | '' => {
+    const key = coreName(n)
+    if (at.intake && key && key.length < 4 && key === coreName(h.name)) return 'short'
+    if (at.parkInAddress && [true, false].some((keepShopHead) => typoCoreMatch(coreName(n, { keepShopHead }), coreName(h.name, { keepShopHead })))) return 'typo'
+    return at.intake ? sharedName(n, h.name, [address, h.address]) : ''
+  }
+  const order: NearName[] = ['short', 'typo', 'same', 'unclear']
+  const near = hits.filter((h) => h.id).map((h) => ({ h, basis: order.find((o) => names.some((n) => basisOf(n, h) === o)) }))
+  const kind = (['short', 'typo'] as const).find((k) => near.some((x) => x.basis === k)) ?? 'shared'
+  const named = near.filter((x) => (kind === 'shared' ? x.basis === 'same' || x.basis === 'unclear' : x.basis === kind))
+  if (!named.length) return { hit: null, reason: 'no_core_name' }
+  const [single, several] = NEAR_REASON[kind]
+  // 자리 근거: 공단(또는 번지가 붙은 거리)이 같음. 공단·번지가 없는 주소는 로트와 구역이 같을 때만. 번지가 적힌 주소는 번지까지 같아야 한다(오타는 종전대로 거리까지).
+  const site = workplaceSite(address)
+  const lots = (h: PlaceHit) => { const s = workplaceSite(h.address); return s.lots.length && site.lots.length && s.area && s.area === site.area ? site.lots.some((l) => /\d/.test(l) && s.lots.includes(l)) : null }
+  const stated = at.parkInAddress || !!at.numbered
+  const there = named.filter((x) => (stated ? at.samePlace(x.h) : lots(x.h) === true))
+  const placed = at.numbered && kind !== 'typo' ? there.filter((x) => atHouseNumber(address, at.numbered, [x.h]).length) : there
+  if (placed.length > 1) return { hit: null, reason: several }
+  if (!placed.length) {
+    if (kind === 'short') return { hit: null, reason: several }
+    // 고유명은 분명히 같은데 원문에 공단·번지·로트가 없어 자리를 맞춰 볼 수 없으면 사람 확인
+    if (!stated && !site.lots.length) return { hit: null, reason: named.some((x) => x.basis === 'same') ? 'shared_name_unclear' : 'no_core_name' }
+    return { hit: null, reason: at.numbered && !there.length ? 'street_mismatch' : 'park_mismatch' }
+  }
+  const { h, basis } = placed[0]!
+  // 같은 공단이어도 양쪽에 적힌 로트가 서로 다르면 공통 고유명만으로 확정하지 않는다
+  if (kind === 'shared' && (basis !== 'same' || lots(h) === false)) return { hit: null, reason: 'shared_name_unclear' }
+  return { hit: h, reason: single }
+}
+
 /** 핵심 이름이 같은 후보 1곳. 여럿이면 원문 거리 이름이 주소에 있는 것만 남겨 1곳일 때만.
  *  다른 지점·다른 회사를 잘못 확정하지 않게(#560, Lee "잘못된 위치 확정은 0건"): 원문이 번지 주소인데 후보 주소에 그 거리가 없거나,
  *  원문 공단과 후보 주소의 공단이 다르면 고르지 않는다(보류). */
@@ -128,17 +169,8 @@ export function pickCompanyPlace(names: string | string[], rawAddress: string, h
   const address = joinHouseNumber(rawAddress)
   const list = (Array.isArray(names) ? names : [names]).filter((n) => String(n ?? '').trim())
   const exact = hits.filter((h) => h.id && list.some((n) => sameCoreName(n, h.name)))
-  // 회사 이름 오타 허용(Lee 2026-12-06 WOOJOEN ↔ Google "Woojeon Vina", #1428): 같은 이름이 하나도 없을 때만, 같은 공단 안의 후보 중 이름이 1~2글자 다르거나 순서만 다른 곳을 같은 이름으로 본다.
-  // 공단 이름이 원문에 없으면 쓰지 않는다(성은 resolver가 본다). 원문 회사 이름은 바꾸지 않는다(R5) — 위치 판정에만 쓴다.
   const parkInAddress = !!findIndustrialPark(address) || !!parkNameOf(address)
-  const typoNamed = exact.length || !parkInAddress ? [] : hits.filter((h) => h.id && list.some((n) => [true, false].some((keepShopHead) => typoCoreMatch(coreName(n, { keepShopHead }), coreName(h.name, { keepShopHead })))))
-  // 짧은 약칭은 글자 수 대신 같은 공단 또는 번지 근거까지 일치할 때만 채택한다.
   const numbered = numberedStreet(address)
-  const short = intake && !exact.length && (parkInAddress || numbered) ? hits.filter((h) => h.id && list.some((n) => {
-    const key = coreName(n)
-    return key && key.length < 4 && key === coreName(h.name)
-  })) : []
-  const named = exact.length ? exact : short.length ? short : typoNamed
   // Lee 2026-11-23: Google이 찾은 회사·사업장은 추가 검증 없이 채택 — 같은 이름이 1곳이면 번지·공단 일치로 다시 거르지 않는다(원래 성 안은 resolveMain이 본다).
   // 같은 이름이 여럿일 때만 아래 거리·번지·공단 좁히기를 쓴다('같은 이름 1곳' 조건). VietMap·Goong 등 다른 공급자는 예전 판정 그대로(#560·#616).
   if (googleSingle && exact.length === 1) return { hit: exact[0]!, reason: 'single_core_name' }
@@ -169,16 +201,11 @@ export function pickCompanyPlace(names: string | string[], rawAddress: string, h
       return !(next && /^(?:\d+|i|ii|iii|iv|v|vi)$/.test(next) && !/(?:\d+|i|ii|iii|iv|v|vi)$/.test(a))
     })
   }
-  const same = named.filter((h) => (!numbered || has(h, numbered)) && samePark(h))
-  if (short.length) {
-    const matches = numbered ? atHouseNumber(address, numbered, same) : same
-    return matches.length === 1 ? { hit: matches[0], reason: 'short_name_address' } : { hit: null, reason: 'short_name_ambiguous' }
-  }
-  if (!exact.length && same.length === 1) return { hit: same[0], reason: 'single_typo_name' }
-  if (!exact.length && same.length > 1) return { hit: null, reason: 'multiple_typo_name' }
-  if (named.length && !same.length) return { hit: null, reason: numbered && !named.some((h) => has(h, numbered)) ? 'street_mismatch' : 'park_mismatch' }
+  const samePlace = (h: PlaceHit) => (!numbered || has(h, numbered)) && samePark(h)
+  if (!exact.length) return pickNearName(list, address, hits, { parkInAddress, numbered, samePlace, intake })
+  const same = exact.filter(samePlace)
+  if (!same.length) return { hit: null, reason: numbered && !exact.some((h) => has(h, numbered)) ? 'street_mismatch' : 'park_mismatch' }
   if (same.length === 1) return { hit: same[0], reason: 'single_core_name' }
-  if (same.length === 0) return { hit: null, reason: 'no_core_name' }
   const street = streetOf(address)
   if (!street) return { hit: null, reason: 'multiple_no_street' }
   const onStreet = same.filter((h) => ` ${normalizePlaceText(h.address)} `.includes(` ${street} `))
