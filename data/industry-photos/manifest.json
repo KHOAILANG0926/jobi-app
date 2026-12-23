@@ -3204,16 +3204,16 @@
       "sha256": "50d2f13532f5d700bb164613f305fe82e2e9b6b59356112534489f8dc651853e"
     },
     {
-      "id": "brand_spx_001",
-      "file": "/images/industry/brand/brand_spx_001.webp",
+      "id": "brand_shopee_001",
+      "file": "/images/industry/brand/brand_shopee_001.webp",
       "group": "san_xuat_xay_dung",
       "roles": [],
       "env": null,
       "fits": "any",
       "kind": "stock",
-      "brand_id": 11,
+      "brand_id": 13,
       "illustrative": true,
-      "source": "brand_spx_001",
+      "source": "brand_shopee_001",
       "scene": "상자가 쌓인 물류창고(사람 없음)",
       "review": {
         "by": "claude",

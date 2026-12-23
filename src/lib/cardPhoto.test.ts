@@ -151,7 +151,7 @@ const ok = (value: boolean, name: string) => eq(value, true, name)
   ok(brandBackdropColor(job, [brand], undefined, [mood]) === undefined, 'illustrative brand photo replaces the colour')
   ok(jobSubPhoto({ ...job, representativeImageId: 'haidilao-mood' }, [brand], undefined, [mood, own])?.id === 'haidilao-001', 'a real brand photo wins over the illustrative one')
   eq(photoLabel('/images/industry/brand/brand_haidilao_001.webp'), 'Ảnh minh họa', 'illustrative brand photo is labelled')
-  for (const [brandId, category] of [[1, 'am_thuc_do_uong'], [74, 'am_thuc_do_uong'], [17, 'am_thuc_do_uong'], [11, 'san_xuat_xay_dung'], [16, 'am_thuc_do_uong']] as const)
+  for (const [brandId, category] of [[1, 'am_thuc_do_uong'], [74, 'am_thuc_do_uong'], [17, 'am_thuc_do_uong'], [13, 'san_xuat_xay_dung'], [16, 'am_thuc_do_uong']] as const)
     eq(jobSubPhoto({ ...job, category }, [{ ...brand, id: brandId }])?.brand_id, brandId, `registered picture for brand ${brandId}`)
   ok(brandBackdropColor(job, [{ ...brand, color: '' }]) === undefined, 'invalid colour falls back to the photo')
 }
