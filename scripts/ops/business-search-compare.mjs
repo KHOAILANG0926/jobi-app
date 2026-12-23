@@ -24,7 +24,7 @@ function originalStreet(address) {
 const areaText = (address) => String(address).split(/,|\s[-–]\s/).slice(-3).join(', ').trim()
 function judge(job, poi) {
   if (!poi) return {found: false, why: 'no_single_exact_name'}
-  const inside = withinOriginalProvince(job.address, job.location, poi) // 위치 확인 서버와 같은 판정
+  const inside = withinOriginalProvince(job.address, job.location, {...poi, resolvedAddress: poi.address}) // 위치 확인 서버와 같은 판정
   const street = originalStreet(job.address)
   const text = ` ${normalizePlaceText(poi.address || '')} `
   const streetOk = street ? text.includes(` ${street} `) : null
