@@ -106,6 +106,11 @@ eq(checkAiCompany('Cơm Thố Anh Nguyễn', 'Cơm Thố Anh Nguyễn - Từ Sơ
 eq(checkAiCompany('CTY - FUSHAN', 'CTY FUSHAN THƯỞNG 14.000.000Đ').reason, 'ok', 'AI: only separators differ from the text')
 eq(checkAiCompany('VINAMILK VIỆT NAM', 'CƠ HỘI VIỆC LÀM TẠI VINAMILK - BẮC NINH').reason, 'ai_not_in_source', 'hold: AI name not written in the text (made up)')
 eq(checkAiCompany('AN', 'BAN MAI tuyển nhân viên').reason, 'ai_not_in_source', 'hold: AI text inside a word is not a match')
+// 2026-12-23 Zalo 글: 이름 끝 괄호에 다음 글자가 띄어쓰기 없이 붙어 '원문에 없는 이름'으로 빠졌다
+eq(checkAiCompany('Công ty TNHH Khoa học Kỹ thuật AVC (Việt Nam)', 'Công ty TNHH Khoa học Kỹ thuật AVC (Việt Nam)Tuyển dụng không qua trung gian').reason, 'ok', 'AI: text glued after the closing bracket')
+eq(checkAiCompany('(ABC) Vina', 'Tuyển(ABC) Vina gấp').reason, 'ok', 'AI: text glued before the opening bracket')
+eq(checkAiCompany('ABC (VN', 'ABC (VNX) tuyển').reason, 'ai_not_in_source', 'hold: still not inside a word')
+eq(checkAiCompany('BAN', 'BANH MI tuyển').reason, 'ai_not_in_source', 'hold: prefix of a word is not a match')
 eq(checkAiCompany(null, 'Tuyển gấp 5 nam nữ').reason, 'ai_none', 'AI says no name')
 eq(checkAiCompany('Ai đó', 'DOOKKI ĐANG TUYỂN:\n댓글\nAi đó').reason, 'ai_not_in_source', 'hold: a name only in the comments is not the employer')
 // 2026-12-03 Vieclam.net(실행 47127143947): 사이트 회사 칸이 담당자 "Chị Cindy" — 호칭+사람 이름은 회사가 아니다, 제목의 상호를 읽는다

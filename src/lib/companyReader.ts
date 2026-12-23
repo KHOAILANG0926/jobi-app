@@ -187,7 +187,9 @@ const flat = (s: string) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' '
 const key = (s: string) => flat(s).toLowerCase().replace(SEP, ' ').trim()
 const escapeRx = (s: string) => key(s).split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\-–—:|•*]+')
 // 낱말 경계: 앞뒤가 글자·숫자가 아니어야 한다("AN" ⊂ "BAN" 같은 낱말 속 일치는 이름이 아님).
-const wordRx = (s: string) => new RegExp(`(?<![\\p{L}\\p{N}\\p{M}])${escapeRx(s)}(?![\\p{L}\\p{N}\\p{M}])`, 'iu')
+// 이름의 끝이 괄호 같은 기호면 그 기호가 이미 경계다 — "CÔNG TY ABC (Việt Nam)Tuyển dụng"처럼 다음 글자가 붙어 있어도 같은 이름.
+const LETTER = '[\\p{L}\\p{N}\\p{M}]'
+const wordRx = (s: string) => new RegExp(`(?<!${LETTER}(?=${LETTER}))${escapeRx(s)}(?!(?<=${LETTER})${LETTER})`, 'iu')
 
 export type CompanyAiRead = { name: string; reason: 'ok' | 'ai_none' | 'ai_not_in_source' }
 
