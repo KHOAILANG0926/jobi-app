@@ -460,6 +460,15 @@ def collect(page, groups: list[str], limit: int):
     """채용 그룹을 하나씩 열어 아직 안 본 글을 limit건까지 돌려준다. (글 목록, 읽은 그룹 수)"""
     global _PAGE
     _PAGE = page
+    # 진단(2026-12-23 실행 51233189610 — 포스터가 blob:// 주소라 받는 곳에 넘길 수 없음): 방을 여는 동안 받은 그림 응답의 호스트·종류만 센다
+    shots = []
+    def on_resp(r):
+        try:
+            if (r.headers.get("content-type") or "").startswith("image/") or r.request.resource_type in ("image",):
+                shots.append((urlsplit(r.url).netloc, r.request.resource_type, r.status, r.url))
+        except Exception:
+            pass
+    page.on("response", on_resp)
     seen, out, opened = load_seen(), [], 0
     for name in groups:
         if len(out) >= limit:
@@ -479,6 +488,22 @@ def collect(page, groups: list[str], limit: int):
             out.append(job)
             if len(out) >= limit:
                 break
+    counts = {}
+    for host, kind, status, _ in shots:
+        k = f"{host}|{kind}|{status}"
+        counts[k] = counts.get(k, 0) + 1
+    print("그림 응답: " + json.dumps(counts, ensure_ascii=False))
+    import urllib.request
+    tried = set()
+    for host, kind, status, url in shots:
+        if host in tried or "ava" in host or host.startswith("res-zalo") or not url.startswith("https://"):
+            continue
+        tried.add(host)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as resp:
+                print(f"쿠키 없이 받기: {host} → {resp.status} {resp.headers.get('content-type')} {len(resp.read())}바이트")
+        except Exception as exc:
+            print(f"쿠키 없이 받기: {host} → 실패 {type(exc).__name__} {getattr(exc, 'code', '')}")
     return out, opened
 
 
