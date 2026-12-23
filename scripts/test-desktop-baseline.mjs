@@ -121,7 +121,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapCanvas.tsx",
-    "sha256": "3a5f55476b9df0ab17c71d281af42e4dfd159a9c017a1c02a15adeabca65d7ef",
+    "sha256": "de3e163a2906d7c27e6ea30934353989e141a2590e1145d42112439ef31bd2e1",
     "restore": [
       [
         "'./map/DesktopGeoapifyMapCanvas'",
@@ -131,7 +131,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/map/DesktopGeoapifyMapCanvas.tsx",
-    "sha256": "b1fe33c02596e1ba80be63cfab82e06aef2f799630897c756887bff6de226c47",
+    "sha256": "b71be9fba6fabed9e615bba19bc82286d92d81bbeea19e7e8f68ae857a86aa74",
     "restore": []
   }
 ]
