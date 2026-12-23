@@ -127,6 +127,33 @@ def jobs(rows, group):
               bg: [...row.querySelectorAll('[style*="background-image"]')].map(e => [(e.style.backgroundImage.match(/url\(["']?([a-z]+:\/\/[^/"')]+)/) || [])[1] || '', e.className.slice(0, 40)]).slice(0, 3)}))"""), ensure_ascii=False))
         except Exception as exc:
             print(f"사진 칸 진단 실패: {type(exc).__name__}")
+        # 진단 2(실행 51234659569 — 방을 열어도 그림 응답 0): 포스터 원래 주소를 화면 속 자료에서 찾는다. 호스트·위치 이름만 기록(경로 없음)
+        try:
+            print("포스터 주소 진단: " + json.dumps(_PAGE.evaluate(r"""() => {
+              const host = (u) => { try { return new URL(u).hostname } catch { return '' } }
+              const res = {}
+              for (const e of performance.getEntriesByType('resource')) { const k = e.initiatorType + '|' + host(e.name); res[k] = (res[k] || 0) + 1 }
+              const img = [...document.querySelectorAll('#messageView img.zimg-el')].pop()
+              const found = {}
+              if (img) {
+                for (const a of img.getAttributeNames()) found['attr:' + a] = host(img.getAttribute(a)) || String(img.getAttribute(a)).slice(0, 12)
+                const fk = Object.keys(img).find(k => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'))
+                let f = fk ? img[fk] : null, depth = 0
+                const seen = new Set()
+                const walk = (o, path, d) => {
+                  if (!o || typeof o !== 'object' || d > 4 || seen.has(o)) return
+                  seen.add(o)
+                  for (const [k, v] of Object.entries(o)) {
+                    if (typeof v === 'string' && /^https?:\/\//.test(v) && !/ava-talk|res-zalo/.test(v)) found[path + '.' + k] = host(v)
+                    else if (v && typeof v === 'object' && !(v instanceof Node) && k !== '_owner' && k !== 'return') walk(v, path + '.' + k, d + 1)
+                  }
+                }
+                while (f && depth < 15) { walk(f.memoizedProps, 'p' + depth, 0); f = f.return; depth++ }
+              }
+              return { resources: res, found: Object.fromEntries(Object.entries(found).slice(0, 30)) }
+            }"""), ensure_ascii=False))
+        except Exception as exc:
+            print(f"포스터 주소 진단 실패: {type(exc).__name__}")
     print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
 
 
