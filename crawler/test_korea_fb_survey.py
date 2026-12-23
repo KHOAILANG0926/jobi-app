@@ -142,6 +142,9 @@ check("일자리 칸: 제목·지역·급여·번호", (j["title"], j["region"],
 check("원문에서 Facebook 주소·화면 단추만 뺌", "facebook" not in j["text"] and "번역 보기" not in j["text"] and "12.000w -3.3% thuế" in j["text"])
 check("원문에 없는 급여·회사는 비움", (lambda x: (x["price"], x["company"]))(k.job_fields(A, {**ans, "pay": "lương 15k", "company": "ABC"})) == ("", ""))
 check("다시 올린 같은 자리는 같은 번호", k.job_fields("Mọi người ơi\n" + A.replace("12.000w", "11.000w"), ans)["source_id"] == j["source_id"])
+def sid(area): return k.job_fields(A.replace("효창공원역", area), {**ans, "area": area})["source_id"]
+check("번지 뒤 건물·층은 같은 자리, 다른 번지는 다른 자리", sid("서울 강남구 선릉로 530") == sid("서울 강남구 선릉로 530 고담식당 2F") == sid("서울 강남구 선릉로 530, 2층")
+      and len({sid(x) for x in ("서울 강남구 선릉로 530", "서울 강남구 선릉로 53", "서울 강남구 선릉로 530-1", "서울 강남구 강남대로 96길 12", "서울 강남구 강남대로 96길 14", "서울 강남구 강남대로 96")}) == 6)
 check("다른 역은 다른 번호", k.job_fields(A.replace("효창공원역", "노원역"), {**ans, "area": "노원역"})["source_id"] != j["source_id"])
 check("지역·하는 일·번호 없거나 지어낸 지역이면 보내지 않음", [k.job_fields(t, r)["skip"] for t, r in (
     (A, {**ans, "area": "강남역"}), (A, {**ans, "sido": "Seoul"}), (A, {**ans, "kind": "마사지"}), (A, {**ans, "work": "rửa bát"}), (A.replace("010 1234 5678", "ib"), ans))]

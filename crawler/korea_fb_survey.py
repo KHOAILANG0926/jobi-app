@@ -479,7 +479,9 @@ def job_fields(text: str, r: dict) -> dict:
         return {"skip": "no_phone"}
     title = f"{JOB_KINDS[r['kind']]} – {area}"
     # 같은 사람이 같은 곳의 같은 일을 다시 올리거나 여러 그룹에 올린 글은 한 건(원문 글자가 조금 달라도)
-    key = "|".join([re.sub(r"\D", "", phone), r["kind"], re.sub(r"[\W_]+", "", _flat(area))])
+    # 번지 뒤의 건물·층은 비교에서 뺀다('선릉로 530'과 '선릉로 530 고담식당 2F'가 두 건이 된 2026-12-23 사례)
+    lot = re.match(r".*?[가-힣\d]+(?:로|길|동|리|가)\s*\d+(?:-\d+)?(?!\d|-|번?길)", area)
+    key = "|".join([re.sub(r"\D", "", phone), r["kind"], re.sub(r"[\W_]+", "", _flat(lot.group(0) if lot else area))])
     return {"source": "facebook", "source_id": "kr-" + hashlib.sha256(key.encode()).hexdigest()[:24], "kind": "job", "title": title,
             "text": clean_post_text(text), "job": r["kind"], "region": r["sido"], "address": area, "company": quoted("company", 80),
             "price": quoted("pay", 60), "contact": phone}
