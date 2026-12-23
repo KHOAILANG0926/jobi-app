@@ -115,9 +115,11 @@ def invite_url(value):
 
 
 def logged_in(page) -> bool:
-    """대화 검색 칸이 보이면 로그인된 화면(QR 화면에는 없음)."""
+    """대화 검색 칸 또는 대화 목록 탭(Tất cả·Chưa đọc)이 보이면 로그인된 화면(QR 화면에는 없음).
+    2026-12-22: 로그인된 화면인데 검색 칸이 입력칸이 아니라 글자로만 보여 '로그인 없음'으로 잘못 판정(실행 51209867111)."""
     return bool(page.evaluate(r"""() => [...document.querySelectorAll('input')].some(i =>
-      i.getClientRects().length && /tìm kiếm|search/i.test(i.placeholder || ''))"""))
+      i.getClientRects().length && /tìm kiếm|search/i.test(i.placeholder || ''))
+      || /(^|\n)\s*(Tất cả|All)\s*\n[\s\S]{0,40}(Chưa đọc|Unread)/.test(document.body ? document.body.innerText : '')"""))
 
 
 def group_names(page) -> list[str]:
