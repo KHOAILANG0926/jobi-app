@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer, { type MapSummaryResult } from '../components/home/DesktopHomeMapExplorer'
 import MapSummaryResults from '../components/home/MapSummaryResults'
+import SeasonMascot from '../components/home/SeasonMascot'
 import PremiumJobsSection from '../components/home/PremiumJobsSection'
 import { pickPremiumJobs } from '../lib/premiumJobs'
 import { usePremiumJobIds } from '../lib/usePremiumJobIds'
@@ -451,6 +452,8 @@ export function Home() {
           )}
         </section>
       )}
+
+      <SeasonMascot />
 
       <ApplyModal status={status} job={applyJob} profile={profile} onConfirm={confirm} onClose={close} onRetry={retry} />
     </div>
