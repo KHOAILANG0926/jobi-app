@@ -76,7 +76,10 @@ def read_group(page, group):
         counts = page.evaluate(r"""() => ({panes: document.querySelectorAll('#messageView').length,
           items: document.querySelectorAll('#messageView .chat-item').length,
           texts: document.querySelectorAll('#messageView .text-message, #messageView .text-message__content').length,
-          imgs: document.querySelectorAll('#messageView img').length})""")
+          imgs: document.querySelectorAll('#messageView img').length,
+          // 메시지 안 요소의 class 이름 빈도(이름만, 내용 없음) — 글·사진 칸 이름을 찾기 위함
+          classes: Object.entries([...document.querySelectorAll('#messageView .chat-item *')].reduce((m, e) => {
+            for (const c of e.classList) m[c] = (m[c] || 0) + 1; return m }, {})).sort((a, b) => b[1] - a[1]).slice(0, 45).map(x => x[0] + ':' + x[1]).join(' ')})""")
         raise ValueError(f"no_readable_messages 글줄 {len(rows or [])}·사진줄 {sum(1 for r in rows or [] if r['images'])} · 화면 {counts}")
     return rows
 
