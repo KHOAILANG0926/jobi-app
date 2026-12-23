@@ -2,6 +2,7 @@ import SalaryTicket from './SalaryTicket'
 import { planJobDirections } from '../../lib/directionsPlan'
 import { getUserLocation, onUserLocation } from '../../lib/userLocation'
 import { fitWithNearest } from '../../lib/fitPins'
+import { useMyLocationView } from './useMyLocationView'
 // 메인 중간 영역 — "내 주변 일자리 지도 + 선택한 공고 패널" (2026-10-01).
 // 왼쪽: 탐색 조건(위치·반경 / 급여 / 업종 / Thêm điều kiện) + 지도, 오른쪽: 선택 공고 1차 판단 패널.
 // 지도·거리에는 확인된 근무지만 쓴다(homeMapFilters.verifiedJobPoints). 데이터 필드가 아직 없는
@@ -246,6 +247,7 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
     return onUserLocation(apply)
   }, [])
 
+  const { showMyLocation, changeMapMode } = useMyLocationView(setMapMode, setCameraRequest, () => setCameraRequest(fitWithNearest(origin.point, markersRef.current)))
   const useCurrentLocation = () => {
     setChosenRegion(null)
     setLocMenuOpen(false)
@@ -259,7 +261,9 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
         if (!validPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude })) { setGeoState('denied'); return }
         setRadiusActive(true)
         setOrigin({ kind: 'user', point: { lat: pos.coords.latitude, lng: pos.coords.longitude }, accuracyMeters: pos.coords.accuracy })
-        // 지도 이동은 아래 '내 위치 + 가까운 핀' 맞춤이 한다(2026-10-21)
+        const point = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+        fittedWithPins.current = `${point.lat},${point.lng}`   // 단추로 부른 위치는 핀 맞춤 대신 위성으로 가까이
+        showMyLocation(point)
         setGeoState('idle')
       },
       () => { if (request === locationRequest.current) { setGeoState('denied'); setLocMenuOpen(true) } },
@@ -503,9 +507,10 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
         <Suspense fallback={<div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div>}>
           <HomeMapCanvas initialViewport={initialViewport} cameraRequest={cameraRequest} onViewportChange={onViewportChange} radiusActive={radiusActive} pickingOrigin={pickingOrigin} onOriginPick={pickOrigin} origin={origin.point} originIsUser={origin.kind === 'user'} radiusKm={filters.radiusKm} recenterRequest={recenterRequest}
             markers={markers} selectedId={selectedId} selectedPoint={selected?.point} onSelect={selectJob} onNearbyChange={setNearbyState}
-            mapMode={mapMode} onMapModeChange={setMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
+            mapMode={mapMode} onMapModeChange={changeMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
         </Suspense>
         )}
+        <button type="button" className="near-locate" onClick={useCurrentLocation} disabled={geoState === 'loading'}><LocateFixed size={18} aria-hidden /> <T>{geoState === 'loading' ? 'Đang xác định vị trí…' : 'Vị trí của tôi'}</T></button>
       </div>
 
       {/* 지도 아래 공고 목록(대표 2026-12-23): 목록 칸 안에서 내리면 이어서 나오고, 전체 보기는 같은 조건의 전체 목록으로 */}

@@ -2359,6 +2359,7 @@ export const EN: Record<string, string> = {
   "Nhà tuyển dụng nổi bật": "Featured employers",
   "Quảng cáo": "Ad",
   "Việc làm bạn nên xem": "Jobs you should see",
+  "Vị trí của tôi": "My location",
   "Không lấy được vị trí. Bạn có thể chọn khu vực ở mục Đổi vị trí.": "Could not get your location. Choose an area under Change location.",
   "Vị trí đã chọn không còn được lưu sau khi tải lại trang — đang hiển thị mọi khu vực.": "Your chosen location was cleared on reload — showing all areas.",
   "Chọn lại vị trí": "Choose location again",

@@ -65,7 +65,7 @@
 .hme.hmx .hme__panel { flex: 1; min-height: 0; height: auto; border: 0; padding: 0 8px 0 0; overflow-y: auto; }
 .near-all { grid-area: all; justify-self: end; }
 .near-total { position: absolute; top: 12px; left: 12px; z-index: 1050; margin: 0; padding: 7px 14px; border-radius: 999px; background: #fff; box-shadow: 0 1px 5px rgba(15, 23, 42, .2); color: var(--near-green); font-size: 14px; font-weight: 600; pointer-events: none; }
-.near-locate { position: absolute; right: 12px; bottom: 34px; z-index: 1050; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(15, 23, 42, .28); color: var(--near-green); cursor: pointer; }
+.near-locate { position: absolute; right: 12px; bottom: 34px; z-index: 1050; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px 0 12px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 1px 6px rgba(15, 23, 42, .28); color: var(--near-green); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 
 /* ── 핀 작은 창 ── */
 .near-pop { position: absolute; z-index: 1100; padding: 8px; box-sizing: border-box; border-radius: 14px; background: #fff; box-shadow: 0 8px 26px rgba(15, 23, 42, .28); pointer-events: none; }
