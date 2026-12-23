@@ -90,10 +90,13 @@ def _hash(*parts) -> str:
 
 
 def jobs(rows, group):
-    seen = set()
+    seen, skipped = set(), {}
     for row in reversed(rows):
         text = row["text"]
-        if social.early_verdict(text, not social.is_truncated_post(text)):
+        verdict = social.early_verdict(text, not social.is_truncated_post(text))
+        if verdict:
+            k = f"{verdict[0]}{'(사진만)' if not text and row['images'] else ''}"
+            skipped[k] = skipped.get(k, 0) + 1
             continue
         key = row["id"]
         if not key or key in seen:
@@ -115,6 +118,8 @@ def jobs(rows, group):
         yield job
         if len(seen) == 20:
             break
+    # 진단(2026-12-23 실행 51230169716 — 5곳을 읽었는데 새 글 0건): 건너뛴 사유별 개수만
+    print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
 
 
 def invite_url(value):
