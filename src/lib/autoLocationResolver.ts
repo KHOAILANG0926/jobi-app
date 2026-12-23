@@ -24,7 +24,7 @@ export interface ResolverDeps {
   /** 받는 곳이 지점별 독립 공고로 나눌 때만(2026-12-14): 한도·장애 매장만 deferredStores로 돌려주고 찾은 매장은 그대로 판정한다. 없으면 한 매장이라도 막히면 공고 전체 보류. */
   holdPerStore?: boolean
   expandMapLink?(value: string): Promise<string>
-  withinAdministrativeArea?(addresses:string[],point:{lat:number;lng:number}): Promise<boolean>
+  withinAdministrativeArea?(addresses:string[],point:{lat:number;lng:number;resolvedAddress?:string}): Promise<boolean>
   remainingCalls?: number
   cached(key: string): Promise<unknown | null>
   cache(key: string, data: unknown): Promise<void>

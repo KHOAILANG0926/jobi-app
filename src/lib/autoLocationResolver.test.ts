@@ -446,3 +446,18 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   const outside = await run(false, [21.2839494, 106.2038184])
   assert(outside.r.kind === 'unresolved' && !('lat' in outside.r), 'Goong도 성 밖이면 따르지 않음: ' + JSON.stringify(outside))
 }
+
+// 대표 2026-12-23 "경계 검사 수정": Google 주소의 공단·성이 원문과 같으면 단순화한 경계 밖이어도 확정(저장 없는 다시 판정의 실제 Google 답).
+{
+  const { withinOriginalProvince } = await import('./administrativeArea.ts')
+  const address = 'KCN Nam Đình Vũ, Hải Phòng'
+  const run = (formattedAddress: string) => resolver.resolveAutoLocation({ id: 0, company: 'TRẠNG BÙNG METAL', location: address, targets: [{ address, workLocationId: null }] }, {
+    ...deps, intake: true, async reserve() { return true }, async request() { return [] }, async goong() { return {} },
+    async withinAdministrativeArea(a: string[], p: { lat: number; lng: number; resolvedAddress?: string }) { return withinOriginalProvince(a[0]!, a[1] ?? '', p) },
+    async google() { return { places: [{ id: 'tb', displayName: { text: 'CÔNG TY TNHH KIM KHÍ TRẠNG BÙNG' }, formattedAddress, location: { latitude: 20.8092351, longitude: 106.8084733 } }] } },
+  } as never)
+  const got = await run('Lô CN3-03, Khu phi thuế quan và Khu công nghiệp Nam Đình Vũ, Khu 1, Đông Hải, Hải Phòng')
+  assert(got.kind === 'exact' && /Google tb/.test(String((got as { source?: string }).source)), '같은 공단·같은 성: ' + JSON.stringify(got))
+  const other = await run('Khu công nghiệp Nam Đình Vũ, Quảng Ninh')
+  assert(other.kind === 'unresolved', '성이 다르면 확정하지 않음: ' + JSON.stringify(other))
+}

@@ -7,7 +7,7 @@
 // 채택: 핵심 이름이 같은 후보 1곳(여럿이면 원문 거리 이름으로 좁혀 1곳) → 원래 성 경계 안인지는 resolver가 다시 본다.
 // 결과는 '대략 위치(area)' — 화면은 chưa xác minh 그대로, 핀만 실제 업체 자리.
 import { companyTokens, normalizePlaceText } from './locationCandidateMatch'
-import { findIndustrialPark, foldText } from './industrialPark'
+import { findIndustrialPark, foldText, parkWordsOf } from './industrialPark'
 import { NAME_HEAD_WORDS } from './shopKinds'
 import { joinHouseNumber } from './addressParse'
 import { sharedName } from './companyNameEvidence'
@@ -90,18 +90,10 @@ const NUMBERING_WORD = /^(?:\d+|i|ii|iii|iv|v|vi)$/
 const EXTENSION = /^([a-z0-9 ]+)\|\1 (?:khu )?mo rong$/
 /** 원문 주소의 공단 이름: KCN/CCN/khu công nghiệp 뒤 2낱말(+번호, 예 "que vo 2"), 쉼표·괄호·지역 말에서 끊음. 없으면 ''. */
 export function parkNameOf(address: string): string {
-  for (const part of String(address ?? '').split(/[,(;]|\s[-–]\s/)) {
-    const m = ` ${normalizePlaceText(part)} `.match(/ (?:kcn|ccn|khu cong nghiep|cum cong nghiep|khu cn|cum cn) (.+)$/)
-    if (!m) continue
-    const words = m[1].trim().split(' ').filter(Boolean)
-    const stop = words.findIndex((w, i) => /^(?:tinh|tp|phuong|xa|huyen|quan|khu|mo|lo|so)$/.test(w) ||
-      /^(?:thanh pho|thi xa|thi tran|bac ninh|bac giang|ha noi|hai duong|hung yen)$/.test(`${w} ${words[i + 1] ?? ''}`))
-    const name = (stop >= 0 ? words.slice(0, stop) : words).slice(0, 2)
-    const num = words[name.length]
-    if (name.length && num && /^(?:\d+|i|ii|iii|iv|v|vi)$/.test(num)) name.push(num)
-    if (name.length) return name.join(' ')
-  }
-  return ''
+  const words = parkWordsOf(address)
+  const name = words.slice(0, 2), num = words[name.length]
+  if (name.length && num && /^(?:\d+|i|ii|iii|iv|v|vi)$/.test(num)) name.push(num)
+  return name.join(' ')
 }
 /** 원문이 번지부터 적은 주소면 그 거리 이름(예: "213 Ngọc Hân Công Chúa" → "ngoc han cong chua"). 아니면 ''. */
 function numberedStreet(address: string): string {

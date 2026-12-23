@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {administrativeBoundaryIssues,unconfirmedLocationJobs} from './location-administrative-oracle.mjs'
+import {administrativeBoundaryIssues,unconfirmedLocationJobs,boundaryGapJobs} from './location-administrative-oracle.mjs'
 const jobs=[{id:22,location:'Bắc Ninh'},{id:45,location:'Hải Dương'}]
 const location=(id,job_id,raw_address,lat,lng)=>({id,job_id,raw_address,lat,lng,point_kind:'exact',point_precision:'site',point_revision:1})  // 확정 좌표만 핀(Lee 2026-11-23) — 이 시험은 점이 원래 성 안인지를 보므로 확정 점으로 둔다
 const rows=[location(8,22,'Bắc Ninh',21.1861,106.0763),location(19,45,'Hải Dương',20.9613,106.364)]
@@ -44,3 +44,16 @@ console.log('administrative oracle: unconfirmed-location public jobs are reporte
  assert.ok(administrativeBoundaryIssues(multi,rowM(10.7626,106.6602)).some(i=>i.reason==='outside_original_administrative_boundary'),'적힌 성 모두 밖의 점은 실패')
 }
 console.log('administrative oracle: multi-province region lists accept a point inside any named province')
+
+// 대표 2026-12-23: 공단·성을 적은 원문의 Google 확정 점은 단순화한 경계선 10km 안까지 실패가 아니라 따로 보고
+{
+ const parkJob=[{id:95,location:'KCN Nam Đình Vũ, Hải Phòng'}]
+ const rowN=(source,lat,lng,raw='KCN Nam Đình Vũ, Hải Phòng')=>[{...location(95,95,raw,lat,lng),geocode_source:source}]
+ const bad=(r)=>administrativeBoundaryIssues(parkJob,r).some(i=>i.reason==='outside_original_administrative_boundary')
+ assert.ok(!bad(rowN('Google',20.8092351,106.8084733)),'Google 공단 점은 통과')
+ assert.deepEqual(boundaryGapJobs(parkJob,rowN('Google',20.8092351,106.8084733)),[95],'근거 목록에 남음')
+ assert.ok(bad(rowN('VietMap',20.8092351,106.8084733)),'Google이 아니면 그대로 실패')
+ assert.ok(bad(rowN('Google',10.7626,106.6602)),'먼 점은 그대로 실패')
+ assert.ok(bad(rowN('Google',20.8092351,106.8084733,'Đông Hải, Hải Phòng')),'공단이 없으면 그대로 실패')
+}
+console.log('administrative oracle: Google park points near the simplified outline are reported, not failed')

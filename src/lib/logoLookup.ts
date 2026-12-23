@@ -17,7 +17,7 @@ export const googleCacheKey = (company: string, address: string) => googleCacheK
 export async function cachedGooglePlace(
   job: ResolverJob & { intake?: boolean },
   cached: (key: string) => Promise<unknown | null>,
-  within: (addresses: string[], point: { lat: number; lng: number }) => Promise<boolean>,
+  within: (addresses: string[], point: { lat: number; lng: number; resolvedAddress?: string }) => Promise<boolean>,
 ): Promise<GooglePlaceHit | null> {
   if (!job.company.trim()) return null
   const addresses = [...new Set([...job.targets.map((t) => t.address.trim()), job.location].filter(Boolean))]
@@ -30,7 +30,7 @@ export async function cachedGooglePlace(
     const hits = googlePlaceHits(stored)
     const pick = pickCompanyPlace(job.company, address, hits, { intake: job.intake })
     const hit = pick.hit ? hits.find((h) => h.id === pick.hit!.id) : null
-    if (hit && await within([address, job.location], hit)) return hit
+    if (hit && await within([address, job.location], { ...hit, resolvedAddress: hit.address })) return hit
   }
   return null
 }
@@ -39,7 +39,7 @@ export async function cachedGooglePlace(
 export async function cachedGooglePlaceId(
   job: ResolverJob & { intake?: boolean },
   cached: (key: string) => Promise<unknown | null>,
-  within: (addresses: string[], point: { lat: number; lng: number }) => Promise<boolean>,
+  within: (addresses: string[], point: { lat: number; lng: number; resolvedAddress?: string }) => Promise<boolean>,
 ): Promise<string | null> {
   return (await cachedGooglePlace(job, cached, within))?.id ?? null
 }
