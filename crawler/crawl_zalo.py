@@ -436,6 +436,9 @@ def main(argv=None):
             if not logged_in(page):
                 state = page.evaluate(QR_STATE)
                 print(f"로그인 화면 확인: 호스트 {urlsplit(page.url).netloc} · QR {'있음' if state['qr'] is not None else '없음'} · 화면 낱말 {state['words']}")
+                # 진단(2026-12-22 로그인된 크롬에 붙어도 QR): 로그인 안 된 화면의 안내 글만(숫자는 가림) — 로그인 화면에는 대화 내용이 없다
+                text = re.sub(r"\d", "#", (page.inner_text("body", timeout=5000) or "")[:400]).replace("\n", " / ")
+                print(f"화면 경로 {urlsplit(page.url).path} · 제목 {page.title()!r} · 탭 {len(page.context.pages)}개 · 화면 글: {text}")
                 print("::error title=Zalo 로그인 필요::로그인 상태가 없거나 끝났습니다 — crawl-zalo 실행을 login으로 한 번 돌려 QR을 찍어 주세요")
                 return 2
             groups = [g.strip() for g in args.group if g.strip()] or group_names(page)
