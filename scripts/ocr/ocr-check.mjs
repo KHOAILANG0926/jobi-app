@@ -7,11 +7,12 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { compareWithOcr } from './ocr-compare.mjs'
+import { compareIndependent, posterFields } from './ocr-compare.mjs'
 import { ocrCheckUpdateSql, imageFetchPermanent } from './ocr-check-write.mjs'
 import { fillSalary } from './salary-fill.mjs'
 import { aiSalaryReader } from './read-pay-time-ai.mjs'
 import { readImageAI, READER_ID } from './ai-reader.mjs'
+import { posterSourceSql } from './fill-scope.mjs'
 import { afterCutoff } from '../ops/auto-cutoff.mjs'
 import { ocrGate } from './ai-reader-calibration.mjs'
 
@@ -37,7 +38,8 @@ await client.connect()
 const { rows } = await client.query(`
   select id, images, employer_phone, contact_zalo, salary, salary_min, salary_max, salary_currency, salary_negotiable, contact_name, company, age_min, age_max, active,
     occupation_code, occupation_evidence, source_text,
-    origin, publish_gate_reason, admin_hidden, created_at, application_deadline
+    origin, publish_gate_reason, admin_hidden, created_at, application_deadline,
+    ${posterSourceSql('local_jobs')} as from_poster
   from public.local_jobs
   where jsonb_typeof(images) = 'array' and jsonb_array_length(images) > 0
     -- 고용주·legacy 공고는 검사 대기(inspect_hold)인 것만 포함(job-inspect.mjs SCOPE와 같은 기준, Codex #797)
@@ -65,13 +67,14 @@ let ok = 0, held = 0, failed = 0
 try {
   for (const job of rows) {
     try {
-      const texts = []
+      const texts = [], files = []
       let gone = 0   // 영구 접근 거부(만료·삭제)로 읽을 수 없는 사진 수
       for (const [i, url] of imageUrls(job.images).entries()) {
         const f = join(dir, `${job.id}-${i}`)
         let bytes
         try { bytes = await download(url) } catch (e) { if (e.permanent) { gone++; console.log(`사진 읽을 수 없음 #${job.id}[${i}]: ${e.message} — 영구 접근 거부라 건너뜀`); continue } throw e }
         writeFileSync(f, bytes)
+        files.push(f)
         texts.push(await readImageAI(f))   // 독립 AI 판독(결정 0004). 입력값은 보내지 않는다
       }
       const text = texts.join('\n')
@@ -85,7 +88,10 @@ try {
       const filled = await fillSalary(client, job, text, 'empty', async (src, poster) => { try { return await aiRead(src, poster) } catch (e) { aiFailed = e; return null } })
       if (aiFailed) console.log(`#${job.id} 급여 AI 읽기 못 함: ${String(aiFailed?.message ?? '').slice(0, 60)} — 칸 그대로, 상세 채우기가 다시 읽음`)
       if (filled) { checkedJob = { ...job, salary: filled.salary }; console.log('급여 칸 채움 #' + job.id + ': ' + filled.salary) }
-      const res = compareWithOcr(checkedJob, text)
+      // 원문이 사진 판독에서 온 공고는 원문을 근거로 치지 않고 이번 판독과 맞춰 본다. 방금 이 글자에서 채운 급여가 원문에 없으면 같은 글자끼리 맞추지 않게 한 번 더 읽는다(대표 2026-12-23).
+      const again = filled && !job.from_poster && posterFields(checkedJob).includes('salary')
+      const check2 = again ? (await Promise.all(files.map((f) => readImageAI(f)))).join('\n') : null
+      const res = compareIndependent(checkedJob, { read: text, check: check2, fromPoster: job.from_poster === true })
       const check = { status: res.status, reader: READER_ID, compare_version: 'source-aware-v3', checked_at: new Date().toISOString(), ...(gone ? { unavailable_images: gone } : {}), images_hash: createHash('md5').update(JSON.stringify(job.images)).digest('hex'), mismatches: res.mismatches }
       // images_hash는 DB의 md5(images::text)와 같아야 재처리 루프가 생기지 않으므로 DB에서 계산한다.
       const hold = res.status === 'mismatch'

@@ -34,14 +34,19 @@ export function postedOn(v, now = new Date()) {
   const today = new Date(now.getTime() + 7 * 3600e3).toISOString().slice(0, 10)   // 베트남 날짜(DB 검사와 같은 기준)
   return v <= today ? v : null
 }
+// jpeg·png·webp의 base64 첫 글자(파일 머리)까지 본다 — 크기·내용은 저장할 때 다시 본다(intake-runtime inlineImage)
+const INLINE_IMAGE = /^data:image\/(?:jpeg;base64,\/9j\/|png;base64,iVBORw0KGgo|webp;base64,UklGR)[A-Za-z0-9+/]+=*$/
 export function cleanJob(job) {
   if (!job || typeof job !== 'object' || Array.isArray(job)) return null
   const out = Object.fromEntries(Object.entries(job).filter(([k]) => !CONTROL_KEYS.has(k) && (!k.startsWith('_') || k === '_company_from_text')))
   if ('source_posted_on' in out) { const d = postedOn(out.source_posted_on); if (d) out.source_posted_on = d; else delete out.source_posted_on }
   const text = (v) => typeof v === 'string' && v.trim() !== ''
   // 글이 없어도 사진이 있으면 받는다(사진만 있는 글 — 엔진이 사진 글자를 원문으로 읽음, 대표 2026-12-23)
+  // 화면에서 뜬 사진(data:)은 사진 모양만 받는다. 대표 이미지 칸에는 두지 않는다(받는 곳이 저장소에 올린 주소로 채운다)
+  if (Array.isArray(out.images)) out.images = out.images.filter((x) => typeof x !== 'string' || !/^data:/i.test(x) || INLINE_IMAGE.test(x))
+  if (typeof out.image_url === 'string' && /^data:/i.test(out.image_url)) delete out.image_url
   const photos = Array.isArray(out.images) && out.images.some(text)
-  if (!text(out.source) || !(text(out.source_text) || text(out.description) || photos)) return null
+  if (!text(out.source) || !(text(out.source_text) || text(String(out.description ?? '').replace(/\[\s*source\s*:[^\]]*\]/gi, '')) || photos)) return null
   return out
 }
 
