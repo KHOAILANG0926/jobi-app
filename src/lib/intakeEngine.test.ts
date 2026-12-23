@@ -361,7 +361,7 @@ for (const [over, reason] of [
   const miss = (codes: string[]) => () => Promise.resolve({ findable: false, reason: 'not_found', trace: { reasons: codes } })
   const many = await new IntakeEngine(deps({ precheck: miss(['google:short_name_ambiguous', 'goong:no_address_query', 'administrative_boundary:mismatch']) })).decide(site())
   eq([many.kind, 'reason' in many ? many.reason : ''], ['review', 'location_ambiguous'], '같은 이름 여러 곳 → 사람 확인')
-  for (const c of ['google:multiple_no_street', 'goong:multiple_no_street_match', 'vietmap:multiple_same_street', 'google:multiple_typo_name']) {
+  for (const c of ['google:multiple_no_street', 'goong:multiple_no_street_match', 'vietmap:multiple_same_street', 'google:multiple_typo_name', 'google:multiple_shared_name', 'google:shared_name_unclear']) {
     const r = await new IntakeEngine(deps({ precheck: miss([c]) })).decide(site())
     eq([r.kind, 'reason' in r ? r.reason : ''], ['review', 'location_ambiguous'], `같은 이름 여러 곳 ${c}`)
   }

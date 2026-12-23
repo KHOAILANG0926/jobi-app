@@ -288,7 +288,7 @@ export async function keepPosterReads(db: IntakeDb, job: IntakeJob, decided: { k
 
 // ── 위치 제외 기록·지점 기록 ─────────────────────────────────────────────────────────────────────
 const DETAILED = /\d|(?<![\p{L}\p{N}_])(?:đường|phố|ngõ|lô|kcn|ccn|khu công nghiệp|kho|nhà máy|nhà xưởng|tòa|toà)(?![\p{L}\p{N}_])/iu
-const JUDGE_CODE = /:(?:no_core_name|multiple_|park_mismatch|street_mismatch|no_exact_name)/
+const JUDGE_CODE = /:(?:no_core_name|multiple_|shared_name_unclear|park_mismatch|street_mismatch|no_exact_name)/
 
 /** 위치를 못 찾아 제외한 공고의 기록: 제외 사유·실패 단계(extract·query·map·judge)·사유 코드·따르지 않은 Google 후보. 서버가 돌려준 근거(trace)만 옮긴다. */
 export function locationRecord(reason: string, verdict: Verdict, job: IntakeJob): Record<string, unknown> {

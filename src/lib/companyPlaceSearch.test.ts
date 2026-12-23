@@ -215,3 +215,42 @@ assert(!sameCoreName('RRD', 'Công ty TNHH RR Donnelley (Bắc Ninh)'), 'RRD 약
     assert(pick.hit?.id === 'a' && pick.reason === 'multiple_house_number_match', address + ': ' + JSON.stringify(pick))
   }
 }
+
+// 대표 2026-12-23 회사 이름 대조 일반 절차: 공통 고유명 + 공단/번지·로트 일치 + 후보 하나일 때만 확정. 번역어 표·회사별 예외 없음.
+{
+  const H = (id: string, name: string, address: string) => ({ id, name, address })
+  const LOT = 'Lô CN3-03, KCN Nam Đình Vũ, Đông Hải, Hải Phòng', PARK = 'KCN Nam Đình Vũ, Hải Phòng'
+  const tb = H('tb', 'CÔNG TY TNHH KIM KHÍ TRẠNG BÙNG', 'Lô CN3-03, Khu phi thuế quan và Khu công nghiệp Nam Đình Vũ, Khu 1, Đông Hải, Hải Phòng')
+  const parkItself = H('park', 'Khu Công Nghiệp Nam Đình Vũ (Nam Dinh Vu Industrial Park)', 'ĐT356, Đông Hải, Hải Phòng 35000')
+  const bumhan = H('bh', 'Công ty TNHH Công Nghiệp Nặng Bumhan Vina - Nam Đình Vũ', 'Lô KB3, 01 Khu công nghiệp, Đông Hải, Hải Phòng')
+  const find = (company: string, address: string, hits: ReturnType<typeof H>[], intake = true) => pickCompanyPlace(company, address, hits, { googleSingle: true, intake })
+  const is = (got: { hit: { id: string } | null; reason: string }, id: string | null, reason: string, name: string) =>
+    assert((got.hit?.id ?? null) === id && got.reason === reason, `${name}: ${JSON.stringify(got)}`)
+  // ① 통과: 실제 Google 후보 목록(2026-12-23 다시 판정 기록) + 대소문자·성조·기호·법인 표기만 다른 꼴
+  is(find('TRẠNG BÙNG METAL', LOT, [tb, parkItself]), 'tb', 'single_shared_name', 'shared proper name + same lot/park')
+  is(find('TRẠNG BÙNG METAL CO.,LTD', PARK, [tb, parkItself, bumhan]), 'tb', 'single_shared_name', 'shared proper name + same park')
+  is(find('trang bung metal', PARK, [H('x', 'Kim Khí Trạng-Bùng', PARK)]), 'x', 'single_shared_name', 'case, tone and punctuation only')
+  is(find('TRẠNG BÙNG METAL', 'Lô A2, Khu dân cư Đông Hải, Hải Phòng', [H('x', 'KIM KHÍ TRẠNG BÙNG', 'Lô A2, Khu dân cư Đông Hải, Hải Phòng')]), 'x', 'single_shared_name', 'lot + area without a park')
+  is(find('TRẠNG BÙNG METAL', '12 Lý Thái Tổ, Hải Phòng', [H('x', 'KIM KHÍ TRẠNG BÙNG', '12 Lý Thái Tổ, Hải Phòng')]), 'x', 'single_shared_name', 'house number + street')
+  // ② 같은 공단의 다른 회사, 공단·지역 이름만 같음 → 같은 회사가 아니다
+  is(find('TRẠNG BÙNG METAL', PARK, [parkItself, bumhan, H('o', 'CÔNG TY TNHH KIM KHÍ HOÀNG LONG', PARK)]), null, 'no_core_name', 'other company in the same park')
+  is(find('Cơ khí Nam Đình Vũ', PARK, [H('o', 'Nam Đình Vũ Metal', PARK)]), null, 'no_core_name', 'only the park name is shared')
+  is(find('CTY BAO BÌ Yuzhan', PARK, [H('o', 'Công Ty TNHH Bao Bì Minh Phát', PARK)]), null, 'no_core_name', 'only a trade word is shared')
+  is(find('ABC Vina', PARK, [H('o', 'Woojeon Vina', PARK)]), null, 'no_core_name', 'only a common last word is shared')
+  // ③ 후보가 여럿 → 사람 확인
+  is(find('TRẠNG BÙNG METAL', PARK, [tb, H('tb2', 'Kho Kim Khí Trạng Bùng', PARK)]), null, 'multiple_shared_name', 'several candidates are not guessed')
+  // ④ 고유명 근거 부족·자리 불일치 → 자동 확정 금지
+  is(find('Điện Tử Minh Phát', PARK, [H('o', 'Công ty Bao Bì Minh Phát', PARK)]), null, 'shared_name_unclear', 'same end, different trade words')
+  is(find('Yuzhan Packaging', PARK, [H('o', 'Bao Bì Yuzhan', PARK)]), null, 'shared_name_unclear', 'a single shared word is not enough')
+  is(find('Vạn Lộc Metal', PARK, [H('o', 'Kim Khí Vạn Lộc', PARK)]), null, 'shared_name_unclear', 'short shared name')
+  is(find('TRẠNG BÙNG METAL', 'Hải Phòng', [tb]), null, 'shared_name_unclear', 'no park, house or lot in the post')
+  is(find('TRẠNG BÙNG METAL', 'Lô A9, KCN Nam Đình Vũ, Hải Phòng', [tb]), null, 'shared_name_unclear', 'same park but another lot')
+  is(find('TRẠNG BÙNG METAL', 'KCN Yên Phong, Bắc Ninh', [tb]), null, 'park_mismatch', 'other park')
+  is(find('TRẠNG BÙNG METAL', '98 Lý Thái Tổ, Hải Phòng', [H('x', 'KIM KHÍ TRẠNG BÙNG', '12 Lý Thái Tổ, Hải Phòng')]), null, 'park_mismatch', 'same street, another house')
+  // 대행사 사무실·회사에 딸린 곳은 회사 자체로 보지 않는다(대표 2026-12-21 AMA 그대로)
+  assert(!find('Công ty cổ phần nhân lực AMA', 'KCN Quế Võ, Bắc Ninh', [H('o', 'Văn Phòng Công Ty Cổ Phần Nhân Lực AMA Quế Võ', 'KCN Quế Võ, Bắc Ninh')]).hit, 'AMA office is still not a workplace')
+  assert(!find('Công ty Trạng Bùng', PARK, [H('o', 'Cổng 2 Công ty Kim Khí Trạng Bùng', PARK)]).hit, 'a gate of the company is not confirmed')
+  // 기존 공고 재시도는 종전 판정 그대로
+  is(find('TRẠNG BÙNG METAL', LOT, [tb], false), null, 'no_core_name', 'saved job keeps previous matching rules')
+}
+console.log('companyPlaceSearch: 공통 고유명 일반 절차 통과')
