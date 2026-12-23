@@ -175,7 +175,9 @@ def open_group(page, name: str) -> bool:
     """대화 목록에서 이름이 정확히 같은 조각을 누르고 제목이 바뀔 때까지 기다린다. 목록에 없으면 검색해서 누른다."""
     if click_name(page, name):
         return True
-    if search(page, name) and click_name(page, name):
+    # 이름 전체(⚡ 그림 글자 포함)를 입력하면 검색이 안 될 수 있어 글자·숫자 부분 앞쪽만 넣는다
+    query = re.sub(r"^[^0-9A-Za-zÀ-ỹ]+", "", name)[:20].strip() or name
+    if search(page, query) and click_name(page, name):
         return True
     clear_search(page)
     return False
@@ -436,10 +438,12 @@ def collect(page, groups: list[str], limit: int):
         if len(out) >= limit:
             break
         if not open_group(page, name):
+            print(f"방 열기 실패: {name}")
             continue
         try:
             rows = read_group(page, name)
-        except ValueError:
+        except ValueError as exc:
+            print(f"방 읽기 실패: {name} — {exc}")
             continue  # 미리 보기 글을 눌렀거나 글 없음 — 대화 이름이 아님
         opened += 1
         for job in jobs(rows, name):
@@ -487,6 +491,7 @@ def main(argv=None):
                 print("::error title=Zalo 로그인 필요::로그인 상태가 없거나 끝났습니다 — crawl-zalo 실행을 login으로 한 번 돌려 QR을 찍어 주세요")
                 return 2
             groups = [g.strip() for g in args.group if g.strip()] or find_groups(page)
+            print(f"채용 방 이름: {groups}")
             if args.probe:
                 print(f"로그인됨 · 채용 그룹 후보 {len(groups)}개")
                 return 0
