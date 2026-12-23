@@ -7,7 +7,7 @@
 /* ── PC 머리 줄 ── */
 .layout--d .layout__header { border-bottom: 1px solid var(--ch-line); box-shadow: none; }
 .layout--d .header-top { border-bottom: 0; }
-.layout--d .header-top__inner { max-width: 1280px; padding: 24px 20px 0; justify-content: flex-start; gap: 36px; }
+.layout--d .header-top__inner { max-width: 1320px; padding: 24px 20px 0; justify-content: flex-start; gap: 36px; }
 .layout--d .header-top__brand { gap: 8px; }
 .layout--d .header-top__logo { height: 32px; }
 .layout--d .header-top__title { font-size: 24px; font-weight: 800; letter-spacing: -0.6px; color: var(--ch-red); }
@@ -19,7 +19,7 @@
 .layout--d .header-search__btn { width: 28px; height: 28px; background: none; color: var(--ch-mute); }
 .layout--d .header-search__btn:hover { background: none; color: var(--ch-ink); }
 
-.layout--d .header-tabs__inner { max-width: 1280px; padding: 0 20px; gap: 24px; }
+.layout--d .header-tabs__inner { max-width: 1320px; padding: 0 20px; gap: 24px; }
 .layout--d .header-tab { padding: 15px 36px 15px 0; font-size: 18px; font-weight: 700; letter-spacing: -0.2px; line-height: 36px; color: var(--ch-ink); border-bottom: 0; }
 .layout--d .header-tab--split { padding: 0; }
 .layout--d .header-tab__label { padding: 15px 4px 15px 0; }
@@ -150,7 +150,7 @@
 
 /* ── 바닥(PC·휴대폰 공용, 알바몬 구성) ── */
 .layout__footer.site-footer { margin-top: 40px; border-top: 0; background: #fff; color: var(--ch-ink); font-size: 14px; }
-.site-footer__in { max-width: 1280px; margin: 0 auto; padding: 0 20px; box-sizing: border-box; }
+.site-footer__in { max-width: 1320px; margin: 0 auto; padding: 0 20px; box-sizing: border-box; }
 .site-footer__bar { border-top: 1px solid var(--ch-line); border-bottom: 1px solid var(--ch-line); }
 .site-footer__bar-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
 .site-footer__help { display: flex; gap: 20px; }

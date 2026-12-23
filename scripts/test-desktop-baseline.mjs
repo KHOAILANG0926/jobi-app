@@ -1,3 +1,5 @@
+// 2026-12-23: index.css — 대표 "1280px 적용"(데모 demo/pc-1200): PC 메인 본문 폭 1,280px(머리 줄·바닥과 좌우 끝 맞춤)·회색 바탕·구역 간격·조건 칸 한 줄. 모바일·공고 카드·상세 변경 없음. 기준값 갱신.
+// 2026-12-23: JobDetail.tsx·index.css — 대표 "브랜드 색 배경 적용"(데모 demo/brand-color): 전용 사진 없는 프랜차이즈 공고의 ④ 머리 그림만 공용 사진 대신 브랜드 색 + 로고. 칸·순서·크기·글자 변경 없음. 기준값 갱신.
 // 2026-12-22: DesktopHomeMapExplorer.tsx — 대표 "목록 보기는 빼고 지도 크게 보기 한 번 누르면 커지고 한 번 누르면 작아지고": 단추 한 개로 전환(커진 상태 글자는 지도 작게 보기). 기준값 갱신.
 // 2026-12-22: HomeDesktop.tsx — 대표 "이대로 적용"(사람인 참고 데모 demo/paid-top-cards): PC 추천 4칸을 유료 공고 칸(높이 260px, 마우스 올리면 펼침)으로. 모바일·일반 카드 변경 없음. 기준값 갱신.
 // 2026-12-22: index.css — 대표 "현재 사이즈에서 2배로 키워"(3분의 1만 줄이고 3분의 2를 남기라는 뜻이었음): PC 메인 목록·지도 칸 높이를 처음의 3분의 2로(--hmx-h). 기준값 갱신.
@@ -135,12 +137,12 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "0173a01074e5e6c46eae3454dfd1d9e5549086fb8fb6b1d04aacbf8f39c5be60",
+    "sha256": "df8a8246e39c32744631ce5b1ba4cdafd95a7e063aedf9fbf716f4757c6661ad",
     "restore": []
   },
   {
     "path": "src/index.css",
-    "sha256": "7f0324597e8547544a039470a9ca1d5acdf7edc56b8fbdc6ba36ba7c81ead171",
+    "sha256": "9ec3f848c77b022eab8c9b272554ba46d49f88383765193d2545dafd4ce776f8",
     "restore": []
   },
   {

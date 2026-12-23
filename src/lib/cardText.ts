@@ -7,7 +7,7 @@
 import { bare } from './jobDetailSections.ts'
 import { ORIGINAL_PROVINCE_ALIASES } from '../data/originalProvinceAliases.ts'
 
-const strip = (s: string) => s.replace(/^[\s\-–—:|·,]+|[\s\-–—:|·,]+$/gu, '').trim()
+const strip = (s: string) => s.replace(/^[\s\-–—:|·,\])】]+|[\s\-–—:|·,]+$/gu, '').trim()
 
 /** 회사 이름 끝 낱말들이 위치 글자에 들어 있으면 뗀다(남는 글자가 있을 때만). */
 export function cardCompany(company: string | null | undefined, area: string | null | undefined): string {

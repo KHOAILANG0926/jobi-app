@@ -507,3 +507,27 @@ console.log('intakeEngine 2026-12-17 판정 구조(근무지 번호·업체 분�
   eq(job.source_text, styled, '받은 글(보관 원문)은 그대로')
 }
 console.log('intakeEngine 2026-12-17 꾸밈 글자 원문 — 통과')
+
+// 사진만 있는 글(대표 2026-12-23, Zalo 채용 방): 사진 글자를 원문으로 써서 글 있는 공고와 같은 판정을 거친다.
+//  못 읽으면 보류(다음에 다시), 사진에 글자가 없으면 수집 안 함, 글이 있으면 이 경로를 타지 않는다.
+{
+  const shots: Record<string, string> = { 'https://a.zadn.vn/1.jpg': 'CÔNG TY TNHH SAO VIỆT tuyển công nhân đóng gói', 'https://a.zadn.vn/2.jpg': 'Liên hệ 0912 345 678' }
+  const read: string[] = []
+  const r = await new IntakeEngine(deps({ readCompany: (t) => Promise.resolve({ name: t.includes('SAO VIỆT') ? 'CÔNG TY TNHH SAO VIỆT' : '' }),
+    readPoster: (url) => { read.push(url); return Promise.resolve(shots[url] ?? null) } }))
+    .decide({ title: '', company: '', source_text: '', location: '', _company_from_text: true, images: Object.keys(shots) })
+  if (r.kind !== 'register') throw new Error(`사진만 있는 글: ${r.kind} ${(r as { reason?: string }).reason}`)
+  eq(r.jobs[0]!.source_text, 'CÔNG TY TNHH SAO VIỆT tuyển công nhân đóng gói\nLiên hệ 0912 345 678', '사진 글자 = 원문')
+  eq(r.jobs[0]!.company, 'CÔNG TY TNHH SAO VIỆT', '사진 글자에서 회사 이름')
+  eq(read.length, 2, '사진은 한 번씩만 읽음')
+  const held = await new IntakeEngine(deps({ readPoster: () => Promise.resolve(null) }))
+    .decide({ source_text: '', company: '', _company_from_text: true, images: ['https://a.zadn.vn/1.jpg'] })
+  eq([held.kind, (held as { reason?: string }).reason], ['held', 'poster_read_failed'], '못 읽으면 보류')
+  const blank = await new IntakeEngine(deps({ readPoster: () => Promise.resolve('  ') }))
+    .decide({ source_text: '', company: '', _company_from_text: true, images: ['https://a.zadn.vn/1.jpg'] })
+  eq([blank.kind, (blank as { reason?: string }).reason], ['refused', 'poster_no_text'], '사진에 글자 없음 → 수집 안 함')
+  const calls: Calls = []
+  await new IntakeEngine(deps({}, calls)).decide(fb({ images: ['https://a.zadn.vn/1.jpg'] }))
+  eq(calls.filter((c) => c === 'poster').length, 0, '글이 있으면 사진을 원문으로 읽지 않음')
+}
+console.log('intakeEngine 2026-12-23 사진만 있는 글 — 통과')

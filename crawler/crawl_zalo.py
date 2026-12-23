@@ -60,12 +60,13 @@ def read_group(page, group):
       const panes = [...document.querySelectorAll('#messageView')].filter(visible)
       if (!titles.length || titles.some(t => normalize(t.innerText) !== normalize(group)) || panes.length !== 1) return null
       return [...panes[0].querySelectorAll('.chat-item')].filter(visible).slice(-100).map(row => {
-        const text = [...row.querySelectorAll('.text-message, .text-message__content')]
-          .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message'))
+        // 채용 방 글은 대부분 사진 묶음(album)+설명 글(.text)이다(2026-12-23 실행 51227713675 — 글 칸 0·사진 묶음 12)
+        const text = [...row.querySelectorAll('.text-message, .text-message__content, .chat-message .text')]
+          .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message, .text'))
           .map(t => t.innerText.trim()).join('\n')
         return {id: row.dataset.messageId || row.id, text,
           day: row.querySelector('time[datetime]')?.getAttribute('datetime') || '',
-          images: [...row.querySelectorAll('.image-message img, img.message-image')]
+          images: [...row.querySelectorAll('.image-message img, img.message-image, .album__item img, .card--group-photo img, .chat-message-picture__photooverlay img, .image-box__preview-thumb img, img.image-box__preview-thumb')]
             .filter(t => visible(t) && !t.closest('.quote, .reply-message')).map(i => i.src)}
       })
     }""", group)
@@ -76,7 +77,10 @@ def read_group(page, group):
         counts = page.evaluate(r"""() => ({panes: document.querySelectorAll('#messageView').length,
           items: document.querySelectorAll('#messageView .chat-item').length,
           texts: document.querySelectorAll('#messageView .text-message, #messageView .text-message__content').length,
-          imgs: document.querySelectorAll('#messageView img').length})""")
+          imgs: document.querySelectorAll('#messageView img').length,
+          // 메시지 안 요소의 class 이름 빈도(이름만, 내용 없음) — 글·사진 칸 이름을 찾기 위함
+          classes: Object.entries([...document.querySelectorAll('#messageView .chat-item *')].reduce((m, e) => {
+            for (const c of e.classList) m[c] = (m[c] || 0) + 1; return m }, {})).sort((a, b) => b[1] - a[1]).slice(0, 45).map(x => x[0] + ':' + x[1]).join(' ')})""")
         raise ValueError(f"no_readable_messages 글줄 {len(rows or [])}·사진줄 {sum(1 for r in rows or [] if r['images'])} · 화면 {counts}")
     return rows
 
@@ -86,10 +90,13 @@ def _hash(*parts) -> str:
 
 
 def jobs(rows, group):
-    seen = set()
+    seen, skipped = set(), {}
     for row in reversed(rows):
         text = row["text"]
-        if social.early_verdict(text, not social.is_truncated_post(text)):
+        verdict = social.early_verdict(text, not social.is_truncated_post(text))
+        if verdict:
+            k = f"{verdict[0]}{'(사진만)' if not text and row['images'] else ''}"
+            skipped[k] = skipped.get(k, 0) + 1
             continue
         key = row["id"]
         if not key or key in seen:
@@ -111,6 +118,37 @@ def jobs(rows, group):
         yield job
         if len(seen) == 20:
             break
+    # 진단(2026-12-23 실행 51230169716 — 5곳을 읽었는데 새 글 0건): 건너뛴 사유별 개수만
+    if group and not hasattr(jobs, "_img_diag"):
+        jobs._img_diag = True
+        try:
+            print("사진 칸 진단: " + json.dumps(_PAGE.evaluate(r"""() => [...document.querySelectorAll('#messageView .chat-item')].slice(-6).map(row => ({
+              imgs: [...row.querySelectorAll('img')].map(i => [new URL(i.currentSrc || i.src || 'about:blank', location.href).protocol + '//' + new URL(i.currentSrc || i.src || 'about:blank', location.href).hostname, i.className.slice(0, 40), (i.parentElement?.className || '').slice(0, 40), i.naturalWidth]).slice(0, 4),
+              bg: [...row.querySelectorAll('[style*="background-image"]')].map(e => [(e.style.backgroundImage.match(/url\(["']?([a-z]+:\/\/[^/"')]+)/) || [])[1] || '', e.className.slice(0, 40)]).slice(0, 3)}))"""), ensure_ascii=False))
+        except Exception as exc:
+            print(f"사진 칸 진단 실패: {type(exc).__name__}")
+        # 진단 2(실행 51234659569 — 방을 열어도 그림 응답 0): 포스터 원래 주소를 화면 속 자료에서 찾는다. 호스트·위치 이름만 기록(경로 없음)
+        try:
+            print("포스터 주소 진단: " + json.dumps(_PAGE.evaluate(r"""async () => {
+              const host = (u) => { try { return new URL(u).hostname } catch { return '' } }
+              const res = {}
+              for (const e of performance.getEntriesByType('resource')) { const k = e.initiatorType + '|' + host(e.name); res[k] = (res[k] || 0) + 1 }
+              const img = [...document.querySelectorAll('#messageView img.zimg-el')].pop()
+              const found = {}
+              if (img) {
+                for (const a of img.getAttributeNames()) found['attr:' + a] = host(img.getAttribute(a)) || String(img.getAttribute(a)).slice(0, 12)
+                // 사진 칸 바깥 4단계의 속성 이름·주소 호스트(화면 자료 탐색은 실행 51235711000에서 멈춰 뺐다)
+                let el = img.parentElement
+                for (let d = 0; el && d < 4; d++, el = el.parentElement)
+                  for (const a of el.getAttributeNames()) if (a !== 'class' && a !== 'style') found['up' + d + ':' + a] = host(el.getAttribute(a)) || String(el.getAttribute(a)).slice(0, 12)
+              }
+              let blob = ''
+              if (img && img.src.startsWith('blob:')) try { const b = await fetch(img.src).then(r => r.blob()); blob = b.size + ' ' + b.type + ' ' + img.naturalWidth + 'x' + img.naturalHeight } catch (e) { blob = 'fail ' + e.name }
+              return { blob, resources: res, found: Object.fromEntries(Object.entries(found).slice(0, 30)) }
+            }"""), ensure_ascii=False))
+        except Exception as exc:
+            print(f"포스터 주소 진단 실패: {type(exc).__name__}")
+    print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
 
 
 def invite_url(value):
@@ -436,8 +474,22 @@ def login(ctx, wait: int) -> bool:
     return False
 
 
+_PAGE = None
+
+
 def collect(page, groups: list[str], limit: int):
     """채용 그룹을 하나씩 열어 아직 안 본 글을 limit건까지 돌려준다. (글 목록, 읽은 그룹 수)"""
+    global _PAGE
+    _PAGE = page
+    # 진단(2026-12-23 실행 51233189610 — 포스터가 blob:// 주소라 받는 곳에 넘길 수 없음): 방을 여는 동안 받은 그림 응답의 호스트·종류만 센다
+    shots = []
+    def on_resp(r):
+        try:
+            if (r.headers.get("content-type") or "").startswith("image/") or r.request.resource_type in ("image",):
+                shots.append((urlsplit(r.url).netloc, r.request.resource_type, r.status, r.url))
+        except Exception:
+            pass
+    page.on("response", on_resp)
     seen, out, opened = load_seen(), [], 0
     for name in groups:
         if len(out) >= limit:
@@ -457,6 +509,22 @@ def collect(page, groups: list[str], limit: int):
             out.append(job)
             if len(out) >= limit:
                 break
+    counts = {}
+    for host, kind, status, _ in shots:
+        k = f"{host}|{kind}|{status}"
+        counts[k] = counts.get(k, 0) + 1
+    print("그림 응답: " + json.dumps(counts, ensure_ascii=False))
+    import urllib.request
+    tried = set()
+    for host, kind, status, url in shots:
+        if host in tried or "ava" in host or host.startswith("res-zalo") or not url.startswith("https://"):
+            continue
+        tried.add(host)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as resp:
+                print(f"쿠키 없이 받기: {host} → {resp.status} {resp.headers.get('content-type')} {len(resp.read())}바이트")
+        except Exception as exc:
+            print(f"쿠키 없이 받기: {host} → 실패 {type(exc).__name__} {getattr(exc, 'code', '')}")
     return out, opened
 
 

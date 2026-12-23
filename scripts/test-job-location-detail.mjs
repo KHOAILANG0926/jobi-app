@@ -75,7 +75,12 @@ async function readJobDetail(page, href) {
     const aiBadges = [...document.querySelectorAll('.ai-badge')].map((b) => ({ text: (b.textContent || '').trim(), inVisual: !!b.closest('.jd2-desc-visual') }))
     const brokenDetailPhotos = [...document.querySelectorAll('.jd2-desc-visual__img')].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.getAttribute('src'))
     const unverifiedDirNote = /chưa xác minh|không phải địa chỉ nơi làm việc/iu.test(document.body.innerText || '')
-    return { aiBadges, detailPhotoSrc, brokenDetailPhotos, plannedPoints, actualPoints, addrItems, singleAddr, note, markerCount, plannedMarkerCount, mapUnavailable, unknownMsg, mapContainerCount, gmapsLinkCount, viewOnMapCount, directionsCount, directionsHrefs, unverifiedDirNote, visibleAddresses, areaNotes, areaState, oldStyleButtons, nonStandardDirections, dirAboveMap }
+    // 프랜차이즈 브랜드 색 배경(대표 2026-12-23): ④ 머리 그림 칸은 사진 한 장 또는 브랜드 로고 하나 — 둘 다거나 빈 칸이면 실패.
+    const visualKinds = [...document.querySelectorAll('.jd2-desc-visual')].map((v) => {
+      const logo = v.querySelector('.jd2-desc-visual__logo img')
+      return { photos: v.querySelectorAll('.jd2-desc-visual__img').length, logos: logo ? 1 : 0, badge: !!v.querySelector('.ai-badge, .photo-badge'), colored: !!v.style.backgroundColor }
+    })
+    return { visualKinds, aiBadges, detailPhotoSrc, brokenDetailPhotos, plannedPoints, actualPoints, addrItems, singleAddr, note, markerCount, plannedMarkerCount, mapUnavailable, unknownMsg, mapContainerCount, gmapsLinkCount, viewOnMapCount, directionsCount, directionsHrefs, unverifiedDirNote, visibleAddresses, areaNotes, areaState, oldStyleButtons, nonStandardDirections, dirAboveMap }
   })
 }
 
@@ -96,6 +101,7 @@ function checkInvariants(href, d, truth) {
   }
   // Current UI distinguishes an explicitly unverified area map from a verified workplace.
   // Area maps are permitted by the current rules; they must not claim an exact workplace.
+  for (const v of d.visualKinds ?? []) if (v.photos + v.logos !== 1 || (v.logos && (v.badge || !v.colored))) failures.push(`${href}: detail ④ picture must be one photo, or a brand logo on its brand colour without a photo label: ${JSON.stringify(v)}`)
   if (typeof d.detailPhotoSrc === 'string' && !d.detailPhotoSrc.startsWith('/images/')) failures.push(`${href}: detail ④ picture is not one of our images: ${d.detailPhotoSrc}`)
   if (d.aiBadges?.length > 1 || d.aiBadges?.some((b) => !b.inVisual || b.text !== 'Ảnh minh họa (AI)')) failures.push(`${href}: AI badge misplaced or wrong text: ${JSON.stringify(d.aiBadges)}`)
   if (d.brokenDetailPhotos?.length) failures.push(`${href}: detail ④ picture failed to load: ${d.brokenDetailPhotos.join(', ')}`)
@@ -186,6 +192,8 @@ if(baseUrl==='--self-test') {
   ['approximate (area) row drawn as a pin',{...area,markerCount:2,actualPoints:[...one.points,{workLocationId:2,lat:21.1002,lng:106.1,kind:'area',precision:'commune',revision:2}]},multi,false],
   ['approximate without warning',{...area,areaNotes:''},multi,false],
   ['approximate falsely verified',{...area,note:'verified',markerCount:1,actualPoints:sourcePoints([row(2,'area')])},locationGroundTruth([row(2,'area')]),false],
+  ['brand logo on its colour',{...base,visualKinds:[{photos:0,logos:1,badge:false,colored:true}]},one,true],
+  ['empty ④ picture',{...base,visualKinds:[{photos:0,logos:0,badge:false,colored:false}]},one,false],
   ['unknown map contradicts source',{...base,addrItems:[],unknownMsg:'unknown'},one,false],
  ]
  for(const [name,dom,truth,pass]of cases) {

@@ -1,6 +1,6 @@
 import type { Job } from '../types/job'
 import type { BrandDefinition } from '../data/brandDirectory'
-import { brandIconUrl, brandLogoFor } from './brandLogo'
+import { brandFor, brandIconUrl, brandLogoFor } from './brandLogo'
 import { NEUTRAL_PHOTO, jobPhotoProfile, jobPhotoUrl, photoManifestData, resolveImage, type ManagedImage } from './cardPhoto'
 
 // 회사 로고로 보여줄 이미지 주소 (2026-10-06 사용자 결정).
@@ -88,4 +88,13 @@ export function jobSubPhoto(job: Parameters<typeof jobPhotoProfile>[0], brands: 
   const images = all.filter((m) => !sameAsMain(m))
   const seed = Number(String(job.id ?? '').replace(/\D/g, ''))
   return resolveImage(jobPhotoProfile(job, brands), { assignedId: job.representativeImageId, seed, images })
+}
+
+/** 프랜차이즈 서브 이미지(대표 2026-12-23): 등록 브랜드 공고는 전용 사진(사업장·브랜드)이 있으면 그 사진, 없으면 공용 사진 대신 브랜드 색 배경을 쓴다.
+ *  색을 돌려주면 화면은 사진 대신 이 색을 깐다. 전용 사진이 등록되면 코드 수정 없이 사진으로 바뀐다. */
+export function brandBackdropColor(job: Parameters<typeof jobPhotoProfile>[0], brands: BrandDefinition[], mainUrl?: string, all?: readonly ManagedImage[]): string | undefined {
+  const color = brandFor({ company: job.company ?? '', title: job.title ?? '' }, brands)?.color
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return undefined
+  const photo = jobSubPhoto(job, brands, mainUrl, all)
+  return photo?.workplace_ref || photo?.brand_id != null ? undefined : color
 }

@@ -48,14 +48,14 @@ check("잘림 표시 더 보기는 남김", k.TAIL_RE.sub("", "Bánh tráng… �
 
 # 2. AI 답 거르기
 posts = [{"text": "Gà dai 7k/1 con"}, {"text": "Đi diện E9 đơn xây dựng thì có đợi lâu không"}, {"text": "x"}]
-k._ai_call = lambda p: 'Đây: [{"i":0,"c":"sell","w":"kr"},{"i":1,"c":"di_han","w":"vn"},{"i":2,"c":"bogus","w":"kr"},{"i":9,"c":"sell"}]'
+k._ai_call = lambda p, **_: 'Đây: [{"i":0,"c":"sell","w":"kr"},{"i":1,"c":"di_han","w":"vn"},{"i":2,"c":"bogus","w":"kr"},{"i":9,"c":"sell"}]'
 k.ai_classify(posts)
 check("맞는 답은 반영", (posts[0]["class"], posts[0]["writer"]) == ("sell", "kr") and (posts[1]["class"], posts[1]["writer"]) == ("di_han", "vn"))
 check("목록 밖 갈래는 분류 안 됨", posts[2]["class"] == "unclassified")
-k._ai_call = lambda p: 'Kết quả [0] là bán hàng:\n```json\n[{"i":0,"c":"sell","w":"kr"},{"i":1,"c":"di_han","w":"vn"},{"i":2,"c":"li'
+k._ai_call = lambda p, **_: 'Kết quả [0] là bán hàng:\n```json\n[{"i":0,"c":"sell","w":"kr"},{"i":1,"c":"di_han","w":"vn"},{"i":2,"c":"li'
 k.ai_classify(posts)
 check("말이 붙고 중간에 끊긴 답도 읽은 만큼 반영", (posts[0]["class"], posts[1]["class"], posts[2]["class"]) == ("sell", "di_han", "unclassified"))
-k._ai_call = lambda p: None
+k._ai_call = lambda p, **_: None
 k.ai_classify(posts)
 check("열쇠 없음 → 모두 분류 안 됨", all(p["class"] == "unclassified" and p["writer"] == "unk" for p in posts))
 
@@ -131,6 +131,99 @@ try:
     check("계정 잠금은 멈춤(위로 전달)", False)
 except RuntimeError:
     check("계정 잠금은 멈춤(위로 전달)", True)
+
+# 5. 한국 사이트로 보낼 일자리(2026-12-23 실제 글 모양, 번호·이름은 가짜)
+from datetime import datetime, timedelta  # noqa: E402
+
+A = "quán nhậu ở ngay 효창공원역 cần tuyển 1 bạn 홀 알바\nlương 12.000w -3.3% thuế\nliên hệ: 010 1234 5678\nhttps://www.facebook.com/groups/1/posts/2 번역 보기"
+ans = {"skip": "", "kind": "홀서빙", "work": "tuyển 1 bạn 홀", "area": "효창공원역", "sido": "서울", "pay": "lương 12.000w", "company": ""}
+j = k.job_fields(A, ans)
+check("일자리 칸: 제목·지역·급여·번호", (j["title"], j["region"], j["address"], j["price"], j["contact"], j["job"]) == ("Phục vụ quán ăn – 효창공원역", "서울", "효창공원역", "lương 12.000w", "010 1234 5678", "홀서빙"))
+check("원문에서 Facebook 주소·화면 단추만 뺌", "facebook" not in j["text"] and "번역 보기" not in j["text"] and "12.000w -3.3% thuế" in j["text"])
+check("원문에 없는 급여·회사는 비움", (lambda x: (x["price"], x["company"]))(k.job_fields(A, {**ans, "pay": "lương 15k", "company": "ABC"})) == ("", ""))
+check("다시 올린 같은 자리는 같은 번호", k.job_fields("Mọi người ơi\n" + A.replace("12.000w", "11.000w"), ans)["source_id"] == j["source_id"])
+def sid(area): return k.job_fields(A.replace("효창공원역", area), {**ans, "area": area})["source_id"]
+check("번지 뒤 건물·층은 같은 자리, 다른 번지는 다른 자리", sid("서울 강남구 선릉로 530") == sid("서울 강남구 선릉로 530 고담식당 2F") == sid("서울 강남구 선릉로 530, 2층")
+      and len({sid(x) for x in ("서울 강남구 선릉로 530", "서울 강남구 선릉로 53", "서울 강남구 선릉로 530-1", "서울 강남구 강남대로 96길 12", "서울 강남구 강남대로 96길 14", "서울 강남구 강남대로 96")}) == 6)
+check("다른 역은 다른 번호", k.job_fields(A.replace("효창공원역", "노원역"), {**ans, "area": "노원역"})["source_id"] != j["source_id"])
+check("지역·하는 일·번호 없거나 지어낸 지역이면 보내지 않음", [k.job_fields(t, r)["skip"] for t, r in (
+    (A, {**ans, "area": "강남역"}), (A, {**ans, "sido": "Seoul"}), (A, {**ans, "kind": "마사지"}), (A, {**ans, "work": "rửa bát"}), (A.replace("010 1234 5678", "ib"), ans))]
+    == ["no_area", "no_area", "no_job", "no_job", "no_phone"])
+check("올리면 안 되는 글", k.job_fields(A, {**ans, "skip": "unreported"}) == {"skip": "unreported"})
+check("전화번호 모양", [k.korean_phone(t) for t in ("+82 10-1234-5678", "Lh:01012345678", "02-123-4567", "lương 3.200.000 - 2.400.0000", "ngày 2/2- 15/2 . 5h30-10h30")] == ["010-1234-5678", "01012345678", "02-123-4567", "", ""])
+fresh, old = (datetime.now() - timedelta(days=1)).isoformat(), (datetime.now() - timedelta(days=30)).isoformat()
+asked = []
+k._ai_call = lambda p, **_: (asked.append(p), __import__("json").dumps([{"i": 0, **ans}]))[1]
+ps = [{"class": "job_offer", "text": A, "est": fresh}, {"class": "job_offer", "text": A, "est": old}, {"class": "job_offer", "text": A, "est": None},
+      {"class": "sell", "text": A, "est": fresh}, {"class": "job_offer", "text": A, "est": fresh, "job": {"skip": "ad"}}]
+k.extract_jobs(ps)
+check("최근 구인 글만 묻고 이미 읽은 글은 다시 묻지 않음", len(asked) == 1 and asked[0].count("효창공원역 cần") == 1 and ps[0]["job"]["region"] == "서울"
+      and ps[1]["job"]["skip"] == ps[2]["job"]["skip"] == "old_or_no_date" and "job" not in ps[3] and ps[4]["job"] == {"skip": "ad"})
+k._ai_call = lambda p, **_: None
+ps = [{"class": "job_offer", "text": A, "est": fresh}]
+k.extract_jobs(ps)
+check("AI 실패는 비워 두어 다음 실행에 다시", "job" not in ps[0])
+
+asked = []
+k._ai_call = lambda p, **_: (asked.append(p), __import__("json").dumps([{"i": i, **ans} for i in range(len(k.re.findall(r"(?m)^\[\d\]$", p)))][:3]))[1]
+ps = [{"class": "job_offer", "text": A, "est": fresh} for _ in range(9)]
+k.extract_jobs(ps)
+check("한 번에 4개까지만 묻고, 답이 잘린 글만 비워 다음 실행에 다시", len(asked) == 3 and [bool(p.get("job")) for p in ps] == [True, True, True, False] * 2 + [True])
+
+# 6. 수집 한 바퀴(가짜 저장소·가짜 받는 곳): 구인은 보내고 나머지는 원문 그대로 비공개로 모음, 다시 읽으면 또 보내지 않음, 보내기 실패는 다음에 다시
+import os  # noqa: E402
+
+saved, calls = {}, []
+
+
+class _Q:
+    def __init__(self): self.names = []
+    def table(self, *_): return self
+    def select(self, *_): return self
+    def eq(self, *_): return self
+    def in_(self, _c, names): self.names = names; return self
+    def execute(self): return types.SimpleNamespace(data=[{"name": n, **saved[n]} for n in self.names if n in saved])
+
+
+class _P:
+    async def wait_for_timeout(self, _ms): pass
+
+
+async def _about(page, gid): return {"id": gid, "today": "1"}
+async def _read(page, ctx, gid, want):
+    return page, [{"text": A, "url": "u1", "est": fresh, "time": "1시간", "visa": [], "no_visa": False, "images": 0},
+                  {"text": "Bán gà 010-9999-8888", "url": "u2", "est": fresh, "time": "1시간", "visa": [], "no_visa": False, "images": 0}], "pc"
+
+
+def _classify(ps):
+    for p in ps:
+        p.update({"class": "sell" if "Bán" in p["text"] else "job_offer", "writer": "kr", "ai_ok": True})
+
+
+def _fake_post(url, body, bearer):
+    if body is None:
+        return {"value": "jwt"}
+    calls.append((bearer, body["items"]))
+    if fail_send:
+        raise OSError("x")
+    return {"received": len(body["items"]), "inserted": 1, "published": 1, "hidden": 0, "skipped": {}, "hidden_reasons": {}}
+
+
+k._rows, k._db, k.read_about, k.read_posts_with_fallback, k.ai_classify, k._post_json = (lambda kind: []), _Q, _about, _read, _classify, _fake_post
+k._upsert = lambda kind, name, payload, meta: saved.__setitem__(name, {"payload": payload, "meta": meta}) if kind == k.KIND_POST else None
+k.post_name = lambda gid, text, url: f"{gid}:{url}"
+k._ai_call = lambda p, **_: __import__("json").dumps([{"i": 0, **ans}])
+os.environ.update(ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example.com/?x=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN="t")
+fail_send = True
+r = asyncio.run(k.collect(_P(), None, ["g"], 80, 0))
+check("보내기 실패는 표시하고 보낸 것으로 적지 않음", r.get("send_failed") and "sent_at" not in saved["g:u1"]["meta"])
+fail_send = False
+r = asyncio.run(k.collect(_P(), None, ["g"], 80, 0))
+check("다음 실행에 다시 보냄(일자리만)", r["sent"]["g"]["published"] == 1 and [i["source"] for i in calls[-1][1]] == ["facebook"] and calls[-1][0] == "jwt" and saved["g:u1"]["meta"].get("sent_at"))
+check("일자리 아닌 글은 연락처까지 비공개로 모음", saved["g:u2"]["payload"]["text"] == "Bán gà 010-9999-8888" and "job" not in saved["g:u2"]["payload"])
+n = len(calls)
+asyncio.run(k.collect(_P(), None, ["g"], 80, 0))
+check("이미 보낸 글은 다시 보내지 않음", len(calls) == n and saved["g:u1"]["meta"].get("sent_at"))
 
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
