@@ -51,6 +51,10 @@ jobs:
         if: steps.impact.outputs.screen == 'true'
       - run: npm run build
         if: steps.impact.outputs.screen == 'true'
+      # 상세 위치 검사기의 자체 시험(가짜 자료, 브라우저 없음)은 이 PR의 검사기로 — 기준 사본으로 되돌린 뒤 돌리면 PR이 검사기를 깨뜨려도 모르고, 깨진 검사기를 고치는 PR도 통과하지 못한다(#1742). 실제 화면 검사는 아래에서 기준 사본 그대로.
+      - name: 현재 위치 표시 정책 회귀 검사
+        if: steps.impact.outputs.screen == 'true'
+        run: node scripts/test-job-location-detail.mjs --self-test
       - name: 바뀐 기존 검사기는 기준(BASE) 사본으로 (같은 PR이 검사기를 고쳐 자기 검사를 통과하지 못하게 — 통제 구조 C, 대표 2026-12-06)
         if: steps.impact.outputs.screen == 'true' && github.event_name == 'pull_request'
         env:
@@ -120,9 +124,6 @@ jobs:
       - name: 실제 공고 목록 중복·링크 검사
         if: steps.impact.outputs.screen == 'true'
         run: node scripts/test-jobcard-integrity.mjs http://localhost:4173
-      - name: 현재 위치 표시 정책 회귀 검사
-        if: steps.impact.outputs.screen == 'true'
-        run: node scripts/test-job-location-detail.mjs --self-test
       - name: 실제 공고 상세 위치 검사
         if: steps.impact.outputs.screen == 'true'
         run: node scripts/test-job-location-detail.mjs http://localhost:4173
