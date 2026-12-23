@@ -13,6 +13,11 @@ on:
         type: choice
         options: [login, remote_login, dryrun, save, retry_held]
         default: dryrun
+      account:
+        description: 'remote_login일 때만: 로그인할 계정 — vietnam = 베트남 수집용(Secrets) / korea = 한국 일자리용(아이디·비밀번호를 원격 화면에서 직접 입력, 로그인 자리 따로)'
+        type: choice
+        options: [vietnam, korea]
+        default: vietnam
       group:
         description: '그룹 1개(주소 일부), 예: timvieclamthembacninh'
         required: true
@@ -63,6 +68,7 @@ jobs:
     env:
       SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
       MODE: ${{ inputs.mode }}
+      ACCOUNT: ${{ inputs.account }}
       GROUP: ${{ inputs.group }}
       POST_KEY: ${{ inputs.post_key }}
       DRYRUN_RUN_ID: ${{ inputs.dryrun_run_id }}
@@ -72,6 +78,7 @@ jobs:
       - name: 입력·키 확인
         run: |
           echo "$GROUP" | grep -Eq '^[A-Za-z0-9._-]+$' || { echo "::error::group 형식 오류(그룹 1개만)"; exit 1; }
+          [ "$ACCOUNT" != korea ] || [ "$MODE" = remote_login ] || { echo "::error::korea 계정은 remote_login만 — 읽기는 korea-fb-survey에서"; exit 1; }
           if [ "$MODE" = save ]; then
             echo "$POST_KEY" | grep -Eq '^[a-z]+:[A-Za-z0-9_-]+$' || { echo "::error::post_key 형식 오류(예: id:123)"; exit 1; }
             echo "$DRYRUN_RUN_ID" | grep -Eq '^[0-9]+$' || { echo "::error::dryrun_run_id 필요"; exit 1; }
@@ -89,7 +96,8 @@ jobs:
       - name: 수집 상태 폴더(실행 사이 유지)
         if: inputs.mode == 'dryrun' || inputs.mode == 'login' || inputs.mode == 'remote_login'
         run: |
-          d="$HOME/jobi-crawler-state/facebook"; mkdir -p "$d"; echo "CRAWLER_STATE_DIR=$d" >> "$GITHUB_ENV"
+          d="$HOME/jobi-crawler-state/facebook"; [ "$ACCOUNT" != korea ] || d="$d-korea"  # 계정마다 로그인·잠금 폴더 따로(섞이지 않게)
+          mkdir -p "$d"; echo "CRAWLER_STATE_DIR=$d" >> "$GITHUB_ENV"
           echo "계정 잠금 파일: $([ -f "$d/FACEBOOK_ACCOUNT_LOCK" ] && echo 있음 || echo 없음)"
           echo "서버 로그인: $([ -f "$d/FACEBOOK_SESSION" ] && echo 있음 || echo 없음)"
           echo "본 글 기록: $(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(sum(len(v.get("keys",[])) for v in d.values()),"건")' "$d/facebook_seen.json" 2>/dev/null || echo 없음)"
@@ -101,8 +109,8 @@ jobs:
         working-directory: crawler
         env:
           VNC_PW: ${{ secrets.ZALO_VNC_PASSWORD }}  # 원격 화면 암호. 값은 출력하지 않음
-          FB_LOGIN_ID: ${{ secrets.FB_LOGIN_ID }}
-          FB_LOGIN_PW: ${{ secrets.FB_LOGIN_PW }}
+          FB_LOGIN_ID: ${{ inputs.account != 'korea' && secrets.FB_LOGIN_ID || '' }}  # korea는 화면에서 직접 입력
+          FB_LOGIN_PW: ${{ inputs.account != 'korea' && secrets.FB_LOGIN_PW || '' }}
         run: |
           fail() { echo "::error title=$1::$2"; for f in /tmp/fbrv-*.log; do [ -f "$f" ] && { echo "── $f"; tail -n 8 "$f"; }; done; exit 1; }
           rm -f /tmp/fbrv-*.log
@@ -136,7 +144,7 @@ jobs:
           for i in $(seq 1 30); do URL=$(grep -o 'https://[a-z0-9-]*[.]trycloudflare[.]com' /tmp/fbrv-cf.log | head -1 || true); [ -n "$URL" ] && break; sleep 2; done
           [ -n "$URL" ] || fail "원격 링크 생성 실패" "임시 연결 주소를 받지 못함"
           echo "::notice title=Facebook 인증 화면 (암호 = ZALO_VNC_PASSWORD)::$URL/vnc.html?autoconnect=1&resize=scale"
-          echo "▼ 링크 열기 → 암호 입력 → Facebook 인증 마치기. 브라우저 창은 닫지 마세요 — 로그인이 확인되면 자동으로 닫힙니다(최대 14분)."
+          echo "▼ 링크 열기 → 암호 입력 → (로그인 칸이 보이면 아이디·비밀번호 입력) → Facebook 인증 마치기. 브라우저 창은 닫지 마세요 — 로그인이 확인되면 자동으로 닫힙니다(최대 14분)."
           FB_HEADED=1 timeout -k 10 900 python -u crawl_facebook.py --login 840
           test -f "$CRAWLER_STATE_DIR/FACEBOOK_SESSION"
       # #872: Facebook 로그인·쿠키 갱신 후, 대표가 수동으로 선택한 dryrun 한 번만 잠금을 해제한다.
