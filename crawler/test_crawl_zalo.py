@@ -149,7 +149,7 @@ def photo_only():
         assert crawl_zalo.collect(page, ["⚡JOB Test"], 5)[0] == []  # 본 글은 사진도 다시 뜨지 않음
         browser.close()
     want = json.loads((Path(__file__).resolve().parent / "fixtures/zalo_photo_only.json").read_text("utf-8"))["job"]
-    same = lambda j: {k: v for k, v in j.items() if k not in ("images", "image_url", "posted_at")}
+    same = lambda j: {k: v for k, v in j.items() if k not in ("images", "image_url", "posted_at", "_seen")}
     assert same(job) == same(want), (same(job), same(want))
     sent = []
     intake_send.ask(job, dry_run=True, post=lambda body: sent.append(body))
@@ -161,6 +161,43 @@ def photo_only():
 
 def test_photo_only():
     photo_only()
+
+
+def linked_contact():
+    """전화번호·이메일이 글 칸 밖 링크 조각인 글(2026-12-23 실행 51384566739 — "Zalo:"에서 끊겨 4건 연락처 없음). 가짜 번호."""
+    body = "Tuyển công nhân lắp ráp tại nhà máy ABC, Bắc Ninh, lương 10 triệu"
+    row = lambda i, inner: f'<div class="chat-item" data-message-id="{i}"><div class="chat-message">{inner}</div></div>'
+    html = '<div id="header-title">T</div><div id="messageView">' + "".join([
+        row(1, f'<div><span class="text">{body}<br>Zalo: </span><a class="phone">0912 345 678</a><span class="text"> (Ms A)</span></div>'),
+        row(2, f'<div><span class="text">{body}<br>Gửi CV qua email </span><a href="mailto:x">hr@example.com</a></div>'),
+        row(3, f'<div><span class="text">{body}, Zalo: <a>0912345679</a></span></div><div class="name"><a href="#">Người gửi</a></div>'),
+        row(4, f'<div class="quote"><a>0999999999</a></div><div><span class="text">{body}<br>Zalo:</span></div><p class="odd"><b>0912345670</b></p>'),
+    ]) + "</div>"
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("ZALO_CHROMIUM") or None)
+        page = browser.new_page()
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=html)
+                   if route.request.resource_type == "document" else route.abort())
+        page.goto("https://chat.zalo.me/")
+        rows = read_group(page, "T")
+        browser.close()
+    assert rows[0]["text"] == f"{body}\nZalo: 0912 345 678 (Ms A)", rows[0]["text"]
+    assert rows[1]["text"].endswith("email hr@example.com")
+    assert rows[2]["text"] == f"{body}, Zalo: 0912345679" and not rows[2]["linked"]  # 글 칸 안 링크는 한 번만, 보낸 사람 이름은 글이 아니다
+    assert "0999999999" not in rows[3]["text"] and rows[3]["cut"] and "0912" not in json.dumps(rows[3]["cut"])  # 인용 글 제외, 진단에는 번호 없음
+    got = {j["source_id"]: j for j in jobs(rows, "T")}
+    assert [j["employer_phone"] for j in got.values()] == ["", "0912345679", "", "0912345678"]
+    # 연락처가 빠진 채 보냈던 글(예전 본 글 표시)은 한 번만 다시 보내고, 원본 식별자는 그대로다
+    again = list(jobs(rows, "T", set(got)))
+    assert len(again) == 2 and all(j["source_id"] in got for j in again)
+    assert not list(jobs(rows, "T", {j["_seen"] for j in got.values()}))
+    sent = []
+    intake_send.ask(again[0], dry_run=True, post=lambda b: sent.append(b))
+    assert "_seen" not in sent[0]["job"]
+
+
+def test_linked_contact():
+    linked_contact()
 
 
 def cookie_forms():
@@ -211,6 +248,7 @@ if __name__ == "__main__":
     bodies = sample_requests()
     sidebar_flow()
     photo_only()
+    linked_contact()
     cookie_forms()
     session_reuse()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")

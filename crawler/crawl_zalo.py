@@ -86,10 +86,25 @@ def read_group(page, group):
       for (const ids of inner) for (const v of new Set(ids)) count[v] = (count[v] || 0) + 1
       return items.map((row, n) => {
         // 채용 방 글은 대부분 사진 묶음(album)+설명 글(.text)이다(2026-12-23 실행 51227713675 — 글 칸 0·사진 묶음 12)
-        const text = [...row.querySelectorAll('.text-message, .text-message__content, .chat-message .text')]
-          .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message, .text'))
-          .map(t => t.innerText.trim()).join('\n')
-        return {id: row.dataset.messageId || row.id || inner[n].find(v => count[v] === 1) || '', text,
+        // 전화번호·이메일은 글 칸(.text) 밖의 링크 조각으로 그려진다 — 글 칸만 모으면 "Zalo:"에서 끊긴다(2026-12-23 실행 51384566739, 4건 연락처 없음).
+        // 글 칸과 나란한 링크, 그리고 번호·메일이 적힌 링크를 화면 순서대로 함께 읽는다.
+        const TEXT = '.text-message, .text-message__content, .chat-message .text', LINK = 'a, [class*="phone"], [class*="mail"]'
+        const contact = s => /(?:\+?84|0)(?:[\s.-]?\d){8,10}|[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(s)
+        const top = [...row.querySelectorAll(TEXT + ', ' + LINK)].filter(t => visible(t) && !t.closest('.quote, .reply-message'))
+          .filter(t => t.matches(TEXT) ? !t.parentElement.closest('.text-message, .text')
+            : !t.closest(TEXT) && !t.parentElement.closest(LINK) && ([...t.parentElement.children].some(c => c.matches(TEXT)) || contact(t.innerText)))
+        let text = '', linked = false
+        top.forEach((t, i) => {
+          const part = t.innerText, prev = top[i - 1]
+          if (!t.matches(TEXT) && contact(part)) linked = true
+          const inline = prev && (prev.parentElement === t.parentElement) && !(prev.matches(TEXT) && t.matches(TEXT))
+          text = !prev ? part : inline ? text + (/\s$/.test(text) || /^\s/.test(part) ? '' : ' ') + part : text.trimEnd() + '\n' + part.trim()
+        })
+        text = text.trim()
+        // 진단: 연락 이름표에서 끊긴 글이면 번호가 있는 칸의 태그·class 이름만(내용 없음)
+        const cut = !/[:：]\s*$/.test(text) ? null : [...row.querySelectorAll('*')].filter(e => !e.children.length && contact(e.textContent)).slice(0, 3)
+          .map(e => [e, e.parentElement, e.parentElement?.parentElement].map(x => x ? x.tagName + '.' + [...x.classList].join('.') : '').join(' < '))
+        return {id: row.dataset.messageId || row.id || inner[n].find(v => count[v] === 1) || '', text, linked, cut,
           day: row.querySelector('time[datetime]')?.getAttribute('datetime') || '',
           images: [...row.querySelectorAll('img.zimg-el, .image-message img, img.message-image, .album__item img, .card--group-photo img')]
             .filter(t => visible(t) && !t.closest('.image-box__preview-thumb') && !t.closest('.quote, .reply-message')).map(i => i.src)}
@@ -178,7 +193,9 @@ def jobs(rows, group, known=(), photo=None):
         if key in seen:
             continue
         source_id = _hash(group, key)
-        if source_id in known:
+        # 번호·메일을 링크 조각에서 읽은 글은 본 글 표시를 따로 한다 — 연락처가 빠진 채 보냈던 글을 온전한 글로 한 번 다시 보낸다
+        mark = _hash(source_id, "linked") if row.get("linked") else source_id
+        if mark in known:
             seen.add(key)
             continue
         images = _photos(row["images"], photo) if images is None else images
@@ -192,12 +209,16 @@ def jobs(rows, group, known=(), photo=None):
             posted = ""
         job = intake_manual.build_job(text, images=images, source="zalo", posted=posted)
         job["source_id"] = source_id
+        job["_seen"] = mark  # 이 컴퓨터의 본 글 표시(밑줄 칸이라 받는 곳에 보내지 않음)
         # 글 하나 = 원문 글 주소 하나(DB 출처 규칙 R3·같은 공고 판정의 원본 식별자). 대화·글 이름은 해시만 — 원문·전화번호 없음. 화면에 내지 않는다.
         job["source_url"] = f"{ZALO}?zg={_hash(group)[:16]}&zm={job['source_id'][:16]}"
         yield job
         if len(seen) >= 20:
             break
     print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 글 번호 없는 글 {sum(1 for r in rows if not r['id'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
+    cut = [r["cut"] for r in rows if r.get("cut") is not None]
+    if cut:  # 태그·class 이름만(내용 없음)
+        print(f"{group}: 연락 이름표에서 끊긴 글 {len(cut)}개 · 번호가 있는 칸 {json.dumps(sorted({c for x in cut for c in x})[:5])}")
 
 
 def invite_url(value):
@@ -632,7 +653,7 @@ def main(argv=None):
         read_at = datetime.now(timezone.utc).isoformat()
         out = intake_send.send(job, read_at=read_at)
         intake_send.report(out, source="zalo", read_at=read_at)
-        seen.add(job["source_id"])  # 못 보낸 글은 보내기 쪽이 쌓아 두고 다음 실행 첫머리에 다시 보낸다
+        seen.add(job["_seen"])  # 못 보낸 글은 보내기 쪽이 쌓아 두고 다음 실행 첫머리에 다시 보낸다
     save_seen(seen)
     (state_dir() / "READY").write_text("ok")  # 첫 저장 실행이 끝나면 정기 실행이 돈다
     return 0
