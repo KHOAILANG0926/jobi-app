@@ -114,7 +114,7 @@ jobs:
           Xvfb :77 -screen 0 1366x900x24 >/tmp/rv-xvfb.log 2>&1 & XV=$!
           sleep 2; export DISPLAY=:77
           kill -0 $XV 2>/dev/null || { echo "::error title=가상 화면(Xvfb) 실패::"; show; exit 1; }
-          "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/tmp/rv-chrome.log 2>&1 & CH=$!
+          "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --password-store=basic --use-mock-keychain --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/tmp/rv-chrome.log 2>&1 & CH=$!
           LD_LIBRARY_PATH="$VNC_LIB:${LD_LIBRARY_PATH:-}" x11vnc -display :77 -forever -shared -localhost -passwd "$VNC_PW" -rfbport 5977 -o /tmp/rv-x11vnc.log -bg >/dev/null 2>&1
           sleep 2; pgrep -f "x11vnc -display :77" >/dev/null || { echo "::error title=x11vnc 실패::"; show; kill $CH $XV 2>/dev/null; exit 1; }
           websockify --web "$NOVNC_DIR" 6977 localhost:5977 >/tmp/rv-ws.log 2>&1 & WS=$!
@@ -128,7 +128,9 @@ jobs:
           kill $CH 2>/dev/null; sleep 3
           kill $WS $CF 2>/dev/null; pkill -f "x11vnc -display :77" 2>/dev/null; kill $XV 2>/dev/null
           echo "원격 화면 닫음 — 로그인 여부 확인"
-          python -u crawl_zalo.py --probe || true
+          Xvfb :78 -screen 0 1366x900x24 >/dev/null 2>&1 & XV2=$!; sleep 2
+          DISPLAY=:78 ZALO_HEADED=1 python -u crawl_zalo.py --probe || true
+          kill $XV2 2>/dev/null
 
       # ── login: 실제 브라우저 창(가상 화면 xvfb, 자동화 표시 끔)으로 QR을 띄우고, QR이 바뀔 때마다 이 실행 기록에 글자 QR로 바로 찍는다 ──
       # 대표 2026-12-22: 실행 결과 파일(zip)로 받으면 1분 넘게 걸려 만료 → 실행 화면 로그를 PC에서 열어 두고 휴대폰으로 찍는다.
@@ -178,4 +180,7 @@ jobs:
           args=()
           case "$MODE" in probe) args=(--probe);; dryrun) args=(--dry-run);; save) args=(--save "$MAX");; *) exit 1;; esac
           [ -z "$GROUP" ] || args+=(--group "$GROUP")
+          # 원격 화면에서 로그인한 일반 크롬과 같은 방식(보이는 창·같은 비밀번호 저장 방식)으로 연다.
+          # 화면 없는 모드로 열면 같은 프로필인데도 Zalo가 QR을 다시 띄움(2026-12-22 실행 51200932938).
+          if command -v Xvfb >/dev/null; then Xvfb :78 -screen 0 1366x900x24 >/dev/null 2>&1 & sleep 2; export DISPLAY=:78 ZALO_HEADED=1; fi
           python -u crawl_zalo.py "${args[@]}" 2>&1 | tee /tmp/zalo.log
