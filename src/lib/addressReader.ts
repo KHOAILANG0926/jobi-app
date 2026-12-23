@@ -31,6 +31,14 @@ export function areaOnly(a: string): boolean {
   })
 }
 
+/** 공단 낱말만 있고 어느 공단인지·번지·동이 없는 주소("KCN KCN – Bắc Ninh", "KCN, Bắc Ninh") — 근무지를 특정할 수 없어 지도 후보와 맞춰 볼 근거가 없다(대표 2026-12-23).
+ *  공단 이름·번지·동처럼 장소를 가리키는 칸이 하나라도 있으면 false(지역만 적힌 주소는 areaOnly가 따로 본다). */
+export function parkUnnamed(a: string): boolean {
+  const parts = String(a ?? '').split(/,|\s*[–—]\s*|\s-\s/).map((x) => x.trim()).filter(Boolean)
+  const rest = parts.map((p) => normalizePlaceText(p).replace(/\s+/g, ' ').trim().replace(/^(?:(?:cac )?(?:kcn|kcx|ccn|khu cong nghiep|khu che xuat|cum cong nghiep|khu cn|cum cn)(?: |$))+/, ''))
+  return rest.some((r, i) => r !== normalizePlaceText(parts[i]!).replace(/\s+/g, ' ').trim()) && rest.every((r) => !r || areaOnly(r))
+}
+
 /** 회사 코드표(job_company_branches)의 지점 값(대표 2026-12-12, #7687·#7691 ANTA 두 매장이 빈 지점 하나로 묶인 사례): 회사 이름에 지점명이 있으면 그 지점명
  *  (companyCore 그대로), 없으면 그 공고의 지점 주소(번지·건물·장소가 적힌 주소)를 지점 값으로 쓴다. 지역만 적힌 주소(areaOnly)는 지점을 가리키지 않으므로 빈 값 그대로다.
  *  중복 판정(회사·직업코드·좌표)은 지점 값을 쓰지 않는다 — 같은 회사의 다른 매장 공고가 같은 지점 번호로 저장되지 않게 하는 기록용 값이다. */

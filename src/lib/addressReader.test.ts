@@ -1,7 +1,12 @@
 // 주소 읽기 한 곳(Lee 2026-11-07). 실제 공고 사례를 모두 여기 모은다 — 새 사례는 여기 추가하고 addressReader.ts를 고친다.
 // (옛 페이스북 수집기 crawl_facebook.extract_district 시험 사례를 그대로 옮겼다.)
-import { companyBranch, readAddress, readAddresses, readLocationText, readLocationTexts, readSiteAddresses } from './addressReader.ts'
+import { companyBranch, parkUnnamed, readAddress, readAddresses, readLocationText, readLocationTexts, readSiteAddresses } from './addressReader.ts'
 function eq(a: string, b: string, name: string) { if (a !== b) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
+
+// 대표 2026-12-23: 어느 공단인지 안 적힌 주소만 true — 공단 이름·번지·동이 하나라도 있으면 false, 지역만 적힌 주소는 areaOnly 몫.
+for (const [a, want] of [['KCN KCN - Bắc Ninh', true], ['KCN KCN – Bắc Ninh', true], ['KCN, TP. Bắc Ninh', true], ['Khu công nghiệp', true], ['KCN Quế Võ 3', false], ['KCN Tiên Sơn – Bắc Ninh', false],
+  ['KCN VSIP Bắc Ninh', false], ['Lô A2, KCN, Bắc Ninh', false], ['KCN, phường Nam Sơn, Bắc Ninh', false], ['Bắc Ninh', false], ['12 Trần Phú, Bắc Ninh', false], ['', false]] as [string, boolean][])
+  if (parkUnnamed(a) !== want) throw new Error(`parkUnnamed ${a}: ${!want}`)
 
 const HIGHLANDS_5157 = `🎉 HIGHLANDS COFFEE TÌM ĐỒNG ĐỘI 🎉
 📍 Khu vực làm việc: Highlands Coffee Mường Thanh Bắc Ninh

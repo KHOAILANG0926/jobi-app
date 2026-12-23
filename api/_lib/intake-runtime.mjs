@@ -602,7 +602,10 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const before = [...saved.values()].sort((a, b) => a.id - b.id).map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location,
     occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
   // 단계 ①②(받는 곳과 같은 차례). 연락처 사전 검사에서 막히면 받는 곳처럼 AI·지도를 부르지 않는다(판정 종류는 보류함 상태 이름 그대로).
-  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster }))
+  // 사진 주소는 만료된다 — 판정 때 읽어 보관한 포스터 글자(keepPosterReads)가 있으면 그 글자로 다시 판정한다(같은 원문, 사진을 다시 읽지 않음).
+  const kept = row.meta?.poster_reads && typeof row.meta.poster_reads === 'object' ? row.meta.poster_reads : {}
+  const deps = intakeDeps({ precheck, readAddress, readers, readPoster })
+  const engine = new IntakeEngine({ ...deps, readPoster: async (url) => (typeof kept[String(url).slice(0, 300)] === 'string' ? kept[String(url).slice(0, 300)] : deps.readPoster(url)) })
   const gates = { existing: await existingOf(db, row.payload), contact: null, publish: { status: 'not_run', reason: PUBLISH_NOT_RUN } }
   const src = await engine.withPosterText(row.payload)   // 사진만 있는 글은 받는 곳처럼 사진 글자를 먼저 읽는다
   if (src.stop) return done(src.stop.kind, { reason: src.stop.reason, before, gates })
@@ -630,5 +633,5 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const workplaces = { confirmed: audit.filter((a) => a.kind).length, delivered: audit.filter((a) => a.status === 'match' || a.status === 'address_mismatch' || a.status === 'other_branch').length,
     statuses: audit.reduce((m, a) => ({ ...m, [a.status]: (m[a.status] ?? 0) + 1 }), {}) }
   // 등록 판정도 읽은 회사·주소를 같이 보인다(대표 2026-12-17 ⑤ — 원문 주소가 있는데 지역만 위치가 된 글·지점이 빠진 글의 원인 확인)
-  return done('register', { before, after, workplaces, gates, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
+  return done('register', { before, after, workplaces, gates, unfound: decided.unfound, deferred: decided.deferred.map((d) => `${d.reason} · ${d.address.slice(0, 160)}`), calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
 }

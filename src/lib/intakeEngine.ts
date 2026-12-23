@@ -39,23 +39,24 @@ export const DEFERRED_REASONS = new Set(['google_quota', 'provider_quota', 'prec
   'company_ai_unavailable', 'occupation_ai_unavailable', 'address_ai_unavailable'])
 export const LOCATION_UNFOUND_REASONS = new Set(['approximate_only', 'not_found', 'outside_original_province', 'no_location_text'])
 /** 사람 확인 대기(판단 보류 review — 자동 재검색·재판정 없이 관리자가 정함, 대표 2026-12-21 #1681 3단계):
+ *  위치를 끝까지 확정하지 못함(LOCATION_UNFOUND_REASONS — 대표 2026-12-23, 예전 '제외'를 바꿈) /
  *  location_ambiguous = 같은 이름의 장소가 여러 곳이라 위치를 자동 확정하지 못함(못 찾음 '제외'로 끝내지 않음) /
  *  occupation_inconsistent = 같은 원문의 지난 판정과 이번 판정의 직업 대분류가 다름(등록 가능으로 넘기지 않음). */
-export const REVIEW_REASONS = new Set(['location_ambiguous', 'occupation_inconsistent'])
-/** 지도 판정 근거 중 '같은 이름 후보가 여러 곳' — companyPlaceSearch.pickCompanyPlace의 사유 글자(제공처 이름 뒤). */
-const AMBIGUOUS_PLACE = /:(?:short_name_ambiguous|multiple_typo_name|multiple_shared_name|shared_name_unclear|multiple_no_street|multiple_no_street_match|multiple_same_street)$/
+export const REVIEW_REASONS = new Set([...LOCATION_UNFOUND_REASONS, 'location_ambiguous', 'occupation_inconsistent'])
+/** 지도 판정 근거 중 '같은 이름 후보가 여러 곳'·'어느 공단인지 안 적힌 주소' — companyPlaceSearch.pickCompanyPlace의 사유 글자(제공처 이름 뒤). */
+const AMBIGUOUS_PLACE = /:(?:park_unnamed|short_name_ambiguous|multiple_typo_name|multiple_shared_name|shared_name_unclear|multiple_no_street|multiple_no_street_match|multiple_same_street)$/
 const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
 /** 공고 하나에서 다루는 사진 수 상한 — 수집 사진 복사(api/_lib/intake-runtime.mjs storePostImages)와 같은 값(그쪽이 이 값을 쓴다). */
 export const IMAGE_LIMIT = 5
 
-/** 판정 결과. register = 등록할 공고(지점이 여럿이면 지점마다 하나), held = 지금 확인 못 함(보류함 held), rejected = 위치 못 찾음(보류함 rejected),
+/** 판정 결과. register = 등록할 공고(지점이 여럿이면 지점마다 하나), held = 지금 확인 못 함(보류함 held), review = 사람 확인(위치를 확정 못 함·판정 불일치, 보류함 review),
  *  refused = 보관하지 않는 수집 금지(회사 이름 없음·수수료 소개소 등 — 원본 이력에만). */
 /** 근무지 하나(대표 2026-12-17 판정 구조 개선 ①): 위치 확인이 확정한 좌표·근거를 근무지 번호(id)에 묶는다 — 저장 직전 묶음(intake-store buildPayload)은
  *  주소 글자를 다시 맞춰 보지 않고 이 번호로 좌표를 넘긴다. 주소 표현이 바뀌어도(근무지 줄 정리·더 자세한 주소) 같은 근무지의 확정 좌표가 따라간다. */
 export type Workplace = { id: string; address: string; point: Record<string, unknown> | null }
-/** 한도·장애로 지금 확인 못 한 지점(2026-12-14) — 보류 줄로 남길 그 지점의 공고(job)를 엔진이 그 업체·근무지 번호로 만들어 준다(대표 2026-12-17:
+/** 등록하지 못한 지점: 한도·장애로 지금 확인 못 함(2026-12-14, held) 또는 끝까지 위치를 확정하지 못함(대표 2026-12-23, review — 사람 확인). 보류 줄로 남길 그 지점의 공고(job)를 엔진이 그 업체·근무지 번호로 만들어 준다(대표 2026-12-17:
  *  다른 업체·다른 지점 공고를 복사해 만들지 않게). */
-export type DeferredBranch = { address: string; reason: string; job: IntakeJob }
+export type DeferredBranch = { address: string; reason: string; job: IntakeJob; verdict?: Verdict }
 /** 한 원문에 고용주가 여럿일 때(②) 업체별 판정 결과 — 보고용(회사 이름·판정 종류·사유). */
 export type PartResult = { company: string; kind: string; reason?: string; jobs?: number }
 
@@ -64,7 +65,6 @@ export type IntakeResult =
       /** 위치 확인이 처음 확정한 근무지(번호·좌표) 사본 — 저장 직전 묶음과 번호별로 대조하는 기준(무저장 검증) */
       workplaces?: Workplace[] }
   | { kind: 'held'; reason: string; job: IntakeJob; verdict?: Verdict }
-  | { kind: 'rejected'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'review'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
 
@@ -325,7 +325,7 @@ export class IntakeEngine {
       const reason = str(verdict.reason) || 'not_found'
       // 같은 이름의 장소가 여러 곳이면(원래 성을 넓혀 후보가 늘어난 경우 포함) 자동 확정도 '못 찾음' 제외도 하지 않고 사람 확인으로(대표 2026-12-21).
       const codes = Array.isArray((verdict.trace as Record<string, unknown> | undefined)?.reasons) ? ((verdict.trace as Record<string, unknown>).reasons as unknown[]).map(str) : []
-      throw new Stop(LOCATION_UNFOUND_REASONS.has(reason) && codes.some((c) => AMBIGUOUS_PLACE.test(c)) ? 'location_ambiguous' : reason, verdict)
+      throw new Stop(LOCATION_UNFOUND_REASONS.has(reason) ? unfoundReason(reason, codes) : reason, verdict)
     }
     job._workplaces = workplacesOf(verdict, job._segment)
     const checked = str(verdict.location).trim()
@@ -432,11 +432,15 @@ export class IntakeEngine {
     const held = results.find((r) => r.kind === 'held')
     if (held) return whole(held as Exclude<IntakeResult, { kind: 'register' }>)
     const regs = results.filter((r): r is Extract<IntakeResult, { kind: 'register' }> => r.kind === 'register')
-    if (!regs.length) return whole(results[0] as Exclude<IntakeResult, { kind: 'register' }>)
+    const reviews = results.filter((r): r is Extract<IntakeResult, { kind: 'review' }> => r.kind === 'review')
+    if (!regs.length) return whole(reviews[0] ?? (results[0] as Exclude<IntakeResult, { kind: 'register' }>))
+    // 일부 업체만 등록되면 사람 확인이 필요한 업체는 그 업체의 글 부분으로 자기 보류 줄을 갖는다(대표 2026-12-23 — 등록된 업체에 가려 사라지지 않게)
+    const open: DeferredBranch[] = reviews.map((r) => { const address = str(r.job.location).trim() || `e${str(r.job._segment)}`
+      return { address, reason: r.reason, verdict: r.verdict, job: { ...r.job, branch_location: address } } })
     // 업체 공고는 지점 공고처럼 자기 지점 글자(branch_location)를 갖는다 — 원본 보관함의 원래 글 줄과 섞이지 않게. 업체 순번(_segment)은 저장 때 원본 식별자에 쓴다(intake-store segmentIdentity).
     const jobs = regs.flatMap((r) => r.jobs.map((j) => ({ ...j, branch_location: str(j.branch_location).trim() || str(j.location).trim() })))
     return { kind: 'register', jobs, verdict: regs[0]!.verdict, unfound: regs.flatMap((r) => r.unfound),
-      deferred: regs.flatMap((r) => r.deferred), parts: report, workplaces: regs.flatMap((r) => r.workplaces ?? []) }
+      deferred: [...regs.flatMap((r) => r.deferred), ...open], parts: report, workplaces: regs.flatMap((r) => r.workplaces ?? []) }
   }
 
   private async decideOne(original: IntakeJob): Promise<IntakeResult> {
@@ -467,10 +471,11 @@ export class IntakeEngine {
     const prefix = job._segment != null && str(job._segment) ? `e${str(job._segment)}-` : ''
     const deferred: DeferredBranch[] = (Array.isArray(verdict.deferred_stores) ? verdict.deferred_stores : [])
       .map((d) => ({ address: str((d as Record<string, unknown>)?.address).trim(), reason: str((d as Record<string, unknown>)?.reason).trim(),
-        id: str((d as Record<string, unknown>)?.workplaceId).trim() }))
+        id: str((d as Record<string, unknown>)?.workplaceId).trim(), verdict: undefined as Verdict | undefined }))
       .filter((d) => d.address && DEFERRED_REASONS.has(d.reason))
+      .concat(unfoundBranches(verdict))
       .map((d) => { const { _workplaces: _w, ...own } = structuredClone(job)
-        return { address: d.address, reason: d.reason, job: { ...own, location: d.address, work_locations: [{ raw_address: d.address }],
+        return { address: d.address, reason: d.reason, ...(d.verdict ? { verdict: d.verdict } : {}), job: { ...own, location: d.address, work_locations: [{ raw_address: d.address }],
           branch_location: d.address, _workplace: { id: d.id ? prefix + d.id : null, point: null } } } })
     // 근무지(①): 위치 확인 한 번의 결과로 근무지마다 번호를 붙여 좌표를 묶었다(location → workplacesOf). 공고마다 자기 근무지 하나를 들고 간다.
     const workplaces = (Array.isArray(job._workplaces) ? job._workplaces : []) as Workplace[]
@@ -483,6 +488,18 @@ export class IntakeEngine {
     return { kind: 'register', jobs, verdict, unfound, deferred, workplaces: initial }
   }
 }
+
+/** 찾은 지점과 함께 나왔지만 끝까지 위치를 확정하지 못한 지점(대표 2026-12-23) — 다른 지점 공고에 합치거나 버리지 않고 지점마다 사람 확인 보류로 남긴다. */
+function unfoundBranches(verdict: Verdict): { address: string; reason: string; id: string; verdict: Verdict | undefined }[] {
+  return (Array.isArray(verdict.unfound_stores) ? verdict.unfound_stores : []).map((u) => {
+    const s = (u ?? {}) as Record<string, unknown>
+    const reasons = (Array.isArray(s.reasons) ? s.reasons : []).map(str)
+    return { address: str(s.address).trim(), reason: unfoundReason('not_found', reasons), id: str(s.workplaceId).trim(),
+      verdict: { findable: false, addresses: [str(s.address).trim()], trace: { reasons, google_candidates: s.google_candidates } } as Verdict | undefined }
+  }).filter((d) => d.address)
+}
+/** 같은 이름의 장소가 여러 곳이거나 어느 공단인지 안 적힌 주소면 location_ambiguous, 아니면 원래 사유. */
+const unfoundReason = (reason: string, codes: string[]) => (codes.some((c) => AMBIGUOUS_PLACE.test(c)) ? 'location_ambiguous' : reason)
 
 /** 위치 확인 결과의 근무지(대표 2026-12-17 ①): 위치 확인 단계가 대상마다 붙인 번호와, 그 번호로 묶어 돌려준 확정 좌표(verdict.workplaces)를 그대로 쓴다 —
  *  주소 글자로 좌표를 맞춰 보지 않는다. 한 글을 업체별로 나눴으면(②) 번호 앞에 업체 순번을 붙여 업체끼리 번호가 겹치지 않게 한다. */
@@ -533,7 +550,6 @@ function stopped(e: unknown, job: IntakeJob): Unregistered {
   if (!(e instanceof Stop)) throw e
   if (REVIEW_REASONS.has(e.reason)) return { kind: 'review', reason: e.reason, job, verdict: e.verdict }
   if (DEFERRED_REASONS.has(e.reason)) return { kind: 'held', reason: e.reason, job, verdict: e.verdict }
-  if (LOCATION_UNFOUND_REASONS.has(e.reason)) return { kind: 'rejected', reason: e.reason, job, verdict: e.verdict }
   return { kind: 'refused', reason: e.reason, job, verdict: e.verdict }
 }
 

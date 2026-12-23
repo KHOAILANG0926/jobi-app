@@ -142,6 +142,11 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
     const r = await precheckLocation(db, async (a: string) => { ext.push(a); return null }, input, async () => { ext.push('goong'); return null }, async () => { ext.push('google'); return null })
     assert.equal(r.findable, true, JSON.stringify(r)); assert.equal(r.trace.source, 'site_memory', JSON.stringify(r.trace))
     assert.deepEqual(r.trace.external_attempts, { vietmap: 0, goong: 0, google: 0 }); assert.deepEqual(ext, [], '기억을 쓰면 외부를 부르지 않음') }
+  // ②-2 기억된 좌표가 이 주소와 다른 공단 경계 안이면 쓰지 않는다(대표 2026-12-23, 점은 실제 ADTEK — Quế Võ III 안). 관리자 확정은 그대로.
+  for (const [address, from, want] of [['KCN Tiên Sơn, Bắc Ninh', 'Google', 'none'], ['KCN Quế Võ 3, Bắc Ninh', 'Google', 'site_memory'], ['KCN Tiên Sơn, Bắc Ninh', 'admin_approved', 'confirmed_memory']]) {
+    const { db } = mk([{ lat: 21.151771, lng: 106.178016, source: from, work_location_id: 5, job_id: 9 }])
+    const r = await precheckLocation(db, async () => null, { ...input, addresses: [address] }, null, async () => ({ places: [] }))
+    assert.equal(r.trace.source === 'site_memory' && from === 'admin_approved' ? 'confirmed_memory' : r.trace.source, want, `${address} ${from}: ${JSON.stringify(r.trace)}`) }
   // ③ 기억이 없으면 기존 순서로 외부를 부르고 시도 횟수가 남는다(Google부터)
   { const { db } = mk([]); const ext: string[] = []
     const r = await precheckLocation(db, async (a: string) => { ext.push(a); return null }, input, null, async () => { ext.push('google'); return null }).catch(() => ({ trace: null }))

@@ -1,12 +1,12 @@
 // Shared by the administrator MAP-R1 action and scheduled worker. No database or browser globals.
 import { ADDRESS_STRATEGY, parseStreetAddress, hasConflictingProvinces, pickAddressHit, judgeAddressPois } from './addressLocate'
 import { COMPANY_STRATEGY, districtOf, type LocateStrategy } from './chototAutoLocate'
-import { goongAddressHits, goongPlace, insideParkOutline, pickGoongCompany } from './goongLocate'
-import { findIndustrialPark } from './industrialPark'
+import { goongAddressHits, goongPlace, insideParkOutline, parksAt, pickGoongCompany } from './goongLocate'
+import { findIndustrialPark, parksDiffer } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
-import { areaOnly, hasProvince, visitPlaceName } from './addressReader'
+import { areaOnly, hasProvince, parkUnnamed, visitPlaceName } from './addressReader'
 import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
 import { employerPoint } from './employerPoint.ts'
 import { distanceMeters } from './locationCandidateMatch'
@@ -17,7 +17,9 @@ export type LocationDecision = (Omit<LocatedPoint, 'workLocationId'> | {kind: 'u
   /** 다른 매장 핀(찾은 매장만, 2026-11-11). DB map_r1_complete가 매장마다 같은 위치 쓰기 함수로 기록한다. */
   others?: LocationDecision[]
   /** 받는 곳(intake)의 여러 매장 판정에서 한도·장애로 지금 확인 못 한 매장 주소 — 찾은 매장은 등록하고 이 매장들만 보류한다(2026-12-14 수집 3단계). */
-  deferredStores?: { address: string; reason: string; workplaceId?: string }[] }
+  deferredStores?: { address: string; reason: string; workplaceId?: string }[]
+  /** 여러 매장 가운데 끝까지 위치를 확정하지 못한 매장과 그 판정 근거 — 받는 곳이 지점별 사람 확인 보류로 남긴다(대표 2026-12-23). */
+  unfoundStores?: { address: string; workplaceId?: string; evidence?: string }[] }
 export interface ResolverDeps {
   /** 등록 전 수집 입구에서만 설정한다. 저장된 공고의 재시도에는 적용하지 않는다. */
   intake?: boolean
@@ -90,7 +92,8 @@ async function resolveAllStores(job: ResolverJob, providedDeps: ResolverDeps): P
     return { kind: 'unresolved', failed: results.some((r) => r.failed), deferred: results.some((r) => r.deferred),
       evidence: [results[0]?.evidence, 'stores:none_found'].filter(Boolean).join('\n') }
   }
-  const out = found.length > 1 ? { ...found[0], others: found.slice(1) } : found[0]
+  const unfoundStores = results.flatMap((r, i) => (found.includes(r) || blockedAt.includes(i) ? [] : [{ address: stores[i]!.address, ...(stores[i]!.workplaceId ? { workplaceId: stores[i]!.workplaceId } : {}), evidence: r.evidence }]))
+  const out = { ...found[0], ...(found.length > 1 ? { others: found.slice(1) } : {}), ...(unfoundStores.length ? { unfoundStores } : {}) }
   return deferredStores.length ? { ...out, deferredStores } : out
 }
 
@@ -124,7 +127,8 @@ async function resolveMain(job: ResolverJob, deps: ResolverDeps): Promise<Locati
 }
 
 /** 못 찾은 지점 하나의 원인 구분(Lee 2026-12-09) — 지도를 더 부르지 않고 주소 글자로만 가른다: 성이 서로 충돌(conflicting_provinces) / 번지·도로가 없어 주소 검색을 못 함(no_street_address) / 검색했으나 같은 곳으로 확인 못 함(not_matched). 공고 전체의 단계별 이유는 trace.reasons 그대로. */
-export function storeNotFoundKind(address: string): 'conflicting_provinces' | 'no_street_address' | 'not_matched' {
+export function storeNotFoundKind(address: string): 'park_unnamed' | 'conflicting_provinces' | 'no_street_address' | 'not_matched' {
+  if (parkUnnamed(address)) return 'park_unnamed'
   if (hasConflictingProvinces(address)) return 'conflicting_provinces'
   return parseStreetAddress(address).searchable ? 'not_matched' : 'no_street_address'
 }
@@ -155,7 +159,9 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       return data
     } catch (e) { failed = true; reasons.push(`vietmap:${errorKind(e)}`); return null }
   }
-  const targets = job.targets.length ? job.targets : [{ address: job.location, workLocationId: null }]
+  const targets = (job.targets.length ? job.targets : [{ address: job.location, workLocationId: null }]).filter((t) => !parkUnnamed(t.address.trim() || job.location))
+  // 어느 공단인지 적히지 않은 주소는 지도가 답한 자리가 맞는지 가릴 근거가 없다 — 묻지 않고 못 찾음으로 돌려 사람 확인으로 보낸다(대표 2026-12-23).
+  if (!targets.length) return { kind: 'unresolved', failed: false, deferred: false, evidence: 'address:park_unnamed' }
   // '원래 성 안' 검사 한 곳: 어느 단계든 찾은 자리가 원래 성 밖이면 '그 단계에서 못 찾음'으로 보고 다음 단계로 이어 간다(CLAUDE.md 「공고 위치 확인 프로세스」 —
   //  "Google이 못 찾은 경우: … 원래 성 밖(동명 다른 회사). 이때 VietMap → Goong"). 예전에는 끝에서 한 번만 봐서 Google이 옆 성의 지점을 집으면 뒤 단계를 묻지 않았다(#1681 OK MOKCHANG).
   const outside: string[] = []
@@ -183,6 +189,9 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
         let hits: { lat: number; lng: number; source: string }[] = []
         try { hits = await deps.siteMemory(job.company, address) } catch { hits = [] }
         if (!hits.length) continue
+        // 기억된 좌표가 이 주소와 다른 공단 경계 안이면 잘못 채택했던 자리다 — 다시 쓰지 않는다(대표 2026-12-23, 지도 후보와 같은 기준)
+        hits = hits.filter((h) => /^admin_approved/.test(h.source) || !parksDiffer(address, '', parksAt(h)))
+        if (!hits.length) { reasons.push('memory:park_mismatch'); continue }
         const hit = agreedSiteMemory(hits)
         if (!hit) { reasons.push('memory:conflict'); continue }
         const kept = await inside({ kind: 'exact', lat: hit.lat, lng: hit.lng, source: `${hit.source} (site memory)`, checkedAt: at, address, workLocationId: target.workLocationId,
@@ -200,7 +209,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
         if (!anchor) continue
         let rows: { lat: number; lng: number; source: string; rawAddress: string }[] = []
         try { rows = await deps.workplaceMemory(anchor) } catch { rows = [] }
-        const hits = rows.filter((r) => sameWorkplace(address, r.rawAddress))
+        const hits = rows.filter((r) => sameWorkplace(address, r.rawAddress) && (/^admin_approved/.test(r.source) || !parksDiffer(address, '', parksAt(r))))
         if (!hits.length) continue
         const hit = agreedSiteMemory(hits)
         if (!hit) { reasons.push('workplace_memory:conflict'); continue }
