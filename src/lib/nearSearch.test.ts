@@ -1,4 +1,4 @@
-import { applyNear, formatDistance, nearConditions, parseNear, sortNear, writeNear, type NearQuery } from './nearSearch.ts'
+import { applyNear, formatDistance, nearConditions, parseNear, payPinText, sortNear, writeNear, type NearQuery } from './nearSearch.ts'
 import { isNewToday, vietnamDay } from './firstPublished.ts'
 import { DEFAULT_FILTERS } from './homeMapFilters.ts'
 import { mapSearch } from './mapR1.ts'
@@ -50,4 +50,9 @@ eq(ids(applyNear(jobs, { ...plain, region: null }, memory, published).entries).s
 eq(nearConditions(q).map(c => c.key), ['radius', 'min', 'max', 'type', 'shuttle_bus', 'occ'])
 eq(nearConditions(q)[0].without.scope, 'all')
 eq([formatDistance(0.352), formatDistance(1.23), formatDistance(12)], ['350 m', '1,2 km', '12 km'])
+// 지도 위 급여 알약: 원문 금액을 줄여만 쓴다
+const pay = (salary: string, description = '') => payPinText({ id: 'p', salary, description } as unknown as Job)
+eq([pay('9 - 12 triệu/tháng'), pay('30.000đ/giờ'), pay('9.000.000 - 12.500.000đ/tháng'), pay('25k-30k/giờ'), pay('380.000đ/ngày'), pay('8tr')], ['9–12tr', '30k/giờ', '9–12,5tr', '25–30k/giờ', '380k/ngày', '8tr'])
+eq([pay('Lên đến 15 triệu/tháng'), pay('Từ 10 triệu/tháng'), pay('800k - 1 triệu/ngày')], ['≤15tr', '10tr+', '800k–1tr/ngày'])
+eq([pay('Thỏa thuận'), pay('Theo vị trí — xem chi tiết', 'Lương phục vụ: 8 triệu/tháng')], ['Xem tin', 'Theo vị trí'], '금액이 없거나 직무마다 다르면 숫자를 만들지 않는다')
 console.log('nearSearch: ok')

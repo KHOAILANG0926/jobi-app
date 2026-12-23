@@ -23,6 +23,8 @@ export interface HomeMapMarker extends MapPoint {
   checkedAt?: string
   label: string
   kind?: 'exact' | 'gate' | 'area'
+  /** 핀 대신 보여 줄 짧은 급여(메인 지도). 없으면 빨간 핀 */
+  pay?: string
 }
 
 export type HomeMapFailureReason =
@@ -42,6 +44,8 @@ export interface HomeMapProviderProps {
   cameraRequest?: HomeMapViewport
   recenterRequest: number
   markers: HomeMapMarker[]
+  /** 가까이 볼 때만 병원 표시를 보인다(빨간 표시가 공고로 보이지 않게, 메인 지도) */
+  quietHospitals?: boolean
   selectedId: string | null
   initialViewport?: HomeMapViewport
   selectedPoint?: {lat: number; lng: number} | null

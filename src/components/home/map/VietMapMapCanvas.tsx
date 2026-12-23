@@ -10,6 +10,7 @@ import { calculateInitialZoom, createRadiusPolygon, radiusWithinLoadedTiles } fr
 import { HOME_MAP_GESTURE_OPTIONS, POI_TAP_TOLERANCE_PX, applyTouchMapDefaults, isTouchDevice, withinPoiIcon } from './homeMapGestures'
 import { sanitizeVietMapError } from './vietMapError'
 import { HOME_STYLE_ATTEMPTS_MS, loadVietMapStyle, type VietMapStyleKind } from './vietMapStyle'
+import { PAY_PIN, fillJobPin } from './jobPin'
 import { BUILDING_CLICK_LAYERS, applyLifeMapStyle, type StyleLike } from './lifeMapStyle'
 import { pointInPolygon, poisInsideBuilding, polygonCenter, type LngLat, type PickedPlace, type PolygonRings } from '../../../lib/mapPlace'
 import { clusterBounds, planHomeMapMarkers, type MarkerPlanItem } from './homeMapClusters'
@@ -99,24 +100,16 @@ export default function VietMapMapCanvas(props: HomeMapProviderProps) {
     element.className = 'hme-map__job-marker'
     element.dataset.locationPoints = JSON.stringify(group.map(m => ({ ...m, jobId: m.id })))
     element.dataset.jobCount = String(group.length)
-    element.style.width = selected ? '30px' : '24px'
-    element.style.height = selected ? '30px' : '24px'
+    const size = fillJobPin(element, group, selected)
+    element.style.width = `${size.width}px`
+    element.style.height = `${size.height}px`
     element.style.zIndex = selected ? '2' : '1'
     element.title = group.length === 1 ? job.label : `${group.length} việc làm cùng điểm trên bản đồ${group.some(m => m.kind && m.kind !== 'exact') ? ' · Có vị trí đại diện' : ''}`
     element.setAttribute('role', 'button')
     element.setAttribute('aria-label', element.title)
     element.tabIndex = 0
-    const pin = document.createElement('span')
-    pin.className = `hme-pin${selected ? ' is-selected' : ''}${group.some(m => m.kind && m.kind !== 'exact') ? ' hme-pin--representative' : ''}`
-      element.dataset.locationKinds = [...new Set(group.map(m => m.kind ?? 'exact'))].join(' ')
-      element.dataset.locationKind = job.kind ?? 'exact'
-    element.appendChild(pin)
-    if (group.length > 1) {
-      const count = document.createElement('span')
-      count.className = 'hme-map__job-count'
-      count.textContent = String(group.length)
-      element.appendChild(count)
-    }
+    element.dataset.locationKinds = [...new Set(group.map(m => m.kind ?? 'exact'))].join(' ')
+    element.dataset.locationKind = job.kind ?? 'exact'
     const choose = () => {
       if (group.length === 1) { propsRef.current.onSelect(job.id, job); return }
       jobPickerRef.current?.remove()
@@ -151,6 +144,7 @@ export default function VietMapMapCanvas(props: HomeMapProviderProps) {
       viewport: canvasSize(box),
       zoom: map.getZoom(),
       selectedId,
+      cellPx: markers[0]?.pay ? PAY_PIN.width : undefined,
     })
     const next = new Map<string, { marker: Marker; signature: string }>()
     for (const item of plan) {
@@ -311,7 +305,7 @@ export default function VietMapMapCanvas(props: HomeMapProviderProps) {
         // diff:false — 일반↔위성은 source 구성이 달라 전체 교체가 안전하고 style.load가 확실히 발생한다.
         map.setStyle(next, {
           diff: false,
-          transformStyle: (previous, nextStyle) => applyLifeMapStyle(nextStyle as unknown as StyleLike, kind, previous as unknown as StyleLike) as unknown as StyleSpecification,
+          transformStyle: (previous, nextStyle) => applyLifeMapStyle(nextStyle as unknown as StyleLike, kind, previous as unknown as StyleLike, propsRef.current.quietHospitals) as unknown as StyleSpecification,
         })
       })
       .catch((error) => {
@@ -349,7 +343,7 @@ export default function VietMapMapCanvas(props: HomeMapProviderProps) {
         try {
           map = new vietmapgl.Map({
             container: box,
-            style: applyLifeMapStyle(official as unknown as StyleLike, 'street') as unknown as StyleSpecification,
+            style: applyLifeMapStyle(official as unknown as StyleLike, 'street', null, initial.quietHospitals) as unknown as StyleSpecification,
             center: start
               ? [start.center.lng, start.center.lat]
               : [initial.origin.lng, initial.origin.lat],

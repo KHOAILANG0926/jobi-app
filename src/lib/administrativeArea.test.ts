@@ -119,3 +119,18 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(JSON.stringify(originalProvincesFor('Phường Võ Cường (TP Bắc Ninh, Bắc Ninh cũ)', '').map((p) => p.key)) === '["province:bac ninh"]', 'cũ keeps the old province only')
   assert(originalProvincesFor('Phường Lam Sơn, Thanh Hóa', '').length === 1, 'unmerged province unchanged')
 }
+// 대표 2026-12-23 "경계 검사 수정": 원문과 Google 주소의 공단·성이 모두 같으면 단순화한 경계선 10km 안까지 성 안(실제 Google 답, KCN Nam Đình Vũ).
+{
+  const { withinOriginalProvince } = await import('./administrativeArea.ts')
+  const at = { lat: 20.8092351, lng: 106.8084733 }, G = 'Lô CN3-03, Khu phi thuế quan và Khu công nghiệp Nam Đình Vũ, Khu 1, Đông Hải, Hải Phòng'
+  const ok = (address: string, place: string | undefined, point = at) => withinOriginalProvince(address, address, { ...point, resolvedAddress: place })
+  assert(ok('Lô CN3-03, KCN Nam Đình Vũ, Đông Hải, Hải Phòng', G) && ok('KCN Nam Đình Vũ, Hải Phòng', G), 'same park + same province passes although the simplified outline misses it')
+  assert(!ok('KCN Nam Đình Vũ, Hải Phòng', undefined), 'no Google address: as before')
+  assert(!ok('Đông Hải, Hải Phòng', G) && !ok('KCN Tràng Duệ, Hải Phòng', G), 'no park or another park in the post: outside')
+  assert(!ok('KCN Nam Đình Vũ, Hải Phòng', 'Đông Hải, Hải Phòng'), 'Google address without the park: outside')
+  assert(!ok('KCN Nam Đình Vũ, Hải Phòng', 'KCN Nam Đình Vũ, Quảng Ninh') && !ok('KCN Nam Đình Vũ, Hải Phòng', 'KCN Nam Đình Vũ'), 'other or missing province: outside')
+  assert(!ok('KCN Nam Đình Vũ 2, Hải Phòng', G), 'another park number: outside')
+  assert(!ok('KCN Nam Đình Vũ, Hải Phòng', G, { lat: 10.7626, lng: 106.6602 }) && !ok('KCN Nam Đình Vũ, Hải Phòng', G, { lat: 20.95, lng: 107.08 }), 'farther than 10km from the outline: outside')
+  assert(!withinOriginalProvince('35 Lý Nhân Tông, P. Võ Cường, TP. Bắc Ninh', '', { lat: 21.2839494, lng: 106.2038184, resolvedAddress: '342, 344 Nguyễn Thị Lưu, Bắc Giang, Bắc Ninh 230000' }), 'other branch without a park still outside')
+}
+console.log('administrativeArea: 같은 공단·같은 성 경계 오차 통과')

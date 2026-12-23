@@ -1,4 +1,4 @@
-import {originalProvincesFor,areaContains,ADMINISTRATIVE_AREAS} from '../../src/lib/administrativeArea.ts'
+import {originalProvincesFor,areaContains,nearParkProvince,ADMINISTRATIVE_AREAS} from '../../src/lib/administrativeArea.ts'
 import {sourcePoints} from './location-point-oracle.mjs'
 // 도시 경계 자료가 없으면 전국 사각형 같은 것으로 대신하지 않고 original_boundary_unavailable로 실패한다.
 // 방법 변경(#728 R2, 운영 검사 모순 해결): 예전에는 공개 지도의 메인·상세 핀을 여기서도 읽었으나 ① 메인 지도는 화면 안의 핀만 그리므로(homeMapClusters.ts) 기본 화면에서는 항상 0개 —
@@ -18,10 +18,24 @@ export function administrativeBoundaryIssues(jobs, locations, boundaryProvider=(
    // 성이 하나면 그 성, 원문이 성을 여러 곳 적고 가리지 않았으면 적힌 성 모두(위치 확인 서버와 같은 originalProvincesFor) — 그중 하나 안이면 통과.
    const provinces=[].concat(boundaryProvider(row?.raw_address||job.location,job)||[]).map(area=>area&&(area.parentKey?ADMINISTRATIVE_AREAS.find(a=>a.key===area.parentKey):area)).filter(Boolean)
    if(!provinces.length)issues.push({jobId:job.id,reason:'original_boundary_unavailable'})
-   else if(!provinces.some(province=>areaContains(province,p)))issues.push({jobId:job.id,reason:'outside_original_administrative_boundary',area:provinces[0].key})
+   // 경계 지도 오차(대표 2026-12-23, 위치 확인 서버와 같은 기준): Google 확정 점이고 원문이 공단·성을 적었으면 그 성 경계선 10km 안까지는 실패가 아니라 boundaryGapJobs로 따로 보고한다
+   // (서버가 저장 전에 Google 주소의 공단·성이 원문과 같은지 이미 봤고, 그 주소는 공개 칸에 없다).
+   else if(!provinces.some(province=>areaContains(province,p))&&!boundaryGap(row,job,p))issues.push({jobId:job.id,reason:'outside_original_administrative_boundary',area:provinces[0].key})
   }
  }
  return issues
+}
+
+const boundaryGap=(row,job,p)=>row?.geocode_source==='Google'&&nearParkProvince(row.raw_address||job.location,job.location,p)
+// 단순화한 경계 밖이지만 공단·성 기준으로 인정한 Google 점의 공고 번호(근거 출력용).
+export function boundaryGapJobs(jobs, locations) {
+ return jobs.filter(job=>{
+  const own=locations.filter(w=>String(w.job_id)===String(job.id))
+  return sourcePoints(own).some(p=>{
+   const row=own.find(w=>String(w.id)===String(p.workLocationId))
+   return !originalProvincesFor(row?.raw_address||job.location,job.location).some(a=>areaContains(a,p))&&boundaryGap(row,job,p)
+  })
+ }).map(job=>job.id)
 }
 
 // 핀 없는 정상 보류 목록(근거 출력용): 공개 공고 중 근무지 줄은 있으나 확정 좌표(exact·gate)가 하나도 없는 것과 그 줄의 종류·정확도.

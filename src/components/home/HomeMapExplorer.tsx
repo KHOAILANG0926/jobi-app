@@ -36,7 +36,7 @@ import { observeInViewOnce } from '../../lib/inViewOnce'
 import type { Job } from '../../types/job'
 import SalaryText from '../SalaryText'
 import { T, useT } from '../../lib/i18n'
-import { formatDistance, sortNear, writeNear, type NearSort } from '../../lib/nearSearch'
+import { payPinText, formatDistance, sortNear, writeNear, type NearSort } from '../../lib/nearSearch'
 import { useFirstPublished } from '../../lib/useFirstPublished'
 import JobPhoto from './JobPhoto'
 import NearJobList, { NearSortHead } from './NearJobList'
@@ -201,7 +201,11 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
   const selectableIds = useMemo(() => new Set(nearby.map((n) => n.job.id)), [nearby])
   const selectJob = (id: string, point?: MapJobPoint) => { setPickedPlace(null); setSelectedId(id); setSelectedPoint(point ?? null) }
 
-  const markers = result.markers
+  // 시안: 핀 대신 짧은 급여(위치·판정은 그대로)
+  const markers = useMemo(() => {
+    const pay = new Map(result.entries.map(e => [e.job.id, tr(payPinText(e.job))]))
+    return result.markers.map(m => ({ ...m, pay: pay.get(m.id) }))
+  }, [result, tr])
   // 내 위치를 켜면 내 위치와 가까운 공고 핀이 함께 보이게 지도를 맞춘다(2026-10-21 Lee "메인 화면에 핀이 없어").
   const markersRef = useRef(markers)
   markersRef.current = markers
@@ -502,7 +506,7 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
         {!mapInView || !viewportReady ? <div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div> : (
         <Suspense fallback={<div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div>}>
           <HomeMapCanvas initialViewport={initialViewport} cameraRequest={cameraRequest} onViewportChange={onViewportChange} radiusActive={radiusActive} pickingOrigin={pickingOrigin} onOriginPick={pickOrigin} origin={origin.point} originIsUser={origin.kind === 'user'} radiusKm={filters.radiusKm} recenterRequest={recenterRequest}
-            markers={markers} selectedId={selectedId} selectedPoint={selected?.point} onSelect={selectJob} onNearbyChange={setNearbyState}
+            markers={markers} quietHospitals selectedId={selectedId} selectedPoint={selected?.point} onSelect={selectJob} onNearbyChange={setNearbyState}
             mapMode={mapMode} onMapModeChange={setMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
         </Suspense>
         )}
