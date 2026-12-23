@@ -60,12 +60,13 @@ def read_group(page, group):
       const panes = [...document.querySelectorAll('#messageView')].filter(visible)
       if (!titles.length || titles.some(t => normalize(t.innerText) !== normalize(group)) || panes.length !== 1) return null
       return [...panes[0].querySelectorAll('.chat-item')].filter(visible).slice(-100).map(row => {
-        const text = [...row.querySelectorAll('.text-message, .text-message__content')]
-          .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message'))
+        // 채용 방 글은 대부분 사진 묶음(album)+설명 글(.text)이다(2026-12-23 실행 51227713675 — 글 칸 0·사진 묶음 12)
+        const text = [...row.querySelectorAll('.text-message, .text-message__content, .chat-message .text')]
+          .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message, .text'))
           .map(t => t.innerText.trim()).join('\n')
         return {id: row.dataset.messageId || row.id, text,
           day: row.querySelector('time[datetime]')?.getAttribute('datetime') || '',
-          images: [...row.querySelectorAll('.image-message img, img.message-image')]
+          images: [...row.querySelectorAll('.image-message img, img.message-image, .album__item img, .card--group-photo img, .chat-message-picture__photooverlay img, .image-box__preview-thumb img, img.image-box__preview-thumb')]
             .filter(t => visible(t) && !t.closest('.quote, .reply-message')).map(i => i.src)}
       })
     }""", group)
