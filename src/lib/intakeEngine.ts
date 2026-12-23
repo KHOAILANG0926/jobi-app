@@ -382,7 +382,21 @@ export class IntakeEngine {
     // 꾸밈 글자(수학 굵은 글꼴·전각)는 판정 전에 보통 글자로 — AI 답의 원문 대조가 떨어지지 않게(대표 2026-12-17 ⑤). 원문 보관은 이 전에 끝나 원래 글자로 남고,
     //  받은 글(input)은 바꾸지 않는다(바꿀 글자가 있을 때만 사본).
     const plain = Object.fromEntries(PLAIN_FIELDS.flatMap((k) => (typeof input[k] === 'string' && plainLetters(input[k] as string) !== input[k] ? [[k, plainLetters(input[k] as string)]] : [])))
-    const original = Object.keys(plain).length ? { ...input, ...plain } : input
+    let original = Object.keys(plain).length ? { ...input, ...plain } : input
+    // 사진만 있는 글(대표 2026-12-23 "사진만 있는 공고도 받아야지" — Zalo 채용 방 글 대부분이 포스터뿐): 사진 글자를 차례로 읽어(최대 IMAGE_LIMIT장)
+    //  원문으로 쓴다. 그 뒤는 글 있는 공고와 같은 판정(회사·주소·위치·직업분류·연락처·공개 규정)이다. 못 읽으면 보류, 글자가 없으면 수집 안 함.
+    if (!str(original.source_text).trim() && !str(original.description).trim() && posters(original).length) {
+      const job = structuredClone(original)
+      try {
+        const read: string[] = []
+        for (const url of posters(job)) read.push(await this.mustRead(job, url))
+        const text = texts(...read)
+        if (!text.trim()) return { kind: 'refused', reason: 'poster_no_text', job, verdict: {} }
+        original = { ...job, source_text: text, _poster_text: text, _source_from_poster: true }
+      } catch (e) {
+        return stopped(e, job)
+      }
+    }
     const parts = original._segment == null ? await this.employerParts(original) : []
     if (parts.length > 1) return this.decideParts(original, parts)
     return this.decideOne(original)

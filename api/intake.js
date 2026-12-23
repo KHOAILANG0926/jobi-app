@@ -39,7 +39,9 @@ export function cleanJob(job) {
   const out = Object.fromEntries(Object.entries(job).filter(([k]) => !CONTROL_KEYS.has(k) && (!k.startsWith('_') || k === '_company_from_text')))
   if ('source_posted_on' in out) { const d = postedOn(out.source_posted_on); if (d) out.source_posted_on = d; else delete out.source_posted_on }
   const text = (v) => typeof v === 'string' && v.trim() !== ''
-  if (!text(out.source) || !(text(out.source_text) || text(out.description))) return null
+  // 글이 없어도 사진이 있으면 받는다(사진만 있는 글 — 엔진이 사진 글자를 원문으로 읽음, 대표 2026-12-23)
+  const photos = Array.isArray(out.images) && out.images.some(text)
+  if (!text(out.source) || !(text(out.source_text) || text(out.description) || photos)) return null
   return out
 }
 
