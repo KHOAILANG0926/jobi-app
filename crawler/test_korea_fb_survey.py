@@ -48,14 +48,14 @@ check("잘림 표시 더 보기는 남김", k.TAIL_RE.sub("", "Bánh tráng… �
 
 # 2. AI 답 거르기
 posts = [{"text": "Gà dai 7k/1 con"}, {"text": "Đi diện E9 đơn xây dựng thì có đợi lâu không"}, {"text": "x"}]
-k._ai_call = lambda p: 'Đây: [{"i":0,"c":"sell","w":"kr"},{"i":1,"c":"di_han","w":"vn"},{"i":2,"c":"bogus","w":"kr"},{"i":9,"c":"sell"}]'
+k._ai_call = lambda p, **_: 'Đây: [{"i":0,"c":"sell","w":"kr"},{"i":1,"c":"di_han","w":"vn"},{"i":2,"c":"bogus","w":"kr"},{"i":9,"c":"sell"}]'
 k.ai_classify(posts)
 check("맞는 답은 반영", (posts[0]["class"], posts[0]["writer"]) == ("sell", "kr") and (posts[1]["class"], posts[1]["writer"]) == ("di_han", "vn"))
 check("목록 밖 갈래는 분류 안 됨", posts[2]["class"] == "unclassified")
-k._ai_call = lambda p: 'Kết quả [0] là bán hàng:\n```json\n[{"i":0,"c":"sell","w":"kr"},{"i":1,"c":"di_han","w":"vn"},{"i":2,"c":"li'
+k._ai_call = lambda p, **_: 'Kết quả [0] là bán hàng:\n```json\n[{"i":0,"c":"sell","w":"kr"},{"i":1,"c":"di_han","w":"vn"},{"i":2,"c":"li'
 k.ai_classify(posts)
 check("말이 붙고 중간에 끊긴 답도 읽은 만큼 반영", (posts[0]["class"], posts[1]["class"], posts[2]["class"]) == ("sell", "di_han", "unclassified"))
-k._ai_call = lambda p: None
+k._ai_call = lambda p, **_: None
 k.ai_classify(posts)
 check("열쇠 없음 → 모두 분류 안 됨", all(p["class"] == "unclassified" and p["writer"] == "unk" for p in posts))
 
@@ -150,16 +150,22 @@ check("올리면 안 되는 글", k.job_fields(A, {**ans, "skip": "unreported"})
 check("전화번호 모양", [k.korean_phone(t) for t in ("+82 10-1234-5678", "Lh:01012345678", "02-123-4567", "lương 3.200.000 - 2.400.0000", "ngày 2/2- 15/2 . 5h30-10h30")] == ["010-1234-5678", "01012345678", "02-123-4567", "", ""])
 fresh, old = (datetime.now() - timedelta(days=1)).isoformat(), (datetime.now() - timedelta(days=30)).isoformat()
 asked = []
-k._ai_call = lambda p: (asked.append(p), __import__("json").dumps([{"i": 0, **ans}]))[1]
+k._ai_call = lambda p, **_: (asked.append(p), __import__("json").dumps([{"i": 0, **ans}]))[1]
 ps = [{"class": "job_offer", "text": A, "est": fresh}, {"class": "job_offer", "text": A, "est": old}, {"class": "job_offer", "text": A, "est": None},
       {"class": "sell", "text": A, "est": fresh}, {"class": "job_offer", "text": A, "est": fresh, "job": {"skip": "ad"}}]
 k.extract_jobs(ps)
 check("최근 구인 글만 묻고 이미 읽은 글은 다시 묻지 않음", len(asked) == 1 and asked[0].count("효창공원역 cần") == 1 and ps[0]["job"]["region"] == "서울"
       and ps[1]["job"]["skip"] == ps[2]["job"]["skip"] == "old_or_no_date" and "job" not in ps[3] and ps[4]["job"] == {"skip": "ad"})
-k._ai_call = lambda p: None
+k._ai_call = lambda p, **_: None
 ps = [{"class": "job_offer", "text": A, "est": fresh}]
 k.extract_jobs(ps)
 check("AI 실패는 비워 두어 다음 실행에 다시", "job" not in ps[0])
+
+asked = []
+k._ai_call = lambda p, **_: (asked.append(p), __import__("json").dumps([{"i": i, **ans} for i in range(len(k.re.findall(r"(?m)^\[\d\]$", p)))][:3]))[1]
+ps = [{"class": "job_offer", "text": A, "est": fresh} for _ in range(9)]
+k.extract_jobs(ps)
+check("한 번에 4개까지만 묻고, 답이 잘린 글만 비워 다음 실행에 다시", len(asked) == 3 and [bool(p.get("job")) for p in ps] == [True, True, True, False] * 2 + [True])
 
 # 6. 수집 한 바퀴(가짜 저장소·가짜 받는 곳): 구인은 보내고 나머지는 원문 그대로 비공개로 모음, 다시 읽으면 또 보내지 않음, 보내기 실패는 다음에 다시
 import os  # noqa: E402
@@ -203,7 +209,7 @@ def _fake_post(url, body, bearer):
 k._rows, k._db, k.read_about, k.read_posts_with_fallback, k.ai_classify, k._post_json = (lambda kind: []), _Q, _about, _read, _classify, _fake_post
 k._upsert = lambda kind, name, payload, meta: saved.__setitem__(name, {"payload": payload, "meta": meta}) if kind == k.KIND_POST else None
 k.post_name = lambda gid, text, url: f"{gid}:{url}"
-k._ai_call = lambda p: __import__("json").dumps([{"i": 0, **ans}])
+k._ai_call = lambda p, **_: __import__("json").dumps([{"i": 0, **ans}])
 os.environ.update(ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example.com/?x=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN="t")
 fail_send = True
 r = asyncio.run(k.collect(_P(), None, ["g"], 80, 0))
