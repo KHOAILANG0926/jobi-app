@@ -72,7 +72,12 @@ def read_group(page, group):
     if rows is None:
         raise ValueError("group_or_layout_mismatch")
     if not rows or not any(row["text"] for row in rows):
-        raise ValueError("no_readable_messages")
+        # 진단(2026-12-23 실행 51224772449 — 5곳 모두 읽을 글 없음): 개수만 기록(내용 없음)
+        counts = page.evaluate(r"""() => ({panes: document.querySelectorAll('#messageView').length,
+          items: document.querySelectorAll('#messageView .chat-item').length,
+          texts: document.querySelectorAll('#messageView .text-message, #messageView .text-message__content').length,
+          imgs: document.querySelectorAll('#messageView img').length})""")
+        raise ValueError(f"no_readable_messages 글줄 {len(rows or [])}·사진줄 {sum(1 for r in rows or [] if r['images'])} · 화면 {counts}")
     return rows
 
 
@@ -476,8 +481,10 @@ def main(argv=None):
                 return 0 if login(ctx, args.wait) else 1
             if args.import_cookies:
                 return 0 if import_cookies(ctx, os.getenv("ZALO_COOKIES", "")) else 1
-            page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            page.goto(ZALO, wait_until="domcontentloaded")
+            zalo_tabs = [t for t in ctx.pages if urlsplit(t.url).netloc == urlsplit(ZALO).netloc]
+            page = zalo_tabs[0] if zalo_tabs else (ctx.pages[0] if ctx.pages else ctx.new_page())
+            if not zalo_tabs:  # 상시 Zalo 창은 새로 고치지 않는다(창이 켜진 동안 받은 글을 그대로 읽음)
+                page.goto(ZALO, wait_until="domcontentloaded")
             for _ in range(10):  # VPS에서 Zalo 첫 화면이 8초보다 늦게 뜸(2026-12-22 원격 로그인 직후 확인 실패) — 최대 50초 기다림
                 page.wait_for_timeout(5000)
                 if logged_in(page):
