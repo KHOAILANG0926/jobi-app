@@ -105,6 +105,28 @@ for (const [name, over, reason] of [
   await completeBranch(bad, parts({ readImage: async () => 'ABC VINA tuyển công nhân lương 8 - 10 triệu/tháng' }), { imageUrls: ['https://s/a.jpg'], now: NOW })
   eq([bad._finish.ocr.check.status, bad._finish.ocr.check.mismatches.map((m: Job) => m.field)], ['mismatch', ['employer_phone']], '불일치는 기록에 남는다(공개 요청 때 DB가 거부)')
 }
+// 사진에서 온 값은 그 값을 뽑은 판독이 아니라 따로 다시 읽은 글자와 대조한다(대표 2026-12-23)
+{
+  const text = 'CÔNG TY TNHH ABC VINA tuyển công nhân\nLương 8 - 10 triệu/tháng\n0912345678'
+  const reads = (again: string | null) => { const n = { first: 0, again: 0 }; return { n, p: parts({ readImage: async () => { n.first++; return text }, checkImage: async () => { n.again++; return again } }) } }
+  const url = { imageUrls: ['https://s/a.jpg'], now: NOW }
+  // 글 있는 공고 — 값이 모두 원문에 있으면 다시 읽지 않는다
+  const plain = post({ images: ['zalo/a.jpg'] }), a = reads(text)
+  await completeBranch(plain, a.p, url)
+  eq([a.n, plain._poster_fields, plain._finish.ocr.check.status], [{ first: 1, again: 0 }, undefined, 'ok'], '원문에 있는 값만 → 판독 한 번')
+  // 번호가 사진에만 있으면 한 번 더 읽어 대조하고, 어느 칸이 사진에서 왔는지 남긴다
+  const mixed = (over: Job = {}) => post({ images: ['zalo/a.jpg'], source_text: SOURCE.replace('0912345678', 'xem ảnh'), ...over })
+  const same1 = mixed(), b = reads(text); await completeBranch(same1, b.p, url)
+  eq([b.n, same1._poster_fields, same1._finish.ocr.check.status], [{ first: 1, again: 1 }, ['employer_phone'], 'ok'], '사진에만 있는 번호 → 독립 판독과 일치')
+  const wrong = mixed(), c = reads(text.replace('0912345678', '0912345679')); await completeBranch(wrong, c.p, url)
+  eq(wrong._finish.ocr.check.status, 'mismatch', '독립 판독이 다른 번호 → 불일치')
+  const down = mixed(); eq([await completeBranch(down, reads(null).p, url), down._finish_failed], [false, 'poster_read_failed'], '다시 못 읽으면 공개를 요청하지 않는다')
+  // 사진만 있는 글 — 앞 판독(원문)을 다시 쓰지 않는다
+  const only = (again: string) => { const job = post({ images: ['zalo/a.jpg'], source_text: text, company: 'CÔNG TY TNHH ABC VINA', _source_from_poster: true }); const r = reads(again); return completeBranch(job, r.p, url).then(() => ({ job, n: r.n })) }
+  const good = await only(text), bad2 = await only(text.replace('0912345678', '0912345679'))
+  eq([good.n, good.job._finish.ocr.check.status, good.job._poster_fields], [{ first: 0, again: 1 }, 'ok', ['employer_phone', 'salary', 'company']], '사진만 있는 글: 새 판독으로만 대조, 칸 출처 기록')
+  eq([bad2.job._finish.ocr.check.status, bad2.job._finish.ocr.check.mismatches.map((m: Job) => m.field)], ['mismatch', ['employer_phone']], '원문이 같은 사진의 잘못 읽은 글자여도 잡는다')
+}
 // 없어진 사진(만료·삭제 403·404): 그 사진만 건너뛰고 대조 기록에 장수를 남긴다(등록 뒤 대조 ocr-check.mjs와 같음 — 공개를 막지 않음). 일시 오류(null)는 그대로 못 읽음.
 {
   const job = post({ images: ['https://x.fbcdn.net/gone.jpg', 'facebook/b.jpg'] })

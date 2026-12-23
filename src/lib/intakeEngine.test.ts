@@ -530,4 +530,16 @@ console.log('intakeEngine 2026-12-17 꾸밈 글자 원문 — 통과')
   await new IntakeEngine(deps({}, calls)).decide(fb({ images: ['https://a.zadn.vn/1.jpg'] }))
   eq(calls.filter((c) => c === 'poster').length, 0, '글이 있으면 사진을 원문으로 읽지 않음')
 }
+// 수집기가 붙인 출처 표시만 있는 설명은 빈 글이다. 사진에서 연락처·마감을 읽고, 원문이 사진에서 왔다는 표시를 남긴다. 다시 판정해도 사진을 또 읽지 않는다.
+{
+  let n = 0
+  const engine = new IntakeEngine(deps({ readPoster: () => { n++; return Promise.resolve('Tuyển công nhân\nHạn nộp hồ sơ: 05/01/2027\nHotline 0912.345.678\nZalo: 0987 654 321\nMã 0972 000000') } }))
+  const raw = { source: 'zalo', source_text: null, description: '[source:zalo] ', employer_phone: '', images: ['zalo/a.jpg'] }
+  const { job, stop } = await engine.withPosterText(raw)
+  eq([stop, job.employer_phone, job.contact_zalo, job.application_deadline, job._source_from_poster], [undefined, '0912345678', '0987654321', '2027-01-05', true], '사진에서 읽은 연락처·마감·출처')
+  if (!String(job.description).startsWith('[source:zalo] Tuyển')) throw new Error('출처 표시 유지')
+  eq([(await engine.withPosterText(job)).job === job, n, raw.source_text], [true, 1, null], '원문이 생긴 글은 그대로, 받은 글은 바꾸지 않음')
+  const none = { source: 'zalo', description: '[source:zalo] ' }
+  eq((await engine.withPosterText(none)).job === none, true, '사진도 없으면 그대로')
+}
 console.log('intakeEngine 2026-12-23 사진만 있는 글 — 통과')

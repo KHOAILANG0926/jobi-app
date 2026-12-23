@@ -49,6 +49,25 @@ def profile_dir() -> Path:
     return Path(os.path.expanduser(os.getenv("ZALO_PROFILE_DIR", str(state_dir() / "profile"))))
 
 
+# 포스터 칸(.img-center-box)의 그림(img.zimg-el)은 화면에 보일 때 불러온다 — 아직 없는 칸만 차례로 화면에 올린다(누르기·입력 없음).
+LOAD_PHOTOS_JS = r"""async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms))
+  const ready = box => [...box.querySelectorAll('img.zimg-el')].some(i => i.complete && i.naturalWidth)
+  const pane = document.querySelector('#messageView')
+  const boxes = pane ? [...pane.querySelectorAll('.chat-item .img-center-box')].slice(-60).reverse() : []
+  const end = Date.now() + 40000
+  let loaded = 0
+  for (const box of boxes) {
+    if (!ready(box) && Date.now() < end) {
+      box.scrollIntoView({block: 'center'})
+      for (let i = 0; i < 10 && !ready(box); i++) await wait(200)
+    }
+    if (ready(box)) loaded++
+  }
+  return [loaded, boxes.length]
+}"""
+
+
 def read_group(page, group):
     if urlsplit(page.url).netloc != "chat.zalo.me" or not page.url.startswith("https://"):
         raise ValueError("wrong_origin")
@@ -59,20 +78,26 @@ def read_group(page, group):
       const normalize = text => text.replace(/\u00a0/g, ' ').trim()
       const panes = [...document.querySelectorAll('#messageView')].filter(visible)
       if (!titles.length || titles.some(t => normalize(t.innerText) !== normalize(group)) || panes.length !== 1) return null
-      return [...panes[0].querySelectorAll('.chat-item')].filter(visible).slice(-100).map(row => {
+      const items = [...panes[0].querySelectorAll('.chat-item')].filter(visible).slice(-100)
+      // 글 번호: 글 줄에 없으면 안쪽 칸의 번호(긴 숫자)를 쓴다. 여러 글에 똑같이 나오는 값(보낸 사람 번호 등)은 글 번호가 아니다
+      const inner = items.map(row => [...row.querySelectorAll('[id], [data-qid], [data-message-id], [data-msg-id]')]
+        .flatMap(e => [e.dataset.messageId, e.dataset.msgId, e.dataset.qid, e.id]).filter(v => /\d{10}/.test(v || '')))
+      const count = {}
+      for (const ids of inner) for (const v of new Set(ids)) count[v] = (count[v] || 0) + 1
+      return items.map((row, n) => {
         // 채용 방 글은 대부분 사진 묶음(album)+설명 글(.text)이다(2026-12-23 실행 51227713675 — 글 칸 0·사진 묶음 12)
         const text = [...row.querySelectorAll('.text-message, .text-message__content, .chat-message .text')]
           .filter(t => visible(t) && !t.closest('.quote, .reply-message') && !t.parentElement.closest('.text-message, .text'))
           .map(t => t.innerText.trim()).join('\n')
-        return {id: row.dataset.messageId || row.id, text,
+        return {id: row.dataset.messageId || row.id || inner[n].find(v => count[v] === 1) || '', text,
           day: row.querySelector('time[datetime]')?.getAttribute('datetime') || '',
-          images: [...row.querySelectorAll('.image-message img, img.message-image, .album__item img, .card--group-photo img, .chat-message-picture__photooverlay img, .image-box__preview-thumb img, img.image-box__preview-thumb')]
-            .filter(t => visible(t) && !t.closest('.quote, .reply-message')).map(i => i.src)}
+          images: [...row.querySelectorAll('img.zimg-el, .image-message img, img.message-image, .album__item img, .card--group-photo img')]
+            .filter(t => visible(t) && !t.closest('.image-box__preview-thumb') && !t.closest('.quote, .reply-message')).map(i => i.src)}
       })
     }""", group)
     if rows is None:
         raise ValueError("group_or_layout_mismatch")
-    if not rows or not any(row["text"] for row in rows):
+    if not any(row["text"] or row["images"] for row in rows):
         # 진단(2026-12-23 실행 51224772449 — 5곳 모두 읽을 글 없음): 개수만 기록(내용 없음)
         counts = page.evaluate(r"""() => ({panes: document.querySelectorAll('#messageView').length,
           items: document.querySelectorAll('#messageView .chat-item').length,
@@ -89,66 +114,90 @@ def _hash(*parts) -> str:
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
 
-def jobs(rows, group):
+# 포스터 칸의 사진은 받을 수 있는 https 주소가 없다(blob: — 2026-12-23 실행 51233189610). 화면에 이미 그려진 그림을 JPEG로 떠서 글과 함께 보낸다.
+# 받는 곳(Vercel)의 요청 크기 상한 4.5MB 안에 들게 긴 변 1600px·장당 PHOTO_CHARS·글당 PHOTO_LIMIT장(받는 곳 IMAGE_LIMIT와 같음)까지만.
+PHOTO_LIMIT = 5
+PHOTO_CHARS = 700_000
+PHOTO_JS = r"""async ([src, max]) => {
+  const img = [...document.querySelectorAll('#messageView img')].find(i => i.src === src)
+  if (!img) return ''
+  if (!img.complete) await Promise.race([img.decode().catch(() => {}), new Promise(r => setTimeout(r, 5000))])
+  const w = img.naturalWidth, h = img.naturalHeight
+  if (Math.min(w, h) < 200) return ''   // 아이콘·깨진 그림
+  const k = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement('canvas')
+  c.width = Math.round(w * k); c.height = Math.round(h * k)
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)
+  for (const q of [0.88, 0.75, 0.6, 0.45]) { const out = c.toDataURL('image/jpeg', q); if (out.length <= max) return out }
+  return ''
+}"""
+
+
+def photo_of(page, src: str) -> str:
+    """화면 속 사진 하나를 data:image/jpeg 글자로. 못 뜨면 빈 글자."""
+    try:
+        out = page.evaluate(PHOTO_JS, [src, PHOTO_CHARS])
+    except Error:
+        return ""
+    return out if isinstance(out, str) and out.startswith("data:image/jpeg;base64,") else ""
+
+
+def _photos(srcs, photo) -> list[str]:
+    out = []
+    for src in dict.fromkeys(srcs):
+        url = urlsplit(src)
+        if url.scheme == "https" and url.netloc.endswith(".zadn.vn") and not url.username:
+            out.append(src)
+        elif url.scheme == "blob" and photo:
+            out.append(photo(src))
+    return [x for x in out if x][:PHOTO_LIMIT]
+
+
+def jobs(rows, group, known=(), photo=None):
+    """화면에서 읽은 글 줄 → 받는 곳에 보낼 공고 묶음. known = 이미 본 글(사진을 뜨지 않고 건너뜀), photo = 주소 없는 사진을 뜨는 함수."""
     seen, skipped = set(), {}
+
+    def skip(why):
+        skipped[why] = skipped.get(why, 0) + 1
+
     for row in reversed(rows):
         text = row["text"]
-        verdict = social.early_verdict(text, not social.is_truncated_post(text))
+        # 사진만 있는 글은 여기서 구인 글인지 알 수 없다 — 받는 곳이 사진 글자를 읽고 판정한다(대표 2026-12-23)
+        verdict = None if not text and row["images"] else social.early_verdict(text, not social.is_truncated_post(text))
         if verdict:
-            k = f"{verdict[0]}{'(사진만)' if not text and row['images'] else ''}"
-            skipped[k] = skipped.get(k, 0) + 1
+            skip(verdict[0])
             continue
-        key = row["id"]
-        if not key or key in seen:
+        # 글 번호를 못 찾은 글은 글자(사진만 있으면 뜬 사진)로 가른다 — 말없이 빠지지 않게
+        images = None
+        key = row["id"] or (_hash(text) if text else "")
+        if not key:
+            images = _photos(row["images"], photo)
+            key = _hash(*images) if images else ""
+        if not key:
+            skip("사진 못 뜸")
+            continue
+        if key in seen:
+            continue
+        source_id = _hash(group, key)
+        if source_id in known:
+            seen.add(key)
+            continue
+        images = _photos(row["images"], photo) if images is None else images
+        if not text and not images:
+            skip("사진 못 뜸")  # 본 글로 기록하지 않는다 — 다음 실행에서 다시 만난다
             continue
         seen.add(key)
-        images = []
-        for src in row["images"]:
-            url = urlsplit(src)
-            if url.scheme == "https" and url.netloc.endswith(".zadn.vn") and not url.username:
-                images.append(src)
         try:
             posted = date.fromisoformat(row["day"]).isoformat()
         except ValueError:
             posted = ""
-        job = intake_manual.build_job(text, images="\n".join(images), source="zalo", posted=posted)
-        job["source_id"] = _hash(group, key)
+        job = intake_manual.build_job(text, images=images, source="zalo", posted=posted)
+        job["source_id"] = source_id
         # 글 하나 = 원문 글 주소 하나(DB 출처 규칙 R3·같은 공고 판정의 원본 식별자). 대화·글 이름은 해시만 — 원문·전화번호 없음. 화면에 내지 않는다.
         job["source_url"] = f"{ZALO}?zg={_hash(group)[:16]}&zm={job['source_id'][:16]}"
         yield job
-        if len(seen) == 20:
+        if len(seen) >= 20:
             break
-    # 진단(2026-12-23 실행 51230169716 — 5곳을 읽었는데 새 글 0건): 건너뛴 사유별 개수만
-    if group and not hasattr(jobs, "_img_diag"):
-        jobs._img_diag = True
-        try:
-            print("사진 칸 진단: " + json.dumps(_PAGE.evaluate(r"""() => [...document.querySelectorAll('#messageView .chat-item')].slice(-6).map(row => ({
-              imgs: [...row.querySelectorAll('img')].map(i => [new URL(i.currentSrc || i.src || 'about:blank', location.href).protocol + '//' + new URL(i.currentSrc || i.src || 'about:blank', location.href).hostname, i.className.slice(0, 40), (i.parentElement?.className || '').slice(0, 40), i.naturalWidth]).slice(0, 4),
-              bg: [...row.querySelectorAll('[style*="background-image"]')].map(e => [(e.style.backgroundImage.match(/url\(["']?([a-z]+:\/\/[^/"')]+)/) || [])[1] || '', e.className.slice(0, 40)]).slice(0, 3)}))"""), ensure_ascii=False))
-        except Exception as exc:
-            print(f"사진 칸 진단 실패: {type(exc).__name__}")
-        # 진단 2(실행 51234659569 — 방을 열어도 그림 응답 0): 포스터 원래 주소를 화면 속 자료에서 찾는다. 호스트·위치 이름만 기록(경로 없음)
-        try:
-            print("포스터 주소 진단: " + json.dumps(_PAGE.evaluate(r"""async () => {
-              const host = (u) => { try { return new URL(u).hostname } catch { return '' } }
-              const res = {}
-              for (const e of performance.getEntriesByType('resource')) { const k = e.initiatorType + '|' + host(e.name); res[k] = (res[k] || 0) + 1 }
-              const img = [...document.querySelectorAll('#messageView img.zimg-el')].pop()
-              const found = {}
-              if (img) {
-                for (const a of img.getAttributeNames()) found['attr:' + a] = host(img.getAttribute(a)) || String(img.getAttribute(a)).slice(0, 12)
-                // 사진 칸 바깥 4단계의 속성 이름·주소 호스트(화면 자료 탐색은 실행 51235711000에서 멈춰 뺐다)
-                let el = img.parentElement
-                for (let d = 0; el && d < 4; d++, el = el.parentElement)
-                  for (const a of el.getAttributeNames()) if (a !== 'class' && a !== 'style') found['up' + d + ':' + a] = host(el.getAttribute(a)) || String(el.getAttribute(a)).slice(0, 12)
-              }
-              let blob = ''
-              if (img && img.src.startsWith('blob:')) try { const b = await fetch(img.src).then(r => r.blob()); blob = b.size + ' ' + b.type + ' ' + img.naturalWidth + 'x' + img.naturalHeight } catch (e) { blob = 'fail ' + e.name }
-              return { blob, resources: res, found: Object.fromEntries(Object.entries(found).slice(0, 30)) }
-            }"""), ensure_ascii=False))
-        except Exception as exc:
-            print(f"포스터 주소 진단 실패: {type(exc).__name__}")
-    print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
+    print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 글 번호 없는 글 {sum(1 for r in rows if not r['id'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
 
 
 def invite_url(value):
@@ -265,13 +314,14 @@ def reopen_tabs(cdp: str) -> None:
     import urllib.request
     with urllib.request.urlopen(f"{cdp}/json/list", timeout=20) as r:
         targets = json.loads(r.read())
+    # 새 탭을 먼저 연다 — 하나뿐인 탭을 먼저 닫으면 크롬까지 꺼진다(2026-12-23 실행 51267618962)
+    urllib.request.urlopen(urllib.request.Request(f"{cdp}/json/new?https://chat.zalo.me/", method="PUT"), timeout=30).read()
     for t in targets:
         if t.get("type") == "page":
             try:
                 urllib.request.urlopen(f"{cdp}/json/close/{t['id']}", timeout=20).read()
             except Exception:
                 pass
-    urllib.request.urlopen(urllib.request.Request(f"{cdp}/json/new?https://chat.zalo.me/", method="PUT"), timeout=30).read()
     time.sleep(20)
 
 
@@ -496,22 +546,8 @@ def login(ctx, wait: int) -> bool:
     return False
 
 
-_PAGE = None
-
-
 def collect(page, groups: list[str], limit: int):
     """채용 그룹을 하나씩 열어 아직 안 본 글을 limit건까지 돌려준다. (글 목록, 읽은 그룹 수)"""
-    global _PAGE
-    _PAGE = page
-    # 진단(2026-12-23 실행 51233189610 — 포스터가 blob:// 주소라 받는 곳에 넘길 수 없음): 방을 여는 동안 받은 그림 응답의 호스트·종류만 센다
-    shots = []
-    def on_resp(r):
-        try:
-            if (r.headers.get("content-type") or "").startswith("image/") or r.request.resource_type in ("image",):
-                shots.append((urlsplit(r.url).netloc, r.request.resource_type, r.status, r.url))
-        except Exception:
-            pass
-    page.on("response", on_resp)
     seen, out, opened = load_seen(), [], 0
     for name in groups:
         if len(out) >= limit:
@@ -520,33 +556,17 @@ def collect(page, groups: list[str], limit: int):
             print(f"방 열기 실패: {name}")
             continue
         try:
+            loaded, boxes = page.evaluate(LOAD_PHOTOS_JS)
+            print(f"{name}: 포스터 칸 {boxes}개 중 {loaded}개 불러옴")
             rows = read_group(page, name)
         except ValueError as exc:
             print(f"방 읽기 실패: {name} — {exc}")
             continue  # 미리 보기 글을 눌렀거나 글 없음 — 대화 이름이 아님
         opened += 1
-        for job in jobs(rows, name):
-            if job["source_id"] in seen:
-                continue
+        for job in jobs(rows, name, seen, lambda src: photo_of(page, src)):
             out.append(job)
             if len(out) >= limit:
                 break
-    counts = {}
-    for host, kind, status, _ in shots:
-        k = f"{host}|{kind}|{status}"
-        counts[k] = counts.get(k, 0) + 1
-    print("그림 응답: " + json.dumps(counts, ensure_ascii=False))
-    import urllib.request
-    tried = set()
-    for host, kind, status, url in shots:
-        if host in tried or "ava" in host or host.startswith("res-zalo") or not url.startswith("https://"):
-            continue
-        tried.add(host)
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as resp:
-                print(f"쿠키 없이 받기: {host} → {resp.status} {resp.headers.get('content-type')} {len(resp.read())}바이트")
-        except Exception as exc:
-            print(f"쿠키 없이 받기: {host} → 실패 {type(exc).__name__} {getattr(exc, 'code', '')}")
     return out, opened
 
 

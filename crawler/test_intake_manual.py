@@ -109,6 +109,17 @@ def run():
         calls = []
         assert m.main(event(bad), post=lambda body: (calls.append(body), (200, {}))[1], out=lines.append) == 2 and not calls and why in lines[0], lines
         assert phone not in "\n".join(lines) and "not a link" not in "\n".join(lines)
+    # 6-1) 글이 비어도 사진이 있으면 보낸다(받는 곳이 사진 글자를 원문으로 읽음, 대표 2026-12-23). 사진도 없으면 위처럼 거절.
+    calls = []
+    assert m.main(event({**inp, "text": "  ", "images": "https://x.fbcdn.net/a.jpg"}), post=lambda body: (calls.append(body), (200, {}))[1], out=lines.append) != 2 and len(calls) == 1
+    only = calls[0]["job"]
+    assert only["images"] == ["https://x.fbcdn.net/a.jpg"] and not only["source_text"] and only["description"].strip() == "[source:facebook]", only
+    for bad in ("data:image/jpeg;base64,/9j/AAAA", ["javascript:alert(1)"], ["data:text/html;base64,AAAA"]):  # 실행 입력(글자)으로는 주소만, 목록도 사진 모양만
+        try:
+            m.build_job("", images=bad)
+            raise AssertionError(bad)
+        except m.BadInput as exc:
+            assert str(exc) == "image_not_url"
     key = os.environ.pop("INTAKE_RECEIVE_KEY", None)
     try:
         lines.clear()

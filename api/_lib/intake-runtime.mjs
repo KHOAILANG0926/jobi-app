@@ -36,6 +36,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 /** 사진 받기. 받으면 { data, type }, 못 받으면 null(일시 오류 — 다음에 다시), 영구로 없어진 사진이면 IMAGE_GONE.
  *  '영구로 없어짐' = 우리 저장소(own)가 아닌 주소의 403·404·410 — 등록 뒤 대조(scripts/ocr/ocr-check.mjs)와 같은 판정(imageFetchPermanent 한 곳). */
 export async function downloadImage(url, fetchImpl = fetch, { own = '' } = {}) {
+  if (typeof url === 'string' && url.startsWith('data:')) return inlineImage(url) ?? IMAGE_GONE
   if (typeof url !== 'string' || !url.startsWith('https://')) return null
   try {
     const res = await fetchImpl(url, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30000) })
@@ -63,23 +64,38 @@ export async function readPosterText(url, { download = downloadImage, read = rea
   } catch { return null } finally { if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {}) }
 }
 
-const isFacebookImage = (url) => {
-  if (typeof url !== 'string' || !url.startsWith('https://')) return false
-  try { const host = new URL(url).hostname.toLowerCase(); return host === 'fbcdn.net' || host.endsWith('.fbcdn.net') } catch { return false }
+/** 수집기가 화면에서 뜬 사진(data:image/…;base64 — Zalo 포스터는 받을 수 있는 https 주소가 없다). 모양·크기가 틀리면 null. */
+function inlineImage(value) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(value)
+  if (!m) return null
+  const data = Buffer.from(m[2], 'base64')
+  const magic = { 'image/jpeg': 'ffd8ff', 'image/png': '89504e47', 'image/webp': '52494646' }[m[1]]
+  return data.length <= MAX_IMAGE_BYTES && data.toString('hex', 0, 4).startsWith(magic) ? { data, type: m[1] } : null
 }
 
-/** 페이스북 사진(곧 만료되는 주소)을 우리 저장소로 복사 — 이 한 곳(다른 출처 사이트 그림은 복사하지 않음).
+/** 수집 때 우리 저장소로 복사하는 사진 → 저장 폴더(아니면 null). 곧 만료되거나(페이스북) 밖에서 다시 받을 수 없는(Zalo) 채용 글 사진만 — 채용사이트 그림은 복사하지 않는다. */
+function copyFolder(url) {
+  if (typeof url !== 'string') return null
+  if (url.startsWith('data:image/')) return 'zalo'
+  if (!url.startsWith('https://')) return null
+  try {
+    const host = new URL(url).hostname.toLowerCase(), under = (d) => host === d || host.endsWith(`.${d}`)
+    return under('fbcdn.net') ? 'facebook' : under('zadn.vn') ? 'zalo' : null
+  } catch { return null }
+}
+
+/** 페이스북·Zalo 글 사진을 우리 저장소로 복사 — 이 한 곳(그 밖의 출처 사이트 그림은 복사하지 않음. Zalo는 대표 2026-12-23).
  *  하나라도 실패하면 원래 값 그대로 두고 등록은 계속한다. 이미 없어진 사진(403·404 — downloadImage)은 건너뛴다(남은 사진만 복사).
  *  복사한 장수를 돌려준다. job._images_from = 복사한 사진 각각의 원래 주소(같은 순서 — 판정 때 읽어 둔 글자를 다시 쓰려고). */
-export async function storeFacebookImages(db, job, { download = downloadImage, baseUrl = '', limit = IMAGE_LIMIT } = {}) {
+export async function storePostImages(db, job, { download = downloadImage, baseUrl = '', limit = IMAGE_LIMIT } = {}) {
   const images = (Array.isArray(job.images) ? job.images : []).filter((x) => typeof x === 'string')
-  if (!images.length || !images.every(isFacebookImage)) return 0
+  if (!images.length || !images.every(copyFolder)) return 0
   const stored = [], from = []
   for (const url of images.slice(0, limit)) {
     const got = await download(url, fetch, { own: baseUrl })
     if (isGoneImage(got)) continue
     if (!got) return 0
-    const path = `facebook/${createHash('sha256').update(got.data).digest('hex').slice(0, 32)}.${IMAGE_TYPES[got.type]}`
+    const path = `${copyFolder(url)}/${createHash('sha256').update(got.data).digest('hex').slice(0, 32)}.${IMAGE_TYPES[got.type]}`
     try {
       // 경로가 내용 지문이라 내용이 바뀌지 않는다 — 오래 캐시
       const { error } = await db.storage.from(IMAGE_BUCKET).upload(path, got.data, { contentType: got.type, upsert: true, cacheControl: '31536000' })
@@ -256,7 +272,7 @@ export function intakeDeps({ precheck, readAddress, readers = {}, readPoster = r
 /** 공고 사진 값(우리 저장소 경로 또는 https 주소) → 받을 주소. 등록 뒤 대조(scripts/ocr/ocr-check.mjs imageUrls)와 같은 목록 — 저장소는 공개 주소로 받는다. */
 export function posterUrls(images, baseUrl = '') {
   return (Array.isArray(images) ? images : []).map((x) => (typeof x === 'string' ? x : x?.url ?? x?.path ?? null)).filter(Boolean)
-    .map((u) => (/^https?:\/\//.test(u) ? u : `${String(baseUrl).replace(/\/+$/, '')}/storage/v1/object/public/${IMAGE_BUCKET}/${String(u).replace(/^\/+/, '')}`))
+    .map((u) => (/^(?:https?:\/\/|data:image\/)/.test(u) ? u : `${String(baseUrl).replace(/\/+$/, '')}/storage/v1/object/public/${IMAGE_BUCKET}/${String(u).replace(/^\/+/, '')}`))
 }
 
 // 상세요강을 다시 만들기 전 원래 글 보관 사유 — 등록 뒤 보충(scripts/ocr/detail-fill.mjs BACKUP_REASON)과 같은 글자라 같은 공고를 두 번 보관하지 않는다.
@@ -283,6 +299,8 @@ export function finishParts(db, { request, goong = null, google = null, publicDb
   const locations = async (id) => must(await db.from('job_work_locations').select('raw_address,point_kind,location_verified,lat').eq('job_id', id), 'work_locations') ?? []
   return {
     readImage: (url) => once(`image\n${url}`, () => readPoster(url, { own: baseUrl })),
+    // 독립 판독(R7): 값을 뽑은 판독과 다른 부르기 — 앞 판독의 글자나 값은 주지 않고 사진만 다시 읽는다. 지점이 여럿이어도 사진마다 한 번
+    checkImage: (url) => once(`check\n${url}`, () => readPoster(url, { own: baseUrl })),
     readPayTime: (text, poster) => once(`pay\n${text}\n\u0000${poster}`, () => withOverloadRetry(() => readWithTrace(readPayTimeByAi, { text, poster }))),
     // 칸·복리후생 판정은 등록 뒤 판정(scripts/ocr/ai-classify.mjs)과 같은 부르기(같은 기본 모델·답 길이)
     classify: (prompt) => once(`classify\n${prompt}`, () => withOverloadRetry(() => askJSON(prompt, { maxTokens: 3000 }))),
@@ -371,7 +389,7 @@ function saveHooks(db, { baseUrl, download, finish }) {
     const key = JSON.stringify(branch.images ?? null)
     if (!copies.has(key)) {
       const probe = { images: branch.images }
-      copies.set(key, storeFacebookImages(db, probe, { baseUrl, ...(download ? { download } : {}) }).then((n) => (n ? { images: probe.images, image_url: probe.image_url, from: probe._images_from } : null), () => null))
+      copies.set(key, storePostImages(db, probe, { baseUrl, ...(download ? { download } : {}) }).then((n) => (n ? { images: probe.images, image_url: probe.image_url, from: probe._images_from } : null), () => null))
     }
     return copies.get(key)
   }
@@ -408,10 +426,13 @@ function saveHooks(db, { baseUrl, download, finish }) {
 export async function tryOne(job, { precheck, readAddress, readers, readPoster, model } = {}) {
   const started = Date.now()
   const done = (kind, reason = '', more = {}) => ({ status: 'dry_run', kind, reason, ...more, ms: Date.now() - started })
-  const contact = contactGate(job)  // 마감 지남(제외)·연락처 없음(검토 보류) — 받는 곳과 같은 순서로 먼저 본다
-  if (!contact.ok) return done(contact.hold, contact.reason)
   const ask = model ? (p, o = {}) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true, ...o, model }) : undefined
-  const decided = await new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, ask })).decide(job)
+  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, ask }))
+  const src = await engine.withPosterText(job)
+  if (src.stop) return done(src.stop.kind, src.stop.reason)
+  const contact = contactGate(src.job)  // 마감 지남(제외)·연락처 없음(검토 보류) — 받는 곳과 같은 순서로 먼저 본다
+  if (!contact.ok) return done(contact.hold, contact.reason)
+  const decided = await engine.decide(src.job)
   if (decided.kind !== 'register') return done(decided.kind, decided.reason)
   return done('register', '', { branches: decided.jobs.length, unfound: decided.unfound.length, deferred: decided.deferred.length,
     occupation: decided.jobs.filter((j) => j.occupation_code).length, work_days: decided.jobs.filter((j) => j.work_days).length })
@@ -575,9 +596,13 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const before = [...saved.values()].sort((a, b) => a.id - b.id).map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location,
     occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
   // 단계 ①②(받는 곳과 같은 차례). 연락처 사전 검사에서 막히면 받는 곳처럼 AI·지도를 부르지 않는다(판정 종류는 보류함 상태 이름 그대로).
-  const gates = { existing: await existingOf(db, row.payload), contact: contactGate(row.payload), publish: { status: 'not_run', reason: PUBLISH_NOT_RUN } }
+  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster }))
+  const gates = { existing: await existingOf(db, row.payload), contact: null, publish: { status: 'not_run', reason: PUBLISH_NOT_RUN } }
+  const src = await engine.withPosterText(row.payload)   // 사진만 있는 글은 받는 곳처럼 사진 글자를 먼저 읽는다
+  if (src.stop) return done(src.stop.kind, { reason: src.stop.reason, before, gates })
+  gates.contact = contactGate(src.job)
   if (!gates.contact.ok) return done(gates.contact.hold, { reason: gates.contact.reason, before, gates })
-  const { value: decided, calls } = await countingCalls(() => new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster })).decide(row.payload))
+  const { value: decided, calls } = await countingCalls(() => engine.decide(src.job))
   gates.branches = await branchGates(db, decided)
   // 판정 불일치(대표 2026-12-21): 같은 원문으로 저장된 공고의 직업 대분류와 이번 판정의 대분류가 다르면 등록 가능으로 세지 않고 불일치로 적는다
   //  (받는 곳의 보류 줄 다시 확인과 같은 기준 — intakeEngine occupation). 저장된 공고가 없거나 어느 쪽이든 코드가 없으면 비교하지 않는다.

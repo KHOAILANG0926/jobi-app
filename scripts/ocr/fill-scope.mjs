@@ -93,6 +93,10 @@ export const benefitHash = (prefix, source) => md5(prefix + source)
  *  받는 곳은 판정 칸(ocr_check)을 쓸 수 없어(R7) 원본 기록(job_ingest_raw.submitted._ai_reads, intake-store buildPayload)에 남긴다 — 1단계 _intake_points와 같은 자리.
  *  입력: 직업분류 = 제목|원문(occupation-fill src_hash와 같은 식), 근무일 = 원문+포스터 글자 줄바꿈 이음(detail-fill readWorkDaysOnce와 같은 식). 입력이 바뀌면 지문이 달라 다시 묻는다. */
 export const askedHash = (input) => md5(String(input))
-export const intakeAskedSql = (a, key) => `(select r.submitted->'_ai_reads'->>'${key}' from public.job_ingest_raw r
+const intakeRawSql = (a, value) => `(select ${value} from public.job_ingest_raw r
   join public.job_ingest_log l on l.raw_id = r.id and l.step = 'dedup' and l.outcome = 'new'
   where r.job_id = ${a}.id and r.channel like 'crawler_%' order by r.id limit 1)`
+export const intakeAskedSql = (a, key) => intakeRawSql(a, `r.submitted->'_ai_reads'->>'${key}'`)
+/** 이 공고의 원문(source_text)이 사진 판독에서 온 글자인가(대표 2026-12-23, intake-store buildPayload _poster_source.text = 그 원문의 지문).
+ *  원문이 나중에 실제 글로 바뀌었으면 지문이 달라 아니다. 참이면 포스터 대조가 원문을 근거로 치지 않는다. */
+export const posterSourceSql = (a) => `coalesce(${intakeRawSql(a, "r.submitted->'_poster_source'->>'text'")} = md5(${a}.source_text), false)`
