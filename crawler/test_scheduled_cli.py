@@ -263,7 +263,7 @@ class ScheduledCallerTests(unittest.TestCase):
 
     def test_facebook_account_users_share_one_state_dir(self):
         # #881: 같은 Facebook 계정을 쓰는 실행이 모두 같은 계정 잠금·본 글 기록 폴더를 본다 — 수집기 기본값과 run_daily가 같은 곳,
-        # 워크플로가 다른 폴더를 넘기지 않는다. 한국 일자리 계정(대표 2026-12-23)은 다른 계정이라 korea-fb-survey만 facebook-korea 폴더.
+        # 워크플로가 다른 폴더를 넘기지 않는다. 한국 일자리 계정(대표 2026-12-23)은 다른 계정이라 korea-fb-survey·korea-fb-research만 facebook-korea 폴더.
         fb = (ROOT / "crawler/crawl_facebook.py").read_text(encoding="utf-8")
         self.assertIn('else Path.home() / "jobi-crawler-state" / "facebook"', fb)
         daily = (ROOT / "crawler/run_daily.sh").read_text(encoding="utf-8")
@@ -273,7 +273,7 @@ class ScheduledCallerTests(unittest.TestCase):
                 self.assertEqual(m.group(1), "$d", wf.name)
             src = wf.read_text(encoding="utf-8")
             if "CRAWLER_STATE_DIR=$d" in src:
-                folder = "facebook-korea" if wf.name == "korea-fb-survey.yml" else "facebook"
+                folder = "facebook-korea" if wf.name in ("korea-fb-survey.yml", "korea-fb-research.yml") else "facebook"
                 self.assertIn(f'd="$HOME/jobi-crawler-state/{folder}"', src, wf.name)
 
     def test_daily_wrapper_sees_shared_account_lock(self):
