@@ -36,6 +36,8 @@ same(cleanJob({ source: 'muaban', source_text: '원문', title: 't', job_id: 7, 
   { source: 'muaban', source_text: '원문', title: 't', _company_from_text: true }, '기존 공고 지정 수정·경로 이름·안쪽 표시는 받지 않는다')
 same(cleanJob({ source: 'muaban', title: 't' }), null, '원문 없는 요청 거절')
 same(cleanJob({ source_text: '원문' }), null, '수집원 없는 요청 거절')
+same(cleanJob({ source: 'zalo', images: ['https://a.zadn.vn/1.jpg'] }), { source: 'zalo', images: ['https://a.zadn.vn/1.jpg'] }, '글 없이 사진만 있는 글은 받는다(엔진이 사진 글자를 원문으로)')
+same(cleanJob({ source: 'zalo', images: ['', ' '] }), null, '빈 사진 주소만 있으면 거절')
 same(cleanJob([{ source: 'x', source_text: 'y' }]), null, '목록은 받지 않는다(한 번에 1건)')
 same(cleanJob(null), null, '빈 요청 거절')
 same(cleanJob({ source: 'facebook', source_text: '원문', occupation_roles: [{ code: '5120', role: 'Bếp' }] }), { source: 'facebook', source_text: '원문' }, '직무 목록은 받는 곳의 직업분류 읽기만 정한다(수집기 값 버림)')
