@@ -2381,7 +2381,7 @@ export const EN: Record<string, string> = {
   "Lương tối thiểu": "Min salary",
   "Lương tối đa": "Max salary",
   "Lương cao nhất": "Highest salary",
-  "Xem danh sách": "List view",
+  "Thu nhỏ bản đồ": "Smaller map",
   "Xem bản đồ lớn": "Large map",
   "Bản đồ việc làm": "Job map",
   "Xem việc làm phù hợp với điều kiện đã chọn trên bản đồ.": "See jobs matching your filters on the map.",
@@ -2389,5 +2389,5 @@ export const EN: Record<string, string> = {
   "Việc làm đã xác minh vị trí": "Verified location",
   "Hướng dẫn": "Guide",
   "Đang ở chế độ danh sách (mặc định). Bấm “Xem bản đồ lớn” để xem bản đồ toàn màn hình rộng hơn.": "List view (default). Click \"Large map\" to see a wider map.",
-  "Đang ở chế độ bản đồ lớn. Bấm “Xem danh sách” để xem lại danh sách việc làm bên cạnh bản đồ.": "Large map view. Click \"List view\" to show the job list next to the map again.",
+  "Đang ở chế độ bản đồ lớn. Bấm “Thu nhỏ bản đồ” để xem lại danh sách việc làm bên cạnh bản đồ.": "Large map view. Click \"Smaller map\" to show the job list next to the map again.",
 }

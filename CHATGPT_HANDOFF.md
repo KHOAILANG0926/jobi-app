@@ -1,6 +1,7 @@
 # HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
 ## 현재 작업
-- 12-22(Claude): Facebook 수집 서버 로그인 유지(대표 "클라우드로") — `crawl-facebook-one.yml` mode=login: VPS가 Secrets `FB_LOGIN_ID`·`FB_LOGIN_PW`로 한 번 로그인(휴대폰 승인)하고 그 브라우저 폴더를 다음 실행이 이어 씀. 보안 확인은 우회하지 않고 멈춤. 실제 로그인 성공·유지 기간은 미확인. 대기: 대표 Approve·Secrets 2개 등록 → login → 미리 보기 → 1건 저장.
+- 12-22(Claude): PC 메인 상단 유료 공고 칸(대표 "이대로 적용") — 관리자 공고 목록에서 유료 지정/해제(`job_premium`·`admin_set_job_premium`), 최근 지정 순 맨 앞·빈 칸은 일반 공고. 기간·결제는 없음. 대기: 대표 Approve → 병합 → migration·운영 확인.
+- 12-22(Claude): Facebook 수집 서버 로그인 유지(대표 "클라우드로") — `crawl-facebook-one.yml` mode=login: VPS가 Secrets `FB_LOGIN_ID`·`FB_LOGIN_PW`로 한 번 로그인(휴대폰 승인)하고 그 브라우저 폴더를 다음 실행이 이어 씀. 보안 확인은 우회하지 않고 멈춤. 실제 로그인 성공·유지 기간은 미확인. 12-22 15:30 UTC login 실행은 비밀번호 통과 뒤 2단계 인증 화면에서 멈춤 → mode=remote_login(VPS 화면에서 사람이 직접 인증, #1723 이어받음). 대기: 대표 Approve → remote_login 실행. 수집·저장은 별도 지시.
 - 12-22(Claude): 메인 "조건으로 일자리 찾기" 칸 제거 운영 배포됨(#1713, #1665 대체). 운영 검사 업종 메뉴 단계 실패(#1714)는 검사 기준 오류라 수정 PR. 대기: 병합 뒤 deploy-verify 성공.
 - 12-22(Claude): PC 메인 지도 시안 배치 #1691 — master 충돌 정리·모바일 홈 검사 맞춤, 위치는 브라우저에 저장하지 않고 로그인 계정에 지역 이름만(`user_profiles.map_region`, migration 포함). 대기: 대표 재승인 → 병합 → 운영 확인. #1666·#1665·#1653은 같은 파일을 고치므로 #1691 뒤에 병합.
 - 12-22(Claude): 공개 응답 연락처 노출 차단(대표 '중대 장애', #1692) — 비로그인·로그인 모두 번호·담당자·원문 칸 직접 조회 불가, 번호는 버튼을 누를 때 한 건씩, 본인·관리자는 job_private_fields. 병합·운영 적용됨(#1698에서 점검 맞춤). 운영 확인: 공개 API·공개 글·상세 소스 56건 번호 0건, 전화·Zalo 버튼 동작. 지도 운영 검사기가 막힌 설명 칸을 읽어 deploy-verify 실패(#1701) → 공개 글 함수로 읽게 고침. 대기: 이 수정 PR 병합 뒤 deploy-verify 성공.

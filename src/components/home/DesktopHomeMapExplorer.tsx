@@ -9,7 +9,7 @@ import { fitWithNearest } from '../../lib/fitPins'
 // 조건은 비활성으로만 보여주고 가짜 판정을 하지 않는다.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { BadgeCheck, Briefcase, CalendarDays, Clock, Info, List, LocateFixed, Map as MapIcon, MapPin, Search, Wallet, X } from 'lucide-react'
+import { BadgeCheck, Briefcase, CalendarDays, Clock, Info, LocateFixed, Map as MapIcon, MapPin, Search, Wallet, X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
 import { CATEGORY_SHORT } from '../../data/categories'
 import { REGION_MACRO_TABS } from '../../data/jobRegions'
@@ -433,8 +433,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
           </select>
         </label>
         <div className="hmx-head__views">
-          <button type="button" className={bigMap ? '' : 'is-active'} aria-pressed={!bigMap} onClick={() => setBigMap(false)}><List size={15} aria-hidden /> <T>Xem danh sách</T></button>
-          <button type="button" className={bigMap ? 'is-active' : ''} aria-pressed={bigMap} onClick={() => setBigMap(true)}><MapIcon size={15} aria-hidden /> <T>Xem bản đồ lớn</T></button>
+          <button type="button" className={bigMap ? 'is-active' : ''} aria-expanded={bigMap} onClick={() => setBigMap(big => !big)}><MapIcon size={15} aria-hidden /> <T>{bigMap ? 'Thu nhỏ bản đồ' : 'Xem bản đồ lớn'}</T></button>
         </div>
       </div>
 
@@ -474,7 +473,7 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
         </div>
       </div>
 
-      <p className="hmx-guide"><Info size={16} aria-hidden /> <strong><T>Hướng dẫn</T></strong> <span><T>{bigMap ? 'Đang ở chế độ bản đồ lớn. Bấm “Xem danh sách” để xem lại danh sách việc làm bên cạnh bản đồ.' : 'Đang ở chế độ danh sách (mặc định). Bấm “Xem bản đồ lớn” để xem bản đồ toàn màn hình rộng hơn.'}</T></span></p>
+      <p className="hmx-guide"><Info size={16} aria-hidden /> <strong><T>Hướng dẫn</T></strong> <span><T>{bigMap ? 'Đang ở chế độ bản đồ lớn. Bấm “Thu nhỏ bản đồ” để xem lại danh sách việc làm bên cạnh bản đồ.' : 'Đang ở chế độ danh sách (mặc định). Bấm “Xem bản đồ lớn” để xem bản đồ toàn màn hình rộng hơn.'}</T></span></p>
       <span hidden data-testid="home-map-job-counts" data-loaded={new Set(mapJobs.map(j => j.id)).size}
         data-in-radius={result.radiusJobs.length} data-matched={result.visibleCount} data-unverified={result.unresolvedCount} data-radius-active={radiusActive} />
     </section>

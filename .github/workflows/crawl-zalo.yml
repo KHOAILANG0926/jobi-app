@@ -90,7 +90,7 @@ jobs:
           fi
           [ -x "$HOME/vnc/usr/bin/x11vnc" ] && ln -sf "$HOME/vnc/usr/bin/x11vnc" "$HOME/bin/x11vnc"
           command -v Xvfb >/dev/null || { [ -x "$HOME/vnc/usr/bin/Xvfb" ] && ln -sf "$HOME/vnc/usr/bin/Xvfb" "$HOME/bin/Xvfb"; }
-          echo "LD_LIBRARY_PATH=$HOME/vnc/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          echo "VNC_LIB=$HOME/vnc/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"  # x11vnc에만 줌(파이썬·크롬 라이브러리 경로는 그대로)
           command -v websockify >/dev/null || python -m pip install -q websockify==0.12.0 >/dev/null 2>&1 || true
           [ -f "$HOME/novnc/vnc.html" ] || { mkdir -p "$HOME/novnc" && curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz | tar xz -C "$HOME/novnc" --strip-components=1; }
           echo "NOVNC_DIR=$HOME/novnc" >> "$GITHUB_ENV"
@@ -108,14 +108,14 @@ jobs:
         run: |
           set +e  # 어느 도구가 멈췄는지 기록을 남기려고 자동 종료를 끔(2026-12-22 실행 51096822336이 기록 없이 실패)
           show() { for f in /tmp/rv-*.log; do echo "── $f"; tail -n 8 "$f" | grep -v -i passwd; done; }
-          CHROME=$(LD_LIBRARY_PATH= python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()" 2>/tmp/rv-chrome-path.log)
+          CHROME=$(python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()" 2>/tmp/rv-chrome-path.log)
           [ -x "$CHROME" ] || { echo "::error title=크롬 경로 못 찾음::"; show; exit 1; }
           PROFILE="$ZALO_STATE_DIR/profile"; mkdir -p "$PROFILE"; chmod 700 "$PROFILE"
           Xvfb :77 -screen 0 1366x900x24 >/tmp/rv-xvfb.log 2>&1 & XV=$!
           sleep 2; export DISPLAY=:77
           kill -0 $XV 2>/dev/null || { echo "::error title=가상 화면(Xvfb) 실패::"; show; exit 1; }
-          LD_LIBRARY_PATH= "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/tmp/rv-chrome.log 2>&1 & CH=$!
-          x11vnc -display :77 -forever -shared -localhost -passwd "$VNC_PW" -rfbport 5977 -o /tmp/rv-x11vnc.log -bg >/dev/null 2>&1
+          "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --password-store=basic --use-mock-keychain --lang=vi --window-position=0,0 --window-size=1366,900 https://chat.zalo.me/ >/tmp/rv-chrome.log 2>&1 & CH=$!
+          LD_LIBRARY_PATH="$VNC_LIB:${LD_LIBRARY_PATH:-}" x11vnc -display :77 -forever -shared -localhost -passwd "$VNC_PW" -rfbport 5977 -o /tmp/rv-x11vnc.log -bg >/dev/null 2>&1
           sleep 2; pgrep -f "x11vnc -display :77" >/dev/null || { echo "::error title=x11vnc 실패::"; show; kill $CH $XV 2>/dev/null; exit 1; }
           websockify --web "$NOVNC_DIR" 6977 localhost:5977 >/tmp/rv-ws.log 2>&1 & WS=$!
           sleep 2; kill -0 $WS 2>/dev/null || { echo "::error title=websockify 실패::"; show; kill $CH $XV 2>/dev/null; exit 1; }
@@ -128,7 +128,9 @@ jobs:
           kill $CH 2>/dev/null; sleep 3
           kill $WS $CF 2>/dev/null; pkill -f "x11vnc -display :77" 2>/dev/null; kill $XV 2>/dev/null
           echo "원격 화면 닫음 — 로그인 여부 확인"
-          python -u crawl_zalo.py --probe || true
+          Xvfb :78 -screen 0 1366x900x24 >/dev/null 2>&1 & XV2=$!; sleep 2
+          DISPLAY=:78 ZALO_HEADED=1 python -u crawl_zalo.py --probe || true
+          kill $XV2 2>/dev/null
 
       # ── login: 실제 브라우저 창(가상 화면 xvfb, 자동화 표시 끔)으로 QR을 띄우고, QR이 바뀔 때마다 이 실행 기록에 글자 QR로 바로 찍는다 ──
       # 대표 2026-12-22: 실행 결과 파일(zip)로 받으면 1분 넘게 걸려 만료 → 실행 화면 로그를 PC에서 열어 두고 휴대폰으로 찍는다.
@@ -178,4 +180,7 @@ jobs:
           args=()
           case "$MODE" in probe) args=(--probe);; dryrun) args=(--dry-run);; save) args=(--save "$MAX");; *) exit 1;; esac
           [ -z "$GROUP" ] || args+=(--group "$GROUP")
+          # 원격 화면에서 로그인한 일반 크롬과 같은 방식(보이는 창·같은 비밀번호 저장 방식)으로 연다.
+          # 화면 없는 모드로 열면 같은 프로필인데도 Zalo가 QR을 다시 띄움(2026-12-22 실행 51200932938).
+          if command -v Xvfb >/dev/null; then Xvfb :78 -screen 0 1366x900x24 >/dev/null 2>&1 & sleep 2; export DISPLAY=:78 ZALO_HEADED=1; fi
           python -u crawl_zalo.py "${args[@]}" 2>&1 | tee /tmp/zalo.log
