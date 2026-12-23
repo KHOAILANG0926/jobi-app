@@ -1,3 +1,4 @@
+// 2026-12-23: DesktopHomeMapExplorer.tsx — 대표 "내 위치를 눌러야 위성으로 내 위치를 확인하지": 지도 위 단추에 글자(Vị trí của tôi)를 넣고, 누르면 위성 사진으로 내 위치를 가까이 보여 줌(useMyLocationView). 기준값 갱신.
 // 2026-12-23: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx·index.css — 대표 지시(데모 demo/home-redesign): PC 주요 일자리 칸을 지도 바로 아래(오늘 신규 위)로 옮기고 위 간격만 맞춤. 카드 모양 변경 없음. 기준값 갱신.
 // 2026-12-23: HomeDesktop.tsx·LayoutDesktop.tsx·DesktopHomeMapExplorer.tsx·index.css — 대표 「Việc gần tôi 메인 디자인 개편」 시안: A등급 → 지도 60%·목록 40%(목록만 스크롤) → 오늘 신규 → B·C등급 순서, 긴 전체 목록은 전체 보기로. 모바일 외 화면·상세·공고 카드 변경 없음. 기준값 갱신.
 // 2026-12-23: index.css — 대표 "1280px 적용"(데모 demo/pc-1200): PC 메인 본문 폭 1,280px(머리 줄·바닥과 좌우 끝 맞춤)·회색 바탕·구역 간격·조건 칸 한 줄. 모바일·공고 카드·상세 변경 없음. 기준값 갱신.
@@ -112,7 +113,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "7dee4f4356af726ca3880299ea6e4c8edc737ccbcd5b0969a238449232732190",
+    "sha256": "b4fe42e44c0b8ea21c439ca8cc86fae09fc5ade1637323f68effbc7e1a99848c",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
