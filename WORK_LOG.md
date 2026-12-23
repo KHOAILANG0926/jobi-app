@@ -1,11 +1,8 @@
-## 2026-12-23 — 메인 디자인 개편: 지도 6:4·오늘 신규·B/C등급 광고 (Claude)
-- 요청: 대표 지시서 「Việc gần tôi 메인 디자인 개편」 + 최종 시안. 승인 전 운영 반영 금지.
-- 변경: 메인 순서(대표 지시: PC 주요 일자리는 지도 바로 아래) 지도 60%·목록 40%(목록만 스크롤, 이어 불러오기, 가까운/급여/최신) → A등급(카드 그대로) → 오늘 신규(베트남 날짜, 고른 위치·반경) → B(이미지형) → C(기존 공고 카드 그대로). 긴 전체 목록은 빼고 "전체 보기"가 위치·조건을 넘김(좌표는 주소에 없음). 관리자 유료 지정은 A/B/C 선택.
-- DB: `job_premium.tier`(기존 줄은 A), `admin_set_job_premium_tier`, `job_first_published`(처음 공개 시각, 기존 공고는 등록 시각).
-- 프랜차이즈 사진: 브랜드 색 배경 대신 대표가 고른 분위기 사진(Pexels, 졸리비·하이디라오·JOYTHAI·SPX(Shopee)·Wallace). 목록 `brand_id`+`illustrative`, 실제 브랜드 사진이 아니라 'Minh họa' 표시, 실제 사진 등록 시 비켜 줌. 지시 없이 넣었던 지도 급여 핀은 되돌림.
-- 수정 파일: `components/home/`(NearJobList·HomeRows·PinPopup·JobPhoto·nearHome.css 등), `lib/nearSearch.ts`·`firstPublished.ts`, HomeDesktop·HomeMobile·JobSearchPage·AdminJobs, migration `20261223090000`.
-- 검증: tsc·build·단위 시험 195개, 로컬 PostgreSQL 시험, 메인 화면 시험(PC·모바일, 유료 있음/없음).
-- 남은 문제: 대표 디자인 확인·Approve 뒤 병합·운영 확인.
+## 2026-12-23 — Zalo 재가동, 글 속 연락처 누락 수정 (Claude)
+- 요청: 대표 "잘로 크롤링 열어 다시".
+- 결과: 자동 수집을 다시 켬(3시간마다 5건). 첫 실행 5건 등록 0 — 4건이 연락처 없음. 보관 원문을 보니 글이 "Zalo:"에서 끊겨 있었음.
+- 변경: `crawl_zalo.read_group`이 글 칸 밖 링크 조각(전화번호·이메일)도 화면 순서대로 읽음. 번호가 빠진 채 보냈던 글은 온전한 글로 한 번 다시 보냄. 그래도 끊긴 글은 번호가 있는 칸의 태그·class 이름만 기록.
+- 검증: `test_crawl_zalo.py`(가짜 화면). 실제 Zalo 화면 확인은 병합 뒤 수집 실행에서.
 
 ## 2026-12-23 — 근무시간 칸의 연차 문구 (Claude)
 - 요청: 대표 "근무시간 칸 고치기"(#8235 "14–16 ngày phép năm").
@@ -24,6 +21,15 @@
 - 변경: `administrativeArea.withinOriginalProvince`가 Google 주소의 공단·성이 원문과 모두 같으면 경계선 10km 안까지 인정. 공단 이름 읽기는 `industrialPark.parkWordsOf` 한 곳. 운영 뒤 검사도 같은 함수로 맞추고 해당 공고를 따로 보고. CLAUDE.md·정책 색인 맞춤.
 - 검증: 관련 시험 22개·tsc·build 통과, 운영 공개 공고 58건 경계 검사 통과.
 - 남은 문제: 저장된 원문의 다시 판정은 병합 뒤. Zalo 자동 수집은 꺼 둠.
+
+## 2026-12-23 — 메인 디자인 개편: 지도 6:4·오늘 신규·B/C등급 광고 (Claude)
+- 요청: 대표 지시서 「Việc gần tôi 메인 디자인 개편」 + 최종 시안. 승인 전 운영 반영 금지.
+- 변경: 메인 순서(대표 지시: PC 주요 일자리는 지도 바로 아래) 지도 60%·목록 40%(목록만 스크롤, 이어 불러오기, 가까운/급여/최신) → A등급(카드 그대로) → 오늘 신규(베트남 날짜, 고른 위치·반경) → B(이미지형) → C(기존 공고 카드 그대로). 긴 전체 목록은 빼고 "전체 보기"가 위치·조건을 넘김(좌표는 주소에 없음). 관리자 유료 지정은 A/B/C 선택.
+- DB: `job_premium.tier`(기존 줄은 A), `admin_set_job_premium_tier`, `job_first_published`(처음 공개 시각, 기존 공고는 등록 시각).
+- 프랜차이즈 사진: 브랜드 색 배경 대신 대표가 고른 분위기 사진(Pexels, 졸리비·하이디라오·JOYTHAI·SPX(Shopee)·Wallace). 목록 `brand_id`+`illustrative`, 실제 브랜드 사진이 아니라 'Minh họa' 표시, 실제 사진 등록 시 비켜 줌. 지시 없이 넣었던 지도 급여 핀은 되돌림.
+- 수정 파일: `components/home/`(NearJobList·HomeRows·PinPopup·JobPhoto·nearHome.css 등), `lib/nearSearch.ts`·`firstPublished.ts`, HomeDesktop·HomeMobile·JobSearchPage·AdminJobs, migration `20261223090000`.
+- 검증: tsc·build·단위 시험 195개, 로컬 PostgreSQL 시험, 메인 화면 시험(PC·모바일, 유료 있음/없음).
+- 남은 문제: 대표 디자인 확인·Approve 뒤 병합·운영 확인.
 
 ## 2026-12-23 — 회사 이름 대조 일반 절차 (Claude)
 - 요청: 특정 회사 예외·번역어 표 없이 공통 고유명으로 대조, 공단/번지·로트 일치와 후보 하나일 때만 확정, 불분명하면 사람 확인.
@@ -54,11 +60,3 @@
 - 변경: `cardText.ts`가 회사 이름을 뗀 자리의 닫는 괄호도 뗌, `useJobTranslation.ts`가 이미 저장된 번역 제목 앞의 닫는 괄호를 뗌(웹·앱 카드 공통), 상단 칸의 따로 있던 처리 삭제.
 - 검증: `cardText.test.ts` 사례 추가, tsc·build·시험.
 - 남은 문제: 병합 뒤 운영 확인.
-
-## 2026-12-23 — PC 메인 폭 1,280px로 맞춤 (Claude)
-- 요청: 대표 "좌우 공간을 살리고 가운데로 집중" → 데모(1,200px → 거북이 장식 빼고 1,280px) → "1280px 적용".
-- 변경: PC 머리 줄·바닥·메인 본문의 내용 폭을 모두 1,280px로(어긋나 있던 좌우 끝을 맞춤), 메인 흰 바탕 → 회색 바탕 + 구역 간격, 지도 위 조건 칸 두 줄 → 한 줄. 모바일·공고 카드·상세 틀은 그대로.
-- 수정 파일: `src/index.css`(.hmx 아래), `src/components/siteChrome.css`, `scripts/test-desktop-baseline.mjs`(기준값).
-- 검증: tsc·build·기준값 검사, 로컬 화면 1902·1366·1280px 가로 넘침 없음. 운영 확인은 병합 뒤.
-- 함께 고침: #1742가 상세 위치 검사기 자체 시험을 깨뜨린 것(가짜 자료에 새 칸 없음)이 기준 사본으로만 돌아 병합 때 안 걸렸고 그 뒤 화면 PR을 모두 막음 → 검사기 수정·사례 2건 추가, 자체 시험은 PR 사본으로 먼저(실제 화면 검사는 기준 사본 그대로).
-- 남은 문제: 계절 장식은 대표가 다른 그림으로 정하면 따로.
