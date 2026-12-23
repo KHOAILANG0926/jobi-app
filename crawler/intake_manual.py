@@ -30,6 +30,7 @@ FACEBOOK_HOSTS = ("facebook.com", "fb.com", "fb.watch")
 KEPT_QUERY = ("story_fbid", "id", "fbid", "v", "multi_permalinks")  # 글을 가리키는 칸만 남긴다(나머지는 추적 값)
 ANSWER_KEYS = ("status", "kind", "reason", "error", "job_ids", "job_id", "held_branches", "published", "unpublished",
                "branches", "unfound", "deferred", "occupation", "work_days", "ms", "received_at", "done_at")
+ARCHIVE_LINK = "archive:"  # link 칸이 이 글자로 시작하면 원문 보관함의 글 하나를 가리킨다(예: archive:zalo@1)
 REPLAY_LIMIT = 20  # 보관 원문 다시 판정 한 번에 받는 공고 번호 수 상한
 
 
@@ -226,13 +227,12 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
                    "existing": str(((gates or {}).get("existing") or {}).get("status") or ""), "contact": str(((gates or {}).get("contact") or {}).get("reason") or "")}
 
 
-def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
-    """대상 목록을 받아(수집원·공고 번호) 같은 원문(지문)은 한 번만 다시 판정한다."""
-    source, picks = replay_picks(source)
+def archived_entries(source: str, ids: list[int], *, post=None, out=print) -> list[dict] | None:
+    """보관 원문 대상 목록(같은 원문은 한 번만). 이 차례가 실행 기록의 '원문 N' 번호다. 못 받으면 None."""
     status, got = intake_send.replay_list(source=source, job_ids=ids, post=post)
     if status != 200:
         out(f"- 대상 목록 못 받음: HTTP {status or '연결 실패·시간 초과'} {safe((got or {}).get('error', ''))}")
-        return 1
+        return None
     entries, seen = [], set()
     for e in (got or {}).get("sources") or []:
         if not isinstance(e, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(e.get("name") or "")):
@@ -242,6 +242,40 @@ def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
             continue
         seen.add(key)
         entries.append(e)
+    return entries
+
+
+def run_register(ref: str, *, dry_run: bool, post=None, out=print) -> int:
+    """보관 원문 하나 등록(대표 2026-12-23): link 칸의 'archive:zalo@1' = 다시 판정 실행 기록의 그 '원문 1'. dry_run이면 다시 판정만(저장 없음)."""
+    source = replay_source(ref.removeprefix(ARCHIVE_LINK))
+    name, picks = replay_picks(source)
+    if len(picks) != 1:
+        raise BadInput("archive_pick_one")
+    if dry_run:
+        return run_replay(source, [], post=post, out=out)
+    entries, n = archived_entries(name, [], post=post, out=out), next(iter(picks))
+    if entries is None:
+        return 1
+    if n > len(entries):
+        raise BadInput("archive_not_found")
+    read_at = datetime.now(timezone.utc).isoformat()
+    status, got = intake_send.register(entries[n - 1]["name"], read_at=read_at, post=post)
+    lines = [f"- 보관 원문 등록: {name} 원문 {n}", *report(status, got if isinstance(got, dict) else {}, dry_run=False, read_at=read_at)]
+    for line in lines:
+        out(line)
+    summary = os.getenv("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("## 보관 원문 → 받는 곳 등록\n\n" + "\n".join(lines) + "\n")
+    return 0 if status == 200 else 1
+
+
+def run_replay(source: str, ids: list[int], *, post=None, out=print) -> int:
+    """대상 목록을 받아(수집원·공고 번호) 같은 원문(지문)은 한 번만 다시 판정한다."""
+    source, picks = replay_picks(source)
+    entries = archived_entries(source, ids, post=post, out=out)
+    if entries is None:
+        return 1
     lines = [f"- 대상 원문: {len(entries)}건(같은 원문은 한 번만) · 수집원 {source or '-'} · 공고 번호 {len(ids)}개"
              + (f" · 고른 원문 {len([n for n in range(1, len(entries) + 1) if n in picks])}건 {sorted(picks)}" if picks else "")]
     totals = {k: 0 for k, _ in CALL_KINDS}
@@ -304,6 +338,20 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
             out("- 보내지 않음: 받기 전용 열쇠 없음")
             return 2
         return run_replay(source, ids, post=post, out=out)
+    if got_in.get("link", "").strip().startswith(ARCHIVE_LINK):
+        if not intake_send.has_key() and post is None:
+            out("- 보내지 않음: 받기 전용 열쇠 없음")
+            return 2
+        try:
+            if any(got_in.get(k, "").strip() for k in ("text", "images")):
+                raise BadInput("archive_with_text")
+            return run_register(got_in["link"].strip(), dry_run=got_in.get("dry_run", "").lower() == "true", post=post, out=out)
+        except BadInput as exc:
+            out(f"- 보내지 않음(입력 오류): {exc}")
+            return 2
+        except Exception as exc:  # noqa: BLE001
+            out(f"- 보내기 오류: {type(exc).__name__}")
+            return 1
     try:
         dry_run = got_in.get("dry_run", "").lower() == "true"
         job = build_job(got_in.get("text", ""), got_in.get("link", ""), got_in.get("images", ""), got_in.get("source", ""), got_in.get("posted_on", ""))

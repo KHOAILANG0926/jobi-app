@@ -468,6 +468,12 @@ export async function replaySources(db, { source = '', jobIds = [] } = {}) {
   return rows.filter(isOriginal).filter((r) => !seen.has(r.name) && seen.add(r.name)).slice(start, start + REPLAY_LIMIT).map(sourceEntry)
 }
 
+/** 보관 원문 등록 대상(대표 2026-12-23): 원래 글 줄의 받은 묶음과 이 글에서 나온 공고 번호. 줄이 없거나 지점 공고 줄이면 null. */
+export async function archivedSource(db, name) {
+  const row = await intakeDb(db).artifactGet(SOURCE_KIND, name)
+  return row?.payload && Object.keys(row.payload).length && isOriginal(row) ? { job: row.payload, job_ids: jobIdsOf(row.meta) } : null
+}
+
 /** 바깥 호출 세기: 이 판정 하나가 실제로 보낸 요청을 받는 곳(주소)별로 센다 — AI(Anthropic)·지도(Google·VietMap·Goong)·그 밖(DB·사진).
  *  검색 기록 재사용으로 부르지 않은 것은 세지 않는다(실제 호출만). 다시 판정은 수집기가 한 번에 하나씩 보낸다. */
 const CALL_HOSTS = [['anthropic', 'api.anthropic.com'], ['google', 'places.googleapis.com'], ['google', 'maps.googleapis.com'], ['vietmap', 'maps.vietmap.vn'], ['goong', 'rsapi.goong.io']]
