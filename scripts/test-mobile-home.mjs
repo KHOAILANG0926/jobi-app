@@ -278,8 +278,6 @@ try {
     await p.locator('.hme__map').scrollIntoViewIfNeeded()
     const pin = p.locator('.hme-map__job-marker').first()
     await pin.waitFor({ timeout: 20000 })
-    assert.match(await pin.innerText(), /^(9tr|30k\/giờ)$/, `${label}: 핀 자리는 급여 알약`)
-    assert.equal(await p.locator('.hme__map .hme-pin').count(), 0, `${label}: 빨간 핀 없음`)
     if (!mobile) {
       await pin.dispatchEvent('pointerover', { pointerType: 'mouse', bubbles: true })
       const pop = p.getByTestId('pin-popup')

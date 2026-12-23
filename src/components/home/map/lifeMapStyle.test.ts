@@ -74,8 +74,4 @@ assert(sw.includes('home-radius-fill') && sw.indexOf('home-radius-fill') < sw.in
 assert(sw.includes('home-nearby-dot') && sw.indexOf('home-nearby-dot') < sw.indexOf('poiz18_tennis'), 'facility dots stay under official icons after switch')
 assert(!sw.includes('home-life-building-outline'), 'style-derived app layers are regenerated, not copied')
 
-const quiet = (mode: 'street' | 'satellite') => applyLifeMapStyle(structuredClone(style), mode, null, true).layers.find((l) => l.id === 'poiz12_hospital')!.minzoom
-assert(quiet('street') === 16 && quiet('satellite') === 16, 'home map shows red hospital icons only when zoomed in')
-assert(street.layers.find((l) => l.id === 'poiz12_hospital')!.minzoom === 12, 'other maps keep hospitals')
-
 console.log('lifeMapStyle.test.ts: building/workplace/life priority assertions passed')

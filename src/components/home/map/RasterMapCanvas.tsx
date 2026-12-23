@@ -4,7 +4,6 @@ import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef, useState } from 'react'
 import type { HomeMapProviderProps } from './HomeMapTypes'
 import { groupHomeMapMarkers } from './groupHomeMapMarkers'
-import { fillJobPin } from './jobPin'
 import { calculateInitialZoom } from './homeMapGeometry'
 
 export default function RasterMapCanvas(props: HomeMapProviderProps) {
@@ -26,10 +25,19 @@ export default function RasterMapCanvas(props: HomeMapProviderProps) {
     for (const group of groupHomeMapMarkers(propsRef.current.markers)) {
       const job = group[0]
       const selected = group.some(m => m.id === propsRef.current.selectedId)
+      const size = selected ? 30 : 24
       const content = document.createElement('div')
-      const size = fillJobPin(content, group, selected)
+      const pin = document.createElement('span')
+      pin.className = `hme-pin${selected ? ' is-selected' : ''}${group.some(m => m.kind && m.kind !== 'exact') ? ' hme-pin--representative' : ''}`
+      content.appendChild(pin)
+      if (group.length > 1) {
+        const count = document.createElement('span')
+        count.className = 'hme-map__job-count'
+        count.textContent = String(group.length)
+        content.appendChild(count)
+      }
       const marker = L.marker([job.lat, job.lng], {
-        icon: L.divIcon({ className: 'hme-map__job-marker', html: content, iconSize: [size.width, size.height], iconAnchor: [size.width / 2, size.height] }),
+        icon: L.divIcon({ className: 'hme-map__job-marker', html: content, iconSize: [size, size], iconAnchor: [size / 2, size] }),
         title: job.label, keyboard: true, zIndexOffset: selected ? 100 : 0,
       }).addTo(layer)
       const choose = () => {

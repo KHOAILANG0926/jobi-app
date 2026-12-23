@@ -61,10 +61,6 @@ const LIFE_POI_LAYERS: Readonly<Record<string, number>> = {
   poiz18_store: 16,
 }
 
-/** 메인 지도: 빨간 병원 표시가 공고 핀으로 보인다(대표 2026-12-23) → 골목 단위로 확대했을 때만. */
-const HOSPITAL_LAYER = 'poiz12_hospital'
-const HOSPITAL_CLOSE_ZOOM = 16
-
 const WORKPLACE_TEXT_COLOR = '#1e293b'
 const LIFE_LABEL_LAYOUT = {
   'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
@@ -145,7 +141,7 @@ function tuneRoadLayer(layer: StyleLayerLike): StyleLayerLike {
  * 공식 style을 생활지도용으로 변환한다. previous가 있으면 거기서 앱 layer/source를 옮겨
  * 일반↔위성 전환 후에도 반경 원·주변시설 표시가 유지되게 한다.
  */
-export function applyLifeMapStyle(next: StyleLike, mode: LifeMapMode, previous?: StyleLike | null, quietHospitals = false): StyleLike {
+export function applyLifeMapStyle(next: StyleLike, mode: LifeMapMode, previous?: StyleLike | null): StyleLike {
   let layers: StyleLayerLike[] = []
   for (const layer of next.layers) {
     if (mode === 'street' && layer.id === 'building' && layer.type === 'fill') {
@@ -164,8 +160,6 @@ export function applyLifeMapStyle(next: StyleLike, mode: LifeMapMode, previous?:
       layers.splice(at === -1 ? layers.length : at, 0, hit)
     }
   }
-
-  if (quietHospitals) layers = layers.map((l) => l.id === HOSPITAL_LAYER ? { ...l, minzoom: Math.max(l.minzoom ?? 0, HOSPITAL_CLOSE_ZOOM) } : l)
 
   // 심볼은 위쪽 layer가 먼저 자리를 잡는다. 근무지 → 생활시설 순으로 도로 라벨 위에 올린다.
   const isLife = (l: StyleLayerLike) => lifePoiMinZoom(l) !== null
