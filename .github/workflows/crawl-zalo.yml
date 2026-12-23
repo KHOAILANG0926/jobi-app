@@ -129,8 +129,9 @@ jobs:
           kill $WS $CF 2>/dev/null; pkill -f "x11vnc -display :77" 2>/dev/null; kill $XV 2>/dev/null
           echo "원격 화면 닫음 — 로그인 여부 확인"
           Xvfb :78 -screen 0 1366x900x24 >/dev/null 2>&1 & XV2=$!; sleep 2
-          DISPLAY=:78 ZALO_HEADED=1 python -u crawl_zalo.py --probe || true
-          kill $XV2 2>/dev/null
+          DISPLAY=:78 "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --password-store=basic --use-mock-keychain --lang=vi --window-size=1366,900 --remote-debugging-port=9333 --remote-debugging-address=127.0.0.1 about:blank >/dev/null 2>&1 & CH2=$!; sleep 5
+          ZALO_CDP=http://127.0.0.1:9333 python -u crawl_zalo.py --probe || true
+          kill $CH2 2>/dev/null; sleep 3; kill $XV2 2>/dev/null
 
       # ── login: 실제 브라우저 창(가상 화면 xvfb, 자동화 표시 끔)으로 QR을 띄우고, QR이 바뀔 때마다 이 실행 기록에 글자 QR로 바로 찍는다 ──
       # 대표 2026-12-22: 실행 결과 파일(zip)로 받으면 1분 넘게 걸려 만료 → 실행 화면 로그를 PC에서 열어 두고 휴대폰으로 찍는다.
@@ -182,5 +183,12 @@ jobs:
           [ -z "$GROUP" ] || args+=(--group "$GROUP")
           # 원격 화면에서 로그인한 일반 크롬과 같은 방식(보이는 창·같은 비밀번호 저장 방식)으로 연다.
           # 화면 없는 모드로 열면 같은 프로필인데도 Zalo가 QR을 다시 띄움(2026-12-22 실행 51200932938).
-          if command -v Xvfb >/dev/null; then Xvfb :78 -screen 0 1366x900x24 >/dev/null 2>&1 & sleep 2; export DISPLAY=:78 ZALO_HEADED=1; fi
-          python -u crawl_zalo.py "${args[@]}" 2>&1 | tee /tmp/zalo.log
+          # 원격 화면에서 로그인한 일반 크롬을 같은 방식으로 띄우고, 수집기는 그 크롬에 붙는다(ZALO_CDP).
+          # Playwright가 프로필을 직접 열면 Zalo가 QR을 다시 띄움(2026-12-22 실행 51204164360).
+          CHROME=$(python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()")
+          Xvfb :78 -screen 0 1366x900x24 >/dev/null 2>&1 & sleep 2
+          DISPLAY=:78 "$CHROME" --user-data-dir="$ZALO_STATE_DIR/profile" --no-first-run --no-default-browser-check --password-store=basic --use-mock-keychain --lang=vi --window-size=1366,900 --remote-debugging-port=9333 --remote-debugging-address=127.0.0.1 about:blank >/dev/null 2>&1 & CH=$!
+          sleep 5; export ZALO_CDP=http://127.0.0.1:9333
+          rc=0; python -u crawl_zalo.py "${args[@]}" 2>&1 | tee /tmp/zalo.log || rc=$?
+          kill $CH 2>/dev/null; sleep 3
+          exit $rc
