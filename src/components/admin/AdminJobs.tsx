@@ -3,8 +3,9 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
 import { withPrivateFields, type JobsQueryClient } from '../../lib/jobRows'
 import { fetchKoreaJobs } from '../../lib/koreaJobsApi'
+import { fetchPremiumJobIds } from '../../lib/usePremiumJobIds'
 import type { KoreaJob } from '../../types/koreaJob'
-import { listAdminJobs, setJobHidden, type AdminJob, type JobOrigin } from '../../lib/adminOperations'
+import { listAdminJobs, setJobHidden, setJobPremium, type AdminJob, type JobOrigin } from '../../lib/adminOperations'
 
 // 2026-09-20 사용자 지시("미가입 등록은 어디서 확인하지" → "내가 봐야
 // 확인을 하지") — "등록 없이 빠르게 게시"(게스트)로 들어온 공고는
@@ -95,6 +96,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
   const [jobs, setJobs] = useState<AdminJob[]>([])
   const [koreaJobs,setKoreaJobs]=useState<KoreaJob[]>([])
   const [verified,setVerified]=useState<Set<number>>(new Set())
+  const [premium, setPremium] = useState<Set<string>>(new Set())
   const [section, setSection] = useState<Section>(view === 'public' || view === 'korea' ? 'live' : 'todo')
   const [search, setSearch] = useState('')
   const [origin, setOrigin] = useState<JobOrigin | 'all'>('all')
@@ -103,7 +105,8 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
   const [error, setError] = useState('')
 
   const reload = () => listAdminJobs().then(setJobs).catch((e: Error) => setError(e.message))
-  useEffect(() => { void reload() }, [revision])
+  const reloadPremium = () => fetchPremiumJobIds().then(ids => setPremium(new Set(ids))).catch((e: Error) => setError(e.message))
+  useEffect(() => { void reload(); void reloadPremium() }, [revision])
   useEffect(() => {
     void fetchKoreaJobs().then(setKoreaJobs)
     void Promise.all([
@@ -132,6 +135,11 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
 
   async function toggle(job: AdminJob) {
     try { await setJobHidden(job.id, !job.admin_hidden); await reload() }
+    catch (e) { setError(e instanceof Error ? e.message : 'Không thể cập nhật tin.') }
+  }
+
+  async function togglePremium(job: AdminJob) {
+    try { await setJobPremium(job.id, !premium.has(`sb-${job.id}`)); await reloadPremium() }
     catch (e) { setError(e instanceof Error ? e.message : 'Không thể cập nhật tin.') }
   }
 
@@ -177,7 +185,8 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
           <td>{verified.has(job.id)?'Đã xác nhận':'Chờ xác nhận'}</td>
           <td>{job.employer_phone || '—'}</td>
           <td>{job.admin_hidden ? 'Đã ẩn' : job.active ? 'Hoạt động' : section === 'closed' ? 'Hết hạn' : 'Chưa công khai'}</td>
-          <td><button className="admin-action" onClick={() => toggle(job)}>{job.admin_hidden ? 'Hiện lại' : 'Ẩn tin'}</button></td>
+          <td><button className="admin-action" onClick={() => toggle(job)}>{job.admin_hidden ? 'Hiện lại' : 'Ẩn tin'}</button>
+            {(section === 'live' || premium.has(`sb-${job.id}`)) && <><br /><button className="admin-action" aria-pressed={premium.has(`sb-${job.id}`)} onClick={() => togglePremium(job)}>{premium.has(`sb-${job.id}`) ? '★ Bỏ tin trả phí (유료 해제)' : '☆ Tin trả phí (유료 지정)'}</button></>}</td>
         </tr>{peekId === job.id && <tr><td colSpan={6}><JobPeekPanel id={job.id} /></td></tr>}</Fragment>)}</tbody></table></div>
       </section>
       {section === 'live' && view === 'all' && korea}

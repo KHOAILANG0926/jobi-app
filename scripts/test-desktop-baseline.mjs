@@ -1,4 +1,5 @@
 // 2026-12-22: DesktopHomeMapExplorer.tsx — 대표 "목록 보기는 빼고 지도 크게 보기 한 번 누르면 커지고 한 번 누르면 작아지고": 단추 한 개로 전환(커진 상태 글자는 지도 작게 보기). 기준값 갱신.
+// 2026-12-22: HomeDesktop.tsx — 대표 "이대로 적용"(사람인 참고 데모 demo/paid-top-cards): PC 추천 4칸을 유료 공고 칸(높이 260px, 마우스 올리면 펼침)으로. 모바일·일반 카드 변경 없음. 기준값 갱신.
 // 2026-12-22: index.css — 대표 "현재 사이즈에서 2배로 키워"(3분의 1만 줄이고 3분의 2를 남기라는 뜻이었음): PC 메인 목록·지도 칸 높이를 처음의 3분의 2로(--hmx-h). 기준값 갱신.
 // 2026-12-22: index.css — 대표 "이거 사이즈 3분의 1로 줄이자, 높이를 … 현재 기준의 3분의 1"(캡처: PC 메인 왼쪽 목록·일자리 지도): 두 칸 높이를 3분의 1로(--hmx-h). 지도 크게 보기·모바일·칸 순서 변경 없음. 기준값 갱신.
 // 2026-12-22: DesktopHomeMapExplorer.tsx — 대표 "위치를 PC 브라우저 localStorage에 저장하면 안 됨": 아래 12-21 '이 브라우저에 기억'을 없애고, 로그인 사용자가 직접 고른 지역 이름만 계정에 저장·복원(components/home/useAccountMapRegion.ts). GPS 좌표는 저장·전송 없음. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
@@ -92,7 +93,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "a62c9083b402394b380457d2700d7e45c8ed4a0f8384c29619b1b2d948793fd1",
+    "sha256": "364afdd85f499aa202760bc390ae518a905c6dbcbc2fafd89a974f2ef46862f0",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",

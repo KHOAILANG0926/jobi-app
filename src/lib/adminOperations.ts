@@ -82,6 +82,12 @@ export async function setJobHidden(jobId: number, hidden: boolean, reason = ''):
   if (error) throw new Error(error.message)
 }
 
+/** 유료 공고 지정·해제(대표 2026-12-22): PC 메인 상단 칸에 최근 지정 순으로 놓인다. */
+export async function setJobPremium(jobId: number, premium: boolean): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_job_premium', { target_job_id: jobId, premium })
+  if (error) throw new Error(error.message)
+}
+
 export async function listAdminUsers(): Promise<AdminUser[]> {
   const { data, error } = await supabase.rpc('admin_list_users')
   return unwrap((data ?? []) as AdminUser[], error)
