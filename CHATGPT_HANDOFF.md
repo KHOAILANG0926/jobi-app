@@ -1,5 +1,6 @@
 # HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
 ## 현재 작업
+- 12-23(Claude): 프랜차이즈 공고는 전용 사진이 없으면 공용 사진 대신 브랜드 색 배경 + 로고(대표 "브랜드 색 배경 적용"). 대기: 대표 Approve → 병합 → 운영 확인.
 - 12-22(Claude): PC 메인 상단 유료 공고 칸(대표 "이대로 적용") — 관리자 공고 목록에서 유료 지정/해제(`job_premium`·`admin_set_job_premium`), 최근 지정 순 맨 앞·빈 칸은 일반 공고. 기간·결제는 없음. 대기: 대표 Approve → 병합 → migration·운영 확인.
 - 12-23(Claude): 한국 일자리 Facebook 수집(대표 "일자리 먼저 올리고 나머지 자료들은 일단 모아놔") — `korea-fb-research.yml`이 한국 계정 로그인(`facebook-korea`)으로 일자리 그룹 3곳을 매일 읽어 원문은 비공개로 모으고, 7일 안의 하는 일+지역+전화번호 글만 korea-site 등록 입구로 보냄(열쇠 대신 GitHub 신분증). 대기: 대표 Approve(이 PR·korea-site PR) → 워크플로 켜고 1회 실행 → 운영 화면 확인.
 - 12-22(Claude): Facebook 수집 서버 로그인 유지(대표 "클라우드로") — `crawl-facebook-one.yml` mode=login: VPS가 Secrets `FB_LOGIN_ID`·`FB_LOGIN_PW`로 한 번 로그인(휴대폰 승인)하고 그 브라우저 폴더를 다음 실행이 이어 씀. 보안 확인은 우회하지 않고 멈춤. 실제 로그인 성공·유지 기간은 미확인. 12-22 15:30 UTC login 실행은 비밀번호 통과 뒤 2단계 인증 화면에서 멈춤 → mode=remote_login(VPS 화면에서 사람이 직접 인증, #1723 이어받음). 대기: 대표 Approve → remote_login 실행. 수집·저장은 별도 지시.
