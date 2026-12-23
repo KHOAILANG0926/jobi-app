@@ -12050,7 +12050,7 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .layout--d .home-page .home-top-bg { background: transparent; border-bottom: 0; padding: 0; margin-bottom: 32px; }
 .layout--d .home-page .home-brand-hero { border-radius: 16px; overflow: hidden; margin-bottom: 28px; }
 .layout--d .home-page .hme.hmx { margin: 0; }
-.layout--d .home-page .pjs { padding-top: 0; margin-bottom: 40px; }
+.layout--d .home-page .pjs { padding-top: 40px; margin-bottom: 40px; }
 .layout--d .home-page .home-featured__title, .layout--d .home-page .home-section__title { margin: 0 0 14px; font-size: 20px; font-weight: 800; }
 @media (max-width: 760px) {
   .hme { margin: 12px 12px 20px; display: flex; flex-direction: column; height: auto; border-radius: 14px; }

@@ -317,7 +317,7 @@ export function Home() {
     }
   }, [activeRec, selectedCity])
 
-  // 대표 2026-12-23 메인 순서: A등급 → 내 주변 지도·목록 → 오늘 신규 → B등급 → C등급. 긴 전체 목록은 두지 않는다(전체 보기 → /viec-lam/tim-kiem).
+  // 대표 2026-12-23 메인 순서: 내 주변 지도·목록 → 오늘 신규 → A등급(주요 일자리) → B등급 → C등급. 긴 전체 목록은 두지 않는다(전체 보기 → /viec-lam/tim-kiem).
   // 메뉴에서 조건을 달고 들어온 주소(?cat=·?duration= 등)만 그 결과 목록을 보여 준다.
   const showResults = ['q', 'brand', 'cat', 'region', 'urgent', 'sort', 'duration', 'pledge'].some(key => new URLSearchParams(location.search).get(key))
 
@@ -357,10 +357,10 @@ export function Home() {
         </div>
       </section>
 
-      <PremiumJobsSection jobs={featured} />
-
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
       <HomeMapExplorer showNewToday={!showResults} onResultsChange={setMapResult} clearCategoryRequest={clearMapCategoryRequest} />
+
+      <PremiumJobsSection jobs={featured} />
 
       </div>{/* /.home-top-bg */}
 
