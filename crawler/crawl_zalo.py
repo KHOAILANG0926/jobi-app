@@ -171,6 +171,11 @@ def save_seen(keys: set) -> None:
 
 
 def browser(pw):
+    # 대표가 원격 화면에서 로그인한 일반 크롬에 그대로 붙는다(ZALO_CDP=그 크롬의 디버그 주소).
+    # Playwright가 같은 프로필을 새로 열면 Zalo가 다른 기기로 보고 QR을 다시 띄움(2026-12-22 실행 51200932938·51204164360).
+    cdp = os.getenv("ZALO_CDP")
+    if cdp:
+        return pw.chromium.connect_over_cdp(cdp).contexts[0]
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
     # 대표 집 PC(ZALO_HEADED=1): 화면에 보이는 창으로 열어 대표가 그 화면에서 직접 로그인한다(회사 PC에서 됐던 방식, 대표 2026-12-20).
@@ -439,7 +444,8 @@ def main(argv=None):
                 return 0
             batch, opened = collect(page, groups, limit)
         finally:
-            ctx.close()
+            if not os.getenv("ZALO_CDP"):  # 붙은 크롬은 워크플로가 닫는다(로그인 프로필을 정상 종료로 저장)
+                ctx.close()
     print(f"채용 그룹 후보 {len(groups)}개 · 연 그룹 {opened}개 · 새 글 {len(batch)}건")
     if args.dry_run:
         kinds = {}
