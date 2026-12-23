@@ -12104,6 +12104,25 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .hmx--big .hme__panel { display: none; }
 .hme.hmx.hmx--big .hmx-mapcard { height: auto; }
 .hme.hmx.hmx--big .hme__map { flex: none; height: clamp(620px, calc(100vh - 260px), 820px); }
+/* 대표 2026-12-23 "1280px 적용" — PC 메인 본문을 머리 줄·바닥(siteChrome.css)과 같은 1,280px로 맞추고 회색 바탕·구역 간격·조건 칸 한 줄.
+   .home-page는 모바일도 쓰는 이름이라 .layout--d(PC 틀)로만 건다. */
+.layout--d .layout__main:has(> .home-page) { max-width: 1320px; }
+.layout--d .home-page .home-top-bg { background: transparent; border-bottom: 0; padding: 0; margin-bottom: 32px; }
+.layout--d .home-page .home-brand-hero { border-radius: 16px; overflow: hidden; }
+.layout--d .home-page .hme.hmx { margin: 24px 0 0; }
+.layout--d .home-page .pjs { padding-top: 0; margin-bottom: 40px; }
+.layout--d .home-page .home-featured__title, .layout--d .home-page .home-section__title { margin: 0 0 14px; font-size: 20px; font-weight: 800; }
+@media (min-width: 1200px) {
+  .layout--d .home-page .hmx-bar { flex-wrap: nowrap; gap: 10px; padding: 10px 12px; }
+  .layout--d .home-page .hmx-field { font-size: 13px; }
+  .layout--d .home-page .hmx-field + .hmx-field { padding-left: 10px; }
+  .layout--d .home-page .hmx-field select { min-width: 0; width: 108px; padding: 0 4px 0 6px; }
+  .layout--d .home-page .hmx-field select[aria-label^="Lương"] { width: 124px; }
+  .layout--d .home-page .hmx-radius input[type="range"] { width: 110px; }
+  .layout--d .home-page .hmx-radius__value { min-width: 0; white-space: nowrap; }
+  .layout--d .home-page .hmx-field__label svg { display: none; }
+  .layout--d .home-page .hmx-search { margin-left: auto; padding: 0 12px; white-space: nowrap; flex: none; }
+}
 @media (max-width: 760px) {
   .hme { margin: 12px 12px 20px; display: flex; flex-direction: column; height: auto; border-radius: 14px; }
   .hme__controls { height: min(420px, 55vh); border-right: 0; overflow-y: auto; }
