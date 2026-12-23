@@ -357,10 +357,10 @@ export function Home() {
         </div>
       </section>
 
-      <PremiumJobsSection jobs={featured} />
-
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
       <HomeMapExplorer showNewToday={!showResults} onResultsChange={setMapResult} clearCategoryRequest={clearMapCategoryRequest} />
+
+      <PremiumJobsSection jobs={featured} />
 
       </div>{/* /.home-top-bg */}
 
