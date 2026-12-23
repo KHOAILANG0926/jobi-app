@@ -114,11 +114,8 @@
 .ad-image__text strong { color: #fff; font-size: 16px; }
 .ad-image__text b { color: #ffe45c; font-size: 14px; }
 
-.home-row.ad-basic { border-top: 0; padding-top: 0; }
-.ad-basic__card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px; box-sizing: border-box; border: 1px solid #e3e6ea; border-radius: 14px; background: #fff; font-size: 14px; line-height: 21px; }
-.ad-basic__card > :not(.ad-badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ad-basic__card strong { font-size: 16px; font-weight: 600; }
-.ad-basic__company { margin-top: 6px; color: #6b7280; font-size: 13px; }
+.home-row.ad-basic { --cols: 4; --gap: 14px; border-top: 0; padding-top: 0; }   /* 기존 공고 목록과 같은 카드·같은 칸 폭 */
+.ad-basic .home-row__track { grid-template-columns: none; }
 
 @media (max-width: 760px) {
   .hme-mobile-toolbar .near-link { min-height: 0; padding: 4px 0; border: 0; background: none; color: var(--near-green); font-size: 13px; }
@@ -136,16 +133,15 @@
   .near-all { display: block; padding-top: 10px; text-align: right; }
   /* 카드 2개 반이 보이게 — 옆으로 더 있다는 표시 */
   .home-row { --cols: 2.2; --gap: 10px; margin: 14px 0 0; padding: 18px 14px; border-top: 0; background: #fff; }
-  .home-row.ad-basic { padding-top: 18px; }
+  .home-row.ad-basic { --cols: 1.2; --gap: 14px; padding-top: 18px; }
   .home-row h2 { font-size: 17px; }
   .new-card__pic .job-photo { height: 118px; }
   .new-card__pic > b { top: 8px; left: 8px; padding: 3px 9px; font-size: 11px; }
-  .new-card > strong, .ad-basic__card strong, .ad-image__text strong { font-size: 14px; }
-  .new-card__meta, .new-card__pay, .ad-basic__pay, .ad-image__text b { font-size: 13px; }
+  .new-card > strong, .ad-image__text strong { font-size: 14px; }
+  .new-card__meta, .new-card__pay, .ad-image__text b { font-size: 13px; }
   .home-row.ad-image { --cols: 1.4; }
   .home-row.ad-image .home-row__track { grid-template-rows: repeat(2, auto); }
   .ad-image__card { height: 148px; }
-  .ad-basic__card { padding: 12px; }
 }
 
 /* ── 전체 목록 화면으로 넘어온 조건 ── */

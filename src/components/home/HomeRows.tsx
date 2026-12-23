@@ -11,11 +11,12 @@ import { shortArea } from '../../lib/shortArea'
 import { useJobTitleTranslations } from '../../lib/useJobTranslation'
 import { T } from '../../lib/i18n'
 import type { Job } from '../../types/job'
+import JobCard from '../JobCard'
 import JobPhoto from './JobPhoto'
 import PayLine from './PayLine'
 
 /** 메인 아래쪽 가로 줄(대표 2026-12-23 시안): 오늘 신규 · B등급 · C등급. 넘치는 카드는 가로로 넘긴다. */
-function Row({ className, head, aside, arrows, children }: { className: string; head: ReactNode; aside?: ReactNode; arrows?: boolean; children: ReactNode }) {
+function Row({ className, track: trackClass = '', head, aside, arrows, children }: { className: string; track?: string; head: ReactNode; aside?: ReactNode; arrows?: boolean; children: ReactNode }) {
   const track = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState({ start: true, end: true })
   const measure = useCallback(() => {
@@ -38,7 +39,7 @@ function Row({ className, head, aside, arrows, children }: { className: string; 
       </div>}
       {aside}
     </div>
-    <div className="home-row__track" ref={track} onScroll={measure}>{children}</div>
+    <div className={`home-row__track ${trackClass}`} ref={track} onScroll={measure}>{children}</div>
   </section>
 }
 
@@ -85,17 +86,11 @@ export function AdImageSection({ jobs }: { jobs: Job[] }) {
   </Row>
 }
 
-/** C등급(기본형): 광고 표시·업체명·제목·급여. 유료 공고가 없으면 숨긴다. */
+/** C등급(기본형): 기존 공고 카드(JobCard) 그대로, 가로로 넘긴다(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 유료 공고가 없으면 숨긴다. */
 export function AdBasicSection({ jobs }: { jobs: Job[] }) {
-  const titleTr = useJobTitleTranslations()
   if (!jobs.length) return null
-  return <Row className="ad-basic" head={<h2><T>Việc làm quảng cáo</T></h2>}>
-    {jobs.map(job => <NavLink key={job.id} className="ad-basic__card" to={`/viec-lam/${job.id}`}>
-      <AdBadge />
-      <span translate="no" className="ad-basic__company">{cardCompanyParts(job.company, '').name}</span>
-      <strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
-      <span className="ad-basic__pay"><PayLine job={job} /></span>
-    </NavLink>)}
+  return <Row className="ad-basic" track="home-jobs-grid" arrows head={<h2><T>Việc làm quảng cáo</T> <AdBadge /></h2>}>
+    {jobs.map(job => <NavLink key={job.id} className="home-card-wrap" to={`/viec-lam/${job.id}`}><JobCard job={job} isApplied={false} /></NavLink>)}
   </Row>
 }
 
