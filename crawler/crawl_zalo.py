@@ -276,12 +276,34 @@ def save_seen(keys: set) -> None:
     seen_path().write_text(json.dumps(sorted(keys)[-5000:]), "utf-8")
 
 
+def reopen_tabs(cdp: str) -> None:
+    """상시 크롬의 Zalo 탭을 디버그 주소(HTTP)로 닫고 새 탭을 연다."""
+    import urllib.request
+    with urllib.request.urlopen(f"{cdp}/json/list", timeout=20) as r:
+        targets = json.loads(r.read())
+    for t in targets:
+        if t.get("type") == "page":
+            try:
+                urllib.request.urlopen(f"{cdp}/json/close/{t['id']}", timeout=20).read()
+            except Exception:
+                pass
+    urllib.request.urlopen(urllib.request.Request(f"{cdp}/json/new?https://chat.zalo.me/", method="PUT"), timeout=30).read()
+    time.sleep(20)
+
+
 def browser(pw):
     # 대표가 원격 화면에서 로그인한 일반 크롬에 그대로 붙는다(ZALO_CDP=그 크롬의 디버그 주소).
     # Playwright가 같은 프로필을 새로 열면 Zalo가 다른 기기로 보고 QR을 다시 띄움(2026-12-22 실행 51200932938·51204164360).
     cdp = os.getenv("ZALO_CDP")
     if cdp:
-        return pw.chromium.connect_over_cdp(cdp).contexts[0]
+        try:
+            return pw.chromium.connect_over_cdp(cdp, timeout=60000).contexts[0]
+        except Error as exc:
+            # 창(탭)이 멈춰 붙지 못함(2026-12-23 실행 51239977343 — 앞 진단이 탭을 멈춤): Zalo 탭만 닫고 새로 연다.
+            # 크롬·프로필은 그대로라 로그인은 유지된다.
+            print(f"상시 창 연결 실패({type(exc).__name__}) — Zalo 탭을 다시 엽니다")
+            reopen_tabs(cdp)
+            return pw.chromium.connect_over_cdp(cdp, timeout=60000).contexts[0]
     profile_dir().mkdir(parents=True, exist_ok=True)
     os.chmod(profile_dir(), 0o700)
     # 대표 집 PC(ZALO_HEADED=1): 화면에 보이는 창으로 열어 대표가 그 화면에서 직접 로그인한다(회사 PC에서 됐던 방식, 대표 2026-12-20).
