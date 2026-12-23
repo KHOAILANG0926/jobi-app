@@ -6,7 +6,7 @@ import { cardSalary } from './mainJobCards'
 import type { BrandDefinition } from '../data/brandDirectory'
 import type { Job } from '../types/job'
 
-const ROW = 4
+const ROW = 3
 
 /** PC 메인 상단 칸(대표 2026-12-22, 사람인 유료 공고 참고): 관리자가 유료로 지정한 공고를 최근 지정 순으로 먼저 놓고,
  *  4칸 한 줄이 차지 않으면 로고·사진이 있는 다른 회사 공고로 채운다. paidIds = 최근 지정 순 공고 번호(job_premium). */

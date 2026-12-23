@@ -28,6 +28,17 @@ function Mark({ logo, name }: { logo?: string; name: string }) {
   return logo && !failed ? <img src={logo} alt={name} onError={() => setFailed(true)} /> : <span translate="no">{name}</span>
 }
 
+/** 광고 영상(대표 2026-12-23 데모): 소리 없이 반복 재생. 움직임 줄이기를 켠 사람에게는 첫 장면만. */
+function AdVideo() {
+  const still = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  return (
+    <div className="pjs__video" aria-hidden="true">
+      <video src="/videos/home-ad.mp4" poster="/videos/home-ad.jpg" autoPlay={!still} muted loop playsInline preload="metadata" tabIndex={-1} />
+      <span className="pjs__video-ai">AI</span>
+    </div>
+  )
+}
+
 export default function PremiumJobsSection({ jobs }: { jobs: Job[] }) {
   const brands = useBrandsOptional()
   const titleTr = useJobTitleTranslations()
@@ -35,6 +46,7 @@ export default function PremiumJobsSection({ jobs }: { jobs: Job[] }) {
   return (
     <section className="pjs">
       <h2 className="home-featured__title"><T>Việc làm nổi bật</T></h2>
+      <div className="pjs__with-video"><AdVideo />
       <div className="pjs__row">
         {jobs.map(job => {
           const logo = brandLogoFor(job, brands)
@@ -65,6 +77,7 @@ export default function PremiumJobsSection({ jobs }: { jobs: Job[] }) {
             </NavLink>
           )
         })}
+      </div>
       </div>
     </section>
   )

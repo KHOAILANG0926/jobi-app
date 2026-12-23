@@ -32,7 +32,14 @@
 @media (prefers-reduced-motion: reduce) { .pjs__open { transition: none !important; } }
 .pjs__open .ai-badge, .pjs__open .photo-badge { position: absolute; }
 .pjs__card .ai-badge, .pjs__card .photo-badge { left: auto !important; right: 8px; bottom: 12px !important; }
-.pjs__card:nth-last-child(n+5) { --pjs-open: 534px; }
 .pjs__card--brand .pjs__photo { background: linear-gradient(135deg, rgba(255, 255, 255, .16), rgba(0, 0, 0, .22)) var(--brand-color); }
 .pjs__card--brand .pjs__open { background: var(--brand-color); }
 .pjs__card--brand .pjs__open::before { background: linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, .55)); }
+/* 광고 영상 칸(대표 2026-12-23 데모): 16:9 그대로 카드 높이에 맞추고 오른쪽에 카드 3칸 */
+.pjs__with-video { display: grid; grid-template-columns: 462px minmax(0, 1fr); gap: 14px; align-items: start; }
+.pjs__with-video .pjs__row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pjs__with-video .pjs__card:nth-last-child(n+4) { --pjs-open: 534px; }
+.pjs__video { position: relative; height: 260px; border-radius: 16px; overflow: hidden; background: #0f172a; }
+.pjs__video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pjs__video-ai { position: absolute; left: 10px; bottom: 10px; padding: 2px 5px; border-radius: 4px; background: rgba(17, 24, 39, .62); color: #fff; font-size: 10px; font-weight: 600; }
+@media (max-width: 1199px) { .pjs__with-video { grid-template-columns: 1fr; } .pjs__video { height: auto; aspect-ratio: 16 / 9; max-height: 320px; } }
