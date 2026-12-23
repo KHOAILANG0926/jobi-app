@@ -71,6 +71,11 @@ with tempfile.TemporaryDirectory() as tmp:
     res = k.report(str(Path(tmp) / "r.json"))
 check("예전 갈래는 legacy로 모임", res["by_class"] == {"legacy": 2, "life": 1})
 
+check("구인 글만 연락처·급여를 센다", k.job_stats([
+    {"class": "job_offer", "text": "Tuyển nhà hàng 11.000w/1h, LH 010-0000-0000"},
+    {"class": "job_offer", "text": "Cần người làm công ty Ansan, ib"},
+    {"class": "sell", "text": "Bán gà 20.000w 010-0000-0000"}]) == {"posts": 2, "contact": 1, "pay": 1, "both": 1})
+
 # 4. 검색 화면 시간 한도 — 2026-11-12 첫 검색에서 215분 멈춘 사고
 import asyncio  # noqa: E402
 
