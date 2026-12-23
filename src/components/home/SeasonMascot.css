@@ -23,6 +23,7 @@
   .layout--d .home-page .hmx-field { font-size: 13px; }
   .layout--d .home-page .hmx-field + .hmx-field { padding-left: 10px; }
   .layout--d .home-page .hmx-field select { min-width: 0; width: 96px; padding: 0 4px 0 6px; }
+  .layout--d .home-page .hmx-field select[aria-label^="Lương"] { width: 124px; }
   .layout--d .home-page .hmx-radius input[type="range"] { width: 90px; }
   .layout--d .home-page .hmx-radius__value { min-width: 0; white-space: nowrap; }
   .layout--d .home-page .hmx-field__label svg { display: none; }
