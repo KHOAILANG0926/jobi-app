@@ -70,4 +70,15 @@ assert(usesAlbamonLayout('sb-4879'), 'former Quyền lợi job (ADTEK) uses 4-se
   assert(all.some((l) => l.includes('Số 395')), 'address line shown above stays in ④: ' + JSON.stringify(all))
   assert(all.includes('Địa điểm: Nhà xưởng số 3'), 'other label line stays')
 }
+// 대표 2026-12-23(#8235): 근무시간 칸으로 분류된 연차 줄은 ① 근무시간에 넣지 않고 ④ 05에 원문 그대로. 시각·요일이 같이 있는 줄은 근무시간 그대로
+{
+  const at03 = (...lines: string[]) => albamonCompose([{ key: '03', label: 'Thời gian làm việc', lines }], {})
+  for (const l of ['14–16 ngày phép năm', '- 12 ngày phép/năm', 'Nghỉ phép năm 12 ngày']) {
+    const c = at03(l)
+    assert(c.hours.length === 0 && c.detail.length === 1 && c.detail[0].key === '05' && c.detail[0].lines[0] === l, 'leave is not hours: ' + JSON.stringify(c))
+  }
+  for (const l of ['8h - 17h, 12 ngày phép năm', 'Nghỉ Chủ nhật, 12 ngày phép năm', 'Tháng nghỉ 4 ngày', 'Ca ngày / Ca đêm'])
+    assert(JSON.stringify(at03(l).hours) === JSON.stringify([l]), 'hours line kept: ' + l)
+  assert(JSON.stringify(at03('14–16 ngày phép năm', 'Ca ngày 8 tiếng').hours) === JSON.stringify(['Ca ngày 8 tiếng']), 'only the leave line moves')
+}
 console.log('jobQuyenLoi: verbatim copies, baseline exempt, two frames only')

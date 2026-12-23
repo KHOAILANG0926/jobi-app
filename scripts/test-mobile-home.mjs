@@ -262,10 +262,10 @@ try {
     await p.waitForFunction(() => document.querySelector('.near-list__label'))
     await p.getByRole('combobox', { name: 'Sắp xếp', exact: true }).selectOption('distance')
     // 구역 순서, 유료·신규가 없으면 숨김, 메인에 긴 전체 목록 없음
-    const order = ['.hme__map', '.new-today', '.ad-image', '.ad-basic']
-    const tops = await p.evaluate(list => list.map(q => { const el = document.querySelector(q); return el ? el.getBoundingClientRect().top + scrollY : null }), mobile ? order : ['.pjs', ...order])
+    const order = ['.hme__map', ...(mobile ? [] : ['.pjs']), '.new-today', '.ad-image', '.ad-basic']   // PC 주요 일자리는 지도와 오늘 신규 사이(대표 2026-12-23)
+    const tops = await p.evaluate(list => list.map(q => { const el = document.querySelector(q); return el ? el.getBoundingClientRect().top + scrollY : null }), order)
     if (paid) assert.ok(tops.every((y, i) => y !== null && (i === 0 || y > tops[i - 1])), `${label}: 순서 ${tops}`)
-    else assert.deepEqual(tops.slice(-3), [null, null, null], `${label}: 빈 구역은 숨김`)
+    else assert.deepEqual(tops.filter((_, i) => ['.new-today', '.ad-image', '.ad-basic'].includes(order[i])), [null, null, null], `${label}: 빈 구역은 숨김`)
     assert.equal(await p.getByText('Tất cả kết quả', { exact: true }).locator('visible=true').count(), 0, `${label}: 긴 목록 없음`)
     if (paid) {
       assert.equal(await p.locator('.new-card').count(), 5, `${label}: 반경 밖 신규(Xa)는 넣지 않음`)
