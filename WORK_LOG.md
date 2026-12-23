@@ -1,3 +1,9 @@
+## 2026-12-23 — 근무시간 칸의 연차 문구 (Claude)
+- 요청: 대표 "근무시간 칸 고치기"(#8235 "14–16 ngày phép năm").
+- 원인: 단어 규칙이 못 정한 줄을 줄 칸 AI가 03(근무시간)으로 답했고, 화면은 근무시간 값이 없으면 03 줄을 보여 줌.
+- 변경: `jobQuyenLoi.albamonCompose`(PC·앱 상세 공통)가 연차 줄을 근무시간에 넣지 않고 ④ 근무환경에 원문 그대로 둠. 공고 데이터·상세 재작성 없음.
+- 검증: 관련 시험·tsc·build.
+
 ## 2026-12-23 — 보관 원문 한 건 등록 (Claude)
 - 요청: 대표 "TRẠNG BÙNG 등록". Zalo 글은 글 주소도 옮겨 적을 본문도 없어 기존 1건 등록 실행으로 보낼 수 없었음.
 - 변경: 1건 등록 실행(`intake-manual.yml`) 글 주소 칸에 `archive:zalo@1`을 넣으면 원문 보관함의 그 글 하나를 받는 곳이 새 글과 같은 처리로 등록. 새 공고만, 이미 나온 공고가 있으면 번호만 답함. `api/intake.js`·`intake-runtime.archivedSource`·`intake_send.register`·`intake_manual.run_register`.
@@ -54,12 +60,6 @@
 - 파일: `crawler/korea_fb_survey.py`, `crawler/test_korea_fb_survey.py`, `crawler/test_scheduled_cli.py`, `.github/workflows/korea-fb-research.yml`.
 - 검증: 크롤러 시험 3개 파일(가짜 저장소·가짜 받는 곳으로 한 바퀴 포함).
 - 남은 문제: 실제 AI 판독·보내기는 두 PR 병합 뒤 1회 실행으로 확인.
-
-## 2026-12-23 — 프랜차이즈는 공용 사진 대신 브랜드 색 배경 (Claude)
-- 요청: 대표 "프랜차이즈를 일반 사진으로 넣는 게 맞나" → 데모 확인 뒤 "브랜드 색 배경 적용".
-- 변경: 등록 브랜드 공고는 전용 사진이 없으면 브랜드 색 + 로고(`companyLogo.brandBackdropColor`) — PC 메인 상단 칸·상세 ④ 머리. 규정(CLAUDE.md 메인·서브 이미지) 갱신.
-- 검증: tsc·build·변경 시험 통과, 실제 공고로 PC·모바일 화면 확인.
-- 남은 문제: 브랜드 전용 사진은 아직 0장 — 대표가 보내면 `image-register.yml`로 등록.
 
 ## 2026-12-20 — 관리자 중복 의심·처리 필요 화면 미번역 정리 (Claude)
 - 요청: 대표 캡처(중복 의심 버튼 3개·상태 배지·사유 혼용) + 같은 화면 미번역·혼용 전수 점검.
