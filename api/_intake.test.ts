@@ -3,7 +3,7 @@
 import { createIntakeHandler, cleanJob, postedOn, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
 import { readFileSync } from 'node:fs'
 import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
-import { countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storePostImages, tryOne } from './_lib/intake-runtime.mjs'
+import { archivedSource, countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storePostImages, tryOne } from './_lib/intake-runtime.mjs'
 import { IMAGE_GONE } from './_lib/intake-finish.mjs'
 
 /** 가짜 위치 확인 답에 실제 위치 확인(precheckLocation)처럼 근무지 번호 목록(workplaces)을 붙인다(2026-12-17 ①) — 찾은 지점마다 w1·w2…, 좌표는 가짜 답이 지점마다 준 것. 이미 있으면 그대로. */
@@ -190,6 +190,28 @@ assert(crashed.code === 503 && crashed.body.error === 'intake_unavailable' && !J
   same(asked, [['list', { source: 'facebook', jobIds: [] }], ['list', { source: '', jobIds: [7806, 7807] }], ['list', { source: 'facebook:2', jobIds: [] }], ['one', NAME]], 'replay는 올바른 요청에만')
   const down = { ...rp, async replay() { throw Object.assign(new Error('x'), { code: 'artifact_get' }) } }
   assert((await call({ method: 'POST', headers: { authorization: `Bearer ${KEY_A}` }, body: { dry_run: true, replay_name: NAME } }, down)).code === 503, '조회 실패 → 503')
+}
+
+// 보관 원문 등록(대표 2026-12-23): 원문 보관함의 글 하나를 새 글과 같은 처리(receive)로, 새 공고만. 이미 나온 공고가 있으면 처리하지 않고 번호만
+{
+  got = []
+  const NAME = 'b'.repeat(64), only: unknown[] = []
+  const photo = { source: 'zalo', images: ['zalo/x.jpg'], _company_from_text: true, occupation_roles: [{ code: '1' }], job_id: 5 }
+  let found: unknown = { job: photo, job_ids: [] }
+  const ar = { ...deps, async archived(name: string) { assert(name === NAME, '보관 줄 이름 그대로'); return found },
+    async receive(job: Row, _times: Row, newOnly: boolean) { only.push([job, newOnly]); return { status: 'registered', job_ids: [1] } } }
+  const post = (body: Record<string, unknown>, auth = `Bearer ${KEY_A}`) => call({ method: 'POST', headers: { authorization: auth }, body }, ar)
+  const ok = await post({ register_name: NAME })
+  assert(ok.code === 200 && ok.body.status === 'registered', '보관 원문 → 같은 등록 처리')
+  same(only, [[{ source: 'zalo', images: ['zalo/x.jpg'], _company_from_text: true }, true]], '받은 글과 같은 칸 거름(cleanJob) + 새 공고만')
+  found = { job: photo, job_ids: [77, 78] }
+  const again = await post({ register_name: NAME })
+  assert(again.body.status === 'existing' && again.body.job_id === 78 && only.length === 1, '이미 이 원문에서 나온 공고가 있으면 다시 등록하지 않는다')
+  found = null
+  assert((await post({ register_name: NAME })).body.error === 'no_archived_source', '보관 줄 없음')
+  for (const bad of [{ register_name: 'x' }, { register_name: 5 }, { register_name: NAME, job: JOB }, { register_name: NAME, dry_run: true }])
+    assert((await post(bad)).code === 400, '요청 모양이 아니면 400')
+  assert((await post({ register_name: NAME }, 'Bearer wrong')).code === 401 && only.length === 1, '열쇠 필요')
 }
 
 // 받는 곳 판정: 받지 않는 수집원(한국)의 글은 저장 처리하지 않는다 — 판정을 못 읽어도 받지 않는다.
@@ -565,6 +587,9 @@ const readers = {
   assert(!JSON.stringify(listed).includes('Liên hệ') && !JSON.stringify(listed).includes('0987'), '목록에 원문 글자 없음')
   same((await replaySources(db, { jobIds: [7806, 9001] })).map((e: Row) => e.name), [name], '공고 번호로 고르기 — 보관 원본이 없는 공고는 빠짐')
   same((await replaySources(db, { source: 'facebook', jobIds: [7806] })).length, 2, '수집원·번호를 같이 써도 같은 줄은 한 번')
+  const kept = await archivedSource(db, name)
+  assert(kept?.job.source === 'facebook' && kept.job_ids.includes(7806), '보관 원문 등록 대상: 받은 묶음 + 이 글에서 나온 공고 번호')
+  assert(await archivedSource(db, 'f'.repeat(64)) === null, '보관 줄이 없으면 null')
   same((await replaySources(db, { source: 'facebook:1' })).length, 2, '첫 묶음 = 쪽 번호 없음과 같음')
   same((await replaySources(db, { source: 'facebook:2' })).length, 0, '둘째 묶음 = 21번째부터(2건뿐이라 없음)')
   const before = JSON.stringify(artifacts)
