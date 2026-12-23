@@ -119,6 +119,14 @@ def jobs(rows, group):
         if len(seen) == 20:
             break
     # 진단(2026-12-23 실행 51230169716 — 5곳을 읽었는데 새 글 0건): 건너뛴 사유별 개수만
+    if group and not hasattr(jobs, "_img_diag"):
+        jobs._img_diag = True
+        try:
+            print("사진 칸 진단: " + json.dumps(_PAGE.evaluate(r"""() => [...document.querySelectorAll('#messageView .chat-item')].slice(-6).map(row => ({
+              imgs: [...row.querySelectorAll('img')].map(i => [new URL(i.currentSrc || i.src || 'about:blank', location.href).protocol + '//' + new URL(i.currentSrc || i.src || 'about:blank', location.href).hostname, i.className.slice(0, 40), (i.parentElement?.className || '').slice(0, 40), i.naturalWidth]).slice(0, 4),
+              bg: [...row.querySelectorAll('[style*="background-image"]')].map(e => [(e.style.backgroundImage.match(/url\(["']?([a-z]+:\/\/[^/"')]+)/) || [])[1] || '', e.className.slice(0, 40)]).slice(0, 3)}))"""), ensure_ascii=False))
+        except Exception as exc:
+            print(f"사진 칸 진단 실패: {type(exc).__name__}")
     print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
 
 
@@ -445,8 +453,13 @@ def login(ctx, wait: int) -> bool:
     return False
 
 
+_PAGE = None
+
+
 def collect(page, groups: list[str], limit: int):
     """채용 그룹을 하나씩 열어 아직 안 본 글을 limit건까지 돌려준다. (글 목록, 읽은 그룹 수)"""
+    global _PAGE
+    _PAGE = page
     seen, out, opened = load_seen(), [], 0
     for name in groups:
         if len(out) >= limit:
