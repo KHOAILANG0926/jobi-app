@@ -9,6 +9,9 @@ const NONE: PremiumIds = { A: [], B: [], C: [] }
 
 /** 등급별 유료 공고 번호(최근 지정 순). 등급 칸이 아직 없는 DB(migration 적용 전)면 기존처럼 모두 A로 본다. */
 export async function fetchPremiumJobIds(): Promise<PremiumIds> {
+  // 데모 전용: 운영에 유료 공고가 없어 실제 공고를 등급 예시로 보여 준다(master에는 없음)
+  const demo = await supabase.from('local_jobs').select('id').eq('active', true).eq('admin_hidden', false).not('photo_class', 'is', null).order('id', { ascending: false }).limit(40)
+  if (demo.data?.length) { const all = demo.data.map(r => `sb-${r.id}`); return { A: all.slice(0, 4), B: all.slice(4, 14), C: all.slice(14, 22) } }
   const read = (columns: string) => supabase.from('job_premium').select(columns).is('ended_at', null).order('started_at', { ascending: false })
   let { data, error } = await read('job_id,tier')
   if (error?.code === '42703') ({ data, error } = await read('job_id'))

@@ -7,6 +7,9 @@ let loaded: Promise<FirstPublished> | null = null
 
 /** 최근에 처음 공개된 순으로 1,000건. 더 오래된 공고는 최신순 정렬에서 게시 날짜를 쓴다. */
 async function load(): Promise<FirstPublished> {
+  // 데모 전용: 공고 셋 중 하나를 오늘 신규로 보여 준다(master에는 없음)
+  const demo = await supabase.from('local_jobs').select('id').eq('active', true).eq('admin_hidden', false).order('id', { ascending: false }).limit(1000)
+  if (demo.data) return new Map(demo.data.map((r, i) => [`sb-${r.id}`, i % 3 === 0 ? new Date().toISOString() : '2026-12-01T00:00:00Z']))
   const { data, error } = await supabase.from('job_first_published').select('job_id,published_at').order('published_at', { ascending: false }).limit(1000)
   if (error) throw new Error(error.message)
   return new Map((data ?? []).map(row => [`sb-${row.job_id}`, row.published_at as string]))
