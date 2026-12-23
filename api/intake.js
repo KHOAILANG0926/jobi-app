@@ -79,6 +79,8 @@ function runtime() {
     },
     // 저장 없는 시험 실행: 원본 보관·보류함·등록을 하지 않고 판정 종류와 걸린 시간만 답한다
     dryRun: async (job, model) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.tryOne(job, { precheck, readAddress, model }) },
+    // 보관 원문 등록: 원래 글 줄의 받은 묶음과 이 글에서 나온 공고 번호만 읽는다(등록은 receive 그대로)
+    archived: async (name) => (await loadRuntime()).archivedSource(db, name),
     // 보관 원문 다시 판정(저장 없음): 원문 보관함의 원래 글 줄을 지금 코드로 다시 판정하고 저장된 공고와 나란히 답한다. 목록은 이름·지문·공고 번호만
     replayList: async (pick) => (await loadRuntime()).replaySources(db, pick),
     // 무저장(대표 2026-12-17 ⑤): 위치 확인이 쓰는 DB를 읽기 전용으로 — 검색 기록 저장·월 한도 기록 같은 부수 쓰기도 막고 막은 수를 답에 적는다
@@ -147,7 +149,24 @@ export function createIntakeHandler(injected) {
         return res.status(503).json({ error: 'intake_unavailable', received_at })
       }
     }
-    const job = cleanJob(body?.job)
+    // 보관 원문 등록(대표 2026-12-23): 원문 보관함의 원래 글 하나(이름)를 새 글과 같은 처리로 등록한다 — 사진만 있는 글은 사람이 옮겨 보낼 글·사진 주소가 없다.
+    // 새 공고만(new_only와 같음): 이미 이 원문에서 나온 공고가 있으면 그 번호만 답한다. 판정·보류·공개 규정은 받은 글과 같다. 답에 원문 글자 없음.
+    let sent = body?.job
+    const archived = body?.register_name != null
+    if (archived) {
+      const name = body.register_name
+      if (body.job != null || body.dry_run === true || typeof name !== 'string' || !/^[0-9a-f]{64}$/.test(name) || !deps.archived) return res.status(400).json({ error: 'invalid_request' })
+      try {
+        const found = await deps.archived(name)
+        if (!found) return res.status(400).json({ error: 'no_archived_source', received_at })
+        if (found.job_ids.length) return res.status(200).json({ status: 'existing', job_id: found.job_ids.at(-1), received_at, done_at: new Date().toISOString() })
+        sent = found.job
+      } catch (e) {
+        console.error('api/intake: archived source failed', String(e?.code ?? e?.name ?? 'error').slice(0, 40))
+        return res.status(503).json({ error: 'intake_unavailable', received_at })
+      }
+    }
+    const job = cleanJob(sent)
     if (!job) return res.status(400).json({ error: 'invalid_request' })
     const read_at = isoTime(body?.read_at)
     try {
@@ -160,7 +179,7 @@ export function createIntakeHandler(injected) {
       if (!(await deps.accepts?.(job.source))) return res.status(409).json({ error: 'source_not_switched', received_at })
       // new_only(수동 1건 저장, 대표 2026-12-14): 그 글만 새 공고로 처리한다 — 같은 공고가 이미 있으면 기존 공고를 바꾸지 않고 끝내고, 보류함 다시 확인을 하지 않는다.
       // 정기 수집은 이 표시를 보내지 않는다(보류함 다시 확인·기존 공고 보완 그대로).
-      const newOnly = body?.new_only === true
+      const newOnly = archived || body?.new_only === true
       const times = { ...(read_at ? { read_at } : {}), received_at, collector }
       const result = await (newOnly ? deps.receive(job, times, true) : deps.receive(job, times))
       const done_at = new Date().toISOString()  // 받은 글의 처리 끝 — 아래 보류함 다시 확인은 이 글의 시간에 들지 않는다

@@ -216,6 +216,25 @@ def run():
     assert [b.get("replay_name") for b in asked[1:]] == [names[1], names[2]], asked
     assert "고른 원문 4건 [2, 3, 4, 5]" in text and "### 원문 2 " in text and "### 원문 1 " not in text, text
     assert "지도 한도 아직 안 풀림: 원문 3이 google_quota — 나머지 2건 [4, 5]은 부르지 않음" in text and "Google 2" in text, text
+    # 보관 원문 등록(대표 2026-12-23): link 'archive:chotot@2' = 다시 판정 실행 기록의 '원문 2' 하나만 등록
+    asked.clear()
+
+    def reg_fake(body):
+        if "register_name" in body:
+            asked.append(body)
+            return 200, {"status": "registered", "job_ids": [8001], "published": [8001]}
+        return pick_fake(body)
+
+    lines = []
+    assert m.main(event({"text": "", "link": "archive:chotot@2"}), post=reg_fake, out=lines.append) == 0, lines
+    assert [b.get("register_name") for b in asked] == [None, names[1]] and '"published": [8001]' in "\n".join(lines), (asked, lines)
+    asked.clear()
+    assert m.main(event({"text": "", "link": "archive:chotot@2", "dry_run": "true"}), post=reg_fake, out=lines.append) == 0
+    assert not any("register_name" in b for b in asked), "시험 실행은 등록하지 않는다"
+    for bad in ({"link": "archive:chotot"}, {"link": "archive:chotot@1-2"}, {"link": "archive:chotot@9"}, {"link": "archive:chotot@1", "text": "글"}):
+        lines, before = [], sum("register_name" in b for b in asked)
+        assert m.main(event({"text": "", **bad}), post=reg_fake, out=lines.append) == 2 and "입력 오류" in lines[0], (bad, lines)
+        assert sum("register_name" in b for b in asked) == before, bad
     lines = []
     assert m.replay_source("facebook:2") == "facebook:2", "둘째 묶음(21~40번째) 입력"
     assert m.main(event({"text": "", "replay_source": "facebook"}), post=lambda body: (503, {"error": "intake_unavailable"}), out=lines.append) == 1, lines
