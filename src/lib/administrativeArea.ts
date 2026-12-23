@@ -3,7 +3,7 @@
 import { ADMINISTRATIVE_CITY_REPRESENTATIVES } from '../data/administrativeCityRepresentatives'
 import { ORIGINAL_PROVINCES } from '../data/originalProvinceBoundaries'
 import { normalizePlaceText } from './locationCandidateMatch'
-import { findIndustrialPark, findNumberedPark } from './industrialPark'
+import { findIndustrialPark, findNumberedPark, parkWordsOf } from './industrialPark'
 import { PROVINCE_ALIASES_BY_KEY } from './provinceNames.mjs'
 import { VN_MERGED_WARDS } from '../data/vnMergedWards'
 export interface AdministrativeArea {
@@ -34,12 +34,12 @@ function nearRing(ring:Position[], lat:number,lng:number, meters:number):boolean
  for(let i=0,j=ring.length-1;i<ring.length;j=i++) if(metersToSegment(lat,lng,ring[j],ring[i])<=meters)return true
  return false
 }
-export function areaContains(area:AdministrativeArea, point:{lat:number;lng:number}):boolean {
+export function areaContains(area:AdministrativeArea, point:{lat:number;lng:number}, meters=BOUNDARY_TOLERANCE_M):boolean {
  if(!Number.isFinite(point.lat)||!Number.isFinite(point.lng))return false
  if(area.proofType==='trusted_city_representative' && (Math.abs(point.lat-area.lat)>1e-8||Math.abs(point.lng-area.lng)>1e-8))return false
  const polygons=(area.geometry.type==='Polygon'?[area.geometry.coordinates]:area.geometry.coordinates) as Position[][][]
  if(polygons.some(rings=>ringContains(rings[0],point.lat,point.lng)&&!rings.slice(1).some(r=>ringContains(r,point.lat,point.lng))))return true
- return polygons.some(rings=>nearRing(rings[0],point.lat,point.lng,BOUNDARY_TOLERANCE_M))
+ return polygons.some(rings=>nearRing(rings[0],point.lat,point.lng,meters))
 }
 // 성 별칭은 policy/province-names.json 한 곳(크롤러 job_quality.py와 공유, #1380 C·#1388)에서 받는다. 경계·대표점은 경계 자료 그대로.
 export const ADMINISTRATIVE_AREAS:typeof ORIGINAL_PROVINCES=ORIGINAL_PROVINCES.map(p=>({...p,aliases:PROVINCE_ALIASES_BY_KEY.get(p.key)??[]}))
@@ -79,8 +79,27 @@ export function administrativeAreaForTarget(address:string,context:string):Admin
  *  성 경계(원래 성 polygon)로 본다. 시 대표점(trusted_city_representative)은 그 점 하나의 시 소속만 증명하는 자료라(10-28 결정,
  *  docs/ops/2026-10-28-bomunttl-followup.md) 다른 좌표의 경계 검사에 쓰면 시 중심과 같은 점 말고는 전부 '밖'이 된다(2026-11-11 MediaMart 37 Lý Thái Tổ).
  *  (시 중심 핀 단계는 2026-11-11 지도 위치 절대 원칙으로 없앰.) */
-export function withinOriginalProvince(address:string, context:string, point:{lat:number;lng:number}):boolean {
- return originalProvincesFor(address,context).some(province=>areaContains(province,point))
+export function withinOriginalProvince(address:string, context:string, point:{lat:number;lng:number;resolvedAddress?:string}):boolean {
+ return originalProvincesFor(address,context).some(province=>areaContains(province,point)) || sameParkSameProvince(address,context,point)
+}
+/** 경계 지도 오차(대표 2026-12-23 "경계 검사 수정"): 단순화한 옛 경계는 바다를 메운 공단을 옆 성으로 그리기도 한다(KCN Nam Đình Vũ, Hải Phòng — 경계에서 6km 밖, 꽝닌 안).
+ *  Google 장소 주소(resolvedAddress)의 공단 이름과 성이 원문과 모두 같으면 경계선 PARK_BOUNDARY_GAP_M 안까지 성 안으로 본다. 공단·회사별 예외가 아니다. */
+export const PARK_BOUNDARY_GAP_M=10000
+/** 공단 이름을 뺀 글자로 성을 읽는다 — "Nam Đình Vũ"의 'nam dinh'이 남딘성으로 읽히지 않게. */
+const withoutPark=(text:string,park:string)=>` ${normalizePlaceText(text)} `.split(` ${park} `).join(' ').trim()
+/** 원문이 공단과 성을 적었고 점이 그 성 경계선 PARK_BOUNDARY_GAP_M 안인가. 지도 주소를 모르는 운영 뒤 검사(location-administrative-oracle)도 이 한 곳을 쓴다. */
+export function nearParkProvince(address:string, context:string, point:{lat:number;lng:number}, only?:string[]):boolean {
+ const park=parkWordsOf(address).join(' ')
+ if(!park)return false
+ return originalProvincesFor(withoutPark(address,park),withoutPark(context,park)).some(p=>(!only||only.includes(p.key))&&areaContains(p,point,PARK_BOUNDARY_GAP_M))
+}
+function sameParkSameProvince(address:string, context:string, point:{lat:number;lng:number;resolvedAddress?:string}):boolean {
+ const place=point.resolvedAddress??'', park=parkWordsOf(place).join(' ')
+ if(!park)return false
+ const ours=findIndustrialPark(address), theirs=findIndustrialPark(place)
+ if(ours&&theirs?ours.id!==theirs.id:park!==parkWordsOf(address).join(' '))return false
+ const named=namedOriginalProvinces(withoutPark(place,park))
+ return named.length===1&&nearParkProvince(address,context,point,[named[0].key])
 }
 /** 원문이 성을 여러 곳 적었고(예: 지역 목록 "Bắc Ninh,Hà Nội,Lạng Sơn, +1") 어느 쪽인지 "cũ"로 가리지 않았으면, 적힌 성 모두가 '원래 성' 후보다(Lee 2026-11-30 A안 —
  *  Foster Electric VSIP Bắc Ninh: 성 하나로 못 가려 '모름 → 성 밖'으로 떨어지던 것). Google 장소가 적힌 성 중 하나 안이면 통과, 적힌 성 밖이면 기존대로 거절.
