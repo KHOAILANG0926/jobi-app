@@ -69,7 +69,7 @@ function loadTitles(lang: TrLang): Promise<Map<number, string>> {
       const out = new Map<number, string>()
       const card: Record<string, string> = {}
       for (const row of r.rows) {
-        if (row.title) out.set(Number(row.job_id), String(row.title))
+        if (row.title) out.set(Number(row.job_id), String(row.title).replace(/^[\s\])】]+/u, ''))   // 회사 이름을 뗀 자리에 남은 닫는 괄호(예전 번역)
         Object.assign(card, row.card ?? {})
       }
       if (Object.keys(card).length) registerJobPairs(lang, card)   // 언어마다 한 번(캐시와 같은 수명)
