@@ -1,6 +1,7 @@
 ## 2026-12-23 — 메인 디자인 개편: 지도 6:4·오늘 신규·B/C등급 광고 (Claude)
 - 요청: 대표 지시서 「Việc gần tôi 메인 디자인 개편」 + 최종 시안. 승인 전 운영 반영 금지.
 - 변경: 메인 순서 A등급(기존 그대로) → 지도 60%·목록 40%(목록만 스크롤, 이어 불러오기, 가까운/급여/최신) → 오늘 신규(베트남 날짜, 고른 위치·반경) → B(이미지형) → C(기본형). 긴 전체 목록은 빼고 "전체 보기"가 위치·조건을 넘김(좌표는 주소에 없음). 관리자 유료 지정은 A/B/C 선택.
+- 보완(대표 "빨간색 바꾸기로 했고"): 메인 지도 빨간 핀 → 시안의 흰 급여 알약(`payPinText`·`jobPin.ts`), 병원 표시는 골목 단위 확대 때만, 확대 단추 겹침 수정.
 - DB: `job_premium.tier`(기존 줄은 A), `admin_set_job_premium_tier`, `job_first_published`(처음 공개 시각, 기존 공고는 등록 시각).
 - 수정 파일: `components/home/`(NearJobList·HomeRows·PinPopup·JobPhoto·nearHome.css 등), `lib/nearSearch.ts`·`firstPublished.ts`, HomeDesktop·HomeMobile·JobSearchPage·AdminJobs, migration `20261223090000`.
 - 검증: tsc·build·단위 시험 195개, 로컬 PostgreSQL 시험, 메인 화면 시험(PC·모바일, 유료 있음/없음).

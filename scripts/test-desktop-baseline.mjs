@@ -111,7 +111,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "74f9c2ce963b875d3bccbce52a813d6b6a31f4f15181dc09e59b7f5d703a07f9",
+    "sha256": "6ba88fae7192840971e0fb2febde05d1eea6444cb09402239c6946a1af7604b7",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",

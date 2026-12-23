@@ -12,7 +12,7 @@ export type { HomeMapMarker }
 
 type Props = Pick<
   HomeMapProviderProps,
-  | 'selectedPoint' | 'origin' | 'originIsUser' | 'radiusKm' | 'recenterRequest' | 'markers' | 'selectedId' | 'onSelect' | 'onNearbyChange'
+  | 'selectedPoint' | 'origin' | 'originIsUser' | 'radiusKm' | 'recenterRequest' | 'markers' | 'quietHospitals' | 'selectedId' | 'onSelect' | 'onNearbyChange'
   | 'initialViewport' | 'radiusActive' | 'pickingOrigin' | 'onOriginPick' | 'cameraRequest' | 'mapMode' | 'onMapModeChange' | 'pickedPlace' | 'onPlacePick' | 'placeZoomRequest'
 > & { onViewportChange?: HomeMapProviderProps['onViewportChange'] }
 
