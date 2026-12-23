@@ -1,9 +1,11 @@
 """가짜 그룹 화면에서 실제 브라우저 판독 → 기존 접수 요청까지. 외부 요청 없음."""
 import argparse
+import base64
 import json
 import os
 import tempfile
 import sys
+from pathlib import Path
 import crawl_zalo
 from crawl_zalo import invite_url, jobs, read_group, sync_playwright, intake_send
 
@@ -108,6 +110,51 @@ def sidebar_flow():
     assert open(os.path.join(state, "seen.json")).read().count(got[0]["source_id"]) == 1
 
 
+def photo_only():
+    """본문 없이 사진만 있는 글(대표 2026-12-23): 주소 없는(blob) 포스터를 화면에서 떠서 받는 곳 요청까지 — 묶음 모양은 받는 곳 시험(api/_intake.test.ts)과 같은 기준 파일."""
+    html = """<input placeholder="Tìm kiếm">
+      <div style="position:absolute;left:0;top:100px;width:400px"><div onclick="show()"><div class="name">⚡JOB Test</div></div></div>
+      <div style="position:absolute;left:600px;top:0"><div id="header-title"></div><div id="messageView"></div></div>
+      <script>
+      const shot = (w, h) => new Promise(r => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')
+        g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#c00'; g.fillRect(0, 0, w / 2, h / 2); c.toBlob(b => r(URL.createObjectURL(b))) })
+      async function show() {
+        const row = (id, src) => `<div class="chat-item" data-message-id="${id}"><time datetime="2026-12-22"></time><div class="album__item"><img src="${src}"></div></div>`
+        const poster = await shot(936, 1800), icon = await shot(40, 40)
+        document.getElementById('messageView').innerHTML = row('icon', icon) + row('p1', poster) + '<div class="chat-item" data-message-id="none"></div>'
+        document.getElementById('header-title').innerText = '⚡JOB Test'
+      }</script>"""
+    os.environ["ZALO_STATE_DIR"] = tempfile.mkdtemp()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("ZALO_CHROMIUM") or None)
+        page = browser.new_page()
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=html)
+                   if route.request.resource_type == "document" else route.continue_() if route.request.url.startswith("blob:") else route.abort())
+        page.goto("https://chat.zalo.me/")
+        got, opened = crawl_zalo.collect(page, ["⚡JOB Test"], 5)
+        assert opened == 1 and len(got) == 1, (opened, len(got))  # 아이콘만 있는 글·빈 줄은 보내지 않음
+        job = got[0]
+        data = base64.b64decode(job["images"][0].split(",", 1)[1])
+        size = page.evaluate("async s => { const i = new Image(); i.src = s; await i.decode(); return [i.naturalWidth, i.naturalHeight] }", job["images"][0])
+        assert data[:3] == b"\xff\xd8\xff" and size == [832, 1600] and len(job["images"][0]) <= crawl_zalo.PHOTO_CHARS, size
+        crawl_zalo.save_seen({job["source_id"]})
+        assert crawl_zalo.collect(page, ["⚡JOB Test"], 5)[0] == []  # 본 글은 사진도 다시 뜨지 않음
+        browser.close()
+    want = json.loads((Path(__file__).resolve().parent / "fixtures/zalo_photo_only.json").read_text("utf-8"))["job"]
+    same = lambda j: {k: v for k, v in j.items() if k not in ("images", "image_url", "posted_at")}
+    assert same(job) == same(want), (same(job), same(want))
+    sent = []
+    intake_send.ask(job, dry_run=True, post=lambda body: sent.append(body))
+    assert sent[0]["job"]["images"] == job["images"] and not sent[0]["job"]["source_text"]
+    # 글도 사진도 없는 줄은 그대로 거절, 못 뜬 사진만 있는 글은 보내지 않고 본 글로도 세지 않는다
+    assert not list(jobs([{"id": "x", "text": "", "day": "", "images": []}], "T"))
+    assert not list(jobs([{"id": "x", "text": "", "day": "", "images": ["blob:https://chat.zalo.me/1"]}], "T", (), lambda src: ""))
+
+
+def test_photo_only():
+    photo_only()
+
+
 def cookie_forms():
     exported = json.dumps([
         {"domain": ".zalo.me", "name": "zpsid", "value": "A", "path": "/", "secure": True, "httpOnly": True, "sameSite": "no_restriction", "expirationDate": 1893456000},
@@ -155,6 +202,7 @@ def test_sidebar():
 if __name__ == "__main__":
     bodies = sample_requests()
     sidebar_flow()
+    photo_only()
     cookie_forms()
     session_reuse()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")

@@ -6,7 +6,7 @@
 // 여기서 못 끝낸 공고(AI를 못 부름·검사 실패·읽은 뒤 바뀜)는 비공개로 저장된 채 기존 처리(job-ocr-check)가 이어받는다 — 공개를 서두르려고 검사를 건너뛰지 않는다.
 // 이 파일은 DB·AI를 직접 부르지 않는다(부품은 intake-runtime.mjs가 꽂는다 — 시험은 가짜 부품으로).
 import { createHash } from 'node:crypto'
-import { compareWithOcr } from '../../scripts/ocr/ocr-compare.mjs'
+import { compareIndependent, compareWithOcr, posterFields } from '../../scripts/ocr/ocr-compare.mjs'
 import { planSalaryAmounts, planSalaryFill } from '../../scripts/ocr/salary-fill.mjs'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
@@ -31,7 +31,7 @@ export const isGoneImage = (v) => v != null && typeof v === 'object' && v.gone =
 
 /** 저장 전 완성: 지점 공고 하나(branch)의 급여·근무시간·상세요강·복리후생 칸을 채우고, 저장 뒤 쓸 기록(branch._finish)을 만든다.
  *  하나라도 지금 못 하면(AI·사진 읽기 실패) 칸을 바꾸지 않고 사유만 남긴다(branch._finish_failed) — 등록은 그대로 하고 공개만 기존 처리에 넘긴다.
- *  parts: readImage(url) → 글자 | null(못 읽음) · readPayTime(원문, 포스터 글자) · classify(지시문) · lineKinds() → {줄 키: {section, by}} · saveLineKinds([{line_key, section, example}])
+ *  parts: readImage(url) → 글자 | null(못 읽음) · checkImage(url) → 같은 사진을 따로 다시 읽은 글자(독립 판독) · readPayTime(원문, 포스터 글자) · classify(지시문) · lineKinds() → {줄 키: {section, by}} · saveLineKinds([{line_key, section, example}])
  *         · adminPicks() → 관리자 결정 기록(job_ai_suggestions model 'lee', 대표 2026-12-17 관리자 분류 재사용 — src/lib/adminPicks.ts, 재판정과 같은 함수) */
 export async function completeBranch(branch, parts, { imageUrls = [], now = () => new Date().toISOString() } = {}) {
   delete branch._finish
@@ -41,7 +41,10 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   if (blank(source)) return stop('no_source_text')
 
   // ① 포스터 글자(사진마다) — 하나라도 못 읽으면(일시 오류) 대조를 할 수 없다. 영구로 없어진 사진은 건너뛴다(등록 뒤 대조와 같음 — 공개를 막지 않음).
-  const reads = await Promise.all(imageUrls.map((url) => parts.readImage(url)))
+  //  사진만 있는 글은 원문이 이미 앞 판독의 글자라, 그 판독을 다시 쓰지 않고 따로 새로 읽는다(checkImage) — 대조가 같은 판독끼리가 되지 않게(대표 2026-12-23).
+  const fromPoster = branch._source_from_poster === true
+  const readAgain = (url) => (parts.checkImage ?? parts.readImage)(url)
+  const reads = await Promise.all(imageUrls.map((url) => (fromPoster ? readAgain(url) : parts.readImage(url))))
   if (reads.some((t) => t == null)) return stop('poster_read_failed')
   const gone = reads.filter(isGoneImage).length
   const poster = reads.filter((t) => !isGoneImage(t)).map(str).join('\n')
@@ -94,7 +97,21 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   for (const code of flags) next[code] = true
 
   // ⑤ 포스터 대조(R7): 최종 값이 포스터 글자·원문과 맞는가. 지문(images_hash·compared_hash)은 DB가 계산한다.
-  const compared = imageUrls.length ? compareWithOcr({ ...next, source_text: source, origin: 'crawler' }, poster) : null
+  //  원문에 없고 사진에만 있는 값이 있으면 그 값을 뽑은 판독이 아니라 따로 다시 읽은 글자와 맞춰 본다(compareIndependent).
+  const facts = { ...next, source_text: source, origin: 'crawler' }
+  //  사진에도 없는 값(첫 대조에서 이미 불일치)은 사진에서 온 값이 아니고, 그때는 다시 읽어도 답이 같아 더 읽지 않는다.
+  const first = imageUrls.length ? compareWithOcr(facts, poster) : null
+  const absent = new Set((first?.mismatches ?? []).map((m) => m.field))
+  const fields = first ? posterFields(fromPoster ? { ...facts, source_text: '' } : facts).filter((f) => !absent.has(f)) : []
+  let check = null
+  if (fields.length && !fromPoster && first.status === 'ok') {
+    const again = await Promise.all(imageUrls.map(readAgain))
+    if (again.some((t) => t == null)) return stop('poster_read_failed')
+    check = again.filter((t) => !isGoneImage(t)).map(str).join('\n')
+  }
+  const compared = imageUrls.length ? compareIndependent(facts, { read: poster, check, fromPoster }) : null
+  // 사진에서 온 칸의 출처 — 등록 원본 기록에 남는다(intake-store buildPayload _poster_source)
+  if (fields.length) next._poster_fields = fields
 
   Object.assign(branch, next)
   branch._finish = {

@@ -5,6 +5,7 @@
 // 이 파일은 DB에 쓰지 않는다(저장 없는 시험 실행·받는 곳이 같은 판정을 쓴다). 결과는 등록할 지점별 공고 또는 보류·제외 사유다.
 import { coversAddress, samePlace } from './addressReader.ts'
 import { plainLetters } from './sourceVerbatim.ts'
+import { fromPosterText, hasNoText } from './posterSource.ts'
 /** 판정 전에 꾸밈 글자를 보통 글자로 바꾸는 칸(원문 글·제목·설명·회사·지역 칸). */
 const PLAIN_FIELDS = ['source_text', 'title', 'description', 'company', 'location'] as const
 
@@ -44,7 +45,7 @@ export const REVIEW_REASONS = new Set(['location_ambiguous', 'occupation_inconsi
 /** 지도 판정 근거 중 '같은 이름 후보가 여러 곳' — companyPlaceSearch.pickCompanyPlace의 사유 글자(제공처 이름 뒤). */
 const AMBIGUOUS_PLACE = /:(?:short_name_ambiguous|multiple_typo_name|multiple_no_street|multiple_no_street_match|multiple_same_street)$/
 const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
-/** 공고 하나에서 다루는 사진 수 상한 — 페이스북 사진 복사(api/_lib/intake-runtime.mjs storeFacebookImages)와 같은 값(그쪽이 이 값을 쓴다). */
+/** 공고 하나에서 다루는 사진 수 상한 — 수집 사진 복사(api/_lib/intake-runtime.mjs storePostImages)와 같은 값(그쪽이 이 값을 쓴다). */
 export const IMAGE_LIMIT = 5
 
 /** 판정 결과. register = 등록할 공고(지점이 여럿이면 지점마다 하나), held = 지금 확인 못 함(보류함 held), rejected = 위치 못 찾음(보류함 rejected),
@@ -67,6 +68,8 @@ export type IntakeResult =
   | { kind: 'review'; reason: string; job: IntakeJob; verdict: Verdict }
   | { kind: 'refused'; reason: string; job: IntakeJob; verdict: Verdict }
 
+export type Unregistered = Exclude<IntakeResult, { kind: 'register' }>
+
 class Stop extends Error {
   readonly reason: string
   readonly verdict: Verdict
@@ -86,7 +89,7 @@ const workRows = (job: IntakeJob) => (Array.isArray(job.work_locations) ? job.wo
 const workAddresses = (job: IntakeJob) => workRows(job).map((w) => str(w.raw_address).trim())
 // 읽을 사진: https 주소, 또는 우리 저장소 경로(보류할 때 우리 저장소로 옮긴 페이스북 사진 — 받을 주소는 부품(intakeDeps)이 만든다). 그 밖의 주소(http 등)는 읽지 않는다.
 const posters = (job: IntakeJob) => (Array.isArray(job.images) ? job.images : [])
-  .filter((x): x is string => typeof x === 'string' && x.trim() !== '' && (x.startsWith('https://') || !/^[a-z][a-z0-9+.-]*:/i.test(x))).slice(0, IMAGE_LIMIT)
+  .filter((x): x is string => typeof x === 'string' && x.trim() !== '' && (/^(?:https:\/\/|data:image\/)/.test(x) || !/^[a-z][a-z0-9+.-]*:/i.test(x))).slice(0, IMAGE_LIMIT)
 
 /** 회사 이름을 사이트 칸이 아니라 원문에서 읽는 공고(지금은 Facebook) — 입구 _company_read_from_text와 같다. */
 const companyFromText = (job: IntakeJob) => job._company_from_text === true || str(job.description).startsWith('[source:facebook] ')
@@ -375,6 +378,23 @@ export class IntakeEngine {
     return this.deps.readAddress(precheckInput(job)).then((r) => r ?? {})
   }
 
+  /** 사진만 있는 글(대표 2026-12-23 "사진만 있는 공고도 받아야지" — Zalo 채용 방 글 대부분이 포스터뿐): 사진 글자를 차례로 읽어(최대 IMAGE_LIMIT장) 원문으로 쓴다.
+   *  그 뒤는 글 있는 공고와 같은 판정이다. 못 읽으면 보류, 글자가 없으면 수집 안 함. 글이 있거나 사진이 없는 글은 그대로 돌려준다.
+   *  받는 곳은 연락처·마감 사전 검사보다 먼저 부른다(연락처가 포스터에만 있다). 같은 사진은 한 번만 읽는다. */
+  async withPosterText(original: IntakeJob): Promise<{ job: IntakeJob; stop?: Unregistered }> {
+    if (!hasNoText(original) || !posters(original).length) return { job: original }
+    const job = structuredClone(original)
+    try {
+      const read: string[] = []
+      for (const url of posters(job)) read.push(await this.mustRead(job, url))
+      const text = texts(...read)
+      if (!text.trim()) return { job, stop: { kind: 'refused', reason: 'poster_no_text', job, verdict: {} } }
+      return { job: fromPosterText(job, text) }
+    } catch (e) {
+      return { job, stop: stopped(e, job) }
+    }
+  }
+
   /** 새 공고 하나를 판정한다. 원본(job)은 바꾸지 않는다. 직업분류·근무일은 위치와 상관없어 위치 확인과 동시에 읽는다.
    *  한 원문에 서로 다른 고용주가 여럿이면(②, 대표 2026-12-17) 업체마다 그 업체의 글 부분 + 공통 부분으로 따로 판정한다 —
    *  회사 이름·근무지·직무·급여·연락처가 섞이지 않게. 업체 구분은 회사 이름 읽기와 같은 AI 호출이 답한다(추가 호출 없음, scripts/ocr/read-company-ai.mjs). */
@@ -383,20 +403,9 @@ export class IntakeEngine {
     //  받은 글(input)은 바꾸지 않는다(바꿀 글자가 있을 때만 사본).
     const plain = Object.fromEntries(PLAIN_FIELDS.flatMap((k) => (typeof input[k] === 'string' && plainLetters(input[k] as string) !== input[k] ? [[k, plainLetters(input[k] as string)]] : [])))
     let original = Object.keys(plain).length ? { ...input, ...plain } : input
-    // 사진만 있는 글(대표 2026-12-23 "사진만 있는 공고도 받아야지" — Zalo 채용 방 글 대부분이 포스터뿐): 사진 글자를 차례로 읽어(최대 IMAGE_LIMIT장)
-    //  원문으로 쓴다. 그 뒤는 글 있는 공고와 같은 판정(회사·주소·위치·직업분류·연락처·공개 규정)이다. 못 읽으면 보류, 글자가 없으면 수집 안 함.
-    if (!str(original.source_text).trim() && !str(original.description).trim() && posters(original).length) {
-      const job = structuredClone(original)
-      try {
-        const read: string[] = []
-        for (const url of posters(job)) read.push(await this.mustRead(job, url))
-        const text = texts(...read)
-        if (!text.trim()) return { kind: 'refused', reason: 'poster_no_text', job, verdict: {} }
-        original = { ...job, source_text: text, _poster_text: text, _source_from_poster: true }
-      } catch (e) {
-        return stopped(e, job)
-      }
-    }
+    const read = await this.withPosterText(original)
+    if (read.stop) return read.stop
+    original = read.job
     const parts = original._segment == null ? await this.employerParts(original) : []
     if (parts.length > 1) return this.decideParts(original, parts)
     return this.decideOne(original)
@@ -520,7 +529,7 @@ function scoped(reason: string, job: IntakeJob, verdict: Verdict): IntakeResult 
   return REVIEW_REASONS.has(reason) ? { kind: 'review', reason, job, verdict } : { kind: 'refused', reason, job, verdict }
 }
 
-function stopped(e: unknown, job: IntakeJob): IntakeResult {
+function stopped(e: unknown, job: IntakeJob): Unregistered {
   if (!(e instanceof Stop)) throw e
   if (REVIEW_REASONS.has(e.reason)) return { kind: 'review', reason: e.reason, job, verdict: e.verdict }
   if (DEFERRED_REASONS.has(e.reason)) return { kind: 'held', reason: e.reason, job, verdict: e.verdict }

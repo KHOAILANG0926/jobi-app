@@ -6,6 +6,7 @@ import criteria from '../../policy/job-criteria.json' with { type: 'json' }
 import { LOCATION_UNFOUND_REASONS, saveBranches, type IntakeEngine, type IntakeJob, type Verdict } from '../../src/lib/intakeEngine.ts'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { keepSourceTag, stripSourceTags } from '../../src/lib/sourceTag.ts'
+import { hasNoText } from '../../src/lib/posterSource.ts'
 import { askedHash } from '../../scripts/ocr/fill-scope.mjs'
 
 export const HOLD_KIND = 'location-hold'
@@ -70,7 +71,7 @@ const publicFields = (job: IntakeJob, keep: (k: string) => boolean = () => false
   Object.fromEntries(Object.entries(job).filter(([k]) => !k.startsWith('_') || keep(k)))
 
 /** 입구 묶음에 실리는 밑줄 칸 — 원본 기록(job_ingest_raw.submitted) 전용이고 공고 칸이 아니다(입구는 local_jobs 칸만 받음): 확인한 좌표·AI에 물은 입력 지문. */
-export const RAW_ONLY_FIELDS = ['_intake_points', '_ai_reads'] as const
+export const RAW_ONLY_FIELDS = ['_intake_points', '_ai_reads', '_poster_source'] as const
 
 /** 이 공고의 근무지 확정 좌표(근무지 번호로 묶인 것)를 저장할 근무지 줄 글자에 맞춰 돌려준다. 좌표가 없거나 근무지 줄이 여럿이면 null. */
 export function intakePoint(job: IntakeJob): Record<string, unknown> | null {
@@ -104,6 +105,12 @@ export function buildPayload(job: IntakeJob, opt: { jobId?: number; updateFields
   if (opt.jobId == null && job._ai_asked && typeof job._ai_asked === 'object') {
     const reads = Object.fromEntries(Object.entries(job._ai_asked as Record<string, unknown>).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, askedHash(v as string)]))
     if (Object.keys(reads).length) payload._ai_reads = reads
+  }
+  // 사진 판독에서 온 값의 출처(대표 2026-12-23): text = 원문 전체가 사진 글자일 때 그 원문의 지문, fields = 사진에만 있던 칸.
+  //  등록 뒤 포스터 대조(scripts/ocr/ocr-check.mjs)가 이 기록을 보고 원문을 근거로 치지 않고 새 판독과 맞춰 본다(fill-scope posterSourceSql).
+  const fields = Array.isArray(job._poster_fields) ? job._poster_fields : []
+  if (opt.jobId == null && (job._source_from_poster === true || fields.length)) {
+    payload._poster_source = { ...(job._source_from_poster === true ? { text: askedHash(str(job.source_text)) } : {}), ...(fields.length ? { fields } : {}) }
   }
   if (opt.jobId != null) { payload.job_id = Number(opt.jobId); payload.refresh = true }
   if (opt.updateFields) payload.update_fields = [...opt.updateFields]
@@ -158,7 +165,9 @@ const pyDumps = (list: unknown[]) => '[' + list.map((v) => JSON.stringify(v === 
  *  (2026-12-16 감사 F1: 주소 없는 글은 지점이 빠져 두 지점 보류가 한 줄로 합쳐졌다). 지점이 없는 줄의 이름은 예전 그대로다. */
 export function holdName(job: IntakeJob): Promise<string> {
   const branch = str(job.branch_location), tail = branch ? `|${branch}` : ''
-  return sha256(job.source_url ? str(job.source_url) + tail : pyDumps([job.source, job.source_id, job.title, job.company, job.source_text]) + tail)
+  // 글도 주소도 없는 글(사진만)은 사진 값으로 가른다 — 아니면 서로 다른 포스터가 한 줄로 합쳐진다
+  const photos = hasNoText(job) && Array.isArray(job.images) ? job.images : []
+  return sha256(job.source_url ? str(job.source_url) + tail : pyDumps([job.source, job.source_id, job.title, job.company, job.source_text, ...photos]) + tail)
 }
 export const textHash = (job: IntakeJob) => sha256(str(job.source_text))
 
@@ -182,7 +191,7 @@ export function coreHoldReason(job: IntakeJob, today?: string): string | null {
 
 // ── 보류함 ──────────────────────────────────────────────────────────────────────────────────────
 // 보류 줄에 남기는 판독 표지: 회사 이름 출처·직업분류 판독기 판(다시 확인 때 같은 판으로 읽은 코드만 다시 씀)·AI 직무 이름 제목 여부.
-const HOLD_MARKS = new Set(['_company_from_text', '_occupation_v', '_title_from_ai'])
+const HOLD_MARKS = new Set(['_company_from_text', '_occupation_v', '_title_from_ai', '_source_from_poster'])
 const stored = (job: IntakeJob) => publicFields(job, (k) => HOLD_MARKS.has(k))
 
 /** 확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄 — 이미 있으면 상태·횟수를 덮어쓰지 않는다).
@@ -583,6 +592,8 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   // 원본 보존(Lee 2026-12-05): 받은 원문은 등록·보류·저장 안 함과 관계없이 먼저 보관한다. 보관 실패는 그대로 던진다 — 수집기가 처리 완료로 세지 않고 다시 보낸다.
   // 보류함 다시 확인(opt.keep)은 새로 수집한 것이 아니다 — 받은 시각을 다시 적지 않고 '다시 확인'으로 남긴다.
   if (opt.beforeArchive) await opt.beforeArchive(job).catch(() => undefined)
+  // 화면에서 뜬 사진(data:)이 저장소에 못 올라갔으면 받지 않은 것으로 답한다 — 다시 받을 주소가 없어 이대로 두면 사진을 잃는다. 수집기가 같은 글을 다시 보낸다.
+  if (Array.isArray(job.images) && job.images.some((x) => str(x).startsWith('data:'))) throw new StoreError('source_store_failed')
   await archiveSource(db, job, { stage: opt.keep ? 'rechecked' : 'collected', route, ...tags })
   const ctx = receiveContext(db, opt)
   const { note, hold } = ctx
@@ -596,6 +607,11 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
   }
   if (known && opt.newOnly) {
     // 새 공고만(수동 1건 저장): 기존 공고를 보완하거나 새 지점을 찾지 않고 그대로 끝낸다 — 기존 데이터 변경 없음.
+    await note(job, { outcome: 'existing', reason: EXISTING_REASON, job_id: known.row.id })
+    return { status: 'existing', job_id: known.row.id }
+  }
+  // 사진만 있는 글이 이미 등록돼 있으면 더할 글자가 없다 — 빈 원문으로 기존 공고를 고치지 않고 사진도 다시 읽지 않는다.
+  if (known && hasNoText(job)) {
     await note(job, { outcome: 'existing', reason: EXISTING_REASON, job_id: known.row.id })
     return { status: 'existing', job_id: known.row.id }
   }
@@ -614,6 +630,15 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
  *  ① 마감 지남 → 제외 줄, 연락처 없음 → 판단 보류 줄(위치 확인·AI를 쓰기 전에) ② 판정(intakeEngine — 수집 대상 직무·위치 확인)
  *  ③ 지점마다 따로 저장(실패한 지점·지금 확인 못 한 지점만 지점별 보류) ④ 보류·제외·수집 금지는 같은 보류함·원본 이력에 같은 사유 글자로. */
 async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, opt: ReceiveOpt, { note, hold }: ReceiveContext): Promise<Received> {
+  // 사진만 있는 글은 연락처·마감이 포스터에 있다 — 사진 글자를 원문으로 읽은 뒤에 사전 검사를 한다(대표 2026-12-23).
+  const src = await engine.withPosterText(job)
+  if (src.stop) {
+    if (src.stop.kind === 'held') return hold(src.job, src.stop.reason, 'held')
+    await note(src.job, { outcome: 'ingest_rejected', reason: src.stop.reason })
+    return { status: 'refused', reason: src.stop.reason }
+  }
+  if (src.job !== job) await keepPosterReads(db, job, { kind: 'poster', job: src.job })
+  job = src.job
   const core = coreHoldReason(job)
   if (core?.startsWith('deadline_expired')) return hold(job, core, 'rejected')
   if (core === NO_CONTACT_REASON) {

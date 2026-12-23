@@ -227,6 +227,22 @@ assert.ok(/job-ocr-check\.yml/.test(readFileSync(new URL('../../supabase/migrati
     assert.deepEqual((await pendingRows(db, autoScope())).map((r) => Number(r.id)), [4, 5, 6, 7, 8], '받는 곳이 같은 원문으로 물은 1번만 빠짐')
     await db.exec('delete from public.job_ingest_log; delete from public.job_ingest_raw')
   }
+  // ①-2 원문이 사진 판독에서 온 공고 표시(대표 2026-12-23, 원본 기록 _poster_source.text = 그 원문의 지문): 등록 뒤 포스터 대조가 원문을 근거로 치지 않는다.
+  //      칸만 사진에서 온 공고·원문이 나중에 바뀐 공고·기록 없는 공고는 아니다.
+  {
+    const { askedHash, posterSourceSql } = await import('./fill-scope.mjs')
+    const raw = async (id, job, src) => {
+      await db.query(`insert into public.job_ingest_raw values ($1, 'crawler_zalo', $2::jsonb, $3)`, [id, JSON.stringify({ _poster_source: src }), job])
+      await db.query(`insert into public.job_ingest_log values ($1, 'dedup', 'new')`, [id])
+    }
+    await raw(201, 1, { text: askedHash(jobs[0][2]), fields: ['employer_phone'] })
+    await raw(202, 4, { fields: ['salary'] })
+    await raw(203, 5, { text: askedHash('예전 원문') })
+    const { rows } = await db.query(`select id, ${posterSourceSql('local_jobs')} as p from public.local_jobs order by id`)
+    assert.deepEqual(rows.filter((r) => r.p === true).map((r) => Number(r.id)), [1], '원문이 사진 글자인 공고만')
+    assert.ok(rows.every((r) => typeof r.p === 'boolean'))
+    await db.exec('delete from public.job_ingest_log; delete from public.job_ingest_raw')
+  }
   // ② 다른 자동 단계가 쓰는 같은 조건(OCR·검사표·업종·대표 이미지·다시 읽기 = afterCutoff/autoScope)도 같은 결과
   assert.deepEqual(await ids(afterCutoff('j')), [1, 4, 5, 6, 7, 8], 'afterCutoff: 명확한 시험 공고만 빠짐')
   assert.deepEqual(await ids(autoScope('j')), [1, 4, 5, 6, 7, 8], 'autoScope: 명확한 시험 공고만 빠짐')

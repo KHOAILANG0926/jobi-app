@@ -56,10 +56,14 @@ def source_url(link: str) -> str | None:
     return urlunsplit(("https", "www.facebook.com", parts.path, query, ""))
 
 
-def image_urls(raw: str) -> list[str]:
-    """사진 주소 여러 개(줄바꿈·공백·쉼표로 나눔). 주소 모양이 아니면 입력 오류."""
-    urls = [u for u in re.split(r"[\s,]+", raw or "") if u]
+def image_urls(raw: str | list) -> list[str]:
+    """사진 주소 여러 개(줄바꿈·공백·쉼표로 나눔). 주소 모양이 아니면 입력 오류.
+    목록으로 주면 수집기가 화면에서 뜬 사진(data:image/jpeg;base64 — 주소가 없는 Zalo 포스터)도 받는다."""
+    inline = isinstance(raw, list)
+    urls = [u for u in raw if u] if inline else [u for u in re.split(r"[\s,]+", raw or "") if u]
     for u in urls:
+        if inline and u.startswith("data:image/jpeg;base64,"):
+            continue
         p = urlsplit(u)
         if p.scheme not in ("http", "https") or not p.netloc:
             raise BadInput("image_not_url")
@@ -77,13 +81,14 @@ def posted_on(raw: str) -> str | None:
     return raw
 
 
-def build_job(text: str, link: str = "", images: str = "", source: str = DEFAULT_SOURCE, posted: str = "") -> dict:
+def build_job(text: str, link: str = "", images: str | list = "", source: str = DEFAULT_SOURCE, posted: str = "") -> dict:
     """수집기가 받는 곳에 넘기는 것과 같은 묶음(save_to_supabase의 넘기기 줄과 같은 조립). 회사 이름은 받는 곳이 원문에서 읽는다."""
     text, source = (text or "").strip(), (source or "").strip() or DEFAULT_SOURCE
-    if not text:
+    photos = image_urls(images)
+    if not text and not photos:  # 사진만 있는 글은 받는 곳이 사진 글자를 원문으로 읽는다(대표 2026-12-23)
         raise BadInput("text_empty")
     day = posted_on(posted)
-    job = crawl_facebook.parse_post({"text": text, "images": image_urls(images), "location": ""},
+    job = crawl_facebook.parse_post({"text": text, "images": photos, "location": ""},
                                     source="zalo" if source == "zalo" else "facebook")
     payload = crawl_facebook.to_db_payload(job)
     url = source_url(link)

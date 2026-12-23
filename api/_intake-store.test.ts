@@ -37,6 +37,9 @@ for (const c of cases.jobs as { job: Job; name: string; hash: string; canon: str
   const job: Job = { source: 'facebook', title: 'T', source_text: 'S', _ai_asked: { occupation: 'T|S', work_days: 'S' } }
   eq(buildPayload(job)._ai_reads, { occupation: askedHash('T|S'), work_days: askedHash('S') }, '물은 입력 지문')
   eq(buildPayload(job, { jobId: 7 })._ai_reads, undefined, '다시 수집에는 지문 없음')
+  // 사진 판독에서 온 값의 출처(대표 2026-12-23): 원문 전체가 사진 글자면 그 원문 지문, 사진에만 있던 칸 이름. 원본 기록에만 간다
+  eq([buildPayload({ ...job, _source_from_poster: true, _poster_fields: ['salary'] })._poster_source, buildPayload({ ...job, _poster_fields: ['employer_phone'] })._poster_source, buildPayload(job)._poster_source],
+    [{ text: askedHash('S'), fields: ['salary'] }, { fields: ['employer_phone'] }, undefined], '사진 출처 기록')
   eq('_ai_asked' in buildPayload(job), false, '내부 칸은 입구에 안 감')
 }
 
