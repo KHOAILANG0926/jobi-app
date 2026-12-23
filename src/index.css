@@ -12044,85 +12044,14 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
   .home-top-bg { padding-bottom: 12px; margin-bottom: 12px; }
   .hme { margin: 8px auto; }
 }
-/* 대표 2026-12-21 시안 — PC 메인 지도(.hmx, DesktopHomeMapExplorer가 모바일 배치가 아닐 때만 씀):
-   위쪽 필터 한 줄 → 제목·정렬·보기 전환 줄 → 왼쪽 공고 목록 40% · 오른쪽 일자리 지도 60% → 화면 안내 줄.
-   모바일(760px 이하) 배치·공고 카드(JobCard) 틀·지도 기능은 그대로. */
-.hme.hmx {
-  display: grid; height: auto; overflow: visible; background: transparent; border: 0; border-radius: 0;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-  grid-template-areas: "bar bar" "hint hint" "head head" "panel map" "guide guide";
-  column-gap: 16px; row-gap: 10px;
-}
-.hmx-bar { grid-area: bar; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 14px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, .04); }
-.hmx-field { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #0f172a; }
-.hmx-field + .hmx-field { padding-left: 14px; border-left: 1px solid #eef0f3; }
-.hmx-field__label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.hmx-field__label svg { color: var(--color-primary); }
-.hmx-field select, .hmx-head__sort select { height: 32px; padding: 0 24px 0 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: 400; color: #0f172a; min-width: 100px; }
-.hmx-search { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--color-primary); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.hmx-hint { grid-area: hint; margin: 0; }
-.hmx-head { grid-area: head; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.hmx-head__title { margin: 0; font-size: 18px; font-weight: 800; color: #0f172a; }
-.hmx-head__title strong { color: var(--color-primary); }
-.hmx-head__origin { font-size: 13px; color: #64748b; }
-.hmx-head__sort { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: #475569; }
-.hmx-head__views { display: inline-flex; gap: 10px; }
-.hmx-head__views button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: #0f172a; cursor: pointer; }
-.hmx-radius input[type="range"] { width: 160px; accent-color: #2563eb; }
-.hmx-radius__value { min-width: 64px; font-size: 13px; font-weight: 400; color: #0f172a; }
-.hmx-radius__clear { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
-.hmx-head__views button.is-active { background: #fff1f1; border-color: #fecaca; color: var(--color-primary); }
-.hme.hmx { --hmx-h: calc((clamp(425px, calc(25vh + 215px), 485px) + 100px) * 2 / 3); }  /* 대표 2026-12-22: 목록·지도 칸 높이 = 처음(12-21)의 3분의 2 */
-.hme.hmx .hme__panel { grid-area: panel; height: var(--hmx-h); border: 0; padding: 0 4px 0 0; overflow-y: auto; }
-.hmx .hme-list__cards { display: flex; flex-direction: column; gap: 10px; }
-.hmx .hme-list__cards { gap: 8px; }
-/* 대표 2026-12-21 "공고가 4개 정도 들어가는 크기": 이 목록 안에서만 카드를 가로 한 줄형으로(그림 왼쪽·글 오른쪽). 카드 내용·순서는 그대로. */
-.hme.hmx .hme-list__cards .jc { display: grid; grid-template-columns: 70px minmax(0, 1fr); grid-template-areas: "logo company" "logo title" "logo meta" "logo pay"; column-gap: 12px; row-gap: 1px; align-items: center; padding: 10px 12px; height: auto; min-height: 0; }
-.hme.hmx .hme-list__cards .jc__header, .hme.hmx .hme-list__cards .jc__identity { display: contents; }
-.hme.hmx .hme-list__cards .jc__logo-wrap { grid-area: logo; align-self: center; width: 70px; height: 70px; margin: 0; overflow: hidden; border-radius: 8px; }
-.hme.hmx .hme-list__cards .jc__logo-wrap img, .hme.hmx .hme-list__cards .jc__logo-text { width: 70px !important; height: 70px !important; max-width: none; border-radius: 8px; object-fit: cover; padding: 0; margin: 0; }
-.hme.hmx .hme-list__cards .jc__logo--mark { object-fit: contain; padding: 4px; }
-.hme.hmx .hme-list__cards .jc__company { grid-area: company; margin: 0; font-size: 12px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hme.hmx .hme-list__cards .jc__title { grid-area: title; margin: 0; min-height: 0; font-size: 14px; line-height: 1.35; -webkit-line-clamp: 1; }
-.hme.hmx .hme-list__cards .jc__meta { grid-area: meta; margin: 0; font-size: 12px; line-height: 1.35; }
-.hme.hmx .hme-list__cards .jc__footer { grid-area: pay; margin: 0; padding: 0; border: 0; min-height: 0; }
-.hme.hmx .hme-list__cards .jc__salary { font-size: 13px; line-height: 1.35; }
-.hmx-empty { margin: 0; padding: 24px; text-align: center; color: #64748b; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; }
-.hmx-mapcard { grid-area: map; height: var(--hmx-h); display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-sizing: border-box; }
-.hmx-mapcard__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.hmx-mapcard__head h2 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; color: #0f172a; }
-.hmx-mapcard__head h2 svg { color: var(--color-primary); }
-.hmx-mapcard__head p { margin: 2px 0 0; font-size: 12px; color: #475569; }
-.hme.hmx .hme__map { flex: 1; height: auto; min-height: 0; border-radius: 10px; }
-.hmx-legend { display: flex; gap: 18px; font-size: 12px; color: #0f172a; }
-.hmx-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.hmx-legend svg { color: var(--color-primary); }
-.hmx-guide { grid-area: guide; margin: 0; display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #f3f4f6; border-radius: 10px; font-size: 12px; color: #334155; }
-.hmx-guide strong { margin-right: 18px; color: #0f172a; }
-.hme.hmx.hmx--big { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "hint" "head" "map" "guide"; }
-.hmx--big .hme__panel { display: none; }
-.hme.hmx.hmx--big .hmx-mapcard { height: auto; }
-.hme.hmx.hmx--big .hme__map { flex: none; height: clamp(620px, calc(100vh - 260px), 820px); }
-/* 대표 2026-12-23 "1280px 적용" — PC 메인 본문을 머리 줄·바닥(siteChrome.css)과 같은 1,280px로 맞추고 회색 바탕·구역 간격·조건 칸 한 줄.
+/* 대표 2026-12-23 "1280px 적용" — PC 메인 본문을 머리 줄·바닥(siteChrome.css)과 같은 1,280px로 맞추고 회색 바탕·구역 간격. 지도·목록 칸(.hmx)과 아래 구역은 components/home/nearHome.css.
    .home-page는 모바일도 쓰는 이름이라 .layout--d(PC 틀)로만 건다. */
 .layout--d .layout__main:has(> .home-page) { max-width: 1320px; }
 .layout--d .home-page .home-top-bg { background: transparent; border-bottom: 0; padding: 0; margin-bottom: 32px; }
-.layout--d .home-page .home-brand-hero { border-radius: 16px; overflow: hidden; }
-.layout--d .home-page .hme.hmx { margin: 24px 0 0; }
+.layout--d .home-page .home-brand-hero { border-radius: 16px; overflow: hidden; margin-bottom: 28px; }
+.layout--d .home-page .hme.hmx { margin: 0; }
 .layout--d .home-page .pjs { padding-top: 0; margin-bottom: 40px; }
 .layout--d .home-page .home-featured__title, .layout--d .home-page .home-section__title { margin: 0 0 14px; font-size: 20px; font-weight: 800; }
-@media (min-width: 1200px) {
-  .layout--d .home-page .hmx-bar { flex-wrap: nowrap; gap: 10px; padding: 10px 12px; }
-  .layout--d .home-page .hmx-field { font-size: 13px; }
-  .layout--d .home-page .hmx-field + .hmx-field { padding-left: 10px; }
-  .layout--d .home-page .hmx-field select { min-width: 0; width: 108px; padding: 0 4px 0 6px; }
-  .layout--d .home-page .hmx-field select[aria-label^="Lương"] { width: 124px; }
-  .layout--d .home-page .hmx-radius input[type="range"] { width: 110px; }
-  .layout--d .home-page .hmx-radius__value { min-width: 0; white-space: nowrap; }
-  .layout--d .home-page .hmx-field__label svg { display: none; }
-  .layout--d .home-page .hmx-search { margin-left: auto; padding: 0 12px; white-space: nowrap; flex: none; }
-}
 @media (max-width: 760px) {
   .hme { margin: 12px 12px 20px; display: flex; flex-direction: column; height: auto; border-radius: 14px; }
   .hme__controls { height: min(420px, 55vh); border-right: 0; overflow-y: auto; }

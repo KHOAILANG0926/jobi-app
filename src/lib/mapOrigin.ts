@@ -5,6 +5,7 @@
 import { REGION_MACRO_TABS } from '../data/jobRegions'
 import type { MapJobPoint } from './homeMapFilters'
 import type { HomeMapViewport } from '../types/homeMap'
+import type { MapBounds } from './mapR1'
 
 export type MapOrigin =
   | { kind: 'user'; point: MapJobPoint; accuracyMeters: number }
@@ -12,7 +13,7 @@ export type MapOrigin =
   | { kind: 'chosen'; point: MapJobPoint }
 
 /** 이번 방문(메모리)에서만 쓰는 지도 상태 */
-export const mapVisit: { origin: MapOrigin | null; viewport: HomeMapViewport | null } = { origin: null, viewport: null }
+export const mapVisit: { origin: MapOrigin | null; viewport: HomeMapViewport | null; bounds: MapBounds | null } = { origin: null, viewport: null, bounds: null }
 
 /** 지역 선택 목록에 있는 이름만 계정에 저장하고 되살린다(좌표·임의 글자 차단). */
 export function mapRegionLabel(value: unknown): string | null {

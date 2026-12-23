@@ -2,6 +2,7 @@ import { withPrivateFields, type JobsQueryClient } from './jobRows'
 import { checkedAdminUnhide } from './jobPolicyWrite'
 import { supabase } from './supabase'
 import { brandCategoryFamily, type BrandIndustryId, type LegacyBrandCategoryId } from '../data/brandIndustries'
+import type { PremiumTier } from './usePremiumJobIds'
 
 export type JobOrigin = 'crawler' | 'employer' | 'admin' | 'legacy'
 export type AccountStatus = 'active' | 'suspended'
@@ -82,9 +83,9 @@ export async function setJobHidden(jobId: number, hidden: boolean, reason = ''):
   if (error) throw new Error(error.message)
 }
 
-/** 유료 공고 지정·해제(대표 2026-12-22): PC 메인 상단 칸에 최근 지정 순으로 놓인다. */
-export async function setJobPremium(jobId: number, premium: boolean): Promise<void> {
-  const { error } = await supabase.rpc('admin_set_job_premium', { target_job_id: jobId, premium })
+/** 유료 공고 등급 지정(A·B·C)·해제(null). 대표 2026-12-22 유료 지정, 2026-12-23 등급. */
+export async function setJobPremiumTier(jobId: number, tier: PremiumTier | null): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_job_premium_tier', { target_job_id: jobId, new_tier: tier })
   if (error) throw new Error(error.message)
 }
 

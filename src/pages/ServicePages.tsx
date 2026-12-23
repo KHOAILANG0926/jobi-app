@@ -95,7 +95,7 @@ export function ThemeJobsPage() {
       ) : <p className="ad-filter__picked ad-filter__picked--empty">Hãy chọn điều kiện tìm kiếm.</p>}
       <h2 className="ad-theme__sub">Danh sách việc làm</h2>
       {list.length === 0 ? (
-        <div className="city-result__empty"><span>🔍</span><p>Hiện chưa có tin phù hợp với chủ đề này.</p><Link to="/">← Xem tất cả việc làm</Link></div>
+        <div className="city-result__empty"><span>🔍</span><p>Hiện chưa có tin phù hợp với chủ đề này.</p><Link to="/viec-lam/tim-kiem">← Xem tất cả việc làm</Link></div>
       ) : (
         <>
           <JobsListToolbar count={list.length} countLabel="việc" dateRange={dateRange} onDateRangeChange={setDateRange}

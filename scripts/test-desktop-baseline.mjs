@@ -1,3 +1,4 @@
+// 2026-12-23: HomeDesktop.tsx·LayoutDesktop.tsx·DesktopHomeMapExplorer.tsx·index.css — 대표 「Việc gần tôi 메인 디자인 개편」 시안: A등급 → 지도 60%·목록 40%(목록만 스크롤) → 오늘 신규 → B·C등급 순서, 긴 전체 목록은 전체 보기로. 모바일 외 화면·상세·공고 카드 변경 없음. 기준값 갱신.
 // 2026-12-23: index.css — 대표 "1280px 적용"(데모 demo/pc-1200): PC 메인 본문 폭 1,280px(머리 줄·바닥과 좌우 끝 맞춤)·회색 바탕·구역 간격·조건 칸 한 줄. 모바일·공고 카드·상세 변경 없음. 기준값 갱신.
 // 2026-12-23: JobDetail.tsx·index.css — 대표 "브랜드 색 배경 적용"(데모 demo/brand-color): 전용 사진 없는 프랜차이즈 공고의 ④ 머리 그림만 공용 사진 대신 브랜드 색 + 로고. 칸·순서·크기·글자 변경 없음. 기준값 갱신.
 // 2026-12-22: DesktopHomeMapExplorer.tsx — 대표 "목록 보기는 빼고 지도 크게 보기 한 번 누르면 커지고 한 번 누르면 작아지고": 단추 한 개로 전환(커진 상태 글자는 지도 작게 보기). 기준값 갱신.
@@ -95,7 +96,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "364afdd85f499aa202760bc390ae518a905c6dbcbc2fafd89a974f2ef46862f0",
+    "sha256": "b56bcfcb1f324766fedf3273ad4b76a79ee5356bc2c7d4b6db2c2371e50ff676",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -105,12 +106,12 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "f80b1ed846506f7709d570c753aa5e4ff78ef4cc3245d67b0f7f11746562e2b2",
+    "sha256": "24ec048ff9b48c2d45c57301e559ab5662f1f38e502df87d0704d37e8431b42e",
     "restore": []
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "0fbfbc02babeda3d7ae4e96cb88ed879ebec9423f6b6768eb51e5a6aa18fa912",
+    "sha256": "74f9c2ce963b875d3bccbce52a813d6b6a31f4f15181dc09e59b7f5d703a07f9",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -142,7 +143,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "9ec3f848c77b022eab8c9b272554ba46d49f88383765193d2545dafd4ce776f8",
+    "sha256": "0c041981d403bcb4cf6caf7a30c534fe777374ce667710b9724a4a9e2626fa5b",
     "restore": []
   },
   {

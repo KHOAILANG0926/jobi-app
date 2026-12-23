@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useNavigate, useSearchParams } from 'react-router-dom'
+import { X } from 'lucide-react'
 import ApplyModal from '../components/ApplyModal'
 import JobCard from '../components/JobCard'
 import { NoPublicJobs } from '../components/NoPublicJobs'
@@ -15,7 +16,11 @@ import { buildRepresentativePageCopy, isRepresentativeCandidate, normalizeSearch
 import { loadApplications } from '../lib/applicationsStorage'
 import { loadSavedJobIds, toggleSavedJobId } from '../lib/storage'
 import type { Job, JobCategory } from '../types/job'
-import { useT } from '../lib/i18n'
+import { T, useT } from '../lib/i18n'
+import { applyNear, nearConditions, parseNear, writeNear, type NearQuery } from '../lib/nearSearch'
+import '../components/home/nearHome.css'
+import { mapVisit } from '../lib/mapOrigin'
+import { useFirstPublished } from '../lib/useFirstPublished'
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100] as const
 const ALL_REGIONS = REGION_MACRO_TABS.flatMap((t) => t.provinces)
@@ -70,6 +75,10 @@ export function JobSearchPage() {
     return Number.isInteger(n) && n > 0 ? n : 1
   })
 
+  // 메인 '내 주변 일자리'의 전체 보기에서 넘어온 위치·반경·조건(대표 2026-12-23). 메인과 같은 함수로 거른다.
+  const [near, setNear] = useState<NearQuery | null>(() => parseNear(queryString))
+  const published = useFirstPublished()
+
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set(loadSavedJobIds(user?.id)))
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set())
   useEffect(() => {
@@ -105,8 +114,9 @@ export function JobSearchPage() {
     if (sortMode !== 'none') params.set('sort', sortMode)
     if (pageSize !== 20) params.set('pageSize', String(pageSize))
     if (page !== 1) params.set('page', String(page))
+    if (near) writeNear(params, near)
     return params.toString()
-  }, [search, category, subcategory, selectedCity, brandFilter, urgentOnly, todayOnly, jobDurations, pledgeOnly, sortMode, pageSize, page])
+  }, [search, category, subcategory, selectedCity, brandFilter, urgentOnly, todayOnly, jobDurations, pledgeOnly, sortMode, pageSize, page, near])
 
   // Header navigation/back may change the query while this page stays mounted.
   // Apply external URLs first; never overwrite them with the previous filter state.
@@ -118,6 +128,7 @@ export function JobSearchPage() {
     setSearch(next.search); setCategory(next.category); setSubcategory(next.subcategory)
     setSelectedCity(next.selectedCity); setBrandFilter(next.brandFilter)
     setUrgentOnly(next.urgentOnly); setTodayOnly(next.todayOnly); setSortMode(next.sortMode)
+    setNear(parseNear(queryString))
     setJobDurations(next.jobDurations ?? []); setPledgeOnly(next.pledgeOnly ?? false)
     const n = Number(searchParams.get('pageSize'))
     setPageSize(PAGE_SIZE_OPTIONS.includes(n as 20 | 50 | 100) ? n : 20)
@@ -144,10 +155,16 @@ export function JobSearchPage() {
   const preferredCategories = useMemo(() => computePreferredCategories(jobs, savedIds, appliedIds), [jobs, savedIds, appliedIds])
 
   const searchParamsObj: JobSearchParams = { search, category, subcategory, urgentOnly, todayOnly, selectedCity, brandFilter, sortMode, jobDurations, pledgeOnly }
+  const nearResult = useMemo(() => near ? applyNear(jobs, near, mapVisit, published) : null, [jobs, near, published])
   const filtered = useMemo(
-    () => filterAndSortJobs(jobs, searchParamsObj, preferredCategories),
+    () => {
+      const list = filterAndSortJobs(nearResult ? nearResult.entries.map((e) => e.job) : jobs, searchParamsObj, preferredCategories)
+      if (!nearResult || !near?.byDistance || sortMode !== 'none') return list
+      const km = new Map(nearResult.entries.map((e) => [e.job.id, e.distanceKm ?? Number.POSITIVE_INFINITY]))
+      return [...list].sort((a, b) => km.get(a.id)! - km.get(b.id)!)
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [jobs, search, category, subcategory, urgentOnly, todayOnly, selectedCity, brandFilter, sortMode, jobDurations, pledgeOnly, preferredCategories],
+    [jobs, nearResult, near, search, category, subcategory, urgentOnly, todayOnly, selectedCity, brandFilter, sortMode, jobDurations, pledgeOnly, preferredCategories],
   )
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
@@ -158,10 +175,11 @@ export function JobSearchPage() {
   )
 
   const clearFilters = () => {
+    setNear(null)
     setSearch(''); setCategory('all'); setSubcategory(''); setSelectedCity(null)
     setJobDurations([]); setPledgeOnly(false); setBrandFilter(null); setUrgentOnly(false); setTodayOnly(false); setSortMode('none'); setPage(1)
   }
-  const activeFilterCount = (search ? 1 : 0) + (category !== 'all' ? 1 : 0) + (subcategory ? 1 : 0)
+  const activeFilterCount = (near ? 1 : 0) + (search ? 1 : 0) + (category !== 'all' ? 1 : 0) + (subcategory ? 1 : 0)
     + (selectedCity ? 1 : 0) + (brandFilter ? 1 : 0) + (urgentOnly ? 1 : 0) + (todayOnly ? 1 : 0) + (sortMode !== 'none' ? 1 : 0) + (jobDurations.length ? 1 : 0) + (pledgeOnly ? 1 : 0)
 
   // 2026-09-22 지시 — 대표 업직종/지역 페이지는 H1을 실제 필터명+실제
@@ -227,10 +245,15 @@ export function JobSearchPage() {
         </select>
         <select
           className="home-category-panel__select"
-          value={sortMode}
-          onChange={(e) => updateFilter(setSortMode)(e.target.value as 'none' | 'salary' | 'recommended')}
+          value={sortMode === 'none' && near?.byDistance ? 'distance' : sortMode}
+          onChange={(e) => {
+            const v = e.target.value as 'none' | 'salary' | 'recommended' | 'distance'
+            if (near) setNear({ ...near, byDistance: v === 'distance' })
+            updateFilter(setSortMode)(v === 'distance' ? 'none' : v)
+          }}
           aria-label="Sắp xếp"
         >
+          {near?.scope === 'radius' && <option value="distance">Gần bạn nhất</option>}
           <option value="none">Mới nhất</option>
           <option value="salary">Lương cao</option>
           <option value="recommended">Gợi ý cho bạn</option>
@@ -253,6 +276,15 @@ export function JobSearchPage() {
           Làm hôm nay
         </label>
       </div>
+
+      {near && (
+        <div className="near-conditions" aria-label="Điều kiện từ bản đồ">
+          {nearConditions(near).map((c) => (
+            <button key={c.key} type="button" onClick={() => { setNear(c.without); setPage(1) }}><T>{c.label}</T><X size={13} aria-label="Bỏ điều kiện" /></button>
+          ))}
+          {nearResult?.lost && <p role="status"><T>Vị trí đã chọn không còn được lưu sau khi tải lại trang — đang hiển thị mọi khu vực.</T> <NavLink to="/" className="near-link"><T>Chọn lại vị trí</T></NavLink></p>}
+        </div>
+      )}
 
       <div className="jm-urgent-toolbar">
         <p className="jm-result-count">
