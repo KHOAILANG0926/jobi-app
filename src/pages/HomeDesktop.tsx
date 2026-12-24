@@ -360,7 +360,7 @@ export function Home() {
       </section>
 
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
-      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} onResultsChange={setMapResult} onListTopChange={setListTop} clearCategoryRequest={clearMapCategoryRequest} />
+      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} shownIds={featured.map(job => job.id)} onResultsChange={setMapResult} onListTopChange={setListTop} clearCategoryRequest={clearMapCategoryRequest} />
 
       </div>{/* /.home-top-bg */}
 
