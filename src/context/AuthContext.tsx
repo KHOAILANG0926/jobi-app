@@ -26,6 +26,7 @@ interface AuthContextValue {
   signup: (name: string, email: string, password: string, role: UserRole) => Promise<{ ok: true } | { ok: false; error: string }>
   logout: () => Promise<void>
   loginWithZalo: (redirectTo?: string) => void
+  loginWithGoogle: (redirectTo?: string) => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -138,9 +139,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  // 처음 쓰는 Google 계정이면 구직자로 만들어진다(DB handle_new_auth_user_role 기본값), 같은 이메일 계정이 있으면 그 계정으로 들어간다.
+  const loginWithGoogle = useCallback((redirectTo?: string) => {
+    const path = sanitizeInternalRedirect(redirectTo) ?? '/'
+    void supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin + path, queryParams: { prompt: 'select_account' } },
+    })
+  }, [])
+
   const value = useMemo(
-    () => ({ user, loading, login, signup, logout, loginWithZalo }),
-    [user, loading, login, signup, logout, loginWithZalo],
+    () => ({ user, loading, login, signup, logout, loginWithZalo, loginWithGoogle }),
+    [user, loading, login, signup, logout, loginWithZalo, loginWithGoogle],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
