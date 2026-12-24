@@ -109,13 +109,13 @@ export const ROLE_GROUPS_MAX = 3    // 첫 읽기 묶음 밖의 묶음에 대해
 export const OCCUPATION_READ_VERSION = createHash('sha256').update(GROUP_PROMPT('', '') + CODE_PROMPT('', '', '51', [], '-') + ROLE_CODE_PROMPT('', '', '51', []) + PHOTO_CLASS_ONLY_PROMPT('', '')).digest('hex').slice(0, 12)
 
 /** AI 두 번 → 공식 목록·원문 대조. ask는 시험에서 바꿔 넣는다. 오류는 그대로 던진다(판정하지 않음). 답 길이는 공용 한도의 2배 — 설명을 견주며 생각하는 글자도 한도에 들어가 답이 잘리지 않게. */
-export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSON(p, { maxTokens: READ_MAX_TOKENS * 2, strict: true, ...o })) {
+export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSON(p, { strict: true, ...o })) {
   const src = String(text ?? '').slice(0, 20000)
   const head = String(title ?? '').slice(0, 300)
   const stat = { calls: 0, tokens_in: 0, tokens_out: 0 }
   const call = async (prompt) => {
     stat.calls++
-    return ask(prompt, { onUsage: (u) => { stat.tokens_in += u.input_tokens || 0; stat.tokens_out += u.output_tokens || 0 } })
+    return ask(prompt, { maxTokens: READ_MAX_TOKENS * 2, onUsage: (u) => { stat.tokens_in += u.input_tokens || 0; stat.tokens_out += u.output_tokens || 0 } })   // 한도는 부르는 쪽(받는 곳 등)이 바꿔 넣은 ask에도 같게
   }
   let photo_class
   const exact = src.normalize('NFC')

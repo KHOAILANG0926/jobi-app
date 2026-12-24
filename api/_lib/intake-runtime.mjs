@@ -553,8 +553,11 @@ export function replayCheck(decided) {
   const masked = (v, cut) => String(v ?? '').replace(/\d[\d .\-]{4,}\d/g, '(숫자 가림)').slice(0, cut)
   const roles = (Array.isArray(job.occupation_roles) ? job.occupation_roles : []).filter((r) => r && typeof r === 'object').slice(0, 8)
     .map((r) => ({ code: String(r.code ?? '').slice(0, 8), role: masked(r.role, 80) }))
+  // AI가 처음 준 답 그대로(묶음·코드·직무만, 부른 순서) — 코드가 비었을 때 AI의 '없음'인지 코드가 버린 것인지 가른다(2026-12-24 #8278)
+  const answers = (Array.isArray(job._reads?.occupation?.initial) ? job._reads.occupation.initial : []).slice(0, 6)
+    .map((a) => masked(JSON.stringify({ group: a?.group, other_group: a?.other_group, code: a?.code, roles: (Array.isArray(a?.roles) ? a.roles : []).map((r) => [r?.group ?? r?.code ?? null, r?.role]) }), 1200))
   const occupation = job.occupation_code || job.occupation_evidence || roles.length
-    ? { occupation: { code: String(job.occupation_code ?? '').slice(0, 8), evidence: masked(job.occupation_evidence, 120), roles } } : {}
+    ? { occupation: { code: String(job.occupation_code ?? '').slice(0, 8), evidence: masked(job.occupation_evidence, 120), roles, ...(answers.length ? { answers } : {}) } } : {}
   return { ...locationRecord(String(decided.reason ?? ''), decided.verdict ?? {}, job), company: String(job.company ?? '').slice(0, 120),
     addresses: list(job._ai_addresses), workplace: String(job._workplace_name ?? '').slice(0, 120),
     ...(place ? { google_place: { name: masked(place.name, 120), address: masked(place.address, 160),

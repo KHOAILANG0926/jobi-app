@@ -3,7 +3,7 @@
 import { createIntakeHandler, cleanJob, postedOn, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
 import { readFileSync } from 'node:fs'
 import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
-import { archivedSource, countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayOne, replaySources, storePostImages, tryOne } from './_lib/intake-runtime.mjs'
+import { archivedSource, countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayCheck, replayOne, replaySources, storePostImages, tryOne } from './_lib/intake-runtime.mjs'
 import { IMAGE_GONE } from './_lib/intake-finish.mjs'
 
 /** 가짜 위치 확인 답에 실제 위치 확인(precheckLocation)처럼 근무지 번호 목록(workplaces)을 붙인다(2026-12-17 ①) — 찾은 지점마다 w1·w2…, 좌표는 가짜 답이 지점마다 준 것. 이미 있으면 그대로. */
@@ -626,6 +626,9 @@ const readers = {
     readAddress: async () => ({}), precheck: async () => ({ findable: true, kind: 'exact', location: 'Lô 5 KCN Quế Võ, Bắc Ninh', points: [{ address: 'Lô 5 KCN Quế Võ, Bắc Ninh', lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
   same(office.kind, 'register', '대분류 3도 수집(대표 2026-12-22)')
   same(office.check.occupation, { code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD (숫자 가림)' }] }, 'AI 직업분류 답(코드·근거 구절·직무)을 같이, 전화번호 모양은 가림')
+  // AI가 처음 준 답(묶음·코드·직무)을 부른 순서대로 같이 — 코드가 빈 까닭이 AI의 답인지 코드의 처리인지 가른다(2026-12-24)
+  same(replayCheck({ job: { occupation_code: '21', occupation_evidence: 'Kỹ sư', _reads: { occupation: { initial: [{ group: '21', title: 'x', roles: [{ group: '21', role: 'Kỹ sư 0901234567' }] }, { code: null, roles: [] }] } } } }).occupation.answers,
+    ['{"group":"21","roles":[["21","Kỹ sư (숫자 가림)"]]}', '{"code":null,"roles":[]}'], 'AI 원래 답 요약, 전화번호 모양은 가림')
   assert(!JSON.stringify(unreg).includes('Liên hệ') && !JSON.stringify(unreg).includes('0912'), '판정 근거에도 원문 글자·전화번호 없음')
   // 판정 불일치(대표 2026-12-21): 저장된 같은 글 공고의 직업 대분류(8 — 81530)와 이번 판정(3)이 다르면 등록 가능·수집 안 함으로 세지 않고 불일치로
   const flip = await replayOne(db, name, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp' }) }, readAddress: async () => ({}),
