@@ -205,10 +205,6 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
             lines.append(f"- {label}: {json.dumps(safe(place), ensure_ascii=False)}")
         if isinstance(check.get("occupation"), dict):
             lines.append(f"- AI 직업분류 답: {json.dumps(safe(check['occupation']), ensure_ascii=False)}")
-    # AI가 버린 지도 후보를 다시 견준 값(대표 2026-12-24 「AI 판정으로 시험」) — 비교용일 뿐 위 판정을 바꾸지 않는다
-    trial = [t for t in (got.get("place_ai") or []) if isinstance(t, dict)]
-    for t in trial:
-        lines.append(f"- AI 위치 판정(시험): {'고름 ' + json.dumps(safe(t['pick']), ensure_ascii=False) if t.get('pick') else '안 고름'} · 까닭 {safe(t.get('why'))} · 후보 {safe(t.get('candidates'))}곳 · 주소 {json.dumps(safe(t.get('address') or ''), ensure_ascii=False)}")
     if isinstance(got.get("occupation_mismatch"), dict):
         mm = got["occupation_mismatch"]
         lines.append(f"- 직업분류 판정 불일치: 저장된 공고 {json.dumps(safe(mm.get('before') or []), ensure_ascii=False)} → 이번 판정 {json.dumps(safe(mm.get('after') or []), ensure_ascii=False)}")

@@ -165,6 +165,8 @@ function mergedProvinces(one:(typeof ORIGINAL_PROVINCES)[number], address:string
  const text=' '+normalizePlaceText(address+' '+context)+' '
  if(one.aliases.some(alias=>text.includes(' '+alias+' cu ')))return [one]
  const hits=new Set<string>()
- for(const {heads,core,olds} of names)if(heads.some(h=>text.includes(' '+h+' '+core+' ')))for(const k of olds)hits.add(k)
+ // 앞말 없이 쉼표 칸 하나가 통째로 그 동·군 이름이어도 같다("KCN Đại An Mở Rộng, Tứ Minh, Hải Phòng", 대표 2026-12-24) — 칸 안의 일부 글자만 같은 것은 세지 않는다.
+ const parts=new Set((address+','+context).split(/[,\n]/).map(x=>normalizePlaceText(x).trim()))
+ for(const {heads,core,olds} of names)if(parts.has(core)||heads.some(h=>text.includes(' '+h+' '+core+' ')))for(const k of olds)hits.add(k)
  return [one,...ADMINISTRATIVE_AREAS.filter(a=>a.key!==one.key&&hits.has(a.key))]
 }

@@ -12,7 +12,7 @@ import { foldSource } from './sourceVerbatim'
 // 같은 곳을 빠짐없이 적었으면 그 줄을 쓴다(Lee 2026-12-06 — 11-07 '사이트 칸 먼저' 폐기).
 // 그때 location은 수집 그룹 지역(원문에 이름이 있을 때만)이고, 읽은 주소 + 지역이 위치 글자가 된다.
 // company: 사이트 회사 칸(TopCV 등)만. 없으면 원문(source_text) → 포스터 글자(poster_text) 순으로 회사 이름 읽기 한 곳(companyReader)으로 읽는다.
-export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown; ai_addresses?: unknown; pins?: unknown }
+export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown; ai_addresses?: unknown; pins?: unknown; /** 규칙이 못 찾으면 AI가 지도 후보를 고르는 수집원인지(intakeEngine PLACE_AI_SOURCES) */ place_ai?: unknown }
 export interface PrecheckVerdict { findable: boolean; kind: string; reason: string }
 
 /** API 오류의 종류(한 곳): 한도 초과(우리 월 한도·429)와 그 밖의 장애를 가른다. 둘 다 '못 찾음'이 아니다. */
@@ -25,7 +25,7 @@ export function checkBlocked(d: Pick<LocationDecision, 'failed' | 'deferred' | '
   const ev = String(d.evidence ?? '')
   if (/google:quota/.test(ev)) return 'google_quota'
   if (d.deferred || /(vietmap|goong):quota/.test(ev)) return 'provider_quota'
-  if (d.failed || /(google|vietmap|goong):provider_failed/.test(ev)) return 'provider_failed'
+  if (d.failed || /(google|vietmap|goong|place_ai):provider_failed/.test(ev)) return 'provider_failed'
   return null
 }
 

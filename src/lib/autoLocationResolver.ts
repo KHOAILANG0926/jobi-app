@@ -39,6 +39,8 @@ export interface ResolverDeps {
   google?(text: string): Promise<unknown>
   /** 보류함 '못 찾음' 7일 뒤 다시 확인(Codex #619): 저장된 Google 결과를 쓰지 않고 새로 묻는다(새 결과는 같은 열쇠에 저장). */
   refreshGoogle?: boolean
+  /** 규칙이 모두 못 찾았을 때 Google이 준 후보 가운데 원문이 말하는 바로 그 곳의 번호(0 = 없음)를 AI가 고른다(대표 2026-12-24, 켠 수집원만). 부르지 못하면 던진다 → 지금 확인 못 함. */
+  pickPlace?(target: { address: string; candidates: string[] }): Promise<number>
   /** 우리 사업장 위치 기억(Lee 2026-11-26): 같은 회사 + 같은 사업장(DB location_private.same_site_address)에 이미 확정된 좌표(Google·VietMap·관리자 확정).
    *  DB public.location_site_memory 한 곳. 없으면(조회 실패 포함) 기존 순서(Google부터)로 찾는다. */
   siteMemory?(company: string, address: string): Promise<{ lat: number; lng: number; source: string }[]>
@@ -156,6 +158,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       return data
     } catch (e) { failed = true; reasons.push(`vietmap:${errorKind(e)}`); return null }
   }
+  const candidates: PlaceCandidate[] = []
   const targets = (job.targets.length ? job.targets : [{ address: job.location, workLocationId: null }]).filter((t) => !parkUnnamed(t.address.trim() || job.location))
   // 어느 공단인지 적히지 않은 주소는 지도가 답한 자리가 맞는지 가릴 근거가 없다 — 묻지 않고 못 찾음으로 돌려 사람 확인으로 보낸다(대표 2026-12-23).
   if (!targets.length) return { kind: 'unresolved', failed: false, deferred: false, evidence: 'address:park_unnamed' }
@@ -216,7 +219,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       }
     }
     if (job.company.trim() && deps.google) {
-      const found = await resolveByCompanyName(job, sorted, deps, at, reason => reasons.push(reason), inside, { goong: false })
+      const found = await resolveByCompanyName(job, sorted, deps, at, reason => reasons.push(reason), inside, { goong: false, seen: candidates })
       if (found) return found
     }
     let vmQueried = false // 실제로 VietMap에 물어본 적이 있는지 — 주소가 검색 가능한 모양이 아니면 0번(위치 못 찾은 이유를 '못 맞춤'과 '안 물어봄'으로 가른다, 2026-11-28 #701)
@@ -259,6 +262,10 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
     if (gate?.kind === 'gate' && gate.source.ref && gate.satelliteChecked && validPoint(gate)) {
       const kept = await inside({kind:'gate',lat:gate.lat,lng:gate.lng,source:`${gate.source.provider} ${gate.source.ref}`,checkedAt:gate.satelliteChecked,failed,deferred,evidence:reasons.join('\n')})
       if (kept) return kept
+    }
+    if (deps.pickPlace && !checkBlocked({ failed, deferred, evidence: reasons.join('\n') })) {
+      const found = await resolveByAi(sorted, candidates, deps, at, reason => reasons.push(reason), inside)
+      if (found) return found
     }
     // 공단 중심·표에 없는 공단·동 중심·행정구역 중심 같은 대략 위치는 찾지도 찍지도 않는다(Lee 2026-11-11 절대 원칙, Codex #702 — 버릴 결과를 만들려고 지도 호출을 쓰지 않음).
   } catch (e) { failed = true; reasons.push(`resolve:${errorKind(e)}`) } // Cache/reservation unavailable: fail closed; no more requests. 어느 단계 뒤였는지는 앞의 근거 줄 순서로 본다.
@@ -314,11 +321,33 @@ async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'
   return null
 }
 
+type PlaceCandidate = { address: string; hit: ReturnType<typeof googlePlaceHits>[number] }
+// 거리·동·지역 자체는 근무지가 아니다(대략 위치 금지) — AI에게 보이지 않는다.
+const AREA_TYPES = new Set(['route', 'political', 'locality', 'postal_code', 'neighborhood'])
+/** 규칙이 모두 못 찾은 근무지의 Google 후보를 AI가 원문과 견줘 한 곳을 고른다(대표 2026-12-24). 좌표는 Google이 준 그대로이고 AI는 번호만 답한다.
+ *  번지·건물·공단이 적힌 주소만 묻는다(지역만 적힌 주소는 가릴 근거가 없음). 다른 공단·원래 성 밖 금지는 AI 답보다 먼저 지킨다. */
+async function resolveByAi(targets: ResolverJob['targets'], seen: PlaceCandidate[], deps: ResolverDeps, at: string, reason: (reason: string) => void, inside: Inside): Promise<LocationDecision | null> {
+  for (const target of targets) {
+    const address = target.address.trim()
+    if (!address || areaOnly(address) || hasConflictingProvinces(address) || !(parseStreetAddress(address).detailed || parkWordsOf(address).length)) continue
+    const hits = [...new Map(seen.filter((c) => c.address === address && validPoint(c.hit) && !c.hit.types.some((t) => AREA_TYPES.has(t)) && !parksDiffer(address, c.hit.address, parksAt(c.hit))).map((c) => [c.hit.id, c.hit])).values()].slice(0, 8)
+    if (!hits.length) continue
+    let pick = 0
+    try { pick = await deps.pickPlace!({ address, candidates: hits.map((h) => `${h.name} | ${h.address}`) }) } catch { reason('place_ai:provider_failed'); return null }
+    const hit = hits[pick - 1]
+    if (!hit) { reason('place_ai:no_same_place'); continue }
+    const kept = await inside({ kind: 'exact', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (company)`, checkedAt: at, address, resolvedAddress: hit.address, workLocationId: target.workLocationId,
+      evidence: [`[Tự động] Tìm theo tên công ty trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, 'Cách chọn: ai_same_place', 'Google: place location'].join('\n') })
+    if (kept) return kept
+  }
+  return null
+}
+
 /** 회사 이름으로 찾기. Google이 같은 이름 1곳을 알면 그 장소 좌표를 추가 검증 없이 확정(exact)으로 채택한다(Lee 2026-11-23 확정 —
  * 예전에는 VietMap·Goong 번지 확인이 없으면 대략 위치(area)로 낮췄다). Goong 같은 이름 1곳도 같은 방식. 못 찾으면 null. */
 async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targets'], deps: ResolverDeps, at: string,
   reason: (reason: string) => void, inside: Inside,
-  use: { goong?: boolean; google?: boolean } = {}): Promise<LocationDecision | null> {
+  use: { goong?: boolean; google?: boolean; seen?: PlaceCandidate[] } = {}): Promise<LocationDecision | null> {
   // keys: 첫 열쇠에 저장, 읽을 때는 차례로(Google 열쇠는 googleCacheKeys 한 곳 — 검색 글자 완전 일치).
   const ask = async (key: unknown[] | string[], call: () => Promise<unknown>, provider = String(key[1])) => {
     const keys = provider === 'google' && key.every((x) => typeof x === 'string' && x.startsWith('[')) ? key as string[] : [JSON.stringify(key)]
@@ -362,6 +391,7 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
         // 첫 검색어는 상세 Google 버튼과 같은 말(회사 이름, 원문 주소 전체). 검색 글자가 완전히 같으면 저장된 결과를 다시 쓴다(googleCacheKeys 한 곳).
         const gText = googleSearchText(q, address, intake)
         const hits = googlePlaceHits(await ask(googleCacheKeys(q, address, intake), () => deps.google!(gText), 'google'))
+        use.seen?.push(...hits.map((hit) => ({ address, hit })))
         const pick = pickCompanyPlace(names, address, hits, { googleSingle: true, intake })
         if (!pick.hit) {
           reason(`google:${pick.reason}`)

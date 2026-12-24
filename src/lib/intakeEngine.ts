@@ -101,6 +101,8 @@ function labelMerged(job: IntakeJob, row: Record<string, unknown>): boolean {
   return rows.length === 1 && Array.isArray(job.recruitment_regions) && job.recruitment_regions.length > 1
 }
 
+/** 규칙이 위치를 못 찾았을 때 AI가 지도 후보를 고르는 수집원(대표 2026-12-24 "Zalo에 적용"). 다른 수집원은 대표가 정하면 더한다. */
+export const PLACE_AI_SOURCES = new Set(['zalo'])
 /** 위치 확인에 보내는 원문 — 입구 precheck_input과 같다. */
 export function precheckInput(job: IntakeJob): Record<string, unknown> {
   return {
@@ -114,6 +116,7 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
     ...(Array.isArray(job._ai_addresses) ? { ai_addresses: [...job._ai_addresses] } : {}),
     ...(Array.isArray(job._pins) ? { pins: job._pins } : {}),
     recheck: job._recheck === true,
+    ...(PLACE_AI_SOURCES.has(str(job.source)) ? { place_ai: true } : {}),
     // 이미 등록된 공고의 위치 보완(locate)만 사이트 칸 여러 줄을 그대로 둔다 — 새 공고(decide)는 지점별로 나눈다(감사 F5)
     ...(job._keep_site_rows === true ? { keep_site_rows: true } : {}),
   }

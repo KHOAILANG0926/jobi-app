@@ -341,3 +341,22 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.equal(bindIntakePoints({company:'Other',location:addr},raw), null)
   assert.equal(bindIntakePoints({company:'Demo',location:'B'},raw), null)
 }
+
+// 지도 후보 AI 판정(대표 2026-12-24 "Zalo에 적용"): 켠 수집원 입력(place_ai)일 때만 부르고, 고른 Google 좌표가 근무지 번호와 함께 저장 쪽으로 넘어간다
+{
+  const { precheckLocation } = await import('./_lib/auto-location-runtime.mjs')
+  const none = () => { const q: any = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? (ok: (v: unknown) => void) => ok({ data: null, error: null }) : () => q), apply: () => q }); return q }
+  const db: any = { from: none, rpc: none }
+  const google = async () => ({ places: [{ id: 'hr1', displayName: { text: '96 Đ. Số 1' }, formattedAddress: '96 Đ. Số 1, An Lạc, Hồ Chí Minh', location: { latitude: 10.7226, longitude: 106.6137 }, types: ['street_address'] }] })
+  const input = { company: 'HRTECH', source_text: 'HRTECH tuyển dụng\n96 Đường số 1, P. An Lạc, Q. Bình Tân, TP.HCM', ai_addresses: ['96 Đường số 1, P. An Lạc, Q. Bình Tân, TP.HCM'] }
+  const asked: any[] = []
+  const read = async (q: any) => { asked.push(q); return { pick: 1, why: 'same_place' } }
+  const off = await precheckLocation(db, async () => [], input, null, google, read)
+  assert.deepEqual([off.findable, asked.length], [false, 0], '켜지 않은 수집원은 AI를 부르지 않음')
+  const on = await precheckLocation(db, async () => [], { ...input, place_ai: true }, null, google, read)
+  assert.deepEqual([on.findable, on.kind, on.workplaces?.[0]?.id, on.workplaces?.[0]?.point?.lat], [true, 'exact', 'w1', 10.7226])
+  assert(asked.length === 1 && asked[0].company === 'HRTECH' && asked[0].text.includes('tuyển dụng') && asked[0].candidates[0].startsWith('96 Đ. Số 1'))
+  const down = await precheckLocation(db, async () => [], { ...input, place_ai: true }, null, google, async () => { throw new Error('AI HTTP 529') })
+  assert.deepEqual([down.findable, down.reason], [false, 'provider_failed'], 'AI 장애는 지금 확인 못 함')
+}
+console.log('auto location runtime: 지도 후보 AI — 통과')
