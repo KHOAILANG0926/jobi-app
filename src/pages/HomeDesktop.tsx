@@ -4,6 +4,7 @@ import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer, { type MapSummaryResult } from '../components/home/DesktopHomeMapExplorer'
 import MapSummaryResults from '../components/home/MapSummaryResults'
 import HeroVideo from '../components/home/HeroVideo'
+import HeroJobTicker from '../components/home/HeroJobTicker'
 import PremiumJobsSection from '../components/home/PremiumJobsSection'
 import { AdBasicSection, AdImageSection } from '../components/home/HomeRows'
 import { pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
@@ -341,6 +342,7 @@ export function Home() {
       {/* ── Brand hero: Korea bridge + local job search ─────────── */}
       <section className="home-brand-hero home-brand-hero--video">
         <HeroVideo />
+        <HeroJobTicker />
         <div className="home-brand-hero__content">
           <h1 className="home-brand-hero__title">
             <T>Kết nối người Việt</T><br />
@@ -349,10 +351,6 @@ export function Home() {
           <p className="home-brand-hero__lead">
             <T>Hàng nghìn cơ hội việc làm tốt đang chờ bạn</T>
           </p>
-          <NavLink to="/viec-han-quoc" className="home-hero-search home-hero-cta">
-            <span className="home-hero-cta__text"><T>Việc làm tại Hàn Quốc</T></span>
-            <span className="home-hero-cta__arrow" aria-hidden>→</span>
-          </NavLink>
           <div className="home-brand-hero__links">
             <span>{filtered.length} việc làm đang mở</span>
             <NavLink to="/viec-han-quoc">Khám phá việc làm Hàn Quốc →</NavLink>
