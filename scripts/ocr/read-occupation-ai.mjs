@@ -40,7 +40,7 @@ ${groupList}
 "other_group" is the second closest group when the same work could also belong to another group of the list (for example two groups that both operate machines); otherwise null.
 
 "hiring" is false only when the post clearly offers no job at all (for example an advertisement for a course, a class, a product, a service or a rental, or a person looking for work); otherwise true.
-"roles" lists every distinct position this post hires, one entry per position (at most 8): "role" is the position's name copied exactly, character for character, from the post text (a position, not a duty, a heading, a benefit or a pay line), in the order the post names them, and "group" is the group from the list that contains that position's work. Use [] if the post names no position.
+"roles" lists EVERY distinct position this post hires, one entry per position, from the first to the last — read the whole post and leave none out, even when there are 20 or more: "role" is the position's name copied exactly, character for character, from the post text (a position, not a duty, a heading, a benefit or a pay line), in the order the post names them, and "group" is the group from the list that contains that position's work. Use [] if the post names no position.
 
 Answer only JSON: {"hiring": true or false, "group": "<code from the list>", "other_group": "<code from the list or null>", "evidence": "<exact phrase from the post>", "title": "<exact phrase from the post or null>", "roles": [{"group": "<code from the list>", "role": "<exact phrase from the post>"}]} or {"hiring": true or false, "group": null, "evidence": null, "title": "<exact phrase from the post or null>", "roles": []} if the post names neither the role being hired nor the work done.
 
@@ -94,7 +94,7 @@ ${POST(title, text)}
 """`
 
 const fold = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase()
-export const ROLES_MAX = 8          // 한 글에서 받는 직무 수
+export const ROLES_MAX = 8          // 한 글에서 받는 직무 수 — AI에게 줄여 달라고 하지 않고, 다 적은 답을 글 순서로 앞에서부터 자른다(직무 25개 글에서 AI가 매번 다른 8개를 골라 대표 직무가 바뀌던 ADTEK 사례)
 export const ROLE_GROUPS_MAX = 3    // 첫 읽기 묶음 밖의 묶음에 대해 더 묻는 횟수 상한(묶음당 한 번)
 
 /** 이 판독기의 판(지시문 전체에서 계산) — 지시문이 바뀌면 저절로 바뀐다. 저장 전(받는 곳 보류 줄)·저장 뒤(occupation-fill 공유)에서
@@ -134,11 +134,13 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
     const role = typeof r?.role === 'string' ? r.role.trim() : ''
     if (role.length < 2 || role.length > 120 || !inSource(role) || !GROUPS.some((x) => x.code === r?.group)) continue
     if (asked.some((x) => fold(x.role) === fold(role))) continue
-    if (asked.length < ROLES_MAX) asked.push({ group: r.group, role: cut(role) })
+    asked.push({ group: r.group, role: cut(role) })
   }
   // 대표 직무: 둘 이상을 뽑으면 글(제목 → 본문)에 가장 먼저 나온 직무. AI가 직무를 어떤 순서로 답하든 같은 직무가 된다.
   const place = (role) => { const at = fold(head).indexOf(fold(role)); return at >= 0 ? at : head.length + fold(src).indexOf(fold(role)) }
-  const main = asked.length > 1 ? asked.reduce((a, b) => (place(b.role) < place(a.role) ? b : a)) : null
+  const everyRole = asked.map((x) => fold(x.role))
+  asked.sort((a, b) => place(a.role) - place(b.role)).splice(ROLES_MAX)
+  const main = asked.length > 1 ? asked[0] : null
   const other = ga.other_group !== g && GROUPS.some((x) => x.code === ga.other_group) ? ga.other_group : null
   const near = [main?.group ?? g, ...(main && main.group !== g ? [] : [other])].filter(Boolean)   // 둘째 후보는 첫 묶음과 견줄 때만 뜻이 있다
   if (main) g = main.group
@@ -160,7 +162,7 @@ export async function readOccupationByAi({ title, text }, ask = (p, o) => askJSO
   }
   named_title = named(a?.title) || named_title
   // 제목도 직무 하나를 고른 답이면 대표 직무로 맞춘다(여러 직무를 묶는 제목은 그대로)
-  if (main && asked.some((x) => fold(x.role) === fold(named_title))) named_title = named(main.role) || named_title
+  if (main && everyRole.includes(fold(named_title))) named_title = named(main.role) || named_title
   const code = a?.code, evidence = a?.evidence
   photo_class = checkPhotoClass(a, src)                                        // 같은 호출에서 근무환경·생산 제품도 받는다(추가 호출 없음) — 근거가 원문에 없으면 미확인
   if (code === null || code === undefined) {
