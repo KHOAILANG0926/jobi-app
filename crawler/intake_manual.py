@@ -213,7 +213,7 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
     if isinstance(got.get("blocked"), dict):
         b = got["blocked"]
         lines.append(f"- 막은 쓰기: DB 쓰기 {safe(b.get('writes'))} · 월 한도 기록 {safe(b.get('reserve'))}" + (f" · 막은 함수 {safe(b.get('rpc'))}" if b.get("rpc") else ""))
-    for key, label in (("unfound", "못 찾은 지점"), ("deferred", "지금 확인 못 한 지점")):
+    for key, label in (("unfound", "못 찾은 지점"), ("deferred", "보류한 지점(사유 · 주소)")):
         if got.get(key):
             lines.append(f"- {label}: {json.dumps(safe(got.get(key)), ensure_ascii=False)}")
     lines.append("- 실제 호출: " + " · ".join(f"{label} {calls[k]}" for k, label in CALL_KINDS))

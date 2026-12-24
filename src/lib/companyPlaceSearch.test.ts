@@ -144,7 +144,22 @@ console.log('companyPlaceSearch: Điện Tử 앞머리 통과')
   const H = (id: string, name: string, address: string) => ({ id, name, address })
   const one = [H('g1', 'Foster Electric', 'Khu công nghiệp Quế Võ, Bắc Ninh')]
   const addr = 'Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, phường Từ Sơn, tỉnh Bắc Ninh'
-  assert(pickCompanyPlace('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', addr, one, { googleSingle: true }).hit?.id === 'g1', 'google: single same-name place adopted despite other park')
+  // 대표 2026-12-23(11-23 규정 변경): 원문과 후보의 공단이 서로 다르면 Google 같은 이름 1곳도 채택하지 않는다. 후보 주소에 공단이 없거나 같으면 예전처럼 채택.
+  const google = (address: string, place: string) => pickCompanyPlace('Foster Electric', address, [H('g', 'Foster Electric', place)], { googleSingle: true })
+  assert(pickCompanyPlace('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', addr, one, { googleSingle: true }).reason === 'park_mismatch', 'google: single same-name place in another park rejected')
+  for (const [address, place, same, why] of [
+    [addr, 'Số 01, KCN đô thị và dịch vụ VSIP Bắc Ninh, Từ Sơn, Bắc Ninh', true, '같은 단지의 다른 표기'],
+    [addr, 'Đường 11, Phù Chẩn, Từ Sơn, Bắc Ninh', true, '후보 주소에 공단 이름 없음'],
+    ['12 Trần Phú, Bắc Ninh', 'KCN Quế Võ, Bắc Ninh', true, '원문에 공단 이름 없음(번지로 다시 거르지 않음)'],
+    ['KCN Quế Võ 3', 'Lô A, KCN Quế Võ III, Việt Hùng, Bắc Ninh', true, '로마 숫자 순번'],
+    ['KCN Tiên Sơn – Bắc Ninh', 'Khu công nghiệp Tiên Sơn, Hoàn Sơn, Bắc Ninh', true, '표에 없는 같은 공단'],
+    ['KCN Yên Phong', 'KCN Yên Phong mở rộng, Bắc Ninh', true, '확장 구역'],
+    ['KCN Tiên Sơn – Bắc Ninh', 'KCN Quế Võ 3, Việt Hùng, Bắc Ninh', false, '표에 없는 공단 ↔ 표의 공단'],
+    ['KCN Quế Võ, Bắc Ninh', 'KCN Quế Võ 3, Bắc Ninh', true, '원문에 순번 없음은 다르다는 근거가 아님'],
+    ['KCN Quế Võ 1', 'KCN Quế Võ 3, Bắc Ninh', false, '순번이 다름'],
+    ['KCN Đồng Văn, Hà Nam', 'KCN Đồng Văn IV, Hà Nam', true, '표에 없는 공단, 순번 없음'],
+    ['KCN Đồng Văn IV, Hà Nam', 'KCN Đồng Văn 1, Duy Tiên, Hà Nam', false, '표에 없는 공단의 순번이 다름'],
+  ] as [string, string, boolean, string][]) assert((google(address, place).hit !== null) === same, `google 공단 대조: ${why}`)
   assert(pickCompanyPlace('Công Ty TNHH Điện Tử Foster (Bắc Ninh)', addr, one).hit === null, 'non-google providers keep park check')
   const two = [H('g1', 'Foster Electric', 'KCN Quế Võ, Bắc Ninh'), H('g2', 'Foster Electric', 'KCN Yên Phong, Bắc Ninh')]
   assert(pickCompanyPlace('Foster Electric', 'KCN Yên Phong, Bắc Ninh', two, { googleSingle: true }).hit?.id === 'g2', 'google: several same-name places still narrowed by park')

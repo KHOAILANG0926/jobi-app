@@ -187,7 +187,10 @@ export async function precheckLocation(db, request, input, goong = null, google 
   const workplaces = !verdict.findable ? [] : job.targets
     .filter((t) => confirmed.includes(t.address) || points.some((p) => p.workplaceId === t.workplaceId))
     .map((t) => ({ id: t.workplaceId, address: t.address, point: pointOf(t.workplaceId) }))
-  return { ...verdict, ...(points.length ? { points } : {}), ...(workplaces.length ? { workplaces } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind) } : {}), ...who,
+  // 못 찾은 지점마다 자기 판정 근거(사유 코드·따르지 않은 Google 후보) — 받는 곳이 지점별 사람 확인 보류 줄에 남긴다(대표 2026-12-23)
+  const evidenceOf = (a) => ({ kind: 'unresolved', evidence: found.unfoundStores?.find((s) => s.address === a)?.evidence ?? (found.kind === 'unresolved' ? found.evidence : '') ?? '' })
+  const unfoundStores = unfound.map((a) => ({ address: a, workplaceId: job.targets.find((t) => t.address === a)?.workplaceId, reasons: locationTraceReasons(evidenceOf(a)), google_candidates: locationTraceCandidates(evidenceOf(a)) }))
+  return { ...verdict, ...(points.length ? { points } : {}), ...(workplaces.length ? { workplaces } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind), unfound_stores: unfoundStores } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 
