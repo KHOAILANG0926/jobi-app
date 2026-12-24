@@ -1,3 +1,7 @@
+## 2026-12-24 — 승인 규칙: PC 메인 화면은 채팅 "적용" 한 번으로 (Claude)
+- 요청: 대표 "승인하라고 했는데 왜 또 승인하라고 하냐고 — 그 규칙을 바꿔야 돼".
+- 변경: `decision-approval-gate.mjs` MAIN_SCREEN(메인 전용 파일은 Approve 대상에서 제외)·시험, CLAUDE.md·AGENTS.md·RULES_CORE.md. 배너 CSS는 `src/pages/home-desktop.css`로 옮김(화면 그대로). 공고 상세·공용 CSS·앱 화면은 예전대로 승인.
+
 ## 2026-12-24 — PC 메인 배너: 서울 사진 → 일하는 사람들 영상, 한국 일자리 버튼 (Claude)
 - 요청: 대표 "이 사진을 대체하자"(PC 메인 배너 캡처) → "하단 박스 너무 유치해" → "B로 데모" → "적용해줘"(데모 demo/home-hero-video).
 - 변경: `HeroVideo.tsx`(소리 없는 30초 반복 영상, 1.7MB), `HomeDesktop.tsx`·`index.css`(`.home-brand-hero--video`), `public/images/home-hero-workers.mp4·webp`. 가로 흰 박스·국기 삭제, 왼쪽 작은 검정 버튼(가는 곳 그대로). 휴대폰(HomeMobile)·글자·칸 높이는 그대로.

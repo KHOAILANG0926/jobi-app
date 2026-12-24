@@ -39,6 +39,13 @@ assert.equal(gate({ files: frame, comments: [lee(`LEE-DEMO-APPLY ${sha}\n\n_Gene
 const leeReview = [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: sha }]
 assert.equal(gate({ files: frame, reviews: leeReview }).approved, true, '화면 틀은 Lee GitHub 승인 리뷰로 통과')
 assert.equal(gate({ files: frame, comments: [lee(`LEE-DEMO-APPLY ${old}`)] }).approved, false, '옛 커밋 승인은 무효')
+// PC 메인 화면(대표 2026-12-24): 메인 전용 파일은 자동, 공고 카드·상세·공용 CSS가 하나라도 섞이면 그대로 승인 대상
+{
+  const main = ['src/pages/HomeDesktop.tsx', 'src/components/LayoutDesktop.tsx', 'src/components/home/DesktopHomeMapExplorer.tsx', 'src/components/home/map/DesktopGeoapifyMapCanvas.tsx', 'src/pages/home-desktop.css'].map((filename) => ({ filename, patch: '+x' }))
+  assert.equal(gate({ files: main }).approved, true, 'PC 메인 화면 파일만 바꾼 PR은 자동')
+  for (const f of ['src/pages/JobDetail.tsx', 'src/index.css', 'src/components/apply.css']) assert.equal(gate({ files: [...main, { filename: f, patch: '+x' }] }).approved, false, `${f}가 섞이면 승인 대상`)
+  assert.equal(gate({ files: main, labels: [NEEDS_LEE_LABEL] }).approved, false, 'needs-lee 라벨은 메인 화면이어도 승인 대상')
+}
 // 앱 화면 디자인(대표 2026-11-29): src/app/**의 .tsx·.css 변경은 대표가 현재 커밋에 Approve해야 병합 — 기존 판정 경로 재사용. 시험 파일·데이터/훅(.ts)은 대상 아님.
 {
   const appUi = [{ filename: 'src/app/screens/HomeScreen.tsx', patch: '+x' }]

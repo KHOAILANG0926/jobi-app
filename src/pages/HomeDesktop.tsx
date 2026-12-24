@@ -22,6 +22,7 @@ import { computePreferredCategories, DEFAULT_JOB_SEARCH_PARAMS, filterAndSortJob
 import { loadSavedJobIds, toggleSavedJobId } from '../lib/storage'
 import type { Job, JobCategory } from '../types/job'
 import { T } from '../lib/i18n'
+import './home-desktop.css'
 
 /* ── Static data ─────────────────────────────────────────────────── */
 

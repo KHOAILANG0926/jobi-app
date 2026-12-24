@@ -122,7 +122,10 @@ export function dependencyRisks({ files, basePkg, headPkg, baseLock, headLock })
 export function approvedFramePaths(baselineSource) {
   return [...String(baselineSource ?? '').matchAll(/"path":\s*"([^"]+)"/g)].map((m) => m[1])
 }
-export const frameApproved = (path, framePaths) => framePaths.includes(path)
+// PC 메인 화면(대표 2026-12-24 "승인하라고 했는데 왜 또 승인하라고 하냐고 — 그 규칙을 바꿔야 돼"): 채팅에서 데모를 보고 "적용"이라고 한 PC 메인 화면 변경은 GitHub Approve를 다시 요구하지 않는다.
+// 틀 잠금 목록에서 메인 전용 파일만 뺀다 — 공고 카드·상세와 공용 CSS(JobDetail.tsx·index.css·apply.css)는 그대로 승인 대상이고, 이 파일들도 내용 검사(contentRisks)는 받는다.
+export const MAIN_SCREEN = (path) => /^src\/(pages\/HomeDesktop\.tsx|components\/LayoutDesktop\.tsx|components\/home\/(map\/)?Desktop\w+\.tsx)$/.test(path)
+export const frameApproved = (path, framePaths) => framePaths.includes(path) && !MAIN_SCREEN(path)
 // ⑫ 앱 화면 디자인(대표 2026-11-29): 앱 화면(`src/app/**`의 .tsx·.css)을 바꾼 PR은 대표가 실제 Preview 화면을 직접 확인하고 현재 커밋에 Approve해야 병합된다 — 자동 검사 통과만으로 시안 일치를 인정하지 않는다(CLAUDE.md 「앱 디자인 변경과 완료 판정」).
 //    기존 판정 경로(같은 Approve 리뷰·같은 댓글·같은 봇 병합 보류)를 그대로 쓴다. 시험 파일·데이터/훅(.ts)은 화면 모양이 아니라 대상이 아니다.
 // 통제 구조 C(대표 2026-12-06 "검사기 자체의 약화 방지"): 필수 화면 검사(app-screen-check.yml)가 실행하는 기존 검사기 스크립트의 기준을 바꾸는 PR은 대표 승인.
