@@ -9,7 +9,7 @@
 .layout--d .header-top { border-bottom: 0; }
 .layout--d .header-top__inner { max-width: 1320px; padding: 24px 20px 0; justify-content: flex-start; gap: 36px; }
 .layout--d .header-top__brand { gap: 8px; }
-.layout--d .header-top__logo { height: 46px; margin: -3px 0; }
+.layout--d .header-top__logo { width: auto; height: 74px; margin: -20px 0 -12px; }   /* 3D 글자 로고(대표 2026-12-24). 위아래 빈자리로 나와 머리 줄 높이는 그대로 */
 .layout--d .header-top__title { font-size: 24px; font-weight: 800; letter-spacing: -0.6px; color: var(--ch-red); }
 .layout--d .header-top__tagline { display: none; }
 .layout--d .header-search { flex: 0 1 440px; height: 42px; border: 1px solid var(--ch-red); border-radius: 24px; padding: 0 16px 0 24px; background: #fff; overflow: visible; }
@@ -39,6 +39,8 @@
 }
 @media (max-width: 1100px) {
   .layout--d .header-top__inner { gap: 20px; }
+  .layout--d .header-top__logo { height: 60px; margin: -14px 0 -8px; }
+  .layout--d .header-search { flex-basis: 260px; }
   .layout--d .header-tab { padding-right: 18px; font-size: 16px; }
   .layout--d .header-tab--split { padding: 0; }
   .layout--d .header-tab__arrow-btn { padding-right: 16px; }
@@ -114,7 +116,7 @@
 .layout--m .layout__header { border-bottom: 1px solid var(--ch-line); box-shadow: none; }
 .layout--m .header-top { border-bottom: 0; }
 .layout--m .header-top__inner { padding: 10px 16px 0; gap: 8px; }
-.layout--m .header-top__logo { height: 28px; }
+.layout--m .header-top__logo { width: auto; height: 48px; margin: -8px 0 -4px; }
 .layout--m .header-top__title { font-size: 19px; letter-spacing: -0.5px; color: var(--ch-red); }
 .layout--m .header-top__tagline { display: none; }
 .layout--m .header-tabs__actions { width: 100%; padding: 8px 0 2px; border-top: 0; justify-content: flex-end; gap: 6px; }
