@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react'
 import { useBrandsOptional } from '../../context/BrandsContext'
 import { brandLogoFor } from '../../lib/brandLogo'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
+import { companySiteLogoUrl } from '../../lib/companyLogo'
 import { isNewJob, isNewToday, type FirstPublished } from '../../lib/firstPublished'
 import type { MapEntry } from '../../lib/mapR1'
 import { formatDistance } from '../../lib/nearSearch'
@@ -49,13 +50,14 @@ const SHIFT = { day: 'Ca ngày', night: 'Ca đêm', rotating: 'Xoay ca' } as Rec
 const workLabel = (job: Job) => (job.shiftType && SHIFT[job.shiftType]) || (job.employmentType && WORK_TYPE[job.employmentType])
 
 /** 고른 위치·반경·조건에 맞고 최근 7일(베트남 날짜) 안에 처음 공개된 공고만, 최신순. 3개가 넘으면 오른쪽으로 넘긴다. 없으면 숨긴다 — 다른 지역 공고로 채우지 않는다. */
-export function NewTodaySection({ entries, published, href }: { entries: MapEntry[]; published: FirstPublished; href: string }) {
+export function NewTodaySection({ entries, published, href, plain = false }: { entries: MapEntry[]; published: FirstPublished; href: string; plain?: boolean }) {
   const titleTr = useJobTitleTranslations()
   const fresh = entries.filter(e => isNewJob(e.job.id, published)).sort((a, b) => published.get(b.job.id)!.localeCompare(published.get(a.job.id)!))
   if (!fresh.length) return null
-  return <Row className="new-today" arrows head={<><h2><T>Việc làm mới quanh nhà</T></h2><p><T>{`${fresh.length} việc làm mới gần bạn trong 7 ngày`}</T></p></>} aside={<NavLink className="near-link" to={href}><T>Xem tất cả</T></NavLink>}>
+  return <Row className={`new-today${plain ? ' new-today--plain' : ''}`} arrows head={<><h2><T>Việc làm mới quanh nhà</T></h2><p><T>{`${fresh.length} việc làm mới gần bạn trong 7 ngày`}</T></p></>} aside={<NavLink className="near-link" to={href}><T>Xem tất cả</T></NavLink>}>
     {fresh.map(({ job, distanceKm }) => {
       const work = workLabel(job)
+      if (plain) return <PlainNewCard key={job.id} job={job} title={titleTr(job.id) ?? cardTitle(job.title, job.company)} distanceKm={distanceKm} work={work} today={isNewToday(job.id, published)} />
       return <NavLink key={job.id} className="new-card" to={`/viec-lam/${job.id}`}>
         <span className="new-card__pic"><JobPhoto job={job} />{isNewToday(job.id, published) && <b><T>Mới hôm nay</T></b>}</span>
         <strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
@@ -63,7 +65,22 @@ export function NewTodaySection({ entries, published, href }: { entries: MapEntr
         <span className="new-card__pay"><PayLine job={job} /></span>
       </NavLink>
     })}
+    {plain && fresh.length < 4 && <NavLink className="new-plain new-plain--all" to={href}><T>Xem tất cả</T><ChevronRight size={20} /></NavLink>}
   </Row>
+}
+
+/** PC 새 일자리 흰 카드: 위아래 사진 줄 사이에서 눈을 쉬게 사진 없이 로고·글자만. 로고가 없으면 업체 이름 첫 글자. */
+function PlainNewCard({ job, title, distanceKm, work, today }: { job: Job; title: string; distanceKm: number | null; work?: string; today: boolean }) {
+  const logo = brandLogoFor(job, useBrandsOptional()) ?? companySiteLogoUrl(job.companyDomain)
+  const [failed, setFailed] = useState(false)
+  const { name, place } = cardCompanyParts(job.company, shortArea(job.location))
+  return <NavLink className="new-plain" to={`/viec-lam/${job.id}`}>
+    <span className="new-plain__top"><span className="new-plain__logo" translate="no">{logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : <b>{[...name.trim()][0]?.toUpperCase()}</b>}</span>{today && <em><T>Mới hôm nay</T></em>}</span>
+    <span className="new-plain__name" translate="no">{name}</span>
+    <strong translate="no">{title}</strong>
+    <span className="new-plain__pay"><PayLine job={job} /></span>
+    <span className="new-plain__meta"><MapPin size={14} />{distanceKm !== null ? formatDistance(distanceKm) : place}{work && <> · <T>{work}</T></>}</span>
+  </NavLink>
 }
 
 /** 오른쪽 위 흰 상자: 로고, 없으면 업체명 */

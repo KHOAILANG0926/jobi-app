@@ -101,6 +101,23 @@
 .new-card > strong { font-size: 16px; font-weight: 600; line-height: 24px; }
 .new-card__meta { color: #6b7280; }
 
+/* PC 새 일자리 흰 카드(사진 없음) — 위아래 줄과 같은 4칸 */
+.home-row.new-today--plain { --cols: 4; --gap: 14px; }
+.new-today--plain .home-row__arrows { margin-left: auto; }   /* 화살표를 가운데가 아니라 "전체 보기" 옆에 */
+.home-row__track > a.new-plain { display: flex; flex-direction: column; box-sizing: border-box; min-height: 212px; padding: 18px; border: 1px solid #e2e6ea; border-radius: 18px; background: #fff; font-size: 14px; line-height: 21px; }
+.home-row__track > a.new-plain:hover { border-color: var(--near-green); }
+.new-plain__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.new-plain__logo { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; flex: none; }
+.new-plain__logo img { max-width: 100%; max-height: 100%; border-radius: 8px; object-fit: contain; }
+.new-plain__logo b { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 12px; background: #eef4f0; color: var(--near-green); font-size: 20px; }
+.new-plain__top em { padding: 4px 10px; border-radius: 999px; background: #e9f5ee; color: var(--near-green); font-size: 12px; font-style: normal; font-weight: 600; line-height: 18px; }
+.new-plain__name { overflow: hidden; color: #6b7280; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.new-plain > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 2px 0 6px; font-size: 16px; font-weight: 600; line-height: 23px; }
+.new-plain__pay { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-plain__meta { display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 10px; color: #6b7280; font-size: 13px; }
+.new-plain__meta svg { flex: none; color: var(--near-green); }
+.home-row__track > a.new-plain--all { flex-direction: row; align-items: center; justify-content: center; gap: 4px; border-style: dashed; background: transparent; color: var(--near-green); font-size: 15px; font-weight: 600; }
+
 .ad-badge { width: fit-content; margin: 10px 0 0 auto; padding: 2px 8px; border: 1px solid #dfe3e8; border-radius: 6px; background: #fff; color: #8a929c; font-size: 11px; line-height: 16px; }
 .ad-image__card { position: relative; display: block; height: 250px; border-radius: 18px; overflow: hidden; background: #1f2937; }
 .ad-image__card > .job-photo { height: 100%; }
