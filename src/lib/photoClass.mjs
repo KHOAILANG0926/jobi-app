@@ -7,6 +7,8 @@ import MANIFEST from '../../data/industry-photos/manifest.json' with { type: 'js
 
 export const PHOTO_CLASS_VERSION = 1
 export const PHOTO_ENVS = Object.keys(MANIFEST.environment_groups)
+/** 근무환경이 공장·창고인가(사진 목록의 업종 묶음 그대로). */
+export const isFactoryEnv = (env) => MANIFEST.environment_groups[env] === 'san_xuat_xay_dung'
 export const PHOTO_PRODUCTS = [...new Set(MANIFEST.images.map((i) => i.product).filter(Boolean))].sort()
 
 const fold = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase()

@@ -233,6 +233,30 @@ for (const [over, reason] of [
 
 
 // 포스터는 같은 사진을 실행 하나에서 한 번만 읽는다 — 회사 이름(빈 글)·위치(no_company_text)·다시 판독·기존 공고 보완 사본(locate)이 같은 사진을 다시 읽지 않게
+// 7-1) 회사 이름 없는 공단 공장 글(대표 2026-12-24): 공장이면 공단 위치로 등록, 식당·가게는 예전 그대로 수집 안 함
+{
+  const occ = (env: string, code = '8212') => ({ readOccupation: () => Promise.resolve({ code, evidence: 'Tuyển', photo_class: env ? { env } : undefined }) })
+  const none = { readCompany: () => Promise.resolve({ name: '' }), readAddresses: () => Promise.resolve({ addresses: ['KCN Quang Châu, Bắc Giang'] }) }
+  const run = async (over: Partial<IntakeDeps>, job = fb({ company: 'Nhà tuyển dụng Facebook' })) => { const sent: Record<string, unknown>[] = []
+    const r = await new IntakeEngine(deps({ ...none, precheck: (input) => { sent.push(input); return Promise.resolve({ findable: true, kind: 'gate', location: 'KCN Quang Châu, Bắc Giang' }) }, ...over })).decide(job)
+    return { r, sent } }
+  const ok = await run(occ('nha_may_dien_tu'))
+  if (ok.r.kind !== 'register') throw new Error(`이름 없는 공장: ${ok.r.kind}`)
+  eq([ok.r.jobs[0]!.company, ok.r.jobs[0]!.location, ok.sent[0]!.no_company, ok.sent[0]!.park_pin], ['', 'KCN Quang Châu, Bắc Giang', true, true], '공장 → 공단 위치, 회사 칸은 비움')
+  eq((await run(occ('', '8212'))).r.kind, 'register', '근무환경을 몰라도 생산직이면 공장')
+  for (const [env, code] of [['nha_hang', '9412'], ['cafe', '8212'], ['', '5131'], ['', '']] as const) {
+    const { r, sent } = await run(occ(env, code))
+    eq([r.kind, 'reason' in r ? r.reason : '', sent.length], ['refused', 'no_company_text', 0], `가게·식당·업무 불명은 수집 안 함(${env || code || '-'})`)
+  }
+  const noPark = await run({ ...occ('nha_may'), readAddresses: () => Promise.resolve({ addresses: ['KCN, Bắc Giang'] }) })
+  eq([noPark.r.kind, noPark.sent.length], ['refused', 0], '어느 공단인지 모르면 수집 안 함')
+  const down = await run({ readOccupation: () => Promise.resolve(null) })
+  eq([down.r.kind, 'reason' in down.r ? down.r.reason : ''], ['held', 'occupation_ai_unavailable'], '직업분류를 못 읽으면 버리지 않고 보류')
+  // 회사 이름이 있는 글: 공장이면 공단 위치 허용 표시, 식당이면 없음
+  const named = { readCompany: () => Promise.resolve({ name: 'HOTRON' }) }
+  eq([(await run({ ...named, ...occ('nha_may') })).sent[0]!.park_pin, (await run({ ...named, ...occ('nha_hang', '5131') })).sent[0]!.park_pin ?? null], [true, null], '이름 있는 글의 공단 허용은 공장만')
+}
+
 {
   const calls: Calls = []
   const e = new IntakeEngine(deps({ readCompany: (t) => { calls.push('company'); return Promise.resolve({ name: t.includes('CÔNG TY') ? 'CÔNG TY XYZ' : '' }) },

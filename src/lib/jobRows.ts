@@ -4,6 +4,7 @@ import { supabase } from './supabase.ts'
 import { stripSourceTags } from './sourceTag.ts'
 import { isDetailedAddress } from './addressParse.ts'
 import { recruitmentSummary } from './jobRecruitmentSummary.ts'
+import { shownCompany } from './industrialPark.ts'
 import { usesAlbamonLayout } from './jobQuyenLoi.ts'
 import type { AddressAccuracy, CoordinateAccuracy, GeocodeStatus, Job } from '../types/job.ts'
 
@@ -75,7 +76,7 @@ export function rowToJob(r: Record<string, unknown>, workLocations?: Job['workLo
   return ensureJobFields({
     id: `sb-${r.id}`,
     title: (r.title as string) ?? '',
-    company: (r.company as string) ?? '',
+    company: shownCompany(r.company as string | null, ...(workLocations ?? []).map((w) => w.rawAddress), r.location as string | null),
     // 2026-09-17 사용자 지시로 크롤러(classifier.py)가 알바몬 12개 대분류
     // 체계로 재분류하고 실제 DB 백필까지 완료함 — 프론트에서 별도 JS
     // 정규식(jobCategoryRules.ts)으로 다시 분류하던 방식은 이 검증된 값을

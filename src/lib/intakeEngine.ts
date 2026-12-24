@@ -6,6 +6,8 @@
 import { coversAddress, samePlace } from './addressReader.ts'
 import { plainLetters } from './sourceVerbatim.ts'
 import { fromPosterText, hasNoText } from './posterSource.ts'
+import { isFactoryEnv } from './photoClass.mjs'
+import { parkLabel } from './industrialPark.ts'
 /** 판정 전에 꾸밈 글자를 보통 글자로 바꾸는 칸(원문 글·제목·설명·회사·지역 칸). */
 const PLAIN_FIELDS = ['source_text', 'title', 'description', 'company', 'location'] as const
 
@@ -116,6 +118,8 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
     ...(Array.isArray(job._ai_addresses) ? { ai_addresses: [...job._ai_addresses] } : {}),
     ...(Array.isArray(job._pins) ? { pins: job._pins } : {}),
     recheck: job._recheck === true,
+    ...(job._park_pin === true ? { park_pin: true } : {}),
+    ...(job._no_company === true ? { no_company: true } : {}),
     ...(PLACE_AI_SOURCES.has(str(job.source)) ? { place_ai: true } : {}),
     // 이미 등록된 공고의 위치 보완(locate)만 사이트 칸 여러 줄을 그대로 둔다 — 새 공고(decide)는 지점별로 나눈다(감사 F5)
     ...(job._keep_site_rows === true ? { keep_site_rows: true } : {}),
@@ -182,7 +186,8 @@ export class IntakeEngine {
         if (name) break
       }
     }
-    if (!name) throw new Stop('no_company_text')
+    // 이름이 없으면 여기서 버리지 않고 표시만 한다 — 공단 공장 글인지(직업분류 읽기)는 위치 확인 직전에 정한다(대표 2026-12-24, location).
+    if (!name) { job.company = ''; job._no_company = true; return }
     job.company = name
     job._company_from_text = false
   }
@@ -296,7 +301,7 @@ export class IntakeEngine {
       const seen = (r: Verdict) => JSON.stringify([str(r.location), (r.addresses as unknown[] ?? []).map(str), (r.locations as unknown[] ?? []).map(str)])
       fresh = Object.keys(after).length > 0 && !HOOK_UNAVAILABLE.has(str(after.reason)) && seen(after) !== seen(before)
     }
-    if (await this.workplace(job)) fresh = true
+    if (!job._no_company && await this.workplace(job)) fresh = true
     if (text && await this.addresses(job)) fresh = true
     if (!fresh) return verdict
     job._location_reread = true
@@ -307,11 +312,17 @@ export class IntakeEngine {
   /** beforeMap: 지도 검색 직전 확인(채용 글 아님·판정 불일치면 사유) — 지도·장소 호출을 쓰기 전에 멈춘다(비용). */
   private async location(job: IntakeJob, beforeMap?: () => Promise<string | null>): Promise<Verdict> {
     await Promise.all([this.company(job), this.addresses(job)])
-    await this.workplace(job)
+    if (job._no_company) {
+      // 회사 이름을 찾으며 읽은 사진 글자에 공단이 있을 수 있다
+      if (job._poster_text) await this.addresses(job)
+    } else await this.workplace(job)
     const out = beforeMap ? await beforeMap() : null
     if (out) throw new Stop(out)
+    // 공단 위치 핀은 새 공고의 공장 글에만(대표 2026-12-24 "공단은 상관없는데 식당은 곤란해") — 이미 등록된 공고의 위치 보완(beforeMap 없음)은 그대로다.
+    if (beforeMap && factoryJob(job)) job._park_pin = true
+    if (job._no_company && !(job._park_pin && (job._ai_addresses as string[] | undefined)?.some((a) => parkLabel(a)))) throw new Stop('no_company_text')
     let verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
-    if (verdict.reason === 'no_company_text') {
+    if (verdict.reason === 'no_company_text' && !job._no_company) {
       const [url] = posters(job)
       if (url) {
         job._poster_text = await this.mustRead(job, url)
@@ -453,7 +464,9 @@ export class IntakeEngine {
     const sideReads = Promise.all([occRead, Promise.allSettled([this.workDays(job)]).then(([r]) => r)])
     // 직업분류는 회사·주소 판독과 동시에 읽고, 지도 검색 전에 채용 글 아님·판정 불일치면 멈춘다 — 수집하지 않을 공고에 지도 호출을 쓰지 않는다.
     // 분류를 못 읽었으면(장애) 여기서 막지 않고 기존 흐름(위치 확인 뒤 보류)으로 간다.
-    const beforeMap = async () => { const r = await occRead; return r.status === 'fulfilled' ? outOfScope(job) : null }
+    const beforeMap = async () => { const r = await occRead
+      if (r.status === 'rejected' && job._no_company) throw r.reason   // 공장 글인지 모르면 이름 없는 글을 버리지 않고 보류
+      return r.status === 'fulfilled' ? outOfScope(job) : null }
     let verdict: Verdict
     try {
       verdict = await this.location(job, beforeMap)
@@ -537,6 +550,12 @@ export function occupationGroup(code: unknown): string {
   const head = str(code).trim().charAt(0)
   return /\d/.test(head) ? head : ''
 }
+/** 공장·창고 글인가 — 같은 AI 읽기가 답한 근무환경(photo_class.env)으로 정한다. 근무환경을 모르면 직업 대분류가 생산·기술직(3·7·8, 단순 생산 93)일 때만. */
+function factoryJob(job: IntakeJob): boolean {
+  const env = str((job.photo_class as { env?: unknown } | null | undefined)?.env)
+  return env ? isFactoryEnv(env) : /^(?:[378]|93)/.test(str(job.occupation_code))
+}
+
 function outOfScope(job: IntakeJob): string | null {
   // 채용 글이 아님(③, 대표 2026-12-17 — 학원·상품·서비스 광고 등): 직업분류와 같은 AI 읽기가 답한다(추가 호출 없음). 수집 대상 밖과 같은 길로 지도 호출 전에 멈춘다.
   if (job._not_hiring === true) return 'not_job_posting'

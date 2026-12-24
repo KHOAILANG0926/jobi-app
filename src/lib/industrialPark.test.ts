@@ -1,6 +1,6 @@
 import { INDUSTRIAL_PARKS, type IndustrialPark } from '../data/industrialParks.ts'
 import { INDUSTRIAL_PARK_OUTLINES } from '../data/industrialParkOutlines.ts'
-import { findIndustrialPark, industrialParkDirectionsNote, industrialParkDirectionsUrl } from './industrialPark.ts'
+import { isParkPlace, parkLabel, shownCompany, findIndustrialPark, industrialParkDirectionsNote, industrialParkDirectionsUrl } from './industrialPark.ts'
 
 function assert(value: boolean, label: string) { if (!value) throw new Error(label) }
 const id = (...t: (string | undefined)[]) => findIndustrialPark(...t)?.id
@@ -90,3 +90,12 @@ assert(id('Số 1, đường 11, Khu đô thị & Dịch vụ VSIP Bắc Ninh, p
 assert(id('Khu đô thị & Dịch vụ ABC, phường Từ Sơn, Bắc Ninh') === undefined && id('Khu đô thị & Dịch vụ, phường Từ Sơn, Bắc Ninh') === undefined, '표에 없는 이름의 도시구역은 공단이 아니다')
 
 console.log('industrialPark.test.ts: all assertions passed')
+
+// 공단 위치 핀·회사 이름 없는 공장 글의 이름(대표 2026-12-24)
+assert(parkLabel('Lô C2, Khu công nghiệp Quang Châu, Việt Yên, Bắc Giang') === 'KCN Quang Châu', 'park label from address')
+assert(parkLabel('KCN Đồng Văn IV, Hà Nam') === 'KCN Đồng Văn IV' && parkLabel('CCN Hạp Lĩnh, Bắc Ninh') === 'CCN Hạp Lĩnh', 'numbered park and cluster')
+assert(parkLabel('KCN, Bắc Ninh') === '' && parkLabel('100 Nguyễn Trãi, Hà Nội') === '' && parkLabel('') === '', 'no named park → empty')
+assert(isParkPlace('KCN Quang Châu', 'Khu Công Nghiệp Quang Châu') && isParkPlace('KCN Đồng Văn IV', 'KCN Đồng Văn 4'), 'the park itself')
+assert(!isParkPlace('KCN Quang Châu', 'Công ty ABC - KCN Quang Châu') && !isParkPlace('KCN Quang Châu', 'Công ty hạ tầng KCN Quang Châu') && !isParkPlace('KCN Quế Võ', 'KCN Quế Võ 2'), 'company in the park / another numbered park is not the park')
+assert(shownCompany('', 'KCN Quang Châu, Bắc Giang') === 'Nhà máy tại KCN Quang Châu' && shownCompany('Công ty A', 'KCN Quang Châu') === 'Công ty A' && shownCompany(null, 'Hà Nội') === '', 'shown name')
+console.log('industrialPark: park label, park place and shown name passed')

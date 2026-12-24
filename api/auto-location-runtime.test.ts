@@ -360,3 +360,24 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.deepEqual([down.findable, down.reason], [false, 'provider_failed'], 'AI 장애는 지금 확인 못 함')
 }
 console.log('auto location runtime: 지도 후보 AI — 통과')
+
+// 회사 이름 없는 공단 공장 글(대표 2026-12-24): 공단 이름이 있는 근무지만 그 공단의 Google 위치(gate)로. 허용 표시가 없으면 예전 그대로 수집 안 함.
+{
+  const { precheckLocation, bindIntakePoints } = await import('./_lib/auto-location-runtime.mjs')
+  const q: any = { select: () => q, eq: () => q, not: () => q, ilike: () => q, limit: async () => ({ data: [], error: null }), in: async () => ({ data: [], error: null }), maybeSingle: async () => ({ data: null, error: null }), upsert: async () => ({ error: null }) }
+  const db = { from: () => q, rpc: async () => ({ data: null, error: null }) }
+  const asked: string[] = []
+  const google = async (text: string) => { asked.push(text); return { places: [{ id: 'kcn', displayName: { text: 'Khu công nghiệp Quang Châu' }, formattedAddress: 'Quang Châu, Việt Yên, Bắc Giang', location: { latitude: 21.2269, longitude: 106.1106 } }] } }
+  const post = { company: '', location: '', no_company: true, park_pin: true, source_text: 'CÔNG TY TUYỂN công nhân điện tử tại KCN Quang Châu, Bắc Giang hoặc Hà Nội', ai_addresses: ['KCN Quang Châu, Bắc Giang', 'Hà Nội'] }
+  const r = await precheckLocation(db, async () => null, post, null, google)
+  assert.deepEqual([r.findable, r.kind, r.reason, r.company, r.location, r.workplaces.length, r.workplaces[0].point.source], [true, 'gate', 'park_gate', '', 'KCN Quang Châu, Bắc Giang', 1, 'Google kcn (park)'])
+  assert.deepEqual(asked, ['KCN Quang Châu, Bắc Giang'])
+  for (const off of [{ park_pin: false }, { no_company: false, source_text: 'KCN Quang Châu, Bắc Giang' }, { ai_addresses: ['Hà Nội'] }]) {
+    const x = await precheckLocation(db, async () => null, { ...post, ...off }, null, google)
+    assert.deepEqual([x.findable, x.reason], [false, 'no_company_text'], JSON.stringify(off))
+  }
+  // 저장 뒤 위치 쓰기: 회사 칸이 빈 공고도 받는 곳이 확정한 공단 위치를 그대로 잇는다(null과 빈 글자는 같은 '이름 없음')
+  const bound = bindIntakePoints({ company: null, location: 'KCN Quang Châu, Bắc Giang', targets: [{ address: 'KCN Quang Châu, Bắc Giang', workLocationId: 5 }] }, { company: '', points: [{ ...r.workplaces[0].point, address: 'KCN Quang Châu, Bắc Giang' }] })
+  assert.deepEqual([bound?.kind, bound?.workLocationId], ['gate', 5])
+  console.log('precheck: nameless factory in a named industrial park passed')
+}

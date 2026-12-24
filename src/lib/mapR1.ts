@@ -11,7 +11,7 @@ export interface LocatedPoint extends MapJobPoint { jobId?: string; workLocation
 export type RepresentativePoints = Record<string, LocatedPoint>
 export interface MapBounds { west: number; east: number; south: number; north: number }
 export const LOCATION_LABELS: Record<LocationKind, string> = {
-  exact: 'Vị trí làm việc đã xác minh', gate: 'Vị trí đại diện (cổng KCN)', area: 'Vị trí đại diện (khu vực)',
+  exact: 'Vị trí làm việc đã xác minh', gate: 'Vị trí đại diện (khu công nghiệp)', area: 'Vị trí đại diện (khu vực)',
 }
 export function validPoint(p: MapJobPoint): boolean {
   return Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && p.lat >= 8 && p.lat <= 24 && p.lng >= 102 && p.lng <= 110

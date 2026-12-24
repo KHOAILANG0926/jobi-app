@@ -190,7 +190,7 @@ try {
   assert.match(href,/^\/viec-lam\//)
   const owner=snapshot.find(j=>j.points.includes(target))
   if(groupSize===1) assert.equal(href,`/viec-lam/sb-${owner.id}`,'single-job marker opens that job')
-  const directions=page.locator('.hme-job__actions a').filter({hasText:/Chỉ đường|Đến cổng KCN|Xem khu vực/})
+  const directions=page.locator('.hme-job__actions a').filter({hasText:/Chỉ đường|Đến KCN|Xem khu vực/})
   await directions.waitFor()
   assert.match(await directions.getAttribute('href'),/^https:\/\/(www\.)?google\.com\/maps/,'selected point directions')
  } else assert.equal(await page.locator('.hme-map '+markerSelector).count(),0,'empty source has no clickable workplace markers')

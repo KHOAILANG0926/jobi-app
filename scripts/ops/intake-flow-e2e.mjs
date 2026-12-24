@@ -328,6 +328,42 @@ try {
       `예전 #${lg.id} ${JSON.stringify({ a: lgs?.active, roles: lgs?.roles, branch: lgs?.branch })} · 새 #${kn.id} ${JSON.stringify({ a: kns?.active, s: kns?.s, of: kns?.of, reason: kns?.reason, branch: kns?.branch })} · 예전 공개 ${lgs2?.active}`)
   }
 
+  // ── 8-2. 회사 이름 없는 공단 공장 글(대표 2026-12-24): 공단의 Google 위치(gate)로 등록·공개, 회사 칸은 비움. 같은 번호라도 다른 공단은 따로 공개,
+  //  같은 번호·같은 공단·같은 직무는 하나만 공개(관리자 게시판), 식당은 수집하지 않는다. 실제: 받는 곳·엔진·위치 확인·위치 쓰기·중복 판정·공개 함수.
+  {
+    const KPHONE = '0912345611', PARKS = { 'Quang Châu': [21.2269, 106.1106], 'Vân Trung': [21.2451, 106.1322] }
+    const parkOf = (t) => Object.keys(PARKS).find((k) => String(t).includes(k))
+    const kmap = async (q) => { mapCalls.google += 1; const k = parkOf(q); return { places: k ? [{ id: `kcn-${RUN}-${k.length}`, displayName: { text: `Khu công nghiệp ${k}` }, formattedAddress: `${k}, Việt Yên, Bắc Giang`,
+      location: { latitude: PARKS[k][0], longitude: PARKS[k][1] }, types: ['industrial_park'], primaryType: 'industrial_park' }] : [] } }
+    const kreaders = { ...readers, readCompanyByAi: async () => ({ name: '' }), readAddressesByAi: async (a = {}) => ({ addresses: [`KCN ${parkOf(a.text)}, Bắc Giang`] }),
+      readOccupationByAi: async (a = {}) => (String(a.text).includes('phục vụ') ? { code: '5131', evidence: 'phục vụ', photo_class: { env: 'nha_hang' } }
+        : { code: '82022', evidence: 'lắp ráp linh kiện', roles: [{ code: '82022', role: 'lắp ráp linh kiện' }], photo_class: { env: 'nha_may_dien_tu' } }) }
+    const khandler = createIntakeHandler({ keyName: (token) => (token === KEY ? 'e2e' : null), accepts: (source) => usesIntake(source),
+      receive: (job, times) => receiveOne(db, job, { times, baseUrl: API, readers: kreaders, readPoster: async () => null,
+        precheck: (input) => precheckLocation(db, request, input, null, kmap), readAddress: async (input) => readLocationOnly(input),
+        finish: { ...finishParts(db, { request, google: kmap }),
+          readPayTime: async () => ({ salary: { salary: '10 triệu/tháng', period: 'month', evidence: ['10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' }),
+          classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [] }), fillStamps: () => STAMPS } }),
+      dryRun: async () => { throw new Error('이 검증에서는 쓰지 않는다') } })
+    const ksend = async (tag, park, work) => {
+      const text = [`Tuyển ${work} ${RUN}${tag}`, '- Lương 10 triệu/tháng', 'Thời gian làm việc: 8h - 17h', `Địa điểm: KCN ${park}, Bắc Giang`, `Liên hệ: ${KPHONE}`].join('\n')
+      const got = await call(khandler, { token: KEY, body: { read_at: new Date().toISOString(), job: { source: 'zalo', source_url: `https://src.example/park/${RUN}/${tag}`, title: `Tuyển ${work}`, company: '', location: 'Bắc Giang',
+        description: text, source_text: text, employer_phone: KPHONE, images: [], _company_from_text: true } } })
+      const id = Number((got.body?.job_ids ?? [])[0]) || 0
+      return { got, id, row: JSON.parse(sql(`select coalesce((select jsonb_build_object('active', active, 's', duplicate_status, 'company', coalesce(company, ''), 'reason', publish_gate_reason,
+        'pins', (select jsonb_agg(point_kind || ' ' || round(lat::numeric, 4)) from public.job_work_locations w where w.job_id = j.id)) from public.local_jobs j where id = ${id}), 'null')`)) }
+    }
+    const show = (x) => `${x.got.status} ${x.got.body?.status}/${x.got.body?.reason ?? '-'} #${x.id} ${JSON.stringify(x.row)}`
+    const k1 = await ksend('1', 'Quang Châu', 'lắp ráp linh kiện')
+    rec('K1', '회사 이름 없는 공단 공장 글: 공단 위치(gate)로 등록·공개, 회사 칸은 빈칸', k1.row?.active === true && k1.row.company === '' && JSON.stringify(k1.row.pins) === '["gate 21.2269"]', show(k1))
+    const k2 = await ksend('2', 'Vân Trung', 'lắp ráp linh kiện')
+    rec('K2', '같은 번호·다른 공단: 따로 공개', k2.row?.active === true && JSON.stringify(k2.row.pins) === '["gate 21.2451"]', show(k2))
+    const k3 = await ksend('3', 'Quang Châu', 'lắp ráp linh kiện')
+    rec('K3', '같은 번호·같은 공단·같은 직무: 하나만 공개(새 글은 관리자 게시판)', k3.row?.active === false && k3.row.s === 'suspect', show(k3))
+    const k4 = await ksend('4', 'Quang Châu', 'phục vụ')
+    rec('K4', '공단 근처 식당 글: 회사 이름이 없으면 예전처럼 수집하지 않음', k4.got.body?.status === 'refused' && k4.got.body?.reason === 'no_company_text' && !k4.id, show(k4))
+  }
+
   // ── 9. 무저장 검증 단계(대표 2026-12-22 #1681 2단계): 보관 원문 다시 판정(replayOne)이 받는 곳과 같은 차례로 단계별 결과를 낸다 —
   //    ① 기존 공고(같은 원본 글·같은 지점) ② 연락처 사전 검사 ③ 판정 뒤 지점별 기존 공고 ④ 공개 판정은 쓰기 경로라 부르지 않음.
   //    읽기 전용 DB(readOnlyDb)로만 돌리고, 쓰기 함수는 막힌 것을 확인한다. 공개 판정(DB 공개 규정·중복 판정)은 격리 DB의 합성 공고에서만 읽기 함수로 본다.

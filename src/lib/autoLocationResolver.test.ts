@@ -490,3 +490,26 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   assert(blocked.asked.length === 0 && blocked.r.failed, '지도 장애 중에는 AI로 대신하지 않고 보류')
 }
 console.log('auto location: AI picks among rejected Google places only when enabled')
+
+{
+  // 공단 위치 핀(대표 2026-12-24): 공장 글(parkPin)이고 회사 위치를 끝내 못 찾았을 때만 Google이 아는 공단 자체의 위치
+  const addr = 'Lô C2, KCN Quang Châu, Việt Yên, Bắc Giang'
+  const P = (id: string, name: string, lat: number, lng: number) => ({ id, displayName: { text: name }, formattedAddress: 'Quang Châu, Việt Yên, Bắc Giang', location: { latitude: lat, longitude: lng }, types: [] })
+  const park = P('kcn', 'Khu công nghiệp Quang Châu', 21.22, 106.11)
+  const asked: string[] = []
+  const go = (company: string, places: (t: string) => unknown[], more: Partial<resolver.ResolverDeps> = {}) => { asked.length = 0
+    return resolver.resolveAutoLocation({ id: 0, company, location: addr, targets: [{ address: addr, workLocationId: null, workplaceId: 'w1' }] },
+      { ...deps, async reserve() { return true }, async request() { return [] }, async google(t) { asked.push(t); return { places: places(t) } }, intake: true, parkPin: true, ...more }) }
+  const onlyPark = (t: string) => (t === 'KCN Quang Châu, Việt Yên, Bắc Giang' ? [P('x', 'Công ty ABC - KCN Quang Châu', 21.23, 106.12), park] : [])
+  const nameless = await go('', onlyPark)
+  assert(nameless.kind === 'gate' && nameless.lat === 21.22 && nameless.source === 'Google kcn (park)' && nameless.workplaceId === 'w1', 'nameless factory → park: ' + JSON.stringify(nameless))
+  assert(asked.length === 1, 'nameless factory asks Google once')
+  assert((await go('HOTRON', onlyPark)).kind === 'gate', 'named company not found → park')
+  assert((await go('HOTRON', (t) => (t.startsWith('HOTRON') ? [P('co', 'HOTRON', 21.225, 106.115)] : onlyPark(t)))).kind === 'exact', 'company place wins over the park')
+  assert((await go('HOTRON', onlyPark, { parkPin: false })).kind === 'unresolved', 'not a factory post → no park pin')
+  assert((await go('', () => [P('far', 'Khu công nghiệp Quang Châu', 21.22, 106.11), P('far2', 'KCN Quang Châu', 20.9, 106.4)])).kind === 'unresolved', 'same-name parks far apart stay unresolved')
+  assert((await go('', onlyPark, { async withinAdministrativeArea() { return false } })).kind === 'unresolved', 'park outside the original province is not used')
+  const quota = await go('', () => { throw new Error('quota_exhausted') })
+  assert(quota.kind === 'unresolved' && quota.deferred === true, 'quota → held, not "not found"')
+  console.log('autoLocationResolver: industrial park pin passed')
+}
