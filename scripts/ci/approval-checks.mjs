@@ -8,6 +8,7 @@
 // 사용: node approval-checks.mjs --repo o/r (--pr N | --all) [--dry-run]
 //       node approval-checks.mjs --merge-lock-check --repo o/r --sha S --author A --reviews reviews.json [--cache 파일]  (S1 B3: 봇 병합 직전 잠금 재확인, 종료 코드 0·3·4)
 import { decisionApproval, approvedFramePaths, leeApprovedAt } from '../decision-approval-gate.mjs'
+import { changeImpact } from './change-impact.mjs'
 import { engineOwnersFromDisk } from './policy-registry.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -68,11 +69,20 @@ async function crawlGateInput(token, repo, input) {
  * 해제: master에서 가장 최근에 성공한 deploy-verify 실행의 커밋이 실패 커밋을 포함하면(compare ahead·identical) 그 이슈는 잠금이 아니다(재실행 성공 포함).
  *   deploy-verify.yml은 STRICT 파일(check-repository-policy)이라 고치지 않고, 풀림 판정도 여기 한 곳에서 한다. 이슈를 닫아도 풀린다.
  * 복구 PR은 Lee Approve(최신 커밋)로 통과.
+ * 영역 잠금(대표 2026-12-24): 메뉴·지도 검사만 실패한 이슈는 본문에 영역 표시가 있다(deploy-notify.sh). 그 잠금은 그 영역에 닿는 PR만 막는다(판정 = change-impact.mjs 한 곳, 모르면 막음).
+ *   배포 자체·기본 화면 검사 실패, 표시 없는 이슈는 예전처럼 전부 막는다. 영역 잠금은 다른 블록 병합의 성공(그 영역 검사를 안 돌림)으로는 풀리지 않고, 그 영역 검사가 성공해 이슈가 닫힐 때만 풀린다.
  */
 export const LOCK_TITLE = /^운영 배포 검증 실패: ([0-9a-f]{7,40})\b/
+const AREA_MARK = /^<!-- verify-area:((?:menu|map)(?:,(?:menu|map))*) -->$/m
 export function deployLocks(issues = []) {
   return issues.filter((i) => i && !i.pull_request && i.state === 'open' && i.user?.login === 'github-actions[bot]' && LOCK_TITLE.test(i.title ?? ''))
-    .map((i) => ({ number: i.number, sha: LOCK_TITLE.exec(i.title)[1] }))
+    .map((i) => { const areas = AREA_MARK.exec(i.body ?? '')?.[1].split(','); return { number: i.number, sha: LOCK_TITLE.exec(i.title)[1], ...(areas ? { areas } : {}) } })
+}
+/** 이 PR(바뀐 파일)에 걸리는 잠금만. 영역 표시가 없거나 파일 목록을 모르면 걸린다(닫힌 방향). */
+export function locksFor(locks, files) {
+  if (!locks.some((l) => l.areas)) return locks
+  const hit = changeImpact(Array.isArray(files) ? files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) : null)
+  return locks.filter((l) => !l.areas || l.areas.some((a) => hit[a]))
 }
 
 /** 열린 잠금 이슈 중 아직 풀리지 않은 것(위 설명). 조회가 실패하면 예외 → 호출한 곳이 닫힌 실패로 올린다.
@@ -80,11 +90,12 @@ export function deployLocks(issues = []) {
  * 없이 PR마다·두 번씩 다시 물으면 열린 잠금 이슈 7건 × PR 10건 × 2 = 140번/5분 → 저장소 GITHUB_TOKEN 한도(시간당 1000번)를 넘겨
  * 다른 PR 재판정·검토관이 403으로 실패했다(2026-11-19 00:19Z run 44427471670·44428216361). */
 export async function activeLocks(token, repo, compares = new Map()) {
-  const locks = deployLocks(await pages(token, `repos/${repo}/issues?state=open&creator=${encodeURIComponent('github-actions[bot]')}`))
-  if (!locks.length) return []
+  const open = deployLocks(await pages(token, `repos/${repo}/issues?state=open&creator=${encodeURIComponent('github-actions[bot]')}`))
+  const byArea = open.filter((l) => l.areas), locks = open.filter((l) => !l.areas)
+  if (!locks.length) return byArea
   const ok = (await ghFetch(token, `repos/${repo}/actions/workflows/deploy-verify.yml/runs?branch=master&status=success&per_page=1`)).workflow_runs?.[0]?.head_sha
-  if (!ok) return locks
-  const still = []
+  if (!ok) return open
+  const still = [...byArea]
   for (const l of locks) {
     const key = `${l.sha}...${ok}`
     if (!compares.has(key)) compares.set(key, (await ghFetch(token, `repos/${repo}/compare/${key}`)).status)
@@ -99,11 +110,11 @@ export async function activeLocks(token, repo, compares = new Map()) {
  * 기억(cache)하는 것은 compare 결과(두 커밋의 포함 관계 — 바뀌지 않음)뿐이며 한 번의 봇 실행 안에서만 쓴다 → 오래된 기억으로 '잠금 없음'이 되지 않는다.
  * 조회 실패(403·네트워크 등)는 최대 retries회만 다시 시도하고, 끝내 실패하면 'error'(병합 보류)로 돌려준다 — 실패를 '잠금 없음'으로 보지 않는다(닫힌 실패).
  * 잠금 중 예외는 approval-gate와 같은 기준: 이 커밋에 대한 Lee의 유효한 Approve(leeApprovedAt)가 있으면 통과(복구 PR). */
-export async function mergeLockDecision({ token, repo, sha, author, reviews = [], compares = new Map(), retries = 2, waitMs = 10000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function mergeLockDecision({ token, repo, sha, author, reviews = [], files = null, compares = new Map(), retries = 2, waitMs = 10000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let locks, lastError, attempts = 0
   for (let i = 0; i <= retries; i++) {
     attempts++
-    try { locks = await activeLocks(token, repo, compares); break } catch (e) { lastError = e; if (i < retries) await sleep(waitMs) }
+    try { locks = locksFor(await activeLocks(token, repo, compares), files); break } catch (e) { lastError = e; if (i < retries) await sleep(waitMs) }
   }
   if (!locks) return { ok: false, state: 'error', attempts, summary: `운영 배포 잠금 조회 실패(${attempts}회 시도): ${String(lastError?.message ?? lastError).replace(/\s+/g, ' ').slice(0, 160)} — 병합 보류(닫힌 실패)` }  // 한 줄로(봇이 이 글을 로그 명령 줄에 넣음)
   if (!locks.length) return { ok: true, state: 'none', attempts, summary: '운영 배포 잠금 없음' }
@@ -116,7 +127,7 @@ const readCache = (file) => { try { const t = file && readFileSync(file, 'utf8')
 export async function mergeLockCli(a, opts = {}) {
   const token = process.env.GITHUB_TOKEN
   if (!a.repo || !token || !a.sha || !a.reviews) { console.log('잠금 재확인 인자·토큰 없음 — 병합 보류(닫힌 실패)'); return 4 }
-  let reviews
+  let reviews, files = null
   try { reviews = JSON.parse(readFileSync(a.reviews, 'utf8')) } catch { console.log('리뷰 목록을 읽지 못함 — 병합 보류(닫힌 실패)'); return 4 }
   // Existing trusted bot path: recheck the same conflict predicate immediately
   // before merging, using the actual changed-file list and refreshed PR metadata.
@@ -126,11 +137,12 @@ export async function mergeLockCli(a, opts = {}) {
       input = { files: JSON.parse(readFileSync(a.files, 'utf8')), labels: JSON.parse(readFileSync(a['labels-file'], 'utf8')), body: readFileSync(a['body-file'], 'utf8'), title: a.title ?? '', reviews, sha: a.sha, author: a.author ?? '' }
       if (!Array.isArray(input.files) || !Array.isArray(input.labels)) throw new Error('bad input')
     } catch { console.log('PR 변경 파일/범위 조회 실패 — 병합 보류'); return 4 }
+    files = input.files
     const conflicts = crawlConflict(await crawlGateInput(token, a.repo, input))
     if (conflicts.length) { console.log(`#1171 크롤링 우선 잠금: ${conflicts.join(', ')} — 병합 차단`); return 3 }
   }
   const compares = readCache(a.cache)
-  const d = await mergeLockDecision({ token, repo: a.repo, sha: a.sha, author: a.author ?? '', reviews, compares, ...opts })
+  const d = await mergeLockDecision({ token, repo: a.repo, sha: a.sha, author: a.author ?? '', reviews, files, compares, ...opts })
   if (a.cache) { try { writeFileSync(a.cache, JSON.stringify([...compares])) } catch { /* 기억 저장 실패는 판정에 영향 없음(다음 호출이 다시 compare) */ } }
   console.log(d.summary)
   return d.ok ? 0 : d.state === 'locked' ? 3 : 4
@@ -141,6 +153,7 @@ export function verdicts({ files, reviews, reviewComments, comments, labels, dep
   const conflicts = crawlConflict({ files, title, body, labels, reviews, sha, author, crawlReleased })
   if (conflicts.length) return { approval: { state: 'failure', summary: `#1171 크롤링 우선 잠금: ${conflicts.join(', ')} — 블록화 PR 병합 차단. 해제 라벨 또는 최신 커밋 Lee Approve 필요` } }
   let approval
+  locks = locksFor(locks, files)
   try {
     const headAgeMinutes = headDate ? (now.getTime() - new Date(headDate).getTime()) / 60000 : undefined
     const r = decisionApproval({ files, reviews, comments, sha, labels, framePaths, deps, author, body, repo, headAgeMinutes, engineOwners })

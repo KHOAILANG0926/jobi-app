@@ -23,6 +23,7 @@ case "$*" in
   "issue create"*) echo created ;;
   *"-X POST"*"/comments"*) echo '{}' ;;
   *"/commits/"*"/pulls"*) cat "$FX/pulls.json" ;;
+  *"/compare/"*) printf '{"status":"%s"}' "$COMPARE" ;;
   *"/issues/"*"/comments"*) cat "$FX/comments.json" ;;
   *"/actions/runs/"*"/jobs"*) cat "$FX/jobs.json" ;;
   *"/issues?state=open"*) cat "$FX/issues.json" ;;
@@ -32,7 +33,7 @@ esac
   const log = join(dir, 'calls.log'); writeFileSync(log, '')
   const r = spawnSync('bash', [join(process.cwd(), 'scripts/ci/deploy-notify.sh'), mode], {
     cwd: dir, encoding: 'utf8',
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FX: dir, LOG: log, REPO, SHA, RUN_ID: '999', GITHUB_SERVER_URL: 'https://github.com', FAIL_ON: fx.failOn ?? '' },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FX: dir, LOG: log, REPO, SHA, RUN_ID: '999', COMPARE: fx.compare ?? 'ahead', GITHUB_SERVER_URL: 'https://github.com', RAN_AREAS: fx.ran ?? '', FAIL_ON: fx.failOn ?? '' },
   })
   const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean)
   const body = existsSync(join(dir, 'body.md')) ? readFileSync(join(dir, 'body.md'), 'utf8') : ''
@@ -102,5 +103,24 @@ const lockIssue = (n, sha) => ({ number: n, title: `운영 배포 검증 실패:
   assert.match(o.r.stdout + o.r.stderr, /잠금 해제 반영 호출 실패/) }
 { const o = run('success', { issues: [{ ...lockIssue(11, 'abc1234'), user: { login: 'someone' } }] })
   assert.equal(o.calls.filter((c) => c.startsWith('workflow run')).length, 0, '작성자가 github-actions[bot]이 아닌 이슈는 잠금이 아님(남이 같은 제목으로 열어도 호출을 못 만듦)') }
+
+// ── 영역 잠금(대표 2026-12-24): 메뉴·지도 검사만 실패하면 그 영역만 표시, 그 밖·모름은 표시 없음(전부 잠금)
+const stepsOf = () => readFileSync(join(process.cwd(), '.github/workflows/deploy-verify.yml'), 'utf8').match(/^      - name: .*$/gm).map((l) => l.replace('      - name: ', ''))
+const [OCC, MAPS, TERM, SMOKE] = ['직업코드 업종', '지도 요약', '기간·계약', '운영 주소'].map((p) => stepsOf().find((n) => n.startsWith(p)))
+assert.ok(OCC && MAPS && TERM && SMOKE, '워크플로의 실제 단계 이름으로 시험')
+const failed = (...names) => ({ jobs: { jobs: [{ steps: names.map((name) => ({ name, conclusion: 'failure' })) }] } })
+const mark = (o) => /<!-- verify-area:(.*) -->/.exec(o.body)?.[1] ?? ''
+assert.equal(mark(run('failure', failed(OCC))), 'menu'); assert.equal(mark(run('failure', failed(OCC, TERM))), 'menu')
+assert.equal(mark(run('failure', failed(MAPS))), 'map'); assert.equal(mark(run('failure', failed(OCC, MAPS))), 'map,menu')
+assert.match(run('failure', failed(OCC)).body, /이 영역\(메인 목록·메뉴\)에 닿는 PR 자동 병합 잠금/)
+for (const f of [failed(SMOKE), failed(SMOKE, OCC), failed('처음 보는 단계'), { jobs: { jobs: [] } }, { failOn: '/jobs' }]) assert.equal(mark(run('failure', f)), '', '기본 화면·모르는 단계 → 전부 잠금')
+const areaIssue = (n, a, sha = SHA.slice(0, 7), user = 'github-actions[bot]') => ({ number: n, title: `운영 배포 검증 실패: ${sha}`, user: { login: user }, body: `x\n\n<!-- verify-area:${a} -->\n` })
+assert.equal(run('failure', { ...failed(OCC), issues: [areaIssue(41, 'menu')] }).creates.length, 0, '같은 커밋·같은 영역은 다시 만들지 않음')
+assert.equal(run('failure', { ...failed(SMOKE), issues: [areaIssue(41, 'menu')] }).creates.length, 1, '같은 커밋이라도 더 넓은 실패면 새 이슈(전부 잠금)')
+const closed = (fx) => run('success', fx).calls.filter((c) => /-X PATCH .*state=closed/.test(c)).map((c) => Number(/issues\/(\d+)/.exec(c)[1]))
+const open3 = [areaIssue(51, 'menu'), areaIssue(52, 'map'), areaIssue(53, 'map,menu'), { number: 54, title: '운영 배포 검증 실패: abc1234', user: { login: 'github-actions[bot]' }, body: 'x' }, areaIssue(55, 'menu', 'abc1234', 'someone')]
+assert.deepEqual(closed({ issues: open3, ran: ' ' }), [], '그 영역을 돌리지 않은 성공(크롤링 병합 등)은 메인 고장을 풀지 않음')
+assert.deepEqual(closed({ issues: open3, ran: 'menu ' }), [51]); assert.deepEqual(closed({ issues: open3, ran: 'menu map' }), [51, 52, 53], '표시 없는 이슈·남이 연 이슈는 건드리지 않음')
+assert.deepEqual(closed({ issues: open3, ran: 'menu map', compare: 'diverged' }), [], '실패 커밋을 포함하지 않으면 닫지 않음')
 
 console.log('deploy-notify.test.mjs: 통과')

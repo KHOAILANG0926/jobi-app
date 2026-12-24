@@ -24,4 +24,11 @@ assert.equal(pick(c(['crawler/ingest_gateway.py', 'crawler/test_x.py', 'supabase
 assert.equal(pick(c(['docs/decisions/drawings/job-detail-layout.json'])), 'SMN')
 // 공고 내용 파일(사진 처리 검증이 읽음)은 화면 검사
 assert.equal(pick(c(['scripts/ops/jobs/fb-x.json'])), 'SMN')
+// 블록별(대표 2026-12-24): 실제 병합 PR — 수집·판정만 바꾼 #1773·#1778은 기본 화면 검사만, 공통 코드가 섞이면(#1774 앞선 #1772의 addressReader) 전부
+assert.equal(pick(c(['api/_lib/intake-runtime.mjs', 'api/_intake.test.ts', 'crawler/intake_manual.py', 'WORK_LOG.md'])), 'S--')
+assert.equal(pick(c(['scripts/ocr/read-occupation-ai.mjs', 'scripts/ocr/read-occupation-ai.test.mjs', 'WORK_LOG.md'])), 'S--')
+assert.equal(pick(c(['src/lib/autoLocationResolver.ts', 'src/lib/parkLocate.test.ts', 'policy/repository-policies.json'])), 'S--')
+assert.equal(pick(c(['src/lib/autoLocationResolver.ts', 'src/lib/addressReader.ts'])), 'SMN', '웹도 쓰는 공통 코드가 섞이면 전부')
+assert.equal(pick(c(['src/app/pages/Home.tsx'])), 'S--', '앱 전용'); assert.equal(pick(c(['src/pages/KoreaJobs.tsx'])), 'S--', '한국 화면')
+assert.equal(pick(c(['src/components/home/PremiumJobsSection.tsx', 'scripts/ocr/x.mjs'])), 'S-N', '메인 카드(#1776) → 메뉴 검사')
 console.log('change-impact.test.mjs: 통과')

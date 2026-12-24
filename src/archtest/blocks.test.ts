@@ -3,6 +3,8 @@
 import { apiCalls, blockOf, blockViolations, directWriters, testsForBlock, ALLOWED_DEPS, APP_DIRECT_API_CALLS, CONTRACTS, KNOWN_DIRECT_WRITERS, WRITE_OWNER_BLOCKS, type BlockId } from './blocks'
 import { serverJobWriters, KNOWN_SERVER_JOB_WRITERS, SERVER_JOB_WRITE_ENTRIES, SERVER_JOB_WRITE_TOOLING } from './blocks'
 import { KNOWN_BLOCK_VIOLATIONS } from './blocks'
+// @ts-expect-error 타입 선언 없는 검사 도구(.mjs)
+import { NO_WEB_AREA } from '../../scripts/ci/change-impact.mjs'
 import { isSource, resolveImport, valueImports, type Files } from './importGraph'
 
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error('FAIL: ' + m) }
@@ -157,6 +159,16 @@ const missingApi = calls.filter((c) => !files.has(`api/${c.route}.js`))
 assert(missingApi.length === 0, '없는 서버 함수를 부름(api/이름.js 없음):\n  ' + missingApi.map((c) => `${c.from} → /api/${c.route}`).join('\n  '))
 const appCalls = calls.filter((c) => blockOf(c.from) === '02' && !(c.route in APP_DIRECT_API_CALLS))
 assert(appCalls.length === 0, '앱(02)이 서버 함수를 직접 부름 — 공용 데이터 모듈을 쓰거나 APP_DIRECT_API_CALLS에 경로·이유를 적는다:\n  ' + appCalls.map((c) => `${c.from} → /api/${c.route}`).join('\n  '))
+// 운영 검사 나누기(대표 2026-12-24): 지도·메뉴 검사를 부르지 않는 파일(change-impact.mjs NO_WEB_AREA)은 웹 화면·웹이 부르는 서버 함수에서 실제로 닿지 않아야 한다. 닿게 되면 그 목록에서 뺀다.
+{
+  const roots = [...files.keys()].filter((p) => /^src\/(?:main|entry-server)\.tsx$/.test(p) || (/^api\/[^_/]+\.js$/.test(p) && !/^api\/(?:intake|location-hook)\.js$/.test(p)))
+  assert(roots.length >= 4, '웹 입구를 찾음: ' + roots.join(', '))
+  const seen = new Set(roots), queue = [...roots]
+  for (let p = queue.pop(); p; p = queue.pop()) for (const spec of valueImports(files.get(p) ?? '')) { const t = resolveImport(files, p, spec); if (t && !seen.has(t)) { seen.add(t); queue.push(t) } }
+  assert(seen.has('src/pages/Home.tsx') || seen.size > 100, '그래프가 실제 화면까지 닿음')
+  const leaked = [...seen].filter((p) => NO_WEB_AREA.some((r: RegExp) => r.test(p)))
+  assert(leaked.length === 0, '웹이 쓰는 파일이 지도·메뉴 검사 생략 목록에 있음: ' + leaked.join(', '))
+}
 const counts: Record<string, number> = {}
 for (const p of files.keys()) if (isSource(p)) { const b = blockOf(p)!; counts[b] = (counts[b] ?? 0) + 1 }
 console.log('blocks.test.ts: 소유·방향·계약·쓰기 입구·서버 함수 호출(' + calls.length + '곳) 통과 ' + Object.entries(counts).sort().map(([b, n]) => `${b}:${n}`).join(' '))

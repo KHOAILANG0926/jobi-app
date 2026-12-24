@@ -184,6 +184,25 @@ console.log('approval-checks main 재현 시험 통과(같은 SHA PR 오염 차�
   await main(['--repo', repo, '--all'], opts)
   assert.equal(w6.compareCalls.length, 2, `잠금 이슈 2건 → 비교 2번(PR·판정 수와 무관), 실제 ${w6.compareCalls.length}`)
 }
+// 영역 잠금(대표 2026-12-24): 메뉴 검사만 실패한 이슈는 메뉴에 닿는 PR만 막는다. 다른 블록의 성공(ahead)으로 풀리지 않고, 표시가 없으면 예전처럼 전부 막는다.
+{
+  const { mergeLockDecision } = await import('./approval-checks.mjs')
+  const menuLock = { number: 79, state: 'open', title: '운영 배포 검증 실패: abc1234', user: { login: 'github-actions[bot]' }, body: 'x\n\n<!-- verify-area:menu -->\n' }
+  const f = (filename, extra = {}) => ({ filename, status: 'modified', patch: '@@\n+x', ...extra })
+  const crawl = [f('scripts/ocr/read-occupation-ai.mjs')], home = [f('src/components/home/PremiumJobsSection.tsx')], unknown = [f('src/lib/somethingNew.ts')]
+  const gate = async (files, issues, more = {}) => { const w = world({ prs: [pr(5, { body: '' })], reviews: { 5: [] }, comments: { 5: [claudeOk] }, files, issues, ...more }); await main(['--repo', repo, '--pr', '5'], opts); return last(w.writes, 'approval-gate').state }
+  const bot = async (files, issues, more = {}) => { world({ prs: [], reviews: {}, comments: {}, issues, ...more }); return (await mergeLockDecision({ token: 't', repo, sha, author: 'viecganban-bot', waitMs: 0, reviews: [], files })).state }
+  const later = { deployOk: 'd'.repeat(40), compare: { abc1234: 'ahead' } }
+  for (const [files, issue, want, why, more] of [
+    [crawl, menuLock, false, '크롤링 PR은 메인 메뉴 고장을 기다리지 않음'], [home, menuLock, true, '메인 PR은 막힘'], [unknown, menuLock, true, '영향을 모르는 파일은 막힘'],
+    [[...crawl, ...home], menuLock, true, '섞이면 막힘'], [[f('scripts/ocr/x.mjs', { previous_filename: 'src/components/home/x.tsx', status: 'renamed' })], menuLock, true, '옮기기 전 경로도 봄'],
+    [home, menuLock, true, '다른 블록 병합의 성공으로 풀리지 않음', later], [crawl, { ...menuLock, body: 'x' }, true, '표시 없는 이슈는 전부 막음'], [crawl, { ...menuLock, body: '<!-- verify-area:all -->' }, true, '모르는 표시는 전부 막음'],
+  ]) {
+    assert.equal(await gate(files, [issue], more), want ? 'action_required' : 'success', `승인 검사: ${why}`)
+    assert.equal(await bot(files, [issue], more), want ? 'locked' : 'none', `병합 직전: ${why}`)
+  }
+  assert.equal(await bot(null, [menuLock]), 'locked', '파일 목록이 없으면 막음')
+}
 console.log('approval-checks main: 운영 배포 잠금 시험 통과')
 
 // S1 B3(#808): 봇 병합 직전 운영 배포 잠금 재확인 — 기존 activeLocks 재사용, 잠금 있음·Lee 승인 예외·조회 실패·잠금 없음·기억 범위

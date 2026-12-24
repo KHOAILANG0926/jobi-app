@@ -11,6 +11,8 @@ on:
   push:
     branches: [master]
   workflow_dispatch: {}
+  schedule:
+    - cron: '41 18 * * *'  # 매일 01:41(베트남) 전체 검사 1회(대표 2026-12-24) — 병합 때는 바뀐 블록에 필요한 검사만 돌므로, 빠뜨린 영향·데이터 변화를 하루 안에 잡는다
 
 permissions:
   contents: read
@@ -64,6 +66,10 @@ jobs:
         id: scope
         run: |
           set -uo pipefail
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            printf 'dup=false\nscreen=true\nmap=true\nmenu=true\n' >> "$GITHUB_OUTPUT"
+            echo "- 운영 검사 범위: 매일 전체 검사" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
           dup=$(gh api "repos/${{ github.repository }}/actions/workflows/deploy-verify.yml/runs?head_sha=${{ github.sha }}&status=success&per_page=5" --jq "[.workflow_runs[]|select(.id != ${{ github.run_id }})]|length" 2>/dev/null || echo 0)
           [ "$dup" -gt 0 ] 2>/dev/null && dup=true || dup=false
           printf 'dup=%s\n' "$dup" >> "$GITHUB_OUTPUT"
@@ -87,20 +93,22 @@ jobs:
         if: steps.scope.outputs.dup != 'true'
         run: BASE_URL="$PROD_URL" node scripts/ops/app-smoke.mjs
       - name: 브랜드 채용관 운영 데이터 규칙 확인(업종·상위 묶음·별칭 이중 매칭·로고 파일)
+        id: base
         if: steps.scope.outputs.dup != 'true'
         run: BASE_URL="$PROD_URL" node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ops/brand-hall-check.mjs
+      # 아래 메뉴·지도 검사는 서로 기다리지 않는다(하나가 실패해도 나머지를 돌려 어느 영역이 실패했는지 모두 적는다). 기본 검사가 실패하면 돌지 않는다.
       - name: 직업코드 업종 메뉴 운영 직접 확인
-        if: steps.scope.outputs.dup != 'true' && steps.scope.outputs.menu == 'true'
+        if: ${{ !cancelled() && steps.base.outcome == 'success' && steps.scope.outputs.dup != 'true' && steps.scope.outputs.menu == 'true' }}
         env:
           SKIP_IMAGES: '1'  # 글자·메뉴만 확인 — 그림 요청 생략(scripts/ops/skip-images.mjs)
         run: BASE_URL="$PROD_URL" node scripts/ops/occupation-category-proof.mjs
       - name: 지도 요약·m 입력·위쪽 검색 결과 운영 확인
-        if: steps.scope.outputs.dup != 'true' && steps.scope.outputs.map == 'true'
+        if: ${{ !cancelled() && steps.base.outcome == 'success' && steps.scope.outputs.dup != 'true' && steps.scope.outputs.map == 'true' }}
         env:
           SKIP_IMAGES: '1'
         run: BASE_URL="$PROD_URL" SCREENSHOT_DIR=app-smoke-screens/map-summary node scripts/ops/map-summary-check.mjs
       - name: 기간·계약 메뉴 전체 검색 운영 확인
-        if: steps.scope.outputs.dup != 'true' && steps.scope.outputs.menu == 'true'
+        if: ${{ !cancelled() && steps.base.outcome == 'success' && steps.scope.outputs.dup != 'true' && steps.scope.outputs.menu == 'true' }}
         env:
           SKIP_IMAGES: '1'
         run: BASE_URL="$PROD_URL" SCREENSHOT_DIR=app-smoke-screens/menu-search node scripts/ops/menu-search-check.mjs
@@ -121,11 +129,12 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
+          RAN_AREAS: ${{ steps.scope.outputs.dup != 'true' && format('{0} {1}', steps.scope.outputs.menu == 'true' && 'menu' || '', steps.scope.outputs.map == 'true' && 'map' || '') || '' }}
         run: bash scripts/ci/deploy-notify.sh success
       - name: 운영 검사 성공 뒤 다음 작업 1건 착수 (성공 1건당 최대 1번)
         # 앞 단계(배포 READY·실제 화면 검사)가 모두 성공했을 때만 온다. 실패면 이 단계는 돌지 않고 아래 실패 기록이 잠금 이슈를 만든다(S6).
         # 봇 병합이 부른 실행(workflow_dispatch)은 workflow_run 계기를 만들지 않으므로(administrative-pin-check 11-23 기록) 여기서 직접 부른다.
-        if: success() && github.ref == 'refs/heads/master'
+        if: success() && github.ref == 'refs/heads/master' && github.event_name != 'schedule'
         env:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
@@ -135,7 +144,7 @@ jobs:
       - name: 정기 수집 보충 (오늘 예약 자리가 비어 있을 때만 crawl.yml 1회, 수집·보관만)
         # #1071 A안: GitHub 예약 실행이 빠져도 운영 검사 성공 때 보충한다. dry_run·보관 고정이라 DB 저장 잡은 돌지 않는다(정기 DB 저장 중단 유지).
         # 이 스크립트는 실패해도 항상 성공으로 끝난다 — 운영 검사 결과·S6 잠금에 영향 없음.
-        if: success() && github.ref == 'refs/heads/master'
+        if: success() && github.ref == 'refs/heads/master' && github.event_name != 'schedule'
         env:
           REPO: ${{ github.repository }}
         run: bash scripts/ci/crawl-catchup.sh
