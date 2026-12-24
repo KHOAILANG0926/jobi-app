@@ -1049,14 +1049,19 @@
       "doc": "CLAUDE.md",
       "section": "웹·앱·크롤링 담당 영역",
       "decisions": [
-        "Lee 2026-11-26"
+        "Lee 2026-11-26",
+        "대표 2026-12-24"
       ],
       "code": [
         "scripts/ci/change-impact.mjs",
+        "scripts/ci/deploy-notify.sh",
+        "scripts/ci/approval-checks.mjs",
         "docs/architecture/lib-roles.md"
       ],
       "tests": [
-        "scripts/ci/change-impact.test.mjs"
+        "scripts/ci/change-impact.test.mjs",
+        "scripts/ci/deploy-notify.test.mjs",
+        "scripts/ci/approval-checks.main.test.mjs"
       ],
       "guarded": [
         "scripts/ci/change-impact.mjs"

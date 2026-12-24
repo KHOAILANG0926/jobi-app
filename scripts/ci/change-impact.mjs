@@ -21,6 +21,7 @@ const NO_SCREEN = [
   /^\.claude\//,
   /^\.github\/(?!workflows\/app-screen-check\.ya?ml$)/,
   /^docs\/(?!decisions\/drawings\/)/,
+  /^policy\/repository-policies\.json$/,
 ]
 // 위치·핀·지도 캐시·공개 위치 응답(DB 변경은 공개 응답에 닿을 수 있어 포함)
 const MAP = [
@@ -39,6 +40,17 @@ const MENU = [
   /^src\/components\/home\//,
   /^scripts\/ops\/menu-search-check\.mjs$/,
 ]
+// 웹 메인·지도·메뉴가 쓰지 않는 블록(대표 2026-12-24 "작업을 나눴는데 겹치면 계속 기다려야 한다"): 수집·판정·위치 찾기 서버 코드, 앱 전용 화면, 한국 화면, 시험.
+//  기본 화면 검사(screen)는 그대로 돌고 지도·메뉴 검사만 부르지 않는다. 목록의 src·api 파일이 정말 웹에서 쓰이지 않는지는 src/archtest/blocks.test.ts가 실제 가져오기 그래프로 검사한다.
+export const NO_WEB_AREA = [
+  /\.test\.[cm]?[jt]sx?$/,
+  /^scripts\/ocr\//,
+  /^api\/(intake|location-hook)\.js$/,
+  /^api\/_lib\/(intake-[^/]+|auto-location-runtime\.mjs)$/,
+  /^src\/lib\/(intakeEngine|locationPrecheck|autoLocationResolver|parkLocate|addressLocate|logoLookup|businessType|posterSource|jobInspect|jobInspectInput|sourceVerbatim|adminPicks)\.ts$/,
+  /^(src\/app\/|app\.html$|vite\.app\.config\.mjs$)/,
+  /^src\/(components\/korea\/|pages\/Korea[^/]*$)/,
+]
 const hit = (rules, f) => rules.some((r) => r.test(f))
 
 /** 바뀐 파일 목록(null = 못 받음) → 영향 범위. 이유는 근거 파일(최대 5개). */
@@ -47,7 +59,7 @@ export function changeImpact(files) {
   const screenFiles = files.filter((f) => !hit(NO_SCREEN, f))
   const mapFiles = files.filter((f) => hit(MAP, f))
   const menuFiles = files.filter((f) => hit(MENU, f))
-  const unknownFiles = screenFiles.filter((f) => !hit(MAP, f) && !hit(MENU, f))
+  const unknownFiles = screenFiles.filter((f) => !hit(MAP, f) && !hit(MENU, f) && !hit(NO_WEB_AREA, f))
   const unknown = unknownFiles.length > 0
   return {
     screen: screenFiles.length > 0, map: mapFiles.length > 0 || unknown, menu: menuFiles.length > 0 || unknown,
