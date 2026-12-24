@@ -666,7 +666,7 @@ def ask_jobs(posts: list[dict]) -> None:
 def extract_jobs(posts: list[dict]) -> None:
     """최근 구인 글(전화번호 있음)에서 정해진 칸을 읽어 p['job'](보낼 칸 또는 skip 이유)을 채운다. AI가 실패하면 비워 두고 다음 실행에 다시."""
     since = (datetime.now() - timedelta(days=JOB_MAX_AGE_DAYS)).isoformat()
-    todo = []
+    todo, pics, pics_failed = [], 0, 0
     for p in posts:
         if p.get("class") != "job_offer" or p.get("job"):
             continue
@@ -676,6 +676,8 @@ def extract_jobs(posts: list[dict]) -> None:
             p["job"] = {"skip": "truncated"}
         elif not korean_phone(p["text"]):
             found = picture_phone(p["pics"]) if p.get("pics") else ""
+            pics += bool(p.get("pics"))
+            pics_failed += found is None
             if found:
                 p["pic_phone"] = found
                 todo.append(p)
@@ -684,7 +686,7 @@ def extract_jobs(posts: list[dict]) -> None:
         else:
             todo.append(p)
     ask_jobs(todo)
-    print(f"  · 사진에서 번호를 찾은 글 {sum(bool(p.get('pic_phone')) for p in todo)}개")
+    print(f"  · 번호 없는 글 중 사진을 본 글 {pics}개 · 사진에서 번호를 찾은 글 {sum(bool(p.get('pic_phone')) for p in todo)}개 · 못 읽은 글 {pics_failed}개")
     print(f"  · 일자리 칸 읽기: {sum(bool(p.get('job')) for p in todo)}/{len(todo)}개 (못 읽은 글은 다음 실행에 다시)")
 
 
@@ -963,7 +965,8 @@ LOSS_PROMPT = (
 def job_yield(posts: list[dict]) -> dict:
     """수율(대표 2026-12-24): 최근 구인 글 중 올린 비율과, 살릴 수 있을지 모르는데 버린 글(번호·하는 일·지역 못 읽음)이 실제로 무엇인지 건수로만 센다. 글 내용·번호는 남기지 않는다."""
     since = (datetime.now() - timedelta(days=JOB_MAX_AGE_DAYS)).isoformat()
-    offers = [p for p in posts if p.get("class") == "job_offer" and p.get("job") and str(p.get("est") or "") >= since]
+    recent = [p for p in posts if p.get("class") == "job_offer" and str(p.get("est") or "") >= since]
+    offers = [p for p in recent if p.get("job")]
     reasons, lost = {}, {}
     for p in offers:
         k = p["job"].get("skip") or "sent"
@@ -982,12 +985,13 @@ def job_yield(posts: list[dict]) -> dict:
                 continue
             work = str(r.get("work") or "").strip()
             work = work if re.fullmatch(r"[가-힣 ,·/]{1,20}", work) else "모름"  # 숫자·다른 글자가 섞인 답은 로그에 쓰지 않는다
-            row = lost.setdefault(batch[i]["job"]["skip"], {"n": 0, "contact": {}, "area": {}, "work": {}, "with_images": 0})
+            row = lost.setdefault(batch[i]["job"]["skip"], {"n": 0, "contact": {}, "area": {}, "work": {}, "with_images": 0, "pics_read": 0})
             row["n"] += 1
             row["with_images"] += bool(batch[i].get("images"))
+            row["pics_read"] += bool(batch[i]["job"].get("pics_read"))  # 사진까지 읽고도 번호가 없던 글
             for key, v in (("contact", r["contact"]), ("area", r["area"]), ("work", work)):
                 row[key][v] = row[key].get(v, 0) + 1
-    return {"offers": len(offers), "reasons": reasons, "lost": lost}
+    return {"offers": len(offers), "pending": len(recent) - len(offers), "reasons": reasons, "lost": lost}
 
 
 def report(out_path: str) -> dict:
