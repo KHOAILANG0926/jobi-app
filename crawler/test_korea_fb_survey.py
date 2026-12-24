@@ -330,6 +330,12 @@ y = k.job_yield([{**L, "job": {"source_id": "a"}}, {**L, "job": {"skip": "no_pho
 check("수율은 최근 구인 글만 센다", y["offers"] == 4 and y["pending"] == 1 and y["reasons"] == {"sent": 1, "no_phone": 2, "massage": 1})
 check("버린 글의 연락 방법·하는 일을 건수로만", y["lost"]["no_phone"] == {"n": 2, "contact": {"zalo": 1, "inbox": 1}, "area": {"exact": 1, "city": 1}, "work": {"세차": 1, "모름": 1}, "with_images": 1, "pics_read": 1})
 check("글 내용·번호를 남기지 않음", "1234" not in str(y) and "비밀글" not in str(y))
+k._ai_call = lambda p, **_: "[0]"
+G = {**L, "gid": k.JOB_GROUPS[0]}
+week2 = (datetime.now() - timedelta(days=10)).isoformat()
+z = k.yield_gaps([{**G, "est": None}, {**G, "est": week2, "text": "번호 없음"}, {**G, "est": "2020-01-01"}, {**G, "text": "비밀글", "job": {"skip": "no_phone"}},
+                  {**G, "text": "비밀글 010-1234-567", "job": {"skip": "no_phone"}}, {**G, "class": "sell"}, {**G, "class": "job_seek"}, {**L, "class": "sell", "gid": "x"}])
+check("빠진 글 건수(날짜 없음·7일 넘음·같은 글·다른 갈래)", z == {"undated": {"n": 1, "phone": 1}, "older": {"n": 1, "phone": 0}, "repeat": 1, "other_class": {"n": 1, "hiring": 1}})
 
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
