@@ -6,3 +6,4 @@ export const PHOTO_CLASS_PROMPT: string
 export function checkPhotoClass(raw: unknown, source: string): PhotoClass
 export function readPhotoClass(v: unknown): PhotoClass | null
 export function storedPhotoClass(value: unknown, brandId?: number): Omit<PhotoClass, "evidence"> | null
+export const isFactoryEnv: (env: string) => boolean

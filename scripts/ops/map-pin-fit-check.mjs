@@ -114,7 +114,7 @@ try {
         await actions.waitFor()
         assert.equal(await actions.locator('a').count(),2,'selected workplace panel has detail and directions')
         assert.equal(await actions.locator('a').first().innerText(),'Xem chi tiết')
-        assert.match(await actions.locator('a').nth(1).innerText(),/Chỉ đường|Đến cổng KCN|Xem khu vực/)
+        assert.match(await actions.locator('a').nth(1).innerText(),/Chỉ đường|Đến KCN|Xem khu vực/)
         assert.match(await actions.locator('a').nth(1).getAttribute('href'),/^https:\/\/(www\.)?google\.com\/maps/)
         assert.equal(await page.locator('.hme-job .jd2-map-links, .hme-tag--distance').count(), 0)
         const colors = await actions.evaluate(el => [...el.querySelectorAll('a')].map(a => {

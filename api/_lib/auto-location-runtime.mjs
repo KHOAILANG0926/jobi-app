@@ -6,6 +6,7 @@ import { locationVerdict } from '../../src/lib/locationLevel.ts'
 import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict, precheckWorkplaces } from '../../src/lib/locationPrecheck.ts'
 import { companyIdentity, phoneKeys } from '../../src/lib/jobIdentity.ts'
 import { readWorkplace } from '../../src/lib/companyReader.ts'
+import { parkLabel } from '../../src/lib/industrialPark.ts'
 import { companyBranch } from '../../src/lib/addressReader.ts'
 import { cachedGooglePlaceId, needsLogoLookup, websiteDomain } from '../../src/lib/logoLookup.ts'
 import { assembleBrands } from '../../src/lib/brandRows.ts'
@@ -124,9 +125,16 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 소개소면 실제 근무 공장·공단 열쇠(중복 판정에만, Lee 2026-11-07)
   const workplace_key = company.agency ? readWorkplace(`${input?.source_text ?? ''}\n${input?.poster_text ?? ''}`.slice(0, 40000)) : ''
   const who = { company: company.name, agency: company.agency, company_from: company.from, workplace_key }
-  if (!company.name) return { findable: false, kind: 'unresolved', reason: input?.poster_text ? 'no_company' : 'no_company_text', location: '', ...who }
-  if (company.agency && company.fee) return { findable: false, kind: 'unresolved', reason: 'agency_fee', location: '', ...who }
+  // 회사 이름이 없어도 공장 글이고 어느 공단인지 적혀 있으면 그 공단 위치로 받는다(대표 2026-12-24). 가게·식당과 공단을 모르는 글은 예전 그대로 수집하지 않는다.
+  const nameless = !company.name && input?.no_company === true && input?.park_pin === true
+  if (!company.name && !nameless) return { findable: false, kind: 'unresolved', reason: input?.poster_text ? 'no_company' : 'no_company_text', location: '', ...who }
+  if ((company.agency || nameless) && company.fee) return { findable: false, kind: 'unresolved', reason: 'agency_fee', location: '', ...who }
   const job = precheckJob(input)
+  if (nameless && job) {
+    job.targets = job.targets.filter((t) => parkLabel(t.address)).map(({ pin: _pin, ...t }) => t)
+    if (!job.targets.length) return { findable: false, kind: 'unresolved', reason: 'no_company_text', location: '', ...who }
+    if (!job.targets.some((t) => t.address === job.location)) job.location = job.targets[0].address
+  }
   if (!job) return { findable: false, kind: 'unresolved', reason: 'no_location_text', location: '', ...who }
   // 사이트 근무지 칸 주소를 서버가 읽은 값(라벨 꼬리 정리, 순서·개수 그대로) — 수집기는 이 값을 근무지 줄 주소로 쓴다(주소 읽기 한 곳, #1389 C).
   if (Array.isArray(input?.addresses) && input.addresses.length) who.addresses = precheckSiteAddresses(input)
@@ -155,7 +163,7 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 규칙이 못 찾은 근무지의 지도 후보를 AI가 원문과 견준다(대표 2026-12-24, 켠 수집원만). AI 판독기는 수집 실행부(intake-runtime)가 넘긴다
   const text = [input?.source_text, input?.poster_text].filter((x) => typeof x === 'string' && x.trim()).join('\n')
   const pickPlace = input?.place_ai === true && readPlace ? async (t) => (await readPlace({ company: job.company, workplace: job.workplace, ...t, text }))?.pick ?? 0 : undefined
-  const found = await resolveAutoLocation(rest, { ...deps, ...(pickPlace ? { pickPlace } : {}), intake: true, holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
+  const found = await resolveAutoLocation(rest, { ...deps, ...(pickPlace ? { pickPlace } : {}), intake: true, parkPin: input?.park_pin === true, holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
   // 확정 위치가 있는 매장은 원문 순서대로 찾은 매장에 넣는다(대표 = 원문 맨 앞의 찾은 매장).
   const foundAddresses = precheckVerdict(found).findable ? [found.address, ...(found.others ?? []).map((o) => o.address)].filter(Boolean) : []
   const ordered = job.targets.map((t) => t.address).filter((a) => confirmed.includes(a) || foundAddresses.includes(a))
@@ -298,7 +306,7 @@ function resolverDeps(db, request, extra, goong, google) {
 // 신규 등록과 같은 트랜잭션의 비공개 원본에서만 가져온다. 중복/보완 제출은 대상이 아니다.
 // 먼저 점유한 쪽(저장 훅 또는 받는 곳)이 현재 근무지 번호를 연결하고 같은 DB 쓰기 함수를 사용한다.
 export function bindIntakePoints(snapshot, raw) {
-  if (!raw || raw.company !== snapshot.company || !Array.isArray(raw.points)) return null
+  if (!raw || (raw.company ?? '') !== (snapshot.company ?? '') || !Array.isArray(raw.points)) return null
   const targets = snapshot.targets?.length ? snapshot.targets : [{ address: snapshot.location }]
   const points = targets.map(t => {
     const p = raw.points.find(x => x?.address === t.address)

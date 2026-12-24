@@ -2,7 +2,7 @@
 import { ADDRESS_STRATEGY, parseStreetAddress, hasConflictingProvinces, pickAddressHit, judgeAddressPois } from './addressLocate'
 import { COMPANY_STRATEGY, districtOf, type LocateStrategy } from './chototAutoLocate'
 import { goongAddressHits, goongPlace, insideParkOutline, parksAt, pickGoongCompany } from './goongLocate'
-import { findIndustrialPark, parksDiffer, parkWordsOf } from './industrialPark'
+import { findIndustrialPark, isParkPlace, parkLabel, parksDiffer, parkWordsOf } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
@@ -37,6 +37,10 @@ export interface ResolverDeps {
   goong?(action: 'geocode' | 'autocomplete' | 'detail', params: Record<string, string>): Promise<unknown>
   /** 세 번째 자료 Google Places Text Search(Lee 2026-11-03). 키(Vercel GOOGLE_PLACES_API_KEY)가 없으면 건너뛴다. 매장당 최대 GOOGLE_CALLS_PER_STORE번(검색어 차례마다 1번). */
   google?(text: string): Promise<unknown>
+  /** 공장 글이면 회사 위치를 끝내 못 찾았을 때 그 공단의 Google 위치를 핀으로 쓴다(대표 2026-12-24, resolveByPark). 가게·식당과 저장된 공고의 재시도에는 켜지 않는다. */
+  parkPin?: boolean
+  /** 공단 위치 찾기 전용 Google 호출(회사 검색 횟수와 따로 근무지마다 1번) — resolveStore가 채운다. */
+  googlePark?(text: string): Promise<unknown>
   /** 보류함 '못 찾음' 7일 뒤 다시 확인(Codex #619): 저장된 Google 결과를 쓰지 않고 새로 묻는다(새 결과는 같은 열쇠에 저장). */
   refreshGoogle?: boolean
   /** 규칙이 모두 못 찾았을 때 Google이 준 후보 가운데 원문이 말하는 바로 그 곳의 번호(0 = 없음)를 AI가 고른다(대표 2026-12-24, 켠 수집원만). 부르지 못하면 던진다 → 지금 확인 못 함. */
@@ -113,7 +117,7 @@ async function resolveStore(job: ResolverJob, providedDeps: ResolverDeps): Promi
     if (googleCalls >= GOOGLE_CALLS_PER_STORE) return null
     googleCalls++
     return providedDeps.google!(text)
-  } } : {}) }
+  }, ...(providedDeps.parkPin ? { googlePark: providedDeps.google } : {}) } : {}) }
   return resolveMain(job, deps)
 }
 
@@ -267,6 +271,10 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       const found = await resolveByAi(sorted, candidates, deps, at, reason => reasons.push(reason), inside)
       if (found) return found
     }
+    if (deps.googlePark && !checkBlocked({ failed, deferred, evidence: reasons.join('\n') })) {
+      const found = await resolveByPark(targets, job.location, deps, at, reason => reasons.push(reason), inside)
+      if (found) return found
+    }
     // 공단 중심·표에 없는 공단·동 중심·행정구역 중심 같은 대략 위치는 찾지도 찍지도 않는다(Lee 2026-11-11 절대 원칙, Codex #702 — 버릴 결과를 만들려고 지도 호출을 쓰지 않음).
   } catch (e) { failed = true; reasons.push(`resolve:${errorKind(e)}`) } // Cache/reservation unavailable: fail closed; no more requests. 어느 단계 뒤였는지는 앞의 근거 줄 순서로 본다.
   // 지도 정상화 W3a: Google·Goong 장애·한도는 근거 문자열에만 남고 failed/deferred가 안 서서 '못 찾음(done)'으로 저장됐다 — 같은 판정 한 곳(checkBlocked)으로 플래그를 세운다.
@@ -318,6 +326,34 @@ async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'
     }
   }
   reason(calls > 0 ? 'goong:no_verified_match' : 'goong:no_address_query') // 실제로 물어본 뒤 못 맞춘 것과 안 물어본 것을 구분
+  return null
+}
+
+/** 공단 이름이 특정된 공장 글의 마지막 단계(대표 2026-12-24 "공단만 여기쯤 있다"): Google이 아는 그 공단 자체의 위치. 공장 위치가 아니므로 gate(대표 위치, 화면에 '미확인' 안내)로만 남긴다.
+ *  같은 이름의 공단이 멀리 떨어져 여럿이면 쓰지 않고, 원래 성 안 검사는 다른 단계와 같다. */
+const PARK_AGREE_M = 5000
+async function resolveByPark(targets: ResolverJob['targets'], location: string, deps: ResolverDeps, at: string, reason: (reason: string) => void, inside: Inside): Promise<LocationDecision | null> {
+  for (const target of targets) {
+    const address = target.address.trim() || location
+    const label = parkLabel(address)
+    if (!label || hasConflictingProvinces(address)) continue
+    // 검색어 = 공단 이름 + 그 뒤에 적힌 지역(로트·거리 번호를 넣으면 공단이 아니라 안의 업체가 나온다)
+    const parts = address.split(',').map((x) => x.trim()).filter(Boolean)
+    const text = [label, ...parts.slice(parts.findIndex((x) => parkLabel(x)) + 1)].join(', ')
+    const key = JSON.stringify(['park-v1', 'google', text])
+    let data: unknown
+    try {
+      data = await deps.cached(key)
+      if (data === null) { data = await deps.googlePark!(text); await deps.cache(key, data) }
+    } catch (e) { reason(`google:${providerErrorKind(e)}`); return null }
+    const hits = googlePlaceHits(data).filter((h) => validPoint(h) && isParkPlace(label, h.name))
+    const hit = hits[0]
+    if (!hit) { reason('google:park_not_found'); continue }
+    if (hits.some((h) => distanceMeters(hit, h) > PARK_AGREE_M)) { reason('google:multiple_park'); continue }
+    const kept = await inside({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: hit.address, workLocationId: target.workLocationId,
+      evidence: [`[Tự động] Tìm khu công nghiệp trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, 'Vị trí khu công nghiệp, không phải vị trí nhà máy'].join('\n') })
+    if (kept) return kept
+  }
   return null
 }
 

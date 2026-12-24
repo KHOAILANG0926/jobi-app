@@ -104,6 +104,38 @@ export function parkWordsOf(address: string): string[] {
   return []
 }
 
+/** 주소에 적힌 공단 이름을 원문 글자로("Lô C2, KCN Quang Châu, Bắc Giang" → "KCN Quang Châu"). 어느 공단인지 안 적혔으면 ''. 이름의 범위는 parkWordsOf 한 곳. */
+export function parkLabel(address: string | null | undefined): string {
+  for (const part of String(address ?? '').split(/[,(;]|\s[-–]\s/)) {
+    const name = parkWordsOf(part)
+    if (!name.length) continue
+    const words = part.trim().split(/\s+/), folded = words.map(foldText)
+    for (let i = 0; i < words.length; i++) {
+      let n = 0
+      while (i + n < words.length && foldText(words.slice(i, i + n).join(' ')).split(' ').filter(Boolean).length < name.length) n++
+      if (folded.slice(i, i + n).join(' ').split(' ').filter(Boolean).join(' ') !== name.join(' ')) continue
+      const cluster = /(?:^| )(?:ccn|cum cong nghiep|cum cn)(?: |$)/.test(folded.slice(0, i).join(' '))
+      return `${cluster ? 'CCN' : 'KCN'} ${words.slice(i, i + n).join(' ').replace(/[.:!]+$/, '')}`
+    }
+  }
+  return ''
+}
+
+const PARK_START = /^(?:kcn|ccn|khu cong nghiep|cum cong nghiep|khu cn|cum cn) /
+/** 지도 장소 이름이 바로 그 공단 자체인가 — 공단 낱말로 시작하고 이름·순번이 같다. 공단 안 회사("Công ty … KCN Quang Châu")·이름만 비슷한 다른 공단(Quế Võ ↔ Quế Võ 2)은 아니다. */
+export function isParkPlace(label: string, placeName: string): boolean {
+  const want = digits(parkWordsOf(label)), got = digits(parkWordsOf(placeName))
+  return want.length > 0 && PARK_START.test(foldText(placeName)) && want.join(' ') === got.join(' ')
+}
+
+/** 회사 이름이 원문에 없는 공단 공장 공고를 화면에 부르는 말(대표 2026-12-24). 회사 칸(DB)은 비워 둔다 — 같은 공단의 서로 다른 공장이 한 회사로 묶이지 않게. */
+export function shownCompany(company: string | null | undefined, ...addresses: (string | null | undefined)[]): string {
+  const name = String(company ?? '').trim()
+  if (name) return name
+  const park = addresses.map(parkLabel).find(Boolean)
+  return park ? `Nhà máy tại ${park}` : ''
+}
+
 // "a|b": b가 a에 "mở rộng"만 붙은 이름인가
 const EXTENSION = /^([a-z0-9 ]+)\|\1 (?:khu )?mo rong$/
 /** 공단 표의 두 줄이 같은 공단인가 — 같은 줄이거나 "mở rộng"(확장 구역)만 다름(KCN Yên Phong ↔ KCN Yên Phong mở rộng, #5438). 순번(1·2·III)이 다르면 다른 공단. */
