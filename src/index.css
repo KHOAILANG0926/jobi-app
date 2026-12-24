@@ -6899,7 +6899,7 @@ a:hover {
   /* 배너 전체가 지금 보이는 공고로 가는 링크 하나. 누르는 곳은 빨간 알약 단추로 드러낸다 */
   .home-hero-job { position: absolute; inset: 0; z-index: 3; display: flex; align-items: flex-end; gap: 1.6rem; padding: 0 2.5rem 1.9rem; color: #fff; text-decoration: none; cursor: pointer; }
   .home-hero-job:hover { text-decoration: none; }
-  .home-hero-job__line { display: flex; flex-direction: column; gap: 0.3rem; min-width: 342px; animation: home-hero-job-in 0.45s ease-out; }
+  .home-hero-job__line { display: flex; flex-direction: column; gap: 0.3rem; min-width: 372px; animation: home-hero-job-in 0.45s ease-out; }
   .home-hero-job--ko .home-hero-job__line { min-width: 236px; }
   .home-hero-job strong { font-size: 2.1rem; line-height: 1.15; font-weight: 900; letter-spacing: -0.02em; }
   .home-hero-job small { margin-left: 0.15rem; font-size: 1.05rem; font-weight: 700; letter-spacing: 0; }
