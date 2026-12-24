@@ -70,7 +70,7 @@ export function NewTodaySection({ entries, published, href, plain = false, shown
         <span className="new-card__pay"><PayLine job={job} /></span>
       </NavLink>
     })}
-    {plain && fresh.length < 4 && <NavLink className="new-plain new-plain--all" to={href}><T>Xem tất cả</T><ChevronRight size={20} /></NavLink>}
+    {plain && fresh.length < 4 && <NavLink className="new-plain new-plain--all" to={href} style={{ gridColumn: `span ${4 - fresh.length}` }}><T>Xem tất cả</T><ChevronRight size={20} /></NavLink>}
   </Row>
 }
 
