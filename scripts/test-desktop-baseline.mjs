@@ -1,3 +1,4 @@
+// 2026-12-24: HomeDesktop.tsx·index.css — 대표 "다 영상으로 보이고 글은 그대로"·"클릭을 하게 할 수 있는 유도 장치"(데모 demo/home-hero-full): 배너 전체에 영상, 글자 색만 흰색, 한국 일자리 버튼 → 실제 공고 한 줄 + 배너 전체 클릭. 칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
 // 2026-12-24: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "운영에 적용"(데모 demo/near-new-white): 새 일자리 줄을 흰 카드+작은 사진으로, 주요 일자리에 나온 공고는 이 줄에서 뺌. 공고 3칸 + 전체 보기 1칸(전체 목록 주소 allHref를 넘김). 다른 칸·순서 변경 없음. 기준값 갱신.
 // 2026-12-24: HomeDesktop.tsx·index.css — 대표 "이 사진을 대체하자"(캡처: PC 메인 한국 일자리 배너, 데모 demo/home-hero-video): 배너 배경 사진만 일하는 사람들 영상(소리 없음)으로 바꿈. 가로지르던 흰 한국 일자리 박스·국기는 왼쪽 작은 검정 버튼으로(대표 "너무 유치해"·"B로"). 글자·칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
 // 2026-12-24: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "삭제하지말고 구성은 남겨야지": 유료 지정이 없어도 주목할 기업·꼭 봐야 할 공고 칸을 일반 공고로 채워 남김(pickAdRows), 지도 옆 목록에 보이는 공고는 빼고 채움. 카드 모양·순서 변경 없음. 기준값 갱신.
@@ -104,7 +105,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "2156759f447fae4e222ddef0de65a7a3b6305a989862dd3779c63073416cd80a",
+    "sha256": "8588740c4256f55af8b6502e50ee1678a4621e976ea6a5e1c7694265c0f0bc14",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -151,7 +152,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "3bcf7d150c026f9fa985d3c1fa01e706ffa993713db5b521ceb9001b06e54182",
+    "sha256": "5cd655eaa6028053594f6a2ef2079e374886d85aa24542798cb166c9f45c201e",
     "restore": []
   },
   {
