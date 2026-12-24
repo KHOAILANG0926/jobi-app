@@ -15,7 +15,7 @@ export function emailApplyUrl(email: string, jobTitle: string, company?: string 
   const body = [
     'Kính gửi Quý công ty,',
     '',
-    `Tôi tìm thấy tin tuyển dụng "${title}"${company?.trim() ? ` của ${company.trim()}` : ''} trên Việc gần Bạn và muốn ứng tuyển vị trí này.`,
+    `Tôi tìm thấy tin tuyển dụng "${title}"${company?.trim() ? ` của ${company.trim()}` : ''} trên Việc gần tôi và muốn ứng tuyển vị trí này.`,
     'Tôi xin gửi kèm hồ sơ/CV của mình. Rất mong được Quý công ty liên hệ lại.',
     '',
     'Trân trọng,',

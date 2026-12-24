@@ -245,7 +245,7 @@ export default function AdminDashboard() {
       }}>
         <div>
           <h1 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Dashboard Quản trị</h1>
-          <p style={{ fontSize: '13px', opacity: 0.7, margin: '4px 0 0' }}>Việc gần Bạn</p>
+          <p style={{ fontSize: '13px', opacity: 0.7, margin: '4px 0 0' }}>Việc gần tôi</p>
         </div>
         <button onClick={handleLogout} style={{
           background: 'rgba(255,255,255,0.15)', color: '#fff', border: 'none',

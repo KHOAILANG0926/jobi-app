@@ -16,7 +16,7 @@ function Home({ userId }: { userId: string }) {
   return (
     <div className="app-page" data-testid="app-biz-home">
       <header className="app-pagebar" style={{ paddingLeft: 16 }}>
-        <h1 className="app-pagebar__title" style={{ paddingLeft: 0 }}>Việc gần Bạn · Doanh nghiệp</h1>
+        <h1 className="app-pagebar__title" style={{ paddingLeft: 0 }}>Việc gần tôi · Doanh nghiệp</h1>
         <Link className="app-icon-btn" to="/menu" aria-label="Menu"><MenuIcon size={24} aria-hidden /></Link>
       </header>
       <div className="app-v3-h1">Bảng điều khiển nhà tuyển dụng</div>

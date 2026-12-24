@@ -1096,7 +1096,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                     {job.companyFoundedYear && <li>Thành lập năm {job.companyFoundedYear}</li>}
                     {job.hireCount !== undefined && job.hireCount > 0 && <li>Đã tuyển: {job.hireCount}</li>}
                     {employerJobCount !== undefined && employerJobCount > 0 && (
-                      <li>Đã đăng {employerJobCount} tin tuyển dụng trên Việc gần Bạn</li>
+                      <li>Đã đăng {employerJobCount} tin tuyển dụng trên Việc gần tôi</li>
                     )}
                   </ul>
                   {(job.laborContractPledge || job.socialInsurancePledge) && (
@@ -1139,7 +1139,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
 
 
           <p className="jd2-warn1">
-            <span aria-hidden="true">⚠️</span> Việc gần Bạn không thu phí. Cẩn thận nếu bị yêu cầu đặt cọc, mã OTP hoặc chuyển tiền.
+            <span aria-hidden="true">⚠️</span> Việc gần tôi không thu phí. Cẩn thận nếu bị yêu cầu đặt cọc, mã OTP hoặc chuyển tiền.
           </p>
 
       </div>
