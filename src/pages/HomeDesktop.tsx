@@ -458,7 +458,7 @@ export function Home() {
 
       {!showResults && <>
         <AdImageSection jobs={adRows.B} paidIds={premiumIds.B} />
-        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} grid />
+        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} grid total={jobs.length} />
       </>}
 
       <ApplyModal status={status} job={applyJob} profile={profile} onConfirm={confirm} onClose={close} onRetry={retry} />

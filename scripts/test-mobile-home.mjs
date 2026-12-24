@@ -273,6 +273,9 @@ try {
       const basics = await p.locator('.ad-basic .home-row__track > *').count()
       if (mobile) assert.equal(basics, 8, `${label}: .ad-basic 일반 공고로 채움`)
       else assert.ok(basics >= 4 && basics <= 40 && basics % 4 === 0, `${label}: .ad-basic 꽉 찬 줄 ${basics}`)
+      // 나머지 공고는 PC 흰둥이 띠에서 전체 공고 화면으로(대표 2026-12-24)
+      assert.equal(await p.locator('.all-jobs[href="/viec-lam/tim-kiem"]').count(), mobile ? 0 : 1, `${label}: 전체 공고 보기 띠는 PC만`)
+      if (!mobile) assert.match(await p.locator('.all-jobs').innerText(), /25/, `${label}: 전체 공고 수`)
     }
     assert.equal(await p.locator('.ad-badge').count(), paid ? 2 : 0, `${label}: 광고 표시는 유료 공고가 있을 때만`)
     assert.equal(await p.getByText('Tất cả kết quả', { exact: true }).locator('visible=true').count(), 0, `${label}: 긴 목록 없음`)
