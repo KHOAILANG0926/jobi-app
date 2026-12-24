@@ -2,7 +2,7 @@
 
 로그인 상태는 실행 사이 유지되는 브라우저 폴더(ZALO_PROFILE_DIR, 기본 ~/jobi-crawler-state/zalo/profile)에 남는다.
   python crawl_zalo.py --login            QR 화면을 ZALO_QR_DIR(기본 /tmp/zalo-qr)/qr.png로 계속 찍고 로그인되면 끝(최대 --wait초)
-  python crawl_zalo.py --probe            로그인 여부·채용 그룹 후보 수와 방마다 글 줄 구조(글/사진·시각·보낸 사람 기호)만 찍는다(글 원문·이름 없음)
+  python crawl_zalo.py --probe            로그인 여부·채용 그룹 후보 수와 방마다 글 줄 수·묶인 공고 수만 찍는다(글 원문·이름 없음)
   python crawl_zalo.py --dry-run          채용 그룹을 열어 새 글을 받는 곳에 저장 없는 시험으로 보낸다
   python crawl_zalo.py --save 5           새 글 최대 5건을 받는 곳(api/intake)에 보낸다 — 판정·저장·공개는 받는 곳이 한다
 그룹은 --group(여러 번 가능)으로 정하거나, 비우면 왼쪽 대화 목록에서 채용 낱말이 든 대화 이름을 찾아 연다(제목이 그 이름과 같을 때만 읽음).
@@ -105,6 +105,7 @@ def read_group(page, group):
         const cut = !/[:：]\s*$/.test(text) ? null : [...row.querySelectorAll('*')].filter(e => !e.children.length && contact(e.textContent)).slice(0, 3)
           .map(e => [e, e.parentElement, e.parentElement?.parentElement].map(x => x ? x.tagName + '.' + [...x.classList].join('.') : '').join(' < '))
         return {id: row.dataset.messageId || row.id || inner[n].find(v => count[v] === 1) || '', text, linked, cut,
+          head: !!row.querySelector('.message-sender-name-wrapper, .zavatar-container'),
           day: row.querySelector('time[datetime]')?.getAttribute('datetime') || '',
           images: [...row.querySelectorAll('img.zimg-el, .image-message img, img.message-image, .album__item img, .card--group-photo img')]
             .filter(t => visible(t) && !t.closest('.image-box__preview-thumb') && !t.closest('.quote, .reply-message')).map(i => i.src)}
@@ -123,46 +124,6 @@ def read_group(page, group):
             for (const c of e.classList) m[c] = (m[c] || 0) + 1; return m }, {})).sort((a, b) => b[1] - a[1]).slice(0, 45).map(x => x[0] + ':' + x[1]).join(' ')})""")
         raise ValueError(f"no_readable_messages 글줄 {len(rows or [])}·사진줄 {sum(1 for r in rows or [] if r['images'])} · 화면 {counts}")
     return rows
-
-
-# 확인(probe) 전용: 사진과 글을 따로 올린 한 사람의 공고를 짐작 없이 가려낼 수 있는지 — 보낸 사람·시각 칸이 화면에 있는지만 본다(대표 2026-12-24).
-# 이름·번호·글은 돌려주지 않는다: 값은 방 안에서만 통하는 기호(A·B…)로 바꾸고, 시각과 칸 이름만 남긴다.
-SHAPE_JS = r"""() => {
-  const letters = {}, mark = (kind, value) => {
-    const m = letters[kind] = letters[kind] || new Map()
-    if (!m.has(value)) m.set(value, m.size)
-    const n = m.get(value); return n < 26 ? String.fromCharCode(65 + n) : 'Z' + n
-  }
-  const pane = document.querySelector('#messageView')
-  const rows = pane ? [...pane.querySelectorAll('.chat-item')].filter(e => e.getClientRects().length).slice(-40) : []
-  return rows.map(row => {
-    const who = {}
-    for (const e of [row, ...row.querySelectorAll('*')]) {
-      if (e.closest('.quote, .reply-message')) continue
-      for (const v of [e.id, e.dataset.qid, e.dataset.id]) {
-        const m = /^(\D*)(\d{6,})(\D*)/.exec(v || '')
-        if (m) who['#' + m[1].slice(0, 24)] = mark('#' + m[1], m[2])
-      }
-      const cls = [...e.classList].find(c => /sender|author|avatar|ava-|user-?name|display-?name|card-name|message-name/i.test(c))
-      if (!cls) continue
-      const pic = e.matches('img') ? e.src : e.querySelector('img')?.src || getComputedStyle(e).backgroundImage
-      const value = e.innerText?.trim() || (pic && pic !== 'none' ? pic : '')
-      if (value) who['.' + cls] = mark(cls, value)
-    }
-    const time = [...row.querySelectorAll('*')].filter(e => !e.children.length && /^\s*\d{1,2}:\d{2}\s*$/.test(e.textContent)).map(e => e.textContent.trim())[0] || ''
-    return {text: [...row.querySelectorAll('.text')].some(e => e.innerText.trim()), photos: row.querySelectorAll('.img-center-box').length, time, who,
-      cls: [...row.classList].filter(c => c !== 'chat-item').slice(0, 6).join('.')}
-  })
-}"""
-
-
-def shape(page, name: str) -> None:
-    """방 하나의 글 줄마다 '글/사진 · 시각 · 보낸 사람 기호'를 찍는다(내용·이름 없음, 보내기·저장 없음)."""
-    rows = page.evaluate(SHAPE_JS)
-    print(f"[구조] {name}: 글 줄 {len(rows)}개")
-    for n, r in enumerate(rows, 1):
-        kind = "+".join(([f"사진{r['photos']}"] if r["photos"] else []) + (["글"] if r["text"] else [])) or "그 밖"
-        print(f"[구조] {n} · {kind} · {r['time'] or '시각 없음'} · {json.dumps(r['who'], ensure_ascii=False)} · {r['cls']}")
 
 
 def _hash(*parts) -> str:
@@ -207,14 +168,34 @@ def _photos(srcs, photo) -> list[str]:
     return [x for x in out if x][:PHOTO_LIMIT]
 
 
+def joined(rows):
+    """한 사람이 이어 올린 글 하나 + 사진을 공고 하나로(2026-12-24 — 직무는 포스터에만 있는데 글만 따로 저장된 #8279).
+    Zalo는 같은 사람이 이어 올린 줄에 이름·프로필 칸을 다시 그리지 않는다(실행 51551480550: 이름 칸 없는 줄 9개). 그 표시만 쓰고 시간 간격으로 짐작하지 않는다.
+    묶음의 첫 줄(이름 칸)이 안 보이거나, 글이 둘 이상이거나(사진이 어느 글 것인지 모름), 읽지 못한 줄이 끼었거나, 글에 이미 사진이 있으면 묶지 않는다."""
+    runs = []
+    for row in rows:
+        if row.get("head") or not runs:
+            runs.append([])
+        runs[-1].append(row)
+    out = []
+    for run in runs:
+        texts = [r for r in run if r["text"]]
+        photos = [r for r in run if not r["text"]]
+        if run[0].get("head") and len(texts) == 1 and photos and not texts[0]["images"] and all(r["images"] and r["id"] for r in photos):
+            out.append({**texts[0], "photo_rows": photos})
+        else:
+            out += run
+    return out
+
+
 def jobs(rows, group, known=(), photo=None):
     """화면에서 읽은 글 줄 → 받는 곳에 보낼 공고 묶음. known = 이미 본 글(사진을 뜨지 않고 건너뜀), photo = 주소 없는 사진을 뜨는 함수."""
-    seen, skipped = set(), {}
+    seen, skipped, posts = set(), {}, joined(rows)
 
     def skip(why):
         skipped[why] = skipped.get(why, 0) + 1
 
-    for row in reversed(rows):
+    for row in reversed(posts):
         text = row["text"]
         # 사진만 있는 글은 여기서 구인 글인지 알 수 없다 — 받는 곳이 사진 글자를 읽고 판정한다(대표 2026-12-23)
         verdict = None if not text and row["images"] else social.early_verdict(text, not social.is_truncated_post(text))
@@ -235,10 +216,16 @@ def jobs(rows, group, known=(), photo=None):
         source_id = _hash(group, key)
         # 번호·메일을 링크 조각에서 읽은 글은 본 글 표시를 따로 한다 — 연락처가 빠진 채 보냈던 글을 온전한 글로 한 번 다시 보낸다
         mark = _hash(source_id, "linked") if row.get("linked") else source_id
-        if mark in known:
+        parts = {_hash(group, r["id"]): r for r in row.get("photo_rows", ())}  # 이어 올린 사진 줄의 본 글 표시 → 줄
+        if mark in known and all(p in known for p in parts):
             seen.add(key)
             continue
         images = _photos(row["images"], photo) if images is None else images
+        for p, r in list(parts.items()):
+            got = _photos(r["images"], photo)
+            if not got:
+                del parts[p]  # 못 뜬 사진은 본 글로 적지 않는다 — 다음 실행에서 다시
+            images = (images + got)[:PHOTO_LIMIT]
         if not text and not images:
             skip("사진 못 뜸")  # 본 글로 기록하지 않는다 — 다음 실행에서 다시 만난다
             continue
@@ -249,13 +236,14 @@ def jobs(rows, group, known=(), photo=None):
             posted = ""
         job = intake_manual.build_job(text, images=images, source="zalo", posted=posted)
         job["source_id"] = source_id
+        job["_seen_photos"] = list(parts)
         job["_seen"] = mark  # 이 컴퓨터의 본 글 표시(밑줄 칸이라 받는 곳에 보내지 않음)
         # 글 하나 = 원문 글 주소 하나(DB 출처 규칙 R3·같은 공고 판정의 원본 식별자). 대화·글 이름은 해시만 — 원문·전화번호 없음. 화면에 내지 않는다.
         job["source_url"] = f"{ZALO}?zg={_hash(group)[:16]}&zm={job['source_id'][:16]}"
         yield job
         if len(seen) >= 20:
             break
-    print(f"{group}: 글 {len(rows)}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 글 번호 없는 글 {sum(1 for r in rows if not r['id'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
+    print(f"{group}: 글 {len(rows)}개 · 글과 사진 묶음 {sum(1 for r in posts if r.get('photo_rows'))}개 · 글자 있는 글 {sum(1 for r in rows if r['text'])}개 · 사진 있는 글 {sum(1 for r in rows if r['images'])}개 · 글 번호 없는 글 {sum(1 for r in rows if not r['id'])}개 · 건너뜀 {json.dumps(skipped, ensure_ascii=False)}")
     cut = [r["cut"] for r in rows if r.get("cut") is not None]
     if cut:  # 태그·class 이름만(내용 없음)
         print(f"{group}: 연락 이름표에서 끊긴 글 {len(cut)}개 · 번호가 있는 칸 {json.dumps(sorted({c for x in cut for c in x})[:5])}")
@@ -674,7 +662,8 @@ def main(argv=None):
                 print(f"로그인됨 · 채용 그룹 후보 {len(groups)}개")
                 for name in groups:
                     if open_group(page, name):
-                        shape(page, name)
+                        rows = read_group(page, name)
+                        print(f"{name}: 글 줄 {len(rows)}개 · 글과 사진이 따로 올라와 묶인 공고 {sum(1 for r in joined(rows) if r.get('photo_rows'))}개")
                 return 0
             batch, opened = collect(page, groups, limit)
         finally:
@@ -696,7 +685,7 @@ def main(argv=None):
         read_at = datetime.now(timezone.utc).isoformat()
         out = intake_send.send(job, read_at=read_at)
         intake_send.report(out, source="zalo", read_at=read_at)
-        seen.add(job["_seen"])  # 못 보낸 글은 보내기 쪽이 쌓아 두고 다음 실행 첫머리에 다시 보낸다
+        seen.update([job["_seen"], *job["_seen_photos"]])  # 못 보낸 글은 보내기 쪽이 쌓아 두고 다음 실행 첫머리에 다시 보낸다
     save_seen(seen)
     (state_dir() / "READY").write_text("ok")  # 첫 저장 실행이 끝나면 정기 실행이 돈다
     return 0

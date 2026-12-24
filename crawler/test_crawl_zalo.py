@@ -1,8 +1,6 @@
 """가짜 그룹 화면에서 실제 브라우저 판독 → 기존 접수 요청까지. 외부 요청 없음."""
 import argparse
 import base64
-import contextlib
-import io
 import json
 import os
 import tempfile
@@ -202,29 +200,48 @@ def test_linked_contact():
     linked_contact()
 
 
-def probe_shape():
-    """확인(probe)의 구조 기록: 같은 사람의 글·사진은 같은 기호, 다른 사람은 다른 기호. 이름·번호·글은 찍지 않는다."""
-    row = lambda uid, msg, inner: f'<div class="chat-item"><div id="uid_{uid}"></div><div id="bb_msg_id_{msg}">{inner}</div></div>'
-    html = '<div id="messageView">' + "".join([
-        row("5550001112223", "1766400000001", '<div class="message-sender-name">Người A</div><div class="img-center-box">p</div>'),
-        row("5550001112223", "1766400000002", '<span class="text">Tuyển công nhân 0912345678</span><span>08:53</span>'),
-        row("7770001112223", "1766400000003", '<div class="message-sender-name">Người B</div><span class="text">x</span>')]) + "</div>"
-    out = io.StringIO()
+def text_then_photo():
+    """글과 포스터를 따로 올린 한 사람의 공고는 하나로, 다른 사람 것·짝이 분명하지 않은 것은 그대로(실행 51551480550의 줄 모양)."""
+    body = "Tuyển công nhân lắp ráp tại nhà máy ABC, Bắc Ninh, lương 10 triệu"
+    head = '<div class="zavatar-container"></div><div class="message-sender-name-wrapper">Người</div>'
+    row = lambda i, inner, first=True: f'<div class="chat-item">{head if first else ""}<div id="bb_msg_id_{1766400000000 + i}">{inner}</div></div>'
+    say = lambda t: f'<div class="chat-message"><span class="text">{t}</span></div>'
+    pic = lambda n: f'<div class="img-center-box"><img class="zimg-el" style="width:9px;height:9px" src="https://a.zadn.vn/{n}.jpg"></div>'
+    html = '<div id="header-title">T</div><div id="messageView">' + "".join([
+        row(0, pic(0), False),                                    # 첫 줄이 화면 밖인 묶음
+        row(1, say(body + " A")), row(2, pic(2), False),          # 글 → 사진: 한 공고
+        row(3, say(body + " B")), row(4, pic(4)),                 # 다른 사람 사진
+        row(5, say(body + " C")), row(6, say(body + " D"), False), row(7, pic(7), False),  # 글 둘 + 사진: 어느 글 것인지 모름
+        row(8, say(body + " E")), row(9, "", False), row(10, pic(10), False),  # 못 읽은 줄이 낌
+    ]) + "</div>"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("ZALO_CHROMIUM") or None)
         page = browser.new_page()
-        page.set_content(html)
-        with contextlib.redirect_stdout(out):
-            crawl_zalo.shape(page, "T")
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=html)
+                   if route.request.resource_type == "document" else route.abort())
+        page.goto("https://chat.zalo.me/")
+        rows = read_group(page, "T")
         browser.close()
-    lines = out.getvalue().splitlines()
-    assert "사진1" in lines[1] and '"#uid_": "A"' in lines[1] and '".message-sender-name": "A"' in lines[1], lines
-    assert "글 · 08:53" in lines[2] and '"#uid_": "A"' in lines[2] and '"#uid_": "B"' in lines[3], lines
-    assert not any(x in out.getvalue() for x in ("Người", "0912", "555000", "17664", "Tuyển"))
+    got = list(jobs(rows, "T"))
+    found = {(j["source_text"] or "")[-1:]: [u.split("/")[-1] for u in j["images"]] for j in got if j["source_text"]}
+    assert found == {"A": ["2.jpg"], "B": [], "C": [], "D": [], "E": []}, found
+    assert sorted(j["images"][0].split("/")[-1] for j in got if not j["source_text"]) == ["0.jpg", "10.jpg", "4.jpg", "7.jpg"]
+    a = next(j for j in got if (j["source_text"] or "").endswith("A"))
+    alone = next(jobs([{**rows[1]}], "T"))
+    assert a["source_id"] == alone["source_id"] and len(a["_seen_photos"]) == 1  # 원본 식별자는 글 것 그대로
+    # 글만 먼저 보냈으면 사진이 붙어 한 번 다시, 둘 다 본 뒤에는 보내지 않는다
+    everything = {m for j in got for m in [j["_seen"], *j["_seen_photos"]]}
+    assert not list(jobs(rows, "T", everything))
+    again = list(jobs(rows, "T", everything - set(a["_seen_photos"])))
+    assert [j["source_id"] for j in again] == [a["source_id"]] and again[0]["images"]
+    # 못 뜬 사진은 본 글로 적지 않는다
+    pair = [{**rows[1]}, {**rows[2], "images": ["blob:x"]}]
+    lost = list(jobs(pair, "T", (), lambda src: ""))
+    assert len(lost) == 1 and lost[0]["_seen_photos"] == [] and not lost[0]["images"]
 
 
-def test_probe_shape():
-    probe_shape()
+def test_text_then_photo():
+    text_then_photo()
 
 
 def cookie_forms():
@@ -278,7 +295,7 @@ if __name__ == "__main__":
     linked_contact()
     cookie_forms()
     session_reuse()
-    probe_shape()
+    text_then_photo()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")
     if "--json" in sys.argv:
         print(json.dumps(bodies))
