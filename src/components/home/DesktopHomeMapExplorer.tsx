@@ -363,7 +363,7 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, clea
         data-in-radius={result.radiusJobs.length} data-matched={result.visibleCount} data-unverified={result.unresolvedCount} data-radius-active={radiusActive} />
     </section>
     {afterMap}
-    {showNewToday && <NewTodaySection entries={listEntries} published={published} href={allHref(true)} plain shownIds={shownIds} />}
+    {showNewToday && <NewTodaySection entries={listEntries} published={published} href={allHref(true)} allHref={allHref()} plain shownIds={shownIds} />}
     </>
   )
 }

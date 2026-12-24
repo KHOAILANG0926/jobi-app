@@ -9,7 +9,7 @@
 .layout--d .header-top { border-bottom: 0; }
 .layout--d .header-top__inner { max-width: 1320px; padding: 24px 20px 0; justify-content: flex-start; gap: 36px; }
 .layout--d .header-top__brand { gap: 8px; }
-.layout--d .header-top__logo { height: 32px; }
+.layout--d .header-top__logo { height: 46px; margin: -3px 0; }
 .layout--d .header-top__title { font-size: 24px; font-weight: 800; letter-spacing: -0.6px; color: var(--ch-red); }
 .layout--d .header-top__tagline { display: none; }
 .layout--d .header-search { flex: 0 1 440px; height: 42px; border: 1px solid var(--ch-red); border-radius: 24px; padding: 0 16px 0 24px; background: #fff; overflow: visible; }

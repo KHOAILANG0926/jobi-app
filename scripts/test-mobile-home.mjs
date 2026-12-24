@@ -275,10 +275,14 @@ try {
     if (paid) {
       if (mobile) assert.equal(await p.locator('.new-card').count(), 5, `${label}: 반경 밖 신규(Xa)는 넣지 않음`)
       else {
-        // PC: 바로 위 주요 일자리에 나온 공고만 빼고 신규 5건이 모두 나온다(대표 2026-12-24)
+        // PC: 공고 3칸 + 전체 보기 1칸. 주요 일자리에 나온 공고는 빼고 신규부터 채운다(대표 2026-12-24)
         const idsOf = q => p.locator(q).evaluateAll(els => els.map(el => el.getAttribute('href').match(/\d+/)[0]))
         const shown = await idsOf('.pjs__card'), fresh = await idsOf('.new-today .new-plain[href^="/viec-lam/sb-"]')
-        assert.deepEqual(fresh.sort(), near.slice(0, 5).map(j => String(j.id)).filter(id => !shown.includes(id)), `${label}: 신규 = 반경 안 신규 − 주요 일자리`)
+        const isNew = near.slice(0, 5).map(j => String(j.id)).filter(id => !shown.includes(id))
+        assert.equal(fresh.length, 3, `${label}: 공고 3칸`)
+        assert.ok(fresh.every(id => !shown.includes(id) && id !== String(away.id)), `${label}: 주요 일자리·반경 밖 공고 없음`)
+        assert.equal(fresh.filter(id => isNew.includes(id)).length, Math.min(3, isNew.length), `${label}: 신규 먼저`)
+        assert.match(await p.locator('.new-today .new-plain--all').innerText(), /24/, `${label}: 전체 보기 칸`)
       }
       for (const row of [...(mobile ? ['.new-today'] : []), '.ad-image', '.ad-basic']) assert.ok(await p.locator(`${row} .home-row__track`).evaluate(el => { el.scrollLeft = el.clientWidth; return el.scrollLeft > 0 }), `${label}: ${row} 가로 스크롤`)
       const width = await p.locator('.new-today .home-row__track').evaluate(el => el.clientWidth / el.firstElementChild.clientWidth)
