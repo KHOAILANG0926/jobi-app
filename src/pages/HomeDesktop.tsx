@@ -188,6 +188,7 @@ export function Home() {
   const [brandFilter, setBrandFilter] = useState<string | null>(null)
 
   const [activeRec] = useState<string | null>(null)
+  const [listTop, setListTop] = useState('')
   const [mapResult, setMapResult] = useState<MapSummaryResult>({ jobs: [], categories: [], selectionVersion: 0 })
   const [clearMapCategoryRequest, setClearMapCategoryRequest] = useState(0)
   const mapCategorySelected = mapResult.categories.length > 0 && !conditions.jobDurations?.length && !conditions.pledgeOnly
@@ -275,7 +276,7 @@ export function Home() {
       return { featured: selected, remaining: partitionMainCards(filtered, selected).remaining }
     }, [filtered, premiumIds, brands],
   )
-  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured), [jobs, premiumIds, brands, featured])
+  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured, listTop.split(',')), [jobs, premiumIds, brands, featured, listTop])
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
 
@@ -359,7 +360,7 @@ export function Home() {
       </section>
 
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
-      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} onResultsChange={setMapResult} clearCategoryRequest={clearMapCategoryRequest} />
+      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} onResultsChange={setMapResult} onListTopChange={setListTop} clearCategoryRequest={clearMapCategoryRequest} />
 
       </div>{/* /.home-top-bg */}
 

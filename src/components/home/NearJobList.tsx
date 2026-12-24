@@ -9,7 +9,8 @@ import { T, useT } from '../../lib/i18n'
 import JobPhoto from './JobPhoto'
 import PayLine from './PayLine'
 
-const STEP = 10
+/** 목록이 처음 보여 주는 공고 수(내리면 이만큼씩 더) */
+export const STEP = 10
 export const SORT_LABELS: Record<NearSort, string> = { distance: 'Gần bạn nhất', salary: 'Lương cao nhất', newest: 'Mới nhất' }
 
 export function NearSortHead({ value, onChange }: { value: NearSort; onChange: (v: NearSort) => void }) {

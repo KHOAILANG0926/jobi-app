@@ -30,9 +30,10 @@ export function pickPremiumJobs(jobs: Job[], paidIds: readonly string[], brands:
 
 const AD_ROW_MIN = 8
 /** B·C등급 칸(대표 2026-12-24 "구성은 남겨야지"): 유료 지정이 없어도 칸을 숨기지 않고 A등급 칸과 같은 방식으로 일반 공고를 채운다.
- *  위 칸(shown)·서로의 칸에 나온 회사는 채우는 자리에 되풀이하지 않고, 유료 공고는 자기 등급 칸에만 나온다. */
-export function pickAdRows(jobs: Job[], ids: { B: readonly string[]; C: readonly string[] }, brands: BrandDefinition[], shown: Job[]): { B: Job[]; C: Job[] } {
+ *  위 칸(shown)·서로의 칸에 나온 회사는 채우는 자리에 되풀이하지 않고, 유료 공고는 자기 등급 칸에만 나온다.
+ *  listed = PC 지도 옆 목록이 처음 보여 주는 공고 번호 — 같은 카드 목록인 C 칸을 채울 때는 뺀다(한 화면에 같은 공고 카드 두 번 금지, test-jobcard-integrity). */
+export function pickAdRows(jobs: Job[], ids: { B: readonly string[]; C: readonly string[] }, brands: BrandDefinition[], shown: Job[], listed: readonly string[] = []): { B: Job[]; C: Job[] } {
   const reserved = [...ids.B, ...ids.C]
   const B = pickPremiumJobs(jobs, ids.B, brands, { min: AD_ROW_MIN, used: shown, reserved })
-  return { B, C: pickPremiumJobs(jobs, ids.C, brands, { min: AD_ROW_MIN, used: [...shown, ...B], reserved }) }
+  return { B, C: pickPremiumJobs(jobs, ids.C, brands, { min: AD_ROW_MIN, used: [...shown, ...B], reserved: [...reserved, ...listed] }) }
 }
