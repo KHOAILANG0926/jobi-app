@@ -3,14 +3,16 @@ import { useNavigate, Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth, type UserRole } from '../context/AuthContext'
 import { AtSign } from 'lucide-react'
 import { PasswordField } from '../components/PasswordField'
+import { GoogleIcon } from '../components/GoogleIcon'
 import { ZaloIcon } from '../components/ZaloIcon'
 import './login.css'
 
 const ZALO = Boolean(import.meta.env.VITE_ZALO_APP_ID)
+const GOOGLE = Boolean(import.meta.env.VITE_GOOGLE_LOGIN)
 
 export function Signup() {
   const navigate = useNavigate()
-  const { signup, user, loginWithZalo } = useAuth()
+  const { signup, user, loginWithZalo, loginWithGoogle } = useAuth()
   const [searchParams] = useSearchParams()
 
   const roleParam = searchParams.get('role') as UserRole | null
@@ -100,8 +102,9 @@ export function Signup() {
     )
   }
 
-  // Zalo로 처음 들어오면 구직자 계정이 만들어진다(api/zalo-token.js) — 기업 회원은 이메일로만 가입한다.
+  // Zalo·Google로 처음 들어오면 구직자 계정이 만들어진다 — 기업 회원은 이메일로만 가입한다.
   const zalo = ZALO && role === 'seeker'
+  const google = GOOGLE && role === 'seeker'
   return (
     <div className="page page--narrow auth-page login-page login-page--signup">
       <button type="button" className="login-page__back" onClick={() => { setStep('choose'); setEmailOpen(false); setError(null) }}>
@@ -118,14 +121,20 @@ export function Signup() {
             Bắt đầu ngay với Zalo
           </button>
         )}
-        {zalo && !emailOpen ? (
+        {google && (
+          <button type="button" className="login-page__google" onClick={() => loginWithGoogle(searchParams.get('redirect') ?? undefined)}>
+            <GoogleIcon size={22} />
+            Tiếp tục với Google
+          </button>
+        )}
+        {(zalo || google) && !emailOpen ? (
           <button type="button" className="login-page__email" onClick={() => setEmailOpen(true)}>
             <AtSign size={22} aria-hidden />
             Đăng ký bằng email
           </button>
         ) : (
           <>
-            {zalo && <div className="auth-divider"><span>hoặc</span></div>}
+            {(zalo || google) && <div className="auth-divider"><span>hoặc</span></div>}
             <label className="field">
               <span className="field__label">Họ và tên</span>
               <input className="field__input" value={name}

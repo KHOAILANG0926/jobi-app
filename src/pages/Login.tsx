@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, Link, useSearchParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { AtSign } from 'lucide-react'
+import { GoogleIcon } from '../components/GoogleIcon'
 import { ZaloIcon } from '../components/ZaloIcon'
 import { PasswordField } from '../components/PasswordField'
 import { checkIsEmployer } from '../lib/accountRoles'
@@ -9,6 +10,7 @@ import { supabase } from '../lib/supabase'
 import './login.css'
 
 const ZALO = Boolean(import.meta.env.VITE_ZALO_APP_ID)
+const GOOGLE = Boolean(import.meta.env.VITE_GOOGLE_LOGIN)
 
 /**
  * 2026-09-20 사용자 지시("Đăng nhập이랑 Đăng ký가 똑같아 보인다") — 로그인
@@ -24,7 +26,7 @@ const ZALO = Boolean(import.meta.env.VITE_ZALO_APP_ID)
 export function Login() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, loginWithZalo } = useAuth()
+  const { login, loginWithZalo, loginWithGoogle } = useAuth()
   const [searchParams] = useSearchParams()
 
   // 두 경로 다 지원: JobDetail의 "지원하기"는 navigate state(state.from)로 넘기고,
@@ -38,7 +40,7 @@ export function Login() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   // 처음에는 단추만 보이고 이메일 칸은 단추를 눌러야 열린다. Zalo를 못 쓰는 곳에서는 고를 것이 없어 바로 연다.
-  const [emailOpen, setEmailOpen] = useState(!ZALO)
+  const [emailOpen, setEmailOpen] = useState(!ZALO && !GOOGLE)
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -80,6 +82,12 @@ export function Login() {
             Bắt đầu ngay với Zalo
           </button>
         )}
+        {GOOGLE && (
+          <button type="button" className="login-page__google" onClick={() => loginWithGoogle(explicitRedirect ?? undefined)}>
+            <GoogleIcon size={22} />
+            Tiếp tục với Google
+          </button>
+        )}
         {!emailOpen ? (
           <button type="button" className="login-page__email" onClick={() => setEmailOpen(true)}>
             <AtSign size={22} aria-hidden />
@@ -87,7 +95,7 @@ export function Login() {
           </button>
         ) : (
           <>
-            {ZALO && <div className="auth-divider"><span>hoặc</span></div>}
+            {(ZALO || GOOGLE) && <div className="auth-divider"><span>hoặc</span></div>}
             <label className="field">
               <span className="field__label">Email</span>
               <input
@@ -97,7 +105,7 @@ export function Login() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email"
                 autoComplete="email"
-                autoFocus={ZALO}
+                autoFocus={ZALO || GOOGLE}
               />
             </label>
             <PasswordField
