@@ -6908,10 +6908,13 @@ a:hover {
   .home-hero-job__go i { display: inline-block; margin-left: 0.5rem; font-style: normal; transition: transform 0.2s; }
   .home-hero-job:hover .home-hero-job__go { background: #c91410; animation: none; }
   .home-hero-job:hover i { transform: translateX(5px); }
+  .home-hero-sound { position: absolute; right: 1.5rem; bottom: 1.5rem; z-index: 4; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(12,16,24,0.6); color: #fff; cursor: pointer; }
+  .home-hero-sound:hover { background: rgba(12,16,24,0.85); }
+  .home-hero-sound:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   .home-hero-job:focus-visible { outline: 3px solid #fff; outline-offset: -6px; border-radius: 16px; }
 }
 @media (min-width: 769px) and (max-width: 1024px) { .home-hero-job { padding-inline: 2rem; } .home-brand-hero--video::before { background: linear-gradient(90deg, rgba(12,16,24,0.7) 0%, rgba(12,16,24,0.55) 45%, rgba(12,16,24,0) 80%); } }
-@media (max-width: 768px) { .home-brand-hero__video { display: none; } }
+@media (max-width: 768px) { .home-brand-hero__video, .home-hero-sound { display: none; } }
 @keyframes home-hero-job-in { from { opacity: 0; transform: translateY(1.2rem); } to { opacity: 1; transform: none; } }
 @keyframes home-hero-go { 0% { outline: 0 solid rgba(237,28,24,0.55); outline-offset: 0; } 60%, 100% { outline: 12px solid rgba(237,28,24,0); outline-offset: 0; } }
 @media (prefers-reduced-motion: reduce) { .home-hero-job__line, .home-hero-job__go { animation: none; } }
