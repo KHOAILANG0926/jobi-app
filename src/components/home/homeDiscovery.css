@@ -4,7 +4,7 @@
 @media (min-width: 761px) { .home-page .home-location-notice { display: none; } }
 /* Home composition v1: existing data and interactions, mobile presentation. */
 .home-discovery-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.home-mobile-header, .home-mobile-discovery, .home-mobile-sections, .mobile-bottom-nav,
+.home-mobile-logo, .home-mobile-header, .home-mobile-discovery, .home-mobile-sections, .mobile-bottom-nav,
 .hme-mobile-toolbar, .hme-mobile-filter-head, .hme-mobile-filter-actions { display: none; }
 .home-location-notice { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px auto; padding: 16px 42px 16px 18px; max-width: 1220px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 14px; color: #713f12; }
 .home-location-notice strong { font-size: 15px; }
@@ -26,10 +26,13 @@
   .layout:has(.home-page) > .layout__header { display: none; }
   .layout__main { min-width: 0; }
   .layout { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-  .home-page { padding-top: 58px; background: #f6f7f9; }
+  .home-page { background: #f6f7f9; }
+  .home-mobile-logo { display: flex; justify-content: center; margin: -16px calc(50% - 50vw) 0; padding: 8px 0 0; background: #fff; }
+  .home-mobile-logo img { display: block; width: auto; height: 84px; }
+  #home-mobile-header-slot { position: sticky; top: 0; z-index: 350; height: 58px; margin: 0 calc(50% - 50vw) 16px; background: #fff; }
   .home-top-bg { padding: 0 0 12px; margin-bottom: 0; background: transparent; }
   .home-page > .home-featured, .home-page > .home-section, .home-page > .city-result { display: none; }
-  .home-mobile-header { position: fixed; top: 0; left: 0; right: 0; z-index: 350; display: flex; align-items: center; gap: 8px; height: 58px; padding: 0 14px; background: #fff; border-bottom: 1px solid #eef0f3; box-shadow: 0 1px 6px #0f172a05; }
+  .home-mobile-header { display: flex; align-items: center; gap: 8px; height: 58px; padding: 0 14px; background: #fff; border-bottom: 1px solid #eef0f3; box-shadow: 0 1px 6px #0f172a05; }
   .home-mobile-header button, .home-mobile-header > a { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; min-width: 40px; border: 0; background: none; color: #172033; cursor: pointer; }
   .home-mobile-header .home-mobile-header__location { flex: 1; min-width: 0; justify-content: flex-start; font: inherit; font-weight: 750; }
   .home-mobile-header__location > svg { color: #ef6032; flex-shrink: 0; }

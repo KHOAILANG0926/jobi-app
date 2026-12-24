@@ -317,6 +317,8 @@ export function Home() {
 
   return (
     <div className="home-page">
+      <NavLink to="/" className="home-mobile-logo"><img src="/images/logo-wordmark.webp" alt="Việc gần tôi" width="707" height="260" /></NavLink>
+      <div id="home-mobile-header-slot" />
 
       {jobsError && (
         <div className="home-jobs-error" role="alert" style={{ background: '#fdecea', color: '#b71c1c', padding: '12px 16px', textAlign: 'center', fontSize: 14 }}>

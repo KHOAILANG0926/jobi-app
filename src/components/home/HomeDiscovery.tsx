@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { Briefcase, ChevronLeft, ChevronRight, LocateFixed, MapPin, MapPinned, Menu, Search, SlidersHorizontal, Timer, X } from 'lucide-react'
@@ -76,15 +77,18 @@ export function HomeDiscovery({ state }: { state: HomeDiscoveryState }) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState(false)
+  // 지역·검색 줄은 페이지 맨 위 자리(HomeMobile)에 넣는다 — 로고 줄은 내리면 올라가고 이 줄만 남게(sticky)
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => setHeaderSlot(document.getElementById('home-mobile-header-slot')), [])
   useEffect(() => { try { setNotice(sessionStorage.getItem('vgb:location-choice') !== 'dismissed') } catch { setNotice(true) } }, [])
   const dismissNotice = () => { setNotice(false); try { sessionStorage.setItem('vgb:location-choice', 'dismissed') } catch { /* optional */ } }
   return <>
-    <div className="home-mobile-header">
+    {headerSlot && createPortal(<div className="home-mobile-header">
       <button type="button" className="home-mobile-header__location" onClick={state.openLocation}><MapPin size={18} /><span>{state.originLabel}</span><span aria-hidden>⌄</span></button>
       <LangSwitcher compact />
       <NavLink to="/viec-lam/tim-kiem" aria-label="Tìm kiếm việc làm"><Search size={21} /></NavLink>
       <button type="button" aria-label="Mở tất cả danh mục" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
-    </div>
+    </div>, headerSlot)}
     {notice && <aside className="home-location-notice" aria-label="Chọn vị trí tìm việc">
       <div><strong><T>Tìm việc gần bạn hơn</T></strong><p><T>Dùng vị trí hiện tại hoặc tự chọn khu vực để bắt đầu.</T></p></div>
       <button className="home-location-notice__close" type="button" aria-label="Để sau" onClick={dismissNotice}><X size={17} /></button>
