@@ -73,11 +73,11 @@ function Logo({ job }: { job: Job }) {
   return <span translate="no" className="ad-image__logo">{logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : <b>{cardCompanyParts(job.company, '').name}</b>}</span>
 }
 
-/** B등급(이미지형, 대표가 고른 사람인 방식): 어두운 업체 사진 + 오른쪽 위 로고 상자 + 아래 글 상자(제목·업체명·급여). 유료 공고가 없으면 숨긴다. */
-export function AdImageSection({ jobs }: { jobs: Job[] }) {
+/** B등급(이미지형, 대표가 고른 사람인 방식): 어두운 업체 사진 + 오른쪽 위 로고 상자 + 아래 글 상자(제목·업체명·급여). 공고 고르기는 pickAdRows, 광고 표시는 유료 공고가 있을 때만. */
+export function AdImageSection({ jobs, paidIds }: { jobs: Job[]; paidIds: readonly string[] }) {
   const titleTr = useJobTitleTranslations()
   if (!jobs.length) return null
-  return <Row className="ad-image" ad arrows head={<h2><T>Nhà tuyển dụng nổi bật</T></h2>}>
+  return <Row className="ad-image" ad={jobs.some(job => paidIds.includes(job.id))} arrows head={<h2><T>Nhà tuyển dụng nổi bật</T></h2>}>
     {jobs.map(job => <NavLink key={job.id} className="ad-image__card" to={`/viec-lam/${job.id}`}>
       <JobPhoto job={job} showLogo={false} />
       <Logo job={job} />
@@ -87,16 +87,10 @@ export function AdImageSection({ jobs }: { jobs: Job[] }) {
   </Row>
 }
 
-/** C등급(기본형): 기존 공고 카드(JobCard) 그대로, 가로로 넘긴다(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 유료 공고가 없으면 숨긴다. */
-export function AdBasicSection({ jobs }: { jobs: Job[] }) {
+/** C등급(기본형): 기존 공고 카드(JobCard) 그대로, 가로로 넘긴다(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 공고 고르기·광고 표시는 B등급과 같다. */
+export function AdBasicSection({ jobs, paidIds }: { jobs: Job[]; paidIds: readonly string[] }) {
   if (!jobs.length) return null
-  return <Row className="ad-basic" track="home-jobs-grid" ad arrows head={<h2><T>Việc làm bạn nên xem</T></h2>}>
+  return <Row className="ad-basic" track="home-jobs-grid" ad={jobs.some(job => paidIds.includes(job.id))} arrows head={<h2><T>Việc làm bạn nên xem</T></h2>}>
     {jobs.map(job => <NavLink key={job.id} className="home-card-wrap" to={`/viec-lam/${job.id}`}><JobCard job={job} isApplied={false} /></NavLink>)}
   </Row>
-}
-
-/** 유료 공고 번호(최근 지정 순) → 지금 공개 중인 공고만 */
-export function adJobs(jobs: Job[], ids: readonly string[]): Job[] {
-  const byId = new Map(jobs.map(job => [job.id, job]))
-  return ids.flatMap(id => byId.get(id) ?? [])
 }

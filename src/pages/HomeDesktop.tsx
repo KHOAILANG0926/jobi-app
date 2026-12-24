@@ -4,8 +4,8 @@ import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer, { type MapSummaryResult } from '../components/home/DesktopHomeMapExplorer'
 import MapSummaryResults from '../components/home/MapSummaryResults'
 import PremiumJobsSection from '../components/home/PremiumJobsSection'
-import { AdBasicSection, AdImageSection, adJobs } from '../components/home/HomeRows'
-import { pickPremiumJobs } from '../lib/premiumJobs'
+import { AdBasicSection, AdImageSection } from '../components/home/HomeRows'
+import { pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
 import { usePremiumJobIds } from '../lib/usePremiumJobIds'
 import { useBrandsOptional } from '../context/BrandsContext'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
@@ -188,6 +188,7 @@ export function Home() {
   const [brandFilter, setBrandFilter] = useState<string | null>(null)
 
   const [activeRec] = useState<string | null>(null)
+  const [listTop, setListTop] = useState('')
   const [mapResult, setMapResult] = useState<MapSummaryResult>({ jobs: [], categories: [], selectionVersion: 0 })
   const [clearMapCategoryRequest, setClearMapCategoryRequest] = useState(0)
   const mapCategorySelected = mapResult.categories.length > 0 && !conditions.jobDurations?.length && !conditions.pledgeOnly
@@ -275,6 +276,7 @@ export function Home() {
       return { featured: selected, remaining: partitionMainCards(filtered, selected).remaining }
     }, [filtered, premiumIds, brands],
   )
+  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured, listTop.split(',')), [jobs, premiumIds, brands, featured, listTop])
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
 
@@ -358,7 +360,7 @@ export function Home() {
       </section>
 
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
-      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} onResultsChange={setMapResult} clearCategoryRequest={clearMapCategoryRequest} />
+      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} onResultsChange={setMapResult} onListTopChange={setListTop} clearCategoryRequest={clearMapCategoryRequest} />
 
       </div>{/* /.home-top-bg */}
 
@@ -456,8 +458,8 @@ export function Home() {
       )}
 
       {!showResults && <>
-        <AdImageSection jobs={adJobs(jobs, premiumIds.B)} />
-        <AdBasicSection jobs={adJobs(jobs, premiumIds.C)} />
+        <AdImageSection jobs={adRows.B} paidIds={premiumIds.B} />
+        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} />
       </>}
 
       <ApplyModal status={status} job={applyJob} profile={profile} onConfirm={confirm} onClose={close} onRetry={retry} />

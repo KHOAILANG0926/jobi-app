@@ -14,9 +14,11 @@ const seq = (...answers) => { const log = []; return { log, ask: async (p) => { 
 const { default: codes } = await import('../../data/occupations/34-2020/occupation_codes.json', { with: { type: 'json' } })
 const cook = codes.find((c) => c.level >= 3 && /bếp|chế biến món ăn/i.test(c.name_vi))
 const grp = cook.code.slice(0, 2)
+const [cookOut, ...others] = codes.filter((c) => c.parent_code === cook.code).map((c) => c.code)   // 아래 단계가 하나뿐이면 그 5자리로 저장한다(대표 2026-12-24)
+assert.equal(others.length, 0)
 let s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn' })
 let got = await readOccupationByAi({ title, text }, s.ask)
-assert.deepEqual([got.code, got.evidence, got.reason, got.calls], [cook.code, 'sơ chế, chế biến món ăn', 'ok', 2])
+assert.deepEqual([got.code, got.evidence, got.reason, got.calls], [cookOut, 'sơ chế, chế biến món ăn', 'ok', 2])
 assert.ok(s.log[1].includes(cook.code) && !s.log[1].includes('\n1 |'), '두 번째 질문은 고른 묶음 안 코드만')
 // 근거는 원문 글자 그대로(대소문자·성조 정규화 차이는 원문 모양으로 되돌려 준다)
 s = seq({ group: grp }, { code: cook.code, evidence: 'SƠ CHẾ, CHẾ BIẾN MÓN ĂN' })
@@ -42,7 +44,7 @@ assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_none
 s = seq({ group: grp }, { code: null })
 assert.equal((await readOccupationByAi({ title, text }, s.ask)).reason, 'ai_none', '묶음 근거 없으면 분류 불가')
 s = seq({ group: grp, evidence: 'sơ chế, chế biến món ăn' }, { code: cook.code, evidence: 'chế biến món ăn' })
-assert.equal((await readOccupationByAi({ title, text }, s.ask)).code, cook.code, '세부 코드가 이김')
+assert.equal((await readOccupationByAi({ title, text }, s.ask)).code, cookOut, '세부 코드가 이김')
 assert.ok(GROUP_PROMPT('t', 'x').includes('A role the post names') && GROUP_PROMPT('t', 'x').includes('"evidence"'), '첫 읽기: 이름 붙은 직무로 일을 판단·근거 구절')
 // 운영 #7810(ATINO 패션 매장 계산원)이 '사무(Văn phòng)'로 표시된 사례: 매장·식당에서 손님을 상대하는 일은 사무가 아니라 서비스·판매라고 지시한다(직업분류 2·3·4 제외와 맞물림).
 assert.ok(GROUP_PROMPT('t', 'x').includes('not office or clerical work'), '첫 읽기: 일터가 일의 종류를 정함')
@@ -52,16 +54,16 @@ await assert.rejects(readOccupationByAi({ title, text }, async () => ({ group: 5
 // 키워드가 있어도 AI 판단을 바꾸지 않는다: 제목에 'bảo vệ'가 있어도 AI가 업무(예: 조리)를 고르면 그대로
 s = seq({ group: grp }, { code: cook.code, evidence: 'chế biến món ăn' })
 got = await readOccupationByAi({ title: 'Nhân viên bảo vệ bếp ăn', text }, s.ask)
-assert.equal(got.code, cook.code)
+assert.equal(got.code, cookOut)
 // 제목(2026-12-14): 같은 두 번째 읽기의 직무 이름을 원문 글자 그대로만 함께 돌려준다 — 원문에 없거나(지어냄) 너무 짧으면 버리고 분류는 그대로.
 //   실제 사례(10건 시험): 첫 줄 'BẮC NINH TUYỂN DỤNG GẤP'·주소 줄이 제목이 됨 → 직무 이름 'nhân viên bếp'.
 s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn', title: 'NHÂN VIÊN BẾP' })
 got = await readOccupationByAi({ title: 'BẮC NINH TUYỂN DỤNG GẤP', text }, s.ask)
-assert.deepEqual([got.code, got.title], [cook.code, 'nhân viên bếp'], '제목은 원문 글자 모양 그대로')
+assert.deepEqual([got.code, got.title], [cookOut, 'nhân viên bếp'], '제목은 원문 글자 모양 그대로')
 for (const bad of ['Nhân viên phục vụ bàn', 'ab', null, 5]) {
   s = seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn', title: bad })
   got = await readOccupationByAi({ title, text }, s.ask)
-  assert.deepEqual([got.code, got.title], [cook.code, ''], `제목 버림: ${bad}`)
+  assert.deepEqual([got.code, got.title], [cookOut, ''], `제목 버림: ${bad}`)
 }
 // 2026-12-16 Trung Nguyên: 세부 코드 판독 성공과 직무 제목 추출은 따로 — 세부 코드가 없어도(묶음까지·분류 불가) 첫 읽기가 준 직무 이름을 돌려준다(원문 글자 그대로만).
 s = seq({ group: grp, evidence: 'sơ chế, chế biến món ăn', title: 'NHÂN VIÊN BẾP' }, { code: null })
@@ -134,7 +136,8 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
     { code: chef.code, evidence: 'Bếp Phụ', title: 'NHÂN VIÊN KHỐI BẾP', roles: [{ role: 'Bếp Phụ', code: chef.code }, { role: 'Bếp chính', code: chef.code }, { role: 'Bếp chính', code: '9999' }] },
     { roles: [{ role: 'Thu ngân', code: cashier.code }, { role: 'Thu ngân', code: waiter.code }] })
   const r = await readOccupationByAi({ title: 'x', text: post }, s2.ask)
-  assert.deepEqual(r.roles, [{ code: chef.code, role: 'Bếp Phụ' }, { code: chef.code, role: 'Bếp chính' }, { code: cashier.code, role: 'Thu ngân' }],
+  // 5120은 아래가 51200 하나뿐이라 51200으로, 5230은 셋이라 그대로(대표 2026-12-24)
+  assert.deepEqual(r.roles, [{ code: '51200', role: 'Bếp Phụ' }, { code: '51200', role: 'Bếp chính' }, { code: cashier.code, role: 'Thu ngân' }],
     '직무 이름은 원문 글자 그대로(대소문자 포함), 원문에 없는 직무·목록 밖 묶음·목록 밖 코드·다른 묶음 코드는 버림')
   assert.equal(r.calls, 3, '첫 읽기 묶음 밖 묶음(52)만 한 번 더')
   const roleLine = (p) => p.split('\n').find((l) => l.startsWith('- "roles"'))
@@ -145,7 +148,7 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
     if (s3.n === 2) return { code: chef.code, evidence: 'Bếp Phụ', roles: [{ role: 'Bếp Phụ', code: chef.code }] }
     throw new Error('http_529') } }
   const r3 = await readOccupationByAi({ title: 'x', text: post }, s3.ask)
-  assert.deepEqual([r3.code, r3.roles], [chef.code, [{ code: chef.code, role: 'Bếp Phụ' }]])
+  assert.deepEqual([r3.code, r3.roles], ['51200', [{ code: '51200', role: 'Bếp Phụ' }]])
   // 직무 목록이 없으면 빈 목록(중복 판정은 예전 공고처럼 다룸), 직무 수 상한
   assert.deepEqual((await readOccupationByAi({ title, text }, seq({ group: grp }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn' }).ask)).roles, [])
   assert.equal(ROLES_MAX, 8)
@@ -182,7 +185,44 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
     assert.ok(!s7.log[1].includes('several positions'), '직무가 하나면 대표 직무 문장 없음')
   }
   const s8 = seq({ group: grp, other_group: 'zz' }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn' })
-  assert.equal((await readOccupationByAi({ title, text }, s8.ask)).code, cook.code, '목록에 없는 둘째 묶음은 무시')
+  assert.equal((await readOccupationByAi({ title, text }, s8.ask)).code, cookOut, '목록에 없는 둘째 묶음은 무시')
+}
+
+// 직무가 많은 글(2026-12-24 ADTEK — 25개쯤 뽑는 글에 '최대 8개'라고 물어 AI가 매번 다른 8개를 골라 대표 직무가 31220·17·17310으로 바뀜): 전부 적게 하고, 자르기는 글 순서로 코드가 한다.
+{
+  assert.doesNotMatch(GROUP_PROMPT('', ''), /at most \d+/, 'AI에게 직무 수를 줄이라고 하지 않음')
+  const names = ['Quản lý hải quan', 'Chủ quản sản xuất', 'Nhân viên pháp chế', 'Quản lý dự án', 'Tổ trưởng chất lượng', 'Kỹ sư QE', 'Trợ lý sản xuất', 'Tạp vụ', 'Nhân viên cơ điện', 'Công nhân kho', 'Văn thư kho', 'Nhân viên in tem']
+  const post = `TUYỂN DỤNG\n${names.join('\n')}`
+  for (const order of [names, [...names].reverse(), [...names.slice(6), ...names.slice(0, 6)]]) {
+    const s7 = seq({ hiring: true, group: '31', evidence: order[0], title: order[0], roles: order.map((role) => ({ group: '31', role })) }, { code: null, roles: names.map((role) => ({ role, code: '31220' })) })
+    const r7 = await readOccupationByAi({ title: '', text: post }, s7.ask)
+    assert.deepEqual([r7.evidence, r7.title, r7.roles.map((x) => x.role)], ['Quản lý hải quan', 'Quản lý hải quan', names.slice(0, 8)], '답 순서와 상관없이 같은 대표 직무·같은 앞 8개')
+  }
+}
+
+// 세부 코드 단계(대표 2026-12-24): 4자리와 그 하나뿐인 5자리는 같은 코드로, 대표 직무 코드를 비워도 직무 목록에 있으면 그 코드로, 아래가 여럿이면 더 내려가지 않는다.
+{
+  const post = 'Tuyển Kỹ sư quy trình chất lượng PQE\nTuyển Kỹ sư R&D thiết kế cơ khí', [A, B] = ['Kỹ sư quy trình chất lượng PQE', 'Kỹ sư R&D thiết kế cơ khí']
+  const first = { hiring: true, group: '21', evidence: A, title: A, roles: [{ group: '21', role: A }, { group: '21', role: B }] }
+  for (const second of [
+    { code: '2141', evidence: A, roles: [{ role: A, code: '2141' }, { role: B, code: '2144' }] },
+    { code: '21410', evidence: A, roles: [{ role: A, code: '21410' }, { role: B, code: '21440' }] },
+    { code: null, evidence: null, title: null, roles: [{ role: B, code: '2144' }, { role: A, code: '2141' }] },
+  ]) {
+    const r8 = await readOccupationByAi({ title: '', text: post }, seq(first, second).ask)
+    assert.deepEqual([r8.code, r8.evidence, r8.reason, r8.roles.map((x) => x.code).sort()], ['21410', A, 'ok', ['21410', '21440']])
+  }
+  const many = codes.find((c) => c.level === 4 && codes.filter((k) => k.parent_code === c.code).length > 1)
+  const r9 = await readOccupationByAi({ title: '', text: 'Cần tuyển thợ' }, seq({ group: many.code.slice(0, 2) }, { code: many.code, evidence: 'thợ' }).ask)
+  assert.equal(r9.code, many.code, '아래가 여럿이면 추정해 내려가지 않음')
+  assert.match(CODE_PROMPT('', '', '21'), /Do not assume duties/); assert.match(CODE_PROMPT('', '', '21', [A]), /answer every listed position even when "code" is null/)
+}
+
+// 답 길이 한도는 바꿔 넣은 ask(받는 곳의 실제 경로)에도 전해진다 — 기본 ask에만 두면 실제로는 3000에서 잘려 다른 묶음 직무가 조용히 빠졌다
+{
+  const seen = []
+  await readOccupationByAi({ title, text }, async (_p, o) => { seen.push(o.maxTokens); return seen.length === 1 ? { group: grp } : { code: cook.code, evidence: 'sơ chế, chế biến món ăn' } })
+  assert.deepEqual(seen, [6000, 6000])
 }
 
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')

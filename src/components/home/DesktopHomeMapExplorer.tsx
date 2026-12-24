@@ -35,7 +35,7 @@ import SalaryText from '../SalaryText'
 import { T, useT } from '../../lib/i18n'
 import { sortNear, writeNear, type NearSort } from '../../lib/nearSearch'
 import { useFirstPublished } from '../../lib/useFirstPublished'
-import NearJobList, { NearSortHead } from './NearJobList'
+import NearJobList, { NearSortHead, STEP } from './NearJobList'
 import NearChips from './NearChips'
 import PinPopup from './PinPopup'
 import { NewTodaySection } from './HomeRows'
@@ -58,8 +58,10 @@ export interface MapSummaryResult {
   selectionVersion: number
 }
 
-export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest = 0, showNewToday = true, afterMap }: {
+export default function HomeMapExplorer({ onResultsChange, onListTopChange, clearCategoryRequest = 0, showNewToday = true, afterMap }: {
   onResultsChange?: (result: MapSummaryResult) => void
+  /** 옆 목록이 처음 보여 주는 공고 번호(쉼표로 이음) — 아래 칸이 같은 공고를 되풀이하지 않게 */
+  onListTopChange?: (ids: string) => void
   clearCategoryRequest?: number
   showNewToday?: boolean
   /** 지도와 오늘 신규 사이에 두는 칸(주요 일자리) */
@@ -272,6 +274,8 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
   const regionValue = origin.kind === 'region' ? origin.label : origin.kind === 'user' ? '__user' : '__chosen'
   const onLocationSelect = (v: string) => { if (v === '__user') useCurrentLocation(); else if (v !== '__chosen') chooseRegion(v) }
   const groups = useMemo(() => sortNear(listEntries, sortBy, origin.point, published), [listEntries, sortBy, origin, published])
+  const listTop = groups.flatMap(g => g.entries).slice(0, STEP).map(e => e.job.id).join(',')
+  useEffect(() => { onListTopChange?.(listTop) }, [listTop, onListTopChange])
   const salaryOptions = [5, 6, 7, 8, 9, 10, 12, 15, 20].map(m => m * 1_000_000)
   const toggleExtra = (key: ExtraConditionKey) => update({ extras: filters.extras.includes(key) ? filters.extras.filter(k => k !== key) : [...filters.extras, key] })
   /** 전체 일자리 목록으로 — 위치·반경·조건·정렬을 그대로 넘긴다(좌표는 주소에 넣지 않음, lib/nearSearch) */
