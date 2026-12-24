@@ -153,15 +153,12 @@
 .near-conditions button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid #b9d3c4; border-radius: 999px; background: var(--near-green-soft); color: var(--near-green); font: inherit; font-size: 13px; cursor: pointer; }
 .near-conditions p { flex-basis: 100%; margin: 0; color: #6b7280; font-size: 13px; }
 
-/* PC 주목할 기업: 세로로 긴 4칸(대표 2026-12-24) — 오늘 신규(가로 3칸)와 구분. 모바일은 2줄 가로 스크롤 그대로 */
+/* PC 주목할 기업: 4칸, 높이는 주요 일자리 카드(260px)보다 20% 낮게(대표 2026-12-24). 모바일은 2줄 가로 스크롤 그대로 */
 @media (min-width: 761px) {
   .home-row.ad-image { --cols: 4; --gap: 14px; }
-  .ad-image__card { height: 400px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 12px; box-sizing: border-box; }
-  .ad-image__card > .job-photo { position: absolute; inset: 0; }
+  .ad-image__card { height: 208px; }
   .ad-image__card::after { background: linear-gradient(to bottom, rgba(15, 23, 42, .06) 30%, rgba(15, 23, 42, .6)); }
-  .ad-image__logo, .ad-image__text { position: relative; inset: auto; }
-  .ad-image__text { height: 128px; box-sizing: border-box; padding: 14px 16px; }
-  .ad-image__text strong { font-size: 16px; line-height: 22px; }
-  .ad-image__text > span { flex-direction: column; gap: 2px; margin-top: auto; }
-  .ad-image__text b { max-width: none; }
+  .ad-image__logo { width: 104px; height: 54px; border-radius: 12px; }
+  .ad-image__text { left: 10px; right: 10px; bottom: 10px; padding: 10px 14px; gap: 4px; }
+  .ad-image__text strong { font-size: 15px; line-height: 21px; }
 }
