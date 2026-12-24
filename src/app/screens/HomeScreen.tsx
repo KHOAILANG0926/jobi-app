@@ -15,6 +15,7 @@ import { useAppFilters } from '../filters/AppFilters'
 import { applyAppFilters } from '../filters/applyFilters'
 import AppJobCard, { Thumb } from '../ui/AppJobCard'
 import AppTopBar from '../ui/AppTopBar'
+import KoreaVideo from '../ui/KoreaVideo'
 import FilterRail from '../ui/FilterRail'
 import { useFilterSheets } from '../ui/useFilterSheets'
 import MiniMap from '../map/MiniMap'
@@ -84,11 +85,12 @@ export default function HomeScreen() {
 
   return (
     <div className="app-page app-home" data-testid="app-home">
+      <div className="app-logo"><img src="/images/logo-wordmark.webp" alt="Việc gần tôi" width="707" height="260" /></div>
       <AppTopBar onRegion={sheets.openRegion} />
       <a className="app-kr" href={KOREA_SITE_URL} aria-label="Việc làm tại Hàn Quốc">
-        <span className="app-kr__photo" aria-hidden />
+        <span className="app-kr__photo" aria-hidden /><KoreaVideo />
         <span className="app-kr__text"><small>Dành cho người Việt</small><strong>Việc làm tại Hàn Quốc</strong><span>Khám phá cơ hội việc làm tại Hàn Quốc</span></span>
-        <ChevronRight size={22} aria-hidden />
+        <span className="app-kr__go" aria-hidden><ChevronRight size={22} /></span>
       </a>
       <Recommended jobs={recommended} />
       <MiniMap jobs={jobs} areas={areas} />
