@@ -1,6 +1,8 @@
 """가짜 그룹 화면에서 실제 브라우저 판독 → 기존 접수 요청까지. 외부 요청 없음."""
 import argparse
 import base64
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -200,6 +202,31 @@ def test_linked_contact():
     linked_contact()
 
 
+def probe_shape():
+    """확인(probe)의 구조 기록: 같은 사람의 글·사진은 같은 기호, 다른 사람은 다른 기호. 이름·번호·글은 찍지 않는다."""
+    row = lambda uid, msg, inner: f'<div class="chat-item"><div id="uid_{uid}"></div><div id="bb_msg_id_{msg}">{inner}</div></div>'
+    html = '<div id="messageView">' + "".join([
+        row("5550001112223", "1766400000001", '<div class="message-sender-name">Người A</div><div class="img-center-box">p</div>'),
+        row("5550001112223", "1766400000002", '<span class="text">Tuyển công nhân 0912345678</span><span>08:53</span>'),
+        row("7770001112223", "1766400000003", '<div class="message-sender-name">Người B</div><span class="text">x</span>')]) + "</div>"
+    out = io.StringIO()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("ZALO_CHROMIUM") or None)
+        page = browser.new_page()
+        page.set_content(html)
+        with contextlib.redirect_stdout(out):
+            crawl_zalo.shape(page, "T")
+        browser.close()
+    lines = out.getvalue().splitlines()
+    assert "사진1" in lines[1] and '"#uid_": "A"' in lines[1] and '".message-sender-name": "A"' in lines[1], lines
+    assert "글 · 08:53" in lines[2] and '"#uid_": "A"' in lines[2] and '"#uid_": "B"' in lines[3], lines
+    assert not any(x in out.getvalue() for x in ("Người", "0912", "555000", "17664", "Tuyển"))
+
+
+def test_probe_shape():
+    probe_shape()
+
+
 def cookie_forms():
     exported = json.dumps([
         {"domain": ".zalo.me", "name": "zpsid", "value": "A", "path": "/", "secure": True, "httpOnly": True, "sameSite": "no_restriction", "expirationDate": 1893456000},
@@ -251,6 +278,7 @@ if __name__ == "__main__":
     linked_contact()
     cookie_forms()
     session_reuse()
+    probe_shape()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")
     if "--json" in sys.argv:
         print(json.dumps(bodies))
