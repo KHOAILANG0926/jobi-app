@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer, { type MapSummaryResult } from '../components/home/DesktopHomeMapExplorer'
 import MapSummaryResults from '../components/home/MapSummaryResults'
+import HeroVideo from '../components/home/HeroVideo'
 import PremiumJobsSection from '../components/home/PremiumJobsSection'
 import { AdBasicSection, AdImageSection } from '../components/home/HomeRows'
 import { pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
@@ -338,7 +339,8 @@ export function Home() {
       <div className="home-top-bg">
 
       {/* ── Brand hero: Korea bridge + local job search ─────────── */}
-      <section className="home-brand-hero">
+      <section className="home-brand-hero home-brand-hero--video">
+        <HeroVideo />
         <div className="home-brand-hero__content">
           <h1 className="home-brand-hero__title">
             <T>Kết nối người Việt</T><br />

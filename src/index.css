@@ -6884,6 +6884,23 @@ a:hover {
 }
 .home-brand-hero__links a { color: #ed1c18; font-weight: 800; text-decoration: none; }
 
+/* PC 메인 배너 사진 → 일하는 사람들 영상(대표 2026-12-24). 글자·버튼 자리는 그대로, 영상은 오른쪽 66%. 휴대폰 폭은 기존 사진. */
+@media (min-width: 769px) {
+  .home-brand-hero--video {
+    background-color: #fff;
+    background-image: url('/images/home-hero-workers.webp');
+    background-position: right center;
+    background-size: 66% 100%;
+  }
+  .home-brand-hero__video { position: absolute; top: 0; right: 0; width: 66%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s; }
+  .home-brand-hero__video.is-ready { opacity: 1; }
+  .home-brand-hero--video::before {
+    content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(90deg, #fff 0%, #fff 34%, rgba(255,255,255,0.72) 42%, rgba(255,255,255,0) 56%);
+  }
+}
+@media (max-width: 768px) { .home-brand-hero__video { display: none; } }
+
 /* ── Curated opportunity cards ────────────────────────────── */
 .home-discovery { margin: 0.8rem 0 1.15rem; }
 .home-discovery__head { margin-bottom: 1.15rem; }
