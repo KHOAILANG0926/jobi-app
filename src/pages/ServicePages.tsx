@@ -296,7 +296,7 @@ export function PosterMakerPage() {
               {val('hours', job.hours ?? '') && <><dt>Giờ làm việc</dt><dd>{val('hours', job.hours ?? '').slice(0, 30)}</dd></>}
             </dl>
             <p className="ad-poster__call">Liên hệ: <b>{val('contact', job.employerPhone || job.zalo || '').slice(0, 30)}</b></p>
-            <p className="ad-poster__foot">Xem tin trên <b>Việc gần tôi</b> · viecganban.vn</p>
+            <p className="ad-poster__foot">Xem tin trên <b>Việc gần tôi</b> · viecgantoi.vn</p>
           </div>
         </div>
       )}

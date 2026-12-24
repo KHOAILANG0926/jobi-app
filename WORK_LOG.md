@@ -1,3 +1,10 @@
+## 2026-12-25 — 새 주소 viecgantoi.vn: 안드로이드 앱·검색용 주소 교체 (Claude)
+- 요청: 대표 "viecgantoi.vn 샀다고 얘기했고 빨리 진행하자"(Google Play 등록 전). Matbao DNS는 대표가 입력, Vercel 연결 확인.
+- 변경: `android/twa-manifest.json`(앱이 여는 주소), `api/ssr.js`·`api/sitemap.xml.js`·`robots.txt`(검색용 대표 주소), 이용약관·포스터 아래 주소 글자.
+- 안 바꾼 곳: 문의 메일 support@viecganban.vn(실제 메일함), Zalo 계정 식별용 메일(바꾸면 기존 계정과 끊김), 지도 열쇠에 묶인 Referer, 수집기·운영 검사 주소(옛 주소도 같은 배포라 그대로 동작), 패키지 `vn.viecganban.app`.
+- 검증: tsc·build·`npm test` 196/196, 새 주소에서 앱 첫 화면·지도 핀·로그인 화면 열림.
+- 남은 문제: 웹 Zalo 로그인은 Zalo 관리 화면에 새 주소를 등록해야 새 주소에서 동작. 병합 뒤 `android-twa-build.yml`로 AAB 재생성, Play 앱 서명 지문으로 `assetlinks.json` 추가.
+
 ## 2026-12-25 (Claude) — 웹 가입 화면: 구직자 Zalo 가입, 흰둥이·파랑둥이
 - 요청: 대표 "구직자 가입에 잘로 로그인이 없어 … 저 캐릭터도 바꿔", 기업은 보내 준 서 있는 파랑둥이로, 시안 뒤 "가입 화면 적용".
 - 변경: `/dang-ky` 구직자 = Zalo·이메일 단추(로그인과 같은 틀 `login.css`), 기업 = 이메일 칸 바로(지금 Zalo로 들어오면 구직자로 만들어짐). 첫 화면 캐릭터·로고 교체. 휴대폰에서 기업 카드가 화면 밖으로 밀리던 것을 고침. 가입 처리는 그대로, 앱 가입 화면은 변경 없음.
