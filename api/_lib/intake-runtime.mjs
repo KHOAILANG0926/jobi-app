@@ -15,6 +15,7 @@ export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
 import { OCCUPATION_READ_VERSION, readOccupationByAi, readPhotoClassByAi } from '../../scripts/ocr/read-occupation-ai.mjs'
+import { readPlaceByAi } from '../../scripts/ocr/read-place-ai.mjs'
 import { readWorkDaysByAi } from '../../scripts/ocr/read-workdays-ai.mjs'
 import { readImageAI } from '../../scripts/ocr/ai-reader.mjs'
 import { apiReserve, googlePlacesRequest, goongRequest, precheckLocation, readLocationOnly, vietmapRequest } from './auto-location-runtime.mjs'
@@ -223,7 +224,7 @@ export function liveLocation(db, { vietmap, goong, google, publicDb = supabaseSe
   const request = vietmapRequest(vietmap), goongCall = goong ? goongRequest(goong) : null
   const googleCall = () => (google ? googlePlacesRequest(google, apiReserve(db, 'google_text_search')) : null)
   return {
-    precheck: (input) => precheckLocation(db, request, input, goongCall, googleCall()),
+    precheck: (input) => precheckLocation(db, request, input, goongCall, googleCall(), readPlaceByAi),
     readAddress: async (input) => readLocationOnly(input),
     // 저장 뒤 위치 원본 쓰기·검사·공개(#1503 5-1)에 쓰는 부품 — 요청마다 새로 만든다(같은 요청 안에서만 AI 답을 다시 쓴다)
     finishParts: () => finishParts(db, { request, goong: goongCall, google: googleCall(), publicDb, baseUrl }),
