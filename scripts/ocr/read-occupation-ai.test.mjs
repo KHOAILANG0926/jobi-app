@@ -185,4 +185,16 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
   assert.equal((await readOccupationByAi({ title, text }, s8.ask)).code, cook.code, '목록에 없는 둘째 묶음은 무시')
 }
 
+// 직무가 많은 글(2026-12-24 ADTEK — 25개쯤 뽑는 글에 '최대 8개'라고 물어 AI가 매번 다른 8개를 골라 대표 직무가 31220·17·17310으로 바뀜): 전부 적게 하고, 자르기는 글 순서로 코드가 한다.
+{
+  assert.doesNotMatch(GROUP_PROMPT('', ''), /at most \d+/, 'AI에게 직무 수를 줄이라고 하지 않음')
+  const names = ['Quản lý hải quan', 'Chủ quản sản xuất', 'Nhân viên pháp chế', 'Quản lý dự án', 'Tổ trưởng chất lượng', 'Kỹ sư QE', 'Trợ lý sản xuất', 'Tạp vụ', 'Nhân viên cơ điện', 'Công nhân kho', 'Văn thư kho', 'Nhân viên in tem']
+  const post = `TUYỂN DỤNG\n${names.join('\n')}`
+  for (const order of [names, [...names].reverse(), [...names.slice(6), ...names.slice(0, 6)]]) {
+    const s7 = seq({ hiring: true, group: '31', evidence: order[0], title: order[0], roles: order.map((role) => ({ group: '31', role })) }, { code: null, roles: names.map((role) => ({ role, code: '31220' })) })
+    const r7 = await readOccupationByAi({ title: '', text: post }, s7.ask)
+    assert.deepEqual([r7.evidence, r7.title, r7.roles.map((x) => x.role)], ['Quản lý hải quan', 'Quản lý hải quan', names.slice(0, 8)], '답 순서와 상관없이 같은 대표 직무·같은 앞 8개')
+  }
+}
+
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')
