@@ -18,7 +18,7 @@ export async function fetchPremiumJobIds(): Promise<PremiumIds> {
   return { A: of('A'), B: of('B'), C: of('C') }
 }
 
-/** 조회에 실패하면 유료 없음으로 본다(A 칸은 일반 공고로 채워지고 B·C 칸은 숨는다). */
+/** 조회에 실패하면 유료 없음으로 본다(A·B·C 칸 모두 일반 공고로 채워진다). */
 export function usePremiumJobIds(): PremiumIds {
   const [ids, setIds] = useState<PremiumIds>(NONE)
   useEffect(() => {
