@@ -347,12 +347,19 @@ async function resolveByPark(targets: ResolverJob['targets'], location: string, 
       if (data === null) { data = await deps.googlePark!(text); await deps.cache(key, data) }
     } catch (e) { reason(`google:${providerErrorKind(e)}`); return null }
     const hits = googlePlaceHits(data).filter((h) => validPoint(h) && isParkPlace(label, h.name))
-    const hit = hits[0]
-    if (!hit) { reason('google:park_not_found'); continue }
-    if (hits.some((h) => distanceMeters(hit, h) > PARK_AGREE_M)) { reason('google:multiple_park'); continue }
-    const kept = await inside({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: hit.address, workLocationId: target.workLocationId,
-      evidence: [`[Tự động] Tìm khu công nghiệp trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, 'Vị trí khu công nghiệp, không phải vị trí nhà máy'].join('\n') })
-    if (kept) return kept
+    if (!hits.length) { reason('google:park_not_found'); continue }
+    // 원래 성 안인 곳만 남긴 뒤 하나인지 본다(다른 성의 같은 이름 공단은 후보가 아니다). 찾은 곳이 공단 자체라 주소 칸에 공단 이름이 없으므로("Nếnh, Bắc Ninh") 이름을 붙여
+    //  '공단 이름과 성이 모두 같으면 경계선 10km 안까지'(administrativeArea.sameParkSameProvince)로 견준다.
+    const kept: LocationDecision[] = []
+    for (const hit of hits) {
+      const found = await inside({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: `${hit.name}, ${hit.address}`, workLocationId: target.workLocationId,
+        evidence: [`[Tự động] Tìm khu công nghiệp trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, 'Vị trí khu công nghiệp, không phải vị trí nhà máy'].join('\n') })
+      if (found && found.kind !== 'unresolved') kept.push({ ...found, resolvedAddress: hit.address })
+    }
+    const [one] = kept
+    if (!one || one.kind === 'unresolved') continue
+    if (kept.some((k) => k.kind !== 'unresolved' && distanceMeters(one, k) > PARK_AGREE_M)) { reason('google:multiple_park'); continue }
+    return one
   }
   return null
 }

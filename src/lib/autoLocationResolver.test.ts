@@ -511,5 +511,22 @@ console.log('auto location: AI picks among rejected Google places only when enab
   assert((await go('', onlyPark, { async withinAdministrativeArea() { return false } })).kind === 'unresolved', 'park outside the original province is not used')
   const quota = await go('', () => { throw new Error('quota_exhausted') })
   assert(quota.kind === 'unresolved' && quota.deferred === true, 'quota → held, not "not found"')
+  // 실제 성 경계 검사로(2026-12-24 Zalo 재판정에서 공단을 찾고도 '성 밖'으로 버려진 값 그대로): 통합 뒤 새 성 이름·바다를 메운 공단
+  const { withinOriginalProvince: within } = await import('./administrativeArea.ts')
+  const real = (address: string, places: unknown[]) => resolver.resolveAutoLocation({ id: 1, company: '', location: address, targets: [{ address, workLocationId: null, workplaceId: 'w1' }] },
+    { ...deps, async reserve() { return true }, async request() { return [] }, async google() { return { places } }, async googlePark() { return { places } }, intake: true, parkPin: true,
+      async withinAdministrativeArea(a: string[], p: { lat: number; lng: number; resolvedAddress?: string }) { return within(a[0]!, a[1] ?? '', p) } } as never)
+  for (const [address, ...p] of [
+    ['KCN Quang Châu, Bắc Ninh', 'Khu công nghiệp Quang Châu', 'Núi Hiểu, Nếnh, Bắc Ninh', 21.220859, 106.1089485],
+    ['kcn vân trung, Bắc Ninh', 'KCN Vân Trung', 'Nếnh, Bắc Ninh', 21.2434032, 106.1296618],
+    ['KCN Nam Đình Vũ, Hải Phòng', 'Khu Công Nghiệp Nam Đình Vũ (Nam Dinh Vu Industrial Park)', 'ĐT356, Đông Hải, Hải Phòng 35000', 20.8157463, 106.8085801],
+  ] as [string, string, string, number, number][]) {
+    const place = { id: 'k', displayName: { text: p[0] }, formattedAddress: p[1], location: { latitude: p[2], longitude: p[3] } }
+    const got = await real(address, [place])
+    assert(got.kind === 'gate' && got.lat === p[2] && got.resolvedAddress === p[1], address + ' → park: ' + JSON.stringify(got))
+    const elsewhere = { ...place, id: 'z', formattedAddress: 'Long Hồ, Vĩnh Long', location: { latitude: 10.2, longitude: 105.95 } }
+    assert((await real(address, [elsewhere])).kind === 'unresolved', address + ': same-name park in another province is not used')
+    assert((await real(address, [elsewhere, place])).kind === 'gate', address + ': same-name park in another province does not block the right one')
+  }
   console.log('autoLocationResolver: industrial park pin passed')
 }

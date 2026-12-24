@@ -86,7 +86,7 @@ export function withinOriginalProvince(address:string, context:string, point:{la
  *  Google 장소 주소(resolvedAddress)의 공단 이름과 성이 원문과 모두 같으면 경계선 PARK_BOUNDARY_GAP_M 안까지 성 안으로 본다. 공단·회사별 예외가 아니다. */
 export const PARK_BOUNDARY_GAP_M=10000
 /** 공단 이름을 뺀 글자로 성을 읽는다 — "Nam Đình Vũ"의 'nam dinh'이 남딘성으로 읽히지 않게. */
-const withoutPark=(text:string,park:string)=>` ${normalizePlaceText(text)} `.split(` ${park} `).join(' ').trim()
+const withoutPark=(text:string,park:string)=>` ${normalizePlaceText(text).split(' ').join('  ')} `.split(` ${park.split(' ').join('  ')} `).join(' ').replace(/ +/g,' ').trim() // 띄어쓰기를 두 칸으로 벌려 이어 적힌 같은 이름("Nam Đình Vũ (Nam Dinh Vu …)")도 모두 뺀다
 /** 원문이 공단과 성을 적었고 점이 그 성 경계선 PARK_BOUNDARY_GAP_M 안인가. 지도 주소를 모르는 운영 뒤 검사(location-administrative-oracle)도 이 한 곳을 쓴다. */
 export function nearParkProvince(address:string, context:string, point:{lat:number;lng:number}, only?:string[]):boolean {
  const park=parkWordsOf(address).join(' ')
