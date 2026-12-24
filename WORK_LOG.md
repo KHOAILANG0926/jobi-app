@@ -4,6 +4,11 @@
 - 파일: `HomeRows.tsx`·`nearHome.css`·`DesktopHomeMapExplorer.tsx`·`HomeDesktop.tsx`·`i18n/ko.ts·en.ts`·`siteChrome.css`·`index.html`.
 - 남은 문제: 공고는 있는데 전용 사진이 없는 브랜드(Trung Nguyên·NETCO)를 사진 점검이 부족으로 세지 않음 — 점검을 고친 뒤 한꺼번에 채움.
 
+## 2026-12-24 — PC 메인 배너: 서울 사진 → 일하는 사람들 영상, 한국 일자리 버튼 (Claude)
+- 요청: 대표 "이 사진을 대체하자"(PC 메인 배너 캡처) → "하단 박스 너무 유치해" → "B로 데모" → "적용해줘"(데모 demo/home-hero-video).
+- 변경: `HeroVideo.tsx`(소리 없는 30초 반복 영상, 1.7MB), `HomeDesktop.tsx`·`index.css`(`.home-brand-hero--video`), `public/images/home-hero-workers.mp4·webp`. 가로 흰 박스·국기 삭제, 왼쪽 작은 검정 버튼(가는 곳 그대로). 휴대폰(HomeMobile)·글자·칸 높이는 그대로.
+- 움직임 줄이기·데이터 절약·자동 재생 막힘이면 첫 장면 그림만 보임. 768px 이하는 영상을 받지 않음.
+
 ## 2026-12-24 — Zalo: 규칙이 못 찾은 근무지를 AI가 지도 후보에서 고름 (Claude)
 - 요청: 대표 "Zalo에 적용"(#1785 저장 없는 비교에서 Zalo 29건 중 위치로 막힌 4건을 AI가 모두 고름).
 - 변경: `autoLocationResolver.resolveByAi`(Google 후보 번호만 답, 다른 공단·원래 성 밖 금지 유지), `intakeEngine.PLACE_AI_SOURCES`=zalo, 통합 동 이름이 앞말 없이 쉼표 칸으로 적혀도 인정(`administrativeArea`, 운영 뒤 검사와 같은 함수). 시험용 비교 줄은 삭제. 규정 문서 같이 고침.
