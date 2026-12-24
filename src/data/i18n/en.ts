@@ -2357,6 +2357,7 @@ export const EN: Record<string, string> = {
   "Xem tất cả {0} việc làm →": "See all {0} jobs →",
   "Đang tải thêm…": "Loading more…",
   "Việc làm mới quanh nhà": "New jobs near home",
+  "Khu vực này chưa có việc làm mới trong 7 ngày": "No new jobs in this area in the last 7 days",
   "{0} việc làm mới gần bạn trong 7 ngày": "{0} new jobs near you in the last 7 days",
   "Mới hôm nay": "New today",
   "Mới trong 7 ngày": "New in 7 days",

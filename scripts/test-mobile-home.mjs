@@ -266,16 +266,27 @@ try {
     const tops = await p.evaluate(list => list.map(q => { const el = document.querySelector(q); return el ? el.getBoundingClientRect().top + scrollY : null }), order)
     if (paid) assert.ok(tops.every((y, i) => y !== null && (i === 0 || y > tops[i - 1])), `${label}: 순서 ${tops}`)
     else {
-      assert.deepEqual(order.filter((_, i) => tops[i] === null), ['.new-today'], `${label}: 신규만 숨고 B·C 칸은 남음`)
+      assert.deepEqual(order.filter((_, i) => tops[i] === null), mobile ? ['.new-today'] : [], `${label}: 신규만 숨고 B·C 칸은 남음(PC는 신규 0건도 안내로 남김, 대표 2026-12-24)`)
+      if (!mobile) assert.equal(await p.locator('.new-today .new-plain--empty').count(), 1, `${label}: 신규 0건 안내`)
       for (const row of ['.ad-image', '.ad-basic']) assert.equal(await p.locator(`${row} .home-row__track > *`).count(), 8, `${label}: ${row} 일반 공고로 채움`)
     }
     assert.equal(await p.locator('.ad-badge').count(), paid ? 2 : 0, `${label}: 광고 표시는 유료 공고가 있을 때만`)
     assert.equal(await p.getByText('Tất cả kết quả', { exact: true }).locator('visible=true').count(), 0, `${label}: 긴 목록 없음`)
     if (paid) {
-      assert.equal(await p.locator('.new-card').count(), 5, `${label}: 반경 밖 신규(Xa)는 넣지 않음`)
-      for (const row of ['.new-today', '.ad-image', '.ad-basic']) assert.ok(await p.locator(`${row} .home-row__track`).evaluate(el => { el.scrollLeft = el.clientWidth; return el.scrollLeft > 0 }), `${label}: ${row} 가로 스크롤`)
+      if (mobile) assert.equal(await p.locator('.new-card').count(), 5, `${label}: 반경 밖 신규(Xa)는 넣지 않음`)
+      else {
+        // PC: 공고 3칸 + 전체 보기 1칸. 주요 일자리에 나온 공고는 빼고 신규부터 채운다(대표 2026-12-24)
+        const idsOf = q => p.locator(q).evaluateAll(els => els.map(el => el.getAttribute('href').match(/\d+/)[0]))
+        const shown = await idsOf('.pjs__card'), fresh = await idsOf('.new-today .new-plain[href^="/viec-lam/sb-"]')
+        const isNew = near.slice(0, 5).map(j => String(j.id)).filter(id => !shown.includes(id))
+        assert.equal(fresh.length, 3, `${label}: 공고 3칸`)
+        assert.ok(fresh.every(id => !shown.includes(id) && id !== String(away.id)), `${label}: 주요 일자리·반경 밖 공고 없음`)
+        assert.equal(fresh.filter(id => isNew.includes(id)).length, Math.min(3, isNew.length), `${label}: 신규 먼저`)
+        assert.match(await p.locator('.new-today .new-plain--all').innerText(), /24/, `${label}: 전체 보기 칸`)
+      }
+      for (const row of [...(mobile ? ['.new-today'] : []), '.ad-image', '.ad-basic']) assert.ok(await p.locator(`${row} .home-row__track`).evaluate(el => { el.scrollLeft = el.clientWidth; return el.scrollLeft > 0 }), `${label}: ${row} 가로 스크롤`)
       const width = await p.locator('.new-today .home-row__track').evaluate(el => el.clientWidth / el.firstElementChild.clientWidth)
-      assert.ok(mobile ? width > 2 && width < 2.6 : width > 3 && width < 3.2, `${label}: 한 줄 카드 수 ${width}`)
+      assert.ok(mobile ? width > 2 && width < 2.6 : width > 4 && width < 4.3, `${label}: 한 줄 카드 수 ${width}`)
       if (mobile) assert.equal(await p.locator('.ad-image__card').evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size), 2, 'B등급 모바일 두 줄')
     }
     // 핀: PC는 올리면 작은 창, 모바일은 누르면 사진·거리·급여가 있는 상세 창

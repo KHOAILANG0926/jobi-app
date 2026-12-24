@@ -1,3 +1,9 @@
+## 2026-12-24 — PC 메인 「우리 동네 새 일자리」 카드 바꿈 (Claude)
+- 요청: 대표 "사진만 연속으로 부각돼 부담" → "너무 밋밋" → 데모 보고 "운영에 적용".
+- 변경(PC만): 큰 사진 3칸 → 흰 카드 3칸(오른쪽 작은 사진, 맞는 사진 없으면 글자만) + 공식 캐릭터 배경의 "N건 전체 보기" 1칸. 새 공고가 3건보다 적으면 같은 지역의 그다음 최근 공고로 채움. 사진 있는 공고부터 놓고, 로고 없는 회사의 이름 첫 글자 칸은 뺌. 바로 위 「주요 일자리」에 나온 공고는 이 줄에서 뺌. 새 공고 0건인 지역도 구역을 남기고 안내. 모바일·다른 줄은 그대로. 사이트 로고(`logo.png`)를 베트남 지도 → 공식 캐릭터(대표가 보낸 그림에서 배경 제거, `images/mascot.webp`)로 — PC·모바일 머리 줄·바닥 공통. 앱 아이콘·브라우저 탭 아이콘은 그대로.
+- 파일: `HomeRows.tsx`·`nearHome.css`·`DesktopHomeMapExplorer.tsx`·`HomeDesktop.tsx`·`i18n/ko.ts·en.ts`·`siteChrome.css`·`index.html`.
+- 남은 문제: 공고는 있는데 전용 사진이 없는 브랜드(Trung Nguyên·NETCO)를 사진 점검이 부족으로 세지 않음 — 점검을 고친 뒤 한꺼번에 채움.
+
 ## 2026-12-24 — PC 메인 배너: 서울 사진 → 일하는 사람들 영상, 한국 일자리 버튼 (Claude)
 - 요청: 대표 "이 사진을 대체하자"(PC 메인 배너 캡처) → "하단 박스 너무 유치해" → "B로 데모" → "적용해줘"(데모 demo/home-hero-video).
 - 변경: `HeroVideo.tsx`(소리 없는 30초 반복 영상, 1.7MB), `HomeDesktop.tsx`·`index.css`(`.home-brand-hero--video`), `public/images/home-hero-workers.mp4·webp`. 가로 흰 박스·국기 삭제, 왼쪽 작은 검정 버튼(가는 곳 그대로). 휴대폰(HomeMobile)·글자·칸 높이는 그대로.
