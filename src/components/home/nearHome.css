@@ -103,7 +103,6 @@
 
 /* PC 새 일자리 흰 카드(오른쪽 작은 사진) — 위아래 줄과 같은 4칸 */
 .home-row.new-today--plain { --cols: 4; --gap: 14px; }
-.new-today--plain .home-row__arrows { margin-left: auto; }   /* 화살표를 가운데가 아니라 "전체 보기" 옆에 */
 .home-row__track > a.new-plain { display: flex; flex-direction: column; box-sizing: border-box; min-height: 212px; padding: 18px; border: 1px solid #e2e6ea; border-radius: 18px; background: #fff; font-size: 14px; line-height: 21px; }
 .home-row__track > a.new-plain:hover { border-color: var(--near-green); }
 .new-plain__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
@@ -117,10 +116,12 @@
 .new-plain__meta { display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 10px; color: #6b7280; font-size: 13px; }
 .new-plain__meta i { min-width: 0; overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 .new-plain__meta svg { flex: none; color: var(--near-green); }
-.home-row__track > a.new-plain--all { flex-direction: row; align-items: center; justify-content: center; gap: 14px; border-color: #cfe6d8; background: linear-gradient(120deg, #e6f5ec, #f3faf5); color: var(--near-green); }
-.new-plain--all span { display: flex; flex-direction: column; gap: 2px; }
-.new-plain--all b { font-size: 17px; line-height: 24px; }
-.new-plain--all small { color: #5f7a6b; font-size: 13px; }
+.home-row__track > a.new-plain--all { position: relative; overflow: hidden; border-color: #cfe6d8; background: linear-gradient(160deg, #f3faf5, #d5eee0); color: var(--near-green); }
+/* 공식 캐릭터(흰둥이)를 배경으로 */
+.new-plain--all img { position: absolute; right: 8px; bottom: -34px; width: 148px; height: auto; }
+.new-plain--all span { position: relative; display: flex; flex-direction: column; gap: 4px; max-width: 170px; }
+.new-plain--all b { font-size: 18px; line-height: 25px; }
+.new-plain--all small { max-width: 110px; color: #4d6a5a; font-size: 13px; line-height: 18px; }
 .home-row__track > a.new-plain:hover { text-decoration: none; }
 .home-row__track > a.new-plain--pic { position: relative; overflow: hidden; padding-right: 130px; }
 .new-plain__pic { position: absolute; top: 0; right: 0; bottom: 0; width: 112px; }

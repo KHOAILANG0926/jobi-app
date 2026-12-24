@@ -1,3 +1,9 @@
+## 2026-12-24 — PC 메인 「우리 동네 새 일자리」 카드 바꿈 (Claude)
+- 요청: 대표 "사진만 연속으로 부각돼 부담" → "너무 밋밋" → 데모 보고 "운영에 적용".
+- 변경(PC만): 큰 사진 3칸 → 흰 카드 3칸(오른쪽 작은 사진, 맞는 사진 없으면 글자만) + 공식 캐릭터 배경의 "N건 전체 보기" 1칸. 새 공고가 3건보다 적으면 같은 지역의 그다음 최근 공고로 채움. 바로 위 「주요 일자리」에 나온 공고는 이 줄에서 뺌. 새 공고 0건인 지역도 구역을 남기고 안내. 모바일·다른 줄은 그대로. 사이트 로고(`logo.png`)를 베트남 지도 → 공식 캐릭터(대표가 보낸 그림에서 배경 제거, `images/mascot.webp`)로 — PC·모바일 머리 줄·바닥 공통. 앱 아이콘·브라우저 탭 아이콘은 그대로.
+- 파일: `HomeRows.tsx`·`nearHome.css`·`DesktopHomeMapExplorer.tsx`·`HomeDesktop.tsx`·`i18n/ko.ts·en.ts`·`siteChrome.css`·`index.html`.
+- 남은 문제: 공고는 있는데 전용 사진이 없는 브랜드(Trung Nguyên·NETCO)를 사진 점검이 부족으로 세지 않음 — 점검을 고친 뒤 한꺼번에 채움.
+
 ## 2026-12-24 — Zalo: 규칙이 못 찾은 근무지를 AI가 지도 후보에서 고름 (Claude)
 - 요청: 대표 "Zalo에 적용"(#1785 저장 없는 비교에서 Zalo 29건 중 위치로 막힌 4건을 AI가 모두 고름).
 - 변경: `autoLocationResolver.resolveByAi`(Google 후보 번호만 답, 다른 공단·원래 성 밖 금지 유지), `intakeEngine.PLACE_AI_SOURCES`=zalo, 통합 동 이름이 앞말 없이 쉼표 칸으로 적혀도 인정(`administrativeArea`, 운영 뒤 검사와 같은 함수). 시험용 비교 줄은 삭제. 규정 문서 같이 고침.

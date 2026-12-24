@@ -1,3 +1,4 @@
+// 2026-12-24: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "운영에 적용"(데모 demo/near-new-white): 새 일자리 줄을 흰 카드+작은 사진으로, 주요 일자리에 나온 공고는 이 줄에서 뺌. 공고 3칸 + 전체 보기 1칸(전체 목록 주소 allHref를 넘김). 다른 칸·순서 변경 없음. 기준값 갱신.
 // 2026-12-24: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "삭제하지말고 구성은 남겨야지": 유료 지정이 없어도 주목할 기업·꼭 봐야 할 공고 칸을 일반 공고로 채워 남김(pickAdRows), 지도 옆 목록에 보이는 공고는 빼고 채움. 카드 모양·순서 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "7일로 바꾸고": 새 일자리 기준 오늘 → 최근 7일에 맞춰 조건 이름만 newOnly로 바꿈. 화면 틀 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "그 다음에 열릴 때는 내 위치로": 내 위치 단추로 허용한 것도 기억(허용 여부만, 좌표 저장 없음). 기준값 갱신.
@@ -102,7 +103,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "243fc6f98edf29c04439ad32bc7e4137922e1ff8ed77fa782820929d0b86314b",
+    "sha256": "175f9f08ec504ccd06cf8a8d510209bb3adc9b5cf645fec4f794706b6953aa22",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -117,7 +118,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "b615a64d6569de9ffc298deb740e82ce90e4b1b7a22cf5b2649935a154ad2043",
+    "sha256": "609b42a9bb1a40fcdada08da25c8af2564066ddd4a1ef1f542ac1cf5b5fd411b",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
