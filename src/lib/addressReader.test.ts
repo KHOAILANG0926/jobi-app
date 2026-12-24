@@ -4,7 +4,7 @@ import { companyBranch, parkUnnamed, readAddress, readAddresses, readLocationTex
 function eq(a: string, b: string, name: string) { if (a !== b) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
 
 // 대표 2026-12-23: 어느 공단인지 안 적힌 주소만 true — 공단 이름·번지·동이 하나라도 있으면 false, 지역만 적힌 주소는 areaOnly 몫.
-for (const [a, want] of [['KCN KCN - Bắc Ninh', true], ['KCN KCN – Bắc Ninh', true], ['KCN, TP. Bắc Ninh', true], ['Khu công nghiệp', true], ['KCN Quế Võ 3', false], ['KCN Tiên Sơn – Bắc Ninh', false],
+for (const [a, want] of [['KCN KCN - Bắc Ninh', true], ['KCN KCN – Bắc Ninh', true], ['KCN, TP. Bắc Ninh', true], ['Khu công nghiệp', true], ['KCN Thái Nguyên', true], ['KCN Yên Bình, Thái Nguyên', false], ['KCN Quế Võ 3', false], ['KCN Tiên Sơn – Bắc Ninh', false],
   ['KCN VSIP Bắc Ninh', false], ['Lô A2, KCN, Bắc Ninh', false], ['KCN, phường Nam Sơn, Bắc Ninh', false], ['Bắc Ninh', false], ['12 Trần Phú, Bắc Ninh', false], ['', false]] as [string, boolean][])
   eq(String(parkUnnamed(a)), String(want), `공단 이름 없는 주소: ${a}`)
 

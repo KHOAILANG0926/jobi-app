@@ -174,7 +174,7 @@ for (const [over, reason] of [
     unfound_stores: [{ address: 'D', workplaceId: 'w2', reasons: ['google:park_mismatch'], google_candidates: ['X | KCN A'] }, { address: 'KCN KCN', workplaceId: 'w3', reasons: ['address:park_unnamed'] }] }) })).decide(site())
   if (part.kind !== 'register') throw new Error('일부 지점')
   eq(part.jobs.map((j) => j.location), ['A'], '찾은 지점만 등록')
-  eq(part.deferred.map((d) => [d.reason, d.job.location, d.job.branch_location, d.job._workplace]), [['not_found', 'D', 'D', { id: 'w2', point: null }], ['location_ambiguous', 'KCN KCN', 'KCN KCN', { id: 'w3', point: null }]], '못 찾은 지점마다 자기 보류')
+  eq(part.deferred.map((d) => [d.reason, d.job.location, d.job.branch_location, d.job._workplace]), [['not_found', 'D', 'D', { id: 'w2', point: null }]], '못 찾은 지점마다 자기 보류(어느 공단인지 모르는 근무지는 보류도 하지 않음)')
   // 2026-12-17 ①: 나누는 기준은 위치 확인이 준 근무지 번호 목록(workplaces) — 주소 글자 순서를 맞춰 보지 않는다
   const byId = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A',
     workplaces: [{ id: 'w2', address: 'B', point: { lat: 2 } }, { id: 'w3', address: 'C', point: null }] }) })).decide(site())
@@ -398,7 +398,7 @@ for (const [over, reason] of [
   const none = await new IntakeEngine(deps({ precheck: miss(['google:no_core_name', 'vietmap:no_verified_match']) })).decide(site())
   eq([none.kind, 'reason' in none ? none.reason : ''], ['review', 'not_found'], '이름 없는 못 찾음도 사람 확인')
   const bare = await new IntakeEngine(deps({ precheck: miss(['address:park_unnamed']) })).decide(site())
-  eq([bare.kind, 'reason' in bare ? bare.reason : ''], ['review', 'location_ambiguous'], '어느 공단인지 안 적힌 주소 → 사람 확인')
+  eq([bare.kind, 'reason' in bare ? bare.reason : ''], ['refused', 'park_unnamed'], '어느 공단인지 안 적힌 주소 → 수집 안 함(대표 2026-12-25)')
   const quota = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: false, reason: 'google_quota', trace: { reasons: ['google:short_name_ambiguous'] } }) })).decide(site())
   eq([quota.kind, 'reason' in quota ? quota.reason : ''], ['held', 'google_quota'], '한도·장애는 그대로 보류')
 }
