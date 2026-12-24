@@ -171,8 +171,10 @@ check("번지 뒤 건물·층은 같은 자리, 다른 번지는 다른 자리",
       and len({sid(x) for x in ("서울 강남구 선릉로 530", "서울 강남구 선릉로 53", "서울 강남구 선릉로 530-1", "서울 강남구 강남대로 96길 12", "서울 강남구 강남대로 96길 14", "서울 강남구 강남대로 96")}) == 6)
 check("다른 역은 다른 번호", k.job_fields(A.replace("효창공원역", "노원역"), {**ans, "area": "노원역", "station": ""})["source_id"] != j["source_id"])
 check("지역·하는 일·번호 없거나 지어낸 지역이면 보내지 않음", [k.job_fields(t, r)["skip"] for t, r in (
-    (A, {**ans, "area": "강남역"}), (A, {**ans, "sido": "Seoul"}), (A, {**ans, "kind": "마사지"}), (A, {**ans, "work": "rửa bát"}), (A.replace("010 1234 5678", "ib"), ans))]
-    == ["no_area", "no_area", "no_job", "no_job", "no_phone"])
+    (A, {**ans, "area": "강남역"}), (A, {**ans, "sido": "Seoul"}), (A.replace("010 1234 5678", "ib"), ans))]
+    == ["no_area", "no_area", "no_phone"])
+check("하는 일의 근거가 없거나 목록에 없으면 일 이름 없이 직원 모집으로 올림", [(x["job"], x["title"]) for x in (k.job_fields(A, {**ans, **r}) for r in ({"kind": "마사지"}, {"kind": ""}, {"work": "rửa bát"}))]
+      == [("직원 모집", "Tuyển nhân viên – 효창공원역")] * 3 and k.job_fields(A, {**ans, "kind": "식당 직원", "work": "quán nhậu"})["title"] == "Nhân viên quán ăn – 효창공원역")
 check("올리면 안 되는 글", k.job_fields(A, {**ans, "skip": "unreported"}) == {"skip": "unreported"})
 check("전화번호 모양", [k.korean_phone(t) for t in ("+82 10-1234-5678", "Lh:01012345678", "02-123-4567", "lương 3.200.000 - 2.400.0000", "ngày 2/2- 15/2 . 5h30-10h30")] == ["010-1234-5678", "01012345678", "02-123-4567", "", ""])
 fresh, old = (datetime.now() - timedelta(days=1)).isoformat(), (datetime.now() - timedelta(days=30)).isoformat()
@@ -290,6 +292,16 @@ k.renew_jobs()
 check("다시 보낼 때는 AI에 묻지 않고, 확인되면 끝", not asked and [i["source_id"] for i in calls[0]] == ["old-1"] and "again" not in saved["p1"]["meta"])
 calls.clear(); k.renew_jobs()
 check("손볼 것이 없으면 보내지 않음", not calls)
+C, old_est = A.replace("효창공원역", "마곡역"), (datetime.now() - timedelta(days=30)).isoformat()
+db = [stored("q1", A, "old-1", facts={"kind": "홀서빙"}, same=j["source_id"])] + [{"name": n, "payload": {"text": t, "est": e, "job": {"skip": s}}, "meta": {}} for n, t, e, s in (
+    ("q2", C, fresh, "no_job"), ("q3", A, fresh, "no_job"), ("q4", C, old_est, "no_job"), ("q5", C, fresh, "massage"))]
+k._ai_call = lambda p, **_: __import__("json").dumps([{"i": n, **ans, **({"area": "마곡역", "station": "마곡역", "q": {"station": "마곡역"}} if "마곡역" in part else {})}
+                                                      for n, part in enumerate(k.re.split(r"(?m)^\[\d\]$", p)[1:])], ensure_ascii=False)
+saved.clear(); k.renew_jobs()
+check("하는 일을 못 맞춰 버렸던 최근 글만 다시 읽어 올리고, 이미 올라간 자리는 또 올리지 않음", [i["address"] for i in calls[0]] == ["마곡역"] and set(saved) == {"q2", "q3"}
+      and saved["q2"]["meta"].get("sent_at") and saved["q3"]["payload"]["job"]["source_id"] == "old-1")
+calls.clear(); k.renew_jobs()
+check("살린 글은 다음 실행에 또 읽지 않음", not calls)
 
 # 8. 수율: 최근 구인 글의 올린 수·버린 이유를 건수로만(글 내용·번호 없음)
 L = {"class": "job_offer", "est": fresh, "text": "비밀글 010-1234-5678"}
