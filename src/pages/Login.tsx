@@ -64,9 +64,13 @@ export function Login() {
     navigate(target, { replace: true })
   }
 
-  const wide = !isMobile && searchParams.get('v') !== 'b'
+  const v = isMobile ? '' : searchParams.get('v') ?? 'a', wide = v === 'a'
   return (
-    <div className={`page page--narrow auth-page${isMobile ? '' : ` login-pc${wide ? '' : ' login-pc--slim'}`}`}>
+    <div className={`page page--narrow auth-page${isMobile ? '' : ` login-pc login-pc--${v}${v === 'b' ? ' login-pc--slim' : ''}`}`}>
+      {v === 'c' && <video className="login-pc__video" src="/images/app-hero-workers-sound.mp4" poster="/images/app-hero-workers.webp" muted loop playsInline autoPlay aria-hidden />}
+      {v === 'c' && <div className="login-pc__copy"><h2>Chào mừng bạn trở lại</h2><p>Xem việc làm mới quanh bạn</p></div>}
+      {v === 'd' && <aside className="login-pc__brand"><img src="/images/logo-wordmark.webp" alt="" /><p>Chào mừng bạn trở lại</p></aside>}
+      {v === 'e' && <img className="login-pc__logo" src="/images/logo-wordmark.webp" alt="" />}
       {wide && <aside className="login-pc__side">
         <h2>Chào mừng bạn trở lại</h2>
         <ul>
@@ -76,7 +80,7 @@ export function Login() {
         </ul>
         <img src="/images/mascot.webp" alt="" />
       </aside>}
-      {!isMobile && !wide && <img className="login-pc__peek" src="/images/mascot.webp" alt="" />}
+      {v === 'b' && <img className="login-pc__peek" src="/images/mascot.webp" alt="" />}
       <header className="page-header">
         <h1 className="page-header__title">Đăng nhập</h1>
         <p className="page-header__lead">Chào mừng bạn trở lại</p>
