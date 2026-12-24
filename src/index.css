@@ -2845,11 +2845,10 @@ a:hover {
   margin-bottom: 2.5rem;
 }
 .signup-choose__title {
-  font-size: 2.5rem;
-  font-weight: 800;
-  color: #e53935;
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.75rem;
+  line-height: 0;
 }
+.signup-choose__title img { width: 300px; height: auto; }
 .signup-choose__sub {
   font-size: 1rem;
   color: #777;
@@ -2860,15 +2859,6 @@ a:hover {
   grid-template-columns: 1fr 1fr;
   gap: 1.5rem;
   margin-bottom: 2.5rem;
-}
-/* 캐릭터 이미지 크롭 — 상반신만 */
-.signup-char {
-  width: 200px;
-  height: 200px;
-  background-image: url('/char-main.png');
-  background-size: 490px auto;
-  background-repeat: no-repeat;
-  background-position: -146px 0px;
 }
 .signup-role-card {
   display: flex;
@@ -2939,6 +2929,19 @@ a:hover {
   gap: 0.5rem;
   font-size: 0.95rem;
   color: #888;
+}
+
+@media (max-width: 760px) {
+  /* 두 카드가 한 화면에 나란히 — 예전에는 기업 카드가 화면 밖으로 밀렸다 */
+  .signup-choose { margin: 1.5rem auto; padding: 0 12px; }
+  .signup-choose__head { margin-bottom: 1.25rem; }
+  .signup-choose__title img { display: none; } /* 바로 위 머리 줄에 같은 로고가 있다 */
+  .signup-choose__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .signup-role-card { gap: 0.5rem; padding: 1.25rem 0.75rem 0.75rem; border-radius: 16px; }
+  .signup-role-card__title { font-size: 1.15rem; }
+  .signup-role-card__desc { min-height: 3.6em; font-size: 0.8rem; line-height: 1.4; }
+  .signup-role-card__mascot { width: 110px; height: 110px; margin: 0.25rem 0; }
+  .signup-role-card__btn { margin-top: auto; padding: 0.8rem 0.25rem; font-size: 0.9rem; }
 }
 
 .role-picker {

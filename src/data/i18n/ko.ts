@@ -2384,4 +2384,6 @@ export const KO: Record<string, string> = {
   "Bắt đầu ngay với Zalo": "Zalo로 바로 시작하기",
   "Đăng nhập bằng email": "이메일로 로그인하기",
   "Mật khẩu": "비밀번호",
+  "Mật khẩu (tối thiểu 6 ký tự)": "비밀번호 (최소 6자)",
+  "Xác nhận mật khẩu": "비밀번호 확인",
 }
