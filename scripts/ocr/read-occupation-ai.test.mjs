@@ -218,4 +218,11 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
   assert.match(CODE_PROMPT('', '', '21'), /Do not assume duties/); assert.match(CODE_PROMPT('', '', '21', [A]), /answer every listed position even when "code" is null/)
 }
 
+// 답 길이 한도는 바꿔 넣은 ask(받는 곳의 실제 경로)에도 전해진다 — 기본 ask에만 두면 실제로는 3000에서 잘려 다른 묶음 직무가 조용히 빠졌다
+{
+  const seen = []
+  await readOccupationByAi({ title, text }, async (_p, o) => { seen.push(o.maxTokens); return seen.length === 1 ? { group: grp } : { code: cook.code, evidence: 'sơ chế, chế biến món ăn' } })
+  assert.deepEqual(seen, [6000, 6000])
+}
+
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')
