@@ -1,9 +1,3 @@
-## 2026-12-24 — Zalo 수집 3시간마다 제시간에 시작 (Claude)
-- 원인: GitHub 예약이 몇 시간씩 밀림(12-23 예약 시작 2번). 취소된 예약 4건 중 2건은 계정(대표·봇)이 취소한 기록, 2건은 취소한 쪽 미확인.
-- 변경: 10-25에 쓴 DB 시계·신호 대기표로 옮김(migration `20261224120000_zalo_crawl_clock.sql`), `crawl-zalo.yml` GitHub 예약 삭제·기본 모드 저장. 한 번에 5건은 그대로.
-- 검증: 신호 시험·migration 시험 통과. 대기: 대표 Approve → 병합 → 첫 자동 시작 확인.
-- 남은 문제: `job-ocr-check.yml`(등록 뒤 보충)·`crawl-guard.yml`이 12-19부터 꺼져 있어, 저장만 되고 공개 안 된 공고(#8279 등)는 자동으로 이어 처리되지 않음. 베트남 Facebook 계정은 2단계 인증에서 막힘.
-
 ## 2026-12-24 — 안드로이드 앱 이름·아이콘을 "Việc gần tôi"로 (Claude)
 - 요청: 대표가 Google Play 등록 전에 앱 이름을 새 이름으로 바꾸기로 결정(12-21 '설치 이름 제외'를 바꿈). 신원 확인 서류는 구글 검토 중.
 - 변경: `android/twa-manifest.json`·`public/manifest.json` 이름, 아이콘 4개(192·512·maskable·logo.png)의 글자, Play 홍보 그림 제목. 패키지 `vn.viecganban.app`·주소는 그대로.
@@ -59,3 +53,25 @@
 - 변경: `administrativeArea.withinOriginalProvince`가 Google 주소의 공단·성이 원문과 모두 같으면 경계선 10km 안까지 인정. 공단 이름 읽기는 `industrialPark.parkWordsOf` 한 곳. 운영 뒤 검사도 같은 함수로 맞추고 해당 공고를 따로 보고. CLAUDE.md·정책 색인 맞춤.
 - 검증: 관련 시험 22개·tsc·build 통과, 운영 공개 공고 58건 경계 검사 통과.
 - 남은 문제: 저장된 원문의 다시 판정은 병합 뒤. Zalo 자동 수집은 꺼 둠.
+
+## 2026-12-23 — 메인 디자인 개편: 지도 6:4·오늘 신규·B/C등급 광고 (Claude)
+- 요청: 대표 지시서 「Việc gần tôi 메인 디자인 개편」 + 최종 시안. 승인 전 운영 반영 금지.
+- 변경: 메인 순서(대표 지시: PC 주요 일자리는 지도 바로 아래) 지도 60%·목록 40%(목록만 스크롤, 이어 불러오기, 가까운/급여/최신) → A등급(카드 그대로) → 오늘 신규(베트남 날짜, 고른 위치·반경) → B(이미지형) → C(기존 공고 카드 그대로). 긴 전체 목록은 빼고 "전체 보기"가 위치·조건을 넘김(좌표는 주소에 없음). 관리자 유료 지정은 A/B/C 선택. 광고 제목은 "꼭 봐야 할 공고", B는 사람인 방식(어두운 사진·로고 상자·글 상자)으로 오늘 신규와 구분. 지도 "내 위치" 단추(PC·모바일)를 누르면 위성 사진으로 내 위치를 가까이 보여 줌(useMyLocationView). PC 주목할 기업은 4칸, 높이는 주요 일자리보다 20% 낮게 208px(대표 12-24). 새 일자리 기준은 오늘 → 최근 7일(대표 12-24). 위치를 한 번 허용한 사람은 다음에 열 때 내 위치에서 시작(허용 여부만 기억, 좌표 저장 없음).
+- DB: `job_premium.tier`(기존 줄은 A), `admin_set_job_premium_tier`, `job_first_published`(처음 공개 시각, 기존 공고는 등록 시각).
+- 프랜차이즈 사진: 브랜드 색 배경 대신 대표가 고른 분위기 사진(Pexels, 졸리비·하이디라오·JOYTHAI·SPX(Shopee)·Wallace). 목록 `brand_id`+`illustrative`, 실제 브랜드 사진이 아니라 'Minh họa' 표시, 실제 사진 등록 시 비켜 줌. 지시 없이 넣었던 지도 급여 핀은 되돌림.
+- 수정 파일: `components/home/`(NearJobList·HomeRows·PinPopup·JobPhoto·nearHome.css 등), `lib/nearSearch.ts`·`firstPublished.ts`, HomeDesktop·HomeMobile·JobSearchPage·AdminJobs, migration `20261223090000`.
+- 검증: tsc·build·단위 시험 195개, 로컬 PostgreSQL 시험, 메인 화면 시험(PC·모바일, 유료 있음/없음).
+- 남은 문제: 대표 디자인 확인·Approve 뒤 병합·운영 확인.
+
+## 2026-12-23 — 회사 이름 대조 일반 절차 (Claude)
+- 요청: 특정 회사 예외·번역어 표 없이 공통 고유명으로 대조, 공단/번지·로트 일치와 후보 하나일 때만 확정, 불분명하면 사람 확인.
+- 변경: 약칭·오타·공통 고유명을 `companyPlaceSearch.pickNearName` 한 절차로 합침. 고유명 찾기 `companyNameEvidence.ts`(업종 일반어는 공식 직업분류 글로 판별). 사유 `multiple_shared_name`·`shared_name_unclear`는 판단 보류. 규정 문서 3개·정책 색인 맞춤. 앞선 수정 #1759(이름 끝 괄호).
+- 검증: 기존 시험은 고치지 않고 통과, 새 사례 추가, 저장소의 회사 이름 190개 서로 대조에서 다른 회사 일치 0건, tsc·build 통과.
+- 남은 문제: 저장된 원문의 운영 다시 판정은 병합 뒤 확인. Zalo 자동 수집은 꺼 둠, 공고 저장·공개 안 함.
+
+## 2026-12-23 한국 Facebook 일자리: 글마다 같은 칸으로 뽑고 이미 올린 글도 다시 맞춤
+- 요청: 대표 "일자리 올린 것도 문제 엄청 많아", 시안 뒤 "카카오로 진행".
+- 변경: AI가 정해진 칸을 답하고 칸마다 원문 근거·숫자를 대조(못 맞추면 비움). 역은 공식 이름으로 같은 자리 비교. 이미 보낸 글은 저장된 원문을 한 번 다시 읽어 같은 번호로 보내고, 겹친 글·거를 글·끝난 단기 자리는 내림. 위치를 지금 확인 못 한 글은 다음 실행에 다시 보냄. Facebook 읽는 횟수는 그대로.
+- 수정 파일: `crawler/korea_fb_survey.py`, `crawler/test_korea_fb_survey.py`. 검증: 오프라인 시험 통과.
+- 남은 문제: 실제 AI 답의 정확도는 병합 뒤 수집 1회 실행으로 확인.
+

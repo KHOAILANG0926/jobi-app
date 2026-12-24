@@ -12,7 +12,7 @@ on:
         description: 'import = PC에서 로그인한 Zalo 쿠키(Secret ZALO_COOKIES) 옮기기 / login = VPS QR 로그인 / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
         type: choice
         options: [remote, import, login, probe, dryrun, save]
-        default: save  # DB 시계는 입력값 없이 부른다(아래 예약 설명) — 기본이 새 글 5건 저장
+        default: probe
       max:
         description: 'save: 이번에 보낼 새 글 수(1~20)'
         required: false
@@ -21,7 +21,8 @@ on:
         description: '선택: 읽을 그룹 이름 1개(정확히). 비우면 왼쪽 대화 목록에서 채용 그룹을 찾음'
         required: false
         default: ''
-  # 예약: GitHub 예약(schedule)은 몇 시간씩 밀려(12-23 하루 2번) DB 시계(pg_cron → job_signal_queue)가 3시간마다 부른다(migration 20261224120000).
+  schedule:
+    - cron: '23 */3 * * *'  # 3시간마다 VPS에서 save 5건 — VPS 로그인 뒤 첫 저장이 성공해 READY가 생긴 다음부터 실제 수집
 
 permissions:
   contents: read
@@ -48,16 +49,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: 입력 확인
+      - name: 입력 확인·정기 실행 대기 여부
+        id: gate
         run: |
           echo "$MAX" | grep -Eq '^([1-9]|1[0-9]|20)$' || { echo "::error::max는 1~20"; exit 1; }
           [ ${#GROUP} -le 90 ] || { echo "::error::group 이름이 너무 깁니다"; exit 1; }
           d="$HOME/jobi-crawler-state/zalo"; mkdir -p "$d"; chmod 700 "$d"
           echo "ZALO_STATE_DIR=$d" >> "$GITHUB_ENV"
+          if [ "${{ github.event_name }}" = schedule ] && [ ! -f "$d/READY" ]; then
+            echo "첫 저장 실행 전 — 정기 실행 건너뜀"; echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.skip != '1'
         with:
           python-version: '3.12'
       - name: 의존성 설치
+        if: steps.gate.outputs.skip != '1'
         run: |
           set -o pipefail
           { python -m pip install -r crawler/requirements.txt && python -m playwright install chromium; } 2>&1 | tee /tmp/deps.log >/dev/null || {
@@ -170,7 +177,7 @@ jobs:
 
       # ── probe / dryrun / save ──
       - name: Zalo 수집
-        if: env.MODE != 'login' && env.MODE != 'import' && env.MODE != 'remote'
+        if: env.MODE != 'login' && env.MODE != 'import' && env.MODE != 'remote' && steps.gate.outputs.skip != '1'
         working-directory: crawler
         env:
           INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만). 값은 출력하지 않음
