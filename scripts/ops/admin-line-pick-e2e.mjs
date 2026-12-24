@@ -3,6 +3,7 @@ import pg from 'pg'
 import { chromium } from 'playwright'
 import { randomUUID } from 'node:crypto'
 import { checkDetailRegenerated, workflowState } from './admin-line-pick-detail.mjs'
+import { openEmailLogin } from './web-login.mjs'
 
 const { ADMIN_E2E_EMAIL, ADMIN_E2E_PASSWORD, SUPABASE_DB_URL } = process.env
 if (!ADMIN_E2E_EMAIL || !ADMIN_E2E_PASSWORD || !SUPABASE_DB_URL) {
@@ -27,6 +28,7 @@ try {
   browser = await chromium.launch({ headless:true })
   const page = await browser.newPage()
   await page.goto(base + '/dang-nhap?redirect=/admin', { waitUntil:'domcontentloaded' })
+  await openEmailLogin(page)
   await page.locator('input[type="email"]').fill(ADMIN_E2E_EMAIL)
   await page.locator('input[type="password"]').fill(ADMIN_E2E_PASSWORD)
   await page.locator('button[type="submit"]').click()

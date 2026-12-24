@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import { browse, DENIED, leak, SUPA } from './public-contact-check.mjs'
+import { openEmailLogin } from './web-login.mjs'
 
 const API = process.env.LOCAL_API_URL, ANON = process.env.LOCAL_ANON_KEY, SERVICE = process.env.LOCAL_SERVICE_KEY, DB = process.env.LOCAL_DB_URL, BASE = process.env.BASE_URL
 if (![API, DB, BASE].every((u) => u && /(127\.0\.0\.1|localhost)/.test(u)) || !ANON || !SERVICE) { console.error('로컬 격리 스택이 아니면 중단'); process.exit(2) }
@@ -83,6 +84,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } }); await prepare(context)
   const page = await context.newPage()
   await page.goto(`${BASE}/dang-nhap?redirect=/admin`, { waitUntil: 'domcontentloaded' })
+  await openEmailLogin(page)
   await page.locator('input[type="email"]').fill(admin.email); await page.locator('input[type="password"]').fill(PW); await page.locator('button[type="submit"]').click()
   await page.waitForURL(/\/admin(?:[?#]|$)/, { timeout: 30_000 })
   await page.getByRole('button', { name: /Jobs/ }).click()

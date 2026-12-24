@@ -1,0 +1,28 @@
+/* 웹 로그인 화면(대표 2026-12-24 "두 단추로 먼저 적용") — 로고·문구·큰 단추만, 이메일 칸은 단추를 누르면 열린다. 앱 로그인 화면은 따로다. */
+.login-page { box-sizing: border-box; width: 476px; max-width: calc(100% - 32px); margin: 40px auto 72px; padding: 64px 68px 52px; border: 1px solid #e5e8eb; border-radius: 4px; background: #fff; }
+.login-page__title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.login-page__intro { text-align: center; }
+.login-page__intro img { width: 290px; height: auto; }
+.login-page__intro p { margin: 72px 0 36px; color: #1b1d20; font-size: 20px; font-weight: 700; line-height: 1.6; }
+.login-page__intro span { display: block; }
+.login-page .form-card { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.login-page .btn-zalo-login, .login-page__email { position: relative; width: 100%; height: 56px; border-radius: 6px; font-family: inherit; font-size: 15px; font-weight: 700; }
+.login-page__email { border: 1px solid #dcdfe3; background: #fff; color: #1b1d20; cursor: pointer; }
+.login-page__email:hover { background: #f8f9fa; }
+.login-page .btn-zalo-login svg, .login-page__email svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.login-page .auth-divider::before, .login-page .auth-divider::after { background: #e5e8eb; }
+.login-page .form-error { margin: 0; }
+.login-page .field { margin: 0; }
+.login-page .field__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.login-page .field__input { height: 54px; border: 1px solid #d6dbe0; border-radius: 6px; background: #fff; }
+.login-page .field__input:focus { border-color: #111827; box-shadow: none; }
+.login-page .field__input:-webkit-autofill { -webkit-box-shadow: 0 0 0 54px #fff inset; -webkit-text-fill-color: #111827; }
+.login-page .auth-page__forgot { margin: 0; }
+.login-page .auth-page__forgot .text-link { color: #6b7280; font-weight: 600; }
+.login-page .btn--block { height: 56px; border-radius: 6px; font-size: 16px; }
+.login-page .auth-page__footer { margin: 28px 0 0; padding: 0; border: 0; font-size: 15px; }
+@media (max-width: 760px) {
+  .login-page { width: auto; max-width: none; margin: 0; padding: 32px 24px 40px; border: 0; }
+  .login-page__intro img { display: none; } /* 바로 위 머리 줄에 같은 로고가 있다 */
+  .login-page__intro p { margin: 0 0 24px; }
+}

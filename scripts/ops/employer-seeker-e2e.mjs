@@ -12,6 +12,7 @@ import { chromium } from 'playwright'
 import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { openEmailLogin } from './web-login.mjs'
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DB_URL } = process.env
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_DB_URL) {
@@ -46,6 +47,7 @@ async function createUser(role) {
 
 async function uiLogin(page, u) {
   await page.goto(base + '/dang-nhap', { waitUntil: 'domcontentloaded' })
+  await openEmailLogin(page)
   await page.locator('input[type="email"]').fill(u.email)
   await page.locator('input[type="password"]').fill(password)
   await page.locator('button[type="submit"]').click()

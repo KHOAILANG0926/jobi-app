@@ -2379,4 +2379,9 @@ export const EN: Record<string, string> = {
   "Xoay ca": "Rotating shifts",
   "Xem chi tiết lương trong tin": "See pay in the posting",
   "Lương thỏa thuận": "Negotiable pay",
+  "Đăng nhập ngay": "Log in now",
+  "và tìm việc làm quanh bạn!": "and find jobs near you!",
+  "Bắt đầu ngay với Zalo": "Get started with Zalo",
+  "Đăng nhập bằng email": "Log in with email",
+  "Mật khẩu": "Password",
 }
