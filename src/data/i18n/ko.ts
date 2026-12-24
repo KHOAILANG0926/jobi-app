@@ -2379,4 +2379,9 @@ export const KO: Record<string, string> = {
   "Xoay ca": "교대 근무",
   "Xem chi tiết lương trong tin": "급여는 공고에서 확인",
   "Lương thỏa thuận": "급여 협의",
+  "Đăng nhập ngay": "지금 로그인하고",
+  "và tìm việc làm quanh bạn!": "내 주변 일자리를 찾아보세요!",
+  "Bắt đầu ngay với Zalo": "Zalo로 바로 시작하기",
+  "Đăng nhập bằng email": "이메일로 로그인하기",
+  "Mật khẩu": "비밀번호",
 }
