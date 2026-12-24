@@ -135,11 +135,11 @@ for (const [over, reason] of [
   eq([down.kind, 'reason' in down ? down.reason : '', String(mapsDown)], ['held', 'occupation_ai_unavailable', '1'], '분류 장애는 위치 확인 뒤 보류(기존 흐름)')
 }
 
-// 5) 위치 못 찾음 = 제외(rejected), 새 근거 없으면 다시 묻지 않는다
+// 5) 위치 못 찾음 = 사람 확인 보류(review, 대표 2026-12-23 — 예전 제외를 바꿈), 새 근거 없으면 다시 묻지 않는다
 {
   const calls: Calls = []
   const r = await new IntakeEngine(deps({ precheck: () => { calls.push('precheck'); return Promise.resolve({ findable: false, reason: 'not_found' }) } }, calls)).decide(site())
-  eq([r.kind, 'reason' in r ? r.reason : ''], ['rejected', 'not_found'], '못 찾음 제외')
+  eq([r.kind, 'reason' in r ? r.reason : ''], ['review', 'not_found'], '못 찾음 → 사람 확인')
   eq(calls.filter((c) => c === 'precheck').length, 1, '새 근거 없음 → 한 번만')
 }
 
@@ -169,6 +169,12 @@ for (const [over, reason] of [
   if (ok.kind !== 'register') throw new Error('지점')
   eq(ok.jobs.map((j) => [j.location, j.branch_location, (j.work_locations as { raw_address: string }[])[0]!.raw_address]), [['A', 'A', 'A'], ['B', 'B', 'B'], ['C', 'C', 'C']], '지점 3개')
   eq(ok.unfound, ['D'], '못 찾은 지점 기록')
+  // 대표 2026-12-23: 못 찾은 지점은 찾은 지점에 합치지 않고 그 지점 자기 보류(사람 확인) 공고로 — 좌표 없음, 근무지 번호·따르지 않은 후보 유지
+  const part = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A', workplaces: [{ id: 'w1', address: 'A', point: { lat: 1 } }], unfound: ['D', 'KCN KCN'],
+    unfound_stores: [{ address: 'D', workplaceId: 'w2', reasons: ['google:park_mismatch'], google_candidates: ['X | KCN A'] }, { address: 'KCN KCN', workplaceId: 'w3', reasons: ['address:park_unnamed'] }] }) })).decide(site())
+  if (part.kind !== 'register') throw new Error('일부 지점')
+  eq(part.jobs.map((j) => j.location), ['A'], '찾은 지점만 등록')
+  eq(part.deferred.map((d) => [d.reason, d.job.location, d.job.branch_location, d.job._workplace]), [['not_found', 'D', 'D', { id: 'w2', point: null }], ['location_ambiguous', 'KCN KCN', 'KCN KCN', { id: 'w3', point: null }]], '못 찾은 지점마다 자기 보류')
   // 2026-12-17 ①: 나누는 기준은 위치 확인이 준 근무지 번호 목록(workplaces) — 주소 글자 순서를 맞춰 보지 않는다
   const byId = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A',
     workplaces: [{ id: 'w2', address: 'B', point: { lat: 2 } }, { id: 'w3', address: 'C', point: null }] }) })).decide(site())
@@ -356,7 +362,7 @@ for (const [over, reason] of [
 }
 
 // 대표 2026-12-21 #1681 3단계: 같은 이름의 장소가 여러 곳이라 못 찾았으면 '못 찾음 제외'가 아니라 사람 확인(review — 자동 재검색 없음).
-//  같은 이름 후보 여럿이 아닌 못 찾음(이름 없음 등)은 그대로 제외. (CPT Group 원문 — Google 후보 공장 02·03·STEEL)
+//  같은 이름 후보 여럿이 아닌 못 찾음도 사람 확인(사유 not_found, 대표 2026-12-23). (CPT Group 원문 — Google 후보 공장 02·03·STEEL)
 {
   const miss = (codes: string[]) => () => Promise.resolve({ findable: false, reason: 'not_found', trace: { reasons: codes } })
   const many = await new IntakeEngine(deps({ precheck: miss(['google:short_name_ambiguous', 'goong:no_address_query', 'administrative_boundary:mismatch']) })).decide(site())
@@ -366,7 +372,9 @@ for (const [over, reason] of [
     eq([r.kind, 'reason' in r ? r.reason : ''], ['review', 'location_ambiguous'], `같은 이름 여러 곳 ${c}`)
   }
   const none = await new IntakeEngine(deps({ precheck: miss(['google:no_core_name', 'vietmap:no_verified_match']) })).decide(site())
-  eq([none.kind, 'reason' in none ? none.reason : ''], ['rejected', 'not_found'], '이름 없는 못 찾음은 그대로 제외')
+  eq([none.kind, 'reason' in none ? none.reason : ''], ['review', 'not_found'], '이름 없는 못 찾음도 사람 확인')
+  const bare = await new IntakeEngine(deps({ precheck: miss(['address:park_unnamed']) })).decide(site())
+  eq([bare.kind, 'reason' in bare ? bare.reason : ''], ['review', 'location_ambiguous'], '어느 공단인지 안 적힌 주소 → 사람 확인')
   const quota = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: false, reason: 'google_quota', trace: { reasons: ['google:short_name_ambiguous'] } }) })).decide(site())
   eq([quota.kind, 'reason' in quota ? quota.reason : ''], ['held', 'google_quota'], '한도·장애는 그대로 보류')
 }

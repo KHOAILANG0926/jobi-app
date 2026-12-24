@@ -272,7 +272,7 @@ def _post2(url, body, bearer):
     if body is None:
         return {"value": "jwt"}
     calls.append(body["items"])
-    return {"received": len(body["items"]), "refreshed": 1, "closed": 2, "pending": pend}
+    return {"received": len(body["items"]), "refreshed": 1, "closed": 2, "pending": pend, "located": {"upstream": {"kakao:401": len(pend)} if pend else {}}}
 
 
 k._ai_call, k._post_json = _answer, _post2
@@ -281,6 +281,7 @@ sent = {i["source_id"]: i for i in calls[0]}
 check("예전 글은 같은 번호로 칸을 붙여 보내고 겹친 글·거를 글은 내림", set(sent) == {"old-1", "old-2", "old-3"} and sent["old-1"]["facts"]["station"] == "효창공원역" and "same" not in sent["old-1"]
       and sent["old-2"] == {"source": "facebook", "source_id": "old-2", "status": "closed"} and sent["old-3"]["status"] == "closed" and live[j["source_id"]] == "old-1")
 check("보낸 결과에 글 번호를 남기지 않음(건수만)", got["again"] == 1 and "pending" not in got and "old-1" not in str(got))
+check("위치를 확인하지 못한 이유를 건수로 남김", got["place_failed"] == {"kakao:401": 1})
 check("위치 확인이 밀린 글만 다음에 다시", saved["p1"]["meta"].get("again") and saved["p2"]["meta"].get("closed_at") and "p4" not in saved)
 calls.clear(); pend = []; asked = []
 k._ai_call = lambda p, **_: asked.append(p)

@@ -88,3 +88,26 @@ asked = 0
 await resolveAutoLocation(lgJob, { ...base, async workplaceMemory() { throw new Error('db down') } })
 assert(asked >= 1, 'memory failure falls back to map search')
 }
+
+// 대표 2026-12-23 (#8251~8253 한 글의 세 주소가 모두 같은 공장 한 곳에 찍힌 사례): 주소마다 따로 판정하고, 공단이 다른 후보·잘못 저장된 기억은 쓰지 않는다.
+{
+  const at = { lat: 21.151771, lng: 106.178016 }
+  // 2026-12-23 실제 Google 답 그대로(공개 장소 정보): 채택된 후보 주소에 공단 이름이 없고, 다른 공장은 이름이 다르게 등록돼 있다
+  const adtek = { places: [{ id: 'ts8', displayName: { text: 'CÔNG TY TNHH ADTEK (VIỆT NAM）' }, formattedAddress: 'TS 8, KCN, Tiên Du, Bắc Ninh', location: { latitude: 21.1310881, longitude: 106.0090217 }, types: [] },
+    { id: 'ad1', displayName: { text: 'Công ty Adtek Manufacturing Việt Nam' }, formattedAddress: '552H+69P, Unnamed, Road, Quế Võ, Bắc Ninh', location: { latitude: at.lat, longitude: at.lng }, types: [] }] }
+  const asks: string[] = []
+  const wrong = async (_c: string, address: string) => (address.includes('Tiên Sơn') || address.includes('KCN KCN') ? [{ ...at, source: 'Google ad1 (company)' }] : [])
+  const three = precheckJob({ company: 'CÔNG TY TNHH ADTEK MANUFACTURING (VIỆT NAM)', location: 'Bắc Ninh', source_text: '', ai_addresses: ['KCN Quế Võ 3', 'KCN Tiên Sơn – Bắc Ninh', 'KCN KCN - Bắc Ninh'] } as never)!
+  const job3 = { ...three, targets: ['KCN Quế Võ 3', 'KCN Tiên Sơn – Bắc Ninh', 'KCN KCN - Bắc Ninh'].map((address, i) => ({ address, workLocationId: null, workplaceId: `w${i + 1}` })) }
+  const r = await resolveAutoLocation(job3, { ...deps(null), intake: true, holdPerStore: true, siteMemory: wrong,
+    async google(text: string) { asks.push('google:' + text); return adtek }, async request(_a: string, p: Record<string, string>) { asks.push('vietmap:' + p.text); return [] },
+    async goong(_a: string, p: Record<string, string>) { asks.push('goong:' + (p.input ?? p.address)); return { predictions: [] } } } as never)
+  assert(r.kind === 'exact' && r.address === 'KCN Quế Võ 3' && r.workplaceId === 'w1' && !r.others?.length, '같은 공단의 근무지만 핀: ' + JSON.stringify(r))
+  assert(r.unfoundStores?.map((u) => `${u.workplaceId}:${u.address}`).join('|') === 'w2:KCN Tiên Sơn – Bắc Ninh|w3:KCN KCN - Bắc Ninh', '나머지 두 곳은 자기 번호로 못 찾음')
+  assert(r.unfoundStores![0].evidence?.includes('memory:park_mismatch') && r.unfoundStores![0].evidence.includes('google:park_mismatch') && r.unfoundStores![1].evidence === 'address:park_unnamed', '사유: ' + JSON.stringify(r.unfoundStores))
+  assert(asks.some((x) => x.startsWith('goong:') && x.includes('Tiên Sơn')) && !asks.some((x) => x.includes('KCN KCN')), 'Google 거절 뒤 다음 지도로, 공단 이름 없는 주소는 묻지 않음: ' + JSON.stringify(asks))
+  // 공단이 같은 기억·근거 없는 예전 기억은 그대로 쓴다
+  const same = await resolveAutoLocation({ ...job3, targets: [job3.targets[1]!] }, { ...deps(null), siteMemory: async () => [{ lat: 21.12, lng: 105.98, source: 'Google t' }] } as never)
+  assert(same.kind === 'exact' && String(same.source).includes('site memory'), '같은 공단 기억은 재사용')
+}
+console.log('siteMemory: 공단이 다른 기억·후보 거절 통과')

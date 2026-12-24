@@ -7,10 +7,11 @@
 // 채택: 핵심 이름이 같은 후보 1곳(여럿이면 원문 거리 이름으로 좁혀 1곳) → 원래 성 경계 안인지는 resolver가 다시 본다.
 // 결과는 '대략 위치(area)' — 화면은 chưa xác minh 그대로, 핀만 실제 업체 자리.
 import { companyTokens, normalizePlaceText } from './locationCandidateMatch'
-import { findIndustrialPark, foldText, parkWordsOf } from './industrialPark'
+import { findIndustrialPark, foldText, parksDiffer, parkWordsOf, sameParkEntry } from './industrialPark'
 import { NAME_HEAD_WORDS } from './shopKinds'
 import { joinHouseNumber } from './addressParse'
 import { sharedName } from './companyNameEvidence'
+import { parksAt } from './goongLocate'
 import { workplaceSite } from './workplaceIdentity'
 
 /** 이름 앞뒤 수식어를 뺀 핵심 이름(띄어쓰기 없이). "JoyThai - Thai Cuisine & Hotpot" → "joythai". */
@@ -83,11 +84,9 @@ export function streetOf(address: string): string {
   return street.length > 2 && (toned || !/^(?:kcn|ccn|khu|cum|phuong|p|xa|thi tran|tt|quan|q|huyen|h|thi xa|tx|thanh pho|tp|tinh|t)\b/.test(first)) ? street : ''
 }
 
-export interface PlaceHit { id: string; name: string; address: string }
+export interface PlaceHit { id: string; name: string; address: string; lat?: number; lng?: number }
 
 const NUMBERING_WORD = /^(?:\d+|i|ii|iii|iv|v|vi)$/
-// "a|b": b가 a에 "mở rộng"만 붙은 이름인가
-const EXTENSION = /^([a-z0-9 ]+)\|\1 (?:khu )?mo rong$/
 /** 원문 주소의 공단 이름: KCN/CCN/khu công nghiệp 뒤 2낱말(+번호, 예 "que vo 2"), 쉼표·괄호·지역 말에서 끊음. 없으면 ''. */
 export function parkNameOf(address: string): string {
   const words = parkWordsOf(address)
@@ -163,9 +162,10 @@ export function pickCompanyPlace(names: string | string[], rawAddress: string, h
   const exact = hits.filter((h) => h.id && list.some((n) => sameCoreName(n, h.name)))
   const parkInAddress = !!findIndustrialPark(address) || !!parkNameOf(address)
   const numbered = numberedStreet(address)
-  // Lee 2026-11-23: Google이 찾은 회사·사업장은 추가 검증 없이 채택 — 같은 이름이 1곳이면 번지·공단 일치로 다시 거르지 않는다(원래 성 안은 resolveMain이 본다).
+  // Lee 2026-11-23: Google이 찾은 회사·사업장은 같은 이름이 1곳이면 번지·본사/공장 구분으로 다시 거르지 않는다(원래 성 안은 resolveMain이 본다).
+  // 단 원문의 공단과 후보의 공단(주소에 적힌 이름, 없으면 찍힌 점의 공단 경계)이 서로 다르면 그 후보는 채택하지 않는다(대표 2026-12-23) — 공단을 모르면 예전처럼 채택.
   // 같은 이름이 여럿일 때만 아래 거리·번지·공단 좁히기를 쓴다('같은 이름 1곳' 조건). VietMap·Goong 등 다른 공급자는 예전 판정 그대로(#560·#616).
-  if (googleSingle && exact.length === 1) return { hit: exact[0]!, reason: 'single_core_name' }
+  if (googleSingle && exact.length === 1) return parksDiffer(address, exact[0]!.address, parksAt(exact[0]!)) ? { hit: null, reason: 'park_mismatch' } : { hit: exact[0]!, reason: 'single_core_name' }
   const has = (h: PlaceHit, words: string) => ` ${normalizePlaceText(h.address)} `.includes(` ${words} `)
   // 공단: 공단 표(industrialPark — 로마 숫자·순번 구분)에 있으면 표의 공단끼리 비교, 표에 없으면 원문 공단 이름 글자로(Codex #616).
   const tablePark = findIndustrialPark(address), park = tablePark ? '' : parkNameOf(address)
@@ -179,8 +179,7 @@ export function pickCompanyPlace(names: string | string[], rawAddress: string, h
       return !(next && NUMBERING_WORD.test(next) && !NUMBERING_WORD.test(park.split(' ').pop() ?? ''))
     }
     const theirs = findIndustrialPark(h.address)
-    // 같은 공단, 또는 "mở rộng"(확장 구역)만 다른 같은 공단(KCN Yên Phong ↔ KCN Yên Phong mở rộng, #5438). 순번(1·2·III)이 다르면 다른 공단.
-    if (theirs) return theirs.id === tablePark.id || tablePark.aliases.some((a) => theirs.aliases.some((b) => EXTENSION.test(`${a}|${b}`) || EXTENSION.test(`${b}|${a}`)))
+    if (theirs) return sameParkEntry(tablePark, theirs)
     // 지도 주소는 "KCN" 없이 "Quế Võ, Bắc Ninh"처럼 쓰기도 한다 → 표의 이름이 그대로 있고 뒤에 다른 순번(1·2·III…)이 붙지 않을 때만 같은 공단.
     const words = ` ${foldText(h.address).replace(/[^a-z0-9]+/g, ' ')} `
     const names = [...new Set(tablePark.aliases.flatMap((a) => [a, a.replace(/ (?:khu )?mo rong$/, '')]))] // 확장 구역은 본 공단 이름으로도

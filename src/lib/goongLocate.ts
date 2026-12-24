@@ -3,6 +3,7 @@
 // ② 회사+공단 — 회사명이 정확히 같은 곳이 1곳이고 그 점이 공단 경계(OpenStreetMap 면) 안일 때만.
 // 조건을 못 채우면 핀으로 쓰지 않는다(다음 단계로 내려감). 키·주소·응답 본문은 로그에 쓰지 않는다.
 import { INDUSTRIAL_PARK_OUTLINES } from '../data/industrialParkOutlines'
+import { INDUSTRIAL_PARKS } from '../data/industrialParks'
 import { isExactCompanyName, pointInRing } from './locationCandidateMatch'
 type IndustrialPark = NonNullable<ReturnType<typeof import('./industrialPark').findIndustrialPark>>
 
@@ -52,3 +53,7 @@ export function insideParkOutline(park: Pick<IndustrialPark, 'source'>, point: {
   if (point.lng < minLng || point.lng > maxLng || point.lat < minLat || point.lat > maxLat) return false
   return pointInRing(point.lat, point.lng, outline.ring)
 }
+
+/** 그 점을 경계 안에 둔 공단들(경계 자료가 있는 공단만) — 지도 주소에 공단 이름이 없을 때 어느 공단인지 본다(대표 2026-12-23, industrialPark.parksDiffer). */
+export const parksAt = (point: { lat?: number; lng?: number }): IndustrialPark[] =>
+  (Number.isFinite(point.lat) && Number.isFinite(point.lng) ? INDUSTRIAL_PARKS.filter((p) => insideParkOutline(p, point as { lat: number; lng: number })) : [])
