@@ -178,6 +178,10 @@ def run():
     kept = {**lone, "kind": "register", "check": {**lone["check"], "google_place": {"name": "Foxconn", "address": "Lô B KCN Quế Võ"}}}
     rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, kept)[0])
     assert '판정 기록의 Google 장소: {"name": "Foxconn"' in rows and "따르지 않은 Google 장소" not in rows, rows
+    # AI 위치 판정(시험, 대표 2026-12-24)은 비교 줄로만 — 판정 줄은 그대로
+    trial = {**lone, "place_ai": [{"address": "KCN Đại An", "candidates": 2, "why": "same_place", "pick": "DELI | Tứ Minh | 20.91841,106.25344"}, {"address": "x", "candidates": 1, "why": "several", "pick": None}]}
+    rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, trial)[0])
+    assert 'AI 위치 판정(시험): 고름 "DELI | Tứ Minh' in rows and "안 고름 · 까닭 several · 후보 1곳" in rows and "제외 · 사유 not_found" in rows, rows
     # 판정 불일치(대표 2026-12-21): 저장된 공고와 이번 판정의 직업코드를 한 줄로
     flip = {"kind": "review", "reason": "occupation_inconsistent", "occupation_mismatch": {"before": ["52490"], "after": ["33220"]}, "before": [], "calls": {}}
     rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, flip)[0])

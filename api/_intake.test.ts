@@ -3,7 +3,8 @@
 import { createIntakeHandler, cleanJob, postedOn, DRY_RUN_MODELS, receiveKeyName, RETRY_ROOM_MS } from './intake.js'
 import { readFileSync } from 'node:fs'
 import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
-import { archivedSource, countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayCheck, replayOne, replaySources, storePostImages, tryOne } from './_lib/intake-runtime.mjs'
+import { archivedSource, countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, placeTrial, replayCheck, replayOne, replaySources, storePostImages, tryOne } from './_lib/intake-runtime.mjs'
+import { readPlaceByAi } from '../scripts/ocr/read-place-ai.mjs'
 import { IMAGE_GONE } from './_lib/intake-finish.mjs'
 
 /** 가짜 위치 확인 답에 실제 위치 확인(precheckLocation)처럼 근무지 번호 목록(workplaces)을 붙인다(2026-12-17 ①) — 찾은 지점마다 w1·w2…, 좌표는 가짜 답이 지점마다 준 것. 이미 있으면 그대로. */
@@ -622,6 +623,22 @@ const readers = {
     trace: { reasons: ['administrative_boundary:mismatch'], google_place: { name: 'OK Mokchang Hà Nội', address: '12 Phố X, Hà Nội', lat: 21.0285, lng: 105.8542 } } }) })
   same(outside.check.google_place, { name: 'OK Mokchang Hà Nội', address: '12 Phố X, Hà Nội', lat: 21.0285, lng: 105.8542 }, '따르지 않은 Google 장소의 이름·주소·좌표')
   same(Object.keys(unreg.check).includes('google_place'), false, 'Google 장소가 없으면 싣지 않음')
+  // 버린 지도 후보를 AI가 다시 견준 값(대표 2026-12-24 「AI 판정으로 시험」): 다시 판정 답에만 싣고 판정(못 찾음)은 그대로, 저장 없음
+  const missed = { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: 'KCN Đại An Mở Rộng, Tứ Minh, Hải Phòng',
+    trace: { reasons: ['administrative_boundary:mismatch'], google_place: { name: 'DELI', address: 'Tứ Minh, Hải Phòng', lat: 20.918, lng: 106.253 }, google_candidates: ['ABC | Hà Nội | 21.0,105.8'] } }) }
+  let asked: Row = {}
+  const trial = await replayOne(db, loneName, { ...missed, readPlace: async (q: Row) => { asked = q; return { pick: 1, why: 'same_place' } } })
+  same([trial.kind, trial.reason, trial.place_ai], ['review', 'not_found', [{ address: 'Lô 5 KCN Quế Võ, Bắc Ninh', candidates: 2, why: 'same_place', pick: 'DELI | Tứ Minh, Hải Phòng | 20.918,106.253' }]], 'AI가 골라도 판정은 못 찾음 그대로')
+  assert(asked.text.includes('Tuyển phụ bếp') && asked.candidates.length === 2, '원문과 버린 후보 전부를 견줌')
+  same((await replayOne(db, loneName, { ...missed, readPlace: async () => { throw new Error('AI HTTP 529') } })).place_ai[0].why, 'ai_unavailable', 'AI 장애는 안 고름과 구분')
+  same((await replayOne(db, loneName, { readers, readAddress: async () => ({}), readPlace: async () => { throw new Error('부르면 안 됨') }, precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }) })).place_ai, undefined, '후보가 없으면 AI를 부르지 않음')
+  const shops = await placeTrial({ kind: 'register', jobs: [{ company: 'A' }], verdict: { findable: true, unfound_stores: [{ address: '1 X', google_candidates: ['A | 1 X | 1,2'] }, { address: '2 Y', google_candidates: [] }] } }, { source_text: 'x' }, async () => ({ pick: 0, why: 'several' }))
+  same(shops, [{ address: '1 X', candidates: 1, why: 'several', pick: null }], '등록 판정은 못 찾은 지점만')
+  const q = { company: 'DELI', workplace: '', address: 'x', text: 'y', candidates: ['a', 'b'] }
+  same(await readPlaceByAi(q, async () => ({ pick: 2, why: 'same_place' })), { pick: 2, why: 'same_place' }, '후보 번호로만 답')
+  same(await readPlaceByAi(q, async () => ({ pick: 2, why: 'not_enough' })), { pick: 0, why: 'not_enough' }, '확실하지 않으면 고르지 않은 것')
+  for (const bad of [{ pick: 3, why: 'same_place' }, { pick: '1', why: 'same_place' }, { pick: 1, why: 'sure' }, null])
+    same(await readPlaceByAi(q, async () => bad).catch((e: Error) => e.message), 'bad_answer', '지도에 없는 번호·모르는 답은 오류')
   const office = await replayOne(db, loneName, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD 0987654321' }] }) },
     readAddress: async () => ({}), precheck: async () => ({ findable: true, kind: 'exact', location: 'Lô 5 KCN Quế Võ, Bắc Ninh', points: [{ address: 'Lô 5 KCN Quế Võ, Bắc Ninh', lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
   same(office.kind, 'register', '대분류 3도 수집(대표 2026-12-22)')
