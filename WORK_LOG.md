@@ -29,6 +29,15 @@
 - 검증: 관련 시험 22개·tsc·build 통과, 운영 공개 공고 58건 경계 검사 통과.
 - 남은 문제: 저장된 원문의 다시 판정은 병합 뒤. Zalo 자동 수집은 꺼 둠.
 
+## 2026-12-23 — 메인 디자인 개편: 지도 6:4·오늘 신규·B/C등급 광고 (Claude)
+- 요청: 대표 지시서 「Việc gần tôi 메인 디자인 개편」 + 최종 시안. 승인 전 운영 반영 금지.
+- 변경: 메인 순서(대표 지시: PC 주요 일자리는 지도 바로 아래) 지도 60%·목록 40%(목록만 스크롤, 이어 불러오기, 가까운/급여/최신) → A등급(카드 그대로) → 오늘 신규(베트남 날짜, 고른 위치·반경) → B(이미지형) → C(기존 공고 카드 그대로). 긴 전체 목록은 빼고 "전체 보기"가 위치·조건을 넘김(좌표는 주소에 없음). 관리자 유료 지정은 A/B/C 선택. 광고 제목은 "꼭 봐야 할 공고", B는 사람인 방식(어두운 사진·로고 상자·글 상자)으로 오늘 신규와 구분. 지도 "내 위치" 단추(PC·모바일)를 누르면 위성 사진으로 내 위치를 가까이 보여 줌(useMyLocationView). PC 주목할 기업은 4칸, 높이는 주요 일자리보다 20% 낮게 208px(대표 12-24). 새 일자리 기준은 오늘 → 최근 7일(대표 12-24). 위치를 한 번 허용한 사람은 다음에 열 때 내 위치에서 시작(허용 여부만 기억, 좌표 저장 없음).
+- DB: `job_premium.tier`(기존 줄은 A), `admin_set_job_premium_tier`, `job_first_published`(처음 공개 시각, 기존 공고는 등록 시각).
+- 프랜차이즈 사진: 브랜드 색 배경 대신 대표가 고른 분위기 사진(Pexels, 졸리비·하이디라오·JOYTHAI·SPX(Shopee)·Wallace). 목록 `brand_id`+`illustrative`, 실제 브랜드 사진이 아니라 'Minh họa' 표시, 실제 사진 등록 시 비켜 줌. 지시 없이 넣었던 지도 급여 핀은 되돌림.
+- 수정 파일: `components/home/`(NearJobList·HomeRows·PinPopup·JobPhoto·nearHome.css 등), `lib/nearSearch.ts`·`firstPublished.ts`, HomeDesktop·HomeMobile·JobSearchPage·AdminJobs, migration `20261223090000`.
+- 검증: tsc·build·단위 시험 195개, 로컬 PostgreSQL 시험, 메인 화면 시험(PC·모바일, 유료 있음/없음).
+- 남은 문제: 대표 디자인 확인·Approve 뒤 병합·운영 확인.
+
 ## 2026-12-23 — 회사 이름 대조 일반 절차 (Claude)
 - 요청: 특정 회사 예외·번역어 표 없이 공통 고유명으로 대조, 공단/번지·로트 일치와 후보 하나일 때만 확정, 불분명하면 사람 확인.
 - 변경: 약칭·오타·공통 고유명을 `companyPlaceSearch.pickNearName` 한 절차로 합침. 고유명 찾기 `companyNameEvidence.ts`(업종 일반어는 공식 직업분류 글로 판별). 사유 `multiple_shared_name`·`shared_name_unclear`는 판단 보류. 규정 문서 3개·정책 색인 맞춤. 앞선 수정 #1759(이름 끝 괄호).

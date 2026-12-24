@@ -1273,7 +1273,7 @@ export default function UrgentJobsPage() {
         <div className="city-result__empty">
           <span>🔍</span>
           <p>Chưa có việc làm phù hợp với điều kiện đã chọn.</p>
-          <NavLink to="/">← Xem tất cả việc làm</NavLink>
+          <NavLink to="/viec-lam/tim-kiem">← Xem tất cả việc làm</NavLink>
         </div>
       ) : (
         // 2026-11-03 Lee "우리 메인에 올라온 공고 그대로 쓰면 되잖아" — 표 대신 메인과 같은 승인된 공고 카드.

@@ -1,7 +1,8 @@
 import SalaryTicket from './SalaryTicket'
 import { planJobDirections } from '../../lib/directionsPlan'
-import { getUserLocation, onUserLocation } from '../../lib/userLocation'
+import { getUserLocation, markPromptAsked, onUserLocation } from '../../lib/userLocation'
 import { fitWithNearest } from '../../lib/fitPins'
+import { useMyLocationView } from './useMyLocationView'
 // 메인 중간 영역 — "내 주변 일자리 지도 + 선택한 공고 패널" (2026-10-01).
 // 왼쪽: 탐색 조건(위치·반경 / 급여 / 업종 / Thêm điều kiện) + 지도, 오른쪽: 선택 공고 1차 판단 패널.
 // 지도·거리에는 확인된 근무지만 쓴다(homeMapFilters.verifiedJobPoints). 데이터 필드가 아직 없는
@@ -36,6 +37,13 @@ import { observeInViewOnce } from '../../lib/inViewOnce'
 import type { Job } from '../../types/job'
 import SalaryText from '../SalaryText'
 import { T, useT } from '../../lib/i18n'
+import { formatDistance, sortNear, writeNear, type NearSort } from '../../lib/nearSearch'
+import { useFirstPublished } from '../../lib/useFirstPublished'
+import JobPhoto from './JobPhoto'
+import NearJobList, { NearSortHead } from './NearJobList'
+import NearChips from './NearChips'
+import { NewTodaySection } from './HomeRows'
+import './nearHome.css'
 
 const HomeMapCanvas = lazy(() => import('./HomeMapCanvas'))
 /** 'Ngành nghề'에 처음부터 보이는 그룹 수(공고 많은 순). 나머지는 'Xem thêm'. */
@@ -110,6 +118,8 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
   const [showAllCategories, setShowAllCategories] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const [sortBy, setSortBy] = useState<NearSort>('distance')
+  const published = useFirstPublished()
   const [mobileView, setMobileView] = useState<'map' | 'list'>('map')
   const filterFocus = useRef<HTMLElement | null>(null)
   const explorerRef = useRef<HTMLElement>(null)
@@ -237,6 +247,7 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
     return onUserLocation(apply)
   }, [])
 
+  const { showMyLocation, changeMapMode } = useMyLocationView(setMapMode, setCameraRequest, () => setCameraRequest(fitWithNearest(origin.point, markersRef.current)))
   const useCurrentLocation = () => {
     setChosenRegion(null)
     setLocMenuOpen(false)
@@ -250,7 +261,10 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
         if (!validPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude })) { setGeoState('denied'); return }
         setRadiusActive(true)
         setOrigin({ kind: 'user', point: { lat: pos.coords.latitude, lng: pos.coords.longitude }, accuracyMeters: pos.coords.accuracy })
-        // 지도 이동은 아래 '내 위치 + 가까운 핀' 맞춤이 한다(2026-10-21)
+        const point = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+        fittedWithPins.current = `${point.lat},${point.lng}`   // 단추로 부른 위치는 핀 맞춤 대신 위성으로 가까이
+        showMyLocation(point)
+        markPromptAsked('allow')   // 다음에 열 때도 내 위치에서 시작
         setGeoState('idle')
       },
       () => { if (request === locationRequest.current) { setGeoState('denied'); setLocMenuOpen(true) } },
@@ -306,6 +320,18 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
     reset: () => { setFilters(DEFAULT_FILTERS); setChosenRegion(null); clearRadius(); setPickedPlace(null); setSelectedId(null) },
   }
 
+  const total = listEntries.length
+  const groups = useMemo(() => sortNear(listEntries, sortBy, origin.point, published), [listEntries, sortBy, origin, published])
+  /** 전체 일자리 목록으로 — 위치·반경·조건·정렬을 그대로 넘긴다(좌표는 주소에 넣지 않음, lib/nearSearch) */
+  const allHref = (newOnly = false) => {
+    const p = new URLSearchParams()
+    const region = radiusActive ? null : REGION_MACRO_TABS.flatMap(tab => tab.provinces).find(item => item.label === chosenRegion)?.id
+    if (region) p.set('region', region)
+    writeNear(p, { scope: radiusActive ? 'radius' : 'all', region: origin.kind === 'region' ? origin.label : null, filters, newOnly, byDistance: radiusActive && sortBy === 'distance' })
+    if (sortBy === 'salary') p.set('sort', 'salary')
+    return `/viec-lam/tim-kiem?${p}`
+  }
+
   // 선택 상세(장소·건물 또는 공고). 데스크톱은 오른쪽 패널, 모바일(≤760px)은 하단 sheet(MobileDetailSheet).
   const detail = pickedPlace ? (
     <PlaceDetailPanel
@@ -323,10 +349,12 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
   ) : selected ? (
     <div className="hme-job">
       <button type="button" className="hme-job__close" aria-label="Bỏ chọn tin" onClick={() => setSelectedId(null)}><X size={18} /></button>
+      <JobPhoto job={selected.job} className="hme-job__photo" />
       <div className="hme-job__company">{selected.job.company}</div>
       <h3 className="hme-job__title">{selected.job.title}</h3>
       <div className="hme-job__chips">
         <span className="hme-tag">{selected.point ? LOCATION_LABELS[selected.point.kind] : 'Đang xác minh vị trí'}</span>
+        {selected.distanceKm !== null && <span className="hme-tag hme-tag--near"><MapPin size={12} aria-hidden /> {formatDistance(selected.distanceKm)}</span>}
         {selected.job.salary && <span className="hme-tag hme-tag--salary"><SalaryText job={selected.job} /></span>}
         {selected.job.urgent && <span className="hme-tag hme-tag--urgent"><T>Tuyển gấp</T></span>}
         <span className="hme-tag"><T>{CATEGORY_SHORT[selected.job.category]}</T></span>
@@ -353,8 +381,10 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
     {renderBeforeMap?.(discoveryState)}
     <section ref={explorerRef} className={`hme${mobileFiltersOpen ? ' hme--filters-open' : ''} hme--view-${mobileView}`} aria-label="Tìm việc quanh bạn trên bản đồ">
       <div className="hme-mobile-toolbar">
-        <h2><T>Việc làm quanh bạn</T></h2>
+        <h2><T>Khám phá việc làm quanh bạn</T></h2>
+        <button type="button" className="near-link" onClick={discoveryState.openLocation}><T>Đổi vị trí</T></button>
         <div><button type="button" aria-pressed={mobileView === 'map'} onClick={() => setMobileView('map')}><T>Bản đồ</T></button><button type="button" aria-pressed={mobileView === 'list'} onClick={() => setMobileView('list')}><T>Danh sách</T></button><button type="button" aria-label="Mở bộ lọc bản đồ" onClick={() => openFilters(0)}><SlidersHorizontal size={17} /></button></div>
+        <NearChips radiusKm={radiusActive ? filters.radiusKm : null} extras={filters.extras} onRadius={(radiusKm) => { update({ radiusKm }); setRadiusActive(true) }} onExtra={toggleExtra} />
       </div>
       <div className="hme__controls" ref={controlsRef} role={isMobileLayout && mobileFiltersOpen ? 'dialog' : undefined} aria-modal={isMobileLayout && mobileFiltersOpen ? true : undefined} aria-label="Bộ lọc việc làm">
         <div className="hme-mobile-filter-head"><h2><T>Bộ lọc việc làm</T></h2><button type="button" aria-label="Đóng bộ lọc" onClick={() => setMobileFiltersOpen(false)}><X /></button></div>
@@ -478,34 +508,23 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
         <Suspense fallback={<div className="hme-map hme-map--loading"><T>Đang tải bản đồ…</T></div>}>
           <HomeMapCanvas initialViewport={initialViewport} cameraRequest={cameraRequest} onViewportChange={onViewportChange} radiusActive={radiusActive} pickingOrigin={pickingOrigin} onOriginPick={pickOrigin} origin={origin.point} originIsUser={origin.kind === 'user'} radiusKm={filters.radiusKm} recenterRequest={recenterRequest}
             markers={markers} selectedId={selectedId} selectedPoint={selected?.point} onSelect={selectJob} onNearbyChange={setNearbyState}
-            mapMode={mapMode} onMapModeChange={setMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
+            mapMode={mapMode} onMapModeChange={changeMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
         </Suspense>
         )}
+        <button type="button" className="near-locate" onClick={useCurrentLocation} disabled={geoState === 'loading'}><LocateFixed size={18} aria-hidden /> <T>{geoState === 'loading' ? 'Đang xác định vị trí…' : 'Vị trí của tôi'}</T></button>
       </div>
 
-      <aside className="hme__panel" aria-live="polite" ref={panelRef}>
-        {detail && !isMobileLayout ? detail : (
-          <div className="hme-intro">
-            <h2 className="hme-intro__title"><T>Tìm việc quanh bạn</T></h2>
-            <p className="hme-intro__summary">{radiusActive ? `${originLabel} · ${formatSearchRadius(filters.radiusKm)}` : isMobileLayout ? `${chosenRegion ?? 'Tất cả khu vực'} · Không giới hạn khoảng cách` : 'Hà Nội · Bắc Ninh / Khu vực trên bản đồ · Không giới hạn khoảng cách'}</p>
-            <div className="hme-intro__count"><strong>{result.visibleCount}</strong> <T>việc làm trong khung bản đồ hiện tại</T></div>
-            {radiusActive && <p>{result.radiusJobs.length} việc làm trong bán kính (gồm vị trí đại diện)</p>}
-            <p>{result.unresolvedCount} tin chưa xác định được vị trí · Ghim nét đứt: vị trí đại diện</p>
-            <div className="hme-map-r1-results">
-              {listEntries.map(e => <button type="button" key={e.job.id} onClick={() => selectJob(e.job.id)}>{e.job.title}<small>{e.point ? LOCATION_LABELS[e.point.kind] : 'Đang xác minh vị trí'}</small></button>)}
-            </div>
-            <p className="hme-intro__hint">
-              {nearby.length > 0 ? 'Chọn một ghim trên bản đồ để xem thông tin tin tuyển dụng.' : emptyReason}
-            </p>
-            {origin.kind !== 'user' && (
-              <button type="button" className="hme-intro__locate" onClick={useCurrentLocation} disabled={geoState === 'loading'}>
-                <LocateFixed size={16} aria-hidden /> {geoState === 'loading' ? 'Đang xác định vị trí…' : 'Gần tôi'}
-              </button>
-            )}
-            {geoState === 'denied' && <p className="hme-loc__hint"><T>Không lấy được vị trí. Bạn có thể chọn khu vực ở mục Vị trí.</T></p>}
-          </div>
-        )}
-      </aside>
+      {/* 지도 아래 공고 목록(대표 2026-12-23): 목록 칸 안에서 내리면 이어서 나오고, 전체 보기는 같은 조건의 전체 목록으로 */}
+      <div className="near-side">
+        <NearSortHead value={sortBy} onChange={setSortBy} />
+        <p className="near-side__scope"><strong data-testid="map-summary-total">{loading ? '…' : total}</strong> <T>việc làm gần bạn</T> · {radiusActive ? `${tr(originLabel)} · ${formatSearchRadius(filters.radiusKm)}` : tr(chosenRegion ?? 'Tất cả khu vực')}</p>
+        <aside className="hme__panel near-scroll" aria-live="polite" ref={panelRef}>
+          {total > 0
+            ? <NearJobList groups={groups} resetKey={`${sortBy}|${radiusActive}|${chosenRegion}|${JSON.stringify(filters)}`} showDistance={radiusActive} />
+            : <p className="hmx-empty" role="status"><T>{emptyReason}</T></p>}
+        </aside>
+        {total > 0 && <NavLink className="near-link near-all" to={allHref()}><T>{`Xem tất cả ${total} việc làm →`}</T></NavLink>}
+      </div>
       {isMobileLayout && detail && (
         <MobileDetailSheet selectionKey={pickedPlace?.key ?? selectedId ?? ''} label={pickedPlace ? 'Thông tin địa điểm' : 'Thông tin tin tuyển dụng'}
           onClose={() => { setPickedPlace(null); setSelectedId(null) }}>
@@ -516,6 +535,7 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
         data-in-radius={result.radiusJobs.length} data-matched={result.visibleCount} data-unverified={result.unresolvedCount} data-radius-active={radiusActive} />
     </section>
     {renderAfterMap?.(discoveryState)}
+    <NewTodaySection entries={listEntries} published={published} href={allHref(true)} />
     </>
   )
 }

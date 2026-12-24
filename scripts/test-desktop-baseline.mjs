@@ -1,3 +1,8 @@
+// 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "7일로 바꾸고": 새 일자리 기준 오늘 → 최근 7일에 맞춰 조건 이름만 newOnly로 바꿈. 화면 틀 변경 없음. 기준값 갱신.
+// 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "그 다음에 열릴 때는 내 위치로": 내 위치 단추로 허용한 것도 기억(허용 여부만, 좌표 저장 없음). 기준값 갱신.
+// 2026-12-23: DesktopHomeMapExplorer.tsx — 대표 "내 위치를 눌러야 위성으로 내 위치를 확인하지": 지도 위 단추에 글자(Vị trí của tôi)를 넣고, 누르면 위성 사진으로 내 위치를 가까이 보여 줌(useMyLocationView). 기준값 갱신.
+// 2026-12-23: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx·index.css — 대표 지시(데모 demo/home-redesign): PC 주요 일자리 칸을 지도 바로 아래(오늘 신규 위)로 옮기고 위 간격만 맞춤. 카드 모양 변경 없음. 기준값 갱신.
+// 2026-12-23: HomeDesktop.tsx·LayoutDesktop.tsx·DesktopHomeMapExplorer.tsx·index.css — 대표 「Việc gần tôi 메인 디자인 개편」 시안: A등급 → 지도 60%·목록 40%(목록만 스크롤) → 오늘 신규 → B·C등급 순서, 긴 전체 목록은 전체 보기로. 모바일 외 화면·상세·공고 카드 변경 없음. 기준값 갱신.
 // 2026-12-23: index.css — 대표 "1280px 적용"(데모 demo/pc-1200): PC 메인 본문 폭 1,280px(머리 줄·바닥과 좌우 끝 맞춤)·회색 바탕·구역 간격·조건 칸 한 줄. 모바일·공고 카드·상세 변경 없음. 기준값 갱신.
 // 2026-12-23: JobDetail.tsx·index.css — 대표 "브랜드 색 배경 적용"(데모 demo/brand-color): 전용 사진 없는 프랜차이즈 공고의 ④ 머리 그림만 공용 사진 대신 브랜드 색 + 로고. 칸·순서·크기·글자 변경 없음. 기준값 갱신.
 // 2026-12-22: DesktopHomeMapExplorer.tsx — 대표 "목록 보기는 빼고 지도 크게 보기 한 번 누르면 커지고 한 번 누르면 작아지고": 단추 한 개로 전환(커진 상태 글자는 지도 작게 보기). 기준값 갱신.
@@ -95,7 +100,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "364afdd85f499aa202760bc390ae518a905c6dbcbc2fafd89a974f2ef46862f0",
+    "sha256": "a71bc3d77cdb7c0790bc1cf28e067719c43273fd3c0e3bd1204684f8c054745d",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -105,12 +110,12 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "f80b1ed846506f7709d570c753aa5e4ff78ef4cc3245d67b0f7f11746562e2b2",
+    "sha256": "24ec048ff9b48c2d45c57301e559ab5662f1f38e502df87d0704d37e8431b42e",
     "restore": []
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "0fbfbc02babeda3d7ae4e96cb88ed879ebec9423f6b6768eb51e5a6aa18fa912",
+    "sha256": "71b194cb095525b0cd17c34f1ea123ad43db038528371813493aee325bef4f70",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -142,7 +147,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "9ec3f848c77b022eab8c9b272554ba46d49f88383765193d2545dafd4ce776f8",
+    "sha256": "8198064ba77496c13c642752c44b6b4cca1cfe59d14dba1be19fa8afd89abe8c",
     "restore": []
   },
   {

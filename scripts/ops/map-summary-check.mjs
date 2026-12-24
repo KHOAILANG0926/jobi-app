@@ -131,11 +131,13 @@ try {
  await page.goto(base,{waitUntil:'domcontentloaded'})
  await page.locator('.hme__map').scrollIntoViewIfNeeded()
  if(await page.locator('.hmx').count()>0) {
-  // 대표 2026-12-21 PC 시안: 업종별 요약 칸 대신 '내 주변 일자리 N건' + 왼쪽 공고 목록, 위치·반경은 펼침 메뉴.
+  // 대표 2026-12-23 PC 시안: '내 주변 일자리 N건' + 오른쪽 공고 목록(아래로 내리면 이어서 나옴).
   const total=page.getByTestId('map-summary-total')
   await page.waitForFunction(()=>{const t=document.querySelector('[data-testid="map-summary-total"]')?.textContent;return t&&t!=='…'},null,{timeout:60000})
+  const cards=page.getByTestId('map-job-list').locator('.near-item')
+  for(let i=0;i<200&&await page.getByTestId('near-more').count();i++) { await page.locator('.near-scroll').evaluate(el=>{el.scrollTop=el.scrollHeight}); await page.waitForTimeout(100) }
   const listed=Number(await total.textContent())
-  assert.equal(await page.getByTestId('map-job-list').locator('.jc').count(),listed,'list cards equal the header count')
+  assert.equal(await cards.count(),listed,'list cards equal the header count')
   await page.getByRole('combobox',{name:'Vị trí',exact:true}).selectOption('__user')
   await page.waitForFunction(()=>document.querySelector('.hme')?.textContent.includes('Vị trí hiện tại của bạn'),null,{timeout:30000})
   const radius=page.getByRole('slider',{name:'Bán kính tìm kiếm (km)',exact:true})

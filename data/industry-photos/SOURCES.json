@@ -199,5 +199,55 @@
     "license": "대표 확인 — 자유 이용 가능(2026-12-22)",
     "source": "lee_provided",
     "attribution": "대표 제공 사진(2026-12-22)"
+  },
+  "brand_jollibee_001": {
+    "title": "Deep Fried Chicken Wing",
+    "creator": "Andres Segura",
+    "license": "Pexels License",
+    "license_url": "https://www.pexels.com/license/",
+    "source": "pexels",
+    "landing_url": "https://www.pexels.com/photo/deep-fried-chicken-wing-13795311/",
+    "attribution": "Deep Fried Chicken Wing — Andres Segura — Pexels License",
+    "checked": "2026-12-23 대표가 분위기 확인 후 데모 지시, 해당 브랜드의 실제 사진이 아니라 참고 이미지로 표시"
+  },
+  "brand_haidilao_001": {
+    "title": "Hot Pot with Meat and Vegetables",
+    "creator": "Markus Winkler",
+    "license": "Pexels License",
+    "license_url": "https://www.pexels.com/license/",
+    "source": "pexels",
+    "landing_url": "https://www.pexels.com/photo/hot-pot-with-meat-and-vegetables-13688385/",
+    "attribution": "Hot Pot with Meat and Vegetables — Markus Winkler — Pexels License",
+    "checked": "2026-12-23 대표가 분위기 확인 후 데모 지시, 해당 브랜드의 실제 사진이 아니라 참고 이미지로 표시"
+  },
+  "brand_joythai_001": {
+    "title": "Person Cooking Noodles",
+    "creator": "Aesthos AR",
+    "license": "Pexels License",
+    "license_url": "https://www.pexels.com/license/",
+    "source": "pexels",
+    "landing_url": "https://www.pexels.com/photo/person-cooking-noodles-3054690/",
+    "attribution": "Person Cooking Noodles — Aesthos AR — Pexels License",
+    "checked": "2026-12-23 대표가 분위기 확인 후 데모 지시, 해당 브랜드의 실제 사진이 아니라 참고 이미지로 표시"
+  },
+  "brand_shopee_001": {
+    "title": "Industrial Warehouse with Stacked Cardboard Boxes",
+    "creator": "Freek Wolsink",
+    "license": "Pexels License",
+    "license_url": "https://www.pexels.com/license/",
+    "source": "pexels",
+    "landing_url": "https://www.pexels.com/photo/industrial-warehouse-with-stacked-cardboard-boxes-34221998/",
+    "attribution": "Industrial Warehouse with Stacked Cardboard Boxes — Freek Wolsink — Pexels License",
+    "checked": "2026-12-23 대표가 분위기 확인 후 데모 지시, 해당 브랜드의 실제 사진이 아니라 참고 이미지로 표시"
+  },
+  "brand_wallace_001": {
+    "title": "Fried Chicken on Stainless Steel Bowl",
+    "creator": "Pexels",
+    "license": "Pexels License",
+    "license_url": "https://www.pexels.com/license/",
+    "source": "pexels",
+    "landing_url": "https://www.pexels.com/photo/fried-chicken-on-stainless-steel-bowl-4253705/",
+    "attribution": "Fried Chicken on Stainless Steel Bowl — Pexels — Pexels License",
+    "checked": "2026-12-23 대표가 분위기 확인 후 데모 지시, 해당 브랜드의 실제 사진이 아니라 참고 이미지로 표시"
   }
 }

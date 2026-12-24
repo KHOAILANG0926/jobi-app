@@ -64,13 +64,13 @@ try {
     } else {
       assert.equal(await page.locator('.layout__header').isVisible(), true)
       assert.equal(await page.locator('.home-brand-hero').isVisible(), true)
-      // 대표 2026-12-21 PC 시안: 왼쪽 필터 칸·지도 요약 대신 위쪽 필터 한 줄 + 왼쪽 공고 목록 + 오른쪽 지도.
+      // 대표 2026-12-23 PC 시안: 위쪽 조건 한 줄 + 왼쪽 지도 60% + 오른쪽 공고 목록 40%(목록만 스크롤).
       assert.equal(await page.locator('.hmx-bar').isVisible(), true)
       assert.equal(await page.locator('.home-location-notice').isVisible(), false, 'desktop added notice removed')
       assert.equal((await page.locator('.home-brand-hero__lead').innerText()).trim(), 'Hàng nghìn cơ hội việc làm tốt đang chờ bạn')
-      assert.equal((await page.locator('.hmx-head__title').innerText()).startsWith('Việc làm gần bạn'), true)
-      const [list, map] = await Promise.all(['.hmx .hme__panel', '.hmx-mapcard'].map(q => page.locator(q).boundingBox()))
-      assert.ok(list.x + list.width <= map.x + 1 && Math.abs(map.width / (list.width + map.width) - 0.6) < 0.02, `PC 목록 40% · 지도 60%: ${list.width} / ${map.width}`)
+      assert.equal((await page.locator('.near-head h2').innerText()).trim(), 'Khám phá việc làm quanh bạn')
+      const [list, map] = await Promise.all(['.hmx .near-side', '.hmx-mapcard'].map(q => page.locator(q).boundingBox()))
+      assert.ok(map.x + map.width <= list.x + 1 && Math.abs(map.width / (list.width + map.width) - 0.6) < 0.02, `PC 지도 60% · 목록 40%: ${list.width} / ${map.width}`)
       assert.equal(await page.getByRole('combobox', { name: 'Vị trí', exact: true }).inputValue(), 'Hà Nội')
     }
     assert.deepEqual(errors, [], 'no uncaught page errors')
@@ -105,9 +105,9 @@ try {
   await page.getByRole('button', { name: 'Mức lương', exact: true }).click()
   await page.getByRole('button', { name: '12M+', exact: true }).click()
   await page.getByRole('dialog', { name: 'Bộ lọc việc làm' }).getByRole('button', { name: /Xem 4 việc làm/ }).click()
-  assert.equal(await page.locator('[data-section="all"] .discovery-job').count(), 4, 'salary filters feed carousel and list')
+  assert.equal(await page.locator('.near-list .near-item').count(), 4, 'salary filters feed carousel and list')
   await page.getByRole('button', { name: 'Đặt lại', exact: true }).click()
-  assert.equal(await page.locator('[data-section="all"] .discovery-job').count(), 7)
+  assert.equal(await page.locator('.near-list .near-item').count(), 7)
   await page.locator('.home-mobile-header__location').click()
   assert.equal(await page.locator('#hme-region').inputValue(), '')
   await page.locator('#hme-region').selectOption({ label: 'Hà Nội' })
@@ -115,7 +115,7 @@ try {
   await page.locator('.hme-loc__current').click()
   await page.locator('#hme-region').selectOption({ label: 'Bắc Ninh' })
   await page.getByRole('dialog', { name: 'Bộ lọc việc làm' }).getByRole('button', { name: /Xem 2 việc làm/ }).click()
-  assert.equal(await page.locator('[data-section="all"] .discovery-job').count(), 2)
+  assert.equal(await page.locator('.near-list .near-item').count(), 2)
   assert.match(await page.locator('.home-mobile-header__location').innerText(), /Bắc Ninh/)
   await page.getByRole('button', { name: 'Đặt lại', exact: true }).click()
   await page.getByRole('button', { name: 'Dùng vị trí hiện tại', exact: true }).click()
@@ -147,7 +147,8 @@ try {
   rows = [{ ...fixtures[0], salary: 'Thỏa thuận' }]
   await page.reload()
   await ready(page)
-  assert.match(await page.locator('.hme__panel').innerText(), /TEST ONLY — Công việc kiểm tra 1/, 'negotiable jobs remain in map results')
+  await page.locator('.hme__panel').scrollIntoViewIfNeeded()
+  assert.match(await page.locator('.hme__panel').innerText(), /Công việc kiểm tra 1/i, 'negotiable jobs remain in map results')
   results.push({ kind: 'browser-only-fixture', case: 'negotiable-salary-preserved', ok: true })
   queryFailed = true
   await page.reload()
@@ -218,6 +219,82 @@ try {
     assert.deepEqual(stored.filter(v => /Bắc Ninh|viewport|mapOrigin|21\.12\d|105\.98\d/.test(v)), [], `${label}: no location in browser storage`)
     assert.deepEqual(sent.filter(v => /21\.12\d|105\.98\d/.test(v)), [], `${label}: GPS never sent to our servers`)
     results.push({ kind: 'browser-only-fixture', case: `map-region-account-${label}`, ok: true })
+    await ctx.close()
+  }
+  // 대표 2026-12-23 메인 개편: 순서(A등급 → 지도·목록 → 오늘 신규 → B → C), 목록만 스크롤·이어 불러오기, 핀 작은 창, 전체 보기 조건 유지, 유료·신규 없으면 숨김.
+  // WebGL이 없는 대체 지도로 돌린다 — 바탕 그림을 못 받아도 핀이 그려진다.
+  for (const mobile of [false, true]) for (const paid of [true, false]) {
+    const label = `${mobile ? 'mobile' : 'desktop'}-${paid ? 'ads' : 'no-ads'}`
+    const ctx = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block', permissions: ['geolocation'], geolocation: { latitude: 21.0285, longitude: 105.8542 } })
+    await ctx.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...args) { return kind.startsWith('webgl') ? null : get.call(this, kind, ...args) } })
+    const near = Array.from({ length: 24 }, (_, i) => ({ ...fixtures[0], id: 910000 + i, title: `TEST ONLY — Gần ${i}`, company: `TEST ONLY ${i}`, location: 'Hà Nội', shift_type: null, salary: i % 2 ? '30.000đ/giờ' : '9 triệu/tháng', salary_period: i % 2 ? 'hour' : 'month' }))
+    const away = { ...near[0], id: 910099, title: 'TEST ONLY — Xa', company: 'TEST ONLY xa' }
+    const now = new Date().toISOString(), old = '2026-01-01T00:00:00Z'
+    const tables = {
+      local_jobs: [...near, away],
+      job_work_locations: [...near, away].map((j, i) => ({ id: j.id, job_id: j.id, raw_address: 'TEST ONLY', lat: j === away ? 21.6 : 21.0285 + i * 0.0006, lng: 105.8542, sort_order: 0, location_verified: true, point_kind: 'exact', point_precision: 'exact', point_revision: 1 })),
+      job_premium: paid ? [{ job_id: 910001, tier: 'A' }, ...Array.from({ length: 6 }, (_, i) => ({ job_id: 910002 + i, tier: 'B' })), ...Array.from({ length: 5 }, (_, i) => ({ job_id: 910010 + i, tier: 'C' }))] : [],
+      job_first_published: [...near, away].map((j, i) => ({ job_id: j.id, published_at: paid && (i < 5 || j === away) ? now : old })),
+    }
+    await ctx.route('**/rest/v1/**', route => {
+      const url = new URL(route.request().url()), rowsOf = tables[url.pathname.split('/').pop()] ?? []
+      const from = Number(route.request().headers().range?.split('-')[0] ?? url.searchParams.get('offset') ?? 0)
+      return route.fulfill({ json: from > 0 ? [] : rowsOf })
+    })
+    await ctx.route('**/api/map-locations?**', route => route.fulfill({ json: { points: Object.fromEntries(tables.job_work_locations.map(l => [`sb-${l.job_id}`, { kind: 'exact', lat: l.lat, lng: l.lng, points: [{ id: `loc-${l.id}`, kind: 'exact', lat: l.lat, lng: l.lng }] }])) } }))
+    const p = await ctx.newPage()
+    await p.goto(base); await ready(p)
+    if (mobile) { await p.getByRole('button', { name: 'Đổi vị trí', exact: true }).click(); await p.locator('.hme-loc__menu').getByRole('button', { name: 'Gần tôi', exact: true }).click(); await p.getByRole('button', { name: 'Đóng bộ lọc', exact: true }).click() }
+    else await p.getByRole('combobox', { name: 'Vị trí', exact: true }).selectOption('__user')
+    await p.locator('.near-chips').getByRole('button', { name: '5 km', exact: true }).click()
+    await p.waitForFunction(() => document.querySelector('[data-testid="map-summary-total"]')?.textContent === '24')
+    // 목록 칸만 내려가고 다음 공고가 이어서 나온다(쪽 번호 없음)
+    const items = p.locator('.near-list .near-item')
+    assert.ok(await items.count() < 24, `${label}: 처음에는 일부만`)
+    await p.locator('.near-scroll').scrollIntoViewIfNeeded()
+    const pageY = await p.evaluate(() => scrollY)
+    for (let i = 0; i < 10 && await items.count() < 24; i++) { await p.locator('.near-scroll').evaluate(el => { el.scrollTop = el.scrollHeight }); await p.waitForTimeout(150) }
+    assert.equal(await items.count(), 24, `${label}: 끝까지 이어서 나옴`)
+    assert.equal(await p.evaluate(() => scrollY), pageY, `${label}: 페이지는 움직이지 않음`)
+    assert.ok(await p.locator('.near-scroll').evaluate(el => el.scrollHeight > el.clientHeight + 50), `${label}: 목록 칸 안에서 스크롤`)
+    // 급여순은 시급·월급을 나눠 보여 준다
+    await p.getByRole('combobox', { name: 'Sắp xếp', exact: true }).selectOption('salary')
+    await p.waitForFunction(() => document.querySelector('.near-list__label'))
+    await p.getByRole('combobox', { name: 'Sắp xếp', exact: true }).selectOption('distance')
+    // 구역 순서, 유료·신규가 없으면 숨김, 메인에 긴 전체 목록 없음
+    const order = ['.hme__map', ...(mobile ? [] : ['.pjs']), '.new-today', '.ad-image', '.ad-basic']   // PC 주요 일자리는 지도와 오늘 신규 사이(대표 2026-12-23)
+    const tops = await p.evaluate(list => list.map(q => { const el = document.querySelector(q); return el ? el.getBoundingClientRect().top + scrollY : null }), order)
+    if (paid) assert.ok(tops.every((y, i) => y !== null && (i === 0 || y > tops[i - 1])), `${label}: 순서 ${tops}`)
+    else assert.deepEqual(tops.filter((_, i) => ['.new-today', '.ad-image', '.ad-basic'].includes(order[i])), [null, null, null], `${label}: 빈 구역은 숨김`)
+    assert.equal(await p.getByText('Tất cả kết quả', { exact: true }).locator('visible=true').count(), 0, `${label}: 긴 목록 없음`)
+    if (paid) {
+      assert.equal(await p.locator('.new-card').count(), 5, `${label}: 반경 밖 신규(Xa)는 넣지 않음`)
+      for (const row of ['.new-today', '.ad-image', '.ad-basic']) assert.ok(await p.locator(`${row} .home-row__track`).evaluate(el => { el.scrollLeft = el.clientWidth; return el.scrollLeft > 0 }), `${label}: ${row} 가로 스크롤`)
+      const width = await p.locator('.new-today .home-row__track').evaluate(el => el.clientWidth / el.firstElementChild.clientWidth)
+      assert.ok(mobile ? width > 2 && width < 2.6 : width > 3 && width < 3.2, `${label}: 한 줄 카드 수 ${width}`)
+      if (mobile) assert.equal(await p.locator('.ad-image__card').evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size), 2, 'B등급 모바일 두 줄')
+    }
+    // 핀: PC는 올리면 작은 창, 모바일은 누르면 사진·거리·급여가 있는 상세 창
+    await p.locator('.hme__map').scrollIntoViewIfNeeded()
+    const pin = p.locator('.hme-map__job-marker').first()
+    await pin.waitFor({ timeout: 20000 })
+    if (!mobile) {
+      await pin.dispatchEvent('pointerover', { pointerType: 'mouse', bubbles: true })
+      const pop = p.getByTestId('pin-popup')
+      await pop.waitFor()
+      assert.ok(await pop.locator('.job-photo').count() > 0); assert.match(await pop.innerText(), /\d (m|km)[\s\S]*(triệu|đ\/giờ)/)
+      await p.locator('.hmx-mapcard').screenshot({ path: `${out}/pin-popup-${label}.jpg` })
+    }
+    await noOverflow(p)
+    await p.screenshot({ path: `${out}/home-${label}.jpg`, fullPage: true })
+    // 전체 보기: 같은 건수, 좌표는 주소에 없음
+    await p.locator('.near-all').click()
+    await p.waitForURL(/\/viec-lam\/tim-kiem\?/)
+    await p.getByText(/Tổng 24 việc làm/).waitFor()
+    assert.doesNotMatch(p.url(), /21\.\d|105\.\d/, `${label}: 좌표 비노출`)
+    assert.match(p.url(), /near=radius/); assert.match(p.url(), /gan=1/)
+    if (paid) { await p.goBack(); await ready(p); await p.locator('.new-today').getByRole('link', { name: 'Xem tất cả', exact: true }).click(); await p.getByText(/Tổng 5 việc làm/).waitFor() }
+    results.push({ kind: 'browser-only-fixture', case: `home-ads-${label}`, ok: true })
     await ctx.close()
   }
   const desktopContext = await browser.newContext({ viewport: { width: 1366, height: 900 } })
