@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react'
 import { useBrandsOptional } from '../../context/BrandsContext'
 import { brandLogoFor } from '../../lib/brandLogo'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
-import { companySiteLogoUrl } from '../../lib/companyLogo'
+import { brandBackdropColor, companySiteLogoUrl, jobSubPhoto } from '../../lib/companyLogo'
 import { isNewJob, isNewToday, type FirstPublished } from '../../lib/firstPublished'
 import type { MapEntry } from '../../lib/mapR1'
 import { formatDistance } from '../../lib/nearSearch'
@@ -70,21 +70,23 @@ export function NewTodaySection({ entries, published, href, plain = false, shown
         <span className="new-card__pay"><PayLine job={job} /></span>
       </NavLink>
     })}
-    {plain && fresh.length < 4 && <NavLink className="new-plain new-plain--all" to={href} style={{ gridColumn: `span ${4 - fresh.length}` }}><T>Xem tất cả</T><ChevronRight size={20} /></NavLink>}
+    {plain && fresh.length < 4 && <NavLink className="new-plain new-plain--all" to={href} style={{ gridColumn: `span ${4 - fresh.length}` }}><MapPin size={28} /><span><b><T>{`Xem tất cả ${entries.length} việc làm →`}</T></b><small><T>Khám phá việc làm quanh bạn</T></small></span></NavLink>}
   </Row>
 }
 
-/** PC 새 일자리 흰 카드: 위아래 사진 줄 사이에서 눈을 쉬게 사진 없이 로고·글자만. 로고가 없으면 업체 이름 첫 글자. */
+/** PC 새 일자리 카드: 위아래 큰 사진 줄 사이에서 눈을 쉬게 흰 바탕 + 오른쪽 작은 사진. 로고가 없으면 업체 이름 첫 글자. */
 function PlainNewCard({ job, title, distanceKm, work, today }: { job: Job; title: string; distanceKm: number | null; work?: string; today: boolean }) {
-  const logo = brandLogoFor(job, useBrandsOptional()) ?? companySiteLogoUrl(job.companyDomain)
+  const brands = useBrandsOptional(), brandLogo = brandLogoFor(job, brands), logo = brandLogo ?? companySiteLogoUrl(job.companyDomain)
+  const pic = !!brandBackdropColor(job, brands, brandLogo) || !!jobSubPhoto(job, brands, brandLogo)   // 맞는 사진이 없으면 빈 회색 칸 대신 글자만
   const [failed, setFailed] = useState(false)
   const { name, place } = cardCompanyParts(job.company, shortArea(job.location))
-  return <NavLink className="new-plain" to={`/viec-lam/${job.id}`}>
+  return <NavLink className={`new-plain${pic ? ' new-plain--pic' : ''}`} to={`/viec-lam/${job.id}`}>
+    {pic && <span className="new-plain__pic"><JobPhoto job={job} showLogo={false} /></span>}
     <span className="new-plain__top"><span className="new-plain__logo" translate="no">{logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : <b>{[...name.trim()][0]?.toUpperCase()}</b>}</span>{today && <em><T>Mới hôm nay</T></em>}</span>
     <span className="new-plain__name" translate="no">{name}</span>
     <strong translate="no">{title}</strong>
     <span className="new-plain__pay"><PayLine job={job} /></span>
-    <span className="new-plain__meta"><MapPin size={14} />{distanceKm !== null ? formatDistance(distanceKm) : place}{work && <> · <T>{work}</T></>}</span>
+    <span className="new-plain__meta"><MapPin size={14} /><i>{distanceKm !== null ? formatDistance(distanceKm) : place}{work && <> · <T>{work}</T></>}</i></span>
   </NavLink>
 }
 

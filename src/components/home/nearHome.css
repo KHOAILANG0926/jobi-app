@@ -101,7 +101,7 @@
 .new-card > strong { font-size: 16px; font-weight: 600; line-height: 24px; }
 .new-card__meta { color: #6b7280; }
 
-/* PC 새 일자리 흰 카드(사진 없음) — 위아래 줄과 같은 4칸 */
+/* PC 새 일자리 흰 카드(오른쪽 작은 사진) — 위아래 줄과 같은 4칸 */
 .home-row.new-today--plain { --cols: 4; --gap: 14px; }
 .new-today--plain .home-row__arrows { margin-left: auto; }   /* 화살표를 가운데가 아니라 "전체 보기" 옆에 */
 .home-row__track > a.new-plain { display: flex; flex-direction: column; box-sizing: border-box; min-height: 212px; padding: 18px; border: 1px solid #e2e6ea; border-radius: 18px; background: #fff; font-size: 14px; line-height: 21px; }
@@ -115,9 +115,16 @@
 .new-plain > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 2px 0 6px; font-size: 16px; font-weight: 600; line-height: 23px; }
 .new-plain__pay { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-plain__meta { display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 10px; color: #6b7280; font-size: 13px; }
+.new-plain__meta i { min-width: 0; overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 .new-plain__meta svg { flex: none; color: var(--near-green); }
-.home-row__track > a.new-plain--all { flex-direction: row; align-items: center; justify-content: center; gap: 4px; border-style: dashed; background: transparent; color: var(--near-green); font-size: 15px; font-weight: 600; }
-
+.home-row__track > a.new-plain--all { flex-direction: row; align-items: center; justify-content: center; gap: 14px; border-color: #cfe6d8; background: linear-gradient(120deg, #e6f5ec, #f3faf5); color: var(--near-green); }
+.new-plain--all span { display: flex; flex-direction: column; gap: 2px; }
+.new-plain--all b { font-size: 17px; line-height: 24px; }
+.new-plain--all small { color: #5f7a6b; font-size: 13px; }
+.home-row__track > a.new-plain:hover { text-decoration: none; }
+.home-row__track > a.new-plain--pic { position: relative; overflow: hidden; padding-right: 130px; }
+.new-plain__pic { position: absolute; top: 0; right: 0; bottom: 0; width: 112px; }
+.new-plain__pic .job-photo { height: 100%; }
 .new-today--plain .home-row__track:has(> .new-plain--empty) { grid-auto-columns: 100%; }
 .home-row__track > a.new-plain--empty { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; min-height: 96px; padding: 18px 24px; color: #4b5563; font-size: 15px; }
 .new-plain--empty b { display: flex; align-items: center; gap: 4px; flex: none; color: var(--near-green); font-weight: 600; }
