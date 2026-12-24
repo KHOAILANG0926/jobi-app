@@ -2,7 +2,7 @@
 import { ADDRESS_STRATEGY, parseStreetAddress, hasConflictingProvinces, pickAddressHit, judgeAddressPois } from './addressLocate'
 import { COMPANY_STRATEGY, districtOf, type LocateStrategy } from './chototAutoLocate'
 import { goongAddressHits, goongPlace, insideParkOutline, parksAt, pickGoongCompany } from './goongLocate'
-import { findIndustrialPark, parksDiffer } from './industrialPark'
+import { findIndustrialPark, parksDiffer, parkWordsOf } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
@@ -133,9 +133,6 @@ export function storeNotFoundKind(address: string): 'park_unnamed' | 'conflictin
   return parseStreetAddress(address).searchable ? 'not_matched' : 'no_street_address'
 }
 
-// 공단 이름만 적은 주소(번지 없음)는 공단 중심을 찾는 검색이 되므로 회사 이름 검색 대상이 아니다(parkLocate.test.ts '공단 중심 조회 없음' 유지, 지도 위치 절대 원칙).
-const PARK_LEVEL = /^\s*(kcn|kcx|ccn|khu\s+c[oô]ng\s+nghi[eệ]p|c[uụ]m\s+c[oô]ng\s+nghi[eệ]p)\b/i
-
 /** 예외의 종류만(이름·코드) — 근거 기록에 어느 단계에서 무슨 종류의 오류였는지 남긴다. 메시지는 싣지 않는다(바깥 응답 글·주소가 섞일 수 있음). */
 const errorKind = (e: unknown) => ['error', (e as { name?: unknown })?.name, (e as { code?: unknown })?.code]
   .map((x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16)).filter(Boolean).join('_')
@@ -227,7 +224,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       if (failed || calls >= 2) break
       const address = target.address.trim()
       if (!address || hasConflictingProvinces(address)) continue
-      const strategy: LocateStrategy | null = parseStreetAddress(address).searchable ? ADDRESS_STRATEGY : job.company.trim() && !PARK_LEVEL.test(address) && (findIndustrialPark(address, job.location) || (hasProvince(address) && address.split(',').filter((x) => x.trim()).length >= 2)) ? COMPANY_STRATEGY : null // 검색은 번지·공단이 없어도 회사 이름 + 동·구·성(성 이름만으로는 아님)이면(Lee 2026-12-09), 채택은 strategy.judge의 기존 기준 그대로
+      const strategy: LocateStrategy | null = parseStreetAddress(address).searchable ? ADDRESS_STRATEGY : job.company.trim() && (findIndustrialPark(address, job.location) || parkWordsOf(address).length > 0 || (hasProvince(address) && address.split(',').filter((x) => x.trim()).length >= 2)) ? COMPANY_STRATEGY : null // 검색은 번지·공단이 없어도 회사 이름 + 동·구·성(성 이름만으로는 아님)이면(Lee 2026-12-09), 채택은 strategy.judge의 기존 기준 그대로
       if (!strategy || strategy.precheck?.(address)) continue
       vmQueried = true
       const hits = await query('search', { text: strategy.searchText(job.company, address), ...(strategy === COMPANY_STRATEGY ? {layers:'POI'} : {}) })

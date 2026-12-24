@@ -105,6 +105,8 @@ assert(asked >= 1, 'memory failure falls back to map search')
   assert(r.kind === 'exact' && r.address === 'KCN Quế Võ 3' && r.workplaceId === 'w1' && !r.others?.length, '같은 공단의 근무지만 핀: ' + JSON.stringify(r))
   assert(r.unfoundStores?.map((u) => `${u.workplaceId}:${u.address}`).join('|') === 'w2:KCN Tiên Sơn – Bắc Ninh|w3:KCN KCN - Bắc Ninh', '나머지 두 곳은 자기 번호로 못 찾음')
   assert(r.unfoundStores![0].evidence?.includes('memory:park_mismatch') && r.unfoundStores![0].evidence.includes('google:park_mismatch') && r.unfoundStores![1].evidence === 'address:park_unnamed', '사유: ' + JSON.stringify(r.unfoundStores))
+  const order = (['google', 'vietmap', 'goong'] as const).map((p) => asks.findIndex((x) => x.startsWith(p + ':') && x.includes('Tiên Sơn')))
+  assert(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1]!)), 'Google → VietMap → Goong 순: ' + JSON.stringify(asks))
   assert(asks.some((x) => x.startsWith('goong:') && x.includes('Tiên Sơn')) && !asks.some((x) => x.includes('KCN KCN')), 'Google 거절 뒤 다음 지도로, 공단 이름 없는 주소는 묻지 않음: ' + JSON.stringify(asks))
   // 공단이 같은 기억·근거 없는 예전 기억은 그대로 쓴다
   const same = await resolveAutoLocation({ ...job3, targets: [job3.targets[1]!] }, { ...deps(null), siteMemory: async () => [{ lat: 21.12, lng: 105.98, source: 'Google t' }] } as never)
