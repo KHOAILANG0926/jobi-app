@@ -2379,4 +2379,7 @@ export const KO: Record<string, string> = {
   "Xoay ca": "교대 근무",
   "Xem chi tiết lương trong tin": "급여는 공고에서 확인",
   "Lương thỏa thuận": "급여 협의",
+  "Lưu việc làm bạn thích": "관심 있는 일자리 저장",
+  "Theo dõi đơn ứng tuyển": "지원 현황 확인",
+  "Xem việc làm mới quanh bạn": "내 주변 새 일자리 보기",
 }

@@ -1,0 +1,25 @@
+/* PC 로그인 화면(대표 2026-12-24 "이것도 다시 구성하자"). 휴대폰 화면은 그대로. */
+.login-pc { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; width: 960px; max-width: calc(100% - 32px); margin: 40px auto 72px; overflow: hidden; border: 1px solid #e5e8eb; border-radius: 24px; background: #fff; box-shadow: 0 12px 40px rgba(17, 24, 39, .07); }
+.login-pc__side { position: relative; grid-row: 1 / 3; box-sizing: border-box; min-height: 560px; padding: 48px 44px; overflow: hidden; background: linear-gradient(165deg, #f3efe5, #fbf4e6); }
+.login-pc__side h2 { margin: 0 0 24px; color: #111827; font-size: 28px; font-weight: 800; line-height: 1.3; letter-spacing: -.02em; }
+.login-pc__side ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.login-pc__side li { display: flex; align-items: center; gap: 12px; color: #374151; font-size: 16px; font-weight: 600; }
+.login-pc__side svg { flex: none; box-sizing: content-box; padding: 8px; border-radius: 50%; background: #fff; color: #0b6b3f; }
+.login-pc__side img { position: absolute; right: 36px; bottom: 20px; height: 270px; }
+.login-pc .page-header { margin: 0; padding: 48px 44px 0; }
+.login-pc .page-header__title { margin: 0; font-size: 26px; font-weight: 800; }
+.login-pc:not(.login-pc--slim) .page-header__lead { display: none; }
+.login-pc .form-card { margin: 0; padding: 24px 44px 40px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.login-pc .field__input { height: 50px; border: 1px solid #d6dbe0; border-radius: 12px; background: #fff; }
+.login-pc .field__input:focus { border-color: #111827; box-shadow: none; }
+.login-pc .field__input:-webkit-autofill { -webkit-box-shadow: 0 0 0 50px #fff inset; -webkit-text-fill-color: #111827; }
+.login-pc .btn-zalo-login { height: 50px; border-radius: 12px; }
+.login-pc .btn--block { height: 52px; border-radius: 12px; font-size: 16px; }
+.login-pc .auth-page__forgot { margin: 0 0 16px; }
+.login-pc .auth-page__forgot .text-link { color: #6b7280; font-weight: 600; }
+/* 시안 B: 가운데 좁은 한 칸 + 위에 앉은 흰둥이 */
+.login-pc--slim { position: relative; display: block; width: 440px; margin-top: 130px; overflow: visible; }
+.login-pc--slim .login-pc__peek { position: absolute; left: 50%; top: -112px; height: 130px; transform: translateX(-50%); }
+.login-pc--slim .page-header { padding: 40px 36px 0; text-align: center; }
+.login-pc--slim .page-header__lead { margin: 6px 0 0; }
+.login-pc--slim .form-card { padding: 24px 36px 32px; }

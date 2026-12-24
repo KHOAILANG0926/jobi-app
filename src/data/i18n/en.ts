@@ -2379,4 +2379,7 @@ export const EN: Record<string, string> = {
   "Xoay ca": "Rotating shifts",
   "Xem chi tiết lương trong tin": "See pay in the posting",
   "Lương thỏa thuận": "Negotiable pay",
+  "Lưu việc làm bạn thích": "Save jobs you like",
+  "Theo dõi đơn ứng tuyển": "Track your applications",
+  "Xem việc làm mới quanh bạn": "See new jobs near you",
 }

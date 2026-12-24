@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useNavigate, Link, useSearchParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { Bookmark, FileText, MapPin } from 'lucide-react'
 import { ZaloIcon } from '../components/ZaloIcon'
 import { PasswordField } from '../components/PasswordField'
 import { checkIsEmployer } from '../lib/accountRoles'
 import { supabase } from '../lib/supabase'
 import { useMobileLayout } from '../lib/useMobileLayout'
+import './loginDesktop.css'
 
 /**
  * 2026-09-20 사용자 지시("Đăng nhập이랑 Đăng ký가 똑같아 보인다") — 로그인
@@ -62,8 +64,19 @@ export function Login() {
     navigate(target, { replace: true })
   }
 
+  const wide = !isMobile && searchParams.get('v') !== 'b'
   return (
-    <div className="page page--narrow auth-page">
+    <div className={`page page--narrow auth-page${isMobile ? '' : ` login-pc${wide ? '' : ' login-pc--slim'}`}`}>
+      {wide && <aside className="login-pc__side">
+        <h2>Chào mừng bạn trở lại</h2>
+        <ul>
+          <li><Bookmark size={18} aria-hidden /><span>Lưu việc làm bạn thích</span></li>
+          <li><FileText size={18} aria-hidden /><span>Theo dõi đơn ứng tuyển</span></li>
+          <li><MapPin size={18} aria-hidden /><span>Xem việc làm mới quanh bạn</span></li>
+        </ul>
+        <img src="/images/mascot.webp" alt="" />
+      </aside>}
+      {!isMobile && !wide && <img className="login-pc__peek" src="/images/mascot.webp" alt="" />}
       <header className="page-header">
         <h1 className="page-header__title">Đăng nhập</h1>
         <p className="page-header__lead">Chào mừng bạn trở lại</p>
