@@ -84,6 +84,7 @@ export default function HomeScreen() {
 
   return (
     <div className="app-page app-home" data-testid="app-home">
+      <div className="app-logo"><img src="/images/logo-wordmark.webp" alt="Việc gần tôi" width="707" height="260" /></div>
       <AppTopBar onRegion={sheets.openRegion} />
       <a className="app-kr" href={KOREA_SITE_URL} aria-label="Việc làm tại Hàn Quốc">
         <span className="app-kr__photo" aria-hidden />

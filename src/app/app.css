@@ -51,6 +51,8 @@ body {
 .app-more { display: block; margin: 16px var(--app-gutter); padding: 13px; border: 1px solid #d9dde3; border-radius: 12px; text-align: center; font-weight: 600; color: var(--app-text); text-decoration: none; background: #fff; font: inherit; font-weight: 600; width: calc(100% - 2 * var(--app-gutter)); cursor: pointer; }
 
 /* 상단바·페이지 막대 */
+.app-logo { display: flex; justify-content: center; padding: 8px 0 0; background: #fff; }
+.app-logo img { display: block; width: auto; height: 84px; }
 .app-topbar, .app-pagebar { display: flex; align-items: center; gap: 4px; min-height: 58px; padding: 0 8px 0 var(--app-gutter); background: #fff; }
 .app-pagebar { padding-left: 4px; position: sticky; top: 0; z-index: 5; }
 .app-topbar__region { flex: 1; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; font: inherit; font-weight: 700; font-size: 19px; color: var(--app-text); cursor: pointer; padding: 0; min-width: 0; }
