@@ -21,8 +21,14 @@
 .login-page .auth-page__forgot .text-link { color: #6b7280; font-weight: 600; }
 .login-page .btn--block { height: 56px; border-radius: 6px; font-size: 16px; }
 .login-page .auth-page__footer { margin: 28px 0 0; padding: 0; border: 0; font-size: 15px; }
+/* 가입 화면(같은 틀) */
+.login-page--signup { position: relative; padding-top: 72px; }
+.login-page--signup h1 { margin: 40px 0 32px; color: #1b1d20; font-size: 22px; font-weight: 800; }
+.login-page__back { position: absolute; left: 24px; top: 22px; padding: 6px 0; border: 0; background: none; color: #6b7280; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 @media (max-width: 760px) {
   .login-page { width: auto; max-width: none; margin: 0; padding: 32px 24px 40px; border: 0; }
   .login-page__intro img { display: none; } /* 바로 위 머리 줄에 같은 로고가 있다 */
   .login-page__intro p { margin: 0 0 24px; }
+  .login-page--signup { padding-top: 60px; }
+  .login-page--signup h1 { margin: 0 0 24px; }
 }
