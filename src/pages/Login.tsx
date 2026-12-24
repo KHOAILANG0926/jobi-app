@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link, useSearchParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { AtSign, Bookmark, FileText, MapPin } from 'lucide-react'
+import { AtSign, Bookmark, FileText, MapPin, Smartphone } from 'lucide-react'
 import { ZaloIcon } from '../components/ZaloIcon'
 import { PasswordField } from '../components/PasswordField'
 import { checkIsEmployer } from '../lib/accountRoles'
@@ -65,9 +65,9 @@ export function Login() {
     navigate(target, { replace: true })
   }
 
-  const v = isMobile ? '' : searchParams.get('v') ?? 'f', wide = v === 'a'
+  const v = isMobile ? 'f' : searchParams.get('v') ?? 'f', wide = v === 'a'
   return (
-    <div className={`page page--narrow auth-page${isMobile ? '' : ` login-pc login-pc--${v}${v === 'b' ? ' login-pc--slim' : ''}`}`}>
+    <div className={`page page--narrow auth-page${` login-pc login-pc--${v}${v === 'b' ? ' login-pc--slim' : ''}`}`}>
       {v === 'c' && <video className="login-pc__video" src="/images/app-hero-workers-sound.mp4" poster="/images/app-hero-workers.webp" muted loop playsInline autoPlay aria-hidden />}
       {v === 'c' && <div className="login-pc__copy"><h2>Chào mừng bạn trở lại</h2><p>Xem việc làm mới quanh bạn</p></div>}
       {v === 'd' && <aside className="login-pc__brand"><img src="/images/logo-wordmark.webp" alt="" /><p>Chào mừng bạn trở lại</p></aside>}
@@ -91,7 +91,7 @@ export function Login() {
         <p className="page-header__lead">Chào mừng bạn trở lại</p>
       </header>
       <form className={`form-card${v === 'f' ? emailOpen ? ' is-email' : ' is-choice' : ''}`} onSubmit={onSubmit} noValidate>
-        {!isMobile && import.meta.env.VITE_ZALO_APP_ID && (
+        {(v === 'f' || !isMobile) && import.meta.env.VITE_ZALO_APP_ID && (
           <>
             <button type="button" className="btn-zalo-login" onClick={() => loginWithZalo(explicitRedirect ?? undefined)}>
               <ZaloIcon size={22} />
@@ -102,6 +102,9 @@ export function Login() {
         )}
         {v === 'f' && !emailOpen && <button type="button" className="login-pc__email" onClick={() => setEmailOpen(true)}>
           <AtSign size={22} aria-hidden />Đăng nhập bằng email
+        </button>}
+        {v === 'f' && !emailOpen && <button type="button" className="login-pc__email">
+          <Smartphone size={22} aria-hidden />Đăng nhập bằng số điện thoại
         </button>}
         {error && <p className="form-error" role="alert">{error}</p>}
 
@@ -132,7 +135,7 @@ export function Login() {
           {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
         </button>
 
-        {isMobile && import.meta.env.VITE_ZALO_APP_ID && (
+        {v !== 'f' && isMobile && import.meta.env.VITE_ZALO_APP_ID && (
           <>
             <div className="auth-divider"><span>hoặc</span></div>
             <button type="button" className="btn-zalo-login" onClick={() => loginWithZalo(explicitRedirect ?? undefined)}>

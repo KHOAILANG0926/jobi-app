@@ -2387,4 +2387,5 @@ export const KO: Record<string, string> = {
   "Bắt đầu ngay với Zalo": "Zalo로 바로 시작하기",
   "Đăng nhập bằng email": "이메일로 로그인하기",
   "Mật khẩu": "비밀번호",
+  "Đăng nhập bằng số điện thoại": "휴대폰 번호로 로그인하기",
 }

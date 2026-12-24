@@ -2387,4 +2387,5 @@ export const EN: Record<string, string> = {
   "Bắt đầu ngay với Zalo": "Get started with Zalo",
   "Đăng nhập bằng email": "Log in with email",
   "Mật khẩu": "Password",
+  "Đăng nhập bằng số điện thoại": "Log in with phone number",
 }
