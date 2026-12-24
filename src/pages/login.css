@@ -33,6 +33,22 @@
   .login-page--signup h1 { margin: 0 0 24px; }
 }
 
+/* PC 크기(대표 2026-12-25 "칸 사이즈가 너무 작아") — 로그인·가입 같이 */
+@media (min-width: 761px) {
+  .login-page { width: 680px; padding: 72px 90px 64px; }
+  .login-page--signup { padding-top: 84px; }
+  .login-page__intro img { width: 380px; }
+  .login-page__intro p { font-size: 24px; }
+  .login-page--signup h1 { font-size: 28px; }
+  .login-page__back { left: 32px; top: 28px; font-size: 16px; }
+  .login-page .form-card { gap: 14px; }
+  .login-page .btn-zalo-login, .login-page__email, .login-page .btn--block { height: 68px; font-size: 19px; }
+  .login-page .btn-zalo-login svg, .login-page__email svg { left: 24px; width: 28px; height: 28px; }
+  .login-page .field__input { height: 64px; font-size: 18px; }
+  .login-page .field__input:-webkit-autofill { -webkit-box-shadow: 0 0 0 64px #fff inset; }
+  .login-page .auth-page__footer { font-size: 17px; }
+}
+
 /* 가입 첫 화면(구직자·기업 고르기) — 기본 모양은 index.css(PC 틀 보호 파일), 여기는 바뀐 것만 */
 .signup-choose .signup-choose__title { margin: 0 0 0.75rem; line-height: 0; }
 .signup-choose .signup-choose__title img { width: 300px; height: auto; }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link, Navigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth, type UserRole } from '../context/AuthContext'
 import { AtSign } from 'lucide-react'
 import { PasswordField } from '../components/PasswordField'
@@ -11,17 +11,18 @@ const ZALO = Boolean(import.meta.env.VITE_ZALO_APP_ID)
 export function Signup() {
   const navigate = useNavigate()
   const { signup, user, loginWithZalo } = useAuth()
-  const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const roleParam = searchParams.get('role') as UserRole | null
   const redirectTo = searchParams.get('redirect') || (roleParam === 'employer' ? '/bang-dieu-khien' : '/')
 
-  const [step, setStep] = useState<'choose' | 'form'>(roleParam ? 'form' : 'choose')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [role, setRole] = useState<UserRole>(roleParam === 'employer' ? 'employer' : 'seeker')
+  // 고른 역할은 주소(?role=)에 둔다 — 브라우저 뒤로 가기로 고르기 화면에 돌아올 수 있다.
+  const role: UserRole = roleParam === 'employer' ? 'employer' : 'seeker'
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
@@ -30,9 +31,14 @@ export function Signup() {
     return <Navigate to={user.role === 'employer' ? '/bang-dieu-khien' : '/'} replace />
   }
 
-  const chooseRole = (r: UserRole) => {
-    setRole(r)
-    setStep('form')
+  const chooseRole = (next: UserRole) => {
+    setEmailOpen(false)
+    setError(null)
+    setSearchParams((prev) => { prev.set('role', next); return prev }, { state: { fromChoose: true } })
+  }
+  const backToChoose = () => {
+    if (location.state?.fromChoose) navigate(-1)
+    else setSearchParams((prev) => { prev.delete('role'); return prev }, { replace: true })
   }
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -60,7 +66,7 @@ export function Signup() {
     navigate(role === 'employer' ? redirectTo : '/', { replace: true })
   }
 
-  if (step === 'choose') {
+  if (!roleParam) {
     return (
       <div className="signup-choose">
         <div className="signup-choose__head">
@@ -104,7 +110,7 @@ export function Signup() {
   const zalo = ZALO && role === 'seeker'
   return (
     <div className="page page--narrow auth-page login-page login-page--signup">
-      <button type="button" className="login-page__back" onClick={() => { setStep('choose'); setEmailOpen(false); setError(null) }}>
+      <button type="button" className="login-page__back" onClick={backToChoose}>
         ← Quay lại
       </button>
       <div className="login-page__intro">
