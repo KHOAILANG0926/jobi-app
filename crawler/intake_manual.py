@@ -213,16 +213,16 @@ def replay_lines(n: int, entry: dict, status: int, got: dict) -> tuple[list[str]
     if isinstance(got.get("blocked"), dict):
         b = got["blocked"]
         lines.append(f"- 막은 쓰기: DB 쓰기 {safe(b.get('writes'))} · 월 한도 기록 {safe(b.get('reserve'))}" + (f" · 막은 함수 {safe(b.get('rpc'))}" if b.get("rpc") else ""))
-    for key, label in (("unfound", "못 찾은 지점"), ("deferred", "지금 확인 못 한 지점")):
+    for key, label in (("unfound", "못 찾은 지점"), ("deferred", "보류한 지점(사유 · 주소)")):
         if got.get(key):
             lines.append(f"- {label}: {json.dumps(safe(got.get(key)), ensure_ascii=False)}")
     lines.append("- 실제 호출: " + " · ".join(f"{label} {calls[k]}" for k, label in CALL_KINDS))
     # 근무지 번호별 대조(처음 확정 좌표 → 저장 전달) — 공고 줄에 안 잡힌 번호(유실)까지 받는 곳이 센 값 그대로
     wp = got.get("workplaces") if isinstance(got.get("workplaces"), dict) else {}
     statuses = {str(k): int(v) for k, v in (wp.get("statuses") or {}).items() if isinstance(v, int)}
-    if kind == "register":
+    if kind == "register" or wp:
         lines.append(f"- 근무지 좌표: 처음 확정 {int(wp.get('confirmed') or 0)} · 저장 전달 {int(wp.get('delivered') or 0)} · 번호별 {json.dumps(statuses, ensure_ascii=False)}")
-    return lines, {"ok": status == 200, "kind": kind, "branches": len(after), "before_public": sum(1 for r in before if r.get("public") is True), "calls": calls,
+    return lines, {"ok": status == 200, "kind": kind, "branches": len(after) if kind == "register" else 0, "before_public": sum(1 for r in before if r.get("public") is True), "calls": calls,
                    "statuses": statuses, "confirmed": int(wp.get("confirmed") or 0), "delivered": int(wp.get("delivered") or 0), "reason": str(got.get("reason") or ""),
                    "existing": str(((gates or {}).get("existing") or {}).get("status") or ""), "contact": str(((gates or {}).get("contact") or {}).get("reason") or "")}
 

@@ -587,6 +587,19 @@ async function branchGates(db, decided) {
   return out
 }
 
+/** 등록 판정의 지점별 위치 결과 — 공고 줄(핀·근무지 번호), 번호별 좌표 대조, 못 찾은 지점, 보류한 지점(사유 · 주소). */
+function placesOf(decided) {
+  const audit = workplaceAudit(decided)
+  const after = decided.jobs.map((j) => {
+    const w = audit.find((a) => a.id === j._workplace?.id) ?? { id: j._workplace?.id ?? null, status: 'none', kind: null, source: null }
+    return { title: j.title, company: j.company, location: j.location, occupation_code: j.occupation_code ?? null, pin: w.status === 'match', workplace: w }
+  })
+  // 처음 확정 좌표 수·저장 전달 좌표 수(번호별 대조)를 답에 그대로 — 공고 줄에 안 잡힌 번호(유실)도 여기 들어 있다
+  const workplaces = { confirmed: audit.filter((a) => a.kind).length, delivered: audit.filter((a) => a.status === 'match' || a.status === 'address_mismatch' || a.status === 'other_branch').length,
+    statuses: audit.reduce((m, a) => ({ ...m, [a.status]: (m[a.status] ?? 0) + 1 }), {}) }
+  return { after, workplaces, unfound: decided.unfound, deferred: decided.deferred.map((d) => `${d.reason} · ${d.address.slice(0, 160)}`) }
+}
+
 export async function replayOne(db, name, { precheck, readAddress, readers, readPoster } = {}) {
   const must = (res, what) => { fail(res.error, what); return res.data }
   const started = Date.now()
@@ -602,7 +615,10 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const before = [...saved.values()].sort((a, b) => a.id - b.id).map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location,
     occupation_code: j.occupation_code ?? null, public: j.active === true && j.admin_hidden !== true, pin: pinKind(j.job_work_locations) }))
   // 단계 ①②(받는 곳과 같은 차례). 연락처 사전 검사에서 막히면 받는 곳처럼 AI·지도를 부르지 않는다(판정 종류는 보류함 상태 이름 그대로).
-  const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster }))
+  // 사진 주소는 만료된다 — 판정 때 읽어 보관한 포스터 글자(keepPosterReads)가 있으면 그 글자로 다시 판정한다(같은 원문, 사진을 다시 읽지 않음).
+  const kept = row.meta?.poster_reads && typeof row.meta.poster_reads === 'object' ? row.meta.poster_reads : {}
+  const deps = intakeDeps({ precheck, readAddress, readers, readPoster })
+  const engine = new IntakeEngine({ ...deps, readPoster: async (url) => (typeof kept[String(url).slice(0, 300)] === 'string' ? kept[String(url).slice(0, 300)] : deps.readPoster(url)) })
   const gates = { existing: await existingOf(db, row.payload), contact: null, publish: { status: 'not_run', reason: PUBLISH_NOT_RUN } }
   const src = await engine.withPosterText(row.payload)   // 사진만 있는 글은 받는 곳처럼 사진 글자를 먼저 읽는다
   if (src.stop) return done(src.stop.kind, { reason: src.stop.reason, before, gates })
@@ -615,20 +631,14 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const group = (c) => (/^\d/.test(String(c ?? '').trim()) ? String(c).trim().charAt(0) : '')
   const savedCodes = before.map((b) => b.occupation_code).filter((c) => group(c))
   const newCodes = (decided.kind === 'register' ? decided.jobs.map((j) => j.occupation_code) : [decided.job?.occupation_code]).filter((c) => group(c))
+  // 지점별 위치 결과(핀·못 찾은 지점·보류한 지점)는 등록 판정이면 직업분류 불일치로 멈춰도 같이 답한다 — 위치 확인 결과가 가려지지 않게(대표 2026-12-23 ADTEK 재검증)
+  const places = decided.kind === 'register' ? placesOf(decided) : {}
   if (savedCodes.length && newCodes.length && newCodes.some((c) => !savedCodes.some((b) => group(b) === group(c)))) {
     const job = decided.kind === 'register' ? decided.jobs[0] : decided.job
-    return done('review', { reason: 'occupation_inconsistent', occupation_mismatch: { before: [...new Set(savedCodes)], after: [...new Set(newCodes)] }, before, calls, gates,
+    return done('review', { reason: 'occupation_inconsistent', occupation_mismatch: { before: [...new Set(savedCodes)], after: [...new Set(newCodes)] }, before, ...places, calls, gates,
       check: replayCheck({ verdict: decided.verdict, job, reason: decided.reason }) })
   }
   if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls, gates, check: replayCheck(decided) })
-  const audit = workplaceAudit(decided)
-  const after = decided.jobs.map((j) => {
-    const w = audit.find((a) => a.id === j._workplace?.id) ?? { id: j._workplace?.id ?? null, status: 'none', kind: null, source: null }
-    return { title: j.title, company: j.company, location: j.location, occupation_code: j.occupation_code ?? null, pin: w.status === 'match', workplace: w }
-  })
-  // 처음 확정 좌표 수·저장 전달 좌표 수(번호별 대조)를 답에 그대로 — 공고 줄에 안 잡힌 번호(유실)도 여기 들어 있다
-  const workplaces = { confirmed: audit.filter((a) => a.kind).length, delivered: audit.filter((a) => a.status === 'match' || a.status === 'address_mismatch' || a.status === 'other_branch').length,
-    statuses: audit.reduce((m, a) => ({ ...m, [a.status]: (m[a.status] ?? 0) + 1 }), {}) }
   // 등록 판정도 읽은 회사·주소를 같이 보인다(대표 2026-12-17 ⑤ — 원문 주소가 있는데 지역만 위치가 된 글·지점이 빠진 글의 원인 확인)
-  return done('register', { before, after, workplaces, gates, unfound: decided.unfound, deferred: decided.deferred.map((d) => d.reason), calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
+  return done('register', { before, ...places, gates, calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
 }

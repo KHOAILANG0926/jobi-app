@@ -3,7 +3,7 @@
 // 파이썬 입구와 이 모듈이 함께 읽고 쓸 수 있어야 수집원별 전환 동안 옛 길과 새 길이 같은 줄을 본다(같은 공고를 두 번 보류·등록하지 않게).
 // 파이썬과 결과가 같은지는 api/_intake-store.test.ts의 대조값(파이썬 함수 출력)으로 확인한다. DB는 좁은 통로(IntakeDb)로만 부른다.
 import criteria from '../../policy/job-criteria.json' with { type: 'json' }
-import { LOCATION_UNFOUND_REASONS, saveBranches, type IntakeEngine, type IntakeJob, type Verdict } from '../../src/lib/intakeEngine.ts'
+import { LOCATION_UNFOUND_REASONS, REVIEW_REASONS, saveBranches, type IntakeEngine, type IntakeJob, type Verdict } from '../../src/lib/intakeEngine.ts'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { keepSourceTag, stripSourceTags } from '../../src/lib/sourceTag.ts'
 import { hasNoText } from '../../src/lib/posterSource.ts'
@@ -194,15 +194,17 @@ export function coreHoldReason(job: IntakeJob, today?: string): string | null {
 const HOLD_MARKS = new Set(['_company_from_text', '_occupation_v', '_title_from_ai', '_source_from_poster'])
 const stored = (job: IntakeJob) => publicFields(job, (k) => HOLD_MARKS.has(k))
 
+/** 판단 보류 줄을 다시 볼 때: 사람이 정할 사유(위치·직업분류 — REVIEW_REASONS)는 자동 재검색이 없어 차례를 잡지 않는다(다시 볼 줄의 자리를 막지 않게). 연락처 미기재는 하루 뒤. */
+const reviewNext = (reason: string) => (REVIEW_REASONS.has(reason) ? '2999-01-01T00:00:00.000Z' : after(REVIEW_RECHECK_DAYS))
 /** 확인 못 한 새 공고를 보류함에 넣는다(비공개, 지우지 않음, 같은 공고는 한 줄 — 이미 있으면 상태·횟수를 덮어쓰지 않는다).
- *  held = HOLD_RETRY_GAP_MINUTES 뒤(같은 요청·같은 수집 실행이 방금 보류한 줄을 곧바로 다시 묻지 않는다) / review = 하루 뒤 / 그 밖(unfound·rejected) = 7일 뒤 값. 보관 실패는 StoreError — 글을 처리 완료로 세지 않는다. */
+ *  held = HOLD_RETRY_GAP_MINUTES 뒤(같은 요청·같은 수집 실행이 방금 보류한 줄을 곧바로 다시 묻지 않는다) / review = 연락처 미기재는 하루 뒤·사람 확인은 자동으로 다시 보지 않음 / 그 밖(unfound·rejected) = 7일 뒤 값. 보관 실패는 StoreError — 글을 처리 완료로 세지 않는다. */
 export async function holdJob(db: IntakeDb, job: IntakeJob, reason: string, status = 'held', record?: Record<string, unknown>): Promise<void> {
   if (job.admin_hidden === true) {
     await archiveSource(db, job, { stage: 'hold', outcome: 'not_held_hidden', status, reason })
     return
   }
   const meta: Record<string, unknown> = { status, reason, held_at: now(), attempts: 0,
-    next_at: status === 'held' ? afterMinutes(HOLD_RETRY_GAP_MINUTES) : after(status === 'review' ? REVIEW_RECHECK_DAYS : UNFOUND_RECHECK_DAYS) }
+    next_at: status === 'held' ? afterMinutes(HOLD_RETRY_GAP_MINUTES) : status === 'review' ? reviewNext(reason) : after(UNFOUND_RECHECK_DAYS) }
   if (record) meta.location_check = record
   try {
     await db.artifactInsertIfAbsent(HOLD_KIND, await holdName(job), stored(job), meta)
@@ -518,7 +520,7 @@ async function discoverNewBranches(db: IntakeDb, engine: IntakeEngine, job: Inta
     const got = await registerNew(db, engine, branch, opt, ctx)
     if (got.status === 'registered') first ??= got.job_ids[0] ?? null
     else if (got.status === 'held' || got.status === 'error') pending = true
-    else if (got.status === 'rejected' && LOCATION_UNFOUND_REASONS.has(got.reason)) unfound++
+    else if (got.status === 'review' && (got.reason === 'location_ambiguous' || LOCATION_UNFOUND_REASONS.has(got.reason))) unfound++
   }
   if (!pending) {
     await archiveSource(db, job, { stage: 'branches', outcome: 'branches_scanned',
@@ -648,8 +650,7 @@ async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, o
   const decided = await engine.decide(job)
   await keepPosterReads(db, job, decided)
   if (decided.kind === 'held') return hold(decided.job, decided.reason, 'held', heldRecord(decided.verdict))
-  if (decided.kind === 'rejected') return hold(decided.job, decided.reason, 'rejected', locationRecord(decided.reason, decided.verdict, decided.job))
-  // 사람 확인 대기(같은 이름 장소 여러 곳·직업분류 판정 불일치, 대표 2026-12-21): 판단 보류 줄 — 다시 확인(retryHeld)이 자동으로 다시 묻지 않는다(연락처 미기재 줄만 다시 봄).
+  // 사람 확인 대기(위치를 끝까지 확정 못 함 — 대표 2026-12-23, 같은 이름 장소 여러 곳·직업분류 판정 불일치, 대표 2026-12-21): 판단 보류 줄 — 다시 확인(retryHeld)이 자동으로 다시 묻지 않는다(연락처 미기재 줄만 다시 봄).
   if (decided.kind === 'review') return hold(decided.job, decided.reason, 'review', locationRecord(decided.reason, decided.verdict, decided.job))
   if (decided.kind === 'refused') {
     if (decided.reason === 'company_unconfirmed') return hold(decided.job, decided.reason, 'unfound')
@@ -662,8 +663,10 @@ async function registerNew(db: IntakeDb, engine: IntakeEngine, job: IntakeJob, o
   // 보류 지점 공고는 엔진이 그 지점의 업체·근무지 번호로 만든 것 그대로(대표 2026-12-17 — 첫 공고를 복사하면 다른 업체 정보가 섞인다). 업체 공고 원본 식별자도 같은 규칙.
   for (const d of decided.deferred) {
     const branch = segmentIdentity(d.job)
-    await holdJob(db, branch, d.reason, 'held')
-    await note(branch, { outcome: 'held', reason: d.reason })
+    // 위치를 끝까지 확정하지 못한 지점은 사람 확인(review — 자동 재검색 없음, 대표 2026-12-23)
+    const status = REVIEW_REASONS.has(d.reason) ? 'review' : 'held'
+    await holdJob(db, branch, d.reason, status, d.verdict ? locationRecord(d.reason, d.verdict, { ...branch, _ai_addresses: [d.address] }) : undefined)
+    await note(branch, { outcome: status, reason: d.reason })
   }
   try {
     const done: IntakeJob[] = []
@@ -820,7 +823,8 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
         if (Number(meta.tech_failures) >= TECH_FAILURE_LIMIT) Object.assign(meta, { status: 'rejected', reason: 'technical_failure' })
       }
     } else if (got.status === 'review') {
-      Object.assign(meta, { status: 'review', reason: got.reason.slice(0, 80), next_at: after(REVIEW_RECHECK_DAYS) })
+      Object.assign(meta, { status: 'review', reason: got.reason.slice(0, 80), next_at: reviewNext(got.reason) })
+      if (held?.record) meta.location_check = held.record
     } else if (got.status === 'unfound') {
       // 회사 이름 미확정(예전에 쌓인 줄): 같은 글을 다시 읽어도 증거가 같아 종결하지 않고 7일마다 기간까지 둔다(입구와 같음)
       Object.assign(meta, { status: 'unfound', reason: got.reason.slice(0, 80), next_at: after(UNFOUND_RECHECK_DAYS) })
@@ -830,7 +834,7 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
       if (Number(meta.errors) >= RETRY_ERROR_LIMIT) Object.assign(meta, { status: 'rejected', reason: 'retry_error_limit' })
       else Object.assign(meta, { reason: 'retry_error', next_at: after(1) })
     } else {
-      // 위치 못 찾음·수집 금지 사유·입구 규칙 거부·마감 지남: 다시 보류하지 않고 제외(원문·사유·실패 단계는 같은 줄에 남는다)
+      // 수집 금지 사유·입구 규칙 거부·마감 지남: 다시 보류하지 않고 제외(원문·사유·실패 단계는 같은 줄에 남는다)
       Object.assign(meta, { status: 'rejected', reason: (held?.reason ?? got.reason).slice(0, 200) })
       if (held?.record) meta.location_check = held.record
     }

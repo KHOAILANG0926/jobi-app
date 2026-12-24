@@ -738,6 +738,8 @@ def send_jobs(items: list[dict]) -> tuple[dict | None, list[str]]:
             for key in ("skipped", "hidden_reasons"):
                 for name, n in (r.get(key) or {}).items():
                     total.setdefault(key, {})[name] = total.get(key, {}).get(name, 0) + n
+            for name, n in ((r.get("located") or {}).get("upstream") or {}).items():  # 위치를 지금 확인하지 못한 이유(예: kakao:401)
+                total.setdefault("place_failed", {})[name] = total.get("place_failed", {}).get(name, 0) + n
     except Exception as e:  # noqa: BLE001
         print(f"::warning title=한국 사이트로 보내기 실패::{type(e).__name__} {getattr(e, 'code', '')}")
         return None, []

@@ -444,9 +444,9 @@ const readers = {
 {
   const { db, artifacts, calls } = fakeSupabase()
   const result = await receiveOne(db, post(), { readers, precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }), readAddress: async () => ({}) })
-  same(result, { status: 'rejected', reason: 'not_found' }, '세 경로 모두 못 찾은 위치 → 등록하지 않고 제외')
+  same(result, { status: 'review', reason: 'not_found' }, '세 경로 모두 못 찾은 위치 → 등록하지 않고 사람 확인')
   same(calls.rpc.length, 0, '입구를 부르지 않는다')
-  same((artifacts.find((r) => r.kind === 'location-hold')!.meta as Row).status, 'rejected', '원문·사유는 보류함 줄에 남는다(지우지 않음)')
+  same((artifacts.find((r) => r.kind === 'location-hold')!.meta as Row).status, 'review', '원문·사유는 보류함 줄에 남는다(지우지 않음)')
 }
 {
   const { db, artifacts, calls } = fakeSupabase()
@@ -558,7 +558,7 @@ const readers = {
   assert(found.status === 'dry_run' && found.kind === 'register' && found.branches === 1 && found.occupation === 1 && found.work_days === 1 && typeof found.ms === 'number', '등록 대상 판정 + 걸린 시간')
   assert(!JSON.stringify(found).includes('ABC') && !JSON.stringify(found).includes('Quế Võ'), '답에 회사 이름·주소를 싣지 않는다')
   const lost = await tryOne(post(), { readers, precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }), readAddress: async () => ({}) })
-  same([lost.kind, lost.reason], ['rejected', 'not_found'], '못 찾음 판정')
+  same([lost.kind, lost.reason], ['review', 'not_found'], '못 찾음 판정')
   const expired = await tryOne({ ...post(), application_deadline: '2020-01-01' }, { readers, precheck: async () => { throw new Error('부르면 안 됨') }, readAddress: async () => ({}) })
   same([expired.kind, expired.reason], ['rejected', 'deadline_expired'], '마감 지난 글은 위치 확인 전에 제외(받는 곳과 같은 순서)')
   const silent = await tryOne({ ...post(), employer_phone: '', source_text: 'Tuyển công nhân may tại Bắc Ninh', description: '[source:muaban] Tuyển công nhân may tại Bắc Ninh' }, { readers, precheck: async () => ({ findable: true }), readAddress: async () => ({}) })
@@ -603,8 +603,19 @@ const readers = {
   same([r.check.company, Array.isArray(r.check.addresses)], ['Công ty TNHH ABC Vina', true], '등록 판정도 읽은 회사·주소를 같이(지역만 위치가 된 글의 원인 확인)')
   assert(!JSON.stringify(r).includes('Liên hệ') && !JSON.stringify(r).includes('0912'), '답에 원문 글자·전화번호를 싣지 않는다')
   same([JSON.stringify(artifacts), calls.rpc.length, calls.uploads.length], [before, 0, 0], '보관·보류함·등록·사진 저장 없음')
+  // 사진 주소가 만료돼도 판정 때 보관한 포스터 글자로 다시 판정한다(대표 2026-12-23 — Zalo 사진 글). 보관 글자가 없으면 예전처럼 사진을 읽는다.
+  const pic = { source: 'zalo', source_id: 'z1', source_url: 'https://x.invalid/z1', images: ['https://x.invalid/p1.jpg'], source_text: '', description: '' }
+  const picName = await holdName(pic)
+  await store.artifactInsertIfAbsent('crawl-source', picName, pic, { poster_reads: { 'https://x.invalid/p1.jpg': 'Tuyển công nhân may. Liên hệ 0987654321' } })
+  let reads = 0
+  const again = { readers, readAddress: async () => ({}), readPoster: async () => { reads++; return null }, precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }) }
+  const zalo = await replayOne(db, picName, again)
+  same([zalo.kind, zalo.reason, reads], ['review', 'not_found', 0], '보관한 포스터 글자로 판정(사진을 다시 읽지 않음)')
+  ;(artifacts.find((a) => a.name === picName)!.meta as Row).poster_reads = {}
+  same([(await replayOne(db, picName, again)).reason, reads > 0], ['poster_read_failed', true], '보관 글자가 없으면 사진을 읽음')
+  artifacts.splice(artifacts.findIndex((a) => a.name === picName), 1)
   const unreg = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '' }) })
-  same([unreg.kind, unreg.reason, unreg.before], ['rejected', 'not_found', []], '공고 번호 없는 원문도 다시 판정(수정 전 공고 없음)')
+  same([unreg.kind, unreg.reason, unreg.before], ['review', 'not_found', []], '공고 번호 없는 원문도 다시 판정(수정 전 공고 없음)')
   same([unreg.check.stage, Object.keys(unreg.check).filter((k) => k !== 'occupation').sort()], ['query', ['addresses', 'candidates', 'codes', 'company', 'exclusion', 'reread', 'stage', 'workplace']], '못 찾은 원문은 판정 근거(단계·코드·후보·읽은 회사·주소)를 같이')
   // 원인 확인용(대표 2026-12-21 #1681 3단계): 따르지 않은 Google 장소(이름·주소·좌표)와 AI 직업분류 답(코드·근거·직무) — 다시 판정 답에만, 전화번호 모양은 가림
   const outside = await replayOne(db, loneName, { readers, readAddress: async () => ({}), precheck: async () => ({ findable: false, kind: 'unresolved', reason: 'not_found', location: '',
@@ -620,6 +631,7 @@ const readers = {
   const flip = await replayOne(db, name, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp' }) }, readAddress: async () => ({}),
     precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: two[0], points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' })) })
   same([flip.kind, flip.reason, flip.occupation_mismatch], ['review', 'occupation_inconsistent', { before: ['81530'], after: ['33220'] }], '저장된 공고와 대분류가 다르면 판정 불일치')
+  same([flip.after.length, flip.after[0].pin, flip.workplaces.statuses, Array.isArray(flip.deferred)], [1, true, { match: 1 }, true], '불일치로 멈춰도 지점별 위치 결과는 같이 답한다')
   same(r.kind, 'register', '같은 대분류(저장 81530·판정 8153)면 불일치 아님')
   // 단계별 결과(대표 2026-12-22 #1681 2단계): 기존 공고 → 연락처 → 지점별 기존 공고 → 공개 판정(쓰기 경로라 부르지 않음)
   same([r.gates.contact, r.gates.publish, r.gates.branches.length], [{ ok: true, reason: 'ok' }, { status: 'not_run', reason: 'write_path_isolated_only' }, 2], '단계별 결과: 연락처 통과·공개 판정은 격리 DB에서만·지점마다 기존 공고 대조')

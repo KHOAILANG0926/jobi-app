@@ -217,14 +217,22 @@ function fakeDb(rows: ExistingRow[] = []) {
     eq(await receiveJob(db, e, mute), { status: 'review', reason: 'no_contact' }, '연락처 없음')
     eq([(await held(db, mute))!.status, asked], ['review', 0], '연락처 줄·위치 확인 안 함')
   }
-  // 지금 확인 못 함 → 보류(held), 위치 못 찾음 → 제외(위치 기록 포함), 회사 이름 없음 → 보관 없이 이력만
+  // 지금 확인 못 함 → 보류(held), 위치 못 찾음 → 사람 확인(review, 위치 기록 포함 — 대표 2026-12-23), 회사 이름 없음 → 보관 없이 이력만
   {
     const db = fakeDb()
     const a = post({ source_url: 'https://muaban.net/a-id1.html' }), b = post({ source_url: 'https://muaban.net/b-id2.html' })
     const c = post({ source_url: 'https://fb.com/p/3', source: 'facebook', company: '', description: '[source:facebook] x' })
     eq(await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'google_quota' }) }), a), { status: 'held', reason: 'google_quota' }, '보류')
-    eq(await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'not_found', location: 'Số 5 Ngô Gia Tự' }) }), b), { status: 'rejected', reason: 'not_found' }, '제외')
-    eq([(await held(db, a))!.status, (await held(db, b))!.status, ((await held(db, b))!.location_check as Job).exclusion], ['held', 'rejected', 'address_not_found'], '보류·제외 줄')
+    eq(await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'not_found', location: 'Số 5 Ngô Gia Tự' }) }), b), { status: 'review', reason: 'not_found' }, '못 찾음 → 사람 확인')
+    eq([(await held(db, a))!.status, (await held(db, b))!.status, ((await held(db, b))!.location_check as Job).exclusion], ['held', 'review', 'address_not_found'], '보류·사람 확인 줄')
+    eq(String((await held(db, b))!.next_at).slice(0, 4), '2999', '사람 확인 줄은 자동으로 다시 볼 차례가 없다')
+    // 일부 지점만 찾은 글: 못 찾은 지점은 지점마다 사람 확인 줄(후보 기록 포함), 등록은 찾은 지점만
+    const many = post({ source_url: 'https://muaban.net/b-id12.html' })
+    const res = await receiveJob(db, engine({ precheck: async () => ({ findable: true, location: 'KCN Quế Võ 3', workplaces: [{ id: 'w1', address: 'KCN Quế Võ 3', point: null }], unfound: ['KCN Tiên Sơn'],
+      unfound_stores: [{ address: 'KCN Tiên Sơn', workplaceId: 'w2', reasons: ['google:park_mismatch'], google_candidates: ['ADTEK | KCN Quế Võ 3'] }] }) }), many)
+    const line = await held(db, { ...many, branch_location: 'KCN Tiên Sơn' })
+    eq([res.status, (res as { job_ids: number[] }).job_ids.length, line?.status, line?.reason, (line?.location_check as Job)?.codes, (line?.location_check as Job)?.candidates],
+      ['registered', 1, 'review', 'not_found', ['google:park_mismatch'], ['ADTEK | KCN Quế Võ 3']], '못 찾은 지점은 자기 보류 줄')
     // 장애로 보류한 줄에는 위치 확인이 돌려준 사유 코드(어느 단계의 무슨 장애였는지)가 남는다 — 코드가 없으면 기록 칸을 만들지 않는다
     const d = post({ source_url: 'https://muaban.net/a-id9.html' })
     await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'provider_failed', trace: { reasons: ['google:no_exact_name', 'vietmap:error_typeerror'] } }) }), d)
@@ -341,14 +349,14 @@ function fakeDb(rows: ExistingRow[] = []) {
       Object.assign(metaOf(db, name), { next_at: past(0.01), held_at: past(15) })
       eq((await retryHeld(db, quota, yes))!.status, 'expired', '기간 지남')
     }
-    // 다시 확인해도 위치를 못 찾음 → 다시 보류하지 않고 제외(위치 기록 포함), 등록 오류 3번 → 종결
+    // 다시 확인해도 위치를 못 찾음 → 사람 확인으로(자동 재검색 없음, 위치 기록 포함), 등록 오류 3번 → 종결
     {
       const db = fakeDb()
       const j = post({ source_url: 'https://muaban.net/r-id4.html' }), k = post({ source_url: 'https://muaban.net/r-id5.html' })
       await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'google_quota' }) }), j)
       metaOf(db, await holdName(j)).next_at = past(0.01)
-      eq((await retryHeld(db, engine({ precheck: async () => ({ findable: false, reason: 'not_found', location: 'Số 5 Ngô Gia Tự' }) }), yes))!.status, 'rejected', '못 찾음 → 제외')
-      eq([metaOf(db, await holdName(j)).reason, (metaOf(db, await holdName(j)).location_check as Job).exclusion], ['not_found', 'address_not_found'], '제외 줄에 위치 기록')
+      eq((await retryHeld(db, engine({ precheck: async () => ({ findable: false, reason: 'not_found', location: 'Số 5 Ngô Gia Tự' }) }), yes))!.status, 'review', '못 찾음 → 사람 확인')
+      eq([metaOf(db, await holdName(j)).reason, (metaOf(db, await holdName(j)).location_check as Job).exclusion], ['not_found', 'address_not_found'], '사람 확인 줄에 위치 기록')
       await receiveJob(db, engine({ precheck: async () => ({ findable: false, reason: 'google_quota' }) }), k)
       db.ingest = async () => { throw new Error('fetch failed') }
       const name = await holdName(k), seen: string[] = []

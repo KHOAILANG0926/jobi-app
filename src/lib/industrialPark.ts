@@ -12,7 +12,8 @@ export function foldText(s: string): string {
 // "Khu CN"·"Cụm CN" 줄임도 같은 공단 낱말(#560 Codex #616: 줄임을 못 읽어 순번 확인을 건너뛰었음)
 // "Khu đô thị & Dịch vụ VSIP Bắc Ninh"(공고 사이트가 쓰는 VSIP 단지 이름, 2026-11-29 실증): '&'·'và'는 foldText에서 공백이 되므로 "khu do thi (va) dich vu"도 같은 공단 낱말.
 // 그 뒤에 공단 표 이름이 정확히 와야만 맞으므로 다른 도시구역 이름은 공단이 되지 않는다.
-const KCN_TOKEN = /(?:^| )(?:kcn|kcx|ccn|khu cong nghiep|khu che xuat|cum cong nghiep|khu cn|cum cn|nha may|khu do thi(?: va)? dich vu)(?: cn)?(?= |$)/g
+// "KCN đô thị và dịch vụ VSIP Bắc Ninh"(Google 주소)도 같은 단지 이름이다 — 긴 낱말부터 본다.
+const KCN_TOKEN = /(?:^| )(?:(?:khu(?: cong nghiep)?|kcn) do thi(?: va)? dich vu|kcn|kcx|ccn|khu cong nghiep|khu che xuat|cum cong nghiep|khu cn|cum cn|nha may)(?: cn)?(?= |$)/g
 const NUMBERING = /^(?:\d+|i|ii|iii|iv|v|vi)$/
 
 export function findIndustrialPark(...texts: (string | null | undefined)[]): IndustrialPark | undefined {
@@ -94,11 +95,42 @@ export function parkWordsOf(address: string): string[] {
   for (const part of String(address ?? '').split(/[,(;]|\s[-–]\s/)) {
     const m = ` ${foldText(part)} `.match(/ (?:kcn|ccn|khu cong nghiep|cum cong nghiep|khu cn|cum cn) (.+)$/)
     if (!m) continue
-    const words = m[1]!.trim().split(' ').filter(Boolean)
+    const words = m[1]!.trim().replace(/^(?:(?:kcn|ccn|khu cong nghiep|cum cong nghiep|khu cn|cum cn)(?: |$))+/, '').split(' ').filter(Boolean) // "KCN KCN"처럼 공단 낱말만 겹쳐 적은 것은 이름이 아니다
     const stop = words.findIndex((w, i) => /^(?:tinh|tp|phuong|xa|huyen|quan|khu|mo|lo|so)$/.test(w) ||
       /^(?:thanh pho|thi xa|thi tran|bac ninh|bac giang|ha noi|hai duong|hung yen)$/.test(`${w} ${words[i + 1] ?? ''}`))
     const name = stop >= 0 ? words.slice(0, stop) : words
     if (name.length) return name
   }
   return []
+}
+
+// "a|b": b가 a에 "mở rộng"만 붙은 이름인가
+const EXTENSION = /^([a-z0-9 ]+)\|\1 (?:khu )?mo rong$/
+/** 공단 표의 두 줄이 같은 공단인가 — 같은 줄이거나 "mở rộng"(확장 구역)만 다름(KCN Yên Phong ↔ KCN Yên Phong mở rộng, #5438). 순번(1·2·III)이 다르면 다른 공단. */
+export function sameParkEntry(a: IndustrialPark, b: IndustrialPark): boolean {
+  return a.id === b.id || a.aliases.some((x) => b.aliases.some((y) => EXTENSION.test(`${x}|${y}`) || EXTENSION.test(`${y}|${x}`)))
+}
+
+const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4', v: '5', vi: '6' }
+const digits = (words: string[]) => words.map((w) => ROMAN[w] ?? w)
+/** 원문의 공단과 지도 장소의 공단이 서로 다른가(대표 2026-12-23) — 지도 장소의 공단 = 그 주소에 적힌 공단, 없으면 찍힌 점을 경계 안에 둔 공단(at, goongLocate.parksAt).
+ *  Google은 공단 안 공장도 "552H+69P, Unnamed Road, Quế Võ"처럼 공단 이름 없이 답하는 일이 많다(실제 ADTEK). 어느 쪽이든 공단을 모르면 false(모름은 다름이 아니다).
+ *  지도 후보를 채택하기 전(Google 같은 이름 1곳 포함)과 사업장 위치 기억을 다시 쓰기 전에 같이 본다. */
+export function parksDiffer(source: string, place: string, at: readonly IndustrialPark[] = []): boolean {
+  const parkOf = (t: string) => findIndustrialPark(t) ?? findNumberedPark(t)
+  const a = parkOf(source), written = parkOf(place)
+  const theirs = written ? [written] : parkWordsOf(place).length ? [] : at
+  if (a && theirs.some((b) => sameParkEntry(a, b))) return false
+  // 이름 글자로도 본다: 한쪽 이름이 다른 쪽 이름 안에 그대로 이어져 있으면 같은 공단(앞뒤에 지역·종류 말이 붙은 것). 순번은 양쪽에 다 적혀 다를 때만 다른 공단 —
+  //  원문이 순번 없이 "KCN Quế Võ"라고만 적은 것은 Quế Võ 2·3과 다르다는 근거가 아니다.
+  const label = (t: string, parks: readonly IndustrialPark[]) => {
+    const own = digits(parkWordsOf(t)), names = parks.flatMap((p) => p.aliases.map((x) => digits(x.split(' '))))
+    return own.length ? [own, ...names.filter((n) => !own.some((w) => NUMBERING.test(w)) || n.some((w) => NUMBERING.test(w)))] : names
+  }
+  const left = label(source, a ? [a] : []), right = label(place, theirs)
+  if (!left.length || !right.length) return false
+  return !left.some((x) => right.some((y) => {
+    const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+    return long.some((_, i) => short.every((w, k) => w === long[i + k]))
+  }))
 }
