@@ -291,6 +291,15 @@ check("다시 보낼 때는 AI에 묻지 않고, 확인되면 끝", not asked an
 calls.clear(); k.renew_jobs()
 check("손볼 것이 없으면 보내지 않음", not calls)
 
+# 8. 수율: 최근 구인 글의 올린 수·버린 이유를 건수로만(글 내용·번호 없음)
+L = {"class": "job_offer", "est": fresh, "text": "비밀글 010-1234-5678"}
+k._ai_call = lambda p, **_: '[{"i":0,"contact":"zalo","area":"exact","work":"세차"},{"i":1,"contact":"inbox","area":"city","work":"세차 010-1234-5678"},{"i":9,"contact":"zalo","area":"exact","work":"x"}]'
+y = k.job_yield([{**L, "job": {"source_id": "a"}}, {**L, "job": {"skip": "no_phone"}, "images": 2}, {**L, "job": {"skip": "no_phone"}}, {**L, "job": {"skip": "massage"}},
+                 {**L, "job": {"source_id": "b"}, "est": "2020-01-01"}, {**L, "class": "sell"}])
+check("수율은 최근 구인 글만 센다", y["offers"] == 4 and y["reasons"] == {"sent": 1, "no_phone": 2, "massage": 1})
+check("버린 글의 연락 방법·하는 일을 건수로만", y["lost"]["no_phone"] == {"n": 2, "contact": {"zalo": 1, "inbox": 1}, "area": {"exact": 1, "city": 1}, "work": {"세차": 1, "모름": 1}, "with_images": 1})
+check("글 내용·번호를 남기지 않음", "1234" not in str(y) and "비밀글" not in str(y))
+
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
 print("모두 통과")
