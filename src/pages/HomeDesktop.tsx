@@ -7,7 +7,7 @@ import HeroVideo from '../components/home/HeroVideo'
 import HeroJobTicker from '../components/home/HeroJobTicker'
 import PremiumJobsSection from '../components/home/PremiumJobsSection'
 import { AdBasicSection, AdImageSection } from '../components/home/HomeRows'
-import { pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
+import { PC_LIST_MIN, pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
 import { usePremiumJobIds } from '../lib/usePremiumJobIds'
 import { useBrandsOptional } from '../context/BrandsContext'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
@@ -278,7 +278,7 @@ export function Home() {
       return { featured: selected, remaining: partitionMainCards(filtered, selected).remaining }
     }, [filtered, premiumIds, brands],
   )
-  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured, listTop.split(',')), [jobs, premiumIds, brands, featured, listTop])
+  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured, listTop.split(','), PC_LIST_MIN), [jobs, premiumIds, brands, featured, listTop])
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
 
@@ -458,7 +458,7 @@ export function Home() {
 
       {!showResults && <>
         <AdImageSection jobs={adRows.B} paidIds={premiumIds.B} />
-        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} />
+        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} grid total={jobs.length} />
       </>}
 
       <ApplyModal status={status} job={applyJob} profile={profile} onConfirm={confirm} onClose={close} onRetry={retry} />
