@@ -1,6 +1,6 @@
 import SalaryTicket from './SalaryTicket'
 import { planJobDirections } from '../../lib/directionsPlan'
-import { getUserLocation, onUserLocation } from '../../lib/userLocation'
+import { getUserLocation, markPromptAsked, onUserLocation } from '../../lib/userLocation'
 import { fitWithNearest } from '../../lib/fitPins'
 import { useMyLocationView } from './useMyLocationView'
 // 메인 중간 영역 — "내 주변 일자리 지도 + 선택한 공고 패널" (2026-10-01).
@@ -264,6 +264,7 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
         const point = { lat: pos.coords.latitude, lng: pos.coords.longitude }
         fittedWithPins.current = `${point.lat},${point.lng}`   // 단추로 부른 위치는 핀 맞춤 대신 위성으로 가까이
         showMyLocation(point)
+        markPromptAsked('allow')   // 다음에 열 때도 내 위치에서 시작
         setGeoState('idle')
       },
       () => { if (request === locationRequest.current) { setGeoState('denied'); setLocMenuOpen(true) } },
