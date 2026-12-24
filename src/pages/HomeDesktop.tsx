@@ -342,7 +342,7 @@ export function Home() {
       {/* ── Brand hero: Korea bridge + local job search ─────────── */}
       <section className="home-brand-hero home-brand-hero--video">
         <HeroVideo />
-        <NavLink to="/viec-han-quoc" className="home-hero-all"><span><T>Xem việc làm tại Hàn Quốc</T><i aria-hidden>→</i></span></NavLink>
+        <HeroJobTicker />
         <div className="home-brand-hero__content">
           <h1 className="home-brand-hero__title">
             <T>Kết nối người Việt</T><br />
@@ -351,7 +351,6 @@ export function Home() {
           <p className="home-brand-hero__lead">
             <T>Hàng nghìn cơ hội việc làm tốt đang chờ bạn</T>
           </p>
-          <HeroJobTicker />
           <div className="home-brand-hero__links">
             <span>{filtered.length} việc làm đang mở</span>
             <NavLink to="/viec-han-quoc">Khám phá việc làm Hàn Quốc →</NavLink>

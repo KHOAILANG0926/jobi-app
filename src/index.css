@@ -6896,27 +6896,25 @@ a:hover {
   .home-brand-hero--video .home-brand-hero__title, .home-brand-hero--video .home-brand-hero__title span { color: #fff; }
   .home-brand-hero--video .home-brand-hero__lead { color: rgba(255,255,255,0.88); }
   .home-brand-hero--video .home-brand-hero__content { pointer-events: none; }
-  /* 배너 어디를 눌러도 한국 일자리 전체로 */
-  .home-hero-all { position: absolute; inset: 0; z-index: 2; display: flex; align-items: flex-end; justify-content: flex-end; padding: 1.4rem 1.8rem; color: #fff; text-decoration: none; }
-  .home-hero-all span { font-size: 0.95rem; font-weight: 700; text-shadow: 0 1px 8px rgba(0,0,0,0.7); border-bottom: 1px solid transparent; }
-  .home-hero-all i, .home-hero-job i { display: inline-block; margin-left: 0.45rem; font-style: normal; transition: transform 0.2s; }
-  .home-hero-all:hover, .home-hero-job:hover { text-decoration: none; }
-  .home-hero-all:hover span { border-bottom-color: #fff; }
-  .home-hero-all:hover i, .home-hero-job:hover i { transform: translateX(5px); }
-  .home-hero-all:focus-visible { outline: 3px solid #fff; outline-offset: -6px; border-radius: 16px; }
-  /* 실제 공고가 한 줄씩 바뀌는 자리 — 누르면 그 공고로 */
-  .home-hero-job { position: absolute; z-index: 3; left: 2.5rem; bottom: 1.9rem; height: 4.6rem; width: min(38%, 480px); overflow: hidden; color: #fff; text-decoration: none; pointer-events: auto; }
-  .home-hero-job__line { display: flex; flex-direction: column; gap: 0.3rem; animation: home-hero-job-in 0.45s ease-out; }
+  /* 배너 전체가 지금 보이는 공고로 가는 링크 하나. 누르는 곳은 빨간 알약 단추로 드러낸다 */
+  .home-hero-job { position: absolute; inset: 0; z-index: 3; display: flex; align-items: flex-end; gap: 1.6rem; padding: 0 2.5rem 1.9rem; color: #fff; text-decoration: none; cursor: pointer; }
+  .home-hero-job:hover { text-decoration: none; }
+  .home-hero-job__line { display: flex; flex-direction: column; gap: 0.3rem; min-width: 342px; animation: home-hero-job-in 0.45s ease-out; }
+  .home-hero-job--ko .home-hero-job__line { min-width: 236px; }
   .home-hero-job strong { font-size: 2.1rem; line-height: 1.15; font-weight: 900; letter-spacing: -0.02em; }
   .home-hero-job small { margin-left: 0.15rem; font-size: 1.05rem; font-weight: 700; letter-spacing: 0; }
   .home-hero-job__what { font-size: 1rem; font-weight: 600; white-space: nowrap; }
-  .home-hero-job:hover .home-hero-job__what { text-decoration: underline; text-underline-offset: 4px; }
-  .home-hero-job:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+  .home-hero-job__go { flex: none; margin-bottom: 0.35rem; padding: 0.85rem 1.5rem; border-radius: 999px; background: #ed1c18; font-size: 1.05rem; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.35); animation: home-hero-go 2.4s ease-out infinite; transition: background 0.15s; }
+  .home-hero-job__go i { display: inline-block; margin-left: 0.5rem; font-style: normal; transition: transform 0.2s; }
+  .home-hero-job:hover .home-hero-job__go { background: #c91410; animation: none; }
+  .home-hero-job:hover i { transform: translateX(5px); }
+  .home-hero-job:focus-visible { outline: 3px solid #fff; outline-offset: -6px; border-radius: 16px; }
 }
-@media (min-width: 769px) and (max-width: 1024px) { .home-hero-job { left: 2rem; width: 55%; } .home-brand-hero--video::before { background: linear-gradient(90deg, rgba(12,16,24,0.7) 0%, rgba(12,16,24,0.55) 45%, rgba(12,16,24,0) 80%); } }
+@media (min-width: 769px) and (max-width: 1024px) { .home-hero-job { padding-inline: 2rem; } .home-brand-hero--video::before { background: linear-gradient(90deg, rgba(12,16,24,0.7) 0%, rgba(12,16,24,0.55) 45%, rgba(12,16,24,0) 80%); } }
 @media (max-width: 768px) { .home-brand-hero__video { display: none; } }
 @keyframes home-hero-job-in { from { opacity: 0; transform: translateY(1.2rem); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .home-hero-job__line { animation: none; } }
+@keyframes home-hero-go { 0% { outline: 0 solid rgba(237,28,24,0.55); outline-offset: 0; } 60%, 100% { outline: 12px solid rgba(237,28,24,0); outline-offset: 0; } }
+@media (prefers-reduced-motion: reduce) { .home-hero-job__line, .home-hero-job__go { animation: none; } }
 
 /* ── Curated opportunity cards ────────────────────────────── */
 .home-discovery { margin: 0.8rem 0 1.15rem; }

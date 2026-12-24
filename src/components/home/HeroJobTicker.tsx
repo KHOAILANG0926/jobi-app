@@ -6,6 +6,7 @@ import { KOREA_SITE_URL } from '../../lib/koreaSite'
 type Txt = { vi: string; ko: string; en: string }
 const HOUR: Txt = { vi: '/giờ', ko: '/시간', en: '/hour' }
 const MONTH: Txt = { vi: '/tháng', ko: '/월', en: '/month' }
+const VIEW: Txt = { vi: 'Xem việc này', ko: '이 일자리 보기', en: 'View this job' }
 const SERVE: Txt = { vi: 'Phục vụ quán ăn', ko: '식당 서빙', en: 'Restaurant server' }
 const COOK: Txt = { vi: 'Làm bếp', ko: '주방', en: 'Kitchen' }
 const JOBS: { id: string; pay: number; unit: Txt; role: Txt; place: Txt }[] = [
@@ -17,7 +18,7 @@ const JOBS: { id: string; pay: number; unit: Txt; role: Txt; place: Txt }[] = [
   { id: '2edb78dd-ebd2-4dc8-b455-852605c10ec3', pay: 12500, unit: HOUR, role: SERVE, place: { vi: 'Gangnam, Seoul', ko: '서울 강남', en: 'Gangnam, Seoul' } },
 ]
 
-/** PC 메인 배너의 한국 일자리 한 줄(대표 2026-12-24 "클릭을 하게 할 수 있는 유도 장치"). 4초마다 바뀌고, 마우스를 올리거나 키보드로 고르면 멈춘다. */
+/** PC 메인 배너의 한국 일자리 한 줄(대표 2026-12-24 "클릭을 하게 할 수 있는 유도 장치"). 배너 전체가 지금 보이는 공고로 가는 링크 하나다. 4초마다 바뀌고, 마우스를 올리거나 키보드로 고르면 멈춘다. */
 export default function HeroJobTicker() {
   const { lang } = useLang()
   const [index, setIndex] = useState(0)
@@ -32,12 +33,13 @@ export default function HeroJobTicker() {
   const job = JOBS[index]
   const pay = job.pay.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US')
   return (
-    <a className="home-hero-job" href={`${KOREA_SITE_URL}/jobs/${job.id}`}
+    <a className={`home-hero-job home-hero-job--${lang}`} href={`${KOREA_SITE_URL}/jobs/${job.id}`}
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
       <span className="home-hero-job__line" key={job.id}>
         <strong>{pay}{lang === 'ko' ? '원' : ' won'}<small>{job.unit[lang]}</small></strong>
-        <span className="home-hero-job__what">{job.role[lang]} · {job.place[lang]}<i aria-hidden>→</i></span>
+        <span className="home-hero-job__what">{job.role[lang]} · {job.place[lang]}</span>
       </span>
+      <span className="home-hero-job__go">{VIEW[lang]}<i aria-hidden>→</i></span>
     </a>
   )
 }

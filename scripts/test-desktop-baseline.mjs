@@ -105,7 +105,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "8588740c4256f55af8b6502e50ee1678a4621e976ea6a5e1c7694265c0f0bc14",
+    "sha256": "de7416c6a12537adf353e805c4357b1d6b6f0c284880c86b887ce481546e7be1",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -152,7 +152,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "5cd655eaa6028053594f6a2ef2079e374886d85aa24542798cb166c9f45c201e",
+    "sha256": "c549f183c2c49ad2bdf2564fe374373a56215f4dff407b3273f9e06c8bd34968",
     "restore": []
   },
   {
