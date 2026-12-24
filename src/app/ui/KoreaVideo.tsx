@@ -48,7 +48,7 @@ export default function KoreaVideo({ children }: { children: ReactNode }) {
     <div className="app-kr-wrap">
       <a className="app-kr" href={KOREA_SITE_URL} aria-label="Việc làm tại Hàn Quốc">
         <span className="app-kr__photo" aria-hidden />
-        {enabled && <video ref={ref} className={'app-kr__video' + (ready ? ' app-kr__video--ready' : '')} src="/images/app-hero-workers.mp4"
+        {enabled && <video ref={ref} className={'app-kr__video' + (ready ? ' app-kr__video--ready' : '')} src="/images/app-hero-workers-sound.mp4"
           muted loop playsInline autoPlay preload="auto" aria-hidden tabIndex={-1} onPlaying={() => setReady(true)} />}
         {children}
       </a>
