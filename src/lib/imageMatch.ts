@@ -10,6 +10,8 @@ export interface ImageEntry {
   id: string
   /** 전용 사진은 활성 브랜드의 고유 번호가 같을 때만 쓴다. */
   brand_id?: number
+  /** 브랜드 공고에 쓰되 그 브랜드의 실제 사진은 아닌 공용 사진(대표 2026-12-23). 화면에 '참고 이미지'를 표시하고, 실제 브랜드 사진이 등록되면 비켜 준다. */
+  illustrative?: boolean
   /** 공고에 첨부된 검수 완료 실사 원본의 저장 경로. */
   workplace_ref?: string
   file: string
@@ -129,7 +131,9 @@ export function selectImage(profile: PhotoProfile, images: readonly ImageEntry[]
   if (!ok.length) return { image: null, tier: null, candidates: [], rejected, missingEnvironment }
   const rank = (x: { img: ImageEntry; tier: Tier; productMatch: boolean }) => TIER_ORDER[x.tier] * 4 + (x.productMatch ? 0 : 2) + (x.img.group === profile.industry ? 0 : 1) // 같은 단계면 만든 종류 일치 → 같은 업종 순
   const site = ok.filter(x => x.img.workplace_ref)
-  const dedicated = ok.filter(x => x.img.brand_id != null)
+  const branded = ok.filter(x => x.img.brand_id != null)
+  const real = branded.filter(x => !x.img.illustrative)
+  const dedicated = real.length ? real : branded
   const pool = site.length ? site : dedicated.length ? dedicated : ok
   const best = Math.min(...pool.map(rank))
   const top = pool.filter((x) => rank(x) === best)
@@ -142,7 +146,7 @@ export function selectImage(profile: PhotoProfile, images: readonly ImageEntry[]
  *  그 밖의 단계(B 유사 환경·C 환경 확정 공고의 환경 미특정 직무 사진·D 환경 일반·E 업종 일반)는 대체 사진이며, 정확한 사진 부족으로 따로 기록한다(대표 2026-12-15). */
 export function isExactImage(profile: PhotoProfile, img: ImageEntry, tier: Tier | null | undefined): boolean {
   if (img.neutral) return false
-  return !!img.workplace_ref || img.brand_id != null || tier === 'A' || (tier === 'C' && profile.envConfidence !== 'confirmed')
+  return !!img.workplace_ref || (img.brand_id != null && !img.illustrative) || tier === 'A' || (tier === 'C' && profile.envConfidence !== 'confirmed')
 }
 
 export function auditAssigned(profile: PhotoProfile, assigned: ImageEntry | undefined): { fit: boolean; reason?: RejectReason | 'image-missing'; tier?: Tier } {

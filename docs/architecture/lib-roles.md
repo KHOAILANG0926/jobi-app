@@ -171,11 +171,13 @@
 | `adminOperations.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
 | `applicationsStorage.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
 | `communityStorage.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
+| `firstPublished.ts` | 웹 |  |
 | `interviewStorage.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
 | `jobAlerts.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
 | `jobRows.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
 | `koreaJobsApi.ts` | 웹 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
 | `messagesStorage.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
+| `nearSearch.ts` | 웹 |  |
 | `occupations.ts` | 웹 | react, 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
 | `ownRowSave.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |
 | `postJobSubmit.ts` | 웹·앱 | 브라우저 Supabase 클라이언트(src/lib/supabase.ts) |

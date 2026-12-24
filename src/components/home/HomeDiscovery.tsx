@@ -58,7 +58,7 @@ function ThreeJobCarousel({ jobs }: { jobs: Job[] }) {
 }
 
 const MENU_GROUPS = [
-  { title: 'Tìm việc', links: [['Tất cả việc làm', '/'], ['Tìm kiếm', '/viec-lam/tim-kiem'], ['Bản đồ', '/ban-do'], ['Theo khu vực', '/viec-lam/khu-vuc'], ['Thương hiệu', '/franchise-jobs'], ['Việc làm tại Hàn Quốc', '/viec-han-quoc']] },
+  { title: 'Tìm việc', links: [['Tất cả việc làm', '/viec-lam/tim-kiem'], ['Bản đồ', '/ban-do'], ['Theo khu vực', '/viec-lam/khu-vuc'], ['Thương hiệu', '/franchise-jobs'], ['Việc làm tại Hàn Quốc', '/viec-han-quoc']] },
   { title: 'Việc của tôi', links: [['Đã lưu', '/viec-lam/da-luu'], ['Đã xem', '/viec-lam/da-xem'], ['Hồ sơ · Tin nhắn', '/ho-so'], ['Công cụ', '/cong-cu']] },
   { title: 'Khám phá', links: [['Cộng đồng', '/cong-dong'], ['Đăng tuyển', '/dang-tin'], ['Đăng nhập', '/dang-nhap']] },
 ]
@@ -118,18 +118,3 @@ export function HomeDiscovery({ state }: { state: HomeDiscoveryState }) {
     {menuOpen && <HomeMenu onClose={() => setMenuOpen(false)} />}
   </>
 }
-
-/** Sections consume the same real filtered records as the map. Empty sections vanish. */
-export function HomeDiscoverySections({ jobs }: { jobs: Job[] }) {
-  const cards = mainCardJobs(jobs)
-  const sections = [
-    { id: 'urgent', title: 'Đang tuyển gấp', jobs: cards.filter(job => job.urgent), layout: 'horizontal' },
-    { id: 'direct', title: 'Doanh nghiệp đăng trực tiếp', jobs: cards.filter(job => !!job.employerId), layout: 'grid' },
-    { id: 'all', title: 'Việc làm hiện có', jobs: cards, layout: 'list' },
-  ].filter(section => section.jobs.length)
-  return <div className="home-mobile-sections">{sections.map(section => <section key={section.id} className="home-discovery-section" data-section={section.id}>
-    <div className="discovery-section-head"><h2>{section.title}</h2><span>{section.jobs.length} tin</span></div>
-    <div className={`discovery-jobs discovery-jobs--${section.layout}`}>{section.jobs.map(job => <JobSummary key={job.id} job={job} />)}</div>
-  </section>)}</div>
-}
-

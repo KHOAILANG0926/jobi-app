@@ -119,7 +119,7 @@ export default function SuggestedJobsPage() {
         <div className="city-result__empty">
           <span>🔍</span>
           <p>Chưa tìm thấy việc làm phù hợp với hoạt động/điều kiện hiện tại của bạn.</p>
-          <NavLink to="/">← Xem tất cả việc làm</NavLink>
+          <NavLink to="/viec-lam/tim-kiem">← Xem tất cả việc làm</NavLink>
         </div>
       ) : (
         <>

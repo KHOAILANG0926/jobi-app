@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer from '../components/home/HomeMapExplorer'
-import { HomeDiscovery, HomeDiscoverySections } from '../components/home/HomeDiscovery'
+import { HomeDiscovery } from '../components/home/HomeDiscovery'
+import { AdBasicSection, AdImageSection, adJobs } from '../components/home/HomeRows'
+import { usePremiumJobIds } from '../lib/usePremiumJobIds'
 import FeaturedJobsSection, { selectFeaturedJobs } from '../components/FeaturedJobsSection'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
 import JobCard from '../components/JobCard'
@@ -168,6 +170,7 @@ function AdSlot({ slotId }: AdSlotProps) {
 export function Home() {
   const { jobs, jobsError } = useJobs()
   const conditions = useHomeJobConditions()
+  const premiumIds = usePremiumJobIds()
   const { user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -345,8 +348,11 @@ export function Home() {
 
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
       <HomeMapExplorer jobsOverride={searchResults}
-        renderBeforeMap={(state) => <HomeDiscovery state={{ ...state, jobs: displayHomeJobs(state.jobs) }} />}
-        renderAfterMap={(state) => <HomeDiscoverySections jobs={displayHomeJobs(state.jobs)} />} />
+        renderBeforeMap={(state) => <HomeDiscovery state={{ ...state, jobs: displayHomeJobs(state.jobs) }} />} />
+
+      {/* 대표 2026-12-23: 지도·목록 → 오늘 신규(HomeMapExplorer 안) → B등급 → C등급에서 끝낸다 */}
+      <AdImageSection jobs={adJobs(jobs, premiumIds.B)} />
+      <AdBasicSection jobs={adJobs(jobs, premiumIds.C)} />
 
       </div>{/* /.home-top-bg */}
 
@@ -422,7 +428,7 @@ export function Home() {
             <div className="city-result__empty">
               <span>🔍</span>
               <p><T>Không tìm thấy việc làm phù hợp với bộ lọc hiện tại.</T></p>
-              <NavLink to="/"><T>← Xem tất cả việc làm</T></NavLink>
+              <NavLink to="/viec-lam/tim-kiem"><T>← Xem tất cả việc làm</T></NavLink>
             </div>
           ) : remaining.length === 0 ? (
             <p className="home-list-note"><T>Các việc làm hiện có được hiển thị trong mục Việc làm nổi bật phía trên.</T></p>

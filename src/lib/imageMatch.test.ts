@@ -100,7 +100,7 @@ eq(shortCode.image?.id.startsWith('legacy-nha_hang_chung') || shortCode.image?.i
 // 모든 사진은 자기 분류로 만든 공고에 후보가 되어야 한다(선택 불가 사진 = 분류 모순)
 for (const m of all.filter((x) => !x.neutral)) {
   const roleCode = m.roles?.length ? m.roles[0] : Array.isArray(m.fits) ? m.fits[0] : null
-  const self: PhotoProfile = { industry: m.group, roleCode, env: m.env ?? null, envConfidence: m.env ? 'confirmed' : 'unknown', product: m.product ?? null, evidence: [] }
+  const self: PhotoProfile = { brandId: m.brand_id, industry: m.group, roleCode, env: m.env ?? null, envConfidence: m.env ? 'confirmed' : 'unknown', product: m.product ?? null, evidence: [] }
   const r = matchImage(self, m)
   if (!r.ok) throw new Error(`${m.id}: not selectable by its own tags (${r.reason}) — classification contradiction`)
 }

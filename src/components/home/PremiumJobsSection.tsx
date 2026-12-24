@@ -45,7 +45,7 @@ export default function PremiumJobsSection({ jobs }: { jobs: Job[] }) {
           const tags = [...new Set([job.hours, job.workDays, ...conditionBadges(job).map(b => b.label)].filter((v): v is string => !!v && v.length <= 28))].slice(0, 3)
           const mark = <Mark logo={logo} name={shown.name} />
           return (
-            <NavLink key={job.id} to={`/viec-lam/${job.id}`} className={`pjs__card${brandColor ? ' pjs__card--brand' : ''}`} style={{ '--card-gradient': CATEGORY_COLORS[job.category], '--brand-color': brandColor } as CSSProperties}>
+            <NavLink key={job.id} data-job-id={job.id} to={`/viec-lam/${job.id}`} className={`pjs__card${brandColor ? ' pjs__card--brand' : ''}`} style={{ '--card-gradient': CATEGORY_COLORS[job.category], '--brand-color': brandColor } as CSSProperties}>
               <div className="pjs__base">
                 <div className="pjs__logo">{mark}</div>
                 <h3 translate="no" className="pjs__title">{title}</h3>

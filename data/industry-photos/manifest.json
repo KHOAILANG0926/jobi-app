@@ -3145,6 +3145,101 @@
       "sha256": "0692bf6e171e7a9eda171c604f357b2c8cb52e7ed5b267b286142b95cf781a37",
       "origin": "실제 사진 — 대표 제공(2026-12-22, 이용 허락 확인), 다른 공장 사진이라 화면에 참고 이미지 표시",
       "source": "general_electronics_003"
+    },
+    {
+      "id": "brand_jollibee_001",
+      "file": "/images/industry/brand/brand_jollibee_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 1,
+      "illustrative": true,
+      "source": "brand_jollibee_001",
+      "scene": "어두운 배경에서 포크에 꽂은 프라이드치킨(사람·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-23",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "93316bb5ecbd9e129e35e165739120e86afa8b8ed5da3952cb2b0a5e2e9eaa6d"
+    },
+    {
+      "id": "brand_haidilao_001",
+      "file": "/images/industry/brand/brand_haidilao_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 74,
+      "illustrative": true,
+      "source": "brand_haidilao_001",
+      "scene": "고기와 채소가 끓는 두 칸 훠궈 냄비(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-23",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "453bb339ea3b5564a2eca3620a314cbe670792d4171807f49e411737b12ca348"
+    },
+    {
+      "id": "brand_joythai_001",
+      "file": "/images/industry/brand/brand_joythai_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 17,
+      "illustrative": true,
+      "source": "brand_joythai_001",
+      "scene": "불 위 웍에서 면을 볶는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-23",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "50d2f13532f5d700bb164613f305fe82e2e9b6b59356112534489f8dc651853e"
+    },
+    {
+      "id": "brand_shopee_001",
+      "file": "/images/industry/brand/brand_shopee_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 13,
+      "illustrative": true,
+      "source": "brand_shopee_001",
+      "scene": "상자가 쌓인 물류창고(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-23",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "3f2d7c2d76187b365b0c158910543b56f4210501634eacf14d8c5d5754f17cfb"
+    },
+    {
+      "id": "brand_wallace_001",
+      "file": "/images/industry/brand/brand_wallace_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 16,
+      "illustrative": true,
+      "source": "brand_wallace_001",
+      "scene": "종이를 깐 그릇에 담긴 프라이드치킨(사람·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-23",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "f2b77989b51162a973b8ba18d36581c80aa18d19c299703ee314de8b63375ef4"
     }
   ]
 }

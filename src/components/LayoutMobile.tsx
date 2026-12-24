@@ -157,7 +157,7 @@ const MENU_ITEMS: MenuItem[] = [
     end: true,
     dropdown: [
       { heading: 'Phổ biến', links: [
-        { label: 'Tất cả việc làm', to: '/' },
+        { label: 'Tất cả việc làm', to: '/viec-lam/tim-kiem' },
         { label: 'Việc làm theo khu vực', to: '/viec-lam/khu-vuc' },
         { label: 'Gần tôi', to: '/ban-do' },
       ]},

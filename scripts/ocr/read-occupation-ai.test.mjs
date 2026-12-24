@@ -152,4 +152,37 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
   assert.ok(GROUP_PROMPT('', '').includes('"roles"') && CODE_PROMPT('', '', '51', ['Bếp Phụ']).includes('"Bếp Phụ"') && ROLE_CODE_PROMPT('', '', '52', ['Thu ngân']).includes('5230'))
 }
 
+// 같은 글은 같은 대표 직무(2026-12-24, 여러 직무를 뽑는 글이 읽을 때마다 81891·21410·24로 바뀐 사례): AI가 직무를 어떤 순서·어떤 큰 묶음으로 답하든 글에 가장 먼저 나온 직무로 정한다.
+{
+  const post = 'TUYỂN DỤNG\n1. Nhân viên in tem\n2. Kỹ sư QE\n3. Nhân viên pháp chế'
+  const R = [{ group: '81', role: 'Nhân viên in tem' }, { group: '21', role: 'Kỹ sư QE' }, { group: '26', role: 'Nhân viên pháp chế' }]
+  for (const [g, order, t] of [['81', [0, 1, 2], 'Nhân viên in tem'], ['21', [1, 0, 2], 'Kỹ sư QE'], ['26', [2, 1, 0], 'Nhân viên pháp chế']]) {
+    const s4 = seq({ hiring: true, group: g, other_group: '24', evidence: t, title: t, roles: order.map((i) => R[i]) }, { code: '81891', evidence: 'Nhân viên in tem', title: t, roles: [] }, { roles: [] }, { roles: [] })
+    const r = await readOccupationByAi({ title: '', text: post }, s4.ask)
+    assert.deepEqual([r.code, r.evidence, r.title], ['81891', 'Nhân viên in tem', 'Nhân viên in tem'], `첫 읽기가 ${g}를 골라도 같은 대표 직무`)
+    assert.ok(s4.log[1].includes('for this position only: "Nhân viên in tem"') && s4.log[1].includes('\n81891 |'), '코드 질문은 대표 직무 하나와 그 묶음')
+    // 세부 코드를 못 골라도 대표 직무의 묶음·이름이 근거
+    const s5 = seq({ hiring: true, group: g, evidence: t, roles: order.map((i) => R[i]) }, { code: null }, { roles: [] }, { roles: [] })
+    const q = await readOccupationByAi({ title: '', text: post }, s5.ask)
+    assert.deepEqual([q.code, q.evidence, q.reason], ['81', 'Nhân viên in tem', 'ok_group'])
+  }
+  // 사이트 제목이 있는 글은 제목에 적힌 직무가 먼저, 여러 직무를 묶는 제목은 그대로
+  const s6 = seq({ hiring: true, group: '81', evidence: 'Kỹ sư QE', title: 'TUYỂN DỤNG', roles: R }, { code: '21410', evidence: 'Kỹ sư QE', title: 'TUYỂN DỤNG' }, { roles: [] }, { roles: [] })
+  const r6 = await readOccupationByAi({ title: 'Cần tuyển Kỹ sư QE', text: post }, s6.ask)
+  assert.ok(s6.log[1].includes('only: "Kỹ sư QE"')); assert.deepEqual([r6.code, r6.title], ['21410', 'TUYỂN DỤNG'])
+}
+// 묶음 경계(#8277 'Vận hành máy CNC 3 trục'이 81210 ↔ 72230): 첫 읽기가 헷갈린 둘째 묶음까지 한 질문에서 공식 업무 설명을 견준다. 추가 호출 없음.
+{
+  const post = 'KTV VẬN HÀNH CNC\nVận hành máy CNC 3 trục'
+  for (const [g, o] of [['81', '72'], ['72', '81']]) {
+    const s7 = seq({ hiring: true, group: g, other_group: o, evidence: 'Vận hành máy CNC 3 trục', roles: [{ group: g, role: 'KTV VẬN HÀNH CNC' }] }, { code: '72230', evidence: 'Vận hành máy CNC 3 trục', roles: [{ role: 'KTV VẬN HÀNH CNC', code: '72230' }] })
+    const r = await readOccupationByAi({ title: '', text: post }, s7.ask)
+    assert.deepEqual([r.code, r.calls, r.roles], ['72230', 2, [{ code: '72230', role: 'KTV VẬN HÀNH CNC' }]])
+    assert.ok(/\n7223 \|[^\n]*official duties:[^\n]*điều khiển bằng số/.test(s7.log[1]) && /\n8121 \|[^\n]*official duties:[^\n]*quặng/.test(s7.log[1]), '두 묶음의 공식 업무 설명이 함께 보임')
+    assert.ok(!s7.log[1].includes('several positions'), '직무가 하나면 대표 직무 문장 없음')
+  }
+  const s8 = seq({ group: grp, other_group: 'zz' }, { code: cook.code, evidence: 'sơ chế, chế biến món ăn' })
+  assert.equal((await readOccupationByAi({ title, text }, s8.ask)).code, cook.code, '목록에 없는 둘째 묶음은 무시')
+}
+
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')

@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { NavLink } from 'react-router-dom'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useBrandsOptional } from '../../context/BrandsContext'
+import { brandLogoFor } from '../../lib/brandLogo'
+import { cardCompanyParts, cardTitle } from '../../lib/cardText'
+import { isNewJob, isNewToday, type FirstPublished } from '../../lib/firstPublished'
+import type { MapEntry } from '../../lib/mapR1'
+import { formatDistance } from '../../lib/nearSearch'
+import { shortArea } from '../../lib/shortArea'
+import { useJobTitleTranslations } from '../../lib/useJobTranslation'
+import { T } from '../../lib/i18n'
+import type { Job } from '../../types/job'
+import JobCard from '../JobCard'
+import JobPhoto from './JobPhoto'
+import PayLine from './PayLine'
+
+/** 메인 아래쪽 가로 줄(대표 2026-12-23 시안): 오늘 신규 · B등급 · C등급. 넘치는 카드는 가로로 넘긴다. */
+function Row({ className, track: trackClass = '', head, aside, arrows, ad, children }: { className: string; track?: string; ad?: boolean; head: ReactNode; aside?: ReactNode; arrows?: boolean; children: ReactNode }) {
+  const track = useRef<HTMLDivElement>(null)
+  const [edge, setEdge] = useState({ start: true, end: true })
+  const measure = useCallback(() => {
+    const el = track.current
+    if (el) setEdge({ start: el.scrollLeft < 4, end: el.scrollLeft + el.clientWidth > el.scrollWidth - 4 })
+  }, [])
+  useEffect(() => {
+    const el = track.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [measure, children])
+  const go = (way: 1 | -1) => track.current?.scrollBy({ left: way * track.current.clientWidth, behavior: 'smooth' })
+  return <section className={`home-row ${className}`}>
+    <div className="home-row__head"><div>{head}</div>
+      {arrows && !(edge.start && edge.end) && <div className="home-row__arrows">
+        <button type="button" aria-label="Trước" disabled={edge.start} onClick={() => go(-1)}><ChevronLeft size={18} /></button>
+        <button type="button" aria-label="Tiếp theo" disabled={edge.end} onClick={() => go(1)}><ChevronRight size={18} /></button>
+      </div>}
+      {aside}
+    </div>
+    <div className={`home-row__track ${trackClass}`} ref={track} onScroll={measure}>{children}</div>
+    {ad && <p className="ad-badge"><T>Quảng cáo</T></p>}
+  </section>
+}
+
+const WORK_TYPE: Record<NonNullable<Job['employmentType']>, string> = { full_time: 'Toàn thời gian', part_time: 'Bán thời gian', seasonal: 'Thời vụ' }
+const SHIFT = { day: 'Ca ngày', night: 'Ca đêm', rotating: 'Xoay ca' } as Record<string, string>
+const workLabel = (job: Job) => (job.shiftType && SHIFT[job.shiftType]) || (job.employmentType && WORK_TYPE[job.employmentType])
+
+/** 고른 위치·반경·조건에 맞고 최근 7일(베트남 날짜) 안에 처음 공개된 공고만, 최신순. 3개가 넘으면 오른쪽으로 넘긴다. 없으면 숨긴다 — 다른 지역 공고로 채우지 않는다. */
+export function NewTodaySection({ entries, published, href }: { entries: MapEntry[]; published: FirstPublished; href: string }) {
+  const titleTr = useJobTitleTranslations()
+  const fresh = entries.filter(e => isNewJob(e.job.id, published)).sort((a, b) => published.get(b.job.id)!.localeCompare(published.get(a.job.id)!))
+  if (!fresh.length) return null
+  return <Row className="new-today" arrows head={<><h2><T>Việc làm mới quanh nhà</T></h2><p><T>{`${fresh.length} việc làm mới gần bạn trong 7 ngày`}</T></p></>} aside={<NavLink className="near-link" to={href}><T>Xem tất cả</T></NavLink>}>
+    {fresh.map(({ job, distanceKm }) => {
+      const work = workLabel(job)
+      return <NavLink key={job.id} className="new-card" to={`/viec-lam/${job.id}`}>
+        <span className="new-card__pic"><JobPhoto job={job} />{isNewToday(job.id, published) && <b><T>Mới hôm nay</T></b>}</span>
+        <strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
+        <span className="new-card__meta">{distanceKm !== null ? formatDistance(distanceKm) : cardCompanyParts(job.company, shortArea(job.location)).place}{work && <> · <T>{work}</T></>}</span>
+        <span className="new-card__pay"><PayLine job={job} /></span>
+      </NavLink>
+    })}
+  </Row>
+}
+
+/** 오른쪽 위 흰 상자: 로고, 없으면 업체명 */
+function Logo({ job }: { job: Job }) {
+  const logo = brandLogoFor(job, useBrandsOptional())
+  const [failed, setFailed] = useState(false)
+  return <span translate="no" className="ad-image__logo">{logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : <b>{cardCompanyParts(job.company, '').name}</b>}</span>
+}
+
+/** B등급(이미지형, 대표가 고른 사람인 방식): 어두운 업체 사진 + 오른쪽 위 로고 상자 + 아래 글 상자(제목·업체명·급여). 유료 공고가 없으면 숨긴다. */
+export function AdImageSection({ jobs }: { jobs: Job[] }) {
+  const titleTr = useJobTitleTranslations()
+  if (!jobs.length) return null
+  return <Row className="ad-image" ad arrows head={<h2><T>Nhà tuyển dụng nổi bật</T></h2>}>
+    {jobs.map(job => <NavLink key={job.id} className="ad-image__card" to={`/viec-lam/${job.id}`}>
+      <JobPhoto job={job} showLogo={false} />
+      <Logo job={job} />
+      <span className="ad-image__text"><strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
+        <span><span translate="no">{cardCompanyParts(job.company, '').name}</span><b><PayLine job={job} /></b></span></span>
+    </NavLink>)}
+  </Row>
+}
+
+/** C등급(기본형): 기존 공고 카드(JobCard) 그대로, 가로로 넘긴다(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 유료 공고가 없으면 숨긴다. */
+export function AdBasicSection({ jobs }: { jobs: Job[] }) {
+  if (!jobs.length) return null
+  return <Row className="ad-basic" track="home-jobs-grid" ad arrows head={<h2><T>Việc làm bạn nên xem</T></h2>}>
+    {jobs.map(job => <NavLink key={job.id} className="home-card-wrap" to={`/viec-lam/${job.id}`}><JobCard job={job} isApplied={false} /></NavLink>)}
+  </Row>
+}
+
+/** 유료 공고 번호(최근 지정 순) → 지금 공개 중인 공고만 */
+export function adJobs(jobs: Job[], ids: readonly string[]): Job[] {
+  const byId = new Map(jobs.map(job => [job.id, job]))
+  return ids.flatMap(id => byId.get(id) ?? [])
+}
