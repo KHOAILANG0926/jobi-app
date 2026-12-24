@@ -120,9 +120,15 @@ export function AdImageSection({ jobs, paidIds }: { jobs: Job[]; paidIds: readon
 }
 
 /** C등급(기본형): 기존 공고 카드(JobCard) 그대로(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 모바일은 가로로 넘기고, PC(grid)는 4칸씩 아래로 10줄(대표 2026-12-24). 공고 고르기·광고 표시는 B등급과 같다. */
-export function AdBasicSection({ jobs, paidIds, grid = false }: { jobs: Job[]; paidIds: readonly string[]; grid?: boolean }) {
+export function AdBasicSection({ jobs, paidIds, grid = false, total = 0 }: { jobs: Job[]; paidIds: readonly string[]; grid?: boolean; total?: number }) {
   if (!jobs.length) return null
-  return <Row className={`ad-basic${grid ? ' ad-basic--grid' : ''}`} track="home-jobs-grid" ad={jobs.some(job => paidIds.includes(job.id))} arrows={!grid} head={<h2><T>Việc làm bạn nên xem</T></h2>}>
+  const wide = new URLSearchParams(location.search).get('v') === 'b'
+  return <><Row className={`ad-basic${grid ? ' ad-basic--grid' : ''}`} track="home-jobs-grid" ad={jobs.some(job => paidIds.includes(job.id))} arrows={!grid} head={<h2><T>Việc làm bạn nên xem</T></h2>}>
     {jobs.map(job => <NavLink key={job.id} className="home-card-wrap" to={`/viec-lam/${job.id}`}><JobCard job={job} isApplied={false} /></NavLink>)}
   </Row>
+    {total > jobs.length && <NavLink className={`all-jobs${wide ? ' all-jobs--band' : ''}`} to="/viec-lam/tim-kiem">
+      {wide && <img src="/images/mascot.webp" alt="" loading="lazy" />}
+      <span><b><T>{`Xem tất cả ${total} việc làm →`}</T></b>{wide && <small><T>Khám phá việc làm quanh bạn</T></small>}</span>
+    </NavLink>}
+  </>
 }

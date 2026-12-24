@@ -146,6 +146,14 @@
 .home-row.ad-basic { --cols: 4; --gap: 14px; border-top: 0; padding-top: 0; }   /* 기존 공고 목록과 같은 카드·같은 칸 폭 */
 .ad-basic .home-row__track { grid-template-columns: none; }
 .ad-basic--grid .home-row__track { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }   /* PC: 4칸씩 아래로 */
+.all-jobs { display: flex; align-items: center; justify-content: center; height: 60px; margin-top: 20px; border: 1.5px solid var(--near-green); border-radius: 14px; background: #fff; color: var(--near-green); font-size: 17px; text-decoration: none; }
+.all-jobs b { font-weight: 800; }
+.all-jobs:hover { background: var(--near-green); color: #fff; text-decoration: none; }
+.all-jobs--band { position: relative; justify-content: flex-start; height: 112px; padding-left: 150px; overflow: hidden; border: 1px solid #e6dfcd; background: linear-gradient(165deg, #f3efe5, #faf5ec); }
+.all-jobs--band img { position: absolute; left: 40px; bottom: 6px; height: 100px; }
+.all-jobs--band b { display: block; font-size: 21px; }
+.all-jobs--band small { display: block; margin-top: 4px; color: #6b7280; font-size: 14px; }
+.all-jobs--band:hover { background: #efe8d8; color: var(--near-green); }
 
 @media (max-width: 760px) {
   .hme-mobile-toolbar .near-link { min-height: 0; padding: 4px 0; border: 0; background: none; color: var(--near-green); font-size: 13px; }
