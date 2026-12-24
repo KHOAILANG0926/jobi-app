@@ -225,4 +225,10 @@ assert.ok(groups.length > 10 && groups.every((g) => groupPrompt.includes(`${g.co
   assert.deepEqual(seen, [6000, 6000])
 }
 
+// 근무환경이 공장·창고인가(대표 2026-12-24 공단 위치 핀은 공장 글만): 사진 목록의 업종 묶음 그대로, 식당·카페·매장·모르는 값은 아님
+{
+  const { isFactoryEnv } = await import('../../src/lib/photoClass.mjs')
+  assert.deepEqual(['nha_may', 'nha_may_dien_tu', 'kho_hang', 'nha_hang', 'cafe', 'ban_hang_sieu_thi', 'khach_san', '', 'x'].map(isFactoryEnv), [true, true, true, false, false, false, false, false, false])
+}
+
 console.log('read-occupation-ai: 2회 읽기·공식 코드 대조·근거 원문 대조·분류 불가·오류·열쇠 없음 시험 통과')
