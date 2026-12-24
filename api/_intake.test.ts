@@ -631,6 +631,7 @@ const readers = {
   const flip = await replayOne(db, name, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp' }) }, readAddress: async () => ({}),
     precheck: wpPre(async () => ({ findable: true, kind: 'exact', location: two[0], points: [{ address: two[0], lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' })) })
   same([flip.kind, flip.reason, flip.occupation_mismatch], ['review', 'occupation_inconsistent', { before: ['81530'], after: ['33220'] }], '저장된 공고와 대분류가 다르면 판정 불일치')
+  same([flip.after.length, flip.after[0].pin, flip.workplaces.statuses, Array.isArray(flip.deferred)], [1, true, { match: 1 }, true], '불일치로 멈춰도 지점별 위치 결과는 같이 답한다')
   same(r.kind, 'register', '같은 대분류(저장 81530·판정 8153)면 불일치 아님')
   // 단계별 결과(대표 2026-12-22 #1681 2단계): 기존 공고 → 연락처 → 지점별 기존 공고 → 공개 판정(쓰기 경로라 부르지 않음)
   same([r.gates.contact, r.gates.publish, r.gates.branches.length], [{ ok: true, reason: 'ok' }, { status: 'not_run', reason: 'write_path_isolated_only' }, 2], '단계별 결과: 연락처 통과·공개 판정은 격리 DB에서만·지점마다 기존 공고 대조')

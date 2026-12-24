@@ -182,6 +182,10 @@ def run():
     flip = {"kind": "review", "reason": "occupation_inconsistent", "occupation_mismatch": {"before": ["52490"], "after": ["33220"]}, "before": [], "calls": {}}
     rows = "\n".join(m.replay_lines(1, {"name": n1, "job_ids": []}, 200, flip)[0])
     assert "검토 보류 · 사유 occupation_inconsistent" in rows and '직업분류 판정 불일치: 저장된 공고 ["52490"] → 이번 판정 ["33220"]' in rows, rows
+    # 불일치로 멈춰도 지점별 위치 결과는 보이고, 등록 가능 지점으로 세지 않는다(대표 2026-12-23)
+    lines, row = m.replay_lines(1, {"name": n1, "job_ids": []}, 200, {**flip, "after": [{"location": "KCN A", "pin": True}], "workplaces": {"confirmed": 1, "delivered": 1, "statuses": {"match": 1}}, "deferred": ["not_found · KCN B"]})
+    rows = "\n".join(lines)
+    assert 'location "KCN A"' in rows and "not_found · KCN B" in rows and "처음 확정 1" in rows and row["branches"] == 0, rows
     # 단계별 결과(대표 2026-12-22 #1681 2단계): 기존 공고 → 연락처 → 지점별 기존 공고 → 공개 판정(운영에서는 부르지 않음) — 사유 코드·공고 번호만
     staged = {"kind": "register", "before": [], "after": [{}, {}], "calls": {}, "gates": {"existing": {"status": "new"}, "contact": {"ok": True, "reason": "ok"},
               "branches": [{"workplace": "w1", "existing": {"status": "existing", "job_id": 7806}}, {"workplace": "w2", "existing": {"status": "new"}}],
