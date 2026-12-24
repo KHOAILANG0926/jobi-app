@@ -50,9 +50,11 @@ const SHIFT = { day: 'Ca ngày', night: 'Ca đêm', rotating: 'Xoay ca' } as Rec
 const workLabel = (job: Job) => (job.shiftType && SHIFT[job.shiftType]) || (job.employmentType && WORK_TYPE[job.employmentType])
 
 /** 고른 위치·반경·조건에 맞고 최근 7일(베트남 날짜) 안에 처음 공개된 공고만, 최신순. 3개가 넘으면 오른쪽으로 넘긴다. 없으면 숨긴다 — 다른 지역 공고로 채우지 않는다. */
-export function NewTodaySection({ entries, published, href, plain = false }: { entries: MapEntry[]; published: FirstPublished; href: string; plain?: boolean }) {
+export function NewTodaySection({ entries, published, href, plain = false, shownIds = [] }: { entries: MapEntry[]; published: FirstPublished; href: string; plain?: boolean; shownIds?: readonly string[] }) {
   const titleTr = useJobTitleTranslations()
-  const fresh = entries.filter(e => isNewJob(e.job.id, published)).sort((a, b) => published.get(b.job.id)!.localeCompare(published.get(a.job.id)!))
+  const all = entries.filter(e => isNewJob(e.job.id, published)).sort((a, b) => published.get(b.job.id)!.localeCompare(published.get(a.job.id)!))
+  // 바로 위 「주요 일자리」에 이미 나온 공고는 다시 보이지 않는다(대표 2026-12-24). 새 공고가 그것뿐이면 그대로 둔다.
+  const others = all.filter(e => !shownIds.includes(e.job.id)), fresh = others.length ? others : all
   if (!fresh.length && !(plain && published.size)) return null   // PC는 0건이어도 구역을 남기고 안내한다
   if (!fresh.length) return <Row className="new-today new-today--plain" head={<h2><T>Việc làm mới quanh nhà</T></h2>}>
     <NavLink className="new-plain new-plain--empty" to={href}><span><T>Khu vực này chưa có việc làm mới trong 7 ngày</T></span><b><T>Xem tất cả</T><ChevronRight size={20} /></b></NavLink>

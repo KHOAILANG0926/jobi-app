@@ -58,12 +58,14 @@ export interface MapSummaryResult {
   selectionVersion: number
 }
 
-export default function HomeMapExplorer({ onResultsChange, onListTopChange, clearCategoryRequest = 0, showNewToday = true, afterMap }: {
+export default function HomeMapExplorer({ onResultsChange, onListTopChange, clearCategoryRequest = 0, showNewToday = true, shownIds, afterMap }: {
   onResultsChange?: (result: MapSummaryResult) => void
   /** 옆 목록이 처음 보여 주는 공고 번호(쉼표로 이음) — 아래 칸이 같은 공고를 되풀이하지 않게 */
   onListTopChange?: (ids: string) => void
   clearCategoryRequest?: number
   showNewToday?: boolean
+  /** 새 일자리 줄에서 뺄, 위쪽 「주요 일자리」에 나온 공고 */
+  shownIds?: readonly string[]
   /** 지도와 오늘 신규 사이에 두는 칸(주요 일자리) */
   afterMap?: ReactNode
 } = {}) {
@@ -361,7 +363,7 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, clea
         data-in-radius={result.radiusJobs.length} data-matched={result.visibleCount} data-unverified={result.unresolvedCount} data-radius-active={radiusActive} />
     </section>
     {afterMap}
-    {showNewToday && <NewTodaySection entries={listEntries} published={published} href={allHref(true)} plain />}
+    {showNewToday && <NewTodaySection entries={listEntries} published={published} href={allHref(true)} plain shownIds={shownIds} />}
     </>
   )
 }
