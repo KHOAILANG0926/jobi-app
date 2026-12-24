@@ -590,7 +590,8 @@ def job_fields(text: str, r: dict, est: str | None = None) -> dict:
     key = "|".join([re.sub(r"\D", "", phone), r["kind"], re.sub(r"[\W_]+", "", _flat(place))])
     return {"source": "facebook", "source_id": "kr-" + hashlib.sha256(key.encode()).hexdigest()[:24], "kind": "job", "title": f"{JOB_KINDS[r['kind']]} – {place}",
             "text": clean_post_text(text), "job": r["kind"], "region": r["sido"], "address": area if lot else facts.get("station") or area,
-            "company": facts.get("shop", ""), "contact": phone, "facts": facts}
+            "company": facts.get("shop", ""), "contact": phone, "facts": facts,
+            **({"posted_on": est[:10]} if est else {})}  # 글이 올라온 날 — 받는 곳이 오래된 자리를 내리고, 다시 올라온 자리는 되살리는 기준
 
 
 JOB_PROMPT = (
