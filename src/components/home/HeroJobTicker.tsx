@@ -12,7 +12,7 @@ const VIEW = { vi: 'Xem việc này', ko: '이 일자리 보기', en: 'View this
 const VIEW_ALL = { vi: 'Xem việc làm Hàn Quốc', ko: '한국 일자리 보기', en: 'View jobs in Korea' }
 
 /** PC 메인 배너의 한국 일자리 한 줄(대표 2026-12-24 "클릭을 하게 할 수 있는 유도 장치"). 배너 전체가 지금 보이는 공고로 가는 링크 하나다.
- *  한국 사이트에 지금 올라온 공고가 4초마다 바뀌고, 마우스를 올리거나 키보드로 고르면 멈춘다. 공고를 못 받으면 한국 일자리 목록으로 가는 버튼만 보인다. */
+ *  한국 사이트에 지금 올라온 공고가 4초마다 바뀌고, 마우스를 올리거나 키보드로 고르면 멈춘다. 공고를 못 받으면 한국 사이트 메인으로 가는 버튼만(대표 2026-12-24 "한국의 메인 사이트로 가야지") 보인다. */
 export default function HeroJobTicker() {
   const { lang } = useLang()
   const [jobs, setJobs] = useState<KoreaHeroJob[] | null>(null)
@@ -36,7 +36,7 @@ export default function HeroJobTicker() {
   if (!jobs) return null
   const job = jobs[index]
   return (
-    <a className={`home-hero-job home-hero-job--${lang}`} href={`${KOREA_SITE_URL}/jobs${job ? `/${job.id}` : ''}`}
+    <a className={`home-hero-job home-hero-job--${lang}`} href={job ? `${KOREA_SITE_URL}/jobs/${job.id}` : `${KOREA_SITE_URL}/`}
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
       {job && <span className="home-hero-job__line" key={job.id}>
         <strong>{job.pay.min.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US')}{lang === 'ko' ? '원' : ' won'}<small>{UNIT[job.pay.unit][lang]}</small></strong>
