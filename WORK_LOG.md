@@ -1,7 +1,7 @@
 ## 2026-12-25 (Claude) — 웹 가입 화면: 구직자 Zalo 가입, 흰둥이·파랑둥이
 - 요청: 대표 "구직자 가입에 잘로 로그인이 없어 … 저 캐릭터도 바꿔", 기업은 보내 준 서 있는 파랑둥이로, 시안 뒤 "가입 화면 적용".
 - 변경: `/dang-ky` 구직자 = Zalo·이메일 단추(로그인과 같은 틀 `login.css`), 기업 = 이메일 칸 바로(지금 Zalo로 들어오면 구직자로 만들어짐). 첫 화면 캐릭터·로고 교체. 휴대폰에서 기업 카드가 화면 밖으로 밀리던 것을 고침. 가입 처리는 그대로, 앱 가입 화면은 변경 없음.
-- 수정 파일: `src/pages/Signup.tsx`·`src/pages/login.css`·`src/index.css`·`src/data/i18n/{ko,en}.ts`·`public/images/mascot-blue.webp`(새).
+- 수정 파일: `src/pages/Signup.tsx`·`src/pages/login.css`·`src/data/i18n/{ko,en}.ts`·`public/images/mascot-blue.webp`(새).
 - 검증: tsc·build·`npm test`, 실제 화면(PC·휴대폰, 구직자·기업, 가입 성공·오류, Zalo로 넘어가기, 가로 넘침 0).
 
 ## 2026-12-24 (Claude) — 웹 로그인 화면: 로고·문구·단추 두 개
