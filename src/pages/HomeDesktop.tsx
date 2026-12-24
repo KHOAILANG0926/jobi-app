@@ -350,7 +350,6 @@ export function Home() {
             <T>Hàng nghìn cơ hội việc làm tốt đang chờ bạn</T>
           </p>
           <NavLink to="/viec-han-quoc" className="home-hero-search home-hero-cta">
-            <span className="home-hero-cta__icon" aria-hidden>🇰🇷</span>
             <span className="home-hero-cta__text"><T>Việc làm tại Hàn Quốc</T></span>
             <span className="home-hero-cta__arrow" aria-hidden>→</span>
           </NavLink>

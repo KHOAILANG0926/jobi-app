@@ -6898,6 +6898,16 @@ a:hover {
     content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
     background: linear-gradient(90deg, #fff 0%, #fff 34%, rgba(255,255,255,0.72) 42%, rgba(255,255,255,0) 56%);
   }
+  /* 가로지르던 흰 박스 → 왼쪽 글자 아래 작은 검정 버튼(대표 2026-12-24 "B로") */
+  .home-brand-hero--video .home-hero-search {
+    right: auto; bottom: 2.5rem; padding: 0.8rem 1.4rem; gap: 0.6rem;
+    border-color: #111827; border-radius: 8px; background: #111827; box-shadow: none;
+  }
+  .home-brand-hero--video .home-hero-search:hover { background: #1f2937; }
+  .home-brand-hero--video .home-hero-cta__text, .home-brand-hero--video .home-hero-cta__arrow { color: #fff; font-weight: 700; }
+}
+@media (min-width: 1025px) {
+  .home-brand-hero--video::before { background: linear-gradient(90deg, #fff 0%, #fff 37%, rgba(255,255,255,0) 45%); }
 }
 @media (max-width: 768px) { .home-brand-hero__video { display: none; } }
 

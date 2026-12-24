@@ -1,4 +1,4 @@
-// 2026-12-24: HomeDesktop.tsx·index.css — 대표 "이 사진을 대체하자"(캡처: PC 메인 한국 일자리 배너, 데모 demo/home-hero-video): 배너 배경 사진만 일하는 사람들 영상(소리 없음)으로 바꿈. 글자·버튼·칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
+// 2026-12-24: HomeDesktop.tsx·index.css — 대표 "이 사진을 대체하자"(캡처: PC 메인 한국 일자리 배너, 데모 demo/home-hero-video): 배너 배경 사진만 일하는 사람들 영상(소리 없음)으로 바꿈. 가로지르던 흰 한국 일자리 박스·국기는 왼쪽 작은 검정 버튼으로(대표 "너무 유치해"·"B로"). 글자·칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
 // 2026-12-24: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "삭제하지말고 구성은 남겨야지": 유료 지정이 없어도 주목할 기업·꼭 봐야 할 공고 칸을 일반 공고로 채워 남김(pickAdRows), 지도 옆 목록에 보이는 공고는 빼고 채움. 카드 모양·순서 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "7일로 바꾸고": 새 일자리 기준 오늘 → 최근 7일에 맞춰 조건 이름만 newOnly로 바꿈. 화면 틀 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "그 다음에 열릴 때는 내 위치로": 내 위치 단추로 허용한 것도 기억(허용 여부만, 좌표 저장 없음). 기준값 갱신.
@@ -103,7 +103,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "dc0b7a1cf4be5f2ad293cdc79fd653be48e82b900c39a5bb01767a479110036f",
+    "sha256": "2c013cbe3ea11b6b4e6c35514f17ffe0ad91f43601fe11d5730da1c001577dff",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -150,7 +150,7 @@ baseline.push(...[
   },
   {
     "path": "src/index.css",
-    "sha256": "912571dd9fb263731ebe79a30c9e375eee5ec883b9a8212bd063d516fd3d0815",
+    "sha256": "3bcf7d150c026f9fa985d3c1fa01e706ffa993713db5b521ceb9001b06e54182",
     "restore": []
   },
   {
