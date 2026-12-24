@@ -3,7 +3,7 @@
 import { calcDistanceKm, findRegionCenter } from './jobCoords'
 import { formatSearchRadius } from './homeMapSearch'
 import { DEFAULT_FILTERS, EXTRA_CONDITION_GROUPS, formatSalaryOption, type ExtraConditionKey, type HomeMapFilterState, type MapJobPoint } from './homeMapFilters'
-import { isNewToday, type FirstPublished } from './firstPublished'
+import { isNewJob, type FirstPublished } from './firstPublished'
 import { mapSearch, type MapBounds, type MapEntry } from './mapR1'
 import { mapRegionLabel, type MapOrigin } from './mapOrigin'
 import { PAY_LABELS } from './mainJobCards'
@@ -38,7 +38,7 @@ export function formatDistance(km: number): string {
 }
 
 /** scope: radius = 반경 안 · map = 지도 화면 안 · all = 위치 제한 없음 */
-export interface NearQuery { scope: 'radius' | 'map' | 'all'; region: string | null; filters: HomeMapFilterState; newToday: boolean; /** 가까운 순 */ byDistance: boolean }
+export interface NearQuery { scope: 'radius' | 'map' | 'all'; region: string | null; filters: HomeMapFilterState; newOnly: boolean; /** 가까운 순 */ byDistance: boolean }
 
 const EXTRA_ITEMS = EXTRA_CONDITION_GROUPS.flatMap(g => g.items)
 const EXTRA_KEYS = new Set<string>(EXTRA_ITEMS.map(i => i.key))
@@ -57,7 +57,7 @@ export function writeNear(params: URLSearchParams, q: NearQuery): void {
   if (f.salaryMode) params.set('mode', f.salaryMode)
   if (f.extras.length) params.set('extra', f.extras.join(','))
   if (f.occupationGroups?.length) params.set('occ', f.occupationGroups.join(','))
-  if (q.newToday) params.set('moi', '1')
+  if (q.newOnly) params.set('moi', '1')
   if (q.byDistance) params.set('gan', '1')
 }
 
@@ -67,7 +67,7 @@ export function parseNear(search: string): NearQuery | null {
   if (scope !== 'radius' && scope !== 'map' && scope !== 'all') return null
   const num = (key: string) => { const n = Number(p.get(key)); return p.get(key) && Number.isFinite(n) && n > 0 ? n : null }
   return {
-    scope, region: mapRegionLabel(p.get('tu')), newToday: p.get('moi') === '1', byDistance: p.get('gan') === '1',
+    scope, region: mapRegionLabel(p.get('tu')), newOnly: p.get('moi') === '1', byDistance: p.get('gan') === '1',
     filters: {
       ...DEFAULT_FILTERS, radiusKm: num('r') ?? DEFAULT_FILTERS.radiusKm, minSalary: num('min'), maxSalary: num('max'),
       workType: WORK_TYPES.find(v => v === p.get('type')) ?? null, salaryMode: MODES.find(v => v === p.get('mode')),
@@ -85,7 +85,7 @@ export function applyNear(jobs: Job[], q: NearQuery, memory: { origin: MapOrigin
   const lost = (q.scope === 'radius' && !origin) || (q.scope === 'map' && !memory.bounds)
   const r = mapSearch(jobs, q.filters, origin, origin ? q.filters.radiusKm : null, memory.bounds, {})
   const entries = origin ? r.radiusJobs : q.scope === 'map' && !lost ? r.visibleEntries : r.entries
-  return { entries: q.newToday ? entries.filter(e => isNewToday(e.job.id, published, now)) : entries, origin, lost }
+  return { entries: q.newOnly ? entries.filter(e => isNewJob(e.job.id, published, now)) : entries, origin, lost }
 }
 
 const WORK_LABELS = { full_time: 'Toàn thời gian', part_time: 'Bán thời gian', seasonal: 'Thời vụ' } as const
@@ -97,7 +97,7 @@ export function nearConditions(q: NearQuery): { key: string; label: string; with
   const out: { key: string; label: string; without: NearQuery }[] = []
   if (q.scope === 'radius') out.push({ key: 'radius', label: `${q.region ?? 'Vị trí đã chọn'} · ${formatSearchRadius(f.radiusKm)}`, without: { ...q, scope: 'all', region: null, byDistance: false } })
   if (q.scope === 'map') out.push({ key: 'map', label: 'Trong khung bản đồ', without: { ...q, scope: 'all' } })
-  if (q.newToday) out.push({ key: 'new', label: 'Mới hôm nay', without: { ...q, newToday: false } })
+  if (q.newOnly) out.push({ key: 'new', label: 'Mới trong 7 ngày', without: { ...q, newOnly: false } })
   if (f.minSalary !== null) out.push({ key: 'min', label: `Lương tối thiểu ${formatSalaryOption(f.minSalary).replace('+', '')}`, without: drop({ minSalary: null }) })
   if (f.maxSalary != null) out.push({ key: 'max', label: `Lương tối đa ${formatSalaryOption(f.maxSalary).replace('+', '')}`, without: drop({ maxSalary: null }) })
   if (f.salaryMode) out.push({ key: 'mode', label: f.salaryMode === 'negotiable' ? 'Lương thỏa thuận' : 'Lương theo ngày / giờ', without: drop({ salaryMode: undefined }) })

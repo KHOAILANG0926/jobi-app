@@ -1,3 +1,4 @@
+// 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "7일로 바꾸고": 새 일자리 기준 오늘 → 최근 7일에 맞춰 조건 이름만 newOnly로 바꿈. 화면 틀 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "그 다음에 열릴 때는 내 위치로": 내 위치 단추로 허용한 것도 기억(허용 여부만, 좌표 저장 없음). 기준값 갱신.
 // 2026-12-23: DesktopHomeMapExplorer.tsx — 대표 "내 위치를 눌러야 위성으로 내 위치를 확인하지": 지도 위 단추에 글자(Vị trí của tôi)를 넣고, 누르면 위성 사진으로 내 위치를 가까이 보여 줌(useMyLocationView). 기준값 갱신.
 // 2026-12-23: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx·index.css — 대표 지시(데모 demo/home-redesign): PC 주요 일자리 칸을 지도 바로 아래(오늘 신규 위)로 옮기고 위 간격만 맞춤. 카드 모양 변경 없음. 기준값 갱신.
@@ -114,7 +115,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "36461f394c280072e6d5d1eec82085d1f304fa0472c5d0802ddd7ad6e6e93112",
+    "sha256": "71b194cb095525b0cd17c34f1ea123ad43db038528371813493aee325bef4f70",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",

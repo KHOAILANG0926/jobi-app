@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useBrandsOptional } from '../../context/BrandsContext'
 import { brandLogoFor } from '../../lib/brandLogo'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
-import { isNewToday, type FirstPublished } from '../../lib/firstPublished'
+import { isNewJob, isNewToday, type FirstPublished } from '../../lib/firstPublished'
 import type { MapEntry } from '../../lib/mapR1'
 import { formatDistance } from '../../lib/nearSearch'
 import { shortArea } from '../../lib/shortArea'
@@ -48,16 +48,16 @@ const WORK_TYPE: Record<NonNullable<Job['employmentType']>, string> = { full_tim
 const SHIFT = { day: 'Ca ngày', night: 'Ca đêm', rotating: 'Xoay ca' } as Record<string, string>
 const workLabel = (job: Job) => (job.shiftType && SHIFT[job.shiftType]) || (job.employmentType && WORK_TYPE[job.employmentType])
 
-/** 고른 위치·반경·조건에 맞고 오늘(베트남 날짜) 처음 공개된 공고만. 없으면 숨긴다 — 다른 지역 공고로 채우지 않는다. */
+/** 고른 위치·반경·조건에 맞고 최근 7일(베트남 날짜) 안에 처음 공개된 공고만, 최신순. 3개가 넘으면 오른쪽으로 넘긴다. 없으면 숨긴다 — 다른 지역 공고로 채우지 않는다. */
 export function NewTodaySection({ entries, published, href }: { entries: MapEntry[]; published: FirstPublished; href: string }) {
   const titleTr = useJobTitleTranslations()
-  const fresh = entries.filter(e => isNewToday(e.job.id, published)).sort((a, b) => published.get(b.job.id)!.localeCompare(published.get(a.job.id)!))
+  const fresh = entries.filter(e => isNewJob(e.job.id, published)).sort((a, b) => published.get(b.job.id)!.localeCompare(published.get(a.job.id)!))
   if (!fresh.length) return null
-  return <Row className="new-today" head={<><h2><T>Hôm nay có gì mới quanh nhà?</T></h2><p><T>{`${fresh.length} việc làm mới gần bạn`}</T></p></>} aside={<NavLink className="near-link" to={href}><T>Xem tất cả</T></NavLink>}>
+  return <Row className="new-today" arrows head={<><h2><T>Việc làm mới quanh nhà</T></h2><p><T>{`${fresh.length} việc làm mới gần bạn trong 7 ngày`}</T></p></>} aside={<NavLink className="near-link" to={href}><T>Xem tất cả</T></NavLink>}>
     {fresh.map(({ job, distanceKm }) => {
       const work = workLabel(job)
       return <NavLink key={job.id} className="new-card" to={`/viec-lam/${job.id}`}>
-        <span className="new-card__pic"><JobPhoto job={job} /><b><T>Mới hôm nay</T></b></span>
+        <span className="new-card__pic"><JobPhoto job={job} />{isNewToday(job.id, published) && <b><T>Mới hôm nay</T></b>}</span>
         <strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
         <span className="new-card__meta">{distanceKm !== null ? formatDistance(distanceKm) : cardCompanyParts(job.company, shortArea(job.location)).place}{work && <> · <T>{work}</T></>}</span>
         <span className="new-card__pay"><PayLine job={job} /></span>

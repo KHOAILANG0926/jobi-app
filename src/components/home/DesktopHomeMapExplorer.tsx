@@ -275,9 +275,9 @@ export default function HomeMapExplorer({ onResultsChange, clearCategoryRequest 
   const salaryOptions = [5, 6, 7, 8, 9, 10, 12, 15, 20].map(m => m * 1_000_000)
   const toggleExtra = (key: ExtraConditionKey) => update({ extras: filters.extras.includes(key) ? filters.extras.filter(k => k !== key) : [...filters.extras, key] })
   /** 전체 일자리 목록으로 — 위치·반경·조건·정렬을 그대로 넘긴다(좌표는 주소에 넣지 않음, lib/nearSearch) */
-  const allHref = (newToday = false) => {
+  const allHref = (newOnly = false) => {
     const p = new URLSearchParams()
-    writeNear(p, { scope: radiusActive ? 'radius' : bounds ? 'map' : 'all', region: origin.kind === 'region' ? origin.label : null, filters, newToday, byDistance: radiusActive && sortBy === 'distance' })
+    writeNear(p, { scope: radiusActive ? 'radius' : bounds ? 'map' : 'all', region: origin.kind === 'region' ? origin.label : null, filters, newOnly, byDistance: radiusActive && sortBy === 'distance' })
     if (sortBy === 'salary') p.set('sort', 'salary')
     return `/viec-lam/tim-kiem?${p}`
   }

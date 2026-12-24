@@ -323,11 +323,11 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
   const total = listEntries.length
   const groups = useMemo(() => sortNear(listEntries, sortBy, origin.point, published), [listEntries, sortBy, origin, published])
   /** 전체 일자리 목록으로 — 위치·반경·조건·정렬을 그대로 넘긴다(좌표는 주소에 넣지 않음, lib/nearSearch) */
-  const allHref = (newToday = false) => {
+  const allHref = (newOnly = false) => {
     const p = new URLSearchParams()
     const region = radiusActive ? null : REGION_MACRO_TABS.flatMap(tab => tab.provinces).find(item => item.label === chosenRegion)?.id
     if (region) p.set('region', region)
-    writeNear(p, { scope: radiusActive ? 'radius' : 'all', region: origin.kind === 'region' ? origin.label : null, filters, newToday, byDistance: radiusActive && sortBy === 'distance' })
+    writeNear(p, { scope: radiusActive ? 'radius' : 'all', region: origin.kind === 'region' ? origin.label : null, filters, newOnly, byDistance: radiusActive && sortBy === 'distance' })
     if (sortBy === 'salary') p.set('sort', 'salary')
     return `/viec-lam/tim-kiem?${p}`
   }
