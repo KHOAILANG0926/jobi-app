@@ -6,7 +6,7 @@ export function DeleteAccount() {
   return (
     <div className="page page--narrow" style={{ padding: '2rem 1rem', maxWidth: 760, margin: '0 auto', lineHeight: 1.9 }}>
       <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.5rem' }}>Yêu cầu xóa tài khoản và dữ liệu</h1>
-      <p style={{ color: '#888', marginBottom: '2rem' }}>Việc gần Bạn · ứng dụng Việc gần Bạn (vn.viecganban.app)</p>
+      <p style={{ color: '#888', marginBottom: '2rem' }}>Việc gần tôi · ứng dụng Việc gần tôi (vn.viecganban.app)</p>
 
       <h2 style={h2}>1. Cách gửi yêu cầu</h2>
       <p>

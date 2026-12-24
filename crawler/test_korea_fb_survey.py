@@ -165,6 +165,7 @@ check("급수·인원·상세 줄(전화 줄은 뺌)", facts("tuyển 2 bạn\nt
 check("역은 적는 말이 달라도 같은 자리", k.job_fields(A.replace("효창공원역", "ga Nonhyeon"), {**ans, "area": "ga Nonhyeon", "station": "논현역", "q": {"station": "ga Nonhyeon"}})["source_id"]
       == k.job_fields(A.replace("효창공원역", "논현역"), {**ans, "area": "논현역", "station": "논현역", "q": {"station": "논현역"}})["source_id"])
 check("다시 올린 같은 자리는 같은 번호", k.job_fields("Mọi người ơi\n" + A.replace("12.000w", "11.000w"), ans)["source_id"] == j["source_id"])
+check("올라온 날을 함께 보냄(모르면 칸 없음)", k.job_fields(A, ans, "2026-12-20T10:00:00")["posted_on"] == "2026-12-20" and "posted_on" not in j)
 def sid(area): return k.job_fields(A.replace("효창공원역", area), {**ans, "area": area, "station": ""})["source_id"]
 check("번지 뒤 건물·층은 같은 자리, 다른 번지는 다른 자리", sid("서울 강남구 선릉로 530") == sid("서울 강남구 선릉로 530 고담식당 2F") == sid("서울 강남구 선릉로 530, 2층")
       and len({sid(x) for x in ("서울 강남구 선릉로 530", "서울 강남구 선릉로 53", "서울 강남구 선릉로 530-1", "서울 강남구 강남대로 96길 12", "서울 강남구 강남대로 96길 14", "서울 강남구 강남대로 96")}) == 6)

@@ -190,7 +190,7 @@ export default function DetailScreen() {
           )}
         </section>
       )}
-      <p className="app-warn">⚠️ Việc gần Bạn không thu phí. Cẩn thận nếu bị yêu cầu đặt cọc, mã OTP hoặc chuyển tiền.</p>
+      <p className="app-warn">⚠️ Việc gần tôi không thu phí. Cẩn thận nếu bị yêu cầu đặt cọc, mã OTP hoặc chuyển tiền.</p>
       {action.kind === 'none' && <p className="app-state" role="status">Tin này chưa có số điện thoại hay Zalo của nhà tuyển dụng. Nếu phần mô tả công việc có ghi cách liên hệ, vui lòng dùng thông tin đó.</p>}
 
       <div className="app-actionbar" data-testid="app-actionbar" data-action={action.kind}>

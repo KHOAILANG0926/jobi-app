@@ -440,7 +440,7 @@ export function RecommendSection({ jobs }: { jobs: Job[] }) {
       {!open && !active && (
         <div className="rec-empty">
           <p className="rec-empty__text">
-            Cho chúng tôi biết <strong><T>khu vực, mức lương và khung giờ</T></strong> bạn muốn — Việc gần Bạn sẽ
+            Cho chúng tôi biết <strong><T>khu vực, mức lương và khung giờ</T></strong> bạn muốn — Việc gần tôi sẽ
             tự động chọn ra những tin tuyển dụng phù hợp nhất.
           </p>
           <button className="btn btn--primary btn--sm" onClick={() => setOpen(true)}>
