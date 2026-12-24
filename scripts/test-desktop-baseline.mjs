@@ -1,3 +1,4 @@
+// 2026-12-24: HomeDesktop.tsx — 대표 "삭제하지말고 구성은 남겨야지": 유료 지정이 없어도 주목할 기업·꼭 봐야 할 공고 칸을 일반 공고로 채워 남김(pickAdRows). 카드 모양·순서 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "7일로 바꾸고": 새 일자리 기준 오늘 → 최근 7일에 맞춰 조건 이름만 newOnly로 바꿈. 화면 틀 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "그 다음에 열릴 때는 내 위치로": 내 위치 단추로 허용한 것도 기억(허용 여부만, 좌표 저장 없음). 기준값 갱신.
 // 2026-12-23: DesktopHomeMapExplorer.tsx — 대표 "내 위치를 눌러야 위성으로 내 위치를 확인하지": 지도 위 단추에 글자(Vị trí của tôi)를 넣고, 누르면 위성 사진으로 내 위치를 가까이 보여 줌(useMyLocationView). 기준값 갱신.
@@ -100,7 +101,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "a71bc3d77cdb7c0790bc1cf28e067719c43273fd3c0e3bd1204684f8c054745d",
+    "sha256": "b8d2a99f3af3547b76da3b0e7e64d5ced56f964f7c72e332531ad110967694ab",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",

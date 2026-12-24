@@ -4,8 +4,8 @@ import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer, { type MapSummaryResult } from '../components/home/DesktopHomeMapExplorer'
 import MapSummaryResults from '../components/home/MapSummaryResults'
 import PremiumJobsSection from '../components/home/PremiumJobsSection'
-import { AdBasicSection, AdImageSection, adJobs } from '../components/home/HomeRows'
-import { pickPremiumJobs } from '../lib/premiumJobs'
+import { AdBasicSection, AdImageSection } from '../components/home/HomeRows'
+import { pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
 import { usePremiumJobIds } from '../lib/usePremiumJobIds'
 import { useBrandsOptional } from '../context/BrandsContext'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
@@ -275,6 +275,7 @@ export function Home() {
       return { featured: selected, remaining: partitionMainCards(filtered, selected).remaining }
     }, [filtered, premiumIds, brands],
   )
+  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured), [jobs, premiumIds, brands, featured])
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
 
@@ -456,8 +457,8 @@ export function Home() {
       )}
 
       {!showResults && <>
-        <AdImageSection jobs={adJobs(jobs, premiumIds.B)} />
-        <AdBasicSection jobs={adJobs(jobs, premiumIds.C)} />
+        <AdImageSection jobs={adRows.B} paidIds={premiumIds.B} />
+        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} />
       </>}
 
       <ApplyModal status={status} job={applyJob} profile={profile} onConfirm={confirm} onClose={close} onRetry={retry} />

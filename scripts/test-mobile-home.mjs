@@ -221,7 +221,7 @@ try {
     results.push({ kind: 'browser-only-fixture', case: `map-region-account-${label}`, ok: true })
     await ctx.close()
   }
-  // 대표 2026-12-23 메인 개편: 순서(A등급 → 지도·목록 → 오늘 신규 → B → C), 목록만 스크롤·이어 불러오기, 핀 작은 창, 전체 보기 조건 유지, 유료·신규 없으면 숨김.
+  // 대표 2026-12-23 메인 개편: 순서(A등급 → 지도·목록 → 오늘 신규 → B → C), 목록만 스크롤·이어 불러오기, 핀 작은 창, 전체 보기 조건 유지, 신규 없으면 그 칸만 숨기고 B·C 칸은 유료 지정이 없어도 일반 공고로 채워 남김(대표 2026-12-24).
   // WebGL이 없는 대체 지도로 돌린다 — 바탕 그림을 못 받아도 핀이 그려진다.
   for (const mobile of [false, true]) for (const paid of [true, false]) {
     const label = `${mobile ? 'mobile' : 'desktop'}-${paid ? 'ads' : 'no-ads'}`
@@ -261,11 +261,15 @@ try {
     await p.getByRole('combobox', { name: 'Sắp xếp', exact: true }).selectOption('salary')
     await p.waitForFunction(() => document.querySelector('.near-list__label'))
     await p.getByRole('combobox', { name: 'Sắp xếp', exact: true }).selectOption('distance')
-    // 구역 순서, 유료·신규가 없으면 숨김, 메인에 긴 전체 목록 없음
+    // 구역 순서, 신규가 없으면 그 칸만 숨김(B·C 칸은 남음), 메인에 긴 전체 목록 없음
     const order = ['.hme__map', ...(mobile ? [] : ['.pjs']), '.new-today', '.ad-image', '.ad-basic']   // PC 주요 일자리는 지도와 오늘 신규 사이(대표 2026-12-23)
     const tops = await p.evaluate(list => list.map(q => { const el = document.querySelector(q); return el ? el.getBoundingClientRect().top + scrollY : null }), order)
     if (paid) assert.ok(tops.every((y, i) => y !== null && (i === 0 || y > tops[i - 1])), `${label}: 순서 ${tops}`)
-    else assert.deepEqual(tops.filter((_, i) => ['.new-today', '.ad-image', '.ad-basic'].includes(order[i])), [null, null, null], `${label}: 빈 구역은 숨김`)
+    else {
+      assert.deepEqual(order.filter((_, i) => tops[i] === null), ['.new-today'], `${label}: 신규만 숨고 B·C 칸은 남음`)
+      for (const row of ['.ad-image', '.ad-basic']) assert.equal(await p.locator(`${row} .home-row__track > *`).count(), 8, `${label}: ${row} 일반 공고로 채움`)
+    }
+    assert.equal(await p.locator('.ad-badge').count(), paid ? 2 : 0, `${label}: 광고 표시는 유료 공고가 있을 때만`)
     assert.equal(await p.getByText('Tất cả kết quả', { exact: true }).locator('visible=true').count(), 0, `${label}: 긴 목록 없음`)
     if (paid) {
       assert.equal(await p.locator('.new-card').count(), 5, `${label}: 반경 밖 신규(Xa)는 넣지 않음`)

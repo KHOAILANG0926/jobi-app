@@ -3,7 +3,9 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer from '../components/home/HomeMapExplorer'
 import { HomeDiscovery } from '../components/home/HomeDiscovery'
-import { AdBasicSection, AdImageSection, adJobs } from '../components/home/HomeRows'
+import { AdBasicSection, AdImageSection } from '../components/home/HomeRows'
+import { pickAdRows } from '../lib/premiumJobs'
+import { useBrandsOptional } from '../context/BrandsContext'
 import { usePremiumJobIds } from '../lib/usePremiumJobIds'
 import FeaturedJobsSection, { selectFeaturedJobs } from '../components/FeaturedJobsSection'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
@@ -171,6 +173,7 @@ export function Home() {
   const { jobs, jobsError } = useJobs()
   const conditions = useHomeJobConditions()
   const premiumIds = usePremiumJobIds()
+  const brands = useBrandsOptional()
   const { user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -267,6 +270,7 @@ export function Home() {
   const { featured, remaining } = useMemo(
     () => partitionMainCards(filtered, selectFeaturedJobs(filtered)), [filtered],
   )
+  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured), [jobs, premiumIds, brands, featured])
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
 
@@ -351,8 +355,8 @@ export function Home() {
         renderBeforeMap={(state) => <HomeDiscovery state={{ ...state, jobs: displayHomeJobs(state.jobs) }} />} />
 
       {/* 대표 2026-12-23: 지도·목록 → 오늘 신규(HomeMapExplorer 안) → B등급 → C등급에서 끝낸다 */}
-      <AdImageSection jobs={adJobs(jobs, premiumIds.B)} />
-      <AdBasicSection jobs={adJobs(jobs, premiumIds.C)} />
+      <AdImageSection jobs={adRows.B} paidIds={premiumIds.B} />
+      <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} />
 
       </div>{/* /.home-top-bg */}
 
