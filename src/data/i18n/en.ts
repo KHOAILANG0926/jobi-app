@@ -2382,4 +2382,9 @@ export const EN: Record<string, string> = {
   "Lưu việc làm bạn thích": "Save jobs you like",
   "Theo dõi đơn ứng tuyển": "Track your applications",
   "Xem việc làm mới quanh bạn": "See new jobs near you",
+  "Đăng nhập ngay": "Log in now",
+  "và tìm việc làm quanh bạn!": "and find jobs near you!",
+  "Bắt đầu ngay với Zalo": "Get started with Zalo",
+  "Đăng nhập bằng email": "Log in with email",
+  "Mật khẩu": "Password",
 }

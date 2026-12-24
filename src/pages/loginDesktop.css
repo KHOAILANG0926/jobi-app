@@ -48,3 +48,22 @@
 .login-pc--e .btn-zalo-login { order: 6; }
 .login-pc--e .auth-divider { order: 5; margin-top: 24px; }
 .login-pc--e .auth-page__footer { order: 7; }
+/* 시안 F: 다방 방식(대표가 보낸 참고 화면) — 로고·문구·큰 단추만, 이메일 칸은 단추를 누르면 열린다 */
+.login-pc--f { display: block; width: 476px; box-sizing: border-box; padding: 64px 68px 52px; border-radius: 4px; box-shadow: none; }
+.login-pc__intro { text-align: center; }
+.login-pc__intro img { width: 290px; }
+.login-pc__intro p { margin: 72px 0 36px; color: #1b1d20; font-size: 20px; font-weight: 700; line-height: 1.6; }
+.login-pc__intro span { display: block; }
+.login-pc--f .page-header { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.login-pc--f .form-card { display: flex; flex-direction: column; gap: 12px; padding: 0; }
+.login-pc--f .btn-zalo-login, .login-pc__email { position: relative; width: 100%; height: 56px; border-radius: 6px; font-family: inherit; font-size: 15px; font-weight: 700; }
+.login-pc__email { border: 1px solid #dcdfe3; background: #fff; color: #1b1d20; cursor: pointer; }
+.login-pc__email:hover { background: #f8f9fa; }
+.login-pc--f .btn-zalo-login svg, .login-pc__email svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.login-pc--f .is-choice .auth-divider, .login-pc--f .is-choice .field, .login-pc--f .is-choice .auth-page__forgot, .login-pc--f .is-choice .btn--block, .login-pc--f .field__label { display: none; }
+.login-pc--f .field__input { height: 54px; border-radius: 6px; }
+.login-pc--f .field { margin: 0; }
+.login-pc--f .auth-divider::before, .login-pc--f .auth-divider::after { background: #e5e8eb; }
+.login-pc--f .auth-page__forgot { margin: 0; }
+.login-pc--f .btn--block { height: 56px; border-radius: 6px; }
+.login-pc--f .auth-page__footer { margin: 28px 0 0; padding: 0; border: 0; font-size: 15px; }
