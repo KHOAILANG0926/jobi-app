@@ -396,11 +396,7 @@ export function Layout() {
         <div className="header-top">
           <div className="header-top__inner">
             <NavLink to="/" className="header-top__brand">
-              <img src="/logo.png" alt="logo" className="header-top__logo" />
-              <span className="header-top__brand-copy">
-                <span className="header-top__title">Việc gần tôi</span>
-                <span className="header-top__tagline">Kết nối cơ hội, vươn xa tương lai</span>
-              </span>
+              <img src="/images/logo-wordmark.webp" alt="Việc gần tôi" width="707" height="260" className="header-top__logo" />
             </NavLink>
             {/* Lee 2026-11-08 "촌스럽다 → 지금 바꿔": 알바몬처럼 로고 옆 검색 칸. 사용자·등록 버튼은 원래 자리(첫 줄 오른쪽) — 로그인하면 버튼이 늘어 메뉴 줄에 두면 넘침 */}
             <form className="header-search" role="search" onSubmit={(e) => { e.preventDefault(); const q = headerQuery.trim(); navigate(q ? `/viec-lam/tim-kiem?q=${encodeURIComponent(q)}` : '/viec-lam/tim-kiem') }}>
