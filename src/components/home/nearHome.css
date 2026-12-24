@@ -118,6 +118,10 @@
 .new-plain__meta svg { flex: none; color: var(--near-green); }
 .home-row__track > a.new-plain--all { flex-direction: row; align-items: center; justify-content: center; gap: 4px; border-style: dashed; background: transparent; color: var(--near-green); font-size: 15px; font-weight: 600; }
 
+.new-today--plain .home-row__track:has(> .new-plain--empty) { grid-auto-columns: 100%; }
+.home-row__track > a.new-plain--empty { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; min-height: 96px; padding: 18px 24px; color: #4b5563; font-size: 15px; }
+.new-plain--empty b { display: flex; align-items: center; gap: 4px; flex: none; color: var(--near-green); font-weight: 600; }
+
 .ad-badge { width: fit-content; margin: 10px 0 0 auto; padding: 2px 8px; border: 1px solid #dfe3e8; border-radius: 6px; background: #fff; color: #8a929c; font-size: 11px; line-height: 16px; }
 .ad-image__card { position: relative; display: block; height: 250px; border-radius: 18px; overflow: hidden; background: #1f2937; }
 .ad-image__card > .job-photo { height: 100%; }

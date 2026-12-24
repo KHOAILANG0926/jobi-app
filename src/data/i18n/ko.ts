@@ -2357,6 +2357,7 @@ export const KO: Record<string, string> = {
   "Xem tất cả {0} việc làm →": "{0}건 전체 보기 →",
   "Đang tải thêm…": "더 불러오는 중…",
   "Việc làm mới quanh nhà": "우리 동네 새 일자리",
+  "Khu vực này chưa có việc làm mới trong 7 ngày": "이 지역은 최근 7일 내 새 일자리가 없어요",
   "{0} việc làm mới gần bạn trong 7 ngày": "최근 7일 내 주변 새 일자리 {0}건",
   "Mới hôm nay": "오늘 신규",
   "Mới trong 7 ngày": "최근 7일 새 일자리",

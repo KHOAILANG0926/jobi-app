@@ -53,7 +53,10 @@ const workLabel = (job: Job) => (job.shiftType && SHIFT[job.shiftType]) || (job.
 export function NewTodaySection({ entries, published, href, plain = false }: { entries: MapEntry[]; published: FirstPublished; href: string; plain?: boolean }) {
   const titleTr = useJobTitleTranslations()
   const fresh = entries.filter(e => isNewJob(e.job.id, published)).sort((a, b) => published.get(b.job.id)!.localeCompare(published.get(a.job.id)!))
-  if (!fresh.length) return null
+  if (!fresh.length && !(plain && published.size)) return null   // PC는 0건이어도 구역을 남기고 안내한다
+  if (!fresh.length) return <Row className="new-today new-today--plain" head={<h2><T>Việc làm mới quanh nhà</T></h2>}>
+    <NavLink className="new-plain new-plain--empty" to={href}><span><T>Khu vực này chưa có việc làm mới trong 7 ngày</T></span><b><T>Xem tất cả</T><ChevronRight size={20} /></b></NavLink>
+  </Row>
   return <Row className={`new-today${plain ? ' new-today--plain' : ''}`} arrows head={<><h2><T>Việc làm mới quanh nhà</T></h2><p><T>{`${fresh.length} việc làm mới gần bạn trong 7 ngày`}</T></p></>} aside={<NavLink className="near-link" to={href}><T>Xem tất cả</T></NavLink>}>
     {fresh.map(({ job, distanceKm }) => {
       const work = workLabel(job)
