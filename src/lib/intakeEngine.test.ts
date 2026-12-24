@@ -244,6 +244,7 @@ for (const [over, reason] of [
   if (ok.r.kind !== 'register') throw new Error(`이름 없는 공장: ${ok.r.kind}`)
   eq([ok.r.jobs[0]!.company, ok.r.jobs[0]!.location, ok.sent[0]!.no_company, ok.sent[0]!.park_pin], ['', 'KCN Quang Châu, Bắc Giang', true, true], '공장 → 공단 위치, 회사 칸은 비움')
   eq((await run(occ('', '8212'))).r.kind, 'register', '근무환경을 몰라도 생산직이면 공장')
+  for (const code of ['21410', '17220', '4110', '1311']) eq((await run(occ('', code))).r.kind, 'register', `근무환경을 몰라도 공단에서 뽑는 엔지니어·사무·관리직이면 공장(${code}, 대표 2026-12-25)`)
   for (const [env, code] of [['nha_hang', '9412'], ['cafe', '8212'], ['', '5131'], ['', '']] as const) {
     const { r, sent } = await run(occ(env, code))
     eq([r.kind, 'reason' in r ? r.reason : '', sent.length], ['refused', 'no_company_text', 0], `가게·식당·업무 불명은 수집 안 함(${env || code || '-'})`)

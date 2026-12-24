@@ -104,6 +104,7 @@ export function parkWordsOf(address: string): string[] {
   return []
 }
 
+const PART_CUT = /[,(;]|\s[-–]\s/
 /** 주소에 적힌 공단 이름을 원문 글자로("Lô C2, KCN Quang Châu, Bắc Giang" → "KCN Quang Châu"). 어느 공단인지 안 적혔으면 ''. 이름의 범위는 parkWordsOf 한 곳. */
 export function parkLabel(address: string | null | undefined): string {
   for (const part of String(address ?? '').split(/[,(;]|\s[-–]\s/)) {
@@ -118,7 +119,9 @@ export function parkLabel(address: string | null | undefined): string {
       return `${cluster ? 'CCN' : 'KCN'} ${words.slice(i, i + n).join(' ').replace(/[.:!]+$/, '')}`
     }
   }
-  return ''
+  // 공단 낱말 없이 공단 표의 상표 이름만 적은 주소("VSIP – Bắc Ninh")
+  const brand = String(address ?? '').split(PART_CUT).map((x) => x.trim()).find((x) => PARK_BRANDS.includes(foldText(x).split(' ')[0] ?? ''))
+  return brand ? parkLabel(`KCN ${brand}`) : ''
 }
 
 const PARK_START = /^(?:kcn|ccn|khu cong nghiep|cum cong nghiep|khu cn|cum cn) /

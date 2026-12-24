@@ -17,7 +17,7 @@ const MASKED_PHONE = /\d[\d .]{2,}\*{2,}/
 // 그 줄들은 원문 글이 아니라 이미 칸에 들어 있는 입력값이라 '원문 줄이 빠졌는가' 대조 대상이 아니다(#797 Codex). 붙여 넣은 진짜 원문에는 적용하지 않는다(첫 줄 조건).
 const FORM_LABEL = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*:\s/
 export function sourceLines(text: string | null | undefined): string[] {
-  const lines = String(text ?? '').split(/\r\n|\n|\r/).map((l) => l.trim()).filter((l) => l && !MASKED_PHONE.test(l) && !SITE_CHROME.test(fold(l)))
+  const lines = String(text ?? '').split(/\r\n|\n|\r/).map((l) => l.trim()).filter((l) => l && l !== '[?]' && !MASKED_PHONE.test(l) && !SITE_CHROME.test(fold(l)))
   return /^title:\s/.test(lines[0] ?? '') ? lines.filter((l) => !FORM_LABEL.test(l)) : lines
 }
 
