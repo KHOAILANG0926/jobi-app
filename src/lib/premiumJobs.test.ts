@@ -1,4 +1,4 @@
-import { pickAdRows, pickPremiumJobs } from './premiumJobs.ts'
+import { PC_LIST_MIN, pickAdRows, pickPremiumJobs } from './premiumJobs.ts'
 import type { Job } from '../types/job'
 
 function eq(got: unknown, want: unknown) { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`premiumJobs: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`) }
@@ -35,4 +35,14 @@ eq(ids(some.B).includes('sb-18'), false)
 // 지도 옆 목록에 보이는 공고는 C 칸을 채우지 않음(지정한 공고는 그대로)
 const listed = pickAdRows(many, { B: [], C: ['sb-9'] }, [], top, ['sb-10', 'sb-9'])
 eq([ids(listed.C)[0], ids(listed.C).includes('sb-10')], ['sb-9', false])
+// PC 「꼭 봐야 할 공고」는 10줄까지(대표 2026-12-24): 다른 회사 먼저, 모자라면 같은 회사의 다른 공고, 그래도 모자라면 꽉 찬 줄까지만
+const big = Array.from({ length: 70 }, (_, i) => job(i + 1, { company: `Quán số ${String.fromCharCode(65 + i % 30)}` }))
+const bigTop = pickPremiumJobs(big, [], [])
+const tall = pickAdRows(big, { B: [], C: [] }, [], bigTop, [], PC_LIST_MIN)
+eq([PC_LIST_MIN, tall.B.length, tall.C.length], [40, 8, 40])
+eq(new Set(ids([...bigTop, ...tall.B, ...tall.C])).size, 52)
+eq(new Set(tall.C.slice(0, 18).map(j => j.company)).size, 18)
+const few = big.slice(0, 35), fewTop = pickPremiumJobs(few, [], [])
+eq(pickAdRows(few, { B: [], C: [] }, [], fewTop, [], PC_LIST_MIN).C.length, 20)
+eq(pickAdRows(big, { B: [], C: [] }, [], bigTop).C.length, 8)
 console.log('premiumJobs: ok')

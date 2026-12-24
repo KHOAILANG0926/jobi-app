@@ -1,3 +1,4 @@
+// 2026-12-24: HomeDesktop.tsx — 대표 "꼭 봐야 할 공고 밑에 4줄만 있으니까 너무 허전하잖아, 한 10줄까진 만들자": PC 꼭 봐야 할 공고를 가로 넘김 대신 4칸씩 아래로 최대 10줄. 카드·칸 폭은 그대로, 모바일 변경 없음.
 // 2026-12-24: HomeDesktop.tsx·index.css — 대표 "다 영상으로 보이고 글은 그대로"·"클릭을 하게 할 수 있는 유도 장치"(데모 demo/home-hero-full, 한국 사이트의 지금 공고를 자동으로 받아 옴): 배너 전체에 영상, 글자 색만 흰색, 한국 일자리 버튼 → 실제 공고 한 줄 + 배너 전체 클릭, 소리 켜는 스피커 단추. 칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
 // 2026-12-24: LayoutDesktop.tsx — 대표 "이 사진으로 메인 상단으로 꾸미자"·"너무 작다"·"운영에 적용"(데모 demo/logo-wordmark): 머리 줄 로고를 3D 글자+캐릭터 그림 하나로. 메뉴·버튼·순서 변경 없음. 기준값 갱신.
 // 2026-12-24: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "운영에 적용"(데모 demo/near-new-white): 새 일자리 줄을 흰 카드+작은 사진으로, 주요 일자리에 나온 공고는 이 줄에서 뺌. 공고 3칸 + 전체 보기 1칸(전체 목록 주소 allHref를 넘김). 다른 칸·순서 변경 없음. 기준값 갱신.
@@ -106,7 +107,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "de7416c6a12537adf353e805c4357b1d6b6f0c284880c86b887ce481546e7be1",
+    "sha256": "4694f9008f3a054ee6d147e569c1bff79aa102f549677063ebafbe906282c57c",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",

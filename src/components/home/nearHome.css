@@ -145,6 +145,7 @@
 
 .home-row.ad-basic { --cols: 4; --gap: 14px; border-top: 0; padding-top: 0; }   /* 기존 공고 목록과 같은 카드·같은 칸 폭 */
 .ad-basic .home-row__track { grid-template-columns: none; }
+.ad-basic--grid .home-row__track { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }   /* PC: 4칸씩 아래로 */
 
 @media (max-width: 760px) {
   .hme-mobile-toolbar .near-link { min-height: 0; padding: 4px 0; border: 0; background: none; color: var(--near-green); font-size: 13px; }
