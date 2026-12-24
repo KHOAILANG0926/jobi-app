@@ -51,6 +51,8 @@ body {
 .app-more { display: block; margin: 16px var(--app-gutter); padding: 13px; border: 1px solid #d9dde3; border-radius: 12px; text-align: center; font-weight: 600; color: var(--app-text); text-decoration: none; background: #fff; font: inherit; font-weight: 600; width: calc(100% - 2 * var(--app-gutter)); cursor: pointer; }
 
 /* 상단바·페이지 막대 */
+.app-logo { display: flex; justify-content: center; padding: 8px 0 0; background: #fff; }
+.app-logo img { display: block; width: auto; height: 84px; }
 .app-topbar, .app-pagebar { display: flex; align-items: center; gap: 4px; min-height: 58px; padding: 0 8px 0 var(--app-gutter); background: #fff; }
 .app-pagebar { padding-left: 4px; position: sticky; top: 0; z-index: 5; }
 .app-topbar__region { flex: 1; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; font: inherit; font-weight: 700; font-size: 19px; color: var(--app-text); cursor: pointer; padding: 0; min-width: 0; }
@@ -90,14 +92,18 @@ body {
 .app-section__head a { display: inline-flex; align-items: center; gap: 2px; color: var(--app-muted); font-size: 13px; text-decoration: none; }
 .app-kw { padding: 0 var(--app-gutter); }
 
-/* 한국 일자리 섹션(위치·크기·사진 V3 그대로) */
-.app-kr { display: flex; align-items: center; gap: 14px; margin: 4px var(--app-gutter) 0; padding: 12px; border: 1px solid #ffd5d1; background: #fff6f5; border-radius: 18px; color: var(--app-text); text-decoration: none; }
-.app-kr__photo { width: 84px; height: 84px; flex: none; border-radius: 14px; background: #e5e7eb url('/images/korea-hero-mobile.webp') center / cover no-repeat; }
-.app-kr__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.app-kr__text small { font-size: 11px; color: #9a3b36; font-weight: 600; }
-.app-kr__text strong { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
-.app-kr__text span { font-size: 12px; color: var(--app-muted); }
-.app-kr > svg { color: var(--app-primary); flex: none; }
+/* 한국 일자리 배너: 일하는 사람들 영상(대표 2026-12-24). 칸 전체가 링크 */
+.app-kr { position: relative; display: flex; align-items: flex-end; gap: 12px; margin: 4px var(--app-gutter) 0; padding: 16px; aspect-ratio: 720 / 412; overflow: hidden; border-radius: 18px; background: #1f2430; color: #fff; text-decoration: none; }
+.app-kr__photo, .app-kr__video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.app-kr__photo { background: url('/images/app-hero-workers.webp') center / cover no-repeat; }
+.app-kr__video { object-fit: cover; opacity: 0; transition: opacity .3s; }
+.app-kr__video--ready { opacity: 1; }
+.app-kr::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(12,16,24,0) 40%, rgba(12,16,24,.78) 100%); }
+.app-kr__text { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.app-kr__text small { font-size: 12px; font-weight: 600; }
+.app-kr__text strong { font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
+.app-kr__text span { font-size: 13px; color: rgba(255,255,255,.88); }
+.app-kr__go { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #ed1c18; color: #fff; }
 
 /* 추천 캐러셀(카드당 3건) */
 .app-rec { display: flex; gap: 10px; overflow-x: auto; padding: 0 var(--app-gutter); scroll-padding-inline: var(--app-gutter); scroll-snap-type: x mandatory; scrollbar-width: none; }
