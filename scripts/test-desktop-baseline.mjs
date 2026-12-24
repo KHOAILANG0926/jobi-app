@@ -95,13 +95,14 @@
 // 2026-10-20 밤: LayoutDesktop.tsx 메뉴 업종 링크를 실제 업종 값으로 고침(Lee: 'Sản xuất 눌렀는데 안 나와').
 // 2026-10-20: JobDetail.tsx·index.css·DesktopHomeMapExplorer.tsx 기준값을 Lee 지시 변경(#148 근무조건 줄, #161 길찾기, #163·#165 상세요강, 첫 방문 위치 허용 창) 반영값으로 갱신. master에서 이미 #148 이후 기준값과 달랐음(이 검사가 홈 파일 PR에서만 돌아 못 잡음).
 // 2026-10-18: JobDetail.tsx·index.css 기준값을 Lee 지시 변경(PR #136·#137·#138·#140·#145·#146) 반영값으로 갱신. 상세 화면 틀은 이제 도면(결정 0005)으로도 검사.
+// 2026-12-24: HomeDesktop.tsx·LayoutDesktop.tsx·JobDetail.tsx — 대표 "화면 이름도 변경": 서비스 이름 Việc gần Bạn → Việc gần tôi(글자만). 틀 변경 없음.
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "5dd7c16780120f2ddbd5dd410c119823676286bc6afe5a41a588960327389b09",
+    "sha256": "243fc6f98edf29c04439ad32bc7e4137922e1ff8ed77fa782820929d0b86314b",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -111,7 +112,7 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "24ec048ff9b48c2d45c57301e559ab5662f1f38e502df87d0704d37e8431b42e",
+    "sha256": "bfe7cdc7736d99442f95d80196eedc6bf7db6f6ea84ddb23fcf80cf9df4a166c",
     "restore": []
   },
   {
@@ -143,7 +144,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "df8a8246e39c32744631ce5b1ba4cdafd95a7e063aedf9fbf716f4757c6661ad",
+    "sha256": "1d5efd17138eebe66fc93dbf6ecc29eded67def5139e594eb9bb6512074b86db",
     "restore": []
   },
   {

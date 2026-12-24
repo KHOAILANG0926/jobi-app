@@ -5,7 +5,7 @@ export function PrivacyPolicy() {
       <p style={{ color: '#888', marginBottom: '2rem' }}>Cập nhật lần cuối: 03/12/2026</p>
 
       <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '1.5rem 0 0.5rem' }}>1. Thông tin chúng tôi thu thập</h2>
-      <p>Việc gần Bạn thu thập các thông tin sau khi bạn sử dụng dịch vụ:</p>
+      <p>Việc gần tôi thu thập các thông tin sau khi bạn sử dụng dịch vụ:</p>
       <ul style={{ paddingLeft: '1.5rem' }}>
         <li>Thông tin tài khoản: họ tên, địa chỉ email, số điện thoại khi đăng ký. Khi đăng nhập bằng Zalo: tên hiển thị và mã định danh Zalo của bạn.</li>
         <li>Hồ sơ xin việc (CV): ngày sinh, kinh nghiệm làm việc, học vấn, kỹ năng, người tham chiếu (tên, số điện thoại), ảnh hồ sơ nếu bạn tải lên, khu vực và điều kiện làm việc mong muốn.</li>

@@ -78,7 +78,7 @@ export function bodyFromForm(key: 'work' | 'support' | 'apply' | 'contact', f: O
     return li([`Thời hạn làm việc: ${f.period}`, `Ngày làm việc: ${days}`, `Thời gian làm việc: ${time}`, `Phúc lợi: ${f.benefits}`])
   }
   if (key === 'support') return li([`Học vấn: ${f.education || 'Không yêu cầu'}`, `Ưu tiên: ${f.preferred}`])
-  if (key === 'apply') return li([`Cách ứng tuyển: ${f.applyMethods}`]) + `<p><br>Khi gọi điện, hãy nói <strong>'Tôi xem tin tuyển dụng trên Viecganban'</strong> để được hỗ trợ nhanh hơn.</p>`
+  if (key === 'apply') return li([`Cách ứng tuyển: ${f.applyMethods}`]) + `<p><br>Khi gọi điện, hãy nói <strong>'Tôi xem tin tuyển dụng trên Việc gần tôi'</strong> để được hỗ trợ nhanh hơn.</p>`
   return li([`Người liên hệ: ${f.contactName}`, `Số điện thoại: ${f.contactPhone}`])
 }
 export const ROLE_DUTY_DEFAULT = '- Công việc:\n- Yêu cầu:'

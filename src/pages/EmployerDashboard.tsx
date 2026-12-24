@@ -270,7 +270,7 @@ export function EmployerDashboard() {
             + Đăng tin mới
           </Link>
           <Link to="/" className="employer-dashboard__link">
-            Xem danh sách trên Việc gần Bạn →
+            Xem danh sách trên Việc gần tôi →
           </Link>
         </div>
       </header>
