@@ -461,3 +461,32 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   const other = await run('Khu công nghiệp Nam Đình Vũ, Quảng Ninh')
   assert(other.kind === 'unresolved', '성이 다르면 확정하지 않음: ' + JSON.stringify(other))
 }
+
+// 규칙이 모두 못 찾은 근무지의 Google 후보를 AI가 고른다(대표 2026-12-24 "Zalo에 적용") — 켠 때만, 기존 안전장치 안에서만
+{
+  const place = (id: string, name: string, formattedAddress: string, types: string[] = ['establishment']) => ({ id, displayName: { text: name }, formattedAddress, location: { latitude: 10.72, longitude: 106.61 }, types })
+  const hr = '96 Đường số 1, P. An Lạc, Q. Bình Tân, TP.HCM'
+  const run = async (address: string, places: unknown[], more: Record<string, unknown> = {}) => {
+    const asked: { address: string; candidates: string[] }[] = []
+    const r = await resolver.resolveAutoLocation({ id: 60, company: 'HRTECH', location: address, targets: [{ address, workLocationId: 1 }] }, {
+      ...deps, intake: true, async reserve() { return true }, async request() { return [] }, async google() { return { places } },
+      async pickPlace(t: { address: string; candidates: string[] }) { asked.push(t); return 1 }, ...more } as never)
+    return { r, asked }
+  }
+  const spot = place('hr1', '96 Đ. Số 1', '96 Đ. Số 1, An Lạc, Hồ Chí Minh')
+  const got = await run(hr, [spot])
+  assert(got.r.kind === 'exact' && got.r.source === 'Google hr1 (company)' && got.r.lat === 10.72 && /Cách chọn: ai_same_place/.test(String(got.r.evidence)), 'AI가 고른 Google 후보의 좌표 그대로: ' + JSON.stringify(got.r))
+  assert(got.asked.length === 1 && got.asked[0]!.candidates.length === 1, '같은 후보는 한 번, 근무지마다 한 번만 물음')
+  assert((await run(hr, [spot], { pickPlace: undefined })).r.kind === 'unresolved', '켜지 않은 수집원은 예전 그대로 못 찾음')
+  const none = await run(hr, [spot], { async pickPlace() { return 0 } })
+  assert(none.r.kind === 'unresolved' && !none.r.failed && /place_ai:no_same_place/.test(String(none.r.evidence)), 'AI가 안 고르면 못 찾음')
+  const down = await run(hr, [spot], { async pickPlace() { throw new Error('AI HTTP 529') } })
+  assert(down.r.kind === 'unresolved' && down.r.failed && !/529/.test(String(down.r.evidence)), 'AI 장애는 못 찾음이 아니라 지금 확인 못 함')
+  assert((await run(hr, [spot], { async withinAdministrativeArea() { return false } })).r.kind === 'unresolved', 'AI가 골라도 원래 성 밖은 채택하지 않음')
+  assert((await run(hr, [place('rd', 'Đường số 1', 'An Lạc', ['route']), place('wd', 'An Lạc', 'HCM', ['political'])])).asked.length === 0, '거리·동 자체는 후보가 아님')
+  assert((await run('Huyện Quế Võ, Bắc Ninh', [place('y3', 'YUZHAN 3', 'Quế Võ, Bắc Ninh')])).asked.length === 0, '지역만 적힌 주소는 AI에 묻지 않음')
+  assert((await run('KCN Tiên Sơn, Bắc Ninh', [place('q3', 'ADTEK QV', 'KCN Quế Võ 3, Bắc Ninh')])).asked.length === 0, '다른 공단 후보는 AI에 보이지 않음')
+  const blocked = await run('12 Nguyễn Trãi, Phường Thanh Xuân Trung, Quận Thanh Xuân, Hà Nội', [spot], { async request() { throw new Error('upstream') } })
+  assert(blocked.asked.length === 0 && blocked.r.failed, '지도 장애 중에는 AI로 대신하지 않고 보류')
+}
+console.log('auto location: AI picks among rejected Google places only when enabled')

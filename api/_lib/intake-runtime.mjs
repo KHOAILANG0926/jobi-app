@@ -9,17 +9,17 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { IMAGE_LIMIT, IntakeEngine, REVIEW_REASONS, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
+import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
 import { buildPayload, coreHoldReason, holdName, knownJob, locationRecord, LookupError, receiveJob, retryHeld, segmentIdentity, SOURCE_KIND, StoreError } from './intake-store.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
 import { OCCUPATION_READ_VERSION, readOccupationByAi, readPhotoClassByAi } from '../../scripts/ocr/read-occupation-ai.mjs'
+import { readPlaceByAi } from '../../scripts/ocr/read-place-ai.mjs'
 import { readWorkDaysByAi } from '../../scripts/ocr/read-workdays-ai.mjs'
 import { readImageAI } from '../../scripts/ocr/ai-reader.mjs'
 import { apiReserve, googlePlacesRequest, goongRequest, precheckLocation, readLocationOnly, vietmapRequest } from './auto-location-runtime.mjs'
 import { askJSON, READ_MAX_TOKENS } from '../../scripts/ocr/ai-ask.mjs'
-import { readPlaceByAi } from '../../scripts/ocr/read-place-ai.mjs'
 import { readPayTimeByAi } from '../../scripts/ocr/read-pay-time-ai.mjs'
 import { applyDuplicateVerdict, applyLocationVerdict, runLocationJob } from './auto-location-runtime.mjs'
 import { completeBranch, IMAGE_GONE, isGoneImage, publishSaved } from './intake-finish.mjs'
@@ -224,7 +224,7 @@ export function liveLocation(db, { vietmap, goong, google, publicDb = supabaseSe
   const request = vietmapRequest(vietmap), goongCall = goong ? goongRequest(goong) : null
   const googleCall = () => (google ? googlePlacesRequest(google, apiReserve(db, 'google_text_search')) : null)
   return {
-    precheck: (input) => precheckLocation(db, request, input, goongCall, googleCall()),
+    precheck: (input) => precheckLocation(db, request, input, goongCall, googleCall(), readPlaceByAi),
     readAddress: async (input) => readLocationOnly(input),
     // 저장 뒤 위치 원본 쓰기·검사·공개(#1503 5-1)에 쓰는 부품 — 요청마다 새로 만든다(같은 요청 안에서만 AI 답을 다시 쓴다)
     finishParts: () => finishParts(db, { request, goong: goongCall, google: googleCall(), publicDb, baseUrl }),
@@ -604,31 +604,7 @@ function placesOf(decided) {
   return { after, workplaces, unfound: decided.unfound, deferred: decided.deferred.map((d) => `${d.reason} · ${d.address.slice(0, 160)}`) }
 }
 
-/** 글자 규칙이 버린 지도 후보를 AI가 원문과 견주면 무엇을 고르는지(대표 2026-12-24 「AI 판정으로 시험」). 다시 판정 답에만 싣는 비교 값 — 판정·저장·보류 기록은 바꾸지 않는다.
- *  대상 = 위치를 못 정한 글 전체, 또는 등록 판정에서 못 찾은 지점마다. 후보가 없거나 한도·장애로 막힌 글은 부르지 않는다. */
-export async function placeTrial(decided, src, readPlace = readPlaceByAi) {
-  const verdict = decided.verdict ?? {}, job = decided.job ?? decided.jobs?.[0] ?? src
-  const strings = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim())
-  const place = verdict.trace?.google_place
-  const spots = decided.kind === 'register'
-    ? (Array.isArray(verdict.unfound_stores) ? verdict.unfound_stores : []).map((s) => ({ address: String(s?.address ?? ''), candidates: strings(s?.google_candidates) }))
-    : verdict.findable === false && REVIEW_REASONS.has(String(decided.reason ?? ''))
-      ? [{ address: strings(job._ai_addresses).join(' ; ') || String(verdict.location ?? ''),
-          candidates: [...new Set([...(place?.name ? [`${place.name} | ${place.address ?? ''} | ${Number.isFinite(place.lat) ? `${place.lat},${place.lng}` : '-'}`] : []), ...strings(verdict.trace?.google_candidates)])] }]
-      : []
-  const text = [src.source_text || src.description, src._poster_text].filter((x) => typeof x === 'string' && x.trim()).join('\n')
-  const out = []
-  for (const s of spots.filter((x) => x.candidates.length)) {
-    const base = { address: s.address.slice(0, 160), candidates: s.candidates.length }
-    try {
-      const a = await readPlace({ company: String(job.company ?? ''), workplace: String(job._workplace_name ?? ''), address: s.address, candidates: s.candidates, text })
-      out.push({ ...base, why: a.why, pick: a.pick ? s.candidates[a.pick - 1].slice(0, 200) : null })
-    } catch { out.push({ ...base, why: 'ai_unavailable', pick: null }) }
-  }
-  return out
-}
-
-export async function replayOne(db, name, { precheck, readAddress, readers, readPoster, readPlace } = {}) {
+export async function replayOne(db, name, { precheck, readAddress, readers, readPoster } = {}) {
   const must = (res, what) => { fail(res.error, what); return res.data }
   const started = Date.now()
   const done = (kind, more = {}) => ({ status: 'dry_run', kind, name, ...more, ms: Date.now() - started })
@@ -654,7 +630,6 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   if (!gates.contact.ok) return done(gates.contact.hold, { reason: gates.contact.reason, before, gates })
   const { value: decided, calls } = await countingCalls(() => engine.decide(src.job))
   gates.branches = await branchGates(db, decided)
-  const trial = await placeTrial(decided, src.job, readPlace), placeAi = trial.length ? { place_ai: trial } : {}
   // 판정 불일치(대표 2026-12-21): 같은 원문으로 저장된 공고의 직업 대분류와 이번 판정의 대분류가 다르면 등록 가능으로 세지 않고 불일치로 적는다
   //  (받는 곳의 보류 줄 다시 확인과 같은 기준 — intakeEngine occupation). 저장된 공고가 없거나 어느 쪽이든 코드가 없으면 비교하지 않는다.
   const group = (c) => (/^\d/.test(String(c ?? '').trim()) ? String(c).trim().charAt(0) : '')
@@ -664,10 +639,10 @@ export async function replayOne(db, name, { precheck, readAddress, readers, read
   const places = decided.kind === 'register' ? placesOf(decided) : {}
   if (savedCodes.length && newCodes.length && newCodes.some((c) => !savedCodes.some((b) => group(b) === group(c)))) {
     const job = decided.kind === 'register' ? decided.jobs[0] : decided.job
-    return done('review', { reason: 'occupation_inconsistent', occupation_mismatch: { before: [...new Set(savedCodes)], after: [...new Set(newCodes)] }, before, ...places, ...placeAi, calls, gates,
+    return done('review', { reason: 'occupation_inconsistent', occupation_mismatch: { before: [...new Set(savedCodes)], after: [...new Set(newCodes)] }, before, ...places, calls, gates,
       check: replayCheck({ verdict: decided.verdict, job, reason: decided.reason }) })
   }
-  if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, ...placeAi, calls, gates, check: replayCheck(decided) })
+  if (decided.kind !== 'register') return done(decided.kind, { reason: decided.reason, before, calls, gates, check: replayCheck(decided) })
   // 등록 판정도 읽은 회사·주소를 같이 보인다(대표 2026-12-17 ⑤ — 원문 주소가 있는데 지역만 위치가 된 글·지점이 빠진 글의 원인 확인)
-  return done('register', { before, ...places, ...placeAi, gates, calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
+  return done('register', { before, ...places, gates, calls, check: replayCheck({ verdict: decided.verdict, job: decided.jobs[0] }), ...(decided.parts ? { parts: decided.parts } : {}) })
 }

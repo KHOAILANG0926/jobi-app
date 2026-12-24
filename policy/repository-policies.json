@@ -60,7 +60,8 @@
         "대표 2026-12-21 #1681 2025 통합 성(지금 성 이름 = 합쳐진 옛 성 땅 포함)·같은 이름 장소 여러 곳은 판단 보류",
         "대표 2026-12-23 회사 이름 대조 일반 절차: 공통 고유명 + 공단/번지·로트 일치 + 후보 하나일 때만 확정, 여럿·불분명은 사람 확인",
         "대표 2026-12-23 경계 검사 수정: 원문과 Google 주소의 공단·성이 모두 같으면 단순화한 성 경계선 10km 안까지 성 안",
-        "대표 2026-12-23 공단 대조: 원문과 Google 후보의 공단이 다르면 채택하지 않고 VietMap → Goong, 끝까지 못 정하면 지점별 사람 확인 보류(핀 같다고 합치지 않음)"
+        "대표 2026-12-23 공단 대조: 원문과 Google 후보의 공단이 다르면 채택하지 않고 VietMap → Goong, 끝까지 못 정하면 지점별 사람 확인 보류(핀 같다고 합치지 않음)",
+        "대표 2026-12-24 Zalo에 적용: 규칙이 못 찾은 근무지의 Google 후보를 AI가 고름(번호만 답, 공단·성 안전장치 유지), 통합 동 이름은 앞말 없이 쉼표 칸이어도 인정"
       ],
       "code": [
         "api/location-hook.js",
@@ -69,7 +70,8 @@
         "src/lib/companyPlaceSearch.ts",
         "src/lib/companyNameEvidence.ts",
         "api/_lib/auto-location-runtime.mjs",
-        "src/lib/administrativeArea.ts"
+        "src/lib/administrativeArea.ts",
+        "scripts/ocr/read-place-ai.mjs"
       ],
       "tests": [
         "api/_location-hook.test.ts",

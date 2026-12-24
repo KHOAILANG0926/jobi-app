@@ -132,3 +132,10 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   if (JSON.stringify(j?.targets.map((t) => t.workplaceId)) !== JSON.stringify(['w1', 'w2'])) throw new Error('근무지 번호: ' + JSON.stringify(j?.targets))
 }
 console.log('locationPrecheck AI address: ok')
+// 지도 후보 AI(대표 2026-12-24)를 못 부른 것은 '못 찾음'이 아니라 '지금 확인 못 함', AI가 고르지 않은 것은 못 찾음(사람 확인)
+{
+  const reason = (evidence: string) => precheckVerdict({ kind: 'unresolved', evidence } as never).reason
+  if (reason('google:no_core_name\nplace_ai:provider_failed') !== 'provider_failed') throw new Error('AI 장애는 보류')
+  if (reason('google:no_core_name\nplace_ai:no_same_place') !== 'not_found') throw new Error('AI가 안 고르면 못 찾음')
+}
+console.log('locationPrecheck place AI: ok')

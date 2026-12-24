@@ -1,6 +1,6 @@
 // 처리 엔진 판정 흐름 시험 — 예전 크롤러 입구(파이썬, #1503 8단계에서 삭제)의 새 공고 판정 사례를 그대로 옮긴 것이다.
 // 부품(AI 판독·위치 확인)은 가짜로 넣고, 순서·사유·지점 나누기·동시 실행만 본다.
-import { IntakeEngine, employerSegments, workplacesOf, saveBranches, withOverloadRetry, type IntakeDeps, type IntakeJob } from './intakeEngine.ts'
+import { IntakeEngine, employerSegments, workplacesOf, precheckInput, saveBranches, withOverloadRetry, type IntakeDeps, type IntakeJob } from './intakeEngine.ts'
 
 function eq(a: unknown, b: unknown, name: string) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
@@ -551,3 +551,6 @@ console.log('intakeEngine 2026-12-17 꾸밈 글자 원문 — 통과')
   eq((await engine.withPosterText(none)).job === none, true, '사진도 없으면 그대로')
 }
 console.log('intakeEngine 2026-12-23 사진만 있는 글 — 통과')
+// 지도 후보 AI 판정은 켠 수집원(Zalo)만(대표 2026-12-24)
+eq(['zalo', 'facebook', 'muaban', 'chotot'].map((source) => precheckInput({ source }).place_ai), [true, undefined, undefined, undefined], '지도 후보 AI는 Zalo만')
+console.log('intakeEngine 2026-12-24 지도 후보 AI 수집원 — 통과')

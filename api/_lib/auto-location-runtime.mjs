@@ -117,7 +117,7 @@ export function locationTracePlace(found) {
   return name || address ? { name, address, ...point } : null
 }
 
-export async function precheckLocation(db, request, input, goong = null, google = null) {
+export async function precheckLocation(db, request, input, goong = null, google = null, readPlace = null) {
   // 회사 이름 규정(Lee 2026-11-07): 회사 이름이 없으면 수집하지 않는다(포스터 글자까지 본 뒤). 수수료 받는 소개소도 수집하지 않는다.
   const company = precheckCompany(input)
   if (company.name && !company.agency) company.agency = await phoneSaysAgency(db, company.name, input)
@@ -152,7 +152,10 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 이미 등록된 기존 다중 근무지 공고(사이트 칸 2줄 이상, 부르는 쪽이 keep_site_rows로 표시 — 기존 공고 위치 보완)만 칸 그대로(나누지 않음) — 한 매장이라도 막히면 예전처럼 공고 전체 보류.
   //  새 공고는 사이트 칸이 여러 줄이어도 지점별 독립 공고로 나눈다(「지점별 독립 공고」, 2026-12-16 감사 F5 — 예전에는 줄 수만 보고 새 공고도 한 공고로 묶었다).
   const multiSite = input?.keep_site_rows === true && Array.isArray(input?.addresses) && input.addresses.length >= 2
-  const found = await resolveAutoLocation(rest, { ...deps, intake: true, holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
+  // 규칙이 못 찾은 근무지의 지도 후보를 AI가 원문과 견준다(대표 2026-12-24, 켠 수집원만). AI 판독기는 수집 실행부(intake-runtime)가 넘긴다
+  const text = [input?.source_text, input?.poster_text].filter((x) => typeof x === 'string' && x.trim()).join('\n')
+  const pickPlace = input?.place_ai === true && readPlace ? async (t) => (await readPlace({ company: job.company, workplace: job.workplace, ...t, text }))?.pick ?? 0 : undefined
+  const found = await resolveAutoLocation(rest, { ...deps, ...(pickPlace ? { pickPlace } : {}), intake: true, holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
   // 확정 위치가 있는 매장은 원문 순서대로 찾은 매장에 넣는다(대표 = 원문 맨 앞의 찾은 매장).
   const foundAddresses = precheckVerdict(found).findable ? [found.address, ...(found.others ?? []).map((o) => o.address)].filter(Boolean) : []
   const ordered = job.targets.map((t) => t.address).filter((a) => confirmed.includes(a) || foundAddresses.includes(a))
