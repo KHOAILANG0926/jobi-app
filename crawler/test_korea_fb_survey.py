@@ -185,6 +185,25 @@ ps = [{"class": "job_offer", "text": A, "est": fresh}, {"class": "job_offer", "t
 k.extract_jobs(ps)
 check("최근 구인 글만 묻고 이미 읽은 글은 다시 묻지 않음", len(asked) == 1 and asked[0].count("L0 quán nhậu ở ngay 효창공원역 cần") == 1 and ps[0]["job"]["region"] == "서울"
       and ps[1]["job"]["skip"] == ps[2]["job"]["skip"] == "old_or_no_date" and "job" not in ps[3] and ps[4]["job"] == {"skip": "ad"})
+import io  # noqa: E402
+
+real_open, NP = k.urllib.request.urlopen, A.replace("010 1234 5678", "ib")
+k.urllib.request.urlopen = lambda u, timeout=0: io.BytesIO(b"\xff\xd8jpg")
+
+
+def _pic(*reads):
+    left = list(reads)
+    k._ai_call = lambda p, **_: left.pop(0) if isinstance(p, list) else __import__("json").dumps([{"i": 0, **ans}])
+    ps = [{"class": "job_offer", "text": NP, "est": fresh, "pics": ["https://scontent.x.fbcdn.net/a.jpg"]}]
+    k.extract_jobs(ps)
+    return ps[0].get("job")
+
+
+got = _pic("010-1234-5678", "01012345678")
+check("글에 번호가 없으면 사진에서 두 번 똑같이 읽힌 번호만", got["contact"] == "010-1234-5678" and got["address"] == "효창공원역" and _pic("010-1234-5678", "010-1234-5679") == {"skip": "no_phone", "pics_read": True}
+      and _pic("없음", "없음")["skip"] == "no_phone")
+check("사진 읽기 실패는 비워 두어 다음에 다시, Facebook 사진 주소만 받음", _pic("010-1234-5678", None) is None and k.picture_phone(["https://example.com/a.jpg"]) == "")
+k.urllib.request.urlopen = real_open
 k._ai_call = lambda p, **_: None
 ps = [{"class": "job_offer", "text": A, "est": fresh}]
 k.extract_jobs(ps)
