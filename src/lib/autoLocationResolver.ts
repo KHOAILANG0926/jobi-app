@@ -45,7 +45,7 @@ export interface ResolverDeps {
   googlePark?(text: string): Promise<unknown>
   /** 보류함 '못 찾음' 7일 뒤 다시 확인(Codex #619): 저장된 Google 결과를 쓰지 않고 새로 묻는다(새 결과는 같은 열쇠에 저장). */
   refreshGoogle?: boolean
-  /** 규칙이 모두 못 찾았을 때 Google이 준 후보 가운데 원문이 말하는 바로 그 곳의 번호(0 = 없음)를 AI가 고른다(대표 2026-12-24, 켠 수집원만). 부르지 못하면 던진다 → 지금 확인 못 함. */
+  /** 규칙이 모두 못 찾았을 때 Google이 준 후보 가운데 원문이 말하는 바로 그 곳의 번호(0 = 없음)를 AI가 고른다(대표 2026-12-24, 모든 수집원). 부르지 못하면 던진다 → 지금 확인 못 함. */
   pickPlace?(target: { address: string; candidates: string[] }): Promise<number>
   /** 우리 사업장 위치 기억(Lee 2026-11-26): 같은 회사 + 같은 사업장(DB location_private.same_site_address)에 이미 확정된 좌표(Google·VietMap·관리자 확정).
    *  DB public.location_site_memory 한 곳. 없으면(조회 실패 포함) 기존 순서(Google부터)로 찾는다. */

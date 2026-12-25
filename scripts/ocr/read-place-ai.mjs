@@ -1,5 +1,5 @@
 // 지도 후보 대조 AI 읽기(대표 2026-12-24 "Zalo에 적용") — 회사 이름·주소·직업분류 읽기와 같은 틀(ai-ask).
-// 글자 규칙이 못 찾은 근무지의 Google 후보 가운데 글이 말하는 바로 그 곳이 있는지 AI가 고른다(autoLocationResolver resolveByAi, 켠 수집원만).
+// 글자 규칙이 못 찾은 근무지의 Google 후보 가운데 글이 말하는 바로 그 곳이 있는지 AI가 고른다(autoLocationResolver resolveByAi, 모든 수집원).
 // 막는 것: 답은 실제 지도 후보의 번호만(좌표·이름을 지어낼 수 없음), 까닭은 정해진 말만(원문 글자가 답에 실리지 않음).
 import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
 
