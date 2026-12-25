@@ -127,6 +127,14 @@ export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
   </LangScope>
 }
 
+/** 확인된 근무지 한 곳의 안내 문구 — 입구까지 확인됐는지를 함께 말한다. */
+function approvedPlaceNote(jobId: string, precision?: string | null): string {
+  if (jobId.startsWith('acceptance-')) return 'Điểm cơ sở được đối chiếu với địa điểm công khai để kiểm thử Preview; chưa xác minh lối vào hoặc tuyển dụng trực tiếp.'
+  return precision === 'entrance'
+    ? 'Vị trí nơi làm việc đã được xác minh (cổng/lối vào).'
+    : 'Vị trí nơi làm việc đã được xác minh theo thông tin chính thức của công ty — lối vào cụ thể chưa được xác minh.'
+}
+
 function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?: Job; original: boolean; onToggleOriginal: () => void }) {
   const { lang } = useLang()
   const brands = useBrandsOptional()
@@ -519,6 +527,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const verifiedMapPoints = mapLocations.points.filter((p) => p.kind === 'exact' && p.precise)
   const displayMapPoints = mapLocations.source === 'default' ? [] : mapLocations.points
   const hasMapPoints = displayMapPoints.length > 0
+  const onlyLocation = job.workLocations?.length === 1 && verifiedMapPoints.length === 1 ? job.workLocations[0] : null
   const mapCenter = displayMapPoints[0]
   // Accuracy affects the note and directions, not whether an area pin is shown.
   const directionsPlan = planJobDirections(job)
@@ -860,7 +869,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                         const isPreciseLoc = isVerifiedWorkLocation(loc)
                         const approved = isPreciseLoc && loc.pointKind === 'exact' ? { placePrecision: loc.pointPrecision } : undefined
                         const verifiedWard = isPreciseLoc && !approved && tier === 'ward'
-                        const noteOnMap = job.workLocations?.length === 1 && hasMapPoints // 근무지가 한 곳이면 '확인됨'은 지도 아래 한 번만
+                        const noteOnMap = !!onlyLocation // 근무지가 한 곳이면 '확인됨'은 지도 아래 한 번만
                         const isRegionOnlyText = loc.addressAccuracy === 'region_only'
                         return (
                           <li key={loc.id} className="jd2-map-addr-item">
@@ -889,11 +898,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                             ) : approved && noteOnMap ? null : approved ? (
                               // 사람이 회사 공식 정보·원문을 대조해 승인한 근무지(2026-09-29)
                               <p className="jd2-map-verified-ward-note">
-                                {job.id.startsWith('acceptance-')
-                                  ? 'Điểm cơ sở được đối chiếu với địa điểm công khai để kiểm thử Preview; chưa xác minh lối vào hoặc tuyển dụng trực tiếp.'
-                                  : approved.placePrecision === 'entrance'
-                                  ? 'Vị trí nơi làm việc đã được xác minh (cổng/lối vào).'
-                                  : 'Vị trí nơi làm việc đã được xác minh theo thông tin chính thức của công ty — lối vào cụ thể chưa được xác minh.'}
+                                {approvedPlaceNote(job.id, approved.placePrecision)}
                               </p>
                             ) : isRegionOnlyText ? (
                               // Tier C/D — 성·시 또는 구·군·동만 있는 텍스트, 구체적
@@ -973,7 +978,9 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                         directions={mapDirections}
                       />
                       <p className={verifiedMapPoints.length ? "jd2-map-note" : "jd2-map-area-note"}>
-                        {mapPointAccuracyNote(displayMapPoints)}
+                        {onlyLocation && isVerifiedWorkLocation(onlyLocation) && onlyLocation.pointKind === 'exact'
+                          ? approvedPlaceNote(job.id, onlyLocation.pointPrecision)
+                          : mapPointAccuracyNote(displayMapPoints)}
                       </p>
                     </>
                   )}
