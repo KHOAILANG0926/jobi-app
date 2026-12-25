@@ -13,6 +13,7 @@ import difflib
 import json
 import os
 import unicodedata
+import urllib.parse
 import urllib.request
 import random
 import re
@@ -428,12 +429,53 @@ COMMENTS_JS = """() => {
   return out
 }"""
 
+# 글 하나의 화면(대표 2026-12-25 "번호를 안 올릴 리 없다"): 글쓴이의 글 전체(그림 글자 0️⃣ 포함)·글에 붙은 링크·댓글마다 글쓴이가 쓴 것인지.
+# 글쓴이 확인 = 글 제목 줄 이름의 그룹 회원 번호와 댓글 이름의 회원 번호가 같음(회원 번호는 화면 안에서만 비교하고 넘기지 않는다).
+POST_PAGE_JS = """(head) => {
+  const COMMENT = /댓글|답글|bình luận|phản hồi|comment|reply/i
+  const isComment = a => COMMENT.test(a.getAttribute('aria-label') || '')
+  const inComment = n => { for (let a = n.closest('[role="article"]'); a; a = a.parentElement && a.parentElement.closest('[role="article"]')) if (isComment(a)) return a; return null }
+  const flat = t => (t || '').normalize('NFKC').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '')
+  const uid = n => ((n && n.getAttribute('href') || '').match(/\\/user\\/(\\d+)/) || [])[1] || ''
+  const read = (root, own) => {
+    let out = ''
+    const walk = n => {
+      if (n.nodeType === 3) { out += n.data; return }
+      if (n.nodeType !== 1) return
+      if (own && n.matches('[role="article"]') && isComment(n)) return
+      if (n.tagName === 'IMG') { out += (n.alt || '').length <= 8 ? n.alt || '' : ''; return }
+      n.childNodes.forEach(walk)
+      if (/^(DIV|P|BR|LI)$/.test(n.tagName)) out += '\\n'
+    }
+    walk(root)
+    return out
+  }
+  const links = (root, own) => [...root.querySelectorAll('a[href]')].filter(a => !own || !inComment(a)).map(a => a.href)
+  const key = flat(head)
+  for (const h of document.querySelectorAll('h2 a[href*="/user/"], h3 a[href*="/user/"], h4 a[href*="/user/"]')) {
+    if (inComment(h)) continue
+    let box = h
+    while (box && box !== document.body && !flat(read(box, true)).includes(key)) box = box.parentElement
+    if (!box || box === document.body || box.querySelector('h1')) continue
+    while (box.parentElement && box.parentElement !== document.body && !box.parentElement.querySelector('h1') && ![...box.parentElement.querySelectorAll('[role="article"]')].some(isComment)
+           && !box.parentElement.matches('[role="main"], [role="dialog"]')) box = box.parentElement
+    const who = uid(h)
+    const comments = [...document.querySelectorAll('[role="article"]')].filter(isComment).map(a => {
+      const names = [...a.querySelectorAll('a[href*="/user/"]')].filter(n => inComment(n) === a)
+      return { mine: !!who && uid(names[0]) === who, text: read(a, false), links: links(a, false) }
+    })
+    return { text: read(box, true), links: links(box, true), comments }
+  }
+  return null
+}"""
+
 # ── 한국 사이트로 일자리 보내기(대표 2026-12-23 "일자리 먼저 올리고 나머지 자료들은 일단 모아놔") ──────────
 # 공개 기준: 하는 일 + 지역(역·동네) + 전화번호. 회사·급여는 없으면 비워 둔다(지어내지 않음). 공개·숨김의 마지막 판정은 받는 곳(korea-site /api/ingest)이 한다.
 JOB_GROUPS = ["2110091252797047", "522605634051326", "251209414588349"]  # 광고 그룹을 뺀 일자리 그룹(2026-12-23 실제 읽기로 고름)
 JOB_MAX_AGE_DAYS = 7  # 오래된 글은 이미 구해졌을 수 있어 올리지 않는다(처음 그룹에 한 달 전 글이 섞여 있었음)
 KOREA_SITE = "https://korea-site-psi.vercel.app/api/ingest"
 SEND_AUDIENCE = "korea-site-ingest"
+PAGE_READS = 20  # 그룹 하나에서 번호를 찾으려고 여는 글 화면 수(계정에 무리가 안 가게)
 RENEW_MAX = 60  # 이미 보낸 일자리를 한 번 실행에 다시 맞추는 수
 SIDO = ["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"]
 # 하는 일 갈래(한국어, 받는 곳의 직종 칸) → 화면 제목에 쓰는 베트남어 이름. 갈래 밖의 답은 버린다.
@@ -853,6 +895,82 @@ READ_LIMIT_S = 780  # 글 읽기 전체 한도(900초)보다 먼저 멈춰 읽�
 SEARCH_LIMIT_S = 300
 
 
+def link_kind(url: str) -> str:
+    """글에 붙은 링크의 종류(건수로만 남긴다). 글 안의 이름·사진·해시태그처럼 연락과 무관한 Facebook 주소는 빈 글자."""
+    u = urllib.parse.urlparse(url)
+    if u.hostname in ("l.facebook.com", "lm.facebook.com"):
+        u = urllib.parse.urlparse((urllib.parse.parse_qs(u.query).get("u") or [""])[0])
+    host = u.hostname or ""
+    if u.scheme == "tel":
+        return "tel"
+    if host == "zalo.me" or host.endswith(".zalo.me"):
+        return "zalo"
+    if host.endswith("kakao.com"):
+        return "kakao"
+    if host == "m.me" or host.endswith("messenger.com"):
+        return "messenger"
+    if host.endswith("facebook.com"):
+        return "" if re.match(r"/(groups|hashtag|photo|watch|reel|stories|help|policies)\b|/?$", u.path) else "facebook"
+    return "other" if host else ""
+
+
+def digits_shown(text: str) -> str:
+    """그림 글자·꾸밈 글자로 적은 숫자(0️⃣ · 𝟎)를 보통 숫자로."""
+    return unicodedata.normalize("NFKC", re.sub("[\ufe0f\u20e3\u200b-\u200f]", "", text))
+
+
+def page_contact(seen: dict | None) -> tuple[str, dict]:
+    """글 화면에서 지원 번호를 찾는다. 글쓴이 본인의 글·댓글에 적힌 번호만 쓴다(다른 사람 댓글 번호는 건수만). 돌려주는 값: (번호, 건수 기록 — 번호·주소·이름 없음)."""
+    if not seen:
+        return "", {"found": "unread"}
+    mine = [c for c in seen["comments"] if c["mine"]]
+    links = seen["links"] + [u for c in mine for u in c["links"]]
+    note = {"links": sorted({k for u in links if (k := link_kind(u))}), "comments": len(seen["comments"]), "mine": len(mine)}
+    for where, texts in (("post", [seen["text"]]), ("link", [urllib.parse.unquote(u) for u in links if link_kind(u) in ("tel", "zalo")]), ("author_comment", [c["text"] for c in mine])):
+        for t in texts:
+            if phone := korean_phone(re.sub(r"^(tel:|https?://zalo\.me/)", "", digits_shown(t))):
+                return phone, {"found": where, **note}
+    return "", {"found": "other_comment" if any(korean_phone(digits_shown(c["text"])) for c in seen["comments"] if not c["mine"]) else "none", **note}
+
+
+async def read_post_page(page, url: str, text: str) -> dict | None:
+    """글 하나를 열어 접힌 글·댓글을 펼친 뒤 읽는다. 못 열거나 그 글이 아니면 None."""
+    if not await open_page(page, url):
+        return None
+    if (state := await inspect_page_state(page)) in ("checkpoint", "session_expired"):
+        raise RuntimeError(state)
+    for label in (r"^(더 보기|Xem thêm|See more)$", r"^(댓글 더 보기|Xem thêm bình luận|View more comments|이전 댓글 보기)", r"^(답글 \d+개|Xem \d+ phản hồi|View \d+ repl)"):
+        try:
+            for b in (await page.get_by_text(re.compile(label)).all())[:3]:
+                await b.click(timeout=3000)
+                await page.wait_for_timeout(random.randint(1200, 2000))
+        except Exception:  # noqa: BLE001 — 단추가 사라졌으면 보이는 데까지
+            pass
+    return await page.evaluate(POST_PAGE_JS, text[:40])
+
+
+async def contact_from_pages(page, ctx, posts: list[dict]):
+    """번호 없이 버린 최근 구인 글은 글 화면을 한 번 열어 글쓴이가 적은 번호를 찾는다. 찾으면 칸을 읽어 올릴 글로 바꾼다. 로그에는 건수만."""
+    todo = [p for p in posts if (p.get("job") or {}).get("skip") == "no_phone" and not p["job"].get("page") and p.get("url")][:PAGE_READS]
+    found, tally = [], {}
+    for p in todo:
+        await page.wait_for_timeout(random.randint(8000, 15000))
+        seen = await limited(read_post_page(page, p["url"], p["text"]), 120, "글 화면", page)
+        if seen == "timeout":
+            page, seen = await fresh_page(ctx, page), None
+        phone, note = page_contact(seen)
+        for k in [note["found"], *(f"link_{x}" for x in note.get("links", []))]:
+            tally[k] = tally.get(k, 0) + 1
+        if phone:
+            p["pic_phone"], p["job"] = phone, None
+            found.append(p)
+        elif seen:
+            p["job"]["page"] = note
+    ask_jobs(found)
+    print(f"  · 번호 없는 글의 화면을 연 글 {len(todo)}개 → {tally}")
+    return page
+
+
 async def search_limited(page, ctx, query: str):
     """검색 화면도 다른 단계처럼 시간 한도 안에서만 본다(2026-11-12 10그룹 조사: 첫 검색에서 215분 멈춤).
     넘기면 그 화면을 닫고 새 화면으로 잇는다. 돌려주는 값: (화면, 그룹 목록 또는 None=실패)."""
@@ -889,6 +1007,7 @@ async def collect(page, ctx, group_ids: list[str], want_posts: int, comment_post
             if (p["job"] or {}).get("skip") == "no_phone" and p.get("pics") and not p["job"].get("pics_read"):
                 p["job"] = None  # 사진을 읽기 전에 버린 글은 한 번 더
         extract_jobs(posts)
+        page = await contact_from_pages(page, ctx, posts)
         ready = {}  # 같은 공고(보낼 번호가 같음)는 최신 글 하나만
         for p, name in zip(posts, names):
             if (p.get("job") or {}).get("facts") and not p["job"].get("same"):  # 다시 올린 같은 자리는 이미 올라간 번호로 보내 그 글을 새 내용으로 맞춘다
