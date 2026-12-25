@@ -6,7 +6,7 @@ export function TermsOfUse() {
 
       <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '1.5rem 0 0.5rem' }}>1. Chấp nhận điều khoản</h2>
       <p>
-        Bằng cách truy cập và sử dụng Việc gần tôi (<strong>viecganban.vn</strong>), bạn đồng ý tuân thủ
+        Bằng cách truy cập và sử dụng Việc gần tôi (<strong>viecgantoi.vn</strong>), bạn đồng ý tuân thủ
         các điều khoản và điều kiện sử dụng này. Nếu bạn không đồng ý, vui lòng không sử dụng dịch vụ.
       </p>
 

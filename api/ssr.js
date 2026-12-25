@@ -15,7 +15,7 @@ import { ssrCacheControl } from './_lib/ssr-cache.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
-const SITE_ORIGIN = 'https://viecganban.vn'
+const SITE_ORIGIN = 'https://viecgantoi.vn'
 
 // 빌드된 dist/index.html을 템플릿으로 그대로 재사용한다 — vite가 이미
 // 해시된 실제 script/css 태그(/assets/index-XXXX.js 등)를 박아둔 파일이라
