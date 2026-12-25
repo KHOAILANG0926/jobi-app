@@ -42,6 +42,8 @@ async function readJobDetail(page, href) {
     const addrItems = [...document.querySelectorAll('.jd2-map-addr-item .jd2-map-addr')].map((el) => el.textContent?.trim() || '')
     const singleAddr = document.querySelector('.jd2-card__body > .jd2-map-addr')?.textContent?.trim() || null
     const note = document.querySelector('.jd2-map-note')?.textContent?.trim() || ''
+    // 주소 줄 옆의 '확인됨' 문구(지도 아래 문구와 같은 말)
+    const rowVerifiedNotes = [...document.querySelectorAll('.jd2-map-addr-item .jd2-map-exact-note, .jd2-map-addr-item .jd2-map-verified-ward-note')].map((el) => el.textContent?.trim() || '').filter((t) => /chính xác\.$|đã được xác minh/iu.test(t))
     // A visible marker must not be described as an independently verified factory pin unless that is established.
     // The source location may only be an approximate address/geocode.
     const actualPoints=[...document.querySelectorAll('.jd2-vmap [data-location-points]')].flatMap(el=>JSON.parse(el.getAttribute('data-location-points')))
@@ -80,7 +82,7 @@ async function readJobDetail(page, href) {
       const logo = v.querySelector('.jd2-desc-visual__logo img')
       return { photos: v.querySelectorAll('.jd2-desc-visual__img').length, logos: logo ? 1 : 0, badge: !!v.querySelector('.ai-badge, .photo-badge'), colored: !!v.style.backgroundColor }
     })
-    return { visualKinds, aiBadges, detailPhotoSrc, brokenDetailPhotos, plannedPoints, actualPoints, addrItems, singleAddr, note, markerCount, plannedMarkerCount, mapUnavailable, unknownMsg, mapContainerCount, gmapsLinkCount, viewOnMapCount, directionsCount, directionsHrefs, unverifiedDirNote, visibleAddresses, areaNotes, areaState, oldStyleButtons, nonStandardDirections, dirAboveMap }
+    return { rowVerifiedNotes, visualKinds, aiBadges, detailPhotoSrc, brokenDetailPhotos, plannedPoints, actualPoints, addrItems, singleAddr, note, markerCount, plannedMarkerCount, mapUnavailable, unknownMsg, mapContainerCount, gmapsLinkCount, viewOnMapCount, directionsCount, directionsHrefs, unverifiedDirNote, visibleAddresses, areaNotes, areaState, oldStyleButtons, nonStandardDirections, dirAboveMap }
   })
 }
 
@@ -107,6 +109,7 @@ function checkInvariants(href, d, truth) {
   if (d.brokenDetailPhotos?.length) failures.push(`${href}: detail ④ picture failed to load: ${d.brokenDetailPhotos.join(', ')}`)
   if (d.oldStyleButtons) failures.push(`${href}: old small Google buttons shown (standard KDA directions button required)`)
   if (d.dirAboveMap && (d.addrItems?.length ?? 0) <= 1) failures.push(`${href}: directions button above the map (standard: below the map)`)
+  if (d.addrItems?.length === 1 && d.note && d.rowVerifiedNotes?.length) failures.push(`${href}: verified-location note shown twice (beside the address and below the map): ${d.rowVerifiedNotes.join(' / ')}`)
   if (d.nonStandardDirections) failures.push(`${href}: directions button is not the standard KDA Google button`)
   if (d.areaState) {
     if (!d.visibleAddresses?.length) failures.push(`${href}: area map has no visible source address`)
@@ -193,6 +196,8 @@ if(baseUrl==='--self-test') {
   ['approximate without warning',{...area,areaNotes:''},multi,false],
   ['approximate falsely verified',{...area,note:'verified',markerCount:1,actualPoints:sourcePoints([row(2,'area')])},locationGroundTruth([row(2,'area')]),false],
   ['brand logo on its colour',{...base,visualKinds:[{photos:0,logos:1,badge:false,colored:true}]},one,true],
+  ['verified note only below the map',{...base,note:'Vị trí nơi làm việc đã được xác minh.',rowVerifiedNotes:[]},one,true],
+  ['verified note repeated beside the address',{...base,note:'Vị trí nơi làm việc đã được xác minh.',rowVerifiedNotes:['Vị trí chính xác.']},one,false],
   ['empty ④ picture',{...base,visualKinds:[{photos:0,logos:0,badge:false,colored:false}]},one,false],
   ['unknown map contradicts source',{...base,addrItems:[],unknownMsg:'unknown'},one,false],
  ]

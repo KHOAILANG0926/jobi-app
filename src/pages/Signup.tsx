@@ -1,19 +1,21 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth, type UserRole } from '../context/AuthContext'
 import { AtSign } from 'lucide-react'
 import { PasswordField } from '../components/PasswordField'
 import { GoogleIcon } from '../components/GoogleIcon'
 import { ZaloIcon } from '../components/ZaloIcon'
+import { useLang } from '../lib/i18n'
+import { supabase } from '../lib/supabase'
 import './login.css'
 
 const ZALO = Boolean(import.meta.env.VITE_ZALO_APP_ID)
-const GOOGLE = Boolean(import.meta.env.VITE_GOOGLE_LOGIN)
 
 export function Signup() {
   const navigate = useNavigate()
   const { signup, user, loginWithZalo, loginWithGoogle } = useAuth()
   const [searchParams] = useSearchParams()
+  const { lang } = useLang()
 
   const roleParam = searchParams.get('role') as UserRole | null
   const redirectTo = searchParams.get('redirect') || (roleParam === 'employer' ? '/bang-dieu-khien' : '/')
@@ -27,14 +29,41 @@ export function Signup() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
+  const [consent, setConsent] = useState(false)
 
-  if (user) {
+  // 기업 가입에서 Google로 갔다가 돌아온 경우: 새 계정이면 기업으로 정하고, 전에 구직자로 가입한 계정이면 알려 준다
+  const [googleEmployer, setGoogleEmployer] = useState(() => sessionStorage.getItem('google_role') === 'employer')
+  const needsRole = googleEmployer && user?.role === 'seeker'
+  useEffect(() => {
+    if (!user || sessionStorage.getItem('google_role') !== 'employer') return
+    sessionStorage.removeItem('google_role')
+    if (user.role === 'employer') return
+    void (async () => {
+      const { data } = await supabase.auth.getSession()
+      const res = await fetch('/api/google-role', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } }).catch(() => null)
+      if (res?.ok) {
+        await supabase.auth.refreshSession()
+        setGoogleEmployer(false)
+      } else {
+        setError(res?.status === 409
+          ? 'Tài khoản Google này đã được dùng để tìm việc. Vui lòng đăng ký tuyển dụng bằng email.'
+          : 'Đăng ký chưa hoàn tất. Vui lòng thử lại.')
+      }
+    })()
+  }, [user])
+
+  if (user && !needsRole) {
     return <Navigate to={user.role === 'employer' ? '/bang-dieu-khien' : '/'} replace />
   }
 
   const chooseRole = (r: UserRole) => {
     setRole(r)
     setStep('form')
+  }
+
+  const agreed = () => {
+    setError(consent ? null : 'Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật.')
+    return consent
   }
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -52,6 +81,7 @@ export function Signup() {
       setError('Mật khẩu xác nhận không khớp.')
       return
     }
+    if (!agreed()) return
     setLoading(true)
     const result = await signup(name.trim(), email.trim(), password, role)
     setLoading(false)
@@ -102,9 +132,15 @@ export function Signup() {
     )
   }
 
-  // Zalo·Google로 처음 들어오면 구직자 계정이 만들어진다 — 기업 회원은 이메일로만 가입한다.
-  const zalo = ZALO && role === 'seeker'
-  const google = GOOGLE && role === 'seeker'
+  const terms = <a href="/dieu-khoan" target="_blank">Điều khoản sử dụng</a>
+  const privacy = <a href="/chinh-sach-bao-mat" target="_blank">Chính sách bảo mật</a>
+  // 단추 아래, 이메일 칸을 열면 가입 단추 바로 위
+  const agree = (
+    <label className="login-page__agree">
+      <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); setError(null) }} />
+      <span>{lang === 'ko' ? <>{terms}과 {privacy}에 동의합니다. (필수)</> : lang === 'en' ? <>I agree to the {terms} and {privacy}. (Required)</> : <>Tôi đồng ý với {terms} và {privacy}. (Bắt buộc)</>}</span>
+    </label>
+  )
   return (
     <div className="page page--narrow auth-page login-page login-page--signup">
       <button type="button" className="login-page__back" onClick={() => { setStep('choose'); setEmailOpen(false); setError(null) }}>
@@ -115,26 +151,28 @@ export function Signup() {
         <h1>{role === 'seeker' ? 'Đăng ký tìm việc' : 'Đăng ký tuyển dụng'}</h1>
       </div>
       <form className="form-card" onSubmit={onSubmit} noValidate>
-        {zalo && (
-          <button type="button" className="btn-zalo-login" onClick={() => loginWithZalo(searchParams.get('redirect') ?? undefined)}>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {ZALO && (
+          <button type="button" className="btn-zalo-login" onClick={() => { if (agreed()) loginWithZalo(searchParams.get('redirect') ?? undefined, role) }}>
             <ZaloIcon size={22} />
             Bắt đầu ngay với Zalo
           </button>
         )}
-        {google && (
-          <button type="button" className="login-page__google" onClick={() => loginWithGoogle(searchParams.get('redirect') ?? undefined)}>
-            <GoogleIcon size={22} />
-            Tiếp tục với Google
-          </button>
-        )}
-        {(zalo || google) && !emailOpen ? (
-          <button type="button" className="login-page__email" onClick={() => setEmailOpen(true)}>
-            <AtSign size={22} aria-hidden />
-            Đăng ký bằng email
-          </button>
+        <button type="button" className="login-page__google" onClick={() => { if (agreed()) loginWithGoogle(searchParams.get('redirect') ?? undefined, role) }}>
+          <GoogleIcon size={22} />
+          Tiếp tục với Google
+        </button>
+        {!emailOpen ? (
+          <>
+            <button type="button" className="login-page__email" onClick={() => setEmailOpen(true)}>
+              <AtSign size={22} aria-hidden />
+              Đăng ký bằng email
+            </button>
+            {agree}
+          </>
         ) : (
           <>
-            {(zalo || google) && <div className="auth-divider"><span>hoặc</span></div>}
+            <div className="auth-divider"><span>hoặc</span></div>
             <label className="field">
               <span className="field__label">Họ và tên</span>
               <input className="field__input" value={name}
@@ -161,7 +199,7 @@ export function Signup() {
               placeholder="Nhập lại mật khẩu"
               autoComplete="new-password"
             />
-            {error && <p className="form-error" role="alert">{error}</p>}
+            {agree}
             <button type="submit" className="btn btn--primary btn--block" disabled={loading}>
               {loading ? 'Đang tạo tài khoản...' : role === 'seeker' ? 'Đăng ký tìm việc' : 'Đăng ký tuyển dụng'}
             </button>
