@@ -2481,4 +2481,5 @@ export const KO: Record<string, string> = {
   "Giữ CV trong tài khoản": "계정 이력서 그대로 두기",
   "Lưu vào tài khoản": "계정에 저장",
   "Không lưu": "저장 안 함",
+  " tin/trang": "개씩 보기",
 }

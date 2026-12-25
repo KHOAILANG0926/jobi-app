@@ -2481,4 +2481,5 @@ export const EN: Record<string, string> = {
   "Giữ CV trong tài khoản": "Keep the CV in my account",
   "Lưu vào tài khoản": "Save to account",
   "Không lưu": "Don't save",
+  " tin/trang": " per page",
 }
