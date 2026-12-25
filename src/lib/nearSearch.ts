@@ -1,5 +1,5 @@
 // 메인 "내 주변 일자리"의 정렬과, "전체 보기"로 전체 목록(/viec-lam/tim-kiem)에 넘기는 위치·검색 조건(대표 2026-12-23).
-// 내 위치(GPS)·지도에서 찍은 점·지도 화면 범위는 주소에 넣지 않고 메모리(mapVisit)로만 넘긴다(대표 2026-12-22 위치 저장 규정). 주소에는 지역 이름·반경·조건만.
+// 내 위치(GPS)·지도에서 찍은 점·지도 화면 범위는 주소에 넣지 않고 그 창의 기억(mapVisit)으로만 넘긴다(대표 2026-12-22·12-25). 주소에는 지역 이름·반경·조건만.
 import { calcDistanceKm, findRegionCenter } from './jobCoords'
 import { formatSearchRadius } from './homeMapSearch'
 import { DEFAULT_FILTERS, EXTRA_CONDITION_GROUPS, formatSalaryOption, type ExtraConditionKey, type HomeMapFilterState, type MapJobPoint } from './homeMapFilters'
