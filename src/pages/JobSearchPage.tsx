@@ -19,6 +19,7 @@ import type { Job, JobCategory } from '../types/job'
 import { T, useT } from '../lib/i18n'
 import { applyNear, nearConditions, parseNear, writeNear, type NearQuery } from '../lib/nearSearch'
 import '../components/home/nearHome.css'
+import './jobSearch.css'
 import { mapVisit } from '../lib/mapOrigin'
 import { useFirstPublished } from '../lib/useFirstPublished'
 
@@ -194,7 +195,7 @@ export function JobSearchPage() {
     : null
 
   return (
-    <div className="page jobs-menu-page">
+    <div className="page jobs-menu-page job-search-page">
       <header className="page-header">
         <h1 className="page-header__title">{representativeCopy?.h1 ?? 'Tìm việc làm'}</h1>
         <p className="page-header__lead">
@@ -300,7 +301,7 @@ export function JobSearchPage() {
             onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}
             aria-label="Số lượng hiển thị"
           >
-            {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n} tin/trang</option>)}
+            {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}{tr(' tin/trang')}</option>)}
           </select>
         </div>
       </div>
