@@ -76,6 +76,16 @@ export default async function handler(req, res) {
 
   const syntheticEmail = `zalo_${zaloUser.id}@viecganban.vn`
 
+  // 로그인 단추로 들어온 경우(회원 종류 없음): 계정이 없으면 만들지 않고 가입 화면으로 보낸다(종류 고르기·약관 동의).
+  // 'recovery' 링크는 없는 이메일이면 user_not_found로 답하고 계정을 만들지 않는다(magiclink는 없는 계정을 만들어 버린다). 메일은 나가지 않는다.
+  if (role !== 'seeker' && role !== 'employer') {
+    const { error: lookupError } = await supabaseAdmin.auth.admin.generateLink({ type: 'recovery', email: syntheticEmail })
+    if (lookupError?.code === 'user_not_found' || lookupError?.status === 404) {
+      return res.status(200).json({ needs_signup: true, error: 'Zalo này chưa có tài khoản. Vui lòng đăng ký trước.' })
+    }
+    if (lookupError) return res.status(500).json({ error: 'Account lookup failed', detail: lookupError.message })
+  }
+
   const { error: createError } = await supabaseAdmin.auth.admin.createUser({
     email: syntheticEmail,
     email_confirm: true,

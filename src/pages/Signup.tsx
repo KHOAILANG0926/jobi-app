@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, Link, Navigate, useSearchParams } from 'react-router-dom'
-import { useAuth, type UserRole } from '../context/AuthContext'
+import { sanitizeInternalRedirect, useAuth, type UserRole } from '../context/AuthContext'
 import { AtSign } from 'lucide-react'
 import { PasswordField } from '../components/PasswordField'
 import { GoogleIcon } from '../components/GoogleIcon'
 import { ZaloIcon } from '../components/ZaloIcon'
 import { useLang } from '../lib/i18n'
 import { supabase } from '../lib/supabase'
+import { needsGoogleSignup } from '../lib/accountSecurity'
 import './login.css'
 
 const ZALO = Boolean(import.meta.env.VITE_ZALO_APP_ID)
 
 export function Signup() {
   const navigate = useNavigate()
-  const { signup, user, loginWithZalo, loginWithGoogle } = useAuth()
+  const { signup, user, loading: authLoading, logout, loginWithZalo, loginWithGoogle } = useAuth()
   const [searchParams] = useSearchParams()
   const { lang } = useLang()
 
@@ -52,7 +53,34 @@ export function Signup() {
     })()
   }, [user])
 
-  if (user && !needsRole) {
+  // 로그인 화면의 단추로 처음 온 사람(moi=google|zalo): Google은 계정이 이미 만들어져 있어 종류·동의만 받고, 전부터 있던 계정은 바로 보낸다
+  const from = searchParams.get('moi')
+  const [fresh, setFresh] = useState<boolean | null>(from === 'google' ? null : false)
+  useEffect(() => {
+    if (from !== 'google' || !user) return
+    supabase.auth.getSession().then(({ data }) => setFresh(needsGoogleSignup(data.session?.user)))
+  }, [from, user])
+
+  const finishGoogle = async () => {
+    if (!agreed()) return
+    setLoading(true)
+    const { data } = await supabase.auth.getSession()
+    if (role === 'employer') {
+      const res = await fetch('/api/google-role', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } }).catch(() => null)
+      if (!res?.ok) { setLoading(false); setError('Đăng ký chưa hoàn tất. Vui lòng thử lại.'); return }
+      await supabase.auth.refreshSession()
+    }
+    await supabase.auth.updateUser({ data: { terms_agreed_at: new Date().toISOString() } })
+    navigate(role === 'employer' ? '/bang-dieu-khien' : sanitizeInternalRedirect(searchParams.get('redirect')) ?? '/', { replace: true })
+  }
+
+  if (from === 'google' && user && fresh === false) {
+    return <Navigate to={sanitizeInternalRedirect(searchParams.get('redirect')) ?? (user.role === 'employer' ? '/bang-dieu-khien' : '/')} replace />
+  }
+  if (from === 'google' && (authLoading || (user && fresh === null))) return null
+  const googleNew = from === 'google' && !!user && fresh === true
+
+  if (user && !needsRole && !googleNew) {
     return <Navigate to={user.role === 'employer' ? '/bang-dieu-khien' : '/'} replace />
   }
 
@@ -61,7 +89,7 @@ export function Signup() {
     setStep('form')
   }
 
-  const agreed = () => {
+  function agreed() {
     setError(consent ? null : 'Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật.')
     return consent
   }
@@ -97,7 +125,7 @@ export function Signup() {
       <div className="signup-choose">
         <div className="signup-choose__head">
           <h1 className="signup-choose__title"><img src="/images/logo-wordmark.webp" alt="Việc gần tôi" width={707} height={260} /></h1>
-          <p className="signup-choose__sub">Tạo tài khoản miễn phí và bắt đầu ngay hôm nay</p>
+          <p className="signup-choose__sub">{from ? 'Bạn chưa có tài khoản. Hãy chọn loại tài khoản để đăng ký.' : 'Tạo tài khoản miễn phí và bắt đầu ngay hôm nay'}</p>
         </div>
 
         <div className="signup-choose__cards">
@@ -141,6 +169,26 @@ export function Signup() {
       <span>{lang === 'ko' ? <>{terms}과 {privacy}에 동의합니다. (필수)</> : lang === 'en' ? <>I agree to the {terms} and {privacy}. (Required)</> : <>Tôi đồng ý với {terms} và {privacy}. (Bắt buộc)</>}</span>
     </label>
   )
+  if (googleNew) {
+    return (
+      <div className="page page--narrow auth-page login-page login-page--signup">
+        <button type="button" className="login-page__back" onClick={() => { setStep('choose'); setError(null) }}>← Quay lại</button>
+        <div className="login-page__intro">
+          <img src="/images/logo-wordmark.webp" alt="" width={707} height={260} />
+          <h1>{role === 'seeker' ? 'Đăng ký tìm việc' : 'Đăng ký tuyển dụng'}</h1>
+        </div>
+        <div className="form-card">
+          <p className="login-page__note"><span>Tài khoản Google</span>: <strong>{user.email}</strong></p>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          {agree}
+          <button type="button" className="btn btn--primary btn--block" disabled={loading} onClick={finishGoogle}>
+            {loading ? 'Đang tạo tài khoản...' : 'Hoàn tất đăng ký'}
+          </button>
+          <p className="auth-page__footer"><button type="button" className="login-page__cancel" onClick={() => { void logout().then(() => navigate('/dang-nhap', { replace: true })) }}>Dùng tài khoản khác</button></p>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="page page--narrow auth-page login-page login-page--signup">
       <button type="button" className="login-page__back" onClick={() => { setStep('choose'); setEmailOpen(false); setError(null) }}>
