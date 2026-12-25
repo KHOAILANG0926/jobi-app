@@ -22,11 +22,11 @@ def sample_requests():
         except argparse.ArgumentTypeError:
             pass
     messages = "".join(f"""<div class="chat-item" data-message-id="{i}">
-      <time datetime="2026-12-17"></time>
       <div class="quote"><div class="text-message">IN QUOTE</div></div>
       <div class="text-message">Tuyển công nhân lắp ráp tại nhà máy ABC, Bắc Ninh, lương 10 triệu. Ca {i}</div>
       <div class="image-message"><img src="https://photo.zadn.vn/{i}.jpg"></div>
     </div>""" for i in range(20))
+    messages = '<div class="chat-date"><span>Thứ 5, 17/12/2026</span></div>' + messages  # 날짜는 글 줄이 아니라 글 사이 구분 줄에 있다
     html = f"""<div id="header-title">Test</div><div id="messageView">{messages}
       <div class="chat-item" id="other"><div class="text-message">Xin chào</div></div>
       <div class="chat-item" id="short"><div class="text-message">Tuyển công nhân…</div></div>
@@ -124,10 +124,10 @@ def photo_only():
       const shot = (w, h) => new Promise(r => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')
         g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#c00'; g.fillRect(0, 0, w / 2, h / 2); c.toBlob(b => r(URL.createObjectURL(b))) })
       async function show() {
-        const row = (id, src) => `<div class="chat-item" style="min-height:900px"><time datetime="2026-12-22"></time><div id="uid_9999999999999"></div><div id="bb_msg_id_${id}">
+        const row = (id, src) => `<div class="chat-item" style="min-height:900px"><div id="uid_9999999999999"></div><div id="bb_msg_id_${id}">
           <div class="image-box__preview-thumb"><img src="${icon}" width="300"></div><div class="img-center-box bg-color" data-src="${src}" style="height:300px"></div></div></div>`
         const poster = await shot(936, 1800); icon = await shot(40, 40)
-        document.getElementById('messageView').innerHTML = row('1766400000001', poster) + row('1766400000002', icon) + '<div class="chat-item" style="min-height:900px">x</div>'
+        document.getElementById('messageView').innerHTML = '<div><span>22/12/2026</span></div>' + row('1766400000001', poster) + row('1766400000002', icon) + '<div class="chat-item" style="min-height:900px">x</div>'
         // 실제 화면처럼 포스터 칸이 보일 때에야 그림이 생긴다
         const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !e.target.firstChild) e.target.innerHTML = `<img class="fit_contain zimg-el" src="${e.target.dataset.src}">` }))
         document.getElementById('messageView').scrollTop = 1e6
@@ -200,6 +200,30 @@ def linked_contact():
 
 def test_linked_contact():
     linked_contact()
+
+
+def posted_days():
+    """게시일 = 바로 앞 날짜 구분 줄. 글 안의 날짜·모르는 표시·구분 줄이 화면에 없는 글은 날짜를 지어내지 않는다."""
+    from datetime import date
+    row = lambda i, text: f'<div class="chat-item" data-message-id="{i}"><div class="chat-message"><div class="text-message">{text}</div><span>08:53</span></div></div>'
+    html = ('<div id="header-title">T</div><div id="messageView">' + row(1, "a") + "<div><span>24/12/2026</span></div>" + row(2, "20/12/2026") + row(3, "c")
+            + "<div><span>08:01 Hôm qua</span></div>" + row(4, "d") + "<div><span>Hôm nay</span></div>" + row(5, "e") + "</div>")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("ZALO_CHROMIUM") or None)
+        page = browser.new_page()
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=html))
+        page.goto("https://chat.zalo.me/")
+        labels = [r["day"] for r in read_group(page, "T")]
+        browser.close()
+    assert labels == ["", "24/12/2026", "24/12/2026", "Hôm qua", "Hôm nay"], labels
+    at = date(2027, 1, 2)
+    want = {"Hôm nay": "2027-01-02", "Yesterday": "2027-01-01", "24/12/2026": "2026-12-24", "31/12": "2026-12-31", "Thứ 5, 17/12/2026": "2026-12-17",
+            "03/01/2027": "", "31/02/2026": "", "": "", "tuần trước": ""}
+    assert {k: crawl_zalo.posted_day(k, at) for k in want} == want
+
+
+def test_posted_days():
+    posted_days()
 
 
 def probe_shape():
@@ -278,6 +302,7 @@ if __name__ == "__main__":
     linked_contact()
     cookie_forms()
     session_reuse()
+    posted_days()
     probe_shape()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")
     if "--json" in sys.argv:

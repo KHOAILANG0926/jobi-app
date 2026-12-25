@@ -14,7 +14,7 @@ import json
 import os
 import re
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -84,6 +84,17 @@ def read_group(page, group):
         .flatMap(e => [e.dataset.messageId, e.dataset.msgId, e.dataset.qid, e.id]).filter(v => /\d{10}/.test(v || '')))
       const count = {}
       for (const ids of inner) for (const v of new Set(ids)) count[v] = (count[v] || 0) + 1
+      // 글 줄에는 시:분만 있고 날짜는 글 사이 구분 줄("Hôm nay"·"24/12/2026")에 있다 — 화면 순서대로 바로 앞 구분 줄을 그 글의 날짜로 읽는다
+      const DAY = /^(?:\d{1,2}:\d{2},?\s+)?(hôm nay|hôm qua|today|yesterday|(?:(?:thứ|chủ|t\d|cn)[^/]{0,14}[\s,])?\d{1,2}\/\d{1,2}(?:\/\d{4})?)(?:,?\s+\d{1,2}:\d{2})?$/i
+      const days = new Map()
+      let day = ''
+      for (const e of panes[0].querySelectorAll('*')) {
+        if (e.matches('.chat-item')) { days.set(e, day); continue }
+        const label = !e.children.length && !e.closest('.chat-message, .text-message, .text, .quote, .reply-message') && DAY.exec(normalize(e.textContent))
+        if (!label) continue
+        day = label[1]
+        if (e.closest('.chat-item')) days.set(e.closest('.chat-item'), day)
+      }
       return items.map((row, n) => {
         // 채용 방 글은 대부분 사진 묶음(album)+설명 글(.text)이다(2026-12-23 실행 51227713675 — 글 칸 0·사진 묶음 12)
         // 전화번호·이메일은 글 칸(.text) 밖의 링크 조각으로 그려진다 — 글 칸만 모으면 "Zalo:"에서 끊긴다(2026-12-23 실행 51384566739, 4건 연락처 없음).
@@ -105,7 +116,7 @@ def read_group(page, group):
         const cut = !/[:：]\s*$/.test(text) ? null : [...row.querySelectorAll('*')].filter(e => !e.children.length && contact(e.textContent)).slice(0, 3)
           .map(e => [e, e.parentElement, e.parentElement?.parentElement].map(x => x ? x.tagName + '.' + [...x.classList].join('.') : '').join(' < '))
         return {id: row.dataset.messageId || row.id || inner[n].find(v => count[v] === 1) || '', text, linked, cut,
-          day: row.querySelector('time[datetime]')?.getAttribute('datetime') || '',
+          day: days.get(row) || '',
           images: [...row.querySelectorAll('img.zimg-el, .image-message img, img.message-image, .album__item img, .card--group-photo img')]
             .filter(t => visible(t) && !t.closest('.image-box__preview-thumb') && !t.closest('.quote, .reply-message')).map(i => i.src)}
       })
@@ -154,6 +165,12 @@ SHAPE_JS = r"""() => {
       cls: [...row.classList].filter(c => c !== 'chat-item').slice(0, 6).join('.')}
   })
 }"""
+
+
+# 글 밖(날짜 구분 줄 등) 칸의 이름과 글자 모양만 — 글자는 a, 숫자는 #으로 바꿔 내용을 남기지 않는다.
+OUTSIDE_JS = r"""() => [...new Set([...document.querySelectorAll('#messageView *')]
+  .filter(e => !e.children.length && !e.closest('.chat-message') && e.textContent.trim() && e.textContent.trim().length <= 24)
+  .map(e => (e.className || e.parentElement.className || e.tagName) + '=' + e.textContent.trim().replace(/\p{L}/gu, 'a').replace(/\d/g, '#')))].slice(0, 12)"""
 
 
 def shape(page, name: str) -> None:
@@ -207,6 +224,26 @@ def _photos(srcs, photo) -> list[str]:
     return [x for x in out if x][:PHOTO_LIMIT]
 
 
+def posted_day(label: str, today: date | None = None) -> str:
+    """글 사이 날짜 구분 줄 → 원문 게시일(베트남 날짜 'YYYY-MM-DD'). 모르는 표시·미래 날짜는 빈 글자(날짜를 지어내지 않는다)."""
+    today = today or datetime.now(timezone(timedelta(hours=7))).date()
+    word = (label or "").strip().lower()
+    if word in ("hôm nay", "today"):
+        return today.isoformat()
+    if word in ("hôm qua", "yesterday"):
+        return (today - timedelta(days=1)).isoformat()
+    m = re.search(r"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?$", word)
+    if not m:
+        return ""
+    try:
+        day = date(int(m[3] or today.year), int(m[2]), int(m[1]))
+        if not m[3] and day > today:  # 연도 없는 날짜는 지난 날짜다(1월에 본 "31/12"는 작년)
+            day = day.replace(year=today.year - 1)
+    except ValueError:
+        return ""
+    return day.isoformat() if day <= today else ""
+
+
 def jobs(rows, group, known=(), photo=None):
     """화면에서 읽은 글 줄 → 받는 곳에 보낼 공고 묶음. known = 이미 본 글(사진을 뜨지 않고 건너뜀), photo = 주소 없는 사진을 뜨는 함수."""
     seen, skipped = set(), {}
@@ -243,11 +280,7 @@ def jobs(rows, group, known=(), photo=None):
             skip("사진 못 뜸")  # 본 글로 기록하지 않는다 — 다음 실행에서 다시 만난다
             continue
         seen.add(key)
-        try:
-            posted = date.fromisoformat(row["day"]).isoformat()
-        except ValueError:
-            posted = ""
-        job = intake_manual.build_job(text, images=images, source="zalo", posted=posted)
+        job = intake_manual.build_job(text, images=images, source="zalo", posted=posted_day(row["day"]))
         job["source_id"] = source_id
         job["_seen"] = mark  # 이 컴퓨터의 본 글 표시(밑줄 칸이라 받는 곳에 보내지 않음)
         # 글 하나 = 원문 글 주소 하나(DB 출처 규칙 R3·같은 공고 판정의 원본 식별자). 대화·글 이름은 해시만 — 원문·전화번호 없음. 화면에 내지 않는다.
@@ -675,6 +708,8 @@ def main(argv=None):
                 for name in groups:
                     if open_group(page, name):
                         shape(page, name)
+                        days = [posted_day(r["day"]) or "날짜 없음" for r in read_group(page, name)]
+                        print(f"[구조] {name} 게시일: { {d: days.count(d) for d in dict.fromkeys(days)} } · 글 밖 칸 {page.evaluate(OUTSIDE_JS)}")
                 return 0
             batch, opened = collect(page, groups, limit)
         finally:
