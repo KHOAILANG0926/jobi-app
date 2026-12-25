@@ -5,7 +5,7 @@ import { useBrandsOptional } from '../../context/BrandsContext'
 import { brandLogoFor } from '../../lib/brandLogo'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
 import { NEUTRAL_PHOTO } from '../../lib/cardPhoto'
-import { brandBackdropColor, companySiteLogoUrl, jobSubPhotoUrl } from '../../lib/companyLogo'
+import { brandBackdropColor, companySiteLogoUrl, jobSubPhotoUrl, realPhotosFirst } from '../../lib/companyLogo'
 import { isNewJob, isNewToday, type FirstPublished } from '../../lib/firstPublished'
 import type { MapEntry } from '../../lib/mapR1'
 import { formatDistance } from '../../lib/nearSearch'
@@ -107,11 +107,11 @@ function Logo({ job }: { job: Job }) {
 
 /** B등급(이미지형, 대표가 고른 사람인 방식): 어두운 업체 사진 + 오른쪽 위 로고 상자 + 아래 글 상자(제목·업체명·급여). 공고 고르기는 pickAdRows, 광고 표시는 유료 공고가 있을 때만. */
 export function AdImageSection({ jobs, paidIds }: { jobs: Job[]; paidIds: readonly string[] }) {
-  const titleTr = useJobTitleTranslations()
+  const titleTr = useJobTitleTranslations(), photos = realPhotosFirst(jobs, useBrandsOptional())
   if (!jobs.length) return null
   return <Row className="ad-image" ad={jobs.some(job => paidIds.includes(job.id))} arrows head={<h2><T>Nhà tuyển dụng nổi bật</T></h2>}>
-    {jobs.map(job => <NavLink key={job.id} className="ad-image__card" to={`/viec-lam/${job.id}`}>
-      <JobPhoto job={job} showLogo={false} />
+    {jobs.map((job, i) => <NavLink key={job.id} className="ad-image__card" to={`/viec-lam/${job.id}`}>
+      <JobPhoto job={job} showLogo={false} src={photos[i]} />
       <Logo job={job} />
       <span className="ad-image__text"><strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
         <span><span translate="no">{cardCompanyParts(job.company, '').name}</span><b><PayLine job={job} /></b></span></span>

@@ -1704,6 +1704,8 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
             job["fb_post_key"] = key
             job["fb_full_text_confirmed"] = True
             job["_read_at"] = old.get("_read_at")  # 미리 보기 때 원문을 읽은 시각
+            if old.get("source_posted_on"):  # 원문 게시일 — 글자가 아니라 글 시각 표시에서 읽은 값이라 다시 읽어도 나오지 않는다(2026-12-25: 여기서 빠져 저장된 공고에 게시일이 비었음)
+                job["source_posted_on"] = old["source_posted_on"]
             (accepted.append(job) if code == "accepted" else reviews.append((job, reasons)))
         elif code in RETRY_DECISIONS:
             print(f"  ⛔ {key}: 본문·시각 미확보({'; '.join(reasons)}) — 완료 처리 안 함, 다음 미리 보기에서 다시 읽음")

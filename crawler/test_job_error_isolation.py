@@ -1444,6 +1444,15 @@ class SelectedSaveUsesTheSameJudgement(_SaveHarness):
         self.assertEqual(self.seen_writes, [], "수동 선택 저장은 '본 글' 기록을 만들지 않는다")
         self.assertEqual(self.save_opts, [{"new_only": True}], "수동 선택 저장은 새 공고만(기존 공고 보완·보류함 다시 확인 없음, 대표 2026-12-14)")
 
+    def test_posted_day_read_in_preview_survives_selected_save(self):
+        """미리 보기가 읽은 원문 게시일은 원문을 다시 읽어도 나오지 않으므로 그대로 넘긴다(2026-12-25: 여기서 빠져 게시일이 빈 채 저장됨). 없던 날짜는 만들지 않는다."""
+        _artifact([{**_read(NORMAL_POST, "id:1"), "source_posted_on": "2026-12-25"}, _read(FACTORY_POST, "id:5")],
+                  [{**_read(VAGUE_POST, "id:2"), "source_posted_on": "2026-12-24"}], self.path)
+        code, out = self.run_save(["id:1", "id:5", "id:2"], max_save=3)
+        self.assertEqual(code, 0, out)
+        self.assertEqual([fb.intake_payload(j).get("source_posted_on") for j in self.saved], ["2026-12-25", None])
+        self.assertEqual(self.held[0][0].get("source_posted_on"), "2026-12-24")
+
     def test_review_post_is_kept_in_hold_box_as_review_only_after_success(self):
         _artifact([], [_read(VAGUE_POST, "id:2")], self.path)
         code, out = self.run_save(["id:2"])
