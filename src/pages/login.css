@@ -6,10 +6,10 @@
 .login-page__intro p { margin: 72px 0 36px; color: #1b1d20; font-size: 20px; font-weight: 700; line-height: 1.6; }
 .login-page__intro span { display: block; }
 .login-page .form-card { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
-.login-page .btn-zalo-login, .login-page__email { position: relative; width: 100%; height: 56px; border-radius: 6px; font-family: inherit; font-size: 15px; font-weight: 700; }
-.login-page__email { border: 1px solid #dcdfe3; background: #fff; color: #1b1d20; cursor: pointer; }
-.login-page__email:hover { background: #f8f9fa; }
-.login-page .btn-zalo-login svg, .login-page__email svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.login-page .btn-zalo-login, .login-page__email, .login-page__google { position: relative; width: 100%; height: 56px; border-radius: 6px; font-family: inherit; font-size: 15px; font-weight: 700; }
+.login-page__email, .login-page__google { border: 1px solid #dcdfe3; background: #fff; color: #1b1d20; cursor: pointer; }
+.login-page__email:hover, .login-page__google:hover { background: #f8f9fa; }
+.login-page .btn-zalo-login svg, .login-page__email svg, .login-page__google svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
 .login-page .auth-divider::before, .login-page .auth-divider::after { background: #e5e8eb; }
 .login-page .form-error { margin: 0; }
 .login-page .field { margin: 0; }

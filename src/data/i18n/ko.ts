@@ -2386,4 +2386,5 @@ export const KO: Record<string, string> = {
   "Mật khẩu": "비밀번호",
   "Mật khẩu (tối thiểu 6 ký tự)": "비밀번호 (최소 6자)",
   "Xác nhận mật khẩu": "비밀번호 확인",
+  "Tiếp tục với Google": "Google로 계속하기",
 }
