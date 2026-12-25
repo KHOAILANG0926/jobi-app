@@ -746,6 +746,18 @@ console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시
   const ro = readOnlyDb(real)
   same(await (ro.from('x') as any).select().eq(), { data: ['x'], error: null }, '읽기는 그대로')
   same(await (ro.from('research_artifacts') as any).upsert({}, {}), { data: null, error: null }, '쓰기는 보내지 않음')
+  // 지도 검색 결과 저장만 보낸다(대표 2026-12-25) — 보류함·원본 등 같은 표의 다른 종류, 다른 표, 다른 쓰기는 그대로 막음
+  {
+    const kept: string[] = []
+    const cacheDb = { from: (t: string) => ({ upsert: async (r: Row) => { kept.push(`${t}:upsert:${r.kind}`); return { error: null } }, insert: async () => { kept.push(`${t}:insert`); return {} } }), rpc: async () => ({}) }
+    const c = readOnlyDb(cacheDb)
+    await (c.from('research_artifacts') as any).upsert({ kind: 'map-r1-query', name: 'k' }, { onConflict: 'kind,name' })
+    await (c.from('research_artifacts') as any).upsert({ kind: 'location-hold' }, {})
+    await (c.from('research_artifacts') as any).upsert([{ kind: 'map-r1-query' }], {})
+    await (c.from('research_artifacts') as any).insert({ kind: 'map-r1-query' })
+    await (c.from('local_jobs') as any).upsert({ kind: 'map-r1-query' }, {})
+    same([kept, c.blocked.writes], [['research_artifacts:upsert:map-r1-query'], 4], '지도 검색 결과만 저장')
+  }
   same(await (ro.from('t') as any).insert({}).select('id').single(), { data: null, error: null }, '이어 붙인 쓰기도 보내지 않음')
   same(await ro.rpc('external_api_reserve', {}), { data: false, error: null }, '월 한도 예약은 실제 DB가 판정(한도면 지도 안 부름)')
   same((await ro.rpc('location_site_memory', {})).data, 'r', '읽기 함수는 보냄')
