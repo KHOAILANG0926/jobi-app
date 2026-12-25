@@ -379,6 +379,9 @@ k.read_post_page = _blank
 asyncio.run(k.contact_from_pages(_P2(), _Ctx(), [{"text": "t", "url": "a", "job": {"skip": "no_phone"}} for _ in range(30)], 30))
 check("연달아 5개를 못 읽으면 나머지는 열지 않음", len(opened_n) == 5)
 
+check("화면 확인 결과는 건수로만", k.page_reads([{"job": {"page": {"found": "none", "links": ["messenger"], "author": True, "comments": 3, "mine": 0}}}, {"job": {"page": {"found": "none", "links": [], "author": False, "comments": 0, "mine": 0}}}, {"job": None}])
+      == {"none": {"n": 2, "author": 1, "comments": 1, "mine": 0, "links": {"messenger": 1}}})
+
 # 저장분: 최근 번호 없는 글만 글 번호로 다시 열고, 판정이 끝난 글은 다음 그룹 읽기에서 '이미 읽은 글'
 now_iso = datetime.now().isoformat()
 

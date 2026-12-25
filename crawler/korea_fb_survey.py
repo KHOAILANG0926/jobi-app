@@ -1161,6 +1161,22 @@ def yield_gaps(posts: list[dict]) -> dict:
             "repeat": repeat, "other_class": {"n": len(others), "hiring": hiring}}
 
 
+def page_reads(posts: list[dict]) -> dict:
+    """글 화면을 열어 본 결과를 건수로만: 결과마다 글 수 · 글쓴이를 알아본 글 · 댓글이 보인 글 · 글쓴이 댓글이 있는 글 · 연락 링크."""
+    out = {}
+    for p in posts:
+        n = (p.get("job") or {}).get("page")
+        if not n:
+            continue
+        row = out.setdefault(n["found"], {"n": 0, "author": 0, "comments": 0, "mine": 0, "links": {}})
+        row["n"] += 1
+        for k in ("author", "comments", "mine"):
+            row[k] += bool(n.get(k))
+        for x in n.get("links") or []:
+            row["links"][x] = row["links"].get(x, 0) + 1
+    return out
+
+
 def job_yield(posts: list[dict]) -> dict:
     """수율(대표 2026-12-24): 최근 구인 글 중 올린 비율과, 살릴 수 있을지 모르는데 버린 글(번호·하는 일·지역 못 읽음)이 실제로 무엇인지 건수로만 센다. 글 내용·번호는 남기지 않는다."""
     since = (datetime.now() - timedelta(days=JOB_MAX_AGE_DAYS)).isoformat()
@@ -1227,6 +1243,7 @@ def report(out_path: str) -> dict:
            "jobs_with_visa": sum(1 for p in posts if p["class"] == "job_offer" and p.get("visa")),
            "group_history": {(g["payload"] or {}).get("name", "")[:40]: (g["meta"] or {}).get("history", []) for g in visited},
            "samples": samples, "class_names": CLASS_NAMES, "job_yield": job_yield(posts)}
+    print(f"번호 없는 글의 화면을 연 결과: {json.dumps(page_reads(posts), ensure_ascii=False)}")
     print(f"세기 전에 빠진 글: {json.dumps(yield_gaps(posts), ensure_ascii=False)}")
     print(f"최근 {JOB_MAX_AGE_DAYS}일 구인 글 수율: {json.dumps(res['job_yield'], ensure_ascii=False)}")
     with open(out_path, "w", encoding="utf-8") as f:
