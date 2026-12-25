@@ -217,6 +217,9 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
   assert(!x.d.publishable, 'no map pin still blocks publication')
   x = pass({ source_text: 'Cửa hàng ABC tuyển nhân viên bán hàng\nTăng ca có thưởng lớn\n' + ingestSourceText(f) })
   assert(x.r.items.some((i) => i.key === 'source_lost' && !i.ok), 'a real pasted original with a missing line is still caught')
+  // 포스터 판독기가 못 읽은 자리 표시 '[?]'만 있는 줄은 원문 내용이 아니다(2026-12-24 #8346 TSMT가 이 줄 때문에 비공개로 남음)
+  x = pass({ source_text: 'Cửa hàng ABC tuyển nhân viên bán hàng\n[?]\n' + ingestSourceText(f) })
+  assert(!/\[\?\]/.test(x.r.items.find((i) => i.key === 'source_lost')?.detail ?? ''), 'an unreadable-part mark is not a lost line')
   console.log('jobInspect.test.ts: 고용주 등록 → 검사 → 공개 판정(#797) 통과')
 }
 

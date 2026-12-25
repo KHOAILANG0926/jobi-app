@@ -13,6 +13,7 @@ import difflib
 import json
 import os
 import unicodedata
+import urllib.parse
 import urllib.request
 import random
 import re
@@ -273,7 +274,10 @@ async def scroll_slowly(page) -> bool:
     return await page.evaluate("() => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 5")
 
 
-async def read_recent_posts(page, gid: str, want: int, mobile: bool = False) -> list[dict] | None:
+KNOWN_STOP = 15  # 이미 읽은 글이 이만큼 이어지면 새 글은 다 본 것(최신순) — 화면이 길어져 서버 메모리가 모자라지 않게
+
+
+async def read_recent_posts(page, gid: str, want: int, mobile: bool = False, known: frozenset = frozenset()) -> list[dict] | None:
     """그룹 최근 글(글쓴이 본문만, 접힌 글은 펼쳐서). 시험 조사·장기 수집이 함께 쓴다.
     화면이 안 열리면 None(정상적으로 글이 없는 빈 그룹의 [] 와 구분). 갈래는 ai_classify가 따로 채운다."""
     url = f"https://www.facebook.com/groups/{gid}/?sorting_setting=CHRONOLOGICAL"
@@ -282,7 +286,7 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False) -> 
     state = await inspect_page_state(page)
     if state in ("checkpoint", "session_expired"):
         raise RuntimeError(state)
-    seen_raw, seen_own, out, stall, slots = set(), set(), [], 0, {}
+    seen_raw, seen_own, out, stall, slots, old = set(), set(), [], 0, {}, 0
     until = datetime.now() + timedelta(seconds=READ_LIMIT_S)
     while datetime.now() < until:  # 시간 한도 안에서 읽은 데까지 돌려준다
         await expand_visible_posts(page)
@@ -296,6 +300,7 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False) -> 
             if raw_key in seen_raw:
                 continue
             seen_raw.add(raw_key)
+            old = old + 1 if pu and pu in known else 0
             own = await own_text(page, p["idx"])
             text = re.sub(r"[ \t]+", " ", (own or {}).get("text") or "").strip()
             key = pu or dedupe_key(text)
@@ -309,7 +314,7 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False) -> 
                         "visa": sorted({v.upper() for v in VISA_RE.findall(text)}),
                         "no_visa": bool(NO_VISA_RE.search(text)), "time": p.get("timeLabel", "")[:30],
                         "est": (t or {}).get("estimate"), "images": len(p.get("images") or []), "pics": (p.get("images") or [])[:3]})
-        if len(out) >= want:
+        if len(out) >= want or old >= KNOWN_STOP:
             break
         bottom = await scroll_slowly(page)
         stall = stall + 1 if bottom and len(out) == before else 0  # 맨 아래에서 새 글이 더 안 나올 때만 끝
@@ -319,15 +324,15 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False) -> 
     return out[:want]
 
 
-async def read_posts_with_fallback(page, ctx, gid: str, want: int):
+async def read_posts_with_fallback(page, ctx, gid: str, want: int, known: frozenset = frozenset()):
     """글 읽기 한도(15분)를 넘기거나 안 열리면 휴대폰용 화면으로 한 번 더(같은 그룹이 3번 멈춤: 32만 명 [Korea] Người Tìm Việc).
     돌려주는 값: (page, posts|None, how)"""
-    posts = await limited(read_recent_posts(page, gid, want), 900, "글 읽기", page)
+    posts = await limited(read_recent_posts(page, gid, want, known=known), 900, "글 읽기", page)
     if posts not in ("timeout", None):
         return page, posts, "pc"
     if posts == "timeout":
         page = await fresh_page(ctx, page)
-    posts = await limited(read_recent_posts(page, gid, want, mobile=True), 600, "글 읽기(휴대폰 화면)", page)
+    posts = await limited(read_recent_posts(page, gid, want, mobile=True, known=known), 600, "글 읽기(휴대폰 화면)", page)
     if posts == "timeout":
         return await fresh_page(ctx, page), None, "failed"
     return page, posts, "mobile" if posts is not None else "failed"
@@ -428,12 +433,59 @@ COMMENTS_JS = """() => {
   return out
 }"""
 
+# 글 하나의 화면(대표 2026-12-25 "번호를 안 올릴 리 없다"): 글쓴이의 글 전체(그림 글자 0️⃣ 포함)·글에 붙은 링크·댓글마다 글쓴이가 쓴 것인지.
+# 글쓴이 확인 = 글 제목 줄 이름의 그룹 회원 번호와 댓글 이름의 회원 번호가 같음(회원 번호는 화면 안에서만 비교하고 넘기지 않는다).
+POST_PAGE_JS = """(head) => {
+  const COMMENT = /댓글|답글|bình luận|phản hồi|comment|reply/i
+  const isComment = a => COMMENT.test(a.getAttribute('aria-label') || '')
+  const inComment = n => { for (let a = n.closest('[role="article"]'); a; a = a.parentElement && a.parentElement.closest('[role="article"]')) if (isComment(a)) return a; return null }
+  const flat = t => (t || '').normalize('NFKC').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '')
+  const uid = n => ((n && n.getAttribute('href') || '').match(/\\/user\\/(\\d+)/) || [])[1] || ''
+  const read = (root, own, alts = true) => {
+    let out = ''
+    const walk = n => {
+      if (n.nodeType === 3) { out += n.data; return }
+      if (n.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(n.tagName)) return
+      if (own && n.matches('[role="article"]') && isComment(n)) return
+      if (n.tagName === 'IMG') { out += alts && (n.alt || '').length <= 8 ? n.alt || '' : ''; return }
+      n.childNodes.forEach(walk)
+      if (/^(DIV|P|BR|LI)$/.test(n.tagName)) out += '\\n'
+    }
+    walk(root)
+    return out
+  }
+  const links = (root, own) => [...root.querySelectorAll('a[href]')].filter(a => !own || !inComment(a)).map(a => a.href)
+  const key = flat(head), USER = 'a[href*="/user/"]'
+  // 본문에서 시작해 위로 넓힌다(제목 줄 태그 모양을 정해 두지 않음 — 2026-12-25 첫 실행에서 글 56개를 모두 못 찾음)
+  const has = n => flat(read(n, true, false)).includes(key)
+  let box = has(document.body) ? document.body : null
+  if (!box) {
+    const body = document.body.innerText || ''
+    return { missing: /이용할 수 없|không hiển thị|không khả dụng|isn't available/i.test(body) ? 'gone' : body.length < 300 ? 'blank' : 'other_text',
+             shape: [body.length, document.querySelectorAll('[role="article"]').length, document.querySelectorAll('[role="dialog"]').length, document.querySelectorAll(USER).length] }
+  }
+  for (let next = box; next; next = [...box.children].find(c => !(c.matches('[role="article"]') && isComment(c)) && has(c))) box = next
+  const stop = n => !n || n === document.body || n.matches('[role="main"], [role="dialog"]') || !!n.querySelector('h1') || [...n.querySelectorAll('[role="article"]')].some(isComment)
+  while (!stop(box.parentElement)) box = box.parentElement
+  // 글쓴이 = 본문을 담은 칸의 첫 회원 링크(댓글 제외). 댓글이 같은 칸에 들어 있는 화면이면 조금 더 위에서 찾는다
+  const author = n => [...n.querySelectorAll(USER)].find(a => !inComment(a) && uid(a))
+  let who = ''
+  for (let n = box; n && n !== document.body && !n.matches('[role="main"]') && !n.querySelector('h1'); n = n.parentElement) if ((who = uid(author(n)))) break
+  const comments = [...document.querySelectorAll('[role="article"]')].filter(isComment).map(a => {
+    const names = [...a.querySelectorAll(USER)].filter(n => inComment(n) === a)
+    return { mine: !!who && uid(names[0]) === who, text: read(a, false), links: links(a, false) }
+  })
+  return { text: read(box, true), links: links(box, true), author: !!who, comments }
+}"""
+
 # ── 한국 사이트로 일자리 보내기(대표 2026-12-23 "일자리 먼저 올리고 나머지 자료들은 일단 모아놔") ──────────
 # 공개 기준: 하는 일 + 지역(역·동네) + 전화번호. 회사·급여는 없으면 비워 둔다(지어내지 않음). 공개·숨김의 마지막 판정은 받는 곳(korea-site /api/ingest)이 한다.
 JOB_GROUPS = ["2110091252797047", "522605634051326", "251209414588349"]  # 광고 그룹을 뺀 일자리 그룹(2026-12-23 실제 읽기로 고름)
 JOB_MAX_AGE_DAYS = 7  # 오래된 글은 이미 구해졌을 수 있어 올리지 않는다(처음 그룹에 한 달 전 글이 섞여 있었음)
 KOREA_SITE = "https://korea-site-psi.vercel.app/api/ingest"
 SEND_AUDIENCE = "korea-site-ingest"
+STORED_PAGE_READS = 45  # 저장분 중 아직 화면을 안 연 글(한 번 열면 끝이라 다음부터는 몇 개뿐)
+PAGE_READS = 20  # 그룹 하나에서 번호를 찾으려고 여는 글 화면 수(계정에 무리가 안 가게)
 RENEW_MAX = 60  # 이미 보낸 일자리를 한 번 실행에 다시 맞추는 수
 SIDO = ["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"]
 # 하는 일 갈래(한국어, 받는 곳의 직종 칸) → 화면 제목에 쓰는 베트남어 이름. 갈래 밖의 답은 버린다.
@@ -691,9 +743,9 @@ def extract_jobs(posts: list[dict]) -> None:
     print(f"  · 일자리 칸 읽기: {sum(bool(p.get('job')) for p in todo)}/{len(todo)}개 (못 읽은 글은 다음 실행에 다시)")
 
 
-def renew_jobs() -> tuple[dict, dict]:
+def renew_jobs(found: list[dict] | tuple = ()) -> tuple[dict, dict]:
     """이미 보낸 일자리 손보기: ① 정해진 칸 없이 보낸 예전 글은 저장된 원문을 한 번 다시 읽어 같은 번호로 보냄 ② 받는 곳이 위치를 '지금 확인 못 함'으로 답한 글은 다시 보냄
-    ③ 하는 일을 못 맞춰 버렸던 최근 글(no_job)은 저장된 원문을 한 번 다시 읽어 올림 ④ 다시 읽으니 올리면 안 되는 글·끝난 단기 자리·이미 올라간 자리와 같은 글은 내림. Facebook은 읽지 않는다. 한 번에 RENEW_MAX건.
+    ③ 하는 일을 못 맞춰 버렸던 최근 글(no_job)은 저장된 원문을 한 번 다시 읽어 올림 ④ (found = 글 화면에서 번호를 찾은 저장분도 함께) 다시 읽으니 올리면 안 되는 글·끝난 단기 자리·이미 올라간 자리와 같은 글은 내림. Facebook은 읽지 않는다. 한 번에 RENEW_MAX건.
     돌려주는 값: (보낸 결과, 같은 자리 번호 → 올라가 있는 번호)"""
     every = _rows(KIND_POST)
     rows = [r for r in every if ((r["payload"] or {}).get("job") or {}).get("source_id") and (r["meta"] or {}).get("sent_at") and not (r["meta"] or {}).get("closed_at")]
@@ -701,7 +753,7 @@ def renew_jobs() -> tuple[dict, dict]:
     asked = [{"text": r["payload"]["text"], "est": r["payload"].get("est"), "row": r} for r in old]
     since = (datetime.now() - timedelta(days=JOB_MAX_AGE_DAYS)).isoformat()
     missed = [{"text": r["payload"]["text"], "est": r["payload"].get("est"), "row": r} for r in every
-              if ((r["payload"] or {}).get("job") or {}).get("skip") == "no_job" and str(r["payload"].get("est") or "") >= since][:RENEW_MAX]
+              if ((r["payload"] or {}).get("job") or {}).get("skip") == "no_job" and str(r["payload"].get("est") or "") >= since][:RENEW_MAX] + list(found)
     ask_jobs(asked + missed)
     live = {}  # 같은 자리(칸으로 만든 번호) → 올라가 있는 번호
     for r in rows:
@@ -853,6 +905,122 @@ READ_LIMIT_S = 780  # 글 읽기 전체 한도(900초)보다 먼저 멈춰 읽�
 SEARCH_LIMIT_S = 300
 
 
+def link_kind(url: str) -> str:
+    """글에 붙은 링크의 종류(건수로만 남긴다). 글 안의 이름·사진·해시태그처럼 연락과 무관한 Facebook 주소는 빈 글자."""
+    u = urllib.parse.urlparse(url)
+    if u.hostname in ("l.facebook.com", "lm.facebook.com"):
+        u = urllib.parse.urlparse((urllib.parse.parse_qs(u.query).get("u") or [""])[0])
+    host = u.hostname or ""
+    if u.scheme == "tel":
+        return "tel"
+    if host == "zalo.me" or host.endswith(".zalo.me"):
+        return "zalo"
+    if host.endswith("kakao.com"):
+        return "kakao"
+    if host == "m.me" or host.endswith("messenger.com"):
+        return "messenger"
+    if host.endswith("facebook.com"):
+        return "" if re.match(r"/(groups|hashtag|photo|watch|reel|stories|help|policies)\b|/?$", u.path) else "facebook"
+    return "other" if host else ""
+
+
+def digits_shown(text: str) -> str:
+    """그림 글자·꾸밈 글자로 적은 숫자(0️⃣ · 𝟎)를 보통 숫자로."""
+    return unicodedata.normalize("NFKC", re.sub("[\ufe0f\u20e3\u200b-\u200f]", "", text))
+
+
+def page_contact(seen: dict | None) -> tuple[str, dict]:
+    """글 화면에서 지원 번호를 찾는다. 글쓴이 본인의 글·댓글에 적힌 번호만 쓴다(다른 사람 댓글 번호는 건수만). 돌려주는 값: (번호, 건수 기록 — 번호·주소·이름 없음)."""
+    if not seen or seen.get("missing"):
+        return "", {"found": f"unread_{(seen or {}).get('missing') or 'failed'}"}
+    mine = [c for c in seen["comments"] if c["mine"]]
+    links = seen["links"] + [u for c in mine for u in c["links"]]
+    note = {"links": sorted({k for u in links if (k := link_kind(u))}), "author": seen.get("author", False), "comments": len(seen["comments"]), "mine": len(mine)}
+    for where, texts in (("post", [seen["text"]]), ("link", [urllib.parse.unquote(u) for u in links if link_kind(u) in ("tel", "zalo")]), ("author_comment", [c["text"] for c in mine])):
+        for t in texts:
+            if phone := korean_phone(re.sub(r"^(tel:|https?://zalo\.me/)", "", digits_shown(t))):
+                return phone, {"found": where, **note}
+    return "", {"found": "other_comment" if any(korean_phone(digits_shown(c["text"])) for c in seen["comments"] if not c["mine"]) else "none", **note}
+
+
+async def read_post_page(page, url: str, text: str) -> dict | None:
+    """글 하나를 열어 접힌 글·댓글을 펼친 뒤 읽는다. 못 열거나 그 글이 아니면 None."""
+    if not await open_page(page, url):
+        return None
+    if (state := await inspect_page_state(page)) in ("checkpoint", "session_expired"):
+        raise RuntimeError(state)
+    for _ in range(8):  # 글 화면은 틀이 먼저 뜨고 글은 몇 초 뒤에 채워진다
+        if not (got := await page.evaluate(POST_PAGE_JS, text[:40])).get("missing") or got["missing"] == "gone":
+            break
+        await page.wait_for_timeout(2500)
+    if got.get("missing"):
+        return got
+    await page.mouse.wheel(0, 900)  # 댓글은 내려야 채워진다
+    await page.wait_for_timeout(3000)
+    for label in (r"^(더 보기|Xem thêm|See more)$", r"^(댓글 더 보기|Xem thêm bình luận|View more comments|이전 댓글 보기)", r"^(답글 \d+개|Xem \d+ phản hồi|View \d+ repl)"):
+        try:
+            for b in (await page.get_by_text(re.compile(label)).all())[:3]:
+                await b.click(timeout=3000)
+                await page.wait_for_timeout(random.randint(1200, 2000))
+        except Exception:  # noqa: BLE001 — 단추가 사라졌으면 보이는 데까지
+            pass
+    return await page.evaluate(POST_PAGE_JS, text[:40])
+
+
+async def contact_from_pages(page, ctx, posts: list[dict], most: int):
+    """번호 없이 버린 최근 구인 글은 글 화면을 한 번 열어 글쓴이가 적은 번호를 찾는다. 로그에는 건수만. 돌려주는 값: (화면, 번호를 찾은 글 — 칸은 아직 안 읽음)."""
+    todo = [p for p in posts if (p.get("job") or {}).get("skip") == "no_phone" and not p["job"].get("page") and p.get("url")][:most]
+    found, tally, missed, shapes = [], {}, 0, []
+    for p in todo:
+        if missed >= 5:  # 연달아 못 읽으면 화면 모양이 바뀐 것 — 나머지는 열지 않는다(계정 접속 낭비 방지)
+            tally["left"] = len(todo) - sum(tally[k] for k in tally if not k.startswith("link_"))
+            break
+        await page.wait_for_timeout(random.randint(8000, 15000))
+        seen = await limited(read_post_page(page, p["url"], p["text"]), 120, "글 화면", page)
+        if seen == "timeout":
+            page, seen = await fresh_page(ctx, page), None
+        phone, note = page_contact(seen)
+        for k in [note["found"], *(f"link_{x}" for x in note.get("links", []))]:
+            tally[k] = tally.get(k, 0) + 1
+        if phone:
+            p["pic_phone"], p["job"] = phone, None
+            found.append(p)
+        elif not note["found"].startswith("unread") or note["found"] == "unread_gone":
+            p["job"]["page"] = note
+        missed = missed + 1 if note["found"].startswith("unread") and note["found"] != "unread_gone" else 0
+        if (seen or {}).get("shape"):
+            shapes.append(seen["shape"])
+    print(f"  · 번호 없는 글의 화면을 연 글 {len(todo)}개 → {tally}" + (f" · 못 읽은 화면(글자 수·글 칸·창·이름 링크) {shapes[:3]}" if shapes else ""))
+    return page, found
+
+
+async def stored_contacts(page, ctx, every: list[dict]):
+    """전에 번호가 없다고 버린 최근 구인 글(저장분)의 글 화면을 연다. 긴 그룹 화면을 읽기 전에 해서, 그 뒤에 멈춰도 결과가 남는다."""
+    since = (datetime.now() - timedelta(days=JOB_MAX_AGE_DAYS)).isoformat()
+    posts = []
+    for r in every:
+        gid, _, pid = r["name"].partition(":")
+        p = r["payload"] or {}
+        if (p.get("job") or {}).get("skip") == "no_phone" and str(p.get("est") or "") >= since and re.fullmatch(r"\d{10,}|pfbid\w+", pid):
+            posts.append({"text": p["text"], "est": p["est"], "url": f"https://www.facebook.com/groups/{gid}/posts/{pid}/", "job": p["job"], "row": r})
+    page, found = await contact_from_pages(page, ctx, posts, STORED_PAGE_READS)
+    for p in posts:
+        if (p["job"] or {}).get("page"):
+            _upsert(KIND_POST, p["row"]["name"], p["row"]["payload"], p["row"]["meta"])
+    return page, found
+
+
+def finished_posts(every: list[dict]) -> dict:
+    """그룹 → 다시 읽을 것이 없는 글 번호(판정이 끝난 저장분)."""
+    out = {}
+    for r in every:
+        gid, _, pid = r["name"].partition(":")
+        p = r["payload"] or {}
+        if p.get("class") in CLASS_NAMES and (p["class"] != "job_offer" or p.get("job")):
+            out.setdefault(gid, set()).add(pid)
+    return out
+
+
 async def search_limited(page, ctx, query: str):
     """검색 화면도 다른 단계처럼 시간 한도 안에서만 본다(2026-11-12 10그룹 조사: 첫 검색에서 215분 멈춤).
     넘기면 그 화면을 닫고 새 화면으로 잇는다. 돌려주는 값: (화면, 그룹 목록 또는 None=실패)."""
@@ -865,7 +1033,10 @@ async def search_limited(page, ctx, query: str):
 async def collect(page, ctx, group_ids: list[str], want_posts: int, comment_posts: int) -> dict:
     stats = {"groups": [], "new_posts": 0, "comments": 0, "job_skips": {}, "sent": {}}
     known = {r["name"]: r for r in _rows(KIND_GROUP)}
-    stats["renewed"], live = renew_jobs()
+    every = _rows(KIND_POST)
+    done = finished_posts(every)
+    page, found = await stored_contacts(page, ctx, every)
+    stats["renewed"], live = renew_jobs(found)
     for gid in group_ids:
         g = known.get(gid) or {"name": gid, "payload": {"name": gid}, "meta": {"found_at": _now(), "visits": 0}}
         gid, gname = g["name"], (g["payload"] or {}).get("name", "")
@@ -875,7 +1046,8 @@ async def collect(page, ctx, group_ids: list[str], want_posts: int, comment_post
             page = await fresh_page(ctx, page)
             about = {"id": gid, "error": "timeout"}
         await page.wait_for_timeout(random.randint(10000, 20000))
-        page, posts, how = await read_posts_with_fallback(page, ctx, gid, want_posts)
+        page, posts, how = await read_posts_with_fallback(page, ctx, gid, want_posts, done.get(gid, frozenset()))
+        page = await fresh_page(ctx, page)  # 길어진 그룹 화면을 닫아 메모리를 비운다
         failed = bool(about.get("error")) or posts is None  # 소개·글 화면 중 하나라도 안 열렸으면 실패
         posts = posts or []
         ai_classify(posts)
@@ -889,6 +1061,8 @@ async def collect(page, ctx, group_ids: list[str], want_posts: int, comment_post
             if (p["job"] or {}).get("skip") == "no_phone" and p.get("pics") and not p["job"].get("pics_read"):
                 p["job"] = None  # 사진을 읽기 전에 버린 글은 한 번 더
         extract_jobs(posts)
+        page, found = await contact_from_pages(page, ctx, posts, PAGE_READS)
+        ask_jobs(found)
         ready = {}  # 같은 공고(보낼 번호가 같음)는 최신 글 하나만
         for p, name in zip(posts, names):
             if (p.get("job") or {}).get("facts") and not p["job"].get("same"):  # 다시 올린 같은 자리는 이미 올라간 번호로 보내 그 글을 새 내용으로 맞춘다
@@ -1083,7 +1257,10 @@ async def main(argv=None) -> int:
     result = {"at": datetime.now().isoformat(timespec="seconds"), "queries": [], "groups": [], "detail": [], "class_names": CLASS_NAMES}
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-setuid-sandbox"])
+        own_window = crawl_facebook.SESSION_PATH.exists()
         ctx = await crawl_facebook.new_facebook_context(browser, "ko-KR")  # 수집기와 같은 브라우저 정보 한 곳(실제 실행 환경)
+        if own_window:  # 저장된 로그인은 제 브라우저를 따로 띄운다 — 버전만 알려 준 빈 브라우저는 닫는다(서버 메모리 1GB, 2026-12-24·25 읽는 중 강제 종료)
+            await browser.close()
         page = await ctx.new_page()
         await stealth_async(page)
         try:

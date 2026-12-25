@@ -45,8 +45,8 @@ export const LOCATION_UNFOUND_REASONS = new Set(['approximate_only', 'not_found'
  *  location_ambiguous = 같은 이름의 장소가 여러 곳이라 위치를 자동 확정하지 못함(못 찾음 '제외'로 끝내지 않음) /
  *  occupation_inconsistent = 같은 원문의 지난 판정과 이번 판정의 직업 대분류가 다름(등록 가능으로 넘기지 않음). */
 export const REVIEW_REASONS = new Set([...LOCATION_UNFOUND_REASONS, 'location_ambiguous', 'occupation_inconsistent'])
-/** 지도 판정 근거 중 '같은 이름 후보가 여러 곳'·'어느 공단인지 안 적힌 주소' — companyPlaceSearch.pickCompanyPlace의 사유 글자(제공처 이름 뒤). */
-const AMBIGUOUS_PLACE = /:(?:park_unnamed|short_name_ambiguous|multiple_typo_name|multiple_shared_name|shared_name_unclear|multiple_no_street|multiple_no_street_match|multiple_same_street)$/
+/** 지도 판정 근거 중 '같은 이름 후보가 여러 곳' — companyPlaceSearch.pickCompanyPlace의 사유 글자(제공처 이름 뒤). */
+const AMBIGUOUS_PLACE = /:(?:short_name_ambiguous|multiple_typo_name|multiple_shared_name|shared_name_unclear|multiple_no_street|multiple_no_street_match|multiple_same_street)$/
 const HOOK_UNAVAILABLE = new Set(['precheck_unavailable', 'precheck_not_configured'])
 /** 공고 하나에서 다루는 사진 수 상한 — 수집 사진 복사(api/_lib/intake-runtime.mjs storePostImages)와 같은 값(그쪽이 이 값을 쓴다). */
 export const IMAGE_LIMIT = 5
@@ -103,8 +103,6 @@ function labelMerged(job: IntakeJob, row: Record<string, unknown>): boolean {
   return rows.length === 1 && Array.isArray(job.recruitment_regions) && job.recruitment_regions.length > 1
 }
 
-/** 규칙이 위치를 못 찾았을 때 AI가 지도 후보를 고르는 수집원(대표 2026-12-24 "Zalo에 적용"). 다른 수집원은 대표가 정하면 더한다. */
-export const PLACE_AI_SOURCES = new Set(['zalo'])
 /** 위치 확인에 보내는 원문 — 입구 precheck_input과 같다. */
 export function precheckInput(job: IntakeJob): Record<string, unknown> {
   return {
@@ -120,7 +118,7 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
     recheck: job._recheck === true,
     ...(job._park_pin === true ? { park_pin: true } : {}),
     ...(job._no_company === true ? { no_company: true } : {}),
-    ...(PLACE_AI_SOURCES.has(str(job.source)) ? { place_ai: true } : {}),
+    place_ai: true,   // 규칙이 모두 못 찾은 근무지의 지도 후보를 AI가 고른다 — 모든 수집원(대표 2026-12-25, 12-24 'Zalo만'을 넓힘)
     // 이미 등록된 공고의 위치 보완(locate)만 사이트 칸 여러 줄을 그대로 둔다 — 새 공고(decide)는 지점별로 나눈다(감사 F5)
     ...(job._keep_site_rows === true ? { keep_site_rows: true } : {}),
   }
@@ -512,10 +510,12 @@ function unfoundBranches(verdict: Verdict): { address: string; reason: string; i
     const reasons = (Array.isArray(s.reasons) ? s.reasons : []).map(str)
     return { address: str(s.address).trim(), reason: unfoundReason('not_found', reasons), id: str(s.workplaceId).trim(),
       verdict: { findable: false, addresses: [str(s.address).trim()], trace: { reasons, google_candidates: s.google_candidates } } as Verdict | undefined }
-  }).filter((d) => d.address)
+  }).filter((d) => d.address && d.reason !== PARK_UNNAMED)
 }
 /** 같은 이름의 장소가 여러 곳이거나 어느 공단인지 안 적힌 주소면 location_ambiguous, 아니면 원래 사유. */
-const unfoundReason = (reason: string, codes: string[]) => (codes.some((c) => AMBIGUOUS_PLACE.test(c)) ? 'location_ambiguous' : reason)
+// 근무지가 '공단 + 지역 이름'뿐이라 어느 공단인지 모르는 글("KCN Thái Nguyên")은 보류하지 않고 수집하지 않는다(대표 2026-12-25 "아예 그냥 수집 자체를 하지 마").
+const PARK_UNNAMED = 'park_unnamed'
+const unfoundReason = (reason: string, codes: string[]) => (codes.includes(`address:${PARK_UNNAMED}`) ? PARK_UNNAMED : codes.some((c) => AMBIGUOUS_PLACE.test(c)) ? 'location_ambiguous' : reason)
 
 /** 위치 확인 결과의 근무지(대표 2026-12-17 ①): 위치 확인 단계가 대상마다 붙인 번호와, 그 번호로 묶어 돌려준 확정 좌표(verdict.workplaces)를 그대로 쓴다 —
  *  주소 글자로 좌표를 맞춰 보지 않는다. 한 글을 업체별로 나눴으면(②) 번호 앞에 업체 순번을 붙여 업체끼리 번호가 겹치지 않게 한다. */
@@ -550,10 +550,11 @@ export function occupationGroup(code: unknown): string {
   const head = str(code).trim().charAt(0)
   return /\d/.test(head) ? head : ''
 }
-/** 공장·창고 글인가 — 같은 AI 읽기가 답한 근무환경(photo_class.env)으로 정한다. 근무환경을 모르면 직업 대분류가 생산·기술직(3·7·8, 단순 생산 93)일 때만. */
+/** 공단 위치를 쓸 공장·창고 글인가 — 같은 AI 읽기가 답한 근무환경(photo_class.env)으로 정한다. 근무환경을 모르면(AI가 읽을 때마다 답이 갈린다) 서비스·판매직(5)만 아니면 된다 —
+ *  공단 위치는 근무지에 공단 이름이 적힌 글에만 쓰이므로, 공단에서 엔지니어·관리자·사무직을 뽑는 글도 공장 글이다(대표 2026-12-25). 업무를 모르면 쓰지 않는다. */
 function factoryJob(job: IntakeJob): boolean {
   const env = str((job.photo_class as { env?: unknown } | null | undefined)?.env)
-  return env ? isFactoryEnv(env) : /^(?:[378]|93)/.test(str(job.occupation_code))
+  return env ? isFactoryEnv(env) : /^[1-4678]|^93/.test(str(job.occupation_code))
 }
 
 function outOfScope(job: IntakeJob): string | null {

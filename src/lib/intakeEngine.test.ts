@@ -174,7 +174,7 @@ for (const [over, reason] of [
     unfound_stores: [{ address: 'D', workplaceId: 'w2', reasons: ['google:park_mismatch'], google_candidates: ['X | KCN A'] }, { address: 'KCN KCN', workplaceId: 'w3', reasons: ['address:park_unnamed'] }] }) })).decide(site())
   if (part.kind !== 'register') throw new Error('일부 지점')
   eq(part.jobs.map((j) => j.location), ['A'], '찾은 지점만 등록')
-  eq(part.deferred.map((d) => [d.reason, d.job.location, d.job.branch_location, d.job._workplace]), [['not_found', 'D', 'D', { id: 'w2', point: null }], ['location_ambiguous', 'KCN KCN', 'KCN KCN', { id: 'w3', point: null }]], '못 찾은 지점마다 자기 보류')
+  eq(part.deferred.map((d) => [d.reason, d.job.location, d.job.branch_location, d.job._workplace]), [['not_found', 'D', 'D', { id: 'w2', point: null }]], '못 찾은 지점마다 자기 보류(어느 공단인지 모르는 근무지는 보류도 하지 않음)')
   // 2026-12-17 ①: 나누는 기준은 위치 확인이 준 근무지 번호 목록(workplaces) — 주소 글자 순서를 맞춰 보지 않는다
   const byId = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: true, location: 'A',
     workplaces: [{ id: 'w2', address: 'B', point: { lat: 2 } }, { id: 'w3', address: 'C', point: null }] }) })).decide(site())
@@ -244,6 +244,7 @@ for (const [over, reason] of [
   if (ok.r.kind !== 'register') throw new Error(`이름 없는 공장: ${ok.r.kind}`)
   eq([ok.r.jobs[0]!.company, ok.r.jobs[0]!.location, ok.sent[0]!.no_company, ok.sent[0]!.park_pin], ['', 'KCN Quang Châu, Bắc Giang', true, true], '공장 → 공단 위치, 회사 칸은 비움')
   eq((await run(occ('', '8212'))).r.kind, 'register', '근무환경을 몰라도 생산직이면 공장')
+  for (const code of ['21410', '17220', '4110', '1311']) eq((await run(occ('', code))).r.kind, 'register', `근무환경을 몰라도 공단에서 뽑는 엔지니어·사무·관리직이면 공장(${code}, 대표 2026-12-25)`)
   for (const [env, code] of [['nha_hang', '9412'], ['cafe', '8212'], ['', '5131'], ['', '']] as const) {
     const { r, sent } = await run(occ(env, code))
     eq([r.kind, 'reason' in r ? r.reason : '', sent.length], ['refused', 'no_company_text', 0], `가게·식당·업무 불명은 수집 안 함(${env || code || '-'})`)
@@ -398,7 +399,7 @@ for (const [over, reason] of [
   const none = await new IntakeEngine(deps({ precheck: miss(['google:no_core_name', 'vietmap:no_verified_match']) })).decide(site())
   eq([none.kind, 'reason' in none ? none.reason : ''], ['review', 'not_found'], '이름 없는 못 찾음도 사람 확인')
   const bare = await new IntakeEngine(deps({ precheck: miss(['address:park_unnamed']) })).decide(site())
-  eq([bare.kind, 'reason' in bare ? bare.reason : ''], ['review', 'location_ambiguous'], '어느 공단인지 안 적힌 주소 → 사람 확인')
+  eq([bare.kind, 'reason' in bare ? bare.reason : ''], ['refused', 'park_unnamed'], '어느 공단인지 안 적힌 주소 → 수집 안 함(대표 2026-12-25)')
   const quota = await new IntakeEngine(deps({ precheck: () => Promise.resolve({ findable: false, reason: 'google_quota', trace: { reasons: ['google:short_name_ambiguous'] } }) })).decide(site())
   eq([quota.kind, 'reason' in quota ? quota.reason : ''], ['held', 'google_quota'], '한도·장애는 그대로 보류')
 }
@@ -575,6 +576,6 @@ console.log('intakeEngine 2026-12-17 꾸밈 글자 원문 — 통과')
   eq((await engine.withPosterText(none)).job === none, true, '사진도 없으면 그대로')
 }
 console.log('intakeEngine 2026-12-23 사진만 있는 글 — 통과')
-// 지도 후보 AI 판정은 켠 수집원(Zalo)만(대표 2026-12-24)
-eq(['zalo', 'facebook', 'muaban', 'chotot'].map((source) => precheckInput({ source }).place_ai), [true, undefined, undefined, undefined], '지도 후보 AI는 Zalo만')
-console.log('intakeEngine 2026-12-24 지도 후보 AI 수집원 — 통과')
+// 지도 후보 AI 판정은 모든 수집원에(대표 2026-12-25)
+eq(['zalo', 'facebook', 'muaban', 'chotot'].map((source) => precheckInput({ source }).place_ai), [true, true, true, true], '지도 후보 AI는 모든 수집원(대표 2026-12-25)')
+console.log('intakeEngine 2026-12-24 지도 후보 AI 모든 수집원 — 통과')

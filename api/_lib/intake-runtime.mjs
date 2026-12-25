@@ -445,7 +445,13 @@ export async function tryOne(job, { precheck, readAddress, readers, readPoster, 
 export const REPLAY_LIMIT = 20
 const jobIdsOf = (meta) => [...new Set((Array.isArray(meta?.history) ? meta.history : []).map((e) => Number(e?.job_id)).filter((n) => Number.isSafeInteger(n) && n > 0))]
 const isOriginal = (row) => !String(row?.payload?.branch_location ?? '').trim()
-const sourceEntry = (row) => ({ name: row.name, text_sha256: row.meta?.text_sha256 ?? null, job_ids: jobIdsOf(row.meta), first_at: row.meta?.first_at ?? null })
+/** 같은 원문인지 보는 지문. 글이 없는(사진만 있는) 줄은 본문 지문이 모두 같아 서로 다른 글이 하나로 합쳐졌다 — 보관한 사진 글자로 본다(사진 글자도 없으면 줄마다 다른 글). */
+function sourceDigest(row) {
+  if (String(row.payload?.source_text ?? '').trim()) return row.meta?.text_sha256 ?? null
+  const read = Object.values(row.meta?.poster_reads ?? {}).filter((x) => typeof x === 'string' && x.trim()).join('\n')
+  return read ? createHash('sha256').update(read).digest('hex') : null
+}
+const sourceEntry = (row) => ({ name: row.name, text_sha256: sourceDigest(row), job_ids: jobIdsOf(row.meta), first_at: row.meta?.first_at ?? null })
 /** source 'facebook:2' = 그 수집원 원래 글을 이름 순으로 REPLAY_LIMIT개씩 나눈 둘째 묶음(21~40번째). 쪽 번호 없으면 첫 묶음. */
 export async function replaySources(db, { source = '', jobIds = [] } = {}) {
   const must = (res, what) => { fail(res.error, what); return res.data }
@@ -493,6 +499,8 @@ export async function countingCalls(run) {
 
 /** 무저장 검증용 DB(대표 2026-12-17 ⑤): 읽기는 그대로, 쓰기(insert·upsert·update·delete)는 보내지 않고 센다. RPC는 읽기 함수와
  *  지도 월 한도 예약(external_api_reserve)만 보낸다 — 실제 지도 호출이 나가므로 기존 비용·한도 보호(예약·월 한도 기록)는 운영과 똑같이 거친다(한도에 닿으면 지도를 부르지 않음).
+ *  지도 검색 결과 저장(research_artifacts map-r1-query — 운영과 같은 열쇠)만은 보낸다: 막으면 같은 공단을 글마다 다시 물어
+ *  Google 하루 한도를 다 쓰고 등록 때 또 묻는다(대표 2026-12-25, 재판정 62번 중 서로 다른 검색은 십여 개).
  *  그 밖의 RPC(등록·위치 쓰기 등)는 막고 센다. */
 export const REPLAY_READ_RPCS = new Set(['location_memory_point', 'location_site_memory', 'external_api_reserve'])
 export function readOnlyDb(db, blocked = { writes: 0, reserve: 0, rpc: [] }) {
@@ -502,8 +510,12 @@ export function readOnlyDb(db, blocked = { writes: 0, reserve: 0, rpc: [] }) {
     from: (table) => {
       const q = db.from(table)
       return new Proxy(q, { get(t, k) {
-        if (['insert', 'upsert', 'update', 'delete'].includes(k)) return () => { blocked.writes++; return done() }
-        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v
+        const v = t[k]
+        if (['insert', 'upsert', 'update', 'delete'].includes(k)) return (row, ...rest) => {
+          if (k === 'upsert' && table === 'research_artifacts' && row?.kind === 'map-r1-query') return v.call(t, row, ...rest)
+          blocked.writes++; return done()
+        }
+        return typeof v === 'function' ? v.bind(t) : v
       } })
     },
     rpc: (name, args) => {

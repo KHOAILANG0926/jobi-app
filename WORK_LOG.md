@@ -1,9 +1,13 @@
-## 2026-12-25 — 새 주소 viecgantoi.vn: 안드로이드 앱·검색용 주소 교체 (Claude)
-- 요청: 대표 "viecgantoi.vn 샀다고 얘기했고 빨리 진행하자"(Google Play 등록 전). Matbao DNS는 대표가 입력, Vercel 연결 확인.
-- 변경: `android/twa-manifest.json`(앱이 여는 주소), `api/ssr.js`·`api/sitemap.xml.js`·`robots.txt`(검색용 대표 주소), 이용약관·포스터 아래 주소 글자.
-- 안 바꾼 곳: 문의 메일 support@viecganban.vn(실제 메일함), Zalo 계정 식별용 메일(바꾸면 기존 계정과 끊김), 지도 열쇠에 묶인 Referer, 수집기·운영 검사 주소(옛 주소도 같은 배포라 그대로 동작), 패키지 `vn.viecganban.app`.
-- 검증: tsc·build·`npm test` 196/196, 새 주소에서 앱 첫 화면·지도 핀·로그인 화면 열림.
-- 남은 문제: 웹 Zalo 로그인은 Zalo 관리 화면에 새 주소를 등록해야 새 주소에서 동작. 병합 뒤 `android-twa-build.yml`로 AAB 재생성, Play 앱 서명 지문으로 `assetlinks.json` 추가.
+## 2026-12-25 (Claude) — PC 메인 지도 위 근무 형태 칸 글자 잘림
+- 요청: 대표 "세 번째 칸 폭이 좁아서 끝의 ệc가 잘려 … 칸 너비만 조금 넓히면".
+- 변경(PC만): 선택 칸 최대 너비 140 → 170px. 실제로는 세 번째 칸만 넓어짐(베트남어 156px).
+- 파일: `src/components/home/nearHome.css`. 검증: 베트남어·한국어·영어 × 1024·1280·1366·1920에서 잘림 없음, 줄 높이 그대로.
+
+## 2026-12-25 (Claude) — 웹 로그인·구직자 가입: Google 단추(열쇠 넣기 전까지 숨김)
+- 요청: 대표 "구글 자동 로그인은 만들기로 했잖아", 시안 뒤 "구글 로그인 진행".
+- 변경: Zalo 아래 「Google로 계속하기」. 빌드 변수 `VITE_GOOGLE_LOGIN`이 있을 때만 보인다(운영은 열쇠를 넣고 켠다). 처음 들어오면 기존 DB 규칙대로 구직자 계정, 기업 가입에는 없음. 앱 로그인 화면은 그대로.
+- 수정 파일: `AuthContext.tsx`(loginWithGoogle)·`Login.tsx`·`Signup.tsx`·`login.css`·`GoogleIcon.tsx`(새)·`src/data/i18n/{ko,en}.ts`.
+- 검증: tsc·build·`npm test`, 실제 화면(PC·휴대폰, 변수 있음/없음). 실제 Google 로그인은 열쇠를 넣은 뒤 확인.
 
 ## 2026-12-25 (Claude) — 웹 가입 화면: 구직자 Zalo 가입, 흰둥이·파랑둥이
 - 요청: 대표 "구직자 가입에 잘로 로그인이 없어 … 저 캐릭터도 바꿔", 기업은 보내 준 서 있는 파랑둥이로, 시안 뒤 "가입 화면 적용".

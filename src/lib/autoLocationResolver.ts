@@ -39,11 +39,13 @@ export interface ResolverDeps {
   google?(text: string): Promise<unknown>
   /** 공장 글이면 회사 위치를 끝내 못 찾았을 때 그 공단의 Google 위치를 핀으로 쓴다(대표 2026-12-24, resolveByPark). 가게·식당과 저장된 공고의 재시도에는 켜지 않는다. */
   parkPin?: boolean
+  /** 찾은 곳이 원문의 그 공단 자체일 때의 성 검사(administrativeArea.parkWithinProvince) — 주소에 성이 없으면 글 전체에서 읽는다. 받는 곳만 준다. */
+  withinParkProvince?(address: string, location: string, point: { lat: number; lng: number; resolvedAddress?: string }): boolean
   /** 공단 위치 찾기 전용 Google 호출(회사 검색 횟수와 따로 근무지마다 1번) — resolveStore가 채운다. */
   googlePark?(text: string): Promise<unknown>
   /** 보류함 '못 찾음' 7일 뒤 다시 확인(Codex #619): 저장된 Google 결과를 쓰지 않고 새로 묻는다(새 결과는 같은 열쇠에 저장). */
   refreshGoogle?: boolean
-  /** 규칙이 모두 못 찾았을 때 Google이 준 후보 가운데 원문이 말하는 바로 그 곳의 번호(0 = 없음)를 AI가 고른다(대표 2026-12-24, 켠 수집원만). 부르지 못하면 던진다 → 지금 확인 못 함. */
+  /** 규칙이 모두 못 찾았을 때 Google이 준 후보 가운데 원문이 말하는 바로 그 곳의 번호(0 = 없음)를 AI가 고른다(대표 2026-12-24, 모든 수집원). 부르지 못하면 던진다 → 지금 확인 못 함. */
   pickPlace?(target: { address: string; candidates: string[] }): Promise<number>
   /** 우리 사업장 위치 기억(Lee 2026-11-26): 같은 회사 + 같은 사업장(DB location_private.same_site_address)에 이미 확정된 좌표(Google·VietMap·관리자 확정).
    *  DB public.location_site_memory 한 곳. 없으면(조회 실패 포함) 기존 순서(Google부터)로 찾는다. */
@@ -338,7 +340,7 @@ async function resolveByPark(targets: ResolverJob['targets'], location: string, 
     const label = parkLabel(address)
     if (!label || hasConflictingProvinces(address)) continue
     // 검색어 = 공단 이름 + 그 뒤에 적힌 지역(로트·거리 번호를 넣으면 공단이 아니라 안의 업체가 나온다)
-    const parts = address.split(',').map((x) => x.trim()).filter(Boolean)
+    const parts = address.split(/,|\s[-–]\s/).map((x) => x.trim()).filter(Boolean)
     const text = [label, ...parts.slice(parts.findIndex((x) => parkLabel(x)) + 1)].join(', ')
     const key = JSON.stringify(['park-v1', 'google', text])
     let data: unknown
@@ -351,8 +353,9 @@ async function resolveByPark(targets: ResolverJob['targets'], location: string, 
     // 원래 성 안인 곳만 남긴 뒤 하나인지 본다(다른 성의 같은 이름 공단은 후보가 아니다). 찾은 곳이 공단 자체라 주소 칸에 공단 이름이 없으므로("Nếnh, Bắc Ninh") 이름을 붙여
     //  '공단 이름과 성이 모두 같으면 경계선 10km 안까지'(administrativeArea.sameParkSameProvince)로 견준다.
     const kept: LocationDecision[] = []
+    const keep: Inside = async (f) => (deps.withinParkProvince?.(address, location, f) ? { ...f, workLocationId: target.workLocationId } : inside(f))
     for (const hit of hits) {
-      const found = await inside({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: `${hit.name}, ${hit.address}`, workLocationId: target.workLocationId,
+      const found = await keep({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: `${hit.name}, ${hit.address}`, workLocationId: target.workLocationId,
         evidence: [`[Tự động] Tìm khu công nghiệp trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, 'Vị trí khu công nghiệp, không phải vị trí nhà máy'].join('\n') })
       if (found && found.kind !== 'unresolved') kept.push({ ...found, resolvedAddress: hit.address })
     }

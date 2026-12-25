@@ -234,8 +234,13 @@ class _P:
     async def wait_for_timeout(self, _ms): pass
 
 
+
+class _Tab:
+    async def new_page(self): return _P()
+
+
 async def _about(page, gid): return {"id": gid, "today": "1"}
-async def _read(page, ctx, gid, want):
+async def _read(page, ctx, gid, want, known=()):
     return page, [{"text": A, "url": "u1", "est": fresh, "time": "1시간", "visa": [], "no_visa": False, "images": 0},
                   {"text": "Bán gà 010-9999-8888", "url": "u2", "est": fresh, "time": "1시간", "visa": [], "no_visa": False, "images": 0}], "pc"
 
@@ -260,14 +265,14 @@ k.post_name = lambda gid, text, url: f"{gid}:{url}"
 k._ai_call = lambda p, **_: __import__("json").dumps([{"i": 0, **ans}])
 os.environ.update(ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example.com/?x=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN="t")
 fail_send = True
-r = asyncio.run(k.collect(_P(), None, ["g"], 80, 0))
+r = asyncio.run(k.collect(_P(), _Tab(), ["g"], 80, 0))
 check("보내기 실패는 표시하고 보낸 것으로 적지 않음", r.get("send_failed") and "sent_at" not in saved["g:u1"]["meta"])
 fail_send = False
-r = asyncio.run(k.collect(_P(), None, ["g"], 80, 0))
+r = asyncio.run(k.collect(_P(), _Tab(), ["g"], 80, 0))
 check("다음 실행에 다시 보냄(일자리만)", r["sent"]["g"]["published"] == 1 and [i["source"] for i in calls[-1][1]] == ["facebook"] and calls[-1][0] == "jwt" and saved["g:u1"]["meta"].get("sent_at"))
 check("일자리 아닌 글은 연락처까지 비공개로 모음", saved["g:u2"]["payload"]["text"] == "Bán gà 010-9999-8888" and "job" not in saved["g:u2"]["payload"])
 n = len(calls)
-asyncio.run(k.collect(_P(), None, ["g"], 80, 0))
+asyncio.run(k.collect(_P(), _Tab(), ["g"], 80, 0))
 check("이미 보낸 글은 다시 보내지 않음", len(calls) == n and saved["g:u1"]["meta"].get("sent_at"))
 
 # 7. 이미 보낸 일자리 손보기: 칸 없는 예전 글은 같은 번호로 다시 보내고, 같은 자리·거를 글은 내리고, 위치 확인이 밀린 글은 다시 보냄
@@ -336,6 +341,67 @@ week2 = (datetime.now() - timedelta(days=10)).isoformat()
 z = k.yield_gaps([{**G, "est": None}, {**G, "est": week2, "text": "번호 없음"}, {**G, "est": "2020-01-01"}, {**G, "text": "비밀글", "job": {"skip": "no_phone"}},
                   {**G, "text": "비밀글 010-1234-567", "job": {"skip": "no_phone"}}, {**G, "class": "sell"}, {**G, "class": "job_seek"}, {**L, "class": "sell", "gid": "x"}])
 check("빠진 글 건수(날짜 없음·7일 넘음·같은 글·다른 갈래)", z == {"undated": {"n": 1, "phone": 1}, "older": {"n": 1, "phone": 0}, "repeat": 1, "other_class": {"n": 1, "hiring": 1}})
+
+# 글 화면에서 번호 찾기 — 글쓴이 본인 글·댓글만(대표 2026-12-25)
+def seen_page(text="Quán phở cần người", links=(), mine="", other=""):
+    return {"text": text, "links": list(links), "author": True, "comments": [{"mine": True, "text": mine, "links": []}, {"mine": False, "text": other, "links": ["https://zalo.me/01099999999"]}]}
+
+
+keycaps = "".join(f"{d}\ufe0f\u20e3" for d in "01012345678")
+got = k.page_contact(seen_page("sdt " + keycaps, ["https://www.facebook.com/chu.quan", "https://www.facebook.com/groups/1/user/77/"]))
+check("그림 글자로 적은 번호", got == ("01012345678", {"found": "post", "links": ["facebook"], "author": True, "comments": 2, "mine": 1}))
+check("잘로 링크 번호", k.page_contact(seen_page(links=["https://l.facebook.com/l.php?u=https%3A%2F%2Fzalo.me%2F01022223333&h=x"]))[0] == "01022223333")
+check("글쓴이 댓글 번호", k.page_contact(seen_page(mine="sdt 010 3333 4444"))[0] == "010 3333 4444")
+got = k.page_contact(seen_page(links=["https://m.me/x"], other="gọi em 010-9999-9999"))
+check("다른 사람 댓글 번호는 쓰지 않고 건수만", got == ("", {"found": "other_comment", "links": ["messenger"], "author": True, "comments": 2, "mine": 1}))
+check("못 연 글", k.page_contact(None) == ("", {"found": "unread_failed"}) and k.page_contact({"missing": "gone"})[1] == {"found": "unread_gone"})
+
+
+async def _seen(page, url, text):
+    return {"a": seen_page(mine="010-3333-4444"), "b": seen_page()}.get(url)
+
+
+class _P2(_Page):
+    async def wait_for_timeout(self, ms):
+        pass
+k.read_post_page = _seen
+ps = [{"text": "t", "url": u, "job": {"skip": "no_phone", **x}} for u, x in (("a", {}), ("b", {}), ("c", {}), ("", {}), ("a", {"page": {"found": "none"}}))] + [{"text": "t", "url": "a", "job": {"skip": "ad"}}]
+_, asked = asyncio.run(k.contact_from_pages(_P2(), _Ctx(), ps, 20))
+check("번호를 찾은 글만 다시 읽고, 못 연 글은 다음에 다시", asked == ps[:1] and ps[0]["pic_phone"] == "010-3333-4444" and ps[1]["job"]["page"]["found"] == "none" and "page" not in ps[2]["job"])
+
+opened_n = []
+
+
+async def _blank(page, url, text):
+    opened_n.append(url)
+    return {"missing": "other_text", "shape": [900, 0, 0, 0]}
+k.read_post_page = _blank
+asyncio.run(k.contact_from_pages(_P2(), _Ctx(), [{"text": "t", "url": "a", "job": {"skip": "no_phone"}} for _ in range(30)], 30))
+check("연달아 5개를 못 읽으면 나머지는 열지 않음", len(opened_n) == 5)
+
+# 저장분: 최근 번호 없는 글만 글 번호로 다시 열고, 판정이 끝난 글은 다음 그룹 읽기에서 '이미 읽은 글'
+now_iso = datetime.now().isoformat()
+
+
+def stored(name, job, est=now_iso, cls="job_offer"):
+    return {"name": name, "meta": {}, "payload": {"class": cls, "text": "t", "est": est, "job": job}}
+
+
+opened = []
+
+
+async def _open(page, url, text):
+    opened.append(url)
+    return seen_page(mine="010-3333-4444") if url.endswith("111111111111/") else seen_page()
+k.read_post_page = _open
+saved2 = []
+k._upsert = lambda kind, name, payload, meta: saved2.append((name, payload["job"]))
+rows2 = [stored("9:111111111111", {"skip": "no_phone"}), stored("9:pfbid0abc", {"skip": "no_phone"}), stored("9:0123456789abcdef", {"skip": "no_phone"}),
+         stored("9:222222222222", {"skip": "no_phone"}, "2020-01-01"), stored("9:333333333333", None), stored("9:444444444444", None, cls="sell")]
+_, found2 = asyncio.run(k.stored_contacts(_P2(), _Ctx(), rows2))
+check("저장분은 최근 번호 없는 글만 글 번호로 연다", opened == ["https://www.facebook.com/groups/9/posts/111111111111/", "https://www.facebook.com/groups/9/posts/pfbid0abc/"])
+check("찾은 글은 넘기고 못 찾은 글은 기록", [p["row"]["name"] for p in found2] == ["9:111111111111"] and [n for n, _ in saved2] == ["9:pfbid0abc"] and saved2[0][1]["page"]["found"] == "none")
+check("판정이 끝난 글만 이미 읽은 글", k.finished_posts(rows2)["9"] == {"111111111111", "pfbid0abc", "0123456789abcdef", "222222222222", "444444444444"})
 
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")

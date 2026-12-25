@@ -101,6 +101,24 @@ function sameParkSameProvince(address:string, context:string, point:{lat:number;
  const named=namedOriginalProvinces(withoutPark(place,park))
  return named.length===1&&nearParkProvince(address,context,point,[named[0].key])
 }
+/** 찾은 곳이 원문이 말한 바로 그 공단 자체일 때(autoLocationResolver.resolveByPark)의 '원래 성 안' 검사. 성은 공단 이름을 뺀 글자로 읽고, 주소에 없으면 공고 위치 → 글 전체 차례로 본다
+ *  ("Hải Phòng: KCN Nam Đình Vũ"에서 공단 이름만 주소로 읽힌 글이 'nam dinh' 남딘성으로 걸러지던 것). 공단은 이름·순번이 같은 곳이라 지금 성 이름만 적혔어도 그 성으로 합쳐 들어온 옛 성 땅까지 본다
+ *  ("KCN Đồng Văn IV, Ninh Bình" — 옛 하남). 글 어디에도 성이 없으면 성으로 거를 근거가 없다(같은 이름이 멀리 떨어져 여럿이면 부르는 쪽이 쓰지 않는다). */
+export function parkWithinProvince(address:string, context:string, post:string, point:{lat:number;lng:number;resolvedAddress?:string}):boolean {
+ const park=parkWordsOf(address).join(' ')
+ const from=[address,context,post].find(t=>namedOriginalProvinces(withoutPark(t,park)).length)
+ if(from===undefined)return true
+ if(withinOriginalProvince(address,from,point))return true
+ return namedOriginalProvinces(withoutPark(from,park)).some(p=>[p.key,...Object.values(VN_MERGED_WARDS[p.key]??{}).flat()].some(k=>{const area=ADMINISTRATIVE_AREAS.find(a=>a.key===k);return !!area&&areaContains(area,point)}))
+}
+/** 지도 주소의 성 이름 칸("ĐT356, Đông Hải, Hải Phòng 35000" → "Hải Phòng"). 없으면 ''. */
+export function provinceLabel(address:string):string {
+ return address.split(',').map(x=>x.replace(/\d+/g,'').trim()).reverse().find(x=>namedOriginalProvinces(x).length===1)??''
+}
+/** 글에 공단 이름 말고 성 이름이 적혀 있는가. */
+export function namesProvince(text:string):boolean {
+ return namedOriginalProvinces(withoutPark(text,parkWordsOf(text).join(' '))).length>0
+}
 /** 원문이 성을 여러 곳 적었고(예: 지역 목록 "Bắc Ninh,Hà Nội,Lạng Sơn, +1") 어느 쪽인지 "cũ"로 가리지 않았으면, 적힌 성 모두가 '원래 성' 후보다(Lee 2026-11-30 A안 —
  *  Foster Electric VSIP Bắc Ninh: 성 하나로 못 가려 '모름 → 성 밖'으로 떨어지던 것). Google 장소가 적힌 성 중 하나 안이면 통과, 적힌 성 밖이면 기존대로 거절.
  *  성이 하나로 가려지면(시 이름·"cũ" 표시 포함) 예전과 똑같이 그 성 하나만 쓴다. 위치 확인 서버(withinOriginalProvince)와 운영 뒤 검사(location-administrative-oracle)가 같이 쓴다. */
