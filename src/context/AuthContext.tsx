@@ -1,3 +1,4 @@
+import { clearMapVisit } from '../lib/mapOrigin'
 import {
   createContext,
   useCallback,
@@ -101,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async () => {
+    clearMapVisit()
     await supabase.auth.signOut()
     setUser(null)
   }, [])
