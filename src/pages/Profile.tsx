@@ -444,7 +444,6 @@ export function Profile() {
               Đăng xuất
             </button>
           </section>
-          <AccountSecurityCard email={user?.email ?? ''} />
 
           <section className="profile-card profile-card--saved">
             <h2 className="profile-card__title">Việc đã lưu ({savedJobs.length})</h2>
@@ -468,6 +467,7 @@ export function Profile() {
               </ul>
             )}
           </section>
+          <AccountSecurityCard email={user?.email ?? ''} />
         </div>
       ) : seekerTab === 'cv' ? (
         <>
