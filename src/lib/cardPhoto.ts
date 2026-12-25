@@ -36,6 +36,11 @@ export function resolveImage(profile: PhotoProfile, o: { seed?: number; assigned
   // 분류가 아직 없으면(AI 분류 전) 새로 고르지 않는다 — 이미 정해진 배정만 그대로 두고, 없으면 null(= 중립 이미지, 임의 배정 금지).
   if (profile.classified === false) {
     if (assigned?.workplace_ref && !profile.images?.includes(assigned.workplace_ref)) return null
+    // 브랜드는 회사 이름·브랜드 표로 정해지므로 분류가 없어도 그 브랜드의 전용 사진 중 직무·환경을 가리지 않는 것(fits any)은 쓴다(대표 2026-12-23 '전용 사진이 있으면 그 사진'). 사업장 사진 배정은 그대로 먼저.
+    if (profile.brandId != null && !assigned?.workplace_ref && assigned?.brand_id !== profile.brandId) {
+      const own = selectImage(profile, images.filter((m) => m.brand_id === profile.brandId && !m.workplace_ref && m.fits === 'any')).image
+      if (own) return own as ManagedImage
+    }
     return assigned?.brand_id == null || assigned.brand_id === profile.brandId ? assigned ?? null : null
   }
   const sel = selectImage(profile, images, o.usage)

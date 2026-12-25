@@ -44,3 +44,18 @@ import { jobRepresentativeImageUrl } from './companyLogo'
   assert(cardThumbnailUrl(undefined) === undefined, 'no image, no thumbnail')
   console.log('companyLogo.test.ts: 카드 썸네일 주소 통과')
 }
+
+// 주목할 기업(대표 2026-12-25): AI 그림보다 맞는 실제 사진 먼저, 한 칸 안에서 겹치지 않음, 없으면 원래 사진 그대로
+import { realPhotosFirst } from './companyLogo'
+{
+  const img = (id: string, o: Record<string, unknown>) => ({ id, file: `/images/${id}.webp`, group: 'san_xuat_xay_dung', roles: [], env: 'nha_may', fits: 'any', scene: 'test', review: { by: 'test', at: '2026-12-25' }, kind: 'stock', ...o }) as never
+  const all = [img('ai1', { kind: 'ai' }), img('r1', {}), img('r2', {}), img('dt', { env: 'nha_may_dien_tu' }), img('b7', { brand_id: 7 })]
+  const job = (id: string, env = 'nha_may', o = {}) => ({ id, company: `Xưởng ${id}`, title: 'Công nhân', category: 'san_xuat_xay_dung', occupationCode: '82022', photoClass: { env, product: null, v: 1 }, representativeImageId: 'ai1', ...o }) as never
+  const got = realPhotosFirst([job('1'), job('2'), job('3'), job('4', 'nha_may_dien_tu'), job('5', 'cafe')], [], all)
+  assert(new Set(got.slice(0, 2)).size === 2 && got.slice(0, 2).every((f) => /r[12]/.test(f ?? '')), 'real photos first, no repeat: ' + got)
+  assert(got[2] === '/images/ai1.webp', 'no real photo left → the original one: ' + got[2])
+  assert(got[3] === '/images/dt.webp', 'environment still has to match: ' + got[3])
+  assert(got[4] === undefined, 'other environment never borrows a factory photo: ' + got[4])
+  assert(realPhotosFirst([job('6', 'nha_may', { representativeImageId: 'r2' })], [], all)[0] === '/images/r2.webp', 'a fitting real assignment is kept')
+  console.log('companyLogo.test.ts: 주목할 기업 실제 사진 먼저 통과')
+}
