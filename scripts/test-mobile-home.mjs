@@ -134,7 +134,10 @@ try {
   await ready(page)
   assert.match(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/, 'GPS survives a reload')
   assert.equal(await page.evaluate(() => Object.values(localStorage).some(v => /"lat"/.test(v))), false, 'no coordinates in localStorage')
+  // 앱이 떠 있는 채로 지우면 지도가 멈추며 다시 적을 수 있다 — 창을 닫은 것처럼 앱이 없는 쪽에서 지운다.
+  await page.goto(new URL('/robots.txt', page.url()).href)
   await page.evaluate(() => sessionStorage.clear())
+  await page.goBack()
   await page.reload()
   await ready(page)
   assert.doesNotMatch(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/, 'GPS is forgotten with the window')

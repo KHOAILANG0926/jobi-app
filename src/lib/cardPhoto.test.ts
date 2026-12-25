@@ -157,3 +157,21 @@ const ok = (value: boolean, name: string) => eq(value, true, name)
     eq(jobSubPhoto({ ...job, category }, [{ ...brand, id: brandId }])?.brand_id, brandId, `registered picture for brand ${brandId}`)
   ok(brandBackdropColor(job, [{ ...brand, color: '' }]) === undefined, 'invalid colour falls back to the photo')
 }
+
+// 주목할 기업(대표 2026-12-25 "너무 AI 사진만 있잖아요"): 실제 등록된 목록으로 — AI 그림이 배정된 공장 공고 12건이 모두 실제 사진, 겹침 없음, 근무환경 일치, 참고 표시
+import { realPhotosFirst } from './companyLogo.ts'
+import { photoManifestData } from './cardPhoto.ts'
+{
+  const row: Array<[string, string, string | null, string]> = [
+    ['82022', 'nha_may', 'co-khi', 'template-07b-san-xuat'], ['93210', 'nha_may', null, 'packing_factory_001'], ['8202', 'nha_may_dien_tu', null, 'general_electronics_002'], ['82022', 'nha_may_dien_tu', null, 'general_electronics_002'],
+    ['81210', 'nha_may', null, 'template-07-nhua-ep'], ['82022', 'nha_may', null, 'template-07b-san-xuat'], ['93290', 'nha_may', 'baobi-in', 'sorting_factory_001'], ['82022', 'nha_may_dien_tu', null, 'general_electronics_001'],
+    ['82022', 'nha_may_dien_tu', null, 'general_electronics_001'], ['9329', 'nha_may_nhua', null, 'sorting_plastics_001'], ['9321', 'nha_may', 'food-banhkeo', 'packing_electronics_001'], ['82022', 'nha_may_dien_tu', null, 'general_electronics_002']]
+  const jobs = row.map(([occupationCode, env, product, representativeImageId], i) => ({ id: `sb-${i + 1}`, company: `Xưởng ${i + 1}`, title: 'Công nhân', category: 'san_xuat_xay_dung', occupationCode, photoClass: { env, product, v: 1 }, representativeImageId }) as never)
+  const files = realPhotosFirst(jobs, [])
+  const photos = files.map((f) => photoManifestData.images.find((m) => m.file === f))
+  if (photos.some((m) => m?.kind !== 'stock' || m.neutral)) throw new Error(`featured employers: real photos only ${files}`)
+  if (new Set(files).size !== files.length) throw new Error(`featured employers: no repeat ${files}`)
+  if (photos.some((m, i) => !(m!.envs ?? [m!.env]).includes(row[i][1] as never))) throw new Error(`featured employers: environment matches ${files}`)
+  if (files.some((f) => photoLabel(f) !== 'Ảnh minh họa')) throw new Error('featured employers: marked as illustration')
+  console.log('cardPhoto: featured employers use real photos first')
+}

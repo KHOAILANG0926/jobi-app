@@ -90,6 +90,21 @@ export function jobSubPhoto(job: Parameters<typeof jobPhotoProfile>[0], brands: 
   return resolveImage(jobPhotoProfile(job, brands), { assignedId: job.representativeImageId, seed, images })
 }
 
+/** 메인 「주목할 기업」 칸의 사진(대표 2026-12-25 "너무 AI 사진만 있잖아요"): AI 그림 대신 근무환경이 맞는 실제 공용 사진을 먼저, 한 칸 안에서 같은 사진이 되풀이되지 않게 쓴다.
+ *  맞는지는 다른 화면과 같은 판정(cardPhoto.resolveImage)이 보고, 맞는 실제 사진이 남지 않으면 원래 서브 이미지 그대로다. 사업장·브랜드 전용 사진과 DB 배정 값은 바꾸지 않는다. */
+export function realPhotosFirst(jobs: Job[], brands: BrandDefinition[], all: readonly ManagedImage[] = photoManifestData.images): Array<string | undefined> {
+  const used = new Set<string>()
+  const picked = jobs.map((job) => {
+    const logo = brandLogoFor(job, brands), own = jobSubPhoto(job, brands, logo, all)
+    if (own && (own.workplace_ref || own.brand_id != null)) return own
+    const left = all.filter((m) => m.kind === 'stock' && !m.neutral && !used.has(m.id))
+    const real = own?.kind === 'stock' && !own.neutral && !used.has(own.id) ? own : jobSubPhoto({ ...job, representativeImageId: undefined }, brands, logo, left)
+    if (real) used.add(real.id)
+    return real ?? own
+  })
+  return picked.map((m) => m?.file)
+}
+
 /** 프랜차이즈 서브 이미지(대표 2026-12-23): 등록 브랜드 공고는 전용 사진(사업장·브랜드)이 있으면 그 사진, 없으면 공용 사진 대신 브랜드 색 배경을 쓴다.
  *  색을 돌려주면 화면은 사진 대신 이 색을 깐다. 전용 사진이 등록되면 코드 수정 없이 사진으로 바뀐다. */
 export function brandBackdropColor(job: Parameters<typeof jobPhotoProfile>[0], brands: BrandDefinition[], mainUrl?: string, all?: readonly ManagedImage[]): string | undefined {
