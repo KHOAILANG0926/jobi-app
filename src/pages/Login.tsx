@@ -5,6 +5,7 @@ import { AtSign } from 'lucide-react'
 import { GoogleIcon } from '../components/GoogleIcon'
 import { ZaloIcon } from '../components/ZaloIcon'
 import { PasswordField } from '../components/PasswordField'
+import { hasGuestCvEdited } from '../lib/accountMigrationStorage'
 import { checkIsEmployer } from '../lib/accountRoles'
 import { supabase } from '../lib/supabase'
 import './login.css'
@@ -32,7 +33,8 @@ export function Login() {
   // ReportButton/RequireAdmin/RequireEmployer는 URL의 ?redirect=로 넘긴다 — state가
   // 있으면 그걸 우선하고, 없으면 기존 쿼리파라미터 방식으로 그대로 fallback한다.
   const stateFrom = (location.state as { from?: string } | null)?.from
-  const explicitRedirect = stateFrom || searchParams.get('redirect')
+  // 로그인하지 않고 이력서를 쓰다 온 사람은 프로필로 돌아가 그 이력서를 계정으로 가져올지 고른다
+  const explicitRedirect = stateFrom || searchParams.get('redirect') || (hasGuestCvEdited() ? '/ho-so' : null)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -56,12 +58,12 @@ export function Login() {
       return
     }
 
-    let target = explicitRedirect
+    let target = stateFrom || searchParams.get('redirect')
     if (!target) {
       const { data } = await supabase.auth.getUser()
       const uid = data.user?.id
       const isEmployer = uid ? await checkIsEmployer(uid).catch(() => false) : false
-      target = isEmployer ? '/bang-dieu-khien' : '/'
+      target = isEmployer ? '/bang-dieu-khien' : explicitRedirect ?? '/'
     }
     setLoading(false)
     navigate(target, { replace: true })

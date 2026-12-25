@@ -7,6 +7,7 @@ import { GoogleIcon } from '../components/GoogleIcon'
 import { ZaloIcon } from '../components/ZaloIcon'
 import { useLang } from '../lib/i18n'
 import { supabase } from '../lib/supabase'
+import { hasGuestCvEdited } from '../lib/accountMigrationStorage'
 import { needsGoogleSignup } from '../lib/accountSecurity'
 import './login.css'
 
@@ -21,6 +22,8 @@ export function Signup() {
   const roleParam = searchParams.get('role') as UserRole | null
   const redirectTo = searchParams.get('redirect') || (roleParam === 'employer' ? '/bang-dieu-khien' : '/')
 
+  // 로그인하지 않고 쓰던 이력서가 있으면 구직자는 프로필로 돌아가 계정에 저장할지 고른다
+  const seekerHome = hasGuestCvEdited() ? '/ho-so' : '/'
   const [step, setStep] = useState<'choose' | 'form'>(roleParam ? 'form' : 'choose')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -71,17 +74,17 @@ export function Signup() {
       await supabase.auth.refreshSession()
     }
     await supabase.auth.updateUser({ data: { terms_agreed_at: new Date().toISOString() } })
-    navigate(role === 'employer' ? '/bang-dieu-khien' : sanitizeInternalRedirect(searchParams.get('redirect')) ?? '/', { replace: true })
+    navigate(role === 'employer' ? '/bang-dieu-khien' : sanitizeInternalRedirect(searchParams.get('redirect')) ?? seekerHome, { replace: true })
   }
 
   if (from === 'google' && user && fresh === false) {
-    return <Navigate to={sanitizeInternalRedirect(searchParams.get('redirect')) ?? (user.role === 'employer' ? '/bang-dieu-khien' : '/')} replace />
+    return <Navigate to={sanitizeInternalRedirect(searchParams.get('redirect')) ?? (user.role === 'employer' ? '/bang-dieu-khien' : seekerHome)} replace />
   }
   if (from === 'google' && (authLoading || (user && fresh === null))) return null
   const googleNew = from === 'google' && !!user && fresh === true
 
   if (user && !needsRole && !googleNew) {
-    return <Navigate to={user.role === 'employer' ? '/bang-dieu-khien' : '/'} replace />
+    return <Navigate to={user.role === 'employer' ? '/bang-dieu-khien' : seekerHome} replace />
   }
 
   const chooseRole = (r: UserRole) => {
@@ -117,7 +120,7 @@ export function Signup() {
       setError(result.error)
       return
     }
-    navigate(role === 'employer' ? redirectTo : '/', { replace: true })
+    navigate(role === 'employer' ? redirectTo : seekerHome, { replace: true })
   }
 
   if (step === 'choose') {
@@ -160,6 +163,7 @@ export function Signup() {
     )
   }
 
+  const seekerRedirect = role === 'seeker' && seekerHome !== '/' ? seekerHome : undefined
   const terms = <a href="/dieu-khoan" target="_blank">Điều khoản sử dụng</a>
   const privacy = <a href="/chinh-sach-bao-mat" target="_blank">Chính sách bảo mật</a>
   // 단추 아래, 이메일 칸을 열면 가입 단추 바로 위
@@ -201,12 +205,12 @@ export function Signup() {
       <form className="form-card" onSubmit={onSubmit} noValidate>
         {error && <p className="form-error" role="alert">{error}</p>}
         {ZALO && (
-          <button type="button" className="btn-zalo-login" onClick={() => { if (agreed()) loginWithZalo(searchParams.get('redirect') ?? undefined, role) }}>
+          <button type="button" className="btn-zalo-login" onClick={() => { if (agreed()) loginWithZalo(searchParams.get('redirect') ?? seekerRedirect, role) }}>
             <ZaloIcon size={22} />
             Bắt đầu ngay với Zalo
           </button>
         )}
-        <button type="button" className="login-page__google" onClick={() => { if (agreed()) loginWithGoogle(searchParams.get('redirect') ?? undefined, role) }}>
+        <button type="button" className="login-page__google" onClick={() => { if (agreed()) loginWithGoogle(searchParams.get('redirect') ?? seekerRedirect, role) }}>
           <GoogleIcon size={22} />
           Tiếp tục với Google
         </button>
