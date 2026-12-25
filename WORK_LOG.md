@@ -8,6 +8,7 @@
 - 변경: 최대 월급 칸 삭제 / 맨 아래 '전체 N건' = 고른 위치의 건수·목록 / 메뉴 화살표 눌러도 안 닫힘 / 위치 확인 문구 한 번 / 가짜 소셜 링크 삭제 / 없는 주소 안내 화면 / 공고 등록 제목 중복 삭제 / 'Theo poster' 번역 / 한국어 '500만 동 이상' / 가입 화면에서 고른 종류로 Zalo 계정 생성(이미 있는 계정은 그대로) / 약관 동의(필수).
 - 파일: DesktopHomeMapExplorer·HomeDesktop·HomeRows·LayoutDesktop·JobDetail·SiteFooter·App·NotFound·AlbamonTemplate·i18nLookup·homeMapFilters·AuthContext·Signup·ZaloCallback·api/zalo-token.js.
 - 검증: tsc·build·npm test 196/196·PC 잠금 8/8·메뉴 검사 1366·390, 실제 화면(박닌 55·하이퐁 1건 일치, 동의 없이 가입 막힘). 실제 Zalo 계정으로 가입하는 것은 확인 못 함(운영에서 확인 필요).
+- 추가(대표 "구글 가입은 왜 안 해놓냐"·약관은 아래로): Google 단추를 로그인·구직자·기업 가입에 항상 표시(VITE_GOOGLE_LOGIN 삭제), 기업은 방금 만든 Google 계정만 api/google-role.js가 기업으로 정함(시험 api/_google-role.test.ts), 약관 동의를 단추 아래로. 실제 Google 계정 가입은 운영에서 확인 필요.
 - 남음: 로그인 화면·머리 줄의 Zalo 단추로 처음 들어온 사람은 구직자로 만들어짐. 한국 사이트 돌아오는 버튼은 korea-site.
 
 ## 2026-12-25 (Claude) — 웹 로그인·구직자 가입: Google 단추(열쇠 넣기 전까지 숨김)

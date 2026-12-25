@@ -167,6 +167,8 @@ export const EN: Record<string, string> = {
   "Không tìm thấy trang": "Page not found",
   "Trang này không tồn tại hoặc đã được chuyển đi.": "This page doesn't exist or has moved.",
   "Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật.": "Please agree to the Terms of Use and Privacy Policy.",
+  "Tài khoản Google này đã được dùng để tìm việc. Vui lòng đăng ký tuyển dụng bằng email.": "This Google account is already used for a job seeker account. Please sign up as an employer by email.",
+  "Đăng ký chưa hoàn tất. Vui lòng thử lại.": "Sign-up is not finished. Please try again.",
   "Zalo này đã được dùng cho tài khoản tìm việc. Vui lòng đăng ký tuyển dụng bằng email.": "This Zalo is already used for a job seeker account. Please sign up as an employer by email.",
   "Về trang chủ": "Go to home",
   "Đang tải...": "Loading...",

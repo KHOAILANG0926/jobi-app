@@ -2,6 +2,7 @@
 // 운영 DB·운영 열쇠는 쓰지 않는다 — 로컬 스택(127.0.0.1) 주소·로컬 열쇠만 받고, 아니면 시작 전에 중단한다.
 // 웹 코드는 운영 Supabase 주소가 고정돼 있어, 브라우저의 그 주소 요청을 로컬 스택으로 바꿔 보낸다(앱 코드 변경 없음). 운영 주소로는 한 건도 나가지 않는다(바꿔 보내거나 막음).
 // 출력에는 상태 코드·오류 코드·통과 여부만 낸다(토큰·열쇠·계정 비밀번호는 내지 않는다).
+import { openEmailLogin } from './web-login.mjs'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
@@ -430,6 +431,7 @@ if (BASE && jobId) {
     try {
       await page.goto(`${BASE}/dang-ky`, { waitUntil: 'domcontentloaded' })
       await page.locator('button.signup-role-card--employer').click()
+      await openEmailLogin(page) // 이메일 칸은 단추를 눌러야 열린다
       await page.locator('input[autocomplete="name"]').fill('E2E Signup Co')
       await page.locator('.login-page__agree input').check() // 약관 동의(필수, 대표 2026-12-25)
       await page.locator('input[type="email"]').fill(email)

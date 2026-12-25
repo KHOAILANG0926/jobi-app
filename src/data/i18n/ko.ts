@@ -167,6 +167,8 @@ export const KO: Record<string, string> = {
   "Không tìm thấy trang": "없는 페이지입니다",
   "Trang này không tồn tại hoặc đã được chuyển đi.": "주소가 잘못되었거나 페이지가 옮겨졌습니다.",
   "Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật.": "이용약관과 개인정보 처리방침에 동의해 주세요.",
+  "Tài khoản Google này đã được dùng để tìm việc. Vui lòng đăng ký tuyển dụng bằng email.": "전에 구직자로 가입한 Google 계정입니다. 기업 가입은 이메일로 해 주세요.",
+  "Đăng ký chưa hoàn tất. Vui lòng thử lại.": "가입이 끝나지 않았습니다. 다시 시도해 주세요.",
   "Zalo này đã được dùng cho tài khoản tìm việc. Vui lòng đăng ký tuyển dụng bằng email.": "이미 구직자로 가입한 Zalo입니다. 기업 가입은 이메일로 해 주세요.",
   "Về trang chủ": "홈으로",
   "Đang tải...": "불러오는 중...",

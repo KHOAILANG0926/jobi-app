@@ -22,7 +22,7 @@
 .login-page .btn--block { height: 56px; border-radius: 6px; font-size: 16px; }
 .login-page .auth-page__footer { margin: 28px 0 0; padding: 0; border: 0; font-size: 15px; }
 /* 가입 화면(같은 틀) */
-.login-page__agree { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 4px; color: #1b1d20; font-size: 14px; line-height: 1.5; cursor: pointer; }
+.login-page__agree { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0 4px; color: #1b1d20; font-size: 14px; line-height: 1.5; cursor: pointer; }
 .login-page__agree input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #e60012; cursor: pointer; }
 .login-page__agree a { color: inherit; font-weight: 700; text-decoration: underline; }
 .login-page--signup { position: relative; padding-top: 72px; }
