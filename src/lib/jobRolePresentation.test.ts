@@ -1,6 +1,6 @@
 import { buildDescriptionFromSources, cleanSourceText } from './jobDescriptionBuild.ts'
 import { detailSections } from './jobDetailSections.ts'
-import { descriptionRoleGroups, roleScopedMeals, roleConditionSummary, roleSalaryLines, isRoleHeading } from './jobRolePresentation.ts'
+import { headPayRows, rolePayRows, descriptionRoleGroups, roleScopedMeals, roleConditionSummary, roleSalaryLines, isRoleHeading } from './jobRolePresentation.ts'
 import { BOMUNTTL_SOURCE, BOMUNTTL_CONTEXT } from './jobMultiRole.fixtures.ts'
 function assert(ok: unknown, msg: string): asserts ok { if (!ok) throw new Error(msg) }
 const merged = cleanSourceText('Mức lương: 30k-35k/ 1h\n+ thưởng + tip').text
@@ -99,4 +99,23 @@ console.log('jobRolePresentation #5247 numbered role headings passed')
   assert(!roleAmountLine('1 ca : 300k') && !roleAmountLine('2 tháng : 8tr') && roleConditionSummary('1 ca : 300k\n2 ca : 600k') === null, 'shift/period words are not roles')
   assert(roleConditionSummary('3 Nam & Nữ Phục Vụ : 7tr5~ 12tr\nSdt: 0833.210.308') === null, 'single inline role is not multi-role')
   console.log('jobRolePresentation: inline count + role : amount lines (6337) pass')
+}
+
+// 대표 2026-12-25 "직무별 상이하면 직무별 급여를 써 줘야지": 위쪽 급여 자리의 직무 | 금액 줄(운영 공고 8445·7969·8491·7970·8453·7809 원문 줄)
+{
+  const MULTI = 'Theo vị trí — xem chi tiết'
+  const rows = (lines: string[], salary = MULTI) => rolePayRows(lines.join('\n'), salary).map((r) => `${r.label}=${r.amount}`)
+  const same = (got: string[], want: string[], why: string) => assert(JSON.stringify(got) === JSON.stringify(want), `${why}: ${JSON.stringify(got)}`)
+  const office = ['1.\tKế toán tổng hợp: 2–3 năm kinh nghiệm, ưu tiên công ty sản xuất. Lương 15–20 triệu.', '2.\tTrưởng phòng HCNS: Tối thiểu 5 năm kinh nghiệm, 2–3 năm quản lý. Lương 17–30 triệu (có thể thỏa thuận).', '3.\tNhân viên HCNS: 2 năm kinh nghiệm trở lên. Tiếng trung tốt. Lương 13 – 20tr']
+  same(rows(office), ['Kế toán tổng hợp=15–20 triệu', 'Trưởng phòng HCNS=17–30 triệu', 'Nhân viên HCNS=13 – 20tr'], '8445: 경력 햇수는 급여가 아님')
+  same(rows(office, '15–20 triệu'), [], '급여 읽기가 직무마다 다르다고 하지 않은 공고에는 쓰지 않음')
+  same(rows(['5 chạy bàn lương 9-12tr ( bao ăn )', '4 thu ngân 9-15 triệu', 'Yêu cầu: chăm chỉ']), ['Chạy bàn=9-12tr', 'Thu ngân=9-15 triệu'], '7969')
+  same(rows(['1. NV Tư vấn khóa học Fulltime: LC 8-10Tr + %DS.', '2. NV Quản lý lớp học Fulltime: Mức lương 8-12Tr + Thưởng.', 'Địa điểm: Tầng 2, Số 28 Đường Lý Thái Tổ']), ['NV Tư vấn khóa học Fulltime=8-10Tr', 'NV Quản lý lớp học Fulltime=8-12Tr'], '8491')
+  same(rows(['Bếp Phụ: 8.000.000 - 11.400.000 VNĐ/tháng', 'Bếp chính: 9.600.000 - 15.200.000 VNĐ/tháng', 'Thu nhập tăng thêm từ 500K - 4 TRIỆU/THÁNG', 'Ăn ca hoặc phụ cấp 1.040.000đ/tháng', 'Đào tạo lên Tổ Trưởng với thu nhập 17 - 23 triệu/tháng']), ['Bếp Phụ=8 – 11,4 triệu/tháng', 'Bếp chính=9,6 – 15,2 triệu/tháng'], '7970: 수당·식사·승진 약속은 직무 급여가 아님')
+  same(rows(['1 Kỹ sư Thiết bị UP TO 40', '2 Kỹ sư Quy trình (PE) UP TO 45']), ['Kỹ sư Thiết bị=UP TO 40', 'Kỹ sư Quy trình (PE)=UP TO 45'], '8453: 단위 없는 금액은 원문 그대로')
+  same(rows(['1. NHÂN VIÊN PHỤC VỤ (Part-time / Full-time) — Thu nhập: 25.000đ/giờ', '2. NHÂN VIÊN PHA CHẾ (Full-time) — Thu nhập:12 - 15 triệu/tháng']), ['Phục vụ=25.000đ/giờ', 'Pha chế=12 - 15 triệu/tháng'], '7809')
+  same(rows(['Thu nhập: 8 – 11 triệu/tháng + thưởng', 'Lương 30 – 40k/h + phụ cấp']), [], '5942: 직무 이름이 없으면 만들지 않음')
+  const seven = Array.from({ length: 7 }, (_, i) => ({ label: `V${i}`, amount: '1tr' }))
+  assert(headPayRows(seven).shown.length === 5 && headPayRows(seven).more === 2, '위쪽은 5직무까지 + 나머지 수')
+  console.log('jobRolePresentation: role pay rows at the top pass')
 }

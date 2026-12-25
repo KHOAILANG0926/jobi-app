@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Banknote, Bus, BedDouble, CalendarCheck, CheckCircle2, ChefHat, ChevronRight, ChartNoAxesColumnIncreasing, ClipboardCheck, Clock, Fuel, Gift, House, Mail, MessageCircle, Package, Phone, Settings, ShieldCheck, Sparkles, Truck, Users, Utensils } from 'lucide-react'
 import type { DetailSection } from '../../lib/jobDetailSections'
+import { headPayRows, type RoleSalaryRow } from '../../lib/jobRolePresentation'
 import { richEmphasis, richLineIcon, richProcessSteps, type RichIcon } from '../../lib/detailRich'
 import type { DetailBenefit } from './detailModel'
 
@@ -17,8 +18,14 @@ function emphasize(line: string): ReactNode {
   return label ? <><span className="app-rich__b">{label}:</span> {money}</> : money
 }
 
-export default function DetailRich({ periodLabel, salaryText, overtimeNote, pill, sections, benefits, insurance }: {
-  periodLabel?: string; salaryText?: string; overtimeNote?: string; pill?: string; sections: DetailSection[]; benefits: DetailBenefit[]; insurance: string[]
+/** 직무 | 금액 줄(웹 RolePayRows와 같은 규칙): 머리 카드·상세 본문 머리가 같이 쓴다. */
+export function RolePayRows({ rows }: { rows: RoleSalaryRow[] }) {
+  const { shown, more } = headPayRows(rows)
+  return <span className="app-info__rows app-role-pay">{shown.map((r, i) => <span key={i} className="app-info__rolerow"><span>{r.label}</span><b>{r.amount}</b></span>)}{more > 0 && <small>+{more}</small>}</span>
+}
+
+export default function DetailRich({ periodLabel, salaryText, salaryRows, overtimeNote, pill, sections, benefits, insurance }: {
+  periodLabel?: string; salaryText?: string; salaryRows?: RoleSalaryRow[]; overtimeNote?: string; pill?: string; sections: DetailSection[]; benefits: DetailBenefit[]; insurance: string[]
 }) {
   const contact = sections.find((s) => s.label === 'Liên hệ')
   const body = sections.filter((s) => s !== contact)
@@ -28,7 +35,7 @@ export default function DetailRich({ periodLabel, salaryText, overtimeNote, pill
       {salaryText && (
         <div className="app-rich__hero">
           {periodLabel && <small>{periodLabel}</small>}
-          <b>{salaryText}</b>
+          {salaryRows?.length ? <RolePayRows rows={salaryRows} /> : <b>{salaryText}</b>}
           {pill && <span className="app-rich__pill">{pill}</span>}
           {overtimeNote && <span className="app-rich__note">*{overtimeNote}</span>}
         </div>

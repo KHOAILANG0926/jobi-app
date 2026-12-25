@@ -32,7 +32,7 @@ import { conditionItems, itemsCoveredBy, salaryParts } from '../lib/conditionLin
 import { companyKeyFromName } from '../lib/reviewsStorage'
 import { JOB_SECTION_LABELS, JOB_SECTION_ORDER, JOB_TABS, SALARY_BASIS_LABEL, contactKindsOf, deadlineBadge, isGenericCompanyName, salaryPeriodLabel, jobSectionId, jobTags, shiftLabel, tabOfSection, weekendLabel, type JobTabKey } from '../lib/jobDetailView'
 import { contactHostFor, balanceConditionColumns, detailSections, salaryAmounts, DETAIL_LABELS, sourceRecruitmentEligibility, type DetailTextKey } from '../lib/jobDetailSections'
-import { descriptionRoleGroups, roleConditionSummary, roleSalaryLines, roleSalaryRows } from '../lib/jobRolePresentation'
+import { descriptionRoleGroups, roleConditionSummary, roleSalaryLines, rolePayRows } from '../lib/jobRolePresentation'
 import { insuranceTags } from '../lib/jobQuyenLoi'
 import { sourceRecruitmentRoles } from '../lib/sourceRecruitmentRoles'
 import { companyLine, detailTitle } from '../lib/companyBranch'
@@ -47,7 +47,7 @@ import { detailLook } from '../lib/albamonTemplate'
 import { AiPhotoBadge } from '../lib/AiPhotoBadge'
 import { brandFor } from '../lib/brandLogo'
 import { photoCategory } from '../lib/cardPhoto'
-import { DetailRich } from '../components/DetailRich'
+import { DetailRich, RolePayRows } from '../components/DetailRich'
 import { richPill } from '../lib/detailRich'
 import '../components/template/AlbamonTemplate.css'
 
@@ -386,8 +386,10 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   // 2026-11-03 Lee "숫자 합치지 말라는 게 아예 안 넣으라는 말은 아닌데": 여러 직무면 근무조건 급여 칸에 직무별 급여 줄(원문 그대로, 메인 카드와 같은 함수).
   // 최대 3줄(근무조건 한 칸 3줄 규칙), 넘치면 마지막 줄에 +N. 위쪽 머리 카드(승인된 틀)는 그대로 "Theo từng vị trí".
   const roleSalary = roleSummary ? roleSalaryLines(job.description) : []
+  // 대표 2026-12-25: 직무마다 급여가 다르면 위쪽(머리 카드·상세 ④ 머리)에도 '상세 보기' 대신 직무별 금액을 바로 보여 준다.
+  const payRows = rolePayRows(job.description, job.rawSalary)
   // 2026-11-04 Lee 승인 글 모형: 최신 틀은 직무 | 금액 두 칸(Full-time 글자 없음, 파트타임 공통 시급 한 줄, triệu 표기). 상여·수당 줄은 상세요강에.
-  const salaryRows = roleSummary && usesAlbamonLayout(job.id) ? roleSalaryRows(job.description) : []
+  const salaryRows = usesAlbamonLayout(job.id) ? payRows : []
   const conditionSalaryLines = conditionSalaryLinesOf(roleSalary)
   const locationText = nonEmpty(job.rawLocation)
   const preferenceText = nonEmpty(job.rawPreference)
@@ -712,7 +714,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
             {(salaryText || job.salaryBasis) && (
               <p className="jd2-hl-salary">
                 {periodLabel && <span className="jd2-pay-badge">{periodLabel}</span>}
-                <span className="jd2-hl-salary__val">{salaryText ?? 'Thỏa thuận'}</span>
+                {payRows.length > 0 ? <RolePayRows rows={payRows} tr={tr} /> : <span className="jd2-hl-salary__val">{salaryText ?? 'Thỏa thuận'}</span>}
                 {job.salaryBasis && <span className="jd2-hl-salary__basis"><T>{SALARY_BASIS_LABEL[job.salaryBasis]}</T></span>}
                 {job.salaryNote && <span className="jd2-hl-salary__note">{job.salaryNote}</span>}
               </p>
@@ -1048,7 +1050,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                 )}
                 {/* Lee 2026-11-10 "이런 식으로 좀 화려하게"(알바몬 쿠팡 공고 참고) — 최신 틀·10-30 구성 공고만. KDA·여러 직무 공고는 아래 기존 모양 */}
                 {compose ? (
-                  <DetailRich periodLabel={periodLabel} salaryText={salaryText} overtimeNote={albamonLines.overtimeNote}
+                  <DetailRich periodLabel={periodLabel} salaryText={salaryText} salaryRows={payRows} overtimeNote={albamonLines.overtimeNote}
                     pill={richPill(detail.sections.find((sec) => sec.key === '04')?.lines ?? [], salaryAmounts(job.salary), salaryAmounts)}
                     sections={descriptionSections.map((sec) => ({ ...sec, lines: [...(conditionExtras[sec.key]?.map((e) => `${e.label}: ${e.text}`) ?? []), ...sec.lines] }))}
                     benefits={benefitIcons.filter((b) => b.active).map((b) => ({ key: b.key, label: b.label }))}

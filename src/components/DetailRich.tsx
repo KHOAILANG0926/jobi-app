@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { Settings, Package, ClipboardCheck, Sparkles, Clock, Truck, Banknote, Utensils, ChefHat, CheckCircle2, Phone, ChevronRight,
   ShieldCheck, Bus, BedDouble, CalendarCheck, House, Fuel, ChartNoAxesColumnIncreasing, Gift, Users, MessageCircle, Mail } from 'lucide-react'
 import type { DetailSection } from '../lib/jobDetailSections'
+import { headPayRows, type RoleSalaryRow } from '../lib/jobRolePresentation'
 import { richEmphasis, richLineIcon, richProcessSteps, type RichIcon } from '../lib/detailRich'
 
 const ICONS: Record<RichIcon, typeof Settings> = {
@@ -25,9 +26,17 @@ function emphasize(line: string): ReactNode {
   return label ? <><span className="jd2-rich__b">{label}:</span> {money}</> : money
 }
 
+/** 직무 | 금액 줄 — 머리 카드·상세 ④ 머리가 같이 쓴다. 금액은 원문 글자 그대로. */
+export function RolePayRows({ rows, tr = (s) => s }: { rows: RoleSalaryRow[]; tr?: (text: string) => string }) {
+  const { shown, more } = headPayRows(rows)
+  return <span className="jd2-role-pay">{shown.map((r, i) => <span key={i} className="jd2-role-pay__row"><span>{tr(r.label)}</span><strong>{tr(r.amount)}</strong></span>)}{more > 0 && <small>+{more}</small>}</span>
+}
+
 export interface DetailRichProps {
   periodLabel?: string | null
   salaryText?: string | null
+  /** 직무마다 급여가 다르면 직무 | 금액 줄(rolePayRows) */
+  salaryRows?: RoleSalaryRow[]
   overtimeNote?: string
   /** 상여 알약: 원문 대문자 홍보 줄 중 급여 반복이 아닌 줄(그대로) */
   pill?: string
@@ -50,7 +59,7 @@ export function DetailRich(p: DetailRichProps) {
       {p.salaryText && (
         <div className="jd2-rich__hero">
           {p.periodLabel && <small>{p.periodLabel}</small>}
-          <b>{p.salaryText}</b>
+          {p.salaryRows?.length ? <RolePayRows rows={p.salaryRows} tr={tr} /> : <b>{p.salaryText}</b>}
           {p.pill && <span className="jd2-rich__pill">{p.pill}</span>}
           {p.overtimeNote && <span className="jd2-rich__note">*{p.overtimeNote}</span>}
         </div>
