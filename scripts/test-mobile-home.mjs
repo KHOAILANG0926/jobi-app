@@ -129,10 +129,15 @@ try {
   assert.match(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/)
   results.push({ kind: 'browser-only-fixture', case: 'carousel/filter/reset/manual-region/GPS-allow-deny', ok: true })
 
-  // 대표 2026-12-22: 현재 위치(GPS)는 방문 간 기억하지 않는다 — 새로고침하면 처음 상태로.
+  // 대표 2026-12-25: 새로고침해도 고른 위치는 그대로(그 창에만 — localStorage에는 좌표가 없다). 창 기억이 없어지면 처음 상태로.
   await page.reload()
   await ready(page)
-  assert.doesNotMatch(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/, 'GPS is not remembered')
+  assert.match(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/, 'GPS survives a reload')
+  assert.equal(await page.evaluate(() => Object.values(localStorage).some(v => /"lat"/.test(v))), false, 'no coordinates in localStorage')
+  await page.evaluate(() => sessionStorage.clear())
+  await page.reload()
+  await ready(page)
+  assert.doesNotMatch(await page.locator('.home-mobile-header__location').innerText(), /Vị trí hiện tại/, 'GPS is forgotten with the window')
 
   for (const count of [0, 1, 2, 3, 4]) {
     rows = fixtures.slice(0, count)
@@ -176,7 +181,7 @@ try {
     await ctx.addInitScript(() => {
       window.__stored = []
       const set = Storage.prototype.setItem
-      Storage.prototype.setItem = function (k, v) { window.__stored.push(`${k}=${v}`); return set.call(this, k, v) }
+      Storage.prototype.setItem = function (k, v) { window.__stored.push(`${this === window.sessionStorage ? "session:" : ""}${k}=${v}`); return set.call(this, k, v) }
     })
     await ctx.route('**/auth/v1/**', route => route.fulfill({ json: {} }))
     await ctx.route('**/rest/v1/**', route => {
@@ -210,13 +215,17 @@ try {
     // ③ 다음 방문: 로그인은 계정에서 복원(다시 저장하지 않음), 비로그인은 처음 상태
     const before = writes.length
     const stored = await p.evaluate(() => window.__stored)
+    // 새로고침(같은 창)은 그대로, 창 기억이 없는 다음 방문은 아래 기준
+    await p.reload(); await ready(p); await showing(/Bắc Ninh/)
+    stored.push(...await p.evaluate(() => window.__stored))
+    await p.evaluate(() => sessionStorage.clear())
     await p.reload(); await ready(p)
     if (signedIn) await showing(/Bắc Ninh/)
     else { await p.waitForTimeout(1500); assert.match(await where(), mobile ? /Chọn khu vực/ : /Hà Nội/, `${label}: not remembered`) }
     assert.equal(writes.length, before, `${label}: restoring does not write`)
-    // ④ 브라우저 저장소·우리 서버 요청에 위치가 없음
-    stored.push(...await p.evaluate(() => [...window.__stored, ...[localStorage, sessionStorage].flatMap(s => Object.entries(s).map(e => e.join('=')))]))
-    assert.deepEqual(stored.filter(v => /Bắc Ninh|viewport|mapOrigin|21\.12\d|105\.98\d/.test(v)), [], `${label}: no location in browser storage`)
+    // ④ 그 창의 sessionStorage 한 칸(vgb:mapVisit) 말고는 브라우저 저장소·우리 서버 요청에 위치가 없음
+    stored.push(...await p.evaluate(() => [...window.__stored, ...[localStorage, sessionStorage].flatMap(s => Object.entries(s).map(e => (s === sessionStorage ? 'session:' : '') + e.join('=')))]))
+    assert.deepEqual(stored.filter(v => !v.startsWith('session:vgb:mapVisit=') && /Bắc Ninh|viewport|mapOrigin|21\.12\d|105\.98\d/.test(v)), [], `${label}: no location in browser storage`)
     assert.deepEqual(sent.filter(v => /21\.12\d|105\.98\d/.test(v)), [], `${label}: GPS never sent to our servers`)
     results.push({ kind: 'browser-only-fixture', case: `map-region-account-${label}`, ok: true })
     await ctx.close()
@@ -229,12 +238,13 @@ try {
     await ctx.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...args) { return kind.startsWith('webgl') ? null : get.call(this, kind, ...args) } })
     const near = Array.from({ length: 24 }, (_, i) => ({ ...fixtures[0], id: 910000 + i, title: `TEST ONLY — Gần ${i}`, company: `TEST ONLY ${i}`, location: 'Hà Nội', shift_type: null, salary: i % 2 ? '30.000đ/giờ' : '9 triệu/tháng', salary_period: i % 2 ? 'hour' : 'month' }))
     const away = { ...near[0], id: 910099, title: 'TEST ONLY — Xa', company: 'TEST ONLY xa' }
+    const far = Array.from({ length: 12 }, (_, i) => ({ ...near[0], id: 910100 + i, title: `TEST ONLY — Xa ${i}`, company: `TEST ONLY xa ${i}` }))   // 반경 밖: PC 두 칸이 세 줄씩(24건) 쓰고도 아래 칸이 남게
     const now = new Date().toISOString(), old = '2026-01-01T00:00:00Z'
     const tables = {
-      local_jobs: [...near, away],
-      job_work_locations: [...near, away].map((j, i) => ({ id: j.id, job_id: j.id, raw_address: 'TEST ONLY', lat: j === away ? 21.6 : 21.0285 + i * 0.0006, lng: 105.8542, sort_order: 0, location_verified: true, point_kind: 'exact', point_precision: 'exact', point_revision: 1 })),
+      local_jobs: [...near, away, ...far],
+      job_work_locations: [...near, away, ...far].map((j, i) => ({ id: j.id, job_id: j.id, raw_address: 'TEST ONLY', lat: j.id >= away.id ? 21.6 : 21.0285 + i * 0.0006, lng: 105.8542, sort_order: 0, location_verified: true, point_kind: 'exact', point_precision: 'exact', point_revision: 1 })),
       job_premium: paid ? [{ job_id: 910001, tier: 'A' }, ...Array.from({ length: 6 }, (_, i) => ({ job_id: 910002 + i, tier: 'B' })), ...Array.from({ length: 5 }, (_, i) => ({ job_id: 910010 + i, tier: 'C' }))] : [],
-      job_first_published: [...near, away].map((j, i) => ({ job_id: j.id, published_at: paid && (i < 5 || j === away) ? now : old })),
+      job_first_published: [...near, away, ...far].map((j, i) => ({ job_id: j.id, published_at: paid && (i < 5 || j === away) ? now : old })),
     }
     await ctx.route('**/rest/v1/**', route => {
       const url = new URL(route.request().url()), rowsOf = tables[url.pathname.split('/').pop()] ?? []
@@ -268,7 +278,9 @@ try {
     else {
       assert.deepEqual(order.filter((_, i) => tops[i] === null), mobile ? ['.new-today'] : [], `${label}: 신규만 숨고 B·C 칸은 남음(PC는 신규 0건도 안내로 남김, 대표 2026-12-24)`)
       if (!mobile) assert.equal(await p.locator('.new-today .new-plain--empty').count(), 1, `${label}: 신규 0건 안내`)
-      assert.equal(await p.locator('.ad-image .home-row__track > *').count(), 8, `${label}: .ad-image 일반 공고로 채움`)
+      // 주목할 기업: 모바일은 8건, PC는 4칸씩 꽉 찬 줄로 최대 3줄(대표 2026-12-25)
+      const images = await p.locator('.ad-image .home-row__track > *').count()
+      assert.ok(mobile ? images === 8 : images >= 4 && images <= 12 && images % 4 === 0, `${label}: .ad-image 일반 공고로 채움 ${images}`)
       // 꼭 봐야 할 공고: 모바일은 8건, PC는 4칸씩 꽉 찬 줄로 최대 10줄(대표 2026-12-24)
       const basics = await p.locator('.ad-basic .home-row__track > *').count()
       if (mobile) assert.equal(basics, 8, `${label}: .ad-basic 일반 공고로 채움`)
@@ -291,8 +303,9 @@ try {
         assert.equal(fresh.filter(id => isNew.includes(id)).length, Math.min(3, isNew.length), `${label}: 신규 먼저`)
         assert.match(await p.locator('.new-today .new-plain--all').innerText(), /24/, `${label}: 전체 보기 칸`)
       }
-      for (const row of [...(mobile ? ['.new-today', '.ad-basic'] : []), '.ad-image']) assert.ok(await p.locator(`${row} .home-row__track`).evaluate(el => { el.scrollLeft = el.clientWidth; return el.scrollLeft > 0 }), `${label}: ${row} 가로 스크롤`)
-      if (!mobile) assert.equal(await p.locator('.ad-basic .home-row__track > *').evaluateAll(els => els.filter(el => el.getBoundingClientRect().top === els[0].getBoundingClientRect().top).length), 4, `${label}: .ad-basic 한 줄 4칸`)
+      if (mobile) for (const row of ['.new-today', '.ad-basic', '.ad-image']) assert.ok(await p.locator(`${row} .home-row__track`).evaluate(el => { el.scrollLeft = el.clientWidth; return el.scrollLeft > 0 }), `${label}: ${row} 가로 스크롤`)
+      else for (const row of ['.ad-basic', '.ad-image']) assert.equal(await p.locator(`${row} .home-row__track > *`).evaluateAll(els => els.filter(el => el.getBoundingClientRect().top === els[0].getBoundingClientRect().top).length), 4, `${label}: ${row} 한 줄 4칸`)
+      if (!mobile) assert.equal(await p.locator('.pjs__card').evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size), 3, `${label}: 주요 일자리 세 줄`)
       const width = await p.locator('.new-today .home-row__track').evaluate(el => el.clientWidth / el.firstElementChild.clientWidth)
       assert.ok(mobile ? width > 2 && width < 2.6 : width > 4 && width < 4.3, `${label}: 한 줄 카드 수 ${width}`)
       if (mobile) assert.equal(await p.locator('.ad-image__card').evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size), 2, 'B등급 모바일 두 줄')

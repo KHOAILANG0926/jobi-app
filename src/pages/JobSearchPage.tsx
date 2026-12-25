@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { NavLink, useNavigate, useSearchParams } from 'react-router-dom'
 import { X } from 'lucide-react'
 import ApplyModal from '../components/ApplyModal'
@@ -21,10 +21,14 @@ import { applyNear, distanceBand, formatDistance, nearConditions, parseNear, wri
 import '../components/home/nearHome.css'
 import './jobSearch.css'
 import { MapPin } from 'lucide-react'
-import { mapVisit } from '../lib/mapOrigin'
+import { mapVisit, type MapVisit } from '../lib/mapOrigin'
 import { useFirstPublished } from '../lib/useFirstPublished'
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100] as const
+const noPlace: MapVisit = { origin: null, viewport: null, bounds: null }
+const noSubscribe = () => () => {}
+const thisPlace = () => mapVisit
+const serverPlace = () => noPlace
 const ALL_REGIONS = REGION_MACRO_TABS.flatMap((t) => t.provinces)
 
 /**
@@ -157,7 +161,9 @@ export function JobSearchPage() {
   const preferredCategories = useMemo(() => computePreferredCategories(jobs, savedIds, appliedIds), [jobs, savedIds, appliedIds])
 
   const searchParamsObj: JobSearchParams = { search, category, subcategory, urgentOnly, todayOnly, selectedCity, brandFilter, sortMode, jobDurations, pledgeOnly }
-  const nearResult = useMemo(() => near ? applyNear(jobs, near, mapVisit, published) : null, [jobs, near, published])
+  // 서버는 고른 위치를 모른다: 서버가 그린 화면을 이어받는 첫 순간만 빈 값, 바로 이 창에 기억한 위치로 다시 그린다.
+  const place = useSyncExternalStore(noSubscribe, thisPlace, serverPlace)
+  const nearResult = useMemo(() => near ? applyNear(jobs, near, place, published) : null, [jobs, near, place, published])
   const filtered = useMemo(
     () => {
       const list = filterAndSortJobs(nearResult ? nearResult.entries.map((e) => e.job) : jobs, searchParamsObj, preferredCategories)
@@ -296,7 +302,7 @@ export function JobSearchPage() {
           {nearConditions(near).map((c) => (
             <button key={c.key} type="button" onClick={() => { setNear(c.without); setPage(1) }}><T>{c.label}</T><X size={13} aria-label="Bỏ điều kiện" /></button>
           ))}
-          {nearResult?.lost && <p role="status"><T>Vị trí đã chọn không còn được lưu sau khi tải lại trang — đang hiển thị mọi khu vực.</T> <NavLink to="/" className="near-link"><T>Chọn lại vị trí</T></NavLink></p>}
+          {nearResult?.lost && place === mapVisit && <p role="status"><T>Vị trí đã chọn không còn được lưu sau khi tải lại trang — đang hiển thị mọi khu vực.</T> <NavLink to="/" className="near-link"><T>Chọn lại vị trí</T></NavLink></p>}
         </div>
       )}
 
