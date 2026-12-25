@@ -548,9 +548,16 @@ console.log('auto location: AI picks among rejected Google places only when enab
         ...over } as never) }
     const vm = await run()
     assert(vm.kind === 'gate' && vm.source === 'VietMap yp (park)' && vm.workplaceId === 'w1', 'Google 한도 → VietMap 공단: ' + JSON.stringify(vm))
-    assert(calls.join('|') === 'google|vietmap:search:KCN Yên Phong, Bắc Ninh|vietmap:place:yp', '구글이 먼저, VietMap이 찾으면 Goong은 안 부름: ' + calls.join('|'))
+    assert(calls.join('|') === 'google|vietmap:search:Khu công nghiệp Yên Phong, Bắc Ninh|vietmap:place:yp', '구글이 먼저, VietMap이 찾으면 Goong은 안 부름: ' + calls.join('|'))
     const g = await run({ async request() { return [] } } as never)
     assert(g.kind === 'gate' && g.source === 'Goong g1 (park)', 'VietMap도 못 찾으면 Goong: ' + JSON.stringify(g))
+    // Goong은 한 공단을 여러 줄로 답한다(2026-12-25 실제) — 서로 가까우면 그 공단, 멀리 떨어지면 고르지 않음
+    const many = (b: [number, number]) => run({ async request() { return [] }, async goong(action: string, p: Record<string, string>) { return action === 'autocomplete'
+      ? { predictions: ['a', 'b'].map((id) => ({ place_id: id, structured_formatting: { main_text: 'Khu Công Nghiệp Yên Phong', secondary_text: 'Bắc Ninh' } })) }
+      : { result: { name: 'Khu Công Nghiệp Yên Phong', formatted_address: 'Yên Phong, Bắc Ninh', geometry: { location: p.place_id === 'a' ? { lat: 21.2, lng: 106.0 } : { lat: b[0], lng: b[1] } } } } } } as never)
+    const near = await many([21.21, 106.01])
+    assert(near.kind === 'gate' && near.source === 'Goong a (park)', 'Goong 같은 공단 여러 줄 → 그 공단: ' + JSON.stringify(near))
+    assert((await many([21.05, 106.2])).kind === 'unresolved', 'Goong 같은 이름이 멀리 떨어져 여럿이면 고르지 않음')
     const none = await run({ async request() { return [vmHits[2], vmHits[3]] }, async goong() { return { predictions: [] } } } as never)
     assert(none.kind === 'unresolved' && none.deferred === true, '다른 번호·확장 공단은 쓰지 않고, 구글이 막힌 동안은 보류')
     const twins = await run({ async request(action: string) { return action === 'search' ? [vmHits[1], { ...vmHits[1], ref_id: 'x2' }] : null }, async goong() { return { predictions: [] } } } as never)
