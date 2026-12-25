@@ -1850,13 +1850,14 @@
         "82",
         "93"
       ],
-      "scene": "긴 작업대에서 일하는 공장 라인(작업자 멀리)",
+      "scene": "긴 작업대에 원단을 펴 놓은 봉제 공장 라인(작업자 멀리)",
       "sha256": "4eb4cca816b120a9b848da288bc2575dd2ff092d81f1daac5c21269a919d3ea0",
       "review": {
         "by": "claude",
-        "at": "2026-12-14",
-        "via": "접촉 시트(썸네일) 눈 확인"
-      }
+        "at": "2026-12-25",
+        "via": "원본 눈 확인 — 원단 재단대라 만든 종류를 봉제로 고침"
+      },
+      "product": "may"
     },
     {
       "id": "legacy-thiet_ke",
@@ -3227,6 +3228,211 @@
         "via": "원본 눈 확인"
       },
       "sha256": "f2b77989b51162a973b8ba18d36581c80aa18d19c299703ee314de8b63375ef4"
+    },
+    {
+      "id": "general_electronics_004",
+      "file": "/images/industry/general_electronics/general_electronics_004.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may_dien_tu",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_electronics_004",
+      "scene": "반도체·전자 클린룸 통로, 방진복·마스크를 쓴 작업자 1명(얼굴 가려짐)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "9427e9b7638089c3a8ea90f65fb0036955f7a7045f840a7d93db92f0f1e2475c"
+    },
+    {
+      "id": "general_electronics_005",
+      "file": "/images/industry/general_electronics/general_electronics_005.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may_dien_tu",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_electronics_005",
+      "scene": "베트남 전자 공장의 휴대전화 기판이 담긴 상자(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "bf06d6eb74ff49a0fa04329547204a205d0e49145cdc5ea3f8f5a22c17518b02"
+    },
+    {
+      "id": "general_electronics_006",
+      "file": "/images/industry/general_electronics/general_electronics_006.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may_dien_tu",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_electronics_006",
+      "scene": "회로 기판 자동 검사 장비(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "4e6c76f2fc6f29cba30a92fbcd3ed358e65c6f74c5b17e98fe8eede4e6e514c2"
+    },
+    {
+      "id": "general_electronics_007",
+      "file": "/images/industry/general_electronics/general_electronics_007.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may_dien_tu",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_electronics_007",
+      "scene": "베트남 전자 공장의 부품 기판이 줄지어 담긴 상자(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "f437ebba70a898a071f149ecafdd796911d9dd4134c1b892ca7c707a85d037ec"
+    },
+    {
+      "id": "general_electronics_008",
+      "file": "/images/industry/general_electronics/general_electronics_008.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may_dien_tu",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_electronics_008",
+      "scene": "회로 기판을 납땜하는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "c9770ccaac85d68764875dd2467c677a96db23950bfd854d85867ccc7e423115"
+    },
+    {
+      "id": "general_factory_001",
+      "file": "/images/industry/general_factory/general_factory_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_factory_001",
+      "scene": "기계가 놓인 공장 내부 전경(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "106fefe3594ce46a831f8f9ba5d175f49f00ddb6dd0377ee64582ff6df7c2a59"
+    },
+    {
+      "id": "general_factory_002",
+      "file": "/images/industry/general_factory/general_factory_002.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_factory_002",
+      "scene": "프레스 기계가 줄지어 선 공장 내부(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "da436919e9dfaa92b8ec6b843afb14094a99284e34b1fc32f5202e994d909196"
+    },
+    {
+      "id": "general_factory_003",
+      "file": "/images/industry/general_factory/general_factory_003.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_factory_003",
+      "scene": "금속 자재 생산 라인이 있는 큰 공장 전경(사람은 멀리 작게)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "921b75b749d2464556efd29c6bf3e01d0a6712d906b2ed6a9de2a487df17cbac"
+    },
+    {
+      "id": "general_factory_004",
+      "file": "/images/industry/general_factory/general_factory_004.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_factory_004",
+      "scene": "컨베이어와 노란 난간이 있는 공장 통로(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "8de8dd7135692d1cd87bf011e942f2e34030e0739fe38b8a14bdf8f596558c31"
+    },
+    {
+      "id": "general_factory_005",
+      "file": "/images/industry/general_factory/general_factory_005.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_factory_005",
+      "scene": "기계와 자재 선반이 있는 넓은 공장 내부(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "17a1d6cdd12c47ab6a247d65a311020ee66fcd175c8547335b871390e9469c33"
+    },
+    {
+      "id": "general_plastics_001",
+      "file": "/images/industry/general_plastics/general_plastics_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may_nhua",
+      "fits": "any",
+      "kind": "stock",
+      "source": "general_plastics_001",
+      "scene": "노란 플라스틱 부품이 놓인 회전식 생산 기계(손 일부만 보임)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "515a0c695c38fb71706dcc04087be02b7eb6ac3bae081b6741d6e1a8e0ce70ef"
+    },
+    {
+      "id": "general_factory_006",
+      "file": "/images/industry/general_factory/general_factory_006.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": "nha_may",
+      "fits": "any",
+      "product": "food-banhkeo",
+      "kind": "stock",
+      "source": "general_factory_006",
+      "scene": "선반에 줄지어 놓인 빵 반죽(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "37b9f90541704281452683c4fabe0febb05ac6627aa88d774affd550019ec2ab"
     }
   ]
 }
