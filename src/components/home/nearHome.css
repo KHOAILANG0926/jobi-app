@@ -52,7 +52,7 @@
 .near-head .near-link { margin-left: auto; }
 .hmx-bar { grid-area: bar; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .near-more { display: flex; align-items: center; gap: 8px; }
-.near-more select { padding: 0 8px 0 12px; font-size: 13px; color: #4b5563; max-width: 140px; }
+.near-more select { padding: 0 8px 0 12px; font-size: 13px; color: #4b5563; max-width: 170px; }
 .near-range { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5563; white-space: nowrap; }
 .near-range input { width: 96px; accent-color: var(--near-green); }
 .near-range button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
