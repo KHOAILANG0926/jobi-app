@@ -2,7 +2,7 @@
 import { ADDRESS_STRATEGY, parseStreetAddress, hasConflictingProvinces, pickAddressHit, judgeAddressPois } from './addressLocate'
 import { COMPANY_STRATEGY, districtOf, type LocateStrategy } from './chototAutoLocate'
 import { goongAddressHits, goongPlace, insideParkOutline, parksAt, pickGoongCompany } from './goongLocate'
-import { findIndustrialPark, isParkPlace, parkLabel, parksDiffer, parkWordsOf } from './industrialPark'
+import { findIndustrialPark, foldText, isParkPlace, parkLabel, parksDiffer, parkWordsOf } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
@@ -273,8 +273,9 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       const found = await resolveByAi(sorted, candidates, deps, at, reason => reasons.push(reason), inside)
       if (found) return found
     }
-    if (deps.googlePark && !checkBlocked({ failed, deferred, evidence: reasons.join('\n') })) {
-      const found = await resolveByPark(targets, job.location, deps, at, reason => reasons.push(reason), inside)
+    // 회사 이름이 있는 글은 지도가 막힌 동안 공단 위치로 대신하지 않는다(보류했다가 회사 위치를 다시 찾음 — 회사 위치가 항상 먼저). 회사 이름이 없는 글은 공단이 찾을 수 있는 전부라 바로 묻는다.
+    if (deps.googlePark && (!job.company.trim() || !checkBlocked({ failed, deferred, evidence: reasons.join('\n') }))) {
+      const found = await resolveByPark(targets, job.location, deps, at, reason => reasons.push(reason), inside, query)
       if (found) return found
     }
     // 공단 중심·표에 없는 공단·동 중심·행정구역 중심 같은 대략 위치는 찾지도 찍지도 않는다(Lee 2026-11-11 절대 원칙, Codex #702 — 버릴 결과를 만들려고 지도 호출을 쓰지 않음).
@@ -331,10 +332,52 @@ async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'
   return null
 }
 
-/** 공단 이름이 특정된 공장 글의 마지막 단계(대표 2026-12-24 "공단만 여기쯤 있다"): Google이 아는 그 공단 자체의 위치. 공장 위치가 아니므로 gate(대표 위치, 화면에 '미확인' 안내)로만 남긴다.
- *  같은 이름의 공단이 멀리 떨어져 여럿이면 쓰지 않고, 원래 성 안 검사는 다른 단계와 같다. */
+/** 공단 이름이 특정된 공장 글의 마지막 단계(대표 2026-12-24 "공단만 여기쯤 있다"): 지도가 아는 그 공단 자체의 위치. 공장 위치가 아니므로 gate(대표 위치, 화면에 '미확인' 안내)로만 남긴다.
+ *  회사 위치와 같은 순서로 묻는다 — Google → (막혔거나 못 찾으면) VietMap → Goong(대표 2026-12-25 "구글이 먼저, 이렇게 막히면 VietMap·Goong이 찾아야지").
+ *  같은 이름의 공단이 멀리 떨어져 여럿이면 쓰지 않고, 원래 성 안 검사는 세 지도가 같다. */
 const PARK_AGREE_M = 5000
-async function resolveByPark(targets: ResolverJob['targets'], location: string, deps: ResolverDeps, at: string, reason: (reason: string) => void, inside: Inside): Promise<LocationDecision | null> {
+type ParkHit = { id: string; name: string; address: string; lat: number; lng: number }
+type ParkSource = { name: 'google' | 'vietmap' | 'goong'; label: string; find: (text: string, label: string, address: string) => Promise<ParkHit[]> }
+/** 좌표를 한 곳씩 따로 물어야 하는 지도(VietMap·Goong)의 후보에서 그 공단 하나만 고른다. 여럿이면 원문 지역이 적힌 곳 → 분류가 있는 실제 장소 순으로 좁히고, 그래도 여럿이면 고르지 않는다. */
+function onePark<T extends { name: string; address: string; poi?: boolean }>(hits: T[], label: string, address: string): T | null {
+  const extended = (t: string) => / mo rong(?: |$)/.test(foldText(t)) // 확장 구역은 따로 떨어진 땅이라 다른 곳이다
+  let left = hits.filter((h) => isParkPlace(label, h.name) && extended(h.name) === extended(address))
+  const region = foldText(address.split(/,|\s[-–]\s/).pop() ?? '')
+  for (const keep of [(h: T) => region !== '' && ` ${foldText(h.address)} `.includes(` ${region} `), (h: T) => h.poi === true]) {
+    const narrowed = left.length > 1 ? left.filter(keep) : []
+    if (narrowed.length) left = narrowed
+  }
+  return left.length === 1 ? left[0]! : null
+}
+type VietmapQuery = (action: 'search' | 'place', params: Record<string, string>) => Promise<unknown>
+function parkSources(deps: ResolverDeps, query: VietmapQuery): ParkSource[] {
+  const saved = async (provider: string, text: string, ask: () => Promise<unknown>) => {
+    const key = JSON.stringify(['park-v1', provider, text])
+    const cached = await deps.cached(key)
+    if (cached !== null) return cached
+    const data = await ask()
+    await deps.cache(key, data)
+    return data
+  }
+  const google: ParkSource = { name: 'google', label: 'Google', find: async (text, label) =>
+    googlePlaceHits(await saved('google', text, () => deps.googlePark!(text))).filter((h) => isParkPlace(label, h.name)) }
+  // VietMap 저장·하루 한도·장애 기록은 query 한 곳(회사 검색과 같음)
+  const vietmap: ParkSource = { name: 'vietmap', label: 'VietMap', find: async (text, label, address) => {
+    const found = await query('search', { text })
+    const hit = onePark((Array.isArray(found) ? found as Record<string, unknown>[] : []).filter((h) => h?.ref_id && h.name).map((h) => ({
+      id: String(h.ref_id), name: String(h.name), address: `${h.address ?? ''} ${h.display ?? ''}`, poi: Array.isArray(h.categories) && h.categories.length > 0 })), label, address)
+    const place = hit ? await query('place', { refid: hit.id }) as Record<string, unknown> | null : null
+    return hit && place ? [{ id: hit.id, name: hit.name, address: String(place.display || place.address || hit.address).trim(), lat: place.lat as number, lng: place.lng as number }] : []
+  } }
+  const goong: ParkSource = { name: 'goong', label: 'Goong', find: async (text, label, address) => {
+    const hit = onePark(goongPredictionHits(await saved('goong', text, () => deps.goong!('autocomplete', { input: text }))), label, address)
+    const place = hit ? goongPlace(await saved('goong-place', hit.id, () => deps.goong!('detail', { place_id: hit.id }))) : null
+    return hit && place ? [{ id: hit.id, name: hit.name, address: place.address || hit.address, lat: place.lat, lng: place.lng }] : []
+  } }
+  return [google, vietmap, ...(deps.goong ? [goong] : [])]
+}
+async function resolveByPark(targets: ResolverJob['targets'], location: string, deps: ResolverDeps, at: string, reason: (reason: string) => void, inside: Inside, query: VietmapQuery): Promise<LocationDecision | null> {
+  const sources = parkSources(deps, query)
   for (const target of targets) {
     const address = target.address.trim() || location
     const label = parkLabel(address)
@@ -342,27 +385,25 @@ async function resolveByPark(targets: ResolverJob['targets'], location: string, 
     // 검색어 = 공단 이름 + 그 뒤에 적힌 지역(로트·거리 번호를 넣으면 공단이 아니라 안의 업체가 나온다)
     const parts = address.split(/,|\s[-–]\s/).map((x) => x.trim()).filter(Boolean)
     const text = [label, ...parts.slice(parts.findIndex((x) => parkLabel(x)) + 1)].join(', ')
-    const key = JSON.stringify(['park-v1', 'google', text])
-    let data: unknown
-    try {
-      data = await deps.cached(key)
-      if (data === null) { data = await deps.googlePark!(text); await deps.cache(key, data) }
-    } catch (e) { reason(`google:${providerErrorKind(e)}`); return null }
-    const hits = googlePlaceHits(data).filter((h) => validPoint(h) && isParkPlace(label, h.name))
-    if (!hits.length) { reason('google:park_not_found'); continue }
     // 원래 성 안인 곳만 남긴 뒤 하나인지 본다(다른 성의 같은 이름 공단은 후보가 아니다). 찾은 곳이 공단 자체라 주소 칸에 공단 이름이 없으므로("Nếnh, Bắc Ninh") 이름을 붙여
     //  '공단 이름과 성이 모두 같으면 경계선 10km 안까지'(administrativeArea.sameParkSameProvince)로 견준다.
-    const kept: LocationDecision[] = []
     const keep: Inside = async (f) => (deps.withinParkProvince?.(address, location, f) ? { ...f, workLocationId: target.workLocationId } : inside(f))
-    for (const hit of hits) {
-      const found = await keep({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `Google ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: `${hit.name}, ${hit.address}`, workLocationId: target.workLocationId,
-        evidence: [`[Tự động] Tìm khu công nghiệp trên Google: ${hit.name}`, `Địa chỉ Google: ${hit.address}`, `Địa chỉ trong tin: ${address}`, 'Vị trí khu công nghiệp, không phải vị trí nhà máy'].join('\n') })
-      if (found && found.kind !== 'unresolved') kept.push({ ...found, resolvedAddress: hit.address })
+    for (const source of sources) {
+      let hits: ParkHit[]
+      try { hits = (await source.find(text, label, address)).filter((h) => validPoint(h)) } catch (e) { reason(`${source.name}:${providerErrorKind(e)}`); continue }
+      if (!hits.length) { reason(`${source.name}:park_not_found`); continue }
+      const kept: LocationDecision[] = []
+      for (const hit of hits) {
+        const found = await keep({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `${source.label} ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: `${hit.name}, ${hit.address}`, workLocationId: target.workLocationId,
+          evidence: [`[Tự động] Tìm khu công nghiệp trên ${source.label}: ${hit.name}`, `Địa chỉ ${source.label}: ${hit.address}`, `Địa chỉ trong tin: ${address}`, 'Vị trí khu công nghiệp, không phải vị trí nhà máy'].join('\n') })
+        if (found && found.kind !== 'unresolved') kept.push({ ...found, resolvedAddress: hit.address })
+      }
+      const [one] = kept
+      if (!one || one.kind === 'unresolved') continue
+      // 같은 이름 공단이 실제로 멀리 떨어져 여럿 — 어느 곳인지 모르므로 다른 지도로도 고르지 않는다
+      if (kept.some((k) => k.kind !== 'unresolved' && distanceMeters(one, k) > PARK_AGREE_M)) { reason(`${source.name}:multiple_park`); break }
+      return one
     }
-    const [one] = kept
-    if (!one || one.kind === 'unresolved') continue
-    if (kept.some((k) => k.kind !== 'unresolved' && distanceMeters(one, k) > PARK_AGREE_M)) { reason('google:multiple_park'); continue }
-    return one
   }
   return null
 }
