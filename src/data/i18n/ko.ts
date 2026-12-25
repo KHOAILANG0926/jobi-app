@@ -2437,4 +2437,9 @@ export const KO: Record<string, string> = {
   "Lưu vào tài khoản": "계정에 저장",
   "Không lưu": "저장 안 함",
   " tin/trang": "개씩 보기",
+  "Trang": "쪽",
+  "Sau →": "다음 →",
+  "Trong # km": "#km 이내",
+  "Trên # km": "#km 넘음",
+  " việc": "건",
 }

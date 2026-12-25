@@ -52,10 +52,12 @@ interface JobCardProps {
    *  근사 거리(2026-09-05 정책: 미검증 exact/ward 좌표도 거리검색 포함) →
    *  "~N km". */
   distancePrecise?: boolean
+  /** 가까운 순 목록에서 지역 앞에 적는 짧은 거리('1,2 km') */
+  distance?: string
 }
 
 export default function JobCard({
-  job, isApplied, distanceKm, distancePrecise,
+  job, isApplied, distanceKm, distancePrecise, distance,
 }: JobCardProps) {
   const titleTr = useJobTitleTranslations()   // 번역 2단계(대표 2026-12-15): 저장된 카드 제목 번역, 없으면 원문
   const salary = cardSalary(job)
@@ -81,7 +83,7 @@ export default function JobCard({
         <div className="jc__identity">
           <p translate="no" className="jc__company">{shown.name}</p>
           <p className="jc__meta">
-            {shown.place}
+            {distance && <><span className="jc__distance">{distance}</span> · </>}{shown.place}
             {distanceKm !== undefined && ` · ${formatDistanceLabel(distanceKm, distancePrecise)}`}
           </p>
         </div>
