@@ -441,13 +441,13 @@ POST_PAGE_JS = """(head) => {
   const inComment = n => { for (let a = n.closest('[role="article"]'); a; a = a.parentElement && a.parentElement.closest('[role="article"]')) if (isComment(a)) return a; return null }
   const flat = t => (t || '').normalize('NFKC').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '')
   const uid = n => ((n && n.getAttribute('href') || '').match(/\\/user\\/(\\d+)/) || [])[1] || ''
-  const read = (root, own) => {
+  const read = (root, own, alts = true) => {
     let out = ''
     const walk = n => {
       if (n.nodeType === 3) { out += n.data; return }
-      if (n.nodeType !== 1) return
+      if (n.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(n.tagName)) return
       if (own && n.matches('[role="article"]') && isComment(n)) return
-      if (n.tagName === 'IMG') { out += (n.alt || '').length <= 8 ? n.alt || '' : ''; return }
+      if (n.tagName === 'IMG') { out += alts && (n.alt || '').length <= 8 ? n.alt || '' : ''; return }
       n.childNodes.forEach(walk)
       if (/^(DIV|P|BR|LI)$/.test(n.tagName)) out += '\\n'
     }
@@ -455,22 +455,27 @@ POST_PAGE_JS = """(head) => {
     return out
   }
   const links = (root, own) => [...root.querySelectorAll('a[href]')].filter(a => !own || !inComment(a)).map(a => a.href)
-  const key = flat(head)
-  for (const h of document.querySelectorAll('h2 a[href*="/user/"], h3 a[href*="/user/"], h4 a[href*="/user/"]')) {
-    if (inComment(h)) continue
-    let box = h
-    while (box && box !== document.body && !flat(read(box, true)).includes(key)) box = box.parentElement
-    if (!box || box === document.body || box.querySelector('h1')) continue
-    while (box.parentElement && box.parentElement !== document.body && !box.parentElement.querySelector('h1') && ![...box.parentElement.querySelectorAll('[role="article"]')].some(isComment)
-           && !box.parentElement.matches('[role="main"], [role="dialog"]')) box = box.parentElement
-    const who = uid(h)
-    const comments = [...document.querySelectorAll('[role="article"]')].filter(isComment).map(a => {
-      const names = [...a.querySelectorAll('a[href*="/user/"]')].filter(n => inComment(n) === a)
-      return { mine: !!who && uid(names[0]) === who, text: read(a, false), links: links(a, false) }
-    })
-    return { text: read(box, true), links: links(box, true), comments }
+  const key = flat(head), USER = 'a[href*="/user/"]'
+  // 본문에서 시작해 위로 넓힌다(제목 줄 태그 모양을 정해 두지 않음 — 2026-12-25 첫 실행에서 글 56개를 모두 못 찾음)
+  const has = n => flat(read(n, true, false)).includes(key)
+  let box = has(document.body) ? document.body : null
+  if (!box) {
+    const body = document.body.innerText || ''
+    return { missing: /이용할 수 없|không hiển thị|không khả dụng|isn't available/i.test(body) ? 'gone' : body.length < 300 ? 'blank' : 'other_text',
+             shape: [body.length, document.querySelectorAll('[role="article"]').length, document.querySelectorAll('[role="dialog"]').length, document.querySelectorAll(USER).length] }
   }
-  return null
+  for (let next = box; next; next = [...box.children].find(c => !(c.matches('[role="article"]') && isComment(c)) && has(c))) box = next
+  const stop = n => !n || n === document.body || n.matches('[role="main"], [role="dialog"]') || !!n.querySelector('h1') || [...n.querySelectorAll('[role="article"]')].some(isComment)
+  while (!stop(box.parentElement)) box = box.parentElement
+  // 글쓴이 = 본문을 담은 칸의 첫 회원 링크(댓글 제외). 댓글이 같은 칸에 들어 있는 화면이면 조금 더 위에서 찾는다
+  const author = n => [...n.querySelectorAll(USER)].find(a => !inComment(a) && uid(a))
+  let who = ''
+  for (let n = box; n && n !== document.body && !n.matches('[role="main"]') && !n.querySelector('h1'); n = n.parentElement) if ((who = uid(author(n)))) break
+  const comments = [...document.querySelectorAll('[role="article"]')].filter(isComment).map(a => {
+    const names = [...a.querySelectorAll(USER)].filter(n => inComment(n) === a)
+    return { mine: !!who && uid(names[0]) === who, text: read(a, false), links: links(a, false) }
+  })
+  return { text: read(box, true), links: links(box, true), author: !!who, comments }
 }"""
 
 # ── 한국 사이트로 일자리 보내기(대표 2026-12-23 "일자리 먼저 올리고 나머지 자료들은 일단 모아놔") ──────────
@@ -926,11 +931,11 @@ def digits_shown(text: str) -> str:
 
 def page_contact(seen: dict | None) -> tuple[str, dict]:
     """글 화면에서 지원 번호를 찾는다. 글쓴이 본인의 글·댓글에 적힌 번호만 쓴다(다른 사람 댓글 번호는 건수만). 돌려주는 값: (번호, 건수 기록 — 번호·주소·이름 없음)."""
-    if not seen:
-        return "", {"found": "unread"}
+    if not seen or seen.get("missing"):
+        return "", {"found": f"unread_{(seen or {}).get('missing') or 'failed'}"}
     mine = [c for c in seen["comments"] if c["mine"]]
     links = seen["links"] + [u for c in mine for u in c["links"]]
-    note = {"links": sorted({k for u in links if (k := link_kind(u))}), "comments": len(seen["comments"]), "mine": len(mine)}
+    note = {"links": sorted({k for u in links if (k := link_kind(u))}), "author": seen.get("author", False), "comments": len(seen["comments"]), "mine": len(mine)}
     for where, texts in (("post", [seen["text"]]), ("link", [urllib.parse.unquote(u) for u in links if link_kind(u) in ("tel", "zalo")]), ("author_comment", [c["text"] for c in mine])):
         for t in texts:
             if phone := korean_phone(re.sub(r"^(tel:|https?://zalo\.me/)", "", digits_shown(t))):
@@ -944,6 +949,14 @@ async def read_post_page(page, url: str, text: str) -> dict | None:
         return None
     if (state := await inspect_page_state(page)) in ("checkpoint", "session_expired"):
         raise RuntimeError(state)
+    for _ in range(8):  # 글 화면은 틀이 먼저 뜨고 글은 몇 초 뒤에 채워진다
+        if not (got := await page.evaluate(POST_PAGE_JS, text[:40])).get("missing") or got["missing"] == "gone":
+            break
+        await page.wait_for_timeout(2500)
+    if got.get("missing"):
+        return got
+    await page.mouse.wheel(0, 900)  # 댓글은 내려야 채워진다
+    await page.wait_for_timeout(3000)
     for label in (r"^(더 보기|Xem thêm|See more)$", r"^(댓글 더 보기|Xem thêm bình luận|View more comments|이전 댓글 보기)", r"^(답글 \d+개|Xem \d+ phản hồi|View \d+ repl)"):
         try:
             for b in (await page.get_by_text(re.compile(label)).all())[:3]:
@@ -957,8 +970,11 @@ async def read_post_page(page, url: str, text: str) -> dict | None:
 async def contact_from_pages(page, ctx, posts: list[dict], most: int):
     """번호 없이 버린 최근 구인 글은 글 화면을 한 번 열어 글쓴이가 적은 번호를 찾는다. 로그에는 건수만. 돌려주는 값: (화면, 번호를 찾은 글 — 칸은 아직 안 읽음)."""
     todo = [p for p in posts if (p.get("job") or {}).get("skip") == "no_phone" and not p["job"].get("page") and p.get("url")][:most]
-    found, tally = [], {}
+    found, tally, missed, shapes = [], {}, 0, []
     for p in todo:
+        if missed >= 5:  # 연달아 못 읽으면 화면 모양이 바뀐 것 — 나머지는 열지 않는다(계정 접속 낭비 방지)
+            tally["left"] = len(todo) - sum(tally[k] for k in tally if not k.startswith("link_"))
+            break
         await page.wait_for_timeout(random.randint(8000, 15000))
         seen = await limited(read_post_page(page, p["url"], p["text"]), 120, "글 화면", page)
         if seen == "timeout":
@@ -969,9 +985,12 @@ async def contact_from_pages(page, ctx, posts: list[dict], most: int):
         if phone:
             p["pic_phone"], p["job"] = phone, None
             found.append(p)
-        elif seen:
+        elif not note["found"].startswith("unread") or note["found"] == "unread_gone":
             p["job"]["page"] = note
-    print(f"  · 번호 없는 글의 화면을 연 글 {len(todo)}개 → {tally}")
+        missed = missed + 1 if note["found"].startswith("unread") and note["found"] != "unread_gone" else 0
+        if (seen or {}).get("shape"):
+            shapes.append(seen["shape"])
+    print(f"  · 번호 없는 글의 화면을 연 글 {len(todo)}개 → {tally}" + (f" · 못 읽은 화면(글자 수·글 칸·창·이름 링크) {shapes[:3]}" if shapes else ""))
     return page, found
 
 
