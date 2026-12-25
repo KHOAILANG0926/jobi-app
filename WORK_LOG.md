@@ -1,3 +1,10 @@
+## 2026-12-25 (Claude, 디자인방) — 계정 화면 세 가지
+- 요청: 대표 "기본적으로 다 있어야 될 거는 좀 만들어야"·"만들어. 진행해"·"그 나머지는 수정해".
+- 변경: 비밀번호 찾기·재설정을 로그인과 같은 모양으로 / 내 정보에 비밀번호 바꾸기·로그인 방법·계정 삭제 링크 / 로그인 단추로 처음 온 Zalo는 계정을 만들지 않고 가입 화면으로, 처음 온 Google은 종류·약관 동의를 받고 마침(전부터 있던 계정은 바로 로그인).
+- 파일: ForgotPassword·ResetPassword·Signup·ZaloCallback·Profile·AccountSecurityCard·AuthContext·accountSecurity·api/zalo-token.js.
+- 검증: tsc·build·npm test 198/198·PC 잠금 8/8, 가짜 응답으로 가입 순서 11가지. 실제 Zalo·Google 계정은 운영에서 확인 필요.
+- 남음: 비밀번호 찾기 메일을 보내는 메일 연결. Google로 처음 와서 가입을 마치지 않고 나가면 구직자 계정이 남음.
+
 ## 2026-12-25 (Claude) — Google Play 등록: 새 주소 앱 파일·Play 입력·앱 서명 지문
 - 요청: 대표 "빨리 앱 등록 먼저 빨리 진행하자".
 - 변경: 앱·검색용 주소를 viecgantoi.vn으로(#1816), 새 AAB(run 51728740124, versionCode 1)를 비공개 테스트에 임시저장. Play 선언(광고 ID·데이터 보안·로그인 정보·18세 이상)·카테고리·연락처·스토어 소개와 사진 저장. `public/.well-known/assetlinks.json`(새)에 Play 앱 서명 SHA-256 3개(앱에서 주소창이 사라지게).
@@ -51,14 +58,4 @@
 - 변경(PC만): 영상 배너 전체, 글자 흰색. `HeroJobTicker.tsx`·`koreaHeroJobs.ts` — 한국 사이트 `api/hero-jobs`(korea-site #182)의 공고가 4초마다 바뀌고 배너 전체가 한국 사이트 메인으로 가는 링크(대표 "메인 화면으로 가라니까"). 공고를 못 받으면 버튼만. 휴대폰은 그대로.
 - 대표 "스피커라도 넣어야": 영상에 음악·대화를 넣고 오른쪽 아래 스피커 단추(처음엔 소리 없음, 누르면 켜짐/꺼짐, `HeroVideo.tsx`).
 - 검증: 단위 시험·tsc·build·PC 기준값 8/8·화면 촬영(1366·900, 공고 있음·연결 실패, 휴대폰은 부르지 않음).
-
-## 2026-12-24 — 앱 첫 화면: 새 로고 + 한국 일자리 영상 배너 (Claude)
-- 요청: 대표 "앱을 말하는 거야"·"앱에는 동영상을 집어넣어야" → 데모(demo/logo-wordmark) 보고 "앱에 적용".
-- 변경(앱만): 첫 화면 맨 위에 로고 그림 한 줄, 작은 서울 사진 칸을 일하는 사람들 영상 배너로(소리 없음, 칸 전체가 한국 일자리 링크 그대로). 영상은 PC 배너 영상을 휴대폰 비율로 자른 것(1.1MB). 움직임 줄이기·데이터 절약·자동 재생 막힘이면 첫 장면 그림만 보임.
-- 파일: `HomeScreen.tsx`·`KoreaVideo.tsx`·`app.css`·`public/images/app-hero-workers.mp4·webp`. 휴대폰 웹사이트 첫 화면은 그대로(데모만 있음).
-
-## 2026-12-24 — 상단 로고를 3D 글자 + 캐릭터 그림으로 (Claude)
-- 요청: 대표가 보낸 그림으로 "메인 상단으로 꾸미자" → "너무 작다" → 데모(demo/logo-wordmark) 보고 "운영에 적용".
-- 변경: 머리 줄의 작은 흰둥이+빨간 글자 → `public/images/logo-wordmark.webp`(보낸 그림에서 배경만 지움) 하나. PC 높이 118px(폭 1340px 이하 84px), 휴대폰 안쪽 화면 64px. PC 검색칸 폭은 남는 자리에 맞춰 줄어듦(최대 440px 그대로).
-- 파일: `LayoutDesktop.tsx`·`LayoutMobile.tsx`·`siteChrome.css`. 휴대폰 첫 화면·바닥·탭/앱 아이콘은 그대로.
 
