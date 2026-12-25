@@ -1,4 +1,4 @@
-import { applyNear, formatDistance, nearConditions, parseNear, sortNear, writeNear, type NearQuery } from './nearSearch.ts'
+import { applyNear, distanceBand, formatDistance, nearConditions, parseNear, sortNear, writeNear, type NearQuery } from './nearSearch.ts'
 import { isNewJob, isNewToday, vietnamDay } from './firstPublished.ts'
 import { DEFAULT_FILTERS } from './homeMapFilters.ts'
 import { mapSearch } from './mapR1.ts'
@@ -53,4 +53,6 @@ eq(ids(applyNear(jobs, { ...plain, region: null }, memory, published).entries).s
 eq(nearConditions(q).map(c => c.key), ['radius', 'min', 'max', 'type', 'shuttle_bus', 'occ'])
 eq(nearConditions(q)[0].without.scope, 'all')
 eq([formatDistance(0.352), formatDistance(1.23), formatDistance(12)], ['350 m', '1,2 km', '12 km'])
+eq([distanceBand(0.4, 8), distanceBand(1, 8), distanceBand(1.01, 8), distanceBand(4, 8), distanceBand(6, 8), distanceBand(6, 10), distanceBand(80, null)],
+  [{ from: 0, to: 1 }, { from: 0, to: 1 }, { from: 1, to: 2 }, { from: 3, to: 5 }, { from: 5, to: 8 }, { from: 5, to: 10 }, { from: 50, to: null }], '거리 구간')
 console.log('nearSearch: ok')

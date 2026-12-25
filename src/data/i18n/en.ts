@@ -2482,4 +2482,9 @@ export const EN: Record<string, string> = {
   "Lưu vào tài khoản": "Save to account",
   "Không lưu": "Don't save",
   " tin/trang": " per page",
+  "Trang": "Page",
+  "Sau →": "Next →",
+  "Trong # km": "Within # km",
+  "Trên # km": "Over # km",
+  " việc": " jobs",
 }
