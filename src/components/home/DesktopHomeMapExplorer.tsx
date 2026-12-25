@@ -311,11 +311,7 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, clea
         <NearChips radiusKm={radiusActive ? filters.radiusKm : null} extras={filters.extras} onRadius={setRadius} onExtra={toggleExtra} />
         <div className="near-more">
           <select aria-label="Lương tối thiểu" value={filters.minSalary ?? ''} onChange={(e) => update({ minSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>
-            <option value="">{tr('Lương tối thiểu')}</option>
-            {salaryOptions.map((v) => <option key={v} value={v}>{formatSalaryOption(v)}</option>)}
-          </select>
-          <select aria-label="Lương tối đa" value={filters.maxSalary ?? ''} onChange={(e) => update({ maxSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>
-            <option value="">{tr('Lương tối đa')}</option>
+            <option value="">{tr('Mức lương')}</option>
             {salaryOptions.map((v) => <option key={v} value={v}>{formatSalaryOption(v)}</option>)}
           </select>
           <select aria-label="Hình thức làm việc" value={filters.workType ?? ''} onChange={(e) => update({ workType: (e.target.value || null) as HomeMapFilterState['workType'] })}>
