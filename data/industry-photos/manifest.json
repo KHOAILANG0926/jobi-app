@@ -1716,23 +1716,6 @@
       }
     },
     {
-      "id": "legacy-cntt_ky_thuat",
-      "file": "/images/industry/cntt_ky_thuat.jpg",
-      "group": "cntt_ky_thuat",
-      "kind": "stock",
-      "source": "cntt_ky_thuat",
-      "roles": [],
-      "env": null,
-      "fits": "any",
-      "scene": "엉킨 전원·통신 케이블 클로즈업(사람 없음)",
-      "sha256": "33dc6cec0f10ad6072743b0209ea5e286a3ca1cfbd027bae33d088a6300a5389",
-      "review": {
-        "by": "claude",
-        "at": "2026-12-14",
-        "via": "접촉 시트(썸네일) 눈 확인"
-      }
-    },
-    {
       "id": "legacy-cskh_kinh_doanh",
       "file": "/images/industry/cskh_kinh_doanh.jpg",
       "group": "cskh_kinh_doanh",
@@ -3134,6 +3117,10 @@
       "group": "san_xuat_xay_dung",
       "roles": [],
       "env": "nha_may_dien_tu",
+      "envs": [
+        "nha_may_dien_tu",
+        "nha_may"
+      ],
       "kind": "stock",
       "scene": "전자·반도체 공장 생산 라인 전경, 방진복 작업자 1명 뒷모습(얼굴·회사 표시 없음)",
       "review": {
