@@ -53,11 +53,10 @@ try {
     await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
    }
    if(width!==390 && await page.locator('.hmx-bar').count()>0) {
-    // 대표 2026-12-25: PC 지도 조건 줄은 급여 한 칸 + 근무 시간 칸(최대 월급 칸을 뺌). 지금 화면의 최대 월급 칸 또는 바뀐 화면의 근무 시간 칸 중 하나는 꼭 있어야 하고 실제로 골라져야 한다.
-    const min=page.getByRole('combobox',{name:'Lương tối thiểu',exact:true}),max=page.getByRole('combobox',{name:'Lương tối đa',exact:true}),shift=page.getByRole('combobox',{name:'Ca làm việc',exact:true})
-    await min.selectOption('8000000');assert.equal(await min.inputValue(),'8000000')
-    const [second,value]=await max.count()>0?[max,'15000000']:[shift,'shift_rotating']
-    await second.selectOption(value);assert.equal(await second.inputValue(),value)
+    // 대표 2026-12-25: PC 지도 조건 줄은 월급 한 칸 + 근무 형태 칸(최대 월급 칸은 뺌 — "월급은 하나").
+    const min=page.getByRole('combobox',{name:'Lương tối thiểu',exact:true}),type=page.getByRole('combobox',{name:'Hình thức làm việc',exact:true})
+    await min.selectOption('8000000');await type.selectOption('full_time')
+    assert.equal(await min.inputValue(),'8000000');assert.equal(await type.inputValue(),'full_time')
     await page.locator('.hmx-bar').screenshot({path:out+`/salary-${width}.png`})
    } else {
    const ticket=page.locator('.salary-ticket')
