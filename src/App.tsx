@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { KOREA_SITE_URL } from './lib/koreaSite'
 import { ScrollToTop } from './components/ScrollToTop'
@@ -51,6 +51,7 @@ const InterviewTips = lazy(() => import('./pages/InterviewTips').then((module) =
 const DeleteAccount = lazy(() => import('./pages/DeleteAccount').then((module) => ({ default: module.DeleteAccount })))
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy').then((module) => ({ default: module.PrivacyPolicy })))
 const TermsOfUse = lazy(() => import('./pages/TermsOfUse').then((module) => ({ default: module.TermsOfUse })))
+const NotFound = lazy(() => import('./pages/NotFound').then((module) => ({ default: module.NotFound })))
 const SavedJobsPage = lazy(() => import('./pages/jobsMenu/SavedJobsPage'))
 const RecentlyViewedPage = lazy(() => import('./pages/jobsMenu/RecentlyViewedPage'))
 const MatchedJobsPage = lazy(() => import('./pages/jobsMenu/MatchedJobsPage'))
@@ -135,7 +136,7 @@ export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
                 <Route path="/ho-tro" element={lazyRoute(<HelpCenterPage />)} />
                 <Route path="/lam-poster" element={lazyRoute(<PosterMakerPage />)} />
                 <Route path="/xem-truoc-tin" element={lazyRoute(<JobPreviewPage />)} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={lazyRoute(<NotFound />)} />
               </Route>
               <Route
                 path="/admin"

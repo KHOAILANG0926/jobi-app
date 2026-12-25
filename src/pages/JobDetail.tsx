@@ -860,6 +860,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                         const isPreciseLoc = isVerifiedWorkLocation(loc)
                         const approved = isPreciseLoc && loc.pointKind === 'exact' ? { placePrecision: loc.pointPrecision } : undefined
                         const verifiedWard = isPreciseLoc && !approved && tier === 'ward'
+                        const noteOnMap = job.workLocations?.length === 1 && hasMapPoints // 근무지가 한 곳이면 '확인됨'은 지도 아래 한 번만
                         const isRegionOnlyText = loc.addressAccuracy === 'region_only'
                         return (
                           <li key={loc.id} className="jd2-map-addr-item">
@@ -885,7 +886,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                               <p className="jd2-map-pending-note">
                                 Đang xác minh vị trí — hệ thống chưa xác định được tọa độ cho địa chỉ này.
                               </p>
-                            ) : approved ? (
+                            ) : approved && noteOnMap ? null : approved ? (
                               // 사람이 회사 공식 정보·원문을 대조해 승인한 근무지(2026-09-29)
                               <p className="jd2-map-verified-ward-note">
                                 {job.id.startsWith('acceptance-')
@@ -914,7 +915,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                             ) : null}
                             {/* 2026-10-30 Lee: 근무지 1곳이면 길찾기는 기준(KDA)처럼 지도 아래에 — 여러 곳일 때만 각 주소 옆. */}
                             {(job.workLocations?.length ?? 0) > 1 && <MapLinks links={gmaps} />}
-                            {isPreciseLoc && !verifiedWard && !approved && (
+                            {isPreciseLoc && !verifiedWard && !approved && !noteOnMap && (
                               <p className="jd2-map-exact-note"><T>Vị trí chính xác.</T></p>
                             )}
                           </li>

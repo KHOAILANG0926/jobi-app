@@ -1,3 +1,4 @@
+// 2026-12-25: DesktopHomeMapExplorer.tsx·HomeDesktop.tsx·LayoutDesktop.tsx·JobDetail.tsx — 대표 "월급은 하나만"·"일단 진행하고"(사이트 점검 목록): 최대 월급 칸 삭제, 맨 아래 전체 건수·목록을 고른 위치와 같게, 메뉴 화살표를 눌러도 닫히지 않게, 근무지 한 곳의 위치 확인 문구는 지도 아래 한 번만, 한국어 급여 칸은 '500만 동 이상'. 틀 변경 없음.
 // 2026-12-24: HomeDesktop.tsx — 대표 "꼭 봐야 할 공고 밑에 4줄만 있으니까 너무 허전하잖아, 한 10줄까진 만들자": PC 꼭 봐야 할 공고를 가로 넘김 대신 4칸씩 아래로 최대 10줄. 그 아래 전체 공고 보기 흰둥이 띠. 카드·칸 폭은 그대로, 모바일 변경 없음.
 // 2026-12-24: HomeDesktop.tsx·index.css — 대표 "다 영상으로 보이고 글은 그대로"·"클릭을 하게 할 수 있는 유도 장치"(데모 demo/home-hero-full, 한국 사이트의 지금 공고를 자동으로 받아 옴): 배너 전체에 영상, 글자 색만 흰색, 한국 일자리 버튼 → 실제 공고 한 줄 + 배너 전체 클릭, 소리 켜는 스피커 단추. 칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
 // 2026-12-24: LayoutDesktop.tsx — 대표 "이 사진으로 메인 상단으로 꾸미자"·"너무 작다"·"운영에 적용"(데모 demo/logo-wordmark): 머리 줄 로고를 3D 글자+캐릭터 그림 하나로. 메뉴·버튼·순서 변경 없음. 기준값 갱신.
@@ -107,7 +108,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "838448b0c728f3adb9b674b581ab570ea58347ea0ff49304e006a031355a601f",
+    "sha256": "bc3e5d45e1c75215598852f6823c625ff029bc2825c5a434d64b250d011c08d4",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -117,12 +118,12 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "82205784a08247b6df5eabbc5de8be4ecc3f5c0d5df228ac58052c971c2f21c3",
+    "sha256": "39f53f09f5d2bb6bc773467ff755b1a8a7ab78a0531f5152926a51f30ad45cef",
     "restore": []
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "609b42a9bb1a40fcdada08da25c8af2564066ddd4a1ef1f542ac1cf5b5fd411b",
+    "sha256": "4abb25176d03c4ef44cad692bf69b7a09f06598cf15486d3411b921ba4fa1068",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -149,7 +150,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "1d5efd17138eebe66fc93dbf6ecc29eded67def5139e594eb9bb6512074b86db",
+    "sha256": "ec15ae0246dc0c7ae37269acaa7259d0433dadce770ee5cb926d8b5f1751b96d",
     "restore": []
   },
   {

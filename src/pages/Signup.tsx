@@ -5,6 +5,7 @@ import { AtSign } from 'lucide-react'
 import { PasswordField } from '../components/PasswordField'
 import { GoogleIcon } from '../components/GoogleIcon'
 import { ZaloIcon } from '../components/ZaloIcon'
+import { useLang } from '../lib/i18n'
 import './login.css'
 
 const ZALO = Boolean(import.meta.env.VITE_ZALO_APP_ID)
@@ -14,6 +15,7 @@ export function Signup() {
   const navigate = useNavigate()
   const { signup, user, loginWithZalo, loginWithGoogle } = useAuth()
   const [searchParams] = useSearchParams()
+  const { lang } = useLang()
 
   const roleParam = searchParams.get('role') as UserRole | null
   const redirectTo = searchParams.get('redirect') || (roleParam === 'employer' ? '/bang-dieu-khien' : '/')
@@ -27,6 +29,7 @@ export function Signup() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
+  const [consent, setConsent] = useState(false)
 
   if (user) {
     return <Navigate to={user.role === 'employer' ? '/bang-dieu-khien' : '/'} replace />
@@ -35,6 +38,11 @@ export function Signup() {
   const chooseRole = (r: UserRole) => {
     setRole(r)
     setStep('form')
+  }
+
+  const agreed = () => {
+    setError(consent ? null : 'Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật.')
+    return consent
   }
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -52,6 +60,7 @@ export function Signup() {
       setError('Mật khẩu xác nhận không khớp.')
       return
     }
+    if (!agreed()) return
     setLoading(true)
     const result = await signup(name.trim(), email.trim(), password, role)
     setLoading(false)
@@ -102,9 +111,11 @@ export function Signup() {
     )
   }
 
-  // Zalo·Google로 처음 들어오면 구직자 계정이 만들어진다 — 기업 회원은 이메일로만 가입한다.
-  const zalo = ZALO && role === 'seeker'
+  // Zalo는 고른 회원 종류로 만들어진다. Google로 처음 들어오면 구직자 계정이라 구직자 가입에만 둔다.
+  const zalo = ZALO
   const google = GOOGLE && role === 'seeker'
+  const terms = <a href="/dieu-khoan" target="_blank">Điều khoản sử dụng</a>
+  const privacy = <a href="/chinh-sach-bao-mat" target="_blank">Chính sách bảo mật</a>
   return (
     <div className="page page--narrow auth-page login-page login-page--signup">
       <button type="button" className="login-page__back" onClick={() => { setStep('choose'); setEmailOpen(false); setError(null) }}>
@@ -115,14 +126,19 @@ export function Signup() {
         <h1>{role === 'seeker' ? 'Đăng ký tìm việc' : 'Đăng ký tuyển dụng'}</h1>
       </div>
       <form className="form-card" onSubmit={onSubmit} noValidate>
+        <label className="login-page__agree">
+          <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); setError(null) }} />
+          <span>{lang === 'ko' ? <>{terms}과 {privacy}에 동의합니다. (필수)</> : lang === 'en' ? <>I agree to the {terms} and {privacy}. (Required)</> : <>Tôi đồng ý với {terms} và {privacy}. (Bắt buộc)</>}</span>
+        </label>
+        {error && <p className="form-error" role="alert">{error}</p>}
         {zalo && (
-          <button type="button" className="btn-zalo-login" onClick={() => loginWithZalo(searchParams.get('redirect') ?? undefined)}>
+          <button type="button" className="btn-zalo-login" onClick={() => { if (agreed()) loginWithZalo(searchParams.get('redirect') ?? undefined, role) }}>
             <ZaloIcon size={22} />
             Bắt đầu ngay với Zalo
           </button>
         )}
         {google && (
-          <button type="button" className="login-page__google" onClick={() => loginWithGoogle(searchParams.get('redirect') ?? undefined)}>
+          <button type="button" className="login-page__google" onClick={() => { if (agreed()) loginWithGoogle(searchParams.get('redirect') ?? undefined) }}>
             <GoogleIcon size={22} />
             Tiếp tục với Google
           </button>
@@ -161,7 +177,6 @@ export function Signup() {
               placeholder="Nhập lại mật khẩu"
               autoComplete="new-password"
             />
-            {error && <p className="form-error" role="alert">{error}</p>}
             <button type="submit" className="btn btn--primary btn--block" disabled={loading}>
               {loading ? 'Đang tạo tài khoản...' : role === 'seeker' ? 'Đăng ký tìm việc' : 'Đăng ký tuyển dụng'}
             </button>

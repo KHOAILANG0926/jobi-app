@@ -109,10 +109,10 @@ export function lookupIn(d: Dict | undefined, text: string): string | null {
 
 /** 급여 금액 글자의 단위 낱말만 바꾼다(숫자는 그대로). 공고 번역기(scripts/translate/job-translate.mjs) 지시문과 같은 표기. */
 const MONEY_UNITS: Record<Exclude<Lang, 'vi'>, [RegExp, string][]> = {
-  ko: [[/^\s*Lương cứng\s*:?\s*/i, '기본급 '], [/^\s*Lương khởi điểm\s*:?\s*/i, '초봉 '], [/^\s*Lên đến\s+/i, '최대 '], [/^\s*Từ\s+(.+)$/i, '$1 이상'],
+  ko: [[/^\s*Theo poster\s*:\s*/i, '포스터 기준: '], [/^\s*Lương cứng\s*:?\s*/i, '기본급 '], [/^\s*Lương khởi điểm\s*:?\s*/i, '초봉 '], [/^\s*Lên đến\s+/i, '최대 '], [/^\s*Từ\s+(.+)$/i, '$1 이상'],
     [/(\d)\s*tr\b/gi, '$1백만'], [/(\d)\s*k\b/gi, '$1천'], [/\s*triệu/gi, '백만'], [/\s*(?:nghìn|ngàn)/gi, '천'], [/(\d|\s)(?:VNĐ|VND|đồng|đ)(?![\p{L}])/giu, '$1동'],
     [/\s*\/\s*tháng/gi, '/월'], [/\s*\/\s*ngày/gi, '/일'], [/\s*\/\s*(?:1\s*)?(?:giờ|h)(?![\p{L}])/giu, '/시간'], [/\s*\/\s*ca(?![\p{L}])/giu, '/교대'], [/\s*(?:giờ|tiếng)(?![\p{L}])/giu, '시간'], [/Thỏa thuận/gi, '협의']],
-  en: [[/^\s*Lương cứng\s*:?\s*/i, 'Base salary '], [/^\s*Lương khởi điểm\s*:?\s*/i, 'Starting salary '], [/^\s*Lên đến\s+/i, 'Up to '], [/^\s*Từ\s+(.+)$/i, 'From $1'],
+  en: [[/^\s*Theo poster\s*:\s*/i, 'Per poster: '], [/^\s*Lương cứng\s*:?\s*/i, 'Base salary '], [/^\s*Lương khởi điểm\s*:?\s*/i, 'Starting salary '], [/^\s*Lên đến\s+/i, 'Up to '], [/^\s*Từ\s+(.+)$/i, 'From $1'],
     [/(\d)\s*tr\b/gi, '$1 triệu'], [/(\d)\s*k\b/gi, '$1 nghìn'], [/triệu/gi, 'million'], [/nghìn|ngàn/gi, 'thousand'], [/(\d|\s)(?:VNĐ|VND|đồng|đ)(?![\p{L}])/giu, '$1 VND'],
     [/\s*\/\s*tháng/gi, '/month'], [/\s*\/\s*ngày/gi, '/day'], [/\s*\/\s*(?:1\s*)?(?:giờ|h)(?![\p{L}])/giu, '/hour'], [/\s*\/\s*ca(?![\p{L}])/giu, '/shift'], [/\s*(?:giờ|tiếng)(?![\p{L}])/giu, ' hours'], [/Thỏa thuận/gi, 'Negotiable']],
 }

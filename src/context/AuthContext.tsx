@@ -25,7 +25,8 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<{ ok: true } | { ok: false; error: string }>
   signup: (name: string, email: string, password: string, role: UserRole) => Promise<{ ok: true } | { ok: false; error: string }>
   logout: () => Promise<void>
-  loginWithZalo: (redirectTo?: string) => void
+  /** role = 가입 화면에서 고른 회원 종류(처음 쓰는 Zalo 계정을 만들 때만 쓰임). 로그인 단추는 비워 둔다. */
+  loginWithZalo: (redirectTo?: string, role?: UserRole) => void
   loginWithGoogle: (redirectTo?: string) => void
 }
 
@@ -104,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
-  const loginWithZalo = useCallback((redirectTo?: string) => {
+  const loginWithZalo = useCallback((redirectTo?: string, role?: UserRole) => {
     const appId = import.meta.env.VITE_ZALO_APP_ID as string | undefined
     if (!appId) { alert('Zalo App ID chưa được cấu hình.'); return }
 
@@ -128,6 +129,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const safeRedirect = sanitizeInternalRedirect(redirectTo)
     if (safeRedirect) sessionStorage.setItem('zalo_redirect', safeRedirect)
     else sessionStorage.removeItem('zalo_redirect')
+    if (role) sessionStorage.setItem('zalo_role', role)
+    else sessionStorage.removeItem('zalo_role')
 
     crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier)).then(buf => {
       const codeChallenge = btoa(String.fromCharCode(...new Uint8Array(buf)))

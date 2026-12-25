@@ -431,6 +431,7 @@ if (BASE && jobId) {
       await page.goto(`${BASE}/dang-ky`, { waitUntil: 'domcontentloaded' })
       await page.locator('button.signup-role-card--employer').click()
       await page.locator('input[autocomplete="name"]').fill('E2E Signup Co')
+      await page.locator('.login-page__agree input').check() // 약관 동의(필수, 대표 2026-12-25)
       await page.locator('input[type="email"]').fill(email)
       const passwords = page.locator('input[autocomplete="new-password"]')
       await passwords.nth(0).fill(PW); await passwords.nth(1).fill(PW + 'x')

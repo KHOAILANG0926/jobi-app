@@ -160,11 +160,6 @@
 .site-footer__help { display: flex; gap: 20px; }
 .site-footer__help a { font-size: 14px; color: var(--ch-ink); text-decoration: none; }
 .site-footer__help a:hover { text-decoration: underline; }
-.site-footer__sns { display: flex; gap: 8px; }
-.site-footer__sns a { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; }
-.site-footer__sns .is-fb { background: #1877f2; }
-.site-footer__sns .is-ig { background: #e1306c; }
-.site-footer__sns .is-yt { background: #ff0000; }
 .site-footer__main { display: flex; justify-content: space-between; gap: 32px; padding-top: 40px; padding-bottom: 24px; }
 .site-footer__main p { margin: 0; }
 .site-footer__logo { display: flex; align-items: center; gap: 6px; margin-bottom: 20px !important; font-size: 20px; font-weight: 800; letter-spacing: -0.5px; color: var(--ch-red); }

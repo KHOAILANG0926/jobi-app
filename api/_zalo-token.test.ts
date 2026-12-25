@@ -277,6 +277,23 @@ async function testDifferentZaloIdAlreadyLinkedIsRejectedWithoutToken(): Promise
   assertTrue(!state.jsonBody || !('hashed_token' in state.jsonBody), 'no token may be returned when the account belongs to a different Zalo id')
 }
 
+// 대표 2026-12-25 "고용자나 구직자나 둘 다 Zalo로 가입": 가입 화면에서 고른 종류로 만들고, 모르는 값·빈 값은 구직자.
+async function testSignupRoleChosenOnSignupScreen(): Promise<void> {
+  for (const [sent, saved] of [['employer', 'employer'], ['seeker', 'seeker'], [undefined, 'seeker'], ['admin', 'seeker']] as const) {
+    resetAdminState()
+    currentZaloId = 'zalo-role'
+    createUserImpl = async () => ({ data: { user: { id: 'uuid-r' } }, error: null })
+    generateLinkImpl = async () => ({ data: { properties: { hashed_token: 't' }, user: { app_metadata: { zalo_id: 'zalo-role' } } }, error: null })
+    const { req, res, state } = makeReqRes()
+    ;(req.body as Record<string, unknown>).role = sent
+    await handler(req as never, res as never)
+    const args = adminCalls.find((c) => c.method === 'createUser')!.args[0] as { user_metadata: { role: string }; app_metadata: Record<string, unknown> }
+    assertEqual(args.user_metadata.role, saved, `signup role ${sent}`)
+    assertTrue(!('role' in args.app_metadata), 'role must never reach app_metadata (admin check reads it)')
+    assertEqual(state.statusCode, 200, `signup role ${sent} succeeds`)
+  }
+}
+
 async function main(): Promise<void> {
   const tests = [
     testNewAccountStoresZaloIdInAppMetadata,
@@ -285,6 +302,7 @@ async function main(): Promise<void> {
     testNoOwnershipLinkIsRejectedWithoutToken,
     testHttpRelayIsRejectedBeforeCallingZaloOrRelay,
     testDifferentZaloIdAlreadyLinkedIsRejectedWithoutToken,
+    testSignupRoleChosenOnSignupScreen,
   ]
   for (const test of tests) {
     await test()

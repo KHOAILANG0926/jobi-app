@@ -524,7 +524,7 @@ export function Layout() {
                               className="header-tab__arrow-btn"
                               aria-label={`Mở danh mục ${t(item.label)}`}
                               aria-expanded={isOpen}
-                              onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === i ? null : i) }}
+                              onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === i && (isMobileNav() || e.detail === 0) ? null : i) }} // 마우스는 올리면 이미 열려 있다 — 눌러도 닫지 않음(키보드·터치는 여닫기)
                             >
                               <svg className="header-tab__arrow" width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><path d="M2 3.5L5 6.5L8 3.5"/></svg>
                             </button>

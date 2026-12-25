@@ -183,6 +183,7 @@ export function findNearbyJobs(jobs: Job[], origin: MapJobPoint, f: HomeMapFilte
   return out.sort((a, b) => a.distanceKm - b.distanceKm)
 }
 
-export function formatSalaryOption(v: number): string {
+export function formatSalaryOption(v: number, lang?: string): string {
+  if (lang === 'ko') return `${(v / 10_000).toLocaleString('en-US')}만 동 이상`
   return `${Math.round(v / 1_000_000)}M+`
 }

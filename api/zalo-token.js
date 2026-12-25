@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end()
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-  const { code, code_verifier, app_id } = req.body ?? {}
+  const { code, code_verifier, app_id, role } = req.body ?? {}
   const appSecret = process.env.ZALO_APP_SECRET
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   const relayUrl = process.env.ZALO_RELAY_URL
@@ -79,7 +79,7 @@ export default async function handler(req, res) {
   const { error: createError } = await supabaseAdmin.auth.admin.createUser({
     email: syntheticEmail,
     email_confirm: true,
-    user_metadata: { name: zaloUser.name, role: 'seeker' },
+    user_metadata: { name: zaloUser.name, role: role === 'employer' ? 'employer' : 'seeker' }, // 가입 화면에서 고른 종류(처음 만들 때만 — 이미 있는 계정은 바뀌지 않음)
     // zalo_id는 app_metadata에만 저장한다 — user_metadata는 로그인한 본인이
     // supabase.auth.updateUser({ data })로 직접 바꿀 수 있는 값이라 신원
     // 근거로 못 쓴다(app_metadata는 서비스 롤만 수정 가능, auth-js 타입

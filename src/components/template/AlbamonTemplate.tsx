@@ -415,7 +415,6 @@ export function AlbamonTemplateEditor({ outer = FORM, company = '', onHtml }: { 
       </div>
 
       <div className="amt-head">
-        <h2>Mô tả chi tiết tuyển dụng</h2>
         <button type="button" className="amt-head__toggle" aria-expanded={notice} onClick={() => setNotice(!notice)}>
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden><path d="M2 7h3l7-4v12l-7-4H2z" fill="#ffb21b" /><path d="M5 11l1.5 4" stroke="#ffb21b" strokeWidth="2" /></svg>
           Hãy đọc lưu ý trước khi viết mô tả!
