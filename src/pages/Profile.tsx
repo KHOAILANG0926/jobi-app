@@ -1,6 +1,7 @@
 import SalaryText from '../components/SalaryText'
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { AccountSecurityCard } from '../components/AccountSecurityCard'
 import { CvBuilder } from '../components/CvBuilder'
 import { MessagesInbox } from '../components/MessagesInbox'
 import { useAuth } from '../context/AuthContext'
@@ -248,6 +249,7 @@ export function Profile() {
               Đăng xuất
             </button>
           </section>
+          <AccountSecurityCard email={user.email} />
         </div>
       </div>
     )
@@ -465,6 +467,7 @@ export function Profile() {
               </ul>
             )}
           </section>
+          <AccountSecurityCard email={user?.email ?? ''} />
         </div>
       ) : seekerTab === 'cv' ? (
         <>

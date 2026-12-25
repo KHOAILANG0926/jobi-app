@@ -28,6 +28,9 @@
 .login-page--signup { position: relative; padding-top: 72px; }
 .login-page--signup h1 { margin: 40px 0 32px; color: #1b1d20; font-size: 22px; font-weight: 800; }
 .login-page__back { position: absolute; left: 24px; top: 22px; padding: 6px 0; border: 0; background: none; color: #6b7280; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.login-page__cancel { padding: 0; border: 0; background: none; color: #6b7280; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.login-page__note { word-break: keep-all; margin: 0 0 8px; color: #4b5563; font-size: 15px; line-height: 1.6; text-align: center; }
+.login-page .password-field__input { width: 100%; }
 @media (max-width: 760px) {
   .login-page { width: auto; max-width: none; margin: 0; padding: 32px 24px 40px; border: 0; }
   .login-page__intro img { display: none; } /* 바로 위 머리 줄에 같은 로고가 있다 */
