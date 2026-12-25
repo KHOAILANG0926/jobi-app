@@ -44,10 +44,23 @@ export interface BrandWithCount extends BrandDefinition {
   count: number
 }
 
+/** 브랜드 대조용 normalizeViText(회사 이름·제목·별칭) — 같은 글자는 한 번만 계산한다. 메인이 그려질 때마다 공고 × 브랜드 × 별칭만큼 다시 계산해
+ *  뒤로 가기 때 화면이 5초 가까이 멈췄다(2026-12-25 운영 실측). 글자가 같으면 결과도 같아 판정은 그대로다. */
+const brandTexts = new Map<string, string>()
+export function brandText(text: string): string {
+  let value = brandTexts.get(text)
+  if (value === undefined) {
+    if (brandTexts.size >= 5000) brandTexts.clear()
+    brandTexts.set(text, value = normalizeViText(text))
+  }
+  return value
+}
+
 export function jobMatchesBrand(job: Job, brand: BrandDefinition): boolean {
+  const company = brandText(job.company), title = brandText(job.title)
   return brand.matchKeys.some((key) => {
-    const nk = normalizeViText(key)
-    return normalizeViText(job.company).includes(nk) || normalizeViText(job.title).includes(nk)
+    const nk = brandText(key)
+    return company.includes(nk) || title.includes(nk)
   })
 }
 
