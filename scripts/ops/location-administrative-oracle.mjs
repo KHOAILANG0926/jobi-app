@@ -26,8 +26,8 @@ export function administrativeBoundaryIssues(jobs, locations, boundaryProvider=(
  return issues
 }
 
-// 공단 자체의 위치(gate)는 서버가 쓴 공단 성 검사(parkWithinProvince — 지금 성으로 합쳐진 옛 성 땅 포함) 그대로 본다.
-const boundaryGap=(row,job,p)=>row?.geocode_source==='Google'&&(nearParkProvince(row.raw_address||job.location,job.location,p)||(row.point_kind==='gate'&&parkWithinProvince(row.raw_address||job.location,job.location,'',p)))
+// 공단 자체의 위치(gate)는 서버가 쓴 공단 성 검사(parkWithinProvince — 지금 성으로 합쳐진 옛 성 땅 포함) 그대로 본다 — VietMap·Goong이 찾은 공단도 같다(#1828).
+const boundaryGap=(row,job,p)=>!!row&&((row.geocode_source==='Google'&&nearParkProvince(row.raw_address||job.location,job.location,p))||(row.point_kind==='gate'&&parkWithinProvince(row.raw_address||job.location,job.location,'',p)))
 // 단순화한 경계 밖이지만 공단·성 기준으로 인정한 Google 점의 공고 번호(근거 출력용).
 export function boundaryGapJobs(jobs, locations) {
  return jobs.filter(job=>{
