@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { validPoint } from '../../src/lib/mapR1.ts'
 import { resolveAutoLocation, storeNotFoundKind } from '../../src/lib/autoLocationResolver.ts'
-import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
+import { withinOriginalProvince, parkWithinProvince, provinceLabel, namesProvince } from '../../src/lib/administrativeArea.ts'
 import { locationVerdict } from '../../src/lib/locationLevel.ts'
 import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict, precheckWorkplaces } from '../../src/lib/locationPrecheck.ts'
 import { companyIdentity, phoneKeys } from '../../src/lib/jobIdentity.ts'
@@ -160,10 +160,10 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 이미 등록된 기존 다중 근무지 공고(사이트 칸 2줄 이상, 부르는 쪽이 keep_site_rows로 표시 — 기존 공고 위치 보완)만 칸 그대로(나누지 않음) — 한 매장이라도 막히면 예전처럼 공고 전체 보류.
   //  새 공고는 사이트 칸이 여러 줄이어도 지점별 독립 공고로 나눈다(「지점별 독립 공고」, 2026-12-16 감사 F5 — 예전에는 줄 수만 보고 새 공고도 한 공고로 묶었다).
   const multiSite = input?.keep_site_rows === true && Array.isArray(input?.addresses) && input.addresses.length >= 2
-  // 규칙이 못 찾은 근무지의 지도 후보를 AI가 원문과 견준다(대표 2026-12-24, 켠 수집원만). AI 판독기는 수집 실행부(intake-runtime)가 넘긴다
+  // 규칙이 못 찾은 근무지의 지도 후보를 AI가 원문과 견준다(대표 2026-12-24, 모든 수집원). AI 판독기는 수집 실행부(intake-runtime)가 넘긴다
   const text = [input?.source_text, input?.poster_text].filter((x) => typeof x === 'string' && x.trim()).join('\n')
   const pickPlace = input?.place_ai === true && readPlace ? async (t) => (await readPlace({ company: job.company, workplace: job.workplace, ...t, text }))?.pick ?? 0 : undefined
-  const found = await resolveAutoLocation(rest, { ...deps, ...(pickPlace ? { pickPlace } : {}), intake: true, parkPin: input?.park_pin === true, holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
+  const found = await resolveAutoLocation(rest, { ...deps, ...(pickPlace ? { pickPlace } : {}), intake: true, parkPin: input?.park_pin === true, withinParkProvince: (address, location, point) => parkWithinProvince(address, location, text, point), holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
   // 확정 위치가 있는 매장은 원문 순서대로 찾은 매장에 넣는다(대표 = 원문 맨 앞의 찾은 매장).
   const foundAddresses = precheckVerdict(found).findable ? [found.address, ...(found.others ?? []).map((o) => o.address)].filter(Boolean) : []
   const ordered = job.targets.map((t) => t.address).filter((a) => confirmed.includes(a) || foundAddresses.includes(a))
@@ -194,14 +194,20 @@ export async function precheckLocation(db, request, input, goong = null, google 
     .map(({ others, ...point }) => point) : []
   // 근무지(대표 2026-12-17 ①): 위치 확인 대상마다 붙인 번호(precheckJob)로 찾은 근무지와 그 확정 좌표를 묶는다 — 결과는 자기 대상의 번호를 달고 온다(resolveAutoLocation),
   //  우리 확정 위치(관리자 확정 기억)로 찾은 매장은 좌표 없이(저장 뒤 DB 기억이 붙임). 주소 글자로 좌표를 고르지 않는다.
+  //  공단 위치로 찾았는데 원문 주소에 성이 없으면("KCN Nam Đình Vũ") Google이 답한 그 공단의 성을 붙여 저장한다 — 지역 검색·운영 뒤 성 경계 검사가 같은 성을 본다.
+  const withProvince = (a) => {
+    const p = points.find((x) => x.address === a && /\(park\)$/.test(x.source ?? ''))
+    const province = p && !namesProvince(`${a}, ${job.location}`) ? provinceLabel(p.resolvedAddress ?? '') : ''
+    return province ? `${a}, ${province}` : a
+  }
   const pointOf = (id) => points.find((p) => p.workplaceId === id) ?? null
   const workplaces = !verdict.findable ? [] : job.targets
     .filter((t) => confirmed.includes(t.address) || points.some((p) => p.workplaceId === t.workplaceId))
-    .map((t) => ({ id: t.workplaceId, address: t.address, point: pointOf(t.workplaceId) }))
+    .map((t) => ({ id: t.workplaceId, address: withProvince(t.address), point: pointOf(t.workplaceId) }))
   // 못 찾은 지점마다 자기 판정 근거(사유 코드·따르지 않은 Google 후보) — 받는 곳이 지점별 사람 확인 보류 줄에 남긴다(대표 2026-12-23)
   const evidenceOf = (a) => ({ kind: 'unresolved', evidence: found.unfoundStores?.find((s) => s.address === a)?.evidence ?? (found.kind === 'unresolved' ? found.evidence : '') ?? '' })
   const unfoundStores = unfound.map((a) => ({ address: a, workplaceId: job.targets.find((t) => t.address === a)?.workplaceId, reasons: locationTraceReasons(evidenceOf(a)), google_candidates: locationTraceCandidates(evidenceOf(a)) }))
-  return { ...verdict, ...(points.length ? { points } : {}), ...(workplaces.length ? { workplaces } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind), unfound_stores: unfoundStores } : {}), ...who,
+  return { ...verdict, ...(points.length ? { points: points.map((x) => ({ ...x, address: withProvince(x.address) })) } : {}), ...(workplaces.length ? { workplaces } : {}), location: withProvince(stores.length ? stores[0] : job.location), ...(stores.length ? { stores: stores.map(withProvince) } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind), unfound_stores: unfoundStores } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 

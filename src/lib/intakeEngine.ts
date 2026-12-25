@@ -103,8 +103,6 @@ function labelMerged(job: IntakeJob, row: Record<string, unknown>): boolean {
   return rows.length === 1 && Array.isArray(job.recruitment_regions) && job.recruitment_regions.length > 1
 }
 
-/** 규칙이 위치를 못 찾았을 때 AI가 지도 후보를 고르는 수집원(대표 2026-12-24 "Zalo에 적용"). 다른 수집원은 대표가 정하면 더한다. */
-export const PLACE_AI_SOURCES = new Set(['zalo'])
 /** 위치 확인에 보내는 원문 — 입구 precheck_input과 같다. */
 export function precheckInput(job: IntakeJob): Record<string, unknown> {
   return {
@@ -120,7 +118,7 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
     recheck: job._recheck === true,
     ...(job._park_pin === true ? { park_pin: true } : {}),
     ...(job._no_company === true ? { no_company: true } : {}),
-    ...(PLACE_AI_SOURCES.has(str(job.source)) ? { place_ai: true } : {}),
+    place_ai: true,   // 규칙이 모두 못 찾은 근무지의 지도 후보를 AI가 고른다 — 모든 수집원(대표 2026-12-25, 12-24 'Zalo만'을 넓힘)
     // 이미 등록된 공고의 위치 보완(locate)만 사이트 칸 여러 줄을 그대로 둔다 — 새 공고(decide)는 지점별로 나눈다(감사 F5)
     ...(job._keep_site_rows === true ? { keep_site_rows: true } : {}),
   }
@@ -552,10 +550,11 @@ export function occupationGroup(code: unknown): string {
   const head = str(code).trim().charAt(0)
   return /\d/.test(head) ? head : ''
 }
-/** 공장·창고 글인가 — 같은 AI 읽기가 답한 근무환경(photo_class.env)으로 정한다. 근무환경을 모르면 직업 대분류가 생산·기술직(3·7·8, 단순 생산 93)일 때만. */
+/** 공단 위치를 쓸 공장·창고 글인가 — 같은 AI 읽기가 답한 근무환경(photo_class.env)으로 정한다. 근무환경을 모르면(AI가 읽을 때마다 답이 갈린다) 서비스·판매직(5)만 아니면 된다 —
+ *  공단 위치는 근무지에 공단 이름이 적힌 글에만 쓰이므로, 공단에서 엔지니어·관리자·사무직을 뽑는 글도 공장 글이다(대표 2026-12-25). 업무를 모르면 쓰지 않는다. */
 function factoryJob(job: IntakeJob): boolean {
   const env = str((job.photo_class as { env?: unknown } | null | undefined)?.env)
-  return env ? isFactoryEnv(env) : /^(?:[378]|93)/.test(str(job.occupation_code))
+  return env ? isFactoryEnv(env) : /^[1-4678]|^93/.test(str(job.occupation_code))
 }
 
 function outOfScope(job: IntakeJob): string | null {

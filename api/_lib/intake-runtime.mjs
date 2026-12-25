@@ -445,7 +445,13 @@ export async function tryOne(job, { precheck, readAddress, readers, readPoster, 
 export const REPLAY_LIMIT = 20
 const jobIdsOf = (meta) => [...new Set((Array.isArray(meta?.history) ? meta.history : []).map((e) => Number(e?.job_id)).filter((n) => Number.isSafeInteger(n) && n > 0))]
 const isOriginal = (row) => !String(row?.payload?.branch_location ?? '').trim()
-const sourceEntry = (row) => ({ name: row.name, text_sha256: row.meta?.text_sha256 ?? null, job_ids: jobIdsOf(row.meta), first_at: row.meta?.first_at ?? null })
+/** 같은 원문인지 보는 지문. 글이 없는(사진만 있는) 줄은 본문 지문이 모두 같아 서로 다른 글이 하나로 합쳐졌다 — 보관한 사진 글자로 본다(사진 글자도 없으면 줄마다 다른 글). */
+function sourceDigest(row) {
+  if (String(row.payload?.source_text ?? '').trim()) return row.meta?.text_sha256 ?? null
+  const read = Object.values(row.meta?.poster_reads ?? {}).filter((x) => typeof x === 'string' && x.trim()).join('\n')
+  return read ? createHash('sha256').update(read).digest('hex') : null
+}
+const sourceEntry = (row) => ({ name: row.name, text_sha256: sourceDigest(row), job_ids: jobIdsOf(row.meta), first_at: row.meta?.first_at ?? null })
 /** source 'facebook:2' = 그 수집원 원래 글을 이름 순으로 REPLAY_LIMIT개씩 나눈 둘째 묶음(21~40번째). 쪽 번호 없으면 첫 묶음. */
 export async function replaySources(db, { source = '', jobIds = [] } = {}) {
   const must = (res, what) => { fail(res.error, what); return res.data }

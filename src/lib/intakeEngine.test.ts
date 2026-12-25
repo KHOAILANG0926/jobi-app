@@ -244,6 +244,7 @@ for (const [over, reason] of [
   if (ok.r.kind !== 'register') throw new Error(`이름 없는 공장: ${ok.r.kind}`)
   eq([ok.r.jobs[0]!.company, ok.r.jobs[0]!.location, ok.sent[0]!.no_company, ok.sent[0]!.park_pin], ['', 'KCN Quang Châu, Bắc Giang', true, true], '공장 → 공단 위치, 회사 칸은 비움')
   eq((await run(occ('', '8212'))).r.kind, 'register', '근무환경을 몰라도 생산직이면 공장')
+  for (const code of ['21410', '17220', '4110', '1311']) eq((await run(occ('', code))).r.kind, 'register', `근무환경을 몰라도 공단에서 뽑는 엔지니어·사무·관리직이면 공장(${code}, 대표 2026-12-25)`)
   for (const [env, code] of [['nha_hang', '9412'], ['cafe', '8212'], ['', '5131'], ['', '']] as const) {
     const { r, sent } = await run(occ(env, code))
     eq([r.kind, 'reason' in r ? r.reason : '', sent.length], ['refused', 'no_company_text', 0], `가게·식당·업무 불명은 수집 안 함(${env || code || '-'})`)
@@ -575,6 +576,6 @@ console.log('intakeEngine 2026-12-17 꾸밈 글자 원문 — 통과')
   eq((await engine.withPosterText(none)).job === none, true, '사진도 없으면 그대로')
 }
 console.log('intakeEngine 2026-12-23 사진만 있는 글 — 통과')
-// 지도 후보 AI 판정은 켠 수집원(Zalo)만(대표 2026-12-24)
-eq(['zalo', 'facebook', 'muaban', 'chotot'].map((source) => precheckInput({ source }).place_ai), [true, undefined, undefined, undefined], '지도 후보 AI는 Zalo만')
-console.log('intakeEngine 2026-12-24 지도 후보 AI 수집원 — 통과')
+// 지도 후보 AI 판정은 모든 수집원에(대표 2026-12-25)
+eq(['zalo', 'facebook', 'muaban', 'chotot'].map((source) => precheckInput({ source }).place_ai), [true, true, true, true], '지도 후보 AI는 모든 수집원(대표 2026-12-25)')
+console.log('intakeEngine 2026-12-24 지도 후보 AI 모든 수집원 — 통과')
