@@ -37,6 +37,15 @@ export function formatDistance(km: number): string {
   return km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : `${(Math.round(km * 10) / 10).toString().replace('.', ',')} km`
 }
 
+const BAND_EDGES = [1, 2, 3, 5, 10, 20, 50]
+/** 가까운 순 목록의 거리 구간(대표 2026-12-25). 마지막 구간은 고른 반경에서 끝난다(반경 8km면 5~8). from 0 = 1km 안, to null = 그보다 먼 곳 */
+export function distanceBand(km: number, radiusKm: number | null): { from: number; to: number | null } {
+  const i = BAND_EDGES.findIndex(edge => km <= edge)
+  const from = i === 0 ? 0 : i < 0 ? BAND_EDGES[BAND_EDGES.length - 1] : BAND_EDGES[i - 1]
+  const edge = i < 0 ? null : BAND_EDGES[i]
+  return { from, to: radiusKm !== null && radiusKm > from && (edge === null || radiusKm < edge) ? radiusKm : edge }
+}
+
 /** scope: radius = 반경 안 · map = 지도 화면 안 · all = 위치 제한 없음 */
 export interface NearQuery { scope: 'radius' | 'map' | 'all'; region: string | null; filters: HomeMapFilterState; newOnly: boolean; /** 가까운 순 */ byDistance: boolean }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useNavigate, useSearchParams } from 'react-router-dom'
 import { X } from 'lucide-react'
 import ApplyModal from '../components/ApplyModal'
@@ -17,9 +17,10 @@ import { loadApplications } from '../lib/applicationsStorage'
 import { loadSavedJobIds, toggleSavedJobId } from '../lib/storage'
 import type { Job, JobCategory } from '../types/job'
 import { T, useT } from '../lib/i18n'
-import { applyNear, nearConditions, parseNear, writeNear, type NearQuery } from '../lib/nearSearch'
+import { applyNear, distanceBand, formatDistance, nearConditions, parseNear, writeNear, type NearQuery } from '../lib/nearSearch'
 import '../components/home/nearHome.css'
 import './jobSearch.css'
+import { MapPin } from 'lucide-react'
 import { mapVisit } from '../lib/mapOrigin'
 import { useFirstPublished } from '../lib/useFirstPublished'
 
@@ -168,12 +169,24 @@ export function JobSearchPage() {
     [jobs, nearResult, near, search, category, subcategory, urgentOnly, todayOnly, selectedCity, brandFilter, sortMode, jobDurations, pledgeOnly, preferredCategories],
   )
 
+  // 메인에서 위치(반경·지도 화면)를 정하고 온 목록에는 지역 칸이 필요 없다. 위치 조건을 지우면 다시 나온다
+  const placeChosen = !!near && near.scope !== 'all' && !nearResult?.lost && !selectedCity
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const clampedPage = Math.min(page, totalPages)
   const visible = useMemo(
     () => filtered.slice((clampedPage - 1) * pageSize, clampedPage * pageSize),
     [filtered, clampedPage, pageSize],
   )
+
+  // 가까운 순(대표 2026-12-25): 공고마다 거리를 적고, 1km 안 · 1~2km … 구간으로 나눈다. 기준 위치가 있을 때만
+  const kmOf = useMemo(() => new Map((nearResult?.origin ? nearResult.entries : []).flatMap((e) => e.distanceKm === null ? [] : [[e.job.id, e.distanceKm] as const])), [nearResult])
+  const byDistance = !!near?.byDistance && sortMode === 'none' && kmOf.size > 0
+  const bandOf = (id: string) => {
+    const km = kmOf.get(id)
+    if (!byDistance || km === undefined) return ''
+    const { from, to } = distanceBand(km, near?.filters.radiusKm ?? null)
+    return from === 0 ? tr('Trong # km').replace('#', String(to)) : to === null ? tr('Trên # km').replace('#', String(from)) : `${from} – ${to} km`
+  }
 
   const clearFilters = () => {
     setNear(null)
@@ -235,7 +248,7 @@ export function JobSearchPage() {
             {Object.entries(SUBCATEGORY_LABELS[category]!).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         )}
-        <select
+        {!placeChosen && <select
           className="home-category-panel__select"
           value={selectedCity ?? ''}
           onChange={(e) => updateFilter(setSelectedCity)((e.target.value || null) as JobRegionId | null)}
@@ -243,7 +256,7 @@ export function JobSearchPage() {
         >
           <option value="">Tất cả khu vực</option>
           {ALL_REGIONS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-        </select>
+        </select>}
         <select
           className="home-category-panel__select"
           value={sortMode === 'none' && near?.byDistance ? 'distance' : sortMode}
@@ -317,17 +330,22 @@ export function JobSearchPage() {
       ) : (
         <>
           <div className="home-jobs-grid">
-            {visible.map((job) => (
-              <NavLink key={job.id} className="home-card-wrap" to={`/viec-lam/${job.id}`}>
-                <JobCard job={job} isApplied={isApplied(job.id)} onApply={handleApply} isSaved={savedIds.has(job.id)} onToggleSave={handleToggleSave} />
+            {visible.map((job, i) => (
+              <Fragment key={job.id}>
+              {bandOf(job.id) && (i === 0 || bandOf(visible[i - 1].id) !== bandOf(job.id)) && (
+                <h2 className="job-search-band"><MapPin size={18} aria-hidden />{bandOf(job.id)} <span>{filtered.filter((j) => bandOf(j.id) === bandOf(job.id)).length}{tr(' việc')}</span></h2>
+              )}
+              <NavLink className="home-card-wrap" to={`/viec-lam/${job.id}`}>
+                <JobCard job={job} distance={kmOf.has(job.id) ? formatDistance(kmOf.get(job.id)!) : undefined} isApplied={isApplied(job.id)} onApply={handleApply} isSaved={savedIds.has(job.id)} onToggleSave={handleToggleSave} />
               </NavLink>
+              </Fragment>
             ))}
           </div>
           {totalPages > 1 && (
-            <nav className="jm-urgent-toolbar" aria-label="Phân trang" style={{ justifyContent: 'center', gap: 8 }}>
+            <nav className="jm-urgent-toolbar job-search-pages" aria-label="Phân trang" style={{ justifyContent: 'center', gap: 8 }}>
               <button type="button" className="btn btn--sm btn--ghost" disabled={clampedPage <= 1} onClick={() => setPage(clampedPage - 1)}>← Trước</button>
-              <span>Trang {clampedPage} / {totalPages}</span>
-              <button type="button" className="btn btn--sm btn--ghost" disabled={clampedPage >= totalPages} onClick={() => setPage(clampedPage + 1)}>Sau →</button>
+              <span>{tr('Trang')} {clampedPage} / {totalPages}</span>
+              <button type="button" className="btn btn--sm btn--ghost" disabled={clampedPage >= totalPages} onClick={() => setPage(clampedPage + 1)}>{tr('Sau →')}</button>
             </nav>
           )}
         </>
