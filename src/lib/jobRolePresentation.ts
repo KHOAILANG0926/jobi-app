@@ -162,29 +162,3 @@ export function roleSalaryRows(description: string | null | undefined): RoleSala
   if (part && rows.length) rows.push({ label: 'Part-time', amount: shortAmount(part.replace(/^\s*[•·*-]?\s*part[ -]?time\s*[:：]\s*/iu, '')) })
   return rows
 }
-
-/** 대표 2026-12-25 "직무별 상이하면 직무별 급여를 써 줘야지, 상세 보기로 넘기면 어떡해": 직무마다 급여가 다른 공고의 위쪽 급여 자리에 쓰는 직무 | 금액 줄.
- *  직무 제목으로 나뉜 공고는 위 두 함수를 그대로 쓰고, 'Theo vị trí'(급여 읽기가 직무마다 다르다고 정한 공고)인데 못 나눈 글은 한 줄에 직무와 금액이 같이 적힌 줄에서 읽는다.
- *  글자는 원문 그대로이고 합치거나 만들지 않는다. 직무 2개 이상을 못 읽으면 빈 배열(예전 안내 글자 그대로). */
-const PAY_IN_LINE = new RegExp(`(?:up\\s*to\\s*\\d[\\d.,]*(?:\\s*(?:triệu|tr|m)(?![\\p{L}]))?|\\d[\\d.,]*(?:tr\\d?|k)?(?:\\s*[-–~]\\s*\\d[\\d.,]*)?\\s*(?:triệu|tr|m|k|vn[dđ]|đồng|đ)(?![\\p{L}]))(?:\\s*\\/\\s*(?:tháng|ngày|giờ|h)(?![\\p{L}]))?`, 'iu')
-const NOT_ROLE_LABEL = /^(?:mức|lương|luong|thu nhập|phụ cấp|thưởng|tăng|hỗ trợ|ăn|đào tạo|thử việc|chuyên cần|trợ cấp|tổng|cam kết|full[ -]?time|part[ -]?time|ca|từ)(?![\p{L}])/iu
-export function rolePayRows(description: string | null | undefined, salary: string | null | undefined): RoleSalaryRow[] {
-  const rows = roleSalaryRows(description)
-  if (rows.length >= 2) return rows
-  const lines = roleSalaryLines(description)
-  if (lines.length >= 2) return lines.map((l) => {
-    const at = l.indexOf(': ')
-    return { label: l.slice(0, at), amount: shortAmount(l.slice(at + 2).replace(/^(?:thu nhập|(?:mức )?lương)\s*[:：]\s*/iu, '')) }
-  })
-  if (!/^theo vị trí(?!\p{L})/iu.test(String(salary ?? '').trim())) return []
-  const read = String(description ?? '').split(/\r?\n/).flatMap((raw) => {
-    const line = raw.replace(/^[\s•·*\-–+]*(?:\d{1,2}\s*[.)]?\s+)?/u, '')
-    const pay = line.match(PAY_IN_LINE)
-    if (!pay) return []
-    const label = line.slice(0, pay.index).split(/[:：]|\s[-–]\s|,/u)[0].replace(/\s*\((?![^)]*\)\s*$)[^)]*$|\s+\([^)]*\s[^)]*\)\s*$/u, '').replace(/\s+(?:mức\s+)?lương\s*$/iu, '').trim()
-    return label.length >= 2 && label.length <= 60 && /\p{L}/u.test(label) && !NOT_ROLE_LABEL.test(label) ? [{ label: capitalize(label), amount: shortAmount(pay[0].trim()) }] : []
-  })
-  return new Set(read.map((r) => r.label)).size >= 2 ? read : []
-}
-/** 위쪽 급여 자리에 보일 줄: 최대 5직무, 나머지는 +N(전부는 근무조건 급여 칸에 있다). */
-export const headPayRows = (rows: RoleSalaryRow[]) => ({ shown: rows.slice(0, 5), more: Math.max(0, rows.length - 5) })

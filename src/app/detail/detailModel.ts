@@ -7,7 +7,7 @@ import { deadlineBadge, SALARY_BASIS_LABEL, contactOf, jobTags, salaryPeriodLabe
 import { formatDeadlineVi } from '../../lib/jobUtils'
 import { RECRUITMENT_LABELS } from '../../lib/jobConditions'
 import { albamonCompose, albamonConditionLines, insuranceTags, sourceAgeValue, usesAlbamonLayout } from '../../lib/jobQuyenLoi'
-import { roleConditionSummary, roleSalaryLines, rolePayRows, type RoleSalaryRow, descriptionRoleGroups, type RoleSection } from '../../lib/jobRolePresentation'
+import { roleConditionSummary, roleSalaryLines, roleSalaryRows, descriptionRoleGroups, type RoleSection } from '../../lib/jobRolePresentation'
 import { recruitOrdered } from '../../lib/recruitColumns'
 import { sourceRecruitmentRoles } from '../../lib/sourceRecruitmentRoles'
 import { richPill } from '../../lib/detailRich'
@@ -24,7 +24,7 @@ export interface DetailModel {
   company?: string
   categoryChip?: string
   chips: { text: string; tone?: 'urgent' | 'soon' | 'normal' | 'expired' }[]
-  salaryHead?: { period?: string; amount: string; rows?: RoleSalaryRow[]; basis?: string; note?: string }
+  salaryHead?: { period?: string; amount: string; basis?: string; note?: string }
   benefits: DetailBenefit[]
   tags: string[]
   address?: string
@@ -34,7 +34,7 @@ export interface DetailModel {
   recruitRows: DetailRow[]
   sections: DetailSection[]
   roleSections: RoleSection[]
-  rich?: { periodLabel?: string; salaryText?: string; salaryRows?: RoleSalaryRow[]; overtimeNote?: string; pill?: string; insurance: string[]; phone?: string }
+  rich?: { periodLabel?: string; salaryText?: string; overtimeNote?: string; pill?: string; insurance: string[]; phone?: string }
 }
 
 const nonEmpty = (v: string | null | undefined) => { const t = v?.trim(); return t ? t : undefined }
@@ -45,8 +45,7 @@ export function buildDetailModel(job: Job): DetailModel {
   const albamonLayout = usesAlbamonLayout(job.id)
   const salaryText = roleSummary?.salary ?? nonEmpty(job.rawSalary)
   const roleSalary = roleSummary ? roleSalaryLines(job.description) : []
-  const payRows = rolePayRows(job.description, job.rawSalary)
-  const salaryRows = albamonLayout ? payRows : []
+  const salaryRows = roleSummary && albamonLayout ? roleSalaryRows(job.description) : []
   const conditionSalaryLines = conditionSalaryLinesOf(roleSalary)
   const locationText = nonEmpty(job.rawLocation)
   const preferenceText = nonEmpty(job.rawPreference)
@@ -158,7 +157,7 @@ export function buildDetailModel(job: Job): DetailModel {
     company: companyLine(shownTitle, job.company),
     categoryChip: catLabel.toLowerCase() !== 'other' && catLabel.toLowerCase() !== 'khác' ? catLabel : undefined,
     chips,
-    salaryHead: salaryText || job.salaryBasis ? { period: periodLabel, amount: salaryText ?? 'Thỏa thuận', rows: payRows.length ? payRows : undefined, basis: job.salaryBasis ? SALARY_BASIS_LABEL[job.salaryBasis] : undefined, note: nonEmpty(job.salaryNote) } : undefined,
+    salaryHead: salaryText || job.salaryBasis ? { period: periodLabel, amount: salaryText ?? 'Thỏa thuận', basis: job.salaryBasis ? SALARY_BASIS_LABEL[job.salaryBasis] : undefined, note: nonEmpty(job.salaryNote) } : undefined,
     benefits,
     tags: jobTags(job).filter((t) => !['Xe đưa đón', 'Ký túc xá', 'Bao ăn'].includes(t)),
     address: locationText,
@@ -168,7 +167,7 @@ export function buildDetailModel(job: Job): DetailModel {
     recruitRows: recruitOrdered(recruitFields),
     sections: sectionsForView,
     roleSections: descriptionRoleGroups(sectionsForView),
-    rich: compose ? { periodLabel, salaryText, salaryRows: payRows, overtimeNote: albamonLines.overtimeNote, pill: richPill(detail.sections.find((s) => s.key === '04')?.lines ?? [], salaryAmounts(job.salary), salaryAmounts), insurance: insuranceTags(albamonLines.insurance), phone: contact.phone } : undefined,
+    rich: compose ? { periodLabel, salaryText, overtimeNote: albamonLines.overtimeNote, pill: richPill(detail.sections.find((s) => s.key === '04')?.lines ?? [], salaryAmounts(job.salary), salaryAmounts), insurance: insuranceTags(albamonLines.insurance), phone: contact.phone } : undefined,
   }
 }
 export type { DetailTextKey }

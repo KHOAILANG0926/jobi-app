@@ -7,7 +7,7 @@ import HeroVideo from '../components/home/HeroVideo'
 import HeroJobTicker from '../components/home/HeroJobTicker'
 import PremiumJobsSection from '../components/home/PremiumJobsSection'
 import { AdBasicSection, AdImageSection } from '../components/home/HomeRows'
-import { PC_FEATURED_MIN, PC_LIST_MIN, pickAdRows, pickPremiumJobs, shopFirst } from '../lib/premiumJobs'
+import { PC_LIST_MIN, pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
 import { usePremiumJobIds } from '../lib/usePremiumJobIds'
 import { useBrandsOptional } from '../context/BrandsContext'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
@@ -272,16 +272,14 @@ export function Home() {
   const filtered = conditionMatches.length ? conditionMatches : available
 
 
-  // 메뉴에서 조건을 달고 들어온 주소(?cat=·?duration= 등)만 그 결과 목록을 보여 준다.
-  const showResults = ['q', 'brand', 'cat', 'region', 'urgent', 'sort', 'duration', 'pledge'].some(key => new URLSearchParams(location.search).get(key))
   const { featured, remaining } = useMemo(
     // 대표 2026-12-22: PC 상단은 유료 공고 먼저, 빈 칸은 일반 공고로 채움. 나머지는 아래 전체 결과에 4칸씩. 모바일은 그대로.
     () => {
-      const selected = pickPremiumJobs(filtered, premiumIds.A, brands, showResults ? {} : { min: PC_FEATURED_MIN, first: shopFirst })
+      const selected = pickPremiumJobs(filtered, premiumIds.A, brands)
       return { featured: selected, remaining: partitionMainCards(filtered, selected).remaining }
-    }, [filtered, premiumIds, brands, showResults],
+    }, [filtered, premiumIds, brands],
   )
-  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured, listTop.split(','), PC_LIST_MIN, PC_FEATURED_MIN), [jobs, premiumIds, brands, featured, listTop])
+  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured, listTop.split(','), PC_LIST_MIN), [jobs, premiumIds, brands, featured, listTop])
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
 
@@ -325,6 +323,8 @@ export function Home() {
   }, [activeRec, selectedCity])
 
   // 대표 2026-12-23 메인 순서: 내 주변 지도·목록 → A등급(주요 일자리) → 오늘 신규 → B등급 → C등급. 긴 전체 목록은 두지 않는다(전체 보기 → /viec-lam/tim-kiem).
+  // 메뉴에서 조건을 달고 들어온 주소(?cat=·?duration= 등)만 그 결과 목록을 보여 준다.
+  const showResults = ['q', 'brand', 'cat', 'region', 'urgent', 'sort', 'duration', 'pledge'].some(key => new URLSearchParams(location.search).get(key))
 
   const isApplied = useCallback((id: string) => appliedIds.has(id), [appliedIds])
 

@@ -1,4 +1,4 @@
-import { PC_FEATURED_MIN, PC_LIST_MIN, isFactoryJob, pickAdRows, pickPremiumJobs, shopFirst } from './premiumJobs.ts'
+import { PC_LIST_MIN, pickAdRows, pickPremiumJobs } from './premiumJobs.ts'
 import type { Job } from '../types/job'
 
 function eq(got: unknown, want: unknown) { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`premiumJobs: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`) }
@@ -45,16 +45,4 @@ eq(new Set(tall.C.slice(0, 18).map(j => j.company)).size, 18)
 const few = big.slice(0, 35), fewTop = pickPremiumJobs(few, [], [])
 eq(pickAdRows(few, { B: [], C: [] }, [], fewTop, [], PC_LIST_MIN).C.length, 20)
 eq(pickAdRows(big, { B: [], C: [] }, [], bigTop).C.length, 8)
-// PC 두 칸은 4칸 3줄씩, 주요 일자리 = 매장·식당 등 먼저, 주목할 기업 = 이름이 적힌 생산 기업 먼저(대표 2026-12-25)
-const factory = (n: number, extra: Partial<Job> = {}) => job(n, { company: `Điện tử ${String.fromCharCode(64 + n)}`, photoClass: { env: 'nha_may_dien_tu', product: null, v: 1 }, ...extra })
-eq([factory(1), job(2, { occupationCode: '82022' }), job(3, { occupationCode: '9329' }), job(4, { occupationCode: '5131' }), job(5, { occupationCode: '8322' })].map(isFactoryJob), [true, true, true, false, false])
-const both = [...Array.from({ length: 14 }, (_, i) => job(i + 1)), ...Array.from({ length: 13 }, (_, i) => factory(i + 15)), factory(28, { company: 'Nhà máy tại KCN Quang Châu' })]
-const threeTop = pickPremiumJobs(both, [], [], { min: PC_FEATURED_MIN, first: shopFirst })
-const three = pickAdRows(both, { B: [], C: [] }, [], threeTop, [], PC_LIST_MIN, PC_FEATURED_MIN)
-eq([threeTop.length, three.B.length], [12, 12])
-eq([threeTop.some(isFactoryJob), three.B.every(isFactoryJob), three.B.some(j => j.company.startsWith('Nhà máy tại'))], [false, true, false])
-eq(new Set(ids([...threeTop, ...three.B])).size, 24)
-// 공장이 모자라면 다른 일자리로 채우고, 유료 공고는 기준과 상관없이 맨 앞
-eq(pickAdRows(both.slice(0, 18), { B: ['sb-2'], C: [] }, [], [], [], PC_LIST_MIN, PC_FEATURED_MIN).B.map(j => isFactoryJob(j)).slice(0, 6), [false, true, true, true, true, false])
-eq(ids(pickPremiumJobs([job(1, { company: 'JOY THÁI' }), job(2, { company: 'JOYTHAI' })], [], [])), ['sb-2'])
 console.log('premiumJobs: ok')

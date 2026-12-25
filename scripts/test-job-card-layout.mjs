@@ -54,6 +54,20 @@ try {
     assert.ok((await page.locator('.jc__logo--photo').evaluateAll(els => els.map(e => e.getAttribute('src')))).every(src => /^\/images\/(?:industry|template)\//.test(src ?? '')), 'industry photo comes from our own folder')
     console.log(`JobCard ${width}px: image/missing/blocked-image geometry identical`)
   }
+  // 대표 2026-12-25: 가까운 순 목록만 지역 앞에 거리를 적는다 — 거리를 안 주면 예전 카드 그대로, 줘도 카드 칸의 자리·크기는 같다.
+  for (const html of cards) assert.doesNotMatch(html, /jc__distance/, 'no distance text unless the list passes one')
+  const near = renderToStaticMarkup(createElement(JobCard, { job: { ...data, ...cases[1] }, isApplied: false, distance: '1,2 km' }))
+  assert.match(near, /<p class="jc__meta"><span class="jc__distance">1,2 km<\/span> · /, 'distance comes first in the place line')
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.setContent(`<style>${styles}\n#test-cards{display:grid;grid-template-columns:${width < 600 ? '1fr' : 'repeat(4,minmax(0,1fr))'};gap:14px;align-items:start}</style><div id="test-cards">${cards[1]}${near}</div>`)
+    const [plain, withKm] = await page.locator('.jc').evaluateAll(els => els.map(card => {
+      const o = card.getBoundingClientRect()
+      return [Math.round(o.height), ...['.jc__logo-wrap', '.jc__identity', '.jc__title', '.jc__footer'].flatMap(q => { const b = card.querySelector(q).getBoundingClientRect(); return [b.x - o.x, b.y - o.y, b.width, b.height].map(Math.round) })]
+    }))
+    assert.deepEqual(withKm, plain, `distance keeps the card frame at ${width}px`)
+    console.log(`JobCard ${width}px: distance text keeps the same frame`)
+  }
   // Lee 2026-10-30: 여러 직무 공고는 급여 칸 안에서만 직무별 2줄 — 이미지·회사·제목 자리는 기준 카드와 같아야 한다.
   const multi = renderToStaticMarkup(createElement(JobCard, { job: { ...data, id: 'test-multi-role', salary: 'Theo vị trí — xem chi tiết',
     description: 'CÔ RỬA BÁT FULL TIME — Lương thỏa thuận + thưởng\nNHÂN VIÊN NAM/NỮ CHẠY BÀN PART TIME — Mức lương: 30k-35k/ 1h' }, isApplied: false }))

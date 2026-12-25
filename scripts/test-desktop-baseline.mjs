@@ -102,14 +102,13 @@
 // 2026-10-20: JobDetail.tsx·index.css·DesktopHomeMapExplorer.tsx 기준값을 Lee 지시 변경(#148 근무조건 줄, #161 길찾기, #163·#165 상세요강, 첫 방문 위치 허용 창) 반영값으로 갱신. master에서 이미 #148 이후 기준값과 달랐음(이 검사가 홈 파일 PR에서만 돌아 못 잡음).
 // 2026-10-18: JobDetail.tsx·index.css 기준값을 Lee 지시 변경(PR #136·#137·#138·#140·#145·#146) 반영값으로 갱신. 상세 화면 틀은 이제 도면(결정 0005)으로도 검사.
 // 2026-12-24: HomeDesktop.tsx·LayoutDesktop.tsx·JobDetail.tsx — 대표 "화면 이름도 변경": 서비스 이름 Việc gần Bạn → Việc gần tôi(글자만). 틀 변경 없음.
-// 2026-12-25: HomeDesktop.tsx — 대표 "주요 일자리랑 주목할 기업 각 세 줄씩": 두 칸을 4칸 3줄로. 그 밖의 틀 변경 없음.
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "4a20ea15471bfa1671a0f8a6ddbb31cb326dc1266280685e8f4f46b4f4d05c81",
+    "sha256": "bc3e5d45e1c75215598852f6823c625ff029bc2825c5a434d64b250d011c08d4",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",

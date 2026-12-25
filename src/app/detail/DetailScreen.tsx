@@ -16,7 +16,7 @@ import { useAppliedJobIds, useSavedJobIds } from '../data/useAppData'
 import { appApplyButton } from '../data/applyAction'
 import { useAppApply } from '../account/useAppApply'
 import { buildDetailModel, DETAIL_LABELS, type DetailRow } from './detailModel'
-import DetailRich, { RolePayRows } from './DetailRich'
+import DetailRich from './DetailRich'
 import DetailTabs from './DetailTabs'
 import type { JobSection } from '../../data/jobSchema'
 
@@ -110,7 +110,7 @@ export default function DetailScreen() {
         {model.salaryHead && (
           <p className="app-dcard__salary">
             {model.salaryHead.period && <span className="app-pay-tag">{model.salaryHead.period}</span>}
-            {model.salaryHead.rows ? <RolePayRows rows={model.salaryHead.rows} /> : <span className="app-dcard__amount">{model.salaryHead.amount}</span>}
+            <span className="app-dcard__amount">{model.salaryHead.amount}</span>
             {model.salaryHead.basis && <small>{model.salaryHead.basis}</small>}
             {model.salaryHead.note && <small>{model.salaryHead.note}</small>}
           </p>
