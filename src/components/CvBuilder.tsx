@@ -199,10 +199,10 @@ export function CvBuilder({ userId }: { userId?: string }) {
     const p = loadProfile(userId)
     setData((d) => ({
       ...d,
-      fullName: p.fullName,
-      phone: p.phone,
-      email: p.email,
-      city: p.city,
+      fullName: p.fullName || d.fullName,
+      phone: p.phone || d.phone,
+      email: p.email || d.email,
+      city: p.city || d.city,
       objective: p.bio ? p.bio.slice(0, OBJECTIVE_MAX) : d.objective,
     }))
   }
@@ -325,11 +325,12 @@ export function CvBuilder({ userId }: { userId?: string }) {
 
   return (
     <div className="cv-builder">
-      <div className="cv-builder__toolbar">
+      {/* 로그인 전에는 가져올 프로필이 없다 */}
+      {userId ? <div className="cv-builder__toolbar">
         <button type="button" className="btn btn--ghost btn--sm" onClick={syncFromProfile}>
           Đồng bộ từ hồ sơ
         </button>
-      </div>
+      </div> : null}
       <div className="cv-builder__split">
         <form className="cv-builder__form profile-card" onSubmit={onSubmit} noValidate>
           <h2 className="cv-builder__form-title">Thông tin cá nhân</h2>

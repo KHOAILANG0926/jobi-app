@@ -273,12 +273,7 @@ export function Profile() {
             </>
           )}
         </p>
-        <div className="profile-seeker-actions profile-seeker-actions--always">
-          {cvSaved ? <span className="profile-cv-saved-badge">CV đã lưu ✓</span> : null}
-          <button type="button" className="btn btn--primary" onClick={() => setSeekerTab('cv')}>
-            Tạo CV
-          </button>
-        </div>
+        {cvSaved ? <div className="profile-seeker-actions"><span className="profile-cv-saved-badge">CV đã lưu ✓</span></div> : null}
       </header>
 
       {profileServerError ? <p className="form-error" role="alert">{profileServerError}</p> : null}
