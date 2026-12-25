@@ -337,6 +337,34 @@ z = k.yield_gaps([{**G, "est": None}, {**G, "est": week2, "text": "번호 없음
                   {**G, "text": "비밀글 010-1234-567", "job": {"skip": "no_phone"}}, {**G, "class": "sell"}, {**G, "class": "job_seek"}, {**L, "class": "sell", "gid": "x"}])
 check("빠진 글 건수(날짜 없음·7일 넘음·같은 글·다른 갈래)", z == {"undated": {"n": 1, "phone": 1}, "older": {"n": 1, "phone": 0}, "repeat": 1, "other_class": {"n": 1, "hiring": 1}})
 
+# 글 화면에서 번호 찾기 — 글쓴이 본인 글·댓글만(대표 2026-12-25)
+def seen_page(text="Quán phở cần người", links=(), mine="", other=""):
+    return {"text": text, "links": list(links), "comments": [{"mine": True, "text": mine, "links": []}, {"mine": False, "text": other, "links": ["https://zalo.me/01099999999"]}]}
+
+
+keycaps = "".join(f"{d}\ufe0f\u20e3" for d in "01012345678")
+got = k.page_contact(seen_page("sdt " + keycaps, ["https://www.facebook.com/chu.quan", "https://www.facebook.com/groups/1/user/77/"]))
+check("그림 글자로 적은 번호", got == ("01012345678", {"found": "post", "links": ["facebook"], "comments": 2, "mine": 1}))
+check("잘로 링크 번호", k.page_contact(seen_page(links=["https://l.facebook.com/l.php?u=https%3A%2F%2Fzalo.me%2F01022223333&h=x"]))[0] == "01022223333")
+check("글쓴이 댓글 번호", k.page_contact(seen_page(mine="sdt 010 3333 4444"))[0] == "010 3333 4444")
+got = k.page_contact(seen_page(links=["https://m.me/x"], other="gọi em 010-9999-9999"))
+check("다른 사람 댓글 번호는 쓰지 않고 건수만", got == ("", {"found": "other_comment", "links": ["messenger"], "comments": 2, "mine": 1}))
+check("못 연 글", k.page_contact(None) == ("", {"found": "unread"}))
+
+
+async def _seen(page, url, text):
+    return {"a": seen_page(mine="010-3333-4444"), "b": seen_page()}.get(url)
+
+
+class _P2(_Page):
+    async def wait_for_timeout(self, ms):
+        pass
+k.read_post_page, asked = _seen, []
+k.ask_jobs = lambda ps: asked.extend(ps)
+ps = [{"text": "t", "url": u, "job": {"skip": "no_phone", **x}} for u, x in (("a", {}), ("b", {}), ("c", {}), ("", {}), ("a", {"page": {"found": "none"}}))] + [{"text": "t", "url": "a", "job": {"skip": "ad"}}]
+asyncio.run(k.contact_from_pages(_P2(), _Ctx(), ps))
+check("번호를 찾은 글만 다시 읽고, 못 연 글은 다음에 다시", asked == ps[:1] and ps[0]["pic_phone"] == "010-3333-4444" and ps[1]["job"]["page"]["found"] == "none" and "page" not in ps[2]["job"])
+
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
 print("모두 통과")
