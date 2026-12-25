@@ -345,3 +345,18 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
   assert(!twice || !blockingItems(one).some((i) => i.key === 'hours_twice'), '같은 시간 반복은 공개를 막지 않는다')
   console.log('jobInspect.test.ts: 직무별 근무시간 섞임 차단 통과')
 }
+// 2026-12-25 #8446(번호는 가짜): 상세 칸 줄의 번호는 연락 버튼에 없는 것도 지우고(대표 2026-12-08) 긴 권유 문구도 뺀다 — 화면이 규정대로 뺀 것을 '원문 줄 빠짐'으로 막지 않는다
+{
+  const promo = 'Các bạn sinh viên mới tốt nghiệp đang tìm kiếm cơ hội việc làm trong lĩnh vực sản xuất điện tử hãy mạnh dạn ứng tuyển nhé!'
+  const contact = 'Liên hệ: 0900000001(Phượng) hoặc 0900000002(Dung)'
+  const lost = (source: string) => {
+    const phones = ['0900000001']
+    const description = buildDescriptionFromSources([{ name: 'source_text', text: source }], { title: 'KỸ THUẬT LINE', company: 'X', phones }).description
+    return inspectJob({ id: 8446, title: 'KỸ THUẬT LINE', company: 'X', phones, description, source_text: source }).items.find((i) => i.key === 'source_lost')!
+  }
+  const ok = lost(`Mô tả công việc\n- Vận hành line sản xuất\n${contact}\n${promo}`)
+  assert(ok.ok, '번호를 지운 연락처 줄·긴 권유 문구는 빠짐이 아님: ' + ok.detail)
+  const gone = inspectJob({ id: 8446, description: 'Mô tả công việc\n- Vận hành line sản xuất', source_text: `- Vận hành line sản xuất\n${contact}` }).items.find((i) => i.key === 'source_lost')!
+  assert(!gone.ok, '이름까지 사라진 연락처 줄은 그대로 빠짐으로 잡는다')
+  console.log('jobInspect.test.ts: 규정대로 지운 번호·긴 권유 문구는 빠짐 아님 통과')
+}
