@@ -1,4 +1,5 @@
 import { AdminLinePicks } from './AdminLinePicks'
+import { AdminUnposted } from './AdminUnposted'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
 import { withPrivateFields, type JobsQueryClient } from '../../lib/jobRows'
@@ -84,9 +85,10 @@ function isGuestPost(job: AdminJob): boolean {
 // 관리자 공고 화면 나누기(대표 2026-12-19 "관리해야 되는 항목 따로", "완료된 공고를 일렬로 둘 필요 없음"):
 // ① 처리 필요 = 비공개인데 관리자가 숨기지도, 마감되지도 않은 공고 + 확인할 줄·중복 게시판(AdminLinePicks)
 // ② 운영 중 = 앱에 보이는 공고 ③ 종료·숨김 = 마감일이 지난 비공개·관리자 숨김 ④ 직접 등록 = 기존 등록 양식. 한 번에 하나만 보인다.
-type Section = 'todo' | 'live' | 'closed' | 'register'
+// ⑤ 못 올린 글(대표 2026-12-25) = 수집했지만 회사 이름·위치 등이 없어 공고로 저장되지 않은 글(보기만).
+type Section = 'todo' | 'live' | 'closed' | 'unposted' | 'register'
 const today = () => new Date().toISOString().slice(0, 10)
-export function jobSection(job: Pick<AdminJob, 'active' | 'admin_hidden' | 'application_deadline'>, day = today()): Exclude<Section, 'register'> {
+export function jobSection(job: Pick<AdminJob, 'active' | 'admin_hidden' | 'application_deadline'>, day = today()): Exclude<Section, 'register' | 'unposted'> {
   if (job.admin_hidden) return 'closed'
   if (job.active) return 'live'
   return job.application_deadline && job.application_deadline.slice(0, 10) < day ? 'closed' : 'todo'
@@ -124,7 +126,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
     return n
   }, [jobs])
   const filtered = useMemo(() => {
-    if (section === 'register') return []
+    if (section === 'register' || section === 'unposted') return []
     const day = today()
     const q = search.trim().toLowerCase()
     return jobs.filter(job => jobSection(job, day) === section
@@ -150,6 +152,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
     ['todo', `Cần xử lý (처리 필요) ${counts.todo}`],
     ['live', `Đang công khai (운영 중) ${counts.live}`],
     ['closed', `Đã kết thúc · Đã ẩn (종료·숨김) ${counts.closed}`],
+    ['unposted', 'Chưa đăng được (못 올린 글)'],
     ...(register ? [['register', 'Đăng tin trực tiếp (직접 등록)'] as [Section, string]] : []),
   ]
   return <>
@@ -157,7 +160,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
       {segments.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => { setSection(key); setPeekId(null) }}
         style={{ border: `1px solid ${section === key ? '#e74c3c' : '#d8dee8'}`, background: section === key ? '#e74c3c' : '#fff', color: section === key ? '#fff' : '#4a5568', fontWeight: section === key ? 700 : 400, borderRadius: 999, padding: '8px 14px', font: 'inherit', fontSize: 13, cursor: 'pointer' }}>{label}</button>)}
     </div>
-    {section === 'register' ? register : <>
+    {section === 'register' ? register : section === 'unposted' ? <AdminUnposted /> : <>
       {section === 'todo' && <AdminLinePicks />}
       <section className="admin-panel">
         <div className="admin-toolbar">

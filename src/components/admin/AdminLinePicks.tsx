@@ -33,11 +33,12 @@ const choices = [
   ['fuel','Xăng xe'],['housing','Nhà ở'],['attendance','Chuyên cần'],['productivity','Năng suất'],
 ] as const
 
-async function api(method: 'GET' | 'POST', body?: object, query = '') {
+/** 관리자 서버 요청 한 곳(로그인 확인 포함) — 못 올린 글 목록(AdminUnposted)도 같이 쓴다. path = action 이름과 조건. */
+export async function adminApi(method: 'GET' | 'POST', path: string, body?: object) {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) throw new Error('Phiên đăng nhập đã hết hạn')
-  const res = await fetch('/api/admin?action=users&operation=line-picks' + query, {
+  const res = await fetch(`/api/admin?action=${path}`, {
     method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
@@ -45,6 +46,7 @@ async function api(method: 'GET' | 'POST', body?: object, query = '') {
   if (!res.ok) throw new Error(response.error || 'Không thể tải dữ liệu')
   return response
 }
+const api = (method: 'GET' | 'POST', body?: object, query = '') => adminApi(method, `users&operation=line-picks${query}`, body)
 
 export function AdminLinePicks() {
   const [items, setItems] = useState<Pending[]>([])
