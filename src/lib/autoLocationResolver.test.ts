@@ -528,5 +528,39 @@ console.log('auto location: AI picks among rejected Google places only when enab
     assert((await real(address, [elsewhere])).kind === 'unresolved', address + ': same-name park in another province is not used')
     assert((await real(address, [elsewhere, place])).kind === 'gate', address + ': same-name park in another province does not block the right one')
   }
+  // 구글이 막히면 VietMap → Goong이 같은 공단을 찾는다(대표 2026-12-25). VietMap 검색 답은 2026-10-20 실제 응답 모양(같은 이름 둘 중 분류 있는 실제 공단만)
+  {
+    const yp = 'KCN Yên Phong, Bắc Ninh'
+    const vmHits = [
+      { ref_id: 'yt', name: 'Khu Công Nghiệp Yên Phong', address: 'Xã Yên Trung, Tỉnh Bắc Ninh', categories: [] },
+      { ref_id: 'yp', name: 'Khu Công Nghiệp Yên Phong', address: 'Xã Yên Phong, Tỉnh Bắc Ninh', categories: ['6005'] },
+      { ref_id: 'y1', name: 'Khu Công Nghiệp Yên Phong 1', address: 'Xã Yên Phong, Tỉnh Bắc Ninh', categories: ['6005'] },
+      { ref_id: 'mr', name: 'Khu Công Nghiệp Yên Phong Mở Rộng', address: 'Xã Yên Trung, Tỉnh Bắc Ninh', categories: ['6005'] },
+    ]
+    const calls: string[] = []
+    const run = (over: Partial<resolver.ResolverDeps> = {}, company = '') => { calls.length = 0
+      return resolver.resolveAutoLocation({ id: 1, company, location: yp, targets: [{ address: yp, workLocationId: null, workplaceId: 'w1' }] }, { ...deps,
+        async reserve() { return true }, intake: true, parkPin: true,
+        async withinAdministrativeArea(a: string[], p: { lat: number; lng: number; resolvedAddress?: string }) { return within(a[0]!, a[1] ?? '', p) },
+        async google() { calls.push('google'); throw new Error('upstream_failed_429') },
+        async request(action: string, params: Record<string, string>) { calls.push(`vietmap:${action}:${params.text ?? params.refid}`); return action === 'search' ? vmHits : { lat: 21.2, lng: 106.0, display: 'Xã Yên Phong, Tỉnh Bắc Ninh' } },
+        async goong(action: string) { calls.push(`goong:${action}`); return action === 'autocomplete' ? { predictions: [{ place_id: 'g1', structured_formatting: { main_text: 'KCN Yên Phong', secondary_text: 'Yên Phong, Bắc Ninh' } }] } : { result: { name: 'KCN Yên Phong', formatted_address: 'Yên Phong, Bắc Ninh', geometry: { location: { lat: 21.201, lng: 106.001 } } } } },
+        ...over } as never) }
+    const vm = await run()
+    assert(vm.kind === 'gate' && vm.source === 'VietMap yp (park)' && vm.workplaceId === 'w1', 'Google 한도 → VietMap 공단: ' + JSON.stringify(vm))
+    assert(calls.join('|') === 'google|vietmap:search:KCN Yên Phong, Bắc Ninh|vietmap:place:yp', '구글이 먼저, VietMap이 찾으면 Goong은 안 부름: ' + calls.join('|'))
+    const g = await run({ async request() { return [] } } as never)
+    assert(g.kind === 'gate' && g.source === 'Goong g1 (park)', 'VietMap도 못 찾으면 Goong: ' + JSON.stringify(g))
+    const none = await run({ async request() { return [vmHits[2], vmHits[3]] }, async goong() { return { predictions: [] } } } as never)
+    assert(none.kind === 'unresolved' && none.deferred === true, '다른 번호·확장 공단은 쓰지 않고, 구글이 막힌 동안은 보류')
+    const twins = await run({ async request(action: string) { return action === 'search' ? [vmHits[1], { ...vmHits[1], ref_id: 'x2' }] : null }, async goong() { return { predictions: [] } } } as never)
+    assert(twins.kind === 'unresolved', '같은 이름 실제 공단이 여럿이면 고르지 않음')
+    const far = await run({ async request(action: string) { return action === 'search' ? [vmHits[1]] : { lat: 10.2, lng: 105.95, display: 'Vĩnh Long' } }, async goong() { return { predictions: [] } } } as never)
+    assert(far.kind === 'unresolved', '다른 성에 찍힌 답은 쓰지 않음')
+    const named = await run({}, 'HOTRON')
+    assert(named.kind === 'unresolved' && named.deferred === true, '회사 이름이 있는 글은 구글이 막힌 동안 공단으로 대신하지 않고 보류(회사 위치가 먼저)')
+    const ok = await run({ async google() { calls.push('google'); return { places: [P('gg', 'Khu công nghiệp Yên Phong', 21.2, 106.0)].map((x) => ({ ...x, formattedAddress: 'Yên Phong, Bắc Ninh' })) } } } as never)
+    assert(ok.kind === 'gate' && ok.source === 'Google gg (park)' && calls.join() === 'google', '구글이 찾으면 다른 지도는 부르지 않음')
+  }
   console.log('autoLocationResolver: industrial park pin passed')
 }
