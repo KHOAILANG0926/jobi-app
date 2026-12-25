@@ -400,6 +400,7 @@ if (BASE && jobId) {
     page.on('response', (r) => { if (/\/auth\/v1\/token/.test(r.url())) authCalls.push(r.status()) })
     try {
       await page.goto(`${BASE}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await openEmailLogin(page)
       await page.locator('input[type="email"]').fill(users.seeker.email)
       await page.locator('input[type="password"]').fill(PW)
       await page.locator('button[type="submit"]').click()
@@ -461,6 +462,7 @@ if (BASE && jobId) {
     const page = await context.newPage()
     try {
       await page.goto(`${BASE}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await openEmailLogin(page)
       await page.locator('input[type="email"]').fill(users.employer.email)
       await page.locator('input[type="password"]').fill(PW)
       await page.locator('button[type="submit"]').click()
@@ -623,6 +625,7 @@ if (BASE && jobId) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } }); await prepare(context)
       const page = await context.newPage()
       await page.goto(`${BASE}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await openEmailLogin(page)
       await page.locator('input[type="email"]').fill(S.email)
       await page.locator('input[type="password"]').fill(PW)
       await page.locator('button[type="submit"]').click()
@@ -699,6 +702,7 @@ if (BASE && jobId) {
     }
     try {
       await page.goto(`${BASE}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await openEmailLogin(page)
       await page.locator('input[type="email"]').fill(users.seeker.email)
       await page.locator('input[type="password"]').fill(PW)
       await page.locator('button[type="submit"]').click()
@@ -741,6 +745,7 @@ if (BASE && jobId) {
   {
     const loginUi = async (page, u) => {
       await page.goto(`${BASE}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await openEmailLogin(page)
       await page.locator('input[type="email"]').fill(u.email); await page.locator('input[type="password"]').fill(PW)
       await page.locator('button[type="submit"]').click()
       await page.waitForFunction(() => Object.keys(localStorage).some((k) => /auth-token/.test(k)), null, { timeout: 30_000 })
@@ -806,6 +811,7 @@ if (BASE && jobId) {
       sql(`grant select ${OLD_COLS} on public.local_jobs to anon, authenticated`)
       await sw('old')
       await page.goto(`${UB}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await openEmailLogin(page)
       await page.locator('input[type="email"]').fill(users.upd.email); await page.locator('input[type="password"]').fill(PW)
       await page.locator('button[type="submit"]').click()
       await page.waitForFunction(() => Object.keys(localStorage).some((k) => /auth-token/.test(k)), null, { timeout: 30_000 })
@@ -873,6 +879,7 @@ if (BASE && jobId) {
   {
     const loginApp = async (page, u) => {
       await page.goto(`${BASE}/dang-nhap`, { waitUntil: 'domcontentloaded' })
+      await openEmailLogin(page)
       await page.locator('input[type="email"]').fill(u.email)
       await page.locator('input[type="password"]').fill(PW)
       await page.locator('button[type="submit"]').click()
