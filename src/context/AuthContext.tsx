@@ -142,12 +142,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  // 처음 쓰는 Google 계정이면 구직자로 만들어진다(DB handle_new_auth_user_role 기본값), 같은 이메일 계정이 있으면 그 계정으로 들어간다.
+  // 처음 쓰는 Google 계정이면 구직자로 만들어진 채 돌아온다(DB handle_new_auth_user_role 기본값), 같은 이메일 계정이 있으면 그 계정으로 들어간다.
   const loginWithGoogle = useCallback((redirectTo?: string, role?: UserRole) => {
     // 기업 가입은 가입 화면으로 돌아와 회원 종류를 정한다(Signup.tsx → api/google-role)
     if (role === 'employer') sessionStorage.setItem('google_role', 'employer')
     else sessionStorage.removeItem('google_role')
-    const path = role === 'employer' ? '/dang-ky?role=employer' : sanitizeInternalRedirect(redirectTo) ?? '/'
+    const back = sanitizeInternalRedirect(redirectTo)
+    // 로그인 단추(종류 없음)는 가입 화면을 거쳐, 처음 만든 계정이면 종류·약관 동의를 받는다
+    const path = role === 'employer' ? '/dang-ky?role=employer' : role ? back ?? '/' : `/dang-ky?moi=google${back ? `&redirect=${encodeURIComponent(back)}` : ''}`
     void supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin + path, queryParams: { prompt: 'select_account' } },

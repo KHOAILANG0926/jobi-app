@@ -30,3 +30,9 @@ export async function changePassword(email: string, current: string, next: strin
   const { error } = await supabase.auth.updateUser({ password: next })
   return error ? 'Không đổi được mật khẩu. Vui lòng thử lại sau.' : null
 }
+
+/** 로그인 화면의 Google 단추로 방금(10분 안) 처음 만들어진 계정인가 — 종류·약관 동의를 아직 안 받은 계정. 기한은 api/google-role.js와 같다. */
+export function needsGoogleSignup(user: (AuthUserLike & { created_at?: string; user_metadata?: Record<string, unknown> }) | null | undefined, now = Date.now()): boolean {
+  if (!user || user.app_metadata?.provider !== 'google' || user.user_metadata?.terms_agreed_at) return false
+  return now - Date.parse(user.created_at ?? '') < 10 * 60 * 1000
+}

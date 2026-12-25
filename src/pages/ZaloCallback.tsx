@@ -46,7 +46,11 @@ export function ZaloCallback() {
       body: JSON.stringify({ code, code_verifier: codeVerifier, app_id: appId, role: role ?? undefined }),
     })
       .then(r => r.json())
-      .then(async (data: { hashed_token?: string; error?: string }) => {
+      .then(async (data: { hashed_token?: string; needs_signup?: boolean; error?: string }) => {
+        if (data.needs_signup) {
+          navigate(`/dang-ky?moi=zalo${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`, { replace: true })
+          return
+        }
         if (!data.hashed_token) throw new Error(data.error ?? 'Token error')
 
         const { data: signedIn, error } = await supabase.auth.verifyOtp({

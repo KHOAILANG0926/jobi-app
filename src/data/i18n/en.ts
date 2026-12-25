@@ -2405,4 +2405,10 @@ export const EN: Record<string, string> = {
   "Mật khẩu hiện tại không đúng.": "Current password is incorrect.",
   "Mật khẩu mới phải khác mật khẩu hiện tại.": "The new password must be different from the current one.",
   "Không đổi được mật khẩu. Vui lòng thử lại sau.": "Could not change the password. Please try again later.",
+  "Nhập lại mật khẩu mới": "Re-enter new password",
+  "Mật khẩu mới (tối thiểu 6 ký tự)": "New password (at least 6 characters)",
+  "Bạn chưa có tài khoản. Hãy chọn loại tài khoản để đăng ký.": "You don't have an account yet. Choose an account type to sign up.",
+  "Hoàn tất đăng ký": "Finish sign-up",
+  "Dùng tài khoản khác": "Use another account",
+  "Tài khoản Google": "Google account",
 }

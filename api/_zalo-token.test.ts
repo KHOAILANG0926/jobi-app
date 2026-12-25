@@ -134,7 +134,7 @@ function makeReqRes(): { req: { method: string; body: unknown }; res: FakeRes; s
       return res
     },
   }
-  const req = { method: 'POST', body: { code: 'fake-code', code_verifier: 'fake-verifier', app_id: 'fake-app-id' } }
+  const req = { method: 'POST', body: { code: 'fake-code', code_verifier: 'fake-verifier', app_id: 'fake-app-id', role: 'seeker' } } // 가입 화면에서 온 요청
   return { req, res, state }
 }
 
@@ -294,6 +294,33 @@ async function testSignupRoleChosenOnSignupScreen(): Promise<void> {
   }
 }
 
+// 로그인 단추(종류 없음)로 처음 온 Zalo는 계정을 만들지 않고 가입 화면으로 — 종류를 고르고 약관에 동의한 뒤 만든다. 전부터 있던 계정은 그대로 로그인.
+async function testLoginButtonNeverCreatesAccount(): Promise<void> {
+  for (const known of [false, true]) {
+    resetAdminState()
+    currentZaloId = 'zalo-login'
+    createUserImpl = async () => ({ data: null, error: { message: 'User already registered' } })
+    generateLinkImpl = async () => known
+      ? { data: { properties: { hashed_token: 'tok-known' }, user: { app_metadata: { zalo_id: 'zalo-login' } } }, error: null }
+      : { data: null, error: { message: 'User with this email not found', code: 'user_not_found', status: 404 } }
+    const { req, res, state } = makeReqRes()
+    delete (req.body as Record<string, unknown>).role
+    await handler(req as never, res as never)
+    assertEqual((adminCalls[0].args[0] as { type?: string }).type, 'recovery', 'lookup must run first and use a link type that never creates an account')
+    assertEqual(state.statusCode, 200, 'login button succeeds')
+    assertEqual(state.jsonBody?.needs_signup, known ? undefined : true, `known=${known}`)
+    assertEqual(state.jsonBody?.hashed_token, known ? 'tok-known' : undefined, `token known=${known}`)
+    if (!known) assertTrue(!adminCalls.some((c) => c.method === 'createUser'), 'no account may be created before consent')
+  }
+  resetAdminState()
+  generateLinkImpl = async () => ({ data: null, error: { message: 'down' } })
+  const { req, res, state } = makeReqRes()
+  delete (req.body as Record<string, unknown>).role
+  await handler(req as never, res as never)
+  assertEqual(state.statusCode, 500, 'lookup failure is not "no account"')
+  assertTrue(!adminCalls.some((c) => c.method === 'createUser'), 'lookup failure must not create an account')
+}
+
 async function main(): Promise<void> {
   const tests = [
     testNewAccountStoresZaloIdInAppMetadata,
@@ -303,6 +330,7 @@ async function main(): Promise<void> {
     testHttpRelayIsRejectedBeforeCallingZaloOrRelay,
     testDifferentZaloIdAlreadyLinkedIsRejectedWithoutToken,
     testSignupRoleChosenOnSignupScreen,
+    testLoginButtonNeverCreatesAccount,
   ]
   for (const test of tests) {
     await test()
