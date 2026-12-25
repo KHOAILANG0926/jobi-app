@@ -43,6 +43,8 @@ export interface ResolverDeps {
   withinParkProvince?(address: string, location: string, point: { lat: number; lng: number; resolvedAddress?: string }): boolean
   /** 공단 위치 찾기 전용 Google 호출(회사 검색 횟수와 따로 근무지마다 1번) — resolveStore가 채운다. */
   googlePark?(text: string): Promise<unknown>
+  /** 공단 위치 찾기 전용 Goong 호출(회사 검색 횟수와 따로) — resolveStore가 채운다. */
+  goongPark?: ResolverDeps['goong']
   /** 보류함 '못 찾음' 7일 뒤 다시 확인(Codex #619): 저장된 Google 결과를 쓰지 않고 새로 묻는다(새 결과는 같은 열쇠에 저장). */
   refreshGoogle?: boolean
   /** 규칙이 모두 못 찾았을 때 Google이 준 후보 가운데 원문이 말하는 바로 그 곳의 번호(0 = 없음)를 AI가 고른다(대표 2026-12-24, 모든 수집원). 부르지 못하면 던진다 → 지금 확인 못 함. */
@@ -119,7 +121,7 @@ async function resolveStore(job: ResolverJob, providedDeps: ResolverDeps): Promi
     if (googleCalls >= GOOGLE_CALLS_PER_STORE) return null
     googleCalls++
     return providedDeps.google!(text)
-  }, ...(providedDeps.parkPin ? { googlePark: providedDeps.google } : {}) } : {}) }
+  }, ...(providedDeps.parkPin ? { googlePark: providedDeps.google, goongPark: providedDeps.goong } : {}) } : {}) }
   return resolveMain(job, deps)
 }
 
@@ -338,17 +340,20 @@ async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'
 const PARK_AGREE_M = 5000
 type ParkHit = { id: string; name: string; address: string; lat: number; lng: number }
 type ParkSource = { name: 'google' | 'vietmap' | 'goong'; label: string; find: (text: string, label: string, address: string) => Promise<ParkHit[]> }
-/** 좌표를 한 곳씩 따로 물어야 하는 지도(VietMap·Goong)의 후보에서 그 공단 하나만 고른다. 여럿이면 원문 지역이 적힌 곳 → 분류가 있는 실제 장소 순으로 좁히고, 그래도 여럿이면 고르지 않는다. */
-function onePark<T extends { name: string; address: string; poi?: boolean }>(hits: T[], label: string, address: string): T | null {
-  const extended = (t: string) => / mo rong(?: |$)/.test(foldText(t)) // 확장 구역은 따로 떨어진 땅이라 다른 곳이다
-  let left = hits.filter((h) => isParkPlace(label, h.name) && extended(h.name) === extended(address))
+const extendedPark = (t: string) => / mo rong(?: |$)/.test(foldText(t)) // 확장 구역은 따로 떨어진 땅이라 다른 곳이다
+const samePark = (label: string, address: string, name: string) => isParkPlace(label, name) && extendedPark(name) === extendedPark(address)
+/** VietMap은 좌표를 한 곳만 물을 수 있다(근무지당 2번) — 같은 공단이 여럿이면 원문 지역이 적힌 곳 → 분류가 있는 실제 장소 순으로 좁히고, 그래도 여럿이면 고르지 않는다. */
+function onePark<T extends { name: string; address: string; poi: boolean }>(hits: T[], label: string, address: string): T | null {
+  let left = hits.filter((h) => samePark(label, address, h.name))
   const region = foldText(address.split(/,|\s[-–]\s/).pop() ?? '')
-  for (const keep of [(h: T) => region !== '' && ` ${foldText(h.address)} `.includes(` ${region} `), (h: T) => h.poi === true]) {
+  for (const keep of [(h: T) => region !== '' && ` ${foldText(h.address)} `.includes(` ${region} `), (h: T) => h.poi]) {
     const narrowed = left.length > 1 ? left.filter(keep) : []
     if (narrowed.length) left = narrowed
   }
   return left.length === 1 ? left[0]! : null
 }
+/** Goong은 한 공단을 여러 줄(본 이름·입구·구역)로 답한다(2026-12-25 실제: Vân Trung·Yên Bình·Quang Châu 모두 같은 이름 여럿) — 앞의 몇 곳 좌표를 받아 Google과 같은 기준(원래 성 안, 서로 5km 안)으로 본다. */
+const GOONG_PARK_DETAILS = 4
 type VietmapQuery = (action: 'search' | 'place', params: Record<string, string>) => Promise<unknown>
 function parkSources(deps: ResolverDeps, query: VietmapQuery): ParkSource[] {
   const saved = async (provider: string, text: string, ask: () => Promise<unknown>) => {
@@ -363,18 +368,24 @@ function parkSources(deps: ResolverDeps, query: VietmapQuery): ParkSource[] {
     googlePlaceHits(await saved('google', text, () => deps.googlePark!(text))).filter((h) => isParkPlace(label, h.name)) }
   // VietMap 저장·하루 한도·장애 기록은 query 한 곳(회사 검색과 같음)
   const vietmap: ParkSource = { name: 'vietmap', label: 'VietMap', find: async (text, label, address) => {
-    const found = await query('search', { text })
+    // VietMap은 'KCN …'으로 물으면 엉뚱한 곳만 답하고 풀어 쓴 이름이면 찾는다(2026-12-25 실제 Vân Trung)
+    const found = await query('search', { text: text.replace(/^KCN /, 'Khu công nghiệp ').replace(/^CCN /, 'Cụm công nghiệp ') })
     const hit = onePark((Array.isArray(found) ? found as Record<string, unknown>[] : []).filter((h) => h?.ref_id && h.name).map((h) => ({
       id: String(h.ref_id), name: String(h.name), address: `${h.address ?? ''} ${h.display ?? ''}`, poi: Array.isArray(h.categories) && h.categories.length > 0 })), label, address)
     const place = hit ? await query('place', { refid: hit.id }) as Record<string, unknown> | null : null
     return hit && place ? [{ id: hit.id, name: hit.name, address: String(place.display || place.address || hit.address).trim(), lat: place.lat as number, lng: place.lng as number }] : []
   } }
   const goong: ParkSource = { name: 'goong', label: 'Goong', find: async (text, label, address) => {
-    const hit = onePark(goongPredictionHits(await saved('goong', text, () => deps.goong!('autocomplete', { input: text }))), label, address)
-    const place = hit ? goongPlace(await saved('goong-place', hit.id, () => deps.goong!('detail', { place_id: hit.id }))) : null
-    return hit && place ? [{ id: hit.id, name: hit.name, address: place.address || hit.address, lat: place.lat, lng: place.lng }] : []
+    const goongPark = deps.goongPark!
+    const same = goongPredictionHits(await saved('goong', text, () => goongPark('autocomplete', { input: text }))).filter((h) => samePark(label, address, h.name)).slice(0, GOONG_PARK_DETAILS)
+    const out: ParkHit[] = []
+    for (const hit of same) {
+      const place = goongPlace(await saved('goong-place', hit.id, () => goongPark('detail', { place_id: hit.id })))
+      if (place) out.push({ id: hit.id, name: hit.name, address: place.address || hit.address, lat: place.lat, lng: place.lng })
+    }
+    return out
   } }
-  return [google, vietmap, ...(deps.goong ? [goong] : [])]
+  return [google, vietmap, ...(deps.goongPark ? [goong] : [])]
 }
 async function resolveByPark(targets: ResolverJob['targets'], location: string, deps: ResolverDeps, at: string, reason: (reason: string) => void, inside: Inside, query: VietmapQuery): Promise<LocationDecision | null> {
   const sources = parkSources(deps, query)
