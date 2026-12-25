@@ -17,7 +17,7 @@ const MASKED_PHONE = /\d[\d .]{2,}\*{2,}/
 // 그 줄들은 원문 글이 아니라 이미 칸에 들어 있는 입력값이라 '원문 줄이 빠졌는가' 대조 대상이 아니다(#797 Codex). 붙여 넣은 진짜 원문에는 적용하지 않는다(첫 줄 조건).
 const FORM_LABEL = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*:\s/
 export function sourceLines(text: string | null | undefined): string[] {
-  const lines = String(text ?? '').split(/\r\n|\n|\r/).map((l) => l.trim()).filter((l) => l && !MASKED_PHONE.test(l) && !SITE_CHROME.test(fold(l)))
+  const lines = String(text ?? '').split(/\r\n|\n|\r/).map((l) => l.trim()).filter((l) => l && l !== '[?]' && !MASKED_PHONE.test(l) && !SITE_CHROME.test(fold(l)))
   return /^title:\s/.test(lines[0] ?? '') ? lines.filter((l) => !FORM_LABEL.test(l)) : lines
 }
 
@@ -34,11 +34,11 @@ export function timeRanges(line: string): string[] {
   return [...low.matchAll(/(\d{1,2}) ?[hg:] ?(\d{2})? ?[-~] ?(\d{1,2}) ?[hg:] ?(\d{2})?/g)].map((m) => t(m[1], m[2]) + '-' + t(m[3], m[4]))
 }
 
-/** 홍보 한 줄(빼도 되는 줄): 해시태그만 있는 줄, 또는 '!'·'?'로 끝나고 숫자·':'·연락처가 없는 짧은 인사. */
+/** 홍보 한 줄(빼도 되는 줄): 해시태그만 있는 줄, 또는 '!'·'?'로 끝나고 숫자·':'·연락처가 없는 인사(길이는 보지 않음 — 상세요강 규정·만드는 쪽 isPromoLine과 같음). */
 export function promoLike(line: string): boolean {
   const t = String(line).trim()
   if (/^(?:#\S+\s*)+$/.test(t)) return true
-  if (!(/[!?]\s*$/.test(t) && !/\d/.test(t) && !/[:：]/.test(t) && !/@|https?:\/\/|zalo|hotline/i.test(t) && t.length <= 120)) return false
+  if (!(/[!?]\s*$/.test(t) && !/\d/.test(t) && !/[:：]/.test(t) && !/@|https?:\/\/|zalo|hotline/i.test(t))) return false
   return !FACT_WORDS.test(' ' + fold(t) + ' ') && !ADDRESS_TONED.test(t.normalize('NFC').toLowerCase())   // 근무 조건·지원 방법·주소·회사 낱말이 있으면 홍보가 아니라 정보(CLAUDE.md 10-30 ④ "애매하면 남긴다")
 }
 // 검사 쪽 사본(만드는 쪽 JOB_FACT_HINT·ADDRESS_HINT·COMPANY_HINT와 일부러 따로, 성조 없는 형태). 낱말 목록은 보수적으로 넓게 — 홍보로 오인해 빠짐을 놓치는 쪽이 더 나쁘다.

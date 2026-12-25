@@ -32,4 +32,7 @@ eq(brandLogoFor({ company: 'Công ty ABC', title: 'Lotteria hoặc Lotte Mart' }
 eq(brandLogoFor({ company: 'Lotte Mart Lotte Mart', title: 'x' }, [...lotte, mk(4, 'Lotte Mart 2', ['Lotte Mart'])]), undefined, 'two brands with the same company key → no logo')
 eq(brandLogoFor({ company: 'Lotte Mart Bắc Ninh', title: 'x' }, [mk(5, 'Lotte', ['Lotte']), ...lotte]), '/brand-logos/b1.png', 'longest company key wins over a shorter shared prefix')
 eq(brandFor({ company: 'Lotte Cinema Hà Nội', title: 'x' }, lotte)?.name, 'Lotte Cinema', 'single match → brand')
+// 2026-12-25: 같은 글자를 다시 계산하지 않아도 결과는 같다 — 많은 글자를 지나(저장 비움) 같은 공고를 다시 물어도 같은 브랜드
+for (let i = 0; i < 6000; i++) brandLogoFor({ company: `Công ty ${i}`, title: 'x' }, lotte)
+eq(brandFor({ company: 'Lotte Cinema Hà Nội', title: 'x' }, lotte)?.name, 'Lotte Cinema', 'same result after the text cache is emptied')
 console.log('brandLogo: passed')

@@ -512,3 +512,13 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(/onClick/.test(link) && !/useEffect/.test(link), '번호는 누를 때만 받는다')
   console.log('jobDetailSections: 연락 버튼은 누를 때만 번호를 받음 통과')
 }
+
+{ // 대표 2026-12-24 「화면 이름도 변경」 — 상세 화면 글자 속 서비스 이름(수수료 경고·같은 회사 공고 수)
+  const fsName = 'node:fs'
+  const { readFileSync: read } = await import(fsName)
+  const src: string = read(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
+  assert(!src.includes('Việc gần Bạn'), '상세 화면에 옛 서비스 이름이 남아 있으면 안 됨')
+  assert(src.includes('Việc gần tôi không thu phí'), '수수료 경고 문구의 서비스 이름')
+  assert(src.includes('tin tuyển dụng trên Việc gần tôi'), '같은 회사 공고 수 문구의 서비스 이름')
+  console.log('jobDetailSections: 상세 화면 서비스 이름 Việc gần tôi 통과')
+}

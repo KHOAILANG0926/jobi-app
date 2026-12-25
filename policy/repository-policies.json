@@ -9,7 +9,10 @@
       "section": "지도 위치 절대 원칙",
       "decisions": [
         "Lee 2026-11-11",
-        "Lee 2026-11-23"
+        "Lee 2026-11-23",
+        "대표 2026-12-24 공단 공장 글: 회사 위치를 끝내 못 찾으면 그 공단의 Google 위치(gate), 식당·매장 제외",
+        "대표 2026-12-25 공단 공장 글: 근무환경을 모르면 서비스·판매직·업무 불명만 제외, 성은 공단 이름을 빼고 글 전체에서 읽음",
+        "대표 2026-12-25 공단 + 지역 이름뿐인 글(어느 공단인지 모름)은 수집하지 않음"
       ],
       "code": [
         "src/lib/autoLocationResolver.ts",
@@ -60,7 +63,8 @@
         "대표 2026-12-21 #1681 2025 통합 성(지금 성 이름 = 합쳐진 옛 성 땅 포함)·같은 이름 장소 여러 곳은 판단 보류",
         "대표 2026-12-23 회사 이름 대조 일반 절차: 공통 고유명 + 공단/번지·로트 일치 + 후보 하나일 때만 확정, 여럿·불분명은 사람 확인",
         "대표 2026-12-23 경계 검사 수정: 원문과 Google 주소의 공단·성이 모두 같으면 단순화한 성 경계선 10km 안까지 성 안",
-        "대표 2026-12-23 공단 대조: 원문과 Google 후보의 공단이 다르면 채택하지 않고 VietMap → Goong, 끝까지 못 정하면 지점별 사람 확인 보류(핀 같다고 합치지 않음)"
+        "대표 2026-12-23 공단 대조: 원문과 Google 후보의 공단이 다르면 채택하지 않고 VietMap → Goong, 끝까지 못 정하면 지점별 사람 확인 보류(핀 같다고 합치지 않음)",
+        "대표 2026-12-24 Zalo에 적용: 규칙이 못 찾은 근무지의 Google 후보를 AI가 고름(번호만 답, 공단·성 안전장치 유지), 통합 동 이름은 앞말 없이 쉼표 칸이어도 인정"
       ],
       "code": [
         "api/location-hook.js",
@@ -69,7 +73,8 @@
         "src/lib/companyPlaceSearch.ts",
         "src/lib/companyNameEvidence.ts",
         "api/_lib/auto-location-runtime.mjs",
-        "src/lib/administrativeArea.ts"
+        "src/lib/administrativeArea.ts",
+        "scripts/ocr/read-place-ai.mjs"
       ],
       "tests": [
         "api/_location-hook.test.ts",
@@ -217,7 +222,7 @@
     },
     {
       "id": "P-COMPANY",
-      "title": "회사 이름 규정 — 원문 읽기 한 곳, 없으면 수집 안 함, 소개소는 소개소 이름·agency 표시",
+      "title": "회사 이름 규정 — 원문 읽기 한 곳, 없으면 수집 안 함(공단 공장 글만 예외), 소개소는 소개소 이름·agency 표시",
       "doc": "CLAUDE.md",
       "section": "수집 첫 단계 = 위치 확인",
       "decisions": [
@@ -225,7 +230,8 @@
         "Lee 2026-11-17",
         "Lee 2026-11-30",
         "결정 0007",
-        "결정 0010"
+        "결정 0010",
+        "대표 2026-12-24 공단 공장 글은 회사 이름이 없어도 등록(회사 칸 비움, 화면만 Nhà máy tại KCN …)"
       ],
       "code": [
         "src/lib/companyReader.ts",
@@ -233,7 +239,8 @@
         "src/lib/locationPrecheck.ts",
         "src/lib/intakeEngine.ts",
         "crawler/sites_extract.py",
-        "crawler/marketplace_parse.py"
+        "crawler/marketplace_parse.py",
+        "src/lib/industrialPark.ts"
       ],
       "tests": [
         "src/lib/companyReader.test.ts",
@@ -242,7 +249,8 @@
         "crawler/test_*",
         "src/lib/locationPrecheck.test.ts",
         "crawler/test_sites_extract.py",
-        "crawler/test_marketplace_parse.py"
+        "crawler/test_marketplace_parse.py",
+        "src/lib/industrialPark.test.ts"
       ],
       "guarded": [
         "src/lib/companyReader.ts",

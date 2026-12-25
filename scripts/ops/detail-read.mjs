@@ -11,6 +11,7 @@ import { chromium } from 'playwright'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { screenAudit, shownPhone } from '../../src/lib/screenAudit.ts'
+import { shownCompany } from '../../src/lib/industrialPark.ts'
 import { preciseStreetAddressQuery } from '../../src/lib/directionsPlan.ts'
 import { collectScreen, collectCards, visibleText, waitForMap, SCREEN_CANDIDATES } from './screen-collect.mjs'
 
@@ -41,7 +42,7 @@ if (SUPABASE_DB_URL) {
   await db.connect()
   try {
     const rows = (await db.query(`
-      select j.id, j.title, j.company, j.origin, j.occupation_code, j.source_text, j.ocr_text, j.employer_phone, j.contact_zalo, j.active, j.admin_hidden,
+      select j.id, j.title, j.company, j.location, j.origin, j.occupation_code, j.source_text, j.ocr_text, j.employer_phone, j.contact_zalo, j.active, j.admin_hidden,
         public.job_inspect_content_hash(j) as content_hash,
         coalesce((select jsonb_agg(jsonb_build_object('kind', w.point_kind, 'verified', w.location_verified, 'lat', w.lat, 'lng', w.lng,
           'source', w.point_evidence->>'source', 'raw', w.raw_address, 'park', w.industrial_park)) from public.job_work_locations w where w.job_id = j.id), '[]') as locs
@@ -185,7 +186,7 @@ async function openViews(id, job) {
 async function finishJob(id, job, views, openError, confirmedDown) {
   if (!job) return
   const findings = openError ? [{ key: 'open', sure: true, device: '-', detail: `화면 열기 실패: ${openError}` }]
-    : screenAudit({ ...job, id, googlePin: googlePinOf(job.locs), apiPins: apiPins[id] ?? null, ...(ALL ? { cards: Object.fromEntries(VIEWPORTS.map((v) => [v.label, (cardsByDevice[v.label] ?? [null]).map((r) => r?.[String(id)] ?? null).filter(Boolean)])) } : {}) }, views)   // 이 공고가 나온 화면의 카드만 따로 대조, 어느 화면에도 없으면 빈 배열 = 미검증
+    : screenAudit({ ...job, company: shownCompany(job.company, ...job.locs.map((l) => l.raw), job.location), id, googlePin: googlePinOf(job.locs), apiPins: apiPins[id] ?? null, ...(ALL ? { cards: Object.fromEntries(VIEWPORTS.map((v) => [v.label, (cardsByDevice[v.label] ?? [null]).map((r) => r?.[String(id)] ?? null).filter(Boolean)])) } : {}) }, views)   // 이 공고가 나온 화면의 카드만 따로 대조, 어느 화면에도 없으면 빈 배열 = 미검증
   audits.push({ id, title: job.title, active: job.active, findings, views })
   // 기록(대상 공고만): 화면 열기 실패는 기록하지 않는다(일시 오류 — 다음 실행에 다시). 단 공개 중인 공고가 두 번 다 안 열리고 다른 공개 공고의 상세는 열리면 기록한다(검사표가 내림).
   // 대조 중 내용이 바뀌면 기록하지 않는다.

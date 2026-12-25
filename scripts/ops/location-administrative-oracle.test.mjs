@@ -51,6 +51,12 @@ console.log('administrative oracle: multi-province region lists accept a point i
  const rowN=(source,lat,lng,raw='KCN Nam Đình Vũ, Hải Phòng')=>[{...location(95,95,raw,lat,lng),geocode_source:source}]
  const bad=(r)=>administrativeBoundaryIssues(parkJob,r).some(i=>i.reason==='outside_original_administrative_boundary')
  assert.ok(!bad(rowN('Google',20.8092351,106.8084733)),'Google 공단 점은 통과')
+ // 공단 자체의 위치(gate)는 지금 성으로 합쳐진 옛 성 땅까지(대표 2026-12-25, 서버와 같은 parkWithinProvince) — 회사 점(exact)은 예전 그대로
+ const merged=(kind,lat=20.605,lng=105.89)=>rowN('Google',lat,lng,'KCN Đồng Văn IV, Ninh Bình').map(r=>({...r,point_kind:kind}))
+ assert.ok(!bad(merged('gate'))&&bad(merged('exact'))&&bad(merged('gate',10.7626,106.6602)),'옛 하남 공단 핀')
+ // VietMap·Goong이 찾은 공단 핀도 같은 기준(#1828, 2026-12-25 실제 Vân Trung — 지금 박닌으로 합쳐진 옛 박장 땅). 다른 성 땅·회사 점(exact)은 그대로 실패
+ const other=(kind,lat=21.2434032,lng=106.1296618)=>rowN('source_evidence',lat,lng,'kcn vân trung, Bắc Ninh').map(r=>({...r,point_kind:kind}))
+ assert.ok(!bad(other('gate'))&&bad(other('exact'))&&bad(other('gate',10.7626,106.6602)),'Goong 공단 핀')
  assert.deepEqual(boundaryGapJobs(parkJob,rowN('Google',20.8092351,106.8084733)),[95],'근거 목록에 남음')
  assert.ok(bad(rowN('VietMap',20.8092351,106.8084733)),'Google이 아니면 그대로 실패')
  assert.ok(bad(rowN('Google',10.7626,106.6602)),'먼 점은 그대로 실패')

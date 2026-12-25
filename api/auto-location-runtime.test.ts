@@ -341,3 +341,55 @@ assert.equal(missingVerifiedCoordinate({active:true,admin_hidden:false,company:'
   assert.equal(bindIntakePoints({company:'Other',location:addr},raw), null)
   assert.equal(bindIntakePoints({company:'Demo',location:'B'},raw), null)
 }
+
+// 지도 후보 AI 판정(대표 2026-12-24 "Zalo에 적용"): 켠 수집원 입력(place_ai)일 때만 부르고, 고른 Google 좌표가 근무지 번호와 함께 저장 쪽으로 넘어간다
+{
+  const { precheckLocation } = await import('./_lib/auto-location-runtime.mjs')
+  const none = () => { const q: any = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? (ok: (v: unknown) => void) => ok({ data: null, error: null }) : () => q), apply: () => q }); return q }
+  const db: any = { from: none, rpc: none }
+  const google = async () => ({ places: [{ id: 'hr1', displayName: { text: '96 Đ. Số 1' }, formattedAddress: '96 Đ. Số 1, An Lạc, Hồ Chí Minh', location: { latitude: 10.7226, longitude: 106.6137 }, types: ['street_address'] }] })
+  const input = { company: 'HRTECH', source_text: 'HRTECH tuyển dụng\n96 Đường số 1, P. An Lạc, Q. Bình Tân, TP.HCM', ai_addresses: ['96 Đường số 1, P. An Lạc, Q. Bình Tân, TP.HCM'] }
+  const asked: any[] = []
+  const read = async (q: any) => { asked.push(q); return { pick: 1, why: 'same_place' } }
+  const off = await precheckLocation(db, async () => [], input, null, google, read)
+  assert.deepEqual([off.findable, asked.length], [false, 0], '켜지 않은 수집원은 AI를 부르지 않음')
+  const on = await precheckLocation(db, async () => [], { ...input, place_ai: true }, null, google, read)
+  assert.deepEqual([on.findable, on.kind, on.workplaces?.[0]?.id, on.workplaces?.[0]?.point?.lat], [true, 'exact', 'w1', 10.7226])
+  assert(asked.length === 1 && asked[0].company === 'HRTECH' && asked[0].text.includes('tuyển dụng') && asked[0].candidates[0].startsWith('96 Đ. Số 1'))
+  const down = await precheckLocation(db, async () => [], { ...input, place_ai: true }, null, google, async () => { throw new Error('AI HTTP 529') })
+  assert.deepEqual([down.findable, down.reason], [false, 'provider_failed'], 'AI 장애는 지금 확인 못 함')
+}
+console.log('auto location runtime: 지도 후보 AI — 통과')
+
+// 회사 이름 없는 공단 공장 글(대표 2026-12-24): 공단 이름이 있는 근무지만 그 공단의 Google 위치(gate)로. 허용 표시가 없으면 예전 그대로 수집 안 함.
+{
+  const { precheckLocation, bindIntakePoints } = await import('./_lib/auto-location-runtime.mjs')
+  const q: any = { select: () => q, eq: () => q, not: () => q, ilike: () => q, limit: async () => ({ data: [], error: null }), in: async () => ({ data: [], error: null }), maybeSingle: async () => ({ data: null, error: null }), upsert: async () => ({ error: null }) }
+  const db = { from: () => q, rpc: async () => ({ data: null, error: null }) }
+  const asked: string[] = []
+  const google = async (text: string) => { asked.push(text); return { places: [{ id: 'kcn', displayName: { text: 'Khu công nghiệp Quang Châu' }, formattedAddress: 'Quang Châu, Việt Yên, Bắc Giang', location: { latitude: 21.2269, longitude: 106.1106 } }] } }
+  const post = { company: '', location: '', no_company: true, park_pin: true, source_text: 'CÔNG TY TUYỂN công nhân điện tử tại KCN Quang Châu, Bắc Giang hoặc Hà Nội', ai_addresses: ['KCN Quang Châu, Bắc Giang', 'Hà Nội'] }
+  const r = await precheckLocation(db, async () => null, post, null, google)
+  assert.deepEqual([r.findable, r.kind, r.reason, r.company, r.location, r.workplaces.length, r.workplaces[0].point.source], [true, 'gate', 'park_gate', '', 'KCN Quang Châu, Bắc Giang', 1, 'Google kcn (park)'])
+  assert.deepEqual(asked, ['KCN Quang Châu, Bắc Giang'])
+  for (const off of [{ park_pin: false }, { no_company: false, source_text: 'KCN Quang Châu, Bắc Giang' }, { ai_addresses: ['Hà Nội'] }]) {
+    const x = await precheckLocation(db, async () => null, { ...post, ...off }, null, google)
+    assert.deepEqual([x.findable, x.reason], [false, 'no_company_text'], JSON.stringify(off))
+  }
+  // 공단 주소에 성이 안 적힌 글(대표 2026-12-25, 2026-12-24 Zalo 실제 값): 성은 공단 이름이 아니라 글 전체에서 읽고, 저장하는 주소에는 Google이 답한 성을 붙인다
+  const at = (name: string, formattedAddress: string, latitude: number, longitude: number) => async () => ({ places: [{ id: 'k', displayName: { text: name }, formattedAddress, location: { latitude, longitude } }] })
+  const namDinhVu = at('Khu Công Nghiệp Nam Đình Vũ (Nam Dinh Vu Industrial Park)', 'ĐT356, Đông Hải, Hải Phòng 35000', 20.8157463, 106.8085801)
+  const dongVan = at('Khu công nghiệp Đồng Văn IV', 'Kim Bảng, Ninh Bình', 20.605, 105.89)
+  const go = (address: string, source_text: string, g: unknown) => precheckLocation(db, async () => null, { ...post, source_text, ai_addresses: [address] }, null, g as never)
+  const ndv = await go('KCN Nam Đình Vũ', 'Hải Phòng: KCN Nam Đình Vũ – 10 vị trí.\nĐức Hòa, Long An: 5 vị trí', namDinhVu)
+  assert.deepEqual([ndv.findable, ndv.kind, ndv.location, ndv.workplaces?.[0]?.address], [true, 'gate', 'KCN Nam Đình Vũ, Hải Phòng', 'KCN Nam Đình Vũ, Hải Phòng'])
+  assert.equal((await go('KCN Nam Đình Vũ', 'KCN Nam Đình Vũ, làm việc tại Bình Dương', namDinhVu)).findable, false, '글의 성과 다른 성의 공단은 쓰지 않는다')
+  assert.equal((await go('KCN ĐỒNG VĂN IV, NINH BÌNH', 'KCN ĐỒNG VĂN IV, NINH BÌNH', dongVan)).findable, true, '지금 성 이름만 적힌 옛 하남 공단')
+  assert.equal((await go('KCN Đồng Văn IV', 'KCN Đồng Văn IV tuyển dụng', dongVan)).location, 'KCN Đồng Văn IV, Ninh Bình', '글 어디에도 성이 없으면 이름·순번이 같은 공단 한 곳')
+  const vsip = await go('VSIP – Bắc Ninh', 'tại VSIP – Bắc Ninh', at('KCN VSip, Từ Sơn, Bắc Ninh', '1 Đường Hữu Nghị, Từ Sơn, Bắc Ninh', 21.095, 105.975))
+  assert.deepEqual([vsip.findable, vsip.location], [true, 'VSIP – Bắc Ninh'], '공단 낱말 없이 적은 VSIP')
+  // 저장 뒤 위치 쓰기: 회사 칸이 빈 공고도 받는 곳이 확정한 공단 위치를 그대로 잇는다(null과 빈 글자는 같은 '이름 없음')
+  const bound = bindIntakePoints({ company: null, location: 'KCN Quang Châu, Bắc Giang', targets: [{ address: 'KCN Quang Châu, Bắc Giang', workLocationId: 5 }] }, { company: '', points: [{ ...r.workplaces[0].point, address: 'KCN Quang Châu, Bắc Giang' }] })
+  assert.deepEqual([bound?.kind, bound?.workLocationId], ['gate', 5])
+  console.log('precheck: nameless factory in a named industrial park passed')
+}

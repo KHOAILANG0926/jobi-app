@@ -2,7 +2,7 @@
 
 로그인 상태는 실행 사이 유지되는 브라우저 폴더(ZALO_PROFILE_DIR, 기본 ~/jobi-crawler-state/zalo/profile)에 남는다.
   python crawl_zalo.py --login            QR 화면을 ZALO_QR_DIR(기본 /tmp/zalo-qr)/qr.png로 계속 찍고 로그인되면 끝(최대 --wait초)
-  python crawl_zalo.py --probe            로그인 여부와 채용 그룹 후보 이름 수만 찍는다(글 원문 없음)
+  python crawl_zalo.py --probe            로그인 여부·채용 그룹 후보 수와 방마다 글 줄 구조(글/사진·시각·보낸 사람 기호)만 찍는다(글 원문·이름 없음)
   python crawl_zalo.py --dry-run          채용 그룹을 열어 새 글을 받는 곳에 저장 없는 시험으로 보낸다
   python crawl_zalo.py --save 5           새 글 최대 5건을 받는 곳(api/intake)에 보낸다 — 판정·저장·공개는 받는 곳이 한다
 그룹은 --group(여러 번 가능)으로 정하거나, 비우면 왼쪽 대화 목록에서 채용 낱말이 든 대화 이름을 찾아 연다(제목이 그 이름과 같을 때만 읽음).
@@ -123,6 +123,46 @@ def read_group(page, group):
             for (const c of e.classList) m[c] = (m[c] || 0) + 1; return m }, {})).sort((a, b) => b[1] - a[1]).slice(0, 45).map(x => x[0] + ':' + x[1]).join(' ')})""")
         raise ValueError(f"no_readable_messages 글줄 {len(rows or [])}·사진줄 {sum(1 for r in rows or [] if r['images'])} · 화면 {counts}")
     return rows
+
+
+# 확인(probe) 전용: 사진과 글을 따로 올린 한 사람의 공고를 짐작 없이 가려낼 수 있는지 — 보낸 사람·시각 칸이 화면에 있는지만 본다(대표 2026-12-24).
+# 이름·번호·글은 돌려주지 않는다: 값은 방 안에서만 통하는 기호(A·B…)로 바꾸고, 시각과 칸 이름만 남긴다.
+SHAPE_JS = r"""() => {
+  const letters = {}, mark = (kind, value) => {
+    const m = letters[kind] = letters[kind] || new Map()
+    if (!m.has(value)) m.set(value, m.size)
+    const n = m.get(value); return n < 26 ? String.fromCharCode(65 + n) : 'Z' + n
+  }
+  const pane = document.querySelector('#messageView')
+  const rows = pane ? [...pane.querySelectorAll('.chat-item')].filter(e => e.getClientRects().length).slice(-40) : []
+  return rows.map(row => {
+    const who = {}
+    for (const e of [row, ...row.querySelectorAll('*')]) {
+      if (e.closest('.quote, .reply-message')) continue
+      for (const v of [e.id, e.dataset.qid, e.dataset.id]) {
+        const m = /^(\D*)(\d{6,})(\D*)/.exec(v || '')
+        if (m) who['#' + m[1].slice(0, 24)] = mark('#' + m[1], m[2])
+      }
+      const cls = [...e.classList].find(c => /sender|author|avatar|ava-|user-?name|display-?name|card-name|message-name/i.test(c))
+      if (!cls) continue
+      const pic = e.matches('img') ? e.src : e.querySelector('img')?.src || getComputedStyle(e).backgroundImage
+      const value = e.innerText?.trim() || (pic && pic !== 'none' ? pic : '')
+      if (value) who['.' + cls] = mark(cls, value)
+    }
+    const time = [...row.querySelectorAll('*')].filter(e => !e.children.length && /^\s*\d{1,2}:\d{2}\s*$/.test(e.textContent)).map(e => e.textContent.trim())[0] || ''
+    return {text: [...row.querySelectorAll('.text')].some(e => e.innerText.trim()), photos: row.querySelectorAll('.img-center-box').length, time, who,
+      cls: [...row.classList].filter(c => c !== 'chat-item').slice(0, 6).join('.')}
+  })
+}"""
+
+
+def shape(page, name: str) -> None:
+    """방 하나의 글 줄마다 '글/사진 · 시각 · 보낸 사람 기호'를 찍는다(내용·이름 없음, 보내기·저장 없음)."""
+    rows = page.evaluate(SHAPE_JS)
+    print(f"[구조] {name}: 글 줄 {len(rows)}개")
+    for n, r in enumerate(rows, 1):
+        kind = "+".join(([f"사진{r['photos']}"] if r["photos"] else []) + (["글"] if r["text"] else [])) or "그 밖"
+        print(f"[구조] {n} · {kind} · {r['time'] or '시각 없음'} · {json.dumps(r['who'], ensure_ascii=False)} · {r['cls']}")
 
 
 def _hash(*parts) -> str:
@@ -632,6 +672,9 @@ def main(argv=None):
             print(f"채용 방 이름: {groups}")
             if args.probe:
                 print(f"로그인됨 · 채용 그룹 후보 {len(groups)}개")
+                for name in groups:
+                    if open_group(page, name):
+                        shape(page, name)
                 return 0
             batch, opened = collect(page, groups, limit)
         finally:

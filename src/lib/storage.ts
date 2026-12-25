@@ -54,14 +54,6 @@ export function hasStoredProfile(scope?: string): boolean {
   }
 }
 
-const defaultProfile: SeekerProfile = {
-  fullName: 'Nguyễn Văn A',
-  phone: '0901 234 567',
-  email: 'nguyenvana@email.com',
-  city: 'TP. Hồ Chí Minh',
-  bio: 'Sinh viên năm 3, mong muốn tìm việc bán thời gian buổi tối và cuối tuần.',
-}
-
 export function createEmptyProfile(): SeekerProfile {
   return { fullName: '', phone: '', email: '', city: '', bio: '' }
 }
@@ -69,10 +61,10 @@ export function createEmptyProfile(): SeekerProfile {
 export function loadProfile(scope?: string): SeekerProfile {
   try {
     const raw = kvLocal.get(scopedKey(PROFILE_KEY, scope))
-    if (!raw) return scope ? createEmptyProfile() : { ...defaultProfile }
-    return { ...defaultProfile, ...JSON.parse(raw) }
+    if (!raw) return createEmptyProfile()
+    return { ...createEmptyProfile(), ...JSON.parse(raw) }
   } catch {
-    return scope ? createEmptyProfile() : { ...defaultProfile }
+    return createEmptyProfile()
   }
 }
 

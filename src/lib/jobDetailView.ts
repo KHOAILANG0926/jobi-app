@@ -124,4 +124,5 @@ export function contactKindsOf(job: Partial<Pick<Job, 'employerPhone' | 'zalo' |
 export function isGenericCompanyName(name: string | null | undefined): boolean {
   const n = (name ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
   return !n || /^nhà tuyển dụng( facebook| ẩn danh)?$/.test(n) || n === 'facebook' || n === 'ẩn danh'
+    || /^nhà máy tại (kcn|ccn) /.test(n)   // 회사 이름이 원문에 없는 공단 공장 공고를 부르는 말(industrialPark.shownCompany) — 같은 말이어도 같은 회사가 아니다
 }

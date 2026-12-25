@@ -461,3 +461,113 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
   const other = await run('Khu công nghiệp Nam Đình Vũ, Quảng Ninh')
   assert(other.kind === 'unresolved', '성이 다르면 확정하지 않음: ' + JSON.stringify(other))
 }
+
+// 규칙이 모두 못 찾은 근무지의 Google 후보를 AI가 고른다(대표 2026-12-24 "Zalo에 적용") — 켠 때만, 기존 안전장치 안에서만
+{
+  const place = (id: string, name: string, formattedAddress: string, types: string[] = ['establishment']) => ({ id, displayName: { text: name }, formattedAddress, location: { latitude: 10.72, longitude: 106.61 }, types })
+  const hr = '96 Đường số 1, P. An Lạc, Q. Bình Tân, TP.HCM'
+  const run = async (address: string, places: unknown[], more: Record<string, unknown> = {}) => {
+    const asked: { address: string; candidates: string[] }[] = []
+    const r = await resolver.resolveAutoLocation({ id: 60, company: 'HRTECH', location: address, targets: [{ address, workLocationId: 1 }] }, {
+      ...deps, intake: true, async reserve() { return true }, async request() { return [] }, async google() { return { places } },
+      async pickPlace(t: { address: string; candidates: string[] }) { asked.push(t); return 1 }, ...more } as never)
+    return { r, asked }
+  }
+  const spot = place('hr1', '96 Đ. Số 1', '96 Đ. Số 1, An Lạc, Hồ Chí Minh')
+  const got = await run(hr, [spot])
+  assert(got.r.kind === 'exact' && got.r.source === 'Google hr1 (company)' && got.r.lat === 10.72 && /Cách chọn: ai_same_place/.test(String(got.r.evidence)), 'AI가 고른 Google 후보의 좌표 그대로: ' + JSON.stringify(got.r))
+  assert(got.asked.length === 1 && got.asked[0]!.candidates.length === 1, '같은 후보는 한 번, 근무지마다 한 번만 물음')
+  assert((await run(hr, [spot], { pickPlace: undefined })).r.kind === 'unresolved', '켜지 않은 수집원은 예전 그대로 못 찾음')
+  const none = await run(hr, [spot], { async pickPlace() { return 0 } })
+  assert(none.r.kind === 'unresolved' && !none.r.failed && /place_ai:no_same_place/.test(String(none.r.evidence)), 'AI가 안 고르면 못 찾음')
+  const down = await run(hr, [spot], { async pickPlace() { throw new Error('AI HTTP 529') } })
+  assert(down.r.kind === 'unresolved' && down.r.failed && !/529/.test(String(down.r.evidence)), 'AI 장애는 못 찾음이 아니라 지금 확인 못 함')
+  assert((await run(hr, [spot], { async withinAdministrativeArea() { return false } })).r.kind === 'unresolved', 'AI가 골라도 원래 성 밖은 채택하지 않음')
+  assert((await run(hr, [place('rd', 'Đường số 1', 'An Lạc', ['route']), place('wd', 'An Lạc', 'HCM', ['political'])])).asked.length === 0, '거리·동 자체는 후보가 아님')
+  assert((await run('Huyện Quế Võ, Bắc Ninh', [place('y3', 'YUZHAN 3', 'Quế Võ, Bắc Ninh')])).asked.length === 0, '지역만 적힌 주소는 AI에 묻지 않음')
+  assert((await run('KCN Tiên Sơn, Bắc Ninh', [place('q3', 'ADTEK QV', 'KCN Quế Võ 3, Bắc Ninh')])).asked.length === 0, '다른 공단 후보는 AI에 보이지 않음')
+  const blocked = await run('12 Nguyễn Trãi, Phường Thanh Xuân Trung, Quận Thanh Xuân, Hà Nội', [spot], { async request() { throw new Error('upstream') } })
+  assert(blocked.asked.length === 0 && blocked.r.failed, '지도 장애 중에는 AI로 대신하지 않고 보류')
+}
+console.log('auto location: AI picks among rejected Google places only when enabled')
+
+{
+  // 공단 위치 핀(대표 2026-12-24): 공장 글(parkPin)이고 회사 위치를 끝내 못 찾았을 때만 Google이 아는 공단 자체의 위치
+  const addr = 'Lô C2, KCN Quang Châu, Việt Yên, Bắc Giang'
+  const P = (id: string, name: string, lat: number, lng: number) => ({ id, displayName: { text: name }, formattedAddress: 'Quang Châu, Việt Yên, Bắc Giang', location: { latitude: lat, longitude: lng }, types: [] })
+  const park = P('kcn', 'Khu công nghiệp Quang Châu', 21.22, 106.11)
+  const asked: string[] = []
+  const go = (company: string, places: (t: string) => unknown[], more: Partial<resolver.ResolverDeps> = {}) => { asked.length = 0
+    return resolver.resolveAutoLocation({ id: 0, company, location: addr, targets: [{ address: addr, workLocationId: null, workplaceId: 'w1' }] },
+      { ...deps, async reserve() { return true }, async request() { return [] }, async google(t) { asked.push(t); return { places: places(t) } }, intake: true, parkPin: true, ...more }) }
+  const onlyPark = (t: string) => (t === 'KCN Quang Châu, Việt Yên, Bắc Giang' ? [P('x', 'Công ty ABC - KCN Quang Châu', 21.23, 106.12), park] : [])
+  const nameless = await go('', onlyPark)
+  assert(nameless.kind === 'gate' && nameless.lat === 21.22 && nameless.source === 'Google kcn (park)' && nameless.workplaceId === 'w1', 'nameless factory → park: ' + JSON.stringify(nameless))
+  assert(asked.length === 1, 'nameless factory asks Google once')
+  assert((await go('HOTRON', onlyPark)).kind === 'gate', 'named company not found → park')
+  assert((await go('HOTRON', (t) => (t.startsWith('HOTRON') ? [P('co', 'HOTRON', 21.225, 106.115)] : onlyPark(t)))).kind === 'exact', 'company place wins over the park')
+  assert((await go('HOTRON', onlyPark, { parkPin: false })).kind === 'unresolved', 'not a factory post → no park pin')
+  assert((await go('', () => [P('far', 'Khu công nghiệp Quang Châu', 21.22, 106.11), P('far2', 'KCN Quang Châu', 20.9, 106.4)])).kind === 'unresolved', 'same-name parks far apart stay unresolved')
+  assert((await go('', onlyPark, { async withinAdministrativeArea() { return false } })).kind === 'unresolved', 'park outside the original province is not used')
+  const quota = await go('', () => { throw new Error('quota_exhausted') })
+  assert(quota.kind === 'unresolved' && quota.deferred === true, 'quota → held, not "not found"')
+  // 실제 성 경계 검사로(2026-12-24 Zalo 재판정에서 공단을 찾고도 '성 밖'으로 버려진 값 그대로): 통합 뒤 새 성 이름·바다를 메운 공단
+  const { withinOriginalProvince: within } = await import('./administrativeArea.ts')
+  const real = (address: string, places: unknown[]) => resolver.resolveAutoLocation({ id: 1, company: '', location: address, targets: [{ address, workLocationId: null, workplaceId: 'w1' }] },
+    { ...deps, async reserve() { return true }, async request() { return [] }, async google() { return { places } }, async googlePark() { return { places } }, intake: true, parkPin: true,
+      async withinAdministrativeArea(a: string[], p: { lat: number; lng: number; resolvedAddress?: string }) { return within(a[0]!, a[1] ?? '', p) } } as never)
+  for (const [address, ...p] of [
+    ['KCN Quang Châu, Bắc Ninh', 'Khu công nghiệp Quang Châu', 'Núi Hiểu, Nếnh, Bắc Ninh', 21.220859, 106.1089485],
+    ['kcn vân trung, Bắc Ninh', 'KCN Vân Trung', 'Nếnh, Bắc Ninh', 21.2434032, 106.1296618],
+    ['KCN Nam Đình Vũ, Hải Phòng', 'Khu Công Nghiệp Nam Đình Vũ (Nam Dinh Vu Industrial Park)', 'ĐT356, Đông Hải, Hải Phòng 35000', 20.8157463, 106.8085801],
+  ] as [string, string, string, number, number][]) {
+    const place = { id: 'k', displayName: { text: p[0] }, formattedAddress: p[1], location: { latitude: p[2], longitude: p[3] } }
+    const got = await real(address, [place])
+    assert(got.kind === 'gate' && got.lat === p[2] && got.resolvedAddress === p[1], address + ' → park: ' + JSON.stringify(got))
+    const elsewhere = { ...place, id: 'z', formattedAddress: 'Long Hồ, Vĩnh Long', location: { latitude: 10.2, longitude: 105.95 } }
+    assert((await real(address, [elsewhere])).kind === 'unresolved', address + ': same-name park in another province is not used')
+    assert((await real(address, [elsewhere, place])).kind === 'gate', address + ': same-name park in another province does not block the right one')
+  }
+  // 구글이 막히면 VietMap → Goong이 같은 공단을 찾는다(대표 2026-12-25). VietMap 검색 답은 2026-10-20 실제 응답 모양(같은 이름 둘 중 분류 있는 실제 공단만)
+  {
+    const yp = 'KCN Yên Phong, Bắc Ninh'
+    const vmHits = [
+      { ref_id: 'yt', name: 'Khu Công Nghiệp Yên Phong', address: 'Xã Yên Trung, Tỉnh Bắc Ninh', categories: [] },
+      { ref_id: 'yp', name: 'Khu Công Nghiệp Yên Phong', address: 'Xã Yên Phong, Tỉnh Bắc Ninh', categories: ['6005'] },
+      { ref_id: 'y1', name: 'Khu Công Nghiệp Yên Phong 1', address: 'Xã Yên Phong, Tỉnh Bắc Ninh', categories: ['6005'] },
+      { ref_id: 'mr', name: 'Khu Công Nghiệp Yên Phong Mở Rộng', address: 'Xã Yên Trung, Tỉnh Bắc Ninh', categories: ['6005'] },
+    ]
+    const calls: string[] = []
+    const run = (over: Partial<resolver.ResolverDeps> = {}, company = '') => { calls.length = 0
+      return resolver.resolveAutoLocation({ id: 1, company, location: yp, targets: [{ address: yp, workLocationId: null, workplaceId: 'w1' }] }, { ...deps,
+        async reserve() { return true }, intake: true, parkPin: true,
+        async withinAdministrativeArea(a: string[], p: { lat: number; lng: number; resolvedAddress?: string }) { return within(a[0]!, a[1] ?? '', p) },
+        async google() { calls.push('google'); throw new Error('upstream_failed_429') },
+        async request(action: string, params: Record<string, string>) { calls.push(`vietmap:${action}:${params.text ?? params.refid}`); return action === 'search' ? vmHits : { lat: 21.2, lng: 106.0, display: 'Xã Yên Phong, Tỉnh Bắc Ninh' } },
+        async goong(action: string) { calls.push(`goong:${action}`); return action === 'autocomplete' ? { predictions: [{ place_id: 'g1', structured_formatting: { main_text: 'KCN Yên Phong', secondary_text: 'Yên Phong, Bắc Ninh' } }] } : { result: { name: 'KCN Yên Phong', formatted_address: 'Yên Phong, Bắc Ninh', geometry: { location: { lat: 21.201, lng: 106.001 } } } } },
+        ...over } as never) }
+    const vm = await run()
+    assert(vm.kind === 'gate' && vm.source === 'VietMap yp (park)' && vm.workplaceId === 'w1', 'Google 한도 → VietMap 공단: ' + JSON.stringify(vm))
+    assert(calls.join('|') === 'google|vietmap:search:Khu công nghiệp Yên Phong, Bắc Ninh|vietmap:place:yp', '구글이 먼저, VietMap이 찾으면 Goong은 안 부름: ' + calls.join('|'))
+    const g = await run({ async request() { return [] } } as never)
+    assert(g.kind === 'gate' && g.source === 'Goong g1 (park)', 'VietMap도 못 찾으면 Goong: ' + JSON.stringify(g))
+    // Goong은 한 공단을 여러 줄로 답한다(2026-12-25 실제) — 서로 가까우면 그 공단, 멀리 떨어지면 고르지 않음
+    const many = (b: [number, number]) => run({ async request() { return [] }, async goong(action: string, p: Record<string, string>) { return action === 'autocomplete'
+      ? { predictions: ['a', 'b'].map((id) => ({ place_id: id, structured_formatting: { main_text: 'Khu Công Nghiệp Yên Phong', secondary_text: 'Bắc Ninh' } })) }
+      : { result: { name: 'Khu Công Nghiệp Yên Phong', formatted_address: 'Yên Phong, Bắc Ninh', geometry: { location: p.place_id === 'a' ? { lat: 21.2, lng: 106.0 } : { lat: b[0], lng: b[1] } } } } } } as never)
+    const near = await many([21.21, 106.01])
+    assert(near.kind === 'gate' && near.source === 'Goong a (park)', 'Goong 같은 공단 여러 줄 → 그 공단: ' + JSON.stringify(near))
+    assert((await many([21.05, 106.2])).kind === 'unresolved', 'Goong 같은 이름이 멀리 떨어져 여럿이면 고르지 않음')
+    const none = await run({ async request() { return [vmHits[2], vmHits[3]] }, async goong() { return { predictions: [] } } } as never)
+    assert(none.kind === 'unresolved' && none.deferred === true, '다른 번호·확장 공단은 쓰지 않고, 구글이 막힌 동안은 보류')
+    const twins = await run({ async request(action: string) { return action === 'search' ? [vmHits[1], { ...vmHits[1], ref_id: 'x2' }] : null }, async goong() { return { predictions: [] } } } as never)
+    assert(twins.kind === 'unresolved', '같은 이름 실제 공단이 여럿이면 고르지 않음')
+    const far = await run({ async request(action: string) { return action === 'search' ? [vmHits[1]] : { lat: 10.2, lng: 105.95, display: 'Vĩnh Long' } }, async goong() { return { predictions: [] } } } as never)
+    assert(far.kind === 'unresolved', '다른 성에 찍힌 답은 쓰지 않음')
+    const named = await run({}, 'HOTRON')
+    assert(named.kind === 'unresolved' && named.deferred === true, '회사 이름이 있는 글은 구글이 막힌 동안 공단으로 대신하지 않고 보류(회사 위치가 먼저)')
+    const ok = await run({ async google() { calls.push('google'); return { places: [P('gg', 'Khu công nghiệp Yên Phong', 21.2, 106.0)].map((x) => ({ ...x, formattedAddress: 'Yên Phong, Bắc Ninh' })) } } } as never)
+    assert(ok.kind === 'gate' && ok.source === 'Google gg (park)' && calls.join() === 'google', '구글이 찾으면 다른 지도는 부르지 않음')
+  }
+  console.log('autoLocationResolver: industrial park pin passed')
+}

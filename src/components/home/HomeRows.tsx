@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react'
 import { useBrandsOptional } from '../../context/BrandsContext'
 import { brandLogoFor } from '../../lib/brandLogo'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
+import { NEUTRAL_PHOTO } from '../../lib/cardPhoto'
+import { brandBackdropColor, companySiteLogoUrl, jobSubPhotoUrl } from '../../lib/companyLogo'
 import { isNewJob, isNewToday, type FirstPublished } from '../../lib/firstPublished'
 import type { MapEntry } from '../../lib/mapR1'
 import { formatDistance } from '../../lib/nearSearch'
@@ -48,14 +50,27 @@ const WORK_TYPE: Record<NonNullable<Job['employmentType']>, string> = { full_tim
 const SHIFT = { day: 'Ca ngày', night: 'Ca đêm', rotating: 'Xoay ca' } as Record<string, string>
 const workLabel = (job: Job) => (job.shiftType && SHIFT[job.shiftType]) || (job.employmentType && WORK_TYPE[job.employmentType])
 
-/** 고른 위치·반경·조건에 맞고 최근 7일(베트남 날짜) 안에 처음 공개된 공고만, 최신순. 3개가 넘으면 오른쪽으로 넘긴다. 없으면 숨긴다 — 다른 지역 공고로 채우지 않는다. */
-export function NewTodaySection({ entries, published, href }: { entries: MapEntry[]; published: FirstPublished; href: string }) {
+/** 업무 사진이 있는 공고인가(중립 그림·브랜드 색 배경은 사진이 아님) */
+const hasPhoto = (job: Job, brands: ReturnType<typeof useBrandsOptional>, logo = brandLogoFor(job, brands)) => !brandBackdropColor(job, brands, logo) && jobSubPhotoUrl(job, brands, logo) !== NEUTRAL_PHOTO
+
+/** 고른 위치·반경·조건에 맞고 최근 7일(베트남 날짜) 안에 처음 공개된 공고만, 최신순. 모바일은 오른쪽으로 넘겨 본다. 0건이면 모바일은 숨기고 PC는 안내 — 다른 지역 공고로 채우지 않는다. */
+export function NewTodaySection({ entries, published, href, allHref = href, plain = false, shownIds = [] }: { entries: MapEntry[]; published: FirstPublished; href: string; allHref?: string; plain?: boolean; shownIds?: readonly string[] }) {
   const titleTr = useJobTitleTranslations()
-  const fresh = entries.filter(e => isNewJob(e.job.id, published)).sort((a, b) => published.get(b.job.id)!.localeCompare(published.get(a.job.id)!))
-  if (!fresh.length) return null
-  return <Row className="new-today" arrows head={<><h2><T>Việc làm mới quanh nhà</T></h2><p><T>{`${fresh.length} việc làm mới gần bạn trong 7 ngày`}</T></p></>} aside={<NavLink className="near-link" to={href}><T>Xem tất cả</T></NavLink>}>
+  const brands = useBrandsOptional()
+  const latest = [...entries].sort((a, b) => (published.get(b.job.id) ?? '').localeCompare(published.get(a.job.id) ?? ''))
+  const all = latest.filter(e => isNewJob(e.job.id, published))
+  // 바로 위 「주요 일자리」에 이미 나온 공고는 다시 보이지 않는다(대표 2026-12-24). 겹치지 않는 공고가 하나도 없을 때만 그대로 둔다.
+  // PC는 공고 3칸 + 전체 보기 1칸으로 고정. 새 공고가 3건보다 적으면 같은 지역의 그다음 최근 공고로 채운다("오늘 신규" 표시 없음).
+  // 사진 있는 공고부터 놓는다(대표 2026-12-24 "세 번째 사진도 없잖아, 사진 넣고") — 사진이 없는 새 공고는 전체 보기에 있다.
+  const others = latest.filter(e => !shownIds.includes(e.job.id)), fresh = plain ? [...(others.length ? others : latest)].sort((a, b) => Number(hasPhoto(b.job, brands)) - Number(hasPhoto(a.job, brands))).slice(0, 3) : all
+  if (!all.length && !(plain && published.size)) return null   // PC는 0건이어도 구역을 남기고 안내한다
+  if (!all.length) return <Row className="new-today new-today--plain" head={<h2><T>Việc làm mới quanh nhà</T></h2>}>
+    <NavLink className="new-plain new-plain--empty" to={href}><span><T>Khu vực này chưa có việc làm mới trong 7 ngày</T></span><b><T>Xem tất cả</T><ChevronRight size={20} /></b></NavLink>
+  </Row>
+  return <Row className={`new-today${plain ? ' new-today--plain' : ''}`} arrows={!plain} head={<><h2><T>Việc làm mới quanh nhà</T></h2><p><T>{`${all.length} việc làm mới gần bạn trong 7 ngày`}</T></p></>} aside={<NavLink className="near-link" to={href}><T>Xem tất cả</T></NavLink>}>
     {fresh.map(({ job, distanceKm }) => {
       const work = workLabel(job)
+      if (plain) return <PlainNewCard key={job.id} job={job} title={titleTr(job.id) ?? cardTitle(job.title, job.company)} distanceKm={distanceKm} work={work} today={isNewToday(job.id, published)} />
       return <NavLink key={job.id} className="new-card" to={`/viec-lam/${job.id}`}>
         <span className="new-card__pic"><JobPhoto job={job} />{isNewToday(job.id, published) && <b><T>Mới hôm nay</T></b>}</span>
         <strong translate="no">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
@@ -63,7 +78,24 @@ export function NewTodaySection({ entries, published, href }: { entries: MapEntr
         <span className="new-card__pay"><PayLine job={job} /></span>
       </NavLink>
     })}
+    {plain && <NavLink className="new-plain new-plain--all" to={allHref}><img src="/images/mascot.webp" alt="" loading="lazy" /><span><b><T>{`Xem tất cả ${entries.length} việc làm →`}</T></b><small><T>Khám phá việc làm quanh bạn</T></small></span></NavLink>}
   </Row>
+}
+
+/** PC 새 일자리 카드: 위아래 큰 사진 줄 사이에서 눈을 쉬게 흰 바탕 + 오른쪽 작은 사진. 로고는 있을 때만 업체 이름 앞에 작게(대표 2026-12-24: 이름 첫 글자 칸은 의미 없어 뺌). */
+function PlainNewCard({ job, title, distanceKm, work, today }: { job: Job; title: string; distanceKm: number | null; work?: string; today: boolean }) {
+  const brands = useBrandsOptional(), brandLogo = brandLogoFor(job, brands), logo = brandLogo ?? companySiteLogoUrl(job.companyDomain)
+  const pic = !!brandBackdropColor(job, brands, brandLogo) || jobSubPhotoUrl(job, brands, brandLogo) !== NEUTRAL_PHOTO   // 맞는 사진이 없으면 빈 회색 칸 대신 글자만
+  const [failed, setFailed] = useState(false)
+  const { name, place } = cardCompanyParts(job.company, shortArea(job.location))
+  return <NavLink className={`new-plain${pic ? ' new-plain--pic' : ''}`} to={`/viec-lam/${job.id}`}>
+    {pic && <span className="new-plain__pic"><JobPhoto job={job} showLogo={false} /></span>}
+    {today && <em><T>Mới hôm nay</T></em>}
+    <span className="new-plain__name" translate="no">{logo && !failed && <img src={logo} alt="" onError={() => setFailed(true)} />}<i>{name}</i></span>
+    <strong translate="no">{title}</strong>
+    <span className="new-plain__pay"><PayLine job={job} /></span>
+    <span className="new-plain__meta"><MapPin size={14} /><i>{distanceKm !== null ? formatDistance(distanceKm) : place}{work && <> · <T>{work}</T></>}</i></span>
+  </NavLink>
 }
 
 /** 오른쪽 위 흰 상자: 로고, 없으면 업체명 */
@@ -87,10 +119,15 @@ export function AdImageSection({ jobs, paidIds }: { jobs: Job[]; paidIds: readon
   </Row>
 }
 
-/** C등급(기본형): 기존 공고 카드(JobCard) 그대로, 가로로 넘긴다(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 공고 고르기·광고 표시는 B등급과 같다. */
-export function AdBasicSection({ jobs, paidIds }: { jobs: Job[]; paidIds: readonly string[] }) {
+/** C등급(기본형): 기존 공고 카드(JobCard) 그대로(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 모바일은 가로로 넘기고, PC(grid)는 4칸씩 아래로 10줄 + 나머지는 흰둥이 띠를 눌러 전체 공고 화면에서(대표 2026-12-24). 공고 고르기·광고 표시는 B등급과 같다. */
+export function AdBasicSection({ jobs, paidIds, grid = false, total = 0, to = '/viec-lam/tim-kiem' }: { jobs: Job[]; paidIds: readonly string[]; grid?: boolean; total?: number; to?: string }) {
   if (!jobs.length) return null
-  return <Row className="ad-basic" track="home-jobs-grid" ad={jobs.some(job => paidIds.includes(job.id))} arrows head={<h2><T>Việc làm bạn nên xem</T></h2>}>
+  return <><Row className={`ad-basic${grid ? ' ad-basic--grid' : ''}`} track="home-jobs-grid" ad={jobs.some(job => paidIds.includes(job.id))} arrows={!grid} head={<h2><T>Việc làm bạn nên xem</T></h2>}>
     {jobs.map(job => <NavLink key={job.id} className="home-card-wrap" to={`/viec-lam/${job.id}`}><JobCard job={job} isApplied={false} /></NavLink>)}
   </Row>
+    {total > 0 && <NavLink className="all-jobs" to={to}>
+      <img src="/images/mascot.webp" alt="" loading="lazy" />
+      <span><b><T>{`Xem tất cả ${total} việc làm →`}</T></b><small><T>Khám phá việc làm quanh bạn</T></small></span>
+    </NavLink>}
+  </>
 }

@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { validPoint } from '../../src/lib/mapR1.ts'
 import { resolveAutoLocation, storeNotFoundKind } from '../../src/lib/autoLocationResolver.ts'
-import { withinOriginalProvince } from '../../src/lib/administrativeArea.ts'
+import { withinOriginalProvince, parkWithinProvince, provinceLabel, namesProvince } from '../../src/lib/administrativeArea.ts'
 import { locationVerdict } from '../../src/lib/locationLevel.ts'
 import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict, precheckWorkplaces } from '../../src/lib/locationPrecheck.ts'
 import { companyIdentity, phoneKeys } from '../../src/lib/jobIdentity.ts'
 import { readWorkplace } from '../../src/lib/companyReader.ts'
+import { parkLabel } from '../../src/lib/industrialPark.ts'
 import { companyBranch } from '../../src/lib/addressReader.ts'
 import { cachedGooglePlaceId, needsLogoLookup, websiteDomain } from '../../src/lib/logoLookup.ts'
 import { assembleBrands } from '../../src/lib/brandRows.ts'
@@ -117,16 +118,23 @@ export function locationTracePlace(found) {
   return name || address ? { name, address, ...point } : null
 }
 
-export async function precheckLocation(db, request, input, goong = null, google = null) {
+export async function precheckLocation(db, request, input, goong = null, google = null, readPlace = null) {
   // 회사 이름 규정(Lee 2026-11-07): 회사 이름이 없으면 수집하지 않는다(포스터 글자까지 본 뒤). 수수료 받는 소개소도 수집하지 않는다.
   const company = precheckCompany(input)
   if (company.name && !company.agency) company.agency = await phoneSaysAgency(db, company.name, input)
   // 소개소면 실제 근무 공장·공단 열쇠(중복 판정에만, Lee 2026-11-07)
   const workplace_key = company.agency ? readWorkplace(`${input?.source_text ?? ''}\n${input?.poster_text ?? ''}`.slice(0, 40000)) : ''
   const who = { company: company.name, agency: company.agency, company_from: company.from, workplace_key }
-  if (!company.name) return { findable: false, kind: 'unresolved', reason: input?.poster_text ? 'no_company' : 'no_company_text', location: '', ...who }
-  if (company.agency && company.fee) return { findable: false, kind: 'unresolved', reason: 'agency_fee', location: '', ...who }
+  // 회사 이름이 없어도 공장 글이고 어느 공단인지 적혀 있으면 그 공단 위치로 받는다(대표 2026-12-24). 가게·식당과 공단을 모르는 글은 예전 그대로 수집하지 않는다.
+  const nameless = !company.name && input?.no_company === true && input?.park_pin === true
+  if (!company.name && !nameless) return { findable: false, kind: 'unresolved', reason: input?.poster_text ? 'no_company' : 'no_company_text', location: '', ...who }
+  if ((company.agency || nameless) && company.fee) return { findable: false, kind: 'unresolved', reason: 'agency_fee', location: '', ...who }
   const job = precheckJob(input)
+  if (nameless && job) {
+    job.targets = job.targets.filter((t) => parkLabel(t.address)).map(({ pin: _pin, ...t }) => t)
+    if (!job.targets.length) return { findable: false, kind: 'unresolved', reason: 'no_company_text', location: '', ...who }
+    if (!job.targets.some((t) => t.address === job.location)) job.location = job.targets[0].address
+  }
   if (!job) return { findable: false, kind: 'unresolved', reason: 'no_location_text', location: '', ...who }
   // 사이트 근무지 칸 주소를 서버가 읽은 값(라벨 꼬리 정리, 순서·개수 그대로) — 수집기는 이 값을 근무지 줄 주소로 쓴다(주소 읽기 한 곳, #1389 C).
   if (Array.isArray(input?.addresses) && input.addresses.length) who.addresses = precheckSiteAddresses(input)
@@ -152,7 +160,10 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 이미 등록된 기존 다중 근무지 공고(사이트 칸 2줄 이상, 부르는 쪽이 keep_site_rows로 표시 — 기존 공고 위치 보완)만 칸 그대로(나누지 않음) — 한 매장이라도 막히면 예전처럼 공고 전체 보류.
   //  새 공고는 사이트 칸이 여러 줄이어도 지점별 독립 공고로 나눈다(「지점별 독립 공고」, 2026-12-16 감사 F5 — 예전에는 줄 수만 보고 새 공고도 한 공고로 묶었다).
   const multiSite = input?.keep_site_rows === true && Array.isArray(input?.addresses) && input.addresses.length >= 2
-  const found = await resolveAutoLocation(rest, { ...deps, intake: true, holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
+  // 규칙이 못 찾은 근무지의 지도 후보를 AI가 원문과 견준다(대표 2026-12-24, 모든 수집원). AI 판독기는 수집 실행부(intake-runtime)가 넘긴다
+  const text = [input?.source_text, input?.poster_text].filter((x) => typeof x === 'string' && x.trim()).join('\n')
+  const pickPlace = input?.place_ai === true && readPlace ? async (t) => (await readPlace({ company: job.company, workplace: job.workplace, ...t, text }))?.pick ?? 0 : undefined
+  const found = await resolveAutoLocation(rest, { ...deps, ...(pickPlace ? { pickPlace } : {}), intake: true, parkPin: input?.park_pin === true, withinParkProvince: (address, location, point) => parkWithinProvince(address, location, text, point), holdPerStore: !multiSite, refreshGoogle: input?.recheck === true })
   // 확정 위치가 있는 매장은 원문 순서대로 찾은 매장에 넣는다(대표 = 원문 맨 앞의 찾은 매장).
   const foundAddresses = precheckVerdict(found).findable ? [found.address, ...(found.others ?? []).map((o) => o.address)].filter(Boolean) : []
   const ordered = job.targets.map((t) => t.address).filter((a) => confirmed.includes(a) || foundAddresses.includes(a))
@@ -183,14 +194,20 @@ export async function precheckLocation(db, request, input, goong = null, google 
     .map(({ others, ...point }) => point) : []
   // 근무지(대표 2026-12-17 ①): 위치 확인 대상마다 붙인 번호(precheckJob)로 찾은 근무지와 그 확정 좌표를 묶는다 — 결과는 자기 대상의 번호를 달고 온다(resolveAutoLocation),
   //  우리 확정 위치(관리자 확정 기억)로 찾은 매장은 좌표 없이(저장 뒤 DB 기억이 붙임). 주소 글자로 좌표를 고르지 않는다.
+  //  공단 위치로 찾았는데 원문 주소에 성이 없으면("KCN Nam Đình Vũ") Google이 답한 그 공단의 성을 붙여 저장한다 — 지역 검색·운영 뒤 성 경계 검사가 같은 성을 본다.
+  const withProvince = (a) => {
+    const p = points.find((x) => x.address === a && /\(park\)$/.test(x.source ?? ''))
+    const province = p && !namesProvince(`${a}, ${job.location}`) ? provinceLabel(p.resolvedAddress ?? '') : ''
+    return province ? `${a}, ${province}` : a
+  }
   const pointOf = (id) => points.find((p) => p.workplaceId === id) ?? null
   const workplaces = !verdict.findable ? [] : job.targets
     .filter((t) => confirmed.includes(t.address) || points.some((p) => p.workplaceId === t.workplaceId))
-    .map((t) => ({ id: t.workplaceId, address: t.address, point: pointOf(t.workplaceId) }))
+    .map((t) => ({ id: t.workplaceId, address: withProvince(t.address), point: pointOf(t.workplaceId) }))
   // 못 찾은 지점마다 자기 판정 근거(사유 코드·따르지 않은 Google 후보) — 받는 곳이 지점별 사람 확인 보류 줄에 남긴다(대표 2026-12-23)
   const evidenceOf = (a) => ({ kind: 'unresolved', evidence: found.unfoundStores?.find((s) => s.address === a)?.evidence ?? (found.kind === 'unresolved' ? found.evidence : '') ?? '' })
   const unfoundStores = unfound.map((a) => ({ address: a, workplaceId: job.targets.find((t) => t.address === a)?.workplaceId, reasons: locationTraceReasons(evidenceOf(a)), google_candidates: locationTraceCandidates(evidenceOf(a)) }))
-  return { ...verdict, ...(points.length ? { points } : {}), ...(workplaces.length ? { workplaces } : {}), location: stores.length ? stores[0] : job.location, ...(stores.length ? { stores } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind), unfound_stores: unfoundStores } : {}), ...who,
+  return { ...verdict, ...(points.length ? { points: points.map((x) => ({ ...x, address: withProvince(x.address) })) } : {}), ...(workplaces.length ? { workplaces } : {}), location: withProvince(stores.length ? stores[0] : job.location), ...(stores.length ? { stores: stores.map(withProvince) } : {}), ...(deferredStores.length ? { deferred_stores: deferredStores } : {}), ...(unfound.length ? { unfound, unfound_kinds: unfound.map(storeNotFoundKind), unfound_stores: unfoundStores } : {}), ...who,
     trace: { source: locationTraceSource(result, confirmed.length > 0 && ordered.length > 0 && confirmed.includes(ordered[0]) && !held), external_attempts: attempts, reasons: locationTraceReasons(result), google_candidates: locationTraceCandidates(result), ...(locationTracePlace(result) ? { google_place: locationTracePlace(result) } : {}) } }
 }
 
@@ -295,7 +312,7 @@ function resolverDeps(db, request, extra, goong, google) {
 // 신규 등록과 같은 트랜잭션의 비공개 원본에서만 가져온다. 중복/보완 제출은 대상이 아니다.
 // 먼저 점유한 쪽(저장 훅 또는 받는 곳)이 현재 근무지 번호를 연결하고 같은 DB 쓰기 함수를 사용한다.
 export function bindIntakePoints(snapshot, raw) {
-  if (!raw || raw.company !== snapshot.company || !Array.isArray(raw.points)) return null
+  if (!raw || (raw.company ?? '') !== (snapshot.company ?? '') || !Array.isArray(raw.points)) return null
   const targets = snapshot.targets?.length ? snapshot.targets : [{ address: snapshot.location }]
   const points = targets.map(t => {
     const p = raw.points.find(x => x?.address === t.address)

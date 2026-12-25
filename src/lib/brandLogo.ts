@@ -4,8 +4,7 @@
  * 순서: 브랜드 로고 → 공고 포스터 → (없으면 각 화면의 기존 글자 표시).
  */
 import type { Job } from '../types/job'
-import { jobMatchesBrand, type BrandDefinition } from '../data/brandDirectory'
-import { normalizeViText } from './jobCoords'
+import { brandText, jobMatchesBrand, type BrandDefinition } from '../data/brandDirectory'
 
 export const brandIconUrl = (domain: string) => `https://www.google.com/s2/favicons?sz=128&domain=${domain}`
 
@@ -25,8 +24,8 @@ const usesLogoOnJobs = (b: BrandDefinition) => !!b.domain
 function matchedBrand(job: Pick<Job, 'company' | 'title'>, brands: BrandDefinition[]): BrandDefinition | undefined {
   const hits = brands.filter((b) => usesLogoOnJobs(b) && jobMatchesBrand(job as Job, b))
   if (hits.length <= 1) return hits[0]
-  const company = normalizeViText(job.company)
-  const score = (b: BrandDefinition) => Math.max(0, ...b.matchKeys.map((k) => normalizeViText(k)).filter((k) => company.includes(k)).map((k) => k.length))
+  const company = brandText(job.company)
+  const score = (b: BrandDefinition) => Math.max(0, ...b.matchKeys.map((k) => brandText(k)).filter((k) => company.includes(k)).map((k) => k.length))
   const best = Math.max(...hits.map(score))
   const top = best > 0 ? hits.filter((b) => score(b) === best) : []
   return top.length === 1 ? top[0] : undefined

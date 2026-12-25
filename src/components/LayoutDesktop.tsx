@@ -396,11 +396,7 @@ export function Layout() {
         <div className="header-top">
           <div className="header-top__inner">
             <NavLink to="/" className="header-top__brand">
-              <img src="/logo.png" alt="logo" className="header-top__logo" />
-              <span className="header-top__brand-copy">
-                <span className="header-top__title">Việc gần Bạn</span>
-                <span className="header-top__tagline">Kết nối cơ hội, vươn xa tương lai</span>
-              </span>
+              <img src="/images/logo-wordmark.webp" alt="Việc gần tôi" width="707" height="260" className="header-top__logo" />
             </NavLink>
             {/* Lee 2026-11-08 "촌스럽다 → 지금 바꿔": 알바몬처럼 로고 옆 검색 칸. 사용자·등록 버튼은 원래 자리(첫 줄 오른쪽) — 로그인하면 버튼이 늘어 메뉴 줄에 두면 넘침 */}
             <form className="header-search" role="search" onSubmit={(e) => { e.preventDefault(); const q = headerQuery.trim(); navigate(q ? `/viec-lam/tim-kiem?q=${encodeURIComponent(q)}` : '/viec-lam/tim-kiem') }}>
@@ -528,7 +524,7 @@ export function Layout() {
                               className="header-tab__arrow-btn"
                               aria-label={`Mở danh mục ${t(item.label)}`}
                               aria-expanded={isOpen}
-                              onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === i ? null : i) }}
+                              onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === i && (isMobileNav() || e.detail === 0) ? null : i) }} // 마우스는 올리면 이미 열려 있다 — 눌러도 닫지 않음(키보드·터치는 여닫기)
                             >
                               <svg className="header-tab__arrow" width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><path d="M2 3.5L5 6.5L8 3.5"/></svg>
                             </button>

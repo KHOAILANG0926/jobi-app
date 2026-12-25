@@ -3,9 +3,11 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ApplyModal from '../components/ApplyModal'
 import HomeMapExplorer, { type MapSummaryResult } from '../components/home/DesktopHomeMapExplorer'
 import MapSummaryResults from '../components/home/MapSummaryResults'
+import HeroVideo from '../components/home/HeroVideo'
+import HeroJobTicker from '../components/home/HeroJobTicker'
 import PremiumJobsSection from '../components/home/PremiumJobsSection'
 import { AdBasicSection, AdImageSection } from '../components/home/HomeRows'
-import { pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
+import { PC_LIST_MIN, pickAdRows, pickPremiumJobs } from '../lib/premiumJobs'
 import { usePremiumJobIds } from '../lib/usePremiumJobIds'
 import { useBrandsOptional } from '../context/BrandsContext'
 import { mainCardJobs, partitionMainCards } from '../lib/mainJobCards'
@@ -52,7 +54,7 @@ const AD_CONFIGS = {
   inline: {
     bg: 'linear-gradient(90deg,#f7971e 0%,#ffd200 100%)',
     icon: '📱',
-    headline: 'Tải app Việc gần Bạn — Nhận việc làm trên di động',
+    headline: 'Tải app Việc gần tôi — Nhận việc làm trên di động',
     cta: 'Tải ngay miễn phí →',
     light: false,
   },
@@ -189,6 +191,7 @@ export function Home() {
 
   const [activeRec] = useState<string | null>(null)
   const [listTop, setListTop] = useState('')
+  const [near, setNear] = useState({ total: 0, href: '' })
   const [mapResult, setMapResult] = useState<MapSummaryResult>({ jobs: [], categories: [], selectionVersion: 0 })
   const [clearMapCategoryRequest, setClearMapCategoryRequest] = useState(0)
   const mapCategorySelected = mapResult.categories.length > 0 && !conditions.jobDurations?.length && !conditions.pledgeOnly
@@ -276,7 +279,7 @@ export function Home() {
       return { featured: selected, remaining: partitionMainCards(filtered, selected).remaining }
     }, [filtered, premiumIds, brands],
   )
-  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured, listTop.split(',')), [jobs, premiumIds, brands, featured, listTop])
+  const adRows = useMemo(() => pickAdRows(jobs, premiumIds, brands, featured, listTop.split(','), PC_LIST_MIN), [jobs, premiumIds, brands, featured, listTop])
   const urgentJobs = useMemo(() => remaining.filter(j => j.urgent), [remaining])
   const regularJobs = useMemo(() => remaining.filter(j => !j.urgent), [remaining])
 
@@ -338,7 +341,9 @@ export function Home() {
       <div className="home-top-bg">
 
       {/* ── Brand hero: Korea bridge + local job search ─────────── */}
-      <section className="home-brand-hero">
+      <section className="home-brand-hero home-brand-hero--video">
+        <HeroVideo />
+        <HeroJobTicker />
         <div className="home-brand-hero__content">
           <h1 className="home-brand-hero__title">
             <T>Kết nối người Việt</T><br />
@@ -347,11 +352,6 @@ export function Home() {
           <p className="home-brand-hero__lead">
             <T>Hàng nghìn cơ hội việc làm tốt đang chờ bạn</T>
           </p>
-          <NavLink to="/viec-han-quoc" className="home-hero-search home-hero-cta">
-            <span className="home-hero-cta__icon" aria-hidden>🇰🇷</span>
-            <span className="home-hero-cta__text"><T>Việc làm tại Hàn Quốc</T></span>
-            <span className="home-hero-cta__arrow" aria-hidden>→</span>
-          </NavLink>
           <div className="home-brand-hero__links">
             <span>{filtered.length} việc làm đang mở</span>
             <NavLink to="/viec-han-quoc">Khám phá việc làm Hàn Quốc →</NavLink>
@@ -360,7 +360,7 @@ export function Home() {
       </section>
 
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
-      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} onResultsChange={setMapResult} onListTopChange={setListTop} clearCategoryRequest={clearMapCategoryRequest} />
+      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} shownIds={featured.map(job => job.id)} onResultsChange={setMapResult} onListTopChange={setListTop} onAllChange={setNear} clearCategoryRequest={clearMapCategoryRequest} />
 
       </div>{/* /.home-top-bg */}
 
@@ -459,7 +459,7 @@ export function Home() {
 
       {!showResults && <>
         <AdImageSection jobs={adRows.B} paidIds={premiumIds.B} />
-        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} />
+        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} grid total={near.total || jobs.length} to={near.total ? near.href : undefined} />
       </>}
 
       <ApplyModal status={status} job={applyJob} profile={profile} onConfirm={confirm} onClose={close} onRetry={retry} />

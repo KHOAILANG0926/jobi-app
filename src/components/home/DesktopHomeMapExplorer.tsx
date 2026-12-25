@@ -32,7 +32,7 @@ import { mapVisit, type MapOrigin } from '../../lib/mapOrigin'
 import { useAccountMapRegion } from './useAccountMapRegion'
 import { observeInViewOnce } from '../../lib/inViewOnce'
 import SalaryText from '../SalaryText'
-import { T, useT } from '../../lib/i18n'
+import { T, useLang, useT } from '../../lib/i18n'
 import { sortNear, writeNear, type NearSort } from '../../lib/nearSearch'
 import { useFirstPublished } from '../../lib/useFirstPublished'
 import NearJobList, { NearSortHead, STEP } from './NearJobList'
@@ -58,17 +58,22 @@ export interface MapSummaryResult {
   selectionVersion: number
 }
 
-export default function HomeMapExplorer({ onResultsChange, onListTopChange, clearCategoryRequest = 0, showNewToday = true, afterMap }: {
+export default function HomeMapExplorer({ onResultsChange, onListTopChange, onAllChange, clearCategoryRequest = 0, showNewToday = true, shownIds, afterMap }: {
   onResultsChange?: (result: MapSummaryResult) => void
   /** 옆 목록이 처음 보여 주는 공고 번호(쉼표로 이음) — 아래 칸이 같은 공고를 되풀이하지 않게 */
   onListTopChange?: (ids: string) => void
+  /** 고른 위치·조건의 전체 건수와 그 목록 주소 — 화면 맨 아래 '전체 보기'가 같은 숫자를 쓴다 */
+  onAllChange?: (all: { total: number; href: string }) => void
   clearCategoryRequest?: number
   showNewToday?: boolean
+  /** 새 일자리 줄에서 뺄, 위쪽 「주요 일자리」에 나온 공고 */
+  shownIds?: readonly string[]
   /** 지도와 오늘 신규 사이에 두는 칸(주요 일자리) */
   afterMap?: ReactNode
 } = {}) {
   const { jobs, mapAcceptanceJobs, loading, jobsError } = useJobs()
   const tr = useT()
+  const { lang } = useLang()
   const mapJobs = useMemo(() => [...jobs, ...mapAcceptanceJobs], [jobs, mapAcceptanceJobs])
   // 출발 위치: 이번 방문에서 정한 위치(메모리) → 없으면 기본 Hà Nội(Hoàn Kiếm). 로그인 사용자가 고른 지역은 계정에서 되살린다(대표 2026-12-22, lib/mapOrigin.ts).
   const [origin, setOriginState] = useState<Origin>(() => mapVisit.origin ?? regionOrigin(DEFAULT_REGION) ?? { kind: 'region', label: 'Hà Nội', point: { lat: 21.0285, lng: 105.8542 } })
@@ -286,6 +291,8 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, clea
     return `/viec-lam/tim-kiem?${p}`
   }
   const total = listEntries.length
+  const allTo = allHref()
+  useEffect(() => { onAllChange?.({ total: loading ? 0 : total, href: allTo }) }, [onAllChange, loading, total, allTo])
 
   return (
     <>
@@ -309,12 +316,8 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, clea
         <NearChips radiusKm={radiusActive ? filters.radiusKm : null} extras={filters.extras} onRadius={setRadius} onExtra={toggleExtra} />
         <div className="near-more">
           <select aria-label="Lương tối thiểu" value={filters.minSalary ?? ''} onChange={(e) => update({ minSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>
-            <option value="">{tr('Lương tối thiểu')}</option>
-            {salaryOptions.map((v) => <option key={v} value={v}>{formatSalaryOption(v)}</option>)}
-          </select>
-          <select aria-label="Lương tối đa" value={filters.maxSalary ?? ''} onChange={(e) => update({ maxSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>
-            <option value="">{tr('Lương tối đa')}</option>
-            {salaryOptions.map((v) => <option key={v} value={v}>{formatSalaryOption(v)}</option>)}
+            <option value="">{tr('Mức lương')}</option>
+            {salaryOptions.map((v) => <option key={v} value={v}>{formatSalaryOption(v, lang)}</option>)}
           </select>
           <select aria-label="Hình thức làm việc" value={filters.workType ?? ''} onChange={(e) => update({ workType: (e.target.value || null) as HomeMapFilterState['workType'] })}>
             <option value="">{tr('Hình thức làm việc')}</option>
@@ -356,12 +359,12 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, clea
             : <NearJobList groups={groups} resetKey={`${sortBy}|${radiusActive}|${JSON.stringify(filters)}`} showDistance={radiusActive} />)}
         </aside>
       </div>
-      {total > 0 && <NavLink className="near-link near-all" to={allHref()}><T>{`Xem tất cả ${total} việc làm →`}</T></NavLink>}
+      {total > 0 && <NavLink className="near-link near-all" to={allTo}><T>{`Xem tất cả ${total} việc làm →`}</T></NavLink>}
       <span hidden data-testid="home-map-job-counts" data-loaded={new Set(mapJobs.map(j => j.id)).size}
         data-in-radius={result.radiusJobs.length} data-matched={result.visibleCount} data-unverified={result.unresolvedCount} data-radius-active={radiusActive} />
     </section>
     {afterMap}
-    {showNewToday && <NewTodaySection entries={listEntries} published={published} href={allHref(true)} />}
+    {showNewToday && <NewTodaySection entries={listEntries} published={published} href={allHref(true)} allHref={allHref()} plain shownIds={shownIds} />}
     </>
   )
 }

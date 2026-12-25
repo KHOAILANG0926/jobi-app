@@ -47,6 +47,8 @@ assert(precheckCompany({ company: 'Nhà tuyển dụng Facebook', source_text: '
 // 채용사이트 헤드헌팅 대행 공고의 자리 이름(실행 47109906414 CareerLink 4건): 회사로 쓰지 않음 → 원문에 회사가 없으면 '' (수집 안 함), 있으면 원문 판정
 assert(precheckCompany({ company: "CareerLink's Client", source_text: 'Mô tả công việc: Vận hành máy CNC tại KCN VSIP Bắc Ninh.' }).name === '', "site placeholder client → no company")
 assert(precheckCompany({ company: 'CareerLink’s Client', source_text: 'CTY BÁNH KẸO HỮU NGHỊ – TUYỂN LIÊN TỤC' }).name === 'CTY BÁNH KẸO HỮU NGHỊ', 'site placeholder client → read text')
+// AI가 회사 이름이 없다고 답한 공단 공장 글(대표 2026-12-24): 규칙이 이름을 대신 지어 붙이지 않는다
+assert(precheckCompany({ no_company: true, source_text: 'CTY BÁNH KẸO HỮU NGHỊ – TUYỂN LIÊN TỤC' }).name === '', 'AI said no company → rules do not invent one')
 assert(precheckCompany({ company: 'Chị Cindy', source_text: 'SAIGON RETRO CẦN TUYỂN 5 NỮ NHÂN VIÊN PHỤC VỤ BAR, QUẬN 1' }).name === 'SAIGON RETRO', 'site contact person → read text (2026-12-03 Vieclam.net)')
 assert(precheckCompany({ company: 'Chị Cindy', source_text: 'Cần tuyển nhân viên phục vụ' }).name === '', 'site contact person, no company in text → no company')
 assert(precheckCompany({ company: 'Công ty TNHH Client Việt Nam', source_text: '' }).name === 'Công ty TNHH Client Việt Nam', 'real name containing Client kept')
@@ -132,3 +134,10 @@ assert(agencyByPhone('Highlands Coffee', []) === false, 'no record → not agenc
   if (JSON.stringify(j?.targets.map((t) => t.workplaceId)) !== JSON.stringify(['w1', 'w2'])) throw new Error('근무지 번호: ' + JSON.stringify(j?.targets))
 }
 console.log('locationPrecheck AI address: ok')
+// 지도 후보 AI(대표 2026-12-24)를 못 부른 것은 '못 찾음'이 아니라 '지금 확인 못 함', AI가 고르지 않은 것은 못 찾음(사람 확인)
+{
+  const reason = (evidence: string) => precheckVerdict({ kind: 'unresolved', evidence } as never).reason
+  if (reason('google:no_core_name\nplace_ai:provider_failed') !== 'provider_failed') throw new Error('AI 장애는 보류')
+  if (reason('google:no_core_name\nplace_ai:no_same_place') !== 'not_found') throw new Error('AI가 안 고르면 못 찾음')
+}
+console.log('locationPrecheck place AI: ok')

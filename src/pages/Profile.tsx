@@ -1,6 +1,7 @@
 import SalaryText from '../components/SalaryText'
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { AccountSecurityCard } from '../components/AccountSecurityCard'
 import { CvBuilder } from '../components/CvBuilder'
 import { MessagesInbox } from '../components/MessagesInbox'
 import { useAuth } from '../context/AuthContext'
@@ -22,11 +23,13 @@ import {
 } from '../lib/interviewStorage'
 import { countUnreadForSeeker, subscribeMessages } from '../lib/messagesStorage'
 import { loadAccountProfile, saveAccountProfile } from '../lib/accountProfileStorage'
-import { loadAccountCv, saveAccountCv, uploadCvPhoto } from '../lib/accountCvStorage'
+import { loadAccountCv } from '../lib/accountCvStorage'
+import { isBlankCv, saveAccountCvWithPhoto } from '../lib/cvAccountSync'
 import { loadCv, hasStoredCv } from '../lib/cvStorage'
 import {
+  localImportOffer as pickLocalImportOffer,
   markLocalImportDecision,
-  shouldOfferLocalImport,
+  type LocalImportOffer,
 } from '../lib/accountMigrationStorage'
 import {
   hasStoredProfile,
@@ -55,18 +58,19 @@ export function Profile() {
   const [interviews, setInterviews] = useState<InterviewSlot[]>([])
   const [applicationError, setApplicationError] = useState('')
   const [profileServerError, setProfileServerError] = useState('')
-  const [localImportOffer, setLocalImportOffer] = useState(false)
+  const [localImportOffer, setLocalImportOffer] = useState<LocalImportOffer | null>(null)
+  const [accountPhotoPath, setAccountPhotoPath] = useState<string | null>(null)
   const [importingLocal, setImportingLocal] = useState(false)
 
   useEffect(() => {
     if (!user || user.role !== 'seeker') {
-      setLocalImportOffer(false)
+      setLocalImportOffer(null)
       setProfileServerError('')
       return
     }
 
     let cancelled = false
-    setLocalImportOffer(false)
+    setLocalImportOffer(null)
     setProfileServerError('')
     setProfile(loadProfile(user.id))
     Promise.all([loadAccountProfile(user.id), loadAccountCv(user.id)])
@@ -76,10 +80,11 @@ export function Profile() {
           setProfile(remoteProfile)
           saveProfile(remoteProfile, user.id)
         }
-        setLocalImportOffer(shouldOfferLocalImport(
+        setAccountPhotoPath(remoteCv?.photoPath ?? null)
+        setLocalImportOffer(pickLocalImportOffer(
           user.id,
-          Boolean(remoteProfile || remoteCv),
-          hasStoredProfile() || hasStoredCv(),
+          { profile: Boolean(remoteProfile), cv: Boolean(remoteCv && !isBlankCv(remoteCv.cv)) },
+          { profile: hasStoredProfile(), cv: hasStoredCv() && !isBlankCv(loadCv()) },
         ))
       })
       .catch(() => {
@@ -198,16 +203,13 @@ export function Profile() {
     setImportingLocal(true)
     setProfileServerError('')
     try {
-      if (hasStoredProfile()) await saveAccountProfile(user.id, loadProfile())
+      if (localImportOffer === 'all' && hasStoredProfile()) await saveAccountProfile(user.id, loadProfile())
       if (hasStoredCv()) {
-        const localCv = loadCv()
-        const photoPath = localCv.profilePhotoDataUrl
-          ? await uploadCvPhoto(user.id, localCv.profilePhotoDataUrl)
-          : null
-        await saveAccountCv(user.id, localCv, photoPath)
+        await saveAccountCvWithPhoto(user.id, loadCv(), accountPhotoPath)
       }
       markLocalImportDecision(user.id, 'accepted')
-      setLocalImportOffer(false)
+      setLocalImportOffer(null)
+      if (hasStoredCv()) setSeekerTab('cv')
       window.dispatchEvent(new CustomEvent('vgb:account-cv-saved'))
     } catch {
       setProfileServerError('Không nhập được dữ liệu. Bản gốc trên thiết bị vẫn được giữ nguyên.')
@@ -219,7 +221,7 @@ export function Profile() {
   const declineLocalImport = () => {
     if (!user) return
     markLocalImportDecision(user.id, 'declined')
-    setLocalImportOffer(false)
+    setLocalImportOffer(null)
   }
 
   if (user?.role === 'employer') {
@@ -248,6 +250,7 @@ export function Profile() {
               Đăng xuất
             </button>
           </section>
+          <AccountSecurityCard email={user.email} />
         </div>
       </div>
     )
@@ -262,8 +265,7 @@ export function Profile() {
         <p className="page-header__lead">
           {isGuest ? (
             <>
-              Thử <strong>Tạo CV</strong> không cần đăng nhập (thử nghiệm). Đăng nhập để dùng đầy đủ tin nhắn và ứng
-              tuyển.
+              Bạn có thể tạo CV mà không cần đăng nhập. Đăng nhập để lưu CV vào tài khoản.
             </>
           ) : (
             <>
@@ -271,37 +273,24 @@ export function Profile() {
             </>
           )}
         </p>
-        <div className="profile-seeker-actions profile-seeker-actions--always">
-          {cvSaved ? <span className="profile-cv-saved-badge">CV đã lưu ✓</span> : null}
-          <button type="button" className="btn btn--primary" onClick={() => setSeekerTab('cv')}>
-            Tạo CV
-          </button>
-          {isGuest ? (
-            <span className="profile-guest-auth">
-              <Link to="/dang-nhap" className="btn btn--ghost btn--sm">
-                Đăng nhập
-              </Link>
-              <Link to="/dang-ky" className="text-link profile-guest-signup">
-                Đăng ký
-              </Link>
-            </span>
-          ) : null}
-        </div>
+        {cvSaved ? <div className="profile-seeker-actions"><span className="profile-cv-saved-badge">CV đã lưu ✓</span></div> : null}
       </header>
 
       {profileServerError ? <p className="form-error" role="alert">{profileServerError}</p> : null}
       {localImportOffer ? (
-        <section className="profile-card profile-card--guest" aria-label="Nhập dữ liệu cũ">
-          <h2 className="profile-card__title">Nhập dữ liệu trên thiết bị này?</h2>
+        <section className="profile-card profile-card--guest profile-cv-choice" aria-label="Nhập dữ liệu cũ">
+          <h2 className="profile-card__title">{localImportOffer === 'choose' ? 'Bạn muốn dùng CV nào?' : 'Lưu CV vừa viết vào tài khoản?'}</h2>
           <p className="profile-employer__text">
-            Tài khoản chưa có hồ sơ hoặc CV trên máy chủ. Chỉ nhập dữ liệu này nếu đây là hồ sơ của bạn.
+            {localImportOffer === 'choose'
+              ? 'Tài khoản đã có CV và trên thiết bị này cũng có CV vừa viết. Nếu dùng CV vừa viết, CV cũ trong tài khoản sẽ được thay thế.'
+              : 'Trên thiết bị này có CV được viết khi chưa đăng nhập. Chỉ lưu nếu đây là CV của bạn.'}
           </p>
           <div className="profile-employer__actions">
             <button type="button" className="btn btn--primary" onClick={importLocalData} disabled={importingLocal}>
-              {importingLocal ? 'Đang nhập…' : 'Nhập vào tài khoản'}
+              {importingLocal ? 'Đang lưu...' : localImportOffer === 'choose' ? 'Dùng CV vừa viết' : 'Lưu vào tài khoản'}
             </button>
             <button type="button" className="btn btn--ghost" onClick={declineLocalImport} disabled={importingLocal}>
-              Không nhập
+              {localImportOffer === 'choose' ? 'Giữ CV trong tài khoản' : 'Không lưu'}
             </button>
           </div>
         </section>
@@ -465,6 +454,7 @@ export function Profile() {
               </ul>
             )}
           </section>
+          <AccountSecurityCard email={user?.email ?? ''} />
         </div>
       ) : seekerTab === 'cv' ? (
         <>

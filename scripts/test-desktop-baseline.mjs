@@ -1,3 +1,9 @@
+// 2026-12-25: DesktopHomeMapExplorer.tsx·HomeDesktop.tsx·LayoutDesktop.tsx·JobDetail.tsx — 대표 "월급은 하나만"·"일단 진행하고"(사이트 점검 목록): 최대 월급 칸 삭제, 맨 아래 전체 건수·목록을 고른 위치와 같게, 메뉴 화살표를 눌러도 닫히지 않게, 근무지 한 곳의 위치 확인 문구는 지도 아래 한 번만, 한국어 급여 칸은 '500만 동 이상'. 틀 변경 없음.
+// 2026-12-24: HomeDesktop.tsx — 대표 "꼭 봐야 할 공고 밑에 4줄만 있으니까 너무 허전하잖아, 한 10줄까진 만들자": PC 꼭 봐야 할 공고를 가로 넘김 대신 4칸씩 아래로 최대 10줄. 그 아래 전체 공고 보기 흰둥이 띠. 카드·칸 폭은 그대로, 모바일 변경 없음.
+// 2026-12-24: HomeDesktop.tsx·index.css — 대표 "다 영상으로 보이고 글은 그대로"·"클릭을 하게 할 수 있는 유도 장치"(데모 demo/home-hero-full, 한국 사이트의 지금 공고를 자동으로 받아 옴): 배너 전체에 영상, 글자 색만 흰색, 한국 일자리 버튼 → 실제 공고 한 줄 + 배너 전체 클릭, 소리 켜는 스피커 단추. 칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
+// 2026-12-24: LayoutDesktop.tsx — 대표 "이 사진으로 메인 상단으로 꾸미자"·"너무 작다"·"운영에 적용"(데모 demo/logo-wordmark): 머리 줄 로고를 3D 글자+캐릭터 그림 하나로. 메뉴·버튼·순서 변경 없음. 기준값 갱신.
+// 2026-12-24: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "운영에 적용"(데모 demo/near-new-white): 새 일자리 줄을 흰 카드+작은 사진으로, 주요 일자리에 나온 공고는 이 줄에서 뺌. 공고 3칸 + 전체 보기 1칸(전체 목록 주소 allHref를 넘김). 다른 칸·순서 변경 없음. 기준값 갱신.
+// 2026-12-24: HomeDesktop.tsx·index.css — 대표 "이 사진을 대체하자"(캡처: PC 메인 한국 일자리 배너, 데모 demo/home-hero-video): 배너 배경 사진만 일하는 사람들 영상(소리 없음)으로 바꿈. 가로지르던 흰 한국 일자리 박스·국기는 왼쪽 작은 검정 버튼으로(대표 "너무 유치해"·"B로"). 글자·칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
 // 2026-12-24: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "삭제하지말고 구성은 남겨야지": 유료 지정이 없어도 주목할 기업·꼭 봐야 할 공고 칸을 일반 공고로 채워 남김(pickAdRows), 지도 옆 목록에 보이는 공고는 빼고 채움. 카드 모양·순서 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "7일로 바꾸고": 새 일자리 기준 오늘 → 최근 7일에 맞춰 조건 이름만 newOnly로 바꿈. 화면 틀 변경 없음. 기준값 갱신.
 // 2026-12-24: DesktopHomeMapExplorer.tsx — 대표 "그 다음에 열릴 때는 내 위치로": 내 위치 단추로 허용한 것도 기억(허용 여부만, 좌표 저장 없음). 기준값 갱신.
@@ -95,13 +101,14 @@
 // 2026-10-20 밤: LayoutDesktop.tsx 메뉴 업종 링크를 실제 업종 값으로 고침(Lee: 'Sản xuất 눌렀는데 안 나와').
 // 2026-10-20: JobDetail.tsx·index.css·DesktopHomeMapExplorer.tsx 기준값을 Lee 지시 변경(#148 근무조건 줄, #161 길찾기, #163·#165 상세요강, 첫 방문 위치 허용 창) 반영값으로 갱신. master에서 이미 #148 이후 기준값과 달랐음(이 검사가 홈 파일 PR에서만 돌아 못 잡음).
 // 2026-10-18: JobDetail.tsx·index.css 기준값을 Lee 지시 변경(PR #136·#137·#138·#140·#145·#146) 반영값으로 갱신. 상세 화면 틀은 이제 도면(결정 0005)으로도 검사.
+// 2026-12-24: HomeDesktop.tsx·LayoutDesktop.tsx·JobDetail.tsx — 대표 "화면 이름도 변경": 서비스 이름 Việc gần Bạn → Việc gần tôi(글자만). 틀 변경 없음.
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "5dd7c16780120f2ddbd5dd410c119823676286bc6afe5a41a588960327389b09",
+    "sha256": "bc3e5d45e1c75215598852f6823c625ff029bc2825c5a434d64b250d011c08d4",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -111,12 +118,12 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "24ec048ff9b48c2d45c57301e559ab5662f1f38e502df87d0704d37e8431b42e",
+    "sha256": "39f53f09f5d2bb6bc773467ff755b1a8a7ab78a0531f5152926a51f30ad45cef",
     "restore": []
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "b615a64d6569de9ffc298deb740e82ce90e4b1b7a22cf5b2649935a154ad2043",
+    "sha256": "4abb25176d03c4ef44cad692bf69b7a09f06598cf15486d3411b921ba4fa1068",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
@@ -143,12 +150,12 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "df8a8246e39c32744631ce5b1ba4cdafd95a7e063aedf9fbf716f4757c6661ad",
+    "sha256": "eba28465775b05e85a38d3338ee53fd348d24d029d43423d2d0a38273facbc10",
     "restore": []
   },
   {
     "path": "src/index.css",
-    "sha256": "8198064ba77496c13c642752c44b6b4cca1cfe59d14dba1be19fa8afd89abe8c",
+    "sha256": "0b9f52f6601d6c7c0da9a696bc4fafeeeb2f390e9b5df4d6559d20813f08b35e",
     "restore": []
   },
   {

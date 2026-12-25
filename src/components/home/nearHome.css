@@ -52,7 +52,7 @@
 .near-head .near-link { margin-left: auto; }
 .hmx-bar { grid-area: bar; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .near-more { display: flex; align-items: center; gap: 8px; }
-.near-more select { padding: 0 8px 0 12px; font-size: 13px; color: #4b5563; max-width: 140px; }
+.near-more select { padding: 0 8px 0 12px; font-size: 13px; color: #4b5563; max-width: 170px; }
 .near-range { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5563; white-space: nowrap; }
 .near-range input { width: 96px; accent-color: var(--near-green); }
 .near-range button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
@@ -101,6 +101,34 @@
 .new-card > strong { font-size: 16px; font-weight: 600; line-height: 24px; }
 .new-card__meta { color: #6b7280; }
 
+/* PC 새 일자리 흰 카드(오른쪽 작은 사진) — 위아래 줄과 같은 4칸 */
+.home-row.new-today--plain { --cols: 4; --gap: 14px; }
+.home-row__track > a.new-plain { position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-height: 212px; padding: 18px; border: 1px solid #e2e6ea; border-radius: 18px; background: #fff; font-size: 14px; line-height: 21px; }
+.home-row__track > a.new-plain:hover { border-color: var(--near-green); }
+.new-plain > em { position: absolute; top: 10px; right: 10px; padding: 3px 9px; border-radius: 999px; background: #e9f5ee; color: var(--near-green); font-size: 12px; font-style: normal; font-weight: 600; line-height: 18px; }
+.new-plain__name { display: flex; align-items: center; gap: 8px; min-height: 32px; color: #4b5563; font-size: 14px; }
+.new-plain__name i { min-width: 0; overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.new-plain__name img { width: 32px; height: 32px; flex: none; border-radius: 6px; object-fit: contain; }
+.new-plain > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 2px 0 6px; font-size: 16px; font-weight: 600; line-height: 23px; }
+.new-plain__pay { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-plain__meta { display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 10px; color: #6b7280; font-size: 13px; }
+.new-plain__meta i { min-width: 0; overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.new-plain__meta svg { flex: none; color: var(--near-green); }
+/* 공식 캐릭터(흰둥이) 전신, 배경은 대표가 보낸 원본 그림의 바탕색 */
+.home-row__track > a.new-plain--all { overflow: hidden; border-color: #e6dfcd; background: linear-gradient(165deg, #f3efe5, #faf5ec); color: var(--near-green); }
+.new-plain--all::before { content: ''; position: absolute; right: 22px; bottom: 8px; width: 116px; height: 14px; border-radius: 50%; background: radial-gradient(closest-side, rgb(120 95 60 / .28), transparent); }
+.new-plain--all img { position: absolute; right: 8px; bottom: 14px; width: auto; height: 180px; }
+.new-plain--all span { position: relative; display: flex; flex-direction: column; gap: 6px; max-width: 122px; }
+.new-plain--all b { font-size: 18px; line-height: 25px; }
+.new-plain--all small { color: #6d6552; font-size: 13px; line-height: 18px; }
+.home-row__track > a.new-plain:hover { text-decoration: none; }
+.home-row__track > a.new-plain--pic { overflow: hidden; padding-right: 130px; }
+.new-plain__pic { position: absolute; top: 0; right: 0; bottom: 0; width: 112px; }
+.new-plain__pic .job-photo { height: 100%; }
+.new-today--plain .home-row__track:has(> .new-plain--empty) { grid-auto-columns: 100%; }
+.home-row__track > a.new-plain--empty { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; min-height: 96px; padding: 18px 24px; color: #4b5563; font-size: 15px; }
+.new-plain--empty b { display: flex; align-items: center; gap: 4px; flex: none; color: var(--near-green); font-weight: 600; }
+
 .ad-badge { width: fit-content; margin: 10px 0 0 auto; padding: 2px 8px; border: 1px solid #dfe3e8; border-radius: 6px; background: #fff; color: #8a929c; font-size: 11px; line-height: 16px; }
 .ad-image__card { position: relative; display: block; height: 250px; border-radius: 18px; overflow: hidden; background: #1f2937; }
 .ad-image__card > .job-photo { height: 100%; }
@@ -117,6 +145,13 @@
 
 .home-row.ad-basic { --cols: 4; --gap: 14px; border-top: 0; padding-top: 0; }   /* 기존 공고 목록과 같은 카드·같은 칸 폭 */
 .ad-basic .home-row__track { grid-template-columns: none; }
+.ad-basic--grid .home-row__track { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }   /* PC: 4칸씩 아래로 */
+.all-jobs { position: relative; display: flex; align-items: center; height: 112px; margin-top: 20px; padding-left: 150px; overflow: hidden; border: 1px solid #e6dfcd; border-radius: 14px; background: linear-gradient(165deg, #f3efe5, #faf5ec); color: var(--near-green); text-decoration: none; }
+.all-jobs:hover { background: #efe8d8; color: var(--near-green); text-decoration: none; }
+.all-jobs:focus-visible { outline: 2px solid var(--near-green); outline-offset: 2px; }
+.all-jobs img { position: absolute; left: 40px; bottom: 6px; height: 100px; }
+.all-jobs b { display: block; font-size: 21px; font-weight: 800; }
+.all-jobs small { display: block; margin-top: 4px; color: #6b7280; font-size: 14px; }
 
 @media (max-width: 760px) {
   .hme-mobile-toolbar .near-link { min-height: 0; padding: 4px 0; border: 0; background: none; color: var(--near-green); font-size: 13px; }

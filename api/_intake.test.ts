@@ -4,6 +4,7 @@ import { createIntakeHandler, cleanJob, postedOn, DRY_RUN_MODELS, receiveKeyName
 import { readFileSync } from 'node:fs'
 import { channelFor, holdName, usesIntake } from './_lib/intake-store.ts'
 import { archivedSource, countingCalls, readOnlyDb, workplaceAudit, downloadImage, intakeDb, intakeDeps, readPosterText, receiveOne, replayCheck, replayOne, replaySources, storePostImages, tryOne } from './_lib/intake-runtime.mjs'
+import { readPlaceByAi } from '../scripts/ocr/read-place-ai.mjs'
 import { IMAGE_GONE } from './_lib/intake-finish.mjs'
 
 /** 가짜 위치 확인 답에 실제 위치 확인(precheckLocation)처럼 근무지 번호 목록(workplaces)을 붙인다(2026-12-17 ①) — 찾은 지점마다 w1·w2…, 좌표는 가짜 답이 지점마다 준 것. 이미 있으면 그대로. */
@@ -587,6 +588,10 @@ const readers = {
   assert(!JSON.stringify(listed).includes('Liên hệ') && !JSON.stringify(listed).includes('0987'), '목록에 원문 글자 없음')
   same((await replaySources(db, { jobIds: [7806, 9001] })).map((e: Row) => e.name), [name], '공고 번호로 고르기 — 보관 원본이 없는 공고는 빠짐')
   same((await replaySources(db, { source: 'facebook', jobIds: [7806] })).length, 2, '수집원·번호를 같이 써도 같은 줄은 한 번')
+  // 사진만 있는 글은 본문 지문이 모두 같다 — 보관한 사진 글자로 서로 다른 글을 가른다(같은 포스터는 같은 지문)
+  for (const [n, t] of [['p1', 'KCN A'], ['p2', 'KCN B'], ['p3', 'KCN A']] as const) await store.artifactInsertIfAbsent('crawl-source', n, { ...fb, source: 'zalo', source_text: '' }, { text_sha256: 'blank', poster_reads: { [n]: t }, history: [] })
+  const digest = Object.fromEntries((await replaySources(db, { source: 'zalo' })).map((e: Row) => [e.name, e.text_sha256]))
+  assert(digest.p1 !== digest.p2 && digest.p1 === digest.p3 && digest.p1 !== 'blank', '사진만 있는 글의 지문')
   const kept = await archivedSource(db, name)
   assert(kept?.job.source === 'facebook' && kept.job_ids.includes(7806), '보관 원문 등록 대상: 받은 묶음 + 이 글에서 나온 공고 번호')
   assert(await archivedSource(db, 'f'.repeat(64)) === null, '보관 줄이 없으면 null')
@@ -622,6 +627,12 @@ const readers = {
     trace: { reasons: ['administrative_boundary:mismatch'], google_place: { name: 'OK Mokchang Hà Nội', address: '12 Phố X, Hà Nội', lat: 21.0285, lng: 105.8542 } } }) })
   same(outside.check.google_place, { name: 'OK Mokchang Hà Nội', address: '12 Phố X, Hà Nội', lat: 21.0285, lng: 105.8542 }, '따르지 않은 Google 장소의 이름·주소·좌표')
   same(Object.keys(unreg.check).includes('google_place'), false, 'Google 장소가 없으면 싣지 않음')
+  // 지도 후보를 AI가 고르는 답의 모양(대표 2026-12-24)
+  const q = { company: 'DELI', workplace: '', address: 'x', text: 'y', candidates: ['a', 'b'] }
+  same(await readPlaceByAi(q, async () => ({ pick: 2, why: 'same_place' })), { pick: 2, why: 'same_place' }, '후보 번호로만 답')
+  same(await readPlaceByAi(q, async () => ({ pick: 2, why: 'not_enough' })), { pick: 0, why: 'not_enough' }, '확실하지 않으면 고르지 않은 것')
+  for (const bad of [{ pick: 3, why: 'same_place' }, { pick: '1', why: 'same_place' }, { pick: 1, why: 'sure' }, null])
+    same(await readPlaceByAi(q, async () => bad).catch((e: Error) => e.message), 'bad_answer', '지도에 없는 번호·모르는 답은 오류')
   const office = await replayOne(db, loneName, { readers: { ...readers, readOccupationByAi: async () => ({ code: '33220', evidence: 'Tuyển phụ bếp', roles: [{ code: '33220', role: 'NVKD 0987654321' }] }) },
     readAddress: async () => ({}), precheck: async () => ({ findable: true, kind: 'exact', location: 'Lô 5 KCN Quế Võ, Bắc Ninh', points: [{ address: 'Lô 5 KCN Quế Võ, Bắc Ninh', lat: 21, lng: 106 }], company: 'Công ty TNHH ABC Vina' }) })
   same(office.kind, 'register', '대분류 3도 수집(대표 2026-12-22)')
@@ -735,6 +746,18 @@ console.log('intake: 받기 전용 열쇠·받지 않는 칸·요청 처리·시
   const ro = readOnlyDb(real)
   same(await (ro.from('x') as any).select().eq(), { data: ['x'], error: null }, '읽기는 그대로')
   same(await (ro.from('research_artifacts') as any).upsert({}, {}), { data: null, error: null }, '쓰기는 보내지 않음')
+  // 지도 검색 결과 저장만 보낸다(대표 2026-12-25) — 보류함·원본 등 같은 표의 다른 종류, 다른 표, 다른 쓰기는 그대로 막음
+  {
+    const kept: string[] = []
+    const cacheDb = { from: (t: string) => ({ upsert: async (r: Row) => { kept.push(`${t}:upsert:${r.kind}`); return { error: null } }, insert: async () => { kept.push(`${t}:insert`); return {} } }), rpc: async () => ({}) }
+    const c = readOnlyDb(cacheDb)
+    await (c.from('research_artifacts') as any).upsert({ kind: 'map-r1-query', name: 'k' }, { onConflict: 'kind,name' })
+    await (c.from('research_artifacts') as any).upsert({ kind: 'location-hold' }, {})
+    await (c.from('research_artifacts') as any).upsert([{ kind: 'map-r1-query' }], {})
+    await (c.from('research_artifacts') as any).insert({ kind: 'map-r1-query' })
+    await (c.from('local_jobs') as any).upsert({ kind: 'map-r1-query' }, {})
+    same([kept, c.blocked.writes], [['research_artifacts:upsert:map-r1-query'], 4], '지도 검색 결과만 저장')
+  }
   same(await (ro.from('t') as any).insert({}).select('id').single(), { data: null, error: null }, '이어 붙인 쓰기도 보내지 않음')
   same(await ro.rpc('external_api_reserve', {}), { data: false, error: null }, '월 한도 예약은 실제 DB가 판정(한도면 지도 안 부름)')
   same((await ro.rpc('location_site_memory', {})).data, 'r', '읽기 함수는 보냄')

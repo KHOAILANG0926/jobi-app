@@ -1,4 +1,4 @@
-import {originalProvincesFor,areaContains,nearParkProvince,ADMINISTRATIVE_AREAS} from '../../src/lib/administrativeArea.ts'
+import {originalProvincesFor,areaContains,nearParkProvince,parkWithinProvince,ADMINISTRATIVE_AREAS} from '../../src/lib/administrativeArea.ts'
 import {sourcePoints} from './location-point-oracle.mjs'
 // 도시 경계 자료가 없으면 전국 사각형 같은 것으로 대신하지 않고 original_boundary_unavailable로 실패한다.
 // 방법 변경(#728 R2, 운영 검사 모순 해결): 예전에는 공개 지도의 메인·상세 핀을 여기서도 읽었으나 ① 메인 지도는 화면 안의 핀만 그리므로(homeMapClusters.ts) 기본 화면에서는 항상 0개 —
@@ -26,7 +26,8 @@ export function administrativeBoundaryIssues(jobs, locations, boundaryProvider=(
  return issues
 }
 
-const boundaryGap=(row,job,p)=>row?.geocode_source==='Google'&&nearParkProvince(row.raw_address||job.location,job.location,p)
+// 공단 자체의 위치(gate)는 서버가 쓴 공단 성 검사(parkWithinProvince — 지금 성으로 합쳐진 옛 성 땅 포함) 그대로 본다 — VietMap·Goong이 찾은 공단도 같다(#1828).
+const boundaryGap=(row,job,p)=>!!row&&((row.geocode_source==='Google'&&nearParkProvince(row.raw_address||job.location,job.location,p))||(row.point_kind==='gate'&&parkWithinProvince(row.raw_address||job.location,job.location,'',p)))
 // 단순화한 경계 밖이지만 공단·성 기준으로 인정한 Google 점의 공고 번호(근거 출력용).
 export function boundaryGapJobs(jobs, locations) {
  return jobs.filter(job=>{

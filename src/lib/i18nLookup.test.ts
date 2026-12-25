@@ -13,6 +13,7 @@ assert(lookupIn(ko, 'Lương cứng 8tr') === '기본급 8백만' && lookupIn(en
 assert(lookupIn(ko, '12 – 14 triệu VNĐ / tháng') === '12 – 14백만 동/월', '1d VNĐ')
 assert(lookupIn(ko, 'Số 2 Vũ Kiệt') === null && lookupIn(ko, 'Chạy bàn: 30k-35k/ 1h + thưởng + tip') === null, '1e 주소·섞인 글자는 그대로')
 assert(localizeSalaryUnits('vi', '8 triệu') === '8 triệu', '1f 베트남어는 그대로')
+assert(localizeSalaryUnits('ko', 'Theo poster: 26K/giờ · 7-9 triệu/tháng').startsWith('포스터 기준: ') && localizeSalaryUnits('en', 'Theo poster: 8 triệu').startsWith('Per poster: '), '1g 포스터 급여 앞말도 번역')
 // 2) 화면이 만든 문구(나이·직무별 요약)
 assert(lookupIn(ko, '16–50 tuổi') === '16–50세' && lookupIn(en, 'Thu nhập') === 'Income', '2a 나이·이름표')
 assert(lookupIn(ko, 'Khác nhau theo 2 vị trí — xem chi tiết') === '2개 직무별로 상이 — 상세 보기', '2b 직무별 다름')

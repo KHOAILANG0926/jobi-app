@@ -53,10 +53,10 @@ try {
     await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
    }
    if(width!==390 && await page.locator('.hmx-bar').count()>0) {
-    // 대표 2026-12-21 PC 시안: 새 PC 화면은 최소~최대 월급 펼침 메뉴, 예전 화면·모바일은 급여 표 칸(두 화면 모두 통과).
-    const min=page.getByRole('combobox',{name:'Lương tối thiểu',exact:true}),max=page.getByRole('combobox',{name:'Lương tối đa',exact:true})
-    await min.selectOption('8000000');await max.selectOption('15000000')
-    assert.equal(await min.inputValue(),'8000000');assert.equal(await max.inputValue(),'15000000')
+    // 대표 2026-12-25: PC 지도 조건 줄은 월급 한 칸 + 근무 형태 칸(최대 월급 칸은 뺌 — "월급은 하나").
+    const min=page.getByRole('combobox',{name:'Lương tối thiểu',exact:true}),type=page.getByRole('combobox',{name:'Hình thức làm việc',exact:true})
+    await min.selectOption('8000000');await type.selectOption('full_time')
+    assert.equal(await min.inputValue(),'8000000');assert.equal(await type.inputValue(),'full_time')
     await page.locator('.hmx-bar').screenshot({path:out+`/salary-${width}.png`})
    } else {
    const ticket=page.locator('.salary-ticket')

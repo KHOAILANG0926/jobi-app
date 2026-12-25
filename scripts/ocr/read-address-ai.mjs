@@ -18,6 +18,7 @@ Rules:
 - If the post gives no workplace but tells applicants where to go for the interview or to apply in person, answer that place.
 - Do not answer: the head office or registered office when the work is elsewhere; contact lines (phone, Zalo, email, fanpage — an "Địa chỉ" line giving the hiring shop's or workplace's own address is the workplace even when it is written next to the contacts, unless the post says the work is elsewhere); places the candidate should live near or travel routes; a recruiting area that is only a province or district list; the company's other branches that this post does not hire for.
 - If only a province, district or ward is written for the workplace (no more detail), answer that as written.
+- An industrial park named as the site of the jobs (for example "KCN <name> <number>" standing in the headline or opening line) is a workplace: answer the park name with the area written next to it.
 - Answer an empty list if the post says nothing about where the work is.
 - For each workplace with an explicit map link, latitude/longitude pair or Plus Code, copy that exact value into pins together with its exact address from addresses. Never use a separate interview or recruitment pin. Use an empty address for a pin-only workplace.
 Answer only JSON: {"addresses": ["<exact text>", ...], "pins": [{"address": "<exact address>", "value": "<exact map reference>"}]}
