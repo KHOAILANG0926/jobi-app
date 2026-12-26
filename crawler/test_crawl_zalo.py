@@ -226,6 +226,15 @@ def test_posted_days():
     posted_days()
 
 
+def sender_kinds():
+    got = crawl_zalo.sender_kinds(["Nguyễn Thị Hoa", "nguyễn thị  hoa", "Trường Giang", "HR Luxshare", "Cty Goertek Vina", "Luxshare Linh", "王小明", "Quỳnh Như"])
+    assert got == {"보낸 사람": 7, "회사 낱말": 1, "채용·인력 낱말만": 1, "베트남 이름이 아닌 낱말": 1, "한자만": 1, "사람 이름뿐": 3}, got
+
+
+def test_sender_kinds():
+    sender_kinds()
+
+
 def probe_shape():
     """확인(probe)의 구조 기록: 같은 사람의 글·사진은 같은 기호, 다른 사람은 다른 기호. 이름·번호·글은 찍지 않는다."""
     row = lambda uid, msg, inner: f'<div class="chat-item"><div id="uid_{uid}"></div><div id="bb_msg_id_{msg}">{inner}</div></div>'
@@ -240,6 +249,8 @@ def probe_shape():
         page.set_content(html)
         with contextlib.redirect_stdout(out):
             crawl_zalo.shape(page, "T")
+        page.set_content(html.replace('class="message-sender-name"', 'class="message-sender-name-content"'))
+        assert page.evaluate(crawl_zalo.SENDERS_JS) == ["Người A", "Người B"]  # 메모리에서만 셈
         browser.close()
     lines = out.getvalue().splitlines()
     assert "사진1" in lines[1] and '"#uid_": "A"' in lines[1] and '".message-sender-name": "A"' in lines[1], lines
@@ -303,6 +314,7 @@ if __name__ == "__main__":
     cookie_forms()
     session_reuse()
     posted_days()
+    sender_kinds()
     probe_shape()
     print(f"Zalo fixture: {len(bodies)} dry-run requests")
     if "--json" in sys.argv:
