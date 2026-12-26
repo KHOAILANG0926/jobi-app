@@ -434,7 +434,7 @@ COMMENTS_JS = """() => {
 }"""
 
 # 글 하나의 화면(대표 2026-12-25 "번호를 안 올릴 리 없다"): 글쓴이의 글 전체(그림 글자 0️⃣ 포함)·글에 붙은 링크·댓글마다 글쓴이가 쓴 것인지.
-# 글쓴이 확인 = 글 제목 줄 이름의 그룹 회원 번호와 댓글 이름의 회원 번호가 같음(회원 번호는 화면 안에서만 비교하고 넘기지 않는다).
+# 글쓴이 확인 = 글 제목 줄 이름의 그룹 회원 번호와 댓글 이름의 회원 번호가 같음(비교는 화면 안에서). 글쓴이 회원 번호(who)는 번호 없는 글의 연락처로만 쓰고(대표 2026-12-26) 로그에 남기지 않는다. 익명 글이면 비운다.
 POST_PAGE_JS = """(head) => {
   const COMMENT = /댓글|답글|bình luận|phản hồi|comment|reply/i
   const isComment = a => COMMENT.test(a.getAttribute('aria-label') || '')
@@ -471,11 +471,12 @@ POST_PAGE_JS = """(head) => {
   const author = n => [...n.querySelectorAll(USER)].find(a => !inComment(a) && uid(a))
   let who = ''
   for (let n = box; n && n !== document.body && !n.matches('[role="main"]') && !n.querySelector('h1'); n = n.parentElement) if ((who = uid(author(n)))) break
+  const anon = /익명|ẩn danh|anonymous/i.test([...document.querySelectorAll(USER)].filter(a => !inComment(a) && uid(a) === who).map(a => (a.getAttribute('aria-label') || '') + ' ' + a.innerText).join(' '))
   const comments = [...document.querySelectorAll('[role="article"]')].filter(isComment).map(a => {
     const names = [...a.querySelectorAll(USER)].filter(n => inComment(n) === a)
     return { mine: !!who && uid(names[0]) === who, text: read(a, false), links: links(a, false) }
   })
-  return { text: read(box, true), links: links(box, true), author: !!who, comments }
+  return { text: read(box, true), links: links(box, true), author: !!who, who: anon ? '' : who, comments }
 }"""
 
 # ── 한국 사이트로 일자리 보내기(대표 2026-12-23 "일자리 먼저 올리고 나머지 자료들은 일단 모아놔") ──────────
@@ -620,7 +621,7 @@ def job_lines(text: str) -> list[str]:
     return [x.strip() for x in clean_post_text(text).splitlines() if x.strip()]
 
 
-def job_fields(text: str, r: dict, est: str | None = None, pic_phone: str = "") -> dict:
+def job_fields(text: str, r: dict, est: str | None = None, pic_phone: str = "", fb: str = "") -> dict:
     """AI 답 하나를 원문과 대조한다. 돌려주는 값: 받는 곳에 보낼 칸 또는 {'skip': 이유}. 원문에 글자 그대로 없는 값은 쓰지 않는다."""
     if r.get("skip") in JOB_SKIPS:
         return {"skip": r["skip"]}
@@ -634,7 +635,7 @@ def job_fields(text: str, r: dict, est: str | None = None, pic_phone: str = "") 
     area, phone = quoted("area", 100), korean_phone(text) or pic_phone
     if not area or r.get("sido") not in SIDO:
         return {"skip": "no_area"}
-    if not phone:
+    if not phone and not fb:
         return {"skip": "no_phone"}
     facts = job_facts(text, r, est)
     if facts.get("end") and facts["end"] < datetime.now(timezone(timedelta(hours=9))).date().isoformat():
@@ -643,10 +644,10 @@ def job_fields(text: str, r: dict, est: str | None = None, pic_phone: str = "") 
     lot = re.match(r".*?[가-힣\d]+(?:로|길|동|리|가)\s*\d+(?:-\d+)?(?!\d|-|번?길)", area)
     # 같은 사람이 같은 곳의 같은 일을 다시 올리거나 여러 그룹에 올린 글은 한 건(원문 글자가 조금 달라도). 역은 'ga Nonhyeon'과 '논현역'이 같게 공식 이름으로 비교한다
     place = lot.group(0) if lot else facts.get("station") or area
-    key = "|".join([re.sub(r"\D", "", phone), r["kind"], re.sub(r"[\W_]+", "", _flat(place))])
+    key = "|".join([re.sub(r"\D", "", phone) or f"fb{fb}", r["kind"], re.sub(r"[\W_]+", "", _flat(place))])
     return {"source": "facebook", "source_id": "kr-" + hashlib.sha256(key.encode()).hexdigest()[:24], "kind": "job", "title": f"{JOB_KINDS[r['kind']]} – {place}",
             "text": clean_post_text(text), "job": r["kind"], "region": r["sido"], "address": area if lot else facts.get("station") or area,
-            "company": facts.get("shop", ""), "contact": phone, "facts": facts,
+            "company": facts.get("shop", ""), "contact": phone, "facts": facts, **({} if phone else {"facebook": fb}),
             **({"posted_on": est[:10]} if est else {})}  # 글이 올라온 날 — 받는 곳이 오래된 자리를 내리고, 다시 올라온 자리는 되살리는 기준
 
 
@@ -713,7 +714,7 @@ def ask_jobs(posts: list[dict]) -> None:
                 continue
             i = r.get("i")
             if isinstance(i, int) and 0 <= i < len(batch):
-                batch[i]["job"] = job_fields(batch[i]["text"], r, batch[i].get("est"), batch[i].get("pic_phone") or "")
+                batch[i]["job"] = job_fields(batch[i]["text"], r, batch[i].get("est"), batch[i].get("pic_phone") or "", batch[i].get("fb") or "")
 
 
 def extract_jobs(posts: list[dict]) -> None:
@@ -935,7 +936,7 @@ def page_contact(seen: dict | None) -> tuple[str, dict]:
         return "", {"found": f"unread_{(seen or {}).get('missing') or 'failed'}"}
     mine = [c for c in seen["comments"] if c["mine"]]
     links = seen["links"] + [u for c in mine for u in c["links"]]
-    note = {"links": sorted({k for u in links if (k := link_kind(u))}), "author": seen.get("author", False), "comments": len(seen["comments"]), "mine": len(mine)}
+    note = {"links": sorted({k for u in links if (k := link_kind(u))}), "author": seen.get("author", False), "fb": bool(seen.get("who")), "comments": len(seen["comments"]), "mine": len(mine)}
     for where, texts in (("post", [seen["text"]]), ("link", [urllib.parse.unquote(u) for u in links if link_kind(u) in ("tel", "zalo")]), ("author_comment", [c["text"] for c in mine])):
         for t in texts:
             if phone := korean_phone(re.sub(r"^(tel:|https?://zalo\.me/)", "", digits_shown(t))):
@@ -967,13 +968,19 @@ async def read_post_page(page, url: str, text: str) -> dict | None:
     return await page.evaluate(POST_PAGE_JS, text[:40])
 
 
+def page_done(job: dict) -> bool:
+    """글 화면을 이미 끝까지 본 글(글쓴이 연락처를 읽기 전에 본 글은 한 번 더 연다)."""
+    note = job.get("page") or {}
+    return "fb" in note or note.get("found") == "unread_gone"
+
+
 async def contact_from_pages(page, ctx, posts: list[dict], most: int):
-    """번호 없이 버린 최근 구인 글은 글 화면을 한 번 열어 글쓴이가 적은 번호를 찾는다. 로그에는 건수만. 돌려주는 값: (화면, 번호를 찾은 글 — 칸은 아직 안 읽음)."""
-    todo = [p for p in posts if (p.get("job") or {}).get("skip") == "no_phone" and not p["job"].get("page") and p.get("url")][:most]
+    """번호 없이 버린 최근 구인 글은 글 화면을 한 번 열어 글쓴이가 적은 번호를 찾고, 없으면 글쓴이 Facebook을 연락처로 쓴다. 로그에는 건수만. 돌려주는 값: (화면, 연락처를 찾은 글 — 칸은 아직 안 읽음)."""
+    todo = [p for p in posts if (p.get("job") or {}).get("skip") == "no_phone" and not page_done(p["job"]) and p.get("url")][:most]
     found, tally, missed, shapes = [], {}, 0, []
     for p in todo:
         if missed >= 5:  # 연달아 못 읽으면 화면 모양이 바뀐 것 — 나머지는 열지 않는다(계정 접속 낭비 방지)
-            tally["left"] = len(todo) - sum(tally[k] for k in tally if not k.startswith("link_"))
+            tally["left"] = len(todo) - sum(tally[k] for k in tally if k != "fb" and not k.startswith("link_"))
             break
         await page.wait_for_timeout(random.randint(8000, 15000))
         seen = await limited(read_post_page(page, p["url"], p["text"]), 120, "글 화면", page)
@@ -984,6 +991,10 @@ async def contact_from_pages(page, ctx, posts: list[dict], most: int):
             tally[k] = tally.get(k, 0) + 1
         if phone:
             p["pic_phone"], p["job"] = phone, None
+            found.append(p)
+        elif note.get("fb"):
+            tally["fb"] = tally.get("fb", 0) + 1
+            p["fb"], p["job"] = seen["who"], None
             found.append(p)
         elif not note["found"].startswith("unread") or note["found"] == "unread_gone":
             p["job"]["page"] = note
