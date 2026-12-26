@@ -14,6 +14,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -171,6 +172,28 @@ SHAPE_JS = r"""() => {
 OUTSIDE_JS = r"""() => [...new Set([...document.querySelectorAll('#messageView *')]
   .filter(e => !e.children.length && !e.closest('.chat-message') && e.textContent.trim() && e.textContent.trim().length <= 24)
   .map(e => (e.className || e.parentElement.className || e.tagName) + '=' + e.textContent.trim().replace(/\p{L}/gu, 'a').replace(/\d/g, '#')))].slice(0, 12)"""
+
+
+# 보낸 사람 이름에 회사 단서가 얼마나 있는지 세는 용도(대표 2026-12-26 질문). 이름은 메모리에서만 세고 어디에도 찍거나 저장하지 않는다.
+SENDERS_JS = r"""() => [...new Set([...document.querySelectorAll('#messageView .chat-item .message-sender-name-content')]
+  .filter(e => !e.closest('.quote, .reply-message')).map(e => e.textContent.trim()).filter(Boolean))]"""
+COMPANY_WORD = re.compile(r"(?<!\w)(cty|công ty|cong ty|company|corp|group|co\.?,? ?ltd|tnhh|vina|vietnam|việt nam|electronics?|technology|tech|kcn)(?!\w)|公司|集团|电子|科技|厂", re.I)
+HR_WORD = re.compile(r"(?<!\w)(hr|tuyển dụng|tuyen dung|nhân sự|nhan su|việc làm|viec lam|cung ứng|recruit\w*|headhunt\w*)(?!\w)|招聘|人事|人力", re.I)
+VIET_SYLLABLE = re.compile(r"(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnpqrstvx])?[aeiouy]{1,3}(ch|ng|nh|[cmnpt])?")
+
+
+def sender_kinds(names) -> dict:
+    """보낸 사람 이름 → 종류별 사람 수. 이름 자체는 돌려주지 않는다."""
+    out = {"보낸 사람": 0, "회사 낱말": 0, "채용·인력 낱말만": 0, "베트남 이름이 아닌 낱말": 0, "한자만": 0, "사람 이름뿐": 0}
+    for name in {re.sub(r"\s+", " ", n).strip().lower() for n in names if n.strip()}:
+        out["보낸 사람"] += 1
+        plain = unicodedata.normalize("NFD", name.replace("đ", "d"))
+        words = re.findall(r"[a-z]{4,}", "".join(c for c in plain if not unicodedata.combining(c)))
+        kind = ("회사 낱말" if COMPANY_WORD.search(name) else "채용·인력 낱말만" if HR_WORD.search(name)
+                else "베트남 이름이 아닌 낱말" if any(not VIET_SYLLABLE.fullmatch(w) for w in words)
+                else "한자만" if re.search(r"[\u4e00-\u9fff]", name) and not re.search(r"[a-z]", plain) else "사람 이름뿐")
+        out[kind] += 1
+    return out
 
 
 def shape(page, name: str) -> None:
@@ -705,11 +728,14 @@ def main(argv=None):
             print(f"채용 방 이름: {groups}")
             if args.probe:
                 print(f"로그인됨 · 채용 그룹 후보 {len(groups)}개")
+                senders = []
                 for name in groups:
                     if open_group(page, name):
                         shape(page, name)
                         days = [posted_day(r["day"]) or "날짜 없음" for r in read_group(page, name)]
                         print(f"[구조] {name} 게시일: { {d: days.count(d) for d in dict.fromkeys(days)} } · 글 밖 칸 {page.evaluate(OUTSIDE_JS)}")
+                        senders += page.evaluate(SENDERS_JS)
+                print(f"[보낸 사람] 이름 없이 사람 수만: {json.dumps(sender_kinds(senders), ensure_ascii=False)}")
                 return 0
             batch, opened = collect(page, groups, limit)
         finally:
