@@ -18,6 +18,8 @@ const UNFOUND_RECHECK_DAYS = 7
 const SOURCE_HISTORY_LIMIT = 50
 const EVENT_KEYS = ['stage', 'route', 'outcome', 'reason', 'job_id', 'hidden', 'text_sha256']
 
+/** 원본 보관 줄(crawl-source)에 남기는 그 글의 판정 결과: 내용 지문·수집 규칙 판·결과·만든 공고 번호. */
+export type Judged = { key: string; rules: string | null; at: string; status: string; reason?: string; job_ids?: number[] }
 export type ArtifactRow = { payload: Record<string, unknown>; meta: Record<string, unknown> }
 export type ExistingRow = Record<string, unknown> & { id: number }
 /** DB 통로 — 실제 연결(api/_lib)과 시험의 가짜가 같은 모양을 구현한다. 실패는 예외로. */
@@ -31,6 +33,8 @@ export type IntakeDb = {
   artifactsDue(kind: string, statuses: string[], before: string, limit: number, opt?: { reason?: string; offset?: number }): Promise<(ArtifactRow & { name: string })[]>
   /** meta.next_at이 아직 nextAt 그대로인 줄만 meta를 바꾼다 — 바꿨으면 true(같은 줄을 두 요청이 함께 다시 확인하지 않게). */
   artifactClaim(kind: string, name: string, nextAt: string, meta: Record<string, unknown>): Promise<boolean>
+  /** 글 내용(contentKey)이 같은 원본 줄의 지난 판정(meta.judged) 가운데 가장 최근 것. 없으면 null. */
+  judgedByContent(key: string): Promise<Judged | null>
   /** 등록 입구 public.ingest_job — 공고 번호를 돌려준다. */
   ingest(payload: Record<string, unknown>): Promise<number>
   /** 수집원 하나의 기존 공고 줄("[source:<site>]" 표시 + 그 사이트 주소로 시작하는 줄) — 같은 공고 판정에 쓰는 칸만(id·title·company·location·source_url).
@@ -558,7 +562,7 @@ export function publishDiag(pub: Published | undefined): PublishDiag {
 }
 
 /** 받는 곳 한 건 처리의 선택 값 — 기존 공고 보완·새 지점 등록도 같은 값을 이어 받는다. */
-export type ReceiveOpt = { times?: Record<string, string>; route?: string; keep?: typeof holdJob; link?: Record<string, string>; newOnly?: boolean } & SaveHooks
+export type ReceiveOpt = { times?: Record<string, string>; route?: string; keep?: typeof holdJob; link?: Record<string, string>; newOnly?: boolean; rules?: string | null } & SaveHooks
 type ReceiveContext = {
   note: (of: IntakeJob, event: Record<string, unknown>) => Promise<void>
   hold: (of: IntakeJob, reason: string, status: 'held' | 'review' | 'unfound' | 'rejected', record?: Record<string, unknown>) => Promise<Received>
@@ -625,7 +629,73 @@ export async function receiveJob(db: IntakeDb, engine: IntakeEngine, job: Intake
     await note(job, id != null ? { outcome: 'refreshed', job_id: id, ...extra } : { outcome: 'existing', reason: EXISTING_REASON, job_id: known.row.id })
     return id != null ? { status: 'refreshed', job_id: id, ...extra } : { status: 'existing', job_id: known.row.id }
   }
-  return registerNew(db, engine, job, opt, ctx)
+  // 글과 사진이 모두 똑같은 글은 AI·지도를 부르기 전에 지난 판정으로 끝낸다(대표 2026-12-26). 보류함 다시 확인은 그 줄을 다시 판정하는 일이라 거치지 않는다.
+  const key = await contentKey(job)
+  if (!opt.keep) {
+    const again = await repeatedPost(db, job, key, opt, note).catch(() => null)  // 조회 실패는 '처음 보는 글' — 평소대로 판정한다
+    if (again) return again
+  }
+  const got = await registerNew(db, engine, job, opt, ctx)
+  await rememberJudged(db, job, key, opt.rules ?? null, got)
+  return got
+}
+
+// ── 똑같은 글(대표 2026-12-26: 최근 14일 Zalo 글의 71%가 글·사진이 똑같은 재게시) ─────────────────────────────────
+/** 판정에 들어가는 받은 값 전부의 지문 — 원문·사진(우리 저장소의 내용 지문 경로)·연락처·제목·회사·지역·마감. 하나라도 다르면 다른 글이다(사진만 같고 글이 다르면 막지 않음).
+ *  글 번호·글 주소·게시일은 넣지 않는다(다시 올린 글마다 다르다). */
+const CONTENT_FIELDS = ['source_text', 'images', 'employer_phone', 'contact_zalo', 'title', 'company', 'location', 'work_locations', 'application_deadline']
+export const contentKey = (job: IntakeJob) => sha256(JSON.stringify(CONTENT_FIELDS.map((k) => (blankValue(job[k]) ? null : job[k]))))
+
+/** 이 결과를 다음 똑같은 글에 쓸 수 있는가: 끝난 판정만 — 보류(지금 확인 못 함)·오류·DB 규칙 거부·일부 지점 보류는 다시 판정해야 한다. */
+async function rememberJudged(db: IntakeDb, job: IntakeJob, key: string, rules: string | null, got: Received): Promise<void> {
+  let result: Pick<Judged, 'status' | 'reason' | 'job_ids'> | null = null
+  if (got.status === 'registered') { if (!got.held_branches) result = { status: 'registered', job_ids: [...got.job_ids, ...(got.existing ?? [])] } }
+  else if (got.status === 'existing') result = { status: 'registered', job_ids: [got.job_id] }
+  else if ((got.status === 'refused' || got.status === 'rejected' || got.status === 'review') && !DB_RULE.test(got.reason)) result = { status: got.status, reason: got.reason }
+  if (!result) return
+  try {
+    const name = await holdName(job), row = await db.artifactGet(SOURCE_KIND, name)
+    if (row) await db.artifactSetMeta(SOURCE_KIND, name, { ...row.meta, judged: { key, rules, at: now(), ...result } satisfies Judged })
+  } catch { /* 기록 실패는 판정 결과를 뒤집지 않는다 — 다음 똑같은 글을 한 번 더 판정할 뿐이다 */ }
+}
+
+/** 이미 만든 공고가 끝나 다시 올린 글을 재모집으로 봐야 하는가: 마감이 지났거나, 중복으로 내렸는데 대신한 공고도 끝났을 때. 관리자가 숨긴 공고는 다시 살리지 않는다. */
+async function jobEnded(db: IntakeDb, row: ExistingRow): Promise<boolean> {
+  if (row.admin_hidden === true) return false
+  if (deadlinePassed(row.application_deadline)) return true
+  if (row.active !== false || row.duplicate_status !== 'duplicate') return false
+  const kept = row.duplicate_of == null ? null : await db.existingRow(Number(row.duplicate_of))
+  return !kept || (kept.admin_hidden !== true && (kept.active === false || deadlinePassed(kept.application_deadline)))
+}
+
+/** 똑같은 글의 지난 판정으로 답한다. 새로 판정해야 하면 null.
+ *  등록된 글: 공고가 끝났으면 재모집으로 다시 판정하고, 아니면 새로 등록하지 않고 공개 중인 공고의 게시일만 더 늦은 날로 고친다.
+ *  거절된 글(사람 확인 대기 포함): 같은 수집 규칙 판(rules)으로 판정한 것만 같은 사유로 끝낸다 — 규칙이 바뀌었거나 판을 모르면 다시 판정한다. */
+async function repeatedPost(db: IntakeDb, job: IntakeJob, key: string, opt: ReceiveOpt, note: ReceiveContext['note']): Promise<Received | null> {
+  const past = await db.judgedByContent(key)
+  if (!past) return null
+  if (past.status !== 'registered') {
+    if (!opt.rules || past.rules !== opt.rules) return null
+    const status = past.status as 'refused' | 'rejected' | 'review', reason = str(past.reason)
+    await note(job, { outcome: status === 'refused' ? 'ingest_rejected' : status, reason, repeat: true })
+    return { status, reason }
+  }
+  const rows: ExistingRow[] = []
+  for (const id of past.job_ids ?? []) {
+    const row = await db.existingRow(id)
+    if (!row || await jobEnded(db, row)) return null
+    rows.push(row)
+  }
+  if (!rows.length) return null
+  const posted = str(job.source_posted_on).slice(0, 10)
+  for (const row of rows) {
+    if (opt.newOnly || row.active !== true || !ISO_DAY.test(posted) || posted <= str(row.source_posted_on).slice(0, 10)) continue
+    const payload = { source_posted_on: posted, source: job.source, source_url: job.source_url, source_text: str(row.source_text) || str(job.source_text) }
+    // 게시일을 못 고쳐도 같은 글을 새로 등록하지 않는다
+    await db.ingest(buildPayload(payload, { jobId: row.id, updateFields: ['source_posted_on'] })).catch(() => undefined)
+  }
+  await note(job, { outcome: 'existing', reason: EXISTING_REASON, job_id: rows[0]!.id, repeat: true })
+  return { status: 'existing', job_id: rows[0]!.id }
 }
 
 /** 새 공고 판정·저장 — 받은 새 글과 기존 글의 새 지점(discoverNewBranches)이 같은 길을 쓴다(감사 F2).
@@ -746,7 +816,7 @@ export type Retried = { name: string; status: string; reason: string }
  *  새 보류 줄을 만들지 않는다 — 판정이 다시 보류·제외면 같은 줄에 사유·횟수·이력을 잇는다. 등록되면 registered(공개는 기존 공개 판정대로).
  *  company = 회사 이름을 지정한 다시 확인(수집기 HOLD_ONLY): 보류 줄의 회사 칸(앞뒤 공백 제외)이 글자 그대로 같은 줄만 본다. 없으면 모든 줄. */
 export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
-  opt: { accepts?: (source: string) => boolean; company?: string } & SaveHooks = {}): Promise<Retried | null> {
+  opt: { accepts?: (source: string) => boolean; company?: string; rules?: string | null } & SaveHooks = {}): Promise<Retried | null> {
   const accepts = opt.accepts ?? ((source: string) => usesIntake(source))
   const company = opt.company == null ? null : str(opt.company).trim()
   const at = now()

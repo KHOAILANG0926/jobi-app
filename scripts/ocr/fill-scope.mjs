@@ -3,7 +3,7 @@
 // 이제 공고마다 ① 내용 지문(원문·글·포스터 글자·업종 한 줄) ② 기능별 규칙 지문(build·salary·hours) ③ 자기가 쓴 줄 키와 그때의 칸 번호표를 기록하고,
 // 다시 처리할 이유가 실제로 있는 공고만 고른다. 읽는 규칙 코드 자체는 바꾸지 않는다(규칙 함수는 그대로).
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const md5 = (s) => createHash('md5').update(s).digest('hex')
 const lib = (f) => readFileSync(new URL(`../../src/lib/${f}`, import.meta.url), 'utf8')
@@ -20,6 +20,17 @@ export function fillStamps(kindRules, executorSource) {
     salary: s([...['sourceSalary.ts', 'salaryReader.ts'].map(lib), ocr('salary-fill.mjs'), ocr('read-pay-time-ai.mjs')]),
     hours: s([lib('jobDescriptionExtract.ts'), ocr('read-pay-time-ai.mjs')]),
   }
+}
+
+/** 수집 규칙 판(대표 2026-12-26): 글을 받을지 거절할지 정하는 파일들의 지문. 거절된 똑같은 글은 이 판이 바뀔 때만 다시 판정한다.
+ *  설명 줄만 고친 것은 규칙 변경이 아니다. 판정에 쓰는 파일을 새로 만들면 여기에 넣는다(AI 판독기 read-*-ai.mjs는 저절로 들어간다). */
+const JUDGE_FILES = ['api/_lib/intake-store.ts', 'scripts/ocr/ai-ask.mjs', 'scripts/ocr/ai-reader.mjs', 'policy/job-criteria.json', 'policy/job-posting-rules.json',
+  ...['intakeEngine', 'locationPrecheck', 'autoLocationResolver', 'addressReader', 'companyReader', 'companyPlaceSearch', 'companyNameEvidence', 'industrialPark', 'administrativeArea',
+    'workplaceIdentity', 'posterSource', 'goongLocate', 'addressLocate'].map((f) => `src/lib/${f}.ts`)]
+export function judgeStamp(read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')) {
+  const readers = readdirSync(new URL('.', import.meta.url)).filter((f) => /^read-.*-ai\.mjs$/.test(f)).sort().map((f) => `scripts/ocr/${f}`)
+  const rules = (text) => text.split('\n').filter((line) => !/^\s*(?:\/\/|\/?\*)/.test(line)).join('\n')
+  return md5([...JUDGE_FILES, ...readers].map((f) => `${f}\n${rules(read(f))}`).join('\n')).slice(0, 12)
 }
 
 /** 관리자 선택 반영 줄(끝에 「// @admin-picks」 표시)은 규칙 지문에서 뺀다(대표 2026-12-17 관리자 분류 재사용).
