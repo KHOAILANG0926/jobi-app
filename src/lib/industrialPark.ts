@@ -131,12 +131,14 @@ export function isParkPlace(label: string, placeName: string): boolean {
   return want.length > 0 && PARK_START.test(foldText(placeName)) && want.join(' ') === got.join(' ')
 }
 
-/** 회사 이름이 원문에 없는 공단 공장 공고를 화면에 부르는 말(대표 2026-12-24). 회사 칸(DB)은 비워 둔다 — 같은 공단의 서로 다른 공장이 한 회사로 묶이지 않게. */
+/** 원문에 회사 이름이 없는 공고의 회사 자리에 보이는 말(대표 2026-12-26) — '회사명을 제공하지 않음'. */
+export const NO_COMPANY = 'Chưa cung cấp tên công ty'
+/** 회사 이름이 원문에 없는 공고를 화면에 부르는 말: 공단이 적힌 공고는 그 공단(대표 2026-12-24), 그 밖은 NO_COMPANY. 회사 칸(DB)은 비워 둔다 — 서로 다른 곳이 한 회사로 묶이지 않게. */
 export function shownCompany(company: string | null | undefined, ...addresses: (string | null | undefined)[]): string {
   const name = String(company ?? '').trim()
   if (name) return name
   const park = addresses.map(parkLabel).find(Boolean)
-  return park ? `Nhà máy tại ${park}` : ''
+  return park ? `Nhà máy tại ${park}` : NO_COMPANY
 }
 
 // "a|b": b가 a에 "mở rộng"만 붙은 이름인가

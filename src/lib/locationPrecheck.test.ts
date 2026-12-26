@@ -1,5 +1,5 @@
 // 수집 첫 단계 = 위치 확인(Lee 2026-11-06). 지도와 같은 resolver 결과 → 찾을 수 있음/없음.
-import { agencyByPhone, aiAddressesInSource, precheckCompany, precheckJob, precheckLocationText, precheckVerdict } from './locationPrecheck.ts'
+import { agencyByPhone, aiAddressesInSource, findableWithoutCompany, precheckCompany, precheckJob, precheckLocationText, precheckVerdict } from './locationPrecheck.ts'
 import { resolveAutoLocation } from './autoLocationResolver.ts'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 const v = (d: object) => precheckVerdict(d as never)
@@ -49,6 +49,10 @@ assert(precheckCompany({ company: "CareerLink's Client", source_text: 'Mô tả 
 assert(precheckCompany({ company: 'CareerLink’s Client', source_text: 'CTY BÁNH KẸO HỮU NGHỊ – TUYỂN LIÊN TỤC' }).name === 'CTY BÁNH KẸO HỮU NGHỊ', 'site placeholder client → read text')
 // AI가 회사 이름이 없다고 답한 공단 공장 글(대표 2026-12-24): 규칙이 이름을 대신 지어 붙이지 않는다
 assert(precheckCompany({ no_company: true, source_text: 'CTY BÁNH KẸO HỮU NGHỊ – TUYỂN LIÊN TỤC' }).name === '', 'AI said no company → rules do not invent one')
+// 회사 이름이 없어도 받는 근무지(대표 2026-12-26, 2026-12-26 Facebook 실제 글 4건): 번지·길 이름이 있으면 받고, 지역뿐이거나 없으면 예전 그대로
+for (const a of ['174 Hoàng Hoa Thám, Võ Cường, Bắc Ninh', 'Điện Máy Xanh – 33 Lý Thái Tổ, Bắc Ninh']) assert(findableWithoutCompany(a, false), `street address: ${a}`)
+for (const a of ['TP Bắc Ninh', 'KCN Thái Nguyên', 'KCN Quang Châu, Bắc Giang', '']) assert(!findableWithoutCompany(a, false), `not findable: ${a}`)
+assert(findableWithoutCompany('KCN Quang Châu, Bắc Giang', true) && !findableWithoutCompany('KCN, Bắc Giang', true), 'named park for factory posts only')
 assert(precheckCompany({ company: 'Chị Cindy', source_text: 'SAIGON RETRO CẦN TUYỂN 5 NỮ NHÂN VIÊN PHỤC VỤ BAR, QUẬN 1' }).name === 'SAIGON RETRO', 'site contact person → read text (2026-12-03 Vieclam.net)')
 assert(precheckCompany({ company: 'Chị Cindy', source_text: 'Cần tuyển nhân viên phục vụ' }).name === '', 'site contact person, no company in text → no company')
 assert(precheckCompany({ company: 'Công ty TNHH Client Việt Nam', source_text: '' }).name === 'Công ty TNHH Client Việt Nam', 'real name containing Client kept')

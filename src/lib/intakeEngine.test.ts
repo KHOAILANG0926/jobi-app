@@ -251,6 +251,11 @@ for (const [over, reason] of [
   }
   const noPark = await run({ ...occ('nha_may'), readAddresses: () => Promise.resolve({ addresses: ['KCN, Bắc Giang'] }) })
   eq([noPark.r.kind, noPark.sent.length], ['refused', 0], '어느 공단인지 모르면 수집 안 함')
+  // 번지·길 이름이 있으면 가게·식당도(대표 2026-12-26, 2026-12-26 Facebook 한국 식당 글). 지역뿐이면 예전 그대로 수집 안 함
+  const street = await run({ ...occ('nha_hang', '5131'), readAddresses: () => Promise.resolve({ addresses: ['174 Hoàng Hoa Thám, Võ Cường, Bắc Ninh'] }) }, fb({ company: 'Nhà tuyển dụng Facebook', source_text: 'Nhà hàng tuyển phục vụ\n174 Hoàng Hoa Thám, Võ Cường, Bắc Ninh' }))
+  eq([street.r.kind, street.r.kind === 'register' ? street.r.jobs[0]!.company : null, street.sent[0]?.no_company, street.sent[0]?.park_pin ?? null], ['register', '', true, null], '식당 + 상세 주소 → 등록, 회사 칸은 비움')
+  const city = await run({ ...occ('nha_hang', '5131'), readAddresses: () => Promise.resolve({ addresses: ['TP Bắc Ninh'] }) })
+  eq([city.r.kind, 'reason' in city.r ? city.r.reason : '', city.sent.length], ['refused', 'no_company_text', 0], '식당 + 지역뿐 → 수집 안 함')
   const down = await run({ readOccupation: () => Promise.resolve(null) })
   eq([down.r.kind, 'reason' in down.r ? down.r.reason : ''], ['held', 'occupation_ai_unavailable'], '직업분류를 못 읽으면 버리지 않고 보류')
   // 회사 이름이 있는 글: 공장이면 공단 위치 허용 표시, 식당이면 없음

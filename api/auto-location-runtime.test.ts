@@ -376,6 +376,13 @@ console.log('auto location runtime: 지도 후보 AI — 통과')
     const x = await precheckLocation(db, async () => null, { ...post, ...off }, null, google)
     assert.deepEqual([x.findable, x.reason], [false, 'no_company_text'], JSON.stringify(off))
   }
+  // 회사 이름이 없어도 번지·길 이름이 적힌 근무지(대표 2026-12-26): 지도에서 그 번지를 찾으면 받고, 못 찾으면 등록하지 않는다(대략 위치로 대신하지 않음)
+  const street = { company: '', location: 'Bắc Ninh', no_company: true, source_text: 'Nhà hàng Hàn Quốc tuyển phục vụ\nĐịa chỉ: 174 Hoàng Hoa Thám, Võ Cường, Bắc Ninh', ai_addresses: ['174 Hoàng Hoa Thám, Võ Cường, Bắc Ninh'] }
+  const vm = (found: boolean) => async (action: string) => !found ? [] : action === 'search' ? [{ ref_id: 'vm1', name: '174 Hoàng Hoa Thám', address: 'Phường Võ Cường, Thành phố Bắc Ninh, Tỉnh Bắc Ninh', display: '174 Hoàng Hoa Thám, Phường Võ Cường, Thành phố Bắc Ninh, Tỉnh Bắc Ninh' }]
+    : { name: '174 Hoàng Hoa Thám', display: '174 Hoàng Hoa Thám, Phường Võ Cường, Thành phố Bắc Ninh, Tỉnh Bắc Ninh', ward: 'Phường Võ Cường', district: 'Thành phố Bắc Ninh', province: '', city: 'Tỉnh Bắc Ninh', lat: 21.17, lng: 106.05 }
+  const s1 = await precheckLocation(db, vm(true), street, null, null)
+  assert.deepEqual([s1.findable, s1.kind, s1.company, s1.workplaces?.[0]?.point?.source], [true, 'exact', '', 'VietMap vm1'])
+  assert.equal((await precheckLocation(db, vm(false), street, null, null)).findable, false, '번지를 못 찾으면 등록하지 않는다')
   // 공단 주소에 성이 안 적힌 글(대표 2026-12-25, 2026-12-24 Zalo 실제 값): 성은 공단 이름이 아니라 글 전체에서 읽고, 저장하는 주소에는 Google이 답한 성을 붙인다
   const at = (name: string, formattedAddress: string, latitude: number, longitude: number) => async () => ({ places: [{ id: 'k', displayName: { text: name }, formattedAddress, location: { latitude, longitude } }] })
   const namDinhVu = at('Khu Công Nghiệp Nam Đình Vũ (Nam Dinh Vu Industrial Park)', 'ĐT356, Đông Hải, Hải Phòng 35000', 20.8157463, 106.8085801)
