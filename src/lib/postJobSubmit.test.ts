@@ -61,6 +61,15 @@ if (ok.ok) {
   assert(occupationNotice(emptyPostForm) === null, '업직종 고르기 전엔 줄 없음')
 }
 
+// 목록에 없는 업종·동을 직접 쓴 글(대표 2026-12-26): 업종은 업무 내용 첫 줄, 동은 주소에 그대로
+{
+  const v = validatePostForm(valid({ customJob: 'Thợ sửa khóa', ward: 'Phường Võ Cường' }), false)
+  assert(v.ok && v.composed.description.startsWith('Nội dung công việc\nNgành nghề: Thợ sửa khóa\n'), '직접 쓴 업종은 업무 내용 첫 줄')
+  assert(v.ok && v.composed.location.includes('Phường Võ Cường'), '직접 쓴 동은 주소에')
+  const empty = validatePostForm(valid({ customJob: 'Thợ sửa khóa', work: '' }), false)
+  assert(!empty.ok && empty.field === 'description', '업종만 쓰고 업무 내용이 비면 그대로 막는다')
+}
+
 // 기존 칸에 넣는 글
 assert(preferenceText(valid({ beginner: true, prefPicks: ['Ở gần'], preference: 'Siêng' })) === 'Không cần kinh nghiệm, Ở gần, Siêng', '우대 글')
 assert(processText(valid({ process: 'Phỏng vấn', contactName: 'Lan' })) === 'Phỏng vấn\nCách ứng tuyển: Gọi điện, Nhắn Zalo\nNgười liên hệ: Lan', '채용 절차 글')
