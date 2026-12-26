@@ -7,7 +7,7 @@ import type { PremiumTier } from './usePremiumJobIds'
 export type JobOrigin = 'crawler' | 'employer' | 'admin' | 'legacy'
 export type AccountStatus = 'active' | 'suspended'
 export type ReportStatus = 'pending' | 'reviewing' | 'resolved' | 'rejected'
-export type ReportTargetType = 'job' | 'user' | 'community_post'
+export type ReportTargetType = 'job' | 'user' | 'community_post' | 'community_comment' | 'company_review'
 
 export interface AdminJob {
   id: number
