@@ -108,6 +108,7 @@ TARGETS = [
     # 박장·박닌이 섞인 그룹(대표 2026-12-26 "박장으로 넓히자") — 지역은 글에 적혀 있을 때만 붙는다
     {"url": "https://www.facebook.com/groups/vieclam.9899",          "location": "Bắc Giang"},
     {"url": "https://www.facebook.com/groups/270672257647712",       "location": "Bắc Giang"},
+    {"url": "https://www.facebook.com/groups/khucongnghiep.vieclam",  "location": "Bắc Giang"},
     {"url": "https://www.facebook.com/groups/vieclamthembinhduong",  "location": "Bình Dương"},
     {"url": "https://www.facebook.com/groups/timvieclamdanang",      "location": "Đà Nẵng"},
     {"url": "https://www.facebook.com/groups/vieclamtaihcm",         "location": "Hồ Chí Minh"},
