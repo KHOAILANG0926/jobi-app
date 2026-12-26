@@ -377,7 +377,7 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertEqual(sorted(crons), sorted(slots))
         crawler_src = (ROOT / "crawler/crawl_facebook.py").read_text(encoding="utf-8")
         places = [re.search(r'/groups/' + re.escape(g) + r'",\s*"location": "([^"]+)"', crawler_src) for g in slots.values()]
-        self.assertEqual([m and m.group(1) for m in places], ["Bắc Ninh", "Bắc Giang"])
+        self.assertEqual([m and m.group(1) for m in places], ["Bắc Ninh", "Bắc Giang", "Hà Nội"])
         others = [b for b in steps if b not in (dry, save, keep, login, remote, collect)]
         for b in others:
             self.assertNotRegex(b, r"secrets\.(?!GITHUB_TOKEN)", b.split("\n", 1)[0])

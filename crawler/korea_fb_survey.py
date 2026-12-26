@@ -27,6 +27,7 @@ import hashlib
 from datetime import timedelta, timezone
 
 import crawl_facebook
+from browser_memory import MEMORY_FLOOR_MB, free_memory, memory_room_mb
 from crawl_facebook import (TOP_LEVEL_POSTS_JS, account_lock_reason, expand_and_reread,
                             expand_visible_posts, extract_visible_posts, inspect_page_state, is_truncated_post,
                             mobile_group_url, parse_time_label, write_account_lock)
@@ -277,19 +278,6 @@ async def scroll_slowly(page) -> bool:
 KNOWN_STOP = 15  # 이미 읽은 글이 이만큼 이어지면 새 글은 다 본 것(최신순) — 화면이 길어져 서버 메모리가 모자라지 않게
 
 
-MEMORY_FLOOR_MB = 200  # 서버(1GB)에 이만큼도 안 남으면 그 그룹은 읽은 데까지 — 다 차면 실행 전체가 꺼져 읽은 글도 잃는다(2026-12-26 장터 그룹 3곳)
-
-
-def memory_room_mb(path: str = "/proc/meminfo") -> int | None:
-    """서버에 남은 메모리(+스왑) MB. 못 읽으면 None(멈추지 않음)."""
-    try:
-        with open(path, encoding="ascii") as f:
-            kb = {k: int(v.split()[0]) for k, v in (line.split(":", 1) for line in f if ":" in line)}
-        return (kb["MemAvailable"] + kb.get("SwapFree", 0)) // 1024
-    except (OSError, KeyError, ValueError, IndexError):
-        return None
-
-
 USED = "used."  # 그룹 칸에 'used.<그룹 번호>' = 그 그룹 안에서 중고 말로 검색해 읽기, 'used.groups' = 중고 그룹 찾기(최신 글은 가게 광고가 덮어 개인 글이 안 보임, 대표 2026-12-26)
 USED_WORDS = ("", "thanh lý", "pass đồ", "đồ cũ", "về nước")  # "" = 검색 없이 그 그룹 최신 글(가입 전에는 검색이 안 되고 최신 글만 보이는 중고 그룹이 있음). 한 번에 5개쯤만 읽혀(서버 메모리) 말을 나눠 읽는다
 # 그룹 안 검색의 '최근 게시물' 단추 — 없으면 관련순이라 몇 달 전 글이 먼저 나온다(주소에 넣는 최신순은 듣지 않았음, 2026-12-26 실제 읽기 16개 중 11개가 14일 지난 글).
@@ -317,16 +305,6 @@ RELEASE_READ_JS = """() => {
 }"""
 USED_GROUP_QUERIES = ("thanh lý đồ cũ hàn quốc", "pass đồ hàn quốc", "chợ đồ cũ người việt tại hàn quốc")
 USED_SAID = re.compile(r"thanh lý|\bpass\b|đồ cũ|đã qua sử dụng|không dùng (?:đến|tới|nữa)|về nước", re.I)
-
-
-async def free_memory(page) -> None:
-    """브라우저가 쥐고 있는 임시 자료(그림 푼 것·지난 화면)를 놓게 한다 — 브라우저 안에서만 하는 일이라 Facebook에는 보이지 않는다."""
-    try:
-        cdp = await page.context.new_cdp_session(page)
-        await cdp.send("Memory.simulatePressureNotification", {"level": "critical"})
-        await cdp.detach()
-    except Exception as e:  # noqa: BLE001 — 안 되면 그대로 읽는다(메모리 한도가 따로 지킨다)
-        print(f"  · 메모리 비우기 안 됨: {type(e).__name__}")
 
 
 async def read_recent_posts(page, gid: str, want: int, mobile: bool = False, known: frozenset = frozenset(), find: str = "") -> list[dict] | None:
