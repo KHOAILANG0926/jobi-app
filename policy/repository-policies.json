@@ -586,6 +586,7 @@
         "src/lib/jobDescriptionExtract.ts",
         "crawler/source_fields.py",
         "scripts/ocr/read-pay-time-ai.mjs",
+        "scripts/ocr/role-pay.mjs",
         "scripts/ocr/salary-fill.mjs"
       ],
       "tests": [

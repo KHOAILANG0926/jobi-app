@@ -9,7 +9,10 @@ import pg from 'pg'
 import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, appliedFlags } from '../../src/lib/aiClassifyGuard.ts'
 import { applyLeeBenefitPicks } from './lee-benefit-picks.mjs'
 import { adminDecidedKeys, adminBenefitReuse, reuseRows, decisionArtifactPicks, DECISION_ARTIFACT_KIND } from '../../src/lib/adminPicks.ts'
-import { autoScope } from '../ops/auto-cutoff.mjs'
+import { autoScope, testJobSql } from '../ops/auto-cutoff.mjs'
+import { fillRolePay } from './role-pay.mjs'
+import { BASELINE_FRAME_JOB_IDS } from '../../src/lib/jobQuyenLoi.ts'
+import { roleConditionSummary } from '../../src/lib/jobRolePresentation.ts'
 import { askJSON } from './ai-ask.mjs'
 import { classifyNeedSql, benefitHashPrefix, benefitSource, benefitHash, CLASSIFY_MODEL } from './fill-scope.mjs'
 
@@ -102,6 +105,13 @@ try {
     }
   }
   if (reused) { const again = await applyLeeBenefitPicks(client, { flags: FLAG }); leePicks += again.applied; failed += again.failed }
+  // 직무별 급여(대표 2026-12-26, role-pay.mjs): 지금은 저장 없는 시험 — 읽은 짝만 출력하고 원문과 맞는지 확인한 뒤 저장으로 바꾼다.
+  failed += (await fillRolePay(client, { write: false, skipIds: [...BASELINE_FRAME_JOB_IDS].map((x) => Number(String(x).replace(/^sb-/, ''))), notTest: `not (${testJobSql()})` })).failed
+  const shown = (await client.query(`select id, salary, salary_note, description, source_text is not null as src from public.local_jobs where active and not admin_hidden order by id`)).rows
+  const ids = (list) => `${list.length}건 ${list.map((j) => j.id).join(',')}`
+  console.log(`공개 공고 ${shown.length}건 — 급여 칸 빈칸 ${ids(shown.filter((j) => !String(j.salary ?? '').trim()))}`)
+  console.log(`급여 칸에 숫자 없음 ${ids(shown.filter((j) => String(j.salary ?? '').trim() && !/\d/.test(j.salary)))}`)
+  console.log(`급여 칸은 금액인데 상단은 직무별 문구 ${ids(shown.filter((j) => /\d/.test(j.salary ?? '') && roleConditionSummary(j.description)))}`)
 } finally {
   await client.end()
 }
