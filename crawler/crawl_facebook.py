@@ -32,7 +32,7 @@ from job_posting_policy import evaluate_job_posting_policy, crawler_policy_error
 from job_criteria import has_contact, today_vn
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
-from browser_memory import MEMORY_FLOOR_MB, free_memory, memory_room_mb
+from browser_memory import MEMORY_FLOOR_MB, free_memory, fresh_page, memory_room_mb
 import intake_send  # 받는 곳으로 전환한 수집원의 새 공고 넘기기(#1503 7단계)
 import ingest_gateway
 from supabase import create_client
@@ -107,8 +107,9 @@ def account_lock_reason(path: Path = ACCOUNT_LOCK_PATH) -> str | None:
             continue
     return None
 
+# daily = 매일 함께 읽는 그룹(--group daily, 대표 2026-12-27 "구분하지 말고 전체 크롤링 하자"). 박닌이 먼저다.
 TARGETS = [
-    {"url": "https://www.facebook.com/groups/timvieclamthembacninh", "location": "Bắc Ninh"},
+    {"url": "https://www.facebook.com/groups/timvieclamthembacninh", "location": "Bắc Ninh", "daily": True},
     {"url": "https://www.facebook.com/groups/372316376179121",       "location": "Bắc Ninh"},  # 수집 계정이 가입한 그룹(Khắc Niệm)
     # 박장·박닌이 섞인 그룹(대표 2026-12-26 "박장으로 넓히자") — 지역은 글에 적혀 있을 때만 붙는다
     {"url": "https://www.facebook.com/groups/vieclam.9899",          "location": "Bắc Giang"},
@@ -119,8 +120,8 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/vieclamtaihcm",         "location": "Hồ Chí Minh"},
     {"url": "https://www.facebook.com/groups/vieclamhanoi24h",       "location": "Hà Nội"},
     # 하노이·박장 공개 그룹(대표 2026-12-26, Facebook 그룹 검색에서 고르고 미리 보기로 확인) — 공개 그룹은 가입하지 않아도 읽힌다
-    {"url": "https://www.facebook.com/groups/timvieclamhanoi0",      "location": "Hà Nội"},
-    {"url": "https://www.facebook.com/groups/819330570031447",       "location": "Bắc Giang"},  # KCN Đình Trám
+    {"url": "https://www.facebook.com/groups/timvieclamhanoi0",      "location": "Hà Nội", "daily": True},
+    {"url": "https://www.facebook.com/groups/819330570031447",       "location": "Bắc Giang", "daily": True},  # KCN Đình Trám
     {"url": "https://www.facebook.com/groups/327799749541310",       "location": "Hà Nội"},
     {"url": "https://www.facebook.com/groups/vieclamhaiphong",       "location": "Hải Phòng"},
     {"url": "https://www.facebook.com/groups/tuyendungdongnai",      "location": "Đồng Nai"},
@@ -1780,6 +1781,8 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
 LISTS = {
     "joined": "https://www.facebook.com/groups/joins/?nav_source=tab",
     "find.ha-noi": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Hà Nội"),
+    "find.bac-ninh": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Bắc Ninh"),
+    "find.kcn-bac-ninh": "https://www.facebook.com/search/groups/?q=" + quote("tuyển dụng KCN Bắc Ninh"),
     "find.bac-giang": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Bắc Giang"),
 }
 JOINED_AREAS = ("ha noi", "bac ninh", "bac giang")
@@ -1853,7 +1856,7 @@ def parse_args(argv=None):
     parser.add_argument("--dry-run", action="store_true",
                         help="DB 저장·수집 상태 갱신 없이 결과만 state/에 파일로 남김")
     parser.add_argument("--group", default="",
-                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh)")
+                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh). daily = 매일 읽는 그룹 전부")
     parser.add_argument("--max-age-days", type=float, default=None,
                         help=f"이보다 오래된 글은 저장 안 함(기본 FB_MAX_POST_AGE_DAYS={MAX_POST_AGE_DAYS:g})")
     parser.add_argument("--save-from", default="",
@@ -1864,7 +1867,7 @@ def parse_args(argv=None):
     parser.add_argument("--login", type=int, default=0, metavar="초",
                         help="수집 서버에서 한 번 로그인해 브라우저 폴더에 남긴다 — 휴대폰 승인을 이 시간까지 기다림(수집·저장 없음)")
     parser.add_argument("--max-save", type=int, default=None,
-                        help="저장 상한(--save-from 기본 2, 정기 실행 기본 무제한)")
+                        help="저장 상한(정기 실행은 그룹마다, --save-from 기본 2, 정기 실행 기본 무제한)")
     return parser.parse_args(argv)
 
 
@@ -1885,15 +1888,16 @@ def hand_off(job: dict, stats: dict, run: dict) -> bool:
     """판정이 끝난 저장 후보 1건 — 실행 전체 목록에 더하고(같은 게시물 키는 실행 안에서 한 번, merge_group_jobs) 다음 글을 읽기 전에 바로 받는 곳으로 넘긴다.
     run = {all_jobs, seen_keys, delivered, sent, saved, handed, dry_run, max_save}. 미리 보기(dry_run)는 넘기지 않고 모으기만 한다.
     돌려주는 값 = 이 글을 '본 글'로 기록해도 되는가: 넘기기가 성공했거나(받는 곳이 답함 또는 서버 보류함에 넣음) 같은 실행에서 이미 넘긴 같은 게시물.
-    닿지 못한 글·저장 상한(max_save)을 넘은 글은 기록하지 않는다(다음 실행에서 다시)."""
+    닿지 못한 글·그룹마다의 저장 상한(max_save)을 넘은 글은 기록하지 않는다(다음 실행에서 다시)."""
     key = job.get("fb_post_key")
     before = len(run["all_jobs"])
     merge_group_jobs(run["all_jobs"], [job], run["seen_keys"], stats)
     if len(run["all_jobs"]) == before:  # 다른 그룹에서 이미 만난 같은 게시물
         return key in run["delivered"]
-    if run["dry_run"] or (run["max_save"] is not None and len(run["sent"]) >= run["max_save"]):
+    if run["dry_run"] or (run["max_save"] is not None and stats.get("sent", 0) >= run["max_save"]):
         return False
     run["sent"].append(job)
+    stats["sent"] = stats.get("sent", 0) + 1
     rows = send_one(job, run["handed"])
     if rows is None:
         return False
@@ -1931,7 +1935,7 @@ async def main(argv=None) -> int:
     if listing and not args.dry_run:
         print("  ⚠️  그룹 목록은 미리 보기(--dry-run)에서만 봅니다")
         return 1
-    targets = [] if listing else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted)]
+    targets = [] if listing else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted) or (wanted == ["daily"] and t.get("daily"))]
     if not targets and args.dry_run and len(wanted) == 1 and not listing and re.fullmatch(r"[A-Za-z0-9._-]+", wanted[0]):
         targets = [{"url": f"https://www.facebook.com/groups/{wanted[0]}", "location": ""}]  # 새 후보 그룹은 미리 보기로만 먼저 열어 본다(저장은 TARGETS에 넣은 그룹만)
     if not targets and not listing:
@@ -1994,6 +1998,7 @@ async def main(argv=None) -> int:
                 pause = random.randint(*GROUP_PAUSE_SEC)
                 print(f"    … 다음 그룹까지 {pause}초 대기")
                 await page.wait_for_timeout(pause * 1000)
+                page = await fresh_page(context, page)  # 길어진 그룹 화면을 닫아 메모리를 비운다
 
         await context.close()  # 바뀐 세션을 브라우저 폴더에 남긴다
         await browser.close()
