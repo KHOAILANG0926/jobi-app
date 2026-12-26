@@ -1,4 +1,10 @@
 """수집 서버(메모리 1GB)에서 긴 화면을 읽을 때 메모리가 모자라 실행이 통째로 꺼지지 않게 — 한국·베트남 Facebook 읽기가 같이 쓴다."""
+import asyncio
+
+try:
+    from playwright_stealth import stealth_async
+except ImportError:
+    async def stealth_async(page): pass
 
 MEMORY_FLOOR_MB = 200  # 서버(1GB)에 이만큼도 안 남으면 그 그룹은 읽은 데까지 — 다 차면 실행 전체가 꺼져 읽은 글도 잃는다(2026-12-26 장터 그룹 3곳)
 
@@ -21,3 +27,14 @@ async def free_memory(page) -> None:
         await cdp.detach()
     except Exception as e:  # noqa: BLE001 — 안 되면 그대로 읽는다(메모리 한도가 따로 지킨다)
         print(f"  · 메모리 비우기 안 됨: {type(e).__name__}")
+
+
+async def fresh_page(ctx, page):
+    """멈춘 화면은 닫고 새 화면으로 다음 단계를 잇는다."""
+    try:
+        await asyncio.wait_for(page.close(), timeout=15)
+    except Exception:  # noqa: BLE001
+        pass
+    np = await ctx.new_page()
+    await stealth_async(np)
+    return np

@@ -27,7 +27,7 @@ import hashlib
 from datetime import timedelta, timezone
 
 import crawl_facebook
-from browser_memory import MEMORY_FLOOR_MB, free_memory, memory_room_mb
+from browser_memory import MEMORY_FLOOR_MB, free_memory, fresh_page, memory_room_mb
 from crawl_facebook import (TOP_LEVEL_POSTS_JS, account_lock_reason, expand_and_reread,
                             expand_visible_posts, extract_visible_posts, inspect_page_state, is_truncated_post,
                             mobile_group_url, parse_time_label, write_account_lock)
@@ -444,17 +444,6 @@ async def limited(coro, secs: int, label: str, page):
     except Exception as e:  # noqa: BLE001 — 화면이 죽음(2026-11-12 'Target crashed'로 조사 전체가 끝남): 그 단계만 실패로 세고 새 화면으로
         print(f"  ⛔ {label} 화면 오류 {type(e).__name__}: {str(e)[:80]} — 지금 주소 {page.url[:80]}")
         return "timeout"
-
-
-async def fresh_page(ctx, page):
-    """멈춘 화면은 닫고 새 화면으로 다음 단계를 잇는다."""
-    try:
-        await asyncio.wait_for(page.close(), timeout=15)
-    except Exception:  # noqa: BLE001
-        pass
-    np = await ctx.new_page()
-    await stealth_async(np)
-    return np
 
 
 def save_json(path: str, data: dict) -> None:

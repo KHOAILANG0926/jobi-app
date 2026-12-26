@@ -349,6 +349,9 @@ class FacebookSendsOneAtATime(unittest.TestCase):
         _, stats = self._run(self.POSTS, run)
         self.assertEqual(self.events, ["read:id:111", "send:id:111", "read:id:222"])
         self.assertEqual(stats["final_keys"], ["id:111"], "상한을 넘은 글은 다음 실행에서 다시")
+        self.unreachable = set()
+        _, other = self._run([{**self.POSTS[0], "postUrl": "https://www.facebook.com/groups/y/posts/333/"}], run)
+        self.assertEqual(other["final_keys"], ["id:333"], "상한은 그룹마다 — 앞 그룹(박닌)이 다 써도 다음 그룹이 저장된다")
 
     def test_dry_run_collects_without_sending(self):
         run = self._new_run(dry_run=True)

@@ -112,6 +112,7 @@ async def _noop(page):
 
 
 k.search_groups, k.stealth_async, k.SEARCH_LIMIT_S = _hang, _noop, 0.2
+sys.modules["browser_memory"].stealth_async = _noop  # 새 화면 열기(fresh_page)는 browser_memory에 있다
 old_page = _Page()
 new_page, got = asyncio.run(k.search_limited(old_page, _Ctx(), "x"))
 check("멈춘 검색은 한도에서 끊고 새 화면", got is None and new_page is not old_page)

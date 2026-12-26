@@ -288,6 +288,12 @@ def test_group_region_only_when_post_names_it() -> None:
     assert_equal(parse_post({"text": "Cần tuyển phục vụ ở Bắc Giang\nZalo 0911111111", "location": mixed})["location"], "Bắc Giang", "mixed group: named province kept")
 
 
+def test_daily_covers_three_areas_bac_ninh_first() -> None:
+    # 대표 2026-12-27: 지역을 나누지 않고 한 번에, 박닌은 반드시 넣는다
+    daily = [t["location"] for t in TARGETS if t.get("daily")]
+    assert_equal((daily[0], set(daily)), ("Bắc Ninh", {"Bắc Ninh", "Bắc Giang", "Hà Nội"}), "daily groups")
+
+
 def test_seen_state_backup_used_when_main_file_corrupt() -> None:
     import tempfile
     from pathlib import Path
@@ -438,6 +444,7 @@ def main() -> int:
     tests = [
         test_highlands_5157_fields,
         test_group_region_only_when_post_names_it,
+        test_daily_covers_three_areas_bac_ninh_first,
         test_non_job_money_post,
         test_ambiguous_generic_post_skipped,
         test_restaurant_and_salary_with_combining_marks,
