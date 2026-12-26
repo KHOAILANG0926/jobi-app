@@ -57,6 +57,8 @@ TARGET_PER_GROUP = 30
 # "그 사이 새 글이 상한보다 많았을 수 있음(누락 가능)"으로 경고한다.
 MAX_SCROLL_STEPS = 15
 GROUP_TIME_BUDGET_SEC = 240
+# 옛 글만 이어지면 멈춤(2026-12-26 하노이 그룹 실행 51946196247: 3일 넘은 글만 끝까지 내려 읽다 수집 서버 브라우저가 죽음) — 접속도 줄어든다.
+OLD_ONLY_STEPS = 3
 SEEN_KEYS_PER_GROUP = 500
 GROUP_PAUSE_SEC = (60, 120)
 MAX_CONSECUTIVE_ANOMALY_GROUPS = 2
@@ -1083,6 +1085,15 @@ def stall_decision(progress: bool, stall: int, limit: int = FEED_STALL_STEPS) ->
     return stall, stall >= limit
 
 
+def old_only_decision(step_decisions: list[str], old_steps: int, limit: int = OLD_ONLY_STEPS) -> tuple[int, bool]:
+    """(다음 연속 횟수, 종료 여부) — 이번 스텝에 새로 만난 글이 모두 오래된 글이면 1 증가, 최근 글이 하나라도 있으면 0, 새 글이 없으면 그대로.
+    활동순이라 옛 글이 중간에 섞이므로 한 번이 아니라 limit번 이어질 때만 멈춘다."""
+    if not step_decisions:
+        return old_steps, False
+    old_steps = old_steps + 1 if all(d == "too_old" for d in step_decisions) else 0
+    return old_steps, old_steps >= limit
+
+
 def order_consistency(ages_in_reading_order: list[float]) -> float | None:
     """읽은 순서대로 게시 시각이 오래돼 가는 비율(1.0 = 최신순, 낮을수록 활동순/섞임)."""
     pairs = list(zip(ages_in_reading_order, ages_in_reading_order[1:]))
@@ -1160,6 +1171,7 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
     processed: set[str] = set()
     step = 0
     stall = 0
+    old_steps = 0
     started = time.monotonic()
 
     try:
@@ -1269,6 +1281,10 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
             })
             print(f"    스텝 {step}: 요소 {data['total']}(채움 {len(data['posts'])}·위 빈칸 {data['above']}·아래 빈칸 {data['pending']}) "
                   f"새 ID {len(new_ids)} → 스크롤 후 요소 {after['total']}, 문서 높이 {before['docHeight']}→{after['docHeight']}")
+            old_steps, old_only = old_only_decision([d["decision"] for d in stats["decisions"] if d["step"] == step], old_steps)
+            if old_only:
+                stats["stop_reason"] = "old_only"
+                break
             stall, ended = stall_decision(progress, stall)
             if ended:
                 stats["stop_reason"] = "feed_end" if data["pending"] == 0 else "feed_stalled"

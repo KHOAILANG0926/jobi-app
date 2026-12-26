@@ -1,17 +1,23 @@
-name: Facebook 공고 1건 수집 (수동, 미리 보기 → 1건 저장)
+name: Facebook 공고 수집 (정기 지역별 + 수동 미리 보기·1건 저장)
 
 # Lee 2026-10-29 "크롤링 한 개 진행하자": Facebook 그룹 1개만, 먼저 저장 없이 미리 보기(dryrun),
-# 그다음 미리 본 글 중 1건만 입구(ingest_job)로 저장(save). 정기 실행 없음(수동만).
+# 그다음 미리 본 글 중 1건만 입구(ingest_job)로 저장(save).
+# collect(대표 2026-12-26): 정기 수집 — 정해진 시각에 한 지역씩. 한 번에 여러 그룹을 돌지 않는다(계정이 걸리지 않게).
 # retry_held(Lee 2026-11-22 크롤링 정상화): 정기 수집이 멈춰 있어도 보류함 공고가 끊기지 않게 — Facebook에 접속하지 않고(쿠키 없음) 기존 보류함 재시도만 한 번(최대 5건).
 #   저장(save)과 같은 GitHub 서버·같은 DB·판독 열쇠 단계를 쓰며, 수집을 켜는 것이 아니다(새 글을 읽지 않음).
 # 키(쿠키·서버 키)는 GitHub Secrets에만. 미리 보기 결과 파일은 1일 보관 후 삭제되는 비공개 artifact.
 on:
+  # 정기 수집(대표 2026-12-26 "박닌 박장 하노이 크롤링 하자, 시간을 정해서 하자"): 정해진 시각에 한 지역(그룹 1개)만 읽어 새 글을 받는 곳으로 보낸다.
+  # 박장은 그룹 가입 승인 전이면 글 목록이 안 보여 한 번 열어 보고 끝난다(승인되면 그날부터 읽음). 하노이는 지금 글이 올라오는 그룹이 정해지면 한 줄 더한다.
+  schedule:
+    - cron: '17 1 * * *'   # 08:17(베트남) 박닌
+    - cron: '17 5 * * *'   # 12:17(베트남) 박장
   workflow_dispatch:
     inputs:
       mode:
-        description: 'login = 화면 없는 로그인 / remote_login = VPS 화면에서 Facebook 인증 완료(수집·저장 없음) / dryrun = 저장 없이 미리 보기 / save = 미리 본 글 1건 저장 / retry_held = 보류함(위치 미확인·회사 이름 판독 실패·판단 보류) 다시 확인 최대 5건(Facebook 접속 없음)'
+        description: 'login = 화면 없는 로그인 / remote_login = VPS 화면에서 Facebook 인증 완료(수집·저장 없음) / dryrun = 저장 없이 미리 보기 / save = 미리 본 글 1건 저장 / retry_held = 보류함(위치 미확인·회사 이름 판독 실패·판단 보류) 다시 확인 최대 5건(Facebook 접속 없음) / collect = 정기 수집을 지금 한 번(그룹 1개, 새 글 최대 10건 저장)'
         type: choice
-        options: [login, remote_login, dryrun, save, retry_held]
+        options: [login, remote_login, dryrun, save, retry_held, collect]
         default: dryrun
       account:
         description: 'remote_login일 때만: 로그인할 계정 — vietnam = 베트남 수집용(Secrets) / korea = 한국 일자리용(아이디·비밀번호를 원격 화면에서 직접 입력, 로그인 자리 따로)'
@@ -67,9 +73,10 @@ jobs:
     #   미리 보기 = Facebook 쿠키만(DB 열쇠 없음 → DB 중복 세기·회사 이름 읽기 생략, 저장 불가) / 저장 = DB·판독 열쇠만(Facebook 접속 없음).
     env:
       SUPABASE_URL: https://edhuesdnuxlbcfephutq.supabase.co
-      MODE: ${{ inputs.mode }}
+      MODE: ${{ inputs.mode || 'collect' }}
       ACCOUNT: ${{ inputs.account }}
-      GROUP: ${{ inputs.group }}
+      # 예약 시각마다 지역 하나(위 schedule과 같은 글자). 수동 실행은 고른 그룹 1개
+      GROUP: ${{ inputs.group || (github.event.schedule == '17 1 * * *' && 'timvieclamthembacninh') || (github.event.schedule == '17 5 * * *' && '270672257647712') || '' }}
       POST_KEY: ${{ inputs.post_key }}
       DRYRUN_RUN_ID: ${{ inputs.dryrun_run_id }}
       HOLD_ONLY: ${{ inputs.hold_company }}
@@ -94,7 +101,7 @@ jobs:
       # #872 사전점검: checkout이 git에 없는 파일(crawler/state/)을 매번 지워 계정 잠금·본 글 기록이 사라졌다 →
       # VPS 작업 폴더 밖 고정 폴더를 수집 상태 폴더로 쓴다(crawl_facebook.py CRAWLER_STATE_DIR). 값은 출력하지 않고 있음/없음·개수만.
       - name: 수집 상태 폴더(실행 사이 유지)
-        if: inputs.mode == 'dryrun' || inputs.mode == 'login' || inputs.mode == 'remote_login'
+        if: env.MODE == 'collect' || inputs.mode == 'dryrun' || inputs.mode == 'login' || inputs.mode == 'remote_login'
         run: |
           d="$HOME/jobi-crawler-state/facebook"; [ "$ACCOUNT" != korea ] || d="$d-korea"  # 계정마다 로그인·잠금 폴더 따로(섞이지 않게)
           mkdir -p "$d"; echo "CRAWLER_STATE_DIR=$d" >> "$GITHUB_ENV"
@@ -208,6 +215,18 @@ jobs:
           FB_LOGIN_PW: ${{ secrets.FB_LOGIN_PW }}
         run: python -u crawl_facebook.py --login 600
 
+      # 정기 수집: 서버에 로그인해 둔 브라우저 폴더만 쓴다(쿠키·DB 열쇠 없음). 계정 잠금이 있으면 수집기가 시작하지 않고 실패로 알린다.
+      # 새 글은 받기 전용 열쇠로 받는 곳에 1건씩 — 위치·회사·중복·공개 판정은 전부 받는 곳(Zalo 수집과 같음). 한 번에 10건까지.
+      - name: 정기 수집 — 지역 1곳
+        if: env.MODE == 'collect'
+        working-directory: crawler
+        env:
+          INTAKE_RECEIVE_KEY: ${{ secrets.INTAKE_RECEIVE_KEY }}  # 받기 전용 열쇠(원문 1건 보내기만). 값은 출력하지 않음
+        run: |
+          [ -n "$INTAKE_RECEIVE_KEY" ] || { echo "::error title=받기 전용 열쇠 없음::INTAKE_RECEIVE_KEY"; exit 1; }
+          [ -f "$CRAWLER_STATE_DIR/FACEBOOK_SESSION" ] || { echo "::error title=Facebook 로그인 없음::mode=login을 먼저 실행해 주세요."; exit 1; }
+          set -o pipefail
+          python -u crawl_facebook.py --group "$GROUP" --max-save 10 2>&1 | tee /tmp/fb.log
       - name: 미리 보기(저장 없음) — 그룹 1개
         if: inputs.mode == 'dryrun'
         working-directory: crawler
@@ -284,13 +303,13 @@ jobs:
           grep -E '저장 ID|결과:|⛔|🚧|저장 전 점검' /tmp/fb.log | while read -r line; do echo "::notice title=저장 결과::$line"; done
       - name: 서버 정리(실행마다) — VPS 디스크가 차지 않게
         # 저장(save)·보류함 다시 확인(retry_held)은 GitHub 서버에서 돌아 VPS 정리가 필요 없다(2026-11-11)
-        if: always() && inputs.mode == 'dryrun'
+        if: always() && (env.MODE == 'collect' || inputs.mode == 'dryrun')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # 2026-11-06: VPS(11GB)가 실행 찌꺼기로 100% 참. 다시 받을 수 있는 캐시·임시 파일·하루 지난 실행기 기록만 지운다.
           python -m pip cache purge >/dev/null 2>&1 || true
-          rm -rf /tmp/deps.log /tmp/fb.log /tmp/facebook_dryrun.json /tmp/fbdry
+          rm -rf /tmp/deps.log /tmp/fb.log /tmp/facebook_dryrun.json /tmp/fbdry crawler/facebook_jobs.json
           ls -t "$CRAWLER_STATE_DIR"/facebook_dryrun_*.json 2>/dev/null | tail -n +6 | xargs -r rm -f  # 미리 보기 결과는 최근 5개만
           find "$HOME/actions-runner/_diag" -name '*.log' -mtime +1 -delete 2>/dev/null || true
           # 2026-11-10 Lee(11-07 "바로 지울 수 있는 공간 정리" 마무리): 수집기 playwright(requirements 고정 버전)가 쓰는 브라우저만 남기고
