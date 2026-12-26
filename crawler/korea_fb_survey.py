@@ -1185,7 +1185,7 @@ async def send_goods(page, ctx, posts: list[dict], stored: list[dict]):
             skips[g["skip"]] = skips.get(g["skip"], 0) + 1
     items = [j for i, j in ready.items() if i not in sold] + [{"source": "facebook", "source_id": i, "status": "closed"} for i in sorted(sold)]
     sent = send_jobs(items)[0] if items else {}
-    print(f"  · 중고 {len(ready)}건 보냄(사진 있는 글 {sum(bool(j["photos"]) for j in ready.values())}) · 팔려서 내림 {len(sold)}건 → {sent} · 안 보낸 이유 {skips}")
+    print(f"  · 중고 {len(ready)}건 보냄(사진 있는 글 {sum(bool(j['photos']) for j in ready.values())}) · 팔려서 내림 {len(sold)}건 → {sent} · 안 보낸 이유 {skips}")
     return page, sent
 
 
