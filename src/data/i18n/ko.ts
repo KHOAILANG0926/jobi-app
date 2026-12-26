@@ -2072,6 +2072,7 @@ export const KO: Record<string, string> = {
   "Tiền tăng ca, hệ số (ví dụ: 45.000đ/giờ, x1.5)": "연장근무 수당, 배율 (예: 45.000đ/시간, x1.5)",
   "Môi trường làm việc": "근무 환경",
   "Mô tả chi tiết tuyển dụng": "채용 상세 설명",
+  "Xoá toàn bộ nội dung đã nhập?": "작성한 내용을 모두 지울까요?",
   "Xoá form": "양식 지우기",
   "Lưu tạm": "임시 저장",
   "Xem trước": "미리보기",

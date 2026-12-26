@@ -349,7 +349,7 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
   ) : selected ? (
     <div className="hme-job">
       <button type="button" className="hme-job__close" aria-label="Bỏ chọn tin" onClick={() => setSelectedId(null)}><X size={18} /></button>
-      <JobPhoto job={selected.job} className="hme-job__photo" />
+      <JobPhoto job={selected.job} identity className="hme-job__photo" />
       <div className="hme-job__company">{selected.job.company}</div>
       <h3 className="hme-job__title">{selected.job.title}</h3>
       <div className="hme-job__chips">
