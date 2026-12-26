@@ -8,10 +8,11 @@ name: Facebook 공고 수집 (정기 지역별 + 수동 미리 보기·1건 저�
 # 키(쿠키·서버 키)는 GitHub Secrets에만. 미리 보기 결과 파일은 1일 보관 후 삭제되는 비공개 artifact.
 on:
   # 정기 수집(대표 2026-12-26 "박닌 박장 하노이 크롤링 하자, 시간을 정해서 하자"): 정해진 시각에 한 지역(그룹 1개)만 읽어 새 글을 받는 곳으로 보낸다.
-  # 박장은 그룹 가입 승인 전이면 글 목록이 안 보여 한 번 열어 보고 끝난다(승인되면 그날부터 읽음). 하노이는 지금 글이 올라오는 그룹이 정해지면 한 줄 더한다.
+  # 셋 다 가입 없이 읽히는 공개 그룹. Zalo 수집(3시간마다 23분)과 같은 서버라 시각을 겹치지 않게 둔다.
   schedule:
     - cron: '17 1 * * *'   # 08:17(베트남) 박닌
     - cron: '17 5 * * *'   # 12:17(베트남) 박장
+    - cron: '17 13 * * *'  # 20:17(베트남) 하노이
   workflow_dispatch:
     inputs:
       mode:
@@ -76,7 +77,7 @@ jobs:
       MODE: ${{ inputs.mode || 'collect' }}
       ACCOUNT: ${{ inputs.account }}
       # 예약 시각마다 지역 하나(위 schedule과 같은 글자). 수동 실행은 고른 그룹 1개
-      GROUP: ${{ inputs.group || (github.event.schedule == '17 1 * * *' && 'timvieclamthembacninh') || (github.event.schedule == '17 5 * * *' && '270672257647712') || '' }}
+      GROUP: ${{ inputs.group || (github.event.schedule == '17 1 * * *' && 'timvieclamthembacninh') || (github.event.schedule == '17 5 * * *' && '819330570031447') || (github.event.schedule == '17 13 * * *' && 'timvieclamhanoi0') || '' }}
       POST_KEY: ${{ inputs.post_key }}
       DRYRUN_RUN_ID: ${{ inputs.dryrun_run_id }}
       HOLD_ONLY: ${{ inputs.hold_company }}

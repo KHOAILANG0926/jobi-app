@@ -203,9 +203,9 @@ def test_stall_ends_only_after_consecutive_no_progress() -> None:
     # 가입한 그룹 목록(대표 2026-12-26 "지금 가입돼 있는 것 중에 찾으면 되잖아"): 채용·하노이·박닌·박장만 이름을 남기고 나머지는 수만, 메뉴 링크·글 링크는 그룹이 아님
     g = lambda path, name: {"href": "https://www.facebook.com/groups/" + path, "name": name}
     assert_equal(pick_joined([
-        g("111/?ref=x", "Việc Làm Hà Nội"), g("111/", "Việc Làm Hà Nội"), g("sanbg", "Chợ BẮC  GIANG"), g("222/", "Hội nuôi mèo"),
+        {**g("111/?ref=x", "Việc Làm Hà Nội"), "meta": "Công khai · 12K thành viên"}, g("111/", "Việc Làm Hà Nội"), g("sanbg", "Chợ BẮC  GIANG"), g("222/", "Hội nuôi mèo"),
         g("joins/?nav_source=tab", "Việc làm"), g("111/posts/9/", "Tuyển dụng"), g("333/", "")]),
-        ([{"id": "111", "name": "Việc Làm Hà Nội"}, {"id": "sanbg", "name": "Chợ BẮC GIANG"}], 3), "joined groups")
+        ([{"id": "111", "name": "Việc Làm Hà Nội", "meta": "Công khai · 12K thành viên"}, {"id": "sanbg", "name": "Chợ BẮC GIANG"}], 3), "joined groups")
 
 
 NOW_EVAL = datetime(2026, 9, 28, 17, 0)
@@ -286,6 +286,12 @@ def test_group_region_only_when_post_names_it() -> None:
     mixed = next(t for t in TARGETS if t["url"].endswith("/vieclam.9899"))["location"]
     assert_equal(parse_post({"text": "Cần tuyển phục vụ ở Bắc Ninh\nZalo 0911111111", "location": mixed})["location"], "", "mixed group: other province not labelled")
     assert_equal(parse_post({"text": "Cần tuyển phục vụ ở Bắc Giang\nZalo 0911111111", "location": mixed})["location"], "Bắc Giang", "mixed group: named province kept")
+
+
+def test_daily_covers_three_areas_bac_ninh_first() -> None:
+    # 대표 2026-12-27: 지역을 나누지 않고 한 번에, 박닌은 반드시 넣는다
+    daily = [t["location"] for t in TARGETS if t.get("daily")]
+    assert_equal((daily[0], set(daily)), ("Bắc Ninh", {"Bắc Ninh", "Bắc Giang", "Hà Nội"}), "daily groups")
 
 
 def test_seen_state_backup_used_when_main_file_corrupt() -> None:
@@ -438,6 +444,7 @@ def main() -> int:
     tests = [
         test_highlands_5157_fields,
         test_group_region_only_when_post_names_it,
+        test_daily_covers_three_areas_bac_ninh_first,
         test_non_job_money_post,
         test_ambiguous_generic_post_skipped,
         test_restaurant_and_salary_with_combining_marks,

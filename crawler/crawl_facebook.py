@@ -15,6 +15,7 @@ import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 from playwright.async_api import async_playwright
@@ -31,6 +32,7 @@ from job_posting_policy import evaluate_job_posting_policy, crawler_policy_error
 from job_criteria import has_contact, today_vn
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
+from browser_memory import MEMORY_FLOOR_MB, free_memory, fresh_page, memory_room_mb
 import intake_send  # 받는 곳으로 전환한 수집원의 새 공고 넘기기(#1503 7단계)
 import ingest_gateway
 from supabase import create_client
@@ -105,8 +107,9 @@ def account_lock_reason(path: Path = ACCOUNT_LOCK_PATH) -> str | None:
             continue
     return None
 
+# daily = 매일 함께 읽는 그룹(--group daily, 대표 2026-12-27 "구분하지 말고 전체 크롤링 하자"). 박닌이 먼저다.
 TARGETS = [
-    {"url": "https://www.facebook.com/groups/timvieclamthembacninh", "location": "Bắc Ninh"},
+    {"url": "https://www.facebook.com/groups/timvieclamthembacninh", "location": "Bắc Ninh", "daily": True},
     {"url": "https://www.facebook.com/groups/372316376179121",       "location": "Bắc Ninh"},  # 수집 계정이 가입한 그룹(Khắc Niệm)
     # 박장·박닌이 섞인 그룹(대표 2026-12-26 "박장으로 넓히자") — 지역은 글에 적혀 있을 때만 붙는다
     {"url": "https://www.facebook.com/groups/vieclam.9899",          "location": "Bắc Giang"},
@@ -116,11 +119,10 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/timvieclamdanang",      "location": "Đà Nẵng"},
     {"url": "https://www.facebook.com/groups/vieclamtaihcm",         "location": "Hồ Chí Minh"},
     {"url": "https://www.facebook.com/groups/vieclamhanoi24h",       "location": "Hà Nội"},
-    # 하노이 후보(대표 2026-12-26) — 공개 그룹은 가입하지 않아도 읽힌다(박닌 timvieclamthembacninh이 그 예). 미리 보기로 새 글이 있는 곳만 정기 수집에 넣는다
+    # 하노이·박장 공개 그룹(대표 2026-12-26, Facebook 그룹 검색에서 고르고 미리 보기로 확인) — 공개 그룹은 가입하지 않아도 읽힌다
+    {"url": "https://www.facebook.com/groups/timvieclamhanoi0",      "location": "Hà Nội", "daily": True},
+    {"url": "https://www.facebook.com/groups/819330570031447",       "location": "Bắc Giang", "daily": True},  # KCN Đình Trám
     {"url": "https://www.facebook.com/groups/327799749541310",       "location": "Hà Nội"},
-    {"url": "https://www.facebook.com/groups/1415292032136610",      "location": "Hà Nội"},
-    {"url": "https://www.facebook.com/groups/tuyendungvieclamhn",    "location": "Hà Nội"},
-    {"url": "https://www.facebook.com/groups/timvieclam20",          "location": "Hà Nội"},
     {"url": "https://www.facebook.com/groups/vieclamhaiphong",       "location": "Hải Phòng"},
     {"url": "https://www.facebook.com/groups/tuyendungdongnai",      "location": "Đồng Nai"},
     {"url": "https://www.facebook.com/groups/vieclamcantho",         "location": "Cần Thơ"},
@@ -1138,9 +1140,10 @@ async def advance_feed(page) -> None:
     await page.wait_for_timeout(random.randint(2500, 4000))
 
 
-async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: float | None = None, on_job=None) -> tuple[list[dict], dict]:
+async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: float | None = None, on_job=None, want: int = TARGET_PER_GROUP) -> tuple[list[dict], dict]:
     """그룹 하나를 읽는다. on_job(job, stats)이 있으면 저장 후보 1건마다 판정 직후(다음 글을 읽기 전에) 부르고,
-    그 글은 on_job이 참을 돌려줄 때만(넘기기 성공) '본 글'(final_keys)로 기록한다 — 정기 수집의 한 건씩 넘기기(hand_off)."""
+    그 글은 on_job이 참을 돌려줄 때만(넘기기 성공) '본 글'(final_keys)로 기록한다 — 정기 수집의 한 건씩 넘기기(hand_off).
+    저장 후보가 want건이 되거나 서버 메모리가 모자라면(MEMORY_FLOOR_MB) 거기서 멈춘다."""
     url = target["url"]
     location = target["location"]
     now = datetime.now()
@@ -1182,8 +1185,12 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
 
     try:
         while True:
-            if len(jobs) >= TARGET_PER_GROUP:
+            if len(jobs) >= want:
                 stats["stop_reason"] = "target_jobs"
+                break
+            room = memory_room_mb()
+            if step and room is not None and room < MEMORY_FLOOR_MB:
+                stats["stop_reason"] = f"low_memory({room}MB)"
                 break
             if step >= MAX_SCROLL_STEPS:
                 stats["stop_reason"] = "max_steps"
@@ -1269,9 +1276,12 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                     jobs.append(job)
                     if on_job and on_job(job, stats):
                         stats["final_keys"].append(key)
-                    if len(jobs) >= TARGET_PER_GROUP:
+                    if len(jobs) >= want:
                         break
+            if len(jobs) >= want:
+                continue  # 다 모았으면 더 내리지 않는다(위에서 멈춤)
 
+            await free_memory(page)  # 지나간 글의 그림이 서버 메모리(1GB)를 채워 실행이 통째로 꺼졌다(2026-12-26 두 번)
             before = await feed_metrics(page)
             await advance_feed(page)
             after = await feed_metrics(page)
@@ -1767,27 +1777,36 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
     return 1 if (JOB_ERRORS.failed or unfinished) else 0
 
 
-JOINED = "joined"  # --group joined: 글을 읽지 않고 이 계정이 가입한 그룹 목록만 본다(미리 보기 전용)
+# 글을 읽지 않고 그룹 목록만 보는 --group 값(미리 보기 전용): joined = 이 계정이 가입한 그룹 / find.* = Facebook 그룹 검색 한 번(공개 여부·회원 수·하루 글 수 줄도)
+LISTS = {
+    "joined": "https://www.facebook.com/groups/joins/?nav_source=tab",
+    "find.ha-noi": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Hà Nội"),
+    "find.bac-ninh": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Bắc Ninh"),
+    "find.kcn-bac-ninh": "https://www.facebook.com/search/groups/?q=" + quote("tuyển dụng KCN Bắc Ninh"),
+    "find.bac-giang": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Bắc Giang"),
+}
 JOINED_AREAS = ("ha noi", "bac ninh", "bac giang")
 JOINED_JOBS = ("viec lam", "tuyen dung", "tim viec", "lao dong", "kcn", "khu cong nghiep")
 
 
 def pick_joined(rows: list[dict]) -> tuple[list[dict], int]:
-    """가입한 그룹 목록에서 채용 그룹이거나 하노이·박닌·박장 이름인 그룹만 고른다. (고른 그룹, 전체 그룹 수)
+    """그룹 목록에서 채용 그룹이거나 하노이·박닌·박장 이름인 그룹만 고른다. (고른 그룹, 전체 그룹 수)
     공개 저장소 실행 기록이라 나머지 그룹은 이름 없이 수만 센다."""
     groups: dict[str, str] = {}
+    metas: dict[str, str] = {}
     for r in rows:
         m = re.search(r"/groups/([A-Za-z0-9._-]+)/?(?:[?#].*)?$", r.get("href") or "")
         name = re.sub(r"\s+", " ", r.get("name") or "").strip()
         if m and name and m.group(1) not in ("joins", "feed", "discover", "create", "notifications", "search", "requests"):
             groups[m.group(1)] = max(groups.get(m.group(1), ""), name[:90], key=len)
-    picked = [{"id": i, "name": n} for i, n in groups.items() if any(w in ascii_key(n) for w in JOINED_AREAS + JOINED_JOBS)]
+            metas[m.group(1)] = metas.get(m.group(1)) or (r.get("meta") or "").strip()[:120]
+    picked = [{"id": i, "name": n, **({"meta": metas[i]} if metas[i] else {})} for i, n in groups.items() if any(w in ascii_key(n) for w in JOINED_AREAS + JOINED_JOBS)]
     return picked, len(groups)
 
 
-async def list_joined(page) -> dict:
-    """가입한 그룹 목록 화면을 한 번 열어 이름과 주소만 읽는다(그룹을 열지 않음). 로그인·확인 요청 화면이면 기존과 같이 계정 정지."""
-    url = "https://www.facebook.com/groups/joins/?nav_source=tab"
+async def list_groups(page, kind: str) -> dict:
+    """그룹 목록 화면(LISTS)을 한 번 열어 이름·주소·안내 줄만 읽는다(그룹을 열지 않음). 로그인·확인 요청 화면이면 기존과 같이 계정 정지."""
+    url = LISTS[kind]
     if not await goto_with_retry(page, url):
         return {"group": url, "state": "load_failed", "stop_reason": "load_failed"}
     await page.wait_for_timeout(random.randint(3000, 5000))
@@ -1799,7 +1818,13 @@ async def list_joined(page) -> dict:
     for _ in range(12):
         before = len(rows)
         for r in await page.evaluate("""() => [...document.querySelectorAll('a[href*="/groups/"]')]
-            .map(a => ({ href: a.href, name: (a.innerText || a.getAttribute('aria-label') || '').split('\\n')[0] }))"""):
+            .map(a => {
+              const member = /멤버|thành viên|members/
+              let box = a
+              for (let i = 0; i < 8 && box && !member.test(box.innerText || ''); i++) box = box.parentElement
+              const meta = ((box && box.innerText) || '').split('\\n').filter(l => member.test(l))
+              return { href: a.href, name: (a.innerText || a.getAttribute('aria-label') || '').split('\\n')[0], meta: meta.length === 1 ? meta[0] : '' }
+            })"""):
             rows[(r["href"], r["name"])] = r
         still = still + 1 if len(rows) == before else 0
         if still >= 2:
@@ -1807,12 +1832,12 @@ async def list_joined(page) -> dict:
         await page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
         await page.wait_for_timeout(random.randint(2000, 3500))
     picked, total = pick_joined(list(rows.values()))
-    print(f"  📋 가입한 그룹 {total}개 중 채용·하노이·박닌·박장 이름 {len(picked)}개")
+    print(f"  📋 {kind} 그룹 {total}개 중 채용·하노이·박닌·박장 이름 {len(picked)}개")
     for g in picked:
-        print(f"    가입 그룹: {g['id']} | {g['name']}")
+        print(f"    그룹: {g['id']} | {g['name']} | {g.get('meta', '')}")
     if not total:
         await save_evidence(page, url, "no_groups")
-    return {"group": url, "state": "ok" if total else "no_groups", "stop_reason": "joined_list", "joined": picked}
+    return {"group": url, "state": "ok" if total else "no_groups", "stop_reason": "group_list", "found": picked}
 
 
 def summarize_group(g: dict) -> dict:
@@ -1831,7 +1856,7 @@ def parse_args(argv=None):
     parser.add_argument("--dry-run", action="store_true",
                         help="DB 저장·수집 상태 갱신 없이 결과만 state/에 파일로 남김")
     parser.add_argument("--group", default="",
-                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh)")
+                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh). daily = 매일 읽는 그룹 전부")
     parser.add_argument("--max-age-days", type=float, default=None,
                         help=f"이보다 오래된 글은 저장 안 함(기본 FB_MAX_POST_AGE_DAYS={MAX_POST_AGE_DAYS:g})")
     parser.add_argument("--save-from", default="",
@@ -1842,7 +1867,7 @@ def parse_args(argv=None):
     parser.add_argument("--login", type=int, default=0, metavar="초",
                         help="수집 서버에서 한 번 로그인해 브라우저 폴더에 남긴다 — 휴대폰 승인을 이 시간까지 기다림(수집·저장 없음)")
     parser.add_argument("--max-save", type=int, default=None,
-                        help="저장 상한(--save-from 기본 2, 정기 실행 기본 무제한)")
+                        help="저장 상한(정기 실행은 그룹마다, --save-from 기본 2, 정기 실행 기본 무제한)")
     return parser.parse_args(argv)
 
 
@@ -1863,15 +1888,16 @@ def hand_off(job: dict, stats: dict, run: dict) -> bool:
     """판정이 끝난 저장 후보 1건 — 실행 전체 목록에 더하고(같은 게시물 키는 실행 안에서 한 번, merge_group_jobs) 다음 글을 읽기 전에 바로 받는 곳으로 넘긴다.
     run = {all_jobs, seen_keys, delivered, sent, saved, handed, dry_run, max_save}. 미리 보기(dry_run)는 넘기지 않고 모으기만 한다.
     돌려주는 값 = 이 글을 '본 글'로 기록해도 되는가: 넘기기가 성공했거나(받는 곳이 답함 또는 서버 보류함에 넣음) 같은 실행에서 이미 넘긴 같은 게시물.
-    닿지 못한 글·저장 상한(max_save)을 넘은 글은 기록하지 않는다(다음 실행에서 다시)."""
+    닿지 못한 글·그룹마다의 저장 상한(max_save)을 넘은 글은 기록하지 않는다(다음 실행에서 다시)."""
     key = job.get("fb_post_key")
     before = len(run["all_jobs"])
     merge_group_jobs(run["all_jobs"], [job], run["seen_keys"], stats)
     if len(run["all_jobs"]) == before:  # 다른 그룹에서 이미 만난 같은 게시물
         return key in run["delivered"]
-    if run["dry_run"] or (run["max_save"] is not None and len(run["sent"]) >= run["max_save"]):
+    if run["dry_run"] or (run["max_save"] is not None and stats.get("sent", 0) >= run["max_save"]):
         return False
     run["sent"].append(job)
+    stats["sent"] = stats.get("sent", 0) + 1
     rows = send_one(job, run["handed"])
     if rows is None:
         return False
@@ -1905,12 +1931,14 @@ async def main(argv=None) -> int:
         return 3
 
     wanted = [g.strip() for g in args.group.split(",") if g.strip()]
-    joined = wanted == [JOINED]
-    if joined and not args.dry_run:
-        print("  ⚠️  가입 그룹 목록은 미리 보기(--dry-run)에서만 봅니다")
+    listing = wanted[0] if len(wanted) == 1 and wanted[0] in LISTS else None
+    if listing and not args.dry_run:
+        print("  ⚠️  그룹 목록은 미리 보기(--dry-run)에서만 봅니다")
         return 1
-    targets = [] if joined else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted)]
-    if not targets and not joined:
+    targets = [] if listing else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted) or (wanted == ["daily"] and t.get("daily"))]
+    if not targets and args.dry_run and len(wanted) == 1 and not listing and re.fullmatch(r"[A-Za-z0-9._-]+", wanted[0]):
+        targets = [{"url": f"https://www.facebook.com/groups/{wanted[0]}", "location": ""}]  # 새 후보 그룹은 미리 보기로만 먼저 열어 본다(저장은 TARGETS에 넣은 그룹만)
+    if not targets and not listing:
         print(f"  ⚠️  '{args.group}'에 해당하는 그룹 없음")
         return 1
 
@@ -1934,10 +1962,10 @@ async def main(argv=None) -> int:
 
         all_jobs = run["all_jobs"]
         consecutive_anomaly = 0
-        joined_stats = None
-        if joined:
+        list_stats = None
+        if listing:
             try:
-                joined_stats = await list_joined(page)
+                list_stats = await list_groups(page, listing)
             except AccountStop as e:
                 stop_state = e.state
                 write_account_lock(e.state, e.group_url)
@@ -1947,7 +1975,8 @@ async def main(argv=None) -> int:
             prev_seen = set(seen_state.get(target["url"], {}).get("keys", []))
             try:
                 jobs, stats = await crawl_group(page, target, prev_seen, args.max_age_days,
-                                                on_job=lambda job, st: hand_off(job, st, run))
+                                                on_job=lambda job, st: hand_off(job, st, run),
+                                                want=min(TARGET_PER_GROUP, args.max_save or TARGET_PER_GROUP))
             except AccountStop as e:
                 print(f"\n  🛑 {e.state} — 전체 중단. 사람이 일반 브라우저로 계정 상태를 확인하기 전까지 재실행 금지")
                 stop_state = e.state
@@ -1969,6 +1998,7 @@ async def main(argv=None) -> int:
                 pause = random.randint(*GROUP_PAUSE_SEC)
                 print(f"    … 다음 그룹까지 {pause}초 대기")
                 await page.wait_for_timeout(pause * 1000)
+                page = await fresh_page(context, page)  # 길어진 그룹 화면을 닫아 메모리를 비운다
 
         await context.close()  # 바뀐 세션을 브라우저 폴더에 남긴다
         await browser.close()
@@ -1990,7 +2020,7 @@ async def main(argv=None) -> int:
         out = STATE_DIR / f"facebook_dryrun_{datetime.now():%Y%m%d_%H%M%S}.json"
         write_json_atomic(out, {"stop_state": stop_state, "db_duplicates": db_dup,
                                 "groups": [{**s, **{k: g[k] for k in ("decisions", "trace", "truncated_debug")}}
-                                           for s, g in zip(summary, group_stats)] + ([joined_stats] if joined and joined_stats else []),
+                                           for s, g in zip(summary, group_stats)] + ([list_stats] if list_stats else []),
                                 "jobs": all_jobs, "review_jobs": review_candidates(group_stats)})
         print(f"  💾 DRY-RUN 결과: {out} (DB·수집 상태 변경 없음)")
     else:
