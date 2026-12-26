@@ -3,17 +3,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Avatar, CompanyInput, HotChannels, PostItem, ReviewModal, WriteModal, useFollows, useLoginGate, useMask } from '../components/community/boardParts'
-import { CHANNELS, boardPosts, companyPath, reviewedCompanies, score1, trendingKeywords, weeklyChannels, type BoardSort } from '../lib/communityBoard'
-import { loadCompanyReviews, loadPosts, type CommunityPost, type CompanyReview } from '../lib/communityStorage'
+import { CHANNELS, boardPosts, companyPath, liveChannel, score1, trendingKeywords, weeklyChannels, type BoardSort, type ReviewSummary } from '../lib/communityBoard'
+import { loadPosts, loadReviewSummaries, type CommunityPost } from '../lib/communityStorage'
 
 export function Community() {
   const [params, setParams] = useSearchParams()
-  const channel = params.get('kenh') ?? '', search = params.get('q') ?? '', view = params.get('xem') ?? ''
+  const channel = liveChannel(params.get('kenh')) ?? '', search = params.get('q') ?? '', view = params.get('xem') ?? ''
   const { need } = useLoginGate()
   const mask = useMask()
   const follows = useFollows()
   const [posts, setPosts] = useState<CommunityPost[]>([])
-  const [reviews, setReviews] = useState<CompanyReview[]>([])
+  const [companies, setCompanies] = useState<ReviewSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [sort, setSort] = useState<BoardSort>('hot')
@@ -22,7 +22,7 @@ export function Community() {
 
   const reload = useCallback(async () => {
     try { setPosts(await loadPosts()); setLoadError('') } catch { setLoadError('Không thể tải bài viết.') } finally { setLoading(false) }
-    loadCompanyReviews().then(setReviews).catch(() => undefined)
+    loadReviewSummaries().then((s) => setCompanies(s.slice(0, 5))).catch(() => undefined)
   }, [])
   useEffect(() => { reload() }, [reload])
 
@@ -31,7 +31,6 @@ export function Community() {
   const shown = useMemo(() => boardPosts(posts, { channel: mine ? '' : channel, search: mine ? '' : search, company: mine ? mask.company : '', sort }), [posts, channel, search, mine, mask.company, sort])
   const words = useMemo(() => trendingKeywords(posts), [posts])
   const weekly = useMemo(() => weeklyChannels(posts), [posts])
-  const companies = useMemo(() => reviewedCompanies(reviews).slice(0, 5), [reviews])
   const current = CHANNELS.find((c) => c.key === channel)
   const start = (what: 'write' | 'review') => { if (!need()) setOpen(what) }
 

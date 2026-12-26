@@ -5,11 +5,12 @@ import { Eye, Heart, MessageCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useJobs } from '../../context/JobsContext'
 import {
-  CHANNELS, PHONE_MESSAGE, REVIEW_ITEMS, boardError, categoryOf, channelOf, companyKey, companyPath, hasPhone, randomNick, shortCount, type ReviewItem,
+  CHANNELS, PHONE_MESSAGE, REVIEW_ERRORS, REVIEW_ITEMS, boardError, categoryOf, channelOf, companyKey, companyPath, hasPhone, randomNick, shortCount, type ReviewItem,
 } from '../../lib/communityBoard'
 import {
-  addCompanyReview, addPost, loadFollowed, loadFollowerCounts, toggleFollow, type ChannelKey, type CommunityPost,
+  addPost, loadFollowed, loadFollowerCounts, sendCompanyReview, toggleFollow, type ChannelKey, type CommunityPost,
 } from '../../lib/communityStorage'
+import { REVIEW_MAX, REVIEW_MIN, reviewTextProblem } from '../../lib/communityReviewRules.mjs'
 import { useT } from '../../lib/i18n'
 import { kvLocal } from '../../lib/kvStore'
 import '../../pages/community.css'
@@ -184,11 +185,16 @@ export function WriteModal({ channel, onClose, onDone }: { channel?: string; onC
 
 export function ReviewModal({ company: initial = '', onClose, onDone }: { company?: string; onClose: () => void; onDone: () => void }) {
   const { user } = useAuth()
+  const t = useT()
   const mask = useMask()
   const [company, setCompany] = useState<string | undefined>(initial || undefined)
   const [recommend, setRecommend] = useState<boolean>()
   const [scores, setScores] = useState<Partial<Record<ReviewItem, number>>>({})
   const [headline, setHeadline] = useState('')
+  const [pros, setPros] = useState('')
+  const [cons, setCons] = useState('')
+  const [reason, setReason] = useState('')
+  const [waiting, setWaiting] = useState(false)
   const [role, setRole] = useState('')
   const [still, setStill] = useState(true)
   const [error, setError] = useState('')
@@ -200,13 +206,25 @@ export function ReviewModal({ company: initial = '', onClose, onDone }: { compan
     if (name.trim().length < 2) { setError('Vui lòng nhập tên công ty.'); return }
     if (recommend === undefined || REVIEW_ITEMS.some(([k]) => !scores[k])) { setError('Vui lòng chọn đủ các mục đánh giá.'); return }
     if (!headline.trim()) { setError('Vui lòng viết một câu về công ty.'); return }
-    if ([name, headline, role].some(hasPhone)) { setError(PHONE_MESSAGE); return }
-    setSaving(true)
+    const problem = reviewTextProblem({ pros, cons })
+    if (problem) { setError(REVIEW_ERRORS[problem]); return }
+    if ([name, headline, role, pros, cons, reason].some(hasPhone)) { setError(PHONE_MESSAGE); return }
+    setSaving(true); setError('')
     try {
-      await addCompanyReview({ company: name.trim(), recommend, ...(scores as Record<ReviewItem, number>), headline: headline.trim(), jobRole: role.trim() || undefined, stillWorking: still }, user.id)
-      onDone(); onClose()
+      const state = await sendCompanyReview({
+        company: name.trim(), recommend, ...(scores as Record<ReviewItem, number>), headline: headline.trim(), pros: pros.trim(), cons: cons.trim(),
+        leaveReason: still ? undefined : reason.trim() || undefined, jobRole: role.trim() || undefined, stillWorking: still,
+      })
+      onDone()
+      if (state === 'pending') setWaiting(true); else onClose()
     } catch (err) { setError(boardError(err, 'Không thể gửi đánh giá, vui lòng thử lại.')) } finally { setSaving(false) }
   }
+  if (waiting) return (
+    <Modal title="Đánh giá công ty" onClose={onClose}>
+      <p className="cb-empty" role="status">Đã nhận đánh giá của bạn. Chúng tôi đang kiểm tra, lát nữa mở lại trang này là xem được hết.</p>
+    </Modal>
+  )
+  const long = [['Điểm tốt', '👍', pros, setPros, 'VD: Lương trả đúng ngày, có xe đưa đón.'], ['Điểm chưa tốt', '👎', cons, setCons, 'VD: Tháng cao điểm tăng ca cả tuần.']] as const
   return (
     <Modal title="Đánh giá công ty" onClose={onClose}>
       <form className="cb-form" onSubmit={submit}>
@@ -222,12 +240,18 @@ export function ReviewModal({ company: initial = '', onClose, onDone }: { compan
           </div>
         ))}
         <input className="cb-input" value={headline} maxLength={100} placeholder="Một câu về công ty" aria-label="Một câu về công ty" onChange={(e) => setHeadline(e.target.value)} />
+        {long.map(([label, icon, value, set, hint]) => (
+          <label key={label} className="cb-long"><span>{icon} <span>{label}</span> <small className={value.trim().length >= REVIEW_MIN ? 'is-ok' : ''}>{Math.min(value.trim().length, REVIEW_MIN)}/{REVIEW_MIN}</small></span>
+            <textarea className="cb-input" rows={3} value={value} maxLength={REVIEW_MAX} placeholder={t(hint)} onChange={(e) => set(e.target.value)} /></label>
+        ))}
         <div className="cb-two">
           <label><span>Công việc (không bắt buộc)</span><input className="cb-input" value={role} maxLength={60} onChange={(e) => setRole(e.target.value)} /></label>
           <label><span>Tình trạng</span><select className="cb-input" value={still ? '1' : '0'} onChange={(e) => setStill(e.target.value === '1')}><option value="1">Đang làm</option><option value="0">Đã nghỉ</option></select></label>
         </div>
+        {!still && <label className="cb-long"><span>🚪 <span>Lý do nghỉ (không bắt buộc)</span></span><input className="cb-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>}
+        <p className="cb-hint">Khen hay chê đều được, chỉ cần là chuyện thật ở chỗ làm.</p>
         {error && <p className="cb-error" role="alert">{error}</p>}
-        <button type="submit" className="cb-write" disabled={saving}>{saving ? 'Đang gửi…' : 'Gửi đánh giá ẩn danh'}</button>
+        <button type="submit" className="cb-write" disabled={saving}>{saving ? 'Đang kiểm tra…' : 'Gửi đánh giá ẩn danh'}</button>
       </form>
     </Modal>
   )

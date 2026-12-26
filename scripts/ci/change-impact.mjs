@@ -44,7 +44,7 @@ const MENU = [
 //  기본 화면 검사(screen)는 그대로 돌고 지도·메뉴 검사만 부르지 않는다. 목록의 src·api 파일이 정말 웹에서 쓰이지 않는지는 src/archtest/blocks.test.ts가 실제 가져오기 그래프로 검사한다.
 export const NO_WEB_AREA = [
   /\.test\.[cm]?[jt]sx?$/,
-  /^scripts\/ocr\//,
+  /^scripts\/ocr\/(?!ai-ask\.mjs$)/, // ai-ask는 웹이 부르는 회사 평가 확인(api/community-review)도 쓴다
   /^api\/(intake|location-hook)\.js$/,
   /^api\/_lib\/(intake-[^/]+|auto-location-runtime\.mjs)$/,
   /^src\/lib\/(intakeEngine|locationPrecheck|autoLocationResolver|parkLocate|addressLocate|logoLookup|businessType|posterSource|jobInspect|jobInspectInput|sourceVerbatim|adminPicks)\.ts$/,
