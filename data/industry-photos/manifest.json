@@ -3230,6 +3230,44 @@
       "sha256": "f2b77989b51162a973b8ba18d36581c80aa18d19c299703ee314de8b63375ef4"
     },
     {
+      "id": "brand_highlands_001",
+      "file": "/images/industry/brand/brand_highlands_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "ai",
+      "brand_id": 14,
+      "illustrative": true,
+      "origin": "AI 생성 그림 — 전달 이미지 묶음(beverage_preparation_cafe, 직무 beverage_preparation·환경 cafe) beverage_preparation_cafe_001을 대표가 하이랜드용으로 고름(2026-12-25)",
+      "scene": "카페 바에서 아이스 커피 두 잔을 내는 직원",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인, 대표 확인"
+      },
+      "sha256": "a8ebfd6d8be9f7cb04a83c084627d4e458e356bbaf2fb4bb0c42742b85f6faf1"
+    },
+    {
+      "id": "brand_trungnguyen_001",
+      "file": "/images/industry/brand/brand_trungnguyen_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 15,
+      "illustrative": true,
+      "source": "brand_trungnguyen_001",
+      "scene": "Trung Nguyên Legend 로고가 찍힌 유리잔에 내린 베트남 핀 커피",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-25",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "4a4f697f5f839bea90f4ce0ea83ca0d35126a2541809677ee7e6dd2dcc8af192"
+    },
+    {
       "id": "general_electronics_004",
       "file": "/images/industry/general_electronics/general_electronics_004.webp",
       "group": "san_xuat_xay_dung",

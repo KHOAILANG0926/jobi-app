@@ -349,11 +349,11 @@ def seen_page(text="Quán phở cần người", links=(), mine="", other=""):
 
 keycaps = "".join(f"{d}\ufe0f\u20e3" for d in "01012345678")
 got = k.page_contact(seen_page("sdt " + keycaps, ["https://www.facebook.com/chu.quan", "https://www.facebook.com/groups/1/user/77/"]))
-check("그림 글자로 적은 번호", got == ("01012345678", {"found": "post", "links": ["facebook"], "author": True, "comments": 2, "mine": 1}))
+check("그림 글자로 적은 번호", got == ("01012345678", {"found": "post", "links": ["facebook"], "author": True, "fb": False, "comments": 2, "mine": 1}))
 check("잘로 링크 번호", k.page_contact(seen_page(links=["https://l.facebook.com/l.php?u=https%3A%2F%2Fzalo.me%2F01022223333&h=x"]))[0] == "01022223333")
 check("글쓴이 댓글 번호", k.page_contact(seen_page(mine="sdt 010 3333 4444"))[0] == "010 3333 4444")
 got = k.page_contact(seen_page(links=["https://m.me/x"], other="gọi em 010-9999-9999"))
-check("다른 사람 댓글 번호는 쓰지 않고 건수만", got == ("", {"found": "other_comment", "links": ["messenger"], "author": True, "comments": 2, "mine": 1}))
+check("다른 사람 댓글 번호는 쓰지 않고 건수만", got == ("", {"found": "other_comment", "links": ["messenger"], "author": True, "fb": False, "comments": 2, "mine": 1}))
 check("못 연 글", k.page_contact(None) == ("", {"found": "unread_failed"}) and k.page_contact({"missing": "gone"})[1] == {"found": "unread_gone"})
 
 
@@ -365,9 +365,21 @@ class _P2(_Page):
     async def wait_for_timeout(self, ms):
         pass
 k.read_post_page = _seen
-ps = [{"text": "t", "url": u, "job": {"skip": "no_phone", **x}} for u, x in (("a", {}), ("b", {}), ("c", {}), ("", {}), ("a", {"page": {"found": "none"}}))] + [{"text": "t", "url": "a", "job": {"skip": "ad"}}]
+ps = [{"text": "t", "url": u, "job": {"skip": "no_phone", **x}} for u, x in (("a", {}), ("b", {}), ("c", {}), ("", {}), ("a", {"page": {"found": "none", "fb": False}}))] + [{"text": "t", "url": "a", "job": {"skip": "ad"}}]
 _, asked = asyncio.run(k.contact_from_pages(_P2(), _Ctx(), ps, 20))
 check("번호를 찾은 글만 다시 읽고, 못 연 글은 다음에 다시", asked == ps[:1] and ps[0]["pic_phone"] == "010-3333-4444" and ps[1]["job"]["page"]["found"] == "none" and "page" not in ps[2]["job"])
+
+
+# 번호 없는 글은 글쓴이 Facebook으로(대표 2026-12-26)
+async def _who(page, url, text):
+    return {**seen_page(), "who": "100012345678901"}
+k.read_post_page = _who
+pf = [{"text": "t", "url": "a", "job": {"skip": "no_phone", "page": {"found": "none", "author": True}}}]
+_, asked = asyncio.run(k.contact_from_pages(_P2(), _Ctx(), pf, 20))
+check("전에 본 글도 한 번 더 열어 글쓴이를 연락처로", asked == pf and pf[0]["fb"] == "100012345678901" and pf[0]["job"] is None)
+fbj = k.job_fields("tuyển 홀 ở 논현역, ib em", {"skip": "", "kind": "홀서빙", "work": "tuyển 홀", "area": "논현역", "sido": "서울"}, None, "", "100012345678901")
+check("번호가 없으면 글쓴이만 보냄", fbj.get("facebook") == "100012345678901" and fbj["contact"] == "" and "100012345678901" not in fbj["source_id"])
+check("번호가 있으면 글쓴이는 보내지 않음", "facebook" not in k.job_fields("tuyển 홀 ở 논현역 010-1234-5678", {"skip": "", "kind": "홀서빙", "work": "tuyển 홀", "area": "논현역", "sido": "서울"}, None, "", "100012345678901"))
 
 opened_n = []
 

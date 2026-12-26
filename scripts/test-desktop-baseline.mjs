@@ -1,3 +1,4 @@
+// 2026-12-25: DesktopHomeMapExplorer.tsx — 대표 "이거를 통근버스 옆에다 배치": 반경 막대를 오른쪽 끝에서 통근 버스 단추 바로 옆으로 옮김(급여·고용형태는 오른쪽 그대로). 기준값 갱신.
 // 2026-12-25: DesktopHomeMapExplorer.tsx·HomeDesktop.tsx·LayoutDesktop.tsx·JobDetail.tsx — 대표 "월급은 하나만"·"일단 진행하고"(사이트 점검 목록): 최대 월급 칸 삭제, 맨 아래 전체 건수·목록을 고른 위치와 같게, 메뉴 화살표를 눌러도 닫히지 않게, 근무지 한 곳의 위치 확인 문구는 지도 아래 한 번만, 한국어 급여 칸은 '500만 동 이상'. 틀 변경 없음.
 // 2026-12-24: HomeDesktop.tsx — 대표 "꼭 봐야 할 공고 밑에 4줄만 있으니까 너무 허전하잖아, 한 10줄까진 만들자": PC 꼭 봐야 할 공고를 가로 넘김 대신 4칸씩 아래로 최대 10줄. 그 아래 전체 공고 보기 흰둥이 띠. 카드·칸 폭은 그대로, 모바일 변경 없음.
 // 2026-12-24: HomeDesktop.tsx·index.css — 대표 "다 영상으로 보이고 글은 그대로"·"클릭을 하게 할 수 있는 유도 장치"(데모 demo/home-hero-full, 한국 사이트의 지금 공고를 자동으로 받아 옴): 배너 전체에 영상, 글자 색만 흰색, 한국 일자리 버튼 → 실제 공고 한 줄 + 배너 전체 클릭, 소리 켜는 스피커 단추. 칸 높이·순서와 모바일 변경 없음. 기준값 갱신.
@@ -124,7 +125,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "4abb25176d03c4ef44cad692bf69b7a09f06598cf15486d3411b921ba4fa1068",
+    "sha256": "93f90ff163595d10f2fda68b8497b9dcdb06b74141952e4c3c56b6b78f391f5f",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",

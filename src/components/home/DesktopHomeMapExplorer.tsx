@@ -314,6 +314,13 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, onAl
       </div>
       <div className="hmx-bar">
         <NearChips radiusKm={radiusActive ? filters.radiusKm : null} extras={filters.extras} onRadius={setRadius} onExtra={toggleExtra} />
+        {/* 대표 2026-12-21: 반경은 마우스로 끄는 막대. 끌면 그 반경으로 거리 검색을 켠다. 대표 2026-12-25: 통근 버스 단추 바로 옆. */}
+        <span className="near-range">
+          <input type="range" min={RADIUS_MIN_KM} max={RADIUS_MAX_KM} step={0.1} value={filters.radiusKm}
+            aria-label="Bán kính tìm kiếm (km)" aria-valuetext={formatSearchRadius(filters.radiusKm)} onChange={(e) => setRadius(normalizeSearchRadius(Number(e.target.value)))} />
+          <span>{radiusActive ? formatSearchRadius(filters.radiusKm) : tr('Không giới hạn')}</span>
+          {radiusActive && <button type="button" aria-label="Bỏ giới hạn bán kính" onClick={clearRadius}><X size={13} aria-hidden /></button>}
+        </span>
         <div className="near-more">
           <select aria-label="Lương tối thiểu" value={filters.minSalary ?? ''} onChange={(e) => update({ minSalary: e.target.value ? Number(e.target.value) : null, salaryMode: undefined })}>
             <option value="">{tr('Mức lương')}</option>
@@ -325,13 +332,6 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, onAl
             <option value="part_time">{tr('Bán thời gian')}</option>
             <option value="seasonal">{tr('Thời vụ')}</option>
           </select>
-          {/* 대표 2026-12-21: 반경은 마우스로 끄는 막대. 끌면 그 반경으로 거리 검색을 켠다. */}
-          <span className="near-range">
-            <input type="range" min={RADIUS_MIN_KM} max={RADIUS_MAX_KM} step={0.1} value={filters.radiusKm}
-              aria-label="Bán kính tìm kiếm (km)" aria-valuetext={formatSearchRadius(filters.radiusKm)} onChange={(e) => setRadius(normalizeSearchRadius(Number(e.target.value)))} />
-            <span>{radiusActive ? formatSearchRadius(filters.radiusKm) : tr('Không giới hạn')}</span>
-            {radiusActive && <button type="button" aria-label="Bỏ giới hạn bán kính" onClick={clearRadius}><X size={13} aria-hidden /></button>}
-          </span>
         </div>
       </div>
       {geoState === 'denied' && <p className="hme-loc__hint hmx-hint"><T>Không lấy được vị trí. Bạn có thể chọn khu vực ở mục Đổi vị trí.</T></p>}
