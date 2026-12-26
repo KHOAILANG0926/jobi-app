@@ -15,6 +15,7 @@ import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 from playwright.async_api import async_playwright
@@ -116,11 +117,8 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/timvieclamdanang",      "location": "Đà Nẵng"},
     {"url": "https://www.facebook.com/groups/vieclamtaihcm",         "location": "Hồ Chí Minh"},
     {"url": "https://www.facebook.com/groups/vieclamhanoi24h",       "location": "Hà Nội"},
-    # 하노이 후보(대표 2026-12-26) — 공개 그룹은 가입하지 않아도 읽힌다(박닌 timvieclamthembacninh이 그 예). 미리 보기로 새 글이 있는 곳만 정기 수집에 넣는다
+    # 하노이(대표 2026-12-26) — 공개 그룹은 가입하지 않아도 읽힌다(박닌 timvieclamthembacninh이 그 예)
     {"url": "https://www.facebook.com/groups/327799749541310",       "location": "Hà Nội"},
-    {"url": "https://www.facebook.com/groups/1415292032136610",      "location": "Hà Nội"},
-    {"url": "https://www.facebook.com/groups/tuyendungvieclamhn",    "location": "Hà Nội"},
-    {"url": "https://www.facebook.com/groups/timvieclam20",          "location": "Hà Nội"},
     {"url": "https://www.facebook.com/groups/vieclamhaiphong",       "location": "Hải Phòng"},
     {"url": "https://www.facebook.com/groups/tuyendungdongnai",      "location": "Đồng Nai"},
     {"url": "https://www.facebook.com/groups/vieclamcantho",         "location": "Cần Thơ"},
@@ -1767,27 +1765,34 @@ def save_selected_from_dryrun(path: str, post_keys: list[str], max_save: int) ->
     return 1 if (JOB_ERRORS.failed or unfinished) else 0
 
 
-JOINED = "joined"  # --group joined: 글을 읽지 않고 이 계정이 가입한 그룹 목록만 본다(미리 보기 전용)
+# 글을 읽지 않고 그룹 목록만 보는 --group 값(미리 보기 전용): joined = 이 계정이 가입한 그룹 / find.* = Facebook 그룹 검색 한 번(공개 여부·회원 수·하루 글 수 줄도)
+LISTS = {
+    "joined": "https://www.facebook.com/groups/joins/?nav_source=tab",
+    "find.ha-noi": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Hà Nội"),
+    "find.bac-giang": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Bắc Giang"),
+}
 JOINED_AREAS = ("ha noi", "bac ninh", "bac giang")
 JOINED_JOBS = ("viec lam", "tuyen dung", "tim viec", "lao dong", "kcn", "khu cong nghiep")
 
 
 def pick_joined(rows: list[dict]) -> tuple[list[dict], int]:
-    """가입한 그룹 목록에서 채용 그룹이거나 하노이·박닌·박장 이름인 그룹만 고른다. (고른 그룹, 전체 그룹 수)
+    """그룹 목록에서 채용 그룹이거나 하노이·박닌·박장 이름인 그룹만 고른다. (고른 그룹, 전체 그룹 수)
     공개 저장소 실행 기록이라 나머지 그룹은 이름 없이 수만 센다."""
     groups: dict[str, str] = {}
+    metas: dict[str, str] = {}
     for r in rows:
         m = re.search(r"/groups/([A-Za-z0-9._-]+)/?(?:[?#].*)?$", r.get("href") or "")
         name = re.sub(r"\s+", " ", r.get("name") or "").strip()
         if m and name and m.group(1) not in ("joins", "feed", "discover", "create", "notifications", "search", "requests"):
             groups[m.group(1)] = max(groups.get(m.group(1), ""), name[:90], key=len)
-    picked = [{"id": i, "name": n} for i, n in groups.items() if any(w in ascii_key(n) for w in JOINED_AREAS + JOINED_JOBS)]
+            metas[m.group(1)] = metas.get(m.group(1)) or (r.get("meta") or "").strip()[:120]
+    picked = [{"id": i, "name": n, **({"meta": metas[i]} if metas[i] else {})} for i, n in groups.items() if any(w in ascii_key(n) for w in JOINED_AREAS + JOINED_JOBS)]
     return picked, len(groups)
 
 
-async def list_joined(page) -> dict:
-    """가입한 그룹 목록 화면을 한 번 열어 이름과 주소만 읽는다(그룹을 열지 않음). 로그인·확인 요청 화면이면 기존과 같이 계정 정지."""
-    url = "https://www.facebook.com/groups/joins/?nav_source=tab"
+async def list_groups(page, kind: str) -> dict:
+    """그룹 목록 화면(LISTS)을 한 번 열어 이름·주소·안내 줄만 읽는다(그룹을 열지 않음). 로그인·확인 요청 화면이면 기존과 같이 계정 정지."""
+    url = LISTS[kind]
     if not await goto_with_retry(page, url):
         return {"group": url, "state": "load_failed", "stop_reason": "load_failed"}
     await page.wait_for_timeout(random.randint(3000, 5000))
@@ -1799,7 +1804,13 @@ async def list_joined(page) -> dict:
     for _ in range(12):
         before = len(rows)
         for r in await page.evaluate("""() => [...document.querySelectorAll('a[href*="/groups/"]')]
-            .map(a => ({ href: a.href, name: (a.innerText || a.getAttribute('aria-label') || '').split('\\n')[0] }))"""):
+            .map(a => {
+              const member = /멤버|thành viên|members/
+              let box = a
+              for (let i = 0; i < 8 && box && !member.test(box.innerText || ''); i++) box = box.parentElement
+              const meta = ((box && box.innerText) || '').split('\\n').filter(l => member.test(l))
+              return { href: a.href, name: (a.innerText || a.getAttribute('aria-label') || '').split('\\n')[0], meta: meta.length === 1 ? meta[0] : '' }
+            })"""):
             rows[(r["href"], r["name"])] = r
         still = still + 1 if len(rows) == before else 0
         if still >= 2:
@@ -1807,12 +1818,12 @@ async def list_joined(page) -> dict:
         await page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
         await page.wait_for_timeout(random.randint(2000, 3500))
     picked, total = pick_joined(list(rows.values()))
-    print(f"  📋 가입한 그룹 {total}개 중 채용·하노이·박닌·박장 이름 {len(picked)}개")
+    print(f"  📋 {kind} 그룹 {total}개 중 채용·하노이·박닌·박장 이름 {len(picked)}개")
     for g in picked:
-        print(f"    가입 그룹: {g['id']} | {g['name']}")
+        print(f"    그룹: {g['id']} | {g['name']} | {g.get('meta', '')}")
     if not total:
         await save_evidence(page, url, "no_groups")
-    return {"group": url, "state": "ok" if total else "no_groups", "stop_reason": "joined_list", "joined": picked}
+    return {"group": url, "state": "ok" if total else "no_groups", "stop_reason": "group_list", "found": picked}
 
 
 def summarize_group(g: dict) -> dict:
@@ -1905,12 +1916,14 @@ async def main(argv=None) -> int:
         return 3
 
     wanted = [g.strip() for g in args.group.split(",") if g.strip()]
-    joined = wanted == [JOINED]
-    if joined and not args.dry_run:
-        print("  ⚠️  가입 그룹 목록은 미리 보기(--dry-run)에서만 봅니다")
+    listing = wanted[0] if len(wanted) == 1 and wanted[0] in LISTS else None
+    if listing and not args.dry_run:
+        print("  ⚠️  그룹 목록은 미리 보기(--dry-run)에서만 봅니다")
         return 1
-    targets = [] if joined else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted)]
-    if not targets and not joined:
+    targets = [] if listing else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted)]
+    if not targets and args.dry_run and len(wanted) == 1 and not listing and re.fullmatch(r"[A-Za-z0-9._-]+", wanted[0]):
+        targets = [{"url": f"https://www.facebook.com/groups/{wanted[0]}", "location": ""}]  # 새 후보 그룹은 미리 보기로만 먼저 열어 본다(저장은 TARGETS에 넣은 그룹만)
+    if not targets and not listing:
         print(f"  ⚠️  '{args.group}'에 해당하는 그룹 없음")
         return 1
 
@@ -1934,10 +1947,10 @@ async def main(argv=None) -> int:
 
         all_jobs = run["all_jobs"]
         consecutive_anomaly = 0
-        joined_stats = None
-        if joined:
+        list_stats = None
+        if listing:
             try:
-                joined_stats = await list_joined(page)
+                list_stats = await list_groups(page, listing)
             except AccountStop as e:
                 stop_state = e.state
                 write_account_lock(e.state, e.group_url)
@@ -1990,7 +2003,7 @@ async def main(argv=None) -> int:
         out = STATE_DIR / f"facebook_dryrun_{datetime.now():%Y%m%d_%H%M%S}.json"
         write_json_atomic(out, {"stop_state": stop_state, "db_duplicates": db_dup,
                                 "groups": [{**s, **{k: g[k] for k in ("decisions", "trace", "truncated_debug")}}
-                                           for s, g in zip(summary, group_stats)] + ([joined_stats] if joined and joined_stats else []),
+                                           for s, g in zip(summary, group_stats)] + ([list_stats] if list_stats else []),
                                 "jobs": all_jobs, "review_jobs": review_candidates(group_stats)})
         print(f"  💾 DRY-RUN 결과: {out} (DB·수집 상태 변경 없음)")
     else:

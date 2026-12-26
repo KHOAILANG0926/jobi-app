@@ -203,9 +203,9 @@ def test_stall_ends_only_after_consecutive_no_progress() -> None:
     # 가입한 그룹 목록(대표 2026-12-26 "지금 가입돼 있는 것 중에 찾으면 되잖아"): 채용·하노이·박닌·박장만 이름을 남기고 나머지는 수만, 메뉴 링크·글 링크는 그룹이 아님
     g = lambda path, name: {"href": "https://www.facebook.com/groups/" + path, "name": name}
     assert_equal(pick_joined([
-        g("111/?ref=x", "Việc Làm Hà Nội"), g("111/", "Việc Làm Hà Nội"), g("sanbg", "Chợ BẮC  GIANG"), g("222/", "Hội nuôi mèo"),
+        {**g("111/?ref=x", "Việc Làm Hà Nội"), "meta": "Công khai · 12K thành viên"}, g("111/", "Việc Làm Hà Nội"), g("sanbg", "Chợ BẮC  GIANG"), g("222/", "Hội nuôi mèo"),
         g("joins/?nav_source=tab", "Việc làm"), g("111/posts/9/", "Tuyển dụng"), g("333/", "")]),
-        ([{"id": "111", "name": "Việc Làm Hà Nội"}, {"id": "sanbg", "name": "Chợ BẮC GIANG"}], 3), "joined groups")
+        ([{"id": "111", "name": "Việc Làm Hà Nội", "meta": "Công khai · 12K thành viên"}, {"id": "sanbg", "name": "Chợ BẮC GIANG"}], 3), "joined groups")
 
 
 NOW_EVAL = datetime(2026, 9, 28, 17, 0)
