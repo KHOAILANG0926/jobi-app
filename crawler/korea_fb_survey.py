@@ -1242,14 +1242,16 @@ def market_mix(posts: list[dict], groups: list[dict]) -> dict:
         for k in range(0, len(rows), 20):
             batch = rows[k:k + 20]
             out = _ai_call(ask + "\n\n".join(f"[{i}]\n{p['text'][:600]}" for i, p in enumerate(batch))) or ""
+            told = set()  # AI가 같은 답을 두 번 적어도 글 하나는 한 번만 센다
             for m in re.finditer(r"\{[^{}]*\}", out):
                 try:
                     r = json.loads(m.group(0))
                 except ValueError:
                     continue
                 i, t = r.get("i"), r.get("t")
-                if not isinstance(i, int) or not 0 <= i < len(batch) or t not in SALE_TYPES:
+                if not isinstance(i, int) or not 0 <= i < len(batch) or t not in SALE_TYPES or i in told:
                     continue
+                told.add(i)
                 row[t] = row.get(t, 0) + 1
                 if t in ("used", "vehicle", "give"):
                     for key, ok in (("phone", korean_phone(batch[i]["text"])), ("price", r.get("price") is True), ("area", r.get("area") is True), ("images", batch[i].get("images"))):

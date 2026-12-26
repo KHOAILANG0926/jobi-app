@@ -56,6 +56,10 @@
 .pj-photo img { max-width: 100%; max-height: 100%; }
 /* 등록 방식(로그인 없이/이메일) — 붙은 칸 모양 */
 .pj-mode { margin: 0 0 40px; }
+/* 등록 방법 두 칸은 붙이지 않고 띄운다(대표 2026-12-26) */
+.pj-mode .pj-seg { gap: 10px; border: 0; border-radius: 0; overflow: visible; }
+.pj-mode .pj-seg button { border: 1px solid #ccc; border-radius: 8px; }
+.pj-mode .pj-seg button[aria-pressed="true"] { border-color: #111; box-shadow: inset 0 0 0 .5px #111; }
 /* 아래 고정 버튼 줄 */
 .pj-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: #fff; border-top: 1px solid #eee; padding: 12px 16px; display: flex; justify-content: center; gap: 8px; }
 .pj-bar button { height: 52px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; }
