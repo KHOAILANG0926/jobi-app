@@ -54,7 +54,7 @@
 .near-more { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .near-more select { padding: 0 8px 0 12px; font-size: 13px; color: #4b5563; max-width: 170px; }
 .near-range { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5563; white-space: nowrap; }
-.near-range input { width: 96px; accent-color: var(--near-green); }
+.near-range input { width: clamp(96px, calc(100vw - 1000px), 192px); accent-color: var(--near-green); }
 .near-range button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
 .hmx-hint { grid-area: hint; margin: 0; }
 .hmx-mapcard { grid-area: map; height: var(--hmx-h); min-width: 0; }
@@ -81,7 +81,9 @@
 .hme-tag--near { color: var(--near-green); }
 
 /* ── 가로 줄(오늘 신규·B·C) ── */
-.home-row { --cols: 3; --gap: 16px; margin: 28px 0 0; padding-top: 28px; border-top: 1px solid #e5e8eb; }
+.home-row { --cols: 3; --gap: 16px; margin: 28px 0 0; padding-top: 28px; border-top: 1px solid #cdd3d9; }
+/* 구역마다 같은 선(대표 2026-12-26 A안): 주요 일자리도 위에 선 */
+.layout--d .home-page section.pjs { margin-top: 28px; padding-top: 28px; border-top: 1px solid #cdd3d9; }
 .home-row__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .home-row__head > div:first-child { min-width: 0; }
 .home-row__head p { margin: 4px 0 0; color: #6b7280; font-size: 14px; }
@@ -143,7 +145,7 @@
 .ad-image__text > span > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ad-image__text b { flex: none; max-width: 65%; color: #fff; font-weight: 600; }
 
-.home-row.ad-basic { --cols: 4; --gap: 14px; border-top: 0; padding-top: 0; }   /* 기존 공고 목록과 같은 카드·같은 칸 폭 */
+.home-row.ad-basic { --cols: 4; --gap: 14px; }   /* 기존 공고 목록과 같은 카드·같은 칸 폭 */
 .ad-basic .home-row__track { grid-template-columns: none; }
 .ad-basic--grid .home-row__track { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }   /* PC: 4칸씩 아래로 */
 .all-jobs { position: relative; display: flex; align-items: center; height: 112px; margin-top: 20px; padding-left: 150px; overflow: hidden; border: 1px solid #e6dfcd; border-radius: 14px; background: linear-gradient(165deg, #f3efe5, #faf5ec); color: var(--near-green); text-decoration: none; }
