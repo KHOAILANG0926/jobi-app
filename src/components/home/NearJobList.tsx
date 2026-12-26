@@ -53,7 +53,7 @@ export default function NearJobList({ groups, resetKey, showDistance }: { groups
       return shown.length === 0 ? null : <div key={g.label ?? i} className="near-list__group">
         {g.label && <p className="near-list__label"><T>{g.label}</T></p>}
         {shown.map(({ job, point, distanceKm }) => <NavLink key={job.id} className="home-card-wrap near-item" to={`/viec-lam/${job.id}${job.id.startsWith('acceptance-') ? '?mapAcceptance=1' : ''}`}>
-          <JobPhoto job={job} className="near-item__photo" />
+          <JobPhoto job={job} identity className="near-item__photo" />
           <span className="near-item__body">
             <strong translate="no" className="near-item__title">{titleTr(job.id) ?? cardTitle(job.title, job.company)}</strong>
             <span className="near-item__where"><MapPin size={13} aria-hidden /><span>{showDistance && point && distanceKm !== null ? formatDistance(distanceKm) : cardCompanyParts(job.company, shortArea(job.location)).place}</span></span>

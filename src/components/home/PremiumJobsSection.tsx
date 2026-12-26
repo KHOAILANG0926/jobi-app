@@ -22,10 +22,11 @@ function Salary({ job }: { job: Job }) {
   return <>{salary.kind && salary.kind !== 'other' && <b><T>{PAY_LABELS[salary.kind]}</T></b>} {salary.text}</>
 }
 
-/** 로고 그림이 없거나 깨지면 회사 이름 글자 */
-function Mark({ logo, name }: { logo?: string; name: string }) {
+/** 로고 그림이 없거나 깨지면 회사 이름 글자. withName = 로고 옆에 회사 이름도(대표 2026-12-26 A안) */
+function Mark({ logo, name, withName }: { logo?: string; name: string; withName?: boolean }) {
   const [failed, setFailed] = useState(false)
-  return logo && !failed ? <img src={logo} alt={name} onError={() => setFailed(true)} /> : <span translate="no">{name}</span>
+  if (!logo || failed) return <span translate="no">{name}</span>
+  return <><img src={logo} alt={withName ? '' : name} onError={() => setFailed(true)} />{withName && <span translate="no" className="pjs__logo-name">{name}</span>}</>
 }
 
 export default function PremiumJobsSection({ jobs }: { jobs: Job[] }) {
@@ -43,18 +44,17 @@ export default function PremiumJobsSection({ jobs }: { jobs: Job[] }) {
           const shown = cardCompanyParts(job.company, shortArea(job.location))
           const title = titleTr(job.id) ?? cardTitle(job.title, job.company)
           const tags = [...new Set([job.hours, job.workDays, ...conditionBadges(job).map(b => b.label)].filter((v): v is string => !!v && v.length <= 28))].slice(0, 3)
-          const mark = <Mark logo={logo} name={shown.name} />
           return (
             <NavLink key={job.id} data-job-id={job.id} to={`/viec-lam/${job.id}`} className={`pjs__card${brandColor ? ' pjs__card--brand' : ''}`} style={{ '--card-gradient': CATEGORY_COLORS[job.category], '--brand-color': brandColor } as CSSProperties}>
               <div className="pjs__base">
-                <div className="pjs__logo">{mark}</div>
+                <div className="pjs__logo"><Mark logo={logo} name={shown.name} withName /></div>
                 <h3 translate="no" className="pjs__title">{title}</h3>
                 <p className="pjs__pay"><Salary job={job} /></p>
                 <div className="pjs__photo">{!brandColor && <img src={photo} alt="" loading="lazy" />}<span className="pjs__place">{shown.place}</span>{!brandColor && <AiPhotoBadge url={photo} variant="corner" />}</div>
               </div>
               <div className="pjs__open" aria-hidden="true">
                 {!brandColor && <img className="pjs__bg" src={photo} alt="" loading="lazy" />}
-                <div className="pjs__circle">{mark}</div>
+                <div className="pjs__circle"><Mark logo={logo} name={shown.name} /></div>
                 <p translate="no" className="pjs__name">{shown.name}</p>
                 <p translate="no" className="pjs__open-title">{title}</p>
                 <p className="pjs__open-pay"><Salary job={job} /></p>

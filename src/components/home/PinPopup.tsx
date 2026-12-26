@@ -51,7 +51,7 @@ export default function PinPopup({ boxRef, entries }: { boxRef: RefObject<HTMLDi
   if (!at || !found.length) return null
   return <div className="near-pop" role="status" data-testid="pin-popup" style={{ left: at.left, top: at.top, width: WIDTH }}>
     {found.slice(0, SHOWN).map(({ job, distanceKm }) => <div key={job.id} className="near-pop__job">
-      <JobPhoto job={job} className="near-pop__photo" />
+      <JobPhoto job={job} identity className="near-pop__photo" />
       <div>
         <strong translate="no">{cardTitle(job.title, job.company)}</strong>
         <span translate="no">{cardCompanyParts(job.company, '').name}</span>
