@@ -2072,6 +2072,7 @@ export const EN: Record<string, string> = {
   "Tiền tăng ca, hệ số (ví dụ: 45.000đ/giờ, x1.5)": "Overtime pay, rate (e.g. 45.000đ/hour, x1.5)",
   "Môi trường làm việc": "Work environment",
   "Mô tả chi tiết tuyển dụng": "Detailed job description",
+  "Xoá toàn bộ nội dung đã nhập?": "Clear everything you have entered?",
   "Xoá form": "Clear form",
   "Lưu tạm": "Save draft",
   "Xem trước": "Preview",

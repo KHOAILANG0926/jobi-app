@@ -23,7 +23,7 @@ import { AlbamonTemplateEditor } from '../components/template/AlbamonTemplate'
 import { sanitizeTemplateHtml } from '../lib/templateHtml'
 import { EMPTY_CONDITIONS, type JobConditions } from '../lib/jobConditions'
 import type { JobCategory, ShiftType } from '../types/job'
-import { T } from '../lib/i18n'
+import { T, useT } from '../lib/i18n'
 
 // 2026-10-30 Lee: 공고 작성 체크리스트 순서(① 근무조건 ② 모집조건 ③ 근무지역 ④ 상세요강). 필수 9개 = 급여·근무시간·고용형태·업직종·모집마감·모집인원·주소·업무 내용·연락처.
 const emptyForm = emptyPostForm
@@ -122,6 +122,7 @@ function CategoryPicker({ category, subcategory, customJob, onClose, onPick }: {
 }
 
 export function PostJob() {
+  const tr = useT()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { addPostedJob } = useJobs()
@@ -205,6 +206,10 @@ export function PostJob() {
     try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d?.at) setDraftAt(d.at) } catch { /* 저장소를 못 쓰면 넘어간다 */ }
   }, [])
   const flash = (t: string) => { setToast(t); window.setTimeout(() => setToast(''), 2000) }
+  const clearForm = () => {
+    if (!window.confirm(tr('Xoá toàn bộ nội dung đã nhập?'))) return
+    setForm(emptyForm); setConditions(EMPTY_CONDITIONS); setPin(null); clearPhotos()
+  }
   const saveDraft = () => {
     const at = new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ at, form, conditions })); flash('Đã lưu tạm trên trình duyệt này') } catch { flash('Không lưu được trên trình duyệt này') }
@@ -797,7 +802,7 @@ export function PostJob() {
 
         <div className="pj-bar">
           <button type="button" className="pj-bar__ghost" disabled={submitting}
-            onClick={() => { setForm(emptyForm); setConditions(EMPTY_CONDITIONS); setPin(null); clearPhotos() }}>Xoá form</button>
+            onClick={clearForm}>Xoá form</button>
           <button type="button" className="pj-bar__ghost" disabled={submitting} onClick={saveDraft}>Lưu tạm</button>
           <button type="button" className="pj-bar__ghost" disabled={submitting} onClick={() => openPreview(window.innerWidth < 761)}>Xem trước</button>
           <button type="submit" className="pj-bar__main" disabled={submitting || employerCheck === 'checking'}>{submitting ? 'Đang đăng...' : 'Đăng tin'}</button>
@@ -821,6 +826,7 @@ export function PostJob() {
           <button type="button" onClick={() => openPreview(false)}><b>Xem trước</b><span>PC</span></button>
           <button type="button" onClick={() => openPreview(true)}><b>Xem trước</b><span>Mobile</span></button>
         </div>
+        <button type="button" className="pj-side__clear" onClick={clearForm} disabled={submitting}>Xoá form</button>
       </aside>
       {prefOpen && (
         <div className="pj-modal" role="dialog" aria-modal aria-label="Điều kiện ưu tiên" onClick={(e) => { if (e.target === e.currentTarget) setPrefOpen(false) }}>
