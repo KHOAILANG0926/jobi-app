@@ -139,7 +139,12 @@ jobs:
       # #990(2026-11-23): 운영 행정구역 핀 검사(병합 뒤 deploy-verify 뒤에만 돌던 것)를 PR 단계에서도 — 공개 REST 읽기만(열쇠·SQL·쓰기 없음). 확정 좌표의 원래 성 안 검사 + 핀 없는 정상 보류 목록 출력.
       - name: 운영 공개 원본 위치 읽기 전용 검사 (행정구역·핀 없는 공고 근거)
         if: steps.impact.outputs.screen == 'true'
-        run: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ops/location-administrative-public-check.mjs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # 대표 2026-12-26 "내가 언제까지 숨기고 다녀": 운영 공고 한 건의 위치 문제가 관계없는 PR을 모두 막던 것.
+        #   이 PR 코드에서 나온 문제 공고가 기준(BASE) 코드에서도 똑같이 나오면 이 PR 탓이 아니므로 경고로 알리고 통과한다(운영 데이터 문제는 병합 뒤 administrative-pin-check가 그대로 실패로 알림).
+        #   기준 코드에 없던 문제가 하나라도 있거나, 조회 실패·기준 코드를 못 돌린 경우는 예전처럼 실패한다.
+        run: bash scripts/ci/live-pin-check.sh "$BASE_SHA" scripts/ops/location-administrative-public-check.mjs
       - name: PC·모바일 화면 검사
         if: steps.impact.outputs.screen == 'true'
         run: BASE_URL=http://localhost:4173 node scripts/ops/app-smoke.mjs

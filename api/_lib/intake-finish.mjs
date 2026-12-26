@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto'
 import { compareIndependent, compareWithOcr, posterFields } from '../../scripts/ocr/ocr-compare.mjs'
 import { planSalaryAmounts, planSalaryFill } from '../../scripts/ocr/salary-fill.mjs'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
+import { MULTI_ROLE_SALARY } from '../../src/lib/salaryReader.ts'
+import { rolePayNote } from '../../scripts/ocr/role-pay.mjs'
 import { keepSourceTag } from '../../src/lib/sourceTag.ts'
 import { appliedFlags, BENEFIT_CODES, buildPrompt, guardAiResult, lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { adminBenefitReuse, adminLineKinds, reuseRows, strictLine } from '../../src/lib/adminPicks.ts'
@@ -57,6 +59,10 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   if (sal) { next.salary = sal.salary; next.salary_period = sal.period }
   const amounts = planSalaryAmounts(next.salary)
   for (const [k, v] of Object.entries(amounts ?? {})) if (v != null) next[k] = v
+  // 직무마다 급여가 다르면 직무와 급여의 짝을 급여 메모 칸에(상세 상단 표시, 대표 2026-12-26). 못 읽어도 등록·공개는 막지 않는다 — 등록 뒤 판정(ai-classify → role-pay)이 다시 읽는다.
+  if (next.salary === MULTI_ROLE_SALARY && blank(next.salary_note) && parts.readRolePay) {
+    try { const { items } = await parts.readRolePay(source); if (items.length) next.salary_note = rolePayNote(items) } catch { /* 다음 판정에서 */ }
+  }
   const work = pay.work ?? {}
   if (blank(next.hours) && work.hours) next.hours = work.hours
   if (!next.shift_type && work.shiftType) next.shift_type = work.shiftType

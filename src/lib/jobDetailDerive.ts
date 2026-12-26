@@ -3,6 +3,8 @@
 // 동작은 JobDetail에 있던 식 그대로다(바꾸지 않음).
 import { mealLabel } from './mealBenefit'
 import { EMPLOYMENT_TYPE_EXTRA_LABEL, EMPLOYMENT_TYPE_LABEL } from './jobDetailView'
+import { shortAmount, type RoleSalaryRow } from './jobRolePresentation'
+import { MULTI_ROLE_SALARY } from './salaryReader'
 import type { Job } from '../types/job'
 
 /** 근무조건 급여 칸: 직무별 급여 줄이 3줄을 넘으면 앞 2줄 + "세 번째 줄 +나머지 수". */
@@ -14,6 +16,18 @@ export function conditionSalaryLines(roleSalary: string[]): string[] {
 export function isAllowanceNote(salaryNote: string | undefined): boolean {
   return !!salaryNote && /(?:phụ cấp|phuc cap|thưởng|thuong|chuyên cần|chuyen can|trợ cấp|tro cap)/iu.test(salaryNote)
 }
+
+/** 직무마다 급여가 다른 공고의 직무별 급여(대표 2026-12-26): 급여 칸은 'Theo vị trí …' 문구이고 짝은 급여 메모 칸에 '직무: 급여' 줄로 있다(scripts/ocr/role-pay.mjs).
+ *  상세 상단·근무조건 급여 칸만 쓴다 — 목록·검색 필터는 이 값을 읽지 않는다. 그 모양이 아니면(사람이 쓴 메모 등) 빈 배열. */
+export function rolePayRows(salary: string | null | undefined, salaryNote: string | null | undefined): RoleSalaryRow[] {
+  if (String(salary ?? '').trim() !== MULTI_ROLE_SALARY) return []
+  const rows = String(salaryNote ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((line) => line.match(/^([^:]+): (.*\d.*)$/u))
+  return rows.length >= 2 && rows.every(Boolean) ? rows.map((m) => ({ label: m![1], amount: shortAmount(m![2]) })) : []
+}
+
+/** 상단 급여 자리: 앞 직무 2개와 나머지 수(전부는 바로 아래 근무조건 급여 칸에 있다). */
+export const rolePayHead = (rows: RoleSalaryRow[]): { rows: RoleSalaryRow[]; more?: string } =>
+  rows.length > 3 ? { rows: rows.slice(0, 2), more: `+${rows.length - 2} vị trí` } : { rows }
 
 type RoleSummaryLike = { workPeriod?: string; mealBenefit?: string } | null | undefined
 type SourceRolesLike = { workTypes: string[] }

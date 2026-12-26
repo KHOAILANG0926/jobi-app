@@ -1,3 +1,4 @@
+// 2026-12-26: JobDetail.tsx·index.css — 대표 "제안한 직무별 급여 추출 방식으로 진행 … 상세 페이지 상단에 급여가 표시되지 않는 문제": 직무마다 급여가 다른 공고만 상단 급여 자리의 'Theo vị trí' 문구 대신 직무별 금액을 한 줄씩(3개까지, 넘으면 2개 + 나머지 수). 휴대폰 급여 칸 금액 너비. 그 밖의 칸·순서·다른 공고 변경 없음. 기준값 갱신.
 // 2026-12-25: DesktopHomeMapExplorer.tsx — 대표 "이거를 통근버스 옆에다 배치": 반경 막대를 오른쪽 끝에서 통근 버스 단추 바로 옆으로 옮김(급여·고용형태는 오른쪽 그대로). 기준값 갱신.
 // 2026-12-25: DesktopHomeMapExplorer.tsx·HomeDesktop.tsx·LayoutDesktop.tsx·JobDetail.tsx — 대표 "월급은 하나만"·"일단 진행하고"(사이트 점검 목록): 최대 월급 칸 삭제, 맨 아래 전체 건수·목록을 고른 위치와 같게, 메뉴 화살표를 눌러도 닫히지 않게, 근무지 한 곳의 위치 확인 문구는 지도 아래 한 번만, 한국어 급여 칸은 '500만 동 이상'. 틀 변경 없음.
 // 2026-12-24: HomeDesktop.tsx — 대표 "꼭 봐야 할 공고 밑에 4줄만 있으니까 너무 허전하잖아, 한 10줄까진 만들자": PC 꼭 봐야 할 공고를 가로 넘김 대신 4칸씩 아래로 최대 10줄. 그 아래 전체 공고 보기 흰둥이 띠. 카드·칸 폭은 그대로, 모바일 변경 없음.
@@ -152,12 +153,12 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "eba28465775b05e85a38d3338ee53fd348d24d029d43423d2d0a38273facbc10",
+    "sha256": "f61c636478bcacae6b4cfc2f2b84d298a44f2fa64e204014c5fafce46c821917",
     "restore": []
   },
   {
     "path": "src/index.css",
-    "sha256": "0b9f52f6601d6c7c0da9a696bc4fafeeeb2f390e9b5df4d6559d20813f08b35e",
+    "sha256": "40d82fcae79f6668e8fb92ad1ace03d8c95090ec12e4fc2375d9240db87e1708",
     "restore": []
   },
   {

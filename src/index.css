@@ -12468,6 +12468,10 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
   .jd2-header__actions .jd2-meta-date--top { position: absolute; right: calc(100% + 12px); top: 50%; transform: translateY(-50%); white-space: nowrap; }
   .jd2-header .jd2-hl-salary__note { display: none; }
 }
+/* 직무마다 급여가 다른 공고의 상단 급여(대표 2026-12-26): 문구 자리에 직무별 금액을 한 줄씩. */
+.jd2-header .jd2-hl-salary .jd2-hl-salary__val--roles { display: grid; gap: 1px; font-size: 16px; line-height: 1.35; font-weight: 700; }
+.jd2-header .jd2-hl-salary__role > span:first-child { color: #334155; font-weight: 600; }
+@media (max-width: 760px) { .jd2-header .jd2-hl-salary .jd2-hl-salary__val--roles { font-size: 14px; } }
 @media (max-width: 760px) {
   .jd2-header__actions { display: contents; }
   .jd2-header__actions .jd2-meta-date--top { display: none; }
@@ -12777,7 +12781,7 @@ details[open] .sc2-info__summary::before { transform: rotate(90deg); }
 .jd2-page--v2 .jd2-salary-row { display: contents; }
 .jd2-page--v2 .jd2-salary-row__label { font-size: 14px; font-weight: 600; color: #475569; }
 .jd2-page--v2 .jd2-salary-row__amount { font-size: 15px; font-weight: 700; color: #e53935; }
-@media (max-width: 640px) { .jd2-page--v2 .jd2-salary-rows { column-gap: .75rem; } .jd2-page--v2 .jd2-salary-row__amount { font-size: 14px; } }
+@media (max-width: 640px) { .jd2-page--v2 .jd2-salary-rows { column-gap: .75rem; grid-template-columns: minmax(0, max-content) minmax(45%, 1fr); } .jd2-page--v2 .jd2-salary-row__amount { font-size: 14px; } }
 
 /* 상세 ④ 꾸민 본문(Lee 2026-11-10 "이런 식으로 좀 화려하게", 알바몬 쿠팡 공고 참고) — src/components/DetailRich.tsx.
    색: 업종별(--jd2-head 바탕, --jd2-bar 형광펜, --jd2-point 아이콘·화살표·버튼 — albamonTemplate DETAIL_PALETTE), 금액 빨강(#e53935, 위 급여와 같음)·흰 카드·검정 글자는 모든 업종 같음. */
