@@ -13,6 +13,8 @@ export const emptyPostForm = {
   // 'khac'(기타)가 지금 분류의 fallback(구 'other'는 폐기).
   category: 'khac' as JobCategory,
   subcategory: '',
+  // 목록에 없는 업종을 직접 쓴 글(대표 2026-12-26). DB 새 칸 없이 업무 내용 첫 줄로 들어간다.
+  customJob: '',
   salaryAmount: '',
   salaryUnit: 'month' as PayUnit,
   salaryNegotiable: false,
@@ -75,6 +77,8 @@ export function addDays(n: number): string {
 }
 
 // 4번: 기존 칸에 넣을 글(제출·미리보기 공용)
+/** 직접 쓴 업종은 업무 내용 첫 줄에 붙인다. 업무 내용이 비어 있으면 붙이지 않는다(필수 검사 그대로). */
+export const workText = (form: PostForm) => form.work.trim() && form.customJob.trim() ? `Ngành nghề: ${form.customJob.trim()}\n${form.work.trim()}` : form.work
 export const preferenceText = (form: PostForm) => [form.beginner && 'Không cần kinh nghiệm', form.withFriends && 'Có thể đi làm cùng bạn bè', ...form.prefPicks, form.preference.trim()].filter(Boolean).join(', ')
 export const processText = (form: PostForm) => [form.process.trim(), form.applyMethods.length ? `Cách ứng tuyển: ${form.applyMethods.join(', ')}` : '', form.contactName.trim() ? `Người liên hệ: ${form.contactName.trim()}` : ''].filter(Boolean).join('\n')
 export const salaryNoteText = (form: PostForm) => [form.allowance.trim() && `Phụ cấp·Thưởng: ${form.allowance.trim()}`, form.mealAllowance && 'Phụ cấp ăn riêng', form.probation && 'Có thời gian thử việc', form.payMethod && `Trả lương: ${form.payMethod}`].filter(Boolean).join('; ')
@@ -100,7 +104,7 @@ export function validatePostForm(form: PostForm, quickGuestMode: boolean): { ok:
   const hires = composeHires(form.hires, form.hiresUndecided, form.gender, form.genderMale, form.genderFemale)
   const age = composeAge(form.ageMin, form.ageMax)
   const location = composeLocation(form.street, form.ward, form.province, form.park)
-  const description = composeDescription({ work: form.work, overtime: form.overtime, environment: form.environment, process: processText(form), benefitOther: form.benefitOther })
+  const description = composeDescription({ work: workText(form), overtime: form.overtime, environment: form.environment, process: processText(form), benefitOther: form.benefitOther })
   const phone = normalizeVnPhone(form.employerPhone)
   const zalo = form.zaloSameAsPhone ? phone : (form.zalo.trim() ? normalizeVnPhone(form.zalo) : null)
   const deadlineChosen = form.ongoing || !!form.applicationDeadline.trim() || quickGuestMode
@@ -141,8 +145,8 @@ export async function uploadJobPhotos(files: File[]): Promise<{ imageUrl: string
 /** 업직종 아래 직업분류 안내 한 줄(#717 B, Lee 2026-11-25 승인 문구). 입력 중 보여 주는 표시용 안내일 뿐이다 — 저장되는 직업분류는 이 키워드 결과가 아니라
  *  저장 뒤 AI 한 곳(scripts/ocr/occupation-fill.mjs, Lee 2026-12-09)이 정한다. 키워드 결과를 저장 칸에 보내지 않는다. 업직종을 고르지 않았으면 null(줄 없음). */
 export function occupationNotice(form: PostForm): string | null {
-  if (form.category === 'khac' && !form.subcategory) return null
-  const description = composeDescription({ work: form.work, overtime: form.overtime, environment: form.environment, process: processText(form), benefitOther: form.benefitOther }) ?? ''
+  if (form.category === 'khac' && !form.subcategory && !form.customJob.trim()) return null
+  const description = composeDescription({ work: workText(form), overtime: form.overtime, environment: form.environment, process: processText(form), benefitOther: form.benefitOther }) ?? ''
   const hit = occupationForPost({ category: form.category, subcategory: form.subcategory, title: form.title.trim(), description })
   return hit ? `Nghề phù hợp: ${occupationName(hit.occupation_code) ?? hit.occupation_code} (${hit.occupation_code}) · xác nhận theo nội dung công việc` : 'Sẽ được kiểm tra sau khi đăng'
 }

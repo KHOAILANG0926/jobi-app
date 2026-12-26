@@ -158,6 +158,9 @@ body:has(.pj) { background: #fff; }
 .pj-cat li button[aria-pressed="true"], .pj-cat__hits li button[aria-pressed="true"] { background: #fff4ee; color: #ff501b; font-weight: 600; }
 .pj-cat__hits { border: 1px solid #e8e8e8; border-radius: 8px; }
 .pj-cat__none { padding: 16px; margin: 0; font-size: 14px; color: #888; text-align: center; }
+.pj-cat__own { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.pj-cat__own span { flex: none; font-size: 14px; font-weight: 700; color: #171717; }
+.pj-cat__own input { flex: 1; min-width: 0; }
 .pj-cat__foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 /* 사진 4칸 + 동영상 2칸(알바몬 사진·동영상과 같은 배치) */
 .pj-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -171,7 +174,9 @@ body:has(.pj) { background: #fff; }
 @media (max-width: 720px) {
   .pj-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pj-cat { grid-template-columns: 1fr 1fr; }
-  .pj-cat ul { max-height: 40vh; }
+  .pj-cat ul { max-height: 34vh; }
+  .pj-cat__own { flex-direction: column; align-items: stretch; gap: 8px; }
+  .pj-cat__own input { flex: none; }
 }
 /* 아래 고정 등록 막대(높이 약 77px)가 페이지 맨 아래(바닥글 링크 줄)를 덮어 잘려 보였음(Lee 2026-11-10 PC 화면) → 막대 높이만큼 페이지 끝에 여백 */
 body:has(.pj-bar) { padding-bottom: 77px; }

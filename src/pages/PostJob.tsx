@@ -18,7 +18,7 @@ import { RECRUITMENT_LABELS, SHIFT_LABELS } from '../lib/jobConditions'
 import { BENEFIT_TAG_OPTIONS, composeAge, composeDescription, composeHires, composeHours, composeLocation, composeSalary, normalizeVnPhone, type PayUnit } from '../lib/postJobForm'
 import type { PinPoint } from '../components/job-form/LocationPinPicker'
 import { PREVIEW_KEY } from '../lib/postJobPreview'
-import { addDays, buildJobFields, emptyPostForm, occupationNotice, preferenceText as preferenceTextOf, processText as processTextOf, salaryNoteText as salaryNoteTextOf, saveJobPin, uploadJobPhotos, validatePostForm, type PostFieldKey } from '../lib/postJobSubmit'
+import { addDays, buildJobFields, emptyPostForm, occupationNotice, preferenceText as preferenceTextOf, processText as processTextOf, workText, salaryNoteText as salaryNoteTextOf, saveJobPin, uploadJobPhotos, validatePostForm, type PostFieldKey } from '../lib/postJobSubmit'
 import { AlbamonTemplateEditor } from '../components/template/AlbamonTemplate'
 import { sanitizeTemplateHtml } from '../lib/templateHtml'
 import { EMPTY_CONDITIONS, type JobConditions } from '../lib/jobConditions'
@@ -50,6 +50,7 @@ const Check = ({ checked, onChange, children }: { checked: boolean; onChange: (v
 
 // Lee 2026-11-08 승인(알바몬 공고등록 따라 하기 5번): 임시저장 = 이 브라우저에만 보관(서버·DB 저장 없음). 사진·지도 핀은 넣지 않는다.
 const DRAFT_KEY = 'vgb:postjob-draft'
+const OWN_WARD = '__own'
 const CONTACT_KEY = 'vgb:postjob-contact'
 
 // (키는 lib/postJobPreview.ts 한 곳)
@@ -65,11 +66,12 @@ const PREF_GROUPS = [
 const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
 
 // 업직종 선택 창(알바몬 '업직종을 선택해주세요.'): 검색 + 대분류 | 세부 두 칸 + 취소·확인. 우리 공고는 업직종 1개만 저장.
-function CategoryPicker({ category, subcategory, onClose, onPick }: {
-  category: JobCategory, subcategory: string, onClose: () => void, onPick: (c: JobCategory, sub: string) => void
+function CategoryPicker({ category, subcategory, customJob, onClose, onPick }: {
+  category: JobCategory, subcategory: string, customJob: string, onClose: () => void, onPick: (c: JobCategory, sub: string, custom: string) => void
 }) {
   const [cat, setCat] = useState<JobCategory>(category)
   const [sub, setSub] = useState(subcategory)
+  const [custom, setCustom] = useState(customJob)
   const [q, setQ] = useState('')
   const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
   const hits = q.trim() ? ALL_CATEGORIES.flatMap((c) => [
@@ -88,7 +90,7 @@ function CategoryPicker({ category, subcategory, onClose, onPick }: {
         {hits ? (
           <ul className="pj-cat__hits">
             {hits.length ? hits.map((h) => (
-              <li key={h.c + h.id}><button type="button" aria-pressed={cat === h.c && sub === h.id} onClick={() => { setCat(h.c); setSub(h.id); setQ('') }}>{h.label}</button></li>
+              <li key={h.c + h.id}><button type="button" aria-pressed={cat === h.c && sub === h.id} onClick={() => { setCat(h.c); setSub(h.id); setCustom(''); setQ('') }}>{h.label}</button></li>
             )) : <li className="pj-cat__none">Không tìm thấy</li>}
           </ul>
         ) : (
@@ -99,14 +101,20 @@ function CategoryPicker({ category, subcategory, onClose, onPick }: {
             </div>
             <div className="pj-cat__col">
               <div className="pj-cat__h">Chi tiết</div>
-              {subs ? <ul>{Object.entries(subs).map(([id, l]) => <li key={id}><button type="button" aria-pressed={sub === id} onClick={() => setSub(sub === id ? '' : id)}>{l}</button></li>)}</ul>
+              {subs ? <ul>{Object.entries(subs).map(([id, l]) => <li key={id}><button type="button" aria-pressed={sub === id} onClick={() => { setSub(sub === id ? '' : id); setCustom('') }}>{l}</button></li>)}</ul>
                 : <p className="pj-cat__none">Ngành này không có phân loại chi tiết.</p>}
             </div>
           </div>
         )}
+        {/* 목록에 없는 업종은 직접 쓴다(대표 2026-12-26) — 목록을 내리지 않아도 늘 보이는 한 줄 */}
+        <label className="pj-cat__own">
+          <span>Không có trong danh sách?</span>
+          <input className="pj-input" maxLength={40} value={custom} placeholder="Tự nhập ngành nghề, ví dụ: Thợ sửa khóa"
+            onChange={(e) => { setCustom(e.target.value); if (e.target.value.trim()) setSub('') }} />
+        </label>
         <div className="pj-cat__foot">
           <button type="button" className="pj-btn-ghost" onClick={onClose}>Hủy</button>
-          <button type="button" className="pj-btn-main" onClick={() => onPick(cat, sub)}>Xác nhận</button>
+          <button type="button" className="pj-btn-main" onClick={() => onPick(cat, sub, custom.trim())}>Xác nhận</button>
         </div>
       </section>
     </div>
@@ -128,6 +136,10 @@ export function PostJob() {
   const imagePreview = photos[0]?.url ?? null
   const clearPhotos = () => setPhotos([])
   const [catOpen, setCatOpen] = useState(false)
+  // 동·읍·면이 목록에 없으면(옛 이름 등) 직접 쓴다(대표 2026-12-26). 임시 저장을 불러온 값도 목록에 없으면 직접 쓴 것으로 본다.
+  const wardList = VN_WARDS_BY_PROVINCE[form.province] ?? []
+  const [wardTyping, setWardTyping] = useState(false)
+  const wardOwn = !!form.province && (wardTyping || (!!form.ward && !wardList.includes(form.ward)))
   const fileInputRef = useRef<HTMLInputElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
 
@@ -246,7 +258,7 @@ export function PostJob() {
       salaryBasis: form.salaryIncludesOvertime && !form.salaryNegotiable ? 'total_with_overtime' : undefined,
       salaryNote: salaryNoteText() || undefined,
       location: composeLocation(form.street, form.ward, form.province, form.park) ?? [form.street, form.ward, form.province].filter(Boolean).join(', '),
-      description: composeDescription({ work: form.work, overtime: form.overtime, environment: form.environment, process: processText(), benefitOther: form.benefitOther }) ?? '',
+      description: composeDescription({ work: workText(form), overtime: form.overtime, environment: form.environment, process: processText(), benefitOther: form.benefitOther }) ?? '',
       hours: hours || undefined, jobDuration: form.jobDuration || undefined, employmentType: form.employmentType || undefined,
       employmentTypeExtra: form.employmentTypeExtra || undefined, descriptionHtml: tplHtml || undefined,
       workDays: form.daysNegotiable ? 'Thỏa thuận' : (form.workDays.length ? form.workDays.join(', ') : undefined),
@@ -483,9 +495,9 @@ export function PostJob() {
           <Row label="Ngành nghề" req>
             {/* 알바몬 '업직종 추가하기'처럼 짧은 버튼 → 선택 창(대분류·세부 두 칸). 고르면 버튼 옆에 고른 이름 */}
             <div className="pj-line">
-              <button type="button" className="pj-btn-line pj-btn-line--add" onClick={() => setCatOpen(true)}>+ {form.category === 'khac' && !form.subcategory ? 'Chọn ngành nghề' : 'Đổi ngành nghề'}</button>
-              {(form.category !== 'khac' || form.subcategory) && (
-                <span className="pj-picked"><T>{CATEGORY_LABELS[form.category]}</T>{form.subcategory && subcategoryOptions?.[form.subcategory] ? ` › ${subcategoryOptions[form.subcategory]}` : ''}</span>
+              <button type="button" className="pj-btn-line pj-btn-line--add" onClick={() => setCatOpen(true)}>+ {form.category === 'khac' && !form.subcategory && !form.customJob ? 'Chọn ngành nghề' : 'Đổi ngành nghề'}</button>
+              {(form.category !== 'khac' || form.subcategory || form.customJob) && (
+                <span className="pj-picked"><T>{CATEGORY_LABELS[form.category]}</T>{form.subcategory && subcategoryOptions?.[form.subcategory] ? ` › ${subcategoryOptions[form.subcategory]}` : ''}{form.customJob && ` › ${form.customJob}`}</span>
               )}
             </div>
             {/* #717 B(Lee 2026-11-25): 업직종 아래 직업분류 안내 한 줄 — 저장 때와 같은 판정(lib/postJobSubmit.occupationNotice). 틀·순서 그대로. */}
@@ -672,15 +684,19 @@ export function PostJob() {
           </Row>
           <Row label="Khu vực" req count={`${[form.province, form.ward].filter(Boolean).length}/2`}>
             <div className="pj-line">
-              <select className="pj-select" style={{ flex: '1 1 200px' }} value={form.province} onChange={(e) => setForm((f) => ({ ...f, province: e.target.value, ward: '' }))}>
+              <select className="pj-select" style={{ flex: '1 1 200px' }} value={form.province} onChange={(e) => { setWardTyping(false); setForm((f) => ({ ...f, province: e.target.value, ward: '' })) }}>
                 <option value="">Tỉnh / Thành phố</option>
                 {VN_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
-              <select className="pj-select" style={{ flex: '1 1 200px' }} value={form.ward} disabled={!form.province} onChange={(e) => set('ward', e.target.value)}>
+              <select className="pj-select" style={{ flex: '1 1 200px' }} value={wardOwn ? OWN_WARD : form.ward} disabled={!form.province}
+                onChange={(e) => { const own = e.target.value === OWN_WARD; setWardTyping(own); set('ward', own ? '' : e.target.value) }}>
                 <option value="">Phường / Xã</option>
-                {(VN_WARDS_BY_PROVINCE[form.province] ?? []).map((w) => <option key={w} value={w}>{w}</option>)}
+                {wardList.map((w) => <option key={w} value={w}>{w}</option>)}
+                <option value={OWN_WARD}>Không có trong danh sách — tự nhập</option>
               </select>
             </div>
+            {wardOwn && <input className="pj-input" style={{ marginTop: 8 }} maxLength={60} autoFocus={wardTyping} value={form.ward} onChange={(e) => { setWardTyping(true); set('ward', e.target.value) }}
+              aria-label="Phường / Xã" placeholder="Tự nhập phường / xã, ví dụ: Phường Võ Cường" />}
           </Row>
           <Row label="KCN / Nhà máy">
             <input className="pj-input" value={form.park} onChange={(e) => set('park', e.target.value)} placeholder="Ví dụ: KCN Quế Võ III (tuỳ chọn)" />
@@ -827,8 +843,8 @@ export function PostJob() {
           </section>
         </div>
       )}
-      {catOpen && <CategoryPicker category={form.category} subcategory={form.subcategory} onClose={() => setCatOpen(false)}
-        onPick={(category, subcategory) => { setForm((f) => ({ ...f, category, subcategory })); setCatOpen(false) }} />}
+      {catOpen && <CategoryPicker category={form.category} subcategory={form.subcategory} customJob={form.customJob} onClose={() => setCatOpen(false)}
+        onPick={(category, subcategory, customJob) => { setForm((f) => ({ ...f, category, subcategory, customJob })); setCatOpen(false) }} />}
       {toast && <div className="pj-toast" role="status">{toast}</div>}
     </div>
   )
