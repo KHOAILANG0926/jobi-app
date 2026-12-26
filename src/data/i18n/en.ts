@@ -2417,6 +2417,7 @@ export const EN: Record<string, string> = {
   "Hướng dẫn": "Guide",
   "Đang ở chế độ danh sách (mặc định). Bấm “Xem bản đồ lớn” để xem bản đồ toàn màn hình rộng hơn.": "List view (default). Click \"Large map\" to see a wider map.",
   "Đang ở chế độ bản đồ lớn. Bấm “Thu nhỏ bản đồ” để xem lại danh sách việc làm bên cạnh bản đồ.": "Large map view. Click \"Smaller map\" to show the job list next to the map again.",
+  "Mọi việc làm trên Việc gần tôi": "Every job on Việc gần tôi",
   "Khám phá việc làm quanh bạn": "Explore jobs around you",
   "Đổi vị trí": "Change location",
   "Gần bạn nhất": "Nearest to you",

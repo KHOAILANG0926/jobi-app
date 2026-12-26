@@ -288,9 +288,9 @@ try {
       const basics = await p.locator('.ad-basic .home-row__track > *').count()
       if (mobile) assert.equal(basics, 8, `${label}: .ad-basic 일반 공고로 채움`)
       else assert.ok(basics >= 4 && basics <= 40 && basics % 4 === 0, `${label}: .ad-basic 꽉 찬 줄 ${basics}`)
-      // 나머지 공고는 PC 흰둥이 띠에서 전체 공고 화면으로(대표 2026-12-24) — 띠에 적힌 수와 같은 공고가 나오게 지도 목록의 지역·거리를 주소에 싣는다(2026-12-25)
-      assert.equal(await p.locator('.all-jobs[href^="/viec-lam/tim-kiem"]').count(), mobile ? 0 : 1, `${label}: 전체 공고 보기 띠는 PC만`)
-      if (!mobile) assert.match(await p.locator('.all-jobs').innerText(), /\b24\b/, `${label}: 전체 보기 수 = 위 지도 목록의 24건`)
+      // 나머지 공고는 PC 흰둥이 띠에서 전체 공고 화면으로(대표 2026-12-24) — 지도 범위가 아니라 사이트 전체 공고 수와 전체 목록(대표 2026-12-26 "전체 공고 수로 바꿔")
+      assert.equal(await p.locator('.all-jobs[href="/viec-lam/tim-kiem"]').count(), mobile ? 0 : 1, `${label}: 전체 공고 보기 띠는 PC만`)
+      if (!mobile) assert.match(await p.locator('.all-jobs').innerText(), new RegExp(`\\b${tables.local_jobs.length}\\b`), `${label}: 전체 보기 수 = 사이트 전체 공고 수(지도 목록 24건이 아님)`)
     }
     assert.equal(await p.locator('.ad-badge').count(), paid ? 2 : 0, `${label}: 광고 표시는 유료 공고가 있을 때만`)
     assert.equal(await p.getByText('Tất cả kết quả', { exact: true }).locator('visible=true').count(), 0, `${label}: 긴 목록 없음`)

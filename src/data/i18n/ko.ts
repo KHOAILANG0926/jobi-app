@@ -2417,6 +2417,7 @@ export const KO: Record<string, string> = {
   "Hướng dẫn": "화면 안내",
   "Đang ở chế độ danh sách (mặc định). Bấm “Xem bản đồ lớn” để xem bản đồ toàn màn hình rộng hơn.": "지금은 목록과 지도를 함께 보는 화면입니다. '지도 크게 보기'를 누르면 지도를 더 넓게 볼 수 있습니다.",
   "Đang ở chế độ bản đồ lớn. Bấm “Thu nhỏ bản đồ” để xem lại danh sách việc làm bên cạnh bản đồ.": "지금은 '지도 크게 보기' 모드입니다. '지도 작게 보기'를 누르면 지도 옆에 일자리 목록이 다시 나옵니다.",
+  "Mọi việc làm trên Việc gần tôi": "Việc gần tôi의 모든 일자리",
   "Khám phá việc làm quanh bạn": "내 주변 일자리 둘러보기",
   "Đổi vị trí": "위치 변경",
   "Gần bạn nhất": "가까운 순",
