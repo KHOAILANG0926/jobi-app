@@ -419,7 +419,7 @@ check("찾은 글은 넘기고 못 찾은 글은 기록", [p["row"]["name"] for 
 check("판정이 끝난 글만 이미 읽은 글", k.finished_posts(rows2)["9"] == {"111111111111", "pfbid0abc", "0123456789abcdef", "222222222222", "444444444444"})
 
 _keep_ai = k._ai_call
-k._ai_call = lambda *a, **kw: '[{"i":0,"t":"used","price":true,"area":false},{"i":1,"t":"service"},{"i":2,"t":"없는값"},{"i":9,"t":"used"}]'
+k._ai_call = lambda *a, **kw: '[{"i":0,"t":"used","price":true,"area":false},{"i":1,"t":"service"},{"i":1,"t":"service"},{"i":2,"t":"없는값"},{"i":9,"t":"used"}]'
 mm = k.market_mix([{"class": "sell", "gid": "1", "est": f"2026-12-2{3 - i}", "text": t, "images": 1} for i, t in enumerate(["bán tủ lạnh 010-1234-5678", "đổi tiền", "x"])] + [{"class": "life", "gid": "1", "text": "y"}],
                   [{"name": "1", "payload": {"name": "Nhóm A", "members": 5}}, {"name": "2", "payload": {"name": "Thanh lý đồ cũ Hàn Quốc", "members": 9}}, {"name": "3", "payload": {"name": "Chợ đồ cũ Hà Nội", "members": 99}}])
 k._ai_call = _keep_ai
