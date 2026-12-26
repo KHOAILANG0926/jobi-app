@@ -53,6 +53,19 @@ function parts(over: Job = {}) {
   eq([p.calls.image.length, p.calls.pay, p.calls.classify.length], [0, 1, 1], 'AI는 급여·근무시간 1번 + 칸·복리후생 1번')
 }
 
+// ── 1-2. 직무마다 급여가 다르면 짝을 급여 메모 칸에(대표 2026-12-26). 급여 칸은 그대로, 못 읽어도 등록·공개는 계속 ──
+{
+  const pay = { readPayTime: async () => ({ salary: { salary: 'Theo vị trí — xem chi tiết', period: null, evidence: [] }, work: {}, reason: 'ok' }) }
+  const job = post()
+  await completeBranch(job, parts({ ...pay, readRolePay: async () => ({ items: [{ role: 'Phục vụ', pay: '35k/h' }, { role: 'Phụ bếp', pay: '8 triệu' }], reason: 'ok' }) }), { now: NOW })
+  eq([job.salary, job.salary_note], ['Theo vị trí — xem chi tiết', 'Phục vụ: 35k/h\nPhụ bếp: 8 triệu'], '직무별 급여 메모')
+  const down = post()
+  eq([await completeBranch(down, parts({ ...pay, readRolePay: async () => { throw new Error('AI HTTP 529') } }), { now: NOW }), down.salary_note], [true, undefined], '짝 읽기 실패는 막지 않는다')
+  let askedPay = 0; const plain = post()
+  await completeBranch(plain, parts({ readRolePay: async () => { askedPay++; return { items: [], reason: 'x' } } }), { now: NOW })
+  eq([askedPay, plain.salary_note], [0, undefined], '급여가 하나면 묻지 않는다')
+}
+
 // ── 2. 지금 못 하면 칸을 바꾸지 않고 사유만 남긴다(등록은 계속, 공개는 기존 처리로) ──
 for (const [name, over, reason] of [
   ['급여 AI 못 부름', { readPayTime: async () => { throw new Error('AI HTTP 500') } }, 'pay_time_ai_unavailable'],

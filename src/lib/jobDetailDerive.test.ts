@@ -33,3 +33,22 @@ assert(activeBenefitText(on).split(' · ').length === 6, '켜진 이름을 " · 
 assert(benefitFlags(job(), { mealBenefit: 'Ăn trưa' }).find((f) => f.key === 'meal')?.label === 'Ăn trưa', '직무 요약의 식사 표시가 우선')
 assert(benefitFlags(job(), { mealBenefit: 'Ăn trưa' }).find((f) => f.key === 'meal')?.active === true, '직무 요약에 식사가 있으면 켬')
 console.log('jobDetailDerive: salary lines / allowance note / employment text / benefit flags passed')
+
+// 직무별 급여(대표 2026-12-26): 급여 칸이 직무별 문구이고 급여 메모가 '직무: 급여' 줄일 때만 — 원문 글자 그대로, 단위를 지어내지 않음
+{
+  const { rolePayRows, rolePayHead } = await import('./jobDetailDerive.ts')
+  const { monthlySalaryAmount } = await import('./homeMapFilters.ts')
+  const { cardSalary } = await import('./mainJobCards.ts')
+  const { translatableTexts } = await import('./jobTranslation.ts')
+  const MULTI = 'Theo vị trí — xem chi tiết', note = 'Phục Vụ ( Nữ ) partime: 35k/h\nPhụ Bếp (Nam): 8.000.000- 10.000.000'
+  assert(rolePayRows(MULTI, note).map((r) => `${r.label}|${r.amount}`).join(' / ') === 'Phục Vụ ( Nữ ) partime|35k/h / Phụ Bếp (Nam)|8.000.000- 10.000.000', '직무 | 금액')
+  assert(!rolePayRows('8 triệu', note).length && !rolePayRows(MULTI, 'Phụ cấp·Thưởng: 500k').length && !rolePayRows(MULTI, undefined).length, '사람이 쓴 메모·보통 급여는 그대로')
+  const row = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `v${i}`, amount: '1k' }))
+  assert(rolePayHead(row(3)).rows.length === 3 && !rolePayHead(row(3)).more && rolePayHead(row(5)).rows.length === 2 && rolePayHead(row(5)).more === '+3 vị trí', '상단은 3개까지, 넘으면 2개 + 나머지 수')
+  const j = { salary: MULTI, rawSalary: MULTI, description: '- Lương: 35k/h' } as never as Parameters<typeof cardSalary>[0] & Job
+  assert(JSON.stringify(cardSalary({ ...j, salaryNote: note } as never)) === JSON.stringify(cardSalary(j)), '목록 급여는 그대로')
+  assert(monthlySalaryAmount({ ...j, salaryPeriod: 'month', salaryNote: note } as never) === monthlySalaryAmount({ ...j, salaryPeriod: 'month' } as never), '검색 급여 필터는 그대로')
+  const keys = translatableTexts({ salary: MULTI, salary_note: note })
+  assert(keys.includes('Phục Vụ ( Nữ ) partime') && keys.includes('Phụ Bếp (Nam)'), '직무 이름 번역 열쇠')
+}
+console.log('jobDetailDerive: role pay rows (detail only, list and filter unchanged) passed')

@@ -522,3 +522,16 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(src.includes('tin tuyển dụng trên Việc gần tôi'), '같은 회사 공고 수 문구의 서비스 이름')
   console.log('jobDetailSections: 상세 화면 서비스 이름 Việc gần tôi 통과')
 }
+
+{ // 대표 2026-12-26 상단 직무별 급여: 승인된 틀(회사명 → 급여 → 복리후생) 안의 급여 자리에만 넣는다 — 새 칸을 만들거나 순서를 바꾸지 않고, 짝이 없는 공고는 예전 글자 그대로.
+  const fsName = 'node:fs'
+  const { readFileSync: read } = await import(fsName)
+  const src: string = read(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
+  const at = (s: string) => { const i = src.indexOf(s); assert(i >= 0, `상세 상단에 ${s} 있음`); return i }
+  const box = at('className="jd2-hl-salary"'), roles = at('jd2-hl-salary__val jd2-hl-salary__val--roles')
+  assert(src.split('className="jd2-hl-salary"').length === 2, '상단 급여 칸은 하나')
+  assert(at('className="jd2-header__company') < box && box < roles && roles < at('className="jd2-benefits'), '직무별 급여는 회사명과 복리후생 사이 급여 칸 안')
+  assert(/<span className="jd2-hl-salary__val">\{salaryText \?\? 'Thỏa thuận'\}<\/span>/.test(src), '짝이 없는 공고는 예전 급여 글자 그대로')
+  assert(/!rolePay\.length && job\.salaryNote/.test(src), '직무별 급여를 보일 때 같은 내용의 메모를 겹쳐 보이지 않음')
+  console.log('jobDetailSections: 상단 직무별 급여는 승인된 틀의 급여 자리 안 통과')
+}
