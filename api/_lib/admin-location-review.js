@@ -123,7 +123,7 @@ export function createAdminLocationReviewHandler(deps) {
         }
         const evidence=hasShareLink ? 'Lee confirmed Google Maps location' : 'Lee picked the point on VietMap'
         // Server calls existing admin-only RPC using caller JWT, preserving reviewed_by and audit trail.
-        const caller=createClient(SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}})
+        const caller=createClient(SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false}})
         // RPC must run with the *user's* JWT. Service key is not used for approval writes.
         const {data:candidate,error:ce}=await caller.rpc('admin_add_location_candidate',{
           p_job_id:jobId,p_address:address,p_lat:lat,p_lng:lng,p_precision:'building',
