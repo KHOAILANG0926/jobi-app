@@ -100,8 +100,9 @@
 .pj-calc { align-self: flex-start; font-size: 14px; color: #111; text-decoration: underline; }
 .pj-toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 1100; padding: 12px 20px; border-radius: 8px; background: rgba(23,23,23,.9); color: #fff; font-size: 14px; }
 @media (max-width: 720px) {
-  .pj-bar .pj-bar__ghost { width: auto; padding: 0 14px; }
-  .pj-bar .pj-bar__main { flex: 1; width: auto; max-width: none; }
+  .pj-bar { gap: 6px; padding-inline: 12px; }
+  .pj-bar .pj-bar__ghost { flex: none; width: auto; padding: 0 8px; font-size: 13px; }
+  .pj-bar .pj-bar__main { flex: 1; width: auto; min-width: 0; max-width: none; padding: 0 4px; font-size: 15px; white-space: nowrap; }
 }
 
 /* ── Lee 2026-11-08 "3,4 적용": 미리보기(PC·Mobile)·우대조건 선택 창·접수 방법·담당자 이름(알바몬 공고등록 데모 그대로) ── */
