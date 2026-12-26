@@ -13,6 +13,14 @@ body:has(.layout--d) { background: #dbe1e8; }
 .layout--d .header-top__inner { max-width: 1320px; padding: 24px 20px 0; justify-content: flex-start; gap: 36px; }
 .layout--d .header-top__brand { gap: 8px; }
 .layout--d .header-top__logo { width: auto; height: 118px; margin: -14px 0 -6px; }   /* 3D 글자 로고(대표 2026-12-24 "너무 작다" → 크게) */
+/* 움직이는 로고(AnimatedLogo): 멈춘 첫 장면과 움직이는 그림을 같은 칸에 겹친다. 좌우 여백(높이의 36/260)은 당겨서 글자 자리를 그대로 둔다.
+   움직이는 동안 멈춘 그림의 i·파랑이·도넛 부분(오른쪽 18.3%)은 가린다 — 글자 Ô에서 조금 겹쳐 틈이 없게. */
+.site-logo { --logo-h: 118px; display: inline-grid; flex: none; pointer-events: none; }
+.site-logo > img { grid-area: 1 / 1; max-width: none; }
+.layout--d .site-logo > .header-top__logo { margin-inline: calc(var(--logo-h) * -36 / 260); }
+.site-logo__anim { visibility: hidden; }
+.site-logo--moving > img:first-child { clip-path: inset(0 18.3% 0 0); }
+.site-logo--moving .site-logo__anim { visibility: visible; }
 .layout--d .header-top__title { font-size: 24px; font-weight: 800; letter-spacing: -0.6px; color: var(--ch-red); }
 .layout--d .header-top__tagline { display: none; }
 .layout--d .header-search { flex: 1 1 320px; max-width: 440px; height: 42px; border: 1px solid var(--ch-red); border-radius: 24px; padding: 0 16px 0 24px; background: #fff; overflow: visible; }
@@ -42,6 +50,7 @@ body:has(.layout--d) { background: #dbe1e8; }
 }
 @media (max-width: 1340px) {
   .layout--d .header-top__logo { height: 84px; margin: -14px 0 -6px; }
+  .site-logo { --logo-h: 84px; }
   .layout--d .header-search { flex-basis: 200px; }
 }
 @media (max-width: 1100px) {
