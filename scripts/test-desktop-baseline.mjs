@@ -1,4 +1,5 @@
 // 2026-12-26: JobDetail.tsx·index.css — 대표 "제안한 직무별 급여 추출 방식으로 진행 … 상세 페이지 상단에 급여가 표시되지 않는 문제": 직무마다 급여가 다른 공고만 상단 급여 자리의 'Theo vị trí' 문구 대신 직무별 금액을 한 줄씩(3개까지, 넘으면 2개 + 나머지 수). 휴대폰 급여 칸 금액 너비. 그 밖의 칸·순서·다른 공고 변경 없음. 기준값 갱신.
+// 2026-12-26: LayoutDesktop.tsx — 대표 "움직이는 로고 적용"(영상 시안 확인): 머리 줄 로고를 AnimatedLogo로(같은 자리·같은 크기, i 위 도넛이 떨어져 파랑이가 먹음). 메뉴·버튼·순서 변경 없음. 기준값 갱신.
 // 2026-12-26: DesktopHomeMapExplorer.tsx — 대표 "막대바 두께를 2배로 하자": 거리 막대가 채워진 만큼을 CSS에 넘김(모양은 nearHome.css). 배치 변경 없음. 기준값 갱신.
 // 2026-12-26: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "전체 공고 수로 바꿔": 맨 아래 흰둥이 띠의 건수와 목록을 지도 범위(12-25)가 아니라 사이트 전체 공고로. 카드·칸·순서 변경 없음. 기준값 갱신.
 // 2026-12-25: DesktopHomeMapExplorer.tsx — 대표 "이거를 통근버스 옆에다 배치": 반경 막대를 오른쪽 끝에서 통근 버스 단추 바로 옆으로 옮김(급여·고용형태는 오른쪽 그대로). 기준값 갱신.
@@ -123,7 +124,7 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "39f53f09f5d2bb6bc773467ff755b1a8a7ab78a0531f5152926a51f30ad45cef",
+    "sha256": "6280ea0743e59ada1e2da92968a010154d587dc91824e5720f96aa8becd62bd0",
     "restore": []
   },
   {

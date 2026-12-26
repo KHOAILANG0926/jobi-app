@@ -13,6 +13,12 @@ body:has(.layout--d) { background: #dbe1e8; }
 .layout--d .header-top__inner { max-width: 1320px; padding: 24px 20px 0; justify-content: flex-start; gap: 36px; }
 .layout--d .header-top__brand { gap: 8px; }
 .layout--d .header-top__logo { width: auto; height: 118px; margin: -14px 0 -6px; }   /* 3D 글자 로고(대표 2026-12-24 "너무 작다" → 크게) */
+/* 움직이는 로고(AnimatedLogo): 멈춘 그림과 움직이는 조각을 같은 칸에 겹치고 오른쪽 끝을 맞춘다. 움직이는 동안 멈춘 그림의 그 부분(708 중 111)은 가린다. */
+.site-logo { display: inline-grid; flex: none; }
+.site-logo > img { grid-area: 1 / 1; }
+.site-logo__anim { justify-self: end; visibility: hidden; }
+.site-logo--moving > img:first-child { clip-path: inset(0 15.5% 0 0); }
+.site-logo--moving .site-logo__anim { visibility: visible; }
 .layout--d .header-top__title { font-size: 24px; font-weight: 800; letter-spacing: -0.6px; color: var(--ch-red); }
 .layout--d .header-top__tagline { display: none; }
 .layout--d .header-search { flex: 1 1 320px; max-width: 440px; height: 42px; border: 1px solid var(--ch-red); border-radius: 24px; padding: 0 16px 0 24px; background: #fff; overflow: visible; }
