@@ -418,6 +418,14 @@ check("저장분은 최근 번호 없는 글만 글 번호로 연다", opened ==
 check("찾은 글은 넘기고 못 찾은 글은 기록", [p["row"]["name"] for p in found2] == ["9:111111111111"] and [n for n, _ in saved2] == ["9:pfbid0abc"] and saved2[0][1]["page"]["found"] == "none")
 check("판정이 끝난 글만 이미 읽은 글", k.finished_posts(rows2)["9"] == {"111111111111", "pfbid0abc", "0123456789abcdef", "222222222222", "444444444444"})
 
+_keep_ai = k._ai_call
+k._ai_call = lambda *a, **kw: '[{"i":0,"t":"used","price":true,"area":false},{"i":1,"t":"service"},{"i":2,"t":"없는값"},{"i":9,"t":"used"}]'
+mm = k.market_mix([{"class": "sell", "gid": "1", "est": f"2026-12-2{3 - i}", "text": t, "images": 1} for i, t in enumerate(["bán tủ lạnh 010-1234-5678", "đổi tiền", "x"])] + [{"class": "life", "gid": "1", "text": "y"}],
+                  [{"name": "1", "payload": {"name": "Nhóm A", "members": 5}}, {"name": "2", "payload": {"name": "Thanh lý đồ cũ Hàn Quốc", "members": 9}}, {"name": "3", "payload": {"name": "Chợ đồ cũ Hà Nội", "members": 99}}])
+k._ai_call = _keep_ai
+check("판매 글을 갈래 건수로만", mm["mix"] == {"Nhóm A": {"n": 3, "newest": "2026-12-23", "used": 1, "own_phone": 1, "own_price": 1, "own_area": 0, "own_images": 1, "service": 1}})
+check("한국 중고 그룹만", [x["id"] for x in mm["markets"]] == ["2"])
+
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
 print("모두 통과")
