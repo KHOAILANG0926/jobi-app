@@ -107,6 +107,7 @@ def account_lock_reason(path: Path = ACCOUNT_LOCK_PATH) -> str | None:
 
 TARGETS = [
     {"url": "https://www.facebook.com/groups/timvieclamthembacninh", "location": "Bắc Ninh"},
+    {"url": "https://www.facebook.com/groups/372316376179121",       "location": "Bắc Ninh"},  # 수집 계정이 가입한 그룹(Khắc Niệm)
     # 박장·박닌이 섞인 그룹(대표 2026-12-26 "박장으로 넓히자") — 지역은 글에 적혀 있을 때만 붙는다
     {"url": "https://www.facebook.com/groups/vieclam.9899",          "location": "Bắc Giang"},
     {"url": "https://www.facebook.com/groups/270672257647712",       "location": "Bắc Giang"},
@@ -115,6 +116,11 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/timvieclamdanang",      "location": "Đà Nẵng"},
     {"url": "https://www.facebook.com/groups/vieclamtaihcm",         "location": "Hồ Chí Minh"},
     {"url": "https://www.facebook.com/groups/vieclamhanoi24h",       "location": "Hà Nội"},
+    # 하노이 후보(대표 2026-12-26) — 공개 그룹은 가입하지 않아도 읽힌다(박닌 timvieclamthembacninh이 그 예). 미리 보기로 새 글이 있는 곳만 정기 수집에 넣는다
+    {"url": "https://www.facebook.com/groups/327799749541310",       "location": "Hà Nội"},
+    {"url": "https://www.facebook.com/groups/1415292032136610",      "location": "Hà Nội"},
+    {"url": "https://www.facebook.com/groups/tuyendungvieclamhn",    "location": "Hà Nội"},
+    {"url": "https://www.facebook.com/groups/timvieclam20",          "location": "Hà Nội"},
     {"url": "https://www.facebook.com/groups/vieclamhaiphong",       "location": "Hải Phòng"},
     {"url": "https://www.facebook.com/groups/tuyendungdongnai",      "location": "Đồng Nai"},
     {"url": "https://www.facebook.com/groups/vieclamcantho",         "location": "Cần Thơ"},
