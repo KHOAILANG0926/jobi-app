@@ -1,5 +1,5 @@
 import SalaryText from '../components/SalaryText'
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AccountSecurityCard } from '../components/AccountSecurityCard'
 import { CvBuilder } from '../components/CvBuilder'
@@ -41,6 +41,9 @@ import {
 } from '../lib/storage'
 
 type SeekerTab = 'info' | 'cv' | 'messages' | 'applications' | 'saved'
+const TABS: Array<[SeekerTab, string]> = [['info', 'Thông tin'], ['cv', 'Tạo CV'], ['applications', 'Việc đã ứng tuyển'], ['saved', 'Tin đã lưu'], ['messages', 'Tin nhắn']]
+/** 로그인해야 내용이 있는 탭 */
+const needsLogin = (tab: SeekerTab) => tab === 'info' || tab === 'applications' || tab === 'messages'
 
 export function Profile() {
   const { user, logout } = useAuth()
@@ -257,6 +260,7 @@ export function Profile() {
   }
 
   const isGuest = !user
+  const tabButton = (key: SeekerTab, active: boolean, label: ReactNode) => <button key={key} type="button" role="tab" aria-selected={active} className={`profile-tabs__btn${active ? ' profile-tabs__btn--active' : ''}`} onClick={() => setSeekerTab(key)}>{label}</button>
 
   return (
     <div className="page profile">
@@ -296,63 +300,24 @@ export function Profile() {
         </section>
       ) : null}
 
+      {/* 로그인 전에는 바로 쓸 수 있는 탭과 '로그인' 탭 하나만 보인다(대표 2026-12-26: 탭마다 로그인 안내가 반복되던 것). */}
       <div className="profile-tabs" role="tablist" aria-label="Mục hồ sơ ứng viên">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={seekerTab === 'info'}
-          className={`profile-tabs__btn${seekerTab === 'info' ? ' profile-tabs__btn--active' : ''}`}
-          onClick={() => setSeekerTab('info')}
-        >
-          Thông tin
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={seekerTab === 'cv'}
-          className={`profile-tabs__btn${seekerTab === 'cv' ? ' profile-tabs__btn--active' : ''}`}
-          onClick={() => setSeekerTab('cv')}
-        >
-          Tạo CV
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={seekerTab === 'applications'}
-          className={`profile-tabs__btn${seekerTab === 'applications' ? ' profile-tabs__btn--active' : ''}`}
-          onClick={() => setSeekerTab('applications')}
-        >
-          Việc đã ứng tuyển
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={seekerTab === 'saved'}
-          className={`profile-tabs__btn${seekerTab === 'saved' ? ' profile-tabs__btn--active' : ''}`}
-          onClick={() => setSeekerTab('saved')}
-        >
-          Tin đã lưu {savedIds.length > 0 ? `(${savedIds.length})` : ''}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={seekerTab === 'messages'}
-          className={`profile-tabs__btn${seekerTab === 'messages' ? ' profile-tabs__btn--active' : ''}`}
-          onClick={() => setSeekerTab('messages')}
-        >
-          Tin nhắn
-          {unreadMsgCount > 0 && (
-            <span className="profile-tabs__badge">{unreadMsgCount}</span>
-          )}
-        </button>
+        {TABS.filter(([key]) => !isGuest || !needsLogin(key)).map(([key, label]) => tabButton(key, seekerTab === key, <>
+          {label}
+          {key === 'saved' && savedIds.length > 0 ? ` (${savedIds.length})` : ''}
+          {key === 'messages' && unreadMsgCount > 0 && <span className="profile-tabs__badge">{unreadMsgCount}</span>}
+        </>))}
+        {isGuest && tabButton('info', needsLogin(seekerTab), 'Đăng nhập')}
       </div>
 
-      {seekerTab === 'info' && isGuest ? (
+      {isGuest && needsLogin(seekerTab) ? (
         <section className="profile-card profile-card--guest">
-          <h2 className="profile-card__title">Thông tin cá nhân</h2>
-          <p className="profile-employer__text">
-            Đăng nhập để chỉnh sửa thông tin hồ sơ, xem việc đã lưu và tin nhắn với nhà tuyển dụng.
-          </p>
+          <h2 className="profile-card__title">Đăng nhập để xem</h2>
+          <ul className="profile-employer__text" style={{ paddingLeft: 20, lineHeight: 1.9 }}>
+            <li>Sửa thông tin cá nhân</li>
+            <li>Việc đã ứng tuyển</li>
+            <li>Tin nhắn với nhà tuyển dụng</li>
+          </ul>
           <div className="profile-employer__actions">
             <Link to="/dang-nhap" className="btn btn--primary">
               Đăng nhập
@@ -500,18 +465,6 @@ export function Profile() {
             </ul>
           )}
         </section>
-      ) : seekerTab === 'applications' && isGuest ? (
-        <section className="profile-card profile-card--guest">
-          <h2 className="profile-card__title">Việc đã ứng tuyển</h2>
-          <p className="profile-employer__text">
-            Đăng nhập để xem và quản lý các đơn ứng tuyển của bạn.
-          </p>
-          <div className="profile-employer__actions">
-            <Link to="/dang-nhap" className="btn btn--primary">
-              Đăng nhập
-            </Link>
-          </div>
-        </section>
       ) : seekerTab === 'applications' ? (
         <section className="profile-card profile-applications">
           <h2 className="profile-card__title">Việc đã ứng tuyển</h2>
@@ -625,16 +578,6 @@ export function Profile() {
               })}
             </ul>
           )}
-        </section>
-      ) : isGuest ? (
-        <section className="profile-card profile-card--guest">
-          <h2 className="profile-card__title">Tin nhắn</h2>
-          <p className="profile-employer__text">Đăng nhập để xem hộp tin nhắn với nhà tuyển dụng.</p>
-          <div className="profile-employer__actions">
-            <Link to="/dang-nhap" className="btn btn--primary">
-              Đăng nhập
-            </Link>
-          </div>
         </section>
       ) : (
         <MessagesInbox />
