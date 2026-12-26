@@ -1,9 +1,9 @@
 ## 2026-12-26 똑같은 글은 AI 전에 거르기 · 결정된 중복을 처리 필요에서 빼기 (Claude, 크롤링방)
 - 요청: 대표 "추천한 2가지 바로 진행해 줘. 거절된 글 스킵은 규칙 버전이 바뀔 때만 다시 판정".
 - 근거: 읽기 전용 조회(#1887) — 최근 14일 Zalo 260건 중 184건이 글·사진까지 똑같고 154건은 거절로 끝남. 처리 필요 38건 중 20건은 이미 결정된 중복.
-- 변경: 받는 곳이 원본 보관 줄에 판정 결과(meta.judged)를 남기고 똑같은 글은 그 결과로 끝냄. 게시일 조건을 '저장한 날까지'에서 '오늘까지'로(migration). 관리자 서버가 결정된 중복 번호를 주고 목록이 '종료·숨김'으로 분류.
-- 파일: api/_lib/intake-store.ts·intake-runtime.mjs·admin-users.js, scripts/ocr/fill-scope.mjs, vite.api.config.mjs, src/lib/adminJobSection.ts, src/components/admin/AdminJobs.tsx·AdminLinePicks.tsx, supabase/migrations/20261226210000_posted_on_repost.sql.
-- 남은 문제: 지난 글에는 판정 기록이 없어 배포 뒤 글마다 한 번은 판정한다(그다음부터 건너뜀).
+- 변경: 받는 곳이 원본 보관 줄에 판정 결과(meta.judged)를 남기고 똑같은 글은 그 결과로 끝냄. 관리자 서버가 결정된 중복 번호를 주고 목록이 '종료·숨김'으로 분류.
+- 파일: api/_lib/intake-store.ts·intake-runtime.mjs·admin-users.js, scripts/ocr/fill-scope.mjs, vite.api.config.mjs, src/lib/adminJobSection.ts, src/components/admin/AdminJobs.tsx·AdminLinePicks.tsx.
+- 남은 문제: 지난 글에는 판정 기록이 없어 배포 뒤 글마다 한 번은 판정한다(그다음부터 건너뜀). 저장한 다음 날부터의 게시일은 DB 조건(local_jobs_source_posted_on_range) 때문에 적히지 않는다 — 조건 변경은 대표 별도 승인 대상이라 이 PR에서 뺌.
 
 ## 2026-12-26 (Claude, 크롤링방) — 상세 상단에 직무별 급여 · 운영 공고 위치 문제가 관계없는 PR을 막지 않게
 - 요청: 대표 "직무별 급여 추출 방식으로 진행 … 무저장 시험으로 검증한 후" / "저거 좀 개정을 해, 내가 언제까지 숨기고 다녀".
