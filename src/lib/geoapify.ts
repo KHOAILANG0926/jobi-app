@@ -21,26 +21,6 @@ interface GeoapifyResult {
   lon?: number
 }
 
-/** 좌표 → 사람이 읽을 수 있는 주소(구/현 + 성/시 정도로 짧게). 실패하면
- *  null — 호출 쪽에서 "주소 없이도" 기존 동작(좌표만 사용)을 그대로
- *  유지해야 한다(가짜 주소를 보여주지 않는다). */
-export async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
-  if (!GEOAPIFY_KEY) return null
-  try {
-    const res = await fetch(
-      `https://api.geoapify.com/v1/geocode/reverse?lat=${lat}&lon=${lng}&apiKey=${GEOAPIFY_KEY}&format=json&lang=vi`,
-    )
-    if (!res.ok) return null
-    const data = (await res.json()) as { results?: GeoapifyResult[] }
-    const r = data.results?.[0]
-    if (!r) return null
-    const parts = [r.suburb || r.district || r.county, r.city || r.state].filter(Boolean)
-    return parts.length > 0 ? parts.join(', ') : (r.formatted ?? null)
-  } catch {
-    return null
-  }
-}
-
 export interface AddressSuggestion {
   label: string
   lat: number
