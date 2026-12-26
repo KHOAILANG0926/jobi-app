@@ -426,6 +426,42 @@ k._ai_call = _keep_ai
 check("판매 글을 갈래 건수로만", mm["mix"] == {"Nhóm A": {"n": 3, "newest": "2026-12-23", "used": 1, "own_phone": 1, "own_price": 1, "own_area": 0, "own_images": 1, "service": 1}})
 check("한국 중고 그룹만", [x["id"] for x in mm["markets"]] == ["2"])
 
+# 서버 메모리가 모자라면 읽은 글을 살려 멈춘다(2026-12-26 장터 그룹 3곳: 실행이 통째로 꺼져 0개)
+with tempfile.NamedTemporaryFile("w", suffix="mem") as f:
+    f.write("MemTotal: 980000 kB\nMemAvailable: 102400 kB\nSwapFree: 51200 kB\n"); f.flush()
+    check("남은 메모리 = 메모리+스왑", k.memory_room_mb(f.name) == 150)
+check("메모리 표를 못 읽으면 None", k.memory_room_mb("/no/such/file") is None)
+
+
+def read_with(rooms):
+    """메모리가 rooms 차례로 줄 때 읽은 글 수(한 번 내릴 때마다 새 글 1개, 80개까지)."""
+    n, left = [0], list(rooms)
+
+    class P:
+        async def wait_for_timeout(self, _): pass
+        async def evaluate(self, _): return []
+
+    async def ok(*_a, **_k): return "ok"
+    async def yes(*_a, **_k): return True
+    async def no(*_a, **_k): return False
+    async def visible(_p):
+        n[0] += 1
+        return {"posts": [{"idx": n[0], "text": f"글 {n[0]}", "postUrl": f"https://www.facebook.com/groups/1/posts/{1000 + n[0]}"}]}
+    async def own(_p, i): return {"text": f"Bán tủ lạnh cũ còn dùng tốt số {i}"}
+    new = {"open_page": yes, "inspect_page_state": ok, "expand_visible_posts": ok, "extract_visible_posts": visible, "own_text": own,
+           "scroll_slowly": no, "memory_room_mb": lambda: left.pop(0) if len(left) > 1 else left[0]}
+    old = {name: getattr(k, name) for name in new}
+    for name, v in new.items(): setattr(k, name, v)
+    try:
+        return len(asyncio.run(k.read_recent_posts(P(), "1", 80)))
+    finally:
+        for name, v in old.items(): setattr(k, name, v)
+
+
+check("메모리가 모자라면 읽은 글을 돌려주고 멈춤", read_with([700, 400, 150]) == 3)
+check("메모리가 넉넉하면 끝까지", read_with([700]) == 80)
+check("메모리를 모르면 멈추지 않음", read_with([None]) == 80)
+
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
 print("모두 통과")
