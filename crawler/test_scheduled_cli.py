@@ -365,7 +365,7 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertNotIn("secrets.FB_", survey)
         self.assertNotIn("\n  push:", survey)
         self.assertNotIn("inputs.mode != 'dryrun'", src)
-        # 정기 수집(대표 2026-12-26): 받기 전용 열쇠만, 한 번에 지역 하나·새 글 10건까지, 예약 시각마다 그룹이 정해져 있고 그 그룹은 수집 목록에 있다.
+        # 정기 수집(대표 2026-12-26): 받기 전용 열쇠만, 한 번에 지역 하나·새 글 10건까지, 그룹은 수집 목록에서 돌아가며.
         collect = step("정기 수집")
         self.assertEqual(set(re.findall(r"secrets\.(\w+)", collect)), {"INTAKE_RECEIVE_KEY"})
         self.assertIn("if: env.MODE == 'collect'", collect)
@@ -373,11 +373,8 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertIn("set -o pipefail", collect)  # 수집 실패(계정 잠금 등)가 tee에 가려지지 않게
         self.assertNotIn("--dry-run", collect)
         crons = re.findall(r"- cron: '([^']+)'", src)
-        slots = dict(re.findall(r"github\.event\.schedule == '([^']+)' && '([^']+)'", job_env))
-        self.assertEqual(sorted(crons), sorted(slots))
-        crawler_src = (ROOT / "crawler/crawl_facebook.py").read_text(encoding="utf-8")
-        places = [re.search(r'/groups/' + re.escape(g) + r'",\s*"location": "([^"]+)"', crawler_src) for g in slots.values()]
-        self.assertEqual([m and m.group(1) for m in places], ["Bắc Ninh", "Bắc Giang", "Hà Nội"])
+        self.assertEqual(crons, ["17 1,13 * * *"])  # 하루 두 번, 한 번에 그룹 1곳(대표 2026-12-27) — 어느 그룹인지는 next_group이 정한다
+        self.assertIn("GROUP: ${{ inputs.group || 'next' }}", job_env)
         others = [b for b in steps if b not in (dry, save, keep, login, remote, collect)]
         for b in others:
             self.assertNotRegex(b, r"secrets\.(?!GITHUB_TOKEN)", b.split("\n", 1)[0])
