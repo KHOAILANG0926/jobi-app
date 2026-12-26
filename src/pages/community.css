@@ -46,7 +46,7 @@
 .cb-post__co:hover { text-decoration: underline; }
 .cb-post__title { font-size: 17px; font-weight: 700; margin-bottom: 4px; overflow-wrap: anywhere; }
 .cb-post__title a::after { content: ''; position: absolute; inset: 0; }
-.cb-post__text { color: #56606b; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cb-post__text { color: #56606b; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cb-nums { display: flex; align-items: center; gap: 16px; margin-top: 11px; color: #66707c; font-size: 14px; }
 .cb-nums > span, .cb-nums > button { display: inline-flex; align-items: center; gap: 5px; }
 .cb-nums > button { border: 0; background: none; color: inherit; padding: 4px 0; }
