@@ -31,6 +31,7 @@ export async function loadJobsForSSR(): Promise<{ jobs: Job[]; jobsError: boolea
 }
 
 // api/ssr.js·api/sitemap.xml.js가 TS 소스를 직접 못 읽으므로 재수출.
+export { NO_COMPANY } from './lib/industrialPark'
 export { isRepresentativeCandidate, normalizeSearchQuery, buildRepresentativePageCopy, stripSourceTags, toPublicJobs }
 
 /** SSR 검색 요약·JSON-LD 설명용 공개 글: 출처 표시를 빼고 전화번호를 지운다(대표 2026-12-08 비노출, 판정은 상세 화면과 같은 jobDetailSections). */

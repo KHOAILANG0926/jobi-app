@@ -1,5 +1,6 @@
 import type { Job } from '../types/job'
 import { mealLabel } from './mealBenefit'
+import { NO_COMPANY } from './industrialPark'
 import { JOB_SECTIONS, type JobSection } from '../data/jobSchema'
 
 /** 상세 화면 구역(순서·키는 jobSchema.ts가 정본) — 탭 라벨·앵커 id. 탭은 내용을 숨기지 않고 스크롤 이동만 한다. */
@@ -123,6 +124,6 @@ export function contactKindsOf(job: Partial<Pick<Job, 'employerPhone' | 'zalo' |
 /** 수집 출처가 회사명 대신 넣는 자리표시자("Nhà tuyển dụng Facebook" 등) — 같은 이름이어도 같은 회사가 아니다. */
 export function isGenericCompanyName(name: string | null | undefined): boolean {
   const n = (name ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
-  return !n || /^nhà tuyển dụng( facebook| ẩn danh)?$/.test(n) || n === 'facebook' || n === 'ẩn danh'
+  return !n || n === NO_COMPANY.toLowerCase() || /^nhà tuyển dụng( facebook| ẩn danh)?$/.test(n) || n === 'facebook' || n === 'ẩn danh'
     || /^nhà máy tại (kcn|ccn) /.test(n)   // 회사 이름이 원문에 없는 공단 공장 공고를 부르는 말(industrialPark.shownCompany) — 같은 말이어도 같은 회사가 아니다
 }

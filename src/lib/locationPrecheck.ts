@@ -7,6 +7,8 @@ import type { LocationDecision, ResolverJob } from './autoLocationResolver'
 import { hasProvince, readLocationText, readLocationTexts, readSiteAddresses, readWorkplaces } from './addressReader'
 import { readCompany, isPersonName, type CompanyRead } from './companyReader'
 import { foldSource } from './sourceVerbatim'
+import { parseStreetAddress } from './addressParse'
+import { parkLabel } from './industrialPark'
 
 // source_text: 원문 전체. 주소는 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07). 주소 칸(addresses)이 있어도 본문 근무지 이름표 줄이
 // 같은 곳을 빠짐없이 적었으면 그 줄을 쓴다(Lee 2026-12-06 — 11-07 '사이트 칸 먼저' 폐기).
@@ -56,6 +58,12 @@ export function precheckCompany(input: PrecheckInput): CompanyRead & { from: 'si
   const fromPoster = poster ? readCompany(poster) : { name: '', agency: false, fee: false }
   if (fromPoster.name) return { ...fromPoster, fee: fromPoster.fee || fromText.fee, from: 'poster' }
   return { name: '', agency: false, fee: fromText.fee, from: '' }
+}
+
+/** 회사 이름이 원문에 없어도 찾아갈 수 있는 근무지인가: 번지·길 이름이 적힌 주소(대표 2026-12-26 — 회사명 필수 조건만 넓힘), 또는 공장 글의 이름 있는 공단(대표 2026-12-24).
+ *  받는 곳 엔진과 위치 확인 서버가 같이 쓴다. 동·시·지역뿐이거나 어느 공단인지 모르는 근무지는 예전 그대로 수집하지 않는다. */
+export function findableWithoutCompany(address: string, factoryPark: boolean): boolean {
+  return parseStreetAddress(address).searchable || (factoryPark && parkLabel(address) !== '')
 }
 
 /** 주소를 읽을 원문: 원문 글 + (있으면) 포스터 글자. 포스터 글자는 회사 이름이 없을 때나 위치를 못 찾았을 때 수집기가 한 번 읽어 보낸다
