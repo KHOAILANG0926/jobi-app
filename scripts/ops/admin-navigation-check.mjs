@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 for (const ev of ['uncaughtException','unhandledRejection']) process.on(ev,e=>{console.log(`::error title=admin navigation::${String(e?.stack||e).replace(/\n/g,' | ').slice(0,1800)}`);process.exit(1)})
 
+// 관리자 화면 한국어 통일(대표 2026-12-26): 운영에 먼저 있던 베트남어 이름과 새 한국어 이름을 모두 받는다(확인 내용은 같음).
+const LINE_PICKS=/^(Chọn mục cho dòng chưa xác định|미확인 항목 선택)/
 const base=(process.env.BASE_URL||'http://localhost:4173').replace(/\/$/,'')
 const user={id:'00000000-0000-4000-8000-000000000001',email:'browser-fixture@example.invalid',
   app_metadata:{role:'admin'},user_metadata:{role:'seeker'},aud:'authenticated',role:'authenticated'}
@@ -68,11 +70,11 @@ for(const viewport of [{width:1366,height:900},{width:390,height:844}]) {
   })
   const page=await context.newPage()
   page.setDefaultTimeout(12000)
-  const locationHeading=()=>page.getByRole('heading',{name:/Vị trí cần xác nhận/})
-  const locations=()=>page.getByRole('button',{name:/Vị trí/}).first()
-  const jobsTab=()=>page.getByRole('button',{name:/Jobs/}).first()
+  const locationHeading=()=>page.getByRole('heading',{name:/Vị trí cần xác nhận|위치 확인 필요/})
+  const locations=()=>page.getByRole('button',{name:/Vị trí|^위치$/}).first()
+  const jobsTab=()=>page.getByRole('button',{name:/Jobs|^공고$/}).first()
   await page.goto(base+'/admin?tab=locations&keep=1')
-  await page.getByRole('heading',{name:'Dashboard Quản trị',exact:true}).waitFor()
+  await page.getByRole('heading',{name:/^(Dashboard Quản trị|관리자)$/}).waitFor()
   await locationHeading().waitFor({state:'visible'})
   const historyLength=await page.evaluate(()=>history.length)
   await locations().click()
@@ -83,15 +85,15 @@ for(const viewport of [{width:1366,height:900},{width:390,height:844}]) {
   await page.goBack()
   await locationHeading().waitFor({state:'visible'})
   await page.goForward()
-  await page.getByRole('heading',{name:'Chọn mục cho dòng chưa xác định'}).waitFor()
+  await page.getByRole('heading',{name:LINE_PICKS}).waitFor()
   await page.reload()
-  await page.getByRole('heading',{name:'Chọn mục cho dòng chưa xác định'}).waitFor()
+  await page.getByRole('heading',{name:LINE_PICKS}).waitFor()
   await locations().click()
   await page.reload()
   await locationHeading().waitFor()
   // 2026-10-30 목록식: 줄을 펼쳐야 문제 부분(지도 링크 포함)이 보인다.
   await page.locator('article.admin-location-card button[aria-expanded="false"]').first().click()
-  const google=page.getByRole('link',{name:'Xem địa chỉ gốc trên Google Maps'}).first()
+  const google=page.getByRole('link',{name:/^(Xem địa chỉ gốc trên Google Maps|Google 지도에서 원문 주소 보기)$/}).first()
   const original=page.url()
   const popupReady=page.waitForEvent('popup')
   await google.click()
@@ -120,8 +122,8 @@ for(const viewport of [{width:1366,height:900},{width:390,height:844}]) {
   await page.waitForTimeout(2000)
   assert.equal(await row.getAttribute('aria-expanded'),'true','tab return collapsed the open row')
   assert.equal(await card.locator('input[type="url"]').inputValue(),'https://www.google.com/maps?q=21.1861,106.0763','tab return lost the pasted link')
-  await card.getByRole('button',{name:'📍 Lấy vị trí'}).click()
-  const confirm=card.getByRole('button',{name:/Hoàn tất sửa/})
+  await card.getByRole('button',{name:/^📍 (Lấy vị trí|위치 가져오기)$/}).click()
+  const confirm=card.getByRole('button',{name:/Hoàn tất sửa|수정 완료/})
   await confirm.scrollIntoViewIfNeeded()
   await settled(page)
   const before=await page.evaluate(()=>scrollY)
@@ -131,7 +133,7 @@ for(const viewport of [{width:1366,height:900},{width:390,height:844}]) {
   await assertScroll(page,before,'queue confirmation')
   assert.equal(new URL(page.url()).searchParams.get('tab'),'locations')
   const candidate=page.locator('article.admin-location-card').filter({hasText:'Navigation candidate 0'})
-  const approve=candidate.getByRole('button',{name:'Duyệt vị trí',exact:true})
+  const approve=candidate.getByRole('button',{name:/^(Duyệt vị trí|위치 승인)$/})
   await approve.scrollIntoViewIfNeeded()
   await settled(page)
   const candidateBefore=await page.evaluate(()=>scrollY)
@@ -144,14 +146,14 @@ for(const viewport of [{width:1366,height:900},{width:390,height:844}]) {
   // 링크 종류(베트남 공고·한국 공고·확인할 줄)를 각각 확인한다 — 같은 링크를 여러 구역에서 세어 개수만 채우는 일이 없게(대표 2026-12-19 #1644 보완).
   const bySection=new Map()
   const read=()=>page.locator('a[href*="/viec-"]').evaluateAll(links=>links.map(a=>{
-    const linePick=(a.closest('section')?.querySelector('h2')?.textContent||'').includes('Chọn mục cho dòng chưa xác định')
+    const linePick=/Chọn mục cho dòng chưa xác định|미확인 항목 선택/.test(a.closest('section')?.querySelector('h2')?.textContent||'')
     const kind=a.href.includes('/viec-han-quoc/')?'korea':linePick?'linePick':a.href.includes('/viec-lam/')&&a.closest('table.admin-table')?'vn':'other'
     return {href:a.href,target:a.target,kind}
   }))
   const kinds=()=>new Set([...bySection.values()].flat().map(l=>l.kind))
   const complete=()=>['vn','korea','linePick'].every(k=>kinds().has(k))
   const segments=page.locator('.admin-segments button')
-  await page.getByRole('heading',{name:'Chọn mục cho dòng chưa xác định'}).waitFor()
+  await page.getByRole('heading',{name:LINE_PICKS}).waitFor()
   if(await segments.count()) {
     for(let round=0;round<20 && !complete();round++) {
       for(let i=0;i<await segments.count();i++) {await segments.nth(i).click(); await settled(page); bySection.set(i,await read())}
@@ -166,7 +168,7 @@ for(const viewport of [{width:1366,height:900},{width:390,height:844}]) {
   for(const kind of ['vn','korea','linePick']) assert.ok(kinds().has(kind),`missing ${kind} detail link`)
   for(const link of jobLinks) assert.equal(link.target,'_blank',link.href)
   await page.goto(base+'/admin?tab=invalid')
-  await page.getByRole('heading',{name:'Người dùng mới nhất'}).waitFor()
+  await page.getByRole('heading',{name:/^(Người dùng mới nhất|할 일)$/}).waitFor()
   console.log(`PASS ${viewport.width}px: URL tab, reload, back/forward, external popup, detail links, queue and candidate scroll`)
   await context.close()
 }

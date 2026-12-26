@@ -33,13 +33,13 @@ try {
   await page.locator('input[type="password"]').fill(ADMIN_E2E_PASSWORD)
   await page.locator('button[type="submit"]').click()
   await page.waitForURL(/\/admin(?:[?#]|$)/, { timeout:30000 })
-  await page.getByRole('button',{name:/Jobs/}).click()
+  await page.getByRole('button',{name:/Jobs|^공고$/}).click()
   const text = page.getByText(line, { exact:true })
   await text.waitFor({ state:'visible', timeout:30000 })
   console.log('PASS: 비공개 시험 줄이 관리자 목록에 표시됨 #' + jobId)
   const item = text.locator('xpath=..')
-  await item.getByLabel(/^Chọn loại cho tin /).selectOption('02')   // 항목마다 종류·적용 범위 선택 칸 2개(#1633) — 종류 칸만, 범위는 기본 '이번 공고만'
-  await item.getByRole('button',{ name:'Lưu lựa chọn' }).click()
+  await item.getByLabel(/^(Chọn loại cho tin|분류 선택) /).selectOption('02')   // 항목마다 종류·적용 범위 선택 칸 2개(#1633) — 종류 칸만, 범위는 기본 '이번 공고만'
+  await item.getByRole('button',{ name:/^(Lưu lựa chọn|선택 저장)$/ }).click()
   await page.getByText(line, { exact:true }).waitFor({ state:'detached', timeout:30000 })
   // 관리자 분류 재사용(대표 2026-12-17): 결정은 기록 표 job_ai_suggestions(model 'lee')에, 기본 범위는 이번 공고만 — 모든 공고에 퍼지는 detail_line_kinds에는 쓰지 않는다
   const kind = await db.query(`select value->>'section' as section, value->>'scope' as scope from public.job_ai_suggestions where job_id=$1 and field='line_kind' and evidence=$2 and model='lee' and status<>'rejected'`,[jobId,line])
@@ -54,11 +54,11 @@ try {
   console.log(detail === 'skipped' ? `SKIP: 상세 반영 확인 — 상세를 다시 만드는 작업(job-ocr-check)이 꺼져 있음(${state})` : 'PASS: DB 상세 내용에 Yêu cầu 영역의 원문 줄 반영됨')
   // #701 D(2026-11-26, #1083): 원문 붙여 넣기 → 'Phân tích tự động'이 공통 판독기로 칸을 채우는지(저장하지 않음 — DB 쓰기 없음).
   const sample = 'CTY KDA tuyển nam, nữ làm linh kiện tai nghe tại KCN Yên Phong\nCông ty TNHH KDA\nĐịa chỉ: Lô A1, KCN Yên Phong, Bắc Ninh\nLương: 8.000.000đ/tháng\nLH: 0877 880 756'
-  await page.getByRole('button',{ name:/^Đăng tin trực tiếp/ }).click()   // 등록 양식은 '직접 등록' 구역 안(#1645)
-  await page.locator('textarea[placeholder^="Dán nội dung bài đăng"]').fill(sample)
-  await page.getByRole('button',{ name:/Phân tích tự động/ }).click()
-  const filled = async (placeholder) => page.locator(`input[placeholder="${placeholder}"]`).inputValue()
-  const got = { company: await filled('Tên công ty'), phone: await filled('0912 345 678'), salary: await filled('VD: 5-7 triệu/tháng'), location: await filled('VD: Hà Nội — Cầu Giấy') }
+  await page.getByRole('button',{ name:/^(Đăng tin trực tiếp|직접 등록)/ }).click()   // 등록 양식은 '직접 등록' 구역 안(#1645)
+  await page.locator('textarea[placeholder^="Dán nội dung bài đăng"], textarea[placeholder^="채용 글을 붙여 넣으세요"]').fill(sample)
+  await page.getByRole('button',{ name:/Phân tích tự động|자동 채우기/ }).click()
+  const filled = async (...names) => page.locator(names.map((n) => `input[placeholder="${n}"]`).join(', ')).inputValue()
+  const got = { company: await filled('Tên công ty', '회사 이름'), phone: await filled('0912 345 678'), salary: await filled('VD: 5-7 triệu/tháng', '예: 5-7 triệu/tháng'), location: await filled('VD: Hà Nội — Cầu Giấy', '예: Hà Nội — Cầu Giấy') }
   if (got.company !== 'CTY KDA' || got.phone !== '0877880756' || got.salary !== '8.000.000đ/tháng' || !got.location.includes('Bắc Ninh'))
     throw Error('원문 자동 채우기 결과 불일치: ' + JSON.stringify(got))
   console.log('PASS: 원문 자동 채우기(공통 판독기) — ' + JSON.stringify(got))

@@ -57,6 +57,14 @@
       "approvedAt": "2026-12-06",
       "approval": "Lee 2026-12-06 chat [대표 결정 2026-12-06 — 크롤링 후보 공고 전체 삭제]: '크롤링으로 수집했지만 등록·공개되지 않은 후보 공고 전체(LF Logistics 포함 39건 및 위치 보류함 항목 전체)' 삭제, '같은 공고를 다시 수집하지 않도록 하는 중복 확인용 기록(원문 주소·content_hash 등)만 남긴다', '운영 DB 삭제에 기존 승인 절차가 있으면 따른다. 이 지시가 대표 결정이다.' Follow-up answers the same day: one-time deletion only (rules unchanged), dedup records kept but not read by the crawler. This record takes effect only through Lee's GitHub Approve of the PR that adds it.",
       "scope": "Only this exact newly added migration. DELETE FROM public.research_artifacts WHERE kind IN ('location-hold','crawl-source') after inserting one 'crawl-dedup' row per key (source, source_url, branch_location, text sha256, original status/reason only). Public jobs (local_jobs), job_work_locations, location_site_memory, Google cache (map-r1-query) and all other kinds untouched. No DDL, no blanket destructive SQL approval."
+    },
+    {
+      "path": "supabase/migrations/20261226180000_admin_job_delete_nameless_approval.sql",
+      "sha256": "d36b9f3b5bea8d61c31f26dcca472065f4aacef0dd328e9203d2e7e83ec9538e",
+      "approvedBy": "Lee",
+      "approvedAt": "2026-12-26",
+      "approval": "Not approved by chat: this record takes effect only through Lee's GitHub Approve of the PR that adds it. Request it answers — Lee 2026-12-26 chat: '삭제(이력만 남기기) 기능 검토/추가: 공고 행은 지우되 원본 글 ID/해시·삭제 사유·일시만 작은 이력 테이블에 남겨 크롤러가 같은 글을 재수집하지 않게 설계', '#8579처럼 company 필드가 비어 있는 공고는 job_location_candidates_company_snapshot_check DB 제약 오류로 위치 승인 불가 → 회사명 미입력 상태 처리'. Full text for review: supabase/pending/20261226180000_admin_job_delete_nameless_approval.sql (same bytes).",
+      "scope": "Only this exact newly added migration. DROP CONSTRAINT removes job_location_candidates_company_snapshot_check (non-empty company text). DELETE FROM public.local_jobs exists only inside admin_delete_job(job id, reason): one job per administrator click, refused for public, employer-posted, applied/messaged/interviewed jobs and jobs whose confirmed location others use; history row and confirmed coordinates are kept. Applying the migration deletes or changes no existing row. No blanket destructive SQL approval."
     }
   ]
 }
