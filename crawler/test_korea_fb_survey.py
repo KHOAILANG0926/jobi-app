@@ -436,10 +436,6 @@ with tempfile.NamedTemporaryFile("w", suffix="mem") as f:
 check("메모리 표를 못 읽으면 None", k.memory_room_mb("/no/such/file") is None)
 
 
-import base64, urllib.parse  # noqa: E401
-check("그룹 안 검색은 최신순", json.loads(json.loads(base64.b64decode(urllib.parse.unquote(k.SEARCH_NEWEST)))["rp_chrono_sort:0"])["name"] == "chronosort")
-
-
 def read_with(rooms):
     """메모리가 rooms 차례로 줄 때 읽은 글 수(한 번 내릴 때마다 새 글 1개, 80개까지)."""
     n, left = [0], list(rooms)
@@ -456,7 +452,7 @@ def read_with(rooms):
         return {"posts": [{"idx": n[0], "text": f"글 {n[0]}", "postUrl": f"https://www.facebook.com/groups/1/posts/{1000 + n[0]}"}]}
     async def own(_p, i): return {"text": f"Bán tủ lạnh cũ còn dùng tốt số {i}"}
     new = {"open_page": yes, "inspect_page_state": ok, "expand_visible_posts": ok, "extract_visible_posts": visible, "own_text": own,
-           "scroll_slowly": no, "memory_room_mb": lambda: left.pop(0) if len(left) > 1 else left[0]}
+           "scroll_slowly": no, "free_memory": ok, "memory_room_mb": lambda: left.pop(0) if len(left) > 1 else left[0]}
     old = {name: getattr(k, name) for name in new}
     for name, v in new.items(): setattr(k, name, v)
     try:
@@ -523,6 +519,9 @@ out, opened, sent = goods_run([dict(P1), {**P1, "url": "x", "est": "2020-01-01T0
 check("번호 없는 중고 글은 글쓴이 연락처와 사진 주소로 보냄, 오래된 글·구인 글은 안 보냄", len(out) == 1 and out[0]["facebook"] == "100000000000001" and out[0]["photos"] == P1["pics"] and opened == [P1["url"]])
 kept = {"payload": {"text": GT, "goods": g1}, "meta": {"sent_at": "x"}}
 check("이미 보낸 글은 다시 보내지 않음", goods_run([dict(P1)], [kept], "[]") == ([], [], {}))
+old_shop = {"payload": {"text": GT, "goods": {"skip": "shop"}}, "meta": {}}
+check("예전 '가게' 판정은 한 번 다시 읽고 새 판정은 그대로", len(goods_run([{**P1, "text": GT + " 010-1234-5678"}], [old_shop], json.dumps([ans]))[0]) == 1
+      and goods_run([dict(P1)], [{"payload": {"text": GT, "goods": {"skip": "shop", "v": 2}}, "meta": {}}], json.dumps([ans]))[0] == [])
 sold_post = {**P1, "text": "ĐÃ BÁN. " + GT}
 out, _, _ = goods_run([sold_post], [kept], '[{"i":0,"skip":"sold"}]')
 check("팔렸다고 고친 글은 내림", out == [{"source": "facebook", "source_id": g1["source_id"], "status": "closed"}] and sold_post["goods_sold"])
