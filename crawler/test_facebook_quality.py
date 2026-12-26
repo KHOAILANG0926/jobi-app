@@ -268,8 +268,8 @@ def test_group_region_only_when_post_names_it() -> None:
     assert_equal(none["location"], "", "group region not in text stays empty")
     named = parse_post({"text": "Cần tuyển phục vụ ở BẮC NINH\nZalo 0911111111", "location": "Bắc Ninh"})
     assert_equal(named["location"], "Bắc Ninh", "group region named in text (accent/case-insensitive) is kept")
-    # 박닌·박장이 섞인 그룹(MD668, 대표 2026-12-26): 박닌만 적힌 글에 그룹 지역 '박장'이 붙지 않는다.
-    mixed = next(t for t in TARGETS if t["url"].endswith("/khucongnghiep.vieclam"))["location"]
+    # 박닌·박장이 섞인 그룹(대표 2026-12-26): 박닌만 적힌 글에 그룹 지역 '박장'이 붙지 않는다.
+    mixed = next(t for t in TARGETS if t["url"].endswith("/vieclam.9899"))["location"]
     assert_equal(parse_post({"text": "Cần tuyển phục vụ ở Bắc Ninh\nZalo 0911111111", "location": mixed})["location"], "", "mixed group: other province not labelled")
     assert_equal(parse_post({"text": "Cần tuyển phục vụ ở Bắc Giang\nZalo 0911111111", "location": mixed})["location"], "Bắc Giang", "mixed group: named province kept")
 
