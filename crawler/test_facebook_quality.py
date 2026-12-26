@@ -15,6 +15,7 @@ from crawl_facebook import (
     load_seen_state,
     miss_risk,
     order_consistency,
+    old_only_decision,
     stall_decision,
     write_json_atomic,
     is_self_promotion,
@@ -192,6 +193,12 @@ def test_stall_ends_only_after_consecutive_no_progress() -> None:
     assert_equal(stall_decision(False, 0), (1, False), "1st stall")
     assert_equal(stall_decision(False, 1), (2, False), "2nd stall")
     assert_equal(stall_decision(False, 2), (3, True), "3rd consecutive stall ends")
+    # 옛 글만 3번 이어지면 멈춤(2026-12-26 하노이 그룹: 2023년 글까지 내려 읽다 수집 서버 브라우저가 죽음) — 최근 글이 하나라도 섞이면 처음부터 다시 센다
+    assert_equal(old_only_decision(["too_old", "too_old"], 1), (2, False), "2nd old-only step")
+    assert_equal(old_only_decision(["too_old"], 2), (3, True), "3rd consecutive old-only step ends")
+    assert_equal(old_only_decision(["too_old", "not_job"], 2), (0, False), "recent post resets")
+    assert_equal(old_only_decision(["too_old", "seen_before"], 2), (0, False), "already read post is not old-only")
+    assert_equal(old_only_decision([], 2), (2, False), "no new post keeps count")
 
 
 NOW_EVAL = datetime(2026, 9, 28, 17, 0)
