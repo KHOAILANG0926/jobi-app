@@ -13,6 +13,8 @@ from crawl_facebook import (
     filter_new_jobs,
     is_facebook_row,
     load_seen_state,
+    next_group,
+    save_seen_state,
     miss_risk,
     order_consistency,
     old_only_decision,
@@ -289,9 +291,23 @@ def test_group_region_only_when_post_names_it() -> None:
 
 
 def test_daily_covers_three_areas_bac_ninh_first() -> None:
-    # 대표 2026-12-27: 지역을 나누지 않고 한 번에, 박닌은 반드시 넣는다
+    # 대표 2026-12-27: 하루 한두 곳씩 돌아가며, 박닌은 반드시 넣는다
     daily = [t["location"] for t in TARGETS if t.get("daily")]
     assert_equal((daily[0], set(daily)), ("Bắc Ninh", {"Bắc Ninh", "Bắc Giang", "Hà Nội"}), "daily groups")
+    where = {t["url"]: t["location"] for t in TARGETS if t.get("daily")}
+    state, order = {}, []
+    for i in range(24):  # 하루 두 번 × 12일
+        url = next_group(state)
+        order.append(url)
+        state[url] = {"keys": [], "updated_at": f"2027-01-{i // 2 + 1:02d}T{8 + 12 * (i % 2):02d}:17:00"}
+    assert_equal(set(order), set(where), "every group gets its turn")
+    assert_equal([d for d in range(12) if "Bắc Ninh" not in {where[u] for u in order[2 * d:2 * d + 2]}], [], "Bắc Ninh every day")
+    # 안 열린 그룹도 차례가 넘어간다(본 글 기록은 그대로)
+    import tempfile
+    from pathlib import Path
+    failed = {order[0]: {"keys": ["id:1"], "updated_at": ""}}
+    save_seen_state(failed, [{"group": order[0], "state": "anomaly", "final_keys": []}], Path(tempfile.mkdtemp()) / "s.json")
+    assert_equal((failed[order[0]]["keys"], next_group(failed) != order[0]), (["id:1"], True), "unopened group does not block the queue")
 
 
 def test_seen_state_backup_used_when_main_file_corrupt() -> None:

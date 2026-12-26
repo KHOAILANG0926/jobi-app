@@ -28,10 +28,23 @@ SITES = [  # (번호, 이름, 첫 화면) — #872 원본 번호·이름 그대�
     (18, "Ybox", "https://ybox.vn"),
     (19, "TopDev", "https://topdev.vn"),
     (20, "ITviec", "https://itviec.com"),
+    # 업체 공식 사이트(대표 2026-12-27 "업체의 메인 홈페이지 들어가서 보는 게 제일 좋아") — 주소는 후보, 안 열리면 결과에 그대로 남는다
+    (31, "Ban quản lý KCN Bắc Ninh", "https://izabacninh.gov.vn"),
+    (32, "Amkor", "https://amkor.com"),
+    (33, "Canon Việt Nam", "https://www.canon-vn.com.vn"),
+    (34, "Foxconn", "https://www.foxconn.com"),
+    (35, "Thế Giới Di Động", "https://vieclam.thegioididong.com"),
+    (36, "WinMart", "https://winmart.vn"),
+    (37, "Golden Gate", "https://ggg.com.vn"),
+    (38, "Jollibee", "https://jollibee.com.vn"),
+    (39, "Lotteria", "https://www.lotteria.vn"),
+    (40, "Highlands Coffee", "https://www.highlandscoffee.com.vn"),
+    (41, "KFC", "https://kfcvietnam.com.vn"),
 ]
 DEFAULT = (8, 10, 14, 16, 17, 18, 19, 20)
 PER_SITE = 6
 DETAIL = re.compile(r"/[a-z0-9\-]*[a-z][a-z0-9\-]*-?(?:[a-z]?\d{4,})(?:[./?-]|$)|/[a-z][a-z0-9\-]*/[a-z0-9\-]*/?\d{5,}(?:[/?.]|$)|/(?:job|jobs|viec-lam|tuyen-dung|tin-tuyen-dung)/[^/?#]*\d{4,}", re.I)
+HIRING = re.compile(r"tuyen-?dung|viec-?lam|viec-tim-nguoi|career|recruit|/jobs?\b", re.I)  # 박닌 목록이 없는 업체 사이트의 채용 메뉴
 LIST_WORDS = ("bac-ninh", "bac-giang", "bắc ninh")
 ASSET = re.compile(r"\.(?:css|js|png|jpe?g|svg|gif|webp|ico|woff2?)(?:[?#]|$)|//(?:static|cdn|blob-[^./]+)\.|/_next/|/vendor/", re.I)
 JOB_PATH = re.compile(r"""["'](/[a-z0-9\-/]*(?:viec-lam|tuyen-dung|job|tin-tuyen-dung)[a-z0-9\-/._]{0,80})["']""", re.I)
@@ -85,7 +98,7 @@ def check(num: int, name: str, base: str) -> dict:
     res["site_numbers"] = sorted(site)
     urls = v.links(home, base)
     res["spa"] = len(urls) < 15 and len(v.visible_text(home)) < 1500
-    lst = next((u for u in urls if any(w in u.lower() for w in LIST_WORDS)), "")
+    lst = next((u for u in urls if any(w in u.lower() for w in LIST_WORDS)), "") or (next((u for u in urls if HIRING.search(u) and not ASSET.search(u)), "") if num > 30 else "")
     pages = [home]
     if lst:
         time.sleep(random.uniform(2, 4))
