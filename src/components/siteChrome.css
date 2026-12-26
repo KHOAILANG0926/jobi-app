@@ -5,7 +5,9 @@
 :root { --ch-ink: #171717; --ch-sub: #6a6a6a; --ch-mute: #9e9e9e; --ch-btn: #3e434b; --ch-line: #e8e8e8; --ch-soft: #f8f8f8; --ch-red: #e53935; }
 
 /* ── PC 머리 줄 ── */
-.layout--d .layout__header { border-bottom: 1px solid var(--ch-line); box-shadow: none; }
+/* 메뉴와 아래 내용이 모니터에서도 구분되게(대표 2026-12-26 B안): 진한 선·옅은 그림자, 바탕은 확실한 회색 */
+.layout--d .layout__header { border-bottom: 1px solid #b9c0c8; box-shadow: 0 3px 8px rgba(15, 23, 42, .1); }
+body:has(.layout--d) { background: #e9ecf0; }
 .layout--d .header-top { border-bottom: 0; }
 .layout--d .header-top__inner { max-width: 1320px; padding: 24px 20px 0; justify-content: flex-start; gap: 36px; }
 .layout--d .header-top__brand { gap: 8px; }
