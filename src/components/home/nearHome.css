@@ -54,7 +54,7 @@
 .near-more { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .near-more select { padding: 0 8px 0 12px; font-size: 13px; color: #4b5563; max-width: 170px; }
 .near-range { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5563; white-space: nowrap; }
-.near-range input { width: 96px; accent-color: var(--near-green); }
+.near-range input { width: clamp(96px, calc(100vw - 1000px), 192px); accent-color: var(--near-green); }
 .near-range button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
 .hmx-hint { grid-area: hint; margin: 0; }
 .hmx-mapcard { grid-area: map; height: var(--hmx-h); min-width: 0; }
