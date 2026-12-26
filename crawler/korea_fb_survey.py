@@ -277,6 +277,19 @@ async def scroll_slowly(page) -> bool:
 KNOWN_STOP = 15  # 이미 읽은 글이 이만큼 이어지면 새 글은 다 본 것(최신순) — 화면이 길어져 서버 메모리가 모자라지 않게
 
 
+MEMORY_FLOOR_MB = 200  # 서버(1GB)에 이만큼도 안 남으면 그 그룹은 읽은 데까지 — 다 차면 실행 전체가 꺼져 읽은 글도 잃는다(2026-12-26 장터 그룹 3곳)
+
+
+def memory_room_mb(path: str = "/proc/meminfo") -> int | None:
+    """서버에 남은 메모리(+스왑) MB. 못 읽으면 None(멈추지 않음)."""
+    try:
+        with open(path, encoding="ascii") as f:
+            kb = {k: int(v.split()[0]) for k, v in (line.split(":", 1) for line in f if ":" in line)}
+        return (kb["MemAvailable"] + kb.get("SwapFree", 0)) // 1024
+    except (OSError, KeyError, ValueError, IndexError):
+        return None
+
+
 async def read_recent_posts(page, gid: str, want: int, mobile: bool = False, known: frozenset = frozenset()) -> list[dict] | None:
     """그룹 최근 글(글쓴이 본문만, 접힌 글은 펼쳐서). 시험 조사·장기 수집이 함께 쓴다.
     화면이 안 열리면 None(정상적으로 글이 없는 빈 그룹의 [] 와 구분). 갈래는 ai_classify가 따로 채운다."""
@@ -287,6 +300,7 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False, kno
     if state in ("checkpoint", "session_expired"):
         raise RuntimeError(state)
     seen_raw, seen_own, out, stall, slots, old = set(), set(), [], 0, {}, 0
+    room = None
     until = datetime.now() + timedelta(seconds=READ_LIMIT_S)
     while datetime.now() < until:  # 시간 한도 안에서 읽은 데까지 돌려준다
         await expand_visible_posts(page)
@@ -314,13 +328,15 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False, kno
                         "visa": sorted({v.upper() for v in VISA_RE.findall(text)}),
                         "no_visa": bool(NO_VISA_RE.search(text)), "time": p.get("timeLabel", "")[:30],
                         "est": (t or {}).get("estimate"), "images": len(p.get("images") or []), "pics": (p.get("images") or [])[:3]})
-        if len(out) >= want or old >= KNOWN_STOP:
+        now = memory_room_mb()
+        room = now if room is None or (now is not None and now < room) else room
+        if len(out) >= want or old >= KNOWN_STOP or (now is not None and now < MEMORY_FLOOR_MB):
             break
         bottom = await scroll_slowly(page)
         stall = stall + 1 if bottom and len(out) == before else 0  # 맨 아래에서 새 글이 더 안 나올 때만 끝
         if stall >= 4:
             break
-    print(f"  · {slot_summary(slots)}")
+    print(f"  · {slot_summary(slots)} · 서버 메모리 최저 {room}MB")
     return out[:want]
 
 
