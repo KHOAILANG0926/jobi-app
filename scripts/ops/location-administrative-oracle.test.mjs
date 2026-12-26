@@ -54,6 +54,9 @@ console.log('administrative oracle: multi-province region lists accept a point i
  // 공단 자체의 위치(gate)는 지금 성으로 합쳐진 옛 성 땅까지(대표 2026-12-25, 서버와 같은 parkWithinProvince) — 회사 점(exact)은 예전 그대로
  const merged=(kind,lat=20.605,lng=105.89)=>rowN('Google',lat,lng,'KCN Đồng Văn IV, Ninh Bình').map(r=>({...r,point_kind:kind}))
  assert.ok(!bad(merged('gate'))&&bad(merged('exact'))&&bad(merged('gate',10.7626,106.6602)),'옛 하남 공단 핀')
+ // 관리자가 확정한 핀(#8450)도 공단이 적힌 글이면 합쳐진 옛 성 땅까지 — 다른 성 땅·공단 없는 주소는 그대로 실패
+ const admin=(raw,lat=20.6289,lng=105.8753)=>rowN('admin_approved',lat,lng,raw)
+ assert.ok(!bad(admin('KCN Đồng Văn 4, Ninh Bình'))&&bad(admin('KCN Đồng Văn 4, Ninh Bình',10.7626,106.6602))&&bad(admin('Phường Hoa Lư, Ninh Bình')),'관리자 확정 핀')
  // VietMap·Goong이 찾은 공단 핀도 같은 기준(#1828, 2026-12-25 실제 Vân Trung — 지금 박닌으로 합쳐진 옛 박장 땅). 다른 성 땅·회사 점(exact)은 그대로 실패
  const other=(kind,lat=21.2434032,lng=106.1296618)=>rowN('source_evidence',lat,lng,'kcn vân trung, Bắc Ninh').map(r=>({...r,point_kind:kind}))
  assert.ok(!bad(other('gate'))&&bad(other('exact'))&&bad(other('gate',10.7626,106.6602)),'Goong 공단 핀')
