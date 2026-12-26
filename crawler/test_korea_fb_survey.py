@@ -484,7 +484,7 @@ _keep = k.read_recent_posts, k.fresh_page
 k.read_recent_posts, k.fresh_page = _found, _same
 _, used_posts, how = asyncio.run(k.read_used_posts(_P2(), _Ctx(), "1", 30))
 k.read_recent_posts, k.fresh_page = _keep
-check("중고 말마다 검색하고 같은 글은 한 번", urls == list(k.USED_WORDS) and [p["find"] for p in used_posts] == ["thanh lý"] + [w for w in k.USED_WORDS if w != "đồ cũ"] and how == "search")
+check("중고 말마다 검색하고 같은 글은 한 번", urls == list(k.USED_WORDS) and [p["find"] for p in used_posts] == [""] + [w for w in k.USED_WORDS if w != "đồ cũ"] and how == "search")
 
 # 개인 중고 물건 보내기(대표 2026-12-26 "중고거래")
 today = date.today().isoformat() + "T08:00:00"

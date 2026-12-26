@@ -291,7 +291,7 @@ def memory_room_mb(path: str = "/proc/meminfo") -> int | None:
 
 
 USED = "used."  # 그룹 칸에 'used.<그룹 번호>' = 그 그룹 안에서 중고 말로 검색해 읽기, 'used.groups' = 중고 그룹 찾기(최신 글은 가게 광고가 덮어 개인 글이 안 보임, 대표 2026-12-26)
-USED_WORDS = ("thanh lý", "pass đồ", "đồ cũ", "cần bán", "về nước")  # 한 번에 5개쯤만 읽혀(서버 메모리) 말을 나눠 읽는다
+USED_WORDS = ("", "thanh lý", "pass đồ", "đồ cũ", "về nước")  # "" = 검색 없이 그 그룹 최신 글(가입 전에는 검색이 안 되고 최신 글만 보이는 중고 그룹이 있음). 한 번에 5개쯤만 읽혀(서버 메모리) 말을 나눠 읽는다
 # 그룹 안 검색의 '최근 게시물' 단추 — 없으면 관련순이라 몇 달 전 글이 먼저 나온다(주소에 넣는 최신순은 듣지 않았음, 2026-12-26 실제 읽기 16개 중 11개가 14일 지난 글).
 # 단추를 못 찾으면 화면에 있는 단추 이름만 돌려준다(글 내용 아님).
 NEWEST_JS = """() => {
@@ -436,7 +436,8 @@ async def read_used_posts(page, ctx, gid: str, want: int):
         page = await fresh_page(ctx, page)  # 길어진 화면을 닫아 메모리를 비운다
         if isinstance(posts, list):
             opened = True
-            print(f"  · '{word}' {len(posts)}개(글 주소 있음 {sum(bool(p['url']) for p in posts)} · 날짜 있음 {sum(bool(p.get('est')) for p in posts)} · 사진 있음 {sum(bool(p.get('pics')) for p in posts)} · {GOODS_MAX_AGE_DAYS}일 안 {sum(str(p.get('est') or '') >= since for p in posts)})")
+            ages = [(datetime.now() - datetime.fromisoformat(p["est"])).days if p.get("est") else None for p in posts]  # 화면에 나온 차례 그대로
+            print(f"  · '{word or '최신 글'}' {len(posts)}개(글 주소 있음 {sum(bool(p['url']) for p in posts)} · 날짜 있음 {sum(bool(p.get('est')) for p in posts)} · 사진 있음 {sum(bool(p.get('pics')) for p in posts)} · {GOODS_MAX_AGE_DAYS}일 안 {sum(str(p.get('est') or '') >= since for p in posts)} · 며칠 전 {ages})")
             for p in posts:
                 found.setdefault(crawl_facebook.extract_post_id(p["url"]) or dedupe_key(p["text"]), {**p, "find": word})
         await page.wait_for_timeout(random.randint(20000, 40000))
@@ -580,7 +581,7 @@ JOB_KINDS = {"홀서빙": "Phục vụ quán ăn", "주방 조리": "Làm bếp"
              "식당 직원": "Nhân viên quán ăn", "직원 모집": "Tuyển nhân viên"}
 ANY_KIND = "직원 모집"  # 하는 일이 글에 없거나 목록에 없는 자리(대표 2026-12-24 수율: 번호·지역이 있는 구인 20건을 버리고 있었음). 하는 일은 지어내지 않는다
 # ── 중고거래(대표 2026-12-26 "중고거래"): 개인이 쓰던 물건을 파는 글만 한국 사이트로 보낸다. 물건·값·지역·상태는 원문 글자 그대로만 쓰고 없으면 비운다.
-GOODS_GROUPS = ["muabandocutaihanquoc", "417193456013332", "1591432111082664"]  # 매일 그룹 안 검색으로 읽는 곳(2026-12-26 실제 읽기로 고름)
+GOODS_GROUPS = ["282339396310607", "docuhanquoc", "2684625348514438", "muabandocutaihanquoc", "417193456013332", "1591432111082664"]  # 매일 그룹 안 검색으로 읽는 곳(2026-12-26 실제 읽기로 고름)
 GOODS_MAX_AGE_DAYS = 14  # 받는 곳이 올라온 지 14일이면 내린다 — 더 오래된 글은 보내지 않는다
 GOODS_SKIPS = {"shop": "새 물건·식품을 파는 가게", "dealer": "중고를 사고파는 업자·중고 가게", "service": "이사·배송·비자·환전·수리 광고", "not_goods": "물건 파는 글 아님", "sold": "이미 팔림", "illegal": "통장·유심·약·신분증 등"}
 KR_PHONE = re.compile(r"(?<![\d.,])(?:\+?82[\s.\-]?(?:\(0\))?0?|0)(1[016789]|2|[3-6]\d|70)[\s.\-]*(\d{3,4})[\s.\-]*(\d{4})(?!\d)")
