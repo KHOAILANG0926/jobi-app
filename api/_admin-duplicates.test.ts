@@ -4,8 +4,8 @@ import {mock} from 'node:test'
 
 const rpcCalls:{fn:string;args:unknown}[]=[]
 const rows:Record<string,unknown[]>={
-  suspect:[{id:20,title:'Hojeong mới',company:'Hojeong',duplicate_of:10,duplicate_reason:'job_unclear'}],
-  others:[{id:10,title:'Hojeong cũ',company:'Công ty TNHH Hojeong'}],
+  suspect:[{id:20,title:'Hojeong mới',company:'Hojeong',duplicate_of:10,duplicate_reason:'job_unclear',occupation_code:'5131',occupation_roles:[{code:'51310',role:'Phục vụ'}]}],
+  others:[{id:10,title:'Hojeong cũ',company:'Công ty TNHH Hojeong',occupation_code:'5131',occupation_roles:null}],
 }
 function query(table:string) {
   let mode=''
@@ -32,8 +32,8 @@ const admin={verifyCaller:async()=>({app_metadata:{role:'admin'}})}
 const g=res()
 await createAdminUsersHandler(admin)({method:'GET',url:'/api/admin?action=users&operation=line-picks',headers:{authorization:'Bearer t'}},g)
 assert.equal(g.statusCode,200,JSON.stringify(g.body))
-assert.deepEqual((g.body as {duplicates:unknown[]}).duplicates,[{jobId:20,title:'Hojeong mới',company:'Hojeong',reason:'job_unclear',
-  other:{jobId:10,title:'Hojeong cũ',company:'Công ty TNHH Hojeong'}}])
+assert.deepEqual((g.body as {duplicates:unknown[]}).duplicates,[{jobId:20,title:'Hojeong mới',company:'Hojeong',reason:'job_unclear',code:'5131',roles:[{code:'51310',role:'Phục vụ'}],
+  other:{jobId:10,title:'Hojeong cũ',company:'Công ty TNHH Hojeong',code:'5131',roles:[]}}])   // 직무 목록 없는 예전 공고는 빈 목록
 assert.deepEqual((g.body as {decidedDuplicates:number[]}).decidedDuplicates,[31,30],'결정이 끝난 중복 번호(처리 필요에서 뺌, 대표 2026-12-26)')
 
 const p=res()
