@@ -92,7 +92,7 @@ export function CommunityPostDetail() {
   if (loadError || !post) return (
     <div className="cb"><div className="cb-card cb-empty"><h1>Không tìm thấy bài viết</h1><p>{loadError || 'Bài viết này đã bị xoá hoặc không tồn tại.'}</p><Link to="/cong-dong" className="cb-line">Quay lại cộng đồng</Link></div></div>
   )
-  const ch = channelOf(post.category)
+  const ch = channelOf(post)
   const comment = (c: PostComment, reply = false) => (
     <div key={c.id} className={reply ? 'cb-reply' : 'cb-comment'}>
       <div className="cb-comment__top"><Who company={c.company} name={c.authorName} isAuthor={c.isAuthor} /><small>{timeAgo(c.createdAt)}</small></div>
@@ -100,7 +100,7 @@ export function CommunityPostDetail() {
       <div className="cb-nums">
         <button type="button" className={likedComments.has(c.id) ? 'is-on' : ''} aria-pressed={likedComments.has(c.id)} aria-label="Thích" onClick={() => likeComment(c)}><Heart size={16} aria-hidden />{c.likes ?? 0}</button>
         <button type="button" onClick={() => { if (!need()) setReplyTo(c) }}>Trả lời</button>
-        {menu === c.id ? <ReportButton targetType="community_comment" targetId={c.id} snapshot={{ title: c.body.slice(0, 120), author: c.authorName, url: `/cong-dong/${post.id}` }} />
+        {menu === c.id ? <ReportButton targetType="community_post" targetId={`comment:${c.id}`} snapshot={{ title: c.body.slice(0, 120), author: c.authorName, url: `/cong-dong/${post.id}` }} />
           : <button type="button" className="cb-more" aria-label="Thêm" onClick={() => setMenu(c.id)}>⋯</button>}
       </div>
     </div>
@@ -109,7 +109,7 @@ export function CommunityPostDetail() {
 
   return (
     <div className="cb cb--read">
-      <div className="cb-bar"><button type="button" aria-label="Quay lại cộng đồng" onClick={() => navigate('/cong-dong')}>‹</button><Link to={ch.label && post.category !== 'tip' && post.category !== 'review' && post.category !== 'question' ? `/cong-dong?kenh=${post.category}` : '/cong-dong'}>{ch.label}</Link></div>
+      <div className="cb-bar"><button type="button" aria-label="Quay lại cộng đồng" onClick={() => navigate('/cong-dong')}>‹</button><Link to={post.channel ? `/cong-dong?kenh=${post.channel}` : '/cong-dong'}>{ch.label}</Link></div>
       <article className="cb-card cb-read">
         <header className="cb-post__head"><Avatar {...ch} /><div><Who company={post.company} name={post.authorName} /><small><span>{timeAgo(post.createdAt)}</span> · <span>{`${shortCount(post.views)} lượt xem`}</span></small></div></header>
         <h1 translate="no">{post.title}</h1>

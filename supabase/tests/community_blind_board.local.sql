@@ -16,7 +16,7 @@ select pg_temp.refused('select author_id from public.community_comments', 'permi
 select pg_temp.refused('select author_id from public.community_company_reviews', 'permission denied');
 select pg_temp.refused('select * from public.community_likes', 'permission denied');
 select pg_temp.refused('select * from public.community_channel_follows', 'permission denied');
-select pg_temp.refused($q$insert into public.community_posts(author_name, category, title, body) values ('a','talk','t','b')$q$, 'permission denied');
+select pg_temp.refused($q$insert into public.community_posts(author_name, category, title, body) values ('a','tip','t','b')$q$, 'permission denied');
 do $$ begin
   if (select count(*) from public.community_posts) <> 1 then raise exception '예전 글이 보이지 않음'; end if;
   if (select count(*) from public.community_channels) <> 8 then raise exception '채널 8개가 아님'; end if;
@@ -25,13 +25,13 @@ reset role;
 
 set role authenticated;
 select pg_temp.act(1);
-insert into public.community_posts(author_id, author_name, category, title, body, company)
-  values ('00000000-0000-0000-0000-000000000001', 'Sóc đói', 'company', 'Nghỉ trưa 30 phút', 'Lương 8.000.000 - 10.000.000đ, ca 08:00 - 20:00', 'Công ty A');
+insert into public.community_posts(author_id, author_name, category, channel, title, body, company)
+  values ('00000000-0000-0000-0000-000000000001', 'Sóc đói', 'review', 'company', 'Nghỉ trưa 30 phút', 'Lương 8.000.000 - 10.000.000đ, ca 08:00 - 20:00', 'Công ty A');
 select pg_temp.refused('select author_id from public.community_posts', 'permission denied');
-select pg_temp.refused($q$insert into public.community_posts(author_id, author_name, category, title, body) values ('00000000-0000-0000-0000-000000000002','a','talk','t','b')$q$, 'row-level security');
-select pg_temp.refused($q$insert into public.community_posts(author_id, author_name, category, title, body) values ('00000000-0000-0000-0000-000000000001','a','talk','t','gọi 0912.345.678 nhé')$q$, 'community_phone_blocked');
-select pg_temp.refused($q$insert into public.community_posts(author_id, author_name, category, title, body) values ('00000000-0000-0000-0000-000000000001','a','talk','+84 912 345 678','b')$q$, 'community_phone_blocked');
-select pg_temp.refused($q$insert into public.community_posts(author_id, author_name, category, title, body) values ('00000000-0000-0000-0000-000000000001','a','khac','t','b')$q$, 'category_check');
+select pg_temp.refused($q$insert into public.community_posts(author_id, author_name, category, title, body) values ('00000000-0000-0000-0000-000000000002','a','tip','t','b')$q$, 'row-level security');
+select pg_temp.refused($q$insert into public.community_posts(author_id, author_name, category, title, body) values ('00000000-0000-0000-0000-000000000001','a','tip','t','gọi 0912.345.678 nhé')$q$, 'community_phone_blocked');
+select pg_temp.refused($q$insert into public.community_posts(author_id, author_name, category, title, body) values ('00000000-0000-0000-0000-000000000001','a','tip','+84 912 345 678','b')$q$, 'community_phone_blocked');
+select pg_temp.refused($q$insert into public.community_posts(author_id, author_name, category, channel, title, body) values ('00000000-0000-0000-0000-000000000001','a','tip','khac','t','b')$q$, 'channel_check');
 select pg_temp.refused($q$insert into public.community_comments(post_id, author_id, author_name, body, is_author) values ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','a','b',true)$q$, 'permission denied');
 
 select pg_temp.act(2);
@@ -40,7 +40,7 @@ select pg_temp.refused($q$insert into public.community_comments(post_id, author_
 select pg_temp.act(1);
 insert into public.community_comments(post_id, author_id, author_name, body, parent_id) select post_id, '00000000-0000-0000-0000-000000000001', 'Sóc đói', 'hai', id from public.community_comments where body = 'một';
 insert into public.community_comments(post_id, author_id, author_name, body, parent_id) select post_id, '00000000-0000-0000-0000-000000000001', 'Sóc đói', 'ba', id from public.community_comments where body = 'hai';
-select pg_temp.refused($q$insert into public.community_comments(post_id, author_id, author_name, body, parent_id) select p.id, '00000000-0000-0000-0000-000000000001', 'a', 'x', c.id from public.community_posts p, public.community_comments c where p.category = 'company' and c.body = 'một'$q$, 'community_reply_other_post');
+select pg_temp.refused($q$insert into public.community_comments(post_id, author_id, author_name, body, parent_id) select p.id, '00000000-0000-0000-0000-000000000001', 'a', 'x', c.id from public.community_posts p, public.community_comments c where p.channel = 'company' and c.body = 'một'$q$, 'community_reply_other_post');
 insert into public.community_comment_likes(comment_id, user_id) select id, '00000000-0000-0000-0000-000000000001' from public.community_comments where body = 'một';
 insert into public.community_channel_follows(channel, user_id) values ('pay', '00000000-0000-0000-0000-000000000001');
 insert into public.community_likes(post_id, user_id) values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001');
@@ -77,6 +77,16 @@ reset role;
 update public.reports set status = 'rejected' where target_type = 'community_post' and reporter_id = '00000000-0000-0000-0000-000000000006';
 set role anon;
 do $$ begin if not exists (select 1 from public.community_posts where id = '10000000-0000-0000-0000-000000000001' and body like '%0912%') then raise exception '기각했는데 안 돌아옴(또는 예전 글이 바뀜)'; end if; end $$;
+reset role;
+-- 댓글·회사 평가도 같은 방식(글과 섞이지 않음)
+insert into public.reports(reporter_id, target_type, target_id, category) select ('00000000-0000-0000-0000-00000000000' || n)::uuid, 'community_post', 'comment:' || c.id, 'abuse' from generate_series(1, 5) n, public.community_comments c where c.body = 'một';
+insert into public.reports(reporter_id, target_type, target_id, category) select ('00000000-0000-0000-0000-00000000000' || n)::uuid, 'community_post', 'review:' || r.id, 'abuse' from generate_series(1, 5) n, public.community_company_reviews r;
+set role anon;
+do $$ begin
+  if exists (select 1 from public.community_comments where body = 'một') or not exists (select 1 from public.community_comments where body = 'hai') then raise exception '댓글 신고 가림'; end if;
+  if exists (select 1 from public.community_company_reviews) then raise exception '평가 신고 가림'; end if;
+  if (select count(*) from public.community_posts) <> 2 then raise exception '댓글 신고가 글을 가림'; end if;
+end $$;
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 select 'PASS: community_blind_board local' as result;

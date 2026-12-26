@@ -5,10 +5,10 @@ import { Eye, Heart, MessageCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useJobs } from '../../context/JobsContext'
 import {
-  CHANNELS, PHONE_MESSAGE, REVIEW_ITEMS, boardError, channelOf, companyKey, companyPath, hasPhone, randomNick, shortCount, type ChannelKey, type ReviewItem,
+  CHANNELS, PHONE_MESSAGE, REVIEW_ITEMS, boardError, categoryOf, channelOf, companyKey, companyPath, hasPhone, randomNick, shortCount, type ReviewItem,
 } from '../../lib/communityBoard'
 import {
-  addCompanyReview, addPost, loadFollowed, loadFollowerCounts, toggleFollow, type CommunityPost, type PostCategory,
+  addCompanyReview, addPost, loadFollowed, loadFollowerCounts, toggleFollow, type ChannelKey, type CommunityPost,
 } from '../../lib/communityStorage'
 import { useT } from '../../lib/i18n'
 import { kvLocal } from '../../lib/kvStore'
@@ -42,7 +42,7 @@ export const Avatar = ({ icon, color }: { icon: string; color: string }) => <spa
 export const Stars = ({ n }: { n: number }) => <span className="cb-stars" aria-label={`${n}/5 sao`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= Math.round(n) ? 'is-on' : ''}>★</i>)}</span>
 
 export function PostItem({ post }: { post: CommunityPost }) {
-  const ch = channelOf(post.category)
+  const ch = channelOf(post)
   return (
     <article className="cb-post">
       <header className="cb-post__head">
@@ -130,7 +130,7 @@ export function WriteModal({ channel, onClose, onDone }: { channel?: string; onC
   const { user } = useAuth()
   const t = useT()
   const mask = useMask()
-  const [cat, setCat] = useState<PostCategory>((CHANNELS.find((c) => c.key === channel)?.key ?? 'company'))
+  const [cat, setCat] = useState<ChannelKey>(CHANNELS.find((c) => c.key === channel)?.key ?? 'company')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [nick, setNick] = useState<string>()
@@ -155,7 +155,7 @@ export function WriteModal({ channel, onClose, onDone }: { channel?: string; onC
     if ([title, body, shownNick, shownCompany].some(hasPhone)) { setError(PHONE_MESSAGE); return }
     setSaving(true)
     try {
-      await addPost({ category: cat, title: title.trim(), body: body.trim(), authorName: shownNick.trim(), company: shownCompany.trim() || undefined }, user.id, photos)
+      await addPost({ category: categoryOf(cat), channel: cat, title: title.trim(), body: body.trim(), authorName: shownNick.trim(), company: shownCompany.trim() || undefined }, user.id, photos)
       mask.save(shownNick, shownCompany)
       onDone(); onClose()
     } catch (err) { setError(boardError(err, 'Không thể đăng bài, vui lòng thử lại.')) } finally { setSaving(false) }

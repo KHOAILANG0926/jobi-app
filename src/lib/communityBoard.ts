@@ -1,7 +1,6 @@
 // 익명 게시판(대표 2026-12-26, 블라인드 구성) 공통 판정 — 순수 함수(시험 communityBoard.test.ts). 저장·조회는 communityStorage.ts.
-import type { CommunityPost, CompanyReview, PostCategory } from './communityStorage'
+import type { ChannelKey, CommunityPost, CompanyReview, PostCategory } from './communityStorage'
 
-export type ChannelKey = 'talk' | 'company' | 'pay' | 'boss' | 'factory' | 'cafe' | 'quit' | 'love'
 export const CHANNELS: readonly { key: ChannelKey; label: string; icon: string; color: string; note: string }[] = [
   { key: 'talk', label: 'Tám chuyện', icon: '💬', color: '#e6ecff', note: 'Chuyện gì cũng nói được' },
   { key: 'company', label: 'Bóc phốt công ty', icon: '🔥', color: '#ffe5e2', note: 'Chuyện thật ở chỗ làm' },
@@ -14,9 +13,11 @@ export const CHANNELS: readonly { key: ChannelKey; label: string; icon: string; 
 ]
 /** 예전 분류(후기·팁·질문) 글은 '전체'에서 자기 이름으로 보인다. */
 const LEGACY = { review: { label: 'Đánh giá', icon: '⭐', color: '#fff0d6' }, tip: { label: 'Mẹo hay', icon: '💡', color: '#dff6ea' }, question: { label: 'Hỏi đáp', icon: '❓', color: '#e6ecff' } } as const
-export function channelOf(c: PostCategory): { label: string; icon: string; color: string } {
-  return CHANNELS.find((x) => x.key === c) ?? LEGACY[c as keyof typeof LEGACY] ?? CHANNELS[0]
+export function channelOf(p: Pick<CommunityPost, 'category' | 'channel'>): { label: string; icon: string; color: string } {
+  return CHANNELS.find((x) => x.key === p.channel) ?? LEGACY[p.category]
 }
+/** 앱은 예전 분류 3개로 거르므로 새 글에도 가까운 분류를 함께 적는다. */
+export const categoryOf = (ch: ChannelKey): PostCategory => (ch === 'company' || ch === 'pay' || ch === 'boss' ? 'review' : 'question')
 
 /** DB community_has_phone과 같은 모양(20261226210000) — 화면은 미리 알려 주고, 막는 것은 DB다. */
 export const hasPhone = (text: string): boolean => /(^|[^0-9])(\+?84|0)[ .-]?[2-9]([ .-]?[0-9]){8,9}($|[^0-9])/.test(text)
@@ -62,7 +63,7 @@ export function boardPosts(posts: CommunityPost[], f: { channel?: string; compan
   const q = (f.search ?? '').trim()
   const words = q ? keywordWords(q) ?? [q.toLowerCase()] : []
   return posts
-    .filter((p) => !f.channel || p.category === f.channel)
+    .filter((p) => !f.channel || p.channel === f.channel)
     .filter((p) => !f.company || sameCompany(p.company, f.company))
     .filter((p) => !words.length || words.some((w) => `${p.title} ${p.body} ${p.company ?? ''}`.toLowerCase().includes(w)))
     .sort((a, b) => (f.sort === 'hot' ? heat(b) - heat(a) || newest(a, b) : newest(a, b)))
@@ -71,7 +72,7 @@ export function boardPosts(posts: CommunityPost[], f: { channel?: string; compan
 /** 이번 주 글·댓글이 많은 채널 순(글이 없는 채널은 넣지 않는다). */
 export function weeklyChannels(posts: CommunityPost[], now = Date.now()): ChannelKey[] {
   const n = new Map<string, number>()
-  for (const p of posts) if (now - new Date(p.createdAt).getTime() < 7 * 86_400_000) n.set(p.category, (n.get(p.category) ?? 0) + 1 + p.commentsCount)
+  for (const p of posts) if (p.channel && now - new Date(p.createdAt).getTime() < 7 * 86_400_000) n.set(p.channel, (n.get(p.channel) ?? 0) + 1 + p.commentsCount)
   return CHANNELS.filter((c) => n.has(c.key)).sort((a, b) => n.get(b.key)! - n.get(a.key)!).map((c) => c.key)
 }
 

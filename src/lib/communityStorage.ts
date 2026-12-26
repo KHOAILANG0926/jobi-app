@@ -1,7 +1,8 @@
 import { supabase } from './supabase'
 
-/** 앞 3개는 예전 분류(앱 글쓰기가 계속 씀), 뒤 8개는 익명 게시판 채널(communityBoard.CHANNELS). */
-export type PostCategory = 'review' | 'tip' | 'question' | 'talk' | 'company' | 'pay' | 'boss' | 'factory' | 'cafe' | 'quit' | 'love'
+export type PostCategory = 'review' | 'tip' | 'question'
+/** 익명 게시판 채널(communityBoard.CHANNELS). 예전 글·앱에서 쓴 글은 비어 있다. */
+export type ChannelKey = 'talk' | 'company' | 'pay' | 'boss' | 'factory' | 'cafe' | 'quit' | 'love'
 
 export const POST_CATEGORY_META: Record<
   PostCategory,
@@ -10,14 +11,6 @@ export const POST_CATEGORY_META: Record<
   review: { label: 'Đánh giá', icon: '⭐', colorClass: 'post-cat--review' },
   tip: { label: 'Mẹo hay', icon: '💡', colorClass: 'post-cat--tip' },
   question: { label: 'Hỏi đáp', icon: '❓', colorClass: 'post-cat--question' },
-  talk: { label: 'Tám chuyện', icon: '💬', colorClass: '' },
-  company: { label: 'Bóc phốt công ty', icon: '🔥', colorClass: '' },
-  pay: { label: 'Lương & phụ cấp', icon: '💸', colorClass: '' },
-  boss: { label: 'Sếp & quản lý', icon: '😤', colorClass: '' },
-  factory: { label: 'Đời sống nhà máy', icon: '🏭', colorClass: '' },
-  cafe: { label: 'Quán cà phê, quán ăn', icon: '☕', colorClass: '' },
-  quit: { label: 'Nghỉ việc, chuyển việc', icon: '🚪', colorClass: '' },
-  love: { label: 'Tình cảm chỗ làm', icon: '💘', colorClass: '' },
 }
 
 export interface PostComment {
@@ -35,6 +28,7 @@ export interface PostComment {
 export interface CommunityPost {
   id: string
   category: PostCategory
+  channel?: ChannelKey
   title: string
   body: string
   authorName: string
@@ -60,6 +54,7 @@ interface PostRow {
   id: string
   author_name: string
   category: PostCategory
+  channel: ChannelKey | null
   title: string
   body: string
   job_category: string | null
@@ -84,7 +79,7 @@ interface CommentRow {
 }
 
 // 익명 게시판(대표 2026-12-26): 계정 번호(author_id)는 DB가 아무에게도 내려보내지 않으므로 칸을 골라 읽는다('*' 금지).
-const POST_COLS = 'id,author_name,category,title,body,job_category,company,rating,photo_paths,likes_count,comments_count,views_count,created_at'
+const POST_COLS = 'id,author_name,category,channel,title,body,job_category,company,rating,photo_paths,likes_count,comments_count,views_count,created_at'
 const COMMENT_COLS = 'id,body,author_name,created_at,company,parent_id,is_author,likes_count'
 const fromComment = (c: CommentRow): PostComment => ({
   id: c.id, body: c.body, authorName: c.author_name, createdAt: c.created_at,
@@ -99,6 +94,7 @@ function fromRow(row: PostRow): CommunityPost {
   return {
     id: row.id,
     category: row.category,
+    channel: row.channel ?? undefined,
     title: row.title,
     body: row.body,
     authorName: row.author_name,
@@ -164,6 +160,7 @@ async function uploadPostPhotos(mediaId: string, files: File[]): Promise<string[
 export async function addPost(
   draft: {
     category: PostCategory
+    channel?: ChannelKey
     title: string
     body: string
     authorName: string
@@ -183,6 +180,7 @@ export async function addPost(
       author_id: authorId,
       author_name: draft.authorName,
       category: draft.category,
+      channel: draft.channel ?? null,
       title: draft.title,
       body: draft.body,
       job_category: draft.jobCategory ?? null,

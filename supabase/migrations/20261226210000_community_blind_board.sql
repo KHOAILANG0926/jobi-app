@@ -4,10 +4,10 @@
 -- 기존 글·댓글은 지우거나 고치지 않는다(칸만 더함). 앱(/app)의 예전 분류 3개도 그대로 쓸 수 있다.
 
 -- ── 글 ──
-alter table public.community_posts drop constraint if exists community_posts_category_check;
-alter table public.community_posts add constraint community_posts_category_check check (category in
-  ('review', 'tip', 'question', 'talk', 'company', 'pay', 'boss', 'factory', 'cafe', 'quit', 'love'));
-alter table public.community_posts add column if not exists hidden boolean not null default false;
+-- 채널은 새 칸이다. 예전 분류(category)는 앱이 계속 쓰므로 그대로 두고, 새 글도 함께 채운다.
+alter table public.community_posts
+  add column if not exists channel text check (channel in ('talk', 'company', 'pay', 'boss', 'factory', 'cafe', 'quit', 'love')),
+  add column if not exists hidden boolean not null default false;
 
 -- ── 댓글: 회사 이름·답글·좋아요 수·작성자 표시 ──
 alter table public.community_comments
@@ -142,23 +142,21 @@ create trigger community_channel_follows_sync after insert or delete on public.c
   for each row execute function public.community_sync_followers();
 
 -- ── 신고 쌓이면 가림 ──
-alter table public.reports drop constraint if exists reports_target_type_check;
-alter table public.reports add constraint reports_target_type_check check (target_type in
-  ('job', 'user', 'community_post', 'community_comment', 'company_review'));
+-- 신고 표는 그대로 쓴다: 종류는 모두 'community_post', 댓글은 target_id 앞에 'comment:', 회사 평가는 'review:'를 붙인다.
 
 create or replace function public.community_hide_reported()
 returns trigger language plpgsql security definer set search_path = pg_catalog, public as $$
 declare hide boolean;
 begin
-  if new.target_type not in ('community_post', 'community_comment', 'company_review') then return null; end if;
+  if new.target_type <> 'community_post' then return null; end if;
   select count(distinct reporter_id) >= 5 into hide from public.reports
    where target_type = new.target_type and target_id = new.target_id and status <> 'rejected';
-  if new.target_type = 'community_post' then
-    update public.community_posts set hidden = hide where id::text = new.target_id and hidden <> hide;
-  elsif new.target_type = 'community_comment' then
-    update public.community_comments set hidden = hide where id::text = new.target_id and hidden <> hide;
+  if new.target_id like 'comment:%' then
+    update public.community_comments set hidden = hide where 'comment:' || id = new.target_id and hidden <> hide;
+  elsif new.target_id like 'review:%' then
+    update public.community_company_reviews set hidden = hide where 'review:' || id = new.target_id and hidden <> hide;
   else
-    update public.community_company_reviews set hidden = hide where id::text = new.target_id and hidden <> hide;
+    update public.community_posts set hidden = hide where id::text = new.target_id and hidden <> hide;
   end if;
   return null;
 end $$;
@@ -176,19 +174,17 @@ alter table public.community_channels enable row level security;
 alter table public.community_channel_follows enable row level security;
 alter table public.community_company_reviews enable row level security;
 
-drop policy if exists community_posts_select on public.community_posts;
-create policy community_posts_select on public.community_posts for select to anon, authenticated using (not hidden);
-drop policy if exists community_comments_select on public.community_comments;
-create policy community_comments_select on public.community_comments for select to anon, authenticated using (not hidden);
-drop policy if exists community_likes_select on public.community_likes;
-create policy community_likes_select on public.community_likes for select to authenticated using (user_id = auth.uid());
+alter policy community_posts_select on public.community_posts using (not hidden);
+alter policy community_comments_select on public.community_comments using (not hidden);
+alter policy community_likes_select on public.community_likes to authenticated using (user_id = auth.uid());
 
 revoke select on table public.community_posts, public.community_comments, public.community_likes from anon, authenticated;
-grant select (id, author_name, category, title, body, job_category, company, rating, photo_paths, likes_count, comments_count, views_count, created_at)
+grant select (id, author_name, category, channel, title, body, job_category, company, rating, photo_paths, likes_count, comments_count, views_count, created_at)
   on table public.community_posts to anon, authenticated;
 grant select (id, post_id, author_name, company, parent_id, is_author, body, likes_count, created_at)
   on table public.community_comments to anon, authenticated;
 grant select on table public.community_likes to authenticated;
+grant insert (channel) on table public.community_posts to authenticated;
 grant insert (company, parent_id) on table public.community_comments to authenticated;
 
 create policy community_comment_likes_select on public.community_comment_likes for select to authenticated using (user_id = auth.uid());
@@ -213,6 +209,5 @@ grant insert (author_id, company, recommend, pay, hours, boss, food, mood, headl
   on table public.community_company_reviews to authenticated;
 
 -- 새 사진은 계정 번호가 없는 폴더(a/임의번호/…)에 올린다 — 사진 주소로 같은 사람의 글이 이어지지 않게. 예전 폴더 규칙은 그대로 둔다.
-drop policy if exists community_photos_insert_anonymous on storage.objects;
 create policy community_photos_insert_anonymous on storage.objects for insert to authenticated
   with check (bucket_id = 'community-photos' and (storage.foldername(name))[1] = 'a');

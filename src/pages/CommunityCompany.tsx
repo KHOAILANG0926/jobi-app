@@ -53,7 +53,7 @@ export function CommunityCompany() {
               <div><b>{score1(reviewScore(r))}</b> <Stars n={reviewScore(r)} /></div>
               <p translate="no">“{r.headline}”</p>
               <small><span>{r.stillWorking ? 'Đang làm' : 'Đã nghỉ'}</span>{r.jobRole && <> · <span translate="no">{r.jobRole}</span></>}</small>
-              {menu === r.id ? <ReportButton targetType="company_review" targetId={r.id} snapshot={{ title: r.headline, company: r.company, url: companyPath(r.company) }} />
+              {menu === r.id ? <ReportButton targetType="community_post" targetId={`review:${r.id}`} snapshot={{ title: r.headline, company: r.company, url: companyPath(r.company) }} />
                 : <button type="button" className="cb-more" aria-label="Thêm" onClick={() => setMenu(r.id)}>⋯</button>}
             </div>
           ))}
