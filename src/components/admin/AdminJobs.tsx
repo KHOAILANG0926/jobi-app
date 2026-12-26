@@ -6,6 +6,7 @@ import { withPrivateFields, type JobsQueryClient } from '../../lib/jobRows'
 import { fetchKoreaJobs } from '../../lib/koreaJobsApi'
 import { fetchPremiumJobIds, PREMIUM_TIERS, type PremiumTier } from '../../lib/usePremiumJobIds'
 import type { KoreaJob } from '../../types/koreaJob'
+import { jobSection, NO_DUPLICATES } from '../../lib/adminJobSection'
 import { listAdminJobs, setJobHidden, setJobPremiumTier, type AdminJob, type JobOrigin } from '../../lib/adminOperations'
 
 // 2026-09-20 사용자 지시("미가입 등록은 어디서 확인하지" → "내가 봐야
@@ -84,15 +85,10 @@ function isGuestPost(job: AdminJob): boolean {
 
 // 관리자 공고 화면 나누기(대표 2026-12-19 "관리해야 되는 항목 따로", "완료된 공고를 일렬로 둘 필요 없음"):
 // ① 처리 필요 = 비공개인데 관리자가 숨기지도, 마감되지도 않은 공고 + 확인할 줄·중복 게시판(AdminLinePicks)
-// ② 운영 중 = 앱에 보이는 공고 ③ 종료·숨김 = 마감일이 지난 비공개·관리자 숨김 ④ 직접 등록 = 기존 등록 양식. 한 번에 하나만 보인다.
+// ② 운영 중 = 앱에 보이는 공고 ③ 종료·숨김 = 마감일이 지난 비공개·관리자 숨김·결정이 끝난 중복(대표 2026-12-26) ④ 직접 등록 = 기존 등록 양식. 한 번에 하나만 보인다.
 // ⑤ 못 올린 글(대표 2026-12-25) = 수집했지만 회사 이름·위치 등이 없어 공고로 저장되지 않은 글(보기만).
 type Section = 'todo' | 'live' | 'closed' | 'unposted' | 'register'
 const today = () => new Date().toISOString().slice(0, 10)
-export function jobSection(job: Pick<AdminJob, 'active' | 'admin_hidden' | 'application_deadline'>, day = today()): Exclude<Section, 'register' | 'unposted'> {
-  if (job.admin_hidden) return 'closed'
-  if (job.active) return 'live'
-  return job.application_deadline && job.application_deadline.slice(0, 10) < day ? 'closed' : 'todo'
-}
 
 export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'public'|'korea'; revision?: number; register?: ReactNode}) {
   const [jobs, setJobs] = useState<AdminJob[]>([])
@@ -105,6 +101,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
   const [guestOnly, setGuestOnly] = useState(false)
   const [peekId, setPeekId] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [duplicates, setDuplicates] = useState<ReadonlySet<number>>(NO_DUPLICATES)
 
   const reload = () => listAdminJobs().then(setJobs).catch((e: Error) => setError(e.message))
   const reloadPremium = () => fetchPremiumJobIds().then(ids => setPremium(new Map(PREMIUM_TIERS.flatMap(t => ids[t].map(id => [id, t] as const))))).catch((e: Error) => setError(e.message))
@@ -122,18 +119,18 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
   const counts = useMemo(() => {
     const day = today()
     const n = { todo: 0, live: 0, closed: 0 }
-    for (const job of jobs) n[jobSection(job, day)]++
+    for (const job of jobs) n[jobSection(job, day, duplicates)]++
     return n
-  }, [jobs])
+  }, [jobs, duplicates])
   const filtered = useMemo(() => {
     if (section === 'register' || section === 'unposted') return []
     const day = today()
     const q = search.trim().toLowerCase()
-    return jobs.filter(job => jobSection(job, day) === section
+    return jobs.filter(job => jobSection(job, day, duplicates) === section
       && (!q || `${job.title} ${job.company}`.toLowerCase().includes(q))
       && (origin === 'all' || job.origin === origin)
       && (!guestOnly || isGuestPost(job)))
-  }, [jobs, section, search, origin, guestOnly])
+  }, [jobs, section, search, origin, guestOnly, duplicates])
 
   async function toggle(job: AdminJob) {
     try { await setJobHidden(job.id, !job.admin_hidden); await reload() }
@@ -161,7 +158,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
         style={{ border: `1px solid ${section === key ? '#e74c3c' : '#d8dee8'}`, background: section === key ? '#e74c3c' : '#fff', color: section === key ? '#fff' : '#4a5568', fontWeight: section === key ? 700 : 400, borderRadius: 999, padding: '8px 14px', font: 'inherit', fontSize: 13, cursor: 'pointer' }}>{label}</button>)}
     </div>
     {section === 'register' ? register : section === 'unposted' ? <AdminUnposted /> : <>
-      {section === 'todo' && <AdminLinePicks />}
+      {section === 'todo' && <AdminLinePicks onDecidedDuplicates={setDuplicates} />}
       <section className="admin-panel">
         <div className="admin-toolbar">
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm tiêu đề hoặc công ty" />
@@ -187,7 +184,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
           </td>
           <td>{verified.has(job.id)?'Đã xác nhận':'Chờ xác nhận'}</td>
           <td>{job.employer_phone || '—'}</td>
-          <td>{job.admin_hidden ? 'Đã ẩn' : job.active ? 'Hoạt động' : section === 'closed' ? 'Hết hạn' : 'Chưa công khai'}</td>
+          <td>{job.admin_hidden ? 'Đã ẩn' : job.active ? 'Hoạt động' : duplicates.has(job.id) ? 'Trùng tin' : section === 'closed' ? 'Hết hạn' : 'Chưa công khai'}</td>
           <td><button className="admin-action" onClick={() => toggle(job)}>{job.admin_hidden ? 'Hiện lại' : 'Ẩn tin'}</button>
             {(section === 'live' || premium.has(`sb-${job.id}`)) && <><br /><label className="admin-checkbox">Tin trả phí (유료)
               <select aria-label={`Hạng tin trả phí #${job.id}`} value={premium.get(`sb-${job.id}`) ?? ''} onChange={e => choosePremium(job, (e.target.value || null) as PremiumTier | null)}>

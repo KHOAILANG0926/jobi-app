@@ -3,7 +3,7 @@
 import cases from './_intake-store.cases.json' with { type: 'json' }
 import { IntakeEngine, type IntakeDeps } from '../src/lib/intakeEngine.ts'
 import { intakePoint, segmentIdentity, receiveJob, RAW_ONLY_FIELDS, retryHeld, heldSource, HOLD_RETRY_GAP_MINUTES, archiveSource, buildPayload, canonicalSourceUrl, coreHoldReason, holdJob, holdName, knownJob, locationIdentity, locationRecord, recordUnfound,
-  sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, NO_CONTACT_REASON, TRACKED, type ArtifactRow, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
+  sameLocation, sourceOrigin, supplementUpdates, textHash, HOLD_KIND, SOURCE_KIND, StoreError, LookupError, EXISTING_LOOKUP_FAILED, NO_CONTACT_REASON, TRACKED, type ArtifactRow, type Judged, type ExistingRow, type IntakeDb } from './_lib/intake-store.ts'
 import { LOOKUP_COLUMNS } from './_lib/intake-runtime.mjs'
 
 /** 가짜 위치 확인 답에 실제 위치 확인(precheckLocation)처럼 근무지 번호 목록(workplaces)을 붙인다(2026-12-17 ①) — 찾은 지점마다 w1·w2…, 좌표는 가짜 답이 지점마다 준 것. 이미 있으면 그대로. */
@@ -83,6 +83,11 @@ function fakeDb(rows: ExistingRow[] = []) {
       if (!row || String(row.meta.next_at) !== nextAt) return false
       row.meta = structuredClone(meta)
       return true
+    },
+    async judgedByContent(key) {
+      if (db.fail) throw new Error('db')
+      return [...store].filter(([k]) => k.startsWith(`${SOURCE_KIND}/`)).map(([, r]) => r.meta.judged as Judged | undefined).filter((j): j is Judged => j?.key === key)
+        .sort((a, b) => b.at.localeCompare(a.at))[0] ?? null
     },
     async ingest() { return 1 },
     // 실제 통로처럼 목록에는 판정 칸만, 찾은 한 줄은 전체 칸으로
@@ -199,6 +204,89 @@ function fakeDb(rows: ExistingRow[] = []) {
     const failing = post({ source_url: 'https://fb.com/p/78', source: 'facebook', company: '', description: '[source:facebook] x' })
     eq((await receiveJob(db, engine({ readCompany: async () => ({ name: '' }) }), failing, { beforeArchive: async () => { throw new Error('storage') } })).status, 'refused', '사진 복사 실패는 보관·판정을 막지 않는다')
     eq(db.store.get(`${SOURCE_KIND}/${await holdName(failing)}`)!.meta.poster_reads, undefined, '읽은 포스터가 없으면 칸을 만들지 않는다')
+  }
+  // 똑같은 글(대표 2026-12-26): 글 주소만 다른 재게시는 AI·지도 전에 지난 판정으로 끝낸다
+  {
+    const make = (rows: ExistingRow[] = []) => {
+      const db = fakeDb(rows), n = { ai: 0, sent: [] as Job[] }
+      db.ingest = async (p) => { n.sent.push(p); return p.job_id ? Number(p.job_id) : 41 }
+      const e = (name = 'ABC') => engine({ readPoster: async () => 'poster', readCompany: async () => { n.ai++; return { name } }, precheck: async () => { n.ai++; return { findable: true, location: 'Số 1 Lê Lợi, Bắc Ninh' } } })
+      return { db, n, e }
+    }
+    const again = (i: number, over: Job = {}) => post({ source_url: `https://muaban.net/again-id${i}.html`, images: ['zalo/a.jpg'], ...over })
+    const saved = (over: Partial<ExistingRow> = {}): ExistingRow => ({ id: 41, active: true, origin: 'crawler', source_text: 'Tuyển công nhân đóng gói', source_posted_on: '2026-12-01', ...over })
+
+    // 거절된 글: 같은 규칙 판이면 건너뛰고(이력은 남김), 규칙 판이 바뀌거나 모르면 다시 판정
+    {
+      const { db, n, e } = make(), none = (i: number) => again(i, { source: 'facebook', company: '', description: '[source:facebook] x' })
+      eq((await receiveJob(db, e(''), none(1), { rules: 'v1' })).status, 'refused', '첫 글 거절')
+      const first = n.ai, r = await receiveJob(db, e(''), none(2), { rules: 'v1' })
+      eq([r.status, n.ai, (await history(db, none(2))).at(-1)], ['refused', first, 'ingest_rejected'], '거절된 똑같은 글은 AI 없이 같은 사유')
+      await receiveJob(db, e(''), none(3), { rules: 'v2' })
+      eq(n.ai > first, true, '규칙 판이 바뀌면 다시 판정')
+      const second = n.ai
+      await receiveJob(db, e(''), none(4), {})
+      eq(n.ai > second, true, '규칙 판을 모르면 다시 판정')
+      const third = n.ai
+      await receiveJob(db, e(''), none(5), { rules: 'v2', keep: async () => undefined })
+      eq(n.ai > third, true, '보류함 다시 확인은 건너뛰지 않는다')
+    }
+    // 등록된 글: 공개 중이면 게시일만 더 늦은 날로, 이른 날·숨김·비공개는 그대로
+    {
+      const rows: ExistingRow[] = []
+      const { db, n, e } = make(rows)
+      eq((await receiveJob(db, e(), again(1))).status, 'registered', '첫 글 등록')
+      const ai = n.ai, sentFirst = n.sent.length
+      rows.push(saved())
+      eq(await receiveJob(db, e(), again(2, { source_posted_on: '2026-12-20' })), { status: 'existing', job_id: 41 }, '똑같은 글은 기존 공고')
+      eq([n.ai, n.sent.slice(sentFirst).map((p) => [p.job_id, p.update_fields, p.source_posted_on])], [ai, [[41, ['source_posted_on'], '2026-12-20']]], 'AI 없이 게시일만 고침')
+      const sent = n.sent.length
+      await receiveJob(db, e(), again(3, { source_posted_on: '2026-11-20' }))
+      await receiveJob(db, e(), again(4))
+      await receiveJob(db, e(), again(5, { source_posted_on: '2026-12-20' }), { newOnly: true })
+      rows[0] = saved({ active: false, admin_hidden: true, application_deadline: '2020-01-01' })
+      eq((await receiveJob(db, e(), again(6, { source_posted_on: '2026-12-20' }))).status, 'existing', '관리자가 숨긴 공고는 되살리지 않는다')
+      eq([n.ai, n.sent.length], [ai, sent], '더 이른 날·날짜 없음·새 공고만·숨김은 아무것도 고치지 않는다')
+      db.ingest = async () => { throw new Error('db') }
+      rows[0] = saved()
+      eq((await receiveJob(db, e(), again(7, { source_posted_on: '2026-12-20' }))).status, 'existing', '게시일을 못 고쳐도 새로 등록하지 않는다')
+    }
+    // 끝난 공고(마감 지남·대신한 공고까지 끝난 중복·지워진 공고)의 재게시 = 재모집 → 다시 판정. 대신한 공고가 살아 있으면 건너뜀
+    for (const [name, rows, judged] of [
+      ['마감 지남', [saved({ active: false, application_deadline: '2020-01-01' })], true],
+      ['없어진 공고', [], true],
+      ['중복 — 대신한 공고가 공개 중', [saved({ active: false, duplicate_status: 'duplicate', duplicate_of: 50 }), saved({ id: 50 })], false],
+      ['중복 — 대신한 공고도 끝남', [saved({ active: false, duplicate_status: 'duplicate', duplicate_of: 50 }), saved({ id: 50, active: false })], true],
+      ['중복 의심(결정 전)', [saved({ active: false, duplicate_status: 'suspect', duplicate_of: 50 }), saved({ id: 50, active: false })], false],
+    ] as [string, ExistingRow[], boolean][]) {
+      const live: ExistingRow[] = [], { db, n, e } = make(live)
+      await receiveJob(db, e(), again(1))
+      const ai = n.ai
+      live.push(...rows)
+      await receiveJob(db, e(), again(2))
+      eq(n.ai > ai, judged, `똑같은 글 재판정: ${name}`)
+    }
+    // 하나라도 다르면 다른 글: 사진만 같고 글이 다름 · 글은 같고 사진·연락처가 다름
+    {
+      const live: ExistingRow[] = [], { db, n, e } = make(live)
+      await receiveJob(db, e(), again(1))
+      live.push(saved())
+      for (const over of [{ source_text: 'Tuyển công nhân may' }, { images: ['zalo/b.jpg'] }, { employer_phone: '0987654321' }] as Job[]) {
+        const before = n.ai
+        await receiveJob(db, e(), again(2 + Object.keys(over)[0]!.length, over))
+        eq(n.ai > before, true, `다른 글은 판정한다(${Object.keys(over)[0]})`)
+      }
+    }
+    // 지금 확인 못 함(보류)은 지난 판정으로 쓰지 않는다
+    {
+      const { db } = make()
+      let asked = 0
+      const down = () => engine({ readPoster: async () => 'poster', readAddresses: async () => { asked++; return null } })
+      eq((await receiveJob(db, down(), again(1), { rules: 'v1' })).status, 'held', 'AI 장애 보류')
+      const n1 = asked
+      await receiveJob(db, down(), again(2), { rules: 'v1' })
+      eq(asked > n1, true, '보류된 똑같은 글은 다시 판정')
+    }
   }
   // 이미 있는 같은 공고: 새로 등록·보류하지 않음(AI·위치 확인도 부르지 않음)
   {
