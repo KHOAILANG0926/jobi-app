@@ -21,7 +21,8 @@ async function assertScroll(page,before,label) {
   assert.ok(Math.abs(y-Math.min(before,max))<=2,`${label}: scroll ${before} -> ${y} (max ${max})`)
 }
 try {
-for(const viewport of [{width:1366,height:900},{width:390,height:844}]) {
+// PC 창 높이 640: 관리자 화면이 짧아져도 줄 저장 뒤 스크롤 유지 확인(스크롤 200px 넘는 상태)이 그대로 되게(대표 2026-12-26 화면 정리)
+for(const viewport of [{width:1366,height:640},{width:390,height:844}]) {
   const context=await browser.newContext({viewport})
   let pending=Array.from({length:12},(_,i)=>({jobId:9000+i,title:'Navigation queue '+i,company:'PRIVATE BROWSER FIXTURE',
     address:[1,5].includes(i)?'Fixture shared address':'Fixture address '+i,workLocationId:null,approximate:null,createdAt:'2026-01-01T00:00:00Z'}))
