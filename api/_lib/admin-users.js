@@ -160,7 +160,10 @@ async function handleLinePicks(req,res,adminClient) {
     const byId=new Map((others||[]).map(o=>[o.id,o]))
     const duplicates=(suspects||[]).map(d=>({jobId:d.id,title:d.title,company:d.company,reason:d.duplicate_reason,
       other:byId.get(d.duplicate_of)?{jobId:d.duplicate_of,title:byId.get(d.duplicate_of).title,company:byId.get(d.duplicate_of).company}:null}))
-    return res.status(200).json({pending,duplicates,decisions,decisionPage})
+    // 결정이 끝난 중복(비공개) 번호 — 관리자 공고 목록이 '처리 필요'에서 빼는 데 쓴다(대표 2026-12-26). 브라우저는 중복 칸을 직접 읽지 못한다.
+    const {data:decided,error:decidedError}=await adminClient.from('local_jobs').select('id').eq('duplicate_status','duplicate').eq('active',false).order('id',{ascending:false}).limit(1000)
+    if(decidedError)return res.status(500).json({error:decidedError.message})
+    return res.status(200).json({pending,duplicates,decidedDuplicates:(decided||[]).map(d=>d.id),decisions,decisionPage})
   }
   if(req.method === 'POST' && req.body?.action === 'duplicate-decision') {
     const {jobId,decision}=req.body||{}

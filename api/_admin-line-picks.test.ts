@@ -147,6 +147,10 @@ const strip=(v:Row)=>{const {created_at,...rest}=v;assert.match(String(created_a
 }
 // ⑥ #1633 보완 ①: 결정이 500건을 넘어도 모두 조회·수정·해제 — 한 페이지 100건, 검색(q), 자동 적용 중인 공통만(scope=common)
 const get=async(query='')=>{const r=response();await admin({method:'GET',url:'/api/admin?action=users&operation=line-picks'+query,headers:request.headers,body:{}},r);assert.equal(r.statusCode,200,JSON.stringify(r.body));return r.body as {pending:Row[];decisions:Row[];decisionPage:{page:number;size:number;more:boolean}}}
+// 결정이 끝난 중복 번호(대표 2026-12-26): 중복으로 결정된 비공개 공고만 — 결정 전 의심·공개 중은 넣지 않는다(처리 필요에 남음)
+tables.local_jobs=[{id:501,active:false,duplicate_status:'duplicate'},{id:502,active:false,duplicate_status:'suspect'},{id:503,active:true,duplicate_status:'duplicate'}]
+assert.deepEqual((await get()).decidedDuplicates,[501])
+tables.local_jobs=[]
 {
   const ts=(i:number)=>new Date(Date.UTC(2026,11,1)+i*60000).toISOString()
   const old='Được nghỉ lễ theo quy định'
