@@ -97,5 +97,5 @@ assert(parkLabel('KCN Đồng Văn IV, Hà Nam') === 'KCN Đồng Văn IV' && pa
 assert(parkLabel('KCN, Bắc Ninh') === '' && parkLabel('100 Nguyễn Trãi, Hà Nội') === '' && parkLabel('') === '', 'no named park → empty')
 assert(isParkPlace('KCN Quang Châu', 'Khu Công Nghiệp Quang Châu') && isParkPlace('KCN Đồng Văn IV', 'KCN Đồng Văn 4'), 'the park itself')
 assert(!isParkPlace('KCN Quang Châu', 'Công ty ABC - KCN Quang Châu') && !isParkPlace('KCN Quang Châu', 'Công ty hạ tầng KCN Quang Châu') && !isParkPlace('KCN Quế Võ', 'KCN Quế Võ 2'), 'company in the park / another numbered park is not the park')
-assert(shownCompany('', 'KCN Quang Châu, Bắc Giang') === 'Nhà máy tại KCN Quang Châu' && shownCompany('Công ty A', 'KCN Quang Châu') === 'Công ty A' && shownCompany(null, 'Hà Nội') === '', 'shown name')
+assert(shownCompany('', 'KCN Quang Châu, Bắc Giang') === 'Nhà máy tại KCN Quang Châu' && shownCompany('Công ty A', 'KCN Quang Châu') === 'Công ty A' && shownCompany(null, '174 Hoàng Hoa Thám, Bắc Ninh') === 'Chưa cung cấp tên công ty', 'shown name')
 console.log('industrialPark: park label, park place and shown name passed')

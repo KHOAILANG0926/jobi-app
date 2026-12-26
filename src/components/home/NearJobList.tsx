@@ -4,6 +4,7 @@ import { ArrowDownWideNarrow, MapPin } from 'lucide-react'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
 import { useJobTitleTranslations } from '../../lib/useJobTranslation'
 import { formatDistance, type NearGroup, type NearSort } from '../../lib/nearSearch'
+import { isGenericCompanyName } from '../../lib/jobDetailView'
 import { shortArea } from '../../lib/shortArea'
 import { T, useT } from '../../lib/i18n'
 import JobPhoto from './JobPhoto'
@@ -41,7 +42,7 @@ export default function NearJobList({ groups, resetKey, showDistance }: { groups
   }, [count, resetKey, total])
   const perCompany = useMemo(() => {
     const n = new Map<string, number>()
-    for (const g of groups) for (const e of g.entries) { const k = cardCompanyParts(e.job.company, '').name; n.set(k, (n.get(k) ?? 0) + 1) }
+    for (const g of groups) for (const e of g.entries) { if (isGenericCompanyName(e.job.company)) continue; const k = cardCompanyParts(e.job.company, '').name; n.set(k, (n.get(k) ?? 0) + 1) }
     return n
   }, [groups])
   let left = count

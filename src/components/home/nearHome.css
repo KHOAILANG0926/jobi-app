@@ -23,7 +23,7 @@
 .near-side__head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 8px 0; font-size: 14px; font-weight: 600; color: #1f2937; }
 .near-scroll { scrollbar-width: thin; scrollbar-color: #b9c4bd transparent; }
 .home-jobs-grid.near-list { display: block; }
-.near-list__label { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 0; background: #f7f7f7; font-size: 12px; font-weight: 700; color: var(--near-green); }
+.near-list__label { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 0; background: #e9ecf0; font-size: 12px; font-weight: 700; color: var(--near-green); }
 .home-jobs-grid.near-list a.near-item { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #e8ebee; color: #1f2937; text-decoration: none; }
 .home-jobs-grid.near-list .near-list__group:last-of-type a.near-item:last-child { border-bottom: 0; }
 .near-item__photo { height: 88px; border-radius: 12px; }
@@ -81,9 +81,9 @@
 .hme-tag--near { color: var(--near-green); }
 
 /* ── 가로 줄(오늘 신규·B·C) ── */
-.home-row { --cols: 3; --gap: 16px; margin: 28px 0 0; padding-top: 28px; border-top: 1px solid #cdd3d9; }
+.home-row { --cols: 3; --gap: 16px; margin: 28px 0 0; padding-top: 28px; border-top: 1px solid #bcc4cc; }
 /* 구역마다 같은 선(대표 2026-12-26 A안): 주요 일자리도 위에 선 */
-.layout--d .home-page section.pjs { margin-top: 28px; padding-top: 28px; border-top: 1px solid #cdd3d9; }
+.layout--d .home-page section.pjs { margin-top: 28px; padding-top: 28px; border-top: 1px solid #bcc4cc; }
 .home-row__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .home-row__head > div:first-child { min-width: 0; }
 .home-row__head p { margin: 4px 0 0; color: #6b7280; font-size: 14px; }

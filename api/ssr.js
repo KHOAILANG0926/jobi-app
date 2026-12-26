@@ -10,6 +10,7 @@ import {
   buildRepresentativePageCopy,
   publicDescriptionText,
   toPublicJobs,
+  NO_COMPANY,
 } from '../dist/server/entry-server.js'
 import { ssrCacheControl } from './_lib/ssr-cache.mjs'
 
@@ -226,10 +227,12 @@ export default async function handler(req, res) {
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 150)
-    const title = `${foundJob.title} — ${foundJob.company} | Việc gần tôi`
+    const named = foundJob.company !== NO_COMPANY   // 회사 이름이 원문에 없는 공고는 '… tại Chưa cung cấp tên công ty'로 쓰지 않는다
+    const at = named ? `${foundJob.title} tại ${foundJob.company}` : foundJob.title
+    const title = `${named ? `${foundJob.title} — ${foundJob.company}` : foundJob.title} | Việc gần tôi`
     const description = descSnippet
-      ? `${foundJob.title} tại ${foundJob.company}. ${descSnippet}`
-      : `${foundJob.title} tại ${foundJob.company} — ${foundJob.location}. Xem chi tiết và ứng tuyển trên Việc gần tôi.`
+      ? `${at}. ${descSnippet}`
+      : `${at} — ${foundJob.location}. Xem chi tiết và ứng tuyển trên Việc gần tôi.`
     finalHtml = finalHtml
       .replace(/<title>.*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
       .replace(

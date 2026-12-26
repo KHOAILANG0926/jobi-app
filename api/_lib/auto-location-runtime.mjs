@@ -3,10 +3,9 @@ import { validPoint } from '../../src/lib/mapR1.ts'
 import { resolveAutoLocation, storeNotFoundKind } from '../../src/lib/autoLocationResolver.ts'
 import { withinOriginalProvince, parkWithinProvince, provinceLabel, namesProvince } from '../../src/lib/administrativeArea.ts'
 import { locationVerdict } from '../../src/lib/locationLevel.ts'
-import { agencyByPhone, checkBlocked, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict, precheckWorkplaces } from '../../src/lib/locationPrecheck.ts'
+import { agencyByPhone, checkBlocked, findableWithoutCompany, precheckCompany, precheckJob, precheckLocationText, precheckLocationTexts, precheckSiteAddresses, precheckVerdict, precheckWorkplaces } from '../../src/lib/locationPrecheck.ts'
 import { companyIdentity, phoneKeys } from '../../src/lib/jobIdentity.ts'
 import { readWorkplace } from '../../src/lib/companyReader.ts'
-import { parkLabel } from '../../src/lib/industrialPark.ts'
 import { companyBranch } from '../../src/lib/addressReader.ts'
 import { cachedGooglePlaceId, needsLogoLookup, websiteDomain } from '../../src/lib/logoLookup.ts'
 import { assembleBrands } from '../../src/lib/brandRows.ts'
@@ -125,13 +124,13 @@ export async function precheckLocation(db, request, input, goong = null, google 
   // 소개소면 실제 근무 공장·공단 열쇠(중복 판정에만, Lee 2026-11-07)
   const workplace_key = company.agency ? readWorkplace(`${input?.source_text ?? ''}\n${input?.poster_text ?? ''}`.slice(0, 40000)) : ''
   const who = { company: company.name, agency: company.agency, company_from: company.from, workplace_key }
-  // 회사 이름이 없어도 공장 글이고 어느 공단인지 적혀 있으면 그 공단 위치로 받는다(대표 2026-12-24). 가게·식당과 공단을 모르는 글은 예전 그대로 수집하지 않는다.
-  const nameless = !company.name && input?.no_company === true && input?.park_pin === true
+  // 회사 이름이 없어도 근무지를 찾아갈 수 있으면 받는다 — 번지·길 이름이 적힌 주소(대표 2026-12-26) 또는 공장 글의 이름 있는 공단(대표 2026-12-24), 판정은 findableWithoutCompany 한 곳.
+  const nameless = !company.name && input?.no_company === true
   if (!company.name && !nameless) return { findable: false, kind: 'unresolved', reason: input?.poster_text ? 'no_company' : 'no_company_text', location: '', ...who }
   if ((company.agency || nameless) && company.fee) return { findable: false, kind: 'unresolved', reason: 'agency_fee', location: '', ...who }
   const job = precheckJob(input)
   if (nameless && job) {
-    job.targets = job.targets.filter((t) => parkLabel(t.address)).map(({ pin: _pin, ...t }) => t)
+    job.targets = job.targets.filter((t) => findableWithoutCompany(t.address, input?.park_pin === true)).map(({ pin: _pin, ...t }) => t)
     if (!job.targets.length) return { findable: false, kind: 'unresolved', reason: 'no_company_text', location: '', ...who }
     if (!job.targets.some((t) => t.address === job.location)) job.location = job.targets[0].address
   }

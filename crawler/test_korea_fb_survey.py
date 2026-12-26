@@ -462,6 +462,27 @@ check("메모리가 모자라면 읽은 글을 돌려주고 멈춤", read_with([
 check("메모리가 넉넉하면 끝까지", read_with([700]) == 80)
 check("메모리를 모르면 멈추지 않음", read_with([None]) == 80)
 
+# 그룹 안 검색으로 개인 중고 글 찾기(최신 글은 가게 광고가 덮음, 대표 2026-12-26)
+k._ai_call = lambda *a, **kw: '[{"i":0,"t":"shop"}]'
+mm = k.market_mix([{"class": "sell", "gid": "1", "text": "Mình về nước thanh lý tủ lạnh", "find": "thanh lý"}, {"class": "sell", "gid": "1", "text": "Bún chả giao tận nơi"}], [{"name": "1", "payload": {"name": "Nhóm A"}}])
+k._ai_call = _keep_ai
+check("검색해 읽은 글은 따로 세고, 중고 말인데 가게로 나뉜 수를 보인다", mm["mix"]["검색 · Nhóm A"].get("said_used_shop") == 1 and "said_used_shop" not in mm["mix"]["Nhóm A"])
+
+urls = []
+
+
+async def _found(page, gid, want, find=""):
+    urls.append(find)
+    return None if find == "đồ cũ" else [{"url": "https://www.facebook.com/groups/1/posts/777", "text": "Thanh lý"}, {"url": "", "text": f"Bài {find}"}]
+
+
+async def _same(ctx, page): return page
+_keep = k.read_recent_posts, k.fresh_page
+k.read_recent_posts, k.fresh_page = _found, _same
+_, used_posts, how = asyncio.run(k.read_used_posts(_P2(), _Ctx(), "1", 30))
+k.read_recent_posts, k.fresh_page = _keep
+check("중고 말마다 검색하고 같은 글은 한 번", urls == list(k.USED_WORDS) and [p["find"] for p in used_posts] == ["thanh lý", "thanh lý", "pass đồ"] and how == "search")
+
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
 print("모두 통과")

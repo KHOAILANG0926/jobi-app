@@ -7,7 +7,7 @@ import { coversAddress, samePlace } from './addressReader.ts'
 import { plainLetters } from './sourceVerbatim.ts'
 import { fromPosterText, hasNoText } from './posterSource.ts'
 import { isFactoryEnv } from './photoClass.mjs'
-import { parkLabel } from './industrialPark.ts'
+import { findableWithoutCompany } from './locationPrecheck.ts'
 /** 판정 전에 꾸밈 글자를 보통 글자로 바꾸는 칸(원문 글·제목·설명·회사·지역 칸). */
 const PLAIN_FIELDS = ['source_text', 'title', 'description', 'company', 'location'] as const
 
@@ -318,7 +318,7 @@ export class IntakeEngine {
     if (out) throw new Stop(out)
     // 공단 위치 핀은 새 공고의 공장 글에만(대표 2026-12-24 "공단은 상관없는데 식당은 곤란해") — 이미 등록된 공고의 위치 보완(beforeMap 없음)은 그대로다.
     if (beforeMap && factoryJob(job)) job._park_pin = true
-    if (job._no_company && !(job._park_pin && (job._ai_addresses as string[] | undefined)?.some((a) => parkLabel(a)))) throw new Stop('no_company_text')
+    if (job._no_company && !(job._ai_addresses as string[] | undefined)?.some((a) => findableWithoutCompany(a, job._park_pin === true))) throw new Stop('no_company_text')
     let verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
     if (verdict.reason === 'no_company_text' && !job._no_company) {
       const [url] = posters(job)
