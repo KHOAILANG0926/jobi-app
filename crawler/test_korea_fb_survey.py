@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import sys
 import tempfile
+import json
+import re
+from datetime import date
 import types
 from pathlib import Path
 
@@ -482,6 +485,43 @@ k.read_recent_posts, k.fresh_page = _found, _same
 _, used_posts, how = asyncio.run(k.read_used_posts(_P2(), _Ctx(), "1", 30))
 k.read_recent_posts, k.fresh_page = _keep
 check("중고 말마다 검색하고 같은 글은 한 번", urls == list(k.USED_WORDS) and [p["find"] for p in used_posts] == ["thanh lý", "thanh lý", "pass đồ"] and how == "search")
+
+# 개인 중고 물건 보내기(대표 2026-12-26 "중고거래")
+today = date.today().isoformat() + "T08:00:00"
+GT = "Mình về nước pass tủ lạnh mini 50k, còn mới 90%, ở Suwon ib mình"
+ans = {"i": 0, "skip": "", "title": "tủ lạnh mini", "price": "50k", "condition": "còn mới 90%", "area": "Suwon", "sido": "경기"}
+g1 = k.goods_fields(GT, ans, today, "", "100000000000001")
+check("중고 칸은 원문 글자 그대로", (g1["kind"], g1["title"], g1["price"], g1["condition"], g1["region"], g1["facebook"], g1["posted_on"]) == ("used", "Tủ lạnh mini", "50k", "còn mới 90%", "경기", "100000000000001", today[:10]))
+check("원문에 없는 값·지역은 비움", (lambda g: (g["price"], g["region"], g["condition"]))(k.goods_fields(GT, {**ans, "price": "60k", "area": "Seoul", "condition": "như mới"}, today, "", "1000001")) == ("", "", ""))
+check("이름이 원문에 없거나 가게·팔림이면 안 보냄", [k.goods_fields(GT, {**ans, **x}, today, "", "1000001").get("skip") for x in ({"title": "máy giặt"}, {"skip": "shop"}, {"skip": "sold"})] == ["no_title", "shop", "sold"])
+check("연락처가 없으면 글 화면을 연다", k.goods_fields(GT, ans, today).get("skip") == "no_phone")
+check("같은 사람의 같은 물건은 한 건", k.goods_fields("Thanh lý TỦ LẠNH MINI", {"title": "TỦ LẠNH MINI"}, today, "", "100000000000001")["source_id"] == g1["source_id"])
+
+
+def goods_run(posts, stored, ai, pages=None):
+    out, opened = [], []
+
+    async def _read(page, url, text):
+        opened.append(url)
+        return (pages or {}).get(url)
+    keep = k._ai_call, k.send_jobs, k.read_post_page
+    k._ai_call, k.send_jobs, k.read_post_page = (lambda *a, **kw: ai), (lambda items: (out.extend(items) or {"inserted": len(items)}, [])), _read
+    try:
+        _, sent = asyncio.run(k.send_goods(_P2(), _Ctx(), posts, stored))
+    finally:
+        k._ai_call, k.send_jobs, k.read_post_page = keep
+    return out, opened, sent
+
+
+P1 = {"text": GT, "url": "https://www.facebook.com/groups/1/posts/1", "class": "sell", "est": today, "pics": ["https://a.fbcdn.net/1.jpg"]}
+SEEN = {"text": GT, "links": [], "author": True, "who": "100000000000001", "comments": []}
+out, opened, sent = goods_run([dict(P1), {**P1, "url": "x", "est": "2020-01-01T00:00:00"}, {**P1, "url": "y", "class": "job_offer"}], [{}, {}, {}], json.dumps([ans]), {P1["url"]: SEEN})
+check("번호 없는 중고 글은 글쓴이 연락처와 사진 주소로 보냄, 오래된 글·구인 글은 안 보냄", len(out) == 1 and out[0]["facebook"] == "100000000000001" and out[0]["photos"] == P1["pics"] and opened == [P1["url"]])
+kept = {"payload": {"text": GT, "goods": g1}, "meta": {"sent_at": "x"}}
+check("이미 보낸 글은 다시 보내지 않음", goods_run([dict(P1)], [kept], "[]") == ([], [], {}))
+sold_post = {**P1, "text": "ĐÃ BÁN. " + GT}
+out, _, _ = goods_run([sold_post], [kept], '[{"i":0,"skip":"sold"}]')
+check("팔렸다고 고친 글은 내림", out == [{"source": "facebook", "source_id": g1["source_id"], "status": "closed"}] and sold_post["goods_sold"])
 
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
