@@ -279,7 +279,7 @@ class FacebookSendsOneAtATime(unittest.TestCase):
             return {"kind": "retry", "status": "http_503"}
         return {"kind": "done", "status": "registered", "job_ids": [len(self.events)]}
 
-    def _run(self, posts, run):
+    def _run(self, posts, run, **kw):
         rounds = {"n": 0}
 
         async def extract(page):
@@ -313,7 +313,7 @@ class FacebookSendsOneAtATime(unittest.TestCase):
                 mock.patch.object(fb, "evaluate_post_isolated", evaluate), mock.patch.object(fb, "supabase", None), \
                 mock.patch.object(fb, "facebook_source_url", lambda key: None), mock.patch.object(fb.intake_send, "send", self._send):
             return asyncio.run(fb.crawl_group(page, {"url": "https://www.facebook.com/groups/x", "location": "Bắc Ninh"}, set(),
-                                              on_job=lambda job, st: fb.hand_off(job, st, run)))
+                                              on_job=lambda job, st: fb.hand_off(job, st, run), **kw))
 
     @staticmethod
     def _new_run(**k):
@@ -326,6 +326,16 @@ class FacebookSendsOneAtATime(unittest.TestCase):
         self.assertEqual(self.events, ["read:id:111", "send:id:111", "read:id:222", "send:id:222"], "읽자마자 넘김 — 다음 글을 읽기 전에")
         self.assertEqual(stats["final_keys"], ["id:111", "id:222"])
         self.assertEqual([r["id"] for r in run["saved"]], [2, 4])
+
+    def test_stops_when_enough_or_memory_is_low(self):
+        # 저장 상한만큼 모으면 더 읽지 않는다(하루 수십 개 올라오는 그룹에서 계정·서버 부담)
+        _, stats = self._run(self.POSTS, self._new_run(max_save=1), want=1)
+        self.assertEqual((self.events, stats["stop_reason"]), (["read:id:111", "send:id:111"], "target_jobs"))
+        # 서버 메모리가 모자라면 읽은 데까지 지키고 멈춘다(2026-12-26 실행이 통째로 꺼져 읽은 글도 잃음)
+        self.events.clear()
+        with mock.patch.object(fb, "memory_room_mb", lambda: 150):
+            _, stats = self._run(self.POSTS, self._new_run())
+        self.assertEqual((stats["stop_reason"], stats["steps"], stats["final_keys"]), ("low_memory(150MB)", 1, ["id:111", "id:222"]))
 
     def test_failed_send_is_not_marked_seen(self):
         self.unreachable = {"id:111"}
@@ -377,7 +387,7 @@ class FacebookRegularRunHoldRetry(unittest.TestCase):
         async def none(*a, **k):
             return None
 
-        async def crawl(page, target, prev_seen, max_age_days=None, on_job=None):
+        async def crawl(page, target, prev_seen, max_age_days=None, on_job=None, want=30):
             return [], {"group": target["url"], "state": "ok", "final_keys": [], "held_jobs": [], "counts": {}, "steps": 1, "stop_reason": "feed_end"}
 
         calls: list = []

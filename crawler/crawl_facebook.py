@@ -32,6 +32,7 @@ from job_posting_policy import evaluate_job_posting_policy, crawler_policy_error
 from job_criteria import has_contact, today_vn
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
+from browser_memory import MEMORY_FLOOR_MB, free_memory, memory_room_mb
 import intake_send  # 받는 곳으로 전환한 수집원의 새 공고 넘기기(#1503 7단계)
 import ingest_gateway
 from supabase import create_client
@@ -117,7 +118,9 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/timvieclamdanang",      "location": "Đà Nẵng"},
     {"url": "https://www.facebook.com/groups/vieclamtaihcm",         "location": "Hồ Chí Minh"},
     {"url": "https://www.facebook.com/groups/vieclamhanoi24h",       "location": "Hà Nội"},
-    # 하노이(대표 2026-12-26) — 공개 그룹은 가입하지 않아도 읽힌다(박닌 timvieclamthembacninh이 그 예)
+    # 하노이·박장 공개 그룹(대표 2026-12-26, Facebook 그룹 검색에서 고르고 미리 보기로 확인) — 공개 그룹은 가입하지 않아도 읽힌다
+    {"url": "https://www.facebook.com/groups/timvieclamhanoi0",      "location": "Hà Nội"},
+    {"url": "https://www.facebook.com/groups/819330570031447",       "location": "Bắc Giang"},  # KCN Đình Trám
     {"url": "https://www.facebook.com/groups/327799749541310",       "location": "Hà Nội"},
     {"url": "https://www.facebook.com/groups/vieclamhaiphong",       "location": "Hải Phòng"},
     {"url": "https://www.facebook.com/groups/tuyendungdongnai",      "location": "Đồng Nai"},
@@ -1136,9 +1139,10 @@ async def advance_feed(page) -> None:
     await page.wait_for_timeout(random.randint(2500, 4000))
 
 
-async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: float | None = None, on_job=None) -> tuple[list[dict], dict]:
+async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: float | None = None, on_job=None, want: int = TARGET_PER_GROUP) -> tuple[list[dict], dict]:
     """그룹 하나를 읽는다. on_job(job, stats)이 있으면 저장 후보 1건마다 판정 직후(다음 글을 읽기 전에) 부르고,
-    그 글은 on_job이 참을 돌려줄 때만(넘기기 성공) '본 글'(final_keys)로 기록한다 — 정기 수집의 한 건씩 넘기기(hand_off)."""
+    그 글은 on_job이 참을 돌려줄 때만(넘기기 성공) '본 글'(final_keys)로 기록한다 — 정기 수집의 한 건씩 넘기기(hand_off).
+    저장 후보가 want건이 되거나 서버 메모리가 모자라면(MEMORY_FLOOR_MB) 거기서 멈춘다."""
     url = target["url"]
     location = target["location"]
     now = datetime.now()
@@ -1180,8 +1184,12 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
 
     try:
         while True:
-            if len(jobs) >= TARGET_PER_GROUP:
+            if len(jobs) >= want:
                 stats["stop_reason"] = "target_jobs"
+                break
+            room = memory_room_mb()
+            if step and room is not None and room < MEMORY_FLOOR_MB:
+                stats["stop_reason"] = f"low_memory({room}MB)"
                 break
             if step >= MAX_SCROLL_STEPS:
                 stats["stop_reason"] = "max_steps"
@@ -1267,9 +1275,12 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                     jobs.append(job)
                     if on_job and on_job(job, stats):
                         stats["final_keys"].append(key)
-                    if len(jobs) >= TARGET_PER_GROUP:
+                    if len(jobs) >= want:
                         break
+            if len(jobs) >= want:
+                continue  # 다 모았으면 더 내리지 않는다(위에서 멈춤)
 
+            await free_memory(page)  # 지나간 글의 그림이 서버 메모리(1GB)를 채워 실행이 통째로 꺼졌다(2026-12-26 두 번)
             before = await feed_metrics(page)
             await advance_feed(page)
             after = await feed_metrics(page)
@@ -1960,7 +1971,8 @@ async def main(argv=None) -> int:
             prev_seen = set(seen_state.get(target["url"], {}).get("keys", []))
             try:
                 jobs, stats = await crawl_group(page, target, prev_seen, args.max_age_days,
-                                                on_job=lambda job, st: hand_off(job, st, run))
+                                                on_job=lambda job, st: hand_off(job, st, run),
+                                                want=min(TARGET_PER_GROUP, args.max_save or TARGET_PER_GROUP))
             except AccountStop as e:
                 print(f"\n  🛑 {e.state} — 전체 중단. 사람이 일반 브라우저로 계정 상태를 확인하기 전까지 재실행 금지")
                 stop_state = e.state
