@@ -292,6 +292,20 @@ def memory_room_mb(path: str = "/proc/meminfo") -> int | None:
 
 USED = "used."  # 그룹 칸에 'used.<그룹 번호>' = 그 그룹 안에서 중고 말로 검색해 읽기, 'used.groups' = 중고 그룹 찾기(최신 글은 가게 광고가 덮어 개인 글이 안 보임, 대표 2026-12-26)
 USED_WORDS = ("thanh lý", "pass đồ", "đồ cũ")
+# 그룹 안 검색의 '최신순' — 없으면 관련순이라 몇 달 전 글이 먼저 나온다(2026-12-26 실제 읽기: 34개 중 21개가 14일 지난 글)
+SEARCH_NEWEST = quote(base64.b64encode(json.dumps({"rp_chrono_sort:0": json.dumps({"name": "chronosort", "args": ""}, separators=(",", ":"))}, separators=(",", ":")).encode()).decode())
+# 이미 읽고 위로 지나간 글의 그림·영상을 화면에서 비운다 — 서버 메모리(1GB)가 글 5~10개 만에 모자라 멈췄다(2026-12-26)
+RELEASE_READ_JS = """() => {
+  let n = 0
+  for (const el of document.querySelectorAll('[data-jobi-idx]')) {
+    if (el.getBoundingClientRect().bottom > -600) continue
+    for (const m of el.querySelectorAll('img[src], video')) {
+      if (m.tagName === 'VIDEO') { m.pause(); if (m.src) { m.removeAttribute('src'); m.load() } } else { m.removeAttribute('srcset'); m.removeAttribute('src') }
+      n++
+    }
+  }
+  return n
+}"""
 USED_GROUP_QUERIES = ("thanh lý đồ cũ hàn quốc", "pass đồ hàn quốc", "chợ đồ cũ người việt tại hàn quốc")
 USED_SAID = re.compile(r"thanh lý|\bpass\b|đồ cũ|đã qua sử dụng|không dùng (?:đến|tới|nữa)|về nước", re.I)
 
@@ -299,14 +313,14 @@ USED_SAID = re.compile(r"thanh lý|\bpass\b|đồ cũ|đã qua sử dụng|khôn
 async def read_recent_posts(page, gid: str, want: int, mobile: bool = False, known: frozenset = frozenset(), find: str = "") -> list[dict] | None:
     """그룹 최근 글(글쓴이 본문만, 접힌 글은 펼쳐서). 시험 조사·장기 수집이 함께 쓴다.
     화면이 안 열리면 None(정상적으로 글이 없는 빈 그룹의 [] 와 구분). 갈래는 ai_classify가 따로 채운다."""
-    url = f"https://www.facebook.com/groups/{gid}/" + (f"search/?q={quote(find)}" if find else "?sorting_setting=CHRONOLOGICAL")
+    url = f"https://www.facebook.com/groups/{gid}/" + (f"search/?q={quote(find)}&filters={SEARCH_NEWEST}" if find else "?sorting_setting=CHRONOLOGICAL")
     if not await open_page(page, mobile_group_url(url) if mobile else url):
         return None
     state = await inspect_page_state(page)
     if state in ("checkpoint", "session_expired"):
         raise RuntimeError(state)
     seen_raw, seen_own, out, stall, slots, old = set(), set(), [], 0, {}, 0
-    room = None
+    room = start = memory_room_mb()
     until = datetime.now() + timedelta(seconds=READ_LIMIT_S)
     while datetime.now() < until:  # 시간 한도 안에서 읽은 데까지 돌려준다
         await expand_visible_posts(page)
@@ -339,10 +353,11 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False, kno
         if len(out) >= want or old >= KNOWN_STOP or (now is not None and now < MEMORY_FLOOR_MB):
             break
         bottom = await scroll_slowly(page)
+        await page.evaluate(RELEASE_READ_JS)
         stall = stall + 1 if bottom and len(out) == before else 0  # 맨 아래에서 새 글이 더 안 나올 때만 끝
         if stall >= 4:
             break
-    print(f"  · {slot_summary(slots)} · 서버 메모리 최저 {room}MB")
+    print(f"  · {slot_summary(slots)} · 서버 메모리 시작 {start} · 최저 {room}MB")
     return out[:want]
 
 
@@ -386,12 +401,13 @@ async def open_page(page, url: str) -> bool:
 async def read_used_posts(page, ctx, gid: str, want: int):
     """그룹 안 검색으로 중고 말이 든 글만 읽는다. 돌려주는 값은 read_posts_with_fallback과 같다."""
     found, opened = {}, False
+    since = (datetime.now() - timedelta(days=GOODS_MAX_AGE_DAYS)).isoformat()
     for word in USED_WORDS:
         posts = await limited(read_recent_posts(page, gid, want, find=word), 600, f"그룹 안 검색 '{word}'", page)
         page = await fresh_page(ctx, page)  # 길어진 화면을 닫아 메모리를 비운다
         if isinstance(posts, list):
             opened = True
-            print(f"  · '{word}' {len(posts)}개(글 주소 있음 {sum(bool(p['url']) for p in posts)} · 날짜 있음 {sum(bool(p.get('est')) for p in posts)})")
+            print(f"  · '{word}' {len(posts)}개(글 주소 있음 {sum(bool(p['url']) for p in posts)} · 날짜 있음 {sum(bool(p.get('est')) for p in posts)} · {GOODS_MAX_AGE_DAYS}일 안 {sum(str(p.get('est') or '') >= since for p in posts)})")
             for p in posts:
                 found.setdefault(crawl_facebook.extract_post_id(p["url"]) or dedupe_key(p["text"]), {**p, "find": word})
         await page.wait_for_timeout(random.randint(20000, 40000))

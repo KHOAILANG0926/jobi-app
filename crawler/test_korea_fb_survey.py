@@ -436,6 +436,10 @@ with tempfile.NamedTemporaryFile("w", suffix="mem") as f:
 check("메모리 표를 못 읽으면 None", k.memory_room_mb("/no/such/file") is None)
 
 
+import base64, urllib.parse  # noqa: E401
+check("그룹 안 검색은 최신순", json.loads(json.loads(base64.b64decode(urllib.parse.unquote(k.SEARCH_NEWEST)))["rp_chrono_sort:0"])["name"] == "chronosort")
+
+
 def read_with(rooms):
     """메모리가 rooms 차례로 줄 때 읽은 글 수(한 번 내릴 때마다 새 글 1개, 80개까지)."""
     n, left = [0], list(rooms)
@@ -461,7 +465,7 @@ def read_with(rooms):
         for name, v in old.items(): setattr(k, name, v)
 
 
-check("메모리가 모자라면 읽은 글을 돌려주고 멈춤", read_with([700, 400, 150]) == 3)
+check("메모리가 모자라면 읽은 글을 돌려주고 멈춤", read_with([900, 700, 400, 150]) == 3)
 check("메모리가 넉넉하면 끝까지", read_with([700]) == 80)
 check("메모리를 모르면 멈추지 않음", read_with([None]) == 80)
 
