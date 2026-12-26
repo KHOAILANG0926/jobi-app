@@ -21,6 +21,7 @@ import { readImageAI } from '../../scripts/ocr/ai-reader.mjs'
 import { apiReserve, googlePlacesRequest, goongRequest, precheckLocation, readLocationOnly, vietmapRequest } from './auto-location-runtime.mjs'
 import { askJSON, READ_MAX_TOKENS } from '../../scripts/ocr/ai-ask.mjs'
 import { readPayTimeByAi } from '../../scripts/ocr/read-pay-time-ai.mjs'
+import { readRolePayByAi } from '../../scripts/ocr/role-pay.mjs'
 import { applyDuplicateVerdict, applyLocationVerdict, runLocationJob } from './auto-location-runtime.mjs'
 import { completeBranch, IMAGE_GONE, isGoneImage, publishSaved } from './intake-finish.mjs'
 import { imageFetchPermanent } from '../../scripts/ocr/ocr-check-write.mjs'
@@ -303,6 +304,7 @@ export function finishParts(db, { request, goong = null, google = null, publicDb
     // 독립 판독(R7): 값을 뽑은 판독과 다른 부르기 — 앞 판독의 글자나 값은 주지 않고 사진만 다시 읽는다. 지점이 여럿이어도 사진마다 한 번
     checkImage: (url) => once(`check\n${url}`, () => readPoster(url, { own: baseUrl })),
     readPayTime: (text, poster) => once(`pay\n${text}\n\u0000${poster}`, () => withOverloadRetry(() => readWithTrace(readPayTimeByAi, { text, poster }))),
+    readRolePay: (text) => once(`role_pay\n${text}`, () => withOverloadRetry(() => readRolePayByAi(text))),
     // 칸·복리후생 판정은 등록 뒤 판정(scripts/ocr/ai-classify.mjs)과 같은 부르기(같은 기본 모델·답 길이)
     classify: (prompt) => once(`classify\n${prompt}`, () => withOverloadRetry(() => askJSON(prompt, { maxTokens: 3000 }))),
     lineKinds: () => once('line_kinds', async () => {

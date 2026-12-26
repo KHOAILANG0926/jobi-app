@@ -9,6 +9,7 @@
 import { detailTitle } from './companyBranch'
 import { cardTitle } from './cardText'
 import { PHONE_RE, phonesIn, sourceLines, stripPhones } from './jobDetailSections'
+import { rolePayRows } from './jobDetailDerive'
 import { roleConditionSummary, roleSalaryLines, roleSalaryRows, shortRole, splitRoleLine } from './jobRolePresentation'
 import { stripSourceTags } from './sourceTag'
 
@@ -89,7 +90,7 @@ export function translatableTexts(job: TranslatableJob): string[] {
     for (const v of [summary.workDays, summary.numHires, summary.mealBenefit]) add(v, true)
     for (const line of sourceLines(description)) { const r = splitRoleLine(line).role; if (r) add(shortRole(r)) }
   }
-  for (const row of roleSalaryRows(description)) { add(row.label); add(row.amount) }
+  for (const row of [...roleSalaryRows(description), ...rolePayRows(job.salary, job.salary_note)]) { add(row.label); add(row.amount) }
   for (const line of roleSalaryLines(description)) add(line)   // 근무조건 급여 칸·카드의 '직무: 급여' 줄
   for (const t of cardTexts(job)) add(t)
   return out
