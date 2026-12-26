@@ -50,8 +50,8 @@
 .near-head h2, .home-row h2 { margin: 0; font-size: 20px; font-weight: 800; color: #111827; }
 .near-head__origin { color: #6b7280; font-size: 13px; }
 .near-head .near-link { margin-left: auto; }
-.hmx-bar { grid-area: bar; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.near-more { display: flex; align-items: center; gap: 8px; }
+.hmx-bar { grid-area: bar; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.near-more { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .near-more select { padding: 0 8px 0 12px; font-size: 13px; color: #4b5563; max-width: 170px; }
 .near-range { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5563; white-space: nowrap; }
 .near-range input { width: 96px; accent-color: var(--near-green); }

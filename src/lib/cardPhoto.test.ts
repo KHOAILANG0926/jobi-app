@@ -153,8 +153,13 @@ const ok = (value: boolean, name: string) => eq(value, true, name)
   ok(brandBackdropColor(job, [brand], undefined, [mood]) === undefined, 'illustrative brand photo replaces the colour')
   ok(jobSubPhoto({ ...job, representativeImageId: 'haidilao-mood' }, [brand], undefined, [mood, own])?.id === 'haidilao-001', 'a real brand photo wins over the illustrative one')
   eq(photoLabel('/images/industry/brand/brand_haidilao_001.webp'), 'Ảnh minh họa', 'illustrative brand photo is labelled')
-  for (const [brandId, category] of [[1, 'am_thuc_do_uong'], [74, 'am_thuc_do_uong'], [17, 'am_thuc_do_uong'], [13, 'san_xuat_xay_dung'], [16, 'am_thuc_do_uong']] as const)
+  for (const [brandId, category] of [[1, 'am_thuc_do_uong'], [74, 'am_thuc_do_uong'], [17, 'am_thuc_do_uong'], [13, 'san_xuat_xay_dung'], [16, 'am_thuc_do_uong'], [14, 'am_thuc_do_uong'], [15, 'am_thuc_do_uong']] as const)
     eq(jobSubPhoto({ ...job, category }, [{ ...brand, id: brandId }])?.brand_id, brandId, `registered picture for brand ${brandId}`)
+  // 대표 2026-12-25 "하이랜드·중원 커피 왜 없어": 사진 분류가 아직 없는 예전 공고도 회사 이름으로 정해진 브랜드 사진을 쓴다(#5157·#5231 모양)
+  const old = { ...job, photoClass: undefined, representativeImageId: 'ordering_cafe_001' }
+  eq(jobSubPhoto(old, [{ ...brand, id: 15 }])?.id, 'brand_trungnguyen_001', 'unclassified franchise job uses its brand photo')
+  eq(brandBackdropColor(old, [{ ...brand, id: 14 }]), undefined, 'unclassified franchise job is not left with the colour')
+  eq(jobSubPhoto({ ...old, company: 'Quán cà phê A' }, [{ ...brand, id: 15 }])?.id, 'ordering_cafe_001', 'unclassified non-franchise job keeps its assignment')
   ok(brandBackdropColor(job, [{ ...brand, color: '' }]) === undefined, 'invalid colour falls back to the photo')
 }
 
