@@ -1,5 +1,5 @@
 import { CATEGORY_LABELS } from '../../data/categories'
-import { activeBenefitText as activeBenefitTextOf, benefitFlags, type BenefitFlag, conditionSalaryLines as conditionSalaryLinesOf, employmentText as employmentTextOf, isAllowanceNote as isAllowanceNoteOf } from '../../lib/jobDetailDerive'
+import { activeBenefitText as activeBenefitTextOf, benefitFlags, type BenefitFlag, conditionSalaryLines as conditionSalaryLinesOf, employmentText as employmentTextOf, isAllowanceNote as isAllowanceNoteOf, rolePayHead, rolePayRows } from '../../lib/jobDetailDerive'
 import { companyLine, detailTitle } from '../../lib/companyBranch'
 import { conditionItems, itemsCoveredBy, salaryParts } from '../../lib/conditionLines'
 import { balanceConditionColumns, detailSections, salaryAmounts, DETAIL_LABELS, sourceRecruitmentEligibility, type DetailSection, type DetailTextKey } from '../../lib/jobDetailSections'
@@ -45,7 +45,9 @@ export function buildDetailModel(job: Job): DetailModel {
   const albamonLayout = usesAlbamonLayout(job.id)
   const salaryText = roleSummary?.salary ?? nonEmpty(job.rawSalary)
   const roleSalary = roleSummary ? roleSalaryLines(job.description) : []
-  const salaryRows = roleSummary && albamonLayout ? roleSalaryRows(job.description) : []
+  const rolePay = rolePayRows(job.rawSalary, job.salaryNote)   // 대표 2026-12-26: 웹 상세와 같은 함수
+  const payHead = rolePayHead(rolePay)
+  const salaryRows = rolePay.length ? rolePay : roleSummary && albamonLayout ? roleSalaryRows(job.description) : []
   const conditionSalaryLines = conditionSalaryLinesOf(roleSalary)
   const locationText = nonEmpty(job.rawLocation)
   const preferenceText = nonEmpty(job.rawPreference)
@@ -77,7 +79,7 @@ export function buildDetailModel(job: Job): DetailModel {
   const shift = shiftLabel(job)
   const weekend = weekendLabel(job.weekendWork)
   const employmentText = employmentTextOf(job, roleSummary, sourceRoles, nonEmpty(job.workPeriod))
-  const salaryNote = nonEmpty(job.salaryNote)
+  const salaryNote = rolePay.length ? undefined : nonEmpty(job.salaryNote)
   const isAllowanceNote = isAllowanceNoteOf(salaryNote)
 
   const benefits: DetailBenefit[] = benefitFlags(job, roleSummary)
@@ -157,7 +159,7 @@ export function buildDetailModel(job: Job): DetailModel {
     company: companyLine(shownTitle, job.company),
     categoryChip: catLabel.toLowerCase() !== 'other' && catLabel.toLowerCase() !== 'khác' ? catLabel : undefined,
     chips,
-    salaryHead: salaryText || job.salaryBasis ? { period: periodLabel, amount: salaryText ?? 'Thỏa thuận', basis: job.salaryBasis ? SALARY_BASIS_LABEL[job.salaryBasis] : undefined, note: nonEmpty(job.salaryNote) } : undefined,
+    salaryHead: salaryText || job.salaryBasis ? { period: periodLabel, amount: rolePay.length ? [...payHead.rows.map((r) => `${r.label}: ${r.amount}`), ...(payHead.more ? [payHead.more] : [])].join(' · ') : salaryText ?? 'Thỏa thuận', basis: job.salaryBasis ? SALARY_BASIS_LABEL[job.salaryBasis] : undefined, note: salaryNote } : undefined,
     benefits,
     tags: jobTags(job).filter((t) => !['Xe đưa đón', 'Ký túc xá', 'Bao ăn'].includes(t)),
     address: locationText,

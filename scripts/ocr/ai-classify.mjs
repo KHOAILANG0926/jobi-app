@@ -9,7 +9,9 @@ import pg from 'pg'
 import { buildPrompt, guardAiResult, lineKey, BENEFIT_CODES, appliedFlags } from '../../src/lib/aiClassifyGuard.ts'
 import { applyLeeBenefitPicks } from './lee-benefit-picks.mjs'
 import { adminDecidedKeys, adminBenefitReuse, reuseRows, decisionArtifactPicks, DECISION_ARTIFACT_KIND } from '../../src/lib/adminPicks.ts'
-import { autoScope } from '../ops/auto-cutoff.mjs'
+import { autoScope, testJobSql } from '../ops/auto-cutoff.mjs'
+import { fillRolePay } from './role-pay.mjs'
+import { BASELINE_FRAME_JOB_IDS } from '../../src/lib/jobQuyenLoi.ts'
 import { askJSON } from './ai-ask.mjs'
 import { classifyNeedSql, benefitHashPrefix, benefitSource, benefitHash, CLASSIFY_MODEL } from './fill-scope.mjs'
 
@@ -102,6 +104,8 @@ try {
     }
   }
   if (reused) { const again = await applyLeeBenefitPicks(client, { flags: FLAG }); leePicks += again.applied; failed += again.failed }
+  // 직무별 급여(대표 2026-12-26, role-pay.mjs): 급여 칸이 'Theo vị trí' 문구뿐인 공고의 직무·급여 짝을 급여 메모 칸에 — 상세 상단이 읽는다. 저장 없는 시험(#1876)에서 원문과 대조 완료.
+  failed += (await fillRolePay(client, { write: true, skipIds: [...BASELINE_FRAME_JOB_IDS].map((x) => Number(String(x).replace(/^sb-/, ''))), notTest: `not (${testJobSql()})` })).failed
 } finally {
   await client.end()
 }

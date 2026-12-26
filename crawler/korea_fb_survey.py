@@ -291,13 +291,13 @@ def memory_room_mb(path: str = "/proc/meminfo") -> int | None:
 
 
 USED = "used."  # 그룹 칸에 'used.<그룹 번호>' = 그 그룹 안에서 중고 말로 검색해 읽기, 'used.groups' = 중고 그룹 찾기(최신 글은 가게 광고가 덮어 개인 글이 안 보임, 대표 2026-12-26)
-USED_WORDS = ("thanh lý", "pass đồ", "đồ cũ")
+USED_WORDS = ("thanh lý", "pass đồ", "đồ cũ", "cần bán", "về nước")  # 한 번에 5개쯤만 읽혀(서버 메모리) 말을 나눠 읽는다
 # 그룹 안 검색의 '최근 게시물' 단추 — 없으면 관련순이라 몇 달 전 글이 먼저 나온다(주소에 넣는 최신순은 듣지 않았음, 2026-12-26 실제 읽기 16개 중 11개가 14일 지난 글).
 # 단추를 못 찾으면 화면에 있는 단추 이름만 돌려준다(글 내용 아님).
 NEWEST_JS = """() => {
   const all = [...document.querySelectorAll('[role="switch"], input[type="checkbox"], [role="checkbox"]')]
   const name = b => (b.getAttribute('aria-label') || b.closest('label')?.innerText || b.parentElement?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 30)
-  const b = all.find(x => /최근 게시물|최신 게시물|최신순|recent posts|most recent|gần đây|mới nhất/i.test(name(x)))
+  const b = all.find(x => /최근 게시물|최신 게시물|최신순|최신글|recent posts|most recent|gần đây|mới nhất/i.test(name(x)))
   if (!b) return '못 찾음 ' + JSON.stringify(all.map(name).filter(Boolean).slice(0, 8))
   if (b.checked === true || b.getAttribute('aria-checked') === 'true') return '이미 켜짐'
   b.click()
@@ -339,7 +339,11 @@ async def read_recent_posts(page, gid: str, want: int, mobile: bool = False, kno
     if state in ("checkpoint", "session_expired"):
         raise RuntimeError(state)
     if find:
-        newest = await page.evaluate(NEWEST_JS)
+        for _ in range(5):  # 검색 결과보다 단추가 늦게 뜬다
+            newest = await page.evaluate(NEWEST_JS)
+            if newest != "못 찾음 []":
+                break
+            await page.wait_for_timeout(2000)
         print(f"  · 최신순 단추: {newest}")
         if newest == "켬":
             await page.wait_for_timeout(random.randint(5000, 8000))
@@ -432,7 +436,7 @@ async def read_used_posts(page, ctx, gid: str, want: int):
         page = await fresh_page(ctx, page)  # 길어진 화면을 닫아 메모리를 비운다
         if isinstance(posts, list):
             opened = True
-            print(f"  · '{word}' {len(posts)}개(글 주소 있음 {sum(bool(p['url']) for p in posts)} · 날짜 있음 {sum(bool(p.get('est')) for p in posts)} · {GOODS_MAX_AGE_DAYS}일 안 {sum(str(p.get('est') or '') >= since for p in posts)})")
+            print(f"  · '{word}' {len(posts)}개(글 주소 있음 {sum(bool(p['url']) for p in posts)} · 날짜 있음 {sum(bool(p.get('est')) for p in posts)} · 사진 있음 {sum(bool(p.get('pics')) for p in posts)} · {GOODS_MAX_AGE_DAYS}일 안 {sum(str(p.get('est') or '') >= since for p in posts)})")
             for p in posts:
                 found.setdefault(crawl_facebook.extract_post_id(p["url"]) or dedupe_key(p["text"]), {**p, "find": word})
         await page.wait_for_timeout(random.randint(20000, 40000))
@@ -989,7 +993,7 @@ def send_jobs(items: list[dict]) -> tuple[dict | None, list[str]]:
             again += r.get("pending") or []
             for key in ("received", "inserted", "published", "hidden", "refreshed", "closed"):
                 total[key] = total.get(key, 0) + int(r.get(key) or 0)
-            for key in ("skipped", "hidden_reasons"):
+            for key in ("skipped", "hidden_reasons", "photos"):  # photos = 옮긴 사진·못 옮긴 이유 건수
                 for name, n in (r.get(key) or {}).items():
                     total.setdefault(key, {})[name] = total.get(key, {}).get(name, 0) + n
             for name, n in ((r.get("located") or {}).get("upstream") or {}).items():  # 위치를 지금 확인하지 못한 이유(예: kakao:401)
@@ -1181,7 +1185,7 @@ async def send_goods(page, ctx, posts: list[dict], stored: list[dict]):
             skips[g["skip"]] = skips.get(g["skip"], 0) + 1
     items = [j for i, j in ready.items() if i not in sold] + [{"source": "facebook", "source_id": i, "status": "closed"} for i in sorted(sold)]
     sent = send_jobs(items)[0] if items else {}
-    print(f"  · 중고 {len(ready)}건 보냄 · 팔려서 내림 {len(sold)}건 → {sent} · 안 보낸 이유 {skips}")
+    print(f"  · 중고 {len(ready)}건 보냄(사진 있는 글 {sum(bool(j['photos']) for j in ready.values())}) · 팔려서 내림 {len(sold)}건 → {sent} · 안 보낸 이유 {skips}")
     return page, sent
 
 
