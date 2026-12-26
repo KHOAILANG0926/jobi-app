@@ -32,6 +32,7 @@ import { JobSearchPage } from './pages/JobSearchPage'
 
 const Community = lazy(() => import('./pages/Community').then((module) => ({ default: module.Community })))
 const CommunityPostDetail = lazy(() => import('./pages/CommunityPostDetail').then((module) => ({ default: module.CommunityPostDetail })))
+const CommunityCompany = lazy(() => import('./pages/CommunityCompany').then((module) => ({ default: module.CommunityCompany })))
 const EmployerDashboard = lazy(() => import('./pages/EmployerDashboard').then((module) => ({ default: module.EmployerDashboard })))
 const Home = lazy(() => import('./pages/Home').then((module) => ({ default: module.Home })))
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })))
@@ -120,6 +121,7 @@ export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
                 />
                 <Route path="/cong-dong" element={lazyRoute(<Community />)} />
                 <Route path="/cong-dong/:id" element={lazyRoute(<CommunityPostDetail />)} />
+                <Route path="/cong-dong/cong-ty/:name" element={lazyRoute(<CommunityCompany />)} />
                 <Route path="/dang-nhap" element={lazyRoute(<Login />)} />
                 <Route path="/dang-ky" element={lazyRoute(<Signup />)} />
                 <Route path="/quen-mat-khau" element={lazyRoute(<ForgotPassword />)} />
