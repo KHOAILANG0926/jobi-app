@@ -107,9 +107,13 @@ def account_lock_reason(path: Path = ACCOUNT_LOCK_PATH) -> str | None:
             continue
     return None
 
-# daily = 매일 함께 읽는 그룹(--group daily, 대표 2026-12-27 "구분하지 말고 전체 크롤링 하자"). 박닌이 먼저다.
+# daily = 정기 수집이 하나씩 돌아가며 읽는 그룹(--group next, 대표 2026-12-27 "한 번에 하지 말고 하루에 한두 개씩, 리스트 모아 놓고, 사람이 많은 데"). 새 그룹은 여기에 한 줄.
 TARGETS = [
     {"url": "https://www.facebook.com/groups/timvieclamthembacninh", "location": "Bắc Ninh", "daily": True},
+    {"url": "https://www.facebook.com/groups/2021992521529100",      "location": "Bắc Ninh", "daily": True},  # 회원 30만
+    {"url": "https://www.facebook.com/groups/320969827543294",       "location": "Bắc Ninh", "daily": True},  # 27만
+    {"url": "https://www.facebook.com/groups/3583992125194231",      "location": "Bắc Ninh", "daily": True},  # 27만
+    {"url": "https://www.facebook.com/groups/1010169270766884",      "location": "Bắc Ninh", "daily": True},  # 공단 25만
     {"url": "https://www.facebook.com/groups/372316376179121",       "location": "Bắc Ninh"},  # 수집 계정이 가입한 그룹(Khắc Niệm)
     # 박장·박닌이 섞인 그룹(대표 2026-12-26 "박장으로 넓히자") — 지역은 글에 적혀 있을 때만 붙는다
     {"url": "https://www.facebook.com/groups/vieclam.9899",          "location": "Bắc Giang"},
@@ -740,6 +744,16 @@ def drop_failed_from_seen(group_stats: list[dict]) -> None:
     drop_from_seen(group_stats, JOB_ERRORS.failed_keys())
 
 
+def next_group(state: dict) -> str:
+    """정기 수집 목록(daily)에서 읽은 지 가장 오래된 그룹의 주소. 직전에 박닌이 아닌 곳을 읽었으면 박닌에서 고른다 — 박닌이 빠지는 날이 없게(대표 2026-12-27)."""
+    daily = [t for t in TARGETS if t.get("daily")]
+    read_at = lambda t: state.get(t["url"], {}).get("updated_at", "")
+    last = max(daily, key=read_at)
+    if read_at(last) and last["location"] != "Bắc Ninh":
+        daily = [t for t in daily if t["location"] == "Bắc Ninh"]
+    return min(daily, key=read_at)["url"]
+
+
 def save_and_mark_seen(to_save: list[dict], seen_state: dict, group_stats: list[dict]) -> list[dict]:
     """저장 → 오류 공고를 '본 글'에서 뺌 → '본 글' 기록. 정기 수집은 새 글을 판정 직후 이미 넘겼으므로(hand_off) 빈 목록으로 불러 마무리만 한다.
     저장 중 예외(연속 3건 오류·중간 종료)가 나면 '본 글'을 아예 기록하지 않아 이번 실행의 글 전부가 다음 실행에서 다시 처리된다
@@ -753,9 +767,10 @@ def save_and_mark_seen(to_save: list[dict], seen_state: dict, group_stats: list[
 
 def save_seen_state(state: dict, group_stats: list[dict], path: Path = SEEN_STATE_PATH) -> None:
     for stats in group_stats:
-        if stats.get("state") != "ok":
-            continue
         entry = state.get(stats["group"], {})
+        if stats.get("state") != "ok":  # 안 열린 그룹도 연 시각은 남긴다 — 그 그룹만 계속 이번 차례가 되지 않게(next_group)
+            state[stats["group"]] = {**entry, "updated_at": datetime.now().isoformat(timespec="seconds")}
+            continue
         state[stats["group"]] = {
             # 최종 판정된 글만 '본 글'로 기록(잘림·시각 미확인은 다음 실행에서 재시도)
             "keys": merge_seen_keys(entry.get("keys", []), stats["final_keys"]),
@@ -1856,7 +1871,7 @@ def parse_args(argv=None):
     parser.add_argument("--dry-run", action="store_true",
                         help="DB 저장·수집 상태 갱신 없이 결과만 state/에 파일로 남김")
     parser.add_argument("--group", default="",
-                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh). daily = 매일 읽는 그룹 전부")
+                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh). next = 정기 수집 목록에서 이번 차례 1곳")
     parser.add_argument("--max-age-days", type=float, default=None,
                         help=f"이보다 오래된 글은 저장 안 함(기본 FB_MAX_POST_AGE_DAYS={MAX_POST_AGE_DAYS:g})")
     parser.add_argument("--save-from", default="",
@@ -1931,11 +1946,14 @@ async def main(argv=None) -> int:
         return 3
 
     wanted = [g.strip() for g in args.group.split(",") if g.strip()]
+    if wanted == ["next"]:
+        wanted = [next_group(load_seen_state())]
+        print(f"  ▶ 이번 차례: {wanted[0]}")
     listing = wanted[0] if len(wanted) == 1 and wanted[0] in LISTS else None
     if listing and not args.dry_run:
         print("  ⚠️  그룹 목록은 미리 보기(--dry-run)에서만 봅니다")
         return 1
-    targets = [] if listing else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted) or (wanted == ["daily"] and t.get("daily"))]
+    targets = [] if listing else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted)]
     if not targets and args.dry_run and len(wanted) == 1 and not listing and re.fullmatch(r"[A-Za-z0-9._-]+", wanted[0]):
         targets = [{"url": f"https://www.facebook.com/groups/{wanted[0]}", "location": ""}]  # 새 후보 그룹은 미리 보기로만 먼저 열어 본다(저장은 TARGETS에 넣은 그룹만)
     if not targets and not listing:
