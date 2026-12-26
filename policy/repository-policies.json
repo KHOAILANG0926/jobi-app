@@ -417,7 +417,8 @@
         "Lee 2026-12-11",
         "Lee 2026-12-12",
         "Lee 2026-12-14",
-        "대표 2026-12-23"
+        "대표 2026-12-23",
+        "대표 2026-12-26"
       ],
       "code": [
         "crawler/intake_manual.py",
@@ -426,6 +427,9 @@
         "api/intake.js",
         "api/_lib/intake-runtime.mjs",
         "api/_lib/intake-store.ts",
+        "scripts/ocr/fill-scope.mjs",
+        "src/lib/adminJobSection.ts",
+        "supabase/migrations/20261226210000_posted_on_repost.sql",
         "api/_lib/intake-finish.mjs",
         "src/lib/intakeEngine.ts",
         "src/lib/posterSource.ts",
@@ -437,6 +441,8 @@
         "api/_intake-finish.test.ts",
         "api/_intake.test.ts",
         "api/_intake-store.test.ts",
+        "src/lib/adminJobSection.test.ts",
+        "supabase/tests/posted_on_repost.local.sql",
         "src/lib/intakeEngine.test.ts",
         "supabase/tests/job_intake_publish.concurrent.mjs",
         "supabase/tests/job_intake_publish_production_check.sql",
@@ -462,7 +468,8 @@
         "intake",
         "저장 즉시 공개",
         "job_intake_publish",
-        "3분"
+        "3분",
+        "똑같은 글"
       ]
     },
     {

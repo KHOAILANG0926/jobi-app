@@ -118,7 +118,7 @@ export async function storePostImages(db, job, { download = downloadImage, baseU
 // 보완 비교 칸(intake-store.ts TRACKED = crawler/job_quality.UPDATE_TRACKED_FIELDS)은 모두 읽어야 한다(안 읽은 칸을 빈 칸으로 보지 않게). 원문(source_text)은 상세요강 보완 판정에.
 // created_at은 보류함 복구 등록이 입구가 돌려준 번호가 새 공고인지 볼 때(intake-store.ts existingIntakeRow).
 const MATCH_COLUMNS = 'id,title,company,location,source_url'
-export const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,preference,education,work_period,num_hires,hours,work_days,recruitment_regions,source_text,active,origin,admin_hidden,occupation_code,photo_class,created_at`
+export const LOOKUP_COLUMNS = `${MATCH_COLUMNS},salary,application_deadline,description,preference,education,work_period,num_hires,hours,work_days,recruitment_regions,source_text,active,origin,admin_hidden,occupation_code,photo_class,created_at,duplicate_status,duplicate_of,source_posted_on`
 const PAGE_ROWS = 1000   // 한 번에 받는 줄 수 상한(PostgREST 기본) — 이보다 많으면 나눠 읽는다
 const fail = (error, what) => { if (error) throw Object.assign(new Error(`${what}: ${error.message ?? ''}`.slice(0, 500)), { code: error.code, details: error.details }) }
 
@@ -157,6 +157,11 @@ export function intakeDb(db) {
       const { data, error } = await q.order('meta->>next_at').range(offset, offset + limit - 1)
       fail(error, 'artifacts_due')
       return (data ?? []).map((r) => ({ name: r.name, payload: r.payload ?? {}, meta: r.meta ?? {} }))
+    },
+    async judgedByContent(key) {
+      const { data, error } = await artifacts().select('name,payload,meta').eq('kind', SOURCE_KIND).eq('meta->judged->>key', key).order('meta->judged->>at', { ascending: false }).limit(1)
+      fail(error, 'judged_by_content')
+      return (Array.isArray(data) ? data[0] : null)?.meta?.judged ?? null
     },
     async artifactClaim(kind, name, nextAt, meta) {
       const { data, error } = await artifacts().update({ meta }).eq('kind', kind).eq('name', name).eq('meta->>next_at', nextAt).select('name')
@@ -291,6 +296,7 @@ export function pinKind(locations, autoKind) {
 }
 
 // 빌드 때 넣는 값(vite.api.config.mjs define). 묶지 않고 소스로 돌 때(시험·격리 스택)는 없다 — 그때는 시험이 직접 넣는다.
+const BUILT_JUDGE_STAMP = typeof __INTAKE_JUDGE_STAMP__ === 'undefined' ? null : __INTAKE_JUDGE_STAMP__   // 수집 규칙 판(fill-scope judgeStamp)
 const BUILT_FILL_STAMPS = typeof __INTAKE_FILL_STAMPS__ === 'undefined' ? null : __INTAKE_FILL_STAMPS__
 
 /** 요청 하나가 쓰는 부품 묶음. 같은 사진·같은 원문·같은 지시문은 한 요청 안에서 AI를 한 번만 부른다(지점 여러 개). */
@@ -373,15 +379,15 @@ export function finishParts(db, { request, goong = null, google = null, publicDb
 }
 
 /** 받은 원문 1건 처리. 요청 하나가 엔진 하나를 쓴다(같은 원문을 AI에 두 번 묻지 않음 — 지점 여러 개·다시 판독). */
-export async function receiveOne(db, job, { precheck, readAddress, times = {}, newOnly = false, baseUrl = '', readers, readPoster, download, finish } = {}) {
+export async function receiveOne(db, job, { precheck, readAddress, times = {}, newOnly = false, baseUrl = '', readers, readPoster, download, finish, rules = BUILT_JUDGE_STAMP } = {}) {
   const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, baseUrl }))
-  return receiveJob(intakeDb(db), engine, job, { times, ...(newOnly ? { newOnly } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
+  return receiveJob(intakeDb(db), engine, job, { times, rules, ...(newOnly ? { newOnly } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
 }
 
 /** 다시 볼 때가 된 보류 줄 하나를 같은 처리(같은 판독·위치 확인·저장·공개 시도)로 다시 확인한다 — 받은 글 처리와 엔진을 따로 쓴다(다른 글이다). 대상이 없으면 null. */
-export async function retryOne(db, { precheck, readAddress, baseUrl = '', readers, readPoster, download, finish, accepts, company } = {}) {
+export async function retryOne(db, { precheck, readAddress, baseUrl = '', readers, readPoster, download, finish, accepts, company, rules = BUILT_JUDGE_STAMP } = {}) {
   const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, baseUrl }))
-  return retryHeld(intakeDb(db), engine, { ...(accepts ? { accepts } : {}), ...(company != null ? { company } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
+  return retryHeld(intakeDb(db), engine, { rules, ...(accepts ? { accepts } : {}), ...(company != null ? { company } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
 }
 
 /** 저장 전 준비(사진 복사·칸 완성)와 저장 뒤 공개 시도 — 받은 글과 보류함 다시 확인이 같이 쓴다.
