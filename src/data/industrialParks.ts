@@ -21,6 +21,9 @@ export interface IndustrialPark {
   /** 길찾기 목적지(영역 중심과 별개). 우선순위 ① OSM 공단 정문(barrier=gate·entrance, 공단 way에 붙은 node) ② OSM/VietMap의
    *  KCN 관리사무소(Ban quản lý) POI. 출처 id를 반드시 적고 실제 도로에 접한 지점인지 위성으로 확인한 뒤에만 넣는다. 없으면 길찾기 없음. */
   destination?: IndustrialParkDestination
+  /** 공단 공장 글의 핀 자리(대표 2026-12-27 "공단마다 한 번 확인해 표에 고정"): 공단 경계 안이거나 300m 안임을 대조하고 위성으로 본 한 곳. 있으면 지도에 묻지 않고 늘 이 자리를 쓴다
+   *  (autoLocationResolver.resolveByPark만 사용 — 가게 글·길찾기에는 쓰지 않음). address = 지금 동·성 이름, source = 이 점을 준 지도. */
+  pin?: { address: string; lat: number; lng: number; source: string; checked: string }
   note?: string
 }
 
@@ -42,6 +45,7 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
     requires: /bac ninh|tu son|phu chan|tien du/,
     lat: 21.0800324, lng: 105.9835287,
     source: { provider: 'OpenStreetMap', ref: 'way/642274405', osmName: 'Khu công nghiệp VSIP Bắc Ninh' },
+    pin: { address: 'Từ Sơn, Bắc Ninh', lat: 21.0770504, lng: 105.976229, source: 'Google', checked: '2026-12-27' },
   },
   {
     id: 'que-vo-1', name: 'KCN Quế Võ (1)',
@@ -60,6 +64,7 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
     aliases: ['que vo 3', 'que vo iii'],
     lat: 21.14788, lng: 106.181135,
     source: { provider: 'OpenStreetMap', ref: 'way/1184113104', osmName: 'Khu công nghiệp Quế Võ III' },
+    pin: { address: 'Quế Võ, Bắc Ninh', lat: 21.1383833, lng: 106.178796, source: 'Google', checked: '2026-12-27' },
   },
   {
     id: 'nam-son-hap-linh', name: 'KCN Nam Sơn – Hạp Lĩnh',
@@ -238,5 +243,47 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
     aliases: ['vsip 2', 'vsip ii', 'vsip 2a'],
     lat: 11.0840413, lng: 106.6825665,
     source: { provider: 'OpenStreetMap', ref: 'way/366658228', osmName: 'VSIP II' },
+  },
+  {
+    id: 'tien-son', name: 'KCN Tiên Sơn',
+    aliases: ['tien son'],
+    lat: 21.122425, lng: 105.994985,
+    source: { provider: 'OpenStreetMap', ref: 'way/28473576', osmName: 'Khu công nghiệp Tiên Sơn' },
+    pin: { address: 'Đại Đồng, Bắc Ninh', lat: 21.1238449, lng: 105.9964291, source: 'Google', checked: '2026-12-27' },
+  },
+  {
+    id: 'quang-chau', name: 'KCN Quang Châu',
+    aliases: ['quang chau'],
+    lat: 21.222605, lng: 106.113815,
+    source: { provider: 'OpenStreetMap', ref: 'way/806896214', osmName: 'Khu công nghiệp Quang Châu' },
+    pin: { address: 'Nếnh, Bắc Ninh', lat: 21.220859, lng: 106.1089485, source: 'Google', checked: '2026-12-27' },
+  },
+  {
+    id: 'van-trung', name: 'KCN Vân Trung',
+    aliases: ['van trung'],
+    lat: 21.242915, lng: 106.141435,
+    source: { provider: 'OpenStreetMap', ref: 'way/704069818', osmName: 'Khu công nghiệp Vân Trung' },
+    pin: { address: 'Nếnh, Bắc Ninh', lat: 21.2434032, lng: 106.1296618, source: 'Google', checked: '2026-12-27' },
+  },
+  {
+    id: 'yen-binh-thai-nguyen', name: 'KCN Yên Bình (Thái Nguyên)',
+    aliases: ['yen binh'],
+    lat: 21.43342, lng: 105.895425,
+    source: { provider: 'OpenStreetMap', ref: 'way/482837619', osmName: 'Khu công nghiệp Yên Bình' },
+    pin: { address: 'Phổ Yên, Thái Nguyên', lat: 21.430531, lng: 105.889688, source: 'OpenStreetMap node/8531825939', checked: '2026-12-27' },
+  },
+  {
+    id: 'ba-thien', name: 'KCN Bá Thiện',
+    aliases: ['ba thien', 'ba thien 1', 'ba thien i'],
+    lat: 21.325745, lng: 105.67787,
+    source: { provider: 'OpenStreetMap', ref: 'way/772939822', osmName: 'Khu công nghiệp Bá Thiện' },
+    pin: { address: 'Bình Xuyên, Phú Thọ', lat: 21.3248577, lng: 105.6730692, source: 'Google', checked: '2026-12-27' },
+  },
+  {
+    id: 'kim-bang-1', name: 'KCN Kim Bảng I',
+    aliases: ['kim bang 1', 'kim bang i'],
+    lat: 20.62405, lng: 105.86085,
+    source: { provider: 'OpenStreetMap', ref: 'way/1420859964', osmName: 'Khu Công nghiệp Kim Bảng I tỉnh Hà Nam' },
+    pin: { address: 'Kim Bảng, Ninh Bình', lat: 20.627696, lng: 105.852025, source: 'Google', checked: '2026-12-27' },
   },
 ]
