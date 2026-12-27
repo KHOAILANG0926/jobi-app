@@ -2,7 +2,7 @@
 import { ADDRESS_STRATEGY, parseStreetAddress, hasConflictingProvinces, pickAddressHit, judgeAddressPois } from './addressLocate'
 import { COMPANY_STRATEGY, districtOf, type LocateStrategy } from './chototAutoLocate'
 import { goongAddressHits, goongPlace, insideParkOutline, offPark, parksAt, pickGoongCompany } from './goongLocate'
-import { findIndustrialPark, foldText, isParkPlace, parkLabel, parksDiffer, parkWordsOf } from './industrialPark'
+import { findIndustrialPark, sameParkEntry, foldText, isParkPlace, parkLabel, parksDiffer, parkWordsOf } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
@@ -393,7 +393,9 @@ async function resolveByPark(targets: ResolverJob['targets'], location: string, 
     const label = parkLabel(address)
     if (!label || hasConflictingProvinces(address)) continue
     // 우리 공단 표(경계 자료)에 없는 공단은 맞는 자리인지 확인할 길이 없어 핀을 찍지 않는다 → 사람 확인 보류. 한 번 확인해 표에 넣으면 그다음 글부터 자동(대표 2026-12-27)
-    const known = findIndustrialPark(label, address, location), name = parkWordsOf(label).join(' ')
+    // label은 "mở rộng"을 떼므로, 주소 전체에 확장 구역이라고 적혔으면 본 공단 입구가 아니라 확장 구역
+    const base = findIndustrialPark(label, address, location), whole = findIndustrialPark(address, location), name = parkWordsOf(label).join(' ')
+    const known = base && whole && sameParkEntry(base, whole) ? whole : base
     if (!known?.aliases.some((x) => ` ${name} `.includes(` ${x} `) || x.startsWith(`${name} `))) { reason('park:not_in_table'); continue }
     // 검색어 = 공단 이름 + 그 뒤에 적힌 지역(로트·거리 번호를 넣으면 공단이 아니라 안의 업체가 나온다)
     const parts = address.split(/,|\s[-–]\s/).map((x) => x.trim()).filter(Boolean)
