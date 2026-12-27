@@ -80,8 +80,37 @@ export function parseJobSearchParamsFromQueryString(search: string): JobSearchPa
   }
 }
 
+/** 한글·중문·일문처럼 normalizeViText가 지워 버리는 비라틴 문자가 들어 있는지. */
+function hasNonLatinLetter(s: string): boolean {
+  return [...s].some((ch) => /\p{L}/u.test(ch) && !/\p{Script=Latin}/u.test(ch))
+}
+
+/** 검색어 하나가 haystack(제목·회사·위치 등)에 맞는지 판정한다.
+ *  - 라틴 문자만 있는 검색어는 기존처럼 normalizeViText(성조 무시·소문자) 부분 일치.
+ *  - 한글 등 비라틴 문자가 섞인 검색어는 normalizeViText가 그 글자를 지워 빈 문자열이
+ *    되어 검색이 통째로 무시되므로(전체 반환), 비라틴 부분은 원문 소문자 그대로,
+ *    라틴 부분은 성조 무시 정규화로 나눠 모두 포함되는지 본다('주방 Bếp' → '주방'과 'bep' 둘 다). */
+function matchesSearchText(haystack: string, query: string): boolean {
+  if (!hasNonLatinLetter(query)) {
+    const q = normalizeViText(query)
+    return !q || normalizeViText(haystack).includes(q)
+  }
+  const rawHaystack = haystack.normalize('NFC').toLowerCase()
+  const normalizedHaystack = normalizeViText(haystack)
+  const tokens = query.normalize('NFC').trim().toLowerCase().split(/\s+/)
+  return tokens.every((token) => {
+    // 라틴·숫자 덩어리와 비라틴 문자 덩어리로 나눈다: '주방Bếp' → ['주방', 'Bếp'], 문장부호는 무시.
+    const parts = token.match(/[\p{Script=Latin}\p{M}\p{N}]+|[^\P{L}\p{Script=Latin}]+/gu) ?? []
+    return parts.every((part) => {
+      if (hasNonLatinLetter(part)) return rawHaystack.includes(part)
+      const n = normalizeViText(part)
+      return !n || normalizedHaystack.includes(n)
+    })
+  })
+}
+
 export function filterAndSortJobs(jobs: Job[], params: JobSearchParams, preferredCategories: Map<JobCategory, number>): Job[] {
-  const q = normalizeViText(params.search)
+  const search = params.search.trim()
   let result = jobs.filter((j) => {
     if (params.category !== 'all') {
       // 복수 직무 공고는 대표 category뿐 아니라 확인된 모집 직무의 category로도 찾힌다(같은 공고는 한 번만 나온다). 소분류는 대표 category에만 있다.
@@ -95,11 +124,10 @@ export function filterAndSortJobs(jobs: Job[], params: JobSearchParams, preferre
     if (params.todayOnly && !isTodayJob(j)) return false
     if (params.selectedCity && !jobMatchesRegion(j.location, params.selectedCity, j.workLocations)) return false
     if (params.brandFilter) {
-      const nb = normalizeViText(params.brandFilter)
-      const matches = normalizeViText(j.company).includes(nb) || normalizeViText(j.title).includes(nb)
+      const matches = matchesSearchText(j.company, params.brandFilter) || matchesSearchText(j.title, params.brandFilter)
       if (!matches) return false
     }
-    if (q && !normalizeViText(`${j.title} ${j.company} ${j.location}`).includes(q)) return false
+    if (search && !matchesSearchText(`${j.title} ${j.company} ${j.location}`, search)) return false
     return true
   })
   if (params.sortMode === 'salary') {
