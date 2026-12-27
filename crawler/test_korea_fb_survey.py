@@ -570,7 +570,7 @@ check("방 글은 사진·글쓴이 연락처와 함께 보냄", len(out) == 1 a
 left = {**RP, "text": "ĐÃ NHƯỢNG " + RT}
 check("나갔다고 고친 방은 내림", room_run([left], [{"payload": {"text": RT, "room": r1}, "meta": {"sent_at": "x"}}], '[{"i":0,"skip":"gone"}]') == [{"source": "facebook", "source_id": r1["source_id"], "status": "closed"}] and left["room_sold"])
 dg = k.daily_groups(1)
-check("매일 읽는 순서: 일자리 → 방 → 중고(시작하는 중고 모임은 날마다 바뀜)", dg[:3] == k.JOB_GROUPS and dg[3:9] == [k.ROOM + g for g in k.ROOM_GROUPS] and dg[9] == k.USED + k.GOODS_GROUPS[1] and len(set(dg)) == 3 + 6 + 6)
+check("매일 읽는 순서: 일자리 → 방 → 중고(시작하는 중고 모임은 날마다 바뀜)", dg[:3] == k.JOB_GROUPS and dg[3:9] == [k.ROOM + g for g in k.ROOM_GROUPS] and dg[9] == k.USED + k.GOODS_GROUPS[1] and len(set(dg)) == 3 + 6 + len(k.GOODS_GROUPS))
 
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
