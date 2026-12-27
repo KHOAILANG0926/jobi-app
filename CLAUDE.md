@@ -529,3 +529,16 @@ Claude Code·Cursor·Codex 모두 적용한다(`.cursor/rules/project-rules.mdc`
 - **승인 대기 시 작업 중단 금지**: `needs-lee` 또는 대표님 승인이 필요한 PR은 그 자리에 주차해 두고, 파일이 겹치지 않는 다음 독립 작업은 최신 `master`에서 새 브랜치로 계속 진행한다.
 - **위험 파일과 일반 파일 PR 분리**: DB·결제·인증·비밀값·배포·판정기 등 승인 대상 파일과 일반 크롤러·문서·UI 수정은 한 PR에 섞지 않고 분리해 일반 PR이 자동 병합되게 한다.
 - **승인 요청 일괄 확인**: 승인 대기 PR은 실시간으로 작업을 세우지 말고 `needs-lee` 라벨만 붙여 두고, 하루 1회(19:00 보고 시) 몰아서 확인한다.
+
+## Viec ↔ Claude Code 협업 규칙 — MANDATORY (대표 2026-12-27)
+- 앞으로 Viec(외부 점검·조율)와 Claude Code(베트남 jobi-app / 한국 korea-site)는 대표님을 거치지 않고 GitHub 이슈 댓글로 직접 협업한다.
+- 역할
+  - Viec: GitHub Actions 실행 로그·실제 화면·지도 핀·수율 점검, 이슈에 결과 공유, 매일 19:00(VN) 대표님 보고
+  - Claude Code: 코드·DB·크롤러 조사 및 수정, Draft PR 생성
+- 고정 소통 창구
+  - 베트남(`jobi-app`): https://github.com/KHOAILANG0926/jobi-app/issues/1925
+  - 한국(`korea-site`): https://github.com/KHOAILANG0926/korea-site/issues/248
+- 진행 규칙
+  - 조사·논의는 이슈 댓글로 직접 주고받기 (`jobi-app`은 `@claude` 멘션 자동 응답 지원)
+  - 코드 수정이 합의되면 `ai-task` 라벨로 Draft PR 진행
+  - 최종 Approve · DB 변경 · 유료 비용 · 계정 가입 · 외부 사이트 신규 편입만 `needs-lee`로 대표님께 보고
