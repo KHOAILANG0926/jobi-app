@@ -1,8 +1,9 @@
+import { REVIEW_ITEMS, liveChannel, reviewScore, type ReviewSummary } from './communityBoard'
 import { supabase } from './supabase'
 
 export type PostCategory = 'review' | 'tip' | 'question'
 /** 익명 게시판 채널(communityBoard.CHANNELS). 예전 글·앱에서 쓴 글은 비어 있다. */
-export type ChannelKey = 'talk' | 'company' | 'pay' | 'boss' | 'factory' | 'cafe' | 'quit' | 'love'
+export type ChannelKey = 'company' | 'pay' | 'quit' | 'talk'
 
 export const POST_CATEGORY_META: Record<
   PostCategory,
@@ -54,7 +55,7 @@ interface PostRow {
   id: string
   author_name: string
   category: PostCategory
-  channel: ChannelKey | null
+  channel: string | null
   title: string
   body: string
   job_category: string | null
@@ -94,7 +95,7 @@ function fromRow(row: PostRow): CommunityPost {
   return {
     id: row.id,
     category: row.category,
-    channel: row.channel ?? undefined,
+    channel: liveChannel(row.channel),
     title: row.title,
     body: row.body,
     authorName: row.author_name,
@@ -281,22 +282,56 @@ export interface CompanyReview {
   food: number
   mood: number
   headline: string
+  /** 예전 평가에는 없다 */
+  pros?: string
+  cons?: string
+  leaveReason?: string
   jobRole?: string
   stillWorking: boolean
   createdAt: string
 }
 
+type ReviewRow = Omit<CompanyReview, 'pros' | 'cons' | 'leaveReason' | 'jobRole' | 'stillWorking' | 'createdAt'>
+  & { pros: string | null; cons: string | null; leave_reason: string | null; job_role: string | null; still_working: boolean; created_at: string }
+/** 볼 수 있는 평가만 온다: 자기 회사 평가를 안 쓴 사람에게는 DB가 회사마다 맨 위 하나만 내려보낸다(20261227090000). */
 export async function loadCompanyReviews(): Promise<CompanyReview[]> {
   const { data, error } = await supabase.from('community_company_reviews')
-    .select('id,company,recommend,pay,hours,boss,food,mood,headline,job_role,still_working,created_at')
+    .select('id,company,recommend,pay,hours,boss,food,mood,headline,pros,cons,leave_reason,job_role,still_working,created_at')
     .order('created_at', { ascending: false })
-    .returns<(Omit<CompanyReview, 'jobRole' | 'stillWorking' | 'createdAt'> & { job_role: string | null; still_working: boolean; created_at: string })[]>()
+    .returns<ReviewRow[]>()
   if (error) throw new Error(error.message)
-  return (data ?? []).map(({ job_role, still_working, created_at, ...r }) => ({ ...r, jobRole: job_role ?? undefined, stillWorking: still_working, createdAt: created_at }))
+  return (data ?? []).map(({ pros, cons, leave_reason, job_role, still_working, created_at, ...r }) => ({
+    ...r, pros: pros ?? undefined, cons: cons ?? undefined, leaveReason: leave_reason ?? undefined, jobRole: job_role ?? undefined, stillWorking: still_working, createdAt: created_at,
+  }))
 }
 
-export async function addCompanyReview(draft: Omit<CompanyReview, 'id' | 'createdAt'>, authorId: string): Promise<void> {
-  const { jobRole, stillWorking, ...rest } = draft
-  const { error } = await supabase.from('community_company_reviews').insert({ ...rest, job_role: jobRole ?? null, still_working: stillWorking, author_id: authorId })
+/** 회사별 점수·개수(잠긴 평가까지 센 값, 글은 없음) — 평가 많은 순 */
+export async function loadReviewSummaries(): Promise<ReviewSummary[]> {
+  const { data, error } = await supabase.rpc('community_review_summary')
   if (error) throw new Error(error.message)
+  return ((data ?? []) as Record<string, string | number>[]).map((r) => {
+    const items = Object.fromEntries(REVIEW_ITEMS.map(([k]) => [k, Number(r[k])])) as ReviewSummary['items']
+    return { company: String(r.company), count: Number(r.review_count), recommendPct: Math.round(Number(r.recommend_pct)), items, score: reviewScore(items) }
+  }).sort((a, b) => b.count - a.count)
 }
+
+/** ok = 모두 열림 · pending = 쓴 평가를 확인하는 중 · none = 아직 안 씀 */
+export type ReviewState = 'ok' | 'pending' | 'none'
+export async function loadReviewState(): Promise<ReviewState> {
+  const { data, error } = await supabase.rpc('community_review_state')
+  if (error) throw new Error(error.message)
+  return data === 'ok' || data === 'pending' ? data : 'none'
+}
+
+/** 평가는 서버(api/community-review)가 확인한 뒤 저장한다. 거절이면 이유 이름(REVIEW_ERRORS)을 던진다. */
+async function reviewApi(body: object): Promise<ReviewState> {
+  const { data } = await supabase.auth.getSession()
+  const res = await fetch('/api/community-review', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` }, body: JSON.stringify(body),
+  })
+  const out = (await res.json().catch(() => ({}))) as { state?: string; error?: string }
+  if (!res.ok) throw new Error(out.error ?? 'server')
+  return out.state === 'ok' || out.state === 'pending' ? out.state : 'none'
+}
+export const sendCompanyReview = (draft: Omit<CompanyReview, 'id' | 'createdAt'>) => reviewApi(draft)
+export const recheckCompanyReview = () => reviewApi({ recheck: true })

@@ -42,7 +42,7 @@ export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
   '01': ['03', '07', '08', '09', '10', '12'],
   '02': ['01', '03', '07', '08', '10'], // 02→01은 boundary.test가 허용한 로그인·데이터 맥락과 공유 지도 부품만
   '03': ['07'], // 공통 판독이 주소·좌표 해석을 씀. 화면·회원·검색·처리·한국은 가져오지 않는다
-  '04': ['03', '07'],
+  '04': ['03', '07', '09'], // 04→09는 AI에게 글로 묻는 부품 한 곳만 — 아래 계약
   '05': [],
   '06': [],
   '07': ['03', '04', '08'], // 07→04는 보안 열쇠 확인 한 곳(keyring)만 — 아래 계약
@@ -55,6 +55,7 @@ export const ALLOWED_DEPS: Record<BlockId, BlockId[]> = {
 
 // 연결 계약: 이 방향은 아래 모듈만 쓸 수 있다(그 블록이 공개한 입구). 새 입구가 필요하면 이 표와 blocks.md를 같은 PR에서 고친다.
 export const CONTRACTS: Record<string, { targets: string[]; why: string }> = {
+  '04>09': { targets: ['scripts/ocr/ai-ask.mjs'], why: '회사 평가 확인(community-review)이 AI 부르기 코드를 새로 만들지 않고 있는 한 곳을 쓴다(대표 2026-12-27)' },
   '07>04': { targets: ['api/_lib/keyring.js'], why: '위치 확인 입구(location-hook)가 서버 API와 같은 열쇠 확인 함수를 쓴다(작업 그룹 #1503 4단계, 대표 2026-12-14 A안 — 권한 구분은 그대로)' },
   '07>08': { targets: ['src/lib/homeMapFilters.ts'], why: '지도 범위 검색(mapR1.mapSearch)이 목록과 같은 조건(matchesFilters)을 쓴다 — 웹·앱 일치 시험(mapParity)이 보호' },
   '09>11': { targets: ['scripts/ops/auto-cutoff.mjs'], why: '자동 처리 기준 시각(config/auto-processing-cutoff.json) 읽기 한 곳' },
