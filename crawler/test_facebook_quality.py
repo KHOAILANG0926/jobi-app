@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from crawl_facebook import (
     TARGETS,
+    candidate_url,
     classify_page_signals,
     clean_text,
     extract_post_id,
@@ -313,6 +314,7 @@ def test_daily_covers_three_areas_bac_ninh_first() -> None:
             one = {order[0]: {"updated_at": now.isoformat()}}
     assert_equal(reads, [(d, h) for d in range(1, 8) for h in (7, 15)], "at most twice a day, never at night")
     assert_equal([bool(should_rest({order[0]: {"updated_at": "2027-01-01T08:20:00+07:00"}}, datetime(2027, 1, 1, h, 47, tzinfo=vn))) for h in (12, 17)], [True, False], "after a Zalo run")
+    assert_equal([candidate_url(n) for n in ("timvieclam.x", "page.tuyendung.spx.vn")], ["https://www.facebook.com/groups/timvieclam.x", "https://www.facebook.com/tuyendung.spx.vn"], "candidate group or company page")
     # 안 열린 그룹도 차례가 넘어간다(본 글 기록은 그대로)
     import tempfile
     from pathlib import Path
