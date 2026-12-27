@@ -70,7 +70,7 @@ export function TermsOfUse() {
 
       <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '1.5rem 0 0.5rem' }}>10. Liên hệ</h2>
       <p>
-        Email: <a href="mailto:support@viecganban.vn" style={{ color: '#e53935' }}>support@viecganban.vn</a>
+        <a href="/ho-tro?tab=hoi" style={{ color: '#e53935' }}>Liên hệ 1:1 ›</a>
       </p>
     </div>
   )
