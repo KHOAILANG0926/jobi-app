@@ -495,6 +495,9 @@ g1 = k.goods_fields(GT, ans, today, "", "100000000000001")
 check("중고 칸은 원문 글자 그대로", (g1["kind"], g1["title"], g1["price"], g1["condition"], g1["region"], g1["facebook"], g1["posted_on"]) == ("used", "Tủ lạnh mini", "50k", "còn mới 90%", "경기", "100000000000001", today[:10]))
 check("원문에 없는 값·지역은 비움", (lambda g: (g["price"], g["region"], g["condition"]))(k.goods_fields(GT, {**ans, "price": "60k", "area": "Seoul", "condition": "như mới"}, today, "", "1000001")) == ("", "", ""))
 check("이름이 원문에 없거나 가게·팔림이면 안 보냄", [k.goods_fields(GT, {**ans, **x}, today, "", "1000001").get("skip") for x in ({"title": "máy giặt"}, {"skip": "shop"}, {"skip": "sold"})] == ["no_title", "shop", "sold"])
+FOOD = "nay e xả banh nóc dừa bánh tẻ làm mứt. E chuẩn bị về quê ạ\n14kk /1thung"  # 개인이 귀국하며 판 코코넛이 중고로 올라간 글(2026-12-27)
+check("먹는 것은 개인이 팔아도 안 보냄", k.goods_fields(FOOD, {"skip": "food", "title": "banh nóc dừa bánh tẻ", "price": "14kk /1thung"}, today, "", "1000001") == {"skip": "food", "v": 2}
+      and "food = " in k.GOODS_PROMPT and '"food"' in k.GOODS_PROMPT)
 check("연락처가 없으면 글 화면을 연다", k.goods_fields(GT, ans, today).get("skip") == "no_phone")
 check("같은 사람의 같은 물건은 한 건", k.goods_fields("Thanh lý TỦ LẠNH MINI", {"title": "TỦ LẠNH MINI"}, today, "", "100000000000001")["source_id"] == g1["source_id"])
 
