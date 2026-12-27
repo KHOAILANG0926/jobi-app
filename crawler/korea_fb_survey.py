@@ -575,8 +575,9 @@ def _flat(s: str) -> str:
 
 
 def clean_post_text(text: str) -> str:
-    """사용자에게 보일 원문: Facebook 주소와 화면 단추 글자('번역 보기')만 뺀다. 나머지는 글자 그대로."""
+    """사용자에게 보일 원문: Facebook 주소와 화면 글자('번역 보기', 영상 재생 오류 안내)만 뺀다. 나머지는 글자 그대로."""
     t = re.sub(r"(?:https?://)?(?:[\w-]+\.)*(?:facebook\.com|fb\.com|fb\.me|fb\.watch|m\.me)/\S*", "", text, flags=re.I)
+    t = re.sub(r"\s*죄송합니다\. 이 동영상을 재생하는 중 문제가 발생했습니다\.(\s*더 알아보기)?", "", t)
     t = re.sub(r"\s*(번역 보기|Xem bản dịch|See translation)\s*$", "", t)
     return re.sub(r"\n{3,}", "\n\n", t).strip()
 
@@ -584,11 +585,11 @@ def clean_post_text(text: str) -> str:
 def _numbers(quote: str) -> set[int]:
     """인용 글자에서 읽히는 금액들: '11k'·'12.000w'·'3tr'·'1.500.000'·'300만원' → 원 단위. 단위가 없는 숫자는 그대로와 천 배."""
     out = set()
-    for num, unit in re.findall(r"(\d[\d.,]*)\s*(tr|triệu|만|k|ngh?ìn)?", _flat(quote)):
+    for num, unit in re.findall(r"(\d[\d.,]*)\s*(trăm|tram|tr|triệu|만|k|ngh?ìn)?", _flat(quote)):
         num = num.rstrip(".,")
         whole = re.sub(r"[.,]", "", num)
         dec = float(num.replace(",", ".")) if re.fullmatch(r"\d+[.,]\d{1,2}", num) else None
-        mult = {"tr": 10 ** 6, "triệu": 10 ** 6, "만": 10 ** 4}.get(unit, 1000)
+        mult = {"trăm": 10 ** 5, "tram": 10 ** 5, "tr": 10 ** 6, "triệu": 10 ** 6, "만": 10 ** 4}.get(unit, 1000)
         out |= {int(whole), round((dec if dec is not None else int(whole)) * mult)}
     out |= {int(a) * 10 ** 6 + int(b) * 10 ** 5 for a, b in re.findall(r"(\d)\s*tr(?:iệu)?\s*(\d)(?!\d)", _flat(quote))}  # 2tr9 = 290만
     for lst in re.findall(r"\d{1,2}(?:\s*,\s*\d{1,2})+", quote):  # '11,12,13' = 11·12·13천 원
@@ -849,10 +850,10 @@ def _objects(out: str):
 
 
 def ask_goods(posts: list[dict], box: str = "goods") -> None:
-    """글을 8개씩 물어 p[box]를 채운다. 답이 없거나 끊긴 글은 비워 둔다."""
-    for k in range(0, len(posts), 8):
-        batch = posts[k:k + 8]
-        out = _ai_call(BOXES[box]["prompt"] + "\n\n".join(f"[{i}]\n{p['text'][:1500]}" for i, p in enumerate(batch))) or ""
+    """글을 4개씩 물어 p[box]를 채운다. 답이 없거나 끊긴 글은 비워 둔다(8개씩은 방 58개 중 28개가 끊겼다, 2026-12-27 첫 방 실행)."""
+    for k in range(0, len(posts), 4):
+        batch = posts[k:k + 4]
+        out = _ai_call(BOXES[box]["prompt"] + "\n\n".join(f"[{i}]\n{p['text'][:1500]}" for i, p in enumerate(batch)), max_tokens=8000) or ""
         for r in _objects(out):
             i = r.get("i")
             if isinstance(i, int) and 0 <= i < len(batch):
