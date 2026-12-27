@@ -6,24 +6,26 @@ function assert(value: boolean, label: string) { if (!value) throw new Error(lab
 const id = (...t: (string | undefined)[]) => findIndustrialPark(...t)?.id
 
 // 데이터 무결성: 전부 출처(OSM way)가 있고, 베트남 안이며, id·출처가 중복되지 않는다
-assert(INDUSTRIAL_PARKS.length === 38, `38 sourced parks (got ${INDUSTRIAL_PARKS.length})`)
+assert(INDUSTRIAL_PARKS.length === 55, `55 sourced parks (got ${INDUSTRIAL_PARKS.length})`)
 assert(new Set(INDUSTRIAL_PARKS.map((p) => p.id)).size === INDUSTRIAL_PARKS.length, 'unique ids')
 assert(new Set(INDUSTRIAL_PARKS.map((p) => p.source.ref)).size === INDUSTRIAL_PARKS.length, 'unique sources')
 for (const p of INDUSTRIAL_PARKS) {
-  assert(p.source.provider === 'OpenStreetMap' && /^way\/\d+$/.test(p.source.ref), `${p.id} has an OSM source`)
+  // 경계 면(way)이 없는 공단은 확인해 고정한 자리(pin)가 있을 때만 표에 둔다(#1905)
+  assert((p.source.provider === 'OpenStreetMap' && /^way\/\d+$/.test(p.source.ref)) || (!!p.pin && /^\d{4}-\d{2}-\d{2}$/.test(p.pin.checked) && !!p.note), `${p.id} has an OSM outline or a checked pin`)
   assert(p.lat > 8 && p.lat < 24 && p.lng > 102 && p.lng < 110, `${p.id} is inside Vietnam`)
   assert(p.aliases.length > 0 && p.aliases.every((a) => a === a.toLowerCase() && !/[^a-z0-9 ]/.test(a)), `${p.id} aliases are folded`)
 }
 
 // 영역 윤곽: 모든 공단에 같은 OSM way의 닫힌 링이 있고, 중심 좌표가 윤곽 bounds 안(= bbox 중심)에 있다
-for (const p of INDUSTRIAL_PARKS) {
+const outlined = INDUSTRIAL_PARKS.filter((p) => p.source.ref.startsWith('way/'))
+for (const p of outlined) {
   const o = INDUSTRIAL_PARK_OUTLINES[p.source.ref]
   assert(!!o && o.ring.length >= 4, `${p.id} has an outline`)
   assert(o.ring[0][0] === o.ring[o.ring.length - 1][0] && o.ring[0][1] === o.ring[o.ring.length - 1][1], `${p.id} outline ring is closed`)
   assert(p.lng >= o.bounds[0] && p.lng <= o.bounds[2] && p.lat >= o.bounds[1] && p.lat <= o.bounds[3], `${p.id} center is inside its outline bounds`)
   assert(Math.abs((o.bounds[0] + o.bounds[2]) / 2 - p.lng) < 2e-5 && Math.abs((o.bounds[1] + o.bounds[3]) / 2 - p.lat) < 2e-5, `${p.id} center = outline bbox center (Overpass out center)`)
 }
-assert(Object.keys(INDUSTRIAL_PARK_OUTLINES).length === INDUSTRIAL_PARKS.length, 'no orphan outlines')
+assert(Object.keys(INDUSTRIAL_PARK_OUTLINES).length === outlined.length && outlined.length === INDUSTRIAL_PARKS.length - 2, 'no orphan outlines')
 
 // 길찾기: 영역 중심은 절대 목적지로 쓰지 않는다 — 출처 있는 정문·관리사무소(destination)가 있는 공단만 링크를 만든다
 const vsip = findIndustrialPark('KCN VSIP, Bắc Ninh')!
@@ -61,7 +63,7 @@ assert(id('KCX-CN Linh Trung 3, P. An Tịnh, Trảng Bàng') === 'linh-trung-3'
 assert(id('Lô C5 đường số 3, KCN Hiệp Phước, Hiệp Phước, TP HCM (Nhà Bè), Nhà Bè') === 'hiep-phuoc', 'Hiệp Phước')
 
 // 이름이 비슷한 다른 공단·순번·지역 불일치는 매칭하지 않는다
-assert(id('KCN Quế Võ 2, Quế Võ') === undefined, 'Quế Võ 2 is not Quế Võ 1')
+assert(id('KCN Quế Võ 2, Quế Võ') === 'que-vo-2' && id('KCN Quế Võ 4, Quế Võ') === undefined, 'Quế Võ 2 is not Quế Võ 1')
 assert(id('Khu công nghiệp Long Đức, Trà Vinh, Trà Vinh') === 'long-duc-tra-vinh', 'Long Đức Trà Vinh')
 assert(id('Khu công nghiệp Long Đức, Biên Hòa, Đồng Nai') === undefined, 'Long Đức in another province is not matched')
 assert(id('KCN Hòa Phú. Daklak, Buôn Ma Thuột') === 'hoa-phu-dak-lak', 'Hòa Phú Đắk Lắk')
@@ -107,4 +109,10 @@ assert(shownCompany('', 'KCN Quang Châu, Bắc Giang') === 'Nhà máy tại KCN
   assert(offPark(findIndustrialPark('KCN Yên Bình'), { lat: 21.4104851, lng: 105.89168 }) && offPark(findIndustrialPark('KCN VSIP Bắc Ninh'), { lat: 21.0922239, lng: 105.9628104 }), '공단 밖 핀')
 }
 assert(id('KCN Bá Thiện, Bình Xuyên') === 'ba-thien' && id('KCN Bá Thiện II, Bình Xuyên') === undefined && id('KCN Kim Bảng') === undefined && id('KCN KIM BẢNG 1') === 'kim-bang-1', '순번이 다른 공단·순번 없는 Kim Bảng은 맞추지 않음')
+// 2026-12-27 채운 공단: 순번·지역이 다른 이웃 공단과 섞이지 않는다
+assert(id('KCN Yên Phong 1, Bắc Ninh') === 'yen-phong-1' && id('KCN Yên Phong II-C') === 'yen-phong-2c' && id('KCN Yên Phong 2, Bắc Ninh') === undefined, 'Yên Phong 순번')
+assert(id('KCN Thuận Thành II') === 'thuan-thanh-2' && id('KCN Gia Bình 1') === 'gia-binh-1' && id('KCN Gia Bình II') === undefined && id('KCN Gia Bình') === undefined, 'Thuận Thành·Gia Bình 순번')
+assert(id('KCN Đồng Văn IV, Hà Nam') === 'dong-van-4' && id('KCN Đồng Văn 3') === 'dong-van-3' && id('KCN Đồng Văn II') === undefined, 'Đồng Văn 순번')
+assert(id('KCN Đình Trám, Bắc Giang') === 'dinh-tram' && id('KCN Việt Hàn, Bắc Giang') === 'viet-han-bac-giang' && id('KCN Việt Hàn, Hưng Yên') === undefined && id('KCN Bình Xuyên II') === undefined && id('KCN Tràng Duệ 3') === undefined, '박장·빈푹·하이퐁')
+assert(id('KCN Tam Sơn, Từ Sơn, Bắc Ninh') === 'tam-son' && id('KCN Tam Sơn, Quảng Nam') === undefined && id('Hải Phòng: KCN Nam Đình Vũ') === 'nam-dinh-vu' && id('KCN Nam Đình Vũ 2, Hải Phòng') === undefined, '경계 없는 두 곳')
 console.log('industrialPark: park label, park place and shown name passed')

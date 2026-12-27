@@ -126,11 +126,13 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
 }
 // 대표 2026-12-23 "경계 검사 수정": 원문과 Google 주소의 공단·성이 모두 같으면 단순화한 경계선 10km 안까지 성 안(실제 Google 답, KCN Nam Đình Vũ).
 {
-  const { withinOriginalProvince } = await import('./administrativeArea.ts')
+  const { withinOriginalProvince, originalProvinceFor } = await import('./administrativeArea.ts')
   const at = { lat: 20.8092351, lng: 106.8084733 }, G = 'Lô CN3-03, Khu phi thuế quan và Khu công nghiệp Nam Đình Vũ, Khu 1, Đông Hải, Hải Phòng'
   const ok = (address: string, place: string | undefined, point = at) => withinOriginalProvince(address, address, { ...point, resolvedAddress: place })
   assert(ok('Lô CN3-03, KCN Nam Đình Vũ, Đông Hải, Hải Phòng', G) && ok('KCN Nam Đình Vũ, Hải Phòng', G), 'same park + same province passes although the simplified outline misses it')
   assert(!ok('KCN Nam Đình Vũ, Hải Phòng', undefined), 'no Google address: as before')
+  // 공단 표에 고정한 자리(경계 면 없음)는 단순화한 경계에서 꽝닌에 들어도 성을 정하는 근거가 아니다(2026-12-27)
+  assert(originalProvinceFor('KCN Nam Đình Vũ', '') === null && originalProvinceFor('KCN Quế Võ 1', '')?.key === 'province:bac ninh', 'only parks with an outline tell the province')
   assert(!ok('Đông Hải, Hải Phòng', G) && !ok('KCN Tràng Duệ, Hải Phòng', G), 'no park or another park in the post: outside')
   assert(!ok('KCN Nam Đình Vũ, Hải Phòng', 'Đông Hải, Hải Phòng'), 'Google address without the park: outside')
   assert(!ok('KCN Nam Đình Vũ, Hải Phòng', 'KCN Nam Đình Vũ, Quảng Ninh') && !ok('KCN Nam Đình Vũ, Hải Phòng', 'KCN Nam Đình Vũ'), 'other or missing province: outside')
