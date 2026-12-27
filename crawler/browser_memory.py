@@ -6,6 +6,8 @@ try:
 except ImportError:
     async def stealth_async(page): pass
 
+# 크롬의 메모리 적은 기기용 모드 — 그림이 많은 화면을 내리는 시험에서 최고 405MB → 297MB(2026-12-27). 받는 자료·보내는 요청은 그대로다.
+LOW_MEMORY_ARGS = ("--enable-low-end-device-mode",)
 MEMORY_FLOOR_MB = 200  # 서버(1GB)에 이만큼도 안 남으면 그 그룹은 읽은 데까지 — 다 차면 실행 전체가 꺼져 읽은 글도 잃는다(2026-12-26 장터 그룹 3곳)
 
 

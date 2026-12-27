@@ -27,7 +27,7 @@ import hashlib
 from datetime import timedelta, timezone
 
 import crawl_facebook
-from browser_memory import MEMORY_FLOOR_MB, free_memory, fresh_page, memory_room_mb
+from browser_memory import LOW_MEMORY_ARGS, MEMORY_FLOOR_MB, free_memory, fresh_page, memory_room_mb
 from crawl_facebook import (TOP_LEVEL_POSTS_JS, account_lock_reason, expand_and_reread,
                             expand_visible_posts, extract_visible_posts, inspect_page_state, is_truncated_post,
                             mobile_group_url, parse_time_label, write_account_lock)
@@ -1496,7 +1496,7 @@ async def main(argv=None) -> int:
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-setuid-sandbox"])
         own_window = crawl_facebook.SESSION_PATH.exists()
-        ctx = await crawl_facebook.new_facebook_context(browser, "ko-KR")  # 수집기와 같은 브라우저 정보 한 곳(실제 실행 환경)
+        ctx = await crawl_facebook.new_facebook_context(browser, "ko-KR", LOW_MEMORY_ARGS)  # 수집기와 같은 브라우저 정보 한 곳(실제 실행 환경)
         if own_window:  # 저장된 로그인은 제 브라우저를 따로 띄운다 — 버전만 알려 준 빈 브라우저는 닫는다(서버 메모리 1GB, 2026-12-24·25 읽는 중 강제 종료)
             await browser.close()
         page = await ctx.new_page()

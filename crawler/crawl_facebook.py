@@ -359,22 +359,22 @@ def browser_user_agent(chromium_version: str, machine: str | None = None) -> str
     return f"Mozilla/5.0 (X11; Linux {arch}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{chromium_version} Safari/537.36"
 
 
-async def new_facebook_context(browser, locale: str):
+async def new_facebook_context(browser, locale: str, extra_args: tuple = ()):
     """Facebook 수집·조사가 같이 쓰는 브라우저 문맥 한 곳 — 실제 환경의 브라우저 정보 + 수집 서버에 유지된 로그인.
     서버 로그인이 아직 없을 때만 예전처럼 Secrets 쿠키를 넣는다(값은 출력하지 않는다). 다 쓰면 context.close()로 닫아야 바뀐 세션이 폴더에 남는다."""
     if SESSION_PATH.exists():
-        return await open_profile(browser, locale)
+        return await open_profile(browser, locale, extra_args)
     context = await browser.new_context(viewport={"width": 1280, "height": 800},
                                         user_agent=browser_user_agent(browser.version), locale=locale)
     await context.add_cookies(build_cookies())
     return context
 
 
-async def open_profile(browser, locale: str):
+async def open_profile(browser, locale: str, extra_args: tuple = ()):
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
     os.chmod(PROFILE_DIR, 0o700)
     return await browser.browser_type.launch_persistent_context(
-        str(PROFILE_DIR), headless=os.getenv("FB_HEADED") != "1", args=BROWSER_ARGS, viewport={"width": 1280, "height": 800},
+        str(PROFILE_DIR), headless=os.getenv("FB_HEADED") != "1", args=[*BROWSER_ARGS, *extra_args], viewport={"width": 1280, "height": 800},
         user_agent=browser_user_agent(browser.version), locale=locale)
 
 
