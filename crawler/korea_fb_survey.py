@@ -575,7 +575,8 @@ def _flat(s: str) -> str:
 
 
 def clean_post_text(text: str) -> str:
-    """사용자에게 보일 원문: Facebook 주소와 화면 글자('번역 보기', 영상 재생 오류 안내)만 뺀다. 나머지는 글자 그대로."""
+    """사용자에게 보일 원문: Facebook 주소와 화면 글자(맨 앞의 글쓴이 이름·'게시물 보기'·날짜 머리, '번역 보기', 영상 재생 오류 안내)만 뺀다. 나머지는 글자 그대로."""
+    text = re.sub(r"\A\s*[^\n]{1,80}\n[^\n]*게시물 보기\n\d{4}년[^\n]*\n[^\n]{1,20}\n\s*·\s*\n", "", text)
     t = re.sub(r"(?:https?://)?(?:[\w-]+\.)*(?:facebook\.com|fb\.com|fb\.me|fb\.watch|m\.me)/\S*", "", text, flags=re.I)
     t = re.sub(r"\s*죄송합니다\. 이 동영상을 재생하는 중 문제가 발생했습니다\.(\s*더 알아보기)?", "", t)
     t = re.sub(r"\s*(번역 보기|Xem bản dịch|See translation)\s*$", "", t)
