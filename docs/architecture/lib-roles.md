@@ -150,11 +150,12 @@
 | `fetchJobsData.ts` | 웹·앱 | 끌어옴: lib/jobRows.ts |
 | `interviewSchedule.ts` | 웹·앱 | 끌어옴: lib/applicationsStorage.ts, lib/interviewStorage.ts |
 
-## 브라우저 의존(저장·이벤트·React) — 6개
+## 브라우저 의존(저장·이벤트·React) — 7개
 
 | 파일 | 쓰는 곳 | 비고 |
 |---|---|---|
 | `AiPhotoBadge.tsx` | 웹·앱 | react |
+| `AnimatedLogo.tsx` | 웹·앱 | react |
 | `browserEnv.ts` | 웹·앱 | 브라우저 전역(window·document·localStorage 등) |
 | `imageResize.ts` | 웹·앱 | 브라우저 전역(window·document·localStorage 등) |
 | `todayVnStore.ts` | 웹·앱 | react, 브라우저 전역(window·document·localStorage 등) |

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, LocateFixed, MapPin, Timer, Zap, Star } from 'lucide-react'
 import { useBrandsOptional } from '../../context/BrandsContext'
+import { AnimatedLogo } from '../../lib/AnimatedLogo'
 import { computeBrandCounts } from '../../data/brandDirectory'
 import { brandImageUrl } from '../../lib/brandLogo'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
@@ -84,7 +85,7 @@ export default function HomeScreen() {
 
   return (
     <div className="app-page app-home" data-testid="app-home">
-      <div className="app-logo"><img src="/images/logo-wordmark.webp" alt="Việc gần tôi" width="707" height="260" /></div>
+      <div className="app-logo"><AnimatedLogo /></div>
       <AppTopBar onRegion={sheets.openRegion} />
       <KoreaVideo>
         <span className="app-kr__text"><small>Dành cho người Việt</small><strong>Việc làm tại Hàn Quốc</strong><span>Khám phá cơ hội việc làm tại Hàn Quốc</span></span>
