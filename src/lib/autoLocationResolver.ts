@@ -1,8 +1,8 @@
 // Shared by the administrator MAP-R1 action and scheduled worker. No database or browser globals.
 import { ADDRESS_STRATEGY, parseStreetAddress, hasConflictingProvinces, pickAddressHit, judgeAddressPois } from './addressLocate'
 import { COMPANY_STRATEGY, districtOf, type LocateStrategy } from './chototAutoLocate'
-import { goongAddressHits, goongPlace, insideParkOutline, parksAt, pickGoongCompany } from './goongLocate'
-import { findIndustrialPark, foldText, isParkPlace, parkLabel, parksDiffer, parkWordsOf } from './industrialPark'
+import { goongAddressHits, goongPlace, insideParkOutline, offPark, parksAt, pickGoongCompany } from './goongLocate'
+import { findIndustrialPark, sameParkEntry, foldText, isParkPlace, parkLabel, parksDiffer, parkWordsOf } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
@@ -336,8 +336,7 @@ async function resolveWithGoong(job: ResolverJob, targets: ResolverJob['targets'
 
 /** 공단 이름이 특정된 공장 글의 마지막 단계(대표 2026-12-24 "공단만 여기쯤 있다"): 지도가 아는 그 공단 자체의 위치. 공장 위치가 아니므로 gate(대표 위치, 화면에 '미확인' 안내)로만 남긴다.
  *  회사 위치와 같은 순서로 묻는다 — Google → (막혔거나 못 찾으면) VietMap → Goong(대표 2026-12-25 "구글이 먼저, 이렇게 막히면 VietMap·Goong이 찾아야지").
- *  같은 이름의 공단이 멀리 떨어져 여럿이면 쓰지 않고, 원래 성 안 검사는 세 지도가 같다. */
-const PARK_AGREE_M = 5000
+ *  우리 공단 표에 있는 공단만 — 확인해 고정한 자리(pin)가 있으면 그 자리, 없으면 지도 답 가운데 그 공단 경계 안이거나 300m 안인 점(대표 2026-12-27). 원래 성 안 검사는 모두 같다. */
 type ParkHit = { id: string; name: string; address: string; lat: number; lng: number }
 type ParkSource = { name: 'google' | 'vietmap' | 'goong'; label: string; find: (text: string, label: string, address: string) => Promise<ParkHit[]> }
 const extendedPark = (t: string) => / mo rong(?: |$)/.test(foldText(t)) // 확장 구역은 따로 떨어진 땅이라 다른 곳이다
@@ -352,7 +351,7 @@ function onePark<T extends { name: string; address: string; poi: boolean }>(hits
   }
   return left.length === 1 ? left[0]! : null
 }
-/** Goong은 한 공단을 여러 줄(본 이름·입구·구역)로 답한다(2026-12-25 실제: Vân Trung·Yên Bình·Quang Châu 모두 같은 이름 여럿) — 앞의 몇 곳 좌표를 받아 Google과 같은 기준(원래 성 안, 서로 5km 안)으로 본다. */
+/** Goong은 한 공단을 여러 줄(본 이름·입구·구역)로 답한다(2026-12-25 실제: Vân Trung·Yên Bình·Quang Châu 모두 같은 이름 여럿) — 앞의 몇 곳 좌표를 받아 Google과 같은 기준(원래 성 안, 공단 경계)으로 본다. */
 const GOONG_PARK_DETAILS = 4
 type VietmapQuery = (action: 'search' | 'place', params: Record<string, string>) => Promise<unknown>
 function parkSources(deps: ResolverDeps, query: VietmapQuery): ParkSource[] {
@@ -393,27 +392,42 @@ async function resolveByPark(targets: ResolverJob['targets'], location: string, 
     const address = target.address.trim() || location
     const label = parkLabel(address)
     if (!label || hasConflictingProvinces(address)) continue
+    // 우리 공단 표(경계 자료)에 없는 공단은 맞는 자리인지 확인할 길이 없어 핀을 찍지 않는다 → 사람 확인 보류. 한 번 확인해 표에 넣으면 그다음 글부터 자동(대표 2026-12-27)
+    // label은 "mở rộng"을 떼므로, 주소 전체에 확장 구역이라고 적혔으면 본 공단 입구가 아니라 확장 구역
+    const base = findIndustrialPark(label, address, location), whole = findIndustrialPark(address, location), name = parkWordsOf(label).join(' ')
+    const known = base && whole && sameParkEntry(base, whole) ? whole : base
+    if (!known?.aliases.some((x) => ` ${name} `.includes(` ${x} `) || x.startsWith(`${name} `))) { reason('park:not_in_table'); continue }
     // 검색어 = 공단 이름 + 그 뒤에 적힌 지역(로트·거리 번호를 넣으면 공단이 아니라 안의 업체가 나온다)
     const parts = address.split(/,|\s[-–]\s/).map((x) => x.trim()).filter(Boolean)
     const text = [label, ...parts.slice(parts.findIndex((x) => parkLabel(x)) + 1)].join(', ')
     // 원래 성 안인 곳만 남긴 뒤 하나인지 본다(다른 성의 같은 이름 공단은 후보가 아니다). 찾은 곳이 공단 자체라 주소 칸에 공단 이름이 없으므로("Nếnh, Bắc Ninh") 이름을 붙여
     //  '공단 이름과 성이 모두 같으면 경계선 10km 안까지'(administrativeArea.sameParkSameProvince)로 견준다.
-    const keep: Inside = async (f) => (deps.withinParkProvince?.(address, location, f) ? { ...f, workLocationId: target.workLocationId } : inside(f))
+    // 받는 곳의 성 검사가 있으면 그것이 답이다 — 주소에 성이 없을 때 공단 표에서 성을 읽는 일반 검사로 다시 통과시키지 않는다(글이 다른 성을 적은 경우)
+    const keep: Inside = async (f) => {
+      if (!deps.withinParkProvince) return inside(f)
+      if (deps.withinParkProvince(address, location, f)) return { ...f, workLocationId: target.workLocationId }
+      reason('administrative_boundary:mismatch')
+      return null
+    }
+    // 확인해 고정한 자리가 있으면 지도에 묻지 않고 그 자리(같은 공단 = 늘 같은 핀)
+    if (known.pin) {
+      const pinned = await keep({ kind: 'gate', lat: known.pin.lat, lng: known.pin.lng, source: `${known.pin.source} ${known.id} (park)`, checkedAt: at, address, resolvedAddress: `${known.name}, ${known.pin.address}`, workLocationId: target.workLocationId,
+        evidence: [`[Tự động] Vị trí ${known.name} đã kiểm tra ngày ${known.pin.checked}`, `Địa chỉ trong tin: ${address}`, 'Vị trí khu công nghiệp, không phải vị trí nhà máy'].join('\n') })
+      if (pinned && pinned.kind !== 'unresolved') return { ...pinned, resolvedAddress: known.pin.address }
+      continue
+    }
     for (const source of sources) {
       let hits: ParkHit[]
       try { hits = (await source.find(text, label, address)).filter((h) => validPoint(h)) } catch (e) { reason(`${source.name}:${providerErrorKind(e)}`); continue }
       if (!hits.length) { reason(`${source.name}:park_not_found`); continue }
-      const kept: LocationDecision[] = []
+      // 이름이 같아도 우리 공단 경계 자료와 떨어진 점은 그 공단이 아니다 — 다음 지도에 묻는다
+      hits = hits.filter((h) => !offPark(known, h))
+      if (!hits.length) { reason(`${source.name}:park_off_outline`); continue }
       for (const hit of hits) {
         const found = await keep({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `${source.label} ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: `${hit.name}, ${hit.address}`, workLocationId: target.workLocationId,
           evidence: [`[Tự động] Tìm khu công nghiệp trên ${source.label}: ${hit.name}`, `Địa chỉ ${source.label}: ${hit.address}`, `Địa chỉ trong tin: ${address}`, 'Vị trí khu công nghiệp, không phải vị trí nhà máy'].join('\n') })
-        if (found && found.kind !== 'unresolved') kept.push({ ...found, resolvedAddress: hit.address })
+        if (found && found.kind !== 'unresolved') return { ...found, resolvedAddress: hit.address }
       }
-      const [one] = kept
-      if (!one || one.kind === 'unresolved') continue
-      // 같은 이름 공단이 실제로 멀리 떨어져 여럿 — 어느 곳인지 모르므로 다른 지도로도 고르지 않는다
-      if (kept.some((k) => k.kind !== 'unresolved' && distanceMeters(one, k) > PARK_AGREE_M)) { reason(`${source.name}:multiple_park`); break }
-      return one
     }
   }
   return null

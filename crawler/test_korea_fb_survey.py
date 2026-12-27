@@ -495,6 +495,9 @@ g1 = k.goods_fields(GT, ans, today, "", "100000000000001")
 check("중고 칸은 원문 글자 그대로", (g1["kind"], g1["title"], g1["price"], g1["condition"], g1["region"], g1["facebook"], g1["posted_on"]) == ("used", "Tủ lạnh mini", "50k", "còn mới 90%", "경기", "100000000000001", today[:10]))
 check("원문에 없는 값·지역은 비움", (lambda g: (g["price"], g["region"], g["condition"]))(k.goods_fields(GT, {**ans, "price": "60k", "area": "Seoul", "condition": "như mới"}, today, "", "1000001")) == ("", "", ""))
 check("이름이 원문에 없거나 가게·팔림이면 안 보냄", [k.goods_fields(GT, {**ans, **x}, today, "", "1000001").get("skip") for x in ({"title": "máy giặt"}, {"skip": "shop"}, {"skip": "sold"})] == ["no_title", "shop", "sold"])
+FOOD = "nay e xả banh nóc dừa bánh tẻ làm mứt. E chuẩn bị về quê ạ\n14kk /1thung"  # 개인이 귀국하며 판 코코넛이 중고로 올라간 글(2026-12-27)
+check("먹는 것은 개인이 팔아도 안 보냄", k.goods_fields(FOOD, {"skip": "food", "title": "banh nóc dừa bánh tẻ", "price": "14kk /1thung"}, today, "", "1000001") == {"skip": "food", "v": 2}
+      and "food = " in k.GOODS_PROMPT and '"food"' in k.GOODS_PROMPT)
 check("연락처가 없으면 글 화면을 연다", k.goods_fields(GT, ans, today).get("skip") == "no_phone")
 check("같은 사람의 같은 물건은 한 건", k.goods_fields("Thanh lý TỦ LẠNH MINI", {"title": "TỦ LẠNH MINI"}, today, "", "100000000000001")["source_id"] == g1["source_id"])
 
@@ -526,6 +529,48 @@ check("예전 '가게' 판정은 한 번 다시 읽고 새 판정은 그대로",
 sold_post = {**P1, "text": "ĐÃ BÁN. " + GT}
 out, _, _ = goods_run([sold_post], [kept], '[{"i":0,"skip":"sold"}]')
 check("팔렸다고 고친 글은 내림", out == [{"source": "facebook", "source_id": g1["source_id"], "status": "closed"}] and sold_post["goods_sold"])
+
+# 방·숙소 보내기(대표 2026-12-27 "방하고 숙소도 진행하자")
+RT = "Nhượng nhà oneroom tầng 4 cách 화곡역 5p đi bộ\n1 tháng 420k phí quản lí 80k. Cọc 5tr ạ"
+RA = {"i": 0, "skip": "", "kind": "one", "area": "화곡역", "sido": "서울", "station": "화곡역", "deal": "monthly", "deposit": 5000000, "rent": 420000, "fee": 80000, "floor": 4,
+      "q": {"station": "화곡역", "deposit": "Cọc 5tr", "rent": "1 tháng 420k", "fee": "phí quản lí 80k", "floor": "tầng 4"}}
+r1 = k.room_fields(RT, RA, today, "", "100000000000001")
+check("방 칸: 만원 단위 금액·역·층·제목", (r1["kind"], r1["title"], r1["region"], r1["address"], r1["room"], r1["facebook"]) == (
+    "room", "Phòng one-room – 화곡역", "서울", "화곡역", {"roomType": "one", "deal": "monthly", "station": "화곡역", "floor": "4", "deposit": 500, "rent": 42, "fee": 8}, "100000000000001"))
+check("단위 없이 적은 방값", [k.room_money(*x) for x in ((1000000, "Cọc 1 triệu", True), (300000, "tháng 300", False), (2000000, "200/38", True), (380000, "200/38", False), (1500000, "cọc 1tr5", True), (425000, "425k", False), (0, "không cọc", True))] == [100, 30, 200, 38, 150, 42.5, 0])
+check("'3trăm'은 30만 원(3백만 아님)", [k.room_money(*x) for x in ((300000, "nhà 3trăm", False), (300000, "3 tram", False), (3000000, "nhà 3trăm", False), (5000000, "cọc 5triệu", True))] == [30, 30, None, 500])
+check("Facebook 영상 오류 안내는 원문이 아님", k.clean_post_text("Oneroom 신림동\n번역 보기\n죄송합니다. 이 동영상을 재생하는 중 문제가 발생했습니다.\n더 알아보기") == "Oneroom 신림동")
+asks = []
+_ai_was, k._ai_call = k._ai_call, lambda p, max_tokens=4000: asks.append(max_tokens) or "[]"
+k.ask_goods([{"text": RT} for _ in range(9)], "room")
+k._ai_call = _ai_was
+check("방·물건은 4개씩, 답 길이는 넉넉히(8개씩은 끊겼다)", asks == [8000] * 3)
+check("근거에 없는 금액은 비움", [k.room_money(*x) for x in ((400000, "tháng 300", False), (0, "Cọc 100", True), (5000000, "", True), (None, "5tr", True), (True, "1", True))] == [None] * 5)
+check("구하는 글·나간 방·지역 없는 글은 안 보냄, 연락처가 없으면 글 화면을 연다", [k.room_fields(RT, {**RA, **x}, today, "", f).get("skip") for x, f in (({"skip": "wanted"}, "1000001"), ({"skip": "gone"}, "1000001"), ({"sido": ""}, "1000001"), ({"area": "신림동"}, "1000001"), ({}, ""))] == ["wanted", "gone", "no_area", "no_area", "no_phone"])
+check("전세라는 말이 글에 없으면 월세로", k.room_fields(RT, {**RA, "deal": "jeonse"}, today, "", "1000001")["room"]["deal"] == "monthly")
+check("같은 사람이 같은 방을 여러 모임에 올린 글은 한 건, 다른 방은 따로", k.room_fields("Mình " + RT, RA, today, "", "100000000000001")["source_id"] == r1["source_id"] != k.room_fields(RT, {**RA, "kind": "two"}, today, "", "100000000000001")["source_id"])
+
+
+def room_run(posts, stored, ai):
+    out = []
+
+    async def _read(page, url, text): return SEEN
+    keep = k._ai_call, k.send_jobs, k.read_post_page
+    k._ai_call, k.send_jobs, k.read_post_page = (lambda *a, **kw: ai), (lambda items: (out.extend(items) or {"inserted": len(items)}, [])), _read
+    try:
+        asyncio.run(k.send_goods(_P2(), _Ctx(), posts, stored, "room"))
+    finally:
+        k._ai_call, k.send_jobs, k.read_post_page = keep
+    return out
+
+
+RP = {"text": RT, "url": "https://www.facebook.com/groups/1/posts/9", "class": "life", "est": today, "pics": ["https://a.fbcdn.net/9.jpg"]}
+out = room_run([dict(RP), {**RP, "class": "job_offer"}, {**RP, "est": "2020-01-01T00:00:00"}], [{}, {}, {}], "말 " + json.dumps([RA], ensure_ascii=False))
+check("방 글은 사진·글쓴이 연락처와 함께 보냄", len(out) == 1 and out[0]["kind"] == "room" and out[0]["photos"] == RP["pics"] and out[0]["facebook"] == "100000000000001")
+left = {**RP, "text": "ĐÃ NHƯỢNG " + RT}
+check("나갔다고 고친 방은 내림", room_run([left], [{"payload": {"text": RT, "room": r1}, "meta": {"sent_at": "x"}}], '[{"i":0,"skip":"gone"}]') == [{"source": "facebook", "source_id": r1["source_id"], "status": "closed"}] and left["room_sold"])
+dg = k.daily_groups(1)
+check("매일 읽는 순서: 일자리 → 방 → 중고(시작하는 중고 모임은 날마다 바뀜)", dg[:3] == k.JOB_GROUPS and dg[3:9] == [k.ROOM + g for g in k.ROOM_GROUPS] and dg[9] == k.USED + k.GOODS_GROUPS[1] and len(set(dg)) == 3 + 6 + 6)
 
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")

@@ -754,13 +754,19 @@ def next_group(state: dict) -> str:
     return min(daily, key=read_at)["url"]
 
 
-SCHEDULE_GAP_HOURS = 7
+SCHEDULE_GAP_HOURS = 8
+SCHEDULE_DAY_HOURS = range(7, 23)  # 베트남 시각 — 밤에는 읽지 않는다
 
 
-def read_recently(state: dict, now: datetime | None = None) -> bool:
-    """정기 수집 목록(daily)을 SCHEDULE_GAP_HOURS 안에 읽었는가. GitHub 예약이 자주 빠져 예약 자리를 여러 개 두므로, 이미 읽었으면 나머지 자리는 쉰다(하루 두 번 유지)."""
+def should_rest(state: dict, now: datetime | None = None) -> str:
+    """자동 실행(GitHub 예약·Zalo 정기 수집 뒤)이 이번에 쉴 이유, 없으면 "". 예약이 자주 빠져 자리를 여러 개 두므로, 밤이거나 정기 수집 목록(daily)을 SCHEDULE_GAP_HOURS 안에 읽었으면 쉰다(하루 두 번까지)."""
+    now = now or datetime.now().astimezone()
+    if now.astimezone(timezone(timedelta(hours=7))).hour not in SCHEDULE_DAY_HOURS:
+        return "밤 시간"
     last = max(state.get(t["url"], {}).get("updated_at", "") for t in TARGETS if t.get("daily"))
-    return bool(last) and (now or datetime.now()) - datetime.fromisoformat(last) < timedelta(hours=SCHEDULE_GAP_HOURS)
+    if last and now - datetime.fromisoformat(last).astimezone() < timedelta(hours=SCHEDULE_GAP_HOURS):
+        return f"{SCHEDULE_GAP_HOURS}시간 안에 이미 읽음"
+    return ""
 
 
 def save_and_mark_seen(to_save: list[dict], seen_state: dict, group_stats: list[dict]) -> list[dict]:
@@ -1811,6 +1817,11 @@ LISTS = {
     "find.kcn-bac-ninh": "https://www.facebook.com/search/groups/?q=" + quote("tuyển dụng KCN Bắc Ninh"),
     "find.bac-giang": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Bắc Giang"),
 }
+def candidate_url(name: str) -> str:
+    """미리 보기로 열어 볼 새 후보의 주소: 그룹 이름 그대로 / page.<이름> = 업체 채용 페이지(대표 2026-12-27 "전국에 유명한 업체 페이스북")."""
+    return "https://www.facebook.com/" + (name[5:] if name.startswith("page.") and len(name) > 5 else f"groups/{name}")
+
+
 JOINED_AREAS = ("ha noi", "bac ninh", "bac giang")
 JOINED_JOBS = ("viec lam", "tuyen dung", "tim viec", "lao dong", "kcn", "khu cong nghiep")
 
@@ -1882,7 +1893,7 @@ def parse_args(argv=None):
     parser.add_argument("--dry-run", action="store_true",
                         help="DB 저장·수집 상태 갱신 없이 결과만 state/에 파일로 남김")
     parser.add_argument("--group", default="",
-                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh). next = 정기 수집 목록에서 이번 차례 1곳")
+                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh). next = 정기 수집 목록에서 이번 차례 1곳. 미리 보기에서는 page.<이름> = 업체 채용 페이지")
     parser.add_argument("--max-age-days", type=float, default=None,
                         help=f"이보다 오래된 글은 저장 안 함(기본 FB_MAX_POST_AGE_DAYS={MAX_POST_AGE_DAYS:g})")
     parser.add_argument("--save-from", default="",
@@ -1959,8 +1970,9 @@ async def main(argv=None) -> int:
     wanted = [g.strip() for g in args.group.split(",") if g.strip()]
     if wanted == ["next"]:
         state = load_seen_state()
-        if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and read_recently(state):
-            print(f"  · 이번 예약은 쉼: {SCHEDULE_GAP_HOURS}시간 안에 이미 읽음")
+        rest = should_rest(state) if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_run") else ""
+        if rest:
+            print(f"  · 이번 예약은 쉼: {rest}")
             return 0
         wanted = [next_group(state)]
         print(f"  ▶ 이번 차례: {wanted[0]}")
@@ -1970,7 +1982,7 @@ async def main(argv=None) -> int:
         return 1
     targets = [] if listing else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted)]
     if not targets and args.dry_run and len(wanted) == 1 and not listing and re.fullmatch(r"[A-Za-z0-9._-]+", wanted[0]):
-        targets = [{"url": f"https://www.facebook.com/groups/{wanted[0]}", "location": ""}]  # 새 후보 그룹은 미리 보기로만 먼저 열어 본다(저장은 TARGETS에 넣은 그룹만)
+        targets = [{"url": candidate_url(wanted[0]), "location": ""}]  # 새 후보 그룹·업체 페이지는 미리 보기로만 먼저 열어 본다(저장은 TARGETS에 넣은 그룹만)
     if not targets and not listing:
         print(f"  ⚠️  '{args.group}'에 해당하는 그룹 없음")
         return 1

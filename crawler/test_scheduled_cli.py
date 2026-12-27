@@ -373,8 +373,12 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertIn("set -o pipefail", collect)  # 수집 실패(계정 잠금 등)가 tee에 가려지지 않게
         self.assertNotIn("--dry-run", collect)
         crons = re.findall(r"- cron: '([^']+)'", src)
-        self.assertEqual(crons, ["17 1-5,13-16 * * *"])  # 예약이 빠질 때를 위한 예비 자리 포함 — 7시간 안에 읽었으면 쉼(read_recently), 한 번에 그룹 1곳(대표 2026-12-27) — 어느 그룹인지는 next_group이 정한다
+        self.assertEqual(crons, ["17 1-5,13-15 * * *"])  # 예약이 빠질 때를 위한 예비 자리 포함 — 8시간 안에 읽었거나 밤이면 쉼(should_rest), 한 번에 그룹 1곳(대표 2026-12-27) — 어느 그룹인지는 next_group이 정한다
         self.assertIn("GROUP: ${{ inputs.group || 'next' }}", job_env)
+        # Zalo 정기 수집이 끝나면 이어서 돈다(대표 2026-12-27) — 이름이 바뀌면 조용히 끊기므로 실제 Zalo 파일의 이름과 대조, Zalo 수동 실행 뒤에는 돌지 않음
+        zalo = re.search(r"^name: (.+)$", (ROOT / ".github/workflows/crawl-zalo.yml").read_text(encoding="utf-8"), re.M).group(1)
+        self.assertIn(f"workflows: ['{zalo}']", src)
+        self.assertIn("(github.event_name != 'workflow_run' || github.event.workflow_run.event == 'schedule')", src)
         others = [b for b in steps if b not in (dry, save, keep, login, remote, collect)]
         for b in others:
             self.assertNotRegex(b, r"secrets\.(?!GITHUB_TOKEN)", b.split("\n", 1)[0])

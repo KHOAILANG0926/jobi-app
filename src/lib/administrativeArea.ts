@@ -139,7 +139,7 @@ export function originalProvinceFor(address:string, context:string):(typeof ORIG
  *  공단 좌표가 어느 성에도 안 들거나 두 성에 걸치면 모름(예전과 같음). */
 function parkProvince(address:string, context:string):(typeof ORIGINAL_PROVINCES)[number]|null {
  const park=findIndustrialPark(address,context)??findNumberedPark(address,context)
- if(!park)return null
+ if(!park||!park.source.ref.startsWith('way/'))return null // 경계 면 없이 고정한 자리는 단순화한 성 경계에서 옆 성에 들기도 한다(Nam Đình Vũ → 꽝닌) — 성의 근거로 쓰지 않는다
  const inside=ADMINISTRATIVE_AREAS.filter(p=>areaContains(p,park))
  return inside.length===1?inside[0]:null
 }
