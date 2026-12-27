@@ -3,6 +3,12 @@
 - 변경: 저장 없는 미리 보기에서 `page.<이름>`이면 그룹이 아니라 업체 페이지를 연다(`candidate_url`). 정기 수집 목록에는 읽어 본 뒤 쓸 만한 곳만 넣는다.
 - 후보(웹 검색, 공식 여부는 페이지 소개 글 기준): Jollibee·KFC·Highlands·WinMart·WinMart+·Bách Hóa Xanh·Golden Gate·GS25·The Coffee House·Phúc Long·SPX·J&T·Viettel Post·Goertek Vina.
 
+## 2026-12-27 한국 중고거래에서 식품 빼기 (Claude)
+- 요청: 대표 "식품 빼고 글 내리기"(중고거래에 코코넛 글).
+- 원인: 중고 글 판정 기준이 '식품을 파는 가게'만 빼게 적혀 있어, 귀국하며 코코넛을 상자째 파는 개인 글이 통과.
+- 변경: `korea_fb_survey.py` 제외 이유에 `food`(먹는 것은 개인이 팔아도 뺌, 주방 도구는 아님). 올라간 글은 korea-site `ingest-send`로 마감(삭제 없음).
+- 검증: `test_korea_fb_survey.py` 통과. 실제 AI 판정은 다음 매일 수집에서 확인.
+
 ## 2026-12-27 Facebook 자동 수집을 Zalo 예약에 붙임 (Claude, 크롤링방)
 - 요청: 대표 "Zalo 예약에 붙이기" — Facebook 예약은 한 번도 안 돌았고 Zalo 예약은 하루 3~4번 돎.
 - 변경: Zalo 정기 수집이 끝나면 `crawl-facebook-one.yml`이 이어서 돎(Zalo 수동 실행 뒤에는 안 돎). 8시간 안에 읽었거나 밤(베트남 23~7시)이면 쉼(`should_rest`) — 하루 두 번까지, 한 번에 그룹 1곳 그대로. 23:17 예약 자리는 뺌.
