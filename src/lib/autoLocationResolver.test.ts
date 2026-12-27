@@ -518,12 +518,11 @@ console.log('auto location: AI picks among rejected Google places only when enab
     const yb = await parkOnly('KCN Yên Bình, phường Phổ Yên, tỉnh Thái Nguyên')
     assert(yb.kind === 'gate' && yb.lat === 21.430531 && yb.workplaceId === 'w1' && asked.length === 0, '고정 자리: ' + JSON.stringify(yb))
     // 경계 면이 없어도 확인해 고정한 두 곳은 늘 그 자리
-    for (const [address, lat] of [['KCN Tam Sơn, Từ Sơn, Bắc Ninh', 21.1438976], ['KCN Nam Đình Vũ, Hải Phòng', 20.8157463]] as const) {
+    for (const [address, lat] of [['KCN Tam Sơn, Từ Sơn, Bắc Ninh', 21.1438976], ['KCN Nam Đình Vũ, Hải Phòng', 20.8157463], ['KCN Yên Phong, Bắc Ninh', 21.1977478]] as const) {
       const got = await parkOnly(address)
       assert(got.kind === 'gate' && got.lat === lat && asked.length === 0, address + ' 고정 자리: ' + JSON.stringify(got))
     }
-    // 순번을 안 적어 여러 단계 중 어느 곳인지 모르는 Yên Phong 포함
-    for (const address of ['KCN Yên Phong, Bắc Ninh', 'KCN Yên Lư, Bắc Giang', 'KCN Bá Thiện II, Vĩnh Phúc']) {
+    for (const address of ['KCN Yên Phong 2, Bắc Ninh', 'KCN Yên Lư, Bắc Giang', 'KCN Bá Thiện II, Vĩnh Phúc']) {
       const none = await parkOnly(address)
       assert(none.kind === 'unresolved' && !none.deferred && !none.failed && String(none.evidence).includes('park:not_in_table') && asked.length === 0, address + ' → 사람 확인: ' + JSON.stringify(none))
     }
