@@ -366,6 +366,18 @@ class _RevealPage:
 assert x.reveal_on_page(_RevealPage("Hiện số", "0912345678", "Hotline 1900 0912345678 0987000111")) == ["0912345678"]
 assert x.reveal_on_page(_RevealPage("Hiện số", "Hiện số", "Liên hệ quảng cáo 0987654321")) == [], "화면 다른 곳(광고·옆 공고)에 나타난 번호는 보지 않는다"
 assert len(x.reveal_on_page(_RevealPage("Hiện số", "0912345678 / 0987654321", ""))) == 2
+# 2026-12-27 Chợ Tốt(실행 52035467396): 안내 창이 버튼을 덮어 마우스 누르기가 시간 초과면 같은 버튼을 키보드로 한 번
+class TimeoutError_(Exception): pass
+TimeoutError_.__name__ = "TimeoutError"
+class _CoveredBtn(_Btn):
+    def click(self, **_k): raise TimeoutError_()
+    def focus(self): self.page.focused = True
+class _CoveredPage(_RevealPage):
+    def get_by_role(self, *_a, **_k): return _CoveredBtn(self)
+    @property
+    def keyboard(self): return self
+    def press(self, key): self.clicked = key == "Enter" and self.focused
+assert x.reveal_on_page(_CoveredPage("Hiện số 036391****", "0912345678", "")) == ["0912345678"]
 # 세션 읽기: 연락 칸에 새 번호가 둘이면 아무거나 고르지 않고 가려진 번호 그대로, 하나면 본문에 반영
 _bodies: list = []
 _orig_rv, _orig_rep = x.reveal_on_page, x.report
