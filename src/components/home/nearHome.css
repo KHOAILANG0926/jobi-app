@@ -159,10 +159,51 @@
 .home-row.ad-basic { --cols: 4; --gap: 14px; }   /* 기존 공고 목록과 같은 카드·같은 칸 폭 */
 .ad-basic .home-row__track { grid-template-columns: none; }
 .ad-basic--grid .home-row__track { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }   /* PC: 4칸씩 아래로 */
-.all-jobs { position: relative; display: flex; align-items: center; height: 112px; margin-top: 20px; padding-left: 150px; overflow: hidden; border: 1px solid #e6dfcd; border-radius: 14px; background: linear-gradient(165deg, #f3efe5, #faf5ec); color: var(--near-green); text-decoration: none; }
+.all-jobs { position: relative; display: flex; align-items: center; height: 112px; margin-top: 20px; padding-left: 150px; overflow-x: clip; border: 1px solid #e6dfcd; border-radius: 14px; background: linear-gradient(165deg, #f3efe5, #faf5ec); color: var(--near-green); text-decoration: none; }
 .all-jobs:hover { background: #efe8d8; color: var(--near-green); text-decoration: none; }
 .all-jobs:focus-visible { outline: 2px solid var(--near-green); outline-offset: 2px; }
-.all-jobs img { position: absolute; left: 40px; bottom: 6px; height: 100px; }
+/* 움직이는 흰둥이: 좌표는 공식 그림(367×480) 기준 %. 띠 밖(좌우)은 가리고 위로는 뛰어오르게 둔다. 14초에 한 바퀴. */
+.mascot-live { position: absolute; inset: 0; pointer-events: none; }
+.mascot-live__box { position: absolute; left: 40px; bottom: 6px; width: calc(100px * 367 / 480); height: 100px; }
+.mascot-live__hop, .mascot-live__spin, .mascot-live__walk { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.mascot-live__spin { transform-origin: 50% 55%; }
+.mascot-live img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mascot-live__arm { clip-path: polygon(0.0% 46.9%, 14.7% 46.9%, 16.9% 51.0%, 20.4% 54.4%, 25.1% 56.5%, 34.1% 57.1%, 33.2% 65.0%, 25.6% 67.1%, 0.0% 67.1%); transform-origin: 28.5% 61.5%; }
+.mascot-live__body { clip-path: polygon(0.0% 0.0%, 100.0% 0.0%, 100.0% 100.0%, 0.0% 100.0%, 0.0% 67.1%, 25.1% 67.1%, 26.7% 62.5%, 28.1% 56.9%, 25.1% 56.5%, 20.4% 54.4%, 16.9% 51.0%, 14.7% 46.9%, 0.0% 46.9%); }
+.mascot-live__lid { position: absolute; left: 29.6%; top: 32.8%; width: 9.8%; height: 9%; border-radius: 50%; border-bottom: 1.5px solid #4a3328; background: #dfcdb2; box-sizing: border-box; opacity: 0; }
+.mascot-live__lid--r { left: 60%; background: #eedfc7; }
+.mascot-live__shadow { position: absolute; left: 24%; bottom: -3px; width: 56%; height: 7px; border-radius: 50%; background: rgba(80, 60, 30, .22); }
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-live { animation: mascot-go 14s linear infinite; }
+  .mascot-live__hop { animation: mascot-hop 14s linear infinite; }
+  .mascot-live__shadow { animation: mascot-shadow 14s linear infinite; }
+  .mascot-live__spin { animation: mascot-spin 14s linear infinite; }
+  .mascot-live__walk { animation: mascot-walk 14s ease-in-out infinite; }
+  .mascot-live__arm { animation: mascot-wave 1.12s ease-in-out infinite; }
+  .mascot-live__lid { animation: mascot-blink 3.5s linear infinite; }
+}
+@keyframes mascot-go {   /* 제자리 → 왼쪽으로 나감 → 오른쪽에서 들어와 놀기 → 오른쪽으로 나감 → 왼쪽에서 제자리 */
+  0%, 21%, 89%, 100% { transform: none; }
+  28%, 82.1% { transform: translateX(-125px); }
+  28.1%, 82% { transform: translateX(100%); }
+  41%, 70% { transform: translateX(calc(100% - 340px)); }
+}
+@keyframes mascot-hop {   /* 웅크림 → 뛰기 → 눌림. 제자리 두 번, 오른쪽에서 높이 한 번(공중제비)·두 번 */
+  0%, 6%, 19%, 41%, 63%, 93%, 100% { transform: none; }
+  7.5%, 13%, 43%, 53%, 58% { transform: scale(1.1, .86); animation-timing-function: ease-out; }
+  10%, 15.5%, 55.5%, 60.5% { transform: translateY(-30px) scale(.95, 1.06); animation-timing-function: ease-in; }
+  46.5% { transform: translateY(-46px); animation-timing-function: ease-in; }
+  12.5%, 18%, 50%, 57.7%, 62.3% { transform: scale(1.12, .84); }
+}
+@keyframes mascot-shadow { 0%, 7.5%, 12.5%, 13%, 18%, 43%, 50%, 53%, 57.7%, 58%, 62.3%, 100% { transform: none; opacity: 1; } 10%, 15.5%, 46.5%, 55.5%, 60.5% { transform: scaleX(.5); opacity: .4; } }
+@keyframes mascot-spin { 0%, 43.8% { transform: none; } 49.3%, 100% { transform: rotate(-360deg); } }
+@keyframes mascot-walk {   /* 걸을 때 좌우로 뒤뚱뒤뚱 */
+  0%, 5%, 21%, 41%, 50%, 70%, 89%, 100% { transform: none; }
+  2.5%, 22.5%, 25.5%, 29.6%, 32.6%, 35.6%, 38.6%, 65%, 71.5%, 74.5%, 77.5%, 80.5%, 83.6%, 86.6%, 92% { transform: translateY(-3px) rotate(-9deg); }
+  24%, 27%, 31.1%, 34.1%, 37.1%, 40.1%, 67.5%, 73%, 76%, 79%, 85.1%, 88.1%, 96% { transform: translateY(-3px) rotate(9deg); }
+}
+@keyframes mascot-wave { 0%, 100% { transform: rotate(-20deg); } 50% { transform: rotate(18deg); } }
+@keyframes mascot-blink { 0%, 44%, 50%, 90%, 93%, 96%, 100% { opacity: 0; } 45.5%, 48.5%, 91%, 92%, 94%, 95% { opacity: 1; } }
 .all-jobs b { display: block; font-size: 21px; font-weight: 800; }
 .all-jobs small { display: block; margin-top: 4px; color: #6b7280; font-size: 14px; }
 
