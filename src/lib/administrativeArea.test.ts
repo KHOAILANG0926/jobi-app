@@ -132,7 +132,7 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(ok('Lô CN3-03, KCN Nam Đình Vũ, Đông Hải, Hải Phòng', G) && ok('KCN Nam Đình Vũ, Hải Phòng', G), 'same park + same province passes although the simplified outline misses it')
   assert(!ok('KCN Nam Đình Vũ, Hải Phòng', undefined), 'no Google address: as before')
   // 공단 표에 고정한 자리(경계 면 없음)는 단순화한 경계에서 꽝닌에 들어도 성을 정하는 근거가 아니다(2026-12-27)
-  assert(originalProvinceFor('KCN Nam Đình Vũ', '') === null && originalProvinceFor('KCN Quế Võ 1', '')?.key === 'province:bac ninh', 'only parks with an outline tell the province')
+  assert(originalProvinceFor('KCN Nam Đình Vũ, Hải Phòng', '') === null && originalProvinceFor('KCN Quế Võ 1', '')?.key === 'province:bac ninh', 'only parks with an outline tell the province')
   assert(!ok('Đông Hải, Hải Phòng', G) && !ok('KCN Tràng Duệ, Hải Phòng', G), 'no park or another park in the post: outside')
   assert(!ok('KCN Nam Đình Vũ, Hải Phòng', 'Đông Hải, Hải Phòng'), 'Google address without the park: outside')
   assert(!ok('KCN Nam Đình Vũ, Hải Phòng', 'KCN Nam Đình Vũ, Quảng Ninh') && !ok('KCN Nam Đình Vũ, Hải Phòng', 'KCN Nam Đình Vũ'), 'other or missing province: outside')
