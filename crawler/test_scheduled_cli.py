@@ -373,7 +373,7 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertIn("set -o pipefail", collect)  # 수집 실패(계정 잠금 등)가 tee에 가려지지 않게
         self.assertNotIn("--dry-run", collect)
         crons = re.findall(r"- cron: '([^']+)'", src)
-        self.assertEqual(crons, ["17 1,13 * * *"])  # 하루 두 번, 한 번에 그룹 1곳(대표 2026-12-27) — 어느 그룹인지는 next_group이 정한다
+        self.assertEqual(crons, ["17 1-5,13-16 * * *"])  # 예약이 빠질 때를 위한 예비 자리 포함 — 7시간 안에 읽었으면 쉼(read_recently), 한 번에 그룹 1곳(대표 2026-12-27) — 어느 그룹인지는 next_group이 정한다
         self.assertIn("GROUP: ${{ inputs.group || 'next' }}", job_env)
         others = [b for b in steps if b not in (dry, save, keep, login, remote, collect)]
         for b in others:

@@ -58,7 +58,7 @@ TARGET_PER_GROUP = 30
 # 처리만 건너뛴다. 이전 실행과 겹친 게시물 수(overlap)를 기록해, 0이면
 # "그 사이 새 글이 상한보다 많았을 수 있음(누락 가능)"으로 경고한다.
 MAX_SCROLL_STEPS = 15
-GROUP_TIME_BUDGET_SEC = 240
+GROUP_TIME_BUDGET_SEC = 240  # 그룹을 읽는 시간만 — 글을 받는 곳에 넘기고 기다린 시간은 빼고 센다
 # 옛 글만 이어지면 멈춤(2026-12-26 하노이 그룹 실행 51946196247: 3일 넘은 글만 끝까지 내려 읽다 수집 서버 브라우저가 죽음) — 접속도 줄어든다.
 OLD_ONLY_STEPS = 3
 SEEN_KEYS_PER_GROUP = 500
@@ -754,6 +754,15 @@ def next_group(state: dict) -> str:
     return min(daily, key=read_at)["url"]
 
 
+SCHEDULE_GAP_HOURS = 7
+
+
+def read_recently(state: dict, now: datetime | None = None) -> bool:
+    """정기 수집 목록(daily)을 SCHEDULE_GAP_HOURS 안에 읽었는가. GitHub 예약이 자주 빠져 예약 자리를 여러 개 두므로, 이미 읽었으면 나머지 자리는 쉰다(하루 두 번 유지)."""
+    last = max(state.get(t["url"], {}).get("updated_at", "") for t in TARGETS if t.get("daily"))
+    return bool(last) and (now or datetime.now()) - datetime.fromisoformat(last) < timedelta(hours=SCHEDULE_GAP_HOURS)
+
+
 def save_and_mark_seen(to_save: list[dict], seen_state: dict, group_stats: list[dict]) -> list[dict]:
     """저장 → 오류 공고를 '본 글'에서 뺌 → '본 글' 기록. 정기 수집은 새 글을 판정 직후 이미 넘겼으므로(hand_off) 빈 목록으로 불러 마무리만 한다.
     저장 중 예외(연속 3건 오류·중간 종료)가 나면 '본 글'을 아예 기록하지 않아 이번 실행의 글 전부가 다음 실행에서 다시 처리된다
@@ -1289,8 +1298,10 @@ async def crawl_group(page, target: dict, prev_seen: set[str], max_age_days: flo
                         stats["held_jobs"].append(job)  # 저장 후보가 아니다 — 보류함에 보관할 글
                         continue
                     jobs.append(job)
+                    handing = time.monotonic()
                     if on_job and on_job(job, stats):
                         stats["final_keys"].append(key)
+                    started += time.monotonic() - handing  # 판정 기다린 시간(글마다 약 1분)이 읽는 시간을 다 써서 글 11개에서 끝나던 것(실행 52042417477)
                     if len(jobs) >= want:
                         break
             if len(jobs) >= want:
@@ -1947,7 +1958,11 @@ async def main(argv=None) -> int:
 
     wanted = [g.strip() for g in args.group.split(",") if g.strip()]
     if wanted == ["next"]:
-        wanted = [next_group(load_seen_state())]
+        state = load_seen_state()
+        if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and read_recently(state):
+            print(f"  · 이번 예약은 쉼: {SCHEDULE_GAP_HOURS}시간 안에 이미 읽음")
+            return 0
+        wanted = [next_group(state)]
         print(f"  ▶ 이번 차례: {wanted[0]}")
     listing = wanted[0] if len(wanted) == 1 and wanted[0] in LISTS else None
     if listing and not args.dry_run:

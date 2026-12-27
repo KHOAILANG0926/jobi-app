@@ -337,6 +337,19 @@ class FacebookSendsOneAtATime(unittest.TestCase):
             _, stats = self._run(self.POSTS, self._new_run())
         self.assertEqual((stats["stop_reason"], stats["steps"], stats["final_keys"]), ("low_memory(150MB)", 1, ["id:111", "id:222"]))
 
+    def test_waiting_for_intake_does_not_use_reading_time(self):
+        # 2026-12-27 실행 52042417477: 글마다 약 1분 걸리는 판정 대기가 읽는 시간 4분을 다 써 글 11개에서 끝났다
+        clock = [0.0]
+        send = self._send
+        def slow(job, **k):
+            clock[0] += fb.GROUP_TIME_BUDGET_SEC
+            return send(job, **k)
+        self._send = slow
+        with mock.patch.object(fb.time, "monotonic", lambda: clock[0]):
+            _, stats = self._run(self.POSTS, self._new_run())
+        self.assertEqual(stats["final_keys"], ["id:111", "id:222"])
+        self.assertNotEqual(stats["stop_reason"], "time_budget")
+
     def test_failed_send_is_not_marked_seen(self):
         self.unreachable = {"id:111"}
         run = self._new_run()
