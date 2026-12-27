@@ -528,6 +528,22 @@ console.log('auto location: AI picks among rejected Google places only when enab
     assert((await real(address, [elsewhere])).kind === 'unresolved', address + ': same-name park in another province is not used')
     assert((await real(address, [elsewhere, place])).kind === 'gate', address + ': same-name park in another province does not block the right one')
   }
+  // 이름은 같은 공단인데 점이 공단 밖 도로에 찍힌 답(대표 2026-12-27, #8446 실제 좌표 — VSIP에서 1.2km)은 쓰지 않고 다음 지도의 정문(실제 #8483 좌표)을 쓴다
+  {
+    const vsip = 'VSIP – Bắc Ninh', name = 'Khu công nghiệp VSIP Bắc Ninh'
+    const at = (id: string, lat: number, lng: number) => ({ id, displayName: { text: name }, formattedAddress: 'Từ Sơn, Bắc Ninh', location: { latitude: lat, longitude: lng } })
+    const ask = (google: unknown[], goong: [number, number] | null) => resolver.resolveAutoLocation({ id: 1, company: '', location: vsip, targets: [{ address: vsip, workLocationId: null, workplaceId: 'w1' }] },
+      { ...deps, async reserve() { return true }, async request() { return [] }, async google() { return { places: google } }, async googlePark() { return { places: google } }, intake: true, parkPin: true,
+        async goong(action: string) { return !goong ? { predictions: [] } : action === 'autocomplete' ? { predictions: [{ place_id: 'g', structured_formatting: { main_text: name, secondary_text: 'Từ Sơn, Bắc Ninh' } }] }
+          : { result: { name, formatted_address: 'Từ Sơn, Bắc Ninh', geometry: { location: { lat: goong[0], lng: goong[1] } } } } },
+        async withinAdministrativeArea(a: string[], p: { lat: number; lng: number; resolvedAddress?: string }) { return within(a[0]!, a[1] ?? '', p) } } as never)
+    const road = at('road', 21.0922239270001, 105.962810404), gate = [21.0770504, 105.976229] as [number, number]
+    const right = await ask([road], gate)
+    assert(right.kind === 'gate' && right.lat === gate[0], '공단 밖 점은 버리고 다음 지도의 정문: ' + JSON.stringify(right))
+    const none = await ask([road], null)
+    assert(none.kind === 'unresolved' && String(none.evidence).includes('google:park_off_outline'), '공단 밖 점뿐이면 핀을 찍지 않음: ' + JSON.stringify(none))
+    assert((await ask([at('g1', ...gate)], null)).kind === 'gate', '경계선 바로 밖 정문은 그 공단')
+  }
   // 구글이 막히면 VietMap → Goong이 같은 공단을 찾는다(대표 2026-12-25). VietMap 검색 답은 2026-10-20 실제 응답 모양(같은 이름 둘 중 분류 있는 실제 공단만)
   {
     const yp = 'KCN Yên Phong, Bắc Ninh'

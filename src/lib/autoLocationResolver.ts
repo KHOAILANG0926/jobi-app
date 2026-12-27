@@ -1,7 +1,7 @@
 // Shared by the administrator MAP-R1 action and scheduled worker. No database or browser globals.
 import { ADDRESS_STRATEGY, parseStreetAddress, hasConflictingProvinces, pickAddressHit, judgeAddressPois } from './addressLocate'
 import { COMPANY_STRATEGY, districtOf, type LocateStrategy } from './chototAutoLocate'
-import { goongAddressHits, goongPlace, insideParkOutline, parksAt, pickGoongCompany } from './goongLocate'
+import { goongAddressHits, goongPlace, insideParkOutline, offPark, parksAt, pickGoongCompany } from './goongLocate'
 import { findIndustrialPark, foldText, isParkPlace, parkLabel, parksDiffer, parkWordsOf } from './industrialPark'
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
@@ -393,6 +393,7 @@ async function resolveByPark(targets: ResolverJob['targets'], location: string, 
     const address = target.address.trim() || location
     const label = parkLabel(address)
     if (!label || hasConflictingProvinces(address)) continue
+    const known = findIndustrialPark(label, address, location)
     // 검색어 = 공단 이름 + 그 뒤에 적힌 지역(로트·거리 번호를 넣으면 공단이 아니라 안의 업체가 나온다)
     const parts = address.split(/,|\s[-–]\s/).map((x) => x.trim()).filter(Boolean)
     const text = [label, ...parts.slice(parts.findIndex((x) => parkLabel(x)) + 1)].join(', ')
@@ -403,6 +404,9 @@ async function resolveByPark(targets: ResolverJob['targets'], location: string, 
       let hits: ParkHit[]
       try { hits = (await source.find(text, label, address)).filter((h) => validPoint(h)) } catch (e) { reason(`${source.name}:${providerErrorKind(e)}`); continue }
       if (!hits.length) { reason(`${source.name}:park_not_found`); continue }
+      // 이름이 같아도 우리 공단 경계 자료와 떨어진 점은 그 공단이 아니다 — 다음 지도에 묻는다
+      hits = hits.filter((h) => !offPark(known, h))
+      if (!hits.length) { reason(`${source.name}:park_off_outline`); continue }
       const kept: LocationDecision[] = []
       for (const hit of hits) {
         const found = await keep({ kind: 'gate', lat: hit.lat, lng: hit.lng, source: `${source.label} ${hit.id} (park)`, checkedAt: at, address, resolvedAddress: `${hit.name}, ${hit.address}`, workLocationId: target.workLocationId,

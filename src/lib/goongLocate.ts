@@ -54,6 +54,22 @@ export function insideParkOutline(park: Pick<IndustrialPark, 'source'>, point: {
   return pointInRing(point.lat, point.lng, outline.ring)
 }
 
+/** 공단 정문은 경계선 바로 밖 길가에 찍힌다(VSIP Bắc Ninh 정문 6m 밖) — 이 거리 안까지 그 공단으로 본다. */
+export const PARK_EDGE_M = 300
+/** 우리 경계 자료가 있는 공단인데 점이 그 공단에서 떨어져 있는가(대표 2026-12-27, #8446 'VSIP – Bắc Ninh' 핀이 공단에서 1.2km 떨어진 도로에 찍힌 사례). 경계 자료가 없으면 모름(false). */
+export function offPark(park: Pick<IndustrialPark, 'source'> | undefined, point: { lat: number; lng: number }): boolean {
+  const ring = park && INDUSTRIAL_PARK_OUTLINES[park.source.ref]?.ring
+  if (!ring || pointInRing(point.lat, point.lng, ring)) return false
+  const kx = 111320 * Math.cos((point.lat * Math.PI) / 180), ky = 110574
+  const xy = ring.map(([lng, lat]) => [(lng - point.lng) * kx, (lat - point.lat) * ky] as const)
+  return xy.every(([ax, ay], i) => {
+    const [bx, by] = xy[(i + 1) % xy.length]!
+    const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy
+    const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0
+    return Math.hypot(ax + t * dx, ay + t * dy) > PARK_EDGE_M
+  })
+}
+
 /** 그 점을 경계 안에 둔 공단들(경계 자료가 있는 공단만) — 지도 주소에 공단 이름이 없을 때 어느 공단인지 본다(대표 2026-12-23, industrialPark.parksDiffer). */
 export const parksAt = (point: { lat?: number; lng?: number }): IndustrialPark[] =>
   (Number.isFinite(point.lat) && Number.isFinite(point.lng) ? INDUSTRIAL_PARKS.filter((p) => insideParkOutline(p, point as { lat: number; lng: number })) : [])
