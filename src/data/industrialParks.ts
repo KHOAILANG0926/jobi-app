@@ -17,7 +17,7 @@ export interface IndustrialPark {
   requires?: RegExp
   lat: number
   lng: number
-  source: { provider: 'OpenStreetMap'; ref: string; osmName: string }
+  source: { provider: 'OpenStreetMap' | 'Google'; ref: string; osmName: string }
   /** 길찾기 목적지(영역 중심과 별개). 우선순위 ① OSM 공단 정문(barrier=gate·entrance, 공단 way에 붙은 node) ② OSM/VietMap의
    *  KCN 관리사무소(Ban quản lý) POI. 출처 id를 반드시 적고 실제 도로에 접한 지점인지 위성으로 확인한 뒤에만 넣는다. 없으면 길찾기 없음. */
   destination?: IndustrialParkDestination
@@ -285,5 +285,115 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
     lat: 20.62405, lng: 105.86085,
     source: { provider: 'OpenStreetMap', ref: 'way/1420859964', osmName: 'Khu Công nghiệp Kim Bảng I tỉnh Hà Nam' },
     pin: { address: 'Kim Bảng, Ninh Bình', lat: 20.627696, lng: 105.852025, source: 'Google', checked: '2026-12-27' },
+  },
+  {
+    id: 'yen-phong-1', name: 'KCN Yên Phong 1',
+    aliases: ['yen phong 1', 'yen phong i', 'yen phong giai doan 1'],
+    lat: 21.19884, lng: 105.997065,
+    source: { provider: 'OpenStreetMap', ref: 'way/598146230', osmName: 'Khu công nghiệp Yên Phong - Giai đoạn 1' },
+    note: '순번 없는 "KCN Yên Phong"은 1단계·mở rộng·II-C를 가를 수 없어 매칭하지 않는다.',
+  },
+  {
+    id: 'yen-phong-2c', name: 'KCN Yên Phong II-C',
+    aliases: ['yen phong ii c', 'yen phong iic', 'yen phong 2c', 'yen phong 2 c'],
+    lat: 21.2155, lng: 105.95446,
+    source: { provider: 'OpenStreetMap', ref: 'way/1257183934', osmName: 'Khu Công Nghiệp Yên Phong II C' },
+  },
+  {
+    id: 'que-vo-2', name: 'KCN Quế Võ II',
+    aliases: ['que vo 2', 'que vo ii'],
+    lat: 21.12819, lng: 106.22029,
+    source: { provider: 'OpenStreetMap', ref: 'way/597920929', osmName: 'Khu công nghiệp Quế Võ II' },
+  },
+  {
+    id: 'hanaka', name: 'KCN Hanaka',
+    aliases: ['hanaka'],
+    lat: 21.12149, lng: 105.95894,
+    source: { provider: 'OpenStreetMap', ref: 'way/642268658', osmName: 'Khu công nghiệp Hanaka' },
+  },
+  {
+    id: 'thuan-thanh-2', name: 'KCN Thuận Thành 2',
+    aliases: ['thuan thanh 2', 'thuan thanh ii'],
+    lat: 21.05911, lng: 106.1095,
+    source: { provider: 'OpenStreetMap', ref: 'way/1119170920', osmName: 'Khu công nghiệp Thuận Thành 2' },
+  },
+  {
+    id: 'gia-binh-1', name: 'KCN Gia Bình I',
+    aliases: ['gia binh 1', 'gia binh i'],
+    lat: 21.06233, lng: 106.149285,
+    source: { provider: 'OpenStreetMap', ref: 'way/1489181623', osmName: 'Khu Công nghiệp Gia Bình I' },
+  },
+  {
+    id: 'dinh-tram', name: 'KCN Đình Trám',
+    aliases: ['dinh tram'],
+    lat: 21.25297, lng: 106.124495,
+    source: { provider: 'OpenStreetMap', ref: 'way/597865634', osmName: 'Khu công nghiệp Đình Trám' },
+  },
+  {
+    id: 'viet-han-bac-giang', name: 'KCN Việt Hàn (Bắc Giang)',
+    aliases: ['viet han'],
+    requires: /bac giang|bac ninh|viet yen|nenh|hong thai|tang tien/,
+    lat: 21.25536, lng: 106.14625,
+    source: { provider: 'OpenStreetMap', ref: 'way/897187625', osmName: 'Khu công nghiệp Việt Hàn' },
+  },
+  {
+    id: 'dong-van-3', name: 'KCN Đồng Văn III',
+    aliases: ['dong van 3', 'dong van iii'],
+    lat: 20.62967, lng: 105.938085,
+    source: { provider: 'OpenStreetMap', ref: 'way/1184923978', osmName: 'Khu công nghiệp Đồng Văn III' },
+  },
+  {
+    id: 'dong-van-4', name: 'KCN Đồng Văn IV',
+    aliases: ['dong van 4', 'dong van iv'],
+    lat: 20.62929, lng: 105.88205,
+    source: { provider: 'OpenStreetMap', ref: 'way/1337945101', osmName: 'Khu công nghiệp Đồng Văn IV' },
+  },
+  {
+    id: 'khai-quang', name: 'KCN Khai Quang',
+    aliases: ['khai quang'],
+    lat: 21.30684, lng: 105.63039,
+    source: { provider: 'OpenStreetMap', ref: 'way/596051675', osmName: 'Khu công nghiệp Khai Quang' },
+  },
+  {
+    id: 'binh-xuyen', name: 'KCN Bình Xuyên',
+    aliases: ['binh xuyen', 'binh xuyen 1', 'binh xuyen i'],
+    lat: 21.25962, lng: 105.67058,
+    source: { provider: 'OpenStreetMap', ref: 'way/596051727', osmName: 'Khu công nghiệp Bình Xuyên' },
+  },
+  {
+    id: 'diem-thuy', name: 'KCN Điềm Thụy',
+    aliases: ['diem thuy'],
+    lat: 21.46543, lng: 105.891335,
+    source: { provider: 'OpenStreetMap', ref: 'way/595823815', osmName: 'Khu công nghiệp Điềm Thụy' },
+  },
+  {
+    id: 'bac-thang-long', name: 'KCN Bắc Thăng Long',
+    aliases: ['bac thang long'],
+    lat: 21.11672, lng: 105.773125,
+    source: { provider: 'OpenStreetMap', ref: 'way/384465529', osmName: 'Khu công nghiệp Bắc Thăng Long' },
+  },
+  {
+    id: 'trang-due', name: 'KCN Tràng Duệ',
+    aliases: ['trang due'],
+    lat: 20.86088, lng: 106.56384,
+    source: { provider: 'OpenStreetMap', ref: 'way/654588622', osmName: 'Khu công nghiệp Tràng Duệ' },
+  },
+  // OSM에 경계 면이 없는 두 곳 — 확인해 고정한 자리(pin)만 둔다(경계 표시·경계 대조 없음)
+  {
+    id: 'nam-dinh-vu', name: 'KCN Nam Đình Vũ',
+    aliases: ['nam dinh vu', 'nam dinh vu 1', 'nam dinh vu i'],
+    lat: 20.8157463, lng: 106.8085801,
+    source: { provider: 'Google', ref: 'place', osmName: 'Khu Công Nghiệp Nam Đình Vũ (Nam Dinh Vu Industrial Park)' },
+    pin: { address: 'ĐT356, Đông Hải, Hải Phòng', lat: 20.8157463, lng: 106.8085801, source: 'Google', checked: '2026-12-27' },
+    note: '확인: 같은 공단 Khu 1의 Lô CN3-03(Google 주소)이 약 700m 남쪽 같은 창고 구역에 있고, 위성에서 창고·컨테이너 구역 앞 도로.',
+  },
+  {
+    id: 'tam-son', name: 'KCN Tam Sơn',
+    aliases: ['tam son', 'lang nghe tam son'],
+    requires: /bac ninh|tu son/,
+    lat: 21.1438976, lng: 105.9597361,
+    source: { provider: 'OpenStreetMap', ref: 'node/13041538598', osmName: 'Khu Công nghiệp làng nghề Tam Sơn' },
+    pin: { address: 'Tam Sơn, Bắc Ninh', lat: 21.1438976, lng: 105.9597361, source: 'OpenStreetMap node/13041538598', checked: '2026-12-27' },
+    note: '작은 목공 마을 공단(2006년 12ha). 공단 이름의 버스 정류장 자리이며 위성에서 공장 지붕이 바로 옆에 있다.',
   },
 ]
