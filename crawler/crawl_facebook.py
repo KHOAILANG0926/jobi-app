@@ -842,6 +842,7 @@ TOP_LEVEL_POSTS_JS = """
         .filter(el => !(el.parentElement && el.parentElement.closest(CAND)))
     const LINK = 'a[href*="/posts/"], a[href*="story_fbid"], a[href*="/permalink/"], a[href*="multi_permalinks"]'
     const SEE_MORE_RE = /^(더 보기|Xem thêm|See more)(\\.\\.\\.|…)?$/
+    const COMMENT_BTN_RE = /^((댓글|답변) 더 보기|답글 \\d+개( 모두)? 보기|Xem thêm bình luận|Xem \\d+ phản hồi|View more comments|View \\d+ repl(y|ies))$/
     // 이 게시물 본문 소속(댓글 등 중첩 후보·링크 아님)의 '더 보기' — 글자가 정확히 일치하는
     // 가장 안쪽 요소를 찾고, 클릭은 가장 가까운 role=button(없으면 그 요소)에 한다.
     // (2026-09-28 VPS: role=button만 찾던 방식은 실제 페이스북에서 펼치기 실패)
@@ -881,8 +882,11 @@ TOP_LEVEL_POSTS_JS = """
         return (src.includes('scontent') || src.includes('fbcdn')) && !src.includes('emoji') && width > 80
     }).map(img => img.src)
     const textOf = el => {
-        const preview = el.querySelector('[data-ad-preview="message"]')
-        const nodes = preview ? [preview] : [...el.querySelectorAll('[dir="auto"]')]
+        // 글쓴이 본문만 — 댓글은 글 안에 다시 들어 있는 후보 칸이라 이 글에 바로 속한 글자만 읽는다(한국 사이트 own_text와 같은 기준).
+        // 예전엔 본문 칸이 없는 글에서 댓글까지 모아 댓글의 '더 보기'를 글 잘림으로 보고, 남의 댓글이 공고 원문에 섞였다(2026-12-27 하노이 그룹 55개 중 24개).
+        const preview = [...el.querySelectorAll('[data-ad-preview="message"], [data-ad-comet-preview="message"]')].find(n => n.closest(CAND) === el)
+        const nodes = preview ? [preview]
+            : [...el.querySelectorAll('[dir="auto"]')].filter(n => n.closest(CAND) === el && !COMMENT_BTN_RE.test((n.innerText || '').trim()))
         const lines = []
         for (const n of nodes) {
             const t = (n.innerText || n.textContent || '').trim()
