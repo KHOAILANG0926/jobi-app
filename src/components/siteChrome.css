@@ -174,6 +174,8 @@ body:has(.layout--d) { background: #dbe1e8; }
 .site-footer__cs { min-width: 200px; }
 .site-footer__cs-h { margin-bottom: 8px !important; font-size: 14px; font-weight: 700; }
 .site-footer__cs-mail { margin-bottom: 4px !important; font-size: 18px; font-weight: 700; }
+.site-footer__cs-mail a { color: inherit; text-decoration: none; }
+.site-footer__cs-mail a:hover { text-decoration: underline; }
 .site-footer__links { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 20px 0 12px; border-top: 1px solid var(--ch-line); }
 .site-footer__links a { font-size: 13px; color: #494949; text-decoration: none; }
 .site-footer__links a:hover { text-decoration: underline; }

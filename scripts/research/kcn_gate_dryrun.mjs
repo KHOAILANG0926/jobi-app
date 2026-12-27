@@ -9,7 +9,7 @@
 // VietMap POI/Search 출처는 서버 API(/api/admin-vietmap, 하루 250회)로만 — 이 스크립트는 호출하지 않는다.
 import { distanceMeters } from '../../src/lib/locationCandidateMatch.ts'
 
-const UA = 'viecganban-research/1.0 (internal dry-run; contact support@viecganban.vn)'
+const UA = 'viecganban-research/1.0 (internal dry-run)'
 const BBOX = '20.95,105.85,21.45,106.5' // 박닌(+2025 통합된 박장) 일대
 const OVERPASS = ['https://overpass-api.de/api/interpreter']
 
