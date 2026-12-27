@@ -535,6 +535,13 @@ r1 = k.room_fields(RT, RA, today, "", "100000000000001")
 check("방 칸: 만원 단위 금액·역·층·제목", (r1["kind"], r1["title"], r1["region"], r1["address"], r1["room"], r1["facebook"]) == (
     "room", "Phòng one-room – 화곡역", "서울", "화곡역", {"roomType": "one", "deal": "monthly", "station": "화곡역", "floor": "4", "deposit": 500, "rent": 42, "fee": 8}, "100000000000001"))
 check("단위 없이 적은 방값", [k.room_money(*x) for x in ((1000000, "Cọc 1 triệu", True), (300000, "tháng 300", False), (2000000, "200/38", True), (380000, "200/38", False), (1500000, "cọc 1tr5", True), (425000, "425k", False), (0, "không cọc", True))] == [100, 30, 200, 38, 150, 42.5, 0])
+check("'3trăm'은 30만 원(3백만 아님)", [k.room_money(*x) for x in ((300000, "nhà 3trăm", False), (300000, "3 tram", False), (3000000, "nhà 3trăm", False), (5000000, "cọc 5triệu", True))] == [30, 30, None, 500])
+check("Facebook 영상 오류 안내는 원문이 아님", k.clean_post_text("Oneroom 신림동\n번역 보기\n죄송합니다. 이 동영상을 재생하는 중 문제가 발생했습니다.\n더 알아보기") == "Oneroom 신림동")
+asks = []
+_ai_was, k._ai_call = k._ai_call, lambda p, max_tokens=4000: asks.append(max_tokens) or "[]"
+k.ask_goods([{"text": RT} for _ in range(9)], "room")
+k._ai_call = _ai_was
+check("방·물건은 4개씩, 답 길이는 넉넉히(8개씩은 끊겼다)", asks == [8000] * 3)
 check("근거에 없는 금액은 비움", [k.room_money(*x) for x in ((400000, "tháng 300", False), (0, "Cọc 100", True), (5000000, "", True), (None, "5tr", True), (True, "1", True))] == [None] * 5)
 check("구하는 글·나간 방·지역 없는 글은 안 보냄, 연락처가 없으면 글 화면을 연다", [k.room_fields(RT, {**RA, **x}, today, "", f).get("skip") for x, f in (({"skip": "wanted"}, "1000001"), ({"skip": "gone"}, "1000001"), ({"sido": ""}, "1000001"), ({"area": "신림동"}, "1000001"), ({}, ""))] == ["wanted", "gone", "no_area", "no_area", "no_phone"])
 check("전세라는 말이 글에 없으면 월세로", k.room_fields(RT, {**RA, "deal": "jeonse"}, today, "", "1000001")["room"]["deal"] == "monthly")
