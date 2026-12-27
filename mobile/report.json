@@ -5,9 +5,9 @@
     "path": "/",
     "vw": 390,
     "scrollW": 390,
-    "height": 9285,
+    "height": 4182,
     "wide": [],
-    "smallText": 67,
+    "smallText": 78,
     "errors": []
   },
   {
@@ -16,9 +16,9 @@
     "path": "/viec-lam/tim-kiem",
     "vw": 390,
     "scrollW": 390,
-    "height": 5848,
+    "height": 5851,
     "wide": [],
-    "smallText": 10,
+    "smallText": 7,
     "errors": []
   },
   {
@@ -27,9 +27,9 @@
     "path": "/viec-lam/khu-vuc",
     "vw": 390,
     "scrollW": 390,
-    "height": 7296,
+    "height": 7271,
     "wide": [],
-    "smallText": 12,
+    "smallText": 9,
     "errors": []
   },
   {
@@ -38,9 +38,9 @@
     "path": "/ban-do",
     "vw": 390,
     "scrollW": 390,
-    "height": 1661,
+    "height": 2166,
     "wide": [],
-    "smallText": 6,
+    "smallText": 65,
     "errors": []
   },
   {
@@ -49,7 +49,7 @@
     "path": "/viec-han-quoc",
     "vw": 390,
     "scrollW": 390,
-    "height": 1063,
+    "height": 1066,
     "wide": [],
     "smallText": 0,
     "errors": []
@@ -60,7 +60,7 @@
     "path": "/dang-tin",
     "vw": 390,
     "scrollW": 390,
-    "height": 9375,
+    "height": 9330,
     "wide": [],
     "smallText": 4,
     "errors": []
@@ -71,7 +71,7 @@
     "path": "/viec-lam/da-luu",
     "vw": 390,
     "scrollW": 390,
-    "height": 1079,
+    "height": 1081,
     "wide": [],
     "smallText": 4,
     "errors": []
@@ -82,51 +82,51 @@
     "path": "/viec-lam/sb-4824",
     "vw": 390,
     "scrollW": 390,
-    "height": 3649,
+    "height": 3624,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "iphone",
-    "name": "detail-8077",
-    "path": "/viec-lam/sb-8077",
+    "name": "detail-8814",
+    "path": "/viec-lam/sb-8814",
     "vw": 390,
     "scrollW": 390,
-    "height": 3758,
+    "height": 4770,
+    "wide": [],
+    "smallText": 16,
+    "errors": []
+  },
+  {
+    "device": "iphone",
+    "name": "detail-8809",
+    "path": "/viec-lam/sb-8809",
+    "vw": 390,
+    "scrollW": 390,
+    "height": 4434,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "iphone",
-    "name": "detail-8076",
-    "path": "/viec-lam/sb-8076",
+    "name": "detail-8808",
+    "path": "/viec-lam/sb-8808",
     "vw": 390,
     "scrollW": 390,
-    "height": 5906,
+    "height": 4442,
     "wide": [],
-    "smallText": 13,
+    "smallText": 16,
     "errors": []
   },
   {
     "device": "iphone",
-    "name": "detail-7977",
-    "path": "/viec-lam/sb-7977",
+    "name": "detail-8805",
+    "path": "/viec-lam/sb-8805",
     "vw": 390,
     "scrollW": 390,
-    "height": 5426,
-    "wide": [],
-    "smallText": 13,
-    "errors": []
-  },
-  {
-    "device": "iphone",
-    "name": "detail-7971",
-    "path": "/viec-lam/sb-7971",
-    "vw": 390,
-    "scrollW": 390,
-    "height": 5313,
+    "height": 6960,
     "wide": [],
     "smallText": 13,
     "errors": []
@@ -137,9 +137,9 @@
     "path": "/",
     "vw": 360,
     "scrollW": 360,
-    "height": 9429,
+    "height": 4200,
     "wide": [],
-    "smallText": 67,
+    "smallText": 78,
     "errors": []
   },
   {
@@ -148,9 +148,9 @@
     "path": "/viec-lam/tim-kiem",
     "vw": 360,
     "scrollW": 360,
-    "height": 5848,
+    "height": 5851,
     "wide": [],
-    "smallText": 10,
+    "smallText": 7,
     "errors": []
   },
   {
@@ -159,9 +159,9 @@
     "path": "/viec-lam/khu-vuc",
     "vw": 360,
     "scrollW": 360,
-    "height": 7296,
+    "height": 7271,
     "wide": [],
-    "smallText": 12,
+    "smallText": 9,
     "errors": []
   },
   {
@@ -170,9 +170,9 @@
     "path": "/ban-do",
     "vw": 360,
     "scrollW": 360,
-    "height": 1685,
+    "height": 2182,
     "wide": [],
-    "smallText": 6,
+    "smallText": 65,
     "errors": []
   },
   {
@@ -181,7 +181,7 @@
     "path": "/viec-han-quoc",
     "vw": 360,
     "scrollW": 360,
-    "height": 1008,
+    "height": 1011,
     "wide": [],
     "smallText": 2,
     "errors": []
@@ -192,7 +192,7 @@
     "path": "/dang-tin",
     "vw": 360,
     "scrollW": 360,
-    "height": 9516,
+    "height": 9471,
     "wide": [],
     "smallText": 4,
     "errors": []
@@ -203,7 +203,7 @@
     "path": "/viec-lam/da-luu",
     "vw": 360,
     "scrollW": 360,
-    "height": 1103,
+    "height": 1105,
     "wide": [],
     "smallText": 4,
     "errors": []
@@ -214,51 +214,51 @@
     "path": "/viec-lam/sb-4824",
     "vw": 360,
     "scrollW": 360,
-    "height": 3769,
+    "height": 3727,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "galaxy",
-    "name": "detail-8077",
-    "path": "/viec-lam/sb-8077",
+    "name": "detail-8814",
+    "path": "/viec-lam/sb-8814",
     "vw": 360,
     "scrollW": 360,
-    "height": 3836,
+    "height": 4911,
+    "wide": [],
+    "smallText": 16,
+    "errors": []
+  },
+  {
+    "device": "galaxy",
+    "name": "detail-8809",
+    "path": "/viec-lam/sb-8809",
+    "vw": 360,
+    "scrollW": 360,
+    "height": 4652,
     "wide": [],
     "smallText": 13,
     "errors": []
   },
   {
     "device": "galaxy",
-    "name": "detail-8076",
-    "path": "/viec-lam/sb-8076",
+    "name": "detail-8808",
+    "path": "/viec-lam/sb-8808",
     "vw": 360,
     "scrollW": 360,
-    "height": 6367,
+    "height": 4498,
     "wide": [],
-    "smallText": 13,
+    "smallText": 16,
     "errors": []
   },
   {
     "device": "galaxy",
-    "name": "detail-7977",
-    "path": "/viec-lam/sb-7977",
+    "name": "detail-8805",
+    "path": "/viec-lam/sb-8805",
     "vw": 360,
     "scrollW": 360,
-    "height": 5683,
-    "wide": [],
-    "smallText": 13,
-    "errors": []
-  },
-  {
-    "device": "galaxy",
-    "name": "detail-7971",
-    "path": "/viec-lam/sb-7971",
-    "vw": 360,
-    "scrollW": 360,
-    "height": 5639,
+    "height": 7152,
     "wide": [],
     "smallText": 13,
     "errors": []
