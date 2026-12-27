@@ -754,13 +754,19 @@ def next_group(state: dict) -> str:
     return min(daily, key=read_at)["url"]
 
 
-SCHEDULE_GAP_HOURS = 7
+SCHEDULE_GAP_HOURS = 8
+SCHEDULE_DAY_HOURS = range(7, 23)  # 베트남 시각 — 밤에는 읽지 않는다
 
 
-def read_recently(state: dict, now: datetime | None = None) -> bool:
-    """정기 수집 목록(daily)을 SCHEDULE_GAP_HOURS 안에 읽었는가. GitHub 예약이 자주 빠져 예약 자리를 여러 개 두므로, 이미 읽었으면 나머지 자리는 쉰다(하루 두 번 유지)."""
+def should_rest(state: dict, now: datetime | None = None) -> str:
+    """자동 실행(GitHub 예약·Zalo 정기 수집 뒤)이 이번에 쉴 이유, 없으면 "". 예약이 자주 빠져 자리를 여러 개 두므로, 밤이거나 정기 수집 목록(daily)을 SCHEDULE_GAP_HOURS 안에 읽었으면 쉰다(하루 두 번까지)."""
+    now = now or datetime.now().astimezone()
+    if now.astimezone(timezone(timedelta(hours=7))).hour not in SCHEDULE_DAY_HOURS:
+        return "밤 시간"
     last = max(state.get(t["url"], {}).get("updated_at", "") for t in TARGETS if t.get("daily"))
-    return bool(last) and (now or datetime.now()) - datetime.fromisoformat(last) < timedelta(hours=SCHEDULE_GAP_HOURS)
+    if last and now - datetime.fromisoformat(last).astimezone() < timedelta(hours=SCHEDULE_GAP_HOURS):
+        return f"{SCHEDULE_GAP_HOURS}시간 안에 이미 읽음"
+    return ""
 
 
 def save_and_mark_seen(to_save: list[dict], seen_state: dict, group_stats: list[dict]) -> list[dict]:
@@ -1959,8 +1965,9 @@ async def main(argv=None) -> int:
     wanted = [g.strip() for g in args.group.split(",") if g.strip()]
     if wanted == ["next"]:
         state = load_seen_state()
-        if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and read_recently(state):
-            print(f"  · 이번 예약은 쉼: {SCHEDULE_GAP_HOURS}시간 안에 이미 읽음")
+        rest = should_rest(state) if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_run") else ""
+        if rest:
+            print(f"  · 이번 예약은 쉼: {rest}")
             return 0
         wanted = [next_group(state)]
         print(f"  ▶ 이번 차례: {wanted[0]}")
