@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { askJSON } from '../ocr/ai-ask.mjs'
+import { translateCommunity } from './community-translate.mjs'
 import { translatableTexts, cardTexts, rejectReason, trKey, TRANSLATE_VERSION, TRANSLATE_MAX_TRIES, TR_LANGS } from '../../src/lib/jobTranslation.ts'
 import { cardTitle } from '../../src/lib/cardText.ts'
 import { compileDict, lookupIn } from '../../src/lib/i18nLookup.ts'
@@ -126,8 +127,9 @@ async function main() {
   const client = new pg.Client({ connectionString: SUPABASE_DB_URL })
   await client.connect()
   const n = { target: 0, done: 0, skipped: 0, failed: 0, waiting: 0, asked: 0, rejected: 0, retry: 0, exhausted: 0, reused: 0, calls: 0, inTok: 0, outTok: 0 }
-  let stop = ''
+  let stop = '', community = null
   try {
+    community = await translateCommunity(client, translateTexts, { dry }).catch((e) => ({ error: String(e?.message ?? '').slice(0, 80) })) // 커뮤니티가 막혀도 공고 번역은 한다
     // 공개 중인 공고(목록·상세가 읽는 조건과 같음: active·관리자 숨김 아님), 새 공고부터. 시험 공고는 AI를 부르지 않는다.
     const { rows } = await client.query(`
       select j.id, j.title, j.company, j.description, j.salary, j.hours, j.work_days, j.job_duration, j.age_requirement, j.education, j.preference,
@@ -188,9 +190,12 @@ async function main() {
   const usd = estimateUsd(TRANSLATE_MODEL, n.inTok, n.outTok)
   const line = `대상 ${n.target} · 이번 처리 ${n.done} · 변화 없음 ${n.skipped} · 다음 실행으로 ${n.waiting} · 실패 ${n.failed} · AI 호출 ${n.calls}회 · 물은 줄 ${n.asked} · 재사용 ${n.reused} · 버린 번역 ${n.rejected} · 다시 물음 ${n.retry} · 포기(원문 유지) ${n.exhausted} · 토큰 입력 ${n.inTok}/출력 ${n.outTok} · 예상 $${usd.toFixed(4)}${stop === 'budget' ? ` · 월 한도(${BUDGET_API})에 닿아 멈춤` : ''}`
   console.log(`번역 끝: ${line}`)
+  const c = community
+  const cline = !c || c.error ? `커뮤니티 번역 오류: ${c?.error ?? '실행 못 함'}` : `커뮤니티: 대상 ${c.target} · 처리 ${c.done} · 실패 ${c.failed} · AI ${c.calls}회 · 버린 번역 ${c.rejected} · 예상 $${estimateUsd(TRANSLATE_MODEL, c.inTok, c.outTok).toFixed(4)}${c.stop ? ` · 멈춤(${c.stop})` : ''}`
+  console.log(!c || c.error ? `::warning::${cline}` : cline)
   if (process.env.GITHUB_STEP_SUMMARY) {
     const { appendFileSync } = await import('node:fs')
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### 공고 번역(${TRANSLATE_MODEL}, ${TRANSLATE_VERSION})\n${line}\n`)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### 공고 번역(${TRANSLATE_MODEL}, ${TRANSLATE_VERSION})\n${line}\n\n${cline}\n`)
   }
   if (stop === 'budget') console.log(`::warning::공고 번역 월 한도(${BUDGET_API})에 닿았습니다 — 남은 공고는 다음 달 또는 한도 조정 뒤 이어서 번역합니다.`)
 }

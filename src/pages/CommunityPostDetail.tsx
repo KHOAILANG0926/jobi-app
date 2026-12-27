@@ -1,8 +1,9 @@
 // 익명 게시판 글 보기(대표 2026-12-26 승인 시안): 회사 · 별명만 표시, 답글 한 단계, 글쓴이 댓글에는 '작성자' 표시(DB가 정함).
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Heart, MessageCircle } from 'lucide-react'
-import { Avatar, CompanyInput, useLoginGate, useMask } from '../components/community/boardParts'
+import { TranslateNotice } from '../components/TranslateNotice'
+import { Avatar, CompanyInput, Nick, useLoginGate, useMask } from '../components/community/boardParts'
 import { ReportButton } from '../components/ReportButton'
 import { PHONE_MESSAGE, boardError, channelOf, companyPath, hasPhone, shortCount } from '../lib/communityBoard'
 import {
@@ -10,10 +11,11 @@ import {
 } from '../lib/communityStorage'
 import { useT } from '../lib/i18n'
 import { timeAgo as sharedTimeAgo } from '../lib/timeAgo'
+import { useCommunityTranslation } from '../lib/useCommunityTranslation'
 const timeAgo = (iso: string) => sharedTimeAgo(iso, { dateStyle: 'long' })
 
 const Who = ({ company, name, isAuthor }: { company?: string; name: string; isAuthor?: boolean }) => (
-  <span className="cb-who"><span translate="no">{company && <>{company} · </>}<b>{name}</b></span>{isAuthor && <em>Tác giả</em>}</span>
+  <span className="cb-who"><span>{company && <span translate="no">{company} · </span>}<b><Nick name={name} /></b></span>{isAuthor && <em>Tác giả</em>}</span>
 )
 
 export function CommunityPostDetail() {
@@ -37,6 +39,9 @@ export function CommunityPostDetail() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const userId = user?.id
+  const [original, setOriginal] = useState(false)
+  const trPost = useCommunityTranslation('post', useMemo(() => (id ? [id] : []), [id]))
+  const trComment = useCommunityTranslation('comment', useMemo(() => comments.map((c) => c.id), [comments]))
 
   const reload = useCallback(async () => {
     if (!id) return
@@ -96,7 +101,7 @@ export function CommunityPostDetail() {
   const comment = (c: PostComment, reply = false) => (
     <div key={c.id} className={reply ? 'cb-reply' : 'cb-comment'}>
       <div className="cb-comment__top"><Who company={c.company} name={c.authorName} isAuthor={c.isAuthor} /><small>{timeAgo(c.createdAt)}</small></div>
-      <p translate="no">{c.body}</p>
+      <p translate="no">{original ? c.body : trComment(c.id, c.body)}</p>
       <div className="cb-nums">
         <button type="button" className={likedComments.has(c.id) ? 'is-on' : ''} aria-pressed={likedComments.has(c.id)} aria-label="Thích" onClick={() => likeComment(c)}><Heart size={16} aria-hidden />{c.likes ?? 0}</button>
         <button type="button" onClick={() => { if (!need()) setReplyTo(c) }}>Trả lời</button>
@@ -112,8 +117,9 @@ export function CommunityPostDetail() {
       <div className="cb-bar"><button type="button" aria-label="Quay lại cộng đồng" onClick={() => navigate('/cong-dong')}>‹</button><Link to={post.channel ? `/cong-dong?kenh=${post.channel}` : '/cong-dong'}>{ch.label}</Link></div>
       <article className="cb-card cb-read">
         <header className="cb-post__head"><Avatar {...ch} /><div><Who company={post.company} name={post.authorName} /><small><span>{timeAgo(post.createdAt)}</span> · <span>{`${shortCount(post.views)} lượt xem`}</span></small></div></header>
-        <h1 translate="no">{post.title}</h1>
-        <div className="cb-read__body" translate="no">{post.body}</div>
+        <TranslateNotice original={original} onToggle={() => setOriginal((v) => !v)} />
+        <h1 translate="no">{original ? post.title : trPost(post.id, post.title)}</h1>
+        <div className="cb-read__body" translate="no">{original ? post.body : trPost(post.id, post.body)}</div>
         {post.photoUrls.length > 0 && <div className="cb-read__photos">{post.photoUrls.map((u) => <img key={u} src={u} alt="" loading="lazy" />)}</div>}
         {post.company && <Link className="cb-tocompany" to={companyPath(post.company)}><b translate="no">{post.company}</b><span>Đánh giá và việc đang tuyển ›</span></Link>}
         <div className="cb-nums">

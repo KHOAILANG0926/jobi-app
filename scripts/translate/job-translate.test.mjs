@@ -106,3 +106,29 @@ import { jobTexts, dictionaryCovers } from './job-translate.mjs'
   assert.ok(t.includes('Làm ca đêm tại nhà máy') && !t.includes('8 - 10 triệu/tháng'))
   console.log('job-translate: 사전 겹침 시험 통과')
 }
+// 커뮤니티 번역(2026-12-27): 글마다 따로 묻고, 답 모양이 틀린 글만 횟수를 세며, 통신 장애·한도는 저장하지 않는다
+{
+  const { translateCommunity, COMMUNITY_BUDGET } = await import('./community-translate.mjs')
+  const run = async (rows, ask, { left = 99, table = 'x' } = {}) => {
+    const saved = [], asked = []
+    const client = { query: async (sql, v) => {
+      if (sql.includes('to_regclass')) return { rows: [{ t: table }] }
+      if (sql.includes('external_api_reserve')) { assert.equal(v[0], COMMUNITY_BUDGET); return { rows: [{ ok: left-- > 0 }] } }
+      if (sql.includes('insert into')) { saved.push(v); return { rows: [] } }
+      return { rows }
+    } }
+    const n = await translateCommunity(client, (t, o) => translateTexts(t, { ...o, ask: async (p) => { const items = JSON.parse(p.split('Items:\n').at(-1)); asked.push(items); return ask(items) } }))
+    return { n, saved, asked }
+  }
+  const row = (id, ...texts) => ({ kind: 'post', id, texts, hash: 'h', prev: {} })
+  const good = (items) => ({ ko: items.map((t) => '번역 ' + (t.match(/\d+/g) ?? []).join(' ')), en: items.map((t) => 'tr ' + (t.match(/\d+/g) ?? []).join(' ')) })
+  const a = await run([row('1', 'Tiêu đề', 'Dòng một\n\n• Ngày thường: 150%'), row('2', 'Khác', null)], good)
+  assert.deepEqual(a.asked, [['Tiêu đề', 'Dòng một', 'Ngày thường: 150%'], ['Khác']], '글마다 따로, 줄마다')
+  assert.equal(a.saved.length, 4); assert.equal(a.saved[0][3]['Ngày thường: 150%'], '번역 150')
+  const bad = await run([row('1', 'Xấu lắm')], () => ({ ko: [], en: [] }))
+  assert.deepEqual([bad.saved.length, bad.saved[0][6]], [2, { 'Xấu lắm': { n: 1, r: 'answer' } }])
+  assert.equal((await run([row('1', 'Xin chào')], () => { throw new Error('AI HTTP 529') })).saved.length, 0)
+  const over = await run([row('1', 'Xin chào')], good, { left: 0 })
+  assert.deepEqual([over.n.stop, over.saved.length, over.asked.length], ['budget', 0, 0])
+  assert.equal((await run([row('1', 'Xin chào')], good, { table: null })).n.stop, 'no_table')
+}

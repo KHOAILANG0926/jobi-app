@@ -7,6 +7,7 @@ import { ReportButton } from '../components/ReportButton'
 import { useJobs } from '../context/JobsContext'
 import { REVIEW_ITEMS, boardPosts, companyPath, mergeSummaries, reviewScore, sameCompany, score1, type ReviewSummary } from '../lib/communityBoard'
 import { loadCompanyReviews, loadPosts, loadReviewState, loadReviewSummaries, recheckCompanyReview, type CommunityPost, type CompanyReview, type ReviewState } from '../lib/communityStorage'
+import { useCommunityTranslation } from '../lib/useCommunityTranslation'
 
 export function CommunityCompany() {
   const { name = '' } = useParams<{ name: string }>()
@@ -33,6 +34,8 @@ export function CommunityCompany() {
   const reviews = useMemo(() => all.filter((r) => sameCompany(r.company, name)).slice(0, unlocked ? undefined : 1), [all, name, unlocked])
   const hiddenCount = unlocked || !sum ? 0 : sum.count - reviews.length
   const talk = useMemo(() => boardPosts(posts, { company: name, sort: 'new' }).slice(0, 5), [posts, name])
+  const trPost = useCommunityTranslation('post', useMemo(() => talk.map((p) => p.id), [talk]))
+  const tr = useCommunityTranslation('review', useMemo(() => reviews.map((r) => r.id), [reviews]))
   const hiring = useMemo(() => jobs.filter((j) => sameCompany(j.company, name)), [jobs, name])
   const write = (what: 'this' | 'mine') => { if (!need()) setOpen(what) }
 
@@ -60,9 +63,9 @@ export function CommunityCompany() {
           {reviews.map((r) => (
             <div key={r.id} className="cb-review">
               <div><b>{score1(reviewScore(r))}</b> <Stars n={reviewScore(r)} /></div>
-              <p translate="no">“{r.headline}”</p>
-              <small><span>{r.stillWorking ? 'Đang làm' : 'Đã nghỉ'}</span>{r.jobRole && <> · <span translate="no">{r.jobRole}</span></>}</small>
-              {([['👍', 'Điểm tốt', r.pros], ['👎', 'Điểm chưa tốt', r.cons], ['🚪', 'Lý do nghỉ', r.leaveReason]] as const).map(([icon, label, text]) => text && <div key={label} className="cb-said"><b>{icon} <span>{label}</span></b><span translate="no">{text}</span></div>)}
+              <p translate="no">“{tr(r.id, r.headline)}”</p>
+              <small><span>{r.stillWorking ? 'Đang làm' : 'Đã nghỉ'}</span>{r.jobRole && <> · <span translate="no">{tr(r.id, r.jobRole)}</span></>}</small>
+              {([['👍', 'Điểm tốt', r.pros], ['👎', 'Điểm chưa tốt', r.cons], ['🚪', 'Lý do nghỉ', r.leaveReason]] as const).map(([icon, label, text]) => text && <div key={label} className="cb-said"><b>{icon} <span>{label}</span></b><span translate="no">{tr(r.id, text)}</span></div>)}
               {menu === r.id ? <ReportButton targetType="community_post" targetId={`review:${r.id}`} snapshot={{ title: r.headline, company: r.company, url: companyPath(r.company) }} />
                 : <button type="button" className="cb-more" aria-label="Thêm" onClick={() => setMenu(r.id)}>⋯</button>}
             </div>
@@ -83,7 +86,7 @@ export function CommunityCompany() {
           )}
         </section>
       )}
-      {talk.length > 0 && <section className="cb-card"><h2 className="cb-h2">Chuyện ở công ty này</h2>{talk.map((p) => <PostItem key={p.id} post={p} />)}</section>}
+      {talk.length > 0 && <section className="cb-card"><h2 className="cb-h2">Chuyện ở công ty này</h2>{talk.map((p) => <PostItem key={p.id} post={p} tr={trPost} />)}</section>}
       {!loading && !failed && !sum && <div className="cb-card cb-empty"><p>Chưa ai đánh giá công ty này. Bạn mở hàng nhé?</p><button type="button" className="cb-write" onClick={() => write('this')}>Viết đánh giá</button></div>}
       {open && <ReviewModal company={open === 'this' ? name : ''} onClose={() => setOpen(null)} onDone={reload} />}
     </div>
