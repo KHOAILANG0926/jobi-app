@@ -7,16 +7,8 @@ name: Facebook 공고 수집 (정기 지역별 + 수동 미리 보기·1건 저�
 #   저장(save)과 같은 GitHub 서버·같은 DB·판독 열쇠 단계를 쓰며, 수집을 켜는 것이 아니다(새 글을 읽지 않음).
 # 키(쿠키·서버 키)는 GitHub Secrets에만. 미리 보기 결과 파일은 1일 보관 후 삭제되는 비공개 artifact.
 on:
-  # 정기 수집(대표 2026-12-27 "한 번에 하지 말고 하루에 한두 개씩"): 하루 두 번, 한 번에 그룹 1곳·새 글 10건까지. 그룹 목록은 crawl_facebook.TARGETS의 daily.
-  # Zalo 수집(3시간마다 23분)과 같은 서버라 시각을 겹치지 않게 둔다.
-  schedule:
-    # GitHub 예약이 자주 빠져(Zalo 하루 8번 중 약 3번 실행) 아침·저녁에 자리를 여러 개 둔다. 8시간 안에 읽었거나 밤이면 바로 쉰다(crawl_facebook.should_rest) — 실제 수집은 하루 두 번 그대로.
-    - cron: '17 1-5,13-15 * * *'  # 08:17~12:17·20:17~22:17(베트남)
-  # 위 예약이 한 번도 안 돌아(12-27 확인) 실제로 도는 Zalo 예약에 붙인다(대표 2026-12-27 "Zalo 예약에 붙이기"): Zalo 정기 수집이 끝나면 이어서 한 번. Zalo가 실패해도 Facebook은 돈다.
-  workflow_run:
-    workflows: ['Zalo 채용 그룹 수집 (클라우드 VPS, QR 로그인 1회 유지)']
-    types: [completed]
-    branches: [master]
+  # 정기 수집은 DB 시계가 부른다(2026-12-28, supabase/migrations/20261228090000_crawl_timer.sql — GitHub 예약은 자주 빠져서 지움).
+  # 하루 두 번, 한 번에 그룹 1곳·새 글 10건까지(대표 2026-12-27). timer=true면 밤이거나 8시간 안에 읽었을 때 쉰다(crawl_facebook.should_rest).
   workflow_dispatch:
     inputs:
       mode:
@@ -46,6 +38,11 @@ on:
         description: 'save일 때만: 미리 보기 실행 번호(run id)'
         required: false
         default: ''
+      timer:
+        description: 'DB 시계가 부른 정기 수집 표시(밤·8시간 안에 읽었으면 쉼). 손으로 돌릴 때는 끔'
+        type: boolean
+        required: false
+        default: false
       hold_company:
         description: 'retry_held일 때만(선택): 보류함 회사 이름(정확히 일치) — 다시 볼 때가 된 그 한 줄만 처리, 비우면 기존대로 최대 5건'
         required: false
@@ -65,8 +62,7 @@ jobs:
   one:
     environment: ops-keys  # S4: 운영 열쇠는 master에서만 받는 환경(브랜치·PR 코드에는 안 줌)
     # S4(#822): Facebook 쿠키·서비스 키를 쓰므로 master 코드로만 돈다(다른 브랜치에서 수동 실행하면 그 브랜치 코드가 열쇠를 가짐 — 최종 독립 검토)
-    # Zalo 수동 실행(로그인·시험) 뒤에는 따라 돌지 않는다 — 정기 실행 뒤에만.
-    if: github.ref == 'refs/heads/master' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'schedule')
+    if: github.ref == 'refs/heads/master'
     # 2026-11-06 Lee: Facebook은 로그인한 곳과 같은 IP(AZDIGI VPS 103.221.223.71)에서만 접속한다.
     # GitHub 서버(미국, 매번 다른 IP)에서 돌리자 session_expired(run 42152363009). VPS에 이미 연결된 실행기(crawler)에서 실행.
     # 2026-11-11: Facebook에 접속하는 건 미리 보기(dryrun)뿐 — 저장(save)은 미리 본 결과만 등록 입구로 보내므로 GitHub 서버에서 돈다
@@ -83,6 +79,7 @@ jobs:
       ACCOUNT: ${{ inputs.account }}
       # next = 수집 목록에서 이번 차례 1곳(crawl_facebook.next_group). 수동 실행은 고른 그룹 1개
       GROUP: ${{ inputs.group || 'next' }}
+      CRAWL_TIMER: ${{ inputs.timer }}
       POST_KEY: ${{ inputs.post_key }}
       DRYRUN_RUN_ID: ${{ inputs.dryrun_run_id }}
       HOLD_ONLY: ${{ inputs.hold_company }}
