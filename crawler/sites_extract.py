@@ -727,6 +727,13 @@ def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) ->
     return out
 
 
+def layer_text(pg) -> str:
+    """화면 위에 떠 있는 창(공지·로그인 요구)의 글 — 번호는 가린다. 없으면 ''."""
+    box = pg.locator("#layers, .aw-root, [role=dialog]")
+    text = " / ".join(" ".join(box.nth(i).inner_text(timeout=3000).split()) for i in range(min(box.count(), 4)))
+    return re.sub(r"\d(?=[\d. ]*\d{3})", "#", text)[:1500]
+
+
 def reveal_probe(url: str) -> int:
     """Muaban 연락처 자동 확보 가능 여부 1건 진단(저장 없음): 저장해 둔 세션으로 공고 상세를 브라우저로 열어 사이트의 '번호 보기' 버튼을 사람처럼 1번 누르고,
     번호가 풀리는지(끝 3자리만)·그 요청 결과 상태를 출력한다. 요청 형식(암호화 칸 등)은 사이트 화면 스크립트가 만든다 — 직접 만들지 않는다."""
@@ -761,8 +768,15 @@ def reveal_probe(url: str) -> int:
                 print("== 판정: 차단됨(" + str(blocked) + ")")
                 return 0
             print("== 번호 보기: 버튼", pg.get_by_role("button", name=REVEAL_BUTTON).count(), "· 글자", pg.get_by_text(REVEAL_BUTTON).count())
-            shown = reveal_on_page(pg)
-            print("== 누른 뒤 로그인 요구:", "있음" if re.search(r"đăng nhập", pg.inner_text("body"), re.I) else "없음")
+            print("== 떠 있는 창(누르기 전):", layer_text(pg) or "없음")
+            pg.keyboard.press("Escape")  # 공지는 닫기만 한다 — 동의·수락 단추는 누르지 않는다
+            pg.wait_for_timeout(1500)
+            try:
+                shown = reveal_on_page(pg)
+            except Exception as exc:  # noqa: BLE001 — 진단: 못 누른 것도 결과다
+                shown = []
+                print("== 누르기 실패:", type(exc).__name__)
+            print("== 떠 있는 창(누른 뒤):", layer_text(pg) or "없음")
             print("== 클릭 후 새로 나타난 번호(끝 3자리):", ["…" + re.sub(r"\D", "", x)[-3:] for x in shown][:3] or "없음")
             print("== 번호 요청:", seen[:6] or "없음")
             blocked = v.blocked(r.status if r else 0, pg.content())
