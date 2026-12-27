@@ -61,8 +61,8 @@ export async function adminApi(method: 'GET' | 'POST', path: string, body?: obje
 }
 const api = (method: 'GET' | 'POST', body?: object, query = '') => adminApi(method, `users&operation=line-picks${query}`, body)
 
-/** onDecidedDuplicates = 결정이 끝난 중복 번호를 공고 목록에 알린다(처리 필요에서 뺌, 대표 2026-12-26) — 게시판에서 결정하면 다시 읽으며 바로 갱신된다. */
-export function AdminLinePicks({ onDecidedDuplicates }: { onDecidedDuplicates?: (ids: ReadonlySet<number>) => void }) {
+/** onDuplicates = 결정이 끝난 중복(처리 필요에서 뺌, 대표 2026-12-26)과 아직 고르지 않은 중복 의심(오래돼도 처리 필요에 둠) 번호를 공고 목록에 알린다 — 게시판에서 결정하면 다시 읽으며 바로 갱신된다. */
+export function AdminLinePicks({ onDuplicates }: { onDuplicates?: (decided: ReadonlySet<number>, suspects: ReadonlySet<number>) => void }) {
   const [items, setItems] = useState<Pending[]>([])
   const [dups, setDups] = useState<DupSuspect[]>([])
   const [decisions, setDecisions] = useState<Decision[]>([])
@@ -77,7 +77,7 @@ export function AdminLinePicks({ onDecidedDuplicates }: { onDecidedDuplicates?: 
   const [more, setMore] = useState(false)
   const load = async (v = view) => {
     const query = `&page=${v.page}${v.q ? `&q=${encodeURIComponent(v.q)}` : ''}${v.common ? '&scope=common' : ''}`
-    try { const r = await api('GET', undefined, query); setItems(r.pending); setDups(r.duplicates ?? []); onDecidedDuplicates?.(new Set<number>(r.decidedDuplicates ?? [])); setDecisions(r.decisions ?? []); setMore(!!r.decisionPage?.more); setError('') }
+    try { const r = await api('GET', undefined, query); setItems(r.pending); setDups(r.duplicates ?? []); onDuplicates?.(new Set<number>(r.decidedDuplicates ?? []), new Set<number>((r.duplicates ?? []).map((d: DupSuspect) => d.jobId))); setDecisions(r.decisions ?? []); setMore(!!r.decisionPage?.more); setError('') }
     catch (e) { setError(e instanceof Error ? e.message : 'Lỗi tải danh sách') }
   }
   const go = (v: typeof view) => { setView(v); void load(v) }
