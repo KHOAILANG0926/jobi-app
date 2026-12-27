@@ -1,6 +1,7 @@
 // 익명 게시판 판정 시험(대표 2026-12-26). 실행: npm test
-import { boardError, boardPosts, categoryOf, channelOf, companyPath, hasPhone, randomNick, reviewedCompanies, sameCompany, shortCount, trendingKeywords, weeklyChannels, PHONE_MESSAGE } from './communityBoard.ts'
-import type { CommunityPost, CompanyReview } from './communityStorage.ts'
+import { boardError, boardPosts, categoryOf, channelOf, companyPath, CHANNELS, REVIEW_ERRORS, hasPhone, liveChannel, mergeSummaries, randomNick, sameCompany, shortCount, trendingKeywords, weeklyChannels, PHONE_MESSAGE } from './communityBoard.ts'
+import type { CommunityPost } from './communityStorage.ts'
+import { reviewTextProblem } from './communityReviewRules.mjs'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 const NOW = Date.parse('2026-12-26T12:00:00Z')
 const post = (id: string, x: Partial<CommunityPost> = {}): CommunityPost => ({ id, category: 'question', channel: 'talk', title: 't', body: 'b', authorName: 'Sóc', photoUrls: [], likes: 0, commentsCount: 0, views: 0, createdAt: '2026-12-26T00:00:00Z', ...x })
@@ -18,11 +19,19 @@ assert(boardPosts(posts, { sort: 'new', channel: 'pay' }).length === 1 && boardP
 assert(boardPosts(posts, { sort: 'new', search: 'Tăng ca' }).map((p) => p.id).join('') === 'ac', '키워드 검색')
 assert(trendingKeywords(posts, NOW).sort().join('|') === 'Chậm lương|Tăng ca' && trendingKeywords([], NOW).length === 0, '실제 글에 나온 말만')
 assert(weeklyChannels(posts, NOW).join() === 'talk,pay' && weeklyChannels([], NOW).length === 0, '주간 채널(예전 분류 제외)')
-assert(channelOf({ category: 'tip' }).label === 'Mẹo hay' && channelOf({ category: 'review', channel: 'boss' }).icon === '😤' && categoryOf('pay') === 'review' && categoryOf('love') === 'question', '예전 분류 이름 유지')
+assert(channelOf({ category: 'tip' }).label === 'Mẹo hay' && channelOf({ category: 'review', channel: 'company' }).icon === '🔥' && categoryOf('pay') === 'review' && categoryOf('talk') === 'question', '예전 분류 이름 유지')
+assert(CHANNELS.length === 4 && ['boss', 'factory', 'cafe', 'company'].every((c) => liveChannel(c) === 'company') && liveChannel('love') === 'talk' && liveChannel('pay') === 'pay' && !liveChannel(null) && !liveChannel('x'), '채널 4개(예전 채널은 합쳐 보임)')
 
-const rv = (company: string, n: number, recommend: boolean): CompanyReview => ({ id: company + n, company, recommend, pay: n, hours: n, boss: n, food: n, mood: n, headline: 'x', stillWorking: true, createdAt: '' })
-const [top] = reviewedCompanies([rv('B', 1, false), rv('Canon', 5, true), rv(' canon ', 2, false)])
-assert(top.count === 2 && top.score === 3.5 && top.recommendPct === 50 && top.items.pay === 3.5, '회사 점수')
+const sm = (company: string, count: number, n: number, recommendPct: number) => ({ company, count, score: n, recommendPct, items: { pay: n, hours: n, boss: n, food: n, mood: n } })
+const top = mergeSummaries([sm('Canon', 3, 5, 100), sm('Công ty Canon', 1, 1, 0)])
+assert(top?.count === 4 && top.score === 4 && top.recommendPct === 75 && top.items.pay === 4 && mergeSummaries([]) === null, '회사 점수(개수만큼 무게)')
+
+const good = { pros: 'Lương trả đúng ngày, có xe đưa đón từ Bắc Giang.', cons: 'Tháng cao điểm tăng ca cả tuần, quản lý hay quát.' }
+assert(reviewTextProblem(good) === '' && reviewTextProblem({ pros: '월급이 제날짜에 나오고 점심도 회사에서 줘요. 기숙사도 가까워요.', cons: '바쁜 달은 야근이 매일이고 쉬는 날에도 단톡방이 계속 울려요.' }) === '', '제대로 쓴 평가')
+for (const [cons, why] of [['ok', 'short'], [undefined, 'short'], ['a'.repeat(40), 'junk'], ['haha '.repeat(12), 'junk'], ['asdf qwer zxcv asdf qwer zxcv asdf qwer', 'junk'], ['.'.repeat(50), 'junk'], [good.pros.toUpperCase() + '!!', 'same']] as const) {
+  assert(reviewTextProblem({ ...good, cons }) === why, '의미 없는 평가 ' + cons)
+  assert(boardError(new Error(why), 'x') === REVIEW_ERRORS[why], '안내 ' + why)
+}
 assert(shortCount(820) === '820' && shortCount(8400) === '8,4K' && shortCount(18000) === '18K' && shortCount(1000) === '1K', '숫자 줄임')
 assert(randomNick(() => 0) === 'Sóc đói bụng' && companyPath('A/B') === '/cong-dong/cong-ty/A%2FB', '별명·주소')
 assert(boardError(new Error('community_phone_blocked'), 'x') === PHONE_MESSAGE && boardError(new Error('new row violates row-level security'), 'x') === 'x', '거절 안내')

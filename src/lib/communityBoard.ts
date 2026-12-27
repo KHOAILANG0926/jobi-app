@@ -1,23 +1,22 @@
 // 익명 게시판(대표 2026-12-26, 블라인드 구성) 공통 판정 — 순수 함수(시험 communityBoard.test.ts). 저장·조회는 communityStorage.ts.
-import type { ChannelKey, CommunityPost, CompanyReview, PostCategory } from './communityStorage'
+import type { ChannelKey, CommunityPost, PostCategory } from './communityStorage'
 
 export const CHANNELS: readonly { key: ChannelKey; label: string; icon: string; color: string; note: string }[] = [
-  { key: 'talk', label: 'Tám chuyện', icon: '💬', color: '#e6ecff', note: 'Chuyện gì cũng nói được' },
-  { key: 'company', label: 'Bóc phốt công ty', icon: '🔥', color: '#ffe5e2', note: 'Chuyện thật ở chỗ làm' },
+  { key: 'company', label: 'Bóc phốt công ty', icon: '🔥', color: '#ffe5e2', note: 'Sếp, nhà máy, quán… chuyện thật ở chỗ làm' },
   { key: 'pay', label: 'Lương & phụ cấp', icon: '💸', color: '#dff6ea', note: 'Lương bao nhiêu, trả có đúng không' },
-  { key: 'boss', label: 'Sếp & quản lý', icon: '😤', color: '#fff0d6', note: 'Nhịn mãi rồi mới viết' },
-  { key: 'factory', label: 'Đời sống nhà máy', icon: '🏭', color: '#e4eef6', note: 'Ca kíp, cơm ca, ký túc xá' },
-  { key: 'cafe', label: 'Quán cà phê, quán ăn', icon: '☕', color: '#f3e8df', note: 'Chuyện khách, chuyện chủ quán' },
   { key: 'quit', label: 'Nghỉ việc, chuyển việc', icon: '🚪', color: '#ece6fb', note: 'Nghỉ hay ở lại?' },
-  { key: 'love', label: 'Tình cảm chỗ làm', icon: '💘', color: '#ffe4f0', note: 'Người ấy cùng chuyền' },
+  { key: 'talk', label: 'Tám chuyện', icon: '💬', color: '#e6ecff', note: 'Chuyện gì cũng nói được' },
 ]
+/** 채널 8개 → 4개(대표 2026-12-27): 이미 저장된 예전 채널 값은 고치지 않고 합쳐진 채널로 보여 준다. */
+const MERGED: Record<string, ChannelKey> = { boss: 'company', factory: 'company', cafe: 'company', love: 'talk' }
+export const liveChannel = (v: string | null | undefined): ChannelKey | undefined => (v ? MERGED[v] ?? CHANNELS.find((c) => c.key === v)?.key : undefined)
 /** 예전 분류(후기·팁·질문) 글은 '전체'에서 자기 이름으로 보인다. */
 const LEGACY = { review: { label: 'Đánh giá', icon: '⭐', color: '#fff0d6' }, tip: { label: 'Mẹo hay', icon: '💡', color: '#dff6ea' }, question: { label: 'Hỏi đáp', icon: '❓', color: '#e6ecff' } } as const
 export function channelOf(p: Pick<CommunityPost, 'category' | 'channel'>): { label: string; icon: string; color: string } {
   return CHANNELS.find((x) => x.key === p.channel) ?? LEGACY[p.category]
 }
 /** 앱은 예전 분류 3개로 거르므로 새 글에도 가까운 분류를 함께 적는다. */
-export const categoryOf = (ch: ChannelKey): PostCategory => (ch === 'company' || ch === 'pay' || ch === 'boss' ? 'review' : 'question')
+export const categoryOf = (ch: ChannelKey): PostCategory => (ch === 'company' || ch === 'pay' ? 'review' : 'question')
 
 /** DB community_has_phone과 같은 모양(20261226210000) — 화면은 미리 알려 주고, 막는 것은 DB다. */
 export const hasPhone = (text: string): boolean => /(^|[^0-9])(\+?84|0)[ .-]?[2-9]([ .-]?[0-9]){8,9}($|[^0-9])/.test(text)
@@ -78,29 +77,38 @@ export function weeklyChannels(posts: CommunityPost[], now = Date.now()): Channe
 
 export const REVIEW_ITEMS = [['pay', 'Lương & phụ cấp'], ['hours', 'Giờ làm, tăng ca'], ['boss', 'Sếp & quản lý'], ['food', 'Cơm ca, ký túc xá'], ['mood', 'Không khí làm việc']] as const
 export type ReviewItem = typeof REVIEW_ITEMS[number][0]
-export const reviewScore = (r: CompanyReview): number => REVIEW_ITEMS.reduce((s, [k]) => s + r[k], 0) / REVIEW_ITEMS.length
+export const reviewScore = (r: Record<ReviewItem, number>): number => REVIEW_ITEMS.reduce((s, [k]) => s + r[k], 0) / REVIEW_ITEMS.length
 export interface ReviewSummary { company: string; count: number; score: number; recommendPct: number; items: Record<ReviewItem, number> }
-export function summarizeReviews(reviews: CompanyReview[]): ReviewSummary | null {
-  if (!reviews.length) return null
-  const avg = (f: (r: CompanyReview) => number) => reviews.reduce((s, r) => s + f(r), 0) / reviews.length
+/** 같은 회사로 보는 이름('Công ty TNHH ABC' ↔ 'ABC')의 요약을 개수만큼 무게를 두어 하나로. 점수는 DB 요약(잠긴 평가 포함)만 쓴다. */
+export function mergeSummaries(list: ReviewSummary[]): ReviewSummary | null {
+  const count = list.reduce((n, s) => n + s.count, 0)
+  if (!count) return null
+  const avg = (f: (s: ReviewSummary) => number) => list.reduce((n, s) => n + f(s) * s.count, 0) / count
   return {
-    company: reviews[0].company, count: reviews.length, score: avg(reviewScore), recommendPct: Math.round(avg((r) => (r.recommend ? 100 : 0))),
-    items: Object.fromEntries(REVIEW_ITEMS.map(([k]) => [k, avg((r) => r[k])])) as Record<ReviewItem, number>,
+    company: list[0].company, count, score: avg((s) => s.score), recommendPct: Math.round(avg((s) => s.recommendPct)),
+    items: Object.fromEntries(REVIEW_ITEMS.map(([k]) => [k, avg((s) => s.items[k])])) as Record<ReviewItem, number>,
   }
-}
-export function reviewedCompanies(reviews: CompanyReview[]): ReviewSummary[] {
-  const by = new Map<string, CompanyReview[]>()
-  for (const r of reviews) by.set(companyKey(r.company), [...(by.get(companyKey(r.company)) ?? []), r])
-  return [...by.values()].map((rs) => summarizeReviews(rs)!).sort((a, b) => b.count - a.count)
 }
 export const score1 = (n: number): string => n.toFixed(1).replace('.', ',')
 export const companyPath = (name: string): string => `/cong-dong/cong-ty/${encodeURIComponent(name.trim())}`
 
+/** 회사 평가 거절 이유(api/community-review · communityReviewRules)를 사용자 말로. */
+export const REVIEW_ERRORS: Record<string, string> = {
+  short: 'Điểm tốt và điểm chưa tốt: mỗi ô viết ít nhất 30 ký tự nhé.',
+  junk: 'Hãy viết thành câu, đừng lặp chữ nhé.',
+  same: 'Điểm tốt và điểm chưa tốt đang giống nhau.',
+  not_about_work: 'Hãy kể thêm một chút về công ty. Ví dụ: lương có trả đúng ngày không?',
+  incomplete: 'Vui lòng chọn đủ các mục đánh giá.',
+  phone: 'Không đăng số điện thoại. Hãy xoá số rồi đăng lại nhé.',
+  duplicate: 'Bạn đã đánh giá công ty này rồi.',
+  too_many: 'Hôm nay bạn đã gửi quá nhiều lần. Mai thử lại nhé.',
+  login: 'Vui lòng đăng nhập lại.',
+}
 /** DB가 돌려준 거절 이유를 사용자 말로. */
 export function boardError(e: unknown, fallback: string): string {
   const m = e instanceof Error ? e.message : ''
   if (m.includes('community_phone_blocked')) return PHONE_MESSAGE
-  if (m.includes('duplicate key')) return 'Bạn đã đánh giá công ty này rồi.'
+  if (REVIEW_ERRORS[m]) return REVIEW_ERRORS[m]
   return m && !/[a-z]+_[a-z]+|row-level|violates/.test(m) ? m : fallback
 }
 export const PHONE_MESSAGE = 'Không đăng số điện thoại. Hãy xoá số rồi đăng lại nhé.'
