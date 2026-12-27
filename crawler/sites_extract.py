@@ -664,7 +664,13 @@ def reveal_on_page(pg) -> list[str]:
     btn.first.evaluate(MARK_CONTACT_BOX)
     box = pg.locator("[data-jobi-contact]").first
     before = box.inner_text(timeout=3000)
-    btn.first.click(timeout=10000)
+    try:
+        btn.first.click(timeout=10000)
+    except Exception as exc:  # noqa: BLE001 — 안내 창(Chợ Tốt 'Ứng tuyển ngay!')이 덮어 마우스가 안 닿으면 같은 버튼을 키보드로 누른다
+        if type(exc).__name__ != "TimeoutError":
+            raise
+        btn.first.focus()
+        pg.keyboard.press("Enter")
     pg.wait_for_timeout(3000)
     if not box.count():  # 칸이 새로 그려져 사라짐: 어느 번호인지 모르면 고르지 않는다
         return []
@@ -776,6 +782,7 @@ def reveal_probe(url: str) -> int:
             except Exception as exc:  # noqa: BLE001 — 진단: 못 누른 것도 결과다
                 shown = []
                 print("== 누르기 실패:", type(exc).__name__)
+            print("== 누른 뒤 주소:", urllib.parse.urlsplit(pg.url).netloc + urllib.parse.urlsplit(pg.url).path)
             print("== 떠 있는 창(누른 뒤):", layer_text(pg) or "없음")
             print("== 클릭 후 새로 나타난 번호(끝 3자리):", ["…" + re.sub(r"\D", "", x)[-3:] for x in shown][:3] or "없음")
             print("== 번호 요청:", seen[:6] or "없음")
