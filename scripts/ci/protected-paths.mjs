@@ -1,12 +1,12 @@
-// 보호 대상 경로 단일 목록(Lee 승인 필요 경로 — 결정 0003, 2026-11-15 S4 개정).
+// 보호 대상 경로 단일 목록(Lee 승인 필요 경로 — 결정 0003, 2026-11-15 S4 개정, 2026-12-28 완화).
+// 2026-12-28 완화(대표 지시): docs/decisions/·CLAUDE.md·AGENTS.md 문서 수정은 승인 대상에서 뺐다.
+//   유지: 보안·CI·승인 핵심 파일, 워크플로 권한·배포, 검사·판정기 자체(decision-approval-gate.mjs·protected-paths.mjs·CODEOWNERS 등), .claude/RULES_CORE.md.
 // 여기 한 곳만 고치면 세 곳이 함께 움직인다: ① scripts/decision-approval-gate.mjs의 GATE_CODE(Actions 승인 판정·claude-publish 금지 경로),
 // ② scripts/check-approval-scope.mjs(.github/CODEOWNERS가 이 목록과 정확히 같은지 검사), ③ 시험(scripts/check-approval-scope.test.mjs).
 // 같은 목록을 정규식·CODEOWNERS·허용표에 따로 적지 않는다 — 따로 적으면 서로 어긋난다(검토 지적).
 // 이 파일 자체가 /scripts/ci/ 아래라 Lee 승인 대상이다.
 export const OWNER_HANDLE = '@KHOAILANG0926'
-export const DECISION_DIR = '/docs/decisions/'
 export const OWNER_PATHS = [
-  DECISION_DIR,
   // 워크플로는 폴더 전체가 아니라 '실제 권한·비밀값·실행기·필수 검사'를 가진 파일만 적는다(Lee 2026-11-23 '일반 워크플로 자동 병합' 정책을 서버 쪽 CODEOWNERS에서도 지킴). 기준은 decision-approval-gate의
   // workflowPrivileged·workflowDefinesRequiredCheck 한 곳이며, 그 기준에 걸리는 워크플로가 이 목록에 없으면 check-approval-scope가 빨간불이다(우회·누락 방지).
   '/.github/CODEOWNERS',
@@ -69,8 +69,6 @@ export const OWNER_PATHS = [
   '/scripts/*-gate.mjs',
   '/scripts/approved-migrations.mjs',
   '/scripts/ops/run-sql-plan.mjs',   // 운영 지정 SQL의 허용 문장·승인 범위 확인(병합 즉시 자동 실행의 실행 경계, Lee 2026-12-10)
-  '/AGENTS.md',
-  '/CLAUDE.md',
   '/.claude/RULES_CORE.md',
 ]
 

@@ -1,16 +1,17 @@
-// 결정 0003 강제 보강(Lee 2026-10-28, 방법 A): 결정 문서(docs/decisions/)나 .github/CODEOWNERS를 바꾼 PR은
+// 결정 0003 강제 보강(Lee 2026-10-28, 방법 A): .github/CODEOWNERS를 바꾼 PR은
 // 현재 head 커밋에 대한 Lee 계정(KHOAILANG0926) 승인이 있어야 봇이 병합한다. 다른 PR은 영향 없음.
+// 2026-12-28 완화(대표 지시): docs/decisions/·CLAUDE.md·AGENTS.md 문서 수정은 승인 대상에서 뺐다(결정 0003의 문서 보호를 좁힘).
 // master 보호 설정이 승인 수 0이라 코드 소유자 승인이 실제로 막지 못한 문제(2026-10-28 #295)의 보완이다.
 // 승인 근거: 현재 head SHA에 대한 Lee 계정의 APPROVED 리뷰만(S3-2: 댓글 승인 폐지). 다른 SHA에 대한 승인은 무효(새 커밋이 오면 다시 승인).
 // PR 작성자는 작업 계정(viecganban-bot)이라 Lee가 리뷰할 수 있다. Lee 계정이 만든 예전 PR은 Lee가 자기 승인을 못 하므로 보류된다(닫힌 실패).
-import { OWNER_PATHS, DECISION_DIR, matchesOwnerPath } from './ci/protected-paths.mjs'
+import { OWNER_PATHS, matchesOwnerPath } from './ci/protected-paths.mjs'
 import { isExceptionLine, exceptionCodeFile, isNameExceptionLine, engineBypassHits, engineOwnersFromDisk, movedEngineNames } from './ci/policy-registry.mjs'
 import { readFileSync as readFileSyncNode } from 'node:fs'
 import { sqlScope } from './ops/run-sql-plan.mjs'
 export const OWNER = 'KHOAILANG0926'
-export const PROTECTED = (path) => path.startsWith('docs/decisions/') || path === '.github/CODEOWNERS'
+export const PROTECTED = (path) => path === '.github/CODEOWNERS'
 // R2 자동 병합 통제 강화(Lee 2026-11-13 승인): 승인 대상은 파일 내용으로 자동 감지한다 — 라벨·Claude 답글·작성자 말이 아니라 실제 변경 파일이 기준이라 라벨을 빼거나 답글을 달아도 우회되지 않는다.
-//  ① 결정 문서·CODEOWNERS(기존, 결정 0003)
+//  ① CODEOWNERS(기존, 결정 0003 — 2026-12-28부터 docs/decisions·CLAUDE.md·AGENTS.md는 일반 변경)
 //  ② 승인된 PC 화면 틀(기존 잠금 scripts/test-desktop-baseline.mjs의 파일 목록 — 목록을 따로 만들지 않고 그 파일에서 읽음, CLAUDE.md '승인된 공고 틀 보존'):
 //     (예전에는 댓글 승인도 인정 — S3-2에서 폐지, 아래)
 //  ③ `needs-lee` 라벨이 붙은 PR(이슈 라벨 정의: Lee 결정 대기): 같은 승인이 현재 head에 있어야 병합
@@ -19,7 +20,7 @@ export const NEEDS_LEE_LABEL = 'needs-lee'
 // S3-2(#808, Lee 2026-11-14 결정 6①): 승인은 현재 head 커밋에 대한 Lee 계정의 GitHub 승인 리뷰(Approve)만 인정한다.
 // 예전 `LEE-APPROVE <sha>`·`LEE-DEMO-APPLY <sha>` 댓글은 AI가 Lee 계정 열쇠로 달 수 있어(S1 F11) 폐지 — AI가 Lee 승인을 대신 기록하지 않는다.
 // ④ 검사·보호 장치 변경(검사 약화 가능): 워크플로·검사/판정 스크립트·검토 기준을 바꾸는 PR도 Lee 승인 대상(#807 '검사 약화는 대표님 결정').
-// 검사 장치 파일 = Lee 승인 대상 경로 단일 목록(scripts/ci/protected-paths.mjs)에서 결정 문서 폴더(PROTECTED가 따로 봄)를 뺀 것 — 목록을 여기에 따로 적지 않는다(CODEOWNERS·승인 범위 검사와 항상 같음).
+// 검사 장치 파일 = Lee 승인 대상 경로 단일 목록(scripts/ci/protected-paths.mjs) — 목록을 여기에 따로 적지 않는다(CODEOWNERS·승인 범위 검사와 항상 같음).
 // ⑩ STRICT 보안 경로(CLAUDE.md '작업 등급' STRICT: 인증·RLS·권한·결제·계정·저장소·Edge 함수·배포) — 이 목록이 단일 정의다(check-repository-policy가 이걸 가져다 씀).
 //    바뀐 줄 내용 검사(⑦)는 `if (user.isAdmin || true)`·`canPay = true`처럼 신호어 없는 인증 우회·결제 권한 변경을 놓칠 수 있어, 이 경로는 내용과 상관없이 대표 승인 대상이다.
 //    정책 검사(checks)는 이 경로라는 이유만으로 실패시키지 않는다(S1, Lee 2026-11-20) — 승인 여부는 여기서만 판정한다.
@@ -29,7 +30,7 @@ export const STRICT_PATHS = [
   /^src\/lib\/(?:account|storage|payment)/i,
 ]
 const STATUS_WORKFLOW_PATH = /^\.github\/workflows\/status-[^/]*\.ya?ml$/
-export const GATE_CODE = (path) => matchesOwnerPath(path, OWNER_PATHS.filter((p) => p !== DECISION_DIR))
+export const GATE_CODE = (path) => matchesOwnerPath(path, OWNER_PATHS)
 // ⑤ 의존성·검증 약화(S4, Lee 2026-11-15 "package.json 전체를 고위험으로 지정하지 말 것"): package.json을 바꿨다고 다 승인 대상이 아니다.
 //    승인 대상 = 새 의존성 / 설치 스크립트(직접·의존성 lockfile hasInstallScript) / 패키지 출처 변경(registry 밖 주소·git·file·npm 별칭·.npmrc·overrides)
 //               / 검증 약화(test·build·typecheck 등 scripts 변경, 시험 파일 삭제·이름 바꿈, 시험 실행기·tsconfig 변경).
@@ -219,7 +220,8 @@ export const NORMAL_PATH = (path) => [
 ].some((re) => re.test(path))
 
 // ⑦ 바뀐 줄 내용 위험(S4, Lee 2026-11-15 "파일 경로 + 실제 바뀐 줄 내용으로 판정"): 경로가 일반이어도 코드 파일의 추가·삭제된 줄에
-//    DB 권한(RLS·policy·grant·security definer)·인증/비밀값(service_role·토큰·Authorization)·실행(exec·eval)·새 외부 주소가 있으면 고위험.
+//    DB 권한(RLS·policy·grant·security definer)·인증/비밀값(service_role·토큰·Authorization)·실행(exec·eval)이 있으면 고위험.
+//    (2026-12-28: 새 외부 도메인 추가는 승인 대상에서 뺐다 — 크롤러·수집 대상 사이트 추가를 막지 않기 위해. 주소에 @가 든 위장 주소는 유지.)
 //    코드 파일인데 변경 내용(patch)을 받지 못했으면(큰 변경·잘림) 판단 불가 → 닫힌 실패. 문서·데이터·시험 파일은 내용 검사 대상이 아님(시험 약화는 ⑤가 봄).
 const CODE_EXT = /\.(?:[cm]?[jt]sx?|py|sql|sh|ya?ml)$/
 // 검토 지적: supabase/tests/*_production_check.sql은 시험이 아니라 migrations-apply가 운영 DB에서 실행하는 파일 → 내용 검사 대상. 로컬 전용(*.local.sql·*.setup.sql)만 제외.
@@ -237,14 +239,9 @@ export const CONTENT_SIGNALS = [
   ['인증·비밀값', /service_role|SERVICE_ROLE|\bauth\.admin\b|\.auth\.admin\b|verify_jwt|jsonwebtoken|\bjwt\.(?:sign|verify)\b|\bAuthorization\b\s*[:=]|\bBearer\s+\$|process\.env\.[A-Za-z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD)\b|os\.environ(?:\.get)?\W+["'][A-Za-z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD)\b|secrets\.[A-Z_]+|-----BEGIN [A-Z ]*PRIVATE KEY|timingSafeEqual|createHmac|signInWith|resetPasswordForEmail/],
   ['명령 실행·위험 API', /\bchild_process\b|(?<![\w.])exec(?:Sync|File|FileSync)?\s*\(|\.exec(?:Sync|File|FileSync)\s*\(|\.exec\s*\(\s*['\"`]|\bspawn(?:Sync)?\s*\(|(?<![\w$.])eval\s*\(|new\s+Function\s*\(|dangerouslySetInnerHTML|\.innerHTML\s*=|\bos\.system\b|\bsubprocess\.|\bpickle\.loads?\b|Access-Control-Allow-Origin/],
 ]
-// 이미 쓰는 것으로 확인된 외부 주소(표준·문서·이 서비스가 쓰는 지도/DB/배포/소셜) — 이 밖의 새 주소가 추가되면 '새 외부 API'로 본다
-// 정확히 같은 주소만 인정한다(검토 지적: 누구나 만들 수 있는 하위 도메인 — *.vercel.app·*.supabase.co — 까지 허용하면 데이터를 빼내는 새 주소가 통과). 우리가 소유한 viecganban.vn 하위와 예약 도메인(example.*·.invalid·.test)만 하위까지 허용.
-const KNOWN_HOST_SET = new Set(['edhuesdnuxlbcfephutq.supabase.co', 'maps.vietmap.vn', 'www.google.com', 'places.googleapis.com', 'maps.googleapis.com', 'www.facebook.com', 'm.facebook.com', 'www.w3.org', 'schema.org', 'www.sitemaps.org',
-  'github.com', 'api.github.com', 'registry.npmjs.org', 'api.anthropic.com', 'www.openstreetmap.org', 'overpass-api.de', 'zalo.me', 'maps.geoapify.com', 'api.geoapify.com', 'www.geoapify.com', 'rsapi.goong.io',
-  'vieclam24h.vn', 'cdn.vieclam24h.vn', 'www.vietnamworks.com', 'www.topcv.vn', 'www.vieclamtot.com', 'www.timviecnhanh.com', 'localhost', '127.0.0.1'])
-const KNOWN_HOSTS = { test: (h) => KNOWN_HOST_SET.has(h) || /(?:^|\.)viecganban\.vn$|(?:^|\.)example\.(?:com|org|net)$|\.(?:invalid|test|example)$/.test(h) }
 // 주소 뽑기(Codex·검토관 지적: 'https://www.google.com@evil.io'는 실제 접속지가 @ 뒤, 'wss://'·'//host'도 주소): 어떤 scheme://도, 따옴표·괄호·= 뒤의 //host.도메인도 본다.
 // '@'가 든 주소는 접속지를 속이는 형태라 허용 목록과 상관없이 판단 불가로 올린다(hostsOf가 tricky로 돌려줌).
+// (2026-12-28: 새 외부 주소 목록(KNOWN_HOSTS)과 새 외부 도메인 승인 규칙은 뺐다.)
 const hostsOf = (text) => {
   const hosts = [], tricky = []
   for (const m of String(text).matchAll(/(?:\b[a-z][a-z0-9+.-]*:\/\/|(?:^|["'`(=\s,])\/\/(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,}))([^\s/?#"'`)<>\\]*)/gi)) {
@@ -288,9 +285,8 @@ export function contentRisks(files, { engineOwners = null, baseText = readBase }
     for (const x of engineBypassHits(name, lines.filter((l) => l[0] === '+').map((l) => l.slice(1).trim()), engineOwners, moved).slice(0, 1)) out.push(`${name}: 검토 필요 — 공통 엔진 우회 의심(${x.name}, '${x.d}' 판독${x.owners.length ? `은 ${x.owners.slice(0, 2).join(', ')}에 있음` : ' 소유 파일 확인 불가'}, 결정 0008)`)
     // DB 구조 변경(Lee 2026-11-23 지시: DB 구조는 수동 Approve 유지): 새 표·칸·색인·트리거·뷰 등 구조를 바꾸는 migration. 함수 본문 교체(create or replace function)는 구조가 아니라 제외 — 권한 신호는 위 목록이 따로 본다.
     if (/^supabase\/migrations\//.test(name) && DDL_STRUCTURE.test(text)) out.push(`${name}: DB 구조 변경(DDL)`)
-    const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n')), before = new Set(hostsOf(lines.filter((l) => l[0] === '-').join('\n')).hosts)
+    const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n'))
     for (const t of new Set(added.tricky)) out.push(`${name}: 주소에 @ 포함(접속지 위장 가능·판단 불가) ${t}`)
-    for (const h of new Set(added.hosts)) if (h && !KNOWN_HOSTS.test(h) && !before.has(h)) out.push(`${name}: 새 외부 주소 ${h}`)
   }
   return out
 }
@@ -300,6 +296,8 @@ export function contentRisks(files, { engineOwners = null, baseText = readBase }
 // 유효한 Lee 승인 하나의 판정(S4-4, Lee 2026-11-15 승인 조건 ③): Lee 계정의 '마지막 결정 리뷰'(승인·변경 요청·철회 — 의견만 단 리뷰는 제외)가
 // 승인(APPROVED)이고 그 리뷰가 지금 head 커밋에 대한 것이어야 한다. 예전 커밋 승인·승인 뒤 변경 요청은 무효. PR 작성자가 Lee 계정이면 자기 승인이라 무효.
 export function leeApprovedAt(reviews = [], sha, author) {
+  // GitHub 플랫폼이 PR 작성자 자신의 Approve 리뷰를 허용하지 않는다(API가 거절).
+  // author === OWNER 차단은 그 플랫폼 규칙 위의 이중 방어이며, Lee 계정이 작성한 PR이 승인 대상이면 승인 없음(닫힌 실패)으로 남는다.
   if (!sha || !author || author === OWNER) return false  // 작성자를 모르면 자기 승인인지 알 수 없어 승인 없음(닫힌 실패)
   const decisive = reviews.filter((r) => r.user?.login === OWNER && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state))
     .sort((x, y) => String(x.submitted_at ?? '').localeCompare(String(y.submitted_at ?? '')))
@@ -518,7 +516,7 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
   const unknown = names.filter((f) => !PROTECTED(f) && !frameApproved(f, framePaths) && !GATE_CODE(f) && !NORMAL_PATH(f) && !safeWf.has(f) && generalWf.get(f) !== 'unknown')
   const labeled = labels.includes(NEEDS_LEE_LABEL)
   const depRisk = dependencyRisks({ files, ...depFiles })
-  // 경로만으로 이미 고위험인 파일(결정 문서·화면 틀·검사 장치)은 내용 검사를 겹치지 않는다
+  // 경로만으로 이미 고위험인 파일(화면 틀·검사 장치)은 내용 검사를 겹치지 않는다
   const content = contentRisks(files.filter((f) => { const n = f.filename ?? f; return !PROTECTED(n) && !frameApproved(n, framePaths) && !APP_DESIGN(n) && (!GATE_CODE(n) || safeWf.has(n)) && !STRICT_PATHS.some((re) => re.test(n)) }), { engineOwners, baseText: (n) => wfContents[n]?.base ?? readBase(n) })
   const unreadable = content.filter((c) => c.endsWith('(판단 불가)')), realContent = content.filter((c) => !c.endsWith('(판단 불가)'))
   const depUnread = depRisk.filter((c) => c.endsWith('(판단 불가)')), depReal = depRisk.filter((c) => !c.endsWith('(판단 불가)'))
@@ -541,7 +539,7 @@ export function decisionApproval({ files, reviews, comments, sha, labels = [], f
     if (!ok && Number(headAgeMinutes) > RETRY_LIMIT_MINUTES) return { required: true, approved: false, touched, reasons: [`판정 불가(정보 조회 실패가 ${RETRY_LIMIT_MINUTES}분 재확인 뒤에도 계속됨)`], changed: names, leeApproved: false, risk: 'unknown' }
     return { required: true, approved: ok, retry: !ok, touched, reasons: ['정보 조회 실패(자동 재확인)'], changed: names, leeApproved: ok, risk: 'unknown' }
   }
-  const reasons = [...(decision.length ? ['결정 문서'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·외부 주소·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·우회 조건 추가·삭제)'] : []), ...(policyChanged.length ? ['판정 정책 변경(정책 데이터 값 추가·변경·삭제)'] : []), ...(secretWiden.length ? ['비밀키 접근 범위 확대(새 비밀키·다른 단계/잡·워크플로 단위)'] : []), ...(opsWrites.length ? ['운영 데이터 변경 SQL(승인 범위 아래 표시, 병합 즉시 자동 실행)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
+  const reasons = [...(decision.length ? ['CODEOWNERS'] : []), ...(frame.length ? ['승인된 화면 틀'] : []), ...(appDesign.length ? ['앱 화면 디자인(대표가 Preview에서 직접 확인 후 Approve)'] : []), ...(gate.length ? ['검사·보호 장치'] : []), ...(strict.length ? ['STRICT 보안 경로(인증·권한·결제·계정·저장소·Edge 함수·배포)'] : []), ...(depReal.length ? ['의존성·검증 약화'] : []), ...(realContent.length ? ['변경 내용 위험(DB 구조·권한·인증·실행·관리 영역 밖 예외 코드·회사/직종/지역 값 비교·공통 엔진 우회 검토)'] : []), ...(unknown.length ? ['위험도 판단 불가'] : []), ...(checkerChanged.length ? ['필수 검사기 기준 변경(기존 줄 변경·우회 조건 추가·삭제)'] : []), ...(policyChanged.length ? ['판정 정책 변경(정책 데이터 값 추가·변경·삭제)'] : []), ...(secretWiden.length ? ['비밀키 접근 범위 확대(새 비밀키·다른 단계/잡·워크플로 단위)'] : []), ...(opsWrites.length ? ['운영 데이터 변경 SQL(승인 범위 아래 표시, 병합 즉시 자동 실행)'] : []), ...(lookup.length ? ['정보 조회 실패(자동 재확인)'] : []), ...(labeled ? ['needs-lee 라벨'] : [])]
   return { required: true, approved: ok, touched, reasons, changed: names, opsWrites, leeApproved: leeApprovedAt(reviews, sha, author), risk: decision.length || frame.length || appDesign.length || gate.length || strict.length || depReal.length || realContent.length || checkerChanged.length || policyChanged.length || opsWrites.length || labeled ? 'high' : 'unknown' }
 }
 
@@ -562,7 +560,7 @@ export function approvalLinks(repo, pr) {
   const url = `https://github.com/${repo}/pull/${pr}`
   return `\n@${repo.split('/')[0]} 직접 링크: ${url}/files (Review changes → Approve) · PR: ${url}`
 }
-export function requestText(sha, touched, reasons = ['결정 문서'], changed = [], links = '', opsWrites = []) {
+export function requestText(sha, touched, reasons = ['CODEOWNERS'], changed = [], links = '', opsWrites = []) {
   return `${REQUEST_MARKER}\nLee 승인 필요: 이 PR은 ${reasons.join('·')} 대상입니다${touched.length ? `(${touched.slice(0, 20).map((f) => `\`${safeName(f)}\``).join(', ')}${touched.length > 20 ? ' 등' : ''})` : ''}. ` +
     `내용을 확인하고 승인하시면 병합됩니다. 승인 전에는 자동 병합하지 않습니다.\n` +
     `승인 방법: GitHub 앱에서 이 PR을 열고 이 커밋(${sha.slice(0, 7)})에 "Approve" 리뷰. 댓글 승인은 인정하지 않습니다.` +
