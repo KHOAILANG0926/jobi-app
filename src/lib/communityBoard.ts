@@ -111,4 +111,5 @@ export function boardError(e: unknown, fallback: string): string {
   if (REVIEW_ERRORS[m]) return REVIEW_ERRORS[m]
   return m && !/[a-z]+_[a-z]+|row-level|violates/.test(m) ? m : fallback
 }
+export const ADMIN_NAME = 'Ban quản trị Việc gần tôi'
 export const PHONE_MESSAGE = 'Không đăng số điện thoại. Hãy xoá số rồi đăng lại nhé.'

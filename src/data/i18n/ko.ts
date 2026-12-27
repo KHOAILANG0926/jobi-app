@@ -2518,6 +2518,7 @@ export const KO: Record<string, string> = {
   "Viết một đánh giá về công ty bạn để mở đánh giá của mọi công ty.": "내 회사 평가를 하나 쓰면 모든 회사의 평가가 다 열려요",
   "Viết đánh giá và xem hết": "내 회사 평가 쓰고 다 보기",
   "Ẩn danh · chỉ 1 phút": "익명 · 1분이면 끝나요",
+  "Ban quản trị Việc gần tôi": "Việc gần tôi 운영자",
   "Bóc phốt công ty": "회사 뒷담화",
   "Bạn có giới thiệu công ty này cho bạn bè không?": "친구에게 추천할 만한 회사인가요?",
   "Bạn làm ở công ty nào?": "어느 회사에 다니세요?",

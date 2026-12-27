@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Avatar, CompanyInput, HotChannels, PostItem, ReviewModal, WriteModal, useFollows, useLoginGate, useMask } from '../components/community/boardParts'
 import { CHANNELS, boardPosts, companyPath, liveChannel, score1, trendingKeywords, weeklyChannels, type BoardSort, type ReviewSummary } from '../lib/communityBoard'
 import { loadPosts, loadReviewSummaries, type CommunityPost } from '../lib/communityStorage'
+import { useCommunityTranslation } from '../lib/useCommunityTranslation'
 
 export function Community() {
   const [params, setParams] = useSearchParams()
@@ -29,6 +30,7 @@ export function Community() {
   const go = (next: Record<string, string>) => setParams(next)
   const mine = view === 'cong-ty', channels = view === 'kenh'
   const shown = useMemo(() => boardPosts(posts, { channel: mine ? '' : channel, search: mine ? '' : search, company: mine ? mask.company : '', sort }), [posts, channel, search, mine, mask.company, sort])
+  const tr = useCommunityTranslation('post', useMemo(() => shown.map((p) => p.id), [shown]))
   const words = useMemo(() => trendingKeywords(posts), [posts])
   const weekly = useMemo(() => weeklyChannels(posts), [posts])
   const current = CHANNELS.find((c) => c.key === channel)
@@ -91,7 +93,7 @@ export function Community() {
                 : loadError ? <p className="cb-empty" role="alert">{loadError}</p>
                 : mine && !mask.company ? <p className="cb-empty">Chọn công ty để xem chuyện của đồng nghiệp. Tên công ty chỉ lưu trên máy này.</p>
                 : shown.length === 0 ? <div className="cb-empty"><p>Chưa có bài nào ở đây.</p><button type="button" className="cb-write" onClick={() => start('write')}>Viết bài đầu tiên</button></div>
-                : shown.map((p) => <PostItem key={p.id} post={p} />)}
+                : shown.map((p) => <PostItem key={p.id} post={p} tr={tr} />)}
             </>}
           </div>
           <div className="cb-only-phone">{reviewCard}</div>
