@@ -288,10 +288,11 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
   },
   {
     id: 'yen-phong-1', name: 'KCN Yên Phong 1',
-    aliases: ['yen phong 1', 'yen phong i', 'yen phong giai doan 1'],
+    aliases: ['yen phong', 'yen phong 1', 'yen phong i', 'yen phong giai doan 1'],
     lat: 21.19884, lng: 105.997065,
     source: { provider: 'OpenStreetMap', ref: 'way/598146230', osmName: 'Khu công nghiệp Yên Phong - Giai đoạn 1' },
-    note: '순번 없는 "KCN Yên Phong"은 1단계·mở rộng·II-C를 가를 수 없어 매칭하지 않는다.',
+    pin: { address: 'Yên Phong, Bắc Ninh', lat: 21.1977478, lng: 105.9936233, source: 'OpenStreetMap way/419408627', checked: '2026-12-27' },
+    note: '순번 없는 "KCN Yên Phong"도 이 입구(고속도로 나들목에서 공단으로 들어가는 로터리)에 찍는다(대표 2026-12-27 "입구만 한번 찍어주면 되는 거"). mở rộng·II-C라고 적은 글은 각자 자리.',
   },
   {
     id: 'yen-phong-2c', name: 'KCN Yên Phong II-C',

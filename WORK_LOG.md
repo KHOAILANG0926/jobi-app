@@ -3,7 +3,8 @@
 - 추가(OSM 경계 15곳): Yên Phong 1·II-C, Quế Võ II, Hanaka, Thuận Thành 2, Gia Bình I, Đình Trám, Việt Hàn, Đồng Văn III·IV, Khai Quang, Bình Xuyên, Điềm Thụy, Bắc Thăng Long, Tràng Duệ. 지도 답이 경계 300m 안일 때만 핀.
 - 고정(경계 없음 2곳): Nam Đình Vũ = Google 자리(같은 공단 Lô CN3-03이 남쪽 700m, 위성 창고 구역), Tam Sơn = OSM 공단 정류장(위성에서 공장 옆).
 - 이미 올라간 핀: Nam Đình Vũ 2개 맞음, Tam Sơn #8700은 정류장에서 약 340m 북쪽 마을 안(그대로 둠).
-- 아직 표에 없음: 순번 없는 "KCN Yên Phong"(여러 단계라 어느 곳인지 모름), Yên Lư, Hòa Phú(박장), Tân Hưng, Song Khê–Nội Hoàng, Phố Nối A, Sông Công.
+- 순번 없는 "KCN Yên Phong"은 입구(고속도로 나들목 로터리) 한 곳에 고정(대표 "입구만 한번 찍어주면 되는 거"). "mở rộng"·II-C라고 적은 글은 각자 자리.
+- 아직 표에 없음: Yên Lư, Hòa Phú(박장), Tân Hưng, Song Khê–Nội Hoàng, Phố Nối A, Sông Công.
 
 ## 2026-12-27 (Claude, 디자인방) — 앱 첫 화면 로고도 도넛이 떨어지고 먹는 움직임
 - 요청: 대표 "핸드폰 반영 안 됐는데?" — #1904는 휴대폰 웹 머리 줄만 바꿨고, 앱 첫 화면(/app)의 큰 로고는 멈춘 그림이었음.
