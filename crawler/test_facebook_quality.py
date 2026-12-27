@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from crawl_facebook import (
     TARGETS,
@@ -14,7 +14,7 @@ from crawl_facebook import (
     is_facebook_row,
     load_seen_state,
     next_group,
-    read_recently,
+    should_rest,
     save_seen_state,
     miss_risk,
     order_consistency,
@@ -303,10 +303,16 @@ def test_daily_covers_three_areas_bac_ninh_first() -> None:
         state[url] = {"keys": [], "updated_at": f"2027-01-{i // 2 + 1:02d}T{8 + 12 * (i % 2):02d}:17:00"}
     assert_equal(set(order), set(where), "every group gets its turn")
     assert_equal([d for d in range(12) if "Bắc Ninh" not in {where[u] for u in order[2 * d:2 * d + 2]}], [], "Bắc Ninh every day")
-    # 예약 예비 자리: 7시간 안에 읽었으면 쉬고, 지났으면 읽는다
-    one = {order[0]: {"updated_at": "2027-01-01T08:17:00"}}
-    at = lambda h: read_recently(one, datetime(2027, 1, 1, h, 17))
-    assert_equal((read_recently({}), at(9), at(12), at(20)), (False, True, True, False), "spare schedule slots")
+    # 자동 실행: 8시간 안에 읽었거나 밤(베트남 23~7시)이면 쉰다 — 매시간 불려도 하루 두 번까지
+    vn = timezone(timedelta(hours=7))
+    one, reads = {}, []
+    for h in range(24 * 7):
+        now = datetime(2027, 1, 1, 0, 17, tzinfo=vn) + timedelta(hours=h)
+        if not should_rest(one, now):
+            reads.append((now.day, now.hour))
+            one = {order[0]: {"updated_at": now.isoformat()}}
+    assert_equal(reads, [(d, h) for d in range(1, 8) for h in (7, 15)], "at most twice a day, never at night")
+    assert_equal([bool(should_rest({order[0]: {"updated_at": "2027-01-01T08:20:00+07:00"}}, datetime(2027, 1, 1, h, 47, tzinfo=vn))) for h in (12, 17)], [True, False], "after a Zalo run")
     # 안 열린 그룹도 차례가 넘어간다(본 글 기록은 그대로)
     import tempfile
     from pathlib import Path
