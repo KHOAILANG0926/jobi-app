@@ -598,6 +598,38 @@ def test_facebook_post_images_only_from_attached_media():
     assert got["posts"][0]["images"] == [f"{cdn}poster1.jpg", f"{cdn}poster2.jpg", f"{cdn}inline.jpg"], got["posts"][0]["images"]
 
 
+def test_facebook_post_text_never_takes_comments():
+    """본문 칸(data-ad-preview)이 없는 글에서 댓글을 공고 원문으로 읽지 않고, 댓글의 '더 보기'를 글 잘림으로 보지 않는다(2026-12-27 하노이 그룹).
+    글쓴이 본문이 실제로 잘린 글은 예전처럼 잘림이다."""
+    import asyncio
+    from playwright.async_api import async_playwright
+    import crawl_facebook as fb
+
+    comment = ('<div role="article"><div dir="auto">Người Khác</div>'
+               '<div dir="auto">TUYỂN CỘNG TÁC VIÊN ONLINE, gọi 0900000000… <div role="button">더 보기</div></div></div>'
+               '<div role="button"><span dir="auto">댓글 더 보기</span></div>')
+    def post(n, body):
+        return (f'<div role="article" aria-posinset="{n}"><a href="https://www.facebook.com/groups/1/posts/{n}/">2 giờ</a>{body}{comment}</div>')
+    own = "Cần tuyển 1 bạn nam chạy bàn, bao ăn ở, lương thỏa thuận"
+    html = '<div role="feed">' + post(1, f'<div dir="auto">{own}</div>') \
+        + post(2, f'<div dir="auto">{own} ca tối… <div role="button">더 보기</div></div>') + post(3, "") + "</div>"
+
+    async def run():
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch()
+            try:
+                page = await browser.new_page()
+                await page.set_content(html)
+                return await fb.extract_visible_posts(page)
+            finally:
+                await browser.close()
+
+    posts = {p["postUrl"].split("/")[-2]: p for p in asyncio.run(run())["posts"]}
+    assert sorted(posts) == ["1", "2"], posts  # 3번: 글쓴이 글이 없으면 댓글을 대신 쓰지 않는다
+    assert posts["1"]["text"] == own and not fb.is_truncated_post(posts["1"]["text"], posts["1"]["hasSeeMore"]), posts["1"]
+    assert "0900000000" not in posts["2"]["text"] and fb.is_truncated_post(posts["2"]["text"], posts["2"]["hasSeeMore"]), posts["2"]
+
+
 def main() -> int:
     tests = [
         test_p_ul_p_mixed_preserves_all_sentences_in_dom_order,
@@ -640,6 +672,9 @@ def main() -> int:
     test_facebook_post_images_only_from_attached_media()
     print("✅ test_facebook_post_images_only_from_attached_media")
     tests.append(test_facebook_post_images_only_from_attached_media)
+    test_facebook_post_text_never_takes_comments()
+    print("✅ test_facebook_post_text_never_takes_comments")
+    tests.append(test_facebook_post_text_never_takes_comments)
     print(f"\n결과: {len(tests)}/{len(tests)} real DOM section parser tests passed")
     return 0
 
