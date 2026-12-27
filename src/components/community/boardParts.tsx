@@ -5,7 +5,7 @@ import { Eye, Heart, MessageCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useJobs } from '../../context/JobsContext'
 import {
-  CHANNELS, PHONE_MESSAGE, REVIEW_ERRORS, REVIEW_ITEMS, boardError, categoryOf, channelOf, companyKey, companyPath, hasPhone, randomNick, shortCount, type ReviewItem,
+  ADMIN_NAME, CHANNELS, PHONE_MESSAGE, REVIEW_ERRORS, REVIEW_ITEMS, boardError, categoryOf, channelOf, companyKey, companyPath, hasPhone, randomNick, shortCount, type ReviewItem,
 } from '../../lib/communityBoard'
 import {
   addPost, loadFollowed, loadFollowerCounts, sendCompanyReview, toggleFollow, type ChannelKey, type CommunityPost,
@@ -13,6 +13,7 @@ import {
 import { REVIEW_MAX, REVIEW_MIN, reviewTextProblem } from '../../lib/communityReviewRules.mjs'
 import { useT } from '../../lib/i18n'
 import { kvLocal } from '../../lib/kvStore'
+import type { CommunityTr } from '../../lib/useCommunityTranslation'
 import '../../pages/community.css'
 
 const NICK = 'vgb:cd-nick', COMPANY = 'vgb:cd-company'
@@ -42,16 +43,19 @@ export function useLoginGate() {
 export const Avatar = ({ icon, color }: { icon: string; color: string }) => <span className="cb-av" style={{ background: color }} aria-hidden>{icon}</span>
 export const Stars = ({ n }: { n: number }) => <span className="cb-stars" aria-label={`${n}/5 sao`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= Math.round(n) ? 'is-on' : ''}>★</i>)}</span>
 
-export function PostItem({ post }: { post: CommunityPost }) {
+/** 글쓴이 별명 — 운영자 이름만 화면 말로 바뀐다. */
+export const Nick = ({ name }: { name: string }) => <span translate={name === ADMIN_NAME ? undefined : 'no'}>{name}</span>
+
+export function PostItem({ post, tr }: { post: CommunityPost; tr: CommunityTr }) {
   const ch = channelOf(post)
   return (
     <article className="cb-post">
       <header className="cb-post__head">
         <Avatar {...ch} />
-        <div><b>{ch.label}</b><small translate="no">{post.company ? <Link className="cb-post__co" to={companyPath(post.company)}>{post.company}</Link> : post.authorName}</small></div>
+        <div><b>{ch.label}</b><small>{post.company ? <Link className="cb-post__co" translate="no" to={companyPath(post.company)}>{post.company}</Link> : <Nick name={post.authorName} />}</small></div>
       </header>
-      <h3 className="cb-post__title" translate="no"><Link to={`/cong-dong/${post.id}`}>{post.title}</Link></h3>
-      <p className="cb-post__text" translate="no">{post.body}</p>
+      <h3 className="cb-post__title" translate="no"><Link to={`/cong-dong/${post.id}`}>{tr(post.id, post.title)}</Link></h3>
+      <p className="cb-post__text" translate="no">{tr(post.id, post.body)}</p>
       <div className="cb-nums">
         <span aria-label="Thích"><Heart size={18} aria-hidden />{shortCount(post.likes)}</span>
         <span aria-label="Bình luận"><MessageCircle size={18} aria-hidden />{shortCount(post.commentsCount)}</span>

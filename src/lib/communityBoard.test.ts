@@ -1,6 +1,7 @@
 // 익명 게시판 판정 시험(대표 2026-12-26). 실행: npm test
 import { boardError, boardPosts, categoryOf, channelOf, companyPath, CHANNELS, REVIEW_ERRORS, hasPhone, liveChannel, mergeSummaries, randomNick, sameCompany, shortCount, trendingKeywords, weeklyChannels, PHONE_MESSAGE } from './communityBoard.ts'
 import type { CommunityPost } from './communityStorage.ts'
+import { communityLines, translateLines } from './communityText.ts'
 import { reviewTextProblem } from './communityReviewRules.mjs'
 function assert(ok: boolean, name: string) { if (!ok) throw new Error(name) }
 const NOW = Date.parse('2026-12-26T12:00:00Z')
@@ -35,4 +36,6 @@ for (const [cons, why] of [['ok', 'short'], [undefined, 'short'], ['a'.repeat(40
 assert(shortCount(820) === '820' && shortCount(8400) === '8,4K' && shortCount(18000) === '18K' && shortCount(1000) === '1K', '숫자 줄임')
 assert(randomNick(() => 0) === 'Sóc đói bụng' && companyPath('A/B') === '/cong-dong/cong-ty/A%2FB', '별명·주소')
 assert(boardError(new Error('community_phone_blocked'), 'x') === PHONE_MESSAGE && boardError(new Error('new row violates row-level security'), 'x') === 'x', '거절 안내')
+assert(communityLines(['A', 'Ngày lễ: 300%\n\n• Ngày lễ: 300%\n123', null]).join('|') === 'Ngày lễ: 300%', '번역할 줄')
+assert(translateLines('Chào\n\n• Ngày lễ: 300%', { 'Ngày lễ: 300%': '공휴일: 300%' }) === 'Chào\n\n• 공휴일: 300%' && translateLines('Chào', undefined) === 'Chào', '번역 없는 줄은 원문')
 console.log('communityBoard.test.ts: ok')

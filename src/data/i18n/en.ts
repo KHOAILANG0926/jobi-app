@@ -2473,6 +2473,7 @@ export const EN: Record<string, string> = {
   "Viết một đánh giá về công ty bạn để mở đánh giá của mọi công ty.": "Write one review of your company to open reviews of every company.",
   "Viết đánh giá và xem hết": "Write a review and see all",
   "Ẩn danh · chỉ 1 phút": "Anonymous · takes 1 minute",
+  "Ban quản trị Việc gần tôi": "Việc gần tôi team",
   "Bóc phốt công ty": "Company gossip",
   "Bạn có giới thiệu công ty này cho bạn bè không?": "Would you recommend this company to a friend?",
   "Bạn làm ở công ty nào?": "Which company do you work for?",
