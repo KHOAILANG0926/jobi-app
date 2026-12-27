@@ -209,7 +209,7 @@ export function HelpCenterPage() {
             ))}
             {list.length === 0 && <li className="ad-faq__none">Không tìm thấy câu hỏi phù hợp.</li>}
           </ul>
-          <p className="ad-cs__contact">Chưa tìm thấy câu trả lời? Liên hệ <a href="mailto:support@viecganban.vn">support@viecganban.vn</a>.</p>
+          <p className="ad-cs__contact">Chưa tìm thấy câu trả lời? Liên hệ <a href="/ho-tro?tab=hoi" onClick={(e) => { e.preventDefault(); setTab('ask') }}>Hỏi đáp 1:1</a>.</p>
         </>
       ) : (
         <>

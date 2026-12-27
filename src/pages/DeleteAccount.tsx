@@ -1,5 +1,5 @@
 // Google Play 요구: 계정을 만들 수 있는 앱은 계정·데이터 삭제를 요청하는 공개 주소가 필요하다(개인정보처리방침 6항의 '삭제 요청'을 구체화).
-// 삭제 처리 자체는 기존 지원 창구(support@viecganban.vn)로 접수한다 — 새 인증·DB 기능 없음.
+// 삭제 처리 자체는 기존 1:1 문의(/ho-tro?tab=hoi)로 접수한다 — 새 인증·DB 기능 없음.
 const h2 = { fontSize: '1.1rem', fontWeight: 700, margin: '1.5rem 0 0.5rem' } as const
 
 export function DeleteAccount() {
@@ -10,8 +10,7 @@ export function DeleteAccount() {
 
       <h2 style={h2}>1. Cách gửi yêu cầu</h2>
       <p>
-        Gửi email đến <a href="mailto:support@viecganban.vn?subject=Yêu cầu xóa tài khoản" style={{ color: '#e53935' }}>support@viecganban.vn</a> với
-        tiêu đề “Yêu cầu xóa tài khoản”, từ chính địa chỉ email đã dùng để đăng ký (hoặc ghi rõ email/số điện thoại của tài khoản).
+        Gửi yêu cầu tại trang <a href="/ho-tro?tab=hoi" style={{ color: '#e53935' }}>Hỏi đáp 1:1</a>, chọn phân loại “Tài khoản” và ghi rõ email hoặc số điện thoại đã dùng để đăng ký.
         Chúng tôi xác minh chủ tài khoản rồi xử lý yêu cầu trong vòng 30 ngày.
       </p>
 
