@@ -1,3 +1,8 @@
+## 2026-12-27 업체 채용 페이지 미리 보기 (Claude, 크롤링방)
+- 요청: 대표 "전국에 유명한 공고업체 페이스북 등록 시작하자". 후속 작업·관리자 페이지 정리는 한국 AI 몫(대표 같은 날).
+- 변경: 저장 없는 미리 보기에서 `page.<이름>`이면 그룹이 아니라 업체 페이지를 연다(`candidate_url`). 정기 수집 목록에는 읽어 본 뒤 쓸 만한 곳만 넣는다.
+- 후보(웹 검색, 공식 여부는 페이지 소개 글 기준): Jollibee·KFC·Highlands·WinMart·WinMart+·Bách Hóa Xanh·Golden Gate·GS25·The Coffee House·Phúc Long·SPX·J&T·Viettel Post·Goertek Vina.
+
 ## 2026-12-27 Facebook 자동 수집을 Zalo 예약에 붙임 (Claude, 크롤링방)
 - 요청: 대표 "Zalo 예약에 붙이기" — Facebook 예약은 한 번도 안 돌았고 Zalo 예약은 하루 3~4번 돎.
 - 변경: Zalo 정기 수집이 끝나면 `crawl-facebook-one.yml`이 이어서 돎(Zalo 수동 실행 뒤에는 안 돎). 8시간 안에 읽었거나 밤(베트남 23~7시)이면 쉼(`should_rest`) — 하루 두 번까지, 한 번에 그룹 1곳 그대로. 23:17 예약 자리는 뺌.

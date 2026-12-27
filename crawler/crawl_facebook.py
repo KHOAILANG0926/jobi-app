@@ -1817,6 +1817,11 @@ LISTS = {
     "find.kcn-bac-ninh": "https://www.facebook.com/search/groups/?q=" + quote("tuyển dụng KCN Bắc Ninh"),
     "find.bac-giang": "https://www.facebook.com/search/groups/?q=" + quote("việc làm Bắc Giang"),
 }
+def candidate_url(name: str) -> str:
+    """미리 보기로 열어 볼 새 후보의 주소: 그룹 이름 그대로 / page.<이름> = 업체 채용 페이지(대표 2026-12-27 "전국에 유명한 업체 페이스북")."""
+    return "https://www.facebook.com/" + (name[5:] if name.startswith("page.") and len(name) > 5 else f"groups/{name}")
+
+
 JOINED_AREAS = ("ha noi", "bac ninh", "bac giang")
 JOINED_JOBS = ("viec lam", "tuyen dung", "tim viec", "lao dong", "kcn", "khu cong nghiep")
 
@@ -1888,7 +1893,7 @@ def parse_args(argv=None):
     parser.add_argument("--dry-run", action="store_true",
                         help="DB 저장·수집 상태 갱신 없이 결과만 state/에 파일로 남김")
     parser.add_argument("--group", default="",
-                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh). next = 정기 수집 목록에서 이번 차례 1곳")
+                        help="URL에 이 문자열이 들어간 그룹만 수집(쉼표로 여러 개, 예: timvieclamthembacninh). next = 정기 수집 목록에서 이번 차례 1곳. 미리 보기에서는 page.<이름> = 업체 채용 페이지")
     parser.add_argument("--max-age-days", type=float, default=None,
                         help=f"이보다 오래된 글은 저장 안 함(기본 FB_MAX_POST_AGE_DAYS={MAX_POST_AGE_DAYS:g})")
     parser.add_argument("--save-from", default="",
@@ -1977,7 +1982,7 @@ async def main(argv=None) -> int:
         return 1
     targets = [] if listing else [t for t in TARGETS if not wanted or any(g in t["url"] for g in wanted)]
     if not targets and args.dry_run and len(wanted) == 1 and not listing and re.fullmatch(r"[A-Za-z0-9._-]+", wanted[0]):
-        targets = [{"url": f"https://www.facebook.com/groups/{wanted[0]}", "location": ""}]  # 새 후보 그룹은 미리 보기로만 먼저 열어 본다(저장은 TARGETS에 넣은 그룹만)
+        targets = [{"url": candidate_url(wanted[0]), "location": ""}]  # 새 후보 그룹·업체 페이지는 미리 보기로만 먼저 열어 본다(저장은 TARGETS에 넣은 그룹만)
     if not targets and not listing:
         print(f"  ⚠️  '{args.group}'에 해당하는 그룹 없음")
         return 1
