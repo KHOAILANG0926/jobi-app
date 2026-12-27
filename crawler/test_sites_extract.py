@@ -166,6 +166,14 @@ print("sites_extract: Muaban reveal 진단 세션 주입·버튼·번호 형식 
 _rp = _src[_src.index("def reveal_probe"):]
 assert 'wait_until="domcontentloaded"' in _rp and "networkidle\", timeout" not in _rp.split("def main")[0]
 print("sites_extract: Muaban reveal 대기 기준 시험 통과")
+# 2026-12-27: Chợ Tốt도 같은 진단으로 — 다른 사이트는 열지 않고, Muaban 로그인 세션은 Muaban에만 넣는다. 차단이면 누르기 전에 멈춘다
+assert x.reveal_probe("https://example.com/1.htm") == 1
+assert 'if host == "muaban.net" else ""' in _rp and _rp.index("v.blocked(") < _rp.index("reveal_on_page(pg)")
+class _Layers:
+    def count(self): return 1
+    def nth(self, _i): return self
+    def inner_text(self, **_k): return "Đăng nhập\n 0912 345 678"
+assert x.layer_text(type("P", (), {"locator": lambda self, _s: _Layers()})()) == "Đăng nhập #### ### 678"
 # 2026-12-08: Muaban 세션 수집 — 풀린 번호를 가려진 번호 자리에 넣어 기존 판정(본문 속 번호)이 그대로 읽게 한다
 assert x.fill_revealed("Liên hệ: 084 881 **** gấp", "0848.818.867") == "Liên hệ: 0848.818.867 gấp"
 assert x.fill_revealed("Liên hệ: 0848****** ", "0848.818.867") == "Liên hệ: 0848.818.867 "
@@ -358,6 +366,18 @@ class _RevealPage:
 assert x.reveal_on_page(_RevealPage("Hiện số", "0912345678", "Hotline 1900 0912345678 0987000111")) == ["0912345678"]
 assert x.reveal_on_page(_RevealPage("Hiện số", "Hiện số", "Liên hệ quảng cáo 0987654321")) == [], "화면 다른 곳(광고·옆 공고)에 나타난 번호는 보지 않는다"
 assert len(x.reveal_on_page(_RevealPage("Hiện số", "0912345678 / 0987654321", ""))) == 2
+# 2026-12-27 Chợ Tốt(실행 52035467396): 안내 창이 버튼을 덮어 마우스 누르기가 시간 초과면 같은 버튼을 키보드로 한 번
+class TimeoutError_(Exception): pass
+TimeoutError_.__name__ = "TimeoutError"
+class _CoveredBtn(_Btn):
+    def click(self, **_k): raise TimeoutError_()
+    def focus(self): self.page.focused = True
+class _CoveredPage(_RevealPage):
+    def get_by_role(self, *_a, **_k): return _CoveredBtn(self)
+    @property
+    def keyboard(self): return self
+    def press(self, key): self.clicked = key == "Enter" and self.focused
+assert x.reveal_on_page(_CoveredPage("Hiện số 036391****", "0912345678", "")) == ["0912345678"]
 # 세션 읽기: 연락 칸에 새 번호가 둘이면 아무거나 고르지 않고 가려진 번호 그대로, 하나면 본문에 반영
 _bodies: list = []
 _orig_rv, _orig_rep = x.reveal_on_page, x.report

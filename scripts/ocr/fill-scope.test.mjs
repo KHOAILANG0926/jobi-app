@@ -304,4 +304,15 @@ assert.ok(/job-ocr-check\.yml/.test(readFileSync(new URL('../../supabase/migrati
   assert.equal(benefitHash(benefitHashPrefix('claude-haiku-5-5', codes), benefitSource('원문', '포스터')), before, '지문 값이 예전 식과 같다')
   assert.equal(benefitSource('원문', null), '원문'); assert.equal(benefitSource('', '포스터'), '포스터')
 }
+// 수집 규칙 판(대표 2026-12-26): 거절된 똑같은 글은 이 판이 바뀔 때만 다시 판정한다 — 규칙 줄이 바뀌면 달라지고, 설명 줄만 바뀌면 그대로
+{
+  const { judgeStamp } = await import('./fill-scope.mjs')
+  const files = [], text = (extra = {}) => (f) => { files.push(f); return extra[f] ?? `// 설명\nexport const rule = 1` }
+  const base = judgeStamp(text())
+  assert.ok(files.includes('src/lib/intakeEngine.ts') && files.includes('scripts/ocr/read-company-ai.mjs') && files.includes('scripts/ocr/read-occupation-ai.mjs'))
+  assert.equal(judgeStamp(text({ 'src/lib/intakeEngine.ts': '// 다른 설명\n/** 덧붙임 */\nexport const rule = 1' })), base, '설명 줄만 바뀜')
+  assert.notEqual(judgeStamp(text({ 'src/lib/intakeEngine.ts': '// 설명\nexport const rule = 2' })), base, '규칙이 바뀜')
+  assert.notEqual(judgeStamp(text({ 'scripts/ocr/read-company-ai.mjs': 'export const rule = 2' })), base, 'AI 지시문이 바뀜')
+  assert.match(judgeStamp(), /^[0-9a-f]{12}$/, '실제 파일을 모두 읽을 수 있다')
+}
 console.log('fill-scope: 시험 통과')

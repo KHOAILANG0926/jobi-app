@@ -7,7 +7,7 @@ import { useMyLocationView } from './useMyLocationView'
 // 왼쪽: 탐색 조건(위치·반경 / 급여 / 업종 / Thêm điều kiện) + 지도, 오른쪽: 선택 공고 1차 판단 패널.
 // 지도·거리에는 확인된 근무지만 쓴다(homeMapFilters.verifiedJobPoints). 데이터 필드가 아직 없는
 // 조건은 비활성으로만 보여주고 가짜 판정을 하지 않는다.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Briefcase, Clock, LocateFixed, MapPin, X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
@@ -58,12 +58,10 @@ export interface MapSummaryResult {
   selectionVersion: number
 }
 
-export default function HomeMapExplorer({ onResultsChange, onListTopChange, onAllChange, clearCategoryRequest = 0, showNewToday = true, shownIds, afterMap }: {
+export default function HomeMapExplorer({ onResultsChange, onListTopChange, clearCategoryRequest = 0, showNewToday = true, shownIds, afterMap }: {
   onResultsChange?: (result: MapSummaryResult) => void
   /** 옆 목록이 처음 보여 주는 공고 번호(쉼표로 이음) — 아래 칸이 같은 공고를 되풀이하지 않게 */
   onListTopChange?: (ids: string) => void
-  /** 고른 위치·조건의 전체 건수와 그 목록 주소 — 화면 맨 아래 '전체 보기'가 같은 숫자를 쓴다 */
-  onAllChange?: (all: { total: number; href: string }) => void
   clearCategoryRequest?: number
   showNewToday?: boolean
   /** 새 일자리 줄에서 뺄, 위쪽 「주요 일자리」에 나온 공고 */
@@ -292,7 +290,6 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, onAl
   }
   const total = listEntries.length
   const allTo = allHref()
-  useEffect(() => { onAllChange?.({ total: loading ? 0 : total, href: allTo }) }, [onAllChange, loading, total, allTo])
 
   return (
     <>
@@ -316,7 +313,7 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, onAl
         <NearChips radiusKm={radiusActive ? filters.radiusKm : null} extras={filters.extras} onRadius={setRadius} onExtra={toggleExtra} />
         {/* 대표 2026-12-21: 반경은 마우스로 끄는 막대. 끌면 그 반경으로 거리 검색을 켠다. 대표 2026-12-25: 통근 버스 단추 바로 옆. */}
         <span className="near-range">
-          <input type="range" min={RADIUS_MIN_KM} max={RADIUS_MAX_KM} step={0.1} value={filters.radiusKm}
+          <input type="range" min={RADIUS_MIN_KM} max={RADIUS_MAX_KM} step={0.1} value={filters.radiusKm} style={{ '--fill': (filters.radiusKm - RADIUS_MIN_KM) / (RADIUS_MAX_KM - RADIUS_MIN_KM) } as CSSProperties}
             aria-label="Bán kính tìm kiếm (km)" aria-valuetext={formatSearchRadius(filters.radiusKm)} onChange={(e) => setRadius(normalizeSearchRadius(Number(e.target.value)))} />
           <span>{radiusActive ? formatSearchRadius(filters.radiusKm) : tr('Không giới hạn')}</span>
           {radiusActive && <button type="button" aria-label="Bỏ giới hạn bán kính" onClick={clearRadius}><X size={13} aria-hidden /></button>}

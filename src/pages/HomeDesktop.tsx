@@ -191,7 +191,6 @@ export function Home() {
 
   const [activeRec] = useState<string | null>(null)
   const [listTop, setListTop] = useState('')
-  const [near, setNear] = useState({ total: 0, href: '' })
   const [mapResult, setMapResult] = useState<MapSummaryResult>({ jobs: [], categories: [], selectionVersion: 0 })
   const [clearMapCategoryRequest, setClearMapCategoryRequest] = useState(0)
   const mapCategorySelected = mapResult.categories.length > 0 && !conditions.jobDurations?.length && !conditions.pledgeOnly
@@ -360,7 +359,7 @@ export function Home() {
       </section>
 
       {/* ── 내 주변 일자리 지도 탐색 (2026-10-01: 광고·브랜드·지역·빠른필터·업종 select 블록을 대체) ── */}
-      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} shownIds={featured.map(job => job.id)} onResultsChange={setMapResult} onListTopChange={setListTop} onAllChange={setNear} clearCategoryRequest={clearMapCategoryRequest} />
+      <HomeMapExplorer afterMap={<PremiumJobsSection jobs={featured} />} showNewToday={!showResults} shownIds={featured.map(job => job.id)} onResultsChange={setMapResult} onListTopChange={setListTop} clearCategoryRequest={clearMapCategoryRequest} />
 
       </div>{/* /.home-top-bg */}
 
@@ -459,7 +458,7 @@ export function Home() {
 
       {!showResults && <>
         <AdImageSection jobs={adRows.B} paidIds={premiumIds.B} />
-        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} grid total={near.total || jobs.length} to={near.total ? near.href : undefined} />
+        <AdBasicSection jobs={adRows.C} paidIds={premiumIds.C} grid total={jobs.length} />
       </>}
 
       <ApplyModal status={status} job={applyJob} profile={profile} onConfirm={confirm} onClose={close} onRetry={retry} />

@@ -13,6 +13,7 @@ body:has(.layout--d) { background: #dbe1e8; }
 .layout--d .header-top__inner { max-width: 1320px; padding: 24px 20px 0; justify-content: flex-start; gap: 36px; }
 .layout--d .header-top__brand { gap: 8px; }
 .layout--d .header-top__logo { width: auto; height: 118px; margin: -14px 0 -6px; }   /* 3D 글자 로고(대표 2026-12-24 "너무 작다" → 크게) */
+.site-logo { --logo-h: 118px; }   /* 움직이는 로고 높이(겹치는 모양은 src/lib/AnimatedLogo.tsx) */
 .layout--d .header-top__title { font-size: 24px; font-weight: 800; letter-spacing: -0.6px; color: var(--ch-red); }
 .layout--d .header-top__tagline { display: none; }
 .layout--d .header-search { flex: 1 1 320px; max-width: 440px; height: 42px; border: 1px solid var(--ch-red); border-radius: 24px; padding: 0 16px 0 24px; background: #fff; overflow: visible; }
@@ -42,6 +43,7 @@ body:has(.layout--d) { background: #dbe1e8; }
 }
 @media (max-width: 1340px) {
   .layout--d .header-top__logo { height: 84px; margin: -14px 0 -6px; }
+  .site-logo { --logo-h: 84px; }
   .layout--d .header-search { flex-basis: 200px; }
 }
 @media (max-width: 1100px) {
@@ -122,6 +124,7 @@ body:has(.layout--d) { background: #dbe1e8; }
 .layout--m .header-top { border-bottom: 0; }
 .layout--m .header-top__inner { padding: 10px 16px 0; gap: 8px; }
 .layout--m .header-top__logo { width: auto; height: 64px; margin: -6px 0 -2px; }
+.layout--m .site-logo { --logo-h: 64px; }
 .layout--m .header-top__title { font-size: 19px; letter-spacing: -0.5px; color: var(--ch-red); }
 .layout--m .header-top__tagline { display: none; }
 .layout--m .header-tabs__actions { width: 100%; padding: 8px 0 2px; border-top: 0; justify-content: flex-end; gap: 6px; }

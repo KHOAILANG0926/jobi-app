@@ -58,7 +58,14 @@
 .near-more { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .near-more select { padding: 0 8px 0 12px; font-size: 13px; color: #4b5563; max-width: 170px; }
 .near-range { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5563; white-space: nowrap; }
-.near-range input { width: clamp(96px, calc(100vw - 1000px), 192px); accent-color: var(--near-green); }
+.near-range input { width: clamp(96px, calc(100vw - 1000px), 192px); height: 24px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+/* 막대 두께 2배: 8 → 16px, 손잡이 16 → 24px(대표 2026-12-26). 채워진 끝은 손잡이 가운데에 맞춘다. */
+.near-range input::-webkit-slider-runnable-track { height: 16px; border: 1px solid #b4bcc6; border-radius: 8px; box-sizing: border-box; background: linear-gradient(var(--near-green), var(--near-green)) 0 / calc(12px + (100% - 24px) * var(--fill)) 100% no-repeat #fff; }
+.near-range input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--near-green); }
+.near-range input::-moz-range-track { height: 16px; border: 1px solid #b4bcc6; border-radius: 8px; box-sizing: border-box; background: #fff; }
+.near-range input::-moz-range-progress { height: 16px; border-radius: 8px; background: var(--near-green); }
+.near-range input::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--near-green); }
+.near-range input:focus-visible { outline: 2px solid var(--near-green); outline-offset: 3px; border-radius: 12px; }
 .near-range button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid #d9dee5; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; }
 .hmx-hint { grid-area: hint; margin: 0; }
 .hmx-mapcard { grid-area: map; height: var(--hmx-h); min-width: 0; }

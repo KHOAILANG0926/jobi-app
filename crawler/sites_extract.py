@@ -371,13 +371,25 @@ def run_muaban(budget: int) -> list[tuple[str, bool]]:
     return out
 
 
+def chotot_local(body: str) -> list[dict]:
+    return [a for a in mp.parse_chotot_list(body) if re.search(r"Bắc Ninh|Bắc Giang", f"{a.get('region_name', '')} {a.get('area_name', '')}")]
+
+
+def first_chotot_url() -> str:
+    """번호 보기 진단용 박닌·박장 공고 1건 주소(목록 1번만 읽음)."""
+    import chotot_probe as ct
+    s, body = ct.get(f"{ct.GATEWAY}?limit=30&o=0&cg=13000&q={urllib.parse.quote(ct.CONTACT_QUERIES[0])}")
+    ads = chotot_local(body) if s == 200 and not ct.WARN.search(body[:3000]) else []
+    return f"{mp.CHOTOT_BASE}/{ads[0]['list_id']}.htm" if ads else ""
+
+
 def run_chotot(budget: int) -> list[tuple[str, bool]]:
     import chotot_probe as ct
     out = []
     s, body = ct.get(f"{ct.GATEWAY}?limit=30&o=0&cg=13000&q={urllib.parse.quote(ct.CONTACT_QUERIES[0])}")
     if s == 403 or ct.WARN.search(body[:3000]):
         raise RuntimeError(f"gateway 차단({s})")
-    local = [a for a in mp.parse_chotot_list(body) if re.search(r"Bắc Ninh|Bắc Giang", f"{a.get('region_name', '')} {a.get('area_name', '')}")]
+    local = chotot_local(body)
     keys = {f"{ct.GATEWAY}/{a['list_id']}": a for a in local}
     local = [keys[k] for k in fresh(list(keys))[:budget]]
     opened = []
@@ -652,7 +664,13 @@ def reveal_on_page(pg) -> list[str]:
     btn.first.evaluate(MARK_CONTACT_BOX)
     box = pg.locator("[data-jobi-contact]").first
     before = box.inner_text(timeout=3000)
-    btn.first.click(timeout=10000)
+    try:
+        btn.first.click(timeout=10000)
+    except Exception as exc:  # noqa: BLE001 — 안내 창(Chợ Tốt 'Ứng tuyển ngay!')이 덮어 마우스가 안 닿으면 같은 버튼을 키보드로 누른다
+        if type(exc).__name__ != "TimeoutError":
+            raise
+        btn.first.focus()
+        pg.keyboard.press("Enter")
     pg.wait_for_timeout(3000)
     if not box.count():  # 칸이 새로 그려져 사라짐: 어느 번호인지 모르면 고르지 않는다
         return []
@@ -715,13 +733,23 @@ def run_muaban_session(budget: int, init: str, urls: list[str] | None = None) ->
     return out
 
 
+def layer_text(pg) -> str:
+    """화면 위에 떠 있는 창(공지·로그인 요구)의 글 — 번호는 가린다. 없으면 ''."""
+    box = pg.locator("#layers, .aw-root, [role=dialog]")
+    text = " / ".join(" ".join(box.nth(i).inner_text(timeout=3000).split()) for i in range(min(box.count(), 4)))
+    return re.sub(r"\d(?=[\d. ]*\d{3})", "#", text)[:1500]
+
+
 def reveal_probe(url: str) -> int:
     """Muaban 연락처 자동 확보 가능 여부 1건 진단(저장 없음): 저장해 둔 세션으로 공고 상세를 브라우저로 열어 사이트의 '번호 보기' 버튼을 사람처럼 1번 누르고,
     번호가 풀리는지(끝 3자리만)·그 요청 결과 상태를 출력한다. 요청 형식(암호화 칸 등)은 사이트 화면 스크립트가 만든다 — 직접 만들지 않는다."""
-    if urllib.parse.urlparse(url).netloc.removeprefix("www.") != "muaban.net":
-        print("::error::muaban.net 공고 주소만")
+    if url == "chotot":
+        url = first_chotot_url()
+    host = urllib.parse.urlparse(url).netloc.removeprefix("www.")
+    if host not in ("muaban.net", "vieclamtot.com"):
+        print("::error::muaban.net·vieclamtot.com 공고 주소만(또는 chotot — 목록 첫 공고)")
         return 1
-    init = session_init_script(os.environ.get("MUABAN_SESSION", ""))
+    init = session_init_script(os.environ.get("MUABAN_SESSION", "")) if host == "muaban.net" else ""  # Muaban 세션은 다른 사이트에 넣지 않는다
     print(f"== 세션 값: {'있음' if init else '없음(비로그인으로 시험)'}")
     try:
         from playwright.sync_api import sync_playwright
@@ -737,11 +765,25 @@ def reveal_probe(url: str) -> int:
                 ctx.add_init_script(init)
             pg = ctx.new_page()
             pg.on("response", lambda r: seen.append(f"{r.request.method} {urllib.parse.urlsplit(r.url).path} {r.status}")
-                  if re.search(r"/phone/|contact-views|check-recruiter", r.url) else None)
+                  if re.search(r"/phone\b|contact-views|check-recruiter", r.url) else None)
             r = pg.goto(url, wait_until="domcontentloaded", timeout=45000)  # 광고 요청이 끝나지 않아 networkidle은 45초 시간 초과(실행 48004725037)
             pg.wait_for_timeout(5000)
             print(f"== 상세 상태 {r.status if r else 0}")
-            shown = reveal_on_page(pg)
+            blocked = v.blocked(r.status if r else 0, pg.content())
+            if blocked:  # 로봇 확인·차단이면 누르지 않고 멈춘다(우회 안 함)
+                print("== 판정: 차단됨(" + str(blocked) + ")")
+                return 0
+            print("== 번호 보기: 버튼", pg.get_by_role("button", name=REVEAL_BUTTON).count(), "· 글자", pg.get_by_text(REVEAL_BUTTON).count())
+            print("== 떠 있는 창(누르기 전):", layer_text(pg) or "없음")
+            pg.keyboard.press("Escape")  # 공지는 닫기만 한다 — 동의·수락 단추는 누르지 않는다
+            pg.wait_for_timeout(1500)
+            try:
+                shown = reveal_on_page(pg)
+            except Exception as exc:  # noqa: BLE001 — 진단: 못 누른 것도 결과다
+                shown = []
+                print("== 누르기 실패:", type(exc).__name__)
+            print("== 누른 뒤 주소:", urllib.parse.urlsplit(pg.url).netloc + urllib.parse.urlsplit(pg.url).path)
+            print("== 떠 있는 창(누른 뒤):", layer_text(pg) or "없음")
             print("== 클릭 후 새로 나타난 번호(끝 3자리):", ["…" + re.sub(r"\D", "", x)[-3:] for x in shown][:3] or "없음")
             print("== 번호 요청:", seen[:6] or "없음")
             blocked = v.blocked(r.status if r else 0, pg.content())

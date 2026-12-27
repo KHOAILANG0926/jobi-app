@@ -258,7 +258,7 @@ function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown
         const pattern = String(like?.[1] ?? '').replaceAll('%', '')
         return { data: page((opt.jobs ?? []).filter((r) => (like?.[1].startsWith('%') ? String(r[like[0]] ?? '').includes(pattern) : String(r[like?.[0] ?? ''] ?? '').startsWith(pattern)))), error: null }
       }
-      const cell = (r: Row, k: string) => (k.startsWith('meta->>') ? (r.meta as Row | undefined)?.[k.slice(7)] : k.startsWith('payload->>') ? (r.payload as Row | undefined)?.[k.slice(10)] : r[k])
+      const cell = (r: Row, k: string) => (k.startsWith('meta->judged->>') ? ((r.meta as Row | undefined)?.judged as Row | undefined)?.[k.slice(15)] : k.startsWith('meta->>') ? (r.meta as Row | undefined)?.[k.slice(7)] : k.startsWith('payload->>') ? (r.payload as Row | undefined)?.[k.slice(10)] : r[k])
       const hit = (r: Row) => where.every(([k, v]) => cell(r, k) === v) && among.every(([k, v]) => v.includes(cell(r, k))) && below.every(([k, v]) => cell(r, k) != null && String(cell(r, k)) < v)
       if (op === 'upsert') { if (!artifacts.some((r) => r.kind === value.kind && r.name === value.name)) artifacts.push(structuredClone(value)); return { data: null, error: null } }
       if (op === 'update') { const rows = artifacts.filter(hit); for (const r of rows) Object.assign(r, structuredClone(value)); return { data: rows.map((r) => ({ name: r.name })), error: null } }
@@ -282,6 +282,17 @@ function fakeSupabase(opt: { jobs?: Row[]; ingest?: (p: Row) => { data?: unknown
     storage: { from: (bucket: string) => ({ upload: async (path: string, _data: unknown, opts: Row) => { assert(bucket === 'job-images', '사진은 기존 저장소'); calls.uploads.push({ path, opts }); return { error: null } } }) },
   }
   return { db, artifacts, calls }
+}
+
+// ── 똑같은 글(대표 2026-12-26): 실제 DB 통로로 판정 기록을 남기고, 글 주소만 다른 재게시는 등록 입구를 부르지 않는다 ──
+{
+  const jobs: Row[] = []
+  const { db, artifacts, calls } = fakeSupabase({ jobs, ingest: () => ({ data: 41, error: null }) })
+  const send = (n: number) => receiveOne(db, { source: 'muaban', source_url: `https://muaban.net/viec-lam/repeat-id${n}.html`, title: 'Tuyển công nhân', source_text: 'Tuyển công nhân đóng gói', employer_phone: '0912345678', location: 'Bắc Ninh', application_deadline: '2020-01-01' },
+    { precheck: async () => ({ findable: false }), readAddress: async () => ({}), rules: 'v1' })
+  assert((await send(1)).status === 'rejected' && (await send(2)).status === 'rejected', '거절된 똑같은 글은 같은 답')
+  const holds = artifacts.filter((r) => r.kind === 'location-hold').length, sources = artifacts.filter((r) => r.kind === 'crawl-source')
+  assert(holds === 1 && sources.length === 2 && calls.rpc.length === 0, `둘째 글은 판정하지 않고 원본만 보관(보류함 ${holds}줄 · 원본 ${sources.length}줄)`)
 }
 
 // ── DB 통로 ────────────────────────────────────────────────────────────────────────────────────────

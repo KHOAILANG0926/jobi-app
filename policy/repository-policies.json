@@ -12,7 +12,9 @@
         "Lee 2026-11-23",
         "대표 2026-12-24 공단 공장 글: 회사 위치를 끝내 못 찾으면 그 공단의 Google 위치(gate), 식당·매장 제외",
         "대표 2026-12-25 공단 공장 글: 근무환경을 모르면 서비스·판매직·업무 불명만 제외, 성은 공단 이름을 빼고 글 전체에서 읽음",
-        "대표 2026-12-25 공단 + 지역 이름뿐인 글(어느 공단인지 모름)은 수집하지 않음"
+        "대표 2026-12-25 공단 + 지역 이름뿐인 글(어느 공단인지 모름)은 수집하지 않음",
+        "대표 2026-12-27 공단 위치 핀은 그 공단 경계 안이거나 300m 안인 점만(국도 위에 찍힌 VSIP 핀)",
+        "대표 2026-12-27 공단 자리는 한 번 확인해 표에 고정해 재사용, 표에 없는 공단은 핀 없이 사람 확인 보류"
       ],
       "code": [
         "src/lib/autoLocationResolver.ts",
@@ -417,7 +419,8 @@
         "Lee 2026-12-11",
         "Lee 2026-12-12",
         "Lee 2026-12-14",
-        "대표 2026-12-23"
+        "대표 2026-12-23",
+        "대표 2026-12-26"
       ],
       "code": [
         "crawler/intake_manual.py",
@@ -426,6 +429,8 @@
         "api/intake.js",
         "api/_lib/intake-runtime.mjs",
         "api/_lib/intake-store.ts",
+        "scripts/ocr/fill-scope.mjs",
+        "src/lib/adminJobSection.ts",
         "api/_lib/intake-finish.mjs",
         "src/lib/intakeEngine.ts",
         "src/lib/posterSource.ts",
@@ -437,6 +442,7 @@
         "api/_intake-finish.test.ts",
         "api/_intake.test.ts",
         "api/_intake-store.test.ts",
+        "src/lib/adminJobSection.test.ts",
         "src/lib/intakeEngine.test.ts",
         "supabase/tests/job_intake_publish.concurrent.mjs",
         "supabase/tests/job_intake_publish_production_check.sql",
@@ -462,7 +468,8 @@
         "intake",
         "저장 즉시 공개",
         "job_intake_publish",
-        "3분"
+        "3분",
+        "똑같은 글"
       ]
     },
     {

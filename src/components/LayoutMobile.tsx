@@ -1,3 +1,4 @@
+import { AnimatedLogo } from './AnimatedLogo'
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { brandImageUrl } from '../lib/brandLogo'
 import { REGION_MENU_LINKS } from '../data/regionMenuLinks'
@@ -360,7 +361,7 @@ export function Layout() {
         <div className="header-top">
           <div className="header-top__inner">
             <NavLink to="/" className="header-top__brand">
-              <img src="/images/logo-wordmark.webp" alt="Việc gần tôi" width="707" height="260" className="header-top__logo" />
+              <AnimatedLogo />
             </NavLink>
             {/* 대표 2026-12-13 번역 1단계: 휴대폰 머리 줄은 로고 줄 오른쪽 빈자리(아래 버튼 줄은 그대로) */}
             <span className="header-top__lang"><LangSwitcher compact /></span>

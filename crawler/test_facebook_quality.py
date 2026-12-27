@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from crawl_facebook import (
     TARGETS,
+    candidate_url,
     classify_page_signals,
     clean_text,
     extract_post_id,
@@ -13,8 +14,13 @@ from crawl_facebook import (
     filter_new_jobs,
     is_facebook_row,
     load_seen_state,
+    next_group,
+    should_rest,
+    save_seen_state,
     miss_risk,
     order_consistency,
+    old_only_decision,
+    pick_joined,
     stall_decision,
     write_json_atomic,
     is_self_promotion,
@@ -192,6 +198,18 @@ def test_stall_ends_only_after_consecutive_no_progress() -> None:
     assert_equal(stall_decision(False, 0), (1, False), "1st stall")
     assert_equal(stall_decision(False, 1), (2, False), "2nd stall")
     assert_equal(stall_decision(False, 2), (3, True), "3rd consecutive stall ends")
+    # 옛 글만 3번 이어지면 멈춤(2026-12-26 하노이 그룹: 2023년 글까지 내려 읽다 수집 서버 브라우저가 죽음) — 최근 글이 하나라도 섞이면 처음부터 다시 센다
+    assert_equal(old_only_decision(["too_old", "too_old"], 1), (2, False), "2nd old-only step")
+    assert_equal(old_only_decision(["too_old"], 2), (3, True), "3rd consecutive old-only step ends")
+    assert_equal(old_only_decision(["too_old", "not_job"], 2), (0, False), "recent post resets")
+    assert_equal(old_only_decision(["too_old", "seen_before"], 2), (0, False), "already read post is not old-only")
+    assert_equal(old_only_decision([], 2), (2, False), "no new post keeps count")
+    # 가입한 그룹 목록(대표 2026-12-26 "지금 가입돼 있는 것 중에 찾으면 되잖아"): 채용·하노이·박닌·박장만 이름을 남기고 나머지는 수만, 메뉴 링크·글 링크는 그룹이 아님
+    g = lambda path, name: {"href": "https://www.facebook.com/groups/" + path, "name": name}
+    assert_equal(pick_joined([
+        {**g("111/?ref=x", "Việc Làm Hà Nội"), "meta": "Công khai · 12K thành viên"}, g("111/", "Việc Làm Hà Nội"), g("sanbg", "Chợ BẮC  GIANG"), g("222/", "Hội nuôi mèo"),
+        g("joins/?nav_source=tab", "Việc làm"), g("111/posts/9/", "Tuyển dụng"), g("333/", "")]),
+        ([{"id": "111", "name": "Việc Làm Hà Nội", "meta": "Công khai · 12K thành viên"}, {"id": "sanbg", "name": "Chợ BẮC GIANG"}], 3), "joined groups")
 
 
 NOW_EVAL = datetime(2026, 9, 28, 17, 0)
@@ -272,6 +290,37 @@ def test_group_region_only_when_post_names_it() -> None:
     mixed = next(t for t in TARGETS if t["url"].endswith("/vieclam.9899"))["location"]
     assert_equal(parse_post({"text": "Cần tuyển phục vụ ở Bắc Ninh\nZalo 0911111111", "location": mixed})["location"], "", "mixed group: other province not labelled")
     assert_equal(parse_post({"text": "Cần tuyển phục vụ ở Bắc Giang\nZalo 0911111111", "location": mixed})["location"], "Bắc Giang", "mixed group: named province kept")
+
+
+def test_daily_covers_three_areas_bac_ninh_first() -> None:
+    # 대표 2026-12-27: 하루 한두 곳씩 돌아가며, 박닌은 반드시 넣는다
+    daily = [t["location"] for t in TARGETS if t.get("daily")]
+    assert_equal((daily[0], set(daily)), ("Bắc Ninh", {"Bắc Ninh", "Bắc Giang", "Hà Nội"}), "daily groups")
+    where = {t["url"]: t["location"] for t in TARGETS if t.get("daily")}
+    state, order = {}, []
+    for i in range(24):  # 하루 두 번 × 12일
+        url = next_group(state)
+        order.append(url)
+        state[url] = {"keys": [], "updated_at": f"2027-01-{i // 2 + 1:02d}T{8 + 12 * (i % 2):02d}:17:00"}
+    assert_equal(set(order), set(where), "every group gets its turn")
+    assert_equal([d for d in range(12) if "Bắc Ninh" not in {where[u] for u in order[2 * d:2 * d + 2]}], [], "Bắc Ninh every day")
+    # 자동 실행: 8시간 안에 읽었거나 밤(베트남 23~7시)이면 쉰다 — 매시간 불려도 하루 두 번까지
+    vn = timezone(timedelta(hours=7))
+    one, reads = {}, []
+    for h in range(24 * 7):
+        now = datetime(2027, 1, 1, 0, 17, tzinfo=vn) + timedelta(hours=h)
+        if not should_rest(one, now):
+            reads.append((now.day, now.hour))
+            one = {order[0]: {"updated_at": now.isoformat()}}
+    assert_equal(reads, [(d, h) for d in range(1, 8) for h in (7, 15)], "at most twice a day, never at night")
+    assert_equal([bool(should_rest({order[0]: {"updated_at": "2027-01-01T08:20:00+07:00"}}, datetime(2027, 1, 1, h, 47, tzinfo=vn))) for h in (12, 17)], [True, False], "after a Zalo run")
+    assert_equal([candidate_url(n) for n in ("timvieclam.x", "page.tuyendung.spx.vn")], ["https://www.facebook.com/groups/timvieclam.x", "https://www.facebook.com/tuyendung.spx.vn"], "candidate group or company page")
+    # 안 열린 그룹도 차례가 넘어간다(본 글 기록은 그대로)
+    import tempfile
+    from pathlib import Path
+    failed = {order[0]: {"keys": ["id:1"], "updated_at": ""}}
+    save_seen_state(failed, [{"group": order[0], "state": "anomaly", "final_keys": []}], Path(tempfile.mkdtemp()) / "s.json")
+    assert_equal((failed[order[0]]["keys"], next_group(failed) != order[0]), (["id:1"], True), "unopened group does not block the queue")
 
 
 def test_seen_state_backup_used_when_main_file_corrupt() -> None:
@@ -424,6 +473,7 @@ def main() -> int:
     tests = [
         test_highlands_5157_fields,
         test_group_region_only_when_post_names_it,
+        test_daily_covers_three_areas_bac_ninh_first,
         test_non_job_money_post,
         test_ambiguous_generic_post_skipped,
         test_restaurant_and_salary_with_combining_marks,

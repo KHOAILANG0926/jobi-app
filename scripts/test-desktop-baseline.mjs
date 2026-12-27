@@ -1,4 +1,7 @@
 // 2026-12-26: JobDetail.tsx·index.css — 대표 "제안한 직무별 급여 추출 방식으로 진행 … 상세 페이지 상단에 급여가 표시되지 않는 문제": 직무마다 급여가 다른 공고만 상단 급여 자리의 'Theo vị trí' 문구 대신 직무별 금액을 한 줄씩(3개까지, 넘으면 2개 + 나머지 수). 휴대폰 급여 칸 금액 너비. 그 밖의 칸·순서·다른 공고 변경 없음. 기준값 갱신.
+// 2026-12-26: LayoutDesktop.tsx — 대표 "움직이는 로고 적용"(영상 시안 확인): 머리 줄 로고를 AnimatedLogo로(같은 자리·같은 크기, i 위 도넛이 떨어져 파랑이가 먹음). 메뉴·버튼·순서 변경 없음. 기준값 갱신.
+// 2026-12-26: DesktopHomeMapExplorer.tsx — 대표 "막대바 두께를 2배로 하자": 거리 막대가 채워진 만큼을 CSS에 넘김(모양은 nearHome.css). 배치 변경 없음. 기준값 갱신.
+// 2026-12-26: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "전체 공고 수로 바꿔": 맨 아래 흰둥이 띠의 건수와 목록을 지도 범위(12-25)가 아니라 사이트 전체 공고로. 카드·칸·순서 변경 없음. 기준값 갱신.
 // 2026-12-25: DesktopHomeMapExplorer.tsx — 대표 "이거를 통근버스 옆에다 배치": 반경 막대를 오른쪽 끝에서 통근 버스 단추 바로 옆으로 옮김(급여·고용형태는 오른쪽 그대로). 기준값 갱신.
 // 2026-12-25: DesktopHomeMapExplorer.tsx·HomeDesktop.tsx·LayoutDesktop.tsx·JobDetail.tsx — 대표 "월급은 하나만"·"일단 진행하고"(사이트 점검 목록): 최대 월급 칸 삭제, 맨 아래 전체 건수·목록을 고른 위치와 같게, 메뉴 화살표를 눌러도 닫히지 않게, 근무지 한 곳의 위치 확인 문구는 지도 아래 한 번만, 한국어 급여 칸은 '500만 동 이상'. 틀 변경 없음.
 // 2026-12-24: HomeDesktop.tsx — 대표 "꼭 봐야 할 공고 밑에 4줄만 있으니까 너무 허전하잖아, 한 10줄까진 만들자": PC 꼭 봐야 할 공고를 가로 넘김 대신 4칸씩 아래로 최대 10줄. 그 아래 전체 공고 보기 흰둥이 띠. 카드·칸 폭은 그대로, 모바일 변경 없음.
@@ -111,7 +114,7 @@ import assert from 'node:assert/strict'
 const baseline = [
   {
     "path": "src/pages/HomeDesktop.tsx",
-    "sha256": "4a20ea15471bfa1671a0f8a6ddbb31cb326dc1266280685e8f4f46b4f4d05c81",
+    "sha256": "ba76ce751784f24e06c855f0fc62d648f97f82811e7c1c15989620038997abb0",
     "restore": [
       [
         "../components/home/DesktopHomeMapExplorer",
@@ -121,12 +124,12 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "39f53f09f5d2bb6bc773467ff755b1a8a7ab78a0531f5152926a51f30ad45cef",
+    "sha256": "6280ea0743e59ada1e2da92968a010154d587dc91824e5720f96aa8becd62bd0",
     "restore": []
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "93f90ff163595d10f2fda68b8497b9dcdb06b74141952e4c3c56b6b78f391f5f",
+    "sha256": "4baba95934a2c8fe7ac79e856c62105e5afac25fa0e74c08e609fe1b6916e50e",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",

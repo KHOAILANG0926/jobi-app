@@ -3,7 +3,7 @@ import type { CommunityPost } from '../../lib/communityStorage.ts'
 
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error('FAIL: ' + m) }
 const mk = (id: string, category: CommunityPost['category'], title: string, likes: number, createdAt: string, extra: Partial<CommunityPost> = {}): CommunityPost => ({
-  id, category, title, body: 'nội dung ' + id, authorName: 'Lan', authorId: 'u', photoUrls: [], likes, commentsCount: 0, views: 0, createdAt, ...extra,
+  id, category, title, body: 'nội dung ' + id, authorName: 'Lan', photoUrls: [], likes, commentsCount: 0, views: 0, createdAt, ...extra,
 })
 const posts = [
   mk('1', 'review', 'Quán cà phê A', 5, '2026-11-01T00:00:00Z'),
