@@ -6,7 +6,7 @@ function assert(value: boolean, label: string) { if (!value) throw new Error(lab
 const id = (...t: (string | undefined)[]) => findIndustrialPark(...t)?.id
 
 // 데이터 무결성: 전부 출처(OSM way)가 있고, 베트남 안이며, id·출처가 중복되지 않는다
-assert(INDUSTRIAL_PARKS.length === 32, `32 sourced parks (got ${INDUSTRIAL_PARKS.length})`)
+assert(INDUSTRIAL_PARKS.length === 38, `38 sourced parks (got ${INDUSTRIAL_PARKS.length})`)
 assert(new Set(INDUSTRIAL_PARKS.map((p) => p.id)).size === INDUSTRIAL_PARKS.length, 'unique ids')
 assert(new Set(INDUSTRIAL_PARKS.map((p) => p.source.ref)).size === INDUSTRIAL_PARKS.length, 'unique sources')
 for (const p of INDUSTRIAL_PARKS) {
@@ -98,4 +98,13 @@ assert(parkLabel('KCN, Bắc Ninh') === '' && parkLabel('100 Nguyễn Trãi, Hà
 assert(isParkPlace('KCN Quang Châu', 'Khu Công Nghiệp Quang Châu') && isParkPlace('KCN Đồng Văn IV', 'KCN Đồng Văn 4'), 'the park itself')
 assert(!isParkPlace('KCN Quang Châu', 'Công ty ABC - KCN Quang Châu') && !isParkPlace('KCN Quang Châu', 'Công ty hạ tầng KCN Quang Châu') && !isParkPlace('KCN Quế Võ', 'KCN Quế Võ 2'), 'company in the park / another numbered park is not the park')
 assert(shownCompany('', 'KCN Quang Châu, Bắc Giang') === 'Nhà máy tại KCN Quang Châu' && shownCompany('Công ty A', 'KCN Quang Châu') === 'Công ty A' && shownCompany(null, '174 Hoàng Hoa Thám, Bắc Ninh') === 'Chưa cung cấp tên công ty', 'shown name')
+// 확인해 고정한 핀 자리(대표 2026-12-27): 모두 자기 공단 경계 안이거나 300m 안
+{
+  const { offPark } = await import('./goongLocate.ts')
+  const pinned = INDUSTRIAL_PARKS.filter((p) => p.pin)
+  assert(pinned.length >= 8 && pinned.every((p) => !offPark(p, p.pin!)), '고정 핀은 그 공단 자리: ' + pinned.filter((p) => offPark(p, p.pin!)).map((p) => p.id))
+  // 예전 Yên Bình 핀(경계에서 1.2km)·VSIP 국도 핀은 경계 대조에 걸린다
+  assert(offPark(findIndustrialPark('KCN Yên Bình'), { lat: 21.4104851, lng: 105.89168 }) && offPark(findIndustrialPark('KCN VSIP Bắc Ninh'), { lat: 21.0922239, lng: 105.9628104 }), '공단 밖 핀')
+}
+assert(id('KCN Bá Thiện, Bình Xuyên') === 'ba-thien' && id('KCN Bá Thiện II, Bình Xuyên') === undefined && id('KCN Kim Bảng') === undefined && id('KCN KIM BẢNG 1') === 'kim-bang-1', '순번이 다른 공단·순번 없는 Kim Bảng은 맞추지 않음')
 console.log('industrialPark: park label, park place and shown name passed')
