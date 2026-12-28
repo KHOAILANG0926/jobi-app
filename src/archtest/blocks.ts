@@ -10,7 +10,7 @@ export const BLOCK_NAMES: Record<BlockId, string> = {
 }
 
 const lib = (names: string[]) => names.map((n) => `src/lib/${n}`)
-const LIB_07 = lib(['addressLocate', 'addressParse', 'administrativeArea', 'autoLocationResolver', 'chototAutoLocate', 'companyPlaceSearch', 'directionsPlan', 'fitPins', 'geoapify', 'goongLocate', 'industrialPark', 'jobArea', 'jobAreaWards', 'jobCoords', 'locationCandidateMatch', 'locationLevel', 'locationPrecheck', 'locationReviewClue', 'logoLookup', 'mapPlace', 'mapPushPin', 'mapR1', 'nearbyFacilities', 'parkLocate', 'shortArea', 'userLocation'])
+const LIB_07 = lib(['addressLocate', 'addressParse', 'administrativeArea', 'autoLocationResolver', 'chototAutoLocate', 'companyPlaceSearch', 'directionsPlan', 'fitPins', 'geoapify', 'goongLocate', 'industrialPark', 'jobArea', 'jobAreaWards', 'jobCoords', 'locationCandidateMatch', 'locationLevel', 'locationPrecheck', 'locationReviewClue', 'logoLookup', 'mapPlace', 'mapPushPin', 'mapR1', 'pinAddress', 'nearbyFacilities', 'parkLocate', 'shortArea', 'userLocation'])
 const LIB_08 = lib(['homeDiscovery', 'homeMapFilters', 'homeMapSearch', 'jobListFilter', 'jobSearch', 'jobSuggestions', 'jobsListView', 'mainJobCards', 'nearSearch', 'premiumJobs', 'premiumOrder', 'regionKeywords', 'representativeSearchPages'])
 const LIB_09 = lib(['adminJobDraft', 'businessType', 'inspectReading', 'jobDescriptionExtract', 'jobInspect', 'screenAudit'])
 const LIB_10 = lib(['accountCvStorage', 'adminOperations', 'applicationNotesStorage', 'accountMigrationStorage', 'accountProfileStorage', 'accountRoles', 'applicationsStorage', 'applySubmit', 'authStorage', 'communityStorage', 'cvAccountSync', 'cvCompleteness', 'cvPdf', 'cvStorage', 'interviewSchedule', 'interviewStorage', 'jobAlerts', 'jobPolicyWrite', 'messagesStorage', 'notificationsStorage', 'ownRowSave', 'postJobForm', 'postJobPreview', 'postJobSubmit', 'recommendStorage', 'reviewsStorage', 'supportInquiries', 'viewHistoryStorage'])
@@ -22,7 +22,7 @@ const inList = (list: string[], p: string) => list.includes(stem(p))
 export function blockOf(p: string): BlockId | null {
   if (/^src\/(?:components\/korea\/|pages\/Korea[^/]*$|lib\/korea[^/]*$|types\/koreaJob\.ts$)/.test(p)) return '12'
   if (p.startsWith('src/app/') || p === 'app.html' || p === 'vite.app.config.mjs') return '02'
-  if (/^api\/(?:location-hook|map-locations)\.js$/.test(p) || p === 'api/_lib/auto-location-runtime.mjs' || p === 'src/types/homeMap.ts' || inList(LIB_07, p)) return '07'
+  if (/^api\/(?:location-hook|map-locations)\.js$/.test(p) || p === 'api/_lib/auto-location-runtime.mjs' || p === 'api/_lib/pin-address.js' || p === 'src/types/homeMap.ts' || inList(LIB_07, p)) return '07'
   if (inList(LIB_08, p)) return '08'
   if (p.startsWith('scripts/ocr/') || /^api\/_lib\/intake-[^/]+$/.test(p) || inList(LIB_09, p)) return '09'
   if (inList(LIB_10, p)) return '10'

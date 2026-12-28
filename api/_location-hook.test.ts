@@ -1,4 +1,5 @@
 import { createLocationHookHandler } from './location-hook.js'
+import { pinAddress } from './_lib/pin-address.js'
 function assert(c: boolean, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
 function makeRes() {
   const res: { code: number; body: unknown; setHeader: (k: string, v: string) => void; status: (c: number) => typeof res; json: (b: unknown) => typeof res } = {
@@ -50,4 +51,27 @@ const lcall = async (auth: string) => { const res = makeRes(); await createLocat
 assert((await lcall('Bearer wrong')).code === 401 && retryAsked === null, 'logo_retry needs the server key')
 const lok = await lcall('Bearer service-key')
 assert(lok.code === 200 && (retryAsked as { limit: number }).limit === 10 && (lok.body as { tried: number }).tried === 1, 'logo_retry runs')
+// 지도에서 누른 자리의 주소(대표 2026-12-28): 열쇠 없이 되는 것은 베트남 안 좌표 하나의 주소뿐, 서버용 기능으로 이어지지 않는다
+{
+  const pins: unknown[] = []
+  const at = { ...retrier, async addressAt(pin: unknown) { pins.push(pin); return { street: '33 Lý Thái Tổ', ward: 'Phường Kinh Bắc', province: 'Tỉnh Bắc Ninh' } } }
+  const go = async (b: unknown, d: unknown = at) => { const res = makeRes(); await createLocationHookHandler(d as never)({ method: 'POST', headers: {}, body: b } as never, res as never); return res }
+  const before = ran.length
+  const good = await go({ pin: { lat: 21.18463, lng: 106.07963 }, job_id: 7, precheck: {} })
+  assert(good.code === 200 && (good.body as { address: { street: string } }).address.street === '33 Lý Thái Tổ' && ran.length === before, 'pin → address only')
+  for (const bad of [null, {}, { lat: '21', lng: 106 }, { lat: 48.8, lng: 2.3 }]) assert((await go({ pin: bad })).code === 400, 'bad pin refused')
+  assert(pins.length === 1, 'bad pins never reach the map')
+  assert((await go({ pin: { lat: 21, lng: 106 } }, { ...at, async addressAt() { throw new Error('x') } })).code === 503, 'pin failure → 503')
+}
+// 지도 답에서 주소만: 가게 이름은 주소가 아니고, 먼 집의 번지는 쓰지 않는다
+{
+  const b = [{ type: 2, full_name: 'Phường Kinh Bắc' }, { type: 0, full_name: 'Tỉnh Bắc Ninh' }]
+  const hit = (o: object) => ({ ref_id: 'vm:ADDRESS:1', distance: 0.01, name: '33 Lý Thái Tổ', address: 'Phường Kinh Bắc,Tỉnh Bắc Ninh', boundaries: b, ...o })
+  const street = (...h: object[]) => pinAddress(h)?.street
+  assert(JSON.stringify(pinAddress([hit({})])) === JSON.stringify({ street: '33 Lý Thái Tổ', ward: 'Phường Kinh Bắc', province: 'Tỉnh Bắc Ninh' }), 'house number + street')
+  assert(street(hit({ ref_id: 'vm:POI:1', name: 'Quán Cơm A', address: '35 Lý Thái Tổ,Phường Kinh Bắc,Tỉnh Bắc Ninh' })) === '35 Lý Thái Tổ', 'shop name is not an address')
+  assert(street(hit({ ref_id: 'vm:POI:1', name: 'Quán Cơm A' })) === '', 'shop without street → blank')
+  assert(street(hit({ distance: 0.06 })) === 'Lý Thái Tổ' && street(hit({ distance: 0.5 })) === '', 'far house number dropped')
+  assert(street(hit({ name: 'Phường Kinh Bắc' })) === '' && pinAddress([]) === null && pinAddress({}) === null, 'area only / nothing')
+}
 console.log('location-hook api tests: all assertions passed')

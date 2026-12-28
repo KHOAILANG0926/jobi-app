@@ -1361,6 +1361,7 @@ export const KO: Record<string, string> = {
   "Hạn nộp hồ sơ đã qua. Vui lòng chọn từ hôm nay trở đi.": "마감일이 지났습니다. 오늘 이후로 선택하세요.",
   "Email không hợp lệ.": "이메일 형식이 올바르지 않습니다.",
   "Không lấy được vị trí hiện tại. Hãy bấm vào bản đồ.": "현재 위치를 가져오지 못했습니다. 지도를 눌러 주세요.",
+  "Chưa lấy được địa chỉ của vị trí này. Bạn hãy tự nhập địa chỉ.": "이 위치의 주소를 가져오지 못했습니다. 주소를 직접 입력해 주세요.",
   "Bản đồ không tải được. Bạn vẫn có thể đăng tin chỉ với địa chỉ.": "지도를 불러오지 못했습니다. 주소만으로도 등록할 수 있습니다.",
   "Tin cần được xem xét hoặc bổ sung mô tả công việc trước khi đăng công khai.": "공개하기 전에 검토하거나 업무 내용을 더 적어야 하는 공고입니다.",
   "Công việc tài chính, thu hồi nợ hoặc kinh doanh B2B ngoài thị trường không phù hợp.": "금융, 채권 추심, 외근 기업 영업(B2B) 공고는 올릴 수 없습니다.",
