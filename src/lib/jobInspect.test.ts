@@ -193,6 +193,11 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
     const txt = `Tuyển nhân viên\n${t}`
     assert(benefits({ dormitory: false, description: txt }, txt)?.ok === false, `"${t}" with dormitory off is caught`)
   }
+  // 8924·8993: "Hỗ trợ chỗ ở"는 숙소 지원이라 만드는 쪽이 기숙사 표시를 켜지 않는다 — 기숙사·무료 숙소·제공이 따로 적혔으면 그대로 잡는다.
+  for (const [t, okWanted] of [['Hỗ trợ chỗ ở, bao ăn ca.', true], ['Hỗ trợ chỗ ở & xe đưa đón (theo chính sách công ty)', true],
+    ['Hỗ trợ chỗ ở miễn phí', false], ['Hỗ trợ chỗ ở, có KTX', false], ['Có chỗ ở cho nhân viên', false]] as const) {
+    assert(benefits({ dormitory: false, shuttle_bus: true, description: t }, t)?.ok === okWanted, `"${t}" with dormitory off → ${okWanted}`)
+  }
   console.log('jobInspect.test.ts: 5421 숙식 제공 통과')
 }
 // #797(R2 A4) 고용주 등록 → 공개 전 검사 이어붙이기: 등록 입구가 만든 원문(ingestSourceText)과 글자 없는 일반 사진을 검사표·공개 판정에 그대로 넣어 본다.
