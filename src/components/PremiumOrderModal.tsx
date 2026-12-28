@@ -81,7 +81,7 @@ export function PremiumOrderModal({ job, onClose }: { job: Job; onClose: () => v
             {notice === 'endsEarly' && <p className="premium-order__note" role="note">{tr('Tin ngừng hiển thị khi hết hạn nộp hồ sơ ({date}), trước khi hết gói.', { date: job.applicationDeadline.slice(0, 10).split('-').reverse().join('/') })}</p>}
             <label className="field">
               <span className="field__label"><T>Số điện thoại / Zalo</T></span>
-              <input className="field__input" type="tel" value={contact} onChange={e => setContact(e.target.value)} />
+              <input className="field__input" type="tel" value={contact} onChange={e => { setContact(e.target.value); setError('') }} />
             </label>
             {error && <p className="form-error" role="alert"><T>{error}</T></p>}
             <button type="submit" className="btn btn--primary btn--block" disabled={state === 'sending'}><T>{state === 'sending' ? 'Đang gửi...' : 'Gửi đăng ký'}</T></button>
