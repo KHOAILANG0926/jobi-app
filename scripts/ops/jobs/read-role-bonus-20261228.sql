@@ -1,8 +1,6 @@
 -- 읽기 전용: 여러 직무를 뽑는 글에서 보너스·수당 줄이 어느 직무 제목 아래에 있는지(대표 2026-12-28 "짧게 바꾸기" — 근무조건 수당 칸). 데이터 변경 없음.
 -- 개인정보: 직무 제목 줄과 금액이 든 보너스·수당 줄만 찍는다. 회사 이름·주소·연락처 줄은 찍지 않고 긴 숫자는 가린다.
 set transaction read only;
-\pset tuples_only on
-\pset format unaligned
 with j as (select id, salary, salary_note, source_text, source_url from public.local_jobs where active and origin = 'crawler' and coalesce(source_text, '') <> ''),
 l as (select j.id, x.n, btrim(x.t) as t from j, regexp_split_to_table(j.source_text, E'\r?\n') with ordinality as x(t, n)),
 k as (select id, n, t,
