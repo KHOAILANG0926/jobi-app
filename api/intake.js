@@ -77,6 +77,13 @@ function runtime() {
       const lib = await loadRuntime(), { finishParts, ...location } = locate(lib)
       return lib.retryOne(db, { ...location, baseUrl: SUPABASE_URL, finish: finishParts(), ...(company != null ? { company } : {}) })
     },
+    // 간편공고(대표 2026-12-28): 받아서 보류함에 넣기 / 방금 넣은 그 줄 하나를 이어서 처리하기. 판정은 수집 글과 같은 다시 확인(retryOne)
+    quick: async (body, ip) => {
+      const lib = await loadRuntime()
+      if ('quick' in body) return lib.quickReceive(db, body.quick, { ip, key, baseUrl: SUPABASE_URL })
+      const { finishParts, ...location } = locate(lib)
+      return lib.quickRun(db, body.quick_run, (name) => lib.retryOne(db, { ...location, baseUrl: SUPABASE_URL, finish: finishParts(), name }))
+    },
     // 저장 없는 시험 실행: 원본 보관·보류함·등록을 하지 않고 판정 종류와 걸린 시간만 답한다
     dryRun: async (job, model) => { const lib = await loadRuntime(), { precheck, readAddress } = locate(lib); return lib.tryOne(job, { precheck, readAddress, model }) },
     // 보관 원문 등록: 원래 글 줄의 받은 묶음과 이 글에서 나온 공고 번호만 읽는다(등록은 receive 그대로)
@@ -106,19 +113,36 @@ async function retryAfter(deps, received_at) {
   }
 }
 
+/** 요청 묶음(글자로 왔으면 풀어서). 깨졌으면 null. */
+function readBody(req) {
+  const body = req.body
+  if (typeof body !== 'string') return body && typeof body === 'object' ? body : null
+  try { const got = JSON.parse(body); return got && typeof got === 'object' ? got : null } catch { return null }
+}
+
 export function createIntakeHandler(injected) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' })
     const received_at = new Date().toISOString()
+    // 간편공고 등록(대표 2026-12-28): 열쇠 없는 사람이 보내는 길. 이 칸이 있으면 간편공고 처리만 하고 끝낸다 — 아래 수집기 기능(시험·보관 원문·다시 확인)으로 이어지지 않는다.
+    const open = readBody(req)
+    if (open && ('quick' in open || 'quick_run' in open)) {
+      try {
+        const got = await (injected || runtime()).quick(open, String(req.headers?.['x-real-ip'] ?? ''))
+        return res.status(got.code).json(got.body)
+      } catch (e) {
+        console.error('api/intake: quick post failed', String(e?.code ?? e?.message ?? 'error').slice(0, 40))
+        return res.status(503).json({ error: 'unavailable' })
+      }
+    }
     const token = bearerToken(req)
     if (!token) return res.status(401).json({ error: 'unauthorized' })
     let deps
     try { deps = injected || runtime() } catch { return res.status(503).json({ error: 'not_configured' }) }
     const collector = deps.keyName(token)
     if (!collector) return res.status(401).json({ error: 'unauthorized' })
-    let body = req.body
-    if (typeof body === 'string') { try { body = JSON.parse(body) } catch { body = null } }
+    const body = open
     // 보류함 다시 확인만(글 없이): 수집기가 수집 실행 끝에 불러, 새 글이 없을 때도 보류 줄이 차례를 받게 한다. 같은 열쇠·같은 처리(retry) 한 번, 답에는 상태만.
     // company(선택) = 회사 이름을 지정한 다시 확인(수집기 HOLD_ONLY): 보류 줄의 회사 칸이 같은 줄만. 글자가 아니거나 비었거나 너무 길면 400.
     if (body?.retry_held === true && body.job == null) {

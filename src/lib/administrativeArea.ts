@@ -6,6 +6,7 @@ import { normalizePlaceText } from './locationCandidateMatch'
 import { findIndustrialPark, findNumberedPark, parkWordsOf } from './industrialPark'
 import { PROVINCE_ALIASES_BY_KEY } from './provinceNames.mjs'
 import { VN_MERGED_WARDS } from '../data/vnMergedWards'
+import { VN_OLD_PROVINCE_TO_NEW } from '../data/vnOldProvinces'
 export interface AdministrativeArea {
  key:string; aliases:string[]; lat:number; lng:number
  geometry:{type:string;coordinates:unknown}; proofType?:string; parentKey?:string
@@ -110,6 +111,12 @@ export function parkWithinProvince(address:string, context:string, post:string, 
  if(from===undefined)return true
  if(withinOriginalProvince(address,from,point))return true
  return namedOriginalProvinces(withoutPark(from,park)).some(p=>[p.key,...Object.values(VN_MERGED_WARDS[p.key]??{}).flat()].some(k=>{const area=ADMINISTRATIVE_AREAS.find(a=>a.key===k);return !!area&&areaContains(area,point)}))
+}
+/** 점이 든 원래 성의 이름("Bắc Giang"). 어느 성에도 안 들거나 겹치면 ''. 올린 사람이 찍은 핀의 지역 글자로만 쓴다(간편공고). */
+export function provinceAt(point:{lat:number;lng:number}):string {
+ const hits=ADMINISTRATIVE_AREAS.filter(a=>areaContains(a,point,0))
+ const names=hits.length===1?Object.keys(VN_OLD_PROVINCE_TO_NEW).map(x=>x.replace(/^(?:Tỉnh|Thành phố) /,'')).filter(x=>namedOriginalProvinces(x).some(p=>p.key===hits[0].key)):[]
+ return names.length===1?names[0]:''
 }
 /** 지도 주소의 성 이름 칸("ĐT356, Đông Hải, Hải Phòng 35000" → "Hải Phòng"). 없으면 ''. */
 export function provinceLabel(address:string):string {

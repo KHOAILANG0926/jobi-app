@@ -141,3 +141,10 @@ assert(!areaContains(bacNinh, {lat:11.05,lng:106.70}),'Bình Dương stays outsi
   assert(!withinOriginalProvince('35 Lý Nhân Tông, P. Võ Cường, TP. Bắc Ninh', '', { lat: 21.2839494, lng: 106.2038184, resolvedAddress: '342, 344 Nguyễn Thị Lưu, Bắc Giang, Bắc Ninh 230000' }), 'other branch without a park still outside')
 }
 console.log('administrativeArea: 같은 공단·같은 성 경계 오차 통과')
+
+// 점이 든 원래 성 이름(간편공고 핀, 대표 2026-12-28) — 베트남 밖·바다는 ''
+{
+  const { provinceAt } = await import('./administrativeArea.ts')
+  for (const [lat, lng, want] of [[21.2731, 106.1946, 'Bắc Giang'], [21.1861, 106.0763, 'Bắc Ninh'], [21.0285, 105.8542, 'Hà Nội'], [10.7769, 106.7009, 'Hồ Chí Minh'], [18.5, 109.5, '']] as const)
+    if (provinceAt({ lat, lng }) !== want) throw new Error(`provinceAt ${want}: ${provinceAt({ lat, lng })}`)
+}
