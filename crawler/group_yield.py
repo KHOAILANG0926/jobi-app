@@ -14,6 +14,8 @@ HOME = "Bắc Ninh"
 HIRING = {"accepted", "review", "money", "policy_excluded", "too_old"}  # 광고·구직 글이 아닌 것으로 읽은 글(too_old는 그 판정 뒤에 정해진다)
 REASONS = {"no_location_text": "근무지 없음", "park_unnamed": "근무지 없음", "not_found": "지도 실패", "location_ambiguous": "지도 실패",
            "no_company_text": "회사 이름 없음", "no_company": "회사 이름 없음"}
+# 우리 쪽이 지금 확인하지 못한 것만. 근무지가 안 적힘·지도에 없음·채용 글 아님은 그 그룹 글의 성적이라 여기 넣지 않는다
+TECHNICAL = re.compile(r"unavailable|quota|timeout|provider_failed|poster_read_failed|lookup_failed|store_failed|\berror\b|_error\b")
 
 
 def result_kind(row: dict) -> str:
@@ -21,15 +23,11 @@ def result_kind(row: dict) -> str:
     reason = row.get("reason") or ""
     if reason in REASONS:
         return REASONS[reason]
-    signals = " ".join(str(row.get(k, "")) for k in ("reason", "blocking", "status"))
-    if row["stage"] in ("undelivered", "refused") or re.search(
-        r"\bai_|login|parser|map_|geocod|location_|timeout|error|실패|오류", signals, re.I
-    ):
+    if row["stage"] == "undelivered" or TECHNICAL.search(" ".join(str(row.get(k, "")) for k in ("reason", "blocking", "status"))):
         return "기술 오류"
     if row["stage"] == "existing" or row.get("duplicate") in ("suspect", "duplicate"):
         return "중복"
     return "공개" if row["stage"] == "published" else "그 밖"
-
 
 
 def run_line(stats: dict, now: datetime | None = None) -> dict:
@@ -37,9 +35,7 @@ def run_line(stats: dict, now: datetime | None = None) -> dict:
     n = Counter(stats.get("results") or {})
     for d in stats.get("decisions") or []:
         kind = d["decision"]
-        if kind in ("parser_error", "login_error", "ai_error", "map_error") or (
-            kind == "review" and re.search(r"근무지|주소|지도|위치|판독|로그인|오류|실패|\bAI\b", str(d.get("reasons", [])), re.I)
-        ):
+        if kind == "parser_error":
             n["기술 오류"] += 1
         elif kind == "not_job":
             n["글자 없음" if any("본문 없음" in r for r in d.get("reasons") or []) else "판매·광고·잡담"] += 1
@@ -61,10 +57,10 @@ def totals(runs: list[dict]) -> Counter:
 
 
 def assessment(entry: dict) -> list[dict]:
-    """오류 회차는 원시 통계에만 보존. 30일 뒤 첫 재시험은 새 평가 기간이다."""
+    """평가에 쓰는 회차: 안 열렸거나 심사의 절반 이상이 기술 오류인 회차는 뺀다(원시 통계에는 남음). 30일 뒤 첫 재시험은 새 평가 기간이다."""
     clean = []
     for r in entry.get("runs", []):
-        if not r["ok"] or any(r.get(k) for k in ("근무지 없음", "지도 실패", "기술 오류")):
+        if not r["ok"] or 2 * r.get("기술 오류", 0) >= max(1, r.get("심사", 0)):
             continue
         if clean and datetime.fromisoformat(r["at"]) - datetime.fromisoformat(clean[-1]["at"]) >= timedelta(days=30):
             clean.clear()
