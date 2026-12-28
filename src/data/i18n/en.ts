@@ -2623,6 +2623,7 @@ export const EN: Record<string, string> = {
   "Không đọc được lịch sử nhận tin: {0}": "Could not read intake history: {0}",
   "Quá 14 ngày chưa công khai": "Unpublished for over 14 days",
   "Ảnh không khớp R7 (사진 대조 불일치):": "Photo check (R7) mismatch:",
+  "Đã điền": "Completed",
   "Đăng ký nổi bật": "Feature this job",
   "Đăng ký Việc làm nổi bật": "Feature this job",
   "Tin cần ghi mức lương cụ thể (có số tiền) mới hiển thị được ở mục này.": "Only jobs with a specific pay amount can appear in this section.",

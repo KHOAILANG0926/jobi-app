@@ -2623,6 +2623,7 @@ export const KO: Record<string, string> = {
   "Không đọc được lịch sử nhận tin: {0}": "받은 기록을 못 읽음: {0}",
   "Quá 14 ngày chưa công khai": "14일 넘게 비공개",
   "Ảnh không khớp R7 (사진 대조 불일치):": "사진 대조(R7) 불일치:",
+  "Đã điền": "입력 완료",
   "Đăng ký nổi bật": "주요 일자리 신청",
   "Đăng ký Việc làm nổi bật": "주요 일자리 신청",
   "Tin cần ghi mức lương cụ thể (có số tiền) mới hiển thị được ở mục này.": "급여 금액이 적힌 공고만 이 자리에 나올 수 있습니다.",
