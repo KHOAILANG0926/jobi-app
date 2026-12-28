@@ -602,3 +602,29 @@ console.log('auto location: AI picks among rejected Google places only when enab
   }
   console.log('autoLocationResolver: industrial park pin passed')
 }
+
+// 쇼핑몰 안 매장(대표 2026-12-29 "쇼핑몰 안 매장은 그냥 쇼핑몰로 찍으면 되지"): 매장 이름이 먼저, 못 찾으면 그 건물
+{
+  const address = 'Hinode Mall, Hoài Đức, Hà Nội'
+  const g = (id: string, name: string, lat = 21.03, lng = 105.72) => ({ id, displayName: { text: name }, formattedAddress: 'Hoài Đức, Hà Nội', location: { latitude: lat, longitude: lng } })
+  const texts: string[] = []
+  const run = (google: (text: string) => unknown, goong: (action: string, p: Record<string, string>) => unknown = () => ({ predictions: [] }), intake = true) => { texts.length = 0
+    return resolver.resolveAutoLocation({ id: 1, company: 'T-SUSHI', location: address, targets: [{ address, workLocationId: null }] }, {
+      async cached() { return null }, async cache() {}, async reserve() { return true }, async request() { return [] }, intake,
+      async google(text: string) { texts.push(text); return google(text) }, async goong(action: string, p: Record<string, string>) { return goong(action, p) } } as never) }
+  const shop = await run(() => ({ places: [g('s', 'T-Sushi'), g('m', 'Hinode Mall')] }))
+  assert(shop.kind === 'exact' && String(shop.source).includes('Google s'), 'the shop itself comes first: ' + JSON.stringify(shop))
+  const mall = await run(() => ({ places: [g('m', 'Hinode Mall'), g('p', 'Bãi đỗ xe Hinode Mall'), g('o', 'Hinode Mall Long Biên', 21.05, 105.9)] }))
+  assert(mall.kind === 'exact' && String(mall.source).includes('Google m'), 'shop unknown → the mall building: ' + JSON.stringify(mall))
+  const goongMall = (action: string, p: Record<string, string>) => action === 'autocomplete' ? { predictions: /^T-SUSHI/.test(p.input!) ? [] : [{ place_id: 'gm', structured_formatting: { main_text: 'Hinode Mall', secondary_text: 'Hoài Đức, Hà Nội' } }] }
+    : { result: { name: 'Hinode Mall', formatted_address: 'Hoài Đức, Hà Nội', geometry: { location: { lat: 21.03, lng: 105.72 } } } }
+  const blocked = await run(() => { throw new Error('upstream_failed_429') }, goongMall)
+  assert(blocked.kind === 'exact' && String(blocked.source).startsWith('Goong gm'), 'Google blocked → Goong finds the mall: ' + JSON.stringify(blocked))
+  const other = await run(() => ({ places: [g('o', 'Hinode Mall Long Biên')] }))
+  assert(other.kind === 'unresolved', 'another branch of the same mall name is not taken: ' + JSON.stringify(other))
+  const two = await run(() => ({ places: [g('m', 'Hinode Mall'), g('n', 'Hinode Mall', 21.0, 105.9)] }))
+  assert(two.kind === 'unresolved', 'two buildings with the same name are not guessed: ' + JSON.stringify(two))
+  const old = await run(() => ({ places: [g('m', 'Hinode Mall')] }), undefined, false)
+  assert(old.kind === 'unresolved', 'existing-job retry keeps its old queries')
+  console.log('autoLocationResolver: shop inside a mall passed')
+}

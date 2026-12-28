@@ -118,7 +118,7 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
 
 // 2단계(Lee 2026-12-06): 구직자에게 '여기로 오라'고 한 곳 — 근무지 이름표 → 없으면 면접 장소. 본사·연락처 줄은 아님. 찾아갈 곳 이름.
 {
-  const { readAddress: ra, readSiteAddresses: rs, visitPlaceName: vp } = await import('./addressReader.ts')
+  const { readAddress: ra, readSiteAddresses: rs, visitPlaceName: vp, mallName: mn } = await import('./addressReader.ts')
   // 면접 장소만 있는 공고
   eq(ra('Tuyển nhân viên kho\nPhỏng vấn tại: Số 12 Lý Thái Tổ, Phường Suối Hoa, Bắc Ninh\nLiên hệ 0900000000'), 'Số 12 Lý Thái Tổ, Phường Suối Hoa, Bắc Ninh', 'interview place when no workplace label')
   eq(ra('Phỏng vấn trực tiếp tại công ty\nĐịa điểm làm việc: KCN Quế Võ, Bắc Ninh'), 'KCN Quế Võ, Bắc Ninh', 'workplace label beats interview sentence')
@@ -133,6 +133,12 @@ console.log('addressReader: 사이트 근무지 칸 주소 읽기(readSiteAddres
   eq(vp('Kho Maersk, Mappletree, Đường Số 6, KCN VSIP'), 'Maersk', 'warehouse name')
   eq(vp('Nhà máy Samsung, KCN Yên Phong, Bắc Ninh'), 'Samsung', 'factory name')
   eq(vp('Kho số 3, KCN Quế Võ'), '', 'kind word + number is not a name')
+  // 쇼핑몰 안 매장의 건물 이름(대표 2026-12-29)
+  eq(mn('Hinode Mall, Hoài Đức'), 'Hinode Mall', 'mall name')
+  eq(mn('Tầng 5, Vincom Plaza Lý Thái Tổ, Bắc Ninh'), 'Vincom Plaza Lý Thái Tổ', 'floor segment is not the name')
+  eq(mn('L1 TTTM Vincom Bắc Ninh'), 'Vincom Bắc Ninh', 'TTTM is a kind word')
+  eq(mn('Trung tâm thương mại – P. Kinh Bắc, Bắc Ninh'), '', 'kind word only: unknown building')
+  eq(mn('120 Lý Thái Tổ, Bắc Ninh'), '', 'street address has no mall')
   eq(vp('Đường Số 6, KCN VSIP'), '', 'no kind word → no name')
   // 2026-12-15 Muaban(코카콜라 영업 모집): 유통 거점(NPP·nhà phân phối) 이름도 찾아갈 곳 이름, 줄표 뒤 근처 표지는 이름이 아니다
   eq(vp('NPP Minh Đức - Gần cầu Ngà, Thành phố Bắc Ninh'), 'Minh Đức', 'distributor (NPP) name, landmark after dash dropped')
