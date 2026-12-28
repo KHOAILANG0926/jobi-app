@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import './PostJob.css'
+import './QuickPost.css'
+import { shrinkImage } from '../lib/imageResize'
+import { phonesIn } from '../lib/jobDescriptionBuild'
+import { useT } from '../lib/i18n'
+
+// 간편공고 등록(대표 2026-12-28 "구인하는 사람들이 간편하게 올리면 우리가 가공만 하면 되잖아"): Zalo 채용방에 글을 던지듯 한 칸에 적거나 말하고 보내면 끝.
+// 데모: 화면만 있고 저장·전송은 하지 않는다. 적용할 때 받는 곳(api/intake)의 기존 판정으로 잇는다.
+type Speech = { lang: string; continuous: boolean; interimResults: boolean; start(): void; stop(): void
+  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null
+  onend: (() => void) | null; onerror: (() => void) | null }
+const speechClass = () => {
+  const w = window as unknown as { SpeechRecognition?: new () => Speech; webkitSpeechRecognition?: new () => Speech }
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition
+}
+
+export function QuickPost() {
+  const t = useT()
+  const [text, setText] = useState('')
+  const [phone, setPhone] = useState('')
+  const [photos, setPhotos] = useState<string[]>([])
+  const [listening, setListening] = useState(false)
+  const [canSpeak, setCanSpeak] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [askPhone, setAskPhone] = useState(false)
+  const [sent, setSent] = useState(false)
+  const speech = useRef<Speech | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { setCanSpeak(!!speechClass()); return () => speech.current?.stop() }, [])
+
+  const speak = () => {
+    if (listening) { speech.current?.stop(); return }
+    const Recognition = speechClass()
+    if (!Recognition) return
+    const s = new Recognition()
+    s.lang = 'vi-VN'; s.continuous = true; s.interimResults = false
+    s.onresult = (e) => {
+      let said = ''
+      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) said += e.results[i][0].transcript.trim() + ' '
+      if (said) setText((v) => (v && !/\s$/.test(v) ? v + ' ' : v) + said)
+    }
+    s.onend = () => setListening(false)
+    s.onerror = () => { setListening(false); setNotice('Không nghe được. Hãy dùng micro trên bàn phím hoặc gõ chữ.') }
+    speech.current = s
+    setNotice('')
+    try { s.start(); setListening(true) } catch { setListening(false) }
+  }
+
+  const addPhotos = async (list: FileList | null) => {
+    try {
+      const added = await Promise.all(Array.from(list ?? []).slice(0, 4 - photos.length).map(async (f) => URL.createObjectURL(await shrinkImage(f))))
+      setPhotos((ps) => [...ps, ...added].slice(0, 4))
+    } catch { setNotice('Không đọc được ảnh.') }
+  }
+
+  const send = () => {
+    speech.current?.stop()
+    if (!text.trim() && !photos.length) { setNotice('Hãy viết, nói hoặc thêm ảnh tin tuyển dụng.'); return }
+    // 사진에만 번호가 있을 수도 있지만, 번호 하나는 꼭 받아 둔다 — 연락처 없는 공고는 공개되지 않는다.
+    if (!phonesIn(`${text}\n${phone}`).length) { setAskPhone(true); setNotice('Còn thiếu số điện thoại hoặc Zalo.'); return }
+    setNotice(''); setSent(true); window.scrollTo(0, 0)
+  }
+  const again = () => { setSent(false); setText(''); setPhotos([]) }
+
+  if (sent) return (
+    <div className="pj qp">
+      <div className="qp-done">
+        <h1 className="pj__title">{t('Đã nhận tin của bạn')}</h1>
+        <p>{t('Chúng tôi sẽ sắp xếp lại và đăng tin. Bạn không cần làm gì thêm.')}</p>
+        <p className="pj-note">{t('Đây là bản thử: tin chưa được lưu và chưa được đăng.')}</p>
+        <button type="button" className="qp-send" onClick={again}>{t('Đăng thêm tin khác')}</button>
+        <Link className="pj-link" to="/">{t('Về trang chủ')}</Link>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="pj qp">
+      <h1 className="pj__title">{t('Đăng tin nhanh')}</h1>
+      <p className="pj__lead">{t('Viết như khi gửi vào nhóm Zalo. Phần còn lại để chúng tôi lo.')}</p>
+      <label className="qp-label" htmlFor="qp-text">{t('Nội dung tuyển dụng')}</label>
+      <textarea id="qp-text" className="pj-textarea qp-text" value={text} onChange={(e) => setText(e.target.value)}
+        placeholder={t('Ví dụ: Cần 50 công nhân nhà máy điện tử ở VSIP Bắc Ninh. Ca ngày 8h–20h, lương 12 triệu/tháng, có ký túc xá. Liên hệ 09xx xxx xxx')} />
+      <div className="qp-tools">
+        {canSpeak && <button type="button" className="qp-tool" aria-pressed={listening} onClick={speak}>{t(listening ? 'Đang nghe… Bấm để dừng' : 'Nói')}</button>}
+        <button type="button" className="qp-tool" disabled={photos.length >= 4} onClick={() => fileRef.current?.click()}>{t('Thêm ảnh')}</button>
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { void addPhotos(e.target.files); e.target.value = '' }} />
+      </div>
+      {!canSpeak && <p className="pj-hint">{t('Muốn nói? Hãy bấm micro trên bàn phím điện thoại.')}</p>}
+      {photos.length > 0 && (
+        <div className="qp-photos">
+          {photos.map((p, i) => (
+            <div key={p}><img src={p} alt="" /><button type="button" aria-label={t('Xoá ảnh')} onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))}>×</button></div>
+          ))}
+        </div>
+      )}
+      {askPhone && (
+        <>
+          <label className="qp-label" htmlFor="qp-phone">{t('Số điện thoại hoặc Zalo')}</label>
+          <input id="qp-phone" className="pj-input qp-phone" type="tel" inputMode="tel" autoComplete="tel" autoFocus value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </>
+      )}
+      {notice && <p className="pj-form-error qp-notice" role="alert">{t(notice)}</p>}
+      <button type="button" className="qp-send" onClick={send}>{t('Gửi tin')}</button>
+      <p className="pj-hint">{t('Không cần đăng ký. Không nhận tin thu phí hoặc tiền cọc của người lao động.')}</p>
+    </div>
+  )
+}
