@@ -2577,6 +2577,7 @@ export const KO: Record<string, string> = {
   "Chuyện khách, chuyện chủ quán": "손님 썰, 사장 썰",
   "Nghỉ hay ở lại?": "그만둘까 말까",
   "Người ấy cùng chuyền": "같은 라인 그 사람",
+  "Đã điền": "입력 완료",
   "Đăng ký nổi bật": "주요 일자리 신청",
   "Đăng ký Việc làm nổi bật": "주요 일자리 신청",
   "Tin cần ghi mức lương cụ thể (có số tiền) mới hiển thị được ở mục này.": "급여 금액이 적힌 공고만 이 자리에 나올 수 있습니다.",
