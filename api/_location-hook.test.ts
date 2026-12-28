@@ -1,5 +1,5 @@
 import { createLocationHookHandler } from './location-hook.js'
-import { pinAddress } from './_lib/pin-address.js'
+import { goongStreet, pinAddress } from './_lib/pin-address.js'
 function assert(c: boolean, m: string) { if (!c) throw new Error(`FAIL: ${m}`) }
 function makeRes() {
   const res: { code: number; body: unknown; setHeader: (k: string, v: string) => void; status: (c: number) => typeof res; json: (b: unknown) => typeof res } = {
@@ -72,6 +72,14 @@ assert(lok.code === 200 && (retryAsked as { limit: number }).limit === 10 && (lo
   assert(street(hit({ ref_id: 'vm:POI:1', name: 'Quán Cơm A', address: '35 Lý Thái Tổ,Phường Kinh Bắc,Tỉnh Bắc Ninh' })) === '35 Lý Thái Tổ', 'shop name is not an address')
   assert(street(hit({ ref_id: 'vm:POI:1', name: 'Quán Cơm A' })) === '', 'shop without street → blank')
   assert(street(hit({ distance: 0.06 })) === 'Lý Thái Tổ' && street(hit({ distance: 0.5 })) === '', 'far house number dropped')
+  assert(street(hit({ name: '7PH86542+22' }), hit({ name: '5 Nguyễn Trãi' })) === '5 Nguyễn Trãi' && street(hit({ name: '7PH86542+22' })) === '', 'plus code is not an address')
+  // 도로를 못 찾으면 Goong에서: 가게 이름은 건너뛰고, 먼 곳은 쓰지 않는다
+  const pin = { lat: 21.18463, lng: 106.07963 }
+  const g = (formatted_address: string, dLat = 0) => ({ formatted_address, geometry: { location: { lat: pin.lat + dLat, lng: pin.lng } } })
+  const gs = (...results: object[]) => goongStreet({ results }, pin)
+  assert(gs(g('Quán Cơm A, 12 Hàn Thuyên, Kinh Bắc, Bắc Ninh')) === '12 Hàn Thuyên', 'goong: number + street')
+  assert(gs(g('Kinh Bắc, Bắc Ninh'), g('Đường Hàn Thuyên, Kinh Bắc, Bắc Ninh')) === 'Đường Hàn Thuyên', 'goong: street only')
+  assert(gs(g('12 Hàn Thuyên, Bắc Ninh', 0.0005)) === 'Hàn Thuyên' && gs(g('12 Hàn Thuyên, Bắc Ninh', 0.002)) === '' && gs(g('7PH86542+22, Bắc Ninh')) === '' && goongStreet(null, pin) === '', 'goong: far / code / nothing')
   assert(street(hit({ name: 'Phường Kinh Bắc' })) === '' && pinAddress([]) === null && pinAddress({}) === null, 'area only / nothing')
 }
 console.log('location-hook api tests: all assertions passed')
