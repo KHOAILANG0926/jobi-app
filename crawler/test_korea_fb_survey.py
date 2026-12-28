@@ -540,6 +540,8 @@ check("방 칸: 만원 단위 금액·역·층·제목", (r1["kind"], r1["title"
 check("단위 없이 적은 방값", [k.room_money(*x) for x in ((1000000, "Cọc 1 triệu", True), (300000, "tháng 300", False), (2000000, "200/38", True), (380000, "200/38", False), (1500000, "cọc 1tr5", True), (425000, "425k", False), (0, "không cọc", True))] == [100, 30, 200, 38, 150, 42.5, 0])
 check("'3trăm'은 30만 원(3백만 아님)", [k.room_money(*x) for x in ((300000, "nhà 3trăm", False), (300000, "3 tram", False), (3000000, "nhà 3trăm", False), (5000000, "cọc 5triệu", True))] == [30, 30, None, 500])
 check("Facebook 영상 오류 안내는 원문이 아님", k.clean_post_text("Oneroom 신림동\n번역 보기\n죄송합니다. 이 동영상을 재생하는 중 문제가 발생했습니다.\n더 알아보기") == "Oneroom 신림동")
+check("글쓴이 이름·날짜 머리는 원문이 아님", k.clean_post_text("Nguyen Van Thu\n2일, 2일 전, 게시물 보기\n2026년 12월 25일 금요일 오후 12:28\n2일\n\u00a0\n·\n대림동 반지하\nCọc 3tr") == "대림동 반지하\nCọc 3tr")
+check("보통 글의 짧은 줄은 그대로", k.clean_post_text("Oneroom\nGiá: 2일\n·\nLiên hệ") == "Oneroom\nGiá: 2일\n·\nLiên hệ")
 asks = []
 _ai_was, k._ai_call = k._ai_call, lambda p, max_tokens=4000: asks.append(max_tokens) or "[]"
 k.ask_goods([{"text": RT} for _ in range(9)], "room")
@@ -572,6 +574,8 @@ check("나갔다고 고친 방은 내림", room_run([left], [{"payload": {"text"
 dg = k.daily_groups(1)
 check("매일 읽는 순서: 일자리 → 방 → 중고(시작하는 중고 모임은 날마다 바뀜)", dg[:3] == k.JOB_GROUPS and dg[3:9] == [k.ROOM + g for g in k.ROOM_GROUPS] and dg[9] == k.USED + k.GOODS_GROUPS[1] and len(set(dg)) == 3 + 6 + len(k.GOODS_GROUPS))
 
+check("방 그룹 이름", all(k.ROOM_NAME.search(n) for n in ("Nhượng phòng Busan", "Phòng trọ du học sinh Hàn Quốc", "한국 베트남 원룸 양도", "Thuê nhà Cheonan - Asan")) and
+      not any(k.ROOM_NAME.search(n) for n in ("Việc làm tại Hàn Quốc", "Phòng trọ sinh viên Hà Nội", "부산 지방 소식", "Thanh lý đồ cũ Hàn Quốc")))
 check("환전 그룹 이름", all(k.MONEY_NAME.search(n) for n in ("Đổi tiền Việt - Hàn uy tín", "Chuyển Tiền Hàn Quốc Việt Nam", "한국 베트남 환전", "Mua bán won")) and
       not any(k.MONEY_NAME.search(n) for n in ("Việc làm tại Hàn Quốc", "Đổi tiền Việt Nhật", "Thanh lý đồ cũ Hàn Quốc")))
 
