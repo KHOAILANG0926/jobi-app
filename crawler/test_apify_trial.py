@@ -1,13 +1,16 @@
 """Apify 읽기 시험의 안전 확인(가짜 답, 외부 접속 없음): 건수·지출 상한, 결과 지우기, 기록에 원문·번호·열쇠가 안 남음."""
 import contextlib
 import io
+from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
 
 import apify_trial as t
 
+GROUP = "https://www.facebook.com/groups/x"
 PHONE = "0912000111"
 FULL = f"Công ty ABC tuyển dụng công nhân, lương 9 triệu/tháng. Địa điểm làm việc: Lô C1, KCN Quế Võ 1, Bắc Ninh. LH {PHONE}"
+NOW = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
 POSTS = [
     {"text": FULL, "time": "2026-12-28T00:00:00Z", "attachments": [{"image": {"uri": "https://scontent.xx.fbcdn.net/a.jpg"}, "ocrText": "chữ trong ảnh"}]},
     {"text": f"Cần tuyển gấp nhân viên bán hàng lương 8 triệu, LH {PHONE}", "attachments": [{"ocrText": "Địa điểm làm việc: Lô C1, KCN Quế Võ 1, Bắc Ninh"}]},
@@ -29,16 +32,16 @@ def api(status="SUCCEEDED"):
 class ApifyTrial(unittest.TestCase):
     def test_limits_and_cleanup(self):
         request, log = api()
-        posts, _ = t.collect("k", request, lambda s: None)
+        posts, _ = t.collect("k", GROUP, request, lambda s: None)
         self.assertEqual(len(posts), 3)
         _, _, body, query = log[0]
         self.assertEqual((body["resultsLimit"], query["maxItems"], query["maxTotalChargeUsd"]), (20, 20, 0.5))
-        self.assertEqual(body["startUrls"], [{"url": t.GROUP}])
+        self.assertEqual(body["startUrls"], [{"url": GROUP}])
         self.assertEqual(log[-1][:2], ("DELETE", "/datasets/d1"))
 
     def test_stops_a_run_that_never_ends(self):
         request, log = api("RUNNING")
-        t.collect("k", request, lambda s: None)
+        t.collect("k", GROUP, request, lambda s: None)
         self.assertIn(("POST", "/actor-runs/r1/abort"), [x[:2] for x in log])
         self.assertEqual(log[-1][0], "DELETE")
 
@@ -51,39 +54,60 @@ class ApifyTrial(unittest.TestCase):
                 raise RuntimeError("Apify HTTP 503")
             return got
         with contextlib.redirect_stdout(io.StringIO()):
-            t.collect("k", flaky, lambda s: None)
+            t.collect("k", GROUP, flaky, lambda s: None)
         self.assertEqual(log[-1][:2], ("DELETE", "/datasets/d1"))
 
     def test_email_only_is_not_a_contact(self):
-        n = t.summarize([{"text": FULL.replace(PHONE, "tuyendung@example.com")}])
+        n = t.summarize([{"text": FULL.replace(PHONE, "tuyendung@example.com")}], "Bắc Ninh", set())
         self.assertEqual((n["구인 글"], n["연락처"], n["연락처+근무지(본문)"]), (1, 0, 0))
 
     def test_comment_avatar_is_not_a_post_photo(self):
         post = {"text": FULL, "topComments": [{"text": "ok", "profilePicture": "https://scontent.xx.fbcdn.net/me.jpg"}]}
         self.assertEqual(t.images(post), [])
-        self.assertEqual(t.summarize([post])["사진 있음"], 0)
+        self.assertEqual(t.summarize([post], "Bắc Ninh", set(), now=NOW)["사진 있음"], 0)
         self.assertEqual(len(t.images(POSTS[0])), 1)
 
+    def test_comment_poster_text_is_not_the_posts(self):
+        self.assertEqual(t.poster_text({"text": "x", "topComments": [{"ocrText": "KCN Quế Võ 1"}]}), "")
+
+    def test_repost_and_old_post_are_not_new(self):
+        seen = set()
+        key = "그중 3일 안·처음 보는 글"
+        self.assertEqual(t.summarize([POSTS[0], POSTS[0]], "Bắc Ninh", seen, now=NOW)[key], 1)
+        self.assertEqual(t.summarize([POSTS[0]], "Hà Nội", seen, now=NOW)[key], 0)
+        self.assertEqual(t.summarize([{**POSTS[0], "time": "2026-12-20T00:00:00Z"}], "Bắc Ninh", set(), now=NOW)[key], 0)
+
+    def test_all_groups_stop_before_the_total_limit(self):
+        def fake(token, group):
+            if group.endswith("2021992521529100"):
+                raise RuntimeError("Apify HTTP 400")
+            return [], {"status": "SUCCEEDED", "usageTotalUsd": 0.4}
+        out = io.StringIO()
+        with patch.dict("os.environ", {"APIFY_API_TOKEN": "k", "TRIAL_SCOPE": "all"}), patch.object(t, "collect", side_effect=fake) as got, contextlib.redirect_stdout(out):
+            self.assertEqual(t.main(), 1)
+        self.assertEqual(got.call_count, 7)  # 0.4 + 실패 0.102 + 0.4 × 5 = 2.502 → 여기서 멈춤
+        self.assertIn("전체 지출 상한", out.getvalue())
+
     def test_counts_use_the_real_readers(self):
-        n = t.summarize(POSTS)
+        n = t.summarize(POSTS, "Bắc Ninh", set(), now=NOW)
         self.assertEqual((n["글"], n["본문 완결"], n["작성 시각 있음"], n["사진 있음"], n["사진 글자 있음"]), (3, 2, 1, 1, 2))
         self.assertEqual((n["연락처+근무지(본문)"], n["연락처+근무지(사진 글자 포함)"]), (1, 2))
 
     def test_log_has_no_post_text_or_key(self):
         request, _ = api()
         real, out = t.collect, io.StringIO()
-        with patch.dict("os.environ", {"APIFY_API_TOKEN": "secret-key"}), patch.object(t, "collect", lambda k: real(k, request, lambda s: None)), contextlib.redirect_stdout(out):
+        with patch.dict("os.environ", {"APIFY_API_TOKEN": "secret-key"}), patch.object(t, "collect", lambda k, g: real(k, g, request, lambda s: None)), contextlib.redirect_stdout(out):
             self.assertEqual(t.main(), 0)
         for hidden in (PHONE, "ABC", "Quế Võ", "fbcdn", "secret-key"):
             self.assertNotIn(hidden, out.getvalue())
 
     def test_error_text_is_not_printed(self):
-        def boom(token):
+        def boom(token, group):
             raise ValueError(FULL)
         out = io.StringIO()
         with patch.dict("os.environ", {"APIFY_API_TOKEN": "k"}), patch.object(t, "collect", boom), contextlib.redirect_stdout(out):
             self.assertEqual(t.main(), 1)
-        self.assertEqual(out.getvalue().strip(), "시험 실패: ValueError")
+        self.assertEqual(out.getvalue().strip(), "[Bắc Ninh timvieclamthembacninh] 실패: ValueError\n합계(0/1곳 읽음):  / 비용(USD) 0.102")
 
 
 if __name__ == "__main__":
