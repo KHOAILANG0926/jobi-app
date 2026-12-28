@@ -363,6 +363,7 @@ def test_group_yield_accumulates_and_drops_low_groups() -> None:
     assert_equal(gy.eligible(daily, low, datetime(2027, 1, 31, 8)), daily, "retry after 30 days")
     assert_equal(gy.status({"runs": [run(구인=40)] * 3 + [run(at="2027-02-01", 구인=1)]}), "", "fresh sample")
     assert_equal(gy.assessment({"runs": [run(False), run(**{"기술 오류": 1}), run(**{"지도 실패": 1})]}), [], "technical failures")
+    assert_equal(gy.result_kind({"stage":"saved", "blocking":["ai_timeout"]}), "기술 오류", "blocking codes")
     assert_equal(gy.result_kind({"stage":"published", "duplicate":"duplicate"}), "중복", "not incremental")
     weekly = {url: {"runs": [run(구인=40, 공개=1), run(구인=40), run(구인=40)], "updated_at": "2027-01-01T08:00:00"}}
     assert_equal([any(t["url"] == url for t in gy.eligible(daily, weekly, datetime(2027, 1, d))) for d in (5, 9)], [False, True], "weekly group")

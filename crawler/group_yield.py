@@ -18,15 +18,18 @@ REASONS = {"no_location_text": "근무지 없음", "park_unnamed": "근무지 �
 
 def result_kind(row: dict) -> str:
     """받는 곳 결과 한 줄(intake_send.job_results)이 어느 칸인가."""
+    reason = row.get("reason") or ""
+    if reason in REASONS:
+        return REASONS[reason]
+    signals = " ".join(str(row.get(k, "")) for k in ("reason", "blocking", "status"))
+    if row["stage"] in ("undelivered", "refused") or re.search(
+        r"\bai_|login|parser|map_|geocod|location_|timeout|error|실패|오류", signals, re.I
+    ):
+        return "기술 오류"
     if row["stage"] == "existing" or row.get("duplicate") in ("suspect", "duplicate"):
         return "중복"
-    if row["stage"] == "published":
-        return "공개"
-    if row["stage"] in ("undelivered", "refused") or re.search(
-        r"ai_|login|parser|map_|geocod|location_|timeout|error|실패|오류", str(row.get("reason", "")), re.I
-    ) and row.get("reason") not in REASONS:
-        return "기술 오류"
-    return REASONS.get(row.get("reason") or "", "그 밖")
+    return "공개" if row["stage"] == "published" else "그 밖"
+
 
 
 def run_line(stats: dict, now: datetime | None = None) -> dict:
@@ -111,7 +114,8 @@ COLUMNS = ("회차", "읽은 글", "구인", "판매·광고·잡담", "구직",
 def report(state: dict, targets: list[dict]) -> str:
     """그룹별 누적표(마크다운). 기록이 있는 그룹만."""
     rows = []
-    selected = eligible([t for t in targets if t.get("daily")], state)
+    now = datetime.now()
+    selected = eligible([t for t in targets if t.get("daily")], state, now)
     for t in targets:
         entry = state.get(t["url"], {})
         if not entry.get("runs"):
@@ -119,8 +123,9 @@ def report(state: dict, targets: list[dict]) -> str:
         n = totals(entry["runs"])
         valid = totals(assessment(entry))
         pct = lambda a, b: f"{100 * a / b:.0f}%" if b else "-"
-        label = status(entry) or "정기"
-        if t in selected and label in ("30일 일시 중지", "주 1회"):
+        label = status(entry, now) or "정기"
+        waiting = label == "주 1회" and datetime.fromisoformat(entry["runs"][-1]["at"]) > now - timedelta(days=7)
+        if t in selected and (label == "30일 일시 중지" or waiting):
             label = "박닌 최소 1곳 유지"
         rows.append([t["location"], t["url"].rstrip("/").rsplit("/", 1)[-1], *(str(n[c]) for c in COLUMNS),
                      pct(n["구인"], n["글자 있는 글"]), pct(n["판매·광고·잡담"], n["글자 있는 글"]), str(n["회차"] - valid["회차"]), str(valid["공개"]), str(valid["읽은 글"]), pct(valid["공개"], valid["읽은 글"]), label])
