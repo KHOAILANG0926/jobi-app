@@ -42,6 +42,22 @@ class ApifyTrial(unittest.TestCase):
         self.assertIn(("POST", "/actor-runs/r1/abort"), [x[:2] for x in log])
         self.assertEqual(log[-1][0], "DELETE")
 
+    def test_deletes_even_when_abort_fails(self):
+        request, log = api("RUNNING")
+
+        def flaky(method, path, *rest):
+            got = request(method, path, *rest)
+            if path.endswith("/abort"):
+                raise RuntimeError("Apify HTTP 503")
+            return got
+        with contextlib.redirect_stdout(io.StringIO()):
+            t.collect("k", flaky, lambda s: None)
+        self.assertEqual(log[-1][:2], ("DELETE", "/datasets/d1"))
+
+    def test_email_only_is_not_a_contact(self):
+        n = t.summarize([{"text": FULL.replace(PHONE, "tuyendung@example.com")}])
+        self.assertEqual((n["구인 글"], n["연락처"], n["연락처+근무지(본문)"]), (1, 0, 0))
+
     def test_counts_use_the_real_readers(self):
         n = t.summarize(POSTS)
         self.assertEqual((n["글"], n["본문 완결"], n["작성 시각 있음"], n["사진 있음"], n["사진 글자 있음"]), (3, 2, 1, 1, 2))

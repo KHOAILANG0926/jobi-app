@@ -62,12 +62,14 @@ def collect(token: str, request=call, sleep=time.sleep) -> tuple[list[dict], dic
         items = request("GET", f"/datasets/{run['defaultDatasetId']}/items", token, None, {"limit": MAX_POSTS})
         return [p for p in items or [] if isinstance(p, dict)][:MAX_POSTS], run
     finally:
+        steps = [("DELETE", f"/datasets/{run['defaultDatasetId']}", "남은 결과를 지우지")]
         if run["status"] not in ENDED:
-            request("POST", f"{path}/abort", token)
-        try:
-            request("DELETE", f"/datasets/{run['defaultDatasetId']}", token)
-        except RuntimeError as err:
-            print(f"Apify에 남은 결과를 지우지 못함: {err}")
+            steps.insert(0, ("POST", f"{path}/abort", "실행을 멈추지"))
+        for method, target, what in steps:  # 멈추기가 실패해도 지우기는 꼭 시도한다
+            try:
+                request(method, target, token)
+            except RuntimeError as err:
+                print(f"Apify {what} 못함: {err}")
 
 
 def walk(value, key=""):
@@ -100,7 +102,7 @@ def workplaces(texts: list[str]) -> list[bool]:
 
 def summarize(posts: list[dict], find=workplaces) -> dict:
     import crawl_facebook as fb
-    from job_criteria import has_contact
+    from job_criteria import has_enough_contact
 
     n = {k: 0 for k in ("글", "본문 있음", "본문 완결", "작성 시각 있음", "사진 있음", "사진 글자 있음", "구인 글", "연락처", "근무지", "연락처+근무지(본문)", "연락처+근무지(사진 글자 포함)")}
     n["글"] = len(posts)
@@ -118,8 +120,9 @@ def summarize(posts: list[dict], find=workplaces) -> dict:
             hiring.append((text, full))
     n["구인 글"] = len(hiring)
 
-    def contact(text: str) -> bool:
-        return bool(text) and has_contact(fb.parse_post({"text": text, "location": LOCATION}))
+    def contact(text: str) -> bool:  # 수집처 시험의 연락처 = 전화·Zalo(이메일만 있는 글은 세지 않음, Lee 2026-11-30)
+        job = fb.parse_post({"text": text, "location": LOCATION}) if text else {}
+        return has_enough_contact(job.get("employer_phone"), job.get("contact_zalo"))
 
     places = find([t for pair in hiring for t in pair]) if hiring else []
     for i, (text, full) in enumerate(hiring):
