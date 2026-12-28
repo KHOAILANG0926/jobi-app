@@ -2577,6 +2577,7 @@ export const EN: Record<string, string> = {
   "Chuyện khách, chuyện chủ quán": "Customers and owners",
   "Nghỉ hay ở lại?": "Stay or go?",
   "Người ấy cùng chuyền": "That person on the line",
+  "Đã điền": "Completed",
   "Đăng ký nổi bật": "Feature this job",
   "Đăng ký Việc làm nổi bật": "Feature this job",
   "Tin cần ghi mức lương cụ thể (có số tiền) mới hiển thị được ở mục này.": "Only jobs with a specific pay amount can appear in this section.",

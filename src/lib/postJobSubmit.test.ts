@@ -1,4 +1,4 @@
-import { addDays, buildJobFields, emptyPostForm, occupationNotice, preferenceText, processText, salaryNoteText, validatePostForm, type PostForm } from './postJobSubmit.ts'
+import { addDays, buildJobFields, emptyPostForm, occupationNotice, preferenceText, processText, requiredRowsDone, salaryNoteText, validatePostForm, type PostForm } from './postJobSubmit.ts'
 import type { JobConditions } from './jobConditions.ts'
 
 // jobConditions.ts는 node 시험에서 못 불러오는 import가 있어 필요한 칸(workSchedule)만 가진 값으로 대신한다.
@@ -68,6 +68,26 @@ if (ok.ok) {
   assert(v.ok && v.composed.location.includes('Phường Võ Cường'), '직접 쓴 동은 주소에')
   const empty = validatePostForm(valid({ customJob: 'Thợ sửa khóa', work: '' }), false)
   assert(!empty.ok && empty.field === 'description', '업종만 쓰고 업무 내용이 비면 그대로 막는다')
+}
+
+// 필수 줄 완료 표시(대표 2026-12-28): 등록 검사와 같은 판정이라 ✓와 등록 결과가 어긋나지 않는다.
+{
+  const undone = (over: Partial<PostForm>, quick = false) => Object.entries(requiredRowsDone(valid({ category: 'am_thuc_do_uong', ...over }), quick)).filter(([, d]) => !d).map(([k]) => k).join()
+  assert(undone({}) === '', '모두 채우면 모두 완료')
+  const blank = requiredRowsDone(emptyPostForm, false)
+  assert(Object.entries(blank).filter(([, d]) => d).map(([k]) => k).join() === 'demographics', '빈 폼은 기본값이 유효한 성별·나이·학력만 완료')
+  for (const [over, row] of [
+    [{ title: '  ' }, 'title'], [{ category: 'khac' }, 'category'], [{ employmentType: '' }, 'employment'], [{ hires: '0' }, 'hires'], [{ ageMin: '40', ageMax: '20' }, 'demographics'],
+    [{ timeEnd: '' }, 'time'], [{ salaryAmount: '' }, 'salary'], [{ street: '' }, 'address'], [{ ward: '' }, 'region'], [{ province: '' }, 'region'], [{ company: '' }, 'company'],
+    [{ ongoing: false }, 'deadline'], [{ employerPhone: '123' }, 'phone'], [{ zaloSameAsPhone: false, zalo: 'abc' }, 'phone'], [{ work: '' }, 'description'],
+  ] as [Partial<PostForm>, string][]) {
+    assert(undone(over) === row, `${JSON.stringify(over)} → ${row}만 미완료: ${undone(over)}`)
+    // 업직종은 등록 검사가 막지 않는 유일한 필수 줄이다.
+    assert(validatePostForm(valid(over), false).ok === (row === 'category'), `${row}: 등록 검사와 같은 판정`)
+  }
+  assert(undone({ category: 'khac', customJob: 'Thợ sửa khóa' }) === '', '직접 쓴 업종도 고른 것')
+  assert(undone({ salaryAmount: '', salaryNegotiable: true, timeStart: '', timeEnd: '', hoursNegotiable: true, hires: '', hiresUndecided: true }) === '', '협의·미정도 완료')
+  assert(undone({ ongoing: false }, true) === '', '빠른 등록은 마감일 없이 완료(7일)')
 }
 
 // 기존 칸에 넣는 글
