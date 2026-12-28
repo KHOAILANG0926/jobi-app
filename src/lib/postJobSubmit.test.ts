@@ -1,5 +1,6 @@
-import { addDays, buildJobFields, emptyPostForm, occupationNotice, preferenceText, processText, salaryNoteText, validatePostForm, type PostForm } from './postJobSubmit.ts'
+import { addDays, buildJobFields, emptyPostForm, occupationNotice, preferenceText, processText, reviewWebPost, salaryNoteText, validatePostForm, type PostForm, type WebPostState } from './postJobSubmit.ts'
 import type { JobConditions } from './jobConditions.ts'
+import { assertJobPublishable } from './jobPostingPolicy.mjs'
 
 // jobConditions.ts는 node 시험에서 못 불러오는 import가 있어 필요한 칸(workSchedule)만 가진 값으로 대신한다.
 const NO_CONDITIONS = { workSchedule: null } as unknown as JobConditions
@@ -70,9 +71,53 @@ if (ok.ok) {
   assert(!empty.ok && empty.field === 'description', '업종만 쓰고 업무 내용이 비면 그대로 막는다')
 }
 
+// 웹 등록 판정 한 곳(대표 2026-12-28 "초록색 표시가 뜨면 안되지. 다뜨고 나서 문제라고 하면 어떻게"): 모두 ✓이면 등록 버튼도, 저장 직전 정책 검사(assertJobPublishable)도 거절하지 않는다.
+{
+  const base: WebPostState = { quickGuestMode: false, email: null, pin: { lat: 21.18, lng: 106.07 }, mapDown: false }
+  const look = (over: Partial<PostForm>, state: Partial<WebPostState> = {}) => {
+    const form = valid({ category: 'am_thuc_do_uong', ...over })
+    const r = reviewWebPost(form, { ...base, ...state })
+    const undone = Object.entries(r.rows).filter(([, x]) => !x.done).map(([k]) => k).join()
+    // 원칙 대조: 막는 이유가 없을 때만 값이 나오고, 그 값으로 만든 저장 칸은 정책 검사를 통과한다. 막히면 그 이유가 ✓ 아닌 줄에 있다.
+    assert(!!r.composed === !r.first, '값과 막는 이유는 함께 있을 수 없다')
+    if (r.composed) assertJobPublishable(buildJobFields(form, NO_CONDITIONS, r.composed, { imagePaths: [] }))
+    else assert(Object.values(r.rows).some((x) => !x.done && x.problem === r.first!.message), '막는 이유가 줄에 보인다: ' + r.first!.message)
+    return { ...r, undone }
+  }
+  assert(look({}).undone === '' && !!look({}).composed, '정상 베트남어: 모두 ✓이고 등록 가능')
+
+  for (const [over, row, state] of [
+    [{ title: '  ' }, 'title'], [{ employmentType: '' }, 'employment'], [{ hires: '0' }, 'hires'], [{ ageMin: '40', ageMax: '20' }, 'demographics'],
+    [{ timeEnd: '' }, 'time'], [{ salaryAmount: '' }, 'salary'], [{ street: '' }, 'address'], [{ ward: '' }, 'region'], [{ province: '' }, 'region'], [{ company: '' }, 'company'],
+    [{ ongoing: false }, 'deadline'], [{ employerPhone: '123' }, 'phone'], [{ zaloSameAsPhone: false, zalo: 'abc' }, 'phone'], [{ work: '' }, 'description'],
+    // 쓰긴 썼는데 안 되는 것 — 예전에는 ✓가 뜬 뒤 등록에서만 거절됐다.
+    [{ title: 'ㄹㅇㄹㄴㅇ' }, 'title'], [{ title: '한국어 제목' }, 'title'], [{ title: 'Tuyển nhân viên' }, 'title'], [{ work: '한국어 업무 내용' }, 'description'],
+    [{ title: 'Nhân viên thu hồi nợ' }, 'title'], [{ title: 'Nhân viên tín dụng' }, 'title'],
+    [{ title: 'Chuyên viên kinh doanh', work: 'Tư vấn, hoa hồng cao, thu nhập 50 triệu' }, 'description'],
+    [{ title: 'Nhân viên kinh doanh', work: 'Chăm sóc đại lý, đi tham nhà phân phối' }, 'description'],
+    [{ street: 'fdfsfsffs' }, 'address', { pin: null }], [{ ongoing: false, applicationDeadline: '2020-01-01' }, 'deadline'],
+    [{}, 'email', { email: '' }], [{}, 'email', { email: 'abc' }],
+  ] as [Partial<PostForm>, string, Partial<WebPostState>?][]) {
+    const r = look(over, state)
+    assert(r.undone === row && !r.composed, `${JSON.stringify([over, state])} → ${row}만 ✓ 아님·등록 막음: ${r.undone}`)
+  }
+  assert(look({ title: '한국어' }).first!.message.startsWith('Vui lòng viết tiêu đề bằng tiếng Việt') && look({ title: '한국어' }).rows.title.live, '한글 제목은 등록 전에 바로 안내')
+  assert(look({ title: 'Tuyển nhân viên' }).first!.message.startsWith('Vui lòng ghi rõ công việc'), '모호한 제목 안내')
+  assert(look({ title: 'Tuyển nhân viên bán hàng' }).undone === '', '안내 문구의 예시 제목은 통과한다')
+  assert(!look({ title: '' }).rows.title.live && !look({ street: '' }, { pin: null }).rows.address.live, '아직 안 쓴 칸은 등록을 누르기 전에는 조용하다')
+  assert(look({ title: '한국어', work: '' }).undone === 'title,description', '업무 내용이 비어도 제목 이유는 보인다')
+  assert(look({ street: 'fdfsfsffs' }, { pin: null, mapDown: true }).undone === '', '지도를 못 불러오면 핀 없이도 등록할 수 있다')
+  assert(look({}, { email: 'a@b.vn' }).undone === '' && look({ ongoing: false }, { quickGuestMode: true }).undone === '', '이메일 등록·빠른 등록(마감 7일)')
+  assert(look({ category: 'khac' }).undone === 'category' && !!look({ category: 'khac' }).composed, '업직종은 ✓만 늦추고 등록은 막지 않는다(예전 그대로)')
+  assert(look({ category: 'khac', customJob: 'Thợ sửa khóa' }).undone === '', '직접 쓴 업종도 고른 것')
+  assert(look({ salaryAmount: '', salaryNegotiable: true, timeStart: '', timeEnd: '', hoursNegotiable: true, hires: '', hiresUndecided: true }).undone === '', '협의·미정도 완료')
+  // 앱 등록(validatePostForm)은 핀·정책 안내 없이 예전 그대로다.
+  assert(validatePostForm(valid({ title: '한국어' }), false).ok, '앱 검사는 바뀌지 않음')
+}
+
 // 기존 칸에 넣는 글
 assert(preferenceText(valid({ beginner: true, prefPicks: ['Ở gần'], preference: 'Siêng' })) === 'Không cần kinh nghiệm, Ở gần, Siêng', '우대 글')
 assert(processText(valid({ process: 'Phỏng vấn', contactName: 'Lan' })) === 'Phỏng vấn\nCách ứng tuyển: Gọi điện, Nhắn Zalo\nNgười liên hệ: Lan', '채용 절차 글')
 assert(salaryNoteText(valid({ allowance: '500k', probation: true, payMethod: 'Chuyển khoản' })) === 'Phụ cấp·Thưởng: 500k; Có thời gian thử việc; Trả lương: Chuyển khoản', '급여 비고 글')
 assert(/^\d{4}-\d{2}-\d{2}$/.test(addDays(7)), '날짜 형식')
-console.log('postJobSubmit: 필수 검사 순서·문구·저장 칸·기존 칸 글 통과')
+console.log('postJobSubmit: 필수 검사 순서·문구·저장 칸·웹 판정 한 곳·기존 칸 글 통과')

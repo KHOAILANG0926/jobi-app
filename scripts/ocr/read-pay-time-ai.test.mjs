@@ -95,5 +95,23 @@ console.log('read-pay-time-ai: 시험 통과')
   assert.deepEqual(sent.update_fields, ['salary_note'], '급여 칸·상세요강은 건드리지 않음'); assert.ok(!('salary' in sent) && !('description' in sent))
   const stored = JSON.parse(wet.q[2][1][1]).merge.role_pay
   assert.equal((await run(true, stored.hash)).q.length, 1, '같은 원문은 다시 묻지 않음')
+  // 직무별 상여(대표 2026-12-28): 같은 이름의 상여가 직무마다 다른 글만, 같은 원문 대조
+  const { readRoleBonusByAi, fillRoleBonus } = await import('./role-pay.mjs')
+  const bonusPost = '1. CÔNG NHÂN SẢN XUẤT\nThưởng đủ 3 tháng: 6.000.000đ/CNV mới (Tháng 1: 1.000.000đ, Tháng 2: 5.000.000đ)\n2. CÔNG NHÂN KIỂM TRA\nThưởng đủ 3 tháng: 9.000.000đ/CNV mới (Tháng 1: 2.000.000đ, Tháng 2: 7.000.000đ)'
+  const make = { role: 'CÔNG NHÂN SẢN XUẤT', pay: 'Thưởng đủ 3 tháng: 6.000.000đ/CNV mới', quote: 'CÔNG NHÂN SẢN XUẤT\nThưởng đủ 3 tháng: 6.000.000đ/CNV mới' }
+  const check = { role: 'CÔNG NHÂN KIỂM TRA', pay: 'Thưởng đủ 3 tháng: 9.000.000đ/CNV mới', quote: 'CÔNG NHÂN KIỂM TRA\nThưởng đủ 3 tháng: 9.000.000đ/CNV mới' }
+  const bonus = (items) => readRoleBonusByAi(bonusPost, async () => ({ items }))
+  assert.equal((await bonus([make, check])).reason, 'ok')
+  assert.equal((await bonus([{ ...make, pay: check.pay }, { ...check, pay: make.pay }])).reason, 'pair_not_in_source', '직무가 뒤바뀐 짝')
+  assert.equal((await bonus([{ ...make, pay: '6.000.000đ' }, { ...check, pay: '9.000.000đ' }])).reason, 'not_bonus', '상여 이름이 없으면 쓰지 않음')
+  const fill = async (row) => { const q = []; const client = { query: async (sql, v) => { q.push([sql, v]); return { rows: /from public\.local_jobs/.test(sql) ? [{ id: 1, origin: 'crawler', active: true, source_text: bonusPost, description: bonusPost, images: null, ...row }] : [{ job_id: 1 }] } } }
+    await fillRoleBonus(client, { write: true, read: (t) => readRoleBonusByAi(t, async () => ({ items: [make, check] })), log: () => {} }); return q }
+  const first = await fill({}); const put = JSON.parse(first[1][1][0])
+  assert.deepEqual(put.update_fields, ['salary_note']); assert.equal(put.salary_note.split('\n')[0], 'CÔNG NHÂN SẢN XUẤT: ' + make.pay)
+  assert.equal(JSON.parse((await fill({ salary_note: 'Phục vụ: 8 triệu\nBếp: 9 triệu' }))[1][1][0]).salary_note.split('\n').length, 4, '직무별 급여 줄은 그대로 두고 더함')
+  assert.equal((await fill({ salary_note: 'Trả lương ngày 10' })).length, 1, '사람이 쓴 메모는 건드리지 않음')
+  assert.equal((await fill({ salary_note: put.salary_note })).length, 1, '이미 짝지은 공고는 다시 묻지 않음')
+  assert.equal((await fill({ asked: JSON.parse(first[2][1][1]).merge.role_bonus.hash })).length, 1, '같은 원문은 다시 묻지 않음')
+  assert.equal((await fill({ description: 'Thưởng đủ 3 tháng: 6.000.000đ' })).length, 1, '상여가 하나면 묻지 않음')
   console.log('role-pay: 직무·급여 짝 원문 대조·저장 없는 시험 통과')
 }

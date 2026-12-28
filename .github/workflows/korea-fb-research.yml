@@ -7,7 +7,7 @@ name: 한국 사이트 — 페이스북 일자리 수집 (매일 수집·매주 
 # 로그인은 한국용 Facebook 계정 폴더(facebook-korea)만 — 베트남 수집 계정과 섞지 않는다. 동시 실행 줄은 수집기와 같다.
 on:
   schedule:
-    - cron: '41 3 * * *'   # 매일 10:41(베트남)
+    # 매일 10:41(베트남) 수집은 DB 시계가 부른다(2026-12-28, supabase/migrations/20261228090000_crawl_timer.sql)
     - cron: '53 1 * * 1'   # 매주 월요일 08:53(베트남) 보고
   workflow_dispatch:
     inputs:
@@ -36,7 +36,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # 글 갈래 나누기(Haiku, Lee 2026-11-12 승인)
       GROUP: ${{ inputs.group }}
-      MODE: ${{ inputs.mode || (github.event.schedule == '53 1 * * 1' && 'report' || 'collect') }}
+      MODE: ${{ inputs.mode || 'report' }}
     steps:
       - uses: actions/checkout@v4
       - name: 입력·키 확인

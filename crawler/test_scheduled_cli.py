@@ -372,13 +372,20 @@ class ScheduledCallerTests(unittest.TestCase):
         self.assertIn('--group "$GROUP" --max-save 10', collect)
         self.assertIn("set -o pipefail", collect)  # 수집 실패(계정 잠금 등)가 tee에 가려지지 않게
         self.assertNotIn("--dry-run", collect)
-        crons = re.findall(r"- cron: '([^']+)'", src)
-        self.assertEqual(crons, ["17 1-5,13-15 * * *"])  # 예약이 빠질 때를 위한 예비 자리 포함 — 8시간 안에 읽었거나 밤이면 쉼(should_rest), 한 번에 그룹 1곳(대표 2026-12-27) — 어느 그룹인지는 next_group이 정한다
         self.assertIn("GROUP: ${{ inputs.group || 'next' }}", job_env)
-        # Zalo 정기 수집이 끝나면 이어서 돈다(대표 2026-12-27) — 이름이 바뀌면 조용히 끊기므로 실제 Zalo 파일의 이름과 대조, Zalo 수동 실행 뒤에는 돌지 않음
-        zalo = re.search(r"^name: (.+)$", (ROOT / ".github/workflows/crawl-zalo.yml").read_text(encoding="utf-8"), re.M).group(1)
-        self.assertIn(f"workflows: ['{zalo}']", src)
-        self.assertIn("(github.event_name != 'workflow_run' || github.event.workflow_run.event == 'schedule')", src)
+        self.assertIn("CRAWL_TIMER: ${{ inputs.timer }}", job_env)
+        # 정기 수집 시계는 DB 한 곳(2026-12-28): GitHub 예약·이어 돌기가 되살아나 두 번 돌지 않게, 시계가 넘기는 입력은 워크플로가 실제로 받는 이름이어야 한다
+        timer = (ROOT / "supabase/migrations/20261228090000_crawl_timer.sql").read_text(encoding="utf-8")
+        sent = {w: json.loads(i) for w, i in re.findall(r"\('([\w-]+\.yml)', '(\{[^']+\})'\)", timer)}
+        self.assertEqual(sorted(sent), ["crawl-facebook-one.yml", "crawl-zalo.yml", "korea-fb-research.yml"])
+        for name, inputs in sent.items():
+            on = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8").split("\npermissions:", 1)[0]
+            self.assertNotIn("\n  workflow_run:", on)
+            self.assertEqual(re.findall(r"- cron: '([^']+)'", on), ["53 1 * * 1"] if name.startswith("korea") else [])  # 한국은 매주 보고만 GitHub 예약
+            for key in inputs:
+                self.assertIn(f"\n      {key}:\n", on)
+        self.assertEqual(sent["crawl-facebook-one.yml"], {"mode": "collect", "group": "next", "timer": "true"})
+        self.assertLessEqual(int(sent["crawl-zalo.yml"]["max"]), 20)
         others = [b for b in steps if b not in (dry, save, keep, login, remote, collect)]
         for b in others:
             self.assertNotRegex(b, r"secrets\.(?!GITHUB_TOKEN)", b.split("\n", 1)[0])

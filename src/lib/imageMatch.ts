@@ -12,6 +12,8 @@ export interface ImageEntry {
   brand_id?: number
   /** 브랜드 공고에 쓰되 그 브랜드의 실제 사진은 아닌 공용 사진(대표 2026-12-23). 화면에 '참고 이미지'를 표시하고, 실제 브랜드 사진이 등록되면 비켜 준다. */
   illustrative?: boolean
+  /** 일하는 모습이 보이는 사진(등록할 때 눈으로 확인). 음식·카페 브랜드의 참고 사진은 이것만 등록한다 — 음식만 찍힌 사진은 맛집 사이트처럼 보임(대표 2026-12-28, photoManifest.test가 지킴). */
+  shows_work?: boolean
   /** 공고에 첨부된 검수 완료 실사 원본의 저장 경로. */
   workplace_ref?: string
   file: string

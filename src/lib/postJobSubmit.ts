@@ -3,6 +3,8 @@ import type { JobConditions } from './jobConditions.ts'
 import { supabase } from './supabase.ts'
 import type { JobCategory } from '../types/job'
 import { occupationForPost, occupationName } from './occupationReader.mjs'
+import { evaluateJobPostingPolicy, normalizePolicyText } from './jobPostingPolicy.mjs'
+import { todayVn } from './jobDetailView.ts'
 
 // 공고 등록 폼의 "값 모으기·필수 검사·저장 칸 만들기·사진/핀 저장" — 웹 PostJob 페이지(src/pages/PostJob.tsx)에 있던 것을 그대로 옮긴 공용 함수(동작 변경 없음).
 // 웹과 앱(/app 기업 탭 공고 등록)이 같은 검사·같은 저장 칸을 쓴다. 화면(칸 배치·입력 방식)만 각자 둔다.
@@ -97,8 +99,8 @@ export interface ComposedPost {
   zalo: string | null
 }
 
-/** 웹 PostJob의 필수 칸 검사와 같은 순서·같은 문구. quickGuestMode(로그인 없이 빠른 등록)는 마감일 없이도 통과한다. */
-export function validatePostForm(form: PostForm, quickGuestMode: boolean): { ok: true; composed: ComposedPost } | { ok: false; message: string; field: PostFieldKey } {
+/** 등록 검사 한 곳: 칸마다 유효한지와 오류 문구(웹 PostJob과 같은 순서). 앱 등록(validatePostForm)과 웹 등록(reviewWebPost)이 같이 쓴다. */
+function checkPostForm(form: PostForm, quickGuestMode: boolean) {
   const salary = composeSalary(form.salaryAmount, form.salaryUnit, form.salaryNegotiable)
   const hours = form.hoursNegotiable ? 'Thỏa thuận' : composeHours(form.timeStart, form.timeEnd, form.breakMinutes)
   const hires = composeHires(form.hires, form.hiresUndecided, form.gender, form.genderMale, form.genderFemale)
@@ -122,9 +124,91 @@ export function validatePostForm(form: PostForm, quickGuestMode: boolean): { ok:
     { valid: !!phone, message: 'Số điện thoại không hợp lệ (ví dụ 0912 345 678).', field: 'phone' },
     { valid: form.zaloSameAsPhone || !form.zalo.trim() || !!zalo, message: 'Số Zalo không hợp lệ.', field: 'zalo' },
   ]
+  return { required, salary, hours, hires, age, location, description, phone, zalo }
+}
+
+/** 웹 PostJob의 필수 칸 검사와 같은 순서·같은 문구. quickGuestMode(로그인 없이 빠른 등록)는 마감일 없이도 통과한다. */
+export function validatePostForm(form: PostForm, quickGuestMode: boolean): { ok: true; composed: ComposedPost } | { ok: false; message: string; field: PostFieldKey } {
+  const { required, salary, hours, hires, age, location, description, phone, zalo } = checkPostForm(form, quickGuestMode)
   const bad = required.find((f) => !f.valid)
   if (bad) return { ok: false, message: bad.message, field: bad.field }
   return { ok: true, composed: { salary: salary!, hours: hours!, hires: hires!, age: age ?? undefined, location: location!, description: description!, phone: phone!, zalo: zalo ?? null } }
+}
+
+/** 업직종을 골랐는지(기본값 'khac'만 있으면 고르기 전). */
+export const categoryChosen = (form: PostForm) => form.category !== 'khac' || !!form.subcategory || !!form.customJob.trim()
+
+/** 웹 등록 화면의 필수(*) 줄 이름 — 기본 검사는 주소를 한 칸(street)으로 보지만 화면은 번지·지역 두 줄이다. email은 '이메일로 등록'일 때만 쓴다. */
+export type PostRequiredRow = 'email' | 'title' | 'category' | 'employment' | 'hires' | 'demographics' | 'time' | 'salary' | 'address' | 'region' | 'company' | 'deadline' | 'phone' | 'description'
+export type WebPostField = PostFieldKey | 'region' | 'email'
+export interface WebPostState {
+  quickGuestMode: boolean
+  /** '이메일로 등록'에서 쓴 이메일. 이메일이 필요 없는 방식이면 null. */
+  email: string | null
+  pin: { lat: number; lng: number } | null
+  /** 지도를 불러오지 못해 핀을 찍을 수 없는 상태 — 우리 쪽 장애로 등록을 막지 않는다. */
+  mapDown: boolean
+}
+const FIELD_ROW: Record<Exclude<PostFieldKey, 'street'>, PostRequiredRow> = {
+  title: 'title', company: 'company', salary: 'salary', time: 'time', employment: 'employment', deadline: 'deadline', hires: 'hires', age: 'demographics', description: 'description', phone: 'phone', zalo: 'phone',
+}
+
+/** 웹 등록 화면의 판정 한 곳(대표 2026-12-28 "초록색 표시가 뜨면 안되지. 다뜨고 나서 문제라고 하면 어떻게"): 줄의 ✓·안내 문구·구역 체크와 등록 버튼이 모두 이 결과만 쓴다.
+ *  화면에서 알 수 있는 거절 이유는 전부 여기서 본다 — 필수 칸, 공고 정책(저장 때 assertJobPublishable과 같은 함수·같은 값), 지도 핀, 지난 마감일, 이메일. 정책 규칙은 바꾸지 않고 결과를 어느 줄에 보일지만 정한다. */
+export function reviewWebPost(form: PostForm, state: WebPostState) {
+  const checked = checkPostForm(form, state.quickGuestMode)
+  const items: { row: PostRequiredRow; field: WebPostField; valid: boolean; message: string; /** 등록을 누르기 전에도 바로 보여 줄 문구인가(쓰긴 썼는데 안 되는 경우) */ live: boolean }[] = []
+  if (state.email !== null) {
+    const email = state.email.trim()
+    items.push({ row: 'email', field: 'email', valid: !!email, message: 'Vui lòng nhập email để đăng ký.', live: false })
+    items.push({ row: 'email', field: 'email', valid: !email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), message: 'Email không hợp lệ.', live: true })
+  }
+
+  const title = form.title.trim()
+  // 업무 내용이 비어도 제목만으로 걸리는 이유는 미리 보이도록, 빈 업무 내용은 읽을 수 있는 한 글자로 대신해 묻는다.
+  const policy = evaluateJobPostingPolicy({ title, company: form.company.trim(), description: checked.description ?? 'a', category: form.category, salary: checked.salary?.salary ?? '' })
+  const titleUnclear = policy.reason === 'incomplete_role_evidence' // 업무 내용은 늘 읽을 글자가 있으므로 제목이 비었거나 모호하다는 뜻
+  const titleReadable = !!normalizePolicyText(title)
+  const financeRole = policy.reason === 'dedicated_debt_collection' || policy.reason === 'dedicated_finance_sales'
+
+  for (const f of checked.required) {
+    if (f.field === 'street') {
+      items.push({ row: 'address', field: 'street', valid: !!form.street.trim(), message: f.message, live: false })
+      items.push({ row: 'address', field: 'street', valid: !!state.pin || state.mapDown, message: 'Vui lòng bấm vào bản đồ để chọn đúng nơi làm việc.', live: !!form.street.trim() })
+      items.push({ row: 'region', field: 'region', valid: !!form.province.trim() && !!form.ward.trim(), message: 'Vui lòng chọn tỉnh/thành và phường/xã.', live: false })
+      continue
+    }
+    const typed = f.field === 'age' || f.field === 'zalo' || (f.field === 'phone' && !!form.employerPhone.trim())
+    items.push({ row: FIELD_ROW[f.field], field: f.field, valid: f.valid, message: f.message, live: typed })
+    if (f.field === 'title') {
+      items.push({ row: 'title', field: 'title', valid: !title || !titleUnclear, live: true,
+        message: titleReadable ? 'Vui lòng ghi rõ công việc trong tiêu đề, ví dụ: Tuyển nhân viên bán hàng.' : 'Vui lòng viết tiêu đề bằng tiếng Việt, ví dụ: Tuyển nhân viên bán hàng.' })
+      items.push({ row: 'title', field: 'title', valid: !financeRole, live: true, message: 'Không nhận tin tuyển dụng tài chính, vay vốn hoặc thu hồi nợ.' })
+    }
+    if (f.field === 'deadline')
+      items.push({ row: 'deadline', field: 'deadline', valid: form.ongoing || !form.applicationDeadline.trim() || form.applicationDeadline >= todayVn(), message: 'Hạn nộp hồ sơ đã qua. Vui lòng chọn từ hôm nay trở đi.', live: true })
+    if (f.field === 'description') {
+      items.push({ row: 'description', field: 'description', valid: !form.work.trim() || !!normalizePolicyText(form.work), message: 'Vui lòng viết nội dung công việc bằng tiếng Việt.', live: true })
+      items.push({ row: 'description', field: 'description', valid: !checked.description || titleUnclear || financeRole || policy.decision === 'allow', live: true,
+        message: policy.decision === 'exclude' ? 'Không nhận tin tuyển kinh doanh B2B ngoài thị trường.' : 'Vui lòng ghi rõ sản phẩm bán, khách hàng và nơi làm việc (ví dụ: bán hàng tại cửa hàng).' })
+    }
+  }
+
+  const row = (name: PostRequiredRow) => {
+    const bad = items.find((x) => x.row === name && !x.valid)
+    // 업직종은 등록을 막지 않는 유일한 필수 줄이라 '골랐는지'만 본다(고르기 전에는 ✓가 아니다).
+    return { done: !bad && (name !== 'category' || categoryChosen(form)), problem: bad?.message ?? null, live: bad?.live ?? false }
+  }
+  const names: PostRequiredRow[] = ['email', 'title', 'category', 'employment', 'hires', 'demographics', 'time', 'salary', 'address', 'region', 'company', 'deadline', 'phone', 'description']
+  const rows = Object.fromEntries(names.map((n) => [n, row(n)])) as Record<PostRequiredRow, ReturnType<typeof row>>
+  const first = items.find((x) => !x.valid)
+  const { salary, hours, hires, age, location, description, phone, zalo } = checked
+  return {
+    rows,
+    first: first ? { field: first.field, message: first.message } : null,
+    /** 막는 이유가 하나도 없을 때만 값이 있다. */
+    composed: first ? null : { salary: salary!, hours: hours!, hires: hires!, age: age ?? undefined, location: location!, description: description!, phone: phone!, zalo: zalo ?? null } satisfies ComposedPost,
+  }
 }
 
 /** 사진을 job-images 저장소에 올리고 대표 사진 주소와 경로를 돌려준다(웹과 같은 경로 규칙). */
@@ -145,7 +229,7 @@ export async function uploadJobPhotos(files: File[]): Promise<{ imageUrl: string
 /** 업직종 아래 직업분류 안내 한 줄(#717 B, Lee 2026-11-25 승인 문구). 입력 중 보여 주는 표시용 안내일 뿐이다 — 저장되는 직업분류는 이 키워드 결과가 아니라
  *  저장 뒤 AI 한 곳(scripts/ocr/occupation-fill.mjs, Lee 2026-12-09)이 정한다. 키워드 결과를 저장 칸에 보내지 않는다. 업직종을 고르지 않았으면 null(줄 없음). */
 export function occupationNotice(form: PostForm): string | null {
-  if (form.category === 'khac' && !form.subcategory && !form.customJob.trim()) return null
+  if (!categoryChosen(form)) return null
   const description = composeDescription({ work: workText(form), overtime: form.overtime, environment: form.environment, process: processText(form), benefitOther: form.benefitOther }) ?? ''
   const hit = occupationForPost({ category: form.category, subcategory: form.subcategory, title: form.title.trim(), description })
   return hit ? `Nghề phù hợp: ${occupationName(hit.occupation_code) ?? hit.occupation_code} (${hit.occupation_code}) · xác nhận theo nội dung công việc` : 'Sẽ được kiểm tra sau khi đăng'

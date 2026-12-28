@@ -4,6 +4,7 @@
 받는 곳에 보낸다. 새 입구가 아니다 — 판정(회사 이름·주소·위치·직업분류·연락처·중복·공개)은 전부 받는 곳이 하고, 받는 곳이 거절·보류하면 그 답을 그대로 찍는다.
 - 열쇠는 받기 전용 열쇠 하나뿐이다(intake_send가 읽는다 — DB 열쇠 없음). 그래서 수집기의 '회사 이름 미리 읽기'(DB 열쇠로만 되는 서버 읽기)는
   열쇠 없는 미리 보기와 같게 건너뛴다. 회사 이름은 받는 곳이 원문에서 AI로 읽는다(_company_from_text).
+- 글 주소가 없으면 대표 제공 출처 기록을 스스로 만든다(owner_source_url, 대표 2026-12-28 — 글 주소를 요구하지 않음).
 - 입력은 실행 이벤트 파일(GITHUB_EVENT_PATH의 inputs)에서 읽는다 — 실행 설정의 환경 값·명령 줄로 받지 않는다(실행 기록에 찍히지 않게).
 - 공개 저장소다: 본문·회사 이름·전화번호·글 주소·사진 주소는 어디에도 출력하지 않는다. 내는 것은 처리 결과·공고 번호·사유 종류·시각뿐이고,
   답 글자 안의 8자리 이상 숫자·주소는 한 번 더 가린다. 오류는 종류 이름만 낸다.
@@ -11,6 +12,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -30,6 +32,7 @@ FACEBOOK_HOSTS = ("facebook.com", "fb.com", "fb.watch")
 KEPT_QUERY = ("story_fbid", "id", "fbid", "v", "multi_permalinks")  # 글을 가리키는 칸만 남긴다(나머지는 추적 값)
 ANSWER_KEYS = ("status", "kind", "reason", "error", "job_ids", "job_id", "held_branches", "published", "unpublished",
                "branches", "unfound", "deferred", "occupation", "work_days", "ms", "received_at", "done_at")
+OWNER_SOURCE_URL = "https://viecgantoi.vn/dai-dien-cung-cap?tin="  # 글 주소 없는 대표 제공 글의 출처 기록(DB 전용, 열리는 화면 아님)
 ARCHIVE_LINK = "archive:"  # link 칸이 이 글자로 시작하면 원문 보관함의 글 하나를 가리킨다(예: archive:zalo@1)
 REPLAY_LIMIT = 20  # 보관 원문 다시 판정 한 번에 받는 공고 번호 수 상한
 
@@ -55,6 +58,13 @@ def source_url(link: str) -> str | None:
         return same
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query) if k in KEPT_QUERY])
     return urlunsplit(("https", "www.facebook.com", parts.path, query, ""))
+
+
+def owner_source_url(text: str, photos: list[str], day: str | None) -> str:
+    """글 주소 없이 대표가 준 글의 출처 기록(대표 2026-12-28 "링크는 앞으로도 필요 없다"). Facebook 주소를 지어내지 않고 우리 쪽 고유 번호를 남긴다 —
+    같은 글을 다시 넣으면 같은 번호(같은 글), 글·사진·게시일이 다르면 다른 번호(다른 글). 번호에 원문 글자는 들어가지 않는다."""
+    same = json.dumps([" ".join(text.split()), photos, day], ensure_ascii=False)
+    return OWNER_SOURCE_URL + hashlib.sha256(same.encode("utf-8")).hexdigest()[:32]
 
 
 def image_urls(raw: str | list) -> list[str]:
@@ -92,9 +102,7 @@ def build_job(text: str, link: str = "", images: str | list = "", source: str = 
     job = crawl_facebook.parse_post({"text": text, "images": photos, "location": ""},
                                     source="zalo" if source == "zalo" else "facebook")
     payload = crawl_facebook.to_db_payload(job)
-    url = source_url(link)
-    if url:
-        payload["source_url"] = url
+    payload["source_url"] = source_url(link) or owner_source_url(text, photos, day)
     if day:
         payload["source_posted_on"] = day
     return {**payload, "source": source, "_company_from_text": True}
@@ -365,7 +373,7 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
         out("- 보내지 않음: 받기 전용 열쇠 없음")
         return 2
     lines = [f"- 받는 곳이 받는 수집원인가: {'예' if ingest_gateway.uses_intake(job['source']) else '아니오 — 한국 수집원은 받는 곳이 거절'} ({ingest_gateway.channel_for(job['source'])})",
-             f"- 보낸 칸: 본문 {len(job.get('source_text') or '')}자 · 글 주소 {'있음' if job.get('source_url') else '없음'} · 사진 {len(job.get('images') or [])}장 · 전화 {'있음' if job.get('employer_phone') else '없음'} · Zalo {'있음' if job.get('contact_zalo') else '없음'}"]
+             f"- 보낸 칸: 본문 {len(job.get('source_text') or '')}자 · 글 주소 {'없음(대표 제공 기록)' if job['source_url'].startswith(OWNER_SOURCE_URL) else '있음'} · 사진 {len(job.get('images') or [])}장 · 전화 {'있음' if job.get('employer_phone') else '없음'} · Zalo {'있음' if job.get('contact_zalo') else '없음'}"]
     read_at = datetime.now(timezone.utc).isoformat()
     try:
         status, got = intake_send.ask(job, read_at=read_at, dry_run=dry_run, post=post)

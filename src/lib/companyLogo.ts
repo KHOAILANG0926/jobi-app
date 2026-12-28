@@ -90,6 +90,20 @@ export function jobSubPhoto(job: Parameters<typeof jobPhotoProfile>[0], brands: 
   return resolveImage(jobPhotoProfile(job, brands), { assignedId: job.representativeImageId, seed, images })
 }
 
+/** 한 화면에 같은 브랜드 공고가 여러 건이면 사진을 서로 다르게(대표 2026-12-28 "하단 사진은 좀 다르게"): 이미 나온 브랜드 사진은 그 브랜드의 다른 사진으로 바꾼다.
+ *  하는 일이 맞는 사진끼리만 바꾸고(직무 사진 ↔ 직무 사진), 남은 사진이 없으면 같은 사진 그대로다. */
+export function distinctBrandPhotos(jobs: Job[], brands: BrandDefinition[], all: readonly ManagedImage[] = photoManifestData.images): string[] {
+  const used = new Set<string>()
+  return jobs.map((job) => {
+    const logo = brandLogoFor(job, brands), own = jobSubPhoto(job, brands, logo, all)
+    if (own?.brand_id == null || own.workplace_ref) return own?.file ?? NEUTRAL_PHOTO
+    const other = used.has(own.id) ? jobSubPhoto(job, brands, logo, all.filter((m) => !used.has(m.id))) : null
+    const photo = other && other.brand_id === own.brand_id && !!other.roles?.length === !!own.roles?.length ? other : own
+    used.add(photo.id)
+    return photo.file
+  })
+}
+
 /** 메인 「주목할 기업」 칸의 사진(대표 2026-12-25 "너무 AI 사진만 있잖아요"): AI 그림 대신 근무환경이 맞는 실제 공용 사진을 먼저, 한 칸 안에서 같은 사진이 되풀이되지 않게 쓴다.
  *  맞는지는 다른 화면과 같은 판정(cardPhoto.resolveImage)이 보고, 맞는 실제 사진이 남지 않으면 원래 서브 이미지 그대로다. 사업장·브랜드 전용 사진과 DB 배정 값은 바꾸지 않는다. */
 export function realPhotosFirst(jobs: Job[], brands: BrandDefinition[], all: readonly ManagedImage[] = photoManifestData.images): Array<string | undefined> {

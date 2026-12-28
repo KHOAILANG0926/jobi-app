@@ -1212,7 +1212,8 @@
       "decisions": [
         "대표 2026-12-15",
         "대표 2026-12-23",
-        "대표 2026-12-25"
+        "대표 2026-12-25",
+        "대표 2026-12-28"
       ],
       "code": [
         "src/lib/companyLogo.ts",
@@ -1225,6 +1226,7 @@
       "tests": [
         "src/lib/cardPhoto.test.ts",
         "src/lib/imageMatch.test.ts",
+        "src/lib/photoManifest.test.ts",
         "api/_image-audit.test.ts"
       ],
       "guarded": [
@@ -1351,6 +1353,76 @@
         "게시일",
         "keep_new",
         "JoyThai"
+      ]
+    },
+    {
+      "id": "P-PREMIUM-SLOT",
+      "title": "유료 자리: 메인 맨 위 자리(A등급)만 유료(1주 500.000đ·2주 900.000đ), 고용주 신청(1:1 문의)·이체·관리자가 올리기, 기간이 지나면 DB 조회 정책이 뺌, 계좌는 환경변수로만",
+      "doc": "CLAUDE.md",
+      "section": "유료 자리",
+      "decisions": [
+        "대표 2026-12-28"
+      ],
+      "code": [
+        "supabase/migrations/20261228150000_job_premium_period.sql",
+        "src/lib/premiumOrder.ts",
+        "src/components/PremiumOrderModal.tsx",
+        "src/lib/usePremiumJobIds.ts",
+        "src/components/admin/AdminJobs.tsx"
+      ],
+      "tests": [
+        "src/lib/premiumOrder.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/premiumOrder.ts",
+          "tests": [
+            "src/lib/premiumOrder.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "유료 자리",
+        "job_premium",
+        "A등급",
+        "입금 QR",
+        "nổi bật"
+      ]
+    },
+    {
+      "id": "P-QUICK-POST",
+      "title": "간편공고 등록: 글·사진·지도 핀만 받아 기존 보류함 → 기존 판정으로 등록(새 입구·새 표 없음), 열쇠 없는 요청은 보내기·그 줄 한 번 처리만, 횟수 제한, 직접 찍은 핀 우선",
+      "doc": "CLAUDE.md",
+      "section": "간편공고 등록",
+      "decisions": [
+        "대표 2026-12-28"
+      ],
+      "code": [
+        "api/_lib/intake-quick.ts",
+        "api/intake.js",
+        "src/pages/QuickPost.tsx"
+      ],
+      "tests": [
+        "api/_intake-quick.test.ts",
+        "src/lib/intakeEngine.test.ts",
+        "api/auto-location-runtime.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "api/_lib/intake-quick.ts",
+          "tests": [
+            "api/_intake-quick.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "간편공고",
+        "quick_post",
+        "dang-nhanh"
       ]
     }
   ],

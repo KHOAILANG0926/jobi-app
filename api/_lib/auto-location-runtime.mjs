@@ -130,7 +130,9 @@ export async function precheckLocation(db, request, input, goong = null, google 
   if ((company.agency || nameless) && company.fee) return { findable: false, kind: 'unresolved', reason: 'agency_fee', location: '', ...who }
   const job = precheckJob(input)
   if (nameless && job) {
-    job.targets = job.targets.filter((t) => findableWithoutCompany(t.address, input?.park_pin === true)).map(({ pin: _pin, ...t }) => t)
+    // 올린 사람이 지도에 직접 찍은 근무지(given_pin, 간편공고)만 번지 없이도 남기고 그 핀을 쓴다. 원문의 지도 링크는 예전 그대로 떼어 낸다.
+    const given = (t) => !!input?.given_pin && t.pin === input.given_pin
+    job.targets = job.targets.filter((t) => given(t) || findableWithoutCompany(t.address, input?.park_pin === true)).map((t) => { if (given(t)) return t; const { pin: _pin, ...rest } = t; return rest })
     if (!job.targets.length) return { findable: false, kind: 'unresolved', reason: 'no_company_text', location: '', ...who }
     if (!job.targets.some((t) => t.address === job.location)) job.location = job.targets[0].address
   }

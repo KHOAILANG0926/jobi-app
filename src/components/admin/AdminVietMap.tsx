@@ -26,6 +26,8 @@ interface Props {
   height?: number
   /** 있으면 점 대신 이 class의 핀(예: 공고 등록 화면의 빨간 물방울 핀)으로 그린다. 관리자 화면은 그대로 점. */
   markerClassName?: string
+  /** 지도를 불러오지 못해 위치를 찍을 수 없을 때 한 번 알린다. */
+  onUnavailable?: () => void
 }
 
 const MARKER_COLOR: Record<AdminMapMarker['status'], string> = {
@@ -34,12 +36,14 @@ const MARKER_COLOR: Record<AdminMapMarker['status'], string> = {
 
 const TILEMAP_KEY = (import.meta.env.VITE_VIETMAP_TILEMAP_KEY as string | undefined)?.trim() ?? ''
 
-export default function AdminVietMap({ center, zoom = 17, markers, onPick, height = 260, markerClassName }: Props) {
+export default function AdminVietMap({ center, zoom = 17, markers, onPick, height = 260, markerClassName, onUnavailable }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<VietMap | null>(null)
   const markerRefs = useRef<Marker[]>([])
   const onPickRef = useRef(onPick)
   onPickRef.current = onPick
+  const onUnavailableRef = useRef(onUnavailable)
+  onUnavailableRef.current = onUnavailable
   const [mode, setMode] = useState<VietMapStyleKind>('street')
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -49,6 +53,7 @@ export default function AdminVietMap({ center, zoom = 17, markers, onPick, heigh
 
   useEffect(() => {
     const box = boxRef.current
+    if (!TILEMAP_KEY) onUnavailableRef.current?.()
     if (!box || !TILEMAP_KEY) return
     const controller = new AbortController()
     let map: VietMap | null = null
@@ -89,7 +94,7 @@ export default function AdminVietMap({ center, zoom = 17, markers, onPick, heigh
         mapRef.current = map
         setReady(true)
       })
-      .catch((error) => { if (!controller.signal.aborted) { setFailed(true); setDiag((d) => ({ ...d, lastError: error instanceof Error ? error.message : String(error) })) } })
+      .catch((error) => { if (!controller.signal.aborted) { setFailed(true); onUnavailableRef.current?.(); setDiag((d) => ({ ...d, lastError: error instanceof Error ? error.message : String(error) })) } })
     return () => {
       controller.abort()
       markerRefs.current.forEach((m) => m.remove()); markerRefs.current = []

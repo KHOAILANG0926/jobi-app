@@ -119,6 +119,21 @@ export function AdImageSection({ jobs, paidIds }: { jobs: Job[]; paidIds: readon
   </Row>
 }
 
+/** 움직이는 흰둥이(대표 2026-12-27 "정적으로 있지 말고 움직임을 보여줘" → "더 크게 움직이기"): 공식 그림 한 장을 팔·몸으로 나눠 겹치고 눈꺼풀만 더했다.
+ *  손 흔들고 뛰다가 왼쪽으로 걸어 나가 오른쪽 빈 자리로 들어와 공중제비를 돌고 다시 돌아온다(글자 앞은 지나지 않음, 14초 반복). 동작 줄이기를 켠 사람에게는 멈춘 그림. */
+function MovingMascot() {
+  return <span className="mascot-live" aria-hidden="true">
+    <span className="mascot-live__box">
+      <i className="mascot-live__shadow" />
+      <span className="mascot-live__hop"><span className="mascot-live__spin"><span className="mascot-live__walk">
+        <img className="mascot-live__arm" src="/images/mascot.webp" alt="" loading="lazy" />
+        <img className="mascot-live__body" src="/images/mascot.webp" alt="" loading="lazy" />
+        <i className="mascot-live__lid" /><i className="mascot-live__lid mascot-live__lid--r" />
+      </span></span></span>
+    </span>
+  </span>
+}
+
 /** C등급(기본형): 기존 공고 카드(JobCard) 그대로(대표 2026-12-23 "우리 기존에 했던 그거랑 동일한 거"). 모바일은 가로로 넘기고, PC(grid)는 4칸씩 아래로 10줄 + 나머지는 흰둥이 띠를 눌러 전체 공고 화면에서(대표 2026-12-24, 띠의 수도 사이트 전체 공고 수 12-26). 공고 고르기·광고 표시는 B등급과 같다. */
 export function AdBasicSection({ jobs, paidIds, grid = false, total = 0 }: { jobs: Job[]; paidIds: readonly string[]; grid?: boolean; total?: number }) {
   if (!jobs.length) return null
@@ -126,7 +141,7 @@ export function AdBasicSection({ jobs, paidIds, grid = false, total = 0 }: { job
     {jobs.map(job => <NavLink key={job.id} className="home-card-wrap" to={`/viec-lam/${job.id}`}><JobCard job={job} isApplied={false} /></NavLink>)}
   </Row>
     {total > 0 && <NavLink className="all-jobs" to="/viec-lam/tim-kiem">
-      <img src="/images/mascot.webp" alt="" loading="lazy" />
+      <MovingMascot />
       <span><b><T>{`Xem tất cả ${total} việc làm →`}</T></b><small><T>Mọi việc làm trên Việc gần tôi</T></small></span>
     </NavLink>}
   </>

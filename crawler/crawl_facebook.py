@@ -114,6 +114,7 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/320969827543294",       "location": "Bắc Ninh", "daily": True},  # 27만
     {"url": "https://www.facebook.com/groups/3583992125194231",      "location": "Bắc Ninh", "daily": True},  # 27만
     {"url": "https://www.facebook.com/groups/1010169270766884",      "location": "Bắc Ninh", "daily": True},  # 공단 25만
+    {"url": "https://www.facebook.com/groups/2299255660285107",      "location": "Bắc Ninh", "daily": True},  # VSIP 박닌(12-28 미리 보기 54개 중 23개 채용 글)
     {"url": "https://www.facebook.com/groups/372316376179121",       "location": "Bắc Ninh"},  # 수집 계정이 가입한 그룹(Khắc Niệm)
     # 박장·박닌이 섞인 그룹(대표 2026-12-26 "박장으로 넓히자") — 지역은 글에 적혀 있을 때만 붙는다
     {"url": "https://www.facebook.com/groups/vieclam.9899",          "location": "Bắc Giang"},
@@ -128,6 +129,7 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/819330570031447",       "location": "Bắc Giang", "daily": True},  # KCN Đình Trám
     {"url": "https://www.facebook.com/groups/327799749541310",       "location": "Hà Nội"},
     {"url": "https://www.facebook.com/groups/vieclamhaiphong",       "location": "Hải Phòng"},
+    {"url": "https://www.facebook.com/groups/963020182072578",       "location": "Hải Phòng", "daily": True},  # 12-28 미리 보기 38개 중 30개 채용 글
     {"url": "https://www.facebook.com/groups/tuyendungdongnai",      "location": "Đồng Nai"},
     {"url": "https://www.facebook.com/groups/vieclamcantho",         "location": "Cần Thơ"},
 ]
@@ -759,7 +761,7 @@ SCHEDULE_DAY_HOURS = range(7, 23)  # 베트남 시각 — 밤에는 읽지 않�
 
 
 def should_rest(state: dict, now: datetime | None = None) -> str:
-    """자동 실행(GitHub 예약·Zalo 정기 수집 뒤)이 이번에 쉴 이유, 없으면 "". 예약이 자주 빠져 자리를 여러 개 두므로, 밤이거나 정기 수집 목록(daily)을 SCHEDULE_GAP_HOURS 안에 읽었으면 쉰다(하루 두 번까지)."""
+    """자동 실행(DB 시계)이 이번에 쉴 이유, 없으면 "". 예비 자리가 있으므로, 밤이거나 정기 수집 목록(daily)을 SCHEDULE_GAP_HOURS 안에 읽었으면 쉰다(하루 두 번까지)."""
     now = now or datetime.now().astimezone()
     if now.astimezone(timezone(timedelta(hours=7))).hour not in SCHEDULE_DAY_HOURS:
         return "밤 시간"
@@ -1974,7 +1976,7 @@ async def main(argv=None) -> int:
     wanted = [g.strip() for g in args.group.split(",") if g.strip()]
     if wanted == ["next"]:
         state = load_seen_state()
-        rest = should_rest(state) if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_run") else ""
+        rest = should_rest(state) if os.environ.get("CRAWL_TIMER") == "true" else ""
         if rest:
             print(f"  · 이번 예약은 쉼: {rest}")
             return 0

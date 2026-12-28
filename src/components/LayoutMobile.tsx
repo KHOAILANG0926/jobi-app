@@ -256,6 +256,10 @@ const MENU_ITEMS: MenuItem[] = [
     label: 'Làm việc tại Hàn Quốc',
     to: '/viec-han-quoc',
   },
+  {
+    label: 'Đăng tin nhanh',
+    to: '/dang-nhanh',
+  },
 ]
 
 export function Layout() {
