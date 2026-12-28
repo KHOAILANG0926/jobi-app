@@ -759,7 +759,6 @@ def main(argv=None):
         intake_send.report(out, source="zalo", read_at=read_at)
         seen.add(job["_seen"])  # 못 보낸 글은 보내기 쪽이 쌓아 두고 다음 실행 첫머리에 다시 보낸다
     save_seen(seen)
-    (state_dir() / "READY").write_text("ok")  # 첫 저장 실행이 끝나면 정기 실행이 돈다
     return 0
 
 
