@@ -1,4 +1,4 @@
-import { quyenLoiKeyOf, albamonConditionLines, albamonCompose, usesAlbamonLayout, BASELINE_FRAME_JOB_IDS } from './jobQuyenLoi.ts'
+import { quyenLoiKeyOf, albamonConditionLines, albamonCompose, shortAllowanceLine, usesAlbamonLayout, BASELINE_FRAME_JOB_IDS } from './jobQuyenLoi.ts'
 import { detailSections } from './jobDetailSections.ts'
 function assert(v: unknown, m: string) { if (!v) throw new Error(m) }
 // ADTEK(2026-10-29) 원문 줄 모양 그대로 — 4칸 틀: 급여 아래·복리후생에 복사, 상세요강 원문은 그대로
@@ -55,6 +55,19 @@ assert(usesAlbamonLayout('sb-4879'), 'former Quyền lợi job (ADTEK) uses 4-se
   // Lee 2026-11-22: 위쪽에 나온 줄(회사 이름·주소·급여·자격)도 ④에 원문 그대로 — 원문 줄(소제목 제외)이 ④에 하나도 빠지지 않는다
   const shown = c.detail.flatMap((x) => x.lines)
   for (const l of detailSections(desc).sections.flatMap((x) => x.lines)) assert(shown.includes(l.trim()), '④ keeps source line: ' + l)
+}
+// 대표 2026-12-28 "짧게 바꾸기": 근무조건 수당·상여 칸은 총액만 짧게, 나눠 주는 내역은 ④에 원문 그대로
+{
+  const long = ['Thưởng đủ 3 tháng: 6.000.000đ/CNV mới (Tháng 1: 1.000.000đ, Tháng 2: 2.000.000đ, Tháng 3: 3.000.000đ)', 'Thưởng đủ 3 tháng: 9.000.000đ/CNV mới (Tháng 1: 2.000.000đ, Tháng 2: 3.000.000đ, Tháng 3: 4.000.000đ)']
+  const c = albamonCompose(detailSections(['Thu nhập', ...long].join('\n')).sections, {})
+  assert(JSON.stringify(c.allowance) === JSON.stringify(['Thưởng đủ 3 tháng: 6 triệu', 'Thưởng đủ 3 tháng: 9 triệu']), 'short allowance: ' + JSON.stringify(c.allowance))
+  assert(long.every((l) => c.detail.flatMap((x) => x.lines).includes(l)), '④ keeps the full bonus lines')
+  for (const [from, to] of [
+    ['Tổng thưởng: 1.500.000đ (thưởng một lần theo từng mốc).', 'Tổng thưởng: 1,5 triệu (thưởng một lần theo từng mốc).'],
+    ['Phụ cấp (ăn 30.000đ, xăng 200.000đ)', 'Phụ cấp (ăn 30.000đ, xăng 200.000đ)'], // 총액이 괄호 밖에 없으면 그대로
+    ['Thưởng 1.000.000 - 2.000.000đ', 'Thưởng 1.000.000 - 2.000.000đ'], // 두 표기를 섞지 않는다
+    ['Thưởng 1.234.567đ', 'Thưởng 1.234.567đ'], ['Chuyên cần 300.000đ/tháng', 'Chuyên cần 300.000đ/tháng'],
+  ]) assert(shortAllowanceLine(from) === to, from + ' → ' + shortAllowanceLine(from))
 }
 // Codex #653: 위 금액과 같은 금액이 하나 들어 있어도 다른 금액(내역)이 있으면 지우지 않는다
 {
