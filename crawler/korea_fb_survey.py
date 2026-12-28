@@ -309,7 +309,7 @@ MONEY_QUERIES = ("đổi tiền việt hàn", "đổi tiền won", "chuyển ti�
 MONEY_NAME = re.compile(r"(?=.*(?:đổi|chuyển|gửi|mua bán|환전|송금))(?=.*(?:tiền|won|krw|usdt|환전|송금))(?=.*(?:hàn|won|krw|korea|한국))", re.I | re.S)
 # 방 그룹(대표 2026-12-28 "대부분 유학생들이 많이 쓸 거야"): 지금 방은 서울에 몰려 있어 대학이 많은 다른 도시에서 찾는다
 ROOM_QUERIES = ("nhượng phòng hàn quốc", "phòng trọ du học sinh hàn quốc", "nhượng phòng busan", "phòng trọ daegu", "phòng trọ cheonan asan", "phòng trọ gwangju jeonju", "phòng trọ suwon", "phòng trọ cheongju daejeon")
-ROOM_NAME = re.compile(r"(?=.*(?:phòng|\btrọ\b|thuê nhà|nhà thuê|ở ghép|원룸|자취|(?<!지)방))(?=.*(?:hàn|korea|seoul|busan|daegu|daejeon|gwangju|incheon|suwon|cheonan|\basan|cheongju|jeonju|한국|서울|부산|대구|대전|광주|인천|수원|천안|아산|청주|전주))", re.I | re.S)
+ROOM_NAME = re.compile(r"(?=.*(?:phòng|\btrọ\b|thuê nhà|nhà thuê|ở ghép|원룸|자취|(?<!지)방))(?=.*(?:\bhàn\b|korea|seoul|busan|daegu|daejeon|gwangju|incheon|suwon|cheonan|\basan|cheongju|jeonju|한국|서울|부산|대구|대전|광주|인천|수원|천안|아산|청주|전주))", re.I | re.S)
 GROUP_FINDS = {"money.groups": (MONEY_QUERIES, MONEY_NAME), "room.groups": (ROOM_QUERIES, ROOM_NAME)}
 USED_GROUP_QUERIES = ("thanh lý đồ cũ hàn quốc", "pass đồ hàn quốc", "chợ đồ cũ người việt tại hàn quốc")
 USED_SAID = re.compile(r"thanh lý|\bpass\b|đồ cũ|đã qua sử dụng|không dùng (?:đến|tới|nữa)|về nước", re.I)
