@@ -58,6 +58,12 @@ class ApifyTrial(unittest.TestCase):
         n = t.summarize([{"text": FULL.replace(PHONE, "tuyendung@example.com")}])
         self.assertEqual((n["구인 글"], n["연락처"], n["연락처+근무지(본문)"]), (1, 0, 0))
 
+    def test_comment_avatar_is_not_a_post_photo(self):
+        post = {"text": FULL, "topComments": [{"text": "ok", "profilePicture": "https://scontent.xx.fbcdn.net/me.jpg"}]}
+        self.assertEqual(t.images(post), [])
+        self.assertEqual(t.summarize([post])["사진 있음"], 0)
+        self.assertEqual(len(t.images(POSTS[0])), 1)
+
     def test_counts_use_the_real_readers(self):
         n = t.summarize(POSTS)
         self.assertEqual((n["글"], n["본문 완결"], n["작성 시각 있음"], n["사진 있음"], n["사진 글자 있음"]), (3, 2, 1, 1, 2))

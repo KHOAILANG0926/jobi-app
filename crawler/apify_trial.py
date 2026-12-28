@@ -84,8 +84,21 @@ def walk(value, key=""):
         yield key, value
 
 
+NOT_POST_PHOTO = ("comment", "profile", "author", "user", "avatar")  # 댓글·작성자 얼굴 사진은 글 사진이 아니다
+
+
 def images(post: dict) -> list[str]:
-    return list(dict.fromkeys(v for _, v in walk(post) if isinstance(v, str) and v.startswith("https://") and "fbcdn" in v.split("/")[2]))
+    def own(value):  # 댓글·프로필 칸 아래는 건너뛴다
+        if isinstance(value, dict):
+            for k, v in value.items():
+                if not any(w in str(k).lower() for w in NOT_POST_PHOTO):
+                    yield from own(v)
+        elif isinstance(value, list):
+            for v in value:
+                yield from own(v)
+        else:
+            yield value
+    return list(dict.fromkeys(v for v in own(post) if isinstance(v, str) and v.startswith("https://") and "fbcdn" in v.split("/")[2]))
 
 
 def poster_text(post: dict) -> str:
