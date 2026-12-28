@@ -165,6 +165,16 @@ export function PostJob() {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [error])
 
+  // PC 오른쪽 상자(.pj-side__box)는 위 고정 머리 줄 바로 아래에 붙는다 — 머리 줄 높이가 화면 폭마다 달라 재서 넘긴다(대표 2026-12-28: 20px에 붙어 등록 버튼이 머리 줄 밑에 가려졌음).
+  useEffect(() => {
+    const header = document.querySelector<HTMLElement>('.layout__header')
+    if (!header || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const ro = new ResizeObserver(() => root.style.setProperty('--pj-header', `${header.offsetHeight}px`))
+    ro.observe(header)
+    return () => { ro.disconnect(); root.style.removeProperty('--pj-header') }
+  }, [])
+
   const fieldRefs: Record<PostFieldKey, RefObject<HTMLElement | null>> = { title: titleRef, company: companyRef, salary: salaryRef, time: timeRef, employment: employmentRef, deadline: deadlineRef, hires: hiresRef, age: ageRef, street: streetRef, description: descriptionRef, phone: employerPhoneRef, zalo: zaloRef }
   function goToField(ref: RefObject<HTMLElement | null>) {
     ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -820,6 +830,7 @@ export function PostJob() {
       </div>
 
       <aside className="pj-side" aria-label="Tiến độ điền tin">
+        <div className="pj-side__box">
         <button type="button" className="pj-side__save" onClick={saveDraft} disabled={submitting}>Lưu tạm</button>
         <button type="submit" form="pj-form" className="pj-side__done" disabled={submitting || employerCheck === 'checking'}>{submitting ? 'Đang đăng...' : 'Đăng tin'}</button>
         <ul className="pj-side__list">
@@ -836,6 +847,7 @@ export function PostJob() {
           <button type="button" onClick={() => openPreview(true)}><b>Xem trước</b><span>Mobile</span></button>
         </div>
         <button type="button" className="pj-side__clear" onClick={clearForm} disabled={submitting}>Xoá form</button>
+        </div>
       </aside>
       {prefOpen && (
         <div className="pj-modal" role="dialog" aria-modal aria-label="Điều kiện ưu tiên" onClick={(e) => { if (e.target === e.currentTarget) setPrefOpen(false) }}>
