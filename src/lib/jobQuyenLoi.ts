@@ -50,9 +50,11 @@ export function albamonConditionLines(sections: DetailSection[], topSalary?: str
 /** 근무조건 수당·상여 칸의 한 줄을 짧게(대표 2026-12-28 "짧게 바꾸기"): 총액 뒤 괄호의 나눠 주는 내역(금액 2개 이상)은 빼고 백만 동 단위 금액은 triệu로 적는다.
  *  총액이 괄호 밖에 없으면 그대로 둔다. 원문 글자 전체는 상세요강에 그대로 있다. 번역 열쇠(jobTranslation)도 이 함수를 쓴다. */
 const DONG = /(\d{1,3}(?:[.,]\d{3}){2,})\s*(?:đồng|vn[dđ]|đ)(?![\p{L}])/giu
+/** 금액 뒤 '1인당' 표시("/CNV mới") — 상여는 원래 한 사람 몫이라 짧은 칸에서는 뺀다. */
+const PER_PERSON = /(?<=\d\s*(?:đồng|vn[dđ]|đ|k|triệu|tr))\s*\/\s*(?:cnv|công nhân viên|công nhân|nhân viên|người)(?: mới)?(?![\p{L}])/giu
 export function shortAllowanceLine(line: string): string {
   const total = line.replace(/\s*\(([^()]*)\)/gu, (all, inner: string) => (salaryAmounts(inner).length >= 2 ? '' : all)).trim()
-  const kept = salaryAmounts(total).length ? total : line
+  const kept = (salaryAmounts(total).length ? total : line).replace(PER_PERSON, '')
   const short = kept.replace(DONG, (all, digits: string) => {
     const n = Number(digits.replace(/[.,]/g, ''))
     return n % 10_000 ? all : `${String(n / 1_000_000).replace('.', ',')} triệu`
