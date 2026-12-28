@@ -6,7 +6,7 @@ import { useBrandsOptional } from '../../context/BrandsContext'
 import { AiPhotoBadge } from '../../lib/AiPhotoBadge'
 import { brandLogoFor } from '../../lib/brandLogo'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
-import { brandBackdropColor, jobSubPhotoUrl } from '../../lib/companyLogo'
+import { brandBackdropColor, distinctBrandPhotos } from '../../lib/companyLogo'
 import { T } from '../../lib/i18n'
 import { conditionBadges } from '../../lib/jobConditions'
 import { cardSalary, PAY_LABELS } from '../../lib/mainJobCards'
@@ -33,13 +33,14 @@ export default function PremiumJobsSection({ jobs }: { jobs: Job[] }) {
   const brands = useBrandsOptional()
   const titleTr = useJobTitleTranslations()
   if (!jobs.length) return null
+  const photos = distinctBrandPhotos(jobs, brands)
   return (
     <section className="pjs">
       <h2 className="home-featured__title"><T>Việc làm nổi bật</T></h2>
       <div className="pjs__row">
-        {jobs.map(job => {
+        {jobs.map((job, i) => {
           const logo = brandLogoFor(job, brands)
-          const photo = jobSubPhotoUrl(job, brands, logo)
+          const photo = photos[i]
           const brandColor = brandBackdropColor(job, brands, logo)   // 전용 사진 없는 프랜차이즈: 공용 사진 대신 브랜드 색
           const shown = cardCompanyParts(job.company, shortArea(job.location))
           const title = titleTr(job.id) ?? cardTitle(job.title, job.company)
