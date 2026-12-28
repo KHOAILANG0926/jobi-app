@@ -304,10 +304,13 @@ RELEASE_READ_JS = """() => {
   }
   return n
 }"""
-# 환전 그룹 조사(대표 2026-12-28 "환전 그룹 조사"): 조사 실행의 group 칸에 money.groups — 읽기만, DB 저장 없음
-MONEY = "money.groups"
+# 갈래별 그룹 찾기: 조사 실행의 group 칸에 money.groups(환전, 대표 2026-12-28) 또는 room.groups(방) — 읽기만, DB 저장 없음
 MONEY_QUERIES = ("đổi tiền việt hàn", "đổi tiền won", "chuyển tiền hàn việt")
 MONEY_NAME = re.compile(r"(?=.*(?:đổi|chuyển|gửi|mua bán|환전|송금))(?=.*(?:tiền|won|krw|usdt|환전|송금))(?=.*(?:hàn|won|krw|korea|한국))", re.I | re.S)
+# 방 그룹(대표 2026-12-28 "대부분 유학생들이 많이 쓸 거야"): 지금 방은 서울에 몰려 있어 대학이 많은 다른 도시에서 찾는다
+ROOM_QUERIES = ("nhượng phòng hàn quốc", "phòng trọ du học sinh hàn quốc", "nhượng phòng busan", "phòng trọ daegu", "phòng trọ cheonan asan", "phòng trọ gwangju jeonju", "phòng trọ suwon", "phòng trọ cheongju daejeon")
+ROOM_NAME = re.compile(r"(?=.*(?:phòng|\btrọ\b|thuê nhà|nhà thuê|ở ghép|원룸|자취|(?<!지)방))(?=.*(?:hàn|korea|seoul|busan|daegu|daejeon|gwangju|incheon|suwon|cheonan|\basan|cheongju|jeonju|한국|서울|부산|대구|대전|광주|인천|수원|천안|아산|청주|전주))", re.I | re.S)
+GROUP_FINDS = {"money.groups": (MONEY_QUERIES, MONEY_NAME), "room.groups": (ROOM_QUERIES, ROOM_NAME)}
 USED_GROUP_QUERIES = ("thanh lý đồ cũ hàn quốc", "pass đồ hàn quốc", "chợ đồ cũ người việt tại hàn quốc")
 USED_SAID = re.compile(r"thanh lý|\bpass\b|đồ cũ|đã qua sử dụng|không dùng (?:đến|tới|nữa)|về nước", re.I)
 
@@ -579,7 +582,8 @@ def _flat(s: str) -> str:
 
 
 def clean_post_text(text: str) -> str:
-    """사용자에게 보일 원문: Facebook 주소와 화면 글자('번역 보기', 영상 재생 오류 안내)만 뺀다. 나머지는 글자 그대로."""
+    """사용자에게 보일 원문: Facebook 주소와 화면 글자(맨 앞의 글쓴이 이름·'게시물 보기'·날짜 머리, '번역 보기', 영상 재생 오류 안내)만 뺀다. 나머지는 글자 그대로."""
+    text = re.sub(r"\A\s*[^\n]{1,80}\n[^\n]*게시물 보기\n\d{4}년[^\n]*\n[^\n]{1,20}\n\s*·\s*\n", "", text)
     t = re.sub(r"(?:https?://)?(?:[\w-]+\.)*(?:facebook\.com|fb\.com|fb\.me|fb\.watch|m\.me)/\S*", "", text, flags=re.I)
     t = re.sub(r"\s*죄송합니다\. 이 동영상을 재생하는 중 문제가 발생했습니다\.(\s*더 알아보기)?", "", t)
     t = re.sub(r"\s*(번역 보기|Xem bản dịch|See translation)\s*$", "", t)
@@ -1612,11 +1616,11 @@ async def main(argv=None) -> int:
                     result["stopped"] = "send_failed"
                 raise StopAsyncIteration
             found = {}
-            money = a.group == MONEY
-            one = "" if money else a.group
+            find = GROUP_FINDS.get(a.group)
+            one = "" if find else a.group
             if one:
                 found[a.group] = {"id": a.group, "name": a.group, "members": 0, "daily": "", "korea_name": True}
-            for q in [] if one else MONEY_QUERIES if money else [x.strip() for x in a.queries.split("|") if x.strip()]:
+            for q in [] if one else find[0] if find else [x.strip() for x in a.queries.split("|") if x.strip()]:
                 page, rows = await search_limited(page, ctx, q)
                 rows = rows or []
                 print(f"검색 '{q}': 그룹 {len(rows)}개")
@@ -1629,7 +1633,7 @@ async def main(argv=None) -> int:
                 result["stopped"] = "search_failed"
             result["groups"] = sorted(found.values(), key=lambda r: -r["members"])
             result["summary"] = summarize(result["groups"])
-            targets = result["groups"] if one else [g for g in result["groups"] if MONEY_NAME.search(g["name"])][: a.top] if money else [g for g in result["groups"] if g["korea_name"] and g.get("members", 0) >= MIN_MEMBERS][: a.top]
+            targets = result["groups"] if one else [g for g in result["groups"] if find[1].search(g["name"]) and g["id"] not in ROOM_GROUPS and not NOT_IN_KOREA.search(g["name"])][: a.top] if find else [g for g in result["groups"] if g["korea_name"] and g.get("members", 0) >= MIN_MEMBERS][: a.top]
             fails = 0
             for g in targets:
                 print(f"그룹 {g['name'][:40]} ({g['members']:,}명)")
