@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
 import { buildPayload, coreHoldReason, HOLD_KIND, holdName, knownJob, locationRecord, LookupError, receiveJob, retryHeld, segmentIdentity, SOURCE_KIND, stored, StoreError } from './intake-store.ts'
-import { QUICK_REASON, QUICK_SOURCE, quickResult, receiveQuick } from './quick-post.ts'
+import { QUICK_REASON, QUICK_SOURCE, quickResult, receiveQuick } from './intake-quick.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
@@ -391,7 +391,7 @@ export async function retryOne(db, { precheck, readAddress, baseUrl = '', reader
   return retryHeld(intakeDb(db), engine, { rules, ...(accepts ? { accepts } : {}), ...(company != null ? { company } : {}), ...(name != null ? { name } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
 }
 
-// ── 간편공고 등록(대표 2026-12-28, api/_lib/quick-post.ts) — 같은 보류함·같은 사진 저장·같은 다시 확인을 쓴다 ─────────────────
+// ── 간편공고 등록(대표 2026-12-28, api/_lib/intake-quick.ts) — 같은 보류함·같은 사진 저장·같은 다시 확인을 쓴다 ─────────────────
 export async function quickReceive(db, raw, { ip = '', key, baseUrl = '', at, download } = {}) {
   const store = intakeDb(db)
   const count = async (since, sender) => {

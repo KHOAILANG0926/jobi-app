@@ -1,6 +1,6 @@
 // 간편공고 등록(대표 2026-12-28) — 열쇠 없는 사람이 보내는 길: 모양·연락처·횟수 제한, 보류함 한 줄, 방금 보낸 그 줄만 한 번 이어서 처리.
 import { createIntakeHandler } from './intake.js'
-import { needsPhone, overLimit, QUICK_LIMITS, QUICK_REASON, QUICK_SOURCE, quickJob, quickResult, readQuick, receiveQuick, senderOf } from './_lib/quick-post.ts'
+import { needsPhone, overLimit, QUICK_LIMITS, QUICK_REASON, QUICK_SOURCE, quickJob, quickResult, readQuick, receiveQuick, senderOf } from './_lib/intake-quick.ts'
 import { quickReceive, quickRun } from './_lib/intake-runtime.mjs'
 import { HOLD_KIND, holdName, retryHeld, stored } from './_lib/intake-store.ts'
 

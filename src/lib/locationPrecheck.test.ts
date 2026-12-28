@@ -145,3 +145,10 @@ console.log('locationPrecheck AI address: ok')
   if (reason('google:no_core_name\nplace_ai:no_same_place') !== 'not_found') throw new Error('AI가 안 고르면 못 찾음')
 }
 console.log('locationPrecheck place AI: ok')
+// 간편공고(대표 2026-12-28): 올린 사람이 찍은 핀(given_pin)은 원문에 글자가 없어도 대상에 붙는다. 그 표시가 없는 핀은 예전처럼 원문에 있어야 한다
+{
+  const pin = '21.273100, 106.194600'
+  const base = { source_text: 'Tuyển phụ bếp', location: 'Bắc Giang', ai_addresses: [], pins: [{ address: '', value: pin }] }
+  assert(precheckJob({ ...base, given_pin: pin })!.targets[0]!.pin === pin, '직접 찍은 핀')
+  assert(!precheckJob(base)!.targets[0]!.pin, '원문에 없는 핀은 버린다')
+}

@@ -1398,20 +1398,20 @@
         "대표 2026-12-28"
       ],
       "code": [
-        "api/_lib/quick-post.ts",
+        "api/_lib/intake-quick.ts",
         "api/intake.js",
         "src/pages/QuickPost.tsx"
       ],
       "tests": [
-        "api/_quick-post.test.ts",
+        "api/_intake-quick.test.ts",
         "src/lib/intakeEngine.test.ts",
         "api/auto-location-runtime.test.ts"
       ],
       "guarded": [
         {
-          "path": "api/_lib/quick-post.ts",
+          "path": "api/_lib/intake-quick.ts",
           "tests": [
-            "api/_quick-post.test.ts"
+            "api/_intake-quick.test.ts"
           ]
         }
       ],

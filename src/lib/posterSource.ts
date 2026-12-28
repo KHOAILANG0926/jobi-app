@@ -25,7 +25,7 @@ export function fromPosterText<T extends Fields>(job: T, text: string): T {
   return { ...job, source_text: text, description: keepSourceTag(str(job.description), text), _poster_text: text, _source_from_poster: true, ...readTextFields(job, text) }
 }
 
-/** 원문 글자에서 읽는 사전 검사 칸(연락처·마감) — 이미 있는 값은 두고 빈 칸만. 사진 글자와 간편공고 글(api/_lib/quick-post.ts)이 같이 쓴다. */
+/** 원문 글자에서 읽는 사전 검사 칸(연락처·마감) — 이미 있는 값은 두고 빈 칸만. 사진 글자와 간편공고 글(api/_lib/intake-quick.ts)이 같이 쓴다. */
 export function readTextFields(job: Fields, text: string): { employer_phone?: string; contact_zalo?: string; application_deadline?: string } {
   const lines = text.normalize('NFC').split(/\r?\n/)
   const phone = lines.flatMap(phones)[0], zalo = lines.filter((l) => /zalo/i.test(l)).flatMap(phones)[0], deadline = deadlineIn(text.normalize('NFC'))
