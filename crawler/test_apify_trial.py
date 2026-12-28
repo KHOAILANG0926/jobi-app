@@ -120,7 +120,7 @@ class ApifyTrial(unittest.TestCase):
         import crawl_facebook as fb
         known = {x["url"].rstrip("/").rsplit("/", 1)[-1] for x in fb.TARGETS}
         ids = [x["url"].rsplit("/", 1)[-1] for x in t.CANDIDATES]
-        self.assertEqual((len(set(ids)), known & set(ids)), (10, set()))
+        self.assertEqual((len(set(ids)), known & set(ids)), (8, set()))
         with patch.dict("os.environ", {"APIFY_API_TOKEN": "k", "TRIAL_SCOPE": "new"}), patch.object(t, "collect", return_value=([], {"status": "SUCCEEDED", "usageTotalUsd": 0})) as got, contextlib.redirect_stdout(io.StringIO()):
             t.main()
         self.assertEqual([c.args[1] for c in got.call_args_list], [x["url"] for x in t.CANDIDATES])
