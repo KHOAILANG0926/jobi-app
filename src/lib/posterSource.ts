@@ -22,9 +22,14 @@ const phones = (line: string) => phonesIn(line).filter((d) => d.length >= 10 && 
 
 /** 사진 글자를 원문으로 넣은 사본. _source_from_poster = 원문이 사진 판독에서 왔다는 출처 표시 — 포스터 대조(R7)가 원문을 근거로 치지 않게 한다. */
 export function fromPosterText<T extends Fields>(job: T, text: string): T {
+  return { ...job, source_text: text, description: keepSourceTag(str(job.description), text), _poster_text: text, _source_from_poster: true, ...readTextFields(job, text) }
+}
+
+/** 원문 글자에서 읽는 사전 검사 칸(연락처·마감) — 이미 있는 값은 두고 빈 칸만. 사진 글자와 간편공고 글(api/_lib/intake-quick.ts)이 같이 쓴다. */
+export function readTextFields(job: Fields, text: string): { employer_phone?: string; contact_zalo?: string; application_deadline?: string } {
   const lines = text.normalize('NFC').split(/\r?\n/)
   const phone = lines.flatMap(phones)[0], zalo = lines.filter((l) => /zalo/i.test(l)).flatMap(phones)[0], deadline = deadlineIn(text.normalize('NFC'))
-  return { ...job, source_text: text, description: keepSourceTag(str(job.description), text), _poster_text: text, _source_from_poster: true,
+  return {
     ...(!str(job.employer_phone).trim() && phone ? { employer_phone: phone } : {}),
     ...(!str(job.contact_zalo).trim() && zalo ? { contact_zalo: zalo } : {}),
     ...(!str(job.application_deadline).trim() && deadline ? { application_deadline: deadline } : {}) }

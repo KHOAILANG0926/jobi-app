@@ -404,3 +404,19 @@ console.log('auto location runtime: 지도 후보 AI — 통과')
   assert.deepEqual([bound?.kind, bound?.workLocationId], ['gate', 5])
   console.log('precheck: nameless factory in a named industrial park passed')
 }
+
+// 간편공고(대표 2026-12-28): 올린 사람이 찍은 핀은 회사 이름·번지가 없어도 그대로 확정 좌표다. 지도에 묻지 않는다. 원문의 지도 링크는 예전 그대로
+{
+  const { precheckLocation } = await import('./_lib/auto-location-runtime.mjs')
+  const none = () => { const q: any = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? (ok: (v: unknown) => void) => ok({ data: null, error: null }) : () => q), apply: () => q }); return q }
+  const db: any = { from: none, rpc: none }
+  let asked = 0
+  const outside = async () => { asked++; return null }
+  const pin = '21.273100, 106.194600'
+  const base = { company: '', no_company: true, source_text: 'Tuyển phụ bếp', location: 'Bắc Giang', ai_addresses: [], pins: [{ address: '', value: pin }] }
+  const r = await precheckLocation(db, outside, { ...base, given_pin: pin }, outside, outside)
+  assert.deepEqual([r.findable, r.location, r.workplaces[0].point.lat, r.workplaces[0].point.lng, asked], [true, 'Bắc Giang', 21.2731, 106.1946, 0])
+  assert.equal((await precheckLocation(db, outside, base, outside, outside)).reason, 'no_company_text')
+  const other = await precheckLocation(db, outside, { ...base, location: 'Hà Nội', given_pin: pin }, outside, outside)
+  assert.notEqual(other.trace?.source, 'employer', '글에 적힌 성과 다른 곳에 찍은 핀은 쓰지 않는다')
+}
