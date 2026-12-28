@@ -26,6 +26,7 @@ import { loadApplicationCvPhoto } from '../lib/accountCvStorage'
 import type { CvData } from '../lib/cvStorage'
 import type { Job } from '../types/job'
 import { T } from '../lib/i18n'
+import { PremiumOrderModal } from '../components/PremiumOrderModal'
 
 type Tab = 'jobs' | 'applicants' | 'messages'
 
@@ -54,6 +55,7 @@ export function EmployerDashboard() {
   const [applications, setApplications] = useState<JobApplication[]>([])
   const [filterJobId, setFilterJobId] = useState<string>('all')
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+  const [premiumTarget, setPremiumTarget] = useState<Job | null>(null)
   const [msgThreads, setMsgThreads] = useState<MessageThread[]>([])
   const [activeMsgId, setActiveMsgId] = useState<string | null>(null)
   const [msgDraft, setMsgDraft] = useState('')
@@ -261,6 +263,7 @@ export function EmployerDashboard() {
   return (
     <div className="page employer-dashboard">
       {jobPolicyError && <p className="form-error" role="alert">{jobPolicyError}</p>}
+      {premiumTarget && <PremiumOrderModal job={premiumTarget} onClose={() => setPremiumTarget(null)} />}
       {/* Hero */}
       <header className="employer-dashboard__hero">
         <p className="employer-dashboard__greeting">Xin chào, {user.name}</p>
@@ -388,6 +391,11 @@ export function EmployerDashboard() {
                       </button>
 
                       <div className="edb-job-item__actions">
+                        {job.active !== false && !job.adminHidden && (
+                          <button type="button" className="edb-btn-premium" onClick={() => setPremiumTarget(job)}>
+                            <T>Đăng ký nổi bật</T>
+                          </button>
+                        )}
                         <button
                           className={`edb-btn-urgent${job.urgent ? ' edb-btn-urgent--on' : ''}`}
                           onClick={() => handleToggleUrgent(job)}
