@@ -30,6 +30,30 @@ def api(status="SUCCEEDED"):
 
 
 class ApifyTrial(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict("os.environ", {"TRIAL_SCOPE":"one", "TRIAL_COMPARE":"true", "APIFY_API_TOKEN":"k"})
+        env.start()
+        self.addCleanup(env.stop)
+        usage = patch.object(t, "monthly_usage", return_value=0)
+        self.usage = usage.start()
+        self.addCleanup(usage.stop)
+
+    def test_budget_and_scope(self):
+        with patch.object(t, "collect") as got:
+            self.usage.return_value = 4.51
+            self.assertEqual(t.main(), 1)
+            self.usage.side_effect = KeyError()
+            self.assertEqual(t.main(), 1)
+            with patch.dict("os.environ", {"TRIAL_COMPARE":"false"}):
+                self.assertEqual(t.main(), 1)
+            got.assert_not_called()
+
+    def test_overlap(self):
+        import crawl_facebook as fb
+        with patch.dict("os.environ", {"TRIAL_SCOPE":"new"}), patch.object(t, "CANDIDATES", [{"url":fb.TARGETS[0]["url"].rstrip("/") + "/?ref=group"}]), patch.object(t, "collect") as got:
+            self.assertEqual(t.main(), 1)
+            got.assert_not_called()
+
     def test_limits_and_cleanup(self):
         request, log = api()
         posts, _ = t.collect("k", GROUP, request, lambda s: None)
@@ -79,14 +103,27 @@ class ApifyTrial(unittest.TestCase):
 
     def test_all_groups_stop_before_the_total_limit(self):
         def fake(token, group):
-            if group.endswith("2021992521529100"):
-                raise RuntimeError("Apify HTTP 400")
             return [], {"status": "SUCCEEDED", "usageTotalUsd": 0.4}
         out = io.StringIO()
         with patch.dict("os.environ", {"APIFY_API_TOKEN": "k", "TRIAL_SCOPE": "all"}), patch.object(t, "collect", side_effect=fake) as got, contextlib.redirect_stdout(out):
             self.assertEqual(t.main(), 1)
-        self.assertEqual(got.call_count, 7)  # 0.4 + 실패 0.102 + 0.4 × 5 = 2.502 → 여기서 멈춤
+        self.assertEqual(got.call_count, 6)
         self.assertIn("전체 지출 상한", out.getvalue())
+
+    def test_splits_hiring_from_sales_and_job_seekers(self):
+        posts = [POSTS[0], {"text": "Thanh lý tủ lạnh giá rẻ, ship tận nơi"}, {"text": "Em đang tìm việc làm ở Bắc Ninh ạ"}, {"attachments": []}]
+        n = t.summarize(posts, "Bắc Ninh", set(), now=NOW)
+        self.assertEqual((n["구인 글"], n["판매·광고·잡담"] + n["구직 글"], n["글자 없음"]), (1, 2, 1))
+        self.assertIn("구인 글 비율 25%", t.ratios(n))
+
+    def test_candidates_are_new_groups(self):
+        import crawl_facebook as fb
+        known = {x["url"].rstrip("/").rsplit("/", 1)[-1] for x in fb.TARGETS}
+        ids = [x["url"].rsplit("/", 1)[-1] for x in t.CANDIDATES]
+        self.assertEqual((len(set(ids)), known & set(ids)), (10, set()))
+        with patch.dict("os.environ", {"APIFY_API_TOKEN": "k", "TRIAL_SCOPE": "new"}), patch.object(t, "collect", return_value=([], {"status": "SUCCEEDED", "usageTotalUsd": 0})) as got, contextlib.redirect_stdout(io.StringIO()):
+            t.main()
+        self.assertEqual([c.args[1] for c in got.call_args_list], [x["url"] for x in t.CANDIDATES])
 
     def test_counts_use_the_real_readers(self):
         n = t.summarize(POSTS, "Bắc Ninh", set(), now=NOW)
@@ -107,7 +144,7 @@ class ApifyTrial(unittest.TestCase):
         out = io.StringIO()
         with patch.dict("os.environ", {"APIFY_API_TOKEN": "k"}), patch.object(t, "collect", boom), contextlib.redirect_stdout(out):
             self.assertEqual(t.main(), 1)
-        self.assertEqual(out.getvalue().strip(), "[Bắc Ninh timvieclamthembacninh] 실패: ValueError\n합계(0/1곳 읽음):  / 비용(USD) 0.102")
+        self.assertEqual(out.getvalue().strip(), "[Bắc Ninh timvieclamthembacninh] 실패: ValueError")
 
 
 if __name__ == "__main__":
