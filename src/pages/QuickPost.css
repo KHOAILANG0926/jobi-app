@@ -16,3 +16,6 @@
 .qp-send { display: block; width: 100%; min-height: 56px; margin: 16px 0 12px; border: 0; border-radius: 8px; background: #d63a0a; color: #fff; font-size: 18px; font-weight: 700; font-family: inherit; cursor: pointer; }
 .qp button:focus-visible, .qp a:focus-visible { outline: 3px solid #111; outline-offset: 2px; }
 .qp-done { padding-top: 24px; font-size: 17px; line-height: 1.6; }
+.qp-place { margin: 24px 0 12px; }
+.qp-map-open { width: 100%; }
+.qp .pj-map__bar button { min-height: 44px; font-size: 14px; }
