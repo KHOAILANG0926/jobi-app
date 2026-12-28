@@ -5,12 +5,12 @@ import type { PinPoint } from './LocationPinPicker'
 
 const AdminVietMap = lazy(() => import('../admin/AdminVietMap'))
 
-export default function VietMapPinPicker({ value, center, onChange }: { value: PinPoint | null; center: PinPoint; onChange: (p: PinPoint) => void }) {
+export default function VietMapPinPicker({ value, center, onChange, onUnavailable }: { value: PinPoint | null; center: PinPoint; onChange: (p: PinPoint) => void; onUnavailable?: () => void }) {
   const markers = useMemo(() => value ? [{ id: 'pin', lat: value.lat, lng: value.lng, label: 'Vị trí làm việc', status: 'picked' as const }] : [], [value])
   return (
     <Suspense fallback={<div className="jcf-map jcf-map--loading">Đang tải bản đồ…</div>}>
       <AdminVietMap center={value ?? center} zoom={value ? 16 : 13} markers={markers}
-        onPick={(p) => onChange({ lat: p.lat, lng: p.lng })} height={280} markerClassName="hme-pin is-selected" />
+        onPick={(p) => onChange({ lat: p.lat, lng: p.lng })} height={280} markerClassName="hme-pin is-selected" onUnavailable={onUnavailable} />
     </Suspense>
   )
 }

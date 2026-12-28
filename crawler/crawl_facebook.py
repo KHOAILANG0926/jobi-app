@@ -114,6 +114,7 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/320969827543294",       "location": "Bắc Ninh", "daily": True},  # 27만
     {"url": "https://www.facebook.com/groups/3583992125194231",      "location": "Bắc Ninh", "daily": True},  # 27만
     {"url": "https://www.facebook.com/groups/1010169270766884",      "location": "Bắc Ninh", "daily": True},  # 공단 25만
+    {"url": "https://www.facebook.com/groups/2299255660285107",      "location": "Bắc Ninh", "daily": True},  # VSIP 박닌(12-28 미리 보기 54개 중 23개 채용 글)
     {"url": "https://www.facebook.com/groups/372316376179121",       "location": "Bắc Ninh"},  # 수집 계정이 가입한 그룹(Khắc Niệm)
     # 박장·박닌이 섞인 그룹(대표 2026-12-26 "박장으로 넓히자") — 지역은 글에 적혀 있을 때만 붙는다
     {"url": "https://www.facebook.com/groups/vieclam.9899",          "location": "Bắc Giang"},
@@ -128,6 +129,7 @@ TARGETS = [
     {"url": "https://www.facebook.com/groups/819330570031447",       "location": "Bắc Giang", "daily": True},  # KCN Đình Trám
     {"url": "https://www.facebook.com/groups/327799749541310",       "location": "Hà Nội"},
     {"url": "https://www.facebook.com/groups/vieclamhaiphong",       "location": "Hải Phòng"},
+    {"url": "https://www.facebook.com/groups/963020182072578",       "location": "Hải Phòng", "daily": True},  # 12-28 미리 보기 38개 중 30개 채용 글
     {"url": "https://www.facebook.com/groups/tuyendungdongnai",      "location": "Đồng Nai"},
     {"url": "https://www.facebook.com/groups/vieclamcantho",         "location": "Cần Thơ"},
 ]

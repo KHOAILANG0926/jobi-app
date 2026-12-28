@@ -292,10 +292,10 @@ def test_group_region_only_when_post_names_it() -> None:
     assert_equal(parse_post({"text": "Cần tuyển phục vụ ở Bắc Giang\nZalo 0911111111", "location": mixed})["location"], "Bắc Giang", "mixed group: named province kept")
 
 
-def test_daily_covers_three_areas_bac_ninh_first() -> None:
+def test_daily_covers_areas_bac_ninh_first() -> None:
     # 대표 2026-12-27: 하루 한두 곳씩 돌아가며, 박닌은 반드시 넣는다
     daily = [t["location"] for t in TARGETS if t.get("daily")]
-    assert_equal((daily[0], set(daily)), ("Bắc Ninh", {"Bắc Ninh", "Bắc Giang", "Hà Nội"}), "daily groups")
+    assert_equal((daily[0], set(daily)), ("Bắc Ninh", {"Bắc Ninh", "Bắc Giang", "Hà Nội", "Hải Phòng"}), "daily groups")
     where = {t["url"]: t["location"] for t in TARGETS if t.get("daily")}
     state, order = {}, []
     for i in range(24):  # 하루 두 번 × 12일
@@ -473,7 +473,7 @@ def main() -> int:
     tests = [
         test_highlands_5157_fields,
         test_group_region_only_when_post_names_it,
-        test_daily_covers_three_areas_bac_ninh_first,
+        test_daily_covers_areas_bac_ninh_first,
         test_non_job_money_post,
         test_ambiguous_generic_post_skipped,
         test_restaurant_and_salary_with_combining_marks,
