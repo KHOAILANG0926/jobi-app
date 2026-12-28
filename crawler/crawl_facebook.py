@@ -752,8 +752,10 @@ def next_group(state: dict, now: datetime | None = None) -> str:
     read_at = lambda t: state.get(t["url"], {}).get("updated_at", "")
     last = max(daily, key=read_at)
     daily = group_yield.eligible(daily, state, now)
+    if not daily:
+        return ""
     if read_at(last) and last["location"] != "Bắc Ninh":
-        daily = [t for t in daily if t["location"] == "Bắc Ninh"]
+        daily = [t for t in daily if t["location"] == "Bắc Ninh"] or daily
     return min(daily, key=read_at)["url"]
 
 
@@ -1696,6 +1698,8 @@ def send_one(job: dict, handed: dict[str, int], new_only: bool = False, results:
     rows = intake_send.report(out, source=payload.get("source"), read_at=job.get("_read_at"))
     stages = {r["job_id"]: r["stage"] for r in rows if r.get("job_id")}
     if out["kind"] == intake_send.RETRYABLE:
+        if results is not None:
+            results["기술 오류"] = results.get("기술 오류", 0) + 1
         JOB_ERRORS.add(str(job.get("fb_post_key")), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
         return None
     JOB_ERRORS.ok()
@@ -1988,6 +1992,9 @@ async def main(argv=None) -> int:
             print(f"  · 이번 예약은 쉼: {rest}")
             return 0
         wanted = [next_group(state)]
+        if not wanted[0]:
+            print("정기 그룹 모두 일시 중지 또는 주간 대기")
+            return 0
         print(f"  ▶ 이번 차례: {wanted[0]}")
     listing = wanted[0] if len(wanted) == 1 and wanted[0] in LISTS else None
     if listing and not args.dry_run:

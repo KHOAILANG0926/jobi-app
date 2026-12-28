@@ -340,10 +340,10 @@ def test_group_yield_accumulates_and_drops_low_groups() -> None:
     n = gy.totals(load_seen_state(path)[url]["runs"])
     assert_equal([n[k] for k in ("회차", "읽은 글", "구인", "판매·광고·잡담", "구직", "글자 없음", "심사", "공개", "중복", "지도 실패")], [2, 10, 4, 2, 2, 2, 2, 2, 2, 2], "two runs added up")
     assert_equal(state[url]["keys"], ["id:2", "id:1"], "seen posts kept")
-    assert_true("| 50% | 25% | 20% | 정기 |" in gy.report(state, TARGETS), "ratios in the table")
+    assert_true("| 50% | 25% | 2 | 0 | 0 | - | 정기 |" in gy.report(state, TARGETS), "ratios in the table")
 
     run = lambda ok=True, at="2027-01-01T08:00:00", **k: {"at": at, "ok": ok, **k}
-    assert_equal([gy.status({"runs": r}) for r in (
+    assert_equal([gy.status({"runs": r}, datetime(2027, 1, 2)) for r in (
         [run(구인=5, **{"판매·광고·잡담": 95})],                      # 한 회차로는 빼지 않는다
         [run(구인=5, **{"판매·광고·잡담": 30})] * 2,
         [run(구인=20)] * 4,                                              # 80건 — 아직 이르다
@@ -352,13 +352,15 @@ def test_group_yield_accumulates_and_drops_low_groups() -> None:
         [run(구인=40, 공개=1)] * 3,
         [run(구인=1, **{"글자 없음": 30})] * 2,                       # 사진만 있는 글은 광고로 치지 않는다
         [run(False)] * 2, [run(False)] * 2 + [run()], [])],
-        ["", "뺌: 구인 글 30% 미만", "", "뺌: 공개 0건", "주 1회", "", "", "뺌: 두 번 연속 안 열림", "", ""], "drop and weekly rules")
+        ["", "저효율 후보(관찰)", "", "30일 일시 중지", "주 1회", "", "", "", "", ""], "drop and weekly rules")
 
     daily = [t for t in TARGETS if t.get("daily")]
     low = {t["url"]: {"runs": [run(구인=40)] * 3, "updated_at": "2027-01-01T08:00:00"} for t in daily}
-    left = gy.eligible(daily, low)
-    assert_equal([t["location"] for t in left], ["Bắc Ninh"], "one Bắc Ninh group always stays")
-    assert_equal(next_group(low), left[0]["url"], "queue still has a turn")
+    assert_equal(next_group(low, datetime(2027, 1, 30)), "", "paused")
+    assert_equal(gy.eligible(daily, low, datetime(2027, 1, 31, 8)), daily, "retry after 30 days")
+    assert_equal(gy.status({"runs": [run(구인=40)] * 3 + [run(at="2027-02-01", 구인=1)]}), "", "fresh sample")
+    assert_equal(gy.assessment({"runs": [run(False), run(**{"기술 오류": 1}), run(**{"지도 실패": 1})]}), [], "technical failures")
+    assert_equal(gy.result_kind({"stage":"published", "duplicate":"duplicate"}), "중복", "not incremental")
     weekly = {url: {"runs": [run(구인=40, 공개=1), run(구인=40), run(구인=40)], "updated_at": "2027-01-01T08:00:00"}}
     assert_equal([any(t["url"] == url for t in gy.eligible(daily, weekly, datetime(2027, 1, d))) for d in (5, 9)], [False, True], "weekly group")
 
@@ -512,6 +514,7 @@ _gw.READ_LOCATION = lambda text, region='': {'location': region, 'company': '', 
 def main() -> int:
     tests = [
         test_highlands_5157_fields,
+        test_group_yield_accumulates_and_drops_low_groups,
         test_group_region_only_when_post_names_it,
         test_daily_covers_three_areas_bac_ninh_first,
         test_non_job_money_post,
