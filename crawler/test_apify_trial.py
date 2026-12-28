@@ -88,6 +88,21 @@ class ApifyTrial(unittest.TestCase):
         self.assertEqual(got.call_count, 7)  # 0.4 + 실패 0.102 + 0.4 × 5 = 2.502 → 여기서 멈춤
         self.assertIn("전체 지출 상한", out.getvalue())
 
+    def test_splits_hiring_from_sales_and_job_seekers(self):
+        posts = [POSTS[0], {"text": "Thanh lý tủ lạnh giá rẻ, ship tận nơi"}, {"text": "Em đang tìm việc làm ở Bắc Ninh ạ"}, {"attachments": []}]
+        n = t.summarize(posts, "Bắc Ninh", set(), now=NOW)
+        self.assertEqual((n["구인 글"], n["판매·광고·잡담"] + n["구직 글"], n["글자 없음"]), (1, 2, 1))
+        self.assertIn("구인 글 비율 25%", t.ratios(n))
+
+    def test_candidates_are_new_groups(self):
+        import crawl_facebook as fb
+        known = {x["url"].rstrip("/").rsplit("/", 1)[-1] for x in fb.TARGETS}
+        ids = [x["url"].rsplit("/", 1)[-1] for x in t.CANDIDATES]
+        self.assertEqual((len(set(ids)), known & set(ids)), (10, set()))
+        with patch.dict("os.environ", {"APIFY_API_TOKEN": "k", "TRIAL_SCOPE": "new"}), patch.object(t, "collect", return_value=([], {"status": "SUCCEEDED", "usageTotalUsd": 0})) as got, contextlib.redirect_stdout(io.StringIO()):
+            t.main()
+        self.assertEqual([c.args[1] for c in got.call_args_list], [x["url"] for x in t.CANDIDATES])
+
     def test_counts_use_the_real_readers(self):
         n = t.summarize(POSTS, "Bắc Ninh", set(), now=NOW)
         self.assertEqual((n["글"], n["본문 완결"], n["작성 시각 있음"], n["사진 있음"], n["사진 글자 있음"]), (3, 2, 1, 1, 2))
@@ -107,7 +122,7 @@ class ApifyTrial(unittest.TestCase):
         out = io.StringIO()
         with patch.dict("os.environ", {"APIFY_API_TOKEN": "k"}), patch.object(t, "collect", boom), contextlib.redirect_stdout(out):
             self.assertEqual(t.main(), 1)
-        self.assertEqual(out.getvalue().strip(), "[Bắc Ninh timvieclamthembacninh] 실패: ValueError\n합계(0/1곳 읽음):  / 비용(USD) 0.102")
+        self.assertEqual(out.getvalue().strip(), "[Bắc Ninh timvieclamthembacninh] 실패: ValueError\n합계(0/1곳 읽음):  / 글 없음 / 비용(USD) 0.102")
 
 
 if __name__ == "__main__":
