@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { bearerToken, sameSecret } from './_lib/keyring.js'
-import { PIN_DAILY_LIMIT, pinAddress, readPin } from './_lib/pin-address.js'
+import { goongStreet, PIN_DAILY_LIMIT, pinAddress, readPin } from './_lib/pin-address.js'
 // 서버에서는 빌드 때 묶은 파일(dist/api-lib, vite.api.config.mjs)을 쓴다. src/의 .ts를 직접 import하면 Vercel에서 시작부터 실패한다(2026-10-20 실측).
 const loadRuntime = () => import('../dist/api-lib/auto-location-runtime.js')
 
@@ -60,8 +60,11 @@ function runtime() {
       const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
       const { data, error } = await db.rpc('vietmap_usage_take', { p_day: day, p_limit: PIN_DAILY_LIMIT })
       if (error || (Array.isArray(data) ? data[0] : data)?.ok !== true) return null
-      const { vietmapRequest } = await loadRuntime()
-      return pinAddress(await vietmapRequest(vietmap)('reverse', { lat: String(pin.lat), lng: String(pin.lng), display_type: '1' }))
+      const { vietmapRequest, goongRequest } = await loadRuntime(), goongKey = process.env.GOONG_API_KEY
+      const got = pinAddress(await vietmapRequest(vietmap)('reverse', { lat: String(pin.lat), lng: String(pin.lng), display_type: '1' }))
+      if (!got || got.street || !goongKey) return got
+      // 도로를 못 찾았을 때만 다음 지도(Goong)에. 실패해도 찾은 동·성은 그대로 돌려준다.
+      return { ...got, street: await goongRequest(goongKey)('geocode', { latlng: `${pin.lat},${pin.lng}` }).then((r) => goongStreet(r, pin), () => '') }
     },
     // 원문 주소 읽기만(Lee 2026-11-07 주소 읽기 한 곳): 지도·Google 조회 없음. 이미 올라간 공고 다시 수집이 쓴다.
     readAddress: async (input) => (await loadRuntime()).readLocationOnly(input),
