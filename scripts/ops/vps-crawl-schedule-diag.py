@@ -114,13 +114,6 @@ def describe(d: Path) -> tuple[list[str], list[str]]:
     return lines, errors
 
 
-def home_sizes(home: Path, depth: int = 6, min_mb: int = 20) -> list[str]:
-    """홈 폴더에서 자리를 차지하는 폴더(읽기만 — 폴더 이름과 크기만, 파일 이름·내용은 출력하지 않음)."""
-    r = subprocess.run(["du", "-xm", f"--max-depth={depth}", str(home)], capture_output=True, text=True, timeout=120)
-    rows = [(int(mb), path) for mb, _, path in (line.partition("\t") for line in r.stdout.splitlines()) if mb.isdigit()]
-    return [f"   {mb}MB  ~/{os.path.relpath(path, home)}" for mb, path in sorted(rows, reverse=True) if mb >= min_mb]
-
-
 def main() -> int:
     errors: list[str] = []
     err, entries = read_crontab()
@@ -168,11 +161,6 @@ def main() -> int:
                 errors.append(f"공용 본 글 기록 읽기 실패({type(e).__name__})")
         else:
             print("   본 글 기록: 없음")
-    print("== 홈 폴더에서 큰 폴더(20MB 이상)")
-    try:
-        print("\n".join(home_sizes(home)))
-    except Exception as e:  # noqa: BLE001
-        errors.append(f"홈 폴더 크기 읽기 실패({type(e).__name__})")
     print()
     if errors:
         print("진단 결과: 실패 — 상태를 다 읽지 못함: " + "; ".join(errors))

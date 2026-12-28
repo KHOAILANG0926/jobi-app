@@ -44,6 +44,7 @@ jobs:
           echo; echo "== snap"; du -sh /var/lib/snapd 2>/dev/null; ls /var/lib/snapd/snaps 2>/dev/null
           echo; echo "== 수집용 브라우저 버전별"; du -sh "$HOME/.cache/ms-playwright"/* 2>/dev/null | sort -rh
           echo; echo "== 수집 실행기 버전(현재 사용 중)"; ls -l "$HOME/actions-runner" | grep -E "bin|externals"; cat "$HOME/actions-runner/.runner" 2>/dev/null | grep -i agentName
+          echo; echo "== 수집 계정 홈(20MB 이상 폴더, 큰 순)"; du -xm --max-depth=6 "$HOME" 2>/dev/null | awk '$1>=20' | sort -rn | head -60
           echo; echo "== 실행기 도구 캐시"; du -sh "$HOME/actions-runner/_work/_tool"/*/* 2>/dev/null | sort -rh
           exit 0
       - name: ③ 메모리·강제 종료 기록

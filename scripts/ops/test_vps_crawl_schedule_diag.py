@@ -102,12 +102,6 @@ class Diag(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("마지막 실행 기록 읽기 실패", out)
 
-    def test_home_sizes_show_folders_only(self):
-        rows = "300\t/h/a/cache\n5\t/h/small\n900\t/h\n"
-        with mock.patch.object(diag.subprocess, "run", return_value=mock.Mock(stdout=rows)):
-            out = diag.home_sizes(Path("/h"))
-        self.assertEqual(out, ["   900MB  ~/.", "   300MB  ~/a/cache"])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
