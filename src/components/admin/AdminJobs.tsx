@@ -4,11 +4,12 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
 import { withPrivateFields, type JobsQueryClient } from '../../lib/jobRows'
 import { fetchKoreaJobs } from '../../lib/koreaJobsApi'
-import { fetchPremiumJobIds, PREMIUM_TIERS, type PremiumTier } from '../../lib/usePremiumJobIds'
+import { fetchPremiumRows, type PremiumRow, type PremiumTier } from '../../lib/usePremiumJobIds'
+import { formatVnd, PREMIUM_PLANS } from '../../lib/premiumOrder'
 import type { KoreaJob } from '../../types/koreaJob'
 import { closedReason, jobSection, NO_DUPLICATES } from '../../lib/adminJobSection'
 import { hiddenReasons, type PublishRecord } from '../../lib/adminHiddenReasons'
-import { listAdminJobs, setJobHidden, setJobPremiumTier, type AdminJob, type JobOrigin } from '../../lib/adminOperations'
+import { listAdminJobs, setJobHidden, setJobPremiumPeriod, setJobPremiumTier, type AdminJob, type JobOrigin } from '../../lib/adminOperations'
 
 // 2026-09-20 사용자 지시("미가입 등록은 어디서 확인하지" → "내가 봐야
 // 확인을 하지") — "등록 없이 빠르게 게시"(게스트)로 들어온 공고는
@@ -88,12 +89,14 @@ function isGuestPost(job: AdminJob): boolean {
 type Section = 'todo' | 'live' | 'closed' | 'unposted' | 'register'
 const CLOSED_LABEL = { hidden: 'Đã ẩn', duplicate: 'Trùng tin', expired: 'Hết hạn', stale: 'Quá 14 ngày chưa công khai', none: 'Chưa công khai' } as const
 const today = () => new Date().toISOString().slice(0, 10)
+const day = (iso: string) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'public'|'korea'; revision?: number; register?: ReactNode}) {
   const [jobs, setJobs] = useState<AdminJob[]>([])
   const [koreaJobs,setKoreaJobs]=useState<KoreaJob[]>([])
   const [verified,setVerified]=useState<Set<number>>(new Set())
-  const [premium, setPremium] = useState<Map<string, PremiumTier>>(new Map())
+  const [premium, setPremium] = useState<Map<string, PremiumRow>>(new Map())
+  const [periodBusy, setPeriodBusy] = useState(false)
   const [section, setSection] = useState<Section>(view === 'public' || view === 'korea' ? 'live' : 'todo')
   const [search, setSearch] = useState('')
   const [origin, setOrigin] = useState<JobOrigin | 'all'>('all')
@@ -104,7 +107,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
   const [suspects, setSuspects] = useState<ReadonlySet<number> | null>(null)
 
   const reload = () => listAdminJobs().then(setJobs).catch((e: Error) => setError(e.message))
-  const reloadPremium = () => fetchPremiumJobIds().then(ids => setPremium(new Map(PREMIUM_TIERS.flatMap(t => ids[t].map(id => [id, t] as const))))).catch((e: Error) => setError(e.message))
+  const reloadPremium = () => fetchPremiumRows().then(rows => setPremium(new Map(rows.map(row => [row.id, row])))).catch((e: Error) => setError(e.message))
   useEffect(() => { void reload(); void reloadPremium() }, [revision])
   useEffect(() => {
     void fetchKoreaJobs().then(setKoreaJobs)
@@ -127,7 +130,7 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
     const day = today()
     const q = search.trim().toLowerCase()
     return jobs.filter(job => jobSection(job, day, duplicates, suspects) === section
-      && (!q || `${job.title} ${job.company}`.toLowerCase().includes(q))
+      && (!q || `${job.title} ${job.company} #${job.id}`.toLowerCase().includes(q))
       && (origin === 'all' || job.origin === origin)
       && (!guestOnly || isGuestPost(job)))
   }, [jobs, section, search, origin, guestOnly, duplicates, suspects])
@@ -140,6 +143,16 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
   async function choosePremium(job: AdminJob, tier: PremiumTier | null) {
     try { await setJobPremiumTier(job.id, tier); await reloadPremium() }
     catch (e) { setError(e instanceof Error ? e.message : 'Không thể cập nhật tin.') }
+  }
+
+  // 두 번 누르면 기간이 두 번 붙으므로 확인을 받고, 처리 중에는 버튼을 막는다.
+  async function addPeriod(job: AdminJob, plan: typeof PREMIUM_PLANS[number]) {
+    const endsAt = premium.get(`sb-${job.id}`)?.endsAt
+    if (!window.confirm(`Đã nhận ${formatVnd(plan.amount)}? Đưa tin #${job.id} lên đầu trang ${plan.label}${endsAt ? ` (nối tiếp sau ${day(endsAt)})` : ''}.\n입금 확인 후 메인 맨 위 ${plan.weeks}주${endsAt ? ' 연장' : ''}`)) return
+    setPeriodBusy(true)
+    try { await setJobPremiumPeriod(job.id, plan.weeks); await reloadPremium() }
+    catch (e) { setError(e instanceof Error ? e.message : 'Không thể cập nhật tin.') }
+    finally { setPeriodBusy(false) }
   }
 
   const korea = <section className="admin-panel"><h2>Tin Hàn Quốc ({koreaJobs.length})</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Mã / Tiêu đề</th><th>Vị trí</th><th>Trạng thái</th></tr></thead><tbody>{koreaJobs.map(j=><tr key={j.id}><td><a href={`/viec-han-quoc/${j.id}`} target="_blank" rel="noreferrer">#{j.id} — {j.title_vi||j.title||'Chưa có tiêu đề'}</a></td><td>{j.region||j.province||'—'}</td><td>Công khai</td></tr>)}</tbody></table></div></section>
@@ -187,12 +200,14 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
           <td>{job.admin_hidden ? 'Đã ẩn' : job.active ? 'Hoạt động' : CLOSED_LABEL[closedReason(job, today(), duplicates, suspects) ?? 'none']}</td>
           <td><button className="admin-action" onClick={() => toggle(job)}>{job.admin_hidden ? 'Hiện lại' : 'Ẩn tin'}</button>
             {(section === 'live' || premium.has(`sb-${job.id}`)) && <><br /><label className="admin-checkbox">Tin trả phí (유료)
-              <select aria-label={`Hạng tin trả phí #${job.id}`} value={premium.get(`sb-${job.id}`) ?? ''} onChange={e => choosePremium(job, (e.target.value || null) as PremiumTier | null)}>
+              <select aria-label={`Hạng tin trả phí #${job.id}`} value={premium.get(`sb-${job.id}`)?.tier ?? ''} onChange={e => choosePremium(job, (e.target.value || null) as PremiumTier | null)}>
                 <option value="">Không (해제)</option>
                 <option value="A">A — đầu trang (메인 상단)</option>
                 <option value="B">B — ảnh lớn (이미지형)</option>
                 <option value="C">C — cơ bản (기본형)</option>
-              </select></label></>}</td>
+              </select></label>
+              {premium.get(`sb-${job.id}`)?.endsAt && <small>đến {day(premium.get(`sb-${job.id}`)!.endsAt!)} (까지)</small>}</>}
+            {section === 'live' && <><br />{PREMIUM_PLANS.map(plan => <button key={plan.weeks} type="button" className="admin-action" disabled={periodBusy} onClick={() => addPeriod(job, plan)}>A +{plan.label} ({plan.weeks}주)</button>)}</>}</td>
         </tr>{peekId === job.id && <tr><td colSpan={6}><JobPeekPanel id={job.id} duplicate={duplicates.has(job.id) ? 'duplicate' : suspects?.has(job.id) ? 'suspect' : null} /></td></tr>}</Fragment>)}</tbody></table></div>
       </section>
       {section === 'live' && view === 'all' && korea}

@@ -1352,6 +1352,42 @@
         "keep_new",
         "JoyThai"
       ]
+    },
+    {
+      "id": "P-PREMIUM-SLOT",
+      "title": "유료 자리: 메인 맨 위 자리(A등급)만 유료(1주 500.000đ·2주 900.000đ), 고용주 신청(1:1 문의)·이체·관리자가 올리기, 기간이 지나면 DB 조회 정책이 뺌, 계좌는 환경변수로만",
+      "doc": "CLAUDE.md",
+      "section": "유료 자리",
+      "decisions": [
+        "대표 2026-12-28"
+      ],
+      "code": [
+        "supabase/migrations/20261228150000_job_premium_period.sql",
+        "src/lib/premiumOrder.ts",
+        "src/components/PremiumOrderModal.tsx",
+        "src/lib/usePremiumJobIds.ts",
+        "src/components/admin/AdminJobs.tsx"
+      ],
+      "tests": [
+        "src/lib/premiumOrder.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "src/lib/premiumOrder.ts",
+          "tests": [
+            "src/lib/premiumOrder.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "유료 자리",
+        "job_premium",
+        "A등급",
+        "입금 QR",
+        "nổi bật"
+      ]
     }
   ],
   "unindexed_decisions": {
