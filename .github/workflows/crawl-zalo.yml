@@ -1,4 +1,5 @@
 name: Zalo 채용 그룹 수집 (클라우드 VPS, QR 로그인 1회 유지)
+run-name: ${{ inputs.trace_id && format('DB-{0}', inputs.trace_id) || github.workflow }}
 
 # Zalo 수집은 베트남 AZDIGI VPS 실행기에서만 돈다. 집 PC 실행 경로는 두지 않는다.
 # login 실행에서 QR이 실행 결과 파일(qr-1~5, 1일 보관)로 올라오면 휴대폰 Zalo로 승인한다.
@@ -8,6 +9,10 @@ name: Zalo 채용 그룹 수집 (클라우드 VPS, QR 로그인 1회 유지)
 on:
   workflow_dispatch:
     inputs:
+      trace_id:
+        description: 'DB 예약 식별자 (수동 실행 시 비움)'
+        type: string
+        required: false
       mode:
         description: 'import = PC에서 로그인한 Zalo 쿠키(Secret ZALO_COOKIES) 옮기기 / login = VPS QR 로그인 / probe = 로그인 여부·채용 그룹 수 / dryrun = 저장 없는 시험 / save = 새 글 저장'
         type: choice

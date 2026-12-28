@@ -286,6 +286,12 @@ export function contentRisks(files, { engineOwners = null, baseText = readBase }
     // DB 구조 변경(Lee 2026-11-23 지시: DB 구조는 수동 Approve 유지): 새 표·칸·색인·트리거·뷰 등 구조를 바꾸는 migration. 함수 본문 교체(create or replace function)는 구조가 아니라 제외 — 권한 신호는 위 목록이 따로 본다.
     if (/^supabase\/migrations\//.test(name) && DDL_STRUCTURE.test(text)) out.push(`${name}: DB 구조 변경(DDL)`)
     const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n'))
+    if (/^crawler\//.test(name) && added.hosts.length) {
+      const known = new Set(hostsOf(baseText(name) ?? '').hosts)
+      for (const host of new Set(added.hosts)) {
+        if (host && !known.has(host) && !['www.facebook.com', 'facebook.com', 'chat.zalo.me'].includes(host)) out.push(`${name}: 신규 수집처 ${host} — needs-lee`)
+      }
+    }
     for (const t of new Set(added.tricky)) out.push(`${name}: 주소에 @ 포함(접속지 위장 가능·판단 불가) ${t}`)
   }
   return out
