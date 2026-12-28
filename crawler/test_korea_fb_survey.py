@@ -572,6 +572,9 @@ check("나갔다고 고친 방은 내림", room_run([left], [{"payload": {"text"
 dg = k.daily_groups(1)
 check("매일 읽는 순서: 일자리 → 방 → 중고(시작하는 중고 모임은 날마다 바뀜)", dg[:3] == k.JOB_GROUPS and dg[3:9] == [k.ROOM + g for g in k.ROOM_GROUPS] and dg[9] == k.USED + k.GOODS_GROUPS[1] and len(set(dg)) == 3 + 6 + len(k.GOODS_GROUPS))
 
+check("환전 그룹 이름", all(k.MONEY_NAME.search(n) for n in ("Đổi tiền Việt - Hàn uy tín", "Chuyển Tiền Hàn Quốc Việt Nam", "한국 베트남 환전", "Mua bán won")) and
+      not any(k.MONEY_NAME.search(n) for n in ("Việc làm tại Hàn Quốc", "Đổi tiền Việt Nhật", "Thanh lý đồ cũ Hàn Quốc")))
+
 if fails:
     sys.exit(f"{len(fails)}개 실패: {fails}")
 print("모두 통과")
