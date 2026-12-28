@@ -51,3 +51,5 @@ export async function settleChange(error, job, readFresh) {
   if(!same) return 'changed'
   throw error
 }
+/** 감사 시작 때 목록에 없던 공고 번호의 핀: 그 사이 새로 공개된 공고인가. 공개가 아니거나 감사 대상에서 일부러 뺀 공고면 아니다(그때는 실패로 둔다). */
+export const publishedSince=async(id,excludedIds,readFresh)=>!excludedIds.has(String(id))&&(await readFresh(Number(id)))?.public===true

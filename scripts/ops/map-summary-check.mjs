@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import {hasExcludedMoneyRole} from '../../src/lib/jobPostingPolicy.mjs'
 import { skipImages } from './skip-images.mjs'
-import {sourcePoints,assertPoints,pointsForJob,settleChange} from './location-point-oracle.mjs'
+import {sourcePoints,assertPoints,pointsForJob,publishedSince,settleChange} from './location-point-oracle.mjs'
 const base=process.env.BASE_URL||'http://localhost:4173'
 const out=process.env.SCREENSHOT_DIR||'map-summary-proof'
 const config=await readFile(new URL('../../src/lib/supabase.ts',import.meta.url),'utf8')
@@ -94,6 +94,7 @@ try {
  const verifiedJobs=[]
  const observed=new Map()
  const known=new Set(snapshot.map(j=>String(j.id)))
+ const excludedIds=new Set(excluded.map(String)), published=new Map()
  for(const job of snapshot) {
   if(changed.has(job.id))continue
   try {
@@ -103,7 +104,8 @@ try {
    await page.waitForFunction(({id,work})=>[...document.querySelectorAll('.hme-map [data-location-points]')].some(el=>JSON.parse(el.getAttribute('data-location-points')).some(p=>String(p.jobId).replace(/^sb-/,'')===String(id)&&String(p.workLocationId)===String(work))),{id:job.id,work:target.workLocationId},{timeout:60000})
    for(const point of (await rendered(main)).flat()) {
     const id=String(point.jobId).replace(/^sb-/,'')
-    assert.ok(known.has(id),'main pin represents non-public job')
+    // 검사가 도는 사이 새로 공개된 공고의 핀은 정상이다 — 지금 공개인지 다시 읽어 확인하고, 공개가 아니면 실패(2026-12-28, 이슈 #1949).
+    if(!known.has(id)) { if(!published.has(id))published.set(id,await publishedSince(id,excludedIds,readFresh)); assert.ok(published.get(id),'main pin represents non-public job '+id); continue }
     const entry=snapshot.find(j=>String(j.id)===id)
     const expected=entry.points.find(p=>String(p.workLocationId)===String(point.workLocationId))
     assert.ok(expected,'extra main source point')

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourcePoints,assertPoints,pointsForJob,readPublicSnapshot,settleChange} from './location-point-oracle.mjs'
+import {sourcePoints,assertPoints,pointsForJob,readPublicSnapshot,publishedSince,settleChange} from './location-point-oracle.mjs'
 const point=(id,kind='exact')=>({workLocationId:id,lat:21+id/100,lng:106,kind,precision:kind==='exact'?'building':'commune',revision:2})
 test('empty public database is valid and still reads source and cache',async()=>{
  const queries=[]
@@ -34,4 +34,9 @@ test('감사 도중 비공개로 바뀐 공고는 changed, 그대로인데 어�
 test('원본 점이 검증을 통과 못 하면 changed로 넘기지 않고 원래 오류',async()=>{
  const bad={...point(1),revision:0};const job={id:1,points:[bad]};const boom=new Error('invalid source point')
  await assert.rejects(()=>settleChange(boom,job,async()=>({public:true,points:[{...bad}]})),boom)
+})
+test('감사 도중 새로 공개된 공고의 핀은 정상, 비공개·제외 공고의 핀은 아님',async()=>{
+ assert.equal(await publishedSince('9',new Set(),async(id)=>({public:id===9,points:[]})),true)
+ assert.equal(await publishedSince('9',new Set(),async()=>({public:false,points:[]})),false)
+ assert.equal(await publishedSince('9',new Set(['9']),async()=>({public:true,points:[]})),false)
 })
