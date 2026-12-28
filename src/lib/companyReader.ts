@@ -63,6 +63,11 @@ const FOR_OTHER = /tuyen (?:\S+ ){0,4}cho (?:cong ty|cty|nha may|xuong|cac|nhieu
 const FEE = /phi tuyen|thu phi|dat coc|\bcoc\b|le phi|phi ho so|mat phi/
 const NO_FEE = /khong (?:thu )?(?:mat )?phi|mien phi|khong (?:dat )?coc|0 ?d phi|free/
 
+/** 원문이 다른 회사를 위해 뽑는다고 적었나 — 회사 이름이 없는 글의 소개소 판정은 이 문구만 본다(대표 2026-12-28 "소개소 글만 소개소로"). */
+export function hiresForOthers(text: string): boolean {
+  return FOR_OTHER.test(fold(text))
+}
+
 export interface CompanyRead { name: string; agency: boolean; fee: boolean }
 
 /** 게시글 본문만: 수집기가 붙여 온 댓글(줄 "댓글"/"Bình luận"/"Comments" 아래)은 다른 사람 글이라 읽지 않는다(#560 2026-11-09 실측 3건). */
