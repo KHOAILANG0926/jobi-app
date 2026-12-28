@@ -363,6 +363,8 @@ def test_group_yield_accumulates_and_drops_low_groups() -> None:
     assert_equal(gy.eligible(daily, low, datetime(2027, 1, 31, 8)), daily, "retry after 30 days")
     assert_equal(gy.status({"runs": [run(구인=40)] * 3 + [run(at="2027-02-01", 구인=1)]}), "", "fresh sample")
     assert_equal(gy.assessment({"runs": [run(False), run(**{"기술 오류": 1})]}), [], "technical failures")
+    assert_equal(gy.assessment({"runs": [run(심사=10, **{"기술 오류": 1})]}), [], "even one outage must not lower yield")
+    assert_equal(gy.result_kind({"stage":"held", "reason":"not_found", "blocking":["map_failed"]}), "기술 오류", "provider failure overrides missing result")
     # 근무지가 안 적히거나 지도에 없는 글·채용 글이 아닌 글은 기술 오류가 아니라 그 그룹의 성적이다(실행 52207432310의 13줄)
     today = [{"stage": "refused", "reason": "no_company_text"}, {"stage": "refused", "reason": "not_job_posting"}, *[{"stage": "held", "reason": "no_location_text"}] * 3,
              *[{"stage": "held", "reason": "not_found"}] * 3, *[{"stage": "saved", "reason": "held_by_rule", "duplicate": "suspect"}] * 5]
