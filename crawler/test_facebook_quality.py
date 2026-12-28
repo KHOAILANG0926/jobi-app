@@ -323,6 +323,46 @@ def test_daily_covers_three_areas_bac_ninh_first() -> None:
     assert_equal((failed[order[0]]["keys"], next_group(failed) != order[0]), (["id:1"], True), "unopened group does not block the queue")
 
 
+def test_group_yield_accumulates_and_drops_low_groups() -> None:
+    # 대표 2026-12-28: 수율 낮은 그룹을 또 읽지 않게 회차마다 쌓는다
+    import tempfile
+    from pathlib import Path
+    import group_yield as gy
+    url = "https://www.facebook.com/groups/819330570031447"
+    decisions = [{"decision": "accepted"}, {"decision": "too_old"}, {"decision": "self_promo"}, {"decision": "truncated"},
+                 {"decision": "not_job", "reasons": ["구인 근거 없음: 본문 없음"]}, {"decision": "not_job", "reasons": ["판매"]}]
+    results = {}
+    for row in ({"stage": "published"}, {"stage": "saved", "duplicate": "suspect", "reason": "held_by_rule"}, {"stage": "held", "reason": "not_found"}):
+        results[gy.result_kind(row)] = results.get(gy.result_kind(row), 0) + 1
+    state, path = {url: {"keys": ["id:1"], "updated_at": ""}}, Path(tempfile.mkdtemp()) / "s.json"
+    for _ in range(2):
+        save_seen_state(state, [{"group": url, "state": "ok", "final_keys": ["id:2"], "decisions": decisions, "sent": 1, "results": results}], path)
+    n = gy.totals(load_seen_state(path)[url]["runs"])
+    assert_equal([n[k] for k in ("회차", "읽은 글", "구인", "판매·광고·잡담", "구직", "글자 없음", "심사", "공개", "중복", "지도 실패")], [2, 10, 4, 2, 2, 2, 2, 2, 2, 2], "two runs added up")
+    assert_equal(state[url]["keys"], ["id:2", "id:1"], "seen posts kept")
+    assert_true("| 50% | 25% | 20% | 정기 |" in gy.report(state, TARGETS), "ratios in the table")
+
+    run = lambda ok=True, at="2027-01-01T08:00:00", **k: {"at": at, "ok": ok, **k}
+    assert_equal([gy.status({"runs": r}) for r in (
+        [run(구인=5, **{"판매·광고·잡담": 95})],                      # 한 회차로는 빼지 않는다
+        [run(구인=5, **{"판매·광고·잡담": 30})] * 2,
+        [run(구인=20)] * 4,                                              # 80건 — 아직 이르다
+        [run(구인=40)] * 3,
+        [run(구인=40)] * 2 + [run(구인=40, 공개=1)],
+        [run(구인=40, 공개=1)] * 3,
+        [run(구인=1, **{"글자 없음": 30})] * 2,                       # 사진만 있는 글은 광고로 치지 않는다
+        [run(False)] * 2, [run(False)] * 2 + [run()], [])],
+        ["", "뺌: 구인 글 30% 미만", "", "뺌: 공개 0건", "주 1회", "", "", "뺌: 두 번 연속 안 열림", "", ""], "drop and weekly rules")
+
+    daily = [t for t in TARGETS if t.get("daily")]
+    low = {t["url"]: {"runs": [run(구인=40)] * 3, "updated_at": "2027-01-01T08:00:00"} for t in daily}
+    left = gy.eligible(daily, low)
+    assert_equal([t["location"] for t in left], ["Bắc Ninh"], "one Bắc Ninh group always stays")
+    assert_equal(next_group(low), left[0]["url"], "queue still has a turn")
+    weekly = {url: {"runs": [run(구인=40, 공개=1), run(구인=40), run(구인=40)], "updated_at": "2027-01-01T08:00:00"}}
+    assert_equal([any(t["url"] == url for t in gy.eligible(daily, weekly, datetime(2027, 1, d))) for d in (5, 9)], [False, True], "weekly group")
+
+
 def test_seen_state_backup_used_when_main_file_corrupt() -> None:
     import tempfile
     from pathlib import Path

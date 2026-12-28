@@ -33,6 +33,7 @@ from job_criteria import has_contact, today_vn
 from classifier import classify, classify_subcategory, map_to_new_taxonomy
 from source_fields import JOB_ERRORS, REJECTIONS, rule_code, source_fields
 from browser_memory import MEMORY_FLOOR_MB, free_memory, fresh_page, memory_room_mb
+import group_yield
 import intake_send  # 받는 곳으로 전환한 수집원의 새 공고 넘기기(#1503 7단계)
 import ingest_gateway
 from supabase import create_client
@@ -744,11 +745,13 @@ def drop_failed_from_seen(group_stats: list[dict]) -> None:
     drop_from_seen(group_stats, JOB_ERRORS.failed_keys())
 
 
-def next_group(state: dict) -> str:
-    """정기 수집 목록(daily)에서 읽은 지 가장 오래된 그룹의 주소. 직전에 박닌이 아닌 곳을 읽었으면 박닌에서 고른다 — 박닌이 빠지는 날이 없게(대표 2026-12-27)."""
+def next_group(state: dict, now: datetime | None = None) -> str:
+    """정기 수집 목록(daily)에서 읽은 지 가장 오래된 그룹의 주소. 직전에 박닌이 아닌 곳을 읽었으면 박닌에서 고른다 — 박닌이 빠지는 날이 없게(대표 2026-12-27).
+    누적 수율이 낮은 그룹은 빼거나 주 1회만 읽는다(group_yield, 대표 2026-12-28)."""
     daily = [t for t in TARGETS if t.get("daily")]
     read_at = lambda t: state.get(t["url"], {}).get("updated_at", "")
     last = max(daily, key=read_at)
+    daily = group_yield.eligible(daily, state, now)
     if read_at(last) and last["location"] != "Bắc Ninh":
         daily = [t for t in daily if t["location"] == "Bắc Ninh"]
     return min(daily, key=read_at)["url"]
@@ -783,10 +786,12 @@ def save_and_mark_seen(to_save: list[dict], seen_state: dict, group_stats: list[
 def save_seen_state(state: dict, group_stats: list[dict], path: Path = SEEN_STATE_PATH) -> None:
     for stats in group_stats:
         entry = state.get(stats["group"], {})
+        entry = {**entry, "runs": [*entry.get("runs", []), group_yield.run_line(stats)][-group_yield.KEEP_RUNS:]}  # 그룹별 누적 수율
         if stats.get("state") != "ok":  # 안 열린 그룹도 연 시각은 남긴다 — 그 그룹만 계속 이번 차례가 되지 않게(next_group)
             state[stats["group"]] = {**entry, "updated_at": datetime.now().isoformat(timespec="seconds")}
             continue
         state[stats["group"]] = {
+            **entry,
             # 최종 판정된 글만 '본 글'로 기록(잘림·시각 미확인은 다음 실행에서 재시도)
             "keys": merge_seen_keys(entry.get("keys", []), stats["final_keys"]),
             "updated_at": datetime.now().isoformat(timespec="seconds"),
@@ -1679,7 +1684,7 @@ def retry_held_cli() -> int:
     return 0 if retry_holds(os.getenv("HOLD_ONLY", "").strip()) else 1
 
 
-def send_one(job: dict, handed: dict[str, int], new_only: bool = False) -> list[dict] | None:
+def send_one(job: dict, handed: dict[str, int], new_only: bool = False, results: dict[str, int] | None = None) -> list[dict] | None:
     """새 공고 1건을 받는 곳(api/intake)으로 넘긴다 — 판정·보류·등록·공개는 받는 곳이 한다(#1503, 옛 입구 저장 없음). 정기 수집은 판정 직후 바로(hand_off),
     선택 저장은 save_to_supabase가 차례로 부른다. 받는 곳은 수집원 이름이 있어야 받는다(intake_payload). handed에 결과 종류를 센다.
     돌려주는 값: 받는 곳이 등록한 공고([{id, title}], 보류·제외는 빈 목록) / 닿지 못했고 서버 보류함에도 못 넣은 글은 None —
@@ -1688,11 +1693,15 @@ def send_one(job: dict, handed: dict[str, int], new_only: bool = False) -> list[
     out = intake_send.send(payload, read_at=job.get("_read_at"), client=supabase, **({"new_only": True} if new_only else {}))  # 닿지 못하면 서버 보류함(held)에 — DB 연결이 없으면 쌓아 두고 다음 실행에 다시
     handed[out["kind"]] = handed.get(out["kind"], 0) + 1
     # 공고별 결과 한 줄(단계·HTTP·사유·막은 검사 항목·참고 항목·걸린 시간 — 코드·번호만)과 실행 요약 표(대표 2026-12-14: 실패 원인을 SQL 없이 1분 안에)
-    stages = {r["job_id"]: r["stage"] for r in intake_send.report(out, source=payload.get("source"), read_at=job.get("_read_at")) if r.get("job_id")}
+    rows = intake_send.report(out, source=payload.get("source"), read_at=job.get("_read_at"))
+    stages = {r["job_id"]: r["stage"] for r in rows if r.get("job_id")}
     if out["kind"] == intake_send.RETRYABLE:
         JOB_ERRORS.add(str(job.get("fb_post_key")), intake_send.NotDelivered(str(out.get("status"))), key=job.get("fb_post_key"))
         return None
     JOB_ERRORS.ok()
+    for r in rows if results is not None else ():  # 그룹별 누적 수율(group_yield) — 닿지 못한 글은 다음 실행에서 다시 세므로 넣지 않는다
+        kind = group_yield.result_kind(r)
+        results[kind] = results.get(kind, 0) + 1
     return [{"id": jid, "title": payload.get("title", ""), "stage": stages.get(jid, "saved")} for jid in out.get("job_ids") or []]
 
 
@@ -1939,7 +1948,7 @@ def hand_off(job: dict, stats: dict, run: dict) -> bool:
         return False
     run["sent"].append(job)
     stats["sent"] = stats.get("sent", 0) + 1
-    rows = send_one(job, run["handed"])
+    rows = send_one(job, run["handed"], results=stats.setdefault("results", {}))
     if rows is None:
         return False
     run["saved"] += rows
@@ -2079,6 +2088,7 @@ async def main(argv=None) -> int:
             json.dump(run["sent"], f, ensure_ascii=False, indent=2)
         retry_holds()  # 새 글이 0건이어도 보류함 다시 확인(받는 곳 + 판단 보류)은 실행마다 한 번
         saved += save_and_mark_seen([], seen_state, group_stats)
+        group_yield.publish_report(seen_state, TARGETS)
 
     write_json_atomic(LAST_RUN_PATH, {
         "finished_at": datetime.now().isoformat(timespec="seconds"), "dry_run": args.dry_run,
