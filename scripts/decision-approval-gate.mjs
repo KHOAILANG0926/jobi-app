@@ -252,6 +252,19 @@ const hostsOf = (text) => {
 }
 
 // 승인 워크플로는 기본 브랜치만 체크아웃한다. PR 파일·시험 문자열은 기준에 넣지 않는다.
+function dynamicRequest(line) {
+  // 호스트를 변수로 조합하거나 호출 지점에서 확인할 수 없는 새 요청만 올린다.
+  if (/https?:\/\/[^/\s'"`]*[{$]|https?:\/\/['"`]\s*\+/.test(line)) return true
+  const calls = /\b(?:fetch|axios(?:\.get)?|requests\.get|httpx\.get|urlopen|page\.goto|new\s+URL)\s*\(\s*/g
+  for (const m of line.matchAll(calls)) {
+    const arg = line.slice(m.index + m[0].length)
+    if (/^[fF]?['"`]https?:\/\/[^/\s'"`]+(?:\/|['"`]\s*[,)])/.test(arg)) continue
+    if (!m[0].startsWith('new') && /^['"`]\/[^/]/.test(arg)) continue
+    return true
+  }
+  return false
+}
+
 function crawlerHosts(read) {
   const hosts = new Set()
   const walk = (dir) => {
@@ -304,6 +317,11 @@ export function contentRisks(files, { engineOwners = null, baseText = readBase }
     for (const x of engineBypassHits(name, lines.filter((l) => l[0] === '+').map((l) => l.slice(1).trim()), engineOwners, moved).slice(0, 1)) out.push(`${name}: 검토 필요 — 공통 엔진 우회 의심(${x.name}, '${x.d}' 판독${x.owners.length ? `은 ${x.owners.slice(0, 2).join(', ')}에 있음` : ' 소유 파일 확인 불가'}, 결정 0008)`)
     // DB 구조 변경(Lee 2026-11-23 지시: DB 구조는 수동 Approve 유지): 새 표·칸·색인·트리거·뷰 등 구조를 바꾸는 migration. 함수 본문 교체(create or replace function)는 구조가 아니라 제외 — 권한 신호는 위 목록이 따로 본다.
     if (/^supabase\/migrations\//.test(name) && DDL_STRUCTURE.test(text)) out.push(`${name}: DB 구조 변경(DDL)`)
+    if (/^crawler\//.test(name)) {
+      const removed = new Set(lines.filter(l => l[0] === '-').map(l => l.slice(1).trim()))
+      const changed = lines.filter(l => l[0] === '+').map(l => l.slice(1).trim()).filter(l => !removed.has(l))
+      if (changed.some(l => !/^(#|\/\/)/.test(l) && dynamicRequest(l))) out.push(`${name}: 새 동적 수집 주소 확인 필요`)
+    }
     const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n'))
     if (/^crawler\//.test(name) && added.hosts.length) {
       const known = crawlerHosts(baseText)

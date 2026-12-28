@@ -243,6 +243,8 @@ console.log('decision-approval-gate: decision/CODEOWNERS PRs need Lee approval a
     assert.equal(run([f], { reviews: leeOk, body: '' }).approved, true, `4대 보고 없어도 Lee 승인이면 통과(11-21 폐지): ${filename}`)
     assert.equal(run([f], { body: '' }).approved, false, `승인 없으면 계속 막힘: ${filename}`)
   }
+  assert.equal(run([mk('crawler/source.py', '+requests.get(url)')]).approved, false)
+  assert.equal(run([mk('crawler/source.py', '+url=f"https://{host}/jobs"')]).approved, false)
   assert.equal(run([mk('crawler/source.py', '+url="https://new.example/jobs"')]).approved, false)
   assert.equal(run([mk('crawler/source.py', '+url="https://www.facebook.com/groups/123"')]).approved, true)
   // 2026-12-28 완화: 새 외부 도메인 주소는 승인 대상이 아니다(주소에 @가 든 위장 주소만 유지)
