@@ -6,8 +6,8 @@ import { findIndustrialPark, sameParkEntry, foldText, isParkPlace, parkLabel, pa
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
-import { areaOnly, hasProvince, parkUnnamed, visitPlaceName } from './addressReader'
-import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
+import { areaOnly, hasProvince, mallName, parkUnnamed, visitPlaceName } from './addressReader'
+import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys, coreName, type PlaceHit } from './companyPlaceSearch'
 import { employerPoint } from './employerPoint.ts'
 import { distanceMeters } from './locationCandidateMatch'
 import { sameWorkplace, workplaceAnchor } from './workplaceIdentity'
@@ -484,13 +484,17 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
     // 맞춰 볼 이름은 모든 검색어에 같다(회사 이름 + 찾아갈 곳 핵심 이름) — 판정 규칙은 pickCompanyPlace 하나(B4).
     const place = visitPlaceName(address)
     const names = companySearchNames(job, place)
-    const queries = companySearchQueries(job, place)
+    // 쇼핑몰 안 매장(대표 2026-12-29): 매장 이름으로 못 찾으면 그 건물을 찾는다. 건물 검색어는 건물 이름이 똑같은 곳만 고른다(매장 후보와 섞이지 않고, 같은 상호의 다른 지점 건물도 아니게).
+    const mall = deps.intake && !place ? mallName(address) : ''
+    const queries = companySearchQueries(job, place || mall)
+    const choose = (q: string, hits: PlaceHit[], opts: { googleSingle?: boolean; intake?: boolean }) => mall && q === mall
+      ? pickCompanyPlace([mall], address, hits.filter((h) => coreName(h.name) === coreName(mall)), { intake: opts.intake }) : pickCompanyPlace(names, address, hits, opts)
     const { intake } = deps
     for (const q of queries) {
       const text = companySearchText(q, address, intake)
       if (deps.goong && use.goong !== false) {
         const hits = goongPredictionHits(await ask(['company-v1', 'goong', text], () => deps.goong!('autocomplete', { input: text })))
-        const pick = pickCompanyPlace(names, address, hits, { intake })
+        const pick = choose(q, hits, { intake })
         if (!pick.hit) reason(`goong:${pick.reason}`)
         if (pick.hit) {
           const place = goongPlace(await ask(['company-v1', 'goong-detail', pick.hit.id], () => deps.goong!('detail', { place_id: pick.hit!.id })))
@@ -504,7 +508,7 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
         const gText = googleSearchText(q, address, intake)
         const hits = googlePlaceHits(await ask(googleCacheKeys(q, address, intake), () => deps.google!(gText), 'google'))
         use.seen?.push(...hits.map((hit) => ({ address, hit })))
-        const pick = pickCompanyPlace(names, address, hits, { googleSingle: true, intake })
+        const pick = choose(q, hits, { googleSingle: true, intake })
         if (!pick.hit) {
           reason(`google:${pick.reason}`)
           // 따르지 않은 Google 후보(공개 장소 이름·주소·좌표)를 근거에 남긴다 — 판정 기준은 그대로, 원인 확인용(2단계 B6 기록 항목).
