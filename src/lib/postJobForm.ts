@@ -23,6 +23,12 @@ export function composeSalary(amount: string, unit: PayUnit, negotiable: boolean
   return { salary: /\/\s*\S+$/.test(a) ? a : `${a}/${UNIT_TEXT[unit]}`, salaryPeriod: unit }
 }
 
+/** 숫자만 쓴 급여("9.000.000")에 돈 단위를 붙인다 — 단위가 없으면 메인 카드(cardSalary)가 금액으로 읽지 못해 공고가 메인에 나오지 않는다. "25"처럼 짧은 수는 천 단위인지 알 수 없어 그대로 둔다. */
+export function withDong(amount: string): string {
+  const a = amount.trim()
+  return /^\d[\d.,]{3,}(\s*[-–~]\s*\d[\d.,]{3,})?$/.test(a) ? `${a} đ` : amount
+}
+
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 /** 근무시간: 시작~끝 필수, 휴게는 선택. */
 export function composeHours(start: string, end: string, breakMinutes: string): string | null {

@@ -15,14 +15,18 @@ import VietMapPinPicker from '../components/job-form/VietMapPinPicker'
 import { findRegionCenter } from '../lib/jobCoords'
 import { shrinkImage } from '../lib/imageResize'
 import { RECRUITMENT_LABELS, SHIFT_LABELS } from '../lib/jobConditions'
-import { BENEFIT_TAG_OPTIONS, composeAge, composeDescription, composeHires, composeHours, composeLocation, composeSalary, normalizeVnPhone, type PayUnit } from '../lib/postJobForm'
+import { BENEFIT_TAG_OPTIONS, composeAge, composeDescription, composeHires, composeHours, composeLocation, composeSalary, normalizeVnPhone, withDong, type PayUnit } from '../lib/postJobForm'
 import type { PinPoint } from '../components/job-form/LocationPinPicker'
 import { PREVIEW_KEY } from '../lib/postJobPreview'
 import { addDays, buildJobFields, categoryChosen, emptyPostForm, occupationNotice, preferenceText as preferenceTextOf, processText as processTextOf, reviewWebPost, workText, salaryNoteText as salaryNoteTextOf, saveJobPin, uploadJobPhotos, type PostRequiredRow, type WebPostField } from '../lib/postJobSubmit'
 import { AlbamonTemplateEditor } from '../components/template/AlbamonTemplate'
 import { sanitizeTemplateHtml } from '../lib/templateHtml'
 import { EMPTY_CONDITIONS, type JobConditions } from '../lib/jobConditions'
-import type { JobCategory, ShiftType } from '../types/job'
+import { PlacementModal } from '../components/PlacementModal'
+import { PremiumOrderModal, PremiumOrderPanel, submitPremiumOrder, type PlacedOrder } from '../components/PremiumOrderModal'
+import { cardSalary } from '../lib/mainJobCards'
+import type { PremiumPlan } from '../lib/premiumOrder'
+import type { Job, JobCategory, ShiftType } from '../types/job'
 import { T, useT } from '../lib/i18n'
 
 // 2026-10-30 Lee: 공고 작성 체크리스트 순서(① 근무조건 ② 모집조건 ③ 근무지역 ④ 상세요강). 필수 9개 = 급여·근무시간·고용형태·업직종·모집마감·모집인원·주소·업무 내용·연락처.
@@ -239,6 +243,9 @@ export function PostJob() {
   }
   const dropDraft = () => { try { localStorage.removeItem(DRAFT_KEY) } catch { /* 무시 */ } setDraftAt(null) }
   const [guestEmail, setGuestEmail] = useState('')
+  // 저장하기 전에 어디에 보일지 묻는 창과, 유료 자리를 골랐을 때 등록 뒤 이어지는 입금 안내.
+  const [placing, setPlacing] = useState(false)
+  const [order, setOrder] = useState<{ job: Job; placed: PlacedOrder } | null>(null)
   const [guestSuccess, setGuestSuccess] = useState<{ jobId: string; manageUrl: string; published: boolean } | null>(null)
   const [emailSuccess, setEmailSuccess] = useState<{ jobId: string; email: string; published: boolean } | null>(null)
 
@@ -308,7 +315,11 @@ export function PostJob() {
   /** 입력 칸 테두리: 완료 초록, 이유가 떠 있으면 빨강. off = 그 칸을 쓰지 않는 상태(협의 등). */
   const box = (name: PostRequiredRow, off = false) => off ? '' : rows[name].done ? ' pj-input--ok' : noteOf(name) ? ' pj-input--bad' : ''
 
-  const onSubmit = async (e: FormEvent) => {
+  const guest = employerCheck === 'guest'
+  /** 저장할 마감일 — 안 골랐으면 빠른 등록은 7일, 나머지는 14일. */
+  const deadline = form.ongoing ? '' : (form.applicationDeadline.trim() || addDays(guest && postMode === 'quick' ? 7 : 14))
+
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     setTried(true)
@@ -318,6 +329,13 @@ export function PostJob() {
       goToField(fieldRefs[review.first!.field])
       return
     }
+    setForm((f) => ({ ...f, salaryAmount: withDong(f.salaryAmount) }))
+    setPlacing(true)
+  }
+
+  const register = async (plan: PremiumPlan | null) => {
+    if (!review.composed) return
+    setError(null)
     const composed = review.composed
     const location = composed.location
 
@@ -325,7 +343,6 @@ export function PostJob() {
     try {
       const { imageUrl, imagePaths } = await uploadJobPhotos(photos.map((p) => p.file))
       const baseFields = buildJobFields(form, conditions, composed, { descriptionHtml: sanitizeTemplateHtml(tplHtml), imageUrl, imagePaths })
-      const deadlineOr = (days: number) => form.ongoing ? '' : (form.applicationDeadline.trim() || addDays(days))
 
       // 근무지 핀은 공고 저장 뒤 소유 확인 RPC로 저장한다(실패해도 공고는 유지 — 관리 화면에서 다시 지정 가능).
       const savePin = async (jobId: string, token: string | null) => {
@@ -333,6 +350,10 @@ export function PostJob() {
         if (!(await saveJobPin(jobId, token, location, pin))) setPinWarning(true)
       }
       const resetForm = () => { setForm(emptyForm); setConditions(EMPTY_CONDITIONS); setPin(null); setTried(false); dropDraft() }
+      // 유료 신청은 공고가 저장된 뒤에 보낸다. 실패해도 등록은 끝난 것이고, 입금 안내 자리에서 다시 보낼 수 있다.
+      const placeOrder = async (job: Job) => {
+        if (plan) setOrder({ job, placed: { plan, sent: await submitPremiumOrder(job, plan, form.employerPhone) } })
+      }
 
       if (employerCheck === 'guest' && postMode === 'email') {
         // "이메일로 등록" — 화면엔 별도 가입 단계를 안 보여주고, 뒤에서
@@ -355,12 +376,12 @@ export function PostJob() {
           // 지금 당장 세션이 없어 공고를 그 계정으로 저장할 수 없다.
           throw new Error('Không thể tạo tài khoản tự động. Vui lòng thử lại hoặc đăng ký thủ công.')
         }
-        const deadline = deadlineOr(14)
         const job = await addPostedJob({ ...baseFields, applicationDeadline: deadline, employerId: newUserId })
         await savePin(job.id, null)
         await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/dat-lai-mat-khau`,
         })
+        await placeOrder(job)
         resetForm()
         clearPhotos()
         setEmailSuccess({ jobId: job.id, email, published: job.active === true })
@@ -370,7 +391,6 @@ export function PostJob() {
         // 손길 없이도 자연히 정리되도록 마감일을 14일이 아니라 7일로
         // 짧게 잡는다(관리 링크를 잃어버려도 방치 기간이 짧음).
         const token = crypto.randomUUID()
-        const deadline = deadlineOr(7)
         const job = await addPostedJob({
           ...baseFields,
           applicationDeadline: deadline,
@@ -378,6 +398,7 @@ export function PostJob() {
           guestManageToken: token,
         })
         await savePin(job.id, token)
+        await placeOrder(job)
         const rawId = job.id.replace(/^sb-/, '')
         resetForm()
         clearPhotos()
@@ -388,17 +409,19 @@ export function PostJob() {
         })
       } else {
         // 기존 기업 계정 경로 — 그대로 유지.
-        const deadline = deadlineOr(14)
         const job = await addPostedJob({ ...baseFields, applicationDeadline: deadline, employerId: user?.id })
         await savePin(job.id, null)
+        await placeOrder(job)
         resetForm()
         clearPhotos()
-        navigate(`/viec-lam/${job.id}`, { replace: true })
+        // 유료 자리를 골랐으면 입금 안내 창을 닫을 때 공고로 간다.
+        if (!plan) navigate(`/viec-lam/${job.id}`, { replace: true })
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi. Vui lòng thử lại.')
     } finally {
       setSubmitting(false)
+      setPlacing(false)
     }
   }
 
@@ -427,11 +450,15 @@ export function PostJob() {
             <button type="button" className="btn btn--primary" onClick={() => navigate(`/viec-lam/${guestSuccess.jobId}`)}>
               Xem tin đã đăng
             </button>
-            <button type="button" className="btn btn--ghost" onClick={() => setGuestSuccess(null)}>
+            <button type="button" className="btn btn--ghost" onClick={() => { setGuestSuccess(null); setOrder(null) }}>
               Đăng tin khác
             </button>
           </div>
         </div>
+        {order && <section className="form-card" style={{ marginTop: '1rem' }}>
+          <h2 className="modal-panel__title"><T>Đăng ký Việc làm nổi bật</T></h2>
+          <PremiumOrderPanel job={order.job} placed={order.placed} />
+        </section>}
       </div>
     )
   }
@@ -454,6 +481,10 @@ export function PostJob() {
             </button>
           </div>
         </div>
+        {order && <section className="form-card" style={{ marginTop: '1rem' }}>
+          <h2 className="modal-panel__title"><T>Đăng ký Việc làm nổi bật</T></h2>
+          <PremiumOrderPanel job={order.job} placed={order.placed} />
+        </section>}
       </div>
     )
   }
@@ -489,6 +520,10 @@ export function PostJob() {
         </div>
       )}
 
+      {placing && review.composed && <PlacementModal busy={submitting} deadline={deadline}
+        hasSalary={!!cardSalary(buildJobFields(form, conditions, review.composed, { imagePaths: [] }))}
+        onBack={() => setPlacing(false)} onConfirm={register} />}
+      {order && <PremiumOrderModal job={order.job} placed={order.placed} onClose={() => navigate(`/viec-lam/${order.job.id}`, { replace: true })} />}
       <form id="pj-form" onSubmit={onSubmit} noValidate>
         {error && <p className="pj-form-error" role="alert" ref={errorRef}>{error}</p>}
 
