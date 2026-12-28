@@ -16,7 +16,8 @@ const anon = async (path) => { const r = await fetch(`${API}/rest/v1/${path}`, {
 const RUN = Date.now().toString(36).toUpperCase()
 const PHONE = '0912345678', KEY = `e2e-${RUN}-`.padEnd(40, 'k')
 const COMPANY = `CÔNG TY TNHH FLOW${RUN} VINA`
-const ADDR = { a: `Lô A${RUN}, KCN Yên Phong, Bắc Ninh`, b: `Lô B${RUN}, KCN Quế Võ, Bắc Ninh`, c: `Lô C${RUN}, KCN Tiên Sơn, Bắc Ninh` }
+// C는 공단이 아닌 주소 — 공단 공장 글은 회사를 못 찾아도 표에 고정한 공단 위치로 올라간다(대표 2026-12-27)
+const ADDR = { a: `Lô A${RUN}, KCN Yên Phong, Bắc Ninh`, b: `Lô B${RUN}, KCN Quế Võ, Bắc Ninh`, c: `Số 9 đường C${RUN}, phường Võ Cường, Bắc Ninh` }
 const TITLE = `Tuyển công nhân đóng gói FLOW${RUN}`
 const TEXT = [`${COMPANY} tuyển công nhân đóng gói`, 'Mô tả công việc:', '- Đóng gói linh kiện điện tử', 'Quyền lợi:', '- Lương 8 - 10 triệu/tháng', 'Thời gian làm việc: 8h - 17h',
   'Địa điểm làm việc:', `- ${ADDR.a}`, `- ${ADDR.b}`, `- ${ADDR.c}`, `Liên hệ: ${PHONE}`].join('\n')
