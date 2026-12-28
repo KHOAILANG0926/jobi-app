@@ -1,5 +1,6 @@
-import { loadSavedPostContact, savePostContact, POST_CONTACT_KEY, normalizeVnPhone, composeSalary, composeHours, composeAge, composeHires, composeLocation, composeDescription } from './postJobForm.ts'
+import { loadSavedPostContact, savePostContact, POST_CONTACT_KEY, normalizeVnPhone, composeSalary, withDong, composeHours, composeAge, composeHires, composeLocation, composeDescription } from './postJobForm.ts'
 import { detailSections } from './jobDetailSections.ts'
+import { cardSalary } from './mainJobCards.ts'
 
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
 
@@ -14,6 +15,9 @@ eq(normalizeVnPhone('abc'), null, 'letters')
 
 // 급여·시간·나이·인원·주소
 eq(composeSalary('30.000 đ', 'hour', false), { salary: '30.000 đ/giờ', salaryPeriod: 'hour' }, 'salary + unit')
+// 숫자만 쓴 급여도 메인 카드·유료 자리가 금액으로 읽는다(대표 2026-12-28 등록 위치 묻기).
+for (const [raw, want] of [['9.000.000', '9.000.000 đ'], ['9000000', '9000000 đ'], ['8.000.000 - 12.000.000', '8.000.000 - 12.000.000 đ'], ['30.000 đ', '30.000 đ'], ['9 triệu', '9 triệu'], ['25', '25'], ['', '']]) eq(withDong(raw), want, 'withDong ' + raw)
+for (const raw of ['9.000.000', '9000000', '8.000.000 - 12.000.000']) if (!cardSalary(composeSalary(withDong(raw), 'month', false)!)) throw new Error('메인 카드가 못 읽는 급여: ' + raw)
 eq(composeSalary('', 'month', true), { salary: 'Thỏa thuận' }, 'negotiable')
 eq(composeSalary('', 'month', false), null, 'salary required')
 eq(composeHours('08:00', '17:00', '60'), '08:00 - 17:00 (nghỉ 60 phút)', 'hours with break')
