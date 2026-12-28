@@ -33,7 +33,14 @@ def run():
     assert set(job) == set(collector) | {"source", "source_url", "_company_from_text"}, "수집기가 넘기는 칸 + 출처·글 주소·회사 읽기 표시뿐"
     assert job["source"] == m.DEFAULT_SOURCE == "대표 제공(원문 Facebook 등)" and job["_company_from_text"] is True and job["origin"] == "crawler"
     assert job["description"] == fb.FACEBOOK_DESCRIPTION_PREFIX + inp["text"] and job["source_text"] == inp["text"], "원문 글자 그대로"
-    assert m.build_job(inp["text"], "", "", "")["source"] == m.DEFAULT_SOURCE and "source_url" not in m.build_job(inp["text"]), "출처 비면 기본값 · 글 주소 없으면 칸 없음"
+    assert m.build_job(inp["text"], "", "", "")["source"] == m.DEFAULT_SOURCE, "출처 비면 기본값"
+    # 글 주소 없는 대표 제공 글(대표 2026-12-28): 출처 기록을 스스로 만든다 — 같은 글은 같은 번호, 다른 글은 다른 번호, 원문 글자·Facebook 주소는 안 들어감
+    own = m.build_job(inp["text"])["source_url"]
+    assert own.startswith(m.OWNER_SOURCE_URL) and len(own) == len(m.OWNER_SOURCE_URL) + 32 and "facebook" not in own, own
+    assert m.build_job("  " + inp["text"].replace("\n", "\n\n") + "\n")["source_url"] == own, "띄어쓰기만 다르면 같은 글"
+    others = {own, m.build_job(inp["text"] + " A")["source_url"], m.build_job(inp["text"], posted="2026-12-15")["source_url"], m.build_job(inp["text"], images="https://x.fbcdn.net/a.jpg")["source_url"]}
+    assert len(others) == 4, "글·게시일·사진이 다르면 다른 글"
+    assert m.build_job(inp["text"], inp["link"])["source_url"] == SAMPLE["job"]["source_url"], "글 주소가 있으면 그 주소 그대로"
     # 원문 게시일(대표 2026-12-18): 원문에서 확인한 날짜만 보내고, 없으면 칸 없음(중복 판정은 들어온 차례), 상대시간은 입력 오류
     assert m.build_job(inp["text"], posted="2026-12-15")["source_posted_on"] == "2026-12-15" and "source_posted_on" not in job
     for bad in ("3 ngày trước", "15/12/2026"):
