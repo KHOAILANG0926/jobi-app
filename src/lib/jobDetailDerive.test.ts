@@ -29,6 +29,11 @@ assert(none.length === 7 && none.every((f) => !f.active), '아무 근거 없으�
 assert(none.map((f) => f.key).join() === 'bus,dorm,meal,attendance,housing,fuel,performance', '칸 순서와 키')
 const on = benefitFlags(job({ shuttleBus: true, dormitory: true, mealProvided: true, description: 'Phụ cấp nhà ở 500k, thưởng năng suất', benefitTags: ['Chuyên cần'] }), null)
 assert(on.filter((f) => f.active).map((f) => f.key).join() === 'bus,dorm,meal,attendance,housing,performance', '구조화 값 + 원문 낱말 + AI 태그')
+// 숙소 지원은 Nhà ở(주거 지원)로 켜고 기숙사로는 켜지 않는다(8924·8993 원문). 부정문·방 찾기 도움은 켜지 않는다.
+for (const [text, want] of [['Hỗ trợ chỗ ở, bao ăn ca.', 'housing'], ['- Hỗ trợ chỗ ở & xe đưa đón (theo chính sách công ty)', 'housing'],
+  ['Hỗ trợ tiền thuê trọ 500k', 'housing'], ['Không hỗ trợ chỗ ở', ''], ['Hỗ trợ tìm trọ', '']]) {
+  assert(benefitFlags(job({ description: text }), null).filter((f) => f.active).map((f) => f.key).join() === want, `숙소 지원 표시: ${text}`)
+}
 assert(activeBenefitText(on).split(' · ').length === 6, '켜진 이름을 " · "로 이음')
 assert(benefitFlags(job(), { mealBenefit: 'Ăn trưa' }).find((f) => f.key === 'meal')?.label === 'Ăn trưa', '직무 요약의 식사 표시가 우선')
 assert(benefitFlags(job(), { mealBenefit: 'Ăn trưa' }).find((f) => f.key === 'meal')?.active === true, '직무 요약에 식사가 있으면 켬')
