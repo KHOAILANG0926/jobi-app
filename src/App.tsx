@@ -36,6 +36,7 @@ const CommunityCompany = lazy(() => import('./pages/CommunityCompany').then((mod
 const EmployerDashboard = lazy(() => import('./pages/EmployerDashboard').then((module) => ({ default: module.EmployerDashboard })))
 const Home = lazy(() => import('./pages/Home').then((module) => ({ default: module.Home })))
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })))
+const QuickPost = lazy(() => import('./pages/QuickPost').then((module) => ({ default: module.QuickPost })))
 const PostJob = lazy(() => import('./pages/PostJob').then((module) => ({ default: module.PostJob })))
 const Profile = lazy(() => import('./pages/Profile').then((module) => ({ default: module.Profile })))
 const SalaryCalculator = lazy(() => import('./pages/SalaryCalculator').then((module) => ({ default: module.SalaryCalculator })))
@@ -106,6 +107,7 @@ export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
                 <Route path="/viec-lam/khu-vuc" element={<UrgentJobsPage />} />
                 <Route path="/viec-lam/tuyen-gap" element={<RedirectKeepSearch to="/viec-lam/khu-vuc" />} />
                 <Route path="/viec-lam/:id" element={<JobDetail />} />
+                <Route path="/dang-nhanh" element={lazyRoute(<QuickPost />)} />
                 <Route path="/dang-tin" element={lazyRoute(<PostJob />)} />
                 <Route path="/quan-ly-tin/:id" element={lazyRoute(<ManageGuestJob />)} />
                 <Route path="/ho-so" element={lazyRoute(<Profile />)} />

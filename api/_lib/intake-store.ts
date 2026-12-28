@@ -195,8 +195,8 @@ export function coreHoldReason(job: IntakeJob, today?: string): string | null {
 
 // ── 보류함 ──────────────────────────────────────────────────────────────────────────────────────
 // 보류 줄에 남기는 판독 표지: 회사 이름 출처·직업분류 판독기 판(다시 확인 때 같은 판으로 읽은 코드만 다시 씀)·AI 직무 이름 제목 여부.
-const HOLD_MARKS = new Set(['_company_from_text', '_occupation_v', '_title_from_ai', '_source_from_poster'])
-const stored = (job: IntakeJob) => publicFields(job, (k) => HOLD_MARKS.has(k))
+const HOLD_MARKS = new Set(['_given_pin', '_company_from_text', '_occupation_v', '_title_from_ai', '_source_from_poster'])
+export const stored = (job: IntakeJob) => publicFields(job, (k) => HOLD_MARKS.has(k))
 
 /** 판단 보류 줄을 다시 볼 때: 사람이 정할 사유(위치·직업분류 — REVIEW_REASONS)는 자동 재검색이 없어 차례를 잡지 않는다(다시 볼 줄의 자리를 막지 않게). 연락처 미기재는 하루 뒤. */
 const reviewNext = (reason: string) => (REVIEW_REASONS.has(reason) ? '2999-01-01T00:00:00.000Z' : after(REVIEW_RECHECK_DAYS))
@@ -816,7 +816,7 @@ export type Retried = { name: string; status: string; reason: string }
  *  새 보류 줄을 만들지 않는다 — 판정이 다시 보류·제외면 같은 줄에 사유·횟수·이력을 잇는다. 등록되면 registered(공개는 기존 공개 판정대로).
  *  company = 회사 이름을 지정한 다시 확인(수집기 HOLD_ONLY): 보류 줄의 회사 칸(앞뒤 공백 제외)이 글자 그대로 같은 줄만 본다. 없으면 모든 줄. */
 export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
-  opt: { accepts?: (source: string) => boolean; company?: string; rules?: string | null } & SaveHooks = {}): Promise<Retried | null> {
+  opt: { accepts?: (source: string) => boolean; company?: string; name?: string; rules?: string | null } & SaveHooks = {}): Promise<Retried | null> {
   const accepts = opt.accepts ?? ((source: string) => usesIntake(source))
   const company = opt.company == null ? null : str(opt.company).trim()
   const at = now()
@@ -827,6 +827,12 @@ export async function retryHeld(db: IntakeDb, engine: IntakeEngine,
   }
   // 받지 않는 수집원 줄이 앞을 차지해도 뒤의 줄이 차례를 받게 몇 쪽까지 넘겨 본다(상한 DUE_PAGES쪽 — 요청 하나가 끝없이 읽지 않게)
   let row: (ArtifactRow & { name: string }) | undefined
+  if (opt.name != null) {
+    // 방금 받은 줄 하나(간편공고 이어서 처리): 아직 한 번도 확인하지 않은 줄만 — 같은 줄을 거듭 돌려 AI·지도를 쓰지 못하게
+    const one = await db.artifactGet(HOLD_KIND, opt.name)
+    if (!one || one.meta.status !== 'held' || Number(one.meta.attempts) || !usable({ ...one })) return null
+    row = { ...one, name: opt.name }
+  }
   for (let page = 0; page < DUE_PAGES && !row; page++) {
     const offset = page * DUE_PAGE
     const [open, mute] = await Promise.all([db.artifactsDue(HOLD_KIND, RETRY_OPEN_STATUSES, at, DUE_PAGE, { offset }),

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { Briefcase, ChevronLeft, ChevronRight, LocateFixed, MapPin, MapPinned, Menu, Search, SlidersHorizontal, Timer, X } from 'lucide-react'
+import { Briefcase, ChevronLeft, ChevronRight, LocateFixed, MapPin, MapPinned, Menu, Search, SlidersHorizontal, SquarePen, Timer, X } from 'lucide-react'
 import { cardSalary, mainCardJobs, PAY_LABELS } from '../../lib/mainJobCards'
 import { groupDiscoveryJobs } from '../../lib/homeDiscovery'
 import { shortArea } from '../../lib/shortArea'
@@ -102,6 +102,7 @@ export function HomeDiscovery({ state }: { state: HomeDiscoveryState }) {
         <NavLink to={'/?duration=' + encodeURIComponent('Một ngày') + '#home-job-filters'}><Timer /><span><T>Ngắn hạn</T></span></NavLink>
         <NavLink to="/viec-lam/khu-vuc"><MapPinned /><span><T>Khu vực</T></span></NavLink>
         <NavLink to="/viec-han-quoc"><span className="home-shortcuts__flag" aria-hidden>🇰🇷</span><span><T>Hàn Quốc</T></span></NavLink>
+        <NavLink to="/dang-nhanh"><SquarePen /><span><T>Đăng tin nhanh</T></span></NavLink>
       </nav>
       <div className="home-filter-rail" aria-label="Bộ lọc việc làm">
         <button type="button" onClick={() => state.openFilters(0)}><SlidersHorizontal size={16} />Bộ lọc{state.filterCount > 0 && ` · ${state.filterCount}`}</button>

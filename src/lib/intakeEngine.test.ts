@@ -584,3 +584,19 @@ console.log('intakeEngine 2026-12-23 사진만 있는 글 — 통과')
 // 지도 후보 AI 판정은 모든 수집원에(대표 2026-12-25)
 eq(['zalo', 'facebook', 'muaban', 'chotot'].map((source) => precheckInput({ source }).place_ai), [true, true, true, true], '지도 후보 AI는 모든 수집원(대표 2026-12-25)')
 console.log('intakeEngine 2026-12-24 지도 후보 AI 모든 수집원 — 통과')
+// 간편공고(대표 2026-12-28): 올린 사람이 지도에 찍은 근무지는 그 근무지 한 곳에만 붙고, 회사 이름·번지가 없어도 찾아갈 수 있는 근무지다
+{
+  const seen: Record<string, unknown>[] = []
+  const quick = (addresses: string[], over: IntakeJob = {}) => new IntakeEngine(deps({
+    readCompany: () => Promise.resolve({ name: '' }), readAddresses: () => Promise.resolve({ addresses } as never),
+    precheck: (input) => { seen.push(input as Record<string, unknown>); return Promise.resolve(withWorkplaces({ findable: true, location: 'Bắc Giang' })) },
+  })).decide(fb({ location: '', _company_from_text: true, _given_pin: '21.273100, 106.194600', ...over }))
+  eq((await quick([])).kind, 'register', '주소 글자가 없어도 핀이 있으면 등록')
+  eq([seen[0]!.pins, seen[0]!.location, seen[0]!.given_pin], [[{ address: '', value: '21.273100, 106.194600' }], 'Bắc Giang', '21.273100, 106.194600'], '핀이 든 성 이름')
+  await quick(['Cổng số 2, Bắc Giang'])
+  eq(seen[1]!.pins, [{ address: 'Cổng số 2, Bắc Giang', value: '21.273100, 106.194600' }], '한 곳이면 그 근무지의 핀')
+  const many = await quick(['Kho A', 'Kho B'])
+  eq([many.kind, 'reason' in many ? many.reason : '', seen.length], ['refused', 'no_company_text', 2], '근무지가 여럿이면 핀을 쓰지 않는다(예전 판정 그대로)')
+  eq((await quick([], { _given_pin: undefined })).kind, 'refused', '핀이 없으면 예전 그대로')
+}
+console.log('intakeEngine 2026-12-28 간편공고 핀 — 통과')

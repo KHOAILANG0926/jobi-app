@@ -14,7 +14,7 @@ import { parkLabel } from './industrialPark'
 // 같은 곳을 빠짐없이 적었으면 그 줄을 쓴다(Lee 2026-12-06 — 11-07 '사이트 칸 먼저' 폐기).
 // 그때 location은 수집 그룹 지역(원문에 이름이 있을 때만)이고, 읽은 주소 + 지역이 위치 글자가 된다.
 // company: 사이트 회사 칸(TopCV 등)만. 없으면 원문(source_text) → 포스터 글자(poster_text) 순으로 회사 이름 읽기 한 곳(companyReader)으로 읽는다.
-export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown; ai_addresses?: unknown; pins?: unknown; /** 규칙이 못 찾으면 AI가 지도 후보를 고르는 수집원인지(intakeEngine PLACE_AI_SOURCES) */ place_ai?: unknown; /** 공장 글 — 회사 위치를 못 찾으면 공단 위치를 쓴다(대표 2026-12-24) */ park_pin?: unknown; /** 원문·사진 어디에도 회사 이름이 없다고 AI가 답한 글 */ no_company?: unknown }
+export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown; ai_addresses?: unknown; pins?: unknown; /** 규칙이 못 찾으면 AI가 지도 후보를 고르는 수집원인지(intakeEngine PLACE_AI_SOURCES) */ place_ai?: unknown; /** 공장 글 — 회사 위치를 못 찾으면 공단 위치를 쓴다(대표 2026-12-24) */ park_pin?: unknown; /** 원문·사진 어디에도 회사 이름이 없다고 AI가 답한 글 */ no_company?: unknown; /** 올린 사람이 지도에 직접 찍은 근무지 좌표(간편공고) */ given_pin?: unknown }
 export interface PrecheckVerdict { findable: boolean; kind: string; reason: string }
 
 /** API 오류의 종류(한 곳): 한도 초과(우리 월 한도·429)와 그 밖의 장애를 가른다. 둘 다 '못 찾음'이 아니다. */
@@ -99,7 +99,7 @@ export function precheckJob(input: PrecheckInput): ResolverJob | null {
   const workplace = typeof input?.workplace === 'string' ? input.workplace.trim().slice(0, 80) : ''
   const targets = list.map((address, i) => {
     const values = new Set<string>(pins.filter(p => p?.address === (addresses[i] ?? '') && typeof p.value === 'string'
-      && addressSource(input).includes(p.value)).map(p => p.value))
+      && (addressSource(input).includes(p.value) || p.value === input.given_pin)).map(p => p.value))
     // 근무지 번호(대표 2026-12-17 ①): 위치 확인 대상마다 처음 한 번 붙이고 결과·저장 직전까지 그 번호로만 잇는다
     return { address, workLocationId: null, workplaceId: `w${i + 1}`, ...(values.size === 1 ? { pin: [...values][0] } : {}) }
   })
