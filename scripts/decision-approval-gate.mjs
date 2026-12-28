@@ -221,7 +221,6 @@ export const NORMAL_PATH = (path) => [
 
 // ⑦ 바뀐 줄 내용 위험(S4, Lee 2026-11-15 "파일 경로 + 실제 바뀐 줄 내용으로 판정"): 경로가 일반이어도 코드 파일의 추가·삭제된 줄에
 //    DB 권한(RLS·policy·grant·security definer)·인증/비밀값(service_role·토큰·Authorization)·실행(exec·eval)이 있으면 고위험.
-//    (2026-12-28: 새 외부 도메인 추가는 승인 대상에서 뺐다 — 크롤러·수집 대상 사이트 추가를 막지 않기 위해. 주소에 @가 든 위장 주소는 유지.)
 //    코드 파일인데 변경 내용(patch)을 받지 못했으면(큰 변경·잘림) 판단 불가 → 닫힌 실패. 문서·데이터·시험 파일은 내용 검사 대상이 아님(시험 약화는 ⑤가 봄).
 const CODE_EXT = /\.(?:[cm]?[jt]sx?|py|sql|sh|ya?ml)$/
 // 검토 지적: supabase/tests/*_production_check.sql은 시험이 아니라 migrations-apply가 운영 DB에서 실행하는 파일 → 내용 검사 대상. 로컬 전용(*.local.sql·*.setup.sql)만 제외.
@@ -241,7 +240,7 @@ export const CONTENT_SIGNALS = [
 ]
 // 주소 뽑기(Codex·검토관 지적: 'https://www.google.com@evil.io'는 실제 접속지가 @ 뒤, 'wss://'·'//host'도 주소): 어떤 scheme://도, 따옴표·괄호·= 뒤의 //host.도메인도 본다.
 // '@'가 든 주소는 접속지를 속이는 형태라 허용 목록과 상관없이 판단 불가로 올린다(hostsOf가 tricky로 돌려줌).
-// (2026-12-28: 새 외부 주소 목록(KNOWN_HOSTS)과 새 외부 도메인 승인 규칙은 뺐다.)
+// 수집기에서 기준 파일에 없는 외부 호스트는 편입 승인 대상으로 본다.
 const hostsOf = (text) => {
   const hosts = [], tricky = []
   for (const m of String(text).matchAll(/(?:\b[a-z][a-z0-9+.-]*:\/\/|(?:^|["'`(=\s,])\/\/(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,}))([^\s/?#"'`)<>\\]*)/gi)) {

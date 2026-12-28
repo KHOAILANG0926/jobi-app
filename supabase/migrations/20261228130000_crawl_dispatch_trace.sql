@@ -6,6 +6,7 @@ create table public.crawl_dispatch_trace (
   sent_at timestamptz,
   request_id bigint
 );
+create index crawl_dispatch_requested on public.crawl_dispatch_trace(requested_at);
 alter table public.crawl_dispatch_trace enable row level security;
 revoke all on public.crawl_dispatch_trace from public, anon, authenticated;
 create function public.trace_crawl_request() returns trigger
@@ -17,7 +18,6 @@ begin
     new.inputs := jsonb_set(new.inputs, '{trace_id}', to_jsonb(trace));
     insert into public.crawl_dispatch_trace(trace_id,workflow,requested_at)
       values(trace,new.workflow,new.requested_at);
-    delete from public.crawl_dispatch_trace where requested_at < now() - interval '7 days';
   elsif new.last_request_id is distinct from old.last_request_id then
     update public.crawl_dispatch_trace set sent_at=new.sent_at,request_id=new.last_request_id
       where trace_id=(new.inputs->>'trace_id')::uuid and workflow=new.workflow;
