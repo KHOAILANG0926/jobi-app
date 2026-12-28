@@ -97,8 +97,8 @@ export interface ComposedPost {
   zalo: string | null
 }
 
-/** 웹 PostJob의 필수 칸 검사와 같은 순서·같은 문구. quickGuestMode(로그인 없이 빠른 등록)는 마감일 없이도 통과한다. */
-export function validatePostForm(form: PostForm, quickGuestMode: boolean): { ok: true; composed: ComposedPost } | { ok: false; message: string; field: PostFieldKey } {
+/** 등록 검사 한 곳: 칸마다 유효한지와 오류 문구(웹 PostJob과 같은 순서). 등록(validatePostForm)과 화면의 완료 표시(requiredRowsDone)가 같이 쓴다. */
+function checkPostForm(form: PostForm, quickGuestMode: boolean) {
   const salary = composeSalary(form.salaryAmount, form.salaryUnit, form.salaryNegotiable)
   const hours = form.hoursNegotiable ? 'Thỏa thuận' : composeHours(form.timeStart, form.timeEnd, form.breakMinutes)
   const hires = composeHires(form.hires, form.hiresUndecided, form.gender, form.genderMale, form.genderFemale)
@@ -122,9 +122,33 @@ export function validatePostForm(form: PostForm, quickGuestMode: boolean): { ok:
     { valid: !!phone, message: 'Số điện thoại không hợp lệ (ví dụ 0912 345 678).', field: 'phone' },
     { valid: form.zaloSameAsPhone || !form.zalo.trim() || !!zalo, message: 'Số Zalo không hợp lệ.', field: 'zalo' },
   ]
+  return { required, salary, hours, hires, age, location, description, phone, zalo }
+}
+
+/** 웹 PostJob의 필수 칸 검사와 같은 순서·같은 문구. quickGuestMode(로그인 없이 빠른 등록)는 마감일 없이도 통과한다. */
+export function validatePostForm(form: PostForm, quickGuestMode: boolean): { ok: true; composed: ComposedPost } | { ok: false; message: string; field: PostFieldKey } {
+  const { required, salary, hours, hires, age, location, description, phone, zalo } = checkPostForm(form, quickGuestMode)
   const bad = required.find((f) => !f.valid)
   if (bad) return { ok: false, message: bad.message, field: bad.field }
   return { ok: true, composed: { salary: salary!, hours: hours!, hires: hires!, age: age ?? undefined, location: location!, description: description!, phone: phone!, zalo: zalo ?? null } }
+}
+
+/** 업직종을 골랐는지(기본값 'khac'만 있으면 고르기 전). */
+export const categoryChosen = (form: PostForm) => form.category !== 'khac' || !!form.subcategory || !!form.customJob.trim()
+
+/** 화면의 필수(*) 줄 이름 — 등록 검사는 주소를 한 칸(street)으로 보지만 화면은 번지·지역 두 줄이다. */
+export type PostRequiredRow = 'title' | 'category' | 'employment' | 'hires' | 'demographics' | 'time' | 'salary' | 'address' | 'region' | 'company' | 'deadline' | 'phone' | 'description'
+
+/** 필수(*) 줄마다 제대로 채웠는지(대표 2026-12-28 "완료 됐다는 색상"). 등록 검사와 같은 판정이며, 등록 검사가 보지 않는 업직종만 '골랐는지'로 본다. */
+export function requiredRowsDone(form: PostForm, quickGuestMode: boolean): Record<PostRequiredRow, boolean> {
+  const { required } = checkPostForm(form, quickGuestMode)
+  const valid = (field: PostFieldKey) => required.find((f) => f.field === field)!.valid
+  return {
+    title: valid('title'), category: categoryChosen(form), employment: valid('employment'), hires: valid('hires'), demographics: valid('age'),
+    time: valid('time'), salary: valid('salary'),
+    address: !!form.street.trim(), region: !!form.province.trim() && !!form.ward.trim(), company: valid('company'),
+    deadline: valid('deadline'), phone: valid('phone') && valid('zalo'), description: valid('description'),
+  }
 }
 
 /** 사진을 job-images 저장소에 올리고 대표 사진 주소와 경로를 돌려준다(웹과 같은 경로 규칙). */
@@ -145,7 +169,7 @@ export async function uploadJobPhotos(files: File[]): Promise<{ imageUrl: string
 /** 업직종 아래 직업분류 안내 한 줄(#717 B, Lee 2026-11-25 승인 문구). 입력 중 보여 주는 표시용 안내일 뿐이다 — 저장되는 직업분류는 이 키워드 결과가 아니라
  *  저장 뒤 AI 한 곳(scripts/ocr/occupation-fill.mjs, Lee 2026-12-09)이 정한다. 키워드 결과를 저장 칸에 보내지 않는다. 업직종을 고르지 않았으면 null(줄 없음). */
 export function occupationNotice(form: PostForm): string | null {
-  if (form.category === 'khac' && !form.subcategory && !form.customJob.trim()) return null
+  if (!categoryChosen(form)) return null
   const description = composeDescription({ work: workText(form), overtime: form.overtime, environment: form.environment, process: processText(form), benefitOther: form.benefitOther }) ?? ''
   const hit = occupationForPost({ category: form.category, subcategory: form.subcategory, title: form.title.trim(), description })
   return hit ? `Nghề phù hợp: ${occupationName(hit.occupation_code) ?? hit.occupation_code} (${hit.occupation_code}) · xác nhận theo nội dung công việc` : 'Sẽ được kiểm tra sau khi đăng'

@@ -18,7 +18,7 @@ import { RECRUITMENT_LABELS, SHIFT_LABELS } from '../lib/jobConditions'
 import { BENEFIT_TAG_OPTIONS, composeAge, composeDescription, composeHires, composeHours, composeLocation, composeSalary, normalizeVnPhone, type PayUnit } from '../lib/postJobForm'
 import type { PinPoint } from '../components/job-form/LocationPinPicker'
 import { PREVIEW_KEY } from '../lib/postJobPreview'
-import { addDays, buildJobFields, emptyPostForm, occupationNotice, preferenceText as preferenceTextOf, processText as processTextOf, workText, salaryNoteText as salaryNoteTextOf, saveJobPin, uploadJobPhotos, validatePostForm, type PostFieldKey } from '../lib/postJobSubmit'
+import { addDays, buildJobFields, categoryChosen, emptyPostForm, occupationNotice, preferenceText as preferenceTextOf, processText as processTextOf, requiredRowsDone, workText, salaryNoteText as salaryNoteTextOf, saveJobPin, uploadJobPhotos, validatePostForm, type PostFieldKey } from '../lib/postJobSubmit'
 import { AlbamonTemplateEditor } from '../components/template/AlbamonTemplate'
 import { sanitizeTemplateHtml } from '../lib/templateHtml'
 import { EMPTY_CONDITIONS, type JobConditions } from '../lib/jobConditions'
@@ -38,9 +38,10 @@ function randomPassword(): string {
 }
 
 // 화면 부품은 컴포넌트 밖에 둔다(안에 두면 입력할 때마다 칸이 새로 만들어져 커서가 빠진다).
-const Row = ({ label, req, count, children }: { label: string; req?: boolean; count?: string; children: ReactNode }) => (
+// 필수 줄(done을 받는 줄): 비었거나 틀리면 빨간 *, 제대로 채우면 초록 ✓(대표 2026-12-28). 색만으로 구분하지 않게 모양과 읽기용 글자를 함께 둔다.
+const Row = ({ label, done, count, children }: { label: string; done?: boolean; count?: string; children: ReactNode }) => (
   <div className="pj-row">
-    <div className="pj-row__label">{label}{req && <span className="pj-req">*</span>}{count && <span className="pj-count">{count}</span>}</div>
+    <div className="pj-row__label">{label}{done === false && <span className="pj-req">*</span>}{done && <span className="pj-ok"><span aria-hidden="true">✓</span><span className="visually-hidden">Đã điền</span></span>}{count && <span className="pj-count">{count}</span>}</div>
     <div className="pj-row__body">{children}</div>
   </div>
 )
@@ -163,6 +164,16 @@ export function PostJob() {
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [error])
+
+  // PC 오른쪽 상자(.pj-side__box)는 위 고정 머리 줄 바로 아래에 붙는다 — 머리 줄 높이가 화면 폭마다 달라 재서 넘긴다(대표 2026-12-28: 20px에 붙어 등록 버튼이 머리 줄 밑에 가려졌음).
+  useEffect(() => {
+    const header = document.querySelector<HTMLElement>('.layout__header')
+    if (!header || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const ro = new ResizeObserver(() => root.style.setProperty('--pj-header', `${header.offsetHeight}px`))
+    ro.observe(header)
+    return () => { ro.disconnect(); root.style.removeProperty('--pj-header') }
+  }, [])
 
   const fieldRefs: Record<PostFieldKey, RefObject<HTMLElement | null>> = { title: titleRef, company: companyRef, salary: salaryRef, time: timeRef, employment: employmentRef, deadline: deadlineRef, hires: hiresRef, age: ageRef, street: streetRef, description: descriptionRef, phone: employerPhoneRef, zalo: zaloRef }
   function goToField(ref: RefObject<HTMLElement | null>) {
@@ -445,14 +456,20 @@ export function PostJob() {
   const benefitText = [conditions.shuttleBus && 'Xe đưa đón', conditions.dormitory && 'Ký túc xá', conditions.mealProvided && 'Ăn ca',
     ...form.benefitTags, form.insurance && 'Bảo hiểm'].filter(Boolean).join(', ')
 
-  // Lee 2026-11-08 승인(6번): PC 오른쪽 체크 목록 — 필수 칸이 채워진 구역에 체크, 누르면 그 구역으로 이동
+  // 필수 줄 완료 판정 한 곳(등록 검사와 같음) — 줄의 ✓·초록 테두리와 아래 구역 체크가 같이 쓴다.
+  const done = requiredRowsDone(form, quickGuestMode)
+  const okBox = (ok: boolean) => ok ? ' pj-input--ok' : ''
+  const ageBad = composeAge(form.ageMin, form.ageMax) === null
+  const zaloBad = !form.zaloSameAsPhone && !!form.zalo.trim() && !normalizeVnPhone(form.zalo)
+
+  // Lee 2026-11-08 승인(6번): PC 오른쪽 체크 목록 — 필수 줄이 모두 채워진 구역에 체크, 누르면 그 구역으로 이동
   const sections: [string, string, boolean][] = [
-    ['pj-s1', 'Nội dung tuyển dụng', !!form.title.trim() && !!form.employmentType && (!!form.hires || form.hiresUndecided)],
-    ['pj-s2', 'Điều kiện làm việc', (form.hoursNegotiable || (!!form.timeStart && !!form.timeEnd)) && (form.salaryNegotiable || !!form.salaryAmount.trim())],
-    ['pj-s3', 'Nơi làm việc', !!form.street.trim() && !!form.province && !!form.company.trim()],
-    ['pj-s4', 'Hạn nộp · Cách ứng tuyển', form.ongoing || !!form.applicationDeadline || quickGuestMode],
-    ['pj-s5', 'Người liên hệ', !!normalizeVnPhone(form.employerPhone)],
-    ['pj-s6', 'Mô tả công việc', !!form.work.trim()],
+    ['pj-s1', 'Nội dung tuyển dụng', done.title && done.category && done.employment && done.hires && done.demographics],
+    ['pj-s2', 'Điều kiện làm việc', done.time && done.salary],
+    ['pj-s3', 'Nơi làm việc', done.address && done.region && done.company],
+    ['pj-s4', 'Hạn nộp · Cách ứng tuyển', done.deadline],
+    ['pj-s5', 'Người liên hệ', done.phone],
+    ['pj-s6', 'Mô tả công việc', done.description],
     ['pj-s7', 'Mô tả chi tiết', !!tplHtml],
   ]
   const goSection = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -490,18 +507,18 @@ export function PostJob() {
 
         <section className="pj-sec" id="pj-s1">
           <h2 className="pj-sec__h">Nội dung tuyển dụng</h2>
-          <Row label="Tiêu đề" req>
+          <Row label="Tiêu đề" done={done.title}>
             <div className="pj-line">
-              <input ref={titleRef} className="pj-input pj-input--grow" maxLength={40} value={form.title} onChange={(e) => set('title', e.target.value)}
+              <input ref={titleRef} className={`pj-input pj-input--grow${okBox(done.title)}`} maxLength={40} value={form.title} onChange={(e) => set('title', e.target.value)}
                 placeholder="Nhập tiêu đề (tối đa 40 ký tự / ví dụ: Tuyển công nhân lắp ráp linh kiện)" />
               <span className="pj-count">{form.title.length}/40</span>
             </div>
           </Row>
-          <Row label="Ngành nghề" req>
+          <Row label="Ngành nghề" done={done.category}>
             {/* 알바몬 '업직종 추가하기'처럼 짧은 버튼 → 선택 창(대분류·세부 두 칸). 고르면 버튼 옆에 고른 이름 */}
             <div className="pj-line">
-              <button type="button" className="pj-btn-line pj-btn-line--add" onClick={() => setCatOpen(true)}>+ {form.category === 'khac' && !form.subcategory && !form.customJob ? 'Chọn ngành nghề' : 'Đổi ngành nghề'}</button>
-              {(form.category !== 'khac' || form.subcategory || form.customJob) && (
+              <button type="button" className="pj-btn-line pj-btn-line--add" onClick={() => setCatOpen(true)}>+ {!categoryChosen(form) ? 'Chọn ngành nghề' : 'Đổi ngành nghề'}</button>
+              {categoryChosen(form) && (
                 <span className="pj-picked"><T>{CATEGORY_LABELS[form.category]}</T>{form.subcategory && subcategoryOptions?.[form.subcategory] ? ` › ${subcategoryOptions[form.subcategory]}` : ''}{form.customJob && ` › ${form.customJob}`}</span>
               )}
             </div>
@@ -509,7 +526,7 @@ export function PostJob() {
             {occupationNotice(form) && <p className="pj-hint">{occupationNotice(form)}</p>}
             <Check checked={form.beginner} onChange={(v) => set('beginner', v)}>Không cần kinh nghiệm</Check>
           </Row>
-          <Row label="Hình thức" req count={`${(form.employmentType ? 1 : 0) + (form.employmentTypeExtra || conditions.recruitmentType === 'agency' ? 1 : 0)}/2`}>
+          <Row label="Hình thức" done={done.employment} count={`${(form.employmentType ? 1 : 0) + (form.employmentTypeExtra || conditions.recruitmentType === 'agency' ? 1 : 0)}/2`}>
             <div className="pj-chips" role="group" aria-label="Hình thức làm việc">
               {([['full_time', 'Chính thức'], ['seasonal', 'Thời vụ'], ['part_time', 'Part-time']] as const).map(([v, t], i) => (
                 <button key={v} ref={i === 0 ? employmentRef : undefined} type="button" aria-pressed={form.employmentType === v} onClick={() => set('employmentType', v)}>{t}</button>
@@ -521,16 +538,16 @@ export function PostJob() {
               ))}
             </div>
           </Row>
-          <Row label="Số lượng tuyển" req>
+          <Row label="Số lượng tuyển" done={done.hires}>
             <div className="pj-line">
-              <input ref={hiresRef} inputMode="numeric" className="pj-input pj-input--num" value={form.hires} disabled={form.hiresUndecided}
+              <input ref={hiresRef} inputMode="numeric" className={`pj-input pj-input--num${okBox(done.hires && !form.hiresUndecided)}`} value={form.hires} disabled={form.hiresUndecided}
                 onChange={(e) => set('hires', e.target.value.replace(/\D/g, ''))} />
               <span className="pj-suffix">người</span>
               <Check checked={form.hiresUndecided} onChange={(v) => set('hiresUndecided', v)}>Chưa xác định</Check>
               <Check checked={form.withFriends} onChange={(v) => set('withFriends', v)}>Có thể đi làm cùng bạn bè</Check>
             </div>
           </Row>
-          <Row label="Giới tính·Tuổi·Học vấn" req>
+          <Row label="Giới tính·Tuổi·Học vấn" done={done.demographics}>
             <div className="pj-line">
               <span>{demogText}</span>
               <button type="button" className="pj-link" onClick={() => setShowDemog((v) => !v)}>Thay đổi {showDemog ? '▴' : '▾'}</button>
@@ -550,14 +567,15 @@ export function PostJob() {
                   </div>
                 )}
                 <div className="pj-line">
-                  <input ref={ageRef} inputMode="numeric" className="pj-input" style={{ width: 90 }} value={form.ageMin} onChange={(e) => set('ageMin', e.target.value.replace(/\D/g, ''))} placeholder="18" aria-label="Tuổi từ" />
+                  <input ref={ageRef} inputMode="numeric" className={`pj-input${ageBad ? ' pj-input--bad' : ''}`} style={{ width: 90 }} value={form.ageMin} onChange={(e) => set('ageMin', e.target.value.replace(/\D/g, ''))} placeholder="18" aria-label="Tuổi từ" />
                   <span>~</span>
-                  <input inputMode="numeric" className="pj-input" style={{ width: 90 }} value={form.ageMax} onChange={(e) => set('ageMax', e.target.value.replace(/\D/g, ''))} placeholder="45" aria-label="Tuổi đến" />
+                  <input inputMode="numeric" className={`pj-input${ageBad ? ' pj-input--bad' : ''}`} style={{ width: 90 }} value={form.ageMax} onChange={(e) => set('ageMax', e.target.value.replace(/\D/g, ''))} placeholder="45" aria-label="Tuổi đến" />
                   <span>tuổi</span>
                   <select className="pj-select" style={{ width: 200 }} value={form.education} onChange={(e) => set('education', e.target.value)} aria-label="Học vấn">
                     <option value="">Không yêu cầu học vấn</option><option>THCS</option><option>THPT</option><option>Trung cấp</option><option>Cao đẳng</option><option>Đại học</option>
                   </select>
                 </div>
+                {ageBad && <p className="pj-error">Độ tuổi không hợp lệ (15–70, từ nhỏ đến lớn).</p>}
               </div>
             )}
           </Row>
@@ -597,15 +615,15 @@ export function PostJob() {
               <Check checked={form.daysNegotiable} onChange={(v) => set('daysNegotiable', v)}>Thỏa thuận</Check>
             </div>
           </Row>
-          <Row label="Giờ làm việc" req>
+          <Row label="Giờ làm việc" done={done.time}>
             <div className="pj-line">
               {/* 2026-10-30 Lee: 브라우저 시계 입력은 언어(예: 한국어 "오전")가 붙는다 → 알바몬처럼 고르기 칸, 30분 단위 24시간. */}
-              <select ref={timeRef} className="pj-select pj-select--round" style={{ width: 180 }} value={form.timeStart} disabled={form.hoursNegotiable}
+              <select ref={timeRef} className={`pj-select pj-select--round${okBox(done.time && !form.hoursNegotiable)}`} style={{ width: 180 }} value={form.timeStart} disabled={form.hoursNegotiable}
                 onChange={(e) => set('timeStart', e.target.value)} aria-label="Giờ bắt đầu">
                 <option value="">Giờ bắt đầu</option>
                 {TIME_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
-              <select className="pj-select pj-select--round" style={{ width: 180 }} value={form.timeEnd} disabled={form.hoursNegotiable}
+              <select className={`pj-select pj-select--round${okBox(done.time && !form.hoursNegotiable)}`} style={{ width: 180 }} value={form.timeEnd} disabled={form.hoursNegotiable}
                 onChange={(e) => set('timeEnd', e.target.value)} aria-label="Giờ kết thúc">
                 <option value="">Giờ kết thúc</option>
                 {TIME_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -626,13 +644,13 @@ export function PostJob() {
               <Check checked={conditions.weekendWork === true} onChange={(v) => setConditions((c) => ({ ...c, weekendWork: v ? true : null }))}>Làm cuối tuần</Check>
             </div>
           </Row>
-          <Row label="Lương" req>
+          <Row label="Lương" done={done.salary}>
             <div className="pj-line">
               <select className="pj-select pj-select--round" style={{ width: 140 }} value={form.salaryUnit} disabled={form.salaryNegotiable}
                 onChange={(e) => set('salaryUnit', e.target.value as PayUnit)}>
                 <option value="hour">Theo giờ</option><option value="day">Theo ngày</option><option value="month">Theo tháng</option>
               </select>
-              <input ref={salaryRef} className="pj-input pj-input--round" style={{ flex: '1 1 220px' }} value={form.salaryAmount} disabled={form.salaryNegotiable}
+              <input ref={salaryRef} className={`pj-input pj-input--round${okBox(done.salary && !form.salaryNegotiable)}`} style={{ flex: '1 1 220px' }} value={form.salaryAmount} disabled={form.salaryNegotiable}
                 onChange={(e) => set('salaryAmount', e.target.value)} placeholder="Nhập số tiền (ví dụ 9.000.000 đ)" />
             </div>
             <div className="pj-checks">
@@ -674,8 +692,8 @@ export function PostJob() {
 
         <section className="pj-sec" id="pj-s3">
           <h2 className="pj-sec__h">Nơi làm việc</h2>
-          <Row label="Địa chỉ" req>
-            <input ref={streetRef} className="pj-input" value={form.street} onChange={(e) => set('street', e.target.value)} placeholder="Số nhà, đường (ví dụ: 33 Lý Thái Tổ)" />
+          <Row label="Địa chỉ" done={done.address}>
+            <input ref={streetRef} className={`pj-input${okBox(done.address)}`} value={form.street} onChange={(e) => set('street', e.target.value)} placeholder="Số nhà, đường (ví dụ: 33 Lý Thái Tổ)" />
             <div className="pj-map">
               <div className="pj-map__bar">
                 <span>{pin ? `Đã chọn: ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : 'Bấm vào bản đồ để chọn đúng nơi làm việc'}</span>
@@ -687,27 +705,27 @@ export function PostJob() {
               <VietMapPinPicker value={pin} center={mapCenter} onChange={setPin} />
             </div>
           </Row>
-          <Row label="Khu vực" req count={`${[form.province, form.ward].filter(Boolean).length}/2`}>
+          <Row label="Khu vực" done={done.region} count={`${[form.province, form.ward].filter(Boolean).length}/2`}>
             <div className="pj-line">
-              <select className="pj-select" style={{ flex: '1 1 200px' }} value={form.province} onChange={(e) => { setWardTyping(false); setForm((f) => ({ ...f, province: e.target.value, ward: '' })) }}>
+              <select className={`pj-select${okBox(done.region)}`} style={{ flex: '1 1 200px' }} value={form.province} onChange={(e) => { setWardTyping(false); setForm((f) => ({ ...f, province: e.target.value, ward: '' })) }}>
                 <option value="">Tỉnh / Thành phố</option>
                 {VN_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
-              <select className="pj-select" style={{ flex: '1 1 200px' }} value={wardOwn ? OWN_WARD : form.ward} disabled={!form.province}
+              <select className={`pj-select${okBox(done.region)}`} style={{ flex: '1 1 200px' }} value={wardOwn ? OWN_WARD : form.ward} disabled={!form.province}
                 onChange={(e) => { const own = e.target.value === OWN_WARD; setWardTyping(own); set('ward', own ? '' : e.target.value) }}>
                 <option value="">Phường / Xã</option>
                 {wardList.map((w) => <option key={w} value={w}>{w}</option>)}
                 <option value={OWN_WARD}>Không có trong danh sách — tự nhập</option>
               </select>
             </div>
-            {wardOwn && <input className="pj-input" style={{ marginTop: 8 }} maxLength={60} autoFocus={wardTyping} value={form.ward} onChange={(e) => { setWardTyping(true); set('ward', e.target.value) }}
+            {wardOwn && <input className={`pj-input${okBox(done.region)}`} style={{ marginTop: 8 }} maxLength={60} autoFocus={wardTyping} value={form.ward} onChange={(e) => { setWardTyping(true); set('ward', e.target.value) }}
               aria-label="Phường / Xã" placeholder="Tự nhập phường / xã, ví dụ: Phường Võ Cường" />}
           </Row>
           <Row label="KCN / Nhà máy">
             <input className="pj-input" value={form.park} onChange={(e) => set('park', e.target.value)} placeholder="Ví dụ: KCN Quế Võ III (tuỳ chọn)" />
           </Row>
-          <Row label="Tên công ty" req count={`${form.company.length}/30`}>
-            <input ref={companyRef} className="pj-input" maxLength={30} value={form.company} onChange={(e) => set('company', e.target.value)} placeholder="Công ty TNHH ..." />
+          <Row label="Tên công ty" done={done.company} count={`${form.company.length}/30`}>
+            <input ref={companyRef} className={`pj-input${okBox(done.company)}`} maxLength={30} value={form.company} onChange={(e) => set('company', e.target.value)} placeholder="Công ty TNHH ..." />
             <div className="pj-note">Gợi ý: Tên công ty + (chi nhánh). Không ghi quảng cáo quá mức.</div>
           </Row>
           <Row label="Ảnh·Video">
@@ -732,13 +750,13 @@ export function PostJob() {
 
         <section className="pj-sec" id="pj-s4">
           <h2 className="pj-sec__h">Hạn nộp · Cách ứng tuyển</h2>
-          <Row label="Hạn nộp hồ sơ" req>
+          <Row label="Hạn nộp hồ sơ" done={done.deadline}>
             <div className="pj-line">
               <div className="pj-seg" role="group" aria-label="Hạn nộp">
                 <button type="button" aria-pressed={!form.ongoing} onClick={() => set('ongoing', false)}>Chọn ngày</button>
                 {!quickGuestMode && <button type="button" aria-pressed={form.ongoing} onClick={() => setForm((f) => ({ ...f, ongoing: true, applicationDeadline: '' }))}>Tuyển liên tục</button>}
               </div>
-              {!form.ongoing && <input ref={deadlineRef} type="date" className="pj-input" style={{ width: 200 }} value={form.applicationDeadline} onChange={(e) => set('applicationDeadline', e.target.value)} />}
+              {!form.ongoing && <input ref={deadlineRef} type="date" className={`pj-input${okBox(!!form.applicationDeadline.trim())}`} style={{ width: 200 }} value={form.applicationDeadline} onChange={(e) => set('applicationDeadline', e.target.value)} />}
             </div>
           </Row>
           <Row label="Cách ứng tuyển">
@@ -759,16 +777,17 @@ export function PostJob() {
           <Row label="Tên người liên hệ">
             <input className="pj-input" style={{ width: 320 }} value={form.contactName} onChange={(e) => set('contactName', e.target.value)} placeholder="Ví dụ: Chị Lan" />
           </Row>
-          <Row label="Điện thoại" req>
+          <Row label="Điện thoại" done={done.phone}>
             <div className="pj-line">
-              <input ref={employerPhoneRef} className={`pj-input${phoneBad ? ' pj-input--bad' : ''}`} style={{ width: 320 }} value={form.employerPhone}
+              <input ref={employerPhoneRef} className={`pj-input${phoneBad ? ' pj-input--bad' : okBox(!!normalizeVnPhone(form.employerPhone))}`} style={{ width: 320 }} value={form.employerPhone}
                 onChange={(e) => set('employerPhone', e.target.value)} inputMode="tel" autoComplete="tel" placeholder="0912 345 678" />
               <Check checked={form.zaloSameAsPhone} onChange={(v) => set('zaloSameAsPhone', v)}>Zalo cùng số</Check>
             </div>
             {phoneBad && <p className="pj-error">Số điện thoại không hợp lệ</p>}
             {!form.zaloSameAsPhone && (
-              <input ref={zaloRef} className="pj-input" style={{ width: 320 }} value={form.zalo} onChange={(e) => set('zalo', e.target.value)} inputMode="tel" placeholder="Số Zalo" />
+              <input ref={zaloRef} className={`pj-input${zaloBad ? ' pj-input--bad' : okBox(!!form.zalo.trim())}`} style={{ width: 320 }} value={form.zalo} onChange={(e) => set('zalo', e.target.value)} inputMode="tel" placeholder="Số Zalo" />
             )}
+            {zaloBad && <p className="pj-error">Số Zalo không hợp lệ.</p>}
           </Row>
           <Row label="Tuỳ chọn">
             <div className="pj-checks">
@@ -780,8 +799,8 @@ export function PostJob() {
 
         <section className="pj-sec" id="pj-s6">
           <h2 className="pj-sec__h">Mô tả công việc</h2>
-          <Row label="Nội dung công việc" req>
-            <textarea ref={descriptionRef} className="pj-textarea" value={form.work} onChange={(e) => set('work', e.target.value)} placeholder="Nhập nội dung công việc" />
+          <Row label="Nội dung công việc" done={done.description}>
+            <textarea ref={descriptionRef} className={`pj-textarea${okBox(done.description)}`} value={form.work} onChange={(e) => set('work', e.target.value)} placeholder="Nhập nội dung công việc" />
           </Row>
           <Row label="Tăng ca">
             <input className="pj-input" value={form.overtime} onChange={(e) => set('overtime', e.target.value)} placeholder="Tiền tăng ca, hệ số (ví dụ: 45.000đ/giờ, x1.5)" />
@@ -811,6 +830,7 @@ export function PostJob() {
       </div>
 
       <aside className="pj-side" aria-label="Tiến độ điền tin">
+        <div className="pj-side__box">
         <button type="button" className="pj-side__save" onClick={saveDraft} disabled={submitting}>Lưu tạm</button>
         <button type="submit" form="pj-form" className="pj-side__done" disabled={submitting || employerCheck === 'checking'}>{submitting ? 'Đang đăng...' : 'Đăng tin'}</button>
         <ul className="pj-side__list">
@@ -827,6 +847,7 @@ export function PostJob() {
           <button type="button" onClick={() => openPreview(true)}><b>Xem trước</b><span>Mobile</span></button>
         </div>
         <button type="button" className="pj-side__clear" onClick={clearForm} disabled={submitting}>Xoá form</button>
+        </div>
       </aside>
       {prefOpen && (
         <div className="pj-modal" role="dialog" aria-modal aria-label="Điều kiện ưu tiên" onClick={(e) => { if (e.target === e.currentTarget) setPrefOpen(false) }}>
