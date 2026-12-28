@@ -60,7 +60,7 @@ assert(usesAlbamonLayout('sb-4879'), 'former Quyền lợi job (ADTEK) uses 4-se
 {
   const long = ['Thưởng đủ 3 tháng: 6.000.000đ/CNV mới (Tháng 1: 1.000.000đ, Tháng 2: 2.000.000đ, Tháng 3: 3.000.000đ)', 'Thưởng đủ 3 tháng: 9.000.000đ/CNV mới (Tháng 1: 2.000.000đ, Tháng 2: 3.000.000đ, Tháng 3: 4.000.000đ)']
   const c = albamonCompose(detailSections(['Thu nhập', ...long].join('\n')).sections, {})
-  assert(JSON.stringify(c.allowance) === JSON.stringify(['Thưởng đủ 3 tháng: 6 triệu/CNV mới', 'Thưởng đủ 3 tháng: 9 triệu/CNV mới']), 'short allowance: ' + JSON.stringify(c.allowance))
+  assert(JSON.stringify(c.allowance) === JSON.stringify(['Thưởng đủ 3 tháng: 6 triệu', 'Thưởng đủ 3 tháng: 9 triệu']), 'short allowance: ' + JSON.stringify(c.allowance))
   assert(long.every((l) => c.detail.flatMap((x) => x.lines).includes(l)), '④ keeps the full bonus lines')
   for (const [from, to] of [
     ['Tổng thưởng: 1.500.000đ (thưởng một lần theo từng mốc).', 'Tổng thưởng: 1,5 triệu (thưởng một lần theo từng mốc).'],
