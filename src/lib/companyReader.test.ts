@@ -1,6 +1,6 @@
 // 회사 이름 읽기 한 곳(Lee 2026-11-07). 실제 공고 사례를 모두 여기 모은다 — 새 사례는 여기 추가하고 companyReader.ts를 고친다.
 // (옛 페이스북 수집기 extract_company 시험 사례를 옮기고, 2026-11-07 잘못 읽은 실제 글을 더했다.)
-import { readCompany, hasNameWord, readWorkplace, checkAiCompany } from './companyReader.ts'
+import { readCompany, hasNameWord, readWorkplace, checkAiCompany, hiresForOthers } from './companyReader.ts'
 const fails: string[] = []
 function eq(a: unknown, b: unknown, name: string) { if (JSON.stringify(a) !== JSON.stringify(b)) fails.push(`${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
 const n = (t: string) => readCompany(t).name
@@ -119,5 +119,9 @@ eq(n('Ms Hương'), '', 'Ms + name is not company')
 eq(n('SAIGON RETRO CẦN TUYỂN 5 NỮ NHÂN VIÊN PHỤC VỤ BAR, QUẬN 1\nLiên hệ Chị Cindy'), 'SAIGON RETRO', 'title shop name, not contact person')
 eq(n('Anh Đức Bakery tuyển nhân viên bán hàng'), 'Anh Đức Bakery', "'anh' shop name stays")
 eq(n('Cô Ba Bakery tuyển nhân viên'), 'Cô Ba Bakery', 'honorific + shop word stays a shop')
+// 2026-12-28 대표 "소개소 글만 소개소로": 이름 없는 글은 다른 회사를 위해 뽑는 문구만 본다
+eq(hiresForOthers('Tuyển 20 công nhân cho công ty điện tử'), true, 'hiring for another company')
+eq(hiresForOthers('Bên em cung ứng lao động'), true, 'labour supplier')
+eq(hiresForOthers('Quán ăn cần tuyển phục vụ, 174 Hoàng Hoa Thám'), false, 'a shop hiring for itself is not an agency')
 if (fails.length) throw new Error('\n' + fails.join('\n'))
 console.log('companyReader: 옛 사례 · 2026-11-07 잘못 읽은 글 · 가게 이름 · 소개소/수수료 통과')
