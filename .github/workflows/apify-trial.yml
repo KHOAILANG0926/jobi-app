@@ -1,9 +1,15 @@
 name: Apify Facebook 그룹 읽기 시험 (수동, 저장 없음)
 
-# #1925: 공개 그룹 1곳을 최대 20건, 지출 상한 0.5달러로 한 번 읽어 지금 수집기와 비교한다. 정기 실행 없음.
+# #1925: 그룹마다 최대 20건을 한 번 읽어 어느 그룹이 쓸 만한지 센다. one = 박닌 1곳, all = 수집 대상 그룹 전부(전체 지출 상한 2.5달러). 정기 실행 없음.
 # 받는 곳·DB·AI로 보내지 않고, 공개 저장소라 기록에는 건수와 비용만 남는다(crawler/apify_trial.py, 시험 crawler/test_apify_trial.py).
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: '읽을 그룹: one = 박닌 1곳(약 0.1달러) / all = 수집 대상 그룹 전부(상한 2.5달러)'
+        type: choice
+        options: [one, all]
+        default: one
 
 permissions:
   contents: read
@@ -17,7 +23,7 @@ jobs:
     if: github.ref == 'refs/heads/master'
     environment: ops-keys  # APIFY_API_TOKEN은 ops-keys 환경 열쇠(master만)
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,4 +40,5 @@ jobs:
         working-directory: crawler
         env:
           APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+          TRIAL_SCOPE: ${{ inputs.scope }}
         run: python -u apify_trial.py
