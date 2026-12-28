@@ -6,7 +6,7 @@ import { balanceConditionColumns, detailSections, salaryAmounts, DETAIL_LABELS, 
 import { deadlineBadge, SALARY_BASIS_LABEL, contactOf, jobTags, salaryPeriodLabel, shiftLabel, weekendLabel } from '../../lib/jobDetailView'
 import { formatDeadlineVi } from '../../lib/jobUtils'
 import { RECRUITMENT_LABELS } from '../../lib/jobConditions'
-import { albamonCompose, albamonConditionLines, insuranceTags, sourceAgeValue, usesAlbamonLayout } from '../../lib/jobQuyenLoi'
+import { albamonCompose, albamonConditionLines, insuranceTags, roleBonusCell, sourceAgeValue, usesAlbamonLayout } from '../../lib/jobQuyenLoi'
 import { roleConditionSummary, roleSalaryLines, roleSalaryRows, descriptionRoleGroups, type RoleSection } from '../../lib/jobRolePresentation'
 import { recruitOrdered } from '../../lib/recruitColumns'
 import { sourceRecruitmentRoles } from '../../lib/sourceRecruitmentRoles'
@@ -79,7 +79,8 @@ export function buildDetailModel(job: Job): DetailModel {
   const shift = shiftLabel(job)
   const weekend = weekendLabel(job.weekendWork)
   const employmentText = employmentTextOf(job, roleSummary, sourceRoles, nonEmpty(job.workPeriod))
-  const salaryNote = rolePay.length ? undefined : nonEmpty(job.salaryNote)
+  const roleBonus = roleBonusCell(compose?.allowance ?? [], job.salaryNote)   // 웹 상세와 같은 함수(대표 2026-12-28)
+  const salaryNote = rolePay.length || roleBonus.length ? undefined : nonEmpty(job.salaryNote)
   const isAllowanceNote = isAllowanceNoteOf(salaryNote)
 
   const benefits: DetailBenefit[] = benefitFlags(job, roleSummary)
@@ -106,7 +107,7 @@ export function buildDetailModel(job: Job): DetailModel {
       note: salaryNote && !isAllowanceNote ? salaryNote : undefined,
     },
   } : null
-  const allowanceRow = !compose
+  const allowanceRow = roleBonus.length ? linesRow('allowance', 'Phụ cấp · Thưởng', roleBonus) : !compose
     ? condRow('allowance', 'Phụ cấp · Thưởng', isAllowanceNote ? salaryNote : undefined)
     : linesRow('allowance', 'Phụ cấp · Thưởng', isAllowanceNote && salaryNote ? [salaryNote, ...compose.allowance.filter((l) => l.trim() !== salaryNote.trim())] : compose.allowance)
   const hoursRow = hoursText || !compose ? condRow('hours', 'Thời gian làm việc', hoursText) : linesRow('hours', 'Thời gian làm việc', compose.hours)

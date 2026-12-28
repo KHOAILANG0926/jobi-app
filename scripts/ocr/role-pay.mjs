@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { askJSON, READ_MAX_TOKENS } from './ai-ask.mjs'
 import { NO_LIMITS } from './ai-limits.mjs'
 import { MULTI_ROLE_SALARY } from '../../src/lib/salaryReader.ts'
+import { needsBonusRole, roleBonusLine } from '../../src/lib/jobQuyenLoi.ts'
 
 export const ROLE_PAY_PROMPT = (post) => `Read the Vietnamese job post below as a whole. It hires for several jobs whose pay differs. For each job, find the pay that the post gives for that job.
 Rules:
@@ -86,5 +87,66 @@ export async function fillRolePay(client, { write, skipIds = [], notTest = 'true
     } catch (e) { done.failed++; await limits.fail(job.id, 'role-pay', hash, e); log(`::warning::#${job.id} 직무별 급여 읽기 못 함: ${String(e?.message ?? '').slice(0, 120)}`) }
   }
   log(`직무별 급여${write ? '' : '(저장 없는 시험)'}: 대상 ${done.target} · 짝 맞음 ${done.ok} · 짝 없음 ${done.none} · 못 읽음 ${done.failed}`)
+  return done
+}
+
+// 직무별 상여 짝(대표 2026-12-28 "짧게 바꾸기"): 같은 이름의 상여가 금액만 다르게 여러 번 나오는 글("Thưởng đủ 3 tháng" 6 triệu·9 triệu)만,
+// 어느 직무 것인지 위와 같은 원문 대조(checkRolePay)로 읽어 같은 급여 메모 칸에 '직무: Thưởng …: 금액' 줄로 둔다. 상세 근무조건 수당 칸(roleBonusCell)만 읽는다.
+// 짝을 못 지으면 직무 이름을 붙이지 않는다(추정 금지) — 화면은 총액만 짧게 보인다.
+export const ROLE_BONUS_PROMPT = (post) => `Read the Vietnamese job post below as a whole. It hires for several jobs whose bonus differs. For each job, find the bonus that the post gives for that job.
+Rules:
+- One entry per job that has its own stated bonus, in the order of the post.
+- role: the job name exactly as written in the post, as short as possible, without numbering, list marks or a label such as "Vị trí tuyển:".
+- pay: the bonus name and its total amount exactly as written, copied as one continuous piece (for example "Thưởng chuyên cần: 500.000đ/tháng"). Leave out the monthly breakdown after the total.
+- quote: one continuous piece copied exactly from the post, line breaks included, that contains both this role and this bonus and shows that they belong together. As short as possible.
+- Do not translate, correct, compute, convert, merge or guess anything. Leave out a job when the post does not show which bonus is for it. Use an empty list if the post does not give different bonuses for different jobs.
+Answer only JSON: {"items": [{"role": "<exact text>", "pay": "<exact text>", "quote": "<exact text>"}]}
+
+Post text:
+"""
+${post}
+"""`
+
+/** 원문 대조를 통과하고, 화면이 직무별 상여 줄로 읽을 수 있을 때만 인정한다. */
+export async function readRoleBonusByAi(source, ask = (p) => askJSON(p, { maxTokens: READ_MAX_TOKENS, strict: true })) {
+  const text = String(source ?? '').slice(0, 20000)
+  const { items, reason } = checkRolePay(await ask(ROLE_BONUS_PROMPT(text)), text)
+  return items.length && !rolePayNote(items).split('\n').every(roleBonusLine) ? { items: [], reason: 'not_bonus' } : { items, reason }
+}
+/** 급여 메모에 상여 줄을 더한 글자(이미 있는 직무별 급여 줄은 그대로). */
+export const withBonusNote = (note, items) => [String(note ?? '').trim(), rolePayNote(items)].filter(Boolean).join('\n')
+const BONUS_RULE = createHash('md5').update(ROLE_BONUS_PROMPT('') + checkRolePay).digest('hex').slice(0, 8)
+export const roleBonusHash = (source) => createHash('md5').update(`${BONUS_RULE}|${source ?? ''}`).digest('hex')
+
+/** 대상: 공개 중인 수집·관리자 공고 가운데 위 글(needsBonusRole). 급여 메모에 사람이 쓴 글이 있으면 건드리지 않는다(비었거나 직무별 급여 줄일 때만 더함). */
+export async function fillRoleBonus(client, { write, skipIds = [], notTest = 'true', read = readRoleBonusByAi, limits = NO_LIMITS, log = console.log } = {}) {
+  const { rows } = await client.query(`
+    select id, origin, active, source_text, images, description, salary_note, ocr_check->'role_bonus'->>'hash' as asked
+    from public.local_jobs
+    where active and description ~* 'thưởng|phụ cấp|trợ cấp|khích lệ' and coalesce(source_text, '') <> '' and origin in ('crawler', 'admin')
+      and (coalesce(btrim(salary_note), '') = '' or salary = $1)
+      and id <> all($2::bigint[]) and ${notTest}
+    order by id desc limit 2000`, [MULTI_ROLE_SALARY, skipIds])
+  const noteLines = (j) => String(j.salary_note ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+  const jobs = rows.filter((j) => needsBonusRole(j.description) && noteLines(j).every((l) => /^[^:]+: .*\d/u.test(l) && !roleBonusLine(l)))
+  const done = { target: jobs.length, ok: 0, none: 0, failed: 0 }
+  for (const job of jobs) {
+    const hash = roleBonusHash(job.source_text)
+    if (job.asked === hash || !(await limits.allow(job.id, 'role-bonus', hash))) continue
+    try {
+      const { items, reason } = await read(job.source_text)
+      if (items.length) { done.ok++; log(`#${job.id} 직무별 상여 ${items.length}: ${items.map((x) => `${x.role} = ${x.pay}`).join(' | ')}`) }
+      else { done.none++; log(`#${job.id} 직무별 상여 짝 없음: ${reason}`) }
+      if (!write) continue
+      if (items.length) {
+        const r = await client.query('select public.ingest_job($1::jsonb) as job_id', [JSON.stringify({
+          channel: job.origin === 'crawler' ? 'crawler_other' : 'admin', job_id: job.id, refresh: true, update_fields: ['salary_note'],
+          source_text: job.source_text, images: job.images ?? null, salary_note: withBonusNote(job.salary_note, items) })])
+        if (Number(r.rows[0]?.job_id) !== Number(job.id)) throw new Error('ingest_job returned wrong id')
+      }
+      await client.query('select public.job_judgment_write($1, $2::jsonb)', [job.id, JSON.stringify({ merge: { role_bonus: { hash, reason, count: items.length } } })])
+    } catch (e) { done.failed++; await limits.fail(job.id, 'role-bonus', hash, e); log(`::warning::#${job.id} 직무별 상여 읽기 못 함: ${String(e?.message ?? '').slice(0, 120)}`) }
+  }
+  log(`직무별 상여${write ? '' : '(저장 없는 시험)'}: 대상 ${done.target} · 짝 맞음 ${done.ok} · 짝 없음 ${done.none} · 못 읽음 ${done.failed}`)
   return done
 }

@@ -13,6 +13,7 @@ assert(texts.includes('Lương: 8.000.000 - 10.000.000đ/tháng'), '1a 글머리
 assert(!texts.some((t) => /0912/.test(t)), '1b 번호를 번역에 보내지 않음')
 assert(texts.includes('Liên hệ: (chị Mai)') || texts.some((t) => t.startsWith('Liên hệ')), '1c 번호 지운 줄은 남김')
 assert(!texts.includes('2024'), '1d 숫자뿐인 줄 뺌')
+assert(translatableTexts({ description: 'Thu nhập\nThưởng đủ 3 tháng: 6.000.000đ (Tháng 1: 1.000.000đ, Tháng 2: 5.000.000đ)' }).includes('Thưởng đủ 3 tháng: 6 triệu'), '1e 근무조건 수당 칸이 줄여 보여 주는 글자도 열쇠')
 assert(new Set(texts).size === texts.length, '1f 중복 없음')
 // 2) 화면 찾기: 글머리·공백이 달라도, 번호가 남아 있어도 같은 번역
 const pairs: Record<string, string> = { 'Lương: 8.000.000 - 10.000.000đ/tháng': '급여: 8.000.000 - 10.000.000동/월' }

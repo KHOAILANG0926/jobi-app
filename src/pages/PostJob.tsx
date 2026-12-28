@@ -17,6 +17,7 @@ import { shrinkImage } from '../lib/imageResize'
 import { RECRUITMENT_LABELS, SHIFT_LABELS } from '../lib/jobConditions'
 import { BENEFIT_TAG_OPTIONS, composeAge, composeDescription, composeHires, composeHours, composeLocation, composeSalary, normalizeVnPhone, withDong, type PayUnit } from '../lib/postJobForm'
 import type { PinPoint } from '../components/job-form/LocationPinPicker'
+import { fetchPinAddress, fillFromPin, type PinAddress } from '../lib/pinAddress'
 import { PREVIEW_KEY } from '../lib/postJobPreview'
 import { addDays, buildJobFields, categoryChosen, emptyPostForm, occupationNotice, preferenceText as preferenceTextOf, processText as processTextOf, reviewWebPost, workText, salaryNoteText as salaryNoteTextOf, saveJobPin, uploadJobPhotos, type PostRequiredRow, type WebPostField } from '../lib/postJobSubmit'
 import { AlbamonTemplateEditor } from '../components/template/AlbamonTemplate'
@@ -195,10 +196,28 @@ export function PostJob() {
   // 없어 undefined — 그 경우 소분류 select를 아예 숨긴다.
   const subcategoryOptions = SUBCATEGORY_LABELS[form.category]
   const mapCenter = useMemo(() => findRegionCenter([form.ward, form.province].filter(Boolean).join(', ')) ?? { lat: 21.1861, lng: 106.0763 }, [form.ward, form.province])
+  // 지도에서 고른 자리의 주소를 주소·지역 칸에 채운다(대표 2026-12-28). 직접 쓴 칸은 그대로 두고, 늦게 온 지난 답은 버린다.
+  const pinTurn = useRef(0)
+  const pinFilled = useRef<PinAddress | null>(null)
+  const pickPin = async (p: PinPoint | null) => {
+    const turn = ++pinTurn.current
+    setPin(p)
+    if (!p) return
+    const got = await fetchPinAddress(p)
+    if (turn !== pinTurn.current) return
+    if (!got) return flash('Chưa lấy được địa chỉ của vị trí này. Bạn hãy tự nhập địa chỉ.')
+    const last = pinFilled.current
+    setWardTyping(false)
+    setForm((f) => {
+      const { next, auto } = fillFromPin(f, last, got, VN_PROVINCES, VN_WARDS_BY_PROVINCE)
+      pinFilled.current = auto
+      return { ...f, ...next }
+    })
+  }
   const useMyLocation = () => {
     const failed = () => flash('Không lấy được vị trí hiện tại. Hãy bấm vào bản đồ.')
     if (!navigator.geolocation) return failed()
-    navigator.geolocation.getCurrentPosition((pos) => setPin({ lat: pos.coords.latitude, lng: pos.coords.longitude }), failed, { timeout: 10000 })
+    navigator.geolocation.getCurrentPosition((pos) => void pickPin({ lat: pos.coords.latitude, lng: pos.coords.longitude }), failed, { timeout: 10000 })
   }
 
   // 2026-09-20 사용자 지시("가입 자체가 너무 귀찮다는 의견이 많아" — 로그인
@@ -231,7 +250,7 @@ export function PostJob() {
   const flash = (t: string) => { setToast(t); window.setTimeout(() => setToast(''), 2000) }
   const clearForm = () => {
     if (!window.confirm(tr('Xoá toàn bộ nội dung đã nhập?'))) return
-    setForm(emptyForm); setConditions(EMPTY_CONDITIONS); setPin(null); setTried(false); clearPhotos()
+    setForm(emptyForm); setConditions(EMPTY_CONDITIONS); void pickPin(null); setTried(false); clearPhotos()
   }
   const saveDraft = () => {
     const at = new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
@@ -349,7 +368,7 @@ export function PostJob() {
         if (!pin) return
         if (!(await saveJobPin(jobId, token, location, pin))) setPinWarning(true)
       }
-      const resetForm = () => { setForm(emptyForm); setConditions(EMPTY_CONDITIONS); setPin(null); setTried(false); dropDraft() }
+      const resetForm = () => { setForm(emptyForm); setConditions(EMPTY_CONDITIONS); void pickPin(null); setTried(false); dropDraft() }
       // 유료 신청은 공고가 저장된 뒤에 보낸다. 실패해도 등록은 끝난 것이고, 입금 안내 자리에서 다시 보낼 수 있다.
       const placeOrder = async (job: Job) => {
         if (plan) setOrder({ job, placed: { plan, sent: await submitPremiumOrder(job, plan, form.employerPhone) } })
@@ -738,10 +757,10 @@ export function PostJob() {
                 <span>{pin ? `Đã chọn: ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : mapDown ? 'Bản đồ không tải được. Bạn vẫn có thể đăng tin chỉ với địa chỉ.' : 'Bấm vào bản đồ để chọn đúng nơi làm việc'}</span>
                 <span className="pj-line">
                   <button type="button" onClick={useMyLocation}>◎ Vị trí hiện tại</button>
-                  {pin && <button type="button" onClick={() => setPin(null)}>↻ Đặt lại</button>}
+                  {pin && <button type="button" onClick={() => void pickPin(null)}>↻ Đặt lại</button>}
                 </span>
               </div>
-              <VietMapPinPicker value={pin} center={mapCenter} onChange={setPin} onUnavailable={() => setMapDown(true)} />
+              <VietMapPinPicker value={pin} center={mapCenter} onChange={(p) => void pickPin(p)} onUnavailable={() => setMapDown(true)} />
             </div>
           </Row>
           <Row label="Khu vực" {...row('region')} count={`${[form.province, form.ward].filter(Boolean).length}/2`}>

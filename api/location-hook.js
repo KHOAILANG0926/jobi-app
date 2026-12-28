@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { bearerToken, sameSecret } from './_lib/keyring.js'
+import { PIN_DAILY_LIMIT, pinAddress, readPin } from './_lib/pin-address.js'
 // 서버에서는 빌드 때 묶은 파일(dist/api-lib, vite.api.config.mjs)을 쓴다. src/의 .ts를 직접 import하면 Vercel에서 시작부터 실패한다(2026-10-20 실측).
 const loadRuntime = () => import('../dist/api-lib/auto-location-runtime.js')
 
@@ -54,6 +55,14 @@ function runtime() {
       const googleKey = process.env.GOOGLE_PLACES_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY
       return precheckLocation(db, vietmapRequest(vietmap), input, goongKey ? goongRequest(goongKey) : null, googleKey ? googlePlacesRequest(googleKey, apiReserve(db, 'google_text_search')) : null)
     },
+    // 공고 작성 지도에서 누른 자리의 주소(대표 2026-12-28). 누구나 부르므로 기존 하루 횟수 표로 먼저 세고, 넘거나 못 세면 지도에 묻지 않는다.
+    addressAt: async (pin) => {
+      const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
+      const { data, error } = await db.rpc('vietmap_usage_take', { p_day: day, p_limit: PIN_DAILY_LIMIT })
+      if (error || (Array.isArray(data) ? data[0] : data)?.ok !== true) return null
+      const { vietmapRequest } = await loadRuntime()
+      return pinAddress(await vietmapRequest(vietmap)('reverse', { lat: String(pin.lat), lng: String(pin.lng), display_type: '1' }))
+    },
     // 원문 주소 읽기만(Lee 2026-11-07 주소 읽기 한 곳): 지도·Google 조회 없음. 이미 올라간 공고 다시 수집이 쓴다.
     readAddress: async (input) => (await loadRuntime()).readLocationOnly(input),
     // 로고 찾기 한도 초과 공고 다시 시도(Lee 2026-11-09). 정기 검사(job-ocr-check)가 30분마다 부른다.
@@ -72,6 +81,13 @@ export function createLocationHookHandler(injected) {
     let body = req.body
     if (typeof body === 'string') { try { body = JSON.parse(body) } catch { body = null } }
     let deps
+    // 지도에서 누른 자리의 주소: 로그인 없이 쓰는 공고 작성 화면이 부른다. 이 칸이 있으면 여기서 끝낸다(아래 서버용 기능으로 이어지지 않음).
+    if (body && typeof body === 'object' && 'pin' in body) {
+      const pin = readPin(body.pin)
+      if (!pin) return res.status(400).json({ error: 'invalid_request' })
+      try { return res.status(200).json({ address: await (injected || runtime()).addressAt(pin) }) }
+      catch { console.error('api/location-hook: pin address failed'); return res.status(503).json({ error: 'location_service_unavailable' }) }
+    }
     const mode = body && typeof body.precheck === 'object' && body.precheck ? 'precheck'
       : body && typeof body.read_address === 'object' && body.read_address ? 'readAddress'
       : body && typeof body.logo_retry === 'object' && body.logo_retry ? 'logoRetry' : null

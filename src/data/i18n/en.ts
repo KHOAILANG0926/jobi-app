@@ -1383,6 +1383,7 @@ export const EN: Record<string, string> = {
   "Hạn nộp hồ sơ đã qua. Vui lòng chọn từ hôm nay trở đi.": "The deadline has passed. Please choose today or later.",
   "Email không hợp lệ.": "Invalid email address.",
   "Không lấy được vị trí hiện tại. Hãy bấm vào bản đồ.": "Could not get your current location. Please tap the map.",
+  "Chưa lấy được địa chỉ của vị trí này. Bạn hãy tự nhập địa chỉ.": "Could not get the address of this spot. Please type it in.",
   "Bản đồ không tải được. Bạn vẫn có thể đăng tin chỉ với địa chỉ.": "The map could not be loaded. You can still post with the address only.",
   "Tin cần được xem xét hoặc bổ sung mô tả công việc trước khi đăng công khai.": "This job needs review or a fuller description before it can be published.",
   "Công việc tài chính, thu hồi nợ hoặc kinh doanh B2B ngoài thị trường không phù hợp.": "Finance, debt collection or field B2B sales jobs are not suitable.",

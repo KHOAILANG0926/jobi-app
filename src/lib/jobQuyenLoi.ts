@@ -1,7 +1,7 @@
 // Lee 2026-10-29 상세페이지 새 구성(CLAUDE.md "공고 상세페이지 구성 확정"):
 // 받는 것 줄 판정(지급 방식·주기 / Thưởng·Phụ cấp / 연장 수당 금액 / Bảo hiểm) — 4칸 틀에서 근무조건 급여 아래·복리후생에 원문 줄을 복사할 때 쓴다(상세요강에서도 지우지 않음).
 // 식사·숙소·통근버스는 상단 아이콘에 있으므로 여기서 다루지 않는다.
-import { salaryAmounts, DETAIL_LABELS, type DetailSection } from './jobDetailSections'
+import { salaryAmounts, DETAIL_LABELS, type DetailSection } from './jobDetailSections.ts'
 
 /** 기준 공고(승인된 기존 틀 유지, Lee 2026-10-29 "기준 공고는 절대 건드리지 마"). */
 export const BASELINE_FRAME_JOB_IDS: ReadonlySet<string> = new Set(['sb-4824'])
@@ -45,6 +45,51 @@ export function albamonConditionLines(sections: DetailSection[], topSalary?: str
     }
   }
   return { salary: [...new Set(salary)].slice(0, SALARY_CELL_MAX), insurance: [...new Set(insurance)], ...(overtimeNote ? { overtimeNote } : {}) }
+}
+
+/** 근무조건 수당·상여 칸의 한 줄을 짧게(대표 2026-12-28 "짧게 바꾸기"): 총액 뒤 괄호의 나눠 주는 내역(금액 2개 이상)은 빼고 백만 동 단위 금액은 triệu로 적는다.
+ *  총액이 괄호 밖에 없으면 그대로 둔다. 원문 글자 전체는 상세요강에 그대로 있다. 번역 열쇠(jobTranslation)도 이 함수를 쓴다. */
+const DONG = /(\d{1,3}(?:[.,]\d{3}){2,})\s*(?:đồng|vn[dđ]|đ)(?![\p{L}])/giu
+/** 금액 뒤 '1인당' 표시("/CNV mới") — 상여는 원래 한 사람 몫이라 짧은 칸에서는 뺀다. */
+const PER_PERSON = /(?<=\d\s*(?:đồng|vn[dđ]|đ|k|triệu|tr))\s*\/\s*(?:cnv|công nhân viên|công nhân|nhân viên|người)(?: mới)?(?![\p{L}])/giu
+export function shortAllowanceLine(line: string): string {
+  const total = line.replace(/\s*\(([^()]*)\)/gu, (all, inner: string) => (salaryAmounts(inner).length >= 2 ? '' : all)).trim()
+  const kept = (salaryAmounts(total).length ? total : line).replace(PER_PERSON, '')
+  const short = kept.replace(DONG, (all, digits: string) => {
+    const n = Number(digits.replace(/[.,]/g, ''))
+    return n % 10_000 ? all : `${String(n / 1_000_000).replace('.', ',')} triệu`
+  })
+  return /\d[.,]\d{3}[.,]\d{3}/.test(short) ? kept : short // 한 줄에 두 표기가 섞이면("1.000.000 - 2 triệu") 줄이지 않는다
+}
+
+const LABELLED_BONUS = /^([^:：]{3,60})[:：]\s*(\D{0,12}\d.*)$/u
+/** 같은 이름의 상여·수당 줄이 금액만 다르게 두 번 이상 나오는 글인가("Thưởng đủ 3 tháng: 6 triệu" / "… 9 triệu") — 어느 직무 것인지 글에서 찾아야 하는 글(role-pay.mjs). */
+export function needsBonusRole(description: string | null | undefined): boolean {
+  const amounts = new Map<string, Set<string>>()
+  for (const raw of String(description ?? '').split('\n')) {
+    const line = shortAllowanceLine(raw.replace(/^\s*[-•*+]\s+/, '').trim())
+    const m = quyenLoiKeyOf(line) === 'bonus' ? line.match(LABELLED_BONUS) : null
+    if (m && salaryAmounts(m[2]).length) amounts.set(lower(m[1]), (amounts.get(lower(m[1])) ?? new Set()).add(m[2]))
+  }
+  return [...amounts.values()].some((x) => x.size >= 2)
+}
+/** 급여 메모 칸의 직무별 상여 줄 '직무: Thưởng …: 금액'(role-pay.mjs가 원문에서 짝지은 것)을 읽는다. 아니면 null. */
+export function roleBonusLine(noteLine: string): { role: string; label: string; amount: string } | null {
+  const m = noteLine.trim().match(/^([^:：]{2,80}): (.+)$/u)
+  const bonus = m && !quyenLoiKeyOf(m[1]) && quyenLoiKeyOf(m[2]) === 'bonus' ? shortAllowanceLine(m[2]).match(LABELLED_BONUS) : null
+  if (!m || !bonus) return null
+  const role = m[1] === m[1].toLocaleUpperCase('vi') ? m[1].charAt(0) + m[1].slice(1).toLocaleLowerCase('vi') : m[1]
+  return { role, label: bonus[1].trim(), amount: bonus[2].trim() }
+}
+/** 근무조건 수당·상여 칸(웹·앱·번역 열쇠 공용): 직무별 상여가 있으면 '상여 이름 / 직무: 금액', 그 밖의 줄은 뒤에. 한 칸 최대 3줄, 넘으면 +나머지 수. */
+export function roleBonusCell(allowance: string[], salaryNote: string | null | undefined): string[] {
+  const rows = String(salaryNote ?? '').split('\n').map(roleBonusLine).filter((x): x is NonNullable<typeof x> => !!x)
+  if (rows.length < 2) return []
+  const labels = [...new Set(rows.map((r) => r.label))]
+  const lines = labels.flatMap((label) => [label, ...rows.filter((r) => r.label === label).map((r) => `${r.role}: ${r.amount}`)])
+  const shown = new Set(rows.map((r) => lower(`${r.label}: ${r.amount}`)))
+  lines.push(...allowance.filter((l) => !shown.has(lower(l))))
+  return lines.length > SALARY_CELL_MAX ? [...lines.slice(0, SALARY_CELL_MAX - 1), `${lines[SALARY_CELL_MAX - 1]} +${lines.length - SALARY_CELL_MAX}`] : lines
 }
 
 /** "Độ tuổi: 18 - 50 tuổi" 같은 원문 줄에서 나이 값(모집조건 칸이 비어 있을 때만 씀). */
@@ -149,5 +194,5 @@ export function albamonCompose(sections: DetailSection[], ctx: { title?: string 
     { key: '06' as const, label: 'Quy trình tuyển dụng', lines: process },
     { key: '07' as const, label: 'Liên hệ', lines: contact },
   ].filter((s) => s.lines.length) as DetailSection[]
-  return { experience, otherRequirements, allowance: cond.salary, ...(cond.overtimeNote ? { overtimeNote: cond.overtimeNote } : {}), hours, detail }
+  return { experience, otherRequirements, allowance: [...new Set(cond.salary.map(shortAllowanceLine))], ...(cond.overtimeNote ? { overtimeNote: cond.overtimeNote } : {}), hours, detail }
 }

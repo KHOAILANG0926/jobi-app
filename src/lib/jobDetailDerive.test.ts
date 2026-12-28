@@ -42,6 +42,7 @@ console.log('jobDetailDerive: salary lines / allowance note / employment text / 
   const { translatableTexts } = await import('./jobTranslation.ts')
   const MULTI = 'Theo vị trí — xem chi tiết', note = 'Phục Vụ ( Nữ ) partime: 35k/h\nPhụ Bếp (Nam): 8.000.000- 10.000.000'
   assert(rolePayRows(MULTI, note).map((r) => `${r.label}|${r.amount}`).join(' / ') === 'Phục Vụ ( Nữ ) partime|35k/h / Phụ Bếp (Nam)|8.000.000- 10.000.000', '직무 | 금액')
+  assert(rolePayRows(MULTI, note + '\nPhục Vụ: Thưởng 3 tháng: 6.000.000đ').length === 2, '직무별 상여 줄은 급여 줄이 아니다')
   assert(!rolePayRows('8 triệu', note).length && !rolePayRows(MULTI, 'Phụ cấp·Thưởng: 500k').length && !rolePayRows(MULTI, undefined).length, '사람이 쓴 메모·보통 급여는 그대로')
   const row = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `v${i}`, amount: '1k' }))
   assert(rolePayHead(row(3)).rows.length === 3 && !rolePayHead(row(3)).more && rolePayHead(row(5)).rows.length === 2 && rolePayHead(row(5)).more === '+3 vị trí', '상단은 3개까지, 넘으면 2개 + 나머지 수')
