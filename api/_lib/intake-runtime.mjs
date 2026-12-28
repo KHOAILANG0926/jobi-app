@@ -10,7 +10,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IMAGE_LIMIT, IntakeEngine, withOverloadRetry } from '../../src/lib/intakeEngine.ts'
-import { buildPayload, coreHoldReason, holdName, knownJob, locationRecord, LookupError, receiveJob, retryHeld, segmentIdentity, SOURCE_KIND, StoreError } from './intake-store.ts'
+import { buildPayload, coreHoldReason, HOLD_KIND, holdName, knownJob, locationRecord, LookupError, receiveJob, retryHeld, segmentIdentity, SOURCE_KIND, stored, StoreError } from './intake-store.ts'
+import { QUICK_REASON, QUICK_SOURCE, quickResult, receiveQuick } from './quick-post.ts'
 export { usesIntake } from './intake-store.ts'  // 수집원 전환 스위치(#1503 7-1) — api/intake.js가 저장 전에 본다
 import { readCompanyByAi, readWorkplaceByAi } from '../../scripts/ocr/read-company-ai.mjs'
 import { readAddressesByAi } from '../../scripts/ocr/read-address-ai.mjs'
@@ -385,9 +386,40 @@ export async function receiveOne(db, job, { precheck, readAddress, times = {}, n
 }
 
 /** 다시 볼 때가 된 보류 줄 하나를 같은 처리(같은 판독·위치 확인·저장·공개 시도)로 다시 확인한다 — 받은 글 처리와 엔진을 따로 쓴다(다른 글이다). 대상이 없으면 null. */
-export async function retryOne(db, { precheck, readAddress, baseUrl = '', readers, readPoster, download, finish, accepts, company, rules = BUILT_JUDGE_STAMP } = {}) {
+export async function retryOne(db, { precheck, readAddress, baseUrl = '', readers, readPoster, download, finish, accepts, company, name, rules = BUILT_JUDGE_STAMP } = {}) {
   const engine = new IntakeEngine(intakeDeps({ precheck, readAddress, readers, readPoster, baseUrl }))
-  return retryHeld(intakeDb(db), engine, { rules, ...(accepts ? { accepts } : {}), ...(company != null ? { company } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
+  return retryHeld(intakeDb(db), engine, { rules, ...(accepts ? { accepts } : {}), ...(company != null ? { company } : {}), ...(name != null ? { name } : {}), ...saveHooks(db, { baseUrl, download, finish }) })
+}
+
+// ── 간편공고 등록(대표 2026-12-28, api/_lib/quick-post.ts) — 같은 보류함·같은 사진 저장·같은 다시 확인을 쓴다 ─────────────────
+export async function quickReceive(db, raw, { ip = '', key, baseUrl = '', at, download } = {}) {
+  const store = intakeDb(db)
+  const count = async (since, sender) => {
+    let q = db.from('research_artifacts').select('name', { count: 'exact', head: true }).eq('kind', HOLD_KIND).eq('payload->>source', QUICK_SOURCE).gte('meta->>held_at', since)
+    if (sender) q = q.eq('meta->>sender', sender)
+    const { count: n, error } = await q
+    fail(error, 'quick_count')
+    if (typeof n !== 'number') throw new Error('quick_count')
+    return n
+  }
+  return receiveQuick(raw, { ip, key, at,
+    counts: async (sender, hourAgo, dayAgo) => {
+      const [senderHour, senderDay, siteDay] = await Promise.all([count(hourAgo, sender), count(dayAgo, sender), count(dayAgo)])
+      return { senderHour, senderDay, siteDay }
+    },
+    storeImages: (job) => storePostImages(db, job, { baseUrl, ...(download ? { download } : {}) }),
+    nameOf: holdName, stored,
+    insert: (name, payload, meta) => store.artifactInsertIfAbsent(HOLD_KIND, name, payload, meta) })
+}
+/** 방금 받은 줄 하나를 이어서 처리하고 보낸 사람에게 보여 줄 결과만 답한다. */
+export async function quickRun(db, name, run) {
+  if (typeof name !== 'string' || !/^[0-9a-f]{64}$/.test(name)) return { code: 400, body: { error: 'invalid' } }
+  const store = intakeDb(db), before = await store.artifactGet(HOLD_KIND, name)
+  if (before?.payload.source !== QUICK_SOURCE) return { code: 404, body: { error: 'not_found' } }
+  if (before.meta.reason === QUICK_REASON) await run(name)
+  const row = await store.artifactGet(HOLD_KIND, name)
+  const id = Number(row?.meta.job_id), job = Number.isSafeInteger(id) && id > 0 ? await store.existingRow(id) : null
+  return { code: 200, body: quickResult({ status: String(row?.meta.status ?? ''), reason: String(row?.meta.reason ?? '') }, job ? { id, active: job.active === true } : null) }
 }
 
 /** 저장 전 준비(사진 복사·칸 완성)와 저장 뒤 공개 시도 — 받은 글과 보류함 다시 확인이 같이 쓴다.

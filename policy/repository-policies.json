@@ -1388,6 +1388,40 @@
         "입금 QR",
         "nổi bật"
       ]
+    },
+    {
+      "id": "P-QUICK-POST",
+      "title": "간편공고 등록: 글·사진·지도 핀만 받아 기존 보류함 → 기존 판정으로 등록(새 입구·새 표 없음), 열쇠 없는 요청은 보내기·그 줄 한 번 처리만, 횟수 제한, 직접 찍은 핀 우선",
+      "doc": "CLAUDE.md",
+      "section": "간편공고 등록",
+      "decisions": [
+        "대표 2026-12-28"
+      ],
+      "code": [
+        "api/_lib/quick-post.ts",
+        "api/intake.js",
+        "src/pages/QuickPost.tsx"
+      ],
+      "tests": [
+        "api/_quick-post.test.ts",
+        "src/lib/intakeEngine.test.ts",
+        "api/auto-location-runtime.test.ts"
+      ],
+      "guarded": [
+        {
+          "path": "api/_lib/quick-post.ts",
+          "tests": [
+            "api/_quick-post.test.ts"
+          ]
+        }
+      ],
+      "status": "정상",
+      "issue": null,
+      "keywords": [
+        "간편공고",
+        "quick_post",
+        "dang-nhanh"
+      ]
     }
   ],
   "unindexed_decisions": {

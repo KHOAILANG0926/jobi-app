@@ -65,7 +65,7 @@
   .discovery-carousel__paging > div button::after { content: ''; position: absolute; width: 6px; height: 6px; border-radius: 6px; background: #cbd5e1; left: 9px; top: 13px; }
   .discovery-carousel__paging > div button.is-active::after { width: 16px; left: 4px; background: #ea580c; }
   .discovery-carousel__paging > span { font-size: 11px; color: #64748b; }
-  .home-shortcuts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 16px 8px; }
+  .home-shortcuts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 16px 8px; }
   .home-shortcuts > a, .home-shortcuts > button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding: 4px 0; min-height: 65px; border: 0; background: transparent; color: #334155; text-decoration: none; font: inherit; font-size: 10px; text-align: center; }
   .home-shortcuts svg { width: 27px; height: 27px; padding: 7px; box-sizing: content-box; background: #fff; color: #ea580c; border-radius: 14px; }
   .home-shortcuts__flag { display: grid; place-items: center; width: 41px; height: 41px; background: #fff; border-radius: 14px; font-size: 25px; }
