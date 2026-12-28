@@ -19,6 +19,7 @@ export const OWNER_PATHS = [
   '/.github/workflows/ai-reader-calibration.yml',
   '/.github/workflows/android-twa-build.yml',
   '/.github/workflows/android-upload-key-init.yml',
+  '/.github/workflows/apify-trial.yml',
   '/.github/workflows/app-screen-check.yml',
   '/.github/workflows/approval-checks.yml',
   '/.github/workflows/bot-pr-automerge.yml',
