@@ -6,6 +6,7 @@
 """
 from datetime import datetime, timedelta, timezone
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -22,7 +23,7 @@ MAX_USD = 0.5      # 그룹 하나의 지출 상한
 TOTAL_USD = 2.5    # 한 번 실행 전체의 지출 상한 — 넘기 전에 남은 그룹을 읽지 않는다(월 무료 금액 안에서 끝나게)
 WAIT_SECONDS = 600
 MAX_AGE_DAYS = 3
-USD_PER_POST = 0.0051  # 무료 요금제 단가(글 0.005 + 시작 비용) — 다음 그룹을 읽어도 되는지 셈할 때만 쓴다
+MONTH_USD = 5.0
 # 아직 수집하지 않는 후보(#1925, 2026-12-28) — 이 시험으로만 읽고, 쓸 만하면 crawl_facebook.TARGETS로 옮긴다
 CANDIDATES = [{"url": f"https://www.facebook.com/groups/{g}", "location": place} for g, place in (
     ("618434384239519", "Hải Phòng"),
@@ -173,6 +174,24 @@ def ratios(n: dict) -> str:
     return " / ".join(f"{k} 비율 {round(100 * n[k] / n['글'])}%" for k in ("구인 글", "판매·광고·잡담", "구직 글", "글자 없음")) if n.get("글") else "글 없음"
 
 
+def amount(value):
+    if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
+        raise ValueError("비용 미확인")
+    return value
+
+
+def monthly_usage(token):
+    return amount(call("GET", "/users/me/limits", token)["data"]["current"]["monthlyUsageUsd"])
+
+
+def group_id(target):
+    url = urllib.parse.urlsplit(target["url"])
+    parts = urllib.parse.unquote(url.path).strip("/").split("/")
+    if url.hostname not in ("facebook.com", "www.facebook.com", "m.facebook.com") or len(parts) < 2 or parts[0] != "groups" or not parts[1]:
+        raise ValueError("그룹 주소 확인 필요")
+    return parts[1].casefold()
+
+
 def main() -> int:
     token = os.environ.get("APIFY_API_TOKEN", "").strip()
     if not token:
@@ -180,22 +199,42 @@ def main() -> int:
         return 1
     import crawl_facebook as fb
 
-    targets = {"all": fb.TARGETS, "new": CANDIDATES}.get(os.environ.get("TRIAL_SCOPE", ""), fb.TARGETS[:1])
+    scope = os.getenv("TRIAL_SCOPE", "new")
+    if scope == "new":
+        ids = [group_id(t) for t in CANDIDATES]
+        if len(ids) != len(set(ids)) or set(ids).intersection(map(group_id, fb.TARGETS)):
+            print("무료 수집처 또는 후보와 중복 — 실행 중지")
+            return 1
+        targets = CANDIDATES
+    elif scope in ("one", "all") and os.getenv("TRIAL_COMPARE") == "true":
+        targets = fb.TARGETS if scope == "all" else fb.TARGETS[:1]
+    else:
+        print("대조 시험은 compare 확인 필요")
+        return 1
+    baseline = None
     total, spent, seen, read = {}, 0.0, set(), 0
     for target in targets:
         name = f"{target['location']} {target['url'].rstrip('/').rsplit('/', 1)[-1]}"
-        if spent + MAX_POSTS * USD_PER_POST > TOTAL_USD:
+        if spent + MAX_USD > TOTAL_USD:
             print(f"[{name}] 읽지 않음 — 전체 지출 상한 {TOTAL_USD}")
-            continue
+            break
         try:
+            used = monthly_usage(token)
+            if baseline is None:
+                baseline = used
+            # 사용량 반영 지연 중에도 이번 실행 비용을 빠뜨리지 않는다.
+            if max(used, baseline + spent) + MAX_USD > MONTH_USD:
+                print("월 무료 잔여액 부족 — 추가 호출 중지")
+                return 1
             posts, run = collect(token, target["url"])
-            cost = run.get("usageTotalUsd")
-            spent += MAX_POSTS * USD_PER_POST if cost is None else cost  # 비용을 모르면 다 쓴 것으로 친다
+            cost = amount(run.get("usageTotalUsd"))
+            spent += cost
+            if cost > MAX_USD or run["status"] != "SUCCEEDED":
+                raise ValueError("비용 또는 종료 상태 확인 필요")
             counts = summarize(posts, target["location"], seen)
-        except Exception as err:  # 오류 글에 받은 내용이 섞이지 않게 종류만 찍는다. 한 그룹이 안 되어도 다음 그룹은 읽는다
-            spent += MAX_POSTS * USD_PER_POST
-            print(f"[{name}] 실패: {err if type(err) is RuntimeError else type(err).__name__}")
-            continue
+        except Exception as err:
+            print(f"[{name}] 실패: {type(err).__name__}")
+            return 1
         read += bool(posts)
         print(f"[{name}] {run['status']} " + " / ".join(f"{k} {v}" for k, v in counts.items()) + f" / {ratios(counts)} / 비용 {cost}")
         for k, v in counts.items():

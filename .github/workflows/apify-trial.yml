@@ -9,7 +9,11 @@ on:
         description: '읽을 그룹: one = 박닌 1곳(약 0.1달러) / all = 수집 대상 그룹 전부 / new = 새 후보 10곳(약 1달러). 상한 2.5달러'
         type: choice
         options: [one, all, new]
-        default: one
+        default: new
+      compare:
+        description: '기존 무료 그룹 대조 시험 허용 (one/all 전용)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,5 +44,6 @@ jobs:
         working-directory: crawler
         env:
           APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+          TRIAL_COMPARE: ${{ inputs.compare }}
           TRIAL_SCOPE: ${{ inputs.scope }}
         run: python -u apify_trial.py
