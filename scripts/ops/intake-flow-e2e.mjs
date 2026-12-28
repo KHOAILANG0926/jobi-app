@@ -333,6 +333,9 @@ try {
   //  같은 번호·같은 공단·같은 직무는 하나만 공개(관리자 게시판), 식당은 수집하지 않는다. 실제: 받는 곳·엔진·위치 확인·위치 쓰기·중복 판정·공개 함수.
   {
     const KPHONE = '0912345611', PARKS = { 'Quang Châu': [21.2269, 106.1106], 'Vân Trung': [21.2451, 106.1322] }
+    // 공단 위치는 지도 답이 아니라 표에 고정한 자리다(대표 2026-12-27) — 기대값도 그 표에서 읽는다
+    const { INDUSTRIAL_PARKS } = await import('../../src/data/industrialParks.ts')
+    const pinOf = (name) => JSON.stringify([`gate ${INDUSTRIAL_PARKS.find((p) => p.name === `KCN ${name}`).pin.lat.toFixed(4)}`])
     const parkOf = (t) => Object.keys(PARKS).find((k) => String(t).includes(k))
     const kmap = async (q) => { mapCalls.google += 1; const k = parkOf(q); return { places: k ? [{ id: `kcn-${RUN}-${k.length}`, displayName: { text: `Khu công nghiệp ${k}` }, formattedAddress: `${k}, Việt Yên, Bắc Giang`,
       location: { latitude: PARKS[k][0], longitude: PARKS[k][1] }, types: ['industrial_park'], primaryType: 'industrial_park' }] : [] } }
@@ -356,13 +359,40 @@ try {
     }
     const show = (x) => `${x.got.status} ${x.got.body?.status}/${x.got.body?.reason ?? '-'} #${x.id} ${JSON.stringify(x.row)}`
     const k1 = await ksend('1', 'Quang Châu', 'lắp ráp linh kiện')
-    rec('K1', '회사 이름 없는 공단 공장 글: 공단 위치(gate)로 등록·공개, 회사 칸은 빈칸', k1.row?.active === true && k1.row.company === '' && JSON.stringify(k1.row.pins) === '["gate 21.2269"]', show(k1))
+    rec('K1', '회사 이름 없는 공단 공장 글: 공단 위치(gate)로 등록·공개, 회사 칸은 빈칸', k1.row?.active === true && k1.row.company === '' && JSON.stringify(k1.row.pins) === pinOf('Quang Châu'), show(k1))
     const k2 = await ksend('2', 'Vân Trung', 'lắp ráp linh kiện')
-    rec('K2', '같은 번호·다른 공단: 따로 공개', k2.row?.active === true && JSON.stringify(k2.row.pins) === '["gate 21.2451"]', show(k2))
+    rec('K2', '같은 번호·다른 공단: 따로 공개', k2.row?.active === true && JSON.stringify(k2.row.pins) === pinOf('Vân Trung'), show(k2))
     const k3 = await ksend('3', 'Quang Châu', 'lắp ráp linh kiện')
     rec('K3', '같은 번호·같은 공단·같은 직무: 하나만 공개(새 글은 관리자 게시판)', k3.row?.active === false && k3.row.s === 'suspect', show(k3))
     const k4 = await ksend('4', 'Quang Châu', 'phục vụ')
     rec('K4', '공단 근처 식당 글: 회사 이름이 없으면 예전처럼 수집하지 않음', k4.got.body?.status === 'refused' && k4.got.body?.reason === 'no_company_text' && !k4.id, show(k4))
+  }
+
+  // ── 8-3. 간편공고(대표 2026-12-28): 열쇠 없는 요청 → 보류함 한 줄 → 그 줄만 이어서 처리 → 직접 찍은 핀으로 등록·공개. 회사 이름·주소 글자가 없는 글.
+  {
+    const { quickReceive, quickRun, retryOne } = await import('../../api/_lib/intake-runtime.mjs')
+    const qreaders = { ...readers, readCompanyByAi: async () => ({ name: '' }), readAddressesByAi: async () => ({ addresses: [] }),
+      readOccupationByAi: async () => ({ code: '82022', evidence: 'lắp ráp linh kiện', roles: [{ code: '82022', role: 'lắp ráp linh kiện' }], photo_class: { env: 'nha_may_dien_tu' } }) }
+    const run = (name) => retryOne(db, { baseUrl: API, name, readers: qreaders, readPoster: async () => null,
+      precheck: (input) => precheckLocation(db, request, input, null, google), readAddress: async (input) => readLocationOnly(input),
+      finish: { ...finishParts(db, { request, google }),
+        readPayTime: async () => ({ salary: { salary: '10 triệu/tháng', period: 'month', evidence: ['10 triệu/tháng'] }, work: { hours: '8h - 17h', shiftType: 'day' }, reason: 'ok' }),
+        classify: async (prompt) => ({ kinds: asked(prompt).map((line) => ({ line, section: '07' })), benefits: [] }), fillStamps: () => STAMPS } })
+    const qhandler = createIntakeHandler({ keyName: () => null, quick: (body) => ('quick' in body ? quickReceive(db, body.quick, { ip: RUN, key: KEY, baseUrl: API }) : quickRun(db, body.quick_run, run)) })
+    const text = [`Tuyển lắp ráp linh kiện ${RUN}Q`, '- Lương 10 triệu/tháng', 'Thời gian làm việc: 8h - 17h', 'Liên hệ: 0912345622'].join('\n')
+    const sent = await call(qhandler, { body: { quick: { text, pin: { lat: 21.2731, lng: 106.1946 } } } })
+    const again = await call(qhandler, { body: { quick: { text, pin: { lat: 21.2731, lng: 106.1946 } } } })
+    const rows = () => sql(`select count(*) from public.research_artifacts where kind = 'location-hold' and payload->>'source' = 'dang_nhanh'`).trim()
+    rec('Q1', '열쇠 없는 간편공고: 보류함 한 줄(두 번 눌러도 한 줄)', sent.status === 200 && /^[0-9a-f]{64}$/.test(sent.body?.id ?? '') && again.body?.id === sent.body.id && rows() === '1', `${sent.status}/${again.status} ${JSON.stringify(sent.body)} · 줄 ${rows()}`)
+    const done = await call(qhandler, { body: { quick_run: sent.body?.id } })
+    const row = JSON.parse(sql(`select coalesce((select jsonb_build_object('active', active, 'location', location, 'reason', publish_gate_reason,
+      'pins', (select jsonb_agg(point_kind || ' ' || round(lat::numeric, 4)) from public.job_work_locations w where w.job_id = j.id)) from public.local_jobs j where id = ${Number(done.body?.job_id) || 0}), 'null')`))
+    rec('Q2', '이어서 처리: 직접 찍은 핀으로 등록·공개, 지역은 핀이 든 성', done.body?.status === 'published' && row?.active === true && row.location === 'Bắc Giang' && JSON.stringify(row.pins) === '["exact 21.2731"]', `${JSON.stringify(done.body)} · ${JSON.stringify(row)}`)
+    const twice = await call(qhandler, { body: { quick_run: sent.body?.id } })
+    rec('Q3', '같은 줄을 다시 불러도 결과만 답하고 공고는 늘지 않는다', twice.body?.job_id === done.body?.job_id && sql(`select count(*) from public.local_jobs where source_text like '%${RUN}Q%'`).trim() === '1', JSON.stringify(twice.body))
+    for (let i = 0; i < 9; i++) await call(qhandler, { body: { quick: { text: `${text} ${i}` } } })
+    const many = await call(qhandler, { body: { quick: { text: `${text} x` } } })
+    rec('Q4', '한 곳에서 한 시간 10건까지만 받는다', many.status === 429 && rows() === '10', `HTTP ${many.status} · 줄 ${rows()}`)
   }
 
   // ── 9. 무저장 검증 단계(대표 2026-12-22 #1681 2단계): 보관 원문 다시 판정(replayOne)이 받는 곳과 같은 차례로 단계별 결과를 낸다 —
