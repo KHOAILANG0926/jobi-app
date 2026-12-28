@@ -533,5 +533,7 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(at('className="jd2-header__company') < box && box < roles && roles < at('className="jd2-benefits'), '직무별 급여는 회사명과 복리후생 사이 급여 칸 안')
   assert(/<span className="jd2-hl-salary__val">\{salaryText \?\? 'Thỏa thuận'\}<\/span>/.test(src), '짝이 없는 공고는 예전 급여 글자 그대로')
   assert(/!rolePay\.length && job\.salaryNote/.test(src), '직무별 급여를 보일 때 같은 내용의 메모를 겹쳐 보이지 않음')
+  // 대표 2026-12-28 "짧게 바꾸기": 직무별 상여는 기존 수당·상여 칸 안의 글자만 바꾸고(칸 추가 없음) 상단 급여 아래 메모로 되풀이하지 않는다
+  assert(/roleBonus\.length \? linesRow\('allowance',/.test(src) && /!roleBonus\.length && !rolePay\.length && job\.salaryNote/.test(src), '직무별 상여는 수당 칸에만')
   console.log('jobDetailSections: 상단 직무별 급여는 승인된 틀의 급여 자리 안 통과')
 }
