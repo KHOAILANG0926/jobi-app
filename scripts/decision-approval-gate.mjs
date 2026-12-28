@@ -6,7 +6,7 @@
 // PR 작성자는 작업 계정(viecganban-bot)이라 Lee가 리뷰할 수 있다. Lee 계정이 만든 예전 PR은 Lee가 자기 승인을 못 하므로 보류된다(닫힌 실패).
 import { OWNER_PATHS, matchesOwnerPath } from './ci/protected-paths.mjs'
 import { isExceptionLine, exceptionCodeFile, isNameExceptionLine, engineBypassHits, engineOwnersFromDisk, movedEngineNames } from './ci/policy-registry.mjs'
-import { readFileSync as readFileSyncNode } from 'node:fs'
+import { readdirSync, readFileSync as readFileSyncNode } from 'node:fs'
 import { sqlScope } from './ops/run-sql-plan.mjs'
 export const OWNER = 'KHOAILANG0926'
 export const PROTECTED = (path) => path === '.github/CODEOWNERS'
@@ -250,6 +250,26 @@ const hostsOf = (text) => {
   }
   return { hosts, tricky }
 }
+
+// 승인 워크플로는 기본 브랜치만 체크아웃한다. PR 파일·시험 문자열은 기준에 넣지 않는다.
+function crawlerHosts(read) {
+  const hosts = new Set()
+  const walk = (dir) => {
+    let files
+    try { files = readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }) }
+    catch { return } // 기준을 못 읽은 주소는 승인 대상으로 남긴다.
+    for (const file of files) {
+      if (/^(?:\.|__|node_modules$|tests?[_-]?)|\.(?:test|spec)\./i.test(file.name)) continue
+      const path = `${dir}/${file.name}`
+      if (file.isDirectory()) walk(path)
+      if (!file.isFile() || !/\.(?:[mc]?[jt]s|py)$/.test(file.name)) continue
+      const code = (read(path) ?? '').split('\n').filter(line => !/^\s*(?:#|\/\/)/.test(line)).join('\n')
+      for (const host of hostsOf(code).hosts) hosts.add(host)
+    }
+  }
+  walk('crawler')
+  return hosts
+}
 const DDL_STRUCTURE = /\b(?:create|alter|drop)\s+(?:unlogged\s+|temporary\s+|temp\s+|materialized\s+)?(?:table|schema|type|domain|index|trigger|view|sequence|policy)\b|\b(?:add|drop|rename)\s+(?:column|constraint)\b|\balter\s+column\b/i
 /** engineOwners: 판독 함수 소유 파일(기준 사본, policy-registry engineOwnersFromDisk). 넘기지 않거나 null이면 소유 확인 불가 → 새 판독 함수는 모두 검토 필요(닫힌 방향). */
 // 비밀키 참조(코드의 환경변수 읽기·워크플로의 secrets.X)에서 이름만 뽑는다. CONTENT_SIGNALS '인증·비밀값'의 같은 모양과 맞춘다.
@@ -286,9 +306,9 @@ export function contentRisks(files, { engineOwners = null, baseText = readBase }
     if (/^supabase\/migrations\//.test(name) && DDL_STRUCTURE.test(text)) out.push(`${name}: DB 구조 변경(DDL)`)
     const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n'))
     if (/^crawler\//.test(name) && added.hosts.length) {
-      const known = new Set(hostsOf(baseText(name) ?? '').hosts)
+      const known = crawlerHosts(baseText)
       for (const host of new Set(added.hosts)) {
-        if (host && !known.has(host) && !['www.facebook.com', 'facebook.com', 'chat.zalo.me'].includes(host)) out.push(`${name}: 신규 수집처 ${host} — needs-lee`)
+        if (host && !known.has(host)) out.push(`${name}: 신규 수집처 ${host} — needs-lee`)
       }
     }
     for (const t of new Set(added.tricky)) out.push(`${name}: 주소에 @ 포함(접속지 위장 가능·판단 불가) ${t}`)
