@@ -62,6 +62,36 @@ export function shortAllowanceLine(line: string): string {
   return /\d[.,]\d{3}[.,]\d{3}/.test(short) ? kept : short // 한 줄에 두 표기가 섞이면("1.000.000 - 2 triệu") 줄이지 않는다
 }
 
+const LABELLED_BONUS = /^([^:：]{3,60})[:：]\s*(\D{0,12}\d.*)$/u
+/** 같은 이름의 상여·수당 줄이 금액만 다르게 두 번 이상 나오는 글인가("Thưởng đủ 3 tháng: 6 triệu" / "… 9 triệu") — 어느 직무 것인지 글에서 찾아야 하는 글(role-pay.mjs). */
+export function needsBonusRole(description: string | null | undefined): boolean {
+  const amounts = new Map<string, Set<string>>()
+  for (const raw of String(description ?? '').split('\n')) {
+    const line = shortAllowanceLine(raw.replace(/^\s*[-•*+]\s+/, '').trim())
+    const m = quyenLoiKeyOf(line) === 'bonus' ? line.match(LABELLED_BONUS) : null
+    if (m && salaryAmounts(m[2]).length) amounts.set(lower(m[1]), (amounts.get(lower(m[1])) ?? new Set()).add(m[2]))
+  }
+  return [...amounts.values()].some((x) => x.size >= 2)
+}
+/** 급여 메모 칸의 직무별 상여 줄 '직무: Thưởng …: 금액'(role-pay.mjs가 원문에서 짝지은 것)을 읽는다. 아니면 null. */
+export function roleBonusLine(noteLine: string): { role: string; label: string; amount: string } | null {
+  const m = noteLine.trim().match(/^([^:：]{2,80}): (.+)$/u)
+  const bonus = m && !quyenLoiKeyOf(m[1]) && quyenLoiKeyOf(m[2]) === 'bonus' ? shortAllowanceLine(m[2]).match(LABELLED_BONUS) : null
+  if (!m || !bonus) return null
+  const role = m[1] === m[1].toLocaleUpperCase('vi') ? m[1].charAt(0) + m[1].slice(1).toLocaleLowerCase('vi') : m[1]
+  return { role, label: bonus[1].trim(), amount: bonus[2].trim() }
+}
+/** 근무조건 수당·상여 칸(웹·앱·번역 열쇠 공용): 직무별 상여가 있으면 '상여 이름 / 직무: 금액', 그 밖의 줄은 뒤에. 한 칸 최대 3줄, 넘으면 +나머지 수. */
+export function roleBonusCell(allowance: string[], salaryNote: string | null | undefined): string[] {
+  const rows = String(salaryNote ?? '').split('\n').map(roleBonusLine).filter((x): x is NonNullable<typeof x> => !!x)
+  if (rows.length < 2) return []
+  const labels = [...new Set(rows.map((r) => r.label))]
+  const lines = labels.flatMap((label) => [label, ...rows.filter((r) => r.label === label).map((r) => `${r.role}: ${r.amount}`)])
+  const shown = new Set(rows.map((r) => lower(`${r.label}: ${r.amount}`)))
+  lines.push(...allowance.filter((l) => !shown.has(lower(l))))
+  return lines.length > SALARY_CELL_MAX ? [...lines.slice(0, SALARY_CELL_MAX - 1), `${lines[SALARY_CELL_MAX - 1]} +${lines.length - SALARY_CELL_MAX}`] : lines
+}
+
 /** "Độ tuổi: 18 - 50 tuổi" 같은 원문 줄에서 나이 값(모집조건 칸이 비어 있을 때만 씀). */
 export function sourceAgeValue(sections: DetailSection[]): string | undefined {
   for (const sec of sections) for (const raw of sec.lines) {

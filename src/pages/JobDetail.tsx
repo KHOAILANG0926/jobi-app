@@ -54,7 +54,7 @@ import '../components/template/AlbamonTemplate.css'
 // 근무조건 칸이 'Xem thêm'으로 접힐 때 전체 내용을 보여 줄 상세요강 소제목.
 import { activeBenefitText as activeBenefitTextOf, benefitFlags, conditionSalaryLines as conditionSalaryLinesOf, employmentText as employmentTextOf, isAllowanceNote as isAllowanceNoteOf, rolePayHead, rolePayRows } from '../lib/jobDetailDerive'
 import { emailApplyUrl, recruitingEmailOf } from '../lib/emailApply'
-import { usesAlbamonLayout, albamonConditionLines, albamonCompose, sourceAgeValue } from '../lib/jobQuyenLoi'
+import { usesAlbamonLayout, albamonConditionLines, albamonCompose, roleBonusCell, sourceAgeValue } from '../lib/jobQuyenLoi'
 import { LangScope, T, translateJoined, useLang, useT } from '../lib/i18n'
 import { TranslateNotice } from '../components/TranslateNotice'
 import { useJobTitleTranslations, useJobTranslation } from '../lib/useJobTranslation'
@@ -454,7 +454,8 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const textRow = (key: string, icon: ReactNode, label: string, value: string | undefined) =>
     value ? row(key, icon, label, <ConditionLines text={tr(value)} showPreview={albamonLayout && key === 'benefits'} compactText={roleSummary ? (key === 'hours' ? `${roleSummary.roleCount} vị trí, giờ khác` : key === 'workDays' ? 'Theo từng vị trí' : key === 'benefits' ? 'Theo từng vị trí' : undefined) : undefined} onOverflowChange={(o) => setConditionOverflow(key, label, value, o)} onMore={() => scrollToDetail(CONDITION_DETAIL_KEY[key] ?? '07')} />) : null
   // 급여 2행 전용: 구조화된 급여·급여 메모만 사용. 원문 설명을 임의 추출/환산하지 않는다.
-  const salaryNote = rolePay.length ? undefined : nonEmpty(job.salaryNote)
+  const roleBonus = roleBonusCell(compose?.allowance ?? [], job.salaryNote)   // 대표 2026-12-28 "짧게 바꾸기": 직무별 상여는 직무 이름 + 총액만
+  const salaryNote = rolePay.length || roleBonus.length ? undefined : nonEmpty(job.salaryNote)
   const isAllowanceNote = isAllowanceNoteOf(salaryNote)
   // Fixed future-proof slots: missing values do not remove the field definition.
   // Only populated slots render; don't fabricate values or infer benefits from source text.
@@ -479,7 +480,8 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
           {!salaryText && !compose && albamonLines.salary.map((l, i) => <span key={`a${i}`} className="jd2-salary-line jd2-salary-sub">{l}</span>)}
         </>
       ) : undefined, 'jd2-info-val--salary'),
-    !compose ? textRow('allowance', <Award size={14} strokeWidth={1.8} />, 'Phụ cấp · Thưởng', isAllowanceNote ? salaryNote : undefined)
+    roleBonus.length ? linesRow('allowance', <Award size={14} strokeWidth={1.8} />, 'Phụ cấp · Thưởng', roleBonus)
+      : !compose ? textRow('allowance', <Award size={14} strokeWidth={1.8} />, 'Phụ cấp · Thưởng', isAllowanceNote ? salaryNote : undefined)
       : linesRow('allowance', <Award size={14} strokeWidth={1.8} />, 'Phụ cấp · Thưởng', isAllowanceNote && salaryNote ? [salaryNote, ...compose.allowance.filter((l) => l.trim() !== salaryNote.trim())] : compose.allowance),
     hoursText || !compose ? textRow('hours', <Clock size={14} strokeWidth={1.8} />, 'Thời gian làm việc', hoursText)
       : linesRow('hours', <Clock size={14} strokeWidth={1.8} />, 'Thời gian làm việc', compose.hours),
@@ -718,7 +720,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
                   ? <span className="jd2-hl-salary__val jd2-hl-salary__val--roles">{payHead.rows.map((r, i) => <span key={i} className="jd2-hl-salary__role"><span>{r.label}</span>: <b>{r.amount}</b></span>)}{payHead.more && <span className="jd2-hl-salary__role">{payHead.more}</span>}</span>
                   : <span className="jd2-hl-salary__val">{salaryText ?? 'Thỏa thuận'}</span>}
                 {job.salaryBasis && <span className="jd2-hl-salary__basis"><T>{SALARY_BASIS_LABEL[job.salaryBasis]}</T></span>}
-                {!rolePay.length && job.salaryNote && <span className="jd2-hl-salary__note">{job.salaryNote}</span>}
+                {!roleBonus.length && !rolePay.length && job.salaryNote && <span className="jd2-hl-salary__note">{job.salaryNote}</span>}
               </p>
             )}
             <div className="jd2-benefits" aria-label="Phúc lợi: màu thể hiện quyền lợi được xác nhận; màu xám là chưa có thông tin">

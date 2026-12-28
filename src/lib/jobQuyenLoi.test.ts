@@ -1,4 +1,4 @@
-import { quyenLoiKeyOf, albamonConditionLines, albamonCompose, shortAllowanceLine, usesAlbamonLayout, BASELINE_FRAME_JOB_IDS } from './jobQuyenLoi.ts'
+import { quyenLoiKeyOf, albamonConditionLines, albamonCompose, needsBonusRole, roleBonusCell, shortAllowanceLine, usesAlbamonLayout, BASELINE_FRAME_JOB_IDS } from './jobQuyenLoi.ts'
 import { detailSections } from './jobDetailSections.ts'
 function assert(v: unknown, m: string) { if (!v) throw new Error(m) }
 // ADTEK(2026-10-29) 원문 줄 모양 그대로 — 4칸 틀: 급여 아래·복리후생에 복사, 상세요강 원문은 그대로
@@ -68,6 +68,16 @@ assert(usesAlbamonLayout('sb-4879'), 'former Quyền lợi job (ADTEK) uses 4-se
     ['Thưởng 1.000.000 - 2.000.000đ', 'Thưởng 1.000.000 - 2.000.000đ'], // 두 표기를 섞지 않는다
     ['Thưởng 1.234.567đ', 'Thưởng 1.234.567đ'], ['Chuyên cần 300.000đ/tháng', 'Chuyên cần 300.000đ/tháng'],
   ]) assert(shortAllowanceLine(from) === to, from + ' → ' + shortAllowanceLine(from))
+}
+// 같은 상여가 직무마다 다르면 상여 이름 한 줄 + '직무: 총액'(짝은 role-pay.mjs가 원문에서 찾아 급여 메모 칸에 둔 것만)
+{
+  const allowance = ['Thưởng đủ 3 tháng: 6 triệu', 'Thưởng đủ 3 tháng: 9 triệu']
+  assert(needsBonusRole('Thu nhập\nThưởng đủ 3 tháng: 6.000.000đ/CNV mới\nThưởng đủ 3 tháng: 9.000.000đ/CNV mới'), 'same bonus, two amounts')
+  assert(!needsBonusRole('Thưởng đủ 3 tháng: 6.000.000đ\nThưởng đủ 3 tháng: 6.000.000đ\nPhụ cấp: 500.000đ'), 'one amount per bonus')
+  const note = 'CÔNG NHÂN SẢN XUẤT: Thưởng đủ 3 tháng: 6.000.000đ/CNV mới\nCÔNG NHÂN KIỂM TRA: Thưởng đủ 3 tháng: 9.000.000đ/CNV mới'
+  assert(JSON.stringify(roleBonusCell(allowance, note)) === JSON.stringify(['Thưởng đủ 3 tháng', 'Công nhân sản xuất: 6 triệu', 'Công nhân kiểm tra: 9 triệu']), JSON.stringify(roleBonusCell(allowance, note)))
+  assert(roleBonusCell([...allowance, 'Phụ cấp xăng: 500.000đ'], note)[2] === 'Công nhân kiểm tra: 9 triệu +1', '3줄까지, 나머지는 수만')
+  for (const other of [undefined, '', 'Phụ cấp·Thưởng: 500k', 'Phục Vụ: 35k/h\nPhụ Bếp: 8.000.000đ']) assert(!roleBonusCell(allowance, other).length, 'not a role bonus note: ' + other)
 }
 // Codex #653: 위 금액과 같은 금액이 하나 들어 있어도 다른 금액(내역)이 있으면 지우지 않는다
 {

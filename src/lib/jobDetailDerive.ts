@@ -4,6 +4,7 @@
 import { mealLabel } from './mealBenefit'
 import { EMPLOYMENT_TYPE_EXTRA_LABEL, EMPLOYMENT_TYPE_LABEL } from './jobDetailView'
 import { shortAmount, type RoleSalaryRow } from './jobRolePresentation'
+import { roleBonusLine } from './jobQuyenLoi'
 import { MULTI_ROLE_SALARY } from './salaryReader'
 import type { Job } from '../types/job'
 
@@ -21,7 +22,7 @@ export function isAllowanceNote(salaryNote: string | undefined): boolean {
  *  상세 상단·근무조건 급여 칸만 쓴다 — 목록·검색 필터는 이 값을 읽지 않는다. 그 모양이 아니면(사람이 쓴 메모 등) 빈 배열. */
 export function rolePayRows(salary: string | null | undefined, salaryNote: string | null | undefined): RoleSalaryRow[] {
   if (String(salary ?? '').trim() !== MULTI_ROLE_SALARY) return []
-  const rows = String(salaryNote ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((line) => line.match(/^([^:]+): (.*\d.*)$/u))
+  const rows = String(salaryNote ?? '').split('\n').map((l) => l.trim()).filter((l) => l && !roleBonusLine(l)).map((line) => line.match(/^([^:]+): (.*\d.*)$/u))
   return rows.length >= 2 && rows.every(Boolean) ? rows.map((m) => ({ label: m![1], amount: shortAmount(m![2]) })) : []
 }
 
