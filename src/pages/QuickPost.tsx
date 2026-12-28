@@ -58,11 +58,41 @@ export function QuickPost() {
     try { s.start(); setListening(true) } catch { setListening(false) }
   }
 
-  const addPhotos = async (list: FileList | null) => {
+  const addPhotos = async (list: ArrayLike<File> | null) => {
     try {
+      setNotice('')
       const added = await Promise.all(Array.from(list ?? []).slice(0, 4 - photos.length).map(async (f) => URL.createObjectURL(await shrinkImage(f))))
       setPhotos((ps) => [...ps, ...added].slice(0, 4))
     } catch { setNotice('Không đọc được ảnh.') }
+  }
+
+  const images = (list: FileList | undefined | null) => Array.from(list ?? []).filter((f) => f.type.startsWith('image/'))
+  // Ctrl+V는 화면 어디서나: 사진이면 사진 칸에, 글이면 평소처럼 글 칸에.
+  const latest = useRef(addPhotos)
+  latest.current = addPhotos
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = images(e.clipboardData?.files)
+      if (files.length) { e.preventDefault(); void latest.current(files) }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
+  // 붙여넣기 버튼: Zalo에서 복사한 글이나 사진을 한 번 눌러 넣는다(휴대폰은 길게 누르지 않아도 되게).
+  const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.read
+  const pasteNow = async () => {
+    try {
+      const files: File[] = []
+      let said = ''
+      for (const item of await navigator.clipboard.read()) {
+        const kind = item.types.find((k) => k.startsWith('image/'))
+        if (kind) files.push(new File([await item.getType(kind)], 'dan.png', { type: kind }))
+        else if (item.types.includes('text/plain')) said += await (await item.getType('text/plain')).text()
+      }
+      setNotice(files.length || said.trim() ? '' : 'Chưa có gì để dán. Hãy sao chép tin hoặc ảnh trước.')
+      if (said.trim()) setText((v) => (v.trim() ? `${v.trimEnd()}\n${said.trim()}` : said.trim()))
+      if (files.length) await addPhotos(files)
+    } catch { setNotice('Không dán được. Hãy nhấn giữ ô nội dung rồi chọn Dán.') }
   }
 
   const send = () => {
@@ -87,13 +117,14 @@ export function QuickPost() {
   )
 
   return (
-    <div className="pj qp">
+    <div className="pj qp" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { const files = images(e.dataTransfer.files); if (files.length) { e.preventDefault(); void addPhotos(files) } }}>
       <h1 className="pj__title">{t('Đăng tin nhanh')}</h1>
       <p className="pj__lead">{t('Viết như khi gửi vào nhóm Zalo, hoặc chỉ cần gửi ảnh. Phần còn lại để chúng tôi lo.')}</p>
       <label className="qp-label" htmlFor="qp-text">{t('Nội dung tuyển dụng')}</label>
       <textarea id="qp-text" className="pj-textarea qp-text" value={text} onChange={(e) => setText(e.target.value)}
         placeholder={t('Ví dụ: Cần 50 công nhân nhà máy điện tử ở VSIP Bắc Ninh. Ca ngày 8h–20h, lương 12 triệu/tháng, có ký túc xá. Liên hệ 09xx xxx xxx')} />
       <div className="qp-tools">
+        {canPaste && <button type="button" className="qp-tool" onClick={() => void pasteNow()}>{t('Dán')}</button>}
         {canSpeak && <button type="button" className="qp-tool" aria-pressed={listening} onClick={speak}>{t(listening ? 'Đang nghe… Bấm để dừng' : 'Nói')}</button>}
         <button type="button" className="qp-tool" disabled={photos.length >= 4} onClick={() => fileRef.current?.click()}>{t('Thêm ảnh')}</button>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { void addPhotos(e.target.files); e.target.value = '' }} />
