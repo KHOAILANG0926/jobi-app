@@ -10,6 +10,7 @@ import { detailTitle } from './companyBranch'
 import { cardTitle } from './cardText'
 import { PHONE_RE, phonesIn, sourceLines, stripPhones } from './jobDetailSections'
 import { rolePayRows } from './jobDetailDerive'
+import { quyenLoiKeyOf, shortAllowanceLine } from './jobQuyenLoi'
 import { roleConditionSummary, roleSalaryLines, roleSalaryRows, shortRole, splitRoleLine } from './jobRolePresentation'
 import { stripSourceTags } from './sourceTag'
 
@@ -82,6 +83,7 @@ export function translatableTexts(job: TranslatableJob): string[] {
     add(line)
     const parts = splitRoleLine(trKey(withoutPhones(line)))
     if (parts.role) { add(parts.role); add(parts.line) }
+    if (quyenLoiKeyOf(line)) add(shortAllowanceLine(trKey(line)))   // 근무조건 수당·상여 칸이 짧게 줄여 보여 주는 글자
   }
   for (const f of FREE_FIELDS) for (const line of sourceLines(job[f])) add(line, true)
   // 여러 직무 공고의 요약 칸(근무일·인원·식사)과 직무별 급여 줄은 화면이 원문에서 만들어 보여 준다 — 화면에 나오는 그 글자를 열쇠로.
