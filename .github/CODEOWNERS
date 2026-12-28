@@ -11,6 +11,7 @@
 /.github/workflows/ai-reader-calibration.yml                @KHOAILANG0926
 /.github/workflows/android-twa-build.yml                    @KHOAILANG0926
 /.github/workflows/android-upload-key-init.yml              @KHOAILANG0926
+/.github/workflows/apify-trial.yml                          @KHOAILANG0926
 /.github/workflows/app-screen-check.yml                     @KHOAILANG0926
 /.github/workflows/approval-checks.yml                      @KHOAILANG0926
 /.github/workflows/bot-pr-automerge.yml                     @KHOAILANG0926
