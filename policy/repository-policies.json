@@ -1212,7 +1212,8 @@
       "decisions": [
         "대표 2026-12-15",
         "대표 2026-12-23",
-        "대표 2026-12-25"
+        "대표 2026-12-25",
+        "대표 2026-12-28"
       ],
       "code": [
         "src/lib/companyLogo.ts",
@@ -1225,6 +1226,7 @@
       "tests": [
         "src/lib/cardPhoto.test.ts",
         "src/lib/imageMatch.test.ts",
+        "src/lib/photoManifest.test.ts",
         "api/_image-audit.test.ts"
       ],
       "guarded": [
