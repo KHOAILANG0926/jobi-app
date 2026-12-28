@@ -89,6 +89,12 @@ export async function setJobPremiumTier(jobId: number, tier: PremiumTier | null)
   if (error) throw new Error(error.message)
 }
 
+/** 입금 확인 뒤 메인 맨 위(A등급)에 1주·2주 올리기(대표 2026-12-28). 기간이 남아 있으면 뒤에 이어 붙는다. */
+export async function setJobPremiumPeriod(jobId: number, weeks: number): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_job_premium_period', { target_job_id: jobId, weeks })
+  if (error) throw new Error(error.message)
+}
+
 export async function listAdminUsers(): Promise<AdminUser[]> {
   const { data, error } = await supabase.rpc('admin_list_users')
   return unwrap((data ?? []) as AdminUser[], error)
