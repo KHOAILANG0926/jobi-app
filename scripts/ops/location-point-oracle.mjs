@@ -53,3 +53,8 @@ export async function settleChange(error, job, readFresh) {
 }
 /** 감사 시작 때 목록에 없던 공고 번호의 핀: 그 사이 새로 공개된 공고인가. 공개가 아니거나 감사 대상에서 일부러 뺀 공고면 아니다(그때는 실패로 둔다). */
 export const publishedSince=async(id,excludedIds,readFresh)=>!excludedIds.has(String(id))&&(await readFresh(Number(id)))?.public===true
+/** 페이지가 부른 시작 프로그램 파일 이름(빌드마다 바뀜). */
+export const entryScript=html=>/<script[^>]*\ssrc="[^"]*(\/assets\/main-[^"/]+\.js)"/.exec(String(html))?.[1]??null
+/** 새 버전이 켜지는 순간에 연 페이지는 옛 버전 글에 없어진 옛 프로그램 파일이 물려 지도가 켜지지 않는다(2026-12-28, 이슈 #1957).
+ *  연 페이지와 지금 운영의 시작 파일이 서로 다를 때만 그 경우로 본다 — 같거나 읽지 못하면 아니다(원래 오류를 유지). */
+export const deploySwapped=(openedHtml,liveHtml)=>{ const a=entryScript(openedHtml), b=entryScript(liveHtml); return a!==null&&b!==null&&a!==b }

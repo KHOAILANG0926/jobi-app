@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import {hasExcludedMoneyRole} from '../../src/lib/jobPostingPolicy.mjs'
 import { skipImages } from './skip-images.mjs'
-import {sourcePoints,assertPoints,pointsForJob,publishedSince,settleChange} from './location-point-oracle.mjs'
+import {sourcePoints,assertPoints,deploySwapped,pointsForJob,publishedSince,settleChange} from './location-point-oracle.mjs'
 const base=process.env.BASE_URL||'http://localhost:4173'
 const out=process.env.SCREENSHOT_DIR||'map-summary-proof'
 const config=await readFile(new URL('../../src/lib/supabase.ts',import.meta.url),'utf8')
@@ -95,7 +95,10 @@ try {
  const observed=new Map()
  const known=new Set(snapshot.map(j=>String(j.id)))
  const excludedIds=new Set(excluded.map(String)), published=new Map()
- for(const job of snapshot) {
+ const retried=new Set()
+ const swapped=async()=>deploySwapped(await page.content(),await (await fetch(base,{cache:'no-store'})).text())
+ for(let i=0;i<snapshot.length;i++) {
+  const job=snapshot[i]
   if(changed.has(job.id))continue
   try {
   for(const target of job.points) {
@@ -127,7 +130,10 @@ try {
   const evidence={jobId:job.id,source:fields(job.points),main:fields(mainPoints),detail:fields(detailPoints)}
   verifiedJobs.push(evidence)
   console.log('LOCATION_POINTSET_PASS '+JSON.stringify(evidence))
-  } catch(e) { await saveFailure(job,e); if(await settleChange(e,job,readFresh)==='changed'){changed.add(job.id);console.log('AUDIT_JOB_CHANGED '+job.id)} }
+  } catch(e) {
+   // 검사 도중 새 버전이 켜진 순간에 연 페이지면 그 공고를 새 버전에서 한 번만 다시 본다. 두 번째 실패는 그대로 실패다.
+   if(!retried.has(job.id)&&await swapped().catch(()=>false)) { retried.add(job.id); console.log('AUDIT_DEPLOY_SWAPPED '+job.id); i--; continue }
+   await saveFailure(job,e); if(await settleChange(e,job,readFresh)==='changed'){changed.add(job.id);console.log('AUDIT_JOB_CHANGED '+job.id)} }
  }
  for(const job of snapshot) if(!changed.has(job.id)) assertPoints(job.points,pointsForJob([[...observed.values()]],job.id),'full observed main point set '+job.id)
  await page.goto(base,{waitUntil:'domcontentloaded'})
