@@ -304,6 +304,10 @@ RELEASE_READ_JS = """() => {
   }
   return n
 }"""
+# 환전 그룹 조사(대표 2026-12-28 "환전 그룹 조사"): 조사 실행의 group 칸에 money.groups — 읽기만, DB 저장 없음
+MONEY = "money.groups"
+MONEY_QUERIES = ("đổi tiền việt hàn", "đổi tiền won", "chuyển tiền hàn việt")
+MONEY_NAME = re.compile(r"(?=.*(?:đổi|chuyển|gửi|mua bán|환전|송금))(?=.*(?:tiền|won|krw|usdt|환전|송금))(?=.*(?:hàn|won|krw|korea|한국))", re.I | re.S)
 USED_GROUP_QUERIES = ("thanh lý đồ cũ hàn quốc", "pass đồ hàn quốc", "chợ đồ cũ người việt tại hàn quốc")
 USED_SAID = re.compile(r"thanh lý|\bpass\b|đồ cũ|đã qua sử dụng|không dùng (?:đến|tới|nữa)|về nước", re.I)
 
@@ -1608,9 +1612,11 @@ async def main(argv=None) -> int:
                     result["stopped"] = "send_failed"
                 raise StopAsyncIteration
             found = {}
-            if a.group:
+            money = a.group == MONEY
+            one = "" if money else a.group
+            if one:
                 found[a.group] = {"id": a.group, "name": a.group, "members": 0, "daily": "", "korea_name": True}
-            for q in [] if a.group else [x.strip() for x in a.queries.split("|") if x.strip()]:
+            for q in [] if one else MONEY_QUERIES if money else [x.strip() for x in a.queries.split("|") if x.strip()]:
                 page, rows = await search_limited(page, ctx, q)
                 rows = rows or []
                 print(f"검색 '{q}': 그룹 {len(rows)}개")
@@ -1623,7 +1629,7 @@ async def main(argv=None) -> int:
                 result["stopped"] = "search_failed"
             result["groups"] = sorted(found.values(), key=lambda r: -r["members"])
             result["summary"] = summarize(result["groups"])
-            targets = result["groups"] if a.group else [g for g in result["groups"] if g["korea_name"] and g.get("members", 0) >= MIN_MEMBERS][: a.top]
+            targets = result["groups"] if one else [g for g in result["groups"] if MONEY_NAME.search(g["name"])][: a.top] if money else [g for g in result["groups"] if g["korea_name"] and g.get("members", 0) >= MIN_MEMBERS][: a.top]
             fails = 0
             for g in targets:
                 print(f"그룹 {g['name'][:40]} ({g['members']:,}명)")
