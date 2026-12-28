@@ -10,6 +10,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 KEEP_RUNS = 200
+HOME = "Bắc Ninh"
 HIRING = {"accepted", "review", "money", "policy_excluded", "too_old"}  # 광고·구직 글이 아닌 것으로 읽은 글(too_old는 그 판정 뒤에 정해진다)
 REASONS = {"no_location_text": "근무지 없음", "park_unnamed": "근무지 없음", "not_found": "지도 실패", "location_ambiguous": "지도 실패",
            "no_company_text": "회사 이름 없음", "no_company": "회사 이름 없음"}
@@ -33,7 +34,9 @@ def run_line(stats: dict, now: datetime | None = None) -> dict:
     n = Counter(stats.get("results") or {})
     for d in stats.get("decisions") or []:
         kind = d["decision"]
-        if kind in ("parser_error", "login_error", "ai_error", "map_error", "review"):
+        if kind in ("parser_error", "login_error", "ai_error", "map_error") or (
+            kind == "review" and re.search(r"근무지|주소|지도|위치|판독|로그인|오류|실패|\bAI\b", str(d.get("reasons", [])), re.I)
+        ):
             n["기술 오류"] += 1
         elif kind == "not_job":
             n["글자 없음" if any("본문 없음" in r for r in d.get("reasons") or []) else "판매·광고·잡담"] += 1
@@ -91,7 +94,15 @@ def eligible(daily: list[dict], state: dict, now: datetime | None = None) -> lis
             return datetime.fromisoformat(entry["runs"][-1]["at"]) <= now - timedelta(days=7)
         return s != "30일 일시 중지"
 
-    return [t for t in daily if usable(t)]
+    left = [t for t in daily if usable(t)]
+    # 기존 박닌 최소 한 곳 규칙은 유지한다. 나머지 그룹에는 30일 중지를 적용한다.
+    home = [t for t in daily if t["location"] == HOME]
+    if home and not any(t["location"] == HOME for t in left):
+        def rank(t: dict) -> tuple:
+            n = totals(assessment(state[t["url"]]))
+            return n["공개"] / max(1, n["읽은 글"]), n["구인"]
+        left.append(max(home, key=rank))
+    return left
 
 
 COLUMNS = ("회차", "읽은 글", "구인", "판매·광고·잡담", "구직", "글자 없음", "심사", "공개", "중복", "근무지 없음", "지도 실패", "회사 이름 없음", "그 밖")
@@ -100,6 +111,7 @@ COLUMNS = ("회차", "읽은 글", "구인", "판매·광고·잡담", "구직",
 def report(state: dict, targets: list[dict]) -> str:
     """그룹별 누적표(마크다운). 기록이 있는 그룹만."""
     rows = []
+    selected = eligible([t for t in targets if t.get("daily")], state)
     for t in targets:
         entry = state.get(t["url"], {})
         if not entry.get("runs"):
@@ -107,8 +119,11 @@ def report(state: dict, targets: list[dict]) -> str:
         n = totals(entry["runs"])
         valid = totals(assessment(entry))
         pct = lambda a, b: f"{100 * a / b:.0f}%" if b else "-"
+        label = status(entry) or "정기"
+        if t in selected and label in ("30일 일시 중지", "주 1회"):
+            label = "박닌 최소 1곳 유지"
         rows.append([t["location"], t["url"].rstrip("/").rsplit("/", 1)[-1], *(str(n[c]) for c in COLUMNS),
-                     pct(n["구인"], n["글자 있는 글"]), pct(n["판매·광고·잡담"], n["글자 있는 글"]), str(n["회차"] - valid["회차"]), str(valid["공개"]), str(valid["읽은 글"]), pct(valid["공개"], valid["읽은 글"]), status(entry) or "정기"])
+                     pct(n["구인"], n["글자 있는 글"]), pct(n["판매·광고·잡담"], n["글자 있는 글"]), str(n["회차"] - valid["회차"]), str(valid["공개"]), str(valid["읽은 글"]), pct(valid["공개"], valid["읽은 글"]), label])
     if not rows:
         return ""
     head = ["지역", "그룹", *COLUMNS, "구인 비율", "광고·잡담 비율", "평가 제외(성공 회차 중)", "평가 순증 공개", "평가 글", "순증 공개율", "자리"]

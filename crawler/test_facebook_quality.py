@@ -356,7 +356,10 @@ def test_group_yield_accumulates_and_drops_low_groups() -> None:
 
     daily = [t for t in TARGETS if t.get("daily")]
     low = {t["url"]: {"runs": [run(구인=40)] * 3, "updated_at": "2027-01-01T08:00:00"} for t in daily}
-    assert_equal(next_group(low, datetime(2027, 1, 30)), "", "paused")
+    left = gy.eligible(daily, low, datetime(2027, 1, 30))
+    assert_equal([t["location"] for t in left], ["Bắc Ninh"], "keep one home, pause others")
+    assert_equal(next_group(low, datetime(2027, 1, 30)), left[0]["url"], "home rotation")
+    assert_equal(gy.eligible([{"url":url, "location":"Hà Nội"}], {url:{"runs":[run(구인=40)]*3}}, datetime(2027,1,30)), [], "pause")
     assert_equal(gy.eligible(daily, low, datetime(2027, 1, 31, 8)), daily, "retry after 30 days")
     assert_equal(gy.status({"runs": [run(구인=40)] * 3 + [run(at="2027-02-01", 구인=1)]}), "", "fresh sample")
     assert_equal(gy.assessment({"runs": [run(False), run(**{"기술 오류": 1}), run(**{"지도 실패": 1})]}), [], "technical failures")
