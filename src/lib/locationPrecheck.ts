@@ -5,7 +5,7 @@ import { includesPlace } from './companyPlaceSearch'
 import { companyCore } from './jobIdentity'
 import type { LocationDecision, ResolverJob } from './autoLocationResolver'
 import { hasProvince, readLocationText, readLocationTexts, readSiteAddresses, readWorkplaces } from './addressReader'
-import { readCompany, isPersonName, type CompanyRead } from './companyReader'
+import { readCompany, hiresForOthers, isPersonName, postBody, type CompanyRead } from './companyReader'
 import { foldSource } from './sourceVerbatim'
 import { parseStreetAddress } from './addressParse'
 import { parkLabel } from './industrialPark'
@@ -51,8 +51,8 @@ export function precheckCompany(input: PrecheckInput): CompanyRead & { from: 'si
   const text = typeof input?.source_text === 'string' ? input.source_text.slice(0, 20000) : ''
   const poster = typeof input?.poster_text === 'string' ? input.poster_text.slice(0, 20000) : ''
   const fromText = text ? readCompany(text) : { name: '', agency: false, fee: false }
-  // AI가 회사 이름이 없다고 답했으면 규칙이 이름을 지어 붙이지 않는다(결정 0010). 수수료 문구만 본다.
-  if (input?.no_company === true) return { name: '', agency: false, fee: fromText.fee || (poster ? readCompany(poster).fee : false), from: '' }
+  // AI가 회사 이름이 없다고 답했으면 규칙이 이름을 지어 붙이지 않는다(결정 0010). 수수료 문구와 다른 회사를 위해 뽑는 문구(소개소, 대표 2026-12-28)만 본다.
+  if (input?.no_company === true) return { name: '', agency: hiresForOthers(postBody(text)) || hiresForOthers(poster), fee: fromText.fee || (poster ? readCompany(poster).fee : false), from: '' }
   if (site && !FALLBACK_COMPANY.test(site) && !isPersonName(site)) return { ...fromText, name: site, from: 'site' }
   if (fromText.name) return { ...fromText, from: 'text' }
   const fromPoster = poster ? readCompany(poster) : { name: '', agency: false, fee: false }

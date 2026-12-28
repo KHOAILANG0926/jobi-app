@@ -49,6 +49,18 @@ assert(precheckCompany({ company: "CareerLink's Client", source_text: 'Mô tả 
 assert(precheckCompany({ company: 'CareerLink’s Client', source_text: 'CTY BÁNH KẸO HỮU NGHỊ – TUYỂN LIÊN TỤC' }).name === 'CTY BÁNH KẸO HỮU NGHỊ', 'site placeholder client → read text')
 // AI가 회사 이름이 없다고 답한 공단 공장 글(대표 2026-12-24): 규칙이 이름을 대신 지어 붙이지 않는다
 assert(precheckCompany({ no_company: true, source_text: 'CTY BÁNH KẸO HỮU NGHỊ – TUYỂN LIÊN TỤC' }).name === '', 'AI said no company → rules do not invent one')
+// 회사 이름이 없는 글: 다른 회사를 위해 뽑는 문구가 있을 때만 소개소(대표 2026-12-28 "소개소 글만 소개소로")
+for (const [text, poster, want] of [
+  ['Tuyển 20 công nhân cho công ty điện tử\nLàm việc tại 12 Lê Thái Tổ, Bắc Ninh', '', true],
+  ['Bên em cung ứng lao động, cần 10 bạn đóng gói', '', true],
+  ['Cần 10 bạn đóng gói', 'TUYỂN LAO ĐỘNG CHO NHÀ MÁY', true],
+  ['Quán ăn cần tuyển phục vụ\n174 Hoàng Hoa Thám, Bắc Ninh', '', false],
+  ['Xưởng may cần tuyển thợ, làm tại 12 Lê Thái Tổ', '', false],
+  ['Quán ăn cần tuyển phục vụ\n댓글\nBên em cung ứng lao động', '', false],
+] as const) {
+  const read = precheckCompany({ no_company: true, source_text: text, poster_text: poster })
+  assert(read.name === '' && read.agency === want, `nameless agency ${want}: ${text.slice(0, 40)}`)
+}
 // 회사 이름이 없어도 받는 근무지(대표 2026-12-26, 2026-12-26 Facebook 실제 글 4건): 번지·길 이름이 있으면 받고, 지역뿐이거나 없으면 예전 그대로
 for (const a of ['174 Hoàng Hoa Thám, Võ Cường, Bắc Ninh', 'Điện Máy Xanh – 33 Lý Thái Tổ, Bắc Ninh']) assert(findableWithoutCompany(a, false), `street address: ${a}`)
 for (const a of ['TP Bắc Ninh', 'KCN Thái Nguyên', 'KCN Quang Châu, Bắc Giang', '']) assert(!findableWithoutCompany(a, false), `not findable: ${a}`)
