@@ -572,10 +572,10 @@ check("방 글은 사진·글쓴이 연락처와 함께 보냄", len(out) == 1 a
 left = {**RP, "text": "ĐÃ NHƯỢNG " + RT}
 check("나갔다고 고친 방은 내림", room_run([left], [{"payload": {"text": RT, "room": r1}, "meta": {"sent_at": "x"}}], '[{"i":0,"skip":"gone"}]') == [{"source": "facebook", "source_id": r1["source_id"], "status": "closed"}] and left["room_sold"])
 dg = k.daily_groups(1)
-check("매일 읽는 순서: 일자리 → 방 → 중고(시작하는 중고 모임은 날마다 바뀜)", dg[:3] == k.JOB_GROUPS and dg[3:9] == [k.ROOM + g for g in k.ROOM_GROUPS] and dg[9] == k.USED + k.GOODS_GROUPS[1] and len(set(dg)) == 3 + 6 + len(k.GOODS_GROUPS))
+check("매일 읽는 순서: 일자리 → 방 → 중고(시작하는 중고 모임은 날마다 바뀜)", dg[:3] == k.JOB_GROUPS and dg[3:3 + len(k.ROOM_GROUPS)] == [k.ROOM + g for g in k.ROOM_GROUPS] and dg[3 + len(k.ROOM_GROUPS)] == k.USED + k.GOODS_GROUPS[1] and len(set(dg)) == 3 + len(k.ROOM_GROUPS) + len(k.GOODS_GROUPS))
 
 check("방 그룹 이름", all(k.ROOM_NAME.search(n) for n in ("Nhượng phòng Busan", "Phòng trọ du học sinh Hàn Quốc", "한국 베트남 원룸 양도", "Thuê nhà Cheonan - Asan")) and
-      not any(k.ROOM_NAME.search(n) for n in ("Việc làm tại Hàn Quốc", "Phòng trọ sinh viên Hà Nội", "부산 지방 소식", "Thanh lý đồ cũ Hàn Quốc")))
+      not any(k.ROOM_NAME.search(n) for n in ("Việc làm tại Hàn Quốc", "Cho Thuê Và Sang Nhượng Cửa Hàng, Nhà Ở, Văn Phòng", "Phòng trọ sinh viên Hà Nội", "부산 지방 소식", "Thanh lý đồ cũ Hàn Quốc")))
 check("환전 그룹 이름", all(k.MONEY_NAME.search(n) for n in ("Đổi tiền Việt - Hàn uy tín", "Chuyển Tiền Hàn Quốc Việt Nam", "한국 베트남 환전", "Mua bán won")) and
       not any(k.MONEY_NAME.search(n) for n in ("Việc làm tại Hàn Quốc", "Đổi tiền Việt Nhật", "Thanh lý đồ cũ Hàn Quốc")))
 
