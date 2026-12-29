@@ -36,6 +36,14 @@ export function postedOn(v, now = new Date()) {
 }
 // jpeg·png·webp의 base64 첫 글자(파일 머리)까지 본다 — 크기·내용은 저장할 때 다시 본다(intake-runtime inlineImage)
 const INLINE_IMAGE = /^data:image\/(?:jpeg;base64,\/9j\/|png;base64,iVBORw0KGgo|webp;base64,UklGR)[A-Za-z0-9+/]+=*$/
+// 미리 조회한 근무지 좌표(대표 2026-12-29): lat·lng(둘 다 있어야 함) + formatted_address·location_source(선택). 공고 칸으로는 넘기지 않고(대략 위치 칸에 섞이지 않게) 안쪽 표시로 바꾼다.
+// 모양이 틀리거나 베트남 밖이면 좌표만 버리고 글은 받는다(기존 지도 순서). 실제로 쓸지는 위치 확인(locationPrecheck)이 정한다: 근무지 한 곳·원래 성 안·같은 공단.
+const oneLine = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+function lookedUpPin({ lat, lng, formatted_address, location_source }) {
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !(lat >= 8 && lat <= 24 && lng >= 102 && lng <= 110)) return {}
+  const address = oneLine(formatted_address, 300)
+  return { _given_pin: `${lat.toFixed(6)}, ${lng.toFixed(6)}`, _pin_from: oneLine(location_source, 100) || 'không rõ', ...(address ? { _pin_address: address } : {}) }
+}
 export function cleanJob(job) {
   if (!job || typeof job !== 'object' || Array.isArray(job)) return null
   const out = Object.fromEntries(Object.entries(job).filter(([k]) => !CONTROL_KEYS.has(k) && (!k.startsWith('_') || k === '_company_from_text')))
@@ -46,8 +54,10 @@ export function cleanJob(job) {
   if (Array.isArray(out.images)) out.images = out.images.filter((x) => typeof x !== 'string' || !/^data:/i.test(x) || INLINE_IMAGE.test(x))
   if (typeof out.image_url === 'string' && /^data:/i.test(out.image_url)) delete out.image_url
   const photos = Array.isArray(out.images) && out.images.some(text)
+  const pin = lookedUpPin(out)
+  for (const k of ['lat', 'lng', 'formatted_address', 'location_source']) delete out[k]
   if (!text(out.source) || !(text(out.source_text) || text(String(out.description ?? '').replace(/\[\s*source\s*:[^\]]*\]/gi, '')) || photos)) return null
-  return out
+  return { ...out, ...pin }
 }
 
 // 저장 없는 시험 실행에서만 고를 수 있는 판독 모델(같은 원문으로 정확도·시간 비교, #1503 3-5). 목록 밖 값은 받지 않는다 — 평소 처리의 모델은 요청으로 못 바꾼다.

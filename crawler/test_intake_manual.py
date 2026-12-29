@@ -106,6 +106,20 @@ def run():
     code = m.main(event({**inp, "dry_run": "true"}), post=lambda body: (sent.append(body), (200, {"status": "dry_run", "kind": "register", "reason": "", "branches": 2, "unfound": 0, "ms": 4100}))[1], out=lines.append)
     assert code == 0 and sent[0]["dry_run"] is True and "저장 없는 시험 실행" in "\n".join(lines) and '"branches": 2' in "\n".join(lines)
 
+    # 미리 조회한 좌표(대표 2026-12-29): 공고 묶음에 네 칸이 더해질 뿐이고, 좌표·주소는 기록에 안 남음. 비우면 칸 없음
+    assert "lat" not in sent[0]["job"]
+    sent.clear(); lines.clear()
+    pin = {"lat": "21.07705", "lng": "105.976229", "formatted_address": "KCN VSIP Pinaddr", "location_source": "google geocoding"}
+    code = m.main(event({**inp, **pin}), post=lambda body: (sent.append(body), (200, {}))[1], out=lines.append)
+    assert code == 0 and sent[0]["job"] == {**SAMPLE["job"], "posted_at": fb.TODAY, **pin, "lat": 21.07705, "lng": 105.976229}, sent
+    assert "미리 조회한 좌표 있음" in "\n".join(lines) and "21.07" not in "\n".join(lines) and "Pinaddr" not in "\n".join(lines), lines
+    for args, why in ((("37.5665", "126.978"), "pin_not_point"), (("21.07705", ""), "pin_not_point"), (("nan", "106"), "pin_not_point"), (("", "", "", "google"), "pin_missing")):
+        try:
+            m.looked_up_pin(*args)
+            raise AssertionError(args)
+        except m.BadInput as exc:
+            assert str(exc) == why
+
     # 연결 실패(0)·받는 곳 오류는 성공이 아니다
     lines.clear()
     assert m.main(event(inp), post=lambda body: (0, {}), out=lines.append) == 1 and "연결 실패" in "\n".join(lines)

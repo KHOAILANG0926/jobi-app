@@ -164,3 +164,14 @@ console.log('locationPrecheck place AI: ok')
   assert(precheckJob({ ...base, given_pin: pin })!.targets[0]!.pin === pin, '직접 찍은 핀')
   assert(!precheckJob(base)!.targets[0]!.pin, '원문에 없는 핀은 버린다')
 }
+// 미리 조회한 좌표(대표 2026-12-29): 원문과 다른 공단·지역뿐인 주소·이름 없는 공단에는 붙지 않는다. 맞으면 조회한 지도 이름이 따라간다
+{
+  const job = (address: string, pin: string, more: object = {}) => precheckJob({ company: 'ABC', location: 'Bắc Ninh', source_text: address, ai_addresses: [address], pins: [{ address, value: pin }], given_pin: pin, pin_from: 'google', ...more })!.targets[0]!
+  const vsip = '21.077050, 105.976229', queVo = '21.138383, 106.178796'
+  const ok = job('KCN VSIP, Bắc Ninh', vsip)
+  assert(ok.pin === vsip && ok.pinFrom?.map === 'Google', '같은 공단이면 쓴다: ' + JSON.stringify(ok))
+  assert(job('KCN VSIP, Bắc Ninh', vsip, { pin_from: 'admin_approved' }).pinFrom?.map === 'Bên ngoài', '다른 출처 이름으로 위장 못 함')
+  assert(!job('KCN VSIP, Bắc Ninh', queVo, { pin_address: 'KCN Quế Võ 3, Bắc Ninh' }).pin, '원문과 다른 공단이면 버린다')
+  assert(!job('Bắc Ninh', vsip).pin && !job('KCN Bắc Ninh', vsip).pin, '지역·이름 없는 공단만 적힌 글에는 쓰지 않는다')
+}
+console.log('locationPrecheck looked-up pin: ok')
