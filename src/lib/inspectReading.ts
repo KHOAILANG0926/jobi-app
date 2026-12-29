@@ -74,6 +74,8 @@ export function hasPayAmount(line: string): boolean {
 }
 /** 식사 혜택 낱말(검사 쪽 사본 — 만드는 쪽 mealBenefit.MEAL_HINT와 일부러 따로 둔다). */
 export const MEAL_WORDS = /\b(?:an ca|bua ca|bua an|com trua|com ca|ho tro an|bao an(?! toan)|an trua|phu cap an|tro cap an|ho tro tien an|tien an)\b/
+/** 'bảo an'(경비·안전)은 성조를 떼면 'bao ăn'(식사 제공)과 같아진다 — 떼기 전 글자로 가려 뺀다(#9119 Talway·#9180 BYD). */
+export const withoutGuardWord = (text: string) => text.normalize('NFC').replace(/(?<!\p{L})bảo\s+an(?!\p{L})/giu, ' ')
 /** 메인 화면 카드가 읽을 수 있는 급여인가(돈 단위가 붙은 금액, 또는 상세에 직무별 급여 행이 있는 직무별 안내). */
 export function cardReadableSalary(salary: string | null | undefined, description?: string | null): boolean {
   const s = String(salary ?? '')
