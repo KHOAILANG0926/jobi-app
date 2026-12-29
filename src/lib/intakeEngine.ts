@@ -328,6 +328,8 @@ export class IntakeEngine {
     if (beforeMap && factoryJob(job)) job._park_pin = true
     const placed = !!str(job._given_pin) && (job._ai_addresses as string[] | undefined ?? []).length <= 1   // 올린 사람이 찍은 근무지가 있으면 회사 이름·번지가 없어도 찾아갈 수 있다
     if (job._no_company && !placed && !(job._ai_addresses as string[] | undefined)?.some((a) => findableWithoutCompany(a, job._park_pin === true))) throw new Stop('no_company_text')
+    // 이름 없는 경비·청소 글이 근무 공장(원문 글자 그대로)만 적었으면 뽑는 곳은 그 공장이 아니라 이름을 안 적은 용역 업체다 — 아래에서 소개소로 표시(대표 2026-12-29)
+    const contractor = !!job._no_company && job._park_pin === true && siteServiceJob(job) && (await this.workplace(job) || !!job._workplace_name)
     let verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
     if (verdict.reason === 'no_company_text' && !job._no_company) {
       const [url] = posters(job)
@@ -354,7 +356,7 @@ export class IntakeEngine {
     if (checked && !workAddresses(job).length) job.location = checked
     applySingleWorkplace(job, verdict, checked)
     if (str(verdict.company).trim()) job.company = str(verdict.company).trim()
-    if (verdict.agency === true) {
+    if (verdict.agency === true || contractor) {
       job.recruitment_type = 'agency'
       if (str(verdict.workplace_key).trim()) job.agency_workplace_key = str(verdict.workplace_key).trim().slice(0, 120)
     }
@@ -563,7 +565,11 @@ export function occupationGroup(code: unknown): string {
  *  공단 위치는 근무지에 공단 이름이 적힌 글에만 쓰이므로, 공단에서 엔지니어·관리자·사무직을 뽑는 글도 공장 글이다(대표 2026-12-25). 업무를 모르면 쓰지 않는다. */
 function factoryJob(job: IntakeJob): boolean {
   const env = str((job.photo_class as { env?: unknown } | null | undefined)?.env)
-  return env ? isFactoryEnv(env) : /^[1-4678]|^93/.test(str(job.occupation_code))
+  return env ? isFactoryEnv(env) : /^[1-4678]|^93/.test(str(job.occupation_code)) || siteServiceJob(job)
+}
+/** 경비(54)·사무실·공장 청소(9112, 호텔·식당·주거 청소는 뺌) — 공단 이름이 적혔으면 공장 안에서 일하는 글이라 공장 글처럼 본다(대표 2026-12-29). 식당·가게는 아니다. */
+function siteServiceJob(job: IntakeJob): boolean {
+  return /^54|^9112(?:$|[139])/.test(str(job.occupation_code))
 }
 
 function outOfScope(job: IntakeJob): string | null {

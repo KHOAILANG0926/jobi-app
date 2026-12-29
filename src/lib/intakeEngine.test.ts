@@ -249,6 +249,16 @@ for (const [over, reason] of [
     const { r, sent } = await run(occ(env, code))
     eq([r.kind, 'reason' in r ? r.reason : '', sent.length], ['refused', 'no_company_text', 0], `가게·식당·업무 불명은 수집 안 함(${env || code || '-'})`)
   }
+  // 경비·건물 청소는 공단 이름이 있으면 공장 글처럼(대표 2026-12-29, Yên Phong 삼성 경비원 글). 근무 공장만 적고 뽑는 업체 이름이 없으면 소개소 표시
+  for (const code of ['54010', '91123']) {
+    const g = await run({ ...occ('', code), readWorkplace: () => Promise.resolve({ name: 'SAMSUNG' }) })
+    if (g.r.kind !== 'register') throw new Error(`이름 없는 경비·청소: ${g.r.kind}`)
+    eq([g.r.jobs[0]!.company, g.r.jobs[0]!.recruitment_type, g.sent[0]!.park_pin], ['', 'agency', true], `공단 경비·청소 → 공단 위치 + 소개소 표시(${code})`)
+    const plain = await run({ ...occ('', code), readWorkplace: () => Promise.resolve({ name: '' }) })
+    eq([plain.r.kind, plain.r.kind === 'register' ? plain.r.jobs[0]!.recruitment_type ?? null : ''], ['register', null], '근무 공장이 안 적혔으면 소개소라고 하지 않음')
+    eq((await run({ ...occ('', code), readAddresses: () => Promise.resolve({ addresses: ['TP Bắc Ninh'] }) })).r.kind, 'refused', '공단이 없으면 예전 그대로')
+  }
+  for (const code of ['91122', '91124']) eq((await run(occ('', code))).r.kind, 'refused', `호텔·식당 청소는 공장 글이 아님(${code})`)
   const noPark = await run({ ...occ('nha_may'), readAddresses: () => Promise.resolve({ addresses: ['KCN, Bắc Giang'] }) })
   eq([noPark.r.kind, noPark.sent.length], ['refused', 0], '어느 공단인지 모르면 수집 안 함')
   // 번지·길 이름이 있으면 가게·식당도(대표 2026-12-26, 2026-12-26 Facebook 한국 식당 글). 지역뿐이면 예전 그대로 수집 안 함
