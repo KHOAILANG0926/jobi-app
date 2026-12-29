@@ -59,3 +59,20 @@ import { realPhotosFirst } from './companyLogo'
   assert(realPhotosFirst([job('6', 'nha_may', { representativeImageId: 'r2' })], [], all)[0] === '/images/r2.webp', 'a fitting real assignment is kept')
   console.log('companyLogo.test.ts: 주목할 기업 실제 사진 먼저 통과')
 }
+
+// 회사 이름판(대표 2026-12-29): 로고·공고 사진·웹사이트 아이콘이 없을 때만, 사업장·브랜드 실제 사진과 이름 모르는 공고는 그대로
+import { companyNameplate, nameplateText } from './companyLogo'
+{
+  const job = { id: 'sb-1', company: 'Công ty TNHH Linh Nam Group', title: 'Kế toán', location: 'Lô D13, KCN Bá Thiện II, Vĩnh Phúc', imageUrl: undefined, images: undefined as string[] | undefined }
+  const plate = companyNameplate(job, [])
+  assert(plate?.text === 'LINH NAM' && /^#[0-9a-f]{6}$/.test(plate.color), 'no logo → nameplate: ' + JSON.stringify(plate))
+  assert(companyNameplate({ ...job, id: 'sb-2', title: 'Kho' }, [])?.color === plate?.color, 'same company, same colour')
+  assert(companyNameplate({ ...job, companyDomain: 'linhnam.vn' }, []) === undefined, 'website logo wins')
+  assert(companyNameplate({ ...job, images: ['facebook/a.jpg'] }, []) === undefined, 'own photo wins')
+  assert(companyNameplate({ ...job, company: 'Chưa cung cấp tên công ty' }, []) === undefined && companyNameplate({ ...job, company: 'Nhà máy tại KCN Quang Châu' }, []) === undefined, 'unknown company keeps the photo')
+  assert(companyNameplate({ ...job, location: 'Cầu Giấy, Hà Nội' }, []) === undefined, 'not a factory → photo stays')
+  assert(companyNameplate({ ...job, photoClass: { v: 1, env: 'nha_hang', product: null } }, []) === undefined, 'restaurant in a park keeps its photo')
+  assert(!!companyNameplate({ ...job, location: 'Vĩnh Phúc', photoClass: { v: 1, env: 'nha_may', product: null } }, []), 'factory without a park name gets the plate')
+  assert(nameplateText('Tiệm Mì Màu Hồng') === 'TIỆM MÌ MÀU HỒNG' && nameplateText('Công ty TNHH YAMASHIN Việt Nam') === 'YAMASHIN', 'readable short name')
+  console.log('companyLogo.test.ts: 회사 이름판 통과')
+}

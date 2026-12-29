@@ -1,6 +1,10 @@
 import type { Job } from '../types/job'
 import type { BrandDefinition } from '../data/brandDirectory'
 import { brandFor, brandIconUrl, brandLogoFor } from './brandLogo'
+import { cardCompanyParts } from './cardText'
+import { isGenericCompanyName } from './jobDetailView'
+import { mentionsIndustrialPark } from './industrialPark'
+import { isFactoryEnv } from './photoClass.mjs'
 import { NEUTRAL_PHOTO, jobPhotoProfile, jobPhotoUrl, photoManifestData, resolveImage, type ManagedImage } from './cardPhoto'
 
 // 회사 로고로 보여줄 이미지 주소 (2026-10-06 사용자 결정).
@@ -55,7 +59,7 @@ export function companySiteLogoUrl(domain: string | null | undefined): string | 
 }
 
 /** 메인 이미지(목록 카드·상세 상단의 회사 식별 이미지, 대표 2026-12-15): ① 브랜드·회사 공식 로고 → ② 해당 사업장의 실제 사진(공고 사진, 우리 저장소)
- *  → 회사 웹사이트 아이콘 → ③ 맞는 업종 공용 사진(cardPhoto.jobPhotoUrl) → ④ 기본 이미지. 공식 로고를 업무 사진으로 가리지 않는다.
+ *  → 회사 웹사이트 아이콘 → (목록 카드·상세 상단은 여기서 회사 이름판 companyNameplate) → ③ 맞는 업종 공용 사진(cardPhoto.jobPhotoUrl) → ④ 기본 이미지. 공식 로고를 업무 사진으로 가리지 않는다.
  *  검사표 출처(logoLookup.photoSource)와 같은 순서. 서브 이미지(상세 업무·근무환경 사진)는 jobSubPhotoUrl. */
 export function jobRepresentativeImageUrl(
   job: Pick<Job, 'company' | 'title' | 'imageUrl' | 'images'> & Partial<Pick<Job, 'category' | 'subcategory' | 'description' | 'companyDomain' | 'occupationCode' | 'photoClass' | 'representativeImageId' | 'id'>>,
@@ -68,6 +72,33 @@ export function jobRepresentativeImageUrl(
     ?? companySiteLogoUrl(job.companyDomain)
     ?? fallbackPhoto
     ?? jobPhotoUrl(job, brands)
+}
+
+// 회사 이름판(대표 2026-12-29 "로고와 이름판"): 흰 글자가 잘 보이는 짙은 색. 같은 회사는 늘 같은 색이다.
+const NAMEPLATE_COLORS = ['#1f4e79', '#2f6b4f', '#7a3b2e', '#5b3f8c', '#0f5e6b', '#8a4b08', '#374151', '#9d2449']
+const NAME_TAIL = /\s+(?:việt nam|vietnam|viet nam|vn|group|tập đoàn)$/iu
+
+/** 회사 이름판의 글자: 법인 형태·지점·끝의 나라 이름·Group을 뗀 이름, 앞 네 낱말. 카드에는 전체 이름이 옆에 그대로 있다. */
+export function nameplateText(company: string): string {
+  let words = cardCompanyParts(company, '').name.replace(/["“”]/g, ' ').trim()
+  for (let cut = words.replace(NAME_TAIL, ''); cut !== words; cut = words.replace(NAME_TAIL, '')) words = cut
+  return words.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).slice(0, 4).join(' ').toLocaleUpperCase('vi')
+}
+
+/** 회사 식별 칸(목록 카드·상세 상단)의 이름판(대표 2026-12-29): 로고·공고 사진·회사 웹사이트 아이콘이 모두 없는 공장·공단 공고만 공용 사진 대신 회사 이름을 적은 판을 쓴다
+ *  (대표 2026-12-29: 남이 디자인한 공장 포스터를 쓰지 않으려고 만든 칸 — 식당·카페·매장·그 밖의 공고는 지금 사진 그대로).
+ *  그 사업장·그 브랜드의 실제 사진이 배정된 공고와 회사 이름을 모르는 공고는 그대로다(undefined). 로고가 생기면 코드 수정 없이 로고로 바뀐다. */
+export function companyNameplate(job: Parameters<typeof jobRepresentativeImageUrl>[0] & Partial<Pick<Job, 'location'>>, brands: BrandDefinition[]): { text: string; color: string; fontSize: number } | undefined {
+  const env = (job.photoClass as { env?: string | null } | undefined)?.env
+  if (!(env ? isFactoryEnv(env) : mentionsIndustrialPark(job.location))) return undefined
+  if (isGenericCompanyName(job.company) || jobRepresentativeImageUrl(job, brands, NEUTRAL_PHOTO) !== NEUTRAL_PHOTO) return undefined
+  const own = resolveImage(jobPhotoProfile(job, brands), { assignedId: job.representativeImageId, seed: Number(String(job.id ?? '').replace(/\D/g, '')) })
+  if (own && !own.illustrative && (own.workplace_ref || own.brand_id != null)) return undefined
+  const text = nameplateText(job.company)
+  if (!text) return undefined
+  const sum = [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7)
+  const words = text.split(' '), longest = Math.max(...words.map((w) => w.length))
+  return { text, color: NAMEPLATE_COLORS[sum % NAMEPLATE_COLORS.length]!, fontSize: Math.max(6, Math.min(words.length > 3 ? 12 : 15, Math.floor(80 / longest))) }
 }
 
 /** 서브 이미지(상세 ④ 업무·근무환경 사진, 대표 2026-12-15): ① 해당 사업장의 실제 업무 사진(목록의 검수된 사업장 사진) → ② 브랜드 전용 직무·매장 사진

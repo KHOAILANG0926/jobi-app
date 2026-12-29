@@ -35,6 +35,9 @@ try {
     assert.doesNotMatch(candy, /07-food-banhkeo/, 'no shared photo in the company slot')
     const unnamed = renderToStaticMarkup(createElement(JobCard, { job: { ...data, id: 'test-unnamed', company: 'Chưa cung cấp tên công ty' }, isApplied: false }))
     assert.match(unnamed, /jc__logo--photo/, 'unknown company keeps the shared photo')
+    // 대표 2026-12-29: 이름판은 공장만 — 식당·카페·매장은 공단 주소여도 사진 그대로.
+    const cafe = renderToStaticMarkup(createElement(JobCard, { job: { ...data, id: 'test-cafe', company: 'Quán Thử', title: 'Nhân viên pha chế', occupationCode: '5132', photoClass: { env: 'cafe', product: null, evidence: 'pha chế', v: 1 } }, isApplied: false }))
+    assert.doesNotMatch(cafe, /company-nameplate/, 'shop keeps its photo, no nameplate')
   } else assert.match(candy, /src="\/images\/template\/07-food-banhkeo\.jpg"/, 'candy factory card uses the same candy factory art as the detail header')
   assert.match(candy, /class="jc__logo-wrap"/, 'candy factory keeps the same logo slot')
   browser = await chromium.launch({ headless: true })

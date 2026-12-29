@@ -136,7 +136,7 @@ console.log('cardPhoto ok')
 }
 
 // 대표 2026-12-23: 프랜차이즈는 전용 사진이 있으면 사진, 없으면 공용 사진 대신 브랜드 색
-import { brandBackdropColor, jobSubPhoto } from './companyLogo.ts'
+import { brandBackdropColor, companyNameplate, jobSubPhoto } from './companyLogo.ts'
 import { photoLabel } from './cardPhoto.ts'
 const ok = (value: boolean, name: string) => eq(value, true, name)
 {
@@ -161,6 +161,12 @@ const ok = (value: boolean, name: string) => eq(value, true, name)
   eq(brandBackdropColor(old, [{ ...brand, id: 14 }]), undefined, 'unclassified franchise job is not left with the colour')
   eq(jobSubPhoto({ ...old, company: 'Quán cà phê A' }, [{ ...brand, id: 15 }])?.id, 'ordering_cafe_001', 'unclassified non-franchise job keeps its assignment')
   ok(brandBackdropColor(job, [{ ...brand, color: '' }]) === undefined, 'invalid colour falls back to the photo')
+  // 대표 2026-12-29 이름판: 로고가 있으면 로고, 없는 공장만 이름판(식당·매장은 사진 그대로), 이름판 회사도 상세 ④ 큰 사진은 그대로 고른다
+  eq(companyNameplate({ ...job, category: 'am_thuc_do_uong' }, [brand]), undefined, 'brand logo wins over the nameplate')
+  const plain = { ...job, category: 'am_thuc_do_uong' as const, id: 'sb-1', company: 'Nhà hàng Thanh Phệ', representativeImageId: undefined }
+  eq(companyNameplate(plain, []), undefined, 'restaurant without a logo keeps the photo')
+  eq(companyNameplate({ ...plain, company: 'Công ty TNHH Linh Nam Group', category: 'san_xuat_xay_dung', photoClass: { v: 1, env: 'nha_may', product: null } }, [])?.text, 'LINH NAM', 'factory without a logo gets a nameplate')
+  ok(!!jobSubPhoto(plain, []), 'the large photo below stays')
 }
 
 // 대표 2026-12-28 "하단 사진은 좀 다르게": 같은 브랜드도 하는 일에 맞는 사진, 한 화면에 여러 번 나오면 서로 다른 사진(맞는 사진이 없으면 같은 사진)

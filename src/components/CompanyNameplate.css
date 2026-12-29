@@ -1,0 +1,4 @@
+.company-nameplate { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 82px; aspect-ratio: 1; padding: 2px; box-sizing: border-box; overflow: hidden; border-radius: 8px; color: #fff; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.jd2-logo .company-nameplate { padding: 8px; }
+/* 휴대폰 상세 상단 칸(52px)은 글자도 그 비율로 줄인다 */
+@media (max-width: 760px) { .jd2-logo .company-nameplate { zoom: .72; max-width: none; } }
