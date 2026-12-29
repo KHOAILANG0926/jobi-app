@@ -58,6 +58,15 @@ same('source_posted_on' in (cleanJob({ source: 'facebook', source_text: '원문'
   same(postedOn('2026-02-30', now), null, '없는 날짜 버림')
 }
 
+// 미리 조회한 좌표(대표 2026-12-29): lat·lng가 함께 맞을 때만 안쪽 표시로 바꾸고, 공고 칸으로는 넘기지 않는다. 모양이 틀리면 좌표만 버리고 글은 받는다
+{
+  const job = { source: 'zalo', source_text: '원문' }, at = { lat: 21.2, lng: 106.05 }
+  same(cleanJob({ ...job, ...at, formatted_address: ' KCN VSIP ', location_source: 'google\ngeocoding' }), { ...job, _given_pin: '21.200000, 106.050000', _pin_from: 'google geocoding', _pin_address: 'KCN VSIP' }, '좌표·출처·조회된 주소')
+  same(cleanJob({ ...job, ...at }), { ...job, _given_pin: '21.200000, 106.050000', _pin_from: 'không rõ' }, '출처를 안 적어도 미리 조회한 좌표로 구별')
+  for (const bad of [{ lat: 21.2 }, { ...at, lat: 37.5 }, { ...at, lng: '106.05' }, { lat: null, lng: null }, { formatted_address: 'x', location_source: 'google' }]) same(cleanJob({ ...job, ...bad }), job, '좌표만 버림 ' + JSON.stringify(bad))
+  same(cleanJob({ ...job, _given_pin: '21.2, 106.05' }), job, '안쪽 표시는 직접 못 넣는다')
+}
+
 // ── 받는 곳 요청 처리 ──────────────────────────────────────────────────────────────────────────────
 function makeRes() {
   const res: { code: number; body: Record<string, unknown>; setHeader: (k: string, v: string) => void; status: (c: number) => typeof res; json: (b: Record<string, unknown>) => typeof res } = {

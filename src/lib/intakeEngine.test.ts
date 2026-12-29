@@ -606,3 +606,20 @@ console.log('intakeEngine 2026-12-24 지도 후보 AI 모든 수집원 — 통�
   eq((await quick([], { _given_pin: undefined })).kind, 'refused', '핀이 없으면 예전 그대로')
 }
 console.log('intakeEngine 2026-12-28 간편공고 핀 — 통과')
+// 미리 조회한 좌표(대표 2026-12-29): 원문에 근무지 주소가 정확히 한 곳일 때만 붙고, 사람이 찍은 핀처럼 주소 없는 글을 살리지 않는다
+{
+  const seen: Record<string, unknown>[] = []
+  const pin = '21.273100, 106.194600', link = { address: '12 Lê Lợi, Bắc Giang', value: '21.280000, 106.200000' }
+  const go = (addresses: string[], over: IntakeJob = {}, pins?: unknown[]) => new IntakeEngine(deps({
+    readCompany: () => Promise.resolve({ name: '' }), readAddresses: () => Promise.resolve({ addresses, ...(pins ? { pins } : {}) } as never),
+    precheck: (input) => { seen.push(input as Record<string, unknown>); return Promise.resolve(withWorkplaces({ findable: true, location: 'Bắc Giang' })) },
+  })).decide(fb({ location: '', _company_from_text: true, _given_pin: pin, _pin_from: 'google', ...over }))
+  await go(['12 Lê Lợi, Bắc Giang'])
+  eq([seen[0]!.pins, seen[0]!.pin_from], [[{ address: '12 Lê Lợi, Bắc Giang', value: pin }], 'google'], '근무지 한 곳이면 그 근무지에 붙음')
+  eq([(await go([])).kind, seen.length], ['refused', 1], '주소가 없는 글은 좌표가 있어도 예전 그대로 받지 않음')
+  await go(['12 Lê Lợi, Bắc Giang', '15 Lê Lợi, Bắc Giang'])
+  eq(((seen[1]!.pins as unknown[]) ?? []).length, 0, '근무지가 여럿이면 쓰지 않음')
+  await go(['12 Lê Lợi, Bắc Giang'], {}, [link])
+  eq(seen[2]!.pins, [link], '원문에 채용자가 적은 핀이 먼저')
+}
+console.log('intakeEngine 2026-12-29 미리 조회한 좌표 — 통과')

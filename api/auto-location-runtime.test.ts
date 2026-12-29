@@ -420,3 +420,20 @@ console.log('auto location runtime: 지도 후보 AI — 통과')
   const other = await precheckLocation(db, outside, { ...base, location: 'Hà Nội', given_pin: pin }, outside, outside)
   assert.notEqual(other.trace?.source, 'employer', '글에 적힌 성과 다른 곳에 찍은 핀은 쓰지 않는다')
 }
+
+// 미리 조회한 좌표(대표 2026-12-29): 맞으면 지도에 묻지 않고 조회한 지도 이름으로 남는다. 다른 성 좌표는 버리고 기존 지도 순서로 간다. 이름·번지 없는 글을 살리지 않는다
+{
+  const { precheckLocation } = await import('./_lib/auto-location-runtime.mjs')
+  const none = () => { const q: any = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? (ok: (v: unknown) => void) => ok({ data: null, error: null }) : () => q), apply: () => q }); return q }
+  const db: any = { from: none, rpc: none }
+  let asked = 0
+  const outside = async () => { asked++; return null }
+  const go = (address: string, pin: string, more: object = {}) => precheckLocation(db, outside, { company: 'CÔNG TY ABC', location: 'Bắc Giang', source_text: address, ai_addresses: [address], pins: [{ address, value: pin }], given_pin: pin, pin_from: 'goong geocode', pin_address: '12 Lê Lợi', ...more }, outside, outside)
+  const r = await go('12 Lê Lợi, Bắc Giang', '21.273100, 106.194600')
+  assert.deepEqual([r.findable, r.workplaces[0].point.lat, r.workplaces[0].point.source, r.trace.source, asked], [true, 21.2731, 'Goong (tra cứu trước)', 'goong', 0])
+  assert.equal(r.workplaces[0].point.evidence, 'Tọa độ tra cứu trước: goong geocode\nĐịa chỉ tra cứu: 12 Lê Lợi', '보낸 출처 표기는 근거에 남는다')
+  const far = await go('12 Lê Lợi, Bắc Giang', '10.776900, 106.700900')
+  assert.equal(far.findable, false, '원래 성 밖 좌표는 쓰지 않는다')
+  assert.ok(asked > 0, '버린 뒤 기존 지도 순서로 찾는다')
+  assert.equal((await go('Chợ Thương, Bắc Giang', '21.273100, 106.194600', { company: '', no_company: true })).reason, 'no_company_text', '회사 이름도 번지도 없는 글은 예전 그대로')
+}

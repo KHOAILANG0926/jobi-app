@@ -34,6 +34,7 @@ ANSWER_KEYS = ("status", "kind", "reason", "error", "job_ids", "job_id", "held_b
                "branches", "unfound", "deferred", "occupation", "work_days", "ms", "received_at", "done_at")
 OWNER_SOURCE_URL = "https://viecgantoi.vn/dai-dien-cung-cap?tin="  # 글 주소 없는 대표 제공 글의 출처 기록(DB 전용, 열리는 화면 아님)
 ARCHIVE_LINK = "archive:"  # link 칸이 이 글자로 시작하면 원문 보관함의 글 하나를 가리킨다(예: archive:zalo@1)
+PIN_INPUTS = ("lat", "lng", "formatted_address", "location_source")  # 미리 조회한 근무지 좌표(선택)
 REPLAY_LIMIT = 20  # 보관 원문 다시 판정 한 번에 받는 공고 번호 수 상한
 
 
@@ -90,6 +91,23 @@ def posted_on(raw: str) -> str | None:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
         raise BadInput("posted_on_not_date")
     return raw
+
+
+def looked_up_pin(lat: str, lng: str, address: str = "", maps: str = "") -> dict:
+    """미리 조회한 근무지 좌표(대표 2026-12-29) → 받는 곳 칸 lat·lng·formatted_address·location_source. 비면 칸 없음.
+    쓸지 말지는 받는 곳이 정한다(근무지 한 곳·원래 성 안·같은 공단). 사람이 넣는 실행이라 모양이 틀리면 보내지 않고 알린다."""
+    lat, lng, address, maps = ((v or "").strip() for v in (lat, lng, address, maps))
+    if not lat and not lng:
+        if address or maps:
+            raise BadInput("pin_missing")
+        return {}
+    try:
+        point = (float(lat), float(lng))
+    except ValueError:
+        raise BadInput("pin_not_point") from None
+    if not (8 <= point[0] <= 24 and 102 <= point[1] <= 110):
+        raise BadInput("pin_not_point")
+    return {"lat": point[0], "lng": point[1], **({"formatted_address": address} if address else {}), **({"location_source": maps} if maps else {})}
 
 
 def build_job(text: str, link: str = "", images: str | list = "", source: str = DEFAULT_SOURCE, posted: str = "") -> dict:
@@ -351,7 +369,7 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
             out("- 보내지 않음: 받기 전용 열쇠 없음")
             return 2
         try:
-            if any(got_in.get(k, "").strip() for k in ("text", "images")):
+            if any(got_in.get(k, "").strip() for k in ("text", "images", *PIN_INPUTS)):
                 raise BadInput("archive_with_text")
             return run_register(got_in["link"].strip(), dry_run=got_in.get("dry_run", "").lower() == "true", post=post, out=out)
         except BadInput as exc:
@@ -363,6 +381,7 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
     try:
         dry_run = got_in.get("dry_run", "").lower() == "true"
         job = build_job(got_in.get("text", ""), got_in.get("link", ""), got_in.get("images", ""), got_in.get("source", ""), got_in.get("posted_on", ""))
+        job.update(looked_up_pin(*(got_in.get(k, "") for k in PIN_INPUTS)))
     except BadInput as exc:
         out(f"- 보내지 않음(입력 오류): {exc}")
         return 2
@@ -373,7 +392,7 @@ def main(event_path: str | None = None, *, post=None, out=print) -> int:
         out("- 보내지 않음: 받기 전용 열쇠 없음")
         return 2
     lines = [f"- 받는 곳이 받는 수집원인가: {'예' if ingest_gateway.uses_intake(job['source']) else '아니오 — 한국 수집원은 받는 곳이 거절'} ({ingest_gateway.channel_for(job['source'])})",
-             f"- 보낸 칸: 본문 {len(job.get('source_text') or '')}자 · 글 주소 {'없음(대표 제공 기록)' if job['source_url'].startswith(OWNER_SOURCE_URL) else '있음'} · 사진 {len(job.get('images') or [])}장 · 전화 {'있음' if job.get('employer_phone') else '없음'} · Zalo {'있음' if job.get('contact_zalo') else '없음'}"]
+             f"- 보낸 칸: 본문 {len(job.get('source_text') or '')}자 · 글 주소 {'없음(대표 제공 기록)' if job['source_url'].startswith(OWNER_SOURCE_URL) else '있음'} · 사진 {len(job.get('images') or [])}장 · 전화 {'있음' if job.get('employer_phone') else '없음'} · Zalo {'있음' if job.get('contact_zalo') else '없음'} · 미리 조회한 좌표 {'있음' if 'lat' in job else '없음'}"]
     read_at = datetime.now(timezone.utc).isoformat()
     try:
         status, got = intake_send.ask(job, read_at=read_at, dry_run=dry_run, post=post)

@@ -4,17 +4,26 @@
 import { includesPlace } from './companyPlaceSearch'
 import { companyCore } from './jobIdentity'
 import type { LocationDecision, ResolverJob } from './autoLocationResolver'
-import { hasProvince, readLocationText, readLocationTexts, readSiteAddresses, readWorkplaces } from './addressReader'
+import { areaOnly, hasProvince, parkUnnamed, readLocationText, readLocationTexts, readSiteAddresses, readWorkplaces } from './addressReader'
 import { readCompany, hiresForOthers, isPersonName, postBody, type CompanyRead } from './companyReader'
 import { foldSource } from './sourceVerbatim'
 import { parseStreetAddress } from './addressParse'
-import { parkLabel } from './industrialPark'
+import { parkLabel, parksDiffer } from './industrialPark'
+import { parksAt } from './goongLocate'
 
 // source_text: 원문 전체. 주소는 원문에서 주소 읽기 한 곳(addressReader)으로 읽는다(Lee 2026-11-07). 주소 칸(addresses)이 있어도 본문 근무지 이름표 줄이
 // 같은 곳을 빠짐없이 적었으면 그 줄을 쓴다(Lee 2026-12-06 — 11-07 '사이트 칸 먼저' 폐기).
 // 그때 location은 수집 그룹 지역(원문에 이름이 있을 때만)이고, 읽은 주소 + 지역이 위치 글자가 된다.
 // company: 사이트 회사 칸(TopCV 등)만. 없으면 원문(source_text) → 포스터 글자(poster_text) 순으로 회사 이름 읽기 한 곳(companyReader)으로 읽는다.
-export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown; ai_addresses?: unknown; pins?: unknown; /** 규칙이 못 찾으면 AI가 지도 후보를 고르는 수집원인지(intakeEngine PLACE_AI_SOURCES) */ place_ai?: unknown; /** 공장 글 — 회사 위치를 못 찾으면 공단 위치를 쓴다(대표 2026-12-24) */ park_pin?: unknown; /** 원문·사진 어디에도 회사 이름이 없다고 AI가 답한 글 */ no_company?: unknown; /** 올린 사람이 지도에 직접 찍은 근무지 좌표(간편공고) */ given_pin?: unknown }
+export interface PrecheckInput { company?: unknown; location?: unknown; addresses?: unknown; label_merged?: unknown; source_text?: unknown; poster_text?: unknown; workplace?: unknown; ai_addresses?: unknown; pins?: unknown; /** 규칙이 못 찾으면 AI가 지도 후보를 고르는 수집원인지(intakeEngine PLACE_AI_SOURCES) */ place_ai?: unknown; /** 공장 글 — 회사 위치를 못 찾으면 공단 위치를 쓴다(대표 2026-12-24) */ park_pin?: unknown; /** 원문·사진 어디에도 회사 이름이 없다고 AI가 답한 글 */ no_company?: unknown; /** 올린 사람이 지도에 직접 찍은 근무지 좌표(간편공고) */ given_pin?: unknown; /** given_pin이 미리 조회한 좌표일 때 그 출처 표기와 조회된 주소 */ pin_from?: unknown; pin_address?: unknown }
+
+/** 미리 조회한 좌표의 출처 이름(대표 2026-12-29): 보낸 표기가 우리 지도 이름으로 시작하면 그 이름, 아니면 '외부'. 보낸 표기는 근거에 그대로 남긴다 — 자유 문장이 관리자 확정 같은 다른 출처로 읽히지 않게 출처 칸에는 쓰지 않는다. */
+const pinMap = (from: string) => ({ google: 'Google', vietmap: 'VietMap', goong: 'Goong' })[/^(google|vietmap|goong)/i.exec(from)?.[1]?.toLowerCase() ?? ''] ?? 'Bên ngoài'
+/** 미리 조회한 좌표를 이 근무지에 써도 되는가: 지역·이름 없는 공단만 적힌 주소가 아니고, 원문과 다른 공단이 아닐 때만(성 검사는 employerPoint). */
+function lookedUpFits(address: string, value: string, placeAddress: string): boolean {
+  const [lat, lng] = value.split(',').map(Number)
+  return !!address && !areaOnly(address) && !parkUnnamed(address) && !parksDiffer(address, placeAddress, parksAt({ lat, lng }))
+}
 export interface PrecheckVerdict { findable: boolean; kind: string; reason: string }
 
 /** API 오류의 종류(한 곳): 한도 초과(우리 월 한도·429)와 그 밖의 장애를 가른다. 둘 다 '못 찾음'이 아니다. */
@@ -97,11 +106,13 @@ export function precheckJob(input: PrecheckInput): ResolverJob | null {
     : [location || company]
   // 실제 근무지 이름(소개소·위탁 모집 글의 일하는 곳 브랜드·매장, 수집기가 회사 이름 AI 읽기와 같은 모듈로 읽은 값) — 지도 검색어에만 쓰고 회사 이름은 바꾸지 않는다.
   const workplace = typeof input?.workplace === 'string' ? input.workplace.trim().slice(0, 80) : ''
+  const from = String(input.pin_from ?? '').trim(), placeAddress = String(input.pin_address ?? '').trim()
   const targets = list.map((address, i) => {
     const values = new Set<string>(pins.filter(p => p?.address === (addresses[i] ?? '') && typeof p.value === 'string'
-      && (addressSource(input).includes(p.value) || p.value === input.given_pin)).map(p => p.value))
+      && (addressSource(input).includes(p.value) || p.value === input.given_pin)
+      && (!from || p.value !== input.given_pin || lookedUpFits(address, p.value, placeAddress))).map(p => p.value))
     // 근무지 번호(대표 2026-12-17 ①): 위치 확인 대상마다 처음 한 번 붙이고 결과·저장 직전까지 그 번호로만 잇는다
-    return { address, workLocationId: null, workplaceId: `w${i + 1}`, ...(values.size === 1 ? { pin: [...values][0] } : {}) }
+    return { address, workLocationId: null, workplaceId: `w${i + 1}`, ...(values.size === 1 ? { pin: [...values][0], ...(from && [...values][0] === input.given_pin ? { pinFrom: { map: pinMap(from), from, address: placeAddress } } : {}) } : {}) }
   })
   return { id: 0, company, location: location || company, ...(workplace ? { workplace } : {}), targets }
 }
