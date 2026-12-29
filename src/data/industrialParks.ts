@@ -52,6 +52,8 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
     aliases: ['que vo 1', 'que vo'],
     lat: 21.1542444, lng: 106.1148912,
     source: { provider: 'OpenStreetMap', ref: 'way/597872887', osmName: 'Khu công nghiệp Quế Võ' },
+    pin: { address: 'Bắc Ninh', lat: 21.158675, lng: 106.115711, source: 'OpenStreetMap way/454819115', checked: '2026-12-29' },
+    note: '공단 안 우체국(Bưu cục KCN Quế Võ) 자리. 공단 경계 안임을 대조했다(위성은 보지 못함).',
   },
   {
     id: 'yen-phong-mo-rong', name: 'KCN Yên Phong mở rộng',
@@ -305,6 +307,8 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
     aliases: ['que vo 2', 'que vo ii'],
     lat: 21.12819, lng: 106.22029,
     source: { provider: 'OpenStreetMap', ref: 'way/597920929', osmName: 'Khu công nghiệp Quế Võ II' },
+    pin: { address: 'Bắc Ninh', lat: 21.123334, lng: 106.2227, source: 'OpenStreetMap node/12487768221', checked: '2026-12-29' },
+    note: '공단 이름의 버스 정류장(KCN Quế Võ 2) 자리. 공단 경계에서 47m임을 대조했다(위성은 보지 못함).',
   },
   {
     id: 'hanaka', name: 'KCN Hanaka',

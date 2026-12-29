@@ -497,8 +497,8 @@ console.log('auto location: AI picks among rejected Google places only when enab
   const P = (id: string, name: string, lat: number, lng: number) => ({ id, displayName: { text: name }, formattedAddress: 'Trí Quả, Thuận Thành, Bắc Ninh', location: { latitude: lat, longitude: lng }, types: [] })
   const park = P('kcn', 'Khu công nghiệp Thuận Thành 3', 21.042, 106.057)
   const asked: string[] = []
-  const go = (company: string, places: (t: string) => unknown[], more: Partial<resolver.ResolverDeps> = {}) => { asked.length = 0
-    return resolver.resolveAutoLocation({ id: 0, company, location: addr, targets: [{ address: addr, workLocationId: null, workplaceId: 'w1' }] },
+  const go = (company: string, places: (t: string) => unknown[], more: Partial<resolver.ResolverDeps> = {}, where = addr) => { asked.length = 0
+    return resolver.resolveAutoLocation({ id: 0, company, location: where, targets: [{ address: where, workLocationId: null, workplaceId: 'w1' }] },
       { ...deps, async reserve() { return true }, async request() { return [] }, async google(t) { asked.push(t); return { places: places(t) } }, intake: true, parkPin: true, ...more }) }
   const onlyPark = (t: string) => (t === 'KCN Thuận Thành 3, Thuận Thành, Bắc Ninh' ? [P('x', 'Công ty ABC - KCN Thuận Thành 3', 21.05, 106.06), park] : [])
   const nameless = await go('', onlyPark)
@@ -509,6 +509,11 @@ console.log('auto location: AI picks among rejected Google places only when enab
   assert((await go('HOTRON', onlyPark, { parkPin: false })).kind === 'unresolved', 'not a factory post → no park pin')
   assert((await go('', () => [P('far', 'Khu công nghiệp Thuận Thành 3', 21.042, 106.057), P('far2', 'KCN Thuận Thành 3', 20.9, 106.4)])).kind === 'gate', '멀리 떨어진 같은 이름은 경계 자료로 가른다')
   assert((await go('', onlyPark, { async withinAdministrativeArea() { return false } })).kind === 'unresolved', 'park outside the original province is not used')
+  // 구글 하루 한도가 막힌 날에도 고정 자리가 있는 공단은 지도 없이 올라간다(2026-12-29 Quế Võ 1 공장 글 3건이 고정 자리가 없어 보류된 사례)
+  for (const [address, lat] of [['KCN QUẾ VÕ 1-3, BẮC NINH', 21.158675], ['Lô H12, KCN Quế Võ 1, P. Nam Sơn, Bắc Ninh', 21.158675], ['KCN Quế Võ 2, Bắc Ninh', 21.123334]] as const) {
+    const r = await go('YUHAN', () => { throw new Error('quota_exhausted') }, {}, address)
+    assert(r.kind === 'gate' && r.lat === lat, 'Google blocked, fixed park spot: ' + JSON.stringify(r))
+  }
   const quota = await go('', () => { throw new Error('quota_exhausted') })
   assert(quota.kind === 'unresolved' && quota.deferred === true, 'quota → held, not "not found"')
   // 확인해 고정한 공단은 지도에 묻지 않고 늘 그 자리(예전 핀이 1.2km 밖이던 Yên Bình 포함), 표에 없는 공단은 지도가 답해도 핀을 찍지 않고 사람 확인(대표 2026-12-27)
