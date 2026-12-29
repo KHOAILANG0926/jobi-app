@@ -18,6 +18,11 @@
 - 검증: tsc·build·`i18nLookup.test.ts`·`jobDetailSections.test.ts` 통과, 운영에서 모은 문구를 새 사전으로 대조(빠진 화면 문구 0).
 - 남은 것: 공고 제목·본문·회사 이름·지역 이름·커뮤니티 글은 원문 그대로(공고 번역 짝이 있는 공고만 번역).
 
+## 2026-12-29 공단 안 경비·청소 글도 공장 글처럼 (대표 "ok")
+- 요청/원인: Yên Phong 삼성 경비원 글이 회사 이름 없음으로 거절됨 — 경비는 서비스직이라 공단 위치 규정에서 빠져 있었음.
+- 변경: `intakeEngine.factoryJob`에 경비(54)·사무실/공장 청소(9112) 포함. 이름 없는 글이 근무 공장만 적었으면 소개소 표시. 규정 `CLAUDE.md` 두 줄.
+- 검증: tsc, `intakeEngine.test.ts`·`_intake-store`·`_intake` 시험. 식당·가게·호텔 청소는 예전 그대로 거절.
+
 ## 2026-12-29 공단 고정 자리 2곳(Quế Võ 1·2)
 - 요청/원인: 대표 제공 공장 글 3건(Quế Võ 1)이 Google 한도로 보류됨 — 공단 위치 규정은 있으나 표에 고정 자리(pin)가 없어 공단 자리까지 지도에 묻다 막힘.
 - 변경: `src/data/industrialParks.ts` pin 2곳(OpenStreetMap, 경계 안·47m 대조. 위성은 보지 못함), 시험 `autoLocationResolver.test.ts`.
