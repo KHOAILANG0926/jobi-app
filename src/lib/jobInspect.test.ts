@@ -198,6 +198,12 @@ assert(!inspectJob({ id: 11, source_text: '(tg: 17h - 22h)' }).items.some(i => i
     ['Hỗ trợ chỗ ở miễn phí', false], ['Hỗ trợ chỗ ở, có KTX', false], ['Có chỗ ở cho nhân viên', false]] as const) {
     assert(benefits({ dormitory: false, shuttle_bus: true, description: t }, t)?.ok === okWanted, `"${t}" with dormitory off → ${okWanted}`)
   }
+  // 9119 Talway·9180 BYD: "Bảo An"(경비)은 식사 제공이 아니다. 경비 글이라도 "bao ăn"이 따로 적혔으면 그대로 잡는다.
+  const guard = 'Tuyển dụng Bảo An nội bộ\n- Bảo an\n- ĐỘI TRƯỞNG BẢO AN'
+  assert(benefits({ meal_provided: false, description: guard }, guard)?.ok === true, '9119 bảo an is not a meal benefit')
+  assert(benefits({ meal_provided: false, description: guard.normalize('NFD') }, guard.normalize('NFD'))?.ok === true, '9119 decomposed bảo an is not a meal benefit')
+  const guardMeal = `${guard}\nBao ăn trưa`
+  assert(benefits({ meal_provided: false, description: guardMeal }, guardMeal)?.ok === false, 'guard post with bao ăn is still caught')
   console.log('jobInspect.test.ts: 5421 숙식 제공 통과')
 }
 // #797(R2 A4) 고용주 등록 → 공개 전 검사 이어붙이기: 등록 입구가 만든 원문(ingestSourceText)과 글자 없는 일반 사진을 검사표·공개 판정에 그대로 넣어 본다.

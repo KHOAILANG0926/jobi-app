@@ -6,7 +6,7 @@
  */
 // 화면이 실제로 보여 주는 것(detailSections)과 그 소제목 낱말(headingOf)만 만드는 쪽에서 읽는다 — 검사 대상 자체이기 때문. 나머지 읽기는 검사기 전용(inspectReading, R2 #753).
 import { bare, detailSections, headingOf, phonesIn, salaryAmounts, stripPhones, type ShownAbove } from './jobDetailSections.ts'
-import { sourceLines, covers, sameLine, timeRanges, promoLike, contactRepeat, hasPayAmount, MEAL_WORDS, cardReadableSalary, enoughContact, hasEmailContact } from './inspectReading.ts'
+import { sourceLines, covers, sameLine, timeRanges, promoLike, contactRepeat, hasPayAmount, MEAL_WORDS, withoutGuardWord, cardReadableSalary, enoughContact, hasEmailContact } from './inspectReading.ts'
 
 export interface InspectInput extends ShownAbove {
   id: number
@@ -132,13 +132,13 @@ export function inspectJob(j: InspectInput): InspectResult {
   }
   add('salary', '급여 칸', (!!salaryNow || !srcSalary) && !salaryMismatch, !salaryNow && srcSalary ? '원문엔 급여가 있는데 위쪽 급여 칸이 비어 있음' : salaryMismatch || undefined)
   // 7. 복리후생 표시: 원문에 있는데 위쪽 표시가 꺼짐
-  const text = bare([j.source_text, j.description].filter(Boolean).join('\n'))
+  const text = bare(withoutGuardWord([j.source_text, j.description].filter(Boolean).join('\n')))
   const missed = BENEFIT_HINTS.filter((b) => {
     const m = text.match(b.re)
     if (!m || j[b.key] === true) return false
     // A benefit shown with its explicit role is not a promise to every role.
     const scopedBenefit = view.sections.find(s => s.key === '05')?.lines.some(line =>
-      /(?:full|part)[ -]?time\s*—/i.test(line) && b.re.test(bare(line)))
+      /(?:full|part)[ -]?time\s*—/i.test(line) && b.re.test(bare(withoutGuardWord(line))))
     if (j[b.key] == null && scopedBenefit) return false
     const before = text.slice(Math.max(0, (m.index ?? 0) - 12), m.index ?? 0)
     return !NEGATED.test(before)
