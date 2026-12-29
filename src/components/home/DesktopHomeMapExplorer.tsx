@@ -20,7 +20,6 @@ import {
   formatSalaryOption, verifiedJobPoints,
   type ExtraConditionKey, type HomeMapFilterState, type MapJobPoint,
 } from '../../lib/homeMapFilters'
-import RadiusNotice from './RadiusNotice'
 import { formatSearchRadius, normalizeSearchRadius } from '../../lib/homeMapSearch'
 import type { HomeMapMode, NearbyState } from './map/HomeMapTypes'
 import NearbyLifePanel from './NearbyLifePanel'
@@ -343,8 +342,7 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, clea
               mapMode={mapMode} onMapModeChange={changeMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
           </Suspense>
           )}
-          <p className="near-total">{radiusActive && <span className="near-total__radius">{formatSearchRadius(filters.radiusKm)} · </span>}<strong data-testid="map-summary-total">{loading ? '…' : total}</strong> <T>việc làm gần bạn</T>{radiusActive && <button type="button" className="near-total__clear" aria-label="Bỏ giới hạn bán kính" onClick={clearRadius}><X size={14} aria-hidden /></button>}</p>
-          <RadiusNotice radiusKm={radiusActive ? filters.radiusKm : null} outside={result.outsideRadius} onShowAll={clearRadius} />
+          <p className="near-total">{radiusActive && <span>{formatSearchRadius(filters.radiusKm)} · </span>}<strong data-testid="map-summary-total">{loading ? '…' : total}</strong> <T>việc làm gần bạn</T>{radiusActive && <button type="button" className="near-total__clear" aria-label={tr('Bỏ giới hạn bán kính')} onClick={clearRadius}><X size={14} aria-hidden /></button>}</p>
           <button type="button" className="near-locate" onClick={useCurrentLocation} disabled={geoState === 'loading'}><LocateFixed size={18} aria-hidden /> <T>{geoState === 'loading' ? 'Đang xác định vị trí…' : 'Vị trí của tôi'}</T></button>
           <PinPopup boxRef={mapBoxRef} entries={nearby} />
         </div>

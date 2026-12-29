@@ -13,7 +13,6 @@ import { HOME_STYLE_ATTEMPTS_MS, loadVietMapStyle, type VietMapStyleKind } from 
 import { BUILDING_CLICK_LAYERS, applyLifeMapStyle, type StyleLike } from './lifeMapStyle'
 import { pointInPolygon, poisInsideBuilding, polygonCenter, type LngLat, type PickedPlace, type PolygonRings } from '../../../lib/mapPlace'
 import { clusterBounds, planHomeMapMarkers, type MarkerPlanItem } from './homeMapClusters'
-import { paintFar } from './groupHomeMapMarkers'
 import { SHARED_JOB_POPUP_OPTIONS } from './sharedJobPopupOptions'
 import { NEARBY_RADII_M, summarizeNearby, type MapPoi } from '../../../lib/nearbyFacilities'
 
@@ -78,7 +77,6 @@ export default function VietMapMapCanvas(props: HomeMapProviderProps) {
     const element = document.createElement('div')
     if (item.kind === 'cluster') {
       element.className = 'hme-map__cluster'
-      paintFar(element, item.markers)
       element.dataset.locationPoints = JSON.stringify(item.markers.map(m => ({ ...m, jobId: m.id })))
       element.textContent = String(item.count)
       element.title = `${item.count} việc làm trong khu vực này — nhấn để phóng to`
@@ -113,7 +111,6 @@ export default function VietMapMapCanvas(props: HomeMapProviderProps) {
       element.dataset.locationKinds = [...new Set(group.map(m => m.kind ?? 'exact'))].join(' ')
       element.dataset.locationKind = job.kind ?? 'exact'
     element.appendChild(pin)
-    paintFar(element, group)
     if (group.length > 1) {
       const count = document.createElement('span')
       count.className = 'hme-map__job-count'

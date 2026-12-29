@@ -2417,7 +2417,6 @@ export const EN: Record<string, string> = {
   "việc làm gần bạn": "jobs near you",
   "{0} việc làm": "{0} jobs",
   "+{0} việc làm": "+{0} more jobs",
-  "Ngoài {0}: {1} việc làm": "Beyond {0}: {1} jobs",
   "Xem tất cả {0} việc làm →": "See all {0} jobs →",
   "Đang tải thêm…": "Loading more…",
   "Việc làm mới quanh nhà": "New jobs near home",
