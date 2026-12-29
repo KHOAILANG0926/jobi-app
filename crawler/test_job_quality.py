@@ -1178,6 +1178,8 @@ def test_log_lines_mask_phone_and_email() -> None:
     import job_quality as jq
     from source_fields import JobErrors, RuleRejections
     assert jq.mask_contacts("Tuyển NV LH 0912.345.678 / 023.636.56136 hr@cty.vn") == "Tuyển NV LH [số] / [số] [email]"
+    # 북부 유선 021x(빈푹 0211·푸토 0210·라오까이 0214)도 번호다 — 지역 2~9만 읽어 연락처 없음(no_contact)으로 막힌 대표 제공 글(2026-12-29, 번호는 가짜 값)
+    assert jq.extract_phones("Liên hệ: 02113 222 333 / 0210.3222.333") == ["02113222333", "02103222333"]
     assert jq.mask_contacts(None) == "" and jq.mask_contacts("Tuyển 20 người") == "Tuyển 20 người"
     errs, rej = JobErrors(), RuleRejections()
     errs.add("Tuyển gấp 0912345678", ValueError("x 0987654321"), key="id:1")
