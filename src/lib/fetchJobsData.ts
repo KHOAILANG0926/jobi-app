@@ -73,12 +73,12 @@ export async function fetchJobsData(client: SupabaseClient): Promise<FetchJobsRe
 }
 
 async function mergePublicTexts(client: SupabaseClient, rows: Record<string, unknown>[]): Promise<void> {
-  const CHUNK = 1000
+  // 한 번에 다 물으면 공고가 늘수록 DB 제한 시간에 걸려 화면 전체가 503이 된다(2026-12-29 운영 sb-8720) — 위치 조회처럼 100건씩, 나란히 묻는다.
+  const CHUNK = 100
   const byId = new Map<unknown, Record<string, unknown>>(rows.map((r) => [r.id, r]))
-  for (let i = 0; i < rows.length; i += CHUNK) {
-    const ids = rows.slice(i, i + CHUNK).map((r) => r.id as number)
+  const mergeChunk = async (ids: number[]): Promise<void> => {
     const { data, error } = await client.rpc('public_job_texts', { p_ids: ids })
-    if (error && isMissingFunction(error)) { await mergeLegacyTexts(client, ids, byId); continue }
+    if (error && isMissingFunction(error)) return mergeLegacyTexts(client, ids, byId)
     if (error) throw error
     for (const t of (data ?? []) as { id: number; description: string | null; description_html: string | null; has_phone: boolean; has_contact: boolean }[]) {
       const r = byId.get(t.id)
@@ -89,6 +89,9 @@ async function mergePublicTexts(client: SupabaseClient, rows: Record<string, unk
       r.has_phone = t.has_phone === true
     }
   }
+  const chunks: number[][] = []
+  for (let i = 0; i < rows.length; i += CHUNK) chunks.push(rows.slice(i, i + CHUNK).map((r) => r.id as number))
+  await Promise.all(chunks.map(mergeChunk))
 }
 
 /** migration(20261221160000_public_contact_hide) 적용 전 운영 DB에는 함수가 없다 — 배포가 migration보다 먼저 끝나는 몇 분과
