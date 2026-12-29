@@ -91,13 +91,13 @@ try {
    const baselineJob=state==='none'?{...job,image_url:'https://edhuesdnuxlbcfephutq.supabase.co/storage/v1/object/public/job-images/test.png'}:job
    const before=await open(baseline,baselineJob,width,state==='none'?'loaded':state),after=await open(current,job,width,state)
    if(state==='none') {
-    const fallback=after.page.locator('.jd2-header .jd2-logo__img')
-    assert.match(await fallback.getAttribute('src'),/^\/images\/(industry|template)\//,'missing image selects a managed photo or the neutral photo (image-match decides)')
-    for(const page of [before.page,after.page]) await page.locator('.jd2-header .jd2-logo__img').evaluate(img=>img.decode())
-    assert(await fallback.evaluate(img=>img.complete&&img.naturalWidth>0),'industry fallback really loads')
+    // 대표 2026-12-29 "시안대로 적용": 로고·사진 없는 공고는 같은 칸에 회사 이름판(칸 자리·크기는 아래 frame 비교가 그대로 확인)
+    assert.equal(await after.page.locator('.jd2-header .jd2-logo .company-nameplate').innerText(),'KDA','missing image shows the company nameplate')
+    assert.equal(await after.page.locator('.jd2-header .jd2-logo__img').count(),0,'no shared photo in the company slot')
+    await before.page.locator('.jd2-header .jd2-logo__img').evaluate(img=>img.decode())
    }
    assert.deepEqual(await frame(after.page),await frame(before.page),`KDA approved image-present frame ${width}/${state}`)
-   if(state!=='failed') await checkHeaderPhotoZoom(after.page,width,state)
+   if(state==='loaded') await checkHeaderPhotoZoom(after.page,width,state)
    await before.context.close();await after.context.close()
   }
   {
