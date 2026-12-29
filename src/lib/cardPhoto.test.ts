@@ -16,7 +16,8 @@ eq(u('quan_ly_ban_hang', null, cls('ban_hang_dien_may')), '/images/industry/ban_
 eq(u('quan_ly_ban_hang', null, cls('ban_hang_noi_that')), '/images/industry/ban_hang_noi_that.jpg', '매트리스·가구 매장')
 eq(u('quan_ly_ban_hang', '5222', cls('ban_hang_dien_thoai')), '/images/industry/ban_hang_dien_thoai.jpg', '휴대전화 매장')
 // ② '미확인'(원문에 근거 없음): 환경 한정 사진은 고르지 않는다 — 업종 기본 사진이나 중립 이미지
-eq(u('quan_ly_ban_hang', '5222', cls(null)), '/images/industry/khac.jpg', '판매 환경 미확인 → 마트로 추측하지 않음')
+// 대표 2026-12-29: 가게 종류를 모르면 빈 그림 대신 종류를 말하지 않는 계산대 사진(마트로 추측하지 않음), 종류를 알면 그 매장 사진이 먼저(위 줄)
+eq(u('quan_ly_ban_hang', '5222', cls(null)), '/images/industry/by_job/shop_counter_001.webp', '판매 환경 미확인 → 마트로 추측하지 않고 계산대 사진')
 eq(u('san_xuat_xay_dung', '8212', cls(null)), '/images/industry/khac.jpg', '공장 종류 미확인 → 중립(엉뚱한 공장 그림 금지)')
 // ③ 분류 칸이 없거나 모양이 틀림(AI 분류 전): 새로 고르지 않는다 — 임의 배정 금지. 이미 정해진 배정만 그대로.
 eq(u('am_thuc_do_uong', '5132', undefined), '/images/industry/khac.jpg', '분류 없음 → 중립')
@@ -78,7 +79,7 @@ console.log('cardPhoto ok')
   const appliances = { ...sales, photoClass: read('ban_hang_dien_may', 'bán tủ lạnh', 'Tư vấn bán tủ lạnh tại cửa hàng') }
   eq(jobPhotoUrl(appliances), '/images/industry/sales_appliances/sales_appliances_001.webp', '7854 appliance sales evidence')
   for (const representativeImageId of ['legacy-quan_ly_ban_hang', 'template-03-ban-hang', 'template-03b-ban-hang']) {
-    eq(jobPhotoUrl({ ...sales, representativeImageId, photoClass: read('ban_hang_dien_may', 'bán tủ lạnh', sales.title) }), '/images/industry/khac.jpg', '7854 no supermarket without evidence')
+    eq(jobPhotoUrl({ ...sales, representativeImageId, photoClass: read('ban_hang_dien_may', 'bán tủ lạnh', sales.title) }), '/images/industry/by_job/shop_counter_001.webp', '7854 no supermarket without evidence')
   }
   eq(jobPhotoUrl({ ...sales, photoClass: cls('ban_hang_sieu_thi') }) !== '/images/industry/khac.jpg', true, 'confirmed supermarket remains eligible')
   const branded = { ...appliances, company: 'Demo Store' }

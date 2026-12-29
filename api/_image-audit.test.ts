@@ -53,12 +53,12 @@ console.log('image-audit: fixed-assignment audit, proposals, need list lifecycle
 
 // 사진은 있으나 환경을 모르거나 분류가 비어 있는 경우는 추가 제작에서 제외한다.
 {
-  const missingEnv = job({ id: 201, category: 'san_xuat_xay_dung', occupation_code: '9321' })
-  const noPhoto = job({ id: 202, category: 'dich_vu', occupation_code: '540' })
+  const missingEnv = job({ id: 201, category: 'san_xuat_xay_dung', occupation_code: '8344' }) // 포장(9321)·경비(540)는 2026-12-29 사진 등록으로 채워짐 → 아직 빈 직무로 확인
+  const noPhoto = job({ id: 202, category: 'dich_vu', occupation_code: '5169' })
   const out = auditJobs([missingEnv, noPhoto, job({ id: 203, photo_class: null })])
   eq(out.unclassified, 1, 'unclassified reported separately')
-  eq([...out.review.keys()], ['san_xuat_xay_dung/-/9321'], 'existing packing photos need environment')
-  eq([...out.needs.keys()], ['dich_vu/-/540'], 'only uncovered guard role needs supply')
+  eq([...out.review.keys()], ['san_xuat_xay_dung/-/8344'], 'existing forklift photos need environment')
+  eq([...out.needs.keys()], ['dich_vu/-/5169'], 'only uncovered role needs supply')
 }
 
 // 대표 2026-12-15 서브 생략 취소 + 메인 제외 뒤 서브 부족 집계: 서브 사진은 메인과 같은 사진을 뺀 뒤 고르고(화면 companyLogo.jobSubPhoto 한 곳),
