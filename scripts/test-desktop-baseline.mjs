@@ -2,6 +2,7 @@
 // 2026-12-28: LayoutDesktop.tsx — 대표 "여기에 올리자"(캡처: 상단 메뉴 한국에서 일하기 옆)·"적용": 메뉴 끝에 간편공고 등록 한 칸 추가. 로고·버튼·다른 메뉴·순서 변경 없음. 기준값 갱신.
 // 2026-12-26: JobDetail.tsx·index.css — 대표 "제안한 직무별 급여 추출 방식으로 진행 … 상세 페이지 상단에 급여가 표시되지 않는 문제": 직무마다 급여가 다른 공고만 상단 급여 자리의 'Theo vị trí' 문구 대신 직무별 금액을 한 줄씩(3개까지, 넘으면 2개 + 나머지 수). 휴대폰 급여 칸 금액 너비. 그 밖의 칸·순서·다른 공고 변경 없음. 기준값 갱신.
 // 2026-12-26: LayoutDesktop.tsx — 대표 "움직이는 로고 적용"(영상 시안 확인): 머리 줄 로고를 AnimatedLogo로(같은 자리·같은 크기, i 위 도넛이 떨어져 파랑이가 먹음). 메뉴·버튼·순서 변경 없음. 기준값 갱신.
+// 2026-12-29: DesktopHomeMapExplorer.tsx — 대표 "전부 빨간 핀, 거리는 건수·목록만" → "진행해": 거리를 켜면 지도 왼쪽 위 건수에 거리와 ✕(제한 해제)를 함께 보임. 칸·순서 변경 없음. 기준값 갱신.
 // 2026-12-26: DesktopHomeMapExplorer.tsx — 대표 "막대바 두께를 2배로 하자": 거리 막대가 채워진 만큼을 CSS에 넘김(모양은 nearHome.css). 배치 변경 없음. 기준값 갱신.
 // 2026-12-26: HomeDesktop.tsx·DesktopHomeMapExplorer.tsx — 대표 "전체 공고 수로 바꿔": 맨 아래 흰둥이 띠의 건수와 목록을 지도 범위(12-25)가 아니라 사이트 전체 공고로. 카드·칸·순서 변경 없음. 기준값 갱신.
 // 2026-12-25: DesktopHomeMapExplorer.tsx — 대표 "이거를 통근버스 옆에다 배치": 반경 막대를 오른쪽 끝에서 통근 버스 단추 바로 옆으로 옮김(급여·고용형태는 오른쪽 그대로). 기준값 갱신.
@@ -131,7 +132,7 @@ const baseline = [
   },
   {
     "path": "src/components/home/DesktopHomeMapExplorer.tsx",
-    "sha256": "4baba95934a2c8fe7ac79e856c62105e5afac25fa0e74c08e609fe1b6916e50e",
+    "sha256": "2fec9c42ade6ee6a4959aef89d6a61b2d678d2f65e2dd1c86acdc7b0f8dfcd23",
     "restore": [
       [
         "'./DesktopHomeMapCanvas'",
