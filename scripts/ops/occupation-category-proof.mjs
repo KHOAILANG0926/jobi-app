@@ -21,7 +21,7 @@ for(const j of jobs){
  assert.ok(allowed.includes(j.category),`live saved category agrees with official code (#${j.id} ${j.occupation_code} → ${j.category})`)
 }
 const expected=jobs.filter(j=>j.category==='san_xuat_xay_dung').map(j=>'sb-'+j.id)
-assert.ok(expected.length<=100,'검색 화면 한 쪽(100개)을 넘음 — 쪽을 넘겨 가며 확인하도록 고쳐야 함')
+const newest=Math.max(...jobs.map(j=>j.id))
 assert.ok(expected.length,'existing real production jobs available for menu verification')
 // 메인 목록은 급여 금액이 없는 공고(thỏa thuận 등)를 뺀다 — 화면과 같은 함수로 메인에 나와야 할 공고를 정한다. 업종 검색 화면은 전부 확인한다.
 const texts=await fetch(db+'/rest/v1/rpc/public_job_texts',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify({p_ids:expected.map(id=>Number(id.slice(3)))})})
@@ -52,9 +52,16 @@ try{
   for(const id of onMain)await page.locator(`[data-job-id="${id}"]`).first().waitFor({state:'attached',timeout:45000})
   assert.equal(new URL(page.url()).searchParams.get('cat'),'san_xuat_xay_dung')
   // Also show the plain industry search page so the captured result cards are readable without the map.
-  await page.goto(base+'/viec-lam/tim-kiem?cat=san_xuat_xay_dung&pageSize=100',{waitUntil:'domcontentloaded'})
-  for(const id of expected)await page.locator(`.jc[data-job-id="${id}"]`).waitFor({state:'visible',timeout:45000})
-  const ids=await page.locator('.jc[data-job-id]').evaluateAll(els=>els.map(e=>e.dataset.jobId))
+  // 한 쪽은 100개까지라 쪽을 넘겨 가며 전부 모은다. 검사 도중 새로 공개된 공고(시작 때 가장 큰 번호보다 뒤)는 비교에서 뺀다.
+  const ids=[]
+  for(let p=1,shown=100;shown===100;p++){
+   await page.goto(base+`/viec-lam/tim-kiem?cat=san_xuat_xay_dung&pageSize=100&page=${p}`,{waitUntil:'domcontentloaded'})
+   const want=Math.min(100,Math.max(0,expected.length-(p-1)*100))
+   if(want)await page.waitForFunction(n=>document.querySelectorAll('.jc[data-job-id]').length>=n,want,{timeout:45000})
+   const cards=await page.locator('.jc[data-job-id]').evaluateAll(els=>els.map(e=>e.dataset.jobId))
+   shown=want?cards.length:0
+   ids.push(...cards.filter(id=>Number(id.slice(3))<=newest))
+  }
   assert.deepEqual([...new Set(ids)].sort(),[...expected].sort())
   await page.screenshot({path:`app-smoke-screens/category-results-${width}.png`,fullPage:true})
   checks.push({width,ids,url:page.url(),ok:true})
