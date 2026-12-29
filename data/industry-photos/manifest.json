@@ -3421,26 +3421,6 @@
       "sha256": "eae91fe944e25947937ad01332199fecb0d595fe8337363a993a85c650445f97"
     },
     {
-      "id": "brand_jollibee_004",
-      "file": "/images/industry/brand/brand_jollibee_004.webp",
-      "group": "am_thuc_do_uong",
-      "roles": [],
-      "env": null,
-      "fits": "any",
-      "kind": "stock",
-      "brand_id": 1,
-      "illustrative": true,
-      "shows_work": true,
-      "source": "brand_jollibee_004",
-      "scene": "매장 카운터에서 포장 봉투를 손님에게 건네는 직원의 손(얼굴·상표 없음)",
-      "review": {
-        "by": "claude",
-        "at": "2026-12-29",
-        "via": "원본 눈 확인"
-      },
-      "sha256": "a9d14004055d1f6373cdf8b5b7fc7753d387b86ef4fb0707f7fe3e4146ee89cf"
-    },
-    {
       "id": "brand_haidilao_002",
       "file": "/images/industry/brand/brand_haidilao_002.webp",
       "group": "am_thuc_do_uong",

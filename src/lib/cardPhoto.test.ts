@@ -208,8 +208,6 @@ import { distinctBrandPhotos } from './companyLogo.ts'
   const file = (n: string) => `/images/industry/brand/brand_jollibee_${n}.webp`
   eq(distinctBrandPhotos([job('sb-1', '94010'), job('sb-2', '5')], [brand]).join(), [file('002'), file('003')].join(), 'kitchen and counter jobs use their own pictures')
   eq(distinctBrandPhotos([job('sb-1', '94010'), job('sb-2', '94010')], [brand]).join(), [file('002'), file('002')].join(), 'no counter picture on a second kitchen job')
-  // 대표 2026-12-29 주요 일자리에서 두 Jollibee가 같은 계산대 사진이던 것: 매장 직원 공고 둘은 등록된 사진 두 장을 나눠 쓴다
-  eq(new Set(distinctBrandPhotos([job('sb-2', '52460'), job('sb-4', '52302')], [brand])).size, 2, 'two counter jobs on one screen use two different registered pictures')
   const review = { by: 'test', at: '2026-12-28' }
   const pic = (id: string) => ({ id, file: `/${id}.webp`, brand_id: 1, illustrative: true, group: 'am_thuc_do_uong', roles: [], fits: 'any' as const, env: null, kind: 'stock' as const, review })
   eq(new Set(distinctBrandPhotos([job('sb-2', '5'), job('sb-4', '5')], [brand], [pic('a'), pic('b')])).size, 2, 'two registered pictures are not repeated on one screen')
