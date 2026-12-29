@@ -6,7 +6,7 @@ function assert(value: boolean, label: string) { if (!value) throw new Error(lab
 const id = (...t: (string | undefined)[]) => findIndustrialPark(...t)?.id
 
 // 데이터 무결성: 전부 출처(OSM way)가 있고, 베트남 안이며, id·출처가 중복되지 않는다
-assert(INDUSTRIAL_PARKS.length === 55, `55 sourced parks (got ${INDUSTRIAL_PARKS.length})`)
+assert(INDUSTRIAL_PARKS.length === 61, `61 sourced parks (got ${INDUSTRIAL_PARKS.length})`)
 assert(new Set(INDUSTRIAL_PARKS.map((p) => p.id)).size === INDUSTRIAL_PARKS.length, 'unique ids')
 assert(new Set(INDUSTRIAL_PARKS.map((p) => p.source.ref)).size === INDUSTRIAL_PARKS.length, 'unique sources')
 for (const p of INDUSTRIAL_PARKS) {
@@ -25,7 +25,7 @@ for (const p of outlined) {
   assert(p.lng >= o.bounds[0] && p.lng <= o.bounds[2] && p.lat >= o.bounds[1] && p.lat <= o.bounds[3], `${p.id} center is inside its outline bounds`)
   assert(Math.abs((o.bounds[0] + o.bounds[2]) / 2 - p.lng) < 2e-5 && Math.abs((o.bounds[1] + o.bounds[3]) / 2 - p.lat) < 2e-5, `${p.id} center = outline bbox center (Overpass out center)`)
 }
-assert(Object.keys(INDUSTRIAL_PARK_OUTLINES).length === outlined.length && outlined.length === INDUSTRIAL_PARKS.length - 2, 'no orphan outlines')
+assert(Object.keys(INDUSTRIAL_PARK_OUTLINES).length === outlined.length && outlined.length === INDUSTRIAL_PARKS.length - 3, 'no orphan outlines')
 
 // 길찾기: 영역 중심은 절대 목적지로 쓰지 않는다 — 출처 있는 정문·관리사무소(destination)가 있는 공단만 링크를 만든다
 const vsip = findIndustrialPark('KCN VSIP, Bắc Ninh')!
@@ -115,4 +115,7 @@ assert(id('KCN Thuận Thành II') === 'thuan-thanh-2' && id('KCN Gia Bình 1') 
 assert(id('KCN Đồng Văn IV, Hà Nam') === 'dong-van-4' && id('KCN Đồng Văn 3') === 'dong-van-3' && id('KCN Đồng Văn II') === undefined, 'Đồng Văn 순번')
 assert(id('KCN Đình Trám, Bắc Giang') === 'dinh-tram' && id('KCN Việt Hàn, Bắc Giang') === 'viet-han-bac-giang' && id('KCN Việt Hàn, Hưng Yên') === undefined && id('KCN Bình Xuyên II') === undefined && id('KCN Tràng Duệ 3') === undefined, '박장·빈푹·하이퐁')
 assert(id('KCN Tam Sơn, Từ Sơn, Bắc Ninh') === 'tam-son' && id('KCN Tam Sơn, Quảng Nam') === undefined && id('Hải Phòng: KCN Nam Đình Vũ') === 'nam-dinh-vu' && id('KCN Nam Đình Vũ 2, Hải Phòng') === undefined, '경계 없는 두 곳')
+// 2026-12-29 채운 공단: 이름이 겹치는 이웃과 섞이지 않는다
+assert(id('Lô 23, KCN Nội Bài, Sóc Sơn, Hà Nội') === 'noi-bai' && id('KCN Thạch Thất - Quốc Oai, xã Tây Phương - Hà Nội') === 'thach-that-quoc-oai' && id('KCN Nam Thăng Long, Hà Nội') === 'nam-thang-long' && id('KCN Bắc Thăng Long, Hà Nội') === 'bac-thang-long', '하노이 공단')
+assert(id('Sân bay Nội Bài, Hà Nội') === undefined && id('KCN Sài Đồng A, Hà Nội') === undefined, '공항·다른 구역은 그 공단이 아님')
 console.log('industrialPark: park label, park place and shown name passed')
