@@ -119,6 +119,7 @@ export function precheckInput(job: IntakeJob): Record<string, unknown> {
     ...(Array.isArray(job._ai_addresses) ? { ai_addresses: [...job._ai_addresses] } : {}),
     ...(Array.isArray(job._pins) ? { pins: job._pins } : {}),
     ...(str(job._given_pin) ? { given_pin: str(job._given_pin) } : {}),
+    ...(str(job._pin_from) ? { pin_from: str(job._pin_from), pin_address: str(job._pin_address) } : {}),
     recheck: job._recheck === true,
     ...(job._park_pin === true ? { park_pin: true } : {}),
     ...(job._no_company === true ? { no_company: true } : {}),
@@ -228,9 +229,11 @@ export class IntakeEngine {
     job._ai_addresses = list
     // 올린 사람이 지도에 직접 찍은 근무지(간편공고, 대표 2026-12-28): 원문의 지도 링크와 같은 길로 그 근무지에 붙인다. 근무지가 여럿이면 어느 곳인지 몰라 쓰지 않는다.
     const given = str(job._given_pin)
-    if (given && list.length <= 1) {
+    // 미리 조회한 좌표(_pin_from, 대표 2026-12-29)는 사람이 찍은 자리가 아니다 — 원문에 근무지 주소가 정확히 한 곳일 때만 쓰고, 한 글에 고용주가 여럿이거나 원문에 채용자가 적은 지도 핀이 있으면 쓰지 않는다.
+    const lookedUp = !!str(job._pin_from)
+    if (given && (lookedUp ? list.length === 1 && job._segment == null && !got.pins?.length : list.length <= 1)) {
       job._pins = [{ address: list[0] ?? '', value: given }]
-      if (!namesProvince(list[0] ?? '') && !str(job.location).trim()) { const [lat, lng] = given.split(',').map(Number); job.location = provinceAt({ lat: lat!, lng: lng! }) }
+      if (!lookedUp && !namesProvince(list[0] ?? '') && !str(job.location).trim()) { const [lat, lng] = given.split(',').map(Number); job.location = provinceAt({ lat: lat!, lng: lng! }) }
     }
     return pinsChanged || before !== JSON.stringify(list)
   }
@@ -328,7 +331,7 @@ export class IntakeEngine {
     if (out) throw new Stop(out)
     // 공단 위치 핀은 새 공고의 공장 글에만(대표 2026-12-24 "공단은 상관없는데 식당은 곤란해") — 이미 등록된 공고의 위치 보완(beforeMap 없음)은 그대로다.
     if (beforeMap && factoryJob(job)) job._park_pin = true
-    const placed = !!str(job._given_pin) && (job._ai_addresses as string[] | undefined ?? []).length <= 1   // 올린 사람이 찍은 근무지가 있으면 회사 이름·번지가 없어도 찾아갈 수 있다
+    const placed = !!str(job._given_pin) && !str(job._pin_from) && (job._ai_addresses as string[] | undefined ?? []).length <= 1   // 올린 사람이 찍은 근무지가 있으면 회사 이름·번지가 없어도 찾아갈 수 있다
     if (job._no_company && !placed && !(job._ai_addresses as string[] | undefined)?.some((a) => findableWithoutCompany(a, job._park_pin === true))) throw new Stop('no_company_text')
     let verdict = (await this.deps.precheck(precheckInput(job))) ?? {}
     if (verdict.reason === 'no_company_text' && !job._no_company) {

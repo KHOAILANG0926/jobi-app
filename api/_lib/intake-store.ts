@@ -195,7 +195,7 @@ export function coreHoldReason(job: IntakeJob, today?: string): string | null {
 
 // ── 보류함 ──────────────────────────────────────────────────────────────────────────────────────
 // 보류 줄에 남기는 판독 표지: 회사 이름 출처·직업분류 판독기 판(다시 확인 때 같은 판으로 읽은 코드만 다시 씀)·AI 직무 이름 제목 여부.
-const HOLD_MARKS = new Set(['_given_pin', '_company_from_text', '_occupation_v', '_title_from_ai', '_source_from_poster'])
+const HOLD_MARKS = new Set(['_given_pin', '_pin_from', '_pin_address', '_company_from_text', '_occupation_v', '_title_from_ai', '_source_from_poster'])
 export const stored = (job: IntakeJob) => publicFields(job, (k) => HOLD_MARKS.has(k))
 
 /** 판단 보류 줄을 다시 볼 때: 사람이 정할 사유(위치·직업분류 — REVIEW_REASONS)는 자동 재검색이 없어 차례를 잡지 않는다(다시 볼 줄의 자리를 막지 않게). 연락처 미기재는 하루 뒤. */

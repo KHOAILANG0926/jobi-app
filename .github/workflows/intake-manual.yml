@@ -32,6 +32,22 @@ on:
         description: '원문 게시일(YYYY-MM-DD, 원문에서 날짜를 확인한 경우만 — 비우면 들어온 차례로 최신 판단). 중복 판정에만 쓰고 화면에 내지 않는다'
         required: false
         default: ''
+      lat:
+        description: '미리 조회한 근무지 위도(선택, lng와 함께) — 근무지가 한 곳이고 원문의 성·공단과 맞을 때만 쓰고, 아니면 기존 지도 순서로 찾는다'
+        required: false
+        default: ''
+      lng:
+        description: '미리 조회한 근무지 경도(선택, lat과 함께)'
+        required: false
+        default: ''
+      formatted_address:
+        description: '그 지도가 답한 주소(선택)'
+        required: false
+        default: ''
+      location_source:
+        description: '좌표 출처(선택, 예: google geocoding) — 핀 오류 때 추적하도록 위치 기록에 남는다'
+        required: false
+        default: ''
       dry_run:
         description: '저장 없는 시험 실행(받는 곳이 판정 종류·걸린 시간만 답함)'
         type: boolean

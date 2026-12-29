@@ -12,7 +12,7 @@ import { employerPoint } from './employerPoint.ts'
 import { distanceMeters } from './locationCandidateMatch'
 import { sameWorkplace, workplaceAnchor } from './workplaceIdentity'
 
-export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {pin?: string; address: string; workLocationId: number | null; /** 근무지 번호(받는 곳 위치 확인이 붙임, 대표 2026-12-17 ①) — 결과마다 그 근무지 번호를 그대로 단다 */ workplaceId?: string}[] }
+export interface ResolverJob { id: number; company: string; location: string; /** 소개소·위탁 모집 글의 실제 근무지 이름(브랜드·매장) — 회사 이름 검색어에 더해 쓴다 */ workplace?: string; targets: {pin?: string; /** 미리 조회한 좌표면 그 출처 */ pinFrom?: { map: string; from: string; address: string }; address: string; workLocationId: number | null; /** 근무지 번호(받는 곳 위치 확인이 붙임, 대표 2026-12-17 ①) — 결과마다 그 근무지 번호를 그대로 단다 */ workplaceId?: string}[] }
 export type LocationDecision = (Omit<LocatedPoint, 'workLocationId'> | {kind: 'unresolved'}) & { address?: string; resolvedAddress?: string; workLocationId?: number | null; workplaceId?: string; evidence?: string; failed?: boolean; deferred?: boolean
   /** 다른 매장 핀(찾은 매장만, 2026-11-11). DB map_r1_complete가 매장마다 같은 위치 쓰기 함수로 기록한다. */
   others?: LocationDecision[]
@@ -131,7 +131,7 @@ async function resolveMain(job: ResolverJob, deps: ResolverDeps): Promise<Locati
     const value = await deps.expandMapLink?.(target.pin) ?? target.pin
     const point = employerPoint(value, target.address, job.location)
     if (point) return { kind: 'exact', ...point, address: target.address, workLocationId: target.workLocationId,
-      source: 'employer', checkedAt: new Date().toISOString(), evidence: 'Employer workplace pin in source' }
+      ...(target.pinFrom ? { source: `${target.pinFrom.map} (tra cứu trước)`, evidence: [`Tọa độ tra cứu trước: ${target.pinFrom.from}`, ...(target.pinFrom.address ? [`Địa chỉ tra cứu: ${target.pinFrom.address}`] : [])].join('\n') } : { source: 'employer', evidence: 'Employer workplace pin in source' }), checkedAt: new Date().toISOString() }
   }
   return resolveEvidence(job, deps)
 }
