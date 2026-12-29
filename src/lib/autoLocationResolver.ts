@@ -6,8 +6,8 @@ import { findIndustrialPark, sameParkEntry, foldText, isParkPlace, parkLabel, pa
 import { validPoint, type LocatedPoint } from './mapR1'
 import type { PoiCandidate } from './locationCandidateMatch'
 import { precheckVerdict, checkBlocked, providerErrorKind } from './locationPrecheck'
-import { areaOnly, hasProvince, parkUnnamed, visitPlaceName } from './addressReader'
-import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys } from './companyPlaceSearch'
+import { areaOnly, hasProvince, mallName, parkUnnamed, visitPlaceName } from './addressReader'
+import { companySearchNames, companySearchQueries, companySearchText, googleSearchText, goongPredictionHits, googlePlaceHits, pickCompanyPlace, googleCacheKeys, coreName, type PlaceHit } from './companyPlaceSearch'
 import { employerPoint } from './employerPoint.ts'
 import { distanceMeters } from './locationCandidateMatch'
 import { sameWorkplace, workplaceAnchor } from './workplaceIdentity'
@@ -184,6 +184,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
   const sorted = [...targets].sort((a,b) => Number(parseStreetAddress(b.address).searchable) - Number(parseStreetAddress(a.address).searchable))
   try {
     // 위치 확인 우선순위(Lee 2026-11-23 확정, CLAUDE.md 「위치 확인 우선순위」): ① Google → ② VietMap → ③ Goong → 셋 다 못 찾으면 못 찾음(기존 보류·재확인).
+    //    예외: 번지·길 이름이 있는 새 글은 VietMap → Goong → Google(대표 2026-12-29, 아래 mapFirst).
     // ① 회사 이름이 있으면 Google(상세 Google 버튼과 같은 검색어)부터. Google이 같은 이름 1곳을 알면 그 좌표를 추가 검증 없이 확정(exact)으로 채택하고
     //    VietMap·Goong은 부르지 않는다(원래 성 안 검사는 resolveMain의 기존 조건 그대로).
     // ⓪ 우리 사업장 위치 기억(Lee 2026-11-26 "같은 공장을 다시 묻지 않게"): 같은 회사 + 같은 사업장 확정 좌표가 있으면 Google·VietMap·Goong을 부르지 않는다.
@@ -226,35 +227,51 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
         if (kept) return kept
       }
     }
+    let vmQueried = false // 실제로 VietMap에 물어본 적이 있는지 — 주소가 검색 가능한 모양이 아니면 0번(위치 못 찾은 이유를 '못 맞춤'과 '안 물어봄'으로 가른다, 2026-11-28 #701)
+    // ②③ VietMap → Goong(저장된 결과·한도 규칙은 query 한 곳). 번지·길 이름이 있는 새 글은 Google보다 먼저, 그 밖은 Google 다음 — 어느 쪽이든 한 번만 묻는다.
+    const askVietmapGoong = async (): Promise<LocationDecision | null> => {
+      for (const target of sorted) {
+        if (failed || calls >= 2) break
+        const address = target.address.trim()
+        if (!address || hasConflictingProvinces(address)) continue
+        const strategy: LocateStrategy | null = parseStreetAddress(address).searchable ? ADDRESS_STRATEGY : job.company.trim() && (findIndustrialPark(address, job.location) || parkWordsOf(address).length > 0 || (hasProvince(address) && address.split(',').filter((x) => x.trim()).length >= 2)) ? COMPANY_STRATEGY : null // 검색은 번지·공단이 없어도 회사 이름 + 동·구·성(성 이름만으로는 아님)이면(Lee 2026-12-09), 채택은 strategy.judge의 기존 기준 그대로
+        if (!strategy || strategy.precheck?.(address)) continue
+        vmQueried = true
+        const hits = await query('search', { text: strategy.searchText(job.company, address), ...(strategy === COMPANY_STRATEGY ? {layers:'POI'} : {}) })
+        const pick = strategy.pick(job.company, address, hits)
+        if (!pick.hit || pick.multiple || !pick.hit.ref_id || failed) continue
+        const place = await query('place', { refid: pick.hit.ref_id }) as Record<string, unknown> | null
+        if (!place || !validPoint({ lat: place.lat as number, lng: place.lng as number })) continue
+        const poi: PoiCandidate = { name: String(place.name || pick.hit.name || ''), address: String(place.display || place.address || ''), lat: place.lat as number, lng: place.lng as number, refId: pick.hit.ref_id,
+          units: {ward: place.ward as string, district:place.district as string, province:place.city as string} }
+        // Confirm the resolved Place still identifies the street; a correct search hit alone is insufficient.
+        if (strategy === ADDRESS_STRATEGY && !strategy.pick(job.company, address, [{...place, ref_id:poi.refId}]).hit) continue
+        const verdict = strategy.judge(job.company, {address, location:job.location}, {hits:Array.isArray(hits) ? hits.length : 0, pois:[poi]})
+        const kept = verdict.approvePoi ? await inside({kind:'exact', lat:poi.lat, lng:poi.lng, source:`VietMap ${poi.refId}`, checkedAt:at, address, workLocationId:target.workLocationId,
+          evidence:strategy.evidence({company:job.company,address,poi,distanceM:null})}) : null
+        if (kept) return kept
+      }
+      // Goong: VietMap이 못 찾았을 때만, 같은 판정 규칙으로.
+      if (deps.goong) {
+        const found = await resolveWithGoong(job, sorted, deps, at, inside, r => reasons.push(r))
+        if (found) return found
+      }
+      return null
+    }
+    // 번지·길 이름이 있는 새 글은 VietMap → Goong 먼저(대표 2026-12-29 "비엣맵 먼저로 바꾸기" — Google 사용량을 줄이려고. 공단·쇼핑몰·이름으로만 찾는 곳은 Google 먼저 그대로).
+    // 공단 이름이 적힌 새 공장 글도 같다(대표 2026-12-29 — 못 찾거나 Google이 막히면 아래 공단 위치).
+    const mapFirst = deps.intake === true && sorted.every((t) => deps.googlePark && parkLabel(t.address) ? true
+      : parseStreetAddress(t.address).searchable && !findIndustrialPark(t.address, job.location) && !parkWordsOf(t.address).length && !mallName(t.address))
+    if (mapFirst) {
+      const found = await askVietmapGoong()
+      if (found) return found
+    }
     if (job.company.trim() && deps.google) {
       const found = await resolveByCompanyName(job, sorted, deps, at, reason => reasons.push(reason), inside, { goong: false, seen: candidates })
       if (found) return found
     }
-    let vmQueried = false // 실제로 VietMap에 물어본 적이 있는지 — 주소가 검색 가능한 모양이 아니면 0번(위치 못 찾은 이유를 '못 맞춤'과 '안 물어봄'으로 가른다, 2026-11-28 #701)
-    for (const target of sorted) {
-      if (failed || calls >= 2) break
-      const address = target.address.trim()
-      if (!address || hasConflictingProvinces(address)) continue
-      const strategy: LocateStrategy | null = parseStreetAddress(address).searchable ? ADDRESS_STRATEGY : job.company.trim() && (findIndustrialPark(address, job.location) || parkWordsOf(address).length > 0 || (hasProvince(address) && address.split(',').filter((x) => x.trim()).length >= 2)) ? COMPANY_STRATEGY : null // 검색은 번지·공단이 없어도 회사 이름 + 동·구·성(성 이름만으로는 아님)이면(Lee 2026-12-09), 채택은 strategy.judge의 기존 기준 그대로
-      if (!strategy || strategy.precheck?.(address)) continue
-      vmQueried = true
-      const hits = await query('search', { text: strategy.searchText(job.company, address), ...(strategy === COMPANY_STRATEGY ? {layers:'POI'} : {}) })
-      const pick = strategy.pick(job.company, address, hits)
-      if (!pick.hit || pick.multiple || !pick.hit.ref_id || failed) continue
-      const place = await query('place', { refid: pick.hit.ref_id }) as Record<string, unknown> | null
-      if (!place || !validPoint({ lat: place.lat as number, lng: place.lng as number })) continue
-      const poi: PoiCandidate = { name: String(place.name || pick.hit.name || ''), address: String(place.display || place.address || ''), lat: place.lat as number, lng: place.lng as number, refId: pick.hit.ref_id,
-        units: {ward: place.ward as string, district:place.district as string, province:place.city as string} }
-      // Confirm the resolved Place still identifies the street; a correct search hit alone is insufficient.
-      if (strategy === ADDRESS_STRATEGY && !strategy.pick(job.company, address, [{...place, ref_id:poi.refId}]).hit) continue
-      const verdict = strategy.judge(job.company, {address, location:job.location}, {hits:Array.isArray(hits) ? hits.length : 0, pois:[poi]})
-      const kept = verdict.approvePoi ? await inside({kind:'exact', lat:poi.lat, lng:poi.lng, source:`VietMap ${poi.refId}`, checkedAt:at, address, workLocationId:target.workLocationId,
-        evidence:strategy.evidence({company:job.company,address,poi,distanceM:null})}) : null
-      if (kept) return kept
-    }
-    // ③ Goong: Google·VietMap이 모두 못 찾았을 때만, 같은 판정 규칙으로.
-    if (deps.goong) {
-      const found = await resolveWithGoong(job, sorted, deps, at, inside, r => reasons.push(r))
+    if (!mapFirst) {
+      const found = await askVietmapGoong()
       if (found) return found
     }
     const park = findIndustrialPark(...targets.map(t => t.address), job.location)
@@ -275,8 +292,8 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       const found = await resolveByAi(sorted, candidates, deps, at, reason => reasons.push(reason), inside)
       if (found) return found
     }
-    // 회사 이름이 있는 글은 지도가 막힌 동안 공단 위치로 대신하지 않는다(보류했다가 회사 위치를 다시 찾음 — 회사 위치가 항상 먼저). 회사 이름이 없는 글은 공단이 찾을 수 있는 전부라 바로 묻는다.
-    if (deps.googlePark && (!job.company.trim() || !checkBlocked({ failed, deferred, evidence: reasons.join('\n') }))) {
+    // 회사 위치가 항상 먼저다. 못 찾았거나 지도가 막혀 확인하지 못했으면 보류하지 않고 공단 위치로 올린다(대표 2026-12-29 — 예전 '막힌 동안 보류'를 바꿈).
+    if (deps.googlePark) {
       const found = await resolveByPark(targets, job.location, deps, at, reason => reasons.push(reason), inside, query)
       if (found) return found
     }
@@ -484,13 +501,17 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
     // 맞춰 볼 이름은 모든 검색어에 같다(회사 이름 + 찾아갈 곳 핵심 이름) — 판정 규칙은 pickCompanyPlace 하나(B4).
     const place = visitPlaceName(address)
     const names = companySearchNames(job, place)
-    const queries = companySearchQueries(job, place)
+    // 쇼핑몰 안 매장(대표 2026-12-29): 매장 이름으로 못 찾으면 그 건물을 찾는다. 건물 검색어는 건물 이름이 똑같은 곳만 고른다(매장 후보와 섞이지 않고, 같은 상호의 다른 지점 건물도 아니게).
+    const mall = deps.intake && !place ? mallName(address) : ''
+    const queries = companySearchQueries(job, place || mall)
+    const choose = (q: string, hits: PlaceHit[], opts: { googleSingle?: boolean; intake?: boolean }) => mall && q === mall
+      ? pickCompanyPlace([mall], address, hits.filter((h) => coreName(h.name) === coreName(mall)), { intake: opts.intake }) : pickCompanyPlace(names, address, hits, opts)
     const { intake } = deps
     for (const q of queries) {
       const text = companySearchText(q, address, intake)
       if (deps.goong && use.goong !== false) {
         const hits = goongPredictionHits(await ask(['company-v1', 'goong', text], () => deps.goong!('autocomplete', { input: text })))
-        const pick = pickCompanyPlace(names, address, hits, { intake })
+        const pick = choose(q, hits, { intake })
         if (!pick.hit) reason(`goong:${pick.reason}`)
         if (pick.hit) {
           const place = goongPlace(await ask(['company-v1', 'goong-detail', pick.hit.id], () => deps.goong!('detail', { place_id: pick.hit!.id })))
@@ -504,7 +525,7 @@ async function resolveByCompanyName(job: ResolverJob, targets: ResolverJob['targ
         const gText = googleSearchText(q, address, intake)
         const hits = googlePlaceHits(await ask(googleCacheKeys(q, address, intake), () => deps.google!(gText), 'google'))
         use.seen?.push(...hits.map((hit) => ({ address, hit })))
-        const pick = pickCompanyPlace(names, address, hits, { googleSingle: true, intake })
+        const pick = choose(q, hits, { googleSingle: true, intake })
         if (!pick.hit) {
           reason(`google:${pick.reason}`)
           // 따르지 않은 Google 후보(공개 장소 이름·주소·좌표)를 근거에 남긴다 — 판정 기준은 그대로, 원인 확인용(2단계 B6 기록 항목).

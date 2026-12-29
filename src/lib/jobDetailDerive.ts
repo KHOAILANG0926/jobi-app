@@ -46,7 +46,8 @@ export function employmentText(job: Job, roleSummary: RoleSummaryLike, sourceRol
 export type BenefitKey = 'bus' | 'dorm' | 'meal' | 'attendance' | 'housing' | 'fuel' | 'performance'
 export interface BenefitFlag { key: BenefitKey; label: string; active: boolean }
 
-/** 상단 복리후생 7칸(확인된 것만 켠다 — 모르는 값은 "없음"이 아니라 꺼진 채로 둔다). AI가 원문 근거로 고른 benefit_tags 표시 이름도 켠다. */
+/** 숙소 지원("Hỗ trợ chỗ ở")은 기숙사인지 방세 보조인지 알 수 없어 Ký túc xá가 아니라 Nhà ở(주거 지원)로 켠다(대표 2026-12-29).
+ *  상단 복리후생 7칸(확인된 것만 켠다 — 모르는 값은 "없음"이 아니라 꺼진 채로 둔다). AI가 원문 근거로 고른 benefit_tags 표시 이름도 켠다. */
 export function benefitFlags(job: Job, roleSummary: RoleSummaryLike): BenefitFlag[] {
   const evidence = [job.description ?? '', ...(job.benefitTags ?? [])].join(' ').normalize('NFC')
   const aiTags = new Set(job.benefitTags ?? [])
@@ -56,7 +57,7 @@ export function benefitFlags(job: Job, roleSummary: RoleSummaryLike): BenefitFla
     { key: 'dorm', label: 'Ký túc xá', active: job.dormitory === true },
     { key: 'meal', label: roleSummary?.mealBenefit ?? mealLabel(job.description), active: !!roleSummary?.mealBenefit || job.mealProvided === true },
     { key: 'attendance', label: 'Chuyên cần', active: explicit(/(?:chuyên cần|chuyen can)(?:\s*[:：-]?\s*[\d.,]+\s*(?:k|đ|vnd|đồng))?/i, 'Chuyên cần') },
-    { key: 'housing', label: 'Nhà ở', active: explicit(/(?:phụ cấp nhà ở|hỗ trợ nhà ở|tiền nhà|phu cap nha o|ho tro nha o)/i, 'Nhà ở') },
+    { key: 'housing', label: 'Nhà ở', active: explicit(/(?<!không |khong )(?:(?:phụ cấp|hỗ trợ)(?: tiền)? (?:nhà ở|chỗ ở|ăn ở|nhà trọ|phòng trọ|thuê nhà|thuê trọ)|tiền nhà|phu cap nha o|ho tro (?:nha|cho|an) o)/i, 'Nhà ở') },
     { key: 'fuel', label: 'Xăng xe', active: explicit(/(?:phụ cấp xăng xe|hỗ trợ xăng xe|tiền xăng|phu cap xang xe|ho tro xang xe)/i, 'Xăng xe') },
     { key: 'performance', label: 'Năng suất', active: explicit(/(?:thưởng năng suất|thuong nang suat|thưởng sản lượng)/i, 'Năng suất') },
   ]

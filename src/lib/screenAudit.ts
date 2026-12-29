@@ -104,7 +104,7 @@ const BENEFIT_EVIDENCE: Record<string, RegExp> = {
   dorm: /ky tuc|ktx|cho o|nha o mien phi|bo tri (?:cho|nha) o|phong o/,
   meal: /\ban\b|com |bua|suat an|tien an|ho tro an|bao an|ca an/,
   attendance: /chuyen can/,
-  housing: /nha o|tien nha|nha tro/,
+  housing: /nha o|cho o|an o|tien nha|nha tro|phong tro|thue tro|thue nha/,
   fuel: /xang/,
   performance: /nang suat|san luong/,
 }

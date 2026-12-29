@@ -46,6 +46,8 @@ ok(!promoLike('Công việc lâu dài!') && !promoLike('Ứng viên vui lòng g�
     ['#TuyenDung #ViecLam', true],
     ['JOY THÁI – Nơi bạn phát triển và tỏa sáng!', true],   // 5342 원문: 회사 이름이 들어 있지만 구호(회사 정보·근무 조건 없음)
     ['Không cần đi đâu xa tìm việc — job xịn ngay tại Bắc Ninh đây rồi!', true],   // 5437 원문: "xa"는 '멀리'(xã 아님)
+    ['🧧 CUỐI NĂM TĂNG TỐC – TÌM KIẾM NHỮNG ĐỒNG ĐỘI SALE BĐS TÀI NĂNG!', true],   // 8988 원문: "NĂM"은 '해'(nam 아님)
+    ['Tuyển nam nữ đi làm ngay!', false],
     ['Công việc lâu dài!', false],
     ['Tăng ca nhiều, thu nhập cao!', false],
     ['Ứng viên vui lòng gửi CV để được trao đổi chi tiết!', false],

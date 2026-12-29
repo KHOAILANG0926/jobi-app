@@ -258,6 +258,17 @@ export function visitPlaceName(address: string): string {
   const name = head.match(PLACE_HEAD)?.[1]?.split(/\s+[-–]\s+/)[0]?.trim() ?? ''
   return name && !NOT_PLACE_NAME.test(name) ? name : ''
 }
+// 쇼핑몰·상가 건물 이름(대표 2026-12-29 "쇼핑몰 안 매장은 그냥 쇼핑몰로 찍으면 되지"): 매장이 든 건물이 곧 찾아가는 곳이다. 건물 종류 낱말로만 알아보고 상호 목록은 두지 않는다.
+//  층·호 표시("Tầng 5", "L1")와 'TTTM'은 이름이 아니다. 종류 낱말뿐인 칸("TTTM", "Mall")은 어느 건물인지 모르므로 쓰지 않는다.
+const MALL_KIND = /(?<![\p{L}\p{N}])(?:tttm|trung tâm thương mại|mall|plaza)(?![\p{L}\p{N}])/iu
+export function mallName(address: string): string {
+  for (const part of String(address ?? '').normalize('NFC').split(/,|\s[-–]\s/)) {
+    if (!MALL_KIND.test(part)) continue
+    const name = part.replace(/^.*?(?:tttm|trung tâm thương mại)(?![\p{L}\p{N}])/iu, '').replace(/^\s*(?:(?:tầng|lầu|gian hàng|lô|số)\s*\S*\d\S*|[lbtf]\d\S*)\s+/iu, '').trim()
+    if (name.replace(MALL_KIND, '').trim().length >= 3 && name.length <= 60) return name
+  }
+  return ''
+}
 
 // 한 줄에 매장을 나열한 문장("4 cửa hàng tại: Trần Hưng Đạo, trung tâm thương mại (Bắc Ninh), Nguyễn Trãi và Ngô Gia Tự")은 한 주소가 아니라 따로 판정할 근무지들이다 —
 // 서로 다른 근무지를 한 글자로 합치지 않는다. 나열의 표지 = 마지막 항목 앞의 "và"/"&" + 항목 3개 이상, 항목에 번지(숫자)·행정단위 낱말이 없음(그러면 한 주소의 칸들).
