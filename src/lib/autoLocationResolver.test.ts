@@ -596,7 +596,10 @@ console.log('auto location: AI picks among rejected Google places only when enab
     const far = await run({ async request(action: string) { return action === 'search' ? [vmHits[1]] : { lat: 10.2, lng: 105.95, display: 'Vĩnh Long' } }, async goong() { return { predictions: [] } } } as never)
     assert(far.kind === 'unresolved', '다른 성에 찍힌 답은 쓰지 않음')
     const named = await run({}, 'HOTRON')
-    assert(named.kind === 'unresolved' && named.deferred === true, '회사 이름이 있는 글은 구글이 막힌 동안 공단으로 대신하지 않고 보류(회사 위치가 먼저)')
+    assert(named.kind === 'gate' && /\(park\)$/.test(String(named.source)), '회사 이름이 있는 공장 글도 구글이 막히면 보류하지 않고 공단 위치(대표 2026-12-29): ' + JSON.stringify(named))
+    assert(calls[0]!.startsWith('vietmap:search') && calls.findIndex((c) => c.startsWith('goong')) < calls.indexOf('google'), '공장 글은 VietMap → Goong → Google 순: ' + calls.join('|'))
+    const shop = await run({ parkPin: false }, 'HOTRON')
+    assert(shop.kind === 'unresolved' && shop.deferred === true && calls[0] === 'google', '공장 글이 아니면 예전 그대로 Google 먼저, 막히면 보류: ' + JSON.stringify([shop, calls]))
     const ok = await run({ async google() { calls.push('google'); return { places: [P('gg', 'Khu công nghiệp Yên Phong mở rộng', 21.23, 106.005)].map((x) => ({ ...x, formattedAddress: 'Yên Phong, Bắc Ninh' })) } } } as never)
     assert(ok.kind === 'gate' && ok.source === 'Google gg (park)' && calls.join() === 'google', '구글이 찾으면 다른 지도는 부르지 않음')
   }
