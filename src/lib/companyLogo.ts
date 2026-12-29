@@ -127,9 +127,9 @@ export function distinctBrandPhotos(jobs: Job[], brands: BrandDefinition[], all:
   const used = new Set<string>()
   return jobs.map((job) => {
     const logo = brandLogoFor(job, brands), own = jobSubPhoto(job, brands, logo, all)
-    if (own?.brand_id == null || own.workplace_ref) return own?.file ?? NEUTRAL_PHOTO
+    if (!own || own.workplace_ref || (own.brand_id == null && !own.brand_industry)) return own?.file ?? NEUTRAL_PHOTO
     const other = used.has(own.id) ? jobSubPhoto(job, brands, logo, all.filter((m) => !used.has(m.id))) : null
-    const photo = other && other.brand_id === own.brand_id && !!other.roles?.length === !!own.roles?.length ? other : own
+    const photo = other && other.brand_id === own.brand_id && other.brand_industry === own.brand_industry && !!other.roles?.length === !!own.roles?.length ? other : own
     used.add(photo.id)
     return photo.file
   })
@@ -141,7 +141,7 @@ export function realPhotosFirst(jobs: Job[], brands: BrandDefinition[], all: rea
   const used = new Set<string>()
   const picked = jobs.map((job) => {
     const logo = brandLogoFor(job, brands), own = jobSubPhoto(job, brands, logo, all)
-    if (own && (own.workplace_ref || own.brand_id != null)) return own
+    if (own && (own.workplace_ref || own.brand_id != null || own.brand_industry)) return own
     const left = all.filter((m) => m.kind === 'stock' && !m.neutral && !used.has(m.id))
     const real = own?.kind === 'stock' && !own.neutral && !used.has(own.id) ? own : jobSubPhoto({ ...job, representativeImageId: undefined }, brands, logo, left)
     if (real) used.add(real.id)
@@ -150,11 +150,11 @@ export function realPhotosFirst(jobs: Job[], brands: BrandDefinition[], all: rea
   return picked.map((m) => m?.file)
 }
 
-/** 프랜차이즈 서브 이미지(대표 2026-12-23): 등록 브랜드 공고는 전용 사진(사업장·브랜드)이 있으면 그 사진, 없으면 공용 사진 대신 브랜드 색 배경을 쓴다.
+/** 프랜차이즈 서브 이미지(대표 2026-12-23): 등록 브랜드 공고는 전용 사진(사업장·브랜드)이 있으면 그 사진, 없으면 그 브랜드 업종의 사진(brand_industry, 대표 2026-12-29)을 쓴다. 둘 다 없을 때만 브랜드 색 배경이다.
  *  색을 돌려주면 화면은 사진 대신 이 색을 깐다. 전용 사진이 등록되면 코드 수정 없이 사진으로 바뀐다. */
 export function brandBackdropColor(job: Parameters<typeof jobPhotoProfile>[0], brands: BrandDefinition[], mainUrl?: string, all?: readonly ManagedImage[]): string | undefined {
   const color = brandFor({ company: job.company ?? '', title: job.title ?? '' }, brands)?.color
   if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return undefined
   const photo = jobSubPhoto(job, brands, mainUrl, all)
-  return photo?.workplace_ref || photo?.brand_id != null ? undefined : color
+  return photo?.workplace_ref || photo?.brand_id != null || photo?.brand_industry ? undefined : color
 }

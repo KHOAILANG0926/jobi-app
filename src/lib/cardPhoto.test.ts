@@ -144,7 +144,8 @@ const ok = (value: boolean, name: string) => eq(value, true, name)
   const job = { id: 'sb-5942', company: 'HAIDILAO VINCOM BẮC NINH', title: 'Tuyển dụng', category: 'am_thuc_do_uong', occupationCode: '9402', photoClass: { v: 1, env: 'nha_hang', product: null }, representativeImageId: 'dishwashing_restaurant_001' }
   const review = { by: 'test', at: '2026-12-23' }
   const own = { id: 'haidilao-001', brand_id: 99, file: '/images/industry/x.webp', group: 'am_thuc_do_uong', roles: [], fits: 'any' as const, env: null, kind: 'stock' as const, review }
-  ok(brandBackdropColor(job, [brand]) === '#e50014', 'brand without its own photo uses the brand colour')
+  ok(brandBackdropColor(job, [brand]) === undefined && jobSubPhoto(job, [brand])?.brand_industry === 'restaurant', 'brand without its own photo uses its industry photo')
+  ok(brandBackdropColor(job, [brand], undefined, []) === '#e50014', 'no photo at all: brand colour')
   ok(brandBackdropColor(job, [brand], undefined, [own]) === undefined, 'brand photo wins over the colour')
   ok(brandBackdropColor(job, [brand], undefined, [{ ...own, brand_id: 98 }]) === '#e50014', "another brand's photo is not used")
   ok(brandBackdropColor({ ...job, company: 'Quán lẩu A' }, [brand]) === undefined, 'non-franchise keeps the shared photo')
@@ -167,6 +168,35 @@ const ok = (value: boolean, name: string) => eq(value, true, name)
   eq(companyNameplate(plain, []), undefined, 'restaurant without a logo keeps the photo')
   eq(companyNameplate({ ...plain, company: 'Công ty TNHH Linh Nam Group', category: 'san_xuat_xay_dung', photoClass: { v: 1, env: 'nha_may', product: null } }, [])?.text, 'LINH NAM', 'factory without a logo gets a nameplate')
   ok(!!jobSubPhoto(plain, []), 'the large photo below stays')
+}
+
+// 대표 2026-12-29 "왜 자꾸 같은 일이 반복되냐": 사진이 등록된 브랜드는 공고가 어느 업종·직무·환경으로 분류되든(분류 전이어도) 자기 사진이 나온다. 목록에서 읽으므로 새로 등록하는 브랜드도 자동으로 확인된다.
+import { CATEGORY_COLORS } from '../data/categories.ts'
+{
+  const ids = [...new Set((photoManifestData.images as Array<{ brand_id?: number }>).flatMap((m) => m.brand_id ?? []))]
+  ok(ids.length > 0 && Object.keys(CATEGORY_COLORS).length > 5, 'registered brands and categories are read')
+  const missing: string[] = []
+  for (const id of ids) for (const category of Object.keys(CATEGORY_COLORS)) for (const occupationCode of ['5', '52460', '94010', '8322', undefined]) for (const env of ['nha_hang', null, undefined]) for (const assigned of ['cashier_restaurant_002', undefined]) {
+    const brand = { id, name: 'Brand', matchKeys: ['Brand'], category: 'restaurant', linkTo: 'Brand', domain: 'brand.vn', logoUrl: '/brand-logos/x.png', initial: 'B', color: '#ce1126', featured: false } as never
+    const job = { id: 'sb-1', company: 'BRAND BẮC NINH', title: 'Nhân viên', category, occupationCode, photoClass: env === undefined ? undefined : { v: 1, env, product: null }, representativeImageId: assigned } as never
+    if (jobSubPhoto(job, [brand])?.brand_id !== id || brandBackdropColor(job, [brand]) !== undefined) missing.push([id, category, occupationCode, env, assigned].join('/'))
+  }
+  eq(missing.slice(0, 5).join(', '), '', 'every registered brand shows its own picture whatever the job was classified as')
+}
+
+// 대표 2026-12-29 "하나라도 빠지지 않게": 자기 사진이 없는 브랜드(새로 등록한 브랜드 포함)도 업종 사진이 나온다 — 업종 표의 모든 업종, 공고가 어떻게 분류되든 브랜드 색만 나오는 일이 없다.
+import { BRAND_INDUSTRY_IDS } from '../data/brandIndustries.ts'
+{
+  const bare: string[] = []
+  for (const industry of BRAND_INDUSTRY_IDS) for (const category of Object.keys(CATEGORY_COLORS)) for (const occupationCode of ['5', '94010', undefined]) for (const env of ['nha_hang', null, undefined]) for (const assigned of ['cashier_restaurant_002', undefined]) {
+    const brand = { id: 999999, name: 'Moi', matchKeys: ['Moi'], category: industry, linkTo: 'Moi', domain: 'moi.vn', logoUrl: '/brand-logos/x.png', initial: 'M', color: '#ce1126', featured: false } as never
+    const job = { id: 'sb-1', company: 'MOI BẮC NINH', title: 'Nhân viên', category, occupationCode, photoClass: env === undefined ? undefined : { v: 1, env, product: null }, representativeImageId: assigned } as never
+    if (jobSubPhoto(job, [brand])?.brand_industry !== industry || brandBackdropColor(job, [brand]) !== undefined) bare.push([industry, category, occupationCode, env, assigned].join('/'))
+  }
+  eq(bare.slice(0, 5).join(', '), '', 'a brand without its own picture shows its industry picture')
+  const plain = { id: 'sb-1', company: 'Quán A', title: 'Phục vụ', category: 'am_thuc_do_uong', occupationCode: '5', photoClass: { v: 1, env: null, product: null } } as never
+  eq(jobSubPhoto(plain, [])?.brand_industry, undefined, 'industry pictures are for registered brands only')
+  eq(photoLabel('/images/industry/brand_industry/industry_mart_001.webp'), 'Ảnh minh họa', 'industry picture is labelled')
 }
 
 // 대표 2026-12-28 "하단 사진은 좀 다르게": 같은 브랜드도 하는 일에 맞는 사진, 한 화면에 여러 번 나오면 서로 다른 사진(맞는 사진이 없으면 같은 사진)
