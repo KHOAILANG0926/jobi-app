@@ -64,21 +64,25 @@ await mkdir(out,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined})
 const context=await browser.newContext({viewport:{width:1440,height:1000},geolocation:{latitude:Number(snapshot.flatMap(j=>j.points)[0]?.lat??21.0285),longitude:Number(snapshot.flatMap(j=>j.points)[0]?.lng??105.8542)},permissions:['geolocation']})
 await skipImages(context,new URL(base).origin)
-const page=await context.newPage()
 const errors=[]
-page.on('pageerror',e=>errors.push(e.message))
 // MAP-1 증거(#946): 지도 스타일 파일 요청의 실제 응답(상태·걸린 시간·주소)을 남긴다. 판정 기준은 바꾸지 않는다. 열쇠(apikey)는 가린다.
 const styleRequests=[]
 const isStyle=u=>/maps\.vietmap\.vn\/.*style\.json|\/vietmap\/styles\/[a-z]+\.json/.test(u)  // 원본 + 우리 쪽 사본(11-21)
 const masked=u=>u.replace(/apikey=[^&]+/,'apikey=***')
-page.on('requestfinished',async r=>{ if(!isStyle(r.url()))return; const res=await r.response().catch(()=>null); const t=r.timing(); styleRequests.push({at:new Date().toISOString(),page:page.url(),url:masked(r.url()),status:res?.status()??null,ms:t.responseEnd>=0?Math.round(t.responseEnd):null}) })
-page.on('requestfailed',r=>{ if(isStyle(r.url()))styleRequests.push({at:new Date().toISOString(),page:page.url(),url:masked(r.url()),status:null,failure:r.failure()?.errorText??'failed'}) })
-async function saveFailure(job,error) {
+function watch(page) {
+ page.on('pageerror',e=>errors.push(e.message))
+ page.on('requestfinished',async r=>{ if(!isStyle(r.url()))return; const res=await r.response().catch(()=>null); const t=r.timing(); styleRequests.push({at:new Date().toISOString(),page:page.url(),url:masked(r.url()),status:res?.status()??null,ms:t.responseEnd>=0?Math.round(t.responseEnd):null}) })
+ page.on('requestfailed',r=>{ if(isStyle(r.url()))styleRequests.push({at:new Date().toISOString(),page:page.url(),url:masked(r.url()),status:null,failure:r.failure()?.errorText??'failed'}) })
+}
+const openPage=async()=>{ const p=await context.newPage(); watch(p); return p }
+const page=await openPage()
+async function saveFailure(page,job,error) {
  const state=await page.evaluate(()=>{ const v=document.querySelector('.jd2-vmap'); return {mapText:v?.textContent?.trim().slice(0,120)??null,mapError:!!document.querySelector('.job-location-map__error'),planned:v?.getAttribute('data-planned-location-points')??null,unavailable:v?.getAttribute('data-map-unavailable')??null,markers:document.querySelectorAll('.jd2-vmap [data-location-points]').length} }).catch(()=>null)
  await page.screenshot({path:`${out}/failure-sb-${job.id}.png`,fullPage:false}).catch(()=>{})
  await writeFile(`${out}/failure-sb-${job.id}.json`,JSON.stringify({jobId:job.id,url:page.url(),error:String(error?.message??error).slice(0,300),state,styleRequests:styleRequests.slice(-6)},null,2)).catch(()=>{})
  console.log('MAP_FAILURE_EVIDENCE '+JSON.stringify({jobId:job.id,state,lastStyle:styleRequests.slice(-3)}))
 }
+const AUDIT_PAGES=3
 const markerSelector='[data-location-points]'
 async function rendered(scope) {
  return scope.locator(markerSelector).evaluateAll(elements=>elements.map(el=>JSON.parse(el.getAttribute('data-location-points'))))
@@ -90,15 +94,19 @@ try {
   const counts=document.querySelector('[data-testid="home-map-job-counts"]')
   return counts && counts.getAttribute('data-loading')!=='true'
  },undefined,{timeout:60000})
- const main=page.locator('.hme-map')
  const verifiedJobs=[]
  const observed=new Map()
  const known=new Set(snapshot.map(j=>String(j.id)))
  const excludedIds=new Set(excluded.map(String)), published=new Map()
  const retried=new Set()
- const swapped=async()=>deploySwapped(await page.content(),await (await fetch(base,{cache:'no-store'})).text())
- for(let i=0;i<snapshot.length;i++) {
-  const job=snapshot[i]
+ const swapped=async page=>deploySwapped(await page.content(),await (await fetch(base,{cache:'no-store'})).text())
+ // 공고마다 메인·상세를 모두 여는 것은 그대로이고, 공고가 늘어 40분을 넘지 않게 창 몇 개가 나눠서 본다(2026-12-29 427건에서 시간 초과).
+ const queue=[...snapshot]
+ let failed=false
+ async function auditJobs(page) {
+ const main=page.locator('.hme-map')
+ while(queue.length&&!failed) {
+  const job=queue.shift()
   if(changed.has(job.id))continue
   try {
   for(const target of job.points) {
@@ -132,9 +140,15 @@ try {
   console.log('LOCATION_POINTSET_PASS '+JSON.stringify(evidence))
   } catch(e) {
    // 검사 도중 새 버전이 켜진 순간에 연 페이지면 그 공고를 새 버전에서 한 번만 다시 본다. 두 번째 실패는 그대로 실패다.
-   if(!retried.has(job.id)&&await swapped().catch(()=>false)) { retried.add(job.id); console.log('AUDIT_DEPLOY_SWAPPED '+job.id); i--; continue }
-   await saveFailure(job,e); if(await settleChange(e,job,readFresh)==='changed'){changed.add(job.id);console.log('AUDIT_JOB_CHANGED '+job.id)} }
+   if(!retried.has(job.id)&&await swapped(page).catch(()=>false)) { retried.add(job.id); console.log('AUDIT_DEPLOY_SWAPPED '+job.id); queue.unshift(job); continue }
+   await saveFailure(page,job,e)
+   try { await settleChange(e,job,readFresh) } catch(real) { failed=true; throw real }
+   changed.add(job.id);console.log('AUDIT_JOB_CHANGED '+job.id) }
  }
+ }
+ const extra=await Promise.all(Array.from({length:AUDIT_PAGES-1},openPage))
+ await Promise.all([page,...extra].map(auditJobs))
+ await Promise.all(extra.map(p=>p.close()))
  for(const job of snapshot) if(!changed.has(job.id)) assertPoints(job.points,pointsForJob([[...observed.values()]],job.id),'full observed main point set '+job.id)
  await page.goto(base,{waitUntil:'domcontentloaded'})
  await page.locator('.hme__map').scrollIntoViewIfNeeded()
