@@ -438,9 +438,9 @@ assert(deferred.deferred===true,'daily budget refusal must defer instead of perm
     return { r, order: [...new Set(order)] }
   }
   const viaVietmap = await run(true, null)
-  assert(viaVietmap.r.kind === 'exact' && /VietMap v1/.test(String((viaVietmap.r as { source?: string }).source)) && viaVietmap.order.join() === 'google,vietmap', '성 밖 Google 뒤 VietMap: ' + JSON.stringify(viaVietmap))
+  assert(viaVietmap.r.kind === 'exact' && /VietMap v1/.test(String((viaVietmap.r as { source?: string }).source)) && viaVietmap.order.join() === 'vietmap', '번지 주소는 VietMap 먼저(대표 2026-12-29) — 성 밖 지점을 집는 Google은 묻지 않음: ' + JSON.stringify(viaVietmap))
   const viaGoong = await run(false, [21.17, 106.05])
-  assert(viaGoong.r.kind === 'exact' && /Goong o1/.test(String((viaGoong.r as { source?: string }).source)) && viaGoong.order.join() === 'google,vietmap,goong', 'VietMap도 없으면 Goong: ' + JSON.stringify(viaGoong))
+  assert(viaGoong.r.kind === 'exact' && /Goong o1/.test(String((viaGoong.r as { source?: string }).source)) && viaGoong.order.join() === 'vietmap,goong', 'VietMap도 없으면 Goong: ' + JSON.stringify(viaGoong))
   const none = await run(false, null)
   assert(none.r.kind === 'unresolved' && !('lat' in none.r) && String(none.r.evidence).includes('administrative_boundary:mismatch') && String(none.r.evidence).includes('Ok Mokchang Bắc Giang'), '모두 없으면 핀 없음·이유 남김: ' + JSON.stringify(none))
   const outside = await run(false, [21.2839494, 106.2038184])
@@ -627,4 +627,27 @@ console.log('auto location: AI picks among rejected Google places only when enab
   const old = await run(() => ({ places: [g('m', 'Hinode Mall')] }), undefined, false)
   assert(old.kind === 'unresolved', 'existing-job retry keeps its old queries')
   console.log('autoLocationResolver: shop inside a mall passed')
+}
+
+// 번지·길 이름이 있는 새 글은 VietMap → Goong → Google(대표 2026-12-29 "비엣맵 먼저로 바꾸기" — Google 사용량 절약)
+{
+  const street = '364 Ngọc Lâm, Bồ Đề, Long Biên, Hà Nội'
+  const calls: string[] = []
+  const vm = { ref_id: 'v1', name: '364 Ngọc Lâm', address: 'Phường Ngọc Lâm, Quận Long Biên, Thành phố Hà Nội', display: '364 Ngọc Lâm, Phường Ngọc Lâm, Quận Long Biên, Thành phố Hà Nội' }
+  const run = async (address: string, over: Record<string, unknown> = {}) => { calls.length = 0
+    return await resolver.resolveAutoLocation({ id: 1, company: 'BÚN DUNG', location: address, targets: [{ address, workLocationId: null }] }, {
+      async cached() { return null }, async cache() {}, async reserve() { return true }, intake: true,
+      async request(action: string) { calls.push('vietmap'); return action === 'search' ? [vm] : { ...vm, lat: 21.043, lng: 105.873, city: 'Thành phố Hà Nội' } },
+      async goong() { calls.push('goong'); return null },
+      async google() { calls.push('google'); return { places: [{ id: 'g1', displayName: { text: 'Bún Dung' }, formattedAddress: address, location: { latitude: 21.0431, longitude: 105.8731 } }] } }, ...over } as never) as { kind: string; source?: string } }
+  const first = await run(street)
+  assert(first.kind === 'exact' && first.source === 'VietMap v1' && !calls.includes('google'), 'street address: VietMap first, Google not asked: ' + JSON.stringify(first) + calls)
+  const later = await run(street, { async request() { calls.push('vietmap'); return [] } })
+  assert(later.kind === 'exact' && String(later.source).startsWith('Google g1') && calls.join('|') === 'vietmap|goong|google', 'not found → Goong → Google, each asked once: ' + calls.join('|'))
+  const broken = await run(street, { async request() { calls.push('vietmap'); throw new Error('upstream_failed') } })
+  assert(String(broken.source).startsWith('Google g1'), 'VietMap down → Google still finds it: ' + JSON.stringify(broken))
+  for (const other of ['Lô CN5, KCN Yên Phong, Bắc Ninh', 'Hinode Mall, Hoài Đức, Hà Nội']) { await run(other); assert(calls[0] === 'google', `${other}: Google first as before: ` + calls.join('|')) }
+  await run(street, { intake: false })
+  assert(calls[0] === 'google', 'existing-job retry keeps the old order: ' + calls.join('|'))
+  console.log('autoLocationResolver: street address asks VietMap first passed')
 }
