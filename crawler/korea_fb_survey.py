@@ -309,7 +309,7 @@ MONEY_QUERIES = ("đổi tiền việt hàn", "đổi tiền won", "chuyển ti�
 MONEY_NAME = re.compile(r"(?=.*(?:đổi|chuyển|gửi|mua bán|환전|송금))(?=.*(?:tiền|won|krw|usdt|환전|송금))(?=.*(?:hàn|won|krw|korea|한국))", re.I | re.S)
 # 방 그룹(대표 2026-12-28 "대부분 유학생들이 많이 쓸 거야"): 지금 방은 서울에 몰려 있어 대학이 많은 다른 도시에서 찾는다
 ROOM_QUERIES = ("nhượng phòng hàn quốc", "phòng trọ du học sinh hàn quốc", "nhượng phòng busan", "phòng trọ daegu", "phòng trọ cheonan asan", "phòng trọ gwangju jeonju", "phòng trọ suwon", "phòng trọ cheongju daejeon")
-ROOM_NAME = re.compile(r"(?=.*(?:phòng|\btrọ\b|thuê nhà|nhà thuê|ở ghép|원룸|자취|(?<!지)방))(?=.*(?:hàn|korea|seoul|busan|daegu|daejeon|gwangju|incheon|suwon|cheonan|\basan|cheongju|jeonju|한국|서울|부산|대구|대전|광주|인천|수원|천안|아산|청주|전주))", re.I | re.S)
+ROOM_NAME = re.compile(r"(?=.*(?:phòng|\btrọ\b|thuê nhà|nhà thuê|ở ghép|원룸|자취|(?<!지)방))(?=.*(?:\bhàn\b|korea|seoul|busan|daegu|daejeon|gwangju|incheon|suwon|cheonan|\basan|cheongju|jeonju|한국|서울|부산|대구|대전|광주|인천|수원|천안|아산|청주|전주))", re.I | re.S)
 GROUP_FINDS = {"money.groups": (MONEY_QUERIES, MONEY_NAME), "room.groups": (ROOM_QUERIES, ROOM_NAME)}
 USED_GROUP_QUERIES = ("thanh lý đồ cũ hàn quốc", "pass đồ hàn quốc", "chợ đồ cũ người việt tại hàn quốc")
 USED_SAID = re.compile(r"thanh lý|\bpass\b|đồ cũ|đã qua sử dụng|không dùng (?:đến|tới|nữa)|về nước", re.I)
@@ -559,7 +559,9 @@ ANY_KIND = "직원 모집"  # 하는 일이 글에 없거나 목록에 없는 �
 GOODS_GROUPS = ["282339396310607", "docuhanquoc", "2684625348514438", "koreastylemombaby8686", "149238059252377", "675248063108046", "228070628281563"]  # 매일 그룹 안 검색으로 읽는 곳. 2026-12-27 실제 읽기: 뺀 3곳(muabandocutaihanquoc·417193456013332·1591432111082664)은 232개 중 개인 중고 0건(새 물건 장사 글) → 엄마들 물건 정리·나눔방과 글이 적은 중고방으로 바꿈. 228070628281563 = 휴대폰·컴퓨터 중고방(대표 2026-12-27)
 GOODS_MAX_AGE_DAYS = 14  # 받는 곳이 올라온 지 14일이면 내린다 — 더 오래된 글은 보내지 않는다
 # ── 방·숙소(대표 2026-12-27 "방하고 숙소도 진행하자"): 방을 내놓거나 넘기거나 같이 살 사람을 찾는 글만. 매일 읽는 모임 — 2026-12-27 직접 열어 본 공개 모임(하루 5~20개 이상 올라옴)
-ROOM_GROUPS = ["2277447389250942", "nhuongnhahanquoc", "nhatrotaihanquoc", "timphongtrokorea", "1617577829004901", "557028531654303"]
+ROOM_GROUPS = ["2277447389250942", "nhuongnhahanquoc", "nhatrotaihanquoc", "timphongtrokorea", "1617577829004901",
+               # 서울 밖 대학 도시(대표 2026-12-28 "대부분 유학생들"): 대전·부산 둘·광주 — 2026-12-29 직접 읽은 9곳 중 방 글이 실제로 올라오는 곳. 557028531654303(서울·수원)은 보낼 방이 0건이라 뺌
+               "1649579922663794", "25816644768028273", "881574883821948", "579330045877696"]
 ROOM_SKIPS = {"wanted": "방을 구하는 글", "gone": "이미 나감", "goods": "물건 파는 글", "service": "이사·청소·비자·환전 등 광고", "short": "하루·며칠 묵는 숙박·관광 숙소", "not_room": "방 이야기 아님"}
 # 방 종류(한국 사이트의 칸 값) → 제목에 쓰는 베트남어 이름(korea-site jobWords.mjs ROOM_NAMES와 같음)
 ROOM_KINDS = {"one": "Phòng one-room", "two": "Nhà hai phòng trở lên", "gosiwon": "Phòng gosiwon", "share": "Tìm người ở ghép", "": "Phòng cho thuê"}
