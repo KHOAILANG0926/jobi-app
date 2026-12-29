@@ -379,7 +379,37 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
     lat: 20.86088, lng: 106.56384,
     source: { provider: 'OpenStreetMap', ref: 'way/654588622', osmName: 'Khu công nghiệp Tràng Duệ' },
   },
-  // OSM에 경계 면이 없는 두 곳 — 확인해 고정한 자리(pin)만 둔다(경계 표시·경계 대조 없음)
+  {
+    id: 'noi-bai', name: 'KCN Nội Bài',
+    aliases: ['noi bai'],
+    lat: 21.23195, lng: 105.813815,
+    source: { provider: 'OpenStreetMap', ref: 'way/642234178', osmName: 'Khu công nghiệp Nội Bài' },
+  },
+  {
+    id: 'phu-nghia', name: 'KCN Phú Nghĩa',
+    aliases: ['phu nghia'],
+    lat: 20.929405, lng: 105.669095,
+    source: { provider: 'OpenStreetMap', ref: 'way/842611500', osmName: 'Khu công nghiệp Phú Nghĩa' },
+  },
+  {
+    id: 'sai-dong-b', name: 'KCN Sài Đồng B',
+    aliases: ['sai dong b'],
+    lat: 21.029365, lng: 105.903585,
+    source: { provider: 'OpenStreetMap', ref: 'way/28475336', osmName: 'Khu công nghiệp Sài Đồng B' },
+  },
+  {
+    id: 'nam-thang-long', name: 'KCN Nam Thăng Long',
+    aliases: ['nam thang long'],
+    lat: 21.080985, lng: 105.761405,
+    source: { provider: 'OpenStreetMap', ref: 'way/676033260', osmName: 'Khu công nghiệp Nam Thăng Long' },
+  },
+  {
+    id: 'phuc-dien', name: 'KCN Phúc Điền',
+    aliases: ['phuc dien'],
+    lat: 20.92951, lng: 106.192585,
+    source: { provider: 'OpenStreetMap', ref: 'way/597885883', osmName: 'Khu công nghiệp Phúc Điền' },
+  },
+  // OSM에 한 장짜리 경계 면이 없는 세 곳 — 확인해 고정한 자리(pin)만 둔다(경계 표시·경계 대조 없음)
   {
     id: 'nam-dinh-vu', name: 'KCN Nam Đình Vũ',
     aliases: ['nam dinh vu', 'nam dinh vu 1', 'nam dinh vu i'],
@@ -396,5 +426,13 @@ export const INDUSTRIAL_PARKS: readonly IndustrialPark[] = [
     source: { provider: 'OpenStreetMap', ref: 'node/13041538598', osmName: 'Khu Công nghiệp làng nghề Tam Sơn' },
     pin: { address: 'Tam Sơn, Bắc Ninh', lat: 21.1438976, lng: 105.9597361, source: 'OpenStreetMap node/13041538598', checked: '2026-12-27' },
     note: '작은 목공 마을 공단(2006년 12ha). 공단 이름의 버스 정류장 자리이며 위성에서 공장 지붕이 바로 옆에 있다.',
+  },
+  {
+    id: 'thach-that-quoc-oai', name: 'KCN Thạch Thất – Quốc Oai',
+    aliases: ['thach that quoc oai', 'thach that'],
+    lat: 21.0036512, lng: 105.6356238,
+    source: { provider: 'OpenStreetMap', ref: 'node/8945948103', osmName: 'Khu công nghiệp Thạch Thất' },
+    pin: { address: 'Đại lộ Thăng Long, Quốc Oai, Hà Nội', lat: 21.0036512, lng: 105.6356238, source: 'OpenStreetMap node/8945948103', checked: '2026-12-29' },
+    note: 'OSM 경계(relation/16130747)가 두 조각이라 윤곽을 넣지 않는다. 공단 이름의 버스 정류장 자리(공단 앞 큰길)이며 그 경계와의 거리를 대조했다.',
   },
 ]
