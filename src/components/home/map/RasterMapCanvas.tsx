@@ -3,7 +3,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef, useState } from 'react'
 import type { HomeMapProviderProps } from './HomeMapTypes'
-import { groupHomeMapMarkers } from './groupHomeMapMarkers'
+import { groupHomeMapMarkers, paintFar } from './groupHomeMapMarkers'
 import { calculateInitialZoom } from './homeMapGeometry'
 
 export default function RasterMapCanvas(props: HomeMapProviderProps) {
@@ -30,6 +30,7 @@ export default function RasterMapCanvas(props: HomeMapProviderProps) {
       const pin = document.createElement('span')
       pin.className = `hme-pin${selected ? ' is-selected' : ''}${group.some(m => m.kind && m.kind !== 'exact') ? ' hme-pin--representative' : ''}`
       content.appendChild(pin)
+      paintFar(content, group)
       if (group.length > 1) {
         const count = document.createElement('span')
         count.className = 'hme-map__job-count'

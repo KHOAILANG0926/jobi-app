@@ -23,6 +23,8 @@ export interface HomeMapMarker extends MapPoint {
   checkedAt?: string
   label: string
   kind?: 'exact' | 'gate' | 'area'
+  /** 반경 밖 핀 — 지우지 않고 회색으로 그린다. */
+  far?: boolean
 }
 
 export type HomeMapFailureReason =

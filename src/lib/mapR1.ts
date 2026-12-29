@@ -53,16 +53,15 @@ export function mapSearch(jobs: Job[], filters: HomeMapFilterState, origin: MapJ
   // Representative coordinates narrow the nearby search too; their precision label stays unchanged.
   const inRadius = (p: LocatedPoint) => !origin || radiusKm === null || calcDistanceKm(origin.lat, origin.lng, p.lat, p.lng) <= radiusKm
   const radiusJobs = origin && radiusKm !== null ? entries.filter(e => e.points.some(inRadius)) : []
-  // 대략 위치 핀(공단·동 중심)은 반경 밖이어도 지도에서 지우지 않는다(Lee 10-13 '메인 지도에 핀은 무조건', 2026-10-21 #190 후 핀 사라짐 재발 방지).
-  // 반경은 목록·건수만 좁힌다. 정확한 근무지 핀만 반경 밖이면 숨긴다(기존 규칙).
-  const markers = entries.flatMap(e => e.points.filter(p => p.kind !== 'exact' || inRadius(p)).map(p => ({ ...p, id: e.job.id, label: `${e.job.title} · ${e.job.company} · ${LOCATION_LABELS[p.kind]}` })))
-  // 목록·건수는 지도 화면 안 + (반경을 쓰면) 반경 안 핀만. 지도에는 대략 위치 핀이 남아 있어도 목록은 반경을 따른다.
+  // 핀은 반경 밖이어도 지도에서 지우지 않는다 — 반경 밖 핀은 far로 표시해 회색으로 그린다(대표 2026-12-29 "핀이 없는 것처럼 보인다 → 표시를 다르게",
+  // 예전 '정확한 근무지 핀만 숨김'을 바꿈. Lee 10-13 '메인 지도에 핀은 무조건' 그대로). 반경은 목록·건수만 좁힌다.
+  const markers = entries.flatMap(e => e.points.map(p => ({ ...p, id: e.job.id, label: `${e.job.title} · ${e.job.company} · ${LOCATION_LABELS[p.kind]}`, ...(inRadius(p) ? {} : { far: true as const }) })))
+  // 목록·건수는 지도 화면 안 + (반경을 쓰면) 반경 안 핀만. 지도에는 반경 밖 핀이 남아 있어도 목록은 반경을 따른다.
   const visibleIds = new Set(markers.filter(p => bounds && withinBounds(p, bounds) && inRadius(p)).map(p => p.id))
   const visibleEntries = entries.filter(e => visibleIds.has(e.job.id))
-  // 지도 화면 안에 있지만 반경 때문에 핀이 하나도 안 보이는 공고 수 — 화면이 '일자리 없음'으로 오해되지 않게 안내에 쓴다(대표 2026-12-29).
-  const pinnedIds = new Set(markers.filter(p => bounds && withinBounds(p, bounds)).map(p => p.id))
-  const hiddenByRadius = bounds ? entries.filter(e => !pinnedIds.has(e.job.id) && e.points.some(p => withinBounds(p, bounds))).length : 0
-  return { entries, radiusJobs, markers, visibleEntries, visibleIds, visibleCount: visibleIds.size, hiddenByRadius, unresolvedCount: entries.filter(e => !e.point).length }
+  // 지도 화면 안에 있지만 반경 밖이라 목록·건수에서 빠진 공고 수(회색 핀 안내에 쓴다).
+  const outsideRadius = bounds ? entries.filter(e => !visibleIds.has(e.job.id) && e.points.some(p => withinBounds(p, bounds))).length : 0
+  return { entries, radiusJobs, markers, visibleEntries, visibleIds, visibleCount: visibleIds.size, outsideRadius, unresolvedCount: entries.filter(e => !e.point).length }
 }
 
 /** Keep the clicked workplace; list selections default to nearest workplace. */

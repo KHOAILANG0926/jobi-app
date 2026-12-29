@@ -344,7 +344,7 @@ export default function HomeMapExplorer({ onResultsChange, onListTopChange, clea
           </Suspense>
           )}
           <p className="near-total">{radiusActive && <span className="near-total__radius">{formatSearchRadius(filters.radiusKm)} · </span>}<strong data-testid="map-summary-total">{loading ? '…' : total}</strong> <T>việc làm gần bạn</T>{radiusActive && <button type="button" className="near-total__clear" aria-label="Bỏ giới hạn bán kính" onClick={clearRadius}><X size={14} aria-hidden /></button>}</p>
-          <RadiusNotice radiusKm={radiusActive ? filters.radiusKm : null} hidden={result.hiddenByRadius} onShowAll={clearRadius} />
+          <RadiusNotice radiusKm={radiusActive ? filters.radiusKm : null} outside={result.outsideRadius} onShowAll={clearRadius} />
           <button type="button" className="near-locate" onClick={useCurrentLocation} disabled={geoState === 'loading'}><LocateFixed size={18} aria-hidden /> <T>{geoState === 'loading' ? 'Đang xác định vị trí…' : 'Vị trí của tôi'}</T></button>
           <PinPopup boxRef={mapBoxRef} entries={nearby} />
         </div>

@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { HomeMapProviderProps, MapViewportSize } from './HomeMapTypes'
-import { groupHomeMapMarkers } from './groupHomeMapMarkers'
+import { groupHomeMapMarkers, paintFar } from './groupHomeMapMarkers'
 import { calculateInitialZoom, createRadiusPolygon } from './homeMapGeometry'
 import { HOME_MAP_GESTURE_OPTIONS, applyTouchMapDefaults, isTouchDevice } from './homeMapGestures'
 
@@ -83,6 +83,7 @@ export default function GeoapifyMapCanvas(props: HomeMapProviderProps) {
       pin.className = `hme-pin${selected ? ' is-selected' : ''}${group.some(m => m.kind && m.kind !== 'exact') ? ' hme-pin--representative' : ''}`
       element.dataset.locationKind = job.kind ?? 'exact'
       element.appendChild(pin)
+      paintFar(element, group)
       if (group.length > 1) {
         const count = document.createElement('span')
         count.className = 'hme-map__job-count'

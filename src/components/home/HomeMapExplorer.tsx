@@ -512,7 +512,7 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
             mapMode={mapMode} onMapModeChange={changeMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
         </Suspense>
         )}
-        <RadiusNotice radiusKm={radiusActive ? filters.radiusKm : null} hidden={result.hiddenByRadius} onShowAll={clearRadius} />
+        <RadiusNotice radiusKm={radiusActive ? filters.radiusKm : null} outside={result.outsideRadius} onShowAll={clearRadius} />
         <button type="button" className="near-locate" onClick={useCurrentLocation} disabled={geoState === 'loading'}><LocateFixed size={18} aria-hidden /> <T>{geoState === 'loading' ? 'Đang xác định vị trí…' : 'Vị trí của tôi'}</T></button>
       </div>
 
