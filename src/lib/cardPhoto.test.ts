@@ -163,6 +163,20 @@ const ok = (value: boolean, name: string) => eq(value, true, name)
   ok(brandBackdropColor(job, [{ ...brand, color: '' }]) === undefined, 'invalid colour falls back to the photo')
 }
 
+// 대표 2026-12-29 "왜 자꾸 같은 일이 반복되냐": 사진이 등록된 브랜드는 공고가 어느 업종·직무·환경으로 분류되든(분류 전이어도) 자기 사진이 나온다. 목록에서 읽으므로 새로 등록하는 브랜드도 자동으로 확인된다.
+import { CATEGORY_COLORS } from '../data/categories.ts'
+{
+  const ids = [...new Set((photoManifestData.images as Array<{ brand_id?: number }>).flatMap((m) => m.brand_id ?? []))]
+  ok(ids.length > 0 && Object.keys(CATEGORY_COLORS).length > 5, 'registered brands and categories are read')
+  const missing: string[] = []
+  for (const id of ids) for (const category of Object.keys(CATEGORY_COLORS)) for (const occupationCode of ['5', '52460', '94010', '8322', undefined]) for (const env of ['nha_hang', null, undefined]) for (const assigned of ['cashier_restaurant_002', undefined]) {
+    const brand = { id, name: 'Brand', matchKeys: ['Brand'], category: 'restaurant', linkTo: 'Brand', domain: 'brand.vn', logoUrl: '/brand-logos/x.png', initial: 'B', color: '#ce1126', featured: false } as never
+    const job = { id: 'sb-1', company: 'BRAND BẮC NINH', title: 'Nhân viên', category, occupationCode, photoClass: env === undefined ? undefined : { v: 1, env, product: null }, representativeImageId: assigned } as never
+    if (jobSubPhoto(job, [brand])?.brand_id !== id || brandBackdropColor(job, [brand]) !== undefined) missing.push([id, category, occupationCode, env, assigned].join('/'))
+  }
+  eq(missing.slice(0, 5).join(', '), '', 'every registered brand shows its own picture whatever the job was classified as')
+}
+
 // 대표 2026-12-28 "하단 사진은 좀 다르게": 같은 브랜드도 하는 일에 맞는 사진, 한 화면에 여러 번 나오면 서로 다른 사진(맞는 사진이 없으면 같은 사진)
 import { distinctBrandPhotos } from './companyLogo.ts'
 {

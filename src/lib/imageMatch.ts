@@ -101,8 +101,9 @@ export function matchImage(profile: PhotoProfile, img: ImageEntry): MatchResult 
     // 다른 환경이라고 적힌 직무 사진(예: 가전 판매에 마트 사진)은 위에서 그대로 거부한다.
     return { ok: true, tier: 'C', productMatch: false }
   }
-  // 업종 일반(직무·환경을 말하지 않음): 업종이 같아야 한다.
-  if (!profile.industry || profile.industry !== img.group) return { ok: false, reason: 'industry-mismatch' }
+  // 업종 일반(직무·환경을 말하지 않음): 업종이 같아야 한다. 브랜드 전용 사진은 위에서 같은 브랜드로 이미 확인했으므로 업종을 묻지 않는다
+  // — 같은 매장 공고도 'ẩm thực'·'bán hàng'으로 갈려 분류돼 등록한 사진이 빠지고 브랜드 색만 나왔다(대표 2026-12-29).
+  if (img.brand_id == null && (!profile.industry || profile.industry !== img.group)) return { ok: false, reason: 'industry-mismatch' }
   return { ok: true, tier: 'E', productMatch: false }
 }
 
