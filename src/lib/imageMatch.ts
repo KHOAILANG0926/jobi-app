@@ -10,6 +10,8 @@ export interface ImageEntry {
   id: string
   /** 전용 사진은 활성 브랜드의 고유 번호가 같을 때만 쓴다. */
   brand_id?: number
+  /** 등록 브랜드의 업종(brandIndustries.ts) 사진: 자기 사진이 없는 브랜드는 회사 표의 업종만 보고 이 사진을 쓴다 — 새 브랜드도 등록하는 순간 사진이 있다(대표 2026-12-29). */
+  brand_industry?: string
   /** 브랜드 공고에 쓰되 그 브랜드의 실제 사진은 아닌 공용 사진(대표 2026-12-23). 화면에 '참고 이미지'를 표시하고, 실제 브랜드 사진이 등록되면 비켜 준다. */
   illustrative?: boolean
   /** 일하는 모습이 보이는 사진(등록할 때 눈으로 확인). 음식·카페 브랜드의 참고 사진은 이것만 등록한다 — 음식만 찍힌 사진은 맛집 사이트처럼 보임(대표 2026-12-28, photoManifest.test가 지킴). */
@@ -50,6 +52,8 @@ export type EnvConfidence = 'confirmed' | 'unconfirmed' | 'conflict' | 'unknown'
 /** 공고 쪽 분류(저장하지 않는 계산값). */
 export interface PhotoProfile {
   brandId?: number
+  /** 등록 브랜드의 업종. 브랜드가 아니면 없음. */
+  brandIndustry?: string
   images?: readonly string[]
   industry: string | null | undefined
   roleCode: string | null | undefined
@@ -79,6 +83,7 @@ export function codeStartsWith(roleCode: string | null | undefined, codes: reado
 export function matchImage(profile: PhotoProfile, img: ImageEntry): MatchResult {
   if (img.workplace_ref && (img.kind !== 'stock' || !img.review || !Array.isArray(profile.images) || !profile.images.includes(img.workplace_ref))) return { ok: false, reason: 'workplace-mismatch' }
   if (img.brand_id != null && img.brand_id !== profile.brandId) return { ok: false, reason: 'brand-mismatch' }
+  if (img.brand_industry && img.brand_industry !== profile.brandIndustry) return { ok: false, reason: 'brand-mismatch' }
   if (img.neutral) return { ok: false, reason: 'industry-mismatch' }
   const roles = img.roles ?? []
   const jobSpecific = roles.length > 0
@@ -103,7 +108,7 @@ export function matchImage(profile: PhotoProfile, img: ImageEntry): MatchResult 
   }
   // 업종 일반(직무·환경을 말하지 않음): 업종이 같아야 한다. 브랜드 전용 사진은 위에서 같은 브랜드로 이미 확인했으므로 업종을 묻지 않는다
   // — 같은 매장 공고도 'ẩm thực'·'bán hàng'으로 갈려 분류돼 등록한 사진이 빠지고 브랜드 색만 나왔다(대표 2026-12-29).
-  if (img.brand_id == null && (!profile.industry || profile.industry !== img.group)) return { ok: false, reason: 'industry-mismatch' }
+  if (img.brand_id == null && !img.brand_industry && (!profile.industry || profile.industry !== img.group)) return { ok: false, reason: 'industry-mismatch' }
   return { ok: true, tier: 'E', productMatch: false }
 }
 
@@ -137,7 +142,8 @@ export function selectImage(profile: PhotoProfile, images: readonly ImageEntry[]
   const branded = ok.filter(x => x.img.brand_id != null)
   const real = branded.filter(x => !x.img.illustrative)
   const dedicated = real.length ? real : branded
-  const pool = site.length ? site : dedicated.length ? dedicated : ok
+  const byIndustry = ok.filter(x => x.img.brand_industry)
+  const pool = site.length ? site : dedicated.length ? dedicated : byIndustry.length ? byIndustry : ok
   const best = Math.min(...pool.map(rank))
   const top = pool.filter((x) => rank(x) === best)
   const image = top.reduce((a, b) => ((usage?.get(b.img.id) ?? 0) < (usage?.get(a.img.id) ?? 0) ? b : a)).img

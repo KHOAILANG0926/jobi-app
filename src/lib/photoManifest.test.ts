@@ -1,3 +1,4 @@
+import { BRAND_INDUSTRY_IDS } from '../data/brandIndustries.ts'
 import { ENV_KEYS, resolveImage, managedPhoto, type ManagedImage } from './cardPhoto.ts'
 import manifest from '../../data/industry-photos/manifest.json' with { type: 'json' }
 import sources from '../../data/industry-photos/SOURCES.json' with { type: 'json' }
@@ -34,7 +35,9 @@ for (const m of images as Array<ManagedImage>) {
   ok(!seenFiles.has(m.file), `${m.id}: file registered twice (${m.file})`); seenFiles.add(m.file)
 }
 // 음식·카페 브랜드 참고 사진은 일하는 모습만(대표 2026-12-28 — 음식 사진이 많아 맛집 사이트로 보였음)
-for (const m of images) if (m.brand_id != null && m.illustrative && m.group === 'am_thuc_do_uong') ok(m.shows_work, `${m.id}: food brand picture must show someone working (shows_work), not only food`)
+for (const m of images) if (((m.brand_id != null && m.illustrative) || m.brand_industry) && m.group === 'am_thuc_do_uong') ok(m.shows_work, `${m.id}: food brand picture must show someone working (shows_work), not only food`)
+// 브랜드 업종 사진(대표 2026-12-29): 업종 표에 있는 업종만, 브랜드 전용과 섞지 않는다
+for (const m of images) if (m.brand_industry) ok(BRAND_INDUSTRY_IDS.includes(m.brand_industry) && m.brand_id == null && m.fits === 'any' && !m.env, `${m.id}: brand industry picture`)
 eq((images as Array<ManagedImage>).filter((m) => m.neutral).length, 1, 'exactly one neutral image')
 // SOURCES.json은 지우지 않는다(기존 21개 출처 항목 유지).
 ok(Object.keys(sources).length >= 21, 'SOURCES.json entries are preserved')

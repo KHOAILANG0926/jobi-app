@@ -3539,6 +3539,664 @@
         "via": "원본 눈 확인, 대표 시안 확인"
       },
       "sha256": "74ec2fe0e84b8ab0e00fcb3a250778644d7e48d0cb844811e9c2ac8d9cb1ff9b"
+    },
+    {
+      "id": "industry_fastfood_001",
+      "file": "/images/industry/brand_industry/industry_fastfood_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "fastfood",
+      "shows_work": true,
+      "source": "industry_fastfood_001",
+      "scene": "집게로 햄버거를 만드는 직원의 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "ab3928b267733a52f24340bb6aa6596a33475bb2b02014132971d42d76c1b1c8"
+    },
+    {
+      "id": "industry_restaurant_001",
+      "file": "/images/industry/brand_industry/industry_restaurant_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "restaurant",
+      "shows_work": true,
+      "source": "industry_restaurant_001",
+      "scene": "접시 두 개를 들고 식당에서 음식을 내는 직원의 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "eb0725f4473c5dd79d9a8ec3438adcd1dbeedb3542b7c90c6cd876a24c8ac4eb"
+    },
+    {
+      "id": "industry_cafe_001",
+      "file": "/images/industry/brand_industry/industry_cafe_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "cafe",
+      "shows_work": true,
+      "source": "industry_cafe_001",
+      "scene": "커피 기계로 커피를 내리는 직원의 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "296772118f2707267b41a5d347f002d04d76e06255739c054546d8ade86be441"
+    },
+    {
+      "id": "industry_cafe_002",
+      "file": "/images/industry/brand_industry/industry_cafe_002.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "cafe",
+      "shows_work": true,
+      "source": "industry_cafe_002",
+      "scene": "카페 바에서 일하는 직원 뒷모습(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "1fa3fa18586b6246c6d1eca58cb4a411052ee7d8eab566ffc5715c3bfbf5bfda"
+    },
+    {
+      "id": "industry_bakery_001",
+      "file": "/images/industry/brand_industry/industry_bakery_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "bakery",
+      "shows_work": true,
+      "source": "industry_bakery_001",
+      "scene": "갓 구운 빵 틀을 옮기는 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "3221142b4ed166296faf57ce245dc1fbc1ebd938225cf93bb1564082582fc94e"
+    },
+    {
+      "id": "industry_convenience_001",
+      "file": "/images/industry/brand_industry/industry_convenience_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "convenience",
+      "source": "industry_convenience_001",
+      "scene": "음료가 가득한 편의점 냉장 진열장(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "ba5380c19f538ff97758d52f2d647d2f8f6144d16eb1926dad1a2020c9d90270"
+    },
+    {
+      "id": "industry_retail_001",
+      "file": "/images/industry/brand_industry/industry_retail_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "retail",
+      "shows_work": true,
+      "source": "industry_retail_001",
+      "scene": "매장에서 손님에게 종이 가방을 건네는 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "90cd84672f14792c9c576f62ce8c19d1842e87575aaba9c00afb0656575ca95c"
+    },
+    {
+      "id": "industry_delivery_001",
+      "file": "/images/industry/brand_industry/industry_delivery_001.webp",
+      "group": "lai_xe_giao_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "delivery",
+      "shows_work": true,
+      "source": "industry_delivery_001",
+      "scene": "상자를 실은 수레를 옮기는 배송 직원 뒷모습(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "b83ec0169f95193d3f8bf1e65968e15969663c579ea9cc8a9a91913bcf469661"
+    },
+    {
+      "id": "industry_mart_001",
+      "file": "/images/industry/brand_industry/industry_mart_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "mart",
+      "shows_work": true,
+      "source": "industry_mart_001",
+      "scene": "마트 채소 진열대를 정리하는 직원(얼굴 거의 안 보임)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "4103bfc685416b8f2aaab6a7dffa46b455417b77ed56b8a22fb66de23d5b5c64"
+    },
+    {
+      "id": "industry_mart_002",
+      "file": "/images/industry/brand_industry/industry_mart_002.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "mart",
+      "source": "industry_mart_002",
+      "scene": "과일 매대 앞에서 카트를 미는 손님 뒷모습(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "58262a47ae9c8645550bdcefcdd428eb71c6b71e74a6f77203101481a6b1e14b"
+    },
+    {
+      "id": "industry_department_mall_001",
+      "file": "/images/industry/brand_industry/industry_department_mall_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "department_mall",
+      "source": "industry_department_mall_001",
+      "scene": "에스컬레이터가 있는 쇼핑몰 안(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "5bd7e3e205a9d8b49c6f56761adfbb10f9e0d735b499f9a6addec610442331c2"
+    },
+    {
+      "id": "industry_fashion_001",
+      "file": "/images/industry/brand_industry/industry_fashion_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "fashion",
+      "shows_work": true,
+      "source": "industry_fashion_001",
+      "scene": "옷걸이에 걸린 옷을 정리하는 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "3b2e507acdbe8945fb75943adb95bda6ac0c44be00ef9841773c7b371c4f7156"
+    },
+    {
+      "id": "industry_fashion_002",
+      "file": "/images/industry/brand_industry/industry_fashion_002.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "fashion",
+      "shows_work": true,
+      "source": "industry_fashion_002",
+      "scene": "행거에 옷을 거는 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "1d8cfe3af4a4ca19316b6083f2360529252bbf9c0a61bc4c21bcf8b9e81488ad"
+    },
+    {
+      "id": "industry_cosmetics_001",
+      "file": "/images/industry/brand_industry/industry_cosmetics_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "cosmetics",
+      "source": "industry_cosmetics_001",
+      "scene": "화장품이 놓인 매장 진열대(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "de86b27cd9c17a4aea3c48719ba07cd81f984ef82b4ea7f99efadd934c7d92f0"
+    },
+    {
+      "id": "industry_electronics_001",
+      "file": "/images/industry/brand_industry/industry_electronics_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "electronics",
+      "shows_work": true,
+      "source": "industry_electronics_001",
+      "scene": "휴대전화를 드라이버로 고치는 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "4044e3c3c509e40f2a9db84802e27e354a21c2bf9a0c3f71fb10e23d4570c972"
+    },
+    {
+      "id": "industry_furniture_001",
+      "file": "/images/industry/brand_industry/industry_furniture_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "furniture",
+      "shows_work": true,
+      "source": "industry_furniture_001",
+      "scene": "소파를 들어 옮기는 사람(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "5cf60192709953ed902270cae60b86dbbe2efca23cbafa9c92d511d39cf98620"
+    },
+    {
+      "id": "industry_books_stationery_001",
+      "file": "/images/industry/brand_industry/industry_books_stationery_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "books_stationery",
+      "shows_work": true,
+      "source": "industry_books_stationery_001",
+      "scene": "책장에서 책을 꺼내는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "d352fd0cb52bb70e14b338a61061a4dac2a7918b659b7f37b21e860261fb9081"
+    },
+    {
+      "id": "industry_pharmacy_001",
+      "file": "/images/industry/brand_industry/industry_pharmacy_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "pharmacy",
+      "shows_work": true,
+      "source": "industry_pharmacy_001",
+      "scene": "약장 앞에 선 약국 직원 뒷모습(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "e7a78e09e72a559ddc63189d6b0e9aeaffefadeaf10364ed3273fbfa9ec0d1cb"
+    },
+    {
+      "id": "industry_logistics_001",
+      "file": "/images/industry/brand_industry/industry_logistics_001.webp",
+      "group": "lai_xe_giao_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "logistics",
+      "shows_work": true,
+      "source": "industry_logistics_001",
+      "scene": "창고 통로에서 상자를 옮기는 사람(멀리, 얼굴 알아볼 수 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "b83a86b7d2e2dddb3d5e6a3199e3999e88cf3b7ea51ee71b26f950e8afafe6cb"
+    },
+    {
+      "id": "industry_cinema_001",
+      "file": "/images/industry/brand_industry/industry_cinema_001.webp",
+      "group": "dich_vu",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "cinema",
+      "source": "industry_cinema_001",
+      "scene": "영화관 매점 팝콘 기계(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "8bc1ea36e87cb0bb59818c01127fcad8a157a4337aca88853e37d0d0db0fca34"
+    },
+    {
+      "id": "industry_hotel_resort_001",
+      "file": "/images/industry/brand_industry/industry_hotel_resort_001.webp",
+      "group": "dich_vu",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "hotel_resort",
+      "shows_work": true,
+      "source": "industry_hotel_resort_001",
+      "scene": "호텔 침대 베개를 정리하는 직원(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "a42493cd6349726d87700179e9aa558a460f26b4237a049740086b8496c8d926"
+    },
+    {
+      "id": "industry_theme_park_001",
+      "file": "/images/industry/brand_industry/industry_theme_park_001.webp",
+      "group": "dich_vu",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "theme_park",
+      "source": "industry_theme_park_001",
+      "scene": "놀이공원 대관람차(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "e3a799e54d5ca8c0c927880e11bcffd9e59f13f4cd53f349a4a9ce74b04dc219"
+    },
+    {
+      "id": "industry_fitness_sports_001",
+      "file": "/images/industry/brand_industry/industry_fitness_sports_001.webp",
+      "group": "dich_vu",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "fitness_sports",
+      "source": "industry_fitness_sports_001",
+      "scene": "운동 기구가 있는 헬스장(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "a97420f757df184b53badc5d02f086af642342365ac63b13cae626fbcae639c6"
+    },
+    {
+      "id": "industry_education_001",
+      "file": "/images/industry/brand_industry/industry_education_001.webp",
+      "group": "giao_duc_giang_day",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "education",
+      "shows_work": true,
+      "source": "industry_education_001",
+      "scene": "칠판에 글을 쓰는 선생님 뒷모습(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "f06e47a0eeab6a465ef39cdf4487685f39b4cda38f5317bcc7b35a5e1980e943"
+    },
+    {
+      "id": "industry_auto_service_001",
+      "file": "/images/industry/brand_industry/industry_auto_service_001.webp",
+      "group": "dich_vu",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "auto_service",
+      "shows_work": true,
+      "source": "industry_auto_service_001",
+      "scene": "자동차 엔진을 고치는 정비사의 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "6e769b45f2d85ebfdffefba5cacbbb2b1b540e3bbde354ded73a56af1e7ad231"
+    },
+    {
+      "id": "industry_beauty_salon_001",
+      "file": "/images/industry/brand_industry/industry_beauty_salon_001.webp",
+      "group": "dich_vu",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "beauty_salon",
+      "shows_work": true,
+      "source": "industry_beauty_salon_001",
+      "scene": "가위로 머리를 자르는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "391d29f3168bbd53d0109b7b95ef8bbd1a006d9228795d9796e084a3109eba3e"
+    },
+    {
+      "id": "industry_medical_001",
+      "file": "/images/industry/brand_industry/industry_medical_001.webp",
+      "group": "y_te_dieu_duong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "medical",
+      "shows_work": true,
+      "source": "industry_medical_001",
+      "scene": "장갑 낀 손으로 진료 도구를 준비하는 장면(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "056241e30a8956b3cb3765c1970b0111eac3eeb3427eeb2c39708672e604447f"
+    },
+    {
+      "id": "industry_finance_001",
+      "file": "/images/industry/brand_industry/industry_finance_001.webp",
+      "group": "van_phong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "finance",
+      "shows_work": true,
+      "source": "industry_finance_001",
+      "scene": "서류와 계산기로 일하는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "f0e6b90a90899108e3c591b738386dd4bf7202e7fb092e2fc46ea8ff83bcce9a"
+    },
+    {
+      "id": "industry_security_001",
+      "file": "/images/industry/brand_industry/industry_security_001.webp",
+      "group": "dich_vu",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "security",
+      "shows_work": true,
+      "source": "industry_security_001",
+      "scene": "보안 직원 뒷모습(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "dda517e07b3c5b63833c8621a55c4c62433def4a3b89b145ccc002a7354f7b61"
+    },
+    {
+      "id": "industry_dessert_001",
+      "file": "/images/industry/brand_industry/industry_dessert_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "dessert",
+      "shows_work": true,
+      "source": "industry_dessert_001",
+      "scene": "아이스크림을 뜨는 직원의 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "3ae6c31e1ec2059c9dc054aa3758825405b7ad924f115112780f21feed9eab04"
+    },
+    {
+      "id": "industry_baby_products_001",
+      "file": "/images/industry/brand_industry/industry_baby_products_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "baby_products",
+      "source": "industry_baby_products_001",
+      "scene": "아기 옷이 걸린 유아용품 매장(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "f88835d0a89d9308ded905cb7eed0a0a4eaf425c64ef9661aebca74dc6a30b81"
+    },
+    {
+      "id": "industry_baby_products_002",
+      "file": "/images/industry/brand_industry/industry_baby_products_002.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_industry": "baby_products",
+      "source": "industry_baby_products_002",
+      "scene": "인형이 진열된 장난감 매장(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "d79ad9797f176b98768aced202da2fdad5c5224ae3f2e4c2e53befcc52bfb448"
+    },
+    {
+      "id": "brand_tokyodeli_001",
+      "file": "/images/industry/brand/brand_tokyodeli_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 50,
+      "illustrative": true,
+      "shows_work": true,
+      "source": "brand_tokyodeli_001",
+      "scene": "김발로 초밥을 마는 요리사의 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "d80366e99e6fedf37fcd646796f4c96b795608e2b92524b8c1873c5e3a8d4147"
+    },
+    {
+      "id": "brand_sushihokkaido_001",
+      "file": "/images/industry/brand/brand_sushihokkaido_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 40,
+      "illustrative": true,
+      "shows_work": true,
+      "source": "brand_sushihokkaido_001",
+      "scene": "김과 밥으로 초밥을 만드는 요리사의 손(얼굴·상표 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "c59823fb0330aad9e5869443c2a8a8129a059c2f68897dd854a1c038b43b244c"
+    },
+    {
+      "id": "brand_vuanem_001",
+      "file": "/images/industry/brand/brand_vuanem_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "fits": "any",
+      "kind": "stock",
+      "brand_id": 28,
+      "illustrative": true,
+      "source": "brand_vuanem_001",
+      "scene": "침실에 놓인 새 매트리스(사람 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "b2677722dc65e63895aced72046e2cc29e20478c8d97e06e268cf134d6c61a40"
     }
   ]
 }
