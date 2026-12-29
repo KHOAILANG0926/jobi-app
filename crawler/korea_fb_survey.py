@@ -602,6 +602,7 @@ def _numbers(quote: str) -> set[int]:
         mult = {"trăm": 10 ** 5, "tram": 10 ** 5, "tr": 10 ** 6, "triệu": 10 ** 6, "만": 10 ** 4}.get(unit, 1000)
         out |= {int(whole), round((dec if dec is not None else int(whole)) * mult)}
     out |= {int(a) * 10 ** 6 + int(b) * 10 ** 5 for a, b in re.findall(r"(\d)\s*tr(?:iệu)?\s*(\d)(?!\d)", _flat(quote))}  # 2tr9 = 290만
+    out |= {int(a) * 10 ** 6 + int(b) * 1000 for a, b in re.findall(r"(?<!\d)(\d{1,2})tr(\d{3})(?!\d)", _flat(quote))}  # 1tr300 = 130만
     for lst in re.findall(r"\d{1,2}(?:\s*,\s*\d{1,2})+", quote):  # '11,12,13' = 11·12·13천 원
         out |= {int(n) * 1000 for n in re.findall(r"\d+", lst)}
     return out
@@ -809,6 +810,27 @@ def room_money(value, quote: str, big: bool) -> int | None:
     return round(value / 10_000, 1) if value % 10_000 else value // 10_000
 
 
+MONEY_UNIT = r"\s*(?:만|천|원|(?:k|tr|triệu|trăm|tram|ngh?ìn)?\s*(?:won|krw|w)(?!\w)|(?:k|tr|triệu|trăm|tram|ngh?ìn)(?!\w))"
+BARE_MONEY = re.compile(r"(?<![\w.,])\d{3,4}(?![\d.,]|" + MONEY_UNIT + ")", re.I)
+
+
+def deposit_money(value, quote: str, rent, rent_quote: str) -> int | None:
+    """보증금. 'Cọc 800'처럼 단위 없는 숫자는 800만 원도 80만 원도 되므로, 같은 글의 월세도 단위 없이 적혔을 때만 그 단위로 읽는다
+    ('500/45' → 만 원, 'Cọc 800 nhà 290' → 천 원). 월세에만 단위가 있으면('nhà 250k') 확정할 수 없어 비운다(대표 2026-12-28 추정하지 않음, korea-site #248)."""
+    won = room_money(value, quote, True)
+    if not won or not (bare := {int(n) for n in BARE_MONEY.findall(quote)}) or room_money(value, BARE_MONEY.sub(" ", quote), True) is not None:
+        return won
+    if room_money(rent, rent_quote, False) is None:
+        return None
+    if rent / 10_000 in {int(n) for n in re.findall(r"(?<![\d.,])\d{1,3}(?![\d.,]|\s*(?:k|tr)(?!\w))", _flat(rent_quote))}:
+        unit = 10_000
+    elif rent / 1000 in {int(n) for n in BARE_MONEY.findall(rent_quote)}:
+        unit = 1000
+    else:
+        return None
+    return won if value in {n * unit for n in bare} else None
+
+
 def room_fields(text: str, r: dict, est: str | None = None, page_phone: str = "", fb: str = "") -> dict:
     """AI 답 하나를 원문과 대조한다. 돌려주는 값: 받는 곳에 보낼 칸 또는 {'skip': 이유}. 근거 글자가 원문에 없는 칸은 비운다."""
     if r.get("skip") in ROOM_SKIPS:
@@ -831,7 +853,8 @@ def room_fields(text: str, r: dict, est: str | None = None, page_phone: str = ""
     room = {"roomType": kind, "deal": "jeonse" if r.get("deal") == "jeonse" and re.search(r"jeon|전세|ch?on\s*s", src) else "monthly",
             "station": station, "floor": str(r["floor"]) if isinstance(r.get("floor"), int) and str(r["floor"]) in re.findall(r"\d+", said(q.get("floor"))) else ""}
     for key in ("deposit", "rent", "fee"):
-        if (won := room_money(r.get(key), said(q.get(key)), key == "deposit")) is not None:
+        won = deposit_money(r.get(key), said(q.get(key)), r.get("rent"), said(q.get("rent"))) if key == "deposit" else room_money(r.get(key), said(q.get(key)), False)
+        if won is not None:
             room[key] = won
     key = "|".join(["room", re.sub(r"\D", "", phone) or f"fb{fb}", re.sub(r"[\W_]+", "", _flat(place)), kind, str(room.get("rent", ""))])  # 같은 사람이 같은 방을 여러 모임에 올린 글은 한 건
     return {"source": "facebook", "source_id": "kr-" + hashlib.sha256(key.encode()).hexdigest()[:24], "kind": "room", "title": f"{ROOM_KINDS[kind]} – {place}",
