@@ -1,7 +1,8 @@
 import './JobCard.css'
 import { useId, useState } from 'react'
 import type { Job } from '../types/job'
-import { cardThumbnailUrl, companySiteLogoUrl, jobRepresentativeImageUrl } from '../lib/companyLogo'
+import { cardThumbnailUrl, companyNameplate, companySiteLogoUrl, jobRepresentativeImageUrl } from '../lib/companyLogo'
+import CompanyNameplate from './CompanyNameplate'
 import { brandLogoFor } from '../lib/brandLogo'
 import { jobPhotoUrl } from '../lib/cardPhoto'
 import { useBrandsOptional } from '../context/BrandsContext'
@@ -68,6 +69,7 @@ export default function JobCard({
   // 대표 사진이 없을 때 기존 로고·채용 사진을 사용한다.
   const brands = useBrandsOptional()
   const photo = jobPhotoUrl(job, brands)
+  const plate = companyNameplate(job, brands)
   const imageUrl = jobRepresentativeImageUrl(job, brands, photo)
   // Lee 2026-12-06 사진 크기 통일: 포스터·사진은 칸을 꽉 채우고(위 기준 자름), 브랜드 로고·사이트 아이콘만 회색 칸 안에 전체(앱 카드와 같은 방식).
   const isMark = imageUrl === brandLogoFor(job, brands) || imageUrl === companySiteLogoUrl(job.companyDomain)
@@ -79,7 +81,7 @@ export default function JobCard({
   return (
     <article className={`jc jc--clean${isApplied ? ' jc--applied' : ''}${expanded ? ' jc--expanded' : ''}`} data-job-id={job.id}>
       <div className="jc__header">
-        <div className="jc__logo-wrap"><CompanyLogo company={job.company} imageUrl={imageUrl} isMark={isMark} photo={photo} /></div>
+        <div className="jc__logo-wrap">{plate ? <CompanyNameplate plate={plate} company={job.company} /> : <CompanyLogo company={job.company} imageUrl={imageUrl} isMark={isMark} photo={photo} />}</div>
         <div className="jc__identity">
           <p translate="no" className="jc__company">{shown.name}</p>
           <p className="jc__meta">

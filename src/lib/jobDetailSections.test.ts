@@ -535,5 +535,8 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(/!rolePay\.length && job\.salaryNote/.test(src), '직무별 급여를 보일 때 같은 내용의 메모를 겹쳐 보이지 않음')
   // 대표 2026-12-28 "짧게 바꾸기": 직무별 상여는 기존 수당·상여 칸 안의 글자만 바꾸고(칸 추가 없음) 상단 급여 아래 메모로 되풀이하지 않는다
   assert(/roleBonus\.length \? linesRow\('allowance',/.test(src) && /!roleBonus\.length && !rolePay\.length && job\.salaryNote/.test(src), '직무별 상여는 수당 칸에만')
+  // 대표 2026-12-29 "시안대로 적용": 로고 없는 회사의 이름판은 상단 작은 칸(jd2-logo) 자리 그대로, 로고가 있으면 예전 그림 그대로
+  const plateAt = at('{plate ? <div className="jd2-logo"><CompanyNameplate'), pics = at('images={[logoUrl]} title={job.company} header')
+  assert(plateAt < pics && pics < at('className="jd2-header__company'), '이름판은 상단 로고 칸 자리')
   console.log('jobDetailSections: 상단 직무별 급여는 승인된 틀의 급여 자리 안 통과')
 }
