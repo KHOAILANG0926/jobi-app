@@ -2417,6 +2417,8 @@ export const KO: Record<string, string> = {
   "việc làm gần bạn": "건의 내 주변 일자리",
   "{0} việc làm": "일자리 {0}건",
   "+{0} việc làm": "+{0}건 더",
+  "Đang chỉ xem trong {0}": "{0} 안만 보는 중",
+  "Khu vực này còn {0} việc làm khác": "이 지역에 일자리 {0}건이 더 있어요",
   "Xem tất cả {0} việc làm →": "{0}건 전체 보기 →",
   "Đang tải thêm…": "더 불러오는 중…",
   "Việc làm mới quanh nhà": "우리 동네 새 일자리",

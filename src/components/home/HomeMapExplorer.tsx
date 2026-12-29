@@ -20,6 +20,7 @@ import {
   isConditionAvailable, verifiedJobPoints,
   type ExtraConditionKey, type HomeMapFilterState, type MapJobPoint,
 } from '../../lib/homeMapFilters'
+import RadiusNotice from './RadiusNotice'
 import { formatSearchRadius, normalizeSearchRadius } from '../../lib/homeMapSearch'
 import type { HomeMapMode, NearbyState } from './map/HomeMapTypes'
 import NearbyLifePanel from './NearbyLifePanel'
@@ -511,13 +512,14 @@ export default function HomeMapExplorer({ jobsOverride, renderBeforeMap, renderA
             mapMode={mapMode} onMapModeChange={changeMapMode} pickedPlace={pickedPlace} onPlacePick={setPickedPlace} placeZoomRequest={placeZoomRequest} />
         </Suspense>
         )}
+        <RadiusNotice radiusKm={radiusActive ? filters.radiusKm : null} hidden={result.hiddenByRadius} onShowAll={clearRadius} />
         <button type="button" className="near-locate" onClick={useCurrentLocation} disabled={geoState === 'loading'}><LocateFixed size={18} aria-hidden /> <T>{geoState === 'loading' ? 'Đang xác định vị trí…' : 'Vị trí của tôi'}</T></button>
       </div>
 
       {/* 지도 아래 공고 목록(대표 2026-12-23): 목록 칸 안에서 내리면 이어서 나오고, 전체 보기는 같은 조건의 전체 목록으로 */}
       <div className="near-side">
         <NearSortHead value={sortBy} onChange={setSortBy} />
-        <p className="near-side__scope"><strong data-testid="map-summary-total">{loading ? '…' : total}</strong> <T>việc làm gần bạn</T> · {radiusActive ? `${tr(originLabel)} · ${formatSearchRadius(filters.radiusKm)}` : tr(chosenRegion ?? 'Tất cả khu vực')}</p>
+        <p className="near-side__scope"><strong data-testid="map-summary-total">{loading ? '…' : total}</strong> <T>việc làm gần bạn</T> · {radiusActive ? `${tr(originLabel)} · ${formatSearchRadius(filters.radiusKm)}` : tr(chosenRegion ?? 'Tất cả khu vực')}{radiusActive && <button type="button" className="near-total__clear" aria-label="Bỏ giới hạn bán kính" onClick={clearRadius}><X size={14} aria-hidden /></button>}</p>
         <aside className="hme__panel near-scroll" aria-live="polite" ref={panelRef}>
           {total > 0
             ? <NearJobList groups={groups} resetKey={`${sortBy}|${radiusActive}|${chosenRegion}|${JSON.stringify(filters)}`} showDistance={radiusActive} />

@@ -59,7 +59,10 @@ export function mapSearch(jobs: Job[], filters: HomeMapFilterState, origin: MapJ
   // 목록·건수는 지도 화면 안 + (반경을 쓰면) 반경 안 핀만. 지도에는 대략 위치 핀이 남아 있어도 목록은 반경을 따른다.
   const visibleIds = new Set(markers.filter(p => bounds && withinBounds(p, bounds) && inRadius(p)).map(p => p.id))
   const visibleEntries = entries.filter(e => visibleIds.has(e.job.id))
-  return { entries, radiusJobs, markers, visibleEntries, visibleIds, visibleCount: visibleIds.size, unresolvedCount: entries.filter(e => !e.point).length }
+  // 지도 화면 안에 있지만 반경 때문에 핀이 하나도 안 보이는 공고 수 — 화면이 '일자리 없음'으로 오해되지 않게 안내에 쓴다(대표 2026-12-29).
+  const pinnedIds = new Set(markers.filter(p => bounds && withinBounds(p, bounds)).map(p => p.id))
+  const hiddenByRadius = bounds ? entries.filter(e => !pinnedIds.has(e.job.id) && e.points.some(p => withinBounds(p, bounds))).length : 0
+  return { entries, radiusJobs, markers, visibleEntries, visibleIds, visibleCount: visibleIds.size, hiddenByRadius, unresolvedCount: entries.filter(e => !e.point).length }
 }
 
 /** Keep the clicked workplace; list selections default to nearest workplace. */
