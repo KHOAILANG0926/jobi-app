@@ -26,6 +26,7 @@
         "scripts/test-job-location-detail.mjs",
         "src/lib/autoLocationResolver.test.ts",
         "src/lib/directionsPlan.test.ts",
+        "src/lib/industrialPark.test.ts",
         "src/lib/jobCoords.test.ts",
         "src/lib/locationProcess.test.ts",
         "src/lib/siteMemory.test.ts"
