@@ -99,6 +99,12 @@ for (const [over, reason] of [
   eq((none.jobs[0]!._ai_asked as Record<string, string>).occupation, 'nhân viên phục vụ|Tuyển công nhân đóng gói', '물은 입력 지문은 저장될 제목으로(저장 뒤 보충이 다시 묻지 않음)')
   const untitled = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: '', evidence: '', title: '' }) })).decide(fb({ title: 'T0' }))
   if (untitled.kind === 'register') eq(untitled.jobs[0]!.title, 'T0', '직무 이름이 없으면 수집기 제목 그대로')
+  // 원문 첫 줄에 연락처가 있어도 제목에는 번호가 보이지 않는다(2026-12-29 #9098)
+  for (const [evidence, want] of [['Sản xuất vỏ hộp điện thoại', 'Sản xuất vỏ hộp điện thoại'], ['', 'yuzhan qv1 cần 30 xuất zl e ho tro']] as const) {
+    const p = await new IntakeEngine(deps({ readOccupation: () => Promise.resolve({ code: evidence ? '8219' : '', evidence, title: '' }) })).decide(fb({ title: 'yuzhan qv1 cần 30 xuất zl 0912345678 e ho tro' }))
+    if (p.kind !== 'register') throw new Error('번호 제목 등록')
+    eq(p.jobs[0]!.title, want, '제목의 번호는 뺀다')
+  }
 }
 // 4-2b) 모집 직무 목록(대표 2026-12-18 최신 공고 우선 중복 판정): 같은 읽기의 직무 목록(세부 코드 + 원문 직무 이름)을 저장 칸으로 넘긴다(추가 AI 호출 없음).
 //       코드가 없으면(분류 불가) 직무 목록도 없음 — DB 중복 판정이 직무 목록 없는 공고를 자동 교체하지 않는다. 모양이 틀린 항목은 버린다.

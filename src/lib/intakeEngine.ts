@@ -9,6 +9,8 @@ import { fromPosterText, hasNoText } from './posterSource.ts'
 import { isFactoryEnv } from './photoClass.mjs'
 import { findableWithoutCompany } from './locationPrecheck.ts'
 import { namesProvince, provinceAt } from './administrativeArea.ts'
+import { phonesIn } from './jobDetailSections.ts'
+import { withoutPhonesText } from './publicText.ts'
 /** 판정 전에 꾸밈 글자를 보통 글자로 바꾸는 칸(원문 글·제목·설명·회사·지역 칸). */
 const PLAIN_FIELDS = ['source_text', 'title', 'description', 'company', 'location'] as const
 
@@ -491,6 +493,7 @@ export class IntakeEngine {
     const out = outOfScope(job)
     if (out) return scoped(out, job, verdict)
     this.titleNotAddress(job, fromText)
+    titleWithoutPhone(job)
     const unfound = (Array.isArray(verdict.unfound) ? verdict.unfound : []).map(str).map((x) => x.trim()).filter(Boolean)
     // 한도·장애로 지금 확인 못 한 지점(2026-12-14): 찾은 지점은 등록하고 이 지점만 받는 곳이 지점별로 보류한다.
     // 보류 지점의 공고는 이 판정(이 업체의 글 부분)의 공고에서 만든다 — 업체·근무지 번호가 그 지점 자기 것(위치 확인이 붙인 번호, 업체 순번 포함)
@@ -562,6 +565,16 @@ export function occupationGroup(code: unknown): string {
   const head = str(code).trim().charAt(0)
   return /\d/.test(head) ? head : ''
 }
+/** 제목에 연락처 번호가 있으면 뺀다(대표 2026-12-08 전화번호 비노출). 원문 글은 첫 줄이 제목이 되어 "… zl 09… ạ"가 그대로 보였다(2026-12-29 #9098) —
+ *  같은 직업분류 읽기의 근거 구절(원문 글자 그대로)이 있으면 그것을, 없으면 번호만 지운 제목을 쓴다. */
+function titleWithoutPhone(job: IntakeJob): void {
+  if (!phonesIn(str(job.title)).length) return
+  const evidence = str(job.occupation_evidence).trim()
+  job.title = evidence && !phonesIn(evidence).length ? evidence : withoutPhonesText(str(job.title)).trim() || 'Tuyển dụng'
+  const asks = job._ai_asked as Record<string, string> | undefined
+  if (asks?.occupation) asked(job, 'occupation', `${str(job.title)}|${str(job.source_text) || str(job.description)}`)
+}
+
 /** 공단 위치를 쓸 공장·창고 글인가 — 같은 AI 읽기가 답한 근무환경(photo_class.env)으로 정한다. 근무환경을 모르면(AI가 읽을 때마다 답이 갈린다) 서비스·판매직(5)만 아니면 된다 —
  *  공단 위치는 근무지에 공단 이름이 적힌 글에만 쓰이므로, 공단에서 엔지니어·관리자·사무직을 뽑는 글도 공장 글이다(대표 2026-12-25). 업무를 모르면 쓰지 않는다. */
 function factoryJob(job: IntakeJob): boolean {
