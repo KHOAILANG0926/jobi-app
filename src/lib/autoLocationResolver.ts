@@ -184,7 +184,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
   const sorted = [...targets].sort((a,b) => Number(parseStreetAddress(b.address).searchable) - Number(parseStreetAddress(a.address).searchable))
   try {
     // 위치 확인 우선순위(Lee 2026-11-23 확정, CLAUDE.md 「위치 확인 우선순위」): ① Google → ② VietMap → ③ Goong → 셋 다 못 찾으면 못 찾음(기존 보류·재확인).
-    //    예외: 번지·길 이름이 있는 새 글은 VietMap → Goong → Google(대표 2026-12-29, 아래 streetFirst).
+    //    예외: 번지·길 이름이 있는 새 글은 VietMap → Goong → Google(대표 2026-12-29, 아래 mapFirst).
     // ① 회사 이름이 있으면 Google(상세 Google 버튼과 같은 검색어)부터. Google이 같은 이름 1곳을 알면 그 좌표를 추가 검증 없이 확정(exact)으로 채택하고
     //    VietMap·Goong은 부르지 않는다(원래 성 안 검사는 resolveMain의 기존 조건 그대로).
     // ⓪ 우리 사업장 위치 기억(Lee 2026-11-26 "같은 공장을 다시 묻지 않게"): 같은 회사 + 같은 사업장 확정 좌표가 있으면 Google·VietMap·Goong을 부르지 않는다.
@@ -259,8 +259,10 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       return null
     }
     // 번지·길 이름이 있는 새 글은 VietMap → Goong 먼저(대표 2026-12-29 "비엣맵 먼저로 바꾸기" — Google 사용량을 줄이려고. 공단·쇼핑몰·이름으로만 찾는 곳은 Google 먼저 그대로).
-    const streetFirst = deps.intake === true && sorted.every((t) => parseStreetAddress(t.address).searchable && !findIndustrialPark(t.address, job.location) && !parkWordsOf(t.address).length && !mallName(t.address))
-    if (streetFirst) {
+    // 공단 이름이 적힌 새 공장 글도 같다(대표 2026-12-29 — 못 찾거나 Google이 막히면 아래 공단 위치).
+    const mapFirst = deps.intake === true && sorted.every((t) => deps.googlePark && parkLabel(t.address) ? true
+      : parseStreetAddress(t.address).searchable && !findIndustrialPark(t.address, job.location) && !parkWordsOf(t.address).length && !mallName(t.address))
+    if (mapFirst) {
       const found = await askVietmapGoong()
       if (found) return found
     }
@@ -268,7 +270,7 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       const found = await resolveByCompanyName(job, sorted, deps, at, reason => reasons.push(reason), inside, { goong: false, seen: candidates })
       if (found) return found
     }
-    if (!streetFirst) {
+    if (!mapFirst) {
       const found = await askVietmapGoong()
       if (found) return found
     }
@@ -290,8 +292,8 @@ async function resolveEvidence(job: ResolverJob, deps: ResolverDeps): Promise<Lo
       const found = await resolveByAi(sorted, candidates, deps, at, reason => reasons.push(reason), inside)
       if (found) return found
     }
-    // 회사 이름이 있는 글은 지도가 막힌 동안 공단 위치로 대신하지 않는다(보류했다가 회사 위치를 다시 찾음 — 회사 위치가 항상 먼저). 회사 이름이 없는 글은 공단이 찾을 수 있는 전부라 바로 묻는다.
-    if (deps.googlePark && (!job.company.trim() || !checkBlocked({ failed, deferred, evidence: reasons.join('\n') }))) {
+    // 회사 위치가 항상 먼저다. 못 찾았거나 지도가 막혀 확인하지 못했으면 보류하지 않고 공단 위치로 올린다(대표 2026-12-29 — 예전 '막힌 동안 보류'를 바꿈).
+    if (deps.googlePark) {
       const found = await resolveByPark(targets, job.location, deps, at, reason => reasons.push(reason), inside, query)
       if (found) return found
     }
