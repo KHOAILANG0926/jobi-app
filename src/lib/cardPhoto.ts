@@ -38,7 +38,7 @@ export function resolveImage(profile: PhotoProfile, o: { seed?: number; assigned
     if (assigned?.workplace_ref && !profile.images?.includes(assigned.workplace_ref)) return null
     // 브랜드는 회사 이름·브랜드 표로 정해지므로 분류가 없어도 그 브랜드의 전용 사진 중 직무·환경을 가리지 않는 것(fits any)은 쓴다(대표 2026-12-23 '전용 사진이 있으면 그 사진'). 사업장 사진 배정은 그대로 먼저.
     if (profile.brandId != null && !assigned?.workplace_ref && assigned?.brand_id !== profile.brandId) {
-      const own = selectImage(profile, images.filter((m) => m.brand_id === profile.brandId && !m.workplace_ref && m.fits === 'any')).image
+      const own = selectImage(profile, images.filter((m) => (m.brand_id === profile.brandId || !!m.brand_industry) && !m.workplace_ref && m.fits === 'any')).image
       if (own) return own as ManagedImage
     }
     return assigned?.brand_id == null || assigned.brand_id === profile.brandId ? assigned ?? null : null
@@ -46,7 +46,7 @@ export function resolveImage(profile: PhotoProfile, o: { seed?: number; assigned
   const sel = selectImage(profile, images, o.usage)
   // 이미 배정된 사진이 맞으면 그대로 — 단 지금 더 맞는 사진(사업장 사진 > 브랜드 전용 > 공용, 같은 종류면 더 높은 대조 단계)이 있으면 그 사진이 이긴다
   // (사진을 나중에 등록해도 기존 공고에 바로 쓰이게, 대표 2026-12-15. DB 배정 값은 바꾸지 않는다). 중립 배정은 맞는 사진이 생기면 비켜 준다.
-  const level = (m?: ImageEntry | null) => (m?.workplace_ref ? 3 : m?.brand_id != null ? (m.illustrative ? 1 : 2) : 0)
+  const level = (m?: ImageEntry | null) => (m?.workplace_ref ? 4 : m?.brand_id != null ? (m.illustrative ? 2 : 3) : m?.brand_industry ? 1 : 0)
   const fit = assigned ? auditAssigned(profile, assigned) : null
   const tierRank = (t?: string | null) => (t ? 'ABCDE'.indexOf(t) : 9)
   if (assigned && fit?.fit && !(assigned.neutral && sel.image)
@@ -96,7 +96,9 @@ export function photoCategory(job: PhotoJob) { return job.category }
 export function jobPhotoProfile(job: PhotoJob, brands: BrandDefinition[] = []): PhotoProfile {
   const profile = profileFromClass(job.category, job.occupationCode, job.photoClass)
   profile.images = job.images
-  if (!profile.brandId && brands.length) profile.brandId = brandFor({ company: job.company ?? '', title: job.title ?? '' }, brands)?.id
+  const brand = brandFor({ company: job.company ?? '', title: job.title ?? '' }, brands)
+  profile.brandId ||= brand?.id
+  profile.brandIndustry = (brand?.id === profile.brandId ? brand : brands.find((b) => b.id === profile.brandId))?.category
   return profile
 }
 export function jobPhotoUrl(job: PhotoJob, brands: BrandDefinition[] = []): string {
