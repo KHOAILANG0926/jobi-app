@@ -1,5 +1,6 @@
 # HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
 ## 현재 작업
+- 12-30(Claude, 크롤링방): 서버 실행 지역 미국 → 싱가포르(`vercel.json`) PR. 대기: 대표 Approve → 배포 → 공고 상세 첫 응답 다시 재기(전 5.0~6.7초).
 - 12-29(Claude, 이슈 #1925): 새 글과 함께 미리 조회한 좌표(`lat`·`lng`·`formatted_address`·`location_source`)를 받는 PR. 대기: 대표 Approve. 별도(대표): 새 Google 키 값을 Vercel `GOOGLE_PLACES_API_KEY`(Production)에 바꿔 넣고 재배포.
 - 12-29(Claude, 대표 "진행해"): 지도에서 거리를 골라도 핀은 전부 그대로 — 거리는 파란 원·건수·목록만 바꿈(`src/lib/mapR1.ts mapSearch`). 다음 PR: PC 지도 건수에 거리와 ✕(PC 화면 틀이라 대표 Approve).
 - 12-28(Claude, 디자인방): 앱 아이콘을 흰둥이 + VIỆC로 교체. 새 앱 파일(versionCode 2)을 대표가 Play Console에 올리면 설치된 앱에 반영.

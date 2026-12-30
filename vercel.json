@@ -2,6 +2,7 @@
   "git": {
     "deploymentEnabled": false
   },
+  "regions": ["sin1"],
   "redirects": [
     { "source": "/viec-lam/tuyen-gap", "destination": "/viec-lam/khu-vuc", "permanent": true }
   ],
