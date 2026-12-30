@@ -1,3 +1,4 @@
+// 2026-12-30: LayoutDesktop.tsx·JobDetail.tsx — 대표 "상세 페이지는 해당 공고 1건만 … HTML 크기를 줄여 줘"(페이지 과부하): 공고 자료를 받는 방법만 바꿈(전체 목록은 필요할 때만). 칸·순서·치수·CSS·문구 변경 없음. 기준값 갱신.
 // 2026-12-29: JobDetail.tsx — 대표 "로고와 이름판 시안"·"시안대로 적용": 로고·공고 사진·웹사이트 아이콘이 없는 공장 공고만 상단 작은 칸(과 기업 정보 칸)의 공용 사진 대신 회사 이름판. 칸 자리·크기·순서·CSS(index.css) 변경 없음. 기준값 갱신.
 // 2026-12-28: JobDetail.tsx — 대표 "멀 저렇게 정신없이 나열했어?"·"짧게 바꾸기"(글 모형 승인): 직무마다 상여가 다른 공고만 근무조건 수당·상여 칸 글자를 '상여 이름 / 직무: 총액'으로. 칸·순서·치수·CSS 변경 없음. 기준값 갱신.
 // 2026-12-28: LayoutDesktop.tsx — 대표 "여기에 올리자"(캡처: 상단 메뉴 한국에서 일하기 옆)·"적용": 메뉴 끝에 간편공고 등록 한 칸 추가. 로고·버튼·다른 메뉴·순서 변경 없음. 기준값 갱신.
@@ -127,7 +128,7 @@ const baseline = [
   },
   {
     "path": "src/components/LayoutDesktop.tsx",
-    "sha256": "f50c105846bb202424f7890316d6648ea695a092d6ad62fec2b10b3005c74015",
+    "sha256": "e5231f4e451a296854b015f58c5957afcd9e0c667ab790b53d418015d415426f",
     "restore": []
   },
   {
@@ -159,7 +160,7 @@ const baseline = [
 baseline.push(...[
   {
     "path": "src/pages/JobDetail.tsx",
-    "sha256": "08ca3343c4634c450c2e9b10b28e75ef5cb0e5e46a5fd96bbee94e67dccd5d6c",
+    "sha256": "df6c0ca4bd145a84482c4610fa82e2e2715d6bad749f88e8e16dd6a478ca474e",
     "restore": []
   },
   {

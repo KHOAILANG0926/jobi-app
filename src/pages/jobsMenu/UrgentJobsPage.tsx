@@ -5,7 +5,7 @@ import JobCard from '../../components/JobCard'
 import ApplyModal from '../../components/ApplyModal'
 import { useApply } from '../../components/useApply'
 import { useAuth } from '../../context/AuthContext'
-import { useJobs } from '../../context/JobsContext'
+import { useJobs, useServerView } from '../../context/JobsContext'
 import { CATEGORY_LABELS } from '../../data/categories'
 import { JOB_DURATION_OPTIONS } from '../../data/jobDuration'
 import { AGE_REQUIREMENT_OPTIONS } from '../../data/jobRequirements'
@@ -481,13 +481,13 @@ export default function UrgentJobsPage() {
   }, [])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const jobAreas = useMemo(() => new Map(jobs.map((j) => [j.id, resolveJobArea(j)])), [jobs, oldWardsReady])
-  const provinceCounts = useMemo(() => {
+  const allProvinceCounts = useMemo(() => {
     const m = new Map<string, number>()
     for (const a of jobAreas.values()) for (const p of a.provinces) m.set(p, (m.get(p) ?? 0) + 1)
     return m
   }, [jobAreas])
   // 지도 동 표시: 동 하나로 확정된 공고만, 그 공고 핀(근무지 좌표, 없으면 공고 좌표)의 평균 위치.
-  const wardPoints = useMemo(() => {
+  const allWardPoints = useMemo(() => {
     if (!selectedProvince) return []
     const acc = new Map<string, { lat: number; lng: number; n: number }>()
     for (const j of jobs) {
@@ -501,15 +501,11 @@ export default function UrgentJobsPage() {
     }
     return [...acc].map(([ward, c]) => ({ ward, lat: c.lat / c.n, lng: c.lng / c.n, count: c.n }))
   }, [jobs, jobAreas, selectedProvince])
-  const rankedProvinces = useMemo(
-    () => VN_PROVINCES.map((p) => [p, provinceCounts.get(p) ?? 0] as const).sort((a, b) => b[1] - a[1]),
-    [provinceCounts],
-  )
 
   // work_period는 크롤러 자유텍스트(닫힌 enum 아님)라 job_duration과 달리
   // 고정 목록을 쓰지 않는다 — 실제 존재하는 값만 동적으로 보여준다(2026-09-18
   // 사용자 지시로 고정 목록 시도 후 되돌림).
-  const workPeriodOptions = useMemo(() => {
+  const allWorkPeriods = useMemo(() => {
     const set = new Set<string>()
     for (const j of jobs) if (j.workPeriod) set.add(j.workPeriod)
     return [...set].sort()
@@ -608,7 +604,18 @@ export default function UrgentJobsPage() {
 
   const sorted = useMemo(() => sortJobsForList(filtered, sortMode), [filtered, sortMode])
 
-  const visible = useMemo(() => sorted.slice(0, pageSize), [sorted, pageSize])
+  // 화면에 나오는 것만: 보이는 공고·건수·지역별 건수. 전체 목록이 오기 전에는 서버가 준 값을 쓴다.
+  const viewKey = JSON.stringify([selectedProvince, [...selectedWards], [...categoryIds], [...selectedSubcategoryKeys], [...workPeriods], [...jobDurations], genderFilter, ageFilter,
+    pledgeOnly, [...selectedDays], [...selectedDayCounts], excludeUnspecifiedDays, excludeUnspecifiedHours, [...selectedTimeBuckets], includeKeywords, excludeKeywords, sortMode, pageSize])
+  const { view: { visible, total, jobCount, wardPoints, workPeriodOptions, provinces } } = useServerView(`area${viewKey}`, () => ({
+    visible: sorted.slice(0, pageSize), total: sorted.length, jobCount: jobs.length,
+    wardPoints: allWardPoints, workPeriodOptions: allWorkPeriods, provinces: [...allProvinceCounts],
+  }), [sorted, pageSize, jobs.length, allWardPoints, allWorkPeriods, allProvinceCounts])
+  const provinceCounts = useMemo(() => new Map(provinces), [provinces])
+  const rankedProvinces = useMemo(
+    () => VN_PROVINCES.map((p) => [p, provinceCounts.get(p) ?? 0] as const).sort((a, b) => b[1] - a[1]),
+    [provinceCounts],
+  )
 
   const isApplied = useCallback((id: string) => appliedIds.has(id), [appliedIds])
 
@@ -652,12 +659,12 @@ export default function UrgentJobsPage() {
           <p className="jm-region-rank__total">
             {selectedProvince
               ? <><b>{shortProvinceName(selectedProvince)}</b> · {provinceCounts.get(selectedProvince) ?? 0} việc làm</>
-              : <>Toàn quốc · <b>{jobs.length}</b> việc làm</>}
+              : <>Toàn quốc · <b>{jobCount}</b> việc làm</>}
           </p>
           <ul className="jm-region-rank__list">
             <li>
               <button type="button" className={`jm-region-rank__row${selectedProvince === null ? ' is-selected' : ''}`} onClick={() => selectProvince(null)}>
-                <span>Toàn quốc</span><b>{jobs.length}</b>
+                <span>Toàn quốc</span><b>{jobCount}</b>
               </button>
             </li>
             {rankedProvinces.map(([p, n]) => (
@@ -1239,7 +1246,7 @@ export default function UrgentJobsPage() {
 
       <div className="jm-urgent-toolbar">
         <p className="jm-result-count">
-          Tổng {sorted.length} việc làm
+          Tổng {total} việc làm
           {activeFilterCount > 0 && (
             <button type="button" className="jm-clear-filters" onClick={clearAllFilters}>Xóa hết bộ lọc</button>
           )}
@@ -1267,7 +1274,7 @@ export default function UrgentJobsPage() {
         </div>
       </div>
 
-      {jobs.length === 0 ? (
+      {jobCount === 0 ? (
         <NoPublicJobs />
       ) : visible.length === 0 ? (
         <div className="city-result__empty">

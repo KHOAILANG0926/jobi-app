@@ -265,11 +265,11 @@ const MENU_ITEMS: MenuItem[] = [
 export function Layout() {
   const t = useT()
   const { user, logout, loginWithZalo } = useAuth()
-  const { jobs } = useJobs()
   const { brands } = useBrands()
   const navigate = useNavigate()
   const location = useLocation()
   const [openMenu, setOpenMenu] = useState<number | null>(null)
+  const { jobs } = useJobs(openMenu !== null && !!MENU_ITEMS[openMenu]?.brandMenu)   // 브랜드 메뉴 건수용 — 메뉴를 열 때만 전체 목록이 필요하다
   const navRef = useRef<HTMLDivElement>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wrapRefs = useRef<(HTMLDivElement | null)[]>([])
