@@ -36,26 +36,40 @@ interface JobsContextValue {
   updateJob: (id: string, patch: Partial<Job>) => Promise<void>
 }
 
-const JobsContext = createContext<JobsContextValue | null>(null)
+/** 서버가 그린 화면 한 장이 실제로 쓴 값(대표 2026-12-30 페이지 과부하). 전체 공고를 HTML에 싣지 않고 이것만 내려보낸다.
+ *  key가 지금 화면 조건과 같을 때만 쓰고, 다르면 전체 목록이 올 때까지 기다린다. */
+export interface ServerView { key: string; data: unknown }
+
+interface JobsInternalValue extends JobsContextValue {
+  /** 전체 목록이 아직 없고 서버가 준 화면 값만 있는 상태의 그 값 */
+  serverView: ServerView | null
+  ensureAllJobs: () => void
+  captureView?: (view: ServerView) => void
+}
+
+const JobsContext = createContext<JobsInternalValue | null>(null)
 
 interface JobsProviderProps {
   children: ReactNode
-  /** SSR이 이미 렌더링 시점에 채워둔 초기 데이터 — 있으면 마운트 시 effect
-   *  fetch를 건너뛰고 이 값을 그대로 쓴다(같은 요청을 브라우저에서 중복
-   *  실행하지 않기 위함). SSR 경로가 아니면 항상 undefined. */
+  /** 서버 렌더 전용: 전체 공고와, 화면이 쓴 값을 받아 가는 함수(entry-server.tsx). */
   initialJobs?: Job[]
   initialJobsError?: boolean
+  captureView?: (view: ServerView) => void
+  /** 서버가 그린 화면을 브라우저가 이어받을 때의 화면 값. 전체 목록은 그것이 필요한 화면이 요청할 때만 받는다. */
+  initialView?: ServerView
   /** true면 화면이 보이는 동안 60초마다 목록을 조용히 다시 받는다(#1503 6단계 — 앱만 켠다). */
   autoRefresh?: boolean
 }
 
-export function JobsProvider({ children, initialJobs, initialJobsError, autoRefresh }: JobsProviderProps) {
+export function JobsProvider({ children, initialJobs, initialJobsError, captureView, initialView, autoRefresh }: JobsProviderProps) {
   const hasInitialJobs = initialJobs !== undefined
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? [])
+  const [serverView, setServerView] = useState<ServerView | null>(initialView ?? null)
+  const allRequested = useRef(false)
   const [acceptanceJobs, setAcceptanceJobs] = useState<Job[]>([])
   const jobsRef = useRef(jobs)
   jobsRef.current = jobs
-  const [loading, setLoading] = useState(!hasInitialJobs)
+  const [loading, setLoading] = useState(!hasInitialJobs)   // 화면 값만 받은 상태도 '전체 목록은 아직' = 불러오는 중
   const [jobsError, setJobsError] = useState(initialJobsError ?? false)
 
   const fetchJobs = useCallback(async () => {
@@ -63,11 +77,20 @@ export function JobsProvider({ children, initialJobs, initialJobsError, autoRefr
     const result = await fetchJobsData(supabase)
     setJobsError(result.jobsError)
     setJobs(result.jobs)
+    // 전체 목록을 못 받았으면 서버가 그린 화면을 그대로 두고, 다음에 필요할 때 다시 받는다.
+    if (result.jobsError) allRequested.current = false
+    else setServerView(null)
     setLoading(false)
   }, [])
 
+  const ensureAllJobs = useCallback(() => {
+    if (allRequested.current) return
+    allRequested.current = true
+    void fetchJobs()
+  }, [fetchJobs])
+
   useEffect(() => {
-    if (hasInitialJobs) return
+    if (hasInitialJobs || initialView) return
     fetchJobs()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchJobs])
@@ -229,15 +252,34 @@ export function JobsProvider({ children, initialJobs, initialJobsError, autoRefr
   const openJobs = useMemo(() => filterOpenJobs(jobs, today), [jobs, today])
 
   const value = useMemo(
-    () => ({ jobs: openJobs, mapAcceptanceJobs: acceptanceJobs, loading, jobsError, refreshJobs, addPostedJob, deleteJob, updateJob }),
-    [openJobs, acceptanceJobs, loading, jobsError, refreshJobs, addPostedJob, deleteJob, updateJob],
+    () => ({ jobs: openJobs, mapAcceptanceJobs: acceptanceJobs, loading, jobsError, refreshJobs, addPostedJob, deleteJob, updateJob, serverView, ensureAllJobs, captureView }),
+    [openJobs, acceptanceJobs, loading, jobsError, refreshJobs, addPostedJob, deleteJob, updateJob, serverView, ensureAllJobs, captureView],
   )
 
   return <JobsContext.Provider value={value}>{children}</JobsContext.Provider>
 }
 
-export function useJobs() {
+function useJobsInternal() {
   const ctx = useContext(JobsContext)
   if (!ctx) throw new Error('useJobs must be used within JobsProvider')
   return ctx
+}
+
+/** 전체 공고 목록. 서버가 그린 화면을 이어받은 상태면 전체 목록을 그때 받아 온다.
+ *  전체가 없어도 되는 자리(머리글·알림·상세)는 needAll=false로 불러 받지 않게 한다. */
+export function useJobs(needAll = true): JobsContextValue {
+  const ctx = useJobsInternal()
+  const { serverView, ensureAllJobs } = ctx
+  useEffect(() => { if (needAll && serverView) ensureAllJobs() }, [needAll, serverView, ensureAllJobs])
+  return ctx
+}
+
+/** 화면이 전체 목록에서 뽑아 쓰는 값. 서버에서는 계산하면서 그 값을 HTML에 실을 것으로 넘기고,
+ *  브라우저는 전체 목록이 오기 전까지 같은 조건(key)의 서버 값을 그대로 쓴다(서버 화면과 글자까지 같음). */
+export function useServerView<T>(key: string, compute: () => T, deps: unknown[]): { view: T; fromServer: boolean } {
+  const { serverView, captureView } = useJobsInternal()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const computed = useMemo(compute, deps)
+  captureView?.({ key, data: computed })
+  return serverView?.key === key ? { view: serverView.data as T, fromServer: true } : { view: computed, fromServer: false }
 }

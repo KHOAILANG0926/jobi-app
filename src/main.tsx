@@ -2,7 +2,7 @@ import './lib/browserEnvInstall' // 브라우저 저장소·이벤트 어댑터�
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import App from './App'
-import type { Job } from './types/job'
+import type { ServerView } from './context/JobsContext'
 import './index.css'
 import './components/apply.css'
 import './components/home/homeDiscovery.css'
@@ -11,27 +11,23 @@ import './components/siteChrome.css'
 const rootEl = document.getElementById('root')!
 
 // api/ssr.js가 렌더링한 페이지만 이 태그를 내려준다(SSR을 거치지 않은 일반
-// 라우트는 없음 → 항상 일반 클라이언트 렌더로 폴백). 서버와 다른 초기
-// jobs 데이터로 hydrate하면 JobDetail/UrgentJobsPage가 mismatch를 내므로
-// 반드시 서버가 쓴 것과 같은 데이터를 그대로 넘겨야 한다.
+// 라우트는 없음 → 항상 일반 클라이언트 렌더로 폴백). 전체 공고가 아니라 그 화면이
+// 쓴 값(ServerView)만 들어 있다. 서버와 다른 값으로 hydrate하면 mismatch를 내므로 그대로 넘긴다.
 const initialStateEl = document.getElementById('__INITIAL_STATE__')
-let initialJobs: Job[] | undefined
-let initialJobsError: boolean | undefined
+let initialView: ServerView | undefined
 if (initialStateEl?.textContent) {
   try {
-    const parsed = JSON.parse(initialStateEl.textContent) as { jobs: Job[]; jobsError: boolean }
-    initialJobs = parsed.jobs
-    initialJobsError = parsed.jobsError
+    initialView = (JSON.parse(initialStateEl.textContent) as { view?: ServerView }).view
   } catch (e) {
     console.error('Failed to parse __INITIAL_STATE__', e)
   }
 }
 
-if (initialJobs !== undefined) {
+if (initialView !== undefined) {
   hydrateRoot(
     rootEl,
     <StrictMode>
-      <App initialJobs={initialJobs} initialJobsError={initialJobsError} />
+      <App initialView={initialView} />
     </StrictMode>,
     {
       // hydration mismatch는 React가 자동으로 전체 클라이언트 재렌더로

@@ -3,7 +3,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   loadJobsForSSR,
-  render,
+  renderPage,
   isRepresentativeCandidate,
   normalizeSearchQuery,
   countSearchResults,
@@ -143,10 +143,10 @@ export default async function handler(req, res) {
   // 내부 출처 표식([source:...])·source 값은 공개 HTML 어디에도 내보내지 않는다.
   jobs = toPublicJobs(jobs)
   foundJob = foundJob ? jobs.find((j) => j.id === foundJob.id) ?? null : null
-  const appHtml = render(pathname + search, jobs, jobsError)
+  const { html: appHtml, state } = renderPage(pathname + search, jobs, jobsError)
   const template = getIndexHtmlTemplate()
 
-  const initialState = safeJsonForScript({ jobs, jobsError })
+  const initialState = safeJsonForScript(state)   // 전체 공고가 아니라 이 화면이 쓴 값만
   let finalHtml = template
     .replace('<div id="root"></div>', `<div id="root">${appHtml}</div>`)
     .replace(

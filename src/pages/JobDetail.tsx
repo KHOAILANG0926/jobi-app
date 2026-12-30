@@ -11,7 +11,7 @@ import { Toast } from '../components/Toast'
 import { useAuth } from '../context/AuthContext'
 import { ReportButton } from '../components/ReportButton'
 import { CATEGORY_LABELS } from '../data/categories'
-import { useJobs } from '../context/JobsContext'
+import { useJobs, useServerView } from '../context/JobsContext'
 import { addApplication, hasAppliedToJob } from '../lib/applicationsStorage'
 import { buildProfile } from '../components/useApply'
 import { ApplyUnavailableNotice } from '../components/ApplyUnavailableNotice'
@@ -31,7 +31,7 @@ import { useBrandsOptional } from '../context/BrandsContext'
 import { ConditionLines } from '../components/ConditionLines'
 import { conditionItems, itemsCoveredBy, salaryParts } from '../lib/conditionLines'
 import { companyKeyFromName } from '../lib/reviewsStorage'
-import { JOB_SECTION_LABELS, JOB_SECTION_ORDER, JOB_TABS, SALARY_BASIS_LABEL, contactKindsOf, deadlineBadge, isGenericCompanyName, salaryPeriodLabel, jobSectionId, jobTags, shiftLabel, tabOfSection, weekendLabel, type JobTabKey } from '../lib/jobDetailView'
+import { JOB_SECTION_LABELS, JOB_SECTION_ORDER, JOB_TABS, SALARY_BASIS_LABEL, contactKindsOf, deadlineBadge, filterOpenJobs, isGenericCompanyName, salaryPeriodLabel, jobSectionId, jobTags, shiftLabel, tabOfSection, weekendLabel, type JobTabKey } from '../lib/jobDetailView'
 import { contactHostFor, balanceConditionColumns, detailSections, salaryAmounts, DETAIL_LABELS, sourceRecruitmentEligibility, type DetailTextKey } from '../lib/jobDetailSections'
 import { descriptionRoleGroups, roleConditionSummary, roleSalaryLines, roleSalaryRows } from '../lib/jobRolePresentation'
 import { insuranceTags } from '../lib/jobQuyenLoi'
@@ -43,6 +43,7 @@ import { isWideAreaAddress } from '../lib/addressParse'
 import { RECRUITMENT_LABELS } from '../lib/jobConditions'
 import type { JobSection } from '../data/jobSchema'
 import type { Job } from '../types/job'
+import { useTodayVn } from '../lib/todayVnStore'
 import { sanitizeTemplateHtml } from '../lib/templateHtml'
 import { detailLook } from '../lib/albamonTemplate'
 import { AiPhotoBadge } from '../lib/AiPhotoBadge'
@@ -120,6 +121,13 @@ type InfoField = { key: string; icon: ReactNode; label: string; value: ReactNode
 
 // previewJob: Lee 2026-11-08 "3 적용" — 공고 등록 화면의 '미리보기'(저장 전 입력값). 화면 틀은 그대로, 단추만 막는다(/xem-truoc-tin).
 // 대표 2026-12-13 번역 1단계: '원문 보기'를 누르면 상세 안만 베트남어로(고른 언어는 그대로) — 안내 줄은 TranslateNotice.
+/** 같은 회사의 다른 공고(최대 5건) — 상세의 'Tin khác của công ty'에 나오는 번호와 제목만 */
+function sameCompanyJobs(job: Job, jobs: Job[]): { id: string; title: string }[] {
+  if (isGenericCompanyName(job.company)) return []
+  const key = companyKeyFromName(job.company)
+  return jobs.filter((j) => j.id !== job.id && companyKeyFromName(j.company) === key).slice(0, 5).map((j) => ({ id: j.id, title: j.title }))
+}
+
 export function JobDetail({ previewJob }: { previewJob?: Job } = {}) {
   const [original, setOriginal] = useState(false)
   const { selected } = useLang()
@@ -143,7 +151,6 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const id = previewJob ? previewJob.id : routeId
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { jobs, mapAcceptanceJobs, loading: jobsLoading } = useJobs()
   const [saved, setSaved] = useState(() => (id ? isJobSaved(id, user?.id) : false))
   const [messageOpen, setMessageOpen] = useState(false)
   const [toastOpen, setToastOpen] = useState(false)
@@ -168,7 +175,16 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const [activeTab, setActiveTab] = useState<JobTabKey>('conditions')
   const [tabsTop, setTabsTop] = useState(0)
 
-  const publicJob = useMemo(() => jobs.find((j) => j.id === id) ?? mapAcceptanceJobs.find((j) => j.id === id), [jobs, mapAcceptanceJobs, id])
+  // 이 화면이 전체 목록에서 쓰는 것은 이 공고 한 건과 같은 회사의 다른 공고 제목뿐이다. 서버가 그 값을 주면 전체 목록을 받지 않는다.
+  const { jobs, mapAcceptanceJobs, loading } = useJobs(false)
+  const { view, fromServer } = useServerView(`job/${id}`, () => {
+    const found = jobs.find((j) => j.id === id) ?? null
+    return { job: found, others: found ? sameCompanyJobs(found, jobs) : [] }
+  }, [jobs, id])
+  useJobs(!fromServer)
+  const jobsLoading = loading && !fromServer
+  const today = useTodayVn()   // 열어 둔 채 마감이 지나면 서버가 준 공고도 내린다(전체 목록과 같은 기준)
+  const publicJob = useMemo(() => filterOpenJobs(view.job ? [view.job] : [], today)[0] ?? mapAcceptanceJobs.find((j) => j.id === id), [view, today, mapAcceptanceJobs, id])
   // 2026-10-30 Lee "눈으로 봐야될거아니야": 공개 안 된 공고도 관리자는 같은 상세 화면으로 본다(읽기만, 위에 비공개 안내).
   const [adminPreview, setAdminPreview] = useState<Job | null>(null)
   useEffect(() => {
@@ -440,9 +456,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   const shift = shiftLabel(job)
   const weekend = weekendLabel(job.weekendWork)
   const employmentText = employmentTextOf(job, roleSummary, sourceRoles, workPeriodText)
-  const otherJobsOfCompany = isGenericCompanyName(job.company) ? [] : jobs
-    .filter((j) => j.id !== job.id && companyKeyFromName(j.company) === companyKeyFromName(job.company))
-    .slice(0, 5)
+  const otherJobsOfCompany = job.id === view.job?.id ? view.others : sameCompanyJobs(job, jobs)
 
   // ① 근무조건 / ② 모집조건 — 원문이 채운 값만 표시, 나머지는 행 자체를 숨긴다(추정·가짜 값 금지).
   const periodLabel = salaryPeriodLabel(job.salaryPeriod)
