@@ -2,7 +2,7 @@ import './lib/browserEnvInstall' // 브라우저 저장소·이벤트 어댑터�
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import App from './App'
-import type { Job } from './types/job'
+import type { SsrInitialState } from './lib/ssrInitialState'
 import './index.css'
 import './components/apply.css'
 import './components/home/homeDiscovery.css'
@@ -15,23 +15,20 @@ const rootEl = document.getElementById('root')!
 // jobs 데이터로 hydrate하면 JobDetail/UrgentJobsPage가 mismatch를 내므로
 // 반드시 서버가 쓴 것과 같은 데이터를 그대로 넘겨야 한다.
 const initialStateEl = document.getElementById('__INITIAL_STATE__')
-let initialJobs: Job[] | undefined
-let initialJobsError: boolean | undefined
+let initialState: SsrInitialState | undefined
 if (initialStateEl?.textContent) {
   try {
-    const parsed = JSON.parse(initialStateEl.textContent) as { jobs: Job[]; jobsError: boolean }
-    initialJobs = parsed.jobs
-    initialJobsError = parsed.jobsError
+    initialState = JSON.parse(initialStateEl.textContent) as SsrInitialState
   } catch (e) {
     console.error('Failed to parse __INITIAL_STATE__', e)
   }
 }
 
-if (initialJobs !== undefined) {
+if (initialState?.jobs !== undefined) {
   hydrateRoot(
     rootEl,
     <StrictMode>
-      <App initialJobs={initialJobs} initialJobsError={initialJobsError} />
+      <App initialJobs={initialState.jobs} initialJobsError={initialState.jobsError} initialJobsPartial={initialState.partial} initialPage={initialState.page} />
     </StrictMode>,
     {
       // hydration mismatch는 React가 자동으로 전체 클라이언트 재렌더로

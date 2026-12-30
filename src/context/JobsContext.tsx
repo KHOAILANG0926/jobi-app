@@ -21,9 +21,13 @@ import { applySilentRefresh, startJobsPolling } from '../lib/jobsRefresh'
 import { filterOpenJobs } from '../lib/jobDetailView'
 import { useTodayVn } from '../lib/todayVnStore'
 import type { Job } from '../types/job'
+import type { CaptureSsrPage, SsrPageSnapshot } from '../lib/ssrInitialState'
 
 interface JobsContextValue {
   jobs: Job[]
+  initialPage?: SsrPageSnapshot
+  partial: boolean
+  captureSsrPage?: CaptureSsrPage
   mapAcceptanceJobs: Job[]
   loading: boolean
   jobsError: boolean
@@ -45,11 +49,14 @@ interface JobsProviderProps {
    *  실행하지 않기 위함). SSR 경로가 아니면 항상 undefined. */
   initialJobs?: Job[]
   initialJobsError?: boolean
+  initialJobsPartial?: boolean
+  initialPage?: SsrPageSnapshot
+  captureSsrPage?: CaptureSsrPage
   /** true면 화면이 보이는 동안 60초마다 목록을 조용히 다시 받는다(#1503 6단계 — 앱만 켠다). */
   autoRefresh?: boolean
 }
 
-export function JobsProvider({ children, initialJobs, initialJobsError, autoRefresh }: JobsProviderProps) {
+export function JobsProvider({ children, initialJobs, initialJobsError, initialJobsPartial, initialPage: page, captureSsrPage, autoRefresh }: JobsProviderProps) {
   const hasInitialJobs = initialJobs !== undefined
   const [jobs, setJobs] = useState<Job[]>(initialJobs ?? [])
   const [acceptanceJobs, setAcceptanceJobs] = useState<Job[]>([])
@@ -57,17 +64,39 @@ export function JobsProvider({ children, initialJobs, initialJobsError, autoRefr
   jobsRef.current = jobs
   const [loading, setLoading] = useState(!hasInitialJobs)
   const [jobsError, setJobsError] = useState(initialJobsError ?? false)
+  const [initialPage, setInitialPage] = useState(page)
+  const [partial, setPartial] = useState(initialJobsPartial === true)
+  const partialRef = useRef(initialJobsPartial === true)
+  const inFlight = useRef<Promise<void> | null>(null)
 
-  const fetchJobs = useCallback(async () => {
+  const fetchJobs = useCallback((): Promise<void> => {
+    // StrictMode mounts effects twice; only one request may fill a partial SSR state.
+    if (inFlight.current) return inFlight.current
     setLoading(true)
-    const result = await fetchJobsData(supabase)
-    setJobsError(result.jobsError)
-    setJobs(result.jobs)
-    setLoading(false)
+    const request = async () => {
+      try {
+        const result = await fetchJobsData(supabase)
+        setJobsError(result.jobsError)
+        if (!result.jobsError || !partialRef.current) setJobs(result.jobs)
+        if (!result.jobsError) {
+          partialRef.current = false
+          setPartial(false)
+          setInitialPage(undefined)
+        }
+      } catch (error) {
+        console.error('fetchJobs failed', error)
+        setJobsError(true)
+      } finally {
+        setLoading(false)
+        inFlight.current = null
+      }
+    }
+    inFlight.current = request()
+    return inFlight.current
   }, [])
 
   useEffect(() => {
-    if (hasInitialJobs) return
+    if (hasInitialJobs && !initialJobsPartial) return
     fetchJobs()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchJobs])
@@ -229,8 +258,8 @@ export function JobsProvider({ children, initialJobs, initialJobsError, autoRefr
   const openJobs = useMemo(() => filterOpenJobs(jobs, today), [jobs, today])
 
   const value = useMemo(
-    () => ({ jobs: openJobs, mapAcceptanceJobs: acceptanceJobs, loading, jobsError, refreshJobs, addPostedJob, deleteJob, updateJob }),
-    [openJobs, acceptanceJobs, loading, jobsError, refreshJobs, addPostedJob, deleteJob, updateJob],
+    () => ({ jobs: openJobs, initialPage, partial, captureSsrPage, mapAcceptanceJobs: acceptanceJobs, loading, jobsError, refreshJobs, addPostedJob, deleteJob, updateJob }),
+    [openJobs, initialPage, partial, captureSsrPage, acceptanceJobs, loading, jobsError, refreshJobs, addPostedJob, deleteJob, updateJob],
   )
 
   return <JobsContext.Provider value={value}>{children}</JobsContext.Provider>

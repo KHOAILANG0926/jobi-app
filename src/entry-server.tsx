@@ -22,6 +22,7 @@ import { filterAndSortJobs, parseJobSearchParamsFromQueryString } from './lib/jo
 import { stripSourceTags, toPublicJobs } from './lib/sourceTag'
 import { withoutPhonesText } from './lib/publicText'
 import type { Job } from './types/job'
+import { listInitialJob, type CaptureSsrPage, type SsrInitialState, type SsrPageSnapshot } from './lib/ssrInitialState'
 
 /** api/ssr.js(순수 컴파일된 JS, Vercel Node 런타임에서 TS 소스를 직접
  *  import 안 함)가 쓰는 단 하나의 진입점 — 데이터 fetch부터 렌더까지 이
@@ -61,12 +62,12 @@ export function countSearchResults(jobs: Job[], search: string): number {
  *  renderToString은 그걸 기다려주지 않음). 이 파일은 App.tsx의 Routes 중
  *  이 세 개만 그대로 복제한 것이라, App.tsx에 이 라우트들의 path/element가
  *  바뀌면 여기도 같이 바꿔야 한다. */
-export function render(url: string, jobs: Job[], jobsError: boolean): string {
+export function render(url: string, jobs: Job[], jobsError: boolean, options?: { capture?: CaptureSsrPage; page?: SsrPageSnapshot }): string {
   return renderToString(
     <StaticRouter location={url}>
       <LangProvider>
       <AuthProvider>
-        <JobsProvider initialJobs={jobs} initialJobsError={jobsError}>
+        <JobsProvider initialJobs={jobs} initialJobsError={jobsError} captureSsrPage={options?.capture} initialPage={options?.page}>
           <BrandsProvider>
             <NotificationProvider>
               <Routes>
@@ -85,4 +86,19 @@ export function render(url: string, jobs: Job[], jobsError: boolean): string {
       </LangProvider>
     </StaticRouter>,
   )
+}
+
+/** Keep the complete set on the server for list filtering/counts, but send only
+ * the exact visible rows and the aggregate values used in the first render. */
+export function renderInitialPage(url: string, jobs: Job[], jobsError: boolean, detailJob?: Job | null): { appHtml: string; state: SsrInitialState } {
+  if (detailJob !== undefined) {
+    const initialJobs = detailJob ? [detailJob] : []
+    return { appHtml: render(url, initialJobs, jobsError), state: { jobs: initialJobs, jobsError, partial: true } }
+  }
+  let state: SsrInitialState | undefined
+  const appHtml = render(url, jobs, jobsError, {
+    capture: (visible, page) => { state = { jobs: visible.map(listInitialJob), jobsError, partial: true, page } },
+  })
+  if (!state) throw new Error('SSR list did not capture its initial page')
+  return { appHtml, state }
 }

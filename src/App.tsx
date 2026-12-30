@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { KOREA_SITE_URL } from './lib/koreaSite'
 import { ScrollToTop } from './components/ScrollToTop'
@@ -8,7 +8,8 @@ import { RequireAdmin } from './components/RequireAdmin'
 import { RequireEmployer } from './components/RequireEmployer'
 import { AuthProvider } from './context/AuthContext'
 import { LangProvider } from './lib/i18n'
-import { JobsProvider } from './context/JobsContext'
+import { JobsProvider, useJobs } from './context/JobsContext'
+import type { SsrPageSnapshot } from './lib/ssrInitialState'
 import { BrandsProvider } from './context/BrandsContext'
 import { NotificationProvider } from './context/NotificationContext'
 import type { Job } from './types/job'
@@ -79,6 +80,21 @@ interface AppProps {
    *  않은 일반 클라이언트 진입(main.tsx의 기본 경로)은 항상 undefined. */
   initialJobs?: Job[]
   initialJobsError?: boolean
+  initialJobsPartial?: boolean
+  initialPage?: SsrPageSnapshot
+}
+
+// A different route must not mistake a list's card-only data for a complete job.
+function SsrNavigationGuard({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const initialPath = useRef(pathname)
+  const { partial, jobsError, refreshJobs } = useJobs()
+  if (partial && pathname !== initialPath.current) {
+    return jobsError
+      ? <div className="page page--narrow" role="status">Không tải được việc làm. <button type="button" onClick={() => void refreshJobs()}>Thử lại</button></div>
+      : <RouteLoading />
+  }
+  return <>{children}</>
 }
 
 function ExternalRedirect({ to }: { to: string }) {
@@ -86,16 +102,17 @@ function ExternalRedirect({ to }: { to: string }) {
   return null
 }
 
-export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
+export default function App({ initialJobs, initialJobsError, initialJobsPartial, initialPage }: AppProps = {}) {
   return (
     <BrowserRouter>
       <ScrollToTop />
       <LocationPrompt />
       <LangProvider>
       <AuthProvider>
-        <JobsProvider initialJobs={initialJobs} initialJobsError={initialJobsError}>
+        <JobsProvider initialJobs={initialJobs} initialJobsError={initialJobsError} initialJobsPartial={initialJobsPartial} initialPage={initialPage}>
           <BrandsProvider>
           <NotificationProvider>
+            <SsrNavigationGuard>
             <Routes>
               <Route element={<Layout />}>
                 <Route path="/" element={lazyRoute(<Home />)} />
@@ -147,6 +164,7 @@ export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
                 element={<RequireAdmin>{lazyRoute(<AdminDashboard />)}</RequireAdmin>}
               />
             </Routes>
+            </SsrNavigationGuard>
           </NotificationProvider>
           </BrandsProvider>
         </JobsProvider>

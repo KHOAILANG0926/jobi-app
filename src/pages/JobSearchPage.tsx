@@ -45,7 +45,8 @@ const ALL_REGIONS = REGION_MACRO_TABS.flatMap((t) => t.provinces)
  */
 export function JobSearchPage() {
   const tr = useT()
-  const { jobs } = useJobs()
+  const { jobs, initialPage, captureSsrPage, jobsError, refreshJobs } = useJobs()
+  const snapshot = initialPage?.kind === 'search' ? initialPage : undefined
   const { user } = useAuth()
   const navigate = useNavigate()
   const { status, job: applyJob, profile, openApply, confirm, close, retry } = useApply()
@@ -177,21 +178,38 @@ export function JobSearchPage() {
 
   // 메인에서 위치(반경·지도 화면)를 정하고 온 목록에는 지역 칸이 필요 없다. 위치 조건을 지우면 다시 나온다
   const placeChosen = !!near && near.scope !== 'all' && !nearResult?.lost && !selectedCity
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const resultCount = snapshot?.resultCount ?? filtered.length
+  const totalJobs = snapshot?.totalJobs ?? jobs.length
+  const stalePage = !!snapshot && snapshot.query !== currentSearchString
+  const totalPages = Math.max(1, Math.ceil(resultCount / pageSize))
   const clampedPage = Math.min(page, totalPages)
   const visible = useMemo(
-    () => filtered.slice((clampedPage - 1) * pageSize, clampedPage * pageSize),
-    [filtered, clampedPage, pageSize],
+    () => snapshot ? jobs : filtered.slice((clampedPage - 1) * pageSize, clampedPage * pageSize),
+    [snapshot, jobs, filtered, clampedPage, pageSize],
   )
 
   // 가까운 순(대표 2026-12-25): 공고마다 거리를 적고, 1km 안 · 1~2km … 구간으로 나눈다. 기준 위치가 있을 때만
-  const kmOf = useMemo(() => new Map((nearResult?.origin ? nearResult.entries : []).flatMap((e) => e.distanceKm === null ? [] : [[e.job.id, e.distanceKm] as const])), [nearResult])
+  const kmOf = useMemo(() => snapshot ? new Map(snapshot.distances) : new Map((nearResult?.origin ? nearResult.entries : []).flatMap((e) => e.distanceKm === null ? [] : [[e.job.id, e.distanceKm] as const])), [nearResult, snapshot])
   const byDistance = !!near?.byDistance && sortMode === 'none' && kmOf.size > 0
   const bandOf = (id: string) => {
     const km = kmOf.get(id)
     if (!byDistance || km === undefined) return ''
     const { from, to } = distanceBand(km, near?.filters.radiusKm ?? null)
     return from === 0 ? tr('Trong # km').replace('#', String(to)) : to === null ? tr('Trên # km').replace('#', String(from)) : `${from} – ${to} km`
+  }
+
+  const bandCount = (id: string) => snapshot?.bandCounts[bandOf(id)] ?? filtered.filter((j) => bandOf(j.id) === bandOf(id)).length
+  if (captureSsrPage) {
+    const bandCounts: Record<string, number> = {}
+    for (const job of filtered) {
+      const band = bandOf(job.id)
+      if (band) bandCounts[band] = (bandCounts[band] ?? 0) + 1
+    }
+    captureSsrPage(visible, {
+      kind: 'search', query: currentSearchString, totalJobs, resultCount,
+      distances: visible.flatMap((job) => kmOf.has(job.id) ? [[job.id, kmOf.get(job.id)!] as [string, number]] : []),
+      bandCounts,
+    })
   }
 
   const clearFilters = () => {
@@ -210,7 +228,7 @@ export function JobSearchPage() {
   // 조합) null이라 기존 공통 문구 그대로 쓴다.
   const normalizedQuery = normalizeSearchQuery(currentSearchString)
   const representativeCopy = isRepresentativeCandidate(normalizedQuery)
-    ? buildRepresentativePageCopy(normalizedQuery, filtered.length)
+    ? buildRepresentativePageCopy(normalizedQuery, stalePage ? 0 : resultCount)
     : null
 
   return (
@@ -308,7 +326,7 @@ export function JobSearchPage() {
 
       <div className="jm-urgent-toolbar">
         <p className="jm-result-count">
-          Tổng {filtered.length} việc làm
+          {stalePage ? 'Đang tải...' : `Tổng ${resultCount} việc làm`}
           {activeFilterCount > 0 && (
             <button type="button" className="jm-clear-filters" onClick={clearFilters}>Xóa hết bộ lọc</button>
           )}
@@ -325,7 +343,10 @@ export function JobSearchPage() {
         </div>
       </div>
 
-      {jobs.length === 0 ? (
+      {snapshot && jobsError && !stalePage && <div role="status">Không tải được việc làm. <button type="button" onClick={() => void refreshJobs()}>Thử lại</button></div>}
+      {stalePage ? (
+        <div role="status">{jobsError ? <>Không tải được việc làm. <button type="button" onClick={() => void refreshJobs()}>Thử lại</button></> : 'Đang tải...'}</div>
+      ) : totalJobs === 0 ? (
         <NoPublicJobs />
       ) : visible.length === 0 ? (
         <div className="city-result__empty">
@@ -339,7 +360,7 @@ export function JobSearchPage() {
             {visible.map((job, i) => (
               <Fragment key={job.id}>
               {bandOf(job.id) && (i === 0 || bandOf(visible[i - 1].id) !== bandOf(job.id)) && (
-                <h2 className="job-search-band"><MapPin size={18} aria-hidden />{bandOf(job.id)} <span>{filtered.filter((j) => bandOf(j.id) === bandOf(job.id)).length}{tr(' việc')}</span></h2>
+                <h2 className="job-search-band"><MapPin size={18} aria-hidden />{bandOf(job.id)} <span>{bandCount(job.id)}{tr(' việc')}</span></h2>
               )}
               <NavLink className="home-card-wrap" to={`/viec-lam/${job.id}`}>
                 <JobCard job={job} distance={kmOf.has(job.id) ? formatDistance(kmOf.get(job.id)!) : undefined} isApplied={isApplied(job.id)} onApply={handleApply} isSaved={savedIds.has(job.id)} onToggleSave={handleToggleSave} />
