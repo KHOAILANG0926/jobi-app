@@ -3,7 +3,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   loadJobsForSSR,
-  render,
+  renderInitialPage,
   isRepresentativeCandidate,
   normalizeSearchQuery,
   countSearchResults,
@@ -46,9 +46,9 @@ const PARAGRAPH_SEPARATOR = String.fromCharCode(0x2029)
 
 function safeJsonForScript(value) {
   return JSON.stringify(value)
-    .split('<').join('\u003c')
-    .split(LINE_SEPARATOR).join('\u2028')
-    .split(PARAGRAPH_SEPARATOR).join('\u2029')
+    .split('<').join('\\u003c')
+    .split(LINE_SEPARATOR).join('\\u2028')
+    .split(PARAGRAPH_SEPARATOR).join('\\u2029')
 }
 
 function escapeHtml(s) {
@@ -143,10 +143,10 @@ export default async function handler(req, res) {
   // 내부 출처 표식([source:...])·source 값은 공개 HTML 어디에도 내보내지 않는다.
   jobs = toPublicJobs(jobs)
   foundJob = foundJob ? jobs.find((j) => j.id === foundJob.id) ?? null : null
-  const appHtml = render(pathname + search, jobs, jobsError)
+  const { appHtml, state } = renderInitialPage(pathname + search, jobs, jobsError, isJobDetail ? foundJob : undefined)
   const template = getIndexHtmlTemplate()
 
-  const initialState = safeJsonForScript({ jobs, jobsError })
+  const initialState = safeJsonForScript(state)
   let finalHtml = template
     .replace('<div id="root"></div>', `<div id="root">${appHtml}</div>`)
     .replace(
