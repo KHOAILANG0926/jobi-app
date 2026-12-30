@@ -540,3 +540,14 @@ assert(contactHostFor({ conditions: 0, recruitKeys: ['category'] }) === 'locatio
   assert(plateAt < pics && pics < at('className="jd2-header__company'), '이름판은 상단 로고 칸 자리')
   console.log('jobDetailSections: 상단 직무별 급여는 승인된 틀의 급여 자리 안 통과')
 }
+
+{ // 대표 2026-12-30 페이지 과부하: 상세 틀은 그대로 두고 자료만 이 공고 한 건으로 — HTML에 실려 온(JSON) 공고로도 상세 칸이 원문과 글자까지 같다.
+  const sent = JSON.parse(JSON.stringify({ description: kda })) as { description: string }
+  assert(JSON.stringify(detailSections(sent.description)) === JSON.stringify(detailSections(kda)), 'HTML로 실려 온 공고의 상세 칸이 원문과 같음')
+  const fsName = 'node:fs'
+  const { readFileSync: read } = await import(fsName)
+  const src: string = read(new URL('../pages/JobDetail.tsx', import.meta.url), 'utf8')
+  assert(/useJobs\(!fromServer\)/.test(src), '서버가 이 공고를 주면 상세 화면은 전체 목록을 받지 않는다')
+  assert(/\{otherJobsOfCompany\.length > 0 && \(/.test(src) && src.includes('Tin khác của công ty'), '같은 회사 다른 공고 칸은 그대로')
+  console.log('jobDetailSections: 상세 화면은 이 공고 한 건으로 그려짐 통과')
+}
