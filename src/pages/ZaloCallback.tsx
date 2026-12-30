@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { sanitizeInternalRedirect } from '../context/AuthContext'
+import { appBase } from '../lib/accountSecurity'
 
 export function ZaloCallback() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const [status, setStatus] = useState<'loading' | 'error'>('loading')
   const [errorMsg, setErrorMsg] = useState('')
+  // 앱에서 시작한 로그인이면 '/app' — 앱은 다른 입구(app.html)라 주소를 새로 열어 돌아간다
+  const [base] = useState(() => appBase(sanitizeInternalRedirect(sessionStorage.getItem('zalo_redirect')) ?? ''))
+  const go = (path: string) => { if (base) window.location.replace(path); else navigate(path, { replace: true }) }
 
   useEffect(() => {
     // 2026-09-26 보안 검토 — 성공/취소/실패 경로 전부에서 1회용 인증정보가
@@ -48,7 +52,8 @@ export function ZaloCallback() {
       .then(r => r.json())
       .then(async (data: { hashed_token?: string; needs_signup?: boolean; error?: string }) => {
         if (data.needs_signup) {
-          navigate(`/dang-ky?moi=zalo${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`, { replace: true })
+          const back = redirectTo?.slice(base.length)
+          go(`${base}/dang-ky?moi=zalo${back ? `&redirect=${encodeURIComponent(back)}` : ''}`)
           return
         }
         if (!data.hashed_token) throw new Error(data.error ?? 'Token error')
@@ -62,7 +67,7 @@ export function ZaloCallback() {
         if (role === 'employer' && signedIn.user?.user_metadata?.role !== 'employer') {
           throw new Error('Zalo này đã được dùng cho tài khoản tìm việc. Vui lòng đăng ký tuyển dụng bằng email.')
         }
-        navigate(redirectTo || (role === 'employer' ? '/bang-dieu-khien' : '/'), { replace: true })
+        go(redirectTo || (role === 'employer' ? '/bang-dieu-khien' : '/'))
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Đăng nhập Zalo thất bại.'
@@ -79,7 +84,7 @@ export function ZaloCallback() {
         </header>
         <div className="form-card">
           <p className="form-error" role="alert">{errorMsg}</p>
-          <button className="btn btn--primary btn--block" onClick={() => navigate('/dang-nhap')}>
+          <button className="btn btn--primary btn--block" onClick={() => (base ? go(base + '/dang-nhap') : navigate('/dang-nhap'))}>
             Quay lại đăng nhập
           </button>
         </div>

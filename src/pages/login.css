@@ -1,4 +1,4 @@
-/* 웹 로그인 화면(대표 2026-12-24 "두 단추로 먼저 적용") — 로고·문구·큰 단추만, 이메일 칸은 단추를 누르면 열린다. 앱 로그인 화면은 따로다. */
+/* 웹 로그인 화면(대표 2026-12-24 "두 단추로 먼저 적용") — 로고·문구·큰 단추만, 이메일 칸은 단추를 누르면 열린다. 앱 로그인 화면(src/app/login.css)도 같은 모양이다 — 여기를 바꾸면 같이 바꾼다. */
 .login-page { box-sizing: border-box; width: 476px; max-width: calc(100% - 32px); margin: 40px auto 72px; padding: 64px 68px 52px; border: 1px solid #e5e8eb; border-radius: 4px; background: #fff; }
 .login-page__title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .login-page__intro { text-align: center; }
