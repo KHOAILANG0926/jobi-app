@@ -6,7 +6,7 @@ import JobCard from '../components/JobCard'
 import { NoPublicJobs } from '../components/NoPublicJobs'
 import { useApply } from '../components/useApply'
 import { useAuth } from '../context/AuthContext'
-import { useJobs } from '../context/JobsContext'
+import { useJobs, useServerView } from '../context/JobsContext'
 import { JOB_DURATION_OPTIONS } from '../data/jobDuration'
 import { ALL_CATEGORIES, CATEGORY_LABELS } from '../data/categories'
 import { REGION_MACRO_TABS, type JobRegionId } from '../data/jobRegions'
@@ -177,12 +177,13 @@ export function JobSearchPage() {
 
   // 메인에서 위치(반경·지도 화면)를 정하고 온 목록에는 지역 칸이 필요 없다. 위치 조건을 지우면 다시 나온다
   const placeChosen = !!near && near.scope !== 'all' && !nearResult?.lost && !selectedCity
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  // 화면에 나오는 것만: 이 쪽의 공고·전체 건수. 전체 목록이 오기 전에는 서버가 준 값을 쓴다.
+  const { view: { visible, total, hasJobs } } = useServerView(`search?${currentSearchString}`, () => {
+    const from = (Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) * pageSize
+    return { visible: filtered.slice(from, from + pageSize), total: filtered.length, hasJobs: jobs.length > 0 }
+  }, [filtered, page, pageSize, jobs.length])
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const clampedPage = Math.min(page, totalPages)
-  const visible = useMemo(
-    () => filtered.slice((clampedPage - 1) * pageSize, clampedPage * pageSize),
-    [filtered, clampedPage, pageSize],
-  )
 
   // 가까운 순(대표 2026-12-25): 공고마다 거리를 적고, 1km 안 · 1~2km … 구간으로 나눈다. 기준 위치가 있을 때만
   const kmOf = useMemo(() => new Map((nearResult?.origin ? nearResult.entries : []).flatMap((e) => e.distanceKm === null ? [] : [[e.job.id, e.distanceKm] as const])), [nearResult])
@@ -210,7 +211,7 @@ export function JobSearchPage() {
   // 조합) null이라 기존 공통 문구 그대로 쓴다.
   const normalizedQuery = normalizeSearchQuery(currentSearchString)
   const representativeCopy = isRepresentativeCandidate(normalizedQuery)
-    ? buildRepresentativePageCopy(normalizedQuery, filtered.length)
+    ? buildRepresentativePageCopy(normalizedQuery, total)
     : null
 
   return (
@@ -308,7 +309,7 @@ export function JobSearchPage() {
 
       <div className="jm-urgent-toolbar">
         <p className="jm-result-count">
-          Tổng {filtered.length} việc làm
+          Tổng {total} việc làm
           {activeFilterCount > 0 && (
             <button type="button" className="jm-clear-filters" onClick={clearFilters}>Xóa hết bộ lọc</button>
           )}
@@ -325,7 +326,7 @@ export function JobSearchPage() {
         </div>
       </div>
 
-      {jobs.length === 0 ? (
+      {!hasJobs ? (
         <NoPublicJobs />
       ) : visible.length === 0 ? (
         <div className="city-result__empty">

@@ -11,7 +11,7 @@ import { LangProvider } from './lib/i18n'
 import { JobsProvider } from './context/JobsContext'
 import { BrandsProvider } from './context/BrandsContext'
 import { NotificationProvider } from './context/NotificationContext'
-import type { Job } from './types/job'
+import type { ServerView } from './context/JobsContext'
 // 2026-09-22 실제 브라우저로 hydration 검증하다가 발견한 진짜 원인 —
 // entry-server.tsx는 SSR 전용이라 JobDetail/UrgentJobsPage를 처음부터
 // lazy() 없이 직접 import해서 완전히 완결된 HTML을 내려주는데, 클라이언트가
@@ -73,12 +73,9 @@ function lazyRoute(element: ReactNode) {
 }
 
 interface AppProps {
-  /** SSR이 렌더링 시점에 이미 채워둔 초기 데이터 — hydration 시 서버와
-   *  동일한 데이터로 시작해야 JobDetail/UrgentJobsPage의 hydration mismatch가
-   *  안 생긴다(entry-server.tsx가 렌더한 것과 같은 데이터). SSR을 거치지
-   *  않은 일반 클라이언트 진입(main.tsx의 기본 경로)은 항상 undefined. */
-  initialJobs?: Job[]
-  initialJobsError?: boolean
+  /** 서버가 이 화면을 그릴 때 쓴 값(entry-server.tsx) — 같은 값으로 시작해야 hydration mismatch가
+   *  안 생긴다. SSR을 거치지 않은 일반 클라이언트 진입(main.tsx의 기본 경로)은 항상 undefined. */
+  initialView?: ServerView
 }
 
 function ExternalRedirect({ to }: { to: string }) {
@@ -86,14 +83,14 @@ function ExternalRedirect({ to }: { to: string }) {
   return null
 }
 
-export default function App({ initialJobs, initialJobsError }: AppProps = {}) {
+export default function App({ initialView }: AppProps = {}) {
   return (
     <BrowserRouter>
       <ScrollToTop />
       <LocationPrompt />
       <LangProvider>
       <AuthProvider>
-        <JobsProvider initialJobs={initialJobs} initialJobsError={initialJobsError}>
+        <JobsProvider initialView={initialView}>
           <BrandsProvider>
           <NotificationProvider>
             <Routes>

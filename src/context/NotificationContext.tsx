@@ -64,9 +64,10 @@ function serverIds(list: AppNotification[]): number[] {
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
-  const { jobs } = useJobs()
   const notificationScope = user?.id ?? 'guest'
   const isSeeker = user?.role === 'seeker'
+  const [hasSavedJobs, setHasSavedJobs] = useState(false)
+  const { jobs } = useJobs(isSeeker || hasSavedJobs)   // 저장한 공고·맞춤 알림이 있는 사람만 전체 목록이 필요하다
   const [notificationState, setNotificationState] = useState(() => ({
     scope: notificationScope,
     items: loadNotifications(notificationScope),
@@ -102,6 +103,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const check = useCallback(async () => {
     const savedIds = loadSavedJobIds(user?.id)
+    setHasSavedJobs(savedIds.length > 0)
     const savedJobs = jobs.filter((j) => savedIds.includes(j.id))
     const applications = user?.role === 'seeker' ? await loadApplications() : []
     generateNotifications(savedJobs, applications, notificationScope)

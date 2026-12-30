@@ -3,7 +3,7 @@ import { StaticRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { AuthProvider } from './context/AuthContext'
 import { LangProvider } from './lib/i18n'
-import { JobsProvider } from './context/JobsContext'
+import { JobsProvider, type ServerView } from './context/JobsContext'
 import { BrandsProvider } from './context/BrandsContext'
 import { NotificationProvider } from './context/NotificationContext'
 import { JobDetail } from './pages/JobDetail'
@@ -61,12 +61,12 @@ export function countSearchResults(jobs: Job[], search: string): number {
  *  renderToString은 그걸 기다려주지 않음). 이 파일은 App.tsx의 Routes 중
  *  이 세 개만 그대로 복제한 것이라, App.tsx에 이 라우트들의 path/element가
  *  바뀌면 여기도 같이 바꿔야 한다. */
-export function render(url: string, jobs: Job[], jobsError: boolean): string {
+export function render(url: string, jobs: Job[], jobsError: boolean, captureView?: (view: ServerView) => void): string {
   return renderToString(
     <StaticRouter location={url}>
       <LangProvider>
       <AuthProvider>
-        <JobsProvider initialJobs={jobs} initialJobsError={jobsError}>
+        <JobsProvider initialJobs={jobs} initialJobsError={jobsError} captureView={captureView}>
           <BrandsProvider>
             <NotificationProvider>
               <Routes>
@@ -85,4 +85,20 @@ export function render(url: string, jobs: Job[], jobsError: boolean): string {
       </LangProvider>
     </StaticRouter>,
   )
+}
+
+/** 목록 카드가 쓰지 않는 칸을 뺀 공고(곧 브라우저가 받는 전체 목록으로 바뀐다). */
+function cardJob(job: Job): Job {
+  const { workLocations: _w, occupationEvidence: _o, descriptionHtml: _h, preference: _p, rawPreference: _rp, rawSalary: _rs, rawLocation: _rl, rawEducation: _re, requiredDocuments: _d, benefitTags: _b, ...card } = job
+  return card
+}
+
+/** 화면 HTML과, 브라우저가 그 화면을 이어받는 데 필요한 값만 담은 상태. 전체 공고 목록은 싣지 않는다 —
+ *  공고가 늘면 HTML이 같이 커져 구글 2MB·Vercel 4.5MB 한도를 넘는다(대표 2026-12-30). */
+export function renderPage(url: string, jobs: Job[], jobsError: boolean): { html: string; state: { view?: ServerView } } {
+  let view: ServerView | undefined
+  const html = render(url, jobs, jobsError, (v) => { view = v })
+  const data = view?.data as { visible?: Job[] } | undefined
+  if (view && data?.visible) view = { ...view, data: { ...data, visible: data.visible.map(cardJob) } }
+  return { html, state: { view } }
 }
