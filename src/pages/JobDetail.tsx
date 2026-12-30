@@ -25,7 +25,8 @@ import { LOCATION_LABELS, mapPointAccuracyNote } from '../lib/mapR1'
 import { externalMapLinks, isVerifiedWorkLocation, resolveMapLocations, workLocationExternalLinks, type ExternalMapLinks } from '../lib/jobCoords'
 import { isJobSaved, toggleSavedJobId } from '../lib/storage'
 import { recordJobView } from '../lib/viewHistoryStorage'
-import { brandBackdropColor, jobRepresentativeImageUrl, jobImagePublicUrl, jobSubPhotoUrl } from '../lib/companyLogo'
+import { brandBackdropColor, companyNameplate, jobRepresentativeImageUrl, jobImagePublicUrl, jobSubPhotoUrl } from '../lib/companyLogo'
+import CompanyNameplate from '../components/CompanyNameplate'
 import { useBrandsOptional } from '../context/BrandsContext'
 import { ConditionLines } from '../components/ConditionLines'
 import { conditionItems, itemsCoveredBy, salaryParts } from '../lib/conditionLines'
@@ -579,6 +580,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
   ].filter(Boolean) as InfoField[]
   // 카드와 같은 대표 이미지 순서. 하단 채용 사진 목록은 별개로 유지한다.
   const logoUrl = jobRepresentativeImageUrl(job, brands)
+  const plate = companyNameplate(job, brands)
   // 2026-10-18: images에는 저장소 경로('kda/kda-20261013.png')가 들어 있어 그대로 쓰면 깨져서 '채용 이미지' 칸이 비어 보였다.
   // 우리 저장소 공개 주소로 바꿔 포스터를 크게 보여준다(상단 작은 로고와 같은 포스터여도 표시). 허용 목록 밖 이미지는 계속 막는다.
   const extraImages = (job.images ?? []).map(jobImagePublicUrl).filter((u): u is string => !!u)
@@ -700,7 +702,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
       {/* ── Header card: 급여·D-day·태그 강조, 경고는 한 줄 ── */}
       <div className="jd2-header">
         <div className="jd2-header__left">
-          {logoUrl && (
+          {plate ? <div className="jd2-logo"><CompanyNameplate plate={plate} company={job.company} /></div> : logoUrl && (
             <ImageGallery images={[logoUrl]} title={job.company} header />
           )}
           <div className="jd2-header__info">
@@ -1098,7 +1100,7 @@ function JobDetailBody({ previewJob, original, onToggleOriginal }: { previewJob?
             <div className="jd2-box">
               <div className="jd2-card__body jd2-company">
                 <div className="jd2-company__logo">
-                  {logoUrl
+                  {plate ? <CompanyNameplate plate={plate} company={job.company} /> : logoUrl
                     ? <img src={logoUrl} alt={job.company} className="jd2-logo__img" />
                     : <span className="jd2-logo__fallback">{job.company?.[0] ?? 'J'}</span>
                   }

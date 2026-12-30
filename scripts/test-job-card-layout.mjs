@@ -1,6 +1,6 @@
 // Test-only fixtures: never included in the production app or public job data.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
 import { createElement } from 'react'
@@ -9,6 +9,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 const detailSource = readFileSync('src/pages/JobDetail.tsx', 'utf8')
 assert.ok(detailSource.includes('const extraImages = (job.images ?? []).map(jobImagePublicUrl).filter((u): u is string => !!u)'), 'lower gallery keeps its existing conversion of all stored images')
 assert.ok(detailSource.includes('<ImageGallery images={extraImages} title={job.title} />'), 'lower gallery still renders its independent full image list')
+// 대표 2026-12-29 "로고와 이름판 시안"·"시안대로 적용": 로고·사진 없는 회사의 카드 작은 칸은 업종 사진 대신 회사 이름판.
+// 이름판 부품이 들어온 뒤에는 이름판만, 들어오기 전 코드에서는 예전 기준(업종 사진)만 맞다고 본다. 칸 자리·크기 검사는 둘 다 같다.
+const PLATE_CSS = 'src/components/CompanyNameplate.css'
+const plates = existsSync(PLATE_CSS)
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
 let browser
 try {
@@ -26,12 +30,20 @@ try {
   for (const [i, html] of cards.entries()) assert.match(html, /class="jc__logo-wrap"/, `case ${cases[i].id} must preserve poster slot`)
   // 2026-11-11 Lee "3개 사진이 안 맞는데": 과자 공장 카드는 상세 ④와 같은 과자 공장 그림(같은 로고 칸, 같은 우리 폴더). 대표 2026-12-14: 공장 종류는 낱말이 아니라 저장된 사진 분류(photoClass)에서 온다 — 이 공고의 분류를 함께 준다(기대값은 그대로).
   const candy = renderToStaticMarkup(createElement(JobCard, { job: { ...data, id: 'test-candy', company: 'CTY BÁNH KẸO HỮU NGHỊ', title: 'TUYỂN LIÊN TỤC NAM/NỮ', occupationCode: '8212', photoClass: { env: 'nha_may', product: 'food-banhkeo', evidence: 'BÁNH KẸO', v: 1 } }, isApplied: false }))
-  assert.match(candy, /src="\/images\/template\/07-food-banhkeo\.jpg"/, 'candy factory card uses the same candy factory art as the detail header')
+  if (plates) {
+    assert.match(candy, /class="company-nameplate"[^>]*>BÁNH KẸO HỮU NGHỊ</, 'factory without a logo shows its name on a coloured plate')
+    assert.doesNotMatch(candy, /07-food-banhkeo/, 'no shared photo in the company slot')
+    const unnamed = renderToStaticMarkup(createElement(JobCard, { job: { ...data, id: 'test-unnamed', company: 'Chưa cung cấp tên công ty' }, isApplied: false }))
+    assert.match(unnamed, /jc__logo--photo/, 'unknown company keeps the shared photo')
+    // 대표 2026-12-29: 이름판은 공장만 — 식당·카페·매장은 공단 주소여도 사진 그대로.
+    const cafe = renderToStaticMarkup(createElement(JobCard, { job: { ...data, id: 'test-cafe', company: 'Quán Thử', title: 'Nhân viên pha chế', occupationCode: '5132', photoClass: { env: 'cafe', product: null, evidence: 'pha chế', v: 1 } }, isApplied: false }))
+    assert.doesNotMatch(cafe, /company-nameplate/, 'shop keeps its photo, no nameplate')
+  } else assert.match(candy, /src="\/images\/template\/07-food-banhkeo\.jpg"/, 'candy factory card uses the same candy factory art as the detail header')
   assert.match(candy, /class="jc__logo-wrap"/, 'candy factory keeps the same logo slot')
   browser = await chromium.launch({ headless: true })
   const page = await browser.newPage()
   await page.route('https://edhuesdnuxlbcfephutq.supabase.co/**', route => route.abort())
-  const styles = readFileSync('src/index.css', 'utf8') + '\n' + readFileSync('src/components/JobCard.css', 'utf8')
+  const styles = readFileSync('src/index.css', 'utf8') + '\n' + readFileSync('src/components/JobCard.css', 'utf8') + (plates ? '\n' + readFileSync(PLATE_CSS, 'utf8') : '')
   for (const width of [360, 390, 412, 1366]) {
     await page.setViewportSize({ width, height: 844 })
     await page.setContent(`<style>${styles}\n#test-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;width:${width < 600 ? width - 32 : 1270}px} @media(max-width:600px){#test-cards{grid-template-columns:1fr}}</style><div id="test-cards">${cards.join('')}</div>`)
@@ -46,12 +58,18 @@ try {
     assert.deepEqual(bounds[2], bounds[0], `rejected image layout at ${width}px`)
     assert.deepEqual(bounds[3], bounds[0], `stored image layout at ${width}px`)
     assert.deepEqual(bounds[4], bounds[0], `rejected imageUrl with stored image layout at ${width}px`)
-    for (const index of [3, 4]) assert.equal(await page.locator('.jc__logo').nth(index).getAttribute('src'), 'https://edhuesdnuxlbcfephutq.supabase.co/storage/v1/render/image/public/job-images/layout-first.png?width=192&quality=75', 'stored image is converted to the small card copy and selected before the industry fallback')
+    for (const index of [3, 4]) assert.equal(await page.locator('.jc').nth(index).locator('.jc__logo').getAttribute('src'), 'https://edhuesdnuxlbcfephutq.supabase.co/storage/v1/render/image/public/job-images/layout-first.png?width=192&quality=75', 'stored image is converted to the small card copy and selected before the industry fallback')
     // 2026-11-02 Lee "로고·사진 없는 공고는 업종 사진으로 대신(사람인처럼)": 빈 로고 자리만 업종 대표 사진(public/images/industry),
     // 카드 틀·크기는 그대로. 공고 사진처럼 꾸미지 않고 jc__logo--photo로 구분.
-    assert.equal(await page.locator('.jc__logo').count(), 5, 'poster + 2 stored images + 2 industry photos in the same logo slot')
-    assert.equal(await page.locator('.jc__logo--photo').count(), 2, 'missing or rejected image uses the industry photo')
-    assert.ok((await page.locator('.jc__logo--photo').evaluateAll(els => els.map(e => e.getAttribute('src')))).every(src => /^\/images\/(?:industry|template)\//.test(src ?? '')), 'industry photo comes from our own folder')
+    if (plates) {
+      assert.equal(await page.locator('.jc__logo').count(), 3, 'poster + 2 stored images')
+      assert.deepEqual(await page.locator('.company-nameplate').allInnerTexts(), ['KDA', 'KDA'], 'missing or rejected image shows the company nameplate')
+      assert.deepEqual(await page.locator('.company-nameplate').evaluateAll(els => els.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)] })), [[70, 70], [70, 70]], 'nameplate has the same size as other card pictures')
+    } else {
+      assert.equal(await page.locator('.jc__logo').count(), 5, 'poster + 2 stored images + 2 industry photos in the same logo slot')
+      assert.equal(await page.locator('.jc__logo--photo').count(), 2, 'missing or rejected image uses the industry photo')
+      assert.ok((await page.locator('.jc__logo--photo').evaluateAll(els => els.map(e => e.getAttribute('src')))).every(src => /^\/images\/(?:industry|template)\//.test(src ?? '')), 'industry photo comes from our own folder')
+    }
     console.log(`JobCard ${width}px: image/missing/blocked-image geometry identical`)
   }
   // 대표 2026-12-25: 가까운 순 목록만 지역 앞에 거리를 적는다 — 거리를 안 주면 예전 카드 그대로, 줘도 카드 칸의 자리·크기는 같다.

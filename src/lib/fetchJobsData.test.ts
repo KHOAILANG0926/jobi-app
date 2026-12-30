@@ -100,3 +100,25 @@ console.log('fetchJobsData: expired deadline exclusion passed')
   assert(!r.jobsError && r.jobs.length === 1 && r.jobs[0].description === 'Mô tả' && r.jobs[0].employerPhone === '0912345678' && legacyCols.length > 0, 'missing function → legacy read keeps the public list')
   console.log('fetchJobsData: before migration the legacy read keeps the list')
 }
+
+// 설명 글은 100건 이하로 나눠 묻고 한 건도 빠뜨리지 않는다. 한 묶음이라도 실패하면 0건이 아니라 조회 실패다(2026-12-29 운영 503).
+{
+  const rows = Array.from({ length: 421 }, (_, i) => ({ id: i + 1, title: `T${i + 1}`, company: 'C', location: 'L' }))
+  const mk = (asked: number[][], failAt = -1) => ({ from(table: string) {
+    let start = 0, end = 999
+    const chain = { select() { return chain }, eq() { return chain }, order() { return chain }, in() { return chain }, range(a: number, b: number) { start = a; end = b; return chain },
+      then(resolve: (v: unknown) => unknown) { return resolve({ data: table === 'local_jobs' ? rows.slice(start, end + 1) : [], error: null }) } }
+    return chain
+  }, async rpc(_fn: string, args: { p_ids: number[] }) {
+    asked.push(args.p_ids)
+    if (asked.length - 1 === failAt) return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
+    return { data: args.p_ids.map((id) => ({ id, description: `D${id}`, description_html: null, has_contact: true, has_phone: true })), error: null }
+  } }) as unknown as SupabaseClient
+  const asked: number[][] = []
+  const all = await fetchJobsData(mk(asked))
+  assert(asked.every((ids) => ids.length <= 100) && asked.flat().length === 421, 'public text batches stay bounded and cover every job')
+  assert(all.jobs.length === 421 && all.jobs.every((j) => j.description === `D${j.id.replace('sb-', '')}`), 'every job keeps its own text')
+  const partial = await fetchJobsData(mk([], 2))
+  assert(partial.jobsError && partial.jobs.length === 0, 'one failed text batch fails closed')
+  console.log('fetchJobsData: bounded public text batches passed')
+}

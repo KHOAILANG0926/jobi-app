@@ -1,0 +1,10 @@
+-- 2026-12-29 검사 실패·비공개 공고의 원인 확인(최근 8시간) — 읽기 전용, 데이터 변경 없음.
+-- 개인정보: 원문·전화·담당자는 찍지 않는다. 항목 설명의 6자리 이상 숫자는 가린다.
+set transaction read only;
+\pset tuples_only on
+\pset format unaligned
+select '공고 ' || j.id || ' · 공개 ' || j.active || ' · 게이트 ' || coalesce(public.job_publish_gate_reason(j), '-') || ' · 중복 ' || coalesce(to_jsonb(j)->>'duplicate_status', '-') || ' ' || coalesce(to_jsonb(j)->>'duplicate_reason', '-') || ' of ' || coalesce(to_jsonb(j)->>'duplicate_of', '-') || ' · 정책 ' || coalesce(to_jsonb(j)->>'policy_decision', '-') || ' · 검사보류 ' || coalesce(j.ocr_check->>'inspect_hold', '-') || ' · 글자보류 ' || coalesce(j.ocr_check->>'ocr_hold', '-') || ' · 검사통과 ' || coalesce(j.ocr_check->'inspect'->>'publishable', '-') || ' · 검사시각 ' || coalesce(j.ocr_check->'inspect'->>'at', '-')
+  from public.local_jobs j where j.created_at > now() - interval '8 hours' and not j.active order by j.id;
+select '검사 ' || j.id || ' · ' || left(regexp_replace(i::text, '[0-9][0-9 .-]{5,}', '(숫자)', 'g'), 420)
+  from public.local_jobs j, jsonb_array_elements(case when jsonb_typeof(j.ocr_check->'inspect'->'items') = 'array' then j.ocr_check->'inspect'->'items' else '[]'::jsonb end) i
+ where j.created_at > now() - interval '8 hours' and not j.active and coalesce(i->>'ok', i->>'status', '') not in ('true', 'pass', 'ok') order by j.id;
