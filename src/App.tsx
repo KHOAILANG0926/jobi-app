@@ -8,7 +8,7 @@ import { RequireAdmin } from './components/RequireAdmin'
 import { RequireEmployer } from './components/RequireEmployer'
 import { AuthProvider } from './context/AuthContext'
 import { LangProvider } from './lib/i18n'
-import { JobsProvider } from './context/JobsContext'
+import { JobsProvider, useJobs } from './context/JobsContext'
 import { BrandsProvider } from './context/BrandsContext'
 import { NotificationProvider } from './context/NotificationContext'
 import type { ServerView } from './context/JobsContext'
@@ -40,6 +40,7 @@ const QuickPost = lazy(() => import('./pages/QuickPost').then((module) => ({ def
 const PostJob = lazy(() => import('./pages/PostJob').then((module) => ({ default: module.PostJob })))
 const Profile = lazy(() => import('./pages/Profile').then((module) => ({ default: module.Profile })))
 const SalaryCalculator = lazy(() => import('./pages/SalaryCalculator').then((module) => ({ default: module.SalaryCalculator })))
+const SalaryRankPage = lazy(() => import('./lib/SalaryRankWidget').then((module) => ({ default: module.SalaryRankPage })))
 const Signup = lazy(() => import('./pages/Signup').then((module) => ({ default: module.Signup })))
 const ManageGuestJob = lazy(() => import('./pages/ManageGuestJob'))
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
@@ -109,6 +110,7 @@ export default function App({ initialView }: AppProps = {}) {
                 <Route path="/quan-ly-tin/:id" element={lazyRoute(<ManageGuestJob />)} />
                 <Route path="/ho-so" element={lazyRoute(<Profile />)} />
                 <Route path="/tinh-luong" element={lazyRoute(<SalaryCalculator />)} />
+                <Route path="/so-luong" element={lazyRoute(<SalaryRankPage useJobs={useJobs} />)} />
                 <Route path="/cong-cu" element={lazyRoute(<ToolsHub />)} />
                 <Route
                   path="/bang-dieu-khien"
