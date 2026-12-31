@@ -1,6 +1,7 @@
 // 급여 글자 해석·급여순 묶기(#1171 블록화 — 08 검색·필터와 10 추천이 함께 쓰는 순수 계산).
 // 예전에는 추천 설정 저장소(recommendStorage.ts) 안에 있어 검색·정렬이 추천 저장소에 의존했다. 내용은 그대로 옮겼다.
 import type { Job } from '../types/job'
+import { rolePayRows } from './jobQuyenLoi.ts'
 
 // ---------------------------------------------------------------------------
 // Salary parsing
@@ -74,6 +75,39 @@ function tokenToNumber(token: string): number {
 }
 
 const NUMBER_TOKEN_RE = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+[.,]\d{1,2}(?!\d)|\d+/g
+// 돈 단위가 붙은 금액(범위 포함) — 월급 필터(homeMapFilters)와 월급순이 이 하나로 읽는다(대표 2026-12-31).
+// 원문 표기: "15 - 20 triệu", "15-30tr", "7tr5"(7,5 triệu), "6tr850", "8.000.000 – 10.000.000 VNĐ", "20 – 35+ triệu", "25k".
+const AMOUNT = String.raw`\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?`
+const UNIT = String.raw`(triệu|trieu|tr|m|nghìn|nghin|k|vnđ|vnd|đồng|đong|dong|đ|₫)(?!\p{L})(\d{1,3}(?!\d))?`
+const MONEY_RE = new RegExp(String.raw`(?<![\p{L}\d.,])(${AMOUNT})\+*\s*(?:${UNIT})?\+*(?:\s*(?:-|–|—|~|đến|đen|den|tới|toi)\s*(${AMOUNT})\+*\s*${UNIT})?`, 'gu')
+// 단위 글자가 없어도 백만 이상을 자릿수대로 적은 금액("8.000.000/tháng")은 동 금액이다.
+const FULL_DONG = /(?<![\p{L}\d.,])([1-9]\d{0,2}(?:[.,]\d{3}){2,})(?![\d.,]*\d)/gu
+
+function withUnit(token: string, unit: string, rest?: string): number {
+  if (unit === 'm' || unit.startsWith('tr')) {
+    // "8,735tr"는 소수(8,735 triệu)이고, 이미 완성된 금액("8.000.000 triệu" 같은 오기)은 다시 곱하지 않는다.
+    const value = /^\d{1,2}[.,]\d{3}$/.test(token) ? parseFloat(token.replace(',', '.')) : tokenToNumber(token)
+    return value < 1000 ? Math.round((value + (rest ? Number(`0.${rest}`) : 0)) * MILLION) : value
+  }
+  const value = tokenToNumber(token)
+  return /^(?:k|ngh)/.test(unit) && value < 100_000 ? value * THOUSAND : value
+}
+
+/** 글에서 돈 단위가 붙은 금액을 나온 순서대로. 시간·인원·근무일 같은 숫자는 읽지 않는다. */
+export function readMoney(text: string): SalaryRange[] {
+  const lower = (text || '').normalize('NFC').toLowerCase()
+  const found = [...lower.matchAll(MONEY_RE)].flatMap((m) => {
+    const unit = m[2] ?? m[5]
+    if (!unit) return []
+    const from = withUnit(m[1], unit, m[2] ? m[3] : undefined)
+    const to = m[4] ? withUnit(m[4], m[5], m[6]) : from
+    return from > 0 && to > 0 ? [{ min: Math.min(from, to), max: Math.max(from, to) }] : []
+  })
+  if (found.length) return found
+  const full = [...lower.matchAll(FULL_DONG)].map((m) => tokenToNumber(m[1]))
+  return full.length ? [{ min: Math.min(...full), max: Math.max(...full) }] : []
+}
+
 const USD_RE = /\$|usd\b/
 const HOURLY_UNIT_RE = /đ\s*\/\s*(giờ|gio)|\/\s*(giờ|gio)|\/\s*h\b/
 const DAILY_UNIT_RE = /\/\s*ngày\b/
@@ -99,21 +133,29 @@ export function parseSalaryInfo(salary: string): SalaryInfo {
     return { range: null, isNegotiable: !!salary && isUnknownAmount(lower), currency, period }
   }
 
-  const isMillion = /triệu/.test(lower)
-  const isK = /\d\s*k\b/i.test(lower)
-  const nums = (lower.match(NUMBER_TOKEN_RE) ?? [])
-    .map(tokenToNumber)
-    .filter((n) => !isNaN(n) && n > 0)
-  if (nums.length === 0) return { range: null, isNegotiable: false, currency, period }
-
-  // 이미 완성된 큰 금액(자릿수 구분자로 파싱된 경우 등)까지 다시 곱하지
-  // 않도록, 아직 배율 접미사가 안 곱해진 작은 숫자에만 적용한다.
-  const scaled = nums.map((n) => {
-    if (isMillion && n < 1000) return n * MILLION
-    if (isK && n < 1000) return n * THOUSAND
-    return n
-  })
+  // 돈 단위가 붙은 금액이 있으면 그것만 읽는다("299.000đ / 8 giờ"의 8은 금액이 아니다).
+  const money = readMoney(lower).flatMap((r) => [r.min, r.max])
+  // 단위 없는 숫자는 예전처럼 읽되, 동으로 1.000 미만("Hoa hồng 50%", "LƯƠNG UPTO 2X", 시각)은 급여 금액이 아니다.
+  const least = currency === 'VND' ? 1000 : 1
+  const scaled = money.length ? money : (lower.match(NUMBER_TOKEN_RE) ?? []).map(tokenToNumber).filter((n) => n >= least)
+  if (scaled.length === 0) return { range: null, isNegotiable: false, currency, period }
   return { range: { min: Math.min(...scaled), max: Math.max(...scaled) }, isNegotiable: false, currency, period }
+}
+
+/**
+ * 공고 하나의 급여(월급순이 쓴다). 급여 글자에 지급 단위가 없으면 저장된 지급 단위(salaryPeriod)를 쓴다.
+ * 직무마다 급여가 다른 공고('Theo vị trí …')는 저장된 직무별 급여에서 같은 지급 단위끼리만 최소~최대로 읽고
+ * (월급이 있으면 월급), 직무별 급여가 없으면 금액을 모르는 공고다. 화면에 보이는 급여 글자는 바꾸지 않는다.
+ */
+export function jobSalaryInfo(job: Pick<Job, 'salary' | 'salaryPeriod' | 'salaryNote'>): SalaryInfo {
+  const roles = rolePayRows(job.salary, job.salaryNote).map((row) => parseSalaryInfo(row.amount)).filter((i) => i.range && i.currency === 'VND')
+  for (const period of ['month', 'day', 'shift', 'hour', 'unknown'] as const) {
+    const same = roles.filter((i) => i.period === period).map((i) => i.range!)
+    if (same.length) return { range: { min: Math.min(...same.map((r) => r.min)), max: Math.max(...same.map((r) => r.max)) }, isNegotiable: false, currency: 'VND', period }
+  }
+  const info = parseSalaryInfo(job.salary)
+  const stored = job.salaryPeriod && job.salaryPeriod !== 'other' ? job.salaryPeriod : 'unknown'
+  return info.period === 'unknown' ? { ...info, period: stored } : info
 }
 
 /** 예전 SalaryRange 반환 형태 — parseSalaryInfo의 range만 꺼낸다(하위 호환용,
@@ -182,14 +224,16 @@ export function salaryTierLabel(group: Pick<SalaryTierGroup, 'currency' | 'perio
  */
 export function groupJobsForSalarySort(jobs: Job[]): SalaryTierResult {
   const byKey = new Map<string, SalaryTierGroup>()
+  const middle = new Map<Job, number>()
   const unpriced: Job[] = []
 
   for (const job of jobs) {
-    const info = parseSalaryInfo(job.salary)
+    const info = jobSalaryInfo(job)
     if (!info.range) {
       unpriced.push(job)
       continue
     }
+    middle.set(job, (info.range.min + info.range.max) / 2)
     const key = `${info.currency}:${info.period}`
     let group = byKey.get(key)
     if (!group) {
@@ -202,13 +246,7 @@ export function groupJobsForSalarySort(jobs: Job[]): SalaryTierResult {
   const groups = [...byKey.values()]
     .map((g) => ({
       ...g,
-      jobs: [...g.jobs].sort((a, b) => {
-        const am = parseSalaryInfo(a.salary).range
-        const bm = parseSalaryInfo(b.salary).range
-        const aMid = am ? (am.min + am.max) / 2 : 0
-        const bMid = bm ? (bm.min + bm.max) / 2 : 0
-        return bMid - aMid
-      }),
+      jobs: [...g.jobs].sort((a, b) => middle.get(b)! - middle.get(a)!),
     }))
     // 가장 표본이 많은(=현재 이 사이트에서 가장 흔한) 집단을 먼저 보여준다 —
     // 특정 통화/주기를 임의로 "기본"이라고 우선시하지 않기 위한 중립적 기준.
