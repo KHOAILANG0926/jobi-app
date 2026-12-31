@@ -4,6 +4,7 @@
 // 다시 처리할 이유가 실제로 있는 공고만 고른다. 읽는 규칙 코드 자체는 바꾸지 않는다(규칙 함수는 그대로).
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
+import { needsPosterSql } from './poster-lines.mjs'
 
 const md5 = (s) => createHash('md5').update(s).digest('hex')
 const lib = (f) => readFileSync(new URL(`../../src/lib/${f}`, import.meta.url), 'utf8')
@@ -35,8 +36,9 @@ export function judgeStamp(read = (f) => readFileSync(new URL(`../../${f}`, impo
 
 /** 관리자 선택 반영 줄(끝에 「// @admin-picks」 표시)은 규칙 지문에서 뺀다(대표 2026-12-17 관리자 분류 재사용).
  *  그 줄은 규칙이 아니라 관리자 결정을 넘기는 연결이고, 결정이 바뀐 공고는 아래 needsFillSql의 관리자 선택 조건이 그 공고 하나만 다시 고른다.
- *  이 줄들이 지문에 들어가면 연결을 넣는 것만으로 기준 시각 이후 공고 전부를 다시 만들고 AI(급여·근무시간)를 다시 부른다 — 일괄 재처리 금지. */
-export const executorRules = (source) => String(source).split('\n').filter((line) => !line.includes('// @admin-picks')).join('\n')
+ *  이 줄들이 지문에 들어가면 연결을 넣는 것만으로 기준 시각 이후 공고 전부를 다시 만들고 AI(급여·근무시간)를 다시 부른다 — 일괄 재처리 금지.
+ *  포스터 줄 넣기(끝에 「// @poster-lines」 표시, 대표 2026-12-31)도 같다: 포스터가 있는 공고만 아래 needsPosterSql 조건이 고르고, 포스터 없는 공고는 다시 만들지 않는다. */
+export const executorRules = (source) => String(source).split('\n').filter((line) => !line.includes('// @admin-picks') && !line.includes('// @poster-lines')).join('\n')
 
 /** 1회 건수·실패 횟수 상한 줄(끝에 「// @run-limit」 표시, ai-limits.mjs)도 규칙이 아니라서 지문에서 뺀다 — 상한을 넣거나 고친 것만으로 공고 전부를 다시 읽지 않게(대표 2026-12-27 비용 폭주 방지). */
 export const ruleSource = (source) => String(source).split('\n').filter((line) => !line.includes('// @run-limit')).join('\n')
@@ -67,6 +69,7 @@ export function needsFillSql(a, stamps) {
                join public.detail_line_kinds k on k.line_key = lk.key
                where (${df}->'kinds'->>lk.key) is distinct from (k.section || ':' || k.decided_by))
     or ${adminPickChangedSql(a)}
+    or ${needsPosterSql(a)}
   )`
 }
 

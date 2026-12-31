@@ -3,6 +3,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
 import { needsFillSql, contentHashSql, fillStages, kindStamp, classifyNeedSql, fillStamps, executorRules } from './fill-scope.mjs'
+import { posterHash } from './poster-lines.mjs'
 import { settledSql } from '../ops/inspect-scope.mjs'
 import { canSkipRecord } from '../ops/inspect-scope.mjs'
 import { KIND_RULES } from '../../src/lib/jobDetailFill.ts'
@@ -27,9 +28,13 @@ assert.notEqual(fillStamps(KIND_RULES, 'executor v1\nconst x = 1').build, real.b
 {
   const executor = readFileSync(new URL('./detail-fill.mjs', import.meta.url), 'utf8')
   const marked = executor.split('\n').filter((l) => l.includes('// @admin-picks'))
+  const posters = executor.split('\n').filter((l) => l.includes('// @poster-lines'))
   assert.ok(marked.length >= 3, '상세요강 실행기에 관리자 선택 연결 줄이 있음')
   for (const l of marked) assert.doesNotMatch(l.replace(/\/\/ @admin-picks.*$/, ''), /\bLINE_KINDS\s*=|\bSTAMPS\b|kindStamp|job_judgment_write/, '연결 줄은 규칙·지문·저장을 바꾸지 않는다: ' + l.trim())
-  assert.equal(executorRules(executor).split('\n').length, executor.split('\n').length - marked.length)
+  assert.equal(executorRules(executor).split('\n').length, executor.split('\n').length - marked.length - posters.length)
+  // 포스터 줄 넣기(대표 2026-12-31)도 지문 밖 — 포스터 없는 공고를 다시 만들지 않는다. 표시 줄이 급여·시간·저장 규칙을 바꾸지 않는지도 본다.
+  assert.ok(posters.length >= 5, '상세요강 실행기에 포스터 줄 연결이 있음')
+  for (const l of posters) assert.doesNotMatch(l.replace(/\/\/ @poster-lines.*$/, ''), /\bLINE_KINDS\s*=|\bSTAMPS\b|kindStamp|job_judgment_write|fillSalary|readPayTime/, '포스터 연결 줄은 규칙·지문·저장을 바꾸지 않는다: ' + l.trim())
 }
 
 // ── 검사표 건너뛰기(2026-12-10): 같은 결과·내용·공개 상태면 보류 공고(비공개)도 다시 기록하지 않는다
@@ -69,6 +74,16 @@ async function run(total) {
   await db.exec(`insert into public.local_jobs(id, origin, description, source_text, active) values (${total + 1}, 'crawler', 'n', 'n', false), (${total + 2}, 'crawler', 'n', 'n', false), (${total + 3}, 'crawler', 'n', 'n', false)`)
   ;[n, ms] = await timed(); assert.equal(n, 3, '새 공고 3건만'); out.newJobs = ms
   await db.exec(`delete from public.local_jobs where id > ${total}`)
+  // 포스터 줄(대표 2026-12-31): 글과 AI 판독 포스터 글자가 둘 다 있고 아직 고르지 않은 공고만. 내용 지문은 그대로 두고 본다
+  await db.exec(`update public.local_jobs set ocr_text = 'Nhân viên đóng gói' where id in (7, 8, 9)`)
+  await db.exec(`update public.local_jobs set source_text = '' where id = 9`)
+  await db.exec(`update public.local_jobs j set ocr_check = jsonb_set(j.ocr_check || case when id = 8 then '{}'::jsonb else '{"reader":"ai-v1"}'::jsonb end, '{detail_fill,hash}', to_jsonb(${contentHashSql('j')})) where id in (7, 8, 9)`)
+  assert.equal(await count('and id = 7'), 1, '글 + 포스터 글자 → 대상')
+  assert.equal(await count(), 1, 'AI 판독이 아닌 글자·원문 없는 공고·포스터 없는 공고 → 대상 아님')
+  await db.query(`update public.local_jobs set ocr_check = jsonb_set(ocr_check, '{detail_fill,poster}', $1::jsonb) where id = 7`, [JSON.stringify({ hash: posterHash('s7', 'Nhân viên đóng gói'), lines: [] })])
+  assert.equal(await count(), 0, '고른 기록이 있으면 다시 묻지 않음(JS 지문 = SQL 지문)')
+  await db.exec(`update public.local_jobs j set ocr_text = null, source_text = 's' || id where id in (7, 8, 9)`)
+  await db.exec(`update public.local_jobs j set ocr_check = jsonb_set(j.ocr_check, '{detail_fill,hash}', to_jsonb(${contentHashSql('j')})) where id in (7, 8, 9)`)
   // 번호표 한 줄 추가: 그 줄을 쓰는 공고만(예전에는 전부)
   await db.exec(`insert into public.detail_line_kinds values ('knew', '05', 'ai')`)
   assert.equal(await count(), 0, '아무 공고도 안 쓰는 새 줄 → 0건')

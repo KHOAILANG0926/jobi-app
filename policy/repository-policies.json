@@ -724,10 +724,12 @@
         "Lee 2026-10-30",
         "Lee 2026-11-04",
         "Lee 2026-12-08",
-        "대표 2026-12-21"
+        "대표 2026-12-21",
+        "대표 2026-12-31"
       ],
       "code": [
         "src/lib/jobDescriptionBuild.ts",
+        "scripts/ocr/poster-lines.mjs",
         "src/lib/jobDetailSections.ts",
         "supabase/migrations/20261221160000_public_contact_hide.sql",
         "src/lib/JobContactLink.tsx",
@@ -735,6 +737,8 @@
       ],
       "tests": [
         "src/lib/jobDescriptionBuild.test.ts",
+        "api/_intake-finish.test.ts",
+        "scripts/ocr/fill-scope.test.mjs",
         "src/lib/jobDetailSections.test.ts",
         "supabase/tests/public_contact_hide.pglite.test.mjs",
         "supabase/tests/public_contact_hide.local.sql",
@@ -747,7 +751,13 @@
             "src/lib/jobDetailSections.test.ts"
           ]
         },
-        "src/lib/jobDescriptionBuild.ts"
+        "src/lib/jobDescriptionBuild.ts",
+        {
+          "path": "scripts/ocr/poster-lines.mjs",
+          "tests": [
+            "api/_intake-finish.test.ts"
+          ]
+        }
       ],
       "status": "정상",
       "issue": null,

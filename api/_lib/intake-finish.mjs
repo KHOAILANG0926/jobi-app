@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { compareIndependent, compareWithOcr, posterFields } from '../../scripts/ocr/ocr-compare.mjs'
 import { planSalaryAmounts, planSalaryFill } from '../../scripts/ocr/salary-fill.mjs'
+import { posterLinesFor, posterSources } from '../../scripts/ocr/poster-lines.mjs'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { MULTI_ROLE_SALARY } from '../../src/lib/salaryReader.ts'
 import { rolePayNote } from '../../scripts/ocr/role-pay.mjs'
@@ -80,7 +81,9 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   try { picks = parts.adminPicks ? await parts.adminPicks() : [] } catch { return stop('admin_picks_unavailable') }
   const rawSource = [source, poster].filter((x) => !blank(x)).join('\n')
   const addresses = [next.location, ...(Array.isArray(next.work_locations) ? next.work_locations : []).map((w) => w?.raw_address)]
-  const sources = [{ name: 'source_text', text: source }, { name: 'ocr_text', text: poster || null }]
+  //  포스터에만 있는 채용 내용도 넣는다(대표 2026-12-31, poster-lines.mjs — 등록 뒤 보충과 같은 읽기). 사진만 있는 글은 원문이 이미 포스터 글자다. 못 읽어도 등록·공개는 막지 않고 등록 뒤 보충이 이어서 한다.
+  const picked = await posterLinesFor({ source_text: source, ocr_text: poster }, fromPoster ? async () => [] : parts.readPosterLines ?? (async () => { throw new Error('no_reader') }))
+  const sources = posterSources(source, poster, picked?.lines)
   const build = () => buildDescriptionFromSources(sources, {
     title: next.title, company: next.company, contactName: next.contact_name, salary: next.salary,
     dutiesUnspecified: current.split(/\r?\n/).some((line) => line.trim() === UNSPECIFIED_DUTIES_NOTICE),
@@ -124,7 +127,7 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
     original_description: next.description !== current ? current : null,
     ocr: compared ? { text: poster, check: { status: compared.status, reader: OCR_READER, compare_version: OCR_COMPARE_VERSION, checked_at: now(), ...(gone ? { unavailable_images: gone } : {}), mismatches: compared.mismatches } } : null,
     detail_fill: { mode: 'rebuild', by: 'intake', checked_at: now(), unclassified: built.unclassified.map((u) => u.line), still_missing: [],
-      dropped: built.dropped.map(({ line, reason }) => ({ line, reason })), annotations: built.annotations },
+      dropped: built.dropped.map(({ line, reason }) => ({ line, reason })), annotations: built.annotations, ...(picked?.hash ? { poster: { hash: picked.hash, lines: picked.lines } } : {}) },
     benefits_ai: { by: 'intake', found: guarded.benefits, applied: flags, checked_at: now() },
     // 공통 관리자 복리후생을 이 공고 몫으로(저장하지 않음 — 저장 뒤 기록 줄로 남기고 반영은 관리자 선택 반영 lee-benefit-picks가 한다, 재판정과 같은 길)
     admin_reuse: adminBenefitReuse(picks, null, aiSource, next.description),
