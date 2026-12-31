@@ -6,7 +6,7 @@
  */
 // 화면이 실제로 보여 주는 것(detailSections)과 그 소제목 낱말(headingOf)만 만드는 쪽에서 읽는다 — 검사 대상 자체이기 때문. 나머지 읽기는 검사기 전용(inspectReading, R2 #753).
 import { bare, detailSections, headingOf, phonesIn, salaryAmounts, stripPhones, type ShownAbove } from './jobDetailSections.ts'
-import { sourceLines, covers, sameLine, timeRanges, promoLike, contactRepeat, hasPayAmount, MEAL_WORDS, withoutGuardWord, cardReadableSalary, enoughContact, hasEmailContact } from './inspectReading.ts'
+import { decorLine, sourceLines, covers, sameLine, timeRanges, promoLike, contactRepeat, hasPayAmount, MEAL_WORDS, withoutGuardWord, cardReadableSalary, enoughContact, hasEmailContact } from './inspectReading.ts'
 
 export interface InspectInput extends ShownAbove {
   id: number
@@ -25,6 +25,8 @@ export interface InspectInput extends ShownAbove {
   dormitory?: boolean | null
   meal_provided?: boolean | null
   unclassified_lines?: string[]
+  /** 포스터 정리가 장식(로고·구호·빈 이름표)으로 뺀 원문 줄 */
+  decor_lines?: string[]
   /** 상세요강 보충(detail-fill) 뒤에도 원문에서 빠진 줄 — 이미 계산된 값(ocr_check.detail_fill.still_missing). */
   still_missing_lines?: string[]
   /** 회사명(원문 줄 빠짐 검사에서 회사명만 있는 줄은 위쪽에 보이므로 허용) */
@@ -205,6 +207,7 @@ export function inspectJob(j: InspectInput): InspectResult {
       const rest = stripPhones(line, new Set(numbers))
       if (!rest || shown.some((d) => sameLine(d, rest) || covers(d, rest))) return false
     }
+    if ((j.decor_lines ?? []).includes(line) && decorLine(line)) return false   // 대표 2026-12-31: 포스터 글자의 로고·구호·빈 이름표(정리가 뺀 줄이면서 숫자·채용 낱말이 없는 것만)
     if (promoLike(line) || contactRepeat(line, shown)) return false   // 2026-11-04 Lee: 걸러낸 홍보 문구·반복 연락처는 빠짐이 아님(뺀 줄 목록은 detail_fill.dropped)
     const b = bare(line)
     if (!b) return false
