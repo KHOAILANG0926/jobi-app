@@ -100,3 +100,11 @@ console.log('jobRolePresentation #5247 numbered role headings passed')
   assert(roleConditionSummary('3 Nam & Nữ Phục Vụ : 7tr5~ 12tr\nSdt: 0833.210.308') === null, 'single inline role is not multi-role')
   console.log('jobRolePresentation: inline count + role : amount lines (6337) pass')
 }
+
+// 2026-12-31 #7816 꼴: 업무 줄의 "lương"(급여 계산 업무)은 직무 급여가 아니다. 협의 급여 줄은 그대로 급여 줄.
+{
+  const work = _rsl('NHÂN VIÊN HÀNH CHÍNH — Thực hiện chấm công, tổng hợp lương và theo dõi chế độ.\nNHÂN VIÊN DỰ ÁN — Theo dõi giờ làm.')
+  if (work.length) throw new Error('duty line shown as pay ' + JSON.stringify(work))
+  const deal = JSON.stringify(_rsl('NHÂN VIÊN HÀNH CHÍNH — Lương: thoả thuận\nNHÂN VIÊN DỰ ÁN — Lương thỏa thuận'))
+  if (deal !== JSON.stringify(['Hành chính: thoả thuận', 'Dự án: Lương thỏa thuận'])) throw new Error('negotiable pay ' + deal)
+}
