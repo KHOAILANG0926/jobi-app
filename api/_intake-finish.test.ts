@@ -1,6 +1,6 @@
 // 받는 곳의 저장 전 완성·저장 뒤 공개 시험(#1503 5-1). 부품(AI·DB)은 가짜로 꽂고, 판정은 실제 부품(상세요강 만들기·복리후생 검사·포스터 대조·검사표)이 한다.
 // DB 함수(job_intake_publish)와 기존 공개 트리거까지의 실제 연결은 supabase/tests/job_intake_publish.concurrent.mjs·intake_publish_flow가 실제 PostgreSQL에서 본다.
-import { arrangePoster, hoursAreInterview, posterHash, posterPlanFor, readPosterPlanByAi } from '../scripts/ocr/poster-lines.mjs'
+import { arrangePoster, hoursAreInterview, posterHash, posterPlanFor, readPosterPlanByAi, firstReadCut, numbered } from '../scripts/ocr/poster-lines.mjs'
 import { decorLine } from '../src/lib/inspectReading.ts'
 import { completeBranch, publishSaved, doneMarks, benefitSuggestions, IMAGE_GONE, INSPECT_VERSION, OCR_COMPARE_VERSION, OCR_READER } from './_lib/intake-finish.mjs'
 import { benefitHash, benefitHashPrefix, benefitSource, CLASSIFY_MODEL, contentHashJs } from '../scripts/ocr/fill-scope.mjs'
@@ -91,6 +91,15 @@ function parts(over: Job = {}) {
   const shared = 'CÔNG TY A\nPhúc lợi\nKỹ sư QE\nPháp chế\n(Tiếng trung)'
   const p3 = await readPosterPlanByAi({ text: shared, poster: 'x', fromPoster: true }, async () => ({ roles: [], items: [{ n: ['P3', 'P5'], s: '01' }, { n: ['P4', 'P5'], s: '01' }], decor: ['P1', 'P2'], interview: [5] }))
   eq([arrangePoster({ description: '', lines: [], unclassified: [], dropped: [], annotations: [] }, p3, { source_text: shared, ocr_text: 'x', fromPoster: true, company: 'Công ty A' }).lines.map((l: Job) => l.line), p3.interview], [['Kỹ sư QE (Tiếng trung)', 'Pháp chế (Tiếng trung)'], ['P5']], '공통 조건·회사 이름')
+  // 사진만 있는 글의 첫 판독이 끊긴 경우(#9503·#9592): 다시 읽은 글자에서 빠진 직무를 더하고, 끊긴 줄은 온전한 줄로 대신한다. 끊기지 않았으면 두 번 넣지 않는다
+  const row = (no: number, role: string, pay: string, lang: string) => `${no} ${role} 01 - Thu nhập ${pay}tr/ tháng - Đóng bảo hiểm ngay - Tốt nghiệp cao đẳng - ${lang} thành thạo.`
+  const full = ['CIBON TUYỂN DỤNG', row(1, 'QUẢN LÝ KHO', '20 - 30', 'Tiếng Anh'), row(2, 'NHÂN VIÊN THU MUA', '15 - 25', 'Tiếng Trung')].join('\n')
+  const cut = full.slice(0, full.indexOf('Tiếng Anh') + 5)
+  eq([firstReadCut(cut, full), firstReadCut(full, full.replace('Đóng', 'Dóng')), firstReadCut(full, cut)], [true, false, false], '끊긴 판독만')
+  eq([...numbered(cut, full, true).keys()], ['P1', 'I2', 'I3'], '끊긴 줄 대신 온전한 줄 + 빠진 직무')
+  eq([...numbered(full, full.replace('Đóng', 'Dóng'), true).keys()], ['P1', 'P2', 'P3'], '온전한 판독은 한 벌만')
+  const before = { roles: [], items: [{ n: ['P2'], s: '01' }], decor: ['P1'], same: [], interview: [] }
+  eq(arrangePoster({ description: '', lines: [], unclassified: [], dropped: [], annotations: [] }, before, { source_text: cut, ocr_text: full, fromPoster: true }).lines.map((l: Job) => l.line), [cut.split('\n')[1]], '다시 읽기 전 정리도 깨지지 않는다')
   // 줄을 많이 빠뜨린 답·모양이 틀린 답은 쓰지 않는다
   for (const bad of [{ roles: [], items: [{ n: ['P1'], s: '01' }] }, { items: 'x' }]) { let threw = false; try { await readPosterPlanByAi({ text: many, poster: '' }, async () => bad) } catch { threw = true } ok(threw, '불완전한 답은 오류') }
   // 같은 글·포스터는 다시 묻지 않는다. 면접 시간이 다른 줄에도 근무시간으로 있으면 지우지 않는다
