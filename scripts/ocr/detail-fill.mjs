@@ -12,6 +12,7 @@ import { fillSalary } from './salary-fill.mjs'
 import { fillStamps, needsFillSql, contentHashSql, contentHashJs, fillStages, kindStamp, intakeAskedSql } from './fill-scope.mjs'
 import { lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { adminLineKinds, decisionArtifactPicks, DECISION_ARTIFACT_KIND } from '../../src/lib/adminPicks.ts'   // @admin-picks 관리자 칸 결정(대표 2026-12-17 관리자 분류 재사용) — 이 표시 줄들은 규칙 지문 밖(fill-scope executorRules)
+import { posterLinesFor, posterSources, posterHash } from './poster-lines.mjs'   // @poster-lines 포스터에만 있는 채용 내용(대표 2026-12-31) — 이 표시 줄들은 규칙 지문 밖(fill-scope executorRules, 포스터 있는 공고만 needsPosterSql이 고름)
 import { fillUrgent } from './urgent-fill.mjs'
 import { openLimits } from './ai-limits.mjs'   // @run-limit 1회 건수·실패 횟수 상한(대표 2026-12-27) — 이 표시 줄들은 규칙 지문 밖(fill-scope ruleSource)
 import { readWorkTime } from '../../src/lib/jobDescriptionExtract.ts'
@@ -55,6 +56,15 @@ async function readWorkDaysOnce(job) {
   daysRead.set(key, got)
   return got
 }
+const posterFor = async (job) => {   // @poster-lines
+  const saved = job.detail_fill?.poster ?? null, input = posterHash(job.source_text, job.ocr_text)   // @poster-lines
+  if (job.test_job) return posterLinesFor({ ...job, saved }, async () => [])   // @poster-lines 시험 공고는 AI를 부르지 않는다
+  const asks = String(job.source_text ?? '').trim() && String(job.ocr_text ?? '').trim() && saved?.hash !== input   // @poster-lines
+  const allowed = !asks || await limits.allow(job.id, 'poster-lines', input)   // @poster-lines
+  const got = await posterLinesFor({ ...job, saved }, allowed ? undefined : async () => { throw new Error('limit') })   // @poster-lines
+  if (got?.error && allowed) { await limits.fail(job.id, 'poster-lines', input, got.error); console.log(`#${job.id} 포스터 줄 읽기 못 함 — 지난번 그대로, 다음 실행에 다시`) }   // @poster-lines
+  return got   // @poster-lines
+}   // @poster-lines
 try {
   const { rows } = await client.query(`
     select j.id, j.origin, j.title, j.company, j.contact_name, j.salary, j.salary_period, j.salary_min, j.salary_max, j.salary_currency, j.salary_negotiable, j.urgent, j.age_requirement, j.gender_requirement, j.education, j.preference, j.num_hires, j.language_requirement, j.required_documents, j.hours, j.work_days, j.shift_type, j.rotating_shifts, j.employer_phone, j.contact_zalo, j.location, j.description, j.source_text, j.images, j.ocr_check->'detail_fill'->>'block' as prev_block, j.ocr_check->'business_type'->>'duty' as duty_line, j.ocr_text as raw_ocr_text, j.ocr_check->'detail_fill' as detail_fill, ${contentHashSql('j')} as content_now,
@@ -120,6 +130,8 @@ try {
         valueGroups: [[job.hours, job.work_days]], lineKinds: LINE_KINDS, phones: [job.employer_phone, job.contact_zalo], addresses: [job.location, ...job.addresses] }
       ctx.lineKinds = adminLineKinds(LINE_KINDS, ADMIN_PICKS, job.id, [job.source_text, job.ocr_text].filter(Boolean).join('\n'))   // @admin-picks 이 공고 결정 > 공통 결정(표현이 글자 그대로 같을 때) > 기존 칸 표
       const sources = [{ name: 'source_text', text: job.source_text }, { name: 'ocr_text', text: job.ocr_text }]
+      const poster = await posterFor(job)   // @poster-lines
+      if (poster) sources.splice(0, sources.length, ...posterSources(job.source_text, job.ocr_text, poster.lines))   // @poster-lines
       let next = current, record, usedLines = []
       if (String(job.source_text ?? '').trim()) {
         // 원문이 있으면: AI가 쓴 글을 쓰지 않고 원문에서 다시 만든다(글자 그대로, 화면 글자·중복·위쪽 정보 반복 제거).
@@ -155,6 +167,7 @@ try {
       const fillHash = contentHashJs({ description: next, source_text: job.source_text, ocr_text: job.raw_ocr_text, duty: job.duty_line })
       Object.assign(record, { stamps: STAMPS }, kindStamp(usedLines, LINE_KINDS))
       record.admin_at = ADMIN_AT   // @admin-picks
+      if (poster?.hash) record.poster = { hash: poster.hash, lines: poster.lines }   // @poster-lines 읽지 못했으면 지난 기록 그대로 → 다음 실행이 다시 묻는다
       await client.query('select public.job_judgment_write($1, $2::jsonb)',
         [job.id, JSON.stringify({ description: next, merge: { detail_fill: { ...record, hash: fillHash } } })])
       if (descChanged) { changed++; console.log(`#${job.id} ${record.mode === 'rebuild' ? '원문에서 다시 만듦' : '빠진 줄 보충'} (새 종류 ${record.unclassified.length})`) } else same++

@@ -1,5 +1,6 @@
 // 받는 곳의 저장 전 완성·저장 뒤 공개 시험(#1503 5-1). 부품(AI·DB)은 가짜로 꽂고, 판정은 실제 부품(상세요강 만들기·복리후생 검사·포스터 대조·검사표)이 한다.
 // DB 함수(job_intake_publish)와 기존 공개 트리거까지의 실제 연결은 supabase/tests/job_intake_publish.concurrent.mjs·intake_publish_flow가 실제 PostgreSQL에서 본다.
+import { posterHash, posterLinesFor, readPosterLinesByAi } from '../scripts/ocr/poster-lines.mjs'
 import { completeBranch, publishSaved, doneMarks, benefitSuggestions, IMAGE_GONE, INSPECT_VERSION, OCR_COMPARE_VERSION, OCR_READER } from './_lib/intake-finish.mjs'
 import { benefitHash, benefitHashPrefix, benefitSource, CLASSIFY_MODEL, contentHashJs } from '../scripts/ocr/fill-scope.mjs'
 import { BENEFIT_CODES } from '../src/lib/aiClassifyGuard.ts'
@@ -51,6 +52,33 @@ function parts(over: Job = {}) {
   eq([job._finish.ocr, job._finish.detail_fill.mode, job._finish.detail_fill.unclassified, job._finish.benefits_ai.applied], [null, 'rebuild', [], ['shuttle_bus']], '저장 뒤 쓸 기록')
   eq(job._finish.original_description, '[source:muaban] Tuyển công nhân đóng gói', '원래 글은 보관용으로 남긴다')
   eq([p.calls.image.length, p.calls.pay, p.calls.classify.length], [0, 1, 1], 'AI는 급여·근무시간 1번 + 칸·복리후생 1번')
+}
+
+// ── 1-1. 포스터에만 있는 채용 내용도 상세요강에 넣는다(대표 2026-12-31, 실제 공고 T&P FreshFoods — 글은 두 줄, 내용은 포스터에만) ──
+{
+  const text = 'Công ty TNHH Thực Phẩm Sạch Thương Mại T&P\nTuyển dụng vị trí: Nhân viên sản xuất'
+  const poster = ['FreshFoods', 'Chất lượng từ trái tim', 'CẦN TÌM ĐỒNG ĐỘI', 'Nhân viên đóng gói', 'Nhân viên giao hàng xe máy', 'Nhân viên phụ kho', 'Nhân viên sản xuất bò công nghệ', 'Nhân viên sơ chế',
+    'Địa chỉ làm việc:', 'Nội Viên, Tân Chi, Bắc Ninh', 'Liên hệ ngay: 0965757721', 'Thưởng lương tháng thứ 13, thưởng hiệu quả công việc cả năm, thưởng lễ, tết'].join('\n')
+  const want = ['Nhân viên đóng gói', 'Nhân viên giao hàng xe máy', 'Nhân viên phụ kho', 'Nhân viên sản xuất bò công nghệ', 'Nhân viên sơ chế', 'Thưởng lương tháng thứ 13, thưởng hiệu quả công việc cả năm, thưởng lễ, tết']
+  const base = () => post({ company: 'Công ty TNHH Thực Phẩm Sạch Thương Mại T&P', title: 'Nhân viên sản xuất', source_text: text, location: 'Nội Viên, Tân Chi, Bắc Ninh', employer_phone: '0965757721' })
+  const none = { readImage: async () => poster, readPayTime: async () => ({ salary: null, work: {}, reason: 'ok' }) }
+  const job = base()
+  eq(await completeBranch(job, parts({ ...none, readPosterLines: (input: Job) => readPosterLinesByAi(input as never, async () => ({ lines: [...want, 'Lương 20 triệu'] })) }), { imageUrls: ['https://s/p.jpg'], now: NOW }), true, '완성됨')
+  for (const line of want) ok(job.description.includes(line), `포스터 내용이 상세요강에 있다: ${line}`)
+  ok(!/Chất lượng từ trái tim|CẦN TÌM|Nội Viên|0965757721/.test(job.description), '구호·주소·전화 조각은 넣지 않는다')
+  ok(!job.description.includes('20 triệu'), '포스터에 없는 말(지어낸 줄)은 버린다')
+  eq(job._finish.detail_fill.poster, { hash: posterHash(text, poster), lines: want }, '고른 줄 기록 — 등록 뒤 보충이 다시 묻지 않는다')
+  // AI를 못 부르면 등록·공개는 그대로, 기록이 없어 등록 뒤 보충이 이어서 한다
+  const down = base()
+  eq([await completeBranch(down, parts({ ...none, readPosterLines: async () => { throw new Error('AI HTTP 529') } }), { imageUrls: ['https://s/p.jpg'], now: NOW }), down._finish.detail_fill.poster, down.description.includes('Nhân viên đóng gói')], [true, undefined, false], '못 읽어도 막지 않는다')
+  // 등록 뒤 보충: 같은 글·포스터는 다시 묻지 않고, 바뀌었는데 못 읽으면 지난번 줄 가운데 포스터에 남은 것만 쓴다
+  let asks = 0
+  const read = async () => { asks++; return want }
+  const saved = { hash: posterHash(text, poster), lines: want }
+  eq([await posterLinesFor({ source_text: text, ocr_text: poster, saved }, read), asks], [saved, 0], '같은 글·포스터 → 저장된 줄')
+  const kept = await posterLinesFor({ source_text: text + ' mới', ocr_text: 'Nhân viên đóng gói', saved }, async () => { throw new Error('limit') })
+  eq([kept.hash, kept.lines], [saved.hash, ['Nhân viên đóng gói']], '못 읽으면 지난 기록 유지(지문이 달라 다음에 다시)')
+  eq(await posterLinesFor({ source_text: text, ocr_text: null }, read), null, '포스터가 없으면 하지 않는다')
 }
 
 // ── 1-2. 직무마다 급여가 다르면 짝을 급여 메모 칸에(대표 2026-12-26). 급여 칸은 그대로, 못 읽어도 등록·공개는 계속 ──
