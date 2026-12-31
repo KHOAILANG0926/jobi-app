@@ -102,7 +102,7 @@ export function planSql(text, { guard = false } = {}) {
       `select coalesce(string_agg(b.key, ', ' order by b.key), '없음') as out_of_scope_fields, 1 / (case when count(*) = 0 then 1 else 0 end) as scope_fields_ok ${diff} and b.key <> all(${arr});`)
   } else if (ingest) sql.push(ingest)
   sql.push('set transaction read only;', ...display, ...queries, 'commit;')
-  return { ok: true, sql: sql.join('\n') + '\n', writes: Boolean(ingest), scope }
+  return { ok: true, sql: sql.join('\n') + '\n', writes: Boolean(ingest), scope, queries }
 }
 
 // CLI: node scripts/ops/run-sql-plan.mjs <원본.sql> → 실행할 SQL(범위 확인 포함)을 표준 출력, 거부면 이유와 종료 코드 1
