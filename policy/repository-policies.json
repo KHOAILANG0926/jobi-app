@@ -842,6 +842,27 @@
       ]
     },
     {
+      "id": "P-OPS-SQL-READONLY",
+      "title": "운영 배포 잠금(S6) 중 읽기 전용 조회 SQL 자동 통과 — 쓰기 없음·개인정보 가림 확인된 새 조회 파일뿐일 때만",
+      "doc": "CLAUDE.md",
+      "section": "운영 DB 직접 접근 금지",
+      "decisions": [
+        "대표 2026-12-31"
+      ],
+      "code": [
+        "scripts/ci/ops-sql-readonly.mjs",
+        "scripts/ci/approval-checks.mjs"
+      ],
+      "tests": [
+        "scripts/ci/ops-sql-readonly.test.mjs"
+      ],
+      "guarded": [
+        "scripts/ci/ops-sql-readonly.mjs"
+      ],
+      "status": "정상",
+      "issue": null
+    },
+    {
       "id": "P-APPROVAL-GATE",
       "title": "자동 병합과 수동 Approve 구분 — 판정은 decision-approval-gate 한 곳",
       "doc": "CLAUDE.md",
