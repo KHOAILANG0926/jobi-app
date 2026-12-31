@@ -120,3 +120,13 @@ export function brokenCompanyLine(shownLine: string | null | undefined, company:
   const removed = fold(cut).split(' ').filter(Boolean)
   return !removed.length || removed.every((w) => LEGAL_FORM.has(w)) || !/[\s\-–—,:|(]$/u.test(cut)
 }
+
+/** 포스터 글자의 장식 줄(로고·구호·"TUYỂN DỤNG" 띠·값 없는 이름표)로 빼도 되는 줄인가 — 대표 2026-12-31 포스터 정리. AI가 장식이라고 답한 줄에만 물어보는 안전 조건이다.
+ *  숫자·연락처·채용 조건·직무 낱말이 하나라도 있으면 장식이 아니다(원문 빠짐 0). 목록 번호 하나만 있는 줄은 장식이다. */
+const DECOR_FACT = / (?:luong|thu nhap|thuong|phu cap|tro cap|bao hiem|bhxh|trieu|kinh nghiem|tot nghiep|bang cap|tuoi|nam|nu|tieng (?:anh|trung|han|nhat)|ca|gio|ngay|tuan|thang|tang ca|nghi|ktx|ky tuc|dua don|bua an|com|ho so|cv|phong van|dia chi|dia diem|kcn|khu cong nghiep|nhan vien|cong nhan|ky su|ky thuat|quan ly|chu quan|giam doc|truong|pho|tro ly|thu ky|ke toan|chuyen vien|to truong|thu kho|lao cong|tap vu|bao ve|phuc vu|pha che|lai xe|phien dich|thu mua|san xuat|chat luong|full|part|thoi vu|chinh thuc|sinh vien) /
+export function decorLine(line: string): boolean {
+  const t = String(line).trim()
+  if (/^\d{1,2}[.)]?$/.test(t)) return true
+  if (/\d/.test(t) || t.length > 80 || /@|https?:/i.test(t)) return false
+  return /[:：]$/.test(t) || !DECOR_FACT.test(' ' + fold(t).replace(/[^a-z0-9]+/g, ' ') + ' ')
+}

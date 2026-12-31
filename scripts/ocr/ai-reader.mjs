@@ -31,7 +31,7 @@ export async function readImageAI(file, { apiKey = process.env.ANTHROPIC_API_KEY
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 2000,
+      max_tokens: 8000,   // 2000이면 긴 포스터의 뒷부분이 말없이 잘렸다(2026-12-31 #9503·#9592)
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: mediaType(buf), data: buf.toString('base64') } },
         { type: 'text', text: PROMPT },
@@ -40,5 +40,6 @@ export async function readImageAI(file, { apiKey = process.env.ANTHROPIC_API_KEY
   })
   if (!r.ok) throw new Error(`AI 판독 HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`)
   const j = await r.json()
+  if (j.stop_reason === 'max_tokens') throw new Error('AI 판독 끊김(cut_off)')   // 잘린 글자를 전부 읽은 것으로 저장하지 않는다
   return (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n')
 }

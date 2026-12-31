@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto'
 import { compareIndependent, compareWithOcr, posterFields } from '../../scripts/ocr/ocr-compare.mjs'
 import { planSalaryAmounts, planSalaryFill } from '../../scripts/ocr/salary-fill.mjs'
-import { posterLinesFor, posterSources } from '../../scripts/ocr/poster-lines.mjs'
+import { arrangePoster, hoursAreInterview, posterPlanFor } from '../../scripts/ocr/poster-lines.mjs'
 import { buildDescriptionFromSources, UNSPECIFIED_DUTIES_NOTICE } from '../../src/lib/jobDescriptionBuild.ts'
 import { MULTI_ROLE_SALARY } from '../../src/lib/salaryReader.ts'
 import { rolePayNote } from '../../scripts/ocr/role-pay.mjs'
@@ -82,13 +82,15 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
   const rawSource = [source, poster].filter((x) => !blank(x)).join('\n')
   const addresses = [next.location, ...(Array.isArray(next.work_locations) ? next.work_locations : []).map((w) => w?.raw_address)]
   //  포스터에만 있는 채용 내용도 넣는다(대표 2026-12-31, poster-lines.mjs — 등록 뒤 보충과 같은 읽기). 사진만 있는 글은 원문이 이미 포스터 글자다. 못 읽어도 등록·공개는 막지 않고 등록 뒤 보충이 이어서 한다.
-  const picked = await posterLinesFor({ source_text: source, ocr_text: poster }, fromPoster ? async () => [] : parts.readPosterLines ?? (async () => { throw new Error('no_reader') }))
-  const sources = posterSources(source, poster, picked?.lines)
-  const build = () => buildDescriptionFromSources(sources, {
+  const posterIn = { source_text: source, ocr_text: poster, fromPoster }
+  const picked = await posterPlanFor({ ...posterIn, images: imageUrls }, parts.readPosterPlan ?? (async () => { throw new Error('no_reader') }))
+  if (work.hours && next.hours === work.hours && hoursAreInterview(next.hours, picked?.plan, posterIn)) next.hours = null   // 면접 시간을 근무시간 칸에 넣지 않는다
+  const sources = [{ name: 'source_text', text: source }, { name: 'ocr_text', text: poster || null }]
+  const build = () => arrangePoster(buildDescriptionFromSources(sources, {
     title: next.title, company: next.company, contactName: next.contact_name, salary: next.salary,
     dutiesUnspecified: current.split(/\r?\n/).some((line) => line.trim() === UNSPECIFIED_DUTIES_NOTICE),
     values: [next.age_requirement, next.gender_requirement, next.education, next.preference, next.num_hires, next.language_requirement, next.required_documents],
-    valueGroups: [[next.hours, next.work_days]], lineKinds: adminLineKinds(kinds, picks, null, rawSource), phones: [next.employer_phone, next.contact_zalo], addresses })
+    valueGroups: [[next.hours, next.work_days]], lineKinds: adminLineKinds(kinds, picks, null, rawSource), phones: [next.employer_phone, next.contact_zalo], addresses }), picked?.plan, { ...posterIn, company: next.company, lineKinds: adminLineKinds(kinds, picks, null, rawSource) })
   let built = build()
 
   // ④ 칸을 못 정한 줄·복리후생: AI 한 번(ai-classify.mjs와 같은 지시문·같은 검사). 새로 정한 칸은 번호표에 저장하고 상세요강을 다시 만든다.
@@ -127,7 +129,7 @@ export async function completeBranch(branch, parts, { imageUrls = [], now = () =
     original_description: next.description !== current ? current : null,
     ocr: compared ? { text: poster, check: { status: compared.status, reader: OCR_READER, compare_version: OCR_COMPARE_VERSION, checked_at: now(), ...(gone ? { unavailable_images: gone } : {}), mismatches: compared.mismatches } } : null,
     detail_fill: { mode: 'rebuild', by: 'intake', checked_at: now(), unclassified: built.unclassified.map((u) => u.line), still_missing: [],
-      dropped: built.dropped.map(({ line, reason }) => ({ line, reason })), annotations: built.annotations, ...(picked?.hash ? { poster: { hash: picked.hash, lines: picked.lines } } : {}) },
+      dropped: built.dropped.map(({ line, reason }) => ({ line, reason })), annotations: built.annotations, ...(picked?.hash ? { poster: { hash: picked.hash, plan: picked.plan } } : {}) },
     benefits_ai: { by: 'intake', found: guarded.benefits, applied: flags, checked_at: now() },
     // 공통 관리자 복리후생을 이 공고 몫으로(저장하지 않음 — 저장 뒤 기록 줄로 남기고 반영은 관리자 선택 반영 lee-benefit-picks가 한다, 재판정과 같은 길)
     admin_reuse: adminBenefitReuse(picks, null, aiSource, next.description),
@@ -184,7 +186,7 @@ export async function publishSaved(id, branch, parts, { now = () => new Date().t
     const row = await parts.readRow(id)
     if (!row) return { published: false, reason: 'missing' }
     // 아직 저장 전인 기록(포스터 대조·못 정한 줄)은 지금 쓰려는 값으로 본다 — DB 함수가 같은 값을 같은 문장에서 쓴다
-    const checked = inspectJob(inspectInput({ ...row, ocr_status: fin.ocr?.check.status ?? row.ocr_status, unclassified: fin.detail_fill.unclassified, still_missing: fin.detail_fill.still_missing }))
+    const checked = inspectJob(inspectInput({ ...row, ocr_status: fin.ocr?.check.status ?? row.ocr_status, unclassified: fin.detail_fill.unclassified, still_missing: fin.detail_fill.still_missing, decor_lines: fin.detail_fill.dropped.filter((d) => d.reason === 'poster_decor').map((d) => d.line) }))
     const decided = publishDecision(checked, { active: false, admin_hidden: row.admin_hidden, hold: true, application_deadline: row.application_deadline })
     // 사유 기록: 공개를 막은 항목(blocking)과 막지 않은 참고 항목(reference)을 코드로만(원문 글자 없음) — 판정과 같은 한 곳(jobInspect.blocksPublish)
     const blocked = !decided.publishable ? { reason: 'inspect_failed', ...inspectDiagnosis(checked) } : !decided.active ? { reason: 'closed' } : null

@@ -51,6 +51,7 @@ try {
            j.image_url, j.images, j.company_domain, j.logo_lookup->>'result' as logo_result, j.created_at,
            coalesce(j.ocr_check->'detail_fill'->'unclassified', '[]'::jsonb) as unclassified,
            coalesce(j.ocr_check->'detail_fill'->'still_missing', '[]'::jsonb) as still_missing,
+           coalesce((select jsonb_agg(d->>'line') from jsonb_array_elements(coalesce(j.ocr_check->'detail_fill'->'dropped', '[]'::jsonb)) d where d->>'reason' = 'poster_decor'), '[]'::jsonb) as decor_lines,
            j.ocr_check->'inspect' as prev, j.ocr_check->'screen_audit' as screen_audit,
            coalesce((select array_agg(w.raw_address) from public.job_work_locations w where w.job_id = j.id), '{}') as addresses,
            -- 2026-11-07 수평 전개(#5599): 화면(src/lib/jobCoords.ts precise·mapR1 locationPoints)과 같은 기준.

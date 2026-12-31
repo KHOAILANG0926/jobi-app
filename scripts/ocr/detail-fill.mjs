@@ -12,7 +12,8 @@ import { fillSalary } from './salary-fill.mjs'
 import { fillStamps, needsFillSql, contentHashSql, contentHashJs, fillStages, kindStamp, intakeAskedSql } from './fill-scope.mjs'
 import { lineKey } from '../../src/lib/aiClassifyGuard.ts'
 import { adminLineKinds, decisionArtifactPicks, DECISION_ARTIFACT_KIND } from '../../src/lib/adminPicks.ts'   // @admin-picks 관리자 칸 결정(대표 2026-12-17 관리자 분류 재사용) — 이 표시 줄들은 규칙 지문 밖(fill-scope executorRules)
-import { posterLinesFor, posterSources, posterHash } from './poster-lines.mjs'   // @poster-lines 포스터에만 있는 채용 내용(대표 2026-12-31) — 이 표시 줄들은 규칙 지문 밖(fill-scope executorRules, 포스터 있는 공고만 needsPosterSql이 고름)
+import { arrangePoster, posterHash, posterPlanFor } from './poster-lines.mjs'   // @poster-lines 포스터에만 있는 채용 내용(대표 2026-12-31) — 이 표시 줄들은 규칙 지문 밖(fill-scope executorRules, 포스터 있는 공고만 needsPosterSql이 고름)
+import { posterSourceSql } from './fill-scope.mjs'   // @poster-lines
 import { fillUrgent } from './urgent-fill.mjs'
 import { openLimits } from './ai-limits.mjs'   // @run-limit 1회 건수·실패 횟수 상한(대표 2026-12-27) — 이 표시 줄들은 규칙 지문 밖(fill-scope ruleSource)
 import { readWorkTime } from '../../src/lib/jobDescriptionExtract.ts'
@@ -57,12 +58,13 @@ async function readWorkDaysOnce(job) {
   return got
 }
 const posterFor = async (job) => {   // @poster-lines
+  if (job.test_job) return null   // @poster-lines 시험 공고는 AI를 부르지 않는다
   const saved = job.detail_fill?.poster ?? null, input = posterHash(job.source_text, job.ocr_text)   // @poster-lines
-  if (job.test_job) return posterLinesFor({ ...job, saved }, async () => [])   // @poster-lines 시험 공고는 AI를 부르지 않는다
   const asks = String(job.source_text ?? '').trim() && String(job.ocr_text ?? '').trim() && saved?.hash !== input   // @poster-lines
-  const allowed = !asks || await limits.allow(job.id, 'poster-lines', input)   // @poster-lines
-  const got = await posterLinesFor({ ...job, saved }, allowed ? undefined : async () => { throw new Error('limit') })   // @poster-lines
-  if (got?.error && allowed) { await limits.fail(job.id, 'poster-lines', input, got.error); console.log(`#${job.id} 포스터 줄 읽기 못 함 — 지난번 그대로, 다음 실행에 다시`) }   // @poster-lines
+  if (asks && !(await limits.allow(job.id, 'poster-lines', input))) return { error: 'limit' }   // @poster-lines
+  const images = (Array.isArray(job.images) ? job.images : []).map((x) => (typeof x === 'string' ? x : x?.url ?? x?.path)).filter(Boolean).map((u) => (/^https?:/.test(u) ? u : `${String(process.env.SUPABASE_URL ?? '').replace(/\/+$/, '')}/storage/v1/object/public/job-images/${u.replace(/^\/+/, '')}`))   // @poster-lines
+  const got = await posterPlanFor({ source_text: job.source_text, ocr_text: job.ocr_text, fromPoster: job.from_poster, saved, images })   // @poster-lines
+  if (got?.error) { await limits.fail(job.id, 'poster-lines', input, got.error); console.log(`#${job.id} 포스터 정리 못 함: ${String(got.error?.message ?? '').slice(0, 60)} — 지금 글 그대로, 다음 실행에 다시`) }   // @poster-lines
   return got   // @poster-lines
 }   // @poster-lines
 try {
@@ -70,6 +72,7 @@ try {
     select j.id, j.origin, j.title, j.company, j.contact_name, j.salary, j.salary_period, j.salary_min, j.salary_max, j.salary_currency, j.salary_negotiable, j.urgent, j.age_requirement, j.gender_requirement, j.education, j.preference, j.num_hires, j.language_requirement, j.required_documents, j.hours, j.work_days, j.shift_type, j.rotating_shifts, j.employer_phone, j.contact_zalo, j.location, j.description, j.source_text, j.images, j.ocr_check->'detail_fill'->>'block' as prev_block, j.ocr_check->'business_type'->>'duty' as duty_line, j.ocr_text as raw_ocr_text, j.ocr_check->'detail_fill' as detail_fill, ${contentHashSql('j')} as content_now,
            case when j.ocr_check->>'reader' = 'ai-v1' then j.ocr_text end as ocr_text,
            coalesce((select array_agg(w.raw_address) from public.job_work_locations w where w.job_id = j.id), '{}') as addresses,
+           ${posterSourceSql('j')} as from_poster, j.images,   -- // @poster-lines 원문이 사진 판독 글자인 공고
            ${testJobSql('j')} as test_job, ${intakeAskedSql('j', 'work_days')} as intake_days
     from public.local_jobs j
     -- 시험 공고(관리자 줄 고르기 E2E)도 상세요강 다시 만들기는 한다 — 그 시험이 이 단계를 확인한다. AI 호출(근무일)만 뺀다(readWorkDaysOnce).
@@ -131,11 +134,13 @@ try {
       ctx.lineKinds = adminLineKinds(LINE_KINDS, ADMIN_PICKS, job.id, [job.source_text, job.ocr_text].filter(Boolean).join('\n'))   // @admin-picks 이 공고 결정 > 공통 결정(표현이 글자 그대로 같을 때) > 기존 칸 표
       const sources = [{ name: 'source_text', text: job.source_text }, { name: 'ocr_text', text: job.ocr_text }]
       const poster = await posterFor(job)   // @poster-lines
-      if (poster) sources.splice(0, sources.length, ...posterSources(job.source_text, job.ocr_text, poster.lines))   // @poster-lines
+      if (poster?.error && job.detail_fill?.poster?.hash && !stages.salary && !stages.hours) continue   // @poster-lines 이미 정리된 공고는 다시 읽지 못했다고 정리 전 모양으로 되돌리지 않는다
+      const posterIn = { source_text: job.source_text, ocr_text: job.ocr_text, fromPoster: job.from_poster, company: job.company, lineKinds: ctx.lineKinds }   // @poster-lines
       let next = current, record, usedLines = []
       if (String(job.source_text ?? '').trim()) {
         // 원문이 있으면: AI가 쓴 글을 쓰지 않고 원문에서 다시 만든다(글자 그대로, 화면 글자·중복·위쪽 정보 반복 제거).
         const b = buildDescriptionFromSources(sources, ctx)
+        Object.assign(b, arrangePoster(b, poster?.plan, posterIn))   // @poster-lines
         // 맨 앞 출처 표시([source:…])는 이어 붙인다 — 수집기 기존 공고 조회·출처 구분이 이 표시를 쓴다(#6454).
         if (b.description.trim()) next = keepSourceTag(current, b.description)
         usedLines = [...b.lines.map((l) => lineKey(l.line)), ...b.dropped.map((d) => lineKey(d.line)), ...b.unclassified.map((u) => lineKey(u.line))]
@@ -167,7 +172,7 @@ try {
       const fillHash = contentHashJs({ description: next, source_text: job.source_text, ocr_text: job.raw_ocr_text, duty: job.duty_line })
       Object.assign(record, { stamps: STAMPS }, kindStamp(usedLines, LINE_KINDS))
       record.admin_at = ADMIN_AT   // @admin-picks
-      if (poster?.hash) record.poster = { hash: poster.hash, lines: poster.lines }   // @poster-lines 읽지 못했으면 지난 기록 그대로 → 다음 실행이 다시 묻는다
+      if (poster?.hash) record.poster = { hash: poster.hash, plan: poster.plan }   // @poster-lines 못 읽었으면 기록 없음 → 다음 실행이 다시 묻는다
       await client.query('select public.job_judgment_write($1, $2::jsonb)',
         [job.id, JSON.stringify({ description: next, merge: { detail_fill: { ...record, hash: fillHash } } })])
       if (descChanged) { changed++; console.log(`#${job.id} ${record.mode === 'rebuild' ? '원문에서 다시 만듦' : '빠진 줄 보충'} (새 종류 ${record.unclassified.length})`) } else same++

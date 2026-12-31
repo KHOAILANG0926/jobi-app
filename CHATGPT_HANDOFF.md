@@ -1,6 +1,6 @@
 # HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
 ## 현재 작업
-- 12-31(Claude, 크롤링방): 포스터에만 있는 채용 내용을 상세요강에 넣는 PR(`scripts/ocr/poster-lines.mjs`). 대기: 대표 Approve → 병합 → 포스터 공고(약 87건) 자동 보충 → 화면 확인.
+- 12-31(Claude, 크롤링방): 포스터 내용 넣기(#2016) 운영 반영. 이어서 직무별 조건·끊김·로고 줄 정리 PR(가지 `claude/poster-arrange-1231`). 대기: 대표 Approve → 판독 교정 실행(`ai-reader-calibration` 수동) → 병합 → 포스터 공고 자동 재정리 → 77건 재대조.
 - 12-30(Claude, 광고방): 공고·검색 HTML에 전체 공고 대신 그 화면 값만 싣는 PR(`renderPage`·`useServerView`). 병합 뒤 운영 화면 용량 다시 재기.
 - 12-30(Claude, 크롤링방): 서버 실행 지역 미국 → 싱가포르(`vercel.json`) PR. 대기: 대표 Approve → 배포 → 공고 상세 첫 응답 다시 재기(전 5.0~6.7초).
 - 12-29(Claude, 이슈 #1925): 새 글과 함께 미리 조회한 좌표(`lat`·`lng`·`formatted_address`·`location_source`)를 받는 PR. 대기: 대표 Approve. 별도(대표): 새 Google 키 값을 Vercel `GOOGLE_PLACES_API_KEY`(Production)에 바꿔 넣고 재배포.
