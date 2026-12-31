@@ -1,4 +1,4 @@
-import { needsGoogleSignup, loginMethodOf, passwordProblem } from './accountSecurity.ts'
+import { appBase, needsGoogleSignup, loginMethodOf, passwordProblem } from './accountSecurity.ts'
 function equal(a: unknown, b: unknown, m: string) { if (a !== b) throw new Error(`${m}: ${String(a)} != ${String(b)}`) }
 
 equal(loginMethodOf({ app_metadata: { provider: 'email', zalo_id: 'z1' }, identities: [{ provider: 'email' }] }), 'zalo', 'Zalo 계정은 email 방식으로 만들어져도 Zalo')
@@ -16,4 +16,7 @@ equal(needsGoogleSignup({ ...google, created_at: '2026-12-25T09:58:00Z' }, now),
 equal(needsGoogleSignup({ ...google, created_at: '2026-12-20T09:58:00Z' }, now), false, '전부터 있던 계정은 바로 로그인')
 equal(needsGoogleSignup({ ...google, created_at: '2026-12-25T09:58:00Z', user_metadata: { terms_agreed_at: 'x' } }, now), false, '이미 동의함')
 equal(needsGoogleSignup({ app_metadata: { provider: 'email' }, created_at: '2026-12-25T09:58:00Z' }, now), false, '이메일 계정은 대상 아님')
+// 앱에서 시작한 Zalo·Google 로그인은 앱으로, 웹에서 시작한 것은 웹으로 돌아온다(대표 2026-12-30 앱 로그인도 PC와 같게)
+for (const p of ['/app', '/app/', '/app/dang-nhap', '/app?x=1']) equal(appBase(p), '/app', `${p} = 앱`)
+for (const p of ['', '/', '/dang-nhap', '/apple', '/viec-lam/app/1']) equal(appBase(p), '', `${p} = 웹`)
 console.log('accountSecurity ok')

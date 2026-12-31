@@ -1,0 +1,36 @@
+/* 앱 로그인·가입 — 웹(src/pages/login.css)과 같은 모양(대표 2026-12-30). 앱은 웹 css를 가져오지 않으므로 치수·색을 여기 옮겨 둔다. */
+.app-login { padding: 20px 24px 32px; text-align: center; }
+.app-login__logo { width: 230px; height: auto; }
+.app-login__lead { margin: 28px 0 24px; color: #1b1d20; font-size: 20px; font-weight: 700; line-height: 1.6; }
+.app-login__lead span { display: block; }
+.app-login__title { margin: 24px 0; color: #1b1d20; font-size: 22px; font-weight: 800; }
+.app-login__sub { margin: 14px 0 20px; color: #777; font-size: 15px; line-height: 1.5; }
+.app-login__form { display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.app-login__way { position: relative; width: 100%; height: 56px; padding: 0 48px; border: 1px solid #dcdfe3; border-radius: 6px; background: #fff; color: #1b1d20; font: inherit; font-size: 15px; font-weight: 700; text-align: center; cursor: pointer; }
+.app-login__way svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.app-login__way--zalo { border-color: #0068ff; background: #0068ff; color: #fff; }
+.app-login__or { display: flex; align-items: center; gap: 12px; margin: 8px 0; color: var(--app-muted); font-size: 14px; }
+.app-login__or::before, .app-login__or::after { content: ''; flex: 1; height: 1px; background: #e5e8eb; }
+.app-login__input { width: 100%; height: 54px; box-sizing: border-box; padding: 0 14px; border: 1px solid #d6dbe0; border-radius: 6px; background: #fff; color: var(--app-text); font: inherit; font-size: 16px; }
+.app-login__input:focus { outline: none; border-color: #111827; }
+.app-login__pw { position: relative; display: block; }
+.app-login__pw .app-login__input { padding-right: 52px; }
+.app-login__pw .app-icon-btn { position: absolute; right: 6px; top: 7px; color: #94a3b8; }
+.app-login__forgot { margin: 0; text-align: right; font-size: 14px; }
+.app-login__forgot a { color: #6b7280; font-weight: 600; text-decoration: none; }
+.app-login__submit { width: 100%; height: 56px; border: 0; border-radius: 6px; background: var(--app-primary); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.app-login__submit:disabled { opacity: .6; cursor: default; }
+.app-login__agree { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0 4px; color: #1b1d20; font-size: 14px; line-height: 1.5; cursor: pointer; }
+.app-login__agree input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #e60012; }
+.app-login__agree a { color: inherit; font-weight: 700; text-decoration: underline; }
+.app-login__note { margin: 0 0 8px; color: #4b5563; font-size: 15px; line-height: 1.6; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.app-login__foot { margin: 24px 0 0; color: var(--app-muted); font-size: 15px; text-align: center; }
+.app-login__foot a { color: var(--app-primary); font-weight: 700; text-decoration: none; }
+.app-login__foot button { min-height: 40px; padding: 0 8px; border: 0; background: none; color: #6b7280; font: inherit; font-weight: 600; cursor: pointer; }
+.app-login__roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 -12px; }
+.app-login__role { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 12px 12px; border: 2px solid #e8eaed; border-radius: 16px; background: #fff; color: #222; font: inherit; text-align: center; cursor: pointer; }
+.app-login__role strong { font-size: 18px; font-weight: 800; }
+.app-login__role-desc { min-height: 3.6em; color: #888; font-size: 13px; line-height: 1.4; }
+.app-login__role img { width: 110px; height: 110px; margin: 4px 0; object-fit: contain; }
+.app-login__role-btn { display: block; box-sizing: border-box; width: 100%; margin-top: auto; padding: 13px 4px; border-radius: 10px; background: #f97316; color: #fff; font-size: 14px; font-weight: 700; }
+.app-login__role--employer .app-login__role-btn { background: #2563eb; }

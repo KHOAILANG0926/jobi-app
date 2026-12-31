@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { supabase } from '../lib/supabase'
+import { appBase } from '../lib/accountSecurity'
 import { syncAccountCvOnLogin } from '../lib/cvAccountSync'
 
 export type UserRole = 'seeker' | 'employer'
@@ -129,7 +130,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // fallback.
     // open redirect 방지 — 내부 절대경로만 저장한다(sanitizeInternalRedirect 참고).
     const safeRedirect = sanitizeInternalRedirect(redirectTo)
-    if (safeRedirect) sessionStorage.setItem('zalo_redirect', safeRedirect)
+    if (appBase(window.location.pathname)) {
+      sessionStorage.setItem('zalo_redirect', '/app' + (safeRedirect ?? (role === 'employer' ? '/biz' : '/')))
+      sessionStorage.setItem('vgb-app-session', '1') // 돌아오는 웹 화면(/zalo-callback)도 광고 없이 연다(index.html vgb-ad-loader)
+    } else if (safeRedirect) sessionStorage.setItem('zalo_redirect', safeRedirect)
     else sessionStorage.removeItem('zalo_redirect')
     if (role) sessionStorage.setItem('zalo_role', role)
     else sessionStorage.removeItem('zalo_role')
@@ -154,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const path = role === 'employer' ? '/dang-ky?role=employer' : role ? back ?? '/' : `/dang-ky?moi=google${back ? `&redirect=${encodeURIComponent(back)}` : ''}`
     void supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin + path, queryParams: { prompt: 'select_account' } },
+      options: { redirectTo: window.location.origin + appBase(window.location.pathname) + path, queryParams: { prompt: 'select_account' } },
     })
   }, [])
 
