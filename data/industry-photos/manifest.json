@@ -4197,6 +4197,307 @@
         "via": "원본 눈 확인"
       },
       "sha256": "b2677722dc65e63895aced72046e2cc29e20478c8d97e06e268cf134d6c61a40"
+    },
+    {
+      "id": "security_guard_001",
+      "file": "/images/industry/by_job/security_guard_001.webp",
+      "group": "dich_vu",
+      "roles": [
+        "540"
+      ],
+      "env": null,
+      "kind": "stock",
+      "source": "security_guard_001",
+      "scene": "안전 조끼를 입고 무전기를 든 경비원의 뒷모습",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "49e1d50dd2c503a09fcebf88b671743f82580c603d0d72191c453f7609ab32c9"
+    },
+    {
+      "id": "shop_counter_001",
+      "file": "/images/industry/by_job/shop_counter_001.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "shop_counter_001",
+      "scene": "앞치마를 두른 매장 직원이 포장한 물건과 결제기를 앞에 둔 계산대(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "b6618c79fbaf18b7467c5992c54ebd961b2e7216bb527170c57c1f4f18d98776",
+      "fits": [
+        "521",
+        "522",
+        "523",
+        "524"
+      ]
+    },
+    {
+      "id": "shop_counter_002",
+      "file": "/images/industry/by_job/shop_counter_002.webp",
+      "group": "quan_ly_ban_hang",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "shop_counter_002",
+      "scene": "매장 직원이 계산대에서 결제기를 쓰는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "cf60e2920676dc96289ae97ae65be23bce9677ab8fe9b4aedbbcb0a7a393fe7d",
+      "fits": [
+        "521",
+        "522",
+        "523",
+        "524"
+      ]
+    },
+    {
+      "id": "warehouse_boxes_001",
+      "file": "/images/industry/by_job/warehouse_boxes_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "warehouse_boxes_001",
+      "scene": "넓은 창고에서 종이 상자를 정리하는 작업자들(멀리, 얼굴 알아볼 수 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "14b077bebf603ebc93c4154a6cbd357d578bae5ceaf5242333189490c820d94f",
+      "fits": [
+        "9333",
+        "9329"
+      ]
+    },
+    {
+      "id": "warehouse_boxes_002",
+      "file": "/images/industry/by_job/warehouse_boxes_002.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "warehouse_boxes_002",
+      "scene": "창고 앞에서 종이 상자를 나르는 작업자(모자, 얼굴 알아볼 수 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "7abc418d9d4ad0540560c3cf327a584909bcd705f01d096f48a22c061239624b",
+      "fits": [
+        "9333"
+      ]
+    },
+    {
+      "id": "packing_box_001",
+      "file": "/images/industry/by_job/packing_box_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "packing_box_001",
+      "scene": "종이 상자를 테이프로 봉하는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "aaf0b84f8f30a062727504d7ae6d19dfe1cae9ed780c42ed000fdc9f1894a563",
+      "fits": [
+        "9321",
+        "9329"
+      ]
+    },
+    {
+      "id": "packing_box_002",
+      "file": "/images/industry/by_job/packing_box_002.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "packing_box_002",
+      "scene": "종이 상자에 빨간 테이프를 붙이는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "9461ab42c3e9ee16577ce6e0367e38d2e79e914e11ccd2a50c37b95a5c4321eb",
+      "fits": [
+        "9321"
+      ]
+    },
+    {
+      "id": "real_estate_keys_001",
+      "file": "/images/industry/by_job/real_estate_keys_001.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "3334"
+      ],
+      "env": null,
+      "kind": "stock",
+      "source": "real_estate_keys_001",
+      "scene": "집 열쇠를 건네는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "bf1efe1f9c68be2c676b375eafc9850f07a1dd004c42443ca21a1d41cb3d2c05"
+    },
+    {
+      "id": "business_sales_001",
+      "file": "/images/industry/by_job/business_sales_001.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "2433",
+        "332",
+        "3331",
+        "3332",
+        "3333",
+        "3339"
+      ],
+      "env": null,
+      "kind": "stock",
+      "source": "business_sales_001",
+      "scene": "서류와 노트북이 놓인 책상 위에서 악수하는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "780483761d5e070776f70d3271b3ef4918cd5f87ddfa37c2ca2227bc34ab3e9d"
+    },
+    {
+      "id": "business_sales_002",
+      "file": "/images/industry/by_job/business_sales_002.webp",
+      "group": "cskh_kinh_doanh",
+      "roles": [
+        "2433",
+        "332",
+        "3331",
+        "3332",
+        "3333",
+        "3339"
+      ],
+      "env": null,
+      "kind": "stock",
+      "source": "business_sales_002",
+      "scene": "노트북 옆에서 서류를 함께 보는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "45f15a03384fe1a029acf1b3352e7691c2aa54d5bae79d2e4500e05d1f25befa"
+    },
+    {
+      "id": "cnc_technician_001",
+      "file": "/images/industry/by_job/cnc_technician_001.webp",
+      "group": "cntt_ky_thuat",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "cnc_technician_001",
+      "scene": "CNC 기계 축을 공구로 조이는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "e0ed147888366c8a9496774177dc502fced0a51725ea4cd2919b8f0bbec11b93",
+      "fits": [
+        "3115",
+        "722",
+        "723"
+      ]
+    },
+    {
+      "id": "electrician_001",
+      "file": "/images/industry/by_job/electrician_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [
+        "741",
+        "742"
+      ],
+      "env": null,
+      "kind": "stock",
+      "source": "electrician_001",
+      "scene": "전기 배전반의 배선을 점검하는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "0ff32f1b1dbdace449ba303fc8751b18755259169c97ee9af03d80efd983ffc9"
+    },
+    {
+      "id": "cook_hands_001",
+      "file": "/images/industry/by_job/cook_hands_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "cook_hands_001",
+      "scene": "주방 조리대에서 재료를 손질하는 장갑 낀 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "be9171ec5830ec7e8117aee024faeb0d056508fa5db4a2dc474ec7714aa32ae1",
+      "fits": [
+        "512"
+      ]
+    },
+    {
+      "id": "waiter_plates_001",
+      "file": "/images/industry/by_job/waiter_plates_001.webp",
+      "group": "am_thuc_do_uong",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "waiter_plates_001",
+      "scene": "손님이 있는 식당에서 접시를 나르는 직원(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "027dcd6add441115ade1a5b8cf23ff4821bda95e6e1f359126c32a538d5163fa",
+      "fits": [
+        "513"
+      ]
+    },
+    {
+      "id": "baker_dough_001",
+      "file": "/images/industry/by_job/baker_dough_001.webp",
+      "group": "san_xuat_xay_dung",
+      "roles": [],
+      "env": null,
+      "kind": "stock",
+      "source": "baker_dough_001",
+      "scene": "밀가루가 깔린 작업대에서 빵 반죽을 다루는 손(얼굴 없음)",
+      "review": {
+        "by": "claude",
+        "at": "2026-12-29",
+        "via": "원본 눈 확인"
+      },
+      "sha256": "a47bc0a2805b17235dc08903c369ccb5f4f3cbc0f5c68770e1f5ac1985309341",
+      "fits": [
+        "7512"
+      ]
     }
   ]
 }
