@@ -16,7 +16,7 @@ export function inspectInput(job: Record<string, any>): InspectInput {
     valueGroups: [[job.hours, job.work_days]],
     category: job.category, occupation_code: job.occupation_code, active: job.active, admin_hidden: job.admin_hidden,
     image_count: job.image_count, ocr_status: job.ocr_status, pin: job.pin, unlocated_reason: job.unlocated_reason,
-    shuttle_bus: job.shuttle_bus, dormitory: job.dormitory, meal_provided: job.meal_provided, unclassified_lines: job.unclassified,
+    shuttle_bus: job.shuttle_bus, dormitory: job.dormitory, meal_provided: job.meal_provided, unclassified_lines: job.unclassified, decor_lines: job.decor_lines ?? [],
     still_missing_lines: job.still_missing,
   }
 }

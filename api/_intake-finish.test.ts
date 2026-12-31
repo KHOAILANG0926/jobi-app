@@ -1,6 +1,7 @@
 // 받는 곳의 저장 전 완성·저장 뒤 공개 시험(#1503 5-1). 부품(AI·DB)은 가짜로 꽂고, 판정은 실제 부품(상세요강 만들기·복리후생 검사·포스터 대조·검사표)이 한다.
 // DB 함수(job_intake_publish)와 기존 공개 트리거까지의 실제 연결은 supabase/tests/job_intake_publish.concurrent.mjs·intake_publish_flow가 실제 PostgreSQL에서 본다.
-import { posterHash, posterLinesFor, readPosterLinesByAi } from '../scripts/ocr/poster-lines.mjs'
+import { arrangePoster, hoursAreInterview, posterHash, posterPlanFor, readPosterPlanByAi } from '../scripts/ocr/poster-lines.mjs'
+import { decorLine } from '../src/lib/inspectReading.ts'
 import { completeBranch, publishSaved, doneMarks, benefitSuggestions, IMAGE_GONE, INSPECT_VERSION, OCR_COMPARE_VERSION, OCR_READER } from './_lib/intake-finish.mjs'
 import { benefitHash, benefitHashPrefix, benefitSource, CLASSIFY_MODEL, contentHashJs } from '../scripts/ocr/fill-scope.mjs'
 import { BENEFIT_CODES } from '../src/lib/aiClassifyGuard.ts'
@@ -54,31 +55,51 @@ function parts(over: Job = {}) {
   eq([p.calls.image.length, p.calls.pay, p.calls.classify.length], [0, 1, 1], 'AI는 급여·근무시간 1번 + 칸·복리후생 1번')
 }
 
-// ── 1-1. 포스터에만 있는 채용 내용도 상세요강에 넣는다(대표 2026-12-31, 실제 공고 T&P FreshFoods — 글은 두 줄, 내용은 포스터에만) ──
+// ── 1-1. 포스터 정리(대표 2026-12-31): 포스터에만 있는 내용도 넣고, 직무마다 다른 조건은 직무 이름을 붙이고, 로고·구호는 뺀다 ──
 {
   const text = 'Công ty TNHH Thực Phẩm Sạch Thương Mại T&P\nTuyển dụng vị trí: Nhân viên sản xuất'
-  const poster = ['FreshFoods', 'Chất lượng từ trái tim', 'CẦN TÌM ĐỒNG ĐỘI', 'Nhân viên đóng gói', 'Nhân viên giao hàng xe máy', 'Nhân viên phụ kho', 'Nhân viên sản xuất bò công nghệ', 'Nhân viên sơ chế',
-    'Địa chỉ làm việc:', 'Nội Viên, Tân Chi, Bắc Ninh', 'Liên hệ ngay: 0965757721', 'Thưởng lương tháng thứ 13, thưởng hiệu quả công việc cả năm, thưởng lễ, tết'].join('\n')
-  const want = ['Nhân viên đóng gói', 'Nhân viên giao hàng xe máy', 'Nhân viên phụ kho', 'Nhân viên sản xuất bò công nghệ', 'Nhân viên sơ chế', 'Thưởng lương tháng thứ 13, thưởng hiệu quả công việc cả năm, thưởng lễ, tết']
-  const base = () => post({ company: 'Công ty TNHH Thực Phẩm Sạch Thương Mại T&P', title: 'Nhân viên sản xuất', source_text: text, location: 'Nội Viên, Tân Chi, Bắc Ninh', employer_phone: '0965757721' })
-  const none = { readImage: async () => poster, readPayTime: async () => ({ salary: null, work: {}, reason: 'ok' }) }
+  const poster = ['FreshFoods', 'Chất lượng từ trái tim', 'Nhân viên', 'đóng gói', 'Nhân viên sản xuất', 'bò công nghệ', 'Thưởng lương tháng thứ 13, thưởng lễ, tết', 'PHỎNG VẤN', '08:00 – 16:00'].join('\n')
+  const base = () => post({ company: 'Công ty TNHH Thực Phẩm Sạch Thương Mại T&P', title: 'Nhân viên sản xuất', source_text: text, location: 'Nội Viên, Tân Chi, Bắc Ninh' })
+  const answer = { roles: [], items: [{ n: ['P2'], s: '01' }, { n: ['I3', 'I4'], s: '01' }, { n: ['I5', 'I6'], s: '01' }, { n: ['I7'], s: '04' }, { n: ['I8', 'I9'], s: '06' }], decor: ['P1', 'I1', 'I2'], same: [], interview: ['I9'] }
+  const none = { readImage: async () => poster, readPayTime: async () => ({ salary: null, work: { hours: '08:00 – 16:00' }, reason: 'ok' }) }
+  const opt = { imageUrls: ['https://s/p.jpg'], now: NOW }
   const job = base()
-  eq(await completeBranch(job, parts({ ...none, readPosterLines: (input: Job) => readPosterLinesByAi(input as never, async () => ({ lines: [...want, 'Lương 20 triệu'] })) }), { imageUrls: ['https://s/p.jpg'], now: NOW }), true, '완성됨')
-  for (const line of want) ok(job.description.includes(line), `포스터 내용이 상세요강에 있다: ${line}`)
-  ok(!/Chất lượng từ trái tim|CẦN TÌM|Nội Viên|0965757721/.test(job.description), '구호·주소·전화 조각은 넣지 않는다')
-  ok(!job.description.includes('20 triệu'), '포스터에 없는 말(지어낸 줄)은 버린다')
-  eq(job._finish.detail_fill.poster, { hash: posterHash(text, poster), lines: want }, '고른 줄 기록 — 등록 뒤 보충이 다시 묻지 않는다')
-  // AI를 못 부르면 등록·공개는 그대로, 기록이 없어 등록 뒤 보충이 이어서 한다
+  eq(await completeBranch(job, parts({ ...none, readPosterPlan: (input: Job) => readPosterPlanByAi(input as never, async () => answer) }), opt), true, '완성됨')
+  for (const line of ['Nhân viên đóng gói', 'Nhân viên sản xuất bò công nghệ', 'Thưởng lương tháng thứ 13, thưởng lễ, tết', 'PHỎNG VẤN 08:00 – 16:00']) ok(job.description.split('\n').includes(line), `나뉜 줄은 이어서 한 줄로: ${line}`)
+  ok(!/FreshFoods|trái tim/.test(job.description), '로고·구호는 넣지 않는다')
+  eq(job.hours ?? null, null, '면접 시간은 근무시간 칸에 넣지 않는다(#8876·#9594)')
+  eq([job._finish.detail_fill.poster.hash, job._finish.detail_fill.unclassified], [posterHash(text, poster), []], '정리 기록 — 등록 뒤 보충이 다시 묻지 않는다')
   const down = base()
-  eq([await completeBranch(down, parts({ ...none, readPosterLines: async () => { throw new Error('AI HTTP 529') } }), { imageUrls: ['https://s/p.jpg'], now: NOW }), down._finish.detail_fill.poster, down.description.includes('Nhân viên đóng gói')], [true, undefined, false], '못 읽어도 막지 않는다')
-  // 등록 뒤 보충: 같은 글·포스터는 다시 묻지 않고, 바뀌었는데 못 읽으면 지난번 줄 가운데 포스터에 남은 것만 쓴다
+  eq([await completeBranch(down, parts({ ...none, readPosterPlan: async () => { throw new Error('AI HTTP 529') } }), opt), down._finish.detail_fill.poster], [true, undefined], '못 읽어도 등록·공개는 막지 않는다')
+
+  // 여러 직무(#8902 포스터 모양): 같은 조건 글자가 직무마다 남고, 직무별 조건에 직무 이름이 붙는다
+  const many = ['ADTEK', 'TUYỂN DỤNG', 'Kỹ sư QE', '(Có kinh nghiệm + Tiếng trung)', 'Nhân viên pháp chế', '(Có kinh nghiệm + Tiếng trung)', 'TRỢ LÝ KẾ TOÁN', 'Nữ, tốt nghiệp đại học', 'Lương 20 triệu', 'Bao ăn ca'].join('\n')
+  const plan = await readPosterPlanByAi({ text: many, poster: 'đọc lại', fromPoster: true }, async () => ({ roles: ['Kỹ sư QE', 'Nhân viên pháp chế', 'TRỢ LÝ KẾ TOÁN', 'Giám đốc bịa đặt'],
+    items: [{ n: ['P3', 'P4'], s: '01', r: [0] }, { n: ['P5', 'P6'], s: '01', r: [1] }, { n: ['P7'], s: '01', r: [2] }, { n: ['P8'], s: '02', r: [2] }, { n: ['P9'], s: '04', r: [3] }], decor: ['P1', 'P2', 'P10'] }))
+  eq(plan.roles[3], null, '원문에 없는 직무 이름은 쓰지 않는다')
+  const built = arrangePoster({ description: 'x', lines: [], unclassified: [], dropped: [], annotations: [] }, plan, { source_text: many, ocr_text: 'đọc lại', fromPoster: true })
+  const rows = built.description.split('\n')
+  for (const line of ['Kỹ sư QE (Có kinh nghiệm + Tiếng trung)', 'Nhân viên pháp chế (Có kinh nghiệm + Tiếng trung)', 'TRỢ LÝ KẾ TOÁN: Nữ, tốt nghiệp đại học', 'Lương 20 triệu']) ok(rows.includes(line), `직무별 조건: ${line} / ${built.description}`)
+  ok(rows.includes('Bao ăn ca') || rows.some((l: string) => l.includes('Bao ăn ca')), 'AI가 장식이라고 해도 채용 낱말이 있으면 남긴다(원문 빠짐 0)')
+  ok(!rows.includes('ADTEK') && !rows.includes('TUYỂN DỤNG'), '로고·띠는 뺀다')
+  // 사진을 같이 보여 주고, 사진 주소를 못 열 때만 글자로 다시 묻는다. 겹친다고 답해도 다른 줄에 없는 숫자는 남긴다
+  const seenPrompts: unknown[] = []
+  const p2 = await readPosterPlanByAi({ text: 'Tuyển bếp', poster: 'Bếp chính\nThưởng 500k', images: ['https://s/p.jpg'] }, async (p: unknown) => { seenPrompts.push(p); if (Array.isArray(p)) throw new Error('AI HTTP 400: image'); return { roles: [], items: [{ n: ['P1'], s: '01' }], same: ['I1', 'I2'] } })
+  eq([seenPrompts.length, (seenPrompts[0] as Job[])[0].type, typeof seenPrompts[1]], [2, 'image', 'string'], '사진 먼저, 못 열면 글자로')
+  eq(arrangePoster({ description: '', lines: [], unclassified: [], dropped: [], annotations: [] }, p2, { source_text: 'Tuyển bếp', ocr_text: 'Bếp chính\nThưởng 500k' }).lines.map((l: Job) => l.line), ['Tuyển bếp', 'Thưởng 500k'], '새 숫자가 있는 줄은 남김')
+  // 한 번만 적힌 조건은 여러 직무가 함께 쓰고, 회사 이름만 있는 줄·제목 줄은 뺀다(#8387·#9502)
+  const shared = 'CÔNG TY A\nPhúc lợi\nKỹ sư QE\nPháp chế\n(Tiếng trung)'
+  const p3 = await readPosterPlanByAi({ text: shared, poster: 'x', fromPoster: true }, async () => ({ roles: [], items: [{ n: ['P3', 'P5'], s: '01' }, { n: ['P4', 'P5'], s: '01' }], decor: ['P1', 'P2'], interview: [5] }))
+  eq([arrangePoster({ description: '', lines: [], unclassified: [], dropped: [], annotations: [] }, p3, { source_text: shared, ocr_text: 'x', fromPoster: true, company: 'Công ty A' }).lines.map((l: Job) => l.line), p3.interview], [['Kỹ sư QE (Tiếng trung)', 'Pháp chế (Tiếng trung)'], ['P5']], '공통 조건·회사 이름')
+  // 줄을 많이 빠뜨린 답·모양이 틀린 답은 쓰지 않는다
+  for (const bad of [{ roles: [], items: [{ n: ['P1'], s: '01' }] }, { items: 'x' }]) { let threw = false; try { await readPosterPlanByAi({ text: many, poster: '' }, async () => bad) } catch { threw = true } ok(threw, '불완전한 답은 오류') }
+  // 같은 글·포스터는 다시 묻지 않는다. 면접 시간이 다른 줄에도 근무시간으로 있으면 지우지 않는다
   let asks = 0
-  const read = async () => { asks++; return want }
-  const saved = { hash: posterHash(text, poster), lines: want }
-  eq([await posterLinesFor({ source_text: text, ocr_text: poster, saved }, read), asks], [saved, 0], '같은 글·포스터 → 저장된 줄')
-  const kept = await posterLinesFor({ source_text: text + ' mới', ocr_text: 'Nhân viên đóng gói', saved }, async () => { throw new Error('limit') })
-  eq([kept.hash, kept.lines], [saved.hash, ['Nhân viên đóng gói']], '못 읽으면 지난 기록 유지(지문이 달라 다음에 다시)')
-  eq(await posterLinesFor({ source_text: text, ocr_text: null }, read), null, '포스터가 없으면 하지 않는다')
+  const saved = { hash: posterHash(text, poster), plan }
+  eq([await posterPlanFor({ source_text: text, ocr_text: poster, saved } as never, async () => { asks++; return plan }), asks, await posterPlanFor({ source_text: text, ocr_text: null } as never)], [saved, 0, null], '저장된 정리 재사용·포스터 없으면 하지 않음')
+  eq(hoursAreInterview('8h - 17h', { interview: ['P1'] }, { source_text: 'PV 8h - 17h\nLàm việc 8h - 17h', ocr_text: '' }), false, '근무시간으로도 적혀 있으면 그대로')
+  // 검사표: 장식으로 뺀 줄만, 그것도 채용 낱말이 없을 때만 빠짐으로 치지 않는다
+  eq(['WE ARE HIRING', 'Zalo:', '1', 'Bao ăn ca', 'Kỹ sư QE', 'Lương 20 triệu'].map(decorLine), [true, true, true, false, false, false], '장식 줄 조건')
 }
 
 // ── 1-2. 직무마다 급여가 다르면 짝을 급여 메모 칸에(대표 2026-12-26). 급여 칸은 그대로, 못 읽어도 등록·공개는 계속 ──
