@@ -17,9 +17,25 @@ const s = (v) => String(v ?? '')
 const fold = (v) => s(v).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
 const linesOf = (t) => s(t).split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
 
-/** 번호 붙인 줄. 원문이 이미 포스터 글자인 공고(사진만 있는 글)는 포스터를 한 번 더 넣지 않는다(같은 내용 두 벌). */
+const flat = (v) => fold(v).replace(/[^\p{L}\p{N}]+/gu, '')
+const wordCounts = (t) => { const m = new Map(); for (const w of fold(t).match(/[\p{L}\p{N}]+/gu) ?? []) m.set(w, (m.get(w) ?? 0) + 1); return m }
+/** 원문이 된 첫 사진 판독이 중간에 끊겼는가(2026-12-31 #9503·#9592: 직무가 통째로 빠짐). 다시 읽은 포스터 글자의 낱말 15% 이상이 원문에 없으면 끊긴 것(다시 읽은 글이 더 길 때만) —
+ *  같은 사진을 두 번 읽은 글자 차이는 그보다 작다. 횟수까지 세므로 직무마다 같은 문구가 반복되는 표도 가려진다. */
+export function firstReadCut(post, poster) {
+  const have = wordCounts(post)
+  let total = 0, extra = 0
+  for (const [w, n] of wordCounts(poster)) { total += n; extra += Math.max(0, n - (have.get(w) ?? 0)) }
+  return total > [...have.values()].reduce((a, n) => a + n, 0) && extra / total >= 0.15
+}
+
+/** 번호 붙인 줄. 원문이 이미 포스터 글자인 공고(사진만 있는 글)는 포스터를 한 번 더 넣지 않는다(같은 내용 두 벌).
+ *  다만 첫 판독이 끊겼으면 다시 읽은 글자에서 원문에 없는 줄을 더하고, 끊긴 원문 줄은 온전한 줄로 대신한다. */
 export function numbered(post, poster, fromPoster = false) {
-  return new Map([...linesOf(post).map((l, i) => [`P${i + 1}`, l]), ...(fromPoster ? [] : linesOf(poster)).map((l, i) => [`I${i + 1}`, l])])
+  const P = linesOf(post).map((l, i) => [`P${i + 1}`, l]), I = linesOf(poster).map((l, i) => [`I${i + 1}`, l])
+  if (!fromPoster) return new Map([...P, ...I])
+  if (!firstReadCut(post, poster)) return new Map(P)
+  const whole = I.map(([, l]) => flat(l)).filter(Boolean), had = new Set(P.map(([, l]) => flat(l)))
+  return new Map([...P.filter(([, l]) => !whole.some((x) => x !== flat(l) && x.startsWith(flat(l)))), ...I.filter(([, l]) => !had.has(flat(l)))])
 }
 
 export const POSTER_PLAN_PROMPT = (rows) => `Below is a Vietnamese job advertisement as numbered lines. P lines are the post text, I lines are the text a machine read from its poster image.
@@ -88,7 +104,8 @@ export async function posterPlanFor({ source_text, ocr_text, saved = null, fromP
  *  직무가 다른 줄은 줄마다 직무 이름을 앞에 적어 어느 직무의 조건인지 줄 하나만 봐도 알 수 있다. 관리자가 정한 칸(lineKinds 'lee')이 항상 먼저다. */
 export function arrangePoster(built, plan, { source_text, ocr_text, fromPoster = false, lineKinds = {}, company = '' }) {
   if (!plan) return built
-  const rows = numbered(source_text, ocr_text, fromPoster)
+  let rows = numbered(source_text, ocr_text, fromPoster)
+  if (plan.items.some((it) => it.n.some((k) => !rows.has(k)))) rows = numbered(source_text, '')   // 끊긴 판독을 다시 읽기 전에 정리해 둔 답 — 그때 번호(원문 줄만) 그대로
   const out = [], dropped = [], seen = new Set()
   // 모든 직무가 기존 직무 제목 모양일 때만 기존 묶음 표시(' — ')를 쓴다. 일부만 맞으면 상단이 '2 vị trí'처럼 직무 수를 틀리게 세므로(#9502) '직무: 내용' 한 줄로 둔다.
   const mark = plan.roles.length && plan.roles.every((r) => r && isRoleHeading(r)) ? ' — ' : ': '
