@@ -255,6 +255,10 @@ const MENU_ITEMS: MenuItem[] = [
     to: '/viec-han-quoc',
   },
   {
+    label: 'Lương tôi thứ mấy?',
+    to: '/so-luong',
+  },
+  {
     label: 'Đăng tin nhanh',
     to: '/dang-nhanh',
   },

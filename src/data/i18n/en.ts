@@ -1,5 +1,21 @@
 // 웹 고정 사전(영어) — 열쇠는 화면의 베트남어 글자 그대로(src/lib/i18n.tsx). 회사 이름·주소·공고 자유 서술은 넣지 않는다.
 export const EN: Record<string, string> = {
+  // 내 월급 몇 등?(lib/SalaryRankWidget, 대표 2026-12-31)
+  "Lương của tôi đứng thứ mấy?": "How does my salary rank?",
+  "Lương tôi thứ mấy?": "How's my pay?",
+  "Lương mỗi tháng của tôi (triệu đồng)": "My monthly salary (million VND)",
+  "triệu/tháng": "million/month",
+  "Nhập số tiền, ví dụ 8 hoặc 8,5.": "Enter an amount, e.g. 8 or 8.5.",
+  "Trong {n} tin tuyển dụng tại {region}": "Out of {n} job posts in {region}",
+  "{n} tin trả cao hơn": "{n} posts pay more",
+  "Lương bạn cao nhất!": "You earn the most!",
+  "Lương của bạn đứng thứ {n}": "Your salary ranks #{n}",
+  "Nhà máy · Kỹ thuật": "Factory · Technical",
+  "Bán hàng · Dịch vụ": "Sales · Service",
+  "Văn phòng · Quản lý": "Office · Management",
+  "Xem cả {n} tin trả cao hơn": "See all {n} better-paying posts",
+  "So với lương tháng ghi trong tin đang tuyển (mức thấp nhất nếu là khoảng). Mỗi tin có thể đã gồm hoặc chưa gồm tăng ca, phụ cấp.": "Compared with monthly pay stated in current job posts (lowest figure if a range). Each post may or may not include overtime and allowances.",
+  "Xem": "View",
   "Đăng xuất": "Log out",
   "Đăng nhập / Đăng ký": "Log in / Sign up",
   "Đăng CV": "Post CV",
