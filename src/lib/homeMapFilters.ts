@@ -4,7 +4,8 @@
 import { calcDistanceKm, verifiedWorkLocationPoint } from './jobCoords'
 import { jobCategories } from './jobRoles.ts'
 import { matchesOccupationGroups } from './occupationGroups'
-import { parseSalaryInfo } from './salaryParse'
+import { rolePayRows } from './jobQuyenLoi.ts'
+import { parseSalaryInfo, readMoney } from './salaryParse'
 import type { Job, JobCategory } from '../types/job'
 
 export const RADIUS_MIN_KM = 0.1
@@ -111,28 +112,28 @@ export function verifiedJobPoints(job: Job): MapJobPoint[] {
 /** Compare stated monthly amounts; never convert daily/hourly pay. Ranges use the lower endpoint. */
 export function monthlySalaryAmount(job: Job): number | null {
   const basics: number[] = []
-  const number = String.raw`(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)`
-  const money = new RegExp(`(${number})(?:\\s*(?:-|–|—|den|toi)\\s*(${number}))?\\s*(trieu|tr\\b|k\\b|dong|vnd|đ)`)
   const salaryLines = (job.description ?? '').split(/\n|<br\s*\/?>|<\/p>/i).filter(line => /lương|luong/i.test(line))
-  for (const source of [job.rawSalary, job.salary, job.salaryNote, ...salaryLines]) {
+  // 직무마다 급여가 다른 공고('Theo vị trí …')는 저장된 직무별 급여를 급여 칸처럼 읽는다('/tháng'처럼 월급이라고 적힌 직무만, 가장 낮은 시작 금액 — 대표 2026-12-31).
+  const rolePay = rolePayRows(job.rawSalary ?? job.salary, job.salaryNote).map((row) => row.amount)
+  const primaries = new Set<string | undefined>([job.rawSalary, job.salary, ...rolePay])
+  for (const source of [job.rawSalary, job.salary, ...rolePay, job.salaryNote, ...salaryLines]) {
     const text = (source ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/([\da-zđ])\++(?=\s*(?:trieu|tr\b|k\b|vnđ|vnd|đ|₫|\/))/g, '$1')   // "20 – 35+ triệu"의 +는 '이상' 표시(항목을 나누는 +가 아님)
     for (const rawClause of text.split(/[;\n|+]|,(?!\d)/)) {
       const clause = rawClause.replace(/<[^>]*>/g, ' ').replace(/^[\s•*–—:-]+/, '')
       if (/\busd\b|\$/.test(clause)) continue
       const label = clause.match(/\bluong(?: thang)? (?:co ban|can ban|cung|chinh|co dinh)\b/)
       const structuredBase = job.salaryBasis === 'base' && (source === job.salary || source === job.rawSalary)
-      const primary = source === job.salary || source === job.rawSalary
+      const primary = primaries.has(source)
       if (!label && !structuredBase && !primary) continue
       if (!label && /^(?:phu cap|thuong|tang ca)\b/.test(clause)) continue
       const candidate = (label ? clause.slice((label.index ?? 0) + label[0].length) : clause)
         .replace(/^(?:thu nhap|tong luong)\s*/, '').split(/\b(?:thu nhap|tong luong|phu cap|thuong|tang ca)\b/)[0]
       const explicitUnit = candidate.match(/(?:\/|moi\s+)\s*(gio|h|ngay|ca|tuan|thang)\b/)?.[1]
-      const monthly = explicitUnit ? explicitUnit === 'thang' : job.salaryPeriod === 'month'
+      const monthly = explicitUnit ? explicitUnit === 'thang' : !rolePay.includes(source ?? '') && job.salaryPeriod === 'month'
       if (!monthly) continue
-      const amount = candidate.match(money)
-      if (!amount) continue
-      const info = parseSalaryInfo(amount[0].replace(/trieu|\btr\b/g, 'triệu'))
-      if (info.range && info.currency === 'VND') basics.push(info.range.min)
+      const amount = readMoney(candidate)[0]
+      if (amount) basics.push(amount.min)
     }
   }
   return basics.length ? Math.min(...basics) : null

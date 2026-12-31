@@ -2,6 +2,8 @@
 // 받는 것 줄 판정(지급 방식·주기 / Thưởng·Phụ cấp / 연장 수당 금액 / Bảo hiểm) — 4칸 틀에서 근무조건 급여 아래·복리후생에 원문 줄을 복사할 때 쓴다(상세요강에서도 지우지 않음).
 // 식사·숙소·통근버스는 상단 아이콘에 있으므로 여기서 다루지 않는다.
 import { salaryAmounts, DETAIL_LABELS, type DetailSection } from './jobDetailSections.ts'
+import { shortAmount, type RoleSalaryRow } from './jobRolePresentation.ts'
+import { MULTI_ROLE_SALARY } from './salaryReader.ts'
 
 /** 기준 공고(승인된 기존 틀 유지, Lee 2026-10-29 "기준 공고는 절대 건드리지 마"). */
 export const BASELINE_FRAME_JOB_IDS: ReadonlySet<string> = new Set(['sb-4824'])
@@ -80,6 +82,13 @@ export function roleBonusLine(noteLine: string): { role: string; label: string; 
   if (!m || !bonus) return null
   const role = m[1] === m[1].toLocaleUpperCase('vi') ? m[1].charAt(0) + m[1].slice(1).toLocaleLowerCase('vi') : m[1]
   return { role, label: bonus[1].trim(), amount: bonus[2].trim() }
+}
+/** 직무마다 급여가 다른 공고의 직무별 급여(대표 2026-12-26): 급여 칸은 'Theo vị trí …' 문구이고 짝은 급여 메모 칸에 '직무: 급여' 줄로 있다(scripts/ocr/role-pay.mjs).
+ *  상세 상단·근무조건 급여 칸, 그리고 월급 필터·월급순(salaryParse.jobSalaryInfo·homeMapFilters.monthlySalaryAmount — 대표 2026-12-31)이 쓴다. 목록에 보이는 급여 글자는 그대로다. 그 모양이 아니면(사람이 쓴 메모 등) 빈 배열. */
+export function rolePayRows(salary: string | null | undefined, salaryNote: string | null | undefined): RoleSalaryRow[] {
+  if (String(salary ?? '').trim() !== MULTI_ROLE_SALARY) return []
+  const rows = String(salaryNote ?? '').split('\n').map((l) => l.trim()).filter((l) => l && !roleBonusLine(l)).map((line) => line.match(/^([^:]+): (.*\d.*)$/u))
+  return rows.length >= 2 && rows.every(Boolean) ? rows.map((m) => ({ label: m![1], amount: shortAmount(m![2]) })) : []
 }
 /** 근무조건 수당·상여 칸(웹·앱·번역 열쇠 공용): 직무별 상여가 있으면 '상여 이름 / 직무: 금액', 그 밖의 줄은 뒤에. 한 칸 최대 3줄, 넘으면 +나머지 수. */
 export function roleBonusCell(allowance: string[], salaryNote: string | null | undefined): string[] {
