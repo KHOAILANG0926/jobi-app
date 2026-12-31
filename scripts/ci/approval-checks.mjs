@@ -10,6 +10,7 @@
 import { decisionApproval, approvedFramePaths, leeApprovedAt } from '../decision-approval-gate.mjs'
 import { changeImpact } from './change-impact.mjs'
 import { engineOwnersFromDisk } from './policy-registry.mjs'
+import { onlyAutoReadOnlySql } from './ops-sql-readonly.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
@@ -71,6 +72,8 @@ async function crawlGateInput(token, repo, input) {
  * 복구 PR은 Lee Approve(최신 커밋)로 통과.
  * 영역 잠금(대표 2026-12-24): 메뉴·지도 검사만 실패한 이슈는 본문에 영역 표시가 있다(deploy-notify.sh). 그 잠금은 그 영역에 닿는 PR만 막는다(판정 = change-impact.mjs 한 곳, 모르면 막음).
  *   배포 자체·기본 화면 검사 실패, 표시 없는 이슈는 예전처럼 전부 막는다. 영역 잠금은 다른 블록 병합의 성공(그 영역 검사를 안 돌림)으로는 풀리지 않고, 그 영역 검사가 성공해 이슈가 닫힐 때만 풀린다.
+ * 읽기 전용 조회 예외(대표 2026-12-31): 바뀐 파일이 전부 새 읽기 전용 조회 SQL(scripts/ops/jobs, 쓰기 없음·개인정보 가림 확인 — ops-sql-readonly.mjs 한 곳)이면 잠금에 걸리지 않는다.
+ *   앱 코드·DB를 바꾸지 않아 고장 난 배포를 더 나쁘게 하지 않고, 고장 원인을 찾는 조회까지 막히던 것을 푼다. needs-lee 라벨·고치기 SQL·다른 파일이 섞인 PR은 예전 그대로.
  */
 export const LOCK_TITLE = /^운영 배포 검증 실패: ([0-9a-f]{7,40})\b/
 const AREA_MARK = /^<!-- verify-area:((?:menu|map)(?:,(?:menu|map))*) -->$/m
@@ -78,8 +81,9 @@ export function deployLocks(issues = []) {
   return issues.filter((i) => i && !i.pull_request && i.state === 'open' && i.user?.login === 'github-actions[bot]' && LOCK_TITLE.test(i.title ?? ''))
     .map((i) => { const areas = AREA_MARK.exec(i.body ?? '')?.[1].split(','); return { number: i.number, sha: LOCK_TITLE.exec(i.title)[1], ...(areas ? { areas } : {}) } })
 }
-/** 이 PR(바뀐 파일)에 걸리는 잠금만. 영역 표시가 없거나 파일 목록을 모르면 걸린다(닫힌 방향). */
+/** 이 PR(바뀐 파일)에 걸리는 잠금만. 읽기 전용 조회 SQL뿐이면 없음. 영역 표시가 없거나 파일 목록을 모르면 걸린다(닫힌 방향). */
 export function locksFor(locks, files) {
+  if (locks.length && onlyAutoReadOnlySql(files)) return []
   if (!locks.some((l) => l.areas)) return locks
   const hit = changeImpact(Array.isArray(files) ? files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) : null)
   return locks.filter((l) => !l.areas || l.areas.some((a) => hit[a]))
@@ -259,7 +263,7 @@ export async function findMine(appTok, repo, sha, name) {
 const sha256 = (x) => createHash('sha256').update(x).digest('hex')
 // 판정 재사용 지문: 판정 코드 + 판정이 읽는 입력(공통 엔진 우회의 판독 함수 소유 목록, 결정 0008 보완 2) — 둘 중 하나가 바뀌면 예전 판정을 재사용하지 않는다
 export const ownersDigest = (owners) => (owners ? JSON.stringify([...owners].map(([d, s]) => [d, [...s].sort()]).sort((a, b) => (a[0] < b[0] ? -1 : 1))) : 'unknown')
-export const policyDigest = (engineOwners = null) => sha256([...['../decision-approval-gate.mjs', './protected-paths.mjs', './approval-checks.mjs', './policy-registry.mjs', '../test-desktop-baseline.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')), ownersDigest(engineOwners)].join('\0'))
+export const policyDigest = (engineOwners = null) => sha256([...['../decision-approval-gate.mjs', './protected-paths.mjs', './approval-checks.mjs', './policy-registry.mjs', './ops-sql-readonly.mjs', '../ops/run-sql-plan.mjs', '../test-desktop-baseline.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')), ownersDigest(engineOwners)].join('\0'))
 export const reviewsDigest = (reviews) => sha256(JSON.stringify((reviews ?? []).map((r) => [r.id, r.user?.login, r.state, r.commit_id, r.submitted_at])))
 export const prPart = (pr, reviews) => ({ number: pr.number, base: pr.base?.ref ?? '', author: pr.user?.login ?? '', labels: (pr.labels ?? []).map((l) => l.name).sort(), title: sha256(pr.title ?? ''), body: sha256(pr.body ?? ''), reviews: reviewsDigest(reviews) })
 export function verdictFingerprint({ policy, sha, locks = [], parts }) {
