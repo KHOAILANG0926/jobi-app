@@ -6,7 +6,7 @@ export const KO: Record<string, string> = {
   "Lương mỗi tháng của tôi (triệu đồng)": "내 월급(백만 동)",
   "triệu/tháng": "백만 동/월",
   "Nhập số tiền, ví dụ 8 hoặc 8,5.": "금액을 넣어 주세요. 예: 8 또는 8,5",
-  "Trong {n} tin tuyển dụng tại {region}": "{region} 채용공고 {n}건 중",
+  "{region}: {all} tin, so với {n} tin ghi rõ lương tháng": "{region} 공고 {all}건 중 월급이 적힌 {n}건과 비교",
   "{n} tin trả cao hơn": "{n}곳이 더 줍니다",
   "Lương bạn cao nhất!": "내 월급이 가장 높아요!",
   "Lương của bạn đứng thứ {n}": "내 월급은 {n}번째",

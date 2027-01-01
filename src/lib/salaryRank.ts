@@ -16,6 +16,10 @@ export function workKinds(job: Pick<Job, 'occupationCode' | 'roleCodes'>): WorkK
   return [...new Set(codes.flatMap((c): WorkKind[] => !c ? [] : /^[6-9]/.test(c) ? ['factory'] : /^5/.test(c) ? ['service'] : /^[1-4]/.test(c) ? ['office'] : []))]
 }
 
+/** 그 지역(과 고른 하는 일)의 전체 공고 수 — 월급이 적힌 비교 대상이 그중 몇 건인지 화면에 같이 보인다(대표 2027-01-01). */
+export const regionTotal = (jobs: Job[], region: JobRegionId, kind: WorkKind | 'all' = 'all') =>
+  jobs.filter((j) => jobMatchesRegion(j.rawLocation ?? j.location, region, j.workLocations) && (kind === 'all' || workKinds(j).includes(kind))).length
+
 /** 월급이 분명히 적힌 공고만. from = 시작 금액(범위면 낮은 쪽), to = 높은 쪽(모르면 from). */
 export function salaryRows(jobs: Job[], region: JobRegionId): RankedJob[] {
   return jobs.flatMap((job) => {

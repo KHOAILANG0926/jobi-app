@@ -6,7 +6,7 @@ export const EN: Record<string, string> = {
   "Lương mỗi tháng của tôi (triệu đồng)": "My monthly salary (million VND)",
   "triệu/tháng": "million/month",
   "Nhập số tiền, ví dụ 8 hoặc 8,5.": "Enter an amount, e.g. 8 or 8.5.",
-  "Trong {n} tin tuyển dụng tại {region}": "Out of {n} job posts in {region}",
+  "{region}: {all} tin, so với {n} tin ghi rõ lương tháng": "{region}: {all} posts, compared with the {n} that state monthly pay",
   "{n} tin trả cao hơn": "{n} posts pay more",
   "Lương bạn cao nhất!": "You earn the most!",
   "Lương của bạn đứng thứ {n}": "Your salary ranks #{n}",

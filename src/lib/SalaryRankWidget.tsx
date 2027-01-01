@@ -5,7 +5,7 @@ import { JOB_REGIONS, currentRegionId, type JobRegionId } from '../data/jobRegio
 import { shownCompany } from './industrialPark'
 import { useT } from './i18n'
 import type { Job } from '../types/job'
-import { rankSalary, readPay, salaryRows, type RankedJob, type WorkKind } from './salaryRank'
+import { rankSalary, readPay, regionTotal, salaryRows, type RankedJob, type WorkKind } from './salaryRank'
 
 // 화면 위에 떠 있는 '내 월급 몇 등?' 버튼과 창(대표 2026-12-31). 웹(PC·모바일)과 앱이 이 부품 하나를 쓴다 — 앱은 웹 css를 못 쓰므로 모양도 여기 둔다.
 // 입력한 월급은 이 화면에만 있고 저장하거나 보내지 않는다.
@@ -32,7 +32,7 @@ const CSS = `
 .srank__note{margin:10px 0 0;color:#64748b;font-size:12px}
 .srank__error{margin:8px 0 0;color:#b91c1c;font-size:13px}
 .srank__result{margin:16px 0 12px;padding:16px;border-radius:14px;background:#fff1f0;text-align:center}
-.srank__result p{margin:0}
+.srank__result p{text-wrap:balance;margin:0}
 .srank__big{margin:2px 0!important;font-size:26px;font-weight:800;line-height:1.25;color:#d01512}
 .srank__kinds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
 .srank__kinds button{height:34px;padding:0 12px;border:1px solid #cbd5e1;border-radius:17px;background:#fff;color:#334155;font-family:inherit;font-weight:600;font-size:13px;cursor:pointer}
@@ -95,7 +95,7 @@ function Panel({ useJobs, onClose }: { useJobs: UseJobs; onClose?: () => void })
       {loading && !jobs.length && <p className="srank__note" role="status">{t('Đang tải…')}</p>}
       {result && !!rows.length && <>
         <div className="srank__result" aria-live="polite">
-          <p>{t('Trong {n} tin tuyển dụng tại {region}', { n: result.total, region: regionLabel })}</p>
+          <p>{t('{region}: {all} tin, so với {n} tin ghi rõ lương tháng', { region: regionLabel, all: regionTotal(jobs, region, kind), n: result.total })}</p>
           <p className="srank__big">{result.higher.length ? t('{n} tin trả cao hơn', { n: result.higher.length }) : t('Lương bạn cao nhất!')}</p>
           <p>{t('Lương của bạn đứng thứ {n}', { n: result.position })}</p>
         </div>
