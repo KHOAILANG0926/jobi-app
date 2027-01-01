@@ -239,6 +239,7 @@ const MENU_ITEMS: MenuItem[] = [
       ]},
       { heading: 'Công cụ việc làm', links: [
         { label: 'Tính lương Gross ↔ Net', to: '/tinh-luong' },
+        { label: 'Lương tôi thứ mấy?', to: '/so-luong' },
         { label: 'Câu hỏi phỏng vấn', to: '/cau-hoi-phong-van' },
       ]},
       { heading: 'Tài khoản', links: [
@@ -253,10 +254,6 @@ const MENU_ITEMS: MenuItem[] = [
   {
     label: 'Làm việc tại Hàn Quốc',
     to: '/viec-han-quoc',
-  },
-  {
-    label: 'Lương tôi thứ mấy?',
-    to: '/so-luong',
   },
   {
     label: 'Đăng tin nhanh',
