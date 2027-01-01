@@ -17,7 +17,7 @@ import { ensureJobFields } from '../lib/jobUtils'
 import { rowToJob } from '../lib/jobRows'
 import { supabase } from '../lib/supabase'
 import { fetchJobsData } from '../lib/fetchJobsData'
-import { applySilentRefresh, startJobsPolling } from '../lib/jobsRefresh'
+import { applySilentRefresh, fetchWithRetry, startJobsPolling } from '../lib/jobsRefresh'
 import { filterOpenJobs } from '../lib/jobDetailView'
 import { useTodayVn } from '../lib/todayVnStore'
 import type { Job } from '../types/job'
@@ -74,7 +74,7 @@ export function JobsProvider({ children, initialJobs, initialJobsError, captureV
 
   const fetchJobs = useCallback(async () => {
     setLoading(true)
-    const result = await fetchJobsData(supabase)
+    const result = await fetchWithRetry(() => fetchJobsData(supabase))
     setJobsError(result.jobsError)
     setJobs(result.jobs)
     // 전체 목록을 못 받았으면 서버가 그린 화면을 그대로 두고, 다음에 필요할 때 다시 받는다.
