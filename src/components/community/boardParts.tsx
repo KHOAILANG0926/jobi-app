@@ -5,28 +5,18 @@ import { Eye, Heart, MessageCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useJobs } from '../../context/JobsContext'
 import {
-  ADMIN_NAME, CHANNELS, PHONE_MESSAGE, REVIEW_ERRORS, REVIEW_ITEMS, boardError, categoryOf, channelOf, companyKey, companyPath, hasPhone, randomNick, shortCount, type ReviewItem,
+  ADMIN_NAME, CHANNELS, PHONE_MESSAGE, REVIEW_ERRORS, REVIEW_ITEMS, boardError, categoryOf, channelOf, companyKey, companyPath, hasPhone, shortCount, type ReviewItem,
 } from '../../lib/communityBoard'
 import {
   addPost, loadFollowed, loadFollowerCounts, sendCompanyReview, toggleFollow, type ChannelKey, type CommunityPost,
 } from '../../lib/communityStorage'
 import { REVIEW_MAX, REVIEW_MIN, reviewTextProblem } from '../../lib/communityReviewRules.mjs'
 import { useT } from '../../lib/i18n'
-import { kvLocal } from '../../lib/kvStore'
+import { useMask } from '../../lib/useCommunityMask'
 import type { CommunityTr } from '../../lib/useCommunityTranslation'
 import '../../pages/community.css'
 
-const NICK = 'vgb:cd-nick', COMPANY = 'vgb:cd-company'
-const read = (k: string) => { try { return kvLocal.get(k) ?? '' } catch { return '' } }
-const write = (k: string, v: string) => { try { if (v) kvLocal.set(k, v); else kvLocal.remove(k) } catch { /* 저장 못 해도 글쓰기는 된다 */ } }
-/** 별명·우리 회사는 이 기기에만 기억한다(서버 계정에 붙이지 않음). */
-export function useMask() {
-  const [nick, setNick] = useState('')
-  const [company, setCompany] = useState('')
-  useEffect(() => { setNick(read(NICK) || randomNick()); setCompany(read(COMPANY)) }, [])
-  const save = useCallback((n: string, c: string) => { write(NICK, n.trim()); write(COMPANY, c.trim()); setNick(n); setCompany(c.trim()) }, [])
-  return { nick, company, save }
-}
+export { useMask }
 
 export function useLoginGate() {
   const { user } = useAuth()

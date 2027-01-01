@@ -73,3 +73,8 @@
 .app-field .app-upload--off input[type="file"] { cursor: not-allowed; }
 /* 'làm poster' 링크(V3 d13, 웹 기존 /lam-poster): 업로드 입력이 상자 전체를 덮으므로 링크만 그 위로 올려 눌리게 한다. 새 탭으로 열어 쓰던 폼을 잃지 않는다. */
 .app-field .app-upload__poster { position: relative; z-index: 1; cursor: pointer; color: #e53935; text-decoration: underline; }
+.app-pj__ok { color: #15803d; font-weight: 700; }
+.app-cv__offer { margin: 8px 16px; padding: 14px; border: 1px solid #f4b3af; border-radius: 14px; background: #fff7f6; }
+.app-cv__offer p { margin: 6px 0 12px; font-size: 13.5px; line-height: 1.5; }
+.app-cv__offer div { display: flex; gap: 8px; }
+.app-cv__offer .app-btn { flex: 1; min-height: 44px; }

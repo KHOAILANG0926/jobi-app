@@ -864,6 +864,7 @@ class TopcvRetryNextRun(unittest.TestCase):
             return job_id
 
         self.patches = [
+            mock.patch.object(topcv, "TODAY", "2026-12-01"),  # 시험 공고 마감일(2026-12-31)보다 앞선 날로 고정 — 해가 바뀌어도 같은 시험
             mock.patch.object(topcv, "supabase", object()),
             mock.patch.object(topcv, "load_existing_lookup_maps", maps),
             mock.patch.object(topcv, "retry_held_once", lambda sb: None),

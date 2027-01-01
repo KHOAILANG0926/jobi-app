@@ -29,13 +29,26 @@
 .app-com__cats2 button { flex: none; width: 58px; border: 0; background: none; padding: 0; font: inherit; font-size: 11px; font-weight: 500; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #111827; cursor: pointer; text-align: center; }
 .app-com__cats2 b { width: 50px; height: 50px; border-radius: 50%; background: #fff1f0; color: #e53935; display: grid; place-items: center; }
 .app-com__cats2 button.app-on b { background: #e53935; color: #fff; }
-.app-com__hothead { display: flex; justify-content: space-between; align-items: baseline; }
-.app-com__hot h2 { font-size: 12.5px; font-weight: 700; color: #d32f2f; }
-.app-com__hot .app-link-btn { color: #6b7280; font-size: 12px; display: inline-flex; align-items: center; gap: 2px; padding: 0; }
-.app-com__hot a { align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid #f6e0de; }
-.app-com__hot a b { color: #e53935; font-weight: 700; width: 12px; flex: none; }
-.app-com__hot a strong { flex: 1; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
-.app-com__list { gap: 0; padding: 0 0 96px; }
+/* 익명 게시판(웹과 같은 채널·키워드·우리 회사·회사 평가) */
+.app-com__cats2 b { font-size: 22px; }
+.app-com__words h2, .app-com__reviews h2 { margin: 6px 16px 2px; font-size: 14px; }
+.app-com__mine { display: flex; align-items: center; gap: 10px; margin: 8px 16px; }
+.app-com__mine b { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.app-com__mine input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--app-line); border-radius: 12px; font: inherit; font-size: 16px; }
+.app-com__mine .app-btn { flex: none; min-height: 44px; }
+.app-com__reviews { padding: 8px 0 96px; border-top: 8px solid #f3f4f6; }
+.app-com__reviews > a { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #f0f1f4; color: var(--app-text); text-decoration: none; font-size: 14.5px; }
+.app-com__reviews > a b { flex: 1; min-width: 0; font-weight: 600; }
+.app-com__company { display: flex; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; color: var(--app-text); text-decoration: none; font-size: 14px; }
+.app-com__comments li.app-com__reply { margin-left: 24px; background: #f9fafb; }
+.app-com__comments li div.app-com__cbtns { justify-content: flex-start; gap: 18px; margin-top: 4px; }
+.app-com__cbtns button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--app-muted); cursor: pointer; }
+.app-com__cbtns button.app-on { color: #e53935; }
+.app-com__cbtns button.app-on svg { fill: currentColor; }
+.app-com__author { margin-right: auto; font-style: normal; font-size: 11.5px; font-weight: 700; color: #d32f2f; }
+.app-com__replyto { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.app-com__replyto button { width: 32px; height: 32px; border: 0; background: none; font-size: 18px; color: var(--app-muted); cursor: pointer; }
+.app-com__list { gap: 0; padding: 0 0 16px; }
 .app-com__post { border: 0; border-bottom: 1px solid #f0f1f4; border-radius: 0; padding: 14px 16px; gap: 0; }
 .app-com__post strong { font-size: 15.5px; margin: 6px 0 3px; }
 .app-com__snippet { font-size: 13px; color: #4b5563; }

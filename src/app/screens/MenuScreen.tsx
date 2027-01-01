@@ -43,6 +43,7 @@ export default function MenuScreen() {
       <Row href={appWebHref('/xoa-tai-khoan')} icon={<FileText size={20} aria-hidden />}>Xóa tài khoản và dữ liệu</Row>
       <h2 className="app-menu__group">Dành cho nhà tuyển dụng</h2>
       <Row to="/biz" icon={<Briefcase size={20} aria-hidden />}>Đăng tin tuyển dụng · Quản lý tin</Row>
+      <Row href={appWebHref('/dang-nhanh')} icon={<Zap size={20} aria-hidden />}>Đăng tin nhanh</Row>
     </div>
   )
 }

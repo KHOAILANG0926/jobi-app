@@ -4,7 +4,8 @@ import { Bookmark, BookmarkCheck, ChevronLeft, MapPin, MessageCircle, Mail, Phon
 import { useBrandsOptional } from '../../context/BrandsContext'
 import { useJobs } from '../../context/JobsContext'
 import { AiPhotoBadge } from '../../lib/AiPhotoBadge'
-import { jobImagePublicUrl, jobRepresentativeImageUrl } from '../../lib/companyLogo'
+import AppNameplate from '../ui/AppNameplate'
+import { companyNameplate, jobImagePublicUrl, jobRepresentativeImageUrl } from '../../lib/companyLogo'
 import { planJobDirections } from '../../lib/directionsPlan'
 import { JOB_SECTION_LABELS, contactKindsOf } from '../../lib/jobDetailView'
 import { LOCATION_LABELS, mapPointAccuracyNote } from '../../lib/mapR1'
@@ -69,7 +70,8 @@ export default function DetailScreen() {
     )
   }
 
-  const logo = jobRepresentativeImageUrl(job, brands)
+  const plate = companyNameplate(job, brands)
+  const logo = plate ? undefined : jobRepresentativeImageUrl(job, brands)
   const contact = contactKindsOf(job)
   const applyEmail = recruitingEmailOf(job.description)
   const action = appApplyButton(job)
@@ -98,6 +100,7 @@ export default function DetailScreen() {
 
       <section className="app-dcard" aria-label="Thông tin chính">
         <div className="app-dcard__top">
+          {plate && <div className="app-dcard__logo app-dcard__logo--plate"><AppNameplate plate={plate} company={job.company} size={64} /></div>}
           {logo && <img className="app-dcard__logo" src={logo} alt="" />}
           {logo && <AiPhotoBadge url={logo} variant="dcard" />}
           <div className="app-dcard__chips">
