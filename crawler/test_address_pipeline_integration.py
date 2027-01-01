@@ -1039,7 +1039,7 @@ def _make_existing_row(**overrides) -> dict:
     row = {
         "id": 999, "origin": "crawler", "active": True, "publish_gate_reason": "ok",
         "title": "Test Job Title", "company": "Test Company",
-        "salary": "10 - 15 triệu", "application_deadline": "2026-12-31",
+        "salary": "10 - 15 triệu", "application_deadline": "2099-12-31",
         "description": "[source:vieclam24h] test", "location": "TP.HCM",
         "source_url": "https://vieclam24h.vn/test-job-999.html",
         "preference": "1 năm", "education": "Đại học", "work_period": "Toàn thời gian cố định",
@@ -1054,7 +1054,7 @@ def _make_rerun_job(**overrides) -> dict:
         "title": "Test Job Title", "company": "Test Company", "location": "TP.HCM",
         "salary": "10 - 15 triệu", "description": "[source:vieclam24h] test", "category": "factory",
         "posted_at": "2026-09-04", "urgent": False, "employer_phone": "",
-        "application_deadline": "2026-12-31", "active": False, "origin": "crawler",
+        "application_deadline": "2099-12-31", "active": False, "origin": "crawler",
         "admin_hidden": False, "image_url": None,
         "source_url": "https://vieclam24h.vn/test-job-999.html",
         "publish_gate_reason": "no_verified_coordinate", "crawler_version": "test-version-2",

@@ -15,7 +15,7 @@ payload = mp.to_ingest_job({k: v for k, v in rec.items() if not k.startswith("_"
 job = ps.prepare(payload)
 assert job["admin_hidden"] is False and job["active"] is True and job["origin"] == "crawler", job
 assert job["category"] and "occupation_code" not in job, job  # 직업코드는 받는 곳이 AI로 — 준비 단계는 키워드로 정하지 않는다
-assert job["source_url"].startswith("https://") and job["application_deadline"] == "2026-12-31" and job["employment_type"] == "full_time"
+assert job["source_url"].startswith("https://") and job["application_deadline"] == "2099-12-31" and job["employment_type"] == "full_time"
 
 # 연락처 없음(Lee 2026-12-05 핵심 정보 먼저): 분류하지 않고 그대로 넘긴다 — 받는 곳이 등록 없이 보류함(review)에 원문 보관(영구 제외 아님)
 nc_job = ps.prepare({**payload, "employer_phone": None, "description": "Đứng máy", "source_text": "Đứng máy"})
