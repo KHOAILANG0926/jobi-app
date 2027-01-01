@@ -143,7 +143,11 @@ export function selectImage(profile: PhotoProfile, images: readonly ImageEntry[]
   const real = branded.filter(x => !x.img.illustrative)
   const dedicated = real.length ? real : branded
   const byIndustry = ok.filter(x => x.img.brand_industry)
-  const pool = site.length ? site : dedicated.length ? dedicated : byIndustry.length ? byIndustry : ok
+  const kinds = site.length ? site : dedicated.length ? dedicated : byIndustry.length ? byIndustry : ok
+  // AI 그림보다 실제 사진 먼저(대표 2026-12-31 "ai말고 참조이미지로 써죠"): 맞는 실제 사진이 하나라도 있으면 그 안에서만 고른다.
+  // 단 만드는 제품까지 맞는 그림이 있으면(과자 공장) 제품이 다른 공장 사진으로 바꾸지 않는다.
+  const photos = kinds.filter((x) => x.img.kind === 'stock' && (x.productMatch || !kinds.some((k) => k.productMatch)))
+  const pool = photos.length ? photos : kinds
   const best = Math.min(...pool.map(rank))
   const top = pool.filter((x) => rank(x) === best)
   const image = top.reduce((a, b) => ((usage?.get(b.img.id) ?? 0) < (usage?.get(a.img.id) ?? 0) ? b : a)).img

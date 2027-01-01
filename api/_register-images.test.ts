@@ -72,7 +72,8 @@ try {
     }
     const j = jobs.find((x) => x.id === p[0] && !x.representative_image_id); if (!j) return { rowCount: 0, rows: [] }
     j.representative_image_id = String(p[1]); upd.push([j.id, j.representative_image_id]); return { rowCount: 1, rows: [] } } }
-  await assignRepresentativeImages(fake, { manifest: newManifest, log: () => {} })
+  // 맞는 실제 사진이 있으면 그것이 먼저(대표 2026-12-31)라, 방금 등록한 AI 그림의 배정은 AI 그림만 있는 목록으로 본다.
+  await assignRepresentativeImages(fake, { manifest: { ...newManifest, images: newManifest.images.filter((i: { kind: string }) => i.kind === 'ai') }, log: () => {} })
   if (upd.length !== 2 || !upd.every(([, id]) => id.startsWith('cooking_pho_')) || !upd.some(([, id]) => mine.some((i: { id: string }) => i.id === id))) throw new Error('방금 등록한 사진이 배정되지 않음 ' + JSON.stringify(upd))
   eq(jobs[2].representative_image_id, 'cooking_pho_001_old', '이미 배정된 공고는 그대로')
   // 환경 일반 사진(직무 미지정, 대표 2026-12-02 A-2): 직무 없이 환경으로 업종을 정해 같은 방식으로 등록된다.

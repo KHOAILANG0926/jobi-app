@@ -15,6 +15,16 @@ eq(codeStartsWith('5', ['5131']), false, 'short job code never matches a detaile
 eq(codeStartsWith('51', ['5131']), false, 'short job code 51')
 eq(codeStartsWith(null, ['5131']), false, 'no job code')
 
+// AI 그림보다 실제 사진 먼저(대표 2026-12-31): 더 정확한 단계의 AI 그림이 있어도 맞는 실제 사진이 이기고, 맞는 실제 사진이 없을 때만 AI 그림
+{
+  const ai = img({ id: 'ai', roles: ['5131'], env: 'nha_hang' }), real = img({ id: 'real', kind: 'stock', env: 'nha_hang', fits: 'any' }), other = img({ id: 'other', kind: 'stock', roles: ['5131'], env: 'cafe' })
+  eq(selectImage(prof(), [ai, real]).image?.id, 'real', 'matching real photo beats a closer AI picture')
+  const factory = { industry: 'san_xuat_xay_dung', roleCode: '8212', env: 'nha_may', product: 'food' }
+  const cookie = img({ id: 'cookie', group: 'san_xuat_xay_dung', roles: ['82'], env: 'nha_may', product: 'food' }), metal = img({ id: 'metal', group: 'san_xuat_xay_dung', kind: 'stock', roles: ['82'], env: 'nha_may' })
+  eq(selectImage(prof(factory), [cookie, metal]).image?.id, 'cookie', 'a real photo of another factory does not replace the picture of the same product')
+  eq(selectImage(prof(), [ai, other]).image?.id, 'ai', 'a real photo of another environment is still refused')
+}
+
 const serving = img({ id: 's', roles: ['5131'], env: 'nha_hang' })
 eq(reason(prof(), serving), 'A', 'job + env exact')
 eq(reason(prof({ roleCode: '5' }), serving), 'job-mismatch', 'defect 3: code 5 no longer pulls serving photos')
@@ -93,7 +103,7 @@ eq(reason(jobPhotoProfile({ ...vinamilk, photoClass: cls(null) }), img({ id: 'em
 const all = (photoManifestData as unknown as { images: ImageEntry[] }).images
 const cafeKitchen = jobPhotoProfile({ category: 'am_thuc_do_uong', company: 'Highlands Coffee', title: 'Phụ bếp quán cà phê', occupationCode: '9402', photoClass: cls('cafe') })
 const sel1 = selectImage(cafeKitchen, all)
-eq(sel1.image, null, 'defect 2: cafe kitchen assistant never gets the barista photo → neutral')
+eq(sel1.image?.id.startsWith('cafe_room_'), true, 'defect 2: cafe kitchen assistant never gets the barista photo → plain cafe room photo (registered 2027-01-01)')
 const shortCode = selectImage(prof({ roleCode: '5' }), all)
 eq(shortCode.candidates.every((c) => !c.roles?.length), true, 'defect 3: short code gets only environment-general photos (never a job photo)')
 eq(shortCode.image?.id.startsWith('legacy-nha_hang_chung') || shortCode.image?.id.startsWith('template-02'), true, 'defect 3: restaurant hall picture')

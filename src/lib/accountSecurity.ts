@@ -36,3 +36,8 @@ export function needsGoogleSignup(user: (AuthUserLike & { created_at?: string; u
   if (!user || user.app_metadata?.provider !== 'google' || user.user_metadata?.terms_agreed_at) return false
   return now - Date.parse(user.created_at ?? '') < 10 * 60 * 1000
 }
+
+/** 앱(/app)에서 부른 로그인이면 '/app', 웹이면 ''. Zalo·Google은 페이지를 떠났다 돌아오므로 돌아올 주소에 앱 앞부분을 붙여야 앱으로 돌아온다. */
+export function appBase(path: string): '/app' | '' {
+  return /^\/app(?:[/?#]|$)/.test(path) ? '/app' : ''
+}

@@ -9,7 +9,7 @@ PAGE = """<html><head><title>Công nhân - CareerLink</title>
 {"@type":"JobPosting","title":"[Bắc Ninh] Công Nhân Sản Xuất","hiringOrganization":{"@type":"Organization","name":"Công Ty TNHH Mẫu Việt Nam"},
 "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","streetAddress":"Lô A1 KCN Quế Võ","addressLocality":"Quế Võ","addressRegion":"Bắc Ninh"}},
 "baseSalary":{"@type":"MonetaryAmount","currency":"VND","value":{"@type":"QuantitativeValue","minValue":8000000,"maxValue":10000000,"unitText":"MONTH"}},
-"employmentType":"FULL_TIME","validThrough":"2026-12-31T00:00:00+07:00","description":"<p>Đứng máy, kiểm hàng.</p><p>Làm toàn thời gian, ca ngày 8h-17h, có tăng ca, đóng BHXH đầy đủ theo quy định.</p>"}]}
+"employmentType":"FULL_TIME","validThrough":"2099-12-31T00:00:00+07:00","description":"<p>Đứng máy, kiểm hàng.</p><p>Làm toàn thời gian, ca ngày 8h-17h, có tăng ca, đóng BHXH đầy đủ theo quy định.</p>"}]}
 </script></head><body><h1>Công Nhân</h1><p>Số lượng tuyển: 20</p><div>Thông tin liên hệ Tên liên hệ: Phòng Nhân Sự 0912 345 300</div>
 <footer>Hotline 1900 1234</footer></body></html>"""
 
@@ -17,7 +17,7 @@ jp = x.job_posting(PAGE)
 assert jp["title"].startswith("[Bắc Ninh]"), jp
 rec = x.html_record(17, "CareerLink", "https://www.careerlink.vn/tim-viec-lam/cong-nhan-san-xuat/3700001", PAGE)
 assert rec["company"] == "Công Ty TNHH Mẫu Việt Nam" and rec["address"] == "Lô A1 KCN Quế Võ, Quế Võ, Bắc Ninh", rec
-assert rec["salary_text"] == "8000000-10000000 VND MONTH" and rec["_deadline"] == "2026-12-31" and rec["_quantity"] == "20", rec
+assert rec["salary_text"] == "8000000-10000000 VND MONTH" and rec["_deadline"] == "2099-12-31" and rec["_quantity"] == "20", rec
 assert "0912 345 300" in rec["body"] and rec["_jsonld"], rec["body"]
 line, has_contact = x.report(17, rec, set())
 assert has_contact and "…300" in line and "0912" not in line and "입구 판정 ingest" in line, line
@@ -31,7 +31,7 @@ assert hid["company"] == "CareerLink's Client" and "_hidden_company" not in hid 
 # 사이트 구조 칸(고용형태·마감)은 등록 입구 값으로 전달 — #1361 payload 실행에서 FULL_TIME·validThrough가 빠졌던 것
 import marketplace_parse as mp
 job = mp.to_ingest_job({k: val for k, val in rec.items() if not k.startswith("_")})
-assert job["employment_type"] == "full_time" and job["application_deadline"] == "2026-12-31", job
+assert job["employment_type"] == "full_time" and job["application_deadline"] == "2099-12-31", job
 assert x.site_employment(["FULL_TIME", "PART_TIME"]) is None and x.site_employment("INTERN") is None and x.site_employment(["full_time"]) == "full_time"
 # 근무시간: 줄 나뉜 본문 먼저, 화면 글은 다음 소제목 앞에서 자름 — #1361 payload 실행의 '…Thứ Bảy TRÁCH NHIỆM CHÍNH: …'
 assert x.label_value(x.HOURS, "* Thời gian làm việc: Giờ hành chính từ Thứ Hai - Thứ Bảy\n* TRÁCH NHIỆM CHÍNH:", "") == "Giờ hành chính từ Thứ Hai - Thứ Bảy"

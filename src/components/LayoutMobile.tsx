@@ -11,7 +11,7 @@ import { useJobs } from '../context/JobsContext'
 import { useBrands } from '../context/BrandsContext'
 import { computeBrandCounts, groupBrandsByCategory, type BrandDefinition, type BrandWithCount } from '../data/brandDirectory'
 import { NotificationBell } from './NotificationBell'
-import { ZaloIcon } from './ZaloIcon'
+import { ZaloIcon } from '../lib/ZaloIcon'
 import { SiteFooter } from './SiteFooter'
 import MobileBottomNavigation from './MobileBottomNavigation'
 

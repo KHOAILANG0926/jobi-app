@@ -7,16 +7,17 @@ import { jobPhotoUrl } from '../../lib/cardPhoto'
 import { AiPhotoBadge } from '../../lib/AiPhotoBadge'
 import { cardCompanyParts, cardTitle } from '../../lib/cardText'
 import { brandLogoFor } from '../../lib/brandLogo'
-import { cardThumbnailUrl, companySiteLogoUrl, jobRepresentativeImageUrl } from '../../lib/companyLogo'
+import { cardThumbnailUrl, companyNameplate, companySiteLogoUrl, jobRepresentativeImageUrl } from '../../lib/companyLogo'
 import { conditionBadges } from '../../lib/jobConditions'
 import { formatDistanceLabel } from '../../lib/jobCoords'
 import { cardSalary, PAY_LABELS } from '../../lib/mainJobCards'
 import { shortArea } from '../../lib/shortArea'
 import type { Job } from '../../types/job'
 import { appApplyButton } from '../data/applyAction'
+import AppNameplate from './AppNameplate'
 import { tidyCompany, tidySalary, tidyTitle } from './cardClean'
 
-// 앱 공고 카드(V3 시안). 값은 모두 웹 카드와 같은 lib 함수에서 만든다: 대표 이미지 순서(브랜드 로고 → 공고 사진 → 웹사이트 아이콘 → 업종 사진),
+// 앱 공고 카드(V3 시안). 값은 모두 웹 카드와 같은 lib 함수에서 만든다: 대표 이미지 순서(브랜드 로고 → 공고 사진 → 웹사이트 아이콘 → 공장은 회사 이름판 → 업종 사진),
 // 회사·지점·제목 정리, 급여 한 줄(단위 색 + 금액), 확인된 조건 배지. 가짜 값은 채우지 않는다 — 없으면 그 줄을 숨긴다.
 // minIconPx: 웹사이트 아이콘(favicon)이 이 크기보다 작으면 쓰지 않고 다음 순서(업종 사진)로 넘어간다(추천 카드 — 16px 아이콘은 큰 칸에서 비어 보인다).
 export function Thumb({ job, minIconPx = 0 }: { job: Job; minIconPx?: number }) {
@@ -26,6 +27,8 @@ export function Thumb({ job, minIconPx = 0 }: { job: Job; minIconPx?: number }) 
   const [failed, setFailed] = useState<string[]>([])
   const src = [cardThumbnailUrl(url), url, photo].find((u): u is string => !!u && !failed.includes(u))
   // 로고·사이트 아이콘은 사진처럼 꽉 채워 자르면 잘려 보인다 — 이 둘이면 표시를 붙여 CSS가 자르지 않고 전체를 보여 준다(추천 카드).
+  const plate = companyNameplate(job, brands)
+  if (plate) return <div className="app-card__thumb"><AppNameplate plate={plate} company={job.company} size={74} /></div>
   const isLogo = !!src && (src === brandLogoFor(job, brands) || src === companySiteLogoUrl(job.companyDomain))
   return (
     <div className={'app-card__thumb' + (isLogo ? ' app-card__thumb--logo' : '')}>

@@ -9,14 +9,15 @@ const cls = (env: string | null, product: string | null = null) => ({ env, produ
 eq(u('am_thuc_do_uong', null, cls('nha_hang_nuong')), '/images/industry/nha_hang_nuong.jpg', '고깃집 → 고깃집 사진')
 eq(u('am_thuc_do_uong', null, cls('nha_hang_lau')), '/images/industry/nha_hang_lau.jpg', '훠궈 → 훠궈 사진')
 eq(u('am_thuc_do_uong', null, cls('nha_hang')), '/images/industry/nha_hang_chung.jpg', '식당 → 일반 식당 사진')
-eq(u('am_thuc_do_uong', '5132', cls('cafe')), '/images/industry/barista_cafe/barista_cafe_001.webp', '카페 + 바리스타 직무 → 바리스타 사진')
-eq(u('san_xuat_xay_dung', '8212', cls('nha_may', 'food-banhkeo')), '/images/template/07-food-banhkeo.jpg', '과자 공장 → 과자 공장 그림')
-eq(u('san_xuat_xay_dung', '8212', cls('nha_may_nhua')), '/images/template/07-nhua-ep.jpg', '플라스틱 공장 → 플라스틱 사진')
+eq(u('am_thuc_do_uong', '5132', cls('cafe')), '/images/industry/am_thuc_do_uong.jpg', '카페 + 바리스타 직무 → AI 그림이 아닌 실제 카페 사진')
+eq(u('san_xuat_xay_dung', '8212', cls('nha_may', 'food-banhkeo')), '/images/industry/general_factory/general_factory_006.webp', '과자 공장 → 같은 제품의 실제 사진')
+eq(u('san_xuat_xay_dung', '8212', cls('nha_may_nhua')), '/images/industry/general_plastics/general_plastics_001.webp', '플라스틱 공장 → 플라스틱 공장 실제 사진')
 eq(u('quan_ly_ban_hang', null, cls('ban_hang_dien_may')), '/images/industry/ban_hang_dien_may.jpg', '가전 매장')
 eq(u('quan_ly_ban_hang', null, cls('ban_hang_noi_that')), '/images/industry/ban_hang_noi_that.jpg', '매트리스·가구 매장')
 eq(u('quan_ly_ban_hang', '5222', cls('ban_hang_dien_thoai')), '/images/industry/ban_hang_dien_thoai.jpg', '휴대전화 매장')
 // ② '미확인'(원문에 근거 없음): 환경 한정 사진은 고르지 않는다 — 업종 기본 사진이나 중립 이미지
-eq(u('quan_ly_ban_hang', '5222', cls(null)), '/images/industry/khac.jpg', '판매 환경 미확인 → 마트로 추측하지 않음')
+// 대표 2026-12-29: 가게 종류를 모르면 빈 그림 대신 종류를 말하지 않는 계산대 사진(마트로 추측하지 않음), 종류를 알면 그 매장 사진이 먼저(위 줄)
+eq(u('quan_ly_ban_hang', '5222', cls(null)), '/images/industry/by_job/shop_counter_001.webp', '판매 환경 미확인 → 마트로 추측하지 않고 계산대 사진')
 eq(u('san_xuat_xay_dung', '8212', cls(null)), '/images/industry/khac.jpg', '공장 종류 미확인 → 중립(엉뚱한 공장 그림 금지)')
 // ③ 분류 칸이 없거나 모양이 틀림(AI 분류 전): 새로 고르지 않는다 — 임의 배정 금지. 이미 정해진 배정만 그대로.
 eq(u('am_thuc_do_uong', '5132', undefined), '/images/industry/khac.jpg', '분류 없음 → 중립')
@@ -76,9 +77,9 @@ console.log('cardPhoto ok')
   const sales = { id: 'sb-7854', company: 'Spiral / LG', title: 'Nhân viên bán hàng', category: 'quan_ly_ban_hang' as const, occupationCode: '5223', primaryRoleCode: '5131' }
   const read = (env: string, evidence: string, text: string) => checkPhotoClass({ env, class_evidence: evidence }, text)
   const appliances = { ...sales, photoClass: read('ban_hang_dien_may', 'bán tủ lạnh', 'Tư vấn bán tủ lạnh tại cửa hàng') }
-  eq(jobPhotoUrl(appliances), '/images/industry/sales_appliances/sales_appliances_001.webp', '7854 appliance sales evidence')
+  eq(jobPhotoUrl(appliances), '/images/industry/ban_hang_dien_may.jpg', '7854 appliance sales evidence → real appliance store photo')
   for (const representativeImageId of ['legacy-quan_ly_ban_hang', 'template-03-ban-hang', 'template-03b-ban-hang']) {
-    eq(jobPhotoUrl({ ...sales, representativeImageId, photoClass: read('ban_hang_dien_may', 'bán tủ lạnh', sales.title) }), '/images/industry/khac.jpg', '7854 no supermarket without evidence')
+    eq(jobPhotoUrl({ ...sales, representativeImageId, photoClass: read('ban_hang_dien_may', 'bán tủ lạnh', sales.title) }).includes('/by_job/shop_counter_'), true, '7854 no supermarket without evidence')
   }
   eq(jobPhotoUrl({ ...sales, photoClass: cls('ban_hang_sieu_thi') }) !== '/images/industry/khac.jpg', true, 'confirmed supermarket remains eligible')
   const branded = { ...appliances, company: 'Demo Store' }
@@ -113,7 +114,7 @@ console.log('cardPhoto ok')
   const fallback = { ...common, id: 'fb', env: null }
   eq(resolveImage(profile, { images: [fallback, common], assignedId: 'fb' })?.id, 'common', 'exact photo added later beats an assigned fallback')
   eq(resolveImage(profile, { images: [fallback], assignedId: 'fb' })?.id, 'fb', 'fallback kept while no exact photo exists')
-  for (const id of [7543,7544,7545]) eq(jobPhotoUrl({ id, company: 'Jollibee', occupationCode: '9401', category: 'am_thuc_do_uong', photoClass: cls('nha_hang') }).includes('fast_food_prep'), true, 'kitchen role')
+  for (const id of [7543,7544,7545]) eq(jobPhotoUrl({ id, company: 'Jollibee', occupationCode: '9401', category: 'am_thuc_do_uong', photoClass: cls('nha_hang') }).endsWith('/nha_hang_chung.jpg'), true, 'kitchen role → real restaurant photo, no dishwashing photo for food preparers')
   eq(jobPhotoUrl({ id: 7804, company: 'Jollibee', occupationCode: '5131', photoClass: cls('nha_hang') }).includes('fast_food_prep'), false, 'service role')
   for (const company of ['KHVATEC', 'Goertek']) eq(jobPhotoUrl({ company, occupationCode: '82022', photoClass: cls('nha_may_dien_tu') }).includes('general_electronics'), true, 'assembly')
   for (const company of ['Zhan An', 'Yuzhan']) {

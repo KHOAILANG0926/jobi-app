@@ -53,6 +53,8 @@ const { rows: targets } = await client.query(`
          or (ocr_check->>'status' in ('mismatch','unreadable') and ocr_check->>'reader' is distinct from 'ai-v1')
          -- 답 길이 한도(2000)에 걸려 잘렸을 수 있는 긴 판독은 한 번 다시 읽는다(2026-12-31, 끝까지 읽은 판독은 read_full)
          or (ocr_check->>'reader' = 'ai-v1' and ocr_check->>'read_full' is null and length(ocr_text) >= 2500)
+         -- 사진만 있는 글은 원문도 그 판독이라 짧아도 내용이 빠진 채 남는다(#9592: 723자) — 끝까지 읽은 기록이 없으면 한 번 다시 읽는다. 받는 곳이 방금 정리한 새 공고(by intake)는 새 판독자로 읽은 것이라 뺀다
+         or (ocr_check->>'reader' = 'ai-v1' and ocr_check->>'read_full' is null and ocr_check->'detail_fill'->>'by' is distinct from 'intake' and ${posterSourceSql('local_jobs')})
          -- A new source-aware comparator rechecks only held jobs, not all existing public jobs.
          or (active = false and ocr_check->>'compare_version' is distinct from 'source-aware-v3')   -- v3: 범위 금액 앞 숫자 단위(#480) 반영해 보류 공고만 다시 대조
          or ((active = false or ocr_check ? 'compared_hash') and ocr_check->>'compared_hash' is distinct from md5(to_jsonb(array[

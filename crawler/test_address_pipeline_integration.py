@@ -1039,7 +1039,7 @@ def _make_existing_row(**overrides) -> dict:
     row = {
         "id": 999, "origin": "crawler", "active": True, "publish_gate_reason": "ok",
         "title": "Test Job Title", "company": "Test Company",
-        "salary": "10 - 15 triệu", "application_deadline": "2026-12-31",
+        "salary": "10 - 15 triệu", "application_deadline": "2099-11-30",
         "description": "[source:vieclam24h] test", "location": "TP.HCM",
         "source_url": "https://vieclam24h.vn/test-job-999.html",
         "preference": "1 năm", "education": "Đại học", "work_period": "Toàn thời gian cố định",
@@ -1054,7 +1054,7 @@ def _make_rerun_job(**overrides) -> dict:
         "title": "Test Job Title", "company": "Test Company", "location": "TP.HCM",
         "salary": "10 - 15 triệu", "description": "[source:vieclam24h] test", "category": "factory",
         "posted_at": "2026-09-04", "urgent": False, "employer_phone": "",
-        "application_deadline": "2026-12-31", "active": False, "origin": "crawler",
+        "application_deadline": "2099-11-30", "active": False, "origin": "crawler",
         "admin_hidden": False, "image_url": None,
         "source_url": "https://vieclam24h.vn/test-job-999.html",
         "publish_gate_reason": "no_verified_coordinate", "crawler_version": "test-version-2",
@@ -1093,14 +1093,14 @@ def test_transient_geocode_failure_never_republishes_or_corrupts_existing_verifi
         # 등 geocode 파생 필드만 정확히 빠져 있는지 확인한다 — "update가 아예
         # 안 일어남"이 아니라 "일어나되 이 필드들만 제외됨"을 검증해야 더 강한
         # 보장이 된다.
-        transient_job = _make_rerun_job(_had_transient_geocode_failure=True, application_deadline="2027-01-31")  # 연장된 마감 = 보완 대상(Lee 2026-12-09 — 다른 급여는 덮지 않음)
+        transient_job = _make_rerun_job(_had_transient_geocode_failure=True, application_deadline="2099-12-31")  # 연장된 마감 = 보완 대상(Lee 2026-12-09 — 다른 급여는 덮지 않음)
         with crawl_topcv.enable_writes():
             result = crawl_topcv.upsert_job_record(transient_job, by_source_url, by_key)
         assert_equal(result["action"], "updated", "deadline extended -> update() must still run for that field")
         table_calls = [c for c in fake.calls if c["kind"] == "table" and c.get("op") == "update"]
         assert_equal(len(table_calls), 1, "exactly one update() call for the salary change")
         payload = table_calls[0]["payload"] or {}
-        assert_equal(payload.get("application_deadline"), "2027-01-31", "the genuinely-extended, geocode-independent field (deadline) must still be updated")
+        assert_equal(payload.get("application_deadline"), "2099-12-31", "the genuinely-extended, geocode-independent field (deadline) must still be updated")
         assert_true(
             "active" not in payload and "publish_gate_reason" not in payload
             and "crawler_version" not in payload and "last_verified_at" not in payload,
@@ -1297,14 +1297,14 @@ def test_admin_hidden_row_never_republished_by_normal_recrawl() -> None:
         hidden_existing = _make_existing_row(active=False, admin_hidden=True)
         by_source_url = {hidden_existing["source_url"]: hidden_existing}
         by_key = {canonical_job_key(hidden_existing["title"], hidden_existing["company"]): hidden_existing}
-        rerun_job = _make_rerun_job(active=True, publish_gate_reason="ok", application_deadline="2027-01-31")  # 연장된 마감 = 보완 대상(Lee 2026-12-09 — 다른 급여는 덮지 않음)
+        rerun_job = _make_rerun_job(active=True, publish_gate_reason="ok", application_deadline="2099-12-31")  # 연장된 마감 = 보완 대상(Lee 2026-12-09 — 다른 급여는 덮지 않음)
         with crawl_topcv.enable_writes():
             result = crawl_topcv.upsert_job_record(rerun_job, by_source_url, by_key)
         assert_equal(result["action"], "updated", "deadline extended -> update() must still run for that field")
         table_calls = [c for c in fake.calls if c["kind"] == "table" and c.get("op") == "update"]
         assert_equal(len(table_calls), 1, "exactly one update() call")
         payload = table_calls[0]["payload"] or {}
-        assert_equal(payload.get("application_deadline"), "2027-01-31", "geocode/gate-independent field (deadline) must still be updated")
+        assert_equal(payload.get("application_deadline"), "2099-12-31", "geocode/gate-independent field (deadline) must still be updated")
         assert_true(
             "active" not in payload and "publish_gate_reason" not in payload
             and "crawler_version" not in payload and "last_verified_at" not in payload,
@@ -1357,14 +1357,14 @@ def test_admin_hidden_survives_load_existing_lookup_maps_and_blocks_active_updat
         )
 
         fake.calls.clear()
-        rerun_job = _make_rerun_job(active=True, publish_gate_reason="ok", application_deadline="2027-01-31")  # 연장된 마감 = 보완 대상(Lee 2026-12-09 — 다른 급여는 덮지 않음)
+        rerun_job = _make_rerun_job(active=True, publish_gate_reason="ok", application_deadline="2099-12-31")  # 연장된 마감 = 보완 대상(Lee 2026-12-09 — 다른 급여는 덮지 않음)
         with crawl_topcv.enable_writes():
             result = crawl_topcv.upsert_job_record(rerun_job, by_source_url, by_key)
         assert_equal(result["action"], "updated", "deadline extended -> update() must still run for that field")
         table_calls = [c for c in fake.calls if c["kind"] == "table" and c.get("op") == "update"]
         assert_equal(len(table_calls), 1, "exactly one update() call")
         payload = table_calls[0]["payload"] or {}
-        assert_equal(payload.get("application_deadline"), "2027-01-31", "geocode/gate-independent field (deadline) must still be updated")
+        assert_equal(payload.get("application_deadline"), "2099-12-31", "geocode/gate-independent field (deadline) must still be updated")
         assert_true(
             "active" not in payload and "publish_gate_reason" not in payload
             and "crawler_version" not in payload and "last_verified_at" not in payload,

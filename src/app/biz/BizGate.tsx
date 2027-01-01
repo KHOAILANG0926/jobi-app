@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { checkIsEmployer } from '../../lib/accountRoles'
+import { appWebHref } from '../webLink'
 
 // 기업 화면 입구 — 웹 RequireEmployer와 같은 기준: 화면 접근은 클라이언트 값(user_metadata.role)이 아니라 서버 account_roles로 판정한다.
 // 조회 실패와 '기업 아님'을 구분해 안내한다.
@@ -24,6 +25,7 @@ export default function BizGate({ children }: { children: (userId: string) => Re
       <div className="app-page" data-testid="app-biz-login"><header className="app-pagebar"><h1 className="app-pagebar__title">Nhà tuyển dụng</h1></header>
         <div className="app-menu__login"><p>Đăng nhập tài khoản nhà tuyển dụng để đăng tin và quản lý ứng viên</p>
           <div><Link className="app-btn app-btn--primary" to={'/dang-nhap?redirect=' + encodeURIComponent(location.pathname)}>Đăng nhập</Link><Link className="app-btn app-btn--ghost" to="/dang-ky?role=employer">Đăng ký tuyển dụng</Link></div></div>
+        <a className="app-more" href={appWebHref('/dang-nhanh')}>Đăng tin nhanh</a>
       </div>
     )
   }

@@ -19,12 +19,13 @@ console.log('albamonTemplate: industry color, box style, stored-class photos pas
 // 상세 ④ 그림도 카드 사진과 같은 저장된 분류
 {
   const ph = (cat: string, c: unknown, seed = 1, role = '5131') => detailLook(cat, seed, null, role, null, c).photo
-  eq(ph('am_thuc_do_uong', cls('cafe')), '/images/industry/ordering_cafe/ordering_cafe_001.webp', 'cafe → cafe photo')
+  eq(ph('am_thuc_do_uong', cls('cafe')), '/images/industry/by_job/cafe_pour_002.webp', 'cafe → real cafe photo')
   eq(ph('quan_ly_ban_hang', cls('ban_hang_noi_that'), 1, '5223'), '/images/industry/ban_hang_noi_that.jpg', 'furniture store photo')
-  eq(ph('am_thuc_do_uong', cls('nha_hang_nuong')), '/images/industry/serving_bbq_restaurant/serving_bbq_restaurant_001.webp', 'grill restaurant')
+  eq(ph('am_thuc_do_uong', cls('nha_hang_nuong')), '/images/industry/by_job/serving_table_001.webp', 'grill restaurant → real serving photo')
   for (const seed of [1, 2, 3, 4]) if (ph('am_thuc_do_uong', cls('nha_hang'), seed) === '/images/template/02c-an-uong.jpg') throw new Error('plain restaurant never gets the pho kitchen')
-  eq(ph('am_thuc_do_uong', cls('nha_hang_pho')), '/images/industry/ordering_noodle_restaurant/ordering_noodle_restaurant_002.webp', 'pho shop → noodle restaurant photo')
-  eq(ph('quan_ly_ban_hang', cls(null), 0, '5223'), '/images/industry/khac.jpg', 'unconfirmed shop kind cannot imply a supermarket')
-  eq(ph('san_xuat_xay_dung', cls('nha_may', 'may'), 1, '8212'), '/images/template/07-may.jpg', 'garment factory')
+  eq(ph('am_thuc_do_uong', cls('nha_hang_pho')), '/images/industry/by_job/serving_table_001.webp', 'pho shop → real serving photo')
+  // 대표 2026-12-29 "사진을 만들어 달라고 하던가 구글링을 하던가": 빈 그림 대신 가게 종류를 말하지 않는 계산대 사진(마트로 추측하지 않는 것은 그대로)
+  eq(ph('quan_ly_ban_hang', cls(null), 0, '5223'), '/images/industry/by_job/shop_counter_001.webp', 'unconfirmed shop kind gets the plain counter, never a supermarket')
+  eq(ph('san_xuat_xay_dung', cls('nha_may', 'may'), 1, '8212'), '/images/industry/san_xuat_xay_dung.jpg', 'garment factory → real sewing line photo')
 }
 console.log('albamonTemplate: stored-class detail photos passed')

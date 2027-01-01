@@ -29,25 +29,25 @@ const yagami = { ...original6337, category: 'am_thuc_do_uong', occupationCode: '
 const mediamart = { ...original5994, occupationCode: '9621' }
 // 식당 복수 직무(서빙·주문·주방·잡일) → 대표 직무(서빙)의 업종 = 음식 → 식당 그림. 청소 직무는 검색에는 남는다(jobRoles.test).
 eq(photoCategory(yagami), 'am_thuc_do_uong', '6337 representative role decides the photo group')
-eq(jobPhotoUrl(yagami), '/images/industry/ordering_noodle_restaurant/ordering_noodle_restaurant_001.webp', '6337 card = noodle-restaurant ordering picture (role 5131 + env pho)')
+eq(jobPhotoUrl(yagami), '/images/industry/by_job/serving_tray_001.webp', '6337 card = real restaurant serving photo (role 5131 + env pho)')
 // 카드·상세 ④는 저장된 고정 배정 번호를 같이 쓰므로 같은 사진이다(배정 전 계산값은 목록에 같은 직무·환경 사진이 여럿이면 갈릴 수 있어 이 시험은 배정된 경우로 확인한다).
 for (const assigned of ['ordering_noodle_restaurant_001', 'serving_pho_001']) {
-  eq(detailLook(photoCategory(yagami), 6337, null, yagami.occupationCode, assigned, yagami.photoClass).photo, jobPhotoUrl({ ...yagami, representativeImageId: assigned }), '6337 detail = same picture as the card when assigned (' + assigned + ')')
+  eq(detailLook(photoCategory(yagami), 6337, null, yagami.occupationCode, assigned, yagami.photoClass).photo, jobPhotoUrl({ ...yagami, id: 'sb-6337', representativeImageId: assigned }), '6337 detail = same picture as the card when assigned (' + assigned + ')')
 }
 // 가전 마트의 배송·운전·판매 복수 직무 → 직무들을 포괄하는 근무환경(가전 매장).
 eq(photoCategory(mediamart), 'lai_xe_giao_hang', '5994 role-first: delivery group has an appliance-delivery picture for the primary role + environment')
-eq(jobPhotoUrl(mediamart), '/images/industry/delivery_appliances/delivery_appliances_001.webp', '5994 card = appliance delivery picture')
-// 단일 직무 경비원 → 경비 직무 사진이 아직 없으므로 서비스 업종의 미용실·청소기 사진을 쓰지 않고 기본 사진.
-eq(jobPhotoUrl(guard), '/images/industry/khac.jpg', '5368 guard: no salon, no vacuum')
-eq(detailLook(photoCategory(guard), 5368, null, guard.primaryRoleCode, null, guard.photoClass).photo, '/images/industry/khac.jpg', '5368 detail same as card')
+eq(jobPhotoUrl(mediamart), '/images/industry/lai_xe_giao_hang.jpg', '5994 card = real delivery photo')
+// 단일 직무 경비원 → 서비스 업종의 미용실·청소기 사진이 아니라 경비 직무 사진(대표 2026-12-29에 등록, 그전에는 기본 사진).
+eq(jobPhotoUrl(guard), '/images/industry/by_job/security_guard_001.webp', '5368 guard: no salon, no vacuum')
+eq(detailLook(photoCategory(guard), 5368, null, guard.primaryRoleCode, null, guard.photoClass).photo, '/images/industry/by_job/security_guard_001.webp', '5368 detail same as card')
 // 직무가 맞는 사진은 카드·상세가 같다: 청소원 → 청소 사진, 미용사 → 미용실 사진.
 eq(industryPhotoUrl('dich_vu', '9112', cls(null)), '/images/industry/dich_vu.jpg', 'cleaner → cleaning photo')
 eq(detailLook('dich_vu', 1, null, '9112', null, cls(null)).photo, '/images/industry/dich_vu.jpg', 'cleaner detail = card')
 eq(managedPhoto('dich_vu', '5141', 1, cls(null))?.startsWith('/images/template/04'), true, 'hairdresser → salon photo')
 // 목록에 맞는 사진이 없으면 중립 기본 사진(다른 업종·직무 사진을 대신 쓰지 않음).
 eq(managedPhoto('khac', '5131', 1, cls(null)), '/images/industry/khac.jpg', 'no fitting photo → neutral')
-eq(managedPhoto('am_thuc_do_uong', '5131', 1, cls('nha_hang_nuong')), '/images/industry/serving_bbq_restaurant/serving_bbq_restaurant_001.webp', 'BBQ restaurant serving role uses its own BBQ picture (registered 2026-11-29; no generic restaurant picture)')
-eq(managedPhoto('am_thuc_do_uong', '5131', 1, cls('cafe'))?.includes('ordering_cafe'), true, 'cafe ordering picture')
+eq(managedPhoto('am_thuc_do_uong', '5131', 1, cls('nha_hang_nuong')), '/images/industry/by_job/serving_table_001.webp', 'BBQ restaurant serving role uses a real serving photo')
+eq(managedPhoto('am_thuc_do_uong', '5131', 1, cls('cafe'))?.includes('/by_job/cafe_pour_'), true, 'real cafe photo')
 eq(photoCategory({ category: 'am_thuc_do_uong', occupationCode: '5131', roleCodes: ['5131', '9402'] }), 'am_thuc_do_uong', 'same-group multi-role unchanged')
 eq(photoCategory({ category: 'am_thuc_do_uong', occupationCode: '5', roleCodes: ['5'] }), 'am_thuc_do_uong', "code '5' unchanged")
 eq(managedPhotoKind('/images/template/04-dich-vu.jpg'), 'ai', 'AI picture is marked')
@@ -61,8 +61,8 @@ eq([photoLabel('/images/template/04-dich-vu.jpg'), photoLabel('/images/industry/
 eq(managedPhoto('dich_vu', '5141', 7, cls(null), 'dich_vu-salon-002'), '/images/template/04b-dich-vu.jpg', 'fitting assigned id is honoured')
 eq(managedPhoto('dich_vu', '9112', 7, cls(null), 'dich_vu-salon-002'), '/images/industry/dich_vu.jpg', 'assigned photo that no longer fits the job is replaced by a fitting one')
 eq(managedPhoto('dich_vu', '5141', 1, cls(null), 'no-such-id'), managedPhoto('dich_vu', '5141', 1, cls(null)), 'unknown assigned id falls back to computed pick')
-eq(jobPhotoUrl({ ...guard, representativeImageId: 'dich_vu-cleaning-001' }), '/images/industry/khac.jpg', 'unfit assigned id (cleaning photo on a guard job) → neutral')
-eq(jobPhotoUrl({ ...yagami, representativeImageId: 'ordering_noodle_restaurant_001' }), '/images/industry/ordering_noodle_restaurant/ordering_noodle_restaurant_001.webp', 'fitting assigned id wins in jobPhotoUrl')
+eq(jobPhotoUrl({ ...guard, representativeImageId: 'dich_vu-cleaning-001' }), '/images/industry/by_job/security_guard_001.webp', 'unfit assigned id (cleaning photo on a guard job) → guard photo')
+eq(jobPhotoUrl({ ...yagami, representativeImageId: 'ordering_noodle_restaurant_001' }), '/images/industry/by_job/serving_tray_001.webp', 'an assigned AI picture gives way to a fitting real photo')
 // 근무환경은 낱말이 아니라 저장된 분류(photo_class)에서만 온다 — 회사 이름·제목·원문에 낱말이 있어도 분류가 없으면 환경이 없다(대표 2026-12-14).
 eq(jobPhotoProfile({ category: 'quan_ly_ban_hang', company: 'Nhà hàng nướng Cửa hàng điện thoại', title: 'Công ty nhựa', description: 'Quán phở KCN VSIP kho hàng' }).env, null, 'words never make an environment')
 // 저장된 배정 번호는 DB 행에서 그대로 화면까지: rowToJob이 representative_image_id를 읽고, 사진 선택이 그 이미지를 쓴다.
@@ -72,7 +72,7 @@ eq(stored.representativeImageId, 'dich_vu-salon-002', 'rowToJob maps representat
 eq(jobPhotoUrl(stored), '/images/template/04b-dich-vu.jpg', 'stored assignment wins over the computed pick')
 eq(rowToJob({ id: 9002, title: 't', company: 'c', category: 'dich_vu', occupation_code: '540', description: 'd' }).representativeImageId, undefined, 'null column = not assigned')
 // 고정 배정기도 같은 입력(jobPhotoProfile)을 쓰므로 5994 유형은 이제 배정 후보가 있다(이미 배정된 공고는 assignedId가 그대로 이긴다).
-eq(resolveImage(jobPhotoProfile(mediamart), { usage: new Map() })?.id, 'delivery_appliances_001', 'assigner finds the appliance delivery picture')
+eq(resolveImage(jobPhotoProfile(mediamart), { usage: new Map() })?.id, 'legacy-lai_xe_giao_hang', 'assigner finds the real delivery photo')
 // 일반 사례: 직무 중심 — 복수 직무 매장 공고라도 대표 직무·환경에 맞는 사진이 목록에 없으면 기존처럼 근무환경 업종(매장).
 eq(photoCategory({ category: 'lai_xe_giao_hang', company: 'Siêu thị điện máy X', title: 'Tuyển nhân viên', description: 'bán hàng, lái xe', occupationCode: '8322', roleCodes: ['8322', '5223'], primaryRoleCode: '8322', photoClass: cls('ban_hang_dien_may') }), 'lai_xe_giao_hang', 'no photo must not change stored category')
 // ── 환경 일반 사진(대표 2026-12-02 A-2, 2026-12-14 새 대조): 직무가 정해진 사진은 다른 직무 공고의 후보가 아니고, 환경 일반 사진은 환경과 적합 범위(fits)가 맞을 때만 쓴다.
