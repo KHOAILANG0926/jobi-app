@@ -31,3 +31,16 @@ export function startJobsPolling(refresh: () => void, opts: PollingOptions): () 
   const off = opts.onVisibleChange(() => { if (opts.isVisible() && now() - last >= intervalMs) run() })
   return () => { clearInterval(timer); off() }
 }
+
+/** 처음 받기가 실패하면 잠깐 쉬었다 다시 받는다(2027-01-01 운영: 목록 요청 여러 개 중 하나만 잠깐 실패해도 새로고침할 때까지 '0 việc làm'으로 남던 것).
+ *  끝까지 실패하면 마지막 실패 결과를 그대로 돌려준다 — 0건과 조회 실패의 구분·오류 안내는 그대로다. */
+export async function fetchWithRetry(fetchOnce: () => Promise<FetchJobsResult>, waits: number[] = [1_500, 4_000],
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<FetchJobsResult> {
+  let result = await fetchOnce()
+  for (const ms of waits) {
+    if (!result.jobsError) break
+    await sleep(ms)
+    result = await fetchOnce()
+  }
+  return result
+}
