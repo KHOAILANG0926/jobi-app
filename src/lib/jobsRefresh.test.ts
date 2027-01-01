@@ -1,5 +1,5 @@
 // 공고 목록 60초 자동 다시 받기(#1503 6단계): 실패한 재조회는 보이던 목록을 지우지 않고, 숨겨진 화면은 받지 않으며, 다시 보이면 바로 한 번 받는다.
-import { applySilentRefresh, startJobsPolling, JOBS_REFRESH_MS } from './jobsRefresh.ts'
+import { applySilentRefresh, fetchWithRetry, startJobsPolling, JOBS_REFRESH_MS } from './jobsRefresh.ts'
 import type { Job } from '../types/job'
 
 function assert(cond: boolean, msg: string) { if (!cond) throw new Error(`FAIL: ${msg}`) }
@@ -37,3 +37,18 @@ onChange(); assert(calls === 2, '곧바로 또 보여도 중복해서 받지 않
 stop(); mock.timers.tick(120_000); assert(calls === 2, '해제 뒤에는 받지 않는다')
 mock.timers.reset()
 console.log('jobsRefresh: silent refresh keeps list on failure, 60s polling passed')
+
+// 처음 받기: 잠깐 실패하면 쉬었다 다시 받고, 끝까지 실패하면 조회 실패(0건 아님)를 그대로 알린다.
+{
+  const run = async (fails: number) => {
+    let n = 0
+    const slept: number[] = []
+    const r = await fetchWithRetry(async () => (++n <= fails ? { jobs: [], jobsError: true } : { jobs: [a], jobsError: false }), [10, 20], async (ms) => { slept.push(ms) })
+    return { r, n, slept }
+  }
+  const ok = await run(0); assert(ok.n === 1 && ok.slept.length === 0 && ok.r.jobs[0] === a, '성공하면 한 번만 받는다')
+  const once = await run(1); assert(once.n === 2 && once.slept.join() === '10' && !once.r.jobsError && once.r.jobs[0] === a, '한 번 실패하면 다시 받아 목록을 보인다')
+  const all = await run(9); assert(all.n === 3 && all.slept.join() === '10,20' && all.r.jobsError && all.r.jobs.length === 0, '계속 실패하면 정해진 횟수에서 멈추고 조회 실패로 남는다')
+  const zero = await fetchWithRetry(async () => ({ jobs: [], jobsError: false }), [10], async () => { throw new Error('FAIL: 0건은 실패가 아니다') }); assert(!zero.jobsError, '진짜 0건은 다시 받지 않는다')
+  console.log('jobsRefresh: first load retries a failed read and then reports it')
+}
