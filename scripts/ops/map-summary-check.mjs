@@ -100,7 +100,7 @@ try {
  const excludedIds=new Set(excluded.map(String)), published=new Map()
  const retried=new Set()
  const swapped=async page=>deploySwapped(await page.content(),await (await fetch(base,{cache:'no-store'})).text())
- // 공고마다 메인·상세를 모두 여는 것은 그대로이고, 공고가 늘어 40분을 넘지 않게 창 몇 개가 나눠서 본다(2026-12-29 427건, 2027-01-01 652건에서 시간 초과).
+ // 공고마다 메인·상세를 모두 여는 것은 그대로이고, 공고가 늘어 40분을 넘지 않게 창 몇 개가 나눠서 본다(2026-12-29 427건, 2027-01-01 755건에서 시간 초과).
  const queue=[...snapshot]
  let failed=false
  async function auditJobs(page) {
