@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Briefcase, Check, ChevronRight, FileText, MapPin, MessageSquare, Phone, Star, UserRound, X, Zap, Bookmark, Map as MapIcon, House, Timer, ChartNoAxesColumnIncreasing } from 'lucide-react'
+import { Briefcase, Check, ChevronRight, FileText, MapPin, MessageSquare, Phone, Star, UserRound, X, Zap, Bookmark, Map as MapIcon, House, Timer, Trophy, ChartNoAxesColumnIncreasing } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import type { ReactNode } from 'react'
 import { appWebHref, KOREA_SITE_URL } from '../webLink'
@@ -34,6 +34,7 @@ export default function MenuScreen() {
       <Row to="/thuong-hieu" icon={<Briefcase size={20} aria-hidden />}>Thương hiệu tuyển dụng</Row>
       <Row href={KOREA_SITE_URL} icon={<House size={20} aria-hidden />}>Việc làm tại Hàn Quốc</Row>
       <h2 className="app-menu__group">Công cụ</h2>
+      <Row to="/so-luong" icon={<Trophy size={20} aria-hidden />}>Lương tôi thứ mấy?</Row>
       <Row href={appWebHref('/tinh-luong')} icon={<ChartNoAxesColumnIncreasing size={20} aria-hidden />}>Tính lương Gross ↔ Net</Row>
       <Row href={appWebHref('/cau-hoi-phong-van')} icon={<MessageSquare size={20} aria-hidden />}>Câu hỏi phỏng vấn</Row>
       <h2 className="app-menu__group">Cộng đồng · Hỗ trợ</h2>

@@ -1,5 +1,21 @@
 // 웹 고정 사전(한국어) — 열쇠는 화면의 베트남어 글자 그대로(src/lib/i18n.tsx). 회사 이름·주소·공고 자유 서술은 넣지 않는다.
 export const KO: Record<string, string> = {
+  // 내 월급 몇 등?(lib/SalaryRankWidget, 대표 2026-12-31)
+  "Lương của tôi đứng thứ mấy?": "내 월급은 몇 등?",
+  "Lương tôi thứ mấy?": "내 월급 몇 등?",
+  "Lương mỗi tháng của tôi (triệu đồng)": "내 월급(백만 동)",
+  "triệu/tháng": "백만 동/월",
+  "Nhập số tiền, ví dụ 8 hoặc 8,5.": "금액을 넣어 주세요. 예: 8 또는 8,5",
+  "{region}: {all} tin, so với {n} tin ghi rõ lương tháng": "{region} 공고 {all}건 중 월급이 적힌 {n}건과 비교",
+  "{n} tin trả cao hơn": "{n}곳이 더 줍니다",
+  "Lương bạn cao nhất!": "내 월급이 가장 높아요!",
+  "Lương của bạn đứng thứ {n}": "내 월급은 {n}번째",
+  "Nhà máy · Kỹ thuật": "공장·기술",
+  "Bán hàng · Dịch vụ": "판매·서비스",
+  "Văn phòng · Quản lý": "사무·관리",
+  "Xem cả {n} tin trả cao hơn": "더 주는 {n}곳 모두 보기",
+  "So với lương tháng ghi trong tin đang tuyển (mức thấp nhất nếu là khoảng). Mỗi tin có thể đã gồm hoặc chưa gồm tăng ca, phụ cấp.": "지금 올라온 공고에 적힌 월급 기준(범위면 낮은 금액). 잔업·수당 포함 여부는 공고마다 다릅니다.",
+  "Xem": "보기",
   "Đăng xuất": "로그아웃",
   "Đăng nhập / Đăng ký": "로그인 / 회원가입",
   "Đăng CV": "이력서 등록",
