@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, Plus, Trash2, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
-import { loadHydratedAccountCv, saveAccountCvWithPhoto } from '../../lib/cvAccountSync'
+import { localImportOffer, markGuestCvEdited, markLocalImportDecision, type LocalImportOffer } from '../../lib/accountMigrationStorage'
+import { isBlankCv, loadHydratedAccountCv, saveAccountCvWithPhoto } from '../../lib/cvAccountSync'
 import { createEmptyCv, loadCv, saveCv, type CvData } from '../../lib/cvStorage'
 import { WizardBar, WizardHeader, WizardProgress } from '../ui/WizardShell'
 import '../wizard.css'
@@ -26,31 +27,40 @@ export default function CvScreen() {
   const [done, setDone] = useState(false)
   const [step, setStep] = useState(1)
   const [error, setError] = useState('')
+  const [offer, setOffer] = useState<LocalImportOffer | null>(null)
+  const edited = useRef(false)
 
   useEffect(() => {
     if (authLoading) return
     let cancelled = false
-    setError('')
+    setError(''); setOffer(null); edited.current = false
     if (!userId) { setPhotoPath(null); setData(loadCv()); return }
     setData(createEmptyCv()); setPhotoPath(null)
     loadHydratedAccountCv(userId)
-      .then((remote) => { if (!cancelled && remote) { const base = createEmptyCv(); const r = remote.cv; setData({ ...base, ...r, experiences: Array.isArray(r.experiences) && r.experiences.length ? r.experiences : base.experiences, education: Array.isArray(r.education) && r.education.length ? r.education : base.education, skillTags: Array.isArray(r.skillTags) ? r.skillTags : [], references: Array.isArray(r.references) ? r.references : [] }); setPhotoPath(remote.photoPath) } })
+      .then((remote) => { if (!cancelled) setOffer(localImportOffer(userId, { profile: false, cv: !!remote && !isBlankCv(remote.cv) }, { profile: false, cv: !isBlankCv(loadCv()) })); if (!cancelled && remote) { const base = createEmptyCv(); const r = remote.cv; setData({ ...base, ...r, experiences: Array.isArray(r.experiences) && r.experiences.length ? r.experiences : base.experiences, education: Array.isArray(r.education) && r.education.length ? r.education : base.education, skillTags: Array.isArray(r.skillTags) ? r.skillTags : [], references: Array.isArray(r.references) ? r.references : [] }); setPhotoPath(remote.photoPath) } })
       .catch(() => { if (!cancelled) setError('Không tải được CV từ tài khoản. Dữ liệu trên thiết bị vẫn được giữ nguyên.') })
     return () => { cancelled = true }
   }, [userId, authLoading])
   useEffect(() => { window.scrollTo(0, 0) }, [step, done])
+  // 로그인하지 않고 쓰는 이력서는 고치는 대로 이 기기에 저장한다(웹과 같음) — 저장을 누르지 않고 로그인하러 가도 남게.
+  useEffect(() => { if (!authLoading && !userId && edited.current) { try { saveCv(data); markGuestCvEdited() } catch { /* 저장이 막힌 기기 */ } } }, [data, userId, authLoading])
+  const answer = (use: boolean) => {
+    if (!userId) return
+    if (use) setData({ ...createEmptyCv(), ...loadCv() })
+    markLocalImportDecision(userId, use ? 'accepted' : 'declined'); setOffer(null)
+  }
 
-  const set = <K extends keyof CvData>(k: K, v: CvData[K]) => setData((d) => ({ ...d, [k]: v }))
-  const upd = <K extends 'experiences' | 'education' | 'references'>(k: K, id: string, patch: Partial<CvData[K][number]>) =>
-    setData((d) => ({ ...d, [k]: (d[k] as { id: string }[]).map((x) => (x.id === id ? { ...x, ...patch } : x)) }) as CvData)
-  const del = (k: 'experiences' | 'education' | 'references', id: string) =>
-    setData((d) => ({ ...d, [k]: (d[k] as { id: string }[]).filter((x) => x.id !== id) }) as CvData)
+  const set = <K extends keyof CvData>(k: K, v: CvData[K]) => { edited.current = true; setData((d) => ({ ...d, [k]: v })) }
+  const upd = <K extends 'experiences' | 'education' | 'references'>(k: K, id: string, patch: Partial<CvData[K][number]>) => { edited.current = true;
+    setData((d) => ({ ...d, [k]: (d[k] as { id: string }[]).map((x) => (x.id === id ? { ...x, ...patch } : x)) }) as CvData) }
+  const del = (k: 'experiences' | 'education' | 'references', id: string) => { edited.current = true;
+    setData((d) => ({ ...d, [k]: (d[k] as { id: string }[]).filter((x) => x.id !== id) }) as CvData) }
 
   const save = async () => {
     setError(''); setStatus('saving')
     try {
       if (userId) setPhotoPath(await saveAccountCvWithPhoto(userId, data, photoPath))
-      else saveCv(data)
+      else { saveCv(data); markGuestCvEdited() }
       setStatus('saved')
       setDone(true)
       window.setTimeout(() => setStatus('idle'), 2500)
@@ -90,6 +100,13 @@ export default function CvScreen() {
       {!done && <WizardProgress step={step} total={CV_STEP_COUNT} label={CV_INPUT_STEPS[step - 1]} />}
       {!authLoading && !user && <p className="app-cv__hint app-wz__hint">CV được lưu trên thiết bị này. <Link to="/dang-nhap?redirect=%2Fho-so%2Fcv">Đăng nhập</Link> để lưu vào tài khoản và ứng tuyển nhanh.</p>}
       {employerBlocked && <p className="app-cv__hint app-wz__hint">Tài khoản nhà tuyển dụng không dùng CV ứng viên.</p>}
+      {offer && (
+        <section className="app-cv__offer" role="note">
+          <b>{offer === 'choose' ? 'Bạn muốn dùng CV nào?' : 'Lưu CV vừa viết vào tài khoản?'}</b>
+          <p>{offer === 'choose' ? 'Tài khoản đã có CV và trên thiết bị này cũng có CV vừa viết. Nếu dùng CV vừa viết, CV cũ trong tài khoản sẽ được thay thế.' : 'Trên thiết bị này có CV được viết khi chưa đăng nhập. Chỉ lưu nếu đây là CV của bạn.'}</p>
+          <div><button type="button" className="app-btn app-btn--primary" onClick={() => answer(true)}>Dùng CV vừa viết</button><button type="button" className="app-btn app-btn--ghost" onClick={() => answer(false)}>{offer === 'choose' ? 'Giữ CV trong tài khoản' : 'Không lưu'}</button></div>
+        </section>
+      )}
       {done && (
         <>
           <div className="app-wz__done" data-testid="app-cv-done">

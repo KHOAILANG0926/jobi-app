@@ -49,7 +49,7 @@ export function resolveImage(profile: PhotoProfile, o: { seed?: number; assigned
   const level = (m?: ImageEntry | null) => (m?.workplace_ref ? 4 : m?.brand_id != null ? (m.illustrative ? 2 : 3) : m?.brand_industry ? 1 : 0)
   const fit = assigned ? auditAssigned(profile, assigned) : null
   const tierRank = (t?: string | null) => (t ? 'ABCDE'.indexOf(t) : 9)
-  if (assigned && fit?.fit && !(assigned.neutral && sel.image)
+  if (assigned && fit?.fit && !(assigned.neutral && sel.image) && !(assigned.kind === 'ai' && sel.image?.kind === 'stock')
     && (level(assigned) > level(sel.image) || (level(assigned) === level(sel.image) && tierRank(fit.tier) <= tierRank(sel.tier)))) return assigned
   if (o.usage || !sel.image) return sel.image as ManagedImage | null
   return sel.candidates[Math.abs(Math.trunc(o.seed || 0)) % sel.candidates.length] as ManagedImage

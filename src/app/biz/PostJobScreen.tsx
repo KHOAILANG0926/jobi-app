@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ImagePlus, X } from 'lucide-react'
 import { useJobs } from '../../context/JobsContext'
@@ -6,11 +6,13 @@ import { ALL_CATEGORIES, CATEGORY_LABELS } from '../../data/categories'
 import { JOB_DURATION_OPTIONS } from '../../data/jobDuration'
 import { SUBCATEGORY_LABELS } from '../../data/subcategories'
 import { VN_PROVINCES } from '../../data/vnProvinces'
+import { VN_WARDS_BY_PROVINCE } from '../../data/vnWards'
 import { shrinkImage } from '../../lib/imageResize'
 import { EMPTY_CONDITIONS, type JobConditions } from '../../lib/jobConditions'
+import { fetchPinAddress, fillFromPin, type PinAddress } from '../../lib/pinAddress'
 import { publishedNotice } from '../../lib/jobPolicyWrite'
 import { BENEFIT_TAG_OPTIONS, loadSavedPostContact, normalizeVnPhone, savePostContact } from '../../lib/postJobForm'
-import { addDays, buildJobFields, emptyPostForm, saveJobPin, uploadJobPhotos, validatePostForm, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit'
+import { addDays, buildJobFields, emptyPostForm, reviewWebPost, saveJobPin, uploadJobPhotos, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit'
 import type { JobCategory } from '../../types/job'
 import { WizardBar, WizardHeader, WizardProgress } from '../ui/WizardShell'
 import '../wizard.css'
@@ -24,13 +26,14 @@ const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const APPLY_METHODS = ['Ứng tuyển online', 'Nhắn Zalo', 'Email', 'Gọi điện', 'Đến trực tiếp']
 const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
 const MAX_PHOTOS = 4
+const OWN_WARD = '__own'
 const DRAFT_KEY = 'vgb:postjob-draft' // 웹 공고 등록과 같은 이름·같은 모양(같은 브라우저에서 이어 쓸 수 있음)
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return <section className="app-pj__sec" id={id} aria-label={title}>{children}</section>
 }
-function Field({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) {
-  return <div className="app-field"><span>{label}{req && <b className="app-pj__req"> *</b>}</span>{children}</div>
+function Field({ label, req, done, children }: { label: string; req?: boolean; done?: boolean; children: ReactNode }) {
+  return <div className="app-field"><span>{label}{done ? <b className="app-pj__ok" role="img" aria-label="Đã xong"> ✓</b> : req && <b className="app-pj__req"> *</b>}</span>{children}</div>
 }
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return <label className="app-pj__check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />{children}</label>
@@ -54,6 +57,8 @@ function PostJob({ userId }: { userId: string }) {
   const [done, setDone] = useState<{ id: string; published: boolean; pinFailed: boolean } | null>(null)
   const [district, setDistrict] = useState('')
   const [pin, setPin] = useState<PinPoint | null>(null)
+  const [mapDown, setMapDown] = useState(false)
+  const [wardTyping, setWardTyping] = useState(false)
   const [step, setStep] = useState(1)
   const [focusField, setFocusField] = useState<PostFieldKey | null>(null)
   const [draftAt, setDraftAt] = useState<string | null>(null)
@@ -64,10 +69,10 @@ function PostJob({ userId }: { userId: string }) {
   useEffect(() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d?.at) setDraftAt(d.at) } catch { /* 저장소를 못 쓰면 넘어간다 */ } }, [])
   const saveDraft = () => {
     const at = new Date().toLocaleString('vi-VN')
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ at, form, conditions })); setDraftAt(at); setNotice('Đã lưu tạm trên thiết bị này') } catch { setNotice('Không lưu được trên thiết bị này') }
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ at, form, conditions, pin })); setDraftAt(at); setNotice('Đã lưu tạm trên thiết bị này') } catch { setNotice('Không lưu được trên thiết bị này') }
   }
   const loadDraft = () => {
-    try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { setForm({ ...emptyPostForm, ...d.form }); setConditions({ ...EMPTY_CONDITIONS, ...d.conditions }) } } catch { /* 무시 */ }
+    try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { setForm({ ...emptyPostForm, ...d.form }); setConditions({ ...EMPTY_CONDITIONS, ...d.conditions }); setPin(cleanPin(d.pin)) } } catch { /* 무시 */ }
   }
   const dropDraft = () => { try { localStorage.removeItem(DRAFT_KEY) } catch { /* 무시 */ } setDraftAt(null) }
 
@@ -78,6 +83,27 @@ function PostJob({ userId }: { userId: string }) {
   const wards = useMemo(() => wardsFor(form.province, district), [form.province, district])
   // 지도는 보는 중심만 정한다(핀 아님): 동·성 이름으로 찾은 중심, 없으면 기본 중심. 핀은 작성자가 지도에서 직접 누른 곳만.
   const mapCenter = useMemo(() => findRegionCenter([form.ward, form.province].filter(Boolean).join(', ')) ?? { lat: 21.1861, lng: 106.0763 }, [form.ward, form.province])
+  const wardOwn = !!form.province && (wardTyping || (!!form.ward && !(VN_WARDS_BY_PROVINCE[form.province] ?? []).includes(form.ward)))
+  // 지도에서 고른 자리의 주소를 주소·지역 칸에 채운다(웹과 같은 lib/pinAddress). 직접 쓴 칸은 그대로 두고, 늦게 온 지난 답은 버린다.
+  const pinTurn = useRef(0)
+  const pinFilled = useRef<PinAddress | null>(null)
+  const pickPin = async (p: PinPoint | null) => {
+    const turn = ++pinTurn.current
+    setPin(p); setNotice('')
+    if (!p) return
+    const got = await fetchPinAddress(p)
+    if (turn !== pinTurn.current) return
+    if (!got) { setNotice('Chưa lấy được địa chỉ của vị trí này. Bạn hãy tự nhập địa chỉ.'); return }
+    const last = pinFilled.current
+    setWardTyping(false); setDistrict('')
+    setForm((f) => {
+      const { next, auto } = fillFromPin(f, last, got, VN_PROVINCES, VN_WARDS_BY_PROVINCE)
+      pinFilled.current = auto
+      return { ...f, ...next }
+    })
+  }
+  const review = useMemo(() => reviewWebPost(form, { quickGuestMode: false, email: null, pin, mapDown }), [form, pin, mapDown])
+  const ok = review.rows
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const goTo = (field: PostFieldKey) => {
@@ -90,7 +116,7 @@ function PostJob({ userId }: { userId: string }) {
   // 걸린 칸이 있는 단계로 돌아가 그 칸으로 간다(단계 화면은 한 번에 한 단계만 그려진다).
   const stop = (message: string, field: PostFieldKey) => { setError(message); setStep(FIELD_STEP[field]); setFocusField(field) }
   const next = () => {
-    const g = stepGate(form, step)
+    const g = stepGate(form, step, { pin, mapDown })
     if (!g.ok) { stop(g.message, g.field); return }
     setError(null); setStep(clampStep(step + 1))
   }
@@ -109,12 +135,14 @@ function PostJob({ userId }: { userId: string }) {
     e.preventDefault()
     if (step < POST_STEP_COUNT) { next(); return } // 앞 단계에서 Enter를 눌러도 다음 단계로만 간다
     setError(null)
-    const checked = validatePostForm(form, false)
-    if (!checked.ok) { stop(checked.message, checked.field); return }
+    const g = stepGate(form, POST_STEP_COUNT, { pin, mapDown })
+    if (!g.ok) { stop(g.message, g.field); return }
+    const composed = review.composed
+    if (!composed) { setError(review.first?.message ?? 'Đã xảy ra lỗi. Vui lòng thử lại.'); return }
     setSubmitting(true)
     try {
       const { imageUrl, imagePaths } = await uploadJobPhotos(photos.map((p) => p.file))
-      const fields = buildJobFields(form, conditions, checked.composed, { imageUrl, imagePaths })
+      const fields = buildJobFields(form, conditions, composed, { imageUrl, imagePaths })
       const deadline = form.ongoing ? '' : (form.applicationDeadline.trim() || addDays(14))
       const job = await addPostedJob({ ...fields, applicationDeadline: deadline, employerId: userId })
       photos.forEach((p) => URL.revokeObjectURL(p.url))
@@ -122,7 +150,7 @@ function PostJob({ userId }: { userId: string }) {
       if (saveContactOn) savePostContact({ name: form.contactName, phone: form.employerPhone })   // 공고가 올라간 뒤에만 저장(실패해도 공고는 그대로)
       // 작성자 핀은 기존 DB 쓰기 함수(set_job_pinned_location → poster_pin)로만 저장한다. 실패해도 공고는 유지하고 안내만 한다.
       const picked = cleanPin(pin)
-      const pinFailed = picked ? !(await saveJobPin(job.id, null, checked.composed.location, picked)) : false
+      const pinFailed = picked ? !(await saveJobPin(job.id, null, composed.location, picked)) : false
       setDone({ id: job.id, published: job.active === true, pinFailed })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi. Vui lòng thử lại.')
@@ -154,16 +182,17 @@ function PostJob({ userId }: { userId: string }) {
 
         {step === 1 && (
           <Section id="app-pj-s1" title="1. Nội dung tuyển dụng">
-            <Field label="Tiêu đề" req><input id="app-pj-title" maxLength={40} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="VD: Tuyển 05 nhân viên phục vụ" /><small className="app-pj__count">{form.title.length}/40</small></Field>
-            <Field label="Ngành nghề" req>
-              <select aria-label="Ngành nghề" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as JobCategory, subcategory: '' }))}>{ALL_CATEGORIES.map((c) => <option key={c} value={c}>{c === 'khac' && form.category === 'khac' && !form.subcategory ? 'Chọn ngành nghề' : CATEGORY_LABELS[c]}</option>)}</select>   {/* V3: 아직 고르지 않았으면 "Khác"가 미리 골라진 것처럼 보이지 않고 안내(웹도 khac+세부 없음 = 미선택) */}
-              {subOptions && <select aria-label="Chi tiết ngành nghề" value={form.subcategory} onChange={(e) => set('subcategory', e.target.value)}><option value="">-- Chọn chi tiết --</option>{Object.entries(subOptions).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
+            <Field label="Tiêu đề" req done={ok.title.done}><input id="app-pj-title" maxLength={40} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="VD: Tuyển 05 nhân viên phục vụ" /><small className="app-pj__count">{form.title.length}/40</small></Field>
+            <Field label="Ngành nghề" req done={ok.category.done}>
+              <select aria-label="Ngành nghề" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as JobCategory, subcategory: '', customJob: '' }))}>{ALL_CATEGORIES.map((c) => <option key={c} value={c}>{c === 'khac' && form.category === 'khac' && !form.subcategory ? 'Chọn ngành nghề' : CATEGORY_LABELS[c]}</option>)}</select>   {/* V3: 아직 고르지 않았으면 "Khác"가 미리 골라진 것처럼 보이지 않고 안내(웹도 khac+세부 없음 = 미선택) */}
+              {subOptions && <select aria-label="Chi tiết ngành nghề" value={form.subcategory} onChange={(e) => setForm((f) => ({ ...f, subcategory: e.target.value, customJob: '' }))}><option value="">-- Chọn chi tiết --</option>{Object.entries(subOptions).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
+              <input maxLength={40} value={form.customJob} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, customJob: v, subcategory: v.trim() ? '' : f.subcategory })) }} placeholder="Tự nhập ngành nghề, ví dụ: Thợ sửa khóa" aria-label="Tự nhập ngành nghề" />
             </Field>
-            <Field label="Hình thức làm việc" req>
+            <Field label="Hình thức làm việc" req done={ok.employment.done}>
               <span id="app-pj-employment" tabIndex={-1}><Chips label="Hình thức làm việc" value={form.employmentType} onPick={(v) => set('employmentType', v as PostForm['employmentType'])} options={[{ v: 'full_time', t: 'Chính thức' }, { v: 'seasonal', t: 'Thời vụ' }, { v: 'part_time', t: 'Part-time' }]} /></span>
               <Chips label="Hình thức khác" value={form.employmentTypeExtra} onPick={(v) => set('employmentTypeExtra', (form.employmentTypeExtra === v ? '' : v) as PostForm['employmentTypeExtra'])} options={[{ v: 'contract', t: 'Hợp đồng' }, { v: 'internship', t: 'Thực tập' }, { v: 'collaborator', t: 'Cộng tác viên' }]} />
             </Field>
-            <Field label="Số lượng tuyển" req>
+            <Field label="Số lượng tuyển" req done={ok.hires.done}>
               <input id="app-pj-hires" inputMode="numeric" value={form.hires} disabled={form.hiresUndecided} onChange={(e) => set('hires', e.target.value.replace(/\D/g, ''))} placeholder="Số người" />
               <Check checked={form.hiresUndecided} onChange={(v) => set('hiresUndecided', v)}>Chưa xác định</Check>
               <Check checked={form.withFriends} onChange={(v) => set('withFriends', v)}>Có thể đi làm cùng bạn bè</Check>
@@ -174,7 +203,7 @@ function PostJob({ userId }: { userId: string }) {
 
         {step === 2 && (
           <Section id="app-pj-s2" title="2. Điều kiện làm việc">
-            <Field label="Lương" req>
+            <Field label="Lương" req done={ok.salary.done}>
               <Chips label="Hình thức trả lương" value={form.salaryNegotiable ? 'negotiable' : form.salaryUnit} onPick={(v) => setForm((f) => (v === 'negotiable' ? { ...f, salaryNegotiable: true } : { ...f, salaryNegotiable: false, salaryUnit: v as PostForm['salaryUnit'] }))} options={[{ v: 'hour', t: 'Theo giờ' }, { v: 'day', t: 'Theo ngày' }, { v: 'month', t: 'Theo tháng' }, { v: 'negotiable', t: 'Thỏa thuận' }]} />
               <input id="app-pj-salary" inputMode="decimal" disabled={form.salaryNegotiable} value={form.salaryAmount} onChange={(e) => set('salaryAmount', e.target.value)} placeholder="Ví dụ: 8.000.000" aria-label="Mức lương" />
               <Check checked={form.salaryIncludesOvertime} onChange={(v) => set('salaryIncludesOvertime', v)}>Đã gồm tăng ca</Check>
@@ -183,7 +212,7 @@ function PostJob({ userId }: { userId: string }) {
               <Check checked={form.mealAllowance} onChange={(v) => set('mealAllowance', v)}>Phụ cấp ăn riêng</Check>
               <Check checked={form.probation} onChange={(v) => set('probation', v)}>Có thời gian thử việc</Check>
             </Field>
-            <Field label="Giờ làm việc" req>
+            <Field label="Giờ làm việc" req done={ok.time.done}>
               <div className="app-pj__pair"><select id="app-pj-time" aria-label="Giờ bắt đầu" disabled={form.hoursNegotiable} value={form.timeStart} onChange={(e) => set('timeStart', e.target.value)}><option value="">Bắt đầu</option>{TIME_OPTIONS.map((t) => <option key={t}>{t}</option>)}</select>
                 <select aria-label="Giờ kết thúc" disabled={form.hoursNegotiable} value={form.timeEnd} onChange={(e) => set('timeEnd', e.target.value)}><option value="">Kết thúc</option>{TIME_OPTIONS.map((t) => <option key={t}>{t}</option>)}</select></div>
               <input inputMode="numeric" disabled={form.hoursNegotiable} value={form.breakMinutes} onChange={(e) => set('breakMinutes', e.target.value.replace(/\D/g, ''))} placeholder="Nghỉ giữa giờ (phút, tuỳ chọn)" aria-label="Nghỉ giữa giờ" />
@@ -207,24 +236,25 @@ function PostJob({ userId }: { userId: string }) {
 
         {step === 3 && (
           <Section id="app-pj-s3" title="3. Nơi làm việc">
-            <Field label="Tên công ty / đơn vị" req><input id="app-pj-company" value={form.company} onChange={(e) => set('company', e.target.value)} autoComplete="organization" /></Field>
-            <Field label="Tỉnh / Thành phố" req>
-              <select aria-label="Tỉnh / Thành phố" value={form.province} onChange={(e) => { setDistrict(''); setForm((f) => ({ ...f, province: e.target.value, ward: '' })) }}><option value="">-- Tỉnh / Thành phố --</option>{VN_PROVINCES.map((p) => <option key={p}>{p}</option>)}</select>
+            <Field label="Tên công ty / đơn vị" req done={ok.company.done}><input id="app-pj-company" value={form.company} onChange={(e) => set('company', e.target.value)} autoComplete="organization" /></Field>
+            <Field label="Tỉnh / Thành phố" req done={!!form.province}>
+              <select aria-label="Tỉnh / Thành phố" value={form.province} onChange={(e) => { setDistrict(''); setWardTyping(false); setForm((f) => ({ ...f, province: e.target.value, ward: '' })) }}><option value="">-- Tỉnh / Thành phố --</option>{VN_PROVINCES.map((p) => <option key={p}>{p}</option>)}</select>
             </Field>
             <Field label="Quận / Huyện / Thị xã">
               <select aria-label="Quận / Huyện / Thị xã" value={district} disabled={!form.province || !districts.length} onChange={(e) => { setDistrict(e.target.value); set('ward', '') }}><option value="">-- Quận / Huyện (tuỳ chọn) --</option>{districts.map((d) => <option key={d}>{d}</option>)}</select>
             </Field>
-            <Field label="Phường / Xã" req>
-              <select aria-label="Phường / Xã" value={form.ward} disabled={!form.province} onChange={(e) => set('ward', e.target.value)}><option value="">-- Phường / Xã --</option>{wards.map((w) => <option key={w}>{w}</option>)}</select>
+            <Field label="Phường / Xã" req done={ok.region.done}>
+              <select aria-label="Phường / Xã" value={wardOwn ? OWN_WARD : form.ward} disabled={!form.province} onChange={(e) => { const own = e.target.value === OWN_WARD; setWardTyping(own); set('ward', own ? '' : e.target.value) }}><option value="">-- Phường / Xã --</option>{wards.map((w) => <option key={w}>{w}</option>)}<option value={OWN_WARD}>Không có trong danh sách — tự nhập</option></select>
+              {wardOwn && <input maxLength={60} value={form.ward} onChange={(e) => { setWardTyping(true); set('ward', e.target.value) }} aria-label="Phường / Xã" placeholder="Tự nhập phường / xã, ví dụ: Phường Võ Cường" />}
             </Field>
-            <Field label="Địa chỉ cụ thể" req>
+            <Field label="Địa chỉ cụ thể" req done={ok.address.done}>
               <input id="app-pj-street" value={form.street} onChange={(e) => set('street', e.target.value)} placeholder="Số nhà, đường" aria-label="Số nhà, đường" />
               <input value={form.park} onChange={(e) => set('park', e.target.value)} placeholder="Khu công nghiệp / nhà máy (tuỳ chọn)" aria-label="Khu công nghiệp, nhà máy" />
             </Field>
-            <Field label="Vị trí trên bản đồ (tuỳ chọn)">
+            <Field label="Vị trí trên bản đồ" req={!mapDown} done={!!pin}>
               <div className="app-pj__map" data-testid="app-pj-map">
-                <p className="app-pj__map-hint">{pin ? `Đã chọn: ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : 'Bấm vào bản đồ để chọn đúng nơi làm việc'}{pin && <> <button type="button" className="app-pj__map-reset" onClick={() => setPin(null)}>Đặt lại</button></>}</p>
-                <Suspense fallback={<p className="app-pj__map-hint">Đang tải bản đồ…</p>}><PinPickerMap value={pin} center={mapCenter} onChange={setPin} /></Suspense>
+                <p className="app-pj__map-hint">{pin ? `Đã chọn: ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : 'Bấm vào bản đồ để chọn đúng nơi làm việc'}{pin && <> <button type="button" className="app-pj__map-reset" onClick={() => void pickPin(null)}>Đặt lại</button></>}</p>
+                <Suspense fallback={<p className="app-pj__map-hint">Đang tải bản đồ…</p>}><PinPickerMap value={pin} center={mapCenter} onChange={(p) => void pickPin(p)} onUnavailable={() => setMapDown(true)} /></Suspense>
               </div>
             </Field>
           </Section>
@@ -232,7 +262,7 @@ function PostJob({ userId }: { userId: string }) {
 
         {step === 4 && (
           <Section id="app-pj-s4" title="4. Hạn nộp · Cách ứng tuyển">
-            <Field label="Hạn nộp" req>
+            <Field label="Hạn nộp" req done={ok.deadline.done}>
               <input id="app-pj-deadline" type="date" disabled={form.ongoing} min={addDays(0)} value={form.applicationDeadline} onChange={(e) => set('applicationDeadline', e.target.value)} />
               <Check checked={form.ongoing} onChange={(v) => set('ongoing', v)}>Tuyển liên tục</Check>
             </Field>
@@ -251,7 +281,7 @@ function PostJob({ userId }: { userId: string }) {
         {step === 5 && (
           <Section id="app-pj-s5" title="5. Người liên hệ">
             <Field label="Tên người liên hệ"><input value={form.contactName} onChange={(e) => set('contactName', e.target.value)} placeholder="Tên người liên hệ (tuỳ chọn)" autoComplete="name" /></Field>
-            <Field label="Số điện thoại" req><input id="app-pj-phone" type="tel" value={form.employerPhone} onChange={(e) => set('employerPhone', e.target.value)} placeholder="0912 345 678" autoComplete="tel" aria-invalid={phoneBad} />{phoneBad && <small className="app-pj__bad">Số điện thoại chưa đúng định dạng.</small>}</Field>
+            <Field label="Số điện thoại" req done={ok.phone.done}><input id="app-pj-phone" type="tel" value={form.employerPhone} onChange={(e) => set('employerPhone', e.target.value)} placeholder="0912 345 678" autoComplete="tel" aria-invalid={phoneBad} />{phoneBad && <small className="app-pj__bad">Số điện thoại chưa đúng định dạng.</small>}</Field>
             <Check checked={form.zaloSameAsPhone} onChange={(v) => set('zaloSameAsPhone', v)}>Zalo cùng số điện thoại</Check>
             {!form.zaloSameAsPhone && <Field label="Số Zalo"><input id="app-pj-zalo" type="tel" value={form.zalo} onChange={(e) => set('zalo', e.target.value)} /></Field>}
             <Check checked={saveContactOn} onChange={setSaveContactOn}>Lưu thông tin người liên hệ</Check>
@@ -260,7 +290,7 @@ function PostJob({ userId }: { userId: string }) {
 
         {step === 6 && (
           <Section id="app-pj-s6" title="6. Mô tả công việc">
-            <Field label="Mô tả chi tiết tuyển dụng" req><textarea id="app-pj-description" rows={5} value={form.work} onChange={(e) => set('work', e.target.value)} placeholder="Nội dung công việc, yêu cầu ứng viên, thu nhập và phụ cấp..." /></Field>
+            <Field label="Mô tả chi tiết tuyển dụng" req done={ok.description.done}><textarea id="app-pj-description" rows={5} value={form.work} onChange={(e) => set('work', e.target.value)} placeholder="Nội dung công việc, yêu cầu ứng viên, thu nhập và phụ cấp..." /></Field>
             <Field label="Tăng ca"><textarea rows={2} value={form.overtime} onChange={(e) => set('overtime', e.target.value)} placeholder="Tiền tăng ca, hệ số (tuỳ chọn)" /></Field>
             <Field label="Môi trường làm việc"><textarea rows={2} value={form.environment} onChange={(e) => set('environment', e.target.value)} /></Field>
             <Field label="Quy trình tuyển dụng"><textarea rows={2} value={form.process} onChange={(e) => set('process', e.target.value)} /></Field>

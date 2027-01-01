@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, Eye, Heart, Star } from 'lucide-react'
+import { ChevronLeft, Eye, Heart } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
-import { CATEGORY_LABELS } from '../../data/categories'
 import { createReport, getOwnReportStatus, type ReportStatus } from '../../lib/adminOperations'
-import { POST_CATEGORY_META, addComment, getPost, incrementViews, loadComments, loadLikedPostIds, toggleLike, type CommunityPost, type PostComment } from '../../lib/communityStorage'
-import type { JobCategory } from '../../types/job'
+import { PHONE_MESSAGE, boardError, channelOf, companyPath, hasPhone } from '../../lib/communityBoard'
+import { addComment, getPost, incrementViews, loadComments, loadLikedCommentIds, loadLikedPostIds, toggleCommentLike, toggleLike, type CommunityPost, type PostComment } from '../../lib/communityStorage'
+import { useLang, useT } from '../../lib/i18n'
+import { useCommunityTranslation } from '../../lib/useCommunityTranslation'
+import { useMask } from '../../lib/useCommunityMask'
+import { appWebHref } from '../webLink'
 import { timeAgo } from './communityView'
 
-// 글 상세 — 웹 /cong-dong/:id와 같은 자료·같은 동작(조회수 +1, 좋아요 토글, 댓글, 신고 = lib/adminOperations.createReport).
+// 글 상세 — 웹 /cong-dong/:id와 같은 자료·같은 동작(조회수 +1, 글·댓글 좋아요, 답글, 번역·원문 보기, 신고 = lib/adminOperations.createReport).
 function ReportBox({ post, userId }: { post: CommunityPost; userId: string | undefined }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -61,7 +64,16 @@ export default function PostScreen() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [cBody, setCBody] = useState('')
-  const [cName, setCName] = useState('')
+  const [nick, setNick] = useState<string>()
+  const [company, setCompany] = useState<string>()
+  const [replyTo, setReplyTo] = useState<PostComment>()
+  const [likedComments, setLikedComments] = useState<Set<string>>(new Set())
+  const [original, setOriginal] = useState(false)
+  const mask = useMask()
+  const t = useT()
+  const { selected: lang } = useLang()
+  const trPost = useCommunityTranslation('post', useMemo(() => (id ? [id] : []), [id]))
+  const trComment = useCommunityTranslation('comment', useMemo(() => comments.map((c) => c.id), [comments]))
   const [cError, setCError] = useState('')
   const [posting, setPosting] = useState(false)
   const login = '/dang-nhap?redirect=' + encodeURIComponent(location.pathname)
@@ -76,6 +88,7 @@ export default function PostScreen() {
   }, [id, user])
   useEffect(() => { void reload() }, [reload])
   useEffect(() => { if (id) void incrementViews(id) }, [id])
+  useEffect(() => { if (user) loadLikedCommentIds(user.id).then(setLikedComments).catch(() => undefined); else setLikedComments(new Set()) }, [user])
 
   const like = async () => {
     if (!post) return
@@ -88,40 +101,62 @@ export default function PostScreen() {
       setPost((p) => (p ? { ...p, likes: now ? p.likes + 1 : Math.max(0, p.likes - 1) } : p))
     } catch { /* 다음 방문 때 다시 맞춰짐(웹과 같음) */ } finally { setLikeBusy(false) }
   }
+  const likeComment = async (c: PostComment) => {
+    if (!user) { navigate(login); return }
+    if (likeBusy) return
+    setLikeBusy(true)
+    try {
+      const now = await toggleCommentLike(c.id, user.id, likedComments.has(c.id))
+      setLikedComments((s) => { const n = new Set(s); if (now) n.add(c.id); else n.delete(c.id); return n })
+      setComments((cs) => cs.map((x) => (x.id === c.id ? { ...x, likes: Math.max(0, (x.likes ?? 0) + (now ? 1 : -1)) } : x)))
+    } catch { /* 위와 같음 */ } finally { setLikeBusy(false) }
+  }
   const comment = async (e: FormEvent) => {
     e.preventDefault()
     if (!post) return
     if (!user) { navigate(login); return }
     if (!cBody.trim()) { setCError('Vui lòng nhập nội dung bình luận.'); return }
-    if (!cName.trim()) { setCError('Vui lòng nhập tên hiển thị.'); return }
+    const name = (nick ?? mask.nick).trim(), co = (company ?? mask.company).trim()
+    if (!name) { setCError('Vui lòng nhập biệt danh.'); return }
+    if ([cBody, name, co].some(hasPhone)) { setCError(PHONE_MESSAGE); return }
     setPosting(true)
     try {
-      const c = await addComment(post.id, cBody.trim(), user.id, cName.trim())
+      const c = await addComment(post.id, cBody.trim(), user.id, name, { company: co || undefined, parentId: replyTo?.id })
       setComments((prev) => [...prev, c])
       setPost((p) => (p ? { ...p, commentsCount: p.commentsCount + 1 } : p))
-      setCBody(''); setCError('')
-    } catch (err) { setCError(err instanceof Error ? err.message : 'Không thể đăng bình luận.') } finally { setPosting(false) }
+      mask.save(name, co); setCBody(''); setReplyTo(undefined); setCError('')
+    } catch (err) { setCError(boardError(err, 'Không thể đăng bình luận.')) } finally { setPosting(false) }
   }
 
   const bar = <header className="app-pagebar"><button type="button" className="app-icon-btn" aria-label="Quay lại" onClick={() => navigate(-1)}><ChevronLeft size={24} aria-hidden /></button><h1 className="app-pagebar__title">Bài viết</h1></header>
   if (loading) return <div className="app-page">{bar}<p className="app-state" role="status">Đang tải…</p></div>
   if (loadError || !post) return <div className="app-page">{bar}<p className="app-state" role="alert">{loadError || 'Không tìm thấy bài viết.'}</p><Link to="/cong-dong" className="app-more">Về Cộng đồng</Link></div>
-  const meta = POST_CATEGORY_META[post.category]
+  const ch = channelOf(post)
+  const row = (c: PostComment, reply = false) => (
+    <li key={c.id} className={reply ? 'app-com__reply' : undefined}>
+      <div><strong translate="no">{c.company ? `${c.company} · ` : ''}{c.authorName}</strong>{c.isAuthor && <em className="app-com__author">Tác giả</em>}<small>{timeAgo(c.createdAt)}</small></div>
+      <p translate="no">{original ? c.body : trComment(c.id, c.body)}</p>
+      <div className="app-com__cbtns">
+        <button type="button" className={likedComments.has(c.id) ? 'app-on' : ''} aria-pressed={likedComments.has(c.id)} aria-label="Thích" onClick={() => likeComment(c)}><Heart size={15} aria-hidden />{c.likes ?? 0}</button>
+        <button type="button" onClick={() => { if (user) setReplyTo(c); else navigate(login) }}>Trả lời</button>
+      </div>
+    </li>
+  )
+  const roots = comments.filter((c) => !c.parentId || !comments.some((x) => x.id === c.parentId))
 
   return (
     <div className="app-page" data-testid="app-post">
       {bar}
       <article className="app-com__article">
-        <span className={'app-com__badge app-com__badge--' + post.category}>{meta.label}</span>
-        <h2>{post.title}</h2>
+        <span className="app-com__badge">{ch.icon} <span>{ch.label}</span></span>
+        <h2 translate="no">{original ? post.title : trPost(post.id, post.title)}</h2>
         <p className="app-com__meta2">
-          {post.rating !== undefined && <span className="app-com__rating" aria-label={`${post.rating}/5 sao`}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={15} aria-hidden className={post.rating! >= n ? 'app-on' : ''} />)} {post.rating}/5</span>}
-          {post.company && <span>🏢 {post.company}</span>}
-          {post.jobCategory && CATEGORY_LABELS[post.jobCategory as JobCategory] && <span>{CATEGORY_LABELS[post.jobCategory as JobCategory]}</span>}
-          <span>{post.authorName} · {timeAgo(post.createdAt)}</span><span><Eye size={13} aria-hidden /> {post.views}</span>
+          <span translate="no">{post.company ? `${post.company} · ` : ''}{post.authorName}</span><span>{timeAgo(post.createdAt)}</span><span><Eye size={13} aria-hidden /> {post.views}</span>
+          {lang !== 'vi' && <button type="button" className="app-link-btn" translate="no" onClick={() => setOriginal((v) => !v)}>{original ? (lang === 'ko' ? '번역 보기' : 'View translation') : (lang === 'ko' ? 'AI 번역 · 원문 보기' : 'AI translation · View original')}</button>}
         </p>
         {post.photoUrls.length > 0 && <div className="app-com__gallery">{post.photoUrls.map((u) => <img key={u} src={u} alt="" loading="lazy" />)}</div>}
-        <div className="app-com__body">{post.body.split('\n').map((l, i) => (l.trim() === '' ? <br key={i} /> : <p key={i}>{l}</p>))}</div>
+        <div className="app-com__body" translate="no">{(original ? post.body : trPost(post.id, post.body)).split('\n').map((l, i) => (l.trim() === '' ? <br key={i} /> : <p key={i}>{l}</p>))}</div>
+        {post.company && <a className="app-com__company" href={appWebHref(companyPath(post.company))}><b translate="no">{post.company}</b><span>Đánh giá và việc đang tuyển ›</span></a>}
         <div className="app-com__actions">
           <button type="button" className={'app-btn' + (liked ? ' app-btn--primary' : '')} aria-pressed={liked} onClick={like} disabled={likeBusy}><Heart size={16} aria-hidden />{liked ? 'Đã thích' : 'Thích'} · {post.likes}</button>
           <ReportBox post={post} userId={user?.id} />
@@ -130,11 +165,13 @@ export default function PostScreen() {
       <section className="app-com__comments" aria-label="Bình luận">
         <h2>Bình luận ({comments.length})</h2>
         {comments.length === 0 ? <p className="app-state">Chưa có bình luận. Hãy là người đầu tiên!</p>
-          : <ul>{comments.map((c) => <li key={c.id}><div><strong>{c.authorName}</strong><small>{timeAgo(c.createdAt)}</small></div><p>{c.body}</p></li>)}</ul>}
+          : <ul>{roots.flatMap((c) => [row(c), ...comments.filter((x) => x.parentId === c.id).map((x) => row(x, true))])}</ul>}
         {user ? (
           <form className="app-form app-form--inline" onSubmit={comment} noValidate>
-            <label className="app-field"><span>Tên hiển thị</span><input value={cName} maxLength={40} placeholder="Tên hoặc biệt danh" onChange={(e) => setCName(e.target.value)} /></label>
-            <label className="app-field"><span>Nội dung</span><textarea rows={3} value={cBody} placeholder="Chia sẻ ý kiến của bạn..." onChange={(e) => setCBody(e.target.value)} /></label>
+            {replyTo && <p className="app-com__replyto"><span>Trả lời</span> <b translate="no">{replyTo.authorName}</b><button type="button" aria-label="Bỏ trả lời" onClick={() => setReplyTo(undefined)}>×</button></p>}
+            <label className="app-field"><span>Nội dung</span><textarea rows={3} value={cBody} placeholder={t('Viết bình luận ẩn danh')} onChange={(e) => setCBody(e.target.value)} /></label>
+            <label className="app-field"><span>Biệt danh</span><input value={nick ?? mask.nick} maxLength={40} onChange={(e) => setNick(e.target.value)} /></label>
+            <label className="app-field"><span>Công ty (không bắt buộc)</span><input value={company ?? mask.company} maxLength={80} placeholder="VD: Highlands Coffee" onChange={(e) => setCompany(e.target.value)} /></label>
             {cError && <p className="app-form__error" role="alert">{cError}</p>}
             <button type="submit" className="app-btn app-btn--primary" disabled={posting}>{posting ? 'Đang đăng…' : 'Đăng bình luận'}</button>
           </form>

@@ -10,7 +10,7 @@ import { loadVietMapStyle } from '../../components/home/map/vietMapStyle'
 type Pt = { lat: number; lng: number }
 const TILEMAP_KEY = (import.meta.env.VITE_VIETMAP_TILEMAP_KEY as string | undefined)?.trim() ?? ''
 
-export default function PinPickerMap({ value, center, onChange, height = 260 }: { value: Pt | null; center: Pt; onChange: (p: Pt) => void; height?: number }) {
+export default function PinPickerMap({ value, center, onChange, onUnavailable, height = 260 }: { value: Pt | null; center: Pt; onChange: (p: Pt) => void; onUnavailable?: () => void; height?: number }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<VietMap | null>(null)
   const markerRef = useRef<Marker | null>(null)
@@ -45,6 +45,9 @@ export default function PinPickerMap({ value, center, onChange, height = 260 }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const off = !TILEMAP_KEY || failed
+  useEffect(() => { if (off) onUnavailable?.() }, [off]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => { if (!value) mapRef.current?.jumpTo({ center: [center.lng, center.lat] }) }, [center.lat, center.lng, value, ready])
 
   useEffect(() => {
@@ -57,6 +60,6 @@ export default function PinPickerMap({ value, center, onChange, height = 260 }: 
     markerRef.current = new vietmapgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([value.lng, value.lat]).addTo(map)
   }, [value, ready])
 
-  if (!TILEMAP_KEY || failed) return <p className="app-pj__map-hint" data-testid="app-pj-map-off">Không hiển thị được bản đồ. Bạn vẫn có thể đăng tin và chọn vị trí sau ở trang quản lý tin.</p>
+  if (off) return <p className="app-pj__map-hint" data-testid="app-pj-map-off">Không hiển thị được bản đồ. Bạn vẫn có thể đăng tin và chọn vị trí sau ở trang quản lý tin.</p>
   return <div ref={boxRef} className="app-pj__map-box" style={{ height }} data-testid="app-pj-map-canvas" />
 }

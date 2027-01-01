@@ -1,9 +1,9 @@
 import { VN_DISTRICTS_BY_PROVINCE, VN_WARDS_BY_DISTRICT } from '../../data/vnDistricts'
 import { VN_WARDS_BY_PROVINCE } from '../../data/vnWards'
-import { validatePostForm, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit'
+import { reviewWebPost, type PostFieldKey, type PostForm, type PostRequiredRow } from '../../lib/postJobSubmit'
 
 // 공고 등록 6단계(V3 시안 d13)의 단계 이름·칸 배치·'다음 단계로 갈 수 있는가' 규칙 — 화면과 분리한 순수 함수.
-// 필수 검사 규칙은 새로 만들지 않고 기존 validatePostForm(웹 공고 등록과 같은 검사)을 그대로 쓴다.
+// 필수 검사 규칙은 새로 만들지 않고 웹 공고 등록과 같은 판정(lib/postJobSubmit.reviewWebPost — 필수 칸·공고 정책·지도 핀·지난 마감일)을 그대로 쓴다.
 export const POST_STEPS = ['Nội dung tuyển dụng', 'Điều kiện làm việc', 'Nơi làm việc', 'Hạn nộp · Cách ứng tuyển', 'Người liên hệ', 'Mô tả chi tiết tuyển dụng'] as const
 export const POST_STEP_COUNT = POST_STEPS.length
 
@@ -19,24 +19,25 @@ export const FIELD_STEP: Record<PostFieldKey, number> = {
 
 export const clampStep = (n: number): number => Math.min(POST_STEP_COUNT, Math.max(1, Math.trunc(n) || 1))
 
-/** 아직 나오지 않은 뒤 단계의 필수 칸을 '통과하는 값'으로 바꾼 사본 — 기존 검사가 현재 단계 칸만 보게 한다(원본 form은 바꾸지 않는다). */
-export function patchLaterSteps(form: PostForm, step: number): PostForm {
-  const f: PostForm = { ...form }
-  if (step < FIELD_STEP.salary) { f.salaryNegotiable = true; f.hoursNegotiable = true }
-  if (step < FIELD_STEP.company) { f.company = f.company.trim() || '-'; f.street = '-'; f.ward = '-'; f.province = '-' }
-  if (step < FIELD_STEP.age) { f.ageMin = ''; f.ageMax = ''; f.ongoing = true }
-  if (step < FIELD_STEP.phone) { f.employerPhone = '0912345678'; f.zaloSameAsPhone = true }
-  if (step < FIELD_STEP.description) f.work = f.work.trim() || '-'
-  return f
+/** 웹과 같은 판정(reviewWebPost)의 줄이 몇 단계 화면의 어느 칸인가. */
+const ROW_AT: Partial<Record<PostRequiredRow, { step: number; field: PostFieldKey }>> = {
+  title: { step: 1, field: 'title' }, employment: { step: 1, field: 'employment' }, hires: { step: 1, field: 'hires' },
+  salary: { step: 2, field: 'salary' }, time: { step: 2, field: 'time' },
+  company: { step: 3, field: 'company' }, address: { step: 3, field: 'street' }, region: { step: 3, field: 'street' },
+  deadline: { step: 4, field: 'deadline' }, demographics: { step: 4, field: 'age' },
+  phone: { step: 5, field: 'phone' }, description: { step: 6, field: 'description' },
 }
 
 export type StepGate = { ok: true } | { ok: false; message: string; field: PostFieldKey; step: number }
 
-/** 이 단계에서 '다음'으로 갈 수 있는가: 현재(또는 앞) 단계 필수 칸이 비어 있으면 그 칸·단계와 기존 안내 문구를 돌려준다. */
-export function stepGate(form: PostForm, step: number): StepGate {
-  const checked = validatePostForm(patchLaterSteps(form, step), false)
-  if (checked.ok) return { ok: true }
-  return { ok: false, message: checked.message, field: checked.field, step: FIELD_STEP[checked.field] }
+/** 이 단계에서 '다음'으로 갈 수 있는가: 현재(또는 앞) 단계 필수 줄이 비었거나 등록이 안 되는 내용이면 그 칸·단계와 웹과 같은 안내 문구를 돌려준다. */
+export function stepGate(form: PostForm, step: number, map: { pin: PinPoint | null; mapDown: boolean }): StepGate {
+  const { rows } = reviewWebPost(form, { quickGuestMode: false, email: null, ...map })
+  for (const [name, at] of Object.entries(ROW_AT)) {
+    const problem = rows[name as PostRequiredRow].problem
+    if (at.step <= step && problem) return { ok: false, message: problem, field: at.field, step: at.step }
+  }
+  return { ok: true }
 }
 
 // ── 근무지역 3단계(성/시 → 구/군(옛 군·구 생활권) → 동·사)와 지도 핀 — 화면과 분리한 순수 함수.

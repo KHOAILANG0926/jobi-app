@@ -1,8 +1,8 @@
 import { emptyPostForm, validatePostForm, type PostFieldKey, type PostForm } from '../../lib/postJobSubmit.ts'
-import { clampStep, cleanPin, districtsOf, FIELD_STEP, patchLaterSteps, POST_STEP_COUNT, POST_STEPS, stepGate, wardsFor } from './postSteps.ts'
+import { clampStep, cleanPin, districtsOf, FIELD_STEP, POST_STEP_COUNT, POST_STEPS, stepGate, wardsFor } from './postSteps.ts'
 
 const eq = (a: unknown, b: unknown, note: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
-const blocked = (form: PostForm, step: number) => { const g = stepGate(form, step); return g.ok ? 'ok' : `${g.field}@${g.step}` }
+const blocked = (form: PostForm, step: number) => { const g = stepGate(form, step, { pin: null, mapDown: true }); return g.ok ? 'ok' : `${g.field}@${g.step}` }
 
 const s1 = { ...emptyPostForm, title: 'Tuyển phục vụ', employmentType: 'full_time' as const, hires: '5' }
 const s2 = { ...s1, salaryAmount: '8000000', timeStart: '08:00', timeEnd: '17:00' }
@@ -53,11 +53,12 @@ eq(blocked(s6, 6), 'ok', '6단계 통과')
 eq(validatePostForm(s6, false).ok, true, '제출 검사도 통과')
 eq(blocked(emptyPostForm, 6), 'title@1', '앞 단계 칸이 비면 그 단계로 돌려보냄')
 
-// 사본만 바꾸고 원본은 그대로
-const before = JSON.stringify(s1)
-patchLaterSteps(s1, 1)
-eq(JSON.stringify(s1), before, '원본 form은 바뀌지 않음')
-eq(patchLaterSteps(s1, 6).work, '', '6단계에서는 아무것도 바꾸지 않음')
+// 웹 등록 화면과 같은 판정: 지도 핀·지난 마감일·등록이 안 되는 공고는 그 단계에서 바로 알린다
+const pin = { lat: 21.18, lng: 106.07 }
+eq(stepGate(s3, 3, { pin: null, mapDown: false }).ok, false, '지도에서 자리를 고르지 않으면 3단계에서 막힘')
+eq(stepGate(s3, 3, { pin, mapDown: false }).ok, true, '핀이 있으면 통과')
+eq(blocked({ ...s3, applicationDeadline: '2020-01-01' }, 4), 'deadline@4', '지난 마감일')
+eq(blocked({ ...s1, title: 'Tuyển nhân viên thu hồi nợ' }, 1), 'title@1', '받지 않는 업종은 첫 단계에서 알림')
 
 eq([clampStep(0), clampStep(1), clampStep(6), clampStep(7), clampStep(Number.NaN)], [1, 1, 6, 6, 1], '단계 번호 범위')
 console.log('app postSteps: 6단계 이름·단계별 필수 칸 검사 통과')
