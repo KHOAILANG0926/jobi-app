@@ -1,4 +1,6 @@
 import { Outlet, useMatch, useSearchParams } from 'react-router-dom'
+import { useJobs } from '../context/JobsContext'
+import SalaryRankWidget from '../lib/SalaryRankWidget'
 import TabBar from './TabBar'
 
 // 모든 화면이 공유하는 앱 틀. 공고 상세는 하단에 고정 지원 바가 있어 하단 탭을 숨긴다(V3 시안).
@@ -16,6 +18,7 @@ export default function AppShell() {
         <Outlet />
       </main>
       {!detail && !conv && !wizard && <TabBar />}
+      <SalaryRankWidget useJobs={useJobs} />
     </div>
   )
 }

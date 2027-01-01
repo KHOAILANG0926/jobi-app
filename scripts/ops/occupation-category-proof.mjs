@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {skipImages} from './skip-images.mjs'
 import '../ts-extensionless-register.mjs'
 const {mainCardJobs}=await import('../../src/lib/mainJobCards.ts')
+const {jobCategories,jobRoleInfo}=await import('../../src/lib/jobRoles.ts')
 const base=process.env.BASE_URL||'https://www.viecganban.vn'
 const src=readFileSync('src/lib/supabase.ts','utf8')
 const db=src.match(/https:\/\/[a-z0-9]+\.supabase\.co/)[0]
@@ -20,13 +21,15 @@ for(const j of jobs){
  const allowed=j.occupation_code==='5'?[official,'am_thuc_do_uong','quan_ly_ban_hang']:[official]
  assert.ok(allowed.includes(j.category),`live saved category agrees with official code (#${j.id} ${j.occupation_code} → ${j.category})`)
 }
-const expected=jobs.filter(j=>j.category==='san_xuat_xay_dung').map(j=>'sb-'+j.id)
+// 여러 직무를 뽑는 공고는 대표 업종뿐 아니라 다른 직무의 업종 메뉴에도 나온다 — 화면 검색(jobSearch)과 같은 함수로 메뉴에 나와야 할 공고를 정한다.
+const texts=await fetch(db+'/rest/v1/rpc/public_job_texts',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify({p_ids:jobs.map(j=>j.id)})})
+assert.equal(texts.status,200,'public job texts')
+const textOf=new Map((await texts.json()).map(t=>[t.id,t.description]))
+assert.equal(textOf.size,jobs.length,'every public job has its public text')
+const expected=jobs.filter(j=>jobCategories({category:j.category,...jobRoleInfo({description:textOf.get(j.id),occupationCode:j.occupation_code})}).includes('san_xuat_xay_dung')).map(j=>'sb-'+j.id)
 const newest=Math.max(...jobs.map(j=>j.id))
 assert.ok(expected.length,'existing real production jobs available for menu verification')
 // 메인 목록은 급여 금액이 없는 공고(thỏa thuận 등)를 뺀다 — 화면과 같은 함수로 메인에 나와야 할 공고를 정한다. 업종 검색 화면은 전부 확인한다.
-const texts=await fetch(db+'/rest/v1/rpc/public_job_texts',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify({p_ids:expected.map(id=>Number(id.slice(3)))})})
-assert.equal(texts.status,200,'public job texts')
-const textOf=new Map((await texts.json()).map(t=>[t.id,t.description]))
 const onMain=mainCardJobs(jobs.filter(j=>expected.includes('sb-'+j.id)).map(j=>({id:'sb-'+j.id,salary:j.salary,salaryPeriod:j.salary_period,description:textOf.get(j.id)??''}))).map(j=>j.id)
 assert.ok(onMain.length,'real production jobs with a salary available for main list verification')
 console.log('메인에서 빠지는 공고(급여 금액 없음):',expected.filter(id=>!onMain.includes(id)).join(', ')||'없음')

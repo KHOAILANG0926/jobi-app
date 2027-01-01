@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { useJobs } from '../context/JobsContext'
 import AppProviders from './data/AppProviders'
 import { LangProvider } from '../lib/i18n'
 import { AppFiltersProvider } from './filters/AppFilters'
@@ -34,6 +35,7 @@ const NotificationsScreen = lazy(() => import('./account/NotificationsScreen'))
 const CvScreen = lazy(() => import('./account/CvScreen'))
 const ApplicationsScreen = lazy(() => import('./account/ApplicationsScreen'))
 const LoginScreen = lazy(() => import('./account/LoginScreens').then((m) => ({ default: m.LoginScreen })))
+const SalaryRankPage = lazy(() => import('../lib/SalaryRankWidget').then((m) => ({ default: m.SalaryRankPage })))
 const SignupScreen = lazy(() => import('./account/LoginScreens').then((m) => ({ default: m.SignupScreen })))
 const BUILT = new Set(['/', '/goi-y', '/ban-do', '/ho-so', '/cong-dong', '/biz', '/biz/quan-ly-tin', '/biz/doanh-nghiep', '/biz/dang-tin'])
 export default function AppRoot() {
@@ -68,6 +70,7 @@ export default function AppRoot() {
               <Route path="/ho-so/dieu-kien" element={<ConditionsScreen />} />
               <Route path="/ho-so/thong-bao" element={<NotificationsScreen />} />
               <Route path="/ho-so/ung-tuyen" element={<ApplicationsScreen />} />
+              <Route path="/so-luong" element={<SalaryRankPage useJobs={useJobs} />} />
               <Route path="/dang-nhap" element={<LoginScreen />} />
               <Route path="/dang-ky" element={<SignupScreen />} />
               <Route path="/viec-lam/:id" element={<DetailScreen />} />
