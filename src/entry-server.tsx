@@ -11,6 +11,7 @@ import UrgentJobsPage from './pages/jobsMenu/UrgentJobsPage'
 import { RedirectKeepSearch } from './components/RedirectKeepSearch'
 import { JobSearchPage } from './pages/JobSearchPage'
 import { fetchJobsData } from './lib/fetchJobsData'
+import { fetchWithRetry } from './lib/jobsRefresh'
 import { supabaseServer } from './lib/supabaseServer'
 import {
   computeSitemapEligiblePages,
@@ -27,7 +28,8 @@ import type { Job } from './types/job'
  *  import 안 함)가 쓰는 단 하나의 진입점 — 데이터 fetch부터 렌더까지 이
  *  파일(빌드되면 dist/server/entry-server.js) 안에서 전부 끝낸다. */
 export async function loadJobsForSSR(): Promise<{ jobs: Job[]; jobsError: boolean }> {
-  return fetchJobsData(supabaseServer)
+  // DB 제한 시간에 한 번 걸려도 바로 503을 내지 않고 한 번 더 받는다(2027-01-01 sb-9266). 브라우저와 같은 함수, 방문자가 기다리므로 1번만.
+  return fetchWithRetry(() => fetchJobsData(supabaseServer), [1_000])
 }
 
 // api/ssr.js·api/sitemap.xml.js가 TS 소스를 직접 못 읽으므로 재수출.
