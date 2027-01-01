@@ -52,6 +52,8 @@ try {
     const box=await chip.boundingBox()
     await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
    }
+   // 화면이 아직 'Đang tải…'일 때 바로 세면 PC를 휴대폰 화면으로 잘못 본다(2027-01-01 0d55ebb) — 둘 중 하나가 나온 뒤 가른다.
+   await page.locator('.hmx-bar, .salary-ticket').first().waitFor({timeout:45000})
    if(width!==390 && await page.locator('.hmx-bar').count()>0) {
     // 대표 2026-12-25: PC 지도 조건 줄은 월급 한 칸 + 근무 형태 칸(최대 월급 칸은 뺌 — "월급은 하나").
     const min=page.getByRole('combobox',{name:'Lương tối thiểu',exact:true}),type=page.getByRole('combobox',{name:'Hình thức làm việc',exact:true})
