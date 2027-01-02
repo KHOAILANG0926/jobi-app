@@ -41,6 +41,7 @@ export const OWNER_PATHS = [
   '/.github/workflows/deploy-verify.yml',
   '/.github/workflows/detail-read.yml',
   '/.github/workflows/employer-seeker-e2e.yml',
+  '/.github/workflows/facebook-promo.yml',
   '/.github/workflows/fetch-occupation-source.yml',
   '/.github/workflows/intake-manual.yml',
   '/.github/workflows/job-ocr-check.yml',
