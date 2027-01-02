@@ -1,4 +1,12 @@
-# HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
+# HANDOFF — 2026-12-13 (Claude) · 최신 스냅샷(아래 5항목) + 이전 기록
+## 최신 스냅샷 (2026-12-13)
+- 현재 작업: PR #1544 대체 — 관리자 전용 `/test`(TopCV 공개 공고 읽기·임시 초안 화면) 재제출. 요청자 전달: 대표가 12-13 채팅에서 화면 디자인·봇 PR 제출 승인, GitHub 공식 Approve는 대표가 별도.
+- 변경 내용: `api/_lib/admin-topcv-preview.js`(+시험)·`api/admin.js` 액션 등록·`src/App.tsx` 라우트·`src/pages/TopcvTest.tsx/.css`·`vercel.json` noindex 헤더. 그 밖 변경 없음.
+- 테스트 결과: 미실행 — 샌드박스 검사 스크립트(작업 디렉터리 밖)와 저장소 내 tsc 직접 실행이 권한 설정으로 막힘. CI 결과로 확인 필요.
+- 발견된 문제: `api/admin.js` 변경은 approval-gate 대표 Approve 대상일 수 있음. TopCV 읽기는 로봇 확인이 나오면 우회 없이 실패 처리.
+- 다음 결정사항: 대표 Preview 확인·공식 Approve, 필수 검사 통과 확인, #1544 닫기 여부.
+
+## (이전 기록 — 참고)
 ## 현재 작업
 - 01-01(Claude): 화면에 떠 있는 '내 월급 몇 등?' 버튼·창·`/so-luong`(#2030, 웹·앱 공용 `src/lib/SalaryRankWidget.tsx`) 운영 반영, PC·모바일·앱 화면 클릭 확인. 운영 메뉴 검사 고침(#2031) 병합. 지도 운영 검사를 창 6개로 나눔(#2032) 병합. 공고 0건·503을 다시 받기로 줄임(#2034·#2038), deploy-verify 전체 통과(01-01 17:25 UTC). 01-02: 전화번호 지운 글을 DB에 저장해 쓰는 migration PR(`public_text_store`). 대기: 대표 Approve → 병합 → 운영 적용·속도 확인. 다음: SEO `baseSalary`(구글 규칙 확인 먼저).
 - 12-31(Claude, 크롤링방): 포스터 내용 넣기(#2016) 운영 반영. 이어서 직무별 조건·끊김·로고 줄 정리 PR(가지 `claude/poster-arrange-1231`). 대기: 대표 Approve → 판독 교정 실행(`ai-reader-calibration` 수동) → 병합 → 포스터 공고 자동 재정리 → 77건 재대조.
