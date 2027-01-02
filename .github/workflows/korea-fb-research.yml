@@ -1,4 +1,5 @@
 name: 한국 사이트 — 페이스북 일자리 수집 (매일 수집·매주 보고)
+run-name: ${{ inputs.trace_id && format('DB-{0}', inputs.trace_id) || github.workflow }}
 # Lee 2026-11-11: "한 달 이상 걸려도 철저히, 안까지 싹". 베트남 사람들이 페이스북 그룹에서 실제로 무엇을 올리고 묻는지 쌓아서 센다.
 # 매일(대표 2026-12-23 "일자리 먼저 올리고 나머지 자료들은 일단 모아놔"): 일자리 그룹 3곳(korea_fb_survey.JOB_GROUPS)의 최근 글 → 원문을 비공개 저장소
 # (research_artifacts, 공개 접근 차단)에 모으고, 7일 안의 일자리(하는 일+지역+전화번호)만 한국 사이트 등록 입구(/api/ingest)로 보낸다. 공개·숨김은 그 입구가 정한다.
@@ -11,6 +12,10 @@ on:
     - cron: '53 1 * * 1'   # 매주 월요일 08:53(베트남) 보고
   workflow_dispatch:
     inputs:
+      trace_id:
+        description: 'DB 예약 식별자 (수동 실행 시 비움)'
+        type: string
+        required: false
       mode:
         description: 'collect(수집) / report(보고)'
         default: 'collect'

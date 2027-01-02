@@ -1,4 +1,5 @@
 name: Facebook 공고 수집 (정기 지역별 + 수동 미리 보기·1건 저장)
+run-name: ${{ inputs.trace_id && format('DB-{0}', inputs.trace_id) || github.workflow }}
 
 # Lee 2026-10-29 "크롤링 한 개 진행하자": Facebook 그룹 1개만, 먼저 저장 없이 미리 보기(dryrun),
 # 그다음 미리 본 글 중 1건만 입구(ingest_job)로 저장(save).
@@ -11,6 +12,10 @@ on:
   # 하루 두 번, 한 번에 그룹 1곳·새 글 10건까지(대표 2026-12-27). timer=true면 밤이거나 8시간 안에 읽었을 때 쉰다(crawl_facebook.should_rest).
   workflow_dispatch:
     inputs:
+      trace_id:
+        description: 'DB 예약 식별자 (수동 실행 시 비움)'
+        type: string
+        required: false
       mode:
         description: 'login = 화면 없는 로그인 / remote_login = VPS 화면에서 Facebook 인증 완료(수집·저장 없음) / dryrun = 저장 없이 미리 보기 / save = 미리 본 글 1건 저장 / retry_held = 보류함(위치 미확인·회사 이름 판독 실패·판단 보류) 다시 확인 최대 5건(Facebook 접속 없음) / collect = 정기 수집을 지금 한 번(그룹 1개, 새 글 최대 10건 저장)'
         type: choice

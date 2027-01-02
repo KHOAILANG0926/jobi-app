@@ -6,7 +6,7 @@
 // PR 작성자는 작업 계정(viecganban-bot)이라 Lee가 리뷰할 수 있다. Lee 계정이 만든 예전 PR은 Lee가 자기 승인을 못 하므로 보류된다(닫힌 실패).
 import { OWNER_PATHS, matchesOwnerPath } from './ci/protected-paths.mjs'
 import { isExceptionLine, exceptionCodeFile, isNameExceptionLine, engineBypassHits, engineOwnersFromDisk, movedEngineNames } from './ci/policy-registry.mjs'
-import { readFileSync as readFileSyncNode } from 'node:fs'
+import { readdirSync, readFileSync as readFileSyncNode } from 'node:fs'
 import { sqlScope } from './ops/run-sql-plan.mjs'
 export const OWNER = 'KHOAILANG0926'
 export const PROTECTED = (path) => path === '.github/CODEOWNERS'
@@ -221,7 +221,6 @@ export const NORMAL_PATH = (path) => [
 
 // ⑦ 바뀐 줄 내용 위험(S4, Lee 2026-11-15 "파일 경로 + 실제 바뀐 줄 내용으로 판정"): 경로가 일반이어도 코드 파일의 추가·삭제된 줄에
 //    DB 권한(RLS·policy·grant·security definer)·인증/비밀값(service_role·토큰·Authorization)·실행(exec·eval)이 있으면 고위험.
-//    (2026-12-28: 새 외부 도메인 추가는 승인 대상에서 뺐다 — 크롤러·수집 대상 사이트 추가를 막지 않기 위해. 주소에 @가 든 위장 주소는 유지.)
 //    코드 파일인데 변경 내용(patch)을 받지 못했으면(큰 변경·잘림) 판단 불가 → 닫힌 실패. 문서·데이터·시험 파일은 내용 검사 대상이 아님(시험 약화는 ⑤가 봄).
 const CODE_EXT = /\.(?:[cm]?[jt]sx?|py|sql|sh|ya?ml)$/
 // 검토 지적: supabase/tests/*_production_check.sql은 시험이 아니라 migrations-apply가 운영 DB에서 실행하는 파일 → 내용 검사 대상. 로컬 전용(*.local.sql·*.setup.sql)만 제외.
@@ -241,7 +240,7 @@ export const CONTENT_SIGNALS = [
 ]
 // 주소 뽑기(Codex·검토관 지적: 'https://www.google.com@evil.io'는 실제 접속지가 @ 뒤, 'wss://'·'//host'도 주소): 어떤 scheme://도, 따옴표·괄호·= 뒤의 //host.도메인도 본다.
 // '@'가 든 주소는 접속지를 속이는 형태라 허용 목록과 상관없이 판단 불가로 올린다(hostsOf가 tricky로 돌려줌).
-// (2026-12-28: 새 외부 주소 목록(KNOWN_HOSTS)과 새 외부 도메인 승인 규칙은 뺐다.)
+// 수집기에서 기준 파일에 없는 외부 호스트는 편입 승인 대상으로 본다.
 const hostsOf = (text) => {
   const hosts = [], tricky = []
   for (const m of String(text).matchAll(/(?:\b[a-z][a-z0-9+.-]*:\/\/|(?:^|["'`(=\s,])\/\/(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,}))([^\s/?#"'`)<>\\]*)/gi)) {
@@ -250,6 +249,39 @@ const hostsOf = (text) => {
     hosts.push(auth.slice(auth.lastIndexOf('@') + 1).replace(/:\d*$/, '').toLowerCase())
   }
   return { hosts, tricky }
+}
+
+// 승인 워크플로는 기본 브랜치만 체크아웃한다. PR 파일·시험 문자열은 기준에 넣지 않는다.
+function dynamicRequest(line) {
+  // 호스트를 변수로 조합하거나 호출 지점에서 확인할 수 없는 새 요청만 올린다.
+  if (/https?:\/\/[^/\s'"`]*[{$]|https?:\/\/['"`]\s*\+/.test(line)) return true
+  const calls = /\b(?:fetch|axios(?:\.get)?|requests\.get|httpx\.get|urlopen|page\.goto|new\s+URL)\s*\(\s*/g
+  for (const m of line.matchAll(calls)) {
+    const arg = line.slice(m.index + m[0].length)
+    if (/^[fF]?['"`]https?:\/\/[^/\s'"`]+(?:\/|['"`]\s*[,)])/.test(arg)) continue
+    if (!m[0].startsWith('new') && /^['"`]\/[^/]/.test(arg)) continue
+    return true
+  }
+  return false
+}
+
+function crawlerHosts(read) {
+  const hosts = new Set()
+  const walk = (dir) => {
+    let files
+    try { files = readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }) }
+    catch { return } // 기준을 못 읽은 주소는 승인 대상으로 남긴다.
+    for (const file of files) {
+      if (/^(?:\.|__|node_modules$|tests?[_-]?)|\.(?:test|spec)\./i.test(file.name)) continue
+      const path = `${dir}/${file.name}`
+      if (file.isDirectory()) walk(path)
+      if (!file.isFile() || !/\.(?:[mc]?[jt]s|py)$/.test(file.name)) continue
+      const code = (read(path) ?? '').split('\n').filter(line => !/^\s*(?:#|\/\/)/.test(line)).join('\n')
+      for (const host of hostsOf(code).hosts) hosts.add(host)
+    }
+  }
+  walk('crawler')
+  return hosts
 }
 const DDL_STRUCTURE = /\b(?:create|alter|drop)\s+(?:unlogged\s+|temporary\s+|temp\s+|materialized\s+)?(?:table|schema|type|domain|index|trigger|view|sequence|policy)\b|\b(?:add|drop|rename)\s+(?:column|constraint)\b|\balter\s+column\b/i
 /** engineOwners: 판독 함수 소유 파일(기준 사본, policy-registry engineOwnersFromDisk). 넘기지 않거나 null이면 소유 확인 불가 → 새 판독 함수는 모두 검토 필요(닫힌 방향). */
@@ -285,7 +317,18 @@ export function contentRisks(files, { engineOwners = null, baseText = readBase }
     for (const x of engineBypassHits(name, lines.filter((l) => l[0] === '+').map((l) => l.slice(1).trim()), engineOwners, moved).slice(0, 1)) out.push(`${name}: 검토 필요 — 공통 엔진 우회 의심(${x.name}, '${x.d}' 판독${x.owners.length ? `은 ${x.owners.slice(0, 2).join(', ')}에 있음` : ' 소유 파일 확인 불가'}, 결정 0008)`)
     // DB 구조 변경(Lee 2026-11-23 지시: DB 구조는 수동 Approve 유지): 새 표·칸·색인·트리거·뷰 등 구조를 바꾸는 migration. 함수 본문 교체(create or replace function)는 구조가 아니라 제외 — 권한 신호는 위 목록이 따로 본다.
     if (/^supabase\/migrations\//.test(name) && DDL_STRUCTURE.test(text)) out.push(`${name}: DB 구조 변경(DDL)`)
+    if (/^crawler\//.test(name)) {
+      const removed = new Set(lines.filter(l => l[0] === '-').map(l => l.slice(1).trim()))
+      const changed = lines.filter(l => l[0] === '+').map(l => l.slice(1).trim()).filter(l => !removed.has(l))
+      if (changed.some(l => !/^(#|\/\/)/.test(l) && dynamicRequest(l))) out.push(`${name}: 새 동적 수집 주소 확인 필요`)
+    }
     const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n'))
+    if (/^crawler\//.test(name) && added.hosts.length) {
+      const known = crawlerHosts(baseText)
+      for (const host of new Set(added.hosts)) {
+        if (host && !known.has(host)) out.push(`${name}: 신규 수집처 ${host} — needs-lee`)
+      }
+    }
     for (const t of new Set(added.tricky)) out.push(`${name}: 주소에 @ 포함(접속지 위장 가능·판단 불가) ${t}`)
   }
   return out
