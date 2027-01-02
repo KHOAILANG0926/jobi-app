@@ -1,12 +1,11 @@
 // 매일 아침 Facebook 페이지 글 1~2건을 Buffer에 예약한다(이슈 #1925 홍보 1번, 대표 2027-01-02).
-// 공고는 화면과 같은 공개 조회(fetchJobsData)만 읽는다 — DB 쓰기·AI 호출·유료 호출 없음. 이미 올린 공고는 Buffer에 남은 글로 가린다(따로 저장하지 않음).
+// 공고는 사이트맵과 같은 공개 조회(loadJobsForSSR)만 읽는다 — DB 쓰기·AI 호출·유료 호출 없음. 이미 올린 공고는 Buffer에 남은 글로 가린다(따로 저장하지 않음).
 // 기본은 DRY_RUN: 글만 보여 주고 예약하지 않는다. DRY_RUN=false일 때만 예약한다. 열쇠는 BUFFER_API_KEY 하나, Facebook 페이지는 그 계정에서 찾는다.
-// 사용: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ops/facebook-promo.mjs
+// 사용: npx vite build --ssr src/entry-server.tsx --outDir dist/server 뒤 node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ops/facebook-promo.mjs
 import { appendFileSync } from 'node:fs'
 import { cardSalary } from '../../src/lib/mainJobCards.ts'
 import { NO_COMPANY, foldText } from '../../src/lib/industrialPark.ts'
 import { phonesIn } from '../../src/lib/jobDetailSections.ts'
-import { toPublicJobs } from '../../src/lib/sourceTag.ts'
 
 const SITE = 'https://viecgantoi.vn'
 const SLOTS = ['07:30', '07:55']   // 베트남 시각(UTC+7), 글 하나에 공고 하나
@@ -117,10 +116,8 @@ async function main() {
   const live = process.env.DRY_RUN === 'false'
   const key = process.env.BUFFER_API_KEY
   if (live && !key) throw new Error('BUFFER_API_KEY 비밀값 없음')
-  const { fetchJobsData } = await import('../../src/lib/fetchJobsData.ts')
-  const { fetchWithRetry } = await import('../../src/lib/jobsRefresh.ts')
-  const { supabaseServer } = await import('../../src/lib/supabaseServer.ts')
-  const { jobs, jobsError } = await fetchWithRetry(() => fetchJobsData(supabaseServer))
+  const { loadJobsForSSR, toPublicJobs } = await import('../../dist/server/entry-server.js')   // 사이트맵·공고 화면과 같은 서버 조회
+  const { jobs, jobsError } = await loadJobsForSSR()
   if (jobsError) throw new Error('공개 공고 조회 실패')   // 0건과 구분한다
 
   const page = key ? await facebookPage(key) : null

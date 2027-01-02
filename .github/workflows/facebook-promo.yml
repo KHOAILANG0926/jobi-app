@@ -33,6 +33,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: 공개 공고 조회 코드 만들기 (사이트와 같은 서버 코드)
+        run: npx vite build --ssr src/entry-server.tsx --outDir dist/server
       - name: 공고 고르기와 예약
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
