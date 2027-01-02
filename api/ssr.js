@@ -13,6 +13,7 @@ import {
   NO_COMPANY,
 } from '../dist/server/entry-server.js'
 import { ssrCacheControl } from './_lib/ssr-cache.mjs'
+import { withPageText, withPageUrl } from './_lib/share-meta.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
@@ -49,10 +50,6 @@ function safeJsonForScript(value) {
     .split('<').join('\u003c')
     .split(LINE_SEPARATOR).join('\u2028')
     .split(PARAGRAPH_SEPARATOR).join('\u2029')
-}
-
-function escapeHtml(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
 // schema.org JobPosting — 2026-09-22 사용자 지시("추가한다면 상세 공고의
@@ -204,18 +201,11 @@ export default async function handler(req, res) {
   } else {
     canonicalUrl = `${SITE_ORIGIN}${pathname}`
   }
-  finalHtml = finalHtml.replace('</head>', `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" /></head>`)
+  finalHtml = withPageUrl(finalHtml, canonicalUrl)
   if (robotsMeta) {
     finalHtml = finalHtml.replace('</head>', `<meta name="robots" content="${robotsMeta}" /></head>`)
   }
-  if (representativeCopy) {
-    finalHtml = finalHtml
-      .replace(/<title>.*?<\/title>/, `<title>${escapeHtml(representativeCopy.title)}</title>`)
-      .replace(
-        /<meta name="description" content=".*?" \/>/,
-        `<meta name="description" content="${escapeHtml(representativeCopy.description)}" />`,
-      )
-  }
+  if (representativeCopy) finalHtml = withPageText(finalHtml, representativeCopy)
 
   // 공고 상세는 페이지마다 <title>/<meta description>을 실제 내용으로
   // 채운다 — 전부 같은 제목이면 검색엔진/AI 검색이 서로 다른 공고를
@@ -233,12 +223,8 @@ export default async function handler(req, res) {
     const description = descSnippet
       ? `${at}. ${descSnippet}`
       : `${at} — ${foundJob.location}. Xem chi tiết và ứng tuyển trên Việc gần tôi.`
-    finalHtml = finalHtml
-      .replace(/<title>.*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
-      .replace(
-        /<meta name="description" content=".*?" \/>/,
-        `<meta name="description" content="${escapeHtml(description)}" />`,
-      )
+    // 제목·회사 칸에 섞인 전화번호도 공유 미리보기에 나가지 않게 설명과 같은 함수로 지운다(대표 2026-12-08 비노출).
+    finalHtml = withPageText(finalHtml, { title: publicDescriptionText(title), description: publicDescriptionText(description) })
 
     const jsonLd = safeJsonForScript(buildJobPostingJsonLd(foundJob, canonicalUrl))
     finalHtml = finalHtml.replace(

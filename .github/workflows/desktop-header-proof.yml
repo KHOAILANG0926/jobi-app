@@ -28,9 +28,9 @@ jobs:
       - name: 브라우저 설치
         run: npx playwright install --with-deps chromium
       - name: 운영 직접 확인·캡처 (비로그인·모바일, 계정 주입 없음)
-        run: BASE_URL=https://www.viecganban.vn SCREENSHOT_DIR=header-screens/live node scripts/ops/desktop-header-production-check.mjs
+        run: BASE_URL=https://viecgantoi.vn SCREENSHOT_DIR=header-screens/live node scripts/ops/desktop-header-production-check.mjs
       - name: 로그인 상태 격리 브라우저 확인·캡처 (실제 계정 인증 아님)
-        run: BASE_URL=https://www.viecganban.vn SCREENSHOT_DIR=header-screens/fixtures node scripts/ops/desktop-header-check.mjs
+        run: BASE_URL=https://viecgantoi.vn SCREENSHOT_DIR=header-screens/fixtures node scripts/ops/desktop-header-check.mjs
       - name: 운영 화면 캡처 보존
         if: always()
         uses: actions/upload-artifact@v4

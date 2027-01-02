@@ -1,5 +1,6 @@
 # HANDOFF — 2026-12-06 (Claude) · 크롤링 후보 공고 전체 삭제 · 주소 판독·위치 검색 2단계(병합) · #1171 블록화 B단계
 ## 현재 작업
+- 01-02(Claude, 이슈 #1925 외부 유입): ① 옛 주소 viecganban.vn → viecgantoi.vn 영구 이동(`/api/` 제외)과 공유 미리보기(og) PR ② Facebook 페이지 아침 글 Buffer 예약 PR(기본은 게시 안 함). 대기: 대표 — Zalo 개발자 화면에 `https://viecgantoi.vn/zalo-callback` 등록 확인 → ① Approve / Facebook 페이지를 Buffer에 연결·`BUFFER_API_KEY` 등록 → ② Approve. ①이 운영에 나간 뒤 ②의 실제 게시를 켠다.
 - 01-01(Claude): 화면에 떠 있는 '내 월급 몇 등?' 버튼·창·`/so-luong`(#2030, 웹·앱 공용 `src/lib/SalaryRankWidget.tsx`) 운영 반영, PC·모바일·앱 화면 클릭 확인. 운영 메뉴 검사 고침(#2031) 병합. 지도 운영 검사를 창 6개로 나눔(#2032) 병합. 이어서 공고 목록을 한 번 못 받으면 0건으로 남던 것 고치는 PR. 병합 뒤 deploy-verify 완주 확인. 다음: SEO `baseSalary`(구글 규칙 확인 먼저).
 - 12-31(Claude, 크롤링방): 포스터 내용 넣기(#2016) 운영 반영. 이어서 직무별 조건·끊김·로고 줄 정리 PR(가지 `claude/poster-arrange-1231`). 대기: 대표 Approve → 판독 교정 실행(`ai-reader-calibration` 수동) → 병합 → 포스터 공고 자동 재정리 → 77건 재대조.
 - 12-30(Claude, 광고방): 공고·검색 HTML에 전체 공고 대신 그 화면 값만 싣는 PR(`renderPage`·`useServerView`). 병합 뒤 운영 화면 용량 다시 재기.
