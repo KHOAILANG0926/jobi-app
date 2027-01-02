@@ -1,0 +1,42 @@
+name: Facebook 아침 공고 글 (Buffer 예약)
+
+# 이슈 #1925 홍보 1번: 새 공고 1~2건을 골라 그날 07:30·07:55(베트남)에 나가도록 Buffer에 예약한다.
+# 기본은 시험 실행(글만 보여 줌). 실제 예약은 저장소 변수 FACEBOOK_PROMO_DRY_RUN을 false로 둘 때, 또는 수동 실행에서 dry_run=false를 고를 때만.
+# DB 쓰기·AI 호출 없음. 같은 공고·같은 자리는 Buffer에 남은 글로 가려 다시 예약하지 않는다.
+on:
+  schedule:
+    - cron: '13 22 * * *' # 베트남 05:13 — GitHub 예약 실행이 늦어져도 07:30 전에 끝나게 2시간 여유
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'true = 글만 보기, false = 실제 예약'
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: facebook-promo
+  cancel-in-progress: false
+
+jobs:
+  promo:
+    environment: ops-keys  # 운영 열쇠는 master에서만 받는 환경
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 공개 공고 조회 코드 만들기 (사이트와 같은 서버 코드)
+        run: npx vite build --ssr src/entry-server.tsx --outDir dist/server
+      - name: 공고 고르기와 예약
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run || vars.FACEBOOK_PROMO_DRY_RUN || 'true' }}
+        run: node --experimental-strip-types --import ./scripts/ts-extensionless-register.mjs scripts/ops/facebook-promo.mjs
