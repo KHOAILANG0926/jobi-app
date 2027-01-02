@@ -124,8 +124,9 @@ export function roleSalaryLines(description:string|null|undefined):string[] {
   const roles=[...new Set(records.map(r=>r.role).filter((r):r is string=>!!r))]
   if (roles.length<2) return []
   return roles.flatMap(role=> {
+    // 'lương' 글자는 금액·협의 표시가 함께 있을 때만 급여 줄이다(2026-12-31 #7816: 업무 줄 "tổng hợp lương"이 급여로 보임).
     // 2026-11-03: "Full-time: 8.974.000 – 10.490.000đ/tháng"처럼 'lương' 글자 없이 금액만 있는 줄도 급여 줄.
-    const line=records.find(r=>r.role===role&&(r.inline||/\b(?:lương|luong)\b|\d+\s*k\s*\/|triệu/iu.test(r.line)||/\d[\d.,]{4,}\s*(?:đ|vn[dđ]|đồng)\s*\//iu.test(r.line)))?.line
+    const line=records.find(r=>r.role===role&&(r.inline||/\b(?:lương|luong)\b.*(?:\d|th[oỏ][aả]\s*thu[aậ]n|thương lượng|cạnh tranh)|\d+\s*k\s*\/|triệu/iu.test(r.line)||/\d[\d.,]{4,}\s*(?:đ|vn[dđ]|đồng)\s*\//iu.test(r.line)))?.line
     return line ? [`${capitalize(shortRole(role))}: ${line.replace(/^\s*[•·*-]\s*/u,'').replace(/^\s*(?:mức\s+)?lương\s*[:：]\s*/iu,'').trim()}`] : []
   })
 }
