@@ -63,18 +63,18 @@ function JobPeekPanel({ id, duplicate }: { id: number; duplicate: 'suspect' | 'd
       {data.active && !data.admin_hidden ? '🟢 Đang công khai' : `🔴 Chưa công khai — ${reasons.join(' · ') || 'lý do khác (xem nhật ký)'}`}</p>
     {recordError && <p className="admin-error" role="alert">Không đọc được lịch sử nhận tin: {recordError}</p>}
     {(['title', 'company', 'salary', 'location', 'hours', 'employer_phone', 'occupation_code', 'occupation_evidence'] as const).map((k) =>
-      <p key={k} style={{ margin: 0 }}><b>{k}:</b> {String(data[k] ?? '—')}</p>)}
-    <p style={{ margin: 0 }}><b>R7 — Đối chiếu ảnh:</b> {String(check?.status ?? 'chưa có kết quả')}</p>
+      <p key={k} style={{ margin: 0 }}><b>{k}:</b> <span translate={k === 'title' || k === 'company' ? 'no' : undefined}>{String(data[k] ?? '—')}</span></p>)}
+    <p style={{ margin: 0 }}><b>R7 — Đối chiếu ảnh:</b> {check?.status === 'mismatch' ? 'Không khớp' : check?.status === 'ok' ? 'Khớp' : String(check?.status ?? 'chưa có kết quả')}</p>
     {r7Error && <p className="admin-error" role="alert">Không đọc được R7: {r7Error}</p>}
     {mismatches.length > 0 && <div style={{ overflowX: 'auto' }}><table className="admin-table"><thead><tr><th>Trường không khớp</th><th>Giá trị DB</th><th>Giá trị ảnh (OCR)</th></tr></thead><tbody>
       {mismatches.map((m, i) => <tr key={i}><td>{String(m.field ?? '—')}</td><td>{String(m.value ?? compared[String(m.field)] ?? '—')}</td><td>Đối chiếu trong văn bản OCR bên dưới (không có giá trị cặp trong R7)</td></tr>)}
     </tbody></table></div>}
-    {check?.status === 'mismatch' && mismatches.length === 0 && <p className="admin-error">R7 mismatch nhưng không có chi tiết trường.</p>}
+    {check?.status === 'mismatch' && mismatches.length === 0 && <p className="admin-error">R7 không khớp nhưng không có chi tiết trường.</p>}
     {check?.status === 'ok' && <p>R7: Không có trường sai lệch.</p>}
     <details><summary>Giá trị DB kiểm tra</summary>{r7Fields.map(k => <p key={k} style={{ margin: 0 }}><b>{k}:</b> {String(compared[k] ?? '—')}</p>)}</details>
     <p style={{ margin: 0 }}><b>images:</b> {JSON.stringify(data.images ?? null)}</p>
-    <details><summary>Văn bản OCR (giá trị đối chiếu từ ảnh, chưa tách riêng theo trường)</summary><pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{posterText || '—'}</pre></details>
-    <pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 320, overflow: 'auto', background: '#fff', padding: 8, borderRadius: 6 }}>{String(data.description ?? '')}</pre>
+    <details><summary>Văn bản OCR (giá trị đối chiếu từ ảnh, chưa tách riêng theo trường)</summary><pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}><span translate="no">{posterText || '—'}</span></pre></details>
+    <pre style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 320, overflow: 'auto', background: '#fff', padding: 8, borderRadius: 6 }}><span translate="no">{String(data.description ?? '')}</span></pre>
   </div>
 }
 
@@ -159,11 +159,11 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
   if (view === 'korea') return korea
 
   const segments: [Section, string][] = [
-    ['todo', `Cần xử lý (처리 필요) ${counts.todo}`],
-    ['live', `Đang công khai (운영 중) ${counts.live}`],
-    ['closed', `Đã kết thúc · Đã ẩn (종료·숨김) ${counts.closed}`],
-    ['unposted', 'Chưa đăng được (못 올린 글)'],
-    ...(register ? [['register', 'Đăng tin trực tiếp (직접 등록)'] as [Section, string]] : []),
+    ['todo', `Cần xử lý ${counts.todo}`],
+    ['live', `Đang công khai ${counts.live}`],
+    ['closed', `Đã kết thúc · Đã ẩn ${counts.closed}`],
+    ['unposted', 'Chưa đăng được'],
+    ...(register ? [['register', 'Đăng tin trực tiếp'] as [Section, string]] : []),
   ]
   return <>
     <div className="admin-segments" role="group" aria-label="Phân loại tin" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
@@ -184,13 +184,13 @@ export function AdminJobs({view='all', revision=0, register}:{view?:'all'|'publi
             Chỉ tin đăng nhanh (không đăng ký)
           </label>
         </div>
-        {section === 'todo' && <p style={{ margin: '0 0 10px', fontSize: 13, color: '#7b8494' }}>Tin chưa công khai, chưa bị ẩn, chưa hết hạn và chưa quá 14 ngày — mở "Xem nội dung" để xem lý do. (비공개 이유는 내용 보기에서)</p>}
+        {section === 'todo' && <p style={{ margin: '0 0 10px', fontSize: 13, color: '#7b8494' }}>Tin chưa công khai, chưa bị ẩn, chưa hết hạn và chưa quá 14 ngày — mở "Xem nội dung" để xem lý do.</p>}
         {error && <p className="admin-error">{error}</p>}
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr>
           <th>Tin tuyển dụng</th><th>Nguồn</th><th>Vị trí</th><th>SĐT liên hệ</th><th>Trạng thái</th><th>Vận hành</th>
         </tr></thead><tbody>{filtered.length === 0 && <tr><td colSpan={6}><em>Không có tin.</em></td></tr>}{filtered.map(job => <Fragment key={job.id}><tr>
-          <td><a href={`/viec-lam/sb-${job.id}`} target="_blank" rel="noreferrer"><strong>{job.title}</strong></a><small>{job.company} · #{job.id}</small>
-            <br /><button type="button" className="admin-action" aria-expanded={peekId === job.id} onClick={() => setPeekId(peekId === job.id ? null : job.id)}>{peekId === job.id ? 'Đóng' : 'Xem nội dung (내용 보기)'}</button></td>
+          <td><a href={`/viec-lam/sb-${job.id}`} target="_blank" rel="noreferrer"><strong translate="no">{job.title}</strong></a><small><span translate="no">{job.company}</span> · #{job.id}</small>
+            <br /><button type="button" className="admin-action" aria-expanded={peekId === job.id} onClick={() => setPeekId(peekId === job.id ? null : job.id)}>{peekId === job.id ? 'Đóng' : 'Xem nội dung'}</button></td>
           <td>
             {job.origin}
             {isGuestPost(job) && <><br /><span className="admin-badge admin-badge--guest">⚡ Không đăng ký</span></>}
