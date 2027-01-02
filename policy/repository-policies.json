@@ -732,6 +732,7 @@
         "scripts/ocr/poster-lines.mjs",
         "src/lib/jobDetailSections.ts",
         "supabase/migrations/20261221160000_public_contact_hide.sql",
+        "supabase/migrations/20270102090000_public_text_store.sql",
         "src/lib/JobContactLink.tsx",
         "src/lib/fetchJobsData.ts"
       ],
@@ -742,6 +743,7 @@
         "src/lib/jobDetailSections.test.ts",
         "supabase/tests/public_contact_hide.pglite.test.mjs",
         "supabase/tests/public_contact_hide.local.sql",
+        "supabase/tests/public_text_store.local.sql",
         "src/lib/fetchJobsData.test.ts"
       ],
       "guarded": [
