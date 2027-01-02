@@ -46,6 +46,7 @@ const ManageGuestJob = lazy(() => import('./pages/ManageGuestJob'))
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const MapView = lazy(() => import('./components/MapView'))
+const TopcvTest = lazy(() => import('./pages/TopcvTest'))
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
 const FranchiseJobs = lazy(() => import('./pages/FranchiseJobs'))
 const ToolsHub = lazy(() => import('./pages/ToolsHub'))
@@ -145,6 +146,7 @@ export default function App({ initialView }: AppProps = {}) {
                 path="/admin"
                 element={<RequireAdmin>{lazyRoute(<AdminDashboard />)}</RequireAdmin>}
               />
+              <Route path="/test" element={<RequireAdmin>{lazyRoute(<TopcvTest />)}</RequireAdmin>} />
             </Routes>
           </NotificationProvider>
           </BrandsProvider>
