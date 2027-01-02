@@ -323,6 +323,62 @@ def test_daily_covers_areas_bac_ninh_first() -> None:
     assert_equal((failed[order[0]]["keys"], next_group(failed) != order[0]), (["id:1"], True), "unopened group does not block the queue")
 
 
+def test_group_yield_accumulates_and_drops_low_groups() -> None:
+    # 대표 2026-12-28: 수율 낮은 그룹을 또 읽지 않게 회차마다 쌓는다
+    import tempfile
+    from pathlib import Path
+    import group_yield as gy
+    url = "https://www.facebook.com/groups/819330570031447"
+    decisions = [{"decision": "accepted"}, {"decision": "too_old"}, {"decision": "self_promo"}, {"decision": "truncated"},
+                 {"decision": "not_job", "reasons": ["구인 근거 없음: 본문 없음"]}, {"decision": "not_job", "reasons": ["판매"]}]
+    results = {}
+    for row in ({"stage": "published"}, {"stage": "saved", "duplicate": "suspect", "reason": "held_by_rule"}, {"stage": "held", "reason": "not_found"}):
+        results[gy.result_kind(row)] = results.get(gy.result_kind(row), 0) + 1
+    state, path = {url: {"keys": ["id:1"], "updated_at": ""}}, Path(tempfile.mkdtemp()) / "s.json"
+    for _ in range(2):
+        save_seen_state(state, [{"group": url, "state": "ok", "final_keys": ["id:2"], "decisions": decisions, "sent": 1, "results": results}], path)
+    n = gy.totals(load_seen_state(path)[url]["runs"])
+    assert_equal([n[k] for k in ("회차", "읽은 글", "구인", "판매·광고·잡담", "구직", "글자 없음", "심사", "공개", "중복", "지도 실패")], [2, 10, 4, 2, 2, 2, 2, 2, 2, 2], "two runs added up")
+    assert_equal(state[url]["keys"], ["id:2", "id:1"], "seen posts kept")
+    assert_true("| 50% | 25% | 0 | 2 | 10 | 20% | 정기 |" in gy.report(state, TARGETS), "ratios in the table")
+
+    run = lambda ok=True, at="2027-01-01T08:00:00", **k: {"at": at, "ok": ok, **k}
+    assert_equal([gy.status({"runs": r}, datetime(2027, 1, 2)) for r in (
+        [run(구인=5, **{"판매·광고·잡담": 95})],                      # 한 회차로는 빼지 않는다
+        [run(구인=5, **{"판매·광고·잡담": 30})] * 2,
+        [run(구인=20)] * 4,                                              # 80건 — 아직 이르다
+        [run(구인=40)] * 3,
+        [run(구인=40)] * 2 + [run(구인=40, 공개=1)],
+        [run(구인=40, 공개=1)] * 3,
+        [run(구인=1, **{"글자 없음": 30})] * 2,                       # 사진만 있는 글은 광고로 치지 않는다
+        [run(False)] * 2, [run(False)] * 2 + [run()], [])],
+        ["", "저효율 후보(관찰)", "", "30일 일시 중지", "주 1회", "", "", "", "", ""], "drop and weekly rules")
+
+    daily = [t for t in TARGETS if t.get("daily")]
+    low = {t["url"]: {"runs": [run(구인=40)] * 3, "updated_at": "2027-01-01T08:00:00"} for t in daily}
+    left = gy.eligible(daily, low, datetime(2027, 1, 30))
+    assert_equal([t["location"] for t in left], ["Bắc Ninh"], "keep one home, pause others")
+    assert_equal(next_group(low, datetime(2027, 1, 30)), left[0]["url"], "home rotation")
+    assert_equal(gy.eligible([{"url":url, "location":"Hà Nội"}], {url:{"runs":[run(구인=40)]*3}}, datetime(2027,1,30)), [], "pause")
+    assert_equal(gy.eligible(daily, low, datetime(2027, 1, 31, 8)), daily, "retry after 30 days")
+    assert_equal(gy.status({"runs": [run(구인=40)] * 3 + [run(at="2027-02-01", 구인=1)]}), "", "fresh sample")
+    assert_equal(gy.assessment({"runs": [run(False), run(**{"기술 오류": 1})]}), [], "technical failures")
+    assert_equal(gy.assessment({"runs": [run(심사=10, **{"기술 오류": 1})]}), [], "even one outage must not lower yield")
+    assert_equal(gy.result_kind({"stage":"held", "reason":"not_found", "blocking":["map_failed"]}), "기술 오류", "provider failure overrides missing result")
+    # 근무지가 안 적히거나 지도에 없는 글·채용 글이 아닌 글은 기술 오류가 아니라 그 그룹의 성적이다(실행 52207432310의 13줄)
+    today = [{"stage": "refused", "reason": "no_company_text"}, {"stage": "refused", "reason": "not_job_posting"}, *[{"stage": "held", "reason": "no_location_text"}] * 3,
+             *[{"stage": "held", "reason": "not_found"}] * 3, *[{"stage": "saved", "reason": "held_by_rule", "duplicate": "suspect"}] * 5]
+    kinds = {k: [gy.result_kind(x) for x in today].count(k) for k in ("근무지 없음", "지도 실패", "중복", "회사 이름 없음", "그 밖", "기술 오류")}
+    assert_equal(kinds, {"근무지 없음": 3, "지도 실패": 3, "중복": 5, "회사 이름 없음": 1, "그 밖": 1, "기술 오류": 0}, "content results are not technical")
+    real = gy.run_line({"state": "ok", "sent": 10, "results": kinds, "decisions": [{"decision": "accepted"}] * 40}, datetime(2027, 1, 1))
+    assert_equal(gy.status({"runs": [real] * 3}, datetime(2027, 1, 2)), "30일 일시 중지", "real low runs are evaluated")
+    assert_equal([gy.result_kind({"stage": "held", "reason": x}) for x in ("address_ai_unavailable", "google_quota", "poster_read_failed")], ["기술 오류"] * 3, "our side could not check")
+    assert_equal(gy.result_kind({"stage":"saved", "blocking":["ai_timeout"]}), "기술 오류", "blocking codes")
+    assert_equal(gy.result_kind({"stage":"published", "duplicate":"duplicate"}), "중복", "not incremental")
+    weekly = {url: {"runs": [run(구인=40, 공개=1), run(구인=40), run(구인=40)], "updated_at": "2027-01-01T08:00:00"}}
+    assert_equal([any(t["url"] == url for t in gy.eligible(daily, weekly, datetime(2027, 1, d))) for d in (5, 9)], [False, True], "weekly group")
+
+
 def test_seen_state_backup_used_when_main_file_corrupt() -> None:
     import tempfile
     from pathlib import Path
@@ -472,6 +528,7 @@ _gw.READ_LOCATION = lambda text, region='': {'location': region, 'company': '', 
 def main() -> int:
     tests = [
         test_highlands_5157_fields,
+        test_group_yield_accumulates_and_drops_low_groups,
         test_group_region_only_when_post_names_it,
         test_daily_covers_areas_bac_ninh_first,
         test_non_job_money_post,
