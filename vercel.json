@@ -4,6 +4,12 @@
   },
   "regions": ["sin1"],
   "redirects": [
+    {
+      "source": "/:path((?!api/).*)",
+      "has": [{ "type": "host", "value": "(www\\.)?viecganban\\.vn" }],
+      "destination": "https://viecgantoi.vn/:path",
+      "permanent": true
+    },
     { "source": "/viec-lam/tuyen-gap", "destination": "/viec-lam/khu-vuc", "permanent": true }
   ],
   "headers": [
